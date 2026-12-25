@@ -211,11 +211,35 @@ export function RevisionConsultee({ consultation, fermer, actions }: {
 /**
  * « Repartir de cette révision » (bouton secondaire) : une phrase de confirmation en ligne, Confirmer ou Renoncer. Refus
  * sans requête si l'éditeur a des modifications non enregistrées ; un refus du serveur laisse la révision consultable.
+ * Résultat inconnu (réponse perdue) : « Réessayer » rejoue la même demande, « Relire les révisions » n'envoie rien.
  */
 export function RepartirDeRevision({ revision, actuelle, modifiee, occupe, repartir }: {
-  revision: number; actuelle: number; modifiee: boolean; occupe: boolean; repartir: (revision: number) => Promise<IssueReprise>;
+  revision: number; actuelle: number; modifiee: boolean; occupe: boolean; repartir: (revision: number, relireSeulement?: boolean) => Promise<IssueReprise>;
 }) {
-  const [etat, setEtat] = useState<{ etat: "repos" } | { etat: "confirmation" } | { etat: "envoi" } | { etat: "refus"; texte: string }>({ etat: "repos" });
+  const [etat, setEtat] = useState<{ etat: "repos" } | { etat: "confirmation" } | { etat: "envoi" } | { etat: "refus"; texte: string }
+    | { etat: "inconnu"; texte: string; enCours: null | "essai" | "relecture" }>({ etat: "repos" });
+  const suite = (issue: IssueReprise) => {
+    if (!issue.ok) setEtat(issue.inconnue ? { etat: "inconnu", texte: issue.texte, enCours: null } : { etat: "refus", texte: issue.texte });
+  };
+  if (etat.etat === "inconnu") {
+    const bloque = etat.enCours !== null || occupe;
+    const agir = async (enCours: "essai" | "relecture") => {
+      setEtat({ ...etat, enCours });
+      suite(await repartir(revision, enCours === "relecture"));
+    };
+    return (
+      <div className="studio-economie-message" data-ton="avertissement" role="group" aria-label={M.repartir} data-studio-revision-inconnue={revision}>
+        <p role="alert">{etat.texte}</p>
+        {etat.enCours && <p role="status">{etat.enCours === "essai" ? M.repriseEnCours : M.relectureEnCours}</p>}
+        <div className="studio-economie-actions">
+          <button type="button" className="studio-bouton-principal" disabled={bloque} onClick={() => void agir("essai")} data-studio-revision-reessayer>
+            <IconeAnalyse nom="history" taille={18} />{M.reessayer}
+          </button>
+          <button type="button" disabled={bloque} onClick={() => void agir("relecture")} data-studio-revision-relire>{M.relire}</button>
+        </div>
+      </div>
+    );
+  }
   if (etat.etat === "confirmation" || etat.etat === "envoi") {
     return (
       <div className="studio-economie-revision-confirmation" role="group" aria-label={M.repartir} data-studio-revision-confirmation={revision}>
@@ -225,8 +249,7 @@ export function RepartirDeRevision({ revision, actuelle, modifiee, occupe, repar
           <button type="button" className="studio-bouton-principal" disabled={etat.etat === "envoi" || occupe} data-studio-revision-confirmer
             onClick={async () => {
               setEtat({ etat: "envoi" });
-              const issue = await repartir(revision);
-              if (!issue.ok) setEtat({ etat: "refus", texte: issue.texte });
+              suite(await repartir(revision));
             }}>
             <IconeAnalyse nom="file-check" taille={18} />{M.confirmer}
           </button>

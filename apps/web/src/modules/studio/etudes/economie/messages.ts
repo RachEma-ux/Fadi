@@ -711,7 +711,11 @@ export const MESSAGES_REVISION = {
   refusProjet: "Vous pouvez lire le projet de cette étude, mais pas le modifier : aucune révision n’a été créée.",
   echecReprise: "Ouvrez l’étude pour repartir d’une de ses révisions.",
   resultatInconnu: "Le serveur n’a pas répondu : la révision a peut-être été créée. Réessayer ne la crée pas deux fois.",
-  nonCreee: "Le serveur n’a pas créé de révision. Vous pouvez réessayer.",
+  /** Relecture sans nouvelle révision : la demande peut encore aboutir, rien n'affirme qu'elle a échoué. */
+  nonVisible: "Résultat inconnu : aucune nouvelle révision n’est visible pour l’instant, mais elle peut encore arriver. Réessayer ne la crée pas deux fois.",
+  reessayer: "Réessayer",
+  relire: "Relire les révisions",
+  relectureEnCours: "Lecture des révisions…",
   repriseEnCours: "Création de la révision…",
 } as const;
 
