@@ -61,6 +61,8 @@ export interface RapportEchange {
   readonly lignes: readonly LigneRapport[];
   /** Représentations non lues, avec l'objet qui les portait (import IFC). */
   readonly nonLues: readonly { readonly classe: string; readonly objet: string }[];
+  /** Jonctions en T comptées à l'import OBJ ou STL ; `null` : non évaluées ; absent : sans objet pour ce format. */
+  readonly jonctions?: number | null;
   /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
   readonly repere?: string;
@@ -111,13 +113,14 @@ export function texteRapport(r: RapportEchange): string {
     sortie.push("", "Représentations non lues (objets non importés ou importés en partie) :");
     for (const n of r.nonLues) sortie.push(`- ${n.classe} : ${n.objet}`);
   }
+  if (r.jonctions !== undefined && r.jonctions !== 0) sortie.push("", r.jonctions === null ? "Jonctions en T : non évaluées (trop d'arêtes libres)." : `Jonctions en T dans le fichier : ${r.jonctions} (sommet posé au milieu d'une arête voisine, non corrigé).`);
   sortie.push("", "Aucune valeur absente n'est remplacée.");
   return `${sortie.join("\n")}\n`;
 }
 
 /** Rapport d'un import OBJ ou STL : objets et triangles écrits, triangles d'aire nulle omis. */
-export function rapportImportMaillages(format: "obj" | "stl" | "ifc", fichier: string, r: { readonly objets: number; readonly triangles: number; readonly ignores: number }, date: string): RapportEchange {
-  return { sens: "import", format, fichier, date, lignes: [ligne("objets", r.objets, 0, 0, 0), ligne("triangles", r.triangles, r.ignores)], nonLues: [] };
+export function rapportImportMaillages(format: "obj" | "stl" | "ifc", fichier: string, r: { readonly objets: number; readonly triangles: number; readonly ignores: number; readonly jonctions?: number | null }, date: string): RapportEchange {
+  return { sens: "import", format, fichier, date, lignes: [ligne("objets", r.objets, 0, 0, 0), ligne("triangles", r.triangles, r.ignores)], nonLues: [], ...(r.jonctions === undefined ? {} : { jonctions: r.jonctions }) };
 }
 
 /**

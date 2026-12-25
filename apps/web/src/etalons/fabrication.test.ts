@@ -1,7 +1,7 @@
 /** Étalons de fabrication (X-109) : débit, plan de coupe, impression, relevé, loin de l'origine. */
 import { describe, expect, it } from "vitest";
 import {
-  PLACEMENT_DEFAUT, ajusterPlan, csvDebit, diagnostiquerSolide, donneesPourImpression, epaisseursImpression, exporterStlImpression, importerMaillages, lireObj, lireStl, lireXyz, listeDebit, maillagesPourImpression,
+  PLACEMENT_DEFAUT, ajusterPlan, csvDebit, diagnostiquerSolide, donneesPourImpression, epaisseursImpression, exporterStlImpression, importerMaillages, jonctionsEnT, lireObj, lireStl, lireXyz, listeDebit, maillagesPourImpression,
   modeleVide, placerSurFormats, poserPiece, relireDxf, v3, volumePourImpression, type Modele, type PieceDecoupe, type SectionProfil,
 } from "@parcours/sandbox-planche-model";
 import { lire, tableau } from "./lecture-etalons";
@@ -84,10 +84,9 @@ describe("E-FAB-09 à E-FAB-12 : impression et précision", () => {
     expect([ouvert.solide, ouvert.bords.length, ouvert.trous.length]).toEqual([false, 4, 1]);
   });
 
-  // Écart déclaré : l'import soude la jonction en T et compte un triangle ignoré, le diagnostic ne la nomme pas.
-  it.fails("E-FAB-10 (écart) : la jonction en T est signalée", () => {
-    const d = diagnostic("jonction-en-t");
-    expect(d.bords.length + d.multiples.length + d.bordsProches.length).toBeGreaterThan(0);
+  it("E-FAB-10 : la jonction en T est comptée, et seulement elle", () => {
+    const n = (cas: string) => jonctionsEnT(lireObj(lire(`fabrication/E-FAB-10-${cas}.obj`)), 1);
+    expect([n("jonction-en-t"), n("face-retournee"), n("bord-libre")]).toEqual([1, 0, 0]);
   });
 
   it("E-FAB-11 : au 1:100, le mur de 2 mm passe et le garde-corps de 0,5 mm est en alerte", () => {

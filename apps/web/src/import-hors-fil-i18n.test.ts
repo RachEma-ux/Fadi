@@ -19,7 +19,7 @@ it.each(["fr", "en"] as const)("traduit les motifs partagés avant interpolation
   const demande = { format: "obj", donnees: "v 0 0 0", echelle: 1, nom: "x" } as const;
   const scene = { genre: "scene", format: "glb", donnees: new Uint8Array(), echelle: 1, axe: "z" } as const;
   const cas: [string, string, ((w: TravailleurImport) => void) | null][] = [
-    ["Réponse inattendue du travailleur", "Unexpected worker response", w => w.onmessage?.({ data: { genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 1 } })],
+    ["Réponse inattendue du travailleur", "Unexpected worker response", w => w.onmessage?.({ data: { genre: "fini", contenus: [], ignores: 0, jonctions: 0, echelle: 1, ms: 1 } })],
     ["Message du travailleur illisible", "Unreadable worker message", w => w.onmessageerror?.({})],
     ["Message du travailleur incomplet", "Incomplete worker message", w => w.onmessage?.({ data: {} as MessageImport })],
     ["Débit d’étalonnage invalide", "Invalid calibration rate", w => w.onmessage?.({ data: { genre: "etalon", trianglesParSeconde: 0 } })],

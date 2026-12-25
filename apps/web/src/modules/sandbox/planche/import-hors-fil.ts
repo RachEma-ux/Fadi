@@ -50,7 +50,7 @@ function ecrireDebit(trianglesParSeconde: number): void {
 export const borneImport = (trianglesParSeconde: number): number => Math.max(1000, Math.floor((trianglesParSeconde * BUDGET_IMPORT_S) / 1000) * 1000);
 
 export type IssueImport =
-  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly triangles: number }
+  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly jonctions: number | null; readonly echelle: number; readonly triangles: number }
   | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly triangles: number; readonly bilan?: BilanAllegement }
   | { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number }
   | { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number }
@@ -132,7 +132,7 @@ export function lancerImport(
     else if (m.genre === "fini") {
       // Débit réel de la construction (la pose en ajoute autant environ : compté par `noterPose`).
       if (total >= 1000 && m.ms > 0) dernierImport = { triangles: total, ms: m.ms };
-      clore({ genre: "fini", contenus: m.contenus, ignores: m.ignores, echelle: m.echelle, triangles: total });
+      clore({ genre: "fini", contenus: m.contenus, ignores: m.ignores, jonctions: m.jonctions, echelle: m.echelle, triangles: total });
     } else if (m.genre === "fini-scene") {
       if (total >= 1000 && m.ms > 0) dernierImport = { triangles: total, ms: m.ms };
       clore({ genre: "fini-scene", scene: m.scene, echelle: m.echelle, triangles: total, ...(m.bilan ? { bilan: m.bilan } : {}) });

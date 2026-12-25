@@ -8,7 +8,7 @@
  * Borne de l'appareil : avant le premier import, un étalonnage construit et pose une gaufre de `TRIANGLES_ETALON`
  * triangles ; le débit mesuré (triangles par seconde) fixe la borne à `BUDGET_IMPORT_S` secondes de travail.
  */
-import { allegerScene, construireImport, construireScene, type BilanAllegement, type OptionsAllegement, deplierSiZip, lireMaillages, lireScene, maillagesPlanche, modeleVide, poserImport, poserScene, positionsReference, precisionReference, type PrecisionReference, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type LectureScene, type SceneConstruite } from "@parcours/sandbox-planche-model";
+import { allegerScene, construireImport, construireScene, jonctionsEnT, type BilanAllegement, type OptionsAllegement, deplierSiZip, lireMaillages, lireScene, maillagesPlanche, modeleVide, poserImport, poserScene, positionsReference, precisionReference, type PrecisionReference, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type LectureScene, type SceneConstruite } from "@parcours/sandbox-planche-model";
 
 export const TRIANGLES_ETALON = 2000;
 
@@ -26,7 +26,7 @@ export type MessageImport =
   | { readonly genre: "lu"; readonly triangles: number; readonly echelleFichier: number | null }
   | { readonly genre: "progression"; readonly fait: number; readonly total: number }
   | { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number }
-  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly ms: number }
+  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; /** Jonctions en T du fichier ; `null` : non évaluées. */ readonly jonctions: number | null; readonly echelle: number; readonly ms: number }
   | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly ms: number; readonly bilan?: BilanAllegement }
   | (PrecisionReference & { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number })
   | { readonly genre: "erreur"; readonly code: string; readonly message: string };
@@ -133,7 +133,7 @@ porte.onmessage = async (e) => {
         envoyer({ genre: "progression", fait, total: tot });
       }
     });
-    envoyer({ genre: "fini", contenus: c.contenus, ignores: c.ignores, echelle, ms: performance.now() - t0 });
+    envoyer({ genre: "fini", contenus: c.contenus, ignores: c.ignores, jonctions: jonctionsEnT(lu.maillages, echelle), echelle, ms: performance.now() - t0 });
   } catch (err) {
     const code = err && typeof err === "object" && "code" in err && typeof err.code === "string" ? err.code : "illisible";
     envoyer({ genre: "erreur", code, message: err instanceof Error ? err.message : String(err) });

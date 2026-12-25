@@ -46,7 +46,7 @@ describe("import hors du fil principal (cas 4, étape 7a)", () => {
     expect(w.recus[1]).toMatchObject({ genre: "importer", borne: 100000 });
     w.repondre({ genre: "lu", triangles: 10, echelleFichier: null });
     w.repondre({ genre: "progression", fait: 10, total: 10 });
-    w.repondre({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 3 });
+    w.repondre({ genre: "fini", contenus: [], ignores: 0, jonctions: 0, echelle: 1, ms: 3 });
     expect(await x.issue).toMatchObject({ genre: "fini", triangles: 10 });
     expect(etats).toEqual(["etalonnage", "lecture", "insertion", "insertion"]);
     expect(w.arrete).toBe(true);

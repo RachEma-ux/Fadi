@@ -27,6 +27,7 @@ import {
   type RapportEchange,
   type UniteColle,
 } from "@parcours/sandbox-planche-model";
+import { LOCALE } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
@@ -89,6 +90,11 @@ export function PanneauImportEchange({
       {rapport.nonLues.length > 0 && (
         <p className="planche-echange-avertissement" role="note" data-planche-echange-non-lues>
           {t(rapport.nonLues.length === 1 ? "planche.echange.non-lues.un" : "planche.echange.non-lues", { n: String(rapport.nonLues.length), classes: [...new Set(rapport.nonLues.map((n) => n.classe))].join(", "), objets: rapport.nonLues.map((n) => n.objet).join(", ") })}
+        </p>
+      )}
+      {rapport.jonctions !== undefined && rapport.jonctions !== 0 && (
+        <p className="planche-echange-avertissement" role="note" data-planche-echange-jonctions>
+          {rapport.jonctions === null ? t("planche.sb.import.jonctions.non-evaluees") : t("planche.sb.import.jonctions", { n: rapport.jonctions.toLocaleString(LOCALE) })}
         </p>
       )}
       {arbre.length > 0 && (

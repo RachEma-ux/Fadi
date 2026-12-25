@@ -4886,9 +4886,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           rafraichir();
           const echelle = issue.echelle;
           const u = echelle === 1 ? "m" : echelle === 0.01 ? "cm" : echelle === 0.001 ? "mm" : `×${echelle}`;
-          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}`);
+          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}${issue.jonctions === null ? ` ${t("planche.sb.import.jonctions.non-evaluees")}` : issue.jonctions > 0 ? ` ${t("planche.sb.import.jonctions", { n: issue.jonctions.toLocaleString(LOCALE) })}` : ""}`);
           // Cas 2, lot 6 (n° 6) : rapport chiffré de l'import OBJ / STL aussi, archivé avec le fichier tel quel.
-          const rapport = rapportImportMaillages(format, fichier.name, r, date);
+          const rapport = rapportImportMaillages(format, fichier.name, { ...r, jonctions: issue.jonctions }, date);
           setRapportImport({ rapport, arbre: [] });
           setArchiveImport(null);
           setPanneau("echange-import");

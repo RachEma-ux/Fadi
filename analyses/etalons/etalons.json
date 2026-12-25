@@ -467,14 +467,13 @@
   {
    "id": "E-FAB-10",
    "titre": "Cube piégé",
-   "etat": "ecart",
+   "etat": "controle",
    "fichiers": [
     "fabrication/E-FAB-10-bord-libre.obj",
     "fabrication/E-FAB-10-face-retournee.obj",
     "fabrication/E-FAB-10-jonction-en-t.obj"
    ],
-   "attendu": "Face retournée, trou et jonction en T signalés.",
-   "reste": "La jonction en T est soudée à l'import sans être nommée ; seul un triangle ignoré est compté."
+   "attendu": "Face retournée, trou et jonction en T signalés."
   },
   {
    "id": "E-FAB-11",
