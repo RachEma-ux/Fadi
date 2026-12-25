@@ -1349,6 +1349,23 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
+      # Porte R (PLA-473, 25.12.2026) : trois recettes GeoData écrites mais jouées par aucun workflow, branchées ici
+      # (scripts/ci/recettes-orphelines.mjs refuse désormais toute recette ni jouée ni inscrite hors CI).
+      - name: Recette Emplacements Projets — volet GeoData, enregistrement en base, « Ouvrir dans Planche » (apps/web/e2e/geodata-emplacements.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-emplacements node apps/web/e2e/geodata-emplacements.mjs 2>&1 | tee -a e2e.log
+      - name: Recette diagramme de situation P.118 — zone de la parcelle en repère géographique, plan de situation, base jetable (apps/web/e2e/geodata-diagramme-p118.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-diagramme-p118 node apps/web/e2e/geodata-diagramme-p118.mjs 2>&1 | tee -a e2e.log
+      - name: Témoin P3-4 — état des couches au zoom et relecture de la vue, sans base (apps/web/e2e/geodata-p3-4-temoin.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-p3-4-temoin.mjs 2>&1 | tee -a e2e.log
       # Contenus du projet : deux comptes, contenus rattachés puis montrés ; aucune réponse servie au membre ne porte la
       # position, un onglet déjà ouvert se ferme quand le contenu n'est plus montré. E2E_DEFAUT reprend cet appel.
       - name: Recette Contenus du projet — rattacher, montrer, lire à deux comptes (apps/web/e2e/projet-contenus.mjs)

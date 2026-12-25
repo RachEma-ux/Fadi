@@ -26,8 +26,10 @@ await page.waitForURL(/\/(projets|accueil)/);
 await page.goto(`${BASE}/geodata`);
 const bouton = page.locator("[data-gd-mini-emplacements]");
 await bouton.waitFor();
-check("bouton « Emplacements Projets » en bas de la mini-barre", await bouton.getAttribute("aria-label") === "Emplacements Projets"
-  && await page.locator("[data-gd-barre-recherche] .gd-outil").last().getAttribute("data-gd-mini-emplacements") !== null);
+// La mini-barre a reçu depuis le site privé et les champs (après ce bouton) : le contrôle porte sur la présence du
+// bouton dans la mini-barre, plus sur sa place en dernier (25.12.2026, branchement en CI, PLA-473).
+check("bouton « Emplacements Projets » dans la mini-barre", await bouton.getAttribute("aria-label") === "Emplacements Projets"
+  && await page.locator("[data-gd-barre-recherche] .gd-outil[data-gd-mini-emplacements]").count() === 1);
 await bouton.click();
 await page.locator("[data-gd-emplacements]").waitFor();
 check("le volet s'ouvre", await page.locator("[data-gd-volet-ouvert='emplacements']").count() === 1);
