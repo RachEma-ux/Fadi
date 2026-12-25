@@ -186,7 +186,9 @@
 .consultation-visite-haut {
   top: calc(12px + env(safe-area-inset-top));
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 8px;
+  padding-inline-end: 124px;
 }
 .consultation-visite-bas {
   bottom: calc(16px + env(safe-area-inset-bottom));
@@ -231,11 +233,29 @@
   flex: none;
   color: inherit;
 }
-.consultation-visite-plan {
-  margin-left: auto;
-  width: 112px;
-  height: 112px;
-  pointer-events: auto;
+/* Le plan de l'étage, dans les couleurs claires de la page du client. */
+.consultation-visite .visite-plan.visite-plan {
+  --visite-fond: #ffffff;
+  --visite-plein: #ffffff;
+  --visite-encre: #1b4d42;
+  --visite-trait: rgba(27, 77, 66, 0.45);
+  --visite-ici: #1b4d42;
+  --visite-moi: #1a5fd6;
+  --visite-sur-ici: #ffffff;
+  --visite-piece: #ffffff;
+  --visite-mur: #1b4d42;
+  --visite-circulation: #dce5df;
+  --visite-ici-voile: rgba(76, 197, 141, 0.4);
+  --visite-halo: rgba(27, 77, 66, 0.25);
+}
+.consultation-visite .visite-plan.visite-plan:not([data-visite-plan="ouvert"]) {
+  inset-block-start: calc(12px + env(safe-area-inset-top));
+}
+.consultation-visite .visite-plan.visite-plan[data-visite-plan="ouvert"] {
+  padding-block: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom));
+}
+.consultation-visite .visite-plan.visite-plan button {
+  touch-action: manipulation;
 }
 .consultation-visite-lieu {
   margin: 0;

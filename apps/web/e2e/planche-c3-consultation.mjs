@@ -203,6 +203,24 @@ try {
     await page.keyboard.press("v");
     await lieu.waitFor();
     assert.equal(await bulle.count(),0,"L'aide ne s'ouvre qu'à la première entrée");
+    // Plan de l'étage : la pièce voisine se rejoint à pied, puis la première directement ; Échap réduit d'abord le plan.
+    const plan=page.locator("[data-visite-plan]"), piece=(nom)=>page.locator(`path[data-visite-plan-piece][aria-label="${nom}"]`);
+    assert.equal(await lieu.innerText(),"Rez / Salle");
+    await page.locator("[data-visite-plan=reduit] [data-visite-plan-foyer]").click();
+    await piece("Bureau").focus();
+    await page.keyboard.press("Enter");
+    await page.locator("[data-visite-plan-aller=aPied]").click();
+    await page.waitForFunction(()=>document.querySelector("[data-consultation-visite=libre] [data-consultation-visite-lieu]")?.textContent==="Rez / Bureau",null,{timeout:30000});
+    await page.keyboard.press("p");
+    await plan.and(page.locator("[data-visite-plan=ouvert]")).waitFor();
+    assert.ok(await plan.evaluate((e)=>{const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight}),"Plan entier à l'écran");
+    await page.keyboard.press("Escape");
+    await page.locator("[data-visite-plan=reduit]").waitFor();
+    await page.keyboard.press("p");
+    await piece("Salle").focus();
+    await page.keyboard.press("Enter");
+    await page.locator("[data-visite-plan-aller=direct]").click();
+    await page.waitForFunction(()=>document.querySelector("[data-consultation-visite-lieu]")?.textContent==="Rez / Salle");
     await page.keyboard.down("ArrowDown");
     await page.waitForTimeout(400);
     await page.keyboard.up("ArrowDown");

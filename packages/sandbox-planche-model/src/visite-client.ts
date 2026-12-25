@@ -8,6 +8,7 @@
  */
 import type { Id, Modele } from "./geometrie-libre.js";
 import { construireGrapheVisite } from "./graphe-visite.js";
+import { cellulesDuSol } from "./plan-visite-client.js";
 import { HAUTEUR_YEUX } from "./plan-de-vol.js";
 import { celluleLibre, grilleDepuisCellules, solDepuisGrille, type SolVisite } from "./sol-visite.js";
 import { TOL, type Vec3 } from "./vecteur.js";
@@ -175,21 +176,32 @@ export interface MarcheClient {
   avancer(place: PlaceVisite, pas: { readonly x: number; readonly y: number }): PlaceVisite | null;
   nomNiveau(place: PlaceVisite): string;
   nomLocal(place: PlaceVisite): string | null;
+  /** Rang du local dans `locaux`, `null` sur un sol sans local. */
+  local(place: PlaceVisite): number | null;
+  /** Arrivée directe dans un local, au point libre le plus proche de `pres` ; `null` s'il n'a pas de sol libre. */
+  entrer(local: number, pres: { readonly x: number; readonly y: number }): PlaceVisite | null;
+  /** Trajet à pied jusqu'à une place, par les montées s'il le faut ; `null` : aucun chemin. */
+  rejoindre(place: PlaceVisite, but: PlaceVisite): TrajetClient | null;
   escaliers(place: PlaceVisite): readonly EscalierProche[];
   /** Trajet complet : jusqu'à l'escalier, puis sur les marches. */
-  franchir(place: PlaceVisite, id: number): { readonly points: readonly Vec3[]; readonly arrivee: PlaceVisite } | null;
+  franchir(place: PlaceVisite, id: number): TrajetClient | null;
+}
+export interface TrajetClient {
+  readonly points: readonly Vec3[];
+  readonly arrivee: PlaceVisite;
 }
 
 /** Distance, en mètres, à laquelle le bouton d'un escalier apparaît. */
 const PRES = 4;
+/** Rayon où chercher le sol libre d'un local choisi sur le plan, en mètres. */
+const RECHERCHE = 2;
 /** Angles essayés le long d'un obstacle. */
 const GLISSES = [0, 20, -20, 40, -40, 60, -60, 75, -75].map((d) => (d * Math.PI) / 180);
 
 /** Prépare la marche ; `null` si le départ n'est pas sur un sol libre. */
 export function ouvrirMarcheClient(v: VisiteClient): MarcheClient | null {
   const sols = v.sols.map(({ altitude, x0, y0, nx, ny, suites }) => {
-    const valeurs = new Int32Array(nx * ny);
-    for (let k = 0, i = 0; k < suites.length; k += 2) { valeurs.fill(suites[k]!, i, i + suites[k + 1]!); i += suites[k + 1]!; }
+    const valeurs = cellulesDuSol({ nx, ny, suites });
     const sol = valeurs.map((x) => (x > 2 ? x - 1 : x > 0 ? 1 : 0));
     const lu = solDepuisGrille(grilleDepuisCellules({ altitude, x0, y0, nx, ny, sol, locaux: v.locaux.map((_, k) => String(k)) }, (i) => valeurs[i]! >= 2));
     // Morceaux qui se touchent : un trajet existe toujours entre deux points du même ensemble.
@@ -215,6 +227,18 @@ export function ouvrirMarcheClient(v: VisiteClient): MarcheClient | null {
   };
 
   const bout = (e: MonteeClient, sol: number): Vec3 | null => (e.de === sol ? e.chemin[0]! : e.vers === sol ? e.chemin.at(-1)! : null);
+  const franchir: MarcheClient["franchir"] = ({ sol, point: p }, id) => {
+    const e = v.montees[id], b = e && bout(e, sol);
+    const acces = b && sols[sol]!.lu.trajet(p, b, true);
+    if (!acces) return null;
+    const monte = e.de === sol, marches = monte ? e.chemin : [...e.chemin].reverse();
+    const points = [...acces, ...marches].filter((q, i, t) => i === 0 || Math.hypot(q.x - t[i - 1]!.x, q.y - t[i - 1]!.y, q.z - t[i - 1]!.z) > TOL);
+    return { points, arrivee: { sol: monte ? e.vers : e.de, point: marches.at(-1)! } };
+  };
+  const localDe: MarcheClient["local"] = ({ sol, point: p }) => {
+    const rang = sols[sol]!.lu.morceau(p), local = rang === null ? null : sols[sol]!.lu.morceaux[rang]!.local;
+    return local === null ? null : Number(local);
+  };
   return {
     depart: { sol: rangDepart, point: depart, direction: degagement(v.depart) },
     degagement,
@@ -228,9 +252,57 @@ export function ouvrirMarcheClient(v: VisiteClient): MarcheClient | null {
       return null;
     },
     nomNiveau: ({ sol }) => nomDuSol(sol),
-    nomLocal: ({ sol, point: p }) => {
-      const rang = sols[sol]!.lu.morceau(p), local = rang === null ? null : sols[sol]!.lu.morceaux[rang]!.local;
-      return local === null ? null : v.locaux[Number(local)]!.nom || null;
+    nomLocal: (place) => {
+      const l = localDe(place);
+      return l === null ? null : v.locaux[l]!.nom || null;
+    },
+    local: localDe,
+    entrer: (local, pres) => {
+      let choix: PlaceVisite | null = null, proche = Infinity;
+      sols.forEach(({ lu }, sol) => {
+        for (const m of lu.morceaux) {
+          if (m.local !== String(local)) continue;
+          const point = lu.pointLibre(pres, RECHERCHE, m.rang)?.point, ecart = point ? Math.hypot(point.x - pres.x, point.y - pres.y) : Infinity;
+          if (point && ecart < proche) { proche = ecart; choix = { sol, point }; }
+        }
+      });
+      return choix;
+    },
+    rejoindre: (place, but) => {
+      // Montées à prendre, au plus court à vol d'oiseau entre elles ; le trajet exact n'est calculé qu'une fois choisies.
+      const ensemble = ({ sol, point: p }: PlaceVisite) => `${sol}:${sols[sol]!.ensemble(p)}`;
+      const fin = ensemble(but), a = (p: Vec3, q: Vec3) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+      const attente = [{ place, cout: 0, ids: [] as number[] }], faites = new Set<string>();
+      let choix: { ids: number[]; cout: number } | null = null;
+      while (attente.length) {
+        attente.sort((x, y) => y.cout - x.cout);
+        const ici = attente.pop()!;
+        if (choix && ici.cout >= choix.cout) break;
+        const zone = ensemble(ici.place);
+        if (zone === fin) {
+          const cout = ici.cout + a(ici.place.point, but.point);
+          if (!choix || cout < choix.cout) choix = { ids: ici.ids, cout };
+        }
+        v.montees.forEach((e, id) => {
+          const b = bout(e, ici.place.sol), sens = `${id}:${e.de === ici.place.sol}`;
+          if (!b || faites.has(sens) || ensemble({ sol: ici.place.sol, point: b }) !== zone) return;
+          faites.add(sens);
+          const arrivee = e.de === ici.place.sol ? { sol: e.vers, point: e.chemin.at(-1)! } : { sol: e.de, point: e.chemin[0]! };
+          const montee = e.chemin.reduce((l, p, k) => (k ? l + a(e.chemin[k - 1]!, p) : 0), 0);
+          attente.push({ place: arrivee, cout: ici.cout + a(ici.place.point, b) + montee, ids: [...ici.ids, id] });
+        });
+      }
+      if (!choix) return null;
+      const points: Vec3[] = [place.point];
+      let ici = place;
+      for (const id of choix.ids) {
+        const t = franchir(ici, id);
+        if (!t) return null;
+        points.push(...t.points.slice(1));
+        ici = t.arrivee;
+      }
+      const reste = sols[ici.sol]!.lu.trajet(ici.point, but.point, true);
+      return reste && { points: [...points, ...reste.slice(1)], arrivee: but };
     },
     escaliers: ({ sol, point: p }) => v.montees.flatMap((e, id) => {
       const b = bout(e, sol), ici = sols[sol]!.ensemble(p);
@@ -238,13 +310,6 @@ export function ouvrirMarcheClient(v: VisiteClient): MarcheClient | null {
       const autre = e.de === sol ? e.vers : e.de;
       return [{ id, sens: autre === e.vers ? "monter" as const : "descendre" as const, niveau: nomDuSol(autre) }];
     }),
-    franchir: ({ sol, point: p }, id) => {
-      const e = v.montees[id], b = e && bout(e, sol);
-      const acces = b && sols[sol]!.lu.trajet(p, b, true);
-      if (!acces) return null;
-      const monte = e.de === sol, marches = monte ? e.chemin : [...e.chemin].reverse();
-      const points = [...acces, ...marches].filter((q, i, t) => i === 0 || Math.hypot(q.x - t[i - 1]!.x, q.y - t[i - 1]!.y, q.z - t[i - 1]!.z) > TOL);
-      return { points, arrivee: { sol: monte ? e.vers : e.de, point: marches.at(-1)! } };
-    },
+    franchir,
   };
 }

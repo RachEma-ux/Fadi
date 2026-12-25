@@ -3,10 +3,11 @@
  * Sols, montées et noms viennent de la copie (`visiteClient`) ; rien n'est calculé depuis la géométrie, rien n'est écrit,
  * aucun serveur n'est appelé et aucune trace de la visite n'est gardée.
  */
-import { ouvrirMarcheClient, type MarcheClient, type PlaceVisite, type Vec3, type VisiteClient as DonneesVisite } from "@parcours/sandbox-planche-model";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { donneesPlanClient, ouvrirMarcheClient, type MarcheClient, type PlaceVisite, type TrajetClient, type Vec3, type VisiteClient as DonneesVisite } from "@parcours/sandbox-planche-model";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { MiniPlanVisite, type AccesPiece } from "../planche/mini-plan-visite";
 import type { VuePlanche } from "../planche/vue-planche";
 
 const picto = (nom: string) => <Pictogramme picto={{ nom, source: "tabler", teinte: "camera" }} />;
@@ -21,30 +22,28 @@ const PAS_SEUL = 0.6;
 /** Vitesse du regard au clavier, en pixels équivalents par milliseconde. */
 const REGARD_CLAVIER = 0.4;
 
-interface Montee {
-  readonly points: readonly Vec3[];
-  readonly arrivee: PlaceVisite;
+interface Montee extends TrajetClient {
   rang: number;
   ici: Vec3;
   regard?: Vec3;
 }
 
-export interface EtatVisiteClient {
+interface EtatVisiteClient {
+  /** Pendant un trajet : l'étage et le point où le visiteur se trouve à cet instant. */
   readonly place: PlaceVisite;
   readonly direction: Vec3;
 }
 
-export function VisiteClient({ donnees, vue, zone, aide, onAide, onQuitter, plan }: {
+export function VisiteClient({ donnees, vue, zone, aide, onAide, onQuitter }: {
   readonly donnees: DonneesVisite;
   readonly vue: VuePlanche;
   readonly zone: HTMLElement;
   readonly aide: boolean;
   readonly onAide: (ouverte: boolean) => void;
   readonly onQuitter: () => void;
-  /** Emplacement du mini-plan, en haut à droite. */
-  readonly plan?: (etat: EtatVisiteClient) => ReactNode;
 }) {
   const marche = useMemo<MarcheClient | null>(() => ouvrirMarcheClient(donnees), [donnees]);
+  const plan = useMemo(() => donneesPlanClient(donnees), [donnees]);
   const [etat, setEtat] = useState<EtatVisiteClient | null>(marche && { place: marche.depart, direction: marche.depart.direction });
   const place = useRef<PlaceVisite | null>(marche?.depart ?? null);
   const hote = useRef<ReturnType<VuePlanche["ouvrirHoteVisite"]> | null>(null);
@@ -57,9 +56,17 @@ export function VisiteClient({ donnees, vue, zone, aide, onAide, onQuitter, plan
   const racine = useRef<HTMLDivElement | null>(null);
   const commencer = useRef<HTMLButtonElement | null>(null);
 
+  /** Où est le visiteur, même au milieu d'un trajet : l'étage le plus proche de ses pieds. */
+  const ici = useCallback((): PlaceVisite | null => {
+    const m = montee.current;
+    if (!m) return place.current;
+    const ecart = (rang: number) => Math.abs(donnees.sols[rang]!.altitude - m.ici.z);
+    return { sol: donnees.sols.reduce((proche, _, rang) => (ecart(rang) < ecart(proche) ? rang : proche), 0), point: m.ici };
+  }, [donnees]);
   const suivre = useCallback(() => {
-    if (place.current && hote.current) setEtat({ place: place.current, direction: hote.current.direction() });
-  }, []);
+    const p = ici();
+    if (p && hote.current) setEtat({ place: p, direction: hote.current.direction() });
+  }, [ici]);
 
   useEffect(() => {
     if (!marche) return;
@@ -154,19 +161,45 @@ export function VisiteClient({ donnees, vue, zone, aide, onAide, onQuitter, plan
     image.current = requestAnimationFrame(suivante);
   }, [gravir, marcher, suivre]);
 
-  const franchir = (id: number) => {
-    const trajet = marche && place.current ? marche.franchir(place.current, id) : null;
-    if (!trajet) return;
+  const arriver = (but: PlaceVisite, direction = marche!.degagement(but)) => {
     sens.current = 0;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      place.current = trajet.arrivee;
-      hote.current?.placer({ sol: trajet.arrivee.point, hauteurOeil: donnees.hauteurOeil, direction: marche!.degagement(trajet.arrivee) });
-      suivre();
-      return;
-    }
+    montee.current = null;
+    setEnMontee(false);
+    place.current = but;
+    hote.current?.placer({ sol: but.point, hauteurOeil: donnees.hauteurOeil, direction });
+    suivre();
+  };
+  const parcourir = (trajet: TrajetClient | null) => {
+    if (!trajet) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return arriver(trajet.arrivee);
+    sens.current = 0;
     montee.current = { ...trajet, rang: 1, ici: trajet.points[0]! };
     setEnMontee(true);
     animer();
+  };
+  const franchir = (id: number) => parcourir(marche && place.current && marche.franchir(place.current, id));
+
+  /** Trajet vers une pièce choisie ; sur les marches, celui en cours s'achève d'abord. */
+  const trajetVers = (but: PlaceVisite): TrajetClient | null => {
+    const depuis = ici(), m = montee.current;
+    if (!marche || !depuis) return null;
+    if (!m || marche.avancer(depuis, { x: 0, y: 0 })) return marche.rejoindre(depuis, but);
+    const suite = marche.rejoindre(m.arrivee, but);
+    return suite && { points: [m.ici, ...m.points.slice(m.rang), ...suite.points.slice(1)], arrivee: but };
+  };
+  const entrer = (local: string): PlaceVisite | null => {
+    const l = plan.locaux.find((x) => x.id === local);
+    return l && marche ? marche.entrer(Number(local), l.centre) : null;
+  };
+  // Le plan redemande les accès à chaque image : un calcul par pièce et par position.
+  const accesConnus = useRef<{ cle: string; acces: AccesPiece } | null>(null);
+  const acces = (local: string): AccesPiece => {
+    const p = ici(), cle = [local, p?.sol, p?.point.x, p?.point.y, p?.point.z].join(" ");
+    if (accesConnus.current?.cle !== cle) {
+      const but = entrer(local), refus = t("planche.visite.motif.destination");
+      accesConnus.current = { cle, acces: { aPied: (but !== null && trajetVers(but) !== null) || refus, direct: but !== null || refus } };
+    }
+    return accesConnus.current.acces;
   };
 
   // Un bouton qui disparaît sous le focus (aide fermée, escalier quitté) ne coupe pas le clavier.
@@ -208,7 +241,7 @@ export function VisiteClient({ donnees, vue, zone, aide, onAide, onQuitter, plan
   };
 
   if (!marche || !etat) return null;
-  const local = marche.nomLocal(etat.place), niveau = marche.nomNiveau(etat.place);
+  const rang = marche.local(etat.place), local = marche.nomLocal(etat.place), niveau = marche.nomNiveau(etat.place);
   return (
     <div ref={racine} className="consultation-visite" role="group" aria-label={t("consultation.visite")} tabIndex={-1} data-consultation-visite={enMontee ? "escalier" : "libre"}
       onKeyDown={(e) => clavier(e, true)} onKeyUp={(e) => clavier(e, false)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) sens.current = tourne.current = 0; }}>
@@ -229,8 +262,15 @@ export function VisiteClient({ donnees, vue, zone, aide, onAide, onQuitter, plan
       <div className="consultation-visite-haut">
         <button type="button" onClick={onQuitter} aria-keyshortcuts="Escape" title={`${t("consultation.visite.quitter")} (${t("consultation.visite.touche.quitter")})`} data-consultation-visite-quitter>{picto("x")}{t("consultation.visite.quitter")}</button>
         <button type="button" className="est-rond" onClick={() => onAide(!aide)} aria-expanded={aide} aria-keyshortcuts="h" aria-label={t("consultation.visite.aide")} title={`${t("consultation.visite.aide")} (H)`} data-consultation-visite-aide>{picto("help")}</button>
-        {plan && <div className="consultation-visite-plan">{plan(etat)}</div>}
       </div>
+      <MiniPlanVisite donnees={plan} visiteur={{ ...etat.place.point, niveau: donnees.sols[etat.place.sol]!.niveau, direction: etat.direction }} local={rang === null ? null : String(rang)} acces={acces}
+        onAller={(local, moyen) => {
+          const but = entrer(local);
+          if (!but) return;
+          onAide(false);
+          if (moyen === "direct") arriver(but);
+          else parcourir(trajetVers(but));
+        }} />
       {aide && (
         <div className="consultation-visite-bulle" role="region" aria-label={t("consultation.visite.aide")} data-consultation-visite-bulle>
           <p>{picto("arrows-horizontal")}<span>{t("consultation.visite.aide.regard")}</span></p>
@@ -239,6 +279,7 @@ export function VisiteClient({ donnees, vue, zone, aide, onAide, onQuitter, plan
         </div>
       )}
       <div className="consultation-visite-bas">
+        {enMontee && <button type="button" className="consultation-visite-etage" onClick={() => { if (montee.current) arriver(montee.current.arrivee); }} data-consultation-visite-arriver>{picto("map-pin")}{t("planche.visite.plan.direct")}</button>}
         {!aide && escaliers.map((e) => (
           <button key={e.id} type="button" className="consultation-visite-etage" translate="no" onClick={() => franchir(e.id)} aria-keyshortcuts={e.sens === "monter" ? "m" : "d"} title={`${t(e.sens === "monter" ? "consultation.visite.monter" : "consultation.visite.descendre", { niveau: e.niveau })} (${e.sens === "monter" ? "M" : "D"})`} data-consultation-visite-escalier={e.sens}>
             {picto(e.sens === "monter" ? "stairs-up" : "stairs-down")}<span>{t(e.sens === "monter" ? "consultation.visite.monter" : "consultation.visite.descendre", { niveau: e.niveau })}</span>
