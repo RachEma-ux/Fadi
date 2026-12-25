@@ -622,6 +622,33 @@ attendu 0 "administrateur : terrain worker --arreter" "travailleur continu arrê
 grep -q ' stop fadi-preprod-terrain-continu$' "$T/trace-arret" && ! grep -q ' compose ' "$T/trace-arret" \
   && { ok=$((ok + 1)); echo "✓ terrain worker --arreter : docker stop du seul conteneur continu, aucune action compose"; } \
   || { ko=$((ko + 1)); echo "✗ terrain worker --arreter : $(cat "$T/trace-arret")"; }
+# Changement d'image : le travailleur continu est arrêté avant la migration, puis relancé sur la nouvelle image.
+verifie_ordre() {  # $1 = libellé, $2 = trace, puis les motifs attendus dans cet ordre
+  local lib=$1 trace=$2 n=0 l; shift 2
+  for m in "$@"; do
+    l=$(grep -nE -- "$m" "$trace" | cut -d: -f1 | awk -v n="$n" '$1 > n { print; exit }')
+    [ -n "$l" ] || { ko=$((ko + 1)); echo "✗ $lib : « $m » absent ou mal placé"; sed 's/^/    /' "$trace"; return; }
+    n=$l
+  done
+  ok=$((ok + 1)); echo "✓ $lib"
+}
+ARRET=' stop fadi-preprod-terrain-continu$' MIGRER=' run --rm --no-deps -T migrate$'
+RELANCE='run -d --rm --no-deps -T --name fadi-preprod-terrain-continu terrain-worker --continu 45$'
+touch "$T/continu"; : > "$T/trace-image"
+attendu 0 "migrate : travailleur continu relancé" "travailleur continu relancé sur la nouvelle image (fadi-preprod-terrain-continu, pause 45 s)" -- fpe MOCK_CONTINU="$T/continu" MOCK_TRACE="$T/trace-image" migrate
+verifie_ordre "migrate : arrêt du travailleur, migration, application, relance avec la même pause" "$T/trace-image" "$ARRET" "$MIGRER" ' up -d --no-deps --force-recreate app$' "$RELANCE"
+touch "$T/continu"; : > "$T/trace-echec"
+attendu nz "migrate en échec : travailleur continu arrêté" "travailleur continu arrêté avant le changement d'image" -- fpe MOCK_CONTINU="$T/continu" MOCK_FAIL=run-migrate MOCK_TRACE="$T/trace-echec" migrate
+! grep -qE -- "$RELANCE" "$T/trace-echec" && { ok=$((ok + 1)); echo "✓ migrate en échec : pas de relance sur un schéma incertain"; } || { ko=$((ko + 1)); echo "✗ migrate en échec : relance"; }
+attendu 0 "retour arrière après cet échec : travailleur continu relancé" "travailleur continu relancé" -- fpe MOCK_CONTINU="$T/continu" migrate
+attendu 0 "migrate suivant : rien à relancer" "fadi_app peut créer : false" -- fpe MOCK_TRACE="$T/trace-rien" migrate
+! grep -qE -- "$RELANCE|$ARRET" "$T/trace-rien" && { ok=$((ok + 1)); echo "✓ sans travailleur continu : aucun lancement"; } || { ko=$((ko + 1)); echo "✗ sans travailleur continu : lancement inattendu"; sed 's/^/    /' "$T/trace-rien"; }
+touch "$T/continu"; : > "$T/trace-meme"
+attendu 0 "up : même image, travailleur continu laissé en marche" -- fpe MOCK_CONTINU="$T/continu" MOCK_CONTINU_IMAGE="fadi-preprod-app:$(git -C "$B/src" rev-parse --short=12 HEAD)-terrain" MOCK_TRACE="$T/trace-meme" up
+! grep -qE -- "$ARRET" "$T/trace-meme" && { ok=$((ok + 1)); echo "✓ même image : aucun arrêt"; } || { ko=$((ko + 1)); echo "✗ même image : arrêt inattendu"; }
+touch "$T/continu"
+attendu 0 "relance impossible : déploiement gardé, commande à passer écrite" "travailleur continu NON relancé" -- fpe MOCK_CONTINU="$T/continu" MOCK_FAIL=run-terrain migrate
+rm -f -- "$T/continu"
 attendu 0 "terrain worker --arreter sans conteneur en marche" "aucun travailleur continu en marche" -- fpa terrain worker --arreter
 attendu nz "opérateur : terrain worker --continu refusé" "« terrain worker » est réservée à l'administrateur" -- fp terrain worker --continu 30
 attendu nz "opérateur : terrain worker --arreter refusé" "« terrain worker » est réservée à l'administrateur" -- fp terrain worker --arreter

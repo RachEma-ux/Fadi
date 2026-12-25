@@ -560,6 +560,36 @@ smoke() {
   echo "✓ smoke : tous les contrôles HTTP sont conformes"
 }
 
+# ── travailleur terrain continu ──────────────────────────────────────────────────────────────────────────────────────
+CONTINU=fadi-preprod-terrain-continu
+continu_actif() { [ -n "$(docker ps -q --filter "name=^${CONTINU}\$")" ]; }
+lancer_continu() {  # $1 = pause (s)
+  dc --profile terrain run -d --rm --no-deps -T --name "$CONTINU" terrain-worker --continu "$1" < /dev/null
+}
+# Changement d'image, à la montée comme au retour arrière : le travailleur continu garderait l'ancien code sur le nouveau
+# schéma. Il est arrêté avant la migration, puis relancé sur la nouvelle image avec la même pause. La pause est écrite dans
+# un fichier : si la migration échoue, le retour arrière (une autre exécution) le relance. Déjà sur l'image du commit
+# approuvé : rien à faire.
+REPRISE_CONTINU=$BASE/terrain-continu.reprise
+suspendre_continu() {
+  continu_actif || return 0
+  local image pause
+  image=$(docker inspect --format '{{.Config.Image}}' "$CONTINU") || image=
+  [ "$image" = "fadi-preprod-app:$(commit | cut -c1-12)-terrain" ] && return 0
+  pause=$(docker inspect --format '{{join .Args " "}}' "$CONTINU" | sed -nE 's/^(.* )?--continu ([0-9]{1,4})$/\2/p') || pause=
+  echo "${pause:-illisible}" > "$REPRISE_CONTINU"
+  docker stop "$CONTINU" > /dev/null || die "travailleur continu non arrêté ($CONTINU) : le changement d'image s'arrête là"
+  log "travailleur continu arrêté avant le changement d'image ($CONTINU, pause ${pause:-illisible})"
+}
+reprendre_continu() {  # Un échec ne défait pas un déploiement réussi : il est écrit, avec la commande à passer.
+  [ -f "$REPRISE_CONTINU" ] && [ ! -L "$REPRISE_CONTINU" ] || return 0
+  local pause; pause=$(head -c 10 "$REPRISE_CONTINU")
+  rm -f -- "$REPRISE_CONTINU"
+  continu_actif && return 0
+  if [[ $pause =~ ^[0-9]{1,4}$ ]] && lancer_continu "$pause"; then log "travailleur continu relancé sur la nouvelle image ($CONTINU, pause $pause s)"
+  else log "⚠ travailleur continu NON relancé, les exports terrain attendent : fadi-preprod terrain worker --continu <secondes> (administrateur)"; fi
+}
+
 # ── commandes ────────────────────────────────────────────────────────────────────────────────────────────────────────
 cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
@@ -708,6 +738,7 @@ case "$cmd" in
     verifier_disposition; nouveau_run migrate; garde
     dc up -d db; attendre_sante db 120
     log "migration à usage unique (service migrate, superutilisateur de la base de préproduction, D-7)"
+    suspendre_continu
     MIGRATION_ACTIVE=1
     journal migrate.log dc run --rm --no-deps -T migrate
     grep -qF "Schema applied (init.sql)." "$RUN/migrate.log" || die "« Schema applied » absent du journal (show $RUNID migrate.log)"
@@ -718,11 +749,14 @@ case "$cmd" in
     attendre_sante app 180
     journal migrate.log dc exec -T db psql -U fadi -d fadi -v ON_ERROR_STOP=1 -tAc \
       "SELECT 'tables publiques : ' || count(*) || ' ; fadi_app peut créer : ' || has_schema_privilege('fadi_app', 'public', 'CREATE') FROM information_schema.tables WHERE table_schema='public'"
-    grep -qF "fadi_app peut créer : false" "$RUN/migrate.log" || die "fadi_app peut créer dans public (D-7) : voir show $RUNID migrate.log" ;;
+    grep -qF "fadi_app peut créer : false" "$RUN/migrate.log" || die "fadi_app peut créer dans public (D-7) : voir show $RUNID migrate.log"
+    reprendre_continu ;;
   up)
     # Jamais de migration ici : l'application démarre seule (--no-deps), en fadi_app.
     verifier_disposition; garde; dc up -d db; attendre_sante db 120
-    dc up -d --no-deps app; attendre_sante app 180 ;;
+    suspendre_continu
+    dc up -d --no-deps app; attendre_sante app 180
+    reprendre_continu ;;
   smoke)
     verifier_disposition; nouveau_run smoke
     journal smoke.log smoke ;;
@@ -892,9 +926,8 @@ DATABASE_URL_A="$DATABASE_URL" DATABASE_URL_B="$B" RESTORE_PORT=3002 OUT="/out/$
     # Mode continu (TER-04, TER-D20) : un seul conteneur détaché nommé, lancé et arrêté par l'administrateur ; restart "no"
     # (garde) — un échec l'arrête au lieu de boucler sans surveillance sur un disque partagé avec la production, et il ne
     # repart pas seul après un redémarrage du VPS (relance explicite).
-    CONTINU=fadi-preprod-terrain-continu
-    continu_actif() { [ -n "$(docker ps -q --filter "name=^${CONTINU}\$")" ]; }
     if [ "$action" = --arreter ]; then
+      rm -f -- "$REPRISE_CONTINU"
       if continu_actif; then docker stop "$CONTINU" > /dev/null; log "travailleur continu arrêté ($CONTINU)"
       else log "aucun travailleur continu en marche"; fi
       exit 0
@@ -910,7 +943,7 @@ DATABASE_URL_A="$DATABASE_URL" DATABASE_URL_B="$B" RESTORE_PORT=3002 OUT="/out/$
     dc up -d db; attendre_sante db 120
     log "$service ${args[*]:0:2} (rôle $(role), commit $(commit | cut -c1-12))"
     if [ "$action" = --continu ]; then
-      journal terrain.log dc --profile terrain run -d --rm --no-deps -T --name "$CONTINU" "$service" "${args[@]}" < /dev/null
+      journal terrain.log lancer_continu "${args[1]}"
       log "travailleur continu lancé ($CONTINU, pause ${args[1]} s) ; journal : docker logs $CONTINU ; arrêt : fadi-preprod terrain worker --arreter"
     else
       journal terrain.log dc --profile terrain run --rm --no-deps -T "$service" "${args[@]}" < "$ENTREE"
