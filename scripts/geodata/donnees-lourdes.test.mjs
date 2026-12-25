@@ -48,7 +48,10 @@ test("dépôt : chaque fichier publié dans une archive a sa licence, et sa fich
   const avis = licencesDe(chemins);
   assert.equal(avis.match(/  - Licence : /g).length, chemins.length);
   for (const adresse of ["https://creativecommons.org/licenses/by/4.0/", "https://opendatacommons.org/licenses/odbl/1-0/", "https://dataspace.copernicus.eu/"]) assert.ok(avis.includes(adresse), adresse);
-  assert.match(avis, /Produced using Copernicus WorldDEM-90 ©/);
+  // Mentions de la licence Copernicus, mot pour mot, marque comprise (article 6).
+  assert.ok(avis.includes("produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"));
+  assert.ok(avis.includes("The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90"));
+  assert.match(avis, /transmet les mêmes obligations/);
   const fiches = [...avis.matchAll(/\/blob\/main\/(\S+\.json)/g)].map((m) => m[1]);
   assert.equal(fiches.length, chemins.length);
   for (const f of fiches) assert.ok(existsSync(join(DEPOT, f)), f);

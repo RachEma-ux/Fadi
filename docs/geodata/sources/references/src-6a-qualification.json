@@ -39,7 +39,7 @@
         "source": "https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf#page=19",
         "copie_consultee": "https://raw.githubusercontent.com/seichris/open-bike-computer/c84f51bec1dec84d946f0f81d3271ed3a6a7180f/docs/licenses/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf",
         "sha256_copie_consultee": "bb4a01dcd7f61acefa81c9ccd76af975e12096158169acf0d7b5c44c26c8701f",
-        "statut_copie": "Copie tierce identique au PDF officiel : SHA-256 égale (bb4a01dc…c8701f, 499 914 octets), relevée le 20.12.2026 par la relecture du coordinateur sur dataspace.copernicus.eu ; non refaite par le fil d'intégration, dont le banc n'accède pas à ce site.",
+        "statut_copie": "Copie tierce identique au PDF officiel : SHA-256 égale (bb4a01dc…c8701f, 499 914 octets), relevée le 20.12.2026 par la relecture du coordinateur sur dataspace.copernicus.eu ; relue à la source le 26.12.2026 (même empreinte, pages 19 à 21).",
         "article_4": "Droits d'usage non exclusifs de reproduction, de distribution, de communication au public, et d'adaptation, de modification et de combinaison avec d'autres données et informations. L'article 3 précise leur portée mondiale et sans limite de durée. L'article 5 précise leur gratuité.",
         "article_6a": "Lors de la distribution ou de la communication au public des données d'origine, informer le public de la source avec la mention prescrite.",
         "mention_donnees_originales": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.",

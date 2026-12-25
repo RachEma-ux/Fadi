@@ -200,7 +200,11 @@ const LICENCES = [
   {
     motif: /Copernicus DEM GLO-90/, nom: "Licence Copernicus DEM GLO-90",
     adresse: "https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf",
-    mention: "Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-90.",
+    // Textes exacts de la licence (articles 6(b) à 6(e), page 20), lus à cette adresse le 26.12.2026 ; mentions tenues dans le registre.
+    mention: () => {
+      const m = JSON.parse(readFileSync(join(RACINE, SOURCES, "licences/copernicus-dem.json"), "utf8")).mentions.find((x) => x.licence === "Copernicus DEM GLO-90-F");
+      return `${m.mentionAdaptee}.\n  - ${m.avis}.\n  - Qui redistribue ces fichiers, modifiés ou non, reprend ces deux mentions, transmet les mêmes obligations et ne laisse pas croire à un aval du programme Copernicus.`;
+    },
   },
 ];
 
@@ -225,7 +229,7 @@ export function licencesDe(chemins, racine = RACINE) {
     licencesConnues(v.licence, c).forEach((l) => citees.add(l));
     return `- \`${c}\`\n  - Licence : ${v.licence}\n  - Attribution : ${v.attribution}\n  - Source, édition et traitements appliqués : ${depot}/blob/main/${v.fiche}`;
   });
-  const textes = LICENCES.filter((l) => citees.has(l)).map((l) => `- ${l.nom} : ${l.adresse}${l.mention ? `\n  - ${l.mention}` : ""}`);
+  const textes = LICENCES.filter((l) => citees.has(l)).map((l) => `- ${l.nom} : ${l.adresse}${l.mention ? `\n  - ${l.mention()}` : ""}`);
   return `# Licences et attributions\n\nChaque fichier garde la licence de sa source. Ils ont été préparés pour Fadi (découpés, convertis ou regroupés) : la fiche liée dit\nles traitements appliqués.\n\n## Textes des licences\n\n${textes.join("\n")}\n\n## Fichiers\n\n${lignes.join("\n")}\n`;
 }
 
