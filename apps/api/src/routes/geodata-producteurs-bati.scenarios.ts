@@ -40,15 +40,19 @@ async function terrain(pool: Pool, rang: number) {
     for (const [i, b] of batiments.entries())
       await pool.query("INSERT INTO geodata_objets(couche_id,code,nom,proprietes,geom) VALUES ($1,$2,'',$3::jsonb,ST_GeomFromText($4,4326))", [id, `b${i}`, '{"building":"yes"}', b]);
     if (o.publiee !== false) await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [version]);
-    return { source, version };
+    return { id, source, version };
   };
-  const mesurer = async () => {
+  const lireZone = async () => {
     const zone = await lireZoneAnalyse(pool, espace, zoneId, 1);
     assert.ok(zone);
+    return zone;
+  };
+  const mesurer = async () => {
+    const zone = await lireZone();
     const [pv, mo] = await analysesDeLaZone({ ex: pool, stockage: null, zone }, [pleinVide, morphologie]);
     return { pv: pv!, mo: mo!, zone };
   };
-  return { couche, mesurer, polygone };
+  return { couche, lireZone, mesurer, polygone };
 }
 
 const valeur = (r: ResultatAnalyse, id: string) => r.rubriques.find((x) => x.id === id)?.valeur ?? null;
@@ -181,7 +185,7 @@ export const scenariosBati: Scenario[] = [
 
   { nom: "trop de bâtiments superposés : la morphologie le dit au lieu de comparer chaque paire", executer: async (pool) => {
     const { couche, mesurer, polygone: p } = await terrain(pool, 9);
-    await couche(Array.from({ length: 348 }, (_, i) => p([20 + i / 10, 20, 120 + i / 10, 120])), { couverture: [0, 0, 200, 200] });
+    await couche(Array.from({ length: 449 }, (_, i) => p([20 + i / 10, 20, 120 + i / 10, 120])), { couverture: [0, 0, 200, 200] });
     const { pv, mo } = await mesurer();
     assert.deepEqual(motifs(mo), [MOTIFS_BATI.voisins]);
     assert.equal(valeur(pv, "part-couverte"), 100);
@@ -201,5 +205,28 @@ export const scenariosBati: Scenario[] = [
     assert.deepEqual(issue.etat === "fait" && issue.valeur.slice(1), [pv, mo]);
     reponse.destroyed = true;
     assert.deepEqual(await lire(), { etat: "abandonne" });
+  } },
+
+  { nom: "4 500 bâtiments noyés dans une grande table sont mesurés dans le délai", executer: async (pool) => {
+    const { couche, lireZone } = await terrain(pool, 11);
+    // Zone de 200 unités : 67 rangées de 67 maisons accolées ; plus loin, neuf fois plus d'objets d'une autre couche.
+    const grille = (id: string, n: number, x: number, y: number) => pool.query(`INSERT INTO geodata_objets(couche_id,code,nom,proprietes,geom)
+      SELECT $1,'g'||i||'_'||j,'','{"building":"yes"}',ST_MakeEnvelope($3::float8+i*2.9e-5,$4::float8+j*2.9e-5,$3::float8+(i+1)*2.9e-5,$4::float8+(j+1)*2.9e-5,4326)
+      FROM generate_series(0,$2::int-1) i, generate_series(0,$2::int-1) j`, [id, n, x, y]);
+    const bati = await couche([], { couverture: [0, 0, 200, 200], publiee: false }), autre = await couche([], { publiee: false });
+    const { rows: [z] } = await pool.query("SELECT ST_XMin(emprise_couverte) AS x, ST_YMin(emprise_couverte) AS y FROM geodata_versions WHERE id=$1", [bati.version]);
+    await grille(bati.id, 67, z.x, z.y);
+    await grille(autre.id, 201, z.x, z.y + 10);
+    await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [bati.version]);
+    const { calculBorne } = await import("../lib/geodata/calcul-borne.js");
+    const zone = await lireZone();
+    const issue = await calculBorne(randomUUID(), Object.assign(new EventEmitter(), { destroyed: false }), async (client) => {
+      const [mo] = await analysesDeLaZone({ ex: client as unknown as Pool, stockage: null, zone }, [morphologie], client);
+      return { mo: mo!, boucle: (await client.query("SELECT current_setting('enable_nestloop') AS v")).rows[0].v as string };
+    });
+    assert.ok(issue.etat === "fait", issue.etat);
+    assert.equal(valeur(issue.valeur.mo, "batiments"), 4489);
+    assert.equal(valeur(issue.valeur.mo, "ensembles-batis"), 1);
+    assert.equal(issue.valeur.boucle, "on", "réglage rendu après la mesure");
   } },
 ];
