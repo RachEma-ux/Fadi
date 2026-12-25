@@ -81,3 +81,14 @@ ils sont retirés de l'image exportée (export PNG, impression), qui ne contient
 - Les deux couches sont déclarées par le connecteur (`COUCHES_OSM_EMPRISE`) et qualifiées par une fiche de connecteur, non
   par une fiche importée : leurs objets ne sont pas une version publiée immuable, mais le cache des mailles, daté par
   maille (base OpenStreetMap de chaque maille) et rattaché à l'empreinte de la fiche en vigueur à sa lecture.
+
+## E34 — végétation, eau et vue 3D (25.12.2026)
+
+- Deux couches de plus par le même connecteur (même fiche, même cache par espace, même quota) : `vegetation` et `eau`
+  (`packages/geodata-model/src/osm-emprise.ts`, migration 0188). Lecture : `requeteOverpass`, `lireReponseOverpass` ;
+  service : `selectionObjetsOsm`, `reponseObjetsEmpriseOsm` ; serveur : `lireMaillesOsm`.
+- Non lus : arbres isolés, alignements d'arbres, bassins de rétention (`landuse=basin`), mer (trait de côte).
+- Légende : « non lu » tant que toutes les zones ne sont pas lues ; « aucun objet lu » ensuite, jamais « absent ».
+- Couleurs : carte (`renduColorgram2D`), volumes (`renduColorgram3D`) et légende (`couleursPeintes2D`) lisent le même
+  style appliqué. Volumes : hauteur `height` de la source seulement ; sans elle, bâtiment à plat et compté.
+- L'image exportée et l'impression restent un plan à plat, sans ce contexte.

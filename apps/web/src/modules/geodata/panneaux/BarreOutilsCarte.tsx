@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ColorgramWheel } from "./colorgram/Colorgram";
 import type { ComponentProps } from "react";
+import { TRACES_TABLER } from "./IconeTabler";
 import type { OutilCarte } from "../carte/moteur";
 
 /** Position de la barre : écarts au bord droit et au bord haut de la carte (px), pour rester ancrée à droite. */
@@ -56,6 +57,8 @@ export const ICONES = {
   grappes: "M4 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M14 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M11 16a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   /** Adresse de la vue (D-GD-40) : maillons d'une chaîne. */
   lien: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1",
+  /** E34 : vue 3D du bâti lu (cube). */
+  vue3D: TRACES_TABLER["cube"],
   /** P13 : analyse de site (repère et cercle de lecture). */
   site: "M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10ZM12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM3 21h18",
 } as const;
@@ -89,6 +92,9 @@ export interface ActionsBarreCarte {
   onImprimer(): void;
   /** Synthèse de la vue ouverte (D-GD-40). */
   synthese: boolean;
+  /** E34 : vue inclinée, bâti lu en volumes. */
+  vue3D: boolean;
+  onVue3D(): void;
   onSynthese(): void;
   /** Points de toutes les couches de points visibles regroupés ; `null` = aucune couche de points visible. */
   regroupement: boolean | null;
@@ -174,6 +180,7 @@ export function BarreOutilsCarte(p: ActionsBarreCarte) {
       <div className="gd-groupe-outils">
         {bouton("etiquettes", p.etiquettes ? "Masquer les libellés (Alt+L)" : "Afficher les libellés (Alt+L)", ICONES.etiquettes, p.onEtiquettes, { pressed: !!p.etiquettes, disabled: !p.carteDisponible || p.etiquettes === null })}
         {bouton("mini-carte", p.miniCarte ? "Masquer la mini-carte de situation (Alt+M)" : "Afficher la mini-carte de situation (Alt+M)", ICONES.miniCarte, p.onMiniCarte, { pressed: p.miniCarte, disabled: !p.carteDisponible })}
+        {bouton("vue-3d", p.vue3D ? "Revenir à la vue à plat (Alt+Y)" : "Vue 3D (Alt+Y)", ICONES.vue3D, p.onVue3D, { pressed: p.vue3D, disabled: !p.carteDisponible })}
         {bouton("legende", "Légende", ICONES.legende, p.onLegende, { pressed: p.legendeOuverte })}
         {bouton("imprimer", "Imprimer la carte (Alt+I)", ICONES.imprimer, p.onImprimer, { disabled: !p.carteDisponible })}
         {bouton("synthese", p.synthese ? "Fermer la synthèse de la vue (Alt+V)" : "Synthèse de la vue (Alt+V)", ICONES.synthese, p.onSynthese, { pressed: p.synthese, disabled: !p.carteDisponible })}

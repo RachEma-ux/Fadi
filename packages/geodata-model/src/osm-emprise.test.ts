@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  blocAnonymise, classeVoirie, coucheOsmDeId, COUCHES_OSM_EMPRISE, decisionLectureOsm, decisionSortie, empriseDesMailles, empriseMaille,
+  anneauxAssembles, blocAnonymise, classeVoirie, coucheOsmDeId, COUCHES_OSM_EMPRISE, decisionLectureOsm, decisionSortie, empriseDesMailles, empriseMaille,
   estBlocAnonymise, lireMaille, lireReponseOverpass, mailleDuPoint, maillesDeEmprise, mailleValide, MOTIFS_OSM, objetsDansEmprise,
   OBJETS_MAX_MAILLE_OSM, OCTETS_MAX_MAILLE_OSM, octetsUtf8, requeteOverpass, SORTIES_RESEAU,
 } from "./index.js";
@@ -131,6 +131,69 @@ describe("GEO-OSM, requête et réponse du fournisseur", () => {
     expect(octetsUtf8(lourd)).toBe(new TextEncoder().encode(lourd).length);
     expect(lireReponseOverpass("voirie", lourd)).toEqual({ etat: "non-evaluee", motif: MOTIFS_OSM.tropLourd });
     expect(octetsUtf8("a€😀")).toBe(1 + 3 + 4);
+  });
+});
+
+describe("GWS-556, végétation et eau", () => {
+  const g = (pts: number[][]) => pts.map(([lon, lat]) => ({ lon, lat }));
+  const reponse = (elements: unknown[]) => JSON.stringify({ osm3s: { timestamp_osm_base: "2026-12-25T00:00:00Z" }, elements });
+  const carre = (x: number, y: number, c: number) => [[x, y], [x + c, y], [x + c, y + c], [x, y + c], [x, y]];
+  const lire = (couche: "vegetation" | "eau", elements: unknown[]) => {
+    const r = lireReponseOverpass(couche, reponse(elements));
+    if (r.etat !== "lue") throw new Error(r.motif);
+    return r;
+  };
+
+  it("demande les seules valeurs déclarées, sur la seule maille", () => {
+    const m = mailleDuPoint(-7.315, 33.705), v = requeteOverpass("vegetation", m), e = requeteOverpass("eau", m);
+    expect(v).toContain('way["natural"~"^(wood|scrub|heath|grassland)$"](33.7,-7.32,33.71,-7.31);');
+    expect(v).toContain('relation["leisure"~"^(park|garden)$"]["type"="multipolygon"](33.7,-7.32,33.71,-7.31);');
+    expect(e).toContain('way["waterway"~"^(river|stream|canal|drain|ditch)$"](33.7,-7.32,33.71,-7.31);');
+    // Un bassin de rétention peut être sec : jamais lu comme de l'eau.
+    expect(e).not.toContain("basin");
+  });
+
+  it("lit surfaces et cours d'eau, distingue l'oued intermittent et le canal couvert, écarte le reste et le compte", () => {
+    const r = lire("eau", [
+      { type: "way", id: 1, tags: { natural: "water", water: "lake", secret: "x" }, geometry: g(carre(0, 0, 1)) },
+      { type: "way", id: 2, tags: { waterway: "river", name: "Oued" }, geometry: g([[0, 0], [1, 1]]) },
+      { type: "way", id: 3, tags: { waterway: "stream", intermittent: "yes" }, geometry: g([[0, 0], [1, 1]]) },
+      { type: "way", id: 4, tags: { waterway: "canal", tunnel: "culvert" }, geometry: g([[0, 0], [1, 1]]) },
+      { type: "way", id: 5, tags: { natural: "water" }, geometry: g([[0, 0], [1, 1], [1, 0]]) },
+      { type: "way", id: 6, tags: { landuse: "basin" }, geometry: g(carre(0, 0, 1)) },
+    ]);
+    expect(r.objets.map((o) => [o.code, o.geometrie.type, o.proprietes["forme"]])).toEqual([
+      ["w1", "Polygon", "surface"], ["w2", "LineString", "cours"], ["w3", "LineString", "cours-intermittent"], ["w4", "LineString", "cours-intermittent"]]);
+    expect(r.objets[0]!.proprietes).toEqual({ natural: "water", water: "lake", forme: "surface" });
+    expect(r.ecartes).toBe(2);
+  });
+
+  it("assemble un contour découpé en plusieurs voies et rattache chaque trou à son contour ; un contour ouvert est écarté", () => {
+    const [a, b, c, d, e] = carre(0, 0, 10) as [number[], number[], number[], number[], number[]];
+    const membres = (inner: number[][]) => [
+      { role: "outer", geometry: g([a, b, c]) }, { role: "outer", geometry: g([e, d, c]) },
+      { role: "outer", geometry: g(carre(20, 0, 10)) }, { role: "inner", geometry: g(inner) }];
+    const r = lire("vegetation", [
+      { type: "relation", id: 1, tags: { landuse: "forest" }, members: membres(carre(22, 2, 3)) },
+      { type: "relation", id: 2, tags: { landuse: "forest" }, members: membres(carre(40, 2, 3)) },
+      { type: "relation", id: 3, tags: { landuse: "forest" }, members: [{ role: "outer", geometry: g([a, b, c]) }] },
+    ]);
+    expect(r.objets.map((o) => o.code)).toEqual(["r1"]);
+    const polygones = r.objets[0]!.geometrie.coordinates as number[][][][];
+    expect(polygones.map((p) => p.length).sort()).toEqual([1, 2]);
+    expect(polygones.find((p) => p.length === 2)![0]![0]![0]).toBeGreaterThanOrEqual(20);
+    expect(r.ecartes).toBe(2);
+  });
+
+  it("refuse d'assembler quand une extrémité est partagée par plus de deux voies", () => {
+    expect(anneauxAssembles([[[0, 0], [1, 0]], [[1, 0], [1, 1]], [[1, 0], [0, 0]], [[1, 1], [1, 0]]])).toBeNull();
+    expect(anneauxAssembles([[[0, 0], [1, 0], [1, 1]], [[0, 0], [0, 1], [1, 1]]])).toHaveLength(1);
+  });
+
+  it("désigne les couches par leur identifiant de catalogue", () => {
+    const d = COUCHES_OSM_EMPRISE.eau;
+    expect(coucheOsmDeId(d.id)).toBe("eau");
+    expect(coucheOsmDeId(COUCHES_OSM_EMPRISE.vegetation.id)).toBe("vegetation");
   });
 });
 

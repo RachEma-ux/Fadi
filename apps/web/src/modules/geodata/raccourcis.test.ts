@@ -10,18 +10,18 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche(alt("w"), { ...libre, carteDisponible: false })).toBeNull();
     expect(commandeDeTouche(alt("w"), { ...libre, saisie: true })).toBeNull();
   });
-  it("23 lettres Alt (Colorgram Alt+W, Champs et récits Alt+F, export du diagramme Alt+N ; groupe Alt+A retiré avec la colonne à plat), deux flèches et « ? », chacune une seule fois ; tables des barres dérivées et inchangées", () => {
+  it("24 lettres Alt (Colorgram Alt+W, vue 3D Alt+Y, Champs et récits Alt+F, export du diagramme Alt+N ; groupe Alt+A retiré avec la colonne à plat), deux flèches et « ? », chacune une seule fois ; tables des barres dérivées et inchangées", () => {
     const touches = RACCOURCIS.map((x) => x.touche);
     expect(new Set(touches).size).toBe(touches.length);
-    expect(touches.filter((t) => /^Alt\+[A-Z]$/.test(t))).toHaveLength(23);
-    expect(RACCOURCIS_BARRE).toEqual({ etiquettes: "Alt+L", "mini-carte": "Alt+M", imprimer: "Alt+I", synthese: "Alt+V", regrouper: "Alt+G", lien: "Alt+K", site: "Alt+Q", colorgram: "Alt+W" });
+    expect(touches.filter((t) => /^Alt\+[A-Z]$/.test(t))).toHaveLength(24);
+    expect(RACCOURCIS_BARRE).toEqual({ etiquettes: "Alt+L", "mini-carte": "Alt+M", imprimer: "Alt+I", synthese: "Alt+V", regrouper: "Alt+G", lien: "Alt+K", site: "Alt+Q", colorgram: "Alt+W", "vue-3d": "Alt+Y" });
     expect(RACCOURCIS_TERRAIN).toEqual({ terrain: "Alt+H", altitude: "Alt+O", profil: "Alt+U" });
     expect(RACCOURCIS_BARRE_BAS).toEqual({ carte: "Alt+X", chercher: "Alt+R", couches: "Alt+C", enregistrer: "Alt+E" });
   });
 
   it("sans Alt, rien ; touche inconnue, rien ; minuscule, majuscule et code physique équivalents", () => {
     expect(commandeDeTouche({ altKey: false, key: "m", code: "KeyM" }, libre)).toBeNull();
-    expect(commandeDeTouche(alt("y"), libre)).toBeNull();
+    expect(commandeDeTouche(alt("d"), libre)).toBeNull();
     expect(commandeDeTouche(alt("m"), libre)).toBe("mini-carte");
     expect(commandeDeTouche(alt("M"), libre)).toBe("mini-carte");
     expect(commandeDeTouche({ altKey: true, key: "µ", code: "KeyM" }, libre)).toBe("mini-carte");
@@ -64,6 +64,12 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche(alt("f"), libre)).toBe("champs");
     expect(commandeDeTouche(alt("f"), { ...libre, carteDisponible: false })).toBe("champs");
     expect(commandeDeTouche(alt("f"), { ...libre, saisie: true })).toBeNull();
+  });
+
+  it("Alt+Y bascule la vue 3D (E34) lorsque la carte est disponible et hors saisie", () => {
+    expect(commandeDeTouche(alt("y"), libre)).toBe("vue-3d");
+    expect(commandeDeTouche(alt("y"), { ...libre, carteDisponible: false })).toBeNull();
+    expect(commandeDeTouche(alt("y"), { ...libre, saisie: true })).toBeNull();
   });
 
   it("Alt+B ouvre le site de l'étude (SU-3), hors saisie, même sans carte", () => {

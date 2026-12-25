@@ -8,7 +8,7 @@ import { AttributionControl, Map as CarteMapLibre, Marker, Popup, ScaleControl, 
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection } from "geojson";
 import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, POLICE_ETIQUETTES, zoomSurGrappe, type Composition, type SerieClics } from "@parcours/geodata-model";
+import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, originalColorgramPalette, POLICE_ETIQUETTES, resolvePalette, zoomSurGrappe, type Composition, type SerieClics } from "@parcours/geodata-model";
 import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
@@ -30,8 +30,12 @@ const CALQUE_BORNAGE_ZONES = "gd-bornage-jeu-zones";
 const CALQUES_SITE = ["gd-site-cercle", "gd-site-point"] as const;
 /** Emprises des versions publiées d'une sous-famille (matrice de disponibilité, SU-4) : calque hors composition. */
 const CALQUES_EMPRISES = ["gd-emprises-remplissage", "gd-emprises-trait"] as const;
+/** Bâti lu en volume : le même calque est peint par la palette (`renduColorgram3D`). */
+const CALQUE_BATI_3D = "gd-osm-bati-3d";
+/** Inclinaison de la vue 3D, en degrés. */
+const INCLINAISON_3D = 55;
 /** GEO-OSM : calques du contexte OpenStreetMap lu à l'emprise. */
-const CALQUES_OSM = ["gd-osm-mailles", "gd-osm-bati", "gd-osm-bati-trait", "gd-osm-voirie-halo", "gd-osm-voirie", "gd-osm-voirie-non-evaluee", "gd-osm-blocs"] as const;
+const CALQUES_OSM = ["gd-osm-mailles", "gd-osm-vegetation", "gd-osm-eau", "gd-osm-eau-cours", "gd-osm-eau-intermittente", "gd-osm-bati", "gd-osm-bati-trait", CALQUE_BATI_3D, "gd-osm-voirie-halo", "gd-osm-voirie", "gd-osm-voirie-non-evaluee", "gd-osm-blocs"] as const;
 /** Site privé (SU-3) : surface, contour, point et périmètres ; masqués à l'export (jamais dans une image). */
 const CALQUES_CHAMP = ["gd-champ-image", "gd-champ-emprise"] as const;
 const CALQUES_SITE_PRIVE = ["gd-site-prive-surface", "gd-site-prive-contour", "gd-site-prive-point", "gd-site-prive-perimetres"] as const;
@@ -81,6 +85,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   if (!cadreFixe) carte.keyboard.enable();
 
   let pret = false;
+  let en3D = false;
   let globeVoulu = false;
   let tamponActif: readonly (readonly [number, number])[] | null = null;
   let bornageActif: readonly (readonly [number, number])[] | null = null;
@@ -391,7 +396,10 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   // Colorgram CG-E : couleur native de chaque propriété repeinte, relue avant la première peinture et rendue ensuite.
   type ProprietePeinture = Parameters<CarteMapLibre["setPaintProperty"]>[1];
   const natifsColorgram = new Map<string, Parameters<CarteMapLibre["setPaintProperty"]>[2]>();
+  // Les calques du contexte OpenStreetMap sont créés à la première lecture : la dernière peinture y est alors rejouée.
+  let derniereColorgram: Parameters<typeof peindreColorgram> = [[], null];
   function peindreColorgram(peintures: readonly { calque: string; propriete: string; valeur: string }[], zoneId: string | null) {
+    derniereColorgram = [peintures, zoneId];
     const voulues = new Map(peintures.filter((p) => zoneId !== null || !calqueZoneColorgram(p.calque)).map((p) => [`${p.calque}\u0000${p.propriete}`, p]));
     for (const [cle, natif] of natifsColorgram) {
       if (voulues.has(cle)) continue;
@@ -613,7 +621,16 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       else carte.flyTo({ center: [cible.lon, cible.lat], zoom: cible.zoom ?? Math.max(carte.getZoom(), 11), duration: 600 });
     },
     zoomer(delta) { if (delta > 0) carte.zoomIn({ duration: 250 }); else carte.zoomOut({ duration: 250 }); },
-    orienterNord() { carte.easeTo({ bearing: 0, pitch: 0, duration: 400 }); },
+    orienterNord() { carte.easeTo({ bearing: 0, pitch: en3D ? INCLINAISON_3D : 0, duration: 400 }); },
+    vue3D(active) {
+      en3D = active;
+      const f = () => {
+        if (carte.getLayer(CALQUE_BATI_3D)) carte.setLayoutProperty(CALQUE_BATI_3D, "visibility", active ? "visible" : "none");
+        carte.easeTo({ pitch: active ? INCLINAISON_3D : 0, duration: 400 });
+        conteneur.setAttribute("data-gd-vue-3d", active ? "oui" : "non");
+      };
+      if (pret) f(); else carte.once("load", f);
+    },
     redimensionner() { carte.resize(); },
     definirOutil(o) {
       outil = o;
@@ -873,17 +890,30 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
             }
             carte.addImage("gd-osm-hachure", { width: t, height: t, data: px });
           }
-          for (const id of ["gd-osm-voirie", "gd-osm-bati", "gd-osm-mailles", "gd-osm-blocs"]) carte.addSource(id, { type: "geojson", data: vide });
+          for (const id of ["gd-osm-voirie", "gd-osm-bati", "gd-osm-vegetation", "gd-osm-eau", "gd-osm-mailles", "gd-osm-blocs"]) carte.addSource(id, { type: "geojson", data: vide });
           carte.addLayer({ id: "gd-osm-mailles", type: "fill", source: "gd-osm-mailles", paint: { "fill-pattern": "gd-osm-hachure", "fill-opacity": 0.9 } });
-          carte.addLayer({ id: "gd-osm-bati", type: "fill", source: "gd-osm-bati", paint: { "fill-color": "#e3ecee", "fill-opacity": 0.9 } });
+          // Aplats opaques : la couleur vue sur la carte est exactement celle de la légende.
+          // Teintes de départ de la végétation et de l'eau : celles du style natif de Colorgram.
+          const natif = resolvePalette(originalColorgramPalette()).roles;
+          const forme = (f: string): FilterSpecification => ["==", ["get", "forme"], f];
+          carte.addLayer({ id: "gd-osm-vegetation", type: "fill", source: "gd-osm-vegetation", paint: { "fill-color": natif.vegetation } });
+          carte.addLayer({ id: "gd-osm-eau", type: "fill", source: "gd-osm-eau", filter: forme("surface"), paint: { "fill-color": natif.water } });
+          carte.addLayer({ id: "gd-osm-eau-cours", type: "line", source: "gd-osm-eau", filter: forme("cours"), layout: { "line-cap": "round" }, paint: { "line-color": natif.water, "line-width": 3 } });
+          carte.addLayer({ id: "gd-osm-eau-intermittente", type: "line", source: "gd-osm-eau", filter: forme("cours-intermittent"), paint: { "line-color": natif.water, "line-width": 3, "line-dasharray": [2, 1.5] } });
+          carte.addLayer({ id: "gd-osm-bati", type: "fill", source: "gd-osm-bati", paint: { "fill-color": "#e3ecee" } });
           carte.addLayer({ id: "gd-osm-bati-trait", type: "line", source: "gd-osm-bati", paint: { "line-color": "#8aa3a8", "line-width": 0.8 } });
           const largeur: ExpressionSpecification = ["match", ["get", "classe"], "principale", 7, "secondaire", 3, "desserte", 1.6, 2];
           const connue: FilterSpecification = ["!=", ["get", "classe"], "non-evaluee"];
           carte.addLayer({ id: "gd-osm-voirie-halo", type: "line", source: "gd-osm-voirie", filter: connue, layout: { "line-cap": "round" }, paint: { "line-color": "#fff", "line-width": ["+", largeur, 3] } });
           carte.addLayer({ id: "gd-osm-voirie", type: "line", source: "gd-osm-voirie", filter: connue, layout: { "line-cap": "round" }, paint: { "line-color": "#577079", "line-width": largeur } });
           carte.addLayer({ id: "gd-osm-voirie-non-evaluee", type: "line", source: "gd-osm-voirie", filter: ["==", ["get", "classe"], "non-evaluee"], paint: { "line-color": "#577079", "line-width": 2, "line-dasharray": [3, 2] } });
+          carte.addLayer({ id: CALQUE_BATI_3D, type: "fill-extrusion", source: "gd-osm-bati", filter: ["has", "hauteurM"], layout: { visibility: en3D ? "visible" : "none" },
+            paint: { "fill-extrusion-color": "#e3ecee", "fill-extrusion-height": ["get", "hauteurM"] } });
           carte.addLayer({ id: "gd-osm-blocs", type: "line", source: "gd-osm-blocs", paint: { "line-color": "#1a6b70", "line-width": 2 } });
+          peindreColorgram(...derniereColorgram);
         }
+        (carte.getSource("gd-osm-vegetation") as GeoJSONSource).setData((c?.vegetation ?? vide) as FeatureCollection);
+        (carte.getSource("gd-osm-eau") as GeoJSONSource).setData((c?.eau ?? vide) as FeatureCollection);
         (carte.getSource("gd-osm-voirie") as GeoJSONSource).setData((c?.voirie ?? vide) as FeatureCollection);
         (carte.getSource("gd-osm-bati") as GeoJSONSource).setData((c?.bati ?? vide) as FeatureCollection);
         (carte.getSource("gd-osm-mailles") as GeoJSONSource).setData(enCollection(c?.nonEvaluees ?? []) as FeatureCollection);
@@ -909,7 +939,9 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (!pret) return;
       // Le terrain (TER-05) n'appartient pas à la carte enregistrée : ses droits d'export ne sont pas jugés par l'export
       // de la carte, il n'entre donc jamais dans l'image (export PNG, impression).
-      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, CALQUE_TAMPON, CALQUE_BORNAGE, CALQUE_BORNAGE_ZONES, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_OSM, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
+      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, CALQUE_TAMPON, CALQUE_BORNAGE, CALQUE_BORNAGE_ZONES, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_OSM, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque || (id === CALQUE_BATI_3D && !en3D) ? "none" : "visible");
+      // L'image est un plan à l'échelle : prise à plat, la vue 3D revient ensuite.
+      if (en3D) carte.jumpTo({ pitch: masque ? 0 : INCLINAISON_3D });
       await new Promise<void>((resoudre) => {
         const fin = setTimeout(resoudre, 2000);
         carte.once("idle", () => { clearTimeout(fin); resoudre(); });

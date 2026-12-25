@@ -165,24 +165,24 @@ check("ARRIVÉE · « Ouvrir le catalogue » ouvre le catalogue et écarte la co
 
 // --- Disposition (D-GD-14) : barre d'outils verticale à gauche, bouton « Données », menu hamburger ---
 const barreOutils = page.locator("[data-gd-barre-outils]");
-// Colonne à plat (28 novembre 2026, D3 et D4 du lot P5 retirées) : 17 outils visibles, chacun son bouton, aucun groupe ;
+// Colonne à plat (28 novembre 2026, D3 et D4 du lot P5 retirées) : 18 outils (vue 3D ajoutée par E34) visibles, chacun son bouton, aucun groupe ;
 // Colorgram (CG-B, #692) en tête depuis que le panneau est branché sur la persistance CG-C : 18 boutons.
 const outils = await page.locator("[data-gd-barre-outil]").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
 const colonne = await barreOutils.locator("button[data-gd-barre-outil]").evaluateAll((bs) => bs.filter((b) => b.checkVisibility()).map((b) => b.getAttribute("data-gd-barre-outil")));
-check("colonne à plat : Colorgram puis les 17 outils dans l'ordre d'origine, aucun groupe à divulgation", colonne.join(",") === "colorgram,zoom-plus,zoom-moins,nord,position,plein-ecran,distance,surface,zone,annotation,etiquettes,mini-carte,legende,imprimer,synthese,regrouper,lien,site" && (await page.locator("[data-gd-groupe], [data-gd-panneau-groupe]").count()) === 0, colonne.join(","));
+check("colonne à plat : Colorgram puis les 18 outils dans l'ordre d'origine, aucun groupe à divulgation", colonne.join(",") === "colorgram,zoom-plus,zoom-moins,nord,position,plein-ecran,distance,surface,zone,annotation,etiquettes,mini-carte,vue-3d,legende,imprimer,synthese,regrouper,lien,site" && (await page.locator("[data-gd-groupe], [data-gd-panneau-groupe]").count()) === 0, colonne.join(","));
 const axeColonne = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-barre-outils]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
 check("colonne à plat : axe-core sans violation (même moderate, D2)", axeColonne.length === 0, axeColonne.join(" ; "));
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Alt+n");
 await page.keyboard.press("Alt+a");
-check("colonne à plat : Alt+N et Alt+A n'ouvrent plus aucun groupe, la colonne reste entière", (await page.locator("[data-gd-panneau-groupe]").count()) === 0 && (await barreOutils.locator("button[data-gd-barre-outil]").count()) === 18);
+check("colonne à plat : Alt+N et Alt+A n'ouvrent plus aucun groupe, la colonne reste entière", (await page.locator("[data-gd-panneau-groupe]").count()) === 0 && (await barreOutils.locator("button[data-gd-barre-outil]").count()) === 19);
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Shift+Slash");
 await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch(() => undefined);
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
-check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (26 lignes, Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+N « Exporter le diagramme » compris) et les 3 touches A, L, F de la carte d'une couche OpenStreetMap (29 lignes), Échap la ferme", lignesAide === 29 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (27 lignes, Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+Y « Vue 3D », Alt+N « Exporter le diagramme » compris) et les 3 touches A, L, F de la carte d'une couche OpenStreetMap (30 lignes), Échap la ferme", lignesAide === 30 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
 // SU-6c : « Champs et récits » (Alt+F, bouton de la mini-barre) ; la base de recette ne porte aucun champ chargé : le
 // volet le dit, sans rien inventer, et la carte ne reçoit aucune couche de champ.
 await page.keyboard.press("Alt+f");
@@ -196,7 +196,7 @@ await page.screenshot({ path: join(OUT, "su6c-champs-recits-1440.png") });
 await boutonChamps.click();
 check("SU-6c · le bouton referme le volet ; aucune couche de champ sur la carte", (await page.locator("[data-gd-volet-ouvert='champs']").count()) === 0 && !(await page.locator("[data-gd-moteur]").getAttribute("data-gd-champ-carte").catch(() => "")));
 await barreOutils.screenshot({ path: join(OUT, "colonne-a-plat-1440.png") });
-check("carte : barre d'outils verticale (Colorgram, zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, légende, impression, synthèse de la vue, regroupement, adresse de la vue, site), chaque bouton nommé", outils.length === 18 && outils.every(Boolean), outils.join(" | "));
+check("carte : barre d'outils verticale (Colorgram, zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, vue 3D, légende, impression, synthèse de la vue, regroupement, adresse de la vue, site), chaque bouton nommé", outils.length === 19 && outils.every(Boolean), outils.join(" | "));
 const boiteBarre = await barreOutils.boundingBox();
 const boiteCarte = await page.locator("main.gd-carte").boundingBox();
 check("carte : barre d'outils flottante, verticale, à droite par défaut", !!boiteBarre && !!boiteCarte && boiteCarte.x + boiteCarte.width - (boiteBarre.x + boiteBarre.width) < 30 && boiteBarre.height > boiteBarre.width * 3);
@@ -239,7 +239,7 @@ const basBarre = groupes[groupes.length - 1].bottom;
 const dessous = Math.abs(boiteLoupe.y - basBarre - ecartGroupes) <= 1.5 && Math.abs(boiteLoupe.x + boiteLoupe.width - (retour.x + retour.width)) <= 1.5;
 // À côté : bas alignés, ou remontée au-dessus de la ligne des sources quand elle est haute (contour d'arrivée, P1).
 const aCote = Math.abs(retour.x - ecartGroupes - (boiteLoupe.x + boiteLoupe.width)) <= 1.5 && boiteLoupe.y + boiteLoupe.height <= basBarre + 1.5;
-check("mini-barre : séparée de la barre d'outils (qui garde ses 17 outils et Colorgram), de haut en bas Loupe, Enregistrer, ≡ Navigation administrative, Fond (Plan et Satellite dans sa liste), Emplacements Projets, Site de projet, Champs et récits, sous elle (ou à côté de son bas si la carte est trop basse), à l'écart de ses groupes",
+check("mini-barre : séparée de la barre d'outils (qui garde ses 18 outils et Colorgram), de haut en bas Loupe, Enregistrer, ≡ Navigation administrative, Fond (Plan et Satellite dans sa liste), Emplacements Projets, Site de projet, Champs et récits, sous elle (ou à côté de son bas si la carte est trop basse), à l'écart de ses groupes",
   (await barreOutils.locator("[data-gd-loupe]").count()) === 0 && (await miniBarre.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")).join("|"))) === "Rechercher|Enregistrer|Navigation administrative|Fond de carte|Emplacements Projets|Site de projet|Champs et récits" && (dessous || aCote),
   `écart groupes ${ecartGroupes}, mini ${JSON.stringify(boiteLoupe)} bas barre=${basBarre} barre x=${retour.x}`);
 const styles = await page.evaluate(() => { const s = (q) => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor, c.borderRadius, c.boxShadow].join(" | "); }; return [s("[data-gd-barre-outils] .gd-groupe-outils"), s("[data-gd-barre-recherche] .gd-groupe-outils")]; });

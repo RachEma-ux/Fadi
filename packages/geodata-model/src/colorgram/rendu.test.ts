@@ -34,7 +34,7 @@ describe("Colorgram CG-E — rendu 2D", () => {
       { calque: "gd-zones-contour", propriete: "line-color", valeur: b!.hex },
       { calque: "gd-zones-points", propriete: "circle-color", valeur: b!.hex },
     ]);
-    expect(r.nonRendus).toEqual([{ role: "roads", motif: "aucun-calque" }]);
+    expect(r.nonRendus).toEqual([{ role: "roads", motif: "sans-objet" }]);
   });
   it("fond image : le sol n'est plus visible et les couleurs du fournisseur ne sont jamais modifiées", () => {
     const base = originalColorgramPalette();
@@ -55,7 +55,7 @@ describe("Colorgram CG-E — rendu 2D", () => {
 describe("Colorgram CG-E — rôles indisponibles en 2D", () => {
   it("fond neutre : seuls sol et contour sont rendus ; fond image : seul le contour", async () => {
     const { rolesIndisponibles2D } = await import("./rendu.js");
-    expect(rolesIndisponibles2D("neutre", ZONE)).toEqual({ vegetation: "UNSUPPORTED", water: "UNSUPPORTED", roads: "UNSUPPORTED", buildings: "UNSUPPORTED" });
+    expect(rolesIndisponibles2D("neutre", ZONE)).toEqual({ vegetation: "NO_GEOMETRY", water: "NO_GEOMETRY", roads: "NO_GEOMETRY", buildings: "NO_GEOMETRY" });
     expect(rolesIndisponibles2D("image", ZONE)).toEqual({ ground: "PROTECTED", vegetation: "PROTECTED", water: "PROTECTED", roads: "PROTECTED", buildings: "PROTECTED" });
   });
 
@@ -78,5 +78,30 @@ describe("Colorgram CG-E — rôles indisponibles en 2D", () => {
     expect(renduColorgram2D(s1.applied, "neutre", ZONE).peintures).toEqual([]);
     expect(s1.draft).toEqual(s0.draft);
     expect(s1.history).toEqual(s0.history);
+  });
+});
+
+describe("GWS-556 : contexte OpenStreetMap peint par rôle", () => {
+  const [a, b] = originalColorgramPalette().colors;
+  const p = avec({ ground: a!.id, roads: b!.id, buildings: a!.id, vegetation: b!.id, water: a!.id });
+  it("chaque rôle présent peint ses calques, tirets compris ; un rôle absent n'est ni peint ni légendé", async () => {
+    const { couleursPeintes2D } = await import("./rendu.js");
+    const presents = new Set<Role>(["roads", "water"]);
+    const r = renduColorgram2D(p, "neutre", presents);
+    expect(r.peintures.map((x) => x.calque)).toEqual(["gd-fond-neutre", "gd-osm-voirie", "gd-osm-voirie-non-evaluee", "gd-osm-eau", "gd-osm-eau-cours", "gd-osm-eau-intermittente"]);
+    expect(r.nonRendus.map((x) => x.role)).toEqual(["vegetation", "buildings"]);
+    // La légende dit exactement ce que la carte peint, une couleur par rôle.
+    expect(couleursPeintes2D(p, "neutre", presents)).toEqual({ ground: a!.hex, roads: b!.hex, water: a!.hex });
+    expect(couleursPeintes2D(originalColorgramPalette(), "neutre", presents)).toEqual({});
+  });
+  it("fond image : les objets dessinés par la carte sont peints, jamais ceux du fournisseur", () => {
+    const r = renduColorgram2D(p, "image", new Set<Role>(["buildings"]));
+    expect(r.peintures).toEqual([{ calque: "gd-osm-bati", propriete: "fill-color", valeur: a!.hex }]);
+    expect(r.nonRendus.every((x) => x.motif === "fond-image")).toBe(true);
+  });
+  it("un calque n'appartient qu'à un rôle", async () => {
+    const { CALQUES_COLORGRAM_2D } = await import("./rendu.js");
+    const calques = Object.values(CALQUES_COLORGRAM_2D).flat().map((x) => `${x.calque} ${x.propriete}`);
+    expect(new Set(calques).size).toBe(calques.length);
   });
 });

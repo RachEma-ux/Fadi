@@ -369,7 +369,10 @@ async function coucheLisible(userId: string, coucheId: string, versionId: string
   const osm = coucheOsmDeId(coucheId);
   if (osm) {
     const d = COUCHES_OSM_EMPRISE[osm];
-    return d.versionId === versionId ? { titre: d.titre, role: roleCoucheContexte({ typeGeometrie: d.typeGeometrie, proprietesExposees: d.proprietesExposees, qualifiee: true }) } : null;
+    return d.versionId === versionId ? { titre: d.titre, role: osm === "voirie" || osm === "bati"
+      ? roleCoucheContexte({ typeGeometrie: d.typeGeometrie, proprietesExposees: d.proprietesExposees, qualifiee: true })
+      // Végétation et eau : ni voirie ni bâti, jamais proposées comme tels à la Planche.
+      : { declare: null, compatibles: [] } } : null;
   }
   const c = await coucheLisibleEmprise(userId, coucheId, versionId);
   if (typeof c?.["couche_titre"] !== "string") return null;

@@ -63,7 +63,7 @@ export type ColorgramProps<Mood extends string> = {
   /** Palettes privées favorites (GWS-534) ; absent : l’étoile n’est pas proposée sur les palettes privées. */
   personalFavorites?: readonly string[];
   defaults: Readonly<Record<Role, Hex>>;
-  unavailable?: Partial<Record<Role, 'NO_GEOMETRY' | 'PROTECTED' | 'UNSUPPORTED'>>;
+  unavailable?: Partial<Record<Role, 'NO_GEOMETRY' | 'PROTECTED' | 'UNSUPPORTED' | 'NOT_READ'>>;
   shades: (hex: Hex) => readonly Hex[];
   onEdit: (edit: Edit<Mood>, action: string) => void | Promise<void>;
   /** Index cible inclusif. L’hôte restaure le snapshot en une transaction. */
@@ -99,6 +99,8 @@ const reasons = {
   NO_GEOMETRY: 'Géométrie absente',
   PROTECTED: 'Style protégé',
   UNSUPPORTED: 'Non pris en charge',
+  /** Contexte OpenStreetMap jamais lu ici : rien ne dit que l’objet n’existe pas. */
+  NOT_READ: 'Non lu',
 };
 const roleKeys = Object.keys(LIBELLES_ROLES_COLORGRAM) as Role[];
 const tabs = ['Éditer', 'Bibliothèque', 'Mes palettes', 'Historique'] as const;

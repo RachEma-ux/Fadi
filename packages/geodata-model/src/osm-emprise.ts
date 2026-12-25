@@ -1,5 +1,5 @@
 /**
- * GEO-OSM · Contexte OpenStreetMap lu à l'emprise (voirie et bâti voisin). Logique pure, sans réseau ni base.
+ * GEO-OSM · Contexte OpenStreetMap lu à l'emprise (voirie, bâti voisin, végétation et eau). Logique pure, sans réseau ni base.
  *
  * Les couches OSM du catalogue sont des extractions nationales bornées à `OBJETS_PAR_COUCHE` objets : la voirie et le
  * bâti ne peuvent être lus qu'à l'emprise. L'unité demandée et mise en cache est la **maille fixe** de 0,01° (environ
@@ -14,6 +14,10 @@
  * Rien d'inventé : une maille illisible (fournisseur absent, panne, quota, trop d'objets, réponse trop lourde) est
  * « non évaluée » avec son motif, jamais une maille vide ; rien n'est tronqué. Une voie sans classe connue reste
  * « classe non évaluée », jamais rangée en desserte.
+ *
+ * Végétation et eau (GWS-556) : mêmes mailles, même fiche, même quota. Réponse lue par `lireReponseOverpass`, objets
+ * servis par `selectionObjetsOsm` et `reponseObjetsEmpriseOsm`, comme la voirie et le bâti. Arbres isolés, alignements
+ * d'arbres et mer (trait de côte) ne sont pas lus : leur absence n'est jamais une absence sur le terrain.
  */
 import type { Usage } from "./droits.js";
 import { motifFicheConnecteur, type LectureFicheConnecteur } from "./fiche-connecteur.js";
@@ -49,21 +53,30 @@ export const OCTETS_MAX_MAILLE_OSM = 10 * 1024 * 1024;
 /** Durée de validité d'une maille lue, en jours : au-delà, elle est relue (et reste servie si la relecture échoue). */
 export const JOURS_VALIDITE_MAILLE_OSM = 30;
 
-export const COUCHES_OSM = ["voirie", "bati"] as const;
+export const COUCHES_OSM = ["voirie", "bati", "vegetation", "eau"] as const;
 export type CoucheOsm = (typeof COUCHES_OSM)[number];
 
-/** Déclaration des deux couches lues à l'emprise. */
+/** Déclaration des couches lues à l'emprise ; `balises` : balises dont l'une au moins porte la classe de l'objet. */
 export const COUCHES_OSM_EMPRISE: Readonly<Record<CoucheOsm, {
-  readonly id: string; readonly versionId: string; readonly titre: string; readonly typeGeometrie: "ligne" | "polygone";
-  readonly balise: "highway" | "building"; readonly zoomMin: number; readonly proprietesExposees: readonly string[];
+  readonly id: string; readonly versionId: string; readonly titre: string; readonly typeGeometrie: "ligne" | "polygone" | "mixte";
+  readonly balises: readonly string[]; readonly zoomMin: number; readonly proprietesExposees: readonly string[];
 }>> = Object.freeze({
   voirie: Object.freeze({
     id: "osm-emprise-voirie", versionId: "osm-emprise-voirie-lecture", titre: "Voirie (OpenStreetMap)", typeGeometrie: "ligne",
-    balise: "highway", zoomMin: 13, proprietesExposees: Object.freeze(["highway", "name", "classe"]),
+    balises: Object.freeze(["highway"]), zoomMin: 13, proprietesExposees: Object.freeze(["highway", "name", "classe"]),
   }),
   bati: Object.freeze({
     id: "osm-emprise-bati", versionId: "osm-emprise-bati-lecture", titre: "Bâti voisin (OpenStreetMap)", typeGeometrie: "polygone",
-    balise: "building", zoomMin: 15, proprietesExposees: Object.freeze(["building", "name", "height", "building:levels"]),
+    balises: Object.freeze(["building"]), zoomMin: 15, proprietesExposees: Object.freeze(["building", "name", "height", "building:levels"]),
+  }),
+  vegetation: Object.freeze({
+    id: "osm-emprise-vegetation", versionId: "osm-emprise-vegetation-lecture", titre: "Végétation, parcs et jardins (OpenStreetMap)", typeGeometrie: "polygone",
+    balises: Object.freeze(["natural", "landuse", "leisure"]), zoomMin: 13, proprietesExposees: Object.freeze(["natural", "landuse", "leisure", "name"]),
+  }),
+  eau: Object.freeze({
+    id: "osm-emprise-eau", versionId: "osm-emprise-eau-lecture", titre: "Eau (OpenStreetMap)", typeGeometrie: "mixte",
+    balises: Object.freeze(["natural", "waterway", "landuse"]), zoomMin: 13,
+    proprietesExposees: Object.freeze(["natural", "waterway", "landuse", "water", "name", "intermittent", "tunnel", "forme"]),
   }),
 });
 
@@ -186,6 +199,46 @@ export function classeVoirie(highway: unknown): ClasseVoirie {
   }
 }
 
+// ——— Bâti : hauteur ———
+
+/**
+ * Hauteur d'un bâtiment en mètres, seulement si la source la donne dans `height` (nombre, mètres sous-entendus ou
+ * écrits). Toute autre écriture (pieds, plage, virgule) et le seul nombre de niveaux donnent `null` : « non évaluée »,
+ * jamais déduite d'une hauteur d'étage supposée.
+ */
+export function hauteurBatiM(height: unknown): number | null {
+  if (typeof height !== "string" && typeof height !== "number") return null;
+  const m = /^(\d{1,4}(?:\.\d+)?)\s*m?$/.exec(String(height).trim());
+  const v = m ? Number(m[1]) : 0;
+  return v > 0 ? v : null;
+}
+
+// ——— Végétation et eau : valeurs lues ———
+
+/** Valeurs demandées au fournisseur pour une balise. */
+export type ValeursOsm = Readonly<Record<string, readonly string[]>>;
+
+/** Surfaces de végétation, parcs et jardins, telles que la source les classe (un parc n'est pas forcément planté). */
+export const VEGETATION_LUE: ValeursOsm = Object.freeze({
+  natural: Object.freeze(["wood", "scrub", "heath", "grassland"]),
+  landuse: Object.freeze(["forest", "orchard", "vineyard", "meadow", "grass", "village_green"]),
+  leisure: Object.freeze(["park", "garden"]),
+});
+/** Surfaces en eau. Un bassin de rétention (`landuse=basin`) n'est pas lu : il peut être sec. */
+export const EAU_SURFACES_LUES: ValeursOsm = Object.freeze({
+  natural: Object.freeze(["water"]), waterway: Object.freeze(["riverbank"]), landuse: Object.freeze(["reservoir"]),
+});
+/** Cours d'eau dessinés en ligne. */
+export const EAU_LIGNES_LUES: ValeursOsm = Object.freeze({ waterway: Object.freeze(["river", "stream", "canal", "drain", "ditch"]) });
+
+const porte = (tags: Record<string, unknown>, valeurs: ValeursOsm): boolean =>
+  Object.entries(valeurs).some(([k, v]) => typeof tags[k] === "string" && v.includes(tags[k]));
+
+/** Forme d'un objet d'eau : surface, cours permanent, ou cours intermittent ou couvert (oued, canal busé), dessiné en tirets. */
+export type FormeEau = "surface" | "cours" | "cours-intermittent";
+const formeCours = (tags: Record<string, unknown>): FormeEau =>
+  tags["intermittent"] === "yes" || (typeof tags["tunnel"] === "string" && tags["tunnel"] !== "no") ? "cours-intermittent" : "cours";
+
 // ——— Requête et réponse du fournisseur ———
 
 /**
@@ -198,9 +251,14 @@ export function requeteOverpass(couche: CoucheOsm, maille: string): string {
   const [o, s, e, n] = empriseMaille(maille);
   const bbox = `${s},${o},${n},${e}`;
   const entete = `[out:json][timeout:60][maxsize:${OCTETS_MAX_MAILLE_OSM * 4}];`;
-  return couche === "voirie"
-    ? `${entete}way["highway"~"^(${HIGHWAY_LUS.join("|")})$"](${bbox});out tags geom;`
-    : `${entete}(way["building"](${bbox});relation["building"]["type"="multipolygon"](${bbox}););out tags geom;`;
+  const filtres = (v: ValeursOsm) => Object.entries(v).map(([k, l]) => `["${k}"~"^(${l.join("|")})$"]`);
+  const surfaces = (v: ValeursOsm) => filtres(v).map((f) => `way${f}(${bbox});relation${f}["type"="multipolygon"](${bbox});`).join("");
+  switch (couche) {
+    case "voirie": return `${entete}way["highway"~"^(${HIGHWAY_LUS.join("|")})$"](${bbox});out tags geom;`;
+    case "bati": return `${entete}(way["building"](${bbox});relation["building"]["type"="multipolygon"](${bbox}););out tags geom;`;
+    case "vegetation": return `${entete}(${surfaces(VEGETATION_LUE)});out tags geom;`;
+    case "eau": return `${entete}(${surfaces(EAU_SURFACES_LUES)}${filtres(EAU_LIGNES_LUES).map((f) => `way${f}(${bbox});`).join("")});out tags geom;`;
+  }
 }
 
 export interface ObjetOsm {
@@ -226,6 +284,90 @@ const ligne = (g: unknown): [number, number][] | null => {
 const fermee = (pts: readonly [number, number][]): boolean =>
   pts.length >= 4 && pts[0]![0] === pts[pts.length - 1]![0] && pts[0]![1] === pts[pts.length - 1]![1];
 
+type Point = [number, number];
+const memePoint = (a: Point, b: Point): boolean => a[0] === b[0] && a[1] === b[1];
+
+/**
+ * Anneaux fermés d'un multipolygone dont le contour est découpé en plusieurs voies (forme normale des forêts et des plans
+ * d'eau) : les voies sont mises bout à bout par leurs extrémités communes, sommet pour sommet. Une extrémité libre ou
+ * partagée par plus de deux voies ne se tranche pas : `null`, l'objet est écarté, jamais réparé.
+ */
+export function anneauxAssembles(voies: readonly (readonly Point[])[]): Point[][] | null {
+  const anneaux: Point[][] = [];
+  const restantes: Point[][] = [];
+  for (const v of voies) {
+    if (v.length < 2) return null;
+    if (memePoint(v[0]!, v[v.length - 1]!)) { if (v.length < 4) return null; anneaux.push([...v]); } else restantes.push([...v]);
+  }
+  const cle = (p: Point) => `${p[0]},${p[1]}`;
+  const bouts = new Map<string, number>();
+  for (const v of restantes) for (const p of [v[0]!, v[v.length - 1]!]) bouts.set(cle(p), (bouts.get(cle(p)) ?? 0) + 1);
+  if ([...bouts.values()].some((n) => n !== 2)) return null;
+  while (restantes.length) {
+    const a = restantes.pop()!;
+    while (!memePoint(a[0]!, a[a.length - 1]!)) {
+      const fin = a[a.length - 1]!;
+      const k = restantes.findIndex((v) => memePoint(v[0]!, fin) || memePoint(v[v.length - 1]!, fin));
+      if (k < 0) return null;
+      const [v] = restantes.splice(k, 1);
+      a.push(...(memePoint(v![0]!, fin) ? v! : [...v!].reverse()).slice(1));
+    }
+    if (a.length < 4) return null;
+    anneaux.push(a);
+  }
+  return anneaux;
+}
+
+const dansAnneau = (p: Point, a: readonly Point[]): boolean => {
+  let dedans = false;
+  for (let i = 0, j = a.length - 1; i < a.length; j = i++) {
+    const [xi, yi] = a[i]!, [xj, yj] = a[j]!;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) dedans = !dedans;
+  }
+  return dedans;
+};
+
+/** Surface d'une relation : contours assemblés, chaque trou rattaché au seul contour qui le contient en entier ; sinon `null`. */
+function surfaceRelation(membres: readonly Record<string, unknown>[]): Point[][][] | null {
+  const voies = (role: string) => membres.filter((m) => m["role"] === role).map((m) => ligne(m["geometry"]));
+  const ext = voies("outer"), int = voies("inner");
+  if (ext.length === 0 || [...ext, ...int].some((v) => v === null)) return null;
+  const contours = anneauxAssembles(ext as Point[][]), trous = anneauxAssembles(int as Point[][]);
+  if (!contours || !trous) return null;
+  const polygones = contours.map((c) => [c]);
+  const boites = contours.map((c) => empriseObjetOsm({ type: "Polygon", coordinates: [c] })!);
+  for (const t of trous) {
+    // Un trou peut toucher son contour en un sommet : la majorité stricte de sommets répartis (16 au plus, coût borné)
+    // décide, et un seul contour doit convenir.
+    const pas = Math.max(1, Math.floor(t.length / 16)), temoins = t.filter((_, k) => k % pas === 0);
+    const [o, s, e, n] = empriseObjetOsm({ type: "Polygon", coordinates: [t] })!;
+    const possibles = polygones.filter(([c], k) => {
+      const [bo, bs, be, bn] = boites[k]!;
+      return bo <= o && bs <= s && be >= e && bn >= n && temoins.filter((p) => dansAnneau(p, c!)).length * 2 > temoins.length;
+    });
+    if (possibles.length !== 1) return null;
+    possibles[0]!.push(t);
+  }
+  return polygones;
+}
+
+/** Objet de végétation ou d'eau d'un élément Overpass ; `null` : hors des valeurs lues ou géométrie illisible. */
+function objetSurfacique(couche: "vegetation" | "eau", el: Record<string, unknown>, tags: Record<string, unknown>): ObjetOsm | null {
+  const enSurface = porte(tags, couche === "eau" ? EAU_SURFACES_LUES : VEGETATION_LUE);
+  const enLigne = !enSurface && couche === "eau" && porte(tags, EAU_LIGNES_LUES);
+  if (!enSurface && !enLigne) return null;
+  const proprietes = (forme: FormeEau) => ({ ...proprietesOsm(couche, tags), ...(couche === "eau" ? { forme } : {}) });
+  if (el["type"] === "way") {
+    const pts = ligne(el["geometry"]);
+    if (!pts || pts.length < 2) return null;
+    if (enLigne) return { code: `w${String(el["id"])}`, geometrie: { type: "LineString", coordinates: pts }, proprietes: proprietes(formeCours(tags)) };
+    return fermee(pts) ? { code: `w${String(el["id"])}`, geometrie: { type: "Polygon", coordinates: [pts] }, proprietes: proprietes("surface") } : null;
+  }
+  if (el["type"] !== "relation" || !enSurface || !Array.isArray(el["members"])) return null;
+  const coordinates = surfaceRelation(el["members"] as Record<string, unknown>[]);
+  return coordinates && { code: `r${String(el["id"])}`, geometrie: { type: "MultiPolygon", coordinates }, proprietes: proprietes("surface") };
+}
+
 /** Propriétés gardées d'un objet : la balise de la couche et les seules autres déclarées, telles que la source les écrit. */
 function proprietesOsm(couche: CoucheOsm, tags: Record<string, unknown>): Record<string, string | number> {
   const p: Record<string, string | number> = {};
@@ -241,7 +383,7 @@ function proprietesOsm(couche: CoucheOsm, tags: Record<string, unknown>): Record
  * Lit la réponse JSON d'Overpass pour une maille : voies en lignes (`w<id>`), bâtiments en polygones fermés (`w<id>`)
  * ou en multipolygones dont chaque anneau extérieur est fermé (`r<id>`). Un objet sans géométrie lisible, un bâtiment
  * ouvert ou une relation dont un anneau n'est pas fermé est écarté et compté (`ecartes`), jamais réparé. Au-delà de
- * `OBJETS_MAX_MAILLE_OSM` objets, la maille est non évaluée.
+ * `OBJETS_MAX_MAILLE_OSM` objets, la maille est non évaluée. Végétation et eau : `objetSurfacique`.
  */
 export function lireReponseOverpass(couche: CoucheOsm, texte: string): LectureMaille {
   // Taille comptée en octets UTF-8, jamais en caractères (un caractère hors ASCII pèse 2 à 4 octets).
@@ -261,6 +403,12 @@ export function lireReponseOverpass(couche: CoucheOsm, texte: string): LectureMa
       const pts = el["type"] === "way" ? ligne(el["geometry"]) : null;
       if (!pts || pts.length < 2 || typeof tags["highway"] !== "string") { ecartes++; continue; }
       objets.push({ code: `w${String(el["id"])}`, geometrie: { type: "LineString", coordinates: pts }, proprietes: proprietesOsm(couche, tags) });
+      continue;
+    }
+    if (couche !== "bati") {
+      const objet = objetSurfacique(couche, el, tags);
+      if (objet) objets.push(objet); else ecartes++;
+      if (objets.length > OBJETS_MAX_MAILLE_OSM) break;
       continue;
     }
     if (typeof tags["building"] !== "string" || tags["building"] === "no") { ecartes++; continue; }
@@ -349,6 +497,8 @@ export const USAGES_OSM_EMPRISE: readonly Usage[] = Object.freeze(["consultation
 /** Usages qu'exige une requête au fournisseur : afficher la maille et la garder en cache. */
 export const USAGES_OSM_LECTURE: readonly Usage[] = Object.freeze(["consultation", "stockage"]);
 
+const COULEURS_CATALOGUE_OSM: Readonly<Record<CoucheOsm, string>> = Object.freeze({ voirie: "#577079", bati: "#8aa3a8", vegetation: "#D4DACE", eau: "#B5D3D6" });
+
 /**
  * Entrée de catalogue d'une couche lue à l'emprise, au format des couches consultables (`GET /catalogue`). Producteur,
  * licence, attribution et droits viennent de la **fiche de connecteur** relue (`docs/geodata/sources/connecteurs/`,
@@ -366,7 +516,7 @@ export function entreeCatalogueOsm(couche: CoucheOsm, maillesLues: readonly stri
   return {
     id: decl.id, titre: decl.titre, typeGeometrie: decl.typeGeometrie, niveau: null, raster: null, nombreObjets: null, indicateurs: [],
     description: `Lue à l'emprise par mailles de 0,01° (base OpenStreetMap de chaque maille). ${fiche.mention}.`,
-    proprietesExposees: [...decl.proprietesExposees], styleDefaut: { mode: "simple", couleur: couche === "voirie" ? "#577079" : "#8aa3a8" },
+    proprietesExposees: [...decl.proprietesExposees], styleDefaut: { mode: "simple", couleur: COULEURS_CATALOGUE_OSM[couche] },
     emprise: { type: "Polygon", coordinates: [[[o, s], [est, s], [est, n], [o, n], [o, s]]] }, niveauAdministratif: null, familles: [], osmEmprise: couche,
     version: {
       id: decl.versionId, libelle: "Lue à l'emprise (base OpenStreetMap de chaque maille)", empreinte: null, urlSource: fiche.liens.copyright,

@@ -1,9 +1,14 @@
 /** Recette CG-D T4/T6 : vrai moteur GeoData + MapLibre/WebGL, avec deux zones synthétiques et une tuile transparente. */
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { createServer } from "vite";
 
-// Lancer Vite de apps/web avec le même code que ce test ; aucune API distante ni compte ne sont requis.
-const origine = new URL(process.env.FADI_WEB_DEV ?? "http://127.0.0.1:5173");
+// Vite de apps/web, démarré ici (ou celui de FADI_WEB_DEV) ; aucune API ni compte ne sont requis.
+const serveur = process.env.FADI_WEB_DEV ? null : await createServer({ root: fileURLToPath(new URL("../../", import.meta.url)), configFile: false,
+  esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/colorgram/carte-native-fixture.mjs"] } });
+await serveur?.listen();
+const origine = new URL(process.env.FADI_WEB_DEV ?? serveur.resolvedUrls.local[0]);
 assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(origine.hostname), "Le banc doit utiliser Vite local.");
 const browser = await chromium.launch({
   headless: true,
@@ -46,7 +51,7 @@ try {
     const [a, b] = orig.colors;
     const palette = {
       ...orig, colors: orig.colors.map((c) => c.id === a.id ? { ...c, hex: "#FF0000" } : c.id === b.id ? { ...c, hex: "#00FFFF" } : c),
-      bindings: { ground: b.id, vegetation: null, roads: null, buildings: null, studyBoundary: a.id },
+      bindings: { ground: b.id, vegetation: null, water: null, roads: null, buildings: null, studyBoundary: a.id },
     };
     const natif = { id: "neutre", type: "neutre" };
     const image = { id: "image-recette", type: "raster", tuiles: [location.origin + "/__tuile-cgd/{z}/{x}/{y}.png"], attribution: "", zoomMax: 9 };
@@ -93,4 +98,5 @@ try {
   console.log(JSON.stringify(resultat, null, 2));
 } finally {
   await browser.close();
+  await serveur?.close();
 }

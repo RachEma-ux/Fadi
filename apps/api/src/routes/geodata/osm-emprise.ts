@@ -1,5 +1,5 @@
 /**
- * GEO-OSM · Contexte OpenStreetMap lu à l'emprise (voirie et bâti voisin).
+ * GEO-OSM · Contexte OpenStreetMap lu à l'emprise (voirie, bâti voisin, végétation et eau).
  *
  * `GET /osm/:couche/mailles?bbox=ouest,sud,est,nord&mode=vue|bloc` lit le bloc de 3 × 3 mailles (0,03°) aligné sur la
  * grille qui contient le centre de la vue : cache de l'espace d'abord, puis le fournisseur Overpass réglé pour les mailles manquantes
@@ -11,7 +11,7 @@
  *
  * Qualification (règle du 22.12.2026) : la fiche de connecteur `osm-contexte-emprise` (relue en PR) qualifie la source ;
  * elle est lue à chaque appel. Sans fiche valide couvrant l'usage, aucune requête ne part, la couche n'est pas annoncée
- * au catalogue et `objets-emprise` ne sert rien. Avec elle, les deux couches sont annoncées au catalogue
+ * au catalogue et `objets-emprise` ne sert rien. Avec elle, les couches lues sont annoncées au catalogue
  * (`entreesCatalogueOsm`) pour que la route `objets-emprise` de la Planche (F09.9) les lise depuis le cache
  * (`objetsEmpriseOsm`), avec la référence de l'empreinte de la fiche de chaque maille.
  */
@@ -37,7 +37,7 @@ osmEmpriseRouter.get("/osm/:couche/mailles", async (req, res) => {
   const couche = COUCHES_OSM.find((c) => c === req.params["couche"]);
   const d = demande.safeParse(req.query);
   const vue = d.success ? empriseValide(d.data.bbox) : null;
-  if (!couche || !d.success || !vue) return erreur(res, 400, "invalid_input", "Couche (voirie ou bati) et emprise (ouest,sud,est,nord en WGS 84) attendues.", { champs: ["couche", "bbox"] });
+  if (!couche || !d.success || !vue) return erreur(res, 400, "invalid_input", "Couche (voirie, bati, vegetation ou eau) et emprise (ouest,sud,est,nord en WGS 84) attendues.", { champs: ["couche", "bbox"] });
   const bloc = blocAnonymise(vue);
   // Cache par espace : rien de ce qu'un autre espace a lu n'est servi ni signalé ici.
   const stockage = stockagePg((await espacePersonnel(req.user!.id)).id);
@@ -76,7 +76,7 @@ export function etatFiche(f: LectureFicheConnecteur): Record<string, unknown> {
 
 // ——— Catalogue et route objets-emprise de la Planche ———
 
-/** Entrées de catalogue des deux couches lues à l'emprise (mailles déjà lues ; aucune : pas d'entrée). */
+/** Entrées de catalogue des couches lues à l'emprise (mailles déjà lues ; aucune : pas d'entrée). */
 export async function entreesCatalogueOsm(espace: string, lire: (espace: string, c: CoucheOsm) => Promise<string[]> = maillesLues,
   fiche: LectureFicheConnecteur = ficheOsm()): Promise<Record<string, unknown>[]> {
   const r: Record<string, unknown>[] = [];

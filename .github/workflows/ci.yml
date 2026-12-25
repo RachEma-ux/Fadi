@@ -1112,6 +1112,19 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-colorgram-renommer node apps/web/e2e/geodata-colorgram-renommer.mjs 2>&1 | tee -a e2e.log
+      # E34 : vrai moteur de carte, zones synthétiques ; contour de la zone active et sol protégé sous un fond image.
+      - name: Recette GeoData — Colorgram, portée sur la carte native (apps/web/e2e/colorgram/portee-carte-native.playwright.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/colorgram/portee-carte-native.playwright.mjs 2>&1 | tee -a e2e.log
+      # E34 : page GeoData réelle, lectures OpenStreetMap synthétiques ; carte, légende et vue 3D au même style, FR 1 280 et
+      # EN 390 px. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — Colorgram, voirie, bâti, végétation, eau et vue 3D (apps/web/e2e/geodata-colorgram-couches-3d.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-colorgram-couches-3d node apps/web/e2e/geodata-colorgram-couches-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-7 — onglet Source, carte existante et parcours FR/EN (apps/web/e2e/geodata-source.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
