@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "./i18n/accord";
 import { LANGUE, LOCALE } from "./i18n";
 import { retourMiseDeCote, type Acces, type LigneRetour } from "./mise-de-cote";
 
