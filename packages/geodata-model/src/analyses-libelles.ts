@@ -29,7 +29,7 @@ export const NOMS_METHODES: Readonly<Record<string, string>> = {
   "zonages-sources-zone": "Zonages des sources publiées qui touchent la zone",
   "reseau-atteint-duree": "Plus court temps sur le réseau choisi",
   "equipements-atteints-duree": "Équipements atteints par le réseau choisi",
-  "worldcover-parts-zone": "Part de chaque classe d’occupation du sol, cellules dont le centre est dans la zone",
+  "worldcover-parts-zone": "Part de chaque classe d’occupation du sol, cellules dont le centre est dans la zone ; cellules sans valeur exclues",
 };
 
 export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
@@ -150,7 +150,8 @@ export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
   "solvable-haute": "Demande solvable la plus haute de vos scénarios",
   "part-classe": "Part de la classe",
   "pas-de-la-grille": "Pas de la grille",
-  "pas-de-la-grille-metres": "Pas de la grille au point de la zone",
+  "pas-de-la-grille-metres": "Pas de la grille, en mètres sur le terrain",
+  "cellules-comptees": "Cellules comptées",
 };
 
 /**

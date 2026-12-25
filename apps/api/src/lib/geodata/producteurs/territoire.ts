@@ -11,11 +11,13 @@ import type { ZoneAnalyse } from "./zone.js";
 
 /** Cellules lues au plus pour une fiche : au-delà, la zone est trop grande pour un calcul à la demande. */
 export const CELLULES_OCCUPATION = 10_000_000;
+/** Seuil d'affichage (décision du 25.12, proposé par ce lot) : sous 25 cellules avec une valeur, une cellule pèserait plus
+ * de 4 % ; aucune part n'est donnée, le nombre de cellules l'est. */
+export const CELLULES_MIN_PART = 25;
 export const MOTIFS_OCCUPATION = {
   aucune: "Aucune édition de l’occupation du sol publiée, qualifiée, archivée et autorisée.",
   plusieurs: "Plusieurs éditions de l’occupation du sol sont publiées : aucune n’est choisie à votre place.",
   hors: "La zone est hors de l’emprise de l’occupation du sol publiée.",
-  petite: "La zone est plus petite que le pas de la grille : aucune cellule n’a son centre dans la zone.",
   vide: "L’occupation du sol n’a aucune valeur dans cette zone.",
   legende: "Classe absente ou ambiguë dans la légende publiée.",
   taille: "La zone est trop grande pour être mesurée à la demande.",
@@ -70,14 +72,14 @@ export function compterClasses(g: GrilleRaster, anneaux: ZoneAnalyse["anneaux"],
 
 interface EditionOccupation {
   version: string; couche: string; nom: string; edition: string | null; publiee_le: Date | string | null; empreinte: string;
-  periode: string | null; licence: string; attribution: string; classes: { valeur?: unknown; libelle?: unknown }[] | null;
+  periode: string | null; licence: string; attribution: string; precision: string | null; classes: { valeur?: unknown; libelle?: unknown }[] | null;
 }
 
 /** Éditions communes candidates : mêmes conditions que la classe au point (G16), sans en choisir une parmi plusieurs. */
 async function editions({ ex }: Lecture): Promise<EditionOccupation[]> {
   const { rows } = await ex.query<EditionOccupation>(`
     SELECT v.id AS version, c.id AS couche, s.titre AS nom, nullif(btrim(v.libelle), '') AS edition, v.publiee_le, f.empreinte,
-      v.periode, v.licence, v.attribution, r.description->'classes' AS classes
+      v.periode, v.licence, v.attribution, v.precision_donnees AS precision, r.description->'classes' AS classes
     FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
     JOIN geodata_couches c ON c.version_id = v.id JOIN geodata_rasters r ON r.couche_id = c.id
     JOIN geodata_fichiers f ON f.source_cle = s.cle AND f.empreinte = v.controles->'empreinte'->>'calculee'
@@ -111,6 +113,19 @@ async function pasEnMetres({ ex, zone }: Lecture, pasX: number, pasY: number): P
 const date = (d: Date | string | null) => { const t = d === null ? NaN : new Date(d).getTime(); return Number.isFinite(t) ? new Date(t).toISOString() : ""; };
 const pourCent = (part: number) => (part > 1 - 1e-6 ? 100 : part * 100);
 
+/** Nombres des textes : écrits à la française, l'interface anglaise les convertit (motifs du dictionnaire). */
+const fr = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+const metresLus = (m: number) => fr.format(Math.round(m));
+export const motifPetite = (pasSecondes: number, metres: number | null) => metres === null
+  ? `La zone est plus petite que le pas de la grille (${fr.format(pasSecondes)}″) : aucune cellule n’a son centre dans la zone.`
+  : `La zone est plus petite que le pas de la grille (${fr.format(pasSecondes)}″, environ ${metresLus(metres)} m) : aucune cellule n’a son centre dans la zone.`;
+export const motifPeuDeCellules = (n: number) => n === 1
+  ? `Trop peu de cellules pour une part : 1 cellule comptée, il en faut au moins ${CELLULES_MIN_PART}.`
+  : `Trop peu de cellules pour une part : ${fr.format(n)} cellules comptées, il en faut au moins ${CELLULES_MIN_PART}.`;
+/** L'édition déclare-t-elle (sa précision, écrite par sa fiche de source) que chaque cellule garde la classe majoritaire ? */
+const majoritaire = (precision: string | null) => !!precision && /classe majoritaire/i.test(precision);
+export const MANQUE_MAJORITAIRE = "Chaque cellule porte la classe majoritaire de la carte d’origine (déclaré par la fiche de source) : une surface plus petite qu’une cellule n’y apparaît pas.";
+
 export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promise<ResultatAnalyse> => {
   const fermee = (motif: string) => ({ ...ferme(OCCUPATION.analyse, motif), mention: "non réglementaire" as const });
   try {
@@ -122,8 +137,12 @@ export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promi
     if (!lue) return fermee(MOTIFS_OCCUPATION.lecture);
     const compte = compterClasses(lue.grille, l.zone.anneaux);
     if (!compte) return fermee(MOTIFS_OCCUPATION.taille);
+    const [o, s, e, n] = lue.grille.emprise;
+    const pasX = (e - o) / lue.grille.largeur, pasY = (n - s) / lue.grille.hauteur;
+    // En secondes d'arc : au centième de degré, un pas de 0,01° (≈ 1,1 km) s'écrirait déjà « 0,01° » et un pas plus fin « 0° ».
+    const pasSecondes = Math.max(pasX, pasY) * 3600;
     const dansEmprise = await partDansEmprise(l, lue.grille.emprise);
-    if (!compte.cellulesZone) return fermee(dansEmprise ? MOTIFS_OCCUPATION.petite : MOTIFS_OCCUPATION.hors);
+    if (!compte.cellulesZone) return fermee(dansEmprise ? motifPetite(pasSecondes, await pasEnMetres(l, pasX, pasY)) : MOTIFS_OCCUPATION.hors);
     const valides = [...compte.parClasse.values()].reduce((a, b) => a + b, 0);
     if (!valides) return fermee(MOTIFS_OCCUPATION.vide);
     const legende = Array.isArray(ed.classes) ? ed.classes : [];
@@ -132,21 +151,23 @@ export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promi
       return c.length === 1 && typeof c[0]!.libelle === "string" && c[0]!.libelle.trim() ? c[0]!.libelle : null;
     };
     if ([...compte.parClasse.keys()].some((code) => libelle(code) === null)) return fermee(MOTIFS_OCCUPATION.legende);
+    const metres = await pasEnMetres(l, pasX, pasY);
     const source: SourceAnalyse = { nom: ed.nom ?? "", edition: ed.edition, publieeLe: date(ed.publiee_le), version: ed.version,
       empreinte: ed.empreinte, periode: ed.periode, licence: ed.licence, attribution: ed.attribution };
     const v = MOTIFS_OCCUPATION.vide;
-    // Classes de la plus étendue à la moins étendue ; chacune nommée par la légende publiée (`lieu`).
-    const classes: RubriqueAnalyse[] = [...compte.parClasse].sort((a, b) => b[1] - a[1] || a[0] - b[0])
-      .map(([code, n]) => ({ ...rubrique("part-classe", (n / valides) * 100, "%", [source], v), lieu: libelle(code)! }));
+    const manques = majoritaire(ed.precision) ? [MANQUE_MAJORITAIRE] : [];
+    // Classes de la plus étendue à la moins étendue ; chacune nommée par la légende publiée (`lieu`). Le dénominateur est le
+    // nombre de cellules avec une valeur (les cellules sans valeur sont hors du calcul) ; en dessous du seuil, aucune part.
+    const classes: RubriqueAnalyse[] = valides < CELLULES_MIN_PART
+      ? [rubrique("part-classe", null, "%", [], motifPeuDeCellules(valides))]
+      : [...compte.parClasse].sort((a, b) => b[1] - a[1] || a[0] - b[0])
+        .map(([code, k]) => ({ ...rubrique("part-classe", (k / valides) * 100, "%", [source], v, manques), lieu: libelle(code)! }));
     const couverte = (dansEmprise ?? 1) * (valides / compte.cellulesZone);
-    const [o, s, e, n] = lue.grille.emprise;
-    const pasX = (e - o) / lue.grille.largeur, pasY = (n - s) / lue.grille.hauteur;
-    const metres = await pasEnMetres(l, pasX, pasY);
     return { ...surLaZone(OCCUPATION, l.zone, [
       ...classes,
+      rubrique("cellules-comptees", valides, null, [source], v),
       rubrique("part-couverte", pourCent(couverte), "%", [source], v),
-      // En secondes d'arc : une grille fine (WorldCover, 0,000083°) s'écrirait « 0° » au centième de degré.
-      rubrique("pas-de-la-grille", Math.max(pasX, pasY) * 3600, "″", [source], v),
+      rubrique("pas-de-la-grille", pasSecondes, "″", [source], v),
       // Son équivalent au point de la zone, écrit « environ » à côté du pas.
       rubrique("pas-de-la-grille-metres", metres, "m", [source], "Le pas n’a pas pu être mesuré au point de la zone."),
     ]), mention: "non réglementaire" };

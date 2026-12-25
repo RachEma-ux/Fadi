@@ -10,7 +10,7 @@ import { libelleTypeBien } from "./prix-ops";
 import { PlanPleinVide } from "./PlanPleinVide";
 import { SommairePliable } from "./SommairePliable";
 import { Multicritere, type BrouillonSynthese } from "./diagramme/Multicritere";
-import { arrondie, Valeur } from "./diagramme/Valeur";
+import { arrondie, texteCellules, Valeur } from "./diagramme/Valeur";
 import "./catalogue-thematique.css";
 
 export interface OptionsCatalogue {
@@ -93,7 +93,12 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
   const evaluee = (id: string) => mesures.flat().find(r => r.id === id && r.etat === "évalué" && typeof r.valeur === "number");
   // La part couverte se lit avec l'édition qui couvre (« couvre 93,75 % de la zone ») ; l'équivalent en mètres d'un pas
   // s'écrit à côté de lui (« environ 5,6 m »). Ni l'une ni l'autre n'a de ligne à part.
-  const aCote = (r: RubriqueAnalyse) => (r.id === "part-couverte" && r.sources.length > 0) || (r.id.endsWith("-metres") && !!evaluee(r.id.slice(0, -7)));
+  // Des parts lues sur des cellules disent combien de cellules et de quelle taille, à côté des parts (dénominateur) ;
+  // le pas et le compte n'ont alors plus de ligne à part.
+  const cellules = evaluee("cellules-comptees"), pas = evaluee("pas-de-la-grille"), parts = mesures.flat().some(r => r.id === "part-classe" && r.etat === "évalué");
+  const surCellules = parts && cellules && pas ? texteCellules(cellules.valeur as number, pas.valeur as number, evaluee("pas-de-la-grille-metres")?.valeur as number | undefined) : null;
+  const aCote = (r: RubriqueAnalyse) => (r.id === "part-couverte" && r.sources.length > 0) || (r.id.endsWith("-metres") && !!evaluee(r.id.slice(0, -7)))
+    || (!!surCellules && ["cellules-comptees", "pas-de-la-grille", "pas-de-la-grille-metres"].includes(r.id));
   const equivalent = (r: RubriqueAnalyse) => evaluee(r.id + "-metres");
   const couverture = (version: string) => mesures.flat().find(r => r.id === "part-couverte" && r.etat === "évalué" && typeof r.valeur === "number" && r.sources.some(x => x.version === version));
   return <aside data-gd-analyse={analyse.analyse}>
@@ -103,7 +108,7 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
     {prix.map((g, i) => <SectionPrix key={g[0]!.id} rubriques={g.filter(r => !sansPrix(r))} plusieurs={plusieurs} ouverte={i === 0} />)}
     <dl>
       {mesures.map(g => g.some(r => r.etat === "évalué" && !aCote(r)) && <Fragment key={g[0]!.id}>
-        {nomme(g) && <dt className="gd-analyse-groupe">{NOMS_RUBRIQUES[g[0]!.id]}</dt>}
+        {nomme(g) && <dt className="gd-analyse-groupe">{NOMS_RUBRIQUES[g[0]!.id]}{g[0]!.id === "part-classe" && surCellules && <small data-gd-analyse-cellules>{surCellules}</small>}</dt>}
         {g.map(r => r.etat === "évalué" && !aCote(r) && <Fragment key={r.lieu ?? r.id}>
           <dt>{sujet(r)}</dt><dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/>
             {equivalent(r) && <small data-gd-analyse-equivalent><span>environ</span> <Valeur v={Math.round((equivalent(r)!.valeur as number) * 10) / 10} unite={equivalent(r)!.unite}/></small>}

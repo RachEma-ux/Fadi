@@ -8,3 +8,9 @@ export function Valeur({ v, unite }: { v: number | string; unite: string | null 
   const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
   return <span>{nombres.format(arrondie(affichee, unite)) + (unite === "°" || unite === "″" ? unite : unite ? "\u00a0" + unite : "")}</span>;
 }
+/** « sur 24 cellules de 36″, environ 1,1 km » : un seul texte, que le dictionnaire traduit par motif. */
+export function texteCellules(n: number, pasSecondes: number, metres: number | undefined): string {
+  const debut = `sur ${nombres.format(n)} cellules de ${nombres.format(pasSecondes)}″`;
+  if (metres === undefined) return debut;
+  return metres >= 1000 ? `${debut}, environ ${nombres.format(Math.round(metres / 100) / 10)} km` : `${debut}, environ ${nombres.format(Math.round(metres * 10) / 10)} m`;
+}
