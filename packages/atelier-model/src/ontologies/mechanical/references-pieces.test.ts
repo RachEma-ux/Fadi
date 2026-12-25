@@ -119,6 +119,26 @@ describe("référence unique d'une pièce (DA-10-13)", () => {
     expect(performance.now() - debut).toBeLessThan(2000);
   });
 
+  it("4 000 pièces de même référence se copient ensemble : référence, révision et origine suivent, une seule relecture", () => {
+    const e = base(piece("p", "s2", { reference: "B-1", revision: "A", provenance: { type: "conception" } }));
+    const modele = e.objets["p"]!;
+    const ids = Array.from({ length: 4000 }, (_, i) => `q${i}`);
+    const plein = { ...e, objets: { ...e.objets, ...Object.fromEntries(ids.map((id) => [id, { ...modele, id }])) } };
+    const debut = performance.now();
+    const r = lot(plein, { type: "transformer.copier", params: { dx: 5, dy: 0 }, cibles: ids });
+    const duree = performance.now() - debut;
+    const pieces = Object.values(r.etat.objets).filter((o) => o.classe === "piece-mecanique");
+    expect(pieces).toHaveLength(8001);
+    expect(new Set(pieces.map((o) => JSON.stringify([o.params.reference, o.params.revision, o.params.provenance])))).toEqual(new Set(['["B-1","A",{"type":"conception"}]']));
+    expect(duree).toBeLessThan(3000);
+  });
+
+  it("deux pièces créées ensemble sous une même référence : identiques, elles s'alignent ; différentes, la seconde est refusée", () => {
+    const r = lot(base(), piece("p1", "s2", { reference: "B-1", revision: "A" }), piece("p2", "s2", { reference: "b-1" }));
+    expect([P1(r.etat, "p1"), P1(r.etat, "p2")].map((x) => x.revision)).toEqual(["A", "A"]);
+    expect(() => lot(base(), piece("p1", "s2", { reference: "B-1" }), piece("p2", "s1", { reference: "B-1" }))).toThrow(/déjà la référence/);
+  });
+
   it("l'origine est une conception ou une désignation présente dans un catalogue du projet", () => {
     const e = base({ type: "catalogue.importer", params: { id: "c1", nom: "Boulonnerie", csv: "designation;source;edition;page\nB12;Fiche;2024;3" } }, piece("p1", "s2"));
     expect(() => lot(e, modifier("p1", { provenance: { type: "catalogue", catalogueId: "c1", designation: "B99" } }))).toThrow(/n'est pas une désignation du catalogue « Boulonnerie »/);

@@ -122,7 +122,9 @@ export function controlerReferences(avant: ModeleAtelier, etat: ModeleAtelier): 
     if (o.params.provenance && !origines.some((x) => memeProvenance(x, o.params.provenance))) controlerProvenance(suivant, o.params.provenance);
     const ancienne = q && q.params.reference !== null ? cleReference(q.params.reference) : null;
     const nouvelle = o.params.reference === null ? null : cleReference(o.params.reference);
-    if (ancienne === nouvelle && alignees.has(id)) continue;
+    // Déjà alignée par une pièce identique de ce lot, et sans autre référence quittée : tout relire pour chaque copie
+    // coûterait le carré de leur nombre.
+    if (alignees.has(id) && (ancienne === null || ancienne === nouvelle)) continue;
     // Les pièces identiques suivent ; une pièce différente qui porte la même référence dans un ancien projet n'est pas touchée.
     const suiveuses = new Map<string, Piece>();
     if (q && ancienne !== null) for (const x of portees.get(ancienne) ?? []) if (x.id !== id && !directes.has(x.id) && memeDefinition(x, q)) suiveuses.set(x.id, x);
