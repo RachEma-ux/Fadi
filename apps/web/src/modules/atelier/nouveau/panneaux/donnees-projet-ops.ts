@@ -4,7 +4,7 @@
  * saisis ; ce module ne fait que lire, classer les refus et les écrire en clair.
  */
 import {
-  DIMENSIONS_FAMILLE, estNomParametre, etatPieceFamille, evaluerFamille, facteurVersMetre, geometrieDeFamille, piecesDeFamille, validerCatalogueCsv,
+  deplacementSuiviFamille, DIMENSIONS_FAMILLE, estNomParametre, etatPieceFamille, evaluerFamille, facteurVersMetre, geometrieDeFamille, piecesDeFamille, validerCatalogueCsv,
   type DimensionFamille, type DomaineCatalogue, type EcartCellule, type LienFamille, type ModeleAtelier, type Occurrence, type ParamsFamille, type RapportCatalogueCsv,
 } from "@parcours/atelier-model";
 
@@ -165,19 +165,31 @@ export interface PieceBloquee { id: string; nom: string; motif: string }
  * Ce que change l'enregistrement d'une famille : les pièces qui suivront réellement après confirmation (même calcul
  * que `pieceMecanique.suivreFamille`), celles qui ne pourront pas suivre (motif), et les règles rejugées.
  */
-export function effetsTailleActive(etat: ModeleAtelier, familleId: string, params?: ParamsFamille): { pieces: number; suivront: string[]; bloquees: PieceBloquee[]; regles: number } {
+/** Pièce qui se déplacerait en suivant sa famille : son poteau a bougé depuis la pose (relecture du 25.12.2026). */
+export interface PieceDeplacee { id: string; nom: string; distance: number }
+
+/** Seuil (m) sous lequel un écart de position n'est pas un déplacement (arrondi du maillage). */
+const SEUIL_DEPLACEMENT = 0.001;
+
+export function effetsTailleActive(etat: ModeleAtelier, familleId: string, params?: ParamsFamille): { pieces: number; suivront: string[]; bloquees: PieceBloquee[]; deplacees: PieceDeplacee[]; regles: number } {
   const regles = Object.values(etat.definitions).filter((d) => d.classe === ("regle" as typeof d.classe) && (d.params as { familleId?: string | null }).familleId === familleId).length;
   const apres = params ? etatApres(etat, familleId, params) : etat;
   const suivront: string[] = [];
   const bloquees: PieceBloquee[] = [];
+  const deplacees: PieceDeplacee[] = [];
   for (const p of piecesDeFamille(apres, familleId)) {
     const e = etatPieceFamille(apres, p);
     if (e.etat === "a-jour") continue;
     if (e.etat === "bloquee") { bloquees.push({ id: p.id, nom: p.params.nom, motif: e.motif ?? "" }); continue; }
-    try { geometrieDeFamille(apres, p.params.sourceId ?? "", p.params.famille!.id, p.params.famille!.liens); suivront.push(p.id); }
+    try {
+      geometrieDeFamille(apres, p.params.sourceId ?? "", p.params.famille!.id, p.params.famille!.liens);
+      suivront.push(p.id);
+      const d = deplacementSuiviFamille(apres, p);
+      if (d !== null && d > SEUIL_DEPLACEMENT) deplacees.push({ id: p.id, nom: p.params.nom, distance: d });
+    }
     catch (err) { bloquees.push({ id: p.id, nom: p.params.nom, motif: motifDe(err) }); }
   }
-  return { pieces: suivront.length + bloquees.length, suivront, bloquees, regles };
+  return { pieces: suivront.length + bloquees.length, suivront, bloquees, deplacees, regles };
 }
 
 /** Pièces posées depuis une famille et leur état (à jour, en retard, ne peut pas suivre). */
@@ -189,7 +201,7 @@ export function piecesDeLaFamille(etat: ModeleAtelier, familleId: string) {
     etat: motifs.has(p.id) ? ("bloquee" as const) : prevision.suivront.includes(p.id) ? ("en-retard" as const) : ("a-jour" as const),
     motif: motifs.get(p.id) ?? null,
   }));
-  return { lignes, suivront: prevision.suivront };
+  return { lignes, suivront: prevision.suivront, deplacees: prevision.deplacees };
 }
 
 /** Libellés d'interface des dimensions d'un poteau. */

@@ -64,4 +64,21 @@ describe("poser une pièce de cette famille (outil)", () => {
     const apres = lot(lot(e, [{ type: "famille.definir", params: { ...FAMILLE, active: "M8" } }]), [{ type: "pieceMecanique.suivreFamille", params: { ids: m8.suivront } }]);
     expect(piecesDeLaFamille(apres, "f1").lignes.every((l) => l.etat === "a-jour" && l.taille === "M8")).toBe(true);
   });
+
+  it("relecture du 25.12 : un poteau déplacé depuis la pose est annoncé (nombre de pièces, distance) ; sans déplacement, rien n'est annoncé", () => {
+    let e = lot(base(), [
+      { type: "pieceMecanique.creer", params: { id: "p1", sourceId: "po", famille: { id: "f1", liens: { largeur: "a" } } } },
+      { type: "pieceMecanique.creer", params: { id: "p2", sourceId: "po2", famille: { id: "f1", liens: { largeur: "a" } } } },
+    ]);
+    const vers = (active: string) => ({ ...params(e), active });
+    expect(effetsTailleActive(e, "f1", vers("M8")).deplacees).toEqual([]);
+    e = lot(e, [{ type: "objet.modifier", params: { id: "po", params: { point: pt(12, 1) } } }]);
+    const m8 = effetsTailleActive(e, "f1", vers("M8"));
+    expect(m8.suivront.sort()).toEqual(["p1", "p2"]);
+    expect(m8.deplacees.map((d) => d.id)).toEqual(["p1"]);
+    expect(m8.deplacees[0]!.distance).toBeCloseTo(10, 6);
+    // Après l'enregistrement de la taille (« Plus tard »), la liste des pièces annonce le même déplacement.
+    const plusTard = lot(e, [{ type: "famille.definir", params: { ...FAMILLE, active: "M8" } }]);
+    expect(piecesDeLaFamille(plusTard, "f1").deplacees.map((d) => d.id)).toEqual(["p1"]);
+  });
 });

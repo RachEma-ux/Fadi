@@ -99,8 +99,8 @@ export function modifierOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteCo
   }
   // P2-2 : la géométrie d'une pièce mécanique est une copie de sa source ; elle se refait par une nouvelle pièce.
   if (existant.classe === "piece-mecanique") {
-    const interdites = Object.keys(patch).filter((k) => ["brep", "maillage", "volume", "empreinteBrep", "moteur", "versionMoteur", "emprise"].includes(k));
-    if (interdites.length) throw new ErreurCommande("precondition", "params", `pièce mécanique : géométrie non modifiable (refusé : ${interdites.join(", ")}) — créer une nouvelle pièce depuis une autre source`);
+    const interdites = Object.keys(patch).filter((k) => ["brep", "maillage", "volume", "empreinteBrep", "moteur", "versionMoteur", "emprise", "famille"].includes(k));
+    if (interdites.length) throw new ErreurCommande("precondition", "params", `pièce mécanique : géométrie et lien de famille non modifiables (refusé : ${interdites.join(", ")}) — créer une nouvelle pièce depuis une autre source`);
   }
   // LOD-4b : la fonction d'un trou de dalle ne se déclare que par `escalier.tremie`.
   if (existant.classe === "dalle" && "fonctionsTrous" in patch) throw new ErreurCommande("precondition", "params", "fonction des trous : déclarée par la trémie d'escalier seulement");

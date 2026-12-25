@@ -189,6 +189,55 @@ for (const langue of ["fr", "en"]) {
   const md2 = await modele();
   check(`${langue} · mise à jour : la pièce suit M6 (6 mm, 12 mm), problème levé`, suivie?.params.famille.taille === "M6" && suivie.params.famille.valeurs.profondeur === 0.012 && !Object.values(md2.problemes ?? {}).some((x) => x.type === "famille"), JSON.stringify(suivie?.params.famille));
 
+  // ——— Relecture du 25.12 : poteau déplacé depuis la pose → déplacement annoncé avant la mise à jour ———
+  const centreX = (o) => { const xs = o.params.maillage.positions.filter((_, i) => i % 3 === 0); return (Math.min(...xs) + Math.max(...xs)) / 2; };
+  const xAvant = centreX(await pieceDe());
+  const rDep = await commandes("Recette déplacer le poteau", [{ type: "objet.modifier", params: { id: poteauId, params: { point: { x: 12, y: 1, frame: "local", unit: "m" } } } }]);
+  check(`${langue} · poteau déplacé de 10 m, la pièce reste à sa place et à jour`, rDep.status === 200 && Math.abs(centreX(await pieceDe()) - xAvant) < 1e-6, JSON.stringify(rDep.body).slice(0, 200));
+  await page.reload();
+  await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
+  await outil(langue === "fr" ? "famille de pièces" : "part family", "[data-outil-famille-pieces]");
+  await fam.locator("[data-famille-choix]").selectOption({ label: "Équerre de recette" });
+  await fam.locator("[data-famille-taille='M8'] [data-famille-taille-active]").check();
+  await fam.locator("[data-famille-enregistrer]").click();
+  await page.locator("[data-famille-confirmation] [data-famille-deplacees]").waitFor();
+  const dep = page.locator("[data-famille-confirmation] [data-famille-deplacees]");
+  check(`${langue} · enregistrer la taille : la confirmation annonce 1 pièce déplacée de 10 m`, (await dep.getAttribute("data-famille-deplacees")) === "1" && Math.abs(Number(await dep.getAttribute("data-famille-distance")) - 10) < 1e-3, await dep.textContent());
+  await page.locator("[data-famille-plus-tard]").click();
+  await page.locator("[data-famille-enregistree]").waitFor();
+  const sec4 = await sectionPieces();
+  await sec4.locator("[data-famille-suivre='1']").waitFor();
+  await sec4.locator("[data-famille-suivre='1']").click();
+  await sec4.locator("[data-famille-confirmer-suivi] [data-famille-deplacees='1']").waitFor();
+  const txt = await sec4.locator("[data-famille-confirmer-suivi] [data-famille-deplacees]").textContent();
+  check(`${langue} · « Mettre à jour les pièces en retard » annonce d'abord le déplacement (1 pièce, 10 m)`, (langue === "fr" ? /1\s*pièce se déplacerait de\s*10\s*m/ : /1\s*piece would move by\s*10\s*m/).test(txt.replace(/\u00a0/g, " ")), txt);
+  await sec4.locator("[data-famille-confirmer-suivi]").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/O61-deplacement-${langue}-1280.png` });
+  check(`${langue} · petites cibles (annonce du déplacement, 1280)`, (await petitesCibles(page, "[data-famille-confirmer-suivi]")).length === 0, (await petitesCibles(page, "[data-famille-confirmer-suivi]")).join(" ; "));
+  // Attendre que « Plus tard » soit enregistré côté serveur (famille en M8) avant de relever la révision.
+  for (let i = 0; i < 20; i++) { const md = await modele(); if (Object.values(md.definitions).some((d) => d.classe === "famille" && d.params.active === "M8")) break; await page.waitForTimeout(500); }
+  await page.waitForTimeout(800);
+  const revAvant = (await api("get", `/projects/${pid}/atelier/model`)).body.revision;
+  await sec4.locator("[data-famille-suivi-annuler]").click();
+  await page.waitForTimeout(1200);
+  const pRefus = await pieceDe();
+  check(`${langue} · « Annuler » de l'annonce : rien n'est envoyé, la pièce reste en M6 à sa place`, (await api("get", `/projects/${pid}/atelier/model`)).body.revision === revAvant && pRefus.params.famille.taille === "M6" && Math.abs(centreX(pRefus) - xAvant) < 1e-6 && (await sec4.locator("[data-famille-suivre='1']").isVisible()));
+  const instantane = JSON.stringify(pRefus);
+  await sec4.locator("[data-famille-suivre='1']").click();
+  await sec4.locator("[data-famille-suivi-confirmer]").click();
+  let deplacee = null;
+  for (let i = 0; i < 20 && !deplacee; i++) { await page.waitForTimeout(500); const p3 = await pieceDe(); if (p3?.params.famille.taille === "M8") deplacee = p3; }
+  check(`${langue} · confirmer : la pièce suit M8 et se déplace de la distance annoncée`, !!deplacee && Math.abs(centreX(deplacee) - xAvant - 10) < 1e-3, deplacee && String(centreX(deplacee)));
+  await page.locator("[data-barre-actions] [data-action='annuler']").click();
+  let rendue = false;
+  for (let i = 0; i < 20 && !rendue; i++) { await page.waitForTimeout(500); rendue = JSON.stringify(await pieceDe()) === instantane; }
+  check(`${langue} · « Annuler » après confirmation rend exactement la pièce d'avant`, rendue);
+  // Retour à M6 pour la suite (pièce à jour : aucune confirmation).
+  await fam.locator("[data-famille-taille='M6'] [data-famille-taille-active]").check();
+  await fam.locator("[data-famille-enregistrer]").click();
+  await page.locator("[data-famille-enregistree]").waitFor();
+  await page.waitForTimeout(1200);
+
   // ——— 390 ———
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);

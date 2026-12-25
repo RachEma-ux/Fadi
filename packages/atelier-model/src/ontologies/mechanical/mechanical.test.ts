@@ -66,7 +66,7 @@ describe("pièces, assemblage, liaisons et solveur", () => {
     expect(Math.max(...ys)).toBeCloseTo(7, 6);
     const m = maillageObjet(e, p)!;
     expect(m.indices.length).toBe(36);
-    expect(() => lot(e, [{ type: "pieceMecanique.modifier", params: { id: "p-socle", params: { volume: 3 } } }])).toThrow(/géométrie non modifiable/);
+    expect(() => lot(e, [{ type: "pieceMecanique.modifier", params: { id: "p-socle", params: { volume: 3 } } }])).toThrow(/géométrie et lien de famille non modifiables/);
   });
   it("encastrement caisson / socle puis pivot pale / caisson à 45° : le solveur pose les pièces, diagnostic écrit, pilotage 45° → 90°", () => {
     const e1 = lot(cta(), [

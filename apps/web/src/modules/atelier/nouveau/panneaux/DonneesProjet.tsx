@@ -11,7 +11,7 @@ import { type EtatUi } from "../etat-ui";
 import {
   apercuPose, cataloguesDuProjet, construireFamille, dimensionsDuPoteau, ecartEnClair, effetsTailleActive, famillesDuProjet, LIBELLES_DIMENSION, LIBELLES_DOMAINE, libelleColonne,
   lireCatalogue, motifPieceEnClair, parametresLongueur, piecesDeLaFamille, REFUS_MONTRES, saisieDepuis, sourcePose, valeursDesTailles,
-  type FamilleSaisie, type LectureCatalogue, type MotifFamille, type PieceBloquee,
+  type FamilleSaisie, type LectureCatalogue, type MotifFamille, type PieceBloquee, type PieceDeplacee,
 } from "./donnees-projet-ops";
 import "./donnees-projet.css";
 
@@ -162,7 +162,7 @@ export function OutilFamillePieces({ etat, ui, readOnly, onCommandes }: Props) {
   const [familleId, setFamilleId] = useState<string>("");
   const [saisie, setSaisie] = useState<FamilleSaisie>(VIDE);
   const [message, setMessage] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<{ suivront: string[]; bloquees: PieceBloquee[] } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ suivront: string[]; bloquees: PieceBloquee[]; deplacees: PieceDeplacee[] } | null>(null);
   const [misesAJour, setMisesAJour] = useState<number | null>(null);
   const existante = familleId ? etat.definitions[familleId] : undefined;
   const familleVue = useRef(familleId);
@@ -192,7 +192,7 @@ export function OutilFamillePieces({ etat, ui, readOnly, onCommandes }: Props) {
   };
   // Des pièces changeraient : on demande d'abord (« Mettre à jour » ou « Plus tard »), jamais de suivi automatique.
   const enregistrer = () => {
-    if (prevision && prevision.pieces > 0) { setConfirmation({ suivront: prevision.suivront, bloquees: prevision.bloquees }); return; }
+    if (prevision && prevision.pieces > 0) { setConfirmation({ suivront: prevision.suivront, bloquees: prevision.bloquees, deplacees: prevision.deplacees }); return; }
     envoyer(null);
   };
   const noms = saisie.parametres.map((p) => p.nom.trim()).filter(Boolean);
@@ -245,6 +245,7 @@ export function OutilFamillePieces({ etat, ui, readOnly, onCommandes }: Props) {
       </span></p>}
       {confirmation && <div className="dp-attention dp-confirmation" role="alertdialog" aria-label="Pièces qui changent" data-famille-confirmation={confirmation.suivront.length + confirmation.bloquees.length}>
         <p><Icon name="info" /><span><span>Cette taille change</span> <b>{confirmation.suivront.length + confirmation.bloquees.length}</b> <span>{confirmation.suivront.length + confirmation.bloquees.length > 1 ? "pièces posées." : "pièce posée."}</span>{confirmation.bloquees.length > 0 && <> <span>Pièces mises à jour si vous confirmez :</span> <b data-famille-suivront={confirmation.suivront.length}>{confirmation.suivront.length}</b><span>, les autres ne peuvent pas suivre (motif ci-dessous).</span></>}</span></p>
+        <AnnonceDeplacement deplacees={confirmation.deplacees} />
         {confirmation.bloquees.length > 0 && <ul className="dp-bloquees">{confirmation.bloquees.map((b) => <li key={b.id} data-famille-bloquee={b.id}><span translate="no">{b.nom}</span> <span>ne peut pas suivre et garde sa géométrie :</span> <MotifPiece m={b.motif} /></li>)}</ul>}
         <div className="dp-boutons">
           <button type="button" className="dp-principal" disabled={readOnly || !confirmation.suivront.length} onClick={() => envoyer(confirmation.suivront)} data-famille-mettre-a-jour><Icon name="circle-check" />Mettre à jour</button>
@@ -267,6 +268,18 @@ function MotifPiece({ m }: { m: string }) {
   return <><span>{texte}</span>{parametre && <> <span translate="no">« {parametre} »</span></>}</>;
 }
 
+/**
+ * Relecture du 25.12.2026 : une pièce qui se déplacerait en suivant sa famille (son poteau a bougé depuis la pose) est
+ * annoncée avant la mise à jour, avec le nombre de pièces et la distance la plus grande. « Annuler » rend l'état d'avant.
+ */
+function AnnonceDeplacement({ deplacees }: { deplacees: readonly PieceDeplacee[] }) {
+  if (!deplacees.length) return null;
+  const max = Math.max(...deplacees.map((d) => d.distance));
+  return <p className="dp-deplacement" data-famille-deplacees={deplacees.length} data-famille-distance={max}><Icon name="info" /><span>
+    <b>{deplacees.length}</b> <span>{deplacees.length > 1 ? "pièces se déplaceraient, jusqu'à" : "pièce se déplacerait de"}</span> <b>{fmt(max)}</b> <span>{deplacees.length > 1 ? "m : leur poteau a bougé depuis la pose." : "m : son poteau a bougé depuis la pose."}</span>
+  </span></p>;
+}
+
 const LIBELLE_ETAT: Record<"a-jour" | "en-retard" | "bloquee", string> = { "a-jour": "à jour", "en-retard": "en retard sur la taille active", bloquee: "ne peut pas suivre" };
 
 /**
@@ -277,13 +290,14 @@ const LIBELLE_ETAT: Record<"a-jour" | "en-retard" | "bloquee", string> = { "a-jo
 function PiecesDeLaFamille({ etat, ui, readOnly, onCommandes, familleId }: Omit<Props, "ui"> & { ui: EtatUi; familleId: string }) {
   const famille = etat.definitions[familleId]!;
   const params = famille.params as unknown as ParamsFamille;
-  const { lignes, suivront } = useMemo(() => piecesDeLaFamille(etat, familleId), [etat, familleId]);
+  const { lignes, suivront, deplacees } = useMemo(() => piecesDeLaFamille(etat, familleId), [etat, familleId]);
+  const [aConfirmer, setAConfirmer] = useState(false);
   const source = sourcePose(etat, ui.selection);
   const [liens, setLiens] = useState<Partial<Record<DimensionFamille, string>>>({});
   const [posee, setPosee] = useState<string | null>(null);
   useEffect(() => { setLiens({}); setPosee(null); }, [familleId]);
   // Le message de pose ne vaut que jusqu'au geste suivant sur la famille.
-  useEffect(() => { setPosee(null); }, [famille.version]);
+  useEffect(() => { setPosee(null); setAConfirmer(false); }, [famille.version]);
   const longueurs = parametresLongueur(params);
   const dims = source.etat === "ok" ? dimensionsDuPoteau(source.poteau) : DIMENSIONS_FAMILLE.filter((d) => d !== "epaisseurProfil");
   const liensUtiles = Object.fromEntries(Object.entries(liens).filter(([d, n]) => n && dims.includes(d as DimensionFamille))) as Partial<Record<DimensionFamille, string>>;
@@ -297,6 +311,7 @@ function PiecesDeLaFamille({ etat, ui, readOnly, onCommandes, familleId }: Omit<
     : !longueurs.length ? "Aucun paramètre de la famille n'a d'unité de longueur (mm, cm ou m) : rien à lier."
     : null;
   const motif = !manque && apercu?.motif ? apercu.motif : null;
+  const suivre = () => { setAConfirmer(false); onCommandes?.([{ type: "pieceMecanique.suivreFamille", params: { ids: suivront } }], `Pièces de ${famille.nom}`); };
   const poser = () => {
     if (!onCommandes || manque || motif || source.etat !== "ok") return;
     onCommandes([{ type: "pieceMecanique.creer", params: { sourceId: source.poteau.id, famille: { id: familleId, liens: liensUtiles } } }], `Pièce de ${famille.nom}`);
@@ -316,8 +331,16 @@ function PiecesDeLaFamille({ etat, ui, readOnly, onCommandes, familleId }: Omit<
           <span className={l.etat === "a-jour" ? "dp-ok-texte" : "dp-attention-texte"}>{LIBELLE_ETAT[l.etat]}</span>
           {l.motif && <span className="dp-consigne"><MotifPiece m={l.motif} /></span>}
         </li>))}</ul>}
-      {suivront.length > 0 && <button type="button" disabled={readOnly || !onCommandes} onClick={() => onCommandes?.([{ type: "pieceMecanique.suivreFamille", params: { ids: suivront } }], `Pièces de ${famille.nom}`)} data-famille-suivre={suivront.length}>
+      {suivront.length > 0 && !aConfirmer && <button type="button" disabled={readOnly || !onCommandes} onClick={() => (deplacees.length ? setAConfirmer(true) : suivre())} data-famille-suivre={suivront.length}>
         <Icon name="circle-check" /><span>Mettre à jour les pièces en retard</span> <b>({suivront.length})</b></button>}
+      {suivront.length > 0 && aConfirmer && <div className="dp-attention dp-confirmation" role="alertdialog" aria-label="Pièces qui se déplacent" data-famille-confirmer-suivi={suivront.length}>
+        <AnnonceDeplacement deplacees={deplacees} />
+        <div className="dp-boutons">
+          <button type="button" className="dp-principal" disabled={readOnly || !onCommandes} onClick={suivre} data-famille-suivi-confirmer><Icon name="circle-check" />Mettre à jour</button>
+          <button type="button" onClick={() => setAConfirmer(false)} data-famille-suivi-annuler><Icon name="circle-x" />Annuler</button>
+        </div>
+        <p className="dp-consigne">« Annuler » ne change rien : les pièces restent en retard, à leur place.</p>
+      </div>}
       <p className="dp-consigne">Liez une dimension du poteau à un paramètre de la famille : elle prend la valeur de la taille active. Une dimension sans lien garde celle du poteau.</p>
       <div className="dp-liens" data-famille-liens>{dims.map((d) => (
         <label key={d} className="dp-champ"><span>{LIBELLES_DIMENSION[d]}</span>

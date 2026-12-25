@@ -22170,5 +22170,11 @@
 "· ne peuvent pas suivre :": "· cannot follow:",
 "Épaisseur de profil": "Profile thickness",
 ", soit": ", i.e.",
-", les autres ne peuvent pas suivre (motif ci-dessous).": ", the others cannot follow (reason below)."
+", les autres ne peuvent pas suivre (motif ci-dessous).": ", the others cannot follow (reason below).",
+  "pièces se déplaceraient, jusqu'à": "pieces would move, up to",
+  "pièce se déplacerait de": "piece would move by",
+  "m : leur poteau a bougé depuis la pose.": "m: their column has moved since they were placed.",
+  "m : son poteau a bougé depuis la pose.": "m: its column has moved since it was placed.",
+  "Pièces qui se déplacent": "Pieces that move",
+  "« Annuler » ne change rien : les pièces restent en retard, à leur place.": "“Cancel” changes nothing: the pieces stay out of date, where they are."
 }

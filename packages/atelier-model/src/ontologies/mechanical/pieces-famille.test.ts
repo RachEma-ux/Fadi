@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { appliquerLot, CONTRAT_COMMANDES } from "../../commandes/index.js";
 import type { Commande } from "../../commandes/base.js";
 import { modeleVide, type ModeleAtelier, type Occurrence } from "../../modele.js";
-import { etatPieceFamille, piecesDeFamille } from "./index.js";
+import { deplacementSuiviFamille, etatPieceFamille, piecesDeFamille } from "./index.js";
 import { dimensionsDeFamille, facteurVersMetre } from "./familles.js";
 
 const pt = (x: number, y: number) => ({ x, y, frame: "local" as const, unit: "m" as const });
@@ -120,5 +120,29 @@ describe("pièce de famille : copie, version restaurée, échanges (précision 3
     // Bibliothèque : la famille (définition) fait l'aller-retour, ses tailles comprises.
     const relue = modeleDepuisBibliotheque(JSON.stringify(exporterBibliotheque(e, "Recette"))).modele;
     expect(relue.definitions["f1"]?.params).toEqual(e.definitions["f1"]?.params);
+  });
+
+  it("relecture du 25.12 : poteau déplacé de 10 m puis taille changée → le déplacement est connu avant la mise à jour ; le lien n'est pas modifiable à la main", () => {
+    let e = poser(base(), { largeur: "a" });
+    e = lot(e, [{ type: "objet.modifier", params: { id: "po", params: { point: pt(12, 1) } } }]).etat;
+    // Le poteau a bougé, la taille non : la pièce reste à jour et ne bouge pas.
+    expect(etatPieceFamille(e, piece(e, "p1")).etat).toBe("a-jour");
+    e = lot(e, [{ type: "famille.definir", params: { ...FAMILLE, active: "M8" } }]).etat;
+    expect(etatPieceFamille(e, piece(e, "p1")).etat).toBe("en-retard");
+    expect(deplacementSuiviFamille(e, piece(e, "p1"))).toBeCloseTo(10, 6);
+    // Refuser (ne rien envoyer) ne change rien ; confirmer déplace la pièce de la distance annoncée.
+    const avant = piece(e, "p1").params.maillage.positions;
+    const r = lot(e, [{ type: "pieceMecanique.suivreFamille", params: { ids: ["p1"] } }]);
+    const apres = r.etat;
+    // Annuler après confirmation rend exactement l'état d'avant (pièce, lien, problèmes).
+    const annule = lot(apres, [r.inverse]).etat;
+    expect(annule.objets).toEqual(e.objets);
+    expect(annule.problemes).toEqual(e.problemes);
+    const dx = (Math.max(...piece(apres, "p1").params.maillage.positions.filter((_, i) => i % 3 === 0)) - Math.max(...avant.filter((_, i) => i % 3 === 0)));
+    expect(Math.abs(dx - 10)).toBeLessThan(0.1);
+    expect(deplacementSuiviFamille(apres, piece(apres, "p1"))).toBe(0);
+    for (const type of ["pieceMecanique.modifier", "objet.modifier"]) {
+      expect(() => lot(e, [{ type, params: { id: "p1", params: { famille: { ...piece(e, "p1").params.famille!, versionFamille: 99 } } } }])).toThrow(/lien de famille non modifiables/);
+    }
   });
 });

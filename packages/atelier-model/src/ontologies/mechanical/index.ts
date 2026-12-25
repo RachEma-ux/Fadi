@@ -133,6 +133,35 @@ export function geometrieDeFamille(etat: ModeleAtelier, sourceId: string, famill
   return { geo: geometrieSource(virtuel, sourceId), lien };
 }
 
+/** Centre en plan (x, y) de l'emprise d'un maillage. */
+function centrePlan(positions: readonly number[]): { x: number; y: number } | null {
+  if (!positions.length) return null;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i + 2 < positions.length; i += 3) {
+    const x = positions[i]!, y = positions[i + 1]!;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+}
+
+/**
+ * Distance en plan (m) dont une pièce de famille se déplacerait si elle suivait maintenant sa famille : la mise à jour
+ * repart du poteau tel qu'il est ; un poteau déplacé depuis la pose emmène la pièce. `null` si elle ne peut pas suivre.
+ * Relecture du 25.12.2026 : ce déplacement est annoncé avant la mise à jour (nombre de pièces et distance).
+ */
+export function deplacementSuiviFamille(etat: ModeleAtelier, piece: Occurrence<"piece-mecanique">): number | null {
+  const lien = piece.params.famille;
+  if (!lien) return null;
+  try {
+    const { geo } = geometrieDeFamille(etat, piece.params.sourceId ?? "", lien.id, lien.liens);
+    const a = centrePlan(piece.params.maillage.positions), b = centrePlan(geo.maillage.positions);
+    if (!a || !b) return null;
+    return Math.round(Math.hypot(b.x - a.x, b.y - a.y) * 1e6) / 1e6;
+  } catch {
+    return null;
+  }
+}
+
 /** État d'une pièce de famille : à jour, en retard (dimensions de la famille changées) ou bloquée (motif). */
 export function etatPieceFamille(etat: ModeleAtelier, piece: Occurrence<"piece-mecanique">): { etat: "a-jour" | "en-retard" | "bloquee"; motif: string | null } {
   const lien = piece.params.famille;

@@ -64,3 +64,5 @@
 .dp-confirmation > p > svg { flex: none; margin-top: 2px; }
 .dp-bloquees li { font-size: 0.9em; overflow-wrap: anywhere; }
 .dp-outil button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+/* Relecture du 25.12 : déplacement annoncé avant la mise à jour des pièces. */
+.dp-deplacement { margin: 0; display: flex; gap: 6px; align-items: flex-start; overflow-wrap: anywhere; }
