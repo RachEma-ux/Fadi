@@ -58,6 +58,15 @@ const dalles = (m: Modele, l: readonly (readonly [number, number, number, number
   ).modele;
 
 describe("scène de présentation", () => {
+  it("un .glb lu d'un Buffer de Node a son propre contenu, jamais une vue sur la mémoire d'un autre fichier", () => {
+    const glb = glbDeScene(preparerScenePresentation(grille(1)).complete);
+    // Un petit Buffer est pris dans une réserve que Node partage entre toutes ses petites lectures.
+    const { bin } = decomposerGlb(Buffer.from(glb));
+    expect(bin.buffer.byteLength).toBe(bin.byteLength);
+    expect(bin.slice().buffer.byteLength).toBe(bin.byteLength);
+    expect([...bin]).toEqual([...decomposerGlb(glb).bin]);
+  });
+
   it("caméras du plan de vol accepté, étiquettes des locaux, extras du format", () => {
     const m = maison();
     const s = preparerScenePresentation(m, { nom: "Maison" });
