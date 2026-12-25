@@ -120,7 +120,7 @@ export function reliefExport(s: Pick<SourceTerrain, "id" | "titre" | "produit" |
   return {
     versionId: s.id, equidistance, courbes, pas: s.pas, titre: `${s.produit} / ${s.niveau}`,
     credits: [
-      `${s.etiquette ? `${s.etiquette} / ` : ""}${s.titre} / ${s.id} / ${s.attribution} / ${s.licence.nom}`,
+      `${s.etiquette ? `${s.etiquette} / ` : ""}${s.titre} / ${s.id} / ${attributionAvecMentions(s.attribution)} / ${s.licence.nom}`,
     ],
     reference: s.referenceVerticale.statut === "declaree" ? s.referenceVerticale.libelle : null,
   };
