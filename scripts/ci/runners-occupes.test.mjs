@@ -200,10 +200,11 @@ test("débordement e2e : un lourd seulement pour une PR, GitHub saturé et deux 
 test("débordement e2e : seulement p2-b et planche-b, seulement les PR, base sans fsync sur lourd", () => {
   const ci = lire(".github/workflows/ci.yml");
   const aig = job(ci, "aiguillage-e2e");
-  assert.match(aig, /\n {4}needs: aiguillage\n/);
+  assert.match(aig, /\n {4}needs: \[aiguillage, aiguillage-image\]\n/);
   assert.match(aig, /\n {4}if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' \}\}\n/);
   assert.match(aig, /\n {6}debordement: true\n/);
-  assert.match(aig, /\n {6}reserves: \$\{\{ needs\.aiguillage\.outputs\.runner == 'fadi-lourd' && 2 \|\| 0 \}\}\n/);
+  assert.ok(aig.includes("reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && (needs.aiguillage-image.outputs.runner == 'fadi-lourd' && 2 || 1) || (needs.aiguillage-image.outputs.runner == 'fadi-lourd' && 1 || 0) }}"),
+    "les lourds promis aux deux jobs moyens sont comptés");
   const shard = job(ci, "e2e-shard");
   assert.match(shard, /\n {4}needs: \[reprise, nature-du-diff, aiguillage-e2e\]\n/);
   assert.match(shard, /\n {4}if: \$\{\{ !cancelled\(\) && /, "un aiguillage en échec ne saute jamais les tranches");
@@ -234,4 +235,26 @@ test("relevé des essais rouges : essais, fichier rouge sans essai, rapport abse
   const rapportOk = join(mkdtempSync(join(tmpdir(), "rouges-")), "r.json");
   writeFileSync(rapportOk, JSON.stringify(rapport));
   execFileSync("node", [fileURLToPath(new URL("./rouges-vitest.mjs", import.meta.url)), rapportOk, "p7", "/inexistant/dossier/resume.md"], { encoding: "utf8" });
+});
+
+test("jobs moyens placés un par un : un lourd libre prend un job, le second compte le lourd promis", () => {
+  const pr = (jobs) => ({ runs: [{ id: 1, name: "CI", status: "in_progress" }], jobs: { 1: { jobs } } });
+  // Un seul lourd libre : demandés ensemble, les deux jobs partaient chez GitHub ; un par un, le premier le prend…
+  assert.equal(aiguiller({ ...pr([lourd("in_progress", 3)]), nombre: 2 }), "runner=ubuntu-24.04");
+  assert.equal(aiguiller({ ...pr([lourd("in_progress", 3)]), nombre: 1 }), "runner=fadi-lourd");
+  // … et le second, qui compte le lourd promis, va chez GitHub (jamais deux jobs sur le même lourd).
+  assert.equal(aiguiller({ ...pr([lourd("in_progress", 3)]), nombre: 1, reserves: 1 }), "runner=ubuntu-24.04");
+  // Deux lourds libres : chacun le sien.
+  assert.equal(aiguiller({ ...pr([]), nombre: 1, reserves: 1 }), "runner=fadi-lourd");
+  const ci = lire(".github/workflows/ci.yml");
+  assert.match(job(ci, "aiguillage"), /\n {6}nombre: 1(\n|$)/);
+  const img = job(ci, "aiguillage-image");
+  assert.match(img, /\n {4}needs: aiguillage\n/);
+  assert.match(img, /\n {6}nombre: 1\n/);
+  assert.match(img, /\n {4}if: \$\{\{ !cancelled\(\) && /, "une panne du premier aiguillage ne saute jamais l'image");
+  assert.ok(img.includes("reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && 1 || 0 }}"));
+  assert.match(job(ci, "studio-v1-validation"), /runs-on: \$\{\{ needs\.aiguillage\.outputs\.runner \|\| 'ubuntu-24\.04' \}\}/);
+  const image = job(ci, "image");
+  assert.match(image, /\n {4}needs: \[aiguillage-image, nature-du-diff\]\n/);
+  assert.match(image, /runs-on: \$\{\{ needs\.aiguillage-image\.outputs\.runner \|\| 'ubuntu-latest' \}\}/);
 });
