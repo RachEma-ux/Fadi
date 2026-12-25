@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ATTENTE_PAR_COMPTE, CORPS_LEGER, corpsPlanche, OCTETS_ENSEMBLE } from "./corps-planche.js";
+import { ATTENTE_PAR_COMPTE, CORPS_LEGER, corpsPlanche, OCTETS_ENSEMBLE, OCTETS_ENVOIS } from "./corps-planche.js";
 import { DessinOccupe, jusquAuBout } from "./dessin-a-part.js";
 
 const LIMITE = CORPS_LEGER + 1024 * 1024;
@@ -44,8 +44,8 @@ const corps = (n: number) => JSON.stringify({ modele: "é".repeat(n / 2) });
 const envoyer = (body: string | Buffer, tetes: Record<string, string> = {}) => fetch(adresse, { method: "POST", headers: { "Content-Type": "application/json", ...tetes }, body: body as string });
 
 /** Demande lourde annoncée puis laissée muette : ce que le serveur répond sans avoir rien reçu. */
-const annoncer = (compte: string, octets: number | "inconnu", tetes: Record<string, string> = {}) => {
-  const req = http.request(adresse, { method: "POST", headers: { "Content-Type": "application/json", "x-compte": compte, ...tetes, ...(octets === "inconnu" ? { "Transfer-Encoding": "chunked" } : { "Content-Length": octets }) } });
+const annoncer = (compte: string, octets: number | "inconnu", tetes: Record<string, string> = {}, chemin = "") => {
+  const req = http.request(`${adresse}${chemin}`, { method: "POST", headers: { "Content-Type": "application/json", "x-compte": compte, ...tetes, ...(octets === "inconnu" ? { "Transfer-Encoding": "chunked" } : { "Content-Length": octets }) } });
   req.on("error", () => undefined);
   const statut = new Promise<number>((f) => req.once("response", (r) => { r.resume(); f(r.statusCode!); }));
   req.flushHeaders();
@@ -91,6 +91,25 @@ describe("corps d'une demande qui porte un dessin", () => {
     expect(await (await objet(corps(1000))).json()).toEqual({ cles: ["modele"] });
     expect(await (await objet(corps(LIMITE - 100))).json()).toEqual({ cles: ["modele"] });
     expect((await objet(`${corps(LIMITE - 100)}x`)).status).toBe(400);
+  });
+
+  it("de longs envois de fichiers, sur tous les comptes, laissent leur part aux dessins", async () => {
+    const places = Math.floor(OCTETS_ENVOIS / LIMITE), longs = Array.from({ length: places }, (_, i) => annoncer(`long${i}`, LIMITE, {}, "fichier"));
+    await pause(100);
+    const deTrop = annoncer("long-de-trop", LIMITE, {}, "fichier");
+    expect(await deTrop.statut).toBe(503);
+    expect((await envoyer(corps(LIMITE - 100), { "x-compte": "dessinateur" })).status).toBe(200);
+    for (const l of longs) l.fermer();
+    await pause(100);
+    expect((await fetch(`${adresse}fichier`, { method: "POST", headers: { "Content-Type": "model/stl", "x-compte": "apres" }, body: Buffer.alloc(LIMITE) as unknown as string })).status).toBe(200);
+  });
+
+  it("un fichier JSON lourd qui porte une marque d'ordre des octets est lu comme un léger", async () => {
+    const marque = Buffer.from([0xef, 0xbb, 0xbf]);
+    for (const n of [1000, LIMITE - 100]) {
+      const r = await fetch(`${adresse}objet`, { method: "POST", headers: { "Content-Type": "application/json", "x-compte": "marque" }, body: Buffer.concat([marque, Buffer.from(corps(n))]) as unknown as string });
+      expect(await r.json()).toEqual({ cles: ["modele"] });
+    }
   });
 
   it("envois lourds : une place par compte et deux en attente, à part de celles des dessins", async () => {

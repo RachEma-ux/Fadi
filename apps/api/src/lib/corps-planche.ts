@@ -8,7 +8,8 @@
  * Tout est rendu avec la réponse, ou, si le client part avant, à la fin réelle de ce que sa demande faisait faire. Une attente trop longue répond 503, la demande est à refaire.
  *
  * Les autres envois lourds (fichiers rangés tels quels, imports) suivent la même règle (`EnvoiLourd`) et la même borne
- * commune ; leurs places par compte sont à part, pour qu'un long envoi ne retienne pas l'enregistrement d'un dessin.
+ * commune, dont ils n'occupent qu'une part (`OCTETS_ENVOIS`) ; leurs places par compte sont à part. Un long envoi ne
+ * retient donc l'enregistrement d'un dessin ni du même compte, ni d'un autre.
  */
 import { promisify } from "node:util";
 import { gunzip, type ZlibOptions } from "node:zlib";
@@ -22,6 +23,8 @@ export const CORPS_LEGER = 4 * 1024 * 1024;
 export const ATTENTE_PAR_COMPTE = 2;
 /** Octets des corps lourds reçus ou attendus ensemble, tous comptes réunis. */
 export const OCTETS_ENSEMBLE = 160 * 1024 * 1024;
+/** Part que les envois autres que des dessins peuvent en prendre : le reste attend toujours un dessin, si longs que soient ces envois. */
+export const OCTETS_ENVOIS = 110 * 1024 * 1024;
 /** Un envoi muet depuis ce temps, ou plus long que `RECEPTION_MAX_MS` (en proportion au-delà du poids d'un dessin), est coupé : il rend sa place. */
 const SILENCE_MS = 20_000, RECEPTION_MAX_MS = 5 * 60_000;
 /** Octets admis pour un dessin d'au plus `dessin` octets et ce qui l'accompagne (nom, version, opérations). */
@@ -34,7 +37,7 @@ const decompresser = promisify<Buffer, ZlibOptions, Buffer>(gunzip);
 const leger = express.json({ limit: CORPS_LEGER });
 
 const comptes = new Map<string, (() => void)[]>();
-let octetsEnsemble = 0;
+let octetsEnsemble = 0, octetsEnvois = 0;
 
 const rendreCompte = (compte: string) => {
   const suivant = comptes.get(compte)!.shift();
@@ -69,12 +72,12 @@ async function prendreCompte(compte: string, res: Response): Promise<boolean> {
   });
 }
 
-/** Remplace les octets reçus par l'objet JSON qu'ils portent ; rend l'erreur s'ils n'en portent pas. */
+/** Remplace les octets reçus par l'objet JSON qu'ils portent, marque d'ordre des octets retirée (fichier réenregistré sous Windows) ; rend l'erreur s'ils n'en portent pas. */
 function lireSurPlace(req: Request): Error | undefined {
   const recu = req.body as Buffer;
   req.body = undefined;
   try {
-    const v: unknown = JSON.parse(recu.toString("utf8"));
+    const v: unknown = JSON.parse(new TextDecoder().decode(recu));
     if (typeof v !== "object" || v === null) throw new SyntaxError();
     req.body = v;
     return undefined;
@@ -101,6 +104,8 @@ export function corpsPlanche(limite: (req: Request) => number | Promise<number> 
     // Trop lourd dès l'annonce : aucune place prise, rien n'est reçu.
     if (connu && annonce > max) return next(tropLourd());
     if (codage && codage !== "gzip" && codage !== "x-gzip") return next(Object.assign(new Error("codage du corps non pris en charge"), { type: "encoding.unsupported", status: 415 }));
+    const occuper = (n: number) => { octetsEnsemble += n; if (envoi) octetsEnvois += n; };
+    const libres = () => Math.min(OCTETS_ENSEMBLE - octetsEnsemble, envoi ? OCTETS_ENVOIS - octetsEnvois : Infinity);
     const compte = envoi ? `${req.user!.id} envoi` : req.user!.id;
     if (!(await prendreCompte(compte, res))) {
       if (!res.destroyed) res.status(429).set("Retry-After", "5").json({ error: "enregistrement_en_cours", message: MESSAGE_COMPTE });
@@ -109,15 +114,15 @@ export function corpsPlanche(limite: (req: Request) => number | Promise<number> 
     if (res.destroyed) return rendreCompte(compte);
     // Un corps dont la taille n'est pas annoncée compte pour la plus grande admise.
     let reserves = connu ? annonce : max;
-    if (octetsEnsemble + reserves > OCTETS_ENSEMBLE) {
+    if (reserves > libres()) {
       rendreCompte(compte);
       return next(new DessinOccupe());
     }
-    octetsEnsemble += reserves;
+    occuper(reserves);
     let rendu = false;
     res.once("close", () => {
       rendu = true;
-      void finDesTravaux(req).then(() => { req.body = undefined; octetsEnsemble -= reserves; rendreCompte(compte); });
+      void finDesTravaux(req).then(() => { req.body = undefined; occuper(-reserves); rendreCompte(compte); });
     });
     // Le corps compressé est reçu tel quel et compte pour ce qu'il pèse ; il se décompresse ensuite, un à la fois.
     delete req.headers["content-encoding"];
@@ -135,12 +140,12 @@ export function corpsPlanche(limite: (req: Request) => number | Promise<number> 
           await tenirPlace(req, aTourDeRole("planche-decompression", async () => {
             if (rendu) return;
             // Le contenu décompressé prend sa place avant d'exister : la borne commune tient, quoi que cache un petit corps.
-            const place = Math.min(max, OCTETS_ENSEMBLE - octetsEnsemble);
+            const place = Math.min(max, libres());
             if (place <= 0) throw new DessinOccupe();
-            octetsEnsemble += place;
+            occuper(place);
             reserves += place;
             const lu = await decompresser(recu, { maxOutputLength: place }).catch((e: { code?: string }) => { throw e.code === "ERR_BUFFER_TOO_LARGE" && place < max ? new DessinOccupe() : e; });
-            octetsEnsemble += lu.length - reserves;
+            occuper(lu.length - reserves);
             reserves = lu.length;
             req.body = lu;
           }));
