@@ -112,9 +112,12 @@ export function adapterPersonnelles(palettes: readonly PaletteColorgramRecue[]):
   });
 }
 
-/** Favoris de démonstration (les seuls que le panneau propose d'étoiler). */
-export const favorisDemonstration = (favoris: readonly FavoriColorgramRecu[]): string[] =>
-  favoris.filter((f) => f.genre === "demonstration").map((f) => f.paletteId);
+/** Favoris du compte, séparés par genre : une palette privée et une palette de démonstration n'ont pas la même clé. */
+export interface FavorisParGenre { readonly demonstration: readonly string[]; readonly personnelle: readonly string[] }
+export const favorisParGenre = (favoris: readonly FavoriColorgramRecu[]): FavorisParGenre => ({
+  demonstration: favoris.filter((f) => f.genre === "demonstration").map((f) => f.paletteId),
+  personnelle: favoris.filter((f) => f.genre === "personnelle").map((f) => f.paletteId),
+});
 
 /**
  * GWS-533 : renommer une palette privée. Révision attendue = celle de la liste ; un nom déjà porté par une autre palette

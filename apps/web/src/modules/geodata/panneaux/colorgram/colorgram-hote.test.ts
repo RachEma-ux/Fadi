@@ -3,7 +3,7 @@ import { appliquer, editColorgramSession, originalColorgramPalette, resolvePalet
 import en from "../../../../lib/i18n/en.json";
 import type { BrouillonColorgramRecu, CatalogueColorgramRecu } from "../../client";
 import {
-  adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, SESSION_LOCALE, estConflit, favorisDemonstration, MESSAGES,
+  adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, SESSION_LOCALE, estConflit, favorisParGenre, MESSAGES,
   messageErreur, paletteDeCarte, sessionDuBrouillon, sessionNeuve, SynchroBrouillon, type Horloge,
 } from "./colorgram-hote";
 
@@ -73,7 +73,7 @@ describe("Colorgram CG-B — session et catalogue (purs)", () => {
   it("palettes privées, favoris de démonstration ; même nom → remplacement sous révision, sinon création", () => {
     const privees = [{ id: "p1", nom: "Nuit", revision: 4, palette: autre, creeLe: "", modifieLe: "" }];
     expect(adapterPersonnelles(privees)).toEqual([{ id: "p1", name: "Nuit", palette: autre }]);
-    expect(favorisDemonstration([{ genre: "demonstration", paletteId: "d1", creeLe: "" }, { genre: "personnelle", paletteId: "p1", creeLe: "" }])).toEqual(["d1"]);
+    expect(favorisParGenre([{ genre: "demonstration", paletteId: "d1", creeLe: "" }, { genre: "personnelle", paletteId: "p1", creeLe: "" }])).toEqual({ demonstration: ["d1"], personnelle: ["p1"] });
     expect(choixEnregistrementPalette(" nuit ", privees)).toEqual({ type: "modifier", id: "p1", revision: 4, nom: "nuit" });
     expect(choixEnregistrementPalette("Aube", privees)).toEqual({ type: "creer", nom: "Aube" });
   });
