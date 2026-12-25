@@ -429,7 +429,9 @@ async function doigt(largeur) {
   const ctrl = page.locator("[data-planche-mod=Ctrl]");
   const [fond, voisin] = await Promise.all([ctrl, page.locator("[data-planche-mod=Alt]")].map((e) => e.evaluate((x) => getComputedStyle(x).backgroundColor)));
   await ctrl.tap();
-  check(`${l} : une touche brève ne paraît pas rester enfoncée`, fond === voisin && (await ctrl.evaluate((x) => { const c = getComputedStyle(x); return `${c.backgroundColor} ${c.webkitTapHighlightColor}`; })) === `${fond} rgba(0, 0, 0, 0)`);
+  // L'état pressé se rend à l'image suivante : on l'attend, puis on juge. Une touche restée enfoncée ne le rend jamais.
+  const rendue = await page.waitForFunction((f) => { const c = getComputedStyle(document.querySelector("[data-planche-mod=Ctrl]")); return `${c.backgroundColor} ${c.webkitTapHighlightColor}` === `${f} rgba(0, 0, 0, 0)`; }, fond, { timeout: 2000 }).then(() => true, () => false);
+  check(`${l} : une touche brève ne paraît pas rester enfoncée`, fond === voisin && rendue);
   const avant = await lire(page);
   const [vues, etages] = [page.locator("[data-planche-vues]"), page.locator("[data-planche-etages]")];
   await etages.scrollIntoViewIfNeeded();
