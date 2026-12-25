@@ -20,22 +20,25 @@ export const SQL_COUCHES_MESURABLES = `FROM geodata_couches c JOIN geodata_versi
 
 export interface SousFamille { readonly code: string; readonly nom: string; readonly couches: readonly CoucheMesurable[] }
 
-/** Sous-familles demandées du registre, dans son ordre, avec la dernière version mesurable de chaque source rattachée. */
+/**
+ * Sous-familles demandées du registre, dans son ordre, avec la dernière version mesurable de chaque source rattachée. Une source qui
+ * ne touche la zone ni par son emprise ni par celle qu'elle déclare n'en dit rien : son objet le plus proche serait celui d'un autre pays.
+ */
 export async function couchesParSousFamille(ex: Executeur, geo: string, codes: readonly string[], types: readonly string[]): Promise<SousFamille[]> {
-  const { rows } = await ex.query<LigneCouche & { code: string; sousFamille: string }>(`
+  const { rows } = await ex.query<LigneCouche & { code: string; sousFamille: string; touche: boolean }>(`
     SELECT sf.code, sf.nom AS "sousFamille", l.* FROM geodata_registre_sous_familles sf CROSS JOIN ${ZONE}
     LEFT JOIN LATERAL (
-      SELECT DISTINCT ON (s.id) ${COLONNES_COUCHE}
+      SELECT DISTINCT ON (s.id) ${COLONNES_COUCHE}, coalesce(ST_Intersects(c.emprise, z.geom), false) OR coalesce(ST_Intersects(v.emprise_couverte, z.geom), false) AS touche
         FROM geodata_disponibilite_fiches f JOIN geodata_sources s ON s.cle = f.fiche_cle JOIN geodata_versions v ON v.source_id = s.id
         JOIN geodata_couches c ON c.version_id = v.id
        WHERE f.sous_famille = sf.code AND f.retire_le IS NULL AND ${MESURABLE} AND c.type_geometrie = ANY($3::text[])
          AND NOT EXISTS (SELECT 1 FROM geodata_indicateurs i WHERE i.couche_id = c.id)
-       ORDER BY s.id, v.publiee_le DESC, c.id) l ON true
+       ORDER BY s.id, v.publiee_le DESC, c.id) l ON l.touche
     WHERE sf.code = ANY($2::text[]) AND sf.retire_le IS NULL ORDER BY sf.ordre, sf.code, l.nom`, [geo, codes, types]);
   const familles = new Map<string, { code: string; nom: string; couches: CoucheMesurable[] }>();
-  for (const { code, sousFamille, ...l } of rows) {
+  for (const { code, sousFamille, touche, ...l } of rows) {
     const f = familles.get(code) ?? { code, nom: sousFamille, couches: [] };
-    if (l.id) f.couches.push(enCouche(l));
+    if (touche) f.couches.push(enCouche(l));
     familles.set(code, f);
   }
   return [...familles.values()];

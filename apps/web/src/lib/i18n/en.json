@@ -24676,7 +24676,6 @@
 "Voies carrossables seulement : les chemins et les sentiers ne sont pas lus.": "Drivable roads only: tracks and footpaths are not read.",
 "Données collaboratives, non vérifiées : un objet absent de la source ne prouve pas qu’il n’existe pas.": "Collaborative, unverified data: an object missing from the source does not prove it does not exist.",
 "Des bâtiments au contour invalide ne sont pas comptés.": "Buildings with an invalid outline are not counted.",
-"Aucune source publiée et autorisée.": "No published and authorised source.",
 "Aucun objet trouvé ; la source ne déclare pas couvrir toute la zone.": "No object found; the source does not declare that it covers the whole area.",
 "Objets recensés par chaque source : une absence ne prouve pas qu’il n’y en a pas.": "Objects recorded by each source: an absence does not prove there are none.",
 "Distances à vol d’oiseau, depuis le bord de la zone.": "Straight-line distances, from the edge of the area.",
@@ -24758,5 +24757,7 @@
 "Vitesse, km/h": "Speed, km/h",
 "Les temps de parcours sont ceux du réseau.": "Travel times are those of the network.",
 "Le calcul n’a pas pu être fait. Recommencez.": "The calculation could not be done. Try again.",
-"Résultat périmé : la saisie a changé. Recalculez.": "Outdated result: the input has changed. Calculate again."
+"Résultat périmé : la saisie a changé. Recalculez.": "Outdated result: the input has changed. Calculate again.",
+"Sans source publiée sur la zone": "No published source in the area",
+"Aucune source publiée et autorisée ne touche la zone.": "No published and authorised source touches the area."
 }

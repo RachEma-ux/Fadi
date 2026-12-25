@@ -102,7 +102,7 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
   </aside>;
 }
 
-const CONTEXTE: ReadonlySet<string> = new Set<ResultatAnalyse["analyse"]>(["voirie", "hiérarchie routière", "usages des bâtiments"]);
+const CONTEXTE: ReadonlySet<string> = new Set<ResultatAnalyse["analyse"]>(["voirie", "hiérarchie routière", "usages des bâtiments", "équipements", "hydrographie", "activités", "contraintes"]);
 
 const OuvrirSynthese = ({ ouvrir }: { ouvrir: () => void }) =>
   <button type="button" data-gd-ouvrir-synthese onClick={ouvrir}><IconeTabler nom="adjustments-horizontal" /><span>Ouvrir la synthèse de la zone</span></button>;

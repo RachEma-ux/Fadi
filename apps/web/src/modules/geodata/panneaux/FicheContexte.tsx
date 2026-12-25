@@ -55,7 +55,7 @@ const TITRES: Partial<Record<ResultatAnalyse["analyse"], string>> = {
   "usages des bâtiments": "Emprise au sol dans la zone, par usage écrit par la source",
 };
 /** Motif écrit par le serveur quand une sous-famille n'a aucune source (`objets-sources.ts`). */
-const SANS_SOURCE = "Aucune source publiée et autorisée.";
+const SANS_SOURCE = "Aucune source publiée et autorisée ne touche la zone.";
 const BARRES = ["voies-categorie", "batiments-usage-emprise"], SANS_LIGNE = [...BARRES, "batiments-usage"];
 
 /** Corps commun : catégories comparées en barres, lignes par sous-famille ou catégorie, totaux, puis preuve. */
@@ -73,7 +73,7 @@ export function CorpsContexte({ analyse }: { analyse: ResultatAnalyse }) {
     <dl>
       {analyse.mention && <><dt>Portée juridique</dt><dd>Non réglementaire</dd></>}
       {familles.filter((f) => !sansSource.includes(f)).map((f) => <div className="gd-ligne" key={f}><SousFamille nom={f} rubriques={analyse.rubriques.filter((r) => r.objet === f)} /></div>)}
-      {sansSource.length > 0 && <><dt>Non évalué<br /><small>Sans source publiée</small></dt><dd>{sansSource.map((f) => <div key={f}>{f}</div>)}</dd></>}
+      {sansSource.length > 0 && <><dt>Non évalué<br /><small>Sans source publiée sur la zone</small></dt><dd>{sansSource.map((f) => <div key={f}>{f}</div>)}</dd></>}
       {totaux.map((r) => r.id !== "equipements-rattaches" && <div className="gd-ligne" key={r.id}><dt>{NOMS_RUBRIQUES[r.id]}</dt>
         {r.etat === "non évalué" ? <dd><span>Non évalué</span><br /><small>{r.motif}</small></dd>
           : <dd className="gd-analyse-valeur">{r.id === "equipements-atteints" ? <span>{atteints(enNombre(r) ?? 0, enNombre(totaux.find((t) => t.id === "equipements-rattaches")) ?? 0)}</span>
