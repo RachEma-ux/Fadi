@@ -894,7 +894,8 @@ export async function fichesDesCommunes(ctx: ContexteEssai) {
   assert.equal(p3!.portee!.genre, "territoires");
   assert.deepEqual(p3!.r.map((r) => [r.lieu, r.valeur, r.motif]), [["Commune A", 1000, null], ["Commune B", 0, null], ["Commune C", null, "Valeur non publiée par le producteur"]]);
   assert.deepEqual(d3!.r.slice(1).map((r) => [r.lieu, r.valeur]), [["Commune B", 0], ["Commune C", null]]);
-  assert.deepEqual(x3!.r.slice(16).map((r) => [r.lieu, r.motif]), ["Commune B", "Commune C"].map((n) => [n, "Aucun prix publié et autorisé pour cette commune."]));
+  // Une commune sans prix le dit dans la vente et dans la location.
+  assert.deepEqual(x3!.r.filter((r) => !r.bien).map((r) => [r.id, r.lieu, r.motif]), ["prix-m2-vente", "prix-m2-location"].flatMap((id) => ["Commune B", "Commune C"].map((n) => [id, n, "Aucun prix publié et autorisé pour cette commune."])));
 
   // Édition plus récente au contour incomplet : elle remplace l'autre ; la population reste, la densité est non évaluée.
   const incomplet = await recensementSynthetique(ctx, false);

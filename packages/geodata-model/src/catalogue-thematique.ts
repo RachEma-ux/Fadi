@@ -47,13 +47,14 @@ export function composerCatalogue(archive: { empreinte: string; familles: Famill
   return { empreinte: archive.empreinte, familles: archive.familles.map(f => {
     const analyse = analyses.find(a => a.analyse === f.famille);
     const refus = analyse ? motifAnalyse(analyse) : null;
-    // Un motif lu sur la zone remplace la condition générale de la table ; il n'ouvre jamais une famille qu'elle ferme.
+    // Un producteur branché à la porte commune décide de sa famille : résultat prouvé ou motif lu sur la zone. L'état écrit dans
+    // la table ne vaut que pour les familles sans producteur.
     if (analyse && refus !== null) {
       const manques = [...new Set(analyse.rubriques.flatMap(r => r.manques))];
       return { ...f, condition: refus, disponible: false, motif: refus, ...(manques.length && { manques }) };
     }
-    if (f.etat !== "producteur-raccorde") return { ...f, disponible: false, motif: f.condition };
     if (analyse) return { ...f, disponible: true, analyse };
+    if (f.etat !== "producteur-raccorde") return { ...f, disponible: false, motif: f.condition };
     if (preuve && f.famille === preuve.gabarit.id && preuve.sources.length > 0 &&
         [preuve.methode.id, preuve.methode.version, preuve.gabarit.version, preuve.unite,
           preuve.resultat.id, preuve.resultat.version, preuve.resultat.empreinte, preuve.resultat.empreinteEntrees,
