@@ -2052,7 +2052,7 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       </SectionPliable>
       <SectionPliable nom="camera" titre={t("planche.scenes.camera")} resume={projection === "parallele" ? t("planche.scenes.parallele") : `${t(verticales ? "planche.scenes.verticales.court" : "planche.scenes.perspective")} · ${virgule(champDeVision, 0)}°`}>
       <label>
-        <input type="radio" name="planche-projection" checked={projection === "perspective" && !verticales} onChange={() => onProjection("perspective")} /> {t("planche.scenes.perspective")}
+        <input type="radio" name="planche-projection" checked={projection === "perspective" && !verticales} onChange={() => onProjection("perspective")} data-planche-projection-perspective /> {t("planche.scenes.perspective")}
       </label>
       <label>
         <input type="radio" name="planche-projection" checked={projection === "perspective" && verticales} onChange={() => onVerticales(true)} data-planche-verticales-droites /> {t("planche.scenes.verticales")}
