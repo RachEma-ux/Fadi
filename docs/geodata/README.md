@@ -8,7 +8,7 @@ Module autonome des projets (ADR-GEODATA-01, ADR-GEODATA-02). Page `/geodata`, A
 | --- | --- | --- |
 | `GEODATA_ENABLED` | `false` ferme toute l'API GeoData (404) ; la page affiche alors ses états d'erreur. Désactivation fonctionnelle sans migration. | activé |
 | `GEODATA_FONDS` | Fonds raster autorisés, JSON `[{ "id": "plan-x", "libelle": "…", "tuiles": ["https://…/{z}/{x}/{y}.png"], "attribution": "…", "export": false, "zoomMax": 19 }]`. Ne déclarer qu'un fournisseur dont les conditions (usage, quotas, attribution, export) sont qualifiées. Une entrée invalide est ignorée. | fond neutre seul |
-| `GEODATA_TILE_RATE_LIMIT` | Requêtes de tuiles par minute et par adresse. | 3000 |
+| `GEODATA_TILE_RATE_LIMIT` | Requêtes de tuiles par minute et par adresse : tuiles vectorielles, étiquettes, images raster, terrain et courbes de niveau (X-257). Les autres requêtes GeoData gardent la limite de l'API (`API_RATE_LIMIT`, 300). | 3000 |
 
 Aucun géocodeur externe n'est appelé (D-GD-05) : recherche locale des unités et coordonnées « lon … lat … ».
 

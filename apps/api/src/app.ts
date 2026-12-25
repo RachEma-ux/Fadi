@@ -6,6 +6,7 @@ import helmet from "helmet";
 import { estCatalogueNonCharge } from "./lib/catalogues.js";
 import { politiqueContenuStatique } from "./lib/sandbox-scripts-csp.js";
 import rateLimit from "express-rate-limit";
+import { limiteGeoData } from "./lib/geodata/limites-requetes.js";
 import { attachUser } from "./middleware/require-auth.js";
 import { pool } from "./db/client.js";
 import { authRouter } from "./routes/auth.js";
@@ -171,7 +172,9 @@ export function createApp() {
   const tuilesLimiter = rateLimit({ windowMs: 60 * 1000, limit: Number(process.env["GEODATA_TILE_RATE_LIMIT"] ?? 3000), standardHeaders: true, legacyHeaders: false });
   // T11-3 : relais des tuiles de fond (fournisseurs administrés), borné à part (`GEODATA_RELAIS_RATE_LIMIT`).
   const relaisLimiter = rateLimit({ windowMs: 60 * 1000, limit: Number(process.env["GEODATA_RELAIS_RATE_LIMIT"] ?? 1200), standardHeaders: true, legacyHeaders: false });
-  app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : req.path.startsWith("/fonds-relais/") ? relaisLimiter : apiLimiter)(req, res, next), geodataRouter);
+  // X-257 : toutes les tuiles (vectorielles, étiquettes, raster, terrain, courbes) ont la limite des tuiles.
+  const limitesGeoData = { tuiles: tuilesLimiter, relais: relaisLimiter, api: apiLimiter } as const;
+  app.use("/geodata/api", (req, res, next) => limitesGeoData[limiteGeoData(req.path)](req, res, next), geodataRouter);
   // Sites de projet (27 novembre 2026) : base dédiée `sites_*`, servie à la Planche, à GeoData et à l'étape 01.
   app.use("/sites/api", apiLimiter, sitesRouter);
   app.use("/studio05/api/methodes-comparaison", apiLimiter, studio05MethodesComparaisonRouter);
