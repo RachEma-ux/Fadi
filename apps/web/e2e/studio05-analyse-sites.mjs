@@ -143,11 +143,16 @@ try {
     await page.waitForFunction(i => document.querySelectorAll(".analyse-sites nav a")[i]?.getAttribute("aria-current") === "page", index);
     assert.ok(await tabLinks.nth(index).evaluate(el => document.activeElement === el));
   }
+  // Choisir sur le globe n'écrit rien dans Cadrer : seul « Reprendre dans Cadrer » y porte le territoire.
   await tabs.getByRole("link", { name: /Cadrer/ }).click();
-  assert.equal(
-    await module.getByLabel("Territoire", { exact: true }).inputValue(),
-    "Territoire de recette",
-  );
+  const territoire = module.getByLabel("Territoire", { exact: true });
+  assert.equal(await territoire.inputValue(), "");
+  await territoire.fill("Territoire écrit");
+  await tabLinks.nth(0).click();
+  await module.locator("[data-globe-choix]").getByText("Territoire écrit", { exact: true }).waitFor();
+  await module.getByRole("button", { name: "Reprendre dans Cadrer", exact: true }).click();
+  await module.getByRole("status").filter({ hasText: /^Territoire repris du globe\. Enregistrez le cadrage pour le garder\.$/ }).waitFor();
+  assert.equal(await territoire.inputValue(), "Territoire de recette");
   await module.getByLabel("Nom de l’étude").fill("Projet de recette");
   await module.getByRole("button", { name: "Enregistrer le cadrage" }).click();
   await tabs.getByRole("link", { name: /Données/ }).click();

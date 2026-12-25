@@ -203,6 +203,29 @@
   text-align: left;
   margin-bottom: 4px;
 }
+/* Territoire choisi sur le globe : dit en tête du panneau, repris dans Cadrer par un geste. */
+.as-globe-choix {
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.as-globe-choix p {
+  margin: 0 0 8px;
+}
+.as-renvoi-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.as-lien-suite svg {
+  vertical-align: -3px;
+  margin-left: 6px;
+}
+.as-renvoi-liens a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .as-sphere {
   position: relative;
   border: 1px solid var(--line);
@@ -427,6 +450,9 @@
 .as-dossier-recit .as-dossier-fait { font-size: 0.9em; }
 /* T12-5 · Contextes GeoData (onglet Données) : jeux pliés, une ligne par couche, icônes Tabler alignées. */
 .as-mobilite button svg,
+.as-globe-choix button svg,
+.as-territoire-repris svg,
+.as-renvoi a svg,
 .as-contextes-geodata h2 svg,
 .as-contextes-geodata button svg {
   vertical-align: -3px;

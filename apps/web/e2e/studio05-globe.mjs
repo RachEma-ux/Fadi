@@ -208,8 +208,11 @@ async function souris() {
   await vers.globe();
   proche((await globe()).camera.zoom, 1.44, 1e-9, "geste juste avant de quitter");
 
-  // QA-07 : le passage vers Cadrer apporte le nom du lieu, et rien d'autre.
+  // QA-07 : « Reprendre dans Cadrer » apporte le nom du lieu, et rien d'autre ; changer d'onglet n'écrit rien.
   await vers.cadrer();
+  assert.equal(await studio.getByLabel("Territoire", { exact: true }).inputValue(), "");
+  await vers.globe();
+  await studio.getByRole("button", { name: "Reprendre dans Cadrer", exact: true }).click();
   assert.equal(await studio.getByLabel("Territoire", { exact: true }).inputValue(), "Province centrale");
   assert.equal(await studio.getByText("Géométrie à référencer").count(), 4, "aucune géométrie reprise du globe");
   assert.deepEqual(s.ecritures, [], "aucune écriture, donc ni parcelle ni import créés");
@@ -305,7 +308,7 @@ async function repli(largeur, langue) {
   if (OUT) await s.page.screenshot({ path: `${OUT}/globe-sans-canvas-${largeur}-${langue}.png` });
   const g = await globe();
   assert.deepEqual([g.code, g.marqueur], ["XX", "X-1"]);
-  await vers.cadrer();
+  await studio.getByRole("button", { name: s.t("Reprendre dans Cadrer"), exact: true }).click();
   assert.equal(await studio.getByLabel(s.t("Territoire"), { exact: true }).inputValue(), "Province centrale");
   assert.deepEqual(s.erreurs, []);
   await s.contexte.close();

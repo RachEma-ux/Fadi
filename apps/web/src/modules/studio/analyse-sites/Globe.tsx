@@ -1,6 +1,8 @@
 import { SourcesGlobe } from "./SourcesGlobe";
 import { cameraBornee, cameraOrigine, memeCamera, projeter, troncons, type Camera, type EtatGlobe } from "./etat-globe";
 import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { Icon } from "../../../components/Icon";
+import { MESSAGES_GLOBE as M } from "./messages-globe";
 import { useQuery } from "@tanstack/react-query";
 import type {
   PaysTerritorial,
@@ -26,10 +28,13 @@ const normaliser = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** `etat` appartient à l'étude : le globe se rouvre tel qu'il a été laissé. `modifier` n'y écrit que ce qui a été changé. */
-export default function Globe({ etat, modifier, choisir }: {
+export default function Globe({ etat, modifier, territoire, reprendre }: {
   etat: EtatGlobe;
   modifier: (changement: Partial<EtatGlobe>) => void;
-  choisir: (nom: string) => void;
+  /** Territoire écrit dans Cadrer. */
+  territoire: string;
+  /** Porte le territoire choisi dans Cadrer et y conduit. */
+  reprendre: (nom: string) => void;
 }) {
   const { code, marqueur } = etat;
   const [vue, setCamera] = useState(etat.camera);
@@ -190,8 +195,10 @@ export default function Globe({ etat, modifier, choisir }: {
     const [w, s, e, n] = zone.emprise;
     setVue({ lon: (w + e) / 2, lat: (s + n) / 2, zoom: 2.2 });
     modifier({ marqueur: zone.code });
-    choisir(zone.nom);
   }
+  // Le choix se lit dans l'état du globe : rouvrir l'étude le montre de nouveau, sans rien écrire dans Cadrer.
+  const choisi = zones.data?.unites.find((z) => z.code === marqueur)?.nom
+    ?? (marqueur ? undefined : pays.data?.pays.find((p) => p.code === code)?.nom);
   const resultats = (pays.data?.pays ?? [])
     .filter((p) => normaliser(p.nom + " " + p.code).includes(normaliser(texte)))
     .slice(0, 24);
@@ -321,6 +328,17 @@ export default function Globe({ etat, modifier, choisir }: {
         </div>
         <aside>
           <h2>Territoires</h2>
+          {choisi && (
+            <div className="as-globe-choix" data-globe-choix="">
+              <p>{M.territoireChoisi} <strong translate="no">{choisi}</strong></p>
+              {territoire !== choisi && territoire.trim() !== "" && (
+                <p>{M.remplacera} <span translate="no">{territoire}</span></p>
+              )}
+              <button type="button" className="as-primary" onClick={() => reprendre(choisi)}>
+                <Icon name="arrow-right" size={16} />{M.reprendre}
+              </button>
+            </div>
+          )}
           <label>
             Rechercher un pays
             <input value={texte} onChange={(e) => setTexte(e.target.value)} />
@@ -338,10 +356,7 @@ export default function Globe({ etat, modifier, choisir }: {
             <button
               key={p.code}
               aria-pressed={code === p.code}
-              onClick={() => {
-                modifier({ code: p.code, marqueur: "" });
-                choisir(p.nom);
-              }}
+              onClick={() => modifier({ code: p.code, marqueur: "" })}
             >
               {p.nom}
             </button>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   avecContextesGeoData,
   selectionDuContexteStudio05,
@@ -17,6 +17,8 @@ import { ColorgramEtude } from "./ColorgramEtude";
 import Globe from "./Globe";
 import { globeInitial } from "./etat-globe";
 import { LivrerEtude } from "./LivrerEtude";
+import { MESSAGES_GLOBE as MGlobe } from "./messages-globe";
+import { RenvoiFamille } from "./RenvoiFamille";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
 import { ComparerEtude } from "./ComparerEtude";
 import { remplir } from "./messages-recit";
@@ -168,6 +170,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const [liaisons, setLiaisons] = useState<ReferencesEtude>({ references: [], sources: [] });
   const [reprise, setReprise] = useState<BrouillonEtude | null>(null);
   const [globe, setGlobe] = useState<BrouillonEtude["globe"]>();
+  // Territoire porté du globe à Cadrer : annoncé tant que le champ le garde et qu'il n'est pas enregistré.
+  const [territoireRepris, setTerritoireRepris] = useState<string | null>(null);
+  const naviguer = useNavigate();
   const [referenceSite, setReferenceSite] = useState<ReferenceSiteEtude>();
   const [jeuxRetenus, setJeuxRetenus] = useState<ContexteGeoDataStudio05[]>([]);
   const [contexte, setContexte] = useState<{
@@ -465,7 +470,12 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           <Globe
             etat={globe ?? globeInitial}
             modifier={changement => setGlobe(g => ({ ...(g ?? globeInitial), ...changement }))}
-            choisir={(territoire) => setForm(f => ({ ...f, territoire }))}
+            territoire={form.territoire}
+            reprendre={(territoire) => {
+              setForm(f => ({ ...f, territoire }));
+              setTerritoireRepris(territoire);
+              naviguer(adresseAnalyse("cadrer"));
+            }}
           />
         )}
         {onglet === "cadrer" && (
@@ -598,6 +608,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                     }
                   />
                 </label>
+                {territoireRepris !== null && territoireRepris === form.territoire && cadre.territoire !== form.territoire && (
+                  <p role="status" className="as-territoire-repris"><Icon name="circle-check" size={16} />{MGlobe.repris}</p>
+                )}
                 {choix(
                   "Phase",
                   form.phase,
@@ -608,7 +621,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   setForm({ ...form, scenario }),
                 )}
                 <button className="as-primary">Enregistrer le cadrage</button>{" "}
-                <Link to={adresseAnalyse("donnees")}>Données →</Link>
+                <Link to={adresseAnalyse("donnees")} className="as-lien-suite"><span>Données</span><Icon name="arrow-right" size={16} /></Link>
               </form>
             </div>
           </>
