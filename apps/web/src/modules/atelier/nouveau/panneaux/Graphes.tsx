@@ -30,6 +30,7 @@ import { Icon } from "../../../../components/Icon";
 import "./modification/modification.css";
 import { api, type AtelierGraphe, type AtelierProposition } from "../../../../lib/api";
 import { messageErreur } from "./Versions";
+import { IconeAtelier } from "../../icones/Icone";
 
 export type PropositionGraphe = AtelierProposition & { documentsARecalculer?: { kind: string; label: string }[]; graphe?: { id: string; nom: string; version: number } };
 
@@ -420,7 +421,7 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
               <option value="">origine…</option>
               {b.noeuds.map((n) => <option key={n.id} value={n.id}>{n.id}</option>)}
             </select>
-            <span aria-hidden="true">→</span>
+            <IconeAtelier nom="vers" />
             <select aria-label="Nœud d'arrivée" value={lien.a} onChange={(e) => setLien({ ...lien, a: e.target.value })} data-gediteur="lien-a">
               <option value="">arrivée…</option>
               {b.noeuds.map((n) => <option key={n.id} value={n.id}>{n.id}</option>)}
@@ -430,8 +431,8 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
           <ul className="graphe-liens">
             {b.liens.map((l, i) => (
               <li key={`${l.de}-${l.a}`}>
-                <code>{l.de}</code> → <code>{l.a}</code>{" "}
-                <button type="button" className="bouton-mini" onClick={() => setB({ ...b, liens: b.liens.filter((_, k) => k !== i) })}>×<span className="sr-only">Retirer le lien {l.de} → {l.a}</span></button>
+                <code>{l.de}</code> <IconeAtelier nom="vers" taille={16} /> <code>{l.a}</code>{" "}
+                <button type="button" className="bouton-mini" onClick={() => setB({ ...b, liens: b.liens.filter((_, k) => k !== i) })}><IconeAtelier nom="fermer" taille={16} /><span className="sr-only">Retirer le lien {l.de} → {l.a}</span></button>
               </li>
             ))}
           </ul>

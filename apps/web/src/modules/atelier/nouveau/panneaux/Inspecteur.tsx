@@ -26,6 +26,7 @@ import { LOCALE } from "../../../../lib/i18n";
 import { NoyauAscenseur } from "./NoyauAscenseur";
 import { MODIFICATIONS } from "./modification";
 import { ModifierObjet, SaisiesEnAttente, type Envoyer, type RelireModele } from "./modification/ModifierObjet";
+import { IconeAtelier, IconeOutil } from "../../icones/Icone";
 
 export interface PropsInspecteur {
   etat: ModeleAtelier;
@@ -400,7 +401,7 @@ function CompositionParoi({ o, etat, desactive, onCommandes }: { o: Occurrence<"
                   {FONCTIONS_COUCHE.map((f) => <option key={f} value={f}>{FONCTION_LIBELLE[f]}</option>)}
                 </select>
               </td>
-              <td><button type="button" className="bouton-mini" disabled={desactive} onClick={() => setLignes(lignes.filter((_, j) => j !== i))}>×<span className="sr-only">Retirer la couche {i + 1}</span></button></td>
+              <td><button type="button" className="bouton-mini" disabled={desactive} onClick={() => setLignes(lignes.filter((_, j) => j !== i))}><IconeAtelier nom="fermer" taille={16} /><span className="sr-only">Retirer la couche {i + 1}</span></button></td>
             </tr>
           ))}
         </tbody>
@@ -717,7 +718,7 @@ function ParametresOutil({ etat, ui, readOnly = false, onCommandes, projectId, o
   return (
     <section className="inspecteur" aria-label="Inspecteur : outil courant">
       <header className="inspecteur-tete">
-        <h3>{outil ? `${outil.picto} ${outil.libelle}` : "Aucun outil"}</h3>
+        <h3>{outil ? <><IconeOutil id={outil.id} /> {outil.libelle}</> : "Aucun outil"}</h3>
         {outil && <p className="inspecteur-aide">{outil.aide}</p>}
         {outil && <p className="inspecteur-exemple">Exemple : {outil.exemple}</p>}
       </header>

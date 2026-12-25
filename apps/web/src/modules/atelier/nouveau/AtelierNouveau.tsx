@@ -46,6 +46,7 @@ import { cadrerNiveau, Plan2D } from "./plan2d/Plan2D";
 import type { IssueCommandes } from "./panneaux/modification/ModifierObjet";
 import "./atelier-nouveau.css";
 import { ChoixLangue } from "../../../components/ChoixLangue";
+import { IconeAtelier, IconeOutil } from "../icones/Icone";
 
 // three.js n'est chargé qu'à la première ouverture de la vue 3D.
 const Vue3D = lazy(() => import("./vue3d/Vue3D").then((m) => ({ default: m.Vue3D })));
@@ -550,7 +551,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
     : [
         {
           id: "cadrer",
-          picto: "⛶",
+          picto: <IconeAtelier nom="cadrer" />,
           libelle: ui.mode === "3d" ? msg("actions.cadrer.vue") : msg("actions.cadrer.niveau"),
           texte: msg("actions.cadrer"),
           onClick: () => {
@@ -599,7 +600,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
   // Sous-menus Exporter / Importer du menu Fichier (D-195) : rendus une seule fois, hors de la rangée.
   const menuExports = (
       <details className="barre-exports" data-sous-menu onToggle={sousMenuExclusif}>
-            <summary data-menu="exporter">Exporter</summary>
+            <summary data-menu="exporter">Exporter<IconeAtelier nom="sousMenu" /></summary>
             <div className="exports-liste">
               {([
                 ["dxf", "Plan du niveau · DXF"],
@@ -751,15 +752,15 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       <div className="atelier-n-outils" role="toolbar" aria-label="Outils" aria-orientation={ui.disposition === "canevas" ? "vertical" : "horizontal"}>
         {ui.disposition === "canevas" && (
             <button type="button" className="outil outil-replier" aria-expanded={!ui.outilsReplies} data-replier-outils onClick={() => etatUi.set((u) => ({ outilsReplies: !u.outilsReplies }))} title={ui.outilsReplies ? "Déplier la barre d'outils" : "Replier la barre d'outils"}>
-              <span aria-hidden="true">{ui.outilsReplies ? "»" : "«"}</span> <span className="outil-libelle">{ui.outilsReplies ? "Outils" : "Replier"}</span>
+              <IconeAtelier nom={ui.outilsReplies ? "deplierOutils" : "replierOutils"} /> <span className="outil-libelle">{ui.outilsReplies ? "Outils" : "Replier"}</span>
             </button>
         )}
         {/* Palette (Ctrl K) : depuis le rail dans les deux dispositions (D-195 : le bouton de la rangée du haut a disparu). */}
         <button type="button" className="outil outil-palette" data-palette-bouton onClick={() => etatUi.set({ paletteOuverte: true })} title="Rechercher un outil (Ctrl K)">
-          <span aria-hidden="true">⌕</span> <span className="outil-libelle">Rechercher</span>
+          <IconeAtelier nom="rechercher" /> <span className="outil-libelle">Rechercher</span>
         </button>
         <button type="button" className={`outil${ui.outil === "selection" ? " est-actif" : ""}`} aria-pressed={ui.outil === "selection"} onClick={() => etatUi.choisirOutil("selection")} title="Sélection (V)">
-          <span aria-hidden="true">↖</span> <span className="outil-libelle">Sélection</span>
+          <IconeOutil id="selection" /> <span className="outil-libelle">Sélection</span>
         </button>
         {outilsBarre.favoris.filter((o) => o.id !== "selection").map((o) => (
           <BoutonOutil key={o.id} o={o} touche={libelleTouche(raccourciDe(o, ui.raccourcis))} actif={ui.outil === o.id} raison={disponibilite(o)} onChoisir={choisir} />
@@ -767,7 +768,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
         {ui.disposition !== "canevas" &&
           outilsBarre.parFamille.map(([f, liste]) => (
             <details key={f} className="outils-famille">
-              <summary>{FAMILLES[f]}</summary>
+              <summary>{FAMILLES[f]}<IconeAtelier nom="deplier" taille={16} /></summary>
               <div className="outils-famille-liste">
                 {liste.map((o) => <BoutonOutil key={o.id} o={o} touche={libelleTouche(raccourciDe(o, ui.raccourcis))} actif={ui.outil === o.id} raison={disponibilite(o)} onChoisir={choisir} />)}
                 {f === "creer" && <EntreeOutilsNoyauAscenseur readOnly={readOnly} onOuvrir={ouvrirNoyauDepuisOutils} />}
@@ -904,7 +905,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       <footer className="atelier-n-etat" aria-live="polite">
         {ui.disposition === "canevas" && (
           <span className="canevas-bas">
-            {!documents && <button type="button" className="lien" data-aide-instructeur onClick={() => etatUi.basculerPanneau("instructeur")} title={msg("bas.aide")} aria-label={msg("bas.aide")}>?</button>}
+            {!documents && <button type="button" className="lien" data-aide-instructeur onClick={() => etatUi.basculerPanneau("instructeur")} title={msg("bas.aide")} aria-label={msg("bas.aide")}><IconeAtelier nom="instructeur" /></button>}
             <ChoixLangue className="canevas-langue" />
             {!documents && <ChoixPeripherique ui={ui} />}
           </span>
@@ -933,8 +934,8 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       {ui.paletteOuverte && !horsDessin && <Palette ui={ui} disponibilite={disponibilite} onChoisir={choisir} />}
       {!planche && (
         <BarreActions
-          annuler={{ id: "annuler", picto: "↶", libelle: "Annuler", titre: "Annuler (Ctrl/⌘ Z)", onClick: () => void client.annuler(), disabled: readOnly }}
-          retablir={{ id: "retablir", picto: "↷", libelle: "Rétablir", titre: "Rétablir (Ctrl/⌘ Maj Z)", onClick: () => void client.retablir(), disabled: readOnly }}
+          annuler={{ id: "annuler", picto: <IconeAtelier nom="annuler" />, libelle: "Annuler", titre: "Annuler (Ctrl/⌘ Z)", onClick: () => void client.annuler(), disabled: readOnly }}
+          retablir={{ id: "retablir", picto: <IconeAtelier nom="retablir" />, libelle: "Rétablir", titre: "Rétablir (Ctrl/⌘ Maj Z)", onClick: () => void client.retablir(), disabled: readOnly }}
           autres={actionsBarre}
           reference={zone}
         />
@@ -954,7 +955,7 @@ function BoutonOutil({ o, touche, actif, raison, onChoisir }: { o: Outil; touche
       data-raccourci={touche ?? undefined}
       onClick={() => onChoisir(o)}
     >
-      <span aria-hidden="true">{o.picto}</span> <span className="outil-libelle">{o.libelle}</span>
+      <IconeOutil id={o.id} /> <span className="outil-libelle">{o.libelle}</span>
     </button>
   );
 }

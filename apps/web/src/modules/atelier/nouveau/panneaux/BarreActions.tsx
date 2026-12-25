@@ -9,17 +9,18 @@
  * l'Atelier (Plan, 3D, Documents) ou par la Planche, dans sa porte : elle suit le détachement dans l'autre fenêtre.
  * Les raccourcis (Ctrl Z, Ctrl Maj Z, 0) restent le chemin principal.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { etatUi, useEtatUi } from "../etat-ui";
 import { t } from "../messages";
 import { useNavigationBarre } from "../navigation-barre";
 import { borner, pasClavier, positionParDefaut, type Position, type Taille, type Zone } from "./barre-actions-position";
 import { useAttentes } from "./modification/attentes";
+import { IconeAtelier } from "../../icones/Icone";
 
 export interface ActionBarre {
   id: string;
-  /** Pictogramme affiché (texte court). */
-  picto: string;
+  /** Icône affichée. */
+  picto: ReactNode;
   /** Nom lu (lecteur d'écran) ; infobulle à défaut de `titre`. */
   libelle: string;
   titre?: string;
@@ -243,7 +244,7 @@ export function BarreActions({ annuler, retablir, autres = [], reference, reserv
         onPointerCancel={surRelachement}
         onKeyDown={surClavier}
       >
-        <span aria-hidden="true">⠿</span>
+        <IconeAtelier nom="poignee" />
       </button>
       <div className="barre-groupe" role="group" aria-label="Annuler et rétablir">
         {bouton(annuler)}

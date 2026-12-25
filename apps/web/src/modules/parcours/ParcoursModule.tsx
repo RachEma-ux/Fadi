@@ -31,6 +31,7 @@ import { PortfolioProjet } from "./PortfolioProjet";
 import { ecartObservations, observationsDe, type ObservationsSaisies } from "./SiteHarmonie";
 import { StepForm, toInputValue, type EnvoyerChamp } from "./StepForm";
 import { useReachable } from "../../components/SyncIndicator";
+import { Icon } from "../../components/Icon";
 
 // Le moteur de l'Atelier (scripts, markup, feuille de style) n'est chargé qu'à la première ouverture des étapes 10 / 11 ou de l'Atelier.
 const AtelierNouveau = lazy(() => import("../atelier/nouveau/AtelierNouveau").then((m) => ({ default: m.AtelierNouveau })));
@@ -46,8 +47,8 @@ const STATUS_LABEL: Record<ParcoursStep["status"], string> = {
 /**
  * Bandeau du prototype (`header.top.atelier-stage-header`) : titre
  * « Parcours du projet » (« Atelier Architectural » aux étapes 10 / 11),
- * « ÉTAPE NN / 21 · phase » dans une étape, et ses actions : « ◈ Harmonie
- * de l’étape » (ouvre le panneau), « ← » (retour au parcours), « ⌂ »
+ * « ÉTAPE NN / 21 · phase » dans une étape, et ses actions : « Harmonie
+ * de l’étape » (ouvre le panneau), flèche (retour au parcours), maison
  * (accueil · projets). Même disposition sur ordinateur et téléphone.
  */
 export function StageStrip({ title, stage, subtitle = null, onHarmonie = null, onBack, onHome }: { title: string; stage: { number: number; total: number; phase: string } | null; /** Sans étape : le projet (code — nom), lisible quand l'en-tête de Fadi est masqué (téléphone). */ subtitle?: string | null; onHarmonie?: (() => void) | null; onBack: () => void; onHome: () => void }) {
@@ -60,14 +61,14 @@ export function StageStrip({ title, stage, subtitle = null, onHarmonie = null, o
       <div className="atelier-stage-actions">
         {onHarmonie && (
           <button type="button" id="h7-shortcut" className="h7-btn on-dark" onClick={onHarmonie}>
-            ◈ Harmonie de l’étape
+            <Icon name="sparkle" size={16} /> Harmonie de l’étape
           </button>
         )}
         <button type="button" className="stage-icon-btn workflow-back" aria-label="Retour au parcours" title="Retour au parcours" onClick={onBack}>
-          ←
+          <Icon name="arrow-left" size={22} />
         </button>
         <button type="button" className="stage-icon-btn" aria-label="Accueil · Projets" title="Accueil · Projets" onClick={onHome}>
-          ⌂
+          <Icon name="home" size={22} />
         </button>
       </div>
     </header>
@@ -116,7 +117,7 @@ function StepDetail({
   index: number;
   total: number;
   onBack: () => void;
-  /** « ⌂ » du bandeau : accueil · projets. */
+  /** Maison du bandeau : accueil · projets. */
   onHome: () => void;
   onPrev: (() => void) | null;
   onNext: (() => void) | null;
@@ -266,7 +267,7 @@ function StepDetail({
   const intro =
     step.number === 1 ? "Point de départ autonome : importez directement la parcelle. Aucun PMO préalable n’est requis." : "Cette étape poursuit le dossier maître créé à partir de la parcelle.";
 
-  // « ◈ Harmonie de l’étape » du bandeau (`A.open(cur)`) : panneau ouvert sur « Proposer », amené à l'écran.
+  // « Harmonie de l’étape » du bandeau (`A.open(cur)`) : panneau ouvert sur « Proposer », amené à l'écran.
   function openHarmonie() {
     if (step.number === 10) setHarmonyPage(true);
     setHarmonieFocus((f) => ({ tab: "proposals", nonce: (f?.nonce ?? 0) + 1 }));
@@ -327,7 +328,7 @@ function StepDetail({
       {step.number === 10 && !harmonyPage && (
         <p className="ah84-entry">
           <button type="button" className="button-secondary" id="ah84-open" aria-controls="atelier-harmonie-page" aria-expanded={harmonyPage} onClick={() => setHarmonyPage(true)}>
-            ◈ Harmonie du bâtiment
+            <Icon name="sparkle" size={16} /> Harmonie du bâtiment
           </button>
           <span className="h7-muted">Choix & intentions, programme lié et bilan du bâtiment — aussi depuis « Analyser → Harmonie » dans l’Atelier.</span>
         </p>
