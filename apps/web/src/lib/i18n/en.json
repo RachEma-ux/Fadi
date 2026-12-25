@@ -22783,7 +22783,6 @@
   "Lecture des jeux de population…": "Reading the population datasets…",
   "Impossible de lire les jeux de population.": "The population datasets could not be read.",
   "Comparaison des niveaux du recensement": "Comparison of the census levels",
-  "Nom d’une unité, ou « lon … lat … »": "Name of a unit, or “lon … lat …”",
   "Lire la population": "Read population",
   "Saisissez au moins deux lettres du nom.": "Enter at least two letters of the name.",
   "Lecture de la population…": "Reading the population…",
@@ -22796,5 +22795,7 @@
   "L’estimation par cellule WorldPop se consulte dans GeoData. Elle ne remplace pas la population d’un territoire et ne se reprend pas ici.": "The WorldPop estimate per cell can be viewed in GeoData. It does not replace the population of a territory and cannot be brought in here.",
   "Jeux refusés": "Refused datasets",
   "Reprendre la population": "Bring in population",
-  "Écart entre le Royaume et la somme des communes, non réparti : {0}": "Difference between the Kingdom and the sum of the communes, not distributed: {0}"
+  "Écart entre le Royaume et la somme des communes, non réparti : {0}": "Difference between the Kingdom and the sum of the communes, not distributed: {0}",
+  "Nom d’une unité ou coordonnées": "Name of a unit or coordinates",
+  "Exemple fictif : Ville A, ou lon 1.5 lat 2.5": "Fictional example: Town A, or lon 1.5 lat 2.5"
 }

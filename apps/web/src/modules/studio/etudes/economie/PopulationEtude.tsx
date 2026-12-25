@@ -89,7 +89,7 @@ export function PopulationEtude({ diagnostic, reprendre, occupe }: {
     <section className="studio-economie-bloc" data-studio-population>
       <h2>{M.titre}</h2>
       <p>{M.intro}</p>
-      <form onSubmit={(e) => { e.preventDefault(); void chercher(); }}>
+      <form className="studio-population-recherche" onSubmit={(e) => { e.preventDefault(); void chercher(); }}>
         <div className="studio-economie-champs"><label><span>{M.nom}</span><input type="search" value={nom} maxLength={80} onChange={(e) => setNom(e.target.value)} data-studio-population-nom /></label></div>
         <div className="studio-economie-actions"><button type="submit" data-studio-population-chercher>{M.chercher}</button></div>
       </form>

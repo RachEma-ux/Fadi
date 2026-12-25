@@ -8,13 +8,20 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { publierPopulationFictive } from "./lib-population-fictive.mjs";
 
 const base = process.env.BASE_URL ?? "http://localhost:3001";
 const sortie = process.env.OUT ?? "test-results";
-const nom = process.env.POPULATION_NOM ?? "Rabat";
+// Par défaut (CI) : jeux FICTIFS publiés sur une base jetable ; POPULATION_FICTIVE=non lit les fiches qualifiées déjà importées.
+const fictive = process.env.POPULATION_FICTIVE !== "non";
+const nom = process.env.POPULATION_NOM ?? (fictive ? "témoin" : "Rabat");
 mkdirSync(sortie, { recursive: true });
 assert(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
 const id = Date.now().toString(36);
+if (fictive) {
+  assert(["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL).hostname));
+  await publierPopulationFictive();
+}
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 try {
   for (const langue of ["fr", "en"]) for (const largeur of [390, 1280]) {
@@ -55,10 +62,21 @@ try {
     const jeux = await vue.locator("[data-gd-population-jeu]").evaluateAll(ls => ls.map(l => ({ cle: l.dataset.gdPopulationJeu, etat: l.dataset.etat, texte: l.textContent })));
     for (const j of jeux) assert.ok(j.etat === "publie" ? /RGPH|WorldPop|HCP|Haut-Commissariat|Licence|Licence/i.test(j.texte) || j.texte.length > 20 : j.texte.length > 10, JSON.stringify(j));
     assert.ok(jeux.some(j => /ghsl/i.test(j.cle) && j.etat !== "publie"), "GHSL doit être refusé : " + JSON.stringify(jeux.map(j => [j.cle, j.etat])));
+    if (fictive) assert.deepEqual([jeux.length, jeux.filter(j => j.etat === "publie").length], [6, 5], JSON.stringify(jeux.map(j => [j.cle, j.etat])));
     await vue.locator("[data-gd-population-saisie]").fill(nom);
     await vue.locator("[data-gd-population-lire]").click();
     await vue.locator("[data-gd-population-unite]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
     const unites = await vue.locator("[data-gd-population-unite]").count();
+    // L'exemple fictif est sous le champ, pas à côté du bouton.
+    const sous = await vue.evaluate(v => v.querySelector("[data-gd-population-exemple]").getBoundingClientRect().top
+      - v.querySelector("[data-gd-population-saisie]").getBoundingClientRect().bottom);
+    assert.ok(sous >= 0 && sous < 24, `exemple à ${sous} px sous le champ`);
+    if (fictive) {
+      assert.equal(unites, 1);
+      assert.match(await vue.locator("[data-gd-population-unite]").first().textContent(), /Ville témoin/);
+      // L'écart des communes est dit, jamais réparti.
+      await vue.getByText(langue === "fr" ? /non réparti/ : /not distributed/).first().waitFor();
+    }
     if (langue === "en") {
       await p.waitForTimeout(300);
       const francais = await vue.evaluate(v => [...v.querySelectorAll("p, h4, label, button, dt")].map(e => e.textContent.trim())
@@ -81,6 +99,11 @@ try {
     await bloc.locator("[data-studio-population-chercher]").click();
     await bloc.locator("[data-studio-population-unite], [data-studio-population-vide]").first().waitFor({ timeout: 30_000 });
     const reprises = await bloc.locator("[data-studio-population-reprendre]").count();
+    // Champ et bouton séparés d'au moins 8 px.
+    const ecart = await bloc.evaluate(b => b.querySelector("[data-studio-population-chercher]").getBoundingClientRect().top
+      - b.querySelector("[data-studio-population-nom]").getBoundingClientRect().bottom);
+    assert.ok(ecart >= 8, `écart champ / bouton : ${ecart} px`);
+    if (fictive) assert.equal(reprises, 1);
     await bloc.scrollIntoViewIfNeeded();
     await p.screenshot({ path: join(sortie, `studio-population-${largeur}-${langue}.png`) });
     console.log(`✓ ${langue} · ${largeur} px : cinq vues dans l'écran (${rangees} rangée(s)), ${jeux.length} jeux (${jeux.filter(j => j.etat === "publie").length} publiés), GHSL refusé, « ${nom} » : ${unites} unité(s) ; étude : ${reprises} reprise(s) proposée(s), aucune sans clic`);

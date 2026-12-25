@@ -1070,6 +1070,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
+      # E55 : jeux de population FICTIFS écrits en base (lib-population-fictive.mjs) ; base jetable exigée (E2E_HORS).
+      - name: Recette GeoData E55 sur base jetable uniquement — vue Population de l'onglet Source et reprise dans l'étude économique sur clic, français et anglais, 390 et 1 280 px (apps/web/e2e/geodata-population.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-population node apps/web/e2e/geodata-population.mjs 2>&1 | tee -a e2e.log
       # V02 : chaîne GeoData → Analyse de sites → étude Studio → Parcours sur un site FICTIF ; compte et projet créés : base
       # jetable seulement, hors préproduction (E2E_HORS).
       - name: Recette V02 sur base jetable uniquement — chaîne GeoData → Studio → Parcours sur un site fictif, français et anglais, 1 280 et 390 px (apps/web/e2e/v02-chaine-site.mjs)

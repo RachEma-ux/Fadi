@@ -903,3 +903,6 @@
 .geodata-page .gd-fabrication-titre{font-weight:600}
 .geodata-page .gd-fabrication-ligne{grid-column:2;opacity:.75;font-size:13px}
 .geodata-page .gd-fabrication .gd-bouton-lien{display:inline-flex;align-items:center;min-height:44px}
+/* E55 : l'exemple fictif reste sous le champ de la population, jamais à côté du bouton. */
+.geodata-page .gd-population-champ{display:grid;gap:4px;grid-column:1/-1;min-width:0}
+.geodata-page .gd-population-champ p{margin:0}

@@ -238,3 +238,5 @@
 .studio-economie-citation { margin: 0 0 8px 30px; }
 .studio-economie-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .studio-economie-pastille[data-etat="neutre"] { border-color: #b9cbd0; background: #eef3f3; }
+/* E55 : espace entre le champ de recherche de la population et « Chercher la population ». */
+.studio-population-recherche .studio-economie-champs { margin-bottom: 12px; }
