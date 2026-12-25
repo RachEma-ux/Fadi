@@ -1,0 +1,160 @@
+name: Pré-vérification d'une tête
+# Pré-vérification (Roch, 25.12.2026 : « tous les runners des 2 serveurs doivent avoir en permanence du travail ») : une
+# tête de branche qui attend son tour de PR est vérifiée à l'avance sur NOS runners, quand ils sont libres. Elle n'est
+# jamais un contrôle requis, ne pose ni statut de commit ni commentaire et ne remplace jamais la CI de la PR.
+# - Déclenchement : à la main seulement (workflow_dispatch : GitHub l'exige d'un compte qui a l'écriture sur le dépôt ; un
+#   fork ne peut pas le déclencher). La porte refuse en plus tout acteur sans écriture et toute référence qui n'est pas
+#   une branche de CE dépôt (refs/pull/…, étiquette, SHA nu : refusés), puis fige le SHA lu.
+# - Secrets : aucun. Le jeton GitHub du code testé n'a que contents: read et n'est pas laissé dans .git
+#   (persist-credentials: false) ; le seul jeton qui peut annuler (actions: write) est celui du job « ceder », qui ne
+#   récupère jamais le code testé.
+# - Cède sa place : dès qu'un job d'une vraie CI attend un de nos runners, « ceder » annule la pré-vérification.
+# - Jamais chez GitHub : les jobs lourds sont sautés si aucun lourd n'est libre ; tout tourne sur nos runners.
+# - Fenêtres (heure de Zurich) : rien pendant la pile de scripts (1 h 15-1 h 45), la répétition DB-3 (3 h 15-4 h 45) et
+#   l'arrêt des travaux lourds avant le redémarrage (5 h 30-6 h).
+on:
+  workflow_dispatch:
+    inputs:
+      branche:
+        description: Branche de ce dépôt à pré-vérifier
+        required: true
+        type: string
+permissions:
+  contents: read
+# Une pré-vérification à la fois ; une nouvelle demande attend la précédente.
+concurrency:
+  group: pre-verification
+  cancel-in-progress: false
+jobs:
+  porte:
+    if: ${{ github.repository == 'RachEma-ux/Fadi' && vars.CI_RUNNER != '' }}
+    runs-on: fadi-leger
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.porte.outputs.sha }}
+    steps:
+      - id: porte
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCHE: ${{ inputs.branche }}
+          ACTEUR: ${{ github.actor }}
+        run: |
+          # Nom de branche seulement : lettres, chiffres, « . _ - / », sans « .. » ni préfixe refs/.
+          if ! [[ "$BRANCHE" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || [[ "$BRANCHE" == *..* ]] || [[ "$BRANCHE" == refs/* ]]; then
+            echo "::error::branche refusée : $BRANCHE"; exit 1
+          fi
+          # Écriture exigée de l'acteur (en plus de la règle de workflow_dispatch) ; lecture impossible = refus.
+          droit=$(gh api "repos/$REPO/collaborators/$ACTEUR/permission" --jq .permission) || { echo "::error::droits de $ACTEUR illisibles"; exit 1; }
+          case "$droit" in admin|maintain|write) ;; *) echo "::error::$ACTEUR n'a pas l'écriture ($droit)"; exit 1 ;; esac
+          # Branche de CE dépôt : l'API des branches ne connaît ni refs/pull ni les forks. SHA figé ici.
+          sha=$(gh api "repos/$REPO/branches/$(jq -rn --arg b "$BRANCHE" '$b|@uri')" --jq .commit.sha) || { echo "::error::branche inconnue dans $REPO : $BRANCHE"; exit 1; }
+          # Fenêtres réservées, heure de Zurich.
+          hm=$(TZ=Europe/Zurich date +%H%M)
+          if { [ "$hm" -ge 0115 ] && [ "$hm" -lt 0145 ]; } || { [ "$hm" -ge 0315 ] && [ "$hm" -lt 0445 ]; } || { [ "$hm" -ge 0530 ] && [ "$hm" -lt 0600 ]; }; then
+            echo "::error::fenêtre réservée ($hm, heure de Zurich) : rien n'est lancé"; exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Pré-vérification de **$BRANCHE** à \`$sha\` (lancée par $ACTEUR)" >> "$GITHUB_STEP_SUMMARY"
+
+  aiguillage:
+    needs: porte
+    permissions:
+      actions: read
+    uses: ./.github/workflows/aiguillage-moyen.yml
+    with:
+      nombre: 1
+      pre_verification: true
+      github: aucun
+
+  legers:
+    needs: porte
+    runs-on: fadi-leger
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.porte.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Gardes des scripts (npm run test:scripts)
+        run: npm run test:scripts
+      - name: Gardes d'architecture et frontières
+        run: |
+          node --test scripts/architecture-guards*.test.mjs scripts/check-module-deps.test.mjs scripts/check-frontieres.test.mjs
+          node scripts/check-module-deps.mjs
+          node scripts/check-fadi-isolation.mjs
+      - name: Continuité
+        run: |
+          node --test scripts/check-continuity.test.mjs
+          node scripts/check-continuity.mjs
+      - name: Lint des migrations
+        run: npx vitest run src/db/migrations.test.ts
+        working-directory: apps/api
+
+  lourds:
+    needs: [porte, aiguillage]
+    # Seulement sur un lourd libre à l'instant ; sinon sauté, jamais chez GitHub.
+    if: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' }}
+    runs-on: fadi-lourd
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.porte.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Types
+        run: npm run typecheck
+      - name: "Essais des paquets (sans base ; l'API et le web restent à la CI de la PR)"
+        run: >-
+          npm run test --workspace=@parcours/core-geometry --workspace=@parcours/domain-model --workspace=@parcours/atelier-model
+          --workspace=@parcours/planche-model --workspace=@parcours/sandbox-planche-model --workspace=@parcours/geodata-model
+          --workspace=@parcours/geometry-exact
+      - name: Construction
+        run: npm run build
+
+  ceder:
+    # Ne récupère jamais le code testé : seul job qui peut annuler (actions: write).
+    needs: porte
+    runs-on: fadi-leger
+    timeout-minutes: 75
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          # Toutes les 20 s : un job d'un autre run attend un de nos runners depuis plus de 20 s → la pré-vérification
+          # cède sa place (annulée). Fin dès que ses autres jobs sont finis. État illisible : on continue.
+          while sleep 20; do
+            restants=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '[.jobs[] | select(.status != "completed" and .name != "ceder")] | length') || continue
+            [ "$restants" -gt 0 ] || exit 0
+            attente=0
+            for run in $(gh api "repos/$REPO/actions/runs?status=queued&per_page=100" --jq ".workflow_runs[] | select(.id != $RUN) | .id" 2>/dev/null) \
+                       $(gh api "repos/$REPO/actions/runs?status=in_progress&per_page=100" --jq ".workflow_runs[] | select(.id != $RUN) | .id" 2>/dev/null); do
+              n=$(gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.status == "queued" and any(.labels[]; . == "fadi-lourd" or . == "fadi-leger" or . == "fadi-vps") and (.created_at | fromdateiso8601) < (now - 20))] | length' 2>/dev/null) || continue
+              attente=$((attente + n))
+            done
+            if [ "$attente" -gt 0 ]; then
+              echo "$attente job(s) d'une vraie CI attendent nos runners : la pré-vérification cède sa place."
+              echo "Cédée à une vraie CI ($attente job(s) en attente)." >> "$GITHUB_STEP_SUMMARY"
+              gh api -X POST "repos/$REPO/actions/runs/$RUN/cancel" > /dev/null || true
+              exit 0
+            fi
+          done

@@ -120,7 +120,7 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
  * Aiguillage des jobs moyens joué pour de vrai, avec un faux `gh` qui sert un état des runs choisi (jq réel pour --jq).
  * Cas : lourds libres, GitHub saturé (attente bornée d'un lourd), lourds hors ligne, job long, recette, état illisible.
  */
-function aiguiller({ runs = [], jobs = {}, panne = false, nombre = 2, debordement = false, evenement = "pull_request", reserves = 0 }) {
+function aiguiller({ runs = [], jobs = {}, panne = false, nombre = 2, debordement = false, evenement = "pull_request", reserves = 0, preVerification = false, repli = "ubuntu-24.04" }) {
   const dossier = mkdtempSync(join(tmpdir(), "aiguillage-"));
   const bloc = job(lire(".github/workflows/aiguillage-moyen.yml"), "choisir");
   const run = bloc.slice(bloc.indexOf("        run: |\n") + "        run: |\n".length).split("\n").map((l) => l.slice(10)).join("\n");
@@ -134,7 +134,7 @@ else statut=$(sed -E 's|.*status=([a-z_]+).*|\\1|' <<< "$url"); jq -r --arg s "$
   const sortie = join(dossier, "sortie");
   writeFileSync(sortie, "");
   execFileSync("bash", ["-e", "-c", run], {
-    env: { PATH: `${dossier}:${process.env.PATH}`, ACTIF: "true", CAPACITE: "2", NOMBRE: String(nombre), REPLI: "ubuntu-24.04",
+    env: { PATH: `${dossier}:${process.env.PATH}`, ACTIF: "true", CAPACITE: "2", NOMBRE: String(nombre), REPLI: repli, PRE_VERIFICATION: String(preVerification),
       SATURATION: "2", REPO: "o/d", GITHUB_OUTPUT: sortie, GITHUB_STEP_SUMMARY: "/dev/null",
       DEBORDEMENT: String(debordement), EVENEMENT: evenement, RESERVES: String(reserves) },
     stdio: ["ignore", process.env.DEBUG_AIG ? "inherit" : "ignore", process.env.DEBUG_AIG ? "inherit" : "ignore"],
@@ -257,4 +257,137 @@ test("jobs moyens placés un par un : un lourd libre prend un job, le second com
   const image = job(ci, "image");
   assert.match(image, /\n {4}needs: \[aiguillage-image, nature-du-diff\]\n/);
   assert.match(image, /runs-on: \$\{\{ needs\.aiguillage-image\.outputs\.runner \|\| 'ubuntu-latest' \}\}/);
+});
+
+test("pré-vérification : un lourd seulement s'il est libre à l'instant, sinon sautée (jamais GitHub, jamais d'attente)", () => {
+  const pr = (jobs) => ({ runs: [{ id: 1, name: "CI", status: "in_progress" }], jobs: { 1: { jobs } } });
+  const p = (etat) => aiguiller({ ...etat, nombre: 1, preVerification: true, repli: "aucun", evenement: "workflow_dispatch" });
+  assert.equal(p(pr([])), "runner=fadi-lourd");
+  assert.equal(p(pr([lourd("in_progress", 3)])), "runner=fadi-lourd");
+  // Deux lourds occupés, ou un lourd en file : sautée.
+  assert.equal(p(pr([lourd("in_progress", 3), lourd("in_progress", 3)])), "runner=aucun");
+  assert.equal(p(pr([lourd("in_progress", 3), lourd("queued", 1)])), "runner=aucun");
+  // Lourd hors ligne (bloqué) : sautée.
+  assert.equal(p(pr([lourd("queued", 12)])), "runner=aucun");
+  // Une vraie CI attend chez GitHub (elle pourrait déborder sur les lourds) : sautée, même saturé.
+  assert.equal(p(pr([github("queued")])), "runner=aucun");
+  assert.equal(p(pr([github("queued"), github("queued")])), "runner=aucun");
+  // Répétition DB-3 ou recette de nuit : sautée.
+  assert.equal(p({ runs: [{ id: 3, name: "Recette e2e de nuit", status: "queued" }], jobs: { 3: { jobs: [] } } }), "runner=aucun");
+  // État illisible : sautée.
+  assert.equal(p({ panne: true }), "runner=aucun");
+});
+
+/** Script de la porte de la pré-vérification, joué avec un faux gh (droits et branches choisis). */
+function porte({ branche, droit = "write", branches = { "claude/tete-moteur": "a".repeat(40) }, heure = "2000", panneDroits = false }) {
+  const dossier = mkdtempSync(join(tmpdir(), "porte-"));
+  const bloc = job(lire(".github/workflows/pre-verification.yml"), "porte");
+  const run = bloc.slice(bloc.indexOf("        run: |\n") + "        run: |\n".length).split("\n").map((l) => l.slice(10)).join("\n");
+  writeFileSync(join(dossier, "etat.json"), JSON.stringify({ droit, branches }));
+  writeFileSync(join(dossier, "gh"), `#!/usr/bin/env bash
+url="$2"; expr="$4"
+if [[ "$url" == */permission ]]; then ${panneDroits ? "exit 1" : `jq -r '{permission: .droit}' "${dossier}/etat.json" | jq -r "$expr"`}
+elif [[ "$url" == */branches/* ]]; then b=$(sed 's/%2F/\\//g' <<< "\${url#*/branches/}"); sha=$(jq -r --arg b "$b" '.branches[$b] // empty' "${dossier}/etat.json"); [ -n "$sha" ] || exit 1; jq -rn --arg s "$sha" '{commit: {sha: $s}}' | jq -r "$expr"
+else exit 1; fi
+`, { mode: 0o755 });
+  writeFileSync(join(dossier, "date"), `#!/usr/bin/env bash\necho ${heure}\n`, { mode: 0o755 });
+  const sortie = join(dossier, "sortie");
+  writeFileSync(sortie, "");
+  try {
+    execFileSync("bash", ["-e", "-c", run], {
+      env: { PATH: `${dossier}:${process.env.PATH}`, REPO: "o/d", BRANCHE: branche, ACTEUR: "x", GITHUB_OUTPUT: sortie, GITHUB_STEP_SUMMARY: "/dev/null" },
+      stdio: ["ignore", "ignore", process.env.DEBUG_AIG ? "inherit" : "ignore"],
+    });
+  } catch { return "refus"; }
+  return readFileSync(sortie, "utf8").trim();
+}
+
+test("pré-vérification : porte (branche de ce dépôt, écriture exigée, fenêtres réservées)", () => {
+  assert.equal(porte({ branche: "claude/tete-moteur" }), `sha=${"a".repeat(40)}`);
+  // Code de fork : refs/pull, SHA, étiquette ou branche absente du dépôt → refus.
+  for (const branche of ["refs/pull/12/head", "refs/heads/claude/tete-moteur", "pull/12/head", "a".repeat(40), "../main", "-x", "claude/../main"])
+    assert.equal(porte({ branche }), "refus", branche);
+  // Acteur sans écriture, ou droits illisibles → refus.
+  for (const droit of ["read", "triage", "none"]) assert.equal(porte({ branche: "claude/tete-moteur", droit }), "refus", droit);
+  assert.equal(porte({ branche: "claude/tete-moteur", panneDroits: true }), "refus");
+  for (const droit of ["admin", "maintain"]) assert.equal(porte({ branche: "claude/tete-moteur", droit }), `sha=${"a".repeat(40)}`);
+  // Fenêtres réservées (heure de Zurich) → refus ; juste avant ou après → accepté.
+  for (const heure of ["0115", "0144", "0315", "0444", "0530", "0559"]) assert.equal(porte({ branche: "claude/tete-moteur", heure }), "refus", heure);
+  for (const heure of ["0114", "0145", "0314", "0445", "0529", "0600"]) assert.notEqual(porte({ branche: "claude/tete-moteur", heure }), "refus", heure);
+});
+
+test("pré-vérification : jamais par un fork ni sans écriture, aucun secret lisible par le code testé, jamais chez GitHub", () => {
+  const w = lire(".github/workflows/pre-verification.yml");
+  const declencheurs = w.slice(w.indexOf("\non:\n"), w.indexOf("\npermissions:\n"));
+  assert.match(declencheurs, /^\non:\n {2}workflow_dispatch:\n/);
+  for (const interdit of ["pull_request", "push:", "schedule", "workflow_run", "issue_comment", "repository_dispatch"])
+    assert.ok(!declencheurs.includes(interdit), `déclencheur interdit : ${interdit}`);
+  assert.ok(!/secrets\./.test(w), "aucun secret");
+  assert.match(w, /\npermissions:\n {2}contents: read\n/);
+  assert.ok(!/ubuntu-|windows-|macos-/.test(w.replace(/^#.*$/gm, "")), "jamais un runner GitHub");
+  for (const nom of ["porte", "legers", "lourds"]) {
+    const b = job(w, nom);
+    assert.match(b, /\n {4}permissions:\n {6}contents: read\n/, `${nom} : contents: read seulement`);
+    assert.ok(!b.includes("actions: write"), nom);
+  }
+  for (const nom of ["legers", "lourds"]) {
+    const b = job(w, nom);
+    assert.ok(b.includes("ref: ${{ needs.porte.outputs.sha }}"), `${nom} : SHA figé par la porte`);
+    assert.ok(b.includes("persist-credentials: false"), `${nom} : jeton jamais laissé dans .git`);
+    assert.ok(!b.includes("GH_TOKEN") && !b.includes("github.token"), `${nom} : aucun jeton donné au code testé`);
+  }
+  const ceder = job(w, "ceder");
+  assert.match(ceder, /\n {6}actions: write\n/);
+  assert.ok(!ceder.includes("uses:") && !ceder.includes("checkout"), "ceder ne récupère jamais le code testé");
+  assert.match(job(w, "porte"), /if: \$\{\{ github\.repository == 'RachEma-ux\/Fadi' && vars\.CI_RUNNER != '' \}\}/);
+  const aig = job(w, "aiguillage");
+  assert.ok(aig.includes("pre_verification: true") && aig.includes("github: aucun"));
+  assert.ok(job(w, "lourds").includes("if: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' }}"));
+  assert.match(w, /\nconcurrency:\n {2}group: pre-verification\n {2}cancel-in-progress: false\n/);
+});
+
+/** Barrière « main d'abord », jouée avec un faux gh (runs de main choisis) et un faux sleep. */
+function barriere({ derniere = "success", runs = [], jobs = {}, panne = false, attenteMax = 600 }) {
+  const dossier = mkdtempSync(join(tmpdir(), "barriere-"));
+  const bloc = job(lire(".github/workflows/ci.yml"), "main-d-abord");
+  const run = bloc.slice(bloc.indexOf("        run: |\n") + "        run: |\n".length).split("\n").map((l) => l.slice(10)).join("\n");
+  writeFileSync(join(dossier, "etat.json"), JSON.stringify({ derniere, runs, jobs }));
+  writeFileSync(join(dossier, "gh"), `#!/usr/bin/env bash
+${panne ? "exit 1" : ""}
+url="$2"; expr="$4"
+if [[ "$url" == */jobs* ]]; then id=$(sed -E 's|.*/runs/([0-9]+)/jobs.*|\\1|' <<< "$url"); jq -r --arg id "$id" '.jobs[$id] // {jobs: []}' "${dossier}/etat.json" | jq -r "$expr"
+elif [[ "$url" == *status=completed* ]]; then jq -r '{workflow_runs: [{name: "CI", conclusion: .derniere}]}' "${dossier}/etat.json" | jq -r "$expr"
+else statut=$(sed -E 's|.*status=([a-z_]+).*|\\1|' <<< "$url"); jq -r --arg s "$statut" '{workflow_runs: [.runs[] | select(.status == $s)]}' "${dossier}/etat.json" | jq -r "$expr"; fi
+`, { mode: 0o755 });
+  writeFileSync(join(dossier, "sleep"), "#!/usr/bin/env bash\necho dort >> \"$(dirname \"$0\")/sommes\"\n", { mode: 0o755 });
+  const sortie = execFileSync("bash", ["-e", "-c", run.replace('debut=$(date +%s)', `debut=$(date +%s); ATTENTE_MAX=${attenteMax}`)], {
+    env: { PATH: `${dossier}:${process.env.PATH}`, REPO: "o/d" }, encoding: "utf8", timeout: 20_000,
+  });
+  return sortie.trim().split("\n").at(-1);
+}
+
+test("main d'abord : une PR attend tant qu'un job de main attend GitHub, jamais bloquante", () => {
+  const main = (status, jobs) => ({ runs: [{ id: 7, status }], jobs: { 7: { jobs } } });
+  assert.equal(barriere({}), "aucun job de main en attente : la PR part");
+  assert.equal(barriere(main("in_progress", [github("in_progress")])), "aucun job de main en attente : la PR part");
+  // Job de main en file chez GitHub depuis 2 min : la PR attend, jusqu'à la borne.
+  assert.equal(barriere({ ...main("in_progress", [github("queued", 2)]), attenteMax: 0 }), "attente écoulée : la PR part");
+  // En file depuis 5 s seulement (ouverture du run) : pas d'attente.
+  assert.equal(barriere(main("queued", [github("queued", 0.08)])), "aucun job de main en attente : la PR part");
+  // Main rouge : la PR peut la réparer, aucune attente même avec un job de main en file.
+  assert.equal(barriere({ derniere: "failure", ...main("in_progress", [github("queued", 2)]) }), "main rouge : aucune attente");
+  // État illisible : la PR part.
+  assert.equal(barriere({ panne: true }), "état illisible : la PR part");
+  const ci = lire(".github/workflows/ci.yml");
+  const b = job(ci, "main-d-abord");
+  assert.match(b, /\n {4}continue-on-error: true\n/, "la barrière ne peut pas rougir la PR");
+  assert.match(b, /\n {4}if: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository && vars\.CI_RUNNER != '' \}\}\n/);
+  assert.match(b, /\n {4}runs-on: \$\{\{ vars\.CI_RUNNER \}\}\n/, "sur un léger, aucune place GitHub prise");
+  assert.ok(!b.includes("checkout") && !b.includes("actions: write"));
+  const r = job(ci, "reprise");
+  assert.match(r, /\n {4}needs: main-d-abord\n/);
+  assert.match(r, /\n {4}if: \$\{\{ !cancelled\(\) && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' \}\}\n/,
+    "sautée sur main, la barrière ne saute jamais la reprise");
+  // Tous les jobs lourds de la PR attendent la reprise, donc la barrière.
+  for (const nom of ["validate-noyau", "validate-api", "e2e-shard", "studio-v1-validation"]) assert.match(job(ci, nom), /needs: (reprise|\[.*reprise.*\])\n/, nom);
 });
