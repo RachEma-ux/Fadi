@@ -44,6 +44,7 @@
 .gd-thematique dd { text-align: right; color: var(--muted); }
 .gd-thematique dd.gd-analyse-valeur { color: var(--gd-encre); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .gd-thematique dt.gd-analyse-groupe { grid-column: 1 / -1; font-weight: 600; }
+.gd-thematique dt.gd-analyse-groupe small { display: block; font-weight: 400; color: var(--muted); }
 .gd-thematique dd.gd-analyse-liste { text-transform: lowercase; }
 .gd-thematique dd small { display: block; color: var(--muted); font-weight: 400; }
 @container (max-width: 680px) {

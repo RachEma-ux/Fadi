@@ -34,18 +34,18 @@ try {
     assert.equal(statut, attendu, path + " " + JSON.stringify(corps).slice(0, 300));
     return corps;
   };
-  // Zone fictive de 20 m de côté autour de l'origine : les 16 centres de la grille fictive y tombent.
+  // Zone fictive de 12 m de côté autour de l'origine, dans l'emprise : les 36 centres de la grille fictive y tombent.
   const xy = (x, y) => [x * 180 / (Math.PI * 6378137), y * 180 / (Math.PI * 6335439.32729282)];
   const boite = (a, b, c, d) => [xy(a, b), xy(c, b), xy(c, d), xy(a, d), xy(a, b)];
   const contenu = JSON.stringify({ type: "FeatureCollection", features: [{ type: "Feature", properties: { code: "test" },
-    geometry: { type: "Polygon", coordinates: [boite(-10, -10, 10, 10)] } }] });
+    geometry: { type: "Polygon", coordinates: [boite(-6, -6, 6, 6)] } }] });
   const fichier = await post("imports", { requestId: randomUUID(), nomFichier: "e17-synthetique.geojson", contenu }, 201);
   const imp = await post("imports/" + fichier.id + "/confirmer", { titre: "E17 synthétique" }, 201);
   const composition = { ...COMPOSITION_INITIALE, couches: [{ coucheId: imp.coucheId, versionId: imp.versionId, visible: true, opacite: 1, filtre: null, style: { mode: "categories" } }] };
   const carte = await post("cartes", { nom: "E17", composition }, 201);
-  const z = await post("decoupages/zones", { nom: "E17", forme: { type: "Polygon", coordinates: [boite(-10, -10, 10, 10)] } }, 201);
+  const z = await post("decoupages/zones", { nom: "E17", forme: { type: "Polygon", coordinates: [boite(-6, -6, 6, 6)] } }, 201);
 
-  // Réponse réelle du producteur : 6 cellules A, 9 cellules B, 1 sans donnée.
+  // Réponse réelle du producteur : 14 cellules A, 21 cellules B, 1 sans donnée.
   const ici = await post("catalogue-thematique", { definition: null, selection: { zoneId: z.zoneId, revision: z.revision, carte: composition } });
   const occupation = ici.familles.find(f => f.famille === "occupation du sol");
   assert.equal(occupation.disponible, true, JSON.stringify(occupation).slice(0, 400));
@@ -53,11 +53,18 @@ try {
   const part = lieu => r.find(x => x.id === "part-classe" && x.lieu === lieu)?.valeur;
   assert.equal(part("Classe fictive A"), 40);
   assert.equal(part("Classe fictive B"), 60);
-  assert.equal(r.find(x => x.id === "part-couverte").valeur, 93.75);
-  assert.ok(Math.abs(r.find(x => x.id === "pas-de-la-grille").valeur - 0.18) < 1e-9, "pas de 0,00005° en secondes d'arc");
-  assert.ok(Math.abs(r.find(x => x.id === "pas-de-la-grille-metres").valeur - 5.57) < 0.01, "plus grand côté d'une cellule à l'équateur");
+  assert.equal(Math.round(r.find(x => x.id === "part-couverte").valeur * 100) / 100, 97.22);
+  assert.equal(r.find(x => x.id === "cellules-comptees").valeur, 35);
+  assert.ok(Math.abs(r.find(x => x.id === "pas-de-la-grille").valeur - 0.072) < 1e-9, "pas de 0,00002° en secondes d'arc");
+  assert.ok(Math.abs(r.find(x => x.id === "pas-de-la-grille-metres").valeur - 2.23) < 0.01, "plus grand côté d'une cellule à l'équateur");
   assert.equal(occupation.analyse.mention, "non réglementaire");
   assert.deepEqual(occupation.analyse.portee, { genre: "zone", id: z.zoneId, revision: z.revision });
+  // Petite zone : 4 cellules, sous le seuil de 25 ; aucune part, le nombre de cellules est dit.
+  const petite = await post("decoupages/zones", { nom: "E17 petite", forme: { type: "Polygon", coordinates: [boite(-2, -2, 2, 2)] } }, 201);
+  const peu = (await post("catalogue-thematique", { definition: null, selection: { zoneId: petite.zoneId, revision: petite.revision, carte: composition } }))
+    .familles.find(f => f.famille === "occupation du sol").analyse.rubriques;
+  assert.deepEqual(peu.filter(x => x.id === "part-classe").map(x => [x.etat, x.motif]), [["non évalué", "Trop peu de cellules pour une part : 4 cellules comptées, il en faut au moins 25."]]);
+  assert.equal(peu.find(x => x.id === "cellules-comptees").valeur, 4);
 
   await serveur.listen();
   const origine = serveur.resolvedUrls.local[0];
@@ -70,8 +77,8 @@ try {
   });
   const panneau = page.locator(".gd-thematique");
   for (const [lang, width, textes] of [
-    ["fr", 1280, ["Classe fictive A", "Classe fictive B", "40 %", "60 %", "couvre 93,75 % de la zone", "0,18″", "environ 5,6 m", "Occupation du sol fictive (recette)"]],
-    ["en", 390, ["Classe fictive A", "Classe fictive B", "40 %", "60 %", "covers 93.75 % of the area", "0.18″", "about 5.6 m", "Occupation du sol fictive (recette)"]],
+    ["fr", 1280, ["Classe fictive A", "Classe fictive B", "40 %", "60 %", "couvre 97,22 % de la zone", "sur 35 cellules de 0,07″, environ 2,2 m", "Occupation du sol fictive (recette)"]],
+    ["en", 390, ["Classe fictive A", "Classe fictive B", "40 %", "60 %", "covers 97.22 % of the zone", "over 35 cells of 0.07″, about 2.2 m", "Occupation du sol fictive (recette)"]],
   ]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(lang => localStorage.setItem("fadi.langue", lang), lang);
