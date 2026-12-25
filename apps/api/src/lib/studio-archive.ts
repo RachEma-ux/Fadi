@@ -257,7 +257,7 @@ export async function importStudioArchive(tx: Tx, projectId: string, importerId:
     // Site repris par une étude : la référence est recontrôlée comme à la reprise, avec les droits du compte qui restaure.
     const sites = await sitesRepris(tx, importerId, tables.studio_etudes_sites);
     await insertRows(tx, "studio_etudes_sites", sites.lignes);
-    if (sites.ecartes) warnings.push(`${sites.ecartes} site(s) d'étude non repris : référence illisible, ou source GeoData absente de cette base ou fermée à votre compte. Reprenez le site depuis l'Analyse de sites.`);
+    if (sites.ecartes) warnings.push(`${accord(sites.ecartes, "site d'étude non repris", "sites d'étude non repris")} : référence illisible, ou source GeoData absente de cette base ou fermée à votre compte. Reprenez le site depuis l'Analyse de sites.`);
     // Exigences (lot E.1) : versions insérées (append-only, déclencheur UPDATE intact), puis contrôles qui les citent.
     await insertRows(tx, "studio_requirement_sets", requirementSets);
     await insertRows(tx, "studio_requirement_checks", tables.studio_requirement_checks);

@@ -337,7 +337,7 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     const ecarte = await client.post("/projects/import").send(archive);
     expect(ecarte.status).toBe(201);
     expect((await client.get(chemin(ecarte.body.projects[0].id))).body.site).toBeNull();
-    expect(ecarte.body.projects[0].warnings.join(" ")).toContain("1 site(s) d'étude non repris");
+    expect(ecarte.body.projects[0].warnings.join(" ")).toContain("1 site d'étude non repris");
   });
 
   it("réserve la lecture et la citation d’une version privée à son espace", async () => {

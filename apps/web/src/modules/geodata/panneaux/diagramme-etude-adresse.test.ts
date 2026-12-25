@@ -9,7 +9,7 @@ describe("DiagrammeEtude : révision de l'adresse consommée une fois (R1-064)",
   const src = readFileSync(new URL("./DiagrammeEtude.tsx", import.meta.url), "utf8");
   it("l'éditeur reçoit la révision tant qu'elle n'a pas été consommée, et la fermeture la consomme", () => {
     expect(src).toContain("const initiale = revisionInitiale && consommee.current !== cleInitiale ? revisionInitiale : undefined;");
-    expect(src).toContain("revisionInitiale={initiale}");
+    expect(src).toContain("revisionInitiale={initiale ?? epoqueInitiale}");
     expect(src).toContain("fermer={() => {consommee.current = cleInitiale;");
     expect(src).not.toContain("revisionInitiale={revisionInitiale} retour");
   });

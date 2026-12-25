@@ -1233,6 +1233,8 @@ describe("Zones et analyses — GEO 10", () => {
   it("une zone non polygonale et un calcul non autorisé sont refusés", async () => {
     const alice = await compte("gd-z2@example.com");
     expect((await alice.client.post(`${API}/zones`).send({ nature: "zone", nom: "P", geometrie: { type: "Point", coordinates: [-7, 33] } })).status).toBe(400);
+    // Un contour qui ne se referme pas est refusé, jamais refermé d'office.
+    expect((await alice.client.post(`${API}/zones`).send({ nature: "zone", nom: "Ouverte", geometrie: { type: "Polygon", coordinates: [carre(-7, 33, 0.1)[0]!.slice(0, -1)] } })).status).toBe(400);
     expect((await alice.client.post(`${API}/zones`).send({ nature: "annotation", nom: "Repère", texte: "Note", geometrie: { type: "Point", coordinates: [-7, 33] } })).status).toBe(201);
     const ref = await publierReference({ droits: { ...TOUT, calcul: "inconnu" } });
     const zone = await alice.client.post(`${API}/zones`).send({ nature: "zone", nom: "Z", geometrie: { type: "Polygon", coordinates: carre(-9, 30) } });
