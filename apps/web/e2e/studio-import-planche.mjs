@@ -33,6 +33,7 @@ if (OUT) mkdirSync(OUT, { recursive: true });
 const MAISON = JSON.parse(readFileSync(new URL("./fixtures/planche-maison-studio.json", import.meta.url), "utf8"));
 const LOCAUX = JSON.parse(readFileSync(new URL("./fixtures/planche-locaux-studio.json", import.meta.url), "utf8"));
 const IFC = JSON.parse(readFileSync(new URL("./fixtures/planche-ifc-studio.json", import.meta.url), "utf8"));
+const ANGLES = JSON.parse(readFileSync(new URL("./fixtures/planche-angles-studio.json", import.meta.url), "utf8"));
 const VIDE = { ...MAISON, racine: { ...MAISON.racine, sommets: {}, aretes: {}, faces: {}, occurrences: {} }, definitions: {}, annotations: undefined };
 const erreurs = [];
 let echecs = 0;
@@ -69,7 +70,7 @@ try {
   const boite = page.locator("[data-studio-import-planche]");
   await boite.locator('[data-studio-planche="maison"]').check();
   await boite.locator('[data-studio-bilan="repris"]').waitFor();
-  check("2a. trois sections pliées", (await boite.locator("details").count()) === 3 && (await boite.locator("details[open]").count()) === 0);
+  check("2a. sections pliées, « Converti » absente quand rien ne l’est", (await boite.locator("details").count()) === 2 && (await boite.locator("details[open]").count()) === 0);
   check("2a bis. avertissement avant de valider", await boite.locator("[data-studio-import-planche-site]").isVisible());
   await photo(page, "accueil-boite-390");
   const debord = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -119,7 +120,7 @@ try {
   await boite.locator('[data-studio-import-planche-message="vide"]').waitFor();
   check("4b. Planche vide refusée", await boite.locator("[data-studio-import-planche-ajouter]").isDisabled());
   await boite.locator('[data-studio-planche="maison"]').check();
-  await boite.locator('[data-studio-bilan="converti"]').waitFor();
+  await boite.locator('[data-studio-bilan="repris"]').waitFor();
   await photo(page, "boite-1280");
   await boite.locator("[data-studio-import-planche-ajouter]").click();
   const source = page.locator("[data-studio-source-planche]");
@@ -623,6 +624,51 @@ try {
   await ligneInd.waitFor();
   check("13m. la liste le dit, avec « Ouvrir » seulement", /Copie indépendante, ne suit plus la Planche/.test(await ligneInd.innerText()) && (await ligneInd.locator("[data-studio-copie-ouvrir]").innerText()) === "Ouvrir");
   await photo(page, "copies-independante-390");
+  // 14. Angles des murs : une copie faite quand Fadi coupait droit les bouts des murs, puis sa mise à jour.
+  await api("put", "/sandbox/planches/angles", { nom: "Angles", modele: ANGLES, versionBase: 0, operations: [] });
+  const importAngles = (await api("get", "/studio/api/planches/angles/import")).body, muraux = (l) => l.filter((x) => x.toolId === "studio.architecture.mur");
+  check("14a. cinq murs repris avec leurs bouts en biais, rien de converti", JSON.stringify(importAngles.bilan.repris.find((x) => x.code === "murs")) === '{"code":"murs","nombre":5}' && importAngles.bilan.converti.length === 0
+    && muraux(importAngles.commandes).every((x) => x.params.bouts?.debut && x.params.bouts?.fin), JSON.stringify(importAngles.bilan.converti));
+  const copieAncienne = async (nom) => {
+    const e = (await api("post", `/projects/${projet.id}/studio/studies`, { name: nom })).body, U = `/projects/${projet.id}/studio/studies/${e.study.id}/variants/${e.variant.id}`;
+    const droits = importAngles.commandes.map((x) => { const { bouts: _coupes, ...params } = x.params; return { ...x, params }; });
+    const source = { ...neuve.revision.document.sources[0], id: "source-angles", nomFichier: "Angles", planche: { id: "angles", version: 1, enregistreeLe: importAngles.planche.enregistreeLe, convertisseur: "planche-studio/1" } };
+    const r = await api("post", `${U}/commands`, { contractVersion: "studio-commands/1", requestId: `angles-${Date.now()}`, baseRevisionId: (await api("get", U)).body.revision.id, commands: [...droits, { toolId: "studio.source.declarer", params: source }] });
+    if (r.status >= 300) throw new Error(`copie ancienne ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    return { U, page: `${BASE}/studio/projets/${projet.id}/etudes/${e.study.id}/variantes/${e.variant.id}` };
+  };
+  const montrerAngles = async (adresseVue, nom) => {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 860 });
+      await page.goto(`${adresseVue}?domaine=dessin`);
+      await page.locator('[data-studio-type="wall"]').first().waitFor();
+      await photo(page, `angles-plan-${nom}-${width}`);
+      await page.goto(`${adresseVue}?domaine=visualisation`);
+      await page.locator("[data-studio-vue3d-decompte]", { hasText: "mur" }).waitFor();
+      await page.waitForTimeout(800);
+      await photo(page, `angles-3d-${nom}-${width}`);
+    }
+  };
+  const ancienne = await copieAncienne("Angles, copie ancienne");
+  await montrerAngles(ancienne.page, "avant");
+  await api("put", "/sandbox/planches/angles", { nom: "Angles, suite", modele: ANGLES, versionBase: 1, operations: [] });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto(`${ancienne.page}?maj=angles`);
+    const angles = maj.locator('[data-studio-maj="angles"]');
+    await angles.waitFor();
+    check(`14b. la mise à jour présente les angles à part, repliés, volumes inchangés (${width} px)`, (await angles.getAttribute("open")) === null && /5 murs, volumes inchangés/.test((await angles.innerText()).replace(/\s+/g, " "))
+      && (await maj.locator('[data-studio-maj="suivra"]').count()) === 0 && (await maj.locator("[data-studio-maj-rien]").count()) === 0);
+    await angles.locator("summary").click();
+    const volumes = [...(await angles.innerText()).matchAll(/([\d,]+) m³/g)].map((x) => x[1]);
+    check(`14c. les deux volumes sont écrits et égaux (${width} px)`, volumes.length === 2 && volumes[0] === volumes[1], volumes.join(" / "));
+    await photo(page, `angles-maj-${width}`);
+  }
+  await appliquer.click();
+  await page.locator("[data-studio-maj-planche]").waitFor({ state: "detached" });
+  const jointes = (await api("get", ancienne.U)).body.revision.document;
+  check("14d. après la mise à jour, les murs sont ceux d'un import neuf", muraux(importAngles.commandes).every((x) => JSON.stringify(jointes.architecture.find((w) => w.id === x.params.id)?.bouts) === JSON.stringify(x.params.bouts)));
+  await montrerAngles(ancienne.page, "apres");
   // L'anglais, au téléphone : la liste, puis le choix de la variante.
   await page.setViewportSize({ width: 390, height: 860 });
   await page.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
@@ -636,6 +682,11 @@ try {
   check("13k bis. pas d'espace avant les deux-points en anglais", /Pavillon: copied on/.test(await maj.innerText()) && !/ : /.test(await maj.innerText()), (await maj.innerText()).match(/[^\n]* : [^\n]*/g)?.join(" | "));
   const francais = `${listeAnglaise}\n${await maj.innerText()}`.match(/[^\n]*\b(copie|depuis|projet|jour|autres|variante|nouvelle|dessin|Enregistrer|une|les)\b[^\n]*/g) ?? [];
   check("13k. liste et choix en anglais", /Already in this project/.test(listeAnglaise) && francais.every((l) => /^(Étude|Variante initiale|Essai)/.test(l.trim())), francais.join(" | "));
+  await page.goto(`${(await copieAncienne("Angles, anglais")).page}?maj=angles`);
+  await maj.locator('[data-studio-maj="angles"] > summary').click();
+  const anglesEn = await maj.locator('[data-studio-maj="angles"]').innerText();
+  check("14e. les angles en anglais", /Wall corners drawn better/.test(anglesEn) && /5 walls, volumes unchanged/.test(anglesEn.replace(/\s+/g, " ")) && /today: [\d.]+ m³/.test(anglesEn), anglesEn.replace(/\s+/g, " "));
+  await photo(page, "angles-maj-en-390");
   const coupes = (await api("get", `/studio/api/planches/jardin/copies?projectId=${projet.id}`)).body.copies;
   check("13j. un autre compte ne lit pas les copies", (await b.api("get", `/studio/api/planches/entree/copies?projectId=${projet.id}`)).status === 404, `${coupes.length} copie(s) de la Planche au jardin`);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

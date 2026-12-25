@@ -86,6 +86,13 @@ describe("Mettre à jour depuis la Planche", () => {
     expect(rendu(apercu({ suivra: [] }))).toContain("data-studio-maj-rien");
     expect(rendu(apercu())).not.toContain("data-studio-maj-rien");
     expect(rendu(apercu({ convertisseurChange: true }))).toContain("data-studio-maj-convertisseur");
+    // Les angles mieux dessinés ont leur section, avec les volumes ; une coupe changée dans la Planche reste avec le reste.
+    const coupe = { cle: "architecture:m9", type: "wall", nom: null, hote: null, niveau: null, etat: "modifie" as const, proprietes: [{ nom: "bouts", studio: undefined, planche: undefined }] };
+    const angles = { suivra: [coupe], coupes: { cles: [coupe.cle], volumeAvant: 12.5, volumeApres: 12.5 } }, html = rendu(apercu({ ...angles, convertisseurChange: true }));
+    expect(html).toMatch(/data-studio-maj="angles".*Angles des murs mieux dessinés.*volumes inchangés.*12,500 m³.*12,500 m³/s);
+    expect(html).not.toContain('data-studio-maj="suivra"');
+    expect(rendu(apercu({ ...angles, convertisseurChange: true, coupes: { ...angles.coupes, volumeApres: 12.6 } }))).toContain("volumes à comparer");
+    expect(rendu(apercu({ ...angles, convertisseurChange: false }))).toMatch(/data-studio-maj="suivra".*coupe des bouts/s);
   });
 
   it("noms, accords, valeurs ; la couleur qui part avec son objet n'est pas comptée", () => {

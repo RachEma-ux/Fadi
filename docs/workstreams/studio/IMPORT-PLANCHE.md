@@ -239,8 +239,36 @@ Quand une étude du projet contient déjà la Planche envoyée, l'écran le dit 
 
 - Une copie indépendante a de nouvelles identités : elle ne suit plus la Planche. La liste le dit et ne propose que « Ouvrir ».
 - Une copie retirée de la liste « Source » n'est plus reconnue. Les études archivées ne sont pas proposées.
-- Mesure locale : 11 ms pour 20 variantes de 4 680 objets (budget : 300 ms).
+- Mesure locale : 39 à 51 ms pour 21 variantes de P. 118 bis, 108 à 130 ms pour 41 dont 21 copies, 232 à 300 ms pour 81 dont une lignée de 40 (budget : 300 ms, atteint à cette taille).
 
 ### Preuves
 
 `studio-planche-maj.test.ts` (API), `maj-planche.test.ts`, `routes-studio.test.ts`, étapes 13a à 13m de la recette.
+
+## Angles des murs — bouts coupés en biais
+
+La Planche coupe en biais deux murs qui se rejoignent ; Studio les finissait droit, avec un creux au coin extérieur et une
+superposition au coin intérieur.
+
+- `StudioWall.bouts` (`debut`, `fin`) : pente de la coupe, avance le long de l'axe par mètre vers la gauche, autour du milieu de
+  l'épaisseur. Absent : bouts droits ; aucun document antérieur ne change. Plan, 3D, IFC, DXF et métré en découlent.
+- L'import lit la coupe sur les deux faces du mur construit par la Planche ; il ne recalcule aucun raccord.
+- Mesure : longueur entre les milieux des deux bouts × épaisseur × hauteur. La matière du coin est comptée une fois, répartie
+  entre les deux murs. C'est la règle de la surface des murs dans le métré de la Planche.
+- Bilan : « Repris » si le corps est identique ; un bout en pointe reste « Converti », avec son écart de volume. Un raccord que la
+  Planche signale sans le résoudre (nœud sans murs alignés, couches incompatibles) est repris tel quel et compté à l'annonce.
+- Une baie qui touche la coupe est refusée. Modifier le tracé à un bout rend ce bout droit ; changer la référence, les deux.
+- Mise à jour d'une copie ancienne (`planche-studio/1`) : section « Angles des murs mieux dessinés », volumes avant et après. Un
+  mur dont le tracé a changé dans Studio se tranche : tracé, référence et coupes se prennent ensemble.
+- IFC : le jeu `Fadi_StudioWall` porte `CutStart` et `CutEnd` ; un corps à deux faces parallèles est relu en mur, d'un autre
+  logiciel aussi. Une coupe déclarée qui n'est pas celle du corps est refusée.
+
+### Limites
+
+- Deux murs dessinés dans Studio finissent toujours droit. Un mur à plusieurs segments n'est pas relu en mur depuis un IFC, comme avant.
+- Une copie dont la Planche n'a pas changé n'est pas proposée à la mise à jour pour ses seuls angles.
+
+### Preuves
+
+`bouts-murs.test.ts`, `planche-vers-studio.test.ts`, `mise-a-jour-planche.test.ts`, `maj-planche.test.ts` ; recette `studio-import-planche.mjs`,
+étapes 14a à 14e.

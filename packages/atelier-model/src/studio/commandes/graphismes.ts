@@ -55,7 +55,7 @@ export const definirSystemeProjet: Gestionnaire = (state, params, path) => {
 export const declarerSource: Gestionnaire = (state, params, path) => {
   const s = validerSource(params, `${path}.params`);
   if (state.sources.some((x) => x.id === s.id)) fail(`${path}.params.id`, "identifiant de source déjà utilisé");
-  if (s.planche && state.sources.some((x) => x.planche?.id === s.planche!.id)) fail(`${path}.params.planche.id`, "cette Planche est déjà dans la variante : mettez-la à jour depuis la ligne « Source »");
+  if (s.planche && state.sources.some((x) => x.planche?.id === s.planche!.id)) fail(`${path}.params.planche.id`, "cette Planche est déjà dans la variante : mettez-la à jour depuis la ligne « Source » ; dans une copie indépendante, qui ne suit plus la Planche, importez-la dans une autre variante");
   if (state.sources.length + 1 > STUDIO_LIMITES_SOURCES.sources) fail(path, `${STUDIO_LIMITES_SOURCES.sources} sources au plus`);
   state.sources.push(s);
 };

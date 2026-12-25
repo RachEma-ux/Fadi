@@ -4,10 +4,10 @@ import { StudioValidationError } from "../noyau/validation.js";
 import type { StudioLayer, StudioPoint } from "../noyau/types.js";
 import type { StudioCommand, StudioDocument } from "../composition/types.js";
 import { validateStudioDocument } from "../composition/document.js";
-import { lateraux } from "../architecture/geometrie.js";
+import { lateraux, STUDIO_LIMITES_MUR } from "../architecture/geometrie.js";
 import { operationPorteIfc } from "../architecture/ifc.js";
 import { metreStructurel, validerDalle } from "../architecture/structure.js";
-import type { StudioOpening, StudioOpeningKind, StudioSlab, StudioWall } from "../architecture/types.js";
+import type { StudioBoutsMur, StudioOpening, StudioOpeningKind, StudioSlab, StudioWall } from "../architecture/types.js";
 import { controlerArchitecture, validerMur, validerOuverture } from "../architecture/validation.js";
 import type { StudioProfilePrism } from "../objets-3d/solides.js";
 import { studioIdsOperandes } from "../objets-3d/exacts.js";
@@ -494,7 +494,8 @@ function estProduit(f: StepFichier, e: Ent): boolean {
   return ["$", "IFCLOCALPLACEMENT", "IFCGRIDPLACEMENT", "IFCLINEARPLACEMENT"].includes(de(pl) ?? "") && ["$", "IFCPRODUCTDEFINITIONSHAPE"].includes(de(rep) ?? "");
 }
 
-function rectangleAxe(ring: StudioPoint[]): { a: StudioPoint; b: StudioPoint; epaisseur: number } | null {
+/** Corps droit ; l'axe du fichier, s'il longe un côté, dit la longueur (un mur peut être plus épais que long). */
+function rectangleAxe(ring: StudioPoint[], axe: readonly [StudioPoint, StudioPoint] | null): { a: StudioPoint; b: StudioPoint; epaisseur: number } | null {
   if (ring.length !== 4) return null;
   const [p0, p1, p2, p3] = ring as [StudioPoint, StudioPoint, StudioPoint, StudioPoint];
   const v = (p: StudioPoint, q: StudioPoint) => ({ x: q.x - p.x, y: q.y - p.y });
@@ -505,7 +506,45 @@ function rectangleAxe(ring: StudioPoint[]): { a: StudioPoint; b: StudioPoint; ep
   if (!(La > 0 && Lb > 0) || Math.abs(La - l(c)) > tol || Math.abs(Lb - l(d)) > tol) return null;
   if (Math.abs(a.x * b.x + a.y * b.y) > tol * Math.max(La, Lb) || Math.abs(b.x * c.x + b.y * c.y) > tol * Math.max(La, Lb)) return null;
   const mid = (p: StudioPoint, q: StudioPoint) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
-  return La >= Lb ? { a: mid(p0, p3), b: mid(p1, p2), epaisseur: Lb } : { a: mid(p0, p1), b: mid(p3, p2), epaisseur: La };
+  const sens = axe ? v(axe[0], axe[1]) : null, longe = (u: StudioPoint) => !!sens && l(sens) > 0 && Math.abs(u.x * sens.y - u.y * sens.x) <= 1e-8 * l(u) * l(sens);
+  return longe(a) || (!longe(b) && La >= Lb) ? { a: mid(p0, p3), b: mid(p1, p2), epaisseur: Lb } : { a: mid(p0, p1), b: mid(p3, p2), epaisseur: La };
+}
+
+/** Coupes écrites par Studio : elles doivent être celles du corps ; leur valeur exacte est alors reprise. */
+function coupesDeclarees(preuve: IdentiteIfcStudio, lues: StudioBoutsMur | undefined): StudioBoutsMur | undefined {
+  const out: StudioBoutsMur = {};
+  for (const [k, nom] of [["debut", "CutStart"], ["fin", "CutEnd"]] as const) {
+    const t = preuve.etiquettes.get(nom), v = t === undefined ? 0 : Number(t);
+    if (!Number.isFinite(v) || Math.abs(v - (lues?.[k] ?? 0)) > 1e-6 * Math.max(1, Math.abs(v))) throw new Refus("dimensions-non-interpretables", "La coupe d’un bout du mur Studio ne concorde pas avec le corps IFC.");
+    if (v) out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * Corps à deux faces parallèles et bouts coupés en biais (l'angle de deux murs) : axe entre les milieux des bouts et
+ * pente de chaque coupe. Quand les deux paires de côtés sont parallèles, l'axe du fichier dit lesquels sont les faces ;
+ * sans lui, ce sont les plus longs. Un bout dont la coupe dépasse la limite d'onglet n'est pas celui d'un mur.
+ */
+function murEnBiais(ring: StudioPoint[], axe: readonly [StudioPoint, StudioPoint] | null): { a: StudioPoint; b: StudioPoint; epaisseur: number; bouts: StudioBoutsMur } | null {
+  if (ring.length !== 4) return null;
+  const v = (p: StudioPoint, q: StudioPoint) => ({ x: q.x - p.x, y: q.y - p.y }), l = (u: StudioPoint) => Math.hypot(u.x, u.y);
+  const cote = (i: number) => v(ring[i % 4]!, ring[(i + 1) % 4]!);
+  const paralleles = (u: StudioPoint, w: StudioPoint) => l(u) > 0 && l(w) > 0 && Math.abs(u.x * w.y - u.y * w.x) <= 1e-8 * Math.max(1, l(u) * l(w));
+  const paires = [0, 1].filter((i) => paralleles(cote(i), cote(i + 2)) && cote(i).x * cote(i + 2).x + cote(i).y * cote(i + 2).y < 0);
+  const long = (i: number) => l(cote(i)) + l(cote(i + 2)), d = axe ? v(axe[0], axe[1]) : null;
+  const i = paires.find((k) => d && paralleles(cote(k), d)) ?? [...paires].sort((p, q) => long(q) - long(p))[0];
+  if (i === undefined) return null;
+  const [p0, p1, p2, p3] = [0, 1, 2, 3].map((k) => ring[(i + k) % 4]!) as [StudioPoint, StudioPoint, StudioPoint, StudioPoint];
+  const u = v(p0, p1), t = { x: u.x / l(u), y: u.y / l(u) }, n = { x: -t.y, y: t.x };
+  const mid = (p: StudioPoint, q: StudioPoint) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  const s = (p: StudioPoint) => (p.x - p0.x) * t.x + (p.y - p0.y) * t.y, large = (p3.x - p0.x) * n.x + (p3.y - p0.y) * n.y;
+  if (!(Math.abs(large) > 0)) return null;
+  // La pente se lit sur des coordonnées écrites au nanomètre près : au-delà, ses décimales ne veulent rien dire.
+  const pente = (de: StudioPoint, a: StudioPoint) => { const e = s(a) - s(de); return Math.abs(e) < 1e-8 ? 0 : nano(e / large); };
+  const debut = pente(p0, p3), fin = pente(p1, p2);
+  if ((!debut && !fin) || Math.max(Math.hypot(1, debut), Math.hypot(1, fin)) > STUDIO_LIMITES_MUR.limiteOnglet) return null;
+  return { a: mid(p0, p3), b: mid(p1, p2), epaisseur: Math.abs(large), bouts: { ...(debut ? { debut } : {}), ...(fin ? { fin } : {}) } };
 }
 
 const cleNom = (s: string) => s.toLocaleUpperCase("en-US");
@@ -659,7 +698,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       if (preuve.etat === "refus") throw new Refus("representation-non-interpretable", preuve.motif);
       const pl = L.placement(attr(e, 5));
       const c = L.corps(e, pl);
-      const r = rectangleAxe(c.anneau);
+      const fichier = L.axe(e, pl), droit = rectangleAxe(c.anneau, fichier), biais = droit ? null : murEnBiais(c.anneau, fichier), r = droit ?? biais;
       if (!r) {
         if (preuve.etat === "native") throw new Refus("representation-non-interpretable", "Le corps du mur ne prouve pas une géométrie native Studio.");
         prismes.push({ s: prisme(idPour(e, "prisme"), c), niveau: niveau(e.n) });
@@ -667,8 +706,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
         consommes.add(e.n);
         continue;
       }
-      let axe: StudioPoint[] = [r.a, r.b], justification: StudioWall["justification"] = "center";
-      const fichier = L.axe(e, pl);
+      let axe: StudioPoint[] = [r.a, r.b], justification: StudioWall["justification"] = "center", bouts = biais?.bouts;
       if (fichier) {
         // Axe du fichier parallèle au corps : il longe le milieu ou une face (justification), sinon il est ignoré.
         const d = { x: r.b.x - r.a.x, y: r.b.y - r.a.y }, l = Math.hypot(d.x, d.y);
@@ -676,6 +714,8 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
         if (lu > 0 && Math.abs(d.x * u.y - d.y * u.x) / (l * lu) < 1e-8) {
           const sens = d.x * u.x + d.y * u.y > 0;
           const [a, b] = sens ? [r.a, r.b] : [r.b, r.a];
+          // Axe parcouru dans l'autre sens : les deux bouts s'échangent, chaque pente garde son signe.
+          if (bouts && !sens) bouts = { ...(bouts.fin !== undefined ? { debut: bouts.fin } : {}), ...(bouts.debut !== undefined ? { fin: bouts.debut } : {}) };
           const t = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, n = { x: -t.y, y: t.x };
           const off = (a.x - fichier[0].x) * n.x + (a.y - fichier[0].y) * n.y;
           const tol = 1e-8 * Math.max(1, l);
@@ -686,7 +726,8 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
           } else perte(nomIfc(e.type), "axe-decale");
         }
       }
-      const mur = validerMur({ id: preuve.etat === "native" ? preuve.id : idPour(e, "mur"), type: "wall", axis: axe.map((p) => ({ x: nano(p.x), y: nano(p.y) })), thickness: nano(r.epaisseur), height: c.hauteur, base: c.base, justification }, "ifc.mur");
+      if (preuve.etat === "native") bouts = coupesDeclarees(preuve, bouts);
+      const mur = validerMur({ id: preuve.etat === "native" ? preuve.id : idPour(e, "mur"), type: "wall", axis: axe.map((p) => ({ x: nano(p.x), y: nano(p.y) })), thickness: nano(r.epaisseur), height: c.hauteur, base: c.base, justification, ...(bouts ? { bouts } : {}) }, "ifc.mur");
       if (preuve.etat === "native") {
         if (preuve.etiquettes.get("Justification") !== mur.justification)
           throw new Refus("dimensions-non-interpretables", "La justification native Studio ne concorde pas avec le corps IFC.");

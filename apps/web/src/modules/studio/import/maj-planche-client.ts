@@ -23,6 +23,8 @@ export interface ApercuMaj {
   /** La Planche est inscrite deux fois dans les sources ; la mise à jour n'en garde qu'une. */
   sourceEnDouble: boolean;
   suivra: StudioChangementMaj[]; reste: StudioChangementMaj[]; desaccords: StudioDesaccordMaj[];
+  /** Murs dont seuls les bouts changent, et leur volume total avant et après. */
+  coupes?: { cles: string[]; volumeAvant: number; volumeApres: number } | null;
 }
 const RACINE = "/studio/api/planches";
 const portee = ({ projectId, studyId, variantId }: PorteeVariante): PorteeVariante => ({ projectId, studyId, variantId });
@@ -90,7 +92,7 @@ export function nommer(o: StudioObjetMaj): Morceau[] {
 }
 
 const PROPRIETES: Readonly<Record<string, string>> = {
-  thickness: "épaisseur", width: "largeur", depth: "profondeur", height: "hauteur", sill: "allège", base: "niveau de pose", position: "position", cote: "cote", axis: "tracé", contour: "contour", holes: "vides",
+  thickness: "épaisseur", width: "largeur", depth: "profondeur", height: "hauteur", sill: "allège", base: "niveau de pose", position: "position", cote: "cote", axis: "tracé", bouts: "coupe des bouts", contour: "contour", holes: "vides",
   points: "tracé", sommets: "forme", faces: "forme", "ouvrage-nom": "nom déclaré", "ouvrage-classe": "classe", "ouvrage-origineClasse": "origine de la classe", "ouvrage-type": "type déclaré", ouvrage: "nom, classe ou type déclaré", layerId: "calque", niveauId: "niveau", color: "couleur", finish: "finition", content: "texte", name: "nom", nom: "nom", camera: "point de vue", visible: "visibilité",
   local: "déclaration du local", "local-numero": "numéro", "local-nom": "nom", "local-usage": "usage", "local-hauteur": "hauteur", "local-origineHauteur": "origine de la hauteur", "local-surfaceSource": "surface dans la Planche", "local-vides": "vides", "local-base": "niveau de pose",
   locked: "verrouillage", justification: "côté de référence", kind: "genre", swing: "vantaux et sens d’ouverture", hostId: "mur porteur", rotation: "rotation",

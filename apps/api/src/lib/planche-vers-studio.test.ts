@@ -1,10 +1,10 @@
 /** Import de la Planche dans Studio (IP-1b) : conversion pure, bilan prouvé, aucune position, aucune perte muette. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, studioMettreAJourDepuisPlanche, studioPlanArchitecture, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
+import { applyStudioCommands, geometrieMur, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, studioMettreAJourDepuisPlanche, studioPlanArchitecture, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
 import {
   aContenuSite, ecreterParEnveloppe, extraireObjets, lireModelePlanche, opererSolides, remplacerComposants, soustraireEnGardant, suivreSiteImporte, marquerSiteImporte, type Maillage,
-  ajouterNiveau, collerDepuisInstantane, contexte, deplacer, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
+  ajouterNiveau, maillagesPlanche, collerDepuisInstantane, contexte, deplacer, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
   poserDalle, poserMurs, poserTerrainSite, traceBaie, tracerLimite, v3, depuisDessin, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, GENRES_COMMANDES, type ConversionPlanche } from "./planche-vers-studio.js";
@@ -33,15 +33,50 @@ describe("convertirPlanche", () => {
   it("reprend niveaux, murs, baies et dalle percée au même volume, angles et raccords en T compris", () => {
     const r = pret(convertirPlanche(maison(), "pl-a"));
     const { repris, converti, absent } = r.bilan;
-    expect(["niveaux", "murs", "portes", "fenetres", "dalles"].map((c) => nombre(repris, c))).toEqual([1, 1, 1, 1, 1]);
-    expect(converti.filter((l) => l.ecart !== undefined)).toEqual([]);
-    expect(nombre(converti, "angles-murs")).toBe(2);
+    expect(["niveaux", "murs", "portes", "fenetres", "dalles"].map((c) => nombre(repris, c))).toEqual([1, 3, 1, 1, 1]);
+    expect(converti).toEqual([]);
     expect(nombre(absent, "reperes-baies")).toBe(0);
     const doc = ouvrir(r);
     expect(doc.niveaux?.map((n) => n.nom)).toEqual(["Rez"]);
     const dalle = doc.architecture?.find((x) => x.type === "slab");
     expect(dalle).toMatchObject({ thickness: 0.25, base: -0.25 });
     expect((dalle as { holes?: unknown[] }).holes).toHaveLength(2);
+  });
+
+  it("deux murs qui se rejoignent gardent la coupe de la Planche, sommet pour sommet ; un nœud non résolu est repris tel quel et dit, un bout en pointe aussi", () => {
+    const xy = (p: { x: number; y: number }) => [p.x, p.y].map((v) => (Math.round(v * 1e5) / 1e5 + 0).toFixed(4)).join(" ");
+    for (const reference of ["axe", "interieur", "exterieur"] as const) for (const fin of [v3(5, 4, 0), v3(5, -4, 0), v3(8, 3, 0), v3(2, 3, 0)]) {
+      const m = oui(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 0), fin]], { ...MUR, reference })).modele;
+      const r = pret(convertirPlanche(m, "pl-a")), murs = ouvrir(r).architecture!.filter((x) => x.type === "wall");
+      expect([r.bilan.repris, r.bilan.converti], `${reference} ${xy(fin)}`).toEqual([[{ code: "murs", nombre: 2 }], []]);
+      const planche = maillagesPlanche(m).filter((g) => g.id !== "racine" && g.triangles.length).map((g) => [...new Set(Array.from({ length: g.positions.length / 3 }, (_, i) => xy({ x: g.positions[3 * i]!, y: g.positions[3 * i + 1]! })))].sort());
+      expect(murs.map((w) => { const g = geometrieMur(w); return g.ok ? g.valeur.anneau.map(xy).sort() : []; }).sort()).toEqual(planche.sort());
+    }
+    const etoile = pret(convertirPlanche(oui(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)], [v3(0, 0, 0), v3(-2.5, 4.3, 0)], [v3(0, 0, 0), v3(-2.5, -4.3, 0)]], MUR)).modele, "pl-a"));
+    expect([etoile.bilan.repris, etoile.bilan.converti, nombre(etoile.bilan.absent, "raccords-murs")]).toEqual([[{ code: "murs", nombre: 3 }], [], 1]);
+    // Un bout en pointe (mur retouché) : aucune coupe droite ne le rend. Jamais annoncé « Repris », son écart de volume est dit.
+    const corps = structuredClone(oui(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)]], MUR)).modele);
+    const contenu = Object.values(corps.definitions).find((d) => Object.keys(d.contenu.sommets).length === 8)!.contenu as unknown as { sommets: Record<string, { id: string; position: { x: number; y: number; z: number } }>; aretes: Record<string, { id: string; a: string; b: string }>; faces: Record<string, { id: string; exterieur: string[]; normale: { x: number; y: number; z: number } }> };
+    const enBout = Object.values(contenu.faces).find((f) => f.normale.x > 0.9)!, sommet = (x: string) => contenu.sommets[x]!.position;
+    for (const z of [0, 3]) {
+      const n = `pointe${z}`;
+      contenu.sommets[n] = { id: n, position: { x: 5.1, y: 0, z } };
+      const bord = Object.values(contenu.aretes).find((a) => sommet(a.a).x === 5 && sommet(a.b).x === 5 && sommet(a.a).z === z && sommet(a.b).z === z)!, fin = bord.b;
+      bord.b = n;
+      contenu.aretes[`${n}b`] = { id: `${n}b`, a: n, b: fin };
+      const plate = Object.values(contenu.faces).find((f) => Math.abs(f.normale.z) > 0.9 && f.exterieur.every((x) => sommet(x).z === z))!;
+      const k = plate.exterieur.findIndex((x, q) => sommet(x).x === 5 && sommet(plate.exterieur[(q + 1) % 4]!).x === 5);
+      plate.exterieur.splice(k + 1, 0, n);
+    }
+    contenu.aretes.pointe = { id: "pointe", a: "pointe0", b: "pointe3" };
+    delete contenu.faces[enBout.id];
+    for (const y of [-1, 1]) {
+      const [bas, haut] = [0, 3].map((z) => Object.values(contenu.sommets).find((s) => s.position.x === 5 && Math.sign(s.position.y) === y && s.position.z === z)!.id) as [string, string];
+      contenu.faces[`cote${y}`] = { id: `cote${y}`, exterieur: y < 0 ? [bas, "pointe0", "pointe3", haut] : ["pointe0", bas, haut, "pointe3"], trous: [], normale: { x: Math.SQRT1_2, y: y * Math.SQRT1_2, z: 0 } } as never;
+    }
+    const pointu = pret(convertirPlanche(corps, "pl-a"));
+    expect(nombre(pointu.bilan.repris, "murs")).toBe(0);
+    expect(pointu.bilan.converti).toMatchObject([{ code: "murs-ecart", nombre: 1 }]);
   });
 
   it("vantaux : dessinés dans Studio exactement comme dans la Planche ; une ouverture libre n’en a pas ; un repère non repris est compté", () => {

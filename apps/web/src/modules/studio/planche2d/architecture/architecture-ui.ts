@@ -5,7 +5,7 @@
  * d'ouverture sont choisis explicitement (le type peut rester « non déclaré »).
  */
 import {
-  geometrieEchelle, geometrieMur, lateraux, type StudioArchitectureItem, type StudioCommand, type StudioDocument, type StudioLadder, type StudioOpening, type StudioOpeningKind, type StudioOpeningSwing,
+  boutsConserves, geometrieEchelle, geometrieMur, lateraux, type StudioArchitectureItem, type StudioCommand, type StudioDocument, type StudioLadder, type StudioOpening, type StudioOpeningKind, type StudioOpeningSwing,
   type StudioPoint, type StudioPolyline, type StudioWall, type StudioWallJustification,
 } from "@parcours/atelier-model";
 
@@ -177,7 +177,8 @@ export function commandeModifierArchitecture(it: StudioArchitectureItem, e: Edit
     const axis = lireAxe(e.axe);
     if (!axis || axis.length < 2) return { erreur: "Axe : saisissez deux points au moins, « x y ; x y », en mètres." };
     if (![e.epaisseur, e.hauteur, e.base].every(fini)) return { erreur: ERREUR_PARAMETRES_MUR };
-    return { commandes: [{ toolId: "studio.architecture.modifier", params: { ...it, axis, thickness: e.epaisseur, height: e.hauteur, base: e.base, justification: e.justification } }] };
+    const { bouts: _coupes, ...mur } = it;
+    return { commandes: [{ toolId: "studio.architecture.modifier", params: { ...mur, ...boutsConserves(it, axis, e.justification), axis, thickness: e.epaisseur, height: e.hauteur, base: e.base, justification: e.justification } }] };
   }
   if (it.type === "opening" && e.type === "opening") {
     if (![e.position, e.largeur, e.hauteur, e.allege].every(fini)) return { erreur: ERREUR_PARAMETRES_OUVERTURE };

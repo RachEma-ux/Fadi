@@ -6,6 +6,7 @@
  * par propriété. Une même propriété changée des deux côtés est un DÉSACCORD : Studio est gardé, sauf choix explicite
  * (`prendre`). Un ouvrage gardé contre un retrait garde aussi ses baies et sa couleur. Pur et déterministe.
  */
+import { studioQuantitesArchitecture } from "./architecture/quantites.js";
 import { studioRelations } from "./cmd/effets.js";
 import { validateStudioDocument, type StudioDocument } from "./document-2d.js";
 import { nomLocal } from "./locaux-importes.js";
@@ -34,6 +35,8 @@ export interface StudioMiseAJour {
   suivra: StudioChangementMaj[];
   reste: StudioChangementMaj[];
   desaccords: StudioDesaccordMaj[];
+  /** Murs dont seule la coupe des bouts change (angles mieux dessinés), et leur volume total avant et après ; null : aucun. */
+  coupes: { cles: string[]; volumeAvant: number; volumeApres: number } | null;
 }
 
 const TOURS_MAX = 24;
@@ -121,9 +124,12 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, planche: St
     }
     return out;
   };
+  const suivra = changements(C, D, () => true), coupes = new Set(suivra.filter((c) => c.type === "wall" && c.etat === "modifie" && c.proprietes.every((p) => p.nom === "bouts")).map((c) => c.cle));
+  const volume = (d: StudioDocument) => studioQuantitesArchitecture(d.architecture ?? []).reduce((s, q) => (q.type === "wall" && coupes.has(`architecture:${q.id}`) ? s + q.volumeNet : s), 0);
   return {
     document, empreinte: studioEmpreinteFusion(document), plancheChangee: a.changementsSource.length > 0,
-    suivra: changements(C, D, () => true),
+    coupes: coupes.size ? { cles: [...coupes], volumeAvant: volume(cible), volumeApres: volume(document) } : null,
+    suivra,
     // Ce que Studio a changé depuis la copie, et que le résultat garde.
     reste: changements(B, C, (cle, p) => (p === null ? D.has(cle) === C.has(cle) : egal(D.get(cle)?.[p], C.get(cle)?.[p]) && !egal(S.get(cle)?.[p], C.get(cle)?.[p]))),
     desaccords,

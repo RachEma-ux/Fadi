@@ -14,8 +14,10 @@ const pur = (v: number) => (Object.is(v, -0) ? 0 : v);
 export function transformerMur(w: StudioWall, t: StudioTransformation, id: string = w.id): StudioWall {
   const k = t.volumes ? t.facteur : 1;
   const justification = t.miroir && w.justification !== "center" ? (w.justification === "left" ? "right" : "left") : w.justification;
+  // Une symétrie échange la gauche et la droite de l'axe : la pente de chaque coupe change de signe.
+  const bouts = w.bouts && t.miroir ? { ...(w.bouts.debut !== undefined ? { debut: -w.bouts.debut } : {}), ...(w.bouts.fin !== undefined ? { fin: -w.bouts.fin } : {}) } : w.bouts;
   return {
-    ...w, id, axis: w.axis.map(t.point), justification,
+    ...w, id, ...(bouts ? { bouts } : {}), axis: w.axis.map(t.point), justification,
     thickness: w.thickness * k, height: w.height * k, base: pur(w.base * k),
   };
 }

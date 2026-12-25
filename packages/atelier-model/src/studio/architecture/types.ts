@@ -29,6 +29,12 @@ export type StudioOpeningSwing =
   | { leaves: 2; side: "left" | "right" };
 
 /** Mur : axe (ligne ou polyligne ouverte à segments droits), épaisseur, hauteur et cote de base saisies. */
+/**
+ * Pente de la coupe d'un bout de mur : avance le long de l'axe, par mètre vers la gauche de l'axe (sans unité). Le bout
+ * tourne autour du milieu de l'épaisseur : la surface et le volume du mur sont ceux du même mur à bout droit.
+ */
+export interface StudioBoutsMur { debut?: number; fin?: number }
+
 export interface StudioWall {
   id: string;
   type: "wall";
@@ -44,6 +50,8 @@ export interface StudioWall {
   /** Cote du bas du mur (m), repère `local-3d` (z). */
   base: number;
   justification: StudioWallJustification;
+  /** Bouts coupés en biais, pour l'angle de deux murs ; absent : bouts droits (perpendiculaires à l'axe). */
+  bouts?: StudioBoutsMur;
 }
 
 /**

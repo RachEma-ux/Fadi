@@ -96,7 +96,7 @@ const ENTETE = new Set(["id", "schemaVersion", "units", "frame"]);
 /** Familles fusionnées élément par élément seulement (jamais propriété par propriété). */
 const ATOMIQUES = new Set(["exacts", "nonNatifs", "sources", "systemeProjet"]);
 /** Propriétés couplées d'un même type : fusionnées ensemble (une polyligne : sommets, renflements, fermeture). */
-const GROUPES: Readonly<Record<string, readonly (readonly string[])[]>> = Object.freeze({ polyline: [["points", "bulges", "closed"]] });
+const GROUPES: Readonly<Record<string, readonly (readonly string[])[]>> = Object.freeze({ polyline: [["points", "bulges", "closed"]], wall: [["axis", "justification", "bouts"]] });
 const DEFAUT_ITERATIONS = 8;
 
 function stable(v: unknown): string {

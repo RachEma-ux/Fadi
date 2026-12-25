@@ -1,5 +1,5 @@
 /**
- * Import de la Planche dans Studio (lot IP-1b, `planche-studio/1`) : une Planche enregistrée sur le compte devient une
+ * Import de la Planche dans Studio (lot IP-1b) : une Planche enregistrée sur le compte devient une
  * liste de commandes Studio existantes, un bilan de ce qui est repris, converti ou absent, et rien d'autre. Les quatre
  * domaines de Studio lisent le même document : une seule conversion les sert tous.
  *
@@ -25,15 +25,15 @@
  */
 import {
   applyStudioCommands, newStudioDocument, STUDIO_ECART_SURFACE_LOCAL, STUDIO_LIMITS, STUDIO_LIMITES_OUVRAGES, STUDIO_LIMITES_SCENES, studioMesh3d, studioSuperpositions, studioSurfaceLocal, studioVolumeSubdivision, surfaceNetteDalle,
-  type StudioCommand, type StudioCorpsFerme, type StudioDocument, type StudioOpening, type StudioOuvrage, type StudioPoint, type StudioSurfaceSubdivision,
+  type StudioBoutsMur, type StudioCommand, type StudioCorpsFerme, type StudioDocument, type StudioOpening, type StudioOuvrage, type StudioPoint, type StudioSurfaceSubdivision,
 } from "@parcours/atelier-model";
 import {
-  choixClasseIfc, donneesIfcDe, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
+  choixClasseIfc, donneesIfcDe, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, jonctionsNonResolues, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
   type BaieMur, type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { degrouperImportsIfc } from "./planche-groupes-ifc.js";
 
-export const CONVERTISSEUR_PLANCHE = "planche-studio/1" as const;
+export const CONVERTISSEUR_PLANCHE = "planche-studio/2" as const;
 /** Au-delà, le dessin est posé en coordonnées géographiques (borne technique, pas une valeur métier) : import refusé. */
 export const COORDONNEE_LOCALE_MAX = 10_000;
 /** Écarts admis pour dire « repris » : 0,1 mm d'encombrement et un dix-millième du volume. */
@@ -187,9 +187,10 @@ function matieresDe(m: Modele, c: Contexte, herite: Id | undefined, aires: Map<I
 
 /**
  * Axe du corps construit : celui du mur, ramené aux deux bouts réels du volume (raccords de la Planche). Un bout coupé
- * en biais dans un angle finit à mi-chemin de ses deux faces : l'axe s'y arrête, le volume est le même (`biais`).
+ * en biais dans un angle finit à mi-chemin de ses deux faces : l'axe s'y arrête, le volume est le même (`biais`), et la
+ * pente de la coupe est lue sur ces deux faces, telle que la Planche l'a construite (`bouts`) : rien n'est recalculé.
  */
-function axeDuCorps(w: Mur, corps: Maillage): { axe: Vec3[]; decalage: number; biais: boolean } | null {
+function axeDuCorps(w: Mur, corps: Maillage): { axe: Vec3[]; decalage: number; biais: boolean; bouts?: StudioBoutsMur; pointe?: boolean } | null {
   const [a, b] = w.axe;
   if (w.axe.length !== 2 || w.ferme || !a || !b) return { axe: [...w.axe], decalage: 0, biais: false };
   const l = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
@@ -201,7 +202,12 @@ function axeDuCorps(w: Mur, corps: Maillage): { axe: Vec3[]; decalage: number; b
   const face = (n: number) => { const t = points.filter((p) => Math.abs(p.n - n) < 1e-5).map((p) => p.t); return [Math.min(...t), Math.max(...t)] as const; };
   const [d0, d1] = face(n0), [g0, g1] = face(n1), t0 = (d0 + g0) / 2, t1 = (d1 + g1) / 2;
   if (!(t1 - t0 > 1e-6)) return { axe: [a, b], decalage: 0, biais: false };
-  return { biais: Math.abs(d0 - g0) > TOL_LONGUEUR || Math.abs(d1 - g1) > TOL_LONGUEUR, axe: [{ x: a.x + ux * t0, y: a.y + uy * t0, z: a.z }, { x: a.x + ux * t1, y: a.y + uy * t1, z: a.z }], decalage: t0 };
+  const pente = (g: number, d: number) => (Math.abs(g - d) > 1e-6 ? net((g - d) / (n1 - n0)) : 0), debut = pente(g0, d0), fin = pente(g1, d1);
+  // Au nœud de trois murs, un bout peut finir en pointe : aucune coupe droite ne le rend, et le bilan le dit (`pointe`).
+  const milieu = (n0 + n1) / 2;
+  const pointe = points.some((p) => p.t < t0 + (p.n - milieu) * debut - TOL_LONGUEUR || p.t > t1 + (p.n - milieu) * fin + TOL_LONGUEUR);
+  const bouts = { ...(debut ? { debut } : {}), ...(fin ? { fin } : {}) };
+  return { biais: Math.abs(d0 - g0) > TOL_LONGUEUR || Math.abs(d1 - g1) > TOL_LONGUEUR, ...(debut || fin ? { bouts } : {}), pointe, axe: [{ x: a.x + ux * t0, y: a.y + uy * t0, z: a.z }, { x: a.x + ux * t1, y: a.y + uy * t1, z: a.z }], decalage: t0 };
 }
 
 /** Prisme droit à base rectangulaire horizontale : la section et la hauteur d'un poteau, sinon null. */
@@ -383,12 +389,12 @@ function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): Convers
   const fiches = objetsDesFiches(m), prouve = (o: Occurrence | undefined) => !!o && prouveOuvrage(m, ouverts.origines.get(o.id) ?? o, fiches);
   const nomDe = (o: Occurrence | undefined) => (o?.nom ?? m.definitions[o?.definition ?? ""]?.nom ?? "").trim();
   /** Objet typé : retenu s'il est accepté ; « repris » si Studio le reconstruit à l'identique, sinon « converti ». */
-  const typer = (occ: Id, cible: string, l: StudioCommand[], code: string, o: { biais?: boolean; reference?: Mesure; lignes?: Element["lignes"] } = {}): boolean => {
+  const typer = (occ: Id, cible: string, l: StudioCommand[], code: string, o: { biais?: boolean; pointe?: boolean | undefined; reference?: Mesure; lignes?: Element["lignes"] } = {}): boolean => {
     const g = parOccurrence.get(occ), doc = g ? essayer(l) : null, s = doc ? mesureStudio(doc, cible) : null;
     if (!g || !s) return false;
     const corps = souder(g), p = o.reference ?? mesurer(corps.sommets, corps.faces);
     poses.set(occ, cible);
-    elements.push({ commandes: l, prouve: prouve(occurrences[occ]), nom: nomDe(occurrences[occ]), lignes: [o.biais && memeVolume(p, s) ? ["converti", "angles-murs"] : identiques(p, s) ? ["repris", code] : ["converti", `${code}-ecart`, s.volume - p.volume], ...(o.lignes ?? [])] });
+    elements.push({ commandes: l, prouve: prouve(occurrences[occ]), nom: nomDe(occurrences[occ]), lignes: [identiques(p, s) && !o.pointe ? ["repris", code] : (o.biais || o.pointe) && memeVolume(p, s) ? ["converti", "angles-murs"] : ["converti", `${code}-ecart`, s.volume - p.volume], ...(o.lignes ?? [])] });
     return true;
   };
 
@@ -405,17 +411,19 @@ function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): Convers
     const corps = axeDuCorps(w, souder(g));
     // Le corps passe alors en forme, tel qu'il est dessiné.
     if (!corps) { absent.ajouter("baies-mur-forme", w.baies?.length ?? 0); continue; }
-    const { axe, decalage, biais } = corps, o = occurrences[w.occurrence], cible = id(w.id), baies = w.baies ?? [];
+    const { axe, decalage, biais, bouts, pointe } = corps, o = occurrences[w.occurrence], cible = id(w.id), baies = w.baies ?? [];
     const points = axe.map(plan);
     if (w.ferme && points.length > 2) points.push({ ...points[0]! });
     const pose = typer(w.occurrence, cible, [
-      { toolId: "studio.architecture.mur", params: { id: cible, type: "wall", ...lieu(o), axis: points, thickness: w.epaisseur, height: w.hauteur, base: net(w.axe[0]!.z), justification: JUSTIFICATION[w.reference] } },
+      { toolId: "studio.architecture.mur", params: { id: cible, type: "wall", ...lieu(o), axis: points, thickness: w.epaisseur, height: w.hauteur, base: net(w.axe[0]!.z), justification: JUSTIFICATION[w.reference], ...(bouts ? { bouts } : {}) } },
       ...baies.map((b): StudioCommand => ({ toolId: "studio.architecture.ouverture", params: { id: id(`${w.id}-${b.id}`), type: "opening", hostId: cible, position: net(b.distance - decalage), width: b.largeur, height: b.hauteur, sill: b.allege, ...(b.genre === "porte" || b.genre === "fenetre" ? { kind: b.genre } : { kind: "baie" as const }), ...vantauxDe(b) } })),
-    ], "murs", { biais, lignes: baies.map((b) => ["repris", b.genre === "porte" ? "portes" : b.genre === "fenetre" ? "fenetres" : "baies"]) });
+    ], "murs", { biais, pointe, lignes: baies.map((b) => ["repris", b.genre === "porte" ? "portes" : b.genre === "fenetre" ? "fenetres" : "baies"]) });
     if (!pose) absent.ajouter("baies-mur-forme", baies.length);
     absent.ajouter("reperes-baies", baies.filter((b) => b.repere).length);
     if (w.couches?.length) absent.ajouter("couches-mur");
   }
+  // Raccord que la Planche signale déjà sans le résoudre (nœud sans murs alignés, couches incompatibles) : repris tel quel, et dit.
+  absent.ajouter("raccords-murs", jonctionsNonResolues(m).length);
   // Vides qui se touchent : réunis quand la surface nette reste un contour simple ; sinon la dalle passe en forme.
   const dallesEnForme = new Set<Id>();
   for (const d of Object.values(an?.dalles ?? {})) {

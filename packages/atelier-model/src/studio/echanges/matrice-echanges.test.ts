@@ -140,6 +140,8 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       20: "1353cb36f68ff299ee2da13daaa7c6fd0c0202b4bf913c7798ad57889d7fcaa4",
       // Révision 21 (22.12.2026) : vantaux déclarés des ouvertures (jeu Fadi_StudioOpening, OperationType des portes).
       21: "9767f3a2369098ccb26d59b631b9adf11342c592c03aa4d9403e6b08b91f0c93",
+      // Révision 22 (25.12.2026) : bouts de mur coupés en biais (jeu Fadi_StudioWall, corps à deux faces parallèles relu en mur).
+      22: "4b47b7f59a4929006307c6061394da080c39317c9978f695536c61ecb5a695c1",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};

@@ -28,7 +28,7 @@
 .studio-source-planche>span:last-of-type{flex:none}
 .studio-source-planche button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:3px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;flex:none;cursor:pointer}
 .studio-source-planche>span:first-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.studio-bilan[data-studio-maj=suivra]>summary>svg:first-child{color:var(--done)}
+.studio-bilan[data-studio-maj=suivra]>summary>svg:first-child,.studio-bilan[data-studio-maj=angles]>summary>svg:first-child{color:var(--done)}
 .studio-bilan[data-studio-maj=reste]>summary>svg:first-child{color:var(--muted)}
 .studio-bilan[data-studio-maj=trancher]>summary>svg:first-child{color:var(--gold)}
 .studio-maj-choix{padding:0 14px 8px 42px}

@@ -37,6 +37,19 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     expect([r.suivra[0]!.proprietes.map((p) => p.nom), r.reste[0]!.proprietes.map((p) => p.nom)]).toEqual([["height"], ["thickness"]]);
   });
 
+  it("bouts coupés en biais apportés à une copie ancienne : comptés à part, volumes égaux ; un mur déplacé dans Studio se tranche", () => {
+    const source = planche({ a: mur("a", 0, { bouts: { fin: -1 } }), b: mur("b", 5, { bouts: { debut: 1 }, height: 2.8 }) });
+    const r = studioMettreAJourDepuisPlanche(base, source, modifier(base, "a", { thickness: 0.3 }));
+    expect([r.desaccords, r.coupes!.cles]).toEqual([[], ["architecture:a"]]);
+    expect(r.coupes!.volumeApres).toBeCloseTo(r.coupes!.volumeAvant, 9);
+    expect(objet(r.document, "a")).toMatchObject({ thickness: 0.3, bouts: { fin: -1 } });
+    expect(r.suivra.map((x) => x.proprietes.map((p) => p.nom))).toEqual([["bouts"], ["bouts", "height"]]);
+    const deplace = studioMettreAJourDepuisPlanche(base, source, modifier(base, "a", { axis: [{ x: 0, y: 0 }, { x: 6, y: 2 }] }));
+    expect(deplace.desaccords.map((d) => [d.objet.cle, d.propriete?.nom, d.prendre])).toEqual([["architecture:a", "axis", false]]);
+    expect(objet(deplace.document, "a")!.bouts).toBeUndefined();
+    expect(studioMettreAJourDepuisPlanche(base, base, base).coupes).toBeNull();
+  });
+
   it("vantaux apportés à une copie qui n'en avait pas : pris si le mur est intact, à vérifier s'il a été retouché dans Studio", () => {
     const swing = { leaves: 1, hinge: "start", side: "left" }, source = planche({ p: porte("p", "a", { swing }) });
     const intact = studioMettreAJourDepuisPlanche(base, source, modifier(base, "a", { thickness: 0.3 }));

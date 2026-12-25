@@ -101,6 +101,16 @@ describe("REC-A-03 depuis le panneau : modification de l'ouverture, même identi
   });
 });
 
+describe("mur aux bouts coupés en biais (venu de la Planche)", () => {
+  it("changer l'épaisseur garde les coupes ; déplacer un bout le rend droit", () => {
+    const d = applyStudioCommands(newStudioDocument("d"), [{ toolId: "studio.architecture.mur", params: { id: "m1", type: "wall", axis: [{ x: 0, y: 0 }, { x: 6, y: 0 }], thickness: 0.2, height: 3, base: 0, justification: "center", bouts: { debut: 1, fin: -1 } } }]);
+    const m = d.architecture![0]!, edition = editionDe(m) as Extract<ReturnType<typeof editionDe>, { type: "wall" }>;
+    const apres = (over: Partial<typeof edition>) => (appliquer(d, commandeModifierArchitecture(m, { ...edition, ...over }, lireSommets)).architecture![0] as { bouts?: unknown }).bouts;
+    expect(apres({ epaisseur: 0.3 })).toEqual({ debut: 1, fin: -1 });
+    expect(apres({ axe: "0 0; 7 0" })).toEqual({ debut: 1 });
+  });
+});
+
 describe("Correctifs de revue A.4 : désignation, visibilité, sélection des murs", () => {
   const avecMur = (over: object = {}, layers?: unknown[]) => {
     const d = { ...newStudioDocument("d"), ...(layers ? { layers } : {}) } as StudioDocument;

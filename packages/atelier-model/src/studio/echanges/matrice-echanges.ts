@@ -36,7 +36,7 @@ import { STUDIO_CAPACITES_EXPORT, STUDIO_RAISONS_FIDELITE, type StudioFormatEcha
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 21 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 22 as const;
 /** Date de l'audit qui a établi la révision courante. */
 export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-22" as const;
 
@@ -261,7 +261,7 @@ const ECRITURE_IFC: NonNullable<StudioEntreeEchange["ecritureIfc"]> = {
   jeuxDeProprietes: [
     { nom: "Fadi_StudioExtrusion", detail: "Objet extrudé : identifiant Studio, base, hauteur, épaisseur si saisie." },
     { nom: "Fadi_StudioFreeSolid", detail: "Solide libre : identifiant, forme, origine, rotation, dimensions saisies." },
-    { nom: "Fadi_StudioWall", detail: "Mur : identifiant, épaisseur, hauteur, base, justification, longueur d’axe." },
+    { nom: "Fadi_StudioWall", detail: "Mur : identifiant, épaisseur, hauteur, base, justification, longueur d’axe, coupe en biais de chaque bout s’il y en a une." },
     { nom: "Fadi_StudioOpening", detail: "Ouverture : identifiant, mur hôte, position, largeur, hauteur, allège, type et vantaux déclarés (nombre, charnière, côté)." },
     { nom: "Fadi_StudioLadder", detail: "Échelle d’accès : identifiant, entre-axe, hauteur, base, nombre et pas des échelons, section des montants." },
     { nom: "Fadi_StudioColumn", detail: "Poteau : identifiant, section saisie (largeur, profondeur), hauteur, base, orientation, volume dérivé." },
@@ -579,7 +579,7 @@ const LIVREES: readonly StudioEntreeEchange[] = [
     objet: "Maquette d’un autre logiciel ajoutée au brouillon d’une variante, par commandes", taches: ["E.6-04"], statut: "livre",
     limite: "5 Mo au plus ; lecteur STEP propre, sans web-ifc ; unité de longueur lue dans l’IfcUnitAssignment du projet (IfcSIUnit et son préfixe, ou IfcConversionBasedUnit dont le facteur est déclaré), absente : rien n’est importé, jamais supposée ; seules les extrusions verticales (IfcExtrudedAreaSolid d’un IfcRectangleProfileDef ou d’un IfcArbitraryClosedProfileDef droit) placées par IfcLocalPlacement tourné autour de z sont traduites ; toute autre entité ou géométrie est conservée comme élément non natif, et chaque information non reprise est comptée dans le rapport de pertes.",
     entites: [
-      { entite: "IfcWall, IfcWallStandardCase", couverture: "partielle", detail: "Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire ; sinon prisme libre, perte comptée." },
+      { entite: "IfcWall, IfcWallStandardCase", couverture: "partielle", detail: "Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire, ou à deux faces parallèles et bouts coupés en biais ; sinon prisme libre, perte comptée." },
       { entite: "IfcOpeningElement, IfcRelVoidsElement", couverture: "portee", detail: "Ouverture du mur importé : position, largeur, hauteur et allège lues de son corps." },
       { entite: "IfcDoor, IfcWindow, IfcRelFillsElement", couverture: "partielle", detail: "Type déclaré porte ou fenêtre de l’ouverture remplie ; géométrie propre du remplissage non reprise (perte comptée) ; vantaux repris d’un fichier de Studio, OperationType d’un autre logiciel non lu." },
       { entite: "IfcSlab", couverture: "partielle", detail: "Dalle écrite par Studio (jeu Fadi_StudioSlab attesté et concordant avec le corps) : même identifiant, contour, vides, épaisseur et son statut ; preuve ambiguë ou discordante, non native avec son motif. Dalle d’un autre logiciel : prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée)." },
@@ -1062,7 +1062,7 @@ export const STUDIO_CAPACITES_PAR_SENS: readonly StudioCapacitesFormat[] = geler
       consultation: livre("Modèle d’un partenaire reçu, relu par le serveur dans un document à part et comparé à la révision courante, sans modifier la variante.", p(`${E2E}studio-echanges.mjs`, "check(\"Modèle externe : recevoir et accepter ne modifient pas la variante\"")),
       edition: livre("Partielle : murs, ouvertures et extrusions verticales deviennent des objets natifs modifiables ; le reste est conservé non natif, non modifiable.", p(`${E2E}studio-echanges.mjs`, "check(\"Importer IFC : enregistré par le serveur")),
       export: livre("IFC4X3_ADD2 des éléments 3D."),
-      "aller-retour": livre("Partiel : murs (justification comprise), ouvertures et leurs types déclarés exportés puis relus à l’identique ; le reste revient non natif.", p(`${M}import-ifc/import-ifc.test.ts`, "murs (justification comprise), ouvertures et leurs types déclarés reviennent à l'identique")),
+      "aller-retour": livre("Partiel : murs (justification et bouts coupés en biais compris), ouvertures et leurs types déclarés exportés puis relus à l’identique ; le reste revient non natif.", p(`${M}import-ifc/import-ifc.test.ts`, "murs (justification comprise), ouvertures et leurs types déclarés reviennent à l'identique")),
     },
   },
   {

@@ -11,6 +11,7 @@ export const SCHEMA_MUR = {
     axis: { type: "array", minItems: 2, maxItems: STUDIO_LIMITS.polylinePoints, items: point },
     thickness: positive, height: positive, base: number,
     justification: { enum: ["left", "center", "right"] },
+    bouts: { type: "object", additionalProperties: false, minProperties: 1, properties: { debut: number, fin: number } },
   },
 } as const;
 

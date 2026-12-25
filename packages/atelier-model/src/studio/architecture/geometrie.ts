@@ -23,6 +23,24 @@ export function lateraux(w: Pick<StudioWall, "thickness" | "justification">): { 
   return { droite: -w.thickness / 2, gauche: w.thickness / 2 };
 }
 
+/**
+ * Coupes gardées quand le tracé d'un mur est modifié : un bout déplacé, ou dont la direction change, redevient droit ;
+ * une autre référence d'axe déplace le corps entier, donc les deux bouts. L'autre mur de l'angle, lui, n'a pas bougé.
+ */
+export function boutsConserves(avant: StudioWall, axis: readonly StudioPoint[], justification: StudioWall["justification"]): Pick<StudioWall, "bouts"> {
+  if (!avant.bouts || justification !== avant.justification) return {};
+  const garde = (p: StudioPoint, voisin: StudioPoint, q: StudioPoint, suivant: StudioPoint) => {
+    const u = sub(voisin, p), v = sub(suivant, q);
+    return p.x === q.x && p.y === q.y && dot(u, v) > 0 && Math.abs(u.x * v.y - u.y * v.x) <= 1e-9 * Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y);
+  };
+  const a = avant.axis, { debut, fin } = avant.bouts;
+  const bouts = {
+    ...(debut !== undefined && garde(a[0]!, a[1]!, axis[0]!, axis[1]!) ? { debut } : {}),
+    ...(fin !== undefined && garde(a.at(-1)!, a.at(-2)!, axis.at(-1)!, axis.at(-2)!) ? { fin } : {}),
+  };
+  return Object.keys(bouts).length ? { bouts } : {};
+}
+
 export interface SegmentMur {
   indice: number;
   a: StudioPoint;
@@ -126,10 +144,11 @@ function calculerGeometrieMur(w: StudioWall): Resultat<GeometrieMur> {
     const d = { x: v.x / l, y: v.y / l };
     dirs.push({ d, nrm: { x: -d.y, y: d.x }, l });
   }
-  /** Point de la chaîne décalée `u` au sommet k (onglet aux sommets intérieurs, perpendiculaire aux extrémités). */
+  const milieu = (droite + gauche) / 2;
+  /** Point de la chaîne décalée `u` au sommet k : onglet aux sommets intérieurs, coupe déclarée ou perpendiculaire aux extrémités. */
   const chaine = (k: number, u: number): StudioPoint | null => {
-    if (k === 0) return at(pts[0]!, dirs[0]!.d, 0, dirs[0]!.nrm, u);
-    if (k === n - 1) return at(pts[n - 1]!, dirs[n - 2]!.d, 0, dirs[n - 2]!.nrm, u);
+    if (k === 0) return at(pts[0]!, dirs[0]!.d, (u - milieu) * (w.bouts?.debut ?? 0), dirs[0]!.nrm, u);
+    if (k === n - 1) return at(pts[n - 1]!, dirs[n - 2]!.d, (u - milieu) * (w.bouts?.fin ?? 0), dirs[n - 2]!.nrm, u);
     const p = dirs[k - 1]!, q = dirs[k]!;
     const c = dot(p.d, q.d);
     if (1 + c <= 1e-12) return null;

@@ -165,6 +165,8 @@ export function studioIfcArchitecture(items: readonly StudioArchitectureItem[], 
     p.pset(`wall|${mur.id}`, "Fadi_StudioWall", wall, [
       p.prop("StudioId", p.label(mur.id)), p.prop("Thickness", p.length(mur.thickness)), p.prop("Height", p.length(mur.height)),
       p.prop("Base", p.length(mur.base)), p.prop("Justification", p.label(mur.justification)), p.prop("AxisLength", p.length(geometrie.longueur)),
+      // Coupe de chaque bout, sans unité : avance le long de l'axe par mètre vers sa gauche.
+      ...(mur.bouts?.debut !== undefined ? [p.prop("CutStart", p.label(String(mur.bouts.debut)))] : []), ...(mur.bouts?.fin !== undefined ? [p.prop("CutEnd", p.label(String(mur.bouts.fin)))] : []),
     ]);
     res.construits.push({ element: wall, item, layerId: mur.layerId ?? STUDIO_DEFAULT_LAYER_ID, ...(mur.niveauId !== undefined ? { niveauId: mur.niveauId } : {}) });
     res.entites.set(mur.id, wall);

@@ -1,7 +1,7 @@
 import { array, discriminator, fail, finite, identifier, layerRef, point, record, same } from "../noyau/validation.js";
 import { geometrieMur, ouverturesSeChevauchent, placerOuverture, STUDIO_LIMITES_MUR, type GeometrieMur, type OuverturePlacee } from "./geometrie.js";
 import { niveauRef, validerDalle, validerPoteau, validerPoutre } from "./structure.js";
-import { STUDIO_OPENING_KINDS, STUDIO_WALL_JUSTIFICATIONS, type StudioArchitectureItem, type StudioLadder, type StudioOpening, type StudioOpeningKind, type StudioOpeningSwing, type StudioWall, type StudioWallJustification } from "./types.js";
+import { STUDIO_OPENING_KINDS, STUDIO_WALL_JUSTIFICATIONS, type StudioArchitectureItem, type StudioBoutsMur, type StudioLadder, type StudioOpening, type StudioOpeningKind, type StudioOpeningSwing, type StudioWall, type StudioWallJustification } from "./types.js";
 
 /**
  * Validation des objets architecturaux : champ par champ (valeurs saisies seulement, aucun défaut), puis compatibilité
@@ -26,8 +26,22 @@ function positifOuNul(value: unknown, path: string, nom: string): number {
   return Object.is(v, -0) ? 0 : v;
 }
 
+/** Coupes des bouts : une au moins, jamais nulle (un bout droit ne se déclare pas), bornée comme un onglet d'angle. */
+function validerBouts(value: unknown, path: string): StudioBoutsMur {
+  const v = record(value, [], path, ["debut", "fin"]), out: StudioBoutsMur = {};
+  for (const k of ["debut", "fin"] as const) {
+    if (!Object.hasOwn(v, k)) continue;
+    const pente = finite(v[k], `${path}.${k}`);
+    if (pente === 0) fail(`${path}.${k}`, "un bout droit ne se déclare pas");
+    if (Math.hypot(1, pente) > STUDIO_LIMITES_MUR.limiteOnglet) fail(`${path}.${k}`, `coupe de ${STUDIO_LIMITES_MUR.limiteOnglet} fois l’épaisseur au plus (limite d’onglet technique)`);
+    out[k] = pente;
+  }
+  if (out.debut === undefined && out.fin === undefined) fail(path, "une coupe au moins attendue (debut ou fin)");
+  return out;
+}
+
 export function validerMur(value: unknown, path: string): StudioWall {
-  const o = record(value, ["id", "type", "axis", "thickness", "height", "base", "justification"], path, ["layerId", "niveauId"]);
+  const o = record(value, ["id", "type", "axis", "thickness", "height", "base", "justification"], path, ["layerId", "niveauId", "bouts"]);
   if (o.type !== "wall") fail(`${path}.type`, "mur attendu");
   const id = identifier(o.id, `${path}.id`);
   const raw = array(o.axis, `${path}.axis`);
@@ -43,6 +57,7 @@ export function validerMur(value: unknown, path: string): StudioWall {
   const w: StudioWall = {
     id, type: "wall", ...layerRef(o, path), ...niveauRef(o, path), axis, thickness, height, base: Object.is(base, -0) ? 0 : base,
     justification: o.justification as StudioWallJustification,
+    ...(Object.hasOwn(o, "bouts") ? { bouts: validerBouts(o.bouts, `${path}.bouts`) } : {}),
   };
   const g = geometrieMur(w);
   if (!g.ok) fail(path, `mur ${w.id} : ${g.raison}`);

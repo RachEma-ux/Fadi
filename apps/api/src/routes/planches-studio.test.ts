@@ -45,7 +45,7 @@ describe("Planches lues par Studio — /studio/api/planches", () => {
     expect(r.headers[STUDIO_CONTRAT_ENTETE.toLowerCase()]).toBe(CONTRAT_PLANCHE_IMPORT.id);
     for (const id of ["p1", "p2"]) expect(CONTRAT_PLANCHE_IMPORT.reponse!.safeParse((await a.get(`/studio/api/planches/${id}/import`)).body).error, id).toBeUndefined();
     expect(r.headers["cache-control"]).toBe("private, no-store");
-    expect(r.body).toMatchObject({ statut: "pret", convertisseur: "planche-studio/1", planche: { id: "p1", nom: "Maison", version: 1 }, objets: 1 });
+    expect(r.body).toMatchObject({ statut: "pret", convertisseur: "planche-studio/2", planche: { id: "p1", nom: "Maison", version: 1 }, objets: 1 });
     expect(r.body.empreinteSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(r.body.bilan.repris).toContainEqual({ code: "murs", nombre: 1 });
     expect((await a.get("/studio/api/planches/p2/import").expect(200)).body).toMatchObject({ statut: "refuse", motif: "vide" });
