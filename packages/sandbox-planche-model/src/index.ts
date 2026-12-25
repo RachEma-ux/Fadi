@@ -130,6 +130,7 @@ export * from "./fichiers-extensions.js";
 export * from "./panneaux-extensions.js";
 export * from "./plan-vectoriel.js";
 export * from "./facades-communes.js";
+export * from "./facades-dxf.js";
 export * from "./feuilles.js";
 export * from "./feuille-trio.js";
 export * from "./fiche-objet-geometrie.js";
