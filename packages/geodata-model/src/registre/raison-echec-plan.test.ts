@@ -5,6 +5,8 @@ it.each([
   ["Budget d'octets dépassé : 12 octets livrés pour 10 autorisés ; rien n'est lancé.", "budget"],
   ["Durée de vie du cache du service (60 s) supérieure à celle du plan (30 s) : plan hybride non exécuté.", "cache"],
   ["Le service distant n'applique aucune durée de vie de cache (REGLAGE) : plan hybride non exécuté.", "cache"],
+  ["Le service distant ne lit pas « fiche-essai » sans copie : plan distant non exécuté.", "copie"],
+  ["Service de lecture distante injoignable (fetch failed) : plan distant non exécuté.", "source"],
   ["Fiche de terrain introuvable ou invalide : rien n'est acquis.", "fiche"],
   ["Portée privée : aucune requête externe n'est faite pour une demande privée (garde de confidentialité).", "confidentialite"],
   ["Aucun adaptateur « terrain » dans ce travailleur.", "service"],

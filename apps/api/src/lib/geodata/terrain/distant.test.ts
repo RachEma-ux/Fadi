@@ -7,12 +7,14 @@ import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CompteurBudget, type DeclarationTerrain } from "@parcours/geodata-model";
-import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant, sourcesDistantes, TAILLE_BLOC } from "./distant.js";
+import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant, serviceLitSansCopie, sourcesDistantes, TAILLE_BLOC } from "./distant.js";
 import { courbesDistantes, grilleExportDistante, grilleMetrique, oublierDistants, statistiquesDistantes, valeursDistantes } from "./fond-mondial.js";
 import { espacementMetrique, pente } from "@parcours/geodata-model";
 import { invaliderCaches, tuileTerrain, type Executeur, type SourceTerrain } from "./services.js";
 import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest, PAS_TEST, urlTest } from "./fixtures-distantes.js";
-import { octetsFixture } from "./fixtures-synthetiques.js";
+import { ecrireFixture, octetsFixture } from "./fixtures-synthetiques.js";
+import { comparerPoint, comparerZone } from "./comparaison.js";
+import { StockageTerrain } from "./stockage.js";
 import { pngTransparent } from "../raster.js";
 import { dansContexteConfidentiel } from "../confidentialite.js";
 
@@ -47,8 +49,8 @@ const source = (id = "gdtv_test"): SourceTerrain => ({
 let racine: string;
 let service: ServiceDistant;
 let serveur: Server;
-const demarrer = async (o: { quotaCache?: number; budget?: Partial<typeof BUDGET_DISTANT_DEFAUT>; ttlMs?: number; maintenant?: () => number } = {}) => {
-  service = new ServiceDistant({ racine, sources: SOURCES, quotaCache: o.quotaCache ?? 1e9, quotaVolume: 2e9, budget: { ...BUDGET_DISTANT_DEFAUT, ...o.budget }, transport, ttlMs: o.ttlMs ?? null, maintenant: o.maintenant });
+const demarrer = async (o: { quotaCache?: number; budget?: Partial<typeof BUDGET_DISTANT_DEFAUT>; ttlMs?: number; sansCopie?: string[]; maintenant?: () => number } = {}) => {
+  service = new ServiceDistant({ racine, sources: SOURCES, quotaCache: o.quotaCache ?? 1e9, quotaVolume: 2e9, budget: { ...BUDGET_DISTANT_DEFAUT, ...o.budget }, transport, ttlMs: o.ttlMs ?? null, sansCopie: o.sansCopie ?? [], maintenant: o.maintenant });
   await service.demarrer();
   serveur = service.serveur();
   await new Promise<void>((ok) => serveur.listen(0, "127.0.0.1", ok));
@@ -185,6 +187,31 @@ describe("export d'une zone du fond mondial (GWS-448)", () => {
   });
 });
 
+describe("deux reliefs lus sur la même grille (GWS-421, GWS-450)", () => {
+  it("écart = jeu comparé moins jeu de départ, au pas le plus grossier, signe gardé ; une dalle absente reste non évaluée", async () => {
+    await demarrer();
+    const stockage = new StockageTerrain(racine);
+    await stockage.preparer();
+    // Même plan que la dalle N47E008, trois mètres plus bas, deux fois plus fin.
+    const cle = "originaux/ecart-essai.tif";
+    ecrireFixture(stockage.chemin(cle), { geographique: true, largeur: 240, hauteur: 240, pas: PAS_TEST / 2, origine: [8, 48], valeur: (c, l) => 397 + c / 2 - 0.25 + 2 * (l / 2 - 0.25), nodata: -9999 });
+    const local: SourceTerrain = { ...source("gdtv_local"), distant: null, altitude: cle, pas: 300, emprise: [8, 47, 9, 48], bornes: [8, 47, 9, 48] };
+    const paire = (a: SourceTerrain, b: SourceTerrain) => ({ mode: "ecart" as const, a, b, refus: null });
+    const zone = [8.3, 47.3, 8.5, 47.5] as const;
+    const r = await comparerZone(executeur(), stockage, paire(source(), local), zone);
+    expect(r).toMatchObject({ comparable: true, mode: "ecart", pas: 600 });
+    if (!r.comparable || !r.bilan || !("moyenne" in r.bilan)) throw new Error("bilan d'écart attendu");
+    expect(r.bilan.comparees).toBe(r.bilan.cellules);
+    for (const v of [r.bilan.min, r.bilan.moyenne, r.bilan.max]) expect(v).toBeCloseTo(-3, 3);
+    expect(await comparerPoint(executeur(), stockage, paire(local, source()), 8.4, 47.4)).toMatchObject({ mode: "ecart", ecart: expect.closeTo(3, 3) });
+    // À l'ouest, la dalle n'existe pas : ces cellules ne comptent ni pour zéro ni pour un écart.
+    const bord = await comparerZone(executeur(), stockage, paire(source(), local), [7.9, 47.3, 8.1, 47.5]);
+    if (!bord.comparable || !bord.bilan) throw new Error("bilan attendu");
+    expect(bord.bilan.comparees).toBeGreaterThan(0);
+    expect(bord.bilan.comparees).toBeLessThan(bord.bilan.cellules * 0.6);
+  });
+});
+
 describe("cache borné, évincé du moins récemment utilisé", () => {
   it("le cache ne dépasse jamais son quota ; un bloc évincé est relu à l'origine", async () => {
     // Chaque dalle synthétique (≈ 58 Ko) tient dans un bloc ; quota d'une dalle et demie : jamais deux gardées.
@@ -221,6 +248,32 @@ describe("cache borné, évincé du moins récemment utilisé", () => {
     await service.evincer();
     expect(service.etat().cache.blocs).toBe(0);
     expect(service.etat().compteurs.evinces).toBeGreaterThanOrEqual(2);
+  });
+
+  it("lecture sans copie (GWS-517) : mêmes octets et même valeur, aucun bloc écrit, les anciens effacés, budget et changement de source tenus", async () => {
+    const blocs = () => readdirSync(join(racine, "cache-distant"), { recursive: true }).filter((f) => /(^|\/)b\d+(\.|$)/.test(String(f)));
+    await demarrer();
+    await service.lire(FICHE.cle, "N47E008", 0, 1023);
+    expect(blocs().length).toBeGreaterThan(0);
+    await arreter();
+    await demarrer({ sansCopie: [FICHE.cle], budget: { octetsParRequete: 300_000 } });
+    expect(blocs()).toEqual([]);
+    expect(await serviceLitSansCopie(FICHE.cle)).toBe(true);
+    expect(await serviceLitSansCopie("autre-fiche")).toBe(false);
+    const attendu = ORIGINE.get(urlTest("N46E008"))!.octets, avant = origine.requetes;
+    const lu = await service.lire(FICHE.cle, "N46E008", 100, 700_000);
+    expect(lu.octets.equals(attendu.subarray(100, 700_001))).toBe(true);
+    expect(origine.requetes - avant).toBe(3);
+    expect((await service.lire(FICHE.cle, "N46E008", attendu.length - 10, attendu.length + 500)).octets.equals(attendu.subarray(-10))).toBe(true);
+    expect((await service.lire(FICHE.cle, "N46E008", attendu.length + 5, attendu.length + 9)).octets).toHaveLength(0);
+    const [v] = await valeursDistantes(executeur(), source(), [[8 + 30.5 / 120, 48 - 60.5 / 120]]);
+    expect(v?.valeur).toBeCloseTo(550, 6);
+    expect(blocs()).toEqual([]);
+    await expect(service.lire(FICHE.cle, "N10E010", 0, 10)).rejects.toMatchObject({ etat: "hors-couverture" });
+    const garde = ORIGINE.get(urlTest("N46E008"))!;
+    ORIGINE.set(urlTest("N46E008"), { ...garde, etag: "\"autre\"" });
+    try { await expect(service.lire(FICHE.cle, "N46E008", 0, 10)).rejects.toMatchObject({ etat: "source-modifiee" }); } finally { ORIGINE.set(urlTest("N46E008"), garde); }
+    expect(() => new ServiceDistant({ racine, sources: SOURCES, quotaCache: 1e9, quotaVolume: 2e9, budget: BUDGET_DISTANT_DEFAUT, sansCopie: ["fiche-inconnue"] })).toThrow(/inconnue/);
   });
 
   it("lectures concurrentes de plages qui se recouvrent : chaque bloc lu une fois, aucune écriture en conflit", async () => {

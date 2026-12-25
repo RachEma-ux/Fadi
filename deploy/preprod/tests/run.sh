@@ -251,6 +251,9 @@ distant_mut() {  # distant_mut <libellé> <motif de refus> <motif> <remplacement
   if muter "$@"; then attendu nz "garde refuse (terrain-distant) : $lib" "$motif" -- fp garde
   else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
 }
+B=$(dispo td-sans-copie)
+if muter "$TD_PORT" "$TD_PORT${NL}      GEODATA_TERRAIN_DISTANT_SANS_COPIE: gedtm30-v1-2-mondial"; then attendu 0 "garde : lecture sans copie d'une fiche distante admise" "terrain-distant borné" -- fp garde
+else ko=$((ko + 1)); echo "✗ mutation non appliquée : lecture sans copie"; fi
 distant_mut "montage de l'hôte" "service terrain-distant : volume '/mnt/data' interdit (fadi-preprod-terrain seul)" \
   "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - /mnt/data:/hote${NL}    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 768m"
 distant_mut "volume des sauvegardes" "service terrain-distant : volume 'fadi-preprod-backups' interdit" \

@@ -212,6 +212,8 @@ export interface DependancesTerrain {
   readonly quotaOctets: number;
   /** Durée de vie configurée du cache du service distant (s) ; null : aucune (un plan hybride échoue alors). */
   readonly ttlServiceSecondes: number | null;
+  /** Le service distant en marche lit-il cette fiche sans rien copier ? Demandé au service lui-même ; injoignable : erreur. */
+  readonly litSansCopie: (cle: string) => Promise<boolean>;
   readonly acquerir: (s: StockageTerrain, d: NonNullable<FicheResolue["declarationTerrain"]>, o: { maxOctets: number }) => Promise<{ empreinte: string; taille: number }>;
   readonly importer: (c: PoolClient, s: StockageTerrain, d: NonNullable<FicheResolue["declarationTerrain"]>, o: { deposePar: string | null; quotaOctets: number }) => Promise<{ versionId: string; etat: string; empreinte: string; deja: boolean }>;
   readonly dejaImporte: (c: PoolClient, d: NonNullable<FicheResolue["declarationTerrain"]>) => Promise<{ versionId: string; etat: string; empreinte: string } | null>;
@@ -235,6 +237,16 @@ export function adaptateurTerrain(dep: DependancesTerrain): Adaptateur {
         return {
           stockage: "cache-borne", empreinte: v.empreinte, octets: null, requetes: null, ressource: v.versionId,
           details: { versionTerrain: v.versionId, etatVersion: v.etat, deja: v.deja, dureeCachePlanSecondes: ttlPlan, dureeCacheServiceSecondes: dep.ttlServiceSecondes, mesure: "en-tête seulement, compté par le budget du service distant" },
+        };
+      }
+      if (plan.modalite === "distant") {
+        if (a.methode !== "distant") throw new ExecutionRefusee("Modalité distante : fiche distante attendue.");
+        // Un réglage supposé ne suffit pas : le service dit lui-même ce qu'il applique, sinon rien n'est exécuté.
+        if (!(await dep.litSansCopie(d.cle))) throw new ExecutionRefusee(`Le service distant ne lit pas « ${d.cle} » sans copie : plan distant non exécuté.`);
+        const v = await dep.importerDistant(client, d, { deposePar: lanceur.id });
+        return {
+          stockage: "aucune-copie", empreinte: v.empreinte, octets: null, requetes: null, ressource: v.versionId,
+          details: { versionTerrain: v.versionId, etatVersion: v.etat, deja: v.deja, mesure: "en-tête seulement, compté par le budget du service distant" },
         };
       }
       if (plan.modalite !== "permanent" || (a.methode !== "telechargement" && a.methode !== "fenetre")) throw new ExecutionRefusee("Modalité permanente : fiche de téléchargement ou de fenêtre attendue.");
