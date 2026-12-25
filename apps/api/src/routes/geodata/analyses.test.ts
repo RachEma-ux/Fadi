@@ -77,3 +77,14 @@ it("G12 : vent « non évalué » sur ses trois rubriques, pièces de DGM et ERA
   expect(r.rubriques[1].manques).toContain("MA-DGM : Fiche active du registre et archive à empreinte vérifiée");
   expect(r.rubriques[2].manques).toContain("Maillage");
 });
+
+it("G15 : mobilité « non évalué » (réseau, horaires), chaque source candidate dit ce qui lui manque", async () => {
+  db.query.mockResolvedValue({ rows: [{ id: "GL-OSM", empreinte: sha, statut: "actif", couverture: "Maroc", droits: {} }] });
+  const r = (await request(app).get("/analyses/mobilite").expect(200)).body;
+  expect(r).toMatchObject({ analyse: "mobilite", methode: null, portee: null });
+  expect(r.rubriques.map((x: { id: string }) => x.id)).toEqual(["reseau", "horaires"]);
+  for (const x of r.rubriques) expect(x).toMatchObject({ etat: "non évalué", valeur: null, sources: [] });
+  expect(r.rubriques[0].manques).toEqual(["MA-ROAD : Fiche active et archive vérifiable manquantes",
+    "GL-OSM : Version de mobilité et droits par usage à qualifier"]);
+  expect(r.rubriques[1].manques).toHaveLength(3);
+});

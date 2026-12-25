@@ -12,6 +12,7 @@ import {
 } from "@parcours/geodata-model";
 import { espacePersonnel, introuvable, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { blocagesClimat, CLE_PLUIE } from "../../lib/geodata/climat.js";
+import { blocagesMobilite } from "../../lib/geodata/mobilite.js";
 import { bilanVentG12 } from "../../lib/geodata/vent.js";
 import { statistiqueTerritoriale, type DemandeTerritoriale } from "../../lib/geodata/statistiques-territoriales.js";
 
@@ -147,4 +148,23 @@ export function resultatVent(v: BilanVentG12): ResultatAnalyse {
 
 analysesRouter.get("/analyses/vent", async (_req, res) => {
   res.json(await transaction(async (c) => resultatVent(await bilanVentG12(c)), "lecture-coherente"));
+});
+
+// ——— G15 mobilité ———
+
+type BlocageMobilite = Awaited<ReturnType<typeof blocagesMobilite>>[number];
+
+/** G15 : réseau routable et horaires restent « non évalué » ; chaque source candidate du registre dit ce qui lui manque.
+ * Le calcul d'isochrone (isochroneNoeuds) n'est pas lancé : aucun graphe qualifié n'est lu. */
+export function resultatMobilite(blocages: readonly BlocageMobilite[]): ResultatAnalyse {
+  const groupes = new Map<string, BlocageMobilite[]>();
+  for (const b of blocages) groupes.set(b.piece, [...(groupes.get(b.piece) ?? []), b]);
+  // Rubrique nommée par la nature de la pièce : graphe routable (MA-ROAD, GL-OSM) ou courses datées (les autres).
+  const rubriqueDe = (bs: BlocageMobilite[]) => (bs.some(b => b.id === "MA-ROAD" || b.id === "GL-OSM") ? "reseau" : "horaires");
+  return resultat("mobilite", null, null, [...groupes].map(([piece, bs]) =>
+    nonEvalue(rubriqueDe(bs), piece, bs.map(b => manque(b.id, b.motif)))));
+}
+
+analysesRouter.get("/analyses/mobilite", async (_req, res) => {
+  res.json(await transaction(async (c) => resultatMobilite(await blocagesMobilite(c)), "lecture-coherente"));
 });
