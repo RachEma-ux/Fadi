@@ -35,7 +35,8 @@ BEGIN
 END;
 $$;
 
+-- Comparaison octet par octet : pg_restore relit cette condition sans search_path, où l'opérateur « = » de PostGIS est ambigu.
 CREATE TRIGGER geodata_zones_formes_gardees
   AFTER UPDATE ON geodata_zones
-  FOR EACH ROW WHEN (OLD.geom IS DISTINCT FROM NEW.geom)
+  FOR EACH ROW WHEN (OLD.geom::bytea IS DISTINCT FROM NEW.geom::bytea)
   EXECUTE FUNCTION geodata_zones_garder_forme();
