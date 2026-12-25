@@ -64,12 +64,15 @@ function contenuFiche({ famille, fiche, niveau }: Origine): string {
   return JSON.stringify([famille, niveau, cotes, (baies ?? []).map(({ id: _x, repere: _r, menuiserie: _m, ...b }) => b), (lucarnes ?? []).map(({ occurrence: _x, signature: _y, ...l }) => l)]);
 }
 
+/** L'objet du presse-papiers est-il encore dans le dessin ? Un autre objet peut avoir repris son identifiant : la définition tranche. */
+const dansLeDessin = (apres: Modele, o: Occurrence): boolean => occurrence(apres, o.id)?.definition === o.definition;
+
 /** Originaux possibles, par définition : ceux du dessin et, après une coupe, ceux du presse-papiers. */
 function originaux(apres: Modele, coupe: Modele | null, voulues: ReadonlySet<Id>): Map<Id, Origine[]> {
   const r = new Map<Id, Origine[]>();
   for (const m of coupe ? [apres, coupe] : [apres]) for (const famille of FAMILLES) for (const fiche of table(m, famille)) {
     const o = occurrence(m, fiche.occurrence);
-    if (!o || !voulues.has(o.definition) || (m === coupe && occurrence(apres, o.id))) continue;
+    if (!o || !voulues.has(o.definition) || (m === coupe && dansLeDessin(apres, o))) continue;
     r.set(o.definition, [...(r.get(o.definition) ?? []), { famille, fiche, niveau: o.niveau }]);
   }
   return r;
@@ -192,7 +195,7 @@ function copiesProuvees(apres: Modele, coupe: Modele | null, nouveaux: readonly 
     const cotes = T && deplacer(origine, T);
     if (!cotes) continue;
     // Une toiture ne se copie pas sans ses lucarnes : chacune doit avoir la sienne, au même endroit.
-    const modele = coupe && !occurrence(apres, origine.fiche.occurrence) ? coupe : apres;
+    const modele = coupe && occurrence(apres, origine.fiche.occurrence)?.definition !== o.definition ? coupe : apres;
     const lucarnes = lucarnesDe(origine).map((l) => {
       const d = occurrence(modele, l.occurrence)?.definition;
       return nouveaux.find((x) => x.definition === d && !prises.has(x.id) && x.transformation.every((v, i) => Math.abs(v - o.transformation[i]!) <= 1e-9)
@@ -468,16 +471,16 @@ export function suivreCopiesEtMurs(avant: Modele, apres: Modele, coupe: Modele |
 
 /** La fiche d'un mur dit-elle vrai ? Il est reconstruit à sa place, avec ses voisins, aux niveaux d'aujourd'hui, et ses faces comparées. */
 function preuveDesMurs(apres: Modele, coupe: Modele | null): (w: Mur) => boolean {
-  const faits = new Map<string, boolean>(), lieux = new Map<Modele, { readonly etabli: Etabli; readonly murs: Voisinage }>();
+  const faits = new Map<Mur, boolean>(), lieux = new Map<Modele, { readonly etabli: Etabli; readonly murs: Voisinage }>();
   return (w) => {
-    const vu = faits.get(w.occurrence);
+    const vu = faits.get(w);
     if (vu !== undefined) return vu;
-    const m = occurrence(apres, w.occurrence) || !coupe ? apres : coupe, o = identiteNeuve(occurrence(m, w.occurrence)!);
+    const m = !coupe || apres.annotations?.murs?.[w.id] === w ? apres : coupe, o = identiteNeuve(occurrence(m, w.occurrence)!);
     let lieu = lieux.get(m);
     if (!lieu) lieux.set(m, lieu = { etabli: new Etabli({ ...m, annotations: { ...ANNOTATIONS_VIDES, ...apres.annotations } }), murs: new Voisinage(mursDuModele(m)) });
     const r = reconstruireMur(lieu.etabli.reduit([o], [w], lieu.murs.de(w)), w.id);
     const vrai = !!r && memesFaces(m, [w.occurrence], r, [r.annotations!.murs![w.id]!.occurrence]);
-    faits.set(w.occurrence, vrai);
+    faits.set(w, vrai);
     return vrai;
   };
 }
@@ -535,8 +538,8 @@ function refaireMenuiseries(apres: Modele, etabli: Etabli, { copie, mur, baies }
     return g && o && menuiserieIntacte(n!, g) ? { g, d: o.definition } : null;
   };
   for (const b of (copie.origine.fiche as Mur).baies ?? []) {
-    const lu = b.menuiserie ? (lire(apres, b.menuiserie) ?? lire(coupe, b.menuiserie)) : null;
-    const o = lu && nouveaux.find((x) => x.definition === lu.d && etabli.occurrence(x.id) && x.transformation.every((v, i) => Math.abs(v - copie.o.transformation[i]!) <= 1e-9));
+    const posee = (lu: ReturnType<typeof lire>) => lu && nouveaux.find((x) => x.definition === lu.d && etabli.occurrence(x.id) && x.transformation.every((v, i) => Math.abs(v - copie.o.transformation[i]!) <= 1e-9));
+    const [lu, o] = (b.menuiserie ? [apres, coupe].map((n) => lire(n, b.menuiserie!)) : []).map((l) => [l, posee(l)] as const).find(([, x]) => x) ?? [null, null];
     if (!lu || !o || formeSignee(signatureGroupe(apres, o.id) ?? "") !== formeSignee(lu.g.signature)) continue;
     const { id: _i, mur: _m, baie: _b, empreinte: _e, occurrence: _o, signature: _s, ...p } = lu.g, neuf = identiteNeuve(o);
     const r = poserMenuiserie(etabli.reduit([etabli.occurrence(w.occurrence)!], [w]), w.id, baies.get(b.id)!, p);

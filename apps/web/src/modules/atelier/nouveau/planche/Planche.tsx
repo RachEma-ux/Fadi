@@ -16,7 +16,6 @@ import {
   adoucirAretes,
   adoucirLisser,
   afficherTout,
-  appliquerDeltaPlanche,
   aire,
   analyserSaisie,
   appliquer as appliquerMatrice,
@@ -29,7 +28,7 @@ import {
   cheminOccurrence,
   detacherLiens,
   liensDesFaces,
-  copier,
+  collerCopie,
   cross,
   differencePlanche,
   diviser,
@@ -1115,25 +1114,10 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
       operer(t("planche.presse-papiers.colle"), (m, dans) => {
         const pp = pressePapiers.current;
         if (!pp || pp.dans !== dans) return { modele: m, message: t("planche.presse-papiers.vide") };
-        const c = contexteDe(m, dans);
-        const presentes = pp.ids.every((id) => c.sommets[id] || c.aretes[id] || c.faces[id] || c.courbes[id] || c.occurrences[id]);
-        if (presentes) {
-          const r = copier(m, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
-          return { modele: r.modele, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
-        }
-        // Entités coupées (ou effacées depuis) : copiées dans l'instantané d'origine avec des identifiants frais pour les
-        // deux modèles, puis la différence (les seules créations) est reportée dans le modèle courant.
-        const source: Modele = { ...pp.source, prochainId: Math.max(pp.source.prochainId, m.prochainId) };
-        const r = copier(source, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
-        const delta = differencePlanche(source, r.modele);
-        if (!delta) return { modele: m, message: t("planche.presse-papiers.vide") };
-        const defs: Record<string, (typeof m.definitions)[string]> = {};
-        for (const id of r.rapport.crees) {
-          const occ = contexteDe(r.modele, dans).occurrences[id];
-          if (occ && !m.definitions[occ.definition] && r.modele.definitions[occ.definition]) defs[occ.definition] = r.modele.definitions[occ.definition]!;
-        }
-        const colle = appliquerDeltaPlanche(m, { ...delta, definitions: { ...(delta.definitions ?? {}), ...defs } });
-        return { modele: colle, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
+        // Le modèle d'avant la copie est une source, pas une révision à réappliquer.
+        const r = collerCopie(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, o());
+        pressePapiers.current = { ...pp, source: r.source };
+        return { modele: r.modele, selection: r.selection, message: t(r.selection.length ? "planche.presse-papiers.colle" : "planche.presse-papiers.vide") };
       }),
     [operer, o],
   );

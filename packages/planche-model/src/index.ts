@@ -12,6 +12,7 @@ export * from "./saisie-vcb.js";
 export * from "./catalogue-outils.js";
 export * from "./outils/index.js";
 export * from "./delta.js";
+export { collerCopie, type Collage } from "./collage.js";
 export * from "./diagnostics.js";
 export * from "./representation.js";
 export * from "./echanges.js";

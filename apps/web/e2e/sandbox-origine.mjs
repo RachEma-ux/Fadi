@@ -77,6 +77,28 @@ try {
   await page.waitForTimeout(400);
   await vue().focus();
 
+  // X-149 : une annulation rend les identifiants ; le groupe suivant reprend ceux du groupe copié. C'est le groupe copié qui se colle.
+  const annuler = async () => { for (let i = 0; i < 20 && (await etat()).pas > 0; i++) await touche("Control+z"); };
+  const groupe = async (largeur) => {
+    await touche("r");
+    await cliquer({ x: 1, y: 1, z: 0 });
+    await cliquer({ x: 1 + largeur, y: 2, z: 0 });
+    await touche("Space");
+    await touche("Control+a");
+    await touche("Control+g");
+    return (await etat()).occurrences.map((o) => o.id).join(",");
+  };
+  const copiee = await groupe(3);
+  await touche("Control+c");
+  await annuler();
+  const reprise = await groupe(1);
+  await touche("Control+v");
+  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2, null, { timeout: 5000 }).catch(() => undefined);
+  const largeurs = await page.evaluate(() => { const m = window.fadiPlanche.modele(); return Object.values(m.racine.occurrences).map((o) => { const x = Object.values(m.definitions[o.definition].contenu.sommets).map((s) => s.position.x); return Math.round(Math.max(...x) - Math.min(...x)); }).join(","); });
+  check("X-149 : copier 3 m, annuler, grouper 1 m sous le même identifiant, coller : le groupe de 3 m est posé, celui de 1 m reste", copiee !== "" && copiee === reprise && largeurs === "1,3", `${copiee} / ${reprise} : ${largeurs}`);
+  await annuler();
+  await touche("Escape");
+
   // Un rectangle 2 × 1 m, groupé (Ctrl + G), copié-collé : deux occurrences d'une même définition.
   await touche("r");
   await cliquer({ x: 1, y: 1, z: 0 });

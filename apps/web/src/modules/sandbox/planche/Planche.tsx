@@ -47,8 +47,7 @@ import {
   cheminOccurrence,
   detacherLiens,
   liensDesFaces,
-  collerDepuisInstantane,
-  copier,
+  collerCopie,
   appliquerDeltaPlanche,
   differencePlanche,
   diviserCourbes,
@@ -3582,14 +3581,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       operer(nomOperation("planche.presse-papiers.colle"), (m, dans) => {
         const pp = pressePapiers.current;
         if (!pp || pp.dans !== dans) return { modele: m, message: t("planche.presse-papiers.vide") };
-        const c = contexteDe(m, dans);
-        const presentes = pp.ids.every((id) => c.sommets[id] || c.aretes[id] || c.faces[id] || c.courbes[id] || c.occurrences[id]);
-        if (presentes) {
-          const r = copier(m, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
-          return { modele: r.modele, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
-        }
-        // Le modèle avant la coupe est une source, pas une révision à réappliquer.
-        const r = collerDepuisInstantane(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, o());
+        // Le modèle d'avant la copie est une source, pas une révision à réappliquer.
+        const r = collerCopie(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, o());
+        pressePapiers.current = { ...pp, source: r.source };
         return { modele: r.modele, selection: r.selection, message: t(r.selection.length ? "planche.presse-papiers.colle" : "planche.presse-papiers.conflit") };
       }),
     [operer, o],

@@ -357,6 +357,33 @@ const message = (page) => page.locator("[data-planche-etat]").first().textConten
   const vue = page.locator("[data-planche-vue]");
   await vue.focus();
   const noms = () => page.evaluate(() => Object.values(window.fadiPlanche.modele().definitions).map((d) => d.nom).sort().join(","));
+  // X-149 : une annulation rend les identifiants ; le groupe suivant reprend ceux du groupe copié.
+  const annuler = async () => { for (let i = 0; i < 40 && (await etat()).pas > 0; i++) await page.locator("[data-planche-annuler]").click(); };
+  const groupeCarre = async (cotes) => {
+    await vue.focus();
+    await page.keyboard.press("r");
+    await cliquer({ x: 0, y: 0, z: 0 });
+    await survoler({ x: 1, y: 1, z: 0 });
+    await saisir(cotes);
+    await page.keyboard.press(" ");
+    await vue.focus();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+g");
+    await page.waitForTimeout(80);
+    return page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).join(","));
+  };
+  const copie = await groupeCarre("3;3");
+  await page.keyboard.press("Control+c");
+  await annuler();
+  const autre = await groupeCarre("1;1");
+  await page.keyboard.press("Control+v");
+  await page.waitForTimeout(300);
+  const largeurs = await page.evaluate(() => { const m = window.fadiPlanche.modele(); return Object.values(m.racine.occurrences).map((o) => Math.max(...Object.values(m.definitions[o.definition].contenu.sommets).map((s) => s.position.x))).join(","); });
+  check("[X-149] copier 3 m, annuler, grouper 1 m sous le même identifiant, coller : le groupe de 3 m est posé, celui de 1 m reste", copie !== "" && copie === autre && largeurs === "1,3", `${copie} / ${autre} — ${largeurs}`);
+  await annuler();
+  await vue.focus();
+  await page.keyboard.press("Escape");
   await page.keyboard.press("r");
   await cliquer({ x: 0, y: 0, z: 0 });
   await survoler({ x: 1, y: 1, z: 0 });
