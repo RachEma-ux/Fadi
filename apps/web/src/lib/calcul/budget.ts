@@ -7,7 +7,8 @@
  *   occupe aucune. Le délai d'un calcul part quand il commence, pas pendant l'attente.
  * - Les demandes passent dans leur ordre ; un travail de fond (contrôle que personne n'attend) passe après les autres.
  * - Hors budget : les scripts et les extensions, qui ont leurs propres bornes et attendent des réponses de l'application,
- *   et le chargement d'un noyau, qui attend surtout le réseau.
+ *   et le chargement du noyau de l'Atelier, qui attend surtout le réseau. Une tâche de Studio lancée avant que son noyau
+ *   soit chargé attend ce chargement en gardant sa place.
  *
  * Ni React ni DOM.
  */

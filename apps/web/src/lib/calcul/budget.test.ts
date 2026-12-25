@@ -75,6 +75,20 @@ describe("budget des calculs du navigateur", () => {
     vide(b);
   });
 
+  it("une demande remplacée pendant son attente cède son tour à la nouvelle, sans repasser en fin de file", async () => {
+    const b = new BudgetCalcul(1), occupe = hote(b), a = hote(b), c = hote(b);
+    const long = issue(occupe.h.demander("n", 0)), un = issue(a.h.demander("n", 1, { canal: "x" })), autre = issue(c.h.demander("n", 2));
+    const deux = issue(a.h.demander("n", 3, { canal: "x" }));
+    expect(await un).toBe("remplacee");
+    expect(b.enAttente).toBe(2);
+    occupe.fils[0]!.repondre();
+    expect([a.recus(), c.recus()]).toEqual([1, 0]);
+    a.fils[0]!.repondre();
+    c.fils[0]!.repondre();
+    expect([await long, await deux, await autre]).toEqual(["fait", "fait", "fait"]);
+    vide(b);
+  });
+
   it("annulation en attente, annulation en calcul, panne et arrêt rendent la place", async () => {
     const b = new BudgetCalcul(1), a = hote(b), c = hote(b);
     const s1 = new AbortController(), s2 = new AbortController();

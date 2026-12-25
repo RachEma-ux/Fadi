@@ -169,16 +169,16 @@ export class HoteWorker {
   demander<T>(nature: string, charge: unknown, o: OptionsDemande = {}): Promise<T> {
     if (o.signal?.aborted) return Promise.reject(erreur("annulee"));
     const id = this.suivant++;
+    const precedente = o.canal === undefined ? undefined : this.canaux.get(o.canal);
     if (o.canal !== undefined) {
-      const precedente = this.canaux.get(o.canal);
-      if (precedente !== undefined) this.ecarter(precedente, erreur("remplacee"));
       this.canaux.set(o.canal, id);
     }
+    const remplacer = () => { if (precedente !== undefined) this.ecarter(precedente, erreur("remplacee")); };
     const disponible = this.options.workerDisponible ?? (() => typeof Worker !== "undefined");
-    if (!disponible()) return this.directement<T>(id, nature, charge, o);
+    if (!disponible()) { remplacer(); return this.directement<T>(id, nature, charge, o); }
     const w = this.obtenirFil();
     // Worker abandonné pour la session : repli sur l'exécution directe quand elle existe.
-    if (!w) return this.directement<T>(id, nature, charge, o);
+    if (!w) { remplacer(); return this.directement<T>(id, nature, charge, o); }
     return new Promise<T>((resoudre, rejeter) => {
       const surAbandon = () => this.annuler(id);
       o.signal?.addEventListener("abort", surAbandon, { once: true });
@@ -187,6 +187,8 @@ export class HoteWorker {
         transfert: o.transfert, envoyee: false,
         resoudre: resoudre as (v: unknown) => void, rejeter, minuteur: undefined, detacher: () => o.signal?.removeEventListener("abort", surAbandon),
       });
+      // Après l'inscription : la nouvelle demande hérite du tour de celle qu'elle remplace.
+      remplacer();
       if (this.enPlace) this.poster(w, id);
       else this.demanderPlace();
     });
