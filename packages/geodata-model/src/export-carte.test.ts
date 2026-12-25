@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { lirePoliceTrueType } from "@parcours/core-geometry";
 import { describe, expect, it } from "vitest";
 import {
-  centreVue, composerFeuilleCarte, ecartFeuille, echelleVue, echellesProches, empriseFeuille, mesurerFeuille, miseEnPageCarte, pdfFeuilleCarte, svgFeuilleCarte, texteCentimetre, texteEcart, texteEchelle,
+  centreVue, completerPdfFeuille, composerFeuilleCarte, ecartFeuille, echelleVue, echellesProches, empriseFeuille, lignesImagesFeuille, mesurerFeuille, miseEnPageCarte, pdfFeuilleCarte, svgFeuilleCarte, texteCentimetre, texteEcart, texteEchelle,
   type DemandeFeuilleCarte, type EmpriseFeuille,
 } from "./export-carte.js";
 import type { CalqueExport } from "./export-diagramme.js";
@@ -89,6 +90,31 @@ describe("GEO-107 et GEO-108 · carte entière sur une feuille", () => {
     // « œ », « ≈ » et « € » du titre sont dans la table des caractères : rien n'est remplacé par « ? ».
     for (const c of ["œ", "≈", "€", "’"]) expect(pdf).toContain(`<${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}>`);
     expect(pdf.length).toBeLessThan(120_000);
+  });
+
+  it("un texte que la police ne sait pas écrire garde sa place pour une image, jamais de carrés", () => {
+    const f = feuille({ carte: { id: "c", revision: 1, nom: "خريطة المدينة" }, calques: [{ ...calque([]), titre: "Routes ⌀", attribution: "Import : طرق.geojson" }] });
+    const lignes = lignesImagesFeuille(f, POLICE);
+    expect(lignes.map((l) => l.texte)).toEqual(["خريطة المدينة", expect.stringContaining("طرق.geojson")]);
+    expect(lignes[0]).toMatchObject({ tailleMm: 5, largeurMm: 70 });
+    const pdf = pdfFeuilleCarte(f, POLICE);
+    // Glyphe 0 = carré vide : aucun texte ne l'emploie.
+    for (const [, codes] of latin(pdf).matchAll(/<([0-9A-F]+)> Tj/g)) expect(codes!.match(/.{4}/g)).not.toContain("0000");
+    expect(latin(pdf)).not.toContain("/Subtype /Image");
+    const image = { largeur: 16, hauteur: 10, base: 8, pointsParMm: 2, donnees: new Uint8Array(deflateSync(new Uint8Array(20))) };
+    expect(completerPdfFeuille(pdf, [image])).toBeNull();
+    const complet = completerPdfFeuille(pdf, [image, { ...image, largeur: 24, donnees: new Uint8Array(deflateSync(new Uint8Array(30))) }])!;
+    const s = latin(complet);
+    expect(s.match(/\/Subtype \/Image \/ImageMask true/g)).toHaveLength(2);
+    expect(s).toContain("/BBox [0 -4 8 1]");
+    expect(s).toContain("8 0 0 -5 0 1 cm /I Do");
+    // Chaque adresse de la table mène à son objet.
+    const table = [...s.slice(Number(/startxref\n(\d+)/.exec(s)![1])).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+    table.forEach((d, i) => expect(s.slice(d, d + 12)).toContain(`${i + 1} 0 obj`));
+    expect(mesurerFeuille(complet, "pdf", demande())).toEqual(mesurerFeuille(pdf, "pdf", demande()));
+    // Une feuille sans ces textes ne change pas.
+    expect(lignesImagesFeuille(feuille(), POLICE)).toEqual([]);
+    expect(completerPdfFeuille(pdfFeuilleCarte(feuille(), POLICE), [])).toEqual(pdfFeuilleCarte(feuille(), POLICE));
   });
 
   it("la feuille dit l'échelle, un centimètre, l'écart, le fond absent et toutes les attributions, dans une seule langue", () => {

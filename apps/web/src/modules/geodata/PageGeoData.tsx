@@ -82,6 +82,7 @@ import { carteVide, consigneVisible, niveauAccueil } from "./etat/accueil-ops";
 import { chargerFondsNavigateur, fondNeuf, fondsServeurAbsolus, lireFondsNavigateur, sansCleNonServis } from "./fonds-navigateur";
 import { langueNombres } from "./nombres-affiches";
 import { cadrerPng, composerPng, ouvrirFenetreImpression, taillePng, telecharger } from "./export-png";
+import { ajouterLignesImages } from "./lignes-images";
 import type { CadreImage, TailleImage } from "./taille-image";
 import type { ChoixExport, ExportFait, PreparationExport } from "./panneaux/ExportCarte";
 import { useUnSeulEnvoi } from "../../lib/use-saisie-gardee";
@@ -1557,7 +1558,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const r = await api.exporterFeuille(carte.id, carte.revision, analyseIds, { ...choix, langue: langueNombres(), ...contenuFeuille(), etiquettes: etiquettesFeuille, colorgram: colorgramFeuille });
     if (r.feuille) {
       if (!verdictImageValable(carte, carteCourante.current, compositionCourante.current, r, Date.now())) throw new Error("La carte a changé ou l’autorisation a expiré. Relancez l’export.");
-      telecharger(new Blob([Uint8Array.from(atob(r.feuille.contenu), (c) => c.charCodeAt(0))], { type: r.feuille.mediaType }), r.feuille.nomFichier);
+      const octets = Uint8Array.from(atob(r.feuille.contenu), (c) => c.charCodeAt(0));
+      telecharger(new Blob([await ajouterLignesImages(octets, r.feuille.lignesImages)], { type: r.feuille.mediaType }), r.feuille.nomFichier);
     }
     return { recu: r, image: null, feuille: r.feuille };
   };

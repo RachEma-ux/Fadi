@@ -37,6 +37,11 @@ async function ecartMesure(mm, geo, echelle) {
   }
   return max;
 }
+/** Centres des repères dessinés en disques dans la page d'un PDF, relus dans son contenu. */
+const disquesPdf = (texte) => [...texte.slice(0, texte.indexOf("/CadrePlan")).matchAll(/^(?:.* w )?((?:-?[\d.]+ -?[\d.]+ [ml] ){23}-?[\d.]+ -?[\d.]+ l) h B$/gm)].map(([, d]) => {
+  const n = d.replace(/[ml]/g, "").trim().split(/\s+/).map(Number);
+  return [n.filter((_, i) => i % 2 === 0), n.filter((_, i) => i % 2)].map((v) => v.reduce((s, x) => s + x, 0) / v.length);
+});
 
 try {
   const contexte = await navigateur.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
@@ -168,11 +173,7 @@ try {
       const boite = /\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/.exec(texte);
       assert.ok(Math.abs(Number(boite[1]) * 25.4 / 72 - page_[0]) < 0.01 && Math.abs(Number(boite[2]) * 25.4 / 72 - page_[1]) < 0.01, boite[0]);
       assert.ok(texte.includes("/FontFile2"), "police incorporée");
-      // Quatre repères dessinés en disques : centre de chacun, relu dans le contenu de la page.
-      const disques = [...texte.slice(0, texte.indexOf("/CadrePlan")).matchAll(/^(?:.* w )?((?:-?[\d.]+ -?[\d.]+ [ml] ){23}-?[\d.]+ -?[\d.]+ l) h B$/gm)].map(([, d]) => {
-        const n = d.replace(/[ml]/g, "").trim().split(/\s+/).map(Number);
-        return [n.filter((_, i) => i % 2 === 0), n.filter((_, i) => i % 2)].map((v) => v.reduce((s, x) => s + x, 0) / v.length);
-      });
+      const disques = disquesPdf(texte);
       assert.equal(disques.length, 4, "quatre repères dans la page");
       const ecart = await ecartMesure(disques, REPERES, feuille.echelle);
       assert.ok(ecart < 0.001, `écart ${ecart}`);
@@ -183,6 +184,58 @@ try {
   }
   assert.deepEqual(f.erreurs, []);
   await f.close();
+
+  // --- Au 1:100, la plus grande échelle : l'écart entre les objets reste sous celui que la feuille annonce ---
+  const PRES = [];
+  for (const [az, m] of [[0, 0], [0.7, 8], [2.3, 8], [3.9, 8], [5.6, 8]]) PRES.push((({ x, y }) => [x, y])((await sql.query("SELECT ST_X(p) AS x, ST_Y(p) AS y FROM (SELECT ST_Project(ST_SetSRID(ST_MakePoint(-8.7, 30.2), 4326)::geography, $1::float8, $2::float8)::geometry AS p) q", [m, az])).rows[0]));
+  const importer = async (nomFichier, titre, points) => {
+    const un = await poster("imports", { requestId: `e64-${run}-${points.length}-${nomFichier.length}`, nomFichier, contenu: JSON.stringify({ type: "FeatureCollection", features: points.map((coordinates, i) => ({ type: "Feature", properties: { code: `P${i + 1}`, nom: `P${i + 1}` }, geometry: { type: "Point", coordinates } })) }) });
+    const { coucheId: id } = await poster(`imports/${un.id}/confirmer`, { titre });
+    return (await sql.query("SELECT id, version_id FROM geodata_couches WHERE id = $1", [id])).rows[0];
+  };
+  const pres = await importer("reperes-proches.geojson", "Repères proches", PRES);
+  const detail = await creer("Détail", [calque(pres, { mode: "simple", couleur: "#b5485d" })]);
+  for (const format of ["svg", "pdf"]) {
+    const { feuille } = await poster("exports", { carteId: detail.id, revisionAttendue: detail.revision ?? 1, feuille: { format, papier: "A4", orientation: "paysage", langue: "fr", echelle: 100, vue: [-8.7001, 30.1999, -8.6999, 30.2001] } });
+    const texte = Buffer.from(feuille.contenu, "base64").toString("latin1");
+    const mm = format === "svg" ? [...texte.slice(texte.indexOf(`id="calque-${pres.id}"`), texte.indexOf('id="cadre-plan"')).matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].slice(0, 5).map((c) => [Number(c[1]), Number(c[2])]) : disquesPdf(texte);
+    assert.equal(mm.length, 5, "cinq repères au 1:100");
+    const ecart = await ecartMesure(mm, PRES, 100);
+    assert.ok(ecart < 0.0001, `écart au 1:100 : ${ecart}`);
+    ok(`${format.toUpperCase()} au 1:100 : écart entre les objets sous 0,01 %`, `${(ecart * 100).toFixed(5)} %`);
+  }
+
+  // --- Crédit et titre en arabe : le PDF les porte en image nette, ou le navigateur refuse. Jamais de carrés ---
+  const arabe = await importer("طرق المدينة.geojson", "الطرق الرئيسية", REPERES);
+  const carteArabe = await creer("خريطة المدينة", [calque(arabe, { mode: "simple", couleur: "#1a6b70" })]);
+  for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) {
+    const a = await ouvrir(langue, largeur, carteArabe.id);
+    await a.locator("[data-gd-export-format='pdf']").check();
+    // L'appareil sait-il dessiner ces lettres ? Un point de code jamais attribué donne le dessin d'un caractère absent.
+    const dessinable = await a.evaluate(() => {
+      const c = Object.assign(document.createElement("canvas"), { width: 60, height: 60 }).getContext("2d");
+      c.font = "30px Arial, sans-serif";
+      const vu = (s) => { c.clearRect(0, 0, 60, 60); c.fillText(s, 10, 40); return c.canvas.toDataURL(); };
+      return [..."خريطة"].every((l) => vu(l) !== vu("\u0378"));
+    });
+    if (dessinable) {
+      const texte = (await telecharger(a, `feuille-arabe-${langue}.pdf`)).toString("latin1");
+      const images = [...texte.matchAll(/\/Subtype \/Image \/ImageMask true \/BitsPerComponent 1 \/Width (\d+) \/Height (\d+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      assert.ok(images.length >= 3, `titre, légende et crédit en images : ${images.length}`);
+      assert.ok(images.every(([l, h]) => l > 200 && h > 60), "images nettes (1 200 points par pouce)");
+      assert.ok(!/<0000>|<(?:[0-9A-F]{4})*0000(?:[0-9A-F]{4})*> Tj/.test(texte.replace(/<0000> <FFFF>/, "")), "aucun caractère sans dessin");
+      assert.ok(texte.includes("/ActualText <FEFF" + [..."خريطة"].map((l) => l.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")).join("")), "texte copiable");
+      ok(`PDF ${langue} : textes arabes en images nettes`, `${images.length} lignes`);
+    } else {
+      await a.locator("[data-gd-exporter]").click();
+      const alerte = await a.locator("[role='alert'].gd-alerte").innerText();
+      assert.match(alerte, langue === "fr" ? /n'a pas de police/ : /has no font/);
+      ok(`PDF ${langue} : cet appareil n'a pas de police arabe, l'export est refusé avec sa raison`);
+    }
+    await capturer(a, `${langue}-${largeur}-arabe`);
+    assert.deepEqual(a.erreurs, []);
+    await a.close();
+  }
 
   // --- Couche matricielle : nommée avant l'export, refusée aussi par le serveur ---
   const r = await ouvrir("en", 390, mixte.id);

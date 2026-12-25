@@ -7,7 +7,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
-import { LIBELLES_USAGES, lireDroits, PREFIXE_FOND_NAVIGATEUR, verifierUsage, svgPlanZone, lireModeCadreDiagramme, centreVue, composerFeuilleCarte, ECHELLE_MIN, empriseFeuille, FORMATS_FEUILLE_CARTE, mesurerFeuille, pdfFeuilleCarte, svgFeuilleCarte, type CadrageFeuille, type CalqueExport, type Composition, type GeometrieExport } from "@parcours/geodata-model";
+import { LIBELLES_USAGES, lireDroits, PREFIXE_FOND_NAVIGATEUR, verifierUsage, svgPlanZone, lireModeCadreDiagramme, centreVue, composerFeuilleCarte, ECHELLE_MIN, empriseFeuille, FORMATS_FEUILLE_CARTE, lignesImagesFeuille, mesurerFeuille, pdfFeuilleCarte, svgFeuilleCarte, type CadrageFeuille, type CalqueExport, type Composition, type GeometrieExport, type LigneImage } from "@parcours/geodata-model";
 import { debitParCompte } from "../../lib/geodata/debit-compte.js";
 import { policeExport } from "../../lib/geodata/police-export.js";
 import { lireCalqueExport } from "./calques-export.js";
@@ -135,7 +135,7 @@ const MOTIFS_FEUILLE = {
   matriciel: "Couche matricielle : elle ne s'exporte pas en vectoriel. Masquez-la ou exportez l'image PNG.",
 } as const;
 
-interface FichierFeuille { contenu: string; nomFichier: string; mediaType: string; echelle: number; largeurMm: number; hauteurMm: number; ecart: number }
+interface FichierFeuille { contenu: string; nomFichier: string; mediaType: string; echelle: number; largeurMm: number; hauteurMm: number; ecart: number; /** Lignes du PDF que la police ne sait pas écrire : le navigateur les dessine et les met à leur place. */ lignesImages: LigneImage[] }
 /** Feuille composée après le verdict des droits, relue pour en mesurer l'échelle ; sinon le motif du refus. */
 async function produireFeuille(d: DemandeFeuille, espaceId: string, carte: { id: string; revision: number; nom: string }, couches: Composition["couches"], sources: ReadonlyMap<string, LigneSource>, exportId: string):
 Promise<FichierFeuille | { refus: { coucheId: string | null; titre: string; motif: string } }> {
@@ -153,7 +153,7 @@ Promise<FichierFeuille | { refus: { coucheId: string | null; titre: string; moti
     if (!lu) return refuser(MOTIFS_FEUILLE.volume, k.coucheId, titre);
     calques.push(lu);
   }
-  const zones = await requete<{ id: string; nature: "zone" | "annotation"; nom: string; g: string }>(`SELECT id, nature, nom, ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, $6), 7) AS g FROM geodata_zones
+  const zones = await requete<{ id: string; nature: "zone" | "annotation"; nom: string; g: string }>(`SELECT id, nature, nom, ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, $6), 10) AS g FROM geodata_zones
     WHERE espace_id = $1 AND etat = 'active' AND geom && ST_MakeEnvelope($2, $3, $4, $5, 4326) ORDER BY cree_le, id LIMIT 501`, [espaceId, ...emprise, tolerance]);
   if (zones.length > 500) return refuser(MOTIFS_FEUILLE.volume);
   const composee = composerFeuilleCarte({
@@ -166,7 +166,7 @@ Promise<FichierFeuille | { refus: { coucheId: string | null; titre: string; moti
   if (!mesure) throw new Error("Feuille produite illisible : échelle non mesurée.");
   return {
     contenu: Buffer.from(octets).toString("base64"), nomFichier: `carte-${carte.id}-r${carte.revision}-${d.papier}.${d.format}`, mediaType: d.format === "pdf" ? "application/pdf" : "image/svg+xml",
-    echelle: d.echelle, ...mesure,
+    echelle: d.echelle, ...mesure, lignesImages: d.format === "pdf" ? lignesImagesFeuille(composee.feuille, policeExport()) : [],
   };
 }
 

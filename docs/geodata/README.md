@@ -455,6 +455,10 @@ avant l'export, l'écart relu dans le fichier après. Le fond, les étiquettes, 
 n'y sont pas ; une couche matricielle est refusée par son nom. Débit : 20 feuilles par minute et par compte
 (`GEODATA_EXPORT_FEUILLE_RATE_LIMIT`). Aucun fichier n'est gardé au serveur.
 
+Textes du PDF hors de la police incorporée (arabe, tifinagh, chinois…) : le serveur les nomme dans `feuille.lignesImages` et
+leur garde une place ; le navigateur les dessine avec les polices de l'appareil (lettres liées, sens de lecture) et y met
+leur image à 1 200 points par pouce. Le texte reste copiable. Sans police pour ces lettres, l'export est refusé avec sa raison. Le SVG garde toujours le texte.
+
 ## Navigation territoriale (lot H, D-GD-28)
 
 Au-dessus de la carte, en permanence : pays, puis une liste par niveau (Région › Province ou préfecture › Commune ›

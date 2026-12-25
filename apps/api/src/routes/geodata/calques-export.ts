@@ -26,9 +26,10 @@ export async function lireCalqueExport(
    */
   carte?: { indicateurId: string | null; langue: "fr" | "en"; tolerance: number; codes: readonly string[] | null },
 ): Promise<CalqueExport | null> {
+  // Dix décimales de degré (un centième de millimètre) : sept décalaient les objets d'un centimètre, visible au 1:100.
   // La propriété, l'opérateur et la valeur restent des paramètres, y compris pour une clé JSON.
   const { rows: objets } = await db.query(`SELECT code,
-      ST_AsGeoJSON(ST_ClipByBox2D(CASE WHEN $10::float8 > 0 THEN ST_SimplifyPreserveTopology(geom, $10::float8) ELSE geom END, ST_MakeEnvelope($2, $3, $4, $5, 4326)), 7) AS g
+      ST_AsGeoJSON(ST_ClipByBox2D(CASE WHEN $10::float8 > 0 THEN ST_SimplifyPreserveTopology(geom, $10::float8) ELSE geom END, ST_MakeEnvelope($2, $3, $4, $5, 4326)), 10) AS g
     FROM (
       SELECT o.code, o.geom, CASE $7::text
         WHEN 'nom' THEN coalesce(o.nom, '')

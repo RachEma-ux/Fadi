@@ -7,7 +7,7 @@
  * jamais supposé nul, il se calcule avant (`ecartFeuille`) et se mesure sur le fichier produit (`mesurerFeuille`).
  * Le fond cartographique et les étiquettes ne sont pas repris, et la feuille le dit.
  */
-import { glyphesPolice, objetsPolice, type PoliceTrueType } from "@parcours/core-geometry";
+import { caracteresManquants, glyphesPolice, objetsPolice, SUBSTITUTIONS_POLICE, type PoliceTrueType } from "@parcours/core-geometry";
 import {
   chemin, COULEUR, couperTexte, decimales, elementsDe, largeurTexte, libelleLegende, MENTION_FOND, POINTS_MAX_EXPORT, r4, rvb, texteValide, xml,
   type CalqueExport, type ElementExport, type GeometrieExport, type LangueExport,
@@ -190,7 +190,7 @@ export interface DemandeFeuilleCarte extends CadrageFeuille {
   readonly decisionExportId: string;
 }
 
-interface Texte { readonly x: number; readonly y: number; readonly taille: number; readonly texte: string }
+interface Texte { readonly x: number; readonly y: number; readonly taille: number; /** Place libre sur la ligne. */ readonly largeur: number; readonly texte: string }
 interface Signe { readonly x: number; readonly y: number; readonly couleur: string; readonly forme: "carre" | "trait" | "rond" }
 export interface FeuilleCarte {
   readonly page: MiseEnPageCarte;
@@ -262,7 +262,7 @@ export function composerFeuilleCarte(d: DemandeFeuilleCarte): ResultatFeuilleCar
     const place = reserver(lignes.length * pas + (o.apres ?? 0));
     if (!place) { plein = true; return; }
     if (o.signe) signes.push({ ...o.signe, x: r4(place.x + (o.retrait ?? 0)), y: r4(place.y + pas / 2) });
-    lignes.forEach((l, i) => textes.push({ x: r4(place.x + decalage), y: r4(place.y + pas * (i + 1) - taille * 0.3), taille, texte: l }));
+    lignes.forEach((l, i) => textes.push({ x: r4(place.x + decalage), y: r4(place.y + pas * (i + 1) - taille * 0.3), taille, largeur: r4(largeur - decalage), texte: l }));
   };
   ecrire(d.carte.nom, 5, { apres: 0.5 });
   ecrire(mots.revision(d.carte.revision), 2.8, { apres: 2 });
@@ -273,7 +273,7 @@ export function composerFeuilleCarte(d: DemandeFeuilleCarte): ResultatFeuilleCar
   const longueur = r4((metres / d.echelle) * 1000);
   const barre = { x: r4(bande.x), y: r4(bande.y + 3.5), longueur };
   const nord = { x: r4(bande.x + largeur - 4), y: r4(bande.y + 6.5) };
-  textes.push({ x: r4(barre.x + longueur + 1.5), y: r4(barre.y), taille: 2.8, texte: metres >= 1000 ? `${metres / 1000} km` : `${decimales(String(metres), d.langue)} m` });
+  textes.push({ x: r4(barre.x + longueur + 1.5), y: r4(barre.y), taille: 2.8, largeur: r4(largeur - longueur - 8), texte: metres >= 1000 ? `${metres / 1000} km` : `${decimales(String(metres), d.langue)} m` });
   const echelle = texteEchelle(d.echelle, d.langue), centimetre = texteCentimetre(d.echelle, d.langue);
   ecrire(mots.echelle(echelle), 3.4);
   ecrire(mots.centimetre(centimetre), 2.6, { apres: 2.5 });
@@ -349,7 +349,67 @@ ${groupes}
 const PT = 72 / 25.4;
 const nb = (v: number) => (Math.round(v * 10_000) / 10_000).toString();
 
-/** PDF d'une page aux dimensions du papier, police incorporée en sous-ensemble (textes copiables). Aucune date. */
+/**
+ * Lignes que la police incorporée ne sait pas écrire (arabe, tifinagh, chinois…), dans l'ordre de la feuille. Le PDF leur
+ * garde une place vide ; `completerPdfFeuille` y met leur image, dessinée par le navigateur. Jamais de carrés vides.
+ */
+export interface LigneImage {
+  readonly texte: string;
+  /** Corps du texte et place libre sur la ligne, en millimètres. */
+  readonly tailleMm: number;
+  readonly largeurMm: number;
+}
+const horsPolice = (police: PoliceTrueType, s: string) => caracteresManquants(police, [s]).some((c) => !SUBSTITUTIONS_POLICE[c]);
+export const lignesImagesFeuille = (f: FeuilleCarte, police: PoliceTrueType): LigneImage[] =>
+  f.textes.filter((t) => horsPolice(police, t.texte)).map((t) => ({ texte: t.texte, tailleMm: t.taille, largeurMm: t.largeur }));
+
+const placeImage = (i: number) => `<< /Type /XObject /Subtype /Form /Name /T${i} `;
+const latin1 = (o: Uint8Array) => { let s = ""; for (let i = 0; i < o.length; i += 8192) s += String.fromCharCode(...o.subarray(i, i + 8192)); return s; };
+/** Fichier d'une feuille : objets numérotés à partir de 1, catalogue en 1 et informations en 6. */
+function assemblerPdf(objets: readonly string[]): Uint8Array {
+  let doc = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
+  const decalages: number[] = [];
+  objets.forEach((o, i) => { decalages.push(doc.length); doc += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = doc.length;
+  doc += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n${decalages.map((x) => `${String(x).padStart(10, "0")} 00000 n \n`).join("")}`;
+  doc += `trailer\n<< /Size ${objets.length + 1} /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Uint8Array.from(doc, (c) => c.charCodeAt(0) & 0xff);
+}
+
+/** Image d'une ligne : un bit par point (0 = encre), rangées complétées à l'octet, comprimée (zlib). */
+export interface ImageLigne {
+  readonly largeur: number;
+  readonly hauteur: number;
+  /** Rangées au-dessus de la ligne de base. */
+  readonly base: number;
+  readonly pointsParMm: number;
+  readonly donnees: Uint8Array;
+}
+
+/** Met à leur place les images des lignes de `lignesImagesFeuille`, dans le même ordre ; `null` si elles ne correspondent pas au fichier. */
+export function completerPdfFeuille(octets: Uint8Array, images: readonly ImageLigne[]): Uint8Array | null {
+  const doc = latin1(octets);
+  const xref = Number(/startxref\n(\d+)\n%%EOF\n$/.exec(doc)?.[1] ?? NaN);
+  if (!Number.isFinite(xref)) return null;
+  const debuts = [...doc.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+  const objets = debuts.map((d, i) => doc.slice(doc.indexOf("\n", d) + 1, (debuts[i + 1] ?? xref) - "\nendobj\n".length));
+  const places = objets.flatMap((o, i) => (o.startsWith("<< /Type /XObject /Subtype /Form /Name /T") ? [i] : []));
+  if (places.length !== images.length) return null;
+  for (const [i, m] of images.entries()) {
+    if (!(m.largeur > 0 && m.hauteur > 0 && m.pointsParMm > 0) || !m.donnees.length) return null;
+    const [l, haut, bas] = [m.largeur / m.pointsParMm, m.base / m.pointsParMm, (m.hauteur - m.base) / m.pointsParMm];
+    objets.push(`<< /Type /XObject /Subtype /Image /ImageMask true /BitsPerComponent 1 /Width ${m.largeur} /Height ${m.hauteur} /Filter /FlateDecode /Length ${m.donnees.length} >>\nstream\n${latin1(m.donnees)}\nendstream`);
+    // Origine de la place : début de la ligne de base, y vers le bas.
+    const flux = `${nb(l)} 0 0 ${nb(-haut - bas)} 0 ${nb(bas)} cm /I Do`;
+    objets[places[i]!] = `${placeImage(i)}/BBox [0 ${nb(-haut)} ${nb(l)} ${nb(bas)}] /Resources << /XObject << /I ${objets.length} 0 R >> >> /Length ${flux.length} >>\nstream\n${flux}\nendstream`;
+  }
+  return assemblerPdf(objets);
+}
+
+/**
+ * PDF d'une page aux dimensions du papier, police incorporée en sous-ensemble (textes copiables). Aucune date. Une ligne
+ * que la police ne sait pas écrire laisse sa place à une image (`lignesImagesFeuille`).
+ */
 export function pdfFeuilleCarte(f: FeuilleCarte, police: PoliceTrueType): Uint8Array {
   const { page: { largeur, hauteur, plan }, barre, nord } = f;
   const alphas = new Map<number, string>();
@@ -359,6 +419,8 @@ export function pdfFeuilleCarte(f: FeuilleCarte, police: PoliceTrueType): Uint8A
     return `/${alphas.get(k)} gs`;
   };
   const glyphes = new Map<number, string>();
+  const utf16 = (s: string) => `<FEFF${Array.from({ length: s.length }, (_, i) => s.charCodeAt(i).toString(16).toUpperCase().padStart(4, "0")).join("")}>`;
+  let places = 0;
   const texte = (x: number, y: number, taille: number, s: string) => {
     const code = glyphesPolice(police, s).map((g) => { if (!glyphes.has(g.gid)) glyphes.set(g.gid, g.texte); return g.gid.toString(16).toUpperCase().padStart(4, "0"); }).join("");
     return `BT /F1 ${nb(taille)} Tf 1 0 0 -1 ${nb(x)} ${nb(y)} Tm <${code}> Tj ET`;
@@ -381,28 +443,26 @@ export function pdfFeuilleCarte(f: FeuilleCarte, police: PoliceTrueType): Uint8A
   l.push(`${trace([n[0], n[1]], false)} ${trace([n[2], n[3], n[4]], false)} S`, texte(nord.x + 1.6, nord.y, 2.8, "N"));
   for (const s of f.signes) l.push("q", s.forme === "trait" ? `${rvb(s.couleur)} RG 0.7 w ${trace([[s.x, s.y], [s.x + 4, s.y]], false)} S`
     : `${rvb(s.couleur)} rg 0.12 w ${s.forme === "rond" ? rond(s.x + 1.7, s.y, 1.1) : `${nb(s.x)} ${nb(s.y - 1.3)} 3.4 2.6 re`} B`, "Q");
-  for (const t of f.textes) l.push(texte(t.x, t.y, t.taille, t.texte));
+  for (const t of f.textes) l.push(horsPolice(police, t.texte)
+    ? `/Span << /ActualText ${utf16(t.texte)} >> BDC q 1 0 0 1 ${nb(t.x)} ${nb(t.y)} cm /T${places++} Do Q EMC`
+    : texte(t.x, t.y, t.taille, t.texte));
   l.push("Q");
   const flux = l.join("\n");
   const gs = [...alphas].map(([a, nom]) => `/${nom} << /ca ${nb(a)} /CA ${nb(a)} >>`).join(" ");
   const p = objetsPolice(police, glyphes, 7, "FADIGD");
-  const utf16 = (s: string) => `<FEFF${Array.from({ length: s.length }, (_, i) => s.charCodeAt(i).toString(16).toUpperCase().padStart(4, "0")).join("")}>`;
+  const premiere = 7 + p.objets.length;
+  const xobjets = places ? ` /XObject << ${Array.from({ length: places }, (_, i) => `/T${i} ${premiere + i} 0 R`).join(" ")} >>` : "";
   const objets = [
     `<< /Type /Catalog /Pages 2 0 R /Lang (${f.langue}) >>`,
     `<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${nb(largeur * PT)} ${nb(hauteur * PT)}] /Resources << /Font << /F1 5 0 R >> /ExtGState << ${gs} >> >> /Contents 4 0 R >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${nb(largeur * PT)} ${nb(hauteur * PT)}] /Resources << /Font << /F1 5 0 R >> /ExtGState << ${gs} >>${xobjets} >> /Contents 4 0 R >>`,
     `<< /Length ${flux.length} >>\nstream\n${flux}\nendstream`,
     p.type0,
     `<< /Title ${utf16(f.titre)} /Subject ${utf16(MENTION_FOND[f.langue])} /Producer (Fadi - GeoData) >>`,
     ...p.objets,
+    ...Array.from({ length: places }, (_, i) => `${placeImage(i)}/BBox [0 0 0 0] /Length 0 >>\nstream\n\nendstream`),
   ];
-  let doc = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
-  const decalages: number[] = [];
-  objets.forEach((o, i) => { decalages.push(doc.length); doc += `${i + 1} 0 obj\n${o}\nendobj\n`; });
-  const xref = doc.length;
-  doc += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n${decalages.map((x) => `${String(x).padStart(10, "0")} 00000 n \n`).join("")}`;
-  doc += `trailer\n<< /Size ${objets.length + 1} /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Uint8Array.from(doc, (c) => c.charCodeAt(0) & 0xff);
+  return assemblerPdf(objets);
 }
 
 export interface MesureFeuille {
@@ -425,8 +485,7 @@ export function mesurerFeuille(octets: Uint8Array, format: FormatFeuilleCarte, c
     const c = /<rect id="cadre-plan" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(s)?.slice(1).map(Number);
     if (e && c) { page = e; r = [(c[0]! * e[0]!) / e[2]!, (c[1]! * e[1]!) / e[3]!, (c[2]! * e[0]!) / e[2]!, (c[3]! * e[1]!) / e[3]!]; }
   } else {
-    let s = "";
-    for (let i = 0; i < octets.length; i += 8192) s += String.fromCharCode(...octets.subarray(i, i + 8192));
+    const s = latin1(octets);
     const e = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(s)?.slice(1).map(Number);
     const m = /q ([\d.]+) 0 0 -([\d.]+) 0 ([\d.]+) cm/.exec(s)?.slice(1).map(Number);
     const c = /\/CadrePlan BMC ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re S EMC/.exec(s)?.slice(1).map(Number);

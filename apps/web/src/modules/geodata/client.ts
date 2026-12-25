@@ -3,7 +3,7 @@
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
 import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
-import type { EmpriseFeuille, FormatFeuilleCarte, Orientation, Papier } from "@parcours/geodata-model";
+import type { EmpriseFeuille, FormatFeuilleCarte, LigneImage, Orientation, Papier } from "@parcours/geodata-model";
 import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
@@ -203,7 +203,7 @@ export interface DemandeFeuille {
   format: FormatFeuilleCarte; papier: Papier; orientation: Orientation; echelle: number; langue: "fr" | "en"; vue: EmpriseFeuille;
   indicateurs: Record<string, string>; codes: Record<string, readonly string[]>; etiquettes: boolean; colorgram: boolean;
 }
-export interface FeuilleRecue { contenu: string; nomFichier: string; mediaType: string; echelle: number; largeurMm: number; hauteurMm: number; ecart: number }
+export interface FeuilleRecue { contenu: string; nomFichier: string; mediaType: string; echelle: number; largeurMm: number; hauteurMm: number; ecart: number; lignesImages: LigneImage[] }
 export type VerdictFeuille = ExportRecu & { feuille: FeuilleRecue | null };
 
 export interface CategorieRecue { readonly id: string; readonly libelle: string; readonly ordre: number; readonly themes: readonly string[] }
