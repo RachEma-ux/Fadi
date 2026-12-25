@@ -34,9 +34,9 @@ export async function archiverFichierReference(f: File, format: FormatReference 
 }
 
 /** Relit les octets rangés (lecture par le compte qui les a rangés). */
-export async function lireFichierReference(id: string): Promise<ArrayBuffer> {
+export async function lireFichierReference(id: string, signal?: AbortSignal): Promise<ArrayBuffer> {
   const adresse = `${ADRESSE_REFERENCES}/${encodeURIComponent(id)}`;
-  const r = await requeteReference(adresse);
+  const r = await requeteReference(adresse, signal ? { signal } : undefined);
   if (!r.ok) throw erreurDe(r.status);
   return r.arrayBuffer();
 }

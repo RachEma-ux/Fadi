@@ -228,6 +228,42 @@ check("Annuler la rend", true);
   page.off("request", surRequete);
 }
 
+// B20 (G1-008) : à l'ouverture d'une Planche portant six références, au plus deux fichiers sont relus à la fois ;
+// quitter la Planche annule les relectures en cours et aucune autre ne part.
+{
+  const m = await modele();
+  const [base] = Object.values(m.annotations.references).filter((x) => x.format === "obj");
+  const MOTIF = /\/sandbox\/references\/sbxref_00000000-0000-4000-8000-00000000091\d/;
+  const fiches = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`u91${i}`, { ...base, id: `u91${i}`, nom: `releve-${i}.obj`,
+    fichier: { id: `sbxref_00000000-0000-4000-8000-00000000091${i}`, empreinte: `${"abcdef"[i]}`.repeat(64), taille: 5000 + i } }]));
+  const tenues = [];
+  let enVol = 0;
+  let pic = 0;
+  const annulees = [];
+  await page.route(MOTIF, (route) => { tenues.push(route); enVol += 1; pic = Math.max(pic, enVol); });
+  const surEchec = (q) => { if (MOTIF.test(q.url())) { annulees.push(q.url()); enVol -= 1; } };
+  page.on("requestfailed", surEchec);
+  const doc = { ...m, annotations: { ...m.annotations, references: fiches } };
+  const pose = await page.context().request.put(`${BASE}/sandbox/planches/recette-relectures-bornees`, { data: { nom: "Recette relectures bornées", modele: doc, versionBase: 0, operations: [] } });
+  check("B20 : Planche à six références posée", pose.status() === 200, `${pose.status()} ${await pose.text()}`);
+  const ouvrir = async (id) => {
+    await page.locator("[data-planche-menu-ouvrir]").click();
+    await page.locator("[data-planche-menu-item='ouvrir']").click();
+    await page.locator(`[data-planche-ouvrir-compte='${id}']`).or(page.locator(`[data-planche-ouvrir='${id}']`)).first().click();
+  };
+  await ouvrir("recette-relectures-bornees");
+  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.references ?? {}).length === 6);
+  await page.waitForTimeout(1500);
+  check("B20 : à l'ouverture, deux relectures à la fois au plus (six références)", tenues.length === 2 && pic === 2, `parties ${tenues.length}, pic ${pic}`);
+  await ouvrir("recette-compat-formats");
+  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.references ?? {}).length === 3);
+  await page.waitForTimeout(1500);
+  check("B20 : quitter la Planche annule les relectures en cours ; aucune autre ne part", annulees.length === 2 && tenues.length === 2, `annulées ${annulees.length}, parties ${tenues.length}`);
+  page.off("requestfailed", surEchec);
+  await page.unroute(MOTIF);
+  for (const r of tenues) await r.abort().catch(() => {});
+}
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {
