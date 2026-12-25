@@ -10,9 +10,6 @@ sh "$(dirname "$0")/backup.sh" "$HOST" "$USER" "$SRC" "$DIR"
 FILE="$(ls "$DIR"/fadi-*.dump | head -1)"
 psql -h "$HOST" -U "$USER" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$DST\";" -c "CREATE DATABASE \"$DST\";"
 sh "$(dirname "$0")/restore.sh" "$HOST" "$USER" "$DST" "$FILE"
-# D-7 : la restauration (--no-owner --no-privileges) ne reprend ni propriétaires ni droits ; le schéma idempotent les
-# rétablit (propriété fadi_owner, droits de fadi_app / fadi_retention / fadi_backup), comme au démarrage de l'API.
-psql -h "$HOST" -U "$USER" -d "$DST" -v ON_ERROR_STOP=1 -q -f "$(dirname "$0")/../apps/api/src/db/init.sql" > /dev/null
 TABLES="users projects project_steps atelier_niveaux atelier_objets atelier_relations atelier_definitions atelier_calques atelier_groupes atelier_references atelier_problemes atelier_site atelier_commands atelier_outbox atelier_versions atelier_variants atelier_publications atelier_locks volumes parcels programme_cases programme_repartitions project_members project_comments produced_documents step_files drawing_exports studio_studies studio_variants studio_revisions studio_comments studio_observations studio_observation_events studio_study_steps studio_publications studio_publication_events studio_tool_preferences studio_requirement_sets studio_requirement_checks studio_quantity_adjustments auth.user_recovery_codes project_support_grants auth.invitations auth.account_tokens admin.audit_log admin.mail_outbox"
 for t in $TABLES; do
   a="$(psql -h "$HOST" -U "$USER" -d "$SRC" -tAc "SELECT count(*) FROM $t")"
@@ -50,6 +47,12 @@ a="$(psql -h "$HOST" -U "$USER" -d "$SRC" -tAc "$PRIV")"
 b="$(psql -h "$HOST" -U "$USER" -d "$DST" -tAc "$PRIV")"
 if [ "$a" != "$b" ]; then echo "❌ droits D-7 différents après restauration"; exit 1; fi
 echo "✓ D-7 : propriétaires et droits des rôles fadi_* identiques après restauration"
+# Lecture réelle sous fadi_app, puis essai contraire : le contrôle de `restore.sh` doit refuser une base dont il a perdu les droits.
+psql -h "$HOST" -U "$USER" -d "$DST" -v ON_ERROR_STOP=1 -qtA -c "SET ROLE fadi_app; SELECT count(*) FROM projects; SELECT count(*) FROM auth.invitations" > /dev/null
+psql -h "$HOST" -U "$USER" -d "$DST" -v ON_ERROR_STOP=1 -q -c "REVOKE SELECT ON public.projects FROM fadi_app"
+if sh "$(dirname "$0")/restore.sh" --controler-droits "$HOST" "$USER" "$DST" > /dev/null 2>&1; then echo "❌ droits perdus non vus après restauration"; exit 1; fi
+psql -h "$HOST" -U "$USER" -d "$DST" -v ON_ERROR_STOP=1 -q -c "GRANT SELECT ON public.projects TO fadi_app"
+sh "$(dirname "$0")/restore.sh" --controler-droits "$HOST" "$USER" "$DST"
 # Comparaison ligne à ligne de chaque projet Studio (outil R.1-03) quand Node est disponible.
 if command -v node > /dev/null 2>&1 && [ -f "$(dirname "$0")/validation/studio-compare-restore.mjs" ]; then
   PORT_PG="${PGPORT:-5432}"
