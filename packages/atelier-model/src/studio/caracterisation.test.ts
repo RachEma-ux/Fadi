@@ -336,6 +336,8 @@ const AJOUTS = {
   ]),
   types: new Set(["angular-dimension", "text", "wall", "opening", "scene", "appearance", "non-native", "spline", "hachure", "symbole", "source", "ladder", "face-dimension", "column", "beam", "slab", "occurrence"]),
   exports: new Set([
+    // Version du calcul des documents dérivés (PLA-064, CPT-086, `documents/version-calcul.ts`) : sans effet sur le modèle.
+    "VERSION_INITIALE", "VERSION_CALCUL_DESSINS", "VERSION_CALCUL_IFC", "entreesVersionnees",
     // Accord des noms comptés dans les textes d'interface (`accord.test.ts`), sans effet sur le modèle.
     "accord",
     // Dérivation en copie indépendante (TR-EX-013 / TR-INV-003) et tolérance contractuelle des gestes (TR-IF-002), P-12.
