@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { MAX_SEGMENTS_APPEL, ajouterCourbeControlee, ajouterRectangle, ajouterSegment, appliquer, composer, contexte, creerExecutantExtension, jugerImportPaquet, modeleVide, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Matrice4, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { MAX_SEGMENTS_APPEL, ajouterCourbeControlee, ajouterRectangle, ajouterSegment, appliquer, composer, contexte, creerExecutantExtension, jugerImportPaquet, modeleVide, modifierAnnotations, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Matrice4, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/echanges-dxf/";
@@ -576,6 +576,21 @@ describe("extension « Échanges DXF » 1.1 — textes, cotes et hachures", () =
     await p.commande("exporter", { contenu: "modele", unite: "4", calques: true, arcs: true, annotations: true, hauteur: 0.25, nom: "notes.dxf" });
     expect(p.textes().at(-1)).toBe("DXF écrit : 0 traits, 0 arcs et cercles, 1 textes, 1 cotes, 3 calques.");
     expect(types(p.etat.fichiers.at(-1)!.texte)).toEqual(expect.arrayContaining(["TEXT", "DIMENSION"]));
+  });
+
+  it("le texte saisi d'une cote sort tel quel, jamais remplacé par la valeur mesurée (X-101)", async () => {
+    const p = planche();
+    p.fichier(dxf(entete(4), entites(cote("COTES", 0, [0, 0], [4000, 0], [0, -500]), cote("COTES", 0, [0, 0], [3000, 0], [0, -900]))));
+    await p.commande("importer", ANNOT);
+    const [id] = Object.values(p.etat.modele.annotations!.cotes).filter((c) => c.genre === "lineaire" && c.b.x - c.a.x === 4).map((c) => c.id);
+    p.etat.modele = modifierAnnotations(p.etat.modele, (an) => { an.cotes[id!] = { ...an.cotes[id!]!, texteForce: "4,00 à vérifier" }; }).modele;
+    await p.commande("exporter", { contenu: "modele", unite: "4", calques: true, arcs: true, annotations: true, hauteur: 0.25, nom: "force.dxf" });
+    const v = paires(p.etat.fichiers.at(-1)!.texte), textes = (type: string) => v.flatMap(([c, x], i) => (c === 0 && x === type ? [v.slice(i + 1).find(([d]) => d === 1)![1]] : []));
+    const ecrit = "4,00 \\U+00E0 v\\U+00E9rifier";
+    expect(textes("DIMENSION").sort()).toEqual(["", ecrit]);
+    expect(textes("TEXT")).toContain(ecrit);
+    expect(textes("TEXT").filter((x) => /^4/.test(x as string))).toEqual([ecrit]);
+    expect(textes("TEXT").some((x) => /^3/.test(x as string))).toBe(true);
   });
 
   it("exporte textes (calque TEXTES) et cotes (calque COTES, bloc de cote) relus à l'import", async () => {

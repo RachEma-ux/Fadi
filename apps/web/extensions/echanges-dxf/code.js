@@ -993,7 +993,8 @@ planche.sur("commande.exporter", async (d) => {
       };
       const [d1, d2] = [pied(a), pied(b)];
       const valeur = Math.abs((b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1]) * k;
-      const texte = await planche.unites.formater(valeur, "longueur");
+      // Un texte saisi par l'utilisateur remplace la valeur mesurée, dans le bloc comme dans la cote (code 1).
+      const texte = c.texteForce || (await planche.unites.formater(valeur, "longueur"));
       const z = nombre(pos[2]);
       const L = (p, q) => ["0", "LINE", "8", "COTES", "10", nombre(p[0]), "20", nombre(p[1]), "30", z, "11", nombre(q[0]), "21", nombre(q[1]), "31", z];
       const tic = (p) => [p[0] + (u[0] + nrm[0]) * h * 0.35, p[1] + (u[1] + nrm[1]) * h * 0.35];
@@ -1012,7 +1013,7 @@ planche.sur("commande.exporter", async (d) => {
           ["0", "TEXT", "8", "COTES", "10", nombre(mi[0]), "20", nombre(mi[1]), "30", z, "40", nombre(h), "1", texteDxf(texte), "50", nombre(angle), "72", "1", "11", nombre(mi[0]), "21", nombre(mi[1]), "31", z],
         ],
       });
-      entites.push(["0", "DIMENSION", "8", "COTES", "2", nomBloc, "10", nombre(d2[0]), "20", nombre(d2[1]), "30", z, "11", nombre(mi[0]), "21", nombre(mi[1]), "31", z, "70", c.direction === "alignee" || c.direction === "horizontale" ? "1" : "0", "1", "", "13", nombre(a[0]), "23", nombre(a[1]), "33", nombre(a[2]), "14", nombre(b[0]), "24", nombre(b[1]), "34", nombre(b[2]), "50", nombre(c.direction === "alignee" || c.direction === "horizontale" ? 0 : angle)]);
+      entites.push(["0", "DIMENSION", "8", "COTES", "2", nomBloc, "10", nombre(d2[0]), "20", nombre(d2[1]), "30", z, "11", nombre(mi[0]), "21", nombre(mi[1]), "31", z, "70", c.direction === "alignee" || c.direction === "horizontale" ? "1" : "0", "1", c.texteForce ? texteDxf(c.texteForce) : "", "13", nombre(a[0]), "23", nombre(a[1]), "33", nombre(a[2]), "14", nombre(b[0]), "24", nombre(b[1]), "34", nombre(b[2]), "50", nombre(c.direction === "alignee" || c.direction === "horizontale" ? 0 : angle)]);
       cotesEcrites++;
     }
   }

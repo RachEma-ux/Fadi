@@ -405,7 +405,7 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     l'une et l'autre acceptent une balise existante en dernier argument : la balise cachée, l'annotation l'est aussi ;
     `planche.modele.lire()` dit `dans`, l'objet ouvert en édition (`null` à la racine) ;
     `planche.objets.verrouiller(ids, verrou)` verrouille ou déverrouille des groupes et composants du contexte ;
-    `planche.annotations.lire()` rend les cotes linéaires et les textes avec repère, `planche.annotations.effacer(ids)`
+    `planche.annotations.lire()` rend les cotes linéaires (avec `texteForce` si l'utilisateur a saisi un texte) et les textes avec repère, `planche.annotations.effacer(ids)`
     en efface (un identifiant inconnu : rien n'est effacé). Les écritures passent par l'opération ouverte ou automatique, en un seul pas d'annulation (permission `modele.modifier`).
   - *Protocole 1.4 — surfaces réglementaires* (cas 3 du catalogue des extensions, lot 3 ; n'ajoute que des fonctions).
     **Opérations planes**, par le moteur booléen de la Planche (manifold-3d, chargé à la première demande, jamais à
