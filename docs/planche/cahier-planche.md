@@ -632,7 +632,8 @@ faces lisses sur la face de base (25 faces). CA-PPT-9 : Alt puis ← et `1` sur 
 | Alt | Repère Objet ↔ Monde, pour un seul groupe ou composant | bascule | choix Fadi (PL1-183) |
 
 - **Repère** (PL1-183) : pour un seul groupe ou composant, la boîte, les poignées et la mesure tapée suivent ses axes propres ;
-  « Objet » revient à chaque nouvelle sélection. Plusieurs objets ou une pièce de profilé : boîte du modèle.
+  « Objet » revient à chaque nouvelle sélection. Plusieurs objets ou une pièce de profilé : boîte du modèle, ou celle du groupe
+  ouvert, dont les axes portent l'échelle (repère « Groupe »).
 
 - Après : retour à « Cliquez sur une poignée… », sélection et poignées gardées. Échap au repos avec sélection : vide la
   sélection. obs. Composant à contour rouge verrouillé dans l'outil : instr.

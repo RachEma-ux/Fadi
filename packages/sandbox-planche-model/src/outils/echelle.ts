@@ -11,11 +11,12 @@
  *
  * PL1-183 : la boîte, les poignées et la mesure tapée suivent un cadre d'axes. Pour un seul groupe ou composant, ce sont
  * ses axes propres (repère « Objet », rendu à chaque nouvelle sélection) ; Alt frappé seul passe au repère « Monde » et
- * retour. Plusieurs objets, de la géométrie libre ou une pièce de profilé gardent la boîte du modèle.
+ * retour. Plusieurs objets, de la géométrie libre ou une pièce de profilé gardent la boîte du modèle, ou celle du groupe
+ * ouvert : ses axes sont ceux où l'échelle s'applique.
  */
 import { operationRejouable, pivotRelatif } from "../operations-rejouables.js";
 import { mettreAEchelleDynamique, phraseAvis } from "../echelle-dynamique.js";
-import { ERREUR_AXES_OBJET, type Id, type Matrice4, IDENTITE, appliquer as placer, contexte, inverserMatrice } from "../geometrie-libre.js";
+import { ERREUR_AXES_OBJET, type Id, type Matrice4, IDENTITE, appliquer as placer, contexte, inverserMatrice, matriceChemin } from "../geometrie-libre.js";
 import { type Inference, RANG_POINTS, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type Vec3, EPS, TOL, add, dist, dot, len, normalize, scale, sub, v3 } from "../vecteur.js";
@@ -28,6 +29,7 @@ import {
 } from "./commun-formes.js";
 import {
   type Boite,
+  axesDe,
   axesObjet,
   boiteDe,
   centreSelectionRejouable,
@@ -43,7 +45,7 @@ import {
   viseeElement,
 } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, ModificateurSeul, Rayon, Touche, Transition, VueOutil } from "./machine.js";
-import { idsDuClic, optionsDans } from "./selection.js";
+import { cheminContexte, idsDuClic, optionsDans } from "./selection.js";
 
 export const ID_ECHELLE = "echelle";
 type Axe = "x" | "y" | "z";
@@ -156,7 +158,8 @@ interface Cadre {
 }
 const MONDE: Cadre = { F: IDENTITE, I: IDENTITE };
 function cadreDe(e: EtatEchelle, ctx: ContexteOutil, ids: readonly Id[] = cibles(e, ctx)): Cadre {
-  const axes = repereDe(e, ids, ctx) === "objet" ? axesObjet(ctx, ids) : null;
+  // Hors repère « Objet », dans un groupe ouvert : ses axes, ceux où l'échelle s'applique ; un groupe droit garde la boîte du modèle.
+  const axes = repereDe(e, ids, ctx) === "objet" ? axesObjet(ctx, ids) : ctx.dans !== undefined ? axesDe(matriceChemin(ctx.modele, cheminContexte(ctx))) : null;
   const F = axes && matriceAxes(axes), I = F && inverserMatrice(F);
   return F && I ? { F, I } : MONDE;
 }
@@ -164,7 +167,7 @@ function cadreDe(e: EtatEchelle, ctx: ContexteOutil, ids: readonly Id[] = cibles
 function boiteCourante(e: EtatEchelle, ctx: ContexteOutil): Boite | null {
   if (e.boite) return e.boite;
   const { I } = cadreDe(e, ctx);
-  return boiteDe(pointsDe(ctx.modele, cibles(e, ctx)).map((p) => placer(I, p)));
+  return boiteDe(pointsDe(ctx.modele, cibles(e, ctx), cheminContexte(ctx)).map((p) => placer(I, p)));
 }
 
 /** Poignée la plus proche du rayon, dans une tolérance double de celle d'accrochage. */
@@ -307,7 +310,7 @@ function appliquer(e: EtatEchelle, ctx: ContexteOutil, params: ParamsEchelle, te
   }
 }
 
-const TEXTES_REPERE: Readonly<Record<RepereEchelle, string>> = { objet: "Repère : objet.", monde: "Repère : monde.", piece: "Repère : pièce." };
+const TEXTES_REPERE: Readonly<Record<RepereEchelle | "groupe", string>> = { objet: "Repère : objet.", monde: "Repère : monde.", groupe: "Repère : groupe ouvert.", piece: "Repère : pièce." };
 
 /** Change le repère de l'objet choisi ; une poignée tenue est lâchée, puisque la boîte change. */
 function changerRepere(e: EtatEchelle, repere: RepereEchelle, ctx: ContexteOutil): Transition<EtatEchelle> {
@@ -422,13 +425,15 @@ export const machineEchelle: MachineOutil<EtatEchelle> = {
       valeur = uniforme(etat) ? f.x.toFixed(2).replace(".", ctx.separateurDecimal) : AXES.filter((a) => (etat.poignee as Poignee).axes.includes(a)).map((a) => f[a].toFixed(2).replace(".", ctx.separateurDecimal)).join(ctx.separateurDecimal === "," ? " ; " : ", ");
     }
     const m = etat.etape === 2 ? mesures(libelleMesuresDe(ID_ECHELLE, indice), valeur, contexteSaisie("echelle", ctx)) : null;
-    const ids = cibles(etat, ctx), repere = repereDe(etat, ids, ctx), objetPossible = objetSeul(ids, ctx) !== null;
+    const ids = cibles(etat, ctx), applique = repereDe(etat, ids, ctx), general = ctx.dans === undefined ? "monde" : "groupe";
+    const repere = applique === "monde" ? general : applique, objetPossible = objetSeul(ids, ctx) !== null;
     // La consigne dit le repère réel ; elle se tait quand Alt n'a rien à basculer.
     const consigne = consigneDe(ID_ECHELLE, indice).replace(" | Alt = Repère : objet.", objetPossible ? ` | Alt = ${TEXTES_REPERE[repere]}` : "");
     const v = vueModif({ consigne, mesures: m, apercu: { lignes, faces: [] }, ctx, erreur: etat.erreur, inference: etat.etape === 2 ? etat.inference : null });
-    return { ...v, ...(objetPossible ? { bascule: { active: repere !== "objet", texte: TEXTES_REPERE[repere] } } : {}), options: [{ id: "repere", valeur: repere, valeurs: [{ id: "objet", disponible: objetPossible, raccourci: "Alt" }, { id: "monde", disponible: true, raccourci: "Alt" }, { id: "piece", disponible: true }] }] };
+    return { ...v, ...(objetPossible ? { bascule: { active: repere !== "objet", texte: TEXTES_REPERE[repere] } } : {}), options: [{ id: "repere", valeur: repere, valeurs: [{ id: "objet", disponible: objetPossible, raccourci: "Alt" }, { id: general, disponible: true, raccourci: "Alt" }, { id: "piece", disponible: true }] }] };
   },
   configurer(etat, option, valeur, ctx): Transition<EtatEchelle> {
+    if (option === "repere" && valeur === "groupe") return changerRepere(etat, "monde", ctx);
     if (option === "repere" && (valeur === "objet" || valeur === "monde" || valeur === "piece")) return changerRepere(etat, valeur, ctx);
     return { etat };
   },

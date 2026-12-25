@@ -1,11 +1,11 @@
 /** PL1-183 : l'Échelle suit les axes propres d'un groupe ou d'un composant tourné, retourné ou déjà étiré. */
 import { describe, expect, it } from "vitest";
-import { type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer, copier, echelle, grouper, miroir, rotation, transformer, translation } from "../geometrie-libre.js";
+import { type Id, type Matrice4, type Modele, ERREUR_AXES_OBJET, IDENTITE, appliquer, composer, copier, echelle, grouper, miroir, rotation, transformer, translation } from "../geometrie-libre.js";
 import { lireGesteScript, rejouerGesteScript } from "../rejouer-geste-script.js";
 import { type Vec3, dist, dot, normalize, sub, v3 } from "../vecteur.js";
 import { machineEchelle } from "./echelle.js";
 import { boite, clicVers, partie, saisie, survolVers, toutSelectionner } from "./essais-modification.js";
-import { ERREUR_AXES_OBJET } from "../geometrie-libre.js";
+import type { ContexteOutil, EvenementOutil } from "./machine.js";
 import { horsTout } from "./mesure-survol.js";
 
 const Z = v3(0, 0, 1), DEPUIS = v3(1, 1, 1);
@@ -134,5 +134,43 @@ describe("Échelle sur les axes de l'objet (PL1-183)", () => {
     if (!fait.ok) throw new Error("rejeu refusé");
     attendre(fait.resultat.modele, b, [6, 3, 2]);
     expect(dist(coin(fait.resultat.modele, b, 0, 1, 1), coin(q, b, 0, 1, 1))).toBeLessThan(1e-9);
+  });
+});
+
+describe("Échelle dans un groupe ouvert et tourné (PL1-183)", () => {
+  // Groupe tourné de 30° et étiré : 6 × 3 × 2 dans ses axes.
+  const ouvert = () => {
+    const { m, id } = objet(composer(tourne(30), echelle(v3(0, 0, 0), v3(1.5, 1, 1)))), contenu = m.definitions[m.racine.occurrences[id]!.definition]!.contenu;
+    return { m, id, ids: [...Object.keys(contenu.aretes), ...Object.keys(contenu.faces)] };
+  };
+  const jouer = (ctx: ContexteOutil, evs: readonly EvenementOutil[]) => {
+    let etat = machineEchelle.initial(), modele = ctx.modele;
+    for (const ev of evs) {
+      const t = machineEchelle.traiter(etat, ev, { ...ctx, modele });
+      etat = t.etat;
+      modele = t.modele ?? modele;
+    }
+    return { etat, modele };
+  };
+
+  it("la boîte suit les axes du groupe et « 9m » agit sur l'axe montré, en longueur vraie", () => {
+    const { m, id, ids } = ouvert(), ctx: ContexteOutil = { modele: m, selection: ids, separateurDecimal: ".", dans: id, chemin: [id] };
+    const v = machineEchelle.vue(machineEchelle.initial(), ctx);
+    for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) expect(v.apercu.lignes.flat().some((q) => dist(q, coin(m, id, i, j, k)) < 1e-9)).toBe(true);
+    // Une autre copie du composant, aux mêmes identifiants, n'agrandit pas la boîte.
+    const deux = copier(m, [id], v3(50, 0, 0), { copies: 1 }).modele;
+    expect(machineEchelle.vue(machineEchelle.initial(), { ...ctx, modele: deux }).apercu.lignes).toEqual(v.apercu.lignes);
+    expect(v.options?.[0]).toMatchObject({ valeur: "groupe", valeurs: [{ id: "objet", disponible: false }, { id: "groupe" }, { id: "piece" }] });
+    const r = jouer(ctx, [clicVers(faceX(m, id), visee(m, id)), saisie("9m")]);
+    attendre(r.modele, id, [9, 3, 2]);
+    // L'origine du groupe et la face opposée ne bougent pas.
+    expect(matrice(r.modele, id)).toEqual(matrice(m, id));
+    expect(horsTout(r.modele, [id], "objet")!.coins[0]).toEqual(horsTout(m, [id], "objet")!.coins[0]);
+  });
+
+  it("au curseur, la poignée suit l'axe du groupe", () => {
+    const { m, id, ids } = ouvert(), ctx: ContexteOutil = { modele: m, selection: ids, separateurDecimal: ".", dans: id, chemin: [id] };
+    const f = faceX(m, id), u = normalize(sub(coin(m, id, 1, 0, 0), coin(m, id, 0, 0, 0))), but = v3(f.x + 3 * u.x, f.y + 3 * u.y, f.z);
+    attendre(jouer(ctx, [clicVers(f, visee(m, id)), clicVers(but, Z)]).modele, id, [9, 3, 2]);
   });
 });

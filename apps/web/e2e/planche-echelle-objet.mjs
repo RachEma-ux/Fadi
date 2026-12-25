@@ -3,7 +3,8 @@
  * - un composant tourné de 30°, puis sa copie tournée autrement et en miroir : la mesure tapée agit sur l'axe montré, les
  *   deux autres côtés et les angles droits restent, l'autre copie ne bouge pas ;
  * - Alt passe au repère Monde, la consigne, le bouton et les options le disent ; l'objet suivant retrouve « Objet » ;
- * - deux objets choisis gardent la boîte du modèle, « Objet » est grisé ; aucune erreur JavaScript.
+ * - deux objets choisis gardent la boîte du modèle, « Objet » est grisé ; dans un groupe tourné ouvert, la boîte est la
+ *   sienne ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-echelle-objet LARGEUR=1280 LANGUE=fr-CH node apps/web/e2e/planche-echelle-objet.mjs
  */
@@ -126,6 +127,21 @@ await page.waitForFunction((x) => !document.querySelector(".planche-consigne")?.
 const grise = await page.locator("[data-planche-options] button").filter({ hasText: new RegExp(`^${EN ? "Object" : "Objet"}$`) }).first().isDisabled();
 check("deux objets : boîte du modèle, « Objet » grisé", grise && (await presse(EN ? "World" : "Monde")));
 await photo("4-deux-objets");
+
+// Groupe tourné ouvert : la boîte de ses faces suit ses axes, la mesure aussi.
+await page.keyboard.press("Escape");
+await page.keyboard.press("Space");
+const dedans = await ecran(droite, [2, 1.5, 2]);
+await page.mouse.dblclick(dedans.x, dedans.y);
+await page.waitForFunction((id) => window.fadiPlanche.dans() === id, droite);
+await page.keyboard.press("Control+a");
+await page.keyboard.press("s");
+await page.waitForFunction(() => window.fadiPlanche.outil() === "echelle");
+check("groupe ouvert : la boîte est celle du groupe", await presse(EN ? "Group" : "Groupe"));
+const y = () => page.evaluate((i) => { const m = window.fadiPlanche.modele(), l = Object.values(m.definitions[m.racine.occurrences[i].definition].contenu.sommets).map((s) => s.position); return ["x", "y", "z"].map((k) => Number((Math.max(...l.map((p) => p[k])) - Math.min(...l.map((p) => p[k]))).toFixed(6))); }, droite);
+await photo("5-groupe-ouvert");
+await dimension(droite, [2, 0, 1], "2m");
+check("dans le groupe ouvert, 2 m sur le côté montré : seul ce côté change", JSON.stringify(await y()) === "[4,2,2]", JSON.stringify(await y()));
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
