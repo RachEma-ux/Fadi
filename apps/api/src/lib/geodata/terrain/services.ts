@@ -497,9 +497,13 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
  * demandés. Un fond mondial lu à la demande ou un jeu étiqueté (synthétique, démonstration) ne prouve jamais rien.
  */
 export async function reliefProbant(ex: Executeur, geo: string, usages: readonly (keyof DroitsVersion)[]): Promise<SourceTerrain | null> {
-  const ids = new Set((await ex.query<{ id: string }>("SELECT terrain_version_id AS id FROM geodata_terrain_couvertures WHERE ST_Intersects(geom, ST_SetSRID(ST_GeomFromGeoJSON($1), 4326))", [geo])).rows.map((r) => r.id));
-  const probantes = (await sourcesPubliees(ex, "MNT")).filter((s) => ids.has(s.id) && !s.distant && s.etiquette === null && usages.every((u) => s.droits[u] === "autorise"));
-  return ordonnerSourcesTerrain(probantes, "MNT")[0] ?? null;
+  // Une surface commune est exigée : deux dalles voisines partagent un bord sans se recouvrir. Un relief qui couvre toute la zone passe devant.
+  const { rows } = await ex.query<{ id: string; entier: boolean }>(`SELECT c.terrain_version_id AS id, ST_Covers(c.geom, z.g) AS entier
+    FROM geodata_terrain_couvertures c, (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS g) z WHERE c.geom && z.g AND ST_Relate(c.geom, z.g, 'T********')`, [geo]);
+  const entier = new Map(rows.map((r) => [r.id, r.entier]));
+  const probantes = ordonnerSourcesTerrain((await sourcesPubliees(ex, "MNT"))
+    .filter((s) => entier.has(s.id) && !s.distant && s.etiquette === null && usages.every((u) => s.droits[u] === "autorise")), "MNT");
+  return probantes.find((s) => entier.get(s.id)) ?? probantes[0] ?? null;
 }
 
 /** Grille lue par les statistiques : l'altitude par défaut, ou la pente calculée au traitement (NoData propre au dérivé). */
