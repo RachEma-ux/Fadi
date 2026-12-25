@@ -59,7 +59,7 @@ export interface SitePriveRecu extends SitePrive { id: string; actif: boolean; r
 /** Place d'un site par rapport aux zones d'étude de l'espace : une information, jamais un refus. */
 export type PlaceSiteRecue =
   | { etat: "sans-zone" } | { etat: "dedans"; zone: { id: string; nom: string } }
-  | { etat: "partiel"; zone: { id: string; nom: string }; partHors: number } | { etat: "hors"; zone: { id: string; nom: string }; distanceM: number };
+  | { etat: "partiel"; zone: { id: string; nom: string }; partHors: number; autresZones: boolean } | { etat: "hors"; zone: { id: string; nom: string }; distanceM: number };
 /** Corps envoyé pour un site : la géométrie retenue seulement, jamais un fichier. */
 export type CorpsSitePrive = Pick<SitePrive, "nom" | "origine" | "geometrie" | "perimetres">;
 

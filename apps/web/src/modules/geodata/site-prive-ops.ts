@@ -149,5 +149,5 @@ export function phrasePlaceSite(p: PlaceSiteRecue): string {
   if (p.etat === "dedans") return `Dans la zone « ${p.zone.nom} ».`;
   if (p.etat === "hors") return `Hors de vos zones d'étude ; la plus proche est « ${p.zone.nom} », à ${p.distanceM < 1 ? "moins de 1 m" : libelleDistance(p.distanceM)}.`;
   const part = p.partHors * 100;
-  return `En partie hors de la zone « ${p.zone.nom} » : ${part < 1 ? "moins de 1" : part > 99 ? "plus de 99" : formatNombre(part, 0)} % de sa surface en dehors.`;
+  return `En partie hors de la zone « ${p.zone.nom} » : ${part < 1 ? "moins de 1" : part > 99 ? "plus de 99" : formatNombre(part, 0)} % de sa surface en dehors${p.autresZones ? ", mais dans vos autres zones" : ""}.`;
 }

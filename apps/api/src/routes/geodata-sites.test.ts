@@ -95,5 +95,9 @@ describe("GeoData — sites privés (SU-3)", () => {
     expect(p[hors]!.distanceM).toBeCloseTo(1113.2, 0);
     // Un bord commun ne met pas le site dans la zone.
     expect(p[contigu]).toMatchObject({ etat: "hors", distanceM: 0 });
+    expect(p[partiel]).toMatchObject({ autresZones: false });
+    // Deux zones voisines couvrent ensemble le site : la part hors de la zone nommée est dans l'autre.
+    await zone(a, "Voisine", 0.01, 0.0105);
+    expect((await places())[partiel]).toMatchObject({ etat: "partiel", zone: { nom: "Voisine" }, autresZones: true });
   });
 });

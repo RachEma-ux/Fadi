@@ -32,8 +32,18 @@ const aireSignee = (p: readonly Point2[]) => p.reduce((s, a, i) => { const b = p
 export const nombreStrates = (hauteurReliefM: number, epaisseurM: number): number =>
   Math.max(1, Math.ceil(hauteurReliefM / epaisseurM - 1e-9));
 
-/** Retire les sommets alignés avec leurs voisins (bords droits de la grille) ; la forme ne change pas. */
-function sansAlignes(points: readonly Point2[]): Point2[] {
+/** Sommets plus proches que cela : le même point, à l'arrondi du calcul près (0,1 µm de terrain). */
+const CONFONDUS_M = 1e-7;
+/**
+ * Retire les sommets confondus puis ceux alignés avec leurs voisins (bords droits de la grille) ; la forme ne change pas.
+ * L'ordre compte : sur un palier à la hauteur d'une strate, un coin peut porter deux sommets confondus. Chacun se verrait
+ * aligné avec l'autre, les deux partiraient, et le coin serait coupé.
+ */
+function sansAlignes(boucle: readonly Point2[]): Point2[] {
+  const loin = (a: Point2, b: Point2) => Math.hypot(b.x - a.x, b.y - a.y) > CONFONDUS_M;
+  const points: Point2[] = [];
+  for (const p of boucle) if (!points.length || loin(points[points.length - 1]!, p)) points.push(p);
+  while (points.length > 1 && !loin(points[points.length - 1]!, points[0]!)) points.pop();
   const n = points.length;
   return points.filter((p, i) => {
     const a = points[(i + n - 1) % n]!, b = points[(i + 1) % n]!;

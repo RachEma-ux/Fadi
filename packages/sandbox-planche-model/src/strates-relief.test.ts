@@ -34,6 +34,35 @@ describe("strates d'un relief (GWS-274)", () => {
     const selle = lire([[2, 0, 0], [0, 1, 0], [0, 0, 2]].map((l, i) => l.map((z, j) => ({ x: j, y: i, z }))), 1);
     expect(selle.strates[1]!.contours.every((c) => c.classe === "exterieure" && c.points.length >= 3)).toBe(true);
   });
+  it("terrains à paliers : chaque strate a la surface du terrain qui atteint sa base, mesurée triangle par triangle", () => {
+    // Tirage reproductible ; altitudes en nombres de 32 bits lues entre quatre points, comme celles d'un relief servi.
+    let graine = 65;
+    const hasard = () => { graine = (Math.imul(graine, 1664525) + 1013904223) >>> 0; return graine / 2 ** 32; };
+    const auDessus = (tri: readonly { x: number; y: number; z: number }[], base: number) => {
+      const garde = tri.flatMap((p, k) => {
+        const q = tri[(k + 1) % 3]!, dp = p.z - base, dq = q.z - base, t = dp / (dp - dq);
+        const coupe = { x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y) };
+        return [...(dp >= 0 ? [p] : []), ...((dp >= 0) !== (dq >= 0) ? [coupe] : [])];
+      });
+      return Math.abs(garde.reduce((s, a, i) => { const b = garde[(i + 1) % garde.length]!; return s + a.x * b.y - b.x * a.y; }, 0) / 2);
+    };
+    let controlees = 0;
+    for (const [palier, maille, epaisseur] of [[1, 10, 1], [0.5, 5, 0.5], [0.1, 5, 0.5], [1, 3, 1]] as const) for (let essai = 0; essai < 25; essai++) {
+      const n = 10, socle = 400 + Math.floor(hasard() * 100);
+      const source = Array.from({ length: n }, () => Array.from({ length: n }, () => Math.fround(socle + Math.floor((hasard() * 5) / palier) * palier)));
+      const lue = (x: number, y: number) => {
+        const u = Math.min(x / maille, n - 1.001), v = Math.min(y / maille, n - 1.001), i = Math.floor(v), j = Math.floor(u), a = u - j, b = v - i;
+        return source[i]![j]! * (1 - a) * (1 - b) + source[i]![j + 1]! * a * (1 - b) + source[i + 1]![j]! * (1 - a) * b + source[i + 1]![j + 1]! * a * b;
+      };
+      const g = grille(13, ((n - 1) * maille) / 12, lue, 0.3), r = lire(g, epaisseur);
+      const triangles = g.slice(1).flatMap((l, i) => l.slice(1).flatMap((_, j) => [[g[i]![j]!, g[i]![j + 1]!, g[i + 1]![j + 1]!], [g[i]![j]!, g[i + 1]![j + 1]!, g[i + 1]![j]!]]));
+      r.strates.forEach((s, k) => {
+        expect(aires(s.contours), `palier ${palier}, essai ${essai}, strate ${s.numero}`).toBeCloseTo(triangles.reduce((t, tri) => t + auDessus(tri, r.basM + k * epaisseur), 0), 4);
+        controlees++;
+      });
+    }
+    expect(controlees).toBeGreaterThan(400);
+  });
   it("le nord tourné ne change ni les surfaces ni l'emprise", () => {
     const z = (x: number, y: number) => x * 0.4 + y * 0.1;
     const droit = lire(grille(9, 2, z), 1), tourne = lire(grille(9, 2, z, 0.6), 1);

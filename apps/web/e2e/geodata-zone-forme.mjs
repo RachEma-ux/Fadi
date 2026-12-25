@@ -133,6 +133,13 @@ try {
       await place(hors).scrollIntoViewIfNeeded();
       await capture("sites-places");
 
+      // Une seconde zone couvre le reste du site à cheval : la phrase le dit.
+      const voisine = await page.request.post(base + "/geodata/api/zones", { headers: { origin: base }, data: { nature: "zone", nom: "Zone voisine", geometrie: carre(LON + 0.0028, LAT - 0.0005, 0.0011) } });
+      assert.equal(voisine.status(), 201, await voisine.text());
+      await page.reload();
+      await volet(page, "site-prive");
+      await place(partiel).filter({ hasText: en ? "outside, but in your other zones." : "en dehors, mais dans vos autres zones." }).waitFor();
+
       // 4. Lecture impossible : non évaluée, puis relue sur demande.
       let couper = true;
       await page.route("**/geodata/api/sites-zones", (route) => couper ? route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "calcul_en_cours", message: "Un autre calcul est en cours." }) }) : route.continue());
