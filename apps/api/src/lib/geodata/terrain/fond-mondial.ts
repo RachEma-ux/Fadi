@@ -135,10 +135,10 @@ export async function valeursDistantes(ex: Executeur, s: SourceTerrain, pts: rea
 
 // ——— Statistiques dans le polygone réel ———
 
-export async function statistiquesDistantes(ex: Executeur, s: SourceTerrain, anneaux: readonly (readonly (readonly [number, number])[])[]): Promise<{ statistiques: StatistiquesZone; aireCellule: number }> {
+export async function statistiquesDistantes(ex: Executeur, s: SourceTerrain, anneaux: readonly (readonly (readonly [number, number])[])[]): Promise<{ statistiques: StatistiquesZone; surfaceValideM2: number }> {
   const tous = anneaux.flat();
   const e: [number, number, number, number] = [Math.min(...tous.map((p) => p[0])), Math.min(...tous.map((p) => p[1])), Math.max(...tous.map((p) => p[0])), Math.max(...tous.map((p) => p[1]))];
-  let zone = 0, n = 0, somme = 0, somme2 = 0, min = Infinity, max = -Infinity, cellules = 0, aireCellule = 0;
+  let zone = 0, n = 0, somme = 0, somme2 = 0, min = Infinity, max = -Infinity, cellules = 0, surfaceValideM2 = 0;
   for (const d of dalles(s, e)) {
     const r = await surDalle(ex, s, d, async (t) => {
       const g = await georef(t, 0);
@@ -151,10 +151,12 @@ export async function statistiquesDistantes(ex: Executeur, s: SourceTerrain, ann
       const f = await lireFenetreTuilee(t, `${s.id}|${d ?? "-"}`, 0, c0, l0, c1, l1, LIMITES_FOND_MONDIAL.cellulesStatistiques);
       if (!f) return null;
       const ea = espacementMetrique((y0 + y1) / 2, Math.abs(g.rx), Math.abs(g.ry));
-      aireCellule = ea.pasX * ea.pasY;
       const pix = anneaux.map((a) => a.map(([x, y]) => [(x - g.ox) / g.rx - f.c0, (y - g.oy) / g.ry - f.l0] as [number, number]));
       // Une cellule appartient à la dalle qui la contient : la fenêtre ne dépasse jamais l'emprise de la dalle.
-      return statistiquesZone({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata }, pix);
+      const st = statistiquesZone({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata }, pix);
+      // Chaque dalle a son pas et sa latitude : la surface s'additionne dalle par dalle (X-219).
+      surfaceValideM2 += st.cellulesValides * ea.pasX * ea.pasY;
+      return st;
     });
     if (!r) continue;
     zone += r.cellulesZone;
@@ -165,9 +167,9 @@ export async function statistiquesDistantes(ex: Executeur, s: SourceTerrain, ann
     min = Math.min(min, r.min!);
     max = Math.max(max, r.max!);
   }
-  if (!n) return { statistiques: { cellulesZone: zone, cellulesValides: 0, min: null, max: null, moyenne: null, ecartType: null }, aireCellule };
+  if (!n) return { statistiques: { cellulesZone: zone, cellulesValides: 0, min: null, max: null, moyenne: null, ecartType: null }, surfaceValideM2 };
   const moyenne = somme / n;
-  return { statistiques: { cellulesZone: zone, cellulesValides: n, min, max, moyenne, ecartType: Math.sqrt(Math.max(0, somme2 / n - moyenne * moyenne)) }, aireCellule };
+  return { statistiques: { cellulesZone: zone, cellulesValides: n, min, max, moyenne, ecartType: Math.sqrt(Math.max(0, somme2 / n - moyenne * moyenne)) }, surfaceValideM2 };
 }
 
 // ——— Plage de la légende verrouillée ———

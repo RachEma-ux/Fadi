@@ -508,8 +508,7 @@ export async function statistiquesTerrain(ex: Executeur, stockage: StockageTerra
   if (s.distant) {
     // Fond mondial (TER-09) : grille native de chaque dalle, dans le polygone réel, budget de cellules lues à la demande.
     const r = await avecDelai(statistiquesDistantes(ex, s, anneauxNatifs), LIMITES_FOND_MONDIAL.delaiCalculMs).catch(versRefus);
-    const surfaceValide = r.statistiques.cellulesValides * r.aireCellule;
-    return { statistiques: r.statistiques, surfaceZoneM2: natif!.aire, surfaceValideM2: surfaceValide, couvertureValide: natif!.aire > 0 ? Math.min(1, surfaceValide / natif!.aire) : 0, source: metadonnees(s) };
+    return { statistiques: r.statistiques, surfaceZoneM2: natif!.aire, surfaceValideM2: r.surfaceValideM2, couvertureValide: natif!.aire > 0 ? Math.min(1, r.surfaceValideM2 / natif!.aire) : 0, source: metadonnees(s) };
   }
   if (!stockage || !s.altitude) throw new ServiceRefuse(503, "terrain_indisponible", "Aucun volume terrain configuré sur ce serveur.");
   const t = await ouvrir(stockage.chemin(s.altitude));
@@ -519,7 +518,9 @@ export async function statistiquesTerrain(ex: Executeur, stockage: StockageTerra
   const f = await lireFenetre(t, 0, Math.min(...tous.map((p) => p[0])), Math.min(...tous.map((p) => p[1])), Math.max(...tous.map((p) => p[0])), Math.max(...tous.map((p) => p[1])), LIMITES_SERVICES.cellulesStatistiques);
   const vide: StatistiquesZone = { cellulesZone: 0, cellulesValides: 0, min: null, max: null, moyenne: null, ecartType: null };
   const statistiques = f ? statistiquesZone({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata }, pix.map((a) => a.map(([c, l]) => [c - f.c0, l - f.l0] as [number, number]))) : vide;
-  const aireCellule = s.geographique ? (() => { const e = espacementMetrique((s.emprise[1] + s.emprise[3]) / 2, Math.abs(g.rx), Math.abs(g.ry)); return e.pasX * e.pasY; })() : Math.abs(g.rx * g.ry);
+  const latitudes = anneauxNatifs.flat().map((p) => p[1]);
+  // Aire d'une cellule à la latitude de la zone, jamais à celle du milieu de la source.
+  const aireCellule = s.geographique ? (() => { const e = espacementMetrique((Math.min(...latitudes) + Math.max(...latitudes)) / 2, Math.abs(g.rx), Math.abs(g.ry)); return e.pasX * e.pasY; })() : Math.abs(g.rx * g.ry);
   const surfaceValideM2 = statistiques.cellulesValides * aireCellule;
   return { statistiques, surfaceZoneM2: natif!.aire, surfaceValideM2, couvertureValide: natif!.aire > 0 ? Math.min(1, surfaceValideM2 / natif!.aire) : 0, source: metadonnees(s) };
 }
