@@ -30,11 +30,24 @@ function Sensibilite({ ui, cle, libelle }: { ui: EtatUi; cle: "sensibiliteZoom" 
   );
 }
 
-export function ReglagesNavigationPanneau({ ui }: { ui: EtatUi }) {
+/**
+ * Panneau « Navigation » de la Planche (visa du 25.12.2026) : la liste des gestes ne décrit que ceux que la vue de la
+ * Planche traite (molette, molette maintenue, Maj, deux doigts, pincement), chacun essayé par la recette. Au toucher
+ * (téléphone), le bloc des deux doigts vient en premier.
+ */
+export function ReglagesNavigationPanneau({ ui, toucherDabord = false }: { ui: EtatUi; toucherDabord?: boolean }) {
   const n = ui.navigation;
   const souris = n.peripherique === "souris";
+  const deuxDoigts = (
+    <fieldset data-nav-bloc-deux-doigts>
+      <legend>{toucherDabord ? "Deux doigts en 3D" : "Écran tactile, deux doigts en 3D"}</legend>
+      <label><input type="radio" name="nav-deux-doigts" checked={n.deuxDoigts === "pan"} onChange={() => maj(ui, { deuxDoigts: "pan" })} data-nav-deux-doigts="pan" /> Pincer et déplacer (panoramique)</label>
+      <label><input type="radio" name="nav-deux-doigts" checked={n.deuxDoigts === "orbite"} onChange={() => maj(ui, { deuxDoigts: "orbite" })} data-nav-deux-doigts="orbite" /> Pincer et tourner (orbite)</label>
+    </fieldset>
+  );
   return (
-    <div className="nav-reglages" data-nav-reglages>
+    <div className="nav-reglages" data-nav-reglages data-nav-ordre={toucherDabord ? "toucher" : "souris"}>
+      {toucherDabord && deuxDoigts}
       <fieldset>
         <legend>Périphérique</legend>
         <label><input type="radio" name="nav-peripherique" checked={souris} onChange={() => maj(ui, { peripherique: "souris" })} data-nav-peripherique="souris" /> Souris</label>
@@ -43,22 +56,17 @@ export function ReglagesNavigationPanneau({ ui }: { ui: EtatUi }) {
       <ul className="inspecteur-aide nav-gestes" data-nav-gestes>
         {souris ? (
           <>
-            <li>Molette : zoom vers le pointeur ; Maj + molette : panoramique (plan).</li>
-            <li>Molette maintenue : panoramique en plan, orbite en 3D ; Maj + molette maintenue : panoramique en 3D.</li>
-            <li>Espace + glisser : panoramique (plan) ; clic droit glissé : panoramique (3D).</li>
+            <li data-nav-geste="molette">Molette : zoom vers le pointeur.</li>
+            <li data-nav-geste="molette-maintenue">Molette maintenue : orbite ; Maj + molette maintenue : panoramique.</li>
           </>
         ) : (
           <>
-            <li>Deux doigts : panoramique en plan, orbite en 3D ; Maj + deux doigts : panoramique en 3D.</li>
-            <li>Pincement : zoom.</li>
+            <li data-nav-geste="deux-doigts">Deux doigts : orbite ; Maj + deux doigts : panoramique.</li>
+            <li data-nav-geste="pincement">Pincement : zoom.</li>
           </>
         )}
       </ul>
-      <fieldset>
-        <legend>Écran tactile, deux doigts en 3D</legend>
-        <label><input type="radio" name="nav-deux-doigts" checked={n.deuxDoigts === "pan"} onChange={() => maj(ui, { deuxDoigts: "pan" })} data-nav-deux-doigts="pan" /> Pincer et déplacer (panoramique)</label>
-        <label><input type="radio" name="nav-deux-doigts" checked={n.deuxDoigts === "orbite"} onChange={() => maj(ui, { deuxDoigts: "orbite" })} data-nav-deux-doigts="orbite" /> Pincer et tourner (orbite)</label>
-      </fieldset>
+      {!toucherDabord && deuxDoigts}
       <fieldset>
         <legend>Inverser</legend>
         <label><input type="checkbox" checked={n.inverserZoom} onChange={(e) => maj(ui, { inverserZoom: e.target.checked })} data-nav-inverser="zoom" /> Zoom</label>

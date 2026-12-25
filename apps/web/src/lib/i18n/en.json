@@ -23333,5 +23333,9 @@
   "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment.",
 "Unité lue dans le fichier": "Unit read from the file",
 "Issu d'un fichier STEP importé avant que Fadi lise son unité : contrôlez les dimensions. Si elles sont fausses, importez de nouveau le fichier. Si le fichier venait de l'Atelier, exportez d'abord de nouveau l'objet d'origine.": "From a STEP file imported before Fadi read its unit: check the dimensions. If they are wrong, import the file again. If the file came from the Atelier, export the original object again first.",
-"Solide importé de {0} (révision {1}). Dimensions lues : {2}. Contrôlez-les : l'unité est celle du fichier.": "Solid imported from {0} (revision {1}). Dimensions read: {2}. Check them: the unit is the one in the file."
+"Solide importé de {0} (révision {1}). Dimensions lues : {2}. Contrôlez-les : l'unité est celle du fichier.": "Solid imported from {0} (revision {1}). Dimensions read: {2}. Check them: the unit is the one in the file.",
+"Deux doigts en 3D": "Two fingers in 3D",
+"Molette : zoom vers le pointeur.": "Wheel: zoom towards the pointer.",
+"Molette maintenue : orbite ; Maj + molette maintenue : panoramique.": "Held wheel: orbit; Shift + held wheel: pan.",
+"Deux doigts : orbite ; Maj + deux doigts : panoramique.": "Two fingers: orbit; Shift + two fingers: pan."
 }
