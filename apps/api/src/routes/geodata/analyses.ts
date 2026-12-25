@@ -90,14 +90,43 @@ analysesRouter.post("/analyses/statistiques", async (req, res) => {
 /** Pièce rattachée à sa source du registre : « <id> : <pièce> », ou la pièce seule. */
 export const manque = (source: string | null, piece: string) => (source ? `${source} : ${piece}` : piece);
 
-/** Édition commune unique, publiée et qualifiée, d'une source : le calcul vérifie ensuite tout le reste. Plusieurs
- * éditions candidates ne sont jamais départagées ici (aucune « dernière » choisie à la place de l'utilisateur). */
-export async function editionUnique(ex: Executeur, cle: string): Promise<string | null> {
-  const { rows } = await ex.query<{ id: string }>(`
-    SELECT v.id FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
-    WHERE s.cle = $1 AND s.espace_id IS NULL AND v.espace_id IS NULL AND v.etat = 'publiee'
-      AND v.qualification = 'qualifiee' AND NOT v.synthetique LIMIT 2`, [cle]);
-  return rows.length === 1 ? rows[0]!.id : null;
+/** Éditions communes publiées et qualifiées d'une source (ou de la source d'un registre des prix), avec leur période :
+ * le calcul vérifie ensuite tout le reste. */
+export interface EditionCandidate { version: string; libelle: string; periode: string | null }
+export async function editionsCandidates(ex: Executeur, cle: string, prix = false): Promise<EditionCandidate[]> {
+  const { rows } = await ex.query<EditionCandidate>(`
+    SELECT v.id AS version, v.libelle, nullif(btrim(v.periode), '') AS periode
+    FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
+    WHERE s.cle = CASE WHEN $2 THEN (SELECT p.fiche_geodata FROM geodata_prix_sources p WHERE p.cle = $1) ELSE $1 END
+      AND s.espace_id IS NULL AND v.espace_id IS NULL AND v.etat = 'publiee'
+      AND v.qualification = 'qualifiee' AND NOT v.synthetique
+    ORDER BY v.periode DESC NULLS LAST, v.id LIMIT 50`, [cle, prix]);
+  return rows;
+}
+
+/** Édition retenue : celle que l'utilisateur a choisie parmi les candidates, sinon la seule candidate. Plusieurs
+ * éditions ne sont jamais départagées ici (aucune « dernière » choisie à sa place) : l'écran les propose au choix. */
+export async function editionRetenue(ex: Executeur, cle: string, choisie: unknown, prix = false): Promise<string | null> {
+  const candidates = await editionsCandidates(ex, cle, prix);
+  if (typeof choisie === "string" && choisie) return candidates.some(c => c.version === choisie) ? choisie : null;
+  return candidates.length === 1 ? candidates[0]!.version : null;
+}
+
+/** Remplace l'identifiant de registre en tête d'une pièce (« GL-CHIRPS : … ») par le nom du jeu tel qu'au registre
+ * (`jeu_ou_service`, lu en base) ; un identifiant sans fiche active reste tel quel. */
+export async function nommerSources(ex: Executeur, r: ResultatAnalyse): Promise<ResultatAnalyse> {
+  const tete = /^([A-Z][A-Z0-9-]+) : /;
+  const ids = [...new Set(r.rubriques.flatMap(x => x.manques.map(m => tete.exec(m)?.[1]).filter((x): x is string => !!x)))];
+  if (!ids.length) return r;
+  const { rows } = await ex.query<{ id: string; nom: string }>(`
+    SELECT id, jeu_ou_service AS nom FROM geodata_registre_sources
+    WHERE id = ANY($1::text[]) AND retire_le IS NULL AND btrim(jeu_ou_service) <> ''`, [ids]);
+  const noms = new Map(rows.map(x => [x.id, x.nom]));
+  return { ...r, rubriques: r.rubriques.map(x => ({ ...x, manques: x.manques.map(m => {
+    const id = tete.exec(m)?.[1];
+    const nom = id ? noms.get(id) : undefined;
+    return id && typeof nom === "string" && nom.trim() ? `${nom} : ${m.slice(id.length + 3)}` : m;
+  }) })) };
 }
 
 // ——— G13 climat ———
@@ -125,9 +154,9 @@ export function resultatClimat(c: Climat): ResultatAnalyse {
     [bloquee("profils", c.profils, pluie), bloquee("utci", c.utci), bloquee("ilots", c.ilots)]);
 }
 
-analysesRouter.get("/analyses/climat", async (_req, res) => {
-  res.json(await transaction(async (c) =>
-    resultatClimat(await blocagesClimat(c, await editionUnique(c, CLE_PLUIE))), "lecture-coherente"));
+analysesRouter.get("/analyses/climat", async (req, res) => {
+  res.json(await transaction(async (c) => nommerSources(c,
+    resultatClimat(await blocagesClimat(c, await editionRetenue(c, CLE_PLUIE, req.query.version)))), "lecture-coherente"));
 });
 
 // ——— G12 vent ———
@@ -149,7 +178,7 @@ export function resultatVent(v: BilanVentG12): ResultatAnalyse {
 }
 
 analysesRouter.get("/analyses/vent", async (_req, res) => {
-  res.json(await transaction(async (c) => resultatVent(await bilanVentG12(c)), "lecture-coherente"));
+  res.json(await transaction(async (c) => nommerSources(c, resultatVent(await bilanVentG12(c))), "lecture-coherente"));
 });
 
 // ——— G15 mobilité ———
@@ -168,7 +197,7 @@ export function resultatMobilite(blocages: readonly BlocageMobilite[]): Resultat
 }
 
 analysesRouter.get("/analyses/mobilite", async (_req, res) => {
-  res.json(await transaction(async (c) => resultatMobilite(await blocagesMobilite(c)), "lecture-coherente"));
+  res.json(await transaction(async (c) => nommerSources(c, resultatMobilite(await blocagesMobilite(c))), "lecture-coherente"));
 });
 
 // ——— G16 environnement (mention « non réglementaire », PLA-121) ———
@@ -176,7 +205,7 @@ analysesRouter.get("/analyses/mobilite", async (_req, res) => {
 const CLE_OCCUPATION_SOL = "esa-worldcover-mar-occupation-sol";
 // Nombre décimal écrit en toutes lettres : un paramètre vide ou absent n'est jamais lu comme zéro.
 const decimal = (borne: number) => z.string().regex(/^-?\d+(\.\d+)?$/).transform(Number).pipe(z.number().min(-borne).max(borne));
-const point = z.strictObject({ lon: decimal(180), lat: decimal(90) });
+const point = z.strictObject({ lon: decimal(180), lat: decimal(90), version: z.string().trim().min(1).max(200).optional() });
 
 /** G16 : bruit, risques et couverture végétale « non évalué » ; l'occupation du sol est la classe au point, lue dans
  * la seule édition WorldCover qualifiée. La mention « non réglementaire » accompagne toujours le résultat. */
@@ -196,9 +225,9 @@ export function resultatEnvironnement(b: BilanEnvironnement): ResultatAnalyse {
 analysesRouter.get("/analyses/environnement", async (req, res) => {
   const saisie = point.safeParse(req.query);
   if (!saisie.success) { res.status(400).json({ motif: "parametres-invalides" }); return; }
-  const { lon, lat } = saisie.data;
+  const { lon, lat, version } = saisie.data;
   res.json(await transaction(async (c) => resultatEnvironnement(
-    await bilanEnvironnement(c, (await editionUnique(c, CLE_OCCUPATION_SOL)) ?? "", lon, lat)), "lecture-coherente"));
+    await bilanEnvironnement(c, (await editionRetenue(c, CLE_OCCUPATION_SOL, version)) ?? "", lon, lat)), "lecture-coherente"));
 });
 
 // ——— G24 baromètre des prix affichés et blocages économiques ———
@@ -231,13 +260,21 @@ export function resultatBarometre(b: Barometre, autres: readonly BlocageEconomiq
   ]);
 }
 
-analysesRouter.get("/analyses/barometre", async (_req, res) => {
+analysesRouter.get("/analyses/barometre", async (req, res) => {
   res.json(await transaction(async (c) => {
-    const { rows } = await c.query<{ id: string }>(`
-      SELECT v.id FROM geodata_prix_sources p JOIN geodata_sources s ON s.cle = p.fiche_geodata AND s.espace_id IS NULL
-      JOIN geodata_versions v ON v.source_id = s.id AND v.espace_id IS NULL
-      WHERE p.cle = $1 AND v.etat = 'publiee' AND v.qualification = 'qualifiee' AND NOT v.synthetique LIMIT 2`, [CLE_BAROMETRE]);
-    const version = rows.length === 1 ? rows[0]!.id : "";
+    const version = (await editionRetenue(c, CLE_BAROMETRE, req.query.version, true)) ?? "";
     return resultatBarometre(await lireBarometre(c, version, "consultation"), await blocagesEconomiques(c));
   }, "lecture-coherente"));
+});
+
+// ——— Éditions au choix ———
+
+/** Éditions candidates d'une analyse qui lit une édition datée (climat : pluie ; environnement : occupation du sol ;
+ * baromètre) ; les autres analyses n'en lisent aucune et répondent une liste vide. */
+const SOURCE_EDITION: Partial<Record<NomAnalyse, [string, boolean]>> = {
+  climat: [CLE_PLUIE, false], environnement: [CLE_OCCUPATION_SOL, false], barometre: [CLE_BAROMETRE, true],
+};
+analysesRouter.get("/analyses/:analyse/editions", async (req, res) => {
+  const cle = SOURCE_EDITION[req.params.analyse as NomAnalyse];
+  res.json({ editions: cle ? await transaction(c => editionsCandidates(c, cle[0], cle[1]), "lecture-coherente") : [] });
 });
