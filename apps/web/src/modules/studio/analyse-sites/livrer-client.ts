@@ -186,7 +186,7 @@ export function htmlPublication(p: PublicationLue, projet: string): string {
   const liste = (items: readonly string[]) => items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(M.aucune)}</p>`;
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>${e(r.cadre.nom || M.sansTitre)}</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}</style>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a;overflow-wrap:anywhere}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}</style>
 </head><body>
 <p><small>STUDIO 05 · ${e(M.publicationRevision)} ${r.etudeRevision} · ${e(M.figee)}</small></p>
 <h1>${e(r.cadre.nom || M.sansTitre)}</h1>

@@ -38,6 +38,9 @@ Diagramme GeoData publié dans Présenter › Vues (L12b), transmis au Portfolio
 
 - a : rattachement immuable d'une étude à un projet (migration 0116), purge avec le projet.
 - b : publication figée `studio05.rapport-site/1` depuis la révision scellée, droits courants relus (0117).
+- b4 (STU-274) : le rapport publié est produit en PDF puis relu par `studio05-rapport-pdf.mjs` (lecteur sans dépendance
+  `lib-pdf-texte.mjs`), par « Imprimer » et par l'export HTML imprimé : chaque texte présent en entier, rien de coupé, rien
+  de réduit, pages A4. Défaut corrigé : un long identifiant sans espace faisait réduire tout le rapport d'environ 30 %.
 - c : proposition K5 et décision de l'administrateur de Fadi, quatre yeux (0118).
 - d : autorité Portfolio de Studio 05, écrite et testée, non montée (montage composite avec Studio 06 après L08c).
 - Tests DB-3 écrits dans `analyse-sites-publications.test.ts`, à confirmer en CI DB-3.
