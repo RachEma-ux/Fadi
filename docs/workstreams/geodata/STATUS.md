@@ -11,6 +11,15 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **Relief relié à une donnée : 3D et Profil de Source, SRC-166, 168, 169, 173, 175, C05-222, PLA-110 (25 décembre 2026)** — le
+  responsable de publication relie une couche publiée à un relief publié, avec un motif (migration 0184) ; rien n'est déduit.
+  Le lien est réévalué à chaque lecture et se ferme seul, avec sa raison. Il ouvre la 3D et le Profil de l'onglet Source sur
+  la zone commune. `POST /terrain/surface` rend un reçu de cellules natives (40 000 points au plus, une cellule sans valeur
+  reste absente). Couleur, hauteurs, caméra et thèmes ne relisent ni ne remaillent rien (compteur). `POST /terrain/contexte`
+  relit les relevés archivés et nomme chaque objet non posé ; un volume sans cote ne s'élève pas. Sans WebGL2, un repli écrit
+  garde la description du relief. **Vérifié sur relief synthétique** : aucun témoin réel n'est admis (E3 ouvert).
+  **Non joué ici** : DB-3 (CI).
+
 - **Droit « calcul » sur la valeur d'une grille, GWS-439 (25 décembre 2026)** — la valeur au point d'une couche raster n'est
   lue que si les droits de sa version autorisent le calcul (option A de TER-D15). La couche reste affichée, et sa valeur est
   « non évaluée » avec ce motif, jamais confondue avec une cellule vide. Toutes les fiches de grilles livrées déclarent ce
