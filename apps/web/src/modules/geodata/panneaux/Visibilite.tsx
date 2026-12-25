@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MOTIFS_VISIBILITE as motifs, type LectureVisibilite, type ReponseVisibilite } from "@parcours/geodata-model";
+import { MOTIFS_VISIBILITE as motifs, secteurOrientation, type LectureVisibilite, type ReponseVisibilite } from "@parcours/geodata-model";
 import oeil from "@tabler/icons/outline/eye.svg";
 import alerte from "@tabler/icons/outline/alert-triangle.svg";
 import fichier from "@tabler/icons/outline/file-description.svg";
@@ -7,7 +7,9 @@ import ligne from "@tabler/icons/outline/line.svg";
 import contour from "@tabler/icons/outline/polygon.svg";
 import nuage from "@tabler/icons/outline/cloud.svg";
 import { calculs } from "../calculs";
+import horizonIcone from "@tabler/icons/outline/building-skyscraper.svg";
 import { api, ErreurGeoData, type AltitudeRecue } from "../client";
+import { NOMS_SECTEURS } from "../terrain-ops";
 import { SommairePliable } from "./SommairePliable";
 
 type Point = Extract<AltitudeRecue, { disponible: true }>;
@@ -32,8 +34,8 @@ function Portee({ metres }: { metres: number }) {
 export function coherente(v: LectureVisibilite, point: Point) {
   return v.reference.versionId === point.source.versionId && v.provenance.terrain === point.source.versionId
     && v.reference.lon === point.lon && v.reference.lat === point.lat && !!v.revision
-    && [v.visee, v.isoviste, v.ciel].every(r => r.etat === "évalué" ? r.revision === v.revision && r.valeur !== null : r.valeur === null)
-    && [v.isoviste, v.ciel].every(r => !r.valeur || r.valeur.porteeM === v.provenance.porteeM);
+    && [v.visee, v.isoviste, v.ciel, v.horizon].every(r => r.etat === "évalué" ? r.revision === v.revision && r.valeur !== null : r.valeur === null)
+    && [v.isoviste, v.ciel, v.horizon].every(r => !r.valeur || r.valeur.porteeM === v.provenance.porteeM);
 }
 
 function Plan({ v }: { v: LectureVisibilite }) {
@@ -53,6 +55,22 @@ function Plan({ v }: { v: LectureVisibilite }) {
     {visee && <line x1="150" y1="105" x2={150 + part * dx * echelle} y2={105 + part * dy * echelle} stroke="var(--gd-accent)" strokeWidth="3" />}
     <circle cx="150" cy="105" r="4" fill="currentColor" /><text x="137" y="99">A</text>
     <circle cx={x} cy={y} r="3" fill="currentColor" /><text x={x + 6} y={y + 12}>B</text>
+  </svg>;
+}
+
+/** Tour complet déplié, du nord au nord : la silhouette au-dessus de l'horizontale de l'œil. */
+function Panorama({ horizon }: { horizon: NonNullable<LectureVisibilite["horizon"]["valeur"]> }) {
+  const plafond = Math.min(90, Math.max(10, Math.ceil((horizon.sommet?.elevationDeg ?? 0) / 10) * 10));
+  const x = (azimut: number) => 10 + azimut * 280 / 360, y = (elevation: number) => 80 - elevation * 66 / plafond;
+  const trace = [{ azimutDeg: 0, elevationDeg: horizon.points[0]?.elevationDeg ?? 0 }, ...horizon.points, { azimutDeg: 360, elevationDeg: horizon.points.at(-1)?.elevationDeg ?? 0 }]
+    .map(p => `${x(p.azimutDeg).toFixed(2)},${y(p.elevationDeg).toFixed(2)}`).join(" ");
+  return <svg viewBox="0 0 300 100" width="100%" role="img" aria-label="Ligne d'horizon, tour complet depuis le nord" className="gd-vue-visibilite" data-gd-horizon-vue>
+    {[90, 180, 270].map(a => <line key={a} x1={x(a)} y1="14" x2={x(a)} y2="80" stroke="currentColor" strokeOpacity=".25" strokeDasharray="2 3" />)}
+    <polygon points={`10,80 ${trace} 290,80`} fill="var(--gd-accent)" fillOpacity=".28" stroke="var(--gd-accent)" />
+    <line x1="10" y1="80" x2="290" y2="80" stroke="currentColor" />
+    <text x="12" y="11" fontSize="9">{`${plafond}°`}</text>
+    {([[0, "Nord", "start"], [90, "Est", "middle"], [180, "Sud", "middle"], [270, "Ouest", "middle"], [360, "Nord", "end"]] as const).map(([a, nom, ancre]) =>
+      <text key={a} x={x(a)} y="93" fontSize="9" textAnchor={ancre}>{nom}</text>)}
   </svg>;
 }
 
@@ -85,11 +103,11 @@ export function Visibilite({ point, ouvert, onOuvert }: { point: Point; ouvert: 
   }, [point]);
   const v = lecture?.valeur;
   const p = v?.provenance;
-  const probleme = v && [v.visee, v.isoviste, v.ciel].find(r => r.etat === "non évalué");
+  const probleme = v && [v.visee, v.isoviste, v.ciel, v.horizon].find(r => r.etat === "non évalué");
   const motif = lecture?.etat === "non évalué" ? motifs[lecture.motif] ?? motifs["indisponible"]
     : probleme?.motif.includes("non convexe") ? "Seuls les prismes verticaux à contour strictement convexe sont admis."
     : probleme?.motif;
-  const vue = v?.visee.valeur, iso = v?.isoviste.valeur, ciel = v?.ciel.valeur;
+  const vue = v?.visee.valeur, iso = v?.isoviste.valeur, ciel = v?.ciel.valeur, horizon = v?.horizon.valeur;
   const absence = <strong>Non évaluée</strong>;
   return <details className="gd-terrain-resultat gd-visibilite" aria-label="Visibilité" data-gd-visibilite
     open={ouvert} onToggle={(e) => { if (e.target === e.currentTarget) onOuvert(e.currentTarget.open); }}>
@@ -139,6 +157,15 @@ export function Visibilite({ point, ouvert, onOuvert }: { point: Point; ouvert: 
         <p><span>Angle solide</span> <DeuxDecimales v={ciel.steradians} unite=" sr" /></p>
         <p><span>Écart de convergence indicatif</span> <DeuxDecimales v={ciel.ecartConvergence} /></p>
       </>}
+      <h4>{icone(horizonIcone)}<span>Ligne d'horizon</span></h4>
+      {!horizon ? absence : <div data-gd-horizon>
+        <Panorama horizon={horizon} />
+        {!horizon.sommet ? <p>Horizon dégagé sur tout le tour, dans la portée du relevé.</p> : <>
+          <p><span>Point le plus haut</span> <b><span>{`${arrondi(horizon.sommet.elevationDeg, 1)}°`}</span>{", "}<span>{NOMS_SECTEURS[secteurOrientation(horizon.sommet.azimutDeg)]}</span></b>{" · "}<span translate="no">{horizon.sommet.obstacle}</span></p>
+          <p><span>Tour d'horizon dégagé</span> <b>{`${pourcent(horizon.partDegagee)} %`}</b>{" · "}<Portee metres={horizon.porteeM} /></p>
+        </>}
+        <p className="gd-discret">Volumes du relevé vus depuis l'observateur, hauteurs attestées seulement.</p>
+      </div>}
     </>}
   </details>;
 }

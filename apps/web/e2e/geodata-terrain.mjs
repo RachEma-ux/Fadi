@@ -104,7 +104,7 @@ function visibiliteTest(reference) {
       derive: "test", objet: "test", ficheObjet: "test", empreinteObjet: "test", verticale: "test", interpolee: false,
       couverture: "test", rayonM: 20, porteeM, attribution: "test", licence: "test", algorithme: "test", divisions: 360 },
     visee: modeleG14.ligneDeVisee(scene, cible), isoviste: modeleG14.isovisteHorizontale(scene, porteeM, 360),
-    ciel: modeleG14.fractionCielVisible(scene, porteeM, 360) } };
+    ciel: modeleG14.fractionCielVisible(scene, porteeM, 360), horizon: modeleG14.ligneHorizon(scene, porteeM, 360, 0) } };
 }
 
 /** Carte Visibilité pliée par défaut : la déplier avant de lire son contenu ; elle reste ouverte pour les points suivants. */
@@ -320,6 +320,9 @@ async function verifierG14(page, libelle, canevas) {
     const ciel = panneau.locator("[data-gd-ciel]");
     await ciel.locator("[data-gd-portee]").filter({ hasText: libelle }).filter({ hasText: portee + " m" }).waitFor({ timeout: 8000 });
     const valeur = await ciel.innerText();
+    const horizon = (await panneau.locator("[data-gd-horizon]").textContent()).replace(/\s+/g, " ");
+    check("GEO-082 " + libelle + " " + portee + " m : ligne d'horizon", portee === 10 ? /dégagé sur tout le tour|all the way round/.test(horizon)
+      : /45°|45,0°|45\.0°/.test(horizon) && /Est|East/.test(horizon) && /mur/.test(horizon), horizon);
     const preuve = await panneau.locator("[data-gd-preuves] [data-gd-portee]").innerText();
     check("G14 " + libelle + " " + portee + " m dans le ciel et la provenance", preuve.includes(libelle)
       && preuve.includes(portee + " m") && (portee === 10 ? valeur.includes("100 %") : /98[,.]1 %/.test(valeur)), valeur);
@@ -332,6 +335,7 @@ async function verifierG14(page, libelle, canevas) {
       const prefixe = ["g14", libelle, portee, width].join("-");
       await panneau.locator("[data-gd-preuves]").screenshot({ path: join(OUT, prefixe + "-preuves.png") });
       await panneau.locator("[data-gd-preuves] summary").first().click();
+      await panneau.locator("[data-gd-horizon]").screenshot({ path: join(OUT, prefixe + "-horizon.png") });
       await ciel.evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.screenshot({ path: join(OUT, prefixe + "-ciel.png") });
     }
@@ -356,7 +360,7 @@ async function verifierG14(page, libelle, canevas) {
       absent: fr ? "Aucun inventaire" : "No single verified",
     }[cas];
     await panneau.getByText(attendu, { exact: false }).first().waitFor({ timeout: 10000 });
-    check("G14 " + libelle + " " + cas, !(await panneau.locator("polygon").count())
+    check("G14 " + libelle + " " + cas, !(await panneau.locator("polygon:not([data-gd-horizon] polygon)").count())
       && (cas === "interieur" ? (await panneau.locator("[data-gd-ciel]").innerText()).includes("0 %")
         : !(await panneau.locator("[data-gd-ciel]").count())));
   }

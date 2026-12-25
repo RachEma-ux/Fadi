@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { espacementMetrique, ligneDeVisee, isovisteHorizontale, fractionCielVisible, type ReponseVisibilite } from "@parcours/geodata-model";
+import { espacementMetrique, ligneDeVisee, isovisteHorizontale, fractionCielVisible, ligneHorizon, type ReponseVisibilite } from "@parcours/geodata-model";
 import { placerAvecProfil, parametresPreuve, SQL_PREUVE } from "./contexte-3d.js";
 import type { Executeur } from "./terrain/services.js";
 import type { StockageTerrain } from "./terrain/stockage.js";
@@ -161,7 +161,7 @@ async function lire(ex: Executeur, stockage: StockageTerrain | null, q: Requete)
     const finale = archive.safeParse(finales[0]);
     return finale.success && isDeepStrictEqual(finale.data, preuve.data);
   };
-  return { etat: "évalué", confirmer, valeur: { provenance, cible, porteeM, scene } } as const;
+  return { etat: "évalué", confirmer, valeur: { provenance, cible, porteeM, scene, nord: repere.nord } } as const;
 }
 
 type Lecture = NonNullable<Awaited<ReturnType<typeof lire>>["valeur"]>;
@@ -189,15 +189,16 @@ export async function lireVisibilite(ex: Executeur, stockage: StockageTerrain | 
   const selection = requeteVisibilite.safeParse(demande);
   if (!selection.success) return refus("reference");
   const reference = selection.data;
-  const divisions = 360, algorithme = "geodata.visibilite.1-e";
-  return avecPreuves(ex, stockage, reference, ({ scene, cible, porteeM, provenance }) => {
+  const divisions = 360, algorithme = "geodata.visibilite.1-f";
+  return avecPreuves(ex, stockage, reference, ({ scene, cible, porteeM, provenance, nord }) => {
     const revision = signature([algorithme, divisions, scene.revision, reference]);
     const copie = { ...scene, revision };
     const visee = ligneDeVisee(copie, cible);
     const isoviste = isovisteHorizontale(copie, porteeM, divisions);
     if (isoviste.valeur?.aireM2 === 0) isoviste.valeur.contour = [];
     const ciel = fractionCielVisible(copie, porteeM, divisions);
-    return { reference, revision, observateur: copie.observateur, cible, visee, isoviste, ciel,
+    const horizon = ligneHorizon(copie, porteeM, divisions, nord);
+    return { reference, revision, observateur: copie.observateur, cible, visee, isoviste, ciel, horizon,
       provenance: { ...provenance, algorithme, divisions } };
   }, signal);
 }

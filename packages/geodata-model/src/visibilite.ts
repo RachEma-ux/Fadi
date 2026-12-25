@@ -253,6 +253,46 @@ export function fractionCielVisible(scene: SceneG14, porteeM: number, divisions:
     pasMaxDeg: 180 / divisions, ecartConvergence: Math.abs(fin - grossier) / TOUR });
 }
 
+export interface PointHorizon {
+  /** Degrés depuis le nord vrai, dans le sens des aiguilles d'une montre. */
+  readonly azimutDeg: number;
+  /** Angle au-dessus de l'horizontale de l'œil ; 0 : aucun volume ne dépasse dans cette direction. */
+  readonly elevationDeg: number;
+  readonly obstacle: string | null;
+}
+
+/** Ligne d'horizon (skyline) : pour chaque direction, le sommet apparent le plus haut parmi les volumes attestés. Un
+ * volume haut se lit derrière un volume bas. Mêmes événements que le ciel visible, deux lectures par secteur pour garder
+ * les ressauts. `nordDeg` : rotation du repère local depuis le nord vrai. Une cote inconnue rend l'ensemble non évalué. */
+export function ligneHorizon(scene: SceneG14, porteeM: number, divisions: number, nordDeg: number) {
+  if (!Number.isFinite(nordDeg)) return refus("Orientation du repère absente.");
+  const b = balayage(scene, porteeM, divisions, true);
+  if ("motif" in b) return b;
+  const points: PointHorizon[] = [];
+  let degage = 0;
+  const lire = (a: number) => {
+    const u = direction(a);
+    let elevation = 0, obstacle: string | null = null;
+    for (const v of b.volumes) {
+      const coupe = traverser(v.sommets, u, porteeM);
+      if (!coupe || coupe.tangent || coupe.sortie <= coupe.entree) continue;
+      const vue = Math.atan2(v.haut, coupe.entree) * 360 / TOUR;
+      if (vue > elevation) { elevation = vue; obstacle = v.id; }
+    }
+    points.push({ azimutDeg: ((90 - a * 360 / TOUR - nordDeg) % 360 + 360) % 360, elevationDeg: elevation, obstacle });
+    return elevation;
+  };
+  for (let i = 1; i < b.angles.length; i++) {
+    const a = b.angles[i - 1]!, fin = b.angles[i]!, decalage = Math.min(1e-8, (fin - a) / 4);
+    const debut = lire(a + decalage), bout = lire(fin - decalage);
+    if (debut === 0 && bout === 0) degage += fin - a;
+  }
+  points.sort((p, q) => p.azimutDeg - q.azimutDeg);
+  const sommet = points.reduce<PointHorizon | null>((m, p) => (p.elevationDeg > (m?.elevationDeg ?? 0) ? p : m), null);
+  return resultat(scene.revision, tolerance(porteeM), { points, sommet, partDegagee: Math.min(1, degage / TOUR), porteeM,
+    pasMaxDeg: 360 / divisions });
+}
+
 /** Résultat d'une lecture serveur, sans transmettre les archives ni les volumes. */
 export interface LectureVisibilite {
   reference: { lon: number; lat: number; versionId: string };
@@ -268,6 +308,7 @@ export interface LectureVisibilite {
   visee: ReturnType<typeof ligneDeVisee>;
   isoviste: ReturnType<typeof isovisteHorizontale>;
   ciel: ReturnType<typeof fractionCielVisible>;
+  horizon: ReturnType<typeof ligneHorizon>;
 }
 export type ReponseVisibilite = { etat: "non évalué"; valeur: null; motif: string }
   | { etat: "évalué"; valeur: LectureVisibilite };

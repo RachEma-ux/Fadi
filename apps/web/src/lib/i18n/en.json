@@ -27394,5 +27394,11 @@
   "Période de la mesure absente ou non reconnue : calcul non fait.": "Period of the measure missing or not recognised: calculation not done.",
   "Dénominateur nul : calcul non fait.": "Zero denominator: calculation not done.",
   "La liste des zones n'a pas pu être lue.": "The list of zones could not be read.",
-  "Liste non lue.": "List not read."
+  "Liste non lue.": "List not read.",
+  "Ligne d'horizon": "Skyline",
+  "Ligne d'horizon, tour complet depuis le nord": "Skyline, full circle from north",
+  "Horizon dégagé sur tout le tour, dans la portée du relevé.": "Clear skyline all the way round, within the survey range.",
+  "Point le plus haut": "Highest point",
+  "Tour d'horizon dégagé": "Clear part of the skyline",
+  "Volumes du relevé vus depuis l'observateur, hauteurs attestées seulement.": "Survey volumes seen from the observer, attested heights only."
 }

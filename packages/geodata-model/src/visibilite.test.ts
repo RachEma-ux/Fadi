@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fractionCielVisible, isovisteHorizontale, ligneDeVisee, type PositionG14, type SceneG14, type VolumeG14 } from "./visibilite.js";
+import { fractionCielVisible, isovisteHorizontale, ligneDeVisee, ligneHorizon, type PositionG14, type SceneG14, type VolumeG14 } from "./visibilite.js";
 
 const p = (x: number, y: number, z = 0) => ({ repere: "local" as const, x, y, z });
 const boite = (id: string, x: number, y: number, X: number, Y: number, bas = -1, haut = 1): VolumeG14 =>
@@ -212,4 +212,39 @@ describe("G14 · tolérance locale commune", () => {
 it("déclare la même tolérance métrique pour une même longueur", () => {
   for (const r of [ligneDeVisee(scene(), p(3, 4)), isovisteHorizontale(scene(), 5, 8), fractionCielVisible(scene(), 5, 8)])
     expect(r).toMatchObject({ provenance: { epsilonM: 5e-9 } });
+});
+
+describe("GEO-082 · ligne d’horizon", () => {
+  const vers = (s: SceneG14, azimut: number, nord = 0) => ligneHorizon(s, 10, 360, nord).valeur!.points
+    .reduce((m, q) => (Math.abs(q.azimutDeg - azimut) < Math.abs(m.azimutDeg - azimut) ? q : m));
+  const bas = boite("bas", 3, -1, 4, 1, -1, 1), tour = boite("tour", 6, -1, 7, 1, -1, 6);
+  it("lit un volume haut derrière un volume bas, quel que soit l’ordre", () => {
+    for (const s of [scene(bas, tour), scene(tour, bas)]) {
+      expect(vers(s, 90)).toMatchObject({ obstacle: "tour", elevationDeg: expect.closeTo(45, 2) });
+      expect(ligneHorizon(s, 10, 360, 0).valeur?.sommet?.obstacle).toBe("tour");
+    }
+    expect(vers(scene(bas, { ...tour, haut: 1.5 }), 90)).toMatchObject({ obstacle: "bas", elevationDeg: expect.closeTo(18.435, 2) });
+  });
+  it("donne l’azimut depuis le nord vrai, nord du repère compris", () => {
+    expect(vers(scene(bas), 90).obstacle).toBe("bas");
+    expect(vers(scene(bas), 0)).toMatchObject({ obstacle: null, elevationDeg: 0 });
+    expect(vers(scene(bas), 60, 30).obstacle).toBe("bas");
+    expect(vers(scene(bas), 120, 30).obstacle).toBeNull();
+  });
+  it("s’accorde avec le ciel visible et la part dégagée", () => {
+    const s = scene(bas, tour), { points, partDegagee } = ligneHorizon(s, 10, 2048, 0).valeur!;
+    let ciel = 0;
+    for (let i = 1; i < points.length; i++) {
+      const sin = (Math.sin(points[i]!.elevationDeg * Math.PI / 180) + Math.sin(points[i - 1]!.elevationDeg * Math.PI / 180)) / 2;
+      ciel += (points[i]!.azimutDeg - points[i - 1]!.azimutDeg) / 360 * (1 - sin);
+    }
+    expect(ciel).toBeCloseTo(fractionCielVisible(s, 10, 2048).valeur!.fraction, 3);
+    expect(partDegagee).toBeCloseTo(1 - 2 * Math.atan(1 / 3) / (2 * Math.PI), 6);
+    expect(ligneHorizon(scene(), 10, 64, 0).valeur).toMatchObject({ sommet: null, partDegagee: 1 });
+  });
+  it("refuse une cote inconnue, une orientation absente et un disque non couvert", () => {
+    expect(ligneHorizon(scene(lacune), 10, 64, 0).valeur).toBeNull();
+    expect(ligneHorizon(scene(bas), 10, 64, NaN).valeur).toBeNull();
+    expect(ligneHorizon(scene(bas), 30, 64, 0).valeur).toBeNull();
+  });
 });
