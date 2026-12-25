@@ -867,7 +867,7 @@ export async function fichesDesCommunes(ctx: ContexteEssai) {
   const lire = async (ouest: number, est: number) => {
     const anneaux = [[[ouest, 33.02], [est, 33.02], [est, 33.05], [ouest, 33.05], [ouest, 33.02]]] as [number, number][][];
     const zone = { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
-    const lues = await analysesDeLaZone({ ex: ctx.pool, stockage: null, zone }, [population, densite, prix]);
+    const lues = await analysesDeLaZone({ ex: ctx.pool, stockage: null, zone, osm: { lire: async () => [] } }, [population, densite, prix]);
     return lues.map((a) => ({ portee: a.portee, methode: a.methode, r: a.rubriques }));
   };
   const motifs = async (ouest: number, est: number) => (await lire(ouest, est)).map((a) => (a.portee === null ? a.r[0]!.motif : "ouverte"));

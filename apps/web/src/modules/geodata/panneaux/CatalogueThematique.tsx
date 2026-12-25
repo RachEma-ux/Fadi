@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import { canonique, estFamilleSynthese, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
+import { FicheContexte } from "./FicheContexte";
 import { FicheSoleil } from "./FicheSoleil";
 import { PreuveAnalyse, ReferencesAnalyse, sourcesAnalyse } from "./PreuveAnalyse";
 import { libelleTypeBien } from "./prix-ops";
@@ -101,11 +102,14 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
   </aside>;
 }
 
+const CONTEXTE: ReadonlySet<string> = new Set<ResultatAnalyse["analyse"]>(["voirie", "hiérarchie routière", "usages des bâtiments"]);
+
 const OuvrirSynthese = ({ ouvrir }: { ouvrir: () => void }) =>
   <button type="button" data-gd-ouvrir-synthese onClick={ouvrir}><IconeTabler nom="adjustments-horizontal" /><span>Ouvrir la synthèse de la zone</span></button>;
 
 function Fiche({ ligne, choisir, occupe, ouvrir }: { ligne: EntreeCatalogue; choisir: () => void; occupe: boolean; ouvrir?: (() => void) | undefined }) {
   if (ligne.disponible && ligne.analyse?.analyse === "ensoleillement") return <FicheSoleil ligne={ligne} analyse={ligne.analyse} />;
+  if (ligne.disponible && ligne.analyse && CONTEXTE.has(ligne.analyse.analyse)) return <FicheContexte ligne={ligne} analyse={ligne.analyse} />;
   if (ligne.disponible && ligne.analyse) return <FicheAnalyse ligne={ligne} analyse={ligne.analyse} ouvrir={ouvrir} />;
   const p = ligne.disponible ? ligne.preuve : null;
   return <aside>

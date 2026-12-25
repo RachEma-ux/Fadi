@@ -11,6 +11,7 @@ export const ANALYSES = [
   "statistiques", "climat", "vent", "mobilite", "environnement", "barometre",
   "topographie", "courbes de niveau", "pentes", "population", "densité", "prix immobiliers", "visibilité",
   "ensoleillement", "ombres", "transports", "isochrones",
+  "voirie", "hiérarchie routière", "usages des bâtiments", "équipements", "hydrographie", "activités", "contraintes", "accessibilité",
   "opportunités", "synthèse multicritère", "demande immobilière",
 ] as const;
 export type NomAnalyse = typeof ANALYSES[number];
@@ -45,6 +46,8 @@ interface CommunRubrique {
   /** Nombre d'annonces dont la valeur est tirée, et montant abrégé par l'éditeur (« 3,3 M »). */
   readonly annonces?: number;
   readonly approximatif?: boolean;
+  /** Ce que la ligne compte quand une même mesure se répète : catégorie écrite par la source, sous-famille du registre. */
+  readonly objet?: string;
   readonly unite: string | null;
   readonly manques: readonly string[];
   readonly sources: readonly SourceAnalyse[];

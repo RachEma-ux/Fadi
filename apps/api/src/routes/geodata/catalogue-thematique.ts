@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { composerCatalogue, diagrammeZone, lireDefinitionDiagramme, composerPlan, validerComposition, FORMAT_DIAGRAMME,
   type DefinitionDiagramme, type PreuveCatalogue } from "@parcours/geodata-model";
+import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { ArchiveCatalogueInvalide, lireArchiveCatalogue } from "../../lib/geodata/catalogue-reference.js";
 import { decouperGDE } from "../../lib/geodata/decoupage-gde.js";
@@ -96,7 +97,7 @@ async function superposition(db: Executeur, espaceId: string, auteur: string, d:
 async function analyser(espaceId: string, valeur: unknown) {
   const saisie = selection.safeParse(valeur);
   const zone = saisie.success ? await lireZoneAnalyse(pool, espaceId, saisie.data.zoneId, saisie.data.revision) : null;
-  return zone ? analysesDeLaZone({ ex: pool, stockage: StockageTerrain.depuisEnvironnement(), zone }) : [];
+  return zone ? analysesDeLaZone({ ex: pool, stockage: StockageTerrain.depuisEnvironnement(), zone, osm: stockagePg(espaceId) }) : [];
 }
 
 export function catalogueThematiqueRouter() {

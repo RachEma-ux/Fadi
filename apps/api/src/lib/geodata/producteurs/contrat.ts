@@ -4,13 +4,16 @@
  * (`index.ts`) compare ce qu'il rend à ce qu'il a déclaré : sans preuve, la fiche reste fermée.
  */
 import { FORME_ANALYSE, nonEvalue, type DroitsVersion, type NomAnalyse, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
+import type { StockageOsm } from "../osm-emprise.js";
 import type { Executeur } from "../terrain/services.js";
 import type { StockageTerrain } from "../terrain/stockage.js";
 import type { ZoneAnalyse } from "./zone.js";
 
 export interface Lecture { readonly ex: Executeur; readonly stockage: StockageTerrain | null; readonly zone: ZoneAnalyse;
   /** Résultats des producteurs déjà passés, pour ceux qui les reprennent (synthèse de la zone). */
-  readonly deja?: readonly ResultatAnalyse[] }
+  readonly deja?: readonly ResultatAnalyse[];
+  /** Espace de la personne : ses mailles OpenStreetMap déjà lues, jamais celles d'un autre. */
+  readonly osm: Pick<StockageOsm, "lire"> }
 
 export interface Producteur {
   readonly analyse: NomAnalyse;

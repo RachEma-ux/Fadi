@@ -702,7 +702,7 @@ describe("services numériques du terrain (TER-04)", () => {
       const x = e!.x + 30 + decalage, y = e!.y + 30;
       const coins = await Promise.all(([[x, y], [x + cote, y], [x + cote, y + cote], [x, y + cote]] as const).map(([a, b]) => lonLat(a, b)));
       const anneaux = [[...coins, coins[0]!]], zone = { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
-      const [t] = await analysesDeLaZone({ ex: pool, stockage, zone }, [topographie]);
+      const [t] = await analysesDeLaZone({ ex: pool, stockage, zone, osm: { lire: async () => [] } }, [topographie]);
       return t!.rubriques;
     };
     const part = async (decalage: number) => (await lue(decalage)).find((r) => r.id === "part-couverte")?.valeur;

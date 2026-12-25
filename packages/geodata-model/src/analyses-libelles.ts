@@ -21,6 +21,12 @@ export const NOMS_METHODES: Readonly<Record<string, string>> = {
   "synthese-ponderee-zone": "Notes entre vos bornes, pondérées par vos poids",
   "opportunites-seuils-zone": "Vos observations, et vos critères comparés à vos seuils",
   "demande-scenarios-zone": "Besoin, puis demande solvable, selon vos scénarios",
+  "voies-zone": "Longueur des voies dans la zone",
+  "batiments-zone": "Emprise au sol des bâtiments dans la zone",
+  "objets-sources-zone": "Objets des sources publiées comptés dans la zone",
+  "zonages-sources-zone": "Zonages des sources publiées qui touchent la zone",
+  "reseau-atteint-duree": "Plus court temps sur le réseau choisi",
+  "equipements-atteints-duree": "Équipements atteints par le réseau choisi",
 };
 
 export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
@@ -98,6 +104,63 @@ export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
   "soleil-decembre-fin-solaire": "Dernier soleil le 21 décembre, heure solaire",
   "relief-lu-min": "Relief lu, distance la plus courte",
   "relief-lu-max": "Relief lu, distance la plus longue",
+  "voies-longueur": "Longueur totale",
+  "voies-nombre": "Voies",
+  "voies-nommees": "Longueur des voies nommées",
+  "voies-categorie": "Longueur par catégorie",
+  "batiments-nombre": "Bâtiments",
+  "batiments-emprise": "Emprise au sol totale",
+  "batiments-usage": "Bâtiments par usage",
+  "batiments-usage-emprise": "Emprise au sol par usage",
+  "objets-zone": "Objets dans la zone",
+  "plus-proche": "Le plus proche",
+  "plus-proche-nom": "Nom du plus proche",
+  "zonages-zone": "Zonages qui touchent la zone",
+  "reseau-atteint": "Réseau atteint",
+  "noeud-loin": "Point atteint le plus loin, à vol d’oiseau",
+  "equipements-atteints": "Équipements atteints",
+  "equipements-rattaches": "Équipements rattachés au réseau",
+  "depart-distance": "Départ, distance au point de la zone",
+};
+
+/**
+ * Catégories OpenStreetMap en clair. La valeur reste celle de la source : une valeur absente de cette liste s'affiche telle
+ * qu'elle est écrite, jamais rangée dans une autre.
+ */
+export const NOMS_CATEGORIES: Readonly<Record<string, string>> = {
+  "highway=motorway": "Autoroute",
+  "highway=motorway_link": "Bretelle d’autoroute",
+  "highway=trunk": "Voie rapide",
+  "highway=trunk_link": "Bretelle de voie rapide",
+  "highway=primary": "Route primaire",
+  "highway=primary_link": "Bretelle de route primaire",
+  "highway=secondary": "Route secondaire",
+  "highway=secondary_link": "Bretelle de route secondaire",
+  "highway=tertiary": "Route tertiaire",
+  "highway=tertiary_link": "Bretelle de route tertiaire",
+  "highway=unclassified": "Petite route",
+  "highway=residential": "Rue résidentielle",
+  "highway=living_street": "Zone de rencontre",
+  "highway=service": "Voie de service",
+  "highway=road": "Catégorie non renseignée",
+  "building=yes": "Usage non renseigné",
+  "building=apartments": "Immeuble de logements",
+  "building=residential": "Habitation",
+  "building=house": "Maison",
+  "building=detached": "Maison individuelle",
+  "building=commercial": "Commercial",
+  "building=retail": "Commerce de détail",
+  "building=office": "Bureaux",
+  "building=hotel": "Hôtel",
+  "building=industrial": "Industriel",
+  "building=warehouse": "Entrepôt",
+  "building=school": "École",
+  "building=university": "Université",
+  "building=hospital": "Hôpital",
+  "building=mosque": "Mosquée",
+  "building=public": "Bâtiment public",
+  "building=garage": "Garage",
+  "building=construction": "En construction",
 };
 
 /** Motifs d'une visibilité non évaluée, par code rendu par le calcul. */
