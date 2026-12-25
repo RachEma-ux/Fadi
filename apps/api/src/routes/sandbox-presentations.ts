@@ -23,13 +23,15 @@
  * Réponses jamais mises en cache ; aucune écriture n'est possible par le lien.
  */
 import { randomBytes } from "node:crypto";
-import express, { Router, type Response } from "express";
-import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, controlerPublication, echeanceValide, taillePublication, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
+import { Router, type Response } from "express";
+import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, echeanceValide, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
+import { corpsPlanche } from "../lib/corps-planche.js";
+import { jusquAuBout, lireDessin } from "../lib/dessin-a-part.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 /** Corps JSON : 40 Mo décodés, soit environ 54 Mo en base64, plus la marge des champs. */
-export const LIMITE_CORPS_PRESENTATION = "60mb";
+export const LIMITE_CORPS_PRESENTATION = 60 * 1024 * 1024;
 const INACTIVES_LISTEES = 200;
 const ACTIVE = "revoque_le IS NULL AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)";
 const JETON = /^[A-Za-z0-9_-]{32}$/;
@@ -50,6 +52,9 @@ interface LignePresentation {
 const presentation = (l: LignePresentation) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null, taille: l.taille });
 const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, revoque_le, taille";
 
+/** Scène à ranger, sans copie. */
+const octets = (x: Uint8Array) => Buffer.from(x.buffer, x.byteOffset, x.byteLength);
+
 /** Organisations actives où le compte est membre actif. */
 const MEMBRE_ACTIF = `SELECT m.organization_id FROM organization_memberships m
   JOIN people p ON p.id = m.person_id
@@ -59,7 +64,6 @@ const MEMBRE_ACTIF = `SELECT m.organization_id FROM organization_memberships m
 export const sandboxPresentationsRouter = Router();
 sandboxPresentationsRouter.use(requireAuth);
 sandboxPresentationsRouter.use(prive);
-sandboxPresentationsRouter.use(express.json({ limit: LIMITE_CORPS_PRESENTATION }));
 
 sandboxPresentationsRouter.get("/", async (req, res) => {
   const id = req.user!.id;
@@ -75,25 +79,24 @@ sandboxPresentationsRouter.get("/", async (req, res) => {
   res.json({ presentations: r.rows.map(presentation), organisations: o.rows[0]?.n ?? 0 });
 });
 
-sandboxPresentationsRouter.post("/", async (req, res) => {
-  const b = (req.body ?? {}) as Record<string, unknown>;
+sandboxPresentationsRouter.post("/", corpsPlanche(() => LIMITE_CORPS_PRESENTATION, { contenu: "a-part" }), jusquAuBout(async (req, res) => {
+  // Une publication lourde se lit à part, comme un dessin.
+  const { echeance: recue, lue } = await lireDessin(req, { genre: "publication" });
   const invalide = (champ: string, message: string) => void res.status(400).json({ error: "invalid_input", message, champs: [champ] });
-  const echeance = b["echeance"] ?? null;
+  const echeance = recue ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !echeanceValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
-  const motif = controlerPublication(b["publication"]);
-  if (motif === "taille") return void res.status(413).json({ error: "trop_grand", message: `Publication de plus de ${LIMITE_PUBLICATION / (1024 * 1024)} Mo.` });
-  if (motif) return invalide(`publication.${motif}`, "Publication illisible.");
-  const p = b["publication"] as PublicationPresentation;
+  if (lue.motif === "taille") return void res.status(413).json({ error: "trop_grand", message: `Publication de plus de ${LIMITE_PUBLICATION / (1024 * 1024)} Mo.` });
+  if (lue.motif !== null) return invalide(`publication.${lue.motif}`, "Publication illisible.");
   const actives = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_presentations WHERE proprietaire_id = $1 AND ${ACTIVE}`, [req.user!.id]);
   if ((actives.rows[0]?.n ?? 0) >= PUBLICATIONS_ACTIVES_MAX) return void res.status(409).json({ error: "limite", message: `${PUBLICATIONS_ACTIVES_MAX} publications actives au plus : révoquez-en une.` });
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LignePresentation>(
     `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille, echeance)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLONNES}`,
-    [jeton, req.user!.id, p.nom.trim(), Buffer.from(p.scenes.complete, "base64"), Buffer.from(p.scenes.allegee, "base64"), JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }), taillePublication(p), echeance],
+    [jeton, req.user!.id, lue.nom, octets(lue.complete), octets(lue.allegee), lue.reglages, lue.taille, echeance],
   );
   res.status(201).json({ presentation: presentation(r.rows[0]!) });
-});
+}));
 
 sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
   const r = await pool.query<LignePresentation>(

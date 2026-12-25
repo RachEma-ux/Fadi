@@ -3,7 +3,7 @@ import { Writable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { modeleVide } from "@parcours/sandbox-planche-model";
+import { ambiancePubliee, FORMAT_PUBLICATION, modeleVide } from "@parcours/sandbox-planche-model";
 import { DessinOccupe, finDesTravaux, lireDessin, lireOctetsDessin } from "./dessin-a-part.js";
 import { departSession, dessinFige, envoyerAvecDessin, ENVOIS_PAR_COMPTE, placeEnvoi } from "./dessin-garde.js";
 
@@ -25,6 +25,17 @@ describe("dessin d'une Planche lu sur place ou dans un processus séparé", () =
   it("corps lourd illisible : même refus qu'un corps léger", async () => {
     await expect(lireDessin(requete(Buffer.from("{")), { genre: "consultation" })).rejects.toMatchObject({ type: "entity.parse.failed" });
     await expect(lireDessin(requete(Buffer.from("3")), { genre: "session" })).rejects.toMatchObject({ type: "entity.parse.failed" });
+  });
+  it("présentation : contrôlée et décodée à part comme sur place", async () => {
+    const publication = { format: FORMAT_PUBLICATION, nom: " Visite ", scenes: { complete: "AQID", allegee: "BAU=" }, ambiance: ambiancePubliee(undefined), sons: {}, soleil: null };
+    const sur = await lireDessin(requete({ publication, echeance: null }), { genre: "publication" });
+    const aPart = await lireDessin(requete(Buffer.from(JSON.stringify({ publication, echeance: null }))), { genre: "publication" });
+    for (const { echeance, lue } of [sur, aPart]) {
+      if (lue.motif !== null) throw new Error(lue.motif);
+      expect([echeance, lue.nom, lue.taille, [...lue.complete], [...lue.allegee]]).toEqual([null, "Visite", 5, [1, 2, 3], [4, 5]]);
+      expect(JSON.parse(lue.reglages)).toEqual({ ambiance: publication.ambiance, sons: {}, soleil: null });
+    }
+    expect(await lireDessin(requete(Buffer.from('{"publication":3,"echeance":"x"}')), { genre: "publication" })).toEqual({ echeance: "x", lue: { motif: "format" } });
   });
   it("lien et session : dessin absent ou illisible rendu comme tel, le reste de la demande gardé", async () => {
     expect(await lireDessin(requete({ nom: "a", modele: 3 }), { genre: "consultation" })).toEqual({ reste: { nom: "a" }, dessin: null });

@@ -6,14 +6,16 @@
  * expire après 24 h et son contenu est effacé.
  */
 import { createHash } from "node:crypto";
-import express, { Router, type Request } from "express";
+import { Router, type Request } from "express";
 import { DROITS_IMPORT_PERSONNEL, LIMITES_IMPORT, validerGeoJSON, type ObjetImporte, type RapportImport } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
 import { ecrireVersion } from "../../lib/geodata/versions.js";
+import { corpsPlanche } from "../../lib/corps-planche.js";
+import { jusquAuBout } from "../../lib/dessin-a-part.js";
 import { newId } from "../../lib/ids.js";
 
 export const importsRouter = Router();
-const corps = express.json({ limit: Math.ceil(LIMITES_IMPORT.octets * 1.2) });
+const corps = corpsPlanche(() => Math.ceil(LIMITES_IMPORT.octets * 1.2), { contenu: "objet" });
 
 const espaceDe = async (req: Request) => (await espacePersonnel(req.user!.id)).id;
 const DUREE_IMPORT_MS = 24 * 3_600_000;
@@ -34,7 +36,7 @@ importsRouter.get("/imports", async (req, res) => {
   res.json({ imports: lignes.map(vueImport), limites: LIMITES_IMPORT });
 });
 
-importsRouter.post("/imports", corps, async (req, res) => {
+importsRouter.post("/imports", corps, jusquAuBout(async (req, res) => {
   const espaceId = await espaceDe(req);
   await expirer(espaceId);
   const { requestId, nomFichier, contenu } = (req.body ?? {}) as Record<string, unknown>;
@@ -67,7 +69,7 @@ importsRouter.post("/imports", corps, async (req, res) => {
   );
   await journal(req.user!.id, objets ? "import.valide" : "import.rejete", l!["id"] as string, objets ? "succes" : "refus", { objets: rapport.objets, taille });
   res.status(201).json(vueImport(l!));
-});
+}));
 
 /** Confirmation : couche privée versionnée de l'espace, en une transaction. */
 importsRouter.post("/imports/:id/confirmer", async (req, res) => {

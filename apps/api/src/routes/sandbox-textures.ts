@@ -19,9 +19,11 @@
  *
  * Les octets d'une empreinte ne changent jamais : les fichiers se gardent en cache (privé) une année.
  */
-import express, { Router, type Response } from "express";
+import { Router, type Response } from "express";
 import { BORNES_ORIGINAL_TEXTURE, FORMATS_DERIVES, type FormatDerive } from "@parcours/sandbox-planche-model";
 import { requireAuth } from "../middleware/require-auth.js";
+import { corpsPlanche } from "../lib/corps-planche.js";
+import { jusquAuBout } from "../lib/dessin-a-part.js";
 import { envoyerFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
 import { deposerDerive, deposerOriginal, EMPREINTE_TEXTURE, ligneDerive, ligneOriginal, lireTextureRangee, PRODUCTEUR, tachesEnAttente } from "../lib/sandbox-textures.js";
 
@@ -29,10 +31,10 @@ export const sandboxTexturesRouter = Router();
 sandboxTexturesRouter.use(requireAuth);
 
 const prive = (res: Response) => res.setHeader("Cache-Control", "private, no-store");
-const brut = express.raw({ type: () => true, limit: BORNES_ORIGINAL_TEXTURE.octets });
+const brut = corpsPlanche(() => BORNES_ORIGINAL_TEXTURE.octets, { contenu: "fichier" });
 export const DERIVE_TEXTURE = /^(vignette|1k|2k|4k)\.(webp|ktx2)$/;
 
-sandboxTexturesRouter.post("/", brut, async (req, res) => {
+sandboxTexturesRouter.post("/", brut, jusquAuBout(async (req, res) => {
   prive(res);
   const octets = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   let nom: string;
@@ -47,7 +49,7 @@ sandboxTexturesRouter.post("/", brut, async (req, res) => {
     return void res.status(statut).json({ error: r.refus === "nom" ? "invalid_input" : r.refus === "type" ? "unsupported_media_type" : "image_trop_grande", message: r.message });
   }
   res.status(r.nouvelle ? 201 : 200).json({ texture: r.texture });
-});
+}));
 
 sandboxTexturesRouter.get("/taches", async (req, res) => {
   prive(res);

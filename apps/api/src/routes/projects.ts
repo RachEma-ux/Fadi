@@ -1,4 +1,4 @@
-import express, { Router, type ErrorRequestHandler, type Request, type Response } from "express";
+import { Router, type ErrorRequestHandler } from "express";
 import { supportGrantsRouter, supportReadOnlyGuard } from "./support-grants.js";
 import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
@@ -44,6 +44,8 @@ import { sessionsDessinRouter } from "./sessions-dessin.js";
 import { sandboxChiffrageBordereauxRouter } from "./sandbox-chiffrage.js";
 import { sandboxChiffrageEstimatifsRouter } from "./sandbox-chiffrage-estimatifs.js";
 import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
+import { corpsPlanche } from "../lib/corps-planche.js";
+import { jusquAuBout } from "../lib/dessin-a-part.js";
 import { lockProjectPourSupprimer } from "../lib/step-rows.js";
 import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } from "../lib/studio-publications.js";
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";
@@ -149,7 +151,7 @@ projectsRouter.post("/", async (req, res) => {
 
 // --- Archive de projet : « Importer projet JSON » / « Sauvegarder projet JSON »
 
-const archiveBody = express.json({ limit: ARCHIVE_IMPORT_LIMIT, type: () => true });
+const archiveBody = corpsPlanche(() => ARCHIVE_IMPORT_LIMIT, { contenu: "objet", toutType: true });
 const archiveBodyError: ErrorRequestHandler = (err, _req, res, next) => {
   const e = err as { type?: string; status?: number } | null;
   if (e?.type === "entity.too.large") {
@@ -169,7 +171,7 @@ const archiveBodyError: ErrorRequestHandler = (err, _req, res, next) => {
  * NOUVEAUX projets de l'utilisateur ; les projets existants sont conservés.
  * Refus avec les messages du prototype (422), fichier > 32 Mo (413).
  */
-projectsRouter.post("/import", uneCopieParCompte, archiveBody, archiveBodyError, async (req: Request, res: Response) => {
+projectsRouter.post("/import", uneCopieParCompte, archiveBody, archiveBodyError, jusquAuBout(async (req, res) => {
   const now = new Date().toISOString();
   try {
     const imports = normalizeImportedProjects(req.body, PARCOURS_STEPS, { now, applicationVersion: APPLICATION_VERSION, sourceVersion: SOURCE_VERSION });
@@ -197,7 +199,7 @@ projectsRouter.post("/import", uneCopieParCompte, archiveBody, archiveBodyError,
     }
     throw err;
   }
-});
+}));
 
 /** `backup()` : tout le projet en un JSON téléchargeable (`Parcours_V7_<nom>.json`). */
 projectsRouter.get("/:projectId/archive", async (req, res) => {

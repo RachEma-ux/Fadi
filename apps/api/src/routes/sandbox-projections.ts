@@ -11,9 +11,10 @@
  * un système inconnu sans .prj → 422 `systeme_inconnu`. Une coordonnée non convertible → 422 `projection`. Rien n'est
  * enregistré ici (le .prj et le KML sont archivés par `/sandbox/references`).
  */
-import express, { Router, type Response } from "express";
+import { Router, type Response } from "express";
 import proj4 from "proj4";
 import { requireAuth } from "../middleware/require-auth.js";
+import { corpsPlanche } from "../lib/corps-planche.js";
 import { SITE_CRS_DEFINITIONS } from "../lib/site-context.js";
 
 /** Nombre maximal de points d'une demande (choix Fadi : un fichier KML courant). */
@@ -65,7 +66,7 @@ sandboxProjectionsRouter.get("/systemes", (_req, res) => {
   res.json(systemesConnus());
 });
 
-sandboxProjectionsRouter.post("/", express.json({ limit: "12mb" }), (req, res) => {
+sandboxProjectionsRouter.post("/", corpsPlanche(() => 12 * 1024 * 1024, { contenu: "objet" }), (req, res) => {
   const corps = (req.body ?? {}) as { systeme?: unknown; wkt?: unknown; points?: unknown };
   const systeme = typeof corps.systeme === "string" ? corps.systeme.trim() : "";
   const wkt = typeof corps.wkt === "string" && corps.wkt.length <= 20_000 ? corps.wkt : undefined;

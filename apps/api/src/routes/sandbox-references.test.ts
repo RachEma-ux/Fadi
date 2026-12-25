@@ -184,6 +184,11 @@ describe("Fichiers des références — /sandbox/references", () => {
     expect(contenuConforme("stl", STL)).toBe(true);
     expect(contenuConforme("stl", Buffer.from("solid x\nfacet normal 0 0 1\n"))).toBe(true);
     expect(contenuConforme("obj", Buffer.from("o a\nv 1 2 3\n"))).toBe(true);
+    // Des lignes vides avant le premier point : même réponse, sans attente.
+    const vides = "\n".repeat(65_000), debut = Date.now();
+    expect(contenuConforme("obj", Buffer.from(`${vides}\r\n \t v 1 2 3\n`))).toBe(true);
+    for (const format of ["obj", "xyz", "fbx"] as const) expect(contenuConforme(format, Buffer.from(vides))).toBe(false);
+    expect(Date.now() - debut).toBeLessThan(1000);
     expect(contenuConforme("obj", Buffer.from([0, 1, 2]))).toBe(false);
     expect(contenuConforme("stl", Buffer.alloc(100))).toBe(false);
     expect(contenuConforme("ifczip", Buffer.from([0x50, 0x4b, 0x03, 0x04, 0]))).toBe(true);

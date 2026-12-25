@@ -21,6 +21,10 @@ beforeAll(async () => {
     if (lourd) ensemble--;
     res.json({ octets: recu.modele.length, lourd });
   });
+  for (const contenu of ["fichier", "objet"] as const) app.post(`/${contenu}`, corpsPlanche(() => LIMITE, { contenu }), (req, res) => {
+    const attendre = Number(req.header("x-attendre") ?? 0);
+    setTimeout(() => res.json(Buffer.isBuffer(req.body) ? { octets: req.body.length } : { cles: Object.keys(req.body as object) }), attendre);
+  });
   // Travail qui continue après le départ du client : la réponse attend `finir`.
   app.post("/long", corpsPlanche(() => LIMITE), jusquAuBout(async (_req, res) => {
     plusHaut = Math.max(plusHaut, ++ensemble);
@@ -75,6 +79,28 @@ describe("corps d'une demande qui porte un dessin", () => {
     for (const c of ["identity", "Identity"]) expect([c, await statut(c, corps(1000)), await statut(c, corps(LIMITE - 100))]).toEqual([c, 200, 200]);
     for (const c of ["br", "deflate", "gzip, gzip"]) expect([c, await statut(c, corps(1000))]).toEqual([c, 415]);
   });
+  it("un fichier lourd reste en octets quel que soit son type ; un objet lourd est lu avant la route", async () => {
+    const fichier = (body: string | Buffer, tetes: Record<string, string> = {}) => fetch(`${adresse}fichier`, { method: "POST", headers: { "Content-Type": "model/stl", ...tetes }, body: body as string });
+    expect(await (await fichier("abc")).json()).toEqual({ octets: 3 });
+    expect(await (await fichier(Buffer.alloc(LIMITE))).json()).toEqual({ octets: LIMITE });
+    expect((await fichier(Buffer.alloc(LIMITE + 1))).status).toBe(413);
+    expect(await (await fichier(gzipSync(Buffer.alloc(LIMITE)), { "Content-Encoding": "gzip" })).json()).toEqual({ octets: LIMITE });
+    expect((await fichier(gzipSync(Buffer.alloc(LIMITE + 1)), { "Content-Encoding": "gzip" })).status).toBe(413);
+    expect((await fichier(gzipSync("a"), { "Content-Encoding": "br" })).status).toBe(415);
+    const objet = (body: string) => fetch(`${adresse}objet`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    expect(await (await objet(corps(1000))).json()).toEqual({ cles: ["modele"] });
+    expect(await (await objet(corps(LIMITE - 100))).json()).toEqual({ cles: ["modele"] });
+    expect((await objet(`${corps(LIMITE - 100)}x`)).status).toBe(400);
+  });
+
+  it("envois lourds : une place par compte et deux en attente, à part de celles des dessins", async () => {
+    const envoyerFichier = () => fetch(`${adresse}fichier`, { method: "POST", headers: { "Content-Type": "model/stl", "x-compte": "envois", "x-attendre": "200" }, body: Buffer.alloc(CORPS_LEGER + 1) as unknown as string });
+    const envois = Array.from({ length: 5 }, envoyerFichier);
+    await pause(100);
+    expect((await envoyer(corps(LIMITE - 100), { "x-compte": "envois" })).status).toBe(200);
+    expect((await Promise.all(envois)).map((r) => r.status).sort()).toEqual([200, 200, 200, 429, 429]);
+  });
+
   it("les dessins lourds de plusieurs comptes se traitent un à la fois, un léger n'attend pas", async () => {
     plusHaut = 0;
     const tous = Array.from({ length: 4 }, (_, i) => envoyer(corps(LIMITE - 100), { "x-compte": `c${i}` }));

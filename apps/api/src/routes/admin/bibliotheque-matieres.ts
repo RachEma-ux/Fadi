@@ -24,17 +24,19 @@
  * (`version-existante`) ; une nouvelle valeur passe par une version plus haute.
  */
 import { createHash } from "node:crypto";
-import express, { Router } from "express";
+import { Router } from "express";
 import { OCTETS_ORIGINAL_MAX, type ImageRecue } from "@parcours/sandbox-planche-model";
 import { BORNES_ARCHIVE, estNomArchive, lireOctetsArchive } from "../../lib/sandbox-fichiers.js";
 import { importerFichierMatieres, jugerFichierMatieres, listerFichiersMatieres } from "../../lib/sandbox-bibliotheque-matieres.js";
+import { corpsPlanche } from "../../lib/corps-planche.js";
+import { jusquAuBout } from "../../lib/dessin-a-part.js";
 import { clientIp } from "../../lib/audit.js";
 import { deposerOriginal } from "../../lib/sandbox-textures.js";
 
 export const adminBibliothequeMatieresRouter = Router();
 /** (F12, lot 5a) Bornes des images jointes au fichier. */
-export const BORNES_IMAGES_MATIERES = { nombre: 32, total: 40 * 1024 * 1024, corps: "56mb" } as const;
-const corps = express.json({ limit: BORNES_IMAGES_MATIERES.corps });
+export const BORNES_IMAGES_MATIERES = { nombre: 32, total: 40 * 1024 * 1024, corps: 56 * 1024 * 1024 } as const;
+const corps = corpsPlanche(() => BORNES_IMAGES_MATIERES.corps, { contenu: "objet" });
 
 /** Images reçues : base 64 stricte, nom de fichier simple, noms distincts (sans casse), bornes ; empreinte SHA-256. */
 function lireImages(v: unknown): { ok: true; images: ImageRecue[] } | { ok: false; statut: 400 | 413; detail: string } {
@@ -60,7 +62,7 @@ function lireImages(v: unknown): { ok: true; images: ImageRecue[] } | { ok: fals
   return { ok: true, images };
 }
 
-adminBibliothequeMatieresRouter.post("/addons/bibliotheque-matieres", corps, async (req, res) => {
+adminBibliothequeMatieresRouter.post("/addons/bibliotheque-matieres", corps, jusquAuBout(async (req, res) => {
   const { essai } = req.query as Record<string, unknown>;
   if (essai !== undefined && essai !== "1") return void res.status(400).json({ error: "invalid_input", detail: "essai : 1" });
   const b = req.body as Record<string, unknown> | null;
@@ -82,7 +84,7 @@ adminBibliothequeMatieresRouter.post("/addons/bibliotheque-matieres", corps, asy
   // stockage objet), avec leurs tâches de dérivés : la Planche les lit de là, en dérivés choisis par le moteur 3D.
   for (const img of r.servies) await deposerOriginal(Buffer.from(img.octets), img.nom, req.user!.id);
   res.status(201).json({ fichier: r.fichier, ajoutees: r.ajoutees, deja: r.deja, refus: r.refus, versions: r.versions });
-});
+}));
 
 adminBibliothequeMatieresRouter.get("/addons/bibliotheque-matieres/fichiers", async (_req, res) => {
   res.json({ fichiers: await listerFichiersMatieres() });

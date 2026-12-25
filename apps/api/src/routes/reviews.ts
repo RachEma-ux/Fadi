@@ -32,13 +32,15 @@
  *
  * Toute absence d'accès répond 404 sans rien révéler ; un droit insuffisant 403 avec motif.
  */
-import express, { Router, type Request, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { clientIp } from "../lib/audit.js";
 import { mailLocale } from "../lib/mail-locale.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { StudioRequestError } from "../lib/studio-commands.js";
 import { safeFileName } from "../lib/review-rules.js";
+import { corpsPlanche } from "../lib/corps-planche.js";
+import { jusquAuBout } from "../lib/dessin-a-part.js";
 import { ReviewError } from "../lib/reviews-core.js";
 import {
   addReviewAssignment, addReviewNote, closeReviewPackage, createReviewPackage, createReviewVersion, deleteReviewDraft, listProjectReviews, previewReviewAssignment,
@@ -183,10 +185,10 @@ reviewsRouter.get("/:packageId/report", endpoint(async (req, res) => {
   res.json(report);
 }));
 // Constat : corps lu ici (pièces jointes en base64, 5 × 2 Mo au plus), hors de la limite générale de 256 ko.
-reviewsRouter.post("/:packageId/findings", express.json({ limit: "16mb" }), endpoint(async (req, res) => {
+reviewsRouter.post("/:packageId/findings", corpsPlanche(() => 16 * 1024 * 1024, { contenu: "objet" }), jusquAuBout(endpoint(async (req, res) => {
   const input = parse(reviewFindingSchema, req, res); if (!input) return;
   res.status(201).json(await createFinding(pk(req), req.user!.id, input, clientIp(req)));
-}));
+})));
 reviewsRouter.post("/:packageId/findings/:observationId/replies", endpoint(async (req, res) => {
   const input = parse(reviewRecipientReplySchema, req, res); if (!input) return;
   res.status(201).json(await replyToFinding(pk(req), req.user!.id, param(req, "observationId"), input.body));

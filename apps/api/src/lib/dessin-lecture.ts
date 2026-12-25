@@ -3,8 +3,8 @@
  * léger et dans un processus séparé pour un dessin lourd (`dessin-a-part.ts`), dont l'analyse retiendrait le serveur.
  */
 import {
-  lireContenuJalon, lireEnregistrementPlanche, lireModelePlanche, modelePartage, sansRetoursC5,
-  type ChampEnregistrement, type Jalon, type Modele, type OperationDeclaree, type PositionAnnoncee, lirePositionAnnoncee,
+  controlerPublication, lireContenuJalon, lireEnregistrementPlanche, lireModelePlanche, modelePartage, sansRetoursC5, taillePublication,
+  type ChampEnregistrement, type Jalon, type Modele, type MotifPublication, type OperationDeclaree, type PositionAnnoncee, type PublicationPresentation, lirePositionAnnoncee,
 } from "@parcours/sandbox-planche-model";
 
 /** Un dessin prêt à écrire : son texte JSON et son poids en octets (UTF-8). */
@@ -22,7 +22,9 @@ export type DemandeDessin =
   /** Dessin de départ gardé d'une session, tel qu'elle le partage. */
   | { readonly genre: "partage"; readonly position: PositionAnnoncee }
   /** Dessin gardé d'un lien de consultation : les anciens ont pu être déposés avant le filtrage. */
-  | { readonly genre: "fige" };
+  | { readonly genre: "fige" }
+  /** Présentation publiée : contrôlée, ses scènes décodées, prêtes à ranger. */
+  | { readonly genre: "publication" };
 
 export interface ReponsesDessin {
   enregistrement: { readonly ok: false; readonly champ: ChampEnregistrement }
@@ -32,6 +34,7 @@ export interface ReponsesDessin {
   jalon: { readonly octets: number; readonly contenu: string | null };
   partage: { readonly dessin: DessinEcrit | null };
   fige: { readonly dessin: DessinEcrit | null };
+  publication: { readonly echeance: unknown; readonly lue: { readonly motif: MotifPublication } | { readonly motif: null; readonly nom: string; readonly complete: Uint8Array; readonly allegee: Uint8Array; readonly reglages: string; readonly taille: number } };
 }
 
 const ecrire = (m: Modele): DessinEcrit => {
@@ -53,6 +56,16 @@ export function lireDessinRecu(demande: DemandeDessin, recu: unknown): ReponsesD
   if (demande.genre === "fige") {
     const lu = lireModelePlanche(recu), garde = lu && sansRetoursC5(lu);
     return { dessin: garde && ecrire(garde) };
+  }
+  if (demande.genre === "publication") {
+    const { publication, echeance } = (typeof recu === "object" && recu !== null ? recu : {}) as Record<string, unknown>;
+    const motif = controlerPublication(publication);
+    if (motif) return { echeance, lue: { motif } };
+    const p = publication as PublicationPresentation;
+    return { echeance, lue: {
+      motif: null, nom: p.nom.trim(), taille: taillePublication(p), reglages: JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }),
+      complete: Buffer.from(p.scenes.complete, "base64"), allegee: Buffer.from(p.scenes.allegee, "base64"),
+    } };
   }
   const { modele, contenu, ...reste } = (typeof recu === "object" && recu !== null ? recu : {}) as Record<string, unknown>;
   if (demande.genre === "jalon") {

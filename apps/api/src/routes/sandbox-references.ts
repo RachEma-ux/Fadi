@@ -17,9 +17,11 @@
  */
 import { createHash } from "node:crypto";
 import { verifierEnteteLaz } from "@parcours/sandbox-planche-model";
-import express, { Router, type Request, type RequestHandler, type Response } from "express";
+import { Router, type Request, type RequestHandler, type Response } from "express";
 import { pool } from "../db/client.js";
 import { newId } from "../lib/ids.js";
+import { corpsPlanche } from "../lib/corps-planche.js";
+import { jusquAuBout } from "../lib/dessin-a-part.js";
 import { avecPlaceDeLecture, LecturesOccupees, type CompterOctets, type TourDeLecture } from "../lib/lecture-a-part.js";
 import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
 import { formatEnteteStep, lireStepSandbox } from "../lib/sandbox-step.js";
@@ -73,8 +75,8 @@ export function contenuConforme(format: FormatReference, o: Buffer): boolean {
       return version >= 3000 && version <= 8000;
     }
     return !tete.includes("\x00") &&
-      /(?:^|\n)\s*FBXHeaderExtension[ \t]*:[ \t]*\{/.test(tete) &&
-      /(?:^|\n)\s*FBXVersion[ \t]*:[ \t]*[3-8]\d{3}\b/.test(tete);
+      /(?:^|\n)[^\S\n]*FBXHeaderExtension[ \t]*:[ \t]*\{/.test(tete) &&
+      /(?:^|\n)[^\S\n]*FBXVersion[ \t]*:[ \t]*[3-8]\d{3}\b/.test(tete);
   }
   // KML / KMZ et .prj du système (lot C4, étape 7b).
   if (format === "kml") return /<kml[\s>]/.test(tete);
@@ -88,12 +90,12 @@ export function contenuConforme(format: FormatReference, o: Buffer): boolean {
     try { verifierEnteteLaz(o); return true; }
     catch { return false; }
   }
-  if (format === "xyz" || format === "pts") return !tete.includes("\u0000") && /^\s*[-+0-9.eE]+[\s;,]+[-+0-9.eE]+[\s;,]+[-+0-9.eE]+/m.test(tete);
+  if (format === "xyz" || format === "pts") return !tete.includes("\u0000") && /^[^\S\r\n]*[-+0-9.eE]+[\s;,]+[-+0-9.eE]+[\s;,]+[-+0-9.eE]+/m.test(tete);
   if (format === "stl") {
     if (/^\s*solid\b/.test(tete) && /facet\s+normal/.test(tete)) return true;
     return o.length >= 84 && o.length === 84 + 50 * o.readUInt32LE(80);
   }
-  return !tete.includes("\u0000") && /^\s*v\s+[-+0-9.eE]+\s+[-+0-9.eE]+\s+[-+0-9.eE]+/m.test(tete);
+  return !tete.includes("\u0000") && /^[^\S\r\n]*v\s+[-+0-9.eE]+\s+[-+0-9.eE]+\s+[-+0-9.eE]+/m.test(tete);
 }
 
 interface Ligne {
@@ -163,7 +165,7 @@ sandboxReferencesRouter.get("/:id/scene-step", lectureStep(async (req, res, comp
   return null;
 }));
 
-sandboxReferencesRouter.post("/", express.raw({ type: () => true, limit: LIMITE_FICHIER_REFERENCE }), async (req, res) => {
+sandboxReferencesRouter.post("/", corpsPlanche(() => LIMITE_FICHIER_REFERENCE, { contenu: "fichier" }), jusquAuBout(async (req, res) => {
   const format = String(req.headers["x-fadi-format"] ?? "").trim().toLowerCase() as FormatReference;
   const octets = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   if (format === "step" && formatEnteteStep(octets) === "step" && !stepTermine(octets)) return void res.status(422).json({ error: "step_fichier", message: "Fichier STEP incomplet : la fin END-ISO-10303-21 est absente." });
@@ -186,7 +188,7 @@ sandboxReferencesRouter.post("/", express.raw({ type: () => true, limit: LIMITE_
   // Une archive antérieure a pu recevoir ces mêmes octets sous l'étiquette IFC (signature Part 21 commune).
   if (format === "step" && deja.rows[0]?.format !== "step") return void res.status(409).json({ error: "reference_format_conflict" });
   res.status(200).json({ fichier: fichier(deja.rows[0]!) });
-});
+}));
 
 sandboxReferencesRouter.get("/:id", async (req, res) => {
   const r = await pool.query<Ligne & { contenu: Buffer }>(`SELECT ${COLONNES}, contenu FROM sandbox_references_fichiers WHERE id = $1 AND proprietaire_id = $2`, [String(req.params["id"]), req.user!.id]);

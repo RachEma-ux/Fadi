@@ -14,8 +14,10 @@
  * Jamais effacé par l'application ; jamais mis en cache.
  */
 import { createHash } from "node:crypto";
-import express, { Router, type Response } from "express";
+import { Router, type Response } from "express";
 import { pool } from "../db/client.js";
+import { corpsPlanche } from "../lib/corps-planche.js";
+import { jusquAuBout } from "../lib/dessin-a-part.js";
 import { newId } from "../lib/ids.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
@@ -60,7 +62,7 @@ export const sandboxFondsRouter = Router();
 sandboxFondsRouter.use(requireAuth);
 sandboxFondsRouter.use(prive);
 
-sandboxFondsRouter.post("/", express.raw({ type: () => true, limit: LIMITE_ORIGINAL_FOND }), async (req, res) => {
+sandboxFondsRouter.post("/", corpsPlanche(() => LIMITE_ORIGINAL_FOND, { contenu: "fichier" }), jusquAuBout(async (req, res) => {
   const annonce = String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
   const octets = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   const type = typeDesOctets(octets);
@@ -81,7 +83,7 @@ sandboxFondsRouter.post("/", express.raw({ type: () => true, limit: LIMITE_ORIGI
   if (insere.rows[0]) return void res.status(201).json({ original: original(insere.rows[0]) });
   const deja = await pool.query<Ligne>(`SELECT ${COLONNES} FROM sandbox_fonds_originaux WHERE proprietaire_id = $1 AND empreinte = $2`, [req.user!.id, empreinte]);
   res.status(200).json({ original: original(deja.rows[0]!) });
-});
+}));
 
 sandboxFondsRouter.get("/:id", async (req, res) => {
   const r = await pool.query<Ligne & { contenu: Buffer }>(`SELECT ${COLONNES}, contenu FROM sandbox_fonds_originaux WHERE id = $1 AND proprietaire_id = $2`, [String(req.params["id"]), req.user!.id]);

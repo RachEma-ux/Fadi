@@ -10,7 +10,7 @@
  * lit jamais d'observation brute, de lot, de quarantaine ni de lignée (`cles_retenues`) et n'exporte rien (PRX10).
  * Réponses privées non mises en cache (en-tête du routeur GeoData) : un retrait se voit à la requête suivante (PRX13).
  */
-import express, { Router, type NextFunction, type Request, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import {
   comparerAuReferentiel, deriverEtatCouche, LIBELLE_ECART_REFERENCE, lireDroits, parserMontant, valeurMarcheDepuisAgregat, verifierUsage,
   type AgregatPublie, type EtatCouche, type EtatDonneePrix, type MotifComparaisonPrix, type ReferenceOfficielle, type StatutSourcePrix, type ValeurMarche,
@@ -22,13 +22,15 @@ import {
   analyserImport, changerStatutSource, construireInstantane, deciderDoublon, ErreurPrix, exigerSource, importerObservations, LIMITES_IMPORT_PRIX,
   publicationActive, publier, retourArriere, sourceAutorisee, type CouchePublication, type DemandeImport, type ProduitPublication,
 } from "../../lib/geodata/prix/pipeline.js";
+import { corpsPlanche } from "../../lib/corps-planche.js";
+import { jusquAuBout } from "../../lib/dessin-a-part.js";
 import { STATUTS_REGISTRE } from "../../lib/geodata/prix/registre.js";
 import { csv } from "../../lib/geodata/prix/csv.js";
 import { analyserImportOfficiel, importerValeursOfficielles, VALIDITES_DECLAREES, type DemandeImportOfficiel, type ValiditeDeclaree } from "../../lib/geodata/prix/officielles.js";
 import { correspondancesLibelles, deciderRattachement, decisionsRevues, fileARevoir, idLibelle } from "../../lib/geodata/prix/rattachements.js";
 
 export const prixRouter = Router();
-const corpsImport = express.json({ limit: Math.ceil(LIMITES_IMPORT_PRIX.octets * 1.2) });
+const corpsImport = corpsPlanche(() => Math.ceil(LIMITES_IMPORT_PRIX.octets * 1.2), { contenu: "objet" });
 
 /**
  * Horloge des prix : seule source de « maintenant » des routes (fraîcheur, comparaisons, date de référence par défaut
@@ -409,7 +411,7 @@ prixRouter.get("/prix/comparaison", async (req, res) => {
 
 // ——— Import d'observations (restreint) ———
 
-prixRouter.post("/prix/imports", exiger("prix-importer"), corpsImport, gerer(async (req, res) => {
+prixRouter.post("/prix/imports", exiger("prix-importer"), corpsImport, jusquAuBout(gerer(async (req, res) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const ed = (b["edition"] ?? {}) as Record<string, unknown>;
   const champs: string[] = [];
@@ -442,7 +444,7 @@ prixRouter.post("/prix/imports", exiger("prix-importer"), corpsImport, gerer(asy
     if (e instanceof ErreurPrix && e.code === "source_non_autorisee") await journal(req.user!.id, "prix.import.refuse", d.source, "refus", { motif: e.code });
     throw e;
   }
-}));
+})));
 
 /** Lots d'import (restreint) : effectifs, erreurs, fichier archivé. */
 prixRouter.get("/prix/lots", exiger("prix-lire-observations"), async (_req, res) => {
@@ -510,7 +512,7 @@ function champsImport(b: Record<string, unknown>, ed: Record<string, unknown>): 
  * clé d'idempotence de l'aperçu. Refusé (409, motif du registre) tant que la source officielle n'est ni active ni
  * autorisée. La validité de l'édition est déclarée (`verifiee`, `non-verifiee`, `historique`), jamais déduite.
  */
-prixRouter.post("/prix/officielles/imports", exiger("prix-importer"), corpsImport, gerer(async (req, res) => {
+prixRouter.post("/prix/officielles/imports", exiger("prix-importer"), corpsImport, jusquAuBout(gerer(async (req, res) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const ed = (b["edition"] ?? {}) as Record<string, unknown>;
   const champs = champsImport(b, ed);
@@ -537,7 +539,7 @@ prixRouter.post("/prix/officielles/imports", exiger("prix-importer"), corpsImpor
     if (e instanceof ErreurPrix && e.code === "source_non_autorisee") await journal(req.user!.id, "prix.officielles.import.refuse", d.source, "refus", { motif: e.code });
     throw e;
   }
-}));
+})));
 
 /**
  * Zone officielle (consultation) : identifiant et libellé d'origine, édition (validité déclarée, dates, adresse),
