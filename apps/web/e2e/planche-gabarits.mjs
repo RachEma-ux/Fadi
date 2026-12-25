@@ -144,6 +144,8 @@ try {
     await ligne("105").locator("button").click();
     await page.waitForFunction(() => document.querySelectorAll("[data-planche-marque-gabarit]").length === 1);
     await locaux.locator("[data-c3-gabarits-locaux]").evaluate((x) => x.scrollIntoView({ block: "start" }));
+    // Au téléphone, le résultat a sa propre ligne : son en-tête, qui tomberait sous « Local », n'est pas montré.
+    assert.equal(await page.locator("[data-c3-gabarits-locaux] thead th").last().isVisible(), largeur > 600);
     await page.screenshot({ path: `${OUT}/locaux-${suffixe}.png` });
     await page.locator("[data-c3-gabarit-aller]").click();
     await page.locator("[data-planche-marque-gabarit]").first().waitFor();

@@ -72,5 +72,6 @@
   .c3-gabarits [data-c3-gabarits-locaux] tr[aria-current] { background: var(--plan-grille); }
   .planche-c3 [data-c3-gabarits-locaux] td, .planche-c3 [data-c3-gabarits-locaux] th { background: none; }
   .c3-gabarits [data-c3-gabarits-locaux] tr > :last-child { grid-column: 1 / -1; }
+  .c3-gabarits [data-c3-gabarits-locaux] thead th:last-child { display: none; }
   .planche-c3 .c3-gabarits table.c3-hauteurs th:first-child:has(+ th + th:last-child), .c3-gabarits table.c3-hauteurs th:nth-child(2) { width: auto; }
 }
