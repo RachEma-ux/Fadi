@@ -23,6 +23,8 @@ export interface OptionsBoucle {
   tour: () => Promise<void>;
   journal?: (ligne: string) => void;
   attendre?: (ms: number) => Promise<void>;
+  /** Mode continu : battement écrit au début de chaque tour et de chaque pause (sonde de vie, `battement-travailleur.ts`). */
+  battement?: (etape: "tour" | "pause") => void;
 }
 
 /**
@@ -34,13 +36,29 @@ export async function boucleTravailleur(o: OptionsBoucle): Promise<void> {
   // eslint-disable-next-line no-console
   const journal = o.journal ?? ((l: string) => console.error(l));
   const attendre = o.attendre ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  // Un battement impossible à écrire est journalisé une fois, sans arrêter le travail : la sonde le signalera.
+  let battementEnPanne = false;
+  const battre = (etape: "tour" | "pause") => {
+    if (!o.continu || !o.battement) return;
+    try {
+      o.battement(etape);
+      battementEnPanne = false;
+    } catch (e) {
+      if (!battementEnPanne) journal(`Battement non écrit (${(e as Error).message}) : la sonde de vie le signalera.`);
+      battementEnPanne = true;
+    }
+  };
   do {
+    battre("tour");
     try {
       await o.tour();
     } catch (e) {
       if (!o.continu || !connexionPerdue(e)) throw e;
       journal(`Base injoignable (${(e as Error).message}) : nouveau tour dans ${Math.round(o.pauseMs / 1000)} s.`);
     }
-    if (o.continu) await attendre(o.pauseMs);
+    if (o.continu) {
+      battre("pause");
+      await attendre(o.pauseMs);
+    }
   } while (o.continu);
 }

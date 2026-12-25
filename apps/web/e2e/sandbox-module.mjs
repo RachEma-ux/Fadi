@@ -401,8 +401,14 @@ try {
     // jamais simulé ; l'inscription par lien (deux pages) lui laisse le temps de prendre la main.
     const { context: c2, page: p2 } = await nouvellePage({ width: 1440, height: 900 }, { serviceWorkers: "block" });
     await inscrire(p2);
-    const morceau = /\/assets\/SandboxPlanche-[^/]+\.js$/;
-    await p2.route(morceau, (r) => r.abort());
+    // Le morceau qui porte la Planche du Sandbox est reconnu par son contenu, pas par son nom : le regroupement des petits
+    // morceaux (#918, experimentalMinChunkSize) le fond dans un autre, sous un autre nom.
+    const morceau = /\/assets\/[^/]+\.js$/;
+    await p2.route(morceau, async (r) => {
+      const reponse = await r.fetch();
+      if ((await reponse.text()).includes("data-sandbox-planche")) await r.abort();
+      else await r.fulfill({ response: reponse });
+    });
     const avant = erreurs.length;
     await p2.goto(`${BASE}/sandbox`);
     const alerte = p2.locator("[data-sandbox-erreur]");

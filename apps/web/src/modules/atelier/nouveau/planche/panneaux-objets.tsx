@@ -4,6 +4,7 @@
  * Navigateur. Composants React purs : ils reçoivent le modèle et des rappels, n'appellent jamais le noyau en écriture
  * eux-mêmes (la Planche applique les opérations, un pas d'historique chacune).
  */
+import { ChampDecimal, nombreIllisible } from "../../../../lib/saisie-decimale";
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { REGLAGES_DEFAUT, aire, contexte, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene } from "@parcours/planche-model";
@@ -605,6 +606,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
   const r = modele.annotations?.reglages ?? REGLAGES_DEFAUT;
   const [brouillon, setBrouillon] = useState(r);
   useEffect(() => setBrouillon(r), [r]);
+  // Accrochage tapé illisible : refusé avec son motif, la valeur précédente reste dans la Planche, le texte à l'écran.
+  const [refusAccrochage, setRefusAccrochage] = useState<string | null>(null);
   const ext = (valeur: ReglagesPlanche["extremitesCote"], onChange: (v: ReglagesPlanche["extremitesCote"]) => void, nom: string) => (
     <select value={valeur} disabled={lecture} aria-label={nom} onChange={(e) => onChange(e.target.value as ReglagesPlanche["extremitesCote"])}>
       {(["aucune", "barre", "fleche-ouverte", "fleche-fermee", "point"] as const).map((v) => (
@@ -618,6 +621,9 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       data-planche-info-modele
       onSubmit={(e) => {
         e.preventDefault();
+        const illisible = nombreIllisible(brouillon.accrochageLongueur) ? "planche.infomodele.accrochage-longueur" : nombreIllisible(brouillon.accrochageAngle) ? "planche.infomodele.accrochage-angle" : null;
+        setRefusAccrochage(illisible === null ? null : t("planche.infomodele.illisible", { champ: t(illisible) }));
+        if (illisible !== null) return;
         onReglages(brouillon);
       }}
     >
@@ -633,12 +639,13 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       </label>
       <label>
         {t("planche.infomodele.accrochage-longueur")}
-        <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageLongueur ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageLongueur: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-longueur />
+        <ChampDecimal disabled={lecture} valeur={brouillon.accrochageLongueur ?? null} onValeur={(v) => setBrouillon({ ...brouillon, accrochageLongueur: v })} data-planche-accrochage-longueur />
       </label>
       <label>
         {t("planche.infomodele.accrochage-angle")}
-        <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageAngle ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageAngle: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-angle />
+        <ChampDecimal disabled={lecture} valeur={brouillon.accrochageAngle ?? null} onValeur={(v) => setBrouillon({ ...brouillon, accrochageAngle: v })} data-planche-accrochage-angle />
       </label>
+      {refusAccrochage && <p className="planche-info-note" role="alert" data-planche-accrochage-refus>{refusAccrochage}</p>}
       <h4>{t("planche.infomodele.texte")}</h4>
       <label>
         {t("planche.infomodele.extremites")}

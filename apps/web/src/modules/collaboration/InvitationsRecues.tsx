@@ -14,7 +14,7 @@ import { LOCALE } from "../../lib/i18n";
 import { declenche, propsRaccourci } from "./commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "./IconeCollaboration";
 import { rolesLisibles } from "./participants-api";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../../lib/i18n/accord";
 
 export const RECEIVED_INVITATIONS_KEY = ["invitations-recues"] as const;
 

@@ -9,7 +9,7 @@ import { useOnline, useReachable } from "../../components/SyncIndicator";
 import { Dialog } from "./Dialog";
 import { EMPTY_HISTORY_FILTERS, HISTORY_AREAS, HISTORY_TIME_ZONE, UNKNOWN_HISTORY_AUTHOR, filterHistory, historyDestination, invalidHistoryPeriod, type HistoryFilters } from "./history-view-model";
 import "./history.css";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../../lib/i18n/accord";
 
 const dateTime = (value: string) => new Date(value).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short", timeZone: HISTORY_TIME_ZONE });
 

@@ -18,7 +18,7 @@ import { useDossierSync } from "../modules/accueil/use-dossier-sync";
 import { dossierAlerts, type DossierAlert, type DossierAlertCommand } from "../modules/accueil/dossier-alerts";
 import { cheminVarianteStudio } from "../modules/studio/routes-studio";
 import { NOTIFICATION_KIND_LABEL as KIND_LABEL } from "./notification-kinds";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../lib/i18n/accord";
 
 /** Clé de cache des préférences de notification, partagée avec Paramètres. */
 export const NOTIFICATION_PREFERENCES_KEY = ["preferences", "notifications"] as const;

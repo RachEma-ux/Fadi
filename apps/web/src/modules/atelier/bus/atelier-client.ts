@@ -32,6 +32,7 @@ import {
 import { ApiError, api, type AtelierJournalEntry } from "../../../lib/api";
 import { localStore, queuePersistenceStore, type LotEntry } from "../../../lib/local-store";
 import { reachability } from "../../../lib/reachability";
+import { atelierClientExistant, inscrireClientOuvert } from "./clients-ouverts";
 
 export type EtatChargement = "initial" | "chargement" | "pret" | "aucun-modele" | "erreur";
 
@@ -521,21 +522,17 @@ function versJournal(e: AtelierJournalEntry): EntreeJournal {
   return { id: e.id, kind: e.kind, requestId: e.requestId, label: e.label, baseRevision: e.baseRevision, resultRevision: e.resultRevision, inverseOf: e.inverseOf, inverse: e.inverse };
 }
 
-const clients = new Map<string, AtelierClient>();
 // Position du terrain retirée à ce compte pendant que l'onglet est ouvert : le modèle en mémoire est vidé puis relu.
-if (typeof window !== "undefined") window.addEventListener(EVENEMENT_POSITION_MASQUEE, (e) => void clients.get((e as CustomEvent<string>).detail)?.relireSansPosition());
+if (typeof window !== "undefined") window.addEventListener(EVENEMENT_POSITION_MASQUEE, (e) => void atelierClientExistant((e as CustomEvent<string>).detail)?.relireSansPosition());
 
-/** Le client déjà ouvert pour ce projet, sans en créer (en-tête, bandeau des conflits). */
-export function atelierClientExistant(projectId: string): AtelierClient | null {
-  return clients.get(projectId) ?? null;
-}
+export { atelierClientExistant };
 
 /** Un client par projet et par onglet (la file locale est partagée par Dexie). */
 export function atelierClient(projectId: string, options: { readOnly?: boolean } = {}): AtelierClient {
-  let c = clients.get(projectId);
+  let c = atelierClientExistant(projectId);
   if (!c) {
     c = new AtelierClient(projectId, options);
-    clients.set(projectId, c);
+    inscrireClientOuvert(projectId, c);
     c.demarrage = c.demarrer();
   } else if (options.readOnly !== undefined) c.setReadOnly(options.readOnly);
   return c;

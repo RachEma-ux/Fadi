@@ -1,6 +1,8 @@
 /** Réouverture d'une Planche que le serveur a déjà : ni envoi, ni date qui avance, ni incarnation perdue. */
-import { describe, expect, it } from "vitest";
-import { dejaSurServeurSelonSuivi, lireSuiviServeur, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { creerSuiviServeur, dejaSurServeurSelonSuivi, lireSuiviServeur, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
+import { creerSynchroServeur } from "./synchro-serveur";
+import { modeleVide } from "@parcours/sandbox-planche-model";
 
 const E = "a".repeat(64);
 const vide: SuiviServeur = { versions: {}, envois: {}, empreintes: {} };
@@ -67,5 +69,98 @@ describe("réouverture : la liste légère du serveur confirme, sinon l'ancien c
   });
   it("serveur muet (liste illisible ou injoignable) : null, l'envoi part comme avant", () => {
     expect(dejaSurServeurSelonSuivi(s, "p", E, { nom: "P", liste: null })).toBeNull();
+  });
+});
+
+describe("suivi du serveur tenu en mémoire", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const empreinte = (x: SuiviServeur) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), p: E } });
+
+  it("un envoi accepté note l'empreinte, la version et la réponse dans le même instant : aucune n'efface l'autre", async () => {
+    const ecrits: SuiviServeur[] = [];
+    const suivi = creerSuiviServeur(async () => vide, async (s) => void ecrits.push(s));
+    await suivi.lire();
+    await Promise.all([
+      suivi.ecrire(empreinte),
+      suivi.ecrire((x) => ({ ...x, versions: { ...x.versions, p: 1 } })),
+      suivi.ecrire((x) => suiviApresEnregistre(x, "p", { version: 1, modifieLe: "2026-12-22T10:00:04Z" }, "2026-12-22T10:00:05Z")),
+    ]);
+    const attendu = { versions: { p: 1 }, empreintes: { p: E }, acceptes: { p: { version: 1 } } };
+    expect(await suivi.lire()).toMatchObject(attendu);
+    expect(ecrits.at(-1)).toMatchObject(attendu);
+  });
+
+  it("changé pendant la première lecture : le suivi lu est gardé", async () => {
+    let lectures = 0;
+    const suivi = creerSuiviServeur(async () => { lectures++; await new Promise((f) => setTimeout(f, 5)); return { versions: { q: 4 }, envois: {} }; }, async () => undefined);
+    await Promise.all([suivi.lire(), suivi.ecrire(empreinte), suivi.lire(), suivi.ecrire((x) => ({ ...x, versions: { ...x.versions, p: 1 } }))]);
+    expect(await suivi.lire()).toMatchObject({ versions: { q: 4, p: 1 }, empreintes: { p: E } });
+    expect(lectures).toBe(2); // au départ, puis juste avant d'écrire les deux changements ensemble
+  });
+
+  it("stockage illisible ou refusé : le suivi reste tenu en mémoire", async () => {
+    const suivi = creerSuiviServeur(async () => { throw new Error("illisible"); }, async () => { throw new Error("refusé"); });
+    await suivi.ecrire(empreinte);
+    expect((await suivi.lire()).empreintes).toEqual({ p: E });
+  });
+
+  it("deux onglets : chacun écrit ses Planches, aucun ne rend une vieille version à celles de l'autre", async () => {
+    let range: SuiviServeur = { versions: { p: 1, q: 1, r: 1 }, envois: {} };
+    const onglet = () => creerSuiviServeur(async () => lireSuiviServeur(JSON.stringify(range)), async (s) => { range = s; });
+    const [a, b] = [onglet(), onglet()];
+    await Promise.all([a.lire(), b.lire()]);
+    await a.ecrire((x) => ({ ...empreinte(x), versions: { ...x.versions, p: 2 } }));
+    await b.ecrire((x) => ({ ...x, versions: { ...x.versions, q: 5 } }));
+    expect(range).toMatchObject({ versions: { p: 2, q: 5, r: 1 }, empreintes: { p: E } });
+    // L'autre onglet avance ensuite la même Planche : une écriture d'ici pour « r » ne la fait pas reculer.
+    await b.ecrire((x) => ({ ...x, versions: { ...x.versions, p: 3 } }));
+    await a.ecrire((x) => ({ ...x, versions: { ...x.versions, r: 2 } }));
+    expect(range.versions).toEqual({ p: 3, q: 5, r: 2 });
+    // Une Planche retirée par un onglet le reste.
+    await a.ecrire((x) => ({ ...x, versions: { p: 2, q: 1 } }));
+    expect(range.versions).toEqual({ p: 3, q: 5 });
+    // L'onglet garde la version sur laquelle son dessin a été fait : une Planche avancée ailleurs reste un conflit.
+    expect((await a.lire()).versions["q"]).toBe(1);
+  });
+
+  it("stockage refusé une fois : le changement est écrit avec le suivant", async () => {
+    let range: SuiviServeur = vide;
+    let refuser = true;
+    const suivi = creerSuiviServeur(async () => range, async (s) => { if (refuser) throw new Error("refusé"); range = s; });
+    await suivi.ecrire(empreinte);
+    refuser = false;
+    await suivi.ecrire((x) => ({ ...x, versions: { ...x.versions, p: 1 } }));
+    expect(range).toMatchObject({ versions: { p: 1 }, empreintes: { p: E } });
+  });
+
+  it("deux onglets dans le même instant : relecture et écriture se suivent sous le même verrou", async () => {
+    // Verrou du navigateur, tenu par un seul onglet à la fois.
+    let libre: Promise<unknown> = Promise.resolve();
+    const noms: string[] = [];
+    vi.stubGlobal("navigator", { locks: { request: (nom: string, faire: () => Promise<unknown>) => { noms.push(nom); return (libre = libre.then(faire)); } } });
+    let range: SuiviServeur = { versions: { p: 1, q: 1 }, envois: {} };
+    const passer = () => new Promise((f) => setTimeout(f, 2));
+    const onglet = () => creerSuiviServeur(async () => { const lu = range; await passer(); return lu; }, async (s) => { await passer(); range = s; });
+    const [a, b] = [onglet(), onglet()];
+    await Promise.all([a.lire(), b.lire()]);
+    await Promise.all([a.ecrire((x) => ({ ...x, versions: { ...x.versions, p: 2 } })), b.ecrire((x) => ({ ...x, versions: { ...x.versions, q: 2 } }))]);
+    expect(range.versions).toEqual({ p: 2, q: 2 });
+    expect(new Set(noms).size).toBe(1);
+  });
+
+  it("envois successifs d'une même Planche : chaque version acceptée est rangée, une page rechargée la retrouve", async () => {
+    let range: SuiviServeur = vide;
+    const suivi = creerSuiviServeur(async () => range, async (s) => { range = lireSuiviServeur(JSON.stringify(s)); });
+    let version = 0;
+    const synchro = creerSynchroServeur({
+      envoyer: async () => ({ genre: "enregistre", version: ++version, modifieLe: "t" }),
+      lireVersions: async () => (await suivi.lire()).versions,
+      ecrireVersions: (versions) => suivi.ecrire((x) => ({ ...x, versions })),
+      annoncer: () => undefined,
+    });
+    for (const prochainId of [2, 3, 4]) {
+      await synchro.enregistre("p", "P", { ...modeleVide(), prochainId });
+      expect(range.versions).toEqual({ p: version });
+    }
   });
 });

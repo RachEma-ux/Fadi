@@ -31,6 +31,15 @@ interface Catalogue {
   retirees?: string[];
 }
 
+/**
+ * Une seule reprise, et seulement sur un échec passager : une réponse 4xx (route absente, droit refusé) est la réponse du
+ * serveur, la redemander ne fait qu'ajouter un aller-retour à l'ouverture de l'onglet (première ouverture au téléphone).
+ */
+export function reprendreLectureCatalogue(echecs: number, erreur: unknown): boolean {
+  const definitive = erreur instanceof ApiError && erreur.status >= 400 && erreur.status < 500 && erreur.status !== 408 && erreur.status !== 429;
+  return echecs < 1 && !definitive;
+}
+
 type CatalogueActif = { catalogue: Catalogue } | { catalogue: null; motif: "aucun_import" | "non_consultable" };
 
 const motifs = {
@@ -59,7 +68,7 @@ export function SourcesGlobe({ etat, modifier }: Choix) {
       ? apiRequest<Catalogue>(`/studio05/api/catalogues/${encodeURIComponent(epingle.id)}/versions/${encodeURIComponent(epingle.revision)}`, { signal })
         .then(catalogue => ({ catalogue }))
       : apiRequest<CatalogueActif>("/studio05/api/catalogues/actif", { signal }),
-    retry: (essais, erreur) => essais < 1 && !(erreur instanceof ApiError && erreur.status === 404),
+    retry: reprendreLectureCatalogue,
   });
   if (epingle && lecture.error instanceof ApiError && lecture.error.status === 404) return <section>
     <h3>Sources du catalogue</h3>
