@@ -460,6 +460,42 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
     await lecteur.waitFor({ state: "detached" });
   }
 }
+// --- Appareil lent : passage à la version allégée pendant la lecture. ---
+// Images ralenties, donc sous 30 par seconde ; chaque image affichée est relue, du premier dessin à la fin du passage.
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.evaluate(() => {
+  const image = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 60);
+  const toile = document.createElement("canvas");
+  toile.width = 24;
+  toile.height = 16;
+  const g = toile.getContext("2d", { willReadFrequently: true });
+  const releve = { vues: 0, vides: 0, gardee: false };
+  window.__toileLecteur = releve;
+  const lire = () => {
+    const l = document.querySelector("[data-planche-lecteur]");
+    if (l) {
+      releve.gardee ||= l.querySelector("[data-planche-lecteur-image]") !== null;
+      const dessinee = [...l.querySelectorAll("canvas.planche-lecteur-rendu")].some((c) => {
+        g.clearRect(0, 0, 24, 16);
+        g.drawImage(c, 0, 0, 24, 16);
+        const d = g.getImageData(0, 0, 24, 16).data, teintes = new Set();
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3]) teintes.add(`${d[i]},${d[i + 1]},${d[i + 2]}`);
+        return teintes.size > 2;
+      });
+      if (dessinee) releve.vues++;
+      else if (releve.vues) releve.vides++;
+    }
+    image(lire);
+  };
+  image(lire);
+});
+await ouvrir();
+await page.locator("[data-planche-lecteur-version='allegee']").waitFor();
+await page.waitForFunction(() => window.__toileLecteur.gardee && !document.querySelector("[data-planche-lecteur-image]"));
+await page.waitForTimeout(500);
+const toile = await page.evaluate(() => window.__toileLecteur);
+check("passage à la version allégée : la dernière image reste, l'écran n'est jamais vide", toile.gardee && toile.vides === 0 && toile.vues > 10, JSON.stringify(toile));
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

@@ -248,8 +248,22 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         });
       });
     };
+    // Changement de version : la dernière image reste à l'écran jusqu'au premier dessin de la nouvelle.
+    let derniereImage: HTMLCanvasElement | null = el.querySelector("canvas[data-planche-lecteur-image]");
+    let dessinee = false;
+    const garderImage = () => {
+      if (!dessinee || !canvas.width || !canvas.height) return;
+      const image = document.createElement("canvas");
+      image.width = canvas.width;
+      image.height = canvas.height;
+      image.className = "planche-lecteur-rendu planche-lecteur-image";
+      image.dataset["plancheLecteurImage"] = "";
+      image.getContext("2d")?.drawImage(canvas, 0, 0);
+      canvas.after(image);
+    };
     const nettoyer = () => {
       fini = true;
+      garderImage();
       cancelAnimationFrame(id);
       window.removeEventListener("resize", taille);
       if (composer) libererComposeur(composer);
@@ -604,6 +618,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             planAffiche = i;
             setPlan(i);
           }
+          dessinee = true;
+          if (derniereImage) {
+            derniereImage.remove();
+            derniereImage = null;
+          }
           if (barre.current) barre.current.style.width = `${(courante * 100).toFixed(2)}%`;
           const div = couche.current?.children;
           if (div) {
@@ -854,7 +873,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         ouvert: profilsOuverts, profil, planDeVol,
         onOuvrir: () => setProfilsOuverts(true), onFermer: () => setProfilsOuverts(false), onChoisir: setProfil,
       })}
-      {!scene && <p className="planche-lecteur-attente" role="status">{erreur ?? t("planche.lecteur.chargement")}</p>}
+      {(!scene || erreur) && <p className="planche-lecteur-attente" role="status">{erreur ?? t("planche.lecteur.chargement")}</p>}
       {scene && n > 0 && !libre && (
         <nav className="planche-lecteur-points" aria-label={t("planche.lecteur.plans")}>
           {scene.plans.map((x, i) => (
