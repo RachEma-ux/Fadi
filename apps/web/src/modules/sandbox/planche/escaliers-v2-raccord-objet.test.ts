@@ -4,7 +4,7 @@ import {
   lireModelePlanche, modeleVide, modifierSolFini, ouvrirObjetEscalierV2, poserEscalier, transformer, translation, v3,
   type Modele,
 } from "@parcours/sandbox-planche-model";
-import { annuler, enregistrer, historiqueInitial, retablir } from "./historique";
+import { annuler, enregistrer, historiqueInitial, retablir, pasDOrigine } from "./historique";
 import { creerConfirmationEscalierDroitHote, type EtatHote } from "./escaliers-droit-confirmation-hote";
 
 function ok<T extends { readonly ok: boolean }>(r: T): Extract<T, { ok: true }> {
@@ -72,7 +72,7 @@ describe("raccord natif d'étude V2 par le contrôleur de confirmation existant"
     const historique = enregistrer(historiqueInitial(f.m), sauve, "Pose de l’étude");
     expect(historique.passe).toHaveLength(1);
     const annule = requis(annuler(historique));
-    expect(annule.present.modele).toBe(f.m);
+    expect(pasDOrigine(annule.present).modele).toBe(f.m);
     expect(requis(retablir(annule)).present.modele).toBe(sauve);
     expect(ouvrirObjetEscalierV2(avant, obj.occurrence)).toBeNull();
     expect(ouvrirObjetEscalierV2(appliquerDeltaPlanche(avant, delta), obj.occurrence)?.objet.id).toBe(r.id);

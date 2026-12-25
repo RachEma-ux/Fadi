@@ -26,7 +26,12 @@ export interface Pas {
   readonly operationRejouable?: TraceOperation;
   /** ±0,00 changé par ce pas : `avant` revient à l'annulation, `apres` au rétablissement, avec le modèle du même pas. */
   readonly zero?: { readonly avant: EtatZero; readonly apres: EtatZero };
+  /** Pas d'origine, quand une annulation n'a changé que le compteur de numéros : c'est le même pas de l'historique. */
+  readonly origine?: Pas;
 }
+
+/** Le pas lui-même, ou celui dont il ne diffère que par le compteur de numéros. */
+export const pasDOrigine = (p: Pas): Pas => p.origine ?? p;
 
 export interface Historique {
   readonly passe: readonly Pas[];
@@ -82,10 +87,18 @@ export function suivreSiteHistorique(avant: Historique, h: Historique): Historiq
 export const operationAAnnuler = (h: Historique): string | null => (peutAnnuler(h) ? h.present.operation : null);
 export const operationARetablir = (h: Historique): string | null => h.futur[0]?.operation ?? null;
 
+/**
+ * (G3-007) Un numéro déjà servi ne ressert jamais : l'état rendu garde le compteur atteint. Sans cela, l'objet suivant
+ * reprendrait le numéro d'un objet annulé, et coller ce dernier poserait l'autre. Les pas à rétablir le gardent aussi : ils
+ * sont ajustés ici, si bien que rétablir rend le pas même qui attendait (`Planche.tsx` le reconnaît à son identité).
+ */
+const garderCompteur = (rendu: Pas, quitte: Pas): Pas =>
+  rendu.modele.prochainId >= quitte.modele.prochainId ? rendu : { ...rendu, modele: { ...rendu.modele, prochainId: quitte.modele.prochainId }, origine: pasDOrigine(rendu) };
+
 export function annuler(h: Historique): Historique | null {
   const precedent = h.passe[h.passe.length - 1];
   if (!precedent) return null;
-  return { passe: h.passe.slice(0, -1), present: precedent, futur: [h.present, ...h.futur] };
+  return { passe: h.passe.slice(0, -1), present: garderCompteur(precedent, h.present), futur: [h.present, ...h.futur.map((p) => garderCompteur(p, h.present))] };
 }
 
 export function retablir(h: Historique): Historique | null {

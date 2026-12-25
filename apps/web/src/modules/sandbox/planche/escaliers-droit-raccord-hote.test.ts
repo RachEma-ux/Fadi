@@ -1,5 +1,5 @@
 import { lireBrouillon, serialiserBrouillon } from "./brouillon";
-import { annuler, enregistrer, historiqueInitial } from "./historique";
+import { annuler, enregistrer, historiqueInitial, pasDOrigine } from "./historique";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect,it } from "vitest";
@@ -150,7 +150,7 @@ it("pose, rouvre et annule avec les vraies sources et déclarations du dialogue,
       materiau:{id:"ma7",nom:"Béton du projet"},usage:"bureaux",exposition:"interieur",
     }},
   });
-  expect(annuler(h)?.present.modele).toBe(avant);
+  expect(pasDOrigine(annuler(h)!.present).modele).toBe(avant);
 });
 
 it("refuse matière inconnue, code d’usage ou d’exposition non reconnu; ne devine pas par défaut",async()=>{
@@ -205,7 +205,7 @@ it("rouvre la même occurrence depuis le brouillon et l’édite en un pas sans 
   const nouveau = lireBrouillon(serialiserBrouillon(a.f.etat.modele));
   expect(nouveau?.annotations?.escaliers?.[a.id]).toMatchObject({ occurrence:a.occ, largeur:1.2 });
   expect(nouveau?.racine.occurrences[a.occ]).toEqual(a.relu.racine.occurrences[a.occ]);
-  expect(annuler(a.historique())?.present.modele).toBe(a.relu);
+  expect(pasDOrigine(annuler(a.historique())!.present).modele).toBe(a.relu);
 });
 
 it("refuse les cibles forgées, paquet altéré, canal tiers ou sélection périmée ; ne commet rien",async()=>{

@@ -1,6 +1,6 @@
 /** F20.3 — une prise appartient à une Planche ; seuls les commits locaux des outils natifs y entrent. */
 import { MAX_CODE_SCRIPT, MAX_COPIES_SCRIPT, lireGesteScript, type OperationRejouable } from "@parcours/sandbox-planche-model";
-import type { Historique, Pas } from "./historique";
+import { pasDOrigine, type Historique, type Pas } from "./historique";
 
 export type SourceGeste = "local" | "annuler" | "retablir" | "ignore";
 type Ligne = { readonly pas: number; readonly code: string | null; readonly active: boolean };
@@ -13,7 +13,8 @@ const MAX_PAS_PRISE = 300;
 // Ne pas retenir de gros snapshots par-delà l’historique natif de la Planche.
 const numeros = new WeakMap<Pas, number>();
 let suivant = 0;
-function numeroPas(pas: Pas): number {
+function numeroPas(lu: Pas): number {
+  const pas = pasDOrigine(lu);
   const n = numeros.get(pas);
   if (n !== undefined) return n;
   const id = ++suivant;

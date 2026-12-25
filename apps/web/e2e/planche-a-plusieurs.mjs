@@ -12,6 +12,7 @@
  * - l'hôte passe la Gomme sur sa dalle, Léa modifie le dessin, le pointeur est retiré : rien n'est effacé ;
  * - ±0,00 (altitude, système vertical, statut) de l'hôte chez Léa, figé pour les deux ; même géoréférencement IFC ; l'hôte
  *   est prévenu avant d'ouvrir que la position est reçue ; sans elle, l'export de l'invitée dit pourquoi il n'est pas géoréférencé ;
+ * - un objet de l'hôte copié avant son enregistrement, renuméroté parce que Léa en a créé un entre-temps, se colle tel quel ;
  * - l'hôte met Léa en lecture : sa Planche passe en lecture seule ; l'hôte arrête la session ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-a-plusieurs node apps/web/e2e/planche-a-plusieurs.mjs
@@ -383,6 +384,42 @@ await lea.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().an
 const pointChez = (q) => q.page.evaluate(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.e ?? null);
 const points = [await pointChez(hote), await pointChez(lea)], dalleArrivee = (await dalles(lea)) > avantDalle;
 check("point de base posé après une ouverture sans annonce : gardé chez l'hôte, jamais reçu par l'invitée ; le reste passe", points[0] === 2600120 && points[1] === null && dalleArrivee, `${points.join(" / ")} · dalle ${dalleArrivee}`);
+
+// --- Objet copié avant d'être enregistré, pendant que Léa en crée un : son numéro change, coller rend toujours le sien -------
+/** Côté le plus long, en mètres, de chaque objet posé à la racine. */
+const cotes = (q) => q.page.evaluate(() => {
+  const m = window.fadiPlanche.modele();
+  return Object.fromEntries(Object.entries(m.racine.occurrences).map(([id, o]) => {
+    const p = Object.values(m.definitions[o.definition].contenu.sommets).map((x) => x.position), etendue = (axe) => Math.max(...p.map((x) => x[axe])) - Math.min(...p.map((x) => x[axe]));
+    return [id, Math.max(etendue("x"), etendue("y")).toFixed(1)];
+  }));
+});
+const avantCopie = Object.keys(await cotes(hote));
+let liberer;
+const retenue = new Promise((r) => { liberer = r; });
+await hote.page.route("**/operations", async (r) => { if (r.request().method() === "POST") await retenue; await r.continue(); });
+await dalle(hote, 3, -4, 1, 1);
+await hote.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === n + 1, avantCopie.length);
+const provisoire = Object.keys(await cotes(hote)).find((id) => !avantCopie.includes(id));
+await hote.page.evaluate((id) => window.fadiPlanche.choisir([id]), provisoire);
+await hote.vue.focus();
+await hote.page.keyboard.press("Control+c");
+await dalle(lea, -5, -4, 3, 3);
+await lea.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === n + 1 && !window.fadiPlanche.participants().envoi, avantCopie.length);
+liberer();
+await hote.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === n + 2 && !window.fadiPlanche.participants().envoi, avantCopie.length, { timeout: 15000 });
+await hote.page.unroute("**/operations");
+const recus = await cotes(hote);
+check("l'ancien numéro de l'objet copié est maintenant celui de la dalle de Léa", recus[provisoire] === "3.0", `${provisoire} : ${recus[provisoire]} m`);
+const choisis = await hote.page.evaluate(() => window.fadiPlanche.selection());
+check("l'hôte garde son objet choisi, pas celui de Léa", choisis.length === 1 && recus[choisis[0]] === "1.0", choisis.map((id) => `${id} : ${recus[id]} m`).join(", "));
+await hote.vue.focus();
+await hote.page.keyboard.press("Control+v");
+await hote.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === n + 3, avantCopie.length);
+const colle = Object.entries(await cotes(hote)).filter(([id]) => !(id in recus));
+check("coller rend la dalle copiée, 1 m, jamais celle de Léa, 3 m", colle.length === 1 && colle[0][1] === "1.0", JSON.stringify(colle));
+await lea.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === n + 3, avantCopie.length, { timeout: 15000 }).catch(() => {});
+check("la copie arrive chez Léa", Object.values(await cotes(lea)).filter((c) => c === "1.0").length === 2, JSON.stringify(await cotes(lea)));
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

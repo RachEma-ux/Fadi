@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aire, ajouterRectangle, machineParId, modeleVide, normalize, pousserTirer, scale, v3, type EvenementOutil } from "@parcours/sandbox-planche-model";
 import { lireBrouillon, serialiserBrouillon } from "./brouillon";
-import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir } from "./historique";
+import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, pasDOrigine } from "./historique";
 
 /** Les transitions des outils natifs alimentent le vrai historique local, sans navigateur ni serveur. */
 function ouvrirOutil(id = "rectangle", initial = modeleVide(), selection: readonly string[] = []) {
@@ -50,7 +50,7 @@ describe("F20.1 : invariants à conserver lors du raccord des opérations", () =
     const annule = annuler(corrige)!;
     expect(operationAAnnuler(corrige)).toBe("Rectangle");
     expect(operationARetablir(annule)).toBe("Rectangle");
-    expect(annule.present.modele).toBe(initial);
+    expect(pasDOrigine(annule.present).modele).toBe(initial);
     expect(annule.present.operationRejouable).toBeUndefined();
     expect(retablir(annule)?.present.modele).toBe(m);
     expect(retablir(annule)?.present.operationRejouable).toEqual(corrige.present.operationRejouable);
@@ -80,7 +80,7 @@ describe("F20.1 : invariants à conserver lors du raccord des opérations", () =
     expect(reseau.passe).toHaveLength(1);
     expect(corrige.passe).toHaveLength(1);
     expect(corrige.present.operationRejouable).toEqual({ genre: "copier", delta: v3(2, 0, 0), reseau: { copies: 3 } });
-    expect(annuler(corrige)?.present.modele).toBe(boite);
+    expect(pasDOrigine(annuler(corrige)!.present).modele).toBe(boite);
   });
 
   it("sortir de l'aperçu et refuser des dimensions invalides ne crée aucun pas", () => {

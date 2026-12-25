@@ -3870,9 +3870,10 @@ export function copier(
 /**
  * Après la coupe, l'instantané fournit les entités sources uniquement. Les
  * créations sont posées sur la géométrie courante, sans rejouer une ancienne
- * définition. Une collision qui modifierait une entité existante refuse la pose.
+ * définition. Une collision qui modifierait une entité existante refuse la pose. `autreDessin` : l'instantané vient d'un
+ * dessin ouvert avant celui-ci ; un même numéro et un même nom n'y désignent pas le même composant, seul le contenu compte.
  */
-export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte = {}): Resultat & { selection: readonly Id[] } {
+export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte = {}, autreDessin = false): Resultat & { selection: readonly Id[] } {
   const inchange = { modele: m, rapport: { crees: [], supprimes: [], modifies: [] }, selection: [] };
   const lecture = contexte(instantane, o.dans);
   const avant = contexte(m, o.dans);
@@ -3883,19 +3884,46 @@ export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: r
   t.prochain = Math.max(m.prochainId, instantane.prochainId);
   const c = t.ouvrir(o.dans);
   const attestations = definitionsNativesMurs(instantane);
-  const ajouterDefinition = (id: Id): void => {
-    if (t.definitions.has(id)) return;
+  // (G3-007) Après une annulation, un numéro resservi désigne un autre objet : coller doit rendre l'objet copié, jamais
+  // celui qui porte aujourd'hui le même numéro. Un groupe se colle tel qu'il a été copié ; un composant modifié depuis
+  // reste une occurrence de la définition actuelle, sauf si son nom et son contenu ont changé tous les deux.
+  const posees = new Map<Id, Id>();
+  const poserDefinition = (id: Id): Id => {
+    const deja = posees.get(id);
+    if (deja !== undefined) return deja;
     const d = instantane.definitions[id];
     if (!d) throw new Error("Définition du presse-papiers introuvable.");
-    t.definitions.set(id, { ...d, contenu: versCtx(d.contenu), ...(attestations.has(id) ? { provenanceMetre: "mur" } : {}) });
-    for (const enfant of Object.values(d.contenu.occurrences)) ajouterDefinition(enfant.definition);
-    for (const ref of definitionsCitees({ [id]: d }, [id])) ajouterDefinition(ref);
+    posees.set(id, id);
+    const refs = [...new Set([...Object.values(d.contenu.occurrences).map((e) => e.definition), ...definitionsCitees({ [id]: d }, [id])])];
+    const suivies = new Map(refs.map((r) => [r, poserDefinition(r)]));
+    const ici = m.definitions[id];
+    const memeContenu = ici && (ici.contenu === d.contenu || JSON.stringify(ici.contenu) === JSON.stringify(d.contenu));
+    const meme = ici && ici.genre === d.genre && (d.genre === "composant" && !autreDessin ? memeContenu || ici.nom === d.nom : memeContenu && refs.every((r) => suivies.get(r) === r));
+    if (meme) return id;
+    const vers = (r: Id): Id => suivies.get(r) ?? r;
+    const origine = attestations.has(id) ? { provenanceMetre: "mur" as const } : {};
+    if (!ici && refs.every((r) => suivies.get(r) === r)) {
+      t.definitions.set(id, { ...d, contenu: versCtx(d.contenu), ...origine });
+      return id;
+    }
+    const map = new Map<Id, Id>();
+    const contenu = cloner(t, versCtx(d.contenu), map);
+    for (const [k, e] of contenu.occurrences) contenu.occurrences.set(k, { ...e, definition: vers(e.definition) });
+    const neuve = ici ? t.id("d") : id;
+    const v = d.volumeCompose;
+    t.definitions.set(neuve, {
+      ...reporterDynamique({ ...d, contenu }, map), id: neuve, contenu, ...origine,
+      ...(v ? { volumeCompose: { ...v, sources: v.sources.map((x) => ({ ...x, definition: vers(x.definition) })), ...(v.resultat ? { resultat: vers(v.resultat) } : {}) } } : {}),
+    });
+    posees.set(id, neuve);
+    return neuve;
   };
+  const source = versCtx(lecture);
   for (const id of entites) {
-    const occurrence = lecture.occurrences[id];
-    if (occurrence) ajouterDefinition(occurrence.definition);
+    const occurrence = source.occurrences.get(id);
+    if (occurrence) source.occurrences.set(id, { ...occurrence, definition: poserDefinition(occurrence.definition) });
   }
-  copierTransforme(t, c, entites, [translation(vecteur)], versCtx(lecture));
+  copierTransforme(t, c, entites, [translation(vecteur)], source);
   // Faces et arêtes coupées puis collées : leur origine est restée dans l'instantané.
   const libres = originesLibres(instantane, o.dans === undefined ? null : instantane.definitions[trouverOccurrence(instantane, o.dans)?.definition ?? ""]);
   if (libres.length && entites.some((id) => lecture.faces[id] || lecture.aretes[id] || lecture.courbes[id])) t.poserOriginesLibres(c, unirOrigines(libres, originesLibres(m, contexteActif ? m.definitions[contexteActif] : null)));

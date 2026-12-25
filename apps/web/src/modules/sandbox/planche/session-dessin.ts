@@ -13,7 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, type PlageRenumerotee, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -277,8 +277,9 @@ export class ApiSessionsDessin {
 // --- Suivi d'une session : dessin enregistré, file d'envoi ------------------------------------------------------------
 
 export interface RappelsSuivi {
-  /** Le dessin enregistré a changé et aucune opération locale n'est en route : il devient le dessin affiché. */
-  readonly dessin: (modele: Modele, nouvelles: readonly OperationSession[]) => void;
+  /** Le dessin enregistré a changé et aucune opération locale n'est en route : il devient le dessin affiché. `renumerotees` :
+   * objets créés ici, encore à leur ancien numéro à l'écran. */
+  readonly dessin: (modele: Modele, nouvelles: readonly OperationSession[], renumerotees: readonly PlageRenumerotee[]) => void;
   /** Une opération locale a été refusée (conflit, lecture seule, session close…) : annoncée, jamais fusionnée. */
   readonly refus: (r: Refus, libelle: string) => void;
   /** État de la file (pour le bandeau). */
@@ -288,8 +289,9 @@ export interface RappelsSuivi {
 interface Envoi {
   readonly libelle: string;
   readonly requestId: string;
-  /** Opération faite ici : dessin de départ et d'arrivée, reportée au départ sur le dessin enregistré. */
-  readonly local?: { readonly avant: Modele; readonly apres: Modele };
+  /** Opération faite ici : dessin de départ et d'arrivée, reportée au départ sur le dessin enregistré. `glisse` : décalage
+   * déjà subi en file par ses numéros, depuis ceux de l'écran. */
+  readonly local?: { readonly avant: Modele; readonly apres: Modele; readonly glisse?: number };
   /** Annulation ou rétablissement : delta déjà calculé sur le dessin enregistré au numéro `baseSeq`. */
   readonly calcule?: { readonly baseSeq: number; readonly delta: DeltaPlanche; readonly annule: number };
 }
@@ -309,6 +311,8 @@ export class SuiviSession {
   private enRoute = false;
   private relectureDemandee = false;
   private arrete = false;
+  /** Créations renumérotées par le serveur depuis le dernier dessin posé, en numéros de l'écran. */
+  private renumerotees: PlageRenumerotee[] = [];
 
   constructor(
     private readonly api: ApiSessionsDessin,
@@ -376,12 +380,12 @@ export class SuiviSession {
     try{
       const r=await this.api.operation(this.projet,this.id,{baseSeq:this.seq,delta,libelle,requestId:nouvelIdRequete("agent"),propositionAgent});
       const nouvelles=await this.relire();
-      if(!this.arrete&&!this.file.length&&nouvelles.length)this.rappels.dessin(this.dessin,nouvelles);
+      if(!this.arrete&&!this.file.length&&nouvelles.length)this.poser(nouvelles);
       return r.genre==="ok";
     }finally{
       this.enRoute=false;
       if(this.relectureDemandee){this.relectureDemandee=false;void this.relire().then(n=>{
-        if(n.length&&!this.arrete&&!this.file.length&&!this.enRoute)this.rappels.dessin(this.dessin,n);
+        if(n.length&&!this.arrete&&!this.file.length&&!this.enRoute)this.poser(n);
       });}
       if(this.file.length)void this.vider();
       this.rappels.etat();
@@ -391,7 +395,7 @@ export class SuiviSession {
   annonce(seq: number): void {
     if (seq <= this.seq) return;
     if (this.enRoute) { this.relectureDemandee = true; return; }
-    void this.relire().then((nouvelles) => { if (nouvelles.length && !this.file.length && !this.enRoute) this.rappels.dessin(this.dessin, nouvelles); });
+    void this.relire().then((nouvelles) => { if (nouvelles.length && !this.file.length && !this.enRoute) this.poser(nouvelles); });
   }
 
   /** Relit les opérations enregistrées depuis la dernière connue (retour de connexion, annonce). */
@@ -399,6 +403,17 @@ export class SuiviSession {
     const r = await this.api.lire(this.projet, this.id, this.seq);
     if (r.genre !== "ok") return [];
     return this.ajouter(r.valeur.operations.filter((o) => o.seq > this.seq));
+  }
+
+  private poser(nouvelles: readonly OperationSession[]): void {
+    this.rappels.dessin(this.dessin, nouvelles, this.prendreRenumerotees());
+  }
+
+  /** Renumérotations à suivre en posant le dessin enregistré ; une fois posé, l'écran porte les nouveaux numéros. */
+  prendreRenumerotees(): readonly PlageRenumerotee[] {
+    const r = this.renumerotees;
+    this.renumerotees = [];
+    return r;
   }
 
   private ajouter(ops: readonly OperationSession[]): OperationSession[] {
@@ -447,11 +462,12 @@ export class SuiviSession {
         if (e.local) {
           const fin = e.local.apres.prochainId;
           const decalage = (r.valeur.delta.prochainId ?? fin) - fin;
-          if (decalage !== 0 && fin > e.local.avant.prochainId) {
-            const de = e.local.avant.prochainId;
+          const de = e.local.avant.prochainId, glisse = e.local.glisse ?? 0;
+          if (glisse + decalage !== 0 && fin > de) this.renumerotees.push({ de: de - glisse, a: fin - glisse, decalage: glisse + decalage });
+          if (decalage !== 0 && fin > de) {
             for (let i = 0; i < this.file.length; i++) {
               const suite = this.file[i]!;
-              if (suite.local) this.file[i] = { ...suite, local: { avant: renumeroterModele(suite.local.avant, de, decalage), apres: renumeroterModele(suite.local.apres, de, decalage) } };
+              if (suite.local) this.file[i] = { ...suite, local: { glisse: (suite.local.glisse ?? 0) + decalage, avant: renumeroterModele(suite.local.avant, de, decalage), apres: renumeroterModele(suite.local.apres, de, decalage) } };
             }
           }
         }
@@ -460,12 +476,14 @@ export class SuiviSession {
     } finally {
       this.enRoute = false;
     }
-    if (!this.file.length && !this.arrete) this.rappels.dessin(this.dessin, nouvelles);
+    if (!this.file.length && !this.arrete) this.poser(nouvelles);
     this.rappels.etat();
   }
 
   /** Refus : la file est vidée (les suivantes reposaient sur la refusée), le dessin revient à celui du serveur. */
   private refuser(r: Refus, libelle: string): void {
+    const premiere = this.file.find((e) => e.local)?.local;
+    if (premiere) this.renumerotees.push({ de: premiere.avant.prochainId - (premiere.glisse ?? 0), a: Number.POSITIVE_INFINITY, decalage: null });
     this.file.length = 0;
     this.rappels.refus(r, libelle);
   }
@@ -475,7 +493,7 @@ export class SuiviSession {
     if (this.enRoute) return;
     if (this.file.length) return this.vider();
     const nouvelles = await this.relire();
-    if (nouvelles.length && !this.file.length) this.rappels.dessin(this.dessin, nouvelles);
+    if (nouvelles.length && !this.file.length) this.poser(nouvelles);
   }
 }
 

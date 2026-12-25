@@ -1073,6 +1073,8 @@ import { PanneauPropositions } from "./panneau-propositions";
 import { PanneauBlender } from "./panneau-blender";
 import { ErreurBlender } from "./blender-client";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
+import { suivrePressePapiers, suivreSelection, type PressePapiers } from "./presse-papiers-session";
+import type { PlageRenumerotee } from "@parcours/sandbox-planche-model";
 import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, lireZeroSession, zeroAEnvoyer, cleZeroSession, estInvite, systemeVerticalFige, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type ZeroSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
@@ -1699,7 +1701,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const fermerSelecteurEtageRef = useRef<(() => boolean) | null>(null);
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
   const isolementRef = useRef<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
-  const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; source: Modele } | null>(null);
+  /** `autreDessin` : un autre dessin a été ouvert depuis la copie ; un même numéro n'y désigne plus le même objet. */
+  const pressePapiers = useRef<PressePapiers | null>(null);
   const derniersMasques = useRef<{ ids: readonly string[]; dans: string | undefined } | null>(null);
   const [precision, setPrecision] = useState(() => lirePrecision());
   /** (Protocole 1.3) Précision lue par les extensions à chaque appel (`unites.lire`). */
@@ -2451,6 +2454,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [priseGestes, setPriseGestes] = useState<PriseGestes | null>(null);
   const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean; distant?: boolean; auteur?: string; sansJournal?: boolean; sourceGeste?: SourceGeste } = {}) => {
     const avantHist = histRef.current;
+    // Un dessin ouvert (sans opération ni passé) n'est pas celui de la copie en attente.
+    if (h0.present.operation === null && h0.passe.length === 0 && h0.futur.length === 0 && pressePapiers.current) pressePapiers.current = { ...pressePapiers.current, autreDessin: true };
     // Vue éclatée : aucune opération locale ne passe, d'où qu'elle vienne (outil, script, saisie déjà commencée) ; un
     // chargement (sans nom d'opération) rassemble d'abord. Le dessin reçu d'une session partagée s'affiche écarté.
     if ((etagesEclatesRef.current || eclatementRef.current) && !_options.distant && h0.present.modele !== avantHist.present.modele) {
@@ -3661,13 +3666,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const pp = pressePapiers.current;
         if (!pp || pp.dans !== dans) return { modele: m, message: t("planche.presse-papiers.vide") };
         const c = contexteDe(m, dans);
-        const presentes = pp.ids.every((id) => c.sommets[id] || c.aretes[id] || c.faces[id] || c.courbes[id] || c.occurrences[id]);
+        const presentes = !pp.autreDessin && pp.ids.every((id) => c.sommets[id] || c.aretes[id] || c.faces[id] || c.courbes[id] || c.occurrences[id]);
         if (presentes) {
           const r = copier(m, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
           return { modele: r.modele, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
         }
         // Le modèle avant la coupe est une source, pas une révision à réappliquer.
-        const r = collerDepuisInstantane(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, o());
+        const r = collerDepuisInstantane(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, o(), pp.autreDessin);
         return { modele: r.modele, selection: r.selection, message: t(r.selection.length ? "planche.presse-papiers.colle" : "planche.presse-papiers.conflit") };
       }),
     [operer, o],
@@ -11933,6 +11938,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
       poserDans(undefined, undefined, { restaurer: true });
       setSelection([]);
+      // Copié dans le jalon : le même numéro peut être ici un autre objet, ou le même modifié depuis.
+      if (pressePapiers.current) pressePapiers.current = { ...pressePapiers.current, autreDessin: true };
       poserHistorique(c.retour, { envoyer: false });
       poserDans(undefined, undefined, { restaurer: true });
       rafraichir();
@@ -17430,7 +17437,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const motifRefus = (r: RefusSession) => (r.genre === "hors-ligne" ? t("planche.session.hors-ligne") : r.message || r.code);
 
   /** Le dessin enregistré par la session devient le dessin affiché (un pas, au nom de chaque auteur dans le journal). */
-  const poserDessinSession = (transmis: Modele, nouvelles: readonly OperationSession[]) => {
+  const poserDessinSession = (transmis: Modele, nouvelles: readonly OperationSession[], renumerotees: readonly PlageRenumerotee[]) => {
+    // Un objet créé ici a pu changer de numéro à l'enregistrement : son ancien numéro est celui d'un objet d'une autre personne.
+    if (pressePapiers.current) pressePapiers.current = suivrePressePapiers(pressePapiers.current, renumerotees);
+    if (renumerotees.length) {
+      setSelection(suivreSelection(selectionRef.current, renumerotees));
+      const chemin = suivreSelection(cheminRef.current, renumerotees);
+      if (chemin.length !== cheminRef.current.length || chemin.some((id, i) => id !== cheminRef.current[i])) {
+        cheminRef.current = chemin;
+        dansRef.current = chemin.at(-1);
+        setChemin(chemin);
+        setDans(chemin.at(-1));
+      }
+    }
     // Adresse, parcelle, lieu et données qui situent le terrain ne passent pas par la session : elles restent d'ici.
     const modele = rendreReserve(transmis, histRef.current.present.modele, suiviSessionRef.current?.position ?? null);
     const moi = sessionUiRef.current?.moi;
@@ -17479,7 +17498,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // Retour de la connexion : ce qui a été manqué est relu, ce qui attendait repart.
         void suiviSessionRef.current?.reprendre().then(() => {
           const sv = suiviSessionRef.current;
-          if (sv && !sv.enAttente) poserDessinSession(sv.dessin, []);
+          if (sv && !sv.enAttente) poserDessinSession(sv.dessin, [], sv.prendreRenumerotees());
         });
         setMessage(t("planche.session.statut", { nombre: String(presents.size) }));
       }
@@ -17571,14 +17590,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const base = lireDessinDeDepart(r.valeur.modeleBase);
     if (!base) return setSesErreur(t("planche.session.hors-ligne"));
     const suivi = new SuiviSession(apiSession, projet.id, sessionId, base, r.valeur.operations, {
-      dessin: (modele, nouvelles) => { if (suiviSessionRef.current === suivi) poserDessinSession(modele, nouvelles); },
+      dessin: (modele, nouvelles, renumerotees) => { if (suiviSessionRef.current === suivi) poserDessinSession(modele, nouvelles, renumerotees); },
       refus: (x, libelleEnregistre) => {
         if (suiviSessionRef.current !== suivi) return;
         // Le nom d'opération enregistré reste en français ; seul l'affichage suit la langue de l'interface.
         const libelle = afficherOperation(libelleEnregistre);
         const message = x.genre === "refus" && x.code === "reservee" && x.reservation ? t("planche.reservation.refus", { nom: nomReservation(x.reservation, suivi.dessin), auteur: x.reservation.auteur || x.reservation.auteurId, heure: heureReservation(x.reservation.depuis), operation: libelle }) : x.genre === "refus" && (x.code === "conflit" || x.code === "illisible") ? t("planche.session.refus.conflit", { operation: libelle }) : x.genre === "refus" && x.code === "lecture_seule" ? t("planche.session.lecture") : t("planche.session.refus.autre", { operation: libelle, motif: motifRefus(x) });
         setMessage(message);
-        poserDessinSession(suivi.dessin, []);
+        poserDessinSession(suivi.dessin, [], suivi.prendreRenumerotees());
         // F19, lot 2 : un rétablissement refusé dit qui a changé l'objet entre-temps (opérations relues).
         const ret = retablissementRef.current;
         if (ret && libelleEnregistre === ret.libelle && x.genre === "refus" && (x.code === "conflit" || x.code === "illisible")) {
@@ -17595,7 +17614,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 break;
               }
             }
-            poserDessinSession(suivi.dessin, []);
+            poserDessinSession(suivi.dessin, [], suivi.prendreRenumerotees());
           });
         }
         if (x.genre === "refus" && x.code === "session_close") sortirSession(t("planche.session.close"));
@@ -17634,7 +17653,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     canalSessionRef.current = canal;
     canal.rejoindre(sessionId);
     if (r.valeur.session.hoteId !== undefined) void chargerMembresSession(projet.id);
-    if (planche !== null) poserDessinSession(suivi.dessin, []);
+    if (planche !== null) poserDessinSession(suivi.dessin, [], suivi.prendreRenumerotees());
     return true;
   };
   const chargerMembresSession = async (projet: string) => {

@@ -18,13 +18,16 @@ describe("Planche — historique local (annuler / rétablir)", () => {
   const m1 = ajouterRectangle(m0, v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
   const m2 = ajouterRectangle(m1, v3(10, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
 
+  /** Le dessin d'avant, au compteur de numéros atteint (G3-007) : un numéro servi ne ressert jamais. */
+  const rendu = (avant: typeof m0, quitte: typeof m0) => ({ ...avant, prochainId: Math.max(avant.prochainId, quitte.prochainId) });
   it("une opération = un pas ; annuler puis rétablir rend les modèles exacts", () => {
     let h = enregistrer(historiqueInitial(m0), m1, "Rectangle");
     h = enregistrer(h, m2, "Rectangle");
     expect(h.passe).toHaveLength(2);
     expect(operationAAnnuler(h)).toBe("Rectangle");
     const a = annuler(h)!;
-    expect(a.present.modele).toBe(m1);
+    expect(a.present.modele).toEqual(rendu(m1, m2));
+    expect(a.present.modele.racine).toBe(m1.racine);
     expect(operationARetablir(a)).toBe("Rectangle");
     expect(retablir(a)!.present.modele).toBe(m2);
     expect(annuler(annuler(a)!)).toBeNull();
@@ -34,12 +37,12 @@ describe("Planche — historique local (annuler / rétablir)", () => {
     const h = enregistrer(enregistrer(historiqueInitial(m0), m1, "Rectangle"), m2, "Rectangle", true);
     expect(h.passe).toHaveLength(1);
     expect(h.present.modele).toBe(m2);
-    expect(annuler(h)!.present.modele).toBe(m0);
+    expect(annuler(h)!.present.modele).toEqual(rendu(m0, m2));
   });
 
   it("remplaceDernier sans pas précédent empile (l'état de départ n'est jamais perdu)", () => {
     const h = enregistrer(historiqueInitial(m0), m1, "Ligne", true);
-    expect(annuler(h)!.present.modele).toBe(m0);
+    expect(annuler(h)!.present.modele).toEqual(rendu(m0, m1));
   });
 
   it("un nouveau pas vide le futur ; l'historique est borné", () => {

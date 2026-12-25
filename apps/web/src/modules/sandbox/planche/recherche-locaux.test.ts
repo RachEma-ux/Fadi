@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { activerVariante, ajouterNiveau, comparerVariantes, creerLocauxTrouves, creerVariante, entitesCachees, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rattacherOccurrencesNiveau, rechercherLocaux, retenirVariante, suivreVariante, supprimerVariante, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
-import { annuler, enregistrer, historiqueInitial } from "./historique";
+import { annuler, enregistrer, historiqueInitial, pasDOrigine } from "./historique";
 
 let plans: AdaptateurPlans;
 beforeAll(async () => {
@@ -60,7 +60,7 @@ describe("F11.5 : recherche et création natives dans les locaux", () => {
     expect(JSON.stringify(m)).toBe(avant);
     const hist = enregistrer(historiqueInitial(m), apres.modele, "Créer les locaux sélectionnés");
     expect(hist.passe).toHaveLength(1);
-    expect(annuler(hist)?.present.modele).toBe(m);
+    expect(pasDOrigine(annuler(hist)!.present).modele).toBe(m);
   });
 
   it("n’unit pas deux murs en L rattachés au même niveau si leur pied est à Z 0 et Z 3", () => {
