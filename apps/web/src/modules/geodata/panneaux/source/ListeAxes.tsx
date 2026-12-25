@@ -10,7 +10,7 @@ type Props = {
   basculer: (code: string) => void;
 };
 
-function OptionAxe({ option, valeurs, indisponible, basculer }: Omit<Props, "axe" | "choix"> & { option: ChoixAxe }) {
+export function OptionAxe({ option, valeurs, indisponible, basculer }: Omit<Props, "axe" | "choix"> & { option: ChoixAxe }) {
   return <button type="button" aria-pressed={valeurs.includes(option.code)} data-gd-source-option={option.code}
     disabled={indisponible} onClick={() => basculer(option.code)}>
     <span translate={option.externe ? "no" : undefined}>{option.libelle}</span>{option.detail && <small>{option.detail}</small>}

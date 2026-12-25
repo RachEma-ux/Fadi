@@ -6,6 +6,7 @@
  */
 import { formaterNombre, formeGraphiqueFiche, LIBELLES_MILIEU, LIBELLES_SEXE, maximumColonnes, milieuxGraphique, type Milieu, type TableauGraphiable } from "@parcours/geodata-model";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { GraphiqueSource } from "./source/GraphiqueSource";
 import { GraphiqueSvg } from "./TableauDeBord";
 
 const texteValeur = (v: number) => formaterNombre(v) ?? "";
@@ -115,11 +116,11 @@ export function VentilationAvecGraphique({ t, titre, tableau }: { t: TableauGrap
       </div>
       {enGraphique && (
         <div className="gd-ecran-seulement" data-gd-graphique-fiche={forme.type}>
-          {forme.type === "pyramide"
-            ? <PyramideSvg titre={titre} max={maximumColonnes(t, [forme.masculin, forme.feminin])}
+          <GraphiqueSource>{(largeurSvg) => (forme.type === "pyramide"
+            ? <PyramideSvg titre={titre} largeurSvg={largeurSvg} max={maximumColonnes(t, [forme.masculin, forme.feminin])}
                 tranches={t.lignes.map((l) => ({ libelle: l.modalite ?? "", masculin: valeur(l, forme.masculin), feminin: valeur(l, forme.feminin) }))} />
-            : <GraphiqueSvg type="barres-horizontales" titre={titre} decimales={null} colonnes={forme.series.map(libelleColonne)}
-                lignes={t.lignes.map((l) => ({ libelle: l.modalite ?? "", valeurs: forme.series.map((k) => valeur(l, k)) }))} />}
+            : <GraphiqueSvg type="barres-horizontales" titre={titre} largeurSvg={largeurSvg} decimales={null} colonnes={forme.series.map(libelleColonne)}
+                lignes={t.lignes.map((l) => ({ libelle: l.modalite ?? "", valeurs: forme.series.map((k) => valeur(l, k)) }))} />)}</GraphiqueSource>
         </div>
       )}
       <div className={enGraphique ? "gd-vue-masquee" : undefined}>{tableau}</div>

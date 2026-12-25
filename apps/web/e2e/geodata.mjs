@@ -18,6 +18,7 @@
  *
  *   BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=atelier-captures/geodata node apps/web/e2e/geodata.mjs
  */
+import { ouvrirVueSource } from "./lib-geodata-source-vues.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -1539,15 +1540,16 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const recentrer = page.getByRole("button", { name: "Recentrer sur le pays" });
     await recentrer.click();
     check("Source : recentrer sur le pays suspend la rotation", await rotation.textContent().then((texte) => texte.includes("Reprendre la rotation du globe")));
-    const vues = panneau.locator(".gd-source-modes button");
-    check("Source : cinq vues et Données active à l’arrivée",
-      (await vues.allTextContents()).join("|") === "Données|Sources (registre)|Couches publiées|Fournisseurs|Population"
-      && await vues.first().getAttribute("aria-pressed") === "true");
+    const vues = panneau.locator("details[data-gd-source-vue]");
+    const titresVues = await vues.locator("> summary .gd-jeu-titre").allTextContents(), resumesVues = await vues.locator("> summary .gd-discret").allTextContents();
+    const vuesOuvertes = await panneau.locator("details[data-gd-source-vue][open]").count();
+    check("Source : données affichées, quatre autres vues pliées avec un résumé", titresVues.join("|") === "Registre des sources|Couches publiées|Fournisseurs|Population"
+      && resumesVues.length === 4 && resumesVues.every((t) => t.trim()) && vuesOuvertes === 0, `${titresVues.join("|")} · ${resumesVues.join("|")} · ${vuesOuvertes} ouverte(s)`);
     const guide = panneau.getByRole("button", { name: "Guide utilisateur" });
     const navigationSource = page.locator("[data-gd-mini-navigation]");
     const filAvantGuide = await navigationSource.getAttribute("aria-expanded");
-    for (const [index, titre] of ["Données", "Sources (registre)", "Couches publiées", "Fournisseurs", "Population"].entries()) {
-      await vues.nth(index).click();
+    for (const [index, [vue, titre]] of [["disponibilite", "Données"], ["registre", "Registre des sources"], ["publie", "Couches publiées"], ["fournisseurs", "Réglages des fournisseurs"], ["population", "Population"]].entries()) {
+      await ouvrirVueSource(panneau, vue);
       await guide.focus();
       await page.keyboard.press("Enter");
       const dialogue = panneau.getByRole("dialog");
@@ -1569,15 +1571,15 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await aideOuverte.getByRole("button", { name: "Prise en main" }).click();
     check("Guide Source : le sommaire ouvre la rubrique sans changer la vue",
       await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-prise-en-main"
-      && await vues.nth(4).getAttribute("aria-pressed") === "true");
-    await vues.nth(1).click();
+      && await vues.nth(3).evaluate((d) => d.open));
+    await ouvrirVueSource(panneau, "registre");
     check("Guide Source : changer de vue avec le guide ouvert affiche sa rubrique",
       await aideOuverte.isVisible() && await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-registre");
     await page.keyboard.press("Escape");
     check("Guide Source : Échap depuis les onglets rend le focus au guide",
       await guide.evaluate((element) => element === document.activeElement));
     check("Guide Source : Échap conserve l’état du fil territorial", await navigationSource.getAttribute("aria-expanded") === filAvantGuide);
-    await panneau.locator("[data-gd-source-mode=registre]").click();
+    await ouvrirVueSource(panneau, "registre");
     await attendrePanneau();
     const vide = (await page.locator("[data-gd-source-vide]").count()) === 1;
     check("Source : registre absent de la base → état vide explicite, aucune donnée de repli (ou registre déjà chargé)", vide || (await compte.count()) === 1);
@@ -1588,10 +1590,10 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     check("chaîne administrative : registre universel des sources chargé en base, ou inchangé", /Registre universel des sources : (chargé|inchangé)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Registre universel/.test(l)).join(" | "));
     await ongletPage("cartes", /\/geodata(#.*)?$/);
     await ongletPage("source", /\/geodata\/source$/);
-    await panneau.locator("[data-gd-source-mode=registre]").click();
+    await ouvrirVueSource(panneau, "registre");
     await attendu(compte.waitFor({ timeout: 15_000 }), "avant « Publications : la famille F03 conserve FeenWay et exclut la couche sans rattachement »");
-    await panneau.getByRole("button", { name: "Couches publiées", exact: true }).click();
-    const famillePublication = panneau.getByLabel("Famille", { exact: true });
+    await ouvrirVueSource(panneau, "publie");
+    const famillePublication = panneau.locator('details[data-gd-source-vue="publie"]').getByLabel("Famille", { exact: true });
     await famillePublication.selectOption("F03");
     const publications = panneau.locator("[data-gd-couche-publiee]");
     const feenway = publications.filter({ hasText: "Prix immobiliers affichés — FeenWay, Casablanca" });
@@ -1608,7 +1610,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     check("Publications : le filtre sans rattachement conserve la couche autorisée sans famille",
       (await feenway.count()) === 0 && (await publicationSansFamille.count()) === 1);
     await famillePublication.selectOption("");
-    await panneau.locator("[data-gd-source-mode=registre]").click();
+    await ouvrirVueSource(panneau, "registre");
     // Le compteur peut arriver avant les lignes. Attendre les deux dans le même rendu.
     const attendreRegistre = (totalAttendu = null, filtre = false) => page.waitForFunction(
       ({ totalAttendu, filtre }) => {
@@ -1715,7 +1717,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     // Matrice de disponibilité (SU-4) : calculée par le serveur pour le territoire courant ; correspondances chargées avec le
     // registre (`--registre-sources`) ; cinq états, comptes de sous-familles (jamais un pourcentage), « inconnu » ≠ absent.
     check("chaîne administrative : correspondances de disponibilité chargées en base, ou inchangées", /Correspondances de disponibilité : (chargées|inchangées)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Correspondances/.test(l)).join(" | "));
-    await page.locator("[data-gd-source-mode='disponibilite']").click();
+    await ouvrirVueSource(page, "disponibilite");
     await attendu(page.waitForFunction(() => !!document.querySelector("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]"), null, { timeout: 20_000 }), "avant « Disponibilité : légende des cinq états, comptes de sous-familles égaux au nombre de … »");
     if ((await page.locator("[data-gd-dispo]").count()) === 1) {
       const totaux = await page.locator("[data-gd-dispo-total]").evaluateAll((els) => els.map((e) => [e.getAttribute("data-gd-dispo-total"), Number(e.textContent)]));
@@ -1939,6 +1941,19 @@ await page.locator("body").press("Alt+p");
 const impressions = await page.evaluate(() => window.__impressions);
 check("fiche (D-GD-39) : l'impression reprend le tableau croisé et ses couleurs (palette relue, non recopiée)", impressions.length === 2 && impressions.every((x) => x.croise >= 1 && x.couleurUrbain !== "" && x.couleurUrbain !== "rgba(0, 0, 0, 0)" && x.couleurUrbain === couleursCroiseUrbain), JSON.stringify(impressions));
 check("fiche territoriale : « Imprimer la fiche » (et Alt+P) imprime la fiche seule, sections dépliées, sans boutons", impressions.length === 2 && impressions.every((x) => x.titre === "Région synthétique Nord" && x.fermees === 0 && x.boutons === "none"), JSON.stringify(impressions));
+// X-202 : la même fiche à 390 px se lit sans défiler de côté, chiffres d'au moins 12 px.
+const tailleBureau = page.viewportSize();
+await page.setViewportSize({ width: 390, height: 844 });
+await croise.scrollIntoViewIfNeeded();
+const fiche390 = await croise.evaluate((t) => {
+  const bloc = t.closest(".gd-ventilation-bloc"), cadre = bloc.getBoundingClientRect();
+  return { deborde: bloc.scrollWidth - bloc.clientWidth, droite: Math.max(...[...t.querySelectorAll("th, td")].map((c) => c.getBoundingClientRect().right)) - cadre.right,
+    ecran: cadre.right <= innerWidth && cadre.left >= 0, taille: Math.min(...[...t.querySelectorAll("th, td")].map((c) => parseFloat(getComputedStyle(c).fontSize))) };
+});
+check("fiche territoriale (X-202) : tableau croisé entier à 390 px, sans défilement de côté, texte d'au moins 12 px",
+  fiche390.deborde <= 0 && fiche390.droite <= 1 && fiche390.ecran && fiche390.taille >= 12, JSON.stringify(fiche390));
+await page.screenshot({ path: join(OUT, "07d-fiche-390.png") });
+await page.setViewportSize(tailleBureau);
 await page.locator("body").press("Alt+ArrowUp");
 await page.locator("[data-gd-niveaux='0']").waitFor({ state: "attached" });
 check("niveaux : Alt+↑ remonte au pays", (await page.locator("[data-gd-retour]").isDisabled()) === true);
@@ -2512,10 +2527,10 @@ await en.goto(`${BASE}/geodata/source`);
 const boutonGuideEn = en.getByRole("button", { name: "User guide", exact: true });
 await boutonGuideEn.click();
 const guideEn = en.getByRole("dialog", { name: "User guide" });
-await en.locator("[data-gd-source-mode='registre']").click();
+await ouvrirVueSource(en, "registre");
 const boiteGuideEn = await guideEn.boundingBox();
 check("Guide Source anglais sur téléphone : onglets accessibles et aide du registre dans la fenêtre",
-  (await guideEn.locator("article h3").textContent()) === "Sources (registry)"
+  (await guideEn.locator("article h3").textContent()) === "Source registry"
   && boiteGuideEn && boiteGuideEn.x >= 0 && boiteGuideEn.x + boiteGuideEn.width <= 391);
 const [fichierGuideEn] = await Promise.all([
   en.waitForEvent("download"),

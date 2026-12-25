@@ -7,7 +7,7 @@ Ouvrez GeoData puis Source. Choisissez votre pays sur le globe ou ouvrez la navi
 
 Une référence documentaire, une disponibilité territoriale et une version publiée répondent à des questions différentes. Vérifiez les trois avant d’engager un calcul ou une acquisition.
 
-Gardez le guide ouvert et choisissez un onglet de Source pour lire son aide. Le sommaire permet de consulter les autres rubriques. Fermez le guide avec Échap ou le bouton de fermeture.
+Gardez le guide ouvert et ouvrez une section de Source pour lire son aide. Le sommaire permet de consulter les autres rubriques. Fermez le guide avec Échap ou le bouton de fermeture.
 
 ## Données
 <a id="guide-source-disponibilite"></a>
@@ -20,22 +20,22 @@ Faites glisser le globe pour le déplacer et utilisez les commandes de zoom de l
 
 La disponibilité inconnue signale que les informations présentes ne permettent pas de conclure. L’emprise cartographique provient d’une version publiée accessible.
 
-## Sources (registre)
+## Registre des sources
 <a id="guide-source-registre"></a>
 
-Recherchez par nom de source ou filtrez par domaine, famille, sous-famille et niveau de preuve. Ouvrez la fiche et vérifiez le producteur, le territoire déclaré et les droits par usage.
+Ouvrez la section Registre des sources, sous les données. La recherche et les filtres du haut s’appliquent aussi au registre ; la sous-famille se choisit dans la section. Ouvrez la fiche et vérifiez le producteur, le territoire déclaré et les droits par usage.
 
 Utilisez le diagnostic des conditions d’acquisition pour lire les motifs de blocage du jeu. Le diagnostic seul ne lance aucune acquisition.
 
 ## Couches publiées
 <a id="guide-source-publie"></a>
 
-Filtrez par famille et ouvrez une fiche pour examiner le producteur, la version, la licence, la couverture et les droits par usage. Utilisez Centrer sur l’emprise lorsqu’une géométrie est disponible.
+Ouvrez la section Couches publiées, sous les données. Filtrez par famille et ouvrez une fiche pour examiner le producteur, la version, la licence, la couverture et les droits par usage. Utilisez Centrer sur l’emprise lorsqu’une géométrie est disponible.
 
-## Fournisseurs
+## Réglages des fournisseurs
 <a id="guide-source-fournisseurs"></a>
 
-Filtrez les fournisseurs par catégorie. Si votre rôle autorise la modification, cochez un fournisseur puis sélectionnez les types souhaités. Les préférences sont enregistrées dans votre espace GeoData. Décochez le fournisseur pour le suspendre en conservant ses types. Vous pouvez laisser un fournisseur actif avec une sélection vide.
+Si votre rôle ne permet pas de régler les fournisseurs, la section s’appelle Fournisseurs et se lit seulement. Sinon, filtrez-les par catégorie, cochez un fournisseur puis sélectionnez les types souhaités. Les préférences sont enregistrées dans votre espace GeoData. Décochez le fournisseur pour le suspendre en conservant ses types. Vous pouvez laisser un fournisseur actif avec une sélection vide.
 
 Les offres documentaires affichent Inutilisable tant qu’aucun jeu qualifié ne leur est rattaché. La préférence enregistrée ne crée ni droit d’usage ni acquisition.
 

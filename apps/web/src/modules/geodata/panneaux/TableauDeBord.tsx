@@ -13,6 +13,7 @@ import {
   type Bloc, type BlocTableau, type DefinitionTableauDeBord, type Expression, type Graphique, type IndicateurZone, type OngletGeoData, type PaysTerritorial, type UniteTerritoriale, type ValeurEvaluee,
 } from "@parcours/geodata-model";
 import { api, type ConceptsRecus, type TableauDeBordRecu } from "../client";
+import { GraphiqueSource } from "./source/GraphiqueSource";
 
 export interface ZoneCarte { readonly pays: string | null; readonly rang: number; readonly code: string; readonly nom: string; readonly coucheId: string | null }
 type OngletBord = Exclude<OngletGeoData, "cartes" | "fiche" | "source">;
@@ -128,7 +129,7 @@ export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formate
         {type === "barres" && lignes.map((li, i) => series.map((s, k) => {
           const v = li.valeurs[s] ?? null;
           const lb = (pas * 0.78) / series.length, x = ml + pas * i + pas * 0.11 + k * lb;
-          if (v === null) return <text key={`${i}-${s}`} x={x + lb / 2} y={y(0) - 4} textAnchor="middle" className="gd-txt gd-txt-nd">n. d.</text>;
+          if (v === null) return <text key={`${i}-${s}`} x={x + lb / 2} y={y(0) - 4} textAnchor="middle" className="gd-txt gd-txt-nd">{libelleAbsent}</text>;
           return <rect key={`${i}-${s}`} x={x} y={y(v)} width={Math.max(1, lb - 2)} height={Math.max(0, y(0) - y(v))} fill={couleur(s, i)}><title {...texteDonnee}>{`${li.libelle} — ${colonnes[s]} : ${etiquette(v)}`}</title></rect>;
         }))}
         {type === "courbe" && (() => {
@@ -137,7 +138,7 @@ export function GraphiqueSvg({ type, titre, colonnes, lignes, decimales, formate
           pts.forEach((p, i) => { const q = pts[i - 1]; if (p.v !== null && q && q.v !== null) segments.push(`M${q.x},${y(q.v)}L${p.x},${y(p.v)}`); });
           return <g>
             <path d={segments.join("")} stroke={COULEURS[0]} strokeWidth={2} fill="none" />
-            {pts.map((p) => (p.v === null ? <text key={p.libelle} x={p.x} y={y(0) - 4} textAnchor="middle" className="gd-txt gd-txt-nd">n. d.</text> : <circle key={p.libelle} cx={p.x} cy={y(p.v)} r={4} fill={COULEURS[0]}><title {...texteDonnee}>{`${p.libelle} — ${colonnes[0]} : ${etiquette(p.v)}`}</title></circle>))}
+            {pts.map((p) => (p.v === null ? <text key={p.libelle} x={p.x} y={y(0) - 4} textAnchor="middle" className="gd-txt gd-txt-nd">{libelleAbsent}</text> : <circle key={p.libelle} cx={p.x} cy={y(p.v)} r={4} fill={COULEURS[0]}><title {...texteDonnee}>{`${p.libelle} — ${colonnes[0]} : ${etiquette(p.v)}`}</title></circle>))}
           </g>;
         })()}
         <line x1={ml} x2={l - 10} y1={y(0)} y2={y(0)} className="gd-axe" />
@@ -242,7 +243,7 @@ function BlocPaire({ bloc, indicateurs, zone }: { bloc: BlocTableau; indicateurs
     <BlocCadre cle={bloc.cle} titre={bloc.titre} sousTitre={bloc.unite ?? undefined} sousTitreDonnee source={bloc.source} calcule={e.calcule} note={bloc.note} csv={csv}>
       <div className="gd-paire">
         <TableTriable legende={bloc.titre} enTete={bloc.enTeteLignes} colonnes={bloc.colonnes.map((c) => ({ libelle: c }))} lignes={lignes} decimales={bloc.decimales} />
-        {bloc.graphique && <GraphiqueSvg type={bloc.graphique} titre={bloc.titre} colonnes={bloc.colonnes} decimales={bloc.decimales} lignes={lignes.map((l) => ({ libelle: l.libelle, valeurs: l.valeurs.map((v) => v.valeur) }))} />}
+        {bloc.graphique && <GraphiqueSource>{(largeurSvg) => <GraphiqueSvg type={bloc.graphique!} largeurSvg={largeurSvg} titre={bloc.titre} colonnes={bloc.colonnes} decimales={bloc.decimales} lignes={lignes.map((l) => ({ libelle: l.libelle, valeurs: l.valeurs.map((v) => v.valeur) }))} />}</GraphiqueSource>}
       </div>
     </BlocCadre>
   );

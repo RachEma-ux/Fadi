@@ -82,13 +82,13 @@ for (const famille of ["", "A01.01", "B01.01", "B01.02"]) {
     };
 }
 const journal = window.journal = [];
-window.monter = () => {
+window.monter = (options = {}) => {
     if (document.documentElement.lang === "en")
         demarrerTraductionDom(new Traducteur(en));
     createRoot(document.getElementById("app")).render(<main className="geodata-page" data-gd-onglet-actif="source">
     <div className="gd-corps">
       <div className="gd-carte" aria-hidden="true"></div>
-      <SourcePanel couches={[]} erreurCatalogue={null} territoire={matrice.territoire.nom} zone={{ pays: "MA", code: null, rang: null }} onEmprises={val => journal.push(["emprises", val])} onRechargerCatalogue={() => journal.push(["catalogue"])} onCentrer={() => journal.push(["centrer"])}/>
+      <SourcePanel {...options} couches={[]} erreurCatalogue={null} territoire={matrice.territoire.nom} zone={{ pays: "MA", code: null, rang: null }} onEmprises={val => journal.push(["emprises", val])} onRechargerCatalogue={() => journal.push(["catalogue"])} onCentrer={() => journal.push(["centrer"])}/>
     </div>
    </main>);
 };

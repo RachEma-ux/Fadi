@@ -37,9 +37,9 @@ try {
     await p.goto(base + "/geodata/source");
     const modes = p.locator("[data-gd-source-mode]");
     await p.locator("[data-gd-source-mode='population']").waitFor();
-    // Rangée des cinq vues : toutes dans l'écran, cibles d'au moins 44 px.
+    // Quatre vues secondaires pliées : toutes dans l'écran, cibles d'au moins 44 px.
     const boites = await modes.evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return { mode: b.dataset.gdSourceMode, gauche: r.left, droite: r.right, haut: r.top, hauteur: r.height }; }));
-    assert.equal(boites.length, 5, JSON.stringify(boites));
+    assert.equal(boites.length, 4, JSON.stringify(boites));
     for (const b of boites) {
       assert.ok(b.gauche >= 0 && b.droite <= largeur + 0.5, `${b.mode} hors écran à ${largeur} px : ${JSON.stringify(b)}`);
       assert.ok(b.hauteur >= 44, `${b.mode} : ${b.hauteur} px`);

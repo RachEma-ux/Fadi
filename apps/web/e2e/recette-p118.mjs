@@ -15,6 +15,7 @@
  * obligatoire dans ce cas, aucun choix implicite), `P118_NOM` (nom du site, « Site de recette » par défaut), `P118_RAYONS` (rayons déclarés en mètres ; vides
  * = « non défini », aucune distance par défaut), `P118_GARDER=1` (garder le site après la recette ; retiré sinon).
  */
+import { ouvrirVueSource } from "./lib-geodata-source-vues.mjs";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
@@ -145,13 +146,13 @@ check("carte : contour et périmètres définis posés (ou carte indisponible, d
 await page.locator("[data-gd-onglet-page='source']").click();
 await attendu(page.locator("[data-gd-source-panel]").waitFor({ timeout: 15_000 }), "panneau Source");
 check("Source : le site privé conserve sa carte sans commande de rotation", (await page.locator(".gd-rotation-source").count()) === 0);
-await page.locator("[data-gd-source-mode=registre]").click();
+await ouvrirVueSource(page, "registre");
 // Le panneau s'affiche avant la réponse du registre : attendre le compte ou l'état vide avant de compter.
 await attendu(page.locator("[data-gd-source-compte], [data-gd-source-vide]").first().waitFor({ timeout: 15_000 }), "compte du registre, ou registre vide");
 const sources = await page.locator("[data-gd-source-id]").count();
 const registreVide = await page.locator("[data-gd-source-vide]").count();
 check("Source : registre servi par la base (ou absence dite)", sources > 0 || registreVide > 0, `${sources} source(s)`);
-await page.locator("[data-gd-source-mode='disponibilite']").click().catch(() => undefined);
+await ouvrirVueSource(page, "disponibilite").catch(() => undefined);
 await attendu(page.locator("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]").first().waitFor({ timeout: 15_000 }), "matrice de disponibilité, ou son motif");
 const dispo = await page.locator("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]").count();
 check("Source : matrice de disponibilité calculée, ou motif dit (territoire, registre)", dispo > 0);

@@ -116,8 +116,9 @@ export interface EvenementsMoteur {
 
 export interface MoteurCarte {
   appliquer(composition: Composition, fond: Fond, donnees: DonneesAffichage): void;
-  /** Centre (et, pour une carte rouverte, zoom et orientation enregistrés) ou emprise (zoom au plus 13, sauf `zoomMax`). */
-  allerA(cible: { emprise: readonly [number, number, number, number]; zoomMax?: number } | { lon: number; lat: number; zoom?: number; cap?: number; inclinaison?: number; projection?: "globe" }): void;
+  /** Centre (et, pour une carte rouverte, zoom et orientation enregistrés) ou emprise (zoom au plus 13, sauf `zoomMax`).
+   *  `horsBarres` : l'emprise est cadrée à gauche des barres d'outils posées sur la carte. */
+  allerA(cible: { emprise: readonly [number, number, number, number]; zoomMax?: number; horsBarres?: boolean } | { lon: number; lat: number; zoom?: number; cap?: number; inclinaison?: number; projection?: "globe" }): void;
   /** Zoom d'un cran (barre d'outils verticale). */
   zoomer(delta: 1 | -1): void;
   /** Inclinaison en degrés et carte sur le globe (GEO-128) : le centre, le zoom et le cap ne bougent pas. */

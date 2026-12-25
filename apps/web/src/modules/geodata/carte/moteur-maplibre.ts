@@ -697,7 +697,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       else enAttente = f;
     },
     allerA(cible) {
-      if ("emprise" in cible) carte.fitBounds([[cible.emprise[0], cible.emprise[1]], [cible.emprise[2], cible.emprise[3]]], { padding: 40, maxZoom: cible.zoomMax ?? 13, duration: 600 });
+      if ("emprise" in cible) carte.fitBounds([[cible.emprise[0], cible.emprise[1]], [cible.emprise[2], cible.emprise[3]]], { padding: cible.horsBarres ? { top: 60, bottom: 60, left: 40, right: Math.min(120, Math.round(carte.getContainer().clientWidth / 3)) } : 40, maxZoom: cible.zoomMax ?? 13, duration: 600 });
       // Carte rouverte : caméra enregistrée restituée à l'identique (orientation comprise), sans animation.
       else if (cible.cap !== undefined) {
         globeCarte = cible.projection === "globe";

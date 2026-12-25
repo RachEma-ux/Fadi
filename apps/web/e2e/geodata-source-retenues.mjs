@@ -11,6 +11,7 @@
  *
  *   BASE_URL=http://localhost:3001 DATABASE_URL=… GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs
  */
+import { ouvrirVueSource } from "./lib-geodata-source-vues.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -69,7 +70,7 @@ try {
   // Au clic, le panneau affiche brièvement les anciennes couches puis les retire pendant le rechargement.
   const [relecture] = await Promise.all([
     page.waitForRequest(catalogue),
-    panneau.locator("[data-gd-source-mode='publie']").click(),
+    ouvrirVueSource(panneau, "publie"),
   ]);
   const reponse = await relecture.response();
   assert.ok(reponse?.ok(), "Le rechargement du catalogue doit réussir");

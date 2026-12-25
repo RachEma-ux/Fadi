@@ -10,6 +10,7 @@
  * les seules versions retenues consultables (Carte sur le canevas hôte, Tableau natif). Retenir, retirer ou changer de
  * mode ne publie rien et ne lance aucune acquisition.
  */
+import { SommairePliable, SommaireSimple } from "./SommairePliable";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CoucheComposee } from "@parcours/geodata-model";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage, accord } from "@parcours/geodata-model";
@@ -47,6 +48,15 @@ const normaliser = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, 
 const lienHttps = (x: string | null) => { try { return x && new URL(x).protocol === "https:" ? x : null; } catch { return null; } };
 const etatDroit = (e: string | undefined) => (e === "autorise" ? "autorisé" : e === "refuse" ? "refusé" : "non qualifié");
 
+type VueSource = "registre" | "publie" | "fournisseurs" | "population";
+/** Vue secondaire du bloc Qualification : section pliée, montée seulement quand elle est ouverte. */
+function SectionVue({ vue, ouverte, basculer, titre, resume, children }: { vue: VueSource; ouverte: VueSource | "disponibilite"; basculer: (vue: VueSource) => void; titre: string; resume: ReactNode; children: ReactNode }) {
+  return <details open={vue === ouverte} data-gd-source-vue={vue}>
+    <SommairePliable titre={titre} resume={resume} attributs={{ onClick: (e) => { e.preventDefault(); basculer(vue); }, ...{ "data-gd-source-mode": vue } }} />
+    {vue === ouverte && children}
+  </details>;
+}
+
 type EtatDiagnostic = { etat: "chargement" } | { etat: "erreur" } | { etat: "pret"; d: DiagnosticSourceRecu };
 type ModeAvecChoix = "tableau" | "diagramme" | "serie";
 
@@ -65,7 +75,7 @@ export interface PresentationCarteSource {
   readonly couches: readonly CoucheRecue[];
 }
 
-export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte, onLigneProfil }: {
+export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte, onLigneProfil, reglerFournisseurs = false }: {
   zoneEtude?: ZoneRecue | null;
   contexte?: ReactNode;
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
@@ -77,13 +87,15 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   /** Couches de la composition native du canevas : une version retenue que la carte ne rendrait pas grise le mode Carte. */
   couchesNatives?: readonly Pick<CoucheComposee, "coucheId" | "versionId" | "visible">[];
   onPresentationCarte?: (p: PresentationCarteSource | null) => void;
+  /** Le compte peut régler les fournisseurs de son espace (capacité « regler-fournisseurs »). */
+  reglerFournisseurs?: boolean;
   /** Ligne du profil ouvert, montrée sur la carte de Source. */
   onLigneProfil?: (ligne: LigneTracee | null) => void;
 }) {
   // Bloc 3 : sélection versionnée lue et écrite par l'API, réévaluée à chaque lecture.
   const selection = useRetenuesSource();
   const listeRetenues = useMemo(() => selection.lecture.etat === "pret" ? selection.lecture.retenues : [], [selection.lecture]);
-  const selectionPrete = selection.lecture.etat === "pret" && !selection.ecriture;
+  const selectionPrete = selection.lecture.etat === "pret" && !selection.ecriture && !selection.relectureEnCours;
   const refsCouches = useMemo(() => couchesRetenuesLisibles(listeRetenues), [listeRetenues]);
   const versionsRet = useMemo(() => versionsRetenues(listeRetenues), [listeRetenues]);
   const versionsRetenuesCourantes = useRef<ReadonlySet<string> | null>(null);
@@ -229,7 +241,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   const [registre, setRegistre] = useState<RegistreSourcesRecu | null>(null);
   const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">("chargement");
   const [reessai, setReessai] = useState(0);
-  const [mode, setMode] = useState<"registre" | "disponibilite" | "publie" | "fournisseurs" | "population">("disponibilite");
+  const [mode, setMode] = useState<VueSource | "disponibilite">("disponibilite");
   const [guideOuvert, setGuideOuvert] = useState(false);
   const boutonGuide = useRef<HTMLButtonElement>(null);
   const fermetureGuide = useRef<HTMLButtonElement>(null);
@@ -374,11 +386,16 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
     ...(natif?.familles ?? []).filter((f) => f.domaine === d.code).flatMap((f) => {
       const enfants = (natif?.sousFamilles ?? []).filter((x) => x.famille === f.code);
       return [
-        { code: f.code, libelle: f.code + " — " + f.nom, pastille: f.code + " " + f.nom, externe: true, profondeur: 1, detail: <>{enfants.length} <span>sous-familles</span></> },
+        { code: f.code, libelle: f.code + " — " + f.nom, pastille: f.code + " " + f.nom, externe: true, profondeur: 1, detail: <>{enfants.length} <span>{enfants.length === 1 ? "sous-famille" : "sous-familles"}</span></> },
         ...enfants.map((x) => ({ code: x.code, libelle: x.code + " — " + x.nom, pastille: x.code + " " + x.nom, externe: true, profondeur: 2 })),
       ];
     }),
   ]);
+  // Domaines métier de la génération lue ; un domaine choisi vaut ses sous-familles rattachées.
+  const domainesMetier = axesLus?.metier.regroupements ? axesLus.metier.domaines : [];
+  const choixMetier: ChoixAxe[] = domainesMetier.map((d) => ({ code: d.code, libelle: d.nom + " (" + d.code + ")", pastille: d.nom, externe: true,
+    detail: <>{d.rattachements.length} <span>{d.rattachements.length === 1 ? "sous-famille" : "sous-familles"}</span></> }));
+  const famillesDepliees = filtresAxes.familles.flatMap((code) => domainesMetier.find((d) => d.code === code)?.rattachements.map((r) => r.sousFamille) ?? [code]);
   const choixNatures: ChoixAxe[] = axesLus?.natures.regroupements ? axesLus.natures.natures.map((n) => ({
     code: n.code ?? "inconnue", libelle: n.libelle ?? "Nature inconnue",
     pastille: n.code && n.libelle ? n.code + " " + n.libelle : undefined,
@@ -390,14 +407,14 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   const compteurs = courant?.selection.compteurs;
   // Les résultats Données restent montés pendant la consultation d’une fiche liée.
   const boutonOrigine = useRef<HTMLElement | null>(null);
-  const boutonDonnees = useRef<HTMLButtonElement>(null);
+  const zoneDonnees = useRef<HTMLDivElement>(null);
   const boutonRetour = useRef<HTMLButtonElement>(null);
   const focusDemande = useRef<"fiche" | "resultat" | null>(null);
   useLayoutEffect(() => {
     if (focusDemande.current === "fiche") boutonRetour.current?.focus();
     if (focusDemande.current === "resultat") {
       const cible = boutonOrigine.current;
-      (cible?.isConnected && cible.getClientRects().length ? cible : boutonDonnees.current)?.focus();
+      (cible?.isConnected && cible.getClientRects().length ? cible : zoneDonnees.current)?.focus();
       boutonOrigine.current = null;
     }
     focusDemande.current = null;
@@ -407,6 +424,11 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
     setPublication(null);
     focusDemande.current = "resultat";
     setMode("disponibilite");
+  };
+  // Une seule vue ouverte à la fois ; la refermer rend toutes les données (la sous-famille ne se règle que dans le registre).
+  const basculerVue = (vue: VueSource) => {
+    setSource(null); setPublication(null); setSous("");
+    setMode(vue === mode ? "disponibilite" : vue);
   };
   const ouvrir = (type: "registre" | "publication", id: string) => {
     const actif = document.activeElement;
@@ -454,18 +476,18 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
     </dl>
     <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-1" data-gd-source-bloc="source">
       <h3 id="gd-source-bloc-1" className="gd-source-bloc-titre"><span>1 · Source — sélection croisée</span><span>OU dans un axe, ET entre les axes</span></h3>
-      <BlocSource choix={{ familles: choixFamilles, natures: choixNatures, fournisseurs: choixFournisseurs }}
+      <BlocSource choix={{ familles: choixFamilles, natures: choixNatures, fournisseurs: choixFournisseurs }} domainesMetier={choixMetier}
         filtres={filtresAxes} modifier={modifierAxes} pret={!!axesLus?.natures.regroupements}
         lecturesFamilles={<>
         {courant?.axes.metier.regroupements && courant.axes.metier.domaines.length > 0 && <details>
-          <summary>Rattachements métier</summary>
+          <SommaireSimple>Rattachements métier</SommaireSimple>
           <ul>{courant.axes.metier.domaines.map((d) => <li key={d.code}>
             <span translate="no">{d.code} — {d.nom}</span>
             <ul>{d.rattachements.map((r) => <li key={[r.sousFamille, r.famille, r.regle].join(":")} translate="no">{r.sousFamille} · {r.famille} · {r.regle} · {r.etat}</li>)}</ul>
           </li>)}</ul>
         </details>}
         {courant?.axes.referentiels.regroupements && courant.axes.referentiels.referentiels.length > 0 && <details>
-          <summary>Référentiels logiques</summary>
+          <SommaireSimple>Référentiels logiques</SommaireSimple>
           <ul>{courant.axes.referentiels.referentiels.map((ref) => <li key={ref.referentiel}>
             <span translate="no">{ref.nom} · {ref.sousFamilles.join(", ")}</span>
             <ul>{ref.pistes.map((piste) => <li key={piste.sourceId + ":" + piste.rang} translate="no">{piste.rang} · {piste.libelle}</li>)}</ul>
@@ -479,8 +501,9 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
       {registreNatif === "erreur" && <p role="alert" data-gd-source-natif-erreur>Impossible de lire le registre natif. Les familles et les fournisseurs ne sont pas évalués. <button type="button" onClick={recharger}>Réessayer</button></p>}
       {registreDecale && <p role="alert" data-gd-source-registre-decale>Le registre a changé entre deux lectures. Aucun résultat n’est rapproché. <button type="button" onClick={recharger}>Relire</button></p>}
       {!courant && modeNatif && filtresAxes.natures.length > 0 && <p>Effacez le filtre de nature pour consulter le registre natif.</p>}
+      {!courant && modeNatif && filtresAxes.familles.some((code) => /^M[0-9]{2}$/.test(code)) && <p>Retirez le filtre par domaine métier pour consulter le registre natif.</p>}
       {compteurs && <p role="status" className="gd-source-synthese-selection" data-gd-source-selection-compteurs>
-        {compteurs.references} <span>références</span> · {compteurs.libellesProducteursDeclares} <span>fournisseurs</span> · {compteurs.sousFamilles} <span>sous-familles</span> — <span>résultats non qualifiés</span>
+        {compteurs.references} <span>{compteurs.references === 1 ? "référence" : "références"}</span> · {compteurs.libellesProducteursDeclares} <span>{compteurs.libellesProducteursDeclares === 1 ? "fournisseur" : "fournisseurs"}</span> · {compteurs.sousFamilles} <span>{compteurs.sousFamilles === 1 ? "sous-famille" : "sous-familles"}</span> — <span>résultats non qualifiés</span>
       </p>}
       {courant?.selection.motifs.includes("opposabilite_non_attestee") && <p>Opposabilité non attestée.</p>}
       {courant?.selection.metier.statut === null && <p>Matrice métier non disponible. La taxonomie du registre reste consultable.</p>}
@@ -488,55 +511,48 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
     <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-2" data-gd-source-bloc="qualification">
     <h3 id="gd-source-bloc-2" className="gd-source-bloc-titre"><span>2 · Qualification des fournisseurs et des données</span></h3>
     <p>Le territoire déclaré ne prouve pas la couverture locale.</p>
-    <div className="gd-source-modes" role="group" aria-label="Vue de l'onglet Source">
-      <button ref={boutonDonnees} type="button" aria-pressed={mode === "disponibilite"} onClick={() => setMode("disponibilite")} data-gd-source-mode="disponibilite">Données</button>
-      <button type="button" aria-pressed={mode === "registre"} onClick={() => setMode("registre")} data-gd-source-mode="registre">Sources (registre)</button>
-      <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")} data-gd-source-mode="publie">Couches publiées</button>
-      <button type="button" aria-pressed={mode === "fournisseurs"} onClick={() => setMode("fournisseurs")} data-gd-source-mode="fournisseurs">Fournisseurs</button>
-      <button type="button" aria-pressed={mode === "population"} onClick={() => setMode("population")} data-gd-source-mode="population">Population</button>
-    </div>
     {guideOuvert && <div className="gd-source-guide-support"><GuideSource key={mode}
       contexte={mode} fermeture={fermetureGuide} onFermer={fermerGuide} /></div>}
-    {mode === "fournisseurs" && <FournisseursSource key={JSON.stringify(zone)} pays={zone?.pays ?? null} code={zone?.code ?? null} rang={zone?.rang ?? null} />}
-    {mode === "population" && <PopulationSource />}
-    {mode !== "fournisseurs" && mode !== "population" && <div className="gd-source-filtres" data-gd-filtres-donnees={mode === "disponibilite" ? "" : undefined}>
-      <label>{mode === "disponibilite" ? "Que cherchez-vous ?" : "Rechercher une source"}<input type="search" value={mode === "publie" ? qPublie : q} maxLength={120} onChange={(e) => mode === "publie" ? setQPublie(e.target.value) : setQ(e.target.value)} data-gd-source-recherche /></label>
-      {mode === "disponibilite" && <div className="gd-source-regroupements" role="group" aria-label="Regrouper par">
+    <div className="gd-source-filtres" data-gd-filtres-donnees>
+      <label>Que cherchez-vous ?<input type="search" value={q} maxLength={120} onChange={(e) => setQ(e.target.value)} data-gd-source-recherche /></label>
+      <div className="gd-source-regroupements" role="group" aria-label="Regrouper par">
         <span>Regrouper par</span>
         <button type="button" aria-pressed={regroupement === "domaine"} onClick={() => setRegroupement("domaine")}>Domaine et famille</button>
         <button type="button" aria-pressed={regroupement === "famille"} onClick={() => setRegroupement("famille")}>Famille de données</button>
         <button type="button" aria-pressed={regroupement === "nature"} onClick={() => setRegroupement("nature")}>Nature de la source</button>
-      </div>}
-      {mode !== "publie" && registre && <>
+      </div>
+      {registre && <>
         <label>Domaine<select value={domaine} onChange={(e) => { setDomaine(e.target.value); setFamille(""); setSous(""); }} data-gd-source-domaine><option value="">Tous les domaines</option>{registre.domaines.map((d) => <option key={d.code} value={d.code} translate="no">{d.code} — {d.nom}</option>)}</select></label>
         <label>Famille<select value={famille} onChange={(e) => { setFamille(e.target.value); setSous(""); }}><option value="">Toutes les familles</option>{familles.map((f) => <option key={f.code} value={f.code} translate="no">{f.code} — {f.nom}</option>)}</select></label>
 
-        {mode === "disponibilite" && <label>Nature<select value={nature} onChange={(e) => setNature(e.target.value)} disabled={!projections}>
+        <label>Nature<select value={nature} onChange={(e) => setNature(e.target.value)} disabled={!projections}>
           <option value="">Toutes les natures</option>
           {projections?.natures?.map((n) => <option key={n.code ?? "inconnue"} value={n.code ?? "inconnue"}>{n.libelle ?? "Nature inconnue"}</option>)}
-        </select></label>}
-        {mode === "registre" && <label>Sous-famille<select value={sous} onChange={(e) => setSous(e.target.value)}><option value="">Toutes les sous-familles</option>{sousFamilles.map((s) => <option key={s.code} value={s.code} translate="no">{s.code} — {s.nom}</option>)}</select></label>}
-        <label>{mode === "disponibilite" ? "Preuve" : "Niveau de preuve"}<select value={preuve} onChange={(e) => setPreuve(e.target.value)} data-gd-source-preuve><option value="">Toutes les preuves</option>{registre.niveauxPreuve.map((n) => <option key={n.code} value={n.code} translate="no">{n.code} — {n.libelle}</option>)}</select></label>
+        </select></label>
+        <label>Preuve<select value={preuve} onChange={(e) => setPreuve(e.target.value)} data-gd-source-preuve><option value="">Toutes les preuves</option>{registre.niveauxPreuve.map((n) => <option key={n.code} value={n.code} translate="no">{n.code} — {n.libelle}</option>)}</select></label>
       </>}
-    </div>}
-    <div hidden={mode !== "disponibilite"}>
-      {(mode === "disponibilite" || (mode === "publie" && publication)) && <QualificationSource
+    </div>
+    <div data-gd-source-donnees tabIndex={-1} ref={zoneDonnees}>
+      <QualificationSource
         key={JSON.stringify([registre?.empreinte, filtresAxes, domaine, famille, sous, preuve, texte, nature, zone, reessai])}
         etat={attenteAxes ? "chargement" : etat} registre={registre} natif={registreNatif}
         generation={courant?.generation} sources={sourcesRegistre} projections={projectionsLues} matrice={matrice} zone={zone}
-        familles={filtresAxes.familles} domaine={domaine} famille={famille} sous={sous} nature={nature}
+        familles={famillesDepliees} domaine={domaine} famille={famille} sous={sous} nature={nature}
         sourcesRetenues={sourcesRet} onRetenirSource={selectionPrete ? (id) => selection.retenir({ type: "source", sourceId: id }) : undefined}
         onReessayer={recharger} onOuvrirPublication={(version) => {
           const origine = document.activeElement;
           ouvrir("publication", version);
           if (origine instanceof HTMLButtonElement) boutonOrigine.current = origine;
-        }} />}
-      <Disponibilite lecture={lecture} onEmprises={onEmprises} visible={mode === "disponibilite"}
+        }} />
+      <Disponibilite lecture={lecture} onEmprises={onEmprises} visible
         domaine={domaine} famille={famille} sous="" sources={sourcesFiltrees} restriction={restrictionAxes} rechercheTaxonomie={preuve ? "" : texte} projections={projections}
         relancerProjections={() => setTentativeProjections((n) => n + 1)}
         erreurProjections={projectionsRecues === "erreur"} regroupement={regroupement} nature={nature} onOuvrir={ouvrir} />
     </div>
-    {mode === "registre" ? <>
+    <div className="gd-source-vues" role="group" aria-label="Autres vues de la qualification">
+    <SectionVue vue="registre" ouverte={mode} basculer={basculerVue} titre="Registre des sources"
+      resume={registre ? <>{registre.total} <span>{registre.total === 1 ? "Référence" : "Références"}</span></> : etat === "erreur" ? "Erreur de chargement" : "Non chargé"}>
+      {registre && <div className="gd-source-filtres"><label>Sous-famille<select value={sous} onChange={(e) => setSous(e.target.value)}><option value="">Toutes les sous-familles</option>{sousFamilles.map((s) => <option key={s.code} value={s.code} translate="no">{s.code} — {s.nom}</option>)}</select></label></div>}
       {source && <button ref={boutonRetour} type="button" onClick={revenirAuxResultats}>Revenir aux résultats</button>}
       {source && !referenceCible && <p role="status">Chargement du registre…</p>}
       {source && referenceCible?.erreur && etat !== "erreur" && <div role="alert"><p>Impossible de lire le registre.</p><button type="button" onClick={() => setReessai((n) => n + 1)}>Réessayer</button></div>}
@@ -558,7 +574,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
           const jointure = source ? enrichissementsFiche(referenceCible?.source ? referenceCible : null, natif, correspondances.get(s.id))
             : { decalee: false, enrichissement: correspondances.get(s.id) };
           const ref = jointure.enrichissement;
-          return <details key={s.id} open={s.id === source || undefined} data-gd-source-id={s.id}><summary><span translate="no">{s.producteur} — {s.jeu_ou_service}</span></summary>
+          return <details key={s.id} open={s.id === source || undefined} data-gd-source-id={s.id}><SommaireSimple><span translate="no">{s.producteur} — {s.jeu_ou_service}</span></SommaireSimple>
             <p>Source documentaire, sans autorisation d’exploitation.</p>
             {jointure.decalee && <div role="alert" data-gd-source-fiche-decalee><p>Le registre a changé depuis la sélection : natures et liens métier masqués.</p>
               <button type="button" onClick={recharger}>Relire</button></div>}
@@ -601,7 +617,10 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
           </details>;
         })}
       </>}
-    </> : mode === "publie" && <>
+    </SectionVue>
+    <SectionVue vue="publie" ouverte={mode} basculer={basculerVue} titre="Couches publiées"
+      resume={erreurCatalogue ? "Catalogue indisponible" : couches ? <>{couches.length} <span>{couches.length === 1 ? "couche" : "couches"}</span></> : "Chargement du catalogue…"}>
+      <div className="gd-source-filtres"><label>Rechercher une source<input type="search" value={qPublie} maxLength={120} onChange={(e) => setQPublie(e.target.value)} data-gd-source-recherche-publiees /></label></div>
       {publication && <button ref={boutonRetour} type="button" onClick={revenirAuxResultats}>Revenir aux résultats</button>}
       <label>Famille<select aria-label="Famille" value={famillePubliee} onChange={(e) => setFamillePubliee(e.target.value)}>
         <option value="">Toutes les familles</option>
@@ -620,7 +639,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
       {!erreurCatalogue && publication && couchesFiche?.length === 0 &&
         <p role="status">Version publiée retirée ou inaccessible.</p>}
       {!erreurCatalogue && couchesFiltrees.map((c) => <details key={c.id} data-gd-couche-publiee={c.id} open={c.version.id === publication || undefined}>
-        <summary translate="no">{c.titre}</summary>
+        <SommaireSimple><span translate="no">{c.titre}</span></SommaireSimple>
         <dl>
           <dt>Producteur</dt><dd translate="no">{c.version.source.producteur}</dd>
           <dt>Version de données</dt><dd translate="no">{c.version.libelle}</dd>
@@ -640,19 +659,28 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
         <BoutonRetenir retenue={versionsRet.has(JSON.stringify([c.id, c.version.id]))}
           onRetenir={selectionPrete ? () => selection.retenir({ type: "couche", coucheId: c.id, versionId: c.version.id }) : undefined} />
       </details>)}
-    </>}
+    </SectionVue>
+    <SectionVue vue="fournisseurs" ouverte={mode} basculer={basculerVue} titre={reglerFournisseurs ? "Réglages des fournisseurs" : "Fournisseurs"}
+      resume={reglerFournisseurs ? "Activer un fournisseur et ses types de données" : "Liste en lecture seule"}>
+      <FournisseursSource key={JSON.stringify(zone)} pays={zone?.pays ?? null} code={zone?.code ?? null} rang={zone?.rang ?? null} />
+    </SectionVue>
+    <SectionVue vue="population" ouverte={mode} basculer={basculerVue} titre="Population" resume="Recensement, estimations et leurs sources">
+      <PopulationSource />
+    </SectionVue>
+    </div>
     </section>
     <div className="gd-source-bloc" data-gd-source-bloc="retenues">
       {selection.lecture.etat === "chargement" && <p role="status">Chargement des données retenues…</p>}
       {selection.lecture.etat === "erreur" && <div role="alert"><p>Impossible de lire les données retenues.</p>
         <button type="button" onClick={selection.relire}>Réessayer</button></div>}
-      {selection.lecture.etat === "pret" && <BlocRetenues retenues={lignesRetenues}
+      {selection.lecture.etat === "pret" && <BlocRetenues retenues={lignesRetenues} occupe={!selectionPrete}
         onRetirer={selection.retirer} onRetrouverFiche={(cle) => {
           const r = listeRetenues.find((x) => x.cle === cle)?.reference;
           if (r?.type === "source") ouvrir("registre", r.sourceId);
           else if (r?.type === "couche") ouvrir("publication", r.versionId);
         }} />}
-      {selection.avis === "conflit" && <p role="alert" data-gd-source-retenues-avis>La sélection a changé ailleurs. Elle a été relue : refaites votre choix.</p>}
+      {selection.avis === "conflit" && selection.relectureEnCours && <p role="status" data-gd-source-retenues-relecture-en-cours>La sélection a changé ailleurs. Relecture en cours.</p>}
+      {selection.avis === "conflit" && !selection.relectureEnCours && selection.lecture.etat === "pret" && <p role="alert" data-gd-source-retenues-avis>La sélection a changé ailleurs. Elle a été relue : refaites votre choix.</p>}
       {selection.avis === "refusee" && <p role="alert" data-gd-source-retenues-avis>Cette donnée ne peut pas être retenue : elle n’est plus consultable.</p>}
       {selection.avis === "erreur" && <p role="alert" data-gd-source-retenues-avis>La sélection n’a pas été enregistrée. Réessayez.</p>}
     </div>

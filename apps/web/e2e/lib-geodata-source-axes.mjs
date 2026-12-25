@@ -1,3 +1,4 @@
+import { ouvrirVueSource } from "./lib-geodata-source-vues.mjs";
 import assert from "node:assert/strict";
 
 // Jeu synthétique, réservé au test d'interface, indépendant de l'état du registre de la base cible.
@@ -70,8 +71,8 @@ export async function verifierSourceAxes(page, etat) {
   const attendreCompte = (n) => page.waitForFunction((n) =>
     document.querySelector("[data-gd-source-compte]")?.textContent?.includes(n + " / 3"), n);
   await panneau.waitFor();
-  // Le registre se lit dans la vue « Sources (registre) » du bloc Qualification (#799 conservée).
-  await panneau.locator("[data-gd-source-mode='registre']").click();
+  // Le registre se lit dans la section « Registre des sources » du bloc Qualification (#799 conservée).
+  await ouvrirVueSource(panneau, "registre");
   await attendreCompte(3);
   assert.deepEqual(await panneau.locator("[data-gd-source-bloc]").evaluateAll((nodes) => nodes.map((el) => el.dataset.gdSourceBloc)),
     ["source", "qualification", "retenues", "presentation"]);
@@ -97,7 +98,7 @@ export async function verifierSourceAxes(page, etat) {
   assert.equal(etat.requetes.length, appels, "La preuve ne relance pas le contrat de sélection");
   await preuve.selectOption("");
   await attendreCompte(1);
-  assert.match(await panneau.locator("[data-gd-source-selection-compteurs]").innerText(), /^\d+ références · \d+ fournisseurs · \d+ sous-familles — résultats non qualifiés$/);
+  assert.match(await panneau.locator("[data-gd-source-selection-compteurs]").innerText(), /^\d+ références? · \d+ fournisseurs? · \d+ sous-familles? — résultats non qualifiés$/);
   // Maquette V4.2, écran 1 : axe filtré cerclé, axe sans sélection « tous », bloc 4 en grille 3 × 2 sans mode actif.
   assert.equal(await axe("familles").getAttribute("data-gd-source-axe-filtre"), "true");
   assert.match(await axe("fournisseurs").innerText(), /Fournisseurs\s+1/);
@@ -111,11 +112,10 @@ export async function verifierSourceAxes(page, etat) {
   await panneau.locator("[data-gd-source-id='test-a'] [data-gd-plan-preparer]").click();
   await panneau.locator("[data-gd-plans]").getByText("Aucun plan d’acquisition pour cette source.", { exact: true }).waitFor();
   assert.equal(await panneau.locator("[data-gd-plan-formulaire]").count(), 0);
-  await panneau.locator("[data-gd-source-mode='publie']").click();
-  await panneau.locator("[data-gd-source-mode='publie'][aria-pressed='true']").waitFor();
-  await panneau.locator("[data-gd-source-mode='disponibilite']").click();
+  await ouvrirVueSource(panneau, "publie");
+  await ouvrirVueSource(panneau, "disponibilite");
   await panneau.locator("[data-gd-dispo], [data-gd-dispo-vide], [data-gd-dispo-sans-territoire]").first().waitFor();
-  await panneau.locator("[data-gd-source-mode='registre']").click();
+  await ouvrirVueSource(panneau, "registre");
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await panneau.evaluate((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth), true);

@@ -950,7 +950,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const emprise = ligne && empriseDe([ligne.map(([lon, lat]) => [lon, lat])]);
     if (!emprise) return;
     setRotationSource(false);
-    moteur.current?.allerA({ emprise, zoomMax: 16 });
+    moteur.current?.allerA({ emprise, zoomMax: 16, horsBarres: true });
   }, []);
   const affichageTerrain = useMemo(() => ongletPage === "source" && ligneProfilSource ? { ...(terrain.affichage ?? TERRAIN_SANS_RELIEF), profil: ligneProfilSource } : terrain.affichage,
     [ongletPage, ligneProfilSource, terrain.affichage]);
@@ -2128,7 +2128,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             onNavigation={() => basculerPanneauMini("navigation", true)}
             onCadrer={emprise => { setRotationSource(false); moteur.current?.allerA({ emprise }); }} />}
           couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue}
-          carteDisponible={etatMoteur.cas === "pret"} couchesNatives={composition.couches} onPresentationCarte={setPresentationSource} onLigneProfil={montrerLigneProfil} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
+          carteDisponible={etatMoteur.cas === "pret"} couchesNatives={composition.couches} onPresentationCarte={setPresentationSource} onLigneProfil={montrerLigneProfil} reglerFournisseurs={espace?.capacites.includes("regler-fournisseurs") ?? false} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
         <BarreBas carteSeule={!panneauOuvert && !volet && !colorgramOuvert} rechercheOuverte={rechercheOuverte} couchesOuvertes={panneauOuvert && onglet === "couches"}
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />

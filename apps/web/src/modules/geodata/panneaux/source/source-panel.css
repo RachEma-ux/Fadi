@@ -68,6 +68,10 @@
 .geodata-page .gd-source-panel .gd-source-choix small {
   display: block;
 }
+/* Choix pressé : le détail suit la couleur du bouton, sinon il disparaît sur le fond plein. */
+.geodata-page .gd-source-panel .gd-source-choix button[aria-pressed="true"] small {
+  color: inherit;
+}
 .geodata-page .gd-source-panel .gd-source-visuel-seul {
   position: absolute;
   inline-size: 1px;

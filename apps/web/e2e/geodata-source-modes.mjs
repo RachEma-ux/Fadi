@@ -632,7 +632,7 @@ try {
         const tresPetiteValeur = lang === "en" ? "0.001" : "0,001";
         await lignes.nth(1).getByText(tresPetiteValeur, { exact: true }).waitFor();
         assert.ok((await bloc.locator("svg circle title").allTextContents()).some((titre) => /0[,.]001/.test(titre)));
-        await lignes.nth(2).getByText(lang === "en" ? "n/a" : "n. d.", { exact: true }).waitFor();
+        await lignes.nth(2).getByText(lang === "en" ? "Not evaluated" : "Non évaluée", { exact: true }).waitFor();
         const segments = await bloc.locator('[data-gd-graphique="courbe"] path').getAttribute("d");
         assert.equal((segments.match(/M/g) ?? []).length, 2);
         await bloc.getByText(lang === "en" ? "Values by declared period" : "Valeurs par période déclarée", { exact: true }).waitFor();

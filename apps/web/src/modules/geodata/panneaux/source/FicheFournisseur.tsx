@@ -1,3 +1,4 @@
+import { SommaireSimple } from "../SommairePliable";
 import { useEffect, useRef, useState } from "react";
 import {
   CONNECTEUR_VERIFIE, COUVERTURE_VERIFIEE, LIBELLES_MODALITES, LIBELLES_USAGES, USAGES,
@@ -148,7 +149,7 @@ export function FicheFournisseur(props: FicheFournisseurProps) {
       <Rattachements registre={registre} taxonomie={source.taxonomie} onOuvrirDonnee={onOuvrirDonnee} />
       <p><strong>{m.limites}</strong> <span translate="no">{source.limites}</span></p>
       <details>
-        <summary>{m.preuveDocumentaire}</summary>
+        <SommaireSimple>{m.preuveDocumentaire}</SommaireSimple>
         <p translate="no">{source.preuve}</p>
         <dl className="gd-ff-infos">
           <div><dt>{m.acces}</dt><dd translate="no">{source.acces}</dd></div>

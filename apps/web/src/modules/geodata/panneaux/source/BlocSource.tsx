@@ -1,12 +1,15 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AXES_SOURCE, basculerFiltreSource, effacerAxeSource, normaliserRechercheSource, type AxeSource, type FiltresAxesSource } from "./filtres-source";
 
-import { ListeAxes, type ChoixAxe } from "./ListeAxes";
+import { SommairePliable } from "../SommairePliable";
+import { ListeAxes, OptionAxe, type ChoixAxe } from "./ListeAxes";
 export type { ChoixAxe } from "./ListeAxes";
 const AXES_LIBELLES: Record<AxeSource, string> = { familles: "Familles", natures: "Nature", fournisseurs: "Fournisseurs" };
 
-export function BlocSource({ choix, filtres, modifier, pret, lecturesFamilles }: {
+export function BlocSource({ choix, domainesMetier = [], filtres, modifier, pret, lecturesFamilles }: {
   choix: Record<AxeSource, readonly ChoixAxe[]>;
+  /** Domaines métier (M01 et suivants), choisis dans l'axe Familles : le serveur les joint aux familles par « OU ». */
+  domainesMetier?: readonly ChoixAxe[];
   filtres: FiltresAxesSource;
   modifier: (prochain: FiltresAxesSource) => void;
   pret: boolean;
@@ -26,6 +29,8 @@ export function BlocSource({ choix, filtres, modifier, pret, lecturesFamilles }:
       if (code.length > 3) codes.add(code.slice(0, 3));
     }
   }
+  const metierTrouve = actif === "familles" ? domainesMetier.filter(({ code, libelle }) => normaliserRechercheSource(code + " " + libelle).includes(recherche)) : [];
+  const metierActifs = domainesMetier.filter(({ code }) => filtres.familles.includes(code)).length;
   const trouve = options.filter(({ code }) => codes.has(code));
   // Repli du focus : si l'option focalisée disparaît (divergence, erreur, relecture), le focus revient au bouton de
   // l'axe, seulement quand il était dans la liste de choix.
@@ -40,7 +45,7 @@ export function BlocSource({ choix, filtres, modifier, pret, lecturesFamilles }:
     }
   });
   const etiquette = (axe: AxeSource, code: string) => {
-    const option = choix[axe].find((o) => o.code === code);
+    const option = choix[axe].find((o) => o.code === code) ?? (axe === "familles" ? domainesMetier.find((o) => o.code === code) : undefined);
     return option?.pastille ?? option?.libelle ?? code;
   };
 
@@ -75,9 +80,15 @@ export function BlocSource({ choix, filtres, modifier, pret, lecturesFamilles }:
         boutons.current[actif]?.focus();
       }}>Tous</button>
       {actif === "fournisseurs" && <p>Libellés producteurs déclarés, identités des fournisseurs non qualifiées.</p>}
-      {!trouve.length && <p>Aucun choix à afficher.</p>}
+      {!trouve.length && !metierTrouve.length && <p>Aucun choix à afficher.</p>}
       {trouve.length > 0 && <ListeAxes axe={actif} choix={trouve} valeurs={filtres[actif]}
         indisponible={!pret && actif === "natures"} basculer={(code) => modifier(basculerFiltreSource(filtres, actif, code))} />}
+      {metierTrouve.length > 0 && <details open={recherche || metierActifs ? true : undefined} data-gd-source-domaines-metier>
+        <SommairePliable titre="Domaines métier" resume={<span translate="no">{metierActifs ? `${metierActifs} / ${domainesMetier.length}` : domainesMetier.length}</span>} />
+        <p className="gd-discret">Les choix s’ajoutent : une source est gardée si elle répond à l’un ou l’autre, famille ou domaine métier.</p>
+        <ul>{metierTrouve.map((option) => <li key={option.code}><OptionAxe option={option} valeurs={filtres.familles} indisponible={false}
+          basculer={(code) => modifier(basculerFiltreSource(filtres, "familles", code))} /></li>)}</ul>
+      </details>}
       {actif === "familles" && lecturesFamilles}
     </div>}
   </>;

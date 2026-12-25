@@ -1320,6 +1320,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-profil node apps/web/e2e/geodata-source-profil.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData E31 — sections pliées, domaines métier et relecture de Source, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-source-finitions.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-source-finitions node apps/web/e2e/geodata-source-finitions.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData G17 — diagramme multicouche des Études, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-g17.mjs)
         if: ${{ matrix.shard == 'geodata-b' }}
         run: |
