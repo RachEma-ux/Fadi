@@ -8,6 +8,7 @@
  *   BASE_URL=http://localhost:3001 node apps/web/e2e/planche-outils.mjs
  */
 import { chromium } from "playwright";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 import { ecarterBarreActions } from "./lib-barre.mjs";
 import { revelerPointPlanche } from "./lib-canvas-targets.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -420,7 +421,17 @@ const delta = (a, b) => ({ faces: b.faces - a.faces, aretes: b.aretes - a.aretes
   await vider(); await rect({ x: 0, y: 0, z: 0 }, "4;3"); await outil("pousser-tirer", "p"); await cliquer({ x: 2, y: 1.5, z: 0 }); await saisir("1");
   const a = await etat(); await page.keyboard.press("Control+z"); const b = await etat(); await page.keyboard.press("Control+y"); const c = await etat();
   note("historique", "Ctrl+Z puis Ctrl+Y : état restauré à l'identique", b.faces === 1 && c.faces === a.faces && c.pas === a.pas, JSON.stringify({ a: a.faces, b: b.faces, c: c.faces }));
-  await page.waitForTimeout(600); await page.reload(); await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
+  // Le brouillon s'écrit dans ce navigateur un instant après le geste : on recharge une fois le modèle affiché écrit.
+  await attendreDansLaPage(page, (cle) => new Promise((oui, non) => {
+    const ouverture = indexedDB.open("fadi-local");
+    ouverture.onerror = () => non(ouverture.error);
+    ouverture.onsuccess = () => {
+      const lecture = ouverture.result.transaction("keyValue").objectStore("keyValue").get(cle);
+      lecture.onerror = () => non(lecture.error);
+      lecture.onsuccess = () => { ouverture.result.close(); oui(JSON.stringify(JSON.parse(lecture.result?.value ?? "{}").modele) === JSON.stringify(window.fadiPlanche.modele())); };
+    };
+  }), `planche-brouillon:${pid}`);
+  await page.reload(); await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
   const b2 = page.locator("[data-mode-planche]"); await b2.scrollIntoViewIfNeeded(); await b2.click(); await page.waitForSelector("[data-planche-vue] canvas", { timeout: 30000 }); await page.waitForFunction(() => !!window.fadiPlanche); await page.waitForTimeout(500);
   const d = await etat(); note("historique", "brouillon local relu après rechargement (mêmes faces et arêtes)", d.faces === c.faces && d.aretes === c.aretes, JSON.stringify({ c: [c.faces, c.aretes], d: [d.faces, d.aretes] }));
 }
