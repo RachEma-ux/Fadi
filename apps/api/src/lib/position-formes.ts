@@ -1188,7 +1188,7 @@ export const CANAUX = mots(`
 `);
 
 /** Champs des réponses faites à l'agent d'un compte (`studio-agents.ts`), en plus de ceux des routes de Studio. */
-export const AGENTS = mots("dimensions emprise ensemble famille max min objetsOmis");
+export const AGENTS = mots("approchee dimensions emprise ensemble famille legende max metresParPixel min nombres nonDessines objetsOmis supprimes vue");
 
 /** Champs et dictionnaires d'une forme, avec ceux du fichier qu'elle reprend. */
 export function champsServis(f: Pick<Forme, "champs" | "dictionnaires" | "avec">): { champs: ReadonlySet<string>; dictionnaires: ReadonlySet<string> } {
