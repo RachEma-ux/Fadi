@@ -162,6 +162,8 @@ try {
   await module.locator("[data-livrer-lire-projets]").click();
   await module.getByRole("combobox", { name: /^Projet de rattachement/ }).selectOption(projet.id);
   await module.getByRole("button", { name: "Rattacher au projet", exact: true }).click();
+  // Rattachement définitif : il se confirme.
+  await page.getByRole("dialog", { name: "Rattacher définitivement l’étude ?", exact: true }).locator("[data-confirm]").click();
   await module.getByText("Rattachée", { exact: true }).first().waitFor();
   await section("conclusion");
   await module.getByLabel(/^Votre conclusion/).fill("Conclusion fictive.");
