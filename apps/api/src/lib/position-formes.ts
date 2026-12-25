@@ -185,7 +185,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
   },
   "etudes-recues.ts": {
     routes: ["GET /projects/:projectId/etudes-recues/:studyId"],
-    champs: mots("auteur etude nom nommee question recueLe recues retireeLe revision revisionPubliee sansAcces suspendue variante"),
+    champs: mots("auteur dossier dossierTitre etude nom nommee question recueLe recues retireeLe revision revisionPubliee sansAcces suspendue variante"),
   },
   "limite-emprise.ts": {
     routes: ["GET /projects/:projectId/limite-emprise"],

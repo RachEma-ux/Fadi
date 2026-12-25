@@ -16,6 +16,7 @@ import { Icon } from "../../../components/Icon";
 import { api, ApiError, type StudioDossier, type StudioSectionView, type StudioSheet } from "../../../lib/api";
 import { NOMBRES } from "../../../lib/i18n";
 import { Dialogue } from "../planche2d/CatalogueOutils";
+import { EtudesRecues } from "../EtudesRecues";
 import { etatFeuille } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
 import {
@@ -296,6 +297,7 @@ function Dossiers({ projectId, studyId, variantId, revisionId, feuilles, vues, d
             <a className="studio-lien-bouton" href={actif.files.pdf} download data-studio-dossier-pdf><Icon name="studio-sheet-pdf" size={18} /> Dossier PDF</a>
             <a className="studio-lien-bouton" href={actif.files.json} download data-studio-dossier-json>Dossier JSON</a>
           </div>
+          <EtudesRecues projectId={projectId} studyId={studyId} dossier={actif.id} />
         </div>
       )}
       {dossiers.length === 0 && <p data-studio-dossiers-vide>Aucun dossier de conception dans cette étude.</p>}

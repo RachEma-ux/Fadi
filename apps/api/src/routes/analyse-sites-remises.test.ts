@@ -1,5 +1,5 @@
 /**
- * Remises d'une étude de site à une Planche ou à un dessin du projet (DB-3) : qui peut remettre, ce que chacun lit, retrait
+ * Remises d'une étude de site à une Planche, à un dessin ou à un dossier du projet (DB-3) : qui peut remettre, ce que chacun lit, retrait
  * par l'auteur, sources retirées et immutabilité des reçus. La publication est écrite telle que le serveur la fige ;
  * l'écran est prouvé par la recette `studio05-remises.mjs`.
  */
@@ -100,6 +100,13 @@ async function dessin(client: Client, projectId: string): Promise<{ etude: strin
   const etude = String(r.body.study.id);
   const { rows } = await pool.query<{ id: string }>("SELECT id FROM studio_variants WHERE study_id = $1", [etude]);
   return { etude, variante: rows[0]!.id };
+}
+
+/** Dossier de conception sans feuille : seul son rattachement au projet compte ici. */
+async function dossier(auteur: string, etude: string): Promise<string> {
+  const id = "dos-" + randomUUID();
+  await pool.query("INSERT INTO studio_dossiers (id, study_id, title, sheet_ids, created_by) VALUES ($1, $2, 'Dossier de recette', '[]'::jsonb, $3)", [id, etude, auteur]);
+  return id;
 }
 
 const remettre = (client: Client, site: string, pub: string, producteur: string, destination: string, requestId = randomUUID()) =>
@@ -226,6 +233,40 @@ describe("Remises d'une étude de site pour consultation (DB-3)", () => {
     expect((await duProjet(lecteur.client, d.projectId, ailleurs.etude)).body.recues[0].nom).toBe(NOM);
     const { rows } = await pool.query("SELECT metadata->>'remise' AS remise FROM admin.audit_log WHERE action = 'studio05.study.withdrawn' AND metadata->>'etude' = $1 ORDER BY 1", [d.site]);
     expect(rows.map((r) => r.remise)).toEqual([ancien.body.id, dernier.body.id].sort());
+  });
+
+  it("remet à un dossier de conception du projet, le lui dit à part du dessin, et le retire sans toucher au dessin", async () => {
+    const d = await depart("remises-dossier", "P.307");
+    const lecteur = await compte("remises-dossier-lecteur");
+    await partagerEnBase(d.projectId, lecteur.id, "lecteur", { canExport: false });
+    const [recoit, autre] = [await dossier(d.a.id, d.dessin.etude), await dossier(d.a.id, d.dessin.etude)];
+    const ailleurs = await dossier(d.a.id, (await dessin(d.a.client, await projet(d.a.client, "P.308"))).etude);
+    for (const [producteur, destination] of [["04", ailleurs], ["04", d.dessin.variante], ["01", recoit]] as const) {
+      const r = await remettre(d.a.client, d.site, d.pub, producteur, destination);
+      expect([r.status, r.body.error]).toEqual([422, "destination_not_accessible"]);
+    }
+    await expect(pool.query("INSERT INTO studio05_remises (publication_id, producteur, dossier_id, requete_id) VALUES ($1, '04', $2, $3)", [d.pub, ailleurs, randomUUID()])).rejects.toThrow();
+    const avant = (await pool.query("SELECT to_jsonb(d) AS d FROM studio_dossiers d WHERE id = $1", [recoit])).rows;
+
+    const recu = await remettre(d.a.client, d.site, d.pub, "04", recoit);
+    expect([recu.status, recu.body.producteur, recu.body.destination]).toEqual([201, "04", { id: recoit, nom: "Dossier de recette", etude: d.dessin.etude, etudeNom: "Dessin de recette" }]);
+    expect((await remettre(d.a.client, d.site, d.pub, "04", recoit)).body).toEqual(recu.body);
+    expect((await remettre(d.a.client, d.site, d.pub, "04", autre)).status).toBe(201);
+    expect((await remettre(d.a.client, d.site, d.pub, "01", d.dessin.variante)).status).toBe(201);
+    const recues = (await duProjet(d.a.client, d.projectId, d.dessin.etude)).body.recues as { dossier: string | null; nom: string | null; retireeLe: string | null }[];
+    expect(recues.map((r) => [r.dossier, r.nom])).toEqual([[null, NOM], [autre, NOM], [recoit, NOM]]);
+    const sans = await duProjet(lecteur.client, d.projectId, d.dessin.etude);
+    expect(sans.body.recues).toHaveLength(3);
+    for (const reserve of [NOM, QUESTION]) expect(sans.text).not.toContain(reserve);
+
+    // Le retrait ferme ce dossier seulement ; le dossier lui-même n'a jamais changé.
+    expect((await d.a.client.post(`/studio05/api/studies/${d.site}/remises/${recu.body.id}/retrait`).send({})).status).toBe(200);
+    const apres = (await duProjet(d.a.client, d.projectId, d.dessin.etude)).body.recues as typeof recues;
+    expect(apres.map((r) => [r.dossier, r.retireeLe !== null])).toEqual([[null, false], [autre, false], [recoit, true]]);
+    expect((await pool.query("SELECT to_jsonb(d) AS d FROM studio_dossiers d WHERE id = $1", [recoit])).rows).toEqual(avant);
+    // Un dossier supprimé emporte ses reçus.
+    await pool.query("DELETE FROM studio_dossiers WHERE id = $1", [autre]);
+    expect((await duProjet(d.a.client, d.projectId, d.dessin.etude)).body.recues).toHaveLength(2);
   });
 
   it("suspend le lien quand une source se ferme, et ne nomme plus l'étude à qui n'a plus accès au projet", async () => {

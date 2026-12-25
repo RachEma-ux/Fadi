@@ -135,7 +135,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.studio05_publications", "public.studio05_decisions_k5",
   // QA-29 (migration 0142) : reçus des envois vers Studio 06.
   "public.studio05_envois",
-  // Migration 0159 : remises pour consultation vers Sandbox et Dessin.
+  // Migrations 0159 et 0180 : remises pour consultation vers Sandbox, un dessin ou un dossier.
   "public.studio05_remises",
   // E90 (migration 0199) : forme de la zone d’étude montrée avec une publication, au choix de son auteur.
   "public.studio05_publications_formes",

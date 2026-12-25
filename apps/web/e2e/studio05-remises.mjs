@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Remises d'une étude de site pour consultation, sur la vraie API et la vraie base, sans réponse simulée : une publication
- * part de Livrer vers une Planche du compte (00) et vers un dessin du projet (01) ; le reçu se lit dans la Planche et sur la
- * page du dessin ; un membre sans droit d'export n'en reçoit ni le nom ni la question ; une révision plus récente est dite ;
+ * part de Livrer vers une Planche du compte (00), vers un dessin (01) et vers un dossier de conception (04) du projet ; le reçu
+ * se lit dans la Planche, sur la page du dessin et dans « Feuilles et dossier », sans changer l'empreinte du dossier ; un membre sans droit d'export n'en reçoit ni le nom ni la question ; une révision plus récente est dite ;
  * l'auteur retire sa remise puis la renvoie ; des couches retirées suspendent le lien. Joué en français à 1280 px et en
  * anglais à 390 px ;
  * `ECRANS=tout` y ajoute les deux autres combinaisons (captures). La base (`DATABASE_URL`, locale et jetable) ne sert qu'à
@@ -26,16 +26,16 @@ const BASE_DE_DONNEES = process.env.DATABASE_URL ?? "";
 if (!["localhost", "127.0.0.1"].includes(new URL(BASE_DE_DONNEES).hostname)) throw new Error("DATABASE_URL doit désigner une base locale jetable");
 mkdirSync(OUT, { recursive: true });
 
-const NOM = "Étude de site fictive", QUESTION = "Question fictive ?", DESSIN = "Étude de plan, exemple";
+const NOM = "Étude de site fictive", QUESTION = "Question fictive ?", DESSIN = "Étude de plan, exemple", DOSSIER = "Dossier fictif";
 const TEXTES = {
   fr: {
-    ouvrir: "Ouvrir", videPlanche: "Aucune Planche à choisir.", videDessin: "Aucun dessin modifiable dans ce projet.", partent: /^Partent : le nom de l’étude/, lecteurs: /Les membres du projet qui peuvent exporter liront/,
+    ouvrir: "Ouvrir", videPlanche: "Aucune Planche à choisir.", videDessin: "Aucun dessin modifiable dans ce projet.", videDossier: "Aucun dossier de conception modifiable dans ce projet.", partent: /^Partent\s: le nom de l’étude/, lecteurs: /Les membres du projet qui peuvent exporter liront/,
     ordre: ["Parcours", "00 · Sandbox", "01 · Dessin et modélisation", "04 · Documentation, métrés et collaboration", "06 · Analyse économique"],
     ferme: "Une source n’autorise plus la consultation ou l’export", nouvelle: (r) => `La révision ${r} est publiée, pas encore envoyée.`,
     sansNom: "Une étude de site a été reçue", droit: "Son nom et sa question se lisent avec le droit d’export du projet.", autre: "Seul l’auteur de l’étude peut l’ouvrir.", deux: "Les 2 révisions remises sur ce dessin seront retirées.", retiree: "Retirée par l’auteur", retireeLe: /\. Retirée le \d/,
   },
   en: {
-    ouvrir: "Open", videPlanche: "No Planche to choose.", videDessin: "No editable drawing in this project.", partent: /^Sent: the study’s name/, lecteurs: /Project members who can export will read/,
+    ouvrir: "Open", videPlanche: "No Planche to choose.", videDessin: "No editable drawing in this project.", videDossier: "No editable design dossier in this project.", partent: /^Sent: the study’s name/, lecteurs: /Project members who can export will read/,
     ordre: ["Journey", "00 · Sandbox", "01 · Drawing and modelling", "04 · Documentation, quantity take-offs and collaboration", "06 · Economic analysis"],
     ferme: "A source no longer allows viewing or export", nouvelle: (r) => `Revision ${r} is published but not sent.`,
     sansNom: "A site study has been received", droit: "Its name and question can be read with the project’s export right.", autre: "Only the study’s author can open it.", deux: "The 2 revisions sent to this drawing will be withdrawn.", retiree: "Withdrawn by the author", retireeLe: /\. Withdrawn on \d/,
@@ -100,6 +100,7 @@ async function jouer(langue, largeur) {
   await bloc("00").getByText(T.videPlanche).waitFor();
   await bloc("01").getByText(T.videDessin).waitFor();
   assert.deepEqual(await destinataires.locator(".as-destinataire > p:first-child > strong").allInnerTexts(), T.ordre);
+  await bloc("04").getByText(T.videDossier).waitFor();
   await capture(page, "1-livrer-vide", destinataires);
 
   // --- Une Planche du compte, enregistrée par la page elle-même, et un dessin du projet.
@@ -158,9 +159,9 @@ async function jouer(langue, largeur) {
   };
   await voir(auteur, "5-dessin-auteur", [NOM, QUESTION], []);
   assert.equal(await recues(page).locator("a").count(), 1);
-  await voir(membre, "6-dessin-membre", [NOM, QUESTION, T.autre], [`"${site.id}"`]);
+  await voir(membre, "6-dessin-membre", [NOM, QUESTION, T.autre], [`"etude":"${site.id}"`]);
   assert.equal(await recues(membre.page).locator("a").count(), 0);
-  await voir(lecteur, "7-dessin-sans-export", [T.sansNom, T.droit], [NOM, QUESTION, `"${site.id}"`]);
+  await voir(lecteur, "7-dessin-sans-export", [T.sansNom, T.droit], [NOM, QUESTION, `"etude":"${site.id}"`]);
 
   // --- Retrait par l'auteur : confirmé, puis le reçu ne garde pour les autres que la révision et les dates. Il peut renvoyer.
   await livrer();
@@ -221,6 +222,49 @@ async function jouer(langue, largeur) {
   await carte.first().waitFor();
   assert.equal(await illisible.count(), 0);
 
+  // --- Un dossier de conception (04) : ce qui part est dit avant ; le reçu se lit dans « Feuilles et dossier » et sur la page
+  // de l'étude ; l'empreinte du dossier ne change pas ; le retrait ne touche pas le dessin.
+  const etudeDessin = `/projects/${site.projet.id}/studio/studies/${study.id}`;
+  const { variants: [variante] } = await auteur.api("GET", etudeDessin);
+  const feuille = await auteur.api("POST", `${etudeDessin}/variants/${variante.id}/sheets`, { number: "F-01", title: "Feuille fictive", format: "A4", orientation: "portrait", scale: 100 }, 201);
+  const dossier = await auteur.api("POST", `${etudeDessin}/dossiers`, { title: DOSSIER, sheetIds: [feuille.id] }, 201);
+  const empreinte = async () => (await auteur.api("GET", `${etudeDessin}/dossiers/${dossier.id}`)).assembly.empreinte;
+  const avant = await empreinte();
+  await livrer();
+  await etat("04", "non-envoyee");
+  for (const dit of [T.partent, T.lecteurs]) assert.ok(await haut(bloc("04").getByText(dit)) < await haut(bloc("04").locator("[data-livrer-remise-envoyer]")), "04 : dit avant le geste");
+  await capture(page, "15-dossier-avant", bloc("04"));
+  await bloc("04").locator("[data-livrer-remise-envoyer]").click();
+  await etat("04", "recue");
+  await capture(page, "16-dossier-recu", bloc("04"));
+  await bloc("04").locator(`a[href$="/etudes/${study.id}"]`).click();
+  const auDossier = (l) => l.locator("[data-studio-etude-recue]").filter({ hasText: DOSSIER });
+  await auDossier(recues(page)).waitFor();
+  const boite = async (qui, nom) => {
+    await qui.page.goto(`${pageDessin}/variantes/${variante.id}?domaine=documentation`);
+    await qui.page.locator('[data-studio-palette-outils="documentation"]').first().waitFor({ state: "attached" });
+    await qui.page.evaluate(() => document.activeElement?.blur());
+    await qui.page.keyboard.press("Control+Shift+D");
+    const recu = auDossier(qui.page.locator("[data-studio-dossier]"));
+    await recu.waitFor();
+    assert.equal(await qui.page.locator("[data-studio-dossier] [data-studio-etude-recue]").count(), 1, "le dossier ne montre que ses reçus");
+    await recu.scrollIntoViewIfNeeded();
+    await qui.page.screenshot({ path: `${OUT}/${nom}-${langue}-${largeur}.png` });
+    return recu.innerText();
+  };
+  assert.ok((await boite(auteur, "17-dossier-auteur")).includes(NOM));
+  const luSansNom = await boite(lecteur, "18-dossier-sans-export");
+  assert.ok(luSansNom.includes(T.sansNom) && !luSansNom.includes(NOM) && !luSansNom.includes(QUESTION), luSansNom);
+  assert.equal(await empreinte(), avant, "une remise ne change pas le dossier");
+  await livrer();
+  await bloc("04").locator("[data-livrer-remise-retirer]").click();
+  await page.locator("dialog[open]").screenshot({ path: `${OUT}/19-dossier-retrait-${langue}-${largeur}.png` });
+  await page.locator("dialog[open] [data-confirm]").click();
+  await etat("04", "retiree");
+  await etat("01", "recue");
+  await bloc("04").locator("[data-livrer-remise-envoyer]").click();
+  await etat("04", "recue");
+
   // --- L'étude avance sans ses couches, puis elles sont retirées de la consultation : la publication remise les cite
   // toujours. Le reçu reste, le lien se ferme partout.
   const { configuration, revision } = await auteur.api("GET", site.chemin);
@@ -230,6 +274,7 @@ async function jouer(langue, largeur) {
   await livrer();
   await etat("00", "suspendue");
   await etat("01", "suspendue");
+  await etat("04", "suspendue");
   await capture(page, "12-livrer-suspendue", destinataires);
   await voir(auteur, "13-dessin-suspendue", [NOM, T.ferme], []);
   assert.equal(await recues(page).locator("a").count(), 0);

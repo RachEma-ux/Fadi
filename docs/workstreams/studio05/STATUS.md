@@ -184,7 +184,7 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
 - Preuves : `studio05-limite-emprise.test.ts` (règles), `studio05-limite-emprise.mjs` (vrai serveur). DB-3 :
   `analyse-sites-publications.test.ts`, CI seulement.
 
-## Remises pour consultation (00 et 01, 25.12.2026)
+## Remises pour consultation (00, 01 et 04, 25.12.2026)
 
 - Depuis Livrer, l'auteur remet sa dernière publication à une de ses Planches (00) ou à un dessin du même projet qu'il peut
   modifier (01). Partent le nom, la question, la révision, la date et le lien : aucune mesure, forme ni position. Le dessin
@@ -194,7 +194,9 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
 - Qui lit : sur la page du dessin, les membres qui peuvent exporter ; les autres lisent « Une étude de site a été reçue ». Le
   filtre est dans la requête. Dans une Planche, son propriétaire, tant qu'il a accès au projet de l'étude. Le lien ne
   s'ouvre que pour l'auteur, et se ferme si une source n'autorise plus la consultation ou l'export.
-- L'auteur peut retirer une remise vers un dessin : le reçu garde alors la révision, les dates et « Retirée par l'auteur » ;
+- Vers 04 (STU-277, migration 0180) : un dossier de conception du même projet, avec les règles du dessin. Le reçu se lit dans
+  « Feuilles et dossier » et sur la page de l'étude ; le dossier, ses feuilles, ses fichiers et son empreinte ne changent pas.
+- L'auteur peut retirer une remise vers un dessin ou un dossier : le reçu garde alors la révision, les dates et « Retirée par l'auteur » ;
   lui seul relit encore le nom et la question. Il peut la renvoyer : un second reçu s'ajoute.
 - Preuves : `remises.test.ts`, `studio05-remises.mjs` (vrai serveur). DB-3 : `analyse-sites-remises.test.ts`, CI seulement.
 

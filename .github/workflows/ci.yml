@@ -3216,7 +3216,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-limite-emprise node apps/web/e2e/studio05-limite-emprise.mjs 2>&1 | tee -a e2e.log
-      - name: Recette Studio 05, remises pour consultation (00 et 01) — vraie API et vraie base, publication remise à une Planche et à un dessin du projet, reçu lu par l'auteur, un membre qui peut exporter et un membre qui ne le peut pas, retrait puis renvoi, révision plus récente, couches retirées, FR 1280 et EN 390 (apps/web/e2e/studio05-remises.mjs)
+      - name: Recette Studio 05, remises pour consultation (00, 01 et 04) — vraie API et vraie base, publication remise à une Planche, à un dessin et à un dossier du projet, reçu lu par l'auteur, un membre qui peut exporter et un membre qui ne le peut pas, retrait puis renvoi, révision plus récente, couches retirées, FR 1280 et EN 390 (apps/web/e2e/studio05-remises.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail

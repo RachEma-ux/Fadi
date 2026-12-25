@@ -1,6 +1,6 @@
 /**
- * Studio 05, Livrer, Destinataires : remettre la dernière publication à une Planche du compte (00) ou à un dessin du projet
- * (01), pour consultation. L'écran dit avant le geste ce qui part et qui le lira ; le serveur relit tous les droits.
+ * Studio 05, Livrer, Destinataires : remettre la dernière publication à une Planche du compte (00), à un dessin (01) ou à un
+ * dossier de conception (04) du projet, pour consultation. L'écran dit avant le geste ce qui part et qui le lira ; le serveur relit tous les droits.
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -8,11 +8,11 @@ import { Link } from "react-router";
 import { ConfirmDialog } from "../../../components/comptes/ComptesUI";
 import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
-import { cheminVarianteStudio } from "../routes-studio";
+import { cheminEtudeStudio, cheminVarianteStudio } from "../routes-studio";
 import { instantEnvoi } from "./envoi-mesures";
 import { MESSAGES_ENVOI as E, MESSAGES_LIVRER as M, MESSAGES_REMISES as R } from "./messages";
 import { remplir } from "./messages-recit";
-import { lireRemises, nomDestinataire, situationRemise, type EtatRemise, type ProducteurRemise, type Remise, type RemisesLues } from "./remises";
+import { lireRemises, PRODUCTEURS_REMISE, nomDestinataire, situationRemise, type EtatRemise, type ProducteurRemise, type Remise, type RemisesLues } from "./remises";
 
 type Lecture = { etat: "chargement" | "illisible" } | { etat: "lues"; remises: RemisesLues };
 interface Retour { readonly producteur: ProducteurRemise; readonly refus: boolean; readonly texte: string }
@@ -78,18 +78,18 @@ export function RemisesConsultation({ etude, publication, projet }: {
   });
   const retirer = (remise: Remise) => {
     setARetirer(null);
-    void geste("01", R.retiree, () => apiRequest(`${etude}/remises/${remise.id}/retrait`, { method: "POST" }));
+    void geste(remise.producteur, R.retiree, () => apiRequest(`${etude}/remises/${remise.id}/retrait`, { method: "POST" }));
   };
 
   return <>
-    {(["00", "01"] as const).map((producteur) => <Bloc key={producteur} producteur={producteur} lecture={lecture} revision={publication.revision}
+    {PRODUCTEURS_REMISE.map((producteur) => <Bloc key={producteur} producteur={producteur} lecture={lecture} revision={publication.revision}
       projet={projet} enCours={enCours} retour={retour?.producteur === producteur ? retour : null}
       envoyer={(id) => void envoyer(producteur, id)} retirer={setARetirer} relire={() => void lire()} />)}
-    {aRetirer && createPortal(
-      <ConfirmDialog title={R.retirerTitre} confirmLabel={R.retirer} annulerDabord onClose={() => setARetirer(null)} onConfirm={() => retirer(aRetirer)}>
+    {aRetirer && aRetirer.producteur !== "00" && createPortal(
+      <ConfirmDialog title={R[`retirerTitre${aRetirer.producteur}`]} confirmLabel={R.retirer} annulerDabord onClose={() => setARetirer(null)} onConfirm={() => retirer(aRetirer)}>
         <p><strong translate="no">{nomDestinataire(aRetirer.destination)}</strong></p>
-        {aRetirer.revisionsRemises > 1 && <p>{remplir(R.retirerPlusieurs, String(aRetirer.revisionsRemises))}</p>}
-        <p>{R.retirerTexte}</p>
+        {aRetirer.revisionsRemises > 1 && <p>{remplir(R[`retirerPlusieurs${aRetirer.producteur}`], String(aRetirer.revisionsRemises))}</p>}
+        <p>{R[`retirerTexte${aRetirer.producteur}`]}</p>
       </ConfirmDialog>, document.body)}
   </>;
 }
@@ -101,7 +101,7 @@ function Bloc({ producteur, lecture, revision, projet, enCours, retour, envoyer,
   const [choisie, setChoisie] = useState("");
   const [autre, setAutre] = useState(false);
   const planche = producteur === "00";
-  const titre = <strong>{planche ? R.titre00 : R.titre01}</strong>;
+  const titre = <strong>{R[`titre${producteur}`]}</strong>;
   if (lecture.etat !== "lues") return (
     <div className="as-destinataire" data-livrer-remise={producteur} data-etat={lecture.etat}>
       <p>{titre}</p>
@@ -137,26 +137,27 @@ function Bloc({ producteur, lecture, revision, projet, enCours, retour, envoyer,
       {etat === "recue" && vivante && (
         <div className="as-livrer-actions">
           <Link className="as-lien-bouton" to={planche ? `/sandbox?planche=${encodeURIComponent(vivante.destination.id)}`
+            : producteur === "04" ? cheminEtudeStudio(projet, vivante.destination.etude ?? "")
             : cheminVarianteStudio(projet, vivante.destination.etude ?? "", vivante.destination.id)}>
-            <Icon name="arrow-right" size={16} />{planche ? R.ouvrir00 : R.ouvrir01}
+            <Icon name="arrow-right" size={16} />{R[`ouvrir${producteur}`]}
           </Link>
           {permis && restantes.length > 0 && !autre && (
-            <button type="button" onClick={() => setAutre(true)} data-livrer-remise-autre=""><Icon name="plus" size={16} />{planche ? R.autre00 : R.autre01}</button>
+            <button type="button" onClick={() => setAutre(true)} data-livrer-remise-autre=""><Icon name="plus" size={16} />{R[`autre${producteur}`]}</button>
           )}
         </div>
       )}
-      {etat === "sans-destinataire" && <p>{planche ? R.vide00 : R.vide01}</p>}
+      {etat === "sans-destinataire" && <p>{R[`vide${producteur}`]}</p>}
       {formulaire && <>
         <label>
-          {planche ? R.choix00 : R.choix01}
+          {R[`choix${producteur}`]}
           <select value={cible} disabled={enCours} onChange={(e) => setChoisie(e.target.value)}>
             {restantes.map((d) => <option key={d.id} value={d.id} translate="no">{nomDestinataire(d)}</option>)}
           </select>
         </label>
-        <p>{planche ? R.dit00 : R.dit01}</p>
+        <p>{R[`dit${producteur}`]}</p>
         <p className="as-aide">{R.partent}</p>
         <button type="button" className="as-primary" disabled={enCours} onClick={() => { setAutre(false); envoyer(cible); }} data-livrer-remise-envoyer="">
-          <Icon name="arrow-right" size={16} />{nouvelle ? remplir(E.envoyerRevision, String(revision)) : planche ? R.envoyer00 : R.envoyer01}
+          <Icon name="arrow-right" size={16} />{nouvelle ? remplir(E.envoyerRevision, String(revision)) : R[`envoyer${producteur}`]}
         </button>
         {nouvelle && <p className="as-aide">{R.garde}</p>}
       </>}
