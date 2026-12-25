@@ -38,15 +38,15 @@ export function ComparaisonNiveaux({ r }: { r: RapprochementPopulation }) {
       <thead><tr><th scope="col">Niveau</th><th scope="col">Unités</th><th scope="col">Effectif</th></tr></thead>
       <tbody>{NIVEAUX.map((n) => <tr key={n}>
         <th scope="row">{NIVEAUX_POPULATION[n]}</th>
-        <td translate="no">{NOMBRE.format(r.niveaux[n].unites)}</td>
-        <td>{r.niveaux[n].effectif === null ? <span>Somme non évaluée : des unités sont sans valeur</span> : <span translate="no">{NOMBRE.format(r.niveaux[n].effectif)}</span>}</td>
+        <td>{NOMBRE.format(r.niveaux[n].unites)}</td>
+        <td>{r.niveaux[n].effectif === null ? <span>Somme non évaluée : des unités sont sans valeur</span> : <span>{NOMBRE.format(r.niveaux[n].effectif)}</span>}</td>
       </tr>)}</tbody>
     </table>
     <p>{r.concordance === null ? "Concordance non évaluée." : r.concordance
       ? "Le Royaume, les régions et les provinces donnent le même effectif."
       : "Les effectifs du Royaume, des régions et des provinces diffèrent."}</p>
     {r.ecartCommunes !== null && r.ecartCommunes !== 0 && <p>
-      <span>Écart entre le Royaume et la somme des communes, non réparti</span>{" : "}<span translate="no">{NOMBRE.format(r.ecartCommunes)}</span>
+      <span>{`Écart entre le Royaume et la somme des communes, non réparti : ${NOMBRE.format(r.ecartCommunes)}`}</span>
     </p>}
   </div>;
 }
@@ -60,7 +60,7 @@ export function UnitesPopulation({ unites, tronque }: { unites: readonly UnitePo
         {u.ancetres[0] && <small translate="no">{` (${u.ancetres[0].nom})`}</small>}
         <br />
         {u.population === null ? <span>{libelleAbsence(u.motifAbsence ?? "non-evaluee")}</span>
-          : <span translate="no">{`${NOMBRE.format(u.population)} ${u.unite}, ${u.periode}`}</span>}
+          : <><span>{NOMBRE.format(u.population)}</span>{" "}<span translate="no">{`${u.unite}, ${u.periode}`}</span></>}
       </li>)}
     </ul>
     {tronque && <p>Liste incomplète : précisez le nom.</p>}
@@ -71,7 +71,7 @@ export function EstimationPoint({ e }: { e: EstimationPopulation }) {
   return <div data-gd-population-estimation={e.etat}>
     <h4>Estimation de la cellule</h4>
     {e.etat === "refuse" ? <p>{libelleRefusPopulation(e.motif)}</p> : <>
-      <p>{e.valeur === null ? <span>Aucune donnée dans cette cellule</span> : <span translate="no">{`${NOMBRE.format(e.valeur)} ${e.unite}`}</span>}</p>
+      <p>{e.valeur === null ? <span>Aucune donnée dans cette cellule</span> : <><span>{NOMBRE.format(e.valeur)}</span>{" "}<span translate="no">{e.unite}</span></>}</p>
       <p>Estimation d’un modèle : elle ne remplace pas la population légale.</p>
       {e.precision && <p translate="no">{e.precision}</p>}
     </>}

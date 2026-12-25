@@ -31,7 +31,8 @@ describe("vue Population de l'onglet Source", () => {
   it("distingue zéro, absence et estimation", () => {
     const u = { niveau: "communes" as const, code: "1", nom: "Témoin", ancetres: [], population: 0, motifAbsence: null, periode: "T", unite: "personnes", definition: "Population légale", versionId: "v" };
     const r = html(createElement(UnitesPopulation, { unites: [u, { ...u, code: "2", population: null, motifAbsence: "non-publiee" }], tronque: true }));
-    expect(r).toContain("0 personnes");
+    // Le nombre reste hors de translate="no" pour être converti en anglais ; unité et période sont des données.
+    expect(r).toContain("<span>0</span> <span translate=\"no\">personnes, T</span>");
     expect(r).toContain("Valeur non publiée par le producteur");
     expect(r).toContain("Liste incomplète");
     const e = { etat: "publie" as const, valeur: null, unite: "habitants/cellule", pasDegres: [], precision: null };

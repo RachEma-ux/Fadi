@@ -33,7 +33,7 @@ export function ResultatPopulation({ r, diagnostic, reprendre, occupe }: {
                   <strong translate="no">{u.nom}</strong>
                   <small><span>{NIVEAUX_POPULATION[u.niveau]}</span>{u.ancetres[0] && <span translate="no">{`, ${u.ancetres[0].nom}`}</span>}</small>
                   <small>{u.population === null ? <span>{libelleAbsence(u.motifAbsence ?? "non-evaluee")}</span>
-                    : <span translate="no">{`${NOMBRE.format(u.population)} ${u.unite}, ${u.periode}`}</span>}</small>
+                    : <><span>{NOMBRE.format(u.population)}</span>{" "}<span translate="no">{`${u.unite}, ${u.periode}`}</span></>}</small>
                 </div>
                 <button type="button" disabled={occupe || deja || u.population === null || source === null}
                   onClick={() => source && reprendre(u, source)} data-studio-population-reprendre={u.code}>
