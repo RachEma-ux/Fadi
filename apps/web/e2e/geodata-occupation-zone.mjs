@@ -94,6 +94,8 @@ try {
     const lu = (await fiche.innerText()).replace(/[\u00a0\u202f]/g, " ");
     for (const t of textes) assert.ok(lu.includes(t), lang + " : " + t + "\n" + lu);
     assert.ok(!lu.includes("worldcover-parts-zone"), "identifiants repliés");
+    // Une classe est un libellé de la légende de la source : traduit par le dictionnaire, jamais figé en français.
+    assert.equal(await fiche.locator('dt span[translate="no"]', { hasText: "Classe fictive A" }).count(), 0, "classe traduisible");
     assert.ok(!/Part de la zone couverte|Share of the area covered/.test(lu), "la part couverte se lit avec l'édition");
     const barres = await fiche.locator("[data-gd-analyse-barre]").evaluateAll(l => l.map(b => b.firstElementChild?.style.inlineSize));
     assert.deepEqual(barres.slice(0, 2), ["60%", "40%"], "barres sur 100, classe la plus fréquente d'abord");

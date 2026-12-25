@@ -21,11 +21,16 @@ const nombres = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 /** Surfaces en m² et densités : lues à l'unité près, sauf si elles s'afficheraient zéro ; la valeur exacte est dans les références. */
 const arrondie = (v: number, unite: string | null) => unite !== null && /^m²$|\/(km²|ha)$/.test(unite) && Math.abs(v) >= 0.5 ? Math.round(v) : v;
 /** Au plus deux décimales, sans jamais annoncer 100 % ni 0 % pour une part qui ne l'atteint pas. Un nom reste tel quel. */
-function Valeur({ v, unite }: { v: number | string; unite: string | null }) {
+function Valeur({ v, unite, decimales }: { v: number | string; unite: string | null; decimales?: number }) {
   if (typeof v === "string") return <span translate="no">{v}</span>;
-  const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
-  return <span>{nombres.format(arrondie(affichee, unite)) + (unite === "°" || unite === "″" ? unite : unite ? "\u00a0" + unite : "")}</span>;
+  const plancher = decimales === undefined ? 0.01 : 10 ** -decimales;
+  const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(100 - plancher, Math.max(plancher, v)) : v;
+  const lue = decimales === undefined ? arrondie(affichee, unite) : Math.round(affichee * 10 ** decimales) / 10 ** decimales;
+  return <span>{nombres.format(lue) + (unite === "°" || unite === "″" ? unite : unite ? "\u00a0" + unite : "")}</span>;
 }
+/** Une part lue sur N cellules ne s'écrit pas plus finement qu'une cellule ne la fait varier : à l'unité sous 1 000
+ * cellules, au dixième au-delà. Le nombre de cellules reste écrit ; la valeur exacte est dans les références techniques. */
+export const decimalesPart = (cellules: number) => (cellules < 1000 ? 0 : 1);
 /** « sur 24 cellules de 36″, environ 1,1 km » : un seul texte, que le dictionnaire traduit par motif. */
 export function texteCellules(n: number, pasSecondes: number, metres: number | undefined): string {
   const debut = `sur ${nombres.format(n)} cellules de ${nombres.format(pasSecondes)}″`;
@@ -96,7 +101,9 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
   const fermees = [...prix.flat().filter(sansPrix), ...mesures.flat().filter(r => r.etat === "non évalué")];
   const motifs = [...new Set(fermees.map(r => r.motif))];
   // Une rubrique répétée par lieu (territoire, ou classe d'occupation du sol) est nommée par son lieu, sous le nom du groupe.
-  const sujet = (r: RubriqueAnalyse) => r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>;
+  // Une classe d'occupation du sol est un libellé de la légende de la source : il se lit dans la langue de l'interface par
+  // le dictionnaire (classes de la source) ; un nom de territoire reste tel quel.
+  const sujet = (r: RubriqueAnalyse) => r.lieu ? <span translate={r.id === "part-classe" ? undefined : "no"}>{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>;
   const nomme = (g: readonly RubriqueAnalyse[]) => plusieurs || g.some(r => r.lieu);
   const evaluee = (id: string) => mesures.flat().find(r => r.id === id && r.etat === "évalué" && typeof r.valeur === "number");
   // La part couverte se lit avec l'édition qui couvre (« couvre 93,75 % de la zone ») ; l'équivalent en mètres d'un pas
@@ -104,6 +111,9 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
   // Des parts lues sur des cellules disent combien de cellules et de quelle taille, à côté des parts (dénominateur) ;
   // le pas et le compte n'ont alors plus de ligne à part.
   const cellules = evaluee("cellules-comptees"), pas = evaluee("pas-de-la-grille"), parts = mesures.flat().some(r => r.id === "part-classe" && r.etat === "évalué");
+  const decimales = (r: RubriqueAnalyse) => (r.id === "part-classe" && cellules ? decimalesPart(cellules.valeur as number) : undefined);
+  const exacte = (r: RubriqueAnalyse) => typeof r.valeur === "number" && (decimales(r) !== undefined
+    ? Math.round(r.valeur * 10 ** decimales(r)!) / 10 ** decimales(r)! !== r.valeur : arrondie(r.valeur, r.unite) !== r.valeur);
   const surCellules = parts && cellules && pas ? texteCellules(cellules.valeur as number, pas.valeur as number, evaluee("pas-de-la-grille-metres")?.valeur as number | undefined) : null;
   const aCote = (r: RubriqueAnalyse) => (r.id === "part-couverte" && r.sources.length > 0) || (r.id.endsWith("-metres") && !!evaluee(r.id.slice(0, -7)))
     || (!!surCellules && ["cellules-comptees", "pas-de-la-grille", "pas-de-la-grille-metres"].includes(r.id));
@@ -117,7 +127,7 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
       {mesures.map(g => g.some(r => r.etat === "évalué" && !aCote(r)) && <Fragment key={g[0]!.id}>
         {nomme(g) && <dt className="gd-analyse-groupe">{NOMS_RUBRIQUES[g[0]!.id]}{g[0]!.id === "part-classe" && surCellules && <small data-gd-analyse-cellules>{surCellules}</small>}</dt>}
         {g.map(r => r.etat === "évalué" && !aCote(r) && <Fragment key={r.lieu ?? r.id}>
-          <dt>{sujet(r)}</dt><dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/>
+          <dt>{sujet(r)}</dt><dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite} decimales={decimales(r)}/>
             {equivalent(r) && <small data-gd-analyse-equivalent><span>environ</span> <Valeur v={Math.round((equivalent(r)!.valeur as number) * 10) / 10} unite={equivalent(r)!.unite}/></small>}
             <Barre r={r} groupe={g} /></dd>
         </Fragment>)}
@@ -128,7 +138,7 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
       </Fragment>)}
       <dt>Portée</dt><dd>{analyse.portee && <Portee portee={analyse.portee}/>}</dd>
       <dt>Méthode</dt><dd>{analyse.methode && NOMS_METHODES[analyse.methode.id]}</dd>
-      <dt>Version source</dt><dd>{sources.map(s => <div key={s.version}><span translate="no">{[s.nom, s.edition].filter(Boolean).join(", ")}</span><br/>
+      <dt className="gd-analyse-source-titre">Version source</dt><dd className="gd-analyse-source">{sources.map(s => <div key={s.version}><span translate="no">{[s.nom, s.edition].filter(Boolean).join(", ")}</span><br/>
         {couverture(s.version) && <><span data-gd-analyse-couvre><span>couvre</span> <Valeur v={couverture(s.version)!.valeur as number} unite="%"/> <span>de la zone</span></span><br/></>}
         {s.periode && <><span>Période</span> <span translate="no">{s.periode}</span><br/></>}<span>Mise en ligne dans Fadi le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span></div>)}</dd>
       <dt>Droits</dt><dd>Usages vérifiés</dd>
@@ -138,8 +148,8 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
     <details className="gd-terrain-details" data-gd-references-techniques>
       <SommairePliable titre="Références techniques" resume="Méthode, version et empreinte" />
       {analyse.methode && <p translate="no">{[analyse.methode.id, analyse.methode.version].join(" ")}</p>}
-      {mesures.flat().map(r => typeof r.valeur === "number" && arrondie(r.valeur, r.unite) !== r.valeur && <p key={r.id + r.lieu}>
-        {r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>}<br/>
+      {mesures.flat().map(r => exacte(r) && <p key={r.id + r.lieu}>
+        {sujet(r)}<br/>
         <span>Valeur exacte</span> <span translate="no">{String(r.valeur)} {r.unite}</span></p>)}
       {sources.map(s => <p translate="no" key={s.version}>{s.version}<br/>{s.empreinte}</p>)}
     </details>

@@ -51,6 +51,9 @@
   .gd-thematique-grille { display: block; }
   .gd-thematique-grille > aside { display: none; }
   .gd-thematique-grille div aside { display: block; position: static; background: var(--gd-fond); padding: 12px; }
+  /* Écran étroit : la version source se lit sous son titre, sur toute la largeur. */
+  .gd-thematique dt.gd-analyse-source-titre { grid-column: 1 / -1; padding-bottom: 0; }
+  .gd-thematique dd.gd-analyse-source { grid-column: 1 / -1; text-align: left; border-top: 0; padding-top: 4px; }
 }
 /* E17 : barre d'une rubrique répétée par lieu (parts des classes, densité par commune), sous sa valeur écrite. */
 .gd-thematique .gd-analyse-barre { display: block; inline-size: 100%; block-size: 8px; margin-top: 4px; border-radius: 4px; background: var(--gd-ligne); overflow: hidden; }
