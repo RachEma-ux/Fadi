@@ -272,7 +272,7 @@ describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau cou
       if (JSON.stringify([nom, modele]) !== JSON.stringify([serveur.nom, serveur.modele])) Object.assign(serveur, { version: serveur.version + 1, nom, modele });
       return { genre: "enregistre", version: serveur.version, modifieLe: "t" };
     };
-    const page = (onglet: Map<string, readonly string[]>, perdre: "jamais" | "rechargement" | "coupure" = "jamais") => {
+    const page = (onglet: Map<string, readonly string[]>, perdre: "jamais" | "rechargement" | "coupure" | "avant-rangement" = "jamais") => {
       const annonces: EtatServeur[] = [];
       const acceptes: string[] = [];
       let perte = perdre;
@@ -284,7 +284,10 @@ describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau cou
           return issue;
         },
         lireVersions: async () => connues.v,
-        ecrireVersions: async (v) => { connues.v = { ...v }; },
+        ecrireVersions: async (v) => {
+          if (perte === "avant-rangement") return new Promise<void>(() => undefined);
+          connues.v = { ...v };
+        },
         annoncer: (_id, e) => annonces.push(e),
         ecrits: {
           empreinte: async (nom, x) => JSON.stringify([nom, x]),
@@ -311,6 +314,23 @@ describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau cou
     expect(apres.annonces.map((e) => e.genre)).toEqual(["envoi", "enregistre"]);
     expect([w.serveur.version, w.connues.v["p"], apres.acceptes]).toEqual([2, 2, ["3"]]);
     await apres.ecrire(4);
+    expect([w.serveur.version, w.connues.v["p"]]).toEqual([3, 3]);
+  });
+
+  it("rechargée après la réponse, avant que la version soit rangée : la page reconnaît encore son dessin", async () => {
+    const w = monde();
+    const onglet = new Map<string, readonly string[]>();
+    await w.page(onglet).ecrire(2);
+    const avant = w.page(onglet, "avant-rangement");
+    void avant.ecrire(3);
+    await passerLaMain();
+    void avant.ecrire(4);
+    await passerLaMain();
+    expect([w.serveur.version, w.connues.v["p"]]).toEqual([2, 1]);
+    // Le dernier dessin de l'onglet n'était pas encore parti : il suit celui que le serveur a déjà.
+    const apres = w.page(onglet);
+    await apres.ecrire(4);
+    expect(apres.annonces.map((e) => e.genre)).not.toContain("conflit");
     expect([w.serveur.version, w.connues.v["p"]]).toEqual([3, 3]);
   });
 
@@ -430,12 +450,15 @@ describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau cou
     });
     // L'envoi d'une autre Planche occupe la file ; le dessin d'avant attend derrière.
     void s.enregistre("q", "Q", m);
+    expect(await s.repos("p", 5)).toBe(true);
     void s.enregistre("p", "P", { ...m, prochainId: 7 });
+    // Ouverture de « p » : son envoi qui attend derrière un réseau muet ne la bloque pas sans fin.
+    expect(await s.repos("p", 5)).toBe(false);
     const prise = s.resoudre("p", { genre: "adopter", version: 2 });
     await new Promise((f) => setTimeout(f, 0));
     finir({ genre: "enregistre", version: 1, modifieLe: "t" });
     await prise;
-    await s.repos();
+    await passerLaMain();
     expect(envois).toEqual([1]);
     expect(await s.version("p")).toBe(2);
   });
