@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, Ref } from 'react';
+import { heureSuisse } from '../../contexte-osm-ops';
 import { ErreurColorgram } from './colorgram-hote';
 
 export type Hex = `#${string}`;
@@ -468,7 +469,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           <ol reversed className="gd-colorgram-list">
             {history.map((entry, i) => <li key={entry.id} className="gd-colorgram-history">
               <div><strong>{t(entry.action)}</strong><br />
-                <time dateTime={entry.at}>{new Date(entry.at).toLocaleString()}</time></div>
+                <time dateTime={entry.at}>{heureSuisse(entry.at)}</time></div>
               {cursor === i ? <span aria-current="step">{t('État actuel')}</span>
                 : <button type="button" disabled={busy} onClick={() => void run(() => props.onHistory(i))}>{t('Restaurer')}</button>}
             </li>).reverse()}

@@ -118,7 +118,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
       {p.carte && !p.enregistrerSous && !vue && (
         <section className="gd-formulaire">
           <h3 translate="no">{p.carte.nom}</h3>
-          <p className="gd-discret">{`Révision ${p.carte.revision} · modifiée le ${new Date(p.carte.modifieLe).toLocaleString()}`}</p>
+          <p className="gd-discret">{`Révision ${p.carte.revision} · modifiée le ${heureSuisse(p.carte.modifieLe)}`}</p>
           {renommer === null ? <button type="button" onClick={() => setRenommer(p.carte!.nom)}>Renommer</button> : (
             <form onSubmit={(e) => { e.preventDefault(); void agir(async () => { p.onCarteModifiee(await api.reviserCarte(p.carte!.id, { revisionAttendue: p.carte!.revision, nom: renommer })); setRenommer(null); }); }}>
               <label className="gd-champ">Nouveau nom<input value={renommer} onChange={(e) => setRenommer(e.target.value)} maxLength={120} required /></label>
