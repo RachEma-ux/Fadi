@@ -21,6 +21,7 @@ if (OUT) mkdirSync(OUT, { recursive: true });
 const MOT_DE_PASSE = randomBytes(18).toString("base64url");
 const JETON = "jeton-de-recette-t11-0001";
 const FICHES = "/admin/fournisseurs-carte";
+const ATTRIBUTION = '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>';
 const TUILE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaGj4DwAEhAKAgZ3rWQAAAABJRU5ErkJggg==", "base64");
 
 const sql = new pg.Client({ connectionString: process.env.DATABASE_URL });
@@ -121,7 +122,7 @@ try {
       return route.fulfill({ json: { features: [{ id: "address.1", place_name: "Adresse de recette", context: [{ id: "place.1", text: "Commune de recette" }] }] } }).catch(() => {}).finally(() => livree());
     }
     if (u.pathname === "/maps/satellite/style.json") {
-      return route.fulfill({ json: { layers: [{ type: "raster", source: "s" }], sources: { s: { type: "raster", tileSize: 256, tiles: ["https://api.maptiler.com/tiles/recette/{z}/{x}/{y}.jpg"] } } } });
+      return route.fulfill({ json: { layers: [{ type: "raster", source: "s" }], sources: { s: { type: "raster", tileSize: 256, attribution: ATTRIBUTION, tiles: ["https://api.maptiler.com/tiles/recette/{z}/{x}/{y}.jpg"] } } } });
     }
     if (/^\/tiles\/recette\//.test(u.pathname)) return route.fulfill({ contentType: "image/png", body: TUILE, headers: { "access-control-allow-origin": "*" } });
     return route.fulfill({ status: 404, json: {} });
@@ -201,6 +202,23 @@ try {
   assert.equal(await resumeDe("fold-my-parcels").textContent(), "Aucune parcelle enregistrée");
   assert.ok(await outil.locator("#export-open").isEnabled(), "Exporter suit la parcelle affichée.");
   await photo("0-exemple");
+  // Logo, avis et attribution MapTiler se lisent en entier : aucun ne couvre l'autre, ni ne sort de la carte.
+  await outil.locator("#map-notice").filter({ hasText: /^Images MapTiler · position indicative$/ }).waitFor();
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const recouvrements = await outil.locator("#map-frame").evaluate(cadre => {
+      const c = cadre.getBoundingClientRect();
+      const blocs = ["#maptiler-logo", "#map-notice", ".leaflet-control-attribution", ".leaflet-control-scale", "#map-badge", ".map-tools"]
+        .map(nom => ({ nom, r: cadre.querySelector(nom).getBoundingClientRect() }));
+      return blocs.flatMap(({ nom, r }, i) => [
+        ...(r.width > 0 && r.left >= c.left && r.right <= c.right + 0.5 && r.top >= c.top && r.bottom <= c.bottom + 0.5 ? [] : [`${nom} hors de la carte`]),
+        ...blocs.slice(i + 1).filter(({ r: a }) => r.left < a.right - 0.5 && a.left < r.right - 0.5 && r.top < a.bottom - 0.5 && a.top < r.bottom - 0.5).map(a => `${nom} et ${a.nom}`),
+      ]);
+    });
+    assert.deepEqual(recouvrements, [], `Mentions MapTiler à ${width} px.`);
+    if (OUT) await outil.locator("#map-frame").screenshot({ path: `${OUT}/0-mentions-${width}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await outil.locator('#points-body [data-field="x"]').first().evaluate(e => { e.value = "300000.10"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); });
   await vider(page);
   assert.deepEqual(ecritures, [], "Exemple ouvert puis modifié : aucune écriture.");
