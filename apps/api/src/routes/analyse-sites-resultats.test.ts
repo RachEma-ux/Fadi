@@ -146,6 +146,8 @@ describe("POST /:id/versions/:revision/resultats", () => {
     expect(body.resultat).toEqual({ format: "c" });
     expect(essais).toBe(1);
     expect(sqls().filter(sql => sql === "ROLLBACK")).toHaveLength(1);
+    // Le nouvel essai ouvre sa propre transaction, au même niveau d'isolement.
+    expect(sqls().filter(sql => sql === "BEGIN ISOLATION LEVEL REPEATABLE READ")).toHaveLength(2);
 
     pilote.query.mockReset();
     pilote.query.mockImplementation(async (sql: string) => {
