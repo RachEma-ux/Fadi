@@ -19,6 +19,23 @@ const boite = () => {
   return pousserTirer(r, Object.keys(r.racine.faces)[0]!, 1).modele;
 };
 const options = { nom: "Témoin A9", balises: true, scenes: [], maintenant: new Date("2026-12-20T21:00:00Z") };
+/** Images d'un `srcset` : adresse, puis largeur ou densité facultative. Une donnée en ligne garde sa virgule. */
+const imagesDe = (valeur: string): string[] => [...valeur.matchAll(/[\s,]*(\S*[^\s,])(?:\s+[^\s,]+)?/g)].map((r) => r[1]!);
+/**
+ * Toute cible d'attribut, de `url()` ou de `image-set()` du fichier, chaque taille d'une image comprise. Le script n'a pas
+ * de balisage : ses attributs ne sont pas lus, ses `url()` le sont.
+ */
+const cibles = (html: string): string[] => {
+  const balisage = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  const lire = (texte: string, motif: RegExp) => [...texte.matchAll(motif)].map((r) => r[1] ?? r[2] ?? r[3] ?? "");
+  return [
+    ...lire(balisage, /(?<![\w-])(?:src|href|action|formaction|poster|data|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi),
+    ...lire(balisage, /(?<![\w-])(?:srcset|imagesrcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi).flatMap(imagesDe),
+    ...lire(html, /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi),
+    ...[...html.matchAll(/image-set\(((?:"[^"]*"|'[^']*'|\([^)]*\)|[^()"'])*)\)/gi)].flatMap((r) => lire(r[1]!.replace(/(?:url|type)\([^)]*\)/gi, ""), /"([^"]*)"|'([^']*)'/g)),
+  ].map((c) => c.trim());
+};
+const EN_LIGNE = /^(data:|#)/i;
 const source = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
 
 describe("A9 : visionneuse autonome gardée", () => {
@@ -31,12 +48,19 @@ describe("A9 : visionneuse autonome gardée", () => {
     expect(html).not.toMatch(/url\(\s*["']?(https?:)?\/\//i);
     // Références relatives aussi (revue A, #850) : toute cible d'attribut ou de url() est une donnée en ligne ou une
     // ancre du document, jamais un chemin, même relatif.
-    const balisage = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
-    const cibles = [
-      ...[...balisage.matchAll(/\b(?:src|href|action|formaction|poster|data|srcset|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)].map((r) => r[1] ?? r[2] ?? r[3] ?? ""),
-      ...[...html.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi)].map((r) => r[1] ?? r[2] ?? r[3] ?? ""),
-    ];
-    for (const c of cibles) expect(c.trim(), c).toMatch(/^(data:|#)/i);
+    for (const c of cibles(html)) expect(c, c).toMatch(EN_LIGNE);
+  });
+
+  it("chaque taille d'une image est contrôlée, pas seulement la première (G5-007)", () => {
+    const refusees = (html: string) => cibles(html).filter((c) => !EN_LIGNE.test(c));
+    const donnee = "data:image/png;base64,iVBORw0KGgo=";
+    expect(cibles(`<img src="${donnee}" srcset="${donnee} 1x, ${donnee} 2x">`)).toEqual([donnee, donnee, donnee]);
+    expect(refusees(`<img srcset="${donnee} 1x, grande.png 2x">`)).toEqual(["grande.png"]);
+    expect(refusees(`<img srcset="${donnee}, a.png 480w,b.png 960w, https://exemple.test/c.png 2x">`)).toEqual(["a.png", "b.png", "https://exemple.test/c.png"]);
+    expect(refusees(`<source srcset='${donnee} 1x,\n  /grande.webp 2x'>`)).toEqual(["/grande.webp"]);
+    expect(refusees(`<link imagesrcset="${donnee} 1x, grande.avif 3x">`)).toEqual(["grande.avif"]);
+    expect(refusees(`<style>a{background:image-set(url("${donnee}") 1x, "grande.png" 2x)}</style>`)).toEqual(["grande.png"]);
+    expect(refusees(`<style>a{background:image-set("${donnee}" 1x, url(grande.png) 2x)}</style>`)).toEqual(["grande.png"]);
   });
 
   it("le script n'ouvre aucun chemin vers le réseau ni vers du code chargé ou évalué", () => {

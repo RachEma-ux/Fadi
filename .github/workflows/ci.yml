@@ -2580,6 +2580,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-emplacement-soleil node apps/web/e2e/planche-emplacement-soleil.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PLA-442, publication d'avant le portage du lecteur — fichier hors ligne et lien produits par le code du 19.12.2026, mêmes plans, textes, caméras et dessin, audience jamais élargie, téléphone (apps/web/e2e/planche-publication-ancienne.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-publication-ancienne node apps/web/e2e/planche-publication-ancienne.mjs 2>&1 | tee -a e2e.log
       - name: Recette PLA-302, grande scène — zones hors de l'image non dessinées, clic sur la bonne boîte, même image après perte du contexte de la carte graphique, téléphone et anglais (apps/web/e2e/planche-grande-scene.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
