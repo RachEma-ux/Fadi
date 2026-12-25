@@ -68,9 +68,18 @@ export function PanneauSitePrive(p: {
   const fichier = useRef<HTMLInputElement>(null);
   const { onGarde, onAffichage } = p;
 
+  // Deux gestes rapprochés (désactiver puis retirer) lancent deux lectures : seule la dernière demandée s'affiche, sinon
+  // une réponse partie avant le retrait et arrivée après ferait réapparaître le site.
+  const demande = useRef(0);
   const charger = useCallback(async () => {
+    const n = ++demande.current;
     setErreurListe(null);
-    try { const r = await api.sites(); setListe(r.sites); onGarde(r.garde.actif); } catch (e) { setErreurListe(message(e)); }
+    try {
+      const r = await api.sites();
+      if (n !== demande.current) return;
+      setListe(r.sites);
+      onGarde(r.garde.actif);
+    } catch (e) { if (n === demande.current) setErreurListe(message(e)); }
   }, [onGarde]);
   useEffect(() => { void charger(); }, [charger]);
 
