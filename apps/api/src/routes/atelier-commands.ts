@@ -465,7 +465,7 @@ atelierCommandsRouter.get("/solides-exacts/:objetId/export.step", async (req, re
     return;
   }
   const M = await moteurExact();
-  const step = surveillanceStudio.mesurer("exact", "export-step", () => M.exporterStep(o.params.brep, { x: o.params.position.x, y: o.params.position.y, angleDeg: o.params.angle.value }));
+  const step = await surveillanceStudio.mesurerAsync("exact", "export-step", () => M.exporterStep(o.params.brep, { x: o.params.position.x, y: o.params.position.y, angleDeg: o.params.angle.value }));
   const nom = `${project.code}_${o.params.nom ?? o.id}.step`.replace(/[\\/\u0000-\u001f"]/g, "_");
   res.setHeader("Content-Type", "application/step; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${nom.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(nom)}`);

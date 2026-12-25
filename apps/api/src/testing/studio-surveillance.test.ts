@@ -3,20 +3,30 @@
  * noyaux exact et rendu, exposition par `GET /admin/surveillance` et par le journal structuré. Tests purs (aucune base) :
  * la garde d'administration (404 pour un non-administrateur) est contrôlée sur base réelle dans `app.test.ts`.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
-const charger = vi.fn();
-vi.mock("@parcours/geometry-exact", () => ({
-  MoteurExact: { charger: () => charger() },
-  ErreurExacte: class ErreurExacte extends Error { chemin = "type"; },
-}));
+/** Processus du noyau exact simulé : `demarrer` rend celui de l'essai. */
+const demarrer = vi.fn();
+vi.mock("../lib/lecture-a-part.js", () => ({ MEMOIRE_LECTURE_MO: { objets: 1, moteur: 1, processus: 1 }, memoireDe: () => 0, surveillerMemoire: () => () => undefined, demarrerLecteur: () => demarrer() }));
+/** `repondre` nul : le noyau s'arrête avant d'être prêt. */
+function noyauSimule(repondre: ((d: unknown) => unknown) | null) {
+  const p = Object.assign(new EventEmitter(), {
+    pid: 1, exitCode: null as number | null, signalCode: null, stdin: { destroy: () => undefined }, channel: null, ref: () => undefined, unref: () => undefined,
+    kill: () => { p.exitCode = 0; p.emit("exit", 0, null); },
+    send: (d: unknown) => { setImmediate(() => p.emit("message", { reponse: repondre!(d), suites: 0 })); },
+  });
+  setImmediate(() => { if (repondre) p.emit("message", { pret: { avant: memoire(100), apres: memoire(700) } }); else { p.exitCode = 1; p.emit("exit", 1, null); } });
+  return p;
+}
 const observerSurveillance = vi.fn();
 vi.mock("../lib/studio-surveillance-db.js", () => ({ observerSurveillance: () => observerSurveillance() }));
 
 import { revaliderSolidesExacts } from "../lib/atelier-exact.js";
+import { NoyauExactIndisponible } from "../lib/noyau-exact.js";
 import {
   documentSurveillance, estSourcee, evaluerAlertes, journaliserTransitions, REGLES_ALERTE_STUDIO, SurveillanceStudio, surveillanceStudio,
   type MemoireProcessus, type Observation,
@@ -24,6 +34,7 @@ import {
 import { adminSurveillanceRouter, SCHEMA_SURVEILLANCE } from "../routes/admin/surveillance.js";
 
 const RACINE = fileURLToPath(new URL("../../../../", import.meta.url));
+const fichiersTs = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? fichiersTs(join(d, e.name)) : e.name.endsWith(".ts") ? [join(d, e.name)] : []));
 const memoire = (rss: number): MemoireProcessus => ({ rss, heapUsed: rss / 2, external: 0, arrayBuffers: 0 });
 
 function banc() {
@@ -132,19 +143,23 @@ describe("R.5-03 / OPS-08 — consommation des noyaux exact et rendu", () => {
 
   it("noyau exact du serveur branché : un chargement d'OCCT en échec est compté et passe la règle « noyau.chargement-echec » en alerte ; une opération refusée est comptée", async () => {
     const avant = surveillanceStudio.observer().noyaux.find((n) => n.noyau === "exact")!;
-    charger.mockRejectedValueOnce(new Error("occt.wasm introuvable"));
+    demarrer.mockReturnValueOnce(noyauSimule(null));
     const commande = { type: "solideExact.creer", params: { operation: { entrees: { type: "boite" } } } };
-    await expect(revaliderSolidesExacts([structuredClone(commande)] as never)).rejects.toThrow("occt.wasm introuvable");
+    await expect(revaliderSolidesExacts([structuredClone(commande)] as never)).rejects.toBeInstanceOf(NoyauExactIndisponible);
     const apresEchec = surveillanceStudio.observer();
     expect(apresEchec.noyaux.find((n) => n.noyau === "exact")!.echecsChargement).toBe(avant.echecsChargement + 1);
     expect(etat(apresEchec, "noyau.chargement-echec", "exact").etat).toBe("alerte");
     // Le chargement suivant réussit ; l'opération refusée par le noyau est comptée comme erreur de « solideExact.creer ».
-    charger.mockResolvedValueOnce({ executer: () => { throw new Error("paramètres invalides"); } });
+    demarrer.mockReturnValueOnce(noyauSimule(() => ({ ok: false, genre: "noyau", message: "paramètres invalides" })));
     const refus = await revaliderSolidesExacts([structuredClone(commande)] as never);
     expect(refus?.status).toBe(400);
     const exact = surveillanceStudio.observer().noyaux.find((n) => n.noyau === "exact")!;
     expect(exact.chargements).toBe(avant.chargements + 1);
-    expect(exact.parOperation["solideExact.creer"]).toMatchObject({ executions: 1, erreurs: 1 });
+    // L'échec de chargement a aussi fait échouer sa commande : deux exécutions, deux erreurs.
+    expect(exact.parOperation["solideExact.creer"]).toMatchObject({ executions: 2, erreurs: 2 });
+    expect(refus?.reponse).toMatchObject({ details: [{ message: "noyau exact : paramètres invalides" }] });
+    // La mémoire relevée est celle du noyau, dans son processus.
+    expect([exact.memoireAvantChargement?.rss, exact.memoireApresChargement?.rss]).toEqual([100, 700]);
   });
 
   it("aucun appel de noyau du serveur hors mesure : chaque exécution OCCT et chaque production d'illustration passe par la surveillance", () => {
@@ -163,7 +178,12 @@ describe("R.5-03 / OPS-08 — consommation des noyaux exact et rendu", () => {
       }
     }
     expect(vus).toBeGreaterThanOrEqual(6);
-    expect(readFileSync(join(RACINE, "apps/api/src/lib/atelier-exact.ts"), "utf8")).toMatch(/surveillanceStudio\.mesurerChargement\("exact", \(\) => MoteurExact\.charger\(\)\)/);
+    const noyau = readFileSync(join(RACINE, "apps/api/src/lib/noyau-exact.ts"), "utf8");
+    expect(noyau).toMatch(/surveillanceStudio\.mesurerChargement\("exact", async \(\) => \{\n    const p = demarrerLecteur\(/);
+    expect(noyau.match(/demarrerLecteur\(/g)).toHaveLength(1);
+    // OpenCascade ne se charge jamais dans le processus de l'API : seulement dans ses travailleurs à part.
+    const charges = fichiersTs(join(RACINE, "apps/api/src")).filter((f) => !/\.(?:test|worker)\.ts$/.test(f) && /\bMoteurExact\.charger\(/.test(readFileSync(f, "utf8")));
+    expect(charges).toEqual([]);
   });
 });
 

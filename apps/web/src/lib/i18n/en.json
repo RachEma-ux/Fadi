@@ -24806,5 +24806,6 @@
  "Écrans et modèles déjà lus : {0} Mo": "Screens and models already read: {0} MB",
  "Autres données : {0} Mo": "Other data: {0} MB",
  "La place accordée par ce navigateur est pleine : {0} Mo de dessins de la Planche, {1} Mo de travail pas encore envoyé, {2} Mo d’écrans déjà lus, {3} Mo de fichiers de l’application. Aucun travail pas encore envoyé n’a été effacé. Libérez de la place sur cet appareil, puis réessayez.": "The space this browser allows is full: {0} MB of Planche drawings, {1} MB of work not sent yet, {2} MB of screens already read, {3} MB of application files. No unsent work was deleted. Free up space on this device, then try again.",
- "Fichiers de l’application : {0} Mo": "Application files: {0} MB"
+ "Fichiers de l’application : {0} Mo": "Application files: {0} MB",
+ "noyau exact : ce solide demande trop de calcul au serveur ; simplifiez-le ou faites l'opération en plusieurs fois": "exact kernel: this solid needs too much computation on the server; simplify it or do the operation in several steps"
 }

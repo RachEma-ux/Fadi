@@ -5,6 +5,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { estCatalogueNonCharge } from "./lib/catalogues.js";
 import { EtudeOccupee, verrouOccupe } from "./lib/rendre-la-main.js";
+import { NoyauExactIndisponible } from "./lib/noyau-exact.js";
 import { politiqueContenuStatique } from "./lib/sandbox-scripts-csp.js";
 import rateLimit from "express-rate-limit";
 import { attachUser } from "./middleware/require-auth.js";
@@ -244,6 +245,14 @@ export function createApp() {
       // eslint-disable-next-line no-console
       console.error(JSON.stringify({ level: "error", message: err.message, catalogue: err.cle }));
       res.status(503).json({ error: "catalogue_non_charge", catalogue: err.cle, message: err.message });
+      return;
+    }
+    // Noyau exact absent ou occupé (`lib/noyau-exact.ts`) : rien n'est écrit, la demande est à refaire. L'échec de son
+    // chargement a sa propre alerte (« noyau.chargement-echec »).
+    if (err instanceof NoyauExactIndisponible) {
+      // eslint-disable-next-line no-console
+      console.error(JSON.stringify({ level: "warn", code: "noyau_exact_indisponible" }));
+      res.status(503).json({ error: "noyau_exact_indisponible", message: err.message });
       return;
     }
     // eslint-disable-next-line no-console

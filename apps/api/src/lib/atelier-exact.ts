@@ -1,21 +1,18 @@
 /**
  * Noyau exact côté serveur (P2-1, D-177) : le même `@parcours/geometry-exact` (occt-wasm, binaire LGPL chargé à la
- * demande dans le processus Node) recalcule chaque opération annoncée par le navigateur. Une commande
+ * demande dans son propre processus, `noyau-exact.ts`) recalcule chaque opération annoncée par le navigateur. Une commande
  * `solideExact.creer` arrive avec `operation.entrees` (l'opération) et, facultativement, l'empreinte du brep obtenu
  * en aperçu : le serveur calcule, refuse (409, motif `exact`) si l'empreinte annoncée diffère de la sienne, et écrit
  * **ses** résultats (brep, maillage, volume, aire, faces) dans les paramètres — le serveur est l'autorité (R9).
  * Jamais chargé à l'ouverture : seulement quand une telle commande arrive.
  */
-import { ErreurExacte, MoteurExact, type OperationExacte, type SolideExact } from "@parcours/geometry-exact";
+import { ErreurExacte, type SolideExact } from "@parcours/geometry-exact";
 import type { Commande } from "@parcours/atelier-model";
+import { noyauExact, NoyauExactIndisponible, type NoyauExact } from "./noyau-exact.js";
 import { surveillanceStudio } from "./studio-surveillance.js";
 
-let moteur: Promise<MoteurExact> | null = null;
-export function moteurExact(): Promise<MoteurExact> {
-  // Chargement mesuré (R.5-03) : durée, mémoire du processus avant / après, échec compté.
-  moteur ??= surveillanceStudio.mesurerChargement("exact", () => MoteurExact.charger()).catch((e) => { moteur = null; throw e; });
-  return moteur;
-}
+/** Le noyau exact du serveur : il ne se charge qu'au premier calcul demandé. */
+export const moteurExact = (): Promise<NoyauExact> => Promise.resolve(noyauExact);
 
 export const TYPE_CREER_EXACT = "solideExact.creer";
 
@@ -56,8 +53,10 @@ export async function revaliderSolidesExacts(commandes: Commande[]): Promise<Ref
     if (!entrees) return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees`, message: "opération exacte absente : le serveur recalcule toute géométrie exacte" }] } };
     let r: SolideExact;
     try {
-      r = calcules.get(entrees) ?? surveillanceStudio.mesurer("exact", TYPE_CREER_EXACT, () => M!.executer(entrees as OperationExacte));
+      r = calcules.get(entrees) ?? await surveillanceStudio.mesurerAsync("exact", TYPE_CREER_EXACT, () => M!.executer(entrees));
     } catch (err) {
+      // Le noyau n'a pas pu calculer : rien n'est refusé, l'enregistrement est à refaire.
+      if (err instanceof NoyauExactIndisponible) throw err;
       if (err instanceof ErreurExacte) return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees.${err.chemin}`, message: err.message }] } };
       return { status: 400, reponse: { erreur: "invalide", details: [{ chemin: `commands[${i}].params.operation.entrees`, message: `noyau exact : ${err instanceof Error ? err.message : String(err)}` }] } };
     }
