@@ -10,6 +10,7 @@
 import { CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
+import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
@@ -124,6 +125,16 @@ export function ambianceDePublication(p: Pick<PublicationPresentation, "ambiance
   return { ...p.ambiance, soleil: p.soleil, sons: Object.fromEntries(Object.entries(p.sons).map(([k, x]) => [k, x.donnees])) };
 }
 
+/** Luminance linéaire d'une couleur `0xRRGGBB`. */
+const luminance = (hex: number) => {
+  const c = new THREE.Color(hex);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+};
+/** Clarté du ciel par temps clair, rapportée à la lumière du soleil : celle du fond suit celle des façades, du jour au soir. */
+const PART_DU_CIEL = 0.25;
+/** Brume du ciel calculé (m) : le lointain seulement, le bâtiment garde ses couleurs. */
+const BRUME_CIEL = { proche: 60, lointain: 260 };
+
 /** Grain fin, vignettage et teinte du soir (écrits dans le dépôt, sans bibliothèque). */
 const PASSE_ETALONNAGE = {
   uniforms: { tDiffuse: { value: null }, t: { value: 0 }, clarte: { value: 1 } },
@@ -208,6 +219,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const scene3 = lecteur.scene;
     const camera = lecteur.perspective;
     let composer: (ComposeurLiberable & { render(): void; setSize(w: number, h: number): void }) | null = null;
+    let reflets: Reflets | null = null;
     let passeHalo: { threshold: number } | null = null;
     let passeGrain: { uniforms: { t: { value: number }; clarte: { value: number } } } | null = null;
     const dessinerAvecEffets = () => composer?.render();
@@ -235,6 +247,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       window.removeEventListener("resize", taille);
       if (composer) libererComposeur(composer);
       composer = null;
+      reflets?.liberer();
       lecteur.liberer();
       libererMaillages(scene3);
       if (scene3.background instanceof THREE.Texture) scene3.background.dispose();
@@ -267,7 +280,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const uniforme = portee?.lumiere.cle === CLE_CIEL_UNIFORME && a.soleil === null;
         const ecl = uniforme ? eclairageUniforme(a.environnement) : eclairageLecteur(a.environnement, a.soleil);
         const halo = a.halo ? ecl.halo : null;
-        if (ecl.ciel) {
+        const vers = directionSoleilLecteur(a.environnement, a.soleil);
+        // Ciel selon l'heure (F4-011), quand le soleil de la vue est levé et connu ; sinon le dégradé.
+        const cielCalcule = soleilVu ? creerCiel(vers, (PART_DU_CIEL * ecl.soleil.intensite * luminance(ecl.soleil.couleur)) / Math.PI, telephone ? 128 : 256) : null;
+        if (cielCalcule) scene3.background = cielCalcule.texture;
+        else if (ecl.ciel) {
           const ciel = document.createElement("canvas");
           ciel.width = 4;
           ciel.height = 256;
@@ -282,7 +299,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             scene3.background = tex;
           }
         }
-        if (ecl.brume) scene3.fog = new THREE.Fog(ecl.brume.couleur, ecl.brume.proche, ecl.brume.lointain);
+        const brume = cielCalcule ? { couleur: cielCalcule.horizon, ...BRUME_CIEL } : ecl.brume;
+        if (brume) scene3.fog = new THREE.Fog(brume.couleur, brume.proche, brume.lointain);
         const ambiante = new THREE.HemisphereLight(ecl.hemisphere.ciel, ecl.hemisphere.sol, ecl.hemisphere.intensite);
         scene3.add(ambiante);
         renderer.toneMappingExposure = ecl.exposition;
@@ -291,7 +309,6 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         }
         const soleil = new THREE.DirectionalLight(ecl.soleil.couleur, ecl.soleil.intensite);
-        const vers = directionSoleilLecteur(a.environnement, a.soleil);
         soleil.position.set(...vers).multiplyScalar(soleilVu ? 60 : 1);
         if (renderer.shadowMap.enabled && soleilVu) ombrer(soleil);
         scene3.add(soleil);
@@ -317,6 +334,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             // défaut de glTF, noir hors du soleil. La Planche n'exporte jamais de métal : il redevient mat, comme le recto.
             const std = mat as THREE.MeshStandardMaterial;
             if (std.isMeshStandardMaterial && std.metalness === 1 && !std.metalnessMap) std.metalness = 0;
+            if (cielCalcule && avecEffets && std.isMeshStandardMaterial) preparerReflet(std);
           }
         });
         scene3.add(gltf.scene);
@@ -432,8 +450,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         camera.fov = s.vol.champDeVision;
         camera.updateProjectionMatrix();
         const noterEffets = (postTraitement: boolean) => {
-          setEffets([a.environnement && "ciel", a.environnement && ecl.moment, soleil.castShadow && "ombres", lumiere && "lumiere", postTraitement && composer && halo && "halo", postTraitement && composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
+          setEffets([a.environnement && "ciel", a.environnement && ecl.moment, cielCalcule && "ciel-calcule", reflets && "reflets", soleil.castShadow && "ombres", lumiere && "lumiere", postTraitement && composer && halo && "halo", postTraitement && composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
         };
+        // Reflets propres à chaque pièce (X-359) : la version allégée, celle du téléphone, garde le ciel sans eux.
+        if (cielCalcule && avecEffets) reflets = creerReflets(renderer, scene3, cielCalcule.texture, telephone ? 128 : 256);
+        let refletsDe = -1;
         let postTraitement = true;
         noterEffets(postTraitement);
         setScene(s);
@@ -487,9 +508,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           else if (camera.view?.enabled) camera.clearViewOffset();
           const brute = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
           const cam = brute && reculerCamera(brute, recul);
-          if (scene3.fog instanceof THREE.Fog && ecl.brume) {
-            scene3.fog.near = ecl.brume.proche * recul;
-            scene3.fog.far = ecl.brume.lointain * recul;
+          if (scene3.fog instanceof THREE.Fog && brume) {
+            scene3.fog.near = brume.proche * recul;
+            scene3.fog.far = brume.lointain * recul;
           }
           if (cam) {
             camera.position.set(...versRepereGltf(cam.position));
@@ -520,8 +541,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (coupe.constant !== (c ?? 1e9)) renderer.shadowMap.needsUpdate = true;
             const e = etapeLecteur(s, courante);
             renderer.toneMappingExposure = ecl.exposition * expositionEntre(lumiere.expositions, e.plan, e.part);
-            // Le ciel garde sa couleur : seules les pièces changent d'exposition. Sans effets, Three.js le fait déjà.
-            scene3.backgroundIntensity = postTraitement && composer ? ecl.exposition / renderer.toneMappingExposure : 1;
+            // Le ciel garde sa couleur : seules les pièces changent d'exposition. Sans effets, Three.js le fait déjà pour le dégradé.
+            scene3.backgroundIntensity = cielCalcule || (postTraitement && composer) ? ecl.exposition / renderer.toneMappingExposure : 1;
           }
           coupe.constant = c ?? 1e9;
           // Halo et grain s'ajoutent avant l'exposition : ils se règlent sur l'image exposée, sinon une pièce sombre les amplifie.
@@ -542,6 +563,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             images = 0;
             debut = maintenant;
             mesure = version === "complete";
+          }
+          if (reflets && rang !== refletsDe) {
+            refletsDe = rang;
+            const vue = ["local", "entree"].includes(s.plans[rang]?.nature ?? "") ? cameraLecteur(s, progressionDuPlan(s, rang)) : null;
+            reflets.montrer(rang, vue && new THREE.Vector3(...versRepereGltf(vue.position)));
           }
           lecteur.rendreImage(postTraitement && composer ? dessinerAvecEffets : undefined);
           const i = planCourantLecteur(s, courante);

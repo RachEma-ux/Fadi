@@ -227,6 +227,7 @@ export * from "./lumiere-gltf.js";
 export * from "./cadrage-lecteur.js";
 export * from "./etiquettes-objets.js";
 export * from "./lecteur-presentation.js";
+export * from "./ciel-lecteur.js";
 export * from "./navigation-c2.js";
 export * from "./presentation.js";
 export * from "./publication-presentation.js";

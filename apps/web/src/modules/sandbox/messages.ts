@@ -13779,7 +13779,7 @@ const EN: Record<CleMessage, string> = {
   "planche.ambiance.source": "Source (address)",
   "planche.ambiance.licence": "Licence",
   "planche.ambiance.choisir": "Choose the file…",
-  "planche.ambiance.note": ".ogg, .mp3, .wav, 2 MB at most; no sound supplied by Fadi; source and licence entered on upload. Light version: glow and grain off below 30 frames per second.",
+  "planche.ambiance.note": ".ogg, .mp3, .wav, 2 MB at most; no sound supplied by Fadi; source and licence entered on upload. Light version: glow, grain and reflections off, on phones or below 30 frames per second.",
   "planche.ambiance.refus.type": "Format refused: .ogg, .mp3 or .wav.",
   "planche.ambiance.refus.taille": "File too large: 2 MB at most.",
   "planche.ambiance.refus.nom": "File without a name.",

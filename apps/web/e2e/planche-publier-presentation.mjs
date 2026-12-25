@@ -126,6 +126,14 @@ await proprio.locator("[data-presentation-page='pret'] [data-planche-lecteur='pr
 check("le propriétaire ouvre la présentation dans le lecteur", true);
 // Lumière des pièces (X-357) : calculée à la publication, lue par le lecteur sans rien recalculer.
 check("la présentation publiée porte la lumière des pièces", ((await proprio.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-effets")) ?? "").split(" ").includes("lumiere"), (await proprio.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-effets")) ?? "");
+// Ciel selon l'heure (F4-011) et reflets par pièce (X-359), en version complète seulement. La fluidité mesurée peut faire
+// passer le lecteur à l'allégée : les effets affichés la suivent quand sa scène est prête.
+const ciel = await proprio.waitForFunction(() => {
+  const e = document.querySelector("[data-planche-lecteur='pret']");
+  const version = e?.getAttribute("data-planche-lecteur-version"), effets = (e?.getAttribute("data-planche-lecteur-effets") ?? "").split(" ");
+  return effets.includes("ciel-calcule") && effets.includes("reflets") === (version === "complete") ? `${version} : ${effets.join(", ")}` : false;
+}, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => "");
+check("ciel calculé d'après le soleil de la scène ; reflets en version complète seulement", ciel !== "", ciel);
 const place = await proprio.evaluate(() => {
   const r = (q) => document.querySelector(q).getBoundingClientRect();
   return { titre: r(".planche-lecteur-scene").right, points: r(".planche-lecteur-points").left };

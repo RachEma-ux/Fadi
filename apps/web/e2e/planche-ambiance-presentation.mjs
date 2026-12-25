@@ -153,6 +153,7 @@ const versionLue = await lecteur.getAttribute("data-planche-lecteur-version");
 const jour = effets.includes("jour");
 const attendus = versionLue === "complete" ? ["ciel", "ombres", ...(jour ? [] : ["halo"]), "grain"] : ["ciel", "ombres"];
 check("ambiance : ciel et ombres ; halo (le soir) et grain en version complète seulement", attendus.every((x) => effets.includes(x)) && !(jour && effets.includes("halo")) && (versionLue === "complete" || (!effets.includes("halo") && !effets.includes("grain"))), `${versionLue} : ${effets.join(", ")}`);
+check("ciel calculé quand le soleil est levé ; reflets en version complète seulement", effets.includes("ciel-calcule") && effets.includes("reflets") === (versionLue === "complete"), effets.join(", "));
 const son = lecteur.locator("[data-planche-lecteur-son]");
 check("son coupé au premier affichage, bouton « Activer le son »", (await son.getAttribute("data-planche-lecteur-son")) === "coupe" && ((await son.textContent()) ?? "").includes("Activer le son"));
 await son.click();
