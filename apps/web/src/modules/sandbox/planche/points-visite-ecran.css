@@ -1,0 +1,200 @@
+/* Points d'intérêt, fiche et texte d'étape. « sombre » : visite de la Planche ; « clair » : lien du client. */
+.visite-point.visite-point,
+.visite-fiche.visite-fiche {
+  --visite-fond: rgba(44, 44, 44, 0.96);
+  --visite-encre: #fffaf0;
+  --visite-trait: rgba(255, 250, 240, 0.4);
+  --visite-ici: #4cc58d;
+  --visite-choix: #e3a23a;
+  --visite-sur-couleur: var(--forest-800, #11302a);
+  box-sizing: border-box;
+}
+.visite-fiche.visite-fiche[data-ton="clair"] {
+  --visite-fond: #fffaf0;
+  --visite-encre: var(--forest-800, #11302a);
+  --visite-trait: rgba(17, 48, 42, 0.35);
+  --visite-ici: var(--forest-800, #11302a);
+  --visite-sur-couleur: #fffaf0;
+}
+.visite-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.visite-point.visite-point {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: calc(100% - 16px);
+  padding: 0 11px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--visite-sur-couleur);
+  border-radius: 22px;
+  background: var(--visite-choix);
+  color: var(--visite-sur-couleur);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.visite-point > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.visite-point.visite-point[aria-expanded="true"] {
+  outline: 3px solid var(--visite-encre);
+}
+/* Hors de la vue : lu dans la liste, visible seulement quand le clavier y passe. */
+.visite-point.visite-point[data-hors-vue] {
+  inset-block-end: 96px;
+  inset-inline-start: 50%;
+}
+.visite-point.visite-point[data-hors-vue]:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+.visite-point.visite-point svg.sandbox-picto,
+.visite-fiche.visite-fiche svg.sandbox-picto {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: inherit;
+  stroke: currentColor;
+}
+.visite-fiche.visite-fiche {
+  position: absolute;
+  z-index: 4;
+  inset-block: 16px;
+  inset-inline-end: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(380px, calc(100% - 32px));
+  padding: 14px 16px;
+  border: 1px solid var(--visite-trait);
+  border-radius: 12px;
+  background: var(--visite-fond);
+  color: var(--visite-encre);
+}
+.visite-fiche.visite-fiche[data-visite-fiche="etape"] {
+  inset-block-start: auto;
+}
+.visite-fiche > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.visite-fiche.visite-fiche :is(h3, p) {
+  margin: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.visite-fiche.visite-fiche h3 {
+  font-size: 17px;
+}
+.visite-fiche-corps {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.visite-fiche .visite-fiche-texte {
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+.visite-fiche :is(small, .visite-fiche-lu) {
+  font-size: 13px;
+}
+.visite-fiche-lu {
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--visite-trait);
+}
+.visite-fiche-lu dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+.visite-fiche-lu dd {
+  margin: 0;
+}
+.visite-fiche.visite-fiche :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--visite-trait);
+  border-radius: 22px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+.visite-fiche.visite-fiche a {
+  justify-content: start;
+}
+.visite-fiche a small {
+  display: block;
+  font-weight: 400;
+}
+.visite-fiche.visite-fiche > header button {
+  flex: none;
+  padding: 0;
+}
+.visite-fiche.visite-fiche button.est-principal {
+  border-color: var(--visite-ici);
+  background: var(--visite-ici);
+  color: var(--visite-sur-couleur);
+}
+.visite-fiche.visite-fiche button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.visite-fiche.visite-fiche :is(button, a):focus-visible,
+.visite-point.visite-point:focus-visible {
+  outline: 2px solid var(--visite-encre);
+  outline-offset: 2px;
+}
+.visite-fiche > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .visite-fiche.visite-fiche {
+    inset: auto 0 0;
+    width: auto;
+    max-height: 60%;
+    padding-block-end: max(16px, env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+}
+@media (max-height: 520px) {
+  .visite-fiche.visite-fiche {
+    inset: 0 0 0 auto;
+    width: min(380px, 50%);
+    max-height: none;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+}
