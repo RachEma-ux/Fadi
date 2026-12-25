@@ -145,6 +145,34 @@ check("Rémi : dessine dans VX2 (200), pas dans VX (403)", (await draw(remi, X, 
 check("Rémi : ne crée pas de variante dans X (hors périmètre, 403)", (await remi("POST", `${root}/studies/${X}/variants`, { name: "Non" })).status === 403);
 check("Rémi : dossier coordonné VX2 + VX refusé (403)", (await remi("POST", `${vpath(X, VX2)}/publications`, { title: "Coordonné", coordinatedVariantIds: [VX] })).status === 403);
 
+// 3b bis. Étude Z : le périmètre d'un dossier de conception compte toutes ses pièces.
+{
+  const z = (await owner("POST", `${root}/studies`, { name: "Étude Z" })).body, Z = z.study.id, V = z.variant.id;
+  const w = (await owner("POST", `${root}/studies/${Z}/variants`, { name: "Variante de l'éditeur" })).body, W = w.variant.id;
+  Object.assign(heads, { [V]: z.revision.id, [W]: w.revision.id });
+  const feuille = async (v, number) => (await owner("POST", `${vpath(Z, v)}/sheets`, { number, title: `Plan ${number}`, format: "A3", orientation: "paysage", scale: "ajuster" })).body?.id;
+  const P2 = `${root}/studies/${Z}/publications`, agir = (c, p, action, corps = {}) => c("POST", `${P2}/${p?.id}/${action}`, corps);
+  const vu = (p) => ({ manifestHash: p?.manifestHash, revisionId: p?.revisionId, documentHash: p?.documentHash });
+  const soumettre = async (title, sheetIds) => {
+    const dossierId = (await owner("POST", `${root}/studies/${Z}/dossiers`, { title, sheetIds })).body?.id;
+    const p = await owner("POST", `${vpath(Z, V)}/publications`, { title, contenu: "dossier-conception", dossierId });
+    return (await agir(owner, p.body, "soumettre")).body;
+  };
+  await draw(owner, Z, V);
+  const ancienne = await feuille(V, "Z-01");
+  await draw(owner, Z, V, 9);
+  const neuve = await feuille(V, "Z-02");
+  await assign(pLea, "approbateur", "revision", heads[V]);
+  const melange = await soumettre("Révision neuve, feuille ancienne", [ancienne, neuve]), pur = await soumettre("Révision neuve seule", [neuve]);
+  const refus = await agir(lea, melange, "approuver", vu(melange)), accord = await agir(lea, pur, "approuver", vu(pur));
+  check("Approbateur d'une révision : dossier montrant aussi une autre révision refusé (403), rien de proposé", refus.status === 403 && (await lea("GET", `${P2}/${melange?.id}`)).body?.allowed?.length === 0, short([refus.status, melange?.id]));
+  check("Approbateur d'une révision : dossier de cette seule révision approuvé", accord.status === 200, short(accord.body));
+  await draw(editor, Z, W, 7);
+  const avecPiece = await soumettre("Avec une pièce de l'éditeur", [neuve, await feuille(W, "Z-03")]);
+  await assign(pRemi, "approbateur", "variante", V);
+  check("Approbateur d'une variante : dossier avec une pièce d'une autre variante refusé (403)", (await agir(remi, avecPiece, "approuver", vu(avecPiece))).status === 403 && (await remi("GET", `${P2}/${avecPiece?.id}`)).body?.allowed?.length === 0);
+}
+
 // 3c. Approbation, diffusion, révision.
 const pubs = (s) => `${root}/studies/${s}/publications`;
 const examined = (p) => ({ manifestHash: p.manifestHash, revisionId: p.revisionId, documentHash: p.documentHash });
