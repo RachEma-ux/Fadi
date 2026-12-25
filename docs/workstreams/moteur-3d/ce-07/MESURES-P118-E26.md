@@ -56,6 +56,42 @@ processeur par dessin : p50 2,5 ms, p95 3,4 ms. L'écart est le rendu logiciel, 
 - Tampons demandés à WebGL par la vue 3D : 1,8 Mo (textures non comptées). Fuites à l'ouverture répétée : `MEMOIRE-3D-STW-1103.md`
   et `GDE-MEMOIRE-PLA-471.md`.
 
+## CPT-160 · Ouvrir l'Atelier avec un code plus léger (banc V03 rejoué)
+
+Banc d'origine de la voie D, « V03 », rejoué tel quel : `bwrap`, deux PostgreSQL 16.4 / PostGIS 3.4.3 jetables, deux
+instances, passages alternés. Trois adaptations : les deux versions comparées, l'Atelier seul, onze paires au lieu de cinq.
+Avant = main `fcdc19496`. Après = le même, plus `b7bfa3d31`, qui reprend les correctifs C1 et C2 et **n'est pas encore dans main**.
+Série du 25.12.2026, 20 h 25 à 20 h 31 (Zurich), 44 ouvertures, aucune erreur de page.
+
+| Médianes, 11 paires | Avant | Après | Écart apparié [étendue] |
+|---|---:|---:|---:|
+| Premier objet du plan, à froid | 1 363 ms | 1 127 ms | **−256 ms** [−1 120 à +353], 10 paires sur 11 |
+| Premier objet du plan, à chaud | 1 276 ms | 1 106 ms | **−156 ms** [−602 à +124], 10 paires sur 11 |
+| Octets reçus à froid, passage en 3D compris | 11,50 Mo | 9,70 Mo | −1,80 Mo |
+| Morceau d'entrée du site | 2,27 Mo | 2,13 Mo | −0,14 Mo |
+| Premier rendu 3D après le clic, à froid | 1 279 ms | 1 293 ms | +37 ms [−53 à +349] : pas de gain |
+
+Les 653 ms perdues que la voie D avait relevées le 21.12 comparaient deux versions plus anciennes : la perte d'alors n'est pas
+rejouée ici, seulement le gain du correctif sur le code d'aujourd'hui. Machine de D : 5 cœurs visibles, quota de 4 ; ici 4 cœurs.
+
+## PLA-416 · Pilote Compute « contour de site » (CE-04)
+
+**Le pilote ne marchait pas hors du fil principal** : son résultat portait deux fonctions, qu'un Worker ne peut pas renvoyer.
+Aucun écran ne l'emploie, donc personne n'a vu ce défaut. Correctif et banc dans le lot `pilote-contour` ; mesures avec lui, n = 30 :
+
+| Contour | Calcul sur le fil principal, p50 / p95 | Par le Worker, aller-retour | Fil principal occupé par la copie |
+|---|---:|---:|---:|
+| P.118, 4 sommets | 0,02 / 0,14 ms | 0,10 / 0,57 ms | 0,02 / 0,05 ms |
+| 1 000 sommets, synthétique | 0,64 / 2,4 ms | 1,2 / 4,0 ms | 0,18 / 0,23 ms |
+| 20 000 sommets, synthétique | 9,1 / 25 ms | 15 / 26 ms | 2,4 / 3,6 ms |
+
+**Lecture** : aucun gain pour une parcelle, le calcul coûte moins que l'aller-retour. Même à 20 000 sommets, il tient presque
+toujours dans deux images. Le reste du critère P2 n'est pas mesuré ici : noyau exact dans CPT-057 ; jeux HCP de G23 non raccordés.
+
+## G5-017 · Journaux comparatifs de B7a
+Les quatre relevés cités par `B7A-PROTOCOLE-P118.md` et `B7A-ETAPE-3-REPETABILITE.md` sont dans ce dossier et leurs empreintes
+SHA-256 sont exactes (relues le 25.12.2026). Le document `B7B-B7C-PILOTE-P118` n'existe ni dans main ni dans les branches connues.
+
 ## Non évalué
 | Mesure | Raison |
 |---|---|
