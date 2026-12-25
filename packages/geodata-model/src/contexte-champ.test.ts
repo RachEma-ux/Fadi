@@ -16,6 +16,25 @@ describe("qualification du champ Studio 05", () => {
       expect(qualifierLecture(c,2,4,fin,4).valeurs).toBe(valeurs);
       expect(c.grille).not.toHaveProperty("values");
     });
+  it("une estimation datée (E1) s’anime ; un seul pas, ou un résultat dérivé, non", () => {
+    const estime = { ...couche, resultat: { ...couche.resultat, nature: "estimated" as const } };
+    expect(contexteChamp(estime)).toMatchObject({ niveau: "E1", animation: true });
+    expect(contexteChamp({ ...estime, pas: estime.pas.slice(0, 1) }).animation).toBe(false);
+  });
+  it("un cumul par période se lit à ses instants exacts, jamais entre deux", () => {
+    const [p1, p2] = [{ debut: "2024-01-01", fin: "2024-01-01" }, { debut: "2024-01-02", fin: "2024-01-02" }];
+    const c = { ...couche, pas: [{ instant: debut, grille, periode: p1 }, { instant: fin, grille, periode: p2 }] };
+    expect(validerCoucheChamp(c)).toEqual([]);
+    const contexte = contexteChamp(c), milieu = "2024-01-01T12:00:00Z";
+    expect(contexte.parPeriode).toBe(true);
+    expect(qualifierLecture(contexte, 0, 0, milieu, 4).periode).toBe(false);
+    expect(qualifierLecture(contexte, 0, 0, fin, 4).periode).toBe(true);
+    expect(echantillonnerCoucheScalaire(c, 2, 0, milieu)).toBeNull();
+    expect(echantillonnerCoucheScalaire(c, 2, 0, fin)).toBe(2);
+    expect(echantillonnerCoucheScalaire(couche, 2, 0, milieu)).toBe(2);
+    expect(validerCoucheChamp({ ...c, pas: [{ instant: debut, grille, periode: p2 }] })).toEqual(["instant"]);
+    expect(validerCoucheChamp({ ...c, pas: [{ instant: debut, grille, periode: { debut: "2024-01-01", fin: "2024-02-30" } }] })).toEqual(["instant"]);
+  });
   it("projette les métadonnées et l’emprise d’un champ vectoriel", () => {
     const c = contexteChamp({
       ...couche, sorte: "vectoriel", cadre: "east_north", unite: "m/s",
@@ -25,6 +44,8 @@ describe("qualification du champ Studio 05", () => {
     expect(c).toEqual({
       id: "c", revision: "r", niveau: "E3", crs: "local", unite: "m/s",
       methode: "m", rapportQualite: "q", sources: [{ datasetId: "d", versionId: "v" }],
+      nature: "observed", grandeur: null, parPeriode: false,
+      legende: { unite: "m/s", min: 0, max: Math.hypot(2, 2), sousMin: false, surMax: false, pas: 2 },
       instants: [debut, fin], animation: true, grille: { x0: 0, y0: 0, dx: 2, dy: 4, xmax: 2, ymax: 4 },
     });
   });

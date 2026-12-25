@@ -2528,6 +2528,53 @@ check("Guide Source anglais : le téléchargement reprend le document livré en 
 await en.keyboard.press("Escape");
 check("Guide Source anglais sur téléphone : retour du focus", await boutonGuideEn.evaluate((b) => b === document.activeElement));
 
+// E57 : champs réels lus depuis leur version publiée (pluie mensuelle CHIRPS, vent Global Wind Atlas), par la chaîne de livraison.
+{
+  for (const fiche of ["chirps-mar-precipitations-mensuelles-2025", "gwa-mar-vent-100m"]) npmApi("geodata:import-reference", ["--fiche", fiche, "--livraison"]);
+  const bilan = npmApi("geodata:import-reference", ["--archiver"]).split("\n").find((l) => l.startsWith("Champs (SU-6b)")) ?? "";
+  check("E57 · la chaîne charge les champs dont la source a une version publiée", /couches 2 chargée\(s\)|2 inchangée\(s\)|3 inchangée\(s\)/.test(bilan), bilan);
+  const p = await en.context().newPage();
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto(`${BASE}/geodata?lat=31.5&lon=-7&z=5`);
+  await p.locator("[data-gd-moteur]").waitFor({ timeout: 40_000 });
+  const basculer = async () => { await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press("Alt+f"); };
+  const ouvrir = async (id) => { await basculer(); await p.locator(`[data-gd-champ="${id}"]`).click({ timeout: 15_000 }); await p.locator(`[data-gd-champ-ouvert="${id}"]`).waitFor({ timeout: 20_000 }); };
+  await ouvrir("pluie-mensuelle-2025");
+  check("E57 · la grandeur, le mois et la mention se lisent en anglais", /Monthly precipitation total/.test(await p.locator("[data-gd-champ-ouvert]").innerText()) && (await p.locator("[data-gd-champ-instant] option").first().textContent()) === "January 2025");
+  await basculer();
+  const carte = p.locator("[data-gd-champ-sur-carte]");
+  await carte.waitFor();
+  check("E57 · volet fermé, le champ reste sur la carte ; au téléphone sa légende tient en une ligne, mois et mention visibles",
+    (await p.locator("[data-gd-champ-deplier]").count()) === 1 && /January 2025\s*estimate \(E1\)/.test(await carte.innerText()) && (await carte.boundingBox()).height < 60
+    && (await p.locator("[data-gd-moteur]").getAttribute("data-gd-champ-carte")) === "valeurs");
+  await p.locator("[data-gd-champ-deplier]").click();
+  const bornes = () => p.locator("[data-gd-champ-legende]").innerText();
+  const [avant, mois] = [await bornes(), p.locator("[data-gd-champ-periode]")];
+  await p.waitForTimeout(1300);
+  check("E57 · la lecture ne démarre jamais seule", (await mois.innerText()) === "January 2025");
+  await p.locator("[data-gd-champ-animation]").click();
+  await p.waitForFunction(() => document.querySelector("[data-gd-champ-periode]")?.textContent !== "January 2025", null, { timeout: 10_000 });
+  check("E57 · animation : la mention reste, l'échelle ne change pas", (await bornes()) === avant && (await carte.locator("[data-gd-champ-mention]").innerText()) === "estimate (E1)");
+  await p.evaluate(() => { Object.defineProperty(document, "hidden", { value: true, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+  check("E57 · page cachée : la lecture s'arrête", (await p.locator("[data-gd-champ-animation]").getAttribute("aria-pressed")) === "false");
+  await p.evaluate(() => { delete document.hidden; });
+  const boite = await p.locator("[data-gd-moteur]").boundingBox();
+  const toucher = (x, y) => p.mouse.click(boite.x + boite.width * x, boite.y + boite.height * y);
+  await toucher(0.5, 0.4);
+  await p.locator("[data-gd-champ-point-touche='valeur']").waitFor({ timeout: 5000 }).catch(() => undefined);
+  check("E57 · toucher la carte lit la valeur du champ", /At the touched point: [\d.]+ mm/.test(await carte.innerText()), await carte.innerText());
+  await toucher(0.1, 0.35);
+  check("E57 · hors couverture : « not evaluated », jamais zéro", (await p.locator("[data-gd-champ-point-touche='non-evalue']").count()) === 1);
+  await ouvrir("vent-moyen-100m");
+  check("E57 · une seule moyenne : rien à animer", (await p.locator("[data-gd-champ-un-instant]").count()) === 1 && (await p.locator("[data-gd-champ-animation]").count()) === 0);
+  await basculer();
+  await p.locator("[data-gd-champ-deplier]").click();
+  await p.locator("[data-gd-champ-retirer]").click();
+  check("E57 · le champ se retire de la carte", (await carte.count()) === 0 && !(await p.locator("[data-gd-moteur]").getAttribute("data-gd-champ-carte")));
+  await p.close();
+}
+
 check("aucun appel à l'API d'un projet depuis GeoData", appelsProjet.length === 0, appelsProjet.slice(0, 3).join(", "));
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));
 await navigateur.close();

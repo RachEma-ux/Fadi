@@ -1,6 +1,55 @@
 {
   "schema": "fadi.geodata.champs/1",
-  "version": "1",
+  "version": "2",
   "couches": [],
+  "couchesDeVersion": [
+    {
+      "id": "pluie-annuelle-2024",
+      "grandeur": "Cumul annuel de précipitations",
+      "sourceCle": "chirps-mar-precipitations-2024",
+      "nature": "estimated",
+      "unite": "mm",
+      "agregation": 5,
+      "decimales": 1,
+      "pas": [
+        { "bande": 1, "debut": "2024-01-01", "fin": "2024-12-31" }
+      ]
+    },
+    {
+      "id": "pluie-mensuelle-2025",
+      "grandeur": "Cumul mensuel de précipitations",
+      "sourceCle": "chirps-mar-precipitations-mensuelles-2025",
+      "nature": "estimated",
+      "unite": "mm",
+      "agregation": 1,
+      "decimales": 1,
+      "pas": [
+        { "bande": 2, "debut": "2025-01-01", "fin": "2025-01-31" },
+        { "bande": 3, "debut": "2025-02-01", "fin": "2025-02-28" },
+        { "bande": 4, "debut": "2025-03-01", "fin": "2025-03-31" },
+        { "bande": 5, "debut": "2025-04-01", "fin": "2025-04-30" },
+        { "bande": 6, "debut": "2025-05-01", "fin": "2025-05-31" },
+        { "bande": 7, "debut": "2025-06-01", "fin": "2025-06-30" },
+        { "bande": 8, "debut": "2025-07-01", "fin": "2025-07-31" },
+        { "bande": 9, "debut": "2025-08-01", "fin": "2025-08-31" },
+        { "bande": 10, "debut": "2025-09-01", "fin": "2025-09-30" },
+        { "bande": 11, "debut": "2025-10-01", "fin": "2025-10-31" },
+        { "bande": 12, "debut": "2025-11-01", "fin": "2025-11-30" },
+        { "bande": 13, "debut": "2025-12-01", "fin": "2025-12-31" }
+      ]
+    },
+    {
+      "id": "vent-moyen-100m",
+      "grandeur": "Vitesse moyenne du vent à 100 m",
+      "sourceCle": "gwa-mar-vent-100m",
+      "nature": "modelled",
+      "unite": "m/s",
+      "agregation": 5,
+      "decimales": 2,
+      "pas": [
+        { "bande": 1, "debut": "2008-01-01", "fin": "2017-12-31" }
+      ]
+    }
+  ],
   "recits": []
 }

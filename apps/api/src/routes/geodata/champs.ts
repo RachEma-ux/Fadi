@@ -10,22 +10,29 @@
  */
 import { Router } from "express";
 import {
-  capacitesRendu, contexteChamp, echantillonnerCoucheScalaire, echantillonnerCoucheVectorielle, evaluerRecit,
+  animationSerie, capacitesRendu, contexteChamp, legendeChamp, echantillonnerCoucheScalaire, echantillonnerCoucheVectorielle, evaluerRecit,
   type CoucheChamp, type NiveauScientifique, type RecitAnalytique,
 } from "@parcours/geodata-model";
 import { erreur, introuvable, requete } from "../../lib/geodata/acces.js";
 import { nombreDemande } from "../../lib/geodata/nombre-demande.js";
 import { pool } from "../../db/client.js";
+import { originesVersions, type OrigineChamp } from "../../lib/geodata/champs-version.js";
 import { ID_CHAMP, motifsQualification, versionsCitees } from "../../lib/geodata/champs.js";
 
 export const champsRouter = Router();
 
-interface LigneChamp { id: string; revision: string; sorte: string; unite: string; crs: string; niveau: NiveauScientifique; instants: string[]; charge_le: string; retire_le: string | null }
+interface LigneChamp { grandeur?: string | null; id: string; revision: string; sorte: string; unite: string; crs: string; niveau: NiveauScientifique; instants: string[]; charge_le: string; retire_le: string | null }
 
-const resume = (l: LigneChamp) => ({
-  id: l.id, revision: l.revision, sorte: l.sorte, unite: l.unite, crs: l.crs, niveau: l.niveau,
-  capacites: capacitesRendu(l.niveau), instants: l.instants, chargeLe: l.charge_le, courante: l.retire_le === null,
+type Resultat = CoucheChamp["resultat"];
+/** `origines` : ce que dit chaque version citée, dans l'ordre des entrées du résultat (E57). */
+const resume = (l: LigneChamp, resultat: Resultat, origines: ReadonlyMap<string, OrigineChamp>) => ({
+  id: l.id, revision: l.revision, sorte: l.sorte, unite: l.unite, crs: l.crs, niveau: l.niveau, nature: resultat.nature,
+  capacites: capacitesRendu(l.niveau), animation: animationSerie(l.niveau, resultat.nature, l.instants.length),
+  instants: l.instants, chargeLe: l.charge_le, courante: l.retire_le === null,
+  grandeur: l.grandeur ?? null,
+  origines: resultat.inputs.flatMap((e) => origines.get(e.versionId) ?? []),
 });
+const originesDe = (resultats: readonly Resultat[]) => originesVersions(pool, resultats.flatMap((r) => r.inputs.map((e) => e.versionId)));
 
 /** Couche telle que servie : sans valeurs quand le niveau ne les permet pas (E0), preuve toujours jointe. */
 function servie(c: CoucheChamp, niveau: NiveauScientifique) {
@@ -36,7 +43,7 @@ function servie(c: CoucheChamp, niveau: NiveauScientifique) {
     // La valeur d'un résultat E0 n'est pas servie non plus ; sa provenance (entrées, méthode, rapport) reste jointe.
     resultat: valeurs ? c.resultat : { ...c.resultat, value: null },
     pas: c.pas.map((p) => ("grille" in p
-      ? { instant: p.instant, grille: valeurs ? p.grille : sansValeurs(p.grille) }
+      ? { instant: p.instant, ...(p.periode ? { periode: p.periode } : {}), grille: valeurs ? p.grille : sansValeurs(p.grille) }
       : { instant: p.instant, u: valeurs ? p.u : sansValeurs(p.u), v: valeurs ? p.v : sansValeurs(p.v) })),
   };
 }
@@ -44,8 +51,8 @@ function servie(c: CoucheChamp, niveau: NiveauScientifique) {
 async function lireCouche(id: string, revision: string | undefined) {
   const r = await requete<LigneChamp & { couche: CoucheChamp }>(
     revision === undefined
-      ? "SELECT id, revision, sorte, unite, crs, niveau, instants, charge_le, retire_le, couche FROM geodata_champs WHERE id = $1 AND retire_le IS NULL"
-      : "SELECT id, revision, sorte, unite, crs, niveau, instants, charge_le, retire_le, couche FROM geodata_champs WHERE id = $1 AND revision = $2",
+      ? "SELECT id, revision, sorte, unite, crs, niveau, instants, charge_le, retire_le, couche, couche->>'grandeur' AS grandeur FROM geodata_champs WHERE id = $1 AND retire_le IS NULL"
+      : "SELECT id, revision, sorte, unite, crs, niveau, instants, charge_le, retire_le, couche, couche->>'grandeur' AS grandeur FROM geodata_champs WHERE id = $1 AND revision = $2",
     revision === undefined ? [id] : [id, revision]);
   return r[0] ?? null;
 }
@@ -60,9 +67,11 @@ async function nonQualifiee(c: CoucheChamp): Promise<string[]> {
 /** Couches courantes encore qualifiées (résumé, sans grilles). */
 champsRouter.get("/champs", async (_req, res) => {
   const lignes = await requete<LigneChamp & { resultat: CoucheChamp["resultat"] }>(
-    "SELECT id, revision, sorte, unite, crs, niveau, instants, charge_le, retire_le, couche->'resultat' AS resultat FROM geodata_champs WHERE retire_le IS NULL ORDER BY id");
+    "SELECT id, revision, sorte, unite, crs, niveau, instants, charge_le, retire_le, couche->'resultat' AS resultat, couche->>'grandeur' AS grandeur FROM geodata_champs WHERE retire_le IS NULL ORDER BY id");
   const versions = await versionsCitees(pool, lignes);
-  res.json({ champs: lignes.filter((l) => !motifsQualification(l, versions).length).map(resume) });
+  const servies = lignes.filter((l) => !motifsQualification(l, versions).length);
+  const origines = await originesDe(servies.map((l) => l.resultat));
+  res.json({ champs: servies.map((l) => resume(l, l.resultat, origines)) });
 });
 
 const nonServie = (res: Parameters<typeof introuvable>[0], motifs: string[]) =>
@@ -79,8 +88,10 @@ champsRouter.get("/champs/:id", async (req, res) => {
   if (!l) return introuvable(res);
   const motifs = await nonQualifiee(l.couche);
   if (motifs.length) return nonServie(res, motifs);
-  if (vueContexte) return res.json(contexteChamp(l.couche));
-  res.json({ ...resume(l), couche: servie(l.couche, l.niveau) });
+  const origines = await originesDe([l.couche.resultat]);
+  const base = resume(l, l.couche.resultat, origines);
+  if (vueContexte) return res.json({ ...contexteChamp(l.couche), origines: base.origines });
+  res.json({ ...base, legende: legendeChamp(l.couche), couche: servie(l.couche, l.niveau) });
 });
 
 /** Valeur en un point (repère de la couche) et un instant ; `valeur: null` = non évaluée (jamais zéro). */

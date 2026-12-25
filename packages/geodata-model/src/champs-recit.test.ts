@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ResultatAnalytique } from "./analytique-environnement.js";
 import {
-  capacitesRendu, echantillonnerCoucheScalaire, echantillonnerCoucheVectorielle, evaluerRecit, niveauMinimal, niveauScientifique,
+  animationSerie, capacitesRendu, echantillonnerCoucheScalaire, echantillonnerCoucheVectorielle, evaluerRecit, niveauMinimal, niveauScientifique,
   validerCoucheChamp, type CoucheChampScalaire, type CoucheChampVectoriel, type RecitAnalytique,
 } from "./champs-recit.js";
 
@@ -37,6 +37,15 @@ describe("SU-6 — niveau scientifique E0–E3", () => {
     expect(niveauMinimal([])).toBe("E0");
     expect(capacitesRendu("E0")).toEqual({ valeurs: false, legendeChiffree: false, animation: false, mention: "illustratif" });
     expect(capacitesRendu("E1").animation).toBe(false);
+    // E57 : la règle des séries, à côté de la première. Seule une ESTIMATION datée s'ajoute ; ni dérivé, ni scénario, ni pas unique.
+    expect(animationSerie("E1", "estimated", 12)).toBe(true);
+    expect(animationSerie("E1", "estimated", 1)).toBe(false);
+    expect(animationSerie("E1", "derived", 12)).toBe(false);
+    expect(animationSerie("E0", "estimated", 12)).toBe(false);
+    expect(animationSerie("E0", "scenario", 12)).toBe(false);
+    expect(animationSerie("E2", "modelled", 2)).toBe(true);
+    expect(animationSerie("E2", "modelled", 1)).toBe(false);
+    expect(animationSerie("E3", "observed", 2)).toBe(true);
     expect(capacitesRendu("E2").animation).toBe(true);
   });
 });

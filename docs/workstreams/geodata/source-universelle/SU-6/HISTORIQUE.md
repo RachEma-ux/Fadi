@@ -57,3 +57,15 @@
     carte » applique la vue de présentation (temporaire) et ouvre la couche citée à l'instant de l'étape.
 - Contrôles : `champs-ops.test.ts` (9), raccourcis (Alt+F, 22 lettres), règle d'or du bouton ; recette `geodata.mjs`
   (Alt+F, état vide dit, fermeture sans couche, interface anglaise relevée).
+
+## 25 décembre 2026 — E57, premiers champs réels
+
+- `champs/champs.json` n'est plus vide : trois couches décrites (pluie annuelle 2024, pluie de chaque mois de 2025, vent
+  moyen à 100 m), sans aucune valeur dans le fichier ; méthode : `CHAMPS-DEPUIS-VERSION.md`.
+- Nouvelle fiche `chirps-mar-precipitations-mensuelles-2025` (CHIRPS v2.0, copie Digital Earth Africa, une bande par mois),
+  produite par `scripts/geodata/preparer_rasters.py`.
+- Décision du coordinateur (délégation du maître d'ouvrage) : une **estimation datée** (E1, une période par pas) peut
+  s'animer, sous conditions. La règle d'origine (« E1 : pas d'animation ») reste vraie pour toute autre couche E1. Essais :
+  `champs-recit.test.ts`, `contexte-champ.test.ts`.
+- Aucune interpolation dans le temps entre deux cumuls : hors d'une période, la valeur est « non évaluée ».
+- Les fichiers `champs/*.json` sont archivés avant tout champ : une couche pointe vers son fichier dès le premier import.

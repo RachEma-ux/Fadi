@@ -1,0 +1,48 @@
+{
+  "cle": "chirps-mar-precipitations-mensuelles-2025",
+  "titre": "Précipitations mensuelles 2025 au Maroc (CHIRPS)",
+  "description": "Douze cumuls mensuels 2025 de CHIRPS v2.0 (Climate Hazards Center, UC Santa Barbara), lus dans la copie publique de Digital Earth Africa, à leur maille d'origine de 0,05°.",
+  "producteur": "Climate Hazards Center, University of California Santa Barbara (CHIRPS v2.0)",
+  "theme": "climat",
+  "couverture": "Maroc (territoire de geoBoundaries gbOpen MAR ADM1)",
+  "version": {
+    "libelle": "CHIRPS v2.0 africa monthly 2025 (01 à 12, dernier fichier produit le 2026-01-15)",
+    "url": null,
+    "fichier": "donnees/chirps-mar-precipitations-mensuelles-2025.tif",
+    "empreinte": "1e9a94c4d4a807c6e1858372393535261b9cac6ab961ada7822a70fdf95f46d9",
+    "periode": "Année 2025, par mois",
+    "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "attribution": "CHIRPS v2.0 — Funk et al. (2015), Climate Hazards Center, UC Santa Barbara ; copie Digital Earth Africa",
+    "droits": {
+      "consultation": "autorise",
+      "stockage": "autorise",
+      "calcul": "autorise",
+      "tuiles": "autorise",
+      "commercial": "autorise",
+      "partage": "autorise",
+      "telechargement": "autorise",
+      "export": "autorise"
+    },
+    "precision": "Estimation satellite et stations à 0,05° (≈ 5,5 km), 325 × 305 mailles, sans rééchantillonnage ; maille retenue quand son centre est dans le territoire geoBoundaries MAR ADM1, sinon sans donnée",
+    "synthetique": false,
+    "conditions": "CC BY 4.0 : réutilisation libre, y compris commerciale, avec attribution de la source."
+  },
+  "couche": {
+    "titre": "Précipitations mensuelles 2025 au Maroc (CHIRPS)",
+    "description": "Cumul de précipitations 2025 (somme des douze mois)",
+    "niveau": null,
+    "champCode": "code",
+    "champNom": null,
+    "proprietesExposees": [],
+    "styleDefaut": {
+      "mode": "raster"
+    },
+    "raster": {
+      "unite": "mm",
+      "grandeur": "Cumul de précipitations 2025 (somme des douze mois)",
+      "palette": "precipitations"
+    }
+  },
+  "indicateurs": [],
+  "superficie": false
+}

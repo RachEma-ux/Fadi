@@ -4,7 +4,7 @@
  * couches servies par `/geodata/api/tuiles` (autorisées au serveur), fond neutre par défaut ; une valeur absente est grise
  * ET hachurée, jamais confondue avec zéro ; l'objet sélectionné a un contour épais (la couleur n'est pas le seul signe).
  */
-import { AttributionControl, Map as CarteMapLibre, Marker, Popup, ScaleControl, setWorkerUrl, type ExpressionSpecification, type FilterSpecification, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
+import { AttributionControl, Map as CarteMapLibre, Marker, Popup, ScaleControl, setWorkerUrl, type ExpressionSpecification, type FilterSpecification, type GeoJSONSource, type ImageSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection } from "geojson";
 import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -37,6 +37,15 @@ const CALQUE_BATI_3D = "gd-osm-bati-3d";
 const INCLINAISON_3D = 55;
 /** GEO-OSM : calques du contexte OpenStreetMap lu à l'emprise. */
 const CALQUES_OSM = ["gd-osm-mailles", "gd-osm-vegetation", "gd-osm-eau", "gd-osm-eau-cours", "gd-osm-eau-intermittente", "gd-osm-bati", "gd-osm-bati-trait", CALQUE_BATI_3D, "gd-osm-voirie-halo", "gd-osm-voirie", "gd-osm-voirie-non-evaluee", "gd-osm-blocs"] as const;
+/** Image des valeurs dessinée dans le navigateur (aucune tuile, aucun fournisseur) ; null sans contexte de dessin. */
+function imageEnPng(image: { largeur: number; hauteur: number; rgba: Uint8ClampedArray }): string | null {
+  const toile = document.createElement("canvas");
+  toile.width = image.largeur; toile.height = image.hauteur;
+  const ctx = toile.getContext("2d");
+  if (!ctx) return null;
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(image.rgba), image.largeur, image.hauteur), 0, 0);
+  return toile.toDataURL("image/png");
+}
 /** Site privé (SU-3) : surface, contour, point et périmètres ; masqués à l'export (jamais dans une image). */
 const CALQUES_CHAMP = ["gd-champ-image", "gd-champ-emprise"] as const;
 const CALQUES_SITE_PRIVE = ["gd-site-prive-surface", "gd-site-prive-contour", "gd-site-prive-point", "gd-site-prive-perimetres"] as const;
@@ -329,7 +338,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
         if (sourceARecreer(carte.getSource(id)?.type, true, sourcesRegroupees.get(id), false)) retirerRendus(id);
         if (!carte.getSource(id)) {
           carte.addSource(id, { type: "raster", tiles: [adresseRaster(k.coucheId)], tileSize: 256, minzoom: 0, maxzoom: 14 });
-          carte.addLayer({ id: `${id}-raster`, type: "raster", source: id, paint: { "raster-opacity": k.opacite, "raster-resampling": "nearest" } });
+          carte.addLayer({ id: `${id}-raster`, type: "raster", source: id, paint: { "raster-opacity": k.opacite, "raster-resampling": "nearest", "raster-fade-duration": 0 } });
         }
         carte.moveLayer(`${id}-raster`, "gd-zones-remplissage");
         carte.setLayoutProperty(`${id}-raster`, "visibility", k.visible ? "visible" : "none");
@@ -590,7 +599,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     sourceTerrain("gd-terrain-hauteur", h ? adresseTuilesHauteur(h.mnt, h.mns) : null, (adresse) => {
       carte.addSource("gd-terrain-hauteur", { type: "raster", tiles: [adresse], tileSize: 256, minzoom: h!.zoomMinimal, maxzoom: 22, attribution: h!.attribution });
       // Une classe de hauteur ne se mélange pas à sa voisine.
-      carte.addLayer({ id: "gd-terrain-hauteur", type: "raster", source: "gd-terrain-hauteur", paint: { "raster-opacity": h!.opacite, "raster-resampling": "nearest" } }, sousLesCouches());
+      carte.addLayer({ id: "gd-terrain-hauteur", type: "raster", source: "gd-terrain-hauteur", paint: { "raster-opacity": h!.opacite, "raster-resampling": "nearest", "raster-fade-duration": 0 } }, sousLesCouches());
     });
     if (h) carte.setPaintProperty("gd-terrain-hauteur", "raster-opacity", h.opacite);
     const eq = t?.courbes.visible ? t.courbes.equidistance : null;
@@ -920,20 +929,25 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     },
     afficherChamp(champ) {
       const f = () => {
+        // Même champ, autre pas (animation) : l'image est remplacée sur place, l'ancienne reste jusqu'à l'arrivée de la nouvelle.
+        const source = carte.getSource("gd-champ-image") as ImageSource | undefined;
+        const cle = champ ? JSON.stringify(champ.coins) : "";
+        if (champ?.image && source && conteneur.getAttribute("data-gd-champ-coins") === cle) {
+          const url = imageEnPng(champ.image);
+          if (url) { source.updateImage({ url }); return; }
+        }
+        conteneur.setAttribute("data-gd-champ-coins", cle);
         for (const id of CALQUES_CHAMP) if (carte.getLayer(id)) carte.removeLayer(id);
         for (const id of ["gd-champ-image", "gd-champ-emprise"]) if (carte.getSource(id)) carte.removeSource(id);
         conteneur.setAttribute("data-gd-champ-carte", champ ? (champ.image ? "valeurs" : "schema") : "");
         if (!champ || champ.coins.length !== 4) return;
         const coins = champ.coins.map((c) => [c[0], c[1]] as [number, number]) as [[number, number], [number, number], [number, number], [number, number]];
         if (champ.image) {
-          // Image des valeurs dessinée dans le navigateur (aucune tuile, aucun fournisseur) ; pixels nets, sans lissage.
-          const toile = document.createElement("canvas");
-          toile.width = champ.image.largeur; toile.height = champ.image.hauteur;
-          const ctx = toile.getContext("2d");
-          if (ctx) {
-            ctx.putImageData(new ImageData(new Uint8ClampedArray(champ.image.rgba), champ.image.largeur, champ.image.hauteur), 0, 0);
-            carte.addSource("gd-champ-image", { type: "image", url: toile.toDataURL("image/png"), coordinates: coins });
-            carte.addLayer({ id: CALQUES_CHAMP[0], type: "raster", source: "gd-champ-image", paint: { "raster-opacity": 0.85, "raster-resampling": "nearest" } });
+          // Pixels nets, sans lissage ; aucun fondu : deux périodes ne se mélangent jamais à l'écran.
+          const url = imageEnPng(champ.image);
+          if (url) {
+            carte.addSource("gd-champ-image", { type: "image", url, coordinates: coins });
+            carte.addLayer({ id: CALQUES_CHAMP[0], type: "raster", source: "gd-champ-image", paint: { "raster-opacity": 0.85, "raster-resampling": "nearest", "raster-fade-duration": 0 } });
           }
         }
         carte.addSource("gd-champ-emprise", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...coins, coins[0]]] } } });

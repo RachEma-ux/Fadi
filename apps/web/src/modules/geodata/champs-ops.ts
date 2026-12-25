@@ -2,12 +2,15 @@
  * Champs environnementaux et récits (SU-6c, #687) : logique pure du volet « Champs et récits ». Aucun React, aucun DOM.
  *
  * Le niveau scientifique décide de tout ce qui se montre (`capacitesRendu`) : E0 est un schéma (emprise seule, ni
- * valeur, ni légende chiffrée, ni animation) ; l'animation n'existe qu'en E2 / E3. Une valeur absente reste « non
- * évaluée », jamais zéro. La carte n'affiche une grille que si son repère est géographique (EPSG:4326 / CRS84) : aucune
+ * valeur, ni légende chiffrée, ni animation). L'animation suit la règle du modèle (`animationSerie`) : E2 / E3, et une
+ * estimation datée (E57) sans image intermédiaire et à échelle commune. Une valeur absente reste « non évaluée », jamais zéro. La carte n'affiche une grille que si son repère est géographique (EPSG:4326 / CRS84) : aucune
  * conversion implicite d'un repère projeté vers WGS 84 (repères tagués, jamais mélangés).
  */
-import { capacitesRendu, estPaletteOrigine, type EtapeRecit, type LangueNombres, type MotifRecit, type NiveauScientifique, type PaletteV1, type RecitAnalytique, type ReferenceRecit } from "@parcours/geodata-model";
-import type { ContenuRecit, EchantillonRecu, GrilleServie, PasServi, ResumeChampRecu } from "./client";
+import {
+  arrondiLecture, capacitesRendu, echantillonnerChamp, estPaletteOrigine, PALETTES_RASTER, type EtapeRecit, type LangueNombres, type LegendeChamp, type MotifRecit, type NiveauScientifique,
+  type PaletteRaster, type PaletteV1, type PeriodePas, type RecitAnalytique, type ReferenceRecit, type ResultatAnalytique,
+} from "@parcours/geodata-model";
+import type { ChampRecu, ContenuRecit, EchantillonRecu, GrilleServie, PasServi, ResumeChampRecu } from "./client";
 import { heureSuisse } from "./contexte-osm-ops";
 
 /** Libellés des niveaux (français source, traduits par le dictionnaire). */
@@ -17,10 +20,36 @@ export const LIBELLES_NIVEAU: Readonly<Record<NiveauScientifique, string>> = {
 /** Ce que chaque niveau permet, en une phrase. */
 export const PORTEE_NIVEAU: Readonly<Record<NiveauScientifique, string>> = {
   E0: "Schéma seulement : aucune valeur, aucune légende chiffrée, aucune animation.",
-  E1: "Valeurs et légende ; pas d'animation.",
+  E1: "Valeurs et légende ; animation d'une estimation datée seulement, sans image intermédiaire.",
   E2: "Valeurs, légende et animation (modèle).",
   E3: "Valeurs, légende et animation (observation ou source officielle).",
 };
+/** Nature du résultat, avec son niveau : la mention qui reste visible pendant une animation. */
+const MENTIONS: Readonly<Record<ResultatAnalytique["nature"], { niveau: NiveauScientifique; texte: string }>> = {
+  estimated: { niveau: "E1", texte: "estimation (E1)" }, derived: { niveau: "E1", texte: "résultat dérivé (E1)" },
+  modelled: { niveau: "E2", texte: "résultat de modèle (E2)" }, observed: { niveau: "E3", texte: "observation (E3)" },
+  official: { niveau: "E3", texte: "source officielle (E3)" }, scenario: { niveau: "E0", texte: "scénario illustratif (E0)" },
+};
+/** Mention d'un champ ; si la preuve ramène le niveau plus bas que la nature, c'est le niveau qui parle. */
+export const mentionChamp = (c: { niveau: NiveauScientifique; nature: ResultatAnalytique["nature"] }): string =>
+  MENTIONS[c.nature]?.niveau === c.niveau ? MENTIONS[c.nature].texte : LIBELLES_NIVEAU[c.niveau];
+
+const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"] as const;
+/**
+ * Période d'un pas telle qu'elle se lit : un mois entier (nom du mois, à traduire, et année), une ou plusieurs années
+ * entières, sinon les deux jours. Sans période, l'instant, en heure suisse.
+ */
+export function libellePeriode(p: { instant: string; periode?: PeriodePas }): { mois: string | null; texte: string } {
+  if (!p.periode) return { mois: null, texte: libelleInstant(p.instant) };
+  const [a1, m1, j1] = p.periode.debut.split("-").map(Number) as [number, number, number];
+  const [a2, m2, j2] = p.periode.fin.split("-").map(Number) as [number, number, number];
+  const finDeMois = j2 === new Date(Date.UTC(a2, m2, 0)).getUTCDate();
+  if (j1 === 1 && finDeMois && m1 === 1 && m2 === 12) return { mois: null, texte: a1 === a2 ? String(a1) : `${a1}–${a2}` };
+  if (j1 === 1 && finDeMois && a1 === a2 && m1 === m2) return { mois: MOIS[m1 - 1]!, texte: String(a1) };
+  const jour = (d: string) => d.split("-").reverse().join(".");
+  return { mois: null, texte: `${jour(p.periode.debut)} – ${jour(p.periode.fin)}` };
+}
+
 /** Motifs d'un récit, tels que lus par le maître d'ouvrage. */
 export const LIBELLES_MOTIF_RECIT: Readonly<Record<MotifRecit, string>> = {
   identite: "Identité du récit incomplète",
@@ -57,16 +86,6 @@ export function coinsGrille(g: Pick<GrilleServie, "x0" | "y0" | "dx" | "dy" | "w
   return [[g.x0, y1], [x1, y1], [x1, g.y0], [g.x0, g.y0]];
 }
 
-/** Bornes des valeurs présentes sur tous les pas (légende stable pendant l'animation) ; null s'il n'y en a aucune. */
-export function bornesValeurs(pas: readonly PasServi[]): { min: number; max: number } | null {
-  let min = Infinity, max = -Infinity;
-  for (const p of pas) {
-    const g = grilleDuPas(p);
-    g.values?.forEach((z, i) => { if (z !== null && Number.isFinite(z) && (!g.mask || g.mask[i] === true)) { if (z < min) min = z; if (z > max) max = z; } });
-  }
-  return min === Infinity ? null : { min, max };
-}
-
 /** Arrêts d'une rampe séquentielle, du clair au foncé. */
 type CouleurRvb = readonly [number, number, number];
 export type Rampe = readonly CouleurRvb[];
@@ -74,9 +93,9 @@ export type Rampe = readonly CouleurRvb[];
 export const RAMPE_NATIVE: Rampe = [[247, 244, 214], [94, 168, 160], [32, 64, 120]];
 const normaliser = (t: number): number => Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0));
 
-function interpolerNatif(t: number): CouleurRvb {
-  const u = normaliser(t) * (RAMPE_NATIVE.length - 1);
-  const i = Math.min(Math.floor(u), RAMPE_NATIVE.length - 2), f = u - i, a = RAMPE_NATIVE[i]!, b = RAMPE_NATIVE[i + 1]!;
+function interpolerSimple(rampe: Rampe, t: number): CouleurRvb {
+  const u = normaliser(t) * (rampe.length - 1);
+  const i = Math.min(Math.floor(u), rampe.length - 2), f = u - i, a = rampe[i]!, b = rampe[i + 1]!;
   return [0, 1, 2].map((k) => Math.round(a[k]! + (b[k]! - a[k]!) * f)) as unknown as CouleurRvb;
 }
 
@@ -89,10 +108,22 @@ const octetSrgb = (s: number): number => Math.round(255 * (s <= 0.0031308 ? 12.9
 /** Clarté relative (WCAG) d'une couleur sRGB. */
 const clarte = ([r, v, b]: CouleurRvb): number => 0.2126 * srgbLineaire(r) + 0.7152 * srgbLineaire(v) + 0.0722 * srgbLineaire(b);
 
-/** Échantillons 8 bits partagés par la carte et la légende, aux arrêts exacts de la palette. Null pour la rampe native. */
+/** Palette de la version (fiche de la source) ; sans palette déclarée, celle des couches raster par défaut. */
+export const paletteChamp = (c: Pick<ChampRecu, "origines">): PaletteRaster => {
+  const p = c.origines[0]?.palette;
+  return p && p in PALETTES_RASTER ? (p as PaletteRaster) : "viridis";
+};
+const octets = (hexa: string): CouleurRvb => [1, 3, 5].map((i) => Number.parseInt(hexa.slice(i, i + 2), 16)) as unknown as CouleurRvb;
+const RAMPES_SOURCES = Object.fromEntries(Object.entries(PALETTES_RASTER).map(([k, v]) => [k, v.map(octets)])) as unknown as Readonly<Record<PaletteRaster, Rampe>>;
+/** Couleurs de la fiche de la source : les mêmes que dans Studio 05 et que les couches raster (`couleurPixel`, `degradeCss`). */
+export const rampeSource = (c: Pick<ChampRecu, "origines">): Rampe => RAMPES_SOURCES[paletteChamp(c)];
+const memeRampe = (a: Rampe, b: Rampe) => a.length === b.length && a.every((c, i) => c.every((v, k) => v === b[i]![k]));
+/** Rampe de l'interface ou d'une source : mélange simple entre arrêts, comme `couleurPixel`. Le Worker reçoit une copie : l'identité ne suffit pas. */
+const melangeSimple = (rampe: Rampe) => memeRampe(rampe, RAMPE_NATIVE) || Object.values(RAMPES_SOURCES).some((s) => memeRampe(rampe, s));
+
+/** Échantillons 8 bits partagés par la carte et la légende, aux arrêts exacts de la palette. Null pour un mélange simple. */
 function echantillonsRampe(rampe: Rampe): Rampe | null {
-  // Le Worker reçoit une copie de la rampe et ne peut pas tester l'identité de l'objet.
-  if (rampe.length === RAMPE_NATIVE.length && rampe.every((c, i) => c.every((v, k) => v === RAMPE_NATIVE[i]![k]))) return null;
+  if (melangeSimple(rampe)) return null;
   const couleurs: CouleurRvb[] = [];
   const pasParSegment = Math.floor(255 / (rampe.length - 1));
   for (let i = 0; i < rampe.length - 1; i++) {
@@ -119,7 +150,7 @@ function echantillonsRampe(rampe: Rampe): Rampe | null {
 
 function lectureRampe(rampe: Rampe): (t: number) => CouleurRvb {
   const couleurs = echantillonsRampe(rampe);
-  return couleurs ? (t) => couleurs[Math.round(normaliser(t) * (couleurs.length - 1))]! : interpolerNatif;
+  return couleurs ? (t) => couleurs[Math.round(normaliser(t) * (couleurs.length - 1))]! : (t) => interpolerSimple(rampe, t);
 }
 
 export function couleurRampe(t: number, rampe: Rampe = RAMPE_NATIVE): CouleurRvb {
@@ -129,22 +160,23 @@ export function couleurRampe(t: number, rampe: Rampe = RAMPE_NATIVE): CouleurRvb
 export type RampeChamp = { readonly rampe: Rampe; readonly origine: "native" | "colorgram" | "trop-proche" };
 /**
  * GWS-520 : rampe d'un champ, tirée de la palette Colorgram **appliquée** à la carte. Ses couleurs sont rangées du clair au
- * foncé, pour qu'une valeur plus forte soit toujours plus foncée. Palette d'origine : rampe native. Couleurs trop proches
- * (contraste de moins de 3:1 entre la plus claire et la plus foncée) : rampe native aussi, et le volet le dit.
+ * foncé, pour qu'une valeur plus forte soit toujours plus foncée. Palette d'origine : couleurs natives du champ (`native`, celles
+ * de sa source). Couleurs trop proches (contraste de moins de 3:1 entre la plus claire et la plus foncée) : natives aussi, et le
+ * volet le dit.
  */
-export function rampeDuChamp(applique: PaletteV1 | null): RampeChamp {
-  if (!applique || estPaletteOrigine(applique)) return { rampe: RAMPE_NATIVE, origine: "native" };
+export function rampeDuChamp(applique: PaletteV1 | null, native: Rampe = RAMPE_NATIVE): RampeChamp {
+  if (!applique || estPaletteOrigine(applique)) return { rampe: native, origine: "native" };
   const uniques = [...new Set(applique.colors.map((c) => c.hex.toUpperCase()))];
   const rampe = uniques.map((h) => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as unknown as readonly [number, number, number])
     .sort((a, b) => clarte(b) - clarte(a));
-  if ((clarte(rampe[0]!) + 0.05) / (clarte(rampe[rampe.length - 1]!) + 0.05) < 3) return { rampe: RAMPE_NATIVE, origine: "trop-proche" };
+  if ((clarte(rampe[0]!) + 0.05) / (clarte(rampe[rampe.length - 1]!) + 0.05) < 3) return { rampe: native, origine: "trop-proche" };
   return { rampe, origine: "colorgram" };
 }
 /** Fond de la légende : la même couleur 8 bits que la carte à chaque position normalisée. */
 export function fondRampe(rampe: Rampe): string {
   const rgb = (c: CouleurRvb): string => `rgb(${c.join(" ")})`;
   const couleurs = echantillonsRampe(rampe);
-  if (!couleurs) return `linear-gradient(90deg,${RAMPE_NATIVE.map(rgb).join(",")})`;
+  if (!couleurs) return `linear-gradient(90deg,${rampe.map(rgb).join(",")})`;
   const dernier = couleurs.length - 1;
   const arrets = couleurs.map((c, i) => {
     const debut = Math.max(0, i - 0.5) * 100 / dernier;
@@ -184,7 +216,7 @@ function colorierGrille(g: Pick<GrilleServie, "width" | "height" | "y0" | "dy">,
       if (!Number.isFinite(z)) continue;
       const [r, v, b] = couleur(etendue > 0 ? (z - bornes.min) / etendue : 0.5);
       const o = (ligne * largeur + c) * 4;
-      rgba[o] = r; rgba[o + 1] = v; rgba[o + 2] = b; rgba[o + 3] = 200;
+      rgba[o] = r; rgba[o + 1] = v; rgba[o + 2] = b; rgba[o + 3] = 255;
     }
   }
   return { largeur, hauteur, rgba };
@@ -226,31 +258,43 @@ export function copieTransferable(g: GrilleTypee): { grille: GrilleTypee; tampon
 
 /** Ce que la carte montre d'une couche à un pas : rien hors repère géographique, l'emprise seule en E0. */
 export type AffichageChamp = { coins: NonNullable<ReturnType<typeof coinsGrille>>; image: ReturnType<typeof imageGrille> };
-export function affichageChamp(c: { niveau: NiveauScientifique; crs: string; pas: readonly PasServi[] }, indexPas: number, rampe: Rampe = RAMPE_NATIVE): AffichageChamp | null {
-  const plan = planAffichageChamp(c, indexPas, bornesValeurs(c.pas));
+export function affichageChamp(c: { niveau: NiveauScientifique; crs: string; legende: Pick<LegendeChamp, "min" | "max"> | null; pas: readonly PasServi[] }, indexPas: number, rampe: Rampe = RAMPE_NATIVE): AffichageChamp | null {
+  const plan = planAffichageChamp(c, indexPas);
   if (!plan) return null;
   return { coins: plan.coins, image: plan.bornes ? imageGrille(grilleDuPas(plan.pas), plan.bornes, rampe) : null };
 }
 
 /**
- * Compute Engine, lot B8.1 : ce que la carte montre d'une couche à un pas, sans colorier la grille. `bornes` (calculées une
- * fois par couche) est rendu seulement si le niveau permet des valeurs ; l'image se calcule alors hors du fil principal.
+ * Compute Engine, lot B8.1 : ce que la carte montre d'une couche à un pas, sans colorier la grille. Les bornes sont celles de la
+ * légende servie (une seule échelle pour tous les pas, la même que Studio 05) ; rendues seulement si le niveau permet des
+ * valeurs, l'image se calcule alors hors du fil principal.
  */
 export function planAffichageChamp(
-  c: { niveau: NiveauScientifique; crs: string; pas: readonly PasServi[] }, indexPas: number, bornesCouche: { min: number; max: number } | null,
+  c: { niveau: NiveauScientifique; crs: string; legende: Pick<LegendeChamp, "min" | "max"> | null; pas: readonly PasServi[] }, indexPas: number,
 ): { coins: AffichageChamp["coins"]; pas: PasServi; bornes: { min: number; max: number } | null } | null {
   const p = c.pas[indexPas];
   if (!p || !projetableSurCarte(c.crs)) return null;
   const coins = coinsGrille("grille" in p ? p.grille : p.u);
   if (!coins) return null;
-  return { coins, pas: p, bornes: capacitesRendu(c.niveau).valeurs ? bornesCouche : null };
+  return { coins, pas: p, bornes: c.legende && capacitesRendu(c.niveau).valeurs ? { min: c.legende.min, max: c.legende.max } : null };
 }
 
-/** Animation permise : niveau E2 / E3 et au moins deux pas. */
-export const animationPermise = (niveau: NiveauScientifique, nombrePas: number): boolean => capacitesRendu(niveau).animation && nombrePas > 1;
+/** Valeur du pas montré au point touché, lue dans la grille reçue ; null : non évaluée (hors couverture ou lacune). */
+export function valeurAuPointTouche(p: PasServi, x: number, y: number): number | null {
+  const g = grilleDuPas(p);
+  return g.values === null ? null : echantillonnerChamp({ ...g, values: g.values }, x, y);
+}
+
+/** Bornes écrites sous le dégradé : « ≤ » ou « ≥ » quand des valeurs les dépassent (même couleur que la borne). */
+export const bornesLegende = (l: LegendeChamp): { min: string; max: string } =>
+  ({ min: `${l.sousMin ? "≤ " : ""}${nombreLu(l.min)}`, max: `${l.surMax ? "≥ " : ""}${nombreLu(l.max)}` });
 
 /** Nombre affiché en français (virgule décimale, quatre chiffres significatifs au plus sous 1000), ou anglais sous `translate="no"`. */
 export const nombreAffiche = (x: number, langue: LangueNombres = "fr"): string => (Math.abs(x) >= 1000 || Number.isInteger(x) ? String(Math.round(x * 100) / 100) : x.toPrecision(4).replace(/\.?0+$/, "")).replace(".", langue === "en" ? "." : ",");
+/** Valeur ou borne d'un champ, à l'arrondi commun avec Studio 05 (`arrondiLecture`). */
+export const nombreLu = (x: number): string => nombreAffiche(arrondiLecture(x));
+/** Ce que le champ mesure : la couche, sinon la version citée, sinon l'identifiant. */
+export const grandeurChamp = (c: Pick<ChampRecu, "id" | "grandeur" | "origines">): string => c.grandeur ?? c.origines[0]?.grandeur ?? c.id;
 const nombre = (x: number) => nombreAffiche(x);
 /** Valeur lue en un point, ou la raison de son absence (jamais « 0 »). */
 export function libelleEchantillon(e: Pick<EchantillonRecu, "valeur" | "unite" | "motif">): string {

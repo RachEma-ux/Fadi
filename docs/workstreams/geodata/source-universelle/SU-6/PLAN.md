@@ -11,7 +11,7 @@
 | Niveau | Condition (déduite, jamais déclarée) | Rendu permis |
 | --- | --- | --- |
 | E0 illustratif | preuve incomplète, nature `scenario`, référence inconnue ou périmée | schéma seulement : ni valeur, ni légende chiffrée, ni animation |
-| E1 indicatif | preuve complète, nature `estimated` ou `derived` | valeurs et légende, pas d'animation |
+| E1 indicatif | preuve complète, nature `estimated` ou `derived` | valeurs et légende ; animation seulement pour une estimation dont chaque pas a sa période (décision du 25 décembre 2026, `CHAMPS-DEPUIS-VERSION.md`) |
 | E2 modélisé | preuve complète, nature `modelled` | valeurs, légende, animation |
 | E3 observé | preuve complète, nature `observed` ou `official` | valeurs, légende, animation |
 

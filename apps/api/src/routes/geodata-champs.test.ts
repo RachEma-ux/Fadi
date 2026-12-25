@@ -3,7 +3,8 @@
  * citées publiées et qualifiées, révision immuable, retrait sans effacement, lecture sans valeur au niveau E0,
  * échantillonnage sans extrapolation ni zéro, récit évalué contre les révisions courantes ; récits enregistrés par compte.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../app.js";
@@ -100,6 +101,56 @@ describe("SU-6b — chargement des champs", () => {
   });
 });
 
+describe("E57 — champ lu depuis la version publiée d'une source", () => {
+  const octets = readFileSync(new URL("../../../../docs/geodata/sources/donnees/chirps-mar-precipitations-mensuelles-2025.tif", import.meta.url));
+  const empreinte = createHash("sha256").update(octets).digest("hex");
+  const cle = `essai-pluie-${SUFFIXE}`, chemin = `donnees/${cle}.tif`;
+  const pas = [1, 2, 3].map((m) => ({ bande: m + 1, debut: `2025-0${m}-01`, fin: `2025-0${m}-${m === 2 ? 28 : 31}` }));
+  const fichier = (o: object = {}) => ({ chemin: "champs/essai.json", json: { ...fichierChamps([]), couchesDeVersion: [
+    { id: "pluie", sourceCle: cle, nature: "estimated", grandeur: "Cumul mensuel", unite: "mm", agregation: 1, decimales: 1, pas, ...o }] } });
+  const archiver = () => pool.query("INSERT INTO geodata_fichiers (chemin, role, source_cle, type_media, taille, empreinte, contenu) VALUES ($1, 'donnees', $2, 'image/tiff', $3, $4, $5) ON CONFLICT (chemin) DO NOTHING", [chemin, cle, octets.length, empreinte, octets]);
+  const V_PLUIE = `gdver_pluie_${SUFFIXE}`;
+  const preparer = () => pool.query("INSERT INTO geodata_versions (id, source_id, libelle, empreinte, periode, licence, attribution, droits, crs_source, etat) VALUES ($1, $2, 'V', $3, 'Année 2025, par mois', 'CC BY 4.0', 'Crédit', $4, 'EPSG:4326', 'preparation') ON CONFLICT (id) DO NOTHING", [V_PLUIE, cle, empreinte, JSON.stringify(DROITS)]);
+  const publier = async () => { await preparer(); await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = now() WHERE id = $1 AND etat = 'preparation'", [V_PLUIE]); };
+  beforeEach(async () => {
+    await pool.query("DELETE FROM geodata_fichiers WHERE chemin = $1", [chemin]);
+    await pool.query("INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture) VALUES ($1, $1, 'Pluie', 'Producteur', 'climat', 'Essai') ON CONFLICT (id) DO NOTHING", [cle]);
+  });
+  afterAll(async () => { await pool.query("DELETE FROM geodata_fichiers WHERE chemin = $1", [chemin]); });
+
+  it("sans version publiée, puis sans fichier archivé : refusé et dit ; ensuite chargé, idempotent, série animable d'une estimation", async () => {
+    await preparer();
+    expect((await charger(fichier())).couches.refusees[0]!.motifs.join()).toContain("aucune version publiée");
+    await publier();
+    expect((await charger(fichier())).couches.refusees[0]!.motifs.join()).toContain("pas archivé");
+    await archiver();
+    expect((await charger(fichier())).couches).toMatchObject({ chargees: 1, refusees: [] });
+    expect((await charger(fichier())).couches).toMatchObject({ chargees: 0, inchangees: 1, retirees: 0 });
+    const a = await compte();
+    const [c] = (await a.get(`${API}/champs`)).body.champs;
+    expect(c).toMatchObject({ id: "pluie", niveau: "E1", nature: "estimated", animation: true, unite: "mm", grandeur: "Cumul mensuel", origines: [{ versionId: V_PLUIE, periode: "Année 2025, par mois", attribution: "Crédit" }] });
+    const l = (await a.get(`${API}/champs/pluie`)).body;
+    expect(l.couche.resultat.inputs[0]).toMatchObject({ datasetId: cle, versionId: V_PLUIE });
+    expect(l.couche.pas[1].periode).toEqual({ debut: "2025-02-01", fin: "2025-02-28" });
+    expect(l.legende).toMatchObject({ unite: "mm", pas: 3 });
+    const e = async (x: number, y: number, instant: string) => (await a.get(`${API}/champs/pluie/echantillon?x=${x}&y=${y}&instant=${instant}`)).body.valeur;
+    expect(await e(-7, 32, "2025-02-01T00:00:00Z")).toBeGreaterThan(0);
+    // Entre deux mois, en mer ou hors de la grille : non évalué, jamais zéro ni moyenne.
+    expect(await e(-7, 32, "2025-02-15T00:00:00Z")).toBeNull();
+    expect(await e(-12, 34, "2025-02-01T00:00:00Z")).toBeNull();
+    expect(await e(5, 32, "2025-02-01T00:00:00Z")).toBeNull();
+  });
+
+  it("autre description : nouvelle révision, l'ancienne retirée et lisible ; un pas seul ne s'anime pas", async () => {
+    await publier(); await archiver();
+    await charger(fichier());
+    expect((await charger(fichier({ pas: pas.slice(0, 1) }))).couches).toMatchObject({ chargees: 1 });
+    const a = await compte();
+    expect((await a.get(`${API}/champs`)).body.champs).toEqual([expect.objectContaining({ id: "pluie", animation: false, instants: ["2025-01-01T00:00:00Z"] })]);
+    expect((await pool.query("SELECT count(*)::int AS n FROM geodata_champs WHERE id = 'pluie'")).rows[0].n).toBe(2);
+  });
+});
+
 describe("SU-6b — API de lecture", () => {
   it("liste, couche, échantillon (interpolé, hors période/hors grille/lacune → null, jamais 0), révision remplacée lisible", async () => {
     await charger({ chemin: "champs/essai.json", json: fichierChamps([couche("temp", "r1", V.ok)]) });
@@ -127,7 +178,9 @@ describe("SU-6b — API de lecture", () => {
     const contexte = await a.get(`${API}/champs/temp?revision=r1&vue=contexte`);
     expect(contexte.status).toBe(200);
     expect(contexte.body).toEqual({
-      id: "temp", revision: "r1", niveau: "E2", crs: "EPSG:26191", unite: "degC",
+      id: "temp", revision: "r1", niveau: "E2", nature: "modelled", crs: "EPSG:26191", unite: "degC", grandeur: null, parPeriode: false,
+      legende: { unite: "degC", min: 10, max: 40, sousMin: false, surMax: false, pas: 2 },
+      origines: [expect.objectContaining({ versionId: V.ok, titre: "Essai champs", producteur: "Essai", attribution: "T", palette: null })],
       methode: "m1", rapportQualite: "q1", sources: [{ datasetId: SOURCE, versionId: V.ok }],
       instants: ["2026-07-01T12:00:00Z", "2026-07-01T13:00:00Z"], animation: true,
       grille: { x0: 0, y0: 0, dx: 1, dy: 1, xmax: 1, ymax: 1 },

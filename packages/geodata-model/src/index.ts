@@ -61,6 +61,7 @@ export { diagrammeZone, lireDefinitionPlanZone, type DefinitionPlanZone } from "
 export * from "./analytique-environnement.js";
 export * from "./champs-recit.js";
 export * from "./contexte-champ.js";
+export * from "./legende-champ.js";
 
 export * from "./source/selection-croisee.js";
 export * from "./reference-etude.js";

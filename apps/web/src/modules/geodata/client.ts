@@ -6,7 +6,7 @@ import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain, ecrireBand
 import type { DemandeContexte, DemandeSurface, RecuContexte, LienRelief, AbsenceRelief, ReponseVisibilite, CarteDeCollection, CoucheOsm, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, FormeZone, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
-import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
+import type { capacitesRendu, ChampRegulier, LegendeChamp, NiveauScientifique, PeriodePas, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
 import type { JeuxPopulationRecus, PointPopulationRecu, RecherchePopulationRecue, ResultatAnalyse } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
 import {
@@ -792,12 +792,23 @@ export type CapacitesRenduRecues = ReturnType<typeof capacitesRendu>;
 export interface ResumeChampRecu {
   id: string; revision: string; sorte: "scalaire" | "vectoriel"; unite: string; crs: string; niveau: NiveauScientifique;
   capacites: CapacitesRenduRecues; instants: string[]; chargeLe: string; courante: boolean;
+  nature: ResultatAnalytique["nature"];
+  /** Ce que vaut un nœud ; null : la couche ne le dit pas, la version citée répond à sa place. */
+  grandeur: string | null;
+  /** Série que la règle du modèle laisse animer (`animationSerie`). */
+  animation: boolean;
+  /** Ce que dit chaque version publiée citée : titre, période, crédit (E57). */
+  origines: OrigineChampRecue[];
+}
+export interface OrigineChampRecue {
+  versionId: string; titre: string; grandeur: string; palette: string | null; periode: string | null; producteur: string;
+  attribution: string; licence: string; version: string; precision: string | null;
 }
 /** Grille telle que servie : `values` null quand le niveau ne permet aucune valeur (E0). */
 export type GrilleServie = Omit<ChampRegulier, "values"> & { values: readonly (number | null)[] | null };
-export type PasServi = { instant: string; grille: GrilleServie } | { instant: string; u: GrilleServie; v: GrilleServie };
+export type PasServi = { instant: string; periode?: PeriodePas; grille: GrilleServie } | { instant: string; u: GrilleServie; v: GrilleServie };
 export interface CoucheServie { id: string; revision: string; sorte: "scalaire" | "vectoriel"; unite: string; repere: { crs: string; axes: string }; pas: PasServi[]; resultat: ResultatAnalytique }
-export interface ChampRecu extends ResumeChampRecu { couche: CoucheServie }
+export interface ChampRecu extends ResumeChampRecu { /** Échelle commune à tous les pas ; null : aucune valeur ou niveau illustratif. */ legende: LegendeChamp | null; couche: CoucheServie }
 /** Valeur en un point : `valeur` null = non évaluée (jamais zéro) ; motif dit pourquoi. */
 export interface EchantillonRecu {
   id: string; revision: string; niveau: NiveauScientifique; mention: CapacitesRenduRecues["mention"]; crs: string; unite: string; x: number; y: number; instant: string;

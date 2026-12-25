@@ -62,6 +62,7 @@ import { BarreBas } from "./panneaux/BarreBas";
 import { LIBELLE_EMPLACEMENTS, PanneauEmplacements } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, PanneauSitePrive, type AffichageSitePrive } from "./panneaux/SitePrive";
 import { cadrageInitialRenonce, empriseAjoutCouche, empriseCadrageInitial, ZOOM_CADRAGE_SITE, type VueInitiale } from "./site-prive-ops";
+import { ChampCarte, useChampCarte } from "./panneaux/ChampCarte";
 import { LIBELLE_CHAMPS, PanneauChamps } from "./panneaux/Champs";
 import type { AffichageChamp } from "./champs-ops";
 import { legendeAltitude } from "./panneaux/BandesAltitude";
@@ -816,6 +817,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       if (sourceActive.current && jeton === navigationTerritoriale.current) setAnnonce("Impossible de sélectionner le pays sur le globe.");
     });
   };
+  /** Champ environnemental posé sur la carte : reçoit le point touché (null : aucun champ lisible). */
+  const champTouche = useRef<((p: { lon: number; lat: number }) => void) | null>(null);
   const clicCarte = (objets: readonly ObjetDesigne[], p: { lon: number; lat: number }, nbClics: number) => {
     if (sourceActive.current) {
       if (nbClics === 1) cliquerGlobe(p.lon, p.lat);
@@ -843,6 +846,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       rastersVisibles: composition.couches.filter((k) => k.visible && rs.has(k.coucheId)).map((k) => k.coucheId),
       pays: paysClic, rangsDuPays: (pays ?? []).filter((x) => x.code === paysClic).flatMap((x) => x.niveaux.map((n) => n.rang)),
     });
+    // Champ posé sur la carte : sa valeur se lit au point touché ; sur une carte sans autre objet, rien d'autre ne s'ouvre.
+    champTouche.current?.(p);
+    if (champTouche.current && decision.cas !== "objet" && decision.cas !== "administratif") return;
     // Un objet d'une couche qui n'est pas une limite administrative (point d'intérêt, ligne…) garde la sélection simple.
     if (decision.cas === "objet") { const autre = decision.objet; serie.current = null; setEntite(null); setEntiteContour(null); setSelection(autre); void ouvrirFiche(autre.coucheId, autre.code); return; }
     const jeton = ++jetons.current;
@@ -1556,6 +1562,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   /** « Champs et récits » (SU-6c, Alt+F) : couches de champ qualifiées et lecteur de récit. */
   const basculerChamps = () => { if (volet === "champs") setVolet(null); else afficherVolet("champs"); };
   const surAffichageChamp = useCallback((a: AffichageChamp | null) => moteur.current?.afficherChamp(a), []);
+  const champCarte = useChampCarte(surAffichageChamp, (sessionColorgram?.applied as PaletteV1 | undefined) ?? null);
+  champTouche.current = champCarte.lisible ? champCarte.setPoint : null;
   const surVueRecit = useCallback((v: { centre: readonly [number, number]; zoom: number; cap?: number }) => moteur.current?.allerA({ lon: v.centre[0], lat: v.centre[1], zoom: v.zoom, ...(v.cap === undefined ? {} : { cap: v.cap }) }), []);
   const basculerEmplacements = () => { if (volet === "emplacements") setVolet(null); else afficherVolet("emplacements"); };
   const basculerOutilTerrain = (o: "altitude" | "profil") => choisirOutil(outil === o ? "navigation" : o);
@@ -2089,8 +2097,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             attribution={COUCHES_OSM.map((c) => osm[c].lecture?.attribution).find(Boolean) ?? null}
             liens={COUCHES_OSM.map((c) => osm[c].lecture?.liens).find(Boolean) ?? null} />}
           {!erreurCarte && colorations.size > 0 && <LegendeIndicateur colorations={legendesLues} couches={couchesConnues} decalee={panneauOuvert} />}
+          {!erreurCarte && ongletPage === "cartes" && volet !== "champs" && <ChampCarte etat={champCarte} decalee={panneauOuvert} couverte={panneauOuvert || !!volet} />}
           {!erreurCarte && <p className="gd-zoom-affiche" aria-label={`Zoom ${zoomCarte.toFixed(1)}`} data-gd-zoom-affiche><span>Zoom</span> <span>{zoomCarte.toFixed(1).replace(".", ",")}</span></p>}
-          {consigne && <ConsigneAccueil contour={coucheArrivee && niveauArrivee ? { niveau: niveauArrivee.pluriel, pays: paysListe?.find((x) => x.code === paysCourant)?.nom ?? paysCourant ?? "" } : null}
+          {consigne && !champCarte.ouvert && <ConsigneAccueil contour={coucheArrivee && niveauArrivee ? { niveau: niveauArrivee.pluriel, pays: paysListe?.find((x) => x.code === paysCourant)?.nom ?? paysCourant ?? "" } : null}
             decalee={panneauOuvert} onFermer={() => setConsigneEcartee(true)}
             onCatalogue={() => { setConsigneEcartee(true); ouvrirOnglet("catalogue"); }} onChercher={() => { setConsigneEcartee(true); basculerRecherche(true); }} />}
           {copieAdresse && <CopierAdresse carteEnregistree={!!carte} adresse={adresseACopier} onFermer={() => setCopieAdresse(false)} />}
@@ -2165,7 +2174,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                 moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });
               }}
               onAffichage={surAffichageSite} onGarde={surGardeSite} onAnnonce={setAnnonce} />}
-            {volet === "champs" && <PanneauChamps palette={(sessionColorgram?.applied as PaletteV1 | undefined) ?? null} onAfficher={surAffichageChamp} onVue={surVueRecit}
+            {volet === "champs" && <PanneauChamps carte={champCarte} onVue={surVueRecit}
               vue={() => (etatMoteur.cas === "pret" ? { ...compositionCourante.current.camera } : null)} />}
             {volet === "site" && <VoletSite capacites={espace?.capacites ?? []} site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
             {volet === "export" && <Export key={`${carte?.id}:${carte?.revision}:${etat.etat}`}

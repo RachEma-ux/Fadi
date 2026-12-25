@@ -19,8 +19,8 @@ export interface GrilleRaster {
 
 export interface LectureRaster { readonly grille: GrilleRaster; readonly crs: string; readonly tailleSource: readonly [number, number]; readonly reechantillonne: boolean }
 
-/** Lit un GeoTIFF : EPSG:4326 exigé, première bande, grille ramenée sous la borne de pixels. */
-export async function lireGeoTiff(octets: Buffer): Promise<LectureRaster> {
+/** Lit un GeoTIFF : EPSG:4326 exigé, première bande (ou `bande`, comptée depuis 1), grille ramenée sous la borne de pixels. */
+export async function lireGeoTiff(octets: Buffer, bande = 1): Promise<LectureRaster> {
   const tiff = await fromArrayBuffer(octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength) as ArrayBuffer);
   const image = await tiff.getImage();
   const cles = (image.getGeoKeys() ?? {}) as Record<string, number | undefined>;
@@ -30,12 +30,14 @@ export async function lireGeoTiff(octets: Buffer): Promise<LectureRaster> {
   }
   const [ouest, sud, est, nord] = image.getBoundingBox() as [number, number, number, number];
   if (!(ouest >= -180 && est <= 180 && sud >= -90 && nord <= 90 && est > ouest && nord > sud)) throw new Error("Emprise hors des plages de longitude et de latitude : le fichier n'est pas en degrés WGS 84.");
+  const bandesPresentes = image.getSamplesPerPixel();
+  if (!Number.isSafeInteger(bande) || bande < 1 || bande > bandesPresentes) throw new Error(`Bande ${bande} absente : le fichier en porte ${bandesPresentes}.`);
   const l0 = image.getWidth();
   const h0 = image.getHeight();
   const facteur = Math.max(1, Math.sqrt((l0 * h0) / MAX_PIXELS_RASTER));
   const largeur = Math.max(1, Math.floor(l0 / facteur));
   const hauteur = Math.max(1, Math.floor(h0 / facteur));
-  const bandes = (await image.readRasters({ samples: [0], width: largeur, height: hauteur, resampleMethod: "nearest", interleave: false })) as unknown as ArrayLike<number>[];
+  const bandes = (await image.readRasters({ samples: [bande - 1], width: largeur, height: hauteur, resampleMethod: "nearest", interleave: false })) as unknown as ArrayLike<number>[];
   const brut = bandes[0]!;
   const nd = image.getGDALNoData();
   const valeurs = new Float32Array(largeur * hauteur);

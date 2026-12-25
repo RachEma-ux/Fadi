@@ -1,12 +1,14 @@
-import { originalColorgramPalette, type PaletteV1 } from "@parcours/geodata-model";
+import { couleurPixel, originalColorgramPalette, PALETTES_RASTER, type PaletteV1 } from "@parcours/geodata-model";
 import { describe, expect, it } from "vitest";
 import {
-  brouillonDepuis, contenuRecit, deplacerEtape, erreurBrouillon, etapeVide, instantsPossibles, libelleInstant, libelleReference, referencePerimee,
-  fondRampe, RAMPE_NATIVE, rampeDuChamp, indexPasPourInstant, affichageChamp, animationPermise, bornesValeurs, coinsGrille, etapeBornee, grilleDuPas, imageGrille, libelleEchantillon, LIBELLES_MOTIF_RECIT,
-  LIBELLES_NIVEAU, lireCoordonnee, projetableSurCarte,
+  affichageChamp, bornesLegende, brouillonDepuis, coinsGrille, contenuRecit, deplacerEtape, erreurBrouillon, etapeBornee, etapeVide, fondRampe, grilleDuPas, imageGrille, indexPasPourInstant, instantsPossibles,
+  libelleEchantillon, libelleInstant, libellePeriode, libelleReference, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, lireCoordonnee, mentionChamp, paletteChamp, projetableSurCarte, RAMPE_NATIVE, rampeDuChamp, rampeSource,
+  couleurRampe, referencePerimee, valeurAuPointTouche,
 } from "./champs-ops";
 import type { GrilleServie, PasServi } from "./client";
 
+const PRESENTATION = { legende: { unite: "mm", min: 0, max: 20, sousMin: false, surMax: false, pas: 1 } } as const;
+const EAU = rampeSource({ origines: [{ palette: "eau" }] as never }), PLUIE = rampeSource({ origines: [{ palette: "precipitations" }] as never });
 const g = (values: (number | null)[] | null, w = 2, h = 2): GrilleServie => ({ width: w, height: h, x0: -7, y0: 33, dx: 0.5, dy: 0.25, values });
 
 describe("champs et récits (SU-6c) : logique du volet", () => {
@@ -14,7 +16,7 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
     expect(projetableSurCarte("EPSG:4326")).toBe(true);
     expect(projetableSurCarte("ogc:crs84")).toBe(true);
     expect(projetableSurCarte("EPSG:26191")).toBe(false);
-    expect(affichageChamp({ niveau: "E3", crs: "EPSG:26191", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g([1, 2, 3, 4]) }] }, 0)).toBeNull();
+    expect(affichageChamp({ ...PRESENTATION, niveau: "E3", crs: "EPSG:26191", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g([1, 2, 3, 4]) }] }, 0)).toBeNull();
   });
 
   it("emprise : coins des nœuds (NO, NE, SE, SO), sans débord au-delà du dernier nœud", () => {
@@ -24,18 +26,18 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
 
   it("E0 : emprise seule, aucune image ; E1+ : image, ligne 0 au nord, lacune transparente (jamais un zéro)", () => {
     const pas: PasServi[] = [{ instant: "2026-01-01T00:00:00Z", grille: g([0, 10, null, 20]) }];
-    const e0 = affichageChamp({ niveau: "E0", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g(null) }] }, 0);
+    const e0 = affichageChamp({ ...PRESENTATION, niveau: "E0", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g(null) }] }, 0);
     expect(e0?.image).toBeNull();
     expect(e0?.coins).toHaveLength(4);
-    const e1 = affichageChamp({ niveau: "E1", crs: "EPSG:4326", pas }, 0)!;
+    const e1 = affichageChamp({ ...PRESENTATION, niveau: "E1", crs: "EPSG:4326", pas }, 0, PLUIE)!;
     const img = e1.image!;
     expect([img.largeur, img.hauteur]).toEqual([2, 2]);
     // Ligne sud de la grille (0, 10) en bas de l'image ; ligne nord (null, 20) en haut : la lacune est transparente.
     expect(img.rgba[3]).toBe(0);
-    expect(img.rgba[7]).toBe(200);
-    expect(img.rgba[11]).toBe(200);
+    expect(img.rgba[7]).toBe(255);
+    expect(img.rgba[11]).toBe(255);
     // La valeur 0 est une vraie valeur (colorée), distincte de la lacune.
-    expect(Array.from(img.rgba.slice(8, 11))).toEqual([247, 244, 214]);
+    expect(Array.from(img.rgba.slice(8, 11))).toEqual([255, 255, 204]);
   });
 
   it("GWS-520 : la palette appliquée colore la grille du clair au foncé ; palette d'origine ou trop peu contrastée : rampe native", () => {
@@ -45,13 +47,13 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
     expect(rampeDuChamp(pal("#808080", "#888888"))).toEqual({ rampe: RAMPE_NATIVE, origine: "trop-proche" });
     const r = rampeDuChamp(pal("#101040", "#FFF0D0", "#C06030", "#C06030"));
     expect(r).toEqual({ origine: "colorgram", rampe: [[255, 240, 208], [192, 96, 48], [16, 16, 64]] });
-    const img = affichageChamp({ niveau: "E1", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g([0, 10, null, 20]) }] }, 0, r.rampe)!.image!;
-    expect(Array.from(img.rgba.slice(8, 16))).toEqual([255, 240, 208, 200, 192, 96, 48, 200]);
-    expect(Array.from(img.rgba.slice(4, 8))).toEqual([16, 16, 64, 200]);
+    const img = affichageChamp({ ...PRESENTATION, niveau: "E1", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g([0, 10, null, 20]) }] }, 0, r.rampe)!.image!;
+    expect(Array.from(img.rgba.slice(8, 16))).toEqual([255, 240, 208, 255, 192, 96, 48, 255]);
+    expect(Array.from(img.rgba.slice(4, 8))).toEqual([16, 16, 64, 255]);
     expect(img.rgba[3]).toBe(0);
     expect(fondRampe(RAMPE_NATIVE)).toBe("linear-gradient(90deg,rgb(247 244 214),rgb(94 168 160),rgb(32 64 120))");
     // E0 : aucune valeur, donc aucune couleur, quelle que soit la palette.
-    expect(affichageChamp({ niveau: "E0", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g(null) }] }, 0, r.rampe)?.image).toBeNull();
+    expect(affichageChamp({ ...PRESENTATION, niveau: "E0", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g(null) }] }, 0, r.rampe)?.image).toBeNull();
   });
 
   it("GWS-520 : du vert au bleu, chaque pixel s'assombrit et reprend la couleur de la légende", () => {
@@ -85,7 +87,7 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
   it("projection de la carte : une ligne de l'image tombe à sa latitude, sans glisser au milieu d'un pays", () => {
     // 21 lignes de 20° à 40° N, seule celle de 30° porte une valeur ; la carte étire l'image en Web Mercator.
     const values = Array.from({ length: 42 }, (_, k) => (Math.floor(k / 2) === 10 ? 1 : null));
-    const img = imageGrille({ width: 2, height: 21, x0: 0, y0: 20, dx: 1, dy: 1, values }, { min: 0, max: 1 })!;
+    const img = imageGrille({ width: 2, height: 21, x0: 0, y0: 20, dx: 1, dy: 1, values }, { min: 0, max: 1 }, EAU)!;
     const lignes = Array.from({ length: img.hauteur }, (_, r) => r).filter((r) => img.rgba[r * img.largeur * 4 + 3]! > 0);
     const m = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
     const attendu = ((m(40) - m(30)) / (m(40) - m(20))) * img.hauteur;
@@ -95,24 +97,48 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
     expect(Math.abs(attendu - img.hauteur / 2)).toBeGreaterThan(1);
   });
 
-  it("bornes communes à tous les pas ; aucune valeur → aucune légende", () => {
-    expect(bornesValeurs([{ instant: "a", grille: g([1, 2, 3, null]) }, { instant: "b", grille: g([5, -1, null, null]) }])).toEqual({ min: -1, max: 5 });
-    expect(bornesValeurs([{ instant: "a", grille: g(null) }])).toBeNull();
-    expect(imageGrille(g(null), { min: 0, max: 1 })).toBeNull();
+  it("sans légende (aucune valeur) : emprise seule ; bornes dépassées écrites", () => {
+    expect(affichageChamp({ ...PRESENTATION, legende: null, niveau: "E1", crs: "EPSG:4326", pas: [{ instant: "a", grille: g([1, 2, 3, 4]) }] }, 0)?.image).toBeNull();
+    expect(imageGrille(g(null), { min: 0, max: 1 }, EAU)).toBeNull();
+    expect(bornesLegende({ ...PRESENTATION.legende, min: 0.0914, max: 116.245, sousMin: true, surMax: true })).toEqual({ min: "≤ 0,0914", max: "≥ 116" });
+    expect(bornesLegende(PRESENTATION.legende)).toEqual({ min: "0", max: "20" });
+  });
+
+  it("période lue : mois entier, année, plusieurs années, sinon les deux jours ; sans période, l'instant", () => {
+    const p = (debut: string, fin: string) => libellePeriode({ instant: `${debut}T00:00:00Z`, periode: { debut, fin } });
+    expect(p("2025-02-01", "2025-02-28")).toEqual({ mois: "Février", texte: "2025" });
+    expect(p("2024-02-01", "2024-02-28")).toEqual({ mois: null, texte: "01.02.2024 – 28.02.2024" });
+    expect(p("2024-01-01", "2024-12-31")).toEqual({ mois: null, texte: "2024" });
+    expect(p("2008-01-01", "2017-12-31")).toEqual({ mois: null, texte: "2008–2017" });
+    expect(libellePeriode({ instant: "2026-01-01T00:00:00Z" }).texte).toBe(libelleInstant("2026-01-01T00:00:00Z"));
+  });
+
+  it("point touché : valeur du pas, « null » hors couverture ou sur une lacune, un vrai zéro reste zéro", () => {
+    const pas: PasServi = { instant: "a", grille: g([0, 10, null, 20]) };
+    expect(valeurAuPointTouche(pas, -7, 33)).toBe(0);
+    expect(valeurAuPointTouche(pas, -7, 33.25)).toBeNull();
+    expect(valeurAuPointTouche(pas, 0, 0)).toBeNull();
+    expect(valeurAuPointTouche({ instant: "a", grille: g(null) }, -7, 33)).toBeNull();
+  });
+
+  it("mention : la nature quand le niveau la suit, le niveau seul si la preuve le ramène plus bas ; palette de la fiche", () => {
+    expect(mentionChamp({ niveau: "E1", nature: "estimated" })).toBe("estimation (E1)");
+    expect(mentionChamp({ niveau: "E0", nature: "estimated" })).toBe(LIBELLES_NIVEAU.E0);
+    expect(paletteChamp({ origines: [] })).toBe("viridis");
+  });
+
+  it("couleurs de la source : la carte, sa légende et Studio 05 donnent la même couleur à la même valeur", () => {
+    for (const palette of Object.keys(PALETTES_RASTER) as (keyof typeof PALETTES_RASTER)[]) {
+      const rampe = rampeSource({ origines: [{ palette }] as never });
+      for (const t of [0, 0.13, 0.5, 0.77, 1]) expect(couleurRampe(t, rampe)).toEqual(couleurPixel(t, { palette, min: 0, max: 1, classes: null }).slice(0, 3));
+      expect(rampeDuChamp(null, rampe)).toEqual({ rampe, origine: "native" });
+    }
   });
 
   it("vectoriel : vitesse par nœud, null dès qu'une composante manque", () => {
     const p: PasServi = { instant: "a", u: g([3, null, 0, 1]), v: g([4, 1, 0, null]) };
     expect(grilleDuPas(p).values).toEqual([5, null, 0, null]);
     expect(grilleDuPas({ instant: "a", u: g(null), v: g(null) }).values).toBeNull();
-  });
-
-  it("animation seulement en E2 / E3 avec au moins deux pas", () => {
-    expect(animationPermise("E3", 2)).toBe(true);
-    expect(animationPermise("E2", 3)).toBe(true);
-    expect(animationPermise("E1", 5)).toBe(false);
-    expect(animationPermise("E0", 5)).toBe(false);
-    expect(animationPermise("E3", 1)).toBe(false);
   });
 
   it("valeur lue : jamais « 0 » pour une absence ; motif illustratif dit", () => {

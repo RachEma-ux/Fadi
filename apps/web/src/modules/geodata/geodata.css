@@ -732,7 +732,29 @@
 .geodata-page .gd-champ-preuve ul{margin:0;padding-left:1rem}
 .geodata-page .gd-champ-pas,.geodata-page .gd-champ-point,.geodata-page .gd-recit-navigation{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.5rem 0}
 .geodata-page .gd-champ-point input{width:7rem}
-.geodata-page .gd-champ-rampe{display:inline-block;width:6rem;height:.6rem;vertical-align:middle;border:1px solid var(--gd-ligne)}
+/* E57 : champ posé sur la carte, sa légende et ses commandes ; sections pliées. */
+.geodata-page .gd-champs-liste button{min-height:44px}
+.geodata-page .gd-champs-liste button[aria-pressed="true"] span{color:inherit}
+.geodata-page .gd-champs-liste strong{flex:1 0 100%}
+.geodata-page .gd-champ-instant{display:block;margin:.4rem 0}
+.geodata-page .gd-champ-instant select{min-height:44px;width:100%}
+.geodata-page .gd-champ-commandes{display:flex;align-items:center;gap:.4rem;margin:.3rem 0}
+.geodata-page .gd-champ-commandes button,.geodata-page .gd-champ-carte-titre button{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;flex:none}
+.geodata-page .gd-champ-pli{border-top:1px solid var(--gd-ligne);margin-top:.4rem}
+.geodata-page .gd-champ-pli>summary{display:flex;align-items:center;gap:.35rem;min-height:44px;cursor:pointer;list-style:none}
+.geodata-page .gd-champ-pli>summary::-webkit-details-marker{display:none}
+.geodata-page .gd-champ-pli[open]>summary>svg{transform:rotate(90deg)}
+.geodata-page .gd-champ-pli .gd-champ-preuve{display:block;overflow-wrap:anywhere}
+.geodata-page .gd-champ-preuve>div{margin-bottom:.4rem}
+.geodata-page .gd-champ-preuve dt{color:var(--muted)}
+.geodata-page .gd-champ-carte{position:absolute;left:10px;bottom:34px;z-index:4;width:min(300px,calc(100% - 80px));max-height:60%;overflow:auto;background:var(--surface);border:1px solid var(--gd-ligne);border-radius:8px;padding:6px 10px;font-size:.84rem;box-shadow:0 1px 6px rgba(23,59,67,.15)}
+.geodata-page .gd-champ-carte-titre{display:flex;align-items:flex-start;gap:.4rem}
+.geodata-page .gd-champ-carte-titre h3{flex:1;margin:.3rem 0 0;font-size:.88rem}
+.geodata-page .gd-champ-ligne{display:flex;align-items:center;gap:0 .25rem;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;flex-wrap:wrap;cursor:pointer}
+.geodata-page .gd-champ-carte p{margin:.3rem 0}
+.geodata-page .gd-champ-periode strong{font-size:1.05rem}
+@media not all and (max-width:700px){.geodata-page .gd-champ-carte.gd-champ-carte-decalee{left:380px}}
+@media (max-width:700px){.geodata-page .gd-champ-carte{bottom:calc(34px + var(--gd-barre-bas));width:min(300px,calc(100% - 118px));padding:4px 6px;font-size:.8rem}.geodata-page .gd-champ-carte.gd-champ-carte-couverte{display:none}.geodata-page .gd-champ-ligne .gd-niveau-champ{padding-inline:4px}}
 .geodata-page .gd-recit{border-top:1px solid var(--gd-ligne);margin-top:.6rem;padding-top:.4rem}
 .geodata-page .gd-recit h4,.geodata-page .gd-recit h5{margin:.3rem 0}
 .geodata-page .gd-recit-motifs{color:var(--gd-alerte);font-size:.85rem}

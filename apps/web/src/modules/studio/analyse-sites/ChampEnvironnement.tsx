@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { capacitesRendu, instantChampValide, NIVEAUX_SCIENTIFIQUES, qualifierLecture, type ContexteChamp } from "@parcours/geodata-model";
+import { arrondiLecture, capacitesRendu, degradeCss, instantChampValide, NIVEAUX_SCIENTIFIQUES, PALETTES_RASTER, qualifierLecture, type ContexteChamp, type LegendeChamp, type PaletteRaster } from "@parcours/geodata-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { MESSAGES_CHAMP as M } from "./messages-champ";
@@ -8,6 +8,11 @@ import "./champ-environnement.css";
 
 const CHAMPS = "/geodata/api/champs";
 type Reference = Pick<ContexteChamp, "id" | "revision">;
+/** Ce que la version publiée citée dit d'elle-même (GeoData, `origines`) : lu, jamais recopié ici. */
+type Origine = { grandeur: string; periode: string | null; attribution: string; version: string; palette: PaletteRaster };
+type ChampLu = ContexteChamp & { origine: Origine | null };
+/** `grandeur` et `periode` se traduisent ; le titre propre de la source, non. */
+type Choix = Reference & { grandeur: string | null; periode: string | null };
 type Demande = { x: number; y: number; instant: string };
 type MotifLecture = typeof M.absente | typeof M.nonQualifiee | typeof M.retiree | typeof M.erreur;
 type Issue<T> = { etat: "lu"; valeur: T } | { etat: "refus"; motif: MotifLecture };
@@ -59,12 +64,26 @@ function erreurLecture(e: unknown, apresContexte = false): MotifLecture {
   return M.erreur;
 }
 
-function lireCatalogue(v: unknown): Issue<Reference[]> {
+const NATURES = ["observed", "official", "estimated", "modelled", "scenario", "derived"] as const;
+const nature = (v: unknown): v is ContexteChamp["nature"] => NATURES.some(n => n === v);
+const legende = (v: unknown): v is LegendeChamp | null => v === null || (objet(v) && renseigne(v.unite) && fini(v.min) && fini(v.max)
+  && v.max >= v.min && typeof v.sousMin === "boolean" && typeof v.surMax === "boolean" && fini(v.pas));
+
+/** Première version citée ; sans grandeur ni crédit lisibles, rien n'est affiché à sa place. */
+function lireOrigine(v: unknown): Origine | null {
+  const o: unknown = Array.isArray(v) ? v[0] : null;
+  if (!objet(o) || !renseigne(o.grandeur) || !renseigne(o.attribution) || !renseigne(o.version)) return null;
+  return { grandeur: o.grandeur, attribution: o.attribution, version: o.version, periode: renseigne(o.periode) ? o.periode : null,
+    palette: texte(o.palette) && o.palette in PALETTES_RASTER ? o.palette as PaletteRaster : "viridis" };
+}
+
+function lireCatalogue(v: unknown): Issue<Choix[]> {
   if (!objet(v) || !Array.isArray(v.champs)) return { etat: "refus", motif: M.erreur };
-  const references: Reference[] = [];
+  const references: Choix[] = [];
   for (const champ of v.champs as unknown[]) {
     if (!objet(champ) || !renseigne(champ.id) || !renseigne(champ.revision)) return { etat: "refus", motif: M.erreur };
-    references.push({ id: champ.id, revision: champ.revision });
+    const origine = lireOrigine(champ.origines);
+    references.push({ id: champ.id, revision: champ.revision, grandeur: renseigne(champ.grandeur) ? champ.grandeur : origine?.grandeur ?? null, periode: origine?.periode ?? null });
   }
   return new Set(references.map(c => c.id)).size === references.length
     ? { etat: "lu", valeur: references }
@@ -84,17 +103,19 @@ function grille(v: unknown): v is ContexteChamp["grille"] {
     && v.xmax >= v.x0 && v.ymax >= v.y0 && fini(v.dx) && fini(v.dy) && v.dx > 0 && v.dy > 0);
 }
 
-function lireContexte(v: unknown, reference: Reference): Issue<ContexteChamp> {
+function lireContexte(v: unknown, reference: Reference): Issue<ChampLu> {
   if (!objet(v)) return { etat: "refus", motif: M.erreur };
   if (v.id !== reference.id || v.revision !== reference.revision) return { etat: "refus", motif: M.absente };
   if (!niveau(v.niveau) || !renseigne(v.crs) || !renseigne(v.unite) || !texte(v.methode)
       || !texte(v.rapportQualite) || !Array.isArray(v.sources) || !v.sources.every(source)
       || !Array.isArray(v.instants) || !v.instants.every((instant: unknown) => texte(instant) && instantChampValide(instant))
+      || !nature(v.nature) || typeof v.parPeriode !== "boolean" || !legende(v.legende)
       || typeof v.animation !== "boolean" || !grille(v.grille)) return { etat: "refus", motif: M.erreur };
 
   return { etat: "lu", valeur: {
     ...reference, niveau: v.niveau, crs: v.crs, unite: v.unite, methode: v.methode, rapportQualite: v.rapportQualite,
     sources: v.sources, instants: v.instants, animation: v.animation, grille: v.grille,
+    nature: v.nature, parPeriode: v.parPeriode, grandeur: renseigne(v.grandeur) ? v.grandeur : null, legende: v.legende, origine: lireOrigine(v.origines),
   } };
 }
 
@@ -117,7 +138,7 @@ function lireEchantillon(v: unknown, champ: ContexteChamp, demande: Demande): Is
 }
 
 export function ChampEnvironnement() {
-  const [liste, definirListe] = useState<Issue<Reference[]> | null>(null);
+  const [liste, definirListe] = useState<Issue<Choix[]> | null>(null);
   const [reference, choisir] = useState<Reference | null>(null);
 
   useEffect(() => {
@@ -137,7 +158,9 @@ export function ChampEnvironnement() {
         <select name="champ" value={reference?.id ?? ""}
           onChange={e => choisir(liste.valeur.find(c => c.id === e.currentTarget.value) ?? null)}>
           <option value="">{M.choisir}</option>
-          {liste.valeur.map(c => <option key={c.id} value={c.id} translate="no">{c.id} / {c.revision}</option>)}
+          {liste.valeur.map(c => c.grandeur
+            ? <option key={c.id} value={c.id}>{c.grandeur}{c.periode ? " · " : ""}{c.periode}</option>
+            : <option key={c.id} value={c.id} translate="no">{c.id} / {c.revision}</option>)}
         </select>
       </label>)}
     {reference && <ChampSelectionne key={JSON.stringify([reference.id, reference.revision])} reference={reference} />}
@@ -145,7 +168,7 @@ export function ChampEnvironnement() {
 }
 
 function ChampSelectionne({ reference }: { reference: Reference }) {
-  const [contexte, definirContexte] = useState<Issue<ContexteChamp> | null>(null);
+  const [contexte, definirContexte] = useState<Issue<ChampLu> | null>(null);
   const [indisponible, definirIndisponible] = useState<MotifLecture | null>(null);
   const { id, revision } = reference;
 
@@ -170,11 +193,32 @@ function ChampSelectionne({ reference }: { reference: Reference }) {
 const aptitudes: Record<ContexteChamp["niveau"], string> = {
   E0: M.illustratif, E1: M.indicatif, E2: M.modelise, E3: M.observe,
 };
+/** Une estimation datée se parcourt (règle `animationSerie`) : son niveau ne dit pas le contraire. */
+const aptitude = (c: ContexteChamp) => c.niveau === "E1" && c.animation ? M.estimationDatee : aptitudes[c.niveau];
 
-function ContexteDuChamp({ champ }: { champ: ContexteChamp }) {
+/** Légende lue : même calcul et mêmes bornes que la carte GeoData (STU-195). Une valeur absente n'a pas de couleur. */
+function LegendeDuChamp({ champ }: { champ: ChampLu }) {
+  const l = champ.legende;
+  if (!l) return null;
+  const bornes = (ecrire: (v: number) => string) => [(l.sousMin ? "≤ " : "") + ecrire(arrondiLecture(l.min)), (l.surMax ? "≥ " : "") + ecrire(arrondiLecture(l.max))] as const;
+  const [min, max] = bornes(formater);
+  return <SectionPliee titre={M.legende} resume={bornes(formaterTexte).join(" – ") + " " + l.unite}>
+    <div data-testid="studio05-champ-legende">
+      {champ.origine && <p><span>{champ.grandeur ?? champ.origine.grandeur}</span>{champ.origine.periode && <> · <span>{champ.origine.periode}</span></>}</p>}
+      <div className="as-champ-degrade" role="img" aria-label={M.legende} style={{ background: degradeCss(champ.origine?.palette ?? "viridis") }} />
+      <p className="as-champ-bornes" translate="no"><span>{min}</span><span>{l.unite}</span><span>{max}</span></p>
+      {l.pas > 1 && <p>{M.memeEchelle}</p>}
+      <p>{M.sansCouleur}</p>
+      {champ.origine && <p translate="no">{champ.origine.attribution}</p>}
+    </div>
+  </SectionPliee>;
+}
+
+function ContexteDuChamp({ champ }: { champ: ChampLu }) {
   return <>
-    <SectionPliee titre={M.aptitude} resume={champ.niveau + " · " + aptitudes[champ.niveau]}>
-      <p><strong translate="no">{champ.niveau}</strong> <span>{aptitudes[champ.niveau]}</span></p>
+    <LegendeDuChamp champ={champ} />
+    <SectionPliee titre={M.aptitude} resume={champ.niveau + " · " + aptitude(champ)}>
+      <p><strong translate="no">{champ.niveau}</strong> <span>{aptitude(champ)}</span></p>
     </SectionPliee>
     <SectionPliee titre={M.contexte} resume={champ.revision + " / " + champ.crs}>
       <dl className="as-champ-donnees">
@@ -197,7 +241,7 @@ function ContexteDuChamp({ champ }: { champ: ContexteChamp }) {
   </>;
 }
 
-function LectureChamp({ champ, invalider }: { champ: ContexteChamp; invalider: (motif: MotifLecture) => void }) {
+function LectureChamp({ champ, invalider }: { champ: ChampLu; invalider: (motif: MotifLecture) => void }) {
   const [champs, modifier] = useState({ x: "", y: "", pas: "", instant: champ.instants[0] ?? "" });
   const [demande, echantillonner] = useState<Demande | null>(null);
   const [lecture, recevoir] = useState<{ demande: Demande; issue: Issue<Echantillon> } | null>(null);
@@ -206,7 +250,7 @@ function LectureChamp({ champ, invalider }: { champ: ContexteChamp; invalider: (
   const x = nombre(champs.x), y = nombre(champs.y), pas = nombre(champs.pas), instant = champs.instant.trim();
   const qualite = qualifierLecture(champ, x, y, instant, pas);
   const capacites = capacitesRendu(champ.niveau);
-  const animation = capacites.animation && champ.animation && champ.instants.length > 1;
+  const animation = capacites.valeurs && champ.animation && champ.instants.length > 1;
   const resultat = lecture?.demande === demande ? lecture.issue : null;
   const attente = demande !== null && resultat === null;
 
@@ -242,6 +286,14 @@ function LectureChamp({ champ, invalider }: { champ: ContexteChamp; invalider: (
     return () => window.clearTimeout(minuteur);
   }, [champ.instants, demande, parcours, resultat]);
 
+  // Page cachée : le parcours s'arrête et ne reprend que sur un geste.
+  useEffect(() => {
+    if (!parcours) return;
+    const arreter = () => { if (document.hidden) parcourir(false); };
+    document.addEventListener("visibilitychange", arreter);
+    return () => document.removeEventListener("visibilitychange", arreter);
+  }, [parcours]);
+
   function saisir(cle: keyof typeof champs, valeur: string) {
     requete.current?.abort();
     parcourir(false);
@@ -270,7 +322,7 @@ function LectureChamp({ champ, invalider }: { champ: ContexteChamp; invalider: (
   const resolutionInsuffisante = champs.pas.trim() !== "" && !qualite.echelle;
   const motif = champ.grille === null ? M.grilleIndeterminee
     : pointSaisi && !qualite.territoire ? M.horsCouverture
-    : horsPeriode ? M.horsPeriode : resolutionInsuffisante ? M.pasInsuffisant : null;
+    : horsPeriode ? (champ.parPeriode ? M.horsPas : M.horsPeriode) : resolutionInsuffisante ? M.pasInsuffisant : null;
 
   const valeurEn = (ecrire: (v: number) => string) => resultat?.etat === "lu" && resultat.valeur !== null
     ? ecrire(typeof resultat.valeur === "number" ? resultat.valeur : resultat.valeur.vitesse) + " " + champ.unite : null;
@@ -293,7 +345,11 @@ function LectureChamp({ champ, invalider }: { champ: ContexteChamp; invalider: (
             <label>X<input name="x" type="number" step="any" required value={champs.x} onChange={e => saisir("x", e.currentTarget.value)} /></label>
             <label>Y<input name="y" type="number" step="any" required value={champs.y} onChange={e => saisir("y", e.currentTarget.value)} /></label>
             <label>{M.pasMax}<input name="pas" type="number" min="0" step="any" required value={champs.pas} onChange={e => saisir("pas", e.currentTarget.value)} /></label>
-            <label>{M.instant}<input name="instant" required value={champs.instant} onChange={e => saisir("instant", e.currentTarget.value)} /></label>
+            <label>{M.instant}{champ.parPeriode
+              ? <select name="instant" value={champs.instant} onChange={e => saisir("instant", e.currentTarget.value)}>
+                {champ.instants.map(i => <option key={i} value={i} translate="no">{i.slice(0, 10)}</option>)}
+              </select>
+              : <input name="instant" required value={champs.instant} onChange={e => saisir("instant", e.currentTarget.value)} />}</label>
           </div>
           <div className="as-champ-actions">
             <button type="submit" className="as-primary" disabled={!qualite.valeurs || attente || parcours}>

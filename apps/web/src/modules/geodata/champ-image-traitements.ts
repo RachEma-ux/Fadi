@@ -12,7 +12,7 @@ import { imageGrille, imageGrilleTypee, type GrilleTypee, type Rampe } from "./c
 
 export const NATURE_CHAMP_IMAGE = "geodata.champ-image";
 /** Version de l'algorithme de l'image (rampe, sens des lignes, projection, transparence) : à changer avec `imageGrille`. */
-export const VERSION_CHAMP_IMAGE = "4";
+export const VERSION_CHAMP_IMAGE = "5";
 
 /** Lot B8.1-c : la grille du pas arrive en tableaux typés (copie propre à la demande, tampons transférés). */
 export interface DemandeChampImage {

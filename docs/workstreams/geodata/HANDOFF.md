@@ -34,6 +34,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Premiers champs réels, E57 (25 décembre 2026)** : pluie annuelle 2024, pluie de chaque mois de 2025, vent moyen à
+  100 m, lus depuis la version publiée de leur source. Aucune migration. Attention : l'API importe seule les fiches livrées,
+  la fusion charge donc les données. Méthode : `source-universelle/SU-6/CHAMPS-DEPUIS-VERSION.md`. Prochaine action :
+  relecture.
+
 - **Relief publié et catalogue vérifié, E70 ; connecteurs vérifiés sur demande, GWS-510 (26 décembre 2026)** : lots de la
   troisième PR groupée #964 (branche `claude/project-thread-1sgn9b-groupe-b3t`, empilée sur #963). E70 : producteur de
   relief et services de terrain (`apps/api/src/lib/geodata/producteurs/relief.ts`, `terrain/services.ts`) ; GWS-308,

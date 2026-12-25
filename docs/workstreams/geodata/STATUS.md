@@ -19,6 +19,12 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
 
 ## Faits vérifiés
 
+- **Premiers champs réels, E57 (25 décembre 2026)** — trois champs se posent sur la carte avec leur unité, leur période,
+  leur niveau et une légende commune à Studio 05 ; toucher lit la valeur, hors couverture : « non évalué ». Une estimation
+  datée s'anime mois par mois, sans image calculée entre deux mois ; le vent, une seule moyenne, ne s'anime pas. Recettes
+  `geodata` et `studio05-environnement` vertes en local ; suite `geodata-champs` verte sur base jetable. **Non joué ici** :
+  DB-3 (CI).
+
 - **E70 et GWS-510 (26 décembre 2026), en PR, non fusionnés** : relief publié et catalogue vérifié (E70, GWS-308 : recette des huit
   territoires, hors CI, terrain haute résolution et repli mondial encore à jouer sur une base peuplée), connecteurs
   essayés sur demande (GWS-510), dans la troisième PR groupée #964. Vérifié en local : typecheck web et API à 0,
@@ -799,8 +805,8 @@ couches de champs scalaires / vectoriels versionnées, échantillonnage sans ext
 contre les révisions disponibles) ; 9 tests. SU-6b (base, API) et SU-6c (rendu) restent à faire.
 
 SU-6b **implémenté** sur `claude/geodata-su6b-champs` ; non fusionné, non accepté. Migration 0033 (`geodata_champs`,
-`geodata_recits`, rôle de fichier `champ`) ; chargement par l'import depuis `champs/*.json` (livré vide : aucun champ
-réel tant qu'aucune source qualifiée n'en publie), couche refusée si une version citée n'est pas publiée, publique,
+`geodata_recits`, rôle de fichier `champ`) ; chargement par l'import depuis `champs/*.json` (livré vide à cette date ; trois
+champs réels depuis E57), couche refusée si une version citée n'est pas publiée, publique,
 qualifiée, non synthétique, aux droits consultation / calcul / commercial autorisés ; révision immuable ; routes
 `GET /champs`, `/champs/:id`, `/champs/:id/echantillon`, `/recits`, `/recits/:id` (E0 : aucune valeur servie). Tests :
 7 purs (`lib/geodata/champs.test.ts`), suite DB-3 `routes/geodata-champs.test.ts` verte en CI ; **fusionné** (#732).

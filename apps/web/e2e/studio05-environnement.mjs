@@ -111,6 +111,9 @@ async function servicesDeRecette(page, appels) {
       return route.fulfill({ json: {
         id,
         revision: id === "contexte-divergent" ? "r2" : notice.revision,
+        nature: { E0: "scenario", E1: "derived", E2: "modelled", E3: "observed" }[notice.niveau], grandeur: null, parPeriode: false,
+        legende: notice.capacites.legendeChiffree ? { unite, min: 0, max: 42, sousMin: false, surMax: true, pas: 2 } : null,
+        origines: [{ versionId: "version-recette", titre: "Jeu de recette", grandeur: "Grandeur de recette", palette: "eau", periode: "2024", producteur: "Producteur", attribution: "Attribution de recette", licence: "L", version: "V", precision: null }],
         niveau: notice.niveau, crs, unite, methode: "m1", rapportQualite: "q1",
         sources: [{ datasetId: "jeu-recette", versionId: "version-recette" }],
         instants: notice.instants, animation: notice.capacites.animation,
@@ -238,17 +241,19 @@ async function recette(navigateur, langue, viewport) {
     }
 
     const capacitesDe = (id) => capacites[niveau[id]];
-    const resumeEchantillon = champ.locator("details.as-section-pliee").nth(3).locator(".as-section-ligne");
+    const resumeEchantillon = champ.locator("details.as-section-pliee").nth(4).locator(".as-section-ligne");
 
     async function choisirQualification(id) {
       await attendreLecture(id, null, () => choix.selectOption(id));
       await metadonnees.waitFor({ state: "visible" });
       const sections = champ.locator("details.as-section-pliee");
       const nombre = await sections.count();
-      assert.equal(nombre, capacitesDe(id).valeurs ? 4 : 2);
+      assert.equal(nombre, capacitesDe(id).valeurs ? 5 : 2);
       assert.equal(await champ.locator("details.as-section-pliee[open]").count(), 0, "Toutes les sections sont pliées par défaut.");
       // L'aptitude se lit dans le résumé, sans déplier.
-      assert.ok((await sections.first().locator(".as-section-ligne").textContent()).startsWith(niveau[id] + " · "));
+      // Avec des valeurs, la légende du champ (E57) vient en premier et l'aptitude la suit.
+      const aptitude = sections.nth(capacitesDe(id).valeurs ? 1 : 0);
+      assert.ok((await aptitude.locator(".as-section-ligne").textContent()).startsWith(niveau[id] + " · "));
       if (id === "E0" || id === "E2") await photo(id === "E0" ? "1-illustratif-plie" : "2-modelise-plie");
       for (let i = 0; i < nombre; i++) await sections.nth(i).locator("summary").click();
       await metadonnees.getByText(t[niveau[id]], { exact: true }).waitFor({ state: "visible" });

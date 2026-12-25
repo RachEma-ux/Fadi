@@ -68,7 +68,7 @@ describe("exemple fictif de l'outil Parcelle", () => {
   it("rend sa voie à un ancien contour, dans tous ses ordres de bornes", () => {
     for (const bruit of [0, 0.015]) {
       expect(relire({ ...importee, points: poser(S01, bruit) }).frontage.roads).toMatchObject([
-        { id: "frontage-s01", edge: ["B.268", "B.265"], regulatory: { axis: 10 } },
+        { id: "frontage-s01", edge: [S01[2][0], S01[3][0]], regulatory: { axis: 10 } },
       ]);
       const points = poser(IMPORTE, bruit);
       for (let depart = 0; depart < 4; depart++) {
