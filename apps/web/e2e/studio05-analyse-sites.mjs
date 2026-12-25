@@ -275,8 +275,9 @@ try {
     await tabs.getByRole("link", { name: /Globe-Map/ }).click();
     const canvas = await module.locator("canvas").boundingBox();
     assert.equal(canvas.height, canvasHeight);
-    // Repères CSS de la maquette gelée (coordonnées du document).
-    const reference = { 1920: [277, 470.3, 801.5], 390: [17, 480.3, 356], 360: [17, 513.2, 326] }[width];
+    // Repères CSS de la maquette gelée (coordonnées du document) ; la barre d'outils de l'étude (E44, maquette visée le
+    // 25 décembre 2026) prend 25,5 px de plus dans l'en-tête, et une ligne de 58,1 px au téléphone.
+    const reference = { 1920: [277, 495.8, 801.5], 390: [17, 538.4, 356], 360: [17, 571.3, 326] }[width];
     if (reference) {
       const y = canvas.y + await page.evaluate(() => window.scrollY);
       for (const [i, value] of [canvas.x, y, canvas.width].entries()) {
@@ -297,7 +298,8 @@ try {
     if (width <= 390) {
       for (const target of [
         module.locator("h1"),
-        module.locator('.as-analysis > section > :is(article, section[aria-label="Situation"])'),
+        // E44 : la scène de la famille est son schéma ; l'analyse suit dans la page.
+        module.locator(".as-scene svg[viewBox]").first(),
       ]) {
         const box = await target.boundingBox();
         assert.ok(

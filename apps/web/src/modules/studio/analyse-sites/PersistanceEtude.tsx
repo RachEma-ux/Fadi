@@ -376,9 +376,10 @@ export function PersistanceEtude({
     commande.current = () => enregistrer(false, true);
     return () => { commande.current = null; };
   });
+  const aJour = !conflit && !historique && instantane === empreinteBrouillon;
   useEffect(() => {
-    signaler({ message, occupe, bloque: conflit || historique });
-  }, [signaler, message, occupe, conflit, historique]);
+    signaler({ message, occupe, bloque: conflit || historique, aJour });
+  }, [signaler, message, occupe, conflit, historique, aJour]);
 
   const etudes = liste.etat === "prete" ? liste.etudes : [];
   const selectionnee = etudes.find(item => item.id === selection);
@@ -391,7 +392,7 @@ export function PersistanceEtude({
 
   return (
     <section hidden={!visible}>
-      <details ref={panneau} onToggle={event => {
+      <details ref={panneau} data-etudes-enregistrees="" onToggle={event => {
         const ouvert = event.currentTarget.open;
         setOuvert(ouvert);
         if (!ouvert) {

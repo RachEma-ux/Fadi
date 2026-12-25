@@ -2832,6 +2832,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-analyse-sites.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Rôles, aide, schémas et sections du dossier » (E44) — comptes des références liées, seize schémas dits comme tels, aide et cahier des écrans, section retirée dite dans le dossier, réinitialisation confirmée, aucune écriture, FR 1280 et EN 390 (apps/web/e2e/studio05-aide-dossier.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-aide-dossier node apps/web/e2e/studio05-aide-dossier.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Terrain et contexte » (ASP-L04a / J1) — lectures Sites, Zones et MNT, profil avec version, datum et lacunes, observations datées (apps/web/e2e/studio05-terrain.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

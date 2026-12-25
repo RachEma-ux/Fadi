@@ -21,6 +21,8 @@ export interface EnregistrementEtude {
   message: string | null;
   occupe: boolean;
   bloque: boolean;
+  /** Le brouillon est identique à la révision enregistrée ; absent : non dit. */
+  aJour?: boolean;
 }
 
 /** Ce que la révision lue sait d'un critère : évalué pour chaque variante, et ses valeurs mesurées. */

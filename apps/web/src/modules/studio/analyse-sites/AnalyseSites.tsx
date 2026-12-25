@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   avecContextesGeoData,
   selectionDuContexteStudio05,
@@ -8,6 +8,8 @@ import {
   type RevisionEtude,
   type SelectionContexteStudio05,
   type CarteRecit,
+  type RoleReferenceStudio05,
+  type SectionDossierStudio05,
   type EntreeRecit,
   type ReferenceDiagrammeEtude,
 } from "@parcours/domain-model";
@@ -40,6 +42,12 @@ import { ContraintesSite } from "./ContraintesSite";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
+import { AideEtude, BarreOutilsEtude, CahierUi, EtatEtude, RaccourcisGuides, type AvancementEtude, type OutilEtude } from "./aide-etude";
+import { IllustrationsEtude, SceneFamille } from "./illustrations-etude";
+import type { PlancheUi, VoletPresenter } from "./planches-ui";
+import { CartesRoles, comptesParRole, EchangesEtude } from "./roles-donnees";
+import { SectionsDossier, SectionsRetirees } from "./sections-dossier";
+import { IconeAnalyse } from "../etudes/IconeAnalyse";
 import { enregistrerMesureEtude, relireRecit, vueCouranteRecit, type MesureRecit } from "./recit-raccord";
 import { vueApresChoix, zoneRetenue } from "./diagramme-etude-client";
 
@@ -114,7 +122,7 @@ function SelecteurFamille({
         onClick={() => setFamillesOuvertes((v) => !v)}
       >
         Familles d’analyse{" "}
-        <span aria-hidden="true">{famillesOuvertes ? "▴" : "▾"}</span>
+        <IconeAnalyse nom="chevron-down" />
       </button>
       <div id="as-liste-familles" data-ouvert={famillesOuvertes}>
         <h2>Familles d’analyse</h2>
@@ -166,6 +174,14 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     indisponible: boolean;
   }>({ selection: null, lu: null, modifie: false, indisponible: false });
   const [recit, setRecit] = useState<EntreeRecit[]>([]);
+  // E44 : fenêtres communes, rôle de la prochaine référence, schéma plié ou non, sections retirées du dossier.
+  const naviguer = useNavigate();
+  const [fenetre, setFenetre] = useState<OutilEtude | "raccourcis" | "echanges" | null>(null);
+  const [roleChoisi, setRoleChoisi] = useState<RoleReferenceStudio05 | null>(null);
+  const [schemaOuvert, setSchemaOuvert] = useState(true);
+  const [sectionsRetirees, setSectionsRetirees] = useState<SectionDossierStudio05[]>([]);
+  const [volet, setVolet] = useState<{ nom: VoletPresenter; cle: number }>({ nom: "modes", cle: 0 });
+  const [cible, setCible] = useState<"import" | "etudes" | null>(null);
   // GDE-L12b : diagramme GeoData publié choisi dans Présenter › Vues, gardé avec l'étude ; absent sans choix.
   const [diagramme, setDiagramme] = useState<ReferenceDiagrammeEtude>();
   // GDE-L12b-r2 : vue de l'auteur avant que le diagramme ne la porte sur Plan 2D, rendue au retrait.
@@ -254,12 +270,15 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     globe,
     referenceSite,
     ...(diagramme ? { diagramme } : {}),
+    ...(sectionsRetirees.length ? { sectionsRetirees } : {}),
   }, jeuxRetenus);
   const dossier = impression?.configuration ?? brouillon;
   const sourcesDossier = impression?.sources ?? liaisons.sources;
   const contexteImpression = impression?.configuration.schema === "studio05-brouillon/2"
     ? impression.configuration.contexteSite : undefined;
   const contexteDossier = impression ? contexteImpression : contexte.lu;
+  // Le choix à l'écran vaut pour l'aperçu et l'impression : la révision enregistrée garde ses sections.
+  const retirees = new Set(sectionsRetirees);
   const declarationsLiees = new Map(dossier.references
     .filter(declaration => declarationQualifiee(declaration, sourcesDossier))
     .map(declaration => [declaration.id, declaration]));
@@ -362,8 +381,59 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
     setCouleurs(c.couleurs);
     setPalette(nouvelleSessionPalette(c.couleurs, c.revision));
     setRecit(c.recit);
+    setSectionsRetirees(c.sectionsRetirees ?? []);
     setImportation(null);
   }
+
+  const comptes = comptesParRole(liaisons, jeuxRetenus.length);
+  const avancement: AvancementEtude = {
+    nommee: !!cadre.nom, sources: liaisons.sources.length + jeuxRetenus.length, zone: !!contexte.selection?.zones.length,
+    cartes: recit.length, enregistree: versionLiee !== null,
+  };
+  function choisirFamille(i: number) {
+    setFamille(i);
+    if (i === 0 || i === 2) setVue("Plan 2D");
+    if (i === 8) setVue("Perspective");
+  }
+  function ouvrirFamille(i: number) {
+    choisirFamille(i);
+    setFenetre(null);
+    naviguer(adresseAnalyse("analyser"));
+  }
+  function ouvrirPlanche(p: PlancheUi) {
+    if (p.famille !== undefined) choisirFamille(p.famille);
+    if (p.volet) { const nom = p.volet; setVolet(v => ({ nom, cle: v.cle + 1 })); }
+    setFenetre(p.raccourcis ? "raccourcis" : null);
+    naviguer(adresseAnalyse(p.onglet));
+  }
+  function allerCadrer(but: "import" | "etudes") {
+    setFenetre(null);
+    setCible(but);
+    naviguer(adresseAnalyse("cadrer"));
+  }
+  function reinitialiser() {
+    appliquerImport({
+      schema: "studio05-brouillon/1", cadre: initial, revision: 0, references: [], poids: poidsBrouillonHistorique, contraintes: true,
+      mode: "Environnemental", vue: "Perspective", couleurs: couleursInitialesPresentation, recit: [],
+    });
+    setReprise(null);
+    setRoleChoisi(null);
+    setVersionLiee(null);
+    setClePersistance(cle => cle + 1);
+    setFenetre(null);
+    naviguer(adresseAnalyse("cadrer"));
+  }
+  // Import et études vivent dans Cadrer : le menu y conduit et pose le focus sur la commande.
+  useEffect(() => {
+    if (!cible || onglet !== "cadrer") return;
+    setCible(null);
+    const page = document.querySelector(".analyse-sites .as-page");
+    if (cible === "import") page?.querySelector<HTMLElement>("input[type=file]")?.focus();
+    else {
+      const etudes = page?.querySelector<HTMLDetailsElement>("[data-etudes-enregistrees]");
+      if (etudes) { etudes.open = true; etudes.querySelector("summary")?.focus(); etudes.scrollIntoView({ block: "nearest" }); }
+    }
+  }, [cible, onglet]);
 
   const choix = (
     titre: string,
@@ -430,8 +500,20 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
       </nav>
       <div className="as-context">
         {cadre.territoire || "Territoire à définir"} · {cadre.phase}
-        <span>Brouillon de session · r{revision}</span>
+        <BarreOutilsEtude ouvrir={setFenetre} etat={!versionLiee ? "Brouillon de session" : enregistrement.aJour === true ? "Étude enregistrée" : "Étude modifiée"} />
       </div>
+      {fenetre === "aide" && <AideEtude avancement={avancement} fermer={() => setFenetre(null)} />}
+      {fenetre === "cahier" && <CahierUi fermer={() => setFenetre(null)} ouvrir={ouvrirPlanche} />}
+      {fenetre === "illustrations" && <IllustrationsEtude fermer={() => setFenetre(null)} ouvrirFamille={ouvrirFamille} />}
+      {fenetre === "raccourcis" && <RaccourcisGuides avancement={avancement} fermer={() => setFenetre(null)} ouvrirFamille={ouvrirFamille} />}
+      {fenetre === "echanges" && (
+        <EchangesEtude comptes={comptes} sites={contexte.selection !== null || referenceSite !== undefined} enregistree={versionLiee !== null} fermer={() => setFenetre(null)} />
+      )}
+      {fenetre === "etat" && (
+        <EtatEtude revision={versionLiee?.revision ?? null} enregistree={enregistrement.aJour === true}
+          fermer={() => setFenetre(null)} exporter={exporterBrouillon} importer={() => allerCadrer("import")}
+          ouvrirEtudes={() => allerCadrer("etudes")} reinitialiser={reinitialiser} />
+      )}
       <div className="as-page" data-onglet={onglet}>
         {onglet === "globe-map" && (
           globe?.catalogue
@@ -575,7 +657,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         )}
         {onglet === "donnees" && (
           <>
-            <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} />
+            <h1>{M.titreDonnees}</h1>
+            <CartesRoles comptes={comptes} choisi={roleChoisi} choisir={setRoleChoisi} voirEchanges={() => setFenetre("echanges")} />
+            <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} role={roleChoisi} />
             <ContextesGeoData retenus={jeuxRetenus} modifierRetenus={setJeuxRetenus} />
           </>
         )}
@@ -583,16 +667,13 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
           <div className="as-analysis">
             <SelecteurFamille
               famille={famille}
-              choisir={(i) => {
-                setFamille(i);
-                if (i === 0 || i === 2) setVue("Plan 2D");
-                if (i === 8) setVue("Perspective");
-              }}
+              choisir={choisirFamille}
             />
             <section>
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
+              <SceneFamille key={"schema-" + famille} rang={famille} ouverte={schemaOuvert} basculer={setSchemaOuvert} />
               {famille === 0 && (
                 <SituationEtude selection={contexte.selection} contexteIndisponible={contexte.indisponible} vue={vue} />
               )}
@@ -640,9 +721,10 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                 </article>
               )}
             </section>
-            <aside>
+            <aside className="as-parametres">
+              <button type="button" aria-haspopup="dialog" onClick={() => setFenetre("raccourcis")} data-raccourcis-guides=""><IconeAnalyse nom="bolt" />Raccourcis guidés</button>
               <h2>Paramètres</h2>
-              <p>{liaisons.sources.length} références retenues</p>
+              <p>{liaisons.sources.length > 1 ? `${liaisons.sources.length} références retenues` : liaisons.sources.length === 1 ? "1 référence retenue" : "Aucune référence retenue"}</p>
               <Link to={adresseAnalyse("donnees")}>Examiner les sources</Link>
             </aside>
           </div>
@@ -668,6 +750,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         )}
         {onglet === "presenter" && (
           <PresenterEtude
+            key={"presenter-" + volet.cle}
+            voletInitial={volet.nom}
             mode={mode}
             vue={vue}
             colorgram={(
@@ -720,6 +804,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                 </>
               )}
             </div>
+            <SectionsDossier retirees={sectionsRetirees} modifier={setSectionsRetirees} />
             {erreurExport && <p role="alert">{erreurExport}</p>}
             {impression === null && <p>{M.brouillonNonExporte}</p>}
             <article className="as-paper" data-impression-revision={impression ? "" : undefined}>
@@ -729,12 +814,13 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               <p>
                 <span translate="no">{dossier.cadre.territoire}</span> / {dossier.cadre.phase}
               </p>
-              {dossier.referenceSite && (
+              {!retirees.has("contexte") && dossier.referenceSite && (
                 siteCouvert(dossier.referenceSite, sourcesDossier)
                   ? <SiteRepris reference={dossier.referenceSite} />
                   : <p>{M.referenceSiteAQualifier}</p>
               )}
-              {contexteDossier && <ContexteRepris contexte={contexteDossier} />}
+              {!retirees.has("contexte") && contexteDossier && <ContexteRepris contexte={contexteDossier} />}
+              {!retirees.has("sources") && <>
               <h3>{M.sourcesRetenues}</h3>
               <ul aria-label={M.sourcesRetenues}>
                 {sourcesDossier.map(source => {
@@ -748,7 +834,9 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   );
                 })}
               </ul>
-              <RecitDossier recit={dossier.recit} />
+              </>}
+              {!retirees.has("recit") && <RecitDossier recit={dossier.recit} />}
+              <SectionsRetirees retirees={[...retirees]} />
               <h3>Limites</h3>
               <p>Aucun calcul qualifié pour cette étude.</p>
             </article>

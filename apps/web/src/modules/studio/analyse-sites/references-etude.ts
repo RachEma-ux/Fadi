@@ -126,9 +126,15 @@ export function retenirReference(
       (dejaDeclaree && dejaDeclaree.id !== aRemplacer && dejaDeclaree.empreinte !== declaration.empreinte)) return etat;
   const cible = dejaDeclaree ?? ancienne;
   const references = cible
-    ? etat.references.flatMap(ref => ref === cible ? [declaration] : ref === ancienne ? [] : [ref])
+    ? etat.references.flatMap(ref => ref === cible ? [avecRole(declaration, declaration.role ?? cible.role)] : ref === ancienne ? [] : [ref])
     : [...etat.references, declaration];
   return { references, sources: dejaLiee ? etat.sources : [...etat.sources, source] };
+}
+
+/** Rôle donné par la personne, ou retiré : jamais une clé vide. */
+export function avecRole(declaration: Declaration, role: Declaration["role"]): Declaration {
+  const { role: _avant, ...reste } = declaration;
+  return role ? { ...reste, role } : reste;
 }
 
 export function retirerReference(etat: ReferencesEtude, declaration: Declaration): ReferencesEtude {

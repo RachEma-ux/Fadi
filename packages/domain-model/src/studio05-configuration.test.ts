@@ -162,3 +162,19 @@ describe("Studio 05 · diagramme GeoData publié choisi dans Vues (GDE-L12b)", (
     expect(() => lireConfigurationStudio05({ ...dossier, diagramme: valeur })).toThrow("Diagramme invalide.");
   });
 });
+
+describe("Studio 05 · rôle d'une référence et sections du dossier (E44)", () => {
+  it("relit un rôle et des sections retirées ; une étude qui n'en a pas ne reçoit aucune clé", () => {
+    const avec = { ...dossier, references: [{ ...dossier.references[0]!, role: "terrain" as const }], sectionsRetirees: ["recit" as const] };
+    expect(lireConfigurationStudio05(JSON.parse(JSON.stringify(avec)))).toEqual(avec);
+    expect(JSON.stringify(lireConfigurationStudio05(dossier))).not.toMatch(/role|sectionsRetirees/);
+  });
+
+  it.each([["limites", ["limites"]], ["doublon", ["recit", "recit"]], ["texte", "recit"]])("refuse des sections retirées hors contrat : %s", (_, valeur) => {
+    expect(() => lireConfigurationStudio05({ ...dossier, sectionsRetirees: valeur })).toThrow("Sections du dossier invalides.");
+  });
+
+  it("refuse un rôle inconnu", () => {
+    expect(() => lireConfigurationStudio05({ ...dossier, references: [{ ...dossier.references[0]!, role: "autre" }] })).toThrow();
+  });
+});

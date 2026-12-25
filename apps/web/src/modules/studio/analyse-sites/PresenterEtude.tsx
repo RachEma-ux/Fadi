@@ -10,6 +10,8 @@ const onglets = ["modes", "vues", "colorgram", "recit"] as const;
 type OngletPresentation = typeof onglets[number];
 
 interface PresenterEtudeProps {
+  /** Volet ouvert à l'arrivée (renvoi du cahier des planches) ; Modes sinon. */
+  voletInitial?: OngletPresentation;
   mode: string;
   vue: string;
   colorgram: ReactNode;
@@ -48,10 +50,10 @@ function CatalogueRepresentation({ choix, mode, vue }: {
   );
 }
 
-export function PresenterEtude({ mode, vue, colorgram, recit, diagramme }: PresenterEtudeProps) {
+export function PresenterEtude({ voletInitial = "modes", mode, vue, colorgram, recit, diagramme }: PresenterEtudeProps) {
   const prefixe = useId();
   const boutons = useRef<Array<HTMLButtonElement | null>>([]);
-  const [actif, choisir] = useState<OngletPresentation>("modes");
+  const [actif, choisir] = useState<OngletPresentation>(voletInitial);
   const panneaux = {
     modes: <CatalogueRepresentation choix={modes} mode={mode} vue={vue} />,
     vues: <VuesRepresentation mode={mode} vue={vue} diagramme={diagramme} />,
