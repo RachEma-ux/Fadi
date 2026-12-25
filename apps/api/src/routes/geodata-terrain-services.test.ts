@@ -884,6 +884,12 @@ describe("SRC-173 : lien entre une version de couche et un relief, surface attes
     expect((await u.post(`${API}/surface`).send({ ...demande, empreinte: "0".repeat(64) })).body.error).toBe("empreinte_divergente");
     expect((await request(app).post(`${API}/surface`).send(demande)).status).toBe(401);
 
+    // PLA-110 : sans relevé indépendant archivé, aucun objet n'est posé ; un MNT inconnu ou une autre empreinte se refuse.
+    const contexte = { versionId: lien.versionId, empreinte: lien.empreinte, emprise: lien.emprise };
+    expect((await u.post(`${API}/contexte`).send(contexte)).body).toMatchObject({ versionId: relief, empreinte: lien.empreinte, objets: [], tronque: false });
+    expect((await u.post(`${API}/contexte`).send({ ...contexte, empreinte: "0".repeat(64) })).body.error).toBe("empreinte_divergente");
+    expect((await u.post(`${API}/contexte`).send({ ...contexte, volumes: [] })).status).toBe(400);
+
     // Un relief plus récent du même jeu remplace le premier : le lien se ferme, il ne suit pas le nouveau.
     const suivant = await jeu("test-a", { ...A, valeur: (c) => 700 + c });
     expect(await lue()).toEqual({ etat: "ferme", motif: "relief-remplace", motifRetrait: null, titre: "Test A" });

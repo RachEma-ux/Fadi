@@ -4,6 +4,7 @@ import {
   cleSurface, facteurMinimal, FORMAT_SURFACE_TERRAIN, grilleLocaleSurface, lireDemandeSurface, motifLienFerme, PLAFOND_POINTS_SURFACE, verifierRecuSurface,
   type DemandeSurface, type EtatLienRelief, type RecuSurface,
 } from "./surface.js";
+import { positionLocaleSurface, volumeExtrudable } from "./contexte-surface.js";
 
 const droits = { consultation: "autorise", stockage: "autorise", calcul: "autorise", tuiles: "autorise", commercial: "inconnu", partage: "inconnu", telechargement: "inconnu", export: "inconnu" } as DroitsVersion;
 const demande: DemandeSurface = { versionId: "relief-temoin", empreinte: "a".repeat(64), produit: "MNT", emprise: [1, 2, 3, 4], facteur: 2 };
@@ -96,5 +97,22 @@ describe("lien entre une donnée et son relief (SRC-173)", () => {
     expect(relief({ distant: true })).toBe("relief-fichier");
     expect(relief({ empreinteCourante: null })).toBe("relief-fichier");
     expect(relief({ empreinteCourante: "b".repeat(64) })).toBe("relief-fichier");
+  });
+});
+
+describe("PLA-110 — position native vers les mètres locaux de la surface", () => {
+  it.each([[1, false], [3, false], [2, true]] as const)("le centre d'une cellule lue tombe sur son point (facteur %i, géographique %s)", (facteur, geographique) => {
+    const grille = { largeur: 4, hauteur: 3, origine: [10, 45] as const, pas: (geographique ? [0.001, 0.002] : [5, 2]) as [number, number], facteur };
+    const r = { grille, geographique, valeurs: Array.from({ length: 12 }, (_, i) => i) } as unknown as RecuSurface;
+    const points = grilleLocaleSurface(r);
+    for (const [l, c] of [[0, 0], [2, 3], [1, 2]] as const) {
+      const p = positionLocaleSurface(r, [10 + (c * facteur + 0.5) * grille.pas[0], 45 - (l * facteur + 0.5) * grille.pas[1]]);
+      expect(p.x).toBeCloseTo(points[l]![c]!.x, 6);
+      expect(p.y).toBeCloseTo(points[l]![c]!.y, 6);
+    }
+  });
+  it("un volume s'extrude seulement entre deux cotes relevées", () => {
+    const v = (bas: number | null, haut: number | null) => volumeExtrudable({ id: "a", contour: [], bas, haut });
+    expect([v(0, 3), v(null, 3), v(0, null), v(3, 3)]).toEqual([true, false, false, false]);
   });
 });

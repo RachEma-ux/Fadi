@@ -28,6 +28,7 @@ import {
   type Autorisation,
 } from "../../lib/geodata/terrain/services.js";
 import { surfaceTerrain } from "../../lib/geodata/terrain/surface.js";
+import { contexteRelief } from "../../lib/geodata/contexte-relief.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
 import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur, exportsDuDemandeur } from "../../lib/geodata/terrain/exports.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
@@ -196,6 +197,27 @@ terrainRouter.post("/terrain/surface", lecturesSurface, service(async (req, res)
   const demande = lireDemandeSurface(req.body);
   if (!demande.ok) throw new ServiceRefuse(400, "invalid_input", demande.motif);
   res.json(await surfaceTerrain(pool, stockageSiConfigure(), demande.valeur));
+}));
+
+const lecturesContexte = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `terrain-contexte:${req.user?.id ?? ""}`,
+  message: { error: "too_many_requests", message: "Trop de lectures de contexte : réessayez dans une minute." },
+});
+
+/** PLA-110 : objets dont un relevé archivé atteste la place sur ce MNT ; aucune preuve ne vient de la demande. */
+terrainRouter.post("/terrain/contexte", lecturesContexte, service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const demande = lireDemandeSurface({ ...(req.body as object), produit: "MNT", facteur: 1 });
+  if (!demande.ok) throw new ServiceRefuse(400, "invalid_input", demande.motif);
+  const { versionId, empreinte, emprise } = demande.valeur;
+  const controle = new AbortController();
+  res.once("close", () => controle.abort());
+  const recu = await contexteRelief(pool, stockageSiConfigure(), { versionId, empreinte, emprise }, controle.signal);
+  if (!controle.signal.aborted) res.json(recu);
 }));
 
 terrainRouter.post("/terrain/profil", service(async (req, res) => {
