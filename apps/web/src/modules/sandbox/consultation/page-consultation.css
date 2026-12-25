@@ -8,6 +8,11 @@
   color: #1b4d42;
   font-family: system-ui, sans-serif;
 }
+/* La Planche garde une hauteur minimale ; la page du client suit l'écran, téléphone couché compris. */
+.consultation.sandbox-planche {
+  height: auto;
+  min-height: 0;
+}
 .consultation-attente {
   align-items: center;
   justify-content: center;

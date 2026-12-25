@@ -214,6 +214,10 @@ try {
     await page.keyboard.press("p");
     await plan.and(page.locator("[data-visite-plan=ouvert]")).waitFor();
     assert.ok(await plan.evaluate((e)=>{const r=e.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight}),"Plan entier à l'écran");
+    // Téléphone couché : la page ne dépasse pas l'écran, le dessin du plan non plus.
+    await page.setViewportSize({width:844,height:390});
+    await page.waitForFunction(()=>{const r=document.querySelector("[data-visite-plan=ouvert] > svg")?.getBoundingClientRect();return r&&r.top>=0&&r.height>200&&r.bottom<=innerHeight});
+    await page.setViewportSize({width,height:844});
     await page.keyboard.press("Escape");
     await page.locator("[data-visite-plan=reduit]").waitFor();
     await page.keyboard.press("p");

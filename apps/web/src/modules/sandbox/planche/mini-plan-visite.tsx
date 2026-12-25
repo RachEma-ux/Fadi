@@ -38,11 +38,11 @@ interface Props {
 }
 
 const MINI = 112;
-/** Zone du plan ouvert (unités du dessin SVG, proches du pixel au téléphone). */
+/** Zone du plan ouvert (px) avant sa mesure à l'écran ; elle fixe aussi l'orientation du dessin. */
 const OUVERT = { largeur: 360, hauteur: 440 };
 const MARGE_OUVERT = 6;
 /** Largeur moyenne d'un caractère et hauteur de ligne des noms, dans ces unités. */
-const CARACTERE = 6.2, LIGNE = 14, LIGNE_MAX = 14;
+const CARACTERE = 6.5, LIGNE = 14, LIGNE_MAX = 14;
 
 const nomPiece = (l: Pick<LocalPlan, "nom">) => l.nom.trim() || t("planche.visite.plan.sans-nom");
 const picto = (nom: string) => <Pictogramme picto={{ nom, source: "tabler", teinte: "camera" }} />;
@@ -160,11 +160,25 @@ export function MiniPlanVisite({ donnees, visiteur, local, acces, onAller, onOuv
   const angle = useMemo(() => angleDuPlan(donnees, OUVERT.largeur, OUVERT.hauteur), [donnees]);
   const niveau = etat === "ouvert" ? niveauChoisi ?? visiteur.niveau : visiteur.niveau;
   const plan = useMemo(() => planDuNiveau(donnees, niveau), [donnees, niveau]);
+  // Le dessin ouvert a la taille de sa place : un nom garde la même taille de lettre sur un petit écran.
+  const [taille, setTaille] = useState(OUVERT);
+  useEffect(() => {
+    const dessin = etat === "ouvert" ? racine.current?.querySelector(":scope > svg") : null;
+    if (!dessin || typeof ResizeObserver === "undefined") return;
+    const mesurer = () => {
+      const { width, height } = dessin.getBoundingClientRect(), largeur = Math.round(width), hauteur = Math.round(height);
+      if (largeur && hauteur) setTaille((t) => (t.largeur === largeur && t.hauteur === hauteur ? t : { largeur, hauteur }));
+    };
+    mesurer();
+    const observateur = new ResizeObserver(mesurer);
+    observateur.observe(dessin);
+    return () => observateur.disconnect();
+  }, [etat]);
 
   const horsCadre = useMemo(() => {
-    const cadrage = plan && plan.niveau === visiteur.niveau ? cadrerPlan(plan, OUVERT.largeur, OUVERT.hauteur, MARGE_OUVERT, angle) : null;
-    return cadrage ? ramenerAuCadre(cadrage.versEcran(visiteur), OUVERT.largeur, OUVERT.hauteur).hors : false;
-  }, [plan, visiteur, angle]);
+    const cadrage = plan && plan.niveau === visiteur.niveau ? cadrerPlan(plan, taille.largeur, taille.hauteur, MARGE_OUVERT, angle) : null;
+    return cadrage ? ramenerAuCadre(cadrage.versEcran(visiteur), taille.largeur, taille.hauteur).hors : false;
+  }, [plan, visiteur, angle, taille]);
 
   const changer = (suivant: typeof etat) => {
     setEtat(suivant);
@@ -179,6 +193,15 @@ export function MiniPlanVisite({ donnees, visiteur, local, acces, onAller, onOuv
     // Rangée d'étages plus large que l'écran : celui du visiteur reste visible.
     racine.current?.querySelector("[data-visite-plan-etage][aria-pressed='true']")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [etat]);
+  // Plan ouvert sur tout l'écran : ce qu'il recouvre ne se touche plus, au clavier non plus. Relu à chaque affichage, car la
+  // visite pose et retire des boutons autour de lui.
+  useEffect(() => {
+    const d = racine.current, hote = d?.parentElement;
+    if (etat !== "ouvert" || !d || !hote || d.offsetWidth < hote.clientWidth) return;
+    const couverts = [...hote.children].filter((x): x is HTMLElement => x instanceof HTMLElement && x !== d && !x.inert);
+    for (const x of couverts) x.inert = true;
+    return () => { for (const x of couverts) x.inert = false; };
+  });
   // Touche P : ouvre et réduit le plan. L'écoute se fait sur la fenêtre de visite, qui retient les autres touches.
   useEffect(() => {
     const cible = racine.current?.closest("dialog") ?? racine.current?.ownerDocument;
@@ -243,7 +266,7 @@ export function MiniPlanVisite({ donnees, visiteur, local, acces, onAller, onOuv
           }}><span translate="no">{n.nom}</span></button>
         ))}
       </div>
-      {plan && <DessinPlan plan={plan} angle={angle} {...OUVERT} marge={MARGE_OUVERT} visiteur={visiteur} local={local} choix={choix} onChoisir={setChoix} />}
+      {plan && <DessinPlan plan={plan} angle={angle} {...taille} marge={MARGE_OUVERT} visiteur={visiteur} local={local} choix={choix} onChoisir={setChoix} />}
       <footer>
         <p role="status">
           {piece ? <b translate="no">{nomPiece(piece)}</b> : t(plan ? "planche.visite.plan.choisir" : "planche.visite.plan.etage-vide")}
