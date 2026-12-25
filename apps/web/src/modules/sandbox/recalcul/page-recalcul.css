@@ -1,38 +1,38 @@
 /* Page publique « Recalcul des surfaces » : un tableau à l'ordinateur, une fiche par ligne au téléphone. */
-.recalcul { min-height: 100vh; background: #f5f7f2; color: #17382f; font: 16px/1.45 Inter, system-ui, sans-serif; }
+.recalcul { min-height: 100vh; background: #f4f6f2; color: #17352f; font: 16px/1.45 Inter, system-ui, sans-serif; }
 .recalcul *, .recalcul *::before { box-sizing: border-box; }
-.recalcul header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 24px; background: #1b4038; color: #fff; }
+.recalcul header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 24px; background: #183f39; color: #fff; }
 .recalcul header b { font-size: 20px; }
-.recalcul header p { margin: 2px 0 0; font-size: 14px; color: #d5e2dc; }
-.recalcul-langue select { min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: #fff; color: #17382f; font: inherit; }
+.recalcul header p { margin: 2px 0 0; font-size: 14px; color: #d6e2dc; }
+.recalcul-langue select { min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: #fff; color: #17352f; font: inherit; }
 .recalcul main { max-width: 1080px; margin: 0 auto; padding: 28px 20px; }
-.recalcul-carte, .recalcul .planche-section-pliable { margin: 0 0 14px; border: 1px solid #d8dfd8; border-radius: 10px; background: #fff; }
+.recalcul-carte, .recalcul .planche-section-pliable { margin: 0 0 14px; border: 1px solid #d5ddd6; border-radius: 10px; background: #fff; }
 .recalcul-fichier { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 16px 18px; }
 .recalcul-fichier > div { min-width: 0; }
 .recalcul-fichier h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; overflow-wrap: anywhere; }
 .recalcul-fichier h1 svg { flex: none; width: 20px; height: 20px; }
-.recalcul-fichier p { margin: 2px 0 0; font-size: 14px; color: #50665e; }
+.recalcul-fichier p { margin: 2px 0 0; font-size: 14px; color: #4f6560; }
 .recalcul-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .recalcul button { min-height: 44px; padding: 8px 14px; border: 1px solid #1b4d42; border-radius: 8px; background: #fff; color: #1b4d42; font: inherit; font-weight: 600; cursor: pointer; }
 .recalcul button.recalcul-principal { background: #1b4d42; color: #fff; }
-.recalcul button:focus-visible, .recalcul summary:focus-visible, .recalcul select:focus-visible { outline: 3px solid #1f6feb; outline-offset: 2px; }
+.recalcul button:focus-visible, .recalcul summary:focus-visible, .recalcul select:focus-visible { outline: 3px solid #1a5fd6; outline-offset: 2px; }
 .recalcul .planche-section-pliable > summary { padding: 10px 14px; }
 .recalcul .planche-section-corps { padding: 0 16px 14px; }
-.recalcul .planche-section-resume { font-size: 14px; opacity: 1; color: #50665e; white-space: normal; overflow-wrap: anywhere; }
-.recalcul .planche-section-resume.est-alerte { flex-wrap: nowrap; color: #8a4b00; }
+.recalcul .planche-section-resume { font-size: 14px; opacity: 1; color: #4f6560; white-space: normal; overflow-wrap: anywhere; }
+.recalcul .planche-section-resume.est-alerte { flex-wrap: nowrap; color: #8a4b08; }
 .recalcul .planche-section-resume > svg { flex: none; }
 .recalcul .planche-section-resume > :not(svg) { flex: 0 1 auto; min-width: 0; }
 .recalcul-tableau { width: 100%; border-collapse: collapse; }
-.recalcul-tableau thead th { padding: 6px 8px; border-bottom: 1px solid #c9d2ca; font-size: 13px; color: #50665e; text-align: right; }
+.recalcul-tableau thead th { padding: 6px 8px; border-bottom: 1px solid #c9d3cd; font-size: 13px; color: #4f6560; text-align: right; }
 .recalcul-tableau thead th:first-child { text-align: left; }
-.recalcul-tableau tbody tr { border-bottom: 1px solid #e6ebe5; }
+.recalcul-tableau tbody tr { border-bottom: 1px solid #e5ece4; }
 .recalcul-tableau tbody th { padding: 10px 8px; font-weight: normal; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .recalcul-tableau tbody td { padding: 10px 8px; text-align: right; vertical-align: top; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.recalcul-tableau small { display: block; font-size: 13px; font-weight: normal; color: #50665e; }
+.recalcul-tableau small { display: block; font-size: 13px; font-weight: normal; color: #4f6560; }
 .recalcul-faute { color: #a1260d; font-weight: 700; }
-.recalcul-absent { color: #8a4b00; font-weight: 600; }
-.recalcul-note { margin: 12px 0 0; font-size: 14px; color: #50665e; }
-.recalcul-zone { padding: 44px 20px; border: 2px dashed #9fb3a9; border-radius: 10px; background: #fff; text-align: center; }
+.recalcul-absent { color: #8a4b08; font-weight: 600; }
+.recalcul-note { margin: 12px 0 0; font-size: 14px; color: #4f6560; }
+.recalcul-zone { padding: 44px 20px; border: 2px dashed #9fb3a6; border-radius: 10px; background: #fff; text-align: center; }
 .recalcul-zone p { margin: 0 0 12px; }
 .recalcul-refus { margin-bottom: 14px; padding: 12px 16px; border: 1px solid #a1260d; border-radius: 10px; background: #fff; color: #a1260d; overflow-wrap: anywhere; }
 .recalcul-refus b { display: block; }
@@ -47,5 +47,5 @@
   .recalcul-tableau tbody tr { display: block; padding: 10px 0; }
   .recalcul-tableau tbody th { display: block; padding: 0 0 2px; font-weight: 600; }
   .recalcul-tableau tbody td { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
-  .recalcul-tableau tbody td::before { content: attr(data-titre); font-size: 14px; color: #50665e; }
+  .recalcul-tableau tbody td::before { content: attr(data-titre); font-size: 14px; color: #4f6560; }
 }
