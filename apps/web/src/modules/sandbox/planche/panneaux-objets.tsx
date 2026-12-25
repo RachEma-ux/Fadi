@@ -2110,6 +2110,9 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
 /** Glisser-déposer d'un objet du Navigateur (O-4) : objet glissé et contexte qui le contient. */
 const TYPE_GLISSE = "application/x-fadi-planche-objet";
 
+/** Entier écrit en français (« 3 030 ») ; la traduction de l'interface le rend « 3,030 » en anglais, comme partout dans Fadi. */
+const entierFr = (n: number) => n.toLocaleString("fr-FR");
+
 export function NavigateurPlanche({
   modele, selection, dans, cheminContexte, lecture, isolement, commandes = [], renommage = null,
   onSelectionner, onEntrer, onCibler, onMasquer, onSupprimer, onRenommer, onFinRenommage, onDeplacer,
@@ -2373,7 +2376,7 @@ export function NavigateurPlanche({
       )}
       {nombreFiltres > 0 && <span role="status" className="inspecteur-aide">{t("planche.navigateur.resultats", { nombre: String(nombreResultats) })}</span>}
       {selectionHorsFiltres && <p className="inspecteur-aide">{t("planche.navigateur.hors-filtres")} <button type="button" onClick={() => setFiltres(FILTRES_VIDES)}>{t("planche.navigateur.reveler-selection")}</button></p>}
-      {limite < arbre.length && <p className="inspecteur-aide" data-planche-navigateur-progression>{t("planche.navigateur.affichage-progressif", { affichees: String(limite), total: String(arbre.length) })}</p>}
+      {limite < arbre.length && <p className="inspecteur-aide" data-planche-navigateur-progression>{t("planche.navigateur.affichage-progressif", { affichees: entierFr(limite), total: entierFr(arbre.length) })}</p>}
       <ul role="tree" aria-busy={limite < arbre.length || undefined}>
         <li
           role="treeitem"
@@ -2398,7 +2401,7 @@ export function NavigateurPlanche({
           const cle = cleCheminNavigateur(n.chemin);
           const cible = survol?.cle === cle ? ` est-cible-${survol.zone}` : "";
           return (<Fragment key={cle}>
-            {ecart > 0 && <li role="none" className="inspecteur-aide" data-planche-navigateur-ecart>{t("planche.navigateur.lignes-a-venir", { nombre: String(ecart) })}</li>}
+            {ecart > 0 && <li role="none" className="inspecteur-aide" data-planche-navigateur-ecart>{t("planche.navigateur.lignes-a-venir", { nombre: entierFr(ecart) })}</li>}
             <li
               key={cle} role="treeitem" aria-selected={choix.has(cle)} aria-level={n.profondeur + 1}
               aria-expanded={n.enfants > 0 ? n.deployee : undefined}

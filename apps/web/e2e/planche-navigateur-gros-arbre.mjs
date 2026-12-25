@@ -153,7 +153,7 @@ try {
       await p.screenshot({ path: `${sortie}/b21-1440-fr-renommer-loin.png` });
       const ecart = ecartVu;
       check(`F2 sur la dernière pièce pendant l'affichage peu à peu : son champ de nom est en place, après « ${ecart} »`,
-        encore && (await champ.isVisible()) && /lignes à venir/.test(ecart));
+        encore && (await champ.isVisible()) && /^\d[\d\u202f]* lignes à venir$/.test(ecart));
       await champ.press("Escape");
       await p.close();
     }
@@ -170,7 +170,11 @@ try {
       const note = p.locator("[data-planche-navigateur-progression]");
       await note.waitFor();
       const texte = await note.textContent();
-      check(`note de progression ${langue} ${largeur} : ${texte}`, langue === "fr" ? /peu à peu/.test(texte) : /bit by bit/.test(texte));
+      check(`note de progression ${langue} ${largeur} : ${texte}`, langue === "fr" ? /peu à peu : [\d\u202f\u00a0 ]+ lignes sur 3\u202f030\./.test(texte) : /bit by bit: [\d,]+ of 3,030 rows\./.test(texte));
+      const tete = p.locator("[data-planche-panneau='navigateur'] .canevas-panneau-tete");
+      const [bt, bf] = [await tete.boundingBox(), await tete.locator(".canevas-fermer").boundingBox()];
+      check(`en-tête ${langue} ${largeur} : croix au bord droit, titre décollé du bord gauche`, Math.abs(bt.x + bt.width - (bf.x + bf.width)) < 2
+        && (await tete.locator("h3").boundingBox()).x - bt.x >= 6);
       await note.scrollIntoViewIfNeeded();
       await p.screenshot({ path: `${sortie}/b21-${largeur}-${langue}-progression.png` });
       await p.close();

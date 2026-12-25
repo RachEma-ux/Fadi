@@ -5374,6 +5374,18 @@
   display: flex;
   align-items: center;
 }
+/* B21 (visa) : en-tête du Navigateur comme les panneaux au cadre complet ; la croix reste à droite, même sans raccourci. */
+.sandbox-planche .planche-panneau[data-planche-panneau="navigateur"] .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  padding-left: 0.6rem;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="navigateur"] .canevas-panneau-tete .canevas-fermer {
+  margin-left: auto;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="navigateur"] .canevas-panneau-tete .planche-panneau-raccourci + .canevas-fermer {
+  margin-left: 0;
+}
 .sandbox-planche .planche-panneau-raccourci {
   margin-left: auto;
   margin-right: 0.4rem;
