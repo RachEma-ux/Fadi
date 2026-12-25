@@ -44,6 +44,24 @@ async function jouer(largeur, langue) {
   assert.equal(await page.locator('[data-studio-actions-espace] [data-studio-commande="palette"]').count(), 0, `${la} : un seul bouton de recherche`);
   const vide = await page.locator("[data-studio-canevas]").evaluate((e) => e.getBoundingClientRect().bottom - e.querySelector(".studio-sheet svg").getBoundingClientRect().bottom);
   assert.ok(vide <= 2, `${la} : la feuille va jusqu'en bas (${vide} px vides)`);
+
+  // Un message long, posé dans la zone d'avis hors tracé, se lit en entier : il recouvre la feuille et ne défile pas.
+  for (const l of [...new Set([largeur, 700])]) {
+    await page.setViewportSize({ width: l, height: 844 });
+    const zone = await page.evaluate((texte) => {
+      const avis = document.querySelector(".studio-canevas-avis[data-studio-avis-hors-trace]"), p = document.createElement("p");
+      p.className = "studio-info"; p.textContent = texte;
+      const garde = [...avis.childNodes];
+      avis.replaceChildren(p);
+      const z = avis.getBoundingClientRect(), t = p.getBoundingClientRect();
+      const mesure = { dedans: t.top >= z.top - 1 && t.bottom <= z.bottom + 1, hauteur: t.height, cache: avis.scrollHeight - avis.clientHeight };
+      avis.replaceChildren(...garde);
+      return mesure;
+    }, "Message long de la recette. ".repeat(6).trim());
+    assert.ok(zone.dedans && zone.cache <= 1 && zone.hauteur > 20, `${la} : message long entier à ${l} px (${JSON.stringify(zone)})`);
+  }
+  await page.setViewportSize({ width: largeur, height: tel ? 844 : 900 });
+
   if (tel) {
     await photo("1-ferme");
     const [barre, bas] = await page.evaluate(() => [document.querySelector("[data-studio-palette-outils]").getBoundingClientRect().bottom, innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fd-barre-bas-reelle")) || 0)]);

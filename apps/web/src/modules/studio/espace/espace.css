@@ -172,7 +172,7 @@
 @media(hover:hover){.studio-rail button:hover .studio-rail-bulle{opacity:1}}
 /* Console, hors tracé : la feuille va jusqu'à la barre d'état ; un message se lit par-dessus et laisse passer les clics. Pendant un tracé, la place des mesures reste réservée : la feuille ne bouge pas entre deux clics. */
 .studio-canevas:has(>[data-studio-avis-hors-trace]){position:relative}
-.studio-canevas-avis[data-studio-avis-hors-trace]:not(:has(>:not(.studio-info))){position:absolute;inset:auto 0 0;z-index:2;min-height:0;padding:4px;pointer-events:none}
+.studio-canevas-avis[data-studio-avis-hors-trace]:not(:has(>:not(.studio-info))){position:absolute;inset:auto 0 0;z-index:2;min-height:0;max-height:none;overflow:visible;padding:4px;pointer-events:none}
 .studio-canevas-avis[data-studio-avis-hors-trace]:empty{display:none}
 .studio-palette[data-studio-avec-recherche]{flex-direction:column;width:52px;box-sizing:border-box;background:#fff;border:1px solid #d5e1e4;border-radius:10px}
 :is(.studio-shell,.studio-workspace) .studio-recherche-outil{display:grid;place-items:center;width:40px;height:40px;min-height:40px;padding:0;margin:5px 5px 0;flex:none}
