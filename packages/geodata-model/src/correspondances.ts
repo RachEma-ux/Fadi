@@ -15,7 +15,7 @@ import type { NiveauGeoAgregat } from "./prix/agregats-publies.js";
 
 /** Domaines admis (liste fermée, aussi contrôlée par la base et par l'API). */
 export const DOMAINES_CORRESPONDANCE = [
-  "feenway.type_bien", "feenway.transaction", "feenway.niveau", "feenway.unite", "hcp.douars.colonne",
+  "feenway.type_bien", "feenway.transaction", "feenway.niveau", "feenway.unite", "hcp.douars.colonne", "hcp.douars.type",
 ] as const;
 export type DomaineCorrespondance = (typeof DOMAINES_CORRESPONDANCE)[number];
 export const estDomaineCorrespondance = (x: unknown): x is DomaineCorrespondance =>
@@ -61,7 +61,7 @@ export const cleCorrespondance = (l: Pick<LigneCorrespondance, "domaine" | "cle"
  * refusée refuse le fichier entier, avec chaque refus cité (ligne physique, motif). Contrôles : domaine de la liste
  * fermée, clé et source présentes, ordre entier, unicité (domaine, clé, tableau), et selon le domaine : type de bien,
  * transaction ou niveau du vocabulaire du modèle ; unité attendue rattachée à une transaction et à un tableau d'unités ;
- * colonne de douars avec tableau, libellé et unité d'affichage.
+ * colonne de douars avec tableau, libellé et unité d'affichage ; type de douar avec libellé.
  */
 export function lireFichierCorrespondances(texte: string): LectureCorrespondances {
   const enregistrements = lireCsvLignes(texte);
@@ -111,6 +111,8 @@ function controlerDomaine(d: DomaineCorrespondance, v: (c: (typeof ENTETES_CORRE
       if (!v("valeur")) m.push("unité attendue absente");
       return m;
     }
+    case "hcp.douars.type":
+      return v("libelle") ? [] : ["libellé absent"];
     case "hcp.douars.colonne": {
       const m: string[] = [];
       if (!v("tableau")) m.push("tableau absent");
@@ -190,4 +192,14 @@ export function tableauxDouars(lignes: readonly Pick<LigneCorrespondance, "domai
     parTableau.set(l.tableau, c);
   }
   return [...parTableau].map(([titre, colonnes]) => ({ titre, colonnes }));
+}
+
+/**
+ * X-392 : libellés des types de douar (valeur publiée dans l'annexe → libellé) depuis les lignes `hcp.douars.type` lues
+ * en base. Objet vide quand la table n'est pas chargée : la valeur publiée est alors montrée telle quelle.
+ */
+export function typesDouar(lignes: readonly Pick<LigneCorrespondance, "domaine" | "cle" | "libelle">[]): Readonly<Record<string, string>> {
+  const r: Record<string, string> = {};
+  for (const l of lignes) if (l.domaine === "hcp.douars.type" && l.cle && l.libelle) r[l.cle] = l.libelle;
+  return r;
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  DOMAINES_CORRESPONDANCE, ENTETES_CORRESPONDANCES, SOURCE_CHOIX_FADI, correspondancesFeenway, lireFichierCorrespondances, tableauxDouars,
+  DOMAINES_CORRESPONDANCE, ENTETES_CORRESPONDANCES, SOURCE_CHOIX_FADI, correspondancesFeenway, lireFichierCorrespondances, tableauxDouars, typesDouar,
 } from "./correspondances.js";
 
 const DOSSIER = new URL("../../../docs/geodata/sources/correspondances/", import.meta.url);
@@ -27,7 +27,7 @@ describe("tables de correspondance (CPT-328 / CPT-329)", () => {
     const r = lireFichierCorrespondances(lire("hcp-rgph2024-douars-colonnes.csv"));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.domaines).toEqual(["hcp.douars.colonne"]);
+    expect(r.domaines).toEqual(["hcp.douars.colonne", "hcp.douars.type"]);
     const t = tableauxDouars(r.lignes);
     expect(t.map((x) => x.colonnes.length)).toEqual([8, 8, 6]);
     expect(t[0]!.colonnes[3]).toEqual({ cle: "pop_15_plus", libelle: "Population de 15 ans et plus", unite: "nombre" });
@@ -35,6 +35,15 @@ describe("tables de correspondance (CPT-328 / CPT-329)", () => {
     // Un libellé abrégé par Fadi n'est pas attribué au HCP.
     expect(r.lignes.find((l) => l.cle === "etat_civil")?.source).toBe(SOURCE_CHOIX_FADI);
     expect(r.lignes.find((l) => l.cle === "marocaine")?.source).toMatch(/^HCP/);
+    // X-392 : types de douar, libellés repris du fichier d'origine du HCP ; ils ne forment pas un tableau de compléments.
+    expect(typesDouar(r.lignes)).toEqual({ "groupé": "Douar groupé", "éclaté": "Douar éclaté", "dispersé": "Douar dispersé" });
+    expect(r.lignes.filter((l) => l.domaine === "hcp.douars.type").every((l) => /^HCP/.test(l.source))).toBe(true);
+    expect(t.flatMap((x) => x.colonnes.map((c) => c.cle))).not.toContain("groupé");
+  });
+  it("type de douar sans libellé : refusé ; table absente : aucun libellé", () => {
+    const r = lireFichierCorrespondances([ENTETE, "hcp.douars.type,groupé,,,,,1,HCP"].join("\n"));
+    expect(r.ok).toBe(false);
+    expect(typesDouar([])).toEqual({});
   });
 
   it("tout ou rien : chaque ligne fautive est citée, aucune ligne n'est rendue", () => {
@@ -82,6 +91,9 @@ describe("tables de correspondance (CPT-328 / CPT-329)", () => {
   it("aucune correspondance codée dans le modèle (D-GD-29)", () => {
     const code = readFileSync(new URL("./prix/agregats-publies.ts", import.meta.url), "utf8");
     expect(code).not.toMatch(/CORRESPONDANCE_(TYPES|TRANSACTIONS|NIVEAUX)_FEENWAY|UNITES_ATTENDUES|"SALE"|"MAD\/m2"/);
-    expect(DOMAINES_CORRESPONDANCE).toHaveLength(5);
+    expect(DOMAINES_CORRESPONDANCE).toHaveLength(6);
+    // X-392 : les types de douar ne sont plus codés dans la fiche territoriale.
+    const fiche = readFileSync(new URL("../../../apps/web/src/modules/geodata/panneaux/FicheTerritoriale.tsx", import.meta.url), "utf8");
+    expect(fiche).not.toMatch(/TYPES_DOUAR|"Douar (groupé|éclaté|dispersé)"/);
   });
 });

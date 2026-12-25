@@ -6,7 +6,7 @@
  * Les noms et valeurs des sources sont des données (`translate="no"`) ; une valeur absente n'est jamais zéro.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, tableauxDouars, type TableauDouars, type UniteDouar, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
+import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, tableauxDouars, typesDouar, type TableauDouars, type UniteDouar, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
 import { VentilationAvecGraphique } from "./GraphiqueFiche";
@@ -18,7 +18,6 @@ type IndicateurFiche = FicheRecue["indicateurs"][number];
 const IMPRIMER = "M6 9V3h12v6M6 18H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-2M6 14h12v7H6z";
 /** Le libellé suit le motif stocké, y compris pour les anciennes éditions. */
 const SIGNES_ABSENCE: Record<string, string> = { "sans-objet": "…", "non-publiee": "Non publiée", indisponible: libelleAbsence("indisponible") };
-const TYPES_DOUAR: Record<string, string> = { "groupé": "Douar groupé", "éclaté": "Douar éclaté", "dispersé": "Douar dispersé" };
 
 /** Feuille de style de la fenêtre d'impression (la page de Fadi n'est jamais modifiée). */
 const STYLE_IMPRESSION = `
@@ -239,6 +238,26 @@ function useTableauxDouars(actif: boolean) {
   return etat;
 }
 
+/**
+ * Libellés des types de douar (X-392) : lus en base (`geodata_correspondances`, domaine `hcp.douars.type`), jamais codés
+ * ici. Tant qu'ils ne sont pas lus, ou si la table n'est pas chargée, la valeur publiée est montrée telle quelle.
+ */
+function useTypesDouar() {
+  const [types, setTypes] = useState<Readonly<Record<string, string>>>({});
+  useEffect(() => {
+    let vivant = true;
+    api.correspondances("hcp.douars.type").then((r) => vivant && setTypes(typesDouar(r.lignes)), () => {});
+    return () => { vivant = false; };
+  }, []);
+  return types;
+}
+
+/** Type d'un douar : libellé lu en base, sinon la valeur publiée (donnée, non traduite). */
+function TypeDouar({ type, types }: { type: string; types: Readonly<Record<string, string>> }) {
+  const libelle = types[type];
+  return libelle ? <>{libelle}</> : <span translate="no">{type}</span>;
+}
+
 const valeurDouar = (v: number | null | undefined, unite: Unite, secret: boolean) =>
   v === null || v === undefined ? (secret ? "Secret statistique" : "—")
     : unite === "pourcent" ? pourcent(v, secret)
@@ -274,11 +293,12 @@ function ComplementsDouars({ douars, tableau }: { douars: DouarRecu[]; tableau: 
 function Douars({ douars }: { douars: DouarRecu[] }) {
   const avecComplements = douars.some((d) => d.complements);
   const tableaux = useTableauxDouars(avecComplements);
+  const types = useTypesDouar();
   const parType = Object.entries(douars.reduce<Record<string, number>>((m, d) => { const k = d.type ?? "—"; m[k] = (m[k] ?? 0) + 1; return m; }, {}));
   return (
     <details className="gd-theme" data-gd-douars={douars.length}>
       <summary>{`Douars (${douars.length})`}</summary>
-      <p className="gd-discret">{parType.map(([t, n]) => `${TYPES_DOUAR[t] ?? t} : ${n}`).join(" · ")}</p>
+      <p className="gd-discret" data-gd-douars-types>{parType.map(([t, n], i) => <span key={t}>{i > 0 && " · "}{t === "—" ? t : <TypeDouar type={t} types={types} />}{` : ${n}`}</span>)}</p>
       <div className="gd-defilement">
         <table className="gd-ventilation gd-douars">
           <thead><tr>
@@ -291,7 +311,7 @@ function Douars({ douars }: { douars: DouarRecu[] }) {
                 <td translate="no">{d.code}</td>
                 <td lang="ar" dir="rtl" translate="no">{d.fraction || "—"}</td>
                 <th scope="row" lang="ar" dir="rtl" translate="no">{d.nom || "—"}</th>
-                <td>{d.type ? TYPES_DOUAR[d.type] : "—"}</td>
+                <td>{d.type ? <TypeDouar type={d.type} types={types} /> : "—"}</td>
                 <td>{d.menages ?? "—"}</td>
                 <td>{d.population ?? "—"}</td>
                 <td>{pourcent(d.pourcentages.masculin, d.secret)}</td>

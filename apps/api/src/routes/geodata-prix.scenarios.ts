@@ -848,17 +848,20 @@ export async function correspondancesEnBase(ctx: ContexteEssai) {
   const premier = await chargerTablesCorrespondances(ctx);
   assert.deepEqual(premier.map((b) => [b.chemin, b.etat, b.lignes]), [
     ["correspondances/feenway-barometre-correspondances.csv", "charge", 26],
-    ["correspondances/hcp-rgph2024-douars-colonnes.csv", "charge", 22],
+    ["correspondances/hcp-rgph2024-douars-colonnes.csv", "charge", 25],
   ]);
   const charge = (await ctx.pool.query("SELECT max(charge_le) AS t FROM geodata_correspondances")).rows[0].t;
   // Même fichier : inchangé, aucune ligne réécrite.
   assert.deepEqual((await chargerTablesCorrespondances(ctx)).map((b) => b.etat), ["inchange", "inchange"]);
-  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances"), 48);
+  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances"), 51);
   assert.deepEqual((await ctx.pool.query("SELECT max(charge_le) AS t FROM geodata_correspondances")).rows[0].t, charge);
   // Sources : celle du fichier d'origine ; une correspondance arrêtée par Fadi est « choix de Fadi ».
   assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances WHERE domaine LIKE 'feenway.%' AND source <> 'choix de Fadi'"), 0);
   assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances WHERE domaine = 'hcp.douars.colonne' AND source LIKE 'HCP%'"), 15);
 
+  // X-392 : libellés des types de douar, repris mot pour mot du fichier d'origine du HCP (source HCP).
+  assert.deepEqual((await ctx.pool.query("SELECT cle, libelle FROM geodata_correspondances WHERE domaine = 'hcp.douars.type' AND source LIKE 'HCP%' ORDER BY ordre")).rows,
+    [{ cle: "groupé", libelle: "Douar groupé" }, { cle: "éclaté", libelle: "Douar éclaté" }, { cle: "dispersé", libelle: "Douar dispersé" }]);
   // Nouveau fichier (synthétique) pour les douars : le domaine est remplacé en entier, les autres domaines restent.
   const chemin = "correspondances/hcp-rgph2024-douars-colonnes.csv";
   const nouveau = Buffer.from("domaine,cle,tableau,valeur,libelle,unite,ordre,source\nhcp.douars.colonne,colonne_essai,Tableau d'essai,,Libellé d'essai,nombre,1,choix de Fadi\n");
@@ -876,7 +879,7 @@ export async function correspondancesEnBase(ctx: ContexteEssai) {
   await assert.rejects(enTransaction(ctx, (c) => chargerFichierDans(c, chemin, autre)), /archive/);
   // Retour au fichier réel.
   assert.deepEqual((await chargerTablesCorrespondances(ctx)).map((b) => b.etat), ["inchange", "charge"]);
-  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances"), 48);
+  assert.equal(await compter(ctx, "SELECT count(*) AS n FROM geodata_correspondances"), 51);
 
   // Lecture : personne connectée seulement ; domaine de la liste fermée ; lignes rangées, bornées, avec leur source.
   assert.equal((await request(ctx.app).get(`${API}/correspondances?domaine=hcp.douars.colonne`)).status, 401);
