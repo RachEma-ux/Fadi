@@ -149,13 +149,17 @@ async function activerPgStatStatements(client: PoolClient): Promise<ResultatSche
  * BD-8 : le rôle de sauvegarde `fadi_backup` (lecture seule, et réplication pour la sauvegarde de base BD-7) doit pouvoir
  * sauvegarder toute la base, y compris les tables de
  * configuration des extensions (PostGIS, topologie…), qui appartiennent au super-utilisateur : lecture accordée ici, en
- * administrateur. Rien n'est fait si le rôle n'existe pas.
+ * administrateur. Rien n'est fait si le rôle n'existe pas, ou si la connexion n'est pas celle d'un administrateur.
+ *
+ * Appelée avant `init.sql` sur un serveur dont les rôles existent, et de nouveau après chaque migration qui a appliqué
+ * quelque chose (`migrer`) : sur un serveur neuf, le rôle n'existe qu'une fois `init.sql` passé.
  */
-async function amorcerSauvegarde(client: PoolClient): Promise<void> {
+export async function amorcerSauvegarde(client: PoolClient): Promise<void> {
   await client.query(`DO $$
 DECLARE r record;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fadi_backup') THEN RETURN; END IF;
+  IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN RETURN; END IF;
   -- BD-7 : sauvegarde de base quotidienne (pg_basebackup) par ce même rôle, sur le socket local du conteneur.
   IF NOT (SELECT rolreplication FROM pg_roles WHERE rolname = 'fadi_backup') THEN ALTER ROLE fadi_backup REPLICATION; END IF;
   FOR r IN SELECT DISTINCT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace LOOP

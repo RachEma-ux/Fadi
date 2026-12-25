@@ -22,7 +22,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import type { Pool, PoolClient } from "pg";
-import { appliquerSchemaClient, type ResultatSchema, VERROU_MIGRATION } from "./appliquer-schema.js";
+import { amorcerSauvegarde, appliquerSchemaClient, type ResultatSchema, VERROU_MIGRATION } from "./appliquer-schema.js";
 
 /** Erreur « verrou non obtenu dans le délai » (lock_timeout, SQLSTATE 55P03). */
 export const isLockTimeout = (err: unknown): boolean => (err as { code?: string } | null)?.code === "55P03";
@@ -286,6 +286,7 @@ export async function migrer(pool: Pool, o: Options): Promise<RapportMigration> 
         log({ level: "info", message: `migration appliquée : ${f.fichier}`, dureeMs: Date.now() - debut });
         rapport.appliquees.push(f.fichier);
       }
+      if (rapport.baseAppliquee || rapport.appliquees.length > 0) await amorcerSauvegarde(client);
     } finally {
       await client.query("SELECT pg_advisory_unlock($1)", [VERROU_MIGRATION]).catch(() => undefined);
     }

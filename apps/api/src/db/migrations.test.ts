@@ -13,13 +13,20 @@ const initSql = readFileSync(new URL("./init.sql", import.meta.url), "utf8");
 /**
  * BD-2 : `init.sql` est la base de départ gelée. Toute évolution du schéma passe par un fichier numéroté de
  * `db/migrations/`. Si ce test échoue, ne pas changer l'empreinte : déplacer la modification dans une migration.
- * (Seul un rebasage délibéré de la base de départ, décidé et documenté, change cette valeur.)
+ * (Cette valeur suit un changement du bloc des droits D-7, le seul rejoué sur une base migrée ; l'essai suivant fige le reste.)
  */
 const EMPREINTE_BASE = readFileSync(new URL("./migrations/init.sql.sha256", import.meta.url), "utf8").trim();
 
 describe("BD-2 — migrations versionnées", () => {
   it("init.sql est gelé : son empreinte est celle de migrations/init.sql.sha256", () => {
     expect(empreinte(initSql)).toBe(EMPREINTE_BASE);
+  });
+
+  it("hors du bloc des droits, init.sql ne change jamais : une base déjà migrée ne recevrait pas ce changement", () => {
+    // Écrite ici, et non lue dans init.sql.sha256 : changer les deux fichiers ensemble ne suffit pas à faire passer l'essai.
+    const structure = empreinte(initSql.replace(blocDroits(initSql), () => ""));
+    expect(structure, "Écrire une migration dans db/migrations/ : sur une base migrée, seul le bloc des droits D-7 d'init.sql est rejoué, elle ne recevra pas ce changement.")
+      .toBe("ffb7d44bc3a02ab973af4ff82fdb8ac40565a6683e829ff00ded440f0154dcb2");
   });
 
   it("init.sql crée la table de suivi et la laisse en lecture seule à l'application", () => {
@@ -128,6 +135,8 @@ describe("BD-2 — reprise de la création concurrente d'un index", () => {
           return { rows: [] };
         }
         if (/^(?:SET |RESET |SELECT pg_advisory_)/.test(instruction)) return { rows: [] };
+        // Lecture des tables des extensions rendue au rôle de sauvegarde après une migration.
+        if (/^DO [^]*GRANT SELECT ON %s TO fadi_backup/.test(instruction)) return { rows: [] };
         throw new Error(`Requête inattendue : ${instruction}`);
       },
       release() {},
@@ -230,16 +239,20 @@ it("SRC-6c rejoue le socle sans rétrécir le CHECK après 0058 et sans réappli
       if (sql.includes("to_regclass('public.schema_migrations')")) return { rows: [{ t: "schema_migrations" }] };
       if (sql.startsWith("SELECT version, checksum")) return { rows: [{ version: "0000", checksum: "ancien" }, ...journal] };
       if (/^(SELECT pg_advisory_|INSERT INTO schema_migrations)/.test(sql)) return { rows: [] };
+      if (/^DO [^]*GRANT SELECT ON %s TO fadi_backup/.test(sql)) { lectures++; return { rows: [] }; }
       throw new Error(sql);
     },
     release() {},
   };
+  let lectures = 0;
   let rejoue = "";
   const resultat = await migrer({ connect: async () => client } as unknown as Pool, {
     baseSql: initSql, dossier: dossierMigrations, log: () => undefined,
     appliquerBase: async (_, sql) => { rejoue = sql; },
   });
   expect(resultat).toMatchObject({ baseAppliquee: true, appliquees: [] });
+  // Le rôle de sauvegarde retrouve la lecture des tables des extensions, que le socle ne lui donne pas.
+  expect(lectures).toBe(1);
   // GEO-599, suite de la relecture : sur une base migrée, seul le bloc des droits D-7 est rejoué. Le CHECK de 0058 n'est
   // donc ni retiré ni réinstallé, et aucune structure (table, index, fonction, contrainte) ne revient à sa forme du socle.
   expect(rejoue).toEqual(blocDroits(initSql));
