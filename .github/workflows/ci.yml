@@ -1825,6 +1825,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-ligne-etat.mjs 2>&1 | tee -a e2e.log
+      - name: Recette appui long au doigt — menu de l'objet tenu, lever sans effet, gestes voisins inchangés, 390 et 924 px, FR et EN (apps/web/e2e/planche-appui-long.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-appui-long.mjs 2>&1 | tee -a e2e.log
       - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

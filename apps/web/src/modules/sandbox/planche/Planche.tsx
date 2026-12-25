@@ -4551,6 +4551,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         },
         hauteurOeil: () => hauteurOeilRef.current,
         menuContextuel: (p, rayon, tolerance) => menuRappel.current(p, rayon, tolerance),
+        appuiLong: () => outilRef.current === "selection" && !(etatMachineRef.current as { readonly poignee?: unknown } | null)?.poignee,
         dans: () => dansRef.current,
         isolement: () => isolementRef.current,
         etage: () => etageRef.current,

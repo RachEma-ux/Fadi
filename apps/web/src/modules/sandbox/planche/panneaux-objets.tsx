@@ -71,13 +71,29 @@ export function MenuContextuel({ x, y, entrees, onFermer }: { x: number; y: numb
       w.removeEventListener("keydown", clavier, true);
     };
   }, [onFermer]);
-  // Le menu reste dans SA fenêtre (page ou Planche détachée, souvent plus petite).
-  const [fenetre, setFenetre] = useState<Window>(window);
+  // Le menu reste en entier dans SA fenêtre (page ou Planche détachée), entre le bandeau et la barre du bas du téléphone : sa taille
+  // réelle est lue, elle change avec la hauteur des lignes au doigt et l'ouverture d'un sous-menu.
   useLayoutEffect(() => {
-    const v = ref.current?.ownerDocument.defaultView;
-    if (v && v !== fenetre) setFenetre(v);
-  }, [fenetre]);
-  const style = { left: Math.min(x, fenetre.innerWidth - 260), top: Math.max(8, Math.min(y, fenetre.innerHeight - Math.min(fenetre.innerHeight - 16, 36 * entrees.length + 16))) };
+    const menu = ref.current;
+    const w = menu?.ownerDocument.defaultView;
+    if (!menu || !w) return;
+    const placer = () => {
+      const reserve = Number.parseFloat(w.getComputedStyle(menu).getPropertyValue("--fd-barre-bas-reelle")) || 0;
+      const haut = Math.max(0, menu.closest(".sandbox-planche")?.querySelector(".planche-bandeau")?.getBoundingClientRect().bottom ?? 0) + 8;
+      menu.style.maxHeight = `${Math.max(120, w.innerHeight - reserve - 8 - haut)}px`;
+      const { width, height } = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(8, Math.min(x, w.innerWidth - width - 8))}px`;
+      menu.style.top = `${Math.max(haut, Math.min(y, w.innerHeight - reserve - height - 8))}px`;
+    };
+    placer();
+    const o = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(placer);
+    o?.observe(menu);
+    w.addEventListener("resize", placer);
+    return () => {
+      o?.disconnect();
+      w.removeEventListener("resize", placer);
+    };
+  }, [x, y]);
   const rendre = (e: EntreeMenu) => (
     <li key={e.id} role="none" className={e.separateurAvant ? "avec-separateur" : undefined}>
       <button
@@ -96,7 +112,8 @@ export function MenuContextuel({ x, y, entrees, onFermer }: { x: number; y: numb
             onFermer();
           }
         }}
-        onPointerEnter={() => e.sous && setOuvert(e.id)}
+        // Au doigt, seul un toucher ouvre le sous-menu : le menu peut naître sous le doigt encore posé.
+        onPointerEnter={(p) => e.sous && p.pointerType === "mouse" && setOuvert(e.id)}
       >
         {e.libelle}
         {e.sous && <> <IconeSandbox nom="sousMenu" /></>}
@@ -109,7 +126,7 @@ export function MenuContextuel({ x, y, entrees, onFermer }: { x: number; y: numb
     </li>
   );
   return (
-    <div ref={ref} className="planche-menu" style={style} role="menu" aria-label={t("planche.menu.selectionner")} data-planche-menu-contextuel>
+    <div ref={ref} className="planche-menu" style={{ left: x, top: y }} role="menu" aria-label={t("planche.menu.selectionner")} data-planche-menu-contextuel>
       <ul role="menu">{entrees.map(rendre)}</ul>
     </div>
   );
