@@ -171,6 +171,14 @@ check("Rémi : dossier coordonné VX2 + VX refusé (403)", (await remi("POST", `
   const avecPiece = await soumettre("Avec une pièce de l'éditeur", [neuve, await feuille(W, "Z-03")]);
   await assign(pRemi, "approbateur", "variante", V);
   check("Approbateur d'une variante : dossier avec une pièce d'une autre variante refusé (403)", (await agir(remi, avecPiece, "approuver", vu(avecPiece))).status === 403 && (await remi("GET", `${P2}/${avecPiece?.id}`)).body?.allowed?.length === 0);
+  await assign(pRemi, "concepteur", "variante", V);
+  const dossierDe = async (title, sheetIds) => (await owner("POST", `${root}/studies/${Z}/dossiers`, { title, sheetIds })).body?.id, pieceW = await feuille(W, "Z-04");
+  const preparer = (title, dossierId) => remi("POST", `${vpath(Z, V)}/publications`, { title, contenu: "dossier-conception", dossierId });
+  const sien = await dossierDe("À lui", [neuve]), prepare = await preparer("À lui", sien);
+  check("Concepteur d'une variante : prépare un dossier de sa variante (201), pas avec une pièce d'une autre (403)", prepare.status === 201 && (await preparer("Non", await dossierDe("Mêlé", [neuve, pieceW]))).status === 403, short(prepare.body));
+  await owner("PATCH", `${root}/studies/${Z}/dossiers/${sien}`, { sheetIds: [neuve, pieceW] });
+  const fige = async () => (await owner("GET", `${P2}/${prepare.body?.id}`)).body?.manifestHash, avant = await fige();
+  check("Concepteur d'une variante : n'actualise pas son dossier qui a reçu cette pièce (403), rien n'est écrit", (await agir(remi, prepare.body, "actualiser")).status === 403 && Boolean(avant) && (await fige()) === avant);
   const editeur = await idOf(editor);
   await assign(await partOf(editeur), "approbateur", "etude", Z);
   const controle = (p) => editor("GET", `${P2}/${p?.id}/controle-approbation`);
