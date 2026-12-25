@@ -2530,6 +2530,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-emplacement-soleil node apps/web/e2e/planche-emplacement-soleil.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PLA-302, grande scène — zones hors de l'image non dessinées, clic sur la bonne boîte, même image après perte du contexte de la carte graphique, téléphone et anglais (apps/web/e2e/planche-grande-scene.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-grande-scene node apps/web/e2e/planche-grande-scene.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-grande-scene/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-grande-scene.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'étude solaire et du diagramme 3D (famille F17, lots 1 et 2) — scènes de l'étude, série d'images en .zip, diagramme solaire 3D, journée choisie (apps/web/e2e/planche-etude-solaire.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

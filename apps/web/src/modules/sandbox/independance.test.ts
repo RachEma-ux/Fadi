@@ -58,6 +58,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // A7 : la vue Planche réutilise la fabrique WebGL2 et la libération GPU du noyau ; A16b : l'aperçu d'un parcours passe par le lecteur commun.
         if (f === join(RACINE, "planche", "vue-planche.ts")
           && (c === "lib/moteur-3d/webgl2" || c === "lib/moteur-3d/ressources-gpu" || c === "lib/moteur-3d/lecteur-scene")) continue;
+        // PLA-302 : ce qui se dessine ensemble (traits, objets, zones) et le détail selon la distance ; three.js seulement.
+        if (["lib/moteur-3d/niveaux-de-detail", "lib/moteur-3d/allegement"].includes(c ?? "") && ["vue-planche.ts", "lecteur-presentation.tsx"].some((nom) => f === join(RACINE, "planche", nom))) continue;
         // A13 : les trois hôtes de la Planche et le sélecteur n'importent que le contrat pur des profils.
         if (c === "lib/moteur-3d/profils" && ["Planche.tsx", "vue-planche.ts", "lecteur-presentation.tsx", "selecteur-profils-rendu.tsx"]
           .some((nom) => f === join(RACINE, "planche", nom))) continue;

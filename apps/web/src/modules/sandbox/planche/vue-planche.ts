@@ -23,6 +23,7 @@ import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
 import { CalqueRelief } from "../../../lib/moteur-3d/calque-relief";
 import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiechelle";
+import { libererZonesLointaines, OCTETS_ZONES_MAX, ordonnerZones, reunirTraits, zonerEnfants } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
 import { vider as viderRessources } from "../../../lib/moteur-3d/ressources-gpu";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
@@ -747,6 +748,7 @@ export class VuePlanche {
     this.surcouche.append(this.contourSvg, this.marqueur, this.infobulle, this.cadre, this.etiquettesDom, this.triadeSvg, this.echelleDom);
     // WebGL2 (three.js ≥ r163 n'a plus de repli WebGL1) : une erreur ici est remontée à l'interface.
     this.moteur = creerMoteurWebGl2(this.canvas, { antialias: true });
+    ordonnerZones(this.moteur);
     hote.append(this.canvas, this.surcouche, this.boutonNiveaux);
     this.moteur.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 
@@ -1649,7 +1651,7 @@ export class VuePlanche {
     const recto = o.modeFace === "lignes-cachees" ? new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base }) : new THREE.MeshLambertMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base });
     const verso = new THREE.MeshLambertMaterial({ color: o.modeFace === "lignes-cachees" ? "#ffffff" : COULEUR_VERSO, side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent, opacity: transparent ? 0.45 : 1, depthWrite: !transparent });
     this.facesRecto = new THREE.Mesh(g, recto);
-    this.facesVerso = new THREE.Mesh(g.clone(), verso);
+    this.facesVerso = new THREE.Mesh(g, verso);
     this.facesRecto.castShadow = this.facesRecto.receiveShadow = o.ombres;
     this.facesVerso.receiveShadow = o.ombres;
     const segments = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && !a.statut && !enVoile(a)).map((a) => [a.a, a.b] as const);
@@ -1757,6 +1759,8 @@ export class VuePlanche {
       this.groupeModele.add(l);
     }
     if (eclate) this.separerEclate(eclate.pris);
+    // PLA-302 : faces et arêtes par zones. `facesRecto` et `facesVerso` gardent le maillage entier (visée, occultation).
+    else zonerEnfants(this.groupeModele, (x) => Object.keys(x.userData).length > 0);
     groupesSuivis = null;
     this.tracerEtagePris();
     vider(this.groupeMetreClasse);
@@ -2734,6 +2738,8 @@ export class VuePlanche {
     const suivre = (debut: number, groupe: string | null | undefined): void => {
       if (groupe) for (const o of this.groupeAnnotations.children.slice(debut)) o.userData["groupe"] = groupe;
     };
+    /** Traits montrés ou cachés avec leur étiquette : ils restent dessinés un par un. */
+    const traitsSuivis = new Set<THREE.Object3D>();
     // Choisie seule, une annotation reste lisible derrière une face ; dans une sélection multiple (Tout sélectionner), non.
     const seule = sel.size === 1;
     const etiquette = (texte: string, point: Vec3, classe: string, jugement?: Etiquette["jugement"], groupe?: string): void => {
@@ -2829,6 +2835,7 @@ export class VuePlanche {
         if (t.entite && !affiche!.entite(t.chemin, t.entite)) continue;
         const trait = plein(cs(t.id, "#333333"), [t.ancre, t.position]);
         this.groupeAnnotations.add(trait);
+        if (t.entite) traitsSuivis.add(trait);
         const groupe = etages ? groupeDuTexte(reel, etages, eclate!.etat, t) : null;
         suivre(this.groupeAnnotations.children.length - 1, groupe);
         // Texte libre, sans composant : toujours montré.
@@ -2917,6 +2924,7 @@ export class VuePlanche {
       const couleur = sel.has(p.id) ? "#e8891c" : "#8a8a8a";
       this.groupeAnnotations.add(...rectanglePlan(p.origine, p.u, p.w, p.demiU, p.demiW, couleur, p.inverse ? v3(p.normale).multiplyScalar(-1) : v3(p.normale), pas));
     }
+    reunirTraits(this.groupeAnnotations, traitsSuivis);
   }
 
   /**
@@ -3834,6 +3842,7 @@ export class VuePlanche {
         this.jugerEtiquettes();
         if (this.lecteurVisite) this.lecteurVisite.rendreImage();
         else this.moteur.render(this.scene, this.cameraRendue());
+        libererZonesLointaines(this.moteur, OCTETS_ZONES_MAX.ordinateur);
         this.dessinerLoupe();
         this.placerMarqueur();
         this.placerEtiquettes();

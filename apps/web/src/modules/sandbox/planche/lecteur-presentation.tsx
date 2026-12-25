@@ -13,6 +13,8 @@ import * as THREE from "three";
 import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
+import { suivreAllegement, type Allegement } from "../../../lib/moteur-3d/allegement";
+import { libererZonesLointaines, OCTETS_ZONES_MAX, ordonnerZones, regrouperObjets, zonerEnfants } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
@@ -220,6 +222,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const camera = lecteur.perspective;
     let composer: (ComposeurLiberable & { render(): void; setSize(w: number, h: number): void }) | null = null;
     let reflets: Reflets | null = null;
+    let allegement: Allegement | null = null;
     let passeHalo: { threshold: number } | null = null;
     let passeGrain: { uniforms: { t: { value: number }; clarte: { value: number } } } | null = null;
     const dessinerAvecEffets = () => composer?.render();
@@ -248,6 +251,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       if (composer) libererComposeur(composer);
       composer = null;
       reflets?.liberer();
+      allegement?.liberer();
       lecteur.liberer();
       libererMaillages(scene3);
       if (scene3.background instanceof THREE.Texture) scene3.background.dispose();
@@ -256,6 +260,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     void (async () => {
       try {
         const renderer = creerMoteurWebGl2(canvas, { antialias: true, preserveDrawingBuffer: true });
+        ordonnerZones(renderer);
         lecteur.installerMoteur(renderer, "webgl2");
         el.prepend(canvas);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -341,6 +346,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         });
         scene3.add(gltf.scene);
         gltf.scene.updateMatrixWorld(true);
+        regrouperObjets(gltf.scene);
         // Lumière des pièces (X-357), calculée à la préparation pour cet éclairage-ci : elle remplace la lumière d'ambiance.
         // Un autre ciel ou un autre soleil que ceux du calcul : la scène garde l'éclairage ordinaire.
         const lumiere = portee && (uniforme || portee.lumiere.cle === eclairageDuCalcul(ecl, vers)?.cle) ? portee.lumiere : null;
@@ -477,6 +483,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (p) for (let k = 0; k < p.count; k++) voir(v.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld).x, -v.z, v.y);
           });
         });
+        // Une fois la scène entière lue (étiquettes, cadrage) : elle ne se dessine plus que par zones visibles (PLA-302).
+        zonerEnfants(gltf.scene);
+        gltf.scene.updateMatrixWorld(true);
+        // Sans simplificateur, la scène reste exacte.
+        void suivreAllegement(gltf.scene).then((x) => (fini ? x?.liberer() : (allegement = x)), () => undefined);
         let cadreVoulu: CadrageLecteur | null = null;
         let cadreMontre: CadrageLecteur | null = null;
         let images = 0;
@@ -571,7 +582,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             const vue = ["local", "entree"].includes(s.plans[rang]?.nature ?? "") ? cameraLecteur(s, progressionDuPlan(s, rang)) : null;
             reflets.montrer(rang, vue && new THREE.Vector3(...versRepereGltf(vue.position)));
           }
+          allegement?.ajuster(camera, canvas.height);
           lecteur.rendreImage(postTraitement && composer ? dessinerAvecEffets : undefined);
+          libererZonesLointaines(renderer, telephone ? OCTETS_ZONES_MAX.telephone : OCTETS_ZONES_MAX.ordinateur);
           const i = planCourantLecteur(s, courante);
           if (i !== planAffiche) {
             planAffiche = i;
