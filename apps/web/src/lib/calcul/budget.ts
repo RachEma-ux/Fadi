@@ -31,7 +31,14 @@ export class BudgetCalcul {
   private prises = 0;
   private readonly attente: Demande[] = [];
 
-  constructor(readonly places: number) {}
+  constructor(private nombre: number) {}
+
+  get places(): number { return this.nombre; }
+  /** Fixe les places ; un calcul déjà commencé garde la sienne. */
+  regler(places: number): void {
+    this.nombre = places;
+    this.servir();
+  }
 
   get enCours(): number { return this.prises; }
   get enAttente(): number { return this.attente.length; }
@@ -77,8 +84,8 @@ export class BudgetCalcul {
   }
 }
 
-/** Budget de la page, partagé par tous les modules. */
-export const budgetNavigateur = new BudgetCalcul(placesNavigateur(typeof navigator === "undefined" ? undefined : navigator.hardwareConcurrency));
+/** Budget de la page, partagé par tous les modules ; l'entrée du site le règle sur les processeurs de l'appareil. */
+export const budgetNavigateur = new BudgetCalcul(PLACES_NAVIGATEUR_INCONNU);
 
 /** Noyaux exacts de la page : chacun garde plusieurs dizaines de mégaoctets une fois chargé. */
 const noyaux = new Map<string, () => void>();

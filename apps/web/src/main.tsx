@@ -8,11 +8,14 @@ import { AuthProvider } from "./lib/auth-context";
 import { registerMutationDefaults } from "./lib/mutations";
 import { persistOptions } from "./lib/query-persister";
 import { installProjectCacheGuard } from "./lib/project-cache-guard";
+import { budgetNavigateur, placesNavigateur } from "./lib/calcul/budget";
 import { demarrerLangue } from "./lib/i18n/demarrer";
 import { reachability } from "./lib/reachability";
 import { prevenirAvantDePerdre } from "./lib/saisie-gardee";
 import "./style.css";
 import "./modules/accueil/accueil.css";
+
+budgetNavigateur.regler(placesNavigateur(navigator.hardwareConcurrency));
 
 const queryClient = new QueryClient({
   defaultOptions: {

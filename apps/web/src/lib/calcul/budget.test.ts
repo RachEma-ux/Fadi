@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BudgetCalcul, declarerNoyau, noyauDemarre, placesNavigateur } from "./budget";
+import { BudgetCalcul, budgetNavigateur, declarerNoyau, noyauDemarre, placesNavigateur } from "./budget";
 import { HoteWorker } from "./hote-worker";
 import { Ordonnanceur } from "./ordonnanceur";
 
@@ -26,6 +26,19 @@ afterEach(() => vi.useRealTimers());
 describe("budget des calculs du navigateur", () => {
   it("places selon les processeurs, un gardé pour l'écran", () => {
     expect([undefined, Number.NaN, 0, 1, 2, 3, 4, 16].map(placesNavigateur)).toEqual([2, 2, 2, 1, 1, 2, 3, 3]);
+  });
+
+  it("places réglées par l'entrée du site : deux d'ici là ; une place de plus sert l'attente, une de moins n'arrête rien", () => {
+    expect(budgetNavigateur.places).toBe(2);
+    const b = new BudgetCalcul(1), entres: number[] = [], rendre: (() => void)[] = [];
+    for (const n of [1, 2, 3]) b.prendre((r) => { entres.push(n); rendre.push(r); });
+    b.regler(2);
+    expect(entres).toEqual([1, 2]);
+    b.regler(1);
+    rendre[0]!();
+    expect([entres, b.enCours]).toEqual([[1, 2], 1]);
+    rendre[1]!();
+    expect(entres).toEqual([1, 2, 3]);
   });
 
   it("jamais plus de calculs que de places ; le travail de fond passe après ; une panne rend sa place", async () => {
