@@ -53,7 +53,11 @@ describe("Qualification des sorties GeoData", () => {
     }
     expect(de(couche({ typeGeometrie: "raster" })).motif).toMatch(/matricielle/);
     expect(de(couche({}, { id: "v2" }))).toMatchObject({ titre: null, motif: "Version non disponible.", planche: null });
-    expect(qualifierEchange(composition, new Map())).toMatchObject([{ coucheId: "a", titre: null, motif: "Version non disponible." }]);
+    // Fiche non lue : aucun verdict, jamais un refus inventé. Un refus donné par la carte garde son motif.
+    expect(qualifierEchange(composition, new Map())).toMatchObject([{ coucheId: "a", titre: null, etat: "non-evalue", motif: null }]);
+    expect(qualifierEchange(composition, new Map(), carte.disponibilite)).toMatchObject([{ etat: "non-evalue", motif: null }]);
+    expect(qualifierEchange(composition, new Map([["a", couche()]]), { a: { etat: "retiree", motif: "Retirée" } })).toMatchObject([{ titre: null, etat: "refuse", motif: "Retirée" }]);
+    expect(de(couche({ sourcePrix: true }))).toMatchObject({ etat: "possible", prix: true });
     expect(qualifierEchange({ couches: composition.couches.map((c) => ({ ...c, visible: false })) }, new Map())).toEqual([]);
   });
   it("écarte une autorisation expirée, refusée ou liée à une autre carte, révision ou vue", () => {
