@@ -71,7 +71,11 @@ export function EchangeVectoriel(p: { composition: Composition; couches: Readonl
       {lignes.length === 0 && <p>Aucune couche visible.</p>}
       {lignes.map((l) => (
         <details key={l.coucheId} data-gd-echange-couche={l.coucheId} data-gd-echange-etat={l.motif ? "refuse" : "possible"}>
-          <summary><Valeur texte={l.titre ?? l.coucheId} />{" "}<span className="gd-case"><IconeTabler nom={l.motif ? "alert-triangle" : "circle-check"} />{l.motif ? "Non transmissible" : "Transmissible"}</span></summary>
+          <summary className="gd-echange-ligne">
+            <span className="gd-jeu-chevron"><IconeTabler nom="chevron-right" /></span>
+            <span className="gd-echange-nom"><Valeur texte={l.titre ?? l.coucheId} /></span>
+            <span className="gd-echange-etat"><IconeTabler nom={l.motif ? "alert-triangle" : "circle-check"} />{l.motif ? "Non transmissible" : "Transmissible"}</span>
+          </summary>
           {l.motif ? <p className="gd-alerte">{l.motif}</p> : (
             <dl>
               <dt>Version enregistrée</dt><dd><Valeur texte={l.version} /></dd>
