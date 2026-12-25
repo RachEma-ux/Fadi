@@ -134,7 +134,8 @@ async function appliquerAtelierDansTransaction(tx: Tx, projectId: string, auteur
     if (refus) throw new EchecLot({ status: refus.status, revision: courant.modelRevision, reponse: { ...refus.reponse, baseRevision: enveloppe.baseRevision, revisionCourante: courant.modelRevision } });
   }
   // Écran resté ouvert depuis que le droit d'export a été rendu : un texte encore masqué ne remplace pas la valeur rangée.
-  if (kind === "commande") enveloppe = { ...enveloppe, commands: await garderCommandes(projectId, auteurId, AVEC_EXPORT, enveloppe.commands, charge.etat, "atelier-commands.ts", "modele") };
+  // Un lot préparé vient du serveur, jamais d'un écran : ses commandes restent celles que son résultat applique.
+  if (kind === "commande" && !pret) enveloppe = { ...enveloppe, commands: await garderCommandes(projectId, auteurId, AVEC_EXPORT, enveloppe.commands, charge.etat, "atelier-commands.ts", "modele") };
   let resultat = pret?.resultat;
   try {
     resultat ??= await parEtapes(etapesLot(charge.etat, enveloppe));
