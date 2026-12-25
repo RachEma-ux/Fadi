@@ -3,7 +3,7 @@ import { dalleDeOccurrence, dalleIntacte } from "./dalles.js";
 import { topologieIntacte } from "./escaliers-tremies.js";
 import { couchesValides, geometrieMurIntacte, murDeOccurrence } from "./murs.js";
 import { isolerEscalier } from "./escaliers-f10.js";
-import { lireFouleeEscalier, surLigneFoulee, type FouleeEscalier } from "./escaliers-foulee.js";
+import { lireFouleeEscalier, lireMarchesEscalier, surLigneFoulee, type FouleeEscalier, type MarcheEscalier } from "./escaliers-foulee.js";
 import { contexte, matriceChemin, type Face, type Id, type Modele } from "./geometrie-libre.js";
 import { collisionsEntreObjets, MAX_PAIRES_FACES } from "./intersections-extensions.js";
 import { maillageDuSolide } from "./maillage.js";
@@ -200,48 +200,176 @@ function echappee(p: Vec3 | undefined, foulee: FouleeEscalier | { ok: false; err
   return Number.isFinite(hauteurM) ? { ok: true, point: p, hauteurM } as const : refus("aucune face au-dessus du point");
 }
 
+type FaceScene = Extract<ReturnType<typeof scene>[number], { genre: "face" }>;
+/** Lectures de l'escalier et du dessin communes à tous les obstacles contrôlés. */
+function preparer(m: Modele, escalier: Id) {
+  const s = isolerEscalier(m,escalier);
+  if (!s.ok) return s;
+  const parRacine = new Map<Id,FaceScene[]>();
+  // Une balise verrouillée protège de la modification, pas d'un contrôle en lecture : ses objets restent lus.
+  const balises = Object.fromEntries(Object.entries(m.annotations?.balises ?? {}).map(([id,b]) => [id,{ ...b, verrouillee: false }]));
+  for (const f of scene(m.annotations ? { ...m, annotations: { ...m.annotations, balises } } : m)) {
+    const racine = f.chemin[0];
+    if (racine === undefined || f.genre !== "face") continue;
+    const liste = parRacine.get(racine);
+    if (liste) liste.push(f); else parRacine.set(racine,[f]);
+  }
+  const faces = (parRacine.get(escalier) ?? []).filter(f => s.solides.includes(f.chemin.at(-1)!));
+  const pieces = s.solides.map(id => triangles(s.isole,escalier,id));
+  return { ok: true, s, parRacine, faces, pieces, motif: pieces.map(motifSolide).find(x => x) ?? null } as const;
+}
+type Preparation = Extract<ReturnType<typeof preparer>, { ok: true }>;
+
+function motifSolide(ts: Triangle[]): string | null {
+  return !ts.length || ts.some(t => !(len(t.n)>0) || ![t.a,t.b,t.c].every(p => xyz(p).every(Number.isFinite)))
+    ? "triangulation incomplète" : motifRefusCoques(ts);
+}
+
+function rapport(m: Modele, escalier: Id, { s, parRacine, faces: pas, pieces, motif: motifEscalier }: Preparation, obstacle: Id) {
+  const o = m.racine.occurrences[obstacle];
+  if (!o || obstacle === escalier || o.masquee || (o.balise && m.annotations?.balises?.[o.balise]?.visible !== true))
+    return refus("obstacle absent, masqué ou confondu avec l’escalier");
+  const dalle = dalleDeOccurrence(m,obstacle), mur = murDeOccurrence(m,obstacle);
+  if ((dalle && (!dalleIntacte(m,dalle) || !topologieIntacte(m,dalle))) ||
+      (mur && !geometrieMurIntacte(m,mur))) return refus("obstacle natif modifié");
+  let obstacles = [obstacle];
+  if (mur?.couches?.length) {
+    const groupe = contexte(m,obstacle);
+    const couches = Object.values(groupe.occurrences);
+    if (!couchesValides(mur.couches,mur.epaisseur) || couches.length !== mur.couches.length ||
+        Object.keys(groupe.faces).length || couches.some(c => c.masquee ||
+          (c.balise && m.annotations?.balises?.[c.balise]?.visible !== true)))
+      return refus("couches du mur absentes, masquées ou incohérentes");
+    obstacles = couches.map(c => c.id);
+  }
+  const faces = [...pas,...(parRacine.get(obstacle) ?? [])];
+  for (const id of [...s.solides,...obstacles]) {
+    if (faces.filter(f => f.chemin.at(-1) === id).length !== Object.keys(contexte(m,id).faces).length)
+      return refus("géométrie partiellement visible");
+  }
+  const r = collisionsEntreObjets(faces,f => f.chemin[0] === escalier ? escalier : null,
+    f => f.chemin[0] === obstacle ? obstacle : null);
+  if (r.tronque) return refus("contrôle tronqué");
+  const corps = obstacles.map(id => triangles(m,obstacle,id)), a = pieces.flat();
+  if (a.length*corps.reduce((n,t) => n+t.length,0) > MAX_PAIRES_FACES) return refus("contrôle tronqué");
+  const motif = motifEscalier ?? corps.map(motifSolide).find(x => x);
+  if (motif) return refus(motif);
+  // Les faces mitoyennes des couches ne forment pas une enveloppe unique.
+  const etats = r.collisions.length ? ["collision"] : pieces.flatMap(t => corps.map(b => relation(t,b)));
+  const etat = etats.includes("collision") ? "collision" : etats.includes("contact") ? "contact" : "separes";
+  return { ok: true, etat, traversees: r.collisions, a, corps } as const;
+}
+
 export function controlerCollisionEscalier(m: Modele, escalier: Id, obstacle: Id, point?: Vec3) {
   try {
-    const s = isolerEscalier(m,escalier);
-    if (!s.ok) return s;
-    const o = m.racine.occurrences[obstacle];
-    if (!o || obstacle === escalier || o.masquee || (o.balise && m.annotations?.balises?.[o.balise]?.visible !== true))
-      return refus("obstacle absent, masqué ou confondu avec l’escalier");
-    const dalle = dalleDeOccurrence(m,obstacle), mur = murDeOccurrence(m,obstacle);
-    if ((dalle && (!dalleIntacte(m,dalle) || !topologieIntacte(m,dalle))) ||
-        (mur && !geometrieMurIntacte(m,mur))) return refus("obstacle natif modifié");
-    let obstacles = [obstacle];
-    if (mur?.couches?.length) {
-      const groupe = contexte(m,obstacle);
-      const couches = Object.values(groupe.occurrences);
-      if (!couchesValides(mur.couches,mur.epaisseur) || couches.length !== mur.couches.length ||
-          Object.keys(groupe.faces).length || couches.some(c => c.masquee ||
-            (c.balise && m.annotations?.balises?.[c.balise]?.visible !== true)))
-        return refus("couches du mur absentes, masquées ou incohérentes");
-      obstacles = couches.map(c => c.id);
+    const p = preparer(m,escalier);
+    if (!p.ok) return p;
+    const r = rapport(m,escalier,p,obstacle);
+    if (!r.ok) return r;
+    return { ok: true, escalier, obstacle, etat: r.etat, traversees: r.traversees,
+      echappee: echappee(point,lireFouleeEscalier(m,escalier),r.a,r.corps) } as const;
+  } catch {
+    return refus("géométrie absente ou non exploitable");
+  }
+}
+
+/** Plus petite hauteur entre deux triangles, à la verticale de leur recouvrement en plan ; `null` si la cible n'est
+ * pas au-dessus ou s'ils ne se recouvrent que par un bord. L'écart est affine : son minimum est à un sommet. */
+function hauteurAuDessus(marche: Triangle, cible: Triangle): number | null {
+  if (Math.abs(cible.n.z) <= TOL) return null;
+  let zone = [cible.a,cible.b,cible.c];
+  for (const [p,q] of [[marche.a,marche.b],[marche.b,marche.c],[marche.c,marche.a]] as const) {
+    const cote = (v: Vec3) => (q.x-p.x)*(v.y-p.y)-(q.y-p.y)*(v.x-p.x);
+    const suite: Vec3[] = [];
+    for (const [i,v] of zone.entries()) {
+      const w = zone[(i+1)%zone.length]!, dv = cote(v), dw = cote(w);
+      if (dv >= 0) suite.push(v);
+      if ((dv > 0 && dw < 0) || (dv < 0 && dw > 0)) suite.push(add(v,scale(sub(w,v),dv/(dv-dw))));
     }
-    const faces = scene(m).filter(f => f.genre === "face").filter(f =>
-      (f.chemin[0] === obstacle || (f.chemin[0] === escalier && s.solides.includes(f.chemin.at(-1)!))));
-    for (const id of [...s.solides,...obstacles]) {
-      if (faces.filter(f => f.chemin.at(-1) === id).length !== Object.keys(contexte(m,id).faces).length)
-        return refus("géométrie partiellement visible");
-    }
-    const r = collisionsEntreObjets(faces,f => f.chemin[0] === escalier ? escalier : null,
-      f => f.chemin[0] === obstacle ? obstacle : null);
-    if (r.tronque) return refus("contrôle tronqué");
-    const corps = obstacles.map(id => triangles(m,obstacle,id)), pieces = s.solides.map(id => triangles(s.isole,escalier,id));
-    const a = pieces.flat();
-    if (a.length*corps.reduce((n,t) => n+t.length,0) > MAX_PAIRES_FACES) return refus("contrôle tronqué");
-    if ([...pieces,...corps].some(ts => !ts.length || ts.some(t => !(len(t.n)>0) ||
-      ![t.a,t.b,t.c].every(p => xyz(p).every(Number.isFinite))))) return refus("triangulation incomplète");
-    for (const solide of [...pieces,...corps]) {
-      const motif = motifRefusCoques(solide);
-      if (motif) return refus(motif);
-    }
-    // Les faces mitoyennes des couches ne forment pas une enveloppe unique.
-    const etats = r.collisions.length ? ["collision"] : pieces.flatMap(t => corps.map(b => relation(t,b)));
-    const etat = etats.includes("collision") ? "collision" : etats.includes("contact") ? "contact" : "separes";
-    return { ok: true, escalier, obstacle, etat, traversees: r.collisions, echappee: echappee(point,lireFouleeEscalier(m,escalier),a,corps) } as const;
+    zone = suite;
+  }
+  let aire = 0, tour = 0;
+  for (const [i,v] of zone.entries()) {
+    const w = zone[(i+1)%zone.length]!, o = zone[0]!;
+    aire += ((v.x-o.x)*(w.y-o.y)-(v.y-o.y)*(w.x-o.x))/2;
+    tour += Math.hypot(w.x-v.x,w.y-v.y);
+  }
+  if (!(Math.abs(aire) > TOL*tour)) return null;
+  const h = Math.min(...zone.map(v => dot(marche.n,sub(v,marche.a))/marche.n.z));
+  return h > 0 ? h : null;
+}
+
+export interface ObjetSurVolee {
+  readonly obstacle: Id;
+  readonly rapport: "collision" | "contact" | "separes" | "non-evaluee";
+  readonly motif?: string;
+  /** Première et dernière marches touchées (traversée, contact) ; marche du minimum pour un objet séparé. */
+  readonly marches: { readonly de: MarcheEscalier; readonly a: MarcheEscalier } | null;
+  /** Objet séparé seulement : plus petite hauteur libre au-dessus des marches et paliers ; `null` s'il n'est au-dessus d'aucun. */
+  readonly hauteurM: number | null;
+}
+
+/**
+ * Contrôle de toute la volée : chaque objet est confronté à la surface entière des marches et paliers, pas à des points
+ * choisis. Lecture seule, aucune règle jugée.
+ */
+export function preparerControleVolee(m: Modele, escalier: Id) {
+  try {
+    const p = preparer(m,escalier);
+    if (!p.ok) return p;
+    const niveaux = lireMarchesEscalier(m,escalier);
+    if (!niveaux) return refus("marches de l’escalier non relues");
+    const marcheDe = (t: Triangle) => t.n.z > 1-TOL ? niveaux.find(x => Math.abs(x.z-t.a.z) <= 10*TOL) : undefined;
+    const dessus = p.pieces.flatMap((piece,i) => piece.flatMap(t => {
+      const marche = marcheDe(t);
+      return marche ? [{ t, marche, piece: i }] : [];
+    }));
+    if (!dessus.length) return refus("marches de l’escalier non relues");
+    const plusBasse = (corps: readonly Triangle[], retenir: (d: (typeof dessus)[number]) => boolean) => {
+      let min: { h: number; marche: MarcheEscalier } | null = null;
+      for (const d of dessus) if (retenir(d)) for (const u of corps) {
+        const h = hauteurAuDessus(d.t,u);
+        // À hauteur égale, la marche la plus basse : le résultat ne dépend pas de l'ordre des triangles.
+        if (h !== null && (!min || h < min.h-TOL || (h <= min.h+TOL && d.marche.rang < min.marche.rang))) min = { h, marche: d.marche };
+      }
+      return min;
+    };
+    const separe = (obstacle: Id, min: ReturnType<typeof plusBasse>): ObjetSurVolee =>
+      ({ obstacle, rapport: "separes", marches: min && { de: min.marche, a: min.marche }, hauteurM: min?.h ?? null });
+    const controler = (obstacle: Id): ObjetSurVolee => {
+      try {
+        const r = rapport(m,escalier,p,obstacle);
+        if (!r.ok) return { obstacle, rapport: "non-evaluee", motif: r.motif, marches: null, hauteurM: null };
+        const corps = r.corps.flat();
+        if (r.etat !== "separes") {
+          const touchees = dessus.filter(d => corps.some(u => rencontre(d.t,u) !== "separes")).map(d => d.marche).sort((x,y) => x.rang-y.rang);
+          return { obstacle, rapport: r.etat, marches: touchees.length ? { de: touchees[0]!, a: touchees.at(-1)! } : null, hauteurM: null };
+        }
+        return separe(obstacle,plusBasse(corps,() => true));
+      } catch {
+        return { obstacle, rapport: "non-evaluee", motif: "géométrie absente ou non exploitable", marches: null, hauteurM: null };
+      }
+    };
+    /** Volées de l'escalier entre elles. Une marche voisine n'est pas une volée du dessus : le recouvrement d'un nez de
+     * marche donnerait une hauteur d'une contremarche. */
+    const entreVolees = (): ObjetSurVolee => {
+      if (p.motif) return { obstacle: escalier, rapport: "non-evaluee", motif: p.motif, marches: null, hauteurM: null };
+      let min: ReturnType<typeof plusBasse> = null;
+      for (const [i,piece] of p.pieces.entries()) {
+        const rangs = dessus.filter(d => d.piece === i).map(d => d.marche.rang);
+        if (!rangs.length) continue;
+        const bas = Math.min(...rangs), h = plusBasse(piece,d => d.piece !== i && d.marche.rang < bas-1);
+        if (h && (!min || h.h < min.h-TOL || (h.h <= min.h+TOL && h.marche.rang < min.marche.rang))) min = h;
+      }
+      return separe(escalier,min);
+    };
+    /** Faces à montrer dans la vue pour une ligne du résultat : l'objet, puis les marches concernées. */
+    const facesDe = ({ obstacle, marches }: ObjetSurVolee) => [
+      ...(obstacle === escalier ? [] : p.parRacine.get(obstacle) ?? []).map(({ exterieur, trous }) => ({ exterieur, trous })),
+      ...(marches ? dessus.filter(d => d.marche.rang >= marches.de.rang && d.marche.rang <= marches.a.rang) : [])
+        .map(({ t }) => ({ exterieur: [t.a,t.b,t.c], trous: [] as Vec3[][] })),
+    ];
+    return { ok: true, controler, entreVolees, facesDe } as const;
   } catch {
     return refus("géométrie absente ou non exploitable");
   }

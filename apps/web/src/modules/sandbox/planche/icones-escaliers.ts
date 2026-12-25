@@ -25,6 +25,8 @@ export const CHEMINS_ICONES_ESCALIERS = {
   "stairs": "M22 5h-5v5h-5v5h-5v5h-5",
   "slice": "M3 19l15 -15l3 3l-6 6l2 2a14 14 0 0 1 -14 4",
   "object-scan": "M8 10a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4 M3 7v-2a2 2 0 0 1 2 -2h2 M3 17v2a2 2 0 0 0 2 2h2 M17 3h2a2 2 0 0 1 2 2v2 M17 21h2a2 2 0 0 0 2 -2v-2",
+  "arrow-autofit-height": "M12 20h-6a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h6 M18 14v7 M18 3v7 M15 18l3 3l3 -3 M15 6l3 -3l3 3",
+  "focus-2": "M11.5 12a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0 M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M12 3l0 2 M3 12l2 0 M12 19l0 2 M19 12l2 0",
 } as const;
 export type NomIconeEscalier = keyof typeof CHEMINS_ICONES_ESCALIERS;
 
@@ -37,8 +39,8 @@ export const ICONE_COMMANDE_BIM: Readonly<Record<IdBimEscalier, NomIconeEscalier
 /** Actions issues d'un résultat de la carte : percement de la trémie, choix du format d'export. */
 export const ICONE_ACTION_RESULTAT_BIM = { percer: "cut", json: "json", ifc: "file-3d" } as const satisfies Readonly<Record<string, NomIconeEscalier>>;
 
-/** Calculs demandés dans un résultat : coupe sur le plan choisi, contrôle de l'obstacle désigné. */
-export const ICONE_CALCUL_RESULTAT_BIM = { couper: "slice", "controler-obstacle": "object-scan" } as const satisfies Readonly<Record<string, NomIconeEscalier>>;
+/** Calculs demandés dans un résultat : coupe sur le plan choisi, contrôle de l'obstacle désigné ou de toute la volée, ligne montrée dans la vue. */
+export const ICONE_CALCUL_RESULTAT_BIM = { couper: "slice", "controler-obstacle": "object-scan", "controler-volee": "arrow-autofit-height", montrer: "focus-2" } as const satisfies Readonly<Record<string, NomIconeEscalier>>;
 
 /** Actions de pose et de réouverture du panneau Escaliers (data-* des boutons de pages/panneau.js). */
 export const ICONE_ACTION_POSE = {

@@ -37,13 +37,19 @@ const CONTACT = occ("murs", murs.ids[0]), ECART = occ("murs", murs.ids[1]), TRAV
 
 const TEXTES = {
   fr: { traversee: "Traversée", contact: "Contact", separation: "Séparation", non: "Non évaluée", vide: "coupe vide", foulee: "distance de foulée non déclarée",
-    plan: "Ligne de foulée tracée", choix: "Aucun plan de coupe choisi", aucun: "Aucun objet contrôlé", mesuree: /^Dalle, échappée locale 2,4 m$/, traverse: /, Traversée$/,
+    plan: "Ligne de foulée tracée", choix: "Aucun plan de coupe choisi", aucun: "Aucun objet contrôlé", mesuree: /^Dalle, échappée 2,40 m$/, traverse: /, Traversée$/,
     forme: "hélicoïdal, 16 contremarches", planVis: "Ligne de foulée non évaluée",
-    radiale: "coupe des formes courbe et hélicoïdale non qualifiée", couper: "Calculer la coupe", controler: "Contrôler l’obstacle" },
+    radiale: "coupe des formes courbe et hélicoïdale non qualifiée", couper: "Calculer la coupe", controler: "Contrôler l’obstacle",
+    volee: "Contrôler toute la volée", sansControle: "Aucun contrôle", minimum: /^Minimum 1,80 m, 1 traversée$/, endroit: "Marche 5", objets: "3 objets à l’aplomb",
+    lignes: [/^Mur, marches 3 à 4 Traversée$/, /^Mur, marches 1 à 8 Contact$/, /^Dalle, marche 5 1,80 m$/], portee: "Contrôle des objets visibles, sans variante active.",
+    rien: "Rien au-dessus", aucunObjet: "Aucun objet à l’aplomb", entreElles: /^Aucune volée de cet escalier ne passe au-dessus/ },
   en: { traversee: "Crossing", contact: "Contact", separation: "Clear", non: "Not evaluated", vide: "empty section", foulee: "walking-line offset not declared",
-    plan: "Walking line drawn", choix: "No section plane chosen", aucun: "No object checked", mesuree: /^Dalle, local headroom 2\.4 m$/, traverse: /, Crossing$/,
+    plan: "Walking line drawn", choix: "No section plane chosen", aucun: "No object checked", mesuree: /^Dalle, headroom 2\.40 m$/, traverse: /, Crossing$/,
     forme: "helical, 16 risers", planVis: "Walking line not evaluated",
-    radiale: "section of curved and helical shapes not qualified", couper: "Compute section", controler: "Check obstacle" },
+    radiale: "section of curved and helical shapes not qualified", couper: "Compute section", controler: "Check obstacle",
+    volee: "Check the whole flight", sansControle: "Not checked", minimum: /^Minimum 1\.80 m, 1 crossing$/, endroit: "Tread 5", objets: "3 objects within the footprint",
+    lignes: [/^Mur, treads 3 to 4 Crossing$/, /^Mur, treads 1 to 8 Contact$/, /^Dalle, tread 5 1\.80 m$/], portee: "Visible objects checked, no active variant.",
+    rien: "Nothing above", aucunObjet: "No object within the footprint", entreElles: /^No flight of this stair passes above/ },
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined, args: ["--renderer-process-limit=1"] });
@@ -142,6 +148,36 @@ try {
 
         // Contrôles : trois rapports distincts, échappée locale sur la foulée.
         await carte.locator('[data-commande-bim="controles"]').click();
+        // Hauteur libre : tous les objets à l'aplomb, en un seul contrôle, puis une ligne montrée dans la vue.
+        const volee = carte.locator("[data-escalier-bim-volee]");
+        await verifier("hauteur-libre", false, T.sansControle);
+        await basculer("hauteur-libre");
+        const toute = volee.locator("[data-escalier-bim-controler-volee]");
+        assert.equal(await nomDuBouton(toute), T.volee);
+        await sansDebord();
+        await capture("hauteur-libre-avant");
+        if (largeur === 1280) { await carte.focus(); await page.keyboard.press("v"); } else await toute.click();
+        await volee.getByText(T.objets, { exact: true }).waitFor();
+        await verifier("hauteur-libre", true, T.minimum);
+        assert.match(await volee.locator("[data-escalier-bim-hauteur-minimale]").textContent(), /^1[.,]80 m$/, "sous-face 2,80 m, marche 5 à 1,00 m");
+        await volee.locator("dd").getByText(T.endroit, { exact: true }).waitFor();
+        await volee.getByText(T.portee, { exact: true }).waitFor();
+        await volee.getByText(T.entreElles).waitFor();
+        const lignes = volee.locator("[data-escalier-bim-volee-ligne]");
+        assert.deepEqual(await lignes.evaluateAll((l) => l.map((e) => e.dataset.escalierBimVoleeLigne)), [TRAVERSE, CONTACT, DALLE]);
+        for (const [i, motif] of T.lignes.entries()) assert.match((await lignes.nth(i).innerText()).replace(/\s+/g, " ").trim(), motif);
+        const montrer = lignes.nth(2).locator("button");
+        await montrer.click();
+        assert.equal(await montrer.getAttribute("aria-pressed"), "true");
+        assert.deepEqual(await page.evaluate(() => [...window.fadiPlanche.selection()]), [angle.occurrence], "montrer un objet ne change pas la sélection");
+        await sansDebord();
+        await capture("hauteur-libre");
+        if (sortie) await page.screenshot({ path: `${sortie}/hauteur-libre-vue-${langue}-${largeur}.png` });
+        await montrer.click();
+        assert.equal(await montrer.getAttribute("aria-pressed"), "false");
+        await basculer("hauteur-libre");
+        await verifier("hauteur-libre", false, T.minimum);
+
         const bloc = carte.locator("[data-escalier-bim-obstacle]");
         await verifier("obstacle", false, T.aucun);
         await basculer("obstacle");
@@ -161,7 +197,7 @@ try {
         await verifier("obstacle", true, T.traverse);
         const mesure = await essai(DALLE, "2", "separes", T.separation);
         assert.equal(await mesure.getAttribute("data-escalier-bim-echappee"), "mesuree");
-        assert.match(await mesure.textContent(), /^2[.,]4 m$/, "sous-face 2,80 m, marche 2 à 0,40 m");
+        assert.match(await mesure.textContent(), /^2[.,]40 m$/, "sous-face 2,80 m, marche 2 à 0,40 m");
         await verifier("obstacle", true, T.mesuree);
         await sansDebord();
         await capture("controles");
@@ -194,9 +230,17 @@ try {
         }).map((dt) => dt.textContent)), [], "aucun libellé coupé au milieu d'un mot");
         assert.equal(await radiale.locator("[data-escalier-bim-couper]").count(), 0, "aucune coupe proposée pour une forme radiale");
         await capture("helicoidal", radiale);
+
+        // Aucun objet à l'aplomb de l'hélicoïdal : c'est dit, avec ce qui a été contrôlé.
+        await radiale.locator('[data-commande-bim="controles"]').click();
+        await basculer("hauteur-libre", radiale);
+        await radiale.locator("[data-escalier-bim-controler-volee]").click();
+        await radiale.getByText(T.aucunObjet, { exact: true }).waitFor();
+        await radiale.getByText(T.portee, { exact: true }).waitFor();
+        await capture("hauteur-libre-helicoidal", radiale);
       }
       assert.deepEqual(await etat(), avant, "plans, coupes et contrôles ne changent ni le modèle ni l'historique");
-      console.log(`✓ F07.4-suite ${langue} : plan, coupe choisie, coupe vide et radiale non évaluées, trois rapports d'obstacle, échappée sur la foulée, sections pliables au clavier.`);
+      console.log(`✓ F07.4-suite ${langue} : plan, coupe choisie, coupe vide et radiale non évaluées, hauteur libre de toute la volée, trois rapports d'obstacle, échappée sur la foulée, sections pliables au clavier.`);
     }
   });
   const fin = await serveur();

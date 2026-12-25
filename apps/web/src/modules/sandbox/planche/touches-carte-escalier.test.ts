@@ -58,7 +58,10 @@ describe("touches de la carte Objet Escalier BIM", () => {
   });
 
   it("chaque bouton dit sa touche ; l'écran tactile n'en montre aucune", () => {
-    expect(carte.match(/<button\b/g)!.length).toBe(carte.match(/<button\b(?:(?!<button)[\s\S])*?aria-keyshortcuts=/g)!.length);
+    // Les lignes du contrôle de la volée choisissent un objet à montrer : une liste, pas des commandes.
+    const lignes = carte.match(/<button\b[^>]*\baria-pressed=/g)!.length;
+    expect(lignes).toBe(1);
+    expect(carte.match(/<button\b/g)!.length - lignes).toBe(carte.match(/<button\b(?:(?!<button)[\s\S])*?aria-keyshortcuts=/g)!.length);
     expect(css).toMatch(/@media \(hover: none\), \(pointer: coarse\) \{\s*\.planche-carte-escalier kbd,\s*\.planche-carte-escalier-aide \{\s*display: none;/);
   });
 });

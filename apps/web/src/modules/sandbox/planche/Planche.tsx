@@ -1118,7 +1118,7 @@ import { ACTION_MODIFIER_DROIT_NATIF, modifierEscalierDroitDepuisCarte, ACTION_E
 import { CarteEscalierBimHote } from "./carte-escalier-bim-hote";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
 import { prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
-import type { CibleBimEscalier } from "./escaliers-v2-bim-actions";
+import type { CibleBimEscalier, FacesMontrees } from "./escaliers-v2-bim-actions";
 import { lireEscalierNatifParOccurrence, appliquerTremiesEscalier, previsualiserTremiesEscalier, proposerTremieEscalierBim } from "@parcours/sandbox-planche-model";
 import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive, lirePreuveEscaliersOfficiels } from "../preferences/client";
 import { annoncerChangementExtensions } from "../preferences/annonce-extensions";
@@ -12379,12 +12379,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // File des fenêtres de saisie : deux extensions peuvent en demander une en même temps ; la première demandée est
   // affichée, les suivantes attendent leur tour (leur commande reste suspendue, jamais oubliée).
   const [saisiesExtensions, setSaisiesExtensions] = useState<readonly SaisieOuverte[]>([]);
+  /** Ligne du contrôle de la carte Escaliers montrée dans la vue ; la carte l'efface en se fermant. */
+  const facesEscalierMontrees = useRef<FacesMontrees | null>(null);
   // Rien n’entre dans l’historique ou dans le modèle de rendu : seul le dialogue natif de tête possède l’aperçu.
   useLayoutEffect(() => {
     const capture = captureEscalierRef.current;
     if (capture && (saisiesExtensions[0]?.cle !== capture.cle || !capture.courant())) capture.finir(null);
     const apercu = saisiesExtensions[0]?.apercuEscalier;
-    vueRef.current?.poserApercuEscalier(apercu?.courant() ? apercu.faces : null);
+    vueRef.current?.poserApercuEscalier(apercu?.courant() ? apercu.faces : facesEscalierMontrees.current);
   });
   const [fichiersExtensions, setFichiersExtensions] = useState<readonly FichierDemande[]>([]);
   const [extensionsEnCours, setExtensionsEnCours] = useState<ReadonlySet<string>>(() => new Set());
@@ -12928,6 +12930,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           vueStandard("iso");
           vueRef.current.cadrer(boite, margesVue(racineRef.current));
           return true;
+        }, montrerDansVue: (faces: FacesMontrees | null) => {
+          facesEscalierMontrees.current = faces;
+          vueRef.current?.poserApercuEscalier(faces);
+          const boite = faces && correspond(lire()) ? boiteSelection() : null;
+          if (boite) vueRef.current?.cadrer(boite, margesVue(racineRef.current));
         } } : {}),
         // F07.4 P2 : même réédition native que « Modifier » du panneau, pour l’objet et la révision de la carte.
         // Revue de A (P4) : une fermeture des dialogues est une annulation (« Action annulée »), jamais « effectuée ».

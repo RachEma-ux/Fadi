@@ -11,7 +11,7 @@ export const TOUCHE_COMMANDE_BIM: Readonly<Record<IdBimEscalier, string>> = {
   "modele-3d": "1", "plans-coupes": "2", quantitatifs: "3", tremies: "4", "ifc-json": "5", controles: "6", "modifier-forme": "7",
 };
 /** Actions proposées dans un résultat. */
-export const TOUCHE_RESULTAT_BIM = { percer: "P", json: "J", ifc: "I", couper: "C", "controler-obstacle": "O" } as const;
+export const TOUCHE_RESULTAT_BIM = { percer: "P", json: "J", ifc: "I", couper: "C", "controler-obstacle": "O", "controler-volee": "V" } as const;
 
 export interface ToucheLue {
   readonly key: string; readonly code: string; readonly ctrlKey: boolean; readonly altKey: boolean; readonly metaKey: boolean; readonly shiftKey: boolean; readonly repeat: boolean;

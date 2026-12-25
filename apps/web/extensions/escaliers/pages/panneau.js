@@ -111,7 +111,9 @@
     "pencil": "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4 M13.5 6.5l4 4",
     "stairs": "M22 5h-5v5h-5v5h-5v5h-5",
     "slice": "M3 19l15 -15l3 3l-6 6l2 2a14 14 0 0 1 -14 4",
-    "object-scan": "M8 10a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4 M3 7v-2a2 2 0 0 1 2 -2h2 M3 17v2a2 2 0 0 0 2 2h2 M17 3h2a2 2 0 0 1 2 2v2 M17 21h2a2 2 0 0 0 2 -2v-2"
+    "object-scan": "M8 10a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4 M3 7v-2a2 2 0 0 1 2 -2h2 M3 17v2a2 2 0 0 0 2 2h2 M17 3h2a2 2 0 0 1 2 2v2 M17 21h2a2 2 0 0 0 2 -2v-2",
+    "arrow-autofit-height": "M12 20h-6a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h6 M18 14v7 M18 3v7 M15 18l3 3l3 -3 M15 6l3 -3l3 3",
+    "focus-2": "M11.5 12a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0 M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M12 3l0 2 M3 12l2 0 M12 19l0 2 M19 12l2 0"
   };
   // Règle d'or : une icône par commande, jamais partagée ; trait en couleur du texte du bouton.
   var IconeCarteBim = { "modele-3d": "box", "plans-coupes": "section", quantitatifs: "calculator", tremies: "square-dashed",

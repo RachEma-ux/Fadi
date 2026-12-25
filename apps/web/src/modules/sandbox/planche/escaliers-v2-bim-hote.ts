@@ -1,6 +1,6 @@
 import {
   appliquer, contexte, lireContexteEscalierDroit, matriceMonde, v3, lireEscalierNatifParOccurrence, longueurVolee, maillageDuSolide,
-  boiteOccurrence, controlerCollisionEscalier, coupeEscalierF10, lireFouleeEscalier, nomObjet, planEscalierF10,
+  boiteOccurrence, controlerCollisionEscalier, coupeEscalierF10, entitesCachees, lireFouleeEscalier, nomObjet, planEscalierF10, preparerControleVolee, TOL, varianteActive,
   type Id, type Modele, type PaquetExtension,
 } from "@parcours/sandbox-planche-model";
 import {
@@ -10,7 +10,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { empreinteEscaliersActifs } from "./escaliers-droit-raccord-hote";
 import { exporterDocumentEscalierEtude, lireDocumentEscalierEtude, projeterEscalierEtudeNatif } from "./escaliers-v2-bim-etude";
-import type { CapacitesBimEscalier, DiagnosticObstacleEscalier, ObstacleEscalier, PlanF10Escalier } from "./escaliers-v2-bim-actions";
+import type { CapacitesBimEscalier, CibleBimEscalier, ControleVolee, DiagnosticObstacleEscalier, LigneVolee, ObstacleEscalier, PlanF10Escalier } from "./escaliers-v2-bim-actions";
 
 export async function prouverCarteEscalierActive(paquet: PaquetExtension, lirePreuve: () => Promise<string | null>): Promise<boolean> {
   if (paquet.fiche.id !== "escaliers") return false;
@@ -112,17 +112,47 @@ export function lirePlanF10(m: Modele, occurrence: Id): PlanF10Escalier {
     coupes: Object.values(m.annotations?.plansDeCoupe ?? {}).map(({ id, nom }) => ({ id, nom })) };
 }
 
-/** Objets visibles de la racine, l'escalier excepté. « À l'aplomb » : emprises en plan qui se recouvrent, sans autre jugement. */
-export function listerObstaclesEscalier(m: Modele, occurrence: Id): ObstacleEscalier[] {
-  const e = boiteOccurrence(m, occurrence);
+/** Objets de la base et de la variante active, l'escalier excepté, visibles ou masqués. */
+function objetsAutour(m: Modele, occurrence: Id) {
+  const e = boiteOccurrence(m, occurrence), horsVariante = entitesCachees(m);
   return Object.values(m.racine.occurrences).flatMap((o) => {
-    if (o.id === occurrence || o.masquee || (o.balise && m.annotations?.balises?.[o.balise]?.visible !== true)) return [];
-    const b = boiteOccurrence(m, o.id);
+    const b = o.id === occurrence || horsVariante.has(o.id) ? null : boiteOccurrence(m, o.id);
     if (!b) return [];
-    const aplomb = !!e && b.min.x <= e.max.x && b.max.x >= e.min.x && b.min.y <= e.max.y && b.max.y >= e.min.y;
-    return [{ id: o.id, nom: nomObjet(m, o.id) ?? o.id, aplomb }];
+    const aplomb = !!e && b.min.x <= e.max.x + TOL && b.max.x >= e.min.x - TOL && b.min.y <= e.max.y + TOL && b.max.y >= e.min.y - TOL;
+    return [{ id: o.id, aplomb, visible: !o.masquee && (!o.balise || m.annotations?.balises?.[o.balise]?.visible === true) }];
   });
 }
+
+/** Objets visibles, l'escalier excepté. « À l'aplomb » : emprises en plan qui se recouvrent, sans autre jugement. */
+export const listerObstaclesEscalier = (m: Modele, occurrence: Id): ObstacleEscalier[] => objetsAutour(m, occurrence)
+  .flatMap(({ id, aplomb, visible }) => (visible ? [{ id, nom: nomObjet(m, id) ?? id, aplomb }] : []));
+
+const ORDRE_VOLEE = { collision: 0, contact: 1, "non-evaluee": 2, separes: 3 } as const;
+
+/** Toute la volée contre les objets visibles à l'aplomb. Rend la main à l'écran entre deux objets : un dessin en a des centaines. */
+export async function controlerVolee({ modele: m, occurrence }: CibleBimEscalier, valable: () => boolean): Promise<ControleVolee | null> {
+  const p = preparerControleVolee(m, occurrence);
+  if (!p.ok) return { ok: false, motif: p.motif };
+  const autour = objetsAutour(m, occurrence).filter((o) => o.aplomb);
+  const lignes: LigneVolee[] = [];
+  let debut = performance.now();
+  for (const { id } of autour.filter((o) => o.visible)) {
+    if (performance.now() - debut > 40) {
+      await new Promise((suite) => setTimeout(suite));
+      if (!valable()) return null;
+      debut = performance.now();
+    }
+    const r = p.controler(id);
+    // Séparé et au-dessus d'aucune marche : au-dessous ou à côté, il ne gêne pas le passage.
+    if (r.rapport !== "separes" || r.hauteurM !== null) lignes.push({ ...r, nom: nomObjet(m, id) ?? id });
+  }
+  lignes.sort((a, b) => ORDRE_VOLEE[a.rapport] - ORDRE_VOLEE[b.rapport] || (a.hauteurM ?? 0) - (b.hauteurM ?? 0) || (a.marches?.de.rang ?? 0) - (b.marches?.de.rang ?? 0));
+  const entreVolees = p.entreVolees();
+  const minimum = [...lignes, entreVolees].reduce<ControleMin>((min, l) => (l.hauteurM !== null && (min?.hauteurM == null || l.hauteurM < min.hauteurM) ? l : min), null);
+  return { ok: true, lignes, entreVolees, minimum, facesDe: p.facesDe,
+    portee: { variante: varianteActive(m)?.nom ?? null, masques: autour.filter((o) => !o.visible).length } };
+}
+type ControleMin = Extract<ControleVolee, { ok: true }>["minimum"];
 
 /** Diagnostic F10 d'un obstacle désigné ; l'échappée n'est mesurée qu'au rang de foulée choisi. */
 export function diagnostiquerObstacle(m: Modele, occurrence: Id, obstacle: Id, rang: number | null): DiagnosticObstacleEscalier {
@@ -141,6 +171,7 @@ const capacitesDiagnostic = {
   listerObstacles: (c) => listerObstaclesEscalier(c.modele, c.occurrence),
   listerPointsFoulee: (c) => { const f = lireFouleeEscalier(c.modele, c.occurrence); return f.ok ? f.marches : []; },
   controlerObstacle: (c, obstacle, rang) => diagnostiquerObstacle(c.modele, c.occurrence, obstacle, rang),
+  controlerVolee,
 } satisfies CapacitesBimEscalier;
 
 export const capacitesLectureBimNatives = (m: Modele, occurrence: Id): CapacitesBimEscalier => {

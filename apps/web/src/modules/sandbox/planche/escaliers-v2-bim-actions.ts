@@ -1,7 +1,7 @@
 /** Raccord hôte, sans UI, accès réseau, renderer ou privilège SDK ajouté. La carte consomme des données uniquement. */
 import {
   aireSignee, empreinteEscalier, escalierDeOccurrence, escalierIntact, lireEscalierNatifParOccurrence, lireIfcStructure, longueurVolee, maillageDuSolide, rubriqueBim,
-  type coupeEscalierF10, type FouleeEscalier, type Id, type Modele, type PlanProjete, type Vec3,
+  type coupeEscalierF10, type FouleeEscalier, type Id, type Modele, type ObjetSurVolee, type PlanProjete, type Vec3,
 } from "@parcours/sandbox-planche-model";
 
 import type { ProjectionEtudeEscalier } from "./escaliers-v2-bim-etude";
@@ -126,6 +126,21 @@ export interface DiagnosticObstacleEscalier {
   readonly echappee: NonEvalue | { readonly ok: true; readonly hauteurM: number; readonly marche: PointFoulee } | null;
 }
 
+/** Faces montrées dans la vue pour une ligne du contrôle : l'objet et les marches concernées. */
+export type FacesMontrees = readonly { readonly exterieur: readonly Vec3[]; readonly trous: readonly (readonly Vec3[])[] }[];
+export interface LigneVolee extends ObjetSurVolee { readonly nom: string }
+/** Contrôle de toute la volée : lignes triées (traversées, contacts, non évalués, puis hauteurs croissantes). */
+export type ControleVolee = NonEvalue | {
+  readonly ok: true;
+  readonly lignes: readonly LigneVolee[];
+  /** Volées de cet escalier entre elles ; `hauteurM` null quand aucune ne passe au-dessus d'une autre. */
+  readonly entreVolees: ObjetSurVolee;
+  readonly minimum: ObjetSurVolee | null;
+  /** Ce qui a été contrôlé : variante active (null : base seule), objets masqués à l'aplomb laissés de côté. */
+  readonly portee: { readonly variante: string | null; readonly masques: number };
+  readonly facesDe: (ligne: ObjetSurVolee) => FacesMontrees;
+};
+
 type Donnees = Readonly<Record<string, unknown>>;
 type Fichier = { readonly nom: string; readonly contenu: string };
 type ExportNatif = { readonly ok: true; readonly export: { readonly nomFichier: string; readonly contenu: string }; readonly preuve: { readonly classe: "IfcStair"; readonly globalId: string; readonly triangles: number } } | { readonly ok: false };
@@ -147,6 +162,10 @@ export interface CapacitesBimEscalier {
   readonly listerObstacles?: (c: CibleBimEscalier) => readonly ObstacleEscalier[];
   readonly listerPointsFoulee?: (c: CibleBimEscalier) => readonly PointFoulee[];
   readonly controlerObstacle?: (c: CibleBimEscalier, obstacle: Id, rang: number | null) => DiagnosticObstacleEscalier;
+  /** Toute la volée contre tous les objets à l'aplomb ; `null` si `valable` cesse de l'être pendant le calcul. */
+  readonly controlerVolee?: (c: CibleBimEscalier, valable: () => boolean) => Promise<ControleVolee | null>;
+  /** Mise en évidence dans la vue, sans changer la sélection ; `null` l'efface. */
+  readonly montrerDansVue?: (faces: FacesMontrees | null) => void;
   readonly quantifier?: (c: CibleBimEscalier) => Donnees | null;
   readonly controler?: (c: CibleBimEscalier) => Donnees | null;
   readonly proposerTremie?: (c: CibleBimEscalier) => Tremie;
@@ -173,7 +192,7 @@ type Reponse =
   | { readonly etat: "plans-coupes"; readonly donnees: PlansCoupesEscalierBim | ProjectionEtudeEscalier | PlanF10Escalier; readonly coupe?: CoupeF10Escalier }
   | { readonly etat: "quantitatifs"; readonly donnees: Donnees }
   | { readonly etat: "controles"; readonly donnees: Donnees; readonly obstacles?: readonly ObstacleEscalier[];
-      readonly points?: readonly PointFoulee[]; readonly diagnostic?: DiagnosticObstacleEscalier }
+      readonly points?: readonly PointFoulee[]; readonly diagnostic?: DiagnosticObstacleEscalier; readonly volee?: ControleVolee }
   | { readonly etat: "tremie"; readonly proposition: Tremie; readonly confirmable: boolean }
   | { readonly etat: "choix-export"; readonly formats: readonly FormatExport[] };
 const refus = (raison: Refus["raison"]): Refus => ({ etat: "refusee", raison });
@@ -280,7 +299,15 @@ export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: (
       if (!c) return refus("perimee");
       if (!controlesLus || !services.controlerObstacle || !controlesLus.obstacles?.some((o) => o.id === obstacle)
         || (rang !== null && !controlesLus.points?.some((p) => p.rang === rang))) return refus("indisponible");
-      return { ...controlesLus, diagnostic: services.controlerObstacle(c, obstacle, rang) };
+      return controlesLus = { ...controlesLus, diagnostic: services.controlerObstacle(c, obstacle, rang) };
+    },
+    async controlerVolee(): Promise<Reponse> {
+      const c = actuel();
+      if (!c) return refus("perimee");
+      if (!controlesLus || !services.controlerVolee) return refus("indisponible");
+      const volee = await services.controlerVolee(c, () => actuel() !== null);
+      if (!volee || !actuel() || !controlesLus) return refus("perimee");
+      return controlesLus = { ...controlesLus, volee };
     },
     async modifierForme(): Promise<Reponse> {
       const c = actuel();

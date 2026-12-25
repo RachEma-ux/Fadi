@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { oublierDalle, poserDalle } from "./dalles.js";
 import { empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserEscalier } from "./escaliers.js";
-import { controlerCollisionEscalier } from "./escaliers-collisions.js";
+import { controlerCollisionEscalier, preparerControleVolee } from "./escaliers-collisions.js";
 import { ajouterRectangle, contexte, copier, deplacer, deplacerVersContexte, estSolide, grouperVide, inverserFace, inverserFaces, masquerEntites, modeleVide, pousserTirer, tourner, volume } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
@@ -307,5 +307,75 @@ describe("Coques imbriquées de l’obstacle", () => {
     const r = ok(controlerCollisionEscalier(ilot.modele,id,obstacle));
     expect(r.etat).toBe("collision");
     expect(r.traversees).toEqual([]);
+  });
+});
+
+describe("contrôle de toute la volée", () => {
+  const poser = (modele: ReturnType<typeof jeu>["m"], contour: ReturnType<typeof rect>, epaisseur = .2) => {
+    const r = ok(poserDalle(modele,contour,[],{ epaisseur, decalage: 0, usage: null },null));
+    return { modele: r.modele, id: r.modele.annotations!.dalles![r.id]!.occurrence };
+  };
+  // Escalier droit : 15 marches de 0,28 m, contremarches de 0,20 m, départ à 1 m.
+  it("trouve le minimum hors de la ligne de foulée, à la marche la plus haute sous l'objet", () => {
+    const { m,id } = jeu();
+    // Objet sur le seul bord de la volée (y de 0,40 à 0,60) : la foulée (y = 0) ne passe pas dessous.
+    const d = poser(m,rect(0,.4,1,.6,5));
+    const avant = empreintePlanche(d.modele);
+    const r = ok(preparerControleVolee(d.modele,id)).controler(d.id);
+    // Sous-face à 4,80 m ; marche 4 (x de 0,84 à 1,12) à 1,80 m.
+    expect(r).toMatchObject({ rapport: "separes", marches: { de: { rang: 4, role: "marche" }, a: { rang: 4 } } });
+    expect(r.hauteurM).toBeCloseTo(3);
+    expect(empreintePlanche(d.modele)).toBe(avant);
+  });
+  it("ne compte pas la marche dont l'objet ne touche que le bord en plan", () => {
+    const { m,id } = jeu();
+    const d = poser(m,rect(0,-1,.84,1,5));
+    const r = ok(preparerControleVolee(d.modele,id)).controler(d.id);
+    expect(r.marches?.a.rang).toBe(3);
+    expect(r.hauteurM).toBeCloseTo(3.2);
+  });
+  it("mesure le point bas d'une sous-face inclinée, pas le milieu de la marche", () => {
+    const { m,id } = jeu();
+    const g = grouperVide(m,{ nom: "Rampant" }), o = { dans: g.occurrence };
+    const plan = ajouterRectangle(g.modele,v3(0,-1,4),v3(.2,0,0),v3(0,2,0),o).modele;
+    const f = Object.values(contexte(plan,o.dans).faces)[0]!;
+    const incline = tourner(pousserTirer(plan,f.id,.2*Math.sign(f.normale.z),o).modele,[o.dans],v3(0,0,4),v3(0,1,0),.2).modele;
+    const r = ok(preparerControleVolee(incline,id)).controler(o.dans);
+    // La sous-face descend de 0,20 × sin(0,2) à son extrémité ; l'objet entier reste au-dessus de la marche 1.
+    expect(r.hauteurM).toBeCloseTo(4-.2*Math.sin(.2)-1.2);
+  });
+  it("liste traversée et contact avec leurs marches, sans hauteur ; un objet au-dessous n'a pas de hauteur", () => {
+    const { m,id } = jeu();
+    const traverse = poser(m,rect(-1,-1,5,1,3)), contact = poser(m,rect(.05,-.1,.22,.1,1.4)), sous = poser(m,rect(-1,-1,5,1,.5));
+    const lire = (d: typeof sous) => ok(preparerControleVolee(d.modele,id)).controler(d.id);
+    expect(lire(traverse)).toMatchObject({ rapport: "collision", hauteurM: null });
+    expect(lire(contact)).toMatchObject({ rapport: "contact", hauteurM: null, marches: { de: { rang: 1 }, a: { rang: 1 } } });
+    expect(lire(sous)).toMatchObject({ rapport: "separes", hauteurM: null, marches: null });
+  });
+  it("lit un objet dont le calque est verrouillé", () => {
+    const { m,id } = jeu();
+    const d = poser(m,rect(0,-1,1,1,5));
+    const o = d.modele.racine.occurrences[d.id]!;
+    const verrou = { ...d.modele, racine: { ...d.modele.racine, occurrences: { ...d.modele.racine.occurrences, [d.id]: { ...o, balise: "b" } } },
+      annotations: { ...d.modele.annotations!, balises: { b: { id: "b", nom: "Calque", visible: true, verrouillee: true } } } } as unknown as typeof m;
+    expect(ok(preparerControleVolee(verrou,id)).controler(d.id).hauteurM).toBeCloseTo(3);
+  });
+  const v2 = (p: object) => {
+    const { m } = jeu();
+    const { depart, arrivee } = Object.values(m.annotations!.escaliers!)[0]!;
+    const r = ok(poserObjetEscalierV2(m,{ hauteurM: 3.2, contremarches: 16, gironM: .25, largeurM: 1, epaisseurM: .1, materiau: "bois", contexte: "interieur", ...p } as Parameters<typeof poserObjetEscalierV2>[1],
+      { depart, arrivee, xM: 10, yM: -4, angleRad: .3 },2));
+    return ok(preparerControleVolee(r.modele,r.occurrence)).entreVolees();
+  };
+  it.each(["l","u","balance","palier"])("ne prend jamais une marche voisine pour une volée du dessus : %s", type => {
+    expect(v2({ type, sens: "gauche" })).toMatchObject({ rapport: "separes", hauteurM: null });
+  });
+  it("mesure un hélicoïdal de plus d'un tour contre lui-même, sans faux contact", () => {
+    const court = v2({ type: "helicoidal", rayonInterieurM: .35, sens: "droite", gironM: .30, degagementEntreToursM: 2 });
+    const tour = v2({ type: "helicoidal", rayonInterieurM: .10, sens: "droite", gironM: .20, degagementEntreToursM: 1.5, largeurM: .6 });
+    expect(court).toMatchObject({ rapport: "separes", hauteurM: null });
+    // Foulée à 0,40 m : 12,57 marches par tour. La marche 13 (sous-face à 2,50 m) passe au-dessus de la marche 1 (0,20 m).
+    expect(tour).toMatchObject({ rapport: "separes", marches: { de: { rang: 1 } } });
+    expect(tour.hauteurM).toBeCloseTo(2.3);
   });
 });

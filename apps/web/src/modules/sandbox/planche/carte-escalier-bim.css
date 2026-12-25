@@ -45,3 +45,66 @@
     display: none;
   }
 }
+
+/* Contrôle de toute la volée : un nom à gauche, une valeur à droite. */
+.planche-volee-minimum,
+.planche-volee-lignes {
+  margin: 0.6rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planche-volee-minimum > div,
+.planche-volee-lignes div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.3rem 0.7rem;
+  padding: 0.15rem 0;
+}
+
+.planche-volee-minimum dd {
+  margin: 0;
+  text-align: right;
+}
+
+.planche-volee-lignes button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.35rem;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.planche-volee-lignes button[aria-pressed="true"] {
+  border-color: var(--atelier-accent, currentColor);
+}
+
+.planche-volee-lignes button > span:first-of-type {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Une valeur garde son unité ; les marches passent à la ligne d'un bloc avant d'être coupées. */
+.planche-volee-minimum dd,
+.planche-volee-lignes button > span:last-child,
+.planche-volee-lignes div > span:last-child {
+  white-space: nowrap;
+}
+
+.planche-volee-lignes small {
+  display: inline-block;
+}
+
+.planche-volee-lignes .planche-volee-motif {
+  display: block;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .planche-volee-lignes button {
+    min-height: 2.75rem;
+  }
+}

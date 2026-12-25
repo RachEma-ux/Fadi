@@ -98,6 +98,20 @@ export function lireFouleeEscalier(m: Modele, occurrence: Id): FouleeEscalier | 
     }) };
 }
 
+export interface MarcheEscalier { readonly rang: number; readonly role: "marche" | "palier"; readonly z: number }
+
+/** Marches et paliers de l'objet intact, au niveau monde de leur dessus, y compris quand la foulée n'est pas évaluée. */
+export function lireMarchesEscalier(m: Modele, occurrence: Id): readonly MarcheEscalier[] | null {
+  const lu = lireEscalierNatifParOccurrence(m, occurrence);
+  if (!lu || lu.geometrie !== "intacte") return null;
+  if (lu.genre === "droit") {
+    const { a, arrivee, contremarches: n } = lu.objet, haut = niveauFini(m.annotations?.niveaux?.[arrivee]);
+    return haut === null ? null : Array.from({ length: n - 1 }, (_, i) => ({ rang: i + 1, role: "marche" as const, z: a.z + (i + 1) * (haut - a.z) / n }));
+  }
+  const c = concevoirEscalierV2(lu.objet.parametres), monde = matriceMonde(m, occurrence);
+  return c.ok && monde ? c.conception.surfaces.map(s => ({ rang: s.rang, role: s.role, z: appliquer(monde, v3(0, 0, s.dessusM)).z })) : null;
+}
+
 /** Appartenance en plan d'un point de mesure à la foulée relue (tolérance du modèle). */
 export function surLigneFoulee(f: FouleeEscalier, p: Vec3): boolean {
   return f.ligneM.some((a, i) => {

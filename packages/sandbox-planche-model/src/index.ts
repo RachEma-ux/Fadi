@@ -234,8 +234,8 @@ export * from "./variation.js";
 export * from "./escaliers-bim-v2.js";
 export { previsualiserTremiesEscalier, appliquerTremiesEscalier, percerTremieLiee, type DemandeTremies, type CibleTremie, type ApercuTremies } from "./escaliers-tremies.js";
 export { coupeEscalierF10, planEscalierF10, projeterEscalierF10 } from "./escaliers-f10.js";
-export { lireFouleeEscalier, type FouleeEscalier } from "./escaliers-foulee.js";
-export { controlerCollisionEscalier } from "./escaliers-collisions.js";
+export { lireFouleeEscalier, type FouleeEscalier, type MarcheEscalier } from "./escaliers-foulee.js";
+export { controlerCollisionEscalier, preparerControleVolee, type ObjetSurVolee } from "./escaliers-collisions.js";
 export * from "./nuanciers.js";
 
 export * from "./transformations-objet.js";

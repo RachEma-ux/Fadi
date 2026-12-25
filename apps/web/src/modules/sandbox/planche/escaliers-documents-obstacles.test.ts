@@ -1,8 +1,8 @@
 /** F07.4-suite : carte Escaliers, coupe F10 sur un plan choisi et diagnostic d'un obstacle désigné. */
 import { describe, expect, it } from "vitest";
 import {
-  ajouterNiveau, empreintePlanche, masquerEntites, modeleVide, modifierAnnotations, modifierObjetEscalierV2, modifierSolFini, poserDalle, poserMurs,
-  poserEscalier, poserObjetEscalierV2, v3, type ParametresTypologieEscalierV2,
+  activerVariante, ajouterNiveau, creerVariante, empreintePlanche, masquerEntites, modeleVide, modifierAnnotations, modifierObjetEscalierV2, modifierSolFini, poserDalle, poserMurs,
+  poserEscalier, poserObjetEscalierV2, suivreVariante, v3, type ParametresTypologieEscalierV2,
 } from "@parcours/sandbox-planche-model";
 import { preparerActionsBimEscalier, type CibleBimEscalier } from "./escaliers-v2-bim-actions";
 import { capacitesLectureBimNatives, listerObstaclesEscalier } from "./escaliers-v2-bim-hote";
@@ -88,5 +88,53 @@ describe("obstacle désigné", () => {
     const a = preparer(cibleDe(e.modele, e.modele.annotations!.escaliers![e.id]!.occurrence));
     a.executer("bim-controles");
     expect(a.controlerObstacle(s.ecart, 1)).toMatchObject({ diagnostic: { rapport: "collision" } });
+  });
+});
+
+describe("toute la volée", () => {
+  const volee = async (c: CibleBimEscalier) => {
+    const a = preparer(c);
+    a.executer("bim-controles");
+    const r = await a.controlerVolee();
+    if (r.etat !== "controles" || !r.volee?.ok) throw Error(JSON.stringify(r));
+    return r.volee;
+  };
+  it("trie traversée, contact puis hauteurs, et nomme la marche du minimum", async () => {
+    const s = scene(), avant = empreintePlanche(s.m), v = await volee(cibleDe(s.m, s.escalier.occurrence));
+    expect(v.lignes.map((x) => [x.obstacle, x.rapport])).toEqual([[s.traverse, "collision"], [s.contact, "contact"], [s.dalle, "separes"]]);
+    expect(v.minimum).toMatchObject({ obstacle: s.dalle, marches: { de: { rang: 5, role: "marche" } } });
+    // Sous-face de la dalle à 2,80 m, marche 5 à 1,00 m.
+    expect(v.minimum!.hauteurM).toBeCloseTo(1.8);
+    expect(v.portee).toEqual({ variante: null, masques: 0 });
+    expect(v.entreVolees).toMatchObject({ rapport: "separes", hauteurM: null });
+    expect(v.facesDe(v.lignes[2]!).length).toBeGreaterThan(1);
+    expect(empreintePlanche(s.m)).toBe(avant);
+  });
+  it("laisse de côté un objet masqué et le compte", async () => {
+    const s = scene(), v = await volee(cibleDe(masquerEntites(s.m, [s.dalle]).modele, s.escalier.occurrence));
+    expect(v.lignes.map((x) => x.obstacle)).not.toContain(s.dalle);
+    expect(v).toMatchObject({ minimum: null, portee: { masques: 1 } });
+  });
+  it("ne propose ni ne contrôle un objet d'une variante inactive, et nomme la variante active", async () => {
+    const s = scene(), o = s.escalier.occurrence, b = ok(creerVariante(s.m, "Mezzanine"));
+    const pose = ok(poserDalle(b.modele, [v3(-1, -1.5, 2.6), v3(1.5, -1.5, 2.6), v3(1.5, 1.5, 2.6), v3(-1, 1.5, 2.6)], [], { epaisseur: 0.2, decalage: 0, usage: null }, null));
+    const avec = suivreVariante(b.modele, pose.modele), base = ok(activerVariante(avec, null)).modele, basse = avec.annotations!.dalles![pose.id]!.occurrence;
+    const v = await volee(cibleDe(avec, o));
+    expect(v).toMatchObject({ minimum: { obstacle: basse }, portee: { variante: "Mezzanine", masques: 0 } });
+    expect(v.minimum!.hauteurM).toBeCloseTo(1.4);
+    expect(listerObstaclesEscalier(base, o).map((x) => x.id)).not.toContain(basse);
+    expect(await volee(cibleDe(base, o))).toMatchObject({ minimum: { obstacle: s.dalle }, portee: { variante: null, masques: 0 } });
+  });
+  it("sans objet à l'aplomb, la liste est vide ; une cible périmée est refusée", async () => {
+    const s = scene(), seul = masquerEntites(s.m, [s.dalle, s.contact, s.traverse]).modele;
+    expect(await volee(cibleDe(seul, s.escalier.occurrence))).toMatchObject({ lignes: [], minimum: null, portee: { masques: 3 } });
+    const c = cibleDe(s.m, s.escalier.occurrence);
+    let courante: CibleBimEscalier | null = c;
+    const a = preparer(c, () => courante);
+    expect(await a.controlerVolee()).toEqual({ etat: "refusee", raison: "indisponible" });
+    a.executer("bim-controles");
+    const attente = a.controlerVolee();
+    courante = null;
+    expect(await attente).toEqual({ etat: "refusee", raison: "perimee" });
   });
 });

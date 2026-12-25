@@ -1,8 +1,8 @@
 import { concevoirEscalierV2, lireEscalierNatifParOccurrence, proposerTremieFormeEscalier, type Modele, type Id } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 import { useEffect, useRef, useState } from "react";
-import type { PaquetExtension, PlanProjete } from "@parcours/sandbox-planche-model";
-import { preparerActionsBimEscalier, type CapacitesBimEscalier, type CibleBimEscalier, type CoupeF10Escalier, type DiagnosticObstacleEscalier,
+import type { ObjetSurVolee, PaquetExtension, PlanProjete } from "@parcours/sandbox-planche-model";
+import { preparerActionsBimEscalier, type CapacitesBimEscalier, type CibleBimEscalier, type ControleVolee, type CoupeF10Escalier, type DiagnosticObstacleEscalier,
   type ObstacleEscalier, type PlanF10Escalier, type PointFoulee } from "./escaliers-v2-bim-actions";
 import { capacitesLectureBimNatives, prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
 import { COMMANDE_CARTE_ESCALIER } from "./commandes-objets";
@@ -25,7 +25,7 @@ const avecIcone = { display: "inline-flex", alignItems: "center", gap: "0.4rem" 
 type Actions = NonNullable<ReturnType<typeof preparerActionsBimEscalier>>;
 type Reponse = ReturnType<Actions["executer"]>;
 type Point = readonly [number, number];
-type Service = Pick<CapacitesBimEscalier, "cadrerDansVueNative" | "demanderConfirmationPercement" | "percerTremieNativement" | "enregistrerFichierConfirme" | "modifierFormeNative">;
+type Service = Pick<CapacitesBimEscalier, "cadrerDansVueNative" | "montrerDansVue" | "demanderConfirmationPercement" | "percerTremieNativement" | "enregistrerFichierConfirme" | "modifierFormeNative">;
 
 function Schema({ traits, titre }: { traits: readonly (readonly Point[])[]; titre: string }) {
   const points = traits.flat();
@@ -140,9 +140,67 @@ function BlocPlanF10({ donnees, coupe, occupee, couper }: {
 
 const RAPPORTS = { collision: "Traversée", contact: "Contact", separes: "Séparation" } as const;
 
-function BlocObstacle({ obstacles, points, diagnostic, occupee, controler, mesure }: {
+/** « marche 4 », « marches 1 à 8 », « palier 9 » : espaces insécables entre les nombres. */
+const nomMarches = (m: ObjetSurVolee["marches"]) => m && (m.de.rang === m.a.rang ? `${m.de.role} ${m.de.rang}` : `marches ${m.de.rang} à ${m.a.rang}`);
+
+/** Contrôle de toute la volée : hauteur libre minimale, puis chaque objet à l'aplomb. Rien n'est corrigé. */
+function BlocHauteurLibre({ volee, occupee, controler, hauteur, montrer }: {
+  volee: ControleVolee | undefined; occupee: boolean; controler: (e: React.MouseEvent<HTMLButtonElement>) => void; hauteur: (v: number) => string;
+  montrer: CapacitesBimEscalier["montrerDansVue"];
+}) {
+  const [montree, setMontree] = useState<ObjetSurVolee | null>(null);
+  // Un nouveau contrôle ou la fermeture de la carte efface la mise en évidence.
+  const montrerRef = useRef(montrer);
+  montrerRef.current = montrer;
+  useEffect(() => () => { setMontree(null); montrerRef.current?.(null); }, [volee]);
+  const v = volee?.ok ? volee : null;
+  const traversees = v?.lignes.filter((l) => l.rapport === "collision").length ?? 0;
+  const nonEvalues = v ? [...v.lignes, v.entreVolees].filter((l) => l.rapport === "non-evaluee").length : 0;
+  const resume = !volee ? <span>{"Aucun contrôle"}</span> : !v ? <span>{"Non évaluée"}</span> : <span className="est-abregeable">
+    {v.minimum?.hauteurM == null ? <span>{"Rien au-dessus"}</span> : <><span>{"Minimum"}</span>{" "}<span>{hauteur(v.minimum.hauteurM)}</span></>}
+    {traversees > 0 && <>{", "}<span>{traversees === 1 ? "1 traversée" : `${traversees} traversées`}</span></>}
+    {nonEvalues > 0 && <>{", "}<span>{nonEvalues === 1 ? "1 non évalué" : `${nonEvalues} non évalués`}</span></>}
+  </span>;
+  const ligne = (l: ObjetSurVolee, nom: React.ReactNode) => {
+    const marches = nomMarches(l.marches);
+    const contenu = <>
+      <span>{nom}{marches && <>{", "}<small>{marches}</small></>}{l.motif && <small className="planche-volee-motif">{l.motif}</small>}</span>
+      <span>{l.rapport === "separes" ? hauteur(l.hauteurM!) : l.rapport === "collision" ? <strong>{RAPPORTS.collision}</strong> : l.rapport === "contact" ? RAPPORTS.contact : "Non évalué"}</span>
+    </>;
+    const active = montree === l;
+    return <li key={l.obstacle} data-escalier-bim-volee-ligne={l.obstacle} data-rapport={l.rapport}>{montrer && v
+      ? <button type="button" aria-pressed={active} title="Montrer dans la vue" onClick={() => { setMontree(active ? null : l); montrer(active ? null : v.facesDe(l)); }}>
+        <IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM.montrer} />{contenu}</button>
+      : <div>{contenu}</div>}</li>;
+  };
+  return <SectionPliable nom="hauteur-libre" titre={"Hauteur libre"} resume={resume} resultat={volee}><div data-escalier-bim-volee={!volee ? "sans" : v ? "ok" : "non-evaluee"}>
+    <button type="button" data-escalier-bim-controler-volee aria-keyshortcuts={TOUCHE_RESULTAT_BIM["controler-volee"]} disabled={occupee} style={{ ...avecIcone, ...pleine }} onClick={controler}>
+      <IconeEscalier nom={ICONE_CALCUL_RESULTAT_BIM["controler-volee"]} />{"Contrôler toute la volée"}<Touche nom={TOUCHE_RESULTAT_BIM["controler-volee"]} /></button>
+    <div role="status">
+    {volee && !volee.ok && <p><NonEvaluee motif={volee.motif} /></p>}
+    {v && <>
+      {v.minimum?.hauteurM != null && <dl className="planche-volee-minimum">
+        <div><dt>{"Hauteur libre minimale"}</dt><dd data-escalier-bim-hauteur-minimale><strong>{hauteur(v.minimum.hauteurM)}</strong></dd></div>
+        <div><dt>{"Endroit"}</dt><dd>{v.minimum.marches && `${v.minimum.marches.de.role === "palier" ? "Palier" : "Marche"} ${v.minimum.marches.de.rang}`}</dd></div>
+      </dl>}
+      <p><strong>{!v.lignes.length ? "Aucun objet à l’aplomb" : v.lignes.length === 1 ? "1 objet à l’aplomb" : `${v.lignes.length} objets à l’aplomb`}</strong></p>
+      <p data-escalier-bim-portee><small>{v.portee.variante === null ? <span>{"Contrôle des objets visibles, sans variante active."}</span>
+        : <><span>{"Contrôle des objets visibles, variante active"}</span>{" : "}<span translate="no">{v.portee.variante}</span></>}
+        {v.portee.masques > 0 && <>{" "}<span>{v.portee.masques === 1 ? "1 objet masqué à l’aplomb n’est pas contrôlé." : `${v.portee.masques} objets masqués à l’aplomb ne sont pas contrôlés.`}</span></>}</small></p>
+      <ul className="planche-volee-lignes">
+        {(v.entreVolees.hauteurM !== null || v.entreVolees.rapport === "non-evaluee") && ligne(v.entreVolees, <span>{"Volée du dessus, cet escalier"}</span>)}
+        {v.lignes.map((l) => ligne(l, <span translate="no">{l.nom}</span>))}
+      </ul>
+      {v.entreVolees.rapport === "separes" && v.entreVolees.hauteurM === null && <p><small>{"Aucune volée de cet escalier ne passe au-dessus d’une autre."}</small></p>}
+    </>}
+    </div>
+    <p><small>{"Mesurée à la verticale, du dessus des marches et des paliers aux objets séparés de l’escalier. Un objet traversé ou au contact est listé sans hauteur. Rien n’est corrigé et aucune règle n’est jugée."}</small></p>
+  </div></SectionPliable>;
+}
+
+function BlocObstacle({ obstacles, points, diagnostic, occupee, controler, mesure, hauteur }: {
   obstacles: readonly ObstacleEscalier[]; points: readonly PointFoulee[]; diagnostic: DiagnosticObstacleEscalier | undefined; occupee: boolean;
-  controler: (obstacle: string, rang: number | null) => (e: React.MouseEvent<HTMLButtonElement>) => void; mesure: (v: number) => string;
+  controler: (obstacle: string, rang: number | null) => (e: React.MouseEvent<HTMLButtonElement>) => void; mesure: (v: number) => string; hauteur: (v: number) => string;
 }) {
   const [obstacle, setObstacle] = useState("");
   const [rang, setRang] = useState("");
@@ -154,7 +212,7 @@ function BlocObstacle({ obstacles, points, diagnostic, occupee, controler, mesur
   // Une séparation mesurée se résume par sa hauteur ; une traversée, un contact ou une non-évaluation sont toujours dits.
   const resume = diagnostic ? <><span className="est-abregeable" translate="no">{`${diagnostic.nom}, `}</span>
     {!(diagnostic.rapport === "separes" && e) && <span>{diagnostic.rapport === "non-evaluee" ? "Non évaluée" : RAPPORTS[diagnostic.rapport]}{e && ", "}</span>}
-    {e && <span>{"échappée locale"}{" "}{e.ok ? mesure(e.hauteurM) : "non évaluée"}</span>}</>
+    {e && <span>{"échappée"}{" "}{e.ok ? hauteur(e.hauteurM) : "non évaluée"}</span>}</>
     : <span>{obstacles.length ? "Aucun objet contrôlé" : "Aucun autre objet visible"}</span>;
   return <SectionPliable nom="obstacle" titre={"Obstacle désigné"} resume={resume} resultat={diagnostic}><div data-escalier-bim-obstacle>
     {obstacles.length ? <>
@@ -175,7 +233,7 @@ function BlocObstacle({ obstacles, points, diagnostic, occupee, controler, mesur
       <div><dt>{"Objet contrôlé"}</dt><dd translate="no">{diagnostic.nom}</dd></div>
       <div><dt>{"Rapport avec l’escalier"}</dt><dd>{diagnostic.rapport === "non-evaluee" ? <NonEvaluee motif={diagnostic.motif ?? ""} /> : <strong>{RAPPORTS[diagnostic.rapport]}</strong>}</dd></div>
       <div><dt>{"Échappée locale"}</dt><dd data-escalier-bim-echappee={e ? (e.ok ? "mesuree" : "non-evaluee") : "non-demandee"}>{!e ? <NonEvaluee motif="aucune marche choisie" />
-        : !e.ok ? <NonEvaluee motif={e.motif} /> : <strong>{mesure(e.hauteurM)}</strong>}</dd></div>
+        : !e.ok ? <NonEvaluee motif={e.motif} /> : <strong>{hauteur(e.hauteurM)}</strong>}</dd></div>
       {e?.ok && <div><dt>{"Point de mesure"}</dt><dd><span>{`${e.marche.role === "palier" ? "Palier" : "Marche"} ${e.marche.rang}`}</span>
         <small translate="no">{` (x ${mesure(e.marche.point.x)} ; y ${mesure(e.marche.point.y)} ; z ${mesure(e.marche.point.z)})`}</small></dd></div>}
     </dl>}
@@ -239,6 +297,9 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
   const ne = "Non évalué";
   const nombres = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 });
   const quantite = (v: unknown, unite: string) => typeof v === "number" && Number.isFinite(v) ? `${nombres.format(v)} ${unite}`.trim() : ne;
+  // Une hauteur libre se juge au centimètre : « 1,80 m ».
+  const deuxDecimales = new Intl.NumberFormat(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const auCentimetre = (v: number) => `${deuxDecimales.format(v)} m`;
   const regles = [
     resultat?.etat === "quantitatifs" && Object.hasOwn(resultat.donnees, "hauteurPoseeM")
       ? ["hauteurPoseeM", "Hauteur de la volée posée", "m"]
@@ -309,8 +370,10 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
       <div><dt>{"Signature du solide natif"}</dt><dd>{resultat.donnees.signatureIntacte === true ? "Intacte" : "Géométrie modifiée"}</dd></div>
       <div><dt>{"Tolérances dimensionnelles et conformité réglementaire"}</dt><dd>{ne}</dd></div>
     </dl>
+    {resultat.obstacles && <BlocHauteurLibre volee={resultat.volee} occupee={occupee} controler={commencer(() => actions.controlerVolee())} hauteur={auCentimetre}
+      montrer={services.montrerDansVue} />}
     {resultat.obstacles && <BlocObstacle obstacles={resultat.obstacles} points={resultat.points ?? []} diagnostic={resultat.diagnostic} occupee={occupee}
-      controler={(obstacle, rang) => commencer(() => actions.controlerObstacle(obstacle, rang))} mesure={(v) => quantite(v, "m")} />}</>}
+      controler={(obstacle, rang) => commencer(() => actions.controlerObstacle(obstacle, rang))} mesure={(v) => quantite(v, "m")} hauteur={auCentimetre} />}</>}
     {resultat?.etat === "choix-export" && <p>{resultat.formats.map((f) => <button key={f} type="button" disabled={occupee}
       data-escalier-bim-export={f} aria-keyshortcuts={TOUCHE_RESULTAT_BIM[f]} style={avecIcone} onClick={commencer(() => actions.exporter(f))}><IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM[f]} />{f.toUpperCase()}<Touche nom={TOUCHE_RESULTAT_BIM[f]} /></button>)}</p>}
     {resultat?.etat === "tremie" && <div data-escalier-bim-tremie>
