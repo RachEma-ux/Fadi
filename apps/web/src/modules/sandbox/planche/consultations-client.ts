@@ -66,8 +66,9 @@ async function appeler<T>(adresse: string, init?: RequestInit, suivre?: (recu: n
 
 export const listerLiens = async (): Promise<readonly LienConsultation[]> => (await appeler<{ liens: LienConsultation[] }>(ADRESSE_CONSULTATIONS)).liens;
 
-export const creerLien = async (d: { nom: string; modele: Modele; echeance: string | null; mesure: boolean }): Promise<LienConsultation> =>
-  (await appeler<{ lien: LienConsultation }>(ADRESSE_CONSULTATIONS, { method: "POST", body: JSON.stringify(d) })).lien;
+/** `pointsRetenus` : noms des points de visite que l'auteur montrait et que le client ne reçoit pas. */
+export const creerLien = async (d: { nom: string; modele: Modele; echeance: string | null; mesure: boolean }): Promise<{ readonly lien: LienConsultation; readonly pointsRetenus?: readonly string[] }> =>
+  appeler(ADRESSE_CONSULTATIONS, { method: "POST", body: JSON.stringify(d) });
 
 export const revoquerLien = async (jeton: string): Promise<LienConsultation> =>
   (await appeler<{ lien: LienConsultation }>(`${ADRESSE_CONSULTATIONS}/${encodeURIComponent(jeton)}/revoquer`, { method: "POST", body: "{}" })).lien;

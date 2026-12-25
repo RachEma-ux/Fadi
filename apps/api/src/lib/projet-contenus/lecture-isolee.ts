@@ -15,8 +15,8 @@ export type ContenuALire =
   | { readonly genre: "consultation"; readonly nom: string; readonly modele: string; readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[]; readonly connus?: readonly (readonly [number, number])[] }
   | { readonly genre: "presentation"; readonly publication: PresentationLue };
 export interface Demande { readonly contenu: ContenuALire; readonly avecCopie: boolean }
-/** `copie` : JSON de la copie montrable, déjà écrit ; vide si seul le verdict est demandé. */
-export type Reponse = { readonly ok: true; readonly copie: string; readonly sonsRetires: readonly string[]; readonly facesRetirees: number } | CopieRefusee;
+/** `copie` : JSON de la copie montrable, déjà écrit ; vide si seul le verdict est demandé. `pointsRetenus` : pour l'auteur d'un lien seul. */
+export type Reponse = { readonly ok: true; readonly copie: string; readonly sonsRetires: readonly string[]; readonly facesRetirees: number; readonly pointsRetenus?: readonly string[] } | CopieRefusee;
 /** `interrompue` : arrêtée au délai ou à la limite de mémoire ; `indisponible` : la lecture n'a pas pu commencer. */
 export type Issue = { readonly etat: "lu"; readonly reponse: Reponse } | { readonly etat: "interrompue" } | { readonly etat: "indisponible" };
 

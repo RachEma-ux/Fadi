@@ -109,6 +109,10 @@ export const ICONES_INTERFACE = {
   toucheHaut: "arrow-up",
   toucheDroite: "arrow-right",
   toucheBas: "arrow-down",
+  // Visite, lot 7b : points d'intérêt et textes d'étape.
+  visiteSuivant: "arrow-right",
+  visiteLien: "external-link",
+  visiteValider: "check",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

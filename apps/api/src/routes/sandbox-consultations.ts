@@ -7,7 +7,7 @@
  *   GET  /                 → { liens: [{ jeton, nom, creeLe, echeance, mesure, revoqueLe }] } — liens du compte, du plus
  *                            récent au plus ancien (sans le dessin) : tous les liens actifs (révocables), et les 200
  *                            derniers liens révoqués ou échus ;
- *   POST /                 { nom, modele, echeance: "AAAA-MM-JJ" | null, mesure: booléen } → 201 { lien } — copie figée
+ *   POST /                 { nom, modele, echeance: "AAAA-MM-JJ" | null, mesure: booléen } → 201 { lien, pointsRetenus } — copie figée
  *                            du dessin réduite à ce que l'auteur a coché (`copieDeConsultation`), jeton aléatoire ;
  *                            position cochée sans droit d'export → 403 export-requis { motif } ; dessin qui dit une position que
  *                            Fadi ne sait pas retirer → 422 position { motif, objets } ;
@@ -15,6 +15,7 @@
  *                            200 liens actifs déjà → 409 limite (la liste reste bornée et chaque lien actif révocable) ;
  *                            visite virtuelle cochée : échéance obligatoire, 90 jours au plus (heure suisse), sinon 400 ;
  *                            aucun local praticable → 422 visite ; bâtiment trop grand pour la page du client → 422 visite-taille ;
+ *                            `pointsRetenus` : noms des points de visite montrés qui ne partent pas (objet masqué, lieu dit) ;
  *   POST /:jeton/revoquer  → { lien } — révoque (définitif) ; lien d'un autre compte ou inconnu → 404.
  *
  * Route publique, montée sous `/consultation/api` (sans compte) :
@@ -189,7 +190,7 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
     `INSERT INTO sandbox_consultations (jeton, proprietaire_id, nom, modele, mesure, echeance, modele_sans_position) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLONNES}`,
     [jeton, req.user!.id, nom, lue.copie, b["mesure"], echeance, position && seconde.reponse.ok ? seconde.reponse.copie : null],
   );
-  res.status(201).json({ lien: lien(r.rows[0]!) });
+  res.status(201).json({ lien: lien(r.rows[0]!), pointsRetenus: lue.pointsRetenus ?? [] });
 });
 
 sandboxConsultationsRouter.post("/:jeton/revoquer", async (req, res) => {

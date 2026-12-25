@@ -22,6 +22,10 @@ export const versionFigee = (iso: string): string => {
   return `${d.toLocaleDateString(LOCALE)} ${LOCALE.startsWith("fr") ? `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}` : d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}`;
 };
 
+/** Note après la création d'un lien : elle nomme les points de visite que le client ne reçoit pas. */
+export const noteLienCree = (retenus: readonly string[]): string =>
+  [t("planche.consultation.note.cree"), ...(retenus.length ? [t("planche.consultation.note.points-retenus", { noms: retenus.join(", ") })] : [])].join(" ");
+
 export function PanneauConsultations({
   liens,
   charge,

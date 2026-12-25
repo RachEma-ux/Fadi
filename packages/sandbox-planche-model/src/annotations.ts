@@ -773,6 +773,10 @@ export interface Annotations {
   readonly parcoursVisite?: ParcoursVisite;
   /** Sols, montées et noms d'une visite, dérivés par le serveur ; dans la copie d'un lien de consultation seulement. */
   readonly visiteClient?: import("./visite-client.js").VisiteClient;
+  /** Points d'intérêt et textes que l'auteur montre, dérivés de même ; dans la copie d'un lien de consultation seulement. */
+  readonly pointsClient?: readonly import("./points-visite.js").PointClient[];
+  /** (Lot 7b) Points d'intérêt et textes de visite ; absent = aucun ; opérations dans `points-visite.ts`. */
+  readonly pointsVisite?: Readonly<Record<Id, import("./points-visite.js").PointVisite>>;
   /** (Cas 4, lot C2, volet P, étape 4) Ambiance et sons par plan de la présentation ; absent = réglages par défaut. */
   readonly presentation?: ReglagesPresentation;
   /** (F16, lot 5) Ensemble d'exigences BIM choisi, copié de la base ; absent = aucun. */
@@ -824,6 +828,7 @@ export interface AnnotationsMutables {
   notes: Record<Id, import("./reperage-feuille.js").NoteProjet>;
   feuilles: Record<Id, Feuille>;
   reserves: Record<Id, Reserve>;
+  pointsVisite: Record<Id, import("./points-visite.js").PointVisite>;
   circuits: Record<Id, Circuit>;
   appareils: Record<Id, AppareilElectrique>;
   cables: Record<Id, CableElectrique>;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT, type ReglagesPlanche } from "./annotations.js";
-import { ajouterRectangle, grouper, baliserOccurrences, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, grouper, baliserOccurrences, masquerEntites, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { webpSansMetadonnees } from "./images-sans-metadonnees.js";
 import { creerLocal } from "./locaux.js";
 import { ajouterNiveau } from "./niveaux.js";
@@ -14,6 +14,7 @@ import { ajouterRegleHauteur, definirEnveloppe, enveloppeDe } from "./enveloppe.
 import { v3 } from "./vecteur.js";
 import { poserBaie } from "./baies.js";
 import { poserMurs } from "./murs.js";
+import { creerPointVisite, pointsVisiteDe, type AncrePoint, type SaisiePoint } from "./points-visite.js";
 import { ouvrirMarcheClient, type PlaceVisite } from "./visite-client.js";
 
 /** Valeurs fictives : aucun lieu réel. */
@@ -264,6 +265,57 @@ describe("visite virtuelle d'un lien", () => {
     const attendue = visite(nu, false).sols;
     expect(visite(groupe.modele, false).sols, "un objet ordinaire, lui, compte").not.toEqual(attendue);
     for (const m of [situe, imbrique.modele]) for (const position of [false, true]) expect(visite(m, position).sols).toEqual(attendue);
+  });
+
+  /** L'étage, avec des points dans l'ordre donné : sur le mur, ou sur la pièce de ce nom. */
+  function avecPoints(...points: readonly (Partial<SaisiePoint> & { readonly nom: string; readonly piece?: string })[]): Modele {
+    let m = etage();
+    for (const { piece, ...p } of points) {
+      const local = Object.values(m.annotations!.locaux!).find((l) => l.nom === piece);
+      const ancre: AncrePoint = local ? { genre: "local", id: local.id } : { genre: "mur", id: Object.keys(m.annotations!.murs!)[0]!, part: 0.5, hauteur: 1.5, cote: "gauche" };
+      const r = creerPointVisite(m, ancre, { texte: "", lien: "", ...p });
+      if (!r.ok) throw Error(r.erreur);
+      m = r.modele;
+    }
+    return m;
+  }
+
+  it("points de visite : seuls ceux que l'auteur montre, sans identifiant ; rien des autres, à la création comme à la lecture", () => {
+    const m = pose(avecPoints(
+      { nom: "POINT-MONTRE", texte: "TEXTE-MONTRE", lien: "https://exemple.com/montre", montrer: true },
+      { nom: "POINT-PRIVE", texte: "TEXTE-PRIVE", lien: "https://prive.example.com/x" },
+      { nom: "ETAPE-MONTREE", piece: "SALLE-TEMOIN", montrer: true },
+      { nom: "ETAPE-PRIVEE", piece: "BUREAU-TEMOIN" },
+    ), ["visite"]);
+    const depot = servie(m, false, true), c = servie(JSON.parse(JSON.stringify(depot)) as Modele);
+    expect(c).toEqual(JSON.parse(JSON.stringify(depot)));
+    expect(c.annotations!.pointsClient).toEqual([
+      { nature: "point", nom: "POINT-MONTRE", texte: "TEXTE-MONTRE", lien: "https://exemple.com/montre", position: expect.any(Object), dimensions: expect.any(Object), local: expect.any(String), niveau: "REZ-TEMOIN" },
+      { nature: "etape", nom: "ETAPE-MONTREE", texte: "", lien: "", position: expect.any(Object), dimensions: expect.any(Object), local: "SALLE-TEMOIN", niveau: "REZ-TEMOIN" },
+    ]);
+    for (const x of ["POINT-PRIVE", "TEXTE-PRIVE", "prive.example.com", "ETAPE-PRIVEE", "pointsVisite", ...pointsVisiteDe(m).map((p) => `"${p.id}"`)]) expect(contient(depot)(x), x).toBe(false);
+    // Case décochée : aucun point, même montré, même envoyé tout fait par le navigateur.
+    for (const d of [true, false]) expect(contient(servie(pose({ ...m, annotations: { ...m.annotations!, pointsClient: depot.annotations!.pointsClient! } }, []), false, d))("MONTRE"), String(d)).toBe(false);
+  });
+
+  it("points de visite : le serveur les dérive lui-même et retire celui qui dit le lieu, sans fermer le lien", () => {
+    const m = pose(avecPoints({ nom: "POINT-MONTRE", montrer: true }, { nom: "POINT-SITUE", texte: "X = 111111,11 Y = 222222,22", montrer: true }), ["visite"]);
+    const depot = servie(m, false, true), vrais = depot.annotations!.pointsClient!;
+    expect(vrais.map((p) => p.nom)).toEqual(["POINT-MONTRE"]);
+    // L'auteur l'apprend à la création ; ni la copie rangée ni la lecture sans compte ne le disent.
+    const cree0 = copieDeConsultation(m, "Maison", { accordee: false, depot: true });
+    expect(cree0).toMatchObject({ ok: true, pointsRetenus: ["POINT-SITUE"] });
+    expect(contient(depot)("POINT-SITUE")).toBe(false);
+    expect(copieDeConsultation(depot, "Maison", { accordee: false })).not.toHaveProperty("pointsRetenus");
+    const mur = Object.values(m.annotations!.murs!)[0]!.occurrence;
+    expect(copieDeConsultation(masquerEntites(m, [mur]).modele, "Maison", { accordee: false, depot: true })).toMatchObject({ ok: true, pointsRetenus: ["POINT-MONTRE", "POINT-SITUE"] });
+    const force = (points: unknown, d: boolean) => copieDeConsultation({ ...(d ? m : depot), annotations: { ...(d ? m : depot).annotations!, pointsClient: points } }, "Maison", { accordee: false, depot: d });
+    const forge = { ...vrais[0]!, nom: "FORGE", prive: "TEMOIN" };
+    const cree = force([forge], true), lu = force([forge, { ...forge, nom: "SITUE", texte: "X = 111111,11 Y = 222222,22" }], false);
+    expect(cree.ok && cree.modele.annotations!.pointsClient).toEqual(vrais);
+    // Copie rangée avant une règle plus stricte : le point qui dit le lieu et le champ inconnu ne sortent pas.
+    expect(lu.ok && lu.modele.annotations!.pointsClient).toEqual([{ ...vrais[0]!, nom: "FORGE" }]);
+    for (const x of [{}, [{ ...forge, lien: "http://exemple.com" }], [{ ...forge, position: { x: 0, y: 0 } }], [{ ...forge, dimensions: { hauteur: "3" } }], Array(201).fill(forge)]) expect(force(x, false).ok).toBe(false);
   });
 
   it("avec les surfaces : les niveaux des deux rubriques restent", () => {

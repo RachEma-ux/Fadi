@@ -41,12 +41,12 @@ export function positionPartagee(m: Modele): PositionAnnoncee {
 }
 
 /** Sections d'annotations sans position ; `fonds` et `reglages` sont filtrés à part. Une section nouvelle se déclare ici.
- *  `visiteClient` n'en est pas : seul le serveur l'écrit, dans la copie d'un lien. */
-const SECTIONS: Readonly<Record<Exclude<keyof Annotations, "visiteClient">, true>> = {
+ *  `visiteClient` et `pointsClient` n'en sont pas : seul le serveur les écrit, dans la copie d'un lien. */
+const SECTIONS: Readonly<Record<Exclude<keyof Annotations, "visiteClient" | "pointsClient">, true>> = {
   guides: true, cotes: true, textes: true, plansDeCoupe: true, materiaux: true, balises: true, repere: true, reperes: true,
   correspondances: true, scenes: true, reglages: true, extrusions: true, pieces: true, niveaux: true, locaux: true, murs: true,
   dalles: true, toitures: true, escaliers: true, escaliersV2: true, gardeCorps: true, rampes: true, menuiseriesGenerees: true,
-  solsPlinthes: true, variantes: true, typesMurs: true, motifs: true, notes: true, feuilles: true, reserves: true, fonds: true,
+  solsPlinthes: true, variantes: true, typesMurs: true, motifs: true, notes: true, feuilles: true, reserves: true, pointsVisite: true, fonds: true,
   imagesVariation: true, textures: true, references: true, circuits: true, appareils: true, cables: true, enveloppe: true,
   planDeVol: true, parcoursVisite: true, presentation: true, exigencesBim: true, zonesThermiques: true,
   schemasParametriques: true, classementMetre: true,

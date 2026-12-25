@@ -13,6 +13,7 @@ import { controlerEnveloppe, enveloppeDe, type ReglagesEnveloppe } from "./envel
 import type { Contexte, Definition, Id, Modele } from "./geometrie-libre.js";
 import { figerDossierConsultation, lireDossierConsultation, type DossierConsultation } from "./planche-c3-consultation.js";
 import { lireSurfaces, releverSurfaces } from "./planche-c3-surfaces.js";
+import { lirePointsClient, pointsPourClient, pointsRetenus, type ControleLieu, type PointClient } from "./points-visite.js";
 import { deriverVisiteClient, lireVisiteClient, type VisiteClient } from "./visite-client.js";
 import { lireUrbanisme, type RegleUrba, type VarianteUrba } from "./planche-c3-urbanisme.js";
 
@@ -21,6 +22,9 @@ interface Rubrique {
   readonly annotations: Ajouts;
   /** Entrées de l'extension de la rubrique, dans l'ordre où le modèle les accepte. */
   readonly donnees: readonly { readonly cle: string; readonly valeur: object }[];
+  /** Points de visite montrés : contrôlés un par un, un seul point refusé ne ferme pas le lien. */
+  readonly points?: readonly PointClient[];
+  readonly retenus?: readonly string[];
 }
 
 /** Métré : ses entrées, les locaux qu'elles citent et les niveaux qui les situent. */
@@ -75,22 +79,27 @@ function sansSite(m: Modele): Modele {
 }
 
 /**
- * Visite virtuelle : sols, montées, noms des niveaux et des locaux praticables, dérivés à la création du lien. Le terrain et
- * la parcelle n'y comptent jamais, même quand la position est montrée : cet accord peut être retiré, la visite rangée reste.
- * À la lecture, ces données sont relues champ par champ ; la création les relit aussi, pour ne pas ranger un lien illisible.
+ * Visite virtuelle : sols, montées, noms des niveaux et des locaux praticables, et points montrés, dérivés à la création du
+ * lien. Le terrain et la parcelle n'y comptent jamais, même quand la position est montrée : cet accord peut être retiré, la
+ * visite rangée reste. À la lecture, ces données sont relues champ par champ ; la création relit aussi les sols, pour ne pas
+ * ranger un lien illisible.
  */
-function visiteDe(m: Modele, depot: boolean): Rubrique | "visite-indisponible" | "visite-trop-grande" {
-  const derivee = depot ? deriverVisiteClient(sansSite(m)) : m.annotations?.visiteClient;
+function visiteDe(m: Modele, depot: boolean, situant: ControleLieu | null): Rubrique | "visite-indisponible" | "visite-trop-grande" {
+  const garde = depot ? sansSite(m) : m;
+  const derivee = depot ? deriverVisiteClient(garde) : m.annotations?.visiteClient;
   if (!derivee) return "visite-indisponible";
   const visiteClient = lireVisiteClient(derivee);
   if (!visiteClient) return depot ? "visite-trop-grande" : "visite-indisponible";
+  const points = (depot ? pointsPourClient(garde, situant) : lirePointsClient(m.annotations?.pointsClient ?? [], situant)) ?? [];
   const niveaux: Record<Id, Niveau> = {};
   for (const { id } of visiteClient.niveaux) {
     const n = m.annotations?.niveaux?.[id];
     if (n) niveaux[id] = { id, nom: n.nom, altitude: n.altitude, hauteur: n.hauteur };
   }
-  return { annotations: { niveaux, visiteClient }, donnees: [] };
+  return { annotations: { niveaux, visiteClient }, donnees: [], points, ...(depot ? { retenus: pointsRetenus(garde, situant).map((p) => p.nom) } : {}) };
 }
+
+export type CopieDeConsultation = CopieSansPosition & { readonly pointsRetenus?: readonly string[] };
 
 const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : typeof v === "object" && v ? Object.values(v).flatMap(textesDe) : []);
 
@@ -98,8 +107,9 @@ const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : typeof
  * Copie envoyée par un lien, ou le motif du refus. `accordee` : le serveur a contrôlé que l'auteur peut montrer la position.
  * `depot` : copie rangée, qui garde de quoi refaire ce contrôle à chaque lecture (`projets` : ceux dont il dépend). `connus` : le lieu du dessin en degrés, quand
  * seul le serveur sait le calculer. Refaite sur elle-même, elle ne change pas.
+ * `pointsRetenus`, au dépôt seulement : noms des points que l'auteur montrait et qui ne partent pas. Pour lui seul, jamais dans la copie.
  */
-export function copieDeConsultation(brut: unknown, nom: string, { accordee, depot = false, projets, connus = [] }: { readonly accordee: boolean; readonly depot?: boolean; readonly projets?: readonly string[]; readonly connus?: ReglesCopie["connus"] }): CopieSansPosition {
+export function copieDeConsultation(brut: unknown, nom: string, { accordee, depot = false, projets, connus = [] }: { readonly accordee: boolean; readonly depot?: boolean; readonly projets?: readonly string[]; readonly connus?: ReglesCopie["connus"] }): CopieDeConsultation {
   const m = lireModelePlanche(brut);
   if (!m) return { ok: false, motif: "illisible" };
   const dossier = lireDossierConsultation(m);
@@ -109,7 +119,7 @@ export function copieDeConsultation(brut: unknown, nom: string, { accordee, depo
   if (!nu.ok) return nu;
   let copie = nu.modele;
   const situant = texteDuSite(m, connus);
-  const visite = rubriques.includes("visite") ? visiteDe(m, depot) : undefined;
+  const visite = rubriques.includes("visite") ? visiteDe(m, depot, position ? null : situant) : undefined;
   if (typeof visite === "string") return { ok: false, motif: visite };
   const ajouts: readonly (readonly [string, Rubrique])[] = [
     ...(rubriques.includes("surfaces") ? [["planche-c3-surfaces", surfacesDe(m, nu.modele.racine.faces)] as const] : []),
@@ -133,7 +143,7 @@ export function copieDeConsultation(brut: unknown, nom: string, { accordee, depo
     if (!fige) return { ok: false, motif: "illisible" };
     copie = fige;
   }
-  // Posée en dernier : les opérations du modèle ne connaissent pas ce champ, propre à la copie d'un lien.
-  if (visite) copie = { ...copie, annotations: { ...copie.annotations!, visiteClient: visite.annotations.visiteClient! } };
-  return { ...nu, modele: copie };
+  // Posés en dernier : les opérations du modèle ne connaissent pas ces champs, propres à la copie d'un lien.
+  if (visite) copie = { ...copie, annotations: { ...copie.annotations!, visiteClient: visite.annotations.visiteClient!, ...(visite.points?.length ? { pointsClient: visite.points } : {}) } };
+  return { ...nu, modele: copie, ...(visite?.retenus?.length ? { pointsRetenus: visite.retenus } : {}) };
 }
