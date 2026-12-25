@@ -37,6 +37,15 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     expect([r.suivra[0]!.proprietes.map((p) => p.nom), r.reste[0]!.proprietes.map((p) => p.nom)]).toEqual([["height"], ["thickness"]]);
   });
 
+  it("un ouvrage change de nom et de classe : l'ancien et le nouveau se disent, chacun à part", () => {
+    const S = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]].map(([x, y, z]) => ({ x, y, z })), F = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
+    const ouvrage = (nom: string, classe: string | null) => cmd("studio.subdivision.creer", { id: "o", type: "surface-subdivision", ouvrage: { nom, classe, type: "GC-1" }, sommets: S, faces: F, niveau: 0 });
+    const avant = doc(...COPIE, ouvrage("Garde-corps", null)), apres = doc(...COPIE, ouvrage("Main courante", "IfcRailing"));
+    const r = studioMettreAJourDepuisPlanche(avant, apres, avant);
+    expect(r.suivra).toMatchObject([{ etat: "modifie", proprietes: [{ nom: "ouvrage-nom", studio: "Garde-corps", planche: "Main courante" }, { nom: "ouvrage-classe", studio: null, planche: "IfcRailing" }] }]);
+    expect(r.document.subdivisions![0]!.ouvrage).toEqual({ nom: "Main courante", classe: "IfcRailing", type: "GC-1" });
+  });
+
   it("même propriété : désaccord, Studio gardé par défaut, la Planche sur choix", () => {
     const source = planche({ p: porte("p", "a", { width: 1.1 }) }), cible = modifier(base, "p", { width: 0.8 });
     const r = studioMettreAJourDepuisPlanche(base, source, cible);

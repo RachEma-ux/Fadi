@@ -1,3 +1,4 @@
+import { sansRapport } from "./noyau-interne.js";
 import { signerGroupeMur } from "./provenance-mur.js";
 /**
  * Murs à épaisseur de la Planche (cas 4 du catalogue des extensions, étape 4 : D4-F5-003). Pur : ni React, ni DOM.
@@ -379,7 +380,7 @@ export function signatureGroupe(m: Modele, occurrence: Id): string | null {
 }
 
 /** Signature sans la transformation de l'occurrence : ce qui reste quand un mur a seulement été déplacé ou tourné. */
-const sansTransformation = (signature: string): string => signature.replace(/\|T[^|]*\|/, "|T|");
+export const sansTransformation = (signature: string): string => signature.replace(/\|T[^|]*\|/, "|T|");
 
 /** Murs du document dont le groupe existe encore (un groupe effacé efface le mur). */
 export function mursDuModele(m: Modele): Mur[] {
@@ -396,7 +397,7 @@ export const formeSignee = (signature: string): string => geometrieSeule(sansTra
 export const murIntact = (m: Modele, w: Mur): boolean => signatureGroupe(m, w.occurrence) === w.signature;
 
 /** Signature réduite à la géométrie : matières et verrou retirés, à chaque niveau de groupe (codex PR #582). */
-const geometrieSeule = (signature: string): string => signature.replace(/\|M[^|]*\|V?/g, "|M|");
+export const geometrieSeule = (signature: string): string => signature.replace(/\|M[^|]*\|V?/g, "|M|");
 
 /**
  * La géométrie du groupe du mur est-elle encore celle qui a été posée ? Un mur seulement verrouillé ou peint garde ses
@@ -496,8 +497,8 @@ function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseu
   try {
     const auPied = z0 <= zp + 1e-6;
     r = auPied
-      ? ajouterSegments(m, [[pt(seg.s0, g, zp), pt(seg.s0, d, zp)], [pt(seg.s1, g, zp), pt(seg.s1, d, zp)]], o).modele
-      : ajouterSegments(m, [[pt(seg.s0, g, z0), pt(seg.s1, g, z0)], [pt(seg.s1, g, z0), pt(seg.s1, g, z1)], [pt(seg.s1, g, z1), pt(seg.s0, g, z1)], [pt(seg.s0, g, z1), pt(seg.s0, g, z0)]], o).modele;
+      ? sansRapport(() => ajouterSegments(m, [[pt(seg.s0, g, zp), pt(seg.s0, d, zp)], [pt(seg.s1, g, zp), pt(seg.s1, d, zp)]], o)).modele
+      : sansRapport(() => ajouterSegments(m, [[pt(seg.s0, g, z0), pt(seg.s1, g, z0)], [pt(seg.s1, g, z0), pt(seg.s1, g, z1)], [pt(seg.s1, g, z1), pt(seg.s0, g, z1)], [pt(seg.s0, g, z1), pt(seg.s0, g, z0)]], o)).modele;
     const c = contexte(r, occ);
     const face = Object.values(c.faces).find((f) => {
       const pts = f.exterieur.map((s) => local(c.sommets[s]!.position));
@@ -505,7 +506,7 @@ function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseu
       return auPied ? Math.abs(f.normale.z) > 0.9 && pts.every((p) => Math.abs(p.z - zp) < 1e-6) : Math.abs(f.normale.z) < 1e-6 && pts.every((p) => Math.abs(p.off - g) < 1e-6 && dans(p.z, z0, z1));
     });
     if (!face) return null;
-    r = pousserTirer(r, face.id, auPied ? -(z1 - zp) : -(g - d), o).modele;
+    r = sansRapport(() => pousserTirer(r, face.id, auPied ? -(z1 - zp) : -(g - d), o)).modele;
   } catch {
     return null;
   }
@@ -515,11 +516,11 @@ function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseu
 
 /** Trace des boucles dans un groupe vide (créé dans `parent`, sinon à la racine) et extrude chaque face de la hauteur. */
 function extruder(m: Modele, boucles: readonly (readonly Vec3[])[], anneau: boolean, hauteur: number, nom: string, parent?: Id): { modele: Modele; occurrence: Id } {
-  const g = grouperVide(m, { nom, provenanceMetre: "mur", ...(parent ? { dans: parent } : {}) });
+  const g = sansRapport(() => grouperVide(m, { nom, provenanceMetre: "mur", ...(parent ? { dans: parent } : {}) }));
   let modele = g.modele;
   const occ = g.occurrence;
   // Segments de chaque boucle, dans le groupe : les faces (et le trou d'un mur fermé) naissent de la fermeture.
-  for (const b of boucles) for (let i = 0; i < b.length; i++) modele = ajouterSegment(modele, b[i]!, b[(i + 1) % b.length]!, { dans: occ }).modele;
+  for (const b of boucles) for (let i = 0; i < b.length; i++) modele = sansRapport(() => ajouterSegment(modele, b[i]!, b[(i + 1) % b.length]!, { dans: occ })).modele;
   const contenu = () => contexte(modele, occ);
   let faces = Object.values(contenu().faces);
   if (anneau) {
@@ -527,13 +528,13 @@ function extruder(m: Modele, boucles: readonly (readonly Vec3[])[], anneau: bool
     const a = faces.find((f) => f.trous.length > 0) ?? faces[0];
     if (!a) return { modele, occurrence: occ };
     const autres = faces.filter((f) => f.id !== a.id).map((f) => f.id);
-    if (autres.length) modele = effacerEntites(modele, autres, { dans: occ }).modele;
+    if (autres.length) modele = sansRapport(() => effacerEntites(modele, autres, { dans: occ })).modele;
     faces = [contenu().faces[a.id]!];
   }
   for (const f0 of faces) {
     const f = contenu().faces[f0.id];
     if (!f) continue;
-    modele = pousserTirer(modele, f.id, (f.normale.z >= 0 ? 1 : -1) * hauteur, { dans: occ }).modele;
+    modele = sansRapport(() => pousserTirer(modele, f.id, (f.normale.z >= 0 ? 1 : -1) * hauteur, { dans: occ })).modele;
   }
   return { modele, occurrence: occ };
 }
@@ -544,7 +545,7 @@ function extruder(m: Modele, boucles: readonly (readonly Vec3[])[], anneau: bool
  */
 function construire(m: Modele, emp: EmpreinteMur, hauteur: number, couches?: readonly CoucheMur[]): { modele: Modele; occurrence: Id; couches: Id[] } {
   if (!couches?.length || emp.couches.length !== couches.length) return { ...extruder(m, emp.boucles, emp.anneau, hauteur, "Mur"), couches: [] };
-  const g = grouperVide(m, { nom: "Mur", provenanceMetre: "mur" });
+  const g = sansRapport(() => grouperVide(m, { nom: "Mur", provenanceMetre: "mur" }));
   let modele = g.modele;
   const ids: Id[] = [];
   for (const [k, c] of couches.entries()) {
@@ -680,9 +681,9 @@ function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Mod
     ancienne.transformation.some((v, i) => Math.abs(v - IDENTITE[i]!) > 1e-9))) return "mur-modifie";
   const ajustement = profil ? construireSousToiture(m, emp, profil, w.couches) : null;
   if (profil && !ajustement) return "mur-sous-toiture";
-  const c = ajustement ?? construire(conserver ? m : effacerEntites(m, [w.occurrence]).modele, emp, w.hauteur, w.couches);
+  const c = ajustement ?? construire(conserver ? m : sansRapport(() => effacerEntites(m, [w.occurrence])).modele, emp, w.hauteur, w.couches);
   let modele = c.modele;
-  if (niveau) modele = rattacherOccurrencesNiveau(modele, [c.occurrence], niveau).modele;
+  if (niveau) modele = sansRapport(() => rattacherOccurrencesNiveau(modele, [c.occurrence], niveau)).modele;
   // Baies : percées dans l'ordre de leur distance, depuis l'altitude de référence du niveau du mur ; mur en couches :
   // percées dans chaque couche, de sa face gauche à sa face droite.
   const base = baseDesBaies(modele, { axe: w.axe, occurrence: c.occurrence }).z;
@@ -702,15 +703,15 @@ function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Mod
     // Les axes natifs sont dans le repère du dessin et les groupes reconstruits sont à l'identité. Les appels
     // à l'ajustement refusent un mur transformé ; en régénération surveillée la même règle s'applique.
     modele = remplacerContenuDefinition(modele, w.occurrence, contenu).modele;
-    modele = effacerEntites(modele, [c.occurrence]).modele;
+    modele = sansRapport(() => effacerEntites(modele, [c.occurrence])).modele;
     occurrence = w.occurrence;
   } else {
     modele = reprendreAttributs(modele, c.occurrence, ancienne, ancienneDef);
   }
   const signature = signatureGroupe(modele, occurrence) ?? "";
-  return modifierAnnotations(modele, (a) => {
+  return sansRapport(() => modifierAnnotations(modele, (a) => {
     a.murs[id] = { ...w, occurrence, signature };
-  }).modele;
+  })).modele;
 }
 
 /** Murs explicitement liés, jamais déduits d'un nom d'étage ou de son altitude. */
@@ -830,7 +831,7 @@ export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMu
 }
 
 /** Déplacement dans le plan (translation, rotation autour de la verticale) : seul mouvement qu'un mur suit. */
-function deplacementPlan(T: Matrice4): boolean {
+export function deplacementPlan(T: Matrice4): boolean {
   const e = (x: number, y: number) => Math.abs(x - y) <= 1e-9;
   return e(T[2]!, 0) && e(T[6]!, 0) && e(T[8]!, 0) && e(T[9]!, 0) && e(T[10]!, 1) && e(T[0]!, T[5]!) && e(T[1]!, -T[4]!) && e(T[0]! ** 2 + T[4]! ** 2, 1) && e(T[12]!, 0) && e(T[13]!, 0) && e(T[14]!, 0) && e(T[15]!, 1);
 }

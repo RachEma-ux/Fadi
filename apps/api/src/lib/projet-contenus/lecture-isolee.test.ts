@@ -38,6 +38,12 @@ describe("lecture isolée d'un contenu montré", () => {
     expect(tours).toBeGreaterThan(3);
   }, 30_000);
 
+  it("mémoire épuisée : seul le lecteur s'arrête, et la lecture suivante aboutit", async () => {
+    const enorme = `[${"[],".repeat(12_000_000)}[]]`;
+    expect(await lire(planche(enorme))).toEqual({ etat: "interrompue" });
+    expect(await lire(planche())).toMatchObject({ etat: "lu", reponse: { ok: true } });
+  }, 60_000);
+
   it("un membre qui demande sans cesse n'empêche pas un autre d'être servi", async () => {
     // L'ordre des tours, et non la vitesse des travailleurs : un contenu est chargé à l'instant où son tour vient.
     const journal: string[] = [];

@@ -240,7 +240,7 @@ export function VisiteClient({ donnees, vue, zone, aide, onAide, onQuitter, plan
       )}
       <div className="consultation-visite-bas">
         {!aide && escaliers.map((e) => (
-          <button key={e.id} type="button" className="consultation-visite-etage" onClick={() => franchir(e.id)} aria-keyshortcuts={e.sens === "monter" ? "m" : "d"} title={`${t(e.sens === "monter" ? "consultation.visite.monter" : "consultation.visite.descendre", { niveau: e.niveau })} (${e.sens === "monter" ? "M" : "D"})`} data-consultation-visite-escalier={e.sens}>
+          <button key={e.id} type="button" className="consultation-visite-etage" translate="no" onClick={() => franchir(e.id)} aria-keyshortcuts={e.sens === "monter" ? "m" : "d"} title={`${t(e.sens === "monter" ? "consultation.visite.monter" : "consultation.visite.descendre", { niveau: e.niveau })} (${e.sens === "monter" ? "M" : "D"})`} data-consultation-visite-escalier={e.sens}>
             {picto(e.sens === "monter" ? "stairs-up" : "stairs-down")}<span>{t(e.sens === "monter" ? "consultation.visite.monter" : "consultation.visite.descendre", { niveau: e.niveau })}</span>
           </button>
         ))}

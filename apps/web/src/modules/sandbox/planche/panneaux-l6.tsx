@@ -31,6 +31,7 @@ import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { VidesNonPerces } from "./panneau-ifc";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const v = (x: number | null) => (x === null ? "" : String(x));
@@ -91,6 +92,7 @@ export function PanneauImportEchange({
           {t(rapport.nonLues.length === 1 ? "planche.echange.non-lues.un" : "planche.echange.non-lues", { n: String(rapport.nonLues.length), classes: [...new Set(rapport.nonLues.map((n) => n.classe))].join(", "), objets: rapport.nonLues.map((n) => n.objet).join(", ") })}
         </p>
       )}
+      <VidesNonPerces liste={rapport.vides ?? []} />
       {arbre.length > 0 && (
         <>
           <h4>{t("planche.echange.rangement")}</h4>
@@ -126,7 +128,7 @@ export function PanneauImportEchange({
         <>
           <h4>{t("planche.echange.objet")}</h4>
           <dl className="planche-accrochage-genres" data-planche-echange-objet>
-            <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.nom")}</dt><dd>{objet.nom}</dd></div>
+            <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.nom")}</dt><dd translate="no">{objet.nom}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.classe")}</dt><dd translate="no">{objet.donnees.classe}</dd></div>
             <div className="planche-accrochage-ligne"><dt>GlobalId</dt><dd translate="no" data-planche-echange-globalid>{objet.donnees.globalId ?? t("planche.echange.non-evalue")}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.echange.objet.proprietes")}</dt><dd translate="no">{Object.entries(objet.donnees.proprietes).map(([k, p]) => `${k} · ${Object.keys(p).length}`).join(" ; ") || t("planche.echange.non-evalue")}</dd></div>
@@ -501,7 +503,7 @@ function ArbreGroupesSvg({ lecture, fichier }: { lecture: LectureColle; fichier:
     return [
       <li key={i} style={{ paddingLeft: `${niveau * 18}px` }} data-planche-coller-groupe={groupes[i]!.nom}>
         <span className={`planche-svg-fleche${sous.length ? " est-ouverte" : ""}`} aria-hidden="true" />
-        {groupes[i]!.nom}
+        <span translate="no">{groupes[i]!.nom}</span>
         {n > 0 && <small> · {t(n > 1 ? "planche.echange.svg.traces" : "planche.echange.svg.trace", { n: String(n) })}</small>}
       </li>,
       ...sous.flatMap((k) => branche(k, niveau + 1)),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cheminOnglet } from "@parcours/geodata-model";
 import { evaluerDemande, type DiagnosticTerritorial } from "@parcours/domain-model";
 import { apiRequest } from "../../../../lib/api";
@@ -10,6 +10,10 @@ import {
   droitsAffiches, lireDonneesRetenues, motifSource, noteRetenue, sourceDeDonnee, sourcesDuDocument, type DonneeRetenueVue, type SourceVue,
 } from "./donnees-etude";
 import { MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as M } from "./messages";
+import { LANGUE } from "../../../../lib/i18n";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { resumeRetenues, resumeRubriques, resumeSources } from "./resumes-sections";
+import { useRefus, useSection } from "./sections-etude";
 
 type Retenues = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; donnees: DonneeRetenueVue[] };
 
@@ -45,7 +49,22 @@ function Lignes({ haut, bas, fort = false }: { haut: string | null; bas: string 
   return <>{fort ? <strong>{valeur(haut)}</strong> : valeur(haut)}<br />{valeur(bas)}</>;
 }
 
-function TableSources({ sources, retirer, occupe }: { sources: readonly SourceVue[]; retirer: (id: string) => void; occupe: boolean }) {
+/** Délai pendant lequel un nouvel appui sur « Retirer » est ignoré : la ligne suivante remonte sous le doigt. */
+export const DELAI_RETRAIT_MS = 600;
+
+/** Vrai si un appui sur « Retirer » arrive trop tôt après le précédent pour être un second retrait voulu. */
+export function retraitTropProche(precedent: number | null, maintenant: number): boolean {
+  return precedent !== null && maintenant - precedent < DELAI_RETRAIT_MS;
+}
+
+function TableSources({ sources, retirer }: { sources: readonly SourceVue[]; retirer: (id: string) => void }) {
+  // Un double appui ne retire qu'une source : le second appui tombe sur la ligne qui a pris la place de la première.
+  const dernierRetrait = useRef<number | null>(null);
+  const retirerUne = (id: string, maintenant: number) => {
+    if (retraitTropProche(dernierRetrait.current, maintenant)) return;
+    dernierRetrait.current = maintenant;
+    retirer(id);
+  };
   return (
     <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={M.sources}>
       <table className="studio-economie-table">
@@ -66,7 +85,7 @@ function TableSources({ sources, retirer, occupe }: { sources: readonly SourceVu
                 </ul>
               </td>
               <td>
-                <button type="button" disabled={occupe} onClick={() => retirer(s.id)} data-studio-source-retirer={s.id}>
+                <button type="button" onClick={(e) => retirerUne(s.id, e.timeStamp)} data-studio-source-retirer={s.id}>
                   <IconeAnalyse nom="trash" taille={18} />{M.retirer}
                 </button>
               </td>
@@ -82,14 +101,15 @@ function TableSources({ sources, retirer, occupe }: { sources: readonly SourceVu
  * Onglet Données (ECO-L02) : sources de l'étude, rubriques non évaluées et données retenues dans GeoData.
  * Les données retenues sont lues une fois à l'ouverture de l'onglet ; aucune n'est retenue ni publiée ici.
  */
-export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, modifierDiagnostic }: {
+export function DonneesEtude({ version, sources, modifier, actif, diagnostic, modifierDiagnostic }: {
   sources: readonly SourceVue[];
   modifier: (f: (courantes: SourceVue[]) => SourceVue[]) => void;
   /** ECO-L05 : diagnostic territorial déclaré dans l'étude. */
   diagnostic: DiagnosticTerritorial;
   modifierDiagnostic: (f: (d: DiagnosticTerritorial) => DiagnosticTerritorial) => void;
-  occupe: boolean;
   actif: boolean;
+  /** Change avec l'étude affichée : un formulaire du diagnostic commencé dans l'étude quittée ne reste pas dans la suivante. */
+  version?: string;
 }) {
   const [retenues, setRetenues] = useState<Retenues>({ etat: "chargement" });
   // Lues à la première ouverture de l'onglet ; une lecture abandonnée (onglet quitté) reprend au retour.
@@ -108,30 +128,39 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
   }, [actif, retenues.etat]);
 
   const indisponibles = sources.filter((s) => !s.disponible);
+  const sectionSources = useSection("donnees-sources");
+  const sectionRubriques = useSection("donnees-rubriques");
+  const sectionRetenues = useSection("donnees-retenues");
+  // Enregistrement refusé pour une source (retirée de l'étude ou devenue indisponible) : « Bloquant » jusqu'à l'avis suivant.
+  const rSources = resumeSources(sources, LANGUE, useRefus("donnees-sources"));
   const utilisees = new Set(sources.map((s) => s.id));
   return (
     <div className="studio-economie-grille" data-studio-economie-donnees>
       <div>
-        <section className="studio-economie-bloc" data-studio-etude-sources>
-          <h2>{M.sources}</h2>
+        <section className="studio-economie-bloc studio-economie-pliable" data-studio-etude-sources>
+          <SectionPliee titre={M.sources} resume={rSources.texte} ton={rSources.bloquant ? "erreur" : undefined} resumeHorsTraduction {...sectionSources}>
           {indisponibles.map((s) => (
             <p key={s.id} className="studio-economie-message" data-ton="erreur" role="alert" data-studio-source-indisponible={s.id}>
               {M.indisponible.replace("{0}", () => motifSource(s))}
             </p>
           ))}
           {sources.length === 0 ? <p>{M.aucune}</p>
-            : <TableSources sources={sources} occupe={occupe} retirer={(id) => modifier((c) => c.filter((s) => s.id !== id))} />}
+            : <TableSources sources={sources} retirer={(id) => modifier((c) => c.filter((s) => s.id !== id))} />}
+          </SectionPliee>
         </section>
-        <section className="studio-economie-bloc" data-studio-etude-rubriques>
-          <h2>{M.rubriques}</h2>
-          <p>{M.rubriquesInfo}</p>
-          <ListeRubriques diagnostic={diagnostic} />
+        <section className="studio-economie-bloc studio-economie-pliable" data-studio-etude-rubriques>
+          <SectionPliee titre={M.rubriques} resume={resumeRubriques(rubriquesEtude(diagnostic), LANGUE).texte} resumeHorsTraduction {...sectionRubriques}>
+            <p>{M.rubriquesInfo}</p>
+            <ListeRubriques diagnostic={diagnostic} />
+          </SectionPliee>
         </section>
-        <DiagnosticEtude diagnostic={diagnostic} modifier={modifierDiagnostic} sources={sourcesDuDocument(sources)} />
+        <DiagnosticEtude key={version} diagnostic={diagnostic} modifier={modifierDiagnostic} sources={sourcesDuDocument(sources)} />
       </div>
       <aside className="studio-economie-colonne">
-        <section className="studio-economie-bloc" data-studio-donnees-retenues>
-          <h2>{M.retenues}</h2>
+        <section className="studio-economie-bloc studio-economie-pliable" data-studio-donnees-retenues>
+          <SectionPliee titre={M.retenues} resumeHorsTraduction {...sectionRetenues}
+            resume={resumeRetenues(retenues.etat, retenues.etat === "prete" ? retenues.donnees.length : 0,
+              retenues.etat === "prete" ? retenues.donnees.filter((d) => { const x = sourceDeDonnee(d); return x !== null && utilisees.has(x.id); }).length : 0, LANGUE).texte}>
           <p>{M.retenuesInfo}</p>
           {retenues.etat === "chargement" ? <p>{M.retenuesChargement}</p>
             : retenues.etat === "erreur" ? <p role="alert">{M.retenuesErreur}</p>
@@ -149,7 +178,7 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
                         <small translate="no">{[d.fournisseur, d.version, d.periode].filter((v) => v !== null).join(", ")}</small>
                         {note && <small>{note}</small>}
                       </div>
-                      <button type="button" disabled={occupe || source === null || deja}
+                      <button type="button" disabled={source === null || deja}
                         onClick={() => source && modifier((c) => (c.some((s) => s.id === source.id) ? c : [...c, source]))}
                         data-studio-donnee-utiliser={d.cle}>
                         <IconeAnalyse nom="plus" taille={18} />{deja ? M.dejaUtilisee : M.utiliser}
@@ -162,6 +191,7 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
           <a className="studio-economie-lien" href={cheminOnglet("source")} data-studio-lien-geodata>
             <IconeAnalyse nom="database" taille={18} />{M.ouvrirGeoData}
           </a>
+          </SectionPliee>
         </section>
       </aside>
     </div>

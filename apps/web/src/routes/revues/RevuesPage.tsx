@@ -24,6 +24,7 @@ import "./revues.css";
 import { ApiError, type ControleApprobation } from "../../lib/api";
 import { refusServeur } from "../../lib/auto-controle";
 import { AvisAutoControle, MarqueAutoControle } from "../../components/AutoControle";
+import { accord } from "@parcours/atelier-model";
 
 const date = (iso: string | null | undefined) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso).toLocaleDateString(LOCALE, { day: "2-digit", month: "long", year: "numeric" }) : "—");
 const dateHeure = (iso: string) => new Date(iso).toLocaleString(LOCALE, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -245,7 +246,7 @@ export function RevuePage() {
         {reponse && (
           <div className="revue-dialogue" role="group" aria-labelledby="revue-reponse-titre" data-revue-reponse>
             <h3 id="revue-reponse-titre">Réponse de relecture</h3>
-            {openFindings > 0 && <p className="h7-muted">Vous avez {openFindings} constat(s) non levé(s) : seule la réponse « constats » est possible.</p>}
+            {openFindings > 0 && <p className="h7-muted">{`Vous avez ${accord(openFindings, "constat non levé", "constats non levés")} : seule la réponse « constats » est possible.`}</p>}
             <label htmlFor="revue-note">Note (facultative)</label>
             <textarea id="revue-note" rows={2} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} />
             <div className="h7-actions">

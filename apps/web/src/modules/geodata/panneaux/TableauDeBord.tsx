@@ -21,8 +21,8 @@ interface Etape { readonly code: string; readonly nom: string; readonly rang: nu
 export const DONNEE_NON_DISPONIBLE = "Donnée non disponible";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Nombres au format français : l'affichage anglais (D-163) les convertit comme le reste de l'interface. */
-const LOCALE = "fr-FR";
-const nombre = (v: number | null, decimales: number | null) => formaterNombre(v, decimales, LOCALE);
+const NOMBRES = "fr-FR";
+const nombre = (v: number | null, decimales: number | null) => formaterNombre(v, decimales, NOMBRES);
 
 /** Téléchargement d'un fichier produit dans le navigateur (aucun envoi au serveur). */
 function telecharger(nom: string, contenu: string) {
@@ -291,7 +291,7 @@ function FiltreZone({ pays, niveaux, nomNational, chaine, onChoisir, compteur }:
         );
       })}
       {chaine.length > 0 && <button type="button" onClick={() => onChoisir(null)} data-gd-filtre-national>{nomNational}</button>}
-      {compteur && <span className="gd-compteur" aria-live="polite" data-gd-compteur={`${compteur.disponibles}/${compteur.total}`}>{`${compteur.disponibles.toLocaleString(LOCALE)} valeurs disponibles sur ${compteur.total.toLocaleString(LOCALE)}`}</span>}
+      {compteur && <span className="gd-compteur" aria-live="polite" data-gd-compteur={`${compteur.disponibles}/${compteur.total}`}>{`${compteur.disponibles.toLocaleString(NOMBRES)} valeurs disponibles sur ${compteur.total.toLocaleString(NOMBRES)}`}</span>}
     </div>
   );
 }

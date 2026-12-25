@@ -25,10 +25,13 @@ import {
   angleNord, CHAMPS_CARTOUCHE, cartoucheCourant, nomFichierFeuille, REGLAGES_INITIAUX, svgSansProlog, type ReglagesFeuille,
 } from "./feuille-ui";
 import "./feuille.css";
+import { useNommeRevision } from "../variante/NomRevision";
 
 export interface PanneauFeuilleProps {
   /** Document de la révision affichée (enregistrée), jamais le brouillon. */
   doc: StudioDocument;
+  /** Révision affichée : nommée par son rang et sa date dans l'état de l'aperçu. */
+  revisionId: string;
   /** Champs lus (projet, étude, variante, révision, auteur). */
   cartouche: StudioSheetTitleBlock;
   /** Des modifications non enregistrées existent : elles ne figurent pas sur la feuille. */
@@ -50,9 +53,10 @@ function useAdresseBlob(contenu: string | Uint8Array | null, type: string): stri
   return url;
 }
 
-export function PanneauFeuille({ doc, cartouche, brouillonNonEnregistre, surFermer }: PanneauFeuilleProps) {
+export function PanneauFeuille({ doc, revisionId, cartouche, brouillonNonEnregistre, surFermer }: PanneauFeuilleProps) {
   const [reglages, setReglages] = useState<ReglagesFeuille>(REGLAGES_INITIAUX);
   const [saisies, setSaisies] = useState<Partial<StudioSheetTitleBlock>>({});
+  const nommer = useNommeRevision();
   const champs = cartoucheCourant(cartouche, saisies);
   const cleChamps = JSON.stringify(champs);
   const angle = angleNord(reglages);
@@ -90,7 +94,7 @@ export function PanneauFeuille({ doc, cartouche, brouillonNonEnregistre, surFerm
   const lienSvg = useAdresseBlob(resultat.svg, "image/svg+xml");
   const lienPdf = useAdresseBlob(pdf, "application/pdf");
   const apercu = resultat.svg ? svgSansProlog(resultat.svg) : "";
-  const fraicheur = etatApercuFeuille({ revisionId: cartouche.revisionId ?? "", courante: cleCourante, affichee: cleAffichee, enCours, erreur: cleAffichee === cleCourante ? resultat.erreur || null : null, sansElement: documentSansElement(doc) });
+  const fraicheur = etatApercuFeuille({ revisionId, courante: cleCourante, affichee: cleAffichee, enCours, erreur: cleAffichee === cleCourante ? resultat.erreur || null : null, sansElement: documentSansElement(doc) }, nommer);
 
   // Impression : seule la feuille s'imprime (classe posée sur <body> tant que la boîte est ouverte).
   const f = resultat.feuille;

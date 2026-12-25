@@ -308,9 +308,10 @@ export class SurveillanceStudio {
     catch (e) { this.noter(n, operation, this.chrono() - t0, e); throw e; }
   }
 
-  async mesurerAsync<T>(n: NoyauSurveille, operation: string, f: () => Promise<T>): Promise<T> {
+  /** `echec` : message d'un refus rendu en réponse plutôt que levé (noyau appelé dans un autre processus). */
+  async mesurerAsync<T>(n: NoyauSurveille, operation: string, f: () => Promise<T>, echec?: (r: T) => string | null): Promise<T> {
     const t0 = this.chrono();
-    try { const r = await f(); this.noter(n, operation, this.chrono() - t0, undefined); return r; }
+    try { const r = await f(); this.noter(n, operation, this.chrono() - t0, echec?.(r) ?? undefined); return r; }
     catch (e) { this.noter(n, operation, this.chrono() - t0, e); throw e; }
   }
 

@@ -15,6 +15,7 @@ import { LOCALE } from "../../../lib/i18n";
 import { declenche, propsRaccourci } from "../../collaboration/commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "../../collaboration/IconeCollaboration";
 import { court, LIBELLE_ETAT_DELEGATION, LIBELLE_PORTEE_DELEGATION, messageRefus } from "./publication-ui";
+import { useNomVariante } from "../variante/nom-variante";
 
 const date = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }); };
 /** Valeur d'un champ `datetime-local` (heure locale) pour un instant. */
@@ -60,6 +61,7 @@ function FormulaireDelegation({ projectId, studyId, variants, publications, cand
   projectId: string; studyId: string; variants: StudioVariantSummary[]; publications: StudioPublication[];
   candidats: { userId: string; email: string }[]; surCree: () => Promise<void>; surFermer: () => void;
 }) {
+  const nommerVariante = useNomVariante(projectId, studyId);
   const maintenant = new Date();
   const [delegue, setDelegue] = useState(candidats[0]?.userId ?? "");
   const [portee, setPortee] = useState<StudioDelegationScopeType>("etude");
@@ -70,7 +72,7 @@ function FormulaireDelegation({ projectId, studyId, variants, publications, cand
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState("");
   const demande = useRef<{ cle: string; id: string } | null>(null);
-  const choix = portee === "variante" ? variants.map((v) => ({ id: v.id, libelle: v.name })) : portee === "publication" ? publications.map((p) => ({ id: p.id, libelle: `${p.title} · ${court(p.id)}` })) : [];
+  const choix = portee === "variante" ? variants.map((v) => ({ id: v.id, libelle: nommerVariante(v.id, v.name) })) : portee === "publication" ? publications.map((p) => ({ id: p.id, libelle: `${p.title} · ${court(p.id)}` })) : [];
   const scopeId = portee === "etude" ? studyId : portee === "projet" ? undefined : (cible || choix[0]?.id);
   async function envoyer(e: FormEvent) {
     e.preventDefault();

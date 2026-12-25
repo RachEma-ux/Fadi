@@ -11,8 +11,11 @@
  *      un fichier .planche importé dans ce compte y apparaît sans autre geste ;
  *   7. la Planche change (porte élargie, mur retiré) et l'étude aussi (porte rétrécie) : « Mettre à jour » apparaît, un
  *      désaccord garde Studio, le bouton reste atteignable à 390 px, l'écriture se fait une fois, le désaccord ne revient
- *      pas, un autre compte est refusé, « Annuler la dernière fusion » rend la version d'avant ; un import coupé se termine depuis sa ligne, sans
- *      doublon, ses éléments à vérifier n'entrent que cochés, et une seconde ligne « Source » est refusée ;
+ *      pas, un autre compte est refusé, « Annuler la dernière fusion » rend la version d'avant ;
+ *      un import coupé se termine depuis sa ligne, sans doublon, ses éléments à vérifier n'entrent que cochés, et une
+ *      seconde ligne « Source » est refusée ;
+ *   8. deux ouvrages au même endroit : la carte 04 signale la superposition, « Montrer » ouvre la fiche de l'ouvrage ;
+ *   9. trois locaux : plan de leur niveau, fiche, section « Locaux » pliée des quantités, mise à jour d'un nom et d'une hauteur ;
  *   6. la Planche n'est pas modifiée, et aucune position ne figure dans la réponse.
  *
  * BASE_URL=http://localhost:3001 node apps/web/e2e/studio-import-planche.mjs
@@ -25,6 +28,8 @@ import { inscrireAvecContexte } from "./lib-inscription.mjs";
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, ""), OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
 const MAISON = JSON.parse(readFileSync(new URL("./fixtures/planche-maison-studio.json", import.meta.url), "utf8"));
+const LOCAUX = JSON.parse(readFileSync(new URL("./fixtures/planche-locaux-studio.json", import.meta.url), "utf8"));
+const IFC = JSON.parse(readFileSync(new URL("./fixtures/planche-ifc-studio.json", import.meta.url), "utf8"));
 const VIDE = { ...MAISON, racine: { ...MAISON.racine, sommets: {}, aretes: {}, faces: {}, occurrences: {} }, definitions: {}, annotations: undefined };
 const erreurs = [];
 let echecs = 0;
@@ -70,7 +75,9 @@ try {
   check("2c. bouton d’au moins 44 px", (cible?.height ?? 0) >= 44);
   await boite.locator("[data-studio-import-planche-ajouter]").click();
   await page.waitForURL(/\/variantes\//);
-  await page.locator("[data-studio-plan-un-niveau]", { hasText: "Le plan montre un seul niveau : « Rez »" }).waitFor();
+  const etage = page.locator("[data-studio-etage-plan]"), montre = () => etage.locator("option:checked").textContent();
+  await etage.waitFor();
+  check("2d bis. le plan dit son étage, à portée du doigt", (await montre()) === "Rez" && ((await etage.boundingBox())?.height ?? 0) >= 44);
   check("2d. étude créée et ouverte, plan cadré sur un seul niveau", true);
   const adresse = new URL(page.url()).pathname;
   for (const [i, domaine] of ["dessin", "bim", "visualisation", "documentation"].entries()) {
@@ -78,12 +85,18 @@ try {
     const source = page.locator('[data-studio-source-planche="maison"]');
     await source.waitFor();
     check(`3. carte 0${i + 1} : ligne « Source »`, /^Source : Planche Maison ?copie du /.test((await source.innerText()).replace(/\s+/g, " ").trim()));
-    if (domaine === "documentation") check("3b. carte 04 : formes sans quantités", (await page.locator("[data-studio-metre-sans-quantites]").getAttribute("data-studio-metre-sans-quantites")) === "1");
+    if (domaine === "documentation") {
+      const ouvrages = page.locator("[data-studio-ouvrages]");
+      await ouvrages.waitFor();
+      check("3b. carte 04 : ouvrages comptés à part, repliés", (await ouvrages.getAttribute("data-studio-ouvrages")) === "1" && (await ouvrages.getAttribute("open")) === null && (await page.locator("[data-studio-metre-sans-quantites]").count()) === 0);
+      await ouvrages.locator("summary").click();
+      check("3b bis. sans classe dans la Planche : « Classe non déclarée »", /Classe non déclarée/.test(await ouvrages.locator('[data-studio-ouvrages-classe=""]').innerText()));
+    }
     if (domaine === "visualisation") {
       const decompte = page.locator("[data-studio-vue3d-decompte]", { hasText: "mur" });
       await decompte.waitFor();
-      check("3c. carte 03 : le décompte nomme murs et formes", /\d+ murs? · .*\d+ formes?/.test(await decompte.innerText()), await decompte.innerText());
-      check("3d. carte 03 : aucune phrase de plan sous la 3D", (await page.locator("[data-studio-plan-un-niveau]").count()) === 0);
+      check("3c. carte 03 : le décompte nomme murs et ouvrages", /\d+ murs? · .*\d+ ouvrages?/.test(await decompte.innerText()), await decompte.innerText());
+      check("3d. carte 03 : aucun étage du plan sous la 3D", (await page.locator("[data-studio-etage-plan]").count()) === 0);
     }
     await photo(page, `carte-0${i + 1}-390`);
   }
@@ -92,6 +105,7 @@ try {
   const etude = (await api("post", `/projects/${projet.id}/studio/studies`, { name: "Variante vide" })).body;
   await page.goto(`${BASE}/studio/projets/${projet.id}/etudes/${etude.study.id}/variantes/${etude.variant.id}?domaine=dessin`);
   await page.locator("[data-studio-canevas]").waitFor();
+  await page.locator("[data-studio-calques-repli] > summary").click();
   const champ = page.locator('[data-studio-panneaux] input:visible:not([type="checkbox"]):not([disabled])').first();
   await champ.focus();
   await page.keyboard.press("Insert");
@@ -107,7 +121,7 @@ try {
   await boite.locator("[data-studio-import-planche-ajouter]").click();
   const source = page.locator("[data-studio-source-planche]");
   await source.waitFor();
-  check("4c. copie dans le brouillon, un seul niveau en plan", (await page.locator("[data-studio-plan-un-niveau]", { hasText: "Le plan montre un seul niveau : « Rez »" }).count()) === 1);
+  check("4c. copie dans le brouillon, un seul niveau en plan", (await page.locator("[data-studio-etage-plan] option:checked").textContent()) === "Rez");
   await page.keyboard.press("Control+z");
   await source.waitFor({ state: "detached" });
   check("4d. un seul Annuler retire tout l’import", true);
@@ -223,8 +237,9 @@ try {
   });
   for (const width of [360, 1280]) { await page.setViewportSize({ width, height: 900 }); await page.waitForTimeout(300); }
   await page.setViewportSize({ width: 390, height: 844 });
-  const avis = await page.locator(".studio-canevas-avis").evaluate((z) => { z.scrollIntoView({ block: "end" }); const l = [...z.querySelectorAll(":scope > .studio-info")].map((x) => x.getBoundingClientRect()), r = z.getBoundingClientRect(); return { n: l.length, empiles: l.slice(1).every((x, i) => x.top >= l[i].bottom), entiers: l.every((x) => x.top >= r.top - 1 && x.bottom <= r.bottom + 1 && x.right <= r.right + 1), debord: document.documentElement.scrollWidth - innerWidth, fautifs: window.__nommerDebord() }; });
-  check("7i bis. les deux messages empilés, en entier", avis.n === 2 && avis.empiles && avis.entiers && avis.debord <= 0, JSON.stringify(avis));
+  await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 5000 }).catch(() => {}); // Canevas redimensionné ; sinon la mesure le dit.
+  const avis = await page.locator(".studio-canevas-avis").evaluate((z) => { z.scrollIntoView({ block: "end" }); const l = [...z.querySelectorAll(":scope > :is(.studio-info, .studio-etage-plan)")].map((x) => x.getBoundingClientRect()), r = z.getBoundingClientRect(); return { n: l.length, empiles: l.slice(1).every((x, i) => x.top >= l[i].bottom), entiers: l.every((x) => x.top >= r.top - 1 && x.bottom <= r.bottom + 1 && x.right <= r.right + 1), debord: document.documentElement.scrollWidth - innerWidth, fautifs: window.__nommerDebord() }; });
+  check("7i bis. le message et l’étage du plan empilés, en entier", avis.n === 2 && avis.empiles && avis.entiers && avis.debord <= 0, JSON.stringify(avis));
   const debords = await page.evaluate(() => window.__debords);
   check("7i ter. aucun débordement au passage à 360 ou 390 px", debords.length === 0, JSON.stringify(debords));
   await photo(page, "maj-messages-390");
@@ -284,12 +299,146 @@ try {
   await b.page.locator("[data-planche-vue]").focus();
   await b.page.keyboard.press("Alt+F1");
   const [choix] = await Promise.all([b.page.waitForEvent("filechooser"), b.page.locator("[data-planche-natif-importer]").click()]);
-  const enregistree = b.page.waitForResponse((x) => x.request().method() === "PUT" && x.url().includes("/sandbox/planches/") && x.ok() && (x.request().postData() ?? "").includes("Maison reçue"), { timeout: 45000 });
+  // Le corps de l'envoi part en Blob (illisible ici) : la Planche est relue sur le serveur après chaque envoi accepté.
+  const enregistree = b.page.waitForResponse(async (x) => x.request().method() === "PUT" && x.url().includes("/sandbox/planches/") && x.ok() && (await b.api("get", "/studio/api/planches")).body.planches.some((p) => p.nom === "Maison reçue"), { timeout: 45000 });
   await choix.setFiles({ name: "maison.planche", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fichier)) });
   // La Planche s'enregistre seule : on attend l'envoi accepté par le serveur, pas une durée.
   await enregistree;
   const recue = (await b.api("get", "/studio/api/planches")).body.planches.find((x) => x.nom === "Maison reçue");
   check("5c. un fichier .planche importé apparaît seul dans la liste de Studio", !!recue && (await b.api("get", `/studio/api/planches/${recue.id}/import`)).body?.statut === "pret");
+  // 9. Locaux (IP-4b) : trois pièces, un vide, une hauteur saisie, deux inconnues.
+  const planL = page.locator("[data-studio-local-plan]"), ficheL = page.locator("[data-studio-fiche-local]"), texteDe = async (l) => (await l.innerText()).replace(/\s+/g, " ");
+  const langue = (l) => a.context.addInitScript((x) => localStorage.setItem("fadi.langue", x), l);
+  const v0 = (await api("put", "/sandbox/planches/locaux", { nom: "Logement", modele: LOCAUX, versionBase: 0, operations: [] })).body;
+  await langue("fr");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/studio`);
+  await page.locator("[data-studio-importer-planche]").click();
+  await boite.locator('[data-studio-planche="locaux"]').check();
+  await boite.locator('[data-studio-bilan="repris"]').waitFor();
+  check("9a. locaux repris, hauteurs inconnues dites", /3 locaux/.test(await boite.locator('[data-studio-bilan="repris"]').innerText()) && /2 hauteurs de locaux non évaluées/.test(await boite.locator('[data-studio-bilan="absent"]').innerText()));
+  await boite.locator("[data-studio-import-planche-ajouter]").click();
+  await page.waitForURL(/\/variantes\//);
+  const L = new URL(page.url()).pathname, etageL = page.locator("[data-studio-etage-plan]");
+  await etageL.waitFor();
+  await etageL.selectOption({ label: "Rez" });
+  await planL.filter({ hasText: "02 Bureau" }).waitFor();
+  check("9b. le plan ne montre que les locaux de son niveau, avec leur surface", (await planL.count()) === 2 && /01 Séjour\s*23,00 m²/.test((await planL.filter({ hasText: "Séjour" }).textContent()).replace(/\u00a0|\u202f/g, " ")), (await planL.allTextContents()).join(" | "));
+  await photo(page, "locaux-plan-390");
+  // Les deux vues : un étage écrit ses noms ; tous les étages à la fois n'en écrivent aucun, et le disent.
+  const nomsL = planL.locator("text"), avisL = page.locator("[data-studio-noms-caches]");
+  check("9b bis. un étage : chaque local a son nom, aucun avis", (await nomsL.count()) === 2 && (await avisL.count()) === 0);
+  await etageL.selectOption("");
+  await avisL.waitFor();
+  check("9b ter. « Tous les étages » : trois contours, aucun nom l’un sur l’autre, et une phrase le dit", (await planL.count()) === 3 && (await nomsL.count()) === 0 && /Choisissez un étage pour lire les noms des locaux/.test(await avisL.innerText()));
+  await photo(page, "locaux-tous-etages-390");
+  await etageL.selectOption({ label: "Rez" });
+  await planL.filter({ hasText: "02 Bureau" }).waitFor();
+  await planL.filter({ hasText: "Séjour" }).locator("text").click();
+  await ficheL.waitFor();
+  const ficheSejour = await texteDe(ficheL);
+  check("9c. fiche du local : ce que la Planche déclare, surface identique, vide déduit", /Usage Habitation/.test(ficheSejour) && /Surface 23,00 m² 1 vide déduit/.test(ficheSejour) && /identique/.test(ficheSejour) && /2,50 m saisie dans la Planche/.test(ficheSejour), ficheSejour);
+  check("9c bis. aucun formulaire d'extrusion pour un local de la Planche", !/Extrusion en mètres|Extruder la sélection/i.test(await page.locator(".studio-properties").innerText()));
+  await page.goto(`${BASE}${L}?domaine=documentation`);
+  const section = page.locator("[data-studio-locaux]");
+  await section.waitFor();
+  const resumeL = await texteDe(section.locator("summary").first());
+  check("9d. section « Locaux » pliée, résumée en une fois", !(await section.evaluate((e) => e.open)) && /3 locaux, 47,00 m², comptés à part · 2 hauteurs non évaluées/.test(resumeL), resumeL);
+  await section.locator("summary").first().click();
+  for (const x of await section.locator("[data-studio-locaux-niveau] > summary").all()) await x.click();
+  check("9e. un total par niveau, chaque local avec sa hauteur ou « non évaluée »", (await section.locator("[data-studio-locaux-niveau]").count()) === 2 && (await section.locator("[data-studio-local]").count()) === 3 && ((await section.innerText()).match(/hauteur non évaluée/g) ?? []).length === 2);
+  check("9f. aucun débordement à 390 px", (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0);
+  await section.scrollIntoViewIfNeeded();
+  await photo(page, "locaux-quantites-390");
+  const nomBureau = section.locator("[data-studio-local]", { hasText: "02 Bureau" }).locator("button");
+  check("9g. nom du local au doigt : 44 px", ((await nomBureau.boundingBox())?.height ?? 0) >= 44);
+  await nomBureau.click();
+  await ficheL.waitFor();
+  check("9h. un local choisi dans les quantités se montre dans le plan de son niveau", /Nom dans la Planche Bureau/.test(await texteDe(ficheL)) && (await etageL.locator("option:checked").textContent()) === "Rez" && (await planL.locator("xpath=self::*[@aria-pressed='true']").count()) === 1);
+  const choisi = page.locator("[data-studio-local-plan][aria-pressed='true'] text");
+  await page.waitForFunction(() => scrollY === (window.dernierY ?? -1) || ((window.dernierY = scrollY), false), null, { polling: 150 });
+  const boiteChoisi = await choisi.boundingBox();
+  check("9h bis. au téléphone, le plan revient à l’écran avec ce local", !!boiteChoisi && boiteChoisi.y > 0 && boiteChoisi.y + boiteChoisi.height < 780, JSON.stringify(boiteChoisi));
+  // La Planche renomme un local et lui donne une hauteur : la mise à jour les dit, sans toucher au contour.
+  const bureau = Object.values(LOCAUX.annotations.locaux).find((x) => x.nom === "Bureau");
+  await api("put", "/sandbox/planches/locaux", { nom: "Logement", modele: { ...LOCAUX, annotations: { ...LOCAUX.annotations, locaux: { ...LOCAUX.annotations.locaux, [bureau.id]: { ...bureau, nom: "Atelier", hauteur: 2.7 } } } }, versionBase: v0.version ?? v0.planche?.version ?? 1, operations: [] });
+  await page.goto(`${BASE}${L}?domaine=dessin`);
+  await bouton.click();
+  await maj.locator('[data-studio-maj="suivra"]').waitFor();
+  check("9i. mise à jour : « 1 local modifié », rien à trancher", /1 local modifié/.test(await lisible()) && (await maj.locator('[data-studio-maj-choix="planche"]').count()) === 0, await lisible());
+  await page.locator("[data-studio-maj-appliquer]:not([disabled])").click();
+  await maj.waitFor({ state: "detached" });
+  await etageL.selectOption({ label: "Rez" });
+  await planL.filter({ hasText: "02 Atelier" }).waitFor();
+  await langue("en");
+  await page.goto(`${BASE}${L}?domaine=documentation`);
+  await section.waitFor();
+  await section.locator("summary").evaluateAll((l) => l.forEach((x) => x.click()));
+  const locauxEn = await section.innerText(), resteL = locauxEn.match(/[^\n]*\b(Locaux|locaux|hauteur|hauteurs|niveau|saisie|mesurée|Usage non|vides|Pièces)\b[^\n]*/g) ?? [];
+  check("9j. section « Locaux » en anglais", resteL.length === 0 && /3 rooms/.test(locauxEn) && locauxEn.includes("23.00 m²"), resteL.join(" | "));
+  await photo(page, "locaux-en-390");
+  await langue("fr");
+  // Le même groupe posé deux fois au même endroit : rien n'est corrigé, tout est dit.
+  const [pose] = Object.values(MAISON.racine.occurrences).filter((o) => !Object.values(MAISON.annotations ?? {}).some((f) => Object.values(f ?? {}).some((x) => x?.occurrence === o.id)));
+  const double = { ...MAISON, racine: { ...MAISON.racine, occurrences: { ...MAISON.racine.occurrences, o990001: { ...pose, id: "o990001" } } }, prochainId: Math.max(MAISON.prochainId, 990002) };
+  const pd = await api("put", "/sandbox/planches/double", { nom: "Maison au doublon", modele: double, versionBase: 0, operations: [] });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/studio`);
+  await page.locator("[data-studio-importer-planche]").click();
+  await boite.locator('[data-studio-planche="double"]').check();
+  await boite.locator("[data-studio-import-planche-ajouter]").click();
+  await page.waitForURL(/\/variantes\//);
+  await page.goto(`${BASE}${new URL(page.url()).pathname}?domaine=documentation`);
+  const deux = page.locator("[data-studio-ouvrages]");
+  await deux.waitFor();
+  check("8a. superposition dite dans le résumé replié", pd.status === 200 && (await deux.locator("[data-studio-ouvrages-superpositions]").getAttribute("data-studio-ouvrages-superpositions")) === "1");
+  await deux.locator("summary").click();
+  await deux.locator('[data-studio-superposition="entier"] [data-studio-superposition-montrer]').click();
+  const fiche = page.locator("[data-studio-ouvrage]");
+  await fiche.waitFor();
+  await page.locator("[data-studio-vue3d-decompte]").first().waitFor();
+  check("8b. « Montrer » : vue 3D et fiche de l’ouvrage", (await page.locator("[data-studio-vue3d-decompte]").count()) > 0 && (await fiche.locator('[data-studio-ouvrage-superposition="entier"]').count()) === 1, (await fiche.innerText()).replace(/\s+/g, " ").slice(0, 160));
+  // Le début de la fiche est dans la partie visible de son panneau, même quand il était défilé.
+  const debutVu = () => fiche.evaluate((e) => {
+    let p = e.parentElement;
+    while (p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+    const t = e.querySelector("h3").getBoundingClientRect(), r = p && p !== document.documentElement ? p.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    return { vu: t.top >= Math.max(0, r.top) - 1 && t.bottom <= Math.min(innerHeight, r.bottom) + 1, haut: Math.round(t.top), panneau: [Math.round(r.top), Math.round(r.bottom)], defile: p?.scrollTop ?? null, classe: p?.className ?? null };
+  });
+  const vu1 = await debutVu();
+  check("8b bis. la fiche s’ouvre par son début, dans la partie visible à 1280", vu1.vu, JSON.stringify(vu1));
+  const premier = await fiche.getAttribute("data-studio-ouvrage");
+  await fiche.locator("[data-studio-ouvrage-montrer]").click();
+  await page.waitForFunction((id) => document.querySelector("[data-studio-ouvrage]")?.getAttribute("data-studio-ouvrage") !== id, premier);
+  const vu2 = await debutVu();
+  check("8c. « Montrer l’autre ouvrage » : sa fiche remplace la première, par son début", vu2.vu, JSON.stringify(vu2));
+  await photo(page, "ouvrage-fiche-1280");
+  // 10. Fichier IFC importé en entier dans la Planche : ses objets arrivent un par un, chacun avec sa classe.
+  await api("put", "/sandbox/planches/ifc", { nom: "Immeuble fictif", modele: IFC, versionBase: 0, operations: [] });
+  const avantIfc = JSON.stringify((await api("get", "/sandbox/planches/ifc")).body);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/studio`);
+  await page.locator("[data-studio-importer-planche]").click();
+  await boite.locator('[data-studio-planche="ifc"]').check();
+  await boite.locator('[data-studio-bilan="repris"]').waitFor();
+  const reprisIfc = await texteDe(boite.locator('[data-studio-bilan="repris"]'));
+  check("10a. quatre objets repris, le groupe d’import n’en est pas un", /4 (ouvrages|objets)/.test(reprisIfc), reprisIfc);
+  await boite.locator('[data-studio-bilan="converti"]').evaluate((e) => { const d = e.closest("details") ?? e.querySelector("details"); if (d) d.open = true; });
+  check("10b. les étages sans niveau sont comptés", /2 étages IFC dont les objets arrivent sans niveau[\s\S]*2 étages nommés dans l’IFC sans niveau/.test(await boite.locator('[data-studio-bilan="converti"]').innerText()), await texteDe(boite.locator('[data-studio-bilan="converti"]')));
+  await photo(page, "ifc-boite-390");
+  await boite.locator("[data-studio-import-planche-ajouter]").click();
+  await page.waitForURL(/\/variantes\//);
+  await page.goto(`${BASE}${new URL(page.url()).pathname}?domaine=documentation`);
+  const ouvragesIfc = page.locator("[data-studio-ouvrages]");
+  await ouvragesIfc.waitFor();
+  const classesIfc = await ouvragesIfc.locator("[data-studio-ouvrages-classe]").evaluateAll((l) => l.map((e) => e.getAttribute("data-studio-ouvrages-classe")).sort());
+  check("10c. chaque objet garde sa classe", JSON.stringify(classesIfc) === JSON.stringify(["IfcBeam", "IfcRailing", "IfcSlab", "IfcStairFlight"]), JSON.stringify(classesIfc));
+  await ouvragesIfc.locator("summary").first().click();
+  await ouvragesIfc.scrollIntoViewIfNeeded();
+  const enTete = await page.locator("[data-studio-quantites]").first().innerText();
+  check("10c bis. les murs, dalles et poteaux sont dits absents, sans contredire les ouvrages mesurés", enTete.includes("Murs, dalles et poteaux de Studio : aucun") && !enTete.includes("Non applicable"), enTete.slice(0, 200));
+  await photo(page, "ifc-metre-390");
+  check("10d. la Planche est inchangée, son groupe d’import reste groupé", JSON.stringify((await api("get", "/sandbox/planches/ifc")).body) === avantIfc);
   check("6b. la Planche est inchangée", JSON.stringify((await api("get", "/sandbox/planches/maison")).body) === avant);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {

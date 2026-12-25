@@ -59,6 +59,9 @@ describe("point de base du projet", () => {
   });
 
   it("persistance validée ; écriture groupée des coordonnées", () => {
+    // Rotation laissée vide : non déclarée, donc refusée, jamais 0.
+    expect(lirePointDeBase({ e: "1", n: "2", systeme: "EPSG:2154", systemeVertical: "", rotation: " " })).toEqual({ erreur: "rotation" });
+    for (const [echelle, ok] of [[0.999625, true], [1, true], [0.001, false], [Number.NaN, false], ["1", false]] as const) expect(estPointDeBase({ ...L93, echelle })).toBe(ok);
     const m = avecPoint(modeleVide(), L93);
     expect(lireModelePlanche(JSON.parse(JSON.stringify(m)))?.annotations?.reglages?.pointDeBase).toEqual(L93);
     const faux = JSON.parse(JSON.stringify(m));

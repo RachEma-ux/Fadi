@@ -34,6 +34,12 @@ describe("Fiche de calage du projet", () => {
     expect(texte).toContain(`; non ; ${"b".repeat(64)}`);
     const relue = lireFicheCalage(texte);
     expect(relue).toEqual({ fiche });
+    // Facteur d'échelle lu dans un IFC : gardé par la fiche ; hors d'une projection (conversion d'unités), refusé.
+    const avecEchelle = ficheDuProjet(avecPdb(projet(), { ...PDB, echelle: 0.9996 }), 412.35, "", "2026-11-27"), t = ecrireFicheCalage(avecEchelle);
+    expect(t).toContain("facteur_echelle = 0.9996");
+    expect(lireFicheCalage(t)).toEqual({ fiche: avecEchelle });
+    expect(texte).not.toContain("facteur_echelle");
+    for (const v of ["1000", "x", ""]) expect(lireFicheCalage(t.replace("facteur_echelle = 0.9996", `facteur_echelle = ${v}`))).toHaveProperty("erreur");
   });
 
   it("refuse une fiche mal formée en nommant la ligne ; un point de base incomplet est refusé, jamais complété", () => {

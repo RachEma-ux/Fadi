@@ -122,11 +122,15 @@ const SANS_EFFET = new Set([
   ...["mur en couches", "escalier hélicoïdal", "menuiserie", "toiture à lucarne"].map((f) => `${f} · Fusionner`),
   "menuiserie · Coller des faces dedans",
 ]);
+/** Formes à vérifier après deux copies : un sol et ses plinthes suivent les murs d'une pièce, leur fiche ne se recopie pas. */
+const COPIES_A_VERIFIER = new Map([["sol fini et plinthes", 4]]);
 /** Suites qui écrivent la fiche à nouveau : elles ne doivent pas refaire l'empreinte d'un objet changé à la main. */
 const SUITES: Record<string, (m: Modele) => Modele> = {
   "rien": (m) => m,
   "variante": (m) => { const r = P.creerVariante(m, "B"); return r.ok ? r.modele : m; },
   "murs suivis": (m) => P.suivreMursDeplaces(P.transformer(m, Object.keys(m.racine.occurrences), P.translation(v3(0, 1, 0))).modele),
+  // Une copie reçoit sa fiche seulement si ses faces sont celles d'un ouvrage intact : le talus rangé dedans se copie sans elle.
+  "copié": (m) => P.suivreCopiesEtMurs(m, P.copier(m, Object.keys(m.racine.occurrences), v3(0, 20, 0), { copies: 2 }).modele).modele,
 };
 
 describe("preuve d'un ouvrage, par objet et par faces", () => {
@@ -137,6 +141,10 @@ describe("preuve d'un ouvrage, par objet et par faces", () => {
       expect([seul.fuite, seul.office > 0]).toEqual([false, true]);
       for (const [quoi, m] of Object.entries({ verrouillé: P.verrouillerOccurrences(p.modele, [p.occurrence], true).modele, variante: SUITES["variante"]!(p.modele), déplacé: SUITES["murs suivis"]!(p.modele), groupé: P.grouper(p.modele, [p.occurrence], { nom: "G" }).modele }))
         expect(lire(m).volumes, quoi).toBe(0);
+      // La copie d'un ouvrage est prouvée à son tour.
+      const copie = lire(SUITES["copié"]!(p.modele));
+      expect(copie.fuite).toBe(false);
+      expect(copie.volumes, "copies sans fiche").toBe(COPIES_A_VERIFIER.get(famille) ?? 0);
     });
     it.each(Object.entries(COMMANDES))("%s : le talus ne part jamais d'office", (nom, commande) => {
       const p = poser(), change = commande(p);

@@ -258,7 +258,7 @@ try {
   await attendreEtat("conflit");
   check("rechargement : le conflit et le brouillon hors ligne sont conservés", (await rectangles.count()) === 2 && (await api("get", variantePath)).revision.id === tete2.revision.id);
   await page.locator("[data-studio-reporter]").click();
-  await page.locator(".studio-info").filter({ hasText: "reportée(s) sur la nouvelle version courante" }).waitFor();
+  await page.locator(".studio-info").filter({ hasText: "sur la nouvelle version courante" }).waitFor();
   check("report : commandes appliquées sur la nouvelle tête (ligne de l'autre session comprise)", (await page.locator(`svg [data-studio-objet="${ligneAutre}"]`).count()) === 1 && (await rectangles.count()) === 2);
   envois.length = 0;
   await enregistrer();
@@ -290,6 +290,36 @@ try {
   await attendreEtat("en-ligne");
   const serveur = await api("get", variantePath);
   check("recharger la version serveur (confirmé) : brouillon abandonné, version serveur relue", (await brouillonLocal(page, cle)) === null && (await page.locator("svg [data-studio-objet]").count()) === serveur.revision.document.objects.length && serveur.revision.document.objects.every((o) => o.id !== cible.id));
+
+  // 3 bis. Le réseau revient entre l'échec de l'envoi et l'écriture qui le suit sur l'appareil (stockage occupé 1,5 s) :
+  // l'enveloppe repart d'elle-même, sans attendre un autre passage hors ligne.
+  await context.setOffline(true);
+  await attendreEtat("hors-ligne");
+  await rectangle(9, 9);
+  await page.locator('[data-studio-conserve="oui"]').waitFor();
+  let couper;
+  const retenu = new Promise((suite) => { couper = suite; });
+  await page.route((u) => u.pathname === `${variantePath}/commands`, async (route) => { await retenu; await route.abort("internetdisconnected"); }, { times: 1 });
+  await enregistrer();
+  await page.locator('[data-studio-hors-ligne="en-attente"]').waitFor();
+  await page.evaluate(() => new Promise((pret, refus) => {
+    const req = indexedDB.open("fadi-local");
+    req.onerror = () => refus(req.error);
+    req.onsuccess = () => {
+      const noms = [...req.result.objectStoreNames], magasin = req.result.transaction(noms, "readwrite").objectStore(noms[0]), fin = performance.now() + 1500;
+      const occuper = () => { if (performance.now() < fin) magasin.count().onsuccess = occuper; else req.result.close(); };
+      occuper();
+      pret();
+    };
+  }));
+  const echec = page.waitForEvent("requestfailed", (q) => new URL(q.url()).pathname === `${variantePath}/commands`);
+  couper();
+  await echec;
+  const renvoi = page.waitForResponse((q) => q.request().method() === "POST" && new URL(q.url()).pathname === `${variantePath}/commands`, { timeout: 15000 }).then((q) => q.status(), () => null);
+  await context.setOffline(false);
+  const statutRenvoi = await renvoi;
+  check("retour du réseau pendant la fin d'un envoi échoué : l'enveloppe repart d'elle-même", statutRenvoi === 200, String(statutRenvoi));
+  if (statutRenvoi === 200) await attendreEtat("en-ligne");
 
   // 4. Variante jamais lue sur cet appareil : hors ligne, rien n'est affiché ni modifiable.
   const neuve = await api("post", `/projects/${projet.id}/studio/studies/${studyId}/variants`, { name: "Jamais ouverte" });

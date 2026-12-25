@@ -4,7 +4,7 @@
   "subtitle": "Pré-dimensionnement métier issu de Repartition.docx. Les valeurs sont des références de programmation, pas des minima réglementaires marocains certifiés.",
   "defaults": {
     "type": "tertiaire",
-    "baseArea": 673,
+    "baseArea": null,
     "mode": "cible"
   },
   "modes": [

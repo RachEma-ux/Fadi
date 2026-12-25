@@ -104,6 +104,8 @@ async function requeteStep(adresse: string, init?: RequestInit): Promise<Lecture
     if (typeof code === "string" && (ERREURS_STEP as readonly string[]).includes(code)) throw new ErreurLectureStep(code as CodeStep);
     if (r.status === 401) throw new ErreurLectureStep("compte");
     if (r.status === 404) throw new ErreurLectureStep("absent");
+    // Envoi arrêté en route : la connexion est en cause, pas le fichier.
+    if (r.status === 408) throw new ErreurLectureStep("reseau");
     if (r.status === 413) throw new ErreurLectureStep("step_limite");
     // Erreurs temporaires sans code connu : jamais confondues avec une absence (revue Codex C).
     if (r.status === 429) throw new ErreurLectureStep("step_occupe");

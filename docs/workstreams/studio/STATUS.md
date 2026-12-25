@@ -1,5 +1,12 @@
 # État — Studio
 
+## Groupe C — Planche et recettes · 2026-12-22 (heure suisse 20:25)
+
+PR du groupe C (`claude/project-thread-1sgn9b-groupe-c6`), sur main `d9a40c72`.
+
+- **Implémenté.** Lots Planche relus favorables (voir la description de la PR), recettes ajustées.
+- **Vérifié localement.** Types (tous les espaces), chargement de toutes les recettes, contrôle des régressions (dérogation a10 voulue), recettes Planche serveur, Caler la texture, ±0,00, jalons, appareils, à plusieurs, anglais des outils, test de la préproduction (285/285).
+
 ## Position et membres — lectures selon le droit d'export · 2026-12-22 (heure suisse 18:00)
 
 PR #915 (`claude/project-thread-yrmaee`), sur le groupe B (#914).

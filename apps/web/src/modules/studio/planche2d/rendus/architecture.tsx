@@ -7,13 +7,14 @@
 import { useMemo, type ReactNode } from "react";
 import { studioPlanArchitecture, type StudioDocument, type StudioPoint } from "@parcours/atelier-model";
 import { estSelectionnable, estVisible } from "../calques";
-import { LIBELLES_STRUCTURE, LIBELLES_TYPE_OUVERTURE } from "../architecture/architecture-ui";
+import { proprietesNom, type NomsObjets } from "../../noms-objets";
 import "./architecture.css";
 
 const points = (pts: readonly StudioPoint[]) => pts.map((p) => `${p.x},${p.y}`).join(" ");
 
 export interface PropsArchitecture2D {
   doc: StudioDocument;
+  noms: NomsObjets;
   /** Murs et ouvertures choisis (sélection de la planche et objet du panneau Architecture). */
   selection: ReadonlySet<string>;
   /** `ajouter` : Maj tenue (bascule du mur dans la sélection). */
@@ -22,13 +23,13 @@ export interface PropsArchitecture2D {
   versPlanche: boolean;
 }
 
-export function Architecture2D({ doc, selection, surSelection, versPlanche }: PropsArchitecture2D) {
+export function Architecture2D({ doc, noms, selection, surSelection, versPlanche }: PropsArchitecture2D) {
   const plan = useMemo(() => { try { return studioPlanArchitecture(doc.architecture); } catch { return null; } }, [doc.architecture]);
   if (!plan || !doc.architecture?.length) return null;
-  const element = (id: string, layerId: string | undefined, nom: string, type: "wall" | "opening" | "ladder" | "column" | "beam" | "slab", contenu: ReactNode) => {
+  const element = (id: string, layerId: string | undefined, type: "wall" | "opening" | "ladder" | "column" | "beam" | "slab", contenu: ReactNode) => {
     const selectionnable = estSelectionnable(doc, layerId);
     return (
-      <g key={id} role="button" tabIndex={selectionnable ? 0 : -1} aria-label={`${nom} ${id}`} aria-pressed={selection.has(id)} aria-disabled={!selectionnable || undefined}
+      <g key={id} role="button" tabIndex={selectionnable ? 0 : -1} {...proprietesNom(noms, id)} aria-pressed={selection.has(id)} aria-disabled={!selectionnable || undefined}
         className={`studio-architecture studio-architecture-${type}${selection.has(id) ? " selected" : ""}${selectionnable ? "" : " verrouille"}`}
         data-studio-architecture={id} data-studio-type={type} data-studio-calque={layerId ?? "default"}
         onKeyDown={(e) => { if (selectionnable && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); surSelection(id, e.shiftKey); } }}
@@ -38,14 +39,14 @@ export function Architecture2D({ doc, selection, surSelection, versPlanche }: Pr
     );
   };
   return <g data-studio-architecture-plan="">
-    {plan.murs.filter((m) => estVisible(doc, m.mur.layerId)).map((m) => element(m.mur.id, m.mur.layerId, "Mur", "wall",
+    {plan.murs.filter((m) => estVisible(doc, m.mur.layerId)).map((m) => element(m.mur.id, m.mur.layerId, "wall",
       <>{m.morceaux.map((q, i) => <polygon key={i} points={points(q)} />)}</>))}
-    {plan.ouvertures.filter((o) => estVisible(doc, o.layerId)).map((o) => element(o.id, o.layerId, o.kind ? LIBELLES_TYPE_OUVERTURE[o.kind as keyof typeof LIBELLES_TYPE_OUVERTURE] : "Ouverture", "opening",
+    {plan.ouvertures.filter((o) => estVisible(doc, o.layerId)).map((o) => element(o.id, o.layerId, "opening",
       <><polygon className="studio-architecture-vide" points={points(o.contour)} />{o.montants.map(([a, b], i) => <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)}</>))}
-    {(plan.echelles ?? []).filter((e) => estVisible(doc, e.echelle.layerId)).map((e) => element(e.echelle.id, e.echelle.layerId, "Échelle d’accès", "ladder",
+    {(plan.echelles ?? []).filter((e) => estVisible(doc, e.echelle.layerId)).map((e) => element(e.echelle.id, e.echelle.layerId, "ladder",
       <>{[...e.montants, e.echelons].map((q, i) => <polygon key={i} points={points(q)} />)}</>))}
     {/* Lot W3-B : poteaux, poutres et dalles, par leur emprise (une dalle sous les autres, translucide). */}
-    {(plan.structure ?? []).filter((e) => estVisible(doc, e.element.layerId)).map((e) => element(e.element.id, e.element.layerId, LIBELLES_STRUCTURE[e.element.type], e.element.type,
+    {(plan.structure ?? []).filter((e) => estVisible(doc, e.element.layerId)).map((e) => element(e.element.id, e.element.layerId, e.element.type,
       e.vides?.length
         // Dalle percée (LOD-S2) : surface nette en pair-impair (les vides restent vides), bord de chaque vide tireté.
         ? <><path className="studio-architecture-dalle" fillRule="evenodd" d={[e.emprise, ...e.vides].map((r) => `M${points(r)}Z`).join(" ")} />

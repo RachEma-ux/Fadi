@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
 import { calqueActifOuPremier, listeCalques } from "./calques";
-import { annonce, deplacer, focusApresSuppression, groupesElements, idCourt, ordreElements, plage } from "./liste-elements";
+import { annonce, deplacer, focusApresSuppression, groupesElements, ordreElements, plage } from "./liste-elements";
 import { ListeElements } from "./ListeElements";
 import { appartientAuDialogue, ATTRIBUT_PORTAIL, suivantDansLePiege } from "../variante/piege-focus";
 import { teteDepassee } from "../variante/AvisRevision";
@@ -40,10 +40,8 @@ describe("Éléments du dessin : groupes et ordre", () => {
     expect(ordreElements(g)).toEqual(["l-0123456789", "c1", "r1", "l2", "r2"]);
   });
 
-  it("type, identifiant court, extrusion saisie seulement, sélectionnable selon le calque", () => {
+  it("type, extrusion saisie seulement, sélectionnable selon le calque", () => {
     const parId = new Map(groupesElements(dessin()).flatMap((g) => g.elements).map((e) => [e.id, e]));
-    expect(parId.get("l-0123456789")!.court).toBe("l-012345");
-    expect(idCourt("r1")).toBe("r1");
     expect(parId.get("l2")!.extrusion).toEqual({ base: 0, height: 2.5, thickness: 0.2 });
     expect(parId.get("r1")!.extrusion).toBeNull();
     expect(parId.get("c1")!.type).toBe("dimension");
@@ -98,9 +96,9 @@ describe("Éléments du dessin : région vivante", () => {
   it("annonce la sélection et les changements du dessin, rien au premier rendu ni sans changement", () => {
     expect(annonce(null, { selection: 1, total: 3 })).toBeNull();
     expect(annonce({ selection: 0, total: 3 }, { selection: 0, total: 3 })).toBeNull();
-    expect(annonce({ selection: 0, total: 3 }, { selection: 2, total: 3 })).toBe("2 élément(s) sélectionné(s).");
-    expect(annonce({ selection: 2, total: 3 }, { selection: 0, total: 1 })).toBe("2 élément(s) retiré(s) du dessin ; Aucun élément sélectionné.");
-    expect(annonce({ selection: 0, total: 1 }, { selection: 0, total: 2 })).toBe("1 élément(s) ajouté(s) au dessin ; Aucun élément sélectionné.");
+    expect(annonce({ selection: 0, total: 3 }, { selection: 2, total: 3 })).toBe("2 éléments sélectionnés.");
+    expect(annonce({ selection: 2, total: 3 }, { selection: 0, total: 1 })).toBe("2 éléments retirés du dessin ; Aucun élément sélectionné.");
+    expect(annonce({ selection: 0, total: 1 }, { selection: 0, total: 2 })).toBe("1 élément ajouté au dessin ; Aucun élément sélectionné.");
   });
 });
 

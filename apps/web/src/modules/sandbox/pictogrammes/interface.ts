@@ -104,6 +104,11 @@ export const ICONES_INTERFACE = {
   couchePrete: "circle-check",
   coucheDepassement: "alert-triangle",
   coucheNonEvaluee: "circle-dashed",
+  // Touches fléchées de la rangée de saisie, au toucher.
+  toucheGauche: "arrow-left",
+  toucheHaut: "arrow-up",
+  toucheDroite: "arrow-right",
+  toucheBas: "arrow-down",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

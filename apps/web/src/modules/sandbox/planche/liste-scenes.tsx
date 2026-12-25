@@ -188,7 +188,7 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
                     draggable={false} className="planche-liste-scenes-vignette" data-planche-scene-vignette={l.scene.id} />}
                   {!image && actions.vignettes?.attente?.has(l.scene.id) && <span className="planche-liste-scenes-attente" aria-hidden="true"
                     title={t("planche.scenes.vignette-attente")} data-planche-scene-vignette-attente={l.scene.id} />}
-                  <span className="planche-liste-scenes-nom">{l.scene.nom}</span>{" "}
+                  <span className="planche-liste-scenes-nom" translate="no">{l.scene.nom}</span>{" "}
                   <span className="inspecteur-aide planche-liste-scenes-detail">
                     {l.scene.projection === "parallele" ? t("planche.scene.parallele") : `${Math.round(l.scene.champDeVision)}°`}
                     {l.scene.projection === "parallele" && l.scene.echelle ? ` · 1:${l.scene.echelle}` : ""}
@@ -312,7 +312,7 @@ function MenuLigne({ titre, page, ligne, dossiers, dernier, onPage, onFermer, ac
             </button>
             {dossiers.map((d) => (
               <button key={d.id} type="button" role="menuitem" disabled={ligne.dossier === d.id} onClick={faire(() => actions.deplacer(ligne.cible, d.id, Number.MAX_SAFE_INTEGER))} data-planche-scene-ranger={d.id}>
-                <IconeSandbox nom="typeGroupe" /> <span>{d.nom}</span>
+                <IconeSandbox nom="typeGroupe" /> <span translate="no">{d.nom}</span>
               </button>
             ))}
             <hr />
@@ -332,6 +332,9 @@ function ChampNom({ valeur, etiquette, onValider, onAnnuler }: { valeur: string;
   const champ = useRef<HTMLInputElement | null>(null);
   const fini = useRef(false);
   useEffect(() => {
+    // Lancé au clavier, la section « Mes scènes » peut être encore pliée : un champ replié ne prend pas le curseur.
+    const pliee = champ.current?.closest<HTMLDetailsElement>("details:not([open])");
+    if (pliee) pliee.open = true;
     champ.current?.focus();
     champ.current?.select();
   }, []);

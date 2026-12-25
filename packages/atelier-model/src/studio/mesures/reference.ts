@@ -11,6 +11,7 @@
  * moteur hors de ceux de la planche initialisé, aucun fichier interdit (binaire du noyau exact) demandé.
  * Une mesure faite sur une autre classe d'appareil que la référence n'est pas comparée (« non évalué »).
  */
+import { accord } from "../../accord.js";
 
 export const STUDIO_REFERENCE_MESURES_SCHEMA = "studio-reference-mesures/1" as const;
 
@@ -141,7 +142,7 @@ export function studioComparerAReference(
   for (const i of invariants) motifs.push(`invariant AC-002 (${i.cache}) : ${i.regle} — ${i.detail}`);
   const nonEvalues = comparaisons.filter((c) => c.verdict === "non-evalue");
   const verdict = regressions.length || invariants.length ? "regression" : nonEvalues.length ? "non-evalue" : "conforme";
-  if (verdict === "non-evalue") motifs.push(`${nonEvalues.length} grandeur(s) non mesurée(s)`);
+  if (verdict === "non-evalue") motifs.push(accord(nonEvalues.length, "grandeur non mesurée", "grandeurs non mesurées"));
   return { verdict, comparaisons, invariants, referenceARetablir: comparaisons.some((c) => c.verdict === "amelioration"), motifs };
 }
 

@@ -5,7 +5,7 @@
  * les règles de ce navigateur (`lireEnregistrementPlanche`, `jugerOperationsDeclarees`) : elles sont d'abord appliquées
  * ici, pour ne pas envoyer ce qu'il refuserait.
  */
-import { lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, type InfosPlancheCompte, type Modele, type OperationDeclaree, type OperationRefusee, type RegistreVersions } from "@parcours/sandbox-planche-model";
+import { BORNES_PLANCHE_SERVEUR, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, type InfosPlancheCompte, type Modele, type OperationDeclaree, type OperationRefusee, type RegistreVersions } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_PLANCHES = "/sandbox/planches";
 
@@ -24,6 +24,8 @@ export type IssueEnvoi =
   | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null }
   /** Refus du serveur après relecture : champ fautif, ou opération d'extension refusée. */
   | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null }
+  /** Dessin plus lourd que ce que le serveur accepte : octets de l'envoi, octets admis. Rien n'est écrit. */
+  | { readonly genre: "trop-lourd"; readonly octets: number; readonly limite: number }
   | { readonly genre: "limite" }
   /** Serveur injoignable ou compte absent : la copie du navigateur fait foi, l'envoi sera repris. */
   | { readonly genre: "hors-ligne" };
@@ -66,10 +68,15 @@ export async function lirePlancheServeur(id: string): Promise<(PlancheServeur & 
 
 /** Envoie un enregistrement fait sur `versionBase` (0 = absente du serveur). */
 export async function envoyerPlanche(id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]): Promise<IssueEnvoi> {
-  const corps = { nom, modele, versionBase, operations };
-  const local = lireEnregistrementPlanche(JSON.parse(JSON.stringify(corps)));
+  // Un seul texte : contrôlé tel que le serveur le relira, puis envoyé tel quel (le dessin n'est sérialisé qu'une fois).
+  const texte = JSON.stringify({ nom, modele, versionBase, operations });
+  const local = lireEnregistrementPlanche(JSON.parse(texte));
   if (!local.ok) return { genre: "refus", champ: local.champ, operation: null };
-  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+  // Pesé avant l'envoi : un dessin que le serveur refusera pour sa taille ne monte pas à chaque enregistrement.
+  const envoi = new Blob([texte], { type: "application/json" });
+  const tropLourd: IssueEnvoi = { genre: "trop-lourd", octets: envoi.size, limite: BORNES_PLANCHE_SERVEUR.octets };
+  if (envoi.size > BORNES_PLANCHE_SERVEUR.octets) return tropLourd;
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: envoi });
   if (!r) return { genre: "hors-ligne" };
   const rep: unknown = await r.json().catch(() => null);
   const b = estObjet(rep) ? rep : {};
@@ -79,7 +86,8 @@ export async function envoyerPlanche(id: string, nom: string, modele: Modele, ve
   }
   if (r.status === 409 && b["error"] === "conflit") return { genre: "conflit", serveur: lireFichePlanche(b["serveur"]) };
   if (r.status === 409 && b["error"] === "limite") return { genre: "limite" };
-  if (r.status === 400 || r.status === 413) return { genre: "refus", champ: Array.isArray(b["champs"]) && typeof b["champs"][0] === "string" ? b["champs"][0] : r.status === 413 ? "modele" : null, operation: null };
+  if (r.status === 413) return tropLourd;
+  if (r.status === 400) return { genre: "refus", champ: Array.isArray(b["champs"]) && typeof b["champs"][0] === "string" ? b["champs"][0] : null, operation: null };
   if (r.status === 422 && estObjet(b["operation"])) {
     const o = b["operation"];
     if (typeof o["extension"] === "string" && typeof o["nom"] === "string" && (o["motif"] === "extension-non-installee" || o["motif"] === "permission-refusee")) return { genre: "refus", champ: null, operation: { extension: o["extension"], nom: o["nom"], motif: o["motif"] } };
@@ -95,7 +103,7 @@ export async function retirerPlancheServeur(id: string, version: number): Promis
 
 /** (F19, jalons sur le compte) Ce qui suit la Planche sur le serveur en plus de son dessin. */
 export interface VersionsServeur {
-  /** `null` : jamais envoyées (ou illisibles). */
+  /** `null` : jamais envoyées. */
   readonly infos: InfosPlancheCompte | null;
   readonly registre: RegistreVersions;
   /** Identifiants des jalons dont le contenu est rangé sur le serveur. */
@@ -106,7 +114,10 @@ const lireVersions = (v: unknown): VersionsServeur | null => {
   if (!estObjet(v)) return null;
   const registre = lireRegistreCompte(v["registre"]);
   if (!registre || !Array.isArray(v["jalons"])) return null;
-  return { infos: v["infos"] === null ? null : lireInfosPlancheCompte(v["infos"]), registre, jalons: v["jalons"].filter((x): x is string => typeof x === "string") };
+  const infos = v["infos"] === null ? null : lireInfosPlancheCompte(v["infos"]);
+  // Informations présentes mais illisibles : « non lu », jamais « aucune ».
+  if (v["infos"] !== null && !infos) return null;
+  return { infos, registre, jalons: v["jalons"].filter((x): x is string => typeof x === "string") };
 };
 const adresseVersions = (id: string) => `${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/versions`;
 const adresseJalon = (id: string, jalon: string) => `${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/jalons/${encodeURIComponent(jalon)}`;
@@ -117,16 +128,28 @@ export async function lireVersionsServeur(id: string): Promise<VersionsServeur |
   return r?.ok ? lireVersions(await r.json().catch(() => null)) : null;
 }
 
-/** Envoie informations et registre ; le serveur répond avec le registre réuni. `null` : Planche absente ou hors ligne. */
-export async function envoyerVersionsServeur(id: string, infos: InfosPlancheCompte, registre: RegistreVersions): Promise<VersionsServeur | null> {
-  const r = await appeler(adresseVersions(id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ infos, registre: registreCompte(registre) }) });
+/**
+ * Envoie informations et registre ; le serveur répond avec ce qu'il a réuni. `base` : informations déjà lues du compte,
+ * `null` si jamais lues (rien ne peut alors s'y effacer). `null` : Planche absente ou hors ligne.
+ */
+export async function envoyerVersionsServeur(id: string, infos: InfosPlancheCompte, base: InfosPlancheCompte | null, registre: RegistreVersions): Promise<VersionsServeur | null> {
+  const r = await appeler(adresseVersions(id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ infos, base, registre: registreCompte(registre) }) });
   return r?.ok ? lireVersions(await r.json().catch(() => null)) : null;
 }
 
-/** Range le contenu figé d'un jalon ; `true` s'il est sur le serveur. */
-export async function envoyerJalonServeur(id: string, jalon: string, contenu: string): Promise<boolean> {
+/**
+ * Sort du contenu d'un jalon : `range` sur le compte ; `taille` ou `refus`, il ne peut pas l'être ; `attente`, rien n'est
+ * confirmé et l'envoi sera repris ; `ailleurs`, son contenu n'est ni sur le compte ni dans ce navigateur.
+ */
+export type SortJalon = "range" | "taille" | "refus" | "attente" | "ailleurs";
+
+/** Range le contenu figé d'un jalon ; pesé avant l'envoi, un contenu trop lourd ne monte pas à chaque enregistrement. */
+export async function envoyerJalonServeur(id: string, jalon: string, contenu: string): Promise<Exclude<SortJalon, "ailleurs">> {
+  if (new Blob([contenu]).size > BORNES_PLANCHE_SERVEUR.octets) return "taille";
   const r = await appeler(adresseJalon(id, jalon), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contenu }) });
-  return r !== null && (r.status === 200 || r.status === 201);
+  if (!r) return "attente";
+  if (r.status === 200 || r.status === 201) return "range";
+  return r.status === 413 ? "taille" : r.status === 400 ? "refus" : "attente";
 }
 
 /** Contenu figé d'un jalon rangé sur le serveur (à contrôler par son empreinte) ; `null` sinon. */

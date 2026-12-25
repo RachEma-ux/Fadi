@@ -13,6 +13,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { deplierInfo } from "./lib-info-entite.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-panneau";
@@ -87,6 +88,7 @@ const occ = await page.evaluate((def) => Object.values(window.fadiPlanche.modele
 await page.evaluate((id) => window.fadiPlanche.choisir([id]), occ);
 await page.locator("[data-planche-panneau-icone='info-entite']").click();
 const info = page.locator("[data-planche-panneau='info-entite']");
+await deplierInfo(page, "panneau");
 await info.locator("[data-planche-info-panneau]").waitFor();
 check(
   "Info entité : pièce panneau, épaisseur 19,0 mm, fil le long de la longueur, verrouillé",

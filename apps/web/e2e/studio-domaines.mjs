@@ -336,7 +336,7 @@ try {
   });
   check("P0 téléphone : barre des domaines compacte (menu) en haut, avant le canevas dans le document et à l'écran", m.menu && m.liensMasques && m.navAvantCanevas && m.menuHaut <= m.plancheHaut && m.ordres === 0, JSON.stringify(m));
   check("téléphone : canevas dans la moitié haute et d'au moins 280 px, aucun débordement", m.plancheHaut < 844 / 2 && m.plancheHauteur >= 280 && !m.debordePage, JSON.stringify(m));
-  check("I-5 : téléphone, boutons de planche de 44 px ; échelle dans la barre d'état", m.planches.length === 3 && m.planches.every((h) => h >= 44) && m.echelle, m.planches.join(","));
+  check("I-5 : téléphone, boutons 2D et 3D de 44 px (Double vue réservée à un écran plus large) ; échelle dans la barre d'état", m.planches.length === 2 && m.planches.every((h) => h >= 44) && m.echelle, m.planches.join(","));
   // RISQ-02 : l'ancien mode immersif (qui supprimait la barre latérale) n'est pas réemployé par Studio, au gabarit téléphone.
   const immersif = await mobile.evaluate(() => {
     // Lot Design L6 : au téléphone, la navigation de Fadi est la barre du bas (le rail est masqué sous 700 px).

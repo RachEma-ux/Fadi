@@ -118,7 +118,7 @@ export function PanneauVolumeBatiment(p: PropsPanneauVolume) {
         <tbody>
           {e?.map((x) => (
             <tr key={x.nom} data-planche-volume-niveau={x.nom} data-altitude={x.altitude}>
-              <td>{x.nom}</td>
+              <td translate="no">{x.nom}</td>
               <td className="n">{n(x.altitude)} m</td>
               <td className="n">{x.murs}</td>
               <td className="n">{n(x.surface, 1)} m²</td>

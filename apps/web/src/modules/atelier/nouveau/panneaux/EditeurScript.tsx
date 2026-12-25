@@ -7,6 +7,7 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  accord,
   assemblerScript,
   developperScript,
   ErreurScript,
@@ -50,7 +51,7 @@ export function EditeurScript({ projectId, etat, scripts, onEnregistre }: { proj
       const valeurs = Object.fromEntries(script.parametres.map((p) => [p.nom, p.defaut ?? (p.type === "niveau" ? niveaux[0]?.id : undefined)]));
       try {
         const n = developperScript(script, etat, valeurs).length;
-        return { script, texte: `Script valide : ${n} commande(s) avec les valeurs par défaut.`, erreur: false };
+        return { script, texte: `Script valide : ${accord(n, "commande")} avec les valeurs par défaut.`, erreur: false };
       } catch (err) {
         return { script, texte: `Script valide ; essai avec les valeurs par défaut impossible : ${err instanceof ErreurScript ? `${err.chemin} — ${err.message}` : String(err)}`, erreur: false };
       }

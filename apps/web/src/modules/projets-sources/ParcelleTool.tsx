@@ -11,9 +11,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ParcelTransmission } from "../../lib/api";
-import { atelierClientExistant } from "../atelier/bus/atelier-client";
+import { atelierClientExistant } from "../atelier/bus/clients-ouverts";
 import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
-import { LOCALE } from "../../lib/i18n";
+import { LOCALE, NOMBRES, traduirePanneau } from "../../lib/i18n";
 
 const SLOT_ID = "fadi-harmonie-slot";
 
@@ -106,8 +106,8 @@ const STATUS_LABEL: Record<ParcelTransmission["status"], string> = {
   "setback-pending": "Recul à recalculer",
 };
 
-const m2 = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`;
-const m = (v: number) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
+const m2 = (v: number) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`;
+const m = (v: number) => `${v.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
 
 export function ParcelleTool({ projectId, harmonie = null }: { projectId: string; /** Étape 01 : le panneau Harmonie, placé dans la colonne gauche de l'outil (prototype), sous l'outil tant que la colonne n'est pas prête. */ harmonie?: ReactNode }) {
   const queryClient = useQueryClient();
@@ -117,13 +117,19 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
   useEffect(() => {
     if (!ready || !harmonie) return;
     let cancelled = false;
+    let arreter = () => {};
     const doc = frame.current?.contentDocument ?? null;
     if (!doc) return;
-    void placeHarmonieSlot(doc).then((el) => {
-      if (!cancelled) setSlot(el);
+    void placeHarmonieSlot(doc).then(async (el) => {
+      // La traduction démarre avant l'arrivée du panneau : aucun texte français n'apparaît d'abord.
+      const stop = el ? await traduirePanneau(el) : arreter;
+      if (cancelled) return stop();
+      arreter = stop;
+      setSlot(el);
     });
     return () => {
       cancelled = true;
+      arreter();
     };
   }, [ready, harmonie !== null]);
   const [frameError, setFrameError] = useState<string | null>(null);

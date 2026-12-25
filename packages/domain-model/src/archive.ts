@@ -48,9 +48,10 @@ export interface ArchiveAttachment {
 
 export interface ArchiveRepartition {
   type: string;
-  baseArea: number;
+  /** `null` : non évaluée. */
+  baseArea: number | null;
   mode: ProgrammeMode | "cas";
-  custom: Record<string, number>;
+  custom: Record<string, number | null>;
   components: string[];
 }
 
@@ -291,13 +292,20 @@ export function harmonieStateFromPrototype(stepNumber: number, raw: unknown): Ha
   return state;
 }
 
+/** Nombre d'une archive ; une valeur absente, vide ou illisible est non évaluée, jamais remplacée. */
+function nombreLu(v: unknown): number | null {
+  if (typeof v !== "number" && (typeof v !== "string" || v.trim() === "")) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 function repartitionOf(raw: unknown, components: string[]): ArchiveRepartition | null {
   if (!isRecord(raw) || typeof raw["type"] !== "string" || !raw["type"]) return null;
-  const baseArea = Number(raw["baseArea"]);
+  const baseArea = nombreLu(raw["baseArea"]);
   const mode = raw["mode"] === "cas" ? "cas" : (PROGRAMME_MODES as readonly string[]).includes(String(raw["mode"])) ? (raw["mode"] as ProgrammeMode) : "cible";
-  const custom: Record<string, number> = {};
-  if (isRecord(raw["custom"])) for (const [k, v] of Object.entries(raw["custom"])) if (Number.isFinite(Number(v))) custom[k] = Number(v);
-  return { type: raw["type"], baseArea: Number.isFinite(baseArea) && baseArea > 0 ? baseArea : 673, mode, custom, components };
+  const custom: Record<string, number | null> = {};
+  if (isRecord(raw["custom"])) for (const [k, v] of Object.entries(raw["custom"])) if (Number.isFinite(Number(v))) custom[k] = nombreLu(v);
+  return { type: raw["type"], baseArea: baseArea !== null && baseArea >= 0 ? baseArea : null, mode, custom, components };
 }
 
 function attachmentsOf(raw: unknown, mapStep: (f: Record<string, unknown>) => number | null): ArchiveAttachment[] {

@@ -11,6 +11,7 @@
  * la mesure n'a aucun effet sur l'action. Mesures de plus de 90 jours retirées. `ATELIER_MESURES=0` coupe la mesure.
  * Lecture : `node apps/api/dist/atelier-mesures.js [jours]` (médiane, 95ᵉ centile, part au-delà du seuil proposé).
  */
+import { aTourDeRole } from "./rendre-la-main.js";
 import { pool, db } from "../db/client.js";
 import { lockProject } from "./step-rows.js";
 
@@ -43,11 +44,11 @@ export async function sousVerrouProjet<T>(projectId: string, nature: NatureVerro
   const t0 = performance.now();
   let t1 = t0;
   try {
-    const r = await db.transaction(async (tx) => {
+    const r = await aTourDeRole(projectId, () => db.transaction(async (tx) => {
       await lockProject(tx, projectId);
       t1 = performance.now();
       return f(tx);
-    });
+    }));
     if (mesurer) consigner(projectId, nature, commandes, t1 - t0, performance.now() - t1, "valide");
     return r;
   } catch (e) {

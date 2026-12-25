@@ -8,7 +8,7 @@
 import { lireModelePlanche, type Modele } from "@parcours/sandbox-planche-model";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { DossierPublic } from "../planche/planche-c3-consultation";
 import { versionFigee } from "../planche/panneau-consultations";
@@ -20,7 +20,7 @@ import "./page-consultation.css";
 
 type Etat = { genre: "chargement"; recu: number; total: number | null } | { genre: "indisponible" } | { genre: "pret"; nom: string; creeLe: string; mesure: boolean; modele: Modele };
 
-const megaoctets = (n: number): string => (n / 1e6).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const megaoctets = (n: number): string => (n / 1e6).toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export function PageConsultation() {
   const { jeton = "" } = useParams();

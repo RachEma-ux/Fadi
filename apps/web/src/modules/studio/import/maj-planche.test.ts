@@ -53,7 +53,10 @@ describe("Mettre à jour depuis la Planche", () => {
 
   it("Planche inscrite deux fois : l'aperçu le dit, un seul bouton « Mettre à jour »", () => {
     expect(rendu(apercu())).not.toContain("data-studio-maj-source-double");
-    expect(texte(rendu(apercu({ sourceEnDouble: true })))).toContain("La mise à jour n’en garde qu’une");
+    const reparer = texte(rendu(apercu({ sourceEnDouble: true, suivra: [], plancheChangee: false })));
+    expect(reparer).toContain("L’import est à réparer.");
+    expect(reparer).toContain("La mise à jour n’en garde qu’une");
+    expect(reparer).not.toContain("version plus récente");
     const source = { type: "source" as const, format: "planche" as const, nomFichier: "Maison", recuLe: "2026-12-22T06:30:00.000Z", planche: { id: "p1" } };
     const doc = { ...newStudioDocument("d"), sources: [{ ...source, id: "s1" }, { ...source, id: "s2" }] } as unknown as Parameters<typeof SourcePlanche>[0]["doc"];
     const html = renderToStaticMarkup(createElement(SourcePlanche, { doc, misesAJour: [{ id: "p1", nom: "Maison", version: 1, enregistreeLe: "2026-12-22T08:05:00.000Z" }], surMettreAJour: () => undefined }));

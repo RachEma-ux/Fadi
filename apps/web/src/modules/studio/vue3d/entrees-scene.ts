@@ -107,6 +107,17 @@ export function entreesLibres(l: Lecture): EntreeRendu[] {
       id: s.id, signature: `${l.cle(s.id)}|${cleAspect(aspect)}|${choisie ? "sommets" : ""}`, construire: () => {
         const objets = volumeSeul(s, aspect, s.id, { solide: s.id, subdivision: s.id });
         if (!choisie) return objets;
+        // Ouvrage (IP-4a) : sa forme se modifie dans la Planche, aucun sommet à saisir ; son contour se voit à travers ce qui
+        // le cache.
+        if (s.ouvrage) {
+          const corps = objets.find((o): o is THREE.Mesh => o instanceof THREE.Mesh);
+          if (corps) {
+            const contour = new THREE.LineSegments(new THREE.EdgesGeometry(corps.geometry, 1), new THREE.LineBasicMaterial({ color: 0x7a4f1f, depthTest: false }));
+            contour.renderOrder = 10;
+            objets.push(contour);
+          }
+          return objets;
+        }
         const reseau = new THREE.BufferGeometry();
         reseau.setAttribute("position", new THREE.BufferAttribute(new Float32Array(s.controle.segments.flatMap(([a, b]) => { const p = s.controle.points[a]!, q = s.controle.points[b]!; return [p.x, p.y, p.z, q.x, q.y, q.z]; })), 3));
         const polygone = new THREE.LineSegments(reseau, new THREE.LineDashedMaterial({ color: 0x7a4f1f, dashSize: 0.1, gapSize: 0.06 }));

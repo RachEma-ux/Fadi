@@ -460,6 +460,7 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
         défaut. Le fragment n'est jamais envoyé au serveur ; il ne contient que des identifiants contrôlés à la lecture (une
         couche d'un autre espace reste refusée et est signalée). « Copier l'adresse de cette vue » (bouton, Alt+K) ;
         « Partager » (droits, destinataires) reste à spécifier (GEO-PARTAGE-CARTE).
+        La caméra ne s'écrit plus dans l'adresse de la page : voir D-GD-61.
      4. **Zoom courant affiché** en permanence à côté de l'échelle (déjà présente).
 
    - D-GD-41 (30 octobre 2026) — **lot « Zone d'étude qui filtre »** (demande du maître d'ouvrage, proposition P1-4 de
@@ -699,6 +700,19 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
      ou ne convient pas. Pour un quartier attesté sans Bloc publié consultable, `source_retiree` indique
      qu’au moins une révision de Bloc satisfait les autres règles de consultation mais a été retirée.
      À défaut, le motif est `blocs_non_definis`.
+
+   - D-GD-61 (22 décembre 2026, délégation du maître d'ouvrage) — **la position ne reste pas dans l'adresse de la page**.
+     Complète D-GD-40, point 3 :
+     1. L'adresse courante porte des identifiants (`carte`, `c`, `i`, `z`), jamais `v`.
+     2. La dernière caméra est gardée par la session de l'onglet (`sessionStorage`, vingt dernières pages), avec
+        l'identifiant de la carte ouverte ; l'historique ne porte qu'un numéro sans signification. Rechargement et retour
+        arrière la reprennent, y compris entre deux vues ouvertes dans la même page ; un nouvel onglet non. La déconnexion efface ces vues avec les données du compte. Elles ne
+        sont ni envoyées au serveur, ni écrites dans un journal.
+     3. Ordre à l'ouverture : caméra du lien, puis caméra de la session pour la même carte, puis vue enregistrée de la carte.
+        Un lien qui porte `v` se lit toujours ; l'adresse est aussitôt réécrite sans elle.
+     4. « Copier l'adresse de cette vue » propose « Sans la position » et « Avec la position ». Un diagramme n'a pas le
+        second choix : aucune position ne l'accompagne.
+     Limite : les adresses déjà présentes dans les historiques et les favoris ne sont pas effacées.
 
 ## Conséquences
 

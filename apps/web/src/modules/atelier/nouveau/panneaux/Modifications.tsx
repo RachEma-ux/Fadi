@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { champsEnConflit, interferences, reprendreChamps, type Commande, type Enveloppe, type Interference, type ModeleAtelier, type TypeProbleme } from "@parcours/atelier-model";
+import { champsEnConflit, interferences, reprendreChamps, type Commande, type Enveloppe, type Interference, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
 import { api, type ProjectComment } from "../../../../lib/api";
 import { useProjectAccess } from "../../../../lib/access";
 import { declenche, propsRaccourci } from "../../../collaboration/commandes-collaboration";
@@ -158,7 +158,7 @@ export function Modifications({ projectId, instantane, readOnly, onDecider, onAl
         <div className="mod-bilan">
           <h4>Revue et documents</h4>
           <ul>
-            <li>Réserves Harmonie : {bilan.data.bilan.reserves}{bilan.data.bilan.reservesPrioritaires ? ` dont ${bilan.data.bilan.reservesPrioritaires} prioritaire(s)` : ""}</li>
+            <li>Réserves Harmonie : {bilan.data.bilan.reserves}{bilan.data.bilan.reservesPrioritaires ? ` dont ${accord(bilan.data.bilan.reservesPrioritaires, "prioritaire")}` : ""}</li>
             <li>Écarts d'audit : {bilan.data.bilan.ecartsAudit}</li>
             {bilan.data.bilan.reviewStale && <li className="mod-alerte">La revue de conception est à relancer : le modèle a changé depuis.</li>}
             {bilan.data.documentsPerimes.map((d) => <li key={d.kind} className="mod-alerte">Document à régénérer : {d.label}</li>)}

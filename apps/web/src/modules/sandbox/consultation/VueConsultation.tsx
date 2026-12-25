@@ -5,7 +5,7 @@
  */
 import { geometrieVisible, inferer, type Modele, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -18,7 +18,7 @@ import "./page-consultation.css";
 type Mode = "orbiter" | "mesurer";
 
 /** Longueur affichée à 2 décimales ; « ≈ » quand l'arrondi change la valeur (au-delà du micromètre). */
-export function texteMesure(d: number, locale = LOCALE): string {
+export function texteMesure(d: number, locale: string = NOMBRES): string {
   const arrondi = Math.round(d * 100) / 100;
   const texte = arrondi.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${Math.abs(arrondi - d) > 1e-6 ? "≈ " : ""}${texte} m`;
@@ -153,14 +153,14 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, client
   return (
     <main className="consultation sandbox-planche" data-consultation="pret" data-consultation-mesure={mesure ? "permise" : "interdite"} data-consultation-en-visite={visite ? "" : undefined}>
       <header className="consultation-tete">
-        <h1 data-consultation-nom>{nom}</h1>
+        <h1 data-consultation-nom translate="no">{nom}</h1>
         <p data-consultation-version>{mention}</p>
         {retour}
       </header>
       <nav className="consultation-scenes" aria-label={t("consultation.scenes")}>
         <button type="button" className={sceneActive === null ? "est-actif" : ""} onClick={cadrer} data-consultation-scene="ensemble">{t("consultation.vue-ensemble")}</button>
         {scenes.map((s) => (
-          <button key={s.id} type="button" className={sceneActive === s.id ? "est-actif" : ""} onClick={() => appliquer(s)} data-consultation-scene={s.id}>{s.nom}</button>
+          <button key={s.id} type="button" className={sceneActive === s.id ? "est-actif" : ""} onClick={() => appliquer(s)} data-consultation-scene={s.id} translate="no">{s.nom}</button>
         ))}
       </nav>
       <div className="consultation-vue" ref={hoteRef} data-planche-vue>

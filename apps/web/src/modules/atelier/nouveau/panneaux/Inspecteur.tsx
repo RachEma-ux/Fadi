@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../../../../lib/api";
-import { aire, chaineFermee, etendueEspace, niveauxTraverses, niveauxOrdonnes, cleTremie, bibliotheques, reconnaitreForme, pointsSpline, proposerPlancher, MOTIFS_HACHURE, MOTIF_HACHURE_DEFAUT, CLASSES, contourFerme, longueurSaisie, nombreSaisi, objetsSemblables, raisonVerrou, commandesNumerotationPieces, syntheseZone, compositionMur, FONCTIONS_COUCHE, type Commande, type CoucheParoi, type OuvrantPorte, type FonctionCouche, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { aire, chaineFermee, etendueEspace, niveauxTraverses, niveauxOrdonnes, cleTremie, bibliotheques, reconnaitreForme, pointsSpline, proposerPlancher, MOTIFS_HACHURE, MOTIF_HACHURE_DEFAUT, CLASSES, contourFerme, longueurSaisie, nombreSaisi, objetsSemblables, raisonVerrou, commandesNumerotationPieces, syntheseZone, compositionMur, FONCTIONS_COUCHE, type Commande, type CoucheParoi, type OuvrantPorte, type FonctionCouche, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { EditeurProfilVertical } from "./ProfilVertical";
 import { ContrainteVerticale, PosesObjet } from "./Poses";
@@ -182,7 +182,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId }: { o: Occurren
               <div className="champ" key={cle} data-motif-importe>
                 <dt>Motif de hachure</dt>
                 <dd>
-                  « {String(valeur ?? "sans nom")} » importé : {n} ligne(s) de définition, pas en mètres du dessin.{" "}
+                  « {String(valeur ?? "sans nom")} » importé : {accord(n, "ligne de définition", "lignes de définition")}, pas en mètres du dessin.{" "}
                   {!desactive && <button type="button" className="lien" data-motif-catalogue onClick={() => onCommandes([{ type: "objet.modifier", params: { id: o.id, params: { motif: null, motifLignes: null } } }], `Motif du catalogue pour ${o.id}`)}>Revenir au catalogue</button>}
                 </dd>
               </div>
@@ -200,9 +200,9 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId }: { o: Occurren
       {/* Sélection des semblables (D-134) : même classe et même type, sur ce niveau ou sur tous. */}
       <p className="inspecteur-aide" data-semblables>
         Sélectionner les semblables :{" "}
-        <button type="button" className="lien" data-semblables-niveau onClick={() => { const ids = objetsSemblables(etat, o.id); etatUi.selectionner(ids); etatUi.set({ aide: `${ids.length} objet(s) semblable(s) sur ce niveau.` }); }}>ce niveau</button>
+        <button type="button" className="lien" data-semblables-niveau onClick={() => { const ids = objetsSemblables(etat, o.id); etatUi.selectionner(ids); etatUi.set({ aide: `${accord(ids.length, "objet semblable", "objets semblables")} sur ce niveau.` }); }}>ce niveau</button>
         {" · "}
-        <button type="button" className="lien" data-semblables-tous onClick={() => { const ids = objetsSemblables(etat, o.id, { tousNiveaux: true }); etatUi.selectionner(ids); etatUi.set({ aide: `${ids.length} objet(s) semblable(s) sur ${new Set(ids.map((i) => etat.objets[i]?.niveauId)).size} niveau(x) : les transformations s'appliquent à tous.` }); }}>tous les niveaux</button>
+        <button type="button" className="lien" data-semblables-tous onClick={() => { const ids = objetsSemblables(etat, o.id, { tousNiveaux: true }); etatUi.selectionner(ids); etatUi.set({ aide: `${accord(ids.length, "objet semblable", "objets semblables")} sur ${accord(new Set(ids.map((i) => etat.objets[i]?.niveauId)).size, "niveau", "niveaux")} : les transformations s'appliquent à tous.` }); }}>tous les niveaux</button>
       </p>
       <Classification key={`classif-${o.id}`} sel={[o]} etat={etat} readOnly={desactive} onCommandes={onCommandes} />
       {!(o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture") && o.niveauId && <VersNiveau sel={[o]} etat={etat} readOnly={desactive} onCommandes={onCommandes} />}
@@ -388,7 +388,7 @@ function CompositionParoi({ o, etat, desactive, onCommandes }: { o: Occurrence<"
   };
   return (
     <details className="inspecteur-composition" open={actuelles.length > 0} data-composition={composition ? (composition.coherente ? "coherente" : "incoherente") : "absente"}>
-      <summary>Composition du type « {type.nom} »{actuelles.length ? ` · ${actuelles.length} couche(s)` : " · non renseignée"}</summary>
+      <summary>Composition du type « {type.nom} »{actuelles.length ? ` · ${accord(actuelles.length, "couche")}` : " · non renseignée"}</summary>
       <p className="inspecteur-note">De la face gauche à la face droite (sens du tracé). {nbMurs > 1 ? `Modifier les couches modifie les ${nbMurs} murs de ce type.` : ""}</p>
       <table className="composition-couches">
         <thead>
@@ -450,8 +450,8 @@ function ResumeGeometrie({ cle, valeur }: { cle: string; valeur: unknown }) {
   let resume = "";
   if (cle === "maillage" && valeur && typeof valeur === "object") {
     const m = valeur as { positions: unknown[]; indices: unknown[] };
-    resume = `${m.indices.length / 3} triangle(s), ${m.positions.length / 3} sommet(s) — représentation importée, non paramétrique`;
-  } else if (Array.isArray(valeur)) resume = `${valeur.length} ${cle === "polygones" ? "polygone(s)" : cle === "trous" ? "trou(s)" : "point(s)"}`;
+    resume = `${accord(m.indices.length / 3, "triangle")}, ${accord(m.positions.length / 3, "sommet")} — représentation importée, non paramétrique`;
+  } else if (Array.isArray(valeur)) resume = cle === "polygones" ? accord(valeur.length, "polygone") : cle === "trous" ? accord(valeur.length, "trou") : accord(valeur.length, "point");
   else if (valeur && typeof valeur === "object" && "x" in valeur) {
     const p = valeur as { x: number; y: number };
     resume = `x ${fmt(p.x)} · y ${fmt(p.y)} m`;
@@ -674,7 +674,7 @@ function ChoixBloc({ etat, ui }: { etat: ModeleAtelier; ui: EtatUi }) {
           {g.definitions.map((d) => (
             <label key={d.id} className="case">
               <input type="radio" name="definition-bloc" value={d.id} checked={choisi === d.id} onChange={() => etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, definitionBloc: d.id } }))} />
-              {d.nom} <span className="inspecteur-aide">{d.nature} · v{d.version} · {d.occurrences} occurrence(s)</span>
+              {d.nom} <span className="inspecteur-aide">{d.nature} · v{d.version} · {accord(d.occurrences, "occurrence")}</span>
             </label>
           ))}
         </fieldset>
@@ -1173,7 +1173,7 @@ function ReseauAssocie({ gid, reseau, readOnly, onCommandes }: { gid: string; re
   const champ = (k: keyof typeof v, libelle: string) => <label key={k}>{libelle}<input inputMode="decimal" value={v[k]} disabled={readOnly} onChange={(e) => setV({ ...v, [k]: e.target.value })} onKeyDown={(e) => e.stopPropagation()} data-reseau-champ={k} /></label>;
   return (
     <div className="nav-formulaire-altimetrie" data-reseau={gid}>
-      <p className="inspecteur-aide">Réseau associatif : {reseau.copies.length} copie(s) de {reseau.sources.join(", ")}.</p>
+      <p className="inspecteur-aide">Réseau associatif : {accord(reseau.copies.length, "copie")} de {reseau.sources.join(", ")}.</p>
       {champ("nombre", "Copies")}
       {polaire ? champ("angle", "Angle (°)") : [champ("dx", "Pas en x (m)"), champ("dy", "Pas en y (m)")]}
       {!readOnly && (
@@ -1224,12 +1224,12 @@ function GroupeSelection({ sel, etat, readOnly, onCommandes }: { sel: Occurrence
       <span className="ver-actions">
         <button type="button" onClick={() => etatUi.set({ selection: membres.map((o) => o.id) })}>Sélectionner le groupe</button>
         {sans.length > 0 && (
-          <button type="button" disabled={readOnly} onClick={() => onCommandes([{ type: "groupe.modifier", params: { id: gid, ajouter: sans } }], `Ajouter ${sans.length} objet(s) au groupe « ${groupe.nom} »`)} data-groupe-action="ajouter">
+          <button type="button" disabled={readOnly} onClick={() => onCommandes([{ type: "groupe.modifier", params: { id: gid, ajouter: sans } }], `Ajouter ${accord(sans.length, "objet")} au groupe « ${groupe.nom} »`)} data-groupe-action="ajouter">
             Ajouter au groupe ({sans.length})
           </button>
         )}
         {!tenu && retirables.length > 0 && retirables.length < membres.length && (
-          <button type="button" disabled={readOnly} onClick={() => onCommandes([{ type: "groupe.modifier", params: { id: gid, retirer: retirables } }], `Retirer ${retirables.length} objet(s) du groupe « ${groupe.nom} »`)} data-groupe-action="retirer">
+          <button type="button" disabled={readOnly} onClick={() => onCommandes([{ type: "groupe.modifier", params: { id: gid, retirer: retirables } }], `Retirer ${accord(retirables.length, "objet")} du groupe « ${groupe.nom} »`)} data-groupe-action="retirer">
             Retirer du groupe ({retirables.length})
           </button>
         )}
@@ -1307,14 +1307,14 @@ function NumeroterPieces({ sel, etat, readOnly, onCommandes }: { sel: Occurrence
     try {
       const c = commandesNumerotationPieces(etat, ids, prefixe, Number(debut), chiffres ? Number(chiffres) : 0);
       setErreur(null);
-      onCommandes(c, `Numéroter ${c.length} pièce(s) à partir de ${prefixe}${debut}`);
+      onCommandes(c, `Numéroter ${accord(c.length, "pièce")} à partir de ${prefixe}${debut}`);
     } catch (err) {
       setErreur(err instanceof Error ? err.message : String(err));
     }
   };
   return (
     <details className="inspecteur-numeroter">
-      <summary>Numéroter {ids.length} pièce(s)</summary>
+      <summary>{`Numéroter ${accord(ids.length, "pièce")}`}</summary>
       <label>Préfixe<input value={prefixe} onChange={(e) => setPrefixe(e.target.value)} onKeyDown={(e) => e.stopPropagation()} maxLength={20} data-numeroter="prefixe" /></label>
       <label>Premier numéro<input type="number" min={0} step={1} value={debut} onChange={(e) => setDebut(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-numeroter="debut" /></label>
       <label>Chiffres (zéros à gauche, facultatif)<input type="number" min={0} max={6} step={1} value={chiffres} onChange={(e) => setChiffres(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
@@ -1339,7 +1339,7 @@ function SyntheseZoneVue({ o, etat, desactive, onCommandes }: { o: Occurrence<"z
   const NATURE: Record<string, string> = { relation: " (lien déclaré)", "sous-zone": " (par une sous-zone)", contour: "" };
   return (
     <details className="inspecteur-synthese-zone" open data-synthese-zone={s.pieces.length}>
-      <summary>Contenu de la zone : {s.pieces.length} pièce(s) ou espace(s), {String(s.aireTotale).replace(".", ",")} m²</summary>
+      <summary>Contenu de la zone : {accord(s.pieces.length, "pièce ou espace", "pièces ou espaces")}, {String(s.aireTotale).replace(".", ",")} m²</summary>
       <ul>
         {s.pieces.map((p) => (
           <li key={p.id}>
@@ -1406,7 +1406,7 @@ function PropositionsPlancherVue({ etat, ui, readOnly, onCommandes }: { etat: Mo
         <>
           <p className="inspecteur-aide" data-plancher-propositions={props.contours.length}>
             {props.contours.length
-              ? `${props.contours.length} contour(s) proposé(s) : ${props.contours.map((c) => `${fmt(c.aire)} m² (${c.trous.length} trémie(s))`).join(" ; ")}. Aire géométrique, pas une surface réglementaire.`
+              ? `${accord(props.contours.length, "contour proposé", "contours proposés")} : ${props.contours.map((c) => `${fmt(c.aire)} m² (${accord(c.trous.length, "trémie")})`).join(" ; ")}. Aire géométrique, pas une surface réglementaire.`
               : "Aucun contour fermé de murs sur ce niveau."}
           </p>
           {props.contours.some((c) => c.trous.length > 0) && (
@@ -1428,7 +1428,7 @@ function PropositionsPlancherVue({ etat, ui, readOnly, onCommandes }: { etat: Mo
               )}
             </ul>
           )}
-          {props.tremiesIsolees.length > 0 && <p className="inspecteur-aide">{props.tremiesIsolees.length} trémie(s) d'escalier hors de tout contour proposé.</p>}
+          {props.tremiesIsolees.length > 0 && <p className="inspecteur-aide">{accord(props.tremiesIsolees.length, "trémie d'escalier hors de tout contour proposé.", "trémies d'escalier hors de tout contour proposé.")}</p>}
           {interstices.length > 0 && (
             <ul className="inspecteur-liste" data-plancher-interstices={interstices.length}>
               {interstices.map((x, i) => (
@@ -1453,7 +1453,7 @@ function PropositionsPlancherVue({ etat, ui, readOnly, onCommandes }: { etat: Mo
                 const ecart = p.contourDifferent || p.tremiesAbsentes.length > 0;
                 return (
                   <li key={p.dalleId} data-plancher-ecart={ecart ? "oui" : "non"}>
-                    {p.dalleId} : {prop === null ? "hors des contours proposés" : !ecart ? "conforme à la proposition" : [p.contourDifferent ? "contour différent de l'emprise actuelle des murs" : null, p.tremiesAbsentes.length ? `${p.tremiesAbsentes.length} trémie(s) absente(s)` : null].filter(Boolean).join(" ; ")}
+                    {p.dalleId} : {prop === null ? "hors des contours proposés" : !ecart ? "conforme à la proposition" : [p.contourDifferent ? "contour différent de l'emprise actuelle des murs" : null, p.tremiesAbsentes.length ? accord(p.tremiesAbsentes.length, "trémie absente", "trémies absentes") : null].filter(Boolean).join(" ; ")}
                     {ecart && prop && d?.classe === "dalle" && !readOnly && onCommandes && (
                       <button
                         type="button"
@@ -1519,7 +1519,7 @@ function EspaceProgramme({ projectId, pieceId, readOnly }: { projectId: string; 
             <ul className="inspecteur-liste">
               {lies.map((r) => (
                 <li key={r.space.id} data-espace-lie={r.space.id}>
-                  {r.space.name} (cible {String(r.space.target).replace(".", ",")} m²{r.drawnArea !== null ? `, dessiné ${String(r.drawnArea).replace(".", ",")} m²` : ""})
+                  {r.space.name} (cible {r.space.target === null ? "non évaluée" : `${String(r.space.target).replace(".", ",")} m²`}{r.drawnArea !== null ? `, dessiné ${String(r.drawnArea).replace(".", ",")} m²` : ""})
                   {!readOnly && <button type="button" className="lien" disabled={lier.isPending} onClick={() => lier.mutate({ spaceId: r.space.id, retirer: true })}>Délier</button>}
                 </li>
               ))}
@@ -1583,7 +1583,7 @@ function TableauProprietes({ sel, readOnly, onCommandes }: { sel: OccurrenceQuel
     }
     if (!commandes.length) return;
     setErreur(null);
-    onCommandes(commandes, `Propriétés en tableau (${commandes.length} cellule(s))`);
+    onCommandes(commandes, `Propriétés en tableau (${accord(commandes.length, "cellule")})`);
     setBrouillon({});
   };
   return (
@@ -1627,7 +1627,7 @@ function TableauProprietes({ sel, readOnly, onCommandes }: { sel: OccurrenceQuel
           <button type="submit" disabled={!nouvelle.trim()}>Ajouter la colonne</button>
         </form>
       )}
-      {!readOnly && <button type="button" disabled={!modifiees.length} onClick={enregistrer} data-tableau-enregistrer>Enregistrer {modifiees.length} modification(s)</button>}
+      {!readOnly && <button type="button" disabled={!modifiees.length} onClick={enregistrer} data-tableau-enregistrer>Enregistrer {accord(modifiees.length, "modification")}</button>}
       {erreur && <p className="ver-erreur" role="alert">{erreur}</p>}
     </details>
   );
@@ -1683,7 +1683,7 @@ function TangentesCourbe({ o, onCommandes }: { o: Occurrence<"esquisse">; onComm
   const l = nombreSaisi(longueur);
   return (
     <details className="inspecteur-historique" data-tangentes>
-      <summary>Tangentes ({actuelles.filter(Boolean).length} imposée(s))</summary>
+      <summary>Tangentes ({accord(actuelles.filter(Boolean).length, "imposée")})</summary>
       <div className="nav-formulaire-altimetrie">
         <label>Point
           <select value={i} onChange={(e) => setI(Number(e.target.value))} data-tangente-point>

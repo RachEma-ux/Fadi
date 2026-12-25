@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { ContenuDessin } from "@parcours/sandbox-planche-model";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { dateHeureServeur } from "./informations-planche";
 import type { EtatServeur } from "./synchro-serveur";
@@ -40,7 +41,7 @@ function LigneVersion({ cle, titre, version }: { cle: string; titre: string; ver
   );
 }
 
-export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, echec, onDeux, onMienne, onServeur }: {
+export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, echec, onRelire, onDeux, onMienne, onServeur }: {
   nom: string;
   conflit: Conflit & { readonly serveur: NonNullable<Conflit["serveur"]> };
   ici: VersionConflit;
@@ -48,6 +49,8 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
   occupe: boolean;
   /** Motif d'un choix qui n'a rien changé : version du serveur non lue, ou mise de côté impossible. */
   echec: "lecture" | "cote" | null;
+  /** Dessin d'ici non relu (`ici.contenu` « illisible ») : seule cette relecture est proposée. */
+  onRelire(): void;
   onDeux(): void;
   onMienne(): void;
   onServeur(): void;
@@ -55,6 +58,25 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
   // Le titre prend le clavier : le dialogue s'ouvre en haut, même quand il défile (téléphone).
   const titre = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => titre.current?.focus(), []);
+  // Tab et Maj+Tab restent dans le dialogue ; un appui à côté a pu rendre le clavier à la page, Tab l'y ramène.
+  useEffect(() => {
+    const boite = titre.current?.closest<HTMLElement>("[role=alertdialog]");
+    const page = boite?.ownerDocument;
+    if (!boite || !page) return;
+    const tabuler = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const boutons = [...boite.querySelectorAll<HTMLButtonElement>("button:not([disabled])")];
+      const i = boutons.indexOf(page.activeElement as HTMLButtonElement);
+      e.preventDefault();
+      e.stopPropagation();
+      (boutons[i < 0 ? (e.shiftKey ? boutons.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + boutons.length) % boutons.length] ?? titre.current)?.focus();
+    };
+    page.addEventListener("keydown", tabuler, true);
+    return () => page.removeEventListener("keydown", tabuler, true);
+  }, []);
+  const illisible = ici.contenu === "illisible";
+  // Un dessin vide n'a rien à garder à part : aucune copie vide n'est proposée.
+  const copiable = !(typeof ici.contenu === "object" && ici.contenu?.vide);
   const choix = (cle: "deux" | "mienne" | "serveur", principal: boolean, effet: string, onClick: () => void) => (
     <button type="button" className={principal ? "button-primary" : "button-secondary"} disabled={occupe} onClick={onClick} data-planche-serveur-choix={cle}>
       <b>{t(`planche.serveur.conflit.${cle}`)}</b>
@@ -71,32 +93,43 @@ export function DialogueConflitServeur({ nom, conflit, ici, serveur, occupe, ech
             <LigneVersion cle="ici" titre={t("planche.serveur.conflit.ici")} version={ici} />
             <LigneVersion cle="serveur" titre={t("planche.serveur.conflit.la-bas")} version={serveur} />
           </dl>
-          <p className="planche-serveur-doux" data-planche-serveur-assurance>{t("planche.serveur.conflit.assurance")}</p>
+          {!illisible && <p className="planche-serveur-doux" data-planche-serveur-assurance>{t("planche.serveur.conflit.assurance")}</p>}
         </div>
-        {echec && <p role="alert" data-planche-serveur-echec={echec}>{t(echec === "cote" ? "planche.serveur.conflit.echec-cote" : "planche.serveur.conflit.echec")}</p>}
-        <div className="planche-serveur-choix">
-          {choix("deux", true, t("planche.serveur.conflit.deux.effet", { copie: nomCopieNavigateur(nom) }), onDeux)}
-          {choix("mienne", false, t("planche.serveur.conflit.mienne.effet", { version: String(conflit.serveur.version + 1) }), onMienne)}
-          {choix("serveur", false, t("planche.serveur.conflit.serveur.effet"), onServeur)}
-        </div>
+        {illisible && <p role="alert" data-planche-serveur-illisible>{t("planche.serveur.conflit.illisible")}</p>}
+        {!illisible && echec && <p role="alert" data-planche-serveur-echec={echec}>{t(echec === "cote" ? "planche.serveur.conflit.echec-cote" : "planche.serveur.conflit.echec")}</p>}
+        {illisible ? (
+          <div className="planche-serveur-choix">
+            <button type="button" className="button-primary" onClick={onRelire} data-planche-serveur-relire>{t("planche.serveur.conflit.relire")}</button>
+          </div>
+        ) : (
+          <div className="planche-serveur-choix">
+            {copiable && choix("deux", true, t("planche.serveur.conflit.deux.effet", { copie: nomCopieNavigateur(nom) }), onDeux)}
+            {choix("mienne", false, t("planche.serveur.conflit.mienne.effet", { version: String(conflit.serveur.version + 1) }), onMienne)}
+            {choix("serveur", !copiable, t("planche.serveur.conflit.serveur.effet"), onServeur)}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
+/** Mo à deux décimales, arrondi au-dessus : un dessin à peine trop lourd ne s'affiche pas au poids de la limite. */
+const poidsEnMo = (octets: number): string => (Math.ceil((octets / (1024 * 1024)) * 100) / 100).toLocaleString(NOMBRES, { maximumFractionDigits: 2 });
+
 export function BandeauRefusServeur({ refus }: { refus: Refus }) {
   const [details, setDetails] = useState(false);
   const op = refus.operation;
-  const texte = op ? t(`planche.serveur.refus.${op.motif}`, { operation: op.nom }) : t("planche.serveur.refus.champ", { champ: refus.champ ?? "modele" });
+  const poids = refus.poids ? { taille: poidsEnMo(refus.poids.octets), limite: poidsEnMo(refus.poids.limite) } : null;
+  const texte = poids ? t("planche.serveur.refus.taille", poids) : op ? t(`planche.serveur.refus.${op.motif}`, { operation: op.nom }) : t("planche.serveur.refus.champ", { champ: refus.champ ?? "modele" });
   return (
-    <div className="planche-sauvegarde-erreur planche-serveur-refus" role="alert" data-planche-serveur-refus={op?.motif ?? "champ"}>
+    <div className="planche-sauvegarde-erreur planche-serveur-refus" role="alert" data-planche-serveur-refus={poids ? "taille" : op?.motif ?? "champ"}>
       <p>
         <span>{texte}</span>
         <button type="button" aria-expanded={details} onClick={() => setDetails((d) => !d)} data-planche-serveur-details>{t("planche.serveur.refus.details")}</button>
       </p>
       {details && (
         <p className="planche-serveur-doux" data-planche-serveur-detail>
-          {op ? t("planche.serveur.refus.detail.operation", { extension: op.extension, operation: op.nom }) : t("planche.serveur.refus.detail.champ", { champ: refus.champ ?? "modele" })} {t("planche.serveur.refus.detail.regle")}
+          {poids ? t("planche.serveur.refus.detail.taille") : <>{op ? t("planche.serveur.refus.detail.operation", { extension: op.extension, operation: op.nom }) : t("planche.serveur.refus.detail.champ", { champ: refus.champ ?? "modele" })} {t("planche.serveur.refus.detail.regle")}</>}
         </p>
       )}
     </div>

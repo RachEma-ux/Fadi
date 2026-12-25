@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useBrouillon } from "./brouillons";
 import {
   CATEGORIES_POSTE, FORMAT_ETUDE_ECONOMIQUE, comparerScenarios, controlerSensibilite, evaluerSensibilite, type CategoriePoste,
   type EtudeEconomique, type LignePoste, type PosteEconomique, type ScenarioEconomique, type Sensibilite, type SourceEconomique,
@@ -12,6 +13,10 @@ import { ligneAffichee } from "./estimation";
 import { MESSAGES_COMPARER as M, MESSAGES_ESTIMATION as ME, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 import { requalifierScenarios, useIndisponibles } from "./requalification";
 import { gabarit } from "./gabarit";
+import { SectionPliee } from "../../analyse-sites/SectionPliee";
+import { resumeComparerScenarios, resumeEcartsPostes, resumeSensibilite } from "./resumes-sections";
+import { useChampRefuse, useSection } from "./sections-etude";
+import type { ChampErreur } from "./champ-erreur";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 const format = (n: number) => NOMBRE.format(n);
@@ -46,13 +51,26 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
   const [saisie, setSaisie] = useState<SaisiePlage>(() => saisieDePlage(initiale && stockee(initiale.cle)));
   const cible = valeurs.find((v) => v.cle === cle) ?? valeurs[0];
   const noms = new Map(document.scenarios.map((s) => [s.id, s.nom]));
+  useBrouillon(cible !== undefined && cible.cle === cle && plageDeSaisie(saisie, cible).etat === "incomplete", "comparer", "comparer-sensibilite", "[data-studio-sensibilite]");
+  const section = useSection("comparer-sensibilite");
+  // Plage refusée à l'enregistrement : sa valeur est affichée, même si une autre l'était, pour que le champ pointé soit le sien.
+  const refusee = useChampRefuse("comparer-sensibilite");
+  const [vue, setVue] = useState<ChampErreur | null>(null);
+  if (refusee !== vue) {
+    setVue(refusee);
+    if (refusee?.valeur && refusee.valeur !== cle && valeurs.some((v) => v.cle === refusee.valeur)) {
+      setCle(refusee.valeur);
+      setSaisie(saisieDePlage(stockee(refusee.valeur)));
+    }
+  }
 
   if (!cible) {
     return (
-      <section className="studio-economie-bloc" data-studio-sensibilite data-etat="vide">
-        <h2>{M.sensibilite}</h2>
-        <p>{M.sensIntro}</p>
-        <p>{M.aucuneValeur}</p>
+      <section className="studio-economie-bloc studio-economie-pliable" data-studio-sensibilite data-etat="vide">
+        <SectionPliee titre={M.sensibilite} resume={resumeSensibilite({ valeurs: 0, plages: 0, refus: null, plage: null }, LANGUE).texte} resumeHorsTraduction {...section}>
+          <p>{M.sensIntro}</p>
+          <p>{M.aucuneValeur}</p>
+        </SectionPliee>
       </section>
     );
   }
@@ -78,9 +96,13 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
   const poste = document.scenarios.find((s) => s.id === cible.scenario)?.postes.find((p) => p.id === cible.poste);
   const resultat = evaluation?.ok ? evaluation.resultat : null;
   const T = TEXTES_CHIFFRES_STUDIO06[LANGUE];
+  const rSens = resumeSensibilite({
+    valeurs: valeurs.length, plages: sensibilites.length, refus: motif?.texte ?? null, refuseeServeur: refusee !== null,
+    plage: resultat && resultat.basse !== null && resultat.haute !== null && devise !== null ? [format(resultat.basse), `${format(resultat.haute)} ${devise}`] : null,
+  }, LANGUE);
   return (
-    <section className="studio-economie-bloc" data-studio-sensibilite data-etat={resultat ? "evaluee" : motif ? "refusee" : "vide"}>
-      <h2>{M.sensibilite}</h2>
+    <section className="studio-economie-bloc studio-economie-pliable" data-studio-sensibilite data-etat={resultat ? "evaluee" : motif ? "refusee" : "vide"}>
+      <SectionPliee titre={M.sensibilite} resume={rSens.texte} ton={rSens.bloquant ? "erreur" : undefined} resumeHorsTraduction {...section}>
       <p>{M.sensIntro}</p>
       <div className="studio-economie-champs">
         <label className="studio-economie-large">
@@ -121,6 +143,7 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
           </dd>
         </div>
       </dl>
+      </SectionPliee>
     </section>
   );
 }
@@ -138,11 +161,14 @@ export function ComparaisonEtude({ scenarios, sensibilites, modifier, sources, d
 }) {
   const indisponibles = useIndisponibles();
   const [choix, setChoix] = useState<{ reference: string | null; compare: string | null }>({ reference: null, compare: null });
+  const sectionComparaison = useSection("comparer-scenarios");
+  const sectionPostes = useSection("comparer-postes");
   if (scenarios.length < 2) {
     return (
-      <section className="studio-economie-bloc" data-studio-comparaison data-etat="indisponible">
-        <h2>{M.titre}</h2>
-        <p>{M.unSeul}</p>
+      <section className="studio-economie-bloc studio-economie-pliable" data-studio-comparaison data-etat="indisponible">
+        <SectionPliee titre={M.titre} resume={resumeComparerScenarios(null, LANGUE).texte} resumeHorsTraduction {...sectionComparaison}>
+          <p>{M.unSeul}</p>
+        </SectionPliee>
       </section>
     );
   }
@@ -171,10 +197,16 @@ export function ComparaisonEtude({ scenarios, sensibilites, modifier, sources, d
     </label>
   );
   const valeurs = valeursVariables(scenarios, sensibilites);
+  const montant = (n: number) => `${n > 0 ? "+" : ""}${format(n)} ${devise}`;
+  const rComparaison = resumeComparerScenarios(categories.map((k) => {
+    const e = c.totaux[k];
+    return { categorie: k, ecart: e === null || devise === null ? null : montant(e), nul: e === 0 };
+  }), LANGUE);
+  const rPostes = resumeEcartsPostes(c.postes.length, c.postes.filter((e) => e.ecart === null).map((e) => e.libelle), LANGUE);
   return (
     <>
-      <section className="studio-economie-bloc" data-studio-comparaison data-etat="comparaison">
-        <h2>{M.titre}</h2>
+      <section className="studio-economie-bloc studio-economie-pliable" data-studio-comparaison data-etat="comparaison">
+        <SectionPliee titre={M.titre} resume={rComparaison.texte} resumeHorsTraduction {...sectionComparaison}>
         <p>{M.intro}</p>
         <div className="studio-economie-champs">
           {choixScenario(M.reference, reference, "reference", "data-studio-comparaison-reference")}
@@ -206,9 +238,10 @@ export function ComparaisonEtude({ scenarios, sensibilites, modifier, sources, d
             </tbody>
           </table>
         </div>
+        </SectionPliee>
       </section>
-      <section className="studio-economie-bloc" data-studio-comparaison-postes>
-        <h2>{M.postes}</h2>
+      <section className="studio-economie-bloc studio-economie-pliable" data-studio-comparaison-postes>
+        <SectionPliee titre={M.postes} resume={rPostes.texte} resumeHorsTraduction {...sectionPostes}>
         {c.postes.length === 0 ? <p>{M.aucunEcart}</p> : (
           <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={M.postes}>
             <table className="studio-economie-table">
@@ -238,6 +271,7 @@ export function ComparaisonEtude({ scenarios, sensibilites, modifier, sources, d
             </table>
           </div>
         )}
+        </SectionPliee>
       </section>
       <Sensibilites document={document} valeurs={valeurs} sensibilites={sensibilites} modifier={modifier} devise={devise} />
     </>

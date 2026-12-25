@@ -144,6 +144,11 @@ await page.waitForFunction(() => document.querySelector("[data-planche-natif-rei
 await page.waitForTimeout(800);
 await page.locator("[data-planche-natif-image] .canevas-fermer, [data-planche-panneau='natif-image'] .canevas-fermer").first().evaluate((b) => b.click()).catch(() => {});
 await page.waitForTimeout(300);
+// Une Planche s'ouvre cadrée sur ses ouvrages (ici le cube) : « Cadrer » reprend aussi le plateau et le carré, posés à plat.
+await page.locator("[data-planche-cadrer]").first().click();
+await page.waitForTimeout(300);
+await vue.focus();
+await page.keyboard.press("Space");
 const m1 = await modele();
 const faces = Object.values(m1.racine.faces);
 check("fichier natif d'essai ouvert : 8 faces de la matière texturée", faces.length === 8 && faces.every((f) => f.materiauRecto === matId) && !!m1.annotations.materiaux[matId]?.texture);

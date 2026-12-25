@@ -114,7 +114,7 @@ describe("graphes de génération contrôlée (P2-8, DA-19-03 / 04)", () => {
     const prop = proposerGraphe(g, e, { niveauId: "n1", nx: 3, ny: 2, px: 4, py: 5, hauteur: 2.7 }, "n1");
     expect(prop.statut).toBe("proposee");
     expect(prop.commandes).toHaveLength(6);
-    expect(prop.explication).toMatch(/6 commande\(s\), 3 règle\(s\) tenue\(s\)/);
+    expect(prop.explication).toMatch(/6 commandes, 3 règles tenues\./);
     expect(prop.hypotheses.map((h) => h.texte)).toContain("emprise = 40");
     // L'accord est l'affaire du serveur : ici, la séquence passe par les mêmes réducteurs.
     const apres = lot(e, prop.commandes).etat;
@@ -216,7 +216,7 @@ describe("règles par ontologie (P2-8, DA-19-05)", () => {
     const pbs = Object.values(e.problemes).filter((p) => p.type === "regle");
     expect(pbs).toHaveLength(1);
     expect(pbs[0]!.objetId).toBeNull();
-    expect(pbs[0]!.message).toMatch(/1 objet\(s\) « mur » non évalué\(s\) — variable absente : hauteur/);
+    expect(pbs[0]!.message).toMatch(/1 objet « mur » non évalué — variable absente : hauteur/);
     expect(() => lot(e0, [{ type: "regle.definir", params: { nom: "x", classe: "poutre", expression: "za <= 3", message: "m" } }])).toThrow(/non activée/);
     expect(() => lot(e0, [{ type: "regle.definir", params: { nom: "x", classe: "inconnue", expression: "a <= 3", message: "m" } }])).toThrow(/classe inconnue/);
     const avecFamille = lot(e0, [{ type: "famille.definir", params: { id: "f", nom: "F", parametres: { a: { expression: "1", unite: null } } } }]).etat;
