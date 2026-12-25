@@ -524,9 +524,9 @@ describe("Studio : caractérisation du découpage (sorties identiques à la base
    * `studioResoudreLienBcf`, provenance BCF de LOD-5, et `atelierIfcAncragesBcf`, motifs Q07-b, et `surfaceNetteDalle`, vides mitoyens IP-1b). Tout autre écart reste un échec.
    */
   const AJOUTS_PAQUET = [
-    "SCHEMA_BOITE:object", "SCHEMA_PRISME:object", "SCHEMA_SOLIDE:object", "STUDIO_FRAME_SOLIDES:string", "STUDIO_LIMITES_SOLIDES:object", "UNITES_IFC:object",
-    "aireProfil:function", "altitudesSommets:function", "atelierIfcAncragesBcf:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "cotesSolide:function", "couperStudio:function", "declarerEnPlaceSurLePlan:function", "empriseSolide:function", "etapesEmpreinteDe:function", "etapesImportIfc:function", "etapesLot:function", "objetsEnPenteNonEvalues:function", "profilLocal:function",
-    "repereRelieAuPlan:function", "studioIfcProduitsBcf:function", "studioMaillageSolide:function", "studioMettreAJourDepuisPlanche:function", "studioQuantitesSolides:function",
+    "SCHEMA_BOITE:object", "SCHEMA_PRISME:object", "SCHEMA_SOLIDE:object", "STUDIO_FRAME_SOLIDES:string", "STUDIO_LIMITES_SECTION:object", "STUDIO_LIMITES_SOLIDES:object", "UNITES_IFC:object",
+    "aireProfil:function", "altitudesSommets:function", "atelierIfcAncragesBcf:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "contourSectionStructure:function", "cotesSolide:function", "couperStudio:function", "declarerEnPlaceSurLePlan:function", "empriseSolide:function", "encombrementSection:function", "etapesEmpreinteDe:function", "etapesImportIfc:function", "etapesLot:function", "motifContourSection:function", "motifSectionI:function", "objetsEnPenteNonEvalues:function", "profilLocal:function",
+    "repereRelieAuPlan:function", "schemasEntete:function", "studioIfcProduitsBcf:function", "studioMaillageSolide:function", "studioMettreAJourDepuisPlanche:function", "studioQuantitesSolides:function",
     "studioResoudreLienBcf:function", "studioSolideVers3d:function", "studioVolumeSolide:function", "surfaceNetteDalle:function", "validerSolide:function",
   ];
   const ADDITIFS: Record<string, (a: unknown, e: unknown) => void> = {
