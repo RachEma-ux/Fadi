@@ -1,0 +1,221 @@
+/* Mini-plan de la visite et noms des portes : fond sombre translucide, lisible sur toute vue. */
+.visite-plan.visite-plan,
+.visite-porte.visite-porte {
+  --visite-fond: rgba(44, 44, 44, 0.92);
+  --visite-encre: #fffaf0;
+  --visite-trait: rgba(255, 250, 240, 0.4);
+  --visite-ici: #4cc58d;
+  --visite-choix: #e3a23a;
+  color: var(--visite-encre);
+  box-sizing: border-box;
+}
+.visite-plan.visite-plan {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+.visite-plan.visite-plan button,
+.visite-porte.visite-porte {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--visite-trait);
+  border-radius: 22px;
+  background: var(--visite-fond);
+  color: var(--visite-encre);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.visite-plan.visite-plan button svg.sandbox-picto {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: inherit;
+  stroke: currentColor;
+}
+.visite-plan.visite-plan :is(button, path):focus-visible,
+.visite-porte.visite-porte:focus-visible {
+  outline: 2px solid var(--visite-encre);
+  outline-offset: 2px;
+}
+.visite-plan.visite-plan .visite-plan-rond {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.visite-plan.visite-plan .visite-plan-mini {
+  width: 112px;
+  height: 112px;
+  padding: 0;
+  border-radius: 12px;
+}
+.visite-plan-mini > svg {
+  width: 110px;
+  height: 110px;
+}
+.visite-plan-pieces path,
+.visite-plan-fond {
+  fill: rgba(255, 250, 240, 0.12);
+  fill-rule: evenodd;
+  stroke: rgba(255, 250, 240, 0.7);
+  stroke-width: 1;
+}
+.visite-plan-fond {
+  fill: rgba(255, 250, 240, 0.05);
+  stroke: none;
+}
+.visite-plan-pieces path[role="button"] {
+  cursor: pointer;
+}
+.visite-plan-pieces path[data-ici] {
+  fill: rgba(76, 197, 141, 0.4);
+}
+.visite-plan-pieces path[data-choisie] {
+  fill: rgba(227, 162, 58, 0.45);
+  stroke: var(--visite-choix);
+  stroke-width: 2.5;
+}
+.visite-plan-porte {
+  fill: var(--visite-encre);
+}
+.visite-plan :is(.visite-plan-porte, .visite-plan-escalier, .visite-plan-visiteur, text) {
+  pointer-events: none;
+}
+.visite-plan.visite-plan .visite-plan-escalier svg.sandbox-picto {
+  color: var(--visite-encre);
+}
+.visite-plan-visiteur circle {
+  fill: rgba(76, 197, 141, 0.25);
+}
+.visite-plan-visiteur path {
+  fill: var(--visite-ici);
+  stroke: var(--forest-800, #11302a);
+}
+.visite-plan text {
+  fill: var(--visite-encre);
+  stroke: #2c2c2c;
+  stroke-width: 3px;
+  paint-order: stroke;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-anchor: middle;
+}
+.visite-plan.visite-plan[data-visite-plan="ouvert"] {
+  inset-block: 16px;
+  inset-inline-end: 16px;
+  width: min(440px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--visite-trait);
+  border-radius: 12px;
+  background: var(--visite-fond);
+}
+.visite-plan[data-visite-plan="ouvert"] > svg {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+}
+.visite-plan header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.visite-plan.visite-plan h3,
+.visite-plan.visite-plan p {
+  margin: 0;
+  color: inherit;
+}
+.visite-plan.visite-plan h3 {
+  font-size: 17px;
+}
+.visite-plan-etages {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 3px;
+}
+.visite-plan-etages button {
+  flex: none;
+}
+.visite-plan.visite-plan button[aria-pressed="true"],
+.visite-plan.visite-plan footer button:first-of-type {
+  border-color: var(--visite-ici);
+  background: var(--visite-ici);
+  color: var(--forest-800, #11302a);
+}
+.visite-plan footer {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--visite-trait);
+}
+.visite-plan footer span {
+  display: block;
+  font-size: 13px;
+}
+.visite-porte.visite-porte {
+  position: absolute;
+  z-index: 2;
+  max-width: calc(100% - 16px);
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+.visite-porte > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.visite-porte > i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 3px solid var(--visite-encre);
+  border-radius: 50%;
+  background: var(--visite-ici);
+}
+@media (max-width: 760px) {
+  .visite-plan.visite-plan[data-visite-plan="ouvert"] {
+    inset: 0;
+    width: auto;
+    border: 0;
+    border-radius: 0;
+    background: #2c2c2c;
+  }
+}
+/* Téléphone couché : le plan à gauche sur toute la hauteur, le choix à droite. */
+@media (max-height: 520px) {
+  .visite-plan.visite-plan[data-visite-plan="ouvert"] {
+    inset: 0;
+    width: auto;
+    display: grid;
+    grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    justify-items: stretch;
+    border: 0;
+    border-radius: 0;
+    background: #2c2c2c;
+  }
+  .visite-plan[data-visite-plan="ouvert"] > svg {
+    grid-area: 1 / 1 / -1 / 2;
+    height: 100%;
+  }
+  .visite-plan[data-visite-plan="ouvert"] > :is(header, .visite-plan-etages, footer) {
+    grid-column: 2;
+  }
+  .visite-plan[data-visite-plan="ouvert"] > footer {
+    align-content: start;
+    overflow-y: auto;
+  }
+}
