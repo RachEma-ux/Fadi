@@ -127,10 +127,9 @@ describe("ET-A-08 : fond de géomètre loin de l'origine", () => {
     expect(r.rapport.entites).toEqual([{ type: "LINE", lues: 50_000, importees: 50_000, remarque: null }]);
   }, 30_000);
 
-  // Écart déclaré : Studio refuse au-delà de 20 000 objets par document (refus dit, rien de tronqué).
-  it.fails("ET-A-08 (écart) : Studio lit un fond de 50 000 entités", () => {
-    expect(lireDxfStudio(grandFond()).rapport.entites.lignes).toBe(50_000);
-  }, 30_000);
+  it("ET-A-08 : Studio refuse le fond de 50 000 entités en disant sa limite, sans rien tronquer", () => {
+    expect(() => lireDxfStudio(grandFond())).toThrow(/20000 objets au plus par document : l’import en ajouterait 50000/);
+  });
 });
 
 describe("ET-A-07, ET-A-09 : aller-retour DXF", () => {

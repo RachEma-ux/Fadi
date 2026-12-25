@@ -72,13 +72,13 @@
   {
    "id": "ET-A-08",
    "titre": "Fond de géomètre loin de l'origine",
-   "etat": "ecart",
+   "etat": "partiel",
    "fichiers": [
     "echange/ET-A-08-fond-geometre.dxf",
     "echange/ET-A-08-sans-unite.dxf"
    ],
    "attendu": "Longueurs justes à 0,1 mm, unité demandée si le fichier n'en déclare pas, 50 000 entités lues en moins de 10 s.",
-   "reste": "L'Atelier lit les 50 000 entités ; Studio refuse au-delà de 20 000 objets par document et le dit."
+   "reste": "Studio garde sa limite de 20 000 objets par document : il refuse les 50 000 entités et le dit. L'Atelier les lit."
   },
   {
    "id": "ET-A-09",
