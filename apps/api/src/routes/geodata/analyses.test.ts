@@ -9,7 +9,7 @@ vi.mock("../../lib/geodata/acces.js", async (original) => ({
   transaction: async (f: (c: unknown) => unknown) => f({ query: db.query }),
 }));
 import { compresser } from "../../lib/geodata/raster.js";
-import { analysesRouter } from "./analyses.js";
+import { analysesRouter, resultatBarometre } from "./analyses.js";
 const app = express();
 app.use(express.json(), (req, _res, next) => { req.user = { id: "test" } as NonNullable<typeof req.user>; next(); }, analysesRouter);
 const sha = "a".repeat(64);
@@ -115,4 +115,28 @@ it("G16 : sans édition unique, tout est « non évalué » et la mention reste 
   await request(app).get("/analyses/environnement?lon=x&lat=1").expect(400);
   await request(app).get("/analyses/environnement?lon=&lat=1").expect(400);
   await request(app).get("/analyses/environnement?lat=1").expect(400);
+});
+
+it("G24 : sans édition qualifiée, le baromètre est « non évalué » ; les autres sources gardent statut et prochaine action", async () => {
+  db.query.mockResolvedValueOnce({ rows: [] }) // édition
+    .mockResolvedValueOnce({ rows: [] }) // lecture du baromètre
+    .mockResolvedValueOnce({ rows: [{ cle: "dgi-referentiel", produit: "referentiel-fiscal", statut: "bloquee", motif: "Droits non établis", prochaine_action: "Demander la licence" },
+      { cle: "indice", produit: "indice", statut: "candidate", motif: null, prochaine_action: null }] });
+  const r = (await request(app).get("/analyses/barometre").expect(200)).body;
+  expect(r).toMatchObject({ analyse: "barometre", mention: null, methode: null, portee: null });
+  expect(r.rubriques).toEqual([
+    { id: "barometre", etat: "non évalué", valeur: null, unite: null, motif: "Aucune édition publiée, qualifiée et en cours de revue.", manques: [], sources: [] },
+    { id: "source:dgi-referentiel", etat: "non évalué", valeur: null, unite: null, motif: "Droits non établis", manques: ["Demander la licence"], sources: [] },
+    { id: "source:indice", etat: "non évalué", valeur: null, unite: null, motif: "Statut du registre : candidate", manques: [], sources: [] },
+  ]);
+  expect(db.query.mock.calls[1]?.[1]).toEqual(["feenway-barometre", ""]);
+});
+
+it("G24 : une édition qualifiée est citée avec licence et attribution lues, sans prix inventé", () => {
+  const b = { etat: "qualifie", nature: "prix affichés", produit: "agregat-publie", source: "feenway-barometre", version: "vb", empreinte: sha,
+    empreinteAnnexe: sha, attribution: "Attribution lue", licence: "Licence lue", revueAvant: "2027-01-01", lignes: [{}, {}] } as unknown as Parameters<typeof resultatBarometre>[0];
+  const r = resultatBarometre(b, []);
+  expect(r.methode).toEqual({ id: "g24.lecture-barometre", version: "1" });
+  expect(r.rubriques).toEqual([{ id: "barometre", etat: "évalué", valeur: 2, unite: "lignes publiées", motif: null, manques: [],
+    sources: [{ version: "vb", empreinte: sha, periode: null, licence: "Licence lue", attribution: "Attribution lue" }] }]);
 });

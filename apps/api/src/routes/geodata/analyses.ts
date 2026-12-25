@@ -12,6 +12,7 @@ import {
 } from "@parcours/geodata-model";
 import { espacePersonnel, introuvable, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { blocagesClimat, CLE_PLUIE } from "../../lib/geodata/climat.js";
+import { blocagesEconomiques, lireBarometre } from "../../lib/geodata/prix/barometre.js";
 import { bilanEnvironnement } from "../../lib/geodata/environnement.js";
 import { blocagesMobilite } from "../../lib/geodata/mobilite.js";
 import { bilanVentG12 } from "../../lib/geodata/vent.js";
@@ -198,4 +199,45 @@ analysesRouter.get("/analyses/environnement", async (req, res) => {
   const { lon, lat } = saisie.data;
   res.json(await transaction(async (c) => resultatEnvironnement(
     await bilanEnvironnement(c, (await editionUnique(c, CLE_OCCUPATION_SOL)) ?? "", lon, lat)), "lecture-coherente"));
+});
+
+// ——— G24 baromètre des prix affichés et blocages économiques ———
+
+const CLE_BAROMETRE = "feenway-barometre";
+/** Refus de verifierBarometre / lireBarometre, repris en clair : aucun chiffre n'est montré sans édition qualifiée. */
+const MOTIF_BAROMETRE: Record<string, string> = {
+  "source": "Source du baromètre absente ou inactive au registre des prix.",
+  "droits": "Droits de la version ou du registre non autorisés pour cet usage.",
+  "edition": "Fiche ou annexe de l'édition non concordante avec l'archive.",
+  "annexe": "Annexe des prix publiés illisible ou vide.",
+  "ecart-archive": "Les agrégats en base diffèrent de l'annexe archivée.",
+  "archive-invalide": "Archive de l'édition illisible.",
+  "version-indisponible": "Aucune édition publiée, qualifiée et en cours de revue.",
+};
+
+type Barometre = Awaited<ReturnType<typeof lireBarometre>>;
+type BlocageEconomique = Awaited<ReturnType<typeof blocagesEconomiques>>[number];
+
+/** G24 : lecture interne d'un agrégat publié (prix affichés dans des annonces, jamais des prix de transaction) ; les
+ * autres sources économiques gardent leur statut et leur prochaine action, telles qu'au registre. */
+export function resultatBarometre(b: Barometre, autres: readonly BlocageEconomique[]): ResultatAnalyse {
+  const lu = b.etat === "qualifie"
+    ? rubrique("barometre", b.lignes.length, "lignes publiées", [{ version: b.version, empreinte: b.empreinte, periode: null,
+      licence: b.licence, attribution: b.attribution }], MOTIF_BAROMETRE["annexe"]!)
+    : nonEvalue("barometre", MOTIF_BAROMETRE[b.motif] ?? b.motif);
+  return resultat("barometre", b.etat === "qualifie" ? { id: "g24.lecture-barometre", version: "1" } : null, null, [
+    lu, ...autres.map(a => nonEvalue(`source:${a.cle}`, a.motif ?? `Statut du registre : ${a.statut}`,
+      a.prochaine_action ? [a.prochaine_action] : [])),
+  ]);
+}
+
+analysesRouter.get("/analyses/barometre", async (_req, res) => {
+  res.json(await transaction(async (c) => {
+    const { rows } = await c.query<{ id: string }>(`
+      SELECT v.id FROM geodata_prix_sources p JOIN geodata_sources s ON s.cle = p.fiche_geodata AND s.espace_id IS NULL
+      JOIN geodata_versions v ON v.source_id = s.id AND v.espace_id IS NULL
+      WHERE p.cle = $1 AND v.etat = 'publiee' AND v.qualification = 'qualifiee' AND NOT v.synthetique LIMIT 2`, [CLE_BAROMETRE]);
+    const version = rows.length === 1 ? rows[0]!.id : "";
+    return resultatBarometre(await lireBarometre(c, version, "consultation"), await blocagesEconomiques(c));
+  }, "lecture-coherente"));
 });
