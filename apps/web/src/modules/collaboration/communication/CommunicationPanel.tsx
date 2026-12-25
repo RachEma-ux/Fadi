@@ -379,14 +379,16 @@ function Redaction({ projectId, conversation: c, membres }: { projectId: string;
     let nombre = photos.length;
     for (const f of Array.from(fichiers ?? [])) {
       if (nombre >= 6) { setPhotoErreur("Six photos au plus par message."); break; }
+      const id = nouvelIdRequete();
       try {
         const r = await compresserPhoto(f);
-        const id = nouvelIdRequete();
         await localStore.comPhotoEcrire({ id, userId: user?.id ?? "", projectId, conversationId: c.id, blob: r.blob, mime: "image/jpeg", width: r.width, height: r.height, createdAt: new Date().toISOString() });
         nombre += 1;
         setPhotos((x) => [...x, { id, url: URL.createObjectURL(r.blob), width: r.width, height: r.height }]);
       } catch (e) {
         setPhotoErreur(e instanceof Error && e.message.includes("2 Mo") ? "Photo trop lourde, même compressée : elle ne tient pas dans 2 Mo." : e instanceof LocalPersistenceError ? e.message : "Cette photo n’a pas pu être préparée ni enregistrée sur cet appareil.");
+        // Une photo refusée n'est jamais réessayée : elle ne retient plus l'explication de place.
+        void localStore.comPhotoSupprimer([id]);
       }
     }
     if (choisirPhoto.current) choisirPhoto.current.value = "";

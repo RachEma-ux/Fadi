@@ -97,6 +97,13 @@ describe("place du navigateur : ordre des écritures (CPT-136)", () => {
     expect(placePleineStore.get()).toBeNull();
   });
 
+  it("une photo refusée puis abandonnée ne retient plus l'explication de place", async () => {
+    await expect(localStore.comPhotoEcrire({ id: "ph", userId: "u", blob: { size: 5000 } } as any)).rejects.toThrow(/pleine/);
+    expect(placePleineStore.get()).toMatch(/pleine/);
+    await localStore.comPhotoSupprimer(["ph"]);
+    expect(placePleineStore.get()).toBeNull();
+  });
+
   it("un refus d'une autre nature n'est pas expliqué par la place", async () => {
     await expect(localStore.setValueChecked("k", grand("", 5000))).rejects.toThrow(/pleine/);
     dq.panne = true;
