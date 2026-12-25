@@ -29,6 +29,8 @@ import "./diagramme-etude.css";
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
   /** GDE-L12d : révision publiée ouverte dès le montage (adresse directe), relue avec les droits du lecteur. */
   revisionInitiale?: { id: string; revision: number } | undefined;
+  /** R1-064 : la fermeture consomme la révision de l'adresse ; la page le retient (le composant peut être démonté). */
+  onConsommer?: (() => void) | undefined;
   /** GDE-L12d r1 : retour à la page d'origine, sous le titre du dialogue (diagramme ouvert depuis son adresse). */
   chargerAxonometrie?: ((id: string, revision: number, signal: AbortSignal) => Promise<LectureAxonometrieRecue>) | undefined;
   retour?: { libelle: string; cle: string; revenir(): void } | undefined };
@@ -38,14 +40,15 @@ import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour }: Props) {
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour, onConsommer }: Props) {
   const [ouvert, ouvrir] = useState(!!revisionInitiale);
   // GDE-L12d : une révision d'adresse reçue après le montage ouvre aussi le dialogue (une fois par révision).
   useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
-  // R1-064 : la révision de l'adresse ne s'ouvre qu'une fois ; refermé puis rouvert, le dialogue part à neuf.
+  // R1-064 : la révision de l'adresse ne s'ouvre qu'une fois ; refermé puis rouvert, le dialogue part à neuf. La
+  // consommation est retenue par la page (`revisionAdresseAOuvrir`) : changer de volet puis revenir ne rouvre rien.
   const cleInitiale = revisionInitiale ? `${revisionInitiale.id}~${revisionInitiale.revision}` : null;
-  const consommee = useRef<string | null>(null);
-  const initiale = revisionInitiale && consommee.current !== cleInitiale ? revisionInitiale : undefined;
+  const [consommeeIci, consommer] = useState<string | null>(null);
+  const initiale = revisionInitiale && consommeeIci !== cleInitiale ? revisionInitiale : undefined;
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
   // L'éditeur est recréé quand la zone ou les sources changent : le récit passe de l'un à l'autre.
@@ -57,7 +60,7 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser} recitGarde={recitGarde}
       zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={initiale} retour={retour}
-      fermer={() => {consommee.current = cleInitiale;memoriser(undefined);recitGarde.current=undefined;ouvrir(false);}} />, document.body)}
+      fermer={() => {if (revisionInitiale) { consommer(cleInitiale); onConsommer?.(); }memoriser(undefined);recitGarde.current=undefined;ouvrir(false);}} />, document.body)}
   </>;
 }
 

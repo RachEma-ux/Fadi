@@ -109,6 +109,18 @@ try {
     await a.page.keyboard.press("Escape");
     await dialogue(a.page).waitFor({ state: "hidden" });
     await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
+    // R1-064 (relecture P2-1) : autre volet, puis retour dans Études : le volet est remonté, le dialogue ne se rouvre pas.
+    const voletParMenu = async (v) => {
+      await toucher(a.page.locator("[data-gd-menu]"));
+      if (!(await a.page.locator(`[data-gd-volet="${v}"]`).isVisible())) await toucher(a.page.locator("[data-gd-menu-cartes]"));
+      await toucher(a.page.locator(`[data-gd-volet="${v}"]`));
+    };
+    await voletParMenu("import");
+    await a.page.locator("[data-gd-volet-ouvert='import']").waitFor();
+    await voletParMenu("etudes");
+    await a.page.locator("[data-gd-volet-ouvert='etudes']").waitFor();
+    await a.page.waitForTimeout(800);
+    assert.equal(await dialogue(a.page).isVisible(), false, "R1-064 : le dialogue ne se rouvre pas au retour dans Études");
 
     // 2. Arrivée depuis l'étude : navigation interne avec l'état que pose le lien (react-router le range dans
     //    history.state.usr ; le lien réel est vérifié par studio-gde.mjs). Page rechargée : diagramme et état gardés ;

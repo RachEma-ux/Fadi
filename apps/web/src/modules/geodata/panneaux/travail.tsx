@@ -10,7 +10,7 @@ import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type C
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { DiagrammeEtude } from "./DiagrammeEtude";
-import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
+import { MESSAGES_DIAGRAMME_ADRESSE as MA, cleDiagrammeAdresse, revenirDiagrammeAdresse, revisionAdresseAOuvrir, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
@@ -180,6 +180,8 @@ export function Etudes(p: {
   diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean;
   /** R1-060 : lecture des zones en échec, et la relance. */
   zonesEchec?: boolean; onRelireZones?(): void;
+  /** R1-064 : adresse de diagramme déjà ouverte puis fermée (retenue par la page), et la notation. */
+  diagrammeConsomme?: string | null; onDiagrammeConsomme?(cle: string): void;
 }) {
   // GDE-L12d r1 : zone, puis diagramme relu par sa route avant tout dialogue (absent ou hors droits : même avis).
   const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues, undefined, !!p.zonesEchec);
@@ -250,9 +252,14 @@ export function Etudes(p: {
         </form>
       </details>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
-      {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} onReessayer={p.onRelireZones} />}
+      {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} />}
       <h3>Zones et annotations</h3>
-      {p.zones.length === 0 && <p className="gd-etat">Aucune zone ni annotation.</p>}
+      {/* R1-060 : liste non lue, l'échec est dit ici avec « Réessayer » ; « Aucune zone » seulement pour une liste lue. */}
+      {!p.zonesLues && p.zonesEchec && <div className="gd-actions" data-gd-zones-echec>
+        <p role="alert" className="gd-alerte"><IconeTabler nom="alert-triangle" /> La liste des zones n'a pas pu être lue.</p>
+        {p.onRelireZones && <button type="button" onClick={p.onRelireZones} data-gd-relire-zones><IconeTabler nom="rotate-clockwise" /> {MA.reessayer}</button>}
+      </div>}
+      {p.zonesLues !== false && p.zones.length === 0 && <p className="gd-etat">Aucune zone ni annotation.</p>}
       <ul className="gd-liste">
         {p.zones.map((z) => (
           <li key={z.id} className="gd-carte-couche" data-gd-zone={z.id}>
@@ -262,8 +269,8 @@ export function Etudes(p: {
             {z.nature === "zone" && <>
               <PlanZone zone={z} />
               <DiagrammeEtude zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
-                revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
-                  ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
+                revisionInitiale={revisionAdresseAOuvrir(p.diagrammeAdresse ?? null, situation ?? null, z.id, p.diagrammeConsomme ?? null)}
+                onConsommer={p.diagrammeAdresse ? () => p.onDiagrammeConsomme?.(cleDiagrammeAdresse(p.diagrammeAdresse!)) : undefined}
                 retour={p.diagrammeAdresse?.retour && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                   ? retourDe(p.diagrammeAdresse) : undefined} />
             </>}
@@ -298,14 +305,12 @@ const retourDe = (d: DiagrammeOuvert) => ({ libelle: d.retour === "portfolio" ? 
   revenir: () => revenirDiagrammeAdresse(d.retour) });
 
 /** GDE-L12d : état du diagramme de l'adresse, et retour à la page d'origine (étude ou Portfolio). */
-function DiagrammeAdresseAvis({ d, s, onReessayer }: { d: DiagrammeOuvert; s: SituationDiagrammeAdresse; onReessayer?: () => void }) {
+/** Avis du diagramme de l'adresse ; l'échec de la liste des zones et sa relance sont dits sous « Zones et annotations ». */
+function DiagrammeAdresseAvis({ d, s }: { d: DiagrammeOuvert; s: SituationDiagrammeAdresse }) {
   const r = retourDe(d);
   return <div className="gd-diagramme-adresse" data-gd-diagramme-adresse={s.etat === "indisponible" ? s.motif : s.etat}>
     {(s.etat === "lecture" || s.etat === "verifier") && <p role="status">{MA.lecture}</p>}
     {s.etat === "indisponible" && <p role="alert" className="gd-alerte"><IconeTabler nom="alert-triangle" /> {MA[s.motif]}</p>}
-    {s.etat === "indisponible" && s.motif === "zones" && onReessayer && <button type="button" onClick={onReessayer} data-gd-relire-zones>
-      <IconeTabler nom="rotate-clockwise" /> {MA.reessayer}
-    </button>}
     {d.retour && <button type="button" onClick={r.revenir} data-gd-retour={d.retour}>
       <IconeTabler nom="arrow-left" /> {r.libelle}
     </button>}

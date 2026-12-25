@@ -57,6 +57,19 @@ export function situerDiagrammeAdresse(d: DiagrammeOuvert, zones: readonly ZoneR
   return lecture === "ok" ? { etat: "ouvrir", zone } : { etat: "verifier", zone };
 }
 
+/** R1-064 : clé d'une adresse de diagramme (identifiant et révision). */
+export const cleDiagrammeAdresse = (d: Pick<DiagrammeOuvert, "id" | "revision">): string => `${d.id}~${d.revision}`;
+
+/**
+ * R1-064 : révision de l'adresse à ouvrir pour la zone `zoneId`, tant que la page ne l'a pas notée consommée (dialogue
+ * fermé). La consommation vit dans la page : un panneau démonté puis remonté (changement de volet) ne rouvre rien.
+ */
+export function revisionAdresseAOuvrir(d: DiagrammeOuvert | null, s: SituationDiagrammeAdresse | null, zoneId: string,
+  consommee: string | null): { id: string; revision: number } | undefined {
+  if (!d || s?.etat !== "ouvrir" || d.zoneId !== zoneId || consommee === cleDiagrammeAdresse(d)) return undefined;
+  return { id: d.id, revision: d.revision };
+}
+
 /** Statuts de refus de la route d'un diagramme : absent, archivé ou hors des droits du lecteur. */
 const REFUS = new Set([401, 403, 404, 410]);
 
