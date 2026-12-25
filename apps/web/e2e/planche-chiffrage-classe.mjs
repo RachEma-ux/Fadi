@@ -146,6 +146,8 @@ try {
   assert.equal(await portee.inputValue(), "metre-classe");
   controle = 1;
   assert.equal(await groupes.getByRole("checkbox").count(), 1);
+  // Le poste sans case dit pourquoi il ne se choisit pas seul.
+  assert.equal(await groupes.last().locator("[data-chiffrage-suit-classement]").count(), 1);
   await groupes.getByRole("checkbox").check();
   await panneau.getByRole("button", { name: langue === "en" ? "Calculate preview" : "Calculer un aperçu", exact: true }).click();
   const apercu = panneau.locator("[data-chiffrage-apercu]");
@@ -198,7 +200,11 @@ try {
   const partage = panneau.locator("[data-chiffrage-partage='4']");
   await partage.waitFor();
   assert.equal(publication, 1); assert.equal(await apercu.count(), 0);
-  await partage.evaluate(e => { e.open = true; });
+  for (const pli of [panneau.locator("[data-section-pliable='partages']"), partage.locator("details")]) {
+    if (!(await pli.evaluate(e => e.open))) await pli.locator("summary").first().click();
+  }
+  assert.match(await partage.locator("summary").textContent(), langue === "en" ? /138\.00\s*CHF, 1 of 2 items evaluated/ : /138,00\s*CHF, 1 poste évalué sur 2/);
+  assert.ok((await partage.textContent()).includes(langue === "en" ? "Quantity: Not evaluated" : "Quantité : Non évaluée"));
   await partage.screenshot({ path: resolve(OUT, `${langue}-${largeur}-partage.png`) });
   assert.deepEqual(await partage.locator('strong > span[translate="no"]').allTextContents(), [libelle]);
   await partage.getByRole("button", { name: langue === "en" ? "Remove from project" : "Retirer du projet", exact: true }).click();
