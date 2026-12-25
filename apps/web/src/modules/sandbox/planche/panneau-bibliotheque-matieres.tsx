@@ -51,7 +51,7 @@ export function PanneauBibliothequeMatieres({ etat, modele, lecture, onAjouter }
             </button>
             {categories.map((c) => (
               <button key={c.nom} type="button" aria-pressed={categorie === c.nom} onClick={() => setCategorie(c.nom)} data-planche-matieres-categorie={c.nom}>
-                {c.nom} ({c.n})
+                <span translate="no">{c.nom}</span> ({c.n})
               </button>
             ))}
           </div>
@@ -64,8 +64,8 @@ export function PanneauBibliothequeMatieres({ etat, modele, lecture, onAjouter }
                   aria-hidden="true"
                   {...(x.texture ? { "data-planche-matieres-vignette-texture": x.texture.empreinte } : {})}
                 />
-                <b>{x.nom}</b>
-                <small>{x.categorie}</small>
+                <b translate="no">{x.nom}</b>
+                <small translate="no">{x.categorie}</small>
                 {dansModele(x.id) && <small className="planche-matieres-dans" data-planche-matieres-dans-modele={x.id}><IconeSandbox nom="coche" /> {t("planche.matieres.bibliotheque.dans-modele")}</small>}
               </li>
             ))}
@@ -74,13 +74,13 @@ export function PanneauBibliothequeMatieres({ etat, modele, lecture, onAjouter }
           {fiche && (
             <div className="planche-matieres-encart" data-planche-matieres-fiche={fiche.id}>
               <p>
-                <b>{fiche.nom}</b> · {fiche.categorie} · {t("planche.materiau.couleur")} <span className="planche-pastille" style={{ background: fiche.couleur }} aria-hidden="true" /> <code>{fiche.couleur}</code>
+                <b translate="no">{fiche.nom}</b> · <span translate="no">{fiche.categorie}</span> · {t("planche.materiau.couleur")} <span className="planche-pastille" style={{ background: fiche.couleur }} aria-hidden="true" /> <code>{fiche.couleur}</code>
                 {fiche.opacite !== undefined && <> · {t("planche.matieres.opacite")} {Math.round(fiche.opacite * 100)} %</>}
                 {fiche.epaisseur !== undefined && <> · {t("planche.matieres.bibliotheque.epaisseur", { e: metres(fiche.epaisseur) })}</>}
               </p>
               {fiche.texture && (
                 <p data-planche-matieres-fiche-texture>
-                  {t("planche.textures.titre")} {tailleTexture(fiche.texture)} · {t("planche.textures.licence")} {fiche.texture.licence}
+                  {t("planche.textures.titre")} {tailleTexture(fiche.texture)} · {t("planche.textures.licence")} <span translate="no">{fiche.texture.licence}</span>
                   {fiche.texture.auteur && <> · {t("planche.textures.auteur", { auteur: fiche.texture.auteur })}</>}
                 </p>
               )}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { directionSoleilLecteur, eclairageLecteur } from "./lecteur-presentation.js";
 import { eclairageDePresentation, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, expositionEntre, lumiereDeLaScene, pixelsDeLumiere, poserLumiere, surfacesDeLumiere } from "./lumiere-gltf.js";
-import { type CarteLumiere, type ReglagesLumiere, type SurfaceLumiere, SceneTropGrande, calculerLumiere, pasDeLumiere, preparerLumiere } from "./lumiere-scene.js";
+import { expositionDeVue, type CarteLumiere, type ReglagesLumiere, type SurfaceLumiere, SceneTropGrande, calculerLumiere, pasDeLumiere, preparerLumiere } from "./lumiere-scene.js";
 import { ajouterRectangle, modeleVide } from "./geometrie-libre.js";
 import { decomposerGlb, glbDeScene, lireAccesseurs, preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
@@ -66,6 +66,18 @@ describe("lumière des pièces (X-357)", () => {
     expect(lues(c, 1, dessus)).toBeGreaterThan(2 * lues(c, 0, dessus));
     expect(c.expositions[0]).toBeGreaterThan(c.expositions[1]!);
     expect(c.expositions[1]).toBeGreaterThanOrEqual(1);
+  });
+
+  it("exposition : une pièce très sombre s'éclaire sans rattraper les autres, une large place au soleil borne la vue", () => {
+    const vue = (l: number, soleil = 0) => Array.from({ length: 100 }, (_, i) => (i < soleil ? 0.3 : l));
+    expect(expositionDeVue([])).toBe(1);
+    expect(expositionDeVue(vue(0.5))).toBe(1);
+    expect(expositionDeVue(vue(0.04))).toBeCloseTo(10, 6);
+    expect(expositionDeVue(vue(0.00625))).toBeCloseTo(32, 6);
+    expect(expositionDeVue(vue(0.001)) * 0.001).toBeLessThan(expositionDeVue(vue(0.00625)) * 0.00625);
+    // Des taches de soleil ne changent rien ; un sol au soleil, si.
+    expect(expositionDeVue(vue(0.016, 10))).toBeGreaterThan(16);
+    expect(expositionDeVue(vue(0.016, 30))).toBeCloseTo(5, 6);
   });
 
   it("un mur coloré ne teinte les voisins que faiblement : la matière choisie reste reconnaissable", () => {

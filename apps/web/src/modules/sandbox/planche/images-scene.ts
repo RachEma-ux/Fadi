@@ -70,6 +70,9 @@ async function octetsDe(c: HTMLCanvasElement, type: ImageScene["type"]): Promise
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+/** Octet sRGB en valeur linéaire, par la même courbe que les matières unies et le lecteur. */
+export const lineaire = (o: number): number => (o <= 10 ? o / 255 / 12.92 : ((o / 255 + 0.055) / 1.055) ** 2.4);
+
 async function ecrire(image: ImageBitmap, cote: number, coloris: Coloris | null): Promise<ImageScene> {
   const { c, g, d } = toile(...taille(image, cote), image);
   if (coloris) {
@@ -79,7 +82,7 @@ async function ecrire(image: ImageBitmap, cote: number, coloris: Coloris | null)
   // Moyenne linéaire des pixels, un sur seize : ce que la matière renvoie de lumière (X-357).
   const somme = [0, 0, 0];
   let nombre = 0;
-  for (let i = 0; i < d.data.length; i += 64, nombre++) for (let k = 0; k < 3; k++) somme[k]! += (d.data[i + k]! / 255) ** 2.2;
+  for (let i = 0; i < d.data.length; i += 64, nombre++) for (let k = 0; k < 3; k++) somme[k]! += lineaire(d.data[i + k]!);
   let translucide = false;
   for (let i = 3; i < d.data.length && !translucide; i += 4) translucide = d.data[i]! < 255;
   const type = translucide ? "image/png" : "image/jpeg";

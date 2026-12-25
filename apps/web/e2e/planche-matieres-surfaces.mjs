@@ -251,6 +251,8 @@ try {
   await captures("modifier-en", () => s);
   await porte("Shift+M", "materiaux");
   await panneau.locator("[data-planche-matieres-vignette='recette-sf-carreau']").click();
+  const categorie = (await panneau.locator("[data-planche-matieres-categorie='Essai']").textContent()) ?? "";
+  check("en anglais, la catégorie du fichier reste telle quelle", /^\s*Essai \(\d+\)/.test(categorie), categorie);
   await captures("bibliotheque-en", () => panneau.locator("[data-planche-matieres-fiche-surface]"));
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } finally {

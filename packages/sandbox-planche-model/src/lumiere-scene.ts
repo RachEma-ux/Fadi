@@ -60,9 +60,27 @@ export interface CarteLumiere {
   readonly expositions: readonly number[];
 }
 
-/** Luminance moyenne visée dans une pièce, et plus grande exposition : une cave reste plus sombre qu'un salon. */
+/** Luminance moyenne visée dans une pièce, et exposition au-delà de laquelle elle ne suit plus qu'à moitié. */
 const LUMINANCE_VISEE = 0.4;
-const EXPOSITION_MAX = 16;
+const EXPOSITION_FRANCHE = 16;
+/**
+ * Exposition retenue pour celle qui donnerait la luminance visée. Un plafond net laissait presque noire une pièce aux matières
+ * réelles, qui renvoient bien moins de lumière que des couleurs claires ; à moitié, une cave reste plus sombre qu'un salon.
+ */
+const expositionRetenue = (voulue: number): number => (voulue <= EXPOSITION_FRANCHE ? Math.max(1, voulue) : Math.sqrt(EXPOSITION_FRANCHE * voulue));
+/** Luminance exposée au-delà de laquelle une matière claire vire au blanc, et part de la vue qui a le droit d'y passer. */
+const LUMINANCE_CLAIRE = 1.5;
+const PART_ECLATANTE = 0.15;
+/**
+ * Exposition d'une vue, d'après les luminances de ce qu'elle montre. Une vue prise à l'ombre d'un auvent s'expose pour l'ombre ;
+ * si le soleil y tient une large place, c'est lui qui la borne, sinon son sol serait blanc. Des taches de soleil ne comptent pas.
+ */
+export function expositionDeVue(luminances: readonly number[]): number {
+  if (!luminances.length) return 1;
+  const moyenne = Math.exp(luminances.reduce((s, l) => s + Math.log(l), 0) / luminances.length);
+  const forte = [...luminances].sort((a, b) => b - a)[Math.floor(luminances.length * PART_ECLATANTE)]!;
+  return Math.max(1, Math.min(expositionRetenue(LUMINANCE_VISEE / moyenne), LUMINANCE_CLAIRE / forte));
+}
 /**
  * Part de la couleur d'une surface gardée dans la lumière qu'elle renvoie. Dans une pièce, l'œil corrige la teinte de la
  * lumière ambiante ; un écran ne le fait pas, et un parquet y rendrait les murs orangés. La couleur choisie prime.
@@ -675,7 +693,7 @@ export function preparerLumiere(posees: readonly SurfaceLumiere[], reglages: Reg
     const ld = Math.hypot(f[2], f[0]) || 1, d: V3 = [-f[2] / ld, 0, f[0] / ld];
     const h: V3 = [d[1] * f[2] - d[2] * f[1], d[2] * f[0] - d[0] * f[2], d[0] * f[1] - d[1] * f[0]];
     const k = Math.tan((vue.champ * Math.PI) / 360);
-    let somme = 0, nb = 0;
+    const vues: number[] = [];
     for (let i = 0; i < 24; i++)
       for (let j = 0; j < 24; j++) {
         const a = k * ((i + 0.5) / 12 - 1), b = k * ((j + 0.5) / 12 - 1);
@@ -683,11 +701,9 @@ export function preparerLumiere(posees: readonly SurfaceLumiere[], reglages: Reg
         if (t < 0) continue;
         const s = surfaces[surfaceDe[t]!]!, q = 3 * caseTouchee(t);
         const l = [0.2126, 0.7152, 0.0722].reduce((z, m, e) => z + m * Math.max(0.05, s.couleur[e]!) * (valeurs[q + e]! + soleil[q + e]!), 0) / Math.PI;
-        somme += Math.log(Math.max(1e-4, l));
-        nb++;
+        vues.push(Math.max(1e-4, l));
       }
-    if (!nb) return 1;
-    return Math.min(EXPOSITION_MAX, Math.max(1, LUMINANCE_VISEE / Math.exp(somme / nb)));
+    return expositionDeVue(vues);
   };
   /** Nappes entièrement enfouies, relevées à chaque réunion : `terminer` suit `reunir` sur le même fil. */
   let cachees: ReadonlySet<Nappe> = new Set();
