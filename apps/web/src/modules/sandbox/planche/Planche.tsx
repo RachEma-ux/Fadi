@@ -528,6 +528,7 @@ import {
   chainesDAretes,
   COUCHES_MUR_MAX,
   modifierCouchesMur,
+  detacherMursToituresSupprimees,
   mursVerrouillesLaisses,
   jonctionsNonResolues,
   suivreCopiesEtMurs,
@@ -2500,7 +2501,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // Cas 4, lot C1, étape 5 (D3-F3-027) : ce que l'opération crée va dans la variante active ; un objet de la base
     // qu'elle efface y est masqué, jamais effacé de la base ; dans le même pas d'historique.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
-      const suivi = suivreVariante(avantHist.present.modele, h.present.modele);
+      // (G1-007) Ensuite seulement, les murs d'une toiture supprimée s'en détachent : masquée par la variante, elle existe encore.
+      const suivi = detacherMursToituresSupprimees(avantHist.present.modele, suivreVariante(avantHist.present.modele, h.present.modele));
       if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
     }
     }

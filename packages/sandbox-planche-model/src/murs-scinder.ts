@@ -13,7 +13,7 @@
 import type { BaieMur, Mur } from "./annotations.js";
 import { controlerCotes } from "./cotes.js";
 import { type Definition, type Id, type Modele, type Occurrence, effacerEntites, modifierAnnotations, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
-import { longueurAxe, murIntact, mursDuModele, reconstruireMur, refusMurVerrouille, regenererVoisins, reprendreAttributs, signatureGroupe, verrouMur } from "./murs.js";
+import { longueurAxe, murIntact, mursDuModele, reconstruireMur, refusMurVerrouille, regenererVoisins, reprendreAttributs, sansToitureDisparue, signatureGroupe, verrouMur } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 
 /** Distance la plus courte entre la coupe et un bout du mur (m) : une moitié plus courte n'est pas un mur. */
@@ -88,7 +88,8 @@ const avecBaies = <T extends Omit<Mur, "baies">>(w: T, baies: readonly BaieMur[]
  * Scinde un mur ouvert à `distance` (m) du début de son axe. Refusé : mur absent, verrouillé ou modifié à la main (sa
  * reconstruction perdrait la modification), mur fermé, coupe à moins de `MARGE_SCINDER` d'un bout, coupe dans une baie ou à moins de `MARGE_SCINDER` de son bord.
  */
-export function scinderMur(m: Modele, id: Id, distance: number): ResultatScinder {
+export function scinderMur(dessin: Modele, id: Id, distance: number): ResultatScinder {
+  const m = sansToitureDisparue(dessin, [id]);
   const w = m.annotations?.murs?.[id];
   const ancienne = w ? m.racine.occurrences[w.occurrence] : undefined;
   if (!w || !ancienne) return { ok: false, erreur: "absent" };
@@ -142,8 +143,9 @@ const parametres = (w: Mur): string => JSON.stringify([w.epaisseur, w.hauteur, w
  * paramètres (épaisseur, couches, type, hauteur, référence) sont égaux, l'écart éventuel étant comblé ; sinon l'extrémité de
  * `a` la plus proche est amenée sur l'axe de `b`, à l'intérieur d'un de ses segments (L à son bout, T ailleurs).
  */
-export function joindreMurs(m: Modele, aId: Id, bId: Id): ResultatJoindre {
+export function joindreMurs(dessin: Modele, aId: Id, bId: Id): ResultatJoindre {
   if (aId === bId) return { ok: false, erreur: "meme" };
+  const m = sansToitureDisparue(dessin, [aId, bId]);
   const a = m.annotations?.murs?.[aId];
   const b = m.annotations?.murs?.[bId];
   if (!a || !b || !m.racine.occurrences[a.occurrence] || !m.racine.occurrences[b.occurrence]) return { ok: false, erreur: "absent" };

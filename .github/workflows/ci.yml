@@ -2970,6 +2970,12 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-murs-verrouilles node apps/web/e2e/planche-murs-verrouilles.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-murs-verrouilles/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-murs-verrouilles.mjs 2>&1 | tee -a e2e.log
+      - name: Recette G1-007 et X-213, toiture supprimée et lucarne pointée — le mur reprend sa hauteur et se scinde, un mur verrouillé est nommé, un clic refusé retire l'aperçu, téléphone et anglais (apps/web/e2e/planche-toiture-supprimee.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-toiture-supprimee node apps/web/e2e/planche-toiture-supprimee.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-toiture-supprimee/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-toiture-supprimee.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2-b' }}
         run: |

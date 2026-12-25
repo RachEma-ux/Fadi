@@ -752,20 +752,27 @@ export function mursLiesToiture(m: Modele, idToiture: Id): readonly Id[] {
   return mursDuModele(m).filter((w) => w.profilToiture?.toiture === idToiture).map((w) => w.id);
 }
 
+/** Premier mur qui empêche de suivre la toiture (absent, verrouillé, d'un autre niveau, retouché) ; `null` si tous le peuvent. */
+export function refusMursSousToiture(m: Modele, idToiture: Id, ids: readonly Id[], niveau: Id | null): { readonly ok: false; readonly erreur: ErreurPignon; readonly mur?: Id } | null {
+  for (const id of ids) {
+    const w = m.annotations?.murs?.[id];
+    const o = w && m.racine.occurrences[w.occurrence];
+    if (!w || !o) return { ok: false, erreur: "mur-absent" };
+    if (verrouMur(m, w)) return refusMurVerrouille(id);
+    if ((o.niveau ?? null) !== niveau) return { ok: false, erreur: "mur-niveau" };
+    if (!murIntact(m, w) || (w.profilToiture && w.profilToiture.toiture !== idToiture)) return { ok: false, erreur: "mur-modifie" };
+  }
+  return null;
+}
+
 /** Ajuste tous les murs ou aucun. Le résultat prend place dans la même transaction native que la toiture. */
 export function ajusterMursSousToiture(m: Modele, idToiture: Id, idsMur: readonly Id[], sousFace: SousFacePourMurs): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurPignon; readonly mur?: Id } {
   const ids = [...new Set(idsMur)];
   if (!ids.length) return { ok: true, modele: m };
   const profil = { toiture: idToiture, niveau: sousFace.niveau, pans: sousFace.pans };
   if (!estProfilMurSousToiture(profil)) return { ok: false, erreur: "mur-sous-toiture" };
-  for (const id of ids) {
-    const w = m.annotations?.murs?.[id];
-    const o = w && m.racine.occurrences[w.occurrence];
-    if (!w || !o) return { ok: false, erreur: "mur-absent" };
-    if (verrouMur(m, w)) return refusMurVerrouille(id);
-    if ((o.niveau ?? null) !== sousFace.niveau) return { ok: false, erreur: "mur-niveau" };
-    if (!murIntact(m, w) || (w.profilToiture && w.profilToiture.toiture !== idToiture)) return { ok: false, erreur: "mur-modifie" };
-  }
+  const refus = refusMursSousToiture(m, idToiture, ids, sousFace.niveau);
+  if (refus) return refus;
   try {
     let modele = modifierAnnotations(m, (a) => {
       for (const id of ids) a.murs[id] = { ...a.murs[id]!, profilToiture: profil };
@@ -808,6 +815,42 @@ export function detacherMursSousToiture(m: Modele, idToiture: Id, idsMur?: reado
   } catch {
     return { ok: false, erreur: "mur-construction" };
   }
+}
+
+/** Toitures que l'opération a supprimées. Éclatée ou mise dans un groupe, une toiture est encore dessinée : ses murs la gardent. */
+function toituresSupprimees(avant: Modele, apres: Modele): Id[] {
+  if (avant.racine.occurrences === apres.racine.occurrences) return [];
+  const perdues = Object.values(avant.annotations?.toitures ?? {}).filter((t) => avant.racine.occurrences[t.occurrence] && !apres.racine.occurrences[apres.annotations?.toitures?.[t.id]?.occurrence ?? t.occurrence]);
+  if (!perdues.length || Object.keys(apres.racine.faces).some((f) => !avant.racine.faces[f])) return [];
+  return perdues.filter((t) => nombreOccurrences(apres, avant.racine.occurrences[t.occurrence]!.definition) === 0).map((t) => t.id);
+}
+
+/** (G1-007) Le mur suit une toiture qui n'est plus dans le dessin. */
+const toitureDuMurAbsente = (m: Modele, w: Mur): boolean => {
+  const t = w.profilToiture && m.annotations?.toitures?.[w.profilToiture.toiture];
+  return !!t && !m.racine.occurrences[t.occurrence];
+};
+
+/**
+ * (G1-007) Le mur sans son lien à une toiture disparue, prêt à être scindé ou joint. Un mur dont la toiture est là, un
+ * mur verrouillé ou retouché rend le dessin tel quel : la commande le refuse comme avant.
+ */
+export function sansToitureDisparue(m: Modele, ids: readonly Id[]): Modele {
+  return ids.reduce((modele, id) => {
+    const w = modele.annotations?.murs?.[id];
+    if (!w?.profilToiture || !toitureDuMurAbsente(modele, w)) return modele;
+    const r = detacherMursSousToiture(modele, w.profilToiture.toiture, [id]);
+    return r.ok ? r.modele : modele;
+  }, m);
+}
+
+/**
+ * (G1-007) À appeler après chaque opération, dans le même pas d'historique : les murs d'une toiture supprimée reprennent
+ * leur hauteur et se scindent de nouveau. Un mur verrouillé ou retouché reste tel quel. Rend `apres` s'il n'y a rien à faire.
+ */
+export function detacherMursToituresSupprimees(avant: Modele, apres: Modele): Modele {
+  const perdues = new Set(toituresSupprimees(avant, apres));
+  return perdues.size ? sansToitureDisparue(apres, mursDuModele(apres).filter((w) => w.profilToiture && perdues.has(w.profilToiture.toiture)).map((w) => w.id)) : apres;
 }
 
 /** Reporte sur le nouveau groupe les attributs de l'ancien (la géométrie et la transformation restent les nouvelles). */
@@ -870,12 +913,15 @@ export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMu
 
 /**
  * Murs verrouillés qu'une opération (`avant` → `apres`) a laissés tels quels alors que leur raccord change : un mur posé,
- * déplacé, scindé, joint ou d'une autre épaisseur les touche. La disparition d'un voisin ne compte pas.
+ * déplacé, scindé, joint ou d'une autre épaisseur les touche, ou la toiture qu'ils suivaient est supprimée. La disparition
+ * d'un voisin ne compte pas.
  */
 export function mursVerrouillesLaisses(avant: Modele, apres: Modele): Id[] {
-  if (avant.annotations?.murs === apres.annotations?.murs) return [];
+  const sansToiture = new Set(toituresSupprimees(avant, apres));
+  if (avant.annotations?.murs === apres.annotations?.murs && !sansToiture.size) return [];
   const anciens = mursDuModele(avant), actuels = mursDuModele(apres), presents = new Set(actuels.map((w) => w.id));
   return actuels.filter((w) => {
+    if (w.profilToiture && sansToiture.has(w.profilToiture.toiture)) return verrouMur(apres, w) !== null;
     const w0 = verrouMur(apres, w) ? anciens.find((x) => x.id === w.id) : undefined;
     if (!w0 || w0.occurrence !== w.occurrence) return false;
     const forme = (x: Mur, murs: readonly Mur[]) => {

@@ -137,13 +137,16 @@ function saisieLucarne(e: EtatToiture, ctx: ContexteOutil, toit: Toiture): Saisi
 
 /** La désignation associe le pan à l'occurrence réellement frappée : aucun report sur une toiture voisine. */
 function pointerPan(e: EtatToiture, ctx: ContexteOutil, r: Rayon): Transition<EtatToiture> {
+  // (X-213) Un clic refusé retire aussi le point d'avant : son aperçu ne reste pas, et Entrée ne pose rien à cet endroit.
+  const { ancrage: _precedent, ...sansAncrage } = e;
+  const refuse: Transition<EtatToiture> = { etat: { ...sansAncrage, erreur: motif("pan") } };
   const el = viser(ctx.modele, r, 0, () => false, ctx.etatTravaux, ctx.etage);
   const toit = el?.chemin[0] ? toitureDeOccurrence(ctx.modele, el.chemin[0]) : null;
   const t = el?.genre === "face" ? rayonFace(r, el) : null;
-  if (!toit || t === null) return { etat: { ...e, erreur: motif("pan") } };
+  if (!toit || t === null) return refuse;
   const centre = add(r.origine, scale(r.direction, t));
   const pan = panToitureAuPoint(ctx.modele, centre);
-  if (!pan || pan.toiture !== toit.id) return { etat: { ...e, erreur: motif("pan") } };
+  if (!pan || pan.toiture !== toit.id) return refuse;
   return { etat: { ...e, ancrage: { ...pan, centre }, erreur: null }, selection: [toit.occurrence] };
 }
 
@@ -337,11 +340,11 @@ export const machineToiture: MachineOutil<EtatToiture> = {
       if (!toit || !p) return {
         ...v, toiture: {
           ...info, refus: !ctx.parametresLucarne || ctx.parametresLucarne.centreInvalide ? "parametres" :
-            toit && (ctx.parametresLucarne.centre || etat.ancrage) ? "pan" : null,
+            etat.erreur === motif("pan") || (toit && (ctx.parametresLucarne.centre || etat.ancrage)) ? "pan" : null,
         },
       };
       const a = apercuLucarne(ctx.modele, toit.id, p);
-      if (!a.ok) return { ...v, toiture: { ...info, refus: a.erreur } };
+      if (!a.ok) return { ...v, toiture: { ...info, refus: a.erreur, ...(a.mur ? { murRefuse: a.mur } : {}) } };
       return { ...v, toiture: { ...info, pret: libre }, apercu: { ...v.apercu, lignes: [[...a.ouverture, a.ouverture[0]!]], faces: a.faces } };
     }
     if (mode === "modifier") {
