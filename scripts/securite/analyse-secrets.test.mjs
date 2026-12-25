@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyserDepot, analyserFichiers, analyserTexte, correspond, filtrer, masquer, piecesKmz } from './analyse-secrets.mjs';
+import { analyserDepot, analyserFichiers, analyserTexte, correspond, estGeometrie, filtrer, masquer, piecesKmz } from './analyse-secrets.mjs';
 
 const RACINE = fileURLToPath(new URL('../../', import.meta.url));
 const x = (n, c = 'A') => c.repeat(n);
@@ -116,4 +116,32 @@ test('autorisation liée à un commit : ne couvre que l’historique de ce commi
   assert.equal(filtrer([{ ...historique, commit: undefined }], a).restants.length, 1);
   assert.equal(filtrer([{ ...historique, commit: 'ffffffffffff' }], a).restants.length, 1);
   assert.deepEqual(filtrer([], a).erreurs, []);
+});
+
+test('SUIVI-10 — STL, XYZ et LandXML refusés comme les autres relevés, même binaires ou retirés ensuite', () => {
+  assert.ok(['a.stl', 'b.XYZ', 'c.landxml'].every((f) => estGeometrie(f)));
+  assert.ok(estGeometrie('releve.xml', '<?xml version="1.0"?>\n<LandXML version="1.2">'));
+  assert.equal(estGeometrie('pom.xml', '<project>LandXML</project>'), false);
+  assert.equal(estGeometrie('lecteur.ts', 'const x = "<LandXML version>";'), false);
+  const d = mkdtempSync(join(tmpdir(), 'geometrie-'));
+  const g = (...a) => execFileSync('git', ['-C', d, ...a], { stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.org', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.org' } });
+  const trouves = (o) => analyserDepot(d, o).restants.filter((c) => c.regle === 'geometrie').map((c) => c.fichier).sort();
+  try {
+    g('init', '-q', '-b', 'main');
+    mkdirSync(join(d, 'scripts/securite'), { recursive: true });
+    writeFileSync(join(d, 'scripts/securite/secrets-autorises.json'), '{"autorisations": []}');
+    g('add', '.'); g('commit', '-q', '-m', 'base');
+    // Faux relevé : trois points et un triangle inventés.
+    writeFileSync(join(d, 'relevé du site.xyz'), '1 2 3\n4 5 6\n7 8 9\n');
+    writeFileSync(join(d, 'terrain.xml'), '<LandXML version="1.2"></LandXML>\n');
+    writeFileSync(join(d, 'maquette.stl'), Buffer.concat([Buffer.alloc(80), Buffer.from([1, 0, 0, 0]), Buffer.alloc(50)]));
+    const attendus = ['maquette.stl', 'relevé du site.xyz', 'terrain.xml'].sort();
+    g('add', '.'); g('commit', '-q', '-m', 'ajout');
+    assert.deepEqual(trouves(), attendus);
+    g('rm', '-q', ...attendus); g('commit', '-q', '-m', 'retrait');
+    assert.deepEqual(trouves(), []);
+    assert.deepEqual(trouves({ historique: 'main~2' }), attendus);
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
 });
