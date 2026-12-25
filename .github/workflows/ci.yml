@@ -1110,6 +1110,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-contexte node apps/web/e2e/geodata-source-contexte.mjs 2>&1 | tee -a e2e.log
+      # F9-010 et X-263 : cadrage de la Carte (geste gardé, site gardé à l'ajout de couche). E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — cadrage de la Carte, geste de la personne et première couche (apps/web/e2e/geodata-cadrage-carte.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-cadrage-carte node apps/web/e2e/geodata-cadrage-carte.mjs 2>&1 | tee -a e2e.log
       # SRC-5b : données retenues de Source sur la vraie API (base jetable) : retenir, relire, Tableau, Carte, retrait, aucune
       # autre écriture ni sortie. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — données retenues et présentation de Source (apps/web/e2e/geodata-source-retenues.mjs)

@@ -54,7 +54,7 @@ import { BoutonSites, siteDeLAdresse } from "./panneaux/BoutonSites";
 import { BarreBas } from "./panneaux/BarreBas";
 import { LIBELLE_EMPLACEMENTS, PanneauEmplacements } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, PanneauSitePrive, type AffichageSitePrive } from "./panneaux/SitePrive";
-import { cadrageInitialRenonce, empriseCadrageInitial, ZOOM_CADRAGE_SITE, type VueInitiale } from "./site-prive-ops";
+import { cadrageInitialRenonce, empriseAjoutCouche, empriseCadrageInitial, ZOOM_CADRAGE_SITE, type VueInitiale } from "./site-prive-ops";
 import { LIBELLE_CHAMPS, PanneauChamps } from "./panneaux/Champs";
 import type { AffichageChamp } from "./champs-ops";
 import { BoutonTerrain, PanneauTerrain, useTerrain } from "./panneaux/Terrain";
@@ -188,6 +188,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const [vueInitiale, setVueInitiale] = useState<VueInitiale>("attente");
   // Un site demandé par l'adresse décide de la vue : le site privé actif ne la reprend pas ensuite.
   const cadrageInitialFait = useRef(siteDeLAdresse() !== null);
+  // X-263 : un geste de la personne sur la carte (déplacer, zoomer, tourner) garde sa vue contre tout cadrage automatique.
+  const deplaceeParPersonne = useRef(false);
   const lectureSite = useRef(0);
   const [siteCadre, setSiteCadre] = useState<SitePriveRecu | null>(null);
   const [apercuPrive, setApercuPrive] = useState(false);
@@ -780,7 +782,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           surEtatsCouches: (e, n) => { setEtatsCouches(new Map(e)); setNombresVus(new Map(n)); },
           // Terrain (TER-09) : tuiles en chargement ou indisponibles, dites dans le panneau Terrain.
           surEtatTerrain: (e) => terrainRef.current.setTuiles(e),
-          surDeplacement: (camera) => {
+          surDeplacement: (camera, parPersonne) => {
+            if (parPersonne) deplaceeParPersonne.current = true;
             if (restitutionCamera.current) return;
             if (sourceActive.current || cameraPrivee.current) {
               setCameraGlobe(camera);
@@ -1642,7 +1645,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   useEffect(() => {
     // Recette geodata-source-contexte : un site activé depuis Source ne recadre pas la Carte au retour.
     if (cadrageInitialRenonce(ongletPage)) { cadrageInitialFait.current = true; return; }
-    const e = empriseCadrageInitial({ dejaCadre: cadrageInitialFait.current, vue: vueInitiale, onglet: ongletPage, moteurPret: etatMoteur.cas === "pret", site: siteSource });
+    const e = empriseCadrageInitial({ dejaCadre: cadrageInitialFait.current, vue: vueInitiale, onglet: ongletPage, moteurPret: etatMoteur.cas === "pret", site: siteSource, deplaceeParPersonne: deplaceeParPersonne.current });
+    if (deplaceeParPersonne.current && siteSource) { cadrageInitialFait.current = true; return; }
     if (!e || !moteur.current) return;
     cadrageInitialFait.current = true;
     moteur.current.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });
@@ -1771,7 +1775,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             <button type="button" className="gd-replier" onClick={() => setPanneauOuvert(false)} data-gd-fermer-panneau>Fermer</button>
           </div>
           <div id="gd-panneau-contenu" role="tabpanel" aria-labelledby={`gd-onglet-${onglet}`} className="gd-contenu">
-              {onglet === "catalogue" && <PanneauCatalogue contexteOsm={<RubriqueContexteOsm etats={osm} zoom={composition.camera.zoom} sitePriveActif={sitePriveActif} onBasculer={basculerOsm} onLireBloc={(c) => lireOsm(c, "bloc")} />} rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseDe(c.emprise?.coordinates); if (e && !composition.couches.length) moteur.current?.allerA({ emprise: e }); }} />}
+              {onglet === "catalogue" && <PanneauCatalogue contexteOsm={<RubriqueContexteOsm etats={osm} zoom={composition.camera.zoom} sitePriveActif={sitePriveActif} onBasculer={basculerOsm} onLireBloc={(c) => lireOsm(c, "bloc")} />} rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseAjoutCouche({ emprise: empriseDe(c.emprise?.coordinates), premiereCouche: !composition.couches.length, siteActif: sitePriveActif, vueTenue: deplaceeParPersonne.current || vueInitiale === "adresse" }); if (e) moteur.current?.allerA({ emprise: e }); }} />}
               {onglet === "couches" && <PanneauCouches
                 palette={sessionColorgram?.applied.colors ?? []}
                 onPalette={id => { originePalette.current = id; if (!colorgramOuvert) basculerColorgram(); }}

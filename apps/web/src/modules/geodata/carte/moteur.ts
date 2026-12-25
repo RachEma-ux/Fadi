@@ -72,7 +72,11 @@ export interface DonneesAffichage {
 }
 
 export interface EvenementsMoteur {
-  surDeplacement(camera: Composition["camera"]): void;
+  /**
+   * Caméra posée (fin d'un déplacement). `parPersonne` : le déplacement vient d'un geste de la personne (souris,
+   * toucher, clavier de la carte), pas d'un cadrage demandé par l'application (X-263).
+   */
+  surDeplacement(camera: Composition["camera"], parPersonne?: boolean): void;
   /**
    * Emprise visible changée sans que la caméra le dise (D-GD-40) : carte prête (`load`) ou canevas redimensionné
    * (fenêtre, rotation, plein écran). La synthèse de la vue s'y relit.

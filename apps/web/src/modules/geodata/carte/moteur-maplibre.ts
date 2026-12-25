@@ -180,7 +180,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.on("moveend", (e) => {
     if ("rotationSource" in e && e.rotationSource) return;
     const c = carte.getCenter();
-    ev.surDeplacement({ lon: Number(c.lng.toFixed(6)), lat: Number(c.lat.toFixed(6)), zoom: Number(carte.getZoom().toFixed(2)), cap: Number(carte.getBearing().toFixed(1)) });
+    ev.surDeplacement({ lon: Number(c.lng.toFixed(6)), lat: Number(c.lat.toFixed(6)), zoom: Number(carte.getZoom().toFixed(2)), cap: Number(carte.getBearing().toFixed(1)) }, "originalEvent" in e && !!(e as { originalEvent?: unknown }).originalEvent);
   });
 
   /** Motif de hachures de la valeur absente (P10) : traits #464646 sur fond transparent, ajouté une fois au style. */

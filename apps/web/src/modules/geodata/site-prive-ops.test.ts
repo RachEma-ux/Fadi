@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { validerSitePrive } from "@parcours/geodata-model";
-import { avertissementsConfidentialite, cadrageInitialRenonce, cibleSiteOuvert, compteRenduKml, empriseACadrer, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
+import { avertissementsConfidentialite, cadrageInitialRenonce, cibleSiteOuvert, compteRenduKml, empriseACadrer, empriseAjoutCouche, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
 
 describe("Site de projet — opérations pures (SU-3)", () => {
   it("périmètres : vide = non défini (jamais zéro), virgule décimale, zéro ou texte refusé en nommant l'échelle ; aller-retour de saisie", () => {
@@ -64,6 +64,9 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     expect(empriseCadrageInitial({ ...base, onglet: "source" })).toBeNull();
     expect(empriseCadrageInitial({ ...base, moteurPret: false })).toBeNull();
     expect(empriseCadrageInitial({ ...base, site: null })).toBeNull();
+    // X-263 : carte déplacée ou zoomée par la personne avant l'arrivée du site → sa vue est gardée.
+    expect(empriseCadrageInitial({ ...base, deplaceeParPersonne: true })).toBeNull();
+    expect(empriseCadrageInitial({ ...base, deplaceeParPersonne: false })).toEqual([10, 20, 10.0004, 20.0003]);
     // Quitter la Carte avant le cadrage y renonce : le retour rétablit la caméra publique (recette geodata-source-contexte).
     expect(cadrageInitialRenonce("source")).toBe(true);
     expect(cadrageInitialRenonce("cartes")).toBe(false);
@@ -92,5 +95,20 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     expect(cibleSiteOuvert({ zone: null, parcelle: null, position: null })).toBeNull();
     const bouton = readFileSync(new URL("./panneaux/BoutonSites.tsx", import.meta.url), "utf8");
     expect(bouton).toContain("const cible = cibleSiteOuvert(s);");
+  });
+
+  it("F9-010 : le premier ajout de couche ne recadre que si aucun site, aucune adresse ni geste de la personne ne tient la vue", () => {
+    const emprise: [number, number, number, number] = [-10, -5, 10, 5];
+    const libre = { emprise, premiereCouche: true, siteActif: false, vueTenue: false };
+    expect(empriseAjoutCouche(libre)).toEqual(emprise);
+    expect(empriseAjoutCouche({ ...libre, siteActif: true })).toBeNull();
+    expect(empriseAjoutCouche({ ...libre, vueTenue: true })).toBeNull();
+    expect(empriseAjoutCouche({ ...libre, premiereCouche: false })).toBeNull();
+    expect(empriseAjoutCouche({ ...libre, emprise: null })).toBeNull();
+    const page = readFileSync(new URL("./PageGeoData.tsx", import.meta.url), "utf8");
+    expect(page).toContain("siteActif: sitePriveActif, vueTenue: deplaceeParPersonne.current || vueInitiale === \"adresse\"");
+    expect(page).not.toContain("if (e && !composition.couches.length) moteur.current?.allerA");
+    const moteur = readFileSync(new URL("./carte/moteur-maplibre.ts", import.meta.url), "utf8");
+    expect(moteur).toContain("\"originalEvent\" in e && !!(e as { originalEvent?: unknown }).originalEvent");
   });
 });
