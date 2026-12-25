@@ -2226,6 +2226,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-a-plusieurs node apps/web/e2e/planche-a-plusieurs.mjs 2>&1 | tee -a e2e.log
+      - name: Recette DC-0 en session partagée — deux navigateurs, étagère dynamique agrandie par l'invitée puis par l'hôte, recalculée à l'identique chez les deux, chacun n'annule que la sienne (apps/web/e2e/planche-dynamique-session.mjs)
+        if: ${{ matrix.shard == 'organisations' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-dynamique-session node apps/web/e2e/planche-dynamique-session.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Récentes et Répéter » (F20 Interface et productivité, lot 0) — compte neuf sans récentes, outils et commandes notés par compte (8 au plus, sans doublon), groupe « Récentes » en tête de la liste Outils champ vide, gardées au rechargement, 4 récentes dans l'encadré du menu par familles (flèches et Entrée), Maj+L, R répète Déplacer, téléphone 390 px (apps/web/e2e/planche-recentes.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -2633,6 +2638,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-etude-solaire node apps/web/e2e/planche-etude-solaire.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du fuseau solaire F17 — autorité API, Casablanca et deux fuseaux navigateur (apps/web/e2e/moteur3d-fuseau-serveur.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/moteur3d-fuseau-serveur node apps/web/e2e/moteur3d-fuseau-serveur.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-heure-legale node apps/web/e2e/planche-heure-legale.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-heure-legale/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-heure-legale.mjs 2>&1 | tee -a e2e.log
       - name: Recette des heures d'ensoleillement (famille F17, socle 0 et lot 3) — faces choisies, grille et plafond, période, calcul hors du fil principal annulable, valeurs par face, légende, seuil avec source, CSV (apps/web/e2e/planche-heures-ensoleillement.mjs)
         if: ${{ matrix.shard == 'organisations' }}
         run: |
@@ -3111,6 +3123,24 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-f18-dynamiques node apps/web/e2e/planche-f18-dynamiques.mjs 2>&1 | tee -a e2e.log
+      - name: Recette DC-0, composants dynamiques recalculés à leur nouvelle longueur — outil Échelle, taille reprise d'un ancien dessin, téléphone et anglais (apps/web/e2e/planche-dynamique-longueur.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-dynamique-longueur node apps/web/e2e/planche-dynamique-longueur.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-dynamique-longueur/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-dynamique-longueur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette DC-1, une copie à la fois — panneau en sections pliées, « Celle-ci seulement », outil Interagir, listes de choix en lignes, téléphone et anglais (apps/web/e2e/planche-dynamique-copie.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-dynamique-copie node apps/web/e2e/planche-dynamique-copie.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-dynamique-copie/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-dynamique-copie.mjs 2>&1 | tee -a e2e.log
+      - name: Recette X-211, un mur verrouillé ne change jamais — toiture refusée, voisin épaissi, avis qui nomme le mur, téléphone et anglais (apps/web/e2e/planche-murs-verrouilles.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-murs-verrouilles node apps/web/e2e/planche-murs-verrouilles.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-murs-verrouilles/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-murs-verrouilles.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2-b' }}
         run: |

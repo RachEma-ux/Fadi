@@ -11,6 +11,7 @@
  * `executerScript` ne borne ni le temps ni le réseau : le navigateur l'appelle dans un Web Worker isolé, arrêté après un
  * délai (`apps/web/.../planche/scripts-planche.worker.ts`). Rien n'est exécuté sur le serveur.
  */
+import { mettreAEchelleDynamique } from "./echelle-dynamique.js";
 import {
   type Contexte,
   type Id,
@@ -26,7 +27,6 @@ import {
   effacerEntites,
   instancesEditees,
   grouper,
-  mettreAEchelle,
   peindreFaces,
   peindreOccurrences,
   pousserTirer,
@@ -566,7 +566,7 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
         Object.values(c.aretes).some((arete) => (sommets.has(arete.a) || sommets.has(arete.b)) && verrouille(arete)) ||
         Object.values(c.faces).some((face) => [face.exterieur, ...face.trous].some((p) => p.some((x) => sommets.has(x))) && verrouille(face))
       )) throw new ErreurScript("selection-verrouillee");
-      const r = mettreAEchelle(m, l, origine, f, o);
+      const r = mettreAEchelleDynamique(m, l, origine, f, o);
       const apres = contexte(r.modele, dans);
       const pointFini = (p: Vec3) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
       if (Object.values(apres.sommets).some((x) => !pointFini(x.position)) ||

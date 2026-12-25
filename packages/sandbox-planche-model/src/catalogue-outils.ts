@@ -1397,6 +1397,14 @@ export const OUTILS: readonly Outil[] = [
         null,
         "aucune",
       ),
+      // (DC-1) « Celle-ci seulement » choisi dans le panneau Composants dynamiques.
+      e(
+        "Click a dynamic component: only that copy reacts, and is separated from the others.",
+        "Cliquez un composant dynamique : seule cette copie réagit, et se sépare des autres.",
+        null,
+        null,
+        "aucune",
+      ),
     ],
     modificateurs: [],
     inferences: [],

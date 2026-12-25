@@ -115,7 +115,7 @@ function Photo({vue,emplacement}:Vue) {
       const annee=d.getUTCFullYear();
       v.majOptions({annee,jour:rangDuJour(annee,d.getUTCMonth()+1,d.getUTCDate()),
         heure:d.getUTCHours()+d.getUTCMinutes()/60+d.getUTCSeconds()/3600,
-        latitude:p.latitude,longitude:p.longitude,nord,decalage:instant.decalageMinutes,ombres:true});
+        latitude:p.latitude,longitude:p.longitude,nord,decalage:instant.decalageMinutes,heureLegaleIndisponible:false,ombres:true});
     }
     dire([local?"Position locale (m)":"",orienter?"Direction de prise de vue":"",champ?"Focale équivalente":"",instant?.soleil && nord!==null?"Instant solaire":""].filter(Boolean).join(" / ")||absent);
   }

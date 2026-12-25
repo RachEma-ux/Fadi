@@ -99,7 +99,7 @@ describe("F17, lot R — course solaire contre les formules calculables à la ma
     expect(c).toMatchObject({ mois: 8, jour: 15, choisie: true });
     for (const p of c.points) {
       const s = positionSoleil({ annee: 2026, mois: 8, jour: 15, heure: p.heure, latitude: 46, longitude: null });
-      expect(p.azimut).toBeCloseTo(s.azimut, 9);
+      expect(p.azimut).toBeCloseTo(s.azimut!, 9);
       expect(p.hauteur).toBeCloseTo(s.hauteur, 9);
     }
   });
@@ -188,7 +188,7 @@ describe("F17, lot R — décalage du fuseau lu à chaque pas (validation 106, p
     expect(demandes).toContain(1.5);
     for (const p of c.points) {
       const s = positionSoleil({ annee: 2026, mois: 3, jour: 29, heure: p.heure, decalageMinutes: decalage(3, 29, p.heure), latitude: 46, longitude: 6 });
-      expect(p.azimut).toBeCloseTo(s.azimut, 9);
+      expect(p.azimut).toBeCloseTo(s.azimut!, 9);
       expect(p.hauteur).toBeCloseTo(s.hauteur, 9);
     }
   });

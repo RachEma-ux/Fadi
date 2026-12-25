@@ -37,6 +37,8 @@ interface PropsBarreToiture {
   readonly contour: SourceContourToiture;
   readonly onContour: (c: SourceContourToiture) => void;
   readonly apercu: ApercuToiture | undefined;
+  /** Mur verrouillé qui refuse la toiture : lequel, et pourquoi. */
+  readonly raison: string | null;
   readonly onMode: (mode: ModeToitureBarre) => void;
   readonly onValider: () => void;
   readonly peutModifier: boolean;
@@ -49,7 +51,7 @@ interface PropsBarreToiture {
 
 const champsLucarne = ["x", "y", "largeur", "profondeur", "hauteur"] as const;
 
-export function BarreToiture({ saisie, onSaisie, lucarne, onLucarne, contour, onContour, apercu, onMode, onValider, peutModifier, ajusterMurs, onAjusterMurs, valide, lecture, ecrireMetres }: PropsBarreToiture) {
+export function BarreToiture({ saisie, onSaisie, lucarne, onLucarne, contour, onContour, apercu, raison, onMode, onValider, peutModifier, ajusterMurs, onAjusterMurs, valide, lecture, ecrireMetres }: PropsBarreToiture) {
   const outil = entreeOutil("toiture");
   const mode = apercu?.mode ?? "toiture";
   const champ = (c: "pente" | "epaisseur" | "base" | "debord", unite: string) => (
@@ -65,7 +67,7 @@ export function BarreToiture({ saisie, onSaisie, lucarne, onLucarne, contour, on
       {t(`planche.info.toiture.${c}`)} : {altitude === undefined || altitude === null ? "—" : `${ecrireMetres(altitude)} m`}
     </span>
   );
-  const erreur = apercu?.refus ? t(`planche.toiture.erreur.${apercu.refus}`) : null;
+  const erreur = apercu?.refus ? [t(`planche.toiture.erreur.${apercu.refus}`), raison].filter(Boolean).join(" ") : null;
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.toiture.barre")} data-planche-options data-planche-toiture-barre data-planche-toiture-mode={mode}>
       <b className="planche-mur-nom">
