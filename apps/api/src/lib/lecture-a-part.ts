@@ -9,6 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setPriority } from "node:os";
 import { fileURLToPath } from "node:url";
 import { etapesDeballer, type SuiteReponse } from "./listes-a-part.js";
+import { avecPlaceDeCalcul } from "./places-calcul.js";
 import { parEtapes } from "./rendre-la-main.js";
 
 export const DELAI_LECTURE_A_PART_MS = 15_000;
@@ -94,9 +95,12 @@ export function surveillerMemoire(lecteur: ChildProcess, borneMo: number, trop: 
   };
 }
 
-/** Lance un processus de lecture, attend sa réponse et l'arrête toujours. Ne lève jamais. */
-export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
-  if (t.signal?.aborted) return Promise.resolve({ etat: "indisponible" });
+/** Attend une place de calcul, lance un processus de lecture, attend sa réponse et l'arrête toujours. Le délai ne compte pas l'attente. Ne lève jamais. */
+export async function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
+  return await avecPlaceDeCalcul(() => lancerAPart<T>(t), { signal: t.signal }) ?? { etat: "indisponible" };
+}
+
+function lancerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
   const memoire = t.memoireMo ?? MEMOIRE_LECTURE_MO;
   return new Promise((resolve) => {
     let lecteur: ChildProcess;
