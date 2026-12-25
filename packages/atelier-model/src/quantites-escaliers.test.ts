@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONTRAT_COMMANDES, appliquerLot } from "./commandes/index.js";
+import { grilleTableau } from "./documents/feuilles.js";
 import { genererTableau } from "./documents/tableaux.js";
 import { csvQuantites } from "./echanges/plan.js";
 import { importerModeleNatif, type JeuNatif } from "./import/natif.js";
@@ -56,5 +57,23 @@ describe("métrés : escaliers en référence de plan (X-054)", () => {
     const e = deux();
     delete (e.objets as Record<string, unknown>)["rappel"];
     expect(genererTableau(e, "synthese").lignes).toHaveLength(2);
+  });
+
+  it("sur une feuille, la phrase s'écrit à côté du titre : la grille ne prend ni largeur ni hauteur", () => {
+    const e = deux();
+    const sans = { ...e, objets: { ...e.objets } } as typeof e;
+    delete (sans.objets as Record<string, unknown>)["rappel"];
+    const [avec, temoin] = [e, sans].map((x) => grilleTableau(genererTableau(x, "synthese"), 200));
+    expect(avec).toEqual({ ...temoin, phrases: ["1 escalier en plan seul, non compté"] });
+    expect(temoin!.phrases).toEqual([]);
+  });
+
+  it("un bloc non évalué suit la même règle : phrase entière hors de la grille, total court", () => {
+    const t = { ...genererTableau(deux(), "synthese") };
+    const phrase = "bloc « Module d'essai au nom très long » (o2, RdC)\u00a0: définition absente";
+    const g = grilleTableau({ ...t, lignes: [...t.lignes.slice(0, 2), [phrase, ...t.colonnes.slice(1).map(() => null)]], phrases: [2], total: ["Total partiel, 1 bloc non évalué", ...t.total!.slice(1)] }, 200);
+    expect(g.phrases).toEqual([phrase]);
+    expect(g.lignes).toHaveLength(3);
+    expect(g.colonnes[0]).toBeLessThan(25);
   });
 });

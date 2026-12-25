@@ -34,6 +34,11 @@ export function baiesDuMur(etat: ModeleAtelier, mur: Occurrence<"mur">): BaieMur
   }).sort((a, b) => a.s0 - b.s0);
 }
 
+/** Les montants se posent sur une droite : sur un mur courbe, ils suivraient la corde et non le mur. */
+function refuserMurCourbe(hote: OccurrenceQuelconque | undefined): void {
+  if (hote?.classe === "mur" && hote.params.renflement) throw new ErreurCommande("precondition", "hoteId", "ossature : murs droits seulement");
+}
+
 /** Aperçu de la génération d'une ossature (pur sur l'état) : éléments à créer, ou refus nommé. */
 export function planOssature(etat: ModeleAtelier, oss: Occurrence<"ossature">, hauteur: number | null): ElementPlanifie[] {
   const hote = etat.objets[oss.params.hoteId];
@@ -45,6 +50,7 @@ export function planOssature(etat: ModeleAtelier, oss: Occurrence<"ossature">, h
     const h = hauteur ?? (ext ? ext[1] - ext[0] : null);
     if (h === null) throw new ErreurCommande("precondition", "hauteur", `mur ${hote.id} sans hauteur : indiquer la hauteur de l'ossature`);
     void z0;
+    refuserMurCourbe(hote);
     return planOssatureMur(hote.params, h, baiesDuMur(etat, hote), oss.params.entraxe.value, oss.params.sectionMontant, lisse);
   }
   if (!hote || hote.classe !== "toiture") throw new ErreurCommande("precondition", "hoteId", `${oss.params.hoteId} n'est pas une toiture`);
@@ -72,6 +78,7 @@ export const reducteursBois: Record<string, Reducteur> = {
     const hote = typeof b["hoteId"] === "string" ? etat.objets[b["hoteId"]] : undefined;
     // Position de l'étiquette : milieu du mur hôte, ou centre du contour de la toiture.
     let position = b["position"];
+    refuserMurCourbe(hote);
     if (!position && hote) {
       if (hote.classe === "mur") position = { x: (hote.params.a.x + hote.params.b.x) / 2, y: (hote.params.a.y + hote.params.b.y) / 2, frame: "local", unit: "m" };
       else if (hote.classe === "toiture") position = { x: hote.params.contour.reduce((s, q) => s + q.x, 0) / hote.params.contour.length, y: hote.params.contour.reduce((s, q) => s + q.y, 0) / hote.params.contour.length, frame: "local", unit: "m" };

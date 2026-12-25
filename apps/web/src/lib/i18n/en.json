@@ -8794,6 +8794,7 @@
 "ouest": "west",
 "ouverture d'angle : murs alignés sur l'axe seulement": "corner opening: walls aligned on the axis only",
 "ouverture d'angle : murs droits seulement": "corner opening: straight walls only",
+"ossature : murs droits seulement": "framing: straight walls only",
 "ouvrant : { charniere: « debut » | « fin », cote: « gauche » | « droite », type?: « battante » | « double » | « coulissante » | « pliante » | « pivotante » } ou null": "leaf: { charniere: “debut” | “fin”, cote: “gauche” | “droite”, type?: “battante” | “double” | “coulissante” | “pliante” | “pivotante” } or null",
 "ouvrir l'étape": "open the step",
 "ouvrir le panneau Harmonie": "open the Harmonie panel",

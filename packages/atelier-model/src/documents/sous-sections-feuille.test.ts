@@ -4,7 +4,7 @@
  * et son empreinte, telles qu'avant LOD-4c (empreintes SHA-256 relevées sur main 2ebbed33, relevées à nouveau après le
  * recalage des dalles P.118 sur l'emprise de 671,908 m², DALLES-P118, puis après la reprise des façades du projet
  * retenu « Peau flottante » révision 1, Façade P.118 : murs de façade plus courts, baies du retenu, hôte de deux portes, une
- * fenêtre de plus, enfin après X-054 : 27 escaliers au lieu de 32, les 5 références de plan n'étant plus comptées, et la ligne qui le dit). Il en va de même quand
+ * fenêtre de plus, enfin après X-054 : 27 escaliers au lieu de 32, les 5 références de plan n'étant plus comptées et dites à côté du titre). Il en va de même quand
  * aucune ligne de sous-section ne tient (omission complète, y compris au-dessus du cartouche).
  */
 import { createHash } from "node:crypto";
@@ -151,11 +151,16 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
     return { e, params, f, haut };
   };
 
-  it("placement de la revue (x 552, y 107 mm, remonté de 5 mm par la ligne des escaliers) : sous-section omise, sorties identiques à main", () => {
-    const { e, params, f, haut } = cas(112);
+  it("placement de la revue (x 552, y 107 mm) : sous-section omise, sorties identiques à main", () => {
+    const { e, params, f, haut } = cas(107);
     expect(haut).toBe(58);
     expect(f.primitives.filter((p) => p.type === "texte" && p.texte === "Trous de dalle")).toEqual([]);
-    expect(f.tableaux[0]!.cadre).toEqual({ x0: 552, y0: 61, x1: 852.072, y1: 112 });
+    // Bord droit et bas inchangés par la ligne des escaliers : elle s'écrit à côté du titre, dans la largeur du tableau.
+    expect(f.tableaux[0]!.cadre).toEqual({ x0: 552, y0: 61, x1: 826.156, y1: 107 });
+    const phrase = f.primitives.find((p) => p.type === "texte" && p.texte === "5 escaliers en plan seul, non comptés");
+    if (phrase?.type !== "texte") throw new Error("phrase absente de la feuille");
+    expect(phrase.position.y).toBe(103);
+    expect(phrase.position.x + phrase.texte.length * 2.2 * 0.62).toBeLessThan(826);
     expect({ svg: sha(svgFeuille(f)), pdf: sha(pdfFeuille(f)), empreinte: f.empreinte }).toEqual(TEMOIN_CARTOUCHE);
     expect(f.empreinte).toBe(empreinteFeuille(e, params, projet));
     expect(f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${n} ligne(s) ne tiennent pas sur la feuille (tableau complet au catalogue).`);
@@ -191,19 +196,19 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
 });
 
 const TEMOIN_OMISE = {
-  svg: "0c7424b6c66e1357e27f5f974a40b349bf7c065225119dbadf129661369b2fe2",
-  pdf: "d965b555ff386f376f512640921dd5ed89efa68c58dba631aea8d817b55b2753",
+  svg: "915019e33238d24404b1f4456a09bde4bc2ae601f1bf9fafc8633ed9f8b2540d",
+  pdf: "22a799fb3e12933b5468d60978c7844b8afa5d14d90ca21b0da82c636f3a5770",
   empreinte: "5ad9697d48ba18fe",
   tableau: "044f444efba4fea1",
 };
 const TEMOIN_CARTOUCHE = {
-  svg: "86dda37a028c788d4277e792474b451d3860404784088e32bc169ac13d55e804",
-  pdf: "cd6d01c90faf97b474f746bce20d3da548a65a75b831910e6aa1d361af12f0c1",
-  empreinte: "a9836c1dcb6f74a4",
+  svg: "ec6b28bdc8ae1ace438c2789b593bdaf0c186cbae7641926e31a04e72864a8d0",
+  pdf: "61374693438b9c0007a21119c83161884ca1b0e87ce9056464123bc779a1b046",
+  empreinte: "d1c509b73958d853",
 };
 const TEMOIN_SANS_TROUS = {
-  svg: "d6e6c60d81d2b1000d8318c6a62fc1eaaffc548d38cee00afa2f786a568005a0",
-  pdf: "abc60d3a3c12c73495b0503c71a7cdac1abf64cd1d7c5d01a385e94c349885d0",
+  svg: "5d8ddb7afbb629d7e04fd5302c8642b23073a2ce4fa3db4c83a4678eb9d69ea4",
+  pdf: "52adaceff6a97638db2a38bc4c278e34976f79d9f26912673f4a777ef5ba0ce9",
   empreinte: "f40553d3ba618855",
 };
 const TEMOIN_PORTES = {

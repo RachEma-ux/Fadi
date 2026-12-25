@@ -65,6 +65,11 @@ export interface SectionTableau {
   lignes: Cellule[][];
   /** Ligne de total (même longueur que les colonnes), null si sans objet. */
   total: Cellule[] | null;
+  /**
+   * Rangs des lignes qui sont une phrase (bloc non évalué, escaliers non comptés). Une feuille les écrit à côté du titre,
+   * hors de la grille : elles n'y prennent ni largeur ni hauteur, et une feuille déjà composée ne bouge pas.
+   */
+  phrases?: number[];
 }
 
 export interface Tableau extends SectionTableau {
@@ -125,6 +130,9 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
   let colonnes: string[];
   let unites: (string | null)[];
   let lignes: Cellule[][] = [];
+  const phrases: number[] = [];
+  /** Lignes qui disent une limite du compte dans leur première cellule. */
+  const dire = (ls: Cellule[][]) => { for (const l of ls) phrases.push(lignes.push(l) - 1); };
   let total: Cellule[] | null = null;
   let sousSections: SectionTableau[] | undefined;
   switch (type) {
@@ -145,7 +153,7 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
       const aMetrer = modeleAMetrer(etat);
       lignes = ouvertures(aMetrer, type === "portes" ? "porte" : "fenetre");
       total = [teteTotal(aMetrer.nonEvalues), null, `${lignes.length} ${type === "portes" ? "porte(s)" : "fenêtre(s)"}`, null, null, null, null, null, null, null];
-      lignes.push(...lignesBlocs(etat, aMetrer.nonEvalues, colonnes.length));
+      dire(lignesBlocs(etat, aMetrer.nonEvalues, colonnes.length));
       break;
     }
     case "murs": {
@@ -161,7 +169,7 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
         }
       }
       total = [teteTotal(nonEvalues), `${lignes.length} mur(s)`, null, null, r2(L), null, null, null, null];
-      lignes.push(...lignesBlocs(etat, nonEvalues, colonnes.length));
+      dire(lignesBlocs(etat, nonEvalues, colonnes.length));
       break;
     }
     case "composants": {
@@ -217,7 +225,7 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
       }
       const masses = lignes.map((l) => l[10]).filter((v): v is number => typeof v === "number");
       total = [teteTotal(aMetrer.nonEvalues), `${lignes.length} élément(s)`, null, null, null, null, null, null, r3(lignes.reduce((acc, l) => acc + (typeof l[8] === "number" ? l[8] : 0), 0)), r3(lignes.reduce((acc, l) => acc + (typeof l[9] === "number" ? l[9] : 0), 0)), masses.length === lignes.length && lignes.length ? r2(masses.reduce((acc, v) => acc + v, 0)) : null, null, null, null];
-      lignes.push(...lignesBlocs(etat, aMetrer.nonEvalues, colonnes.length));
+      dire(lignesBlocs(etat, aMetrer.nonEvalues, colonnes.length));
       break;
     }
     case "armatures": {
@@ -399,10 +407,10 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
       unites = [null, "m", "u", "m²", "u", "m", "u", "u", "u", "m²", "u", "u"];
       const q = quantites(etat);
       for (const n of q.niveaux) lignes.push([n.nom, r3(n.elevation), n.pieces.length, r2(n.airePieces), n.murs.nombre, r2(n.murs.longueurAxe), n.murs.sansHauteur, n.ouvertures.portes, n.ouvertures.fenetres, r2(n.dalles.aireNette), n.poteaux, n.escaliers]);
-      lignes.push(...lignesBlocs(etat, q.blocsNonEvalues ?? [], colonnes.length));
+      dire(lignesBlocs(etat, q.blocsNonEvalues ?? [], colonnes.length));
       // Escaliers dessinés en plan seulement : absents de la 3D et du compte, dits s'il y en a (X-054).
       const horsCompte = q.niveaux.reduce((s, n) => s + (n.escaliersNonComptes ?? 0), 0);
-      if (horsCompte) lignes.push([`${horsCompte} ${horsCompte > 1 ? "escaliers en plan seul, non comptés" : "escalier en plan seul, non compté"}`, ...Array<string>(colonnes.length - 1).fill("")]);
+      if (horsCompte) dire([[`${horsCompte} ${horsCompte > 1 ? "escaliers en plan seul, non comptés" : "escalier en plan seul, non compté"}`, ...Array<string>(colonnes.length - 1).fill("")]]);
       const t = q.totaux;
       total = [teteTotal(q.blocsNonEvalues ?? []), null, t.pieces, r2(t.airePieces), t.murs, r2(t.longueurMurs), q.niveaux.reduce((s, n) => s + n.murs.sansHauteur, 0), t.portes, t.fenetres, r2(t.aireDalles), t.poteaux, t.escaliers];
       const details = detailsTrousDalles(modeleAMetrer(etat).modele);
@@ -424,7 +432,7 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
   }
   const details = sousSections ? { sousSections } : {};
   // Empreinte historique du tableau seul (CSV, catalogue) ; ce qui rend aussi les sous-sections lit `empreinteAvecSousSections`.
-  return { type, titre: TABLEAUX[type], colonnes, unites, lignes, total, ...details, empreinte: empreinteDe({ type, colonnes, lignes, total }) };
+  return { type, titre: TABLEAUX[type], colonnes, unites, lignes, total, ...(phrases.length ? { phrases } : {}), ...details, empreinte: empreinteDe({ type, colonnes, lignes, total }) };
 }
 
 /** Empreinte de ce qui est rendu : celle du tableau seul s'il n'a pas de sous-section, sinon tableau et sous-sections (LOD-4c). */
