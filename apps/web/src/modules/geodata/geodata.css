@@ -785,6 +785,13 @@
 .geodata-page .gd-gabarit-couche{border-bottom:1px dashed var(--gd-ligne);padding-bottom:6px}
 .geodata-page .gd-gabarit-nouveau{margin-top:10px}
 .geodata-page .gd-gabarit-nouveau h3{margin:0 0 6px;font-size:15px}
+/* LIV-004 · contour à vérifier avant une déclaration définitive. */
+.geodata-page .gd-emprise-apercu{margin:0;max-width:420px}
+.geodata-page .gd-emprise-apercu svg{display:block;width:100%;height:220px;border:1px solid var(--gd-ligne);border-radius:6px;background:#fff}
+.geodata-page .gd-emprise-apercu path{vector-effect:non-scaling-stroke;fill-rule:evenodd}
+.geodata-page .gd-emprise-contour{fill:#176b7133;stroke:#176b71;stroke-width:2}
+.geodata-page .gd-emprise-source{fill:none;stroke:#577079;stroke-width:1.5;stroke-dasharray:5 4}
+.geodata-page .gd-emprise-recherche{display:flex;flex-direction:column;gap:2px;margin:12px 0;font-size:13px;max-width:420px}
 
 /* GDE-L12d : diagramme ouvert depuis son adresse directe, avis et retour à la page d'origine. */
 .geodata-page .gd-diagramme-adresse{display:grid;gap:6px;margin:0 0 10px}

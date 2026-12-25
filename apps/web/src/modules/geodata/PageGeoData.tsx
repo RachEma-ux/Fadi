@@ -37,6 +37,7 @@ import { BarreTerritoriale } from "./panneaux/BarreTerritoriale";
 import { AVIS_IMPRESSION_BLOQUEE, FicheObjet, imprimerFiche, refusImpressionFiche } from "./panneaux/FicheTerritoriale";
 import { GestionDonnees, rangementDepuis } from "./panneaux/donnees";
 import { MiseADisposition, type LegendeBornage } from "./panneaux/MiseADisposition";
+import { EmpriseCouverte } from "./panneaux/EmpriseCouverte";
 import { GabaritsContexte } from "./panneaux/GabaritsContexte";
 import { TableauDeBord, type ZoneCarte } from "./panneaux/TableauDeBord";
 import { SourcePanel, type PresentationCarteSource } from "./panneaux/SourcePanel";
@@ -135,6 +136,7 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
   // T12-3 r1 : légende du bornage du jeu de contexte en préparation (onglet « Mettre à disposition »).
   const [legendeBornage, setLegendeBornage] = useState<LegendeBornage | null>(null);
   // T12-4 : écran « Gabarits de contexte » (administrateur GeoData), ouvert depuis ☰.
+  const [empriseOuverte, setEmpriseOuverte] = useState(false);
   const [gabaritsOuverts, setGabaritsOuverts] = useState(false);
   const conteneurCarte = useRef<HTMLDivElement>(null);
   const moteur = useRef<MoteurCarte | null>(null);
@@ -1374,6 +1376,7 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
    * existante est affichée désactivée, « bientôt » (aucun comportement inventé).
    */
   const administrateurGeoData = espace?.capacites.includes("gerer-gabarits-contexte") ?? false;
+  const responsablePublication = espace?.capacites.includes("publier-version") ?? false;
   const MENU_CARTES: { cle: string; titre: string; entrees: { cle: string; libelle: string; action?: () => void; desactive?: boolean; volet?: string }[] }[] = [
     { cle: "mes-cartes", titre: "Mes cartes", entrees: [
       { cle: "nouveau", libelle: "Nouveau", action: () => { nouvelleCarte(); setAnnonce("Nouvelle carte."); } },
@@ -1393,8 +1396,9 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
       { cle: "gerer", libelle: "Gérer", action: () => window.location.assign("/parametres#settings-fournisseurs") },
     ] },
     // T12-4 : écran de l'administrateur GeoData (capacité lue du serveur ; le serveur refuse l'écriture aux autres).
-    ...(administrateurGeoData ? [{ cle: "administration", titre: "Administration GeoData", entrees: [
-      { cle: "gabarits", libelle: "Gabarits de contexte", action: () => setGabaritsOuverts(true) },
+    ...(administrateurGeoData || responsablePublication ? [{ cle: "administration", titre: "Administration GeoData", entrees: [
+      ...(administrateurGeoData ? [{ cle: "gabarits", libelle: "Gabarits de contexte", action: () => { setEmpriseOuverte(false); setGabaritsOuverts(true); } }] : []),
+      ...(responsablePublication ? [{ cle: "emprise", libelle: "Emprise couverte", action: () => { setGabaritsOuverts(false); setEmpriseOuverte(true); } }] : []),
     ] }] : []),
   ];
   const coucheDeTable = coucheTable ? couchesConnues.get(coucheTable) : undefined;
@@ -1727,6 +1731,7 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
       {etat.etat === "erreur" && <div role="alert" className="gd-bandeau gd-alerte"><p>{etat.message}</p><button type="button" onClick={() => void enregistrer()}>Réessayer</button></div>}
       {erreurEspace && <div role="alert" className="gd-bandeau gd-alerte"><p>{erreurEspace}</p></div>}
       <div className="gd-corps">
+        {empriseOuverte && responsablePublication && <EmpriseCouverte onFermer={() => setEmpriseOuverte(false)} />}
         {gabaritsOuverts && administrateurGeoData && <GabaritsContexte onFermer={() => setGabaritsOuverts(false)} />}
         {bordVisite && <TableauDeBord onglet={ongletPage === "cartes" || ongletPage === "fiche" || ongletPage === "source" ? "chiffres-cles" : ongletPage} visible={ongletPage !== "cartes" && ongletPage !== "fiche" && ongletPage !== "source"} paysCourant={paysCourant} paysPret={paysListe !== null || erreurTerritoires !== null} zoneCarte={zoneCarte} zoneEtude={zoneActive?.nom ?? null} />}
         {ongletPage === "fiche" && (

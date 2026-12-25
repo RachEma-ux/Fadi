@@ -1300,6 +1300,15 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     expect((await publier(sans.versionId)).status).toBe(200);
     expect(await enBase(sans.versionId)).toEqual({ etat: "publiee", emprise: null, base: null });
     expect((await pub.client.get(`${API}/couches/${sans.coucheId}`)).body.version.empriseCouverte).toBeNull();
+
+    // 0186 : une version publiée sans emprise en reçoit une, une seule fois ; rien d'autre ne change avec elle.
+    const declarer = (corps?: object) => pub.client.post(`${API}/admin/versions/${sans.versionId}/emprise-couverte`).send(corps);
+    expect((await declarer()).status).toBe(400);
+    await expect(pool.query("UPDATE geodata_versions SET emprise_couverte = ST_Multi(ST_MakeEnvelope(-9, 30, -8, 31, 4326)), emprise_couverte_base = 'Notice', libelle = 'autre' WHERE id = $1", [sans.versionId])).rejects.toThrow();
+    expect((await declarer({ empriseCouverte: { geometrie, base } })).status).toBe(200);
+    expect(await enBase(sans.versionId)).toEqual({ etat: "publiee", emprise: "MULTIPOLYGON(((-9 30,-8 30,-8 31,-9 31,-9 30)))", base });
+    expect((await declarer({ empriseCouverte: { geometrie, base: "Autre base" } })).body.error).toBe("emprise_deja_declaree");
+    expect((await enBase(sans.versionId)).base).toBe(base);
   });
   it("version publiée immuable et non effaçable ; retrait motivé : la carte garde la référence et l'explique", async () => {
     const alice = await compte("gd-ret@example.com");

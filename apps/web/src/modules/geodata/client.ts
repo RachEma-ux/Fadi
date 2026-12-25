@@ -177,6 +177,8 @@ export interface ResumeCarte { id: string; nom: string; revision: number; etat: 
 export interface CollectionRecue { id: string; nom: string; description: string; etat: string; modifieLe: string; cartes: number }
 /** Collection ouverte (D-GD-36) : titre (`nom`), description et cartes référencées dans leur ordre. */
 export interface CollectionDetail { id: string; nom: string; description: string; etat: string; revision: number; creeLe: string; modifieLe: string; cartes: CarteDeCollection[] }
+/** Version vue par l'administration GeoData : son nombre de couches et l'emprise couverte déclarée, `null` si elle ne l'est pas. */
+export interface VersionAdministree extends VersionRecue { couches: number; /** Ouest, sud, est, nord de ses couches, en degrés. */ etendue: [number, number, number, number] | null; empriseCouverte: { base: string; aireM2: number; declareeLe: string } | null }
 export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; provenanceDetail?: string | null; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; aireM2: number | null; avertissement: string; creeLe: string }
 export interface AnalyseRecue {
   id: string; zoneId: string; zoneRevision: number; coucheId: string; versionId: string; methode: string; versionMethode: string; creeLe: string; aRecalculer: boolean; motifsRecalcul: string[];
@@ -535,6 +537,8 @@ export const api = {
   activerSite: (id: string) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}/activer`, "POST", {}),
   desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
+  versionsAdministrees: () => appeler<{ versions: VersionAdministree[] }>("/admin/versions"),
+  declarerEmprise: (versionId: string, empriseCouverte: { geometrie: unknown; base: string }) => envoyer<{ id: string }>(`/admin/versions/${encodeURIComponent(versionId)}/emprise-couverte`, "POST", { empriseCouverte }),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
   /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
   /** Le filtre de chaque calque est appliqué par le serveur avant sa borne d'objets (comme l'export). */

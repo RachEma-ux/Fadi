@@ -135,7 +135,8 @@ contrôles (validation partagée, codes texte uniques et présents) → version 
   publication peut aussi se faire par l'API : `POST /geodata/api/admin/versions/:id/publier` (compte responsable).
 - **Emprise couverte** (migration 0129) : au moment de publier par l'API, le responsable peut déclarer la zone que la source
   renseigne vraiment : `{ "empriseCouverte": { "geometrie": <Polygon ou MultiPolygon WGS 84>, "base": "<ce qui la fonde>" } }`.
-  Elle est figée avec la version. Sans déclaration, ou avec une publication par `--publier-par`, elle reste nulle et la
+  Elle est figée avec la version. Une version publiée sans elle la reçoit une seule fois, depuis ☰ › Administration GeoData ›
+  « Emprise couverte » ou `POST /geodata/api/admin/versions/:id/emprise-couverte` (migration 0186). Sans déclaration, ou avec une publication par `--publier-par`, elle reste nulle et la
   couverture est « non évaluée » ; elle n'est jamais déduite de l'étendue des objets.
 - Attendu pour le pilote : ADM1 12 unités, empreinte `6c4e3e25…129f` ; ADM2 75 unités, empreinte `5b3f09cb…1714`. Ces
   limites représentent l'année 2017 (geoBoundaries, d'après OpenStreetMap) : elles ne sont pas un découpage officiel.

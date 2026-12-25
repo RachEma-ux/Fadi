@@ -23,7 +23,7 @@ export type LectureEmprise =
 
 const refus = (message: string, champ = "empriseCouverte.geometrie"): LectureEmprise => ({ ok: false, champs: [champ], message });
 
-/** Lit le corps d'une publication. Un champ inconnu est refusé : une déclaration mal nommée ne se perd pas. */
+/** Lit le corps d'une publication, ou d'une déclaration après publication. Un champ inconnu est refusé : une déclaration mal nommée ne se perd pas. */
 export function lireDemandePublication(corps: unknown): LectureEmprise {
   const lue = demandePublication.safeParse(corps ?? {});
   if (!lue.success) {

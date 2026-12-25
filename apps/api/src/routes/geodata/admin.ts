@@ -24,9 +24,17 @@ const exiger = (...c: Capacite[]) => async (req: Request, res: Response, next: N
 };
 
 adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version"), async (_req, res) => {
-  const lignes = await requete(`SELECT ${COLONNES_VERSION}, v.preparee_le, (SELECT count(*) FROM geodata_couches c WHERE c.version_id = v.id) AS couches
-    FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id WHERE v.espace_id IS NULL ORDER BY v.preparee_le DESC LIMIT 200`);
-  res.json({ versions: lignes.map((l) => ({ ...lireVersion(l), prepareeLe: l["preparee_le"], couches: Number(l["couches"]) })) });
+  const lignes = await requete(`SELECT ${COLONNES_VERSION}, v.preparee_le, (SELECT count(*) FROM geodata_couches c WHERE c.version_id = v.id) AS couches,
+      ST_Area(v.emprise_couverte::geography) AS emprise_aire,
+      CASE WHEN v.emprise_couverte IS NOT NULL THEN coalesce(d.le, v.publiee_le) END AS emprise_le,
+      (SELECT jsonb_build_array(ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e)) FROM (SELECT ST_Extent(c.emprise) AS e FROM geodata_couches c WHERE c.version_id = v.id) x WHERE e IS NOT NULL) AS etendue
+    FROM geodata_versions v JOIN geodata_sources s ON s.id = v.source_id
+    LEFT JOIN (SELECT ressource, max(le) AS le FROM geodata_journal WHERE action = 'version.emprise_declaree' GROUP BY ressource) d ON d.ressource = v.id WHERE v.espace_id IS NULL ORDER BY v.preparee_le DESC LIMIT 200`);
+  // L'emprise déclarée après la publication porte la date du journal ; déclarée avec elle, la date de publication.
+  res.json({ versions: lignes.map((l) => {
+    const v = lireVersion(l);
+    return { ...v, prepareeLe: l["preparee_le"], couches: Number(l["couches"]), etendue: l["etendue"], empriseCouverte: v.empriseCouverte && { ...v.empriseCouverte, aireM2: Number(l["emprise_aire"]), declareeLe: l["emprise_le"] } };
+  }) });
 });
 
 adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async (req, res) => {
@@ -75,6 +83,36 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
   if (resultat.genre === "refusee") return erreur(res, 409, "publication_bloquee", "Publication bloquée.", { motifs: resultat.motifs });
   if (resultat.genre === "emprise_invalide") return erreur(res, 400, "invalid_input", resultat.motif, { champs: ["empriseCouverte.geometrie"] });
   res.json({ id, etat: "publiee" });
+});
+
+/**
+ * Emprise couverte d'une version déjà publiée sans elle (LIV-004) : déclarée une seule fois, puis figée par le déclencheur
+ * `geodata_version_immuable`. Mêmes contrôles qu'à la publication ; la base de la déclaration est tracée au journal.
+ */
+adminRouter.post("/admin/versions/:id/emprise-couverte", exiger("publier-version"), async (req, res) => {
+  const demande = lireDemandePublication(req.body);
+  if (!demande.ok) return erreur(res, 400, "invalid_input", demande.message, { champs: demande.champs });
+  const { emprise } = demande;
+  if (!emprise) return erreur(res, 400, "invalid_input", "Emprise couverte obligatoire.", { champs: ["empriseCouverte"] });
+  const id = String(req.params["id"]);
+  const acteur = req.user!.id;
+  const resultat = await transaction(async (c) => {
+    const [v] = await requete("SELECT etat, emprise_couverte_base FROM geodata_versions WHERE id = $1 AND espace_id IS NULL FOR UPDATE", [id], c);
+    if (!v) return { genre: "absente" } as const;
+    if (v["etat"] !== "publiee") return { genre: "non_publiee", etat: v["etat"] } as const;
+    if (v["emprise_couverte_base"] !== null) return { genre: "deja_declaree", base: v["emprise_couverte_base"] } as const;
+    const invalide = await motifEmpriseInvalide(emprise, c);
+    if (invalide) return { genre: "emprise_invalide", motif: invalide } as const;
+    await requete(`UPDATE geodata_versions SET emprise_couverte = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($2::text), 4326)), emprise_couverte_base = $3
+      WHERE id = $1`, [id, emprise.geojson, emprise.base], c);
+    await journal(acteur, "version.emprise_declaree", id, "succes", { empriseCouverte: emprise.base }, c);
+    return { genre: "declaree" } as const;
+  });
+  if (resultat.genre === "absente") return introuvable(res);
+  if (resultat.genre === "non_publiee") return erreur(res, 409, "non_publiee", "L’emprise se déclare ici pour une version publiée seulement.", { etat: resultat.etat });
+  if (resultat.genre === "deja_declaree") return erreur(res, 409, "emprise_deja_declaree", "L’emprise couverte de cette version est déjà déclarée ; elle ne change plus.", { empriseCouverte: { base: resultat.base } });
+  if (resultat.genre === "emprise_invalide") return erreur(res, 400, "invalid_input", resultat.motif, { champs: ["empriseCouverte.geometrie"] });
+  res.json({ id, empriseCouverte: { base: emprise.base } });
 });
 
 adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async (req, res) => {
