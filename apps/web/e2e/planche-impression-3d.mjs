@@ -14,7 +14,8 @@ const fP2 = JSON.parse(readFileSync(new URL("./fixtures/planche-impression-3d-p2
 const nomPlanche = "recette-impression-3d";
 const nomPlancheAretes = "recette-impression-3d-aretes";
 const nomPlancheP2 = "recette-impression-3d-p2";
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+// Le navigateur prend la langue de la machine : sans UTF-8, il refuse un nom de fichier accentué au téléchargement.
+const browser = await chromium.launch({ env: { ...process.env, LC_ALL: "C.UTF-8" }, executablePath: process.env.CHROMIUM_PATH ?? undefined });
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1300 }, locale: "fr-CH", acceptDownloads: true });
   const page = await ctx.newPage();
