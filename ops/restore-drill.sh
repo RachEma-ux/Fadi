@@ -1,6 +1,6 @@
 #!/bin/sh
 # BD-5.2 (chantier base-donnees, constat M12) : exercice de restauration, à lancer chaque mois (timer de l'hôte).
-# Restaure une sauvegarde dans une base JETABLE (jamais la base de production), rejoue la migration (droits D-7),
+# Restaure une sauvegarde dans une base JETABLE (jamais la base de production) avec ses droits, rejoue la migration,
 # compte les lignes des tables principales et mesure la durée totale (RTO de la restauration logique), comparée au RTO
 # de 2 h (D-BD-1 ; FADI_RTO_S pour un autre seuil).
 #
@@ -30,8 +30,10 @@ fi
 
 psql "$DRILL_ADMIN_URL" -qc "CREATE DATABASE $BASE" >/dev/null
 URL_BASE=$(printf '%s' "$DRILL_ADMIN_URL" | sed -E "s#/[^/?]*(\?|$)#/$BASE\1#")
-pg_restore -d "$URL_BASE" --no-owner --no-privileges --exit-on-error "$DUMP"
-# Migration du code courant : propriété fadi_owner et droits D-7, base de départ et migrations numérotées.
+# Même chemin que la restauration de secours : rôles, contenu, propriétaires et droits, puis contrôle. Le fichier des rôles
+# (fadi-roles-<horodatage>.sql, écrit par backup.sh à côté du dump) est nécessaire sur un serveur d'exercice neuf.
+sh "$(dirname "$0")/../scripts/restore.sh" --url "$URL_BASE" "$DUMP" >&2
+# Migrations du code courant absentes de la sauvegarde.
 if [ -f apps/api/dist/db/migrate.js ] || [ -f apps/api/src/db/migrate.ts ]; then
   DATABASE_MIGRATION_URL="$URL_BASE" npx --yes tsx apps/api/src/db/migrate.ts >/dev/null
 fi

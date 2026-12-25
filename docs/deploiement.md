@@ -12,7 +12,7 @@ démonstration : 5 à 30 minutes, base jetable — à garder pour les démonstra
 | `docker-compose.yml` | Application + base PostgreSQL/PostGIS persistante (volume `fadi-db`) + relais HTTPS automatique (Caddy, Let's Encrypt) + service de **sauvegarde quotidienne** (`pg_dump` format custom, 14 jours conservés, volume `fadi-backups`). |
 | `.env.deploy.example` | Les deux réglages à fournir : `FADI_DOMAIN`, `POSTGRES_PASSWORD`. |
 | `scripts/backup.sh` | Sauvegarde horodatée + rotation. |
-| `scripts/restore.sh` | Restauration d'une sauvegarde dans une base. |
+| `scripts/restore.sh` | Restauration d'une sauvegarde dans une base : rôles, contenu, propriétaires et droits, puis contrôle des droits. |
 | `scripts/verify-restore.sh` | **Procédure de restauration vérifiée** : sauvegarde → restauration dans une base neuve → comparaison du nombre de lignes de chaque table et des empreintes de contenu (étapes, magasin de l'Atelier). Exécutée par la CI à chaque commit sur la base remplie par le scénario de bout en bout. |
 | `GET /health` | Sonde : `{"status":"ok","db":"ok"}` si l'API et sa base répondent, 503 sinon (orchestrateur, client). |
 | CI, job `image` | Construit l'image, la démarre contre une base PostGIS et sonde `/health`, `/accueil` (repli SPA), `/projects` (401) et une inscription. |
@@ -78,27 +78,34 @@ de référence non chargé en base de données » (API : 503 `catalogue_non_char
 
 ## Restauration (procédure)
 
-La restauration se fait **d'abord dans une base de contrôle**, jamais directement dans la base courante, puis la migration
-est rejouée : `pg_restore --no-privileges` recrée les tables sans les droits des rôles D-7, et l'application échouerait
-sinon sur « permission denied » (`fadi_app`). Corrigé le 2026-11-02 (chantier base-donnees, BD-1.5).
+La restauration se fait **d'abord dans une base de contrôle**, jamais directement dans la base courante. Elle garde les
+**propriétaires et les droits** : l'API se connecte en `fadi_app`, une base restaurée sans eux lui est fermée. La migration ne
+les rétablit pas : elle ne rejoue `init.sql` que si ce fichier a changé. `scripts/restore.sh` charge donc les rôles, puis
+le contenu, et refuse de se dire terminé si un droit manque.
+
+Il faut deux fichiers du même horodatage, écrits ensemble par `scripts/backup.sh` : `fadi-<horodatage>.dump` et
+`fadi-roles-<horodatage>.sql` (rôles, sans aucun mot de passe). Le second ne sert que sur un serveur PostgreSQL neuf.
 
 1. **Garder l'état actuel**, même cassé (il peut servir à comprendre l'incident) :
    `docker compose --env-file .env.deploy exec backup fadi-backup db fadi fadi /backups`.
-2. Choisir la sauvegarde : `docker compose --env-file .env.deploy exec backup ls -l /backups`.
-3. **Restaurer dans une base de contrôle** `fadi_restore` :
-   `docker compose --env-file .env.deploy exec backup sh -c 'PGPASSWORD=$PGPASSWORD dropdb -h db -U fadi --if-exists fadi_restore && PGPASSWORD=$PGPASSWORD createdb -h db -U fadi fadi_restore && PGPASSWORD=$PGPASSWORD pg_restore -h db -U fadi -d fadi_restore --no-owner --no-privileges --exit-on-error /backups/fadi-<horodatage>.dump'`
-   (hors Docker : `PGPASSWORD=… sh scripts/restore.sh <hôte> fadi fadi_restore <fichier.dump>` ; le rôle doit pouvoir créer
-   l'extension PostGIS, ou l'extension doit déjà exister dans la base cible).
+2. Choisir la sauvegarde et la copier dans le conteneur de la base, avec le fichier des rôles et le script :
+   `docker compose --env-file .env.deploy exec backup ls -l /backups`, puis
+   `docker compose --env-file .env.deploy exec -T backup tar -C /backups -c fadi-<horodatage>.dump fadi-roles-<horodatage>.sql | docker compose --env-file .env.deploy exec -T db tar -C /tmp -x`
+   et `docker compose --env-file .env.deploy cp scripts/restore.sh db:/tmp/restore.sh`.
+3. **Restaurer dans une base de contrôle** `fadi_restore`, par le socket de la base (aucun mot de passe à donner) :
+   `docker compose --env-file .env.deploy exec db sh -c 'S=/var/run/postgresql; dropdb -h $S -U fadi --if-exists fadi_restore && createdb -h $S -U fadi fadi_restore && sh /tmp/restore.sh $S fadi fadi_restore /tmp/fadi-<horodatage>.dump'`
+   (hors Docker : `PGPASSWORD=… sh scripts/restore.sh <hôte> fadi fadi_restore <fichier.dump>` ; le rôle doit être
+   super-utilisateur). La dernière ligne doit être « restauration terminée », précédée de « propriétaires et droits présents ».
 4. **Contrôler** la base restaurée : nombre de projets et d'utilisateurs, date de la dernière révision Studio, par exemple
    `psql -h db -U fadi -d fadi_restore -c "SELECT count(*) FROM projects; SELECT max(created_at) FROM studio_revisions;"`.
 5. **Basculer** : arrêter l'application (`docker compose --env-file .env.deploy stop app`), puis renommer les bases depuis
    la base `postgres` (aucune connexion ouverte sur `fadi`) :
-   `psql -h db -U fadi -d postgres -c "ALTER DATABASE fadi RENAME TO fadi_avant_restauration; ALTER DATABASE fadi_restore RENAME TO fadi;"`.
-6. **Rejouer la migration** (propriété `fadi_owner` et droits D-7 rétablis) :
+   `psql -h db -U fadi -d postgres -c "ALTER DATABASE fadi RENAME TO fadi_avant_restauration" -c "ALTER DATABASE fadi_restore RENAME TO fadi"`.
+6. **Rejouer la migration** (migrations absentes de la sauvegarde ; sur un serveur neuf, mots de passe des rôles) :
    `docker compose --env-file .env.deploy run --rm migrate`.
 7. Redémarrer : `docker compose --env-file .env.deploy start app`, puis `curl -s https://$FADI_DOMAIN/health`.
 8. Vérifier : se connecter, ouvrir un projet, l'Atelier (révision du modèle, empreinte dans l'en-tête du projet).
-   Supprimer `fadi_avant_restauration` seulement une fois la reprise acceptée.
+   Supprimer `fadi_avant_restauration` et les copies de `/tmp` du conteneur seulement une fois la reprise acceptée.
 
 Noter l'heure de début et de fin de la procédure : c'est le temps de remise en service (RTO) réellement mesuré.
 
