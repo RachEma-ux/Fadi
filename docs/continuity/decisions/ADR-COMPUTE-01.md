@@ -149,3 +149,20 @@ frontières). B2 est engagé dans la foulée, en local. La règle `lib/calcul` e
   `apps/api/src/lib/geodata/terrain/exports.ts`, `apps/api/src/lib/mailer/outbox.ts`.
 - Contrôles : `node scripts/check-module-deps.mjs`, `node --test scripts/check-frontieres.test.mjs`,
   `node scripts/check-continuity.mjs`.
+
+## Annexe — Forme de la clé d'un résultat gardé (`CleCalcul`)
+
+Forme visée le 7 décembre 2026 pour B6a, écrite dans `apps/web/src/lib/calcul/cle-calcul.ts`. Elle précise le champ `cle` quand
+un résultat est conservé.
+
+| Champ | Contenu |
+|---|---|
+| `methode` | Nom du calcul |
+| `versionAlgorithme` | Version de la méthode ; la changer rend les anciens résultats inutilisables |
+| `parametres` | Valeurs JSON lues par le calcul ; une couleur ou une caméra n'y figure pas |
+| `references` | Entrées et leur révision, dans l'ordre donné par l'appelant |
+| `crs`, `unite` | Repère et unité, ou `null` si le calcul n'en dépend pas |
+| `porteeDroits` | Portée d'accès vérifiée par l'appelant |
+
+L'écriture est un JSON à clés triées ; l'ordre des tableaux est conservé. L'empreinte est un SHA-256 de cette écriture. Aucun
+calcul de l'application n'emploie encore cette clé : elle sert de contrat au prochain résultat gardé.
