@@ -28,6 +28,7 @@ import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
 import { type ObjetEtiquete, objetsDeLaScene } from "./etiquettes-objets.js";
 import { type NaturePlanVol, planDeVolDe, plagesDuPlan } from "./plan-de-vol.js";
+import { retirerSurfacesEnDouble } from "./scene-surfaces.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
 
 export const FORMAT_SCENE_PRESENTATION = "fadi-scene-presentation/1";
@@ -481,9 +482,9 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   const demandees = matieresTextureesDeLaScene(m);
   const e = exporterGltf(m, o.nom ?? "Planche", new Set(images.keys()));
   const base = decomposerGlb(e.octets);
+  const { tableaux } = retirerSurfacesEnDouble(base.json, lireAccesseurs(base));
   materiauNeutre(base.json);
   const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json);
-  const tableaux = lireAccesseurs(base);
   const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: true, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
   const jsonComplet = structuredClone(base.json);
   (jsonComplet["scenes"] as Json[])[0]!["extras"] = extras("complete");

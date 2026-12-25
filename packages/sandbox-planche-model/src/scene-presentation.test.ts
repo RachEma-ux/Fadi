@@ -3,14 +3,14 @@
  * étiquettes des locaux, extras du format, version allégée au budget de triangles et à l'écart admis, reproductibilité.
  */
 import { describe, expect, it } from "vitest";
-import { type Modele, ajouterRectangle, modeleVide, modifierAnnotations, peindreFacesCote } from "./geometrie-libre.js";
+import { IDENTITE, type Modele, ajouterRectangle, construireMaillageImporte, modeleVide, modifierAnnotations, peindreFacesCote, poserObjetsImportes } from "./geometrie-libre.js";
 import { creerLocal } from "./locaux.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { accepterPlanDeVol, proposerPlanDeVol } from "./plan-de-vol.js";
 import { coordonneesCalees } from "./calage-texture.js";
 import { exporterGltf } from "./echanges-gltf.js";
 import { FORMAT_SCENE_PRESENTATION, type ImagesMatiere, decomposerGlb, echellesMaillages, glbDeScene, matieresTextureesDeLaScene, preparerScenePresentation } from "./scene-presentation.js";
-import { v3 } from "./vecteur.js";
+import { type Vec3, v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
   if (!r.ok) throw new Error(JSON.stringify(r));
@@ -35,6 +35,27 @@ function grille(n: number, relief = 0): Modele {
     }
   return m;
 }
+
+/** Pavé fermé, normales vers l'extérieur. */
+function pave(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): (readonly [Vec3, Vec3, Vec3])[] {
+  const q = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) => [[a, b, c], [a, c, d]] as const;
+  return [
+    ...q(v3(x0, y0, z0), v3(x0, y1, z0), v3(x1, y1, z0), v3(x1, y0, z0)),
+    ...q(v3(x0, y0, z1), v3(x1, y0, z1), v3(x1, y1, z1), v3(x0, y1, z1)),
+    ...q(v3(x0, y0, z0), v3(x1, y0, z0), v3(x1, y0, z1), v3(x0, y0, z1)),
+    ...q(v3(x0, y1, z0), v3(x0, y1, z1), v3(x1, y1, z1), v3(x1, y1, z0)),
+    ...q(v3(x0, y0, z0), v3(x0, y0, z1), v3(x0, y1, z1), v3(x0, y1, z0)),
+    ...q(v3(x1, y0, z0), v3(x1, y1, z0), v3(x1, y1, z1), v3(x1, y0, z1)),
+  ];
+}
+
+/** Pavés posés comme des objets, matière « Béton » : [x0, x1, y0, y1, z0, z1]. */
+const dalles = (m: Modele, l: readonly (readonly [number, number, number, number, number, number])[]) =>
+  poserObjetsImportes(
+    m,
+    l.map(([x0, x1, y0, y1, z0, z1]) => ({ genre: "groupe" as const, matiere: "beton", poses: [IDENTITE], contenu: construireMaillageImporte("Dalle", pave(x0, y0, z0, x1, y1, z1)) })),
+    { beton: { nom: "Béton", couleur: "#909090" } },
+  ).modele;
 
 describe("scène de présentation", () => {
   it("caméras du plan de vol accepté, étiquettes des locaux, extras du format", () => {
@@ -237,6 +258,60 @@ describe("scène de présentation", () => {
       const n = (x: typeof s.complete) => (x.json["accessors"] as { type: string; count: number }[]).filter((a) => a.type === "VEC2").map((a) => a.count);
       expect(n(s.allegee)).toEqual(n(s.complete));
       expect(s.rapport.maillagesGardes).toBeGreaterThan(0);
+    });
+  });
+
+  describe("surfaces en double", () => {
+    const aires = (s: ReturnType<typeof preparerScenePresentation>["complete"]) => {
+      const n = (s.json["nodes"] as { name: string; mesh?: number; extras?: unknown }[]).find((x) => x.name === "Géométrie libre" && !x.extras);
+      let a = 0;
+      if (n?.mesh === undefined) return 0;
+      for (const p of s.json["meshes"][n.mesh].primitives as { attributes: { POSITION: number }; indices: number }[]) {
+        const lire = (i: number, T: typeof Float32Array | typeof Uint32Array) => { const x = s.json["accessors"][i], v = s.json["bufferViews"][x.bufferView]; return new T(s.bin.slice(v.byteOffset, v.byteOffset + v.byteLength).buffer); };
+        const q = lire(p.attributes.POSITION, Float32Array), idx = lire(p.indices, Uint32Array);
+        for (let t = 0; t < idx.length; t += 3) {
+          const [A, B, C] = [0, 1, 2].map((k) => [q[3 * idx[t + k]!]!, q[3 * idx[t + k]! + 1]!] as const) as [readonly [number, number], readonly [number, number], readonly [number, number]];
+          a += Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) / 2;
+        }
+      }
+      return a;
+    };
+
+    it("la face d'un local posée sur le dessus d'une dalle part de la scène, pas du dessin", () => {
+      const m = dalles(maison(), [[-1, 7, -1, 5, -0.25, 0]]);
+      const avant = JSON.stringify(m);
+      expect(aires(preparerScenePresentation(m).complete)).toBe(0);
+      expect(JSON.stringify(m)).toBe(avant);
+      // L'étiquette du local, elle, reste.
+      expect(preparerScenePresentation(m).rapport.etiquettes).toBe(1);
+    });
+
+    it("recouverte en partie : seule la part hors de la dalle reste, au contour exact", () => {
+      // Deux dalles couvrent 6 × 4 m sauf une bande de 1,5 m de large.
+      const s = preparerScenePresentation(dalles(maison(), [[-1, 3, -1, 5, -0.25, 0], [4.5, 7, -1, 5, -0.25, 0]])).complete;
+      expect(aires(s)).toBeCloseTo(1.5 * 4, 4);
+    });
+
+    it("une dalle 1 cm plus bas, ou à côté, ne retire rien", () => {
+      expect(aires(preparerScenePresentation(dalles(maison(), [[-1, 7, -1, 5, -0.25, -0.01]])).complete)).toBeCloseTo(24, 4);
+      expect(aires(preparerScenePresentation(dalles(maison(), [[6, 9, -1, 5, -0.25, 0]])).complete)).toBeCloseTo(24, 4);
+    });
+
+    it("deux faces libres nues qui se recouvrent : la part commune n'est écrite qu'une fois", () => {
+      let m = maison();
+      const objet = ajouterRectangle(modeleVide(), v3(4, 0, 0), v3(4, 0, 0), v3(0, 4, 0)).modele.racine;
+      const prefixe = <T extends { id: string }>(o: Readonly<Record<string, T>>, f: (x: T) => T) => Object.fromEntries(Object.values(o).map((x) => [`z${x.id}`, { ...f(x), id: `z${x.id}` }]));
+      m = { ...m, racine: { ...m.racine,
+        sommets: { ...m.racine.sommets, ...prefixe(objet.sommets, (x) => x) },
+        faces: { ...m.racine.faces, ...prefixe(objet.faces, (x) => ({ ...x, exterieur: x.exterieur.map((i) => `z${i}`) })) } } };
+      expect(aires(preparerScenePresentation(m).complete)).toBeCloseTo(8 * 4, 4);
+    });
+
+    it("une face libre qui porte une matière n'est jamais retirée, même recouverte", () => {
+      let m = maison();
+      m = modifierAnnotations(m, (a) => void (a.materiaux["bois"] = { id: "bois", nom: "Bois", couleur: "#805030" })).modele;
+      m = peindreFacesCote(m, Object.keys(m.racine.faces), "recto", "bois").modele;
+      expect(aires(preparerScenePresentation(dalles(m, [[-1, 7, -1, 5, -0.25, 0]])).complete)).toBeCloseTo(24, 4);
     });
   });
 });
