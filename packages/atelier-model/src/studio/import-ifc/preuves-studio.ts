@@ -12,10 +12,15 @@ const guid = (e: Entite) => {
   return g && GUID.test(g) ? g : undefined;
 };
 const nomExport = "Fadi_StudioExport", nomMur = "Fadi_StudioWall", nomBaie = "Fadi_StudioOpening", nomDalle = "Fadi_StudioSlab";
-const noms = new Set([nomExport, nomMur, nomBaie, nomDalle]);
+const nomPoteau = "Fadi_StudioColumn", nomPoutre = "Fadi_StudioBeam";
+const noms = new Set([nomExport, nomMur, nomBaie, nomDalle, nomPoteau, nomPoutre]);
 const murs = new Set(["IFCWALL", "IFCWALLSTANDARDCASE"]);
 const baies = new Set(["IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE"]);
 const dalles = new Set(["IFCSLAB", "IFCSLABSTANDARDCASE"]);
+const poteaux = new Set(["IFCCOLUMN", "IFCCOLUMNSTANDARDCASE"]);
+const poutres = new Set(["IFCBEAM", "IFCBEAMSTANDARDCASE"]);
+const nomPour = (type: string) => murs.has(type) ? nomMur : baies.has(type) ? nomBaie : dalles.has(type) ? nomDalle
+  : poteaux.has(type) ? nomPoteau : poutres.has(type) ? nomPoutre : undefined;
 const ajout = <T>(m: Map<number, T[]>, k: number, v: T) => {
   const a = m.get(k);
   if (a) a.push(v);
@@ -28,6 +33,9 @@ export interface IdentiteIfcStudio {
   longueurs: ReadonlyMap<string, number>;
   comptes: ReadonlyMap<string, number>;
   aires: ReadonlyMap<string, number>;
+  volumes: ReadonlyMap<string, number>;
+  /** Angles écrits en radians. */
+  angles: ReadonlyMap<string, number>;
 }
 export type PreuveObjetStudio = { etat: "tiers" } | { etat: "refus"; motif: string } | ({ etat: "native" } & IdentiteIfcStudio);
 const tiers = { etat: "tiers" } as const;
@@ -38,10 +46,13 @@ interface Valeurs {
   longueurs: Map<string, number>;
   comptes: Map<string, number>;
   aires: Map<string, number>;
+  volumes: Map<string, number>;
+  angles: Map<string, number>;
   uniteNonCompatible: boolean;
 }
 function valeurs(f: StepFichier, jeu: Entite): Valeurs | undefined {
   const etiquettes = new Map<string, string>(), longueurs = new Map<string, number>(), comptes = new Map<string, number>(), aires = new Map<string, number>();
+  const volumes = new Map<string, number>(), angles = new Map<string, number>();
   const vus = new Set<string>();
   let uniteNonCompatible = false;
   for (const r of liste(attr(jeu, 4))) {
@@ -59,9 +70,11 @@ function valeurs(f: StepFichier, jeu: Entite): Valeurs | undefined {
           && attr(definition, 2)?.t === "null" && estEnum(attr(definition, 3), "METRE"))) uniteNonCompatible = true;
       else longueurs.set(nom, valeur.v);
     } else if (v.type === "IFCAREAMEASURE" && valeur?.t === "num" && Number.isFinite(valeur.v) && attr(e, 3)?.t === "null") aires.set(nom, valeur.v);
+    else if (v.type === "IFCVOLUMEMEASURE" && valeur?.t === "num" && Number.isFinite(valeur.v) && attr(e, 3)?.t === "null") volumes.set(nom, valeur.v);
+    else if (v.type === "IFCPLANEANGLEMEASURE" && valeur?.t === "num" && Number.isFinite(valeur.v) && attr(e, 3)?.t === "null") angles.set(nom, valeur.v);
     else if (v.type === "IFCINTEGER" && valeur?.t === "num" && Number.isSafeInteger(valeur.v) && valeur.v >= 0) comptes.set(nom, valeur.v);
   }
-  return { etiquettes, longueurs, comptes, aires, uniteNonCompatible };
+  return { etiquettes, longueurs, comptes, aires, volumes, angles, uniteNonCompatible };
 }
 
 /** Indexe les preuves déjà écrites par Studio, sans lire Name/Tag comme identité. */
@@ -95,7 +108,7 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
   const preuveUnique = (j: { jeu: Entite; lien: Entite }) => guidUnique(j.jeu) && guidUnique(j.lien);
   const exporte = projet.flatMap(e => jeux(e, nomExport));
   // Un fichier encore marqué Studio n'est pas un tiers ordinaire lorsque
-  // son lien projet est perdu. Aucune identité de repli pour ses murs, baies et dalles.
+  // son lien projet est perdu. Aucune identité de repli pour ses murs, baies, dalles, poteaux et poutres.
   const natif = [...f.entites.values()].some(e => e.type === "IFCPROPERTYSET" && noms.has(texte(attr(e, 2)) ?? ""));
   const p = projet.length === 1 && guidUnique(projet[0]!) && exporte.length === 1 && preuveUnique(exporte[0]!)
     ? valeurs(f, exporte[0]!.jeu) : undefined;
@@ -143,7 +156,7 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     else cles.set(k, n);
   };
   if (natif) for (const e of f.entites.values()) {
-    const nom = murs.has(e.type) ? nomMur : baies.has(e.type) ? nomBaie : dalles.has(e.type) ? nomDalle : undefined;
+    const nom = nomPour(e.type);
     if (!nom) continue;
     const j = jeux(e, nom);
     // Un mur IFC générique exporté depuis une ligne extrudée n'est pas un mur architectural.
@@ -155,13 +168,15 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
       });
       if (!axe) continue;
     }
-    // Une dalle sans jeu de propriétés Studio est une dalle tierce : elle reste convertie en prisme libre.
-    if (!j.length && nom === nomDalle) continue;
+    // Sans jeu de propriétés Studio, l'objet est tiers : une dalle reste convertie en prisme libre, un poteau ou une
+    // poutre reste conservé non natif.
+    const structure = nom === nomDalle || nom === nomPoteau || nom === nomPoutre;
+    if (!j.length && structure) continue;
     const v = j.length === 1 && preuveUnique(j[0]!) ? valeurs(f, j[0]!.jeu) : undefined;
     objets.set(e.n, v);
     const propre = v?.etiquettes.get("StudioId");
     if (idValide(propre)) {
-      for (const k of clesArchitecture(propre, nom === nomMur ? "wall" : nom === nomDalle ? "structure" : "opening", v?.etiquettes.get("DeclaredKind"))) ajouterCle(k, e.n);
+      for (const k of clesArchitecture(propre, nom === nomMur ? "wall" : structure ? "structure" : "opening", v?.etiquettes.get("DeclaredKind"))) ajouterCle(k, e.n);
     }
     for (const jeu of j) {
       const id = (v ?? valeurs(f, jeu.jeu))?.etiquettes.get("StudioId");
@@ -178,7 +193,7 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     if (v.uniteNonCompatible) return refus("Unité explicite de mesure non compatible avec le mètre Studio.");
     if (pris.has(id)) return refus("StudioId déjà pris dans le document.");
     if (collisions.has(e.n)) return refus("StudioId incompatible avec un GlobalId dérivé au réexport.");
-    return { etat: "native", id, etiquettes: v.etiquettes, longueurs: v.longueurs, comptes: v.comptes, aires: v.aires };
+    return { etat: "native", id, etiquettes: v.etiquettes, longueurs: v.longueurs, comptes: v.comptes, aires: v.aires, volumes: v.volumes, angles: v.angles };
   };
   function verifierBaie(e: Entite, mur: Entite | undefined, baie: IdentiteIfcStudio, remplissage: Entite | undefined): string | undefined {
     const v = qVoids.get(e.n);

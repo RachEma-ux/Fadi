@@ -89,8 +89,8 @@ const CAS_STUDIO: [string, string][] = [
   [`Citer la sélection (${accord(1, "objet")})`, "Cite the selection (1 object)"],
   [`Sélection : solide A, ${accord(6, "face")}, surface conservée : plane`, "Selection: solide A, 6 faces, kept surface: plane"],
   [`Résultat exact : volume 2 m³, aire 3 m², ${accord(1, "face")}, ${accord(1, "solide")}.`, "Exact result: volume 2 m³, area 3 m², 1 face, 1 solid."],
-  [`${accord(5, "objet natif", "objets natifs")} à ajouter : ${accord(2, "mur")}, ${accord(1, "ouverture")} dont ${accord(1, "porte")} et ${accord(0, "fenêtre")}, ${accord(1, "dalle")}, ${accord(0, "prisme libre", "prismes libres")}.`,
-    "5 native objects to add: 2 walls, 1 opening including 1 door and 0 windows, 1 slab, 0 free prisms."],
+  [`${accord(5, "objet natif", "objets natifs")} à ajouter : ${accord(2, "mur")}, ${accord(1, "ouverture")} dont ${accord(1, "porte")} et ${accord(0, "fenêtre")}, ${accord(1, "dalle")}, ${accord(2, "poteau", "poteaux")}, ${accord(1, "poutre")}, ${accord(0, "prisme libre", "prismes libres")}.`,
+    "5 native objects to add: 2 walls, 1 opening including 1 door and 0 windows, 1 slab, 2 columns, 1 beam, 0 free prisms."],
   [accord(1, "niveau lu.", "niveaux lus."), "1 storey read."],
   // Texte JSX en nœuds séparés : chaque nœud se traduit seul.
   ...([["Courbes : ", "Curves: "], [accord(1, "cercle"), "1 circle"], [accord(2, "arc"), "2 arcs"], [accord(0, "polyligne"), "0 polylines"]] as [string, string][]),
