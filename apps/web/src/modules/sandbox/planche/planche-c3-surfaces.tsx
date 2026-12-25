@@ -1,7 +1,7 @@
 import { UrbanismeC3 } from "./planche-c3-urbanisme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
 import { useMemo, useState } from "react";
-import { MOTIFS_SURFACE, composerRecalcul, lireNombreSaisi, lireRecalcul, releverSurfaces, saisirSurface, tableauLocaux, type Modele } from "@parcours/sandbox-planche-model";
+import { MOTIFS_SURFACE, compterComparaisons, composerRecalcul, lireNombreSaisi, lireRecalcul, releverSurfaces, saisirSurface, tableauLocaux, type Modele } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t, tn } from "../messages";
@@ -93,6 +93,7 @@ function Attestation({bilan,modele}:{bilan:Bilan;modele:Modele}) {
   const [date,dater] = useState("");
   const {parts,categories,comparaisons} = bilan;
   const sources = [...new Set(parts.map(p=>p.source))];
+  const compte = compterComparaisons(comparaisons);
   const lignes = [...parts.map(detail),
     ...new Set(parts.flatMap(p=>p.texte ? ["Texte cité · "+p.source+" · « "+p.texte+" »"] : [])),...categories.map(c=>c.categorie+" · "+afficher(c.total)+" m²"),
     ...comparaisons.map(c=>[c.document,c.source,c.categorie,"Cité "+afficher(c.surface)+" m²","Maquette "+afficher(c.maquette)+" m²","Écart "+afficher(c.ecart)+" m²"].join(" · "))];
@@ -100,7 +101,8 @@ function Attestation({bilan,modele}:{bilan:Bilan;modele:Modele}) {
     <SectionPliable nom="surfaces-sources" titre={t("recalcul.panneau.source-metre")} resume={tn("recalcul.panneau.sources",sources.length)}>
       <p translate="no">{sources.join(" · ") || "—"}</p>
     </SectionPliable>
-    <SectionPliable nom="surfaces-comparaisons" titre={t("recalcul.panneau.comparaisons")} resume={comparaisons.length ? tn("recalcul.panneau.ecarts",comparaisons.filter(c=>c.ecart).length) : "Non évaluées"}>
+    <SectionPliable nom="surfaces-comparaisons" titre={t("recalcul.panneau.comparaisons")} alerte={compte.ecarts+compte.nonEvaluees>0}
+      resume={compte.nonEvaluees===comparaisons.length ? "Non évaluées" : [tn("recalcul.panneau.ecarts",compte.ecarts),...(compte.nonEvaluees ? [tn("recalcul.panneau.non-evaluees",compte.nonEvaluees)] : [])].join(", ")}>
     {comparaisons.map(c=><p key={c.cle}><span translate="no">{c.categorie} · {c.source}</span> · {afficher(c.ecart)} m²</p>)}
     {!comparaisons.length && <p>Non évaluées</p>}
     </SectionPliable>

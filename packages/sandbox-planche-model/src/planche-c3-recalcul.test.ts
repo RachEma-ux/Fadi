@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, modeleVide, type Modele } from "./geometrie-libre.js";
 import { creerLocal, supprimerLocal } from "./locaux.js";
-import { composerRecalcul, csvRecalcul, LIMITES_RECALCUL, lireRecalcul, recalculer, surfaceContour, type FichierRecalcul } from "./planche-c3-recalcul.js";
+import { compterComparaisons, composerRecalcul, constaterRecalcul, csvRecalcul, LIMITES_RECALCUL, lireRecalcul, recalculer, surfaceContour, type FichierRecalcul } from "./planche-c3-recalcul.js";
 import { releverSurfaces, saisirSurface } from "./planche-c3-surfaces.js";
 import { v3 } from "./vecteur.js";
 
@@ -62,6 +62,33 @@ describe("fichier de recalcul des surfaces", () => {
     expect(r.lignes[1]).toMatchObject({ recalculee: null, ecart: null, retenue: null, motif: "local-supprime" });
     expect(r.categories.map((c) => [c.categorie, c.recalculee, c.citees[0]!.ecart])).toEqual([["SU", null, null], ["Autre", null, null]]);
   });
+
+  describe("constat du fichier", () => {
+    /** Deux catégories S (20 m²) et T (10 m²). */
+    const deux = (change: (f: ReturnType<typeof copie>) => void = () => {}) => {
+      const carre = (x: number, l: number) => ({ exterieur: [[x, 0], [x + l, 0], [x + l, 5], [x, 5]], trous: [] });
+      const f = copie({ format: "fadi-recalcul-surfaces/1", emisLe: EMIS, uniteLongueur: "m", uniteSurface: "m²",
+        locaux: [{ numero: "1", nom: "A", contour: carre(0, 4), surface: 20, motif: null }, { numero: "2", nom: "B", contour: carre(9, 2), surface: 10, motif: null }],
+        parts: [{ categorie: "S", source: "Essai", local: 0, pourcentage: 100 }, { categorie: "T", source: "Essai", local: 1, pourcentage: 100 }],
+        totaux: [{ categorie: "S", surface: 20 }, { categorie: "T", surface: 10 }], citees: [] } as unknown as FichierRecalcul);
+      change(f);
+      return constaterRecalcul(recalculer(lu(f)));
+    };
+    const ouvrir = (l: { contour: unknown; surface: unknown; motif: unknown }) => Object.assign(l, { contour: null, surface: null, motif: "contour-ouvert" });
+    it("un total vidé n'en cache pas un autre, falsifié", () =>
+      expect(deux((f) => { f.totaux[0].surface = null; f.totaux[1].surface = 99; })).toEqual({ genre: "total", categorie: "T", ecart: -89 }));
+    it("un seul total vidé se dit", () => expect(deux((f) => { f.totaux[0].surface = null; })).toEqual({ genre: "total-absent", categorie: "S" }));
+    it("un total écrit alors que le contour est ouvert se dit", () => expect(deux((f) => { ouvrir(f.locaux[1]); })).toEqual({ genre: "total-sans-recalcul", categorie: "T" }));
+    it("absent des deux côtés, il est non évalué ; un écart sur un local passe avant tout", () => {
+      const sans = (f: ReturnType<typeof copie>) => { ouvrir(f.locaux[1]); f.totaux[1].surface = null; };
+      expect(deux(sans)).toEqual({ genre: "non-evaluees", nombre: 1 });
+      expect(deux((f) => { sans(f); f.totaux[0].surface = null; f.locaux[0].surface = 21; })).toMatchObject({ genre: "locaux", locaux: [{ numero: "1", ecart: -1 }] });
+    });
+    it("identique seulement quand tout est écrit et égal", () => expect(deux()).toEqual({ genre: "identique" }));
+  });
+
+  it("une comparaison : un bruit de calcul n'est pas un écart, une valeur absente se compte à part", () =>
+    expect(compterComparaisons([{ ecart: 1e-13 }, { ecart: -4e-9 }, { ecart: 0 }, { ecart: null }, { ecart: 0.01 }])).toEqual({ ecarts: 1, nonEvaluees: 1 }));
 
   it("sans règle saisie, il n'y a rien à écrire", () => expect(composerRecalcul(modeleVide(), EMIS)).toBeNull());
 });

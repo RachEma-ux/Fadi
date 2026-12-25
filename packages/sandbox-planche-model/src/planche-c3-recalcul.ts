@@ -150,6 +150,32 @@ export function recalculer(f: FichierRecalcul): { readonly lignes: readonly Lign
   return { lignes, categories };
 }
 
+export type ConstatRecalcul =
+  | { readonly genre: "locaux"; readonly locaux: readonly LigneRecalcul[] }
+  | { readonly genre: "total"; readonly categorie: string; readonly ecart: number }
+  | { readonly genre: "total-absent" | "total-sans-recalcul"; readonly categorie: string }
+  | { readonly genre: "non-evaluees"; readonly nombre: number }
+  | { readonly genre: "identique" };
+
+/** Le fait le plus grave du fichier : un écart chiffré, puis une valeur écrite d'un seul côté, puis ce qui n'est évalué nulle part.
+ * « identique » : chaque catégorie a ses deux valeurs, et elles sont égales. */
+export function constaterRecalcul({ lignes, categories }: ReturnType<typeof recalculer>): ConstatRecalcul {
+  // Un local réparti entre deux catégories ne compte qu'une fois.
+  const locaux = [...new Map(lignes.filter((l) => l.ecart).map((l) => [l.local, l])).values()];
+  if (locaux.length) return { genre: "locaux", locaux };
+  const total = categories.find((c) => c.ecart);
+  if (total) return { genre: "total", categorie: total.categorie, ecart: total.ecart! };
+  const seule = categories.find((c) => (c.recalculee === null) !== (c.dansFichier === null));
+  if (seule) return { genre: seule.dansFichier === null ? "total-absent" : "total-sans-recalcul", categorie: seule.categorie };
+  const nombre = categories.filter((c) => c.ecart === null).length;
+  return nombre ? { genre: "non-evaluees", nombre } : { genre: "identique" };
+}
+
+/** Comparaisons avec les surfaces citées : un bruit de calcul n'est pas un écart, une surface non évaluée n'est pas une égalité. */
+export function compterComparaisons(comparaisons: readonly { readonly ecart: number | null }[]): { readonly ecarts: number; readonly nonEvaluees: number } {
+  return { ecarts: comparaisons.filter((c) => c.ecart !== null && Math.abs(c.ecart) > PRECISION).length, nonEvaluees: comparaisons.filter((c) => c.ecart === null).length };
+}
+
 const nombre = (n: number | null) => (n === null ? "Non évaluée" : n.toLocaleString("fr-FR", { maximumFractionDigits: 6, useGrouping: false }).replace("\u2212", "-"));
 /** Les textes viennent d'un fichier inconnu : aucun ne devient une formule de tableur. Un nombre négatif reste un nombre. */
 const cellule = (v: string) => (/^\s*[=+\-@\t\r]/u.test(v) ? "'" + v : v);

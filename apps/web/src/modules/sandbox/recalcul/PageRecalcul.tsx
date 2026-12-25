@@ -4,7 +4,7 @@
  * remontée, rien n'est gardé après la fermeture. Tous ses textes sont affichés comme du texte.
  */
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { FORMAT_RECALCUL, LIMITES_RECALCUL, csvRecalcul, lireRecalcul, recalculer, type CategorieRecalcul, type FichierRecalcul, type LigneRecalcul, type RefusRecalcul } from "@parcours/sandbox-planche-model";
+import { FORMAT_RECALCUL, LIMITES_RECALCUL, constaterRecalcul, csvRecalcul, lireRecalcul, recalculer, type CategorieRecalcul, type ConstatRecalcul, type FichierRecalcul, type LigneRecalcul, type RefusRecalcul } from "@parcours/sandbox-planche-model";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { t, tn } from "../messages";
@@ -30,15 +30,15 @@ function Case({ titre, faute = false, children }: { titre: string; faute?: boole
 const ecart = (n: number | null) => (n === null ? "—" : t("recalcul.surface", { surface: ecartEcrit(n) }));
 
 /** Le local en cause n'est nommé que si le recalcul diffère du fichier : un écart avec une surface citée porte sur un total. */
-function resumeCategories(lignes: readonly LigneRecalcul[], categories: readonly CategorieRecalcul[]): { texte: string; alerte: boolean } {
-  const fautifs = [...new Map(lignes.filter((l) => l.ecart).map((l) => [l.local, l])).values()];
-  if (fautifs.length === 1) return { texte: t("recalcul.resume.ecart", { local: nomLocal(fautifs[0]!), ecart: ecartEcrit(fautifs[0]!.ecart!) }), alerte: true };
-  if (fautifs.length) return { texte: tn("recalcul.resume.ecarts", fautifs.length, { nombre: entier(fautifs.length) }), alerte: true };
-  const total = categories.find((c) => c.ecart || (c.recalculee === null) !== (c.dansFichier === null));
-  if (total?.ecart) return { texte: t("recalcul.resume.ecart-total", { categorie: total.categorie, ecart: ecartEcrit(total.ecart) }), alerte: true };
-  const absentes = categories.filter((c) => c.recalculee === null).length;
-  if (absentes) return { texte: tn("recalcul.resume.non-evaluee", absentes, { nombre: entier(absentes) }), alerte: true };
-  return { texte: t("recalcul.resume.identiques"), alerte: false };
+function resumeCategories(c: ConstatRecalcul): string {
+  switch (c.genre) {
+    case "locaux": return c.locaux.length === 1 ? t("recalcul.resume.ecart", { local: nomLocal(c.locaux[0]!), ecart: ecartEcrit(c.locaux[0]!.ecart!) })
+      : tn("recalcul.resume.ecarts", c.locaux.length, { nombre: entier(c.locaux.length) });
+    case "total": return t("recalcul.resume.ecart-total", { categorie: c.categorie, ecart: ecartEcrit(c.ecart) });
+    case "total-absent": case "total-sans-recalcul": return t(`recalcul.resume.${c.genre}`, { categorie: c.categorie });
+    case "non-evaluees": return tn("recalcul.resume.non-evaluee", c.nombre, { nombre: entier(c.nombre) });
+    case "identique": return t("recalcul.resume.identiques");
+  }
 }
 
 function resumeLocaux(lignes: readonly LigneRecalcul[]): { texte: string; alerte: boolean } {
@@ -82,8 +82,9 @@ function Locaux({ lignes }: { lignes: readonly LigneRecalcul[] }) {
 }
 
 function Resultat({ nom, fichier, ouvrir }: { nom: string; fichier: FichierRecalcul; ouvrir: () => void }) {
-  const { lignes, categories } = useMemo(() => recalculer(fichier), [fichier]);
-  const rc = resumeCategories(lignes, categories), rl = resumeLocaux(lignes);
+  const recalcul = useMemo(() => recalculer(fichier), [fichier]), { lignes, categories } = recalcul;
+  const constat = constaterRecalcul(recalcul), rl = resumeLocaux(lignes);
+  const horsCategorie = fichier.locaux.length - new Set(fichier.parts.map((p) => p.local)).size;
   function exporter() {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csvRecalcul(fichier)], { type: "text/csv;charset=utf-8" }));
@@ -103,8 +104,9 @@ function Resultat({ nom, fichier, ouvrir }: { nom: string; fichier: FichierRecal
         <button type="button" onClick={exporter}>{t("recalcul.exporter")}</button>
       </div>
     </div>
-    <SectionPliable nom="recalcul-categories" titre={t("recalcul.categories")} resume={<bdi>{rc.texte}</bdi>} alerte={rc.alerte}><Categories categories={categories} /></SectionPliable>
-    <SectionPliable nom="recalcul-locaux" titre={t("recalcul.locaux")} resume={rl.texte} alerte={rl.alerte}><Locaux lignes={lignes} /></SectionPliable>
+    <SectionPliable nom="recalcul-categories" titre={t("recalcul.categories")} resume={<bdi>{resumeCategories(constat)}</bdi>} alerte={constat.genre !== "identique"}><Categories categories={categories} /></SectionPliable>
+    <SectionPliable nom="recalcul-locaux" titre={t("recalcul.locaux")} resume={rl.texte} alerte={rl.alerte}><Locaux lignes={lignes} />
+      {horsCategorie > 0 && <p className="recalcul-note">{tn("recalcul.hors-categorie", horsCategorie, { nombre: entier(horsCategorie) })}</p>}</SectionPliable>
   </>;
 }
 
