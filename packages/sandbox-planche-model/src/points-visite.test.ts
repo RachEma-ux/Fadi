@@ -8,11 +8,12 @@ import { creerLocal } from "./locaux.js";
 import { poserMurs } from "./murs.js";
 import { ajouterNiveau } from "./niveaux.js";
 import {
-  POINTS_VISITE_MAX, TEXTE_POINT_MAX, ancreAuPoint, creerPointVisite, deplacerPointVisite, estPointVisite, modifierPointVisite,
-  objetDuPointPresent, pointsPlaces, pointsPourClient, pointsRefuses, pointsVisiteDe, siteDuLien, supprimerPointVisite, type AncrePoint,
+  POINTS_VISITE_MAX, TEXTE_POINT_MAX, ancreAuPoint, creerPointVisite, deplacerPointVisite, estPointVisite, memeDessinAuxPoints, modifierPointVisite,
+  objetDuPointPresent, pointsAffiches, pointsPlaces, pointsPourClient, pointsRefuses, pointsVisiteDe, siteDuLien, supprimerPointVisite, type AncrePoint,
 } from "./points-visite.js";
 import { activerVariante, creerVariante, suivreVariante } from "./variantes.js";
 import { v3 } from "./vecteur.js";
+import { deriverVisiteClient, piecesDesPoints } from "./visite-client.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
   if (!r.ok) throw new Error(JSON.stringify(r));
@@ -203,5 +204,53 @@ describe("points de visite", () => {
       expect(estDeltaPlanche({ annotations: { pointsVisite: { [c.id]: v } } })).toBe(false);
       expect(lireModelePlanche({ ...c.modele, annotations: { ...c.modele.annotations, pointsVisite: { [c.id]: v } } })).toBeNull();
     }
+  });
+});
+
+describe("Points dans la visite", () => {
+  const etage = () => {
+    const n = ajouterNiveau(modeleVide(), { nom: "Rez", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw Error(n.erreur);
+    let m = n.modele;
+    for (const [x, numero] of [[0, "1"], [5, "2"]] as const) {
+      const avant = m;
+      m = ajouterRectangle(m, v3(x, 0, 0), v3(4, 0, 0), v3(0, 4, 0)).modele;
+      const l = creerLocal(m, Object.keys(m.racine.faces).find((f) => !avant.racine.faces[f])!, { numero, nom: "Bureau", hauteur: 3 });
+      if (!l.ok) throw Error(l.erreur);
+      m = l.modele;
+    }
+    return m;
+  };
+  const poser = (m: Modele, numero: string, nom: string) => {
+    const l = Object.values(m.annotations!.locaux!).find((x) => x.numero === numero)!;
+    const r = creerPointVisite(m, { genre: "local", id: l.id }, { nom, texte: "", lien: "", montrer: true });
+    if (!r.ok) throw Error(r.erreur);
+    return r.modele;
+  };
+
+  it("chaque point retrouve sa pièce chez le client, même quand deux pièces portent le même nom", () => {
+    const m = poser(poser(etage(), "1", "A"), "2", "B");
+    const visite = deriverVisiteClient(m)!;
+    const pieces = piecesDesPoints(visite, pointsPourClient(m));
+    expect(new Set(pieces.map((p) => p.local))).toEqual(new Set([0, 1]));
+    expect(piecesDesPoints(visite, [{ position: v3(2, 2, 1), local: "Absente", niveau: "Rez" }, { position: v3(2, 2, 1), local: "Bureau", niveau: "Ailleurs" }]))
+      .toEqual([{ sol: 0, local: null }, { sol: null, local: null }]);
+  });
+
+  it("écrire un point laisse le dessin où l'on marche ; toute autre modification le change", () => {
+    const m = etage(), avec = poser(m, "1", "A");
+    expect(memeDessinAuxPoints(m, avec)).toBe(true);
+    expect(memeDessinAuxPoints(avec, m)).toBe(true);
+    expect(memeDessinAuxPoints(m, ajouterRectangle(m, v3(0, 9, 0), v3(1, 0, 0), v3(0, 1, 0)).modele)).toBe(false);
+    const n = ajouterNiveau(avec, { nom: "R+1", altitude: 3, hauteur: 3 });
+    expect(n.ok && memeDessinAuxPoints(avec, n.modele)).toBe(false);
+  });
+
+  it("l'auteur voit aussi ses points privés, avec leur pièce", () => {
+    const m = etage(), l = Object.values(m.annotations!.locaux!)[0]!;
+    const r = creerPointVisite(m, { genre: "local", id: l.id }, { nom: "Privé", texte: "", lien: "" });
+    if (!r.ok) throw Error(r.erreur);
+    expect(pointsPourClient(r.modele)).toEqual([]);
+    expect(pointsAffiches(r.modele)).toMatchObject([{ local: l.id, point: { nom: "Privé", nature: "etape", local: "Bureau", niveau: "Rez" } }]);
   });
 });

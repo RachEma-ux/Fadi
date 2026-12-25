@@ -148,7 +148,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
     appliquer(r, t("planche.visite.points.titre"));
   };
   const poignee = (p: PointVisite) => (
-    <button type="button" className="visite-auteur-poignee" aria-label={t("planche.visite.points.deplacer", { nom: p.nom })} title={t("planche.visite.points.deplacer", { nom: p.nom })}
+    <button type="button" className="visite-auteur-poignee" translate="no" aria-label={t("planche.visite.points.deplacer", { nom: p.nom })} title={t("planche.visite.points.deplacer", { nom: p.nom })}
       onKeyDown={(e: KeyboardEvent) => {
         if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
         e.preventDefault();
@@ -176,7 +176,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
 
   const pas = (p: PointVisite, sens: -1 | 1, auBout: boolean) => {
     const nom = t(sens < 0 ? "planche.visite.points.monter" : "planche.visite.points.descendre", { nom: p.nom });
-    return <button type="button" className="visite-auteur-rond" aria-label={nom} title={nom} aria-disabled={auBout} data-visite-auteur-pas={sens} onClick={auBout ? undefined : () => ranger(p.id, sens)}>{picto(sens < 0 ? "arrow-up" : "arrow-down")}</button>;
+    return <button type="button" className="visite-auteur-rond" translate="no" aria-label={nom} title={nom} aria-disabled={auBout} data-visite-auteur-pas={sens} onClick={auBout ? undefined : () => ranger(p.id, sens)}>{picto(sens < 0 ? "arrow-up" : "arrow-down")}</button>;
   };
 
   const liste = onglet === "points" ? points : etapes;
@@ -213,7 +213,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
           {etape && !fiche.id ? (
             <label>{t("planche.visite.points.piece")}
               <select value={fiche.ancre.id} onChange={(e) => nouvelle({ genre: "local", id: e.target.value })} data-visite-auteur-champ="piece">
-                {sansTexte.map((l) => <option key={l.id} value={l.id}>{`${l.numero} ${l.nom}`.trim()}</option>)}
+                {sansTexte.map((l) => <option key={l.id} value={l.id} translate="no">{`${l.numero} ${l.nom}`.trim()}</option>)}
               </select>
             </label>
           ) : (
@@ -271,7 +271,7 @@ export function PanneauPointsVisite({ modele, lecture, localCourant, ditLeLieu, 
                   )}
                 </div>
                 {present && !lecture && liste.length > 1 && <>{pas(p, -1, rang === 0)}{pas(p, 1, rang === liste.length - 1)}</>}
-                {present && !lecture && <button type="button" className="visite-auteur-rond" aria-label={t("planche.visite.points.modifier", { nom: p.nom })} title={t("planche.visite.points.modifier", { nom: p.nom })} onClick={() => ouvrir(p)}>{picto("pencil")}</button>}
+                {present && !lecture && <button type="button" className="visite-auteur-rond" translate="no" aria-label={t("planche.visite.points.modifier", { nom: p.nom })} title={t("planche.visite.points.modifier", { nom: p.nom })} onClick={() => ouvrir(p)}>{picto("pencil")}</button>}
               </li>
             );
           })}

@@ -308,16 +308,33 @@ function situe(p: PointClient, ditLeLieu: ControleLieu | null): boolean {
   return CARTES.test(enClair(p.lien)) || textes.some((x) => texteSitue(x) || ditLeLieu(x));
 }
 
+const enClient = (m: Modele, p: PointVisite, place: PlacePoint): PointClient => ({
+  nature: p.ancre.genre === "local" ? "etape" : "point",
+  nom: p.nom, texte: p.texte, lien: p.lien, position: place.position, dimensions: place.dimensions,
+  local: (place.local && m.annotations?.locaux?.[place.local]?.nom) || null,
+  niveau: (place.niveau && m.annotations?.niveaux?.[place.niveau]?.nom) || null,
+});
+
+/** Points de l'auteur dans sa propre visite, montrés aux clients ou non, avec la pièce et le niveau où chacun se lit. */
+export const pointsAffiches = (m: Modele): { readonly point: PointClient; readonly local: Id | null; readonly niveau: Id | null }[] =>
+  pointsPlaces(m).flatMap(({ point, place }) => (place ? [{ point: enClient(m, point, place), local: place.local, niveau: place.niveau }] : []));
+
+/** Deux états d'un dessin qui ne diffèrent que par leurs points de visite : la marche en cours reste valable. */
+export function memeDessinAuxPoints(a: Modele, b: Modele): boolean {
+  if (a === b) return true;
+  const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+  const memes = (u: unknown, v: unknown): boolean => u === v || (objet(u) && objet(v) && Object.keys(u).length === Object.keys(v).length && Object.keys(u).every((k) => Object.hasOwn(v, k) && u[k] === v[k]));
+  // Une écriture refait les enregistrements du dessin en gardant leurs éléments : ce sont eux qui se comparent.
+  const sections = (u: object, v: object): boolean => [...new Set([...Object.keys(u), ...Object.keys(v)])]
+    .every((k) => k === "pointsVisite" || memes((u as Record<string, unknown>)[k] ?? {}, (v as Record<string, unknown>)[k] ?? {}));
+  return sections(a.racine, b.racine) && memes(a.definitions, b.definitions) && sections(a.annotations ?? {}, b.annotations ?? {});
+}
+
 function envois(m: Modele, ditLeLieu: ControleLieu | null): Envoi[] {
-  return pointsPlaces(m).flatMap(({ point: p, place }) => {
-    if (!p.montrer || !place) return [];
-    const client: PointClient = {
-      nature: p.ancre.genre === "local" ? "etape" : "point",
-      nom: p.nom, texte: p.texte, lien: p.lien, position: place.position, dimensions: place.dimensions,
-      local: (place.local && m.annotations?.locaux?.[place.local]?.nom) || null,
-      niveau: (place.niveau && m.annotations?.niveaux?.[place.niveau]?.nom) || null,
-    };
-    return [{ point: p, client, refuse: situe(client, ditLeLieu) }];
+  return pointsPlaces(m).flatMap(({ point, place }) => {
+    if (!point.montrer || !place) return [];
+    const client = enClient(m, point, place);
+    return [{ point, client, refuse: situe(client, ditLeLieu) }];
   });
 }
 

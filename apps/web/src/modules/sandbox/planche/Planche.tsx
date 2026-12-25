@@ -22567,7 +22567,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         />
       )}
       {sitesProjet.fenetres}
-      {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite} />}
+      {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite} lecture={readOnly} appliquer={(modele, libelle) => appliquer({ etat: null, modele }, libelle)} />}
       {lecteurPres && <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger} versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />}
     </div>
   );

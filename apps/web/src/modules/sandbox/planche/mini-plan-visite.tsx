@@ -33,6 +33,8 @@ interface Props {
   readonly local: Id | null;
   readonly acces: (local: Id) => AccesPiece;
   readonly onAller: (local: Id, moyen: "aPied" | "direct") => void;
+  /** Le plan s'ouvre : l'hôte ferme ce qu'il recouvrirait. */
+  readonly onOuvrir?: () => void;
 }
 
 const MINI = 112;
@@ -148,7 +150,7 @@ function DessinPlan({ plan, angle, largeur, hauteur, marge, visiteur, local, cho
 
 const mouvementReduit = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function MiniPlanVisite({ donnees, visiteur, local, acces, onAller }: Props) {
+export function MiniPlanVisite({ donnees, visiteur, local, acces, onAller, onOuvrir }: Props) {
   const titre = useId();
   const racine = useRef<HTMLDivElement>(null);
   const [etat, setEtat] = useState<"reduit" | "ouvert" | "replie">("reduit");
@@ -166,6 +168,7 @@ export function MiniPlanVisite({ donnees, visiteur, local, acces, onAller }: Pro
 
   const changer = (suivant: typeof etat) => {
     setEtat(suivant);
+    if (suivant === "ouvert") onOuvrir?.();
     setNiveauChoisi(null);
     setChoix(null);
   };
@@ -269,9 +272,14 @@ const HAUTEUR_PORTE = 44;
 /** Au téléphone, trois noms au plus ; au-delà la vue disparaît derrière eux. */
 export const PORTES_MAX_TELEPHONE = 3;
 
+const largeurPorte = (p: PorteVisible, largeurZone: number) => Math.min(largeurZone - 16, 46 + p.nom.length * 8);
+/** Place des noms de portes montrés, pour ne rien poser dessus. */
+export const placesDesPortes = (portes: readonly PorteVisible[], largeurZone: number, telephone: boolean) =>
+  portesNommees(portes, largeurZone, telephone).map((p) => ({ x: p.x, y: p.y, l: largeurPorte(p, largeurZone) + 8, h: HAUTEUR_PORTE + 8 }));
+
 /** Portes nommées à l'écran : les plus proches d'abord, sans chevauchement, entières dans la zone. */
 export function portesNommees(portes: readonly PorteVisible[], largeurZone: number, telephone: boolean): PorteVisible[] {
-  const largeur = (p: PorteVisible) => Math.min(largeurZone - 16, 46 + p.nom.length * 8);
+  const largeur = (p: PorteVisible) => largeurPorte(p, largeurZone);
   const cadrees = portes.map((p) => ({ ...p, x: Math.min(largeurZone - 8 - largeur(p) / 2, Math.max(8 + largeur(p) / 2, p.x)) }))
     .sort((a, b) => a.distance - b.distance);
   const formes = rangerEtiquettes(cadrees.map((p) => {

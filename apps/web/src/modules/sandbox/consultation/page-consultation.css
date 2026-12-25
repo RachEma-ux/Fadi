@@ -257,6 +257,14 @@
 .consultation-visite .visite-plan.visite-plan button {
   touch-action: manipulation;
 }
+.consultation-visite :is(.visite-fiche, .visite-points) button {
+  touch-action: manipulation;
+  box-shadow: none;
+}
+.consultation-visite button.est-rond[aria-pressed="true"] {
+  background: #1b4d42;
+  color: #ffffff;
+}
 .consultation-visite-lieu {
   margin: 0;
   padding: 6px 16px;

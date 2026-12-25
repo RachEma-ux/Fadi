@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, creerLocal, creerPointVisite, masquerEntites, modeleVide, poserMurs, pointsVisiteDe, type Modele, type PointClient } from "@parcours/sandbox-planche-model";
 import { PanneauPointsVisite, nomDeLAncre, rangerPoint } from "./points-visite-auteur";
-import { FichePointVisite, PointsVisite, formesDesPoints, type PointEcran } from "./points-visite-ecran";
+import { FichePointVisite, PointsDansLaVue, PointsVisite, TexteEtapeVisite, formesDesPoints, type PointEcran } from "./points-visite-ecran";
 
 const point: PointClient = { nature: "point", nom: "Cloison", texte: "<b>gras</b>\nsuite", lien: "https://exemple.com/a", position: { x: 0, y: 0, z: 0 }, dimensions: { longueur: 7.2, surface: 12 }, local: "Salle", niveau: "R+1" };
 const fiche = (p: Partial<PointClient> = {}, total = 3) => renderToStaticMarkup(<FichePointVisite point={{ ...point, ...p }} numero={1} total={total} ton="clair" onFermer={() => {}} onAller={() => {}} />);
@@ -43,6 +43,30 @@ describe("Points dans la vue", () => {
     expect([...r.matchAll(/aria-label="(Point \d)"/g)].map((x) => x[1])).toEqual(["Point 1", "Point 2", "Point 3"]);
     expect(r).toMatch(/data-visite-point="2" data-hors-vue=""/);
     expect(r).toMatch(/data-visite-point="3" aria-expanded="true"/);
+  });
+});
+
+describe("Points de la pièce posés dans la vue", () => {
+  const vue = (degage: boolean, ouvert: number | null = null) => renderToStaticMarkup(
+    <PointsDansLaVue points={[{ rang: 4, point }, { rang: 7, point: { ...point, nom: "Derrière", position: { x: 9, y: 0, z: 0 } } }]} oeil={{ x: 0, y: -3, z: 1.6 }} zone={{ largeur: 390, hauteur: 844 }}
+      regard={{ versEcran: (p) => (p.x ? null : { x: 100, y: 200 }), degage: () => degage, champ: () => 60 }} telephone ton="clair" ouvert={ouvert} onOuvrir={() => {}} onRegarder={() => {}} />);
+
+  it("un point caché par un mur ou hors du champ reste dans la liste, pas dans la vue", () => {
+    expect(vue(true)).toMatch(/data-visite-point="4" aria-expanded="false" style="left:100px/);
+    expect(vue(false)).toContain('data-visite-point="4" data-hors-vue=""');
+    expect(vue(true)).toContain('data-visite-point="7" data-hors-vue=""');
+  });
+
+  it("la fiche ouverte dit sa place parmi les points de la pièce", () => {
+    expect(vue(true, 7)).toContain("2 sur 2");
+    expect(vue(true, 99)).not.toContain("data-visite-fiche");
+  });
+
+  it("étape : pause en chemin, fin de la visite guidée à l'arrêt", () => {
+    const etape = (enPause: boolean | null) => renderToStaticMarkup(<TexteEtapeVisite point={point} numero={1} total={2} ton="clair" enPause={enPause} onPause={() => {}} onAller={() => {}} onTerminer={() => {}} />);
+    expect(etape(false)).toContain('data-visite-etape-bouton="pause"');
+    expect(etape(null)).toContain('data-visite-etape-bouton="terminer"');
+    expect(etape(null)).toContain("Étape 1 sur 2");
   });
 });
 

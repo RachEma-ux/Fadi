@@ -313,6 +313,8 @@ const DELAI_OCCULTATION_MS = 150;
 /** Hauteur d'œil par défaut relevée (« Height Offset ~ 1,68 m »). */
 export const HAUTEUR_OEIL_DEFAUT = 1.68;
 const METRES_PAR_PIXEL_MARCHE = 0.0015;
+/** Épaisseur (m) de l'objet qui porte un point de visite : ce qui est aussi près de lui ne le cache pas. */
+const PORTEUR_POINT = 0.3;
 
 type Point2 = { x: number; y: number };
 type Geste =
@@ -4074,11 +4076,26 @@ export class VuePlanche {
     return { origine: versVec3(this.lanceur.ray.origin), direction: versVec3(this.lanceur.ray.direction.clone().normalize()) };
   }
 
+  private maillagesFaces(): THREE.Mesh[] {
+    return [this.facesRecto, this.facesVerso, ...this.facesTexturees].filter((m): m is THREE.Mesh => m !== null);
+  }
+
+  /** Rien ne cache le point depuis la caméra ; l'objet qui le porte (vitrage, battant, épaisseur du mur) ne compte pas. */
+  private degage(p: Vec3): boolean {
+    const vers = v3(p).sub(this.camera.position);
+    const distance = vers.length() - PORTEUR_POINT;
+    if (distance <= 0) return true;
+    this.lanceur.set(this.camera.position, vers.normalize());
+    this.lanceur.far = distance;
+    const libre = this.lanceur.intersectObjects(this.maillagesFaces(), false).length === 0;
+    this.lanceur.far = Infinity;
+    return libre;
+  }
+
   /** Point visé sous le curseur : faces du modèle, sinon sol (z = 0), sinon la cible de la caméra. */
   private pointVise(ecran: Point2): THREE.Vector3 {
     const r = this.rayon(ecran);
-    const cibles = [this.facesRecto, this.facesVerso, ...this.facesTexturees].filter((m): m is THREE.Mesh => m !== null);
-    const touche = this.lanceur.intersectObjects(cibles, false)[0];
+    const touche = this.lanceur.intersectObjects(this.maillagesFaces(), false)[0];
     if (touche) return touche.point;
     if (Math.abs(r.direction.z) > 1e-6) {
       const t = -r.origine.z / r.direction.z;
@@ -4420,7 +4437,14 @@ export class VuePlanche {
       },
       regarder: (dx, dy) => this.regarder(dx, dy),
       direction: () => this.cible.clone().sub(this.camera.position),
-      versEcran: (p) => this.versEcran(p),
+      // La vue ne se dessine qu'à l'image suivante : la place d'un point suit la caméra dès qu'elle tourne.
+      versEcran: (p) => {
+        this.camera.updateMatrixWorld();
+        return this.versEcran(p);
+      },
+      degage: (p) => this.degage(p),
+      rayon: (ecran) => this.rayon(ecran),
+      champ: () => this.camera.fov,
       deplacement: (pixels) => this.directionMarche().multiplyScalar(pixels * METRES_PAR_PIXEL_MARCHE),
       restaurer: () => {
         if (!this.visiteActive) return;

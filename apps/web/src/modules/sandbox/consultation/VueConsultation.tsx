@@ -3,7 +3,7 @@
  * Cadrer. Servie par la page d'un lien de consultation (`PageConsultation`, cas 4, étape 7d) et par la Planche montrée aux
  * membres d'un projet. Rien n'est écrit ; ce composant n'appelle aucun serveur lui-même.
  */
-import { geometrieVisible, inferer, type Modele, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
+import { geometrieVisible, inferer, type Modele, type PointClient, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NOMBRES } from "../../../lib/i18n";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
@@ -49,6 +49,8 @@ export interface ProprietesVueConsultation {
   readonly dossier?: ReactNode;
   readonly retour?: ReactNode;
 }
+
+const AUCUN_POINT: readonly PointClient[] = [];
 
 export function VueConsultation({ nom, mention, mesure, modele, textures, client = false, dossier, retour }: ProprietesVueConsultation) {
   const [mode, setMode] = useState<Mode>("orbiter");
@@ -174,7 +176,7 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, client
             <Pictogramme picto={{ nom: "walk", source: "tabler", teinte: "camera" }} />{t("consultation.visiter")}
           </button>
         )}
-        {donneesVisite && visite && <VisiteClient donnees={donneesVisite} vue={visite.vue} zone={visite.zone} aide={aide} onAide={setAide} onQuitter={quitter} />}
+        {donneesVisite && visite && <VisiteClient donnees={donneesVisite} points={modele.annotations?.pointsClient ?? AUCUN_POINT} vue={visite.vue} zone={visite.zone} aide={aide} onAide={setAide} onQuitter={quitter} />}
       </div>
       {dossier}
       <footer className="consultation-barre" role="toolbar">

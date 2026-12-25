@@ -4,6 +4,7 @@
   --visite-encre: #fffaf0;
   --visite-trait: rgba(255, 250, 240, 0.4);
   color: var(--visite-encre);
+  outline: none;
 }
 .planche-visite-en-cours .planche-visite-titre {
   position: absolute;
@@ -38,6 +39,27 @@
 .planche-visite-lieu > b {
   font-weight: 500;
 }
+.planche-visite-outils {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 74px;
+  inset-inline-start: 12px;
+  display: flex;
+  gap: 8px;
+}
+/* Ce qui est au centre : pris par la touche Entrée. */
+.planche-visite-mire {
+  position: absolute;
+  z-index: 1;
+  inset: calc(50% - 7px) auto auto calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--visite-encre);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(44, 44, 44, 0.92);
+  pointer-events: none;
+}
 .planche-visite-bas {
   position: absolute;
   z-index: 2;
@@ -62,7 +84,7 @@
   gap: 8px;
   width: 100%;
 }
-.planche-visite-en-cours .planche-visite-bas button {
+.planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -82,25 +104,34 @@
 }
 /* Le survol général des boutons de la page éclaircirait le fond sous un texte clair. */
 @media (hover: hover) {
-  .planche-visite-en-cours .planche-visite-bas button:hover:not(:disabled) {
+  .planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button:hover:not(:disabled) {
     border-color: var(--visite-encre);
     background: color-mix(in srgb, var(--visite-fond), var(--visite-encre) 15%);
   }
 }
-.planche-visite-en-cours .planche-visite-bas button:disabled {
+.planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button:disabled {
   opacity: 0.6;
   cursor: default;
 }
-.planche-visite-en-cours .planche-visite-bas button:focus-visible {
+.planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button:focus-visible {
   outline: 2px solid var(--visite-encre);
   outline-offset: 2px;
 }
-.planche-visite-en-cours .planche-visite-bas button svg.sandbox-picto {
+.planche-visite-en-cours :is(.planche-visite-bas, .planche-visite-outils) button svg.sandbox-picto {
   width: 20px;
   height: 20px;
   flex: none;
   color: inherit;
   stroke: currentColor;
+}
+.planche-visite-en-cours .planche-visite-outils button {
+  width: 44px;
+  padding: 0;
+}
+.planche-visite-en-cours .planche-visite-outils button[aria-pressed="true"] {
+  border-color: var(--visite-encre);
+  background: var(--visite-encre);
+  color: var(--forest-800, #11302a);
 }
 @media (max-width: 760px) {
   .planche-visite-marche .est-quitter {

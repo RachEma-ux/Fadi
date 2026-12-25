@@ -10,7 +10,7 @@ import type { Id, Modele } from "./geometrie-libre.js";
 import { construireGrapheVisite } from "./graphe-visite.js";
 import { cellulesDuSol } from "./plan-visite-client.js";
 import { HAUTEUR_YEUX } from "./plan-de-vol.js";
-import { celluleLibre, grilleDepuisCellules, solDepuisGrille, type SolVisite } from "./sol-visite.js";
+import { celluleLibre, grilleDepuisCellules, PAS, solDepuisGrille, type SolVisite } from "./sol-visite.js";
 import { TOL, type Vec3 } from "./vecteur.js";
 
 export interface SolVisiteClient {
@@ -160,6 +160,30 @@ export function lireVisiteClient(v: unknown): VisiteClient | null {
   }
   const { x, y, z } = depart["point"];
   return { hauteurOeil, ...relu, depart: { sol: depart["sol"], point: { x, y, z } } };
+}
+
+/** Rayon où chercher la pièce d'un point autour de lui, en mètres : un mur, un meuble ou une petite gaine l'en séparent. */
+const PIECE = 5;
+/**
+ * Pièce de chaque point, retrouvée dans les sols de la copie : la plus proche qui porte son nom, à son étage. Deux pièces de
+ * même nom ne se confondent pas. `local` nul : le point n'a pas de pièce ; `sol` nul : son étage n'est pas visité.
+ */
+export function piecesDesPoints(v: VisiteClient, points: readonly { readonly position: Vec3; readonly local: string | null; readonly niveau: string | null }[]): { readonly sol: number | null; readonly local: number | null }[] {
+  const cellules = v.sols.map(() => null as Int32Array | null);
+  return points.map((p) => {
+    const etages = v.sols.map((s, sol) => ({ s, sol })).filter(({ s }) => s.altitude <= p.position.z + PIECE && (p.niveau === null || v.niveaux.find((n) => n.id === s.niveau)?.nom === p.niveau))
+      .sort((a, b) => Math.abs(p.position.z - a.s.altitude) - Math.abs(p.position.z - b.s.altitude));
+    for (const { s, sol } of p.local === null ? [] : etages) {
+      const valeurs = (cellules[sol] ??= cellulesDuSol(s)), i0 = Math.floor((p.position.x - s.x0) / PAS), j0 = Math.floor((p.position.y - s.y0) / PAS), r = Math.round(PIECE / PAS);
+      let local: number | null = null, proche = r * r;
+      for (let j = Math.max(0, j0 - r); j <= Math.min(s.ny - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(s.nx - 1, i0 + r); i++) {
+        const rang = valeurs[j * s.nx + i]! - 3, d = (i - i0) ** 2 + (j - j0) ** 2;
+        if (rang >= 0 && d <= proche && v.locaux[rang]!.nom === p.local) { proche = d; local = rang; }
+      }
+      if (local !== null) return { sol, local };
+    }
+    return { sol: etages[0]?.sol ?? null, local: null };
+  });
 }
 
 export interface EscalierProche {

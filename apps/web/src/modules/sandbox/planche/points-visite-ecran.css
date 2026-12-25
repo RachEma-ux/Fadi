@@ -115,6 +115,9 @@
 .visite-fiche :is(small, .visite-fiche-lu) {
   font-size: 13px;
 }
+.visite-fiche.visite-fiche small {
+  color: inherit;
+}
 .visite-fiche-lu {
   padding-block-start: 10px;
   border-block-start: 1px solid var(--visite-trait);
@@ -172,6 +175,21 @@
 .visite-point.visite-point:focus-visible {
   outline: 2px solid var(--visite-encre);
   outline-offset: 2px;
+}
+/* Le survol général des boutons de la page changerait le fond sous le texte. */
+@media (hover: hover) {
+  .visite-fiche.visite-fiche :is(button, a):hover:not(:disabled) {
+    background: color-mix(in srgb, var(--visite-fond), var(--visite-encre) 15%);
+    color: var(--visite-encre);
+  }
+  .visite-fiche.visite-fiche button:is(.est-principal, [aria-pressed="true"]):hover:not(:disabled) {
+    background: color-mix(in srgb, var(--visite-ici), var(--visite-sur-couleur) 10%);
+    color: var(--visite-sur-couleur);
+  }
+  .visite-point.visite-point:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--visite-choix), var(--visite-encre) 20%);
+    color: var(--visite-sur-couleur);
+  }
 }
 .visite-fiche > footer {
   display: flex;
