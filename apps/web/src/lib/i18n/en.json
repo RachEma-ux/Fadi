@@ -24556,6 +24556,7 @@
 "La synthèse enregistrée n’a pas pu être relue.": "The saved assessment could not be read again.",
 "La synthèse n’a pas pu être lue.": "The assessment could not be read.",
 "La zone a changé : fermez puis rouvrez le diagramme.": "The area has changed: close and reopen the diagram.",
+"La zone a été modifiée depuis cette version : vérifiez la synthèse, puis enregistrez-la.": "The area has been changed since this version: check the assessment, then save it.",
 "La zone a changé : relisez la synthèse et enregistrez une nouvelle version.": "The area has changed: review the assessment and save a new version.",
 "La zone a changé : rouvrez-la avant d’enregistrer.": "The area has changed: reopen it before saving.",
 "Le besoin n’est pas une demande solvable. Sans part solvable, seul le besoin est donné.": "Need is not solvent demand. Without a solvent share, only the need is given.",
