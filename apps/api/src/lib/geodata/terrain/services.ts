@@ -13,6 +13,7 @@
 import type { PoolClient } from "pg";
 import { fromFile, type GeoTIFF } from "geotiff";
 import {
+  motifEcrit,
   couleurContinue, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
   profil, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
   type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
@@ -20,7 +21,6 @@ import {
 } from "@parcours/geodata-model";
 import { encoderPng, pngTransparent } from "../raster.js";
 import { stat } from "node:fs/promises";
-import { motifEcrit } from "../motif.js";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
 import {
   avecDelai, courbesDistantes, ErreurDistante, oublierDistants, plageDistante, plageDistanteEmprise, statistiquesDistantes, tuileDistante, valeursDistantes,
@@ -627,14 +627,18 @@ export async function tuileCourbesDistante(ex: Executeur, s: SourceTerrain, z: n
 
 // ——— Publication et retour arrière ———
 
+/** Relit le droit de l'auteur au début de la transaction ; lève un refus s'il ne l'a plus. */
+export type Autorisation = (c: PoolClient) => Promise<void>;
+
 /**
  * Publie une version acceptée, ou republie une version remplacée (retour arrière du plan) ; la version publiée du même
  * jeu devient « remplacée ». Rien n'est effacé ; caches invalidés.
  */
-export async function publierVersion(c: PoolClient, id: string, par: string, motif: string): Promise<{ remplacee: string | null }> {
+export async function publierVersion(c: PoolClient, id: string, par: string, motif: string, autorise?: Autorisation): Promise<{ remplacee: string | null }> {
   if (!motifEcrit(motif, 10, Number.MAX_SAFE_INTEGER)) throw new ServiceRefuse(400, "invalid_input", "Motif écrit requis (10 caractères au moins).");
   await c.query("BEGIN");
   try {
+    await autorise?.(c);
     const [v] = (await c.query<{ cle: string; etat: string; methode: string | null }>("SELECT cle, etat, declaration->'acquisition'->>'methode' AS methode FROM geodata_terrain_versions WHERE id = $1 FOR UPDATE", [id])).rows;
     if (!v) throw new ServiceRefuse(404, "not_found", "Version de terrain introuvable.");
     // Version distante (TER-09) : aucun fichier n'est archivé tel quel (D-GD-29) ; sa publication attend la dérogation
@@ -667,11 +671,12 @@ export async function publierVersion(c: PoolClient, id: string, par: string, mot
  * Retire une version publiée ou remplacée, avec son motif. Rien n'est effacé, mais aucun état ne suit le retrait : la
  * base refuse de republier une version retirée. Retirer la version publiée n'en publie aucune autre à sa place.
  */
-export async function retirerVersion(c: PoolClient, id: string, par: string, motif: string): Promise<void> {
+export async function retirerVersion(c: PoolClient, id: string, par: string, motif: string, autorise?: Autorisation): Promise<void> {
   const ecrit = motifEcrit(motif);
   if (!ecrit) throw new ServiceRefuse(400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).");
   await c.query("BEGIN");
   try {
+    await autorise?.(c);
     const [v] = (await c.query<{ etat: string }>("SELECT etat FROM geodata_terrain_versions WHERE id = $1 FOR UPDATE", [id])).rows;
     if (!v) throw new ServiceRefuse(404, "not_found", "Version de terrain introuvable.");
     if (v.etat !== "publie" && v.etat !== "remplace") throw new ServiceRefuse(409, "etat_incompatible", "Seule une version publiée ou remplacée se retire.");

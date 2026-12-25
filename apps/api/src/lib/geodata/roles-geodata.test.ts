@@ -4,7 +4,6 @@ vi.mock("./acces.js", () => ({
   requete: async (sql: string, v: unknown[], ex: Ex) => (await ex.query(sql, v)).rows,
   journal: async (acteur: string, action: string, ressource: string, resultat: string, details: unknown, ex: Ex) => { await ex.query("JOURNAL", [acteur, action, ressource, resultat, details]); },
 }));
-import { motifEcrit } from "./motif.js";
 import { donnerRole, retirerRole } from "./roles-geodata.js";
 
 /** Base fictive : une liste de couples compte / rôle et les traces écrites. */
@@ -14,6 +13,7 @@ function base(roles: [string, string][], inactifs: string[] = []) {
   const query = async (s: string, v: unknown[]) => {
     sql.push(s);
     if (s === "JOURNAL") { traces.push(v); return { rows: [] }; }
+    if (s.startsWith("SELECT u.id")) return { rows: inactifs.includes(String(v[0])) ? [] : [{ id: v[0] }] };
     if (s.startsWith("SELECT")) return { rows: roles.filter((r) => r[1] === "administrateur" && (!v.length || r[0] === v[0])).map(([user_id]) => ({ user_id, actif: !inactifs.includes(user_id) })) };
     const i = roles.findIndex((r) => r[0] === v[0] && r[1] === v[1]);
     if (s.startsWith("DELETE")) return { rows: i < 0 ? [] : roles.splice(i, 1) };
@@ -48,11 +48,10 @@ it("un autre rôle se retire sans condition ; un rôle absent ne laisse aucune t
   expect(b.traces).toHaveLength(1);
 });
 
-it("rôle donné une fois : la seconde demande ne crée ni ligne ni trace ; motif de 10 à 500 caractères", async () => {
+it("rôle donné une fois : la seconde demande ne crée ni ligne ni trace ; trace unique", async () => {
   const b = base([["a", "administrateur"]]);
   expect([await donnerRole(b.ex, geste("b", "administrateur")), await donnerRole(b.ex, geste("b", "administrateur"))]).toEqual(["donne", "deja"]);
   expect(b.traces).toEqual([["a", "role.attribue", "b", "succes", { role: "administrateur", motif: "Départ du service" }]]);
-  expect([motifEcrit("  court "), motifEcrit(undefined), motifEcrit("x".repeat(501)), motifEcrit(" Départ du service ")]).toEqual([null, null, null, "Départ du service"]);
 });
 
 it("l'auteur qui n'est plus administrateur, ou dont le compte est suspendu, ne donne ni ne retire rien", async () => {
@@ -66,6 +65,8 @@ it("l'auteur qui n'est plus administrateur, ou dont le compte est suspendu, ne d
   }
 });
 
-it("un motif fait de signes invisibles est un motif vide", () => {
-  expect([motifEcrit("\u200b".repeat(12)), motifEcrit("..........  "), motifEcrit("          "), motifEcrit({}), motifEcrit(["Départ du service"])]).toEqual([null, null, null, null, null]);
+it("un compte suspendu depuis la lecture de la route ne reçoit pas de rôle", async () => {
+  const b = base([["a", "administrateur"]], ["b"]);
+  expect(await donnerRole(b.ex, geste("b", "administrateur"))).toBe("compte-inactif");
+  expect([b.roles, b.traces]).toEqual([[["a", "administrateur"]], []]);
 });

@@ -3,6 +3,7 @@
  * se publie ou se retire en deux temps, avec un motif écrit ; l'effet est dit avant le geste. Le serveur refait tous les
  * contrôles. Un nombre non connu est « Non évalué », jamais zéro.
  */
+import { motifEcrit } from "@parcours/geodata-model";
 import { accord, nombreFr } from "./jeu-contexte-ops";
 
 export type FamilleVersion = "couche" | "relief";
@@ -119,11 +120,8 @@ export function effetDuGeste(v: VersionAdministree, geste: GesteVersion): readon
 
 export const MOTIF_MIN = 10;
 export const MOTIF_MAX = 500;
-/** Motif prêt à l'envoi, ou `null` s'il est trop court ou trop long. */
-export function motifValable(t: string): string | null {
-  const m = t.trim();
-  return m.length >= MOTIF_MIN && m.length <= MOTIF_MAX ? m : null;
-}
+/** Motif prêt à l'envoi, ou `null` : la même règle que le serveur, le bouton ne s'ouvre pas sur un motif refusé. */
+export const motifValable = (t: string): string | null => motifEcrit(t, MOTIF_MIN, MOTIF_MAX);
 
 export function resumeSection(n: number): string {
   return n === 0 ? "Aucune version" : accord(n, "version", "versions");

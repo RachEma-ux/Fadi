@@ -44,7 +44,7 @@ function LigneVersion(p: { readonly version: VersionAdministree; readonly onFait
     } catch (e) {
       setRefus(motifsDuRefus(e));
       // État changé entre-temps par un autre compte : la liste est relue, et l'écran le dit.
-      if (e instanceof ErreurGeoData && (e.statut === 404 || e.code === "deja_publiee" || e.code === "etat_incompatible")) p.onPerimee();
+      if (e instanceof ErreurGeoData && (e.statut === 404 || e.code === "deja_publiee" || e.code === "version_retiree" || e.code === "etat_incompatible")) p.onPerimee();
     } finally { setEnvoi(false); }
   };
   return (

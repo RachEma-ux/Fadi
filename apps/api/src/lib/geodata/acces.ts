@@ -5,7 +5,7 @@
  */
 import type { Response } from "express";
 import type { PoolClient, QueryResultRow } from "pg";
-import { capacitesDe, estRoleGeoData, type RoleGeoData } from "@parcours/geodata-model";
+import { capacitesDe, estRoleGeoData, type Capacite, type RoleGeoData } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { newId } from "../ids.js";
 import { sourcesProvisoiresAdmises } from "./provisoires.js";
@@ -83,6 +83,17 @@ export async function rolesDe(userId: string, ex: Executeur = pool): Promise<Rol
 
 export async function capacites(userId: string) {
   return capacitesDe(await rolesDe(userId));
+}
+
+/**
+ * Le compte porte-t-il encore une de ces capacités, au moment d'écrire ? À appeler dans la transaction du geste : la route
+ * a vérifié avant, un retrait de rôle ou une suspension validés entre-temps l'emportent, et ceux en cours sont attendus.
+ */
+export async function porteEncore(c: Executeur, userId: string, ...une: Capacite[]): Promise<boolean> {
+  const lignes = await requete<{ role: string; actif: boolean }>(`SELECT r.role, (u.status = 'active' AND u.deletion_requested_at IS NULL) AS actif FROM geodata_roles r JOIN users u ON u.id = r.user_id
+      WHERE r.user_id = $1 ORDER BY r.role FOR SHARE OF r, u`, [userId], c);
+  const tenues = capacitesDe(lignes.filter((l) => l.actif).map((l) => l.role).filter(estRoleGeoData));
+  return une.some((x) => tenues.has(x));
 }
 
 /** Journal GeoData : jamais de coordonnée, de secret ni de contenu de fichier dans `details`. */

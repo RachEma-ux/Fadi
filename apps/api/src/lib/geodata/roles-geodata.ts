@@ -17,8 +17,11 @@ async function auteurAdministrateur(c: Executeur, acteur: string): Promise<boole
   return a?.actif === true;
 }
 
-export async function donnerRole(c: Executeur, g: Geste): Promise<"donne" | "deja" | "auteur-sans-role"> {
+export async function donnerRole(c: Executeur, g: Geste): Promise<"donne" | "deja" | "auteur-sans-role" | "compte-inactif"> {
   if (!await auteurAdministrateur(c, g.acteur)) return "auteur-sans-role";
+  // Compte suspendu ou fermé depuis que la route l'a lu : il ne reçoit rien.
+  const [compte] = await requete(`SELECT u.id FROM users u WHERE u.id = $1 AND u.status = 'active' AND u.deletion_requested_at IS NULL FOR SHARE`, [g.userId], c);
+  if (!compte) return "compte-inactif";
   const lignes = await requete(`INSERT INTO geodata_roles (user_id, role, attribue_par) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING user_id`, [g.userId, g.role, g.acteur], c);
   if (!lignes.length) return "deja";
   await journal(g.acteur, "role.attribue", g.userId, "succes", { role: g.role, motif: g.motif }, c);

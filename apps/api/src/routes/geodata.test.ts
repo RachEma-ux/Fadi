@@ -1319,12 +1319,30 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     expect(JSON.stringify(liste.body)).not.toMatch(/Carte fictive|gd-b7-autre/);
     expect((await autre.client.post(`${url}/retirer`).send({ motif: "Tentative sans le rôle requis" })).status).toBe(403);
     expect((await pub.client.post(`${url}/retirer`).send({ motif: "Droits retirés par le producteur" })).status).toBe(200);
-    expect((await pub.client.post(`${url}/publier`).send({ motif: "Tentative de republication" })).status).toBe(409);
+    const republiee = await pub.client.post(`${url}/publier`).send({ motif: "Tentative de republication" });
+    expect([republiee.status, republiee.body.error]).toEqual([409, "version_retiree"]);
     const traces = await pool.query("SELECT acteur_id, action, details->>'motif' AS motif FROM geodata_journal WHERE ressource = $1 AND resultat = 'succes' AND action IN ('version.publiee', 'version.retiree') ORDER BY id", [ref.versionId]);
     expect(traces.rows).toEqual([
       { acteur_id: pub.id, action: "version.publiee", motif: "Contrôles relus, publication décidée" },
       { acteur_id: pub.id, action: "version.retiree", motif: "Droits retirés par le producteur" },
     ]);
+  });
+  it("B7-1 : rôle retiré pendant la publication : publiée sous le rôle, ou refusée sans rien écrire", async () => {
+    const pub = await compte("gd-b7-course@example.com");
+    const adm = await compte("gd-b7-course-admin@example.com");
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur')", [adm.id]);
+    for (let tour = 0; tour < 3; tour++) {
+      await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'responsable-publication') ON CONFLICT DO NOTHING", [pub.id]);
+      const ref = await publierReference({ cle: `test-b7-course-${tour}`, publier: false });
+      const [retrait, publication] = await Promise.all([
+        adm.client.delete(`${API}/admin/roles/${pub.id}/responsable-publication`).send({ motif: "Départ du service" }),
+        pub.client.post(`${API}/admin/versions/${ref.versionId}/publier`).send({ motif: "Contrôles relus, publication décidée" }),
+      ]);
+      expect(retrait.status).toBe(204);
+      expect([200, 403]).toContain(publication.status);
+      const { rows: [v] } = await pool.query("SELECT etat FROM geodata_versions WHERE id = $1", [ref.versionId]);
+      expect(v.etat).toBe(publication.status === 200 ? "publiee" : "preparation");
+    }
   });
   it("B7-2 : rôle donné par l'adresse exacte, motif obligatoire ; de deux retraits simultanés d'administrateur, un seul passe", async () => {
     const a = await compte("gd-b7-admin-a@example.com");
@@ -1354,7 +1372,7 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     expect(retrait.status).toBe(204);
     for (const r of redonnes) expect([200, 403]).toContain(r.status);
     expect((await pool.query("SELECT user_id FROM geodata_roles WHERE role = 'administrateur'")).rows).toEqual([{ user_id: a.id }]);
-    for (const motif of ["", "          ", "\u200b".repeat(12), null, 1234567890]) expect((await a.client.put(`${API}/admin/roles/${b.id}/administrateur`).send({ motif })).status).toBe(400);
+    for (const motif of ["", "          ", "\u200b".repeat(12), "\u3164".repeat(12), "Départ\u0000 du service", null, 1234567890]) expect((await a.client.put(`${API}/admin/roles/${b.id}/administrateur`).send({ motif })).status).toBe(400);
     const traces = await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action = 'role.retire'");
     expect(traces.rows).toEqual([1, 2, 3, 4].map(() => ({ motif: "Changement d'équipe" })));
   });

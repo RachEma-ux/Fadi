@@ -5,11 +5,10 @@
  * droits de consultation et de tuiles autorisés : un droit inconnu bloque la publication (concept § 7.2).
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
-import { estRoleGeoData, lireDroits, lireQualification, qualificationAdmise, verifierUsage, type Capacite } from "@parcours/geodata-model";
-import { capacites, erreur, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
+import { estRoleGeoData, lireDroits, lireQualification, motifEcrit, qualificationAdmise, verifierUsage, type Capacite } from "@parcours/geodata-model";
+import { capacites, erreur, introuvable, journal, porteEncore, requete, transaction } from "../../lib/geodata/acces.js";
 import { motifArchivesPublication } from "../../lib/geodata/archives-publication.js";
 import { lireDemandePublication, motifEmpriseInvalide } from "../../lib/geodata/emprise-couverte.js";
-import { motifEcrit } from "../../lib/geodata/motif.js";
 import { donnerRole, retirerRole } from "../../lib/geodata/roles-geodata.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
 import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
@@ -17,11 +16,12 @@ import { COLONNES_VERSION, lireVersion } from "./consultation.js";
 
 export const adminRouter = Router();
 
+const sansRole = (res: Response) => erreur(res, 403, "forbidden", "Rôle GeoData requis pour cette action.");
 const exiger = (...c: Capacite[]) => async (req: Request, res: Response, next: NextFunction) => {
   const caps = await capacites(req.user!.id);
   if (!c.some((x) => caps.has(x))) {
     await journal(req.user!.id, "admin.refuse", req.path, "refus", { capacites: c });
-    return erreur(res, 403, "forbidden", "Rôle GeoData requis pour cette action.");
+    return sansRole(res);
   }
   next();
 };
@@ -50,6 +50,7 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
   const id = String(req.params["id"]);
   const acteur = req.user!.id;
   const resultat = await transaction(async (c) => {
+    if (!await porteEncore(c, acteur, "publier-version")) return { genre: "sans_role" } as const;
     const [v] = await requete(`SELECT etat, droits, controles, qualification, qualification_motif, qualification_decision
       FROM geodata_versions WHERE id = $1 AND espace_id IS NULL FOR UPDATE`, [id], c);
     if (!v) return { genre: "absente" } as const;
@@ -84,7 +85,9 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
     await journal(acteur, "version.publiee", id, "succes", { ...(emprise ? { empriseCouverte: emprise.base } : {}), motif: motifPublication }, c);
     return { genre: "publiee" } as const;
   });
+  if (resultat.genre === "sans_role") return sansRole(res);
   if (resultat.genre === "absente") return introuvable(res);
+  if (resultat.genre === "hors_preparation" && resultat.etat === "retiree") return erreur(res, 409, "version_retiree", "Une version retirée ne se publie plus.", { etat: resultat.etat });
   if (resultat.genre === "hors_preparation") return erreur(res, 409, "deja_publiee", "Seule une version en préparation se publie.", { etat: resultat.etat });
   if (resultat.genre === "refusee") return erreur(res, 409, "publication_bloquee", "Publication bloquée.", { motifs: resultat.motifs });
   if (resultat.genre === "emprise_invalide") return erreur(res, 400, "invalid_input", resultat.motif, { champs: ["empriseCouverte.geometrie"] });
@@ -96,10 +99,12 @@ adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async
   if (!motif) return erreur(res, 400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).", { champs: ["motif"] });
   // Le retrait et sa trace vont ensemble : jamais l'un sans l'autre.
   const retiree = await transaction(async (c) => {
+    if (!await porteEncore(c, req.user!.id, "publier-version")) return null;
     const lignes = await requete(`UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = $2 WHERE id = $1 AND espace_id IS NULL AND etat = 'publiee' RETURNING id`, [String(req.params["id"]), motif], c);
-    if (lignes.length) await journal(req.user!.id, "version.retiree", String(req.params["id"]), "succes", { motif: motif }, c);
+    if (lignes.length) await journal(req.user!.id, "version.retiree", String(req.params["id"]), "succes", { motif }, c);
     return lignes.length > 0;
   });
+  if (retiree === null) return sansRole(res);
   if (!retiree) return introuvable(res);
   res.json({ id: String(req.params["id"]), etat: "retiree" });
 });
@@ -111,7 +116,7 @@ adminRouter.get("/admin/roles", exiger("gerer-roles"), async (req, res) => {
 });
 
 const sansMotif = (res: Response) => erreur(res, 400, "invalid_input", "Motif obligatoire (10 à 500 caractères).", { champs: ["motif"] });
-const sansRole = (res: Response) => erreur(res, 403, "forbidden", "Rôle GeoData requis pour cette action.");
+const compteInconnu = (res: Response) => erreur(res, 404, "compte_introuvable", "Aucun compte actif n'a cette adresse.");
 const roleInconnu = (res: Response) => erreur(res, 400, "invalid_input", "Rôle GeoData inconnu.", { champs: ["role"] });
 
 /** Compte désigné par son adresse exacte : ni liste des comptes, ni suggestion. L'adresse n'entre pas au journal. */
@@ -123,9 +128,10 @@ adminRouter.post("/admin/roles", exiger("gerer-roles"), async (req, res) => {
   const adresse = typeof email === "string" ? email.trim() : "";
   if (!adresse || adresse.length > 254) return erreur(res, 400, "invalid_input", "Adresse e-mail du compte obligatoire.", { champs: ["email"] });
   const comptes = await requete<{ id: string }>(`SELECT u.id FROM users u WHERE lower(u.email) = lower($1) AND (u.status = 'active' AND u.deletion_requested_at IS NULL)`, [adresse]);
-  if (comptes.length !== 1) return erreur(res, 404, "compte_introuvable", "Aucun compte actif n'a cette adresse.");
+  if (comptes.length !== 1) return compteInconnu(res);
   const resultat = await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId: comptes[0]!.id, role, motif }));
   if (resultat === "auteur-sans-role") return sansRole(res);
+  if (resultat === "compte-inactif") return compteInconnu(res);
   res.status(resultat === "donne" ? 201 : 200).json({ role, resultat });
 });
 
@@ -139,6 +145,7 @@ adminRouter.put("/admin/roles/:userId/:role", exiger("gerer-roles"), async (req,
   if (!u) return introuvable(res);
   const resultat = await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId, role, motif }));
   if (resultat === "auteur-sans-role") return sansRole(res);
+  if (resultat === "compte-inactif") return introuvable(res);
   res.json({ userId, role });
 });
 

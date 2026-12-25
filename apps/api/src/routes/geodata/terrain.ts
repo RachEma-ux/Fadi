@@ -11,12 +11,13 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type ProduitTerrain } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
-import { capacites, erreur, journal } from "../../lib/geodata/acces.js";
+import { capacites, erreur, journal, porteEncore } from "../../lib/geodata/acces.js";
 import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import {
   altitudePoint, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, reliefsAdministres, retirerVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
   tuileCourbesDistante, tuileTerrain, type SourceTerrain, type StyleTuile,
+  type Autorisation,
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
 import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur } from "../../lib/geodata/terrain/exports.js";
@@ -233,6 +234,15 @@ terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {
 }));
 
 /** Publication d'une version acceptée, ou retour arrière vers une version remplacée (responsable de publication). */
+const motifLu = (req: Request): string => {
+  const m = (req.body as { motif?: unknown } | undefined)?.motif;
+  return typeof m === "string" ? m : "";
+};
+/** Rôle relu sous verrou dans la transaction du geste : retiré entre-temps, rien n'est écrit. */
+const relirePublication = (req: Request): Autorisation => async (c) => {
+  if (!await porteEncore(c, req.user!.id, "publier-version")) throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+};
+
 terrainRouter.post("/terrain/versions/:id/publier", service(async (req, res) => {
   const caps = await capacites(req.user!.id);
   if (!caps.has("publier-version")) {
@@ -241,7 +251,7 @@ terrainRouter.post("/terrain/versions/:id/publier", service(async (req, res) => 
   }
   const c = await pool.connect();
   try {
-    const r = await publierVersion(c, String(req.params["id"]), req.user!.id, String((req.body as { motif?: unknown } | undefined)?.motif ?? ""));
+    const r = await publierVersion(c, String(req.params["id"]), req.user!.id, motifLu(req), relirePublication(req));
     res.json({ publiee: req.params["id"], remplacee: r.remplacee });
   } finally {
     c.release();
@@ -268,10 +278,9 @@ terrainRouter.get("/terrain/administration/versions", service(async (req, res) =
 /** Retrait définitif d'une version publiée ou remplacée, motif obligatoire ; rien n'est effacé. */
 terrainRouter.post("/terrain/versions/:id/retirer", service(async (req, res) => {
   await exigerPublication(req, "terrain.retrait.refuse");
-  const motif = (req.body as { motif?: unknown } | undefined)?.motif;
   const c = await pool.connect();
   try {
-    await retirerVersion(c, String(req.params["id"]), req.user!.id, typeof motif === "string" ? motif : "");
+    await retirerVersion(c, String(req.params["id"]), req.user!.id, motifLu(req), relirePublication(req));
     res.json({ id: req.params["id"], etat: "retire" });
   } finally {
     c.release();

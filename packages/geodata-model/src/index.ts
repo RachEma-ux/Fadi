@@ -1,5 +1,6 @@
 export * from "./coordonnees.js";
 export * from "./mesures.js";
+export * from "./motif.js";
 export * from "./valeurs.js";
 export * from "./statistiques-territoriales.js";
 export * from "./classification.js";
