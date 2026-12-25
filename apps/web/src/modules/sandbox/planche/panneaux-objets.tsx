@@ -591,7 +591,6 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
             {CLASSES_IFC_CHOISIES.map((c) => (
               <option key={c} value={c}>{t(`planche.bim.classe.${c}` as CleMessage)}</option>
             ))}
-            <option disabled value="">{t("planche.bim.classe.outils")}</option>
           </select>
         ) : (
           <>
@@ -599,6 +598,7 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
           </>
         )}
       </dd>
+      {r.modifiable && <dd className="planche-info-large planche-info-note" data-planche-info-bim-outils>{t("planche.bim.classe.outils")}</dd>}
       {r.modifiable ? (
         <>
           <dt>{t("planche.bim.type")}</dt>
@@ -740,7 +740,7 @@ function ClassificationBim({ r, occurrence, fige, actions }: { r: RubriqueBim; o
           </>
         )}
       </dd>
-      {!fige && <dd className="planche-info-large planche-info-note" data-planche-info-bim-classification-note>{t("planche.bim.classification.note", { nombre: String(r.occurrences) })}</dd>}
+      {!fige && <dd className="planche-info-large planche-info-note" data-planche-info-bim-classification-note>{t(r.occurrences > 1 ? "planche.bim.classification.note" : "planche.bim.classification.note.un", { nombre: String(r.occurrences) })}</dd>}
     </>
   );
 }

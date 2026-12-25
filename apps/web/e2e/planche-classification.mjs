@@ -182,7 +182,7 @@ try {
   }, poteau);
   check("B 2.1 posé sur le composant (table, édition, source, code, libellé), en un pas", JSON.stringify(codes) === JSON.stringify([{ table: TABLE, edition: "2026", source: "Fichier de recette", code: "B 2.1", libelle: "Poteau porteur" }]) && (await pas()) === pas0 + 1, JSON.stringify(codes));
   const note = (await page.locator("[data-planche-info-bim-classification-note]").textContent()) ?? "";
-  check("note : le code va sur le composant (2 occurrences), un code par table", note.includes("ses 2 occurrence(s)") && note.includes("un code par table"), note);
+  check("note : le code va sur le composant (2 occurrences), un code par table", note.includes("ses 2 occurrences") && note.includes("un code par table"), note);
   const debord = await page.evaluate(() => {
     const dl = document.querySelector("[data-planche-info-bim]")?.closest("dl");
     const droite = dl?.getBoundingClientRect().right ?? 0;

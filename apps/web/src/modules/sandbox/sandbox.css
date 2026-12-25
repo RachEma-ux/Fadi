@@ -1464,6 +1464,9 @@
 .sandbox-planche .planche-info dd {
   margin: 0;
 }
+.sandbox-planche .planche-info dd[data-planche-info-bim-type-lu] {
+  overflow-wrap: anywhere;
+}
 .sandbox-planche .planche-bascule {
   display: flex;
   align-items: center;
