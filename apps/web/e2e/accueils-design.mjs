@@ -16,6 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { retirerProjetsDuPassage } from "./lib-menage.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "atelier-captures/accueils-design";
@@ -91,8 +92,8 @@ async function register(target, email) {
   await target.waitForURL(/\/(accueil|projets)$/);
 }
 
+const run = Date.now();
 try {
-  const run = Date.now();
   await register(page, `accueils-${run}@example.com`);
   await openHome();
   await page.getByText("Aucun dossier consulté", { exact: false }).waitFor();
@@ -246,7 +247,9 @@ try {
   await page.reload();
   await page.locator(".cockpit-baseline-summary").waitFor();
   await page.locator(".cockpit-step").first().click();
-  check("R2 : saisie persistante après rechargement", await page.locator(".cockpit-planning-editor textarea").inputValue() === "Confirmer le relevé du site.");
+  // Le champ s'affiche avant la fin de la relecture du planning : la valeur est attendue, pas lue à l'instant.
+  const relue = await page.waitForFunction((v) => document.querySelector(".cockpit-planning-editor textarea")?.value === v, "Confirmer le relevé du site.", { timeout: 20000 }).then(() => true, () => false);
+  check("R2 : saisie persistante après rechargement", relue);
   await page.getByRole("button", { name: "Vue tableau" }).click();
   check("cockpit : tableau simple des 21 étapes", await page.locator(".cockpit-table tbody tr").count() === 21);
   await page.getByRole("button", { name: "Masquer le panneau de pilotage" }).click();
@@ -575,6 +578,8 @@ try {
   await page.screenshot({ path: join(OUT, "echec-accueils.png"), fullPage: true }).catch(() => {});
 } finally {
   writeFileSync(join(OUT, "resultats.json"), JSON.stringify({ results, runtimeErrors }, null, 2));
+  // Avant la fermeture du navigateur, qui peut échouer. Le second compte de la recette ne crée aucun projet.
+  await retirerProjetsDuPassage({ base: BASE, email: `accueils-${run}@example.com`, password: "accueils-design-ci-123", debut: run });
   await browser.close();
 }
 const failures = results.filter((result) => !result.ok).length;
