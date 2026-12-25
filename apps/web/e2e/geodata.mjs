@@ -715,13 +715,15 @@ await page.waitForTimeout(300);
   const refus = section.locator("[data-gd-seuil-refuse]");
   const efface = async () => (await refus.count()) === 0 && (await seuil.inputValue()) === lu && (await seuil.getAttribute("aria-invalid")) === null;
   await section.locator("[data-gd-palette='violets']").check();
+  // Le refus s'efface au rendu qui suit le geste : l'attendre, puis juger le champ.
+  const attendreEfface = async () => { for (let i = 0; i < 50 && !(await efface()); i++) await page.waitForTimeout(100); };
+  await attendreEfface();
   const parPalette = await efface();
   await seuil.fill("abc");
   await seuil.press("Enter");
   const attendu = await refus.count();
   await section.locator("[data-gd-classes-annuler]").click();
-  // Le refus s'efface au rendu qui suit l'annulation : l'attendre, puis juger le champ.
-  for (let i = 0; i < 50 && !(await efface()); i++) await page.waitForTimeout(100);
+  await attendreEfface();
   check("classes et couleurs : un seuil refusé s'efface du champ avec son message (palette, Annuler)", parPalette && attendu === 1 && (await efface()) && (await etat()) === "seuils-naturels:2:verts", `${parPalette} ${attendu} ${await seuil.inputValue()} ${await etat()}`);
   await seuil.fill("abc");
   await seuil.press("Enter");

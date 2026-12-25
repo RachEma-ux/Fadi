@@ -718,7 +718,7 @@ describe("services numériques du terrain (TER-04)", () => {
     // Plan incliné de 0,5 m par mètre : pente connue, 26,565 degrés. Zone de 8 m par 8 m, dans la couverture.
     const plan: OptionsFixture = { largeur: 80, hauteur: 60, pas: 0.25, valeur: (c) => 500 + 0.125 * c };
     const coins = await Promise.all(([[2662505, 1210488], [2662513, 1210488], [2662513, 1210496], [2662505, 1210496]] as const).map(([x, y]) => lonLat(x, y)));
-    const espace = (await u.get("/geodata/api/espace")).body.id as string;
+    const espace = (await u.get("/geodata/api/espace")).body.espace.id as string;
     await pool.query(`INSERT INTO geodata_zones (id, espace_id, nature, nom, provenance, geom)
       VALUES ('zon_fiches', $1, 'zone', 'Zone', 'dessin', ST_SetSRID(ST_GeomFromGeoJSON($2), 4326))`, [espace, JSON.stringify({ type: "Polygon", coordinates: [[...coins, coins[0]]] })]);
     const fiches = async (client = u, revision = 1) => {

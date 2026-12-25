@@ -137,6 +137,25 @@ try {
       const b = await l.boundingBox(), c = await canvas.boundingBox();
       return [b.x + b.width / 2 - c.x, b.y + b.height / 2 - c.y];
     };
+    // Mouvement fini : les repères n'ont pas bougé dans l'image pendant douze images de suite.
+    const immobiles = () => page.evaluate(() => new Promise((fini, echec) => {
+      const lire = () => {
+        const c = document.querySelector("canvas.gd-diagramme-canevas")?.getBoundingClientRect();
+        return c && [...document.querySelectorAll("[data-gd-repere-3d]")].map(e => { const b = e.getBoundingClientRect(); return `${(b.x - c.x).toFixed(2)};${(b.y - c.y).toFixed(2)}`; }).join("|");
+      };
+      const debut = performance.now();
+      let avant = lire(), images = 0;
+      const suivre = () => {
+        const ici = lire();
+        images = ici && ici === avant ? images + 1 : 0;
+        avant = ici;
+        if (images >= 12) fini();
+        else if (performance.now() - debut > 20_000) echec(new Error("les repères bougent encore après 20 s"));
+        else requestAnimationFrame(suivre);
+      };
+      requestAnimationFrame(suivre);
+    }));
+    const vaut = (l, valeur) => l.and(d.locator(`[data-gd-voile="${valeur}"]`)).waitFor();
     const cadre = await canvas.boundingBox();
     for (const l of [bas, haut]) {
       const [x, y] = await place(l);
@@ -151,13 +170,18 @@ try {
     // Éclaté : le repère du haut s'écarte avec son calque, celui du bas (rang 0) garde l'écart nul par rapport au sien.
     const avantEclat = [await place(bas), await place(haut)];
     const demandesAvant = demandes.length;
+    const monte = async () => {
+      const fin = Date.now() + 20_000;
+      while (avantEclat[1][1] - (await place(haut))[1] <= 40) assert(Date.now() < fin, "le repère du haut ne monte pas avec son calque");
+      await immobiles();
+    };
     await deplierSection(d, "presentation");
     const champ = d.getByLabel(t("Espacement de présentation (m)", "Presentation spacing (m)"), { exact: true });
     await champ.fill("500");
     await champ.press("Enter");
     const eclater = btn("Éclater", "Explode");
     if (await eclater.count() && await eclater.isEnabled()) await eclater.click();
-    await page.waitForTimeout(900);
+    await monte();
     const apresEclat = [await place(bas), await place(haut)];
     assert(avantEclat[1][1] - apresEclat[1][1] > 40, "le repère du haut monte avec son calque");
     assert(Math.abs(avantEclat[0][1] - apresEclat[0][1]) < 1, "le repère du bas ne quitte pas le sien");
@@ -174,39 +198,53 @@ try {
       const t = new OffscreenCanvas(image.width, image.height).getContext("2d");
       t.drawImage(image, 0, 0);
       const lire = couleur => couleur.match(/\d+/g).slice(0, 3).map(Number);
-      const { backgroundColor, color } = getComputedStyle(c), encre = lire(color);
+      const { backgroundColor, color } = getComputedStyle(c), encre = lire(color), fond = lire(backgroundColor);
       const tous = t.getImageData(0, 0, image.width, image.height).data;
       let traits = 0;
-      for (let i = 0; i < tous.length; i += 4) if (encre.every((v, k) => Math.abs(v - tous[i + k]) <= 40)) traits++;
-      return [[...t.getImageData(24, 24, 1, 1).data.slice(0, 3)], lire(backgroundColor), traits];
+      // Un trait fin est lissé : ses pixels vont du fond à l'encre, dans la même proportion sur les trois couleurs.
+      for (let i = 0; i < tous.length; i += 4) {
+        const parts = encre.map((v, k) => (fond[k] - tous[i + k]) / (fond[k] - v));
+        if (Math.min(...parts) >= 0.5 && Math.max(...parts) - Math.min(...parts) <= 0.08) traits++;
+      }
+      return [[...t.getImageData(24, 24, 1, 1).data.slice(0, 3)], fond, traits];
     }, png);
     assert.ok(voulu.some(v => v > 0) && peint.every((v, i) => Math.abs(v - voulu[i]) <= 1), `fond peint ${peint}, attendu ${voulu}`);
     // Le calque du haut est blanc : sans contour, il se confondrait avec le fond.
     assert.ok(traits > 100, `contour du calque blanc : ${traits} pixels`);
 
     await btn("Rassembler", "Restack").click();
-    await page.waitForTimeout(900);
+    await vaut(bas, "oui");
+    await immobiles();
     assert.equal(await voile(bas), "oui", "vu à travers les calques du dessus");
     assert.equal(await voile(haut), "non");
     await eclater.click();
-    await page.waitForTimeout(900);
+    await monte();
 
     // Usage normal : tourner et zoomer déplacent les repères sans aucune lecture au serveur.
     for (let i = 0; i < 24; i++) await btn("Pivoter à gauche", "Turn left").click();
     for (let i = 0; i < 4; i++) await btn("Zoom avant", "Zoom in").click();
     for (let i = 0; i < 4; i++) await btn("Zoom arrière", "Zoom out").click();
-    await page.waitForTimeout(200);
+    await immobiles();
     const retour = [await place(bas), await place(haut)];
     for (const i of [0, 1]) assert(Math.hypot(retour[i][0] - apresEclat[i][0], retour[i][1] - apresEclat[i][1]) < 2, "un tour complet ramène le repère");
     assert.equal(demandes.length, demandesAvant, "aucune lecture pour tourner, zoomer ou écarter");
     await btn("Cadrer", "Fit").click();
-    if (CAPTURES) { await page.waitForTimeout(300); await page.screenshot({ path: `${CAPTURES}/reperes-3d-${langue}-${largeur}.png` }); }
+    if (CAPTURES) { await immobiles(); await page.screenshot({ path: `${CAPTURES}/reperes-3d-${langue}-${largeur}.png` }); }
 
     // Vingt ouvertures : aucun objet WebGL gardé, aucun contexte perdu par le navigateur, repères toujours là.
     await boutonPlan.click();
     await canvas.waitFor({ state: "detached" });
-    await page.waitForTimeout(50);
-    const socle = await page.evaluate(() => window.temoinReperes.objets);
+    // La vue retirée rend ses objets : leur compte ne change plus pendant douze images.
+    const socle = await page.evaluate(() => new Promise(fini => {
+      let avant = window.temoinReperes.objets, images = 0;
+      const suivre = () => {
+        const ici = window.temoinReperes.objets;
+        images = ici === avant ? images + 1 : 0;
+        avant = ici;
+        if (images >= 12) fini(ici); else requestAnimationFrame(suivre);
+      };
+      requestAnimationFrame(suivre);
+    }));
     for (let i = 0; i < 20; i++) {
       await axonometrie.click();
       await canvas.waitFor();
@@ -214,7 +252,9 @@ try {
       await boutonPlan.click();
       await canvas.waitFor({ state: "detached" });
     }
-    await page.waitForTimeout(50);
+    await page.waitForFunction(n => window.temoinReperes.objets === n, socle, { timeout: 5000 }).catch(() => {
+      // facultatif : le compte exact est jugé juste après, avec sa valeur.
+    });
     const { objets, contextes } = await page.evaluate(() => window.temoinReperes);
     assert.equal(objets, socle, "objets WebGL gardés après vingt ouvertures");
     assert(contextes >= 21);

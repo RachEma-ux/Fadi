@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
+import { traduireAffichage } from "../../../lib/i18n";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
 import { libelleTypeBien } from "./prix-ops";
@@ -145,7 +146,6 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
   const [domaine, filtrer] = useState("");
   const [nom, choisir] = useState("");
   const generation = useRef(0);
-  const libelles = useRef(new Map<string,HTMLSpanElement>());
   useEffect(() => {
     const courant = ++generation.current;
     recevoir(undefined);
@@ -161,7 +161,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
 
   const domaines = [...new Set(lecture.familles.map(f => f.domaine))];
   const lignes = lecture.familles.filter(f => (!domaine || f.domaine === domaine) &&
-    normaliser(libelles.current.get(f.famille)?.textContent || f.famille).includes(normaliser(recherche)));
+    normaliser(traduireAffichage(f.famille)).includes(normaliser(recherche)));
   const active = lignes.find(f => f.famille === nom) ?? lignes[0];
   const utiliserChoix = async () => {
     if (!active?.disponible || !active.preuve || occupe || lectureSeule) return;
@@ -209,7 +209,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
           <h4>{d}</h4>
           {lecture.familles.filter(f => f.domaine === d).map(f => <div key={f.famille} hidden={!lignes.includes(f)}>
             <button type="button" disabled={occupe} aria-pressed={f === active} onClick={() => choisir(f.famille)}>
-              <span ref={el => { if (el) libelles.current.set(f.famille,el); else libelles.current.delete(f.famille); }}>{f.famille}</span>
+              <span>{f.famille}</span>
               <small>{f.disponible ? "Disponible" : "Indisponible"}</small>
             </button>
             {f === active && <Fiche ligne={f} choisir={utiliserChoix} occupe={occupe || !!lectureSeule} />}
