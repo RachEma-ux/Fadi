@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { chromium } from "playwright";
 import { inscrireAvecContexte, inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -85,7 +86,7 @@ await page.locator('.auto-proposition button:has-text("Accepter et exécuter")')
 check("accord → exécution validée : une révision, six plans et leurs feuilles", /Proposition exécutée \(révision \d+\)/.test(await message()) && (await modele(pid)).revision === rev0 + 1 && Object.values((await modele(pid)).modele.definitions).filter((d) => d.classe === "vue").length === 6);
 await page.locator('.auto-suggestions button:has-text("Annoter les réserves Harmonie")').click();
 await page.locator('.automatisation form:has(#auto-intention) button[type="submit"]').click();
-await page.waitForFunction(() => /réserve/i.test(document.querySelector(".auto-proposition")?.textContent ?? "") && document.querySelector(".auto-proposition")?.getAttribute("data-statut") === "proposee", null, { timeout: 60000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /réserve/i.test(document.querySelector(".auto-proposition")?.textContent ?? "") && document.querySelector(".auto-proposition")?.getAttribute("data-statut") === "proposee", null, { timeout: 60000 }), "avant « depuis Harmonie, sans fournisseur : les réserves du bilan proposées en annotations des … »");
 check("depuis Harmonie, sans fournisseur : les réserves du bilan proposées en annotations des objets concernés", (await page.locator(".auto-proposition").getAttribute("data-statut")) === "proposee" && /réserve/i.test(await page.locator(".auto-proposition").textContent()), ((await page.locator(".auto-proposition").textContent()) ?? "").slice(0, 160));
 await page.locator("#auto-intention").fill("fais un café");
 await page.locator('.automatisation form:has(#auto-intention) button[type="submit"]').click();
@@ -135,18 +136,18 @@ await champ("bx").fill("305");
 await champ("by").fill("i * 3");
 await champ("epaisseur").fill("0,2");
 await champ("hauteur").fill("2,8");
-await page.waitForSelector('[data-editeur-verdict="valide"]', { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForSelector('[data-editeur-verdict="valide"]', { timeout: 10000 }), "avant « éditeur guidé : script valide à mesure, 2 commandes développées »");
 const verdict = (await page.locator("[data-editeur-verdict]").textContent()) ?? "";
 check("éditeur guidé : script valide à mesure, 2 commandes développées", /Script valide : 2 commandes/.test(verdict), verdict);
 await axe("éditeur guidé de scripts", ".auto-editeur");
 await page.locator('[data-editeur="enregistrer"]').click();
-await page.waitForFunction(() => /Script « Deux murs parallèles » enregistré \(version 1\)/.test(document.querySelector(".auto-editeur")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Script « Deux murs parallèles » enregistré \(version 1\)/.test(document.querySelector(".auto-editeur")?.textContent ?? ""), null, { timeout: 15000 }), "avant « éditeur guidé : version 1 enregistrée dans la bibliothèque du projet, choisie pour l'essai »");
 // La bibliothèque est relue après l'enregistrement : tant que l'option « deux-murs » n'est pas dans la liste, le choix
 // contrôlé affiche la première option. On attend qu'elle y soit et qu'elle soit choisie ; l'assertion reste la même.
-await page.waitForFunction(() => {
+await attendu(page.waitForFunction(() => {
   const choix = document.querySelector('[data-script="choix"]');
   return !!choix?.querySelector('option[value="deux-murs"]') && choix.value === "deux-murs";
-}, null, { timeout: 15000 }).catch(() => {});
+}, null, { timeout: 15000 }), "bibliothèque relue : « deux-murs » dans la liste et choisi");
 const scripts = (await api("get", `/projects/${pid}/atelier/scripts`)).body;
 check("éditeur guidé : version 1 enregistrée dans la bibliothèque du projet, choisie pour l'essai", (scripts.projet ?? []).some((x) => x.id === "deux-murs" && x.version === 1) && (await page.locator('[data-script="choix"]').inputValue()) === "deux-murs");
 
