@@ -3,6 +3,7 @@
  * fiche d'objet et table des attributs. Les noms et valeurs des sources sont des données : affichés tels quels
  * (`translate="no"`), arabe compris. Une valeur absente est écrite « Valeur absente » avec son motif, jamais « 0 ».
  */
+import { PASTILLE_ABSENTE } from "./pastille-absente";
 import { ChevronPli } from "./ChevronPli";
 import { libelleVersion } from "../etat/libelles-couche";
 import { groupesComposition } from "../etat/groupes-composition";
@@ -623,9 +624,6 @@ export function LegendeIndicateur(p: { colorations: ReadonlyMap<string, Colorati
 
 /** Coloration d'une couche et sa légende lue (P9) ; `lue` absente tant que la version de la couche n'est pas connue. */
 export type ColorationLegende = { indicateur: IndicateurRecu; entrees: readonly EntreeLegende[]; lue?: LegendeLue | null };
-
-/** Pastille de la valeur absente : hachures sur le gris (la couleur n'est jamais le seul signe, WCAG 1.4.1), comme l'export. */
-const PASTILLE_ABSENTE = "repeating-linear-gradient(45deg, #464646 0 1.5px, #9e9e9e 1.5px 5px)";
 
 /**
  * Légende lue d'un indicateur coloré (D-GD-55 ; P9, carto-2 L1-L5), identique sur la carte et dans l'onglet : titre et

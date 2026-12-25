@@ -1,3 +1,4 @@
+import { PASTILLE_ABSENTE } from "./pastille-absente";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   canonique, changerCouleur, changerNombre, changerSeuil, choisirMethode, choisirPalette, classer, classesDuReglage, CLASSES_MAX, CLASSES_MIN, couleursPalette, formatNombre, LIBELLES_METHODES,
@@ -137,7 +138,7 @@ function Reglages(p: ReglagesClasses & { calcul: ClassesCalculees; signature: st
               <span className="gd-discret" translate="no">({effectifs.get(i) ?? 0})</span>
             </li>
           ))}
-          <li className="gd-seuil-absente"><span className="gd-pastille gd-pastille-absente" /><span>Valeur absente</span><span className="gd-discret" translate="no">({effectifs.get("absente") ?? 0})</span></li>
+          <li className="gd-seuil-absente"><span className="gd-pastille" style={{ background: PASTILLE_ABSENTE }} /><span>Valeur absente</span><span className="gd-discret" translate="no">({effectifs.get("absente") ?? 0})</span></li>
         </ul>
         {refus && <p id={`${id}-refus`} className="gd-alerte" role="alert" data-gd-seuil-refuse>{refus.texte}</p>}
       </fieldset>
