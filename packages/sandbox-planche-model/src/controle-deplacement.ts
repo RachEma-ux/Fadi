@@ -7,7 +7,7 @@
  */
 import { type Contexte, type Face, type Id, type Modele, contexte, contoursSeCroisent, positionsFace, segmentCoupeTriangle, sommetsDesEntites } from "./geometrie-libre.js";
 import { triangulerFace } from "./maillage.js";
-import { type Vec3, EPS, TOL, add, cross, dot, len, normalize, sub, v3 } from "./vecteur.js";
+import { type Vec3, EPS, TOL, add, cross, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
 
 export const MOTIF_FACE_PERCEE = "Une face percée ne resterait pas plane et ne peut pas se plier : rien n'est déplacé.";
 export const MOTIF_SOLIDE = {
@@ -21,6 +21,9 @@ export const motifPliage = (n: number): string =>
 
 /** Comparaisons de triangles admises pour chercher un recoupement (environ une seconde) ; au-delà, il n'est pas cherché. */
 const COMPARAISONS_MAX = 2e7;
+
+/** Angles solides admis pour chercher un volume compté deux fois ou à l'envers (quelques dizaines de millisecondes). */
+const ANGLES_MAX = 4e5;
 
 const cle = (a: Id, b: Id): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const bords = (f: Face): readonly (readonly Id[])[] => [f.exterieur, ...f.trous];
@@ -91,7 +94,8 @@ function triangles(c: Contexte, faces: readonly Face[]): Triangle[] {
   return faces.flatMap((f) => {
     const p = positionsFace(c, f), tous = [p.exterieur, ...p.trous].flat(), ids = bords(f).flat(), t = triangulerFace(p.exterieur, p.trous, f.normale), r: Triangle[] = [];
     for (let k = 0; k + 2 < t.length; k += 3) {
-      const [a, b, d] = [t[k]!, t[k + 1]!, t[k + 2]!], q = [tous[a]!, tous[b]!, tous[d]!] as const;
+      const [a, x, y] = [t[k]!, t[k + 1]!, t[k + 2]!], endroit = dot(cross(sub(tous[x]!, tous[a]!), sub(tous[y]!, tous[a]!)), f.normale) >= 0;
+      const [b, d] = endroit ? [x, y] : [y, x], q = [tous[a]!, tous[b]!, tous[d]!] as const;
       const borne = (g: (...x: number[]) => number) => v3(g(q[0].x, q[1].x, q[2].x), g(q[0].y, q[1].y, q[2].y), g(q[0].z, q[1].z, q[2].z));
       r.push({ p: q, ids: [ids[a]!, ids[b]!, ids[d]!], face: f.id, min: borne(Math.min), max: borne(Math.max) });
     }
@@ -108,6 +112,35 @@ function traverse(c: Contexte, coque: readonly Face[], touchees: ReadonlySet<Id>
     const [a0, a1, a2] = A.p, [b0, b1, b2] = B.p;
     if (([[a0, a1], [a1, a2], [a2, a0]] as const).some(([p, q]) => segmentCoupeTriangle(p, q, b0, b1, b2))) return true;
     if (([[b0, b1], [b1, b2], [b2, b0]] as const).some(([p, q]) => segmentCoupeTriangle(p, q, a0, a1, a2))) return true;
+  }
+  return false;
+}
+/**
+ * Contacts exacts : des arêtes qui se posent les unes sur les autres ne se traversent pas, et la coque peut pourtant se
+ * recouvrir. Tout point de l'espace doit être dehors (0) ou dedans une fois (1) ; il est compté de part et d'autre des
+ * triangles, partagés en 16. `sens` : signe du volume. `null` : trop de triangles pour le chercher.
+ */
+function recouverte(c: Contexte, coque: readonly Face[], sens: number): boolean | null {
+  const tous = triangles(c, coque);
+  const parts = tous.length ** 2 * 32 <= ANGLES_MAX ? 4 : tous.length ** 2 * 2 <= ANGLES_MAX ? 1 : 0;
+  if (parts === 0) return null;
+  const tours = (o: Vec3): number => {
+    let s = 0;
+    for (const { p } of tous) {
+      const [a, b, d] = [sub(p[0], o), sub(p[1], o), sub(p[2], o)], [la, lb, ld] = [len(a), len(b), len(d)];
+      s += Math.atan2(dot(a, cross(b, d)), la * lb * ld + dot(a, b) * ld + dot(a, d) * lb + dot(b, d) * la);
+    }
+    return Math.round((sens * s) / (2 * Math.PI));
+  };
+  const faux = (o: Vec3): boolean => { const n = tours(o); return n !== 0 && n !== 1; };
+  for (const { p: [a, b, d] } of tous) {
+    const u = sub(b, a), w = sub(d, a), n = cross(u, w), aire = len(n);
+    if (aire < EPS) continue;
+    const ecart = scale(n, 1e-5 / Math.sqrt(aire));
+    for (let i = 0; i < parts; i++) for (let j = 0; i + j < parts; j++) for (const x of i + j + 1 < parts ? [1 / 3, 2 / 3] : [1 / 3]) {
+      const q = add(a, add(scale(u, (i + x) / parts), scale(w, (j + x) / parts)));
+      if (faux(add(q, ecart)) || faux(sub(q, ecart))) return true;
+    }
   }
   return false;
 }
@@ -147,6 +180,7 @@ export function motifRefusDeplacement(m: Modele, apres: Modele, entites: readonl
     if (Math.sign(v1) !== Math.sign(v0)) return MOTIF_SOLIDE.retourne;
     const faux = suite.some((f) => touchees.has(f.id) && croisee(d, f)) || traverse(d, suite, touchees) === true;
     if (faux && !coque.some((f) => touchees.has(f.id) && croisee(c, f)) && traverse(c, coque, touchees) === false) return MOTIF_SOLIDE.recoupe;
+    if (!faux && recouverte(d, suite, Math.sign(v1)) === true && recouverte(c, coque, Math.sign(v0)) === false) return MOTIF_SOLIDE.recoupe;
   }
   return null;
 }

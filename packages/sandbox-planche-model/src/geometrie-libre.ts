@@ -2897,10 +2897,18 @@ function plisDeFace(c: Ctx, g: Face, nouvelle: (s: Id) => Vec3): Id[][][] {
     if (len(nt) <= 1e-12 * echelle * echelle) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_PLI_ANNULE);
     if (dot(nt, g.normale) <= 0) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_PLI_RETOURNE);
   });
-  // Pas de recoupement entre triangles qui ne partagent aucun sommet.
+  // Pas de recoupement entre triangles qui ne partagent aucun sommet. Leurs boîtes sont comparées d'abord : une plaque très
+  // percée compte des milliers de triangles, presque tous éloignés les uns des autres.
+  const boites = orientes.map((T) => {
+    const [a, b, d] = T.map(P) as [Vec3, Vec3, Vec3];
+    return [Math.min(a.x, b.x, d.x), Math.min(a.y, b.y, d.y), Math.min(a.z, b.z, d.z), Math.max(a.x, b.x, d.x), Math.max(a.y, b.y, d.y), Math.max(a.z, b.z, d.z)] as const;
+  });
   for (let i = 0; i < orientes.length; i++) {
     const A = orientes[i] as [Id, Id, Id];
+    const a = boites[i]!;
     for (let j = i + 1; j < orientes.length; j++) {
+      const b = boites[j]!;
+      if (a[3] < b[0] || b[3] < a[0] || a[4] < b[1] || b[4] < a[1] || a[5] < b[2] || b[5] < a[2]) continue;
       const B = orientes[j] as [Id, Id, Id];
       if (A.some((s) => B.includes(s))) continue;
       const [a0, a1, a2] = A.map(P) as [Vec3, Vec3, Vec3];

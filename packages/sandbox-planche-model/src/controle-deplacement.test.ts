@@ -59,6 +59,13 @@ describe("ce qu'un déplacement fait aux faces voisines (PL1-178)", () => {
     expect(juger(m, dans, f, v)).toBeNull();
     expect(juger(m, dans, f, v, false)).toBe(motifPliage(2));
   });
+  it("X-403 : des arêtes posées exactement les unes sur les autres ne cachent plus un solide qui se recoupe", () => {
+    for (const h of [1, 2, 3]) {
+      const { m, dans } = prisme(BOITE, h), a = [arete(m, dans, v3(0, 3, 0), v3(0, 0, 0))], v = v3(2, 2, 3), apres = deplacer(m, a, v, { dans }).modele;
+      expect(solideJuste(apres, dans, pres(apres, dans, tirage(1)))).toBe(false);
+      expect(juger(m, dans, a, v), `hauteur ${h}`).toMatch(/^Le solide/);
+    }
+  });
   it("une surface ouverte n'est jamais jugée comme un solide", () => {
     const m = contour(modeleVide(), BOITE), a = [Object.keys(m.racine.aretes)[0]!];
     const v = v3(0, 0, 1);
@@ -131,6 +138,6 @@ it("au hasard : tout déplacement dont le solide reste juste est accepté, tout 
   }
   expect(infondes).toEqual([]);
   expect(bilan.justes).toBeGreaterThan(300);
-  // Restent acceptés, comme avant, de rares contacts exacts (une arête posée sur une autre sans la traverser).
-  expect(bilan.manques / bilan.faux).toBeLessThan(0.05);
+  // Contacts exacts compris (X-403) : une arête posée sur une autre sans la traverser.
+  expect(bilan.manques).toBe(0);
 }, 60_000);
