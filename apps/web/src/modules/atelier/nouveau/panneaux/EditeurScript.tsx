@@ -145,7 +145,7 @@ export function EditeurScript({ projectId, etat, scripts, onEnregistre }: { proj
         <p className="nav-detail">Un nombre reste un nombre ; « $nom » reprend un paramètre ou une variable ; toute autre saisie est un calcul (« ox + i * px ») ; dans un texte, « {"{i}"} » insère la variable.</p>
         <datalist id="editeur-references">
           {references.map((r) => <option key={r} value={r} />)}
-          {niveaux.map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+          {niveaux.map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
         </datalist>
         {s.commandes.map((l, i) => {
           const g = "type" in l ? GABARIT_PAR_TYPE[l.type] : undefined;

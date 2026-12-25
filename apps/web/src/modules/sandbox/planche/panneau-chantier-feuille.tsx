@@ -36,7 +36,7 @@ export function PanneauChantierFeuille({modele,feuille,composition,lecture,agir,
       <legend>{t("planche.d8.lier")}</legend>
       <label>{t("planche.d8.vue")} <select value={vueActive} onChange={e=>{setVue(e.currentTarget.value);setSommet("");}}>
         <option value="">—</option>
-        {fenetres.filter(w=>w.vue&&!w.vide&&!w.perimee&&!w.depasse).map(w=><option value={w.id} key={w.id}>{w.titre} ({w.id})</option>)}
+        {fenetres.filter(w=>w.vue&&!w.vide&&!w.perimee&&!w.depasse).map(w=><option value={w.id} key={w.id} translate="no">{w.titre} ({w.id})</option>)}
       </select></label>
       <label>{t("planche.d8.reserve")} <select value={reserve} onChange={e=>setReserve(e.currentTarget.value)}>
         <option value="">—</option>

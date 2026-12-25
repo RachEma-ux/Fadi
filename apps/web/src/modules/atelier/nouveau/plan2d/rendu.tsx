@@ -378,7 +378,7 @@ export const Objet2D = memo(function Objet2D({ o, etat, pr, selectionne, survole
         <g className={classes("obj-piece", selectionne, survole)} data-objet={o.id}>
           <path d={d} fill={COULEURS["piece"]} fillOpacity={selectionne ? 0.6 : 0.35} fillRule="evenodd" stroke="#b89a5a" strokeWidth={selectionne ? 2 : 0.8} />
           {pr.echelle >= 6 && (
-            <text x={c.x} y={c.y} fontSize={taille} textAnchor="middle" fill="#5a4a20" pointerEvents="none">
+            <text x={c.x} y={c.y} fontSize={taille} textAnchor="middle" fill="#5a4a20" pointerEvents="none" {...{ translate: "no" }}>
               {o.params.code ? `${o.params.code} · ${o.params.nom}` : o.params.nom}
             </text>
           )}

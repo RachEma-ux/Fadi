@@ -232,7 +232,7 @@ export function Automatisation({ projectId, client, etat, revision, niveauId, re
                       {Object.values(etat.niveaux)
                         .sort((a, b) => a.elevation - b.elevation)
                         .map((n) => (
-                          <option key={n.id} value={n.id}>
+                          <option key={n.id} value={n.id} translate="no">
                             {n.nom}
                           </option>
                         ))}

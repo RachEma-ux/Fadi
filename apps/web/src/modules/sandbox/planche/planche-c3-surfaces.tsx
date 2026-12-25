@@ -52,7 +52,7 @@ function PlanSurfaces({parts,niveaux}:{parts:Bilan["parts"]; niveaux:Map<string,
   return <>
     <label>Niveau<select value={niveau} onChange={e=>choisir(e.target.value)}>
       <option value="">Sans niveau</option>
-      {[...niveaux].map(([id,nom])=><option key={id} value={id}>{nom}</option>)}
+      {[...niveaux].map(([id,nom])=><option key={id} value={id} translate="no">{nom}</option>)}
     </select></label>
     <h3>Hachures par catégorie</h3>
     {!lignes.length && <p>Aucune part à ce niveau</p>}

@@ -1,4 +1,4 @@
-import { citer } from "../../../lib/i18n";
+import { citer, nombreEcran } from "../../../lib/i18n";
 import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
 import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 /**
@@ -285,7 +285,7 @@ function InfoNiveau({ modele, occ, lecture, separateur, reference, systemeVertic
         <select value={n?.id ?? ""} disabled={lecture} aria-label={t("planche.info.niveau")} onChange={(e) => onNiveau(e.target.value || null)} data-planche-info-niveau>
           <option value="">{t("planche.info.sans-niveau")}</option>
           {niveaux.map((x) => (
-            <option key={x.id} value={x.id}>{`${x.nom} (${texteAltitude(x.altitude, separateur)} m)`}</option>
+            <option key={x.id} value={x.id} translate="no">{`${x.nom} (${nombreEcran(texteAltitude(x.altitude, separateur))} m)`}</option>
           ))}
         </select>
       </dd>

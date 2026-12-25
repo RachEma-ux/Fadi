@@ -699,7 +699,7 @@ function Nomenclature(p: PropsPanneauReseaux) {
         <tbody>
           {n.appareils.map((l) => (
             <tr key={`${l.local ?? ""}|${l.element?.id ?? l.genre}|${l.reperes[0] ?? ""}`} data-planche-reseaux-nomenclature-appareil={l.local ?? "hors-local"}>
-              <td>{l.nomLocal ?? <i>{t("planche.reseaux.nomenclature.hors-local")}</i>}</td>
+              <td translate="no">{l.nomLocal ?? <i>{t("planche.reseaux.nomenclature.hors-local")}</i>}</td>
               <td>
                 {l.element ? l.element.nom : t(`planche.reseaux.genre.${l.genre}` as CleMessage)}
                 {l.element && <span className="planche-reseaux-detail"> {t("planche.reseaux.nomenclature.bibliotheque", { version: String(l.element.version) })}</span>}

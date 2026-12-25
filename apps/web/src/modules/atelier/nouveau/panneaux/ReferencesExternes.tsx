@@ -127,7 +127,7 @@ export function ReferencesExternes({ projectId, niveaux, niveauId, references, r
           <li key={r.id} data-reference={r.id} data-etat={r.etat}>
             <strong>{r.nom}</strong>
             <span>
-              {r.representation?.niveauSourceNom ?? r.params.niveauSourceId} → {niveaux.find((n) => n.id === r.params.niveauId)?.nom ?? r.params.niveauId} · r{r.params.revisionSource} · {ETAT[r.etat]}
+              <span translate="no">{r.representation?.niveauSourceNom ?? r.params.niveauSourceId} → {niveaux.find((n) => n.id === r.params.niveauId)?.nom ?? r.params.niveauId}</span> · r{r.params.revisionSource} · {ETAT[r.etat]}
             </span>
             {!readOnly && (
               <span className="ver-actions">
@@ -213,7 +213,7 @@ export function ReferencesExternes({ projectId, niveaux, niveauId, references, r
               <select value={niveauSourceId} onChange={(e) => setNiveauSourceId(e.target.value)} data-refext="niveau-source">
                 <option value="">—</option>
                 {publication.data.niveaux.map((n) => (
-                  <option key={n.id} value={n.id}>
+                  <option key={n.id} value={n.id} translate="no">
                     {n.nom}
                   </option>
                 ))}
@@ -225,7 +225,7 @@ export function ReferencesExternes({ projectId, niveaux, niveauId, references, r
             Niveau du projet
             <select value={cible || niveauId || ""} onChange={(e) => setCible(e.target.value)} data-refext="niveau">
               {niveaux.map((n) => (
-                <option key={n.id} value={n.id}>
+                <option key={n.id} value={n.id} translate="no">
                   {n.nom}
                 </option>
               ))}

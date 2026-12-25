@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WriteFieldset } from "../../components/WriteFieldset";
 import { HYPOTHESIS_STATUSES, NON_EVALUE, fmtLib, type BuildingHypothesis } from "@parcours/domain-model";
 import { api, ApiError, type ProgrammeModelLinksView } from "../../lib/api";
+import { citer, nombreEcran } from "../../lib/i18n";
 import { appliedCase } from "./ProgrammeCase";
 import { AvisChamp, lienAvis, useMotifRefus } from "../../lib/avis-champ";
 import { avisEcart, EcartServeur, exigerValeurLue } from "../../lib/saisie-gardee";
@@ -119,7 +120,7 @@ export function ProgrammeModelLinksPage({ projectId }: { projectId: string }) {
               {v.rows.map((r) => (
                 <tr key={r.space.id} data-space={r.space.id}>
                   <td>
-                    <b>{r.space.name}</b>
+                    <b translate="no">{r.space.name}</b>
                     <small>{r.space.target === null ? NON_EVALUE : `${fmt(r.space.target, 3)} m² programmés`}</small>
                   </td>
                   <td>
@@ -127,7 +128,7 @@ export function ProgrammeModelLinksPage({ projectId }: { projectId: string }) {
                       ? r.linked.map((room, i) => (
                           <span key={room.id}>
                             {i > 0 && <br />}
-                            {room.levelName} · {room.name}{" "}
+                            <span translate="no">{room.levelName} · {room.name}</span>{" "}
                             <button
                               type="button"
                               className="bl-unlink"
@@ -148,7 +149,7 @@ export function ProgrammeModelLinksPage({ projectId }: { projectId: string }) {
                   <td className="num">{r.delta !== null ? `${fmt(r.delta, 3)} m²` : r.linked.length && r.space.target === null ? NON_EVALUE : "Non calculable"}</td>
                   <td>
                     <select
-                      aria-label={`Zone à lier à ${r.space.name}`}
+                      aria-label={`Zone à lier à ${citer(r.space.name)}`}
                       value=""
                       disabled={link.isPending}
                       onChange={(e) => {
@@ -157,8 +158,8 @@ export function ProgrammeModelLinksPage({ projectId }: { projectId: string }) {
                     >
                       <option value="">Choisir une zone…</option>
                       {r.options.map((room) => (
-                        <option key={room.id} value={room.id}>
-                          {room.levelName} · {room.name} · {fmt(room.area)} m²
+                        <option key={room.id} value={room.id} translate="no">
+                          {room.levelName} · {room.name} · {nombreEcran(fmt(room.area))} m²
                         </option>
                       ))}
                     </select>

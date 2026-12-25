@@ -493,7 +493,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         <nav className="planche-lecteur-points" aria-label={t("planche.lecteur.plans")}>
           {scene.plans.map((x, i) => (
             <button key={i} type="button" className={i === plan ? "est-courant" : undefined} aria-current={i === plan ? "step" : undefined} aria-label={t("planche.lecteur.aller", { n: String(i + 1), titre: titrePlanLecteur(x) })} onClick={() => aller(progressionDuPlan(scene, i))} data-planche-lecteur-point={i + 1}>
-              {!telephone && <span>{titrePlanLecteur(x)}</span>}
+              {!telephone && <span translate="no">{titrePlanLecteur(x)}</span>}
               <i />
             </button>
           ))}
@@ -512,7 +512,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
                 {t("planche.lecteur.plan", { i: String(plan + 1), n: String(n) })}
                 {telephone && ` · ${t(version === "complete" ? "planche.lecteur.version.court.complete" : "planche.lecteur.version.court.allegee")}`}
               </div>
-              <h2>{titrePlanLecteur(p)}</h2>
+              <h2 translate="no">{titrePlanLecteur(p)}</h2>
               {p.texte && <p data-planche-lecteur-texte>{p.texte}</p>}
             </>
           )}

@@ -77,8 +77,8 @@ export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: Props
               const elevation = Number(nouveauNiveau.elevation.replace(",", "."));
               if (!nouveauNiveau.nom.trim() || nouveauNiveau.elevation.trim() === "" || !Number.isFinite(elevation)) return;
               // Avec « copier le contenu de » : niveau.dupliquer (D-040), une seule révision.
-              if (nouveauNiveau.source) onCommandes([{ type: "niveau.dupliquer", params: { source: nouveauNiveau.source, nom: nouveauNiveau.nom.trim(), elevation } }], `Niveau ${nouveauNiveau.nom.trim()} (copie de ${etat.niveaux[nouveauNiveau.source]?.nom ?? nouveauNiveau.source})`);
-              else onCommandes([{ type: "niveau.creer", params: { nom: nouveauNiveau.nom.trim(), elevation, ordre: niveaux.length } }], `Niveau ${nouveauNiveau.nom.trim()}`);
+              if (nouveauNiveau.source) onCommandes([{ type: "niveau.dupliquer", params: { source: nouveauNiveau.source, nom: nouveauNiveau.nom.trim(), elevation } }], `Niveau « ${nouveauNiveau.nom.trim()} » (copie de « ${etat.niveaux[nouveauNiveau.source]?.nom ?? nouveauNiveau.source} »)`);
+              else onCommandes([{ type: "niveau.creer", params: { nom: nouveauNiveau.nom.trim(), elevation, ordre: niveaux.length } }], `Niveau « ${nouveauNiveau.nom.trim()} »`);
               setNouveauNiveau(null);
             }}
           >
@@ -95,7 +95,7 @@ export function Navigateur({ etat, ui, readOnly, onCommandes, onCentrer }: Props
               <select value={nouveauNiveau.source} onChange={(e) => setNouveauNiveau({ ...nouveauNiveau, source: e.target.value })} data-niveau="source">
                 <option value="">aucun (niveau vide)</option>
                 {niveaux.map((n) => (
-                  <option key={n.id} value={n.id}>
+                  <option key={n.id} value={n.id} translate="no">
                     {n.nom}
                   </option>
                 ))}
@@ -337,14 +337,14 @@ function EnsemblesAffichage({ etat, ui, readOnly, onCommandes }: { etat: ModeleA
           {partages.map((e) => (
             <li key={e.id} data-ensemble-partage={e.id}>
               <button type="button" onClick={() => appliquer(e.params, e.nom)}>{e.nom}</button>
-              <span className="nav-detail">partagé{e.params.niveauId && etat.niveaux[e.params.niveauId] ? ` · ${etat.niveaux[e.params.niveauId]!.nom}` : ""}</span>
+              <span className="nav-detail">partagé{e.params.niveauId && etat.niveaux[e.params.niveauId] ? <> · <span translate="no">{etat.niveaux[e.params.niveauId]!.nom}</span></> : null}</span>
               {!readOnly && <button type="button" className="lien" onClick={() => onCommandes([{ type: "ensemble.supprimer", params: { id: e.id } }], `Supprimer l'ensemble « ${e.nom} »`)}>Supprimer</button>}
             </li>
           ))}
           {ui.ensembles.map((e, i) => (
             <li key={`${e.nom}-${i}`} data-ensemble-local={e.nom}>
               <button type="button" onClick={() => appliquer(e, e.nom)}>{e.nom}</button>
-              <span className="nav-detail" title="Personnel : suit votre compte sur vos autres appareils">pour vous{e.niveauId && etat.niveaux[e.niveauId] ? ` · ${etat.niveaux[e.niveauId]!.nom}` : ""}</span>
+              <span className="nav-detail" title="Personnel : suit votre compte sur vos autres appareils">pour vous{e.niveauId && etat.niveaux[e.niveauId] ? <> · <span translate="no">{etat.niveaux[e.niveauId]!.nom}</span></> : null}</span>
               <button type="button" className="lien" onClick={() => etatUi.set((u) => ({ ensembles: u.ensembles.filter((_, k) => k !== i) }))}>Supprimer</button>
             </li>
           ))}
@@ -361,7 +361,7 @@ function EnsemblesAffichage({ etat, ui, readOnly, onCommandes }: { etat: ModeleA
         <input value={nom} maxLength={80} placeholder="Nom de l'ensemble" aria-label="Nom de l'ensemble d'affichage" onChange={(e) => setNom(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-ensemble-nom />
         <select value={niveauId} aria-label="Étage associé" onChange={(e) => setNiveauId(e.target.value)}>
           <option value="">Aucun étage associé</option>
-          {niveaux.map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+          {niveaux.map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
         </select>
         <label className="case"><input type="checkbox" checked={partager} disabled={readOnly} onChange={(e) => setPartager(e.target.checked)} data-ensemble-partager /> Partager avec l'équipe</label>
         <button type="submit" disabled={!nom.trim()}>Enregistrer l'affichage actuel</button>

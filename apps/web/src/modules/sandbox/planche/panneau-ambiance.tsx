@@ -54,7 +54,7 @@ export function SectionsAmbiance({ reglages, plans, lecture, onAmbiance, onDepos
               <li key={p.cle} data-planche-ambiance-son={i + 1}>
                 <span className="planche-plan-de-vol-numero">{i + 1}</span>
                 <span className="planche-ambiance-texte">
-                  <b>{p.titre}</b>
+                  <b translate="no">{p.titre}</b>
                   <small className={s ? undefined : "est-vide"}>{s ? (s.origine === "bibliotheque" ? t("planche.ambiance.son.bibliotheque", { nom: s.nom, licence: s.licence ?? "" }) : t("planche.ambiance.son.fichiers", { nom: s.nom })) : t("planche.ambiance.son.aucun")}</small>
                 </span>
                 {s ? (

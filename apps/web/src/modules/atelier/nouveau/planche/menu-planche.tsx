@@ -144,7 +144,7 @@ export function MenuPlanche({ planches, courante, niveaux, lecture, brouillonNon
                   <select value={niveauId ?? ""} onChange={(e) => setNiveauId(e.target.value || null)} data-planche-volet-niveau>
                     <option value="">{t("planche.niveau.aucun")}</option>
                     {niveaux.map((n) => (
-                      <option key={n.id} value={n.id}>{n.nom}</option>
+                      <option key={n.id} value={n.id} translate="no">{n.nom}</option>
                     ))}
                   </select>
                 </label>

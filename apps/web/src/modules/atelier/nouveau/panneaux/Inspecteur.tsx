@@ -21,7 +21,7 @@ import { FicheTole, OutilTole } from "./Tolerie";
 import { FicheReseau, FicheSupportReseau, OutilConnexionReseau, OutilEquipementReseau, OutilRaccordReseau, OutilSegmentReseau, OutilSpecificationReseau, OutilSupportReseau, OutilVanne } from "./Reseaux";
 import { FicheBatimentP2, FicheSurfaceLibre, OutilCoque, OutilEchelle, OutilInstallationChantier, OutilMurRideau, OutilPlafond, OutilRampe, OutilReservation, OutilSurfaceLibre, OutilTerrain } from "./BatimentP2";
 import { FicheAnnotationFabrication, FicheCotationMecanique, FicheEtiquetteIntelligente, FicheNuageDePoints, OutilAnnotationFabrication, OutilNuageDePoints } from "./Documentation";
-import { LOCALE } from "../../../../lib/i18n";
+import { LOCALE, modeleInterface } from "../../../../lib/i18n";
 import { phraseAction } from "../../bus/phrase-action";
 import { NoyauAscenseur } from "./NoyauAscenseur";
 
@@ -136,10 +136,10 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId }: { o: Occurren
   return (
     <section className="inspecteur" aria-label={`Inspecteur : ${description.libelle}`}>
       <header className="inspecteur-tete">
-        <h3>{description.libelle}{typeof params["nom"] === "string" && params["nom"] ? ` — ${params["nom"] as string}` : ""}</h3>
+        <h3>{description.libelle}{typeof params["nom"] === "string" && params["nom"] ? <> — <span translate="no">{params["nom"] as string}</span></> : null}</h3>
         <p className="inspecteur-meta">
           <span title="Identifiant stable">{o.id}</span> · IFC <span>{o.classe === "objet-importe" ? `${o.params.ifcClasse} (importé)` : description.ifc}</span>
-          {o.niveauId && etat.niveaux[o.niveauId] ? <> · {etat.niveaux[o.niveauId]!.nom}</> : null}
+          {o.niveauId && etat.niveaux[o.niveauId] ? <> · <span translate="no">{etat.niveaux[o.niveauId]!.nom}</span></> : null}
         </p>
       </header>
       {verrouille && <p className="inspecteur-alerte" role="note">Calque « {calque!.nom} » verrouillé : déverrouillez-le dans le navigateur pour modifier cet objet.</p>}
@@ -504,7 +504,7 @@ function Champ({ id, cle, valeur, etat, desactive, onValider }: { id: string; cl
         <dd>
           <select id={id} value={(valeur as string | null) ?? ""} disabled={desactive} onChange={(e) => onValider(e.target.value || null)}>
             <option value="">non renseigné</option>
-            {Object.values(etat.niveaux).sort((a, b) => a.ordre - b.ordre).map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+            {Object.values(etat.niveaux).sort((a, b) => a.ordre - b.ordre).map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
           </select>
         </dd>
       </div>
@@ -851,7 +851,7 @@ function ParametresOutil({ etat, ui, readOnly = false, onCommandes, projectId, o
           <label htmlFor="outil-niveauArriveeVolees">Niveau d'arrivée</label>
           <select id="outil-niveauArriveeVolees" value={(ui.parametresOutil["niveauArriveeVolees"] as string | undefined) ?? ""} onChange={(e) => etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, niveauArriveeVolees: e.target.value || undefined } }))}>
             <option value="">non renseigné</option>
-            {Object.values(etat.niveaux).sort((a, b) => a.elevation - b.elevation).filter((x) => x.id !== ui.niveauId).map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}
+            {Object.values(etat.niveaux).sort((a, b) => a.elevation - b.elevation).filter((x) => x.id !== ui.niveauId).map((x) => <option key={x.id} value={x.id} translate="no">{x.nom}</option>)}
           </select>
         </div>
       )}
@@ -886,7 +886,7 @@ function ParametresOutil({ etat, ui, readOnly = false, onCommandes, projectId, o
       )}
       {niveau && (
         <p className="inspecteur-niveau">
-          Niveau actif : <strong>{niveau.nom}</strong> · altitude {fmt(niveau.elevation)} m · hauteur {niveau.hauteur === null ? "non évaluée" : `${fmt(niveau.hauteur)} m`}
+          Niveau actif : <strong translate="no">{niveau.nom}</strong> · altitude {fmt(niveau.elevation)} m · hauteur {niveau.hauteur === null ? "non évaluée" : `${fmt(niveau.hauteur)} m`}
         </p>
       )}
     </section>
@@ -985,7 +985,7 @@ function TremieEscalier({ o, etat, onCommandes }: { o: Occurrence<"escalier">; e
       <label>Trémie dans la dalle
         <select value={dalle} onChange={(e) => setDalle(e.target.value)} data-tremie-dalle>
           <option value="">Choisir…</option>
-          {tri.map((d) => <option key={d.id} value={d.id}>{d.params.nom ?? d.id}{d.niveauId && etat.niveaux[d.niveauId] ? ` (${etat.niveaux[d.niveauId]!.nom})` : ""}</option>)}
+          {tri.map((d) => <option key={d.id} value={d.id} translate="no">{d.params.nom ?? d.id}{d.niveauId && etat.niveaux[d.niveauId] ? ` (${etat.niveaux[d.niveauId]!.nom})` : ""}</option>)}
         </select>
       </label>
       <label>Marge (m)<input inputMode="decimal" value={marge} onChange={(e) => setMarge(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
@@ -1150,7 +1150,7 @@ function VersNiveau({ sel, etat, readOnly, onCommandes }: { sel: OccurrenceQuelc
       <select id={`vers-niveau-${ids[0]}`} value={cible} disabled={readOnly} onChange={(e) => setCible(e.target.value)} data-vers-niveau="cible">
         <option value="">Choisir…</option>
         {niveaux.map((n) => (
-          <option key={n.id} value={n.id}>
+          <option key={n.id} value={n.id} translate="no">
             {n.nom} ({n.elevation} m)
           </option>
         ))}
@@ -1330,12 +1330,17 @@ function NumeroterPieces({ sel, etat, readOnly, onCommandes }: { sel: Occurrence
 function SyntheseZoneVue({ o, etat, desactive, onCommandes }: { o: Occurrence<"zone">; etat: ModeleAtelier; desactive: boolean; onCommandes: PropsInspecteur["onCommandes"] }) {
   const s = syntheseZone(etat, o);
   const [candidat, setCandidat] = useState("");
-  const niveau = (id: string | null) => (id && etat.niveaux[id] ? etat.niveaux[id]!.nom : "sans niveau");
+  const niveau = (id: string | null, sans = modeleInterface("sans niveau")) => (id && etat.niveaux[id] ? etat.niveaux[id]!.nom : sans);
   // Membres déclarés (relations « contient ») : pièces, espaces et sous-zones, de tout niveau (D-056).
   const declares = new Set(Object.values(etat.relations).filter((r) => r.kind === "contient" && r.sourceId === o.id).map((r) => r.targetId));
   const candidats = Object.values(etat.objets)
     .filter((x) => (x.classe === "piece" || x.classe === "espace" || x.classe === "zone") && x.id !== o.id && !declares.has(x.id))
-    .map((x) => ({ id: x.id, libelle: `${x.classe === "zone" ? "Zone" : x.classe === "espace" ? "Espace" : "Pièce"} ${[x.classe === "piece" ? x.params.code : null, (x.params as { nom?: string | null }).nom].filter(Boolean).join(" · ") || x.id} (${niveau(x.niveauId)})` }))
+    .map((x) => {
+      const nom = [x.classe === "piece" ? x.params.code : null, (x.params as { nom?: string | null }).nom].filter(Boolean).join(" · ") || x.id;
+      // À l'écran : la nature dans la langue de la page, le nom saisi tel quel. Dans l'historique : le français.
+      const nature = modeleInterface(x.classe === "zone" ? "Zone" : x.classe === "espace" ? "Espace" : "Pièce");
+      return { id: x.id, affiche: `${nature} ${nom} (${niveau(x.niveauId)})`, libelle: `${nom} (${niveau(x.niveauId, "sans niveau")})` };
+    })
     .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr"));
   const NATURE: Record<string, string> = { relation: " (lien déclaré)", "sous-zone": " (par une sous-zone)", contour: "" };
   return (
@@ -1344,8 +1349,8 @@ function SyntheseZoneVue({ o, etat, desactive, onCommandes }: { o: Occurrence<"z
       <ul>
         {s.pieces.map((p) => (
           <li key={p.id}>
-            {p.nom} — {String(p.aire).replace(".", ",")} m²{p.niveauId !== o.niveauId ? ` · ${niveau(p.niveauId)}` : ""}{NATURE[p.par]}
-            {p.par === "relation" && !desactive && <button type="button" className="lien" data-zone-retirer={p.id} onClick={() => onCommandes([{ type: "zone.affecter", params: { zoneId: o.id, retirer: [p.id] } }], `Retirer ${p.nom} de la zone`)}>Retirer</button>}
+            <span translate="no">{p.nom}</span> — {String(p.aire).replace(".", ",")} m²{p.niveauId !== o.niveauId ? <> · <span translate="no">{niveau(p.niveauId)}</span></> : null}{NATURE[p.par]}
+            {p.par === "relation" && !desactive && <button type="button" className="lien" data-zone-retirer={p.id} onClick={() => onCommandes([{ type: "zone.affecter", params: { zoneId: o.id, retirer: [p.id] } }], `Retirer « ${p.nom} » de la zone`)}>Retirer</button>}
           </li>
         ))}
       </ul>
@@ -1353,8 +1358,8 @@ function SyntheseZoneVue({ o, etat, desactive, onCommandes }: { o: Occurrence<"z
         <p>
           Sous-zones : {s.sousZones.map((z, i) => (
             <span key={z.id}>
-              {i ? ", " : ""}{z.nom}
-              {declares.has(z.id) && !desactive && <button type="button" className="lien" onClick={() => onCommandes([{ type: "zone.affecter", params: { zoneId: o.id, retirer: [z.id] } }], `Retirer la sous-zone ${z.nom}`)}>retirer</button>}
+              {i ? ", " : ""}<span translate="no">{z.nom}</span>
+              {declares.has(z.id) && !desactive && <button type="button" className="lien" onClick={() => onCommandes([{ type: "zone.affecter", params: { zoneId: o.id, retirer: [z.id] } }], `Retirer la sous-zone « ${z.nom} »`)}>retirer</button>}
             </span>
           ))}
         </p>
@@ -1363,9 +1368,9 @@ function SyntheseZoneVue({ o, etat, desactive, onCommandes }: { o: Occurrence<"z
         <span className="ver-actions">
           <select aria-label="Pièce, espace ou zone à rattacher" value={candidat} onChange={(e) => setCandidat(e.target.value)} data-zone-candidat>
             <option value="">Rattacher…</option>
-            {candidats.map((c) => <option key={c.id} value={c.id}>{c.libelle}</option>)}
+            {candidats.map((c) => <option key={c.id} value={c.id} translate="no">{c.affiche}</option>)}
           </select>
-          <button type="button" disabled={!candidat} data-zone-rattacher onClick={() => { onCommandes([{ type: "zone.affecter", params: { zoneId: o.id, ajouter: [candidat] } }], `Rattacher ${candidats.find((c) => c.id === candidat)?.libelle ?? candidat} à la zone`); setCandidat(""); }}>
+          <button type="button" disabled={!candidat} data-zone-rattacher onClick={() => { onCommandes([{ type: "zone.affecter", params: { zoneId: o.id, ajouter: [candidat] } }], `Rattacher « ${candidats.find((c) => c.id === candidat)?.libelle ?? candidat} » à la zone`); setCandidat(""); }}>
             Rattacher
           </button>
         </span>
@@ -1520,7 +1525,7 @@ function EspaceProgramme({ projectId, pieceId, readOnly }: { projectId: string; 
             <ul className="inspecteur-liste">
               {lies.map((r) => (
                 <li key={r.space.id} data-espace-lie={r.space.id}>
-                  {r.space.name} (cible {r.space.target === null ? "non évaluée" : `${String(r.space.target).replace(".", ",")} m²`}{r.drawnArea !== null ? `, dessiné ${String(r.drawnArea).replace(".", ",")} m²` : ""})
+                  <span translate="no">{r.space.name}</span> (cible {r.space.target === null ? "non évaluée" : `${String(r.space.target).replace(".", ",")} m²`}{r.drawnArea !== null ? `, dessiné ${String(r.drawnArea).replace(".", ",")} m²` : ""})
                   {!readOnly && <button type="button" className="lien" disabled={lier.isPending} onClick={() => lier.mutate({ spaceId: r.space.id, retirer: true })}>Délier</button>}
                 </li>
               ))}
@@ -1530,7 +1535,7 @@ function EspaceProgramme({ projectId, pieceId, readOnly }: { projectId: string; 
             <form className="nav-formulaire-altimetrie" onSubmit={(e) => { e.preventDefault(); if (choix) lier.mutate({ spaceId: choix, retirer: false }); }}>
               <select aria-label="Espace programmé à lier" value={choix} onChange={(e) => setChoix(e.target.value)} data-espace-choix>
                 <option value="">— espace —</option>
-                {v.rows.filter((r) => !lies.includes(r)).map((r, i) => <option key={`${r.space.id}-${i}`} value={r.space.id}>{r.space.name}</option>)}
+                {v.rows.filter((r) => !lies.includes(r)).map((r, i) => <option key={`${r.space.id}-${i}`} value={r.space.id} translate="no">{r.space.name}</option>)}
               </select>
               <button type="submit" disabled={!choix || lier.isPending}>Lier</button>
             </form>
@@ -1716,7 +1721,7 @@ function EspaceNiveaux({ o, etat, desactive, onCommandes }: { o: Occurrence<"esp
         <label>Monte jusqu'au niveau
           <select value={haut} disabled={desactive || !dessus.length} onChange={(e) => setHaut(e.target.value)} data-espace-niveau-haut>
             <option value="">— aucun (hauteur propre ou non évaluée) —</option>
-            {dessus.map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+            {dessus.map((n) => <option key={n.id} value={n.id} translate="no">{n.nom}</option>)}
           </select>
         </label>
         <p className="inspecteur-aide" data-espace-traverses>{traverses.length ? `Niveaux traversés : ${traverses.join(", ")} (vide signalé sur leurs plans, aucune surface déduite).` : "Aucun niveau traversé."}</p>

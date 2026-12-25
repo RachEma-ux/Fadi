@@ -174,7 +174,7 @@ export function SectionParois({
         <select value={localChoisi ?? ""} onChange={(e) => onChoisirLocal(e.target.value)} data-planche-parois-local>
           {fermes.map((l) => {
             const z = zoneDe(l.local.id);
-            return <option key={l.local.id} value={l.local.id}>{z ? t("planche.zones.local.option", { numero: l.local.numero, nom: l.local.nom, zone: z }) : t("planche.zones.local.option-hors", { numero: l.local.numero, nom: l.local.nom })}</option>;
+            return <option key={l.local.id} value={l.local.id} translate="no">{z ? t("planche.zones.local.option", { numero: l.local.numero, nom: l.local.nom, zone: z }) : t("planche.zones.local.option-hors", { numero: l.local.numero, nom: l.local.nom })}</option>;
           })}
         </select>
       </label>

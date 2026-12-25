@@ -16,6 +16,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { citer, modeleInterface, nombreEcran } from "../../lib/i18n";
 import { QueryClientProvider, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   LIBRARY_RELATION_LABELS,
@@ -178,7 +179,7 @@ export type ModifierEspace = (spaceId: string, key: "quantity" | "unitArea", val
 
 function NombreEspace({ cle, s, champ, onEdit }: { cle: string; s: LibrarySpace; champ: "quantity" | "unitArea"; onEdit: ModifierEspace }) {
   const { etat, controle } = useSaisieGardee(texteSaisi(s[champ]), { cle: `${cle}:${s.id}:${champ}` });
-  const libelle = `${champ === "quantity" ? "Quantité" : "Surface"} ${s.name}`;
+  const libelle = `${champ === "quantity" ? "Quantité" : "Surface"} ${citer(s.name)}`;
   const { motif, suivre } = useMotifRefus(etat);
   const avis = etat.autre ? avisEcart(libelle, etat.autre.valeur) : motif;
   const idAvis = useId();
@@ -211,8 +212,8 @@ export function SpaceTable({ spaces, onEdit, cleSaisie = "" }: { spaces: Library
       headers={["Repère / espace", "Quantité", "m² unité", "m² total", "Capacité / fonction", "Statut"]}
       rows={spaces.map((s) => [
         <>
-          <b>{s.name}</b>
-          <small>
+          <b translate="no">{s.name}</b>
+          <small translate="no">
             {s.id}
             {s.level ? ` · ${s.level}` : ""}
           </small>
@@ -479,8 +480,8 @@ function TechniqueView({ c, s, openP118 }: { c: BuildingCase; s: BuildingScenari
                 Espace principal
                 <select value={room} onChange={(e) => setRoom(Number(e.target.value))}>
                   {rooms.map((r, i) => (
-                    <option key={r.id} value={i}>
-                      {r.name} · {ouNonEvalue(r.unitArea, (v) => `${fmt(v)} m²/unité`)}
+                    <option key={r.id} value={i} translate="no">
+                      {r.name} · {r.unitArea === null ? modeleInterface("Non évalué") : <>{nombreEcran(fmt(r.unitArea))} {modeleInterface("m²/unité")}</>}
                     </option>
                   ))}
                 </select>
