@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { accountApi, type ReleveComptesFermes } from "../../lib/api";
-import { LOCALE } from "../../lib/i18n";
+import { LOCALE, NOMBRES } from "../../lib/i18n";
 import { SectionPliee } from "../SectionPliee";
 import { apiMessage } from "./ComptesUI";
 
@@ -22,7 +22,7 @@ const GARDE: readonly [keyof ReleveComptesFermes["garde"], string][] = [
   ["contributions", "Commentaires, révisions et décisions, « Compte supprimé »"],
   ["journaux", "Journaux, identifiant seul"],
 ];
-const nombre = (n: number) => n.toLocaleString(LOCALE);
+const nombre = (n: number) => n.toLocaleString(NOMBRES);
 const pluriel = (n: number, un: string, plusieurs: string) => `${nombre(n)} ${n > 1 ? plusieurs : un}`;
 const somme = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 

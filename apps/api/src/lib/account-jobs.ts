@@ -137,7 +137,7 @@ export async function runDeletionJob(now = new Date()): Promise<{ anonymised: nu
   for (const { id } of promis) {
     try { if (await effacerCompteFerme(id, now)) erased++; } catch (err) { echecs.push(`${id} : ${(err as Error).message}`); }
   }
-  if (echecs.length) throw new Error(`${echecs.length} compte(s) non traité(s) sur ${due.length + promis.length} : ${echecs.join(" ; ")}`);
+  if (echecs.length) throw new Error(`${echecs.length} ${echecs.length > 1 ? "comptes non traités" : "compte non traité"} sur ${due.length + promis.length} : ${echecs.join(" ; ")}`);
   return { anonymised, blocked, ...(erased ? { erased } : {}) };
 }
 

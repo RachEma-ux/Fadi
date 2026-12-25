@@ -67,7 +67,7 @@ export function lisezMoi(b: BilanExport, date: Date): string {
     "",
     "Contenu",
     ...pleins.map((e) => `  donnees/${e.chemin}.json : ${e.titre} (${e.lignes})`
-      + (e.manquants ? ` ; ATTENTION, ${e.manquants} fichier(s) n'ont pas pu être relus` : "")),
+      + (e.manquants ? ` ; ATTENTION, ${e.manquants} ${e.manquants > 1 ? "fichiers n'ont pas pu être relus" : "fichier n'a pas pu être relu"}` : "")),
     ...b.projets.map((p) => p.fichier ? `  ${p.fichier} : projet ${p.code}` : `  ATTENTION, la sauvegarde du projet ${p.code} (${p.nom}) n'a pas pu être jointe ; exportez-la depuis le projet`),
     "",
     ...(retenus.length ? [

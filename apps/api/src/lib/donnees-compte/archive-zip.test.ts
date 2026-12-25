@@ -134,7 +134,7 @@ describe("noms et colonnes de l'export", () => {
       projets: [{ code: "P1", nom: "Un", fichier: "projets/0001-P1 Un.json" }, { code: "P2", nom: "Deux", fichier: null }],
     }, new Date("2026-12-22T09:00:00Z"));
     expect(t).toContain("10:00 (heure suisse)");
-    expect(t).toContain("donnees/sites/fichiers.json : Fichiers déposés dans les sites (2) ; ATTENTION, 1 fichier(s) n'ont pas pu être relus");
+    expect(t).toContain("donnees/sites/fichiers.json : Fichiers déposés dans les sites (2) ; ATTENTION, 1 fichier n'a pas pu être relu");
     expect(t).toMatch(/Sans contenu pour votre compte\r\n  Zones\r\n\r\n/);
     expect(t).toMatch(/le droit d'exporter le contenu de ces projets\r\n  Dessins produits par le compte \(3\)/);
     expect(t).toContain("ATTENTION, la sauvegarde du projet P2 (Deux) n'a pas pu être jointe");
