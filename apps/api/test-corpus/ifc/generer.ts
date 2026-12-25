@@ -95,6 +95,6 @@ let ecarts = 0;
   writeFileSync(join(sortie, "p118-import.rapport.json"), JSON.stringify(rapport, null, 1));
   writeFileSync(join(sortie, "p118-reimporte.ifc"), exporterIfc(reimporte, options("P118R")).contenu);
   writeFileSync(join(sortie, "p118-reimporte.attendus.json"), JSON.stringify({ IfcBuildingStorey: Object.keys(etat.niveaux).length, IfcBuildingElementProxy: objetsDeClasse(reimporte, "objet-importe").length, IfcMapConversion: 0 }));
-  writeFileSync(join(sortie, "p118.attendus.json"), JSON.stringify({ IfcBuildingStorey: Object.keys(etat.niveaux).length, IfcWall: objetsDeClasse(etat, "mur").length, IfcDoor: objetsDeClasse(etat, "porte").length, IfcWindow: objetsDeClasse(etat, "fenetre").length }));
+  writeFileSync(join(sortie, "p118.attendus.json"), JSON.stringify({ IfcBuildingStorey: Object.keys(etat.niveaux).length, IfcWall: objetsDeClasse(etat, "mur").length, IfcDoor: objetsDeClasse(etat, "porte").length, IfcWindow: objetsDeClasse(etat, "fenetre").length, IfcStair: 17, IfcStairFlight: 15 }));
 }
 process.exit(ecarts ? 1 : 0);

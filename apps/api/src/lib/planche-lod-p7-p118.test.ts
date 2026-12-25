@@ -312,10 +312,15 @@ it("refuse les surfaces des espaces dont le placement de l'étage manque", () =>
 
 it.each(SCHEMAS_IFC)("P.118 %s : le doublon de l'agrégation ne refuse que la mezzanine", schema => {
   const { source } = exemple;
-  const relation = source.contenu.match(/^#25740=IFCRELAGGREGATES\(.*;$/m)?.[0];
-  assert(relation && relation.includes(",#42,("));
-  const autre = relation.replace(",#42,(", ",#34,(");
+  // Relation étage → espaces retrouvée par ses étages, jamais par son rang dans le fichier.
   const mezzanine = source.espaces.find(e => e.id === "EX118-mezz-BAND-0")!.niveauGlobalId;
+  const numero = (guid: string) => source.contenu.split("\n").find(l => l.includes(`=IFCBUILDINGSTOREY('${guid}'`))?.split("=")[0];
+  const etage = numero(mezzanine), voisin = numero(source.espaces.find(e => e.niveauGlobalId !== mezzanine)!.niveauGlobalId);
+  assert(etage && voisin);
+  const relations = source.contenu.split("\n").filter(l => l.includes("=IFCRELAGGREGATES(") && l.includes(`,${etage},(`));
+  const [relation] = relations;
+  assert(relation && relations.length === 1);
+  const autre = relation.replace(`,${etage},(`, `,${voisin},(`);
   const ids = new Set(source.espaces.filter(e => e.niveauGlobalId === mezzanine).map(e => e.id));
   assert.equal(ids.size, 20);
 

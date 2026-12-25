@@ -51,12 +51,14 @@ it("LOD-P9 P.118 : relevé pur, 32 entrées, 5 liaisons A, 13 tracés de paliers
   expect(Object.keys(paliers[0]!).sort()).toEqual(["coteHaute", "id", "motifs", "niveau", "revision", "sommets", "statut"]);
 });
 
-it("LOD-P9 P.118 : l'Atelier écrit 32 IfcStair dont 27 avec corps, sans IfcStairFlight, paliers en proxy", () => {
+it("LOD-P9 P.118 : l'Atelier écrit 5 IfcStair de 3 IfcStairFlight et 12 IfcStair seuls, paliers en proxy", () => {
   const entites = [...lireStep(p.contenuAtelier).entites.values()];
   const escaliers = entites.filter((e) => e.type === "IFCSTAIR");
-  expect(escaliers).toHaveLength(32);
-  expect(escaliers.filter((e) => e.args[6] !== null)).toHaveLength(27);
-  expect(entites.some((e) => e.type === "IFCSTAIRFLIGHT")).toBe(false);
+  expect(escaliers).toHaveLength(17);
+  expect(escaliers.filter((e) => e.args[6] !== null)).toHaveLength(12);
+  const volees = entites.filter((e) => e.type === "IFCSTAIRFLIGHT");
+  expect(volees).toHaveLength(15);
+  expect(volees.every((e) => e.args[6] !== null)).toBe(true);
   const parGuid = new Map(entites.map((e) => [texteDe(e.args[0]), e.type]));
   const paliers = p.attendus.filter((a) => p.paliers.some((t) => t.id === a.sourceId));
   expect(paliers.map((a) => parGuid.get(a.globalId))).toEqual(paliers.map(() => "IFCBUILDINGELEMENTPROXY"));
@@ -67,7 +69,7 @@ it("LOD-P9 P.118 : l'Atelier écrit 32 IfcStair dont 27 avec corps, sans IfcStai
   expect(paliers.filter((a) => occ.has(a.globalId))).toHaveLength(13);
 });
 
-it.each(SCHEMAS_IFC)("LOD-P9 P.118 %s : identité, corps et contenance relus, décomposition non évaluée, acceptation NE", (schema) => {
+it.each(SCHEMAS_IFC)("LOD-P9 P.118 %s : identité, corps et contenance relus, 15 volées sous leurs 5 escaliers, acceptation NE", (schema) => {
   const options = { schema, georef: false, reference: null, nom: p.piece, maintenant: new Date(horodatage) };
   const premier = exporterIfcStructure(p.modele, options);
   const { modele } = importerIfcStructure(modeleVide(), lireIfcStructure(premier.contenu), choix, premier.nomFichier);
@@ -77,14 +79,15 @@ it.each(SCHEMAS_IFC)("LOD-P9 P.118 %s : identité, corps et contenance relus, d�
   expect(r.acceptationP118).toBe("NE");
   expect(r.bilan).toEqual({ entrees: 32, documentees: 15, nonEvaluees: 12, referencesPlan: 5, liaisons: 5, contremarches: 115,
     paliersDeclares: 10, tracesPaliers: 13, voleesQualifiees: 15, paliersQualifies: 0, perdusAuReexport: 0 });
-  expect(r.motifs).toEqual(["décomposition volée / palier non prouvée : aucune agrégation IfcStair → IfcStairFlight relue"]);
+  expect(r.motifs).toEqual([]);
   const volees = r.lignes.filter((l) => l.genre === "volee" && l.statut !== "hors décompte physique");
   expect(volees).toHaveLength(27);
   for (const l of volees) {
-    expect.soft(l, l.sourceId ?? "sans identifiant").toMatchObject({ classe: "IFCSTAIR", corps: true, zLocal: true, conserve: true, decomposition: null });
+    expect.soft(l, l.sourceId ?? "sans identifiant").toMatchObject({ corps: true, zLocal: true, conserve: true,
+      ...(l.statutReleve === "documenté" ? { classe: "IFCSTAIRFLIGHT", decomposition: { volees: 3, paliers: 0 }, statut: "qualifiée" } : { classe: "IFCSTAIR", decomposition: null, statut: "non évaluée" }) });
     expect.soft(l.etage, l.sourceId ?? "sans identifiant").not.toBeNull();
     expect.soft(l.altitudeEtage, l.sourceId ?? "sans identifiant").toBe(p.altitudes[l.niveau]);
-    expect.soft(l.motifs, l.sourceId ?? "sans identifiant").toContain("decomposition-absente");
+    expect.soft(l.motifs, l.sourceId ?? "sans identifiant").toEqual(l.statutReleve === "documenté" ? [] : ["releve-non-documente", "decomposition-absente"]);
   }
   // Les 12 volées non évaluées au relevé le restent, même relues dans l'IFC.
   expect(volees.filter((l) => l.statut === "non évaluée").every((l) => l.motifs.includes("releve-non-documente"))).toBe(true);
@@ -107,7 +110,7 @@ it("LOD-P9 P.118 : un export altéré ou un réexport perdu est relevé, jamais 
   const premier = exporterIfcStructure(p.modele, options);
   const cible = p.attendus.find((a) => p.releve.entrees.some((e) => e.id === a.sourceId && e.statut === "documentée"))!;
   // GlobalId dupliqué : la ligne n'est plus qualifiée.
-  const position = premier.contenu.indexOf(`=IFCSTAIR('${cible.globalId}'`);
+  const position = premier.contenu.indexOf(`=IFCSTAIRFLIGHT('${cible.globalId}'`);
   assert(position >= 0);
   const debut = premier.contenu.lastIndexOf("\n", position) + 1, fin = premier.contenu.indexOf("\n", position) + 1;
   const double = premier.contenu.slice(0, fin) + premier.contenu.slice(debut, fin).replace(/^#(\d+)=/, (_m, n) => `#${Number(n) + 900000}=`) + premier.contenu.slice(fin);

@@ -162,6 +162,26 @@ describe("LOD-P9 · acceptation et pièces agrégées", () => {
     expect(r.acceptationP118).toBe("NE");
   });
 
+  const volee = (contenu: string, reexport = contenu) => accepter(contenu, { attendus: [{ sourceId: "V1", globalId: G.vol }], reexport: { contenu: reexport } }).lignes[0]!;
+  const sousEscalier = sansCorpsPropre(step());
+  it("une volée identifiée elle-même est lue avec l'escalier qui la porte", () => {
+    expect(volee(sousEscalier)).toMatchObject({ classe: "IFCSTAIRFLIGHT", corps: true, etage: G.etage, zLocal: true, decomposition: { volees: 1, paliers: 1 }, conserve: true, statut: "qualifiée", motifs: [] });
+  });
+
+  it.each([
+    ["sans escalier", sousEscalier.replace("(#21,#22)", "(#22)"), "classe-inattendue"],
+    ["portée par autre chose qu'un escalier", sousEscalier.replace("#20=IFCSTAIR(", "#20=IFCRAMP("), "classe-inattendue"],
+    ["portée deux fois", sousEscalier.replace("#31=", "#32=IFCRELAGGREGATES('0nnnnnnnnnnnnnnnnnnnnn',$,$,$,#20,(#21));\n#31="), "classe-inattendue"],
+    ["sans corps", sousEscalier.replace("'V',$,$,$,#12", "'V',$,$,$,$"), "corps-absent"],
+    ["escalier hors de tout étage", sousEscalier.replace("(#20,#22),#4", "(#22),#4"), "contenance-non-unique"],
+  ])("volée %s : non évaluée, avec son motif", (_nom, contenu, motif) => {
+    expect(volee(contenu)).toMatchObject({ statut: "non évaluée", motifs: expect.arrayContaining([motif]) });
+  });
+
+  it("une volée passée sous un autre escalier au réexport n'est pas conservée", () => {
+    expect(volee(sousEscalier, sousEscalier.replace(G.esc, "0ppppppppppppppppppppp"))).toMatchObject({ conserve: false, motifs: ["identite-non-conservee"] });
+  });
+
   it("un support avec corps est une pièce reconnue", () => {
     expect(accepter(membre("#12")).acceptationP118).toBe("OK");
   });

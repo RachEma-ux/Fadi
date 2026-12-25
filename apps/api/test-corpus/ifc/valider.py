@@ -51,7 +51,7 @@ try:
     import ifcopenshell.geom
 
     reglages = ifcopenshell.geom.settings()
-    for classe in ("IfcWall", "IfcSlab", "IfcSpace", "IfcColumn", "IfcBeam", "IfcDoor", "IfcStair", "IfcBuildingElementProxy"):
+    for classe in ("IfcWall", "IfcSlab", "IfcSpace", "IfcColumn", "IfcBeam", "IfcDoor", "IfcStair", "IfcStairFlight", "IfcBuildingElementProxy"):
         for p in f.by_type(classe)[:15]:
             # Seuls les produits qui ont un corps (« Body ») ont une forme 3D à construire.
             if not p.Representation or not any(r.RepresentationIdentifier == "Body" for r in p.Representation.Representations):
@@ -65,7 +65,7 @@ try:
 except ImportError:
     print("ifcopenshell.geom indisponible : contrôle géométrique sauté")
 
-resume = {t: len(f.by_type(t, include_subtypes=False)) for t in ("IfcBuildingStorey", "IfcWall", "IfcDoor", "IfcWindow", "IfcOpeningElement", "IfcSlab", "IfcRoof", "IfcStair", "IfcColumn", "IfcSpace", "IfcZone", "IfcBuildingElementProxy", "IfcRailing", "IfcAnnotation")}
+resume = {t: len(f.by_type(t, include_subtypes=False)) for t in ("IfcBuildingStorey", "IfcWall", "IfcDoor", "IfcWindow", "IfcOpeningElement", "IfcSlab", "IfcRoof", "IfcStair", "IfcStairFlight", "IfcColumn", "IfcSpace", "IfcZone", "IfcBuildingElementProxy", "IfcRailing", "IfcAnnotation")}
 print(json.dumps({"fichier": chemin, "schema": f.schema_identifier, "effectifs": resume, "erreurs": len(echecs)}, ensure_ascii=False))
 for e in echecs:
     print("✗", e)

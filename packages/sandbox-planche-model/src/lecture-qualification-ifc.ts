@@ -69,9 +69,13 @@ function indexerStep(contenu: string) {
   }
   const parGuid = new Map<string, EntiteIfcStep | null>();
   const contenances = new Map<number, (number | null)[]>();
+  const agregations = new Map<number, (number | null)[]>();
   for (const entite of fichier.entites.values()) {
     const guid = candidatGlobalIdStep(entite);
     if (guid !== null) parGuid.set(guid, parGuid.has(guid) ? null : entite);
+    if (entite.type === "IFCRELAGGREGATES") {
+      for (const enfant of refsDe(entite.args[5])) agregations.set(enfant, [...(agregations.get(enfant) ?? []), refDe(entite.args[4])]);
+    }
     if (entite.type !== "IFCRELCONTAINEDINSPATIALSTRUCTURE") continue;
     const parent = refDe(entite.args[5]);
     for (const enfant of refsDe(entite.args[4])) {
@@ -80,7 +84,7 @@ function indexerStep(contenu: string) {
       else contenances.set(enfant, [parent]);
     }
   }
-  return { fichier, parGuid, contenances };
+  return { fichier, parGuid, contenances, agregations };
 }
 
 function verifierMetre(fichier: FichierStep): boolean | "definition-step-dupliquee" {
@@ -197,9 +201,19 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
 
     const niveauGlobalId = globalIdNiveau(niveau);
     const etage = step?.parGuid.get(niveauGlobalId);
-    const parents = objetConcordant ? step?.contenances.get(objetConcordant.id) : undefined;
+    // Une volée sans étage propre est dans celui de l'escalier qui l'agrège, à condition qu'il soit seul à le faire.
+    let porteur: EntiteIfcStep | null | undefined = objetConcordant;
+    if (step && objetConcordant?.type === "IFCSTAIRFLIGHT" && !step.contenances.has(objetConcordant.id)) {
+      const agregeants = step.agregations.get(objetConcordant.id) ?? [];
+      const escalier = agregeants.length === 1 && agregeants[0] != null ? step.fichier.entites.get(agregeants[0]) : undefined;
+      if (step.fichier.ambiguites?.agregations.has(objetConcordant.id) || (escalier && identiteAmbigue(step.fichier, escalier))) {
+        return { ...etat, ok: false, motif: "definition-step-dupliquee" };
+      }
+      porteur = escalier?.type === "IFCSTAIR" ? escalier : null;
+    }
+    const parents = porteur ? step?.contenances.get(porteur.id) : undefined;
     if (step && (step.fichier.ambiguites?.globalIds.has(niveauGlobalId)
-      || (objetConcordant && step.fichier.ambiguites?.contenances.has(objetConcordant.id))
+      || (porteur && step.fichier.ambiguites?.contenances.has(porteur.id))
       || parents?.some(id => id !== null && step.fichier.definitionsRepetees?.has(id)))) {
       return { ...etat, ok: false, motif: "definition-step-dupliquee" };
     }

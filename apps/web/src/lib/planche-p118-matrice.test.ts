@@ -14,7 +14,7 @@ type Paire = readonly [number, number];
 interface Mur { id: string; a: Paire; b: Paire; height: number; thickness: number; lineRef?: string; type?: string }
 interface Baie { id: string; hostWallId: string; t: number; width: number; height: number; sill: number }
 interface Trace { id: string; name: string; role?: string; points: Paire[]; holes?: { poly: Paire[] }[]; height: number; baseOffset: number }
-interface Volee { id: string; a: Paire; b: Paire; width: number; height: number; baseOffset: number; planReferenceOnly?: boolean; incomingDisplay?: boolean }
+interface Volee { id: string; a: Paire; b: Paire; width: number; height: number; baseOffset: number; stairGroup?: string; planReferenceOnly?: boolean; incomingDisplay?: boolean }
 interface Espace { code: string; name: string; area: number }
 interface Niveau { id: string; name: string; elevation: number; walls: Mur[]; doors: Baie[]; windows: Baie[]; rooms: Espace[]; paths: Trace[]; stairs: Volee[] }
 
@@ -171,7 +171,7 @@ it.each(SCHEMAS_IFC)("P.118 %s : les 27 volées gardent leur place, leur largeur
     const o = objets.get(gid(v.id));
     if (v.planReferenceOnly || v.incomingDisplay) { expect(o, v.id).toBeUndefined(); renvois++; continue; }
     volees++;
-    expect(o, v.id).toMatchObject({ classe: "IfcStair", etage: gid(`niveau|${n.id}`) });
+    expect(o, v.id).toMatchObject({ classe: v.stairGroup === "A" ? "IfcStairFlight" : "IfcStair", etage: gid(`niveau|${n.id}`) });
     const l = Math.hypot(v.b[0] - v.a[0], v.b[1] - v.a[1]), ux = (v.b[0] - v.a[0]) / l, uy = (v.b[1] - v.a[1]) / l;
     const boite = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
     for (let i = 0; i < o!.positions.length; i += 3) {

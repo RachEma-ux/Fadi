@@ -66,7 +66,7 @@ Légende : **C** conservé · **T** transformé (dit au rapport) · **O** omis (
 | porte, fenêtre, ouverture | C `IfcDoor` / `IfcWindow` + `IfcOpeningElement`, `IfcRelVoidsElement`, `IfcRelFillsElement` ; porte au sens renseigné : repère propre et `OperationType` `SINGLE_SWING_LEFT` / `RIGHT`, `DOUBLE_DOOR_SINGLE_SWING`, `SLIDING_TO_LEFT` / `RIGHT` (D-037, D-047) | T : représentation importée ; `IfcOpeningElement` O (vide déjà dans l'hôte) | T : symbole conventionnel ; battant selon le sens renseigné, sinon convention signalée (D-037) | — | C |
 | dalle | C `IfcSlab` `FLOOR`, plate : profil à trous ; en pente : `Tessellation` | T : représentation importée | T | — | C |
 | toiture | C `IfcRoof` agrégeant `IfcSlab` `ROOF` (plate : extrusion ; en pente : `Tessellation` ; bipente sans pente renseignée : écrite plate, signalé au rapport) | T : le pan importé ; `IfcRoof` sans corps O | T : contour, faîtage | — | C |
-| escalier | C `IfcStair` `Tessellation`, `Pset_StairCommon` | T : représentation importée ; escalier sans corps O | T : foulée, flèche | — | C |
+| escalier | C `IfcStair` `Tessellation`, `Pset_StairCommon` ; volées de mêmes départ, groupe et arrivée déclarés, qui se suivent jusqu'à l'arrivée : un `IfcStair` sans corps agrégeant ses `IfcStairFlight` ; renvoi de plan : O, nommé au rapport | T : représentation importée ; escalier sans corps O | T : foulée, flèche | — | C |
 | poteau | C `IfcColumn` extrudé | T : représentation importée | T : poché | — | C |
 | pièce, espace | C `IfcSpace` agrégé à l'étage, `Qto_SpaceBaseQuantities`, `Fadi_Piece` | T : représentation importée `IfcSpace` (ni coupée ni occultante dans les vues) | T : contour, code, nom, aire | — | C |
 | zone | T `IfcZone` sans géométrie, membres par `IfcRelAssignsToGroup` | O (pas de géométrie) | T : contour | — | C |
@@ -104,8 +104,7 @@ Légende : **C** conservé · **T** transformé (dit au rapport) · **O** omis (
 
 ## Hors périmètre (déclaré)
 
-`IfcStairFlight`, bibliothèques
-(`IfcProjectLibrary`), calques IFC (`IfcPresentationLayerWithStyle`), `XREF` DXF dont le fichier n'est pas joint
+Bibliothèques (`IfcProjectLibrary`), calques IFC (`IfcPresentationLayerWithStyle`), `XREF` DXF dont le fichier n'est pas joint
 (signalée au rapport), DWG. À l'import IFC, le type, les matériaux (couches et épaisseurs) et les propriétés simples sont
 repris en propriétés importées « déclarées » des représentations, jamais réinterprétés.
 Conformité IFC **testée**, jamais « certifiée » (D-006) ; l'ouverture dans un visualiseur tiers est un constat du
