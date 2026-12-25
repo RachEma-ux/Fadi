@@ -9,6 +9,7 @@ export * from "./site.js";
 export * from "./reference-site.js";
 export * from "./contrats.js";
 export * from "./composition.js";
+export * from "./analyses-territoire.js";
 export * from "./catalogue-thematique.js";
 export * from "./geojson.js";
 export * from "./droits.js";
