@@ -64,7 +64,8 @@ describe("valeur reprise du catalogue", () => {
   it("seules les rubriques chiffrées et prouvées sont proposées", () => {
     const source = { nom: "Relief", edition: null, publieeLe: "2026-01-01", version: "v1", empreinte: e, periode: null, licence: "libre", attribution: "essai" };
     const a: ResultatAnalyse = { forme: FORME_ANALYSE, analyse: "pentes", mention: null, methode: { id: "m", version: "1" }, portee: { genre: "zone", id: "z", revision: 1 },
-      rubriques: [rubrique("pente-moyenne", 5, "°", [source], ""), rubrique("pente-maximale", null, "°", [source], "absente"), rubrique("reference", "texte", null, [source], ""), rubrique("pas", 3, "m", [], "")] };
+      rubriques: [rubrique("pente-moyenne", 5, "°", [source], ""), rubrique("pente-maximale", null, "°", [source], "absente"), rubrique("reference", "texte", null, [source], ""), rubrique("pas", 3, "m", [], ""),
+        { ...rubrique("voies-categorie", 12, "km", [source], ""), objet: "highway=primary" }] };
     expect(valeursDuCatalogue([a, { ...a, analyse: "opportunités" }], 1)).toEqual([lue]);
   });
 });

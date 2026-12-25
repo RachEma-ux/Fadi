@@ -93,9 +93,9 @@ export interface ValeurLue { readonly valeur: number; readonly unite: string }
 export const FAMILLES_SYNTHESE = ["synthèse multicritère", "opportunités", "demande immobilière"] as const satisfies readonly NomAnalyse[];
 export const estFamilleSynthese = (famille: string) => (FAMILLES_SYNTHESE as readonly string[]).includes(famille);
 
-/** Rubriques chiffrées et prouvées du catalogue, les seules qu'un critère puisse reprendre. */
+/** Rubriques chiffrées et prouvées du catalogue, les seules qu'un critère puisse reprendre ; une mesure répétée par lieu ou par catégorie n'en désigne aucune. */
 export function valeursDuCatalogue(analyses: readonly ResultatAnalyse[], revisionZone: number) {
-  return analyses.filter((a) => !estFamilleSynthese(a.analyse)).flatMap((a) => rubriquesProuvees(a).flatMap((r) => r.lieu === undefined && typeof r.valeur === "number" && r.sources.length === 1
+  return analyses.filter((a) => !estFamilleSynthese(a.analyse)).flatMap((a) => rubriquesProuvees(a).flatMap((r) => r.lieu === undefined && r.objet === undefined && typeof r.valeur === "number" && r.sources.length === 1
     ? [{ analyse: a.analyse, rubrique: r.id, valeur: r.valeur, unite: r.unite ?? "", lecture: { version: r.sources[0]!.version, empreinte: r.sources[0]!.empreinte,
       methode: `${a.methode!.id} ${a.methode!.version}`, revisionZone } }] : []));
 }

@@ -13,6 +13,7 @@ import { z } from "zod";
 import { canonique, estFamilleSynthese, lireSynthese, valeursDuCatalogue } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { erreur, espacePersonnel, introuvable, requete, transaction, type Executeur } from "../../lib/geodata/acces.js";
+import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 import { analysesDeLaZone, PRODUCTEURS } from "../../lib/geodata/producteurs/index.js";
 import { lireZoneAnalyse } from "../../lib/geodata/producteurs/zone.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
@@ -54,7 +55,7 @@ export function synthesesRouter() {
     const [courante] = numero === undefined ? [] : await requete<Ligne>(`SELECT ${COLONNES} FROM geodata_syntheses
       WHERE zone_id = $1 AND espace_id = $2 AND auteur_id = $3 AND version = $4`, [d.data.zoneId, espace, auteur, numero]);
     if (d.data.version !== undefined && !courante) return introuvable(res);
-    const analyses = zone ? await analysesDeLaZone({ ex: pool, stockage: StockageTerrain.depuisEnvironnement(), zone },
+    const analyses = zone ? await analysesDeLaZone({ ex: pool, stockage: StockageTerrain.depuisEnvironnement(), zone, osm: stockagePg(espace) },
       PRODUCTEURS.filter((p) => !estFamilleSynthese(p.analyse))) : [];
     res.json({ courante: courante ? rendre(courante) : null, versions: lignes.map((l) => ({ version: l.version, revisionZone: l.zone_revision, creeLe: l.cree_le })),
       catalogue: valeursDuCatalogue(analyses, d.data.revision) });
