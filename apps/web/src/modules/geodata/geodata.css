@@ -794,3 +794,34 @@
 .geodata-page .gd-diagramme-retour{margin:0 0 6px}
 .geodata-page .gd-diagramme-retour button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .geodata-page .gd-diagramme-retour svg{flex-shrink:0}
+/* Section « Classes et couleurs » d'un indicateur coloré (D-GD-62) : pliée par défaut, cibles de 44 px au doigt. */
+.geodata-page .gd-classes{border-top:1px solid var(--gd-ligne);border-bottom:1px solid var(--gd-ligne);margin:8px 0}
+.geodata-page .gd-classes>summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none;font-size:14px;font-weight:600}
+.geodata-page .gd-classes>summary::-webkit-details-marker{display:none}
+.geodata-page .gd-classes>summary>svg{flex:none}
+.geodata-page .gd-classes:not([open])>summary>svg:last-child{transform:rotate(-90deg)}
+.geodata-page .gd-classes>summary .gd-rampe{width:84px;margin-left:auto}
+.geodata-page .gd-rampe{display:flex;height:14px;border:1px solid #29434a;border-radius:2px;overflow:hidden}
+.geodata-page .gd-rampe i{flex:1}
+.geodata-page .gd-classes fieldset{border:0;padding:0;margin:8px 0;min-width:0}
+.geodata-page .gd-classes label.gd-champ,.geodata-page .gd-palettes label.gd-choix-palette{align-items:stretch}
+.geodata-page .gd-classes label.gd-case{justify-content:flex-start}
+.geodata-page .gd-classes label.gd-case input{flex:none}
+.geodata-page .gd-classes legend{font-size:13px;font-weight:400;padding:0;margin:0 0 4px}
+.geodata-page .gd-palettes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.geodata-page .gd-choix-palette{position:relative;display:flex;flex-direction:column;gap:4px;min-height:44px;box-sizing:border-box;border:1px solid var(--gd-ligne);border-radius:7px;padding:6px;font-size:12px;cursor:pointer}
+.geodata-page .gd-choix-palette input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.geodata-page .gd-choix-palette:has(input:checked){border:2px solid var(--gd-accent);padding:5px;font-weight:600}
+.geodata-page .gd-choix-palette:has(input:focus-visible){outline:3px solid var(--gd-accent);outline-offset:2px}
+.geodata-page .gd-nombre-classes{display:flex;align-items:center;gap:8px}
+.geodata-page .gd-nombre-classes button{display:grid;place-items:center;flex:none;width:44px;min-height:44px;padding:0}
+.geodata-page .gd-nombre-classes output{min-width:20px;text-align:center;font-weight:600;font-size:14px}
+.geodata-page .gd-seuils{display:grid;gap:6px;list-style:none;margin:0;padding:0}
+.geodata-page .gd-seuils>li{display:grid;grid-template-columns:44px 78px minmax(0,1fr) minmax(34px,auto);align-items:center;gap:8px;font-size:13px}
+.geodata-page .gd-seuils input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid #b9cdd0;border-radius:6px;padding:0 8px;background:#fff;font:inherit}
+.geodata-page .gd-seuils input[type=color]{width:44px;padding:4px}
+.geodata-page .gd-seuils input[aria-invalid=true]{border:2px solid var(--gd-alerte)}
+.geodata-page .gd-seuil-lu{padding:0 9px}
+.geodata-page .gd-seuils>.gd-seuil-absente{grid-template-columns:44px minmax(0,1fr) minmax(34px,auto);min-height:28px}
+.geodata-page .gd-pastille-absente{background:repeating-linear-gradient(45deg,#464646 0 1.5px,#9e9e9e 1.5px 5px)}
+.geodata-page .gd-classes>.gd-action-style{width:100%;justify-content:center;min-height:44px;margin:4px 0}

@@ -1,6 +1,8 @@
-import { calculerSeuils, couleursPalette, type StyleCouche, classer, legende, COULEUR_ABSENTE, type ValeurIndicateur, couleurCategorie, diagrammeZone, lireDroits, validerComposition, validerGeoJSON, verifierUsage, type Composition } from "@parcours/geodata-model";
+import { calculerSeuils, couleursPalette, formatNombre, type StyleCouche, classer, legende, COULEUR_ABSENTE, type ValeurIndicateur, couleurCategorie, diagrammeZone, lireDroits, validerComposition, validerGeoJSON, verifierUsage, type Composition } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type IndicateurRecu, type ValeurRecue, type CoucheRecue, type ZoneRecue } from "../client";
 import type { Categorie } from "../composition-ops";
+import { decimalesSeuils } from "../classement-ops";
+import { langueNombres } from "../nombres-affiches";
 
 export const REFUS = "Lecture refusée pour cette zone ou une de ses couches.";
 export const ABSENTE = "Référence absente ou version indisponible.";
@@ -69,8 +71,9 @@ export async function lireDiagramme(zone: Pick<ZoneRecue, "id" | "revision">, co
         });
         couleursIndicateur.set(c.id,parCode);
         const visibles=valeurs.filter((_,i)=>!admis||admis.has(lignes[i]!.code));
+        const decimales=decimalesSeuils(style.seuils,[]);
         colorations.set(c.id,{indicateur,entrees:legende(visibles,style.seuils,style.couleurs,
-          n=>String(n)+" "+indicateur.unite)});
+          n=>formatNombre(n,decimales,langueNombres())+(indicateur.unite?" "+indicateur.unite:""))});
       }
       if (k.style.mode === "categories") {
         const valeurs = (await lire.categories(c.id)).categories;

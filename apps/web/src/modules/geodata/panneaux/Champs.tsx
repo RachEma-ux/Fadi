@@ -9,6 +9,7 @@
  */
 import { capacitesRendu, type NiveauScientifique } from "@parcours/geodata-model";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { langueNombres } from "../nombres-affiches";
 import { apiChamps, ErreurGeoData, type ChampRecu, type EchantillonRecu, type RecitRecu, type ResumeChampRecu, type ResumeRecitRecu } from "../client";
 import {
   affichageChamp, animationPermise, indexPasPourInstant, bornesValeurs, etapeBornee, libelleEchantillon, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, lireCoordonnee, nombreAffiche, PORTEE_NIVEAU,
@@ -156,7 +157,7 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
           : <span className="gd-discret" data-gd-champ-sans-animation>Animation réservée aux niveaux E2 et E3.</span>}
       </div>}
       {capacites.legendeChiffree
-        ? (bornes ? <p className="gd-champ-legende" data-gd-champ-legende><span className="gd-champ-rampe" aria-hidden="true" /> <span translate="no">{`${nombreAffiche(bornes.min)} — ${nombreAffiche(bornes.max)} ${ouvert.unite}`}</span></p>
+        ? (bornes ? <p className="gd-champ-legende" data-gd-champ-legende><span className="gd-champ-rampe" aria-hidden="true" /> <span translate="no">{`${nombreAffiche(bornes.min, langueNombres())} — ${nombreAffiche(bornes.max, langueNombres())} ${ouvert.unite}`}</span></p>
           : <p className="gd-discret">Aucune valeur présente dans la grille : légende non évaluée.</p>)
         : <p className="gd-discret" data-gd-champ-sans-legende>Niveau illustratif : ni valeur ni légende chiffrée.</p>}
       <form className="gd-champ-point" onSubmit={(e) => { e.preventDefault(); void lire(); }} data-gd-champ-point>

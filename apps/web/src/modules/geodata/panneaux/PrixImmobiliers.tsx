@@ -192,6 +192,10 @@ function CelluleMontant({ m }: { m: LignePrixRecue["prixMedian"] }) {
     </td>
   );
 }
+/** Effectif publié ; « non publié », texte de l'interface, reste traduit. */
+function CelluleNombre({ v }: { v: number | null }) {
+  return v === null ? <td data-absente="" className="gd-prix-absent">{formaterNombrePrix(v)}</td> : <td translate="no">{formaterNombrePrix(v)}</td>;
+}
 function CelluleTendance({ v }: { v: number | null }) {
   return v === null ? <td data-absente="" className="gd-prix-absent">{formaterTendancePrix(v)}</td> : <td translate="no">{formaterTendancePrix(v)}</td>;
 }
@@ -220,7 +224,7 @@ function TableauVille({ lignes, transaction }: { lignes: LignePrixRecue[]; trans
           {lignes.map((l) => (
             <tr key={`${l.typeBien}|${l.libelleGeo}`} data-gd-prix-ligne={`${transaction}|${l.typeBien}`}>
               <th scope="row">{libelleTypeBien(l.typeBien)}</th>
-              <td translate="no">{formaterNombrePrix(l.nombreAnnonces)}</td>
+              <CelluleNombre v={l.nombreAnnonces} />
               <CelluleMontant m={l.prixMedian} />
               <CelluleMontant m={l.prixM2} />
               <CelluleTendance v={l.tendance90j} />
@@ -273,7 +277,7 @@ function TableauQuartiers(p: { lignes: LignePrixRecue[]; transaction: "vente" | 
           {vues.map((l) => (
             <tr key={`${l.libelleGeo}|${l.typeBien}`} data-gd-prix-quartier={l.libelleGeo}>
               <th scope="row" translate="no">{l.libelleGeo}</th>
-              <td translate="no">{formaterNombrePrix(l.nombreAnnonces)}</td>
+              <CelluleNombre v={l.nombreAnnonces} />
               <CelluleMontant m={l.prixMedian} />
               <CelluleMontant m={l.prixM2} />
               <CelluleTendance v={l.tendance90j} />

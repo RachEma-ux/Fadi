@@ -6,6 +6,7 @@
  */
 import { formatNombre, type DimensionComparaison, type EtatDonneePrix, type MotifComparaisonPrix, type MotifCouchePrix, type TypeBien } from "@parcours/geodata-model";
 import type { CellulePrixRecue, EditionPrixRecue, LignePrixRecue, MontantPublieRecu } from "../client";
+import { langueNombres } from "../nombres-affiches";
 
 /** Thème des sources de la couche des prix affichés (code technique de la fiche de source, pas une donnée). */
 export const THEME_PRIX = "prix-immobiliers";
@@ -171,16 +172,16 @@ export interface MontantAffiche { readonly absent: boolean; readonly texte: stri
 export function formaterMontantPrix(m: MontantPublieRecu | null | undefined): MontantAffiche {
   if (!m || m.valeur === null || m.valeur === undefined || !Number.isFinite(m.valeur)) return { absent: true, texte: "non publié", approximatif: false, original: m?.texte ?? null };
   const approximatif = !!m.approximatif;
-  const nombre = formatNombre(m.valeur, Number.isInteger(m.valeur) ? 0 : 2);
+  const nombre = formatNombre(m.valeur, Number.isInteger(m.valeur) ? 0 : 2, langueNombres());
   return { absent: false, texte: `${approximatif ? "≈ " : ""}${nombre}`, approximatif, original: m.texte ?? null };
 }
 
-/** Nombre (effectif, médiane calculée) : absent → libellé donné, jamais 0. */
+/** Nombre (effectif, médiane calculée) : absent → libellé donné, jamais 0. Dans la langue de la page : à servir sous `translate="no"`. */
 export const formaterNombrePrix = (v: number | null | undefined, absent = "non publié"): string =>
-  v === null || v === undefined || !Number.isFinite(v) ? absent : formatNombre(v, Number.isInteger(v) ? 0 : 2);
+  v === null || v === undefined || !Number.isFinite(v) ? absent : formatNombre(v, Number.isInteger(v) ? 0 : 2, langueNombres());
 
 /** Signe typographique d'un pourcentage : + ou − (signe moins), rien pour zéro. */
-const pourcentSigne = (v: number, decimales: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatNombre(Math.abs(v), decimales)} %`;
+const pourcentSigne = (v: number, decimales: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatNombre(Math.abs(v), decimales, langueNombres())} %`;
 /** Tendance publiée sur 3 mois : « non publiée » quand l'éditeur ne la publie pas (jamais 0). */
 export const formaterTendancePrix = (v: number | null | undefined): string => (v === null || v === undefined || !Number.isFinite(v) ? "non publiée" : pourcentSigne(v, 1));
 /** Écart descriptif à la référence officielle (Concept §6), au centième. */

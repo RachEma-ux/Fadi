@@ -3,7 +3,8 @@
  * visibilité, opacité, style et filtre d'une couche, et état d'enregistrement. La composition locale n'est écrite au
  * serveur que par l'action « Enregistrer » ; déplacer la carte la rend seulement « non enregistrée ».
  */
-import { MAX_COUCHES, calculerSeuils, classer, couleurCategorie, couleurPixel, couleursPalette, formatNombre, legende, COULEUR_ABSENTE, type ValeurIndicateur, type DescriptionRaster, memeComposition, type CoucheComposee, type EntreeLegende, type ClassificationLue, type Composition, type FiltreCouche, type StyleCouche } from "@parcours/geodata-model";
+import { MAX_COUCHES, classer, classesDuReglage, couleurCategorie, couleurPixel, formatNombre, legende, COULEUR_ABSENTE, type LangueNombres, type ReglageClasses, type ValeurIndicateur, type DescriptionRaster, memeComposition, type CoucheComposee, type EntreeLegende, type ClassificationLue, type Composition, type FiltreCouche, type StyleCouche } from "@parcours/geodata-model";
+import { decimalesSeuils } from "./classement-ops";
 
 export type EtatEnregistrement =
   | { readonly etat: "nouvelle" }
@@ -129,10 +130,10 @@ export function entreesCategories(cs: readonly Categorie[], max = 60): EntreeLeg
 }
 
 /** Légende d'une couche raster : classes déclarées, ou cinq paliers de la palette entre ses bornes (unité comprise). */
-export function entreesRaster(d: DescriptionRaster): EntreeLegende[] {
+export function entreesRaster(d: DescriptionRaster, langue: LangueNombres = "fr"): EntreeLegende[] {
   const hex = (c: readonly number[]) => `#${c.slice(0, 3).map((x) => x.toString(16).padStart(2, "0")).join("")}`;
   if (d.classes) return d.classes.map((c, i) => ({ classe: i, couleur: c.couleur, libelle: c.libelle, effectif: 0 }));
-  const fmt = (x: number) => `${formatNombre(x, Math.abs(x) >= 100 ? 0 : 2)}${d.unite ? ` ${d.unite}` : ""}`;
+  const fmt = (x: number) => `${formatNombre(x, Math.abs(x) >= 100 ? 0 : 2, langue)}${d.unite ? ` ${d.unite}` : ""}`;
   return [0, 0.25, 0.5, 0.75, 1].map((t, i) => {
     const v = d.min + (d.max - d.min) * t;
     return { classe: i, couleur: hex(couleurPixel(v, d)), libelle: `${i === 0 ? "≤ " : i === 4 ? "≥ " : ""}${fmt(v)}`, effectif: 0 };
@@ -175,19 +176,19 @@ export function basculerTheme(c: Composition, couches: readonly CoucheDeTheme[])
 
 /**
  * Coloration d'une couche selon l'indicateur actif (D-GD-55, levée partielle de D-GD-32 à la demande du maître d'ouvrage,
- * comme la carte « Prix Quartier » de FeenWay) : 5 classes par quantiles des valeurs **lues en base** (jamais estimées),
- * palette séquentielle jaune → rouge, couleur grise pour une valeur absente (jamais zéro). Renvoie la couleur de chaque
+ * comme la carte « Prix Quartier » de FeenWay) : classes des valeurs **lues en base** (jamais estimées),
+ * selon le réglage de la couche (D-GD-62 ; à défaut 5 quantiles, jaune à rouge), couleur grise pour une valeur absente (jamais zéro). Renvoie la couleur de chaque
  * code et les entrées de légende (bornes, effectifs) ; null si moins de deux valeurs présentes.
  */
-export function colorationIndicateur(vs: ReadonlyMap<string, ValeurIndicateur>, unite: string | null): {
+export function colorationIndicateur(vs: ReadonlyMap<string, ValeurIndicateur>, unite: string | null, indicateurId = "", reglage?: ReglageClasses, langue: LangueNombres = "fr"): {
   couleurs: Map<string, string>; entrees: EntreeLegende[];
   /** P9 (champs additifs) : classification nommée (méthode, nombre effectif, palette) et classe de chaque code (L5). */
   classification: ClassificationLue; classeDe: Map<string, number | "absente">;
 } | null {
   const liste = [...vs.values()];
-  const seuils = calculerSeuils(liste, "quantiles", 5);
-  if (!seuils.length) return null;
-  const couleurs = couleursPalette("jaune-rouge", seuils.length + 1);
+  const classes = classesDuReglage(liste, indicateurId, reglage);
+  if (!classes) return null;
+  const { seuils, couleurs } = classes;
   const m = new Map<string, string>();
   const classeDe = new Map<string, number | "absente">();
   for (const [code, v] of vs) {
@@ -195,9 +196,10 @@ export function colorationIndicateur(vs: ReadonlyMap<string, ValeurIndicateur>, 
     classeDe.set(code, k);
     m.set(code, k === "absente" ? COULEUR_ABSENTE : couleurs[k]!);
   }
-  const format = (x: number) => `${formatNombre(x, Math.abs(x) >= 100 ? 0 : 2)}${unite ? ` ${unite}` : ""}`;
+  const decimales = decimalesSeuils(seuils, []);
+  const format = (x: number) => `${formatNombre(x, reglage ? decimales : Math.abs(x) >= 100 ? 0 : 2, langue)}${unite ? ` ${unite}` : ""}`;
   return {
     couleurs: m, entrees: legende(liste, seuils, couleurs, format).filter((e) => e.classe !== "absente" || e.effectif > 0),
-    classification: { methode: "quantiles", classes: seuils.length + 1, palette: "jaune-rouge", decision: "D-GD-55" }, classeDe,
+    classification: { methode: classes.methode, classes: seuils.length + 1, palette: classes.palette, ...(classes.personnalisees ? { personnalisees: true as const } : {}), decision: reglage ? "D-GD-62" : "D-GD-55" }, classeDe,
   };
 }
