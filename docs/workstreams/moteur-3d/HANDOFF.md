@@ -133,7 +133,7 @@ Avant de changer le calcul, rejouer [les témoins des documents](../../../packag
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 
 - Branche `claude/project-thread-jhk8tw-g17` sur `main@4b1a53b2` : reprise du stock 682 sans réécriture (cadres `f70fb720f`, SVG monocouche `3c2b8eef4`, pilote `0b75015e4`, `fa31f9e75`), puis diagramme multicouche G17 (Codex G2, remise #825 7887423083, arbre `a7b51a68` vérifié).
-- Contrôles d'intégration : recette `geodata-export-svg-verdict-http.mts` sans mot de passe littéral (`randomBytes`), analyse de secrets et continuité en local.
+- Contrôles d'intégration : suite sur base `geodata-export-svg.test.ts` (CI), à la place de la recette HTTP que rien ne lançait, analyse de secrets et continuité en local.
 - Prochaine action : PR au signal du fil de la file ; G18 et la réouverture historique sont différés.
 
 ## Checkpoint CE-04 · Client OCCT navigateur (20.12.2026)

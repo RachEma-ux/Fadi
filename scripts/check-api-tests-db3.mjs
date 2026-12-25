@@ -50,6 +50,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/geodata-diagrammes-stockage.test.ts',
   'src/routes/geodata-diagrammes.test.ts',
   'src/routes/geodata-emplacements.test.ts',
+  'src/routes/geodata-export-svg.test.ts',
   'src/routes/geodata-gde-decoupage-postgis.test.ts',
   'src/routes/geodata-gde-gabarits-postgis.test.ts',
   'src/routes/geodata-demographie.test.ts',
