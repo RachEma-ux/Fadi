@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { FileRelectures, MAX_RELECTURES } from "./file-relectures";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DELAI_RELECTURE_MS, FileRelectures, MAX_RELECTURES } from "./file-relectures";
 
 const differe = () => {
   let resoudre!: () => void;
@@ -10,6 +10,7 @@ const differe = () => {
 const tour = () => new Promise((r) => setTimeout(r, 0));
 
 describe("B20 : file bornée des relectures de références", () => {
+  afterEach(() => { vi.useRealTimers(); });
   it("au plus MAX_RELECTURES à la fois ; la suivante part quand une finit", async () => {
     const f = new FileRelectures();
     const d = Array.from({ length: 5 }, differe);
@@ -72,6 +73,42 @@ describe("B20 : file bornée des relectures de références", () => {
     for (const d of fins) { d.resoudre(); await tour(); await tour(); }
     expect(pic).toBe(MAX_RELECTURES * TAILLE);
     expect(tenus).toBe(0);
+  });
+
+  it("une lecture bloquée sans réponse est annulée au délai : place libérée, suivante lancée, délai signalé", async () => {
+    vi.useFakeTimers();
+    const f = new FileRelectures(1, 1_000);
+    const bloquee = differe();
+    const signaux: AbortSignal[] = [];
+    const delais: string[] = [];
+    f.ajouter("bloquee", (s) => { signaux.push(s); return bloquee.promesse; }, () => delais.push("bloquee"));
+    let suivante = false;
+    f.ajouter("suivante", async () => { suivante = true; });
+    expect([f.actives, f.enAttente, suivante]).toEqual([1, 1, false]);
+    vi.advanceTimersByTime(999);
+    expect(signaux[0]!.aborted).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(signaux[0]!.aborted).toBe(true);
+    expect(delais).toEqual(["bloquee"]);
+    expect(suivante).toBe(true);
+    // La lecture bloquée qui répond enfin ne reprend aucune place.
+    bloquee.resoudre(); await vi.runAllTimersAsync();
+    expect([f.actives, f.enAttente]).toEqual([0, 0]);
+    expect(f.contient("bloquee")).toBe(false);
+  });
+
+  it("une relecture finie à temps n'est pas signalée en délai ; arreter efface les délais en cours", async () => {
+    vi.useFakeTimers();
+    const f = new FileRelectures(2, 1_000);
+    const delais: string[] = [];
+    f.ajouter("rapide", async () => {}, () => delais.push("rapide"));
+    f.ajouter("longue", () => new Promise<void>(() => {}), () => delais.push("longue"));
+    await vi.advanceTimersByTimeAsync(10);
+    f.arreter();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(delais).toEqual([]);
+    expect(DELAI_RELECTURE_MS).toBe(180_000);
+    expect(() => new FileRelectures(2, 0)).toThrow();
   });
 
   it("borne invalide refusée", () => {

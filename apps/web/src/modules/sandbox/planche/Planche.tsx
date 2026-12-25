@@ -8806,7 +8806,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // fichier posé deux fois avec deux axes garde ses deux orientations).
   const cleFichierReference = (r: { readonly fichier: { readonly empreinte: string }; readonly axe?: string | undefined; readonly format?: string }) =>
     `${r.fichier.empreinte}|${r.axe ?? "z"}${r.format === "step" ? "|step" : ""}`;
-  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe" | "step-indisponible">>>({});
+  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "delai">>>({});
   const controleRelecturesStep = useRef<AbortController | null>(null);
   // B20 (G1-008) : relectures des fichiers de référence bornées (`MAX_RELECTURES` à la fois), toutes arrêtées quand on
   // quitte la Planche ou qu'on en change.
@@ -8815,8 +8815,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const controle = new AbortController();
     controleRelecturesStep.current = controle;
     const file = fileRelectures.current;
-    setFichiersReferences((courants) => Object.values(courants).some((etat) => etat === "step-occupe" || etat === "step-indisponible")
-      ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => etat !== "step-occupe" && etat !== "step-indisponible"))
+    setFichiersReferences((courants) => Object.values(courants).some((etat) => etat === "step-occupe" || etat === "step-indisponible" || etat === "delai")
+      ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => etat !== "step-occupe" && etat !== "step-indisponible" && etat !== "delai"))
       : courants);
     return () => { controle.abort(); file.arreter(); };
   }, [indexPlanches.courante]);
@@ -8902,7 +8902,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           etat = erreurStepTemporaire(e) ?? "introuvable";
         }
         if (!signal.aborted) setFichiersReferences((a) => ({ ...a, [cle]: etat }));
-      });
+      }, () => setFichiersReferences((a) => ({ ...a, [cle]: "delai" })));
     }
   });
   // Vue mise à jour seulement quand les références, leurs fichiers relus, le récolement ou la vue elle-même changent.
@@ -20333,7 +20333,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 choisie={referenceChoisie}
                 etats={etatsReferences}
                 onReessayerStep={(id) => {
-                  // Erreur passagère (429, 503, réseau) : on retire l'état du cache, la relecture repart sur place.
+                  // Erreur passagère (429, 503, réseau) ou délai dépassé : on retire l'état du cache, la relecture repart sur place.
                   const r = referencesListe.find((x) => x.id === id);
                   if (r) setFichiersReferences((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== cleFichierReference(r))));
                 }}

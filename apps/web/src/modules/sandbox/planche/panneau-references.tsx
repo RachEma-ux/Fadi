@@ -13,6 +13,7 @@ import { COMMANDES_REFERENCES, type Disponibilite, type IdCommandeReference } fr
 import { afficherRaccourci } from "./outils-planche";
 import type { PlancheServeur } from "./planches-client";
 import { dateHistorique } from "./section-historique-objet";
+import { DELAI_RELECTURE_MS } from "./file-relectures";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const nombre = (v: number, d = 2, max = d): string => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: max, useGrouping: false });
@@ -52,7 +53,7 @@ export function PanneauReferences({
   references: readonly Reference[];
   choisie: Reference | null;
   /** État du fichier de chaque référence à la relecture. */
-  etats: Readonly<Record<string, "chargee" | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "non-pris-en-charge">>;
+  etats: Readonly<Record<string, "chargee" | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "delai" | "non-pris-en-charge">>;
   /** F15.3 : relance sur place la relecture d'un STEP après une erreur passagère (429, 503, réseau). */
   onReessayerStep?: (id: string) => void;
   lecture: boolean;
@@ -134,9 +135,10 @@ export function PanneauReferences({
                   {etats[x.id] === "non-pris-en-charge" ? <span data-planche-reference-non-prise-en-charge>{` · ${t("planche.references.format-non-pris-en-charge")}`}</span> : etats[x.id] === "lecture" ? ` · ${t("planche.references.lecture")}` : etats[x.id] === "introuvable" ? ` · ${t(x.source ? "planche.references.planche.introuvable" : "planche.references.introuvable")}` : ""}
                   {etats[x.id] === "step-occupe" && <small data-planche-reference-step-occupe>{t("planche.fabricant.step.erreur.step_occupe")}</small>}
                   {etats[x.id] === "step-indisponible" && <small data-planche-reference-step-indisponible>{t("planche.fabricant.step.erreur.step_indisponible")}</small>}
+                  {etats[x.id] === "delai" && <small data-planche-reference-delai>{t("planche.references.delai", { minutes: String(DELAI_RELECTURE_MS / 60_000) })}</small>}
                 </small>
               </button>
-              {(etats[x.id] === "step-occupe" || etats[x.id] === "step-indisponible") && onReessayerStep && (
+              {(etats[x.id] === "step-occupe" || etats[x.id] === "step-indisponible" || etats[x.id] === "delai") && onReessayerStep && (
                 <button type="button" disabled={lecture} data-planche-reference-reessayer={x.id} onClick={() => onReessayerStep(x.id)}>
                   {t("planche.references.step.reessayer")}
                 </button>

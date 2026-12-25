@@ -264,6 +264,37 @@ check("Annuler la rend", true);
   for (const r of tenues) await r.abort().catch(() => {});
 }
 
+// B20, relecture : une lecture bloquée ne fait pas attendre sans fin. Horloge simulée : au bout de 3 minutes sans
+// réponse, la relecture est arrêtée, la référence le dit avec « Réessayer », et la suivante de la file part.
+{
+  const MOTIF = /\/sandbox\/references\/sbxref_00000000-0000-4000-8000-00000000091\d/;
+  const tenues = [];
+  await page.route(MOTIF, (route) => { tenues.push(route); });
+  await page.clock.install();
+  await vue.focus();
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='ouvrir']").click();
+  await page.locator("[data-planche-ouvrir-compte='recette-relectures-bornees']").or(page.locator("[data-planche-ouvrir='recette-relectures-bornees']")).first().click();
+  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.references ?? {}).length === 6);
+  await page.waitForTimeout(1500);
+  const avant = tenues.length;
+  await page.clock.fastForward("02:50");
+  await page.waitForTimeout(300);
+  check("B20 : avant 3 minutes, rien n'est arrêté", tenues.length === avant && (await page.locator("[data-planche-reference-delai]").count()) === 0, `parties ${tenues.length}`);
+  await page.clock.fastForward("00:15");
+  await page.waitForTimeout(800);
+  if ((await page.evaluate(() => window.fadiPlanche.panneau())) !== "references") await deuxTemps("r");
+  await page.locator("[data-planche-reference-delai]").first().waitFor();
+  const avis = await page.locator("[data-planche-reference-delai]").count();
+  const reessayer = await page.locator("[data-planche-reference-reessayer]").count();
+  check("B20 : au délai, les deux lectures bloquées sont arrêtées et dites, avec « Réessayer » ; les deux suivantes partent",
+    avis === 2 && reessayer >= 2 && tenues.length === avant + 2, `avis ${avis}, réessayer ${reessayer}, parties ${avant} → ${tenues.length}`);
+  check("B20 : texte de l'avis", /pas de réponse en 3 minutes/.test(await page.locator("[data-planche-reference-delai]").first().textContent()));
+  await page.screenshot({ path: `${OUT}/b20-delai.png` });
+  await page.unroute(MOTIF);
+  for (const r of tenues) await r.abort().catch(() => {});
+}
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {
