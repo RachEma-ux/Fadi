@@ -55,6 +55,7 @@ import {
   type ReferenceSiteEtude,
   type ReferencesEtude,
 } from "./references-etude";
+import "./polices.css";
 import "./analyse-sites.css";
 
 const initial = {

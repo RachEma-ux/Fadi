@@ -104,6 +104,9 @@ try {
   });
   const direct = await browser.newPage();
   const lecturesProjet = [];
+  // STU-129 : les polices de la maquette viennent de l'application elle-même, jamais d'un site tiers.
+  const polices = [];
+  direct.on("request", (r) => { if (r.resourceType() === "font") polices.push(r.url()); });
   await servicesDeRecette(direct);
   await direct.route(/\/projects(?:[/?]|$)/, (r) => {
     lecturesProjet.push(new URL(r.request().url()).pathname);
@@ -112,6 +115,14 @@ try {
   await direct.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=cadrer");
   await direct.locator(".analyse-sites").getByLabel("Nom de l’étude").waitFor();
   assert.deepEqual(lecturesProjet, [], "Une ouverture directe doit rester indépendante du projet.");
+  const policesChargees = await direct.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts].filter((f) => f.status === "loaded").map((f) => `${f.family.replace(/"/g, "")} ${f.weight}`);
+  });
+  for (const attendue of ["Inter 400 800", "Geist Mono 400"])
+    assert.ok(policesChargees.includes(attendue), `${attendue} doit être chargée par Studio 05 (chargées : ${policesChargees.join(", ")})`);
+  const origine = new URL(direct.url()).origin;
+  assert.ok(polices.length >= 2 && polices.every((u) => new URL(u).origin === origine), `Polices servies par l'application seule : ${polices.join(", ")}`);
   await direct.close();
 
   await page.goto(
@@ -275,8 +286,9 @@ try {
     await tabs.getByRole("link", { name: /Globe-Map/ }).click();
     const canvas = await module.locator("canvas").boundingBox();
     assert.equal(canvas.height, canvasHeight);
-    // Repères CSS de la maquette gelée (coordonnées du document).
-    const reference = { 1920: [277, 470.3, 801.5], 390: [17, 480.3, 356], 360: [17, 513.2, 326] }[width];
+    // Repères CSS de la maquette gelée (coordonnées du document). STU-129 : à 360 px, le titre du Globe passe sur une ligne
+    // de plus avec Inter servie : le repère passe de 513,2 à 529,9 (même mesure avec la police de remplacement en local).
+    const reference = { 1920: [277, 470.3, 801.5], 390: [17, 480.3, 356], 360: [17, 529.9, 326] }[width];
     if (reference) {
       const y = canvas.y + await page.evaluate(() => window.scrollY);
       for (const [i, value] of [canvas.x, y, canvas.width].entries()) {

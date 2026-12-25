@@ -1,0 +1,12 @@
+Police de Studio 05, Analyse de sites de projets (STU-129)
+
+Police : Geist Mono Regular 400 (version 1.900), paquet npm geist 1.10.0.
+Copyright : (c) 2023 Vercel, in collaboration with basement.studio (https://github.com/vercel/geist-font).
+Licence : SIL Open Font License 1.1 (OFL.txt, ci-joint). Aucun nom de police réservé.
+Modification : sous-ensemble fait avec fontTools 4.69.1, sans hinting.
+Caractères gardés : les mêmes que pour Inter (voir ../inter/NOTICE.txt). Les espaces fines n'existent pas dans Geist Mono : la police suivante les affiche.
+L'arabe n'est pas couvert : Geist Mono n'a pas de glyphes arabes.
+Usage : servie avec l'application et chargée seulement par Studio 05 ; aucun appel à un site tiers.
+
+Fichier d'origine, SHA-256 : 411d3d78ef97cd251ee6ea3a1d3d73466a903b75a8eb92a927cfeca1b29e76e2  dist/fonts/geist-mono/GeistMono-Regular.woff2
+Fichier servi, SHA-256 : 303a127091a5ed614673d8753a5a0311a64382c40dc8bc8480757284c31d408c  geist-mono-400.woff2 (8 056 octets)
