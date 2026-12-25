@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyserDepot, analyserTexte, correspond, filtrer, masquer } from './analyse-secrets.mjs';
+import { analyserDepot, analyserFichiers, analyserTexte, correspond, filtrer, masquer, piecesKmz } from './analyse-secrets.mjs';
 
 const RACINE = fileURLToPath(new URL('../../', import.meta.url));
 const x = (n, c = 'A') => c.repeat(n);
@@ -55,6 +55,23 @@ test('SUIVI-10 — géométries de modèle ou de relevé refusées hors autorisa
   assert.equal(correspond('apps/api/src/**/*.test.ts', 'apps/api/src/app.test.ts'), true);
   assert.equal(correspond('apps/api/src/**/*.test.ts', 'apps/api/src/routes/x.test.ts'), true);
   assert.equal(correspond('apps/web/e2e/*.mjs', 'apps/web/e2e/sous/x.mjs'), false);
+});
+
+/** Archive minimale : seuls les noms du répertoire central comptent. */
+const archive = (...noms) => {
+  const entrees = noms.map((n) => { const nom = Buffer.from(n), t = Buffer.alloc(46); t.writeUInt32LE(0x02014b50, 0); t.writeUInt16LE(nom.length, 28); return Buffer.concat([t, nom]); });
+  const fin = Buffer.alloc(22);
+  fin.writeUInt32LE(0x06054b50, 0);
+  fin.writeUInt16LE(noms.length, 10);
+  return Buffer.concat([...entrees, fin]);
+};
+
+test('SUIVI-10 — un KMZ suivi ne porte ni PDF ni image ; archive illisible refusée', () => {
+  assert.deepEqual(piecesKmz(archive('doc.kml', 'donnees/', 'donnees/bornes.csv', 'donnees/Notice.txt')), []);
+  assert.deepEqual(piecesKmz(archive('doc.kml', 'source/plan.pdf', 'files/page.PNG')), ['source/plan.pdf', 'files/page.PNG']);
+  for (const b of [Buffer.from('PK'), archive(), archive('doc.kml').subarray(4)]) assert.deepEqual(piecesKmz(b), ['archive illisible']);
+  const constats = analyserFichiers(['exemples/a.kmz', 'exemples/b.KMZ', 'exemples/c.zip'], (f) => (f.endsWith('a.kmz') ? archive('doc.kml') : archive('doc.kml', 'plan.pdf')));
+  assert.deepEqual(constats.map((c) => [c.fichier, c.regle, c.extrait]), [['exemples/b.KMZ', 'piece-kmz', 'plan.pdf']]);
 });
 
 test('SUIVI-10 — autorisations : motivées (raison ≥ 15 caractères) et jamais dormantes', () => {
