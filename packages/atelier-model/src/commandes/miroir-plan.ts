@@ -62,7 +62,7 @@ const RAISONS: Partial<Record<OccurrenceQuelconque["classe"], string>> = {
   "nuage-de-points": "Un relevé garde ses altitudes.",
   "solide-exact": "Un solide exact ne se retourne pas ici.",
 };
-const SANS_HAUTEUR = "Cet objet n'a pas de position en hauteur à symétriser.";
+const SANS_HAUTEUR = "Cette classe d'objet ne suit pas encore ce miroir.";
 const SEULEMENT_HORIZONTAL = "Cet objet ne suit qu'un plan horizontal.";
 
 type Image = { objet: OccurrenceQuelconque } | { refus: string };

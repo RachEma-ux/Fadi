@@ -23668,7 +23668,6 @@
   "Un terrain garde ses altitudes relevées.": "A terrain keeps its surveyed elevations.",
   "Un relevé garde ses altitudes.": "A survey keeps its elevations.",
   "Un solide exact ne se retourne pas ici.": "An exact solid cannot be mirrored here.",
-  "Cet objet n'a pas de position en hauteur à symétriser.": "This object has no height position to mirror.",
   "Cet objet ne suit qu'un plan horizontal.": "This object only follows a horizontal plane.",
   "La dalle est inclinée : son image monterait à l'envers.": "The slab is sloped: its image would slope the wrong way.",
   "La dalle a une retombée de rive, toujours tournée vers le bas.": "The slab has an edge downstand, always facing down.",
@@ -23682,5 +23681,7 @@
   "Son image serait hors borne : {0} m au plus depuis l'origine du projet.": "Its image would be out of range: {0} m at most from the project origin.",
   "Son image sortirait des valeurs admises pour cet objet.": "Its image would fall outside the values allowed for this object.",
   "L'opération a changé pendant le calcul : aucun solide n'a été créé.": "The operation changed during the calculation: no solid was created.",
-  "Le projet est passé en lecture seule pendant le calcul : aucun solide n'a été créé.": "The project became read-only during the calculation: no solid was created."
+  "Le projet est passé en lecture seule pendant le calcul : aucun solide n'a été créé.": "The project became read-only during the calculation: no solid was created.",
+  "Cette classe d'objet ne suit pas encore ce miroir.": "This object class does not follow this mirror yet.",
+  "La surface de la dalle ne change pas ; sa retombée de rive sera de nouveau dessinée. Annuler rétablit le contour d'un seul geste.": "The area of the slab does not change; its edge downstand will be drawn again. Undo restores the outline in one step."
 }

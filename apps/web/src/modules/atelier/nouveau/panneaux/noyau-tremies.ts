@@ -9,7 +9,7 @@ export interface NiveauSansTremie {
   niveauNom: string;
   raison: string;
   /** Présente si le seul défaut est un sommet répété à l'identique : le retirer ne change ni la forme ni la surface. */
-  correction: { commande: Commande; verrou: boolean } | null;
+  correction: { commande: Commande; verrou: boolean; /** La retombée de rive n'est pas dessinée tant que le sommet est répété. */ retombee: boolean } | null;
 }
 
 const CONTOURS: Record<DefautContourDalle, string> = {
@@ -35,7 +35,7 @@ export function niveauSansTremie(etat: ModeleAtelier, niveauId: string, details:
   if (defauts[0]) {
     const { dalle, defaut } = defauts[0];
     return dit(CONTOURS[defaut], defaut === "sommet-repete"
-      ? { commande: { type: "dalle.modifier", params: { id: dalle.id, params: { contour: sansSommetRepete(dalle.params.contour) } } }, verrou: !!raisonVerrou(etat, dalle) || !!(dalle.calqueId && etat.calques[dalle.calqueId]?.verrouille) }
+      ? { commande: { type: "dalle.modifier", params: { id: dalle.id, params: { contour: sansSommetRepete(dalle.params.contour) } } }, verrou: !!raisonVerrou(etat, dalle) || !!(dalle.calqueId && etat.calques[dalle.calqueId]?.verrouille), retombee: !!dalle.params.retombee }
       : null);
   }
   const trous = lues.flatMap((l) => l.trous.map((t) => ({ ...t, dalleId: l.dalleId })));

@@ -18,6 +18,9 @@ describe("niveau traversé sans trémie", () => {
     const etat = modele([a!, b!, { ...b! }, c!, d!]);
     const s = lire(etat);
     expect([s.niveauNom, s.raison, s.correction?.verrou]).toEqual(["Mezzanine", "Le contour de la dalle répète un sommet.", false]);
+    expect(s.correction?.retombee).toBe(false);
+    const avec = { ...etat, objets: { d: { ...etat.objets["d"]!, params: { ...etat.objets["d"]!.params, retombee: { largeur: m(0.2), hauteur: m(0.3) } } } } } as ModeleAtelier;
+    expect(lire(avec).correction?.retombee).toBe(true);
     const r = appliquerLot(etat, { requestId: "e", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "essai", commands: [s.correction!.commande] });
     expect((r.etat.objets["d"]!.params as { contour: unknown[] }).contour).toHaveLength(4);
     expect(detailsTrousDalles(r.etat).flatMap((l) => l.trous).every((t) => !t.anomalies.length)).toBe(true);

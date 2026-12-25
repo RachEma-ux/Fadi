@@ -248,7 +248,7 @@ export function NoyauAscenseur({ etat, selection, readOnly, demandeOutils, onCom
                     <p>{sans.raison}</p>
                     {sans.correction && <>
                       <button type="button" disabled={sans.correction.verrou} onClick={() => { setMessage(""); onCommandes([sans.correction!.commande], "Retirer le sommet répété de la dalle"); }}>Retirer le sommet répété</button>
-                      <p className="noyau-sans-tremie-note">{sans.correction.verrou ? "La dalle est verrouillée : la déverrouiller d'abord." : "La forme et la surface de la dalle ne changent pas. Annuler rétablit le contour d'un seul geste."}</p>
+                      <p className="noyau-sans-tremie-note">{sans.correction.verrou ? "La dalle est verrouillée : la déverrouiller d'abord." : sans.correction.retombee ? "La surface de la dalle ne change pas ; sa retombée de rive sera de nouveau dessinée. Annuler rétablit le contour d'un seul geste." : "La forme et la surface de la dalle ne changent pas. Annuler rétablit le contour d'un seul geste."}</p>
                     </>}
                   </div>
                 ) : dalles.map((d) => (
