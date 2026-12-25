@@ -6,12 +6,13 @@
 import { useEffect, useRef, useState } from "react";
 import { DDL_LIAISON, doublonDeReference, inertieAssemblage, inertiePiece, LIBELLES_LIAISON, liaisonsDe, numerosAssemblages, PILOTAGE, piecesDe, piecesDeReference, premierObstacle, referencePrise, sousAssemblagesDe, trajectoire, TYPES_LIAISON, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type TypeLiaison, accord } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
-import { NOMBRES } from "../../../../lib/i18n";
+import { citer } from "../../../../lib/i18n";
+import { nombreEcrit, volumeEcrit } from "./libelles-champs";
 import { lireNombre } from "../../../../lib/non-evalue";
 import { AjouterPieces } from "./modification/AjouterPieces";
 import type { Envoyer } from "./modification/ModifierObjet";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
+const fmt = nombreEcrit;
 const SOURCES = ["solide-exact", "solide", "poteau", "bloc-occurrence", "piece-mecanique"];
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
@@ -157,7 +158,7 @@ function ReferencePiece({ o, etat, readOnly, onCommandes }: { o: Occurrence<"pie
   const [designation, setDesignation] = useState(provenance?.type === "catalogue" ? provenance.designation : "");
   const ref = reference.trim();
   const prise = ref ? referencePrise(etat, o, ref) : null;
-  const rangement = (x: Occurrence<"piece-mecanique">) => { const a = x.params.assemblageId ? etat.objets[x.params.assemblageId] : undefined; return `« ${x.params.nom} »${a?.classe === "assemblage" ? ` (${a.params.nom})` : ""}`; };
+  const rangement = (x: Occurrence<"piece-mecanique">) => { const a = x.params.assemblageId ? etat.objets[x.params.assemblageId] : undefined; return `${citer(x.params.nom)}${a?.classe === "assemblage" ? ` (${a.params.nom})` : ""}`; };
   // Doublon d'un ancien projet : signalé tant que la référence reste celle-là, sans empêcher le reste.
   const doublon = ref === (o.params.reference ?? "") ? doublonDeReference(etat, o) : null;
   const identiques = piecesDeReference(etat, o).length;
@@ -229,10 +230,10 @@ export function FichePieceMecanique({ o, etat, readOnly = true, onCommandes }: {
         <div className="champ"><dt>Numéro</dt><dd data-piece-numero>{o.params.numero === null ? "non numérotée" : `${asm ? `${numerosAssemblages(etat).get(asm.id)}.` : ""}${o.params.numero}`}</dd></div>
         <div className="champ"><dt>Assemblage</dt><dd>{asm && asm.classe === "assemblage" ? <span translate="no">{asm.params.nom}</span> : "aucun (pièce libre)"}{o.params.fixe ? " · fixe" : ""}</dd></div>
         <div className="champ"><dt>Matériau</dt><dd>{o.params.materiau ?? "non évalué"}</dd></div>
-        <div className="champ"><dt>Volume</dt><dd data-piece-volume>{o.params.volume === null ? "non évalué" : `${fmt(o.params.volume)} m³`}</dd></div>
+        <div className="champ"><dt>Volume</dt><dd data-piece-volume>{o.params.volume === null ? "non évalué" : `${volumeEcrit(o.params.volume)} m³`}</dd></div>
         <div className="champ"><dt>Masse</dt><dd data-piece-masse>{inertie.masse === null ? "non évaluée (aucune masse volumique sourcée)" : `${fmt(inertie.masse, 2)} kg (${o.params.masseVolumique!.valeur} kg/m³, ${o.params.masseVolumique!.source})`}</dd></div>
         <div className="champ"><dt>Centre de volume</dt><dd>({fmt(inertie.centre[0])} ; {fmt(inertie.centre[1])} ; {fmt(inertie.centre[2])}) m</dd></div>
-        <div className="champ"><dt>Inertie au centre</dt><dd data-piece-inertie>{inertie.inertie ? `Ixx ${fmt(inertie.inertie[0]!, 3)} · Iyy ${fmt(inertie.inertie[4]!, 3)} · Izz ${fmt(inertie.inertie[8]!, 3)} kg·m²` : `géométrique seulement : ${fmt(inertie.inertieGeometrique[0]!, 4)} · ${fmt(inertie.inertieGeometrique[4]!, 4)} · ${fmt(inertie.inertieGeometrique[8]!, 4)} m⁵`}</dd></div>
+        <div className="champ"><dt>Inertie au centre</dt><dd data-piece-inertie>{inertie.inertie ? `Ixx ${volumeEcrit(inertie.inertie[0]!)} · Iyy ${volumeEcrit(inertie.inertie[4]!)} · Izz ${volumeEcrit(inertie.inertie[8]!)} kg·m²` : `géométrique seulement : ${fmt(inertie.inertieGeometrique[0]!, 4)} · ${fmt(inertie.inertieGeometrique[4]!, 4)} · ${fmt(inertie.inertieGeometrique[8]!, 4)} m⁵`}</dd></div>
         <div className="champ"><dt>Pose</dt><dd data-piece-pose>({fmt(p.x)} ; {fmt(p.y)} ; {fmt(p.z)}) m · {fmt(angle, 1)}°</dd></div>
         <div className="champ"><dt>Source</dt><dd>{o.params.sourceId ?? "—"}{o.params.empreinteBrep ? <> · brep <code>{o.params.empreinteBrep}</code></> : null}</dd></div>
         <div className="champ"><dt>Liaisons</dt><dd>{liaisons.length ? liaisons.map((l) => `${LIBELLES_LIAISON[l.params.type]} (${l.id})`).join(", ") : "aucune"}</dd></div>
@@ -380,7 +381,7 @@ function AnimationLiaison({ o, etat }: { o: Occurrence<"liaison">; etat: ModeleA
             {resultat.pas.map((p, i) => Object.entries(p.emprises).map(([id, e]) => <polygon key={`${i}-${id}`} points={e.map((q) => `${q.x},${-q.y}`).join(" ")} fill="none" stroke="#8c96a0" strokeOpacity={0.35} strokeWidth={0.01} />))}
             {emprises.map(([id, e]) => <polygon key={id} points={e.map((q) => `${q.x},${-q.y}`).join(" ")} fill={courant.collisions.some((c) => c.objets.includes(id)) ? "#c0504d" : "#4f8fb3"} fillOpacity={0.5} stroke="#2f3f4f" strokeWidth={0.02} data-animation-piece={id} />)}
           </svg>
-          {courant.collisions.length > 0 && <p className="inspecteur-alerte" role="note" data-animation-collisions>{courant.collisions.map((c) => `${c.objets.join(" × ")} : ${fmt(c.volume, 4)} m³`).join(" ; ")}</p>}
+          {courant.collisions.length > 0 && <p className="inspecteur-alerte" role="note" data-animation-collisions>{courant.collisions.map((c) => `${c.objets.join(" × ")} : ${volumeEcrit(c.volume, 4)} m³`).join(" ; ")}</p>}
           <p className="inspecteur-aide">Dérivé : rien n'est écrit au modèle ; les volumes communs sont signalés, jamais corrigés.</p>
         </>
       )}

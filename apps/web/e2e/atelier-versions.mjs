@@ -92,7 +92,7 @@ check("modification du tronc (épaisseur d'un mur)", (await lot(pid, `mod-${Date
 await ouvrir(pid);
 await page.locator('.ver-liste [data-version] button:has-text("Comparer")').first().click();
 await page.waitForSelector('.ver-diff[data-diff="differences"]', { timeout: 20000 });
-check("comparer à la version : 1 objet modifié (epaisseur)", /0 ajouté, 1 modifié, 0 supprimé/.test(await page.locator(".ver-diff").textContent()) && (await page.locator(".ver-diff").textContent()).includes("epaisseur"));
+check("comparer à la version : 1 objet modifié (Épaisseur)", /0 ajouté, 1 modifié, 0 supprimé/.test(await page.locator(".ver-diff").textContent()) && (await page.locator(".ver-diff").textContent()).includes("Épaisseur"));
 await page.locator(".ver-diff .ver-evidence").click();
 await page.waitForSelector(".vue3d canvas", { timeout: 30000 });
 check("mise en évidence en 3D : vue 3D ouverte, l'objet modifié sélectionné", (await page.locator(".etat-selection").textContent()).includes(murA.id));

@@ -17,6 +17,7 @@ import type { DifferenceGenre, DifferenceModeles, GenreCompare, ModeleAtelier } 
 import { accord, libelleCleReservation } from "@parcours/atelier-model";
 import { api, ApiError, type AtelierFusionEssai, type AtelierMiseAJourEssai } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
+import { libelleChamp, libelleClasse } from "./libelles-champs";
 import { etatUi } from "../etat-ui";
 import { citer, LANGUE, LOCALE } from "../../../../lib/i18n";
 
@@ -129,7 +130,7 @@ function ResumeDifference({ d, etat, libelle }: { d: DifferenceModeles; etat: Mo
             <ListeBornee liste={d.modifies}>
               {(o) => (
                 <li key={o.id}>
-                  {o.id} <span className="nav-detail">{o.classe} · {o.champs.join(", ")}</span>
+                  <span translate="no">{o.id}</span> <span className="nav-detail"><span>{libelleClasse(o.classe)}</span> · {o.champs.map((c, i) => <Fragment key={c}>{i > 0 && ", "}<span>{libelleChamp(o.classe, c)}</span></Fragment>)}</span>
                 </li>
               )}
             </ListeBornee>
@@ -143,7 +144,7 @@ function ResumeDifference({ d, etat, libelle }: { d: DifferenceModeles; etat: Mo
             <ListeBornee liste={d.supprimes}>
               {(o) => (
                 <li key={o.id}>
-                  {o.id} <span className="nav-detail">{o.classe}</span>
+                  <span translate="no">{o.id}</span> <span className="nav-detail">{libelleClasse(o.classe)}</span>
                 </li>
               )}
             </ListeBornee>

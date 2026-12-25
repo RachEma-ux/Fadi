@@ -47,6 +47,7 @@ for (passage of PASSAGES) {
   page.on("dialog", (d) => void d.accept());
   await page.goto(`${BASE}/projets/${pid}?module=atelier`);
   await page.locator(".plan2d .plan-objets [data-objet]").first().waitFor({ timeout: 30000 });
+  const affiches = await page.locator(".plan2d .plan-objets [data-objet]").evaluateAll((l) => l.map((x) => x.dataset.objet));
   if (mobile) await page.locator(".atelier-n-onglets button").last().click();
   const version = page.locator(".ver-liste [data-version]").first();
   const comparer = () => version.getByRole("button", { name: T("Comparer", "Compare") }).click();
@@ -89,13 +90,17 @@ for (passage of PASSAGES) {
   }
 
   // Version ancienne sans ses groupes, et 1 200 murs modifiés : la réponse du serveur est rejouée avec ces deux données.
-  await page.route("**/atelier/comparer?**", async (route) => { const r = await route.fetch(); const c = await r.json(); await route.fulfill({ response: r, json: { ...c, difference: { ...c.difference, nonEvalues: ["groupes"], modifies: Array.from({ length: 1200 }, (_, i) => ({ id: `mur-${i}`, classe: "mur", niveauId: null, champs: ["hauteur"] })) } } }); });
+  await page.route("**/atelier/comparer?**", async (route) => { const r = await route.fetch(); const c = await r.json(); await route.fulfill({ response: r, json: { ...c, difference: { ...c.difference, nonEvalues: ["groupes"], modifies: Array.from({ length: 1200 }, (_, i) => ({ id: `mur-${i}`, classe: "mur", niveauId: null, champs: i ? ["hauteur"] : ["calqueId", "epaisseur", "niveauHautId"] })) } } }); });
   await comparer();
   const inconnu = diff.locator('[data-genre-non-evalue="groupes"]');
   await inconnu.waitFor();
   check("donnée absente d'une version ancienne : « Non évalué »", (await inconnu.innerText()).replace(/\s+/g, " ").trim() === T("Groupes Non évalué", "Groups Not evaluated"), await inconnu.innerText());
   const longue = diff.locator("details:not([data-genre])").first();
   await longue.locator("summary").click();
+  const premiere = (await longue.locator("li").first().innerText()).replace(/\s+/g, " ").trim();
+  check("un objet modifié : sa classe et ses champs en clair", premiere === T("mur-0 Mur · Calque, Épaisseur, Niveau haut", "mur-0 Wall · Layer, Thickness, Top level"), premiere);
+  await longue.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/objets-modifies-${passage}.png` });
   const vus = [];
   for (let clic = 0; clic < 3; clic++) {
     vus.push(await longue.locator("li:not(:has(.ver-tout-voir))").count(), await longue.locator(".ver-tout-voir").innerText());
@@ -113,6 +118,34 @@ for (passage of PASSAGES) {
   await comparer();
   await page.locator('.versions .ver-diff[data-diff="identique"]').waitFor();
   check("après restauration : identique", (await texte()).trim() === T("« Avant travaux » : identique à l'état courant.", "“Avant travaux”: identical to the current state."), await texte());
+
+  // Conflit repris champ par champ : hors ligne, l'épaisseur d'un mur change ici ; un autre membre la change aussi,
+  // puis verrouille le mur : la modification locale ne s'applique plus et attend une décision.
+  const commun = (await modele()).modele;
+  const mur = affiches.map((id) => commun.objets[id]).find((o) => o?.classe === "mur" && !o.verrouille && !commun.calques[o.calqueId]?.verrouille);
+  const onglet = async (nom) => { if (mobile) await page.locator(".atelier-n-onglets button").filter({ hasText: nom }).click(); };
+  await onglet(T("Projet", "Project"));
+  await page.locator(".nav-filtre").fill(mur.id);
+  await page.locator(".nav-objets button").getByText(mur.params.nom || mur.id, { exact: true }).first().click();
+  await onglet(T("Inspecteur", "Inspector"));
+  const epaisseur = page.locator(`#${mur.id}-epaisseur`);
+  await epaisseur.waitFor();
+  await ctx.setOffline(true);
+  await epaisseur.fill("0,42");
+  await epaisseur.press("Enter");
+  await commandes("autre-membre", [{ type: "objet.modifier", params: { id: mur.id, params: { epaisseur: { value: 0.37, unit: "m" } } } }, { type: "objet.verrouiller", params: { ids: [mur.id], verrouille: true } }]);
+  await ctx.setOffline(false);
+  await onglet(T("Modifications", "Changes"));
+  const reprise = page.locator("[data-resolution-champs]");
+  await reprise.waitFor({ timeout: 40000 });
+  await reprise.locator("summary").click();
+  const ligne = (await reprise.locator("[data-champ-conflit]").first().innerText()).replace(/\s+/g, " ").trim();
+  check("conflit : le champ et les deux valeurs en clair", ligne.includes(T(`${mur.id} · Épaisseur : le mien 0,42 m, actuel 0,37 m`, `${mur.id} · Thickness: mine 0.42 m, current 0.37 m`)), ligne);
+  const refus = (await page.locator(".lot-detail").first().innerText()).replace(/\s+/g, " ").trim();
+  check("conflit : le motif du refus sans adresse technique", !refus.includes("commands[") && refus.includes(T("objet verrouillé", "locked object")), refus);
+  check("bandeau : le motif du refus sans adresse technique", !(await page.locator('[data-kind="modele"]').first().innerText()).includes("commands["));
+  await reprise.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/conflit-champs-${passage}.png` });
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
   await ctx.close();
 }

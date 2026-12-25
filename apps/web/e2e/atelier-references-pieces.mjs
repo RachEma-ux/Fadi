@@ -77,7 +77,7 @@ for (passage of PASSAGES) {
   check("la fiche montre la référence et le numéro à plusieurs niveaux", (await saisie.inputValue()) === "VEN-03" && net(await fiche.locator("[data-piece-numero]").innerText()) === "2.3", net(await fiche.locator("[data-piece-numero]").innerText()));
   await saisie.fill("ven-01");
   const refus = fiche.locator("[data-piece-reference-refus]");
-  check("référence déjà prise : la pièce est nommée, rien ne s'enregistre", net(await refus.innerText()) === T("VEN-01 est déjà la référence de « Ventilateur » (Ventilation). Choisissez une autre référence.", "VEN-01 is already the reference of « Ventilateur » (Ventilation). Choose another reference.") && (await enregistrer.isDisabled()), net(await refus.innerText()));
+  check("référence déjà prise : la pièce est nommée, rien ne s'enregistre", net(await refus.innerText()) === T("VEN-01 est déjà la référence de « Ventilateur » (Ventilation). Choisissez une autre référence.", "VEN-01 is already the reference of “Ventilateur” (Ventilation). Choose another reference.") && (await enregistrer.isDisabled()), net(await refus.innerText()));
   await tient("[data-reference-piece]");
   // Sans aucun défilement de la recette : le champ et toute la raison sont à l'écran, rien ne les couvre.
   const lisible = (loc) => loc.evaluate((x) => { const r = x.getBoundingClientRect(); return [[0.05, 0.1], [0.5, 0.5], [0.95, 0.9]].every(([u, v]) => { const t = document.elementFromPoint(r.left + r.width * u, r.top + r.height * v); return !!t && x.contains(t); }); });

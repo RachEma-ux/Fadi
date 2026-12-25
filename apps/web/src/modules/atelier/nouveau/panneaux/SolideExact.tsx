@@ -11,9 +11,9 @@ import { cleOperation, commandeCreation, raisonPerimee, type OutilCourant } from
 import { apercuExact, chargerNoyauExact, etatNoyauExact, surNoyauExact } from "../exact/moteur-exact";
 import { construireOperation, OPERATIONS_EXACTES, type TypeOperationExacte } from "../exact/operations";
 import { api } from "../../../../lib/api";
-import { NOMBRES } from "../../../../lib/i18n";
+import { nombreEcrit, volumeEcrit } from "./libelles-champs";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
+const fmt = nombreEcrit;
 
 export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: ModeleAtelier; ui: EtatUi; readOnly: boolean; onCommandes?: (commandes: Commande[], label: string) => void }) {
   const [noyau, setNoyau] = useState(etatNoyauExact());
@@ -101,7 +101,7 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
       </div>
       {apercuValide && (
         <dl className="inspecteur-champs" data-exact-resultat>
-          <div className="champ"><dt>Volume</dt><dd>{fmt(apercuValide.volume)} m³</dd></div>
+          <div className="champ"><dt>Volume</dt><dd>{volumeEcrit(apercuValide.volume)} m³</dd></div>
           <div className="champ"><dt>Aire</dt><dd>{fmt(apercuValide.aire)} m²</dd></div>
           <div className="champ"><dt>Faces / solides</dt><dd>{apercuValide.faces} / {apercuValide.solides}</dd></div>
           <div className="champ"><dt>Empreinte du brep</dt><dd><code>{apercuValide.empreinte}</code></dd></div>
@@ -126,7 +126,7 @@ export function FicheSolideExact({ o, projectId }: { o: Occurrence<"solide-exact
   return (
     <div className="fiche-solide-exact" data-fiche-solide-exact>
       <dl className="inspecteur-champs">
-        <div className="champ"><dt>Volume</dt><dd data-exact-volume>{fmt(o.params.volume)} m³</dd></div>
+        <div className="champ"><dt>Volume</dt><dd data-exact-volume>{volumeEcrit(o.params.volume)} m³</dd></div>
         <div className="champ"><dt>Aire</dt><dd>{fmt(o.params.aire)} m²</dd></div>
         <div className="champ"><dt>Faces</dt><dd>{o.params.faces}</dd></div>
         <div className="champ"><dt>Opération</dt><dd>{o.params.operation.libelle || o.params.operation.type}</dd></div>
