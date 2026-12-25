@@ -1,6 +1,10 @@
+import { LANGUE } from "../../../lib/i18n";
+
+/** Étape Cadrer en anglais : « Frame ». Le dictionnaire commun traduit « Cadrer » par « Fit », le bouton de la Planche. */
+export const LIBELLE_CADRER = LANGUE === "en" ? "Frame" : "Cadrer";
 export const onglets = {
   "globe-map": "Globe-Map",
-  cadrer: "Cadrer",
+  cadrer: LIBELLE_CADRER,
   donnees: "Données",
   analyser: "Analyser",
   comparer: "Comparer",

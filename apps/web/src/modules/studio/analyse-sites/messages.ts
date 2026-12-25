@@ -592,7 +592,7 @@ export const MESSAGES_SERVICES = {
   moteur3d: "Moteur 3D",
   moteur3dTexte: "Dessine les vues en volume. Il montre les données de l’étude et ne calcule aucun résultat d’analyse.",
   compute: "Moteur de calcul",
-  computeTexte: "Fait les calculs longs à part, pour que l’écran reste utilisable. Un calcul refusé ou interrompu reste « non évalué ».",
+  computeTexte: "Fait les calculs longs à part, pour que l’écran reste utilisable. Un calcul refusé ou interrompu reste «\u00a0non évalué\u00a0».",
   gde: "Diagrammes GeoData (GDE)",
   gdeTexte: "Fabriqués et publiés une seule fois dans GeoData, avec leurs sources. Studio 05 montre la version publiée et ne la refait pas.",
 } as const;

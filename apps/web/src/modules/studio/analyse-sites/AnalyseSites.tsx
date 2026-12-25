@@ -399,7 +399,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         <Link to={adresseAnalyse("cadrer")}>
           {cadre.nom || "Analyse de sites de projets"}
         </Link>
-        <Link to="/studio/console">Console</Link>
+        <Link to="/studio/console" translate="no">Console</Link>
       </header>
       <nav aria-label="Onglets de l’étude" onKeyDown={event => {
         if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -425,7 +425,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
             to={adresseAnalyse(id as Onglet)}
           >
             <small>0{i}</small>
-            {label}
+            {id === "cadrer" ? <span translate="no">{label}</span> : label}
           </Link>
         ))}
       </nav>
