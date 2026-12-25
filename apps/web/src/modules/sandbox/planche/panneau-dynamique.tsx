@@ -14,7 +14,7 @@ import { ChampFormuleDynamique,GrapheFormules } from "./aide-formule-dynamique";
 import { CurseurDynamique, ReglagePlage } from "./curseur-dynamique";
 import { type ReactNode, cloneElement, isValidElement, useMemo, useState } from "react";
 import { ChoixDynamique } from "./choix-dynamique";
-import { SectionPliable } from "./section-pliable";
+import { PliableInfo, SectionsInfo } from "./section-info";
 import { Comportements } from "./comportements-dynamiques";
 import { TableauDynamique } from "./tableau-dynamique";
 import { NOMBRES } from "../../../lib/i18n";
@@ -134,8 +134,12 @@ export function PanneauDynamique({
   /** (DC-1) Copies qu'un changement atteint, et le choix de la personne ; absent : toutes, sans choix. */
   portee?: PorteeDynamique | null;
 }) {
-  if (groupe) return <PanneauDynamiqueGroupe key={groupe.definitions.join(" ")} modele={modele} groupe={groupe} erreurs={erreurs} lecture={lecture} executer={executer} disponibilite={disponibilite} affichage={affichage} onOptionGroupe={onOptionGroupe} />;
-  return <PanneauDynamiqueSeul modele={modele} definition={definition} erreurs={erreurs} lecture={lecture} onDefinir={poser} onOption={onOption} executer={executer} disponibilite={disponibilite} affichage={affichage} portee={portee} />;
+  // Tenu au-dessus de la sélection : « Annuler » la vide, et la section ouverte se retrouve ouverte quand on reprend un composant.
+  return <SectionsInfo genre={groupe ? "groupe" : "composant"}>
+    {groupe
+      ? <PanneauDynamiqueGroupe key={groupe.definitions.join(" ")} modele={modele} groupe={groupe} erreurs={erreurs} lecture={lecture} executer={executer} disponibilite={disponibilite} affichage={affichage} onOptionGroupe={onOptionGroupe} />
+      : <PanneauDynamiqueSeul modele={modele} definition={definition} erreurs={erreurs} lecture={lecture} onDefinir={poser} onOption={onOption} executer={executer} disponibilite={disponibilite} affichage={affichage} portee={portee} />}
+  </SectionsInfo>;
 }
 
 function BarreDynamique({ executer, disponibilite, composants }: { executer: (id: IdCommandeDynamique) => void; disponibilite: (id: IdCommandeDynamique) => Disponibilite; composants: number }) {
@@ -157,10 +161,10 @@ function BarreDynamique({ executer, disponibilite, composants }: { executer: (id
 /** Commandes de l'extension, rangées sous une section pliée ; `children` : ce qui ne vaut que pour un composant seul. */
 function AutresCommandes({ children, ...barre }: Parameters<typeof BarreDynamique>[0] & { children?: ReactNode }) {
   return (
-    <SectionPliable nom="dynamique-commandes" titre={t("planche.dynamique.commandes")} resume={t("planche.dynamique.commandes.resume")}>
+    <PliableInfo nom="dynamique-commandes" titre={t("planche.dynamique.commandes")} resume={t("planche.dynamique.commandes.resume")}>
       <BarreDynamique {...barre} />
       {children}
-    </SectionPliable>
+    </PliableInfo>
   );
 }
 
@@ -236,7 +240,7 @@ function PanneauDynamiqueGroupe({ modele, groupe, erreurs, lecture, executer, di
       <p className="inspecteur-aide" data-planche-dynamique-groupe={groupe.composants}>
         {enGras(t(defs.length > 1 ? "planche.dynamique.groupe.aide" : "planche.dynamique.groupe.aide-une", { n: String(groupe.composants), d: String(defs.length), noms: noms.join(", ") }))}
       </p>
-      <SectionPliable nom="dynamique-options" titre={t("planche.dynamique.groupe.options")} resume={communes.length === 0 ? t("planche.dynamique.groupe.aucune") : <span className="est-abregeable" translate="no">{communes.map((c) => c.p.option!.libelle || c.p.nom).join(" · ")}</span>}>
+      <PliableInfo nom="dynamique-options" titre={t("planche.dynamique.groupe.options")} resume={communes.length === 0 ? t("planche.dynamique.groupe.aucune") : <span className="est-abregeable" translate="no">{communes.map((c) => c.p.option!.libelle || c.p.nom).join(" · ")}</span>}>
       {communes.length === 0 ? (
         <p className="inspecteur-aide">{t("planche.dynamique.groupe.aucune")}</p>
       ) : (
@@ -264,7 +268,7 @@ function PanneauDynamiqueGroupe({ modele, groupe, erreurs, lecture, executer, di
           })}
         </div>
       )}
-      </SectionPliable>
+      </PliableInfo>
       {avis && <p className="inspecteur-aide" role="status" data-planche-dynamique-groupe-avis>{avis}</p>}
       <ListeErreurs erreurs={erreurs} />
       <AutresCommandes executer={executer} disponibilite={disponibilite} composants={groupe.composants} />
@@ -368,7 +372,7 @@ function PanneauDynamiqueSeul({
       </p>
       {portee && portee.toutes > portee.seule && <ChoixPortee portee={portee} lecture={lecture} />}
       <ListeErreurs erreurs={erreurs} />
-      <SectionPliable nom="dynamique-options" titre={t("planche.dynamique.options")} resume={options.length === 0 ? t("planche.dynamique.options.sans") : <span className="est-abregeable" translate="no">{options.map((p) => `${p.option!.libelle || p.nom} ${valeurOption(p)}`).join(" · ")}</span>}>
+      <PliableInfo nom="dynamique-options" titre={t("planche.dynamique.options")} resume={options.length === 0 ? t("planche.dynamique.options.sans") : <span className="est-abregeable" translate="no">{options.map((p) => `${p.option!.libelle || p.nom} ${valeurOption(p)}`).join(" · ")}</span>}>
       {options.length === 0 ? (
         <p className="inspecteur-aide">{t("planche.dynamique.options.aucune")}</p>
       ) : (
@@ -391,14 +395,14 @@ function PanneauDynamiqueSeul({
           ))}
         </div>
       )}
-      </SectionPliable>
+      </PliableInfo>
       <Comportements key={def.id} modele={modele} def={def} dyn={dyn} affichage={affichage} lecture={lecture} objets={objets} onDefinir={onDefinir} />
       <TableauDynamique modele={modele} def={def} dyn={dyn} affichage={affichage} valeurParametre={valeurOption} />
-      <SectionPliable nom="dynamique-formules" titre={t("planche.dynamique.formules")} alerte={refusees.length > 0}
+      <PliableInfo nom="dynamique-formules" titre={t("planche.dynamique.formules")} alerte={refusees.length > 0}
         resume={[accord("parametres", dyn.parametres.length), accord("regles", dyn.regles.length), ...(dyn.surClic ? [t("planche.dynamique.formules.clic")] : [])].join(" · ")}>
       <GrapheFormules graphe={graphe} erreurs={refusees} />
       <div data-planche-dynamique-parametres>
-      <SectionPliable nom="dynamique-parametres" titre={t("planche.dynamique.parametres")} resume={accord("parametres", dyn.parametres.length)}>
+      <PliableInfo nom="dynamique-parametres" titre={t("planche.dynamique.parametres")} resume={accord("parametres", dyn.parametres.length)}>
         <p className="inspecteur-aide" data-planche-dynamique-parametres-aide>{enGras(t("planche.dynamique.parametres.aide"))}</p>
         {dyn.parametres.map((p, i) => (
           <fieldset key={`${i}:${p.nom}`} className="planche-dynamique-parametre" disabled={lecture} data-planche-dynamique-parametre={p.nom}>
@@ -436,10 +440,10 @@ function PanneauDynamiqueSeul({
         <div className="planche-debit-barre">
           <button type="button" disabled={lecture || dyn.parametres.length >= 64} onClick={ajouterParametre} data-planche-dynamique-ajouter-parametre>{t("planche.dynamique.parametre.ajouter")}</button>
         </div>
-      </SectionPliable>
+      </PliableInfo>
       </div>
       <div data-planche-dynamique-regles>
-      <SectionPliable nom="dynamique-regles" titre={t("planche.dynamique.regles")} resume={accord("regles", dyn.regles.length)}>
+      <PliableInfo nom="dynamique-regles" titre={t("planche.dynamique.regles")} resume={accord("regles", dyn.regles.length)}>
         {dyn.regles.map((r, i) => (
           <div key={`${r.objet}:${r.attribut}`} className="planche-dynamique-ligne" data-planche-dynamique-regle={`${r.objet}:${r.attribut}`}>
             <span className="planche-dynamique-cible" translate="no">{nomObjet(r.objet)} · <strong>{r.attribut}</strong></span>
@@ -462,10 +466,10 @@ function PanneauDynamiqueSeul({
             </button>
           </div>
         )}
-      </SectionPliable>
+      </PliableInfo>
       </div>
       <div data-planche-dynamique-clic>
-      <SectionPliable nom="dynamique-clic" titre={t("planche.dynamique.clic")} resume={dyn.surClic ? <code className="est-abregeable" translate="no">{dyn.surClic}</code> : t("planche.dynamique.clic.sans")}>
+      <PliableInfo nom="dynamique-clic" titre={t("planche.dynamique.clic")} resume={dyn.surClic ? <code className="est-abregeable" translate="no">{dyn.surClic}</code> : t("planche.dynamique.clic.sans")}>
         <p className="inspecteur-aide">{t("planche.dynamique.clic.aide")}</p>
         <Champ
           valeur={dyn.surClic ?? ""}
@@ -479,9 +483,9 @@ function PanneauDynamiqueSeul({
           placeholder={'ALTER("Ouverture", 0, 90)'}
           data-planche-dynamique-surclic=""
         />
-      </SectionPliable>
+      </PliableInfo>
       </div>
-      </SectionPliable>
+      </PliableInfo>
       <AutresCommandes executer={executer} disponibilite={disponibilite} composants={1}>
         <div className="planche-debit-barre">
           <button type="button" disabled={lecture} onClick={() => onDefinir(null)} data-planche-dynamique-retirer>{t("planche.dynamique.retirer")}</button>

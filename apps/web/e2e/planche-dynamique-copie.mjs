@@ -78,7 +78,6 @@ const annuler = async () => {
   await page.keyboard.press("Control+z");
   await page.waitForFunction((n) => window.fadiPlanche.pas() !== n, avant);
   await page.evaluate(() => window.fadiPlanche.choisir(["o901"]));
-  if (await panneau.count()) await ouvrir("dynamique-options");
 };
 const avantOuverture = JSON.stringify(JSON.parse(g.texte).modele.definitions[g.definition].dynamique);
 check("un ancien dessin ne change pas à l'ouverture", (await page.evaluate((d) => JSON.stringify(window.fadiPlanche.modele().definitions[d].dynamique), g.definition)) === avantOuverture);
@@ -123,6 +122,8 @@ check("les choix saisis ne sont pas traduits", (await option("Porte").locator("o
 check("« Les 3 copies » : l'option change partout", (await devient("Repere", "B B B")) && (await definitions()) === 1, await valeurs("Repere"));
 await annuler();
 await devient("Repere", "A A A");
+await page.waitForFunction(() => document.querySelector('[data-planche-dynamique-option="LenX"]')?.checkVisibility(), undefined, { timeout: 10_000 }).catch(() => undefined);
+check("après Annuler, la section des options reste ouverte pour le composant repris", await option("LenX").isVisible());
 await toutes.focus();
 await page.keyboard.press("ArrowRight");
 check("« Celle-ci seulement » se choisit au clavier", (await seule.isChecked()) && (await page.evaluate(() => document.activeElement?.getAttribute("data-planche-dynamique-portee"))) === "seule");
