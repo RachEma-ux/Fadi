@@ -69,8 +69,8 @@ export async function mesurerPlace(d: BaseMesurable, totalNavigateur: number | n
   return { dessins, nonEnvoye, lus, autres, application };
 }
 
-/** Les retraits permis, un par un, du plus ancien au plus récent. `projetsProteges` : travail encore en mémoire seulement. */
-export async function retraitsPermis(d: BaseMesurable, projetsProteges: ReadonlySet<string>): Promise<(() => PromiseLike<unknown>)[]> {
+/** Les retraits permis, un par un, du plus ancien au plus récent. `projetsProteges` : travail encore en mémoire seulement ; sans `avecContextes`, les modèles de l'Atelier seuls. */
+export async function retraitsPermis(d: BaseMesurable, projetsProteges: ReadonlySet<string>, avecContextes = true): Promise<(() => PromiseLike<unknown>)[]> {
   const projets = new Set(projetsProteges);
   const variantes = new Set<string>();
   const contextes: { cle: string; date: string }[] = [];
@@ -84,7 +84,7 @@ export async function retraitsPermis(d: BaseMesurable, projetsProteges: Readonly
   const anciens = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date);
   // La lecture la plus récente est probablement celle de l'écran ouvert : elle reste.
   return [
-    ...contextes.sort(anciens).slice(0, -1).filter((c) => !variantes.has(c.cle)).map((c) => () => d.studioContextes.bulkDelete([c.cle])),
+    ...(avecContextes ? contextes : []).sort(anciens).slice(0, -1).filter((c) => !variantes.has(c.cle)).map((c) => () => d.studioContextes.bulkDelete([c.cle])),
     ...modeles.sort(anciens).slice(0, -1).filter((m) => !projets.has(m.cle)).map((m) => () => d.modelCache.bulkDelete([m.cle])),
   ];
 }

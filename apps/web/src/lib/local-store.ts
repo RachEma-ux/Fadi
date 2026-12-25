@@ -35,6 +35,7 @@
 import Dexie, { type EntityTable } from "dexie";
 import { demanderPersistanceStockage } from "./persistance-stockage";
 import { estErreurQuota, MESSAGE_PLACE_PLEINE_SANS_MESURE, messagePlacePleine, mesurerPlace, retraitsPermis, type PlaceOccupee } from "./place-locale";
+import { FileEcritures } from "./file-ecritures";
 
 /** Un cache clé / valeur générique : le cache des requêtes TanStack Query déshydraté (`query-persister`). */
 export interface KeyValueEntry {
@@ -317,7 +318,7 @@ async function mesurer(d: FadiLocalDb): Promise<PlaceOccupee> {
   return mesurerPlace(d, total);
 }
 
-/** Dernier refus d'écriture faute de place, en clair ; `null` dès qu'une écriture passe à nouveau. */
+/** Dernier refus d'écriture faute de place, en clair ; `null` quand tout ce qui avait été refusé est enregistré ou retiré. */
 let placePleine: string | null = null;
 const placeListeners = new Set<() => void>();
 function annoncerPlace(message: string | null) {
@@ -330,33 +331,72 @@ export const placePleineStore = {
   subscribe(listener: () => void): () => void { placeListeners.add(listener); return () => placeListeners.delete(listener); },
 };
 
+const file = new FileEcritures();
+/** Clés dont la dernière écriture a été refusée faute de place : une écriture réussie ailleurs n'efface pas l'explication. */
+const refuseesFautePlace = new Set<string>();
+function plusRefusee(...cles: string[]) {
+  for (const c of cles) refuseesFautePlace.delete(c);
+  if (!refuseesFautePlace.size) annoncerPlace(null);
+}
+/** Change quand les files en mémoire sont oubliées (déconnexion, autre compte) : rien n'est plus rejoué de ce qui précède. */
+let epoque = 0;
+const cleValeur = (key: string) => `valeur|${key}`, cleLot = (id: string) => `lot|${id}`, clePhoto = (id: string) => `photo|${id}`;
+
 /**
- * Écriture vérifiée (CPT-136). Sur un refus faute de place, ce qui se relit au serveur est retiré pièce par pièce
- * (`retraitsPermis`) et l'écriture est tentée à nouveau ; si la place manque encore, l'erreur dit ce qui l'occupe.
+ * Écriture vérifiée (CPT-136), dans la file de sa clé. Sur un refus faute de place, ce qui se relit au serveur est retiré
+ * pièce par pièce (`retraitsPermis`) et l'écriture est tentée à nouveau ; si la place manque encore, l'erreur dit ce qui
+ * l'occupe.
  */
-async function checkedWrite<T>(fn: (d: FadiLocalDb) => Promise<T>): Promise<T> {
+function checkedWrite<T>(cle: string, fn: (d: FadiLocalDb) => Promise<T>): Promise<T> {
+  const demandee = epoque;
+  return file.parCles([cle], () => ecrireVerifie(cle, demandee, fn));
+}
+async function ecrireVerifie<T>(cle: string, demandee: number, fn: (d: FadiLocalDb) => Promise<T>): Promise<T> {
   const d = open();
-  if (!d) throw new LocalPersistenceError();
+  if (!d || demandee !== epoque) throw new LocalPersistenceError();
   const tenter = async (): Promise<{ ok: true; valeur: T } | { ok: false; cause: unknown }> => {
-    try { const valeur = await fn(d); annoncerPlace(null); return { ok: true, valeur }; }
+    try { const valeur = await fn(d); plusRefusee(cle); return { ok: true, valeur }; }
     catch (cause) { return { ok: false, cause }; }
   };
   let essai = await tenter();
   if (essai.ok) return essai.valeur;
-  if (!estErreurQuota(essai.cause)) throw new LocalPersistenceError(undefined, { cause: essai.cause });
-  const enMemoire = new Set([...dirtyLots.values()].map((l) => l.projectId));
   try {
-    for (const retirer of await retraitsPermis(d, enMemoire)) {
+    if (estErreurQuota(essai.cause)) for (const retirer of await retraitsPermis(d, projetsEnMemoire())) {
       await retirer();
+      if (demandee !== epoque) throw new LocalPersistenceError();
       essai = await tenter();
       if (essai.ok) return essai.valeur;
       if (!estErreurQuota(essai.cause)) break;
     }
-  } catch (cause) { signalerEchecLocal("place.liberer", cause); }
+  } catch (cause) {
+    if (demandee !== epoque) throw new LocalPersistenceError(undefined, { cause });
+    signalerEchecLocal("place.liberer", cause);
+  }
+  const cause = essai.ok ? undefined : essai.cause;
+  if (!estErreurQuota(cause)) {
+    // Un refus d'une autre nature : l'explication de place ne vaut plus pour cette clé.
+    plusRefusee(cle);
+    throw new LocalPersistenceError(undefined, { cause });
+  }
   let message = MESSAGE_PLACE_PLEINE_SANS_MESURE;
-  try { message = messagePlacePleine(await mesurer(d)); } catch (cause) { signalerEchecLocal("place.mesurer", cause); }
-  annoncerPlace(message);
-  throw new LocalPersistenceError(message, { cause: essai.ok ? undefined : essai.cause });
+  try { message = messagePlacePleine(await mesurer(d)); } catch (e) { signalerEchecLocal("place.mesurer", e); }
+  if (demandee === epoque) { refuseesFautePlace.add(cle); annoncerPlace(message); }
+  throw new LocalPersistenceError(message, { cause });
+}
+
+/** Valeurs qui attendent leur tour, par clé : une plus récente prend la place de celle qui n'a pas commencé. */
+const valeursEnAttente = new Map<string, { value: string; promesse: Promise<void> }>();
+function ecrireValeur(key: string, value: string): Promise<void> {
+  const deja = valeursEnAttente.get(key);
+  if (deja) { deja.value = value; return deja.promesse; }
+  const attente = { value, promesse: Promise.resolve() };
+  valeursEnAttente.set(key, attente);
+  attente.promesse = checkedWrite(cleValeur(key), (d) => {
+    if (valeursEnAttente.get(key) === attente) valeursEnAttente.delete(key);
+    return d.keyValue.put({ key, value: attente.value, updatedAt: new Date().toISOString() }).then(() => undefined);
+  });
+  void attente.promesse.catch(() => { if (valeursEnAttente.get(key) === attente) valeursEnAttente.delete(key); });
+  return attente.promesse;
 }
 
 export interface QueuePersistenceState {
@@ -372,6 +412,7 @@ const queueMemory = new Map<string, Map<string, LotEntry>>();
 const dirtyLots = new Map<string, LotEntry>();
 const removedLots = new Map<string, { projectId: string; requestId: string }>();
 const queueListeners = new Set<() => void>();
+const projetsEnMemoire = () => new Set([...dirtyLots.values()].map((l) => l.projectId));
 
 function queueMemoryFor(projectId: string): Map<string, LotEntry> {
   let memory = queueMemory.get(projectId);
@@ -415,16 +456,18 @@ async function putLot(input: LotEntry): Promise<void> {
   const entry: LotEntry = owner && !input.userId ? { ...input, userId: owner } : input;
   queueMemoryFor(entry.projectId).set(entry.id, entry);
   dirtyLots.set(entry.id, entry);removedLots.delete(entry.id);
+  const demandee = epoque;
   queueChanged(entry.projectId, { saving: queuePersistenceStore.get(entry.projectId).saving + 1 });
   try {
-    await checkedWrite((d) => d.lots.put(entry).then(() => undefined));
+    await checkedWrite(cleLot(entry.id), (d) => d.lots.put(entry).then(() => undefined));
     // BD-7.2 : une file d'écriture en attente existe : la persistance du stockage est demandée (une fois, échec toléré).
     void demanderPersistanceStockage();
     if (dirtyLots.get(entry.id) === entry) dirtyLots.delete(entry.id);
     queueChanged(entry.projectId);
     if (queuePersistenceStore.get(entry.projectId).unsaved === 0 && queuePersistenceStore.get(entry.projectId).read !== "error") queueChanged(entry.projectId, { error: null });
   } catch (error) {
-    queueChanged(entry.projectId, { error: error instanceof Error ? error.message : "La sauvegarde locale n’est pas confirmée." });
+    // Files oubliées entre-temps (déconnexion) : l'état d'avant ne se montre pas au compte suivant.
+    if (demandee === epoque) queueChanged(entry.projectId, { error: error instanceof Error ? error.message : "La sauvegarde locale n’est pas confirmée." });
     throw error;
   } finally { queueChanged(entry.projectId, { saving: Math.max(0, queuePersistenceStore.get(entry.projectId).saving - 1) }); }
 }
@@ -434,7 +477,8 @@ async function removeLot(projectId: string, requestId: string): Promise<void> {
   queueMemoryFor(projectId).delete(id);dirtyLots.delete(id);removedLots.set(id, removal);
   queueChanged(projectId, { saving: queuePersistenceStore.get(projectId).saving + 1 });
   try {
-    await checked((d) => d.lots.delete(id));
+    await file.parCles([cleLot(id)], () => checked((d) => d.lots.delete(id)));
+    plusRefusee(cleLot(id));
     if (removedLots.get(id) === removal) removedLots.delete(id);
     queueChanged(projectId);
     if (queuePersistenceStore.get(projectId).unsaved === 0 && queuePersistenceStore.get(projectId).read !== "error") queueChanged(projectId, { error: null });
@@ -462,12 +506,13 @@ export const localStore = {
    */
   oublierTout: async () => {
     localStore.oublierMemoire();
-    await safe((d) => d.transaction("rw", [d.lots, d.modelCache, d.keyValue, d.studioBrouillons, d.studioContextes, d.comPhotos], async () => {
+    await file.seul(() => safe((d) => d.transaction("rw", [d.lots, d.modelCache, d.keyValue, d.studioBrouillons, d.studioContextes, d.comPhotos], async () => {
       await d.lots.clear(); await d.modelCache.clear(); await d.keyValue.clear(); await d.studioBrouillons.clear(); await d.studioContextes.clear(); await d.comPhotos.clear();
-    }), undefined);
+    }), undefined));
   },
   /** Files en mémoire de cet onglet seulement (compte changé dans un autre onglet) : la base partagée n'est pas touchée. */
   oublierMemoire: () => {
+    epoque += 1; valeursEnAttente.clear(); refuseesFautePlace.clear(); annoncerPlace(null);
     queueMemory.clear(); dirtyLots.clear(); removedLots.clear(); queueStates.clear();
     for (const listener of queueListeners) listener();
   },
@@ -480,8 +525,9 @@ export const localStore = {
     queueMemory.delete(projectId); queueStates.delete(projectId);
     for (const [id, entry] of [...dirtyLots]) if (entry.projectId === projectId) dirtyLots.delete(id);
     for (const [id, entry] of [...removedLots]) if (entry.projectId === projectId) removedLots.delete(id);
+    valeursEnAttente.delete(cleBrouillonPlanche(projectId));
     for (const listener of queueListeners) listener();
-    await safe((d) => d.transaction("rw", [d.lots, d.modelCache, d.keyValue, d.studioBrouillons, d.studioContextes, d.comPhotos], async () => {
+    await file.seul(() => safe((d) => d.transaction("rw", [d.lots, d.modelCache, d.keyValue, d.studioBrouillons, d.studioContextes, d.comPhotos], async () => {
       // BD-7.5 (chantier base-donnees, constat A6) : le brouillon local de la Planche de CE projet (géométrie) aussi.
       await d.keyValue.bulkDelete([cleBrouillonPlanche(projectId)]);
       await d.comPhotos.bulkDelete(await d.comPhotos.where("projectId").equals(projectId).primaryKeys());
@@ -490,24 +536,31 @@ export const localStore = {
       await d.modelCache.bulkDelete([projectId]);
       await d.studioBrouillons.bulkDelete(await d.studioBrouillons.where("projectId").equals(projectId).primaryKeys());
       await d.studioContextes.bulkDelete(await d.studioContextes.where("projectId").equals(projectId).primaryKeys());
-    }), undefined, "oublierProjet");
+    }), undefined, "oublierProjet"));
+    plusRefusee(cleValeur(cleBrouillonPlanche(projectId)), ...[...refuseesFautePlace].filter((c) => c.startsWith(cleLot(`${projectId}|`))));
   },
   /** Photos COM en attente : écriture vérifiée (une photo non conservée ne doit pas paraître enregistrée). */
   comPhotoEcrire: async (entry: ComPhotoEntry) => {
-    await checkedWrite((d) => d.comPhotos.put(entry).then(() => undefined));
+    await checkedWrite(clePhoto(entry.id), (d) => d.comPhotos.put(entry).then(() => undefined));
     // BD-7.2 : photo en attente d'envoi : persistance du stockage demandée (une fois, échec toléré).
     void demanderPersistanceStockage();
   },
   /** La photo de CE compte, ou null (jamais celle d'un autre compte du même appareil). */
   comPhotoLire: (id: string, userId: string) => safe((d) => d.comPhotos.get(id).then((v) => (v && v.userId === userId ? v : null)), null as ComPhotoEntry | null, "comPhotoLire"),
-  comPhotoSupprimer: (ids: readonly string[]) => safe((d) => d.comPhotos.bulkDelete([...ids]), undefined),
+  comPhotoSupprimer: (ids: readonly string[]) => file.parCles(ids.map(clePhoto), () => safe((d) => d.comPhotos.bulkDelete([...ids]), undefined)).then(() => plusRefusee(...ids.map(clePhoto))),
   /** Clé / valeur (cache des requêtes) : `null` quand absent ou indisponible. */
   getValue: (key: string) => safe((d) => d.keyValue.get(key).then((v) => v?.value ?? null), null as string | null, "getValue"),
   getValueChecked: (key: string) => checked((d) => d.keyValue.get(key).then((v) => v?.value ?? null)),
-  setValue: (key: string, value: string) => safe((d) => d.keyValue.put({ key, value, updatedAt: new Date().toISOString() }).then(() => undefined), undefined),
+  setValue: (key: string, value: string) => {
+    valeursEnAttente.delete(key);
+    return file.parCles([cleValeur(key)], () => safe((d) => d.keyValue.put({ key, value, updatedAt: new Date().toISOString() }).then(() => undefined), undefined));
+  },
   /** Pour les écritures rejouables : l'appelant doit exposer un échec. */
-  setValueChecked: (key: string, value: string) => checkedWrite((d) => d.keyValue.put({ key, value, updatedAt: new Date().toISOString() }).then(() => undefined)),
-  removeValue: (key: string) => safe((d) => d.keyValue.delete(key), undefined),
+  setValueChecked: ecrireValeur,
+  removeValue: (key: string) => {
+    valeursEnAttente.delete(key);
+    return file.parCles([cleValeur(key)], () => safe((d) => d.keyValue.delete(key), undefined)).then(() => plusRefusee(cleValeur(key)));
+  },
   /** Modèle typé mis en cache (ouverture de l'Atelier sans réseau). */
   cacheModel: (entry: ModelCacheEntry) => safe((d) => d.modelCache.put(entry).then(() => undefined), undefined),
   /** Modèle mis en cache oublié (position du terrain retirée au compte) ; les saisies en attente ne sont pas touchées. */
@@ -577,6 +630,12 @@ export const localStore = {
   studioMemoriserContexte: (entry: StudioContexteEntry) => safe((d) => d.studioContextes.put(entry).then(() => undefined), undefined),
   /** Versions lues d'un compte (clé, date de lecture) : seules évincables sur un dépassement de quota (EX-044). */
   studioContextesDe: (userId: string) => safe((d) => d.studioContextes.where("userId").equals(userId).toArray().then((l) => l.map((e) => ({ cle: e.cle, luA: e.luA }))), [] as { cle: string; luA: string }[]),
+  /** Retire tous les modèles lus de l'Atelier qui se relisent au serveur (`retraitsPermis`) ; vrai si au moins un l'a été. */
+  libererModelesLus: () => safe(async (d) => {
+    const avant = await d.modelCache.count();
+    for (const retirer of await retraitsPermis(d, projetsEnMemoire(), false)) await retirer();
+    return (await d.modelCache.count()) < avant;
+  }, false, "libererModelesLus"),
   /** Évince une version lue (régénérable depuis le serveur) ; vrai si elle a été retirée. */
   studioSupprimerContexte: (cle: string) => safe((d) => d.studioContextes.delete(cle).then(() => true), false),
   /** Déconnexion ou changement d'utilisateur : brouillons et versions lues de Studio oubliés sur cet appareil. */

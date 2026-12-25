@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useProjectAccess, lockedHint, messageLecture } from "../../lib/access";
 import { useOnline, useReachable } from "../../components/SyncIndicator";
 import { EditingLockControl } from "../../components/EditingLockControl";
 import { ConflictPanel } from "../../components/ConflictPanel";
-import { AvisPlacePleine } from "../../components/AvisPlacePleine";
-import { localStore, queuePersistenceStore } from "../../lib/local-store";
+import { localStore, placePleineStore, queuePersistenceStore } from "../../lib/local-store";
 import { api } from "../../lib/api";
 import { reachability } from "../../lib/reachability";
 import { Dialog } from "./Dialog";
@@ -19,6 +18,7 @@ export function DossierStatusDialog({ projectId, onClose }: { projectId: string;
   const queries = useDossierQueries(projectId);
   const sync = useDossierSync(projectId);
   const access = useProjectAccess(projectId);
+  const placePleine = useSyncExternalStore(placePleineStore.subscribe, placePleineStore.get);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function run(action: () => unknown | Promise<unknown>) {
@@ -34,7 +34,7 @@ export function DossierStatusDialog({ projectId, onClose }: { projectId: string;
       <p>Les états ci-dessous proviennent des lectures et des opérations de ce dossier.</p>
       <section className="status-section"><h3>Accès au dossier</h3><p>{!access.known ? "Droits à vérifier" : !access.canWrite ? access.lock && !access.holdsLock && access.mayEdit ? lockedHint(access.lock) : messageLecture(access) : "Consultation et modification autorisées"}</p><EditingLockControl projectId={projectId} onMessage={setMessage} /></section>
       <section className="status-section"><h3>Sauvegarde et synchronisation</h3><dl className="status-facts"><div><dt>Connexion du navigateur</dt><dd>{sync.online ? "Réseau disponible" : "Hors ligne"}</dd></div><div><dt>Serveur</dt><dd>{sync.reachable ? "Dernière réponse reçue" : "Injoignable"}</dd></div><div><dt>Conservation locale</dt><dd>{sync.localSaveError ? "Sauvegarde non confirmée" : sync.localStatus === "ready" ? "Stockage local disponible" : sync.localStatus === "loading" ? "Vérification en cours…" : "Stockage local indisponible"}</dd></div><div><dt>Modifications en attente</dt><dd>{sync.pending === null ? "Nombre indisponible" : sync.pending}</dd></div><div><dt>Versions à comparer</dt><dd>{sync.conflicts}</dd></div></dl>
-        {sync.localSaveError && <p role="alert"><AvisPlacePleine /></p>}
+        {sync.localSaveError && placePleine && <p role="alert" data-place-pleine>{placePleine}</p>}
         <p>Un enregistrement local ne vaut pas acceptation par le serveur. Une reconnexion ne remplace aucune version en conflit.</p>
         <div className="status-actions">{sync.localSaveError && access.canWrite && <button type="button" disabled={busy || sync.busy} onClick={() => void run(sync.retryLocal)}>Réessayer la sauvegarde</button>}<button type="button" disabled={busy || !sync.online} onClick={() => void run(sync.reconnect)}>Vérifier la connexion</button>{sync.pending !== null && sync.pending > 0 && <button type="button" disabled={busy || sync.busy || !sync.online || !sync.reachable || !access.canWrite || !!sync.localSaveError || sync.conflicts > 0} onClick={() => void run(sync.synchronize)}>Synchroniser les modifications</button>}</div>
       </section>
