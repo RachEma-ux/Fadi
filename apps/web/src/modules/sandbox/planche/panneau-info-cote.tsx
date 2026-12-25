@@ -4,14 +4,14 @@
  * orphelines. Composant React pur : il reçoit le modèle et des rappels ; la Planche applique les opérations.
  */
 import { useEffect, useState } from "react";
-import { type Cote, type DirectionCote, type Id, type Modele, controlerCotes, formaterPlage, lirePlage, pointsCote, reglagesDe, texteCote, valeurCote, valeurPleine, type ZeroProjet } from "@parcours/sandbox-planche-model";
+import { type Cote, type DirectionCote, type Id, type MesureCourbe, type Modele, controlerCotes, formaterPlage, lirePlage, pointsCote, reglagesDe, texteCote, valeurCote, valeurPleine, type ZeroProjet, cercleDeLaCourbe } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const DIRECTIONS: readonly DirectionCote[] = ["alignee", "horizontale", "verticale", "axe-x", "axe-y", "axe-z"];
 
 export interface ActionsInfoCote {
-  modifierCote(id: Id, patch: { texteForce?: string | null; style?: Id | null; direction?: DirectionCote; plage?: { min?: number; max?: number } | null }): void;
+  modifierCote(id: Id, patch: { texteForce?: string | null; style?: Id | null; direction?: DirectionCote; mesure?: MesureCourbe; plage?: { min?: number; max?: number } | null }): void;
   piloterCote(id: Id, valeur: number): void;
   selectionnerCotes(ids: readonly Id[]): void;
 }
@@ -47,18 +47,32 @@ export function PanneauInfoCote({ modele, id, lecture, separateur, precision, ze
   };
   return (
     <dl className="planche-info planche-info-cote" data-planche-info="cote" data-planche-info-cote={c.genre}>
-      <dt>{t(`planche.cote.genre.${c.genre}`)}</dt>
+      <dt>{t(c.genre === "diametre" && c.mesure === "rayon" ? "planche.cote.genre.rayon" : `planche.cote.genre.${c.genre}`)}</dt>
       <dd />
       <dt>{t("planche.cote.mesuree")}</dt>
       <dd data-planche-info-cote-valeur>{v === null ? affichee.plein : c.genre === "lineaire" || c.genre === "diametre" ? valeurPleine(v, separateur) : affichee.plein}</dd>
       <dt>{t("planche.cote.association")}</dt>
       <dd data-planche-info-cote-association={p.association}>
         {p.association === "associee"
-          ? t("planche.cote.association.associee", { sommets: String(nbSommets) })
+          ? c.genre === "diametre"
+            ? t("planche.cote.association.courbe")
+            : t("planche.cote.association.associee", { sommets: String(nbSommets) })
           : p.association === "orpheline"
-            ? t("planche.cote.association.orpheline")
+            ? t(c.genre === "diametre" ? "planche.cote.association.courbe-effacee" : "planche.cote.association.orpheline")
             : t("planche.cote.association.libre")}
       </dd>
+      {c.genre === "diametre" && (
+        <>
+          <dt><label htmlFor="planche-cote-mesure">{t("planche.cote.mesure")}</label></dt>
+          <dd>
+            <select id="planche-cote-mesure" value={c.mesure ?? ""} disabled={lecture || (!c.mesure && !cercleDeLaCourbe(modele, c.chemin, c.courbe))} onKeyDown={arreter} onChange={(e) => actions.modifierCote(id, { mesure: e.target.value as MesureCourbe })} data-planche-info-cote-mesure>
+              {!c.mesure && <option value="" disabled>{t("planche.cote.mesure.ancienne")}</option>}
+              <option value="rayon">{t("planche.cote.mesure.rayon")}</option>
+              <option value="diametre">{t("planche.cote.mesure.diametre")}</option>
+            </select>
+          </dd>
+        </>
+      )}
       {c.genre === "lineaire" && (
         <>
           <dt><label htmlFor="planche-cote-direction">{t("planche.cote.direction")}</label></dt>

@@ -1472,6 +1472,10 @@
   align-items: center;
   gap: 0.4rem;
 }
+.sandbox-planche .planche-dialogue-options > .inspecteur-aide {
+  margin: 0;
+  text-align: center;
+}
 .sandbox-planche .planche-dialogue-options {
   display: grid;
   gap: 0.3rem;
@@ -2158,6 +2162,12 @@
   border-radius: 6px;
   background: #fff;
   cursor: pointer;
+}
+/* PL1-192 : Rayon et Diamètre portent une icône devant leur nom. */
+.sandbox-planche [data-planche-option="mesure"] button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 .sandbox-planche .planche-option button[aria-pressed="true"] {
   background: var(--atelier-accent-doux, #e3efe8);
@@ -4475,12 +4485,259 @@
 }
 
 /* Extension « Composants dynamiques » : options, paramètres et règles du composant sélectionné. */
-.sandbox-planche .planche-dynamique-bloc > summary {
-  min-height: 34px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  line-height: 34px;
+.sandbox-planche .planche-dynamique-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  margin: 0;
+}
+.sandbox-planche .planche-dynamique-portee {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sandbox-planche .planche-dynamique-portee legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-dynamique-portee label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 6px;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  text-align: left;
   cursor: pointer;
+}
+.sandbox-planche .planche-dynamique-portee label.est-choisi {
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+  font-weight: 600;
+}
+.sandbox-planche .planche-dynamique-portee label:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.sandbox-planche .planche-dynamique-portee input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: currentColor;
+}
+.sandbox-planche .planche-dynamique-portee input:focus-visible {
+  outline: none;
+}
+.sandbox-planche .planche-dynamique-portee span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-dynamique [data-planche-dynamique-options] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sandbox-planche .planche-dynamique .planche-debit-champ {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  text-align: left;
+}
+.sandbox-planche .planche-dynamique .planche-section-pliable {
+  margin: 0;
+}
+.sandbox-planche .planche-dynamique-choix {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+}
+.sandbox-planche .planche-dynamique-ligne.planche-dynamique-libelle {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* (DC-3) Comportements : une carte par comportement, puis la fiche ouverte à leur place. */
+.sandbox-planche .planche-comportements {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+}
+.sandbox-planche .planche-comportement-carte {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid #dfe5e2;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-comportement-carte small {
+  display: block;
+}
+.sandbox-planche .planche-comportements svg {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.sandbox-planche .planche-comportements button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+.sandbox-planche .planche-comportement-ajouts,
+.sandbox-planche .planche-comportement-pied {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-comportement-fiche {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid #1b4d42;
+  border-radius: 6px;
+}
+.sandbox-planche .planche-comportement-fiche > strong {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-comportement-fiche .planche-debit-champ {
+  margin: 0;
+}
+.sandbox-planche .planche-comportement-fiche input,
+.sandbox-planche .planche-comportement-fiche select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+}
+.sandbox-planche .planche-comportement-effet {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid #1b4d42;
+  background: #f1f4f2;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-comportement-formules summary {
+  min-height: 1.75rem;
+  cursor: pointer;
+}
+.sandbox-planche .planche-comportement-formules p {
+  margin: 0 0 0.3rem;
+}
+.sandbox-planche .planche-comportement-formules code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-comportement-ajouts,
+  .sandbox-planche .planche-comportement-pied {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sandbox-planche .planche-comportement-pied [data-planche-comportement-valider] {
+    order: -1;
+  }
+  .sandbox-planche .planche-comportement-fiche .planche-debit-champ {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+}
+/* (DC-2) Tableau des valeurs : trois colonnes ; au téléphone la formule passe sous le nom. */
+.sandbox-planche .planche-dynamique-tableau {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.sandbox-planche .planche-dynamique-tableau th,
+.sandbox-planche .planche-dynamique-tableau td {
+  padding: 0.45rem 0.35rem;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-dynamique-tableau tr {
+  border-bottom: 1px solid #dfe5e2;
+}
+.sandbox-planche .planche-dynamique-tableau tbody:last-child tr:last-child {
+  border-bottom: 0;
+}
+.sandbox-planche .planche-dynamique-tableau .est-saisie {
+  width: 37%;
+}
+.sandbox-planche .planche-dynamique-tableau thead th,
+.sandbox-planche .planche-dynamique-tableau .est-groupe th {
+  font-weight: 700;
+}
+.sandbox-planche .planche-dynamique-tableau .est-groupe th {
+  background: #f1f4f2;
+}
+.sandbox-planche .planche-dynamique-tableau .est-resultat {
+  width: 30%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-dynamique-tableau code {
+  font-size: 0.78rem;
+}
+.sandbox-planche .planche-dynamique-tableau .est-sous-nom {
+  display: none;
+}
+.sandbox-planche .planche-dynamique-tableau .est-erreur td {
+  color: #9a2c1c;
+}
+.sandbox-planche .planche-dynamique-tableau .est-erreur svg,
+.sandbox-planche .planche-dynamique-tableau .est-avis svg {
+  width: 1rem;
+  height: 1rem;
+  vertical-align: text-bottom;
+}
+@media (max-width: 760px) {
+  /* La colonne reste, sans largeur ni contenu : les titres et les erreurs couvrent toujours tout le tableau. */
+  .sandbox-planche .planche-dynamique-tableau .est-saisie {
+    width: 0;
+    padding: 0;
+  }
+  .sandbox-planche .planche-dynamique-tableau .est-saisie > * {
+    display: none;
+  }
+  .sandbox-planche .planche-dynamique-tableau .est-sous-nom {
+    display: block;
+    color: #6b7672;
+  }
+  .sandbox-planche .planche-dynamique-tableau .est-resultat {
+    width: 45%;
+  }
+}
+/* Au téléphone, un résumé passe à la ligne au lieu d'être coupé. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-dynamique .planche-section-resume > .est-abregeable {
+    overflow: visible;
+    white-space: normal;
+  }
 }
 .sandbox-planche .planche-dynamique-parametre {
   display: flex;
@@ -4514,10 +4771,8 @@
 .sandbox-planche .planche-dynamique-cible {
   flex: 1.2;
   min-width: 0;
-  overflow: hidden;
   font-size: 0.8rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .sandbox-planche .planche-dynamique small {
   font-size: 0.76rem;
@@ -8189,6 +8444,17 @@
   font-size: 0.75rem;
   opacity: 0.8;
 }
+.sandbox-planche .planche-variante-comptee {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-variante-comptee > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .sandbox-planche .planche-variantes-comparer .canevas-panneau-tete {
   display: flex;
   align-items: center;
@@ -9193,6 +9459,37 @@
 }
 .sandbox-planche .planche-plan-de-vol-avertissement {
   color: var(--danger, #a12626);
+}
+.sandbox-planche .planche-plan-de-vol-texte small > svg {
+  width: 14px;
+  height: 14px;
+  margin-right: 0.25rem;
+  vertical-align: -2px;
+}
+/* Un objet visé n'est plus dans le dessin : icône, phrase, geste. */
+.sandbox-planche .planche-avis-objet {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.sandbox-planche .planche-avis-objet > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.sandbox-planche .planche-avis-objet p {
+  margin: 0;
+}
+.sandbox-planche .planche-avis-objet b {
+  font-weight: 600;
+}
+.sandbox-planche .planche-avis-objet ul {
+  margin: 0.35rem 0 0.45rem;
+  padding: 0;
+  list-style: none;
 }
 .sandbox-planche .planche-plan-de-vol-barre {
   flex-wrap: wrap;
@@ -12397,3 +12694,54 @@
 .sandbox-planche .planche-panneau .nav-reglages .nav-sensibilite input { grid-column: 1 / -1; width: 100%; min-height: 44px; }
 .sandbox-planche .planche-panneau .nav-reglages .nav-gestes { margin: 0 0 0.6rem; padding-inline-start: 1.2rem; }
 .sandbox-planche .planche-panneau .nav-reglages [data-nav-reinitialiser] { min-height: 44px; }
+
+/* Panneau Locaux, « Trouver les pièces » : titre et croix sur une ligne. */
+.sandbox-planche .planche-recherche-locaux-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-recherche-locaux-tete h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+.sandbox-planche .planche-recherche-locaux-apercu {
+  display: block;
+  width: 100%;
+  height: 160px;
+  margin: 0.4rem 0;
+}
+.sandbox-planche .planche-recherche-locaux-pieces {
+  margin: 0;
+  padding: 0 0.5rem;
+}
+/* Toute la ligne coche la pièce : case à gauche, contour et surface à côté. */
+.sandbox-planche .planche-panneau .planche-recherche-locaux-pieces label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  margin: 0;
+  cursor: pointer;
+}
+.sandbox-planche .planche-panneau .planche-recherche-locaux-pieces input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+}
+/* Téléphone : le schéma laisse voir la première pièce sous lui. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-recherche-locaux-apercu {
+    height: 104px;
+  }
+}
+/* Bouton principal sur fond foncé : son icône prend la couleur du texte, comme lui. */
+.sandbox-planche .planche-debit-barre .est-principal .sandbox-picto[data-teinte] {
+  color: inherit;
+}

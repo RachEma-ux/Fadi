@@ -20,6 +20,7 @@
 import { definitionsNativesMurs } from "./provenance-mur.js";
 import { type Contexte, type Definition, type Face, type Id, type IdentiteIfc, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace, videsNonPercesDe } from "./geometrie-libre.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 /** Profondeur d'imbrication parcourue au plus (garde, comme le débit). */
 const PROFONDEUR_MAX = 32;
@@ -351,6 +352,7 @@ export function metrePourAgent(m: Modele): ResultatMetreAgent {
 }
 
 function metreInterne(m: Modele, portee: PorteeMetre, budget?: BudgetMetre): Metre {
+  m = modeleCompte(m);
   const chemin = portee.portee === "selection" ? portee.chemin ?? [] : [];
   const contexte = contexteEtHeritage(m, chemin);
   const W0 = matriceChemin(m, chemin);
@@ -563,6 +565,7 @@ export function quantitesGeometrieClassee(m: Modele, c: Contexte, W: Matrice4, e
 
 /** C2 D7 : mêmes mètres du monde que le menu Aire, regroupés en un seul parcours par balise effectivement demandée. */
 export function surfacesMetreesParBalise(m: Modele, balises: ReadonlySet<Id>): ReadonlyMap<Id, number> | null {
+  m = modeleCompte(m);
   if (balises.size > 48) return null;
   const resultat = new Map<Id, number>();
   let visites = 0;
@@ -608,6 +611,7 @@ const joindreMatieres = (a: MatiereMetree, b: MatiereMetree): MatiereMetree =>
 
 /** Nouveau lecteur, sans modifier le métré historique : une visite, mêmes trous et mêmes transformations monde. */
 export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): InventaireOccurrencesMetrees {
+  m = modeleCompte(m);
   const budget: BudgetMetre = { unites: 0 };
   const objets: MesureOccurrenceClassee[] = [];
   const chemin = portee.portee === "selection" ? (portee.chemin ?? []) : [];

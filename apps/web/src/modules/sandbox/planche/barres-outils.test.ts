@@ -8,11 +8,11 @@ import { CATALOGUE } from "../messages";
 import { COMMANDES_CONTEXTE, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_HISTORIQUE, COMMANDES_REFERENCES, COMMANDES_RESERVATION, commandeObjet, raccourcisObjets } from "./commandes-objets";
 import { RACCOURCIS_FADI, afficherRaccourci, commenceSaisie, nomOutil, outilDuClavier, outilsBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, type Cle } from "./outils-planche";
 import { clePictogramme, type Pictogramme as DescriptionPictogramme } from "@parcours/sandbox-planche-model";
-import { ICONES_INTERFACE, type IconeInterface } from "../pictogrammes/interface";
+import { cleIconeInterface, type IconeInterface } from "../pictogrammes/interface";
 
 /** Clé comparable d'un pictogramme (lot 3 : objets, plus des caractères). */
 const k = (p: DescriptionPictogramme): string => clePictogramme(p);
-const ki = (nom: IconeInterface): string => clePictogramme({ source: "tabler", nom: ICONES_INTERFACE[nom] });
+const ki = (nom: IconeInterface): string => cleIconeInterface(nom);
 
 /** Outils présents dans la Planche : rail de gauche, grille « … » (y compris le menu contextuel offert dans la grille). */
 const outilsPlanche = () => {

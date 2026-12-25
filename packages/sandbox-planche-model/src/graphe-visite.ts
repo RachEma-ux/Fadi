@@ -15,6 +15,7 @@ import { HAUTEUR_YEUX } from "./plan-de-vol.js";
 import { lireRampe, rampeIntacte, rampesDuModele } from "./rampes.js";
 import { construireSolVisite, tracerGrilleSol, type FaceObstacle, type GrilleSol, type SolVisite } from "./sol-visite.js";
 import { lireVoleesClassees, monteesClassees } from "./volees-classees.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { EPS, TOL, add, len, scale, sub, type Vec3 } from "./vecteur.js";
 
 type Triangle = readonly [Vec3, Vec3, Vec3];
@@ -309,8 +310,9 @@ function traverseLibre(s: SolVisite, { entree, sortie }: Traverse): boolean {
   return s.morceau(avant) !== null && s.morceau(apres) !== null && s.segmentLibre(avant, apres);
 }
 
-/** Dérive les locaux, les traversées et les motifs de refus sans modifier le modèle. */
+/** Dérive les locaux, les traversées et les motifs de refus (base et variante active) sans modifier le modèle. */
 export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisible & { readonly hauteurOeil?: number }): GrapheVisite {
+  m = modeleCompte(m);
   const geo = geometrieVisible(m, { ...options, avecCheminsOccurrences: true });
   const hauteurOeil = options?.hauteurOeil ?? HAUTEUR_YEUX;
   const facesRacine = new Set(geo.faces.filter((f) => !f.dansObjet).map((f) => f.id));

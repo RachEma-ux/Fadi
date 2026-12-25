@@ -128,7 +128,7 @@ export function PanneauLocaux({
               </tr>
             ))}
             <tr className="planche-locaux-total">
-              <td colSpan={4}>{t("planche.locaux.total", { evalues: String(evalues), nombre: String(lignes.length) })}</td>
+              <td colSpan={4}>{t((LANGUE_INTERFACE === "en" ? lignes.length === 1 : evalues < 2) ? "planche.locaux.total-singulier" : "planche.locaux.total", { evalues: String(evalues), nombre: String(lignes.length) })}</td>
               <td className="planche-locaux-n" data-planche-locaux-total={total}>{m2(total)}</td>
               <td colSpan={zoneDe ? 6 : 5} />
             </tr>

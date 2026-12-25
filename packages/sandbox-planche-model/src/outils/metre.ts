@@ -116,7 +116,7 @@ function aireFace(m: Modele, id: Id): number | null {
 
 /** (F10, lot 1) Mesure survolée en mode Mesure : objet (groupe ou composant) sous le curseur, sinon arête ; null sinon. */
 export function mesureSurvolee(ctx: ContexteOutil, rayon: Rayon, tolerance: number, axes: AxesMesure): MesureSurvolee | null {
-  const el = viser(ctx.modele, rayon, tolerance, undefined, ctx.etatTravaux, ctx.etage);
+  const el = viser(ctx.modele, rayon, tolerance, undefined, ctx.etatTravaux, ctx.etage, ctx.camera);
   if (!el) return null;
   const c = cibleDans(el, ctx.dans, ctx.chemin);
   if (!c) return null;

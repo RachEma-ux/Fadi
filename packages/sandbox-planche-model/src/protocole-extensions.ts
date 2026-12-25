@@ -21,7 +21,7 @@ import { normaliserRaccourci, troisTemps } from "./catalogue-outils.js";
 
 export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
-export const VERSION_PROTOCOLE = "1.15";
+export const VERSION_PROTOCOLE = "1.18";
 
 /** Bornes arrêtées le 25 novembre 2026 (code porté à 500 000 caractères le 30 novembre 2026 : extension « Site et terrain », famille F09) : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
@@ -424,6 +424,8 @@ export function lireMessageProtocole(v: unknown): MessageProtocole | null {
  * Protocole 1.15 (A14.3, contrat CG-9) : `schemas.lister` (schémas paramétriques enregistrés, lecture seule) et
  * `schemas.executer` (lance un schéma enregistré pendant une commande, surcharge des paramètres du projet pour l'appel
  * seul, pose dans l'opération de l'extension) ; refus nommé `schema_refuse`, motif en détail.
+ * Protocole 1.18 (PL1-192) : `annotations.lire` rend aussi `courbes`, les cotes de rayon et de diamètre (centre, point sur
+ * l'arc, valeur et texte affiché). 1.16 et 1.17 sont réservés à d'autres ajouts.
  */
 export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | null>> = {
   "journal.afficher": null,

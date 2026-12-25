@@ -3,7 +3,7 @@
  * Cadrer. Servie par la page d'un lien de consultation (`PageConsultation`, cas 4, étape 7d) et par la Planche montrée aux
  * membres d'un projet. Rien n'est écrit ; ce composant n'appelle aucun serveur lui-même.
  */
-import { geometrieVisible, inferer, type Modele, type PointClient, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
+import { geometrieVisible, inferer, type Modele, type PointClient, type Scene, type Vec3, type VueOutil, definitionsFaceCamera } from "@parcours/sandbox-planche-model";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NOMBRES } from "../../../lib/i18n";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
@@ -78,7 +78,7 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, client
     const v = new VuePlanche(hote, {
       evenement: (ev) => {
         if (modeRef.current !== "mesurer" || (ev.genre !== "clic" && ev.genre !== "survol")) return;
-        const inference = inferer({ rayon: ev.rayon, tolerance: ev.tolerance, geometrie });
+        const inference = inferer({ rayon: ev.rayon, tolerance: ev.tolerance, geometrie: definitionsFaceCamera(modele).size ? geometrieVisible(modele, { camera: v.pointDeVue() }) : geometrie });
         if (ev.genre === "survol") return afficher(v, pointsRef.current, inference);
         const avant = pointsRef.current.length >= 2 ? [] : pointsRef.current;
         const suite = [...avant, inference.point];

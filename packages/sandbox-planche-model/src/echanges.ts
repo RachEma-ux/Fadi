@@ -6,10 +6,12 @@
  */
 import type { Modele } from "./geometrie-libre.js";
 import { aretesLibresDe, maillagesPlanche, volumePourImpression, type DonneesImpression, type MaillageImpression, type MaillagePlanche, type OmisExport } from "./representation.js";
+import { modeleCompte } from "./variantes-vue.js";
 export type { OmisExport } from "./representation.js";
 
 /** Entités hors maillage : comptées pour prévenir (jamais exportées en silence). */
 export function omisExport(m: Modele): OmisExport {
+  m = modeleCompte(m);
   let aretesLibres = aretesLibresDe(m.racine);
   for (const d of Object.values(m.definitions)) aretesLibres += aretesLibresDe(d.contenu);
   const an = m.annotations;

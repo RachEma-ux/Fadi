@@ -16,6 +16,7 @@ import { type Face, type Id, type Modele, boiteOccurrence, modifierAnnotations, 
 import { etageVoisin, niveauxTries } from "./niveaux.js";
 import { rayonFace, scene } from "./outils/selection.js";
 import { type Vec3, len } from "./vecteur.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 /** Longueurs maximales (choix Fadi : tiennent dans une ligne du panneau et une étiquette). */
 export const NUMERO_LOCAL_MAX = 12;
@@ -271,9 +272,10 @@ export function mesurerLocal(m: Modele, l: Local): MesureLocal {
   return { local: l, etat: "ferme", surface, perimetre, altitude, centre, niveau, hauteur, origineHauteur: declaree !== null ? "declaree" : mesuree !== null ? "mesuree" : null, volume: hauteur === null ? null : surface * hauteur, ...libre };
 }
 
-/** Mesures de tous les locaux, par numéro ; total des surfaces des seuls locaux fermés. */
+/** Mesures des locaux de la base et de la variante active, par numéro ; total des surfaces des seuls locaux fermés. */
 export function tableauLocaux(m: Modele): { readonly lignes: MesureLocal[]; readonly total: number; readonly evalues: number } {
-  const lignes = locauxTries(m).map((l) => mesurerLocal(m, l));
+  const vu = modeleCompte(m);
+  const lignes = locauxTries(vu).map((l) => mesurerLocal(vu, l));
   const fermes = lignes.filter((l) => l.surface !== null);
   return { lignes, total: fermes.reduce((s, l) => s + l.surface!, 0), evalues: fermes.length };
 }

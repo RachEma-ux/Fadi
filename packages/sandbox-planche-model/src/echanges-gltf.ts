@@ -16,6 +16,7 @@ import { triangulerFaceControlee } from "./maillage.js";
 import type { TextureMatiere } from "./textures.js";
 import { situesDe } from "./copie-sans-position.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export interface ExportGltf {
   /** Fichier .glb complet. */
@@ -161,6 +162,7 @@ function decaler(c: Contexte, d: readonly [number, number, number]): Contexte {
  * blanche, repérée par `extras.fadi.matiere`. `calques` : objets du premier niveau dont le nœud porte un calque animé du lecteur.
  */
 export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<Id> = new Set(), calquesPresentation?: ReadonlyMap<Id, string>): ExportGltf {
+  m = modeleCompte(m);
   const textureDe = (id: Id | null) => (id !== null && textures.has(id) ? matiereTexturee(m, id) : null);
   const morceaux: Uint8Array[] = [];
   let longueur = 0;

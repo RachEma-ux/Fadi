@@ -325,3 +325,12 @@ Point Mission Dot du 5 décembre : audit initial et matrice sur main 3527869, [p
 - Qualification du réemploi solaire F17 pour Studio versée dans `QUALIFICATION-09-SOLEIL-F17.md` (texte de Dot, #692) : garder l'instant UTC dans le résultat, le fuseau ne sert qu'à présenter l'heure locale. Aucun code Studio, Planche ni export modifié.
 - Recette `recette-09-soleil-utc.mts` (SHA-256 215cfec5… vérifié) : 5/5 sous `TZ=UTC` et 5/5 sous `TZ=Africa/Casablanca`, rejouée sur la branche reportée sur `main@3b6d779`.
 - Retour définitif du Maroc à GMT le 20.09.2026 (décret 2.26.530, tzdata IANA 2026c) : 6ᵉ cas Node et recette Chromium en CI `apps/web/e2e/moteur3d-soleil-casablanca.mjs` : l'application suit le tzdata du navigateur (décalage = `Intl` à chaque instant), +60 le 19.09, instant UTC conservé, aucune date de changement affirmée. Le Chromium 141 de la CI (base antérieure à 2026c) garde +60 le 21.09 ; la première version de la recette, qui affirmait 0, était rouge (#747, run 47700741631).
+
+## Checkpoint F17 — temps légal de Planche
+
+- Candidat local à valider, ni fusion ni mise en ligne attestée : [contrat d’autorité serveur](F17-FUSEAU-SERVEUR.md). Le lecteur et son Worker utilisent la même table versionnée ; un temps légal indéterminé n’est jamais remplacé par l’heure solaire.
+- Contrôles locaux : 75 tests ciblés sur 9 suites, TypeScript Web/API/modèle. Chromium non joué sur ce banc : le lanceur système retourne 127, son binaire étant absent.
+- Suite : jouer `node apps/web/e2e/moteur3d-fuseau-serveur.mjs` sur le banc CI avec l’API de l’image candidate, consigner les données réelles du navigateur et du Node serveur, puis appliquer le contrôle E‑19. Ne pas épingler ni déployer une image sans vérification du canari.
+
+- 7.12.2026 : F17 fuseau serveur, changements d'heure signalés avec leur motif (diagramme, course, période, ombre, étude) ; témoin Chromium dans planche-etude-solaire.mjs. Détail : F17-FUSEAU-SERVEUR.md.
+- 22.12.2026 : lot reposé sur ccf1c558f + DC-0, avec O47 (fuseaux ambigus) et O48 (azimut à un pôle). Chromium joué en local : heure légale, étude solaire, moteur 3D, emplacement, ensoleillement, irradiation, ombres, scènes et Studio 05, tous verts ; CI non jouée.

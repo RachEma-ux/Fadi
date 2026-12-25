@@ -1,4 +1,4 @@
-import { contexteFormule, definirDynamique, ErreurFormule, evaluerParametres, FONCTIONS_DYNAMIQUES, liensFormuleDynamique, type CleErreurDynamique, type ErreurDynamique, type LienFormuleDynamique } from "./composants-dynamiques.js";
+import { contexteFormule, definirDynamique, ErreurFormule, evaluerParametres, FONCTIONS_DYNAMIQUES, liensFormuleDynamique, nomDynamique, type CleErreurDynamique, type ErreurDynamique, type LienFormuleDynamique } from "./composants-dynamiques.js";
 import { ATTRIBUTS_DYNAMIQUES, type Id, type Modele } from "./geometrie-libre.js";
 
 export interface ContexteCompletionDynamique {
@@ -177,7 +177,7 @@ export function diagnostiquerFormuleDynamique(m:Modele,id:Id,champ:EditeurFormul
   }
   const r=dyn.regles[champ.index];if(!r)return null;
   const tmp={...dyn,regles:dyn.regles.map((x,i)=>i===champ.index?{...x,formule:source}:x)};
-  const o=d.contenu.occurrences[r.objet], nom=o?.nom??(o?m.definitions[o.definition]?.nom??o.id:r.objet);
+  const o=d.contenu.occurrences[r.objet], enfant=o&&m.definitions[o.definition], nom=o?.nom??(enfant?nomDynamique(enfant):o?.id??r.objet);
   const sortie=definirDynamique(m,id,tmp);
   return sortie.erreurs.find(e=>e.ou===`${nom}.${r.attribut}`)??null;
 }

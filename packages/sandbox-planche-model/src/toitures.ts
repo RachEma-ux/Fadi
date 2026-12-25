@@ -16,7 +16,7 @@
 import type { Niveau } from "./annotations.js";
 import { aireSignee, nettoyerContour } from "./dalles.js";
 import { type Id, type Modele, ajouterSegments, contexte, creerGroupeDepuisFaces, effacerEntites, estSolide, grouperVide, inverserFace, modifierAnnotations, positionsFace, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
-import { ajusterMursSousToiture, detacherMursSousToiture, empreinteMur, mursDuModele, mursLiesToiture, reprendreAttributs, signatureGroupe } from "./murs.js";
+import { ajusterMursSousToiture, detacherMursSousToiture, empreinteMur, mursDuModele, mursLiesToiture, refusMursSousToiture, reprendreAttributs, signatureGroupe } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 import { calculToitureRectangulaire } from "./toitures-rectangulaires.js";
 
@@ -53,8 +53,8 @@ export interface ParametresToiture {
 }
 
 export type ErreurToiture = "contour" | "convexe" | "pente" | "epaisseur" | "decalage" | "egout" | "construction" | "absente" | "rectangle" | "debord" | "lucarne" | "pan"
-  | "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
-export type ResultatToiture = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurToiture };
+  | "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction" | "mur-verrouille";
+export type ResultatToiture = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurToiture; readonly mur?: Id };
 
 export const TYPES_LUCARNE = ["jacobine", "rampante", "chien-assis"] as const;
 export type TypeLucarne = (typeof TYPES_LUCARNE)[number];
@@ -618,7 +618,7 @@ function toitureEditable(m:Modele,t:Toiture):boolean {
 
 /** Présentation d'une lucarne sans mutation du modèle, même validation que l'implantation. */
 export function apercuLucarne(m:Modele,idToiture:Id,l:SaisieLucarne):
-  {readonly ok:true;readonly ouverture:Vec3[];readonly faces:Vec3[][]}|{readonly ok:false;readonly erreur:ErreurToiture} {
+  {readonly ok:true;readonly ouverture:Vec3[];readonly faces:Vec3[][]}|{readonly ok:false;readonly erreur:ErreurToiture;readonly mur?:Id} {
   const t=m.annotations?.toitures?.[idToiture];
   if (!t) return {ok:false,erreur:"absente"};
   if (!toitureEditable(m,t)) return {ok:false,erreur:"construction"};
@@ -627,7 +627,10 @@ export function apercuLucarne(m:Modele,idToiture:Id,l:SaisieLucarne):
   const r=formesLucarnes(g,[...(t.lucarnes??[]),l],(t.contour[0]?.z??0)+t.epaisseur);
   if (!r.ok) return r;
   const p=r.formes.at(-1)!;
-  if (ouverturesSurMurs(m,mursLiesToiture(m,idToiture),[p.plan])) return {ok:false,erreur:"mur-sous-toiture"};
+  // (X-213) La pose reconstruit les murs liés : un mur verrouillé ou retouché la refuse, l'aperçu le dit avant.
+  const lies=mursLiesToiture(m,idToiture), refus=refusMursSousToiture(m,idToiture,lies,m.racine.occurrences[t.occurrence]?.niveau??null);
+  if (refus) return refus;
+  if (ouverturesSurMurs(m,lies,[p.plan])) return {ok:false,erreur:"mur-sous-toiture"};
   return {ok:true,ouverture:p.ouverture,faces:p.faces};
 }
 export function poserLucarne(m:Modele,idToiture:Id,l:SaisieLucarne):ResultatToiture {

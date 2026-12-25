@@ -130,6 +130,23 @@ try {
     await capture("soleil-sans-point");
     await masque?.evaluate((el) => el.remove());
 
+    // Fuseau ambigu ou décalage signé : refusé avec son motif, jamais interprété.
+    for (const zone of ["CST", "IST", "+05:30"]) {
+      await soleil.getByLabel("Fuseau horaire IANA").fill(zone);
+      await soleil.getByRole("alert").filter({ hasText: /^Fuseau à préciser\s: saisissez «\sRégion\/Ville\s»\./ }).waitFor();
+      assert.equal(await resume("Course du soleil").textContent(), "Non évalué");
+      assert.equal(await soleil.getByRole("table").count(), 0);
+    }
+    await capture("soleil-fuseau-ambigu");
+    // À un pôle : hauteur donnée, azimut non évalué, aucun diagramme.
+    await soleil.getByLabel("Fuseau horaire IANA").fill("UTC");
+    await soleil.getByLabel("Latitude WGS 84 (°)").fill("90");
+    await section("Course du soleil").getByText(/^À un pôle, l’azimut du soleil n’est pas défini : non évalué\./).waitFor();
+    assert.match(await resume("Course du soleil").textContent(), /^hauteur -?\d+[.,]\d\d° · azimut non évalué$/);
+    assert.equal(await soleil.locator(".as-soleil-diagramme").count(), 0);
+    assert.equal(await lignes.nth(0).locator("td").nth(2).textContent(), "Non évalué");
+    await capture("soleil-pole");
+
     // Site retenu dans le contexte de l'étude : coordonnées en lecture seule, provenance citée, nord non renseigné.
     await ouvrir(/Parcelles et repères/);
     await studio.getByRole("combobox", { name: "Site", exact: true }).selectOption({ label: "Site de recette / 4" });
@@ -180,7 +197,7 @@ try {
     assert.deepEqual(requetes.filter(({ chemin, methode }) => /^\/(?:sites|geodata|studio05)\/api\//.test(chemin) && methode !== "GET" && methode !== "HEAD"), []);
     await page.close();
   }
-  console.log("Studio 05 L07 : sections pliées, curseurs, Lecture/Pause, point glissé, calcul en direct saisi et au site retenu, heure ambiguë refusée, exposition non évaluée, 1 280 et 390 px.");
+  console.log("Studio 05 L07 : sections pliées, curseurs, Lecture/Pause, point glissé, calcul en direct saisi et au site retenu, heure et fuseau ambigus refusés, azimut non évalué à un pôle, exposition non évaluée, 1 280 et 390 px.");
 } finally {
   await browser.close();
 }

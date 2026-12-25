@@ -1,8 +1,9 @@
 /** Lecture C2 des transformations visuelles de calques. Pas de lecture réseau, d'accès aux sources ni de moteur 3D. */
 import type { SceneLecteur } from "./lecteur-presentation.js";
 import type { Id, Modele } from "./geometrie-libre.js";
-import { type PlanDeVol, instantsDesStations, plagesDuPlan, planALaProgression, planDeVolDe } from "./plan-de-vol.js";
+import { type PlanDeVol, instantsDesStations, plagesDuPlan, planALaProgression, planDeVolPresente } from "./plan-de-vol.js";
 import { cleDuPlan, reglagesPresentationDe } from "./presentation.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export type EtapeCalqueC2 = { readonly calqueId:string; readonly visible:boolean;
   readonly decalageDebutM:number; readonly decalageFinM:number };
@@ -111,8 +112,9 @@ export const objetsDuCalque=(m:Modele,balise:Id):Id[]=>
  */
 export function calquesDuModele(m:Modele):{readonly animation:AnimationCalquesC2;readonly occurrences:ReadonlyMap<Id,string>}|null {
   const declares=reglagesPresentationDe(m).calques;
-  const plans=declares&&planDeVolDe(m)?.plans;
+  const plans=declares&&planDeVolPresente(m)?.plans;
   if(!declares||!plans)return null;
+  m=modeleCompte(m);
   const ids=new Map<Id,string>(), occurrences=new Map<Id,string>();
   const chapitres=[...new Set(plans.map(cleDuPlan))].flatMap(clePlan=>{
     const calques=(Object.hasOwn(declares,clePlan)?declares[clePlan]!:[]).flatMap(c=>{

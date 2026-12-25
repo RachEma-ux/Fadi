@@ -17,8 +17,8 @@
  * aléatoire.
  */
 import { annotationsDe } from "./annotations.js";
-import { saisieDuProjet } from "./saisie-projet.js";
-import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type Contexte, type Id, type Matrice4, type Modele, type Occurrence, type ParametreDynamique, type PlageOptionDynamique, type RegleDynamique, appliquer } from "./geometrie-libre.js";
+import { formaterLongueurUnite, saisieDuProjet } from "./saisie-projet.js";
+import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type Contexte, type Definition, type Id, type Matrice4, type Modele, type Occurrence, type ParametreDynamique, type PlageOptionDynamique, type RegleDynamique, appliquer, dupliquerDefinition, nombreInstances, separerCopie } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
 
 export type ValeurDynamique = number | string;
@@ -65,6 +65,15 @@ export const MESSAGES_ERREUR_DYNAMIQUE = {
   composant: "Composant introuvable.",
   "pas-dynamique": "Ce composant n'est pas dynamique.",
   limites: "Description trop longue ou invalide : 64 paramètres, 512 règles, 500 caractères par valeur ou formule, 80 par libellé, 50 choix par liste ; noms de paramètres distincts.",
+  profondeur: "Composants dynamiques emboîtés sur plus de {max} niveaux : rien n'a été modifié.",
+  redessins: "Ce geste demande {n} recalculs, la limite est {max} : rien n'a été modifié.",
+  "redessins-plus": "Ce geste demande plus de {n} recalculs, la limite est {max} : rien n'a été modifié.",
+  boucle: "Un composant se contient lui-même ({chaine}) : rien n'a été modifié.",
+  "longueur-choix": "« {nom} » n'admet pas {recu} : valeurs possibles {valeurs}.",
+  etire: "étiré sur {attribut}, pas recalculé : aucune de ses formules ne lit une option {attribut}.",
+  "etire-oblique": "étiré, pas recalculé, car l'échelle n'est pas dans ses axes.",
+  "etire-contenu": "contient des composants dynamiques, étirés avec lui et pas recalculés.",
+  "taille-reprise": "Taille affichée reprise : {valeur}.",
   inconnue: "Erreur : {texte}",
 } as const;
 export type CleErreurDynamique = keyof typeof MESSAGES_ERREUR_DYNAMIQUE;
@@ -353,16 +362,20 @@ export interface ContexteFormule {
 /** (F18, lot 1) Contexte des formules d'un composant dynamique, lu dans la Planche. */
 export function contexteFormule(m: Modele, definition: Id): ContexteFormule {
   const def = m.definitions[definition];
+  const nom = def ? nomDynamique(def) : "";
   const projet = saisieDuProjet(m).parametres ?? {};
-  const balises = new Set<string>();
-  const parcourir = (c: Contexte) => {
-    for (const o of Object.values(c.occurrences)) if (o.definition === definition) balises.add(o.balise ?? "");
+  // Lue seulement par une formule qui nomme « Balise » : le parcours de toute la Planche n'est fait qu'alors.
+  const lireBalise = (): string => {
+    const balises = new Set<string>();
+    const parcourir = (c: Contexte) => {
+      for (const o of Object.values(c.occurrences)) if (o.definition === definition) balises.add(o.balise ?? "");
+    };
+    parcourir(m.racine);
+    for (const d of Object.values(m.definitions)) parcourir(d.contenu);
+    const seule = balises.size === 1 ? [...balises][0] : "";
+    return seule ? (annotationsDe(m.annotations).balises[seule]?.nom ?? "") : "";
   };
-  parcourir(m.racine);
-  for (const d of Object.values(m.definitions)) parcourir(d.contenu);
-  const seule = balises.size === 1 ? [...balises][0] : "";
-  const balise = seule ? (annotationsDe(m.annotations).balises[seule]?.nom ?? "") : "";
-  return { projet, nom: def?.nom ?? "", balise };
+  return { projet, nom, get balise() { return lireBalise(); } };
 }
 
 // ————————————————————————————————————————————————————————————————————————————————— Paramètres
@@ -375,8 +388,8 @@ export interface ErreurDynamique {
   readonly cle: CleErreurDynamique;
   readonly args: Readonly<Record<string, string>>;
 }
-const erreur = (ou: string, cle: CleErreurDynamique, args: ArgsErreur = {}): ErreurDynamique => ({ ou, message: rediger(cle, args), cle, args });
-const depuis = (ou: string, e: unknown): ErreurDynamique => (e instanceof ErreurFormule ? { ou, message: e.message, cle: e.cle, args: e.args } : erreur(ou, "inconnue", { texte: e instanceof Error ? e.message : String(e) }));
+export const erreur = (ou: string, cle: CleErreurDynamique, args: ArgsErreur = {}): ErreurDynamique => ({ ou, message: rediger(cle, args), cle, args });
+export const depuis = (ou: string, e: unknown): ErreurDynamique => (e instanceof ErreurFormule ? { ou, message: e.message, cle: e.cle, args: e.args } : erreur(ou, "inconnue", { texte: e instanceof Error ? e.message : String(e) }));
 
 export const NOM_PARAMETRE = /^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9_]{0,39}$/;
 const RESERVES: ReadonlySet<string> = new Set(["copy", "parent", ...Object.keys(FONCTIONS).map((f) => f.toLowerCase())]);
@@ -483,6 +496,225 @@ export interface ResultatDynamique {
   readonly erreurs: ErreurDynamique[];
 }
 
+/** Avis : la règle ou le geste a bien eu lieu ; tout autre message signale un effet refusé. */
+export const estAvisDynamique = (e: ErreurDynamique): boolean => e.cle === "etire" || e.cle === "etire-oblique" || e.cle === "etire-contenu" || e.cle === "taille-reprise";
+
+// ————————————————————————————————————————————————————————————————————————————————— Longueurs reçues (DC-0)
+
+export type AttributLongueur = "LenX" | "LenY" | "LenZ";
+export const ATTRIBUTS_LONGUEUR: readonly AttributLongueur[] = ["LenX", "LenY", "LenZ"];
+export type LongueursDynamiques = Partial<Record<AttributLongueur, number>>;
+/** Niveaux de composants dynamiques emboîtés, et redessins, admis pour un seul geste ; au-delà, tout le geste est refusé. */
+export const PROFONDEUR_MAX = 8;
+export const REDESSINS_MAX = 2000;
+/** Composants évalués, au plus, pour compter les redessins d'un geste ; au-delà, le nombre annoncé est « plus de ». */
+const COMPTE_MAX = 400;
+const TOL_ECHELLE = 1e-7;
+const proche = (a: number, b: number): boolean => Math.abs(a - b) <= TOL_ECHELLE * Math.max(1, Math.abs(a), Math.abs(b));
+
+/**
+ * Paramètre par lequel un composant reçoit une longueur (« Ajuster à la face » suit la même convention) : il porte le nom
+ * de l'attribut, sa valeur est saisie (pas une formule) et une formule du composant la lit. Sinon le composant s'étire.
+ */
+export function parametreLongueur(dyn: ComposantDynamique | undefined, attribut: AttributLongueur): ParametreDynamique | undefined {
+  const cle = attribut.toLowerCase();
+  const p = dyn?.parametres.find((x) => x.nom.toLowerCase() === cle);
+  if (!dyn || !p || p.valeur.trimStart().startsWith("=")) return undefined;
+  const lu = (f: string): boolean => {
+    try {
+      return liensFormuleDynamique(f).some((l) => l.type === "parametre" && l.nom.toLowerCase() === cle);
+    } catch {
+      return false;
+    }
+  };
+  return dyn.parametres.some((x) => x !== p && lu(x.valeur)) || dyn.regles.some((x) => lu(x.formule)) ? p : undefined;
+}
+const longueurSaisie = (p: ParametreDynamique | undefined): number | undefined => {
+  if (!p) return undefined;
+  try {
+    const v = evaluerSaisie(p.valeur, { valeur: () => undefined });
+    return typeof v === "number" ? v : Number.isFinite(Number(v)) && v.trim() !== "" ? Number(v) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+/** Longueur portée par le paramètre LenX, LenY ou LenZ d'un composant qui la reçoit, sinon `undefined`. */
+export const longueurRecue = (dyn: ComposantDynamique | undefined, attribut: AttributLongueur): number | undefined => longueurSaisie(parametreLongueur(dyn, attribut));
+
+export function ecrireLongueurs(m: Modele, dyn: ComposantDynamique, longueurs: LongueursDynamiques): ComposantDynamique {
+  let suite = dyn;
+  for (const a of ATTRIBUTS_LONGUEUR) {
+    const v = longueurs[a];
+    const p = parametreLongueur(dyn, a);
+    if (v === undefined || !p) continue;
+    if (!(v > 0) || !Number.isFinite(v)) refus("longueur", { attribut: a, recu: String(v) });
+    let valeur = `${Number(v.toFixed(9))}${LONGUEUR_SAISIE.test(p.valeur.trim()) ? " m" : ""}`;
+    if (p.option?.choix?.length) {
+      const choix = p.option.choix.find((c) => proche(longueurSaisie({ nom: p.nom, valeur: c.valeur }) ?? Number.NaN, v));
+      if (!choix) return refus("longueur-choix", { nom: p.nom, recu: enLongueur(m, v), valeurs: p.option.choix.map((c) => c.libelle).join(", ") });
+      valeur = choix.valeur;
+    }
+    verifierPlageOption(p, v);
+    suite = { ...suite, parametres: suite.parametres.map((x) => (x.nom === p.nom ? { ...x, valeur } : x)) };
+  }
+  return suite;
+}
+export const enLongueur = (m: Modele, v: number): string => formaterLongueurUnite(v, annotationsDe(m.annotations).reglages?.uniteSaisie, ",");
+
+/** Nom affiché d'une définition sans la dimension que le moteur y a ajoutée : celui que lisent les formules. */
+export function nomDynamique(def: Definition): string {
+  const n = def.dynamique?.nomme;
+  return n && nomSuivi(def.nom, n) ? n.origine : def.nom;
+}
+const nomSuivi = (nom: string, n: { readonly origine: string; readonly suffixe: string }): boolean => nom.replace(/#\d+$/, "") === (n.suffixe ? `${n.origine} ${n.suffixe}` : n.origine);
+/** « Étagère » détachée devient « Étagère 6,00 m », puis suit sa dimension ; un nom changé à la main n'est plus touché. */
+function nommer(m: Modele, id: Id): Modele {
+  const def = m.definitions[id];
+  const dyn = def?.dynamique;
+  if (!def || !dyn?.nomme || !nomSuivi(def.nom, dyn.nomme)) return m;
+  const suffixe = ATTRIBUTS_LONGUEUR.flatMap((a) => {
+    const v = longueurRecue(dyn, a);
+    return v === undefined ? [] : [enLongueur(m, v)];
+  }).join(" × ");
+  if (suffixe === dyn.nomme.suffixe) return m;
+  const { origine } = dyn.nomme;
+  const base = suffixe ? `${origine} ${suffixe}` : origine;
+  const pris = new Set<string>();
+  for (const k in m.definitions) {
+    const n = (m.definitions[k] as Definition).nom;
+    if (k !== id && n.startsWith(base)) pris.add(n);
+  }
+  let nom = base;
+  for (let k = 1; pris.has(nom); k++) nom = `${base}#${k}`;
+  return { ...m, definitions: { ...m.definitions, [id]: { ...def, nom, dynamique: { ...dyn, nomme: { origine, suffixe } } } } };
+}
+/** Définition détachée d'une autre, qui en garde le nom suivi de sa dimension (posé au redessin). */
+export function detacher(m: Modele, source: Id): { modele: Modele; definition: Id } {
+  const r = dupliquerDefinition(m, source);
+  const def = r.modele.definitions[r.definition] as Definition;
+  const origine = nomDynamique(def);
+  return { modele: { ...r.modele, definitions: { ...r.modele.definitions, [r.definition]: { ...def, nom: origine, dynamique: { ...(def.dynamique as ComposantDynamique), nomme: { origine, suffixe: "" } } } } }, definition: r.definition };
+}
+
+/** Suivi d'un geste : définitions en cours (niveaux) et nombre de redessins. */
+export interface Geste {
+  readonly pile: readonly Id[];
+  readonly compte: { n: number };
+  /** Présent : rien n'est créé, les composants à redessiner à l'intérieur sont seulement notés. */
+  readonly demandes?: Demande[];
+  /** Compte seulement : la définition évaluée sera détachée, donc sans variante à reprendre. */
+  readonly neuf?: boolean;
+  /** (DC-2) Présent, avec `demandes` : valeurs calculées et erreurs, par règle du composant de départ. */
+  readonly releve?: ReleveRegles;
+}
+/** (DC-2) Clé « objet:attribut » ; les valeurs suivent les exemplaires (0 : l'objet, puis ses copies). */
+export interface ReleveRegles {
+  readonly valeurs: Map<string, (ValeurDynamique | undefined)[]>;
+  readonly erreurs: Map<string, ErreurDynamique[]>;
+}
+/** Composant à redessiner avec cette description ; `neuf` : il sera détaché, ses variantes ne seront pas reprises. */
+export interface Demande {
+  readonly definition: Id;
+  readonly dyn: ComposantDynamique;
+  readonly neuf: boolean;
+}
+export const gesteNeuf = (): Geste => ({ pile: [], compte: { n: 0 } });
+export const LIMITES_GESTE: ReadonlySet<CleErreurDynamique> = new Set(["profondeur", "redessins", "redessins-plus", "boucle"]);
+
+/**
+ * Compte les redessins d'un geste sans en faire un seul. Le compte avance niveau par niveau : les composants de même
+ * taille ne sont évalués qu'une fois, avec leur nombre. `complet` faux : le nombre est un minimum.
+ */
+export function compterRedessins(m: Modele, demandes: readonly Demande[]): { readonly n: number; readonly complet: boolean } {
+  type Lot = Map<string, { readonly d: Demande; fois: number }>;
+  const noter = (lot: Lot, d: Demande, fois: number): void => {
+    const cle = `${d.neuf ? "n" : "p"}:${d.definition}:${JSON.stringify(d.dyn.parametres)}`;
+    const deja = lot.get(cle);
+    if (deja) deja.fois += fois;
+    else lot.set(cle, { d, fois });
+  };
+  let lot: Lot = new Map();
+  for (const d of demandes) noter(lot, d, 1);
+  let n = 0;
+  let evalues = 0;
+  let complet = true;
+  for (let niveau = 0; lot.size && niveau < PROFONDEUR_MAX && complet; niveau++) {
+    for (const x of lot.values()) n += x.fois;
+    const suivant: Lot = new Map();
+    for (const { d, fois } of lot.values()) {
+      if (n > REDESSINS_MAX && evalues >= COMPTE_MAX) {
+        complet = false;
+        break;
+      }
+      evalues++;
+      const def = m.definitions[d.definition] as Definition;
+      const interieur: Demande[] = [];
+      redessiner({ ...m, definitions: { ...m.definitions, [d.definition]: { ...def, dynamique: d.dyn } } }, d.definition, { pile: [], compte: { n: 0 }, demandes: interieur, neuf: d.neuf });
+      for (const i of interieur) noter(suivant, i, fois);
+    }
+    lot = suivant;
+  }
+  return { n, complet };
+}
+/** Refuse aussitôt, avec le nombre et la limite, un geste qui demande plus de `REDESSINS_MAX` redessins. */
+export function verifierNombre(m: Modele, demandes: readonly Demande[]): void {
+  const { n, complet } = compterRedessins(m, demandes);
+  if (n > REDESSINS_MAX) refus(complet ? "redessins" : "redessins-plus", { n: String(n), max: String(REDESSINS_MAX) });
+}
+
+/** Écrit des longueurs dans une définition et la redessine ; lève `ErreurFormule` si une option les refuse. */
+export function poserLongueurs(m: Modele, id: Id, longueurs: LongueursDynamiques, geste: Geste): ResultatDynamique {
+  const def = m.definitions[id] as Definition;
+  const dyn = ecrireLongueurs(m, def.dynamique as ComposantDynamique, longueurs);
+  const pose = { ...m, definitions: { ...m.definitions, [id]: { ...def, dynamique: dyn } } };
+  const p = evaluerParametres(dyn, contexteFormule(pose, id));
+  const e = p.erreurs[0];
+  if (e) throw new ErreurFormule(e.cle, e.args);
+  const r = redessiner(pose, id, geste);
+  return { modele: nommer(r.modele, id), erreurs: r.erreurs };
+}
+export const aLongueurs = (dyn: ComposantDynamique | undefined, l: LongueursDynamiques): boolean => ATTRIBUTS_LONGUEUR.every((a) => l[a] === undefined || proche(longueurRecue(dyn, a) ?? Number.NaN, l[a]));
+
+/** Empreinte d'une définition hors longueurs reçues et résultats des règles : si elle change, ses variantes sont refaites. */
+function empreinte(def: Definition): string {
+  const dyn = def.dynamique as ComposantDynamique;
+  const tenues = new Set(Object.values(dyn.copies ?? {}).flat());
+  const regle = (id: Id, ...a: AttributDynamique[]): boolean => dyn.regles.some((r) => r.objet === id && a.includes(r.attribut));
+  const { occurrences, ...geometrie } = def.contenu;
+  const objets = Object.values(occurrences).filter((o) => !tenues.has(o.id)).map((o) => {
+    const { transformation, masquee, materiau, definition, ...reste } = o;
+    const taille = regle(o.id, "LenX", "LenY", "LenZ");
+    return [reste, taille ? null : definition, regle(o.id, "Hidden") ? null : masquee, regle(o.id, "Material") ? null : materiau,
+      taille || regle(o.id, "X", "Y", "Z", "RotX", "RotY", "RotZ") ? null : transformation];
+  });
+  const parametres = dyn.parametres.map((p) => (ATTRIBUTS_LONGUEUR.some((a) => parametreLongueur(dyn, a) === p) ? { ...p, valeur: "" } : p));
+  const s = JSON.stringify([geometrie, objets, parametres, dyn.regles, dyn.surClic ?? "", nomDynamique(def)]);
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  return `${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}-${s.length.toString(36)}`;
+}
+
+/** Chaîne des noms d'un composant qui se contient lui-même, directement ou non, sinon `null`. */
+export function boucleDe(m: Modele, depart: Id): string | null {
+  const vues = new Set<Id>();
+  const visiter = (id: Id, pile: readonly Id[]): string | null => {
+    const i = pile.indexOf(id);
+    if (i >= 0) return [...pile.slice(i), id].map((d) => m.definitions[d]?.nom ?? d).join(" > ");
+    if (vues.has(id)) return null;
+    vues.add(id);
+    for (const d of new Set(Object.values(m.definitions[id]?.contenu.occurrences ?? {}).map((o) => o.definition))) {
+      const c = visiter(d, [...pile, id]);
+      if (c) return c;
+    }
+    return null;
+  };
+  return visiter(depart, []);
+}
+
 /** Attributs qu'une règle peut lire sur un autre objet du composant (« Pied!LenZ ») : les prédéfinis de SketchUp. */
 export const ATTRIBUTS_LISIBLES: readonly AttributDynamique[] = ATTRIBUTS_DYNAMIQUES;
 
@@ -525,14 +757,191 @@ function anglesCompatibles(axes: readonly [Vec3, Vec3, Vec3], voulus: readonly (
 
 /**
  * Redessine un composant dynamique : évalue ses paramètres puis applique ses règles à ses objets enfants. Une règle en
- * erreur est rapportée et laissée sans effet ; si un paramètre est en erreur, rien n'est modifié.
+ * erreur est rapportée et laissée sans effet ; si un paramètre est en erreur, rien n'est modifié. (DC-0) Une instance
+ * étirée d'un ancien dessin reprend d'abord sa taille affichée comme longueur, avec un avis.
  */
 export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamique {
+  const dyn = m.definitions[definition]?.dynamique;
+  return dyn ? poserEtRedessiner(m, definition, dyn) : { modele: m, erreurs: [] };
+}
+
+interface Repris { readonly contexte: Id | null; readonly id: Id; readonly axes: readonly AttributLongueur[]; readonly avant: Matrice4 }
+/** Pose une description, reprend les tailles affichées, redessine. Une limite du geste dépassée laisse le dessin intact. */
+function poserEtRedessiner(m: Modele, definition: Id, dyn: ComposantDynamique): ResultatDynamique {
+  const geste = gesteNeuf();
+  try {
+    const chaine = boucleDe(m, definition);
+    if (chaine) refus("boucle", { chaine });
+    const repris = reprendreTailles(m, definition, dyn, geste);
+    const r = redessiner(repris.modele, definition, geste);
+    return { modele: nommer(repris.ancrer(r.modele), definition), erreurs: [...repris.erreurs, ...r.erreurs, ...dansObjetsEtires(m, definition)] };
+  } catch (e) {
+    if (e instanceof ErreurFormule && LIMITES_GESTE.has(e.cle)) return { modele: m, erreurs: [depuis(m.definitions[definition]?.nom ?? definition, e)] };
+    throw e;
+  }
+}
+
+/**
+ * Instances étirées sur un axe que le composant sait recevoir (dessins d'avant DC-0) : la taille affichée devient sa
+ * valeur et l'échelle revient à 1, sauf sur l'axe dont la longueur vient d'être saisie. Une instance déjà à sa longueur
+ * (posée par « Ajuster à la face ») n'est pas touchée. Les instances de tailles différentes sont détachées.
+ */
+function reprendreTailles(m: Modele, definition: Id, dyn: ComposantDynamique, geste: Geste): ResultatDynamique & { readonly ancrer: (redessine: Modele) => Modele } {
+  const def = m.definitions[definition] as Definition;
+  const ancien = def.dynamique;
+  const pose: Modele = { ...m, definitions: { ...m.definitions, [definition]: { ...def, dynamique: dyn } } };
+  const axes = ATTRIBUTS_LONGUEUR.filter((a) => parametreLongueur(dyn, a) && longueurRecue(ancien, a) !== undefined);
+  if (!ancien || axes.length === 0) {
+    verifierNombre(m, [{ definition, dyn, neuf: false }]);
+    return { modele: pose, erreurs: [], ancrer: (x) => x };
+  }
+  let boite: ReturnType<typeof boiteDefinition> | undefined;
+  const groupes = new Map<string, { longueurs: LongueursDynamiques; objets: Repris[] }>();
+  const repris: Repris[] = [];
+  let total = 0;
+  for (const [contexte, c] of [[null, m.racine] as const, ...Object.values(m.definitions).map((d) => [d.id, d.contenu] as const)]) {
+    for (const o of Object.values(c.occurrences)) {
+      if (o.definition !== definition) continue;
+      total++;
+      const longueurs: LongueursDynamiques = {};
+      const etires: AttributLongueur[] = [];
+      for (const a of axes) {
+        const axe = ATTRIBUTS_LONGUEUR.indexOf(a);
+        const ech = norme(colonne(o.transformation, axe));
+        const v = longueurRecue(ancien, a) as number;
+        if (proche(ech, 1) || ech < 1e-12) continue;
+        boite ??= boiteDefinition(m, definition);
+        const cote = (["x", "y", "z"] as const)[axe] as "x" | "y" | "z";
+        if (boite && proche((boite.max[cote] - boite.min[cote]) * ech, v)) continue;
+        etires.push(a);
+        if (parametreLongueur(ancien, a)?.valeur === parametreLongueur(dyn, a)?.valeur) longueurs[a] = v * ech;
+      }
+      if (etires.length === 0) continue;
+      const cle = JSON.stringify(ATTRIBUTS_LONGUEUR.map((a) => (longueurs[a] === undefined ? null : Number((longueurs[a] as number).toFixed(7)))));
+      const g = groupes.get(cle) ?? { longueurs, objets: [] };
+      g.objets.push({ contexte, id: o.id, axes: etires, avant: o.transformation });
+      groupes.set(cle, g);
+    }
+  }
+  let principal = dyn;
+  const detaches: Demande[] = [];
+  for (const g of groupes.values()) {
+    if (Object.keys(g.longueurs).length === 0) continue;
+    try {
+      const voulu = ecrireLongueurs(m, dyn, g.longueurs);
+      if (g.objets.length < total) detaches.push({ definition, dyn: voulu, neuf: true });
+      else principal = voulu;
+    } catch {
+      // Longueur refusée par l'option : dite plus bas, sans redessin.
+    }
+  }
+  verifierNombre(m, [{ definition, dyn: principal, neuf: false }, ...detaches]);
+  let modele = pose;
+  const erreurs: ErreurDynamique[] = [];
+  for (const g of groupes.values()) {
+    let cible = definition;
+    const reprise = Object.keys(g.longueurs).length > 0;
+    if (reprise) {
+      try {
+        ecrireLongueurs(m, dyn, g.longueurs);
+        if (g.objets.length < total) {
+          const r = detacher(modele, definition);
+          modele = r.modele;
+          cible = r.definition;
+          const pr = poserLongueurs(modele, cible, g.longueurs, geste);
+          modele = pr.modele;
+          erreurs.push(...pr.erreurs);
+        } else {
+          const d = modele.definitions[definition] as Definition;
+          modele = { ...modele, definitions: { ...modele.definitions, [definition]: { ...d, dynamique: ecrireLongueurs(m, dyn, g.longueurs) } } };
+        }
+      } catch (e) {
+        if (e instanceof ErreurFormule && LIMITES_GESTE.has(e.cle)) throw e;
+        erreurs.push(depuis(def.nom, e));
+        continue;
+      }
+      const valeur = ATTRIBUTS_LONGUEUR.flatMap((a) => (g.longueurs[a] === undefined ? [] : [enLongueur(m, g.longueurs[a] as number)])).join(" × ");
+      erreurs.push(erreur(nomDynamique(def), "taille-reprise", { valeur }));
+    }
+    for (const x of g.objets) {
+      modele = remplacerOccurrence(modele, x.contexte, x.id, (o) => ({ ...o, definition: cible, transformation: sansEchelle(o.transformation, x.axes) }));
+      repris.push(x);
+    }
+  }
+  /** Le début de la boîte affichée reste en place : sans cela, un composant qui ne part pas de son origine glisserait. */
+  const ancrer = (redessine: Modele): Modele => repris.reduce((suite, x) => {
+    const c = x.contexte === null ? suite.racine : suite.definitions[x.contexte]?.contenu;
+    const o = c?.occurrences[x.id];
+    const b1 = o && boiteDefinition(suite, o.definition);
+    if (!o || !boite || !b1) return suite;
+    const decalage = decalageAncrage(x.avant, o.transformation, x.axes, boite, b1);
+    return remplacerOccurrence(suite, x.contexte, x.id, (y) => ({ ...y, transformation: decaler(y.transformation, decalage) }));
+  }, redessine);
+  return { modele, erreurs, ancrer };
+}
+type BoiteDef = NonNullable<ReturnType<typeof boiteDefinition>>;
+/** Déplacement qui garde en place le début de la boîte sur les axes donnés, quand l'échelle et la boîte changent. */
+function decalageAncrage(avant: Matrice4, apres: Matrice4, axes: readonly AttributLongueur[], b0: BoiteDef, b1: BoiteDef): Vec3 {
+  const d = { x: 0, y: 0, z: 0 };
+  for (const a of axes) {
+    const k = ATTRIBUTS_LONGUEUR.indexOf(a);
+    const cote = (["x", "y", "z"] as const)[k] as "x" | "y" | "z";
+    const [u, v] = [colonne(avant, k), colonne(apres, k)];
+    for (const c of ["x", "y", "z"] as const) d[c] += u[c] * b0.min[cote] - v[c] * b1.min[cote];
+  }
+  return d;
+}
+const decaler = (M: Matrice4, d: Vec3): Matrice4 => {
+  const r = [...M] as unknown as number[];
+  r[3] = (M[3] as number) + d.x;
+  r[7] = (M[7] as number) + d.y;
+  r[11] = (M[11] as number) + d.z;
+  return r as unknown as Matrice4;
+};
+/** Objets étirés qui contiennent ce composant, directement ou non : il l'est avec eux, et rien ne le recalcule. */
+function dansObjetsEtires(m: Modele, definition: Id): ErreurDynamique[] {
+  const contenants = new Set<Id>([definition]);
+  const avis: ErreurDynamique[] = [];
+  const contextes = [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)];
+  const porteurs = new Map<Id, Id[]>();
+  for (const d of Object.values(m.definitions)) for (const o of Object.values(d.contenu.occurrences)) porteurs.set(o.definition, [...(porteurs.get(o.definition) ?? []), d.id]);
+  for (const id of contenants) for (const p of porteurs.get(id) ?? []) contenants.add(p);
+  contenants.delete(definition);
+  if (contenants.size === 0) return avis;
+  for (const c of contextes) for (const o of Object.values(c.occurrences)) {
+    if (!contenants.has(o.definition) || [0, 1, 2].every((k) => proche(norme(colonne(o.transformation, k)), 1))) continue;
+    const d = m.definitions[o.definition] as Definition;
+    const e = erreur(o.nom ?? nomDynamique(d), "etire-contenu");
+    if (!avis.some((x) => x.ou === e.ou)) avis.push(e);
+  }
+  return avis;
+}
+export function remplacerOccurrence(m: Modele, contexte: Id | null, id: Id, f: (o: Occurrence) => Occurrence): Modele {
+  const c = contexte === null ? m.racine : (m.definitions[contexte] as Definition).contenu;
+  const suite: Contexte = { ...c, occurrences: { ...c.occurrences, [id]: f(c.occurrences[id] as Occurrence) } };
+  return contexte === null ? { ...m, racine: suite } : { ...m, definitions: { ...m.definitions, [contexte]: { ...(m.definitions[contexte] as Definition), contenu: suite } } };
+}
+/** Colonnes des axes donnés ramenées à la longueur 1 (sens et miroir gardés). */
+export function sansEchelle(M: Matrice4, axes: readonly AttributLongueur[]): Matrice4 {
+  const r = [...M] as unknown as number[];
+  for (const a of axes) {
+    const c = ATTRIBUTS_LONGUEUR.indexOf(a);
+    const n = norme(colonne(M, c));
+    if (n > 1e-12) for (const l of [0, 4, 8]) r[l + c] = (M[l + c] as number) / n;
+  }
+  return r as unknown as Matrice4;
+}
+
+function redessiner(depart: Modele, definition: Id, geste: Geste): ResultatDynamique {
+  let m = depart;
   const def = m.definitions[definition];
   const dyn = def?.dynamique;
   if (!def || !dyn) return { modele: m, erreurs: [] };
   const p = evaluerParametres(dyn, contexteFormule(m, definition));
   if (p.erreurs.length) return { modele: m, erreurs: p.erreurs };
+  if (geste.pile.length >= PROFONDEUR_MAX) return refus("profondeur", { max: String(PROFONDEUR_MAX) });
+  if (!geste.demandes && ++geste.compte.n > REDESSINS_MAX) return refus("redessins-plus", { n: String(REDESSINS_MAX), max: String(REDESSINS_MAX) });
+  const suiteGeste: Geste = { pile: [...geste.pile, definition], compte: geste.compte };
   const erreurs: ErreurDynamique[] = [];
   const occurrences: Record<Id, Occurrence> = { ...def.contenu.occurrences };
   const materiaux = Object.values(annotationsDe(m.annotations).materiaux);
@@ -549,8 +958,107 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
   const signaler = (e: ErreurDynamique): void => {
     if (!erreurs.some((x) => x.ou === e.ou && x.message === e.message)) erreurs.push(e);
   };
+  /** Erreur ou avis d'une règle : rapporté, et noté à sa ligne quand le tableau des valeurs relève le calcul. */
+  const signalerRegle = (objet: Id, attribut: AttributDynamique, e: ErreurDynamique): void => {
+    signaler(e);
+    if (!geste.releve) return;
+    const cle = `${objet}:${attribut}`;
+    const notees = geste.releve.erreurs.get(cle) ?? [];
+    if (!notees.some((x) => x.message === e.message)) geste.releve.erreurs.set(cle, [...notees, e]);
+  };
   const pilotables = objetsPilotables(m, definition);
-  const etiquetteDe = (o: Occurrence): string => o.nom ?? m.definitions[o.definition]?.nom ?? o.id;
+  const etiquetteDe = (o: Occurrence): string => {
+    const d = m.definitions[o.definition];
+    return o.nom ?? (d ? nomDynamique(d) : o.id);
+  };
+  /** Occurrences d'une définition, hors celles de `ids` : le contenu en cours de redessin compte tel qu'il devient. */
+  const utiliseeAilleurs = (d: Id, ids: ReadonlySet<Id>): boolean => {
+    const dans = (os: Readonly<Record<Id, Occurrence>>): boolean => {
+      for (const k in os) if ((os[k] as Occurrence).definition === d && !ids.has(k)) return true;
+      return false;
+    };
+    if (dans(m.racine.occurrences) || dans(occurrences)) return true;
+    for (const k in m.definitions) if (k !== definition && dans((m.definitions[k] as Definition).contenu.occurrences)) return true;
+    return false;
+  };
+  /**
+   * Longueurs demandées par les règles aux exemplaires d'un objet dynamique (0 : l'objet, puis ses copies) : chacun reçoit
+   * la définition à sa taille. Une définition employée ailleurs n'est jamais changée ; les tailles égales la partagent.
+   */
+  const recevoir = (base: Occurrence, ids: readonly Id[], voulues: readonly LongueursDynamiques[], etiquette: string): (Id | null)[] => {
+    const groupe = new Set(ids);
+    const memes = new Map<string, Id | null>();
+    const cleDe = (l: LongueursDynamiques): string => JSON.stringify(ATTRIBUTS_LONGUEUR.map((a) => (l[a] === undefined ? null : Number((l[a] as number).toFixed(7)))));
+    const tenter = (l: LongueursDynamiques, preparer: () => Id, compte: { readonly definition: Id; readonly neuf: boolean }): Id | null => {
+      if (geste.demandes) {
+        try {
+          geste.demandes.push({ ...compte, dyn: ecrireLongueurs(m, m.definitions[compte.definition]!.dynamique as ComposantDynamique, l) });
+        } catch {
+          // Longueur refusée par l'option : aucun redessin. Le relevé la dit à la règle qui la demande.
+          for (const a of ATTRIBUTS_LONGUEUR) if (geste.releve && l[a] !== undefined && parObjet.get(base.id)?.some((r) => r.attribut === a)) {
+            try {
+              ecrireLongueurs(m, m.definitions[compte.definition]!.dynamique as ComposantDynamique, { [a]: l[a] });
+            } catch (e) {
+              signalerRegle(base.id, a, depuis(etiquette, e));
+            }
+          }
+        }
+        return null;
+      }
+      const avant = m;
+      try {
+        ecrireLongueurs(m, m.definitions[base.definition]!.dynamique as ComposantDynamique, l);
+        m = { ...m, prochainId: prochain };
+        const id = preparer();
+        const r = poserLongueurs(m, id, l, suiteGeste);
+        m = r.modele;
+        prochain = m.prochainId;
+        for (const e of r.erreurs) signaler({ ...e, ou: `${etiquette} · ${e.ou}` });
+        return id;
+      } catch (e) {
+        m = avant;
+        if (e instanceof ErreurFormule && LIMITES_GESTE.has(e.cle)) throw e;
+        signaler(depuis(etiquette, e));
+        return null;
+      }
+    };
+    const neuve = (source: Id) => (): Id => {
+      const r = detacher(m, source);
+      m = r.modele;
+      return r.definition;
+    };
+    const premiere = voulues[0] as LongueursDynamiques;
+    let source = base.definition;
+    let sansReprise = geste.neuf === true;
+    if (!aLongueurs(m.definitions[source]?.dynamique, premiere)) {
+      const neuf = sansReprise || utiliseeAilleurs(source, groupe);
+      const id = tenter(premiere, neuf ? neuve(source) : () => source, { definition: source, neuf });
+      if (geste.demandes) sansReprise = neuf;
+      memes.set(cleDe(premiere), id);
+      if (id) source = id;
+    } else memes.set(cleDe(premiere), source);
+    let marque: string | null = null;
+    return ids.map((id, k) => {
+      const l = voulues[k] as LongueursDynamiques;
+      const cle = cleDe(l);
+      if (memes.has(cle)) return memes.get(cle) as Id | null;
+      const signature = (marque ??= empreinte(m.definitions[source] as Definition));
+      const ancienne = def.contenu.occurrences[id]?.definition;
+      const v = ancienne === undefined ? undefined : m.definitions[ancienne]?.dynamique?.variante;
+      const reprise = !sansReprise && ancienne !== undefined && v?.source === source && v.empreinte === signature && ![...memes.values()].includes(ancienne) && !utiliseeAilleurs(ancienne, groupe) ? ancienne : null;
+      let obtenue: Id | null;
+      if (reprise && aLongueurs(m.definitions[reprise]?.dynamique, l)) obtenue = reprise;
+      else {
+        obtenue = tenter(l, reprise ? () => reprise : neuve(source), { definition: reprise ?? source, neuf: !reprise });
+        if (obtenue) {
+          const d = m.definitions[obtenue] as Definition;
+          m = { ...m, definitions: { ...m.definitions, [obtenue]: { ...d, dynamique: { ...(d.dynamique as ComposantDynamique), variante: { source, empreinte: signature } } } } };
+        }
+      }
+      memes.set(cle, obtenue);
+      return obtenue;
+    });
+  };
 
   /** Géométrie actuelle d'un objet : translation, axes unitaires, échelles, boîte naturelle de sa définition. */
   const geometrie = (o: Occurrence) => {
@@ -582,6 +1090,13 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
     }
   };
 
+  /** Objet étiré par un ancien dessin sur un axe sans règle, alors que son composant sait recevoir cette longueur. */
+  const etiree = (o: Occurrence, a: AttributLongueur, axe: number): boolean => {
+    const g = geometrie(o);
+    const v = longueurRecue(m.definitions[o.definition]?.dynamique, a);
+    return v !== undefined && !proche(g.ech[axe] as number, 1) && !proche((g.ech[axe] as number) * (g.naturel[axe] as number), v);
+  };
+
   // Valeurs des règles pour l'objet d'origine (Copy = 0), calculées une fois : une référence les relit.
   const memo = new Map<string, { v: ValeurDynamique | undefined }>();
   const enCours = new Set<string>();
@@ -596,12 +1111,17 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
     try {
       v = evaluerSaisie(r.formule, { valeur: (nom) => (nom.toLowerCase() === "copy" ? copy : p.env.valeur(nom)), ...(p.env.option ? { option: p.env.option } : {}), ...(p.env.projet ? { projet: p.env.projet } : {}), reference });
     } catch (e) {
-      signaler(depuis(`${etiquetteDe(base)}.${attribut}`, e));
+      signalerRegle(objet, attribut, depuis(`${etiquetteDe(base)}.${attribut}`, e));
       v = undefined;
     } finally {
       if (copy === 0) enCours.delete(cle);
     }
     if (copy === 0) memo.set(cle, { v });
+    if (geste.releve) {
+      const lues = geste.releve.valeurs.get(cle) ?? [];
+      lues[copy] = v;
+      geste.releve.valeurs.set(cle, lues);
+    }
     return v;
   };
   function reference(nom: string, attribut: string): ValeurDynamique {
@@ -631,7 +1151,7 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
       try {
         return nombre(v, attribut);
       } catch (e) {
-        signaler(depuis(`${etiquette}.${attribut}`, e));
+        signalerRegle(objet, attribut, depuis(`${etiquette}.${attribut}`, e));
         return undefined;
       }
     };
@@ -642,7 +1162,7 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
     if (regles.some((r) => r.attribut === "Copies")) {
       if (demande === undefined) n = existantes.length;
       else if (!Number.isInteger(demande) || demande < 0 || demande > COPIES_MAX) {
-        erreurs.push(erreur(`${etiquette}.Copies`, "copies", { max: String(COPIES_MAX), recu: String(demande) }));
+        signalerRegle(objet, "Copies", erreur(`${etiquette}.Copies`, "copies", { max: String(COPIES_MAX), recu: String(demande) }));
         n = existantes.length;
       } else n = demande;
       const ids = existantes.slice(0, n);
@@ -650,7 +1170,28 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
       while (ids.length < n) ids.push(`o${prochain++}`);
       if (ids.length) copies[objet] = ids;
     }
-    const { M, ech, unites, naturel } = geometrie(base);
+    const exemplaires = [objet, ...(copies[objet] ?? [])];
+    const { M, ech, unites, naturel: naturelInitial } = geometrie(base);
+    // (DC-0) Un composant dynamique qui reçoit la longueur est recalculé ; sinon il est étiré, et c'est dit.
+    const enfant = m.definitions[base.definition]?.dynamique;
+    const recus = ATTRIBUTS_LONGUEUR.filter((a, axe) => parametreLongueur(enfant, a) && (regles.some((r) => r.attribut === a) || etiree(base, a, axe)));
+    let definitions: (Id | null)[] | null = null;
+    let reprises: readonly AttributLongueur[] = [];
+    const boiteAvant = recus.length ? boiteDefinition(m, base.definition) : null;
+    if (recus.length) {
+      const voulues = exemplaires.map((_, k): LongueursDynamiques => {
+        const l: LongueursDynamiques = {};
+        for (const a of recus) {
+          const axe = ATTRIBUTS_LONGUEUR.indexOf(a);
+          const v = regles.some((r) => r.attribut === a) ? num(a, k) : (longueurRecue(enfant, a) as number) * (ech[axe] as number);
+          if (v !== undefined) l[a] = v;
+        }
+        return l;
+      });
+      reprises = recus.filter((a) => !regles.some((r) => r.attribut === a));
+      definitions = recevoir(base, exemplaires, voulues, etiquette);
+      if (reprises.length && definitions[0]) signaler(erreur(etiquette, "taille-reprise", { valeur: reprises.map((a) => enLongueur(m, (voulues[0] as LongueursDynamiques)[a] as number)).join(" × ") }));
+    }
     const tourne = regles.some((r) => r.attribut === "RotX" || r.attribut === "RotY" || r.attribut === "RotZ");
     for (let k = 0; k <= n; k++) {
       const id = k === 0 ? objet : ((copies[objet] as readonly Id[])[k - 1] as Id);
@@ -662,19 +1203,26 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
         const [rx, ry, rz] = voulus.map((v, i) => v ?? (actuels[i] as number));
         axes = axesRotation(rx as number, ry as number, rz as number);
       }
-      const echelles = (["LenX", "LenY", "LenZ"] as const).map((a, axe) => {
+      const propre = definitions?.[k] ?? null;
+      const naturel = propre && propre !== base.definition ? geometrie({ ...base, definition: propre }).naturel : naturelInitial;
+      const echelles = ATTRIBUTS_LONGUEUR.map((a, axe) => {
         const voulu = num(a, k);
+        if (recus.includes(a)) return propre && (voulu !== undefined || !regles.some((r) => r.attribut === a)) ? 1 : (ech[axe] as number);
         if (voulu === undefined) return ech[axe] as number;
         const nat = naturel[axe] as number;
         if (voulu <= 0 || nat <= 1e-9) {
-          signaler(voulu <= 0 ? erreur(`${etiquette}.${a}`, "longueur", { attribut: a, recu: String(voulu) }) : erreur(`${etiquette}.${a}`, "epaisseur", { attribut: a }));
+          signalerRegle(objet, a, voulu <= 0 ? erreur(`${etiquette}.${a}`, "longueur", { attribut: a, recu: String(voulu) }) : erreur(`${etiquette}.${a}`, "epaisseur", { attribut: a }));
           return ech[axe] as number;
         }
+        if (enfant && !proche(voulu, nat)) signalerRegle(objet, a, erreur(`${etiquette}.${a}`, "etire", { attribut: a }));
         return voulu / nat;
       }) as [number, number, number];
-      const t = { x: num("X", k) ?? (M[3] as number), y: num("Y", k) ?? (M[7] as number), z: num("Z", k) ?? (M[11] as number) };
+      // Une taille reprise garde en place le début de la boîte affichée, sauf là où une règle donne la position.
+      const boiteApres = propre && reprises.length ? boiteDefinition(m, propre) : null;
+      const d = boiteAvant && boiteApres ? decalageAncrage(M, matrice(axes, echelles, { x: 0, y: 0, z: 0 }), reprises, boiteAvant, boiteApres) : { x: 0, y: 0, z: 0 };
+      const t = { x: num("X", k) ?? (M[3] as number) + d.x, y: num("Y", k) ?? (M[7] as number) + d.y, z: num("Z", k) ?? (M[11] as number) + d.z };
       const { masquee: _m, materiau: _mat, ...reste } = k === 0 ? base : { ...base, id };
-      let suite: Occurrence = { ...reste, id, transformation: matrice(axes, echelles, t) };
+      let suite: Occurrence = { ...reste, id, ...(propre ? { definition: propre } : {}), transformation: matrice(axes, echelles, t) };
       const cache = calcul("Hidden", k);
       if (cache === undefined ? base.masquee : vrai(cache)) suite = { ...suite, masquee: true };
       const matiere = calcul("Material", k);
@@ -686,17 +1234,81 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
         else {
           // Matière inconnue : l'erreur est rapportée et la matière déjà posée reste (une règle en erreur est sans effet).
           if (base.materiau !== undefined) suite = { ...suite, materiau: base.materiau };
-          signaler(erreur(`${etiquette}.Material`, "matiere", { nom: texte(matiere) }));
+          signalerRegle(objet, "Material", erreur(`${etiquette}.Material`, "matiere", { nom: texte(matiere) }));
         }
       }
       occurrences[id] = suite;
     }
   }
+  if (geste.demandes) return { modele: depart, erreurs };
   const { copies: _c, ...sansCopies } = dyn;
   const suivant: ComposantDynamique = Object.keys(copies).length ? { ...sansCopies, copies } : sansCopies;
   const contenu: Contexte = { ...def.contenu, occurrences };
-  const modele: Modele = { ...m, prochainId: prochain, definitions: { ...m.definitions, [definition]: { ...def, contenu, dynamique: suivant } } };
+  let modele: Modele = { ...m, prochainId: prochain, definitions: { ...m.definitions, [definition]: { ...def, contenu, dynamique: suivant } } };
+  // Définitions que ce redessin a remplacées et que plus rien n'emploie : retirées avec leurs propres variantes.
+  if (m !== depart || Object.keys(anciennes).length) modele = retirerInemployees(modele, new Set(Object.values(def.contenu.occurrences).map((o) => o.definition)));
   return { modele, erreurs };
+}
+
+function retirerInemployees(m: Modele, candidates: ReadonlySet<Id>): Modele {
+  let modele = m;
+  let suite = [...candidates].filter((id) => m.definitions[id]?.dynamique);
+  while (suite.length) {
+    const employees = new Set([modele.racine, ...Object.values(modele.definitions).map((d) => d.contenu)].flatMap((c) => Object.values(c.occurrences).map((o) => o.definition)));
+    const mortes = suite.filter((id) => modele.definitions[id] && !employees.has(id));
+    if (mortes.length === 0) break;
+    suite = [...new Set(mortes.flatMap((id) => Object.values((modele.definitions[id] as Definition).contenu.occurrences).map((o) => o.definition)))];
+    modele = { ...modele, definitions: Object.fromEntries(Object.entries(modele.definitions).filter(([id]) => !mortes.includes(id))) };
+  }
+  return modele;
+}
+
+/** (DC-2) Lecture d'une valeur par une règle « Hidden » : vrai, le contenu est caché. */
+export const estVraiDynamique = (v: ValeurDynamique): boolean => vrai(v);
+/** (DC-2) Une ligne du tableau des valeurs : un paramètre, ou une règle d'un objet contenu. */
+export interface LigneTableauDynamique {
+  /** Objet réglé et son attribut ; `null` : un paramètre du composant. */
+  readonly objet: Id | null;
+  readonly attribut: AttributDynamique | null;
+  /** Nom du paramètre, ou nom de l'objet. */
+  readonly nom: string;
+  readonly saisie: string;
+  /** Une valeur par exemplaire (l'objet, puis ses copies) ; un exemplaire sans résultat n'y est pas. Vide : non évalué. */
+  readonly resultats: readonly ValeurDynamique[];
+  /** Erreurs et avis (`estAvisDynamique`) de cette ligne. */
+  readonly erreurs: readonly ErreurDynamique[];
+}
+/**
+ * (DC-2) Paramètres puis règles d'un composant, avec la valeur que le redessin leur calcule. Lecture seule : le calcul est
+ * celui du redessin, à blanc, et rien n'est modifié.
+ */
+export function tableauDynamique(m: Modele, definition: Id): readonly LigneTableauDynamique[] {
+  const def = m.definitions[definition];
+  const dyn = def?.dynamique;
+  if (!def || !dyn) return [];
+  const p = evaluerParametres(dyn, contexteFormule(m, definition));
+  const releve: ReleveRegles = { valeurs: new Map(), erreurs: new Map() };
+  redessiner(m, definition, { ...gesteNeuf(), demandes: [], releve });
+  const nomObjet = (id: Id): string => {
+    const o = def.contenu.occurrences[id];
+    const d = o && m.definitions[o.definition];
+    return o?.nom ?? (d ? nomDynamique(d) : id);
+  };
+  return [
+    ...dyn.parametres.map((q): LigneTableauDynamique => ({
+      objet: null, attribut: null, nom: q.nom, saisie: q.valeur,
+      resultats: p.valeurs[q.nom] === undefined ? [] : [p.valeurs[q.nom] as ValeurDynamique],
+      erreurs: p.erreurs.filter((e) => e.ou === q.nom),
+    })),
+    ...dyn.regles.map((r): LigneTableauDynamique => {
+      const cle = `${r.objet}:${r.attribut}`;
+      return {
+        objet: r.objet, attribut: r.attribut, nom: nomObjet(r.objet), saisie: r.formule,
+        resultats: (releve.valeurs.get(cle) ?? []).filter((v) => v !== undefined),
+        erreurs: def.contenu.occurrences[r.objet] ? (releve.erreurs.get(cle) ?? []) : [erreur(r.objet, "objet")],
+      };
+    }),
+  ];
 }
 
 /** Pose (ou retire, `null`) la description dynamique d'un composant, puis le redessine. */
@@ -710,8 +1322,7 @@ export function definirDynamique(m: Modele, definition: Id, dyn: ComposantDynami
   // Ce que la relecture refuserait n'est jamais enregistré : la Planche resterait illisible à la réouverture.
   if (!estComposantDynamique(dyn)) return { modele: m, erreurs: [erreur(def.nom, "limites")] };
   const copies = def.dynamique?.copies;
-  const pose = { ...m, definitions: { ...m.definitions, [definition]: { ...def, dynamique: copies && !dyn.copies ? { ...dyn, copies } : dyn } } };
-  const r=redessinerDynamique(pose, definition);
+  const r=poserEtRedessiner(m, definition, copies && !dyn.copies ? { ...dyn, copies } : dyn);
   return r.erreurs.some(e=>e.cle==="option-hors-plage")?{modele:m,erreurs:r.erreurs}:r;
 }
 
@@ -726,6 +1337,43 @@ export function definirParametre(m: Modele, definition: Id, nom: string, valeur:
     if(essai.erreurs.length)return {modele:m,erreurs:essai.erreurs};
   }
   return definirDynamique(m, definition, prochain);
+}
+
+/**
+ * (DC-1) Applique un changement à une seule copie : elle est d'abord séparée des autres. Un changement refusé ne sépare
+ * rien. Pur, donc un seul pas d'annulation pour les deux.
+ */
+function pourUneCopie(m: Modele, chemin: readonly Id[], changer: (m: Modele, definition: Id) => ResultatDynamique): ResultatDynamique {
+  const modele = separerCopie(m, chemin);
+  const definition = occurrenceDuChemin(modele, chemin)?.definition;
+  if (!definition) return { modele: m, erreurs: [erreur(chemin.join("/"), "composant")] };
+  const r = changer(modele, definition);
+  return r.modele === modele ? { modele: m, erreurs: r.erreurs } : r;
+}
+function occurrenceDuChemin(m: Modele, chemin: readonly Id[]): Occurrence | null {
+  let c: Contexte | undefined = m.racine;
+  let o: Occurrence | undefined;
+  for (const id of chemin) {
+    o = c?.occurrences[id];
+    c = o ? m.definitions[o.definition]?.contenu : undefined;
+  }
+  return o ?? null;
+}
+/** (DC-1) Change une option sur la seule copie désignée par son chemin. */
+export const definirParametreCopie = (m: Modele, chemin: readonly Id[], nom: string, valeur: string): ResultatDynamique =>
+  pourUneCopie(m, chemin, (x, d) => definirParametre(x, d, nom, valeur));
+/** (DC-1) Clic sur la seule copie désignée par son chemin. */
+export const cliquerCopie = (m: Modele, chemin: readonly Id[]): ResultatDynamique => pourUneCopie(m, chemin, cliquerDynamique);
+/**
+ * (DC-1) Copies qui changent : toutes, ou avec « Celle-ci seulement ». Une copie placée dans un composant répété change dans
+ * chacune des copies de celui-ci, dont le nom est alors donné.
+ */
+export function porteeCopies(m: Modele, chemin: readonly Id[]): { readonly toutes: number; readonly seule: number; readonly dans: string | null } {
+  const o = occurrenceDuChemin(m, chemin);
+  const porteurs = chemin.slice(0, -1).map((_, k) => m.definitions[occurrenceDuChemin(m, chemin.slice(0, k + 1))?.definition ?? ""]).filter((d): d is Definition => d?.genre === "composant");
+  const porteur = porteurs.at(-1);
+  const seule = porteur ? nombreInstances(m, porteur.id) : 1;
+  return { toutes: o ? nombreInstances(m, o.definition) : 0, seule, dans: seule > 1 && porteur ? porteur.nom : null };
 }
 
 /**
@@ -786,21 +1434,24 @@ export function lecteursDuProjet(m: Modele, noms: readonly string[]): Id[] {
  * (F18, lot 1, décision de Roch du 29.11.2026) Un paramètre du projet a changé : les composants dynamiques qui le lisent
  * sont redessinés aussitôt, dans le même pas ; ceux qui restent en erreur sont rapportés, jamais devinés.
  */
-export function redessinerLecteursDuProjet(m: Modele, noms: readonly string[]): { readonly modele: Modele; readonly redessines: readonly Id[]; readonly enErreur: readonly Id[]; readonly erreurs: readonly ErreurDynamique[] } {
+export function redessinerLecteursDuProjet(m: Modele, noms: readonly string[]): { readonly modele: Modele; readonly redessines: readonly Id[]; readonly enErreur: readonly Id[]; readonly erreurs: readonly ErreurDynamique[]; readonly avis: readonly ErreurDynamique[] } {
   let modele = m;
   const redessines: Id[] = [];
   const enErreur: Id[] = [];
   const erreurs: ErreurDynamique[] = [];
+  const avis: ErreurDynamique[] = [];
   for (const d of lecteursDuProjet(m, noms)) {
     const r = redessinerDynamique(modele, d);
     modele = r.modele;
     redessines.push(d);
-    if (r.erreurs.length) {
+    const fautes = r.erreurs.filter((e) => !estAvisDynamique(e));
+    avis.push(...r.erreurs.filter(estAvisDynamique));
+    if (fautes.length) {
       enErreur.push(d);
-      erreurs.push(...r.erreurs);
+      erreurs.push(...fautes);
     }
   }
-  return { modele, redessines, enErreur, erreurs };
+  return { modele, redessines, enErreur, erreurs, avis };
 }
 
 // ————————————————————————————————————————————————————————————————————————————————— Au clic (outil Interagir)
@@ -845,6 +1496,12 @@ export function lireSurClic(source: string): { readonly action: "SET" | "ALTER";
 
 const memeValeur = (a: ValeurDynamique, b: ValeurDynamique): boolean => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-9 : texte(a) === texte(b));
 
+/** Saisie que laisse un clic : le choix de la liste qui a cette valeur, une longueur avec son unité, sinon la valeur. */
+function saisieDuClic(p: ParametreDynamique, v: ValeurDynamique): string {
+  const choix = p.option?.choix?.find((c) => !c.valeur.trim().startsWith("=") && memeValeur(evaluerSaisie(c.valeur, { valeur: () => undefined }), v));
+  return choix?.valeur ?? (typeof v === "number" && LONGUEUR_SAISIE.test(p.valeur.trim()) ? `${texte(v)} m` : texte(v));
+}
+
 /**
  * Clic de l'outil Interagir sur un composant dynamique : chaque action fait passer son paramètre à la valeur qui suit
  * la valeur actuelle dans sa liste (la première si l'actuelle n'y est pas ; une seule valeur = la poser), puis le
@@ -868,7 +1525,7 @@ export function cliquerDynamique(m: Modele, definition: Id): ResultatDynamique {
       const valeurs = a.valeurs.map((v) => evaluerFormule(v, p.env));
       const rang = actuelle === undefined ? -1 : valeurs.findIndex((v) => memeValeur(v, actuelle));
       const v = valeurs[(rang + 1) % valeurs.length] as ValeurDynamique;
-      suite = { ...suite, parametres: suite.parametres.map((x, k) => (k === i ? { ...x, valeur: texte(v) } : x)) };
+      suite = { ...suite, parametres: suite.parametres.map((x, k) => (k === i ? { ...x, valeur: saisieDuClic(x, v) } : x)) };
     }
   } catch (e) {
     return { modele: m, erreurs: [depuis(`${def.nom}.surClic`, e)] };
@@ -884,6 +1541,11 @@ export function cliquerDynamique(m: Modele, definition: Id): ResultatDynamique {
  * porte une action au clic, sinon `null`.
  */
 export function definitionInteractive(m: Modele, chemin: readonly Id[]): Id | null {
+  const o = occurrenceDuChemin(m, cheminInteractif(m, chemin) ?? []);
+  return o?.definition ?? null;
+}
+/** (DC-1) Chemin de la copie qui répond au clic, sinon `null`. */
+export function cheminInteractif(m: Modele, chemin: readonly Id[]): readonly Id[] | null {
   const defs: Id[] = [];
   let c: Contexte = m.racine;
   for (const id of chemin) {
@@ -893,7 +1555,7 @@ export function definitionInteractive(m: Modele, chemin: readonly Id[]): Id | nu
     defs.push(d.id);
     c = d.contenu;
   }
-  for (let k = defs.length - 1; k >= 0; k--) if (m.definitions[defs[k] as Id]?.dynamique?.surClic?.trim()) return defs[k] as Id;
+  for (let k = defs.length - 1; k >= 0; k--) if (m.definitions[defs[k] as Id]?.dynamique?.surClic?.trim()) return chemin.slice(0, k + 1);
   return null;
 }
 
@@ -922,6 +1584,9 @@ export function estComposantDynamique(v: unknown): v is ComposantDynamique {
   }
   for (const r of v["regles"]) if (!objet(r) || !court(r["objet"], 64) || !(ATTRIBUTS_DYNAMIQUES as readonly unknown[]).includes(r["attribut"]) || !court(r["formule"])) return false;
   if (v["surClic"] !== undefined && !court(v["surClic"])) return false;
+  const n = v["nomme"], va = v["variante"];
+  if (n !== undefined && !(objet(n) && court(n["origine"], 4000) && court(n["suffixe"], 200))) return false;
+  if (va !== undefined && !(objet(va) && court(va["source"], 64) && court(va["empreinte"], 64))) return false;
   const c = v["copies"];
   return c === undefined || (objet(c) && Object.values(c).every((l) => Array.isArray(l) && l.length <= COPIES_MAX && l.every((id) => court(id, 64))));
 }

@@ -17,9 +17,24 @@ describe("Étude solaire 05",()=>{
     expect(instantsCivils("2024-02-29T12:00","bad/zone")).toEqual([]);
     expect(instantsCivils("2024-02-29T12:00","Asia/Kathmandu")).toEqual([Date.parse("2024-02-29T06:15Z")]);
   });
+  it("refuse les fuseaux ambigus et les décalages signés",()=>{
+    for(const z of ["CST","IST","EST","CST6CDT","+05:30","-05:00","UTC+1","GMT+1","Etc/GMT+5"])
+      expect(instantsCivils("2024-02-29T12:00",z),z).toEqual([]);
+    expect(instantsCivils("2024-02-29T12:00","UTC")).toEqual([Date.parse("2024-02-29T12:00Z")]);
+  });
+  it("à un pôle, garde la hauteur et ne donne ni azimut, ni visibilité, ni durée",()=>{
+    for(const latitude of [90,-90]){
+      const r=courseSite({latitude,longitude:0},debut,debut+minute,1,masque(false));
+      expect(r.position.azimut).toBeNull();
+      expect(Math.abs(r.position.hauteur)).toBeCloseTo(9.6,0);
+      expect(r.points.every(p=>p.azimut===null&&p.visible===null)).toBe(true);
+      expect(r.minutesExposees).toBeNull();
+    }
+    expect(courseSite({latitude:89.9,longitude:0},debut,debut+minute,1).position.azimut).not.toBeNull();
+  });
   it("retrouve le cas SPA et conserve l’azimut vrai en tournant le modèle",()=>{
     const r=courseSite(site,debut,debut+minute,1);
-    expect(Math.abs(r.position.azimut-194.34024)).toBeLessThan(.05);
+    expect(Math.abs(r.position.azimut!-194.34024)).toBeLessThan(.05);
     expect(Math.abs(90-r.position.hauteur-50.11162-.013)).toBeLessThan(.05);
     const tourne=courseSite({...site,nord:90},debut,debut+minute,1);
     expect(tourne.position.azimut).toBe(r.position.azimut);

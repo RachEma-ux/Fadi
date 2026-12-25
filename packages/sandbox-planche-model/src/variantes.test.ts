@@ -5,8 +5,9 @@
 import { describe, expect, it } from "vitest";
 import { modifierDalle, poserDalle } from "./dalles.js";
 import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
-import { effacerEntites, modeleVide, type Modele } from "./geometrie-libre.js";
+import { effacerEntites, modeleVide, remplacerFaces, type Modele } from "./geometrie-libre.js";
 import { geometrieVisible } from "./inference.js";
+import { creerLocal, numeroSuivant } from "./locaux.js";
 import { poserMurs } from "./murs.js";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, estVariante, modeleDeVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele } from "./variantes.js";
 import { etendreSelection, scene } from "./outils/selection.js";
@@ -168,5 +169,58 @@ describe("variantes", () => {
     const doc = (variantes: Record<string, unknown>) => JSON.parse(JSON.stringify({ ...a.modele, annotations: { ...a.modele.annotations, variantes } }));
     expect(lireModelePlanche(doc({ ...a.modele.annotations!.variantes! }))).not.toBeNull();
     expect(lireModelePlanche(doc({ ...a.modele.annotations!.variantes!, v99: { id: "v99", nom: "Z", propres: [], masques: [], active: true } }))).toBeNull();
+  });
+});
+
+describe("locaux des variantes", () => {
+  /** Un local rectangulaire posé dans la vue courante. */
+  const local = (m: Modele, x: number, y: number, l: number, p: number): Modele => operer(m, (n) => {
+    const c = rect(x, y, l, p);
+    const r = remplacerFaces(n, [], [{ boucles: [c], normale: v3(0, 0, 1) }], []).modele;
+    return ok(creerLocal(r, Object.keys(r.racine.faces).find((f) => !n.racine.faces[f])!, { numero: numeroSuivant(r), nom: "Pièce", hauteur: 2.6 })).modele;
+  });
+  const vers = (m: Modele, id: string | null) => ok(activerVariante(m, id)).modele;
+  const totaux = (m: Modele) => Object.fromEntries(comparerVariantes(m).map((c) => [c.nom, [c.locaux, Math.round(c.surfaceLocaux * 100) / 100]]));
+  /** A et B créées depuis une base vide, avec leurs locaux. */
+  const deux = (dansA: readonly number[], dansB: readonly number[]) => {
+    const a = ok(creerVariante(modeleVide(), "A"));
+    const b = ok(creerVariante(vers(local(a.modele, dansA[0]!, dansA[1]!, dansA[2]!, dansA[3]!), null), "B"));
+    return { m: local(b.modele, dansB[0]!, dansB[1]!, dansB[2]!, dansB[3]!), a: a.id, b: b.id };
+  };
+
+  it("retenir A : un local de B à la même place, ou qui le recouvre en partie, n'est pas compté en double", () => {
+    for (const [dansB, attendu] of [[[0, 0, 4, 3], [1, 12]], [[2, 1, 4, 3], [1, 12]], [[1, 1, 1, 1], [1, 1]], [[-1, -1, 6, 6], [1, 36]]] as const) {
+      const { m, a } = deux([0, 0, 4, 3], dansB);
+      expect(totaux(ok(retenirVariante(m, a)).modele)).toEqual({ "": [1, 12], B: attendu });
+    }
+  });
+
+  it("retenir A : un local de B voisin, mur mitoyen ou coin commun, garde les deux", () => {
+    for (const dansB of [[4, 0, 2, 3], [4, 1, 2, 5], [4, 3, 2, 2]]) {
+      const { m, a } = deux([0, 0, 4, 3], dansB);
+      expect(totaux(ok(retenirVariante(m, a)).modele)["B"]).toEqual([2, 12 + dansB[2]! * dansB[3]!]);
+    }
+  });
+
+  it("le sol copié garde sa matière, sa balise et son masquage", () => {
+    const { m, a } = deux([0, 0, 4, 3], [10, 0, 2, 2]);
+    const enA = vers(m, a), sol = variantesDuModele(enA).find((v) => v.id === a)!.propres[0]!;
+    const habille = { ...enA, racine: { ...enA.racine, faces: { ...enA.racine.faces, [sol]: { ...enA.racine.faces[sol]!, materiauRecto: "mat1", materiauVerso: "mat2", balise: "b1", masquee: true } } } };
+    const c = ok(creerVariante(habille, "C")), copie = varianteActive(c.modele)!.propres[0]!;
+    expect(copie).not.toBe(sol);
+    expect(c.modele.racine.faces[copie]).toMatchObject({ materiauRecto: "mat1", materiauVerso: "mat2", balise: "b1", masquee: true });
+  });
+
+  it("une variante créée depuis A reprend ses locaux, sur leurs propres sols ; chacune se supprime sans toucher l'autre", () => {
+    const { m, a } = deux([0, 0, 4, 3], [10, 0, 2, 2]);
+    const c = ok(creerVariante(vers(m, a), "C"));
+    expect(totaux(c.modele)).toEqual({ "": [0, 0], A: [1, 12], B: [1, 4], C: [1, 12] });
+    const locaux = Object.values(c.modele.annotations!.locaux!);
+    expect(new Set(locaux.map((l) => l.numero)).size).toBe(3);
+    expect(locaux.every((l) => l.hauteur === 2.6 && l.nom === "Pièce")).toBe(true);
+    expect(totaux(ok(supprimerVariante(c.modele, a)).modele)).toEqual({ "": [0, 0], B: [1, 4], C: [1, 12] });
+    expect(totaux(ok(supprimerVariante(c.modele, c.id)).modele)).toEqual({ "": [0, 0], A: [1, 12], B: [1, 4] });
+    expect(totaux(ok(retenirVariante(c.modele, c.id)).modele)).toEqual({ "": [1, 12], A: [1, 12], B: [2, 16] });
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(c.modele)))).not.toBeNull();
   });
 });

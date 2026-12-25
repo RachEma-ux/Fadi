@@ -31,8 +31,9 @@ import { aireFaceMonde } from "./metres.js";
 import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
 import { type ObjetEtiquete, objetsDeLaScene } from "./etiquettes-objets.js";
-import { type NaturePlanVol, planDeVolDe, plagesDuPlan } from "./plan-de-vol.js";
+import { type NaturePlanVol, planDeVolPresente, plagesDuPlan } from "./plan-de-vol.js";
 import { avancerFacesPeintes, ecarterObjetsSitues, coupesDesEtages, fermerLesBords, locauxDesCalques, retirerSurfacesEnDouble } from "./scene-surfaces.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
 
 export const FORMAT_SCENE_PRESENTATION = "fadi-scene-presentation/1";
@@ -266,7 +267,8 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json, tableaux: readonly Ta
   const enfants = ((racine["children"] as number[] | undefined) ?? []).slice();
   const cameras: Json[] = [];
   const plans: PlanScene[] = [];
-  const p = planDeVolDe(m);
+  const p = planDeVolPresente(m);
+  m = modeleCompte(m);
   if (p) {
     const plages = plagesDuPlan(p);
     const niveaux = niveauxTries(m).filter((n) => p.plans.some((x) => x.nature === "niveau" && x.ref === n.id));

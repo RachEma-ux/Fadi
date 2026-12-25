@@ -73,6 +73,9 @@ export interface ChampsCote extends StyleTexte {
 /** Direction mesurée d'une cote linéaire : vraie longueur, composante horizontale, dénivelé, ou selon un axe du repère. */
 export type DirectionCote = "alignee" | "horizontale" | "verticale" | "axe-x" | "axe-y" | "axe-z";
 
+/** (PL1-192) Rayon (« R 1,20 ») ou diamètre (« ⌀ 2,40 ») d'une courbe. */
+export type MesureCourbe = "rayon" | "diametre";
+
 /** Plage gardée d'une cote (saisie par l'utilisateur, jamais fournie par la Planche) : bornes en mètres, au moins une. */
 export interface PlageCote {
   readonly min?: number;
@@ -94,7 +97,7 @@ export type Cote =
       /** (Cas 2, lot 1) Plage gardée : une opération qui sort la cote de sa plage est signalée, jamais corrigée. */
       readonly plage?: PlageCote;
     })
-  /** Cote de diamètre d'une courbe fermée (cercle, polygone). */
+  /** Cote de diamètre ou de rayon d'une courbe (cercle, polygone, arc). */
   | (ChampsCote & {
       readonly id: Id;
       readonly genre: "diametre";
@@ -103,6 +106,11 @@ export type Cote =
       readonly rayon: number;
       readonly normale: Vec3;
       readonly position: Vec3;
+      /**
+       * (PL1-192) Grandeur affichée. Présente, la cote suit sa courbe et se mesure sur elle ; absente (cote posée avant
+       * PL1-192), elle garde le diamètre enregistré.
+       */
+      readonly mesure?: MesureCourbe;
     })
   /** (Cas 2, lot 1) Cote de niveau : altitude d'un point rapportée au ±0,00 du projet (z = 0) ou à l'altitude NGF déclarée. */
   | (ChampsCote & {
