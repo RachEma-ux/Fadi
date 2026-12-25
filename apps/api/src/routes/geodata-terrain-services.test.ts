@@ -23,6 +23,8 @@ import { deciderRevue, traiterVersion } from "../lib/geodata/terrain/traitement.
 import { invaliderCaches, publierVersion } from "../lib/geodata/terrain/services.js";
 import { reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { ecrireFixture, ficheSynthetique, type OptionsFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
+import { analysesDeLaZone } from "../lib/geodata/producteurs/index.js";
+import { topographie } from "../lib/geodata/producteurs/relief.js";
 import { archiverCatalogue } from "../lib/geodata/catalogue-reference.js";
 import { newId } from "../lib/ids.js";
 import { inscrire } from "../test-helpers/inscription.js";
@@ -688,6 +690,67 @@ describe("services numériques du terrain (TER-04)", () => {
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE terrain_version_id = $1", [v1])).rows[0].n).toBeGreaterThan(0);
     expect((await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.retrait' AND ressource = $1", [v1])).rows).toEqual([{ motif: "Droits retirés par le producteur" }]);
   });
+
+  it("fiches du catalogue : une petite zone entièrement dans un relief à grand pas est couverte à 100 %, une zone à cheval en partie", async () => {
+    await jeu("test-grand-pas", { largeur: 40, hauteur: 30, pas: 3, valeur: (c) => 500 + c },
+      { fiche: { synthetique: false, demonstration: false, etiquette: null, precisionDeclaree: { texte: "0,1 m", verticaleM: 0.1, source: "Essai du relief" } } });
+    const { rows: [e] } = await pool.query<{ x: number; y: number }>(`SELECT ST_XMin(g) AS x, ST_YMin(g) AS y FROM (SELECT ST_Transform(geom, 2056) AS g FROM geodata_terrain_couvertures) t`);
+    const part = async (decalage: number) => {
+      const x = e!.x + 30 + decalage, y = e!.y + 30;
+      const coins = await Promise.all(([[x, y], [x + 5, y], [x + 5, y + 5], [x, y + 5]] as const).map(([a, b]) => lonLat(a, b)));
+      const anneaux = [[...coins, coins[0]!]], zone = { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
+      const [t] = await analysesDeLaZone({ ex: pool, stockage, zone }, [topographie]);
+      return t!.rubriques.find((r) => r.id === "part-couverte")?.valeur;
+    };
+    expect(await part(0)).toBe(100);
+    expect(await part(-32.5)).toBeCloseTo(50, 0);
+  });
+
+  it("fiches du catalogue : relief, courbes et pentes de la zone exacte ; un jeu étiqueté ou un droit absent les ferme", async () => {
+    await archiverCatalogue(pool, readFileSync(new URL("../../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url)));
+    const u = await compte("catalogue@example.test"), autre = await compte("autre@example.test");
+    // Plan incliné de 0,5 m par mètre : pente connue, 26,565 degrés. Zone de 8 m par 8 m, dans la couverture.
+    const plan: OptionsFixture = { largeur: 80, hauteur: 60, pas: 0.25, valeur: (c) => 500 + 0.125 * c };
+    const coins = await Promise.all(([[2662505, 1210488], [2662513, 1210488], [2662513, 1210496], [2662505, 1210496]] as const).map(([x, y]) => lonLat(x, y)));
+    const espace = (await u.get("/geodata/api/espace")).body.id as string;
+    await pool.query(`INSERT INTO geodata_zones (id, espace_id, nature, nom, provenance, geom)
+      VALUES ('zon_fiches', $1, 'zone', 'Zone', 'dessin', ST_SetSRID(ST_GeomFromGeoJSON($2), 4326))`, [espace, JSON.stringify({ type: "Polygon", coordinates: [[...coins, coins[0]]] })]);
+    const fiches = async (client = u, revision = 1) => {
+      const r = await client.post("/geodata/api/catalogue-thematique").send({ definition: null, selection: { zoneId: "zon_fiches", revision, carte: null } });
+      expect(r.status).toBe(200);
+      const familles = r.body.familles as { famille: string; disponible: boolean; motif?: string; analyse?: { rubriques: { id: string; valeur: number | string | null; sources: { version: string }[] }[] } }[];
+      return Object.fromEntries(["topographie", "courbes de niveau", "pentes"].map((nom) => [nom, familles.find((f) => f.famille === nom)!]));
+    };
+    const fermees = async (motif: string, ...a: Parameters<typeof fiches>) => {
+      for (const f of Object.values(await fiches(...a))) expect(f).toMatchObject({ disponible: false, motif });
+    };
+    const AUCUN = "Aucun relief publié et autorisé ne couvre cette zone.";
+    await jeu("test-etiquete", plan);
+    await fermees(AUCUN);
+    const reel = { synthetique: false, demonstration: false, etiquette: null };
+    await jeu("test-sans-calcul", plan, { fiche: { ...reel, droits: lireDroits({ consultation: "autorise" }) } });
+    await fermees(AUCUN);
+    const id = await jeu("test-reel", plan, { fiche: { ...reel, precisionDeclaree: { texte: "0,1 m", verticaleM: 0.1, source: "Essai du relief" } } });
+    const lues = await fiches();
+    const valeur = (nom: string, r: string) => lues[nom]!.analyse!.rubriques.find((x) => x.id === r)!.valeur as number;
+    expect(Object.values(lues).every((f) => f.disponible)).toBe(true);
+    expect(lues["topographie"]!.analyse!.rubriques.every((r) => r.sources.length === 1 && r.sources[0]!.version === id)).toBe(true);
+    expect(valeur("topographie", "altitude-minimale")).toBeCloseTo(502.5, 1);
+    expect(valeur("topographie", "altitude-maximale")).toBeCloseTo(506.4, 1);
+    expect(valeur("topographie", "part-couverte")).toBe(100);
+    expect(valeur("pentes", "pente-moyenne")).toBeCloseTo(26.565, 2);
+    expect(valeur("courbes de niveau", "courbe-basse")).toBeGreaterThanOrEqual(502.5);
+    expect(valeur("courbes de niveau", "courbe-haute")).toBeLessThanOrEqual(506.5);
+    // Une autre révision ou un autre compte ne reçoit aucune valeur.
+    await fermees("Aucun résultat qualifié pour cette sélection.", u, 2);
+    await fermees("Aucun résultat qualifié pour cette sélection.", autre);
+    // Fichier de pente remplacé : sa fiche seule se ferme.
+    const { rows: [f] } = await pool.query<{ cle: string }>("SELECT cle_stockage AS cle FROM geodata_terrain_fichiers WHERE terrain_version_id=$1 AND nature='pente'", [id]);
+    writeFileSync(stockage.chemin(f!.cle), "altéré");
+    const apres = await fiches();
+    expect(apres["pentes"]).toMatchObject({ disponible: false, motif: "Le relief publié n’a pas pu être relu." });
+    expect(apres["topographie"]!.disponible).toBe(true);
+  });
 });
 
 it("G10-f : exige la fiche officielle unique du relevé avant et après la lecture MNT", async () => {
@@ -823,50 +886,4 @@ it("G10-f : exige la fiche officielle unique du relevé avant et après la lectu
     await db.query("ROLLBACK");
     db.release();
   }
-
-  it("fiches du catalogue : relief, courbes et pentes de la zone exacte ; un jeu étiqueté ou un droit absent les ferme", async () => {
-    await archiverCatalogue(pool, readFileSync(new URL("../../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url)));
-    const u = await compte("catalogue@example.test"), autre = await compte("autre@example.test");
-    // Plan incliné de 0,5 m par mètre : pente connue, 26,565 degrés. Zone de 8 m par 8 m, dans la couverture.
-    const plan: OptionsFixture = { largeur: 80, hauteur: 60, pas: 0.25, valeur: (c) => 500 + 0.125 * c };
-    const coins = await Promise.all(([[2662505, 1210488], [2662513, 1210488], [2662513, 1210496], [2662505, 1210496]] as const).map(([x, y]) => lonLat(x, y)));
-    const espace = (await u.get("/geodata/api/espace")).body.id as string;
-    await pool.query(`INSERT INTO geodata_zones (id, espace_id, nature, nom, provenance, geom)
-      VALUES ('zon_fiches', $1, 'zone', 'Zone', 'dessin', ST_SetSRID(ST_GeomFromGeoJSON($2), 4326))`, [espace, JSON.stringify({ type: "Polygon", coordinates: [[...coins, coins[0]]] })]);
-    const fiches = async (client = u, revision = 1) => {
-      const r = await client.post("/geodata/api/catalogue-thematique").send({ definition: null, selection: { zoneId: "zon_fiches", revision, carte: null } });
-      expect(r.status).toBe(200);
-      const familles = r.body.familles as { famille: string; disponible: boolean; motif?: string; analyse?: { rubriques: { id: string; valeur: number | string | null; sources: { version: string }[] }[] } }[];
-      return Object.fromEntries(["topographie", "courbes de niveau", "pentes"].map((nom) => [nom, familles.find((f) => f.famille === nom)!]));
-    };
-    const fermees = async (motif: string, ...a: Parameters<typeof fiches>) => {
-      for (const f of Object.values(await fiches(...a))) expect(f).toMatchObject({ disponible: false, motif });
-    };
-    const AUCUN = "Aucun relief publié et autorisé ne couvre cette zone.";
-    await jeu("test-etiquete", plan);
-    await fermees(AUCUN);
-    const reel = { synthetique: false, demonstration: false, etiquette: null };
-    await jeu("test-sans-calcul", plan, { fiche: { ...reel, droits: lireDroits({ consultation: "autorise" }) } });
-    await fermees(AUCUN);
-    const id = await jeu("test-reel", plan, { fiche: { ...reel, precisionDeclaree: { texte: "0,1 m", verticaleM: 0.1, source: "Essai du relief" } } });
-    const lues = await fiches();
-    const valeur = (nom: string, r: string) => lues[nom]!.analyse!.rubriques.find((x) => x.id === r)!.valeur as number;
-    expect(Object.values(lues).every((f) => f.disponible)).toBe(true);
-    expect(lues["topographie"]!.analyse!.rubriques.every((r) => r.sources.length === 1 && r.sources[0]!.version === id)).toBe(true);
-    expect(valeur("topographie", "altitude-minimale")).toBeCloseTo(502.5, 1);
-    expect(valeur("topographie", "altitude-maximale")).toBeCloseTo(506.4, 1);
-    expect(valeur("topographie", "part-couverte")).toBe(100);
-    expect(valeur("pentes", "pente-moyenne")).toBeCloseTo(26.565, 2);
-    expect(valeur("courbes de niveau", "courbe-basse")).toBeGreaterThanOrEqual(502.5);
-    expect(valeur("courbes de niveau", "courbe-haute")).toBeLessThanOrEqual(506.5);
-    // Une autre révision ou un autre compte ne reçoit aucune valeur.
-    await fermees("Aucun résultat qualifié pour cette sélection.", u, 2);
-    await fermees("Aucun résultat qualifié pour cette sélection.", autre);
-    // Fichier de pente remplacé : sa fiche seule se ferme.
-    const { rows: [f] } = await pool.query<{ cle: string }>("SELECT cle_stockage AS cle FROM geodata_terrain_fichiers WHERE terrain_version_id=$1 AND nature='pente'", [id]);
-    writeFileSync(stockage.chemin(f!.cle), "altéré");
-    const apres = await fiches();
-    expect(apres["pentes"]).toMatchObject({ disponible: false, motif: "Le relief publié n’a pas pu être relu." });
-    expect(apres["topographie"]!.disponible).toBe(true);
-  });
 });
