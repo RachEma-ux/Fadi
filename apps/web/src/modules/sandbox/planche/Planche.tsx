@@ -46,6 +46,7 @@ import {
   cheminOccurrence,
   detacherLiens,
   liensDesFaces,
+  collerAuMemeEndroit,
   collerDepuisInstantane,
   copier,
   differencePlanche,
@@ -1553,8 +1554,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const fermerDepliage = useCallback(()=>{setDepliage(null);setDepartDepliage(null);},[]);
 
   const [message, setMessage] = useState<string | null>(null);
-  /** Refus d'ouvrir une Planche : au téléphone, il se lit en entier à la place de la consigne. */
-  const [refusOuverture, setRefusOuverture] = useState<string | null>(null);
+  /** Avis (refus d'ouvrir une Planche, collage au même endroit) qui, au téléphone, se lit en entier à la place de la consigne. */
+  const [avisEntier, setAvisEntier] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
   const annulerImportRef = useRef<(() => void) | null>(null);
@@ -1677,7 +1678,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const fermerSelecteurEtageRef = useRef<(() => boolean) | null>(null);
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
   const isolementRef = useRef<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
-  const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; source: Modele } | null>(null);
+  const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; chemin: readonly string[]; source: Modele } | null>(null);
   const derniersMasques = useRef<{ ids: readonly string[]; dans: string | undefined } | null>(null);
   const [precision, setPrecision] = useState(() => lirePrecision());
   /** (Protocole 1.3) Précision lue par les extensions à chaque appel (`unites.lire`). */
@@ -3581,7 +3582,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Le modèle d'avant l'effacement est gardé : un Ctrl + X puis Ctrl + V recolle bien la géométrie coupée.
-      pressePapiers.current = { ids, dans: dansRef.current, source: histRef.current.present.modele };
+      pressePapiers.current = { ids, dans: dansRef.current, chemin: cheminRef.current, source: histRef.current.present.modele };
       if (couper) effacerSelection();
       else setMessage(t("planche.presse-papiers.copie", { nombre: String(ids.length) }));
     },
@@ -3603,6 +3604,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return { modele: r.modele, selection: r.selection, message: t(r.selection.length ? "planche.presse-papiers.colle" : "planche.presse-papiers.conflit") };
       }),
     [operer, o],
+  );
+  /** (PL1-212) La copie retombe aux coordonnées du dessin où elle a été prise, quel que soit le groupe ouvert. */
+  const collerAuMemeEndroitIci = useCallback(
+    () =>
+      operer(nomOperation("planche.menu.coller-meme-endroit"), (m) => {
+        const pp = pressePapiers.current;
+        if (!pp) return { modele: m, message: t("planche.presse-papiers.vide") };
+        const r = collerAuMemeEndroit(m, pp, cheminRef.current);
+        const message = t(`planche.presse-papiers.meme-endroit.${r.issue}`);
+        setAvisEntier(message);
+        return { modele: r.modele, ...(r.selection.length ? { selection: r.selection } : {}), message };
+      }),
+    [operer],
   );
 
   /** Clic droit dans le dessin (§5.8) : l'entité visée rejoint la sélection si elle n'y est pas ; menu de Sélection. */
@@ -3635,6 +3649,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (sel.length === 0) {
         entrees.push({ id: "rien", libelle: t("planche.menu.rien"), grise: true });
         entrees.push({ id: "coller", libelle: t("planche.menu.coller"), grise: !pressePapiers.current || readOnly, action: collerSelection });
+        entrees.push({ id: "coller-meme-endroit", libelle: t("planche.menu.coller-meme-endroit"), grise: !pressePapiers.current || readOnly, action: collerAuMemeEndroitIci });
         entrees.push({ id: "afficher-tout", libelle: t("planche.menu.afficher"), grise: readOnly, action: () => reafficher("tout") });
         entrees.push({ id: "groupe-vide", libelle: t("planche.menu.groupe-vide"), separateurAvant: true, grise: readOnly, action: creerGroupeVide });
         setMenu({ x, y, entrees });
@@ -4894,7 +4909,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const comparerDAbord = dejaOuverte && plusRecente;
           if (plusRecente && !(await synchro.repos(id, DELAI_ENVOI_OUVERTURE_MS))) {
             const refus = t("planche.sb.ouvrir.envoi-en-cours");
-            setRefusOuverture(refus);
+            setAvisEntier(refus);
             return setMessage(refus);
           }
           const modeleOuvert = await ecrireCourante(!comparerDAbord);
@@ -13501,6 +13516,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       faces: entites.filter(id => !!c.faces[id]).length,
       courbes: new Set(aretes.map((id) => c.aretes[id]!.courbe).filter(Boolean)).size,
       types: typesDeLaSelection(m, selectionRef.current, dans),
+      copie: pressePapiers.current !== null,
       ...(objets.length === 1 && selectionRef.current.length === 1 ? (() => {
         const r=lireTransformationObjet(m,objets[0]!,cheminRef.current,"parent");
         return {reinitialiserEchelle:r?.reinitialiserEchelle??false,reinitialiserInclinaison:r?.reinitialiserInclinaison??false};
@@ -13509,6 +13525,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const executerObjet = (id: IdCommandeObjet) => {
     if (masqueesRef.current.has(`commande:${id}`) || !disponibiliteObjet(id, etatSelectionObjets()).disponible) return;
+    if (id === "coller-meme-endroit") {
+      collerAuMemeEndroitIci();
+      return;
+    }
     if (id === "reinitialiser-echelle" || id === "reinitialiser-inclinaison") {
       const objet=selectionRef.current[0]; if(!objet)return;
       const genre=id==="reinitialiser-echelle"?"echelle":"inclinaison";
@@ -18777,6 +18797,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         cmd("couper", t("planche.menus.couper"), () => copierSelection(true), { raccourci: afficherRaccourci("Ctrl+X"), disabled: readOnly || nbSelection === 0 }),
         cmd("copier", t("planche.menus.copier"), () => copierSelection(false), { raccourci: afficherRaccourci("Ctrl+C"), disabled: nbSelection === 0 }),
         cmd("coller", t("planche.menu.coller"), collerDepuisMenu, { raccourci: afficherRaccourci("Ctrl+V"), disabled: readOnly }),
+        cmd("coller-meme-endroit", t("planche.menu.coller-meme-endroit"), collerAuMemeEndroitIci, { disabled: readOnly || !pressePapiers.current }),
         { genre: "separateur" },
         cmd("tout-selectionner", t("planche.menus.tout-selectionner"), () => etendre("tout"), { raccourci: afficherRaccourci("Ctrl+A") }),
         cmd("inverser-selection", t("planche.menu.sel.inverser"), () => etendre("inverser"), { raccourci: afficherRaccourci("Ctrl+Maj+I") }),
@@ -22243,7 +22264,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         </div>
       )}
       <AvisMursVerrouilles phrases={avisMurs} onFermer={() => setAvisMurs([])} />
-      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || (refusOuverture !== null && etatBarre === refusOuverture) ? "" : undefined}>
+      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || (avisEntier !== null && etatBarre === avisEntier) ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}

@@ -3850,10 +3850,11 @@ export function copier(
  * Après la coupe, l'instantané fournit les entités sources uniquement. Les
  * créations sont posées sur la géométrie courante, sans rejouer une ancienne
  * définition. Une collision qui modifierait une entité existante refuse la pose.
+ * `depuis` : les entités ont été copiées dans un autre groupe, `matrice` les amène dans le contexte ouvert.
  */
-export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte = {}): Resultat & { selection: readonly Id[] } {
+export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte = {}, depuis: { readonly dans?: Id | undefined; readonly matrice: Matrice4 } = { dans: o.dans, matrice: translation(vecteur) }): Resultat & { selection: readonly Id[] } {
   const inchange = { modele: m, rapport: { crees: [], supprimes: [], modifies: [] }, selection: [] };
-  const lecture = contexte(instantane, o.dans);
+  const lecture = contexte(instantane, depuis.dans);
   const avant = contexte(m, o.dans);
   const contexteActif = o.dans === undefined ? undefined : trouverOccurrence(m, o.dans)?.definition;
   // Ne pas changer les définitions des autres instances pour ouvrir ce groupe.
@@ -3874,9 +3875,9 @@ export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: r
     const occurrence = lecture.occurrences[id];
     if (occurrence) ajouterDefinition(occurrence.definition);
   }
-  copierTransforme(t, c, entites, [translation(vecteur)], versCtx(lecture));
+  copierTransforme(t, c, entites, [depuis.matrice], versCtx(lecture));
   // Faces et arêtes coupées puis collées : leur origine est restée dans l'instantané.
-  const libres = originesLibres(instantane, o.dans === undefined ? null : instantane.definitions[trouverOccurrence(instantane, o.dans)?.definition ?? ""]);
+  const libres = originesLibres(instantane, depuis.dans === undefined ? null : instantane.definitions[trouverOccurrence(instantane, depuis.dans)?.definition ?? ""]);
   if (libres.length && entites.some((id) => lecture.faces[id] || lecture.aretes[id] || lecture.courbes[id])) t.poserOriginesLibres(c, unirOrigines(libres, originesLibres(m, contexteActif ? m.definitions[contexteActif] : null)));
   const apres = versContexte(c);
   const contient = <T>(a: Readonly<Record<Id, T>>, b: Readonly<Record<Id, T>>) =>

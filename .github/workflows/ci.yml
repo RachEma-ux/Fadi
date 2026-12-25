@@ -2982,6 +2982,12 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-arete-groupe node apps/web/e2e/planche-arete-groupe.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-arete-groupe/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-arete-groupe.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PL1-212, « Coller au même endroit » — mêmes coordonnées du dessin dans un groupe tourné et étiré, par-dessus l'original, après avoir coupé, un seul Annuler, téléphone et anglais (apps/web/e2e/planche-coller-meme-endroit.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-coller-meme-endroit node apps/web/e2e/planche-coller-meme-endroit.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-coller-meme-endroit/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-coller-meme-endroit.mjs 2>&1 | tee -a e2e.log
       - name: Recette G1-007 et X-213, toiture supprimée et lucarne pointée — le mur reprend sa hauteur et se scinde, un mur verrouillé est nommé, un clic refusé retire l'aperçu, téléphone et anglais (apps/web/e2e/planche-toiture-supprimee.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
