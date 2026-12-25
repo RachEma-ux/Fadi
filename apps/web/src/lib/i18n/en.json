@@ -25003,5 +25003,8 @@
 "fichier incomplet, sa fin manque ; exportez-le ou téléchargez-le de nouveau": "incomplete file, its end is missing; export or download it again",
 "Fichier IFC illisible : sa fin manque. Exportez-le ou téléchargez-le de nouveau.": "Unreadable IFC file: its end is missing. Export or download it again.",
 "Type inconnu": "Unknown type",
-"entité d'un type que le lecteur ne connaît pas : non lue, ce qu'elle décrit peut manquer": "entity of a type the reader does not know: not read, what it describes may be missing"
+"entité d'un type que le lecteur ne connaît pas : non lue, ce qu'elle décrit peut manquer": "entity of a type the reader does not know: not read, what it describes may be missing",
+  "{0} forme du fichier n'a pas été reprise : aucun solide lisible.": "{0} shape in the file was not imported: no readable solid.",
+  "{0} formes du fichier n'ont pas été reprises : aucun solide lisible.": "{0} shapes in the file were not imported: no readable solid.",
+  "Fichier STEP illisible : fichier STEP abîmé, ou sans aucune forme lisible": "Unreadable STEP file: the file is damaged, or has no readable shape"
 }
