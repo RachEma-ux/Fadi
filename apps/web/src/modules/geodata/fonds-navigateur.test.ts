@@ -27,14 +27,19 @@ describe("fonds de la plateforme dans GeoData", () => {
 });
 
 describe("LIV-018 · clé MapTiler par l'accès contrôlé", () => {
-  it("la clé remise par l'accès contrôlé (usage « fond ») est la seule retenue ; tout refus vaut aucune clé", async () => {
+  it("la clé remise par l'accès contrôlé (usage « fond ») est retenue ; un refus vaut aucune clé, sauf l'identité non vérifiée qui garde la clé déjà remise", async () => {
     const { cleFondControlee } = await import("./fonds-navigateur");
     const prete = vi.fn().mockResolvedValue({ statut: "prete", cle: "cle-plateforme" });
-    expect(await cleFondControlee(prete)).toBe("cle-plateforme");
+    expect(await cleFondControlee("", prete)).toBe("cle-plateforme");
     expect(prete).toHaveBeenCalledWith("fond");
-    for (const statut of ["sans-cle", "session-changee", "identite-non-verifiee"] as const) {
-      expect(await cleFondControlee(vi.fn().mockResolvedValue({ statut }))).toBe("");
+    expect(await cleFondControlee("ancienne", prete)).toBe("cle-plateforme");
+    // Sans clé ou session changée : aucune clé, même si la page en avait une.
+    for (const statut of ["sans-cle", "session-changee"] as const) {
+      expect(await cleFondControlee("ancienne", vi.fn().mockResolvedValue({ statut }))).toBe("");
     }
+    // Identité non vérifiée (serveur muet un instant) : la clé déjà remise à la page est gardée ; aucune si la page n'en avait pas.
+    expect(await cleFondControlee("ancienne", vi.fn().mockResolvedValue({ statut: "identite-non-verifiee" }))).toBe("ancienne");
+    expect(await cleFondControlee("", vi.fn().mockResolvedValue({ statut: "identite-non-verifiee" }))).toBe("");
   });
 
   it("aucun fichier du module ne lit la clé MapTiler dans le stockage du navigateur", async () => {

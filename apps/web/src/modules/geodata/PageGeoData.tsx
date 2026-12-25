@@ -241,12 +241,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   fondsNavRef.current = fondsNav;
   // Première lecture des fonds : une nouvelle carte l'attend (comme les fonds de la plateforme) pour garder son fond par défaut.
   const premiersFondsNav = useRef<Promise<unknown> | null>(null);
+  // Dernière clé remise à cette page (mémoire seulement) : gardée si l'identité ne peut pas être vérifiée un instant.
+  const cleFondRef = useRef("");
   const [avisFond, setAvisFond] = useState<string | null>(null);
   useEffect(() => {
     let lecture = 0;
     const relire = () => {
       const n = ++lecture;
-      const p = chargerFondsNavigateur().then((f) => { if (n === lecture) { fondsNavRef.current = f; setFondsNav(f); } }, () => {});
+      const p = chargerFondsNavigateur(cleFondRef.current).then(({ fonds: f, cle }) => { if (n === lecture) { cleFondRef.current = cle; fondsNavRef.current = f; setFondsNav(f); } }, () => {});
       premiersFondsNav.current ??= p;
     };
     relire();

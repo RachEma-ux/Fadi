@@ -26,15 +26,20 @@ export function lireFondsNavigateur(cle = ""): FondsNavigateur {
   return { fonds, sansCle, defaut: fondParDefaut(reglages, fonds), fournisseurDefaut: reglages.defaut };
 }
 
-/** Clé du fond par l'accès contrôlé (usage « fond ») ; tout refus (sans clé, session changée, identité non vérifiée) vaut "". */
-export async function cleFondControlee(acces: typeof accesMaptiler = accesMaptiler): Promise<string> {
+/**
+ * Clé du fond par l'accès contrôlé (usage « fond »). « identite-non-verifiee » (serveur muet un instant, téléphone qui
+ * sort de veille) garde la clé déjà remise à cette page ; « session-changee » et « sans-cle » : aucune clé.
+ */
+export async function cleFondControlee(precedente = "", acces: typeof accesMaptiler = accesMaptiler): Promise<string> {
   const r = await acces("fond");
-  return r.statut === "prete" ? r.cle : "";
+  return r.statut === "prete" ? r.cle : r.statut === "identite-non-verifiee" ? precedente : "";
 }
 
-/** Fonds des fournisseurs avec la clé remise par l'accès contrôlé. */
-export const chargerFondsNavigateur = async (acces: typeof accesMaptiler = accesMaptiler): Promise<FondsNavigateur> =>
-  lireFondsNavigateur(await cleFondControlee(acces));
+/** Fonds des fournisseurs avec la clé remise par l'accès contrôlé, et cette clé (gardée en mémoire de la page seulement). */
+export async function chargerFondsNavigateur(precedente = "", acces: typeof accesMaptiler = accesMaptiler): Promise<{ fonds: FondsNavigateur; cle: string }> {
+  const cle = await cleFondControlee(precedente, acces);
+  return { fonds: lireFondsNavigateur(cle), cle };
+}
 
 /**
  * Fonds fournis par la plateforme (T11-4, `serveur:*`) : une adresse de relais de Fadi (`/geodata/api/…`) devient absolue
