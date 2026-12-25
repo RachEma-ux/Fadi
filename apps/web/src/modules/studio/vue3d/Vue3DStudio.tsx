@@ -55,6 +55,7 @@ import {
   type StudioCacheMaillage, type StudioCameraScene, type StudioCommand, type StudioCoupe, type StudioDocument, type StudioFinitionAffichage, type StudioInvalidation, type StudioMesh3d,
   type StudioModeAffichage, type StudioMorceauMaillage, type StudioScene, accord } from "@parcours/atelier-model";
 import { decompte3d } from "./decompte-3d";
+import { useDocumentDeCalcul } from "../taches/document-de-calcul";
 import { empreinteDe } from "../taches/empreinte";
 import { useTache } from "../taches/useTache";
 import { MESSAGES_TACHE } from "../taches/messages";
@@ -455,7 +456,7 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
   // Maillage en tâche de fond (D.2) : avec une scène montrée, le Worker maille le document « tous calques affichés »
   // (copie de vue, mémorisée pour garder la même empreinte), puis la scène ne garde que ses calques (`studioFiltrerMaillageScene`).
   const montreScene = calquesMontres !== null;
-  const docMaillage = useMemo(() => (montreScene ? studioDocumentToutVisible(doc) : doc), [doc, montreScene]);
+  const docMaillage = useDocumentDeCalcul(useMemo(() => (montreScene ? studioDocumentToutVisible(doc) : doc), [doc, montreScene]));
   const empreinte = empreinteDe(docMaillage);
   // Invalidation minimale (C.2) : plan de maillage du document courant, relatif au dernier cache assemblé ; le Worker ne
   // maille que les objets invalidés (tous pour une reconstruction complète). Plans gardés par révision, le temps que leur
@@ -470,9 +471,10 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
   // Révision source de chaque plan (EX-051) : révision serveur de la variante au moment de la demande et brouillon.
   const sourceCourante: SourceProjection = { revisionServeur: provenance?.revisionId ?? "", brouillon: provenance?.nonEnregistre ?? false, revisionSession: empreinte.revision };
   const sources = useRef(new Map<string, SourceProjection>());
+  // Même géométrie sous une révision plus récente (couleur, scène) : sa source suit.
+  sources.current.set(empreinte.revision, sourceCourante);
   if (!plans.current.has(empreinte.revision)) {
     plans.current.set(empreinte.revision, plan);
-    sources.current.set(empreinte.revision, sourceCourante);
     for (const k of plans.current.keys()) if (plans.current.size > PLANS_GARDES) { plans.current.delete(k); sources.current.delete(k); }
   }
   const maillage = useTache<{ document: StudioDocument; ids: string[] | null }, StudioMorceauMaillage[]>(

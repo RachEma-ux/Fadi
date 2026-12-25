@@ -14,6 +14,7 @@ import {
   appliquerAjustementsEnregistres, controlerSaisieAjustement, evaluerAjustementsQuantites, GRANDEUR_CUMULABLE, GRANDEURS_QUANTITE, quantitesStudio, studioLocauxMesures, UNITE_GRANDEUR,
   type AjustementQuantiteEnregistre, type EvaluationAjustementsQuantites, type GrandeurQuantite, type NatureQuantite, type QuantitesStudio, type StudioDocument,
   type TotalAjusteEnregistre, type ValeurAjusteeEnregistree, accord } from "@parcours/atelier-model";
+import { useDocumentDeCalcul } from "../taches/document-de-calcul";
 import { empreinteDe } from "../taches/empreinte";
 import { MESSAGES_TACHE } from "../taches/messages";
 import { useTache } from "../taches/useTache";
@@ -116,10 +117,11 @@ export function PanneauQuantites({ projectId, studyId, variantId, revisionId, do
   const journal = useMemo(() => lecture.data?.ajustements ?? [], [lecture.data]);
   const [filtre, setFiltre] = useState<FiltreQuantites>(FILTRE_INITIAL);
   const [decimal, setDecimal] = useState<SeparateurDecimal>(",");
-  const empreinte = empreinteDe(doc);
+  const docCalcul = useDocumentDeCalcul(doc);
+  const empreinte = empreinteDe(docCalcul);
   const metre = useTache<{ document: StudioDocument }, QuantitesStudio>(
-    { cle: "studio.quantites", classe: "fond", nature: "quantites.calculer", charge: { document: doc }, empreinte },
-    { initial: () => quantitesStudio(doc) },
+    { cle: "studio.quantites", classe: "fond", nature: "quantites.calculer", charge: { document: docCalcul }, empreinte },
+    { initial: () => quantitesStudio(docCalcul) },
   );
   const brut = useMemo<QuantitesStudio>(() => metre.valeur ?? {
     documentId: doc.id, unites: "m", repere: "local-2d", deductions: "non-declarees", calques: [], objets: [], totaux: [], cotesExclues: 0, nonPrisEnCharge: 0,
