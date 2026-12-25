@@ -1,8 +1,8 @@
 /** F11.5 : recherche transitoire de vides bornés entre murs natifs, sans créer de fermeture. */
-import { type AnneauPlan as Anneau, EPS_RACCORD_MURS as EPS, LIMITE_SOMMETS_MURS as LIMITE_SOMMETS, airePlan as aire, aireSigneePlan as aireSignee, empriseMur, pointSurSegment as surSegment, versPlan as xy, videsEntreMurs } from "./contour-murs.js";
+import { type AnneauPlan as Anneau, EPS_RACCORD_MURS as EPS, LIMITE_SOMMETS_MURS as LIMITE_SOMMETS, airePlan as aire, aireSigneePlan as aireSignee, empriseMur, mursVisibles, pointSurSegment as surSegment, recentrer, unirScelle, versPlan as xy, videsEntreMurs, videsSurs } from "./contour-murs.js";
 import { type Id, type Modele, positionsFace, remplacerFaces } from "./geometrie-libre.js";
 import { creerLocal, locauxTries, numeroSuivant } from "./locaux.js";
-import { geometrieMurIntacte, mursDuModele } from "./murs.js";
+import { geometrieMurIntacte } from "./murs.js";
 import type { AdaptateurPlans, PointPlan, PolygonePlan } from "./outils/machine.js";
 
 const AIRE_MIN = EPS * EPS;
@@ -19,6 +19,8 @@ export interface RechercheLocaux {
   readonly altitude: number;
   readonly murs: readonly PolygonePlan[];
   readonly ouvertures: readonly PointPlan[];
+  /** Endroits où des murs en biais ne séparent pas sûrement deux pièces : aucune surface n'y est proposée. */
+  readonly douteux: readonly PointPlan[];
   readonly candidats: readonly CandidatLocal[];
 }
 
@@ -29,7 +31,7 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
   if (!n) return erreur("niveau");
   // mesurerLocal attribue par altitude : ne jamais annoncer le mauvais niveau.
   if (Object.values(m.annotations?.niveaux ?? {}).some((autre) => autre.id !== niveau && Math.abs(autre.altitude - n.altitude) <= EPS_NIVEAU_LOCAL)) return erreur("altitude");
-  const ws = mursDuModele(m).filter((w) => m.racine.occurrences[w.occurrence]?.niveau === niveau);
+  const ws = mursVisibles(m).filter((w) => m.racine.occurrences[w.occurrence]?.niveau === niveau);
   if (ws.reduce((s, w) => s + w.axe.length, 0) > LIMITE_SOMMETS) return erreur("limite");
   if (ws.some((w) => !geometrieMurIntacte(m, w))) return erreur("mur");
 
@@ -52,8 +54,7 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
     }
   }
 
-  const murs = empreintes.length ? plans.union(empreintes) : [];
-  const vides = videsEntreMurs(murs);
+  const { murs, vides, douteux } = empreintes.some(enBiais) ? reunirBiais(empreintes, plans) : reunirDroits(empreintes, plans);
 
   const declares = locauxTries(m).flatMap((l) => {
     const f = m.racine.faces[l.face];
@@ -68,7 +69,26 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
     .filter((v) => v.surface > AIRE_MIN && !declares.some((d) => v.surface + aire(d) - plans.union([v, d]).reduce((s, p) => s + aire(p), 0) > AIRE_MIN))
     .sort((a, b) => min(a, 0) - min(b, 0) || min(a, 1) - min(b, 1) || a.surface - b.surface)
     .map((v, i) => ({ ...v, id: String(i + 1) }));
-  return { ok: true, recherche: { source: m, niveau, altitude: n.altitude, murs, ouvertures, candidats } };
+  return { ok: true, recherche: { source: m, niveau, altitude: n.altitude, murs, ouvertures, douteux, candidats } };
+}
+
+function reunirDroits(empreintes: readonly PolygonePlan[], plans: Pick<AdaptateurPlans, "union">) {
+  const murs = empreintes.length ? plans.union(empreintes) : [];
+  return { murs, vides: videsEntreMurs(murs), douteux: [] as readonly PointPlan[] };
+}
+
+const enBiais = (q: PolygonePlan): boolean => [q.exterieur, ...q.trous].some((c) => c.some((a, i) => {
+  const b = c[(i + 1) % c.length]!;
+  return Math.abs(a[0] - b[0]) > 1e-9 && Math.abs(a[1] - b[1]) > 1e-9;
+}));
+
+/** (X-388) Murs en biais : union scellée et calculée près de l'origine, comme pour la dalle posée entre des murs. */
+function reunirBiais(empreintes: readonly PolygonePlan[], plans: Pick<AdaptateurPlans, "union">) {
+  const [x, y] = empreintes[0]!.exterieur[0]!, o = { x, y };
+  const proches = empreintes.map((q) => recentrer(q, o, -1));
+  const unis = unirScelle(plans, proches);
+  const { vides, douteux } = videsSurs(plans, unis, proches);
+  return { murs: unis.map((q) => recentrer(q, o, 1)), vides: vides.map((v) => recentrer(v, o, 1)), douteux: douteux.map(([a, b]): PointPlan => [a + x, b + y]) };
 }
 
 export function creerLocauxTrouves(m: Modele, recherche: RechercheLocaux, choix: ReadonlySet<string>, nom: (numero: string) => string): { ok: true; modele: Modele; locaux: Id[] } | ReturnType<typeof erreur> {

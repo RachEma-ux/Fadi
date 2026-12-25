@@ -27,7 +27,7 @@ export function RechercheLocauxPanneau({ niveaux, recherche, lecture, charge, me
   const [ouverte, ouvrir] = useState(false);
   const n = niveaux.some((x) => x.id === niveau) ? niveau : "";
   const r = recherche?.niveau === n ? recherche : null;
-  const points = r ? [...r.murs.flatMap((p) => p.exterieur), ...r.ouvertures] : [];
+  const points = r ? [...r.murs.flatMap((p) => p.exterieur), ...r.ouvertures, ...r.douteux] : [];
   const [x, y, X, Y] = points.reduce(([a,b,c,d], [i,j]) => [Math.min(a, i), Math.min(b, j), Math.max(c, i), Math.max(d, j)], [Infinity, Infinity, -Infinity, -Infinity]) as [number, number, number, number];
   const marge = points.length ? Math.max(X - x, Y - y, 1) * 0.05 : 1;
   const chemin = (c: readonly (readonly [number,number])[]) => c.length ? `M ${c.map(([i,j]) => `${i},${-j}`).join(" L ")} Z` : "";
@@ -57,6 +57,7 @@ export function RechercheLocauxPanneau({ niveaux, recherche, lecture, charge, me
               {r.murs.map((p, i) => <path key={i} d={[p.exterieur, ...p.trous].map(chemin).join(" ")} fill="currentColor" fillRule="evenodd" opacity={0.55} />)}
               {r.candidats.map((p) => <path key={p.id} data-planche-contour-local={p.id} d={[p.exterieur, ...p.trous].map(chemin).join(" ")} fillRule="evenodd" fill={choix.has(p.id) ? "#2a9d8f" : "#4e8bd2"} opacity={choix.has(p.id) ? 0.85 : 0.4} />)}
               {r.ouvertures.map(([i,j], k) => <circle key={k} cx={i} cy={-j} r={marge / 4} fill="#ef8436" data-planche-ouverture-locale />)}
+              {r.douteux.map(([i,j], k) => <circle key={k} cx={i} cy={-j} r={marge / 4} fill="#d32f2f" data-planche-separation-douteuse />)}
             </svg>}
             {r.candidats.length === 0 ? <p role="status">Aucune nouvelle pièce fermée.</p> : (
               <fieldset>
@@ -70,6 +71,10 @@ export function RechercheLocauxPanneau({ niveaux, recherche, lecture, charge, me
             {r.ouvertures.length > 0 && <div>
               <p>Extrémités ouvertes (X ; Y en m)</p>
               <ul>{r.ouvertures.map(([i,j], k) => <li key={k} translate="no" data-planche-breche-locale>{format.format(i)} ; {format.format(j)}</li>)}</ul>
+            </div>}
+            {r.douteux.length > 0 && <div role="status">
+              <p>Séparation incertaine : aucune surface n’est proposée ici. Corrigez la jonction des murs (X ; Y en m)</p>
+              <ul>{r.douteux.map(([i,j], k) => <li key={k} translate="no" data-planche-doute-local>{format.format(i)} ; {format.format(j)}</li>)}</ul>
             </div>}
             <button type="button" className="bouton-secondaire" data-planche-valider-recherche-locaux disabled={lecture || !choix.size} onClick={() => { surValider(choix); fixerChoix(new Set()); }}>Créer les locaux sélectionnés</button>
             <button type="button" className="bouton-secondaire" onClick={() => { surAnnuler(); fixerChoix(new Set()); }}>Effacer l’aperçu</button>
