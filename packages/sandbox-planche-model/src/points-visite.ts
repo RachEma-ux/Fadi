@@ -273,18 +273,23 @@ export interface PointClient {
 /** Un texte dit-il où est le projet ? L'hôte qui connaît le lieu du projet donne un contrôle plus strict. */
 export type ControleLieu = (texte: string) => boolean;
 
-const CARTES = /\b(?:google\.[a-z.]{2,6}\/maps|bing\.com\/maps|yandex\.[a-z.]{2,6}\/maps|waze\.com|osm\.org|mappy\.com|what3words\.com|w3w\.co|geoportail\.|here\.com|openstreetmap|goo\.gl|plus\.codes|maps\.)/i;
+/** Services de carte, et adresses raccourcies : on ne sait pas où elles mènent. */
+const CARTES = /\b(?:google\.[a-z.]{2,6}\/maps|bing\.com\/maps|yandex\.[a-z.]{2,6}\/maps|waze\.com|osm\.org|mappy\.com|what3words\.com|w3w\.co|geoportail\.|here\.com|openstreetmap|goo\.gl|plus\.codes|earth\.google\.|cartes\.gouv\.fr|mapy\.(?:com|cz)|maps\.|(?:bit\.ly|tinyurl\.com|t\.co|ow\.ly|is\.gd|cutt\.ly|rb\.gy)(?![\w.-]))/i;
+/** Une suite « %41%42 » décodée ; si elle est invalide, ses caractères ordinaires seuls, pour ne rien cacher derrière un « %FF ». */
+function decoder(suite: string): string {
+  try {
+    return decodeURIComponent(suite);
+  } catch {
+    return suite.replace(/%(..)/g, (_, h: string) => (Number.parseInt(h, 16) < 0x80 ? String.fromCharCode(Number.parseInt(h, 16)) : ""));
+  }
+}
 /** Texte tel qu'un lecteur ou un service de carte le comprend : adresse décodée, chiffres ordinaires, rien d'invisible. */
 function enClair(texte: string): string {
   let t = texte;
   for (let k = 0; k < 3; k++) {
-    try {
-      const u = decodeURIComponent(t);
-      if (u === t) break;
-      t = u;
-    } catch {
-      break;
-    }
+    const u = t.replace(/(?:%[0-9a-f]{2})+/gi, decoder);
+    if (u === t) break;
+    t = u;
   }
   return t.normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "").replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) & 0xf));
 }

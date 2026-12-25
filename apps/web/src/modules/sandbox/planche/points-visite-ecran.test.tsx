@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, creerLocal, creerPointVisite, modeleVide, pointsVisiteDe, type Modele, type PointClient } from "@parcours/sandbox-planche-model";
-import { rangerPoint } from "./points-visite-auteur";
+import { ajouterRectangle, creerLocal, creerPointVisite, masquerEntites, modeleVide, poserMurs, pointsVisiteDe, type Modele, type PointClient } from "@parcours/sandbox-planche-model";
+import { PanneauPointsVisite, nomDeLAncre, rangerPoint } from "./points-visite-auteur";
 import { FichePointVisite, PointsVisite, formesDesPoints, type PointEcran } from "./points-visite-ecran";
 
 const point: PointClient = { nature: "point", nom: "Cloison", texte: "<b>gras</b>\nsuite", lien: "https://exemple.com/a", position: { x: 0, y: 0, z: 0 }, dimensions: { longueur: 7.2, surface: 12 }, local: "Salle", niveau: "R+1" };
@@ -43,6 +43,33 @@ describe("Points dans la vue", () => {
     expect([...r.matchAll(/aria-label="(Point \d)"/g)].map((x) => x[1])).toEqual(["Point 1", "Point 2", "Point 3"]);
     expect(r).toMatch(/data-visite-point="2" data-hors-vue=""/);
     expect(r).toMatch(/data-visite-point="3" aria-expanded="true"/);
+  });
+});
+
+describe("Ce que l'auteur lit d'un point montré aux clients", () => {
+  const mur = poserMurs(modeleVide(), [[{ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 }]], { epaisseur: 0.2, hauteur: 2.8, reference: "axe" });
+  if (!mur.ok) throw new Error("mur");
+  const w = Object.values(mur.modele.annotations!.murs!)[0]!;
+  const cree = creerPointVisite(mur.modele, { genre: "mur", id: w.id, part: 0.5, hauteur: 1, cote: "gauche" }, { nom: "Repère", texte: "Vue sur la rue des Exemples", lien: "", montrer: true });
+  if (!cree.ok) throw new Error("point");
+  const panneau = (modele: Modele, ditLeLieu: (x: string) => boolean = () => false) =>
+    renderToStaticMarkup(<PanneauPointsVisite modele={modele} lecture={false} localCourant={null} ditLeLieu={ditLeLieu} appliquer={() => {}} viser={async () => null} onFermer={() => {}} />);
+
+  it("envoyé : visible par les clients", () => {
+    expect(panneau(cree.modele)).toContain("visible par les clients");
+  });
+
+  it("objet masqué, ou texte retenu par le lien : jamais « visible par les clients »", () => {
+    const masque = panneau(masquerEntites(cree.modele, [w.occurrence]).modele);
+    expect(masque).toContain('data-alerte="masque"');
+    const situe = panneau(cree.modele, (x) => /rue des exemples/i.test(x));
+    expect(situe).toContain('data-alerte="situe"');
+    for (const r of [masque, situe]) expect(r).not.toContain("visible par les clients");
+  });
+
+  it("un objet sans nom se lit par son genre, jamais par son identifiant", () => {
+    expect(nomDeLAncre(modeleVide(), { genre: "baie", mur: "w1", id: "F1" })).toBe("Porte ou fenêtre");
+    expect(nomDeLAncre(modeleVide(), { genre: "objet", id: "o9", place: { x: 0, y: 0, z: 0 } })).toBe("Objet");
   });
 });
 
