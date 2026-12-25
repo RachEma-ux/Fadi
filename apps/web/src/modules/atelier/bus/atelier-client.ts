@@ -82,6 +82,8 @@ export class AtelierClient {
   /** Une reprise échouée retrouve son conflit et sa saisie, sans reprise automatique implicite. */
   private readonly conflitsEnReprise = new Map<string, LotEnAttente>();
   private repriseEnCours = false;
+  /** Dernier « Annuler » / « Rétablir » pas encore terminé ; `null` si aucun. */
+  private gesteEnFile: Promise<unknown> | null = null;
 
   constructor(
     public readonly projectId: string,
@@ -189,8 +191,27 @@ export class AtelierClient {
     }
   }
 
+  /** Un « Annuler » ou un « Rétablir » attend encore sa fin : une touche tenue n'en ajoute pas d'autres. */
+  get annulationEnCours(): boolean {
+    return this.gesteEnFile !== null;
+  }
+
+  /** Annuler et rétablir s'exécutent l'un après l'autre : deux clics proches viseraient sinon la même entrée du journal. */
+  private aLaSuite(geste: () => Promise<boolean>): Promise<boolean> {
+    if (this.instantane.readOnly) return Promise.resolve(false);
+    // Sans attente si rien n'est en cours : un lot local doit quitter la file avant que l'envoi ne le prenne.
+    const resultat = this.gesteEnFile ? this.gesteEnFile.then(geste) : geste();
+    const fin = resultat.then(() => undefined, () => undefined).then(() => { if (this.gesteEnFile === fin) this.gesteEnFile = null; });
+    this.gesteEnFile = fin;
+    return resultat;
+  }
+
+  annuler(): Promise<boolean> { return this.aLaSuite(() => this.annulerUn()); }
+
+  retablir(): Promise<boolean> { return this.aLaSuite(() => this.retablirUn()); }
+
   /** Annuler : si un lot local n'est pas encore parti, il est retiré de la file ; sinon l'inverse de la dernière entrée du journal est demandé au serveur. */
-  async annuler(): Promise<boolean> {
+  private async annulerUn(): Promise<boolean> {
     if (this.instantane.readOnly) return false;
     const dernierLocal = [...this.instantane.lots].reverse().find((l) => l.etat === "local");
     if (dernierLocal) {
@@ -214,7 +235,7 @@ export class AtelierClient {
     return this.inverser("annuler", cible);
   }
 
-  async retablir(): Promise<boolean> {
+  private async retablirUn(): Promise<boolean> {
     if (this.instantane.readOnly) return false;
     const local = this.refaireLocal.pop();
     if (local) {

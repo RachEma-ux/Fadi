@@ -318,3 +318,60 @@ describe("cloisonnement des lots par compte (gestion des comptes, phase 2)", () 
     expect(localStore.memoryLots(id)).toEqual([]);
   });
 });
+
+describe("annuler et rétablir, l'un après l'autre (R1-054)", () => {
+  /** Serveur simulé : trois entrées au journal ; une annulation fondée sur une révision dépassée est refusée, comme en vrai. */
+  function serveur() {
+    let revision = 3;
+    const entree = (n: number, kind: string, inverseOf: string | null) => ({ id: `j${n}`, kind, requestId: `r${n}`, label: `Lot ${n}`, baseRevision: n - 1, resultRevision: n, inverseOf, inverse: { commands: [] }, commands: [] });
+    const entrees = [1, 2, 3].map((n) => entree(n, "commande", null));
+    const inverser = (kind: string) => async (_p: string, d: { baseRevision: number; journalId?: string }) => {
+      const attendue = d.baseRevision;
+      await new Promise((r) => setTimeout(r, 5));
+      if (attendue !== revision) throw new ApiError(409, "conflit", null, { motif: "revision" });
+      revision += 1;
+      entrees.push(entree(revision, kind, d.journalId ?? null));
+      return { revision, journalId: `j${revision}`, effets: null };
+    };
+    vi.spyOn(api, "getAtelierModel").mockImplementation(async () => ({ modele: modeleVide(), revision, nativeId: "n" }));
+    vi.spyOn(api, "getAtelierJournal").mockImplementation(async () => ({ revision, entrees: [...entrees] }) as unknown as Awaited<ReturnType<typeof api.getAtelierJournal>>);
+    const annuler = vi.spyOn(api, "postAtelierAnnuler").mockImplementation(inverser("annulation") as unknown as typeof api.postAtelierAnnuler);
+    const retablir = vi.spyOn(api, "postAtelierRetablir").mockImplementation(inverser("retablissement") as unknown as typeof api.postAtelierRetablir);
+    return { annuler, retablir };
+  }
+  const visees = (f: { mock: { calls: unknown[][] } }) => f.mock.calls.map((c) => (c[1] as { journalId: string }).journalId);
+
+  it("deux clics proches annulent deux lots différents, aucun n'est perdu", async () => {
+    const s = serveur();
+    const c = await client(project());
+    const deux = [c.annuler(), c.annuler()];
+    expect(c.annulationEnCours).toBe(true);
+    expect(await Promise.all(deux)).toEqual([true, true]);
+    expect(visees(s.annuler)).toEqual(["j3", "j2"]);
+    await vi.waitFor(() => expect(c.annulationEnCours).toBe(false));
+  });
+  it("rétablir cliqué pendant une annulation l'attend et la défait", async () => {
+    const s = serveur();
+    const c = await client(project());
+    expect(await Promise.all([c.annuler(), c.retablir()])).toEqual([true, true]);
+    expect([visees(s.annuler), visees(s.retablir)]).toEqual([["j3"], ["j4"]]);
+  });
+  it("un échec du serveur n'arrête pas le clic suivant ; en lecture seule rien ne part", async () => {
+    const s = serveur();
+    s.annuler.mockRejectedValueOnce(new Error("réseau"));
+    const c = await client(project());
+    const [un, deux] = await Promise.allSettled([c.annuler(), c.annuler()]);
+    expect([un.status, deux.status]).toEqual(["rejected", "fulfilled"]);
+    c.setReadOnly(true);
+    expect(await c.annuler()).toBe(false);
+    expect(s.annuler).toHaveBeenCalledTimes(2);
+  });
+  it("un lot pas encore parti quitte la file tout de suite", async () => {
+    const c = await client(project());
+    vi.spyOn(reachability, "get").mockReturnValue("unreachable");
+    await c.executer(commands, "Créer RDC");
+    const fait = c.annuler();
+    expect(c.getSnapshot().lots).toEqual([]);
+    expect(await fait).toBe(true);
+  });
+});

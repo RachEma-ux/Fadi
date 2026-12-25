@@ -366,12 +366,13 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (readOnly) return;
+        if (e.repeat && client.annulationEnCours) return; // touche tenue : pas de file d'annulations après le relâchement
         void (e.shiftKey ? client.retablir() : client.annuler());
         return;
       }
       if (mod && e.key.toLowerCase() === "y") {
         e.preventDefault();
-        if (readOnly) return;
+        if (readOnly || (e.repeat && client.annulationEnCours)) return;
         void client.retablir();
         return;
       }
