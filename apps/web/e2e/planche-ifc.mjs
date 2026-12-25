@@ -27,7 +27,8 @@ const check = (nom, ok, detail = "") => {
 };
 
 // Fichier reçu : IFC4 en millimètres, deux étages, un mur extrudé au rez, une dalle triangulée à l'étage, un poteau en
-// sphère (géométrie non lue), une trame de deux axes, un géoréférencement EPSG:2056 tourné de 30°.
+// sphère (géométrie non lue), une trame de deux axes, un géoréférencement EPSG:2056 en mètres (MapUnit, Scale 0,001)
+// tourné de 30°.
 const IFC = `ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');
@@ -41,8 +42,9 @@ DATA;
 #4=IFCAXIS2PLACEMENT3D(#3,$,$);
 #5=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,$);
 #6=IFCPROJECT('0P000000000000000000a1',$,'Recu',$,$,$,$,(#5),#2);
-#7=IFCPROJECTEDCRS('EPSG:2056',$,$,'LN02',$,$,$);
-#8=IFCMAPCONVERSION(#5,#7,2600120.,1199870.,432.15,0.866025403784,0.5,1.);
+#90=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#7=IFCPROJECTEDCRS('EPSG:2056',$,$,'LN02',$,$,#90);
+#8=IFCMAPCONVERSION(#5,#7,2600120.,1199870.,432.15,0.866025403784,0.5,0.001);
 #9=IFCLOCALPLACEMENT($,#4);
 #10=IFCBUILDINGSTOREY('0S000000000000000000a1',$,'Rez',$,$,#9,$,$,.ELEMENT.,0.);
 #11=IFCCARTESIANPOINT((0.,0.,3000.));
@@ -66,6 +68,16 @@ DATA;
 #36=IFCSHAPEREPRESENTATION(#5,'Body','CSG',(#35));
 #37=IFCPRODUCTDEFINITIONSHAPE($,$,(#36));
 #38=IFCCOLUMN('0C000000000000000000a1',$,'Poteau',$,$,#9,#37,$,.NOTDEFINED.);
+#900=IFCCARTESIANPOINT((1500.,500.));
+#901=IFCAXIS2PLACEMENT2D(#900,$);
+#902=IFCRECTANGLEPROFILEDEF(.AREA.,$,#901,1000.,400.);
+#903=IFCEXTRUDEDAREASOLID(#902,#4,#23,2100.);
+#904=IFCSHAPEREPRESENTATION(#5,'Body','SweptSolid',(#903));
+#905=IFCPRODUCTDEFINITIONSHAPE($,$,(#904));
+#906=IFCOPENINGELEMENT('0V000000000000000000a1',$,'Porte',$,$,#9,#905,$,.OPENING.);
+#907=IFCRELVOIDSELEMENT('0V000000000000000000a2',$,$,$,#27,#906);
+#908=IFCOPENINGELEMENT('0V000000000000000000a3',$,'Vide sans forme',$,$,#9,$,$,.OPENING.);
+#909=IFCRELVOIDSELEMENT('0V000000000000000000a4',$,$,$,#27,#908);
 #39=IFCRELCONTAINEDINSPATIALSTRUCTURE('0R000000000000000000a1',$,$,$,(#27,#38),#10);
 #40=IFCRELCONTAINEDINSPATIALSTRUCTURE('0R000000000000000000a2',$,$,$,(#34),#14);
 #50=IFCCARTESIANPOINT((0.,-1000.));
@@ -126,6 +138,12 @@ const texteImport = (await imp.textContent()) ?? "";
 check("2 étages (Rez ±0,00, Etage 1 +3,00), trame A et 1, géoréférencement EPSG:2056 lu", texteImport.includes("2 étage(s)") && texteImport.includes("Rez ±0,00") && texteImport.includes("Etage 1 +3,00") && texteImport.includes("2 axe(s) (A, 1)") && texteImport.includes("EPSG:2056"), texteImport.slice(0, 300));
 check("géométrie non lue comptée (IfcColumn)", ((await imp.locator("[data-planche-import-ifc-non-lus]").textContent()) ?? "").includes("IfcColumn"));
 check("classes lues : IfcSlab, IfcWall", ((await imp.locator("[data-planche-import-ifc-classes]").textContent()) ?? "").includes("IfcSlab") && ((await imp.locator("[data-planche-import-ifc-classes]").textContent()) ?? "").includes("IfcWall"));
+const vides = imp.locator("[data-planche-import-ifc-vides]");
+const texteVides = (await vides.textContent()) ?? "";
+check("LOD-V : l'ouverture sans forme est annoncée sur son mur, volume non évalué", (await vides.getAttribute("data-planche-import-ifc-vides")) === "1" && texteVides.includes("Mur nord") && texteVides.includes("ouverture sans forme") && texteVides.includes("volume non évalué (1)") && !(await vides.evaluate((d) => d.open)), texteVides);
+await vides.locator("summary").click();
+await vides.scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/00-vides-non-perces.png` });
 await imp.locator("[data-planche-import-ifc-choix='georef']").check();
 const pas0 = await pas();
 await deuxTemps("Shift+O");
@@ -139,6 +157,9 @@ check("étages en niveaux : Rez à 0 m, Etage 1 à 3 m (hauteur 3 m)", niveaux.l
 const mur = occs.find((o) => o.ifc?.classe === "IfcWall");
 const dalle = occs.find((o) => o.ifc?.classe === "IfcSlab");
 check("objets : classe et GlobalId gardés, rattachés à leur étage", mur?.ifc.globalId === "0W000000000000000000a1" && dalle?.ifc.globalId === "0D000000000000000000a1" && mur.niveau === niveaux[0].id && dalle.niveau === niveaux[1].id);
+// Mur plein : 6 faces ; la porte au pied en ajoute 4 (deux tableaux, un linteau, et le pied coupé en deux).
+check("LOD-V : la porte est percée dans le mur, le vide restant est gardé sur l'objet", Object.keys(m.definitions[mur.definition].contenu.faces).length === 10 && mur.ifc.decoupesNonFaites === 1, JSON.stringify(mur.ifc));
+check("LOD-V : la note d'import le redit", ((await page.locator("[data-planche-import-ifc-note]").textContent()) ?? "").includes("vide non percé"));
 check("trame en guides étiquetés A et 1", Object.values(m.annotations?.guides ?? {}).length === 2 && JSON.stringify(Object.values(m.annotations?.textes ?? {}).map((x) => x.texte).sort()) === JSON.stringify(["1", "A"]));
 const pb = m.annotations?.reglages?.pointDeBase;
 check("point de base posé : EPSG:2056, E 2 600 120, N 1 199 870, nord 30°", pb?.systeme === "EPSG:2056" && pb.e === 2600120 && pb.n === 1199870 && Math.abs(pb.rotation - 30) < 1e-6, JSON.stringify(pb));
@@ -168,6 +189,7 @@ await deuxTemps("Shift+K");
 await page.waitForFunction(() => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "") !== "");
 const constats = (await exp.locator("[data-planche-ifc-constats]").getAttribute("data-planche-ifc-constats")) ?? "";
 check("Maj+K : contrôle avant émission (géoréférencement déclaré, objets rattachés)", constats.includes("georef-declare") && constats.includes("objets-niveau"), constats);
+check("LOD-V : le contrôle avant émission signale le mur écrit plein", constats.includes("vides-non-perces"), constats);
 await deuxTemps("Shift+U");
 let fichiers = await attendre(1);
 const ifc = fichiers[0];

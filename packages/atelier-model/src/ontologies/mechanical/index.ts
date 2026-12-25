@@ -4,6 +4,7 @@
  * catalogues sourcés. Réducteurs purs, mêmes dans le navigateur et sur le serveur. Une ontologie n'importe jamais une
  * autre ontologie directement : tout passe par le modèle typé (`modele.ts`, `objets.ts`).
  */
+import { objetsSuivis } from "../../suivis.js";
 import type { Definition, ModeleAtelier, Occurrence, OccurrenceQuelconque, ParamsLiaison, ParamsPieceMecanique, Pose3 } from "../../modele.js";
 import { CLASSES, LIBELLES_ONTOLOGIE, ONTOLOGIES_ACTIVABLES, estClasse, estOntologie, ontologiesActives, type Ontologie } from "../../ontologie.js";
 import { effetsVides, ErreurCommande, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Reducteur, type ResultatCommande } from "../../commandes/base.js";
@@ -15,6 +16,7 @@ import { changerRepere, empriseMaillage, poseVersRigide, positionsPosees3, rigid
 import { positionsPosees } from "../../solide-exact.js";
 import { resoudre, type ContrainteSolveur, type PieceSolveur } from "./solveur.js";
 import { controlerRegle, estNomParametre, evaluerFamille, type ParamsFamille, type ParamsRegle } from "./familles.js";
+import { accord } from "../../accord.js";
 
 type Brut = Record<string, unknown>;
 const brutsDe = (p: Brut): Brut => ((p["params"] as Brut | undefined) ?? p);
@@ -40,7 +42,7 @@ export const reducteursOntologie: Record<string, Reducteur> = {
     const nom = lireOntologie(p);
     if (!(etat.ontologies ?? []).includes(nom)) return { etat, effets: effetsVides() };
     const restants = (Object.values(etat.objets) as OccurrenceQuelconque[]).filter((o) => CLASSES[o.classe].ontologie === nom);
-    if (restants.length) throw new ErreurCommande("precondition", "nom", `« ${LIBELLES_ONTOLOGIE[nom]} » : ${restants.length} objet(s) de cette ontologie dans le projet, les supprimer d'abord`);
+    if (restants.length) throw new ErreurCommande("precondition", "nom", `« ${LIBELLES_ONTOLOGIE[nom]} » : ${restants.length < 2 ? `${accord(restants.length, "objet")} de cette ontologie dans le projet, le supprimer d'abord` : `${accord(restants.length, "objet")} de cette ontologie dans le projet, les supprimer d'abord`}`);
     const suivant = { ...etat, ontologies: (etat.ontologies ?? []).filter((x) => x !== nom) };
     if (!suivant.ontologies.length) delete (suivant as { ontologies?: Ontologie[] }).ontologies;
     return { etat: suivant, effets: effetsVides() };
@@ -125,7 +127,7 @@ export function resoudreAssemblage(etat: ModeleAtelier, assemblageId: string): R
   for (const l of liaisons) if (l.params.etat !== r.diagnostic) { objets[l.id] = { ...l, params: { ...l.params, etat: r.diagnostic } }; effets.modifies.push(l.id); }
   if (asm.params.diagnostic !== r.diagnostic) { objets[assemblageId] = { ...asm, params: { ...asm.params, diagnostic: r.diagnostic } }; effets.modifies.push(assemblageId); }
   if (asm.niveauId) effets.niveauxTouches.push(asm.niveauId);
-  if (r.diagnostic === "sur-contraint incompatible" || r.diagnostic === "non convergé") throw new ErreurCommande("precondition", "liaisons", `assemblage ${asm.params.nom} : ${r.diagnostic} (${r.equations} équation(s), rang ${r.rang}, ${r.inconnues} inconnue(s)) — la liaison n'est pas écrite`);
+  if (r.diagnostic === "sur-contraint incompatible" || r.diagnostic === "non convergé") throw new ErreurCommande("precondition", "liaisons", `assemblage ${asm.params.nom} : ${r.diagnostic} (${accord(r.equations, "équation")}, rang ${r.rang}, ${accord(r.inconnues, "inconnue")}) — la liaison n'est pas écrite`);
   return { etat: { ...etat, objets }, effets };
 }
 
@@ -191,7 +193,7 @@ export const reducteursMecanique: Record<string, Reducteur> = {
   "assemblage.supprimer": (etat, p, ctx) => {
     const id = lire.objet(etat, p, "id");
     const pieces = piecesDe(etat, id);
-    if (pieces.length && !lire.booleen(p, "avecPieces", false)) throw new ErreurCommande("precondition", "id", `l'assemblage ${id} contient ${pieces.length} pièce(s) : indiquer avecPieces = true pour les supprimer avec lui`);
+    if (pieces.length && !lire.booleen(p, "avecPieces", false)) throw new ErreurCommande("precondition", "id", `l'assemblage ${id} contient ${accord(pieces.length, "pièce")} : indiquer avecPieces = true pour tout supprimer`);
     const liaisons = liaisonsDe(etat, id).map((l) => l.id);
     return supprimerOccurrence(etat, { id }, ctx, "assemblage") && supprimerIds(etat, [id, ...pieces.map((x) => x.id), ...liaisons], ctx);
   },
@@ -372,8 +374,7 @@ function rattacherPieces(etat: ModeleAtelier, assemblageId: string, pieces: read
  */
 export function controlerLiaisons(avant: ModeleAtelier, etat: ModeleAtelier, ctx: ContexteCommande): ResultatCommande {
   let effets = effetsVides();
-  for (const a of Object.values(etat.objets) as OccurrenceQuelconque[]) {
-    if (!estAssemblage(a)) continue;
+  for (const a of objetsSuivis(etat.objets).assemblages) {
     const prec = avant.objets[a.id];
     if (!prec || !estAssemblage(prec)) continue;
     const q = prec.params, r = a.params;
@@ -383,8 +384,7 @@ export function controlerLiaisons(avant: ModeleAtelier, etat: ModeleAtelier, ctx
     effets = fusionnerEffets(effets, rp.effets);
   }
   let problemes = etat.problemes;
-  for (const l of Object.values(etat.objets) as OccurrenceQuelconque[]) {
-    if (!estLiaison(l)) continue;
+  for (const l of objetsSuivis(etat.objets).liaisons) {
     const a = etat.objets[l.params.a], b = etat.objets[l.params.b];
     const anciens = Object.entries(problemes).filter(([, pb]) => pb.objetId === l.id && pb.type === "reference-a-reparer");
     if (estPiece(a) && estPiece(b) && a.params.assemblageId === b.params.assemblageId) {

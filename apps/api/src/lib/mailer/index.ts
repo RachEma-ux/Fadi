@@ -60,7 +60,7 @@ export function readMailConfig(env: Record<string, string | undefined> = process
   const from = (env["MAIL_FROM"] ?? "").trim();
   if (transport !== "smtp") return { transport, from: from || "Fadi <noreply@localhost>", dailyLimit, perRecipientHourly, allowReservedDomains, publicUrl, captureRecette };
   const missing = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "MAIL_FROM", ...(production ? ["SMTP_PASS", "APP_PUBLIC_URL"] : [])].filter((k) => !env[k]);
-  if (missing.length) throw new MailConfigError(`MAIL_TRANSPORT=smtp : variable(s) manquante(s) : ${missing.join(", ")}`);
+  if (missing.length) throw new MailConfigError(`MAIL_TRANSPORT=smtp : ${missing.length < 2 ? "variable manquante" : "variables manquantes"} : ${missing.join(", ")}`);
   const user = env["SMTP_USER"]!.trim();
   if (addressOf(from) !== user.toLowerCase()) throw new MailConfigError("L'adresse de MAIL_FROM doit être identique à SMTP_USER (exigence du fournisseur SMTP)");
   const port = Number(env["SMTP_PORT"]);

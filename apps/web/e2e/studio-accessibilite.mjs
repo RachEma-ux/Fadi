@@ -100,10 +100,11 @@ try {
   // ——— Éléments du dessin : structure ———
   const options = liste.getByRole("option");
   check("liste : groupée par calque (calque implicite et « Murs »)", (await liste.getByRole("group").count()) === 2 && (await liste.locator('[data-studio-elements-calque="murs"] [role="option"]').count()) === 1);
-  check("liste : type, calque, identifiant court et extrusion affichés", (await options.count()) === 4
+  check("liste : nom, calque et extrusion affichés, identifiant en infobulle seulement", (await options.count()) === 4
     && ((await liste.locator('[data-studio-element="e-ligne-2"]').textContent()) ?? "").includes("extrudé : hauteur 2,5 m")
     && ((await liste.locator('[data-studio-element="e-rect-murs"]').textContent()) ?? "").includes("Murs")
-    && ((await liste.locator('[data-studio-element="e-rect-murs"]').textContent()) ?? "").includes("e-rect-m"));
+    && !((await liste.locator('[data-studio-element="e-rect-murs"]').textContent()) ?? "").includes("e-rect-m")
+    && (await liste.locator('[data-studio-element="e-rect-murs"] [title="e-rect-murs"]').count()) === 1);
   check("liste : une seule ligne dans l'ordre de tabulation", (await liste.locator('[role="option"][tabindex="0"]').count()) === 1);
   const focus = () => page.evaluate(() => document.activeElement?.getAttribute("data-studio-element") ?? document.activeElement?.tagName ?? null);
   const choisis = () => liste.locator('[role="option"][aria-selected="true"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-studio-element")));
@@ -123,7 +124,7 @@ try {
   check("clavier : flèche haut bornée sur la première ligne", (await focus()) === "e-ligne-1");
   await page.keyboard.press("Enter");
   check("Entrée : sélectionne la ligne seule, la planche suit", JSON.stringify(await choisis()) === '["e-ligne-1"]' && (await planche()) === 1);
-  await annonce.filter({ hasText: "1 élément(s) sélectionné(s)." }).waitFor();
+  await annonce.filter({ hasText: "1 élément sélectionné." }).waitFor();
   check("région vivante : la sélection est annoncée", true);
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowDown");
@@ -142,7 +143,7 @@ try {
   check("Suppr : l'élément est supprimé par la commande existante (une commande en attente)", (await page.locator("[data-studio-annuler-portee]").getAttribute("data-studio-en-attente-nombre")) === "1");
   await page.waitForFunction(() => document.activeElement?.getAttribute("data-studio-element") === "e-ligne-2");
   check("Suppr : le focus passe à la ligne suivante", (await focus()) === "e-ligne-2");
-  await annonce.filter({ hasText: "1 élément(s) retiré(s) du dessin" }).waitFor();
+  await annonce.filter({ hasText: "1 élément retiré du dessin" }).waitFor();
   check("région vivante : la suppression est annoncée", true);
 
   // ——— Focus conservé après l'enregistrement (Ctrl+S depuis la liste) ———
@@ -154,6 +155,7 @@ try {
   // ——— Repli du calque actif ———
   // Palette du domaine affiché et barre de l'espace (Outils, palette, Annuler, Rétablir, Enregistrer).
   const outils = page.locator('[role="toolbar"][aria-label^="Outils"], [role="toolbar"][data-studio-actions-espace]');
+  await page.locator("[data-studio-calques-repli] > summary").click();
   await cliquerBouton(outils, "Nouveau calque");
   const rangees = page.locator("[data-studio-calque-ligne]");
   check("calques : un nouveau calque actif", (await rangees.count()) === 3 && (await rangees.nth(2).getAttribute("aria-current")) === "true");

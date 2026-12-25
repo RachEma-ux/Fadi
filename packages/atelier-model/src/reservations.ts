@@ -4,6 +4,7 @@
  * avant ou après, au moins un point caractéristique dans le contour de la zone (bord compris), sur le niveau de
  * la zone. Pur : le serveur compare ces clés aux verrous tenus par d'autres.
  */
+import { objetsSuivis } from "./suivis.js";
 import { pointDansPolygone, projectionSurSegment, type Vec } from "./geometrie.js";
 import type { ModeleAtelier, Occurrence, OccurrenceQuelconque } from "./modele.js";
 
@@ -48,9 +49,9 @@ export function zonesTouchant(etat: ModeleAtelier, o: OccurrenceQuelconque): str
   const pts = pointsCaracteristiques(etat, o);
   if (!pts.length) return [];
   const out: string[] = [];
-  for (const z of Object.values(etat.objets)) {
-    if (z.classe !== "zone" || z.niveauId !== o.niveauId) continue;
-    const contour = (z as Occurrence<"zone">).params.contour;
+  for (const z of objetsSuivis(etat.objets).zones) {
+    if (z.niveauId !== o.niveauId) continue;
+    const contour = z.params.contour;
     if (z.id === o.id || pts.some((q) => dansOuSurBord(q, contour))) out.push(z.id);
   }
   return out;

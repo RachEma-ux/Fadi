@@ -14,6 +14,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { accord } from "@parcours/geodata-model";
 
 export interface EtatImportAuto {
   etat: "desactive" | "en-cours" | "termine" | "echec";
@@ -51,7 +52,7 @@ export function bilanImport(sortie: string): string {
   if (sortie.includes(IMPORT_DEJA_EN_COURS)) return IMPORT_DEJA_EN_COURS;
   const n = (re: RegExp) => (sortie.match(re) ?? []).length;
   const archive = sortie.match(/^Archive des fichiers : .*$/m)?.[0];
-  return `${archive ? `${archive} ` : ""}${n(/^Version préparée/gm)} version(s) préparée(s), ${n(/^Version \S+ publiée/gm)} publiée(s), ${n(/^Retrait :/gm)} retirée(s), ${n(/^Version déjà présente/gm)} fiche(s) déjà en base.`;
+  return `${archive ? `${archive} ` : ""}${accord(n(/^Version préparée/gm), "version préparée", "versions préparées")}, ${accord(n(/^Version \S+ publiée/gm), "publiée")}, ${accord(n(/^Retrait :/gm), "retirée")}, ${accord(n(/^Version déjà présente/gm), "fiche déjà en base", "fiches déjà en base")}.`;
 }
 
 export function lancerImportAuto(env: Record<string, string | undefined> = process.env, script = fileURLToPath(new URL("./geodata-reference.js", import.meta.url))): void {

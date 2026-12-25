@@ -23,6 +23,8 @@ export const BORNES_PLANCHE_SERVEUR = {
   nomOperation: 200,
   /** Planches par compte : celui de l'index du navigateur (`PLANCHES_MAX`). */
   planches: 50,
+  /** Octets d'un enregistrement entier (dessin compris), tel qu'il est envoyé : 8 Mo. */
+  octets: 8 * 1024 * 1024,
 } as const;
 
 export const IDENTIFIANT_PLANCHE = /^[A-Za-z0-9_-]{1,64}$/;

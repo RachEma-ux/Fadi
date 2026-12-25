@@ -133,6 +133,11 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       17: "97a147474a8f3d88a665dacf5e3514df6cd063037d1a0cc3e5ac56a98f68083f",
       // Révision 18 (22.12.2026) : publication Studio 05 exportée en HTML autonome depuis Livrer (ASP-L14), export seul.
       18: "947fdaed1e8d31134760f8496a908d94e2c000ee99766f4fcfa16564e26b9ff4",
+      // Révision 19, IP-4a : ouvrages venus de la Planche (volume fermé, classe déclarée) écrits en IFC, raisons « ouvrage-en-classe » et
+      // « ouvrage-en-generique », jeu Fadi_StudioOuvrage.
+      19: "15140eabec285ab4a73d721049ce03880ff5a9d5b4d20ce39269c52bb72803ce",
+      // Révision 20, IP-4b : locaux de la Planche écrits en IfcSpace, raisons « local-en-espace » et « local-sans-volume », jeu Fadi_StudioLocal.
+      20: "1353cb36f68ff299ee2da13daaa7c6fd0c0202b4bf913c7798ad57889d7fcaa4",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};
@@ -186,7 +191,7 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
     const sans = { ...STUDIO_MATRICE_ECHANGES, entrees: STUDIO_MATRICE_ECHANGES.entrees.map((e) => (e.id === "maquette-obj" ? { ...e, entites: [] } : e)) };
     expect(controlerMatriceEchanges(sans)).toContain("maquette-obj : export 3D hors d’une entrée d’export livrée avec ses entités");
     const deux = { ...STUDIO_MATRICE_ECHANGES, entrees: STUDIO_MATRICE_ECHANGES.entrees.map((e) => (e.id === "maquette-stl" ? { ...e, export3d: "obj" as const } : e)) };
-    expect(controlerMatriceEchanges(deux)).toContain("format obj : 2 entrée(s) d'export 3D (1 attendue)");
+    expect(controlerMatriceEchanges(deux)).toContain("format obj : 2 entrées d'export 3D (1 attendue)");
     for (const sens of ["import", "export"]) {
       const d = entree(`dwg-${sens}`);
       expect(d.statut).toBe("non-livre");
@@ -290,6 +295,8 @@ const complet = (): StudioDocument => ({
     { id: "p2", type: "polyline", points: [{ x: 30, y: 0 }, { x: 34, y: 0 }, { x: 34, y: 3 }], closed: false, bulges: [0.5, 0], extrusion: { base: 0, height: 1 } },
     { id: "p3", type: "polyline", points: [{ x: 40, y: 0 }, { x: 44, y: 0 }], closed: false, bulges: [0.3] },
     { id: "p4", type: "polyline", points: [{ x: 50, y: 0 }, { x: 54, y: 0 }], closed: false },
+    // Locaux (IP-4b) : avec une hauteur, volume percé ; sans hauteur, emprise au sol.
+    ...([2.8, null] as const).map((hauteur, i) => ({ id: `local${i}`, type: "polyline" as const, points: [{ x: 60, y: 20 + 10 * i }, { x: 64, y: 20 + 10 * i }, { x: 64, y: 23 + 10 * i }, { x: 60, y: 23 + 10 * i }], closed: true, local: { numero: `0${i}`, nom: "Séjour", usage: null, vides: i ? [] : [[{ x: 61, y: 21 }, { x: 62, y: 21 }, { x: 62, y: 22 }]], base: 0, surfaceSource: 11.5, hauteur, origineHauteur: hauteur === null ? null : "mesuree" as const } })),
     { id: "p5", type: "polyline", points: [{ x: 70, y: 0 }, { x: 74, y: 0 }, { x: 74, y: 2 }], closed: false, extrusion: { base: 0, height: 1 } },
   ],
   dimensions: [{ id: "d1", type: "dimension", start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, offset: -0.5, links: { start: { objectId: "l1", anchor: "start" }, end: { objectId: "l1", anchor: "end" } }, toResolve: false }],
@@ -313,7 +320,9 @@ const complet = (): StudioDocument => ({
   ])],
   // X.1-05 : une surface libre NURBS (bilinéaire, plane).
   // X.1-05 : une surface de subdivision (tétraèdre, niveau 1).
-  subdivisions: [{ id: "sd1", type: "surface-subdivision", niveau: 1, sommets: [{ x: 101, y: 1, z: 1 }, { x: 101, y: -1, z: -1 }, { x: 99, y: 1, z: -1 }, { x: 99, y: -1, z: 1 }], faces: [[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]] }],
+  subdivisions: [{ id: "sd1", type: "surface-subdivision", niveau: 1, sommets: [{ x: 101, y: 1, z: 1 }, { x: 101, y: -1, z: -1 }, { x: 99, y: 1, z: -1 }, { x: 99, y: -1, z: 1 }], faces: [[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]] },
+    // Ouvrages (IP-4a) : classe déclarée écrite telle quelle, classe sans écriture ici, classe non déclarée.
+    ...(["IfcRailing", "IfcCovering", "IfcMember", "IfcPlate", "IfcFooting", "IfcRoof", "IfcRamp", "IfcCurtainWall", "IfcTransportElement", null] as const).map((classe, i) => ({ id: `ouv${i}`, type: "surface-subdivision" as const, niveau: 0, ouvrage: { nom: "Témoin", classe, type: null }, sommets: [{ x: 111, y: 1, z: 1 + 5 * i }, { x: 111, y: -1, z: -1 + 5 * i }, { x: 109, y: 1, z: -1 + 5 * i }, { x: 109, y: -1, z: 1 + 5 * i }], faces: [[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]] as [number, number, number][] }))],
   surfaces: [{ id: "sl1", type: "surface-libre", degreU: 1, degreV: 1, lignes: 2, colonnes: 2, controle: [{ x: 90, y: 0, z: 0 }, { x: 91, y: 0, z: 0 }, { x: 90, y: 1, z: 0 }, { x: 91, y: 1, z: 1 }] }],
   architecture: [
     { id: "m1", type: "wall", layerId: "murs", axis: [{ x: 0, y: 20 }, { x: 12, y: 20 }], thickness: 0.2, height: 3, base: 0, justification: "center" },

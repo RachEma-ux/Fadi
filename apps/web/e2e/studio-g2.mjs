@@ -22,6 +22,7 @@ import { mkdirSync } from "node:fs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { deplierObjet } from "./lib-architecture.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-g2";
@@ -123,7 +124,7 @@ try {
   const doc = (await tete()).document;
   const posee = (doc.architecture ?? []).find((a) => a.type === "ladder");
   check("TR-EX-027 : enregistrée par le serveur avec les valeurs saisies (aucune ajoutée)", posee && posee.width === 0.5 && posee.height === 3 && posee.rungs === 9 && posee.section === 0.04 && posee.rotation === 0 && Math.abs(posee.position.y - 5) < 0.02, JSON.stringify(posee));
-  await page.locator(`[data-studio-architecture-choisir="${posee.id}"]`).click();
+  await (await deplierObjet(page.locator(`[data-studio-architecture-choisir="${posee.id}"]`))).click();
   const metre = page.locator(`[data-studio-architecture-choisi="${posee.id}"] [data-studio-architecture-metre]`);
   check("TR-EX-027 : métré de l'échelle sélectionnée (9 échelons, pas 0,3 m)", (await metre.getAttribute("data-studio-echelons")) === "9" && Math.abs(Number(await metre.getAttribute("data-studio-pas")) - 0.3) < 1e-9);
   const ifc = await proprietaire.context.request.get(`${BASE}${chemin}/export?format=ifc`);

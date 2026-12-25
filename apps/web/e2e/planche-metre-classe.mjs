@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { chromium } from "playwright";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const DIST = process.env.FADI_METRE_CLASSE_DIST ? resolve(process.env.FADI_METRE_CLASSE_DIST) : null;
 const BASE = DIST ? "http://localhost:31996" : (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -17,8 +18,8 @@ try {
         (process.env.FADI_METRE_LARGEUR && largeur !== Number(process.env.FADI_METRE_LARGEUR))) continue;
     const en = langue === "en";
     const lib = (fr, anglais) => en ? anglais : fr;
-    const context = await browser.newContext({ viewport: { width: largeur, height: 860 }, hasTouch: largeur === 390,
-      isMobile: largeur === 390, locale: en ? "en-GB" : "fr-FR", serviceWorkers: "block", acceptDownloads: true });
+    const context = await sectionsOuvertes(browser.newContext({ viewport: { width: largeur, height: 860 }, hasTouch: largeur === 390,
+      isMobile: largeur === 390, locale: en ? "en-GB" : "fr-FR", serviceWorkers: "block", acceptDownloads: true }));
     await context.addInitScript(l => localStorage.setItem("fadi.langue", l), langue);
     const page = await context.newPage();
     const erreurs = [];

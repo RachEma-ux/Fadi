@@ -12,6 +12,7 @@ import { saisieCarteRecit } from "./RecitEtude";
 import { vueCouranteRecit, type MesureRecit } from "./recit-raccord";
 import { MESSAGES_TERRAIN as T } from "./messages-terrain";
 import type { CoucheSource, ReferencesEtude } from "./references-etude";
+import { NOMBRES } from "../../../lib/i18n";
 
 type Couche = CoucheSource & { typeGeometrie: string };
 type PageCouches = { couches: Couche[]; suivant: number | null };
@@ -132,8 +133,7 @@ function erreurCalcul(erreur: unknown) {
 
 function ResultatRatio({ mesure }: { mesure: Mesure }) {
   const { definition, provenance, resultat } = mesure;
-  const langue = typeof document === "undefined" ? "fr" : document.documentElement.lang || "fr";
-  const format = new Intl.NumberFormat(langue, { maximumFractionDigits: definition.arrondiAffichage });
+  const format = new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: definition.arrondiAffichage });
   return (
     <div aria-live="polite">
       {resultat.etat === "mesure" ? (

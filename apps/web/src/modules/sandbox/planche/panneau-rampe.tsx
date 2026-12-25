@@ -142,7 +142,7 @@ export function PanneauRampe(p: PropsPanneauRampe) {
   const choix = (c: "depart" | "arrivee") => (
     <select value={r[c]} disabled={fige} onChange={(e) => p.onNiveau(c, e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-planche-rampe-panneau-niveau={c}>
       {p.niveaux.map((n) => (
-        <option key={n.id} value={n.id}>
+        <option key={n.id} value={n.id} translate="no">
           {n.nom}
         </option>
       ))}

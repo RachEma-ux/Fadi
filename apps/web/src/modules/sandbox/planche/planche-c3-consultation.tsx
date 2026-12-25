@@ -6,13 +6,13 @@ import {
   NOM_BALISE_OMBRES, rattacherAvisSurfaces, releverSurfaces, verifierAvisSurfaces,
   type Modele, type RubriqueConsultation,
 } from "@parcours/sandbox-planche-model";
-import { LOCALE } from "../../../lib/i18n";
+import { NOMBRES } from "../../../lib/i18n";
 import { lireConsultation, type LienConsultation } from "./consultations-client";
 import "./planche-c3-consultation.css";
 
 const titres = {surfaces:"Surfaces et sources du métré",capacite:"Gabarit et capacité",ombres:"Étude d’ombres"};
 const avertissement = "Décision déclarative, sans garantie d'identité numérique.";
-const mesure = (n:number|null,unite:string)=>n===null?"Non évaluée":n.toLocaleString(LOCALE,{maximumSignificantDigits:15})+" "+unite;
+const mesure = (n:number|null,unite:string)=>n===null?"Non évaluée":n.toLocaleString(NOMBRES,{maximumSignificantDigits:15})+" "+unite;
 const libelle = (v:"valider"|"corriger")=>v==="valider"?"Valider":"Demander une correction";
 
 export interface ChoixDossier {
@@ -54,7 +54,7 @@ function SurfacesLues({modele}:{modele:Modele}) {
       <span translate="no">{p.numero} {p.nom} · {p.source}</span> · {mesure(p.surface,"m²")} · {mesure(p.pourcentage,"%")} · {mesure(p.retenue,"m²")}
     </p>)}
     {r.comparaisons.filter(v=>v.categorie===c.categorie).map(v=><p key={v.cle}>
-      <span translate="no">{v.document} · {v.source} · {mesure(v.surface,"m²")}</span> · Écart (m²) {mesure(v.ecart,"")}
+      <span translate="no">{v.document} · {v.source}</span> · {mesure(v.surface,"m²")} · Écart (m²) {mesure(v.ecart,"")}
     </p>)}
   </article>)}</>;
 }

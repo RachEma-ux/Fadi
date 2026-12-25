@@ -17,8 +17,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   COLORGRAM_DEFAULT_PROFILE, COLORGRAM_MOODS, resolvePalette, validateColorgramSession, validatePalette,
-  type MoodParameters, type PaletteV1, type SessionColorgram, type StyleApplique,
-} from "@parcours/geodata-model";
+  type MoodParameters, type PaletteV1, type SessionColorgram, type StyleApplique, accord } from "@parcours/geodata-model";
 import type { Executeur, SourceConnexions } from "./archive-fichiers.js";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -202,7 +201,7 @@ const ABSENT: BilanFichierColorgram = { etat: "absent", lignes: 0, retirees: 0 }
 
 export const ligneBilanCatalogueColorgram = (b: BilanCatalogueColorgram): string => {
   const l = (nom: string, f: BilanFichierColorgram) => f.etat === "absent" ? `${nom} absent du dossier livré`
-    : f.etat === "inchange" ? `${nom} inchangé (${f.lignes})` : `${nom} chargé (${f.lignes}, ${f.retirees} retirée(s))`;
+    : f.etat === "inchange" ? `${nom} inchangé (${f.lignes})` : `${nom} chargé (${f.lignes}, ${accord(f.retirees, "retirée")})`;
   return `Catalogue Colorgram : ${l("ambiances", b.ambiances)} ; ${l("palettes de démonstration", b.palettes)}.`;
 };
 

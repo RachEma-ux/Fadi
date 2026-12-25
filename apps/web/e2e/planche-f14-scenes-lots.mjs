@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "fr-CH" });
+  const page = await sectionsOuvertes(browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "fr-CH" }));
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
   await inscrireDansLaPage(page, `f14-lots-${Date.now()}@example.com`, "planche-f14-lots-ci-123", base);

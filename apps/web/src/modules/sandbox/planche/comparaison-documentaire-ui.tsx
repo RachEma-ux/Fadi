@@ -35,10 +35,10 @@ export function ComparaisonDocumentaireUi({modele,variantes}:{modele:Modele;vari
         {["base",...variantes.map(v=>v.id)].map(o=><option key={o} value={o} disabled={o===(a?d:g)}>{reel(o)}</option>)}
       </select></label>
       {(!sync||a)&&(mode==="plan" ? <label>{t("planche.d8.source-plan")} <select value={a?fenG:fenD} onChange={e=>(a?setFenG:setFenD)(e.currentTarget.value)}>
-        <option value="">—</option>{plans.map(v=><option value={v.id} key={v.id}>{v.nom}</option>)}</select></label>
+        <option value="">—</option>{plans.map(v=><option value={v.id} key={v.id} translate="no">{v.nom}</option>)}</select></label>
         : <>
           <label>{t("planche.d8.source-camera")} <select value={a?sourceG:sourceD} onChange={e=>(a?setSourceG:setSourceD)(e.currentTarget.value)}>
-            <option value="">{t("planche.d8.axo")}</option>{scenes.map(s=><option value={s.id} key={s.id} disabled={s.projection!=="parallele"}>{s.nom}</option>)}
+            <option value="">{t("planche.d8.axo")}</option>{scenes.map(s=><option value={s.id} key={s.id} disabled={s.projection!=="parallele"} translate="no">{s.nom}</option>)}
           </select></label>
           {!(a?sourceG:sourceD)&&<label>{t("planche.d8.direction")} <input type="range" min={0} max={360} value={a?angleG:angleD}
             onChange={e=>(a?setAngleG:setAngleD)(Number(e.currentTarget.value))}/></label>}

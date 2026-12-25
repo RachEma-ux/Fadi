@@ -21,6 +21,7 @@ import type { Commande } from "../commandes/index.js";
 import type { ModeleAtelier } from "../modele.js";
 import { m, pt, type Point2 } from "../unites.js";
 import { pointsPolyligne } from "../geometrie.js";
+import { accord } from "../accord.js";
 
 export type UniteDxf = "mm" | "cm" | "m" | "in" | "ft";
 const FACTEURS: Record<UniteDxf, number> = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, ft: 0.3048 };
@@ -620,7 +621,7 @@ export function commandesImportDxf(etat: ModeleAtelier, texte: string, options: 
             if (pts.length >= 3) poser("esquisse.hachure", { points: pts, ferme: true, motif: plein ? "plein" : motif, calqueId: calqueDe(e), ...(degrade ? { degrade } : lignesMotif?.familles.length ? { motifLignes: lignesMotif.familles } : {}) });
           }
           const ilots = boucles.length - exterieurs.length;
-          compter("HATCH", true, `contour extérieur en hachure, ${degrade ? "dégradé" : lignesMotif?.familles.length ? `motif nommé et ses ${lignesMotif.familles.length} ligne(s) de définition${lignesMotif.tirets ? " (tirets rendus en traits continus)" : ""}` : "motif nommé"}${ilots ? ` ; ${ilots} îlot(s) non porté(s)` : ""}${nonLus ? ` ; ${nonLus} arête(s) elliptique(s) ou spline ignorée(s)` : ""}`);
+          compter("HATCH", true, `contour extérieur en hachure, ${degrade ? "dégradé" : lignesMotif?.familles.length ? `motif nommé avec ${accord(lignesMotif.familles.length, "ligne de définition", "lignes de définition")}${lignesMotif.tirets ? " (tirets rendus en traits continus)" : ""}` : "motif nommé"}${ilots ? ` ; ${accord(ilots, "îlot non porté", "îlots non portés")}` : ""}${nonLus ? ` ; ${accord(nonLus, "arête elliptique ou spline ignorée", "arêtes elliptiques ou splines ignorées")}` : ""}`);
           break;
         }
         case "DIMENSION": {
@@ -765,7 +766,7 @@ export function commandesImportDxf(etat: ModeleAtelier, texte: string, options: 
     }
   };
   importer(entites, IDENTITE, [], null);
-  if (decomposes) remarques.push(`${decomposes} insertion(s) de bloc décomposée(s) en esquisses et textes (le bloc lui-même n'est pas recréé).`);
+  if (decomposes) remarques.push(`${accord(decomposes, "insertion de bloc décomposée", "insertions de bloc décomposées")} en esquisses et textes (le bloc lui-même n'est pas recréé).`);
 
   // Fond de plan : cadre englobant du dessin (jamais agrandi ni deviné ; un dessin sans surface n'a pas de cadre).
   if (crees.length && cadre.x1 - cadre.x0 > 1e-6 && cadre.y1 - cadre.y0 > 1e-6) {

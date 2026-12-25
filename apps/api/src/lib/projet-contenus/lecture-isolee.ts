@@ -1,13 +1,13 @@
 /**
- * Lecture d'un contenu montré, hors du fil des requêtes : contrôle et copie sans position se font dans un travailleur
- * qu'on arrête au bout de `DELAI_LECTURE_MS`. Quel que soit le format, et même pour un défaut encore inconnu de ses
+ * Lecture d'un contenu montré, hors du processus de l'API : contrôle et copie sans position se font dans un lecteur
+ * (`lecture-a-part.ts`) qu'on arrête au bout de `DELAI_LECTURE_MS`. Quel que soit le format, et même pour un défaut encore inconnu de ses
  * lecteurs, un contenu ne peut ni bloquer l'API, ni l'épuiser, ni empêcher de lire les autres : il est refusé.
  */
-import { existsSync } from "node:fs";
-import { Worker } from "node:worker_threads";
+import type { ChildProcess } from "node:child_process";
 import type { CopieRefusee, LieuConnu, PresentationLue } from "@parcours/sandbox-planche-model";
+import { demarrerLecteur, MEMOIRE_LECTURE_MO, surveillerMemoire } from "../lecture-a-part.js";
 
-/** `modele` : le texte JSON tel que rangé, relu dans le travailleur seulement. */
+/** `modele` : le texte JSON tel que rangé, relu dans le lecteur seulement. */
 export type ContenuALire =
   /** Planche d'un projet ; `connus` : voir `degresDuLieuMontre`. */
   | { readonly genre: "planche"; readonly nom: string; readonly modele: string; readonly connus: LieuConnu }
@@ -23,11 +23,11 @@ export type Issue = { readonly etat: "lu"; readonly reponse: Reponse } | { reado
 export const DELAI_LECTURE_MS = 15_000;
 /** Lectures en attente d'un même compte ; au-delà, elles sont à redemander. Une attente ne garde aucun contenu chargé. */
 export const ATTENTE_MAX = 20;
-const POSTES = 2, REPOS_MS = 60_000, MEMOIRE_MO = 384;
+const POSTES = 2, REPOS_MS = 60_000;
 
 interface Tache { readonly compte: string; readonly charger: () => Promise<ContenuALire | null>; readonly avecCopie: boolean; readonly delai: number; readonly finir: (i: Issue | null) => void }
-interface Poste { worker: Worker | null; compte: string | null; repos?: NodeJS.Timeout }
-const postes: Poste[] = Array.from({ length: POSTES }, () => ({ worker: null, compte: null }));
+interface Poste { lecteur: ChildProcess | null; compte: string | null; repos?: NodeJS.Timeout }
+const postes: Poste[] = Array.from({ length: POSTES }, () => ({ lecteur: null, compte: null }));
 /** Une file par compte, servies à tour de rôle (l'ordre de la table est celui des tours). */
 const files = new Map<string, Tache[]>();
 
@@ -43,20 +43,26 @@ function prochaine(): Tache | null {
   return null;
 }
 
-function demarrer(): Worker {
-  const source = new URL("./lecture-isolee.worker-dev.mjs", import.meta.url);
-  const w = new Worker(existsSync(source) ? source : new URL("./projet-contenus-lecture.worker.js", import.meta.url), {
-    execArgv: [], resourceLimits: { maxOldGenerationSizeMb: MEMOIRE_MO }, stdout: true, stderr: true,
+function demarrer(): ChildProcess {
+  const l = demarrerLecteur({ developpement: new URL("./lecture-isolee.worker-dev.mjs", import.meta.url), production: new URL("./projet-contenus-lecture.worker.js", import.meta.url), objetsMo: MEMOIRE_LECTURE_MO.objets });
+  l.stdin!.destroy();
+  // Présent pour toute la vie du lecteur : une erreur entre deux lectures ne doit pas arrêter l'API.
+  l.on("error", () => undefined);
+  l.once("exit", () => {
+    for (const p of postes) if (p.lecteur === l) p.lecteur = null;
   });
-  w.stdout.resume();
-  w.stderr.resume();
-  // Présent pour toute la vie du travailleur : une erreur entre deux lectures ne doit pas arrêter l'API.
-  w.on("error", () => undefined);
-  w.once("exit", () => {
-    for (const p of postes) if (p.worker === w) p.worker = null;
-  });
-  return w;
+  return l;
 }
+/** Un lecteur au repos n'empêche pas l'API de s'arrêter. */
+function retenir(l: ChildProcess, oui: boolean): void {
+  if (oui) { l.ref(); l.channel?.ref(); } else { l.unref(); l.channel?.unref(); }
+}
+/** Arrête un lecteur et attend sa fin : sa mémoire est alors libre. */
+const arreter = (l: ChildProcess) => new Promise<void>((fini) => {
+  if (l.pid === undefined || l.exitCode !== null || l.signalCode !== null) return fini();
+  l.once("exit", () => fini());
+  l.kill("SIGKILL");
+});
 
 async function jouer(poste: Poste, t: Tache): Promise<Issue | null> {
   let attente: NodeJS.Timeout | undefined;
@@ -64,30 +70,33 @@ async function jouer(poste: Poste, t: Tache): Promise<Issue | null> {
   const contenu = await Promise.race([t.charger(), lent]).finally(() => clearTimeout(attente));
   if (!contenu) return null;
   if (contenu === "lent") return { etat: "indisponible" };
-  const worker = (poste.worker ??= demarrer());
-  worker.ref();
+  const lecteur = (poste.lecteur ??= demarrer());
+  retenir(lecteur, true);
   const issue = await new Promise<Issue>((resolve) => {
     const finir = (i: Issue) => {
       clearTimeout(minuterie);
-      worker.off("message", lu).off("error", erreur).off("exit", sortie);
+      cesser();
+      lecteur.off("message", lu).off("error", erreur).off("exit", sortie);
       resolve(i);
     };
-    const lu = (reponse: Reponse) => finir({ etat: "lu", reponse });
-    const erreur = (e: NodeJS.ErrnoException) => finir({ etat: e.code === "ERR_WORKER_OUT_OF_MEMORY" ? "interrompue" : "indisponible" });
-    const sortie = () => finir({ etat: "indisponible" });
+    const lu = (reponse: unknown) => finir({ etat: "lu", reponse: reponse as Reponse });
+    const erreur = () => finir({ etat: "indisponible" });
+    // À la limite de ses objets, Node s'arrête par un signal ; le système peut aussi arrêter un processus trop lourd.
+    const sortie = (_code: number | null, signal: string | null) => finir({ etat: signal === null ? "indisponible" : "interrompue" });
+    const cesser = surveillerMemoire(lecteur, MEMOIRE_LECTURE_MO.processus, () => finir({ etat: "interrompue" }));
     const minuterie = setTimeout(() => finir({ etat: "interrompue" }), t.delai);
-    worker.once("message", lu).once("error", erreur).once("exit", sortie);
+    lecteur.once("message", lu).once("error", erreur).once("exit", sortie);
     try {
-      worker.postMessage({ contenu, avecCopie: t.avecCopie } satisfies Demande);
+      lecteur.send({ contenu, avecCopie: t.avecCopie } satisfies Demande, () => undefined);
     } catch {
       // Une valeur qui ne se transmet pas (imbriquée à l'excès) n'est pas un contenu écrit par Fadi.
       finir({ etat: "lu", reponse: { ok: false, motif: "illisible" } });
     }
   });
-  if (issue.etat === "lu") worker.unref();
+  if (issue.etat === "lu") retenir(lecteur, false);
   else {
-    poste.worker = null;
-    await worker.terminate().catch(() => undefined);
+    poste.lecteur = null;
+    await arreter(lecteur);
   }
   return issue;
 }
@@ -102,8 +111,8 @@ function avancer(): void {
     void jouer(poste, t).catch((): Issue => ({ etat: "indisponible" })).then((i) => {
       poste.compte = null;
       poste.repos = setTimeout(() => {
-        void poste.worker?.terminate();
-        poste.worker = null;
+        if (poste.lecteur) void arreter(poste.lecteur);
+        poste.lecteur = null;
       }, REPOS_MS);
       poste.repos.unref();
       t.finir(i);

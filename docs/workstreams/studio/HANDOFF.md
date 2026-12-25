@@ -1,5 +1,13 @@
 # Reprise — Studio
 
+## Reprise groupe C — 2026-12-22 (heure suisse 20:25)
+
+PR du groupe C (`claude/project-thread-1sgn9b-groupe-c6`), posée sur main `d9a40c72` (#914 fusionnée) : Planche (feuille gardée, zones OpenStreetMap, adresse sur la carte, mur, empreinte, copie qui garde sa fiche, brouillon, Info entité, LOD des toitures P.118, barre au téléphone, en-tête commun, envoi reconnu, adoption, ±0,00 non lu, Caler la texture), recettes.
+
+- Fusion seule si la CI est verte ; GDAL (#916) et les tranches e2e (#917) sont à part.
+- Recettes studio-import-planche et planche-ajuster-dynamique : la Planche est relue sur le serveur (l'envoi part en Blob).
+- Prochaine action : D7 puis D1 à D6, une PR de deux ou trois lots à la fois, posée sur main.
+
 ## Reprise Position et membres — 2026-12-22 (heure suisse 18:00)
 
 PR #915 (`claude/project-thread-yrmaee`) : les lectures d'un projet partagé suivent le droit d'export, y compris dans Studio. Règles : `docs/projets/position-du-terrain.md`. Elle contient le groupe B (#914, 440a4c04) et passe après lui.

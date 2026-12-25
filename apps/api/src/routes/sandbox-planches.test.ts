@@ -159,7 +159,7 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     await a.put("/sandbox/planches/p1").send({ nom: "A", modele: dessin(), versionBase: 0, operations: [] });
     const vide = await a.get("/sandbox/planches/p1/versions");
     expect(vide.status).toBe(200);
-    expect(vide.body).toEqual({ infos: null, registre: registreCompte(registreVide()), jalons: [] });
+    expect(vide.body).toEqual({ infos: null, registre: registreCompte(registreVide()), jalons: [], historique: [] });
     // Deux appareils posent chacun un jalon : le second envoi n'efface pas le premier.
     const m = dessin(4) as Modele;
     const j1 = poserJalon(registreVide(), m, { nom: "Esquisse", date: "2026-11-30T10:00:00.000Z", id: "j-1" });
@@ -169,7 +169,8 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     expect(e1.status).toBe(200);
     const e2 = await a.put("/sandbox/planches/p1/versions").send({ infos: { altitudeRef: 412.5 }, registre: registreCompte(j2.registre) });
     expect(e2.body.registre.jalons.map((j: { id: string }) => j.id)).toEqual(["j-2", "j-1"]);
-    expect(e2.body.infos).toEqual({ altitudeRef: 412.5 });
+    // Sans base lue, une information connue absente de l'envoi n'est pas effacée.
+    expect(e2.body.infos).toEqual(infos);
     expect((await a.put("/sandbox/planches/p1/versions").send({ infos: { altitudeRef: "x" }, registre: registreCompte(registreVide()) })).status).toBe(400);
     expect((await a.put("/sandbox/planches/p1/versions").send({ infos, registre: { jalons: [] } })).status).toBe(400);
     // Contenu : l'empreinte du jalon fait foi ; rangé une fois, jamais réécrit.
@@ -180,11 +181,42 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     expect((await a.get("/sandbox/planches/p1/jalons/j-1")).body).toEqual({ contenu: j1.contenu });
     expect((await a.get("/sandbox/planches/p1/jalons/j-2")).status).toBe(404);
     expect((await a.get("/sandbox/planches/p1/versions")).body.jalons).toEqual(["j-1"]);
+    // Un jalon porte le dessin entier : ni la limite générale des corps JSON, ni les guillemets doublés ne l'arrêtent.
+    const releve = (n: number) => ({ ...modeleVide(), definitions: { releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: modeleVide().racine, description: '"'.repeat(n) } } }) as unknown as Modele;
+    for (const [id, n, statut] of [["j-3", 200_000, 201], ["j-4", 3_500_000, 201], ["j-5", 5_000_000, 413]] as const) {
+      const j = poserJalon(registreVide(), releve(n), { nom: id, date: "2026-12-22T15:00:00.000Z", id });
+      expect((await a.put("/sandbox/planches/p1/versions").send({ infos, registre: registreCompte(j.registre) })).status).toBe(200);
+      expect([id, (await a.put(`/sandbox/planches/p1/jalons/${id}`).send({ contenu: j.contenu })).status]).toEqual([id, statut]);
+      if (statut === 201) expect((await a.get(`/sandbox/planches/p1/jalons/${id}`)).body.contenu === j.contenu).toBe(true);
+    }
     // Un autre compte ne voit rien.
     expect((await b.get("/sandbox/planches/p1/versions")).status).toBe(404);
     expect((await b.get("/sandbox/planches/p1/jalons/j-1")).status).toBe(404);
     // Retirés avec la Planche.
     expect((await a.delete("/sandbox/planches/p1?version=1")).status).toBe(204);
     expect((await pool.query("SELECT 1 FROM sandbox_planches_jalons UNION ALL SELECT 1 FROM sandbox_planches_versions")).rowCount).toBe(0);
+  });
+
+  it("±0,00 : « non lu » n'efface rien ; l'effacement voulu passe et laisse sa trace ; un contenu illisible n'est jamais écrasé", async () => {
+    const a = await compte("planches-zero@example.com");
+    const registre = registreCompte(registreVide());
+    const adresse = "/sandbox/planches/p1/versions";
+    const connu = { altitudeRef: 42.84, altitudeQualite: { systemeVertical: "EGM2008", statut: "estimee" } };
+    const envoyer = (corps: object) => a.put(adresse).send({ registre, ...corps });
+    await a.put("/sandbox/planches/p1").send({ nom: "A", modele: dessin(), versionBase: 0, operations: [] });
+    expect((await envoyer({ infos: connu, base: null })).body).toMatchObject({ infos: connu, historique: [] });
+    // Navigateur d'avant la base, lecture en échec, onglet resté sur « aucun » : rien ne s'efface.
+    for (const base of [undefined, null, { altitudeRef: null }]) expect((await envoyer({ infos: { altitudeRef: null }, base })).body.infos).toEqual(connu);
+    expect((await envoyer({ infos: connu, base: { altitudeRef: "x" } })).status).toBe(400);
+    // Geste : effacé depuis la valeur lue, avec la valeur d'avant dans l'historique.
+    const efface = await envoyer({ infos: { altitudeRef: null }, base: connu });
+    expect(efface.body.infos).toEqual({ altitudeRef: null });
+    expect(efface.body.historique).toMatchObject([{ champ: "altitude", geste: "efface", avant: connu }]);
+    expect((await a.get(adresse)).body.historique).toEqual(efface.body.historique);
+    // Rangé mais illisible : ni lu comme vide, ni remplacé.
+    await pool.query("UPDATE sandbox_planches_versions SET infos = '{\"altitudeRef\":\"?\"}'::jsonb");
+    expect((await a.get(adresse)).body.error).toBe("illisible");
+    expect((await envoyer({ infos: connu, base: null })).status).toBe(409);
+    expect((await pool.query("SELECT infos FROM sandbox_planches_versions")).rows[0].infos).toEqual({ altitudeRef: "?" });
   });
 });

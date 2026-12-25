@@ -2,9 +2,11 @@ import { studioSignedArea } from "./courbes.js";
 import { STUDIO_DEFAULT_LAYER_ID, StudioValidationError, validateStudioDocument, type StudioDocument, type StudioExtrusion, type StudioPoint, type StudioShape } from "./document-2d.js";
 import { bool, ref, refs, Step, studioIfcGuid, studioStepReal, studioStepString, type IfcConstruit, type IfcContexte, type StudioIfcSummary } from "./exporteurs/ifc-step.js";
 import { typeObjet } from "./objets/index.js";
+import { studioIfcLocal } from "./objets/local-ifc.js";
+import { studioSurfaceLocal } from "./locaux-importes.js";
 import { studioCotesExtrusion } from "./noyau/types.js";
 import { studioLienSolide } from "./commandes/liens-solides.js";
-import { studioIfcSolide } from "./objets-3d/ifc.js";
+import { studioIfcOuvrage, studioIfcSolide } from "./objets-3d/ifc.js";
 import { studioIfcArchitecture } from "./architecture/ifc.js";
 import { studioIfcProprietes } from "./exigences/ifc.js";
 import { studioIfcComposants } from "./batiment/ifc.js";
@@ -41,6 +43,11 @@ export { studioIfcGuid, studioStepReal, studioStepString, type StudioIfcSummary 
  *   ouverte → `IfcBuildingElementProxy` surface verticale (`IfcTriangulatedFaceSet` ouvert le long du tracé discrétisé) ;
  *   les types prédéfinis restent `.NOTDEFINED.` ;
  * - objets non extrudés et cotes : non exportés en 3D, comptés dans le jeu de propriétés `Fadi_StudioExport` du projet ;
+ * - ouvrages (IP-4a) : volume fermé exact (`IfcTriangulatedFaceSet` fermé) dans la classe **déclarée** à la source, dans
+ *   son étage ; classe non déclarée, ou sans équivalent écrit ici → `IfcBuildingElementProxy`, la classe déclarée restant
+ *   dans `Fadi_StudioOuvrage` ; les autres formes ne sont pas exportées, et sont comptées ;
+ * - locaux (IP-4b) : `IfcSpace` agrégé à son étage, volume si la source donne une hauteur, sinon emprise au sol seulement ;
+ *   usage, origine de la hauteur et surface de la source dans `Fadi_StudioLocal` ;
  * - annotations 2D (cotes angulaires, textes) : aucun `IfcAnnotation` n'est écrit (choix explicite : l'IFC de Studio ne
  *   porte que les objets extrudés) ; elles sont comptées (`AnnotationsNotExported`) quand le document en contient ;
  * - calques : `IfcPresentationLayerWithStyle` (nom du calque, identifiant Studio, visibilité `LayerOn`, verrou
@@ -190,7 +197,25 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta, indexBcf = false)
   };
   const contexte: IfcContexte = { s, zAxis, body, axis, summary, gid, pt2, shape, placed, placedAxes, rectangleSolid, arbitrarySolid, proxy, stripItem, layerOf };
 
+  // Sous-contexte des emprises au sol, écrit seulement si un local en a besoin.
+  let sousContexteEmprise: number | null = null;
+  const empreinte = () => (sousContexteEmprise ??= s.add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('FootPrint','Model',*,*,*,*,${ref(context)},$,.PLAN_VIEW.,$)`));
+  const locaux = { nombre: 0, sansVolume: 0 };
   for (const o of doc.objects) {
+    if (o.type === "polyline" && o.local && !o.extrusion) {
+      const l = o.local, b = studioIfcLocal(o, studioSurfaceLocal(o), empreinte, contexte);
+      pset(`local|${o.id}`, "Fadi_StudioLocal", b.element, [
+        prop("StudioId", label(o.id)), ...(l.usage !== null ? [prop("Usage", label(l.usage))] : []),
+        ...(l.origineHauteur !== null ? [prop("HeightOrigin", label(l.origineHauteur === "declaree" ? "déclarée dans la Planche" : "mesurée dans la Planche"))] : []),
+        ...(l.surfaceSource !== null ? [prop("SourceArea", `IFCAREAMEASURE(${studioStepReal(l.surfaceSource)})`)] : []),
+      ]);
+      locaux.nombre++;
+      if (!b.volume) locaux.sansVolume++;
+      if (hiddenLayers.has(b.layerId)) summary.onHiddenLayers++;
+      built.push(b);
+      entites.set(o.id, b.element);
+      continue;
+    }
     if (!o.extrusion) { summary.nonExtruded++; continue; }
     const e: StudioExtrusion = o.extrusion;
     // Direction −z (lot F1) : le volume est écrit de la cote inférieure vers le haut, même géométrie ; la base déclarée
@@ -206,6 +231,7 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta, indexBcf = false)
     built.push(b);
     entites.set(o.id, b.element);
   }
+  if (locaux.nombre) summary.locaux = locaux;
   // Solides libres : un `IfcBuildingElementProxy` `.NOTDEFINED.` chacun (A.3-09), comptés parmi les prismes.
   const solides = doc.solides ?? [];
   const entitesSolides: [string, number][] = [];
@@ -226,6 +252,19 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta, indexBcf = false)
     built.push(b);
     entitesSolides.push([sol.id, b.element]);
   }
+  // Ouvrages (IP-4a) : volume exact, dans la classe déclarée à la source ; sans classe, un `IfcBuildingElementProxy`.
+  const ouvrages = (doc.subdivisions ?? []).filter((x) => x.ouvrage);
+  for (const o of ouvrages) {
+    const b = studioIfcOuvrage(o, contexte), { nom, classe, type } = o.ouvrage!;
+    pset(`ouvrage|${o.id}`, "Fadi_StudioOuvrage", b.element, [
+      prop("StudioId", label(o.id)), prop("SourceName", label(nom)),
+      ...(classe !== null ? [prop("SourceClass", label(classe))] : []), ...(type !== null ? [prop("SourceType", label(type))] : []),
+    ]);
+    if (hiddenLayers.has(b.layerId)) summary.onHiddenLayers++;
+    built.push(b);
+    entites.set(o.id, b.element);
+  }
+  if (ouvrages.length) summary.ouvrages = ouvrages.length;
   // Objets architecturaux (A.4) : `IfcWall`, `IfcOpeningElement` + `IfcRelVoidsElement`, `IfcDoor` / `IfcWindow` déclarés.
   const remplissages: number[] = [];
   const niveauxRemplissages = new Map<number, string>();
@@ -254,7 +293,17 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta, indexBcf = false)
     const etage = (niveauId !== undefined ? etages.get(niveauId) : undefined) ?? storey;
     (contenus.get(etage) ?? contenus.set(etage, []).get(etage)!).push(element);
   };
-  for (const b of built) contenir(b.element, b.niveauId);
+  // Locaux : agrégés à leur étage (structure spatiale), les éléments y sont contenus.
+  const espaces = new Map<number, number[]>();
+  for (const b of built) {
+    if (!b.espace) { contenir(b.element, b.niveauId); continue; }
+    const etage = (b.niveauId !== undefined ? etages.get(b.niveauId) : undefined) ?? storey;
+    espaces.set(etage, [...(espaces.get(etage) ?? []), b.element]);
+  }
+  for (const [id, etage] of [["", storey] as const, ...etages]) {
+    const liste = espaces.get(etage);
+    if (liste) s.add(`IFCRELAGGREGATES(${gid(`rel-niveau-locaux|${id}`)},$,$,$,${ref(etage)},${refs(liste)})`);
+  }
   for (const r of remplissages) contenir(r, niveauxRemplissages.get(r));
   const reference = contenus.get(storey);
   if (reference?.length) s.add(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${gid("rel-storey-elements")},$,$,$,${refs(reference)},${ref(storey)})`);
@@ -296,7 +345,9 @@ function studioIfc(input: StudioDocument, meta: StudioIfcMeta, indexBcf = false)
     ...(doc.exacts?.length ? [prop("ExactSolidsNotExported", integer(doc.exacts.length))] : []),
     // Surfaces libres NURBS (X.1-05) : non traduites en IFC par Studio ; comptées, jamais omises en silence.
     ...(doc.surfaces?.length ? [prop("FreeSurfacesNotExported", integer(doc.surfaces.length))] : []),
-    ...(doc.subdivisions?.length ? [prop("SubdivisionSurfacesNotExported", integer(doc.subdivisions.length))] : []),
+    ...(locaux.nombre ? [prop("Spaces", integer(locaux.nombre)), prop("SpacesWithoutVolume", integer(locaux.sansVolume))] : []),
+    ...(ouvrages.length ? [prop("SourceElements", integer(ouvrages.length))] : []),
+    ...((doc.subdivisions?.length ?? 0) > ouvrages.length ? [prop("SubdivisionSurfacesNotExported", integer(doc.subdivisions!.length - ouvrages.length))] : []),
     ...(summary.annotations !== undefined ? [prop("AnnotationsNotExported", integer(summary.annotations))] : []),
     ...(summary.architecture ? [
       prop("ArchitecturalWalls", integer(summary.architecture.walls)), prop("Openings", integer(summary.architecture.openings)),
