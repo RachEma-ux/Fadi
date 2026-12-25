@@ -155,11 +155,12 @@ const seulOnglet = <T>(faire: () => Promise<T>): Promise<T> => {
  * Suivi du serveur tenu en mémoire par la Planche : lu une seule fois, puis changé et écrit dans l'ordre. Chaque
  * changement part du suivi tel qu'il est au moment de le changer, jamais d'une copie lue avant une attente : deux
  * changements demandés dans le même instant (empreinte acceptée, puis version) se suivent, aucun n'efface l'autre.
- * À l'écriture, seules les Planches changées par cet onglet sont remplacées : ce qu'un autre onglet a noté reste.
+ * À l'écriture, seul ce que cet onglet vient de changer est remplacé : ce qu'un autre onglet a noté reste.
  */
 export function creerSuiviServeur(charger: () => Promise<SuiviServeur> = chargerSuiviServeur, enregistrer: (s: SuiviServeur) => Promise<void> = enregistrerSuiviServeur) {
   let suivi: SuiviServeur = { versions: {}, envois: {} };
-  const changees = new Set<string>();
+  /** Ce que cet onglet a changé et n'a pas encore écrit ; écrit, il ne le réécrit plus par-dessus un autre onglet. */
+  let changees = new Set<string>();
   let lecture: Promise<void> | null = null;
   let ecriture: Promise<void> = Promise.resolve();
   const lu = () => (lecture ??= charger().then((s) => void (suivi = s), () => undefined));
@@ -170,6 +171,14 @@ export function creerSuiviServeur(charger: () => Promise<SuiviServeur> = charger
       for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[id] !== b[id]) changees.add(`${c}/${id}`);
     }
   };
+  const ranger = async () => {
+    const siennes = changees;
+    if (siennes.size === 0) return;
+    changees = new Set();
+    const ici = suivi;
+    // Stockage refusé : ces changements repartiront avec la prochaine écriture.
+    await seulOnglet(async () => enregistrer(joindreSuivi(await charger(), ici, siennes))).catch(() => { changees = new Set([...siennes, ...changees]); });
+  };
   return {
     async lire(): Promise<SuiviServeur> {
       await lu();
@@ -178,12 +187,9 @@ export function creerSuiviServeur(charger: () => Promise<SuiviServeur> = charger
     async ecrire(change: (s: SuiviServeur) => SuiviServeur): Promise<void> {
       await lu();
       const avant = suivi;
-      const ici = (suivi = change(avant));
-      noterChangees(avant, ici);
-      const siennes = new Set(changees);
-      ecriture = ecriture
-        .then(() => seulOnglet(async () => enregistrer(joindreSuivi(await charger().catch(() => ici), ici, siennes))))
-        .catch(() => undefined);
+      suivi = change(avant);
+      noterChangees(avant, suivi);
+      ecriture = ecriture.then(ranger);
       await ecriture;
     },
   };
