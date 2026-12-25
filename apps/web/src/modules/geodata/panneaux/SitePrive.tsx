@@ -12,8 +12,9 @@ import {
   avertissementsPerimetres, centreSite, ECHELLES_PERIMETRE, empriseSite, ErreurKmlSite, geometrieDepuisKml, lireFichierKmlSite, PERIMETRES_NON_DEFINIS,
   type EchellePerimetre, type GeometrieSite, type LectureKmlSite, type OrigineSite, type PerimetreAnalyse,
 } from "@parcours/geodata-model";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ErreurGeoData, type EmplacementRecu, type SitePriveRecu } from "../client";
+import { derniereLecture, relirePuisCadrer } from "../etat/derniere-lecture";
 import {
   avertissementsConfidentialite, compteRenduKml, empriseACadrer, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, LIBELLES_ECHELLES, perimetresDeSaisie, saisiesDe,
 } from "../site-prive-ops";
@@ -70,17 +71,8 @@ export function PanneauSitePrive(p: {
 
   // Deux gestes rapprochés (désactiver puis retirer) lancent deux lectures : seule la dernière demandée s'affiche, sinon
   // une réponse partie avant le retrait et arrivée après ferait réapparaître le site.
-  const demande = useRef(0);
-  const charger = useCallback(async () => {
-    const n = ++demande.current;
-    setErreurListe(null);
-    try {
-      const r = await api.sites();
-      if (n !== demande.current) return;
-      setListe(r.sites);
-      onGarde(r.garde.actif);
-    } catch (e) { if (n === demande.current) setErreurListe(message(e)); }
-  }, [onGarde]);
+  const relire = useMemo(() => derniereLecture(() => api.sites(), (r) => { setListe(r.sites); onGarde(r.garde.actif); }, (e) => setErreurListe(message(e))), [onGarde]);
+  const charger = useCallback(() => { setErreurListe(null); return relire(); }, [relire]);
   useEffect(() => { void charger(); }, [charger]);
 
   // Tracé terminé pour le site : il devient la géométrie en cours d'édition.
@@ -157,9 +149,9 @@ export function PanneauSitePrive(p: {
     try {
       if (s.actif) { await api.desactiverSites(); p.onAnnonce(`Site « ${s.nom} » désactivé.`); }
       else { await api.activerSite(s.id); p.onAnnonce(`Site « ${s.nom} » actif.`); }
-      await charger();
-      // Site activé : la carte se cadre sur son contour.
-      if (!s.actif) p.onCentrer(empriseSite(s.geometrie));
+      // Site activé : la carte se cadre sur son contour, une fois la liste relue affichée.
+      if (s.actif) await charger();
+      else await relirePuisCadrer(charger, () => p.onCentrer(empriseSite(s.geometrie)));
     } catch (e) { setErreur(message(e)); }
   };
   const retirer = async (s: SitePriveRecu) => {
