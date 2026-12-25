@@ -5,6 +5,7 @@
 import { NOMS_METHODES, NOMS_RUBRIQUES, rubriquesProuvees, type ResultatAnalyse } from "@parcours/geodata-model";
 import { ferme, type Lecture, type Producteur } from "./contrat.js";
 import { activites, contraintes, equipements, hydrographie } from "./objets-sources.js";
+import { morphologie, pleinVide } from "./morphologie.js";
 import { densite, population } from "./population.js";
 import { prix } from "./prix.js";
 import { courbes, pentes, topographie } from "./relief.js";
@@ -15,7 +16,7 @@ import { demande, opportunites, synthese } from "./synthese.js";
 import { visibilite } from "./visibilite.js";
 import { hierarchie, usages, voirie } from "./voies-batiments.js";
 
-export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, visibilite, population, densite, prix, ensoleillement, ombres, transports,
+export const PRODUCTEURS: readonly Producteur[] = [topographie, courbes, pentes, pleinVide, morphologie, visibilite, population, densite, prix, ensoleillement, ombres, transports,
   voirie, hierarchie, usages, equipements, hydrographie, activites, contraintes, isochrones, accessibilite,
   // Toujours en dernier : la synthèse reprend les résultats des autres.
   synthese, opportunites, demande];

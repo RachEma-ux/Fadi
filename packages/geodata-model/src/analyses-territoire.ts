@@ -10,6 +10,7 @@ export const FORME_ANALYSE = "geodata.analyse/1" as const;
 export const ANALYSES = [
   "statistiques", "climat", "vent", "mobilite", "environnement", "barometre",
   "topographie", "courbes de niveau", "pentes", "population", "densité", "prix immobiliers", "visibilité",
+  "plein/vide", "morphologie",
   "ensoleillement", "ombres", "transports", "isochrones",
   "voirie", "hiérarchie routière", "usages des bâtiments", "équipements", "hydrographie", "activités", "contraintes", "accessibilité",
   "opportunités", "synthèse multicritère", "demande immobilière",

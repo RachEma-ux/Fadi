@@ -83,3 +83,4 @@ export * from "./jeu-contexte.js";
 export { accord } from "./accord.js";
 export * from "./visibilite.js";
 export * from "./population.js";
+export * from "./morphologie.js";
