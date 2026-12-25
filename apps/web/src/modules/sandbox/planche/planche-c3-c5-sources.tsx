@@ -2,7 +2,7 @@ import {useMemo,useState} from "react";
 import {boiteOccurrence,designerObjets,controlerEnveloppe,empreintePlanche,entreeOutil,lireDossierConsultation,
   lireUrbanisme,NOM_BALISE_OMBRES,positionsFace,releverSurfaces,type Modele,type Vec3} from "@parcours/sandbox-planche-model";
 import {lireContratK2,type ReferenceModele,type DroitsReferencesContrat} from "./planche-c3-c5-k2";
-import {LOCALE} from "../../../lib/i18n";
+import {NOMBRES} from "../../../lib/i18n";
 import {t} from "../messages";
 import {Pictogramme} from "../pictogrammes/Pictogramme";
 import {libelleObjet} from "./libelle-objet";
@@ -10,7 +10,7 @@ import {SectionPliable} from "./section-pliable";
 import {ReferencesTechniques,distinguer} from "./references-techniques";
 
 const absent="Non évaluée";
-const valeur=(n:number|null,u:string)=>n===null?absent:n.toLocaleString(LOCALE,{maximumSignificantDigits:15})+" "+u;
+const valeur=(n:number|null,u:string)=>n===null?absent:n.toLocaleString(NOMBRES,{maximumSignificantDigits:15})+" "+u;
 /** `taux` : pourcentage de prise en compte déclaré pour la surface, absent quand la ligne n'en porte pas. */
 type Ligne={nom:string;valeur:string;source:string;taux?:string;ids:string[]};
 export function sourcesC5(m:Modele):Ligne[]{

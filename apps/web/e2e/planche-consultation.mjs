@@ -78,7 +78,7 @@ await page.locator("[data-planche-menu-item='partager-lien']").click();
 const panneau = page.locator("[data-planche-consultations]");
 await panneau.waitFor();
 check("Fichier ▸ Partager un lien ouvre le panneau", (await page.evaluate(() => window.fadiPlanche.panneau())) === "consultations");
-check("en-tête : icône, raccourci Ctrl+Alt+7 dans l'info-bulle du titre", (await page.locator("[data-planche-panneau='consultations'] .canevas-panneau-tete h3").getAttribute("title")) === "Ctrl+Alt+7" && (await page.locator("[data-planche-panneau='consultations'] [data-planche-panneau-raccourci]").count()) === 0 && (await page.locator("[data-planche-panneau='consultations'] .canevas-panneau-tete h3 svg").count()) === 1);
+check("en-tête : icône, raccourci Ctrl+Alt+7 dans l'info-bulle du titre", (await page.locator("[data-planche-panneau='consultations'] .canevas-panneau-tete").getAttribute("title")) === "Ctrl+Alt+7" && (await page.locator("[data-planche-panneau='consultations'] [data-planche-panneau-raccourci]").count()) === 0 && (await page.locator("[data-planche-panneau='consultations'] .canevas-panneau-tete h3 svg").count()) === 1);
 const section = (nom) => page.locator(`[data-section-pliable='${nom}']`);
 check("« Nouveau lien » ouvert, le reste plié au départ", (await section("consultation-nouveau").getAttribute("open")) !== null && (await section("consultation-liens").getAttribute("open")) === null && (await section("consultation-dossier").getAttribute("open")) === null && (await section("consultation-decision").getAttribute("open")) === null);
 const creer = page.locator("[data-planche-commande='creer-lien']");

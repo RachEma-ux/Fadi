@@ -1382,7 +1382,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
 /** Panneaux dont le raccourci se lit au survol de l'en-tête, pas dans son titre. */
-const RACCOURCI_EN_INFOBULLE: ReadonlySet<string> = new Set(["niveaux", "volume-batiment", "murs-scan", "publication"]);
+const RACCOURCI_EN_INFOBULLE: ReadonlySet<string> = new Set(["niveaux", "volume-batiment", "murs-scan", "publication", "consultations"]);
 const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site", "reseaux-electriques", "plan-decoupe"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation", "plan-decoupe": "optimiser-decoupe" };
@@ -21127,7 +21127,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 note={noteLot}
                 emission={!readOnly && <>
                   <RemarquesBcfC5 key={"bcf-"+plancheCourante} planche={plancheCourante} modele={hist.present.modele}
-                    telecharger={telechargerFichier} demande={bcfDemande} appliquer={s=>operer(t("planche.echange.remarques-bcf"),m=>{
+                    telecharger={telechargerFichier} demande={bcfDemande} appliquer={s=>operer(nomOperation("planche.echange.remarques-bcf"),m=>{
                       const r=recevoirBcfC5(m,s);
                       return r.etat==="pret"?{modele:r.modele}:null;
                     })}/>
