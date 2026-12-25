@@ -643,6 +643,41 @@ await page.waitForTimeout(300);
   check("classes et couleurs : retour aux réglages d'origine, à l'identique", (await etat()) === origine && JSON.stringify(await pastilles()) === JSON.stringify(avant));
   await section.locator("summary").click();
 }
+// X-404 : la même légende, les mêmes seuils et les mêmes étiquettes, écrits à l'anglaise sur un écran en anglais.
+{
+  const en = await page.context().newPage();
+  await en.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
+  await en.goto(`${BASE}/geodata`);
+  await en.locator("[data-geodata-page]").waitFor();
+  const onglet = async (n) => {
+    const bouton = en.locator(`[data-gd-onglet='${n}']`);
+    if (!(await bouton.isVisible())) await en.locator("[data-gd-panneau-couches],[data-gd-donnees]").first().click();
+    await bouton.click();
+  };
+  await onglet("catalogue");
+  await en.locator("[data-gd-entete-categorie='test']").click();
+  await en.locator("[data-gd-couche-catalogue]").filter({ hasText: "Unités synthétiques (test)" }).locator("[data-gd-ajouter]").click();
+  await en.locator("[data-gd-entete-categorie='indicateurs']").click();
+  await en.locator("[data-gd-arbre='catalogue'] [data-gd-arbre-recherche]").fill("Effectif");
+  await en.locator("[data-gd-arbre-famille='Effectif synthétique']").click();
+  await onglet("couches");
+  const section = en.locator("[data-gd-classes]").first();
+  await section.locator("> summary").click();
+  await section.locator("[data-gd-methode]").selectOption("manuel");
+  const seuil = section.locator("[data-gd-seuil='0']");
+  await seuil.fill("6.5");
+  await seuil.press("Enter");
+  const legende = en.locator("[data-gd-legende-indicateur]").first();
+  await legende.getByText("6.50").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const lue = (await legende.locator(".gd-entree").allTextContents()).join(" | ");
+  check("anglais : légende et champ de seuil au point décimal, sans virgule décimale", (await seuil.inputValue()) === "6.50" && /< 6\.50 /.test(lue) && !/\d,\d{1,2}(?!\d)/.test(lue), `${await seuil.inputValue()} ; ${lue}`);
+  await seuil.fill("999,999,999");
+  await seuil.press("Enter");
+  const refus = (await section.locator("[data-gd-seuil-refuse]").textContent().catch(() => "")) ?? "";
+  check("anglais : « 999,999,999 » lu avec ses milliers, refus aux bornes écrites à l'anglaise", /\d\.\d\d and \d+\.\d\d/.test(refus), refus);
+  await en.close();
+  await page.evaluate(() => localStorage.setItem("fadi.langue", "fr"));
+}
 // P13 (UX-6) : « Que sait-on d'ici ? » (Alt+Q) — rubriques lues en base, valeur avec provenance ou « non évaluée » motivée.
 // Le focus est sur une case à cocher du panneau (champ de saisie : raccourcis coupés) : il est rendu au corps de la page.
 await page.evaluate(() => document.activeElement?.blur());

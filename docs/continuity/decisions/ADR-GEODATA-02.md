@@ -713,6 +713,9 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
      une valeur absente reste hachurée, jamais zéro. La carte, sa légende, l'image exportée et l'étude lisent les mêmes
      classes. Palettes : ColorBrewer, Cynthia Brewer, licence Apache 2.0 ; au-delà de neuf classes (cinq pour
      « Bleu-violet »), les couleurs manquantes sont prises entre deux voisines.
+     Les nombres de la légende, des seuils, des étiquettes de la carte et de l'image exportée suivent la langue de
+     l'écran (« 1 200,50 » ou « 1,200.50 »), à la lecture comme à la saisie ; les mots de l'image exportée restent en
+     français, comme tout document produit (D-163).
 
 ## Conséquences
 

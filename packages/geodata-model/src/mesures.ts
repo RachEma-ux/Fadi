@@ -63,9 +63,15 @@ export function libelleSurface(m2: number): string {
   return `${formatNombre(m2 / 1_000_000, 2)} km²`;
 }
 
-/** Nombre au format français (espace fine insécable des milliers, virgule décimale), sans dépendre d'Intl. */
-export function formatNombre(x: number, decimales: number): string {
+/** Langue d'écriture des nombres : celle de l'écran, donnée par l'appelant ; le français d'office. */
+export type LangueNombres = "fr" | "en";
+
+/**
+ * Nombre écrit dans la langue donnée, sans dépendre d'Intl : espace fine insécable des milliers et virgule décimale en
+ * français, virgule des milliers et point décimal en anglais.
+ */
+export function formatNombre(x: number, decimales: number, langue: LangueNombres = "fr"): string {
   const [entier, frac] = Math.abs(x).toFixed(decimales).split(".");
-  const groupe = entier!.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  return `${x < 0 && Number(x.toFixed(decimales)) !== 0 ? "-" : ""}${groupe}${frac ? `,${frac}` : ""}`;
+  const groupe = entier!.replace(/\B(?=(\d{3})+(?!\d))/g, langue === "en" ? "," : "\u202f");
+  return `${x < 0 && Number(x.toFixed(decimales)) !== 0 ? "-" : ""}${groupe}${frac ? `${langue === "en" ? "." : ","}${frac}` : ""}`;
 }

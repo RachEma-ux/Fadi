@@ -4,6 +4,7 @@
  * seulement après le verdict « autorisé » du serveur ; rien n'est omis silencieusement.
  */
 import { formatNombre, type EntreeLegende } from "@parcours/geodata-model";
+import { langueNombres } from "./nombres-affiches";
 
 export interface LegendeExport { readonly titre: string; readonly entrees: readonly EntreeLegende[] | null; readonly couleur?: string; /** Entrées sans effectif (une couleur par entité). */ readonly sansEffectif?: boolean }
 
@@ -116,7 +117,7 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
   g.fillStyle = "#173b43";
   g.fillRect(14 * ratio, yb, px, 4 * ratio);
   t(11);
-  g.fillText(ronde >= 1000 ? `${formatNombre(ronde / 1000, 0)} km (échelle au centre)` : `${formatNombre(ronde, 0)} m (échelle au centre)`, 14 * ratio + px + 8 * ratio, yb + 5 * ratio);
+  g.fillText(ronde >= 1000 ? `${formatNombre(ronde / 1000, 0, langueNombres())} km (échelle au centre)` : `${formatNombre(ronde, 0)} m (échelle au centre)`, 14 * ratio + px + 8 * ratio, yb + 5 * ratio);
   let ya = yb + 26 * ratio;
   for (const a of lignesAttribution) { g.fillText(a, 14 * ratio, ya); ya += 18 * ratio; }
   return new Promise((resoudre, rejeter) => c.toBlob((b) => (b ? resoudre(b) : rejeter(new Error("Capture de la carte refusée par le navigateur."))), "image/png"));

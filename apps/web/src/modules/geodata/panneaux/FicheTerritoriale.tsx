@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
+import { langueNombres } from "../nombres-affiches";
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
 import { VentilationAvecGraphique } from "./GraphiqueFiche";
@@ -328,7 +329,7 @@ function SyntheseEntite(p: { fiche: FicheRecue; s: Subdivisions; cle: CleIndicat
   }, [enfant?.id]);
   if (!enfant || !p.s.codes.length) return null;
   const s = valeurs?.m ? syntheseCouche({ codes: p.s.codes, total: p.s.codes.length, valeurs: valeurs.m }).indicateur : null;
-  const val = (x: number | null) => (x === null ? <span>non évaluée</span> : <span translate="no">{abregerValeur(x, enfant.unite)}</span>);
+  const val = (x: number | null) => (x === null ? <span>non évaluée</span> : <span translate="no">{abregerValeur(x, enfant.unite, langueNombres())}</span>);
   const pos = (x: number | null) => (s && x !== null && s.max !== null && s.min !== null && s.max > s.min ? ((x - s.min) / (s.max - s.min)) * 100 : 50);
   const v = p.s.couche.version;
   return (
@@ -349,7 +350,7 @@ function SyntheseEntite(p: { fiche: FicheRecue; s: Subdivisions; cle: CleIndicat
         </div>
       )}
       {s && <p className="gd-discret"><span>Subdivisions évaluées :</span> <span>{formatNombre(s.evaluees, 0)}</span> <span>· non évaluées :</span> <span data-gd-entite-non-evaluees>{formatNombre(s.nonEvaluees, 0)}</span> <span>· moyenne simple, non pondérée.</span></p>}
-      {propre && <p className="gd-discret"><span>Valeur de l'entité :</span> <span translate="no">{propre.valeur === null ? "—" : abregerValeur(propre.valeur, propre.unite)}</span></p>}
+      {propre && <p className="gd-discret"><span>Valeur de l'entité :</span> <span translate="no">{propre.valeur === null ? "—" : abregerValeur(propre.valeur, propre.unite, langueNombres())}</span></p>}
       <p className="gd-discret"><span>Source :</span> <span translate="no">{`${v.source.producteur} — ${v.libelle}${enfant.periode ? ` (${enfant.periode})` : v.periode ? ` (${v.periode})` : ""}`}</span></p>
     </section>
   );

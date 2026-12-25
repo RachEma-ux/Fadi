@@ -72,6 +72,7 @@ import { basculerOnglet, basculerVolet, carteSeule, cibleEchap, ouvrirOnglet as 
 import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, transitionMoteur, type AvisCouches } from "./carte/etat-moteur";
 import { carteVide, consigneVisible, niveauAccueil } from "./etat/accueil-ops";
 import { fondNeuf, fondsServeurAbsolus, lireFondsNavigateur, sansCleNonServis } from "./fonds-navigateur";
+import { langueNombres } from "./nombres-affiches";
 import { composerPng, ouvrirFenetreImpression, telecharger } from "./export-png";
 import { useUnSeulEnvoi } from "../../lib/use-saisie-gardee";
 import type { DiagrammeOuvert } from "./etat/diagramme-adresse";
@@ -483,7 +484,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       const i = indicateursParCouche.get(k.coucheId);
       if (!i || indicateursMasques.has(k.coucheId)) continue;
       const vs = valeurs.get(i.id);
-      if (vs) m.set(k.coucheId, valeursEtiquettes(vs, i.unite));
+      if (vs) m.set(k.coucheId, valeursEtiquettes(vs, i.unite, langueNombres()));
     }
     return m;
   }, [compositionAffichee, indicateursParCouche, indicateursMasques, valeurs]);
@@ -494,7 +495,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       const i = indicateursParCouche.get(k.coucheId);
       const vs = i ? valeurs.get(i.id) : undefined;
       if (!i || !vs || !k.visible || colorationsCoupees.has(k.coucheId)) continue;
-      const c = colorationIndicateur(vs, i.unite, i.id, k.classement);
+      const c = colorationIndicateur(vs, i.unite, i.id, k.classement, langueNombres());
       if (c) m.set(k.coucheId, { indicateur: i, ...c });
     }
     return m;

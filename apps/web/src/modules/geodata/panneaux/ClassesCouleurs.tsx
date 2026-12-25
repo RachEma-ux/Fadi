@@ -4,7 +4,7 @@ import {
   METHODES_CLASSIFICATION, PALETTES_CLASSES, passerEnManuel, reglagePour, type IdPalette, type MethodeClassification, type ReglageClasses, type ValeurIndicateur,
 } from "@parcours/geodata-model";
 import { decimalesSeuils } from "../classement-ops";
-import { nombreSaisi } from "../gabarits-contexte-ops";
+import { langueNombres, nombreSaisiDans } from "../nombres-affiches";
 import { IconeTabler } from "./IconeTabler";
 
 function Rampe({ couleurs }: { couleurs: readonly string[] }) {
@@ -42,13 +42,15 @@ export function ClassesCouleurs(p: {
   const n = seuils.length + 1;
   const presentes = p.valeurs.flatMap((v) => (v.valeur === null ? [] : [v.valeur]));
   const decimales = decimalesSeuils(seuils, presentes);
+  // Phrase du refus : écrite en français, la traduction en convertit les nombres. Champs et bornes lues : `translate="no"`.
   const format = (x: number) => formatNombre(x, decimales);
+  const ecrit = (x: number) => formatNombre(x, decimales, langueNombres());
   const effectifs = new Map<number | "absente", number>();
   for (const v of p.valeurs) { const k = classer(v, seuils); effectifs.set(k, (effectifs.get(k) ?? 0) + 1); }
   const appliquer = (suivant: ReglageClasses | undefined, geste?: string) => { setRefus(null); p.onReglage(suivant, geste); };
   const plus = changerNombre(p.valeurs, p.indicateurId, r, 1), moins = changerNombre(p.valeurs, p.indicateurId, r, -1);
   const saisirSeuil = (rang: number, saisi: string): boolean => {
-    const valeur = nombreSaisi(saisi);
+    const valeur = nombreSaisiDans(saisi, langueNombres());
     if (valeur === null) { setRefus({ rang, texte: "Un nombre est attendu. Le dernier réglage valable est gardé." }); return false; }
     const suite = changerSeuil(p.valeurs, p.indicateurId, r, seuils, rang, valeur);
     if (!suite) return false;
@@ -90,8 +92,8 @@ export function ClassesCouleurs(p: {
             <li key={i}>
               <input type="color" value={c} aria-label={`Couleur de la classe ${i + 1}`} data-gd-couleur-classe={i} onChange={(e) => appliquer(changerCouleur(r, couleurs, i, e.target.value), `couleur:${i}`)} />
               <span>{i === 0 ? "Moins de" : "À partir de"}</span>
-              {i === 0 ? <span className="gd-seuil-lu" translate="no">{format(seuils[0]!)}</span>
-                : <ChampSeuil key={`${seuils.length}:${seuils[i - 1]}`} rang={i - 1} texte={format(seuils[i - 1]!)} refuse={refus?.rang === i - 1 ? `${id}-refus` : undefined} onValider={(t) => saisirSeuil(i - 1, t)} />}
+              {i === 0 ? <span className="gd-seuil-lu" translate="no">{ecrit(seuils[0]!)}</span>
+                : <ChampSeuil key={`${seuils.length}:${seuils[i - 1]}`} rang={i - 1} texte={ecrit(seuils[i - 1]!)} refuse={refus?.rang === i - 1 ? `${id}-refus` : undefined} onValider={(t) => saisirSeuil(i - 1, t)} />}
               <span className="gd-discret" translate="no">({effectifs.get(i) ?? 0})</span>
             </li>
           ))}
