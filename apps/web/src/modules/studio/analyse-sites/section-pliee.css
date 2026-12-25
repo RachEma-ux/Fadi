@@ -50,3 +50,32 @@
 .analyse-sites .as-section-corps {
   padding: 0 .75rem .75rem;
 }
+
+/* Services communs (STU-169) : une colonne au téléphone, trois ensuite. */
+.analyse-sites .as-services {
+  max-width: 1440px;
+  margin: .75rem auto 0;
+  padding: 0 28px;
+}
+
+.analyse-sites .as-services dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: .75rem 1.5rem;
+  margin: 0;
+}
+
+.analyse-sites .as-services dt {
+  font-weight: 600;
+}
+
+.analyse-sites .as-services dd {
+  margin: .2rem 0 0;
+}
+
+@media (max-width: 760px) {
+  .analyse-sites .as-services {
+    margin-bottom: 1rem;
+    padding: 0 14px;
+  }
+}

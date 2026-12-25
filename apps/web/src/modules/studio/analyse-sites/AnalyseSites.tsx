@@ -1,3 +1,4 @@
+import { ServicesPartages } from "./ServicesPartages";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -432,6 +433,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         {cadre.territoire || "Territoire à définir"} · {cadre.phase}
         <span>Brouillon de session · r{revision}</span>
       </div>
+      <ServicesPartages />
       <div className="as-page" data-onglet={onglet}>
         {onglet === "globe-map" && (
           globe?.catalogue

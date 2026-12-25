@@ -23272,5 +23272,13 @@
   "Une copie ou un import de projet est déjà en cours sur votre compte. Attendez sa fin, puis recommencez.": "A project copy or import is already running on your account. Wait for it to finish, then try again.",
   "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment.",
  "{0} publications affichées sur {1}": "{0} publications shown out of {1}",
- "La suite n’a pas pu être lue. Réessayez.": "The rest could not be loaded. Try again."
+ "La suite n’a pas pu être lue. Réessayez.": "The rest could not be loaded. Try again.",
+ "3D + Compute · GDE partagé": "3D + Compute · Shared GDE",
+ "Trois services communs à Fadi": "Three services shared across Fadi",
+ "Moteur 3D": "3D engine",
+ "Dessine les vues en volume. Il montre les données de l’étude et ne calcule aucun résultat d’analyse.": "Draws the 3D views. It shows the study data and computes no analysis result.",
+ "Moteur de calcul": "Compute engine",
+ "Fait les calculs longs à part, pour que l’écran reste utilisable. Un calcul refusé ou interrompu reste « non évalué ».": "Runs long calculations separately, so the screen stays usable. A refused or interrupted calculation stays “not evaluated”.",
+ "Diagrammes GeoData (GDE)": "GeoData diagrams (GDE)",
+ "Fabriqués et publiés une seule fois dans GeoData, avec leurs sources. Studio 05 montre la version publiée et ne la refait pas.": "Made and published once in GeoData, with their sources. Studio 05 shows the published version and does not remake it."
 }
