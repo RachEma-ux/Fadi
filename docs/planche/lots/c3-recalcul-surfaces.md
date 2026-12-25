@@ -16,6 +16,6 @@ Maquette visée le 25.12.2026 : `cas-4/maquettes-25-12/recalcul/`.
   un écart avec une surface citée porte sur un total et ne désigne aucun local.
 - **CSV** : en-têtes français (D-163), textes protégés contre les formules, nombres négatifs intacts.
 
-Le fichier n'est pas signé : la page dit si les valeurs suivent les contours, pas qui l'a écrit.
+Le fichier n'est pas signé, la page l'écrit près de son nom. Elle dit si les valeurs suivent les contours, pas qui l'a écrit.
 
 Contrôles : `planche-c3-recalcul.test.ts`, `planche-c3-surfaces.mjs`, `planche-recalcul-surfaces.mjs` (1 280 et 390 px).

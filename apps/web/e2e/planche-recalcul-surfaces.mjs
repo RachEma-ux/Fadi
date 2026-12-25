@@ -66,6 +66,8 @@ try {
     assert.equal(await page.locator("details[open]").count(), 0);
     assert.match(await categories.locator("summary").innerText(), dit(/102 · Cuisine : 0,40 m² d'écart/, /102 · Cuisine: 0\.40 m² difference/));
     assert.match(await locaux.locator("summary").innerText(), dit(/3 sur 5, 1 non évalué/, /3 out of 5, 1 not evaluated/));
+    // La page le dit près du nom du fichier : rien n'est signé.
+    await page.locator(".recalcul-fichier").getByText(dit("Fichier non signé : cette page ne prouve pas qui l'a écrit.", "Unsigned file: this page does not prove who wrote it."), { exact: true }).waitFor();
     // Un résumé passe à la ligne au téléphone, il n'est jamais coupé.
     assert.deepEqual(await page.locator(".planche-section-resume").evaluateAll((r) => r.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent)), []);
     await photo("plie");
