@@ -4,7 +4,7 @@ import { ANNOTATIONS_VIDES } from "./annotations.js";
 import { cheminInteractif, cliquerCopie, definirDynamique, definirParametre, definirParametreCopie, porteeCopies } from "./composants-dynamiques.js";
 import { listeDebitPanneaux } from "./debit-panneaux.js";
 import { appliquerDeltaPlanche, canoniquePlanche, differencePlanche } from "./delta.js";
-import { type Id, type Modele, ajouterRectangle, copier, grouper, modeleVide, pousserTirer } from "./geometrie-libre.js";
+import { type Contexte, type Id, type Modele, ajouterRectangle, copier, grouper, modeleVide, pousserTirer } from "./geometrie-libre.js";
 import { nomenclaturesMetre } from "./metres-nomenclatures.js";
 import type { MetadonneesPanneau } from "./panneaux-bois.js";
 import { v3 } from "./vecteur.js";
@@ -97,6 +97,27 @@ describe("DC-1 : une copie à la fois", () => {
     const hauteurs = (o: Id) => Object.values(r.definitions[r.racine.occurrences[o]!.definition]!.contenu.occurrences).map((k) => r.definitions[k.definition]!.dynamique!.parametres[0]!.valeur).sort();
     expect(hauteurs(g.occurrence)).toEqual(["1 m", "2 m"]);
     expect(hauteurs(autre)).toEqual(["1 m", "1 m"]);
+  });
+  it.each(["composant", "groupe"] as const)("dans un %s copié, classement et cotes posés dans l'autre copie suivent aussi", (genre) => {
+    const { m, copies, planche } = troisCopies();
+    const g = grouper(m, copies.slice(0, 2), { genre, nom: "Bloc" });
+    const deux = copier(g.modele, [g.occurrence], v3(0, 5, 0)).modele;
+    const [x, y] = Object.keys(deux.definitions[g.definition]!.contenu.occurrences);
+    const blocs = [g.occurrence, Object.keys(deux.racine.occurrences).find((id) => id !== g.occurrence && deux.racine.occurrences[id]!.definition === g.definition)!];
+    const def = deux.definitions[deux.definitions[g.definition]!.contenu.occurrences[x!]!.definition]!.contenu.occurrences[planche]!.definition;
+    const arete = Object.keys(deux.definitions[def]!.contenu.aretes)[0]!;
+    const textes = Object.fromEntries(blocs.map((b, k) => [`t${k}`, { id: `t${k}`, genre: "repere", ancre: v3(0, 0, 0), entite: arete, chemin: [b, x!, planche], position: v3(1, 1, 1), texte: planche }]));
+    const annote = { ...deux, annotations: { ...ANNOTATIONS_VIDES, textes, classementMetre: { version: 1, regles: [], categories: [{ id: "c1", lot: "Bois", codeOuvrage: "1", libelle: "Tablettes", unite: "u" }], affectations: blocs.flatMap((b) => [x!, y!].map((e) => ({ chemin: [b, e, planche], categorieId: "c1" }))) } } } as unknown as Modele;
+    const r = definirParametreCopie(annote, [g.occurrence, x!], "Hauteur", "2 m").modele;
+    const contenu = (chemin: readonly Id[]) => chemin.reduce<Contexte | undefined>((c, id) => r.definitions[c?.occurrences[id]?.definition ?? ""]?.contenu, r.racine);
+    const chemins = r.annotations!.classementMetre!.affectations.map((a) => a.chemin);
+    expect(chemins.map((c) => contenu(c) !== undefined)).toEqual([true, true, true, true]);
+    expect(new Set(chemins.map((c) => c.join("/"))).size).toBe(4);
+    for (const t of Object.values(r.annotations!.textes)) {
+      if (t.genre !== "repere") throw new Error("genre");
+      expect(contenu(t.chemin!)!.aretes[t.entite!]).toBeDefined();
+      expect(t.texte).toBe(planche);
+    }
   });
   it("la séparation passe par l'échange de la session partagée et se rejoue à l'identique", () => {
     const { m, copies: [, b] } = troisCopies();

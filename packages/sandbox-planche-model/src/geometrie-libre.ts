@@ -4415,25 +4415,43 @@ export function rendreUnique(m: Modele, occurrence: Id): Resultat {
  */
 export function separerCopie(m: Modele, chemin: readonly Id[]): Modele {
   const t = new Travail(m);
-  const map = new Map<Id, Id>();
+  const neufs = new Map<Id, Id[]>();
   chemin.forEach((id, k) => {
     const def = t.definitions.get(t.occurrence(id).occ.definition);
     const derniere = k === chemin.length - 1;
-    if (def && t.nombreOccurrences(def.id) > 1 && (derniere || def.genre === "groupe")) t.rendreUnique(id, !derniere, derniere ? map : undefined);
+    if (!def || t.nombreOccurrences(def.id) < 2 || !(derniere || def.genre === "groupe")) return;
+    const map = new Map<Id, Id>();
+    t.rendreUnique(id, !derniere, map);
+    for (const [ancien, neuf] of map) neufs.set(ancien, [...(neufs.get(ancien) ?? []), neuf]);
   });
   const modele = t.fermer();
-  return map.size && modele.annotations ? { ...modele, annotations: suivreCopie(modele.annotations, chemin, map) } : modele;
+  return neufs.size && modele.annotations ? { ...modele, annotations: suivreCopies(modele.annotations, modele, neufs, null) } : modele;
 }
-/** Cotes, textes et classement du métré rattachés à l'intérieur de la copie séparée : ils suivent ses nouveaux identifiants. */
-function suivreCopie<T>(x: T, chemin: readonly Id[], map: ReadonlyMap<Id, Id>, dedans = false): T {
-  if (typeof x === "string") return ((dedans && map.get(x)) || x) as T;
+/**
+ * Cotes, textes et classement du métré rattachés par un chemin : chacun est relu depuis la racine, dans toutes les copies
+ * que la séparation a renumérotées, pas seulement celle que la personne a désignée. `ici` : contexte où mène le chemin.
+ */
+function suivreCopies<T>(x: T, m: Modele, neufs: ReadonlyMap<Id, readonly Id[]>, ici: Contexte | null): T {
+  const dans = (c: Contexte, id: Id): boolean => [c.occurrences, c.faces, c.aretes, c.sommets, c.courbes].some((r) => r[id] !== undefined);
+  const suivant = (c: Contexte, id: Id): Id => (dans(c, id) ? id : (neufs.get(id)?.find((n) => dans(c, n)) ?? id));
+  if (typeof x === "string") return (ici ? suivant(ici, x) : x) as T;
   if (x === null || typeof x !== "object") return x;
-  const c = (x as { chemin?: unknown }).chemin;
-  const ici = dedans || (Array.isArray(c) && c.length >= chemin.length && chemin.every((id, k) => c[k] === id));
+  const lu = Array.isArray(x) ? undefined : (x as { chemin?: unknown }).chemin;
+  let chemin: Id[] | null = null;
+  if (Array.isArray(lu) && lu.length > 0 && lu.every((id) => typeof id === "string")) {
+    let c: Contexte | null = m.racine;
+    chemin = lu.map((id: Id) => {
+      const n: Id = c ? suivant(c, id) : id;
+      const d: Id | undefined = c?.occurrences[n]?.definition;
+      c = (d !== undefined && m.definitions[d]?.contenu) || null;
+      return n;
+    });
+    ici = c;
+  }
   let change = false;
   const suivi = (cle: string, v: unknown): unknown => {
     if (cle === "texte" || cle === "texteForce") return v;
-    const r = suivreCopie(v, chemin, map, ici);
+    const r = cle === "chemin" && chemin ? (chemin.some((id, k) => id !== (lu as Id[])[k]) ? chemin : v) : suivreCopies(v, m, neufs, ici);
     if (r !== v) change = true;
     return r;
   };

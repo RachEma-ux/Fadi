@@ -9,7 +9,7 @@
  *   Un mur se prouve à la place de l'original, avec ses voisins : sa copie se raccorde aux murs qu'elle rencontre.
  * Rien n'est recopié de ce qui lie l'original à d'autres objets : trémie d'un escalier, étage lié, identité IFC, repère.
  */
-import { ANNOTATIONS_VIDES, type BaieMur, type Mur } from "./annotations.js";
+import { ANNOTATIONS_VIDES, type Annotations, type BaieMur, type Mur } from "./annotations.js";
 import { PREFIXES_BAIE } from "./baies.js";
 import type { SourceChemin } from "./chemins.js";
 import { poserDalle, type Dalle } from "./dalles.js";
@@ -305,6 +305,10 @@ const VOISIN = "d-voisin";
  * Établi : chaque copie se reconstruit à part, dans un dessin réduit à elle et à ses voisins, puis tout rejoint le dessin
  * en une fois. Le noyau relit le dessin entier à chaque opération : un réseau de 500 copies ne serait pas praticable.
  */
+/** Balises sans leur verrou : il protège l'ouvrage du dessin, pas la copie qu'on refait à part. */
+const balisesLibres = (balises: Annotations["balises"] = {}): Annotations["balises"] =>
+  Object.fromEntries(Object.entries(balises).map(([id, { verrouillee: _v, ...b }]) => [id, b]));
+
 class Etabli {
   private prochain: number;
   private readonly retires = new Set<Id>();
@@ -349,7 +353,7 @@ class Etabli {
     return {
       racine: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: Object.fromEntries([...objets, ...voisins.map((w): Occurrence => ({ id: w.occurrence, definition: VOISIN, transformation: IDENTITE }))].map((o) => [o.id, o])) },
       definitions, prochainId: this.prochain,
-      annotations: { ...ANNOTATIONS_VIDES, materiaux: materiaux ?? {}, balises: balises ?? {}, ...(niveaux ? { niveaux } : {}), ...(typesMurs ? { typesMurs } : {}), ...(reglages ? { reglages } : {}), ...(murs.length ? { murs: Object.fromEntries([...murs, ...voisins].map((w) => [w.id, w])) } : {}) },
+      annotations: { ...ANNOTATIONS_VIDES, materiaux: materiaux ?? {}, balises: balisesLibres(balises), ...(niveaux ? { niveaux } : {}), ...(typesMurs ? { typesMurs } : {}), ...(reglages ? { reglages } : {}), ...(murs.length ? { murs: Object.fromEntries([...murs, ...voisins].map((w) => [w.id, w])) } : {}) },
     };
   }
 
@@ -364,6 +368,14 @@ class Etabli {
       for (const x of Object.values(d.contenu.occurrences)) prendre(x.definition);
     };
     for (const id of nouveaux) { const o = r.racine.occurrences[id]!; this.occurrences[id] = o; prendre(o.definition); }
+  }
+
+  /** Retire les groupes remplacés, même sous une balise verrouillée : ce sont ceux de la copie. */
+  private effacer(m: Modele, ids: readonly Id[]): Modele {
+    const a = m.annotations;
+    if (!a || !Object.values(a.balises).some((b) => b.verrouillee)) return effacerEntites(m, ids).modele;
+    const r = effacerEntites({ ...m, annotations: { ...a, balises: balisesLibres(a.balises) } }, ids).modele;
+    return { ...r, annotations: { ...r.annotations!, balises: a.balises } };
   }
 
   /** Le dessin avec tout ce qui a été refait. */
@@ -381,7 +393,7 @@ class Etabli {
       racine: { ...ecrit.racine, occurrences: { ...ecrit.racine.occurrences, ...this.occurrences } },
       definitions: { ...ecrit.definitions, ...this.definitions },
     };
-    const net = retires.length ? effacerEntites(pose, retires).modele : pose;
+    const net = retires.length ? this.effacer(pose, retires) : pose;
     if (!this.quittees.size) return net;
     const montrees = new Set([net.racine, ...Object.values(net.definitions).map((d) => d.contenu)].flatMap((c) => Object.values(c.occurrences).map((o) => o.definition)));
     return { ...net, definitions: Object.fromEntries(Object.entries(net.definitions).filter(([id]) => montrees.has(id) || !this.quittees.has(id))) };

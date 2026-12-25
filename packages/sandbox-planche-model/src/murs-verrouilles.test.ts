@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { modifierBalise } from "./balises-l4.js";
 import { modifierBaie, poserBaie, repererBaie, retirerBaie, type SaisieBaie } from "./baies.js";
+import { suivreCopiesEtMurs } from "./copie-fiches.js";
 import { etirer } from "./etirer-f02.js";
-import { type Modele, baliserOccurrences, deplacer, modeleVide, modifierAnnotations, rattacherOccurrencesNiveau, renommerOccurrence, verrouillerOccurrences } from "./geometrie-libre.js";
+import { type Modele, baliserOccurrences, copier, deplacer, modeleVide, modifierAnnotations, rattacherOccurrencesNiveau, renommerOccurrence, verrouillerOccurrences } from "./geometrie-libre.js";
 import { joindreMurs, scinderMur } from "./murs-scinder.js";
 import { poserMenuiserie } from "./menuiseries-generees.js";
-import { ajusterMursSousToiture, detacherMursSousToiture, modifierCouchesMur, mursDuModele, mursVerrouillesLaisses, poserMurs, reconstruireMur, suivreMursDeplaces, texteMurVerrouille } from "./murs.js";
+import { ajusterMursSousToiture, detacherMursSousToiture, modifierCouchesMur, mursDuModele, mursVerrouillesLaisses, poserMurs, reconstruireMur, suivreMursDeplaces, texteMurVerrouille, verrouMur } from "./murs.js";
 import { ajouterNiveau, modifierNiveau } from "./niveaux.js";
 import { modifierToiture, oublierToiture, poserToiture } from "./toitures.js";
 import { creerTypeMur, modifierTypeMur, remplacerTypeMurs, typeDepuisMur } from "./types-murs.js";
@@ -152,6 +153,19 @@ describe.each<Verrou>(["balise", "objet"])("mur verrouillé par %s", (par) => {
 it("verrouillé par lui-même et par sa balise : les deux sont dits", () => {
   const { m, id } = unMur();
   expect(texteMurVerrouille(verrouiller(verrouiller(m, id, "balise"), id, "objet"), id)).toBe("Le mur « Mur nord » reste tel quel : il est verrouillé, et sa balise « Existant » aussi. Déverrouillez les deux (Info entité et panneau Balises) pour le modifier.");
+});
+
+it("copier un mur dont la balise est verrouillée donne un vrai mur, l'original ne change pas", () => {
+  const { m: libre, id } = unMur();
+  const m = verrouiller(libre, id, "balise");
+  const w = m.annotations!.murs![id]!;
+  const { modele } = suivreCopiesEtMurs(m, copier(m, [w.occurrence], v3(0, 10, 0)).modele);
+  const murs = mursDuModele(modele);
+  expect(murs).toHaveLength(2);
+  expect(modele.annotations!.murs![id]).toEqual(w);
+  const copie = murs.find((x) => x.id !== id)!;
+  expect(copie.epaisseur).toBe(w.epaisseur);
+  expect(verrouMur(modele, copie)).toEqual({ objet: false, balise: "Existant" });
 });
 
 it("sans verrou, le voisin suit comme avant et rien n'est annoncé", () => {
