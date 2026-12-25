@@ -612,8 +612,8 @@ for (const recul of [1, 2]) {
 }
 await cameraImmobile();
 await page.mouse.click(canevas.x + 420, canevas.y + 300);
-await page.waitForTimeout(800);
 const indispo = page.locator("[data-gd-terrain-point] [data-gd-terrain-indisponible]");
+await indispo.first().waitFor({ timeout: 10_000 }).catch(() => undefined);
 if (await indispo.count()) check("point hors couverture : « indisponible », aucune valeur", /indisponible/.test(await indispo.textContent()) && (await page.locator("[data-gd-terrain-altitude]").count()) === 0);
 else check("point hors couverture : « indisponible », aucune valeur", false, appels.filter((a) => a.includes("/point")).join(" | "));
 
@@ -666,7 +666,7 @@ await exportTerrain.locator("[data-gd-export-preparer]").click();
 await exportTerrain.locator("[data-gd-export-etat='en_attente']").waitFor();
 await exportTerrain.locator("[data-gd-export-etat='pret']").waitFor({ timeout: 15000 });
 const lignePrete = (await exportTerrain.locator("[data-gd-export-etat='pret']").innerText()).replace(/\s+/g, " ");
-check("export : prêt, avec son rectangle, sa taille et son échéance à l'heure suisse", /\d m sur/.test(lignePrete) && /3,2 Mo/.test(lignePrete) && /10:00|10 h 00/.test(lignePrete), lignePrete);
+check("export : prêt, avec son rectangle, sa taille et son échéance à l'heure suisse", /Rectangle de \d.* m sur/.test(lignePrete) && /3,2 Mo/.test(lignePrete) && /10:00|10 h 00/.test(lignePrete), lignePrete);
 const [fichierExport] = await Promise.all([page.waitForEvent("download"), exportTerrain.locator("[data-gd-export-telecharger]").first().click()]);
 check("export : le fichier se télécharge sous son nom", fichierExport.suggestedFilename() === "relief.tif", fichierExport.suggestedFilename());
 exportEnEchec = true;

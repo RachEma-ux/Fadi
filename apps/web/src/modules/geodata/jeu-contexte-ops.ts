@@ -173,7 +173,7 @@ export function texteMesureZone(m: MesureZone): string {
   return largeur === null ? mesure : `${mesure} Limite : ${metres(largeur)} sur ${metres(Math.floor(LIMITES_LECTURE_EMPRISE.coteMaxDegres * METRES_PAR_DEGRE))}.`;
 }
 /** Résumé du bornage par une zone, le nom de la zone affiché à part (donnée, jamais traduite). */
-export const resumeZone = (m: MesureZone): string => `${metres(Math.ceil(m.largeurM))} sur ${metres(Math.ceil(m.hauteurM))}`;
+export const resumeZone = (m: MesureZone): string => `Rectangle de ${metres(Math.ceil(m.largeurM))} sur ${metres(Math.ceil(m.hauteurM))}`;
 
 /** Étiquette du bornage sur la carte (maquette v2) : « Bornage · côté 1 000 m ». */
 // Espace insécable pleine sur la carte : l'espace fine n'y était pas visible (« côté 1000 m », visa du 22.12.2026).

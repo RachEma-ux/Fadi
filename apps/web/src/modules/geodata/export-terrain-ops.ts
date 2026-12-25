@@ -26,11 +26,11 @@ export function empriseAExporter(demandee: EmpriseExport | null, j: JeuTerrainRe
   return { emprise: m.emprise };
 }
 
-/** « 860 m sur 740 m » : distingue deux exports du même relief. */
+/** « Rectangle de 860 m sur 740 m » : distingue deux exports du même relief. */
 export function tailleEmprise(e: EmpriseExport): string {
   const milieu = (e[1] + e[3]) / 2;
   const m = (v: number) => `${nombreFr(v, 0)}\u00a0m`;
-  return `${m(longueurApprochee([[e[0], milieu], [e[2], milieu]]))} sur ${m(longueurApprochee([[e[0], e[1]], [e[0], e[3]]]))}`;
+  return `Rectangle de ${m(longueurApprochee([[e[0], milieu], [e[2], milieu]]))} sur ${m(longueurApprochee([[e[0], e[1]], [e[0], e[3]]]))}`;
 }
 
 export function tailleFichier(octets: number): string {

@@ -109,7 +109,7 @@ export function ExportTerrain({ jeu, equidistances, vue, zoneEtude }: {
           ) : <p className="gd-alerte">{"Aucune courbe calculée n'atteint ce seuil : courbes indisponibles pour cette version."}</p>)}
           {cible && "motif" in cible && <p className="gd-alerte" role="status" data-gd-export-motif>{cible.motif}</p>}
           <div className="gd-actions"><button type="button" disabled={envoi || !cible || !("emprise" in cible) || (courbes && equidistance === null)} onClick={() => void preparer()} data-gd-export-preparer><IconeTabler nom="file-export" /> {"Préparer l'export"}</button></div>
-          {cible && "emprise" in cible && <p className="gd-discret" data-gd-export-taille><span>Rectangle exporté :</span> <span>{tailleEmprise(cible.emprise)}</span></p>}
+          {cible && "emprise" in cible && <p className="gd-discret" data-gd-export-taille>{tailleEmprise(cible.emprise)}</p>}
           <p className="gd-discret">{"Le fichier porte la source, la version, la référence verticale, la licence et l'attribution. Il reste disponible 24 h, pour vous seul."}</p>
         </>
       )}
