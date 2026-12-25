@@ -307,10 +307,10 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       allowed approval approvedSelfControl approvers authority autoControle autorise by canRevoke comment conclusion
       coordinatedVariantIds courante delegate delegateId delegation delegationId delegations delegator diffusion
       diffusionStatus documentsCheck dossier dossierId drift endsAt events execution figee formats fromStatus
-      identical manifest manifestBuiltAt manifestDocuments manifestHash meta metre omis packageHash
+      identical limite manifest manifestBuiltAt manifestDocuments manifestHash meta metre omis packageHash
       packageHashRecomputed packages presentation presentations publicationAction publications rapports recomputed
       regles relatedPublicationId replacedBy replacement revisionCourante revisionCreatedAt revisionFigee
-      revisionsAuteur revocation selfControl soumisParLui startsAt state stored toStatus withdrawal workStatus
+      revisionsAuteur revocation selfControl soumisParLui startsAt state stored suite toStatus withdrawal workStatus
     `),
   },
   "studio-exigences.ts": {
