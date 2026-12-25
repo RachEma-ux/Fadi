@@ -19,7 +19,7 @@ const OUT = process.env.OUT ?? "atelier-captures/planche-attestation";
 mkdirSync(OUT, { recursive: true });
 const CITE = "Seule la surface intérieure de chaque pièce est comptée.";
 const TEXTES = {
-  fr: { detail: "3 locaux, 1 non évalué", alerte: "1 local non évalué : total partiel", change: /Le dessin a changé depuis le jalon « Permis »/, telecharger: "Télécharger le jeu préparé" },
+  fr: { detail: "3 locaux, 1 non évalué", alerte: "1 local non évalué : total partiel", change: /Le dessin a changé depuis le jalon «\u00a0Permis\u00a0»/, telecharger: "Télécharger le jeu préparé" },
   en: { detail: "3 rooms, 1 not assessed", alerte: "1 room not assessed: partial total", change: /The drawing has changed since the milestone “Permis”/, telecharger: "Download prepared set" },
 };
 

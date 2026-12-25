@@ -52,7 +52,7 @@ function couper(texte: string, taille: number, max: number): string[] {
   const lignes: string[] = [];
   for (const paragraphe of texte.split(/\r?\n/)) {
     let ligne = "";
-    for (const mot of paragraphe.split(/\s+/).filter(Boolean)) {
+    for (const mot of paragraphe.split(/[^\S\u00a0]+/).filter(Boolean)) {
       let reste = mot;
       if (ligne && largeur(`${ligne} ${reste}`, taille) <= max) {
         ligne += ` ${reste}`;
@@ -116,13 +116,13 @@ export function pdfAttestation(r: ReleveAttestation, o: OptionsAttestation): { r
   y += 9;
   const quand = dateSuisse(o.jalon ? new Date(o.jalon.date) : o.date);
   paragraphe(o.jalon
-    ? `Jalon « ${o.jalon.nom} », indice ${o.jalon.indice.trim() || "non évalué"}, ${quand.jour} à ${quand.heure}`
+    ? `Jalon «\u00a0${o.jalon.nom}\u00a0», indice ${o.jalon.indice.trim() || "non évalué"}, ${quand.jour} à ${quand.heure}`
     : `Dessin émis le ${quand.jour} à ${quand.heure}, sans jalon`);
-  paragraphe(`Catégorie « ${r.categorie} »`);
+  paragraphe(`Catégorie «\u00a0${r.categorie}\u00a0»`);
   const plusieurs = r.sources.length > 1;
   r.sources.forEach((s, i) => {
     paragraphe(`Source${plusieurs ? ` ${i + 1}` : ""} : ${s.source}`);
-    for (const t of s.textes) paragraphe(`Texte cité, saisi dans la Planche : « ${t} »`);
+    for (const t of s.textes) paragraphe(`Texte cité, saisi dans la Planche : «\u00a0${t}\u00a0»`);
   });
   y += 4;
   place(20);

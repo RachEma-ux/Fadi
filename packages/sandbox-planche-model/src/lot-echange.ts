@@ -81,7 +81,7 @@ const nomRapport = (f: FichierLot): string => `rapports/${f.nom}.txt`;
 /** Rapport d'une sortie : ce qu'elle contient, sa taille et son empreinte. */
 export function rapportSortie(f: FichierLot, o: OptionsLot): string {
   const d = dateSuisse(o.date);
-  return [`Rapport de sortie — lot « ${propre(o.jeu)} »`, `Émis le ${d.jour} à ${d.heure}`, `Sortie : ${LIBELLES_SORTIE[f.sortie]}`, `Fichier : ${f.nom}`, `Contenu : ${f.details}`, `Taille : ${f.donnees.length} octets`, `SHA-256 : ${sha256Hex(f.donnees)}`, ""].join("\n");
+  return [`Rapport de sortie — lot «\u00a0${propre(o.jeu)}\u00a0»`, `Émis le ${d.jour} à ${d.heure}`, `Sortie : ${LIBELLES_SORTIE[f.sortie]}`, `Fichier : ${f.nom}`, `Contenu : ${f.details}`, `Taille : ${f.donnees.length} octets`, `SHA-256 : ${sha256Hex(f.donnees)}`, ""].join("\n");
 }
 
 /**
@@ -96,8 +96,8 @@ export function manifesteLot(fichiers: readonly FichierLot[], o: OptionsLot): st
   for (const f of fichiers) lignes.push([nomRapport(f), sha256Hex(ecrire(rapportSortie(f, o)))]);
   const large = Math.max(42, ...lignes.map(([n]) => n.length + 2));
   return [
-    `Lot « ${propre(o.jeu)} » · émis le ${d.jour} à ${d.heure}`,
-    `Planche « ${propre(o.planche)} » · empreinte du modèle ${empreinteModeleCourte(o.empreinteModele)}`,
+    `Lot «\u00a0${propre(o.jeu)}\u00a0» · émis le ${d.jour} à ${d.heure}`,
+    `Planche «\u00a0${propre(o.planche)}\u00a0» · empreinte du modèle ${empreinteModeleCourte(o.empreinteModele)}`,
     `Empreinte complète du modèle : ${o.empreinteModele}`,
     ...(o.jalon ? [`Jalon : ${o.jalon.id}`, `Indice : ${propre(o.jalon.indice) || "non évalué"}`] : []),
     ...(o.jalon && !fichiers.some(f => f.sortie === "pdf" || f.sortie === "dxf") ? ["Feuilles : non incluses"] : []),
@@ -115,8 +115,8 @@ export function apercuManifeste(sorties: readonly { readonly nom: string; readon
   const dest = propre(o.destinataire);
   const large = Math.max(42, ...sorties.map((x) => x.nom.length + 2));
   return [
-    `Lot « ${propre(o.jeu)} » · émis le ${d.jour} à ${d.heure}`,
-    `Planche « ${propre(o.planche)} » · empreinte du modèle ${empreinteModeleCourte(o.empreinteModele)}`,
+    `Lot «\u00a0${propre(o.jeu)}\u00a0» · émis le ${d.jour} à ${d.heure}`,
+    `Planche «\u00a0${propre(o.planche)}\u00a0» · empreinte du modèle ${empreinteModeleCourte(o.empreinteModele)}`,
     `Destinataire : ${dest ? `${dest} (saisi)` : "non renseigné"}`,
     "",
     `${"Fichier".padEnd(large)}SHA-256`,

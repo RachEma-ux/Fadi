@@ -99,7 +99,7 @@ await pan.locator("[data-planche-lot-nom]").fill("DCE lot 02");
 await pan.locator("[data-planche-lot-destinataire]").fill("bureau d'ingénieurs");
 await page.waitForTimeout(100);
 const apercu = (await page.locator("[data-planche-lot-manifeste]").textContent()) ?? "";
-check("aperçu : lot, Planche, destinataire, noms des sorties", apercu.includes("Lot « DCE lot 02 »") && apercu.includes("Destinataire : bureau d'ingénieurs (saisi)") && apercu.includes("-DCE02-modele.ifc") && apercu.includes("rapports/"), apercu.split("\n")[0]);
+check("aperçu : lot, Planche, destinataire, noms des sorties", apercu.includes("Lot «\u00a0DCE lot 02\u00a0»") && apercu.includes("Destinataire : bureau d'ingénieurs (saisi)") && apercu.includes("-DCE02-modele.ifc") && apercu.includes("rapports/"), apercu.split("\n")[0]);
 check("aperçu : nom de l'archive daté", /-DCE02-\d{4}-\d\d-\d\d\.zip$/.test(((await page.locator("[data-planche-lot-archive]").textContent()) ?? "").trim()));
 await page.screenshot({ path: `${OUT}/panneau.png` });
 

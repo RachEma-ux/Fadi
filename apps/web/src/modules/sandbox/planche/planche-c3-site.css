@@ -60,6 +60,7 @@
 .c3-gabarits [role=alert] { display: block; margin-top: 4px; }
 .planche-c3 .c3-gabarits input { min-height: 44px; }
 .c3-gabarits td p { margin: 0 0 6px; }
+.planche-c3 .c3-gabarits .c3-hauteurs td button:hover { background: none; text-decoration: underline; }
 .c3-gabarits [data-c3-gabarit-etat] { font-weight: bold; }
 .c3-gabarits [data-c3-gabarit-etat=tient] { color: #2f6f4f; }
 .c3-gabarits [data-c3-gabarit-etat=ne-tient-pas] { color: #a1260d; }
@@ -67,7 +68,9 @@
 .planche-c3 .c3-gabarits table.c3-hauteurs th:first-child:has(+ th + th:last-child) { width: 27%; }
 .c3-gabarits table.c3-hauteurs th:nth-child(2) { width: 25%; }
 @media (max-width: 600px) {
-  .c3-gabarits [data-c3-gabarits-locaux] tr { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 6px; }
+  .c3-gabarits [data-c3-gabarits-locaux] tr { display: grid; grid-template-columns: 1fr 1fr; align-items: center; margin-bottom: 6px; background: var(--plan-fond); }
+  .c3-gabarits [data-c3-gabarits-locaux] tr[aria-current] { background: var(--plan-grille); }
+  .planche-c3 [data-c3-gabarits-locaux] td, .planche-c3 [data-c3-gabarits-locaux] th { background: none; }
   .c3-gabarits [data-c3-gabarits-locaux] tr > :last-child { grid-column: 1 / -1; }
   .planche-c3 .c3-gabarits table.c3-hauteurs th:first-child:has(+ th + th:last-child), .c3-gabarits table.c3-hauteurs th:nth-child(2) { width: auto; }
 }

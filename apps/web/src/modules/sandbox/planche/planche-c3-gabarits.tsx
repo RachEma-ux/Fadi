@@ -23,12 +23,12 @@ function texteDe(r: ResultatGabarit): string {
   const controle = t(`planche.c3.gabarits.controle.${r.controle}`);
   if (r.mesure === null) return t("planche.c3.gabarits.inconnu", { controle, motif: motifDe(r) });
   if (r.etat === "tient") return t("planche.c3.gabarits.tient", { controle, marge: metres(Math.max(0, r.mesure - r.dimension!)) });
-  return t(r.controle === "cercle" ? "planche.c3.gabarits.trop-grand" : "planche.c3.gabarits.trop-etroit", { controle, mesure: metres(r.mesure) });
+  return t("planche.c3.gabarits.ne-tient-pas", { controle, mesure: metres(r.mesure) });
 }
 /** Étiquette de la vue, plus courte : la forme montre déjà de quel gabarit il s'agit. */
 function etiquetteDe(r: ResultatGabarit): string {
   if (r.etat === "tient") return t("planche.c3.gabarits.vue.tient", { marge: metres(Math.max(0, r.mesure! - r.dimension!)) });
-  return t(r.controle === "cercle" ? "planche.c3.gabarits.vue.trop-grand" : "planche.c3.gabarits.vue.trop-etroit", { mesure: metres(r.mesure!) });
+  return t("planche.c3.gabarits.vue.ne-tient-pas", { mesure: metres(r.mesure!) });
 }
 
 function ChampsGabarit({ gabarit, saisi, lecture, enregistrer }: { gabarit: GabaritUnite; saisi: GabaritSaisi; lecture: boolean; enregistrer: (v: GabaritSaisi) => boolean }) {

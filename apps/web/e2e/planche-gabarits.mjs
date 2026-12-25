@@ -19,10 +19,10 @@ const OUT = process.env.OUT ?? "atelier-captures/planche-gabarits";
 mkdirSync(OUT, { recursive: true });
 const TEXTES = {
   fr: { vide: "Aucun local désigné", dimension: /Cercle : non évalué, dimension à saisir/, source: /source à saisir/, resume: "5 locaux, 2 à revoir, 1 non évalué",
-    sejour: "Cercle : tient, marge 2,60 m", chambre: /À gauche du lit : ne tient pas, 0,42 m/, pied: /Au pied du lit : tient/, wc: /Cercle : ne tient pas, 1,1(6|59) m au plus/, inconnu: /un objet posé au sol n’a pas de classe · Coffre/,
+    sejour: "Cercle : tient, marge 2,60 m", chambre: /À gauche du lit : ne tient pas, 0,42 m au plus/, pied: /Au pied du lit : tient/, wc: /Cercle : ne tient pas, 1,1(6|59) m au plus/, inconnu: /un objet posé au sol n’a pas de classe · Coffre/,
     reserve: /débattement des portes/, csv: /Non contrôlés : débattement/ },
   en: { vide: "No room designated", dimension: /Circle: not assessed, dimension to enter/, source: /source to enter/, resume: "5 rooms, 2 to review, 1 not assessed",
-    sejour: "Circle: fits, 2.60 m to spare", chambre: /Left of the bed: does not fit, 0\.42 m/, pied: /Foot of the bed: fits/, wc: /Circle: does not fit, 1\.1(6|59) m at most/, inconnu: /an object standing on the floor has no class · Coffre/,
+    sejour: "Circle: fits, 2.60 m to spare", chambre: /Left of the bed: does not fit, 0\.42 m at most/, pied: /Foot of the bed: fits/, wc: /Circle: does not fit, 1\.1(6|59) m at most/, inconnu: /an object standing on the floor has no class · Coffre/,
     reserve: /door swings/, csv: /Not checked: door swings/ },
 };
 
@@ -148,6 +148,13 @@ try {
     await page.locator("[data-c3-gabarit-aller]").click();
     await page.locator("[data-planche-marque-gabarit]").first().waitFor();
     if (largeur < 600) await page.locator(".c3-gabarits").waitFor({ state: "detached" });
+    // L'étiquette du gabarit ne couvre ni le nom ni la surface d'un local.
+    const couvre = await page.evaluate(() => {
+      const boites = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+      const locaux = boites(".planche-etiquette-local");
+      return { locaux: locaux.length, couverts: boites("[data-planche-marque-gabarit]").filter((g) => locaux.some((l) => g.right > l.left && g.left < l.right && g.bottom > l.top && g.top < l.bottom)).length };
+    });
+    assert.ok(couvre.locaux > 0 && couvre.couverts === 0, JSON.stringify(couvre));
     await page.screenshot({ path: `${OUT}/vue-${suffixe}.png` });
     assert.ok((await geometrie()) === avant, "le dessin a changé");
 

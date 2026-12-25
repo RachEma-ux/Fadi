@@ -3346,8 +3346,23 @@ export class VuePlanche {
       Object.assign(e.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
     this.placerEtiquettesLocaux();
+    this.descendreMarquesGabarits();
     this.placerNiveaux();
     this.ecouteurRendu?.();
+  }
+
+  /** Un gabarit ne couvre pas le nom et la surface d'un local : son étiquette passe juste dessous. */
+  private descendreMarquesGabarits(): void {
+    if (!this.marquesGabarits.length) return;
+    const locaux = this.etiquettesLocaux.map((e) => e.el.getBoundingClientRect()).filter((r) => r.width > 0).sort((a, b) => a.top - b.top);
+    for (const { el } of this.marquesGabarits) {
+      let r = el.getBoundingClientRect();
+      for (const l of locaux) {
+        if (!r.width || r.right <= l.left || r.left >= l.right || r.bottom <= l.top || r.top >= l.bottom) continue;
+        el.style.top = `${parseFloat(el.style.top) + l.bottom + 4 - r.top}px`;
+        r = el.getBoundingClientRect();
+      }
+    }
   }
 
   /** Coins à l'écran des niveaux qui se voient : ni derrière la caméra, ni hors de la vue, ni entièrement coupés. */
