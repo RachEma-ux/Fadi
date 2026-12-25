@@ -40,7 +40,7 @@ const L = {
 };
 
 const serveur = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
-  esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/geodata-site-plis-hote.tsx"] } });
+  esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/geodata-site-plis-hote.tsx"] } });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
