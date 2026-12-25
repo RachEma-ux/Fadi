@@ -2,7 +2,6 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } f
 import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { nombreEcran, NOMBRES } from "../../../lib/i18n";
-import { ChampNombre } from "../../sandbox/planche/champ-nombre";
 import { lireSite, type SiteOuvert } from "../../../lib/sites/client";
 import { IconeAnalyse } from "../etudes/IconeAnalyse";
 import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
@@ -236,11 +235,11 @@ export function MobiliteServices({ selectionContexte, offreSeule }: { selectionC
             <fieldset className="as-mobilite-saisie">
               <legend>{M.pointAcces}</legend>
               <div>
-                <label>{M.longitude}<ChampNombre name="lon" required inputMode="decimal" autoComplete="off" {...invalide("lon")} /></label>
+                <label>{M.longitude}<input name="lon" required inputMode="decimal" autoComplete="off" {...invalide("lon")} /></label>
                 {motifRefus("lon")}
               </div>
               <div>
-                <label>{M.latitude}<ChampNombre name="lat" required inputMode="decimal" autoComplete="off" {...invalide("lat")} /></label>
+                <label>{M.latitude}<input name="lat" required inputMode="decimal" autoComplete="off" {...invalide("lat")} /></label>
                 {motifRefus("lat")}
               </div>
             </fieldset>
