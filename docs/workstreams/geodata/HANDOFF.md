@@ -7,6 +7,10 @@ Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 
 ## Point de reprise
 
+- **E58, registre des sources (25 décembre 2026)** : 48 références sans page de licence reprises (19 licences lues, 18 pages sans
+  condition publiée, 11 pages illisibles), millésime cité pour 35 références, « non évalué » ou « non affiché » ailleurs.
+  Aucune autorisation d'exploitation, aucun verdict V01 changé. [Détail](source-universelle/E58/QUALIFICATION.md).
+
 - SRC-4e (20.12.2026) : contrat surfacique du mode 3D de Source en blocage qualifié, voir `source-v4/SRC-4E-BLOCAGE.md`.
 - Chantier : geodata. Délégation totale (ADR-GEODATA-02).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/299.

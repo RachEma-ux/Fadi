@@ -11,6 +11,9 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **E58, registre des sources (25 décembre 2026)** : 48 références sans page de licence reprises (19 licences lues, 18 pages sans
+  condition publiée, 11 pages illisibles), millésime cité pour 35 références, « non évalué » ou « non affiché » ailleurs.
+  Aucune autorisation d'exploitation, aucun verdict V01 changé. [Détail](source-universelle/E58/QUALIFICATION.md).
 - **Soleil et irradiation du site, STU-071 et PLA-113 (25 décembre 2026)** — la fiche « ensoleillement » du catalogue
   thématique lit l'irradiation mensuelle de NASA POWER (maille de 1°, moyenne 2001–2020, CC BY 4.0) et calcule, au centre de
   la zone, les heures de soleil et l'irradiation directe perdue derrière le relief publié. La position du soleil est celle de

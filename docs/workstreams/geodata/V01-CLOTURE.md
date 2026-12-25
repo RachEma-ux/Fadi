@@ -47,4 +47,6 @@ Les cinq lignes recettées ne valent pas parité : elles disent seulement que la
 
 Lever les blocages se fait lot par lot, et non dans V01 : livrer G11, G14, G18, G21 et G22 ; jouer les recettes Chromium et les tests sur base de la tête intégrée ; qualifier les sources (G02) ; consulter l'inventaire ArchiMap par accès légitime. V01 sera rejoué ensuite sur la même règle.
 
+Les 48 références sans page de licence ont été reprises le 25 décembre 2026 et les 52 lignes `SOURCE_DROIT` recroisées avec le registre ([E58](source-universelle/E58/QUALIFICATION.md)) : aucun verdict ne change.
+
 **English summary.** V01 re-audits the 140 G01 requirements at `main@cc22d74c`. Five are accepted by a green test that asserts their acceptance check (A02, A11, C02, T02, T05). The other 135 carry exactly one qualified blocker from a closed list: external source or rights, plan lot not merged (G11, G14, G18, G21, G22), reuse not wired, browser or database acceptance not run here, missing dedicated test, or missing function. No parity rate is published. Parity with ArchiMap stays unevaluated because the authenticated inventory was not consulted (INT-10), so V01 remains open. A `node --test` guard wired into `test:scripts` keeps the matrix aligned with G01 and its closed lists.

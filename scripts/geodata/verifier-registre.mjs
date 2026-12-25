@@ -80,6 +80,24 @@ export function verifierRegistre(r) {
         e(`${id} : revue_su2 incomplète (decision, urls https)`);
       }
     }
+    // E58 : toute référence documentaire a sa page de licence lue, ou le motif et l'adresse de la page qui ne la donne pas.
+    const url = (x) => typeof x === "string" && /^https:\/\/\S+$/.test(x);
+    const jour = (x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+    if ("DRC".includes(s.niveau_preuve) && !s.preuve_licence_url && !s.revue_e58) e(`${id} : ni page de licence, ni motif`);
+    if ("revue_e58" in s) {
+      const v = estObjet(s.revue_e58) ? s.revue_e58 : {};
+      if (!jour(v.date) || !url(v.url)) e(`${id} : revue_e58 incomplète (date, url https)`);
+      if (v.licence === "lue") {
+        if (!estTexte(v.citation) || !estTexte(v.droits_motif) || s.preuve_licence_url !== v.url) e(`${id} : licence lue sans citation, motif des droits ou page`);
+      } else if (v.licence === "non_publiee" || v.licence === "non_lue") {
+        if (!estTexte(v.motif) || s.preuve_licence_url) e(`${id} : licence ${v.licence} sans motif, ou avec une page de licence`);
+        if (Object.values(estObjet(s.droits) ? s.droits : {}).some((d) => d !== "inconnu")) e(`${id} : droit qualifié sans licence lue`);
+      } else e(`${id} : revue_e58.licence inconnue ${v.licence}`);
+    }
+    const m = estObjet(s.millesime) ? s.millesime : {};
+    if (m.etat === "affiche") {
+      if (!estTexte(m.valeur) || !estTexte(m.citation) || !url(m.url) || !jour(m.lu_le)) e(`${id} : millésime sans valeur, citation, page ou date de lecture`);
+    } else if ("valeur" in m || !(m.etat === "non_affiche" ? url(m.url) && jour(m.lu_le) : m.etat === "non_evalue" && estTexte(m.motif))) e(`${id} : millésime ${m.etat ?? "absent"} mal renseigné`);
     const codes = Array.isArray(s.taxonomie) ? s.taxonomie : (e(`${id} : taxonomie liste attendue`), []);
     if (!codes.length) e(`${id} : aucun rattachement`);
     if (new Set(codes).size !== codes.length) e(`${id} : rattachement dupliqué`);
