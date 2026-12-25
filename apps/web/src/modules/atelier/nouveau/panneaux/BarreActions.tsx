@@ -14,6 +14,7 @@ import { etatUi, useEtatUi } from "../etat-ui";
 import { t } from "../messages";
 import { useNavigationBarre } from "../navigation-barre";
 import { borner, pasClavier, positionParDefaut, type Position, type Taille, type Zone } from "./barre-actions-position";
+import { useAttentes } from "./modification/attentes";
 
 export interface ActionBarre {
   id: string;
@@ -50,6 +51,13 @@ function zoneDe(el: Element): Zone {
   return vv ? { largeur: vv.width, hauteur: vv.height, gauche: vv.offsetLeft, haut: vv.offsetTop } : { largeur: w.innerWidth, hauteur: w.innerHeight };
 }
 
+/** Zone où la barre peut se poser : la fenêtre, moins les onglets du téléphone, qu'elle ne couvre jamais. */
+function zoneLibre(el: Element): Zone {
+  const zone = zoneDe(el), haut = zone.haut ?? 0;
+  const onglets = el.closest(".atelier-n")?.querySelector(".atelier-n-onglets")?.getBoundingClientRect();
+  return onglets && onglets.height > 0 && onglets.top > haut && onglets.top < haut + zone.hauteur ? { ...zone, hauteur: onglets.top - haut } : zone;
+}
+
 function tailleDe(el: HTMLElement): Taille {
   const r = el.getBoundingClientRect();
   return { largeur: r.width, hauteur: r.height };
@@ -57,6 +65,7 @@ function tailleDe(el: HTMLElement): Taille {
 
 export function BarreActions({ annuler, retablir, autres = [], reference, reserve, fenetreCle = "" }: PropsBarreActions) {
   const ui = useEtatUi();
+  const attentes = useAttentes();
   const racine = useRef<HTMLDivElement | null>(null);
   // Lot 9 (EX-CMD-06) : une halte de tabulation, flèches entre les boutons (motif W3C APG Toolbar).
   const naviguer = useNavigationBarre(racine);
@@ -86,7 +95,7 @@ export function BarreActions({ annuler, retablir, autres = [], reference, reserv
     const el = racine.current;
     if (!el) return null;
     const taille = tailleDe(el);
-    const fenetre = zoneDe(el);
+    const fenetre = zoneLibre(el);
     const ref = reference?.current;
     const r = ref?.getBoundingClientRect();
     let zone: Zone = fenetre;
@@ -98,6 +107,11 @@ export function BarreActions({ annuler, retablir, autres = [], reference, reserv
       for (const q of rects(reserveBas)) bas = Math.max(bas, r.bottom - q.top);
       // La colonne ne compte que si elle descend jusqu'à la hauteur de la barre.
       for (const rd of rects(reserveDroite)) if (rd.bottom > r.bottom - bas - taille.hauteur - 16) zone = { ...zone, largeur: Math.max(taille.largeur, Math.min(zone.largeur, rd.left - r.left)) };
+    } else {
+      // Téléphone, dessin masqué par un panneau : « Abandonner » et « Appliquer » restent libres eux aussi.
+      const pied = el.closest(".atelier-n")?.querySelector(".modif-pied")?.getBoundingClientRect();
+      const finZone = (fenetre.haut ?? 0) + fenetre.hauteur;
+      if (pied && pied.height > 0 && pied.top < finZone) bas = finZone - pied.top;
     }
     return borner(positionParDefaut(taille, zone, bas), taille, fenetre);
   }, [reference, reserveBas, reserveDroite]);
@@ -111,11 +125,13 @@ export function BarreActions({ annuler, retablir, autres = [], reference, reserv
     // One locally scrolling row on narrow embedded workspaces. Wrapping a
     // fullscreen-sized toolbar over the tool rails makes their buttons unusable.
     if (ref && w.matchMedia("(max-width: 760px)").matches) {
-      el.style.maxWidth = `${Math.max(44, Math.min(ref.getBoundingClientRect().width, zoneDe(el).largeur) - 8)}px`;
+      // Dessin masqué par un panneau (largeur nulle) : la barre garde sa rangée, à la largeur de l'écran.
+      const large = zoneLibre(el).largeur;
+      el.style.maxWidth = `${Math.max(44, Math.min(ref.getBoundingClientRect().width || large, large) - 8)}px`;
     } else el.style.removeProperty("max-width");
     const m = etatUi.get().barreActions;
     if (m) {
-      const b = borner(m, tailleDe(el), zoneDe(el));
+      const b = borner(m, tailleDe(el), zoneLibre(el));
       if (b.x !== m.x || b.y !== m.y) etatUi.set({ barreActions: b });
     } else {
       const d = calculerDefaut();
@@ -126,7 +142,7 @@ export function BarreActions({ annuler, retablir, autres = [], reference, reserv
   const memorisee = ui.barreActions !== null;
   useLayoutEffect(() => {
     replacer();
-  }, [replacer, fenetreCle, ui.barreActionsVisible, memorisee, autres.length]);
+  }, [replacer, fenetreCle, ui.barreActionsVisible, memorisee, autres.length, ui.panneauMobile, ui.selection, attentes]);
 
   // Redimensionnement, rotation, clavier virtuel, zone de dessin qui change : la barre reste dans la zone visible de SA
   // fenêtre, et la position par défaut suit le dessin.
@@ -171,7 +187,7 @@ export function BarreActions({ annuler, retablir, autres = [], reference, reserv
     const d = depart.current;
     const el = racine.current;
     if (!d || !el) return;
-    setGlisser(borner({ x: d.x + e.clientX - d.px, y: d.y + e.clientY - d.py }, tailleDe(el), zoneDe(el)));
+    setGlisser(borner({ x: d.x + e.clientX - d.px, y: d.y + e.clientY - d.py }, tailleDe(el), zoneLibre(el)));
   };
   const surRelachement = (e: React.PointerEvent<HTMLButtonElement>) => {
     const d = depart.current;
@@ -180,7 +196,7 @@ export function BarreActions({ annuler, retablir, autres = [], reference, reserv
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     setGlisser(null);
     if (!d || !el) return;
-    memoriser(borner({ x: d.x + e.clientX - d.px, y: d.y + e.clientY - d.py }, tailleDe(el), zoneDe(el)));
+    memoriser(borner({ x: d.x + e.clientX - d.px, y: d.y + e.clientY - d.py }, tailleDe(el), zoneLibre(el)));
   };
   const surClavier = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     const pas = pasClavier(e.key, e.shiftKey);
@@ -191,7 +207,7 @@ export function BarreActions({ annuler, retablir, autres = [], reference, reserv
     // raccourcis de l'Atelier) ne doivent pas la recevoir aussi.
     e.stopPropagation();
     const p = positionCourante();
-    memoriser(borner({ x: p.x + pas.x, y: p.y + pas.y }, tailleDe(el), zoneDe(el)));
+    memoriser(borner({ x: p.x + pas.x, y: p.y + pas.y }, tailleDe(el), zoneLibre(el)));
   };
 
   const pos = glisser ?? ui.barreActions ?? defaut;

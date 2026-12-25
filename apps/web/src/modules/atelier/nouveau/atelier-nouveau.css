@@ -3120,6 +3120,15 @@
   .barre-actions-poignee {
     min-width: 44px !important;
   }
+  /* Un panneau couvre le dessin : rien à cadrer, et la fin du panneau défile jusqu'au-dessus de la barre. */
+  .atelier-n:not(.panneau-travail) .barre-actions [data-action="cadrer"] {
+    display: none;
+  }
+  .atelier-n:not(.panneau-travail) :is(.atelier-n-gauche, .atelier-n-droite)::after {
+    content: "";
+    display: block;
+    height: 60px;
+  }
 }
 
 /* P2-2 : ontologie mécanique — outils et fiches dans l'inspecteur, vecteurs compacts. */
