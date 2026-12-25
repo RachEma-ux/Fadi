@@ -116,6 +116,12 @@ const STATUTS_IFC = { declaree: "déclaré", estimee: "estimé" } as const;
 const statutEcrit = (x: StatutValeur | null): string => (x ? STATUTS_IFC[x] : "non précisé");
 const statutLu = (x: string | null): StatutValeur | null => (x === STATUTS_IFC.declaree ? "declaree" : x === STATUTS_IFC.estimee ? "estimee" : null);
 
+/** Nom de type d'un objet reçu, tel que lu ; `utilisateur` : son PredefinedType est USERDEFINED. */
+export interface TypeObjetIfc {
+  readonly nom: string;
+  readonly utilisateur: boolean;
+}
+
 export interface ObjetIfcStructure {
   /** (LOD-V) Nombre de vides déclarés et non percés : le volume de l'objet n'est pas évalué ; absent = aucun. */
   readonly decoupesNonFaites?: number;
@@ -125,6 +131,8 @@ export interface ObjetIfcStructure {
   readonly globalId: string;
   readonly classe: string;
   readonly nom: string;
+  /** Nom de type écrit dans le fichier (ObjectType) ; absent = aucun. */
+  readonly typeObjet?: TypeObjetIfc;
   /** GlobalId de l'étage qui le contient ; `null` = aucun. */
   readonly etage: string | null;
   /** Classe et contenants lus dans le fichier. */
@@ -700,6 +708,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,
+      ...typeObjetLu(e, SANS_STANDARD(classe), f.schema?.toUpperCase().startsWith("IFC2X") ?? false),
       etage,
       origine: origineDe(e.id),
       positions: corps.positions,
@@ -872,6 +881,11 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
     const d = o.origine ? definitions[modele.racine.occurrences[id]?.definition ?? ""] : undefined;
     if (d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], origine: o.origine } } };
   });
+  // Le nom de type se range sur le composant, comme une classe choisie ici : ses copies le gardent.
+  r.occurrences.forEach((id, i) => {
+    const type = paires[i]?.objet.typeObjet, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
+    if (type && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], typeObjet: type } } };
+  });
   // Vides non percés : dits aussi sur le composant, pour un objet sans GlobalId valide et pour les copies à venir.
   r.occurrences.forEach((id, i) => {
     const vides = paires[i]?.objet.decoupesNonFaites, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
@@ -1029,8 +1043,10 @@ export interface ClasseObjetIfc {
   readonly origine: OrigineClasseIfc;
   /** Classe importée inconnue du schéma d'écriture, ramenée à IfcBuildingElementProxy. */
   readonly ramenee: boolean;
-  /** (F16, lot 1) Nom de type choisi avec la classe (ObjectType, PredefinedType USERDEFINED). */
+  /** (F16, lot 1) Nom de type (ObjectType) : choisi avec la classe, ou lu dans le fichier d'un objet importé. */
   readonly type?: string;
+  /** Type importé dont le PredefinedType n'était pas USERDEFINED : réécrit sans. */
+  readonly typeSansUtilisateur?: true;
 }
 
 /**
@@ -1038,7 +1054,7 @@ export interface ClasseObjetIfc {
  * celles que posent les outils (mur, dalle, toiture, escalier, porte et fenêtre). Liste fermée, aucune table de
  * classification (lot 4).
  */
-export const CLASSES_IFC_CHOISIES = ["IfcBuildingElementProxy", "IfcColumn", "IfcBeam", "IfcCovering", "IfcRailing", "IfcPlate", "IfcMember", "IfcFooting"] as const;
+export const CLASSES_IFC_CHOISIES = ["IfcBuildingElementProxy", "IfcColumn", "IfcBeam", "IfcCovering", "IfcRailing", "IfcPlate", "IfcMember", "IfcFooting", "IfcFurnishingElement"] as const;
 export type ClasseIfcChoisie = (typeof CLASSES_IFC_CHOISIES)[number];
 const estClasseChoisie = (c: string): c is ClasseIfcChoisie => (CLASSES_IFC_CHOISIES as readonly string[]).includes(c);
 
@@ -1053,11 +1069,11 @@ export function classeModifiable(m: Modele, occurrence: Id): boolean {
  * (F16, lot 1) Classe l'objet : la classe et le type se posent sur sa définition (toutes les occurrences d'un composant
  * changent ensemble). « Générique » sans type retire la classe choisie. Refusé pour un objet dont la classe est fixe.
  */
-export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type: string): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: "fixe" | "classe" | "type" } {
+export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type: string, longueurMax = 64): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: "fixe" | "classe" | "type" } {
   if (!classeModifiable(m, occurrence)) return { ok: false, erreur: "fixe" };
   if (!estClasseChoisie(classe)) return { ok: false, erreur: "classe" };
   const t = type.trim();
-  if (t.length > 64) return { ok: false, erreur: "type" };
+  if (t.length > longueurMax) return { ok: false, erreur: "type" };
   const id = m.racine.occurrences[occurrence]!.definition;
   const d = m.definitions[id]!;
   if (classe === "IfcBuildingElementProxy" && !t) {
@@ -1139,6 +1155,12 @@ function escaliersImportesAvantExport(m: Modele, ecrits: ReadonlySet<Id>) {
 /** Identité de l'agrégation d'un de nos escaliers décomposés. */
 const relationParties = (escalier: string): string => guidIfc("parties|" + escalier);
 
+/** Nom de type gardé à l'import, relu sans confiance : une donnée d'une autre forme n'est pas un type. */
+function typeObjetGarde(d: Pick<Modele["definitions"][Id], "donnees"> | undefined): TypeObjetIfc | null {
+  const v = d?.donnees?.[CLE_DONNEES_IFC]?.["typeObjet"] as Partial<TypeObjetIfc> | null | undefined;
+  return v && typeof v === "object" && typeof v.nom === "string" && v.nom ? { nom: v.nom, utilisateur: v.utilisateur === true } : null;
+}
+
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   const archi = new Map<Id, OrigineClasseIfc>();
   for (const w of mursDuModele(m)) archi.set(w.occurrence, "mur");
@@ -1153,7 +1175,9 @@ export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
     const occ = id === "racine" ? undefined : m.racine.occurrences[id];
     if (occ?.ifc) {
       const c = SANS_STANDARD(occ.ifc.classe);
-      return FINS[c] ? { classe: c, origine: "importee", ramenee: false } : { classe: "IfcBuildingElementProxy", origine: "importee", ramenee: true };
+      const lu = typeObjetGarde(m.definitions[occ.definition]);
+      const type = lu ? { type: lu.nom, ...(lu.utilisateur ? {} : { typeSansUtilisateur: true as const }) } : {};
+      return FINS[c] ? { classe: c, origine: "importee", ramenee: false, ...type } : { classe: "IfcBuildingElementProxy", origine: "importee", ramenee: true, ...type };
     }
     const o = archi.get(id);
     if (o) return { classe: PAR_ORIGINE[o]!, origine: o, ramenee: false };
@@ -1303,13 +1327,30 @@ function typesDesMurs(m: Modele): Map<Id, Id> {
 }
 
 /**
- * Fin des arguments d'un objet ; avec un type choisi (F16, lot 1), le PredefinedType devient USERDEFINED. En IFC2X3,
- * l'argument après Tag d'IfcBuildingElementProxy est CompositionType : il reste tel quel.
+ * Rang, après `Tag`, de l'attribut qui dit le type prédéfini (PredefinedType, ShapeType) et admet USERDEFINED ; `null` si
+ * la classe n'en a pas dans ce schéma. En IFC2X3, l'argument d'IfcBuildingElementProxy est CompositionType et le
+ * ShapeType d'IfcRoof n'a pas de valeur USERDEFINED.
  */
+function rangTypePredefini(classe: string, ifc2x3: boolean): number | null {
+  if (ifc2x3) return ["IfcSlab", "IfcStair", "IfcRailing", "IfcCovering", "IfcFooting"].includes(classe) ? 0 : null;
+  if (classe === "IfcFurnishingElement") return null;
+  return classe === "IfcDoor" || classe === "IfcWindow" ? 2 : classe === "IfcStairFlight" ? 4 : 0;
+}
+
+/** Nom de type d'un objet lu (ObjectType), et si son type prédéfini est USERDEFINED. */
+function typeObjetLu(e: EntiteIfcStep, classe: string, ifc2x3: boolean): { readonly typeObjet?: TypeObjetIfc } {
+  const nom = texteDe(e.args[4]);
+  if (!nom?.trim()) return {};
+  const rang = rangTypePredefini(classe, ifc2x3);
+  return { typeObjet: { nom, utilisateur: rang !== null && enumDe(e.args[8 + rang]) === "USERDEFINED" } };
+}
+
+/** Fin des arguments d'un objet ; avec un type d'utilisateur (F16, lot 1), le type prédéfini devient USERDEFINED. */
 function finAvecType(classe: string, ifc2x3: boolean, type: boolean): string {
   const fin = ifc2x3 ? FINS[classe]!.ifc2x3 : FINS[classe]!.ifc4;
-  if (!type || !fin || (ifc2x3 && classe === "IfcBuildingElementProxy")) return fin;
-  return fin.replace(/(\$|\.NOTDEFINED\.)$/, ".USERDEFINED.");
+  const rang = rangTypePredefini(classe, ifc2x3);
+  if (!type || rang === null) return fin;
+  return fin.split(",").map((x, i) => (i === rang + 1 ? ".USERDEFINED." : x)).join(",");
 }
 
 /** Fin des arguments après `Tag`, par classe et par schéma (PredefinedType et attributs propres). */
@@ -1329,6 +1370,7 @@ const FINS: Readonly<Record<string, { readonly ifc2x3: string; readonly ifc4: st
   IfcMember: { ifc2x3: "", ifc4: ",.NOTDEFINED." },
   IfcFooting: { ifc2x3: ",.NOTDEFINED.", ifc4: ",.NOTDEFINED." },
   IfcBuildingElementProxy: { ifc2x3: ",$", ifc4: ",.NOTDEFINED." },
+  IfcFurnishingElement: { ifc2x3: "", ifc4: "" },
 };
 /** Attributs propres d'une pièce d'escalier importée encore intacte : tels que lus, absents s'ils l'étaient. */
 function finPieceEscalier(classe: string, ifc2x3: boolean, p: PieceEscalierPosee): string | null {
@@ -1604,8 +1646,8 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const forme = formeDe([mesh]);
     // Géométrie en coordonnées monde : placement absolu (identité), contenance par l'étage.
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
-    // (F16, lot 1) Type choisi : ObjectType et PredefinedType USERDEFINED.
-    let fin = finAvecType(classe, ifc2x3, cl.type !== undefined);
+    // (F16, lot 1) Type choisi ou reçu : ObjectType, et PredefinedType USERDEFINED s'il est d'utilisateur.
+    let fin = finAvecType(classe, ifc2x3, cl.type !== undefined && !cl.typeSansUtilisateur);
     const importee = importees.get(mesh.id);
     if (importee?.cotes) {
       const cote = (x: number | null) => typeof x === "number" && Number.isFinite(x) && x >= 0.000001 && x < 1e21 ? reel(x) : "$";

@@ -606,6 +606,11 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
             <input value={type} disabled={fige} placeholder={t("planche.bim.type.aide")} aria-label={t("planche.bim.type")} maxLength={64} onChange={(e) => setType(e.target.value)} onBlur={validerType} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") validerType(); }} data-planche-info-bim-type />
           </dd>
         </>
+      ) : r.type ? (
+        <>
+          <dt>{t("planche.bim.type")}</dt>
+          <dd translate="no" data-planche-info-bim-type-lu>{r.type}</dd>
+        </>
       ) : (
         r.typeMur && (
           <>

@@ -8,11 +8,12 @@ import { poserBaie, repererBaie, type SaisieBaie } from "./baies.js";
 import { poserDalle } from "./dalles.js";
 import { poserEscalier } from "./escaliers.js";
 import { type Id, type Matrice4, type Modele, ajouterRectangle, echelle, grouper, modeleVide, pousserTirer, renommerOccurrence, rattacherOccurrencesNiveau, transformer } from "./geometrie-libre.js";
-import { lireStep, texteDe } from "./ifc-step.js";
-import { CLASSES_IFC_CHOISIES, SCHEMAS_IFC, baiesHorsPlanIfc, baiesIfc, classerObjetIfc, classeModifiable, rubriqueBim, classeurIfc, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
+import { enumDe, lireStep, texteDe } from "./ifc-step.js";
+import { CLASSES_IFC_CHOISIES, SCHEMAS_IFC, baiesHorsPlanIfc, baiesIfc, classerObjetIfc, classeModifiable, rubriqueBim, classeurIfc, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, importerIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
 import { mursDuModele, poserMurs } from "./murs.js";
 import { typeDepuisMur } from "./types-murs.js";
 import { lireModelePlanche } from "./delta.js";
+import { modelePartage, rendreReserve } from "./partage-session.js";
 import { empreinteFaces } from "./preuve-ouvrage.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { poserToiture } from "./toitures.js";
@@ -207,6 +208,58 @@ describe("F16 lot 1 : classe choisie, type et types de murs", () => {
     if (schema !== "IFC2X3") expect(x.contenu).toMatch(/IFCCOLUMN\([^;]*\.USERDEFINED\.\);/);
     expect(relireIfcStructure(x, schema, x.contenu).ecarts).toEqual([]);
     expect(controlerAvantEmissionIfc(r.modele, { schema, georef: false, reference: null }).find((c) => c.cle === "generiques")).toBeUndefined();
+  });
+
+  it.each(SCHEMAS_IFC)("%s : le mobilier s'écrit en IfcFurnishingElement et revient avec sa classe et son type", (schema) => {
+    const { m, armoire } = maison();
+    const r = ok(classerObjetIfc(m, armoire, "IfcFurnishingElement", "Armoire haute"));
+    const options = { schema, georef: false, nom: "Maison", maintenant: DATE, reference: null };
+    const x = exporterIfcStructure(r.modele, options);
+    expect([x.classes["IfcFurnishingElement"], x.generiques]).toEqual([1, 0]);
+    const meuble = [...lireStep(x.contenu).entites.values()].find((e) => e.type === "IFCFURNISHINGELEMENT")!;
+    // Huit attributs dans les trois schémas : cette classe n'a pas de PredefinedType.
+    expect([meuble.args.length, texteDe(meuble.args[4])]).toEqual([8, "Armoire haute"]);
+    expect(relireIfcStructure(x, schema, x.contenu).ecarts).toEqual([]);
+    const relu = importerIfcStructure(modeleVide(), lireIfcStructure(x.contenu), { niveaux: true, trame: false, georef: false }, "a.ifc").modele;
+    const id = Object.values(relu.racine.occurrences).find((o) => o.ifc?.classe === "IfcFurnishingElement")!.id;
+    expect(rubriqueBim(relu, id)).toMatchObject({ classe: "IfcFurnishingElement", origine: "importee", modifiable: false, type: "Armoire haute" });
+  });
+
+  it.each(SCHEMAS_IFC)("%s : le nom de type d'un objet reçu est gardé à l'import, sur son composant et au réexport", (schema) => {
+    const { m, armoire } = maison();
+    const r = ok(classerObjetIfc(m, armoire, "IfcCovering", "Lambris chêne"));
+    const options = { schema, georef: false, nom: "Maison", maintenant: DATE, reference: null };
+    const relire = (contenu: string) => importerIfcStructure(modeleVide(), lireIfcStructure(contenu), { niveaux: true, trame: false, georef: false }, "a.ifc").modele;
+    const ecrit = (contenu: string) => { const e = [...lireStep(contenu).entites.values()].find((k) => k.type === "IFCCOVERING")!; return [texteDe(e.args[4]), enumDe(e.args[8])]; };
+    const x = exporterIfcStructure(r.modele, options), relu = relire(x.contenu), y = exporterIfcStructure(relu, options);
+    expect(ecrit(x.contenu)).toEqual(["Lambris chêne", "USERDEFINED"]);
+    expect(ecrit(y.contenu)).toEqual(ecrit(x.contenu));
+    // Le fichier ne dit pas USERDEFINED : le nom de type reste, et rien n'est ajouté.
+    const sans = exporterIfcStructure(relire(x.contenu.replace(".USERDEFINED.", ".CLADDING.")), options);
+    expect(ecrit(sans.contenu)).toEqual(["Lambris chêne", schema === "IFC2X3" ? null : "NOTDEFINED"]);
+    const occ = Object.values(relu.racine.occurrences).find((o) => o.ifc?.classe === "IfcCovering")!;
+    expect(relu.definitions[occ.definition]!.donnees?.["ifc"]?.["typeObjet"]).toEqual({ nom: "Lambris chêne", utilisateur: true });
+    expect(rubriqueBim(relu, occ.id)!.type).toBe("Lambris chêne");
+    // Un texte lu dans un fichier reste chez l'hôte d'une session partagée, et lui revient.
+    const partage = modelePartage(relu, null), porteType = (z: Modele) => z.definitions[occ.definition]!.donnees?.["ifc"]?.["typeObjet"];
+    expect(porteType(partage)).toBeUndefined();
+    expect(porteType(rendreReserve(partage, relu, null))).toEqual({ nom: "Lambris chêne", utilisateur: true });
+  });
+
+  it.each(SCHEMAS_IFC)("%s : un type d'utilisateur ne touche ni les cotes d'une porte ni un attribut d'un autre genre", (schema) => {
+    const { m } = maison();
+    const x = exporterIfcStructure(m, { schema, georef: false, nom: "Maison", maintenant: DATE, reference: null });
+    const lu = lireIfcStructure(x.contenu);
+    const essai = (classe: string) => {
+      const l = { ...lu, objets: [{ ...lu.objets[0]!, classe, typeObjet: { nom: "T1", utilisateur: true } }] };
+      const y = exporterIfcStructure(importerIfcStructure(modeleVide(), l, { niveaux: true, trame: false, georef: false }, "a.ifc").modele, { schema, georef: false, nom: "Maison", maintenant: DATE, reference: null });
+      return y.contenu.split("\n").find((k) => k.includes(`=${classe.toUpperCase()}(`))!.split(",$").slice(-6).join(",$");
+    };
+    const deux = schema === "IFC2X3";
+    expect(essai("IfcDoor").endsWith(deux ? ",$,$);" : ",$,$,.USERDEFINED.,.NOTDEFINED.,$);")).toBe(true);
+    expect(essai("IfcStairFlight").endsWith(deux ? ",$,$,$,$);" : ",$,$,$,$,.USERDEFINED.);")).toBe(true);
+    expect(essai("IfcRoof").endsWith(deux ? ",.NOTDEFINED.);" : ",.USERDEFINED.);")).toBe(true);
+    expect(essai("IfcBuildingElementProxy").endsWith(deux ? ",$,$);" : ",$,.USERDEFINED.);")).toBe(true);
   });
 
   it.each(SCHEMAS_IFC)("%s : un mur d'un type est rattaché à son IfcWallType, couches en IfcMaterialLayerSet", (schema) => {

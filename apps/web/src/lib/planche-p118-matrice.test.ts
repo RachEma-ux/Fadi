@@ -230,6 +230,10 @@ it.each(SCHEMAS_IFC)("P.118 %s : les six étages gardent identité, nom, altitud
   expect(etages(texte)).toEqual(attendus);
   const premier = exporterIfcStructure(importe.modele, options).contenu;
   expect(etages(premier)).toEqual(attendus);
+  // Noms de type (ObjectType) des objets posés : tous gardés au réexport.
+  const types = (contenu: string) => lireIfcStructure(contenu).objets.filter((o) => o.typeObjet).map((o) => `${o.globalId} ${o.typeObjet!.nom} ${o.typeObjet!.utilisateur}`).sort();
+  expect(types(texte).length).toBeGreaterThan(800);
+  expect(types(premier)).toEqual(types(texte));
   expect(parEtage(premier)).toEqual(parEtage(texte));
   const second = importerIfcLu(modeleVide(), { octets: new TextEncoder().encode(premier), texte: premier, lecture: lireIfcStructure(premier) },
     { niveaux: true, trame: false, georef: false }, "retour.ifc");

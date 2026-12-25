@@ -6,14 +6,15 @@ N-D10-1, D10-R-002, D10-R-006, N-D10-2, D10-F14-124.
 ## Export
 - Écrit pour Fadi, sans bibliothèque (`packages/sandbox-planche-model/src/ifc-structure.ts`) : schémas IFC2X3, IFC4 et
   IFC4X3_ADD2. Fichiers contrôlés localement avec IfcOpenShell 0.9 (`ifcopenshell.validate`, règles EXPRESS comprises) :
-  0 erreur dans les trois schémas, pour les 14 classes écrites. Ce contrôle ne tourne pas en CI ; en CI et dans la
+  0 erreur dans les trois schémas, pour les 16 classes écrites. Ce contrôle ne tourne pas en CI ; en CI et dans la
   Planche, le fichier émis est relu par Fadi et comparé avant chaque téléchargement (étages, objets, triangles,
   GlobalId, géoréférencement).
 - Classes : un IfcBuildingStorey par niveau ; IfcWall pour un mur posé par l'outil Mur ; la classe et le GlobalId d'un
-  objet importé d'un IFC structuré, si elle fait partie des 14 classes connues (IfcWall, IfcSlab, IfcBeam, IfcColumn,
-  IfcDoor, IfcWindow, IfcRoof, IfcStair, IfcRailing, IfcCovering, IfcPlate, IfcMember, IfcFooting,
-  IfcBuildingElementProxy), sinon IfcBuildingElementProxy (signalé par le contrôle) ; IfcBuildingElementProxy pour tout
-  autre objet. Aucun type prédéfini, jeu de propriétés ni quantité n'est inventé (`NOTDEFINED`). Une copie d'un objet
+  objet importé d'un IFC structuré, si elle fait partie des 16 classes connues (IfcWall, IfcSlab, IfcBeam, IfcColumn,
+  IfcDoor, IfcWindow, IfcRoof, IfcStair, IfcStairFlight, IfcRailing, IfcCovering, IfcPlate, IfcMember, IfcFooting,
+  IfcFurnishingElement, IfcBuildingElementProxy), sinon IfcBuildingElementProxy (signalé par le contrôle) ; IfcBuildingElementProxy pour tout
+  autre objet. Aucun type prédéfini, jeu de propriétés ni quantité n'est inventé (`NOTDEFINED`). Le nom de type d'un objet importé (ObjectType) est gardé et
+  réécrit, avec USERDEFINED seulement si le fichier le portait ; il reste chez l'hôte d'une session partagée. Une copie d'un objet
   importé reçoit un nouveau GlobalId.
 - Géométrie en coordonnées du projet, placement absolu : maillage triangulé (IfcTriangulatedFaceSet en IFC4 et IFC4X3,
   faces à IfcPolyLoop dans un IfcShellBasedSurfaceModel en IFC2X3, qui n'a pas de maillage indexé).

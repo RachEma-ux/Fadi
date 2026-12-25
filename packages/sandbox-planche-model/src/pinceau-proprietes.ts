@@ -90,7 +90,8 @@ export function peindreProprietesIfc(
       if (cs.classe !== cv.classe) return { ok: false, erreur: "fixe", classe: cv.classe };
     } else {
       if (!(CLASSES_IFC_CHOISIES as readonly string[]).includes(cs.classe)) return { ok: false, erreur: "classe-outil", classe: cs.classe };
-      const r = classerObjetIfc(x, vise, cs.classe, cs.type ?? "");
+      // Un type lu dans un fichier peut dépasser la longueur admise à la saisie : il est recopié tel quel.
+      const r = classerObjetIfc(x, vise, cs.classe, cs.type ?? "", Number.POSITIVE_INFINITY);
       if (!r.ok) return { ok: false, erreur: "classe-outil", classe: cs.classe };
       x = r.modele;
       classe = cs.classe;
