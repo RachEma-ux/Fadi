@@ -78,3 +78,4 @@ export * from "./fiche-connecteur.js";
 export * from "./jeu-contexte.js";
 export { accord } from "./accord.js";
 export * from "./visibilite.js";
+export * from "./morphologie.js";

@@ -3,6 +3,8 @@
  * à la place d'un nom : la porte des producteurs ferme une fiche dont la méthode ou une rubrique n'est pas nommée ici.
  */
 export const NOMS_METHODES: Readonly<Record<string, string>> = {
+  "bati-morphologie": "Bâtiments touchés par la zone, comptés entiers et reliés par leurs contacts",
+  "bati-plein-vide": "Bâtiments découpés par la zone, vide compté là où la source est déclarée complète",
   "terrain-altitude-zone": "Altitudes du relief dans la zone",
   "terrain-courbes-zone": "Courbes de niveau du relief qui traversent la zone",
   "terrain-pente-horn-zone": "Pente par la méthode de Horn",
@@ -25,6 +27,17 @@ export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
   "pente-moyenne": "Pente moyenne",
   "pente-maximale": "Pente maximale",
   "pas-du-relief": "Pas du relief",
+  "emprise-batie": "Emprise bâtie",
+  "part-batie": "Part bâtie de la partie couverte",
+  "surface-vide": "Surface sans bâtiment",
+  "part-vide": "Part sans bâtiment de la partie couverte",
+  cours: "Cours intérieures",
+  "surface-cours": "Surface des cours intérieures",
+  batiments: "Bâtiments touchés par la zone",
+  "ensembles-batis": "Ensembles de bâtiments accolés ou isolés",
+  "batiments-accoles": "Bâtiments accolés à un autre",
+  "emprise-mediane": "Emprise médiane d’un bâtiment",
+  "plus-grand-ensemble": "Plus grand ensemble bâti",
   "ciel-visible": "Part du ciel visible",
   "aire-visible": "Surface visible au sol",
   "portee-visibilite": "Portée horizontale",
