@@ -154,6 +154,23 @@ try {
     check(`commandes de la vue 3D d'au moins ${mini} px à ${largeur} px`, petits.length === 0, petits.join(" ; "));
     if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/e05-${largeur}${doigt ? "-doigt" : ""}.png` });
   }
+  // Inspecteur, ligne « Type » : la liste montre le nom entier, « Gérer le type » passe dessous sur toute la largeur.
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const typee = page.locator(".champ-type:has(.inspecteur-gerer-type)");
+  for (const classe of await page.locator(".nav-objets details:has(button[data-objet])").all()) {
+    await classe.evaluate((d) => { d.open = true; d.querySelector("button[data-objet]").click(); });
+    await page.waitForTimeout(150);
+    if (await typee.count()) break;
+  }
+  await typee.scrollIntoViewIfNeeded();
+  const type = await typee.evaluate((e) => {
+    const r = (x) => x.getBoundingClientRect(), liste = r(e.querySelector("select")), gerer = r(e.querySelector("summary")), ligne = r(e);
+    return { ligne: ligne.width, liste: liste.width, dessous: gerer.top >= liste.bottom, gerer: gerer.width, haut: gerer.height };
+  });
+  check("inspecteur : liste des types sur la largeur, « Gérer le type » dessous", type.liste >= type.ligne * 0.75 && type.dessous && type.gerer >= type.ligne * 0.95, JSON.stringify(type));
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/e05-type-1280.png` });
   check("aucune erreur de page ni de contexte", erreursPage.length === 0, erreursPage.slice(0, 3).join(" ; "));
 } catch (e) {
   check("recette menée à son terme", false, e instanceof Error ? e.message : String(e));

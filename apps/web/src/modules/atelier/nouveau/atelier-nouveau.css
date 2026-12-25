@@ -570,6 +570,25 @@
 .inspecteur-proprietes .champ {
   padding: 0;
 }
+/* Type : la liste prend toute la largeur, « Gérer le type » passe dessous. */
+.atelier-n .champ-type {
+  grid-template-columns: 1fr;
+  gap: 0.25rem;
+}
+.champ-type dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.champ-type select {
+  flex: 1;
+  width: auto;
+}
+.champ-type .inspecteur-gerer-type {
+  flex: 0 0 100%;
+  margin: 0;
+}
 .statut {
   font-size: 0.75em;
   color: var(--atelier-doux);
