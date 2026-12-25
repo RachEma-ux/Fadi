@@ -42,6 +42,7 @@ const SELECTS = {
   studio_observation_task_events: 'SELECT to_jsonb(t) AS row FROM studio_observation_task_events t WHERE task_id IN (SELECT ta.id FROM studio_observation_tasks ta WHERE ta.observation_id IN (SELECT o.comment_id FROM studio_observations o JOIN studio_variants v ON v.id = o.variant_id JOIN studio_studies s ON s.id = v.study_id WHERE s.project_id = $1))',
   studio_observation_decisions: 'SELECT to_jsonb(t) AS row FROM studio_observation_decisions t WHERE observation_id IN (SELECT o.comment_id FROM studio_observations o JOIN studio_variants v ON v.id = o.variant_id JOIN studio_studies s ON s.id = v.study_id WHERE s.project_id = $1)',
   studio_study_steps: 'SELECT to_jsonb(t) AS row FROM studio_study_steps t WHERE study_id IN (SELECT id FROM studio_studies WHERE project_id = $1)',
+  studio_etudes_sites: 'SELECT to_jsonb(t) AS row FROM studio_etudes_sites t WHERE study_id IN (SELECT id FROM studio_studies WHERE project_id = $1)',
   studio_requirement_sets: 'SELECT to_jsonb(t) AS row FROM studio_requirement_sets t WHERE study_id IN (SELECT id FROM studio_studies WHERE project_id = $1)',
   studio_requirement_checks: 'SELECT to_jsonb(t) AS row FROM studio_requirement_checks t WHERE study_id IN (SELECT id FROM studio_studies WHERE project_id = $1)',
   studio_quantity_adjustments: 'SELECT to_jsonb(t) AS row FROM studio_quantity_adjustments t WHERE study_id IN (SELECT id FROM studio_studies WHERE project_id = $1)',

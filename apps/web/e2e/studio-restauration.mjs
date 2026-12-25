@@ -248,7 +248,7 @@ check('sauvegarde : section Studio présente (schéma, version, manifeste)', arc
 check('sauvegarde : effectifs du manifeste (1 étude, 2 variantes, 7 révisions, 2 commentaires, 1 observation, 2 passages, 1 lien de domaine, 1 tâche et son passage, 1 décision, 2 liens, 3 publications, 11 évènements, au moins 4 volumes, 1 jeu d\x27exigences, 1 contrôle, 1 ajustement du métré, 1 membre, 1 préférence)',
   counts.studio_studies === 1 && counts.studio_variants === 2 && counts.studio_revisions === 7 && counts.studio_comments === 2 && counts.studio_observations === 1 && counts.studio_observation_events === 2
   && counts.studio_observation_links === 1 && counts.studio_observation_tasks === 1 && counts.studio_observation_task_events === 1 && counts.studio_observation_decisions === 1
-  && st.schemaVersion?.tables === 'studio-v1/2026-10-19.3'
+  && st.schemaVersion?.tables === 'studio-v1/2026-12-25'
   && counts.studio_study_steps === 2 && counts.studio_requirement_sets === 1 && counts.studio_requirement_checks === 1 && counts.studio_quantity_adjustments === 1 && counts.studio_publications === 3 && counts.studio_publication_events === 11 && counts.volumes >= 4 && counts.project_members === 1 && counts.studio_tool_preferences === 1, JSON.stringify(counts));
 // Chaque dossier est retrouvé par son identifiant : les lignes de l'archive sont triées par identifiant (aléatoire), la
 // position d'un dossier parmi les trois n'a aucun sens.

@@ -411,7 +411,7 @@ try {
   const st = archive?.studio ?? archive?.projects?.[0]?.studio ?? null;
   check("archive : feuilles et dossier exportés dans la section Studio, comptés par le manifeste",
     st?.tables?.studio_sheets?.length === 2 && st.tables.studio_dossiers?.length === 1 && st.manifest?.tables?.studio_sheets?.count === 2 && st.manifest?.tables?.studio_dossiers?.count === 1
-      && st.schemaVersion?.tables === "studio-v1/2026-10-19.3", court(st ? { version: st.schemaVersion, sheets: st.tables?.studio_sheets?.length } : Object.keys(archive ?? {})));
+      && st.schemaVersion?.tables === "studio-v1/2026-12-25", court(st ? { version: st.schemaVersion, sheets: st.tables?.studio_sheets?.length } : Object.keys(archive ?? {})));
 
   // ——— TR-EX-004 (EX-004) — segment, arc, calque, cote et texte dans un document 2D, publié sans modèle 3D ———
   const e4 = (await api("post", `${racine}/studies`, { name: "Étude EX-004" })).body;
