@@ -2730,6 +2730,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-calculs-annules.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Renvois et motifs » — territoire du globe repris dans Cadrer, renvois d'Analyser, tableau de qualification, publication illisible, copie à mesurer de nouveau, objets écartés, contour modifié, FR et EN, 1280 et 390 (apps/web/e2e/studio05-renvois-et-motifs.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-renvois-et-motifs.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 sur le vrai serveur (ASP-L16-6) — aucune réponse simulée, de Cadrer à Livrer, parcelle fictive percée au large, surface et emprise comparées à un calcul indépendant, publication proposée au Parcours, relecture après rechargement (apps/web/e2e/studio05-reel.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

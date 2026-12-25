@@ -86,6 +86,21 @@ try {
   // Une étude sans projet par passage : le rattachement ne se fait qu'une fois.
   const libres = [];
   for (let i = 0; i < 4; i++) libres.push(await etude(`Étude sans projet ${i + 1}`, null));
+  // Relecture d'une étude : un simple changement de nom de sa zone la laisse lisible ; un contour modifié est nommé.
+  const temoin = await api("POST", "/geodata/api/zones", { nature: "zone", nom: "Zone témoin", provenance: "dessin",
+    geometrie: { type: "Polygon", coordinates: [carre(3, 2, 0.01)] } });
+  const relue = await api("POST", "/studio05/api/studies", { creationId: crypto.randomUUID(), configuration: configuration("Étude relue"),
+    selectionContexte: { ...ref, zones: [{ role: "zone-etude", zone: { id: String(temoin.id), revision: String(temoin.revision) } }] } });
+  const lire = () => api("GET", `/studio05/api/studies/${relue.id}`);
+  const avant = await lire();
+  const renommee = await api("PUT", `/geodata/api/zones/${temoin.id}`, { revisionAttendue: temoin.revision, nom: "Zone témoin renommée" });
+  const apresNom = await lire();
+  assert.equal(apresNom.contexteIndisponible, undefined);
+  assert.deepEqual(apresNom.configuration, avant.configuration);
+  await api("PUT", `/geodata/api/zones/${temoin.id}`, { revisionAttendue: renommee.revision, geometrie: { type: "Polygon", coordinates: [carre(3, 2, 0.02)] } });
+  const apresContour = await lire();
+  assert.deepEqual([apresContour.contexteIndisponible, apresContour.motifContexte], [true, "zone_modifiee"]);
+  assert.equal(apresContour.configuration.contexteSite, undefined);
   const session = await prep.storageState();
   await prep.close();
 

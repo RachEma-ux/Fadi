@@ -88,8 +88,9 @@ export async function resoudreContexteStudio05(
 
     for (const { role, zone: reference } of selection.zones) {
       const zone = parId.get(reference.id);
-      // Export : la révision enregistrée vaut tant que le contour n'a pas changé (migration 0136, un renommage ne compte pas).
-      if (!zone || (usage === "export" ? !memeContour(zone, Number(reference.revision)) : String(zone.revision) !== reference.revision)) return null;
+      // Relire et exporter : la révision enregistrée vaut tant que le contour n'a pas changé (migration 0136, un renommage
+      // ne compte pas). Enregistrer demande toujours la révision courante.
+      if (!zone || (usage === "stockage" ? String(zone.revision) !== reference.revision : !memeContour(zone, Number(reference.revision)))) return null;
 
       const geometrie = { id: zone.id, revision: String(zone.revision) };
       const aire = zone.aire_m2;
@@ -134,6 +135,29 @@ export async function resoudreContexteStudio05(
     transformations: [],
   });
   return contexte.success ? contexte.data : null;
+}
+
+export type MotifContexteStudio05 = "site_modifie" | "zone_modifiee" | "zone_indisponible";
+
+/**
+ * Pourquoi un contexte enregistré ne se relit plus, pour son seul propriétaire. `null` : cause non établie, l'écran garde
+ * alors son message général.
+ */
+export async function motifContexteStudio05(
+  ex: Executeur, utilisateur: string, selection: SelectionContexteStudio05,
+): Promise<MotifContexteStudio05 | null> {
+  const [site] = await requete<{ revision: number }>(
+    "SELECT revision FROM sites_projet WHERE id = $1 AND proprietaire_id = $2", [selection.site.id, utilisateur], ex);
+  if (!site) return null;
+  if (String(site.revision) !== selection.site.revision) return "site_modifie";
+  const reference = selection.zones.find(({ role }) => role === "zone-etude")?.zone;
+  if (!reference) return null;
+  const [zone] = await requete<{ revision: number; revision_contour: number | null }>(`
+    SELECT z.revision, z.revision_contour FROM geodata_zones z JOIN geodata_espaces e ON e.id = z.espace_id
+     WHERE e.proprietaire_id = $1 AND e.type = 'personnel' AND e.etat = 'actif'
+       AND z.id = $2 AND z.nature = 'zone' AND z.etat = 'active'`, [utilisateur, reference.id], ex);
+  if (!zone) return "zone_indisponible";
+  return memeContour(zone, Number(reference.revision)) ? null : "zone_modifiee";
 }
 
 /**

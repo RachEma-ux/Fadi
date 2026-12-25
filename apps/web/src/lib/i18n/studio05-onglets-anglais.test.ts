@@ -9,8 +9,10 @@ const t = new Traducteur(en as Record<string, string>);
 const DOSSIER = "../../modules/studio/analyse-sites/";
 /** Composants rendus par les quatre onglets (le catalogue du globe, SourcesGlobe, suit son propre lot). */
 const COMPOSANTS = ["Globe.tsx", "AnalyseSites.tsx", "PersistanceEtude.tsx", "PanneauReferences.tsx", "ContextesGeoData.tsx",
-  "SiteRepris.tsx", "ContexteRepris.tsx", "LivrerEtude.tsx", "RecitDossier.tsx"];
-const MODULES = ["messages.ts", "choix.ts", "navigation.ts", "references-etude.ts", "livrer-client.ts"];
+  "SiteRepris.tsx", "ContexteRepris.tsx", "LivrerEtude.tsx", "RecitDossier.tsx",
+  "RenvoiFamille.tsx", "TableauQualification.tsx", "ScenariosSite.tsx"];
+const MODULES = ["messages.ts", "choix.ts", "navigation.ts", "references-etude.ts", "livrer-client.ts",
+  "messages-globe.ts", "messages-renvois.ts", "messages-qualification.ts", "messages-scenarios.ts"];
 /** Marques, codes et textes déjà anglais à l'écran français : identiques dans les deux langues. */
 const IDENTIQUES = new Set(["FADI", "Studio 05", "STUDIO 05", "03 / ANALYSER"]);
 
@@ -56,7 +58,8 @@ describe("L16-4 · Studio 05 en anglais : Globe, Cadrer, Données, Livrer", () =
 
   it("le relevé voit bien les textes (garde contre un relevé vide)", () => {
     expect(textesEcran(lire("Globe.tsx"))).toEqual(expect.arrayContaining(["Recentrer", "Territoires", "Rechercher un pays"]));
-    expect(textesEcran(lire("AnalyseSites.tsx")).length).toBeGreaterThan(20);
+    // Les textes des familles 14 à 16 sont sortis d'AnalyseSites vers leur module : les deux se comptent ensemble.
+    expect(textesEcran(lire("AnalyseSites.tsx")).length + chainesModule(lire("messages-renvois.ts")).length).toBeGreaterThan(20);
     expect(chainesModule(lire("messages.ts")).length).toBeGreaterThan(100);
   });
 });

@@ -6,7 +6,7 @@ import type { Executeur } from "./geodata/acces.js";
 
 // Le pool réel exige une base de test attestée (DB-3) : il n'est jamais ouvert ici.
 vi.mock("../db/client.js", () => ({ pool: { query: () => { throw new Error("aucune base dans ce test"); } } }));
-import { contexteSansOriginePrivee, resoudreContexteStudio05, zoneEtudePubliee } from "./studio05-contexte.js";
+import { contexteSansOriginePrivee, motifContexteStudio05, resoudreContexteStudio05, zoneEtudePubliee } from "./studio05-contexte.js";
 
 const ANNEAU = [[6.6301, 46.5201], [6.6309, 46.5201], [6.6309, 46.5206], [6.6301, 46.5206], [6.6301, 46.5201]];
 
@@ -124,7 +124,9 @@ describe("Studio 05 — zone d'étude estimée tirée du contour du site", () =>
     // Révision antérieure au contour, ou postérieure à la zone : refusée.
     expect(await resoudreContexteStudio05(ex(), "u1", citee("1"), "export")).toBeNull();
     expect(await zoneEtudePubliee(ex(), "u1", citee("5"), true)).toBeNull();
-    // Hors export, la révision reste stricte.
+    // Relue au même contour, comme à l'export ; enregistrer demande la révision courante.
+    expect(await resoudreContexteStudio05(ex(), "u1", citee("2"), "consultation")).not.toBeNull();
+    expect(await resoudreContexteStudio05(ex(), "u1", citee("1"), "consultation")).toBeNull();
     expect(await resoudreContexteStudio05(ex(), "u1", citee("2"), "stockage")).toBeNull();
     for (const role of ["contexte", "comparaison"] as const)
       expect(await resoudreContexteStudio05(ex(), "u1", selection([{ role, zone: { id: "z1", revision: "4" } }]), "export")).toBeNull();
@@ -132,5 +134,17 @@ describe("Studio 05 — zone d'étude estimée tirée du contour du site", () =>
     expect(await zoneEtudePubliee(ex(), "u1", selection(), true)).toBeUndefined();
     const sansAire = executeur({ zone: false, aire: null, zonesGeoData: [{ ...zone, aire_m2: null }] }).ex;
     expect(await zoneEtudePubliee(sansAire, "u1", citee("4"), false)).toEqual({ nom: "Zone nord", surfaceM2: null });
+  });
+
+  it("dit pourquoi un contexte ne se relit plus : site modifié, contour modifié, zone retirée ; sinon rien", async () => {
+    const zone = { id: "z1", revision: 4, revision_contour: 4, aire_m2: 1 };
+    const motif = (zonesGeoData: typeof zone[], revision: string, site = "3") => {
+      const { ex } = executeur({ zone: false, aire: null, zonesGeoData });
+      return motifContexteStudio05(ex, "u1", { ...selection([{ role: "zone-etude", zone: { id: "z1", revision } }]), site: { id: "s1", revision: site } });
+    };
+    expect(await motif([zone], "3")).toBe("zone_modifiee");
+    expect(await motif([], "3")).toBe("zone_indisponible");
+    expect(await motif([zone], "3", "2")).toBe("site_modifie");
+    expect(await motif([zone], "4")).toBeNull();
   });
 });

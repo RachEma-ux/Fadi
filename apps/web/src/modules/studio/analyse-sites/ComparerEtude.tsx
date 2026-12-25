@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import {
   METHODE_RATIO_VARIANTE, type ApercuVariantes, type ComparaisonEvaluee, type IntentionComparaison, type RevisionEtude,
 } from "@parcours/domain-model";
+import { Link } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { ApercuVariante, LegendeApercu } from "./ApercuVariante";
@@ -12,6 +13,7 @@ import { ContraintesDures, type LectureContrainte } from "./ContraintesDures";
 import { contrainteDe, contraintesValides, criteresValides, ouvrirSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
 import { controlerVariantes, coucheDe, type CoucheMesurable, type LectureSources, type MesureRefusee, type ZoneChoisissable, type ZoneEtude, variantesActuelles } from "./variantes-client";
 import { PiedEnregistrement, VariantesEtude } from "./VariantesEtude";
+import { adresseAnalyse } from "./navigation";
 import { SectionPliee } from "./SectionPliee";
 import "./comparer-etude.css";
 
@@ -488,7 +490,12 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
         </a>}
       </div>
       {historique && <p role="status">{MESSAGES_PERSISTANCE.lectureSeule}</p>}
-      {lecture.etat === "occultee" && <p role="status">{M.droitsIndisponibles}</p>}
+      {lecture.etat === "occultee" && <p role="status">{{
+        droit_indisponible: M.droitsIndisponibles, zone_modifiee: M.zoneModifiee, zone_indisponible: M.zoneIndisponible, site_modifie: M.siteModifie,
+      }[lecture.motif]}</p>}
+      {(lecture.etat === "occultee" && (lecture.motif === "zone_modifiee" || lecture.motif === "site_modifie")) && (
+        <p><Link to={adresseAnalyse("analyser")} className="as-lien-suite"><span>{M.ouvrirAnalyser}</span><Icon name="arrow-right" size={16} /></Link></p>
+      )}
       {lecture.etat === "chargement" && <p role="status">{M.chargement}</p>}
       {lecture.etat === "erreur" && <p role="alert">{M.erreurLecture}</p>}
       {visible && <>
