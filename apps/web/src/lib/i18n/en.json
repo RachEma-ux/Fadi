@@ -27384,5 +27384,10 @@
   "Enregistrer ma saisie après elle": "Save my entries after it",
   "Abandonner ma saisie et ouvrir la dernière version": "Discard my entries and open the latest version",
   "Une autre version a été enregistrée, mais elle n’a pas pu être lue. Votre saisie est gardée : réessayez.": "Another version was saved but could not be read. Your entries are kept: try again.",
-  "Non proposées, car chacune vient de plusieurs sources à la fois :": "Not offered, because each comes from several sources at once:"
+  "Non proposées, car chacune vient de plusieurs sources à la fois :": "Not offered, because each comes from several sources at once:",
+  "Numérateur": "Numerator",
+  "Valeur couverte par le secret statistique de la source : non diffusée.": "Value covered by the source's statistical confidentiality: not released.",
+  "Valeur non diffusée par la source.": "Value not released by the source.",
+  "Contour incomplet : 1 entité publiée sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible.": "Incomplete outline: 1 entity published without an outline; the value published for the unit does not describe its available outline alone.",
+  "Contour incomplet : {0} entités publiées sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible.": "Incomplete outline: {0} entities published without an outline; the value published for the unit does not describe its available outline alone."
 }

@@ -7,6 +7,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import {
+  MOTIFS_ABSENCE,
   FORME_ANALYSE, nonEvalue, rubrique, type NomAnalyse, type PorteeAnalyse, type ResultatAnalyse, type RubriqueAnalyse,
   type SourceAnalyse, type BilanVentG12, type BilanEnvironnement,
 } from "@parcours/geodata-model";
@@ -56,12 +57,22 @@ const demandeStatistique = z.discriminatedUnion("operation", [
   z.strictObject({ operation: z.enum(["ratio", "evolution-pourcent"]), zone: observation, reference: observation }),
 ]);
 
-/** Motifs d'absence de G08 (valeurs.ts), repris tels quels : jamais remplacés par un zéro. */
+/** Motifs d'absence de G08 : ceux de la valeur publiée (valeurs.ts) et ceux du calcul ; jamais remplacés par un zéro.
+ * Le secret statistique est la règle de la source : une valeur qu'elle marque secrète, ou qu'elle ne diffuse pas, n'est ni
+ * lue ni recalculée ; aucun seuil n'est fixé ici. */
 const MOTIF_STATISTIQUE: Record<string, string> = {
+  ...MOTIFS_ABSENCE,
+  "secret-statistique": "Valeur couverte par le secret statistique de la source : non diffusée.",
+  "non-publiee": "Valeur non diffusée par la source.",
   "hors-couverture": "Contour incomplet : la valeur publiée pour l'unité ne décrit pas son seul contour disponible.",
   "non-comparable": "Mesures non comparables : emprise, période, définition ou unité différentes.",
   "non-evaluee": "Mesure absente ou incomplète dans la version lue.",
 };
+const motifStatistique = (m: string | null, sansContour: number | null) =>
+  m === "hors-couverture" && sansContour !== null && sansContour > 0
+    ? (sansContour === 1 ? "Contour incomplet : 1 entité publiée sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible."
+      : `Contour incomplet : ${sansContour} entités publiées sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible.`)
+    : MOTIF_STATISTIQUE[m ?? "non-evaluee"] ?? MOTIF_STATISTIQUE["non-evaluee"]!;
 
 interface Citation { rang: number; version: string; licence: string; attribution: string; nom: string | null; niveau: string | null }
 
@@ -77,9 +88,12 @@ export function resultatStatistique(s: Statistique, citations: readonly Citation
   const c0 = citations.find(x => x.rang === 0);
   const portee: PorteeAnalyse | null = c0?.nom && c0.niveau
     ? { genre: "territoire", code: zone.code, nom: c0.nom, niveau: c0.niveau } : null;
-  const motif = MOTIF_STATISTIQUE[s.mesure.motifAbsence ?? "non-evaluee"] ?? s.mesure.motifAbsence ?? MOTIF_STATISTIQUE["non-evaluee"]!;
+  const motif = motifStatistique(s.mesure.motifAbsence, s.sansContour);
+  // Le résultat, puis ses termes : numérateur et dénominateur, chacun avec sa source et sa période.
+  const termes = s.operandes.map((o, i) => rubrique(i === 0 ? "numerateur" : "denominateur", o.mesure.valeur, o.unite,
+    o.mesure.valeur === null || !sources[o.rang] ? [] : [sources[o.rang]!], motifStatistique(o.mesure.motifAbsence, s.sansContour)));
   return resultat("statistiques", { id: `g08.${s.operation}`, version: "1" }, portee,
-    [rubrique(s.operation, s.mesure.valeur, s.unite, s.mesure.valeur === null ? [] : sources, motif)]);
+    [rubrique(s.operation, s.mesure.valeur, s.unite, s.mesure.valeur === null ? [] : sources, motif), ...termes]);
 }
 
 async function citations(ex: Executeur, s: Statistique): Promise<Citation[]> {
