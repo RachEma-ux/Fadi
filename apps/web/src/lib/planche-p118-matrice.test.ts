@@ -221,3 +221,17 @@ it("P.118 : un fichier qui ne dit rien du repère garde les 118 locaux, et signa
   expect(locaux!.recouvrements.length).toBeGreaterThan(0);
   for (const r of locaux!.recouvrements) expect(r.aire).toBeGreaterThan(0);
 });
+
+it.each(SCHEMAS_IFC)("P.118 %s : les six étages gardent identité, nom, altitude et objets, d'un export à l'autre", (schema) => {
+  const options = { schema, nom: "P118", maintenant: new Date(horodatage), georef: false, reference: null };
+  const attendus = niveaux.map((n) => ({ globalId: gid(`niveau|${n.id}`), nom: n.name, altitude: n.elevation })).sort((a, b) => a.altitude - b.altitude);
+  const etages = (contenu: string) => lireIfcStructure(contenu).etages.map(({ globalId, nom, altitude }) => ({ globalId, nom, altitude })).sort((a, b) => a.altitude! - b.altitude!);
+  const parEtage = (contenu: string) => Object.fromEntries(attendus.map((e) => [e.globalId, lireIfcStructure(contenu).objets.filter((o) => o.etage === e.globalId).map((o) => o.globalId).sort()]));
+  expect(etages(texte)).toEqual(attendus);
+  const premier = exporterIfcStructure(importe.modele, options).contenu;
+  expect(etages(premier)).toEqual(attendus);
+  expect(parEtage(premier)).toEqual(parEtage(texte));
+  const second = importerIfcLu(modeleVide(), { octets: new TextEncoder().encode(premier), texte: premier, lecture: lireIfcStructure(premier) },
+    { niveaux: true, trame: false, georef: false }, "retour.ifc");
+  expect(etages(exporterIfcStructure(second.modele, options).contenu)).toEqual(attendus);
+}, 120_000);
