@@ -110,7 +110,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
     lu = lectureGlb?.diagramme ?? await charger(db, p, id, numero);
   } catch (e) {
     if (e instanceof Refus || e instanceof FeuilleIndisponible) return { etat: "indisponible" };
-    if (requete.format === "glb" && e instanceof PreuveInvalide) return { etat: e.motif };
+    if (e instanceof PreuveInvalide) return { etat: e.motif };
     throw e;
   }
   const calque = requete.format === "glb" ? null : requete.calque ?? null;

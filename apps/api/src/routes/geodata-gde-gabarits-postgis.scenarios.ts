@@ -174,7 +174,8 @@ export const scenariosGabarits: Scenario[] = [
       FROM geodata_diagrammes WHERE espace_id=$3 AND auteur_id=$4 AND id=$5 AND revision=1`,
     [incomplet.id, incomplet, j.espace, j.a, plan.id]);
     const cheminIncomplet = `/${incomplet.id}/1`;
-    for (const [suffixe, corps] of [["/axonometrie", undefined], ["/exports", { format: "glb", espacementM: 0 }]] as const) {
+    for (const [suffixe, corps] of [["/axonometrie", undefined], ["/exports", { format: "glb", espacementM: 0 }],
+      ["/exports", { format: "svg" }], ["/exports", { format: "pdf" }], ["/exports", { format: "dxf" }]] as const) {
       const refus = await appel(cheminIncomplet + suffixe, corps);
       assert.deepEqual([refus.status, refus.error, refus.motif], [422, "resultat_indisponible", "preuve_alteree"]);
     }
