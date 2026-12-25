@@ -45,7 +45,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         if (f === join(RACINE, "planche", "Planche.tsx")
           && (c === "lib/contrats-projet/terrain-scene-a10" || c === "components/terrain-a10/PanneauRelief")) continue;
         // A11 : lecture F17 des surcouches du moteur partagé, contrat pur (aucun client HTTP).
-        if ((f === join(RACINE, "planche", "Planche.tsx") || f === join(RACINE, "planche", "panneaux-f17.tsx")) && c === "lib/contrats-projet/superpositions-a11") continue;
+        if ((f === join(RACINE, "planche", "Planche.tsx") || f === join(RACINE, "planche", "panneaux-f17.tsx") || f === join(RACINE, "planche", "legende-analyse.tsx")) && c === "lib/contrats-projet/superpositions-a11") continue;
+        // A11 : service commun des superpositions et sa légende, purs eux aussi.
+        if (["Planche.tsx", "panneaux-f17.tsx", "legende-analyse.tsx"].some((nom) => f === join(RACINE, "planche", nom))
+          && (c === "lib/moteur-3d/superpositions" || c === "components/superpositions/LegendeSuperposition")) continue;
         if (f === join(RACINE, "planche", "vue-planche.ts")
           && (c === "lib/moteur-3d/calque-relief" || c === "lib/moteur-3d/terrain-multiechelle")) continue;
         // Menu « Sites » (27 novembre 2026) : le module partagé des sites de projet, seul autre client admis (`/sites/api`).

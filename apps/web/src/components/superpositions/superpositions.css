@@ -1,0 +1,130 @@
+.superposition-legende {
+  inline-size: 17.5rem;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #b7c9c0;
+  border-radius: 8px;
+  color: #161616;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.superposition-legende > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-block-size: 44px;
+  padding: 0.4rem 0.65rem;
+  box-sizing: border-box;
+  list-style: none;
+  cursor: pointer;
+}
+
+.superposition-legende > summary::-webkit-details-marker {
+  display: none;
+}
+
+.superposition-legende[open] > summary > svg {
+  transform: rotate(180deg);
+}
+
+.superposition-titre {
+  flex: 1;
+  display: grid;
+}
+
+.superposition-legende b {
+  font-size: 14px;
+}
+
+.superposition-bande {
+  flex: 0 0 100%;
+  display: flex;
+  block-size: 8px;
+}
+
+.superposition-pastille {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 2px;
+}
+
+.superposition-bande > .superposition-pastille {
+  flex: 1;
+  block-size: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Même hachure que la valeur absente des cartes GeoData : la couleur n'est pas le seul signe. */
+.superposition-pastille.est-sans-valeur {
+  background: repeating-linear-gradient(45deg, #4b5a52 0 1.5px, #9e9e9e 1.5px 5px);
+}
+
+.superposition-corps {
+  padding: 0 0.65rem 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.superposition-corps ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.superposition-corps li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 21px;
+}
+
+.superposition-corps p {
+  margin: 0.25rem 0 0;
+  color: #4b5a52;
+}
+
+.superposition-corps dl {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid #dce5df;
+}
+
+.superposition-corps dt,
+.superposition-corps dd {
+  display: inline;
+  margin: 0;
+}
+
+.superposition-corps dt {
+  font-weight: 700;
+}
+
+.superposition-retiree {
+  padding: 0.5rem 0.65rem 0.6rem;
+}
+
+.superposition-retiree p {
+  margin: 0.2rem 0 0.5rem;
+}
+
+.superposition-retiree > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.superposition-retiree button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-block-size: 44px;
+}
