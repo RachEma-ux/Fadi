@@ -15,7 +15,7 @@ import { ficheSynthetique } from "../terrain/fixtures-synthetiques.js";
 import { ficheDistanteTest } from "../terrain/fixtures-distantes.js";
 import { resoudreFiche, resoudreFicheQualifiee, resoudreFicheTerrain, type FicheResolue } from "./fiches.js";
 import { dansContexteConfidentiel } from "../confidentialite.js";
-import { adaptateurFicheQualifiee, adaptateurTerrain, gardePorteePrivee, versionDeLaSortie, type ContexteAdaptateur, type DependancesTerrain } from "./execution.js";
+import { adaptateurFicheQualifiee, adaptateurTerrain, gardePorteePrivee, rendreBail, traiterUneExecution, versionDeLaSortie, type ContexteAdaptateur, type DependancesTerrain } from "./execution.js";
 import type { LignePlan } from "./plans.js";
 
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
@@ -231,5 +231,17 @@ describe("G03 — raccord du travailleur SU-5", () => {
       expect(preparer).toHaveBeenCalledTimes(2);
       expect(lancer).not.toHaveBeenCalled();
     } finally { rmSync(dossier, { recursive: true, force: true }); }
+  });
+});
+
+describe("travailleur arrêté (GWS-516)", () => {
+  it("connaît l'exécution prise, l'oublie une fois finie, et ne rend que le bail de cette instance", async () => {
+    const prises: unknown[] = [];
+    const client = { query: vi.fn(async (sql: string) => (sql.includes("FOR UPDATE SKIP LOCKED") ? { rows: [{ id: "ex", plan_id: "p", tentative: 1, lance_par: null }] } : { rows: [], rowCount: 1 })) };
+    expect(await traiterUneExecution(client as unknown as PoolClient, { adaptateurs: [], resoudre: resoudreFiche, surPrise: (p) => prises.push(p) })).toBe("annulee");
+    expect(prises).toEqual([{ id: "ex", jeton: expect.stringMatching(/^[0-9a-f-]{36}$/) }, null]);
+    client.query.mockClear();
+    await rendreBail(client as never, { id: "ex", jeton: "j" });
+    expect(client.query.mock.calls).toEqual([[expect.stringMatching(/SET bail_expire_le = now\(\) WHERE id = \$1 AND etat = 'en-cours' AND bail_jeton = \$2/), ["ex", "j"]]]);
   });
 });

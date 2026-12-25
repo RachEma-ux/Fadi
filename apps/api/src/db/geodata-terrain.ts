@@ -47,7 +47,7 @@ import { rm } from "node:fs/promises";
 import { acquerir } from "../lib/geodata/terrain/acquisition.js";
 import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
 import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
-import { adaptateurFicheQualifiee, adaptateurTerrain, lancerChaineImport, traiterUneExecution } from "../lib/geodata/acquisitions/execution.js";
+import { adaptateurFicheQualifiee, adaptateurTerrain, lancerChaineImport, rendreBail, traiterUneExecution, type PriseEnCours } from "../lib/geodata/acquisitions/execution.js";
 import { controlerQualite, deciderRevue, traiterVersion, versionsATraiter } from "../lib/geodata/terrain/traitement.js";
 import { expirerExports, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { publierVersion } from "../lib/geodata/terrain/services.js";
@@ -177,12 +177,21 @@ async function principal(): Promise<void> {
           importerDistant: (c, d, o) => importerTerrainDistant(c, d, o),
         })] : []),
       ];
+      // Arrêt du conteneur : le bail de l'exécution en cours est rendu, la suivante la reprend sans attendre 30 minutes.
+      let prise: PriseEnCours | null = null;
+      const arreter = () => {
+        const rendu = prise ? rendreBail(pool, prise).then(() => console.log("Exécution d'acquisition interrompue : bail rendu.")) : Promise.resolve();
+        void rendu.catch((e: Error) => console.error(`Bail non rendu (${e.message}) : il expirera.`)).finally(() => process.exit(0));
+      };
+      process.once("SIGTERM", arreter);
+      process.once("SIGINT", arreter);
+      if (pause > 0) console.log(`Travailleur des acquisitions : un tour toutes les ${Math.max(5, pause)} s.`);
       // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
       await boucleTravailleur({
         continu: pause > 0, pauseMs: Math.max(5, pause) * 1000,
         tour: () => avecConnexion(pool, async (client) => {
           let issue;
-          while ((issue = await traiterUneExecution(client, { adaptateurs, resoudre: resoudreFiche, renouvellement: pool })) !== "aucune") console.log(`Exécution d'acquisition : ${issue}.`);
+          while ((issue = await traiterUneExecution(client, { adaptateurs, resoudre: resoudreFiche, renouvellement: pool, surPrise: (p) => { prise = p; } })) !== "aucune") console.log(`Exécution d'acquisition : ${issue}.`);
         }),
       });
       return;
