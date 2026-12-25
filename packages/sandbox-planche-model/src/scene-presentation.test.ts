@@ -314,4 +314,35 @@ describe("scène de présentation", () => {
       expect(aires(preparerScenePresentation(dalles(m, [[-1, 7, -1, 5, -0.25, 0]])).complete)).toBeCloseTo(24, 4);
     });
   });
+
+  describe("coupe d'un étage", () => {
+    /** Trois niveaux de 3 m, plancher de 6 × 4 m, plan de vol accepté : passages à R+1 (0 à 3 m) et à R+2, le RDC est au sous-sol. */
+    const etages = (l: Parameters<typeof dalles>[1]) => {
+      let m = modeleVide();
+      for (const [nom, z] of [["RDC", -3], ["R+1", 0], ["R+2", 3]] as const) {
+        m = ok(ajouterNiveau(m, { nom, altitude: z, hauteur: 3 })).modele;
+        const avant = new Set(Object.keys(m.racine.faces));
+        const r = ajouterRectangle(m, v3(0, 0, z), v3(6, 0, 0), v3(0, 4, 0)).modele;
+        m = ok(creerLocal(r, Object.keys(r.racine.faces).find((f) => !avant.has(f))!, { numero: `${z}.01`, nom: `Séjour ${nom}` })).modele;
+      }
+      m = dalles(m, l);
+      return accepterPlanDeVol(m, proposerPlanDeVol(m).plan);
+    };
+    const coupes = (m: Modele) => Object.fromEntries((preparerScenePresentation(m).complete.json["scenes"][0].extras.fadi.plans as { nature: string; nom?: string; coupe?: number }[]).filter((p) => p.nature === "niveau").map((p) => [p.nom, p.coupe]));
+    const SOL = [0, 6, 0, 4, -0.2, 0] as const;
+
+    it("passe sous la sous-face réelle de la dalle suivante ; sans dalle au-dessus, la hauteur du niveau reste", () => {
+      const c = coupes(etages([SOL, [0, 6, 0, 4, 2.7, 3]]));
+      expect(c["R+1"]).toBeCloseTo(2.69, 6);
+      expect(c["R+2"]).toBe(6);
+    });
+
+    it("dalles de hauteurs différentes : la plus basse qui couvre l'étage, jamais un palier isolé", () => {
+      // Une dalle épaisse couvre 40 % du plancher, 40 cm plus bas ; un palier de 2 m² est plus bas encore.
+      const c = coupes(etages([SOL, [2.4, 6, 0, 4, 2.7, 3], [0, 2.4, 0, 4, 2.3, 3], [0, 2, 0, 1, 1.8, 3]]));
+      expect(c["R+1"]).toBeCloseTo(2.29, 6);
+      // Le palier seul ne ferme pas l'étage.
+      expect(coupes(etages([SOL, [0, 2, 0, 1, 1.8, 3]]))["R+1"]).toBe(3);
+    });
+  });
 });

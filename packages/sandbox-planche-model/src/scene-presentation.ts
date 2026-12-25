@@ -28,7 +28,7 @@ import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
 import { type ObjetEtiquete, objetsDeLaScene } from "./etiquettes-objets.js";
 import { type NaturePlanVol, planDeVolDe, plagesDuPlan } from "./plan-de-vol.js";
-import { retirerSurfacesEnDouble } from "./scene-surfaces.js";
+import { coupesDesEtages, retirerSurfacesEnDouble } from "./scene-surfaces.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
 
 export const FORMAT_SCENE_PRESENTATION = "fadi-scene-presentation/1";
@@ -239,7 +239,7 @@ function matriceCamera(position: Vec3, cible: Vec3): number[] {
   return [r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, -f.x, -f.y, -f.z, 0, position.x, position.y, position.z, 1];
 }
 
-function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]; etiquettes: number; champDeVision: number | null } {
+function ajouterCamerasEtEtiquettes(m: Modele, json: Json, tableaux: readonly Tableau[]): { plans: PlanScene[]; etiquettes: number; champDeVision: number | null } {
   const noeuds = (json["nodes"] ??= []) as Json[];
   const scene = (json["scenes"] as Json[])[0]!;
   const racine = noeuds[(scene["nodes"] as number[])[0]!]!;
@@ -249,6 +249,8 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
   const p = planDeVolDe(m);
   if (p) {
     const plages = plagesDuPlan(p);
+    const niveaux = niveauxTries(m).filter((n) => p.plans.some((x) => x.nature === "niveau" && x.ref === n.id));
+    const coupes = new Map(coupesDesEtages(json, tableaux, niveaux).map((c, i) => [niveaux[i]!.id, c]));
     p.plans.forEach((x, i) => {
       cameras.push({ type: "perspective", perspective: { yfov: (p.champDeVision * Math.PI) / 180, znear: 0.05, zfar: 2000 } });
       noeuds.push({ name: `Plan ${i + 1}`, camera: cameras.length - 1, matrix: matriceCamera(x.position, x.cible), extras: { fadi: { plan: i } } });
@@ -268,7 +270,7 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
         cible: x.cible,
         duree: x.duree,
         ...(nom ? { nom } : {}),
-        ...(niveau ? { coupe: niveau.altitude + niveau.hauteur } : {}),
+        ...(niveau ? { coupe: coupes.get(niveau.id) ?? niveau.altitude + niveau.hauteur } : {}),
       });
     });
   }
@@ -484,7 +486,7 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   const base = decomposerGlb(e.octets);
   const { tableaux } = retirerSurfacesEnDouble(base.json, lireAccesseurs(base));
   materiauNeutre(base.json);
-  const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json);
+  const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json, tableaux);
   const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", objetsSitues: true, ...(champDeVision !== null ? { champDeVision } : {}), plans } });
   const jsonComplet = structuredClone(base.json);
   (jsonComplet["scenes"] as Json[])[0]!["extras"] = extras("complete");

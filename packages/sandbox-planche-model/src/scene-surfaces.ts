@@ -217,3 +217,44 @@ export function retirerSurfacesEnDouble(json: Json, tableaux: readonly Tableau[]
   else delete libre.noeud["mesh"];
   return { tableaux: sortie, retiree };
 }
+
+/** Part du plancher de l'étage qu'une sous-face doit couvrir pour le fermer ; en dessous, c'est un palier, une poutre ou un linteau. */
+const PART_DALLE = 0.25;
+/** La coupe passe juste sous la dalle. */
+const JEU_COUPE = 0.01;
+
+/**
+ * Hauteur où couper la vue d'un étage : juste sous la plus basse des dalles qui le ferment, lue dans la géométrie. Une dalle
+ * est un objet qui a un dessous horizontal dans la moitié haute de l'étage et un dessus au plus haut de l'étage ou plus haut ;
+ * une sous-face qui couvre moins du quart du plancher (palier, poutre, linteau) ne compte pas. `null` : aucune dalle au-dessus.
+ */
+export function coupesDesEtages(json: Json, tableaux: readonly Tableau[], etages: readonly { readonly altitude: number; readonly hauteur: number }[]): (number | null)[] {
+  if (!etages.length) return [];
+  const dessus = new Map<number, number>();
+  const objets: { readonly bas: Map<number, number>; readonly haut: number }[] = [];
+  for (const p of posesDe(json)) {
+    const bas = new Map<number, number>();
+    let haut = -Infinity;
+    for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice)) {
+      if (Math.abs(t.n[2]) < 0.999) continue;
+      const z = Math.round(t.s[0][2] * 1000);
+      if (t.n[2] > 0) {
+        haut = Math.max(haut, z / 1000);
+        dessus.set(z, (dessus.get(z) ?? 0) + t.aire);
+      } else bas.set(z, (bas.get(z) ?? 0) + t.aire);
+    }
+    if (bas.size && haut > -Infinity) objets.push({ bas, haut });
+  }
+  return etages.map(({ altitude, hauteur }) => {
+    const sommet = altitude + hauteur;
+    const dessous = new Map<number, number>();
+    for (const o of objets) {
+      if (o.haut < sommet - 0.1) continue;
+      for (const [z, a] of o.bas) if (z / 1000 > altitude + hauteur / 2 && z / 1000 < sommet - ECART_PLAN) dessous.set(z, (dessous.get(z) ?? 0) + a);
+    }
+    // Plancher de l'étage : la plus grande surface horizontale à son altitude ; sans plancher, la plus grande sous-face.
+    const plancher = Math.max(0, ...[...dessus].filter(([z]) => Math.abs(z / 1000 - altitude) <= 0.1).map(([, a]) => a)) || Math.max(0, ...dessous.values());
+    const dalles = [...dessous].filter(([, a]) => a >= PART_DALLE * plancher).map(([z]) => z);
+    return dalles.length ? Math.min(...dalles) / 1000 - JEU_COUPE : null;
+  });
+}
