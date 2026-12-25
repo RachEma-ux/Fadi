@@ -5,12 +5,16 @@
 import { mursVisibles, traceBaie } from "./baies.js";
 import { calculEscalier, dalleDArrivee, escalierIntact, escaliersDuModele, longueurVolee, niveauFini, profilVolee, tremiePercee } from "./escaliers.js";
 import { positionsFace, type Id, type Modele } from "./geometrie-libre.js";
-import { geometrieVisible, type OptionsGeometrieVisible } from "./inference.js";
+import { geometrieVisible, type FaceVisible, type OptionsGeometrieVisible } from "./inference.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
+import { dalleIntacte, dallesDuModele } from "./dalles.js";
 import { triangulerFace } from "./maillage.js";
 import { murIntact, mursDuModele } from "./murs.js";
 import { rayonFace, type ElementScene } from "./outils/selection.js";
+import { HAUTEUR_YEUX } from "./plan-de-vol.js";
 import { lireRampe, rampeIntacte, rampesDuModele } from "./rampes.js";
+import { construireSolVisite, type SolVisite } from "./sol-visite.js";
+import { lireVoleesClassees, monteesClassees } from "./volees-classees.js";
 import { EPS, TOL, add, len, scale, sub, type Vec3 } from "./vecteur.js";
 
 type Triangle = readonly [Vec3, Vec3, Vec3];
@@ -24,12 +28,24 @@ export interface LocalVisite {
   readonly triangles: readonly Triangle[];
 }
 
+/** Sol d'une dalle native où aucun local n'est saisi : cage d'escalier, embrasure, circulation non nommée. */
+export interface DegagementVisite {
+  readonly id: string;
+  readonly niveau: Id;
+  /** Dalle qui porte le sol. */
+  readonly face: Id;
+  readonly centre: Vec3;
+  /** Pas de plafond déclaré : la hauteur est contrôlée le long du trajet, contre les faces réelles. */
+  readonly hauteur: number;
+}
+
 export interface LiaisonVisite {
   readonly id: string;
   readonly source: Id;
   readonly de: Id;
   readonly vers: Id;
-  readonly genre: "baie" | "escalier" | "rampe";
+  /** « libre » : les deux sols se touchent, rien ne les sépare. */
+  readonly genre: "baie" | "escalier" | "rampe" | "libre";
   readonly chemin: readonly Vec3[];
   readonly hauteur: number | null;
   /** Les franchissements d'étage suivent leur chemin attesté, hors du déplacement libre au sol. */
@@ -42,12 +58,13 @@ type MotifVisite =
 
 export interface IndisponibiliteVisite {
   readonly source: Id;
-  readonly genre: "local" | LiaisonVisite["genre"];
+  readonly genre: "local" | "baie" | "escalier" | "rampe";
   readonly motif: MotifVisite;
 }
 
 export interface GrapheVisite {
   readonly locaux: readonly LocalVisite[];
+  readonly degagements: readonly DegagementVisite[];
   readonly liaisons: readonly LiaisonVisite[];
   readonly indisponibilites: readonly IndisponibiliteVisite[];
   contient(appui: string, point: Vec3): boolean;
@@ -165,7 +182,7 @@ function cheminLocal(triangles: readonly Triangle[], depart: Vec3, arrivee: Vec3
   return null;
 }
 
-function escaliersAttestes(m: Modele, visibles: ReadonlySet<Id>, refuser: (source: Id, genre: LiaisonVisite["genre"], motif: MotifVisite) => void) {
+function escaliersAttestes(m: Modele, visibles: ReadonlySet<Id>, refuser: (source: Id, genre: IndisponibiliteVisite["genre"], motif: MotifVisite) => void) {
   return escaliersDuModele(m).flatMap((e) => {
     const calcul = calculEscalier(m, e);
     const longueur = longueurVolee(e);
@@ -196,7 +213,7 @@ function milieuSurSegment(a: Vec3, b: Vec3, fraction: number): Vec3 {
   return add(a, scale(sub(b, a), fraction));
 }
 
-function rampesAttestees(m: Modele, visibles: ReadonlySet<Id>, refuser: (source: Id, genre: LiaisonVisite["genre"], motif: MotifVisite) => void) {
+function rampesAttestees(m: Modele, visibles: ReadonlySet<Id>, refuser: (source: Id, genre: IndisponibiliteVisite["genre"], motif: MotifVisite) => void) {
   return rampesDuModele(m).flatMap((r) => {
     const calcul = lireRampe(m, r);
     if (!calcul) {
@@ -217,13 +234,99 @@ function rampesAttestees(m: Modele, visibles: ReadonlySet<Id>, refuser: (source:
   });
 }
 
+interface SolNiveau {
+  readonly niveau: Id;
+  /** Dalle qui porte les dégagements ; absente, seuls les locaux font le sol. */
+  readonly dalle: Id | null;
+  readonly sol: SolVisite;
+}
+
+/** Sol libre de chaque niveau qui porte un local : ses locaux et les dalles natives intactes à son altitude. */
+function solsDesNiveaux(m: Modele, locaux: readonly LocalVisite[], liaisons: readonly LiaisonVisite[], faces: readonly FaceVisible[], hauteurOeil: number): SolNiveau[] {
+  const altitudes = new Map<Id, Set<number>>();
+  for (const l of locaux) altitudes.set(l.niveau, (altitudes.get(l.niveau) ?? new Set()).add(l.triangles[0]![0].z));
+  const affichees = new Set(faces.flatMap((f) => f.cheminOccurrence?.slice(0, 1) ?? []));
+  const dalles = dallesDuModele(m).filter((d) => affichees.has(d.occurrence) && dalleIntacte(m, d));
+  const deja: number[] = [];
+  return [...altitudes].flatMap(([niveau, zs]) => [...zs].flatMap((z) => {
+    if (deja.some((x) => memeAltitude(x, z))) return [];
+    deja.push(z);
+    const brute = m.annotations?.niveaux?.[niveau]?.altitude;
+    const siennes = dalles.filter((d) => memeAltitude(d.contour[0]!.z, z) || (brute !== undefined && memeAltitude(d.contour[0]!.z, brute)));
+    const sol = construireSolVisite(z, hauteurOeil, [
+      ...siennes.map((d) => ({ local: null, boucles: [d.contour, ...d.tremies] })),
+      ...locaux.filter((l) => memeAltitude(l.triangles[0]![0].z, z)).map((l) => {
+        const { exterieur, trous } = positionsFace(m.racine, m.racine.faces[l.face]!);
+        return { local: l.id, boucles: [exterieur, ...trous] };
+      }),
+    ], faces, liaisons.filter((l) => l.genre === "baie" && memeAltitude(l.chemin[0]!.z, z)).flatMap((l) => l.triangles));
+    return sol ? [{ niveau, dalle: siennes[0]?.id ?? null, sol }] : [];
+  }));
+}
+
+const indexFace = (locaux: readonly LocalVisite[], id: string): Id => locaux.find((l) => l.id === id)?.face ?? id;
+
+interface Traverse {
+  readonly sol: number;
+  readonly entree: Vec3;
+  readonly sortie: Vec3;
+}
+
+/** Le sol libre passe d'un côté à l'autre de la baie, au milieu de l'ouverture. */
+function traverseLibre(s: SolVisite, { entree, sortie }: Traverse): boolean {
+  const axe = sub(sortie, entree), l = len(axe);
+  if (l <= EPS) return false;
+  // Une épaisseur de mur au-delà de chaque face : le visiteur est vraiment passé.
+  const avant = sub(entree, axe), apres = add(sortie, axe);
+  return s.morceau(avant) !== null && s.morceau(apres) !== null && s.segmentLibre(avant, apres);
+}
+
 /** Dérive les locaux, les traversées et les motifs de refus sans modifier le modèle. */
-export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisible): GrapheVisite {
-  const geo = geometrieVisible(m, options);
+export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisible & { readonly hauteurOeil?: number }): GrapheVisite {
+  const geo = geometrieVisible(m, { ...options, avecCheminsOccurrences: true });
+  const hauteurOeil = options?.hauteurOeil ?? HAUTEUR_YEUX;
   const facesRacine = new Set(geo.faces.filter((f) => !f.dansObjet).map((f) => f.id));
   const indisponibilites: IndisponibiliteVisite[] = [];
   const refuser = (source: Id, genre: IndisponibiliteVisite["genre"], motif: MotifVisite): void => {
     indisponibilites.push({ source, genre, motif });
+  };
+  const faces = geo.faces.map((f) => {
+    const face: Extract<ElementScene, { genre: "face" }> =
+      { genre: "face", id: f.id, exterieur: f.exterieur, trous: f.trous, normale: f.normale, chemin: [] };
+    const bornes = f.exterieur.reduce((b, p) => ({
+      minX: Math.min(b.minX, p.x), maxX: Math.max(b.maxX, p.x),
+      minY: Math.min(b.minY, p.y), maxY: Math.max(b.maxY, p.y),
+      minZ: Math.min(b.minZ, p.z), maxZ: Math.max(b.maxZ, p.z),
+    }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, minZ: Infinity, maxZ: -Infinity });
+    return { face, bornes };
+  });
+  const premierObstacle = (depart: Vec3, arrivee: Vec3): { readonly id: Id; readonly distance: number } | null => {
+    const direction = sub(arrivee, depart);
+    const distance = len(direction);
+    if (!Number.isFinite(distance) || distance <= EPS) return null;
+    let premier: Id | null = null;
+    let plusProche = distance;
+    const [minX, maxX] = [Math.min(depart.x, arrivee.x), Math.max(depart.x, arrivee.x)];
+    const [minY, maxY] = [Math.min(depart.y, arrivee.y), Math.max(depart.y, arrivee.y)];
+    const [minZ, maxZ] = [Math.min(depart.z, arrivee.z), Math.max(depart.z, arrivee.z)];
+    for (const { face, bornes: b } of faces) {
+      if (maxX < b.minX || minX > b.maxX || maxY < b.minY || minY > b.maxY || maxZ < b.minZ || minZ > b.maxZ) continue;
+      const t = rayonFace({ origine: depart, direction }, face);
+      // Une face sous les pieds, à l'arrondi près, ne barre pas le passage.
+      if (t !== null && t > TOL && t <= plusProche) {
+        plusProche = t;
+        premier = face.id;
+      }
+    }
+    return premier === null ? null : { id: premier, distance: plusProche };
+  };
+  const obstacle = (depart: Vec3, arrivee: Vec3): Id | null => premierObstacle(depart, arrivee)?.id ?? null;
+  // Le plafond d'un local peut appartenir à un objet (dalle d'une toiture) : la mesure du local ne lit que la racine.
+  const plafondVu = Math.max(0, ...faces.map((f) => f.bornes.maxZ)) + 1;
+  const hauteurSousObstacle = (centre: Vec3): number | null => {
+    const depart = planter(centre, centre.z + TOL);
+    const touche = plafondVu > depart.z ? premierObstacle(depart, planter(centre, plafondVu)) : null;
+    return touche ? touche.distance + TOL : null;
   };
   const locaux: LocalVisite[] = [];
   const liaisons: LiaisonVisite[] = [];
@@ -240,7 +343,7 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
       refuser(local.id, "local", "niveau-absent");
       continue;
     }
-    const hauteur = mesure.hauteurLibre ?? mesure.hauteur;
+    const hauteur = mesure.hauteurLibre ?? mesure.hauteur ?? hauteurSousObstacle(mesure.centre);
     if (hauteur === null || !Number.isFinite(hauteur) || hauteur <= 0) {
       refuser(local.id, "local", "hauteur-absente");
       continue;
@@ -269,6 +372,7 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
     liaisons.push(liaison);
     if (liaison.triangles.length) appuis.set(liaison.id, liaison.triangles);
   };
+  const traverses = new Map<Id, Traverse>();
   const mursReleves = mursVisibles(m, geo);
   for (const w of mursDuModele(m)) {
     const intact = mursReleves.has(w.id) && murIntact(m, w);
@@ -299,6 +403,11 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
         && memeAltitude(vers.triangles[0]![0].z, sol) && pied <= sol + TOL && degagement > TOL;
       const triangles = raccordable ? triangulerSol(trace.trou.map((p) => planter(p, sol!)), []) : [];
       if (!raccordable || !triangles.length) {
+        const brute = niveau === undefined ? undefined : m.annotations?.niveaux?.[niveau];
+        const z = niveauFini(brute) ?? brute?.altitude ?? pied;
+        if (pied <= z + TOL && pied + b.hauteur - z > hauteurOeil) {
+          traverses.set(b.id, { sol: z, entree: planter(milieu(a!, c!), z), sortie: planter(milieu(d!, e!), z) });
+        }
         refuser(b.id, "baie", "raccord-indisponible");
         continue;
       }
@@ -329,40 +438,101 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
       chemin: r.chemin, hauteur: null, triangles: [] });
   }
 
-  const faces = geo.faces.map((f) => {
-    const face: Extract<ElementScene, { genre: "face" }> =
-      { genre: "face", id: f.id, exterieur: f.exterieur, trous: f.trous, normale: f.normale, chemin: [] };
-    const bornes = f.exterieur.reduce((b, p) => ({
-      minX: Math.min(b.minX, p.x), maxX: Math.max(b.maxX, p.x),
-      minY: Math.min(b.minY, p.y), maxY: Math.max(b.maxY, p.y),
-      minZ: Math.min(b.minZ, p.z), maxZ: Math.max(b.maxZ, p.z),
-    }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, minZ: Infinity, maxZ: -Infinity });
-    return { face, bornes };
-  });
-  const indexLocaux = new Map(locaux.map((l) => [l.id, l]));
-  return {
-    locaux, liaisons, indisponibilites,
-    contient: (appui, point) => contient(appuis.get(appui) ?? [], point),
-    segmentPraticable: (ids, depart, arrivee) => couvreSegment(ids.map((id) => appuis.get(id) ?? []), depart, arrivee),
-    trajetLocal: (id, depart, arrivee) => cheminLocal(indexLocaux.get(id)?.triangles ?? [], depart, arrivee),
-    obstacle(depart, arrivee) {
-      const direction = sub(arrivee, depart);
-      const distance = len(direction);
-      if (!Number.isFinite(distance) || distance <= EPS) return null;
-      let premier: Id | null = null;
-      let plusProche = distance;
-      const [minX, maxX] = [Math.min(depart.x, arrivee.x), Math.max(depart.x, arrivee.x)];
-      const [minY, maxY] = [Math.min(depart.y, arrivee.y), Math.max(depart.y, arrivee.y)];
-      const [minZ, maxZ] = [Math.min(depart.z, arrivee.z), Math.max(depart.z, arrivee.z)];
-      for (const { face, bornes: b } of faces) {
-        if (maxX < b.minX || minX > b.maxX || maxY < b.minY || minY > b.maxY || maxZ < b.minZ || minZ > b.maxZ) continue;
-        const t = rayonFace({ origine: depart, direction }, face);
-        if (t !== null && t <= plusProche) {
-          plusProche = t;
-          premier = face.id;
-        }
+  const sols = solsDesNiveaux(m, locaux, liaisons, geo.faces, hauteurOeil);
+  const degagements: DegagementVisite[] = [];
+  /** Un local garde son identifiant ; un morceau de dalle sans local devient un dégagement à la première liaison. */
+  const appuiDuMorceau = (s: SolNiveau, rang: number, point: Vec3): string => {
+    const morceau = s.sol.morceaux[rang]!;
+    if (morceau.local !== null) return morceau.local;
+    const id = "sol:" + s.niveau + ":" + rang;
+    if (!degagements.some((d) => d.id === id)) {
+      degagements.push({ id, niveau: s.niveau, face: s.dalle!, centre: point, hauteur: Number.MAX_VALUE });
+    }
+    return id;
+  };
+  const piedsDeVolee = new Set<string>();
+  const classees = lireVoleesClassees(m, geo.faces);
+  const montees = monteesClassees(classees.volees, classees.paliers);
+  const raccordees = new Set<Id>();
+  for (const montee of montees) {
+    const premiere = montee.volees[0]!, derniere = montee.volees.at(-1)!;
+    const rejoindre = (p: Vec3, marche: number) => {
+      for (const s of sols) {
+        if (Math.abs(s.sol.altitude - p.z) >= marche / 2) continue;
+        const l = s.sol.pointLibre(p, len(sub(planter(montee.volees[0]!.marches[1]!, 0), planter(montee.volees[0]!.marches[0]!, 0))));
+        if (l) piedsDeVolee.add(s.niveau + ":" + l.morceau);
+        if (l) return { point: l.point, appui: appuiDuMorceau(s, l.morceau, l.point) };
       }
-      return premier;
+      return null;
+    };
+    const depart = rejoindre(premiere.pied, premiere.marche), arrivee = rejoindre(derniere.tete, derniere.marche);
+    if (!depart || !arrivee) continue;
+    for (const v of montee.volees) raccordees.add(v.occurrence);
+    liaisons.push({ id: "volees:" + montee.volees.map((v) => v.occurrence).join("+"), source: premiere.occurrence, genre: "escalier",
+      de: depart.appui, vers: arrivee.appui, chemin: [depart.point, ...montee.chemin.slice(1, -1), arrivee.point], hauteur: null, triangles: [] });
+  }
+  for (const s of sols) for (const c of s.sol.contacts) {
+    // Un bout de dalle qui ne touche qu'un seul sol ne mène nulle part ; sauf s'il porte un escalier.
+    const culDeSac = [c.de, c.vers].some((rang) => s.sol.morceaux[rang]!.local === null
+      && s.sol.contacts.filter((x) => x.de === rang || x.vers === rang).length === 1 && !piedsDeVolee.has(s.niveau + ":" + rang));
+    if (culDeSac) continue;
+    const de = appuiDuMorceau(s, c.de, c.a), vers = appuiDuMorceau(s, c.vers, c.b);
+    liaisons.push({ id: "libre:" + s.niveau + ":" + c.de + ":" + c.vers, source: s.dalle ?? indexFace(locaux, de), genre: "libre", de, vers,
+      chemin: [c.a, c.b], hauteur: null, triangles: [] });
+  }
+
+  for (const id of classees.illisibles) refuser(id, "escalier", "geometrie-indisponible");
+  for (const v of classees.volees) if (!raccordees.has(v.occurrence)) refuser(v.occurrence, "escalier", "raccord-indisponible");
+
+  const solDe = (z: number): readonly SolVisite[] => sols.filter((s) => memeAltitude(s.sol.altitude, z)).map((s) => s.sol);
+  // Une porte refusée faute de deux locaux à son contact est praticable si le sol libre la traverse.
+  const restantes = indisponibilites.filter((x) => {
+    const t = traverses.get(x.source);
+    return !(x.genre === "baie" && x.motif === "raccord-indisponible" && t && solDe(t.sol).some((s) => traverseLibre(s, t)));
+  });
+
+  const indexLocaux = new Map(locaux.map((l) => [l.id, l]));
+  // Le centre d'un local peut tomber dans un poteau, un meuble ou une gaine : la visite part du point libre le plus proche.
+  const poses = locaux.map((l) => {
+    for (const s of solDe(l.centre.z)) {
+      const sien = s.morceaux.filter((x) => x.local === l.id).sort((a, b) => b.taille - a.taille)[0];
+      if (!sien || s.morceau(l.centre) === sien.rang) continue;
+      const libre = s.pointLibre(l.centre, Infinity, sien.rang);
+      if (libre) return { ...l, centre: libre.point };
+    }
+    return l;
+  });
+  const estLibre = (id: string): boolean => id.startsWith("sol:") || id.startsWith("libre:");
+  const contientAppui = (appui: string, point: Vec3): boolean => {
+    const d = degagements.find((x) => x.id === appui);
+    if (!d) {
+      return contient(appuis.get(appui) ?? [], point) || solDe(point.z).some((s) => {
+        const rang = s.morceau(point);
+        return rang !== null && s.morceaux[rang]!.local === appui;
+      });
+    }
+    const rang = Number(appui.slice(appui.lastIndexOf(":") + 1));
+    return sols.some((s) => s.niveau === d.niveau && memeAltitude(s.sol.altitude, point.z) && s.sol.morceau(point) === rang);
+  };
+  return {
+    locaux: poses, degagements, liaisons, indisponibilites: restantes,
+    contient: contientAppui,
+    segmentPraticable: (ids, depart, arrivee) => {
+      if (!ids.some(estLibre)) return couvreSegment(ids.map((id) => appuis.get(id) ?? []), depart, arrivee);
+      return memeAltitude(depart.z, arrivee.z) && contientAppui(ids[0]!, depart) && contientAppui(ids.at(-1)!, arrivee)
+        && solDe(depart.z).some((s) => s.segmentLibre(depart, arrivee));
     },
+    trajetLocal: (id, depart, arrivee) => {
+      const direct = estLibre(id) ? null : cheminLocal(indexLocaux.get(id)?.triangles ?? [], depart, arrivee);
+      const grilles = solDe(depart.z);
+      if (direct && (!grilles.length || grilles.some((s) => direct.every((p, i) => i === 0 || s.segmentLibre(direct[i - 1]!, p))))) return direct;
+      if (!memeAltitude(depart.z, arrivee.z)) return null;
+      for (const s of grilles) {
+        const detour = s.trajet(depart, arrivee);
+        if (detour) return detour;
+      }
+      return direct;
+    },
+    obstacle,
   };
 }

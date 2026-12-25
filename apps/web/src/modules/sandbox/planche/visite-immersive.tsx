@@ -87,7 +87,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const fermer = useRef<HTMLButtonElement>(null);
   const geste = useRef<{ id: number; x: number; y: number } | null>(null);
-  const graphe = useMemo(() => construireGrapheVisite(modele, { etat: hote.etatTravaux }), [modele, hote.etatTravaux]);
+  const graphe = useMemo(() => construireGrapheVisite(modele, { etat: hote.etatTravaux, hauteurOeil: hote.hauteurOeil }), [modele, hote.etatTravaux, hote.hauteurOeil]);
   const niveaux = useMemo(() => niveauxTries(modele), [modele]);
   const [mode, setMode] = useState<Mode>("libre");
   const [niveauChoisi, setNiveauChoisi] = useState("");
@@ -280,7 +280,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
   };
   const marcher = (sens: number) => (e: MouseEvent<HTMLButtonElement>) => deplacer(sens * e.currentTarget.getBoundingClientRect().height);
   const localCourant = graphe.locaux.find((l) => l.id === appui);
-  const liaisonsVerticales = graphe.liaisons.filter((l) => l.genre !== "baie" && (l.de === appui || l.vers === appui));
+  const liaisonsVerticales = graphe.liaisons.filter((l) => (l.genre === "escalier" || l.genre === "rampe") && (l.de === appui || l.vers === appui));
   const motifInitial = !session && !depart
     ? MOTIFS_MODELE[graphe.indisponibilites.find((x) => x.genre === "local")?.motif ?? "contour-indisponible"]
     : !session && mode === "guidee" && !destination ? MOTIFS["destination-inaccessible"] : null;
@@ -348,7 +348,8 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
                 {liaisonsVerticales.length > 0 && (
                   <div className="planche-visite-actions">
                     {liaisonsVerticales.map((l) => {
-                      const arrivee = graphe.locaux.find((local) => local.id === (l.de === appui ? l.vers : l.de));
+                      const autre = l.de === appui ? l.vers : l.de;
+                      const arrivee = [...graphe.locaux, ...graphe.degagements].find((x) => x.id === autre);
                       return arrivee && <button key={l.id} type="button" disabled={interrompue} onClick={() => franchir(l.id)}>{nomNiveau(arrivee.niveau)}</button>;
                     })}
                   </div>
