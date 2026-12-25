@@ -97,6 +97,19 @@ describe("gabarits de l'unité de vie", () => {
     expect(resultats(chevet.m, x.local, lit.id)[1]!.mesure).toBeCloseTo(0.38, 6);
   });
 
+  it("un objet qui chevauche le lit ferme les passages qu'il couvre ; un objet qui s'arrête à son bord n'en ferme aucun de l'autre côté", () => {
+    const x = chambre();
+    const lit = boite(x.m, [1, 0, 0], [1.4, 2, 0.5], "IfcFurniture", "Lit");
+    const g = saisir(lit.m, null, 0.3, 0.3);
+    const lire = (coin: number[], taille: number[]) => resultats(boite(g, coin, taille, "IfcFurniture", "Meuble").m, x.local, lit.id).slice(1).map((r) => [Math.round(r.mesure! * 1000), r.nom]);
+    // Il couvre le lit et tout ce qui l'entoure sur 0,60 à 0,80 m.
+    expect(lire([0.2, 0, 0], [3, 2.6, 0.5])).toEqual([[0, "Meuble"], [0, "Meuble"], [0, "Meuble"]]);
+    // Posé sous le lit, il finit exactement à ses bords.
+    expect(lire([1, 0, 0], [1.4, 2, 0.3])).toEqual([[1000, null], [1600, null], [1000, null]]);
+    // Contre le côté gauche, il ne ferme que lui.
+    expect(lire([0.6, 0.5, 0], [0.4, 0.5, 0.5])).toEqual([[0, "Meuble"], [1600, null], [1000, null]]);
+  });
+
   it("tourné de 90°, garde sa gauche et sa droite", () => {
     const x = chambre(3, 4);
     const lit = boite(x.m, [0, 1, 0], [2, 1.4, 0.5], "IfcFurniture", "Lit");

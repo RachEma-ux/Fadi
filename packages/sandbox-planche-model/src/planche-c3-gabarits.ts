@@ -178,24 +178,25 @@ function passageLibre(s: SolDuLocal, lit: Id, milieu: P, long: P, vers: P, longu
   const local = (p: P) => ({ t: (p.x - milieu.x) * long.x + (p.y - milieu.y) * long.y, d: (p.x - milieu.x) * vers.x + (p.y - milieu.y) * vers.y });
   const demi = longueur / 2 - EPS_GABARIT;
   let r: { largeur: number; nom: string | null } = { largeur: Infinity, nom: null };
-  const couper = (a: P, b: P, nom: string | null, plein: boolean) => {
-    const p = local(a), q = local(b);
-    let t0 = 0, t1 = 1;
-    for (const [f0, f1] of [[p.t + demi, q.t + demi], [demi - p.t, demi - q.t]] as const) {
-      if (f0 < 0 && f1 < 0) return;
-      if (f0 < 0) t0 = Math.max(t0, f0 / (f0 - f1));
-      if (f1 < 0) t1 = Math.min(t1, f0 / (f0 - f1));
-    }
-    if (t0 > t1) return;
-    const [d0, d1] = [p.d + (q.d - p.d) * t0, p.d + (q.d - p.d) * t1];
-    // Une paroi derrière le côté du lit ne le regarde pas ; un objet qui le chevauche ferme le passage.
-    if (Math.max(d0, d1) < (plein ? 0 : -EPS_GABARIT)) return;
-    const d = Math.max(0, Math.min(d0, d1));
-    if (d < r.largeur) r = { largeur: d, nom };
+  /** Partie d'un contour en face du côté du lit, coupée à ses deux bouts : la plus proche et la plus lointaine distance. */
+  const enFace = (contour: readonly P[]): readonly [number, number] | null => {
+    let c = contour.map(local);
+    for (const sens of [1, -1]) c = c.flatMap((p, i) => {
+      const q = c[(i + 1) % c.length]!, f = demi - sens * p.t, g = demi - sens * q.t;
+      return [...(f >= 0 ? [p] : []), ...(f * g < 0 ? [{ t: sens * demi, d: p.d + ((q.d - p.d) * f) / (f - g) }] : [])];
+    });
+    return c.length ? [Math.min(...c.map((p) => p.d)), Math.max(...c.map((p) => p.d))] : null;
   };
-  for (const [a, b] of [s.exterieur, ...s.trous].flatMap(cotes)) couper(a, b, null, false);
-  for (const e of s.emprises) if (e.objet !== lit) for (const [a, b] of cotes(e.points)) couper(a, b, e.nom, true);
-  return dans({ x: milieu.x + vers.x * EPS_GABARIT, y: milieu.y + vers.y * EPS_GABARIT }, s.exterieur) ? r : { largeur: 0, nom: null };
+  // Un objet qui finit au bord du lit ou derrière lui ne regarde pas ce passage ; celui qui le chevauche le ferme.
+  const fermer = (contour: readonly P[], nom: string | null, seuil: number) => {
+    const f = enFace(contour);
+    if (f && f[1] >= seuil && Math.max(0, f[0]) < r.largeur) r = { largeur: Math.max(0, f[0]), nom };
+  };
+  // Paroi par paroi : le contour du local entoure le lit. Emprise par emprise : chacune est pleine.
+  for (const c of [s.exterieur, ...s.trous].flatMap(cotes)) fermer(c, null, -EPS_GABARIT);
+  for (const e of s.emprises) if (e.objet !== lit) fermer(e.points, e.nom, EPS_GABARIT);
+  const bord = { x: milieu.x + vers.x * EPS_GABARIT, y: milieu.y + vers.y * EPS_GABARIT };
+  return dans(bord, s.exterieur) && !s.trous.some((c) => dans(bord, c)) ? r : { largeur: 0, nom: null };
 }
 
 function controlerLocal(m: Modele, l: Local, lit: Id | null, g: Readonly<Record<GabaritUnite, GabaritSaisi>>): { readonly resultats: ResultatGabarit[]; readonly objets: { readonly id: Id; readonly nom: string | null }[] } {
