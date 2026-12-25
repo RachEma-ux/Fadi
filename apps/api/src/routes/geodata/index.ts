@@ -23,6 +23,7 @@ import { disponibiliteRouter } from "./disponibilite.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { decoupageGdeRouter } from "./decoupage-gde.js";
+import { demographieRouter } from "./demographie.js";
 import { diagrammesRouter } from "./diagrammes.js";
 import { exportsDiagrammeRouter } from "./exports-diagramme.js";
 import { fondDiagrammeRouter } from "./fond-diagramme.js";
@@ -101,6 +102,8 @@ geodataRouter.use(contraintesSiteRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(blocsRouter);
 geodataRouter.use(tableauDeBordRouter);
+// Population (PLA-130) : jeux qualifiés avec leur source, ou refusés avec leur motif.
+geodataRouter.use(demographieRouter);
 geodataRouter.use(categoriesRouter);
 geodataRouter.use(catalogueThematiqueRouter());
 geodataRouter.use(cartesRouter);

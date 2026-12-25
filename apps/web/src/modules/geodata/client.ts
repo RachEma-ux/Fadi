@@ -7,6 +7,7 @@ import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
+import type { JeuxPopulationRecus, PointPopulationRecu, RecherchePopulationRecue } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
 import {
   entreesCanoniquesDiagramme, lireDefinitionDiagramme, type FormatExportDiagramme,
@@ -468,6 +469,10 @@ export const api = {
   uniteTerritorialeDeVersion: (versionId: string, code: string, rang?: number) => appeler<UniteTerritorialeRecue>(`/territoires/version/${encodeURIComponent(versionId)}/unites/${encodeURIComponent(code)}${rang ? `?rang=${rang}` : ""}`),
   // Usage déclaré : les fonds dont l'adresse porte un jeton navigateur ne sont rendus qu'avec lui (revue de A, P1).
   espace: () => appeler<EspaceRecu>("/espace?usage=fond"),
+  /** Population (PLA-130) : jeux publiés avec leur source, ou refusés avec leur motif. */
+  population: () => appeler<JeuxPopulationRecus>("/demographie"),
+  populationAuPoint: (lon: number, lat: number) => appeler<PointPopulationRecu>(`/demographie/point?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`),
+  populationParNom: (nom: string) => appeler<RecherchePopulationRecue>(`/demographie/unites?q=${encodeURIComponent(nom)}`),
   tableauDeBord: (pays: string | null) => appeler<TableauDeBordRecu>(`/tableau-de-bord${pays ? `?pays=${encodeURIComponent(pays)}` : ""}`),
   concepts: (pays: string | null, langue: "fr" | "ar") => appeler<ConceptsRecus>(`/tableau-de-bord/concepts?langue=${langue}${pays ? `&pays=${encodeURIComponent(pays)}` : ""}`),
   catalogue: async (q = "", version?: string) => {

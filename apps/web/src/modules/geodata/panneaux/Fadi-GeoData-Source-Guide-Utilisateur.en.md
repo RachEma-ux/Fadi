@@ -38,3 +38,10 @@ Filter by family and open an entry to see the producer, version, licence, covera
 Filter providers by category. If your role allows editing, enable a provider and select the types you want. Preferences are saved in your GeoData workspace. Disable a provider to suspend it and retain its selected types. You can also enable a provider with no types selected.
 
 Documented offerings show Unavailable for use until they have a linked qualified dataset. Saved preferences leave usage rights and acquisition approval unchanged.
+
+## Population
+<a id="guide-source-population"></a>
+
+The Population view shows the census datasets, from the Kingdom down to communes, and the estimates per cell. A published dataset carries its source, licence and attribution. A dataset without qualified usage rights stays refused, with the reason.
+
+Enter the name of a unit, or a point written as “lon … lat …”, then select Read population. For a point, the cell estimate is shown separately. It does not replace the legal population.

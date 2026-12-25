@@ -76,3 +76,4 @@ export * from "./fiche-connecteur.js";
 export * from "./jeu-contexte.js";
 
 export * from "./visibilite.js";
+export * from "./population.js";

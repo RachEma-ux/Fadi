@@ -655,7 +655,7 @@
 .geodata-page .gd-source-panel dl{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr);gap:5px;margin:8px 0}
 .geodata-page .gd-source-panel dt{font-weight:600}
 .geodata-page .gd-source-panel dd{margin:0;min-width:0}
-.geodata-page .gd-source-panel .gd-source-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--gd-ligne);border-radius:8px;overflow:hidden}
+.geodata-page .gd-source-panel .gd-source-modes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--gd-ligne);border-radius:8px;overflow:hidden}
 .geodata-page .gd-source-modes button{border:0;border-radius:0;min-height:44px}
 .geodata-page .gd-source-panel [data-gd-plans] .gd-source-modes{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))}
 .geodata-page .gd-source-modes button+button{border-inline-start:1px solid var(--gd-ligne)}
@@ -729,6 +729,8 @@
 
 .geodata-page .gd-source-panel dl.gd-source-synthese{display:block}
 .geodata-page .gd-source-synthese>div{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr);gap:5px}
+.geodata-page .gd-population-jeux,.geodata-page .gd-population-unites{display:grid;gap:8px;margin:8px 0;padding:0;list-style:none}
+.geodata-page .gd-population-jeux li,.geodata-page .gd-population-unites li{padding:8px;border:1px solid var(--gd-ligne);border-radius:8px;overflow-wrap:anywhere}
 .geodata-page .gd-source-fournisseur{margin:8px 0;border:1px solid var(--gd-ligne);border-radius:8px;min-width:0}
 .geodata-page .gd-source-types-fournisseur{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:4px 10px;margin-top:6px}
 .geodata-page .gd-source-fournisseur label{display:flex;align-items:center;gap:8px;min-height:32px}

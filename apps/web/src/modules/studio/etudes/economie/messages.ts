@@ -430,6 +430,25 @@ export const MESSAGES_FLUX = {
 } as const;
 
 /** ECO-L05 : diagnostic territorial (onglet Données) et demande potentielle (onglet Analyser). */
+/** PLA-151 : reprise d'une population légale publiée par GeoData. */
+export const MESSAGES_POPULATION = {
+  titre: "Population du recensement",
+  intro: "Cherchez une région, une province ou une commune, puis reprenez sa population légale avec sa source.",
+  nom: "Nom de l’unité",
+  chercher: "Chercher la population",
+  reprendre: "Reprendre la population",
+  dejaReprise: "Déjà reprise",
+  court: "Saisissez au moins deux lettres du nom.",
+  chargement: "Lecture de la population…",
+  erreur: "Impossible de lire la population. Réessayez.",
+  aucune: "Aucune unité du recensement publié ne correspond.",
+  tronque: "Liste incomplète : précisez le nom.",
+  estimation: "L’estimation par cellule WorldPop se consulte dans GeoData. Elle ne remplace pas la population d’un territoire et ne se reprend pas ici.",
+  refuses: "Jeux refusés",
+  /** Texte enregistré avec le territoire : niveau, recensement, code du producteur. */
+  decoupage: "{0}, {1}, code {2}",
+} as const;
+
 export const MESSAGES_DIAGNOSTIC = {
   titre: "Diagnostic territorial",
   intro: "Territoires et indicateurs déclarés pour l’étude. Une valeur sans source ni hypothèse justifiée reste non évaluée.",

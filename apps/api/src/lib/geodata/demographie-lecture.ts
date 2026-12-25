@@ -4,17 +4,18 @@ import { grilleLue } from "./grilles-lues.js";
 import { valeurAuPoint, type GrilleRaster } from "./raster.js";
 
 /** G23. Identifiants stables des produits qualifiés, aucune valeur de population embarquée. */
-const niveaux = {
+export const NIVEAUX_RECENSEMENT = {
   royaume: "hcp-rgph2024-royaume",
   regions: "hcp-rgph2024-population-regions",
   provinces: "hcp-rgph2024-population-provinces",
   communes: "hcp-rgph2024-population-communes",
 } as const;
-type Niveau = keyof typeof niveaux;
+export type Niveau = keyof typeof NIVEAUX_RECENSEMENT;
+export const CLE_WORLDPOP = "worldpop-mar-population-2020";
 
 /** Catalogue commun uniquement. Chaque lecture refait le contrôle des droits et des
  * fichiers de la version demandée, sans repli sur une autre édition. */
-const admissible = `
+export const admissible = `
   s.espace_id IS NULL AND v.espace_id IS NULL AND v.etat = 'publiee'
   AND v.qualification = 'qualifiee' AND NOT v.synthetique
   AND v.droits->>'consultation' = 'autorise' AND v.droits->>'calcul' = 'autorise'
@@ -23,12 +24,21 @@ const admissible = `
   AND EXISTS (SELECT 1 FROM geodata_fichiers f WHERE f.retire_le IS NULL
     AND f.empreinte = v.controles->'empreinte'->>'calculee' AND f.role = 'donnees')`;
 
+/** Tableau du recensement toujours archivé, avec l'empreinte contrôlée à l'import. */
+export const tableauArchive = `
+  EXISTS (SELECT 1 FROM geodata_fichiers t WHERE t.retire_le IS NULL
+    AND t.chemin = v.controles->'tableau'->>'fichier' AND t.empreinte = v.controles->'tableau'->>'empreinte')`;
+/** L'indicateur de population légale, toutes populations confondues, et lui seul. */
+export const populationLegale = `
+  i.titre = 'Population légale' AND i.unite = 'personnes'
+  AND i.nature = 'source' AND i.milieu = 'ensemble' AND i.sexe = 'ensemble' AND ${tableauArchive}`;
+
 interface Preuve {
   cle: string; version: string; empreinte: string; attribution: string; licence: string; periode: string;
 }
 
 export async function lireRecensement(ex: Executeur, versions: Record<Niveau, string>) {
-  const demandes = Object.entries(niveaux).map(([niveau, cle]) => ({ niveau, cle, version: versions[niveau as Niveau] }));
+  const demandes = Object.entries(NIVEAUX_RECENSEMENT).map(([niveau, cle]) => ({ niveau, cle, version: versions[niveau as Niveau] }));
   const { rows } = await ex.query<Preuve & {
     niveau: Niveau; indicateur: string; lignes: SerieRecensement["lignes"];
   }>(`
@@ -41,10 +51,7 @@ export async function lireRecensement(ex: Executeur, versions: Record<Niveau, st
     JOIN geodata_indicateurs i ON i.couche_id = c.id
     JOIN geodata_objets o ON o.couche_id = c.id
     LEFT JOIN geodata_valeurs a ON a.indicateur_id = i.id AND a.code = o.code
-    WHERE ${admissible} AND i.titre = 'Population légale' AND i.unite = 'personnes'
-      AND i.nature = 'source' AND i.milieu = 'ensemble' AND i.sexe = 'ensemble'
-      AND EXISTS (SELECT 1 FROM geodata_fichiers t WHERE t.retire_le IS NULL
-        AND t.chemin = v.controles->'tableau'->>'fichier' AND t.empreinte = v.controles->'tableau'->>'empreinte')
+    WHERE ${admissible} AND ${populationLegale}
     GROUP BY d.niveau, s.cle, v.id, i.id ORDER BY d.niveau`, [JSON.stringify(demandes)]);
   if (rows.length !== demandes.length || new Set(rows.map(r => r.niveau)).size !== demandes.length) return null;
   const series = Object.fromEntries(rows.map(r => [r.niveau,

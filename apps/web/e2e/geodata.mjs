@@ -1365,13 +1365,13 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await recentrer.click();
     check("Source : recentrer sur le pays suspend la rotation", await rotation.textContent().then((texte) => texte.includes("Reprendre la rotation du globe")));
     const vues = panneau.locator(".gd-source-modes button");
-    check("Source : quatre vues et Données active à l’arrivée",
-      (await vues.allTextContents()).join("|") === "Données|Sources (registre)|Couches publiées|Fournisseurs"
+    check("Source : cinq vues et Données active à l’arrivée",
+      (await vues.allTextContents()).join("|") === "Données|Sources (registre)|Couches publiées|Fournisseurs|Population"
       && await vues.first().getAttribute("aria-pressed") === "true");
     const guide = panneau.getByRole("button", { name: "Guide utilisateur" });
     const navigationSource = page.locator("[data-gd-mini-navigation]");
     const filAvantGuide = await navigationSource.getAttribute("aria-expanded");
-    for (const [index, titre] of ["Données", "Sources (registre)", "Couches publiées", "Fournisseurs"].entries()) {
+    for (const [index, titre] of ["Données", "Sources (registre)", "Couches publiées", "Fournisseurs", "Population"].entries()) {
       await vues.nth(index).click();
       await guide.focus();
       await page.keyboard.press("Enter");
@@ -1394,7 +1394,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await aideOuverte.getByRole("button", { name: "Prise en main" }).click();
     check("Guide Source : le sommaire ouvre la rubrique sans changer la vue",
       await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-prise-en-main"
-      && await vues.nth(3).getAttribute("aria-pressed") === "true");
+      && await vues.nth(4).getAttribute("aria-pressed") === "true");
     await vues.nth(1).click();
     check("Guide Source : changer de vue avec le guide ouvert affiche sa rubrique",
       await aideOuverte.isVisible() && await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-registre");

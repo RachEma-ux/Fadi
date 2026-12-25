@@ -9,6 +9,8 @@ import { DiagnosticEtude } from "./DiagnosticEtude";
 import {
   droitsAffiches, lireDonneesRetenues, motifSource, noteRetenue, sourceDeDonnee, sourcesDuDocument, type DonneeRetenueVue, type SourceVue,
 } from "./donnees-etude";
+import { reprendrePopulation } from "./population";
+import { PopulationEtude } from "./PopulationEtude";
 import { MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as M } from "./messages";
 
 type Retenues = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; donnees: DonneeRetenueVue[] };
@@ -163,6 +165,10 @@ export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, mod
             <IconeAnalyse nom="database" taille={18} />{M.ouvrirGeoData}
           </a>
         </section>
+        <PopulationEtude diagnostic={diagnostic} occupe={occupe} reprendre={(u, source) => {
+          modifier((c) => (c.some((s) => s.id === source.id) ? c : [...c, source]));
+          modifierDiagnostic((d) => reprendrePopulation(d, u, source));
+        }} />
       </aside>
     </div>
   );
