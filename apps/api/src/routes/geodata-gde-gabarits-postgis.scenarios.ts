@@ -527,6 +527,11 @@ export const scenariosGabarits: Scenario[] = [
       assert.match(plansTopo[1]!, /^%PDF-1\.4/);
       assert.ok(plansTopo[1]!.includes("Teinte d'altitude non incluse") && !plansTopo[1]!.includes("Elevation tint"));
       assert.match(plansTopo[2]!, /\nTERRAIN_(COURBES|MAITRESSES)\n/);
+      // X-191 : chaque courbe du DXF est à l'altitude enregistrée ; unités et référence des altitudes sont écrites.
+      const altitudes = new Set((await db.query("SELECT DISTINCT altitude FROM geodata_terrain_courbes WHERE terrain_version_id = $1 AND equidistance = $2", [terrain, t.equidistance])).rows.map((r) => Number(r.altitude)));
+      const cotes = [...plansTopo[2]!.matchAll(/\n0\nVERTEX\n8\nTERRAIN_(?:COURBES|MAITRESSES)\n10\n[^\n]+\n20\n[^\n]+\n30\n([^\n]+)\n/g)].map((m) => Number(m[1]));
+      assert.ok(cotes.length > 0 && cotes.every((c) => altitudes.has(c)), JSON.stringify([...new Set(cotes)]));
+      assert.ok(plansTopo[0]!.includes("Lengths and elevations in metres") && plansTopo[0]!.includes("Elevation reference: "));
       // Un calque seul de la même feuille part sans le terrain : autorisé, sans courbe ni crédit du terrain.
       const seul = await appel(`${ref}/2/exports`, { format: "svg", calque: j.coucheId });
       assert.equal(seul.etat, "autorise", JSON.stringify(seul));
