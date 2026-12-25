@@ -36,3 +36,14 @@ export function gesteTient(etat: unknown, avant: Modele, apres: Modele): boolean
   }
   return true;
 }
+
+/**
+ * L'état gardé, sans de quoi corriger l'opération d'avant (longueur retapée, Ctrl +) : elle n'est plus la dernière du
+ * dessin, la refaire depuis son dessin de départ effacerait ce que l'extension vient d'ajouter.
+ */
+export function sansCorrection<T>(etat: T): T {
+  if (!etat || typeof etat !== "object") return etat;
+  const perdues = Object.entries(etat).filter(([, v]) => v !== null && typeof v === "object" && Object.values(v).some((x) => x !== null && typeof x === "object" && estModele(x))).map(([k]) => k);
+  // La saisie retapée d'une ligne à pente reprend la direction de la première : sans elle, le curseur en redonne une.
+  return perdues.length ? { ...etat, ...Object.fromEntries(perdues.map((k) => [k, null])), ...(perdues.includes("pentePosee") ? { inference: null } : {}) } : etat;
+}
