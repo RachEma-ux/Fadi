@@ -240,7 +240,10 @@ describe("services numériques du terrain (TER-04)", () => {
     await envoyer({ versionId: "absente", empreinte }).expect(404);
     await envoyer({ versionId, empreinte: "0".repeat(64) }).expect(409);
     await envoyer({ versionId, empreinte, produit: "MNS" }).expect(409);
-    await envoyer({ versionId, empreinte, ligne: [ligne[0], await lonLat(2662508, 1210492)] }).expect(422);
+    // Ligne entièrement hors du dérivé demandé : une lecture faite, toute en lacunes, au reçu vide ; l'autre jeu n'est pas lu.
+    const { body: hors } = await envoyer({ versionId, empreinte, ligne: [ligne[0], await lonLat(2662508, 1210492)] }).expect(200);
+    expect(hors.points.every((p: { altitude: number | null }) => p.altitude === null)).toBe(true);
+    expect(hors.recu).toMatchObject({ versionId, empreinte, echantillons: [] });
   });
 
   it("statistiques dans le polygone réel : le trou est exclu ; couverture partielle mesurée", async () => {
@@ -320,7 +323,7 @@ describe("services numériques du terrain (TER-04)", () => {
     // Un MNS n'est jamais lu comme un MNT ; sans session, rien.
     expect((await u.get(`${API}/comparaison/${mns}/${mnt}/point`).query({ lon, lat })).status).toBe(400);
     expect((await request(app).get(c).query(z)).status).toBe(401);
-    const autre = await jeu("test-mns-autre", { ...A, valeur: (k) => 508 + 0.5 * k }, { fiche: { produit: "MNS", verticale: { nom: "EGM2008", epsg: null, unite: "m" } } });
+    const autre = await jeu("test-mns-autre", { ...A, valeur: (k) => 508 + 0.5 * k }, { fiche: { produit: "MNS", referenceVerticale: { statut: "declaree", code: "EPSG:3855", libelle: "Autre référence fictive de test", origine: "documentation", source: "fixture de test" } } });
     const refus = `${API}/comparaison/${mnt}/${autre}`;
     expect(await point(lon, lat, refus)).toMatchObject({ comparable: false, refus: "references-differentes" });
     expect((await u.get(refus).query(z)).body).toMatchObject({ comparable: false, refus: "references-differentes" });

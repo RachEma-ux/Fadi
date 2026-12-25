@@ -1195,14 +1195,11 @@ describe("Zones et analyses — GEO 10", () => {
   });
   it("deux surfaces superposées ne comptent qu'une fois dans la couverture ; une analyse de l'ancienne méthode est à recalculer", async () => {
     const alice = await compte("gd-superpose@example.com");
-    const ref = await publierReference();
     // Zone de quatre bandes égales. A couvre les bandes 1 et 2, B les bandes 2 et 3 : union 3/4, donc 1/4 hors couverture et
     // 1/4 superposé. L'ancienne somme (2/4 + 2/4) donnait 0 hors couverture.
-    const bande = (de: number, a: number) => JSON.stringify({ type: "Polygon", coordinates: [[[de, 40], [a, 40], [a, 40.001], [de, 40.001], [de, 40]]] });
-    for (const [code, de, a] of [["sup-a", 20, 20.002], ["sup-b", 20.001, 20.003]] as const) {
-      await pool.query(`INSERT INTO geodata_objets (couche_id, code, nom, geom) VALUES ($1, $2, $2, ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($3), 4326)))`, [ref.coucheId, code, bande(de, a)]);
-    }
-    const zone = await alice.client.post(`${API}/zones`).send({ nature: "zone", nom: "Quatre bandes", geometrie: JSON.parse(bande(20, 20.004)) });
+    const bande = (de: number, a: number) => [[[de, 40], [a, 40], [a, 40.001], [de, 40.001], [de, 40]]];
+    const ref = await publierReference({ polygones: [bande(20, 20.002), bande(20.001, 20.003)] });
+    const zone = await alice.client.post(`${API}/zones`).send({ nature: "zone", nom: "Quatre bandes", geometrie: { type: "Polygon", coordinates: bande(20, 20.004) } });
     const a = await alice.client.post(`${API}/analyses`).send({ zoneId: zone.body.id, coucheId: ref.coucheId });
     expect(a.status).toBe(201);
     const r = a.body.resultat;
