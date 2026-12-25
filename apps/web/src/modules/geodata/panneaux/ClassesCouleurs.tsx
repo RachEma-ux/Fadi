@@ -18,7 +18,9 @@ function Rampe({ couleurs }: { couleurs: readonly string[] }) {
  */
 function ChampSeuil({ texte, rang, refuse, onValider, onRenoncer }: { texte: string; rang: number; refuse: string | undefined; onValider(saisi: string): boolean; onRenoncer(): void }) {
   const [saisi, setSaisi] = useState<string | null>(null);
-  useEffect(() => { if (!refuse) setSaisi(null); }, [refuse]);
+  // Refus levé : le champ rend son texte dans le même rendu que l'effacement du message, jamais un rendu plus tard.
+  const [refusVu, setRefusVu] = useState(refuse);
+  if (refusVu !== refuse) { setRefusVu(refuse); if (!refuse) setSaisi(null); }
   const valider = () => {
     if (saisi === null) return;
     // Le seuil en vigueur, réécrit tel quel : rien à changer, et le refus éventuel n'a plus d'objet.
@@ -73,7 +75,9 @@ function Reglages(p: ReglagesClasses & { calcul: ClassesCalculees; signature: st
   const id = useId();
   const [refus, setRefus] = useState<{ rang: number; texte: string } | null>(null);
   // Un réglage changé ailleurs (Annuler de l'étude, autre indicateur) efface aussi le refus.
-  useEffect(() => setRefus(null), [p.signature, p.indicateurId]);
+  const reglageLu = `${p.indicateurId}:${p.signature}`;
+  const [reglageVu, setReglageVu] = useState(reglageLu);
+  if (reglageVu !== reglageLu) { setReglageVu(reglageLu); setRefus(null); }
   const { calcul } = p;
   const r = reglagePour(p.reglage, p.indicateurId);
   const { seuils, couleurs } = calcul;
