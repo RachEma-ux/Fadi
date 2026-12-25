@@ -285,6 +285,7 @@ export interface SurfacesSansDouble {
 /**
  * Retire des faces libres sans matière la part recouverte par une autre surface du même plan (la face d'un local sur le
  * dessus de sa dalle). Les deux surfaces s'afficheraient l'une à travers l'autre, par taches. La part non recouverte reste.
+ * Un objet situé ne découpe rien : il s'écarte (`ecarterObjetsSitues`).
  */
 export function retirerSurfacesEnDouble(json: Json, tableaux: readonly Tableau[]): SurfacesSansDouble {
   const sortie = tableaux.slice();
@@ -295,7 +296,7 @@ export function retirerSurfacesEnDouble(json: Json, tableaux: readonly Tableau[]
   if (!libre || !nues.length) return { tableaux: sortie, retiree: 0, laissees: 0 };
   // Couvrent une face libre nue : les objets, les faces libres qui portent une matière, puis chaque face nue déjà traitée.
   const surfaces = new SurfacesParPlan();
-  for (const p of poses) for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice, p === libre ? (x) => x["material"] !== undefined : undefined)) surfaces.ajouter(t, -1);
+  for (const p of poses) if (!p.situe) for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice, p === libre ? (x) => x["material"] !== undefined : undefined)) surfaces.ajouter(t, -1);
   let rang = 0;
   const aTraiter = nues.map((pr) => {
     const idx = tableaux[pr["indices"] as number]!, p = tableaux[(pr["attributes"] as Json)["POSITION"] as number]!;
@@ -381,7 +382,7 @@ export function avancerFacesPeintes(json: Json, tableaux: readonly Tableau[]): {
   const peintes = libre ? ((json["meshes"] as Json[])[libre.noeud["mesh"] as number]!["primitives"] as Json[]).filter((p) => p["material"] !== undefined) : [];
   if (!libre || !peintes.length) return { tableaux: sortie, avancee: 0 };
   const surfaces = new SurfacesParPlan();
-  for (const p of poses) if (p !== libre) for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice)) surfaces.ajouter(t, -1);
+  for (const p of poses) if (p !== libre && !p.situe) for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice)) surfaces.ajouter(t, -1);
   let avancee = 0;
   for (const pr of peintes) {
     const ip = (pr["attributes"] as Json)["POSITION"] as number, idx = tableaux[pr["indices"] as number]!, p = tableaux[ip]!;
@@ -414,6 +415,49 @@ export function avancerFacesPeintes(json: Json, tableaux: readonly Tableau[]): {
   return { tableaux: sortie, avancee };
 }
 
+/**
+ * Un objet situé (parcelle, voirie, relevé) posé dans le plan d'une face libre s'écarte de 3 mm : au-dessus d'une face nue,
+ * au-dessous d'une face peinte. Les autres ouvrages gardent leur place et leur forme, avec ou sans lui. Rend le nombre
+ * d'objets écartés.
+ */
+export function ecarterObjetsSitues(json: Json, tableaux: readonly Tableau[]): number {
+  const poses = [...posesDe(json)];
+  const libre = poses.find((p) => p.noeud["name"] === NOM_GEOMETRIE_LIBRE && !p.noeud["extras"]);
+  if (!libre || !poses.some((p) => p.situe)) return 0;
+  const surfaces = new SurfacesParPlan(), peints = new Set<Triangle>();
+  for (const peinte of [false, true])
+    for (const t of trianglesDe(json, tableaux, libre.noeud["mesh"] as number, libre.matrice, (x) => (x["material"] !== undefined) === peinte)) {
+      if (Math.abs(t.n[2]) < COS_PARALLELE) continue;
+      surfaces.ajouter(t, -1);
+      if (peinte) peints.add(t);
+    }
+  const noeuds = json["nodes"] as Json[];
+  let ecartes = 0;
+  // Un objet s'écarte d'un seul tenant, avec ce qu'il contient.
+  const racines = ((json["scenes"] ?? []) as Json[]).flatMap((s) => (s["nodes"] ?? []) as number[]).flatMap((r) => (noeuds[r]?.["children"] ?? []) as number[]);
+  for (const i of racines) {
+    const n = noeuds[i]!;
+    if (n["extras"]?.["situe"] !== true) continue;
+    let sens = 0;
+    for (const p of posesDe({ scenes: [{ nodes: [0] }], nodes: [{ children: [i + 1] }, ...noeuds.map((x) => (x["children"] ? { ...x, children: (x["children"] as number[]).map((c) => c + 1) } : x))] })) {
+      for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice)) {
+        if (Math.abs(t.n[2]) < COS_PARALLELE) continue;
+        const contre = surfaces.chercher(t, 0);
+        if (contre.length) sens = contre.some((x) => peints.has(x)) ? -1 : 1;
+        if (sens < 0) break;
+      }
+      if (sens < 0) break;
+    }
+    if (!sens) continue;
+    const m = composer(IDENTITE, n);
+    m[14]! += DEVANT * sens;
+    delete n["translation"];
+    n["matrix"] = m;
+    ecartes++;
+  }
+  return ecartes;
+}
+
 /** Part du plancher de l'étage qu'une sous-face doit couvrir pour le fermer ; en dessous, c'est un palier, une poutre ou un linteau. */
 const PART_DALLE = 0.25;
 /** La coupe passe juste sous la dalle. */
@@ -424,14 +468,20 @@ const JEU_COUPE = 0.01;
  * est un objet qui a un dessous horizontal dans la moitié haute de l'étage et un dessus au plus haut de l'étage ou plus haut ;
  * une sous-face qui couvre moins du quart du plancher (palier, poutre, linteau) ne compte pas. `null` : aucune dalle au-dessus.
  * `surface` : surface des locaux de l'étage (m²) ; sans local, le plancher se lit dans la géométrie, borné à l'emprise des
- * ouvrages debout dans l'étage : un terrain au même niveau n'est pas un plancher.
+ * ouvrages debout dans l'étage : un terrain au même niveau n'est pas un plancher. Un objet situé (bâtiment voisin, relevé)
+ * ne compte que si aucune autre dalle ne ferme l'étage.
  */
 export function coupesDesEtages(json: Json, tableaux: readonly Tableau[], etages: readonly { readonly altitude: number; readonly hauteur: number; readonly surface?: number }[]): (number | null)[] {
   if (!etages.length) return [];
+  const poses = [...posesDe(json)], projet = poses.filter((p) => !p.situe);
+  const coupes = coupesSelon(json, tableaux, etages, projet);
+  return projet.length === poses.length || !coupes.includes(null) ? coupes : coupesSelon(json, tableaux, etages, poses).map((c, i) => coupes[i] ?? c);
+}
+function coupesSelon(json: Json, tableaux: readonly Tableau[], etages: Parameters<typeof coupesDesEtages>[2], poses: Iterable<{ readonly noeud: Json; readonly matrice: readonly number[] }>): (number | null)[] {
   const dessus = new Map<number, number>();
   const objets: { readonly bas: Map<number, number>; readonly haut: number }[] = [];
   const debout: { readonly z0: number; readonly z1: number; readonly boite: Boite }[] = [];
-  for (const p of posesDe(json)) {
+  for (const p of poses) {
     const bas = new Map<number, number>();
     let haut = -Infinity, z0 = Infinity, z1 = -Infinity;
     const coins: P2[] = [];
