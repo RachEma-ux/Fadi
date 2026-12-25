@@ -1680,7 +1680,7 @@
 "Compression Draco lue : {n} primitives.": "Draco compression decoded: {n} primitives.",
 "Compression meshopt lue : {n} vues.": "meshopt compression decoded: {n} views.",
 "Images reçues : {n}. Les textures ne sont pas importées.": "Images received: {n}. Textures are not imported.",
-"Les normales du fichier ne sont pas importées.": "File normals are not imported.",
+"Surfaces lisses : reprises du fichier.": "Smooth surfaces: taken from the file.",
 "Le fichier ne contient pas de géométrie triangulée à poser.": "The file contains no triangulated geometry to place.",
 "Perspective sans coupe": "Perspective without section",
 "Perspective vectorielle · sans échelle": "Vector perspective · not to scale",

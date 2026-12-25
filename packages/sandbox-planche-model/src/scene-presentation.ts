@@ -20,6 +20,7 @@
  * par Blender) ; une matière dont l'image manque garde sa couleur et est comptée. La compression de la géométrie
  * (meshopt) se fait côté application, sur le résultat de `glbDeScene`.
  */
+import { normalesParAngle } from "./lissage.js";
 import type { PlacementImage } from "./surface-matiere.js";
 import { IDENTITE, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterGltf, matiereTexturee } from "./echanges-gltf.js";
@@ -368,6 +369,17 @@ export function echellesMaillages(json: Json): number[] {
   return r.map((e) => (e > 0 ? e : 1));
 }
 
+/** Une normale au moins s'écarte de celle de son triangle : la surface est montrée lisse. */
+function estLisse(P: readonly Vec3[], triangles: readonly (readonly [number, number, number])[], normales: Float32Array, indices: Uint32Array): boolean {
+  return triangles.some(([a, b, c], t) => {
+    const n = cross(sub(P[b]!, P[a]!), sub(P[c]!, P[a]!)), l = len(n);
+    return l > 0 && [0, 1, 2].some((k) => {
+      const i = 3 * indices[3 * t + k]!;
+      return (n.x * normales[i]! + n.y * normales[i + 1]! + n.z * normales[i + 2]!) / l < 0.9999;
+    });
+  });
+}
+
 function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: number): Reduction {
   const total = trianglesPoses(json, tableaux);
   if (total <= budget) return { tableaux, triangles: total, ecart: 0, gardes: 0 };
@@ -425,7 +437,8 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
         continue;
       }
       ecart = Math.max(ecart, e);
-      // Sommets par face et normales nettes, comme l'export.
+      // Sommets par face, comme l'export : normales nettes, sauf pour une surface qui était lisse.
+      const lisses = inn !== undefined && estLisse(positions, avant, tableaux[inn] as Float32Array, ind) ? normalesParAngle(positions, apres, ANGLE_VIF) : null;
       const np = new Float32Array(apres.length * 9);
       const nn = new Float32Array(apres.length * 9);
       const ni = new Uint32Array(apres.length * 3);
@@ -437,7 +450,8 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
         const l = len(no) || 1;
         [A, B, C].forEach((P, k) => {
           np.set([P.x, P.y, P.z], 9 * t + 3 * k);
-          nn.set([no.x / l, no.y / l, no.z / l], 9 * t + 3 * k);
+          const n = lisses?.[t]![k] ?? { x: no.x / l, y: no.y / l, z: no.z / l };
+          nn.set([n.x, n.y, n.z], 9 * t + 3 * k);
           ni[3 * t + k] = 3 * t + k;
         });
       });

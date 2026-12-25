@@ -377,6 +377,13 @@ export function trianglesFace(f: FaceVisible): Vec3[] {
   return sortie;
 }
 
+/** Normale d'un point de `trianglesFace` : celle de son sommet sur une surface lisse, sinon celle de la face. */
+function normaleAuPoint(f: FaceVisible): (p: Vec3) => Vec3 {
+  if (!f.normales) return () => f.normale;
+  const l = f.normales, parPoint = new Map([...f.exterieur, ...f.trous.flat()].map((p, i) => [p, l[i] ?? f.normale]));
+  return (p) => parPoint.get(p) ?? f.normale;
+}
+
 function geometrieFaces(faces: readonly FaceVisible[], couleurDe?: (f: FaceVisible) => string): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -387,9 +394,11 @@ function geometrieFaces(faces: readonly FaceVisible[], couleurDe?: (f: FaceVisib
     if (couleurDe) c.set(couleurDe(f));
     const tri = trianglesFace(f);
     if (groupesSuivis || pivotsSuivis) noterPlage(plages, f, tri.length);
+    const normale = normaleAuPoint(f);
     for (const p of tri) {
+      const n = normale(p);
       pos.push(p.x, p.y, p.z);
-      nor.push(f.normale.x, f.normale.y, f.normale.z);
+      nor.push(n.x, n.y, n.z);
       if (couleurDe) col.push(c.r, c.g, c.b);
     }
   }
@@ -416,9 +425,11 @@ export function geometrieFacesTexturees(faces: readonly FaceVisible[], t: Pick<T
     if (groupesSuivis || pivotsSuivis) noterPlage(plages, f, tri.length);
     // (F12, lot 5b) Calage de la face (plan, boîte, cylindre), sinon plaquage par défaut.
     const c = coordonneesCalees(f.exterieur, f.normale, t, f.calage, tri) ?? tri.flatMap(() => [0, 0]);
+    const normale = normaleAuPoint(f);
     for (const p of tri) {
+      const n = normale(p);
       pos.push(p.x, p.y, p.z);
-      nor.push(f.normale.x, f.normale.y, f.normale.z);
+      nor.push(n.x, n.y, n.z);
     }
     uv.push(...c);
   }
