@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copieSansPosition, texteDuSite, texteSitue } from "./copie-sans-position.js";
+import { copieSansPosition, coupleEcritPresDe, texteDuSite, texteSitue } from "./copie-sans-position.js";
 import { ajouterRectangle, eclater, effacerEntites, grouper, modeleVide, modifierAnnotations, verrouillerOccurrences, type Modele } from "./geometrie-libre.js";
 import { construireTerrainSite, planTerrainSite, poserGrilleCotesTerrain, poserTerrainSite } from "./terrain-site.js";
 import { v3 } from "./vecteur.js";
@@ -216,5 +216,14 @@ describe("copie d'une Planche sans position", () => {
     const image = Object.values(r.modele.annotations?.textures ?? {})[0]!.image;
     expect(Buffer.from(image.split(",")[1]!, "base64")).toEqual(octets(0xff, 0xd8, 0xff, 0xda, 0, 3, 1, 9, 9, 0xff, 0xd9));
     expect(copieSansPosition(avecImage(`data:image/jpeg;base64,${Buffer.from("illisible").toString("base64")}`))).toEqual({ ok: false, motif: "image-illisible" });
+  });
+
+  it("relit une très longue liste de nombres sans la comparer à elle-même", () => {
+    // Valeurs fictives. Deux colonnes de 40 000 nombres proches chacune d'un seul axe, loin l'une de l'autre.
+    const colonnes = `${"1,2345 ; ".repeat(40_000)}${"fin ".repeat(100)}${"2,3456 ; ".repeat(40_000)}`;
+    const debut = performance.now();
+    expect(coupleEcritPresDe(colonnes, [[1.2345, 2.3456]])).toBe(false);
+    expect(performance.now() - debut).toBeLessThan(3_000);
+    expect(coupleEcritPresDe(`${colonnes} 1,2345 ; 2,3456`, [[1.2345, 2.3456]])).toBe(true);
   });
 });

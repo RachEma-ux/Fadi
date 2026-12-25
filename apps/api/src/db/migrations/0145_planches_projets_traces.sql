@@ -70,3 +70,7 @@ INSERT INTO planches_projets_traces (proprietaire_id, planche_id, projet_id, lie
     FROM projets_contenus c LEFT JOIN sandbox_planches s ON s.proprietaire_id = c.auteur_id AND s.id = c.cible
    WHERE c.genre = 'planche'
   ON CONFLICT DO NOTHING;
+
+-- Lien de consultation créé avec la position : sa copie sans elle, composée à la création, servie dès que le droit d'export
+-- manque. NULL sur un lien sans position ; un lien avec position qui n'en a pas ne sert rien. L'ancien code l'ignore.
+ALTER TABLE sandbox_consultations ADD COLUMN IF NOT EXISTS modele_sans_position jsonb;
