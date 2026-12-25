@@ -69,6 +69,9 @@ describe("lecteur de présentation", () => {
     expect(planCourantLecteur(s, t4)).toBe(4);
     expect(coupeLecteur(s, t4)).toBe(6);
     expect(coupeLecteur(s, progressionDuPlan(s, 3))).toBeNull();
+    // Une présentation déjà publiée garde sa coupe : le lecteur lit celle de la scène, il ne la recalcule pas.
+    const publiee = { ...s, plans: s.plans.map((p) => (p.nature === "niveau" ? { ...p, coupe: 5.4 } : p)) };
+    expect(coupeLecteur(publiee, t4)).toBe(5.4);
     expect(progressionDuPlan(s, 0)).toBe(0);
     expect(progressionDuPlan(s, 6)).toBe(1);
   });
