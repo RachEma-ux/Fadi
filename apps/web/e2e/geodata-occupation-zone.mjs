@@ -17,7 +17,7 @@ assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|12
 await publierOccupationFictive();
 const serveur = await createServer({
   root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, esbuild: { jsx: "automatic" },
-  server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/geodata-gde-catalogue-hote.tsx"] },
+  server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/geodata-gde-catalogue-hote.tsx"] },
 });
 serveur.httpServer.keepAliveTimeout = 0;
 const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"], executablePath: process.env.CHROMIUM_PATH || undefined });

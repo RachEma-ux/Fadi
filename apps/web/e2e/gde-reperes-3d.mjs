@@ -39,7 +39,7 @@ const duHaut = valeur("haut-synthetique", 900, [-0.002, 0.002]);
 
 const serveur = await createServer({
   root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, esbuild: { jsx: "automatic" },
-  server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/gde-axonometrie-hote.tsx"] },
+  server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/gde-axonometrie-hote.tsx"] },
 });
 const CAPTURES = process.env.E2E_CAPTURES;
 let navigateur;
