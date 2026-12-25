@@ -19,7 +19,7 @@ import { type CalculRampe, type ErreurRampe, type ParametresRampe, calculRampe, 
 import { analyserSaisie } from "../saisie-vcb.js";
 import type { Vec3 } from "../vecteur.js";
 import { axesDeSaisie } from "./commun-formes.js";
-import { saisieDe, vueModif } from "./commun-modif.js";
+import { ERREUR_POSE_GARDE_CORPS, saisieDe, vueModif } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
 
 export const ID_RAMPE = "rampe";
@@ -27,7 +27,6 @@ export const CONSIGNE_RAMPE = "Clic : départ, puis fin de chaque tronçon ; la 
 export const ERREUR_RAMPE_PARAMETRES = "Choisissez deux niveaux et tapez une largeur, une pente, un palier et une épaisseur valables dans la barre d'options.";
 export const ERREUR_RAMPE_DANS_OBJET = "Une rampe se pose dans le modèle : sortez d'abord du groupe ou du composant ouvert.";
 export const ERREUR_RAMPE_COURT = "Tronçon trop court : cliquez plus loin.";
-export const ERREUR_RAMPE_GARDE_CORPS = "Garde-corps choisi : tapez d'abord ses valeurs dans la barre de l'outil Garde-corps, ou choisissez « aucun ».";
 export const MOTIFS_ERREUR_RAMPE: Readonly<Record<ErreurRampe, string>> = {
   largeur: "Largeur : tapez une valeur positive.",
   pente: "Pente : tapez une valeur positive (ex. 5 %).",
@@ -87,13 +86,13 @@ function poser(e: EtatRampe, ctx: ContexteOutil, points: readonly Vec3[]): Trans
     return { etat: vide(e), modele: r.modele, ...(occ ? { selection: [occ] } : {}), operation: "Modifier le chemin de la rampe", outil: "selection" };
   }
   const gc = ctx.parametresRampe?.gardeCorps;
-  if (gc && gc.cotes.length > 0 && !gc.valeurs) return { etat: { ...e, erreur: ERREUR_RAMPE_GARDE_CORPS } };
+  if (gc && gc.cotes.length > 0 && !gc.valeurs) return { etat: { ...e, erreur: ERREUR_POSE_GARDE_CORPS } };
   const r = poserRampe(ctx.modele, points, p);
   if (!r.ok) return { etat: { ...e, erreur: MOTIFS_ERREUR_RAMPE[r.erreur] } };
   let modele: Modele = r.modele;
   for (const cote of gc?.cotes ?? []) {
     const g = poserGardeCorps(modele, { genre: "rampe", rampe: r.id, cote }, gc!.valeurs!);
-    if (!g.ok) return { etat: { ...e, erreur: ERREUR_RAMPE_GARDE_CORPS } };
+    if (!g.ok) return { etat: { ...e, erreur: ERREUR_POSE_GARDE_CORPS } };
     modele = g.modele;
   }
   const occ = modele.annotations?.rampes?.[r.id]?.occurrence;

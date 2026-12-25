@@ -15,6 +15,9 @@ import { type Cible, type ElementScene, cibleDans, scene, versContexteEdition, v
 
 // ————————————————————————————————————————————————————————————— Catalogue
 
+/** Rampe ou escalier posés avec un garde-corps dont les valeurs manquent ou sont refusées. */
+export const ERREUR_POSE_GARDE_CORPS = "Garde-corps choisi : tapez d'abord ses valeurs dans la barre de l'outil Garde-corps, ou choisissez « aucun ».";
+
 export const consigneDe = (id: string, i: number): string => etape(id, i).consigne ?? "";
 export const libelleMesuresDe = (id: string, i: number): string => etape(id, i).libelleMesures ?? "Mesures";
 

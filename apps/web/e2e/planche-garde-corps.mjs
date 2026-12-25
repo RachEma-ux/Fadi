@@ -134,6 +134,19 @@ const metres = (v) => v.toFixed(2).replace(".", ",");
 // Bord libre de la volée côté y = 1,5 (vu depuis la caméra par-dessous la dalle), au milieu de la course.
 const bordVolee = { x: 3, y: escalier.a.y - escalier.largeur / 2 + 0.02, z: 1.5 };
 
+// --- Outil Escalier, garde-corps à la pose : sans valeurs, refusé dès le premier clic (FAA-220) ------------------------------------
+await outilBatiment("i", "escalier");
+const barreEscalier = page.locator("[data-planche-escalier-barre]");
+const choixEscalier = barreEscalier.locator("[data-planche-rampe-garde-corps]");
+await barreEscalier.waitFor();
+check("barre Escalier : garde-corps « aucun » au départ, quatre choix", (await choixEscalier.inputValue()) === "aucun" && (await choixEscalier.locator("option").count()) === 4);
+await choixEscalier.selectOption("deux");
+const pasRefus = await pas();
+await cliquer({ x: 1, y: 6, z: 0 });
+await page.waitForFunction(() => document.body.textContent.includes("Garde-corps choisi : tapez d'abord ses valeurs"));
+check("escalier avec garde-corps sans valeurs : rien n'est posé, la consigne le dit", (await pas()) === pasRefus);
+await page.screenshot({ path: `${OUT}/0-escalier-refus.png` });
+
 // --- Outil Garde-corps par le menu par familles ------------------------------------------------------------------------------
 await vue.focus();
 await page.keyboard.press("Escape");
@@ -245,6 +258,26 @@ check(
 );
 await vue.focus();
 await page.keyboard.press("Escape");
+
+// --- Escalier posé avec ses deux garde-corps : un seul pas (FAA-220) ----------------------------------------------------------------
+await outilBatiment("i", "escalier");
+await barreEscalier.waitFor();
+check("barre Escalier : le choix « deux rives » est gardé", (await choixEscalier.inputValue()) === "deux");
+const pas4 = await pas();
+await cliquer({ x: 1, y: 6, z: 0 });
+await cliquer({ x: 5, y: 6, z: 0 });
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.escaliers ?? {}).length === 2);
+const second = Object.values((await modele()).annotations.escaliers).find((e) => e.id !== escalier.id);
+const siens = (await gardeCorps()).filter((g) => g.chemin.genre === "escalier" && g.chemin.escalier === second.id);
+check(
+  "escalier et garde-corps des deux rives posés en un seul pas, aux valeurs de l'outil Garde-corps",
+  (await pas()) === pas4 + 1 && siens.map((g) => g.chemin.cote).join() === "gauche,droite" && siens.every((g) => g.hauteur === 1.1),
+  JSON.stringify(siens.map((g) => g.chemin)),
+);
+await page.screenshot({ path: `${OUT}/4-escalier-garde-corps.png` });
+await page.keyboard.press("Control+z");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.escaliers ?? {}).length === 1);
+check("Annuler : l'escalier et ses garde-corps partent ensemble", (await gardeCorps()).length === 2);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

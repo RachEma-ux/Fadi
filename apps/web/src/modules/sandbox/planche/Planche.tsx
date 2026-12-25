@@ -619,6 +619,7 @@ import {
   repereRampe,
   lireRampe,
   erreurParametresRampe,
+  type ParametresOutilEscalier,
   type ParametresOutilRampe,
   menuiserieDeOccurrence,
   modifierMenuiserie,
@@ -1011,7 +1012,7 @@ import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from ".
 import { PanneauBibliotheque, texteMetres, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
 import { BarreGardeCorps, type ChampGardeCorps, type SaisieGardeCorpsBarre } from "./barre-garde-corps";
 import { PanneauGardeCorps } from "./panneau-garde-corps";
-import { BarreRampe, type ChampRampe, type SaisieRampeBarre } from "./barre-rampe";
+import { BarreRampe, cotesGardeCorps, type ChampRampe, type SaisieRampeBarre } from "./barre-rampe";
 import { PanneauRampe, ProfilRampe } from "./panneau-rampe";
 import { BarreMenuiserie, type ChampMenuiserie, type SaisieMenuiserieBarre } from "./barre-menuiserie";
 import { PanneauMenuiserie } from "./panneau-menuiserie";
@@ -1766,7 +1767,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const dalleRef = useRef<{ epaisseur: number; usage: UsageDalle; decalage: number } | null>({ epaisseur: 0.22, usage: "plancher", decalage: 0 });
   // Cas 4, lot C1, étape 4b : type, pente, épaisseur et base de l'outil Toiture (barre d'options).
   // Cas 4, lot C1, étape 4c : niveaux, largeur, contremarches et paillasse de l'outil Escalier (barre d'options).
-  const escalierRef = useRef<{ depart: string; arrivee: string; largeur: number; contremarches: number; paillasse: number } | null>(null);
+  const escalierRef = useRef<ParametresOutilEscalier | null>(null);
   // Famille F07, lot 1 : façon de suivre, valeurs et niveau de l'outil Garde-corps (barre d'options).
   const gardeCorpsRef = useRef<ParametresOutilGardeCorps | null>(null);
   /** (F21, lot 1) Appareil à poser, choisi au panneau Réseaux électriques (la place vient de la vue). */
@@ -10057,7 +10058,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    * l'outil Escalier (valeurs de départ de l'outil, jamais une donnée du projet). Sans choix : départ = niveau de travail
    * (ou le plus bas), arrivée = le niveau suivant.
    */
-  const [saisieEscalier, setSaisieEscalier] = useState<SaisieEscalierBarre>({ depart: null, arrivee: null, largeur: "1,00", marches: "16", paillasse: "0,18" });
+  const [saisieEscalier, setSaisieEscalier] = useState<SaisieEscalierBarre>({ depart: null, arrivee: null, largeur: "1,00", marches: "16", paillasse: "0,18", gardeCorps: "aucun" });
   const departEscalier = niveaux.some((n) => n.id === saisieEscalier.depart) ? saisieEscalier.depart : (niveauTravailValide ?? niveaux[0]?.id ?? null);
   // Arrivée par défaut : le niveau le plus bas au-dessus du départ (l'ordre d'affichage des niveaux n'y joue pas).
   const altitudeDepart = niveaux.find((n) => n.id === departEscalier)?.altitude;
@@ -10066,16 +10067,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     : altitudeDepart === undefined
       ? null
       : ([...niveaux].filter((n) => n.altitude > altitudeDepart).sort((x, y) => x.altitude - y.altitude)[0]?.id ?? null);
-  const parametresEscalier = (() => {
-    const l = lireNombreSaisi(saisieEscalier.largeur);
-    const c = lireNombreSaisi(saisieEscalier.marches);
-    const p = lireNombreSaisi(saisieEscalier.paillasse);
-    return departEscalier && arriveeEscalier && departEscalier !== arriveeEscalier && l !== null && l > 0 && c !== null && Number.isInteger(c) && c >= 2 && p !== null && p > 0 ? { depart: departEscalier, arrivee: arriveeEscalier, largeur: l, contremarches: c, paillasse: p } : null;
-  })();
-  useEffect(() => {
-    escalierRef.current = parametresEscalier;
-    rafraichir();
-  }, [parametresEscalier?.depart, parametresEscalier?.arrivee, parametresEscalier?.largeur, parametresEscalier?.contremarches, parametresEscalier?.paillasse, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * Garde-corps (famille F07, lot 1, point 45) : façon de suivre et valeurs saisies dans la barre d'options (vides au départ :
    * Fadi ne fournit aucune hauteur ni aucun vide) ; « Modifier le chemin » d'un garde-corps rouvert met son identifiant
@@ -10095,6 +10086,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     gardeCorpsRef.current = parametresGardeCorps;
     rafraichir();
   }, [cleGardeCorps, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Escalier : ses garde-corps prennent les valeurs de l'outil Garde-corps, comme ceux de la Rampe.
+  const parametresEscalier = ((): ParametresOutilEscalier | null => {
+    const l = lireNombreSaisi(saisieEscalier.largeur);
+    const c = lireNombreSaisi(saisieEscalier.marches);
+    const p = lireNombreSaisi(saisieEscalier.paillasse);
+    const cotes = cotesGardeCorps(saisieEscalier.gardeCorps);
+    return departEscalier && arriveeEscalier && departEscalier !== arriveeEscalier && l !== null && l > 0 && c !== null && Number.isInteger(c) && c >= 2 && p !== null && p > 0 ? { depart: departEscalier, arrivee: arriveeEscalier, largeur: l, contremarches: c, paillasse: p, ...(cotes.length > 0 ? { gardeCorps: { cotes, valeurs: parametresGardeCorps?.valeurs ?? null } } : {}) } : null;
+  })();
+  const cleEscalier = parametresEscalier ? JSON.stringify(parametresEscalier) : "";
+  useEffect(() => {
+    escalierRef.current = parametresEscalier;
+    rafraichir();
+  }, [cleEscalier, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   // « Modifier le chemin » ne vaut que pendant l'outil Garde-corps.
   useEffect(() => {
     if (outilId !== "garde-corps") setGardeCorpsRemplace(null);
@@ -10206,7 +10210,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!departRampe || !arriveeRampe || departRampe === arriveeRampe || largeur == null || pente == null || palier == null || epaisseur == null) return null;
     const valeurs = { depart: departRampe, arrivee: arriveeRampe, largeur, pente: pente / 100, palier, epaisseur };
     if (erreurParametresRampe(valeurs) !== null) return null;
-    const cotes = saisieRampe.gardeCorps === "aucun" ? [] : saisieRampe.gardeCorps === "deux" ? (["gauche", "droite"] as const) : [saisieRampe.gardeCorps];
+    const cotes = cotesGardeCorps(saisieRampe.gardeCorps);
     return { valeurs, ...(rampeRemplace ? { remplace: rampeRemplace } : {}), ...(cotes.length > 0 ? { gardeCorps: { cotes, valeurs: parametresGardeCorps?.valeurs ?? null } } : {}) };
   })();
   const cleRampe = parametresRampe ? JSON.stringify(parametresRampe) : "";

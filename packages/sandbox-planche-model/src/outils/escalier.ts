@@ -4,14 +4,17 @@
  *
  * Niveaux de départ et d'arrivée, largeur, contremarches et paillasse viennent de la barre d'options
  * (`ContexteOutil.parametresEscalier`). Deux clics : le pied de la volée, puis son arrivée (ou une longueur tapée dans la
- * direction du curseur). Un pas d'historique « Escalier ». Échap annule le pied posé.
+ * direction du curseur). Un pas d'historique « Escalier ». Échap annule le pied posé. Le choix « Garde-corps » de la barre
+ * (aucun, rive gauche, rive droite, deux rives) pose aussi, dans le même pas, un garde-corps par rive choisie, avec les
+ * valeurs de l'outil Garde-corps, comme la Rampe.
  */
-import { poserEscalier, type ErreurEscalier } from "../escaliers.js";
+import { poserEscalier, type ErreurEscalier, type ParametresEscalier } from "../escaliers.js";
+import { poserGardeCorps, type ParametresGardeCorps } from "../garde-corps.js";
 import { type Inference, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type Vec3, add, len, normalize, scale } from "../vecteur.js";
 import { axesDeSaisie } from "./commun-formes.js";
-import { saisieDe, vueModif } from "./commun-modif.js";
+import { ERREUR_POSE_GARDE_CORPS, saisieDe, vueModif } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
 
 export const ID_ESCALIER = "escalier";
@@ -30,6 +33,11 @@ export const MOTIFS_ERREUR_ESCALIER: Readonly<Record<ErreurEscalier, string>> = 
   absent: "Escalier introuvable.",
 };
 
+/** Paramètres de la barre d'options, avec les garde-corps à poser rive par rive (`valeurs` null si non valables). */
+export interface ParametresOutilEscalier extends ParametresEscalier {
+  readonly gardeCorps?: { readonly cotes: readonly ("gauche" | "droite")[]; readonly valeurs: ParametresGardeCorps | null };
+}
+
 export interface EtatEscalier {
   readonly pied: Vec3 | null;
   readonly inference: Inference | null;
@@ -44,12 +52,19 @@ function inferenceEscalier(e: EtatEscalier, ctx: ContexteOutil, r: Rayon, tolera
 function poser(e: EtatEscalier, ctx: ContexteOutil, b: Vec3): Transition<EtatEscalier> {
   if (ctx.lecture || !e.pied) return { etat: { ...e, pied: null } };
   if (ctx.dans !== undefined) return { etat: { ...e, erreur: ERREUR_ESCALIER_DANS_OBJET } };
-  const p = ctx.parametresEscalier;
-  if (!p) return { etat: { ...e, erreur: ERREUR_ESCALIER_PARAMETRES } };
+  if (!ctx.parametresEscalier) return { etat: { ...e, erreur: ERREUR_ESCALIER_PARAMETRES } };
+  const { gardeCorps: gc, ...p } = ctx.parametresEscalier;
   const r = poserEscalier(ctx.modele, e.pied, b, p);
   if (!r.ok) return { etat: { ...e, pied: null, erreur: MOTIFS_ERREUR_ESCALIER[r.erreur] } };
-  const occ = r.modele.annotations?.escaliers?.[r.id]?.occurrence;
-  return { etat: { ...e, pied: null, erreur: null }, modele: r.modele, ...(occ ? { selection: [occ] } : {}), operation: "Escalier" };
+  let modele = r.modele;
+  // Tout ou rien : un garde-corps refusé ne laisse pas l'escalier posé seul.
+  for (const cote of gc?.cotes ?? []) {
+    const g = gc!.valeurs && poserGardeCorps(modele, { genre: "escalier", escalier: r.id, cote }, gc!.valeurs);
+    if (!g || !g.ok) return { etat: { ...e, pied: null, erreur: ERREUR_POSE_GARDE_CORPS } };
+    modele = g.modele;
+  }
+  const occ = modele.annotations?.escaliers?.[r.id]?.occurrence;
+  return { etat: { ...e, pied: null, erreur: null }, modele, ...(occ ? { selection: [occ] } : {}), operation: "Escalier" };
 }
 
 /**
@@ -76,6 +91,8 @@ export const machineEscalier: MachineOutil<EtatEscalier> = {
         const e0 = { ...etat, rayon: { rayon: ev.rayon, tolerance: ev.tolerance } };
         const i = inferenceEscalier(e0, ctx, ev.rayon, ev.tolerance);
         if (!ctx.parametresEscalier) return { etat: { ...e0, inference: i, erreur: ERREUR_ESCALIER_PARAMETRES } };
+        const gc = ctx.parametresEscalier.gardeCorps;
+        if (gc && gc.cotes.length > 0 && !gc.valeurs) return { etat: { ...e0, inference: i, pied: null, erreur: ERREUR_POSE_GARDE_CORPS } };
         if (!e0.pied) return { etat: { ...e0, inference: i, pied: i.point, erreur: null } };
         return poser({ ...e0, inference: i }, ctx, i.point);
       }

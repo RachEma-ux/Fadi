@@ -351,7 +351,7 @@ export interface ContexteOutil {
   readonly parametresDalle?: { readonly epaisseur: number; readonly usage: import("../dalles.js").UsageDalle | null; readonly decalage: number };
   /** (Cas 4, lot C1, étape 4b) Type, pente, épaisseur et décalage de base de l'outil Toiture (barre d'options). */
   /** (Cas 4, lot C1, étape 4c) Niveaux, largeur, contremarches et paillasse de l'outil Escalier (barre d'options). */
-  readonly parametresEscalier?: import("../escaliers.js").ParametresEscalier;
+  readonly parametresEscalier?: import("./escalier.js").ParametresOutilEscalier;
   /** (Famille F07, lot 1) Façon de suivre, valeurs et niveau de l'outil Garde-corps (barre d'options) ; absent = saisie invalide. */
   readonly parametresGardeCorps?: import("./garde-corps.js").ParametresOutilGardeCorps;
   /** (Famille F07, lot 3, point 94) Valeurs de la barre d'options de l'outil Rampe. */

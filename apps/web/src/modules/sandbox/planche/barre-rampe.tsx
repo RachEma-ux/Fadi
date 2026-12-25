@@ -13,8 +13,27 @@ const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
 export const CHAMPS_RAMPE = ["largeur", "pente", "palier", "epaisseur"] as const;
 export type ChampRampe = (typeof CHAMPS_RAMPE)[number];
-export const GARDE_CORPS_RAMPE = ["aucun", "gauche", "droite", "deux"] as const;
+const GARDE_CORPS_RAMPE = ["aucun", "gauche", "droite", "deux"] as const;
 export type GardeCorpsRampe = (typeof GARDE_CORPS_RAMPE)[number];
+
+/** Rives choisies, dans l'ordre de pose. */
+export const cotesGardeCorps = (g: GardeCorpsRampe): readonly ("gauche" | "droite")[] => (g === "aucun" ? [] : g === "deux" ? ["gauche", "droite"] : [g]);
+
+/** Garde-corps posé avec l'objet, commun à la Rampe et à l'Escalier. */
+export function ChoixGardeCorps({ valeur, onValeur, lecture }: { valeur: GardeCorpsRampe; onValeur: (g: GardeCorpsRampe) => void; lecture: boolean }) {
+  return (
+    <label className="planche-mur-champ">
+      <span>{t("planche.rampe.garde-corps")}</span>
+      <select value={valeur} disabled={lecture} onKeyDown={arreter} onChange={(e) => onValeur(e.target.value as GardeCorpsRampe)} data-planche-rampe-garde-corps>
+        {GARDE_CORPS_RAMPE.map((g) => (
+          <option key={g} value={g}>
+            {t(`planche.rampe.garde-corps.${g}`)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export interface SaisieRampeBarre {
   readonly depart: Id | null;
@@ -56,16 +75,7 @@ export function BarreRampe({ saisie, onSaisie, niveaux, valide, lecture }: { sai
       {CHAMPS_RAMPE.map((c) => (
         <span key={c}>{champ(c)}</span>
       ))}
-      <label className="planche-mur-champ">
-        <span>{t("planche.rampe.garde-corps")}</span>
-        <select value={saisie.gardeCorps} disabled={lecture} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, gardeCorps: e.target.value as GardeCorpsRampe })} data-planche-rampe-garde-corps>
-          {GARDE_CORPS_RAMPE.map((g) => (
-            <option key={g} value={g}>
-              {t(`planche.rampe.garde-corps.${g}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ChoixGardeCorps valeur={saisie.gardeCorps} onValeur={(gardeCorps) => onSaisie({ ...saisie, gardeCorps })} lecture={lecture} />
       <span className="planche-rampe-aide">{t("planche.rampe.aide")}</span>
     </div>
   );

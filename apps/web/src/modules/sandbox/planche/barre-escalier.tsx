@@ -1,11 +1,12 @@
 /**
  * Barre d'options de l'outil Escalier (cas 4 du catalogue des extensions, lot C1, étape 4c : D4-F5-053 ; maquette
  * `analyses/catalogue-extensions/cas-4/maquettes/c1-etape-4c-escalier.png`) : nom de l'outil et son raccourci, niveaux de
- * départ et d'arrivée, largeur, marches (contremarches), paillasse, type « Droit » (seul type repris). Une valeur non
- * valable est signalée et bloque la pose.
+ * départ et d'arrivée, largeur, marches (contremarches), paillasse, type « Droit » (seul type repris), garde-corps posé
+ * avec l'escalier (aucun, rive gauche, rive droite, deux rives). Une valeur non valable est signalée et bloque la pose.
  */
 import { TeteOptions } from "./tete-options";
 import { ChampNombre } from "./champ-nombre";
+import { ChoixGardeCorps, type GardeCorpsRampe } from "./barre-rampe";
 import { type Id } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 
@@ -17,6 +18,7 @@ export interface SaisieEscalierBarre {
   readonly largeur: string;
   readonly marches: string;
   readonly paillasse: string;
+  readonly gardeCorps: GardeCorpsRampe;
 }
 
 export function BarreEscalier({ saisie, onSaisie, niveaux, valide, lecture }: { saisie: SaisieEscalierBarre; onSaisie: (s: SaisieEscalierBarre) => void; niveaux: readonly { readonly id: Id; readonly nom: string }[]; valide: boolean; lecture: boolean }) {
@@ -53,6 +55,7 @@ export function BarreEscalier({ saisie, onSaisie, niveaux, valide, lecture }: { 
           {t("planche.escalier.droit")}
         </button>
       </span>
+      <ChoixGardeCorps valeur={saisie.gardeCorps} onValeur={(gardeCorps) => onSaisie({ ...saisie, gardeCorps })} lecture={lecture} />
     </div>
   );
 }

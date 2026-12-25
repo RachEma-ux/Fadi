@@ -54,7 +54,7 @@ export { ID_DALLE, SOURCES_CONTOUR_DALLE, CONSIGNE_DALLE, CONSIGNE_DALLE_TREMIE,
 export { ID_TOITURE, SOURCES_CONTOUR_TOITURE, CONSIGNE_TOITURE, CONSIGNE_TOITURE_EGOUT, ERREUR_TOITURE_PARAMETRES, MOTIFS_ERREUR_TOITURE, coteLePlusProche, machineToiture, type EtatToiture, type SourceContourToiture } from "./toiture.js";
 export { ID_COURBE_BEZIER, ID_COURBE_POINTS, ACTIONS_TRACE, machineCourbeBezier, machineCourbePoints, type ActionTrace, type EtatCourbeLibre, type GenreOutilCourbe } from "./courbe-libre.js";
 export { ID_MODIFIER_COURBE, ACTIONS_EDITION, MSG_CHOISIR_COURBE, MSG_DISTANCE_SANS_GESTE, OPERATION_MODIFIER_COURBE, machineModifierCourbe, type ActionEdition, type EtatModifierCourbe } from "./modifier-courbe.js";
-export { ID_ESCALIER, CONSIGNE_ESCALIER, CONSIGNE_ESCALIER_ARRIVEE, ERREUR_ESCALIER_PARAMETRES, MOTIFS_ERREUR_ESCALIER, machineEscalier, type EtatEscalier } from "./escalier.js";
+export { ID_ESCALIER, CONSIGNE_ESCALIER, CONSIGNE_ESCALIER_ARRIVEE, ERREUR_ESCALIER_PARAMETRES, MOTIFS_ERREUR_ESCALIER, machineEscalier, type EtatEscalier, type ParametresOutilEscalier } from "./escalier.js";
 export { ID_GARDE_CORPS, CONSIGNES_OUTIL_GARDE_CORPS, ERREUR_GARDE_CORPS_PARAMETRES, MOTIFS_ERREUR_GARDE_CORPS, machineGardeCorps, type EtatGardeCorps, type ParametresOutilGardeCorps } from "./garde-corps.js";
 export { ID_MENUISERIE, CONSIGNE_MENUISERIE, MOTIFS_ERREUR_MENUISERIE, cibleMenuiserie, machineMenuiserie, type EtatMenuiserie } from "./menuiserie.js";
 export { ID_SOL_PLINTHES, CONSIGNE_SOL_PLINTHES, MOTIFS_ERREUR_SOL_PLINTHES, machineSolPlinthes, type EtatSolPlinthes } from "./sol-plinthes.js";
