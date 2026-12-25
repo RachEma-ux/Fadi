@@ -154,6 +154,7 @@ export function analyserDepot(racine, { historique } = {}) {
   if (historique) {
     for (const a of ajoutsHistorique(racine, historique)) {
       if (estGeometrie(a.fichier, a.texte)) constats.push({ fichier: a.fichier, ligne: 0, regle: 'geometrie', extrait: a.fichier, commit: a.commit });
+      if (KMZ.test(a.fichier)) for (const piece of piecesKmz(git(racine, 'show', `${a.commit}:${a.fichier}`))) constats.push({ fichier: a.fichier, ligne: 0, regle: 'piece-kmz', extrait: piece, commit: a.commit });
       constats.push(...analyserTexte(a.fichier, a.texte).map((c) => ({ ...c, ligne: 0, commit: a.commit })));
     }
     const vus = new Set();
@@ -163,13 +164,16 @@ export function analyserDepot(racine, { historique } = {}) {
   return { analyses: fichiers.length, ...filtrer(constats, autorisations) };
 }
 
+/** Ligne affichée pour un constat : la règle et l'endroit, jamais ce qui a été trouvé (les journaux de la CI sont publics). */
+export const ligneConstat = (c) => `SECRET_POSSIBLE ${c.regle} ${c.fichier}${c.ligne ? `:${c.ligne}` : ''}${c.commit ? ` (commit ${c.commit.slice(0, 12)})` : ''}`;
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const racine = fileURLToPath(new URL('../../', import.meta.url));
   const i = process.argv.indexOf('--historique');
   const historique = i > 0 ? process.argv[i + 1] : undefined;
   const r = analyserDepot(racine, { historique });
   if (r.restants.length || r.erreurs.length) {
-    for (const c of r.restants) console.error(`SECRET_POSSIBLE ${c.regle} ${c.fichier}${c.ligne ? `:${c.ligne}` : ''}${c.commit ? ` (commit ${c.commit.slice(0, 12)})` : ''} — ${c.extrait}`);
+    for (const c of r.restants) console.error(ligneConstat(c));
     for (const e of r.erreurs) console.error(`AUTORISATION ${e}`);
     console.error(`Analyse de secrets : ${r.restants.length} constat(s), ${r.erreurs.length} erreur(s) d'autorisation. Retirer le secret (et le révoquer s'il est réel) ou motiver une autorisation dans scripts/securite/secrets-autorises.json.`);
     process.exit(1);

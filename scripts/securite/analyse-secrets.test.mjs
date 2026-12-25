@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyserDepot, analyserFichiers, analyserTexte, correspond, estGeometrie, filtrer, masquer, piecesKmz } from './analyse-secrets.mjs';
+import { analyserDepot, analyserFichiers, analyserTexte, correspond, estGeometrie, filtrer, ligneConstat, masquer, piecesKmz } from './analyse-secrets.mjs';
 
 const RACINE = fileURLToPath(new URL('../../', import.meta.url));
 const x = (n, c = 'A') => c.repeat(n);
@@ -99,6 +99,7 @@ test('SUIVI-10 — historique : un secret ajouté puis retiré dans la même bra
     const h = analyserDepot(d, { historique: base });
     assert.deepEqual(h.restants.map((c) => [c.fichier, c.regle]), [['a.txt', 'cle-aws']]);
     assert.match(h.restants[0].commit, /^[0-9a-f]{40}$/);
+    assert.equal(ligneConstat(h.restants[0]), `SECRET_POSSIBLE cle-aws a.txt (commit ${h.restants[0].commit.slice(0, 12)})`, 'le journal nomme la règle et le fichier, rien du contenu');
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
@@ -141,6 +142,14 @@ test('SUIVI-10 — STL, XYZ et LandXML refusés comme les autres relevés, même
     g('rm', '-q', ...attendus); g('commit', '-q', '-m', 'retrait');
     assert.deepEqual(trouves(), []);
     assert.deepEqual(trouves({ historique: 'main~2' }), attendus);
+    // Un KMZ ajouté puis retiré : ses pièces jointes sont relevées, et seulement dans les commits demandés.
+    writeFileSync(join(d, 'parcelle.kmz'), archive('doc.kml', 'source/plan.pdf'));
+    g('add', '.'); g('commit', '-q', '-m', 'archive');
+    g('rm', '-q', 'parcelle.kmz'); g('commit', '-q', '-m', 'retrait de l’archive');
+    const pieces = (base) => analyserDepot(d, { historique: base }).restants.filter((c) => c.regle === 'piece-kmz').map(ligneConstat);
+    assert.equal(pieces('main~2').length, 1);
+    assert.ok(!pieces('main~2')[0].includes('plan.pdf'));
+    assert.deepEqual(pieces('main'), []);
   } finally {
     rmSync(d, { recursive: true, force: true });
   }
