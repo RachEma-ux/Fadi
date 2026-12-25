@@ -8733,7 +8733,7 @@
   align-items: center;
   gap: 0.6rem;
 }
-.sandbox-planche .planche-agents-corps > .planche-section-pliable {
+.sandbox-planche .planche-agents-corps .planche-section-pliable {
   margin: 0;
 }
 .sandbox-planche .planche-agents-corps summary,

@@ -179,11 +179,11 @@ const pp = await pt.locator("[data-planche-agents]").boundingBox();
 const cadre = await pt.locator(".planche").boundingBox();
 check("téléphone : la boîte en plein écran", !!pp && !!cadre && Math.abs(pp.width - cadre.width) < 2 && Math.abs(pp.height - cadre.height) < 2, JSON.stringify({ pp, cadre }));
 const sections = pt.locator("[data-planche-agents] details[data-section-pliable]");
-check("téléphone : quatre sections, toutes pliées à l'ouverture", (await sections.count()) === 4 && (await sections.evaluateAll((l) => l.every((d) => !d.open))));
+check("téléphone : six sections de même forme, toutes pliées à l'ouverture", (await sections.count()) === 6 && (await pt.locator("[data-planche-agents] .planche-agents-corps details:not([data-section-pliable])").count()) === 0 && (await sections.evaluateAll((l) => l.every((d) => !d.open))));
 await pt.locator('[data-section-pliable="agents-jetons"] .planche-section-resume').getByText("Aucun jeton.", { exact: true }).waitFor();
 check("téléphone : résumé de « Créer un jeton »", (await pt.locator('[data-section-pliable="agents-creer"] .planche-section-resume').innerText()) === "30 jours, cette Planche seulement");
 await pt.screenshot({ path: `${OUT}/1c-telephone.png` });
-for (let i = 0; i < 4; i++) await sections.nth(i).locator("summary").first().tap();
+for (let i = 0; i < 6; i++) await sections.nth(i).locator("summary").first().tap();
 await pt.locator("[data-planche-agents-jours]").fill("0");
 check("téléphone : une validité à corriger se lit dans le résumé", (await pt.locator('[data-section-pliable="agents-creer"] .planche-section-resume').innerText()) === "Validité à corriger");
 { const petits = await tropPetits(pt); check("téléphone : boutons, champs et résumés d'au moins 44 px", petits.length === 0, petits.join(" | ")); }
