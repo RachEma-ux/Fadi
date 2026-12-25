@@ -10523,10 +10523,10 @@
   padding: 7px 14px;
   opacity: 0.75;
 }
-.sandbox-planche .planche-lecteur button,
-.sandbox-planche .planche-lecteur button:hover,
-.sandbox-planche .planche-lecteur button:focus,
-.sandbox-planche .planche-lecteur button:active {
+.sandbox-planche .planche-lecteur button:where(:not(.planche-lecteur-etiquette)),
+.sandbox-planche .planche-lecteur button:where(:not(.planche-lecteur-etiquette)):hover,
+.sandbox-planche .planche-lecteur button:where(:not(.planche-lecteur-etiquette)):focus,
+.sandbox-planche .planche-lecteur button:where(:not(.planche-lecteur-etiquette)):active {
   color: inherit;
   font-family: inherit;
   background: none;
@@ -10757,6 +10757,95 @@
   bottom: 30px;
 }
 .sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-defiler {
+  display: none;
+}
+
+/* Objets touchables (PLA-366) : les étiquettes sont des boutons, la fiche prend la place du titre du plan. */
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette {
+  min-height: 0;
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  outline: 1px solid rgba(243, 239, 230, 0.5);
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette.est-a-gauche {
+  text-align: right;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette.est-choisie {
+  background: #fffaf0;
+  color: #2c2c2c;
+  outline: 2px solid #fffaf0;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette.est-choisie::before {
+  background: #2c2c2c;
+  border-color: #fffaf0;
+  box-shadow: 0 0 0 3px #fffaf0;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette:focus-visible {
+  outline: 3px solid rgba(246, 201, 47, 1);
+  outline-offset: 2px;
+}
+/* Le nom du plan en cours, sorti de la liste repliée, s'efface devant une étiquette. */
+.sandbox-planche .planche-lecteur-points[data-planche-lecteur-cede].est-repliee .est-courant > span:first-child {
+  visibility: hidden;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-scene:has(.planche-lecteur-fiche) {
+  box-sizing: border-box;
+  min-width: 340px;
+  padding: 14px 18px 16px;
+  border-radius: 14px;
+  background: rgba(24, 20, 16, 0.88);
+  text-shadow: none;
+}
+.sandbox-planche .planche-lecteur-fiche-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sandbox-planche .planche-lecteur-fiche-tete .planche-lecteur-numero {
+  opacity: 0.8;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-fiche-tete button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  border: 1px solid rgba(243, 239, 230, 0.5);
+  border-radius: 50%;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-scene .planche-lecteur-fiche h2 {
+  margin: 14px 0 10px;
+  font-size: 30px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-lecteur-fiche dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 22px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.sandbox-planche .planche-lecteur-fiche dl > div {
+  display: contents;
+}
+.sandbox-planche .planche-lecteur-fiche dt {
+  opacity: 0.75;
+}
+.sandbox-planche .planche-lecteur-fiche dd {
+  margin: 0;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-scene .planche-lecteur-fiche h2 {
+  font-size: 24px;
+}
+.sandbox-planche .planche-lecteur.est-telephone:has(.planche-lecteur-fiche) .planche-lecteur-points {
   display: none;
 }
 

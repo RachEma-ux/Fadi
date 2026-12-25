@@ -9,6 +9,8 @@
  */
 import { mouvementDuPlan, add, optiqueRedressee, type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type Vec3, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerLeve, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { brancherCalquesLecteur } from "./lecteur-calques";
+import { preparerDecouvert } from "./lecteur-decouvert";
+import { annonceFiche, ficheDe, FicheObjetVue } from "./fiche-objet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
@@ -195,10 +197,20 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     return () => media.removeEventListener("change", actualiser);
   }, []);
   const [version, setVersion] = useState<Version>(versionInitiale);
+  // Le système reprend parfois la carte graphique, page en arrière-plan sur un téléphone. Au retour, la scène se refait au
+  // même endroit : les ombres et les cartes dessinées une seule fois étaient perdues.
+  const [reprise, reprendreScene] = useState(0);
   const [scene, setScene] = useState<SceneLecteur | null>(null);
   const [profil, setProfil] = useState<ProfilRendu>(profilInitial);
   // Repliée, la liste ne montre que les points et le nom du plan en cours : le bâtiment reste visible.
   const [listeOuverte, ouvrirListe] = useState(false);
+  // Fiche ouverte : rang de l'étiquette touchée, locaux puis objets (PLA-366).
+  const [touche, setTouche] = useState<number | null>(null);
+  const toucheRef = useRef(touche);
+  toucheRef.current = touche;
+  const croix = useRef<HTMLButtonElement | null>(null);
+  /** Début du geste sur une étiquette : au-delà de quelques pixels, il fait défiler ou tourner et n'ouvre rien. */
+  const appui = useRef<{ x: number; y: number } | null>(null);
   const [profilsOuverts, setProfilsOuverts] = useState(false);
   const planDeVol = (scene?.plans.length ?? 0) > 0;
   const profilRef = useRef<ProfilRendu>("technique");
@@ -238,6 +250,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     let composer: (ComposeurLiberable & { render(): void; setSize(w: number, h: number): void }) | null = null;
     let reflets: Reflets | null = null;
     let allegement: Allegement | null = null;
+    let decouvert: ReturnType<typeof preparerDecouvert> = null;
     let passeHalo: { threshold: number } | null = null;
     let passeGrain: { uniforms: { t: { value: number }; clarte: { value: number } } } | null = null;
     const dessinerAvecEffets = () => composer?.render();
@@ -281,6 +294,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       composer = null;
       reflets?.liberer();
       allegement?.liberer();
+      decouvert?.liberer();
       lecteur.liberer();
       libererMaillages(scene3);
       if (scene3.background instanceof THREE.Texture) scene3.background.dispose();
@@ -292,6 +306,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         ordonnerZones(renderer);
         lecteur.installerMoteur(renderer, "webgl2");
         el.prepend(canvas);
+        canvas.addEventListener("webglcontextlost", () => { dessinee = false; });
+        canvas.addEventListener("webglcontextrestored", () => { if (!fini) reprendreScene((n) => n + 1); });
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.localClippingEnabled = true;
@@ -399,6 +415,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (!m.isMesh) return;
             for (const mat of Array.isArray(m.material) ? m.material : [m.material]) (mat as THREE.MeshStandardMaterial).lightMap = carte;
           });
+          if (s.animationCalquesC2) decouvert = preparerDecouvert(renderer, gltf.scene, s.animationCalquesC2.calques.map((c) => c.id), calqueDe, ecl, avecEffets ? 15 : 8);
           // Le soleil direct n'est pas dans la carte. La scène et le soleil ne bougent pas : l'ombre ne se redessine que si la
           // coupe d'étage change, ce qu'un téléphone peut suivre. Un ciel uniforme n'a ni soleil ni ombre portée.
           if (!uniforme) {
@@ -489,6 +506,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const tailles: { l: number; h: number }[] = [];
         let occupes: RectangleEcran[] = [];
         let occupesLus = -Infinity;
+        /** Nom du plan en cours, sorti de la liste repliée : il s'efface devant une étiquette. */
+        let nomDuPlan: RectangleEcran | null = null;
         const lampes = new Map<string, THREE.PointLight>();
         for (const x of eclairees) {
           const l = new THREE.PointLight(0xffc07a, ecl.lampes.intensite, 9, 1.6);
@@ -552,7 +571,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const ensembles = new Map<string, number | null>();
         const distanceEnsemble = (r: { width: number; height: number }) => (x: PlanScene): number | null => {
           const cle = `${s.plans.indexOf(x)}:${r.width}:${r.height}`;
-          if (!ensembles.has(cle)) ensembles.set(cle, facteurEnsemble({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremesLeves(x) ?? extremes));
+          if (!ensembles.has(cle)) ensembles.set(cle, facteurEnsemble({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height, verticales: x.verticales === true }, extremesLeves(x) ?? extremes));
           return ensembles.get(cle)!;
         };
         // Un écran large garde dans l'image ce qui se lève et ce qui reste ; le téléphone recule déjà la vue d'ensemble.
@@ -561,7 +580,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const points = extremesLeves(x);
           if (!points || (r.height > r.width && x.nature === "ensemble")) return null;
           const cle = `${s.plans.indexOf(x)}:${r.width}:${r.height}`;
-          if (!cadresLeves.has(cle)) cadresLeves.set(cle, cadrerLeve({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, points));
+          if (!cadresLeves.has(cle)) cadresLeves.set(cle, cadrerLeve({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height, verticales: x.verticales === true }, points));
           return cadresLeves.get(cle)!;
         };
         // Une fois la scène entière lue (étiquettes, cadrage) : elle ne se dessine plus que par zones visibles (PLA-302).
@@ -591,12 +610,18 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const rang = planCourantLecteur(s, courante);
           // Textes et boutons de l'écran : relus quatre fois par seconde, ils ne bougent qu'au changement de plan ou de taille.
           if (maintenant - occupesLus > 250) {
-            occupes = [...el.querySelectorAll(OCCUPES)].map((x) => x.getBoundingClientRect()).map((b) => ({ x0: b.left - r.left - AIR, y0: b.top - r.top - AIR, x1: b.right - r.left + AIR, y1: b.bottom - r.top + AIR }));
+            const place = (x: Element): RectangleEcran => {
+              const b = x.getBoundingClientRect();
+              return { x0: b.left - r.left - AIR, y0: b.top - r.top - AIR, x1: b.right - r.left + AIR, y1: b.bottom - r.top + AIR };
+            };
+            occupes = [...el.querySelectorAll(OCCUPES)].map(place);
+            const nom = el.querySelector(".planche-lecteur-points.est-repliee .est-courant > span");
+            nomDuPlan = nom && place(nom);
             // Le cadrage attend que le titre de ce plan-ci soit à l'écran.
             const pose = el.querySelector("[data-planche-lecteur-rang]")?.getAttribute("data-planche-lecteur-rang") === String(rang);
             if (pose) {
               occupesLus = maintenant;
-              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremesLeves(s.plans[0]!) ?? extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
+              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height, verticales: !!premier.verticales }, extremesLeves(s.plans[0]!) ?? extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
             }
           }
           if (cadreVoulu) cadreMontre = cadreMontre && !reduit ? amortirCadrage(cadreMontre, cadreVoulu, dt) : cadreVoulu;
@@ -664,6 +689,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (coupe.constant !== (c ?? 1e9)) renderer.shadowMap.needsUpdate = true;
             const e = etapeLecteur(s, courante);
             renderer.toneMappingExposure = ecl.exposition * expositionEntre(lumiere.expositions, e.plan, e.part);
+            if (calquesAnimables) decouvert?.suivre(calquesAnimables.pose, renderer.toneMappingExposure / ecl.exposition);
             // Le ciel garde sa couleur : seules les pièces changent d'exposition. Sans effets, Three.js le fait déjà pour le dégradé.
             scene3.backgroundIntensity = cielCalcule || (postTraitement && composer) ? ecl.exposition / renderer.toneMappingExposure : 1;
           }
@@ -738,14 +764,19 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
                 d.style.display = "none";
                 return [];
               }
-              return [{ d, t, priorite: x.priorite, gauche: aGauche ? gauche : droite, y }];
+              return [{ d, t, priorite: k === toucheRef.current ? Infinity : x.priorite, gauche: aGauche ? gauche : droite, y }];
             });
             const large = (q: { l: number; h: number }) => ({ l: q.l + AIR, h: q.h + AIR });
             const formes = rangerEtiquettes(vues.map((x) => ({ x: x.gauche + x.t.l / 2, y: x.y, priorite: x.priorite, entier: large(x.t), court: large(x.t) })));
+            let cede = false;
             for (const [k, x] of vues.entries()) {
               if (formes[k] === "aucune") x.d.style.display = "none";
-              else x.d.style.transform = `translate(${x.gauche}px, ${x.y}px) translate(0, -50%)`;
+              else {
+                x.d.style.transform = `translate(${x.gauche}px, ${x.y}px) translate(0, -50%)`;
+                cede ||= nomDuPlan !== null && seTouchent(nomDuPlan, { x0: x.gauche, x1: x.gauche + x.t.l, y0: x.y - x.t.h / 2, y1: x.y + x.t.h / 2 });
+              }
             }
+            el.querySelector(".planche-lecteur-points")?.toggleAttribute("data-planche-lecteur-cede", cede);
           }
           // Fluidité : mesurée sur les deux premières secondes de la version complète.
           if (mesure) {
@@ -768,7 +799,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       }
     })();
     return nettoyer;
-  }, [charger, version]);
+  }, [charger, version, reprise]);
 
   const explorer = () => {
     const vue = posee.current;
@@ -789,8 +820,25 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     setLibre(null);
     hote.current?.focus({ preventScroll: true });
   };
-  const gestes = useRef({ explorer, reprendre });
-  gestes.current = { explorer, reprendre };
+  const fermerFiche = () => {
+    const d = touche === null ? null : (couche.current?.children[touche] as HTMLElement | undefined);
+    setTouche(null);
+    // Le clavier revient à l'étiquette d'où il vient ; disparue, au lecteur.
+    (d && d.style.display !== "none" ? d : hote.current)?.focus({ preventScroll: true });
+  };
+  const toucher = (rang: number) => (e: { clientX: number; clientY: number; detail: number }) => {
+    if (e.detail > 0 && appui.current && Math.hypot(e.clientX - appui.current.x, e.clientY - appui.current.y) > 8) return;
+    if (touche === rang) return fermerFiche();
+    setTouche(rang);
+    ouvrirListe(false);
+  };
+  const gestes = useRef({ explorer, reprendre, fermerFiche });
+  gestes.current = { explorer, reprendre, fermerFiche };
+  // Un autre plan : la fiche ne le concerne plus.
+  useEffect(() => {
+    if (croix.current && croix.current === document.activeElement) hote.current?.focus({ preventScroll: true });
+    setTouche(null);
+  }, [plan]);
 
   // Molette, doigt, clavier.
   useEffect(() => {
@@ -827,7 +875,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     };
     const sansMenu = (e: Event) => { if (exploration.current) e.preventDefault(); };
     const surAppui = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest("button, [data-planche-profils]")) return;
+      // Une étiquette se touche, mais laisse passer le geste qui commence sur elle.
+      if ((e.target as HTMLElement).closest("button:not(.planche-lecteur-etiquette), [data-planche-profils]")) return;
+      appui.current = { x: e.clientX, y: e.clientY };
       doigt = e.clientY;
       pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     };
@@ -849,6 +899,13 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       if ((e.target as HTMLElement | null)?.closest?.("[data-planche-profils]")) return;
       // Avec Ctrl, Cmd ou Alt : au navigateur (agrandir la page), jamais à la Planche dessous.
       if (e.ctrlKey || e.metaKey || e.altKey) return void e.stopPropagation();
+      // Entrée et Espace sont au bouton atteint au clavier.
+      if ((e.key === "Enter" || e.key === " ") && (e.target as HTMLElement | null)?.closest?.(".planche-lecteur-etiquette, [data-planche-lecteur-fiche]")) return void e.stopPropagation();
+      if (e.key === "Escape" && toucheRef.current !== null) {
+        gestes.current.fermerFiche();
+        e.preventDefault();
+        return void e.stopPropagation();
+      }
       const x = exploration.current;
       const suite = x && toucheExploration(x, e.key);
       if (e.key.toLowerCase() === "e") {
@@ -925,26 +982,29 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const p = scene?.plans[plan];
   const aller = (v: number) => void (visee.current = v);
   const chiffres = scene ? chiffresLecteur(scene) : null;
+  const fiche = scene && touche !== null ? ficheDe(scene, touche) : null;
+  const bouton = (rang: number) => ({ className: `planche-lecteur-etiquette${rang === touche ? " est-choisie" : ""}`, "aria-expanded": rang === touche, onClick: toucher(rang) });
   const versionTexte = t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee");
   return (
     <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}${effets.split(" ").some((x) => ["jour", "crepuscule", "uniforme"].includes(x)) ? " est-voile" : ""}`} role="dialog" aria-modal="true" data-planche-lecteur-libre={libre ?? undefined} aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
-      <div ref={couche} className="planche-lecteur-etiquettes" aria-hidden="true">
-        {scene?.etiquettes.map((e) => (
-          <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-etiquette={e.numero}>
+      <div ref={couche} className="planche-lecteur-etiquettes" role="group" aria-label={t("planche.lecteur.objets")}>
+        {scene?.etiquettes.map((e, i) => (
+          <button key={e.local} type="button" {...bouton(i)} style={{ display: "none" }} translate="no" data-planche-lecteur-etiquette={e.numero}>
             <b>{e.niveau ? t("planche.lecteur.etiquette.local", { niveau: e.niveau, numero: e.numero }) : t("planche.lecteur.etiquette.local-sans-niveau", { numero: e.numero })}</b>
             {e.surface === null ? t("planche.lecteur.etiquette.non-evaluee", { nom: e.nom }) : t("planche.lecteur.etiquette.surface", { nom: e.nom, surface: nombreEcran(deux(e.surface)) })}
-          </div>
+          </button>
         ))}
         {scene?.objets.map((o, i) => {
           const tete = o.nature === "baie" ? t("planche.lecteur.etiquette.baie") : o.facade ? t(`planche.lecteur.etiquette.facade.${o.facade}`) : o.niveau;
           return (
-            <div key={`${o.nature}-${o.repere}-${i}`} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-objet={`${o.nature}:${o.repere}`}>
+            <button key={`${o.nature}-${o.repere}-${i}`} type="button" {...bouton(scene.etiquettes.length + i)} style={{ display: "none" }} translate="no" data-planche-lecteur-objet={`${o.nature}:${o.repere}`}>
               {tete && <b>{tete}</b>}
               {o.nature === "entree" ? t("planche.lecteur.etiquette.entree") : t("planche.lecteur.etiquette.dimensions", { largeur: nombreEcran(metres(o.largeur)), hauteur: nombreEcran(metres(o.hauteur)) })}
-            </div>
+            </button>
           );
         })}
       </div>
+      <p className="sr-only" role="status" data-planche-lecteur-annonce>{fiche ? annonceFiche(fiche) : ""}</p>
       <div className="planche-lecteur-marque" translate="no">{scene?.nom}</div>
       <div className="planche-lecteur-haut">
         {avecSon && (
@@ -981,7 +1041,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       )}
       {scene && p && (
         <div className="planche-lecteur-scene" data-planche-lecteur-scene={p.nature} data-planche-lecteur-rang={plan}>
-          {libre ? (
+          {fiche ? (
+            <FicheObjetVue fiche={fiche} croix={croix} onFermer={fermerFiche} />
+          ) : libre ? (
             <>
               <div className="planche-lecteur-numero">{t("planche.lecteur.explorer.etat")}</div>
               <h2>{titrePlanLecteur(p)}</h2>

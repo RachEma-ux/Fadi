@@ -4,6 +4,7 @@
  * axe, et l'image glisse ; ni le plan de vol ni les textes ne bougent.
  */
 import type { Vec3 } from "./vecteur.js";
+import { optiqueRedressee, placeRedressee } from "./verticales-droites.js";
 import type { RectangleEcran } from "./visibilite-etiquettes.js";
 
 export interface CadrageLecteur {
@@ -59,6 +60,8 @@ export interface VueACadrer {
   readonly champ: number;
   readonly largeur: number;
   readonly hauteur: number;
+  /** Vue à verticales droites : l'emprise est celle de l'image redressée. */
+  readonly verticales?: boolean;
 }
 
 /** Emprise à l'écran des points, caméra au facteur donné ; `null` si l'un d'eux passe derrière elle. */
@@ -70,13 +73,21 @@ function emprise(v: VueACadrer, points: readonly Vec3[], facteur: number): Recta
   const h = Math.hypot(a[0], a[1]), d = h > 1e-6 ? [a[1] / h, -a[0] / h, 0] : [1, 0, 0];
   const u = [d[1]! * a[2] - d[2]! * a[1], d[2]! * a[0] - d[0]! * a[2], d[0]! * a[1] - d[1]! * a[0]];
   const o = [q.x - a[0] * lf * facteur, q.y - a[1] * lf * facteur, q.z - a[2] * lf * facteur];
+  const redressee = { position: { x: o[0]!, y: o[1]!, z: o[2]! }, cible: q, champDeVision: v.champ };
+  const droites = v.verticales === true && optiqueRedressee(redressee) !== null;
   const k = v.hauteur / 2 / Math.tan((v.champ * Math.PI) / 360);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const s of points) {
     const w = [s.x - o[0]!, s.y - o[1]!, s.z - o[2]!];
     const z = w[0]! * a[0] + w[1]! * a[1] + w[2]! * a[2];
     if (z < 1e-3 * lf) return null;
-    const x = v.largeur / 2 + (k * (w[0]! * d[0]! + w[1]! * d[1]! + w[2]! * d[2]!)) / z, y = v.hauteur / 2 - (k * (w[0]! * u[0]! + w[1]! * u[1]! + w[2]! * u[2]!)) / z;
+    let x = v.largeur / 2 + (k * (w[0]! * d[0]! + w[1]! * d[1]! + w[2]! * d[2]!)) / z, y = v.hauteur / 2 - (k * (w[0]! * u[0]! + w[1]! * u[1]! + w[2]! * u[2]!)) / z;
+    if (droites) {
+      const place = placeRedressee(redressee, s);
+      if (!place) return null;
+      x = v.largeur / 2 + (place.x * v.hauteur) / 2;
+      y = v.hauteur / 2 - (place.y * v.hauteur) / 2;
+    }
     x0 = Math.min(x0, x);
     x1 = Math.max(x1, x);
     y0 = Math.min(y0, y);

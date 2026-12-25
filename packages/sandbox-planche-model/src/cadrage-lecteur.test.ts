@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CADRAGE_NEUTRE, amortirCadrage, cadrerLeve, cadrerVolume, facteurEnsemble, pointsExtremes, zoneLibre } from "./cadrage-lecteur.js";
 import type { Vec3 } from "./vecteur.js";
+import { placeRedressee } from "./verticales-droites.js";
 
 /** Maison de 20 × 12 × 15 m. */
 const COINS: Vec3[] = [0, 20].flatMap((x) => [0, 12].flatMap((y) => [0, 15].map((z) => ({ x, y, z }))));
@@ -95,5 +96,25 @@ describe("cadrage de l'arrivée du lecteur", () => {
     const loin = { ...VUE, position: { x: 260, y: -274, z: 122 } };
     expect(cadrerLeve({ ...loin, largeur: 1280, hauteur: 800 }, COINS)).toEqual(CADRAGE_NEUTRE);
     expect(cadrerLeve({ ...VUE, largeur: 1280, hauteur: 800 }, [])).toEqual(CADRAGE_NEUTRE);
+  });
+
+  it("étages levés, verticales droites : le bâtiment tient aussi dans l'image redressée, vue plongeante comprise", () => {
+    const cible = { x: 0, y: 0, z: 4 }, largeur = 1280, hauteur = 900, hors: string[] = [];
+    for (const pente of [0, 10, 20, 35, 50])
+      for (const azimut of [20, 45, 70])
+        for (const leve of [3, 6, 12]) {
+          const p = (pente * Math.PI) / 180, a = (azimut * Math.PI) / 180;
+          const vers = [Math.cos(p) * Math.cos(a), Math.cos(p) * Math.sin(a), Math.sin(p)] as const;
+          const de = (d: number): Vec3 => ({ x: d * vers[0], y: d * vers[1], z: cible.z + d * vers[2] });
+          const points = [-5, 5].flatMap((x) => [-4, 4].flatMap((y) => [0, 7, 7 + leve].map((z) => ({ x, y, z }))));
+          const c = cadrerLeve({ position: de(30), cible, champ: 45, largeur, hauteur, verticales: true }, points);
+          const dedans = points.every((q) => {
+            const v = placeRedressee({ position: de(30 * c.facteur), cible, champDeVision: 45 }, q)!;
+            const x = largeur / 2 + (v.x * hauteur) / 2 + c.dx, y = hauteur / 2 - (v.y * hauteur) / 2 + c.dy;
+            return x >= 0 && x <= largeur && y >= 91 && y <= hauteur - 91;
+          });
+          if (!dedans) hors.push(`${pente}° ${azimut}° ${leve} m`);
+        }
+    expect(hors).toEqual([]);
   });
 });
