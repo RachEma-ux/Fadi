@@ -165,3 +165,15 @@ describe("Colorgram CG-B — écriture du brouillon (anti-rebond, révision, con
     expect(ecrire).not.toHaveBeenCalled();
   });
 });
+
+describe("GWS-533 · renommer une palette privée", () => {
+  const p = (id: string, nom: string, revision = 3) => ({ id, nom, revision, palette: {} as never, creeLe: "", modifieLe: "" });
+  it("révision de la liste, nom nettoyé ; un nom porté par une autre palette est refusé, la palette elle-même peut changer de casse", async () => {
+    const { choixRenommagePalette } = await import("./colorgram-hote");
+    const liste = [p("a", "Quartier ocre", 4), p("b", "Front de mer")];
+    expect(choixRenommagePalette("a", "  Variante ", liste)).toEqual({ ok: true, id: "a", revision: 4, nom: "Variante" });
+    expect(choixRenommagePalette("a", "front de MER", liste)).toEqual({ ok: false, motif: "nomPris" });
+    expect(choixRenommagePalette("a", "QUARTIER OCRE", liste)).toMatchObject({ ok: true, nom: "QUARTIER OCRE" });
+    expect(choixRenommagePalette("z", "Autre", liste)).toEqual({ ok: false, motif: "paletteIntrouvable" });
+  });
+});

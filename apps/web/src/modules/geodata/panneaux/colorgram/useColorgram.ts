@@ -13,7 +13,7 @@ import { appliquer, colorgramShades, retirerApplique, COLORGRAM_DEFAULT_PROFILE,
 import { apiColorgram, type CarteAvecStyleColorgram, type CarteRecue, type PaletteColorgramRecue } from "../../client";
 import type { ColorgramProps } from "./Colorgram";
 import {
-  adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, SESSION_LOCALE, ErreurColorgram, estConflit, favorisDemonstration,
+  adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, choixRenommagePalette, SESSION_LOCALE, ErreurColorgram, estConflit, favorisDemonstration,
   horlogeNavigateur, MESSAGES, messageErreur, paletteDeCarte, sessionDuBrouillon, sessionNeuve, SynchroBrouillon,
   type EtatCharge, type PaletteNommee,
 } from "./colorgram-hote";
@@ -160,6 +160,15 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
           if (choix.type === "creer") await apiColorgram.creerPalette(choix.nom, palette);
           else await apiColorgram.modifierPalette(choix.id, { revisionAttendue: choix.revision, nom: choix.nom, palette });
         } catch (e) {
+          if (estConflit(e)) { await relirePalettes(); throw new ErreurColorgram(MESSAGES.conflitPalette); }
+          throw new ErreurColorgram(messageErreur(e));
+        }
+        await relirePalettes();
+      },
+      onRenamePalette: async (id, nom) => {
+        const choix = choixRenommagePalette(id, nom, privees);
+        if (!choix.ok) { if (choix.motif === "paletteIntrouvable") await relirePalettes(); throw new ErreurColorgram(MESSAGES[choix.motif]); }
+        try { await apiColorgram.modifierPalette(choix.id, { revisionAttendue: choix.revision, nom: choix.nom }); } catch (e) {
           if (estConflit(e)) { await relirePalettes(); throw new ErreurColorgram(MESSAGES.conflitPalette); }
           throw new ErreurColorgram(messageErreur(e));
         }

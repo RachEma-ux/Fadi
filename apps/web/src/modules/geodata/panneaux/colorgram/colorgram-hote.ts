@@ -25,6 +25,8 @@ export const MESSAGES = {
   conflitBrouillon: "Le brouillon a été modifié ailleurs : la version enregistrée a été rechargée, rien n’a été écrasé.",
   conflitCarte: "La carte a été modifiée ailleurs : rechargez-la avant d’enregistrer son style. Rien n’a été écrasé.",
   conflitPalette: "La palette a été modifiée ailleurs : la liste a été rechargée, rien n’a été écrasé.",
+  nomPris: "Une autre de vos palettes porte déjà ce nom : choisissez-en un autre.",
+  paletteIntrouvable: "Palette introuvable : la liste a été rechargée.",
   brouillonIndisponible: "Brouillon indisponible : les modifications restent dans cette page et ne sont pas enregistrées.",
   brouillonIllisible: "Brouillon enregistré illisible : une nouvelle session commence, le brouillon enregistré n’est pas modifié.",
   catalogueIndisponible: "Catalogue Colorgram indisponible.",
@@ -115,6 +117,19 @@ export const favorisDemonstration = (favoris: readonly FavoriColorgramRecu[]): s
   favoris.filter((f) => f.genre === "demonstration").map((f) => f.paletteId);
 
 /** « Enregistrer la palette » : un nom déjà pris par une palette privée la remplace (sous sa révision), sinon création. */
+/**
+ * GWS-533 : renommer une palette privée. Révision attendue = celle de la liste ; un nom déjà porté par une autre palette
+ * est refusé (l'enregistrement par nom la remplacerait sinon).
+ */
+export function choixRenommagePalette(id: string, nom: string, palettes: readonly PaletteColorgramRecue[]):
+  { ok: true; id: string; revision: number; nom: string } | { ok: false; motif: "nomPris" | "paletteIntrouvable" } {
+  const n = nom.trim();
+  const cible = palettes.find((p) => p.id === id);
+  if (!cible) return { ok: false, motif: "paletteIntrouvable" };
+  if (palettes.some((p) => p.id !== id && p.nom.trim().toLocaleLowerCase("fr") === n.toLocaleLowerCase("fr"))) return { ok: false, motif: "nomPris" };
+  return { ok: true, id, revision: cible.revision, nom: n };
+}
+
 export function choixEnregistrementPalette(nom: string, palettes: readonly PaletteColorgramRecue[]):
   { type: "creer"; nom: string } | { type: "modifier"; id: string; revision: number; nom: string } {
   const n = nom.trim();
