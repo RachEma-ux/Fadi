@@ -487,6 +487,23 @@ describe("GeoData — jeux de contexte (T12-2)", () => {
     }
   });
 
+  it("GEO-479 · zone très détaillée : la relecture du jeu reste brève et reconnaît son contour", async () => {
+    const a = await compte("zone-fine@example.com");
+    const n = 9_990, [x, y, r] = [6.632, 46.519, 0.004];
+    // Six décimales : le corps reste sous la limite de 256 ko ; dentelure pour garder des sommets distincts.
+    const c6 = (v: number) => Math.round(v * 1e6) / 1e6;
+    const tour = Array.from({ length: n }, (_, i) => [c6(x + r * (1 + (i % 2) / 10) * Math.cos((2 * Math.PI * i) / n)), c6(y + r * (1 + (i % 2) / 10) * Math.sin((2 * Math.PI * i) / n))]);
+    const z = await a.post("/geodata/api/zones").send({ nature: "zone", nom: "Zone fine", geometrie: { type: "Polygon", coordinates: [[...tour, tour[0]]] } });
+    expect(z.status).toBe(201);
+    const j = await a.post(JEUX).send({ ...jeu("vue"), origineCentre: "zone", zoneId: z.body.id, couches: [] });
+    expect(j.status).toBe(201);
+    const debut = performance.now();
+    const lu = await a.get(`${JEUX}/${j.body.id}`);
+    // Une comparaison au carré du nombre de sommets prend ici plus de 3 s ; la lecture mesurée, quelques dizaines de ms.
+    expect(performance.now() - debut).toBeLessThan(1_500);
+    expect(lu.body.zone).toMatchObject({ etat: "a-jour" });
+  });
+
   it("GEO-479 · couche OpenStreetMap dans une zone : le cache est trié par le contour avant le plafond", async () => {
     const a = await compte("zone-osm@example.com");
     const [x, y] = [6.632, 46.519];

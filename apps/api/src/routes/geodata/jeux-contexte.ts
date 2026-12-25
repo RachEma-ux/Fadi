@@ -227,7 +227,7 @@ type LigneJeu = { id: string; nom: string; gabarit_id: string | null; lon: numbe
   contour: string | null; zone_id: string | null; zone_nom: string | null; zone_etat: string | null; zone_meme_contour: boolean | null };
 const COLONNES_JEU = `j.id, j.nom, j.gabarit_id, ST_X(j.centre) AS lon, ST_Y(j.centre) AS lat, j.motif_centre, j.origine_centre, j.cote_m, j.site_prive, j.revision,
   j.proprietaire_id, j.modifie_le, ST_AsGeoJSON(j.contour, 15) AS contour, j.zone_id, z.nom AS zone_nom, z.etat AS zone_etat,
-  ST_HausdorffDistance(z.geom, j.contour) < 1e-9 AS zone_meme_contour`;
+  ST_AsGeoJSON(z.geom, 15) = ST_AsGeoJSON(j.contour, 15) AS zone_meme_contour`;
 
 /** Jeu lu : son centre est absent (`null`, avec `motifCentre`) si le site dont il venait a été supprimé. */
 type JeuLu = Omit<JeuContexte, "centre"> & { centre: JeuContexte["centre"] | null };
