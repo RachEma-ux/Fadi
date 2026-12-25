@@ -9,6 +9,7 @@
  */
 import { mouvementDuPlan, add, optiqueRedressee, type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type Vec3, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerLeve, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { brancherCalquesLecteur } from "./lecteur-calques";
+import { preparerDecouvert } from "./lecteur-decouvert";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
@@ -235,6 +236,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const camera = lecteur.perspective;
     let composer: (ComposeurLiberable & { render(): void; setSize(w: number, h: number): void }) | null = null;
     let reflets: Reflets | null = null;
+    let decouvert: ReturnType<typeof preparerDecouvert> = null;
     let passeHalo: { threshold: number } | null = null;
     let passeGrain: { uniforms: { t: { value: number }; clarte: { value: number } } } | null = null;
     const dessinerAvecEffets = () => composer?.render();
@@ -277,6 +279,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       if (composer) libererComposeur(composer);
       composer = null;
       reflets?.liberer();
+      decouvert?.liberer();
       lecteur.liberer();
       libererMaillages(scene3);
       if (scene3.background instanceof THREE.Texture) scene3.background.dispose();
@@ -369,6 +372,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           }
         });
         scene3.add(gltf.scene);
+        const calqueDe = (o: THREE.Object3D | null): string | undefined => (o ? ((o.userData as { fadi?: { calquePresentation?: string } }).fadi?.calquePresentation ?? calqueDe(o.parent)) : undefined);
         gltf.scene.updateMatrixWorld(true);
         // Lumière des pièces (X-357), calculée à la préparation pour cet éclairage-ci : elle remplace la lumière d'ambiance.
         // Un autre ciel ou un autre soleil que ceux du calcul : la scène garde l'éclairage ordinaire.
@@ -386,6 +390,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (!m.isMesh) return;
             for (const mat of Array.isArray(m.material) ? m.material : [m.material]) (mat as THREE.MeshStandardMaterial).lightMap = carte;
           });
+          if (s.animationCalquesC2) decouvert = preparerDecouvert(renderer, gltf.scene, s.animationCalquesC2.calques.map((c) => c.id), calqueDe, ecl);
           // Le soleil direct n'est pas dans la carte. La scène et le soleil ne bougent pas : l'ombre ne se redessine que si la
           // coupe d'étage change, ce qu'un téléphone peut suivre. Un ciel uniforme n'a ni soleil ni ombre portée.
           if (!uniforme) {
@@ -463,7 +468,6 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         // Une étiquette ne s'affiche que si son local se voit depuis la caméra (22 décembre 2026) : ni toiture ni mur devant.
         // Chaque calque animé cache les étiquettes de là où il se trouve ; caché, il n'en cache aucune.
         const caches = new Map<string | undefined, Float32Array[]>();
-        const calqueDe = (o: THREE.Object3D | null): string | undefined => (o ? ((o.userData as { fadi?: { calquePresentation?: string } }).fadi?.calquePresentation ?? calqueDe(o.parent)) : undefined);
         if (a.etiquettes && poses.length)
           gltf.scene.traverse((o) => {
             const m = o as THREE.Mesh;
@@ -643,6 +647,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (coupe.constant !== (c ?? 1e9)) renderer.shadowMap.needsUpdate = true;
             const e = etapeLecteur(s, courante);
             renderer.toneMappingExposure = ecl.exposition * expositionEntre(lumiere.expositions, e.plan, e.part);
+            if (calquesAnimables) decouvert?.suivre(calquesAnimables.pose, renderer.toneMappingExposure / ecl.exposition);
             // Le ciel garde sa couleur : seules les pièces changent d'exposition. Sans effets, Three.js le fait déjà pour le dégradé.
             scene3.backgroundIntensity = cielCalcule || (postTraitement && composer) ? ecl.exposition / renderer.toneMappingExposure : 1;
           }
