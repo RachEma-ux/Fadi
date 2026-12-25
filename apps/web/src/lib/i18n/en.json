@@ -23313,5 +23313,18 @@
   "D'autres copies de projet sont en cours. Rien n'a été copié : recommencez dans un instant.": "Other project copies are in progress. Nothing was copied: try again in a moment.",
   "Ce fichier IFC ne déclare pas d'unité de longueur.": "This IFC file does not declare a length unit.",
   "L'unité de longueur de ce fichier IFC est illisible.": "The length unit of this IFC file cannot be read.",
-  "Unité de longueur IFC convertie illisible.": "The converted IFC length unit cannot be read."
+  "Unité de longueur IFC convertie illisible.": "The converted IFC length unit cannot be read.",
+  "Contours en anomalie dans la source": "Contours with anomalies in the source",
+  "Rien n’est corrigé : l’accord du concepteur est attendu.": "Nothing is corrected: the designer’s approval is awaited.",
+  "{0} contour en anomalie": "{0} contour with anomalies",
+  "{0} contours en anomalie": "{0} contours with anomalies",
+  "{0} contour de dalle en anomalie dans le fichier. Rien n’est corrigé : l’accord du concepteur est attendu.": "{0} slab contour with anomalies in the file. Nothing is corrected: the designer’s approval is awaited.",
+  "{0} contours de dalle en anomalie dans le fichier. Rien n’est corrigé : l’accord du concepteur est attendu.": "{0} slab contours with anomalies in the file. Nothing is corrected: the designer’s approval is awaited.",
+  "Dalle sans nom": "Unnamed slab",
+  "{0} sommet répété, lu une seule fois": "{0} repeated vertex, read only once",
+  "{0} sommets répétés, lus une seule fois": "{0} repeated vertices, read only once",
+  "{0} côté de 1 mm au plus": "{0} side of 1 mm at most",
+  "{0} côtés de 1 mm au plus": "{0} sides of 1 mm at most",
+  "{0} contact entre côtés non voisins": "{0} contact between non-adjacent sides",
+  "{0} contacts entre côtés non voisins": "{0} contacts between non-adjacent sides"
 }

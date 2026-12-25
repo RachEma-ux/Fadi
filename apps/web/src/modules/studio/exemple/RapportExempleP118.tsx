@@ -1,4 +1,5 @@
 import type { CodeRefusDalleP118, CodeRefusPoteauP118, CroisementBaieP118, ElementNonRepresenteP118, MotifRampeNonEvalueeP118, RapportFacadeP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
+import { AnomaliesContour } from "../AnomaliesContour";
 import { SectionPliee } from "../analyse-sites/SectionPliee";
 import type { StudioExempleRapport } from "../../../lib/api";
 import { LANGUE, LOCALE } from "../../../lib/i18n";
@@ -21,10 +22,12 @@ function BilanDalles({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
   const dalles = parNiveau.flatMap(({ n, d }) => d.dalles.map((x) => ({ niveauId: n.niveauId, niveau: n.nom, ...x })));
   const representation = valeurs(dalles.map((x) => x.epaisseurRepresentation));
   const declarees = valeurs(dalles.map((x) => x.epaisseurDeclaree)).filter((v) => !representation.includes(v));
+  const anormales = dalles.flatMap((x) => (x.anomalies ? [{ ...x, anomalies: x.anomalies }] : []));
   const resume = [
     compte(total("converties"), messages.resumeDalle, messages.resumeDalles),
     compte(total("videsConvertis"), messages.resumeVide, messages.resumeVides),
     compte(total("refusees"), messages.resumeRefusee, messages.resumeRefusees),
+    ...(anormales.length ? [compte(anormales.length, messages.resumeContour, messages.resumeContours)] : []),
   ].join(" · ");
   return (
     <details data-studio-dalles-source>
@@ -34,6 +37,15 @@ function BilanDalles({ niveaux }: { niveaux: StudioExempleRapport["niveaux"] }) 
         <div><dt>{messages.videsReportes}</dt><dd data-studio-dalles-vides>{total("videsConvertis")}</dd></div>
         {total("vides") > total("videsConvertis") && <div><dt>{messages.videsNonReportes}</dt><dd data-studio-dalles-vides-non-reportes>{total("vides") - total("videsConvertis")}</dd></div>}
         <div><dt>{messages.dallesRefusees}</dt><dd data-studio-dalles-refusees>{total("refusees")}</dd></div>
+        {anormales.length > 0 && (
+          <div data-studio-dalles-anomalies={anormales.length}>
+            <dt>{messages.contoursAnomalie}</dt>
+            <dd>
+              {anormales.map((x) => <div key={`${x.niveauId}·${x.id}`}><span translate="no">{x.niveau}</span> (<code translate="no">{x.id}</code>) : <AnomaliesContour a={x.anomalies} /></div>)}
+              <small>{messages.motifContoursAnomalie}</small>
+            </dd>
+          </div>
+        )}
         {total("planSeul") > 0 && <div><dt>{messages.planSeul}</dt><dd>{total("planSeul")}</dd></div>}
         <div><dt>{messages.epaisseurStructurelle}</dt><dd>{messages.nonEvalue}</dd></div>
         {representation.length > 0 && <div><dt>{messages.epaisseurRepresentation}</dt><dd data-studio-dalles-representation>{representation.map(metres).join(", ")}</dd></div>}

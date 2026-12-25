@@ -232,3 +232,25 @@ describe("Éléments non natifs dans le document", () => {
     expect(encore.nonNatifs?.map((n) => n.id)).toEqual(["dxf-nn-1", "dxf-nn-2", "dxf-nn-3", "dxf-nn-4"]);
   });
 });
+
+describe("contour de dalle en anomalie dans le fichier (FA-106)", () => {
+  const dalle = (points: string) => ENPIEDS.replace("0.3048", "1.").replace("IFCWALL('" + G("W") + "',$,'Mur'", "IFCSLAB('" + G("W") + "',$,'Dalle haute'").replace(".NOTDEFINED.);", ".FLOOR.);")
+    .replace("IFCINDEXEDPOLYCURVE(#124,(IFCLINEINDEX((1,2,3,4,1))),$)", "IFCINDEXEDPOLYCURVE(#124,$,$)").replace("((0.,0.),(10.,0.),(10.,1.),(0.,1.))", points);
+  const signale = (points: string) => { const r = lireIfcStudio(dalle(points)); expect(r.rapport.entites.prismes).toBe(1); return r.rapport.contoursDalles; };
+
+  it("un sommet répété est signalé avec le nom de la dalle ; la fermeture répétée n'en est pas un", () => {
+    expect(signale("((0.,0.),(10.,0.),(10.,0.),(10.,1.),(0.,1.),(0.,0.))")).toEqual([{ nom: "Dalle haute", sommetsRepetes: 1, cotesCourts: 0, contacts: 0 }]);
+    expect(signale("((0.,0.),(10.,0.),(10.,1.),(0.,1.),(0.,0.))")).toBeUndefined();
+  });
+  it("un point commun à deux segments qui se suivent n'est pas un sommet répété", () => {
+    const ifcSegments = dalle("((0.,0.),(10.,0.),(10.,1.),(0.,1.))").replace("(#124,$,$)", "(#124,(IFCLINEINDEX((1,2,3)),IFCLINEINDEX((3,4,1))),$)");
+    const r = lireIfcStudio(ifcSegments);
+    expect([r.rapport.entites.prismes, r.rapport.contoursDalles]).toEqual([1, undefined]);
+  });
+  it("un côté de 1 mm au plus et un étranglement sont signalés, et gardés tels quels", () => {
+    const court = lireIfcStudio(dalle("((0.,0.),(10.,0.),(10.0005,0.),(10.,1.),(0.,1.))"));
+    expect(court.rapport.contoursDalles).toEqual([{ nom: "Dalle haute", sommetsRepetes: 0, cotesCourts: 1, contacts: 0 }]);
+    expect(court.commandes.find((c) => c.toolId === "studio.solide.prisme")).toMatchObject({ params: { profile: { length: 5 } } });
+    expect(signale("((0.,0.),(10.,0.),(10.,4.),(5.,0.0005),(0.,4.))")).toEqual([{ nom: "Dalle haute", sommetsRepetes: 0, cotesCourts: 0, contacts: 2 }]);
+  });
+});

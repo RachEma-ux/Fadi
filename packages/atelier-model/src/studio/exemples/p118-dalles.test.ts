@@ -93,6 +93,14 @@ describe("LOD-S2 · dalles P.118 reprises dans Studio", () => {
     }
   });
 
+  it("contour en anomalie dans la source : le sommet répété de la mezzanine est signalé, les autres dalles n'ont rien", () => {
+    const repetes = (pts: number[][]) => pts.filter((p, i) => i > 0 && p[0] === pts[i - 1]![0] && p[1] === pts[i - 1]![1]).length;
+    const attendus = sources.flatMap(({ p }) => (repetes(p.points) ? [{ id: p.id, sommetsRepetes: repetes(p.points) }] : []));
+    expect(attendus).toEqual([{ id: "EX118-mezz-SLAB-0", sommetsRepetes: 1 }]);
+    const signales = conversion.niveaux.flatMap((c) => c.rapport.dalles!.dalles.flatMap((d) => (d.anomalies ? [{ id: d.id, ...d.anomalies }] : [])));
+    expect(signales).toEqual(attendus.map((x) => ({ ...x, cotesCourts: 0, contacts: 0 })));
+  });
+
   it("l'écart entre thickness et height n'est pas masqué : la valeur non reprise est rapportée avec son motif", () => {
     for (const c of conversion.niveaux) {
       const src = dallesSource(NIVEAUX[c.niveauId]!).filter((p) => p.thickness !== undefined);

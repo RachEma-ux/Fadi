@@ -2,6 +2,7 @@ import type { StudioCommand } from "../composition/types.js";
 import { LIMITES_LOCAL_SOURCE, type StudioLocalSource } from "../architecture/locaux-source.js";
 import type { StudioPoteauSource } from "../architecture/poteaux-source.js";
 import type { StudioOpening, StudioOpeningKind, StudioSlab, StudioWall } from "../architecture/types.js";
+import { anomaliesContourDalle, distanceSegments, type AnomaliesContourDalle } from "../architecture/contour-dalle.js";
 import { aireNetteDalle, motifVidesDalle, validerDalle } from "../architecture/structure.js";
 import { studioRingSimple, studioSignedArea } from "../courbes.js";
 import { geometrieMur, ouverturesSeChevauchent, placerOuverture, type GeometrieMur } from "../architecture/geometrie.js";
@@ -314,6 +315,8 @@ export interface DalleP118 {
   epaisseurRepresentation: number;
   /** Valeur `thickness` de l'exemple, non reprise (null si absente). */
   epaisseurDeclaree: number | null;
+  /** Contour en anomalie dans la source (FA-106) ; absent : aucune. */
+  anomalies?: AnomaliesContourDalle;
 }
 export interface RapportDallesP118 {
   source: number;
@@ -475,8 +478,8 @@ function point(v: unknown): StudioPoint | null {
   const x = nombre(v[0]), y = nombre(v[1]);
   return x === null || y === null ? null : { x, y };
 }
-/** Sommets d'un tracé, sommets consécutifs répétés (et fermeture répétée) retirés ; `retires` compte les retraits. */
-function sommets(v: unknown, ferme: boolean): { points: StudioPoint[]; retires: number } | null {
+/** Sommets d'un tracé, sommets consécutifs répétés (et fermeture répétée) retirés ; `retires` compte les retraits, `repetes` ceux-ci sans la fermeture. */
+function sommets(v: unknown, ferme: boolean): { points: StudioPoint[]; retires: number; repetes: number } | null {
   if (!Array.isArray(v)) return null;
   const pts: StudioPoint[] = [];
   let retires = 0;
@@ -487,8 +490,9 @@ function sommets(v: unknown, ferme: boolean): { points: StudioPoint[]; retires: 
     if (prec && prec.x === p.x && prec.y === p.y) { retires++; continue; }
     pts.push(p);
   }
+  const suite = retires;
   while (ferme && pts.length > 1 && pts[0]!.x === pts[pts.length - 1]!.x && pts[0]!.y === pts[pts.length - 1]!.y) { pts.pop(); retires++; }
-  return { points: pts, retires };
+  return { points: pts, retires, repetes: suite + Math.max(0, retires - suite - 1) };
 }
 /** Texte d'une ligne pour un contenu Studio (une seule ligne, sans caractère de contrôle, 500 caractères au plus). */
 function contenuTexte(v: unknown): string | null {
@@ -553,17 +557,6 @@ function rampeP118(fd: Brut | null): RampeP118 | { motif: MotifRampeNonEvalueeP1
   return tremie && tremie.retires === 0 && tremie.points.length >= 3 ? { id, niveauDepart, tremie: tremie.points } : { motif: "tremie-illisible" };
 }
 
-/** Distance entre deux segments du plan (0 s'ils se coupent). */
-function distanceSegments(p: StudioPoint, q: StudioPoint, r: StudioPoint, s: StudioPoint): number {
-  const orient = (a: StudioPoint, b: StudioPoint, c: StudioPoint) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-  if (orient(p, q, r) * orient(p, q, s) < 0 && orient(r, s, p) * orient(r, s, q) < 0) return 0;
-  const point = (m: StudioPoint, a: StudioPoint, b: StudioPoint) => {
-    const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
-    const t = l > 0 ? Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / l)) : 0;
-    return Math.hypot(m.x - a.x - t * dx, m.y - a.y - t * dy);
-  };
-  return Math.min(point(p, r, s), point(q, r, s), point(r, p, q), point(s, p, q));
-}
 
 /** Polygone découpé par le rectangle [u0, u1] × [v0, v1] (Sutherland-Hodgman, rectangle convexe) ; vide s'ils sont disjoints. */
 function decoupeRectangle(poly: readonly StudioPoint[], u0: number, u1: number, v0: number, v1: number): StudioPoint[] {
@@ -779,7 +772,7 @@ function convertirNiveauAvecPoteaux(
   const videsDalles = dallesSource.reduce((n, d) => n + (Array.isArray(d["holes"]) ? d["holes"].length : 0), 0);
   const FAMILLE_DALLE = "paths · floor-slab";
   /** Dalle reprise (true), ou false : le tracé suit le chemin des polylignes (plan seul, ou trace lisible d'un refus). */
-  const convertirDalle = (id: string, p: Brut, contour: StudioPoint[], ferme: boolean): boolean => {
+  const convertirDalle = (id: string, p: Brut, contour: StudioPoint[], ferme: boolean, repetes: number): boolean => {
     const holes = Array.isArray(p["holes"]) ? (p["holes"] as unknown[]).filter(estObjet) : [];
     const refuserDalle = (raison: string, code: CodeRefusDalleP118, vide?: string) => {
       dallesRefusees++;
@@ -822,10 +815,11 @@ function convertirNiveauAvecPoteaux(
       commandes.push({ toolId: "studio.propriete.definir", params: { cibleId: id, nom: "Nom", valeur: nomDalle, source: SOURCE_PROPRIETES_P118 } });
       comptes.proprietes++;
     }
-    const aireContour = Math.abs(studioSignedArea(contour));
+    const aireContour = Math.abs(studioSignedArea(contour)), anomalies = anomaliesContourDalle(contour, repetes);
     dalles.push({
       id, sommets: contour.length, vides: idsVides, aireContour, aireNette: aireNetteDalle(dalle),
       base: dalle.base, epaisseurRepresentation: height, epaisseurDeclaree: nombre(p["thickness"]),
+      ...(anomalies ? { anomalies } : {}),
     });
     return true;
   };
@@ -849,7 +843,7 @@ function convertirNiveauAvecPoteaux(
     const s = sommets(p["points"], ferme);
     if (!s) { if (dalle) dallesRefusees++; refuser(dalle ? FAMILLE_DALLE : "paths", id, "sommets absents ou non numériques"); continue; }
     const role = chaine(p["role"]) ?? "solid";
-    if (dalle && convertirDalle(id, p, s.points, ferme)) {
+    if (dalle && convertirDalle(id, p, s.points, ferme, s.repetes)) {
       retires += s.retires;
       continue;
     }

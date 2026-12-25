@@ -5,6 +5,7 @@ import type { StudioLayer, StudioPoint } from "../noyau/types.js";
 import type { StudioCommand, StudioDocument } from "../composition/types.js";
 import { validateStudioDocument } from "../composition/document.js";
 import { lateraux } from "../architecture/geometrie.js";
+import { anomaliesContourDalle, type AnomaliesContourDalle } from "../architecture/contour-dalle.js";
 import { metreStructurel, validerDalle } from "../architecture/structure.js";
 import type { StudioOpening, StudioOpeningKind, StudioSlab, StudioWall } from "../architecture/types.js";
 import { controlerArchitecture, validerMur, validerOuverture } from "../architecture/validation.js";
@@ -76,6 +77,8 @@ export interface StudioIfcCalque {
   objets: number;
 }
 
+export type { AnomaliesContourDalle };
+
 /**
  * Motif d'une perte : `prisme-libre` (mur au corps non rectangulaire, dalle : géométrie gardée, sémantique perdue),
  * `axe-decale` (axe du fichier ni au milieu ni sur une face : axe central retenu), `remplissage-non-repris` (géométrie
@@ -100,6 +103,8 @@ export interface StudioIfcRapport {
    * ordre alphabétique.
    */
   pertes: StudioIfcPerte[];
+  /** Dalles lues dont le contour est en anomalie dans le fichier (FA-106), nom du fichier ou `null` ; absent : aucune. */
+  contoursDalles?: ({ nom: string | null } & AnomaliesContourDalle)[];
   calques: StudioIfcCalque[];
   /** Bornes en plan des objets natifs, en mètres (`local-2d`) ; null si rien n'est importé ou l'unité est inconnue. */
   bornes: { min: StudioPoint; max: StudioPoint } | null;
@@ -252,12 +257,16 @@ interface Corps {
   anneau: StudioPoint[];
   /** Vides du profil, même repère ; seulement quand l'appelant les a demandés. */
   vides?: StudioPoint[][];
+  /** Sommets répétés à la suite dans le contour du fichier, lus une seule fois. */
+  repetes: number;
   /** Le profil est un rectangle (`IfcRectangleProfileDef` ou contour de 4 sommets à angles droits). */
   base: number;
   hauteur: number;
 }
 
 class Lecture {
+  /** Sommets répétés de la dernière courbe lue. */
+  private repetes = 0;
   readonly f: StepFichier;
   readonly facteur: number;
   readonly declaree: StudioTransformationDeclaree | null;
@@ -367,20 +376,22 @@ class Lecture {
       else {
         // Segments droits seulement (`IfcLineIndex`) ; un arc (`IfcArcIndex`) n'est pas lu.
         pts = [];
+        let rang: number | null = null;
         for (const sgt of listeDe(segments) ?? []) {
           if (sgt.t !== "typed" || sgt.type !== "IFCLINEINDEX") throw new Refus("representation-non-interpretable", sgt.t === "typed" ? sgt.type : "IfcIndexedPolyCurve");
           const idx = (listeDe(sgt.v[0] ?? { t: "null" }) ?? sgt.v).map(nombreDe);
           for (const k of idx) {
             const p = k === null ? undefined : tous[k - 1];
             if (!p) throw new Refus("representation-non-interpretable", "IfcLineIndex");
-            const der = pts[pts.length - 1];
-            if (!der || der.x !== p.x || der.y !== p.y) pts.push(p);
+            // Deux segments qui se suivent citent le même point : il n'est pas répété pour autant.
+            if (k !== rang) pts.push(p);
+            rang = k;
           }
         }
       }
     } else throw new Refus("representation-non-interpretable", nomIfc(c.type));
     const sans: StudioPoint[] = [];
-    for (const p of pts) { const d = sans[sans.length - 1]; if (!d || Math.hypot(d.x - p.x, d.y - p.y) > EPS) sans.push(p); }
+    for (const p of pts) { const d = sans[sans.length - 1]; if (!d || Math.hypot(d.x - p.x, d.y - p.y) > EPS) sans.push(p); else this.repetes++; }
     if (sans.length > 1 && Math.hypot(sans[0]!.x - sans[sans.length - 1]!.x, sans[0]!.y - sans[sans.length - 1]!.y) <= EPS) sans.pop();
     if (sans.length < 3) throw new Refus("dimensions-non-interpretables", "OuterCurve");
     return sans;
@@ -409,13 +420,14 @@ class Lecture {
     const depth = nombreDe(attr(item, 3));
     if (depth === null || !(depth > 0)) throw new Refus("dimensions-non-interpretables", "Depth");
     const h = depth * this.facteur;
-    const profil = this.profil(attr(item, 0), percable);
+    this.repetes = 0;
+    const profil = this.profil(attr(item, 0), percable), repetes = this.repetes;
     const enMonde = (anneau: readonly StudioPoint[]) => anneau.map((p) => this.monde(appliquer(pos, [p.x, p.y, 0])));
     const enPlan = (points: readonly V3[]) => points.map((q) => ({ x: nano(q[0]), y: nano(q[1]) }));
     const pts = enMonde(profil);
     const vides = percable ? this.vides(attr(item, 0)).map((a) => enPlan(enMonde(a))) : [];
     const z = pts[0]![2];
-    return { anneau: enPlan(pts), ...(vides.length ? { vides } : {}), base: nano(dir[2] > 0 ? z : z - h), hauteur: nano(h) };
+    return { anneau: enPlan(pts), ...(vides.length ? { vides } : {}), repetes, base: nano(dir[2] > 0 ? z : z - h), hauteur: nano(h) };
   }
   /** Axe `Axis` (IfcPolyline de deux points) du produit, en plan, s'il existe. */
   axe(produit: Ent, placement: T3): [StudioPoint, StudioPoint] | null {
@@ -751,6 +763,13 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
     }
   }
 
+  // Contour en anomalie dans le fichier : signalé, jamais corrigé (FA-106).
+  const contoursDalles: NonNullable<StudioIfcRapport["contoursDalles"]> = [];
+  const controlerContour = (e: Ent, c: Corps) => {
+    const a = anomaliesContourDalle(c.anneau, c.repetes);
+    if (a) contoursDalles.push({ nom: texteDe(attr(e, 2)), ...a });
+  };
+
   // 3. Dalles : attestées par Studio → dalles ; tierces → prismes libres.
   for (const e of produits.filter((x) => x.type === "IFCSLAB" || x.type === "IFCSLABSTANDARDCASE")) {
     try {
@@ -759,10 +778,12 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       const c = L.corps(e, L.placement(attr(e, 5)), preuve.etat === "native");
       if (preuve.etat === "native") {
         dalles.push({ dalle: dalleStudio(c, preuve, declaree?.dz), niveau: niveau(e.n) });
+        controlerContour(e, c);
         consommes.add(e.n);
         continue;
       }
       prismes.push({ s: prisme(idPour(e, "prisme"), c), niveau: niveau(e.n) });
+      controlerContour(e, c);
       perte(nomIfc(e.type), "prisme-libre");
       consommes.add(e.n);
     } catch (err) {
@@ -771,6 +792,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       else throw err;
     }
   }
+  if (contoursDalles.length) rapport.contoursDalles = contoursDalles;
 
   // 4. Tout autre produit (hors structure spatiale) : conservé non natif.
   const SPATIAL = new Set(["IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY"]);
