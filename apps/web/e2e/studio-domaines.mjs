@@ -26,6 +26,7 @@
 import { chromium } from "playwright";
 import { randomUUID } from "node:crypto";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -228,7 +229,7 @@ try {
   await page.waitForURL(`${base}?domaine=dessin&planche=2d`);
   await page.waitForSelector('[data-studio-domaine-affiche="dessin"]');
   // L'adresse change avant le rendu de la planche : on attend l'état affiché (borné), puis on le contrôle.
-  await page.waitForFunction(() => document.querySelector("[data-studio-sous-titre]")?.textContent === "Dessin 2D · Repère local · Mètres", null, { timeout: 10_000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => document.querySelector("[data-studio-sous-titre]")?.textContent === "Dessin 2D · Repère local · Mètres", null, { timeout: 10_000 }), "sous-titre du domaine Dessin");
   check("I.4-03 : la bascule Maj+D est suivie par l'adresse une fois le domaine inscrit", (await page.getByRole("group", { name: "Planche de dessin 2D", exact: true }).count()) === 1
     && (await page.locator("[data-studio-sous-titre]").textContent()) === "Dessin 2D · Repère local · Mètres");
   await page.locator("[data-studio-basculer-commentaires]").click();
@@ -238,7 +239,7 @@ try {
   await page.locator("[data-studio-basculer-commentaires]").click();
   await page.waitForURL(`${base}?domaine=documentation`);
   await page.waitForSelector('[data-studio-domaine-affiche="documentation"]');
-  await page.waitForSelector("#studio-commentaires", { state: "detached", timeout: 10_000 }).catch(() => {});
+  await attendu(page.waitForSelector("#studio-commentaires", { state: "detached", timeout: 10_000 }), "panneau des commentaires fermé");
   check("M-2 : panneau refermé, l'adresse ne le dit plus ouvert", await attendreVrai(async () => (await page.locator("#studio-commentaires").count()) === 0));
   await page.goto(`${base}?commentaires=ouverts`);
   await pret();
@@ -288,6 +289,7 @@ try {
   check("I-6 : le lien du domaine porte l'adresse du domaine dans la même variante", hrefBim === `${chemin}?domaine=bim`, hrefBim);
   let onglet = null;
   for (let essai = 1; essai <= 2 && !onglet; essai++) {
+    // facultatif : un premier Ctrl + clic sans onglet est écrit au journal puis réessayé ; le contrôle I-6 exige l'onglet.
     const ailleurs = context.waitForEvent("page", { timeout: 15000 }).catch(() => null);
     await lienBim.click({ modifiers: ["Control"] });
     onglet = await ailleurs;
@@ -295,7 +297,7 @@ try {
   }
   check("I-6 : Ctrl + clic sur un domaine ouvre son adresse ailleurs, sans garde ni changement ici", !!onglet && dialogues.length === 0 && page.url() === `${base}?domaine=visualisation`
     && (await enAttente()) === "1", `${onglet?.url() ?? "aucun onglet"} ${page.url()}`);
-  if (onglet) { await onglet.waitForURL(/domaine=bim/).catch(() => {}); check("I-6 : l'onglet ouvert porte l'adresse du domaine", onglet.url() === `${base}?domaine=bim`, onglet.url()); await onglet.close(); }
+  if (onglet) { await attendu(onglet.waitForURL(/domaine=bim/), "adresse du domaine BIM dans l'onglet ouvert"); check("I-6 : l'onglet ouvert porte l'adresse du domaine", onglet.url() === `${base}?domaine=bim`, onglet.url()); await onglet.close(); }
   // Sauvegarde en attente (M-9) : l'envoi est retenu le temps de changer de domaine.
   let liberer;
   const retenue = new Promise((r) => { liberer = r; });
