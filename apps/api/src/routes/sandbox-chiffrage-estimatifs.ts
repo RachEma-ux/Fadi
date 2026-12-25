@@ -142,8 +142,17 @@ async function lecteursDuProjet(projetId: string, auteur: string) {
     UNION ALL
     SELECT NULL, 'support' WHERE EXISTS (SELECT 1 FROM project_support_grants g WHERE g.project_id = $1 AND g.revoked_at IS NULL AND g.expires_at > now())`, [projetId, auteur]);
   const rang = ["proprietaire", "editeur", "lecteur", "support"];
+  // Un nom fait de caractères invisibles se lirait comme une ligne vide.
+  for (const l of rows) if (l.nom !== null && !/[^\s\p{Cf}]/u.test(l.nom)) l.nom = null;
   return rows.sort((x, y) => rang.indexOf(x.role) - rang.indexOf(y.role) || (x.nom ?? "\uffff").localeCompare(y.nom ?? "\uffff", "fr"));
 }
+
+/**
+ * L'auteur d'un estimatif peut toujours le retirer, même devenu lecteur : c'est son classement et ses libellés qui sont
+ * lus. Projet réservé par une autre personne ou référence protégée : mêmes refus que pour qui peut modifier.
+ */
+const refusRetraitAuteur = (access: Awaited<ReturnType<typeof loadProjectAccess>>, acteur: string) =>
+  projectAccessRefusal(access?.role === "lecteur" ? { ...access, role: "editeur" } : access, acteur, "modify");
 
 export const sandboxChiffrageEstimatifsRouter = Router({ mergeParams: true });
 sandboxChiffrageEstimatifsRouter.use((_req, res, next) => { res.setHeader("Cache-Control", "private, no-store"); next(); });
@@ -212,15 +221,16 @@ sandboxChiffrageEstimatifsRouter.get("/", async (req, res) => {
   const access = await projectOr404(req, res, "read");
   if (!access) return;
   const a = req.user!.id;
-  const peutModifier = projectAccessRefusal(access, a, "modify") === null;
+  const auteurRetire = refusRetraitAuteur(access, a) === null;
+  const toutRetirer = access.role === "proprietaire" && auteurRetire;
   const { rows } = await pool.query<{
     id: string; partageLe: Date; calcule: { calcul: Omit<EstimationChiffrage, "postes"> };
     postes: EstimationChiffrage["postes"]; peutRetirer: boolean;
   }>(`
-    SELECT e.id::text, e.partage_le AS "partageLe", e.calcule, ($2 AND (e.auteur_id = $3 OR $4)) AS "peutRetirer",
+    SELECT e.id::text, e.partage_le AS "partageLe", e.calcule, (($2 AND e.auteur_id = $3) OR $4) AS "peutRetirer",
       (SELECT json_agg(a.poste ORDER BY a.ordre) FROM sandbox_chiffrage_affectations a WHERE a.estimatif_id = e.id) AS postes
     FROM sandbox_chiffrage_estimatifs e WHERE e.projet_id = $1 ORDER BY e.id DESC LIMIT 30`,
-  [access.id, peutModifier, a, access.role === "proprietaire"]);
+  [access.id, auteurRetire, a, toutRetirer]);
   res.json({ estimatifs: rows.map(({ calcule, postes, ...e }) => ({ ...e, ...calcule, calcul: { ...calcule.calcul, postes } })) });
 });
 
@@ -319,19 +329,21 @@ sandboxChiffrageEstimatifsRouter.post("/comparer", async (req, res) => {
 });
 
 sandboxChiffrageEstimatifsRouter.delete("/:id", async (req, res) => {
-  if (!(await projectOr404(req, res, "modify"))) return;
+  if (!(await projectOr404(req, res, "read"))) return;
   const id = revision.safeParse(req.params["id"]);
   if (!id.success) return manque(res);
   const p = identifiantProjet(req), auteur = req.user!.id;
   const r = await db.transaction(async tx => {
     await lockProject(tx, p);
     const access = await loadProjectAccess(p, auteur, tx);
-    const refus = projectAccessRefusal(access, auteur, "modify");
+    const refus = refusRetraitAuteur(access, auteur);
     if (refus) return { refus } as const;
     const del = await tx.execute(sql`
       DELETE FROM sandbox_chiffrage_estimatifs WHERE projet_id = ${p} AND id = ${id.data}::bigint
         AND (auteur_id = ${auteur} OR ${access?.role === "proprietaire"})`);
-    return { retire: del.rowCount === 1 } as const;
+    // Pas le sien : un lecteur est refusé comme avant, qu'il existe ou non.
+    if (del.rowCount !== 1) return { refus: projectAccessRefusal(access, auteur, "modify"), retire: false } as const;
+    return { retire: true } as const;
   });
   if ("refus" in r && r.refus) return void res.status(r.refus.status).json(r.refus.body);
   if (!r.retire) return manque(res);

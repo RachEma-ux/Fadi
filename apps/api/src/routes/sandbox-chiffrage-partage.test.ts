@@ -101,6 +101,32 @@ it("partage exactement l'aperçu confirmé : libellé saisi, libellé vide, jama
   expect((await t.auteur.get(`${t.e}/${id}/csv`)).status).toBe(404);
 });
 
+it("l'auteur devenu lecteur retire encore son estimatif, et rien d'autre ; parti, seul le propriétaire le peut", async () => {
+  const t = await preparer("pc8");
+  const { form } = await t.apercevoir();
+  const publier = async () => (await t.auteur.post(t.e).send(form)).body.estimation.id as string;
+  const premier = await publier(), second = await publier();
+  // Un nom fait d'un caractère invisible est celui d'un membre sans nom.
+  await pool.query("UPDATE users SET display_name = $2 WHERE email = $1", ["pc8-l@example.com", "\u200b"]);
+  expect((await t.auteur.post(t.e + "/apercu").send(t.brouillon)).body.lecteurs).toContainEqual({ nom: null, role: "lecteur" });
+  expect((await t.proprietaire.patch(`/projects/${t.projet}/members/${t.membreId}`).send({ role: "lecteur" })).status).toBe(200);
+  const retirables = async (qui: typeof t.auteur) => (await qui.get(t.e)).body.estimatifs.map((x: { id: string; peutRetirer: boolean }) => [x.id, x.peutRetirer]);
+  expect(await retirables(t.auteur)).toEqual([[second, true], [premier, true]]);
+  expect(await retirables(t.lecteur)).toEqual([[second, false], [premier, false]]);
+  expect((await t.auteur.post(t.e).send(form)).status).toBe(403);
+  expect((await t.lecteur.delete(`${t.e}/${premier}`)).status).toBe(403);
+  expect((await t.auteur.delete(`${t.e}/${premier}`)).status).toBe(204);
+  // Déjà retiré, ou d'un autre : le lecteur est refusé de la même façon.
+  expect((await t.auteur.delete(`${t.e}/${premier}`)).status).toBe(403);
+  // Parti du projet, il n'y voit plus rien ; son estimatif reste, le propriétaire peut le retirer.
+  expect((await t.proprietaire.delete(`/projects/${t.projet}/members/${t.membreId}`)).status).toBeLessThan(300);
+  expect((await t.auteur.delete(`${t.e}/${second}`)).status).toBe(404);
+  expect((await t.lecteur.delete(`${t.e}/${second}`)).status).toBe(403);
+  expect(await retirables(t.proprietaire)).toEqual([[second, true]]);
+  expect((await t.proprietaire.delete(`${t.e}/${second}`)).status).toBe(204);
+  expect(await total()).toBe(0);
+});
+
 it("ne publie rien si la Planche, le droit ou l'accès changent pendant la mesure", async () => {
   const t = await preparer("pc2");
   const { form } = await t.apercevoir();
