@@ -67,6 +67,7 @@ const MOTIFS_CALCUL: Record<403 | 404 | 409 | 422, MotifCritere> = {
 type Mesure = Omit<Extract<PreuveCritereComparaison, { etat: "qualifiee" }>, "critereId" | "definition">;
 interface LigneMesure { id: string; version_id: string; empreinte: string; resultat: ResultatEtude; emprise: string | null }
 
+/** Mesure enregistrée au contour courant de la zone d'étude : un renommage ne la retire pas, le recalcul la confirme. */
 async function lireMesure(
   ex: Executeur, utilisateur: string, etudeId: string, perimetre: Zone | null, variante: Zone, definition: RevisionEtude,
   admises: ReadonlySet<string>,
@@ -77,7 +78,9 @@ async function lireMesure(
   const [ligne] = await requete<LigneMesure>(`
     SELECT r.id, r.version_id, r.empreinte, r.resultat, encode(sha256(ST_AsBinary(v.emprise_couverte, 'NDR')), 'hex') AS emprise
       FROM studio05_resultats r JOIN studio05_etudes e ON e.id = r.etude_id JOIN geodata_versions v ON v.id = r.version_id
-     WHERE r.etude_id = $1 AND e.utilisateur_id = $2 AND r.methode = $3 AND r.zone_id = $4 AND r.zone_revision = $5
+      JOIN geodata_zones z ON z.id = r.zone_id
+     WHERE r.etude_id = $1 AND e.utilisateur_id = $2 AND r.methode = $3 AND r.zone_id = $4
+       AND z.revision = $5 AND r.zone_revision BETWEEN coalesce(z.revision_contour, z.revision) AND z.revision
        AND r.variante_id = $6 AND r.variante_revision = $7 AND r.couche_id = $8 AND r.empreinte = $9
      ORDER BY r.revision DESC, r.enregistre_le DESC, r.id LIMIT 1`,
   [etudeId, utilisateur, METHODE, perimetre.id, perimetre.revision, variante.id, variante.revision, cible.id, cible.empreinte], ex);
@@ -178,7 +181,8 @@ export function autoriteVariantesStudio05(admises: ReadonlySet<string> = METHODE
     capturer: (ex, utilisateur, contexte, intention) => capturer(ex, utilisateur, contexte, intention, admises),
 
     /**
-     * Relit le résultat cité et les droits courants de sa couche. L'état présent des zones ne compte pas : une
+     * Relit le résultat cité, mesuré à la révision scellée de la zone d'étude ou, au même contour, à une révision
+     * antérieure (contrôlé à la capture), et les droits courants de sa couche. L'état présent des zones ne compte pas : une
      * comparaison scellée reste lisible à la révision qu'elle désigne.
      */
     async autoriser(ex, utilisateur, preuve, usages) {
@@ -196,7 +200,7 @@ export function autoriteVariantesStudio05(admises: ReadonlySet<string> = METHODE
         if (!cible || !source) return false;
         const [ligne] = await requete<{ resultat: ResultatEtude }>(`
           SELECT r.resultat FROM studio05_resultats r JOIN studio05_etudes e ON e.id = r.etude_id
-           WHERE r.id::text = $1 AND e.utilisateur_id = $2 AND r.methode = $3 AND r.zone_id = $4 AND r.zone_revision::text = $5
+           WHERE r.id::text = $1 AND e.utilisateur_id = $2 AND r.methode = $3 AND r.zone_id = $4 AND r.zone_revision <= $5::integer
              AND r.variante_id = $6 AND r.variante_revision::text = $7 AND r.couche_id = $8 AND r.version_id = $9 AND r.empreinte = $10`,
         [mesure.preuve.resultat.id, utilisateur, METHODE, mesure.perimetre.id, mesure.perimetre.revision,
           preuve.scenario.id, preuve.scenario.revision, cible.id, source.id, source.revision], ex);

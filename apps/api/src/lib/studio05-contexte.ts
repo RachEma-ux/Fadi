@@ -88,9 +88,9 @@ export async function resoudreContexteStudio05(
 
     for (const { role, zone: reference } of selection.zones) {
       const zone = parId.get(reference.id);
-      // Relire et exporter : la révision enregistrée vaut tant que le contour n'a pas changé (migration 0136, un renommage
-      // ne compte pas). Enregistrer demande toujours la révision courante.
-      if (!zone || (usage === "stockage" ? String(zone.revision) !== reference.revision : !memeContour(zone, Number(reference.revision)))) return null;
+      // La révision citée vaut tant que le contour n'a pas changé (migration 0136, un renommage ne compte pas), aussi pour
+      // enregistrer : la version enregistrée porte alors la révision courante de la zone.
+      if (!zone || !memeContour(zone, Number(reference.revision))) return null;
 
       const geometrie = { id: zone.id, revision: String(zone.revision) };
       const aire = zone.aire_m2;

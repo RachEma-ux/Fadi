@@ -124,10 +124,12 @@ describe("Studio 05 — zone d'étude estimée tirée du contour du site", () =>
     // Révision antérieure au contour, ou postérieure à la zone : refusée.
     expect(await resoudreContexteStudio05(ex(), "u1", citee("1"), "export")).toBeNull();
     expect(await zoneEtudePubliee(ex(), "u1", citee("5"), true)).toBeNull();
-    // Relue au même contour, comme à l'export ; enregistrer demande la révision courante.
+    // Relue et enregistrée au même contour, comme à l'export ; la version enregistrée porte la révision courante.
     expect(await resoudreContexteStudio05(ex(), "u1", citee("2"), "consultation")).not.toBeNull();
     expect(await resoudreContexteStudio05(ex(), "u1", citee("1"), "consultation")).toBeNull();
-    expect(await resoudreContexteStudio05(ex(), "u1", citee("2"), "stockage")).toBeNull();
+    const enregistre = await resoudreContexteStudio05(ex(), "u1", citee("2"), "stockage");
+    expect(selectionDuContexteStudio05(enregistre!)).toEqual(citee("4"));
+    for (const refusee of ["1", "5"]) expect(await resoudreContexteStudio05(ex(), "u1", citee(refusee), "stockage")).toBeNull();
     for (const role of ["contexte", "comparaison"] as const)
       expect(await resoudreContexteStudio05(ex(), "u1", selection([{ role, zone: { id: "z1", revision: "4" } }]), "export")).toBeNull();
     // Sans zone d'étude : rien ; surface illisible : non évaluée.

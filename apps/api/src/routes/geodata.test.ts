@@ -351,6 +351,23 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(sceau.evaluation.variantes.map(x => Math.round((x.criteres[0] as { valeur: number }).valeur))).toEqual([25, 75]);
     expect(sceau.evaluation.profils[0]!.classement.map(c => c.scenarios[0]!.id)).toEqual([variantes[1]!.id, variantes[0]!.id]);
 
+    // Zone d'étude renommée : les mesures faites avant le renommage valent toujours. Contour changé : plus aucune.
+    const surRevision = (revision: number) => transaction(ex => scellerComparaisonStudio05(ex, auteur.id, {
+      etudeId: id, revision: 3, sources: [],
+      configuration: { ...version.configuration, contexteSite: { ...version.configuration.contexteSite,
+        perimetres: version.configuration.contexteSite.perimetres.map((p: { geometrie: { id: string } }) =>
+          p.geometrie.id === perimetre.id ? { ...p, geometrie: { id: perimetre.id, revision: String(revision) } } : p) } },
+    }, intention, admise));
+    const { body: renommee } = await auteur.client.put(API + "/zones/" + perimetre.id)
+      .send({ revisionAttendue: perimetre.revision, nom: "Zone d'étude renommée" }).expect(200);
+    const apresNom = await surRevision(renommee.revision);
+    expect(apresNom.evaluation.variantes.map(x => Math.round((x.criteres[0] as { valeur: number }).valeur))).toEqual([25, 75]);
+    expect(await transaction(ex => relireComparaisonStudio05(ex, auteur.id, apresNom, "consultation", admise))).toEqual(apresNom);
+    const { body: redessinee } = await auteur.client.put(API + "/zones/" + perimetre.id)
+      .send({ revisionAttendue: renommee.revision, geometrie: await projectionRatio("POLYGON((0 0,20 0,20 10.5,0 10.5,0 0))") }).expect(200);
+    expect((await surRevision(redessinee.revision)).evaluation.variantes
+      .map(x => x.criteres[0] && "motif" in x.criteres[0] && x.criteres[0].motif)).toEqual(["resultat_introuvable", "resultat_introuvable"]);
+
     // La zone révisée ne se compare plus ; la comparaison déjà scellée reste lisible, jamais par un autre compte.
     await auteur.client.put(API + "/zones/" + variantes[0]!.id).send({ revisionAttendue: variantes[0]!.revision, nom: "Renommée" }).expect(200);
     await auteur.client.post(API + "/zones/" + variantes[1]!.id + "/archiver").send({});

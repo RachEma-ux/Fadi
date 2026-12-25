@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { choixDeVariante, SiteContextSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
+import { choixDeVariante, selectionDuContexteStudio05, SiteContextSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
 import { assemblerLectureSite, constituerReferenceSite } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
@@ -620,6 +620,27 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
       // Zone d'étude révisée : règle antérieure, tout le contexte est indisponible, comparaison comprise.
       await reviser(etude, { nom: "Zone d'étude renommée" });
       expect(await apercu(id)).toEqual({ etat: "indisponible" });
+    });
+
+    it("enregistre une étude dont la zone a seulement changé de nom, et la refuse quand son contour a changé", async () => {
+      const { client, poser, reviser, demande } = await preparer("asp-contours-nom");
+      const [etude, variante] = [await poser("Zone d'étude", carre(1, 2, 0.01)), await poser("Variante", carre(1.001, 2.001, 0.003))];
+      const corps = demande(etude, [variante]);
+      const { id } = (await client.post(etudes).send(corps)).body;
+      const { configuration: contenu, selectionContexte, comparaison } = corps;
+      const enregistrer = (expectedRevision: number) => client.put(`${etudes}/${id}`).send({
+        requestId: randomUUID(), expectedRevision, configuration: contenu, selectionContexte, comparaison,
+      });
+
+      const renommee = await reviser(etude, { nom: "Zone d'étude renommée" });
+      expect((await enregistrer(1)).status).toBe(200);
+      const lue = await client.get(`${etudes}/${id}/versions/2`);
+      expect(lue.status).toBe(200);
+      expect(selectionDuContexteStudio05(lue.body.configuration.contexteSite).zones)
+        .toEqual([{ role: "zone-etude", zone: { id: etude.id, revision: String(renommee.revision) } }]);
+
+      await reviser(renommee, { geometrie: carre(1, 2, 0.02) });
+      expect((await enregistrer(2)).status).toBe(422);
     });
 
     it("dessine la même zone citée à deux révisions avec le tracé de chacune", async () => {
