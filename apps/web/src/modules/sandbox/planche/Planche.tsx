@@ -898,6 +898,7 @@ import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, su
 import { avecCourante, avecInfo, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
+import { gesteTient } from "./geste-conserve";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
@@ -12460,7 +12461,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (histRef.current.present !== h0.present) originesPas.current.set(histRef.current.present, [...(discrete ? (originesPas.current.get(h0.present) ?? []) : []), { extension: id, nom }]);
       causeChangementRef.current = null;
       applicationsExtensions.current.set(id, (applicationsExtensions.current.get(id) ?? 0) + 1);
-      etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
+      // Le geste de l'utilisateur continue si l'extension n'a pas touché à ce qu'il désigne ; l'outil de l'extension, lui, repart.
+      const debut = machineParId(outilRef.current)?.initial() ?? null, avantGeste = h0.present.modele, apresGeste = histRef.current.present.modele;
+      if (outilRef.current.startsWith(cleCommandeExtension(id, ""))) etatMachineRef.current = debut;
+      else if (gesteTient(etatMachineRef.current, avantGeste, apresGeste)) {
+        if (discrete) etatMachineRef.current = suivreDerniere(etatMachineRef.current, avantGeste, apresGeste);
+      } else {
+        etatMachineRef.current = debut;
+        setMessage(t("planche.extensions.geste-interrompu"));
+      }
       rafraichir();
       return true;
     },
