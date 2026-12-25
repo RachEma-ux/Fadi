@@ -527,6 +527,18 @@ export const scenariosGabarits: Scenario[] = [
       assert.match(plansTopo[1]!, /^%PDF-1\.4/);
       assert.ok(plansTopo[1]!.includes("Teinte d'altitude non incluse") && !plansTopo[1]!.includes("Elevation tint"));
       assert.match(plansTopo[2]!, /\nTERRAIN_(COURBES|MAITRESSES)\n/);
+      // Un calque seul de la même feuille part sans le terrain : autorisé, sans courbe ni crédit du terrain.
+      const seul = await appel(`${ref}/2/exports`, { format: "svg", calque: j.coucheId });
+      assert.equal(seul.etat, "autorise", JSON.stringify(seul));
+      const feuilleSeule = await (await fetch(`http://127.0.0.1:${j.port}${String(seul.fichier).replace("/geodata/api", "")}`)).text();
+      assert.ok(feuilleSeule.includes(`data-couche="${j.coucheId}"`) && !feuilleSeule.includes("terrain-"));
+      // Terrain dense hors du cadre : une courbe de plus de 400 000 points n'en montre que deux ici, l'export reste autorisé.
+      await db.query(`INSERT INTO geodata_terrain_courbes (terrain_version_id, equidistance, altitude, maitresse, geom)
+        SELECT $1, $2, 9999, false, ST_Collect(ST_BoundingDiagonal(geom),
+          ST_MakeLine(ARRAY(SELECT ST_SetSRID(ST_MakePoint(ST_X(ST_Centroid(geom)) + 1 + n * 1e-6, ST_Y(ST_Centroid(geom)) + 1), 4326) FROM generate_series(1, 400001) AS n)))
+        FROM geodata_zones WHERE id = $3`, [terrain, t.equidistance, zoneT]);
+      const dense = await appel(`${ref}/2/exports`, { format: "dxf" });
+      assert.equal(dense.etat, "autorise", JSON.stringify(dense.refus));
       const double = await appel("", demande);
       assert.equal(double.status, 200);
       // COG altéré d'un octet : empreinte refusée à la lecture et à la publication, terrain retiré de la liste.
