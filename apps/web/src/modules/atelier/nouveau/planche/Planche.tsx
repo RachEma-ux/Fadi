@@ -458,19 +458,6 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
 
   /** Outil, état, dessin et sélection au dernier appui : ce qu'un geste abandonné retrouve. */
   const avantAppuiRef = useRef<{ readonly outil: string; readonly etat: unknown; readonly modele: Modele; readonly selection: readonly string[] } | null>(null);
-  /**
-   * Geste abandonné (pointeur retiré, second doigt) : l'outil reprend l'état d'avant l'appui, rien n'est créé ni effacé, et
-   * le clic suivant n'est pas ignoré. `false` si l'outil, le dessin ou la sélection ont changé entre-temps.
-   */
-  const reprendreAvantAppui = useCallback((): boolean => {
-    const a = avantAppuiRef.current;
-    avantAppuiRef.current = null;
-    if (!a || a.outil !== outilRef.current || a.modele !== histRef.current.present.modele) return false;
-    etatMachineRef.current = a.etat;
-    if (a.selection !== selectionRef.current) setSelection(a.selection);
-    rafraichir();
-    return true;
-  }, [rafraichir, setSelection]);
   /** Envoie un événement à la machine de l'outil actif ; renvoie `true` si l'état, le modèle ou la sélection a changé. */
   const envoyer = useCallback(
     (ev: EvenementOutil): boolean => {
@@ -529,6 +516,20 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
     },
     [contexte, poserHistorique, poserDans, rafraichir, readOnly, setSelection, setMateriau, setBalise],
   );
+  /**
+   * Geste abandonné (pointeur retiré, second doigt) : l'outil reprend l'état d'avant l'appui, rien n'est créé ni effacé, et
+   * le clic suivant n'est pas ignoré. Si le dessin a changé pendant l'appui (envoi d'un autre participant), cet état ne
+   * vaut plus : l'outil reçoit Échap, jamais la fin du geste.
+   */
+  const abandonnerGeste = useCallback((): void => {
+    const a = avantAppuiRef.current;
+    avantAppuiRef.current = null;
+    if (!a || a.outil !== outilRef.current) return;
+    if (a.modele !== histRef.current.present.modele) return void envoyer({ genre: "echap" });
+    etatMachineRef.current = a.etat;
+    if (a.selection !== selectionRef.current) setSelection(a.selection);
+    rafraichir();
+  }, [envoyer, rafraichir, setSelection]);
 
   /**
    * Lot Planche 8 : choix d'une option de l'outil actif (bouton de la barre d'options, au doigt comme à la souris) — le
@@ -1527,9 +1528,7 @@ export function Planche({ projectId, readOnly, etat, plancheId = null, onCommand
           if (ev.genre === "appui") avantAppuiRef.current = { outil: outilRef.current, etat: etatMachineRef.current, modele: histRef.current.present.modele, selection: selectionRef.current };
           envoyer(ev);
         },
-        abandon: (ev) => {
-          if (!reprendreAvantAppui()) envoyer(ev);
-        },
+        abandon: abandonnerGeste,
         outilCamera: () => (estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
         navigation: () => navigationRef.current,
         tactile: () => setTactile(true),
