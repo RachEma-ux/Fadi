@@ -10,6 +10,7 @@ import { api, ApiError } from "../../../../lib/api";
 import { aire, chaineFermee, CLASSES_RESEAU, etendueEspace, niveauxTraverses, niveauxOrdonnes, cleTremie, bibliotheques, reconnaitreForme, pointsSpline, proposerPlancher, MOTIFS_HACHURE, MOTIF_HACHURE_DEFAUT, CLASSES, contourFerme, longueurSaisie, nombreSaisi, objetsSemblables, raisonVerrou, commandesNumerotationPieces, syntheseZone, compositionMur, FONCTIONS_COUCHE, type Commande, type CoucheParoi, type OuvrantPorte, type FonctionCouche, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { EditeurProfilVertical } from "./ProfilVertical";
+import { ReparerReferences } from "./ReparerReferences";
 import { ContrainteVerticale, PosesObjet } from "./Poses";
 import { OUTILS_PAR_ID } from "../outils";
 import { ChoixPhase, ChoixVerrou, Classification, Contraintes, CreerBloc, FicheOccurrenceBloc } from "./Complements";
@@ -139,8 +140,8 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
   const calque = o.calqueId ? etat.calques[o.calqueId] : null;
   const verrouille = !!calque?.verrouille;
   const params = o.params as unknown as Record<string, unknown>;
-  const problemes = Object.values(etat.problemes).filter((p) => p.objetId === o.id);
-  const references = Object.values(etat.references).filter((r) => r.proprietaireId === o.id && r.etat === "a-reparer");
+  // Les extrémités de cote à réparer ont leur propre encadré (O72), en langage clair.
+  const problemes = Object.values(etat.problemes).filter((p) => p.objetId === o.id && !(o.classe === "cotation" && p.type === "reference-a-reparer"));
   const modifier = (cle: string, valeur: unknown) => onCommandes([{ type: "objet.modifier", params: { id: o.id, params: { [cle]: valeur } } }], `${description.libelle} : ${LIBELLES[cle] ?? cle}`);
   // Verrou de l'objet ou de son groupe (D-052) : champs figés, le verrou lui-même reste modifiable.
   const verrouObjet = raisonVerrou(etat, o);
@@ -162,6 +163,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
       </header>
       {verrouille && <p className="inspecteur-alerte" role="note">Calque « {calque!.nom} » verrouillé : déverrouillez-le dans le navigateur pour modifier cet objet.</p>}
       {verrouObjet && <p className="inspecteur-alerte" role="note" data-verrou-objet>{verrouObjet === "objet verrouillé" ? "Objet verrouillé" : `Objet ${verrouObjet}`} : déverrouillez-le pour le modifier, le déplacer ou le supprimer.</p>}
+      <ReparerReferences key={`ref-${o.id}`} o={o} etat={etat} desactive={desactive} onCommandes={onCommandes} onRelireModele={onRelireModele} />
       {fiche && ((CLASSES_RESEAU as readonly string[]).includes(o.classe) ? <FicheReseau o={o} etat={etat} readOnly={desactive} onCommandes={onCommandes}>{fiche}</FicheReseau> : fiche)}
       <dl className="inspecteur-champs">
         <div className="champ">
@@ -280,22 +282,6 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
             ))}
           </dl>
         </details>
-      )}
-      {references.length > 0 && (
-        <div className="inspecteur-references">
-          <h4>Références à réparer</h4>
-          {references.map((r) => (
-            <div key={r.id} className="reference-a-reparer">
-              <span>{r.caracteristique ?? "?"} → objet disparu</span>
-              {r.propositions.map((pr) => (
-                <button key={`${pr.objetId}-${pr.caracteristique}`} type="button" disabled={readOnly} onClick={() => onCommandes([{ type: "reference.reparer", params: { referenceId: r.id, objetId: pr.objetId, caracteristique: pr.caracteristique } }], "Réparer la référence")}>
-                  Rattacher à {pr.objetId} ({pr.caracteristique})
-                </button>
-              ))}
-              <button type="button" disabled={readOnly} onClick={() => onCommandes([{ type: "reference.reparer", params: { referenceId: r.id, detacher: true } }], "Détacher la référence")}>Laisser libre</button>
-            </div>
-          ))}
-        </div>
       )}
       {problemes.length > 0 && (
         <ul className="inspecteur-problemes">

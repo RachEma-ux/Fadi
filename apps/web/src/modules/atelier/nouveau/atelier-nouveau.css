@@ -532,7 +532,6 @@
   font-size: 0.85em;
 }
 .inspecteur-proprietes,
-.inspecteur-references,
 .inspecteur-problemes,
 .inspecteur-compte {
   margin: 0.4rem 0.7rem;
@@ -546,12 +545,6 @@
 }
 .statut-a-verifier {
   color: #a3631f;
-}
-.reference-a-reparer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-bottom: 0.4rem;
 }
 .inspecteur-problemes {
   padding-left: 1.1rem;

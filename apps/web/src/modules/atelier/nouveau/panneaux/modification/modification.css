@@ -71,3 +71,15 @@
 .graphes .graphe-supprimer { border-color: #a33a2b; color: #a33a2b; }
 .graphe-confirmer { margin: 8px 0; padding: 9px 10px; border: 1px solid var(--atelier-ligne); border-radius: 5px; background: #fff; }
 .graphe-confirmer p { margin: 0 0 4px; }
+/* Références à réparer (O72) : propositions à choisir, choix marqué dans le plan. */
+.modif-alerte.est-reference { background: #fff; }
+.modifier-objet .modif-sous-titre { margin: 8px 0 4px; font-weight: 600; }
+.est-reference .modif-alerte { margin: 8px 0; }
+.modif-proposition { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-top: 6px; padding: 5px 8px; border: 1px solid var(--atelier-ligne); border-radius: 5px; cursor: pointer; }
+.modif-proposition.est-choisie { box-shadow: inset 0 0 0 1px var(--atelier-accent); border-color: var(--atelier-accent); background: #fbf2e1; }
+.modif-proposition input { flex: none; width: 20px; height: 20px; accent-color: var(--atelier-encre); }
+.modif-proposition > svg { flex: none; }
+.modif-proposition > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.modif-proposition small { display: block; }
+.modifier-objet .modif-effet { margin-top: 8px; color: #7a5a1c; }
+.plan-marque { fill: none; stroke: var(--atelier-accent); stroke-width: 2.5; }
