@@ -229,6 +229,8 @@ async function run(lang, mobile) {
         test(await L(donnee).getAttribute("data-gd-fiche-donnee") === "B01.01", "Respect de la sous-famille active du second domaine");
         await qualite("absente", lang === "en" ? "Not evaluated: no published version to view in this territory."
             : "Non évalué : aucune version publiée à consulter sur ce territoire.", null);
+        const comptes = await L("[data-gd-dispo-comptes]").innerText();
+        test(comptes.startsWith(lang === "en" ? "1 Reference ·" : "1 Référence ·"), "Compte d'une seule référence au singulier", comptes);
         await clavier(donnee + " nav button");
         await visible(ficheA);
         await retirer();
