@@ -73,7 +73,17 @@ territoiresRouter.get("/territoires/point", async (req, res) => {
 const emprise = "json_build_array(ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e))";
 
 /** Nom comparé sans accent, casse, tiret ni apostrophe : « Sidi-Kacem », « sidi kacem ». */
-const COMPARE = (x: string) => `btrim(regexp_replace(regexp_replace(lower(normalize(${x}, NFD)), '[\\u0300-\\u036f]', '', 'g'), '[[:punct:][:space:]’]+', ' ', 'g'))`;
+export const COMPARE = (x: string) => `btrim(regexp_replace(regexp_replace(lower(normalize(${x}, NFD)), '[\\u0300-\\u036f]', '', 'g'), '[[:punct:][:space:]’]+', ' ', 'g'))`;
+/** Champs où chercher le nom d'un lieu, dans l'ordre où ils sont préférés à l'affichage. */
+const NOMS_LIEU = ["nom", ...["name:fr", "name", "name:en", "name:ar", "nom_osm"].map((k) => `(proprietes ->> '${k}')`)];
+/**
+ * Expression de la colonne calculée `geodata_objets.noms_compares` (migration 0198) : les noms d'un lieu dans l'ordre de
+ * `NOMS_LIEU`, comparés, chacun sur sa ligne et précédé d'une espace. Un essai vérifie que la migration écrit la même.
+ */
+export const NOMS_COMPARES = NOMS_LIEU.map((n) => `E'\\n ' || coalesce(${COMPARE(n)}, '')`).join(" || ");
+/** Premier nom qui convient, lu dans `noms_compares` sans le découper : 0 il est la saisie, 1 il commence par elle, 2 un de ses mots. */
+const ACCORD = `CASE WHEN substr(o.noms_compares, strpos(o.noms_compares, ' ' || $1) - 1, 1) <> E'\\n' THEN 2
+  WHEN substr(o.noms_compares || E'\\n', strpos(o.noms_compares, ' ' || $1) + 1 + length($1), 1) = E'\\n' THEN 0 ELSE 1 END`;
 const TROUVES = 12;
 type LigneUnite = { pays: string; nomPays: string; code: string; nom: string; rang: number; niveau: string | null; emprise: [number, number, number, number] };
 const cleUnite = (u: { pays: string; code: string }) => `${u.pays} ${u.code}`;
@@ -123,19 +133,28 @@ async function chercherParNom(cherche: string, db: Executeur): Promise<Recherche
   // Le lien vers l'unité est celui que la donnée déclare (`code_hcp`), sinon l'unité la plus fine qui contient le lieu.
   const lieux = await requete<{ nom: string; autreNom: string | null; source: string; couche: string; attribution: string; lon: number; lat: number; u: LigneUnite | null }>(
     `SELECT l.nom, l."autreNom", l.source, l.couche, l.attribution, ST_X(l.p) AS lon, ST_Y(l.p) AS lat, u.u
-       FROM (SELECT o.nom, m.n, ${autreNom}, s.cle AS source, c.titre AS couche, v.attribution, o.proprietes ->> 'code_hcp' AS declare, ST_PointOnSurface(o.geom) AS p
-               FROM geodata_objets o JOIN geodata_couches c ON c.id = o.couche_id JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
-               JOIN ${nomTrouve(["o.nom", ...["name:fr", "name", "name:en", "name:ar", "nom_osm"].map((k) => `o.proprietes ->> '${k}'`)].join(", "))} ON true
-              WHERE v.espace_id IS NULL AND ${VERSION_CONSULTABLE("v", "NULL")} AND ${DERNIERE_VERSION("v", "NULL")} AND btrim(o.nom) <> '' AND o.geom IS NOT NULL
-                AND NOT EXISTS (SELECT 1 FROM geodata_territoires t WHERE t.version_id = v.id)
-                AND NOT EXISTS (SELECT 1 FROM ${T} t WHERE t.code = o.code AND ST_Intersects(t.geom, o.geom))
-              ORDER BY ${ordre}, length(o.nom), o.nom, couche, o.id LIMIT ${TROUVES * 5}) l
+       FROM (SELECT o.nom, r.accord, CASE WHEN x.place > 1 THEN (ARRAY[${NOMS_LIEU.map((n) => n.replace("proprietes", "o.proprietes").replace(/^nom$/, "o.nom")).join(", ")}])[x.place] END AS "autreNom",
+                    r.source, r.couche, r.attribution, o.proprietes ->> 'code_hcp' AS declare, ST_PointOnSurface(o.geom) AS p
+               FROM (WITH servies AS MATERIALIZED (
+                       SELECT c.id, c.titre AS couche, s.cle AS source, v.attribution
+                         FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
+                        WHERE v.espace_id IS NULL AND ${VERSION_CONSULTABLE("v", "NULL")} AND ${DERNIERE_VERSION("v", "NULL")}
+                          AND NOT EXISTS (SELECT 1 FROM geodata_territoires t WHERE t.version_id = v.id))
+                     SELECT x.id, x.accord, x.couche, x.source, x.attribution
+                       FROM (SELECT o.id, o.nom, ${ACCORD} AS accord, c.couche, c.source, c.attribution
+                               FROM geodata_objets o JOIN servies c ON c.id = o.couche_id
+                              WHERE o.noms_compares LIKE '% ' || $1 || '%' AND btrim(o.nom) <> '' AND o.geom IS NOT NULL
+                                AND NOT (o.code IN (SELECT t.code FROM ${T} t) AND EXISTS (SELECT 1 FROM ${T} t WHERE t.code = o.code AND ST_Intersects(t.geom, o.geom)))
+                             OFFSET 0) x -- filtrés d'abord, puis les premiers gardés : sans cette barrière, tous sont triés
+                      ORDER BY x.accord, length(x.nom), x.nom, x.couche, x.id LIMIT ${TROUVES * 5}) r
+               JOIN geodata_objets o ON o.id = r.id
+               CROSS JOIN LATERAL (SELECT cardinality(string_to_array(left(o.noms_compares, strpos(o.noms_compares, ' ' || $1)), E'\\n')) - 1 AS place) x) l
        LEFT JOIN LATERAL (
          SELECT json_build_object('pays', t.pays, 'nomPays', p.nom, 'code', t.code, 'nom', t.nom, 'rang', t.rang, 'niveau', ${NIVEAU},
                   'emprise', json_build_array(ST_XMin(t.geom), ST_YMin(t.geom), ST_XMax(t.geom), ST_YMax(t.geom))) AS u
            FROM ${T} t JOIN geodata_pays p ON p.code = t.pays WHERE ST_Intersects(t.geom, l.p)
           ORDER BY (t.code IS NOT DISTINCT FROM l.declare) DESC, t.rang DESC, t.pays, t.code LIMIT 1) u ON true
-      ORDER BY ${ordre}, length(l.nom), l.nom, l.couche, lon, lat`, [cherche], db);
+      ORDER BY l.accord, length(l.nom), l.nom, l.couche, lon, lat`, [cherche], db);
   // Un canal ou une route tient en plusieurs objets du même nom : une ligne par nom, couche et unité.
   const vus = new Set<string>();
   const distincts = lieux.filter((l) => {
@@ -151,7 +170,7 @@ async function chercherParNom(cherche: string, db: Executeur): Promise<Recherche
   };
 }
 
-/** Lecture sans index : au-delà de 5 s par requête, la recherche s'arrête et le dit. */
+/** Au-delà de 5 s par requête, la recherche s'arrête et le dit. */
 territoiresRouter.get("/territoires/recherche", async (req, res) => {
   const q = typeof req.query["q"] === "string" ? req.query["q"].trim().slice(0, 120) : "";
   if (q.length < 2) return erreur(res, 400, "invalid_input", "Saisissez au moins deux caractères.", { champs: ["q"] });
@@ -159,7 +178,8 @@ territoiresRouter.get("/territoires/recherche", async (req, res) => {
   const cherche = saisie?.q ?? "";
   if (!cherche) return void res.json({ unites: [], lieux: [], suite: false } satisfies RechercheTerritoriale);
   const resultat = await transaction(async (db) => {
-    await db.query("SET LOCAL statement_timeout = '5s'");
+    // Compiler ces requêtes (JIT) coûte plus d'une seconde et n'en fait gagner aucune.
+    await db.query("SET LOCAL statement_timeout = '5s'; SET LOCAL jit = off");
     return chercherParNom(cherche, db);
   }, "lecture-coherente").catch((e: unknown) => {
     if (e && typeof e === "object" && "code" in e && e.code === "57014") return null;
