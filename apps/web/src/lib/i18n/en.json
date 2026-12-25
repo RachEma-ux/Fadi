@@ -23396,5 +23396,11 @@
 "Longueur nulle": "Zero length",
 "Sommet absent ou incohérent": "Missing or inconsistent vertex",
 "Objet qui n’est pas un segment": "Object that is not a segment",
-"Coordonnées ou identifiant invalides": "Invalid coordinates or identifier"
+"Coordonnées ou identifiant invalides": "Invalid coordinates or identifier",
+"Étude dupliquée avec ses critères. Ses mesures sont à refaire dans Comparer.": "Study duplicated with its criteria. Its measurements must be redone in Compare.",
+"Publication illisible": "Unreadable publication",
+"Publications illisibles : {0}": "Unreadable publications: {0}",
+"Un diagramme publié pour cette zone ne peut plus être lu.": "One diagram published for this area can no longer be read.",
+"{0} diagrammes publiés pour cette zone ne peuvent plus être lus.": "{0} diagrams published for this area can no longer be read.",
+"Ouvrez GeoData et publiez une nouvelle révision.": "Open GeoData and publish a new revision."
 }

@@ -369,6 +369,8 @@ export function PersistanceEtude({
       setSelection(version.id);
       setRevisionHistorique("");
       setGenerationListe(generation => generation + 1);
+      // Les mesures appartiennent à l'étude qui les a faites : une copie garde ses critères et se mesure de nouveau.
+      if (copie && (criteres?.intention ?? (lue?.etat === "scellee" ? lue.sceau.intention : null))?.criteres.length) setMessage(M.copieAMesurer);
     }, erreur => {
       if (erreur instanceof ApiError && erreur.status === 409) {
         demande.current = null;
@@ -426,7 +428,8 @@ export function PersistanceEtude({
         <summary>
           <Icon name="chevron-right" size={16} />
           <span className="as-section-titre">{M.etudes}</span>
-          <span className="as-section-ligne as-section-ligne-entiere">{statut}</span>
+          {/* La suite d'une duplication se lit près d'« Enregistrer » ; le résumé garde l'état du brouillon. */}
+          <span className="as-section-ligne as-section-ligne-entiere">{message === M.copieAMesurer ? statutBrouillon : statut}</span>
         </summary>
         <fieldset disabled={occupe}>
           <label>
