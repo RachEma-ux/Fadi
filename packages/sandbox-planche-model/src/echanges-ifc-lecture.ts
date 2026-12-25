@@ -16,7 +16,7 @@ import { triangulerFace } from "./maillage.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, trianglesFaceIfc, VIDE_DEJA_PERCE, volumeSigne, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 import { ErreurImport } from "./echanges-import.js";
-import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
+import { JEU_CREDITS_RELIEF, origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 
 // ————————————————————————————————————————————————————————————— Lecture STEP (ISO 10303-21)
 
@@ -151,6 +151,8 @@ export interface ObjetIfc {
   readonly etage: string | null;
   /** Classe et contenants lus dans le fichier. */
   readonly origine: OrigineIfc;
+  /** Crédits du relief que montre l'objet, écrits par Fadi. */
+  readonly credits?: readonly string[];
   /** Triangles posés (placements composés), en mètres. */
   readonly triangles: readonly (readonly [Vec3, Vec3, Vec3])[];
   /** Jeux de propriétés et de quantités, valeurs telles qu'écrites. */
@@ -800,6 +802,7 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
     if (nonFaites) for (const [motif, nombre] of lu.refus) decoupesNonFaites.push({ globalId: globalId ?? `#${x.id}`, classe: classeIfc(x.type), nom: nom ?? globalId ?? classeIfc(x.type), motif, nombre });
     const s = structureDe(x.id);
     const etage = s?.type === "IFCBUILDINGSTOREY" ? (typeof s.args[2] === "string" ? s.args[2] : `Étage #${s.id}`) : null;
+    const { [JEU_CREDITS_RELIEF]: credits, ...jeux } = proprietes.get(x.id) ?? {}, { [JEU_CREDITS_RELIEF]: _types, ...typesJeux } = typesProprietes.get(x.id) ?? {};
     objets.push({
       globalId,
       classe: classeIfc(x.type),
@@ -808,8 +811,9 @@ export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDec
       etage,
       origine: origineDe(x.id),
       triangles: lu.triangles,
-      proprietes: proprietes.get(x.id) ?? {},
-      typesProprietes: typesProprietes.get(x.id) ?? {},
+      ...(credits ? { credits: Object.values(credits) } : {}),
+      proprietes: jeux,
+      typesProprietes: typesJeux,
       approche: lu.approche,
       nonLues: lu.nonLues,
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),

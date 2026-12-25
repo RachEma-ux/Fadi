@@ -196,6 +196,15 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     }
   });
 
+  it("crédit du relief : la mise en garde part toujours, le crédit avec l'emplacement seulement ; l'hôte garde tout", () => {
+    const m = dessinHote(), [id, d] = Object.entries(m.definitions)[0]!, credit = "© Source témoin";
+    const h: Modele = { ...m, definitions: { ...m.definitions, [id]: { ...d, donnees: { "origine-objets": { objet: [{ site: true, credits: [credit] }, { credits: [credit] }] } } } } };
+    const recu = modelePartage(h, null);
+    expect(recu.definitions[id]!.donnees).toEqual({ "origine-objets": { objet: [{ site: true }] } });
+    expect(JSON.stringify(modelePartage(h, "emplacement"))).toContain(credit);
+    for (const p of [null, "emplacement"] as const) expect(rendreReserve(modelePartage(h, p), h, p)).toEqual(h);
+  });
+
   it("point de base et Emplacement : comparés sans le lieu ; un invité garde ceux de l'hôte, et le reste de son opération", () => {
     const pdb = { e: 1, n: 2, systeme: "EPSG:26191", rotation: 0 };
     const m = reglages(dessinHote(), { pointDeBase: pdb });

@@ -139,6 +139,8 @@ const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "class
 const estOrigine = (v: unknown, champ = "", profondeur = 0): boolean =>
   v === true || v === false || (typeof v === "string" && (champ === "faces" ? /^\d+(?:-[0-9a-f]{1,8}){2}$/ : /^(?:Ifc[A-Za-z0-9]{1,60}|IFC[A-Z0-9]{1,60})?$/).test(v))
   || (typeof v === "object" && v !== null && profondeur < 5 && (Array.isArray(v) ? v.every((x) => estOrigine(x, champ, profondeur + 1)) : Object.entries(v).every(([k, x]) => CHAMPS_ORIGINE.has(k) && estOrigine(x, k, profondeur + 1))));
+const aCredits = (v: unknown): boolean => typeof v === "object" && v !== null && "credits" in v;
+const sansCredits = (v: unknown): unknown => { if (!aCredits(v)) return v; const { credits: _c, ...reste } = v as Record<string, unknown>; return reste; };
 type JeuxLus = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 const estJeuxLus = (v: unknown): v is JeuxLus => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((j) => typeof j === "object" && j !== null && !Array.isArray(j));
 
@@ -202,7 +204,11 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
       continue;
     }
     if (extension === CLE_ORIGINE_OBJETS) {
-      ranger(CHAMPS_ORIGINE.has(cle) && estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);
+      // Un crédit de relief est un texte libre : il suit la règle de l'emplacement ; la mise en garde, elle, part toujours.
+      const retenu = Array.isArray(valeur) && !avecEmplacement(p) && valeur.some(aCredits), part = retenu ? valeur.map(sansCredits).filter((x) => Object.keys(x as object).length) : valeur;
+      const sain = CHAMPS_ORIGINE.has(cle) && estOrigine(Array.isArray(part) ? part.map(sansCredits) : part, cle);
+      ranger(sain ? partage : reserve, extension, cle, sain ? part : valeur);
+      if (sain && retenu) ranger(reserve, extension, cle, valeur);
       continue;
     }
     const part = (!projet && avecEmplacement(p) && DONNEES_EMPLACEMENT.has(extension)) || (declarees.has(extension) && !situe({ [cle]: valeur }));

@@ -35,7 +35,7 @@ describe("ScenariosSite", () => {
     expect(renderToStaticMarkup(<SegmentsEcartes ecartes={[]} />)).toBe("");
     const html = renderToStaticMarkup(<SegmentsEcartes ecartes={[{ motif: "autre-geometrie", nombre: 2, exemples: ["mur-1", "mur-2"] }, { motif: "inconnu", nombre: 1, exemples: [] }]} />);
     expect(html).toContain("3 éléments non proposés");
-    expect(html).toContain("Ce n’est pas une ligne droite");
+    expect(html).toContain("Autre objet qu’une ligne");
     expect(html).toContain("mur-1, mur-2");
     expect(html).toContain("Exemples :");
     expect(renderToStaticMarkup(<SegmentsEcartes ecartes={[{ motif: "longueur-nulle", nombre: 1, exemples: ["l"] }]} />)).toContain("Exemple :");

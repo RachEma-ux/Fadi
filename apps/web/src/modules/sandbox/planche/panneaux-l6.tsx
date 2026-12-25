@@ -30,6 +30,7 @@ import {
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
+import { CreditsHorsFichier } from "./credits-hors-fichier";
 import { afficherRaccourci } from "./outils-planche";
 import { VidesNonPerces } from "./panneau-ifc";
 
@@ -258,6 +259,7 @@ export function PanneauExportEchange({
         <>
           <h4>{t("planche.echange.rapport-prevu")}</h4>
           <TableauRapport lignes={prevu.lignes} attribut="data-planche-rapport-export" />
+          {prevu.credits && <CreditsHorsFichier credits={prevu.credits} />}
         </>
       )}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.echange.exporter")}>

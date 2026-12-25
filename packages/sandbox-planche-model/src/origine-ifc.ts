@@ -15,6 +15,9 @@ export interface OrigineIfc {
   readonly faces?: string;
 }
 
+/** Jeu de propriétés des crédits du relief : posé sur le site et sur chaque objet exporté qui montre ce relief. */
+export const JEU_CREDITS_RELIEF = "Fadi_CreditsRelief";
+
 /** Contenants qui arrêtent la remontée : l'objet est dans un ouvrage. */
 const OUVRAGES: ReadonlySet<string> = new Set(["IFCBUILDING", "IFCBUILDINGSTOREY"]);
 /** Relations « contenant, contenus » : rang de chaque argument. */

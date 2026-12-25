@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { BUDGET_IMPRESSION, exporterStlImpression, type CibleImpression, type MaillageImpression, type Modele } from "@parcours/sandbox-planche-model";
+import { BUDGET_IMPRESSION, NOM_STL_IMPRESSION, enteteStl, exporterStlImpression, type CibleImpression, type MaillageImpression, type Modele } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
+import { CreditsHorsFichier } from "./credits-hors-fichier";
 import { MAX_PROFILS_IMPRESSION, lireProfilsImpression, enregistrerProfilImpression, supprimerProfilImpression, cleProfilImpression, type ProfilImpression } from "./profils-impression";
 import type { DemandeImpression, ReponseImpression } from "./impression-3d.worker";
 
@@ -210,6 +211,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
           </p>}
         </> : <p role="status">{t("planche.impression.limite")}</p>)}
         <p className="inspecteur-aide">{t("planche.impression.stl-aide")}</p>
+        {rapport?.credits && enteteStl(NOM_STL_IMPRESSION, rapport.credits) === null && <CreditsHorsFichier credits={rapport.credits} />}
         <button type="button" data-impression-exporter onClick={() => stl(false)}>{t("planche.impression.stl")}</button>
         {forcer && <><p role="alert">{t(forcer === "ouvert" ? "planche.impression.refus" : "planche.impression.refus-non-mesurable")}</p><button type="button" data-impression-forcer onClick={() => stl(true)}>{t("planche.impression.forcer")}</button></>}
         {refus && <p role="alert" data-impression-refus={refus}>{t(CLE_REFUS_STL[refus])}</p>}

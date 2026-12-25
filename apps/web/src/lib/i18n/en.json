@@ -22326,7 +22326,7 @@
 "{0} éléments non proposés": "{0} items not offered",
 "Exemples :": "Examples:",
 "La source n’est pas dans un format, une unité ou un repère pris en charge": "The source is not in a supported format, unit or coordinate frame",
-"Ce n’est pas une ligne droite": "It is not a straight line",
+"Autre objet qu’une ligne": "Object other than a line",
 "L’arête est rangée dans un groupe, donc dans un autre repère": "The edge sits inside a group, so in another coordinate frame",
 "Les coordonnées ne se lisent pas": "The coordinates cannot be read",
 "Une extrémité manque dans la source": "An end point is missing from the source",

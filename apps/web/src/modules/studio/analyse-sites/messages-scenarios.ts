@@ -31,7 +31,7 @@ export const MESSAGES_SCENARIOS = {
   exemples: "Exemples :",
   motifsEcart: {
     "source-non-lisible": "La source n’est pas dans un format, une unité ou un repère pris en charge",
-    "autre-geometrie": "Ce n’est pas une ligne droite",
+    "autre-geometrie": "Autre objet qu’une ligne",
     "dans-un-groupe": "L’arête est rangée dans un groupe, donc dans un autre repère",
     "coordonnees-illisibles": "Les coordonnées ne se lisent pas",
     "extremite-absente": "Une extrémité manque dans la source",

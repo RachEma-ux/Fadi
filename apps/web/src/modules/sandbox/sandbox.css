@@ -7230,6 +7230,13 @@
   color: #b54708;
   background: color-mix(in srgb, #b54708 10%, transparent);
 }
+.sandbox-planche .planche-echange-avertissement > p {
+  margin: 0 0 4px;
+}
+.sandbox-planche .planche-echange-avertissement > ul {
+  margin: 0;
+  padding-left: 18px;
+}
 .sandbox-planche .planche-echange-arbre,
 .sandbox-planche .planche-echange-arbre ul {
   list-style: none;

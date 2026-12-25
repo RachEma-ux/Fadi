@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { contexte, grouper, eclater, effacerEntites, modeleVide, verrouillerOccurrences } from "./geometrie-libre.js";
+import { ajouterTriangles, contexte, grouper, eclater, effacerEntites, modeleVide, verrouillerOccurrences } from "./geometrie-libre.js";
 import { exporterIfc } from "./echanges-ifc.js";
-import { exporterObj } from "./echanges.js";
+import { exporterObj, exporterStl, exporterStlImpression } from "./echanges.js";
+import { lireIfcComplet } from "./echanges-ifc-lecture.js";
+import { importerIfc, rapportExport, texteRapport } from "./echanges-l6.js";
+import { donneesPourImpression } from "./representation.js";
+import { v3 } from "./vecteur.js";
+import { ecrireVisionneuse } from "./visionneuse.js";
 import { dxfVue } from "./dxf-feuilles.js";
-import { exporterIfcStructure } from "./ifc-structure.js";
-import { mentionsTerrainSite } from "./origine-objets.js";
+import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
+import { mentionsTerrainSite, pireMotif } from "./origine-objets.js";
 import { projeterPlan, svgPlan } from "./plan-vectoriel.js";
 import { texteCote, valeurCote } from "./cotes.js";
 import { exporterGltf } from "./echanges-gltf.js";
@@ -272,5 +277,53 @@ describe("crédits du relief hors de la Planche (F7R-004)", () => {
     for (const [nom, texte] of Object.entries(avec)) expect(texte, nom).toContain("WorldDEM-30");
     for (const [nom, texte] of Object.entries(sans)) expect(texte, nom).not.toMatch(/WorldDEM|Fadi_CreditsRelief|id="credits"/);
     expect(avec.ifc4).toContain("'Fadi_CreditsRelief'");
+  });
+
+  it("la visionneuse hors ligne montre le crédit sans rien ouvrir, texte échappé ; sans relief, rien", () => {
+    const o = { nom: "Essai", balises: false, scenes: [], maintenant: new Date("2026-12-25T10:00:00Z") };
+    const ligne = (m: ReturnType<typeof avecRelief>) => /<p class="credits" data-credits>(.*?)<\/p>/.exec(ecrireVisionneuse(m, o).html)?.[1];
+    expect(ligne(avecRelief(MENTION))).toBe(MENTION);
+    expect(ligne(avecRelief())).toBeUndefined();
+    const piege = ecrireVisionneuse(avecRelief('</p><script>alert("x")</script>'), o).html;
+    expect(piege).toContain("&lt;/p&gt;&lt;script&gt;");
+    expect(piege).not.toContain('<script>alert("x")');
+  });
+
+  it("un IFC réimporté garde le crédit sur le relief seul, l'éclater et le réexporter aussi", () => {
+    const m = ajouterTriangles(avecRelief(MENTION), [[v3(100, 0, 0), v3(101, 0, 0), v3(100, 1, 0)]]);
+    const mur = grouper(m.modele, m.rapport.crees, { nom: "Mur" }).modele;
+    const options = { georef: false, nom: "Essai", maintenant: new Date("2026-12-22T20:00:00Z"), reference: null, schema: "IFC4" as const };
+    const x = exporterIfcStructure(mur, options);
+    expect(relireIfcStructure(x, "IFC4", x.contenu).ecarts).toEqual([]);
+    const structure = importerIfcStructure(modeleVide(), lireIfcStructure(x.contenu), { niveaux: false, trame: false, georef: false }, "recu.ifc").modele;
+    const simple = importerIfc(modeleVide(), lireIfcComplet(exporterIfc(mur).contenu), "recu.ifc", "25.12.2026").modele;
+    for (const relu of [structure, simple]) {
+      expect(mentionsTerrainSite(relu)).toEqual([MENTION]);
+      const porteurs = Object.values(relu.definitions).filter((d) => JSON.stringify(d.donnees ?? {}).includes("credits"));
+      expect(porteurs).toHaveLength(1);
+      expect(porteurs[0]!.nom).not.toBe("Mur");
+      expect(JSON.stringify(relu)).not.toContain("Fadi_CreditsRelief");
+      const encore = exporterIfcStructure(relu, options);
+      expect(relireIfcStructure(encore, "IFC4", encore.contenu).ecarts).toEqual([]);
+      expect(mentionsTerrainSite(importerIfcStructure(modeleVide(), lireIfcStructure(encore.contenu), { niveaux: false, trame: false, georef: false }, "encore.ifc").modele)).toEqual([MENTION]);
+    }
+    // Le crédit ne dit rien de l'origine : un ouvrage qui le porte reste un ouvrage.
+    expect(pireMotif([{ credits: [MENTION] }, { classes: ["IFCSLAB"], parents: [], batiment: true }])).toBeNull();
+    const id = Object.keys(structure.racine.occurrences).find((o) => structure.definitions[structure.racine.occurrences[o]!.definition]!.donnees!["origine-objets"])!;
+    expect(mentionsTerrainSite(eclater(structure, id).modele)).toEqual([MENTION]);
+  });
+
+  it("le STL porte un crédit court dans son en-tête ; trop long, il est rendu à part et écrit dans le rapport", () => {
+    const court = exporterStl(avecRelief("© Témoin 2026"), "Essai"), long = exporterStl(avecRelief(MENTION), "Essai");
+    expect(court.contenu.split("\n")[0]).toBe("solid Essai © Témoin 2026");
+    expect(court.creditsHorsFichier).toBeUndefined();
+    expect(long.contenu.split("\n")[0]).toBe("solid Essai");
+    expect(long.creditsHorsFichier).toEqual([MENTION]);
+    expect(texteRapport(rapportExport("stl", "Essai.stl", long, 0, "25.12.2026", { unite: "m", repere: "modèle" }))).toContain(MENTION);
+    expect(exporterStl(avecRelief(), "Essai").contenu.split("\n")[0]).toBe("solid Essai");
+    const m = avecRelief(MENTION), donnees = donneesPourImpression(m, "tout");
+    expect(donnees.credits).toEqual([MENTION]);
+    expect(exporterStlImpression(donnees, 100, true)).toMatchObject({ ok: true, export: { creditsHorsFichier: [MENTION] } });
+    expect(donneesPourImpression(m, []).credits).toBeUndefined();
   });
 });

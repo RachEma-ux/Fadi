@@ -88,7 +88,7 @@ try {
     assert.equal(await ecartes.getAttribute("open"), null);
     assert.ok((await resumeEcartes.boundingBox()).height >= 44);
     await resumeEcartes.click();
-    await ecartes.getByText("Ce n’est pas une ligne droite", { exact: true }).waitFor();
+    await ecartes.getByText("Autre objet qu’une ligne", { exact: true }).waitFor();
     await ecartes.getByText("Les deux extrémités sont au même point", { exact: true }).waitFor();
     await ecartes.getByText("cercle-1, texte-1", { exact: true }).waitFor();
     await capture("scenarios-ecartes");

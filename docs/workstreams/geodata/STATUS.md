@@ -12,7 +12,10 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 ## Faits vérifiés
 
 - **Crédit du relief dans les exports, éléments non proposés à Studio 05 (25 décembre 2026)** — le crédit du terrain du
-  site suit le relief éclaté ou regroupé et s'écrit dans l'IFC (`Fadi_CreditsRelief`), le DXF, l'OBJ et le plan SVG ; une
+  site suit le relief éclaté ou regroupé et s'écrit dans l'IFC (`Fadi_CreditsRelief`, sur le site et sur
+  l'objet qui le montre : un réimport le retrouve), le DXF, l'OBJ, le plan SVG et la visionneuse hors ligne. Le STL le met
+  dans son en-tête s'il tient en 80 octets, sinon l'écran le montre et le rapport joint le contient. En session partagée,
+  la mise en garde « vient du site » part toujours, le crédit avec l'emplacement seulement. Une
   Planche chargée avant ce lot garde le crédit court qu'elle avait enregistré. « Scénarios de site » compte, par motif, les
   éléments de la source qui ne sont pas des segments pris en charge. Recette `studio05-scenarios` jouée en navigateur ;
   DB-3 laissée à la CI.

@@ -10,7 +10,8 @@ import { mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { maillagesPlanche } from "./representation.js";
 import { nonEtanchesDe, nonMesurablesDe, omisExport, type ExportMaillage } from "./echanges.js";
-import { mentionsTerrainSite } from "./origine-objets.js";
+import { JEU_CREDITS_RELIEF } from "./origine-ifc.js";
+import { creditsDesObjets, creditsLibres } from "./origine-objets.js";
 
 /** Chaîne STEP : apostrophes doublées, caractères hors ASCII en `\X2\…\X0\`. */
 export function chaineIfc(s: string): string {
@@ -34,6 +35,33 @@ export function chaineIfc(s: string): string {
 }
 
 const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
+
+/**
+ * Crédits du relief exigés par sa licence, lisibles dans les propriétés du site et des objets qui le montrent : sur
+ * l'objet, un réimport les retrouve là où est le relief. `produits` : entité écrite par objet (`racine` : faces nues).
+ */
+export function ecrireCreditsRelief(m: Modele, e: (ligne: string) => number, historique: string, site: number, produits: ReadonlyMap<Id, number>): void {
+  const lire = creditsDesObjets(m), porteurs = new Map<string, number[]>(), tous = new Set<string>();
+  for (const [id, produit] of produits) for (const c of id === "racine" ? creditsLibres(m) : lire([id])) {
+    porteurs.set(c, [...(porteurs.get(c) ?? []), produit]);
+    tous.add(c);
+  }
+  const jeu = (cle: string, credits: readonly string[], cibles: readonly number[]) => {
+    const valeurs = credits.map((c, i) => `#${e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(credits.length > 1 ? `Crédit ${i + 1}` : "Crédit")},$,IFCTEXT(${chaineIfc(c)}),$)`)}`);
+    const pset = e(`IFCPROPERTYSET('${guidIfc(`pset-${cle}`)}',${historique},'${JEU_CREDITS_RELIEF}',$,(${valeurs.join(",")}))`);
+    e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`def-${cle}`)}',${historique},$,$,(${cibles.map((x) => `#${x}`).join(",")}),#${pset})`);
+  };
+  if (!tous.size) return;
+  jeu("credits-relief", [...tous], [site]);
+  // Un jeu par ensemble de crédits : chaque objet ne porte que les siens.
+  const ensembles = new Map<string, { readonly credits: readonly string[]; readonly cibles: number[] }>();
+  for (const produit of new Set([...porteurs.values()].flat())) {
+    const credits = [...tous].filter((c) => porteurs.get(c)!.includes(produit)), cle = JSON.stringify(credits);
+    const x = ensembles.get(cle);
+    if (x) x.cibles.push(produit); else ensembles.set(cle, { credits, cibles: [produit] });
+  }
+  for (const [cle, x] of ensembles) jeu(`credits-relief|${cle}`, x.credits, x.cibles);
+}
 
 /** GlobalId IFC (22 caractères) déterministe à partir d'un texte (même Planche, mêmes identifiants). */
 export function guidIfc(graine: string): string {
@@ -99,13 +127,7 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
   const placementSite = e(`IFCLOCALPLACEMENT($,#${axes})`);
   const site = e(`IFCSITE('${guidIfc("site")}',$,${fiche.parcelle ? chaineIfc(fiche.parcelle) : "'Sandbox'"},${ou(fiche.adresse)},$,#${placementSite},$,$,.ELEMENT.,$,$,$,$,$)`);
   e(`IFCRELAGGREGATES('${guidIfc("agrege")}',$,$,$,#${projet},(#${site}))`);
-  const credits = mentionsTerrainSite(m);
-  if (credits.length) {
-    // Crédits du relief exigés par sa licence, lisibles dans les propriétés du site.
-    const valeurs = credits.map((c, i) => `#${e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(credits.length > 1 ? `Crédit ${i + 1}` : "Crédit")},$,IFCTEXT(${chaineIfc(c)}),$)`)}`);
-    const jeu = e(`IFCPROPERTYSET('${guidIfc("pset-credits-relief")}',$,'Fadi_CreditsRelief',$,(${valeurs.join(",")}))`);
-    e(`IFCRELDEFINESBYPROPERTIES('${guidIfc("def-credits-relief")}',$,$,$,(#${site}),#${jeu})`);
-  }
+  const credites = new Map<Id, number>();
   const produits: number[] = [];
   // (Cas 4, suite C1, point 2 : D4-F5-004) Mur d'un type : IfcWall rattaché à son IfcWallType, dont les couches sont un
   // IfcMaterialLayerSet ; un mur sans type reste un objet générique. Une couche sans nom n'a pas de matière (rien inventé).
@@ -129,6 +151,7 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
       produits.push(mur);
       mursParType.set(type, [...(mursParType.get(type) ?? []), mur]);
     } else produits.push(e(`IFCBUILDINGELEMENTPROXY('${guidIfc(`objet|${mesh.id}`)}',$,${chaineIfc(mesh.nom)},$,$,#${placement},#${defForme},$,.NOTDEFINED.)`));
+    credites.set(mesh.id, produits.at(-1)!);
   }
   for (const [id, murs] of [...mursParType].sort(([a], [b]) => a.localeCompare(b))) {
     const t = m.annotations!.typesMurs![id]!;
@@ -142,6 +165,7 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
     e(`IFCRELDEFINESBYTYPE('${guidIfc(`definit-type|${id}`)}',$,$,$,(${murs.map((x) => `#${x}`).join(",")}),#${typeIfc})`);
   }
   if (produits.length > 0) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc("contient")}',$,$,$,(${produits.map((p) => `#${p}`).join(",")}),#${site})`);
+  ecrireCreditsRelief(m, e, "$", site, credites);
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
   return { contenu, objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages), nonMesurables: nonMesurablesDe(maillages) };
 }

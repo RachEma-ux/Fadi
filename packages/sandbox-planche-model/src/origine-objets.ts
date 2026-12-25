@@ -28,7 +28,7 @@ export interface OrigineSuivie {
   readonly parents?: readonly string[];
   /** Les contenants mènent à un bâtiment. */
   readonly batiment?: true;
-  /** Crédits du relief chargé, tels que GeoData les a rendus : ils suivent ses faces quand on l'éclate. */
+  /** Crédits du relief chargé, tels que GeoData les a rendus, ou relus d'un IFC de Fadi : ils suivent ses faces quand on l'éclate. */
   readonly credits?: readonly string[];
 }
 
@@ -140,8 +140,10 @@ export type MotifOrigine = "site" | "ifc" | "ancien";
  * sont connus et mènent à un bâtiment. Sans origine enregistrée (import antérieur), rien ne le prouve : il reste dans la
  * Planche.
  */
-export function motifOrigine({ site, classes = [], parents, batiment }: OrigineSuivie): MotifOrigine | null {
+export function motifOrigine({ site, classes = [], parents, batiment, credits }: OrigineSuivie): MotifOrigine | null {
   if (site || [...classes, ...(parents ?? [])].some((c) => CLASSE_IFC_SITE.test(c))) return "site";
+  // Des crédits seuls, relus d'un IFC, ne disent rien de l'origine : la classe lue la dit à côté.
+  if (credits && !classes.length && !parents) return null;
   if (!parents) return "ancien";
   return batiment && classes.length > 0 && classes.every(estClasseOuvrage) && parents.every((c) => c.toUpperCase() === "IFCSPACE" || estClasseOuvrage(c)) ? null : "ifc";
 }
@@ -154,23 +156,36 @@ export const pireMotif = (origines: readonly OrigineSuivie[]): MotifOrigine | nu
  * dans un autre objet garde les siens. Aucun relief, ou un relief masqué : liste vide.
  */
 export function mentionsTerrainSite(m: Modele): readonly string[] {
-  const designes = objetsDuSiteDesignes(m), vues = new Set<Id>(), credits: unknown[] = [];
-  const lire = (origines: readonly OrigineSuivie[]) => { for (const o of origines) if (Array.isArray(o.credits)) credits.push(...o.credits); };
-  const visiter = (c: Modele["racine"]) => {
-    for (const o of Object.values(c.occurrences)) {
-      if (o.masquee) continue;
-      const d = m.definitions[o.definition];
-      lire(originesObjet(o, d, designes));
-      if (!d || vues.has(d.id)) continue;
-      vues.add(d.id);
-      lire(originesLibres(m, d));
-      visiter(d.contenu);
-    }
-  };
-  lire(originesLibres(m, null));
-  visiter(m.racine);
-  return textesUniques(credits);
+  return textesUniques([...creditsLibres(m), ...creditsObjets(m)(Object.values(m.racine.occurrences))]);
 }
+/** Crédits du relief que montrent des objets de la racine, à toute profondeur ; masqués exclus. */
+export const creditsDesObjets = (m: Modele): ((ids: readonly Id[]) => readonly string[]) => {
+  const lire = creditsObjets(m);
+  return (ids) => textesUniques(lire(ids.flatMap((id) => m.racine.occurrences[id] ?? [])));
+};
+/** Crédits des faces nues de la racine. */
+export const creditsLibres = (m: Modele): readonly string[] => textesUniques(originesLibres(m, null).flatMap((o) => o.credits ?? []));
+
+const creditsObjets = (m: Modele) => {
+  const designes = objetsDuSiteDesignes(m);
+  return (occurrences: readonly Occurrence[]): unknown[] => {
+    const vues = new Set<Id>(), credits: unknown[] = [];
+    const lire = (origines: readonly OrigineSuivie[]) => { for (const o of origines) if (Array.isArray(o.credits)) credits.push(...o.credits); };
+    const visiter = (liste: readonly Occurrence[]) => {
+      for (const o of liste) {
+        if (o.masquee) continue;
+        const d = m.definitions[o.definition];
+        lire(originesObjet(o, d, designes));
+        if (!d || vues.has(d.id)) continue;
+        vues.add(d.id);
+        lire(originesLibres(m, d));
+        visiter(Object.values(d.contenu.occurrences));
+      }
+    };
+    visiter(occurrences);
+    return credits;
+  };
+};
 
 const CLE_SITE_IMPORTE = "site-importe";
 /** Le dessin a reçu un jour un objet du site ou d'origine non prouvée : posé une fois, jamais retiré. */
