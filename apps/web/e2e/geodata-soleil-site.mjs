@@ -2,7 +2,7 @@
 /**
  * Recette de la fiche « ensoleillement » du catalogue thématique (STU-071, PLA-113), API réelle et base JETABLE seulement.
  * Irradiation : fiche NASA POWER du dépôt, importée par la chaîne administrative. Relief : grille synthétique en mer, publiée par
- * l'API. Zone fictive. Contrôle d'abord l'irradiation seule, puis le relief ; français 1 280 px, anglais 390 px.
+ * l'API. Zone fictive. Contrôle d'abord l'irradiation seule, puis le relief, puis un relevé fin de moins de 3 km ; français 1 280 px, anglais 390 px.
  *
  *   FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx GEODATA_TERRAIN_DIR=… DATABASE_URL=… BASE_URL=http://localhost:3001 \
  *     OUT=atelier-captures/geodata-soleil-site node apps/web/e2e/geodata-soleil-site.mjs
@@ -79,7 +79,7 @@ try {
     await page.setViewportSize({ width: largeur, height: 1800 });
     await fiche.screenshot({ path: `${OUT}/${nom}-${largeur}-${langue}.png` });
     const texte = (await fiche.innerText()).replace(/[\u00a0\u202f]/g, " ");
-    assert.equal(texte.split(en ? "Computed at the centre of the area" : "Calcul au centre de la zone").length, 2);
+    assert.equal(texte.split(en ? "Computed at a point inside the area" : "Calcul en un point à l’intérieur de la zone").length, 2);
     assert.ok(texte.indexOf("100 km") < texte.indexOf(en ? "Global irradiation" : "Irradiation globale"), "maille écrite avec le graphique");
     assert.doesNotMatch(texte, /soleil-site-noaa|undefined|NaN/);
     return texte;
@@ -93,12 +93,13 @@ try {
     if (l === "en") assert.doesNotMatch(texte, /rayonnement|soleil |maille/i);
   }
   // Relief de 6 km de côté, mur de 400 m à l'est du centre.
-  await preparerMntK1(base, {
-    relief: { largeur: 120, hauteur: 120, pas: 50, epsg: 32629, origine: [299000, 3504000], valeur: (c) => c >= 85 ? 500 : 100 },
+  const publierRelief = (titre, cotes, pas, valeur, suite = false) => preparerMntK1(base, {
+    suite,
+    relief: { largeur: cotes, hauteur: cotes, pas, epsg: 32629, origine: [302000 - cotes * pas / 2, 3501000 + cotes * pas / 2], valeur },
     centre: [302000, 3501000],
-    fiche: { titre: "Relief synthétique de recette", synthetique: false, etiquette: null, crsHorizontal: "EPSG:32629", pasNatif: { valeur: 50, unite: "m" }, nodata: null,
-      attribution: "Relief synthétique de recette" },
+    fiche: { titre, synthetique: false, etiquette: null, crsHorizontal: "EPSG:32629", pasNatif: { valeur: pas, unite: "m" }, nodata: null, attribution: titre },
   });
+  await publierRelief("Relief synthétique de recette", 120, 50, (c) => c >= 85 ? 500 : 100, true);
   for (const [l, w, h] of [["fr", 1280, 900], ["en", 390, 844], ["fr", 390, 844], ["en", 1280, 900]]) {
     const texte = await ouvrir(l, w, h, "avec-relief");
     const [solaire, suisse] = l === "fr" ? ["Heure solaire du lieu", "Heure suisse"] : ["Local solar time", "Swiss time"];
@@ -109,5 +110,15 @@ try {
     assert.match(texte, l === "fr" ? /Perdue derrière le relief\s+\d+/ : /Lost behind the terrain\s+\d+/);
     if (l === "en") assert.doesNotMatch(texte, /rayonnement|soleil |maille|\d h \d|\/an\b/i);
   }
-  console.log("Soleil du site : irradiation seule puis relief, heure solaire et heure suisse, motif unique, FR et EN à 1 280 et 390 px.");
+  // Relevé fin publié ensuite, sans le mur : il est préféré au relief d'ensemble, qui garde le lointain ; les heures ne changent pas.
+  const duree = (texte) => texte.match(/Soleil visible le 21 mars\s+(\d+ h \d+)/)?.[1];
+  const avant = duree(await ouvrir("fr", 1280, 900, "avec-relief"));
+  assert.ok(avant);
+  await publierRelief("Relevé fin synthétique", 2400, 1, () => 100);
+  for (const [l, w, h] of [["fr", 1280, 900], ["en", 390, 844], ["fr", 390, 844], ["en", 1280, 900]]) {
+    const texte = await ouvrir(l, w, h, "deux-reliefs");
+    assert.ok(texte.includes("Relief synthétique de recette") && texte.includes("Relevé fin synthétique"), "les deux reliefs sont nommés");
+    if (l === "fr") assert.equal(duree(texte), avant);
+  }
+  console.log("Soleil du site : irradiation seule, relief, puis relevé fin prolongé par le relief d'ensemble, heure solaire et heure suisse, motif unique, FR et EN à 1 280 et 390 px.");
 } finally { await navigateur.close(); await vite.close(); }

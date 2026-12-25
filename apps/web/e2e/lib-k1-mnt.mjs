@@ -64,10 +64,10 @@ async function preparerVersion(auteur, reglage) {
       const [[lon, lat]] = await transformer(db, [reglage?.centre ?? centre], reglage?.relief.epsg ?? 2056, 4326);
       return { lieu: { lon, lat, id }, etiquette: fiche.declaration.etiquette };
     } finally { db.release(); }
-  } finally { await pool.end(); }
+  } finally { if (!reglage?.suite) await pool.end(); }
 }
 
-/** `reglage` remplace le relief par défaut : fixture, centre dans son repère et champs de la fiche. */
+/** `reglage` remplace le relief par défaut : fixture, centre dans son repère et champs de la fiche ; `suite` : un autre relief suivra. */
 export async function preparerMntK1(base, reglage) {
   assert.equal(process.env.FADI_RECETTE_JETABLE, "oui");
   assert.notEqual(process.env.NODE_ENV, "production");

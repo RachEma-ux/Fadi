@@ -3,8 +3,9 @@
  * « caché » sont ceux du calcul solaire commun (`core-geometry/soleil.ts`) ; rien n'en est refait ici.
  *
  * Horizon : dans chaque direction (tous les degrés, azimut vrai), plus haut angle sous lequel le relief est vu du point, courbure
- * de la Terre comprise, sans réfraction (comme la hauteur géométrique du soleil). Le relief lu s'arrête où il s'arrête : la
- * distance est rendue, et un trou avant ce bord empêche tout résultat.
+ * de la Terre comprise, sans réfraction (comme la hauteur géométrique du soleil). Là où le meilleur relief s'arrête ou a un trou,
+ * la direction se poursuit sur le relief suivant. Chaque relief est comparé à SA propre altitude du site : deux références
+ * verticales ne sont jamais mélangées. La distance lue est rendue, et un trou que rien ne comble empêche tout résultat.
  *
  * Irradiation perdue : pour chaque mois et chaque heure de la source, la part directe (global moins diffus) est retirée au
  * prorata du temps où le soleil est derrière l'horizon, pesé par le sinus de sa hauteur, le 15 du mois. Le diffus n'est pas
@@ -30,34 +31,54 @@ export function distancesHorizon(pas: number, rayon: number): number[] {
 export const pointsHorizon = (distances: readonly number[]): [number, number][] =>
   Array.from({ length: DIRECTIONS }, (_, a) => distances.map((d): [number, number] => [d * Math.sin(a / DEG), d * Math.cos(a / DEG)])).flat();
 
-export type Horizon =
-  | { readonly etat: "lu"; readonly silhouette: SilhouetteMasques; readonly distanceMin: number; readonly distanceMax: number }
-  | { readonly etat: "trou" | "court" };
+/** Altitudes d'un relief : au site, puis aux `pointsHorizon` de ses distances ; `null` : aucune valeur à ce point. */
+export interface ReliefLu {
+  readonly site: number;
+  readonly distances: readonly number[];
+  readonly altitudes: readonly (number | null)[];
+  /** Vrai quand la lecture s'arrête avant `RAYON_MAX` parce que le relief est trop fin, pas parce qu'il finit. */
+  readonly limite: boolean;
+}
 
-/** Horizon d'après les altitudes lues aux `pointsHorizon` ; `null` : aucune valeur à ce point. */
-export function horizon(altitudeSite: number, distances: readonly number[], altitudes: readonly (number | null)[]): Horizon {
-  const angles: number[] = [];
-  let distanceMin = Infinity, distanceMax = 0;
+/** `distanceMin` : direction lue le moins loin sans trou. `court` : le relief finit ; `limite` : notre lecture s'arrête. */
+export type Horizon =
+  | { readonly etat: "lu"; readonly silhouette: SilhouetteMasques; readonly distanceMin: number; readonly distanceMax: number;
+      /** Rangs des reliefs dont une valeur a servi. */
+      readonly utilises: readonly number[]; readonly limite: boolean }
+  | { readonly etat: "trou" | "court" | "limite"; readonly distanceMin: number };
+
+/** Horizon lu sur des reliefs donnés du meilleur au moins bon. */
+export function horizon(reliefs: readonly ReliefLu[]): Horizon {
+  const angles: number[] = [], utilises = new Set<number>();
+  let distanceMin = Infinity, distanceMax = 0, trou = false, court = false, limite = false;
   for (let a = 0; a < DIRECTIONS; a++) {
-    const rayon = altitudes.slice(a * distances.length, (a + 1) * distances.length);
-    let lus = rayon.length;
-    while (lus && rayon[lus - 1] === null) lus--;
-    if (rayon.slice(0, lus).includes(null)) return { etat: "trou" };
-    const fin = distances[lus - 1] ?? 0;
+    let angle = 0, fin = 0, dernier = 0, arret = false;
+    reliefs.forEach(({ site, distances, altitudes, limite: borne }, rang) => {
+      const depart = a * distances.length;
+      for (let i = 0; i < distances.length; i++) if (altitudes[depart + i] !== null) dernier = Math.max(dernier, distances[i]!);
+      for (let i = distances.findIndex((d) => d > fin); i >= 0 && i < distances.length; i++) {
+        const z = altitudes[depart + i]!, d = distances[i]!;
+        if (z === null) break;
+        angle = Math.max(angle, Math.atan((z - (d * d) / (2 * RAYON_TERRE) - site) / d) * DEG);
+        fin = d;
+        arret = borne && i === distances.length - 1;
+        utilises.add(rang);
+      }
+    });
     distanceMin = Math.min(distanceMin, fin);
     distanceMax = Math.max(distanceMax, fin);
-    let angle = 0;
-    for (let i = 0; i < lus; i++) {
-      const d = distances[i]!;
-      angle = Math.max(angle, Math.atan((rayon[i]! - (d * d) / (2 * RAYON_TERRE) - altitudeSite) / d) * DEG);
-    }
+    trou ||= dernier > fin;
+    court ||= fin < RAYON_MIN && !arret;
+    limite ||= arret;
     angles.push(angle);
   }
-  if (distanceMin < RAYON_MIN) return { etat: "court" };
+  if (trou) return { etat: "trou", distanceMin };
+  if (distanceMin < RAYON_MIN) return { etat: court ? "court" : "limite", distanceMin };
   // Une tranche prend la plus haute des directions qui la bordent ou la traversent : une crête entre deux n'est pas perdue.
   const hauteurs = Array.from({ length: DIRECTIONS / PAS_SILHOUETTE }, (_, k) =>
     Math.max(...Array.from({ length: PAS_SILHOUETTE + 1 }, (__, i) => angles[(k * PAS_SILHOUETTE + i) % DIRECTIONS]!)));
-  return { etat: "lu", silhouette: { pas: PAS_SILHOUETTE, hauteurs, intervalles: hauteurs.map((h) => h > 0 ? [[0, h]] : []) }, distanceMin, distanceMax };
+  return { etat: "lu", silhouette: { pas: PAS_SILHOUETTE, hauteurs, intervalles: hauteurs.map((h) => h > 0 ? [[0, h]] : []) }, distanceMin, distanceMax,
+    utilises: [...utilises].sort((x, y) => x - y), limite };
 }
 
 export interface Lieu { readonly lon: number; readonly lat: number }

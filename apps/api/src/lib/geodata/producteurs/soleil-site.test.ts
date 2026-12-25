@@ -4,7 +4,9 @@ import { distancesHorizon, energieParMois, horizon, jourSoleil, perteRelief, poi
 const LIEU = { lon: -7.5, lat: 33.5 };
 const D = distancesHorizon(50, 20_000);
 /** Horizon d'un relief décrit par son altitude au point (est, nord). */
-const vu = (altitude: (e: number, n: number) => number | null, distances = D) => horizon(100, distances, pointsHorizon(distances).map(([e, n]) => altitude(e, n)));
+type Altitude = (e: number, n: number) => number | null;
+const relief = (altitude: Altitude, distances = D, limite = false, site = 100) => ({ site, distances, limite, altitudes: pointsHorizon(distances).map(([e, n]) => altitude(e, n)) });
+const vu = (altitude: Altitude) => horizon([relief(altitude)]);
 const silhouette = (altitude: (e: number, n: number) => number) => { const h = vu(altitude); if (h.etat !== "lu") throw new Error(h.etat); return h.silhouette; };
 const plat = silhouette(() => 100);
 const heureUtc = (t: number) => new Date(t).toISOString().slice(11, 16);
@@ -36,6 +38,37 @@ describe("horizon du relief", () => {
   });
 });
 
+describe("relief fin prolongé par un relief d'ensemble", () => {
+  // Montagne de 1 100 m à l'est, à partir de 3 km ; la lecture d'un relief fin s'arrête à 1 400 cellules.
+  const montagne: Altitude = (e) => e >= 3000 ? 1200 : 100;
+  const ensemble = relief(montagne);
+  it.each([[2, 2800], [1, 1400], [0.5, 700]])("au pas de %d m, la montagne à 3 km reste vue", (pas, borne) => {
+    const fin = relief(montagne, distancesHorizon(pas, borne), true);
+    const h = horizon([fin, ensemble]), seul = horizon([ensemble]);
+    expect(h).toMatchObject({ etat: "lu", utilises: [0, 1], limite: false });
+    if (h.etat !== "lu" || seul.etat !== "lu") throw new Error(h.etat);
+    expect(h.silhouette).toEqual(seul.silhouette);
+    expect(h.distanceMin).toBeGreaterThan(19_500);
+    // Seul, il dit que la lecture s'arrête, et ne donne rien s'il n'atteint pas 1 km.
+    expect(horizon([fin])).toMatchObject(borne < 1000 ? { etat: "limite" } : { etat: "lu", limite: true });
+  });
+
+  it("un relief fin de petite étendue ou troué se poursuit sur l'autre ; un trou commun ferme toujours", () => {
+    const fines = distancesHorizon(1, 1400);
+    expect(horizon([relief((e, n) => Math.hypot(e, n) > 300 ? null : 100, fines, true)]).etat).toBe("court");
+    expect(horizon([relief((e, n) => Math.hypot(e, n) > 300 ? null : 100, fines, true), ensemble])).toMatchObject({ etat: "lu", utilises: [0, 1] });
+    const trouee = relief((e) => e > 500 && e < 600 ? null : 100, fines, true);
+    expect(horizon([trouee]).etat).toBe("trou");
+    expect(horizon([trouee, ensemble]).etat).toBe("lu");
+    expect(horizon([trouee, relief((e) => e > 400 && e < 2000 ? null : 100)]).etat).toBe("trou");
+  });
+
+  it("chaque relief garde sa référence verticale : un écart de 50 m entre les deux ne crée aucun horizon", () => {
+    const h = horizon([relief(() => 100, distancesHorizon(1, 1400), true), relief(() => 150, D, false, 150)]);
+    expect(h.etat === "lu" && h.silhouette.hauteurs.every((x) => x === 0)).toBe(true);
+  });
+});
+
 describe("soleil visible", () => {
   // Lever et coucher géométriques (hauteur 0°, sans réfraction) d'un calcul indépendant (XEphem), à deux minutes près.
   it.each([[3, "06:37", "18:38"], [6, "05:26", "19:38"], [12, "07:35", "17:21"]] as const)("mois %i, horizon libre", (mois, lever, coucher) => {
@@ -52,6 +85,13 @@ describe("soleil visible", () => {
     expect(mur.debut!.utc).toBeGreaterThan(libre.debut!.utc + 60 * 60_000);
     expect(mur.fin).toEqual(libre.fin);
     expect(jourSoleil(LIEU, silhouette(() => 1e6), 2026, 6, 21)).toEqual({ minutes: 0, debut: null, fin: null });
+  });
+});
+
+describe("journée coupée", () => {
+  it("un sommet au sud cache le milieu de journée : la durée est plus courte que l'intervalle", () => {
+    const j = jourSoleil(LIEU, silhouette((e, n) => n < -1000 && Math.abs(e) < -n * 0.2 ? 5000 : 100), 2026, 12, 21);
+    expect((j.fin!.utc - j.debut!.utc) / 60_000 + 1 - j.minutes).toBeGreaterThan(60);
   });
 });
 

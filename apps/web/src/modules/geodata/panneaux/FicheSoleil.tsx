@@ -35,7 +35,7 @@ function BarresMois({ valeurs }: { valeurs: readonly number[] }) {
   </svg></div>;
 }
 
-/** Fiche « ensoleillement » : irradiation de la maille, puis soleil visible au centre de la zone, relief compris. */
+/** Fiche « ensoleillement » : irradiation de la maille, puis soleil visible en un point de la zone, relief compris. */
 export function FicheSoleil({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse }) {
   const lue = (id: string) => analyse.rubriques.find((r) => r.id === id);
   const valeur = (id: string) => { const v = lue(id)?.valeur; return typeof v === "number" ? v : null; };
@@ -46,7 +46,7 @@ export function FicheSoleil({ ligne, analyse }: { ligne: EntreeCatalogue; analys
   const km = (m: number) => nombre(m / 1000, 1);
   const ligneValeur = (id: string) => {
     const v = valeur(id), r = lue(id);
-    return v !== null && <><dt>{NOMS_RUBRIQUES[id]}</dt><dd className="gd-analyse-valeur"><span>{nombre(v, v < 10 ? 1 : 0)}</span><span translate="no">{"\u00a0"}{langue() === "en" ? r?.unite?.replace(/\/an$/, "/yr") : r?.unite}</span></dd></>;
+    return v !== null && <><dt>{NOMS_RUBRIQUES[id]}</dt><dd className="gd-analyse-valeur"><span>{v > 0 && v < 0.05 ? "moins de 0,1" : nombre(v, v < 10 ? 1 : 0)}</span><span translate="no">{"\u00a0"}{langue() === "en" ? r?.unite?.replace(/\/an$/, "/yr") : r?.unite}</span></dd></>;
   };
   const refus = (id: string) => {
     const r = lue(id);
@@ -71,16 +71,17 @@ export function FicheSoleil({ ligne, analyse }: { ligne: EntreeCatalogue; analys
       {ligneValeur("irradiation-perdue-relief")}
       {refus("relief")}
       {DATES.map((d) => {
-        const duree = valeur(`soleil-${d}`), debut = lue(`soleil-${d}-debut`)?.valeur, fin = lue(`soleil-${d}-fin`)?.valeur;
+        const duree = valeur(`soleil-${d}`), cache = valeur(`soleil-${d}-cache`), debut = lue(`soleil-${d}-debut`)?.valeur, fin = lue(`soleil-${d}-fin`)?.valeur;
         const de = valeur(`soleil-${d}-debut-solaire`), a = valeur(`soleil-${d}-fin-solaire`);
         return duree !== null && <div className="gd-soleil-jour" key={d}>
           <dt>{NOMS_RUBRIQUES[`soleil-${d}`]}</dt><dd className="gd-analyse-valeur" translate="no">{heures(duree)}</dd>
+          {cache !== null && <><dt>Caché entre-temps par le relief</dt><dd translate="no">{heures(cache)}</dd></>}
           {de !== null && a !== null && <><dt>Heure solaire du lieu</dt><dd translate="no">{intervalle(de, a)}</dd></>}
           {typeof debut === "string" && typeof fin === "string" && <><dt>Heure suisse</dt><dd translate="no">{intervalle(heureSuisse(debut), heureSuisse(fin))}</dd></>}
         </div>;
       })}
-      {proche !== null && loin !== null && <><dt>Relief lu autour du centre</dt><dd>{km(proche) !== km(loin) && <><span>{km(proche)}</span>{" – "}</>}<span>{km(loin)}</span>{"\u00a0km"}</dd></>}
-      <dt>Lieu</dt><dd>Calcul au centre de la zone</dd>
+      {proche !== null && loin !== null && <><dt>Relief lu autour du point</dt><dd>{km(proche) !== km(loin) && <><span>{km(proche)}</span>{" – "}</>}<span>{km(loin)}</span>{"\u00a0km"}</dd></>}
+      <dt>Lieu</dt><dd>Calcul en un point à l’intérieur de la zone</dd>
       <PreuveAnalyse analyse={analyse} sources={sources} />
       <dt>Droits</dt><dd>Usages vérifiés</dd>
     </dl>

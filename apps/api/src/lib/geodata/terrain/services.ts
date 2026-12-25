@@ -510,18 +510,21 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
 }
 
 /**
- * Meilleur relief qui peut prouver un résultat sur cette zone (GeoJSON, WGS 84) : MNT publié, local et réel, avec les droits
- * demandés. Un fond mondial lu à la demande ou un jeu étiqueté (synthétique, démonstration) ne prouve jamais rien.
+ * Reliefs qui peuvent prouver un résultat sur cette zone (GeoJSON, WGS 84), le meilleur d'abord : MNT publiés, locaux et réels,
+ * avec les droits demandés. Un fond mondial lu à la demande ou un jeu étiqueté (synthétique, démonstration) ne prouve jamais rien.
  */
-export async function reliefProbant(ex: Executeur, geo: string, usages: readonly (keyof DroitsVersion)[]): Promise<SourceTerrain | null> {
+export async function reliefsProbants(ex: Executeur, geo: string, usages: readonly (keyof DroitsVersion)[]): Promise<SourceTerrain[]> {
   // Une surface commune est exigée : deux dalles voisines partagent un bord sans se recouvrir. Un relief qui couvre toute la zone passe devant.
   const { rows } = await ex.query<{ id: string; entier: boolean }>(`SELECT c.terrain_version_id AS id, ST_Covers(c.geom, z.g) AS entier
     FROM geodata_terrain_couvertures c, (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS g) z WHERE c.geom && z.g AND ST_Relate(c.geom, z.g, 'T********')`, [geo]);
   const entier = new Map(rows.map((r) => [r.id, r.entier]));
   const probantes = ordonnerSourcesTerrain((await sourcesPubliees(ex, "MNT"))
     .filter((s) => entier.has(s.id) && !s.distant && s.etiquette === null && usages.every((u) => s.droits[u] === "autorise")), "MNT");
-  return probantes.find((s) => entier.get(s.id)) ?? probantes[0] ?? null;
+  return [...probantes.filter((s) => entier.get(s.id)), ...probantes.filter((s) => !entier.get(s.id))];
 }
+
+/** Meilleur des `reliefsProbants`. */
+export const reliefProbant = async (...lecture: Parameters<typeof reliefsProbants>): Promise<SourceTerrain | null> => (await reliefsProbants(...lecture))[0] ?? null;
 
 /** Grille lue par les statistiques : l'altitude par défaut, ou la pente calculée au traitement (NoData propre au dérivé). */
 export interface DeriveStatistique { readonly nature: "altitude" | "pente"; readonly budget: number }
