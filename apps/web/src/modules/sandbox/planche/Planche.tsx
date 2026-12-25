@@ -2007,6 +2007,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const id = plancheChargee.current?.id ?? indexRef.current.courante;
     return indexRef.current.planches.some((p) => p.id === id) ? id : null;
   };
+  /** Une autre Planche s'ouvre, son dessin n'est pas encore à l'écran : la phrase à montrer à qui veut copier ou publier celui-ci. */
+  const avisOuverture = (): string | null =>
+    idAffichee() === indexRef.current.courante ? null : t("planche.sb.en-ouverture", { nom: nomAffiche(plancheDe(indexRef.current)) });
   const vueGardee = useRef(false);
   const [sauvegarde] = useState(() =>
     creerSauvegardeBrouillon(setEtatSauvegarde, async (modele) => {
@@ -4995,6 +4998,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       },
       enregistrerSous: async (nom) => {
+        const attente = avisOuverture();
+        if (attente) return setMessage(attente);
         try {
           await ecrireCourante();
           const maintenant = new Date().toISOString();
@@ -9773,6 +9778,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!disponibiliteCommandeConsultation(id).disponible) return;
     setPanneau("consultations");
     if (id === "creer-lien") {
+      const attente = avisOuverture();
+      if (attente) return setErreurLien(attente);
       const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques });
       if (!copie) return setErreurLien(t("planche.consultation.erreur.serveur"));
       setEnvoiLien(true);
@@ -11576,6 +11583,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       },
       essayer: async () => {
+        const attente = avisOuverture();
+        if (attente) return setMessage(attente);
         try {
           const info = plancheDe(indexRef.current);
           const nomPlanche = nomAffiche(info);
@@ -11586,6 +11595,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
       },
       appliquer: async () => {
+        const attente = avisOuverture();
+        if (attente) return setMessage(attente);
         const o = brouillonOuvert();
         if (!o) return;
         try {

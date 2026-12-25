@@ -1,7 +1,8 @@
 /**
  * Recette « Deux ouvertures rapprochées » de la Planche : une seconde Planche est demandée avant que la première soit à
  * l'écran. Chaque dessin reste sous sa Planche, sur l'appareil et sur le compte ; après « Enregistrer sous », la suite du
- * dessin va dans la copie, jamais dans l'original. Aucune erreur JavaScript. Capture dans OUT.
+ * dessin va dans la copie, jamais dans l'original. Appliquer un brouillon ou copier une Planche pendant qu'elle s'ouvre : rien
+ * n'est pris du dessin encore à l'écran. Aucune erreur JavaScript. Capture dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-ouvertures-rapprochees node apps/web/e2e/planche-ouvertures-rapprochees.mjs
  */
@@ -139,6 +140,56 @@ try {
   const nbCopie = await nbFaces();
   const suite = await attendreChezFadi((l) => l["Copie de travail"]?.faces === nbCopie);
   check("enregistrer sous : la suite du dessin va dans la copie, l'original reste tel quel", suite["Copie de travail"]?.faces === nbCopie && Object.values(suite).find((p) => p.id === "brouillon")?.faces === nbQuittee, JSON.stringify(suite));
+  // Un geste fait pendant qu'une Planche s'ouvre encore : l'écran tient le dessin d'une autre, rien n'en est pris.
+  const retenirLecture = (cle) => page.evaluate((k) => {
+    const lire = IDBObjectStore.prototype.get;
+    window.lectureRetenue = null;
+    IDBObjectStore.prototype.get = function (demandee, ...suite) {
+      const demande = lire.call(this, demandee, ...suite);
+      if (demandee === k && !window.lectureRetenue) {
+        IDBObjectStore.prototype.get = lire;
+        Object.defineProperty(demande, "onsuccess", { set(f) { window.lectureRetenue = () => f?.call(demande, { type: "success", target: demande, stopPropagation() {}, preventDefault() {} }); } });
+      }
+      return demande;
+    };
+  }, cle);
+  const rendreLecture = () => page.evaluate(() => window.lectureRetenue());
+  const annonce = () => page.locator("[data-planche-message]").first().textContent();
+  const connues = new Set(Object.values(suite).map((p) => p.id));
+  await actionner("[data-planche-brouillon-essayer]");
+  await page.locator("[data-planche-brouillon-appliquer]").waitFor();
+  const essai = Object.values(await attendreChezFadi((l) => Object.values(l).some((p) => !connues.has(p.id)))).find((p) => !connues.has(p.id));
+  await enregistree();
+  await ouvrirPlanche("brouillon");
+  await attendreFaces(nbQuittee);
+  await menuFerme();
+  await retenirLecture(`sandbox-planche-brouillon/${essai.id}`);
+  await ouvrirPlanche(essai.id);
+  await page.waitForFunction(() => !!window.lectureRetenue);
+  await page.locator("[data-planche-brouillon-appliquer]").waitFor({ state: "attached" });
+  await actionner("[data-planche-brouillon-appliquer]");
+  const ditAppliquer = (await annonce()) ?? "";
+  await rendreLecture();
+  await attendreFaces(nbCopie).catch(() => undefined);
+  await enregistree();
+  const apresAppliquer = await chezFadi();
+  check("appliquer un brouillon pendant qu'il s'ouvre : l'original garde son dessin, le brouillon s'ouvre avec le sien", apresAppliquer["Copie de travail"]?.faces === nbCopie && Object.values(apresAppliquer).some((p) => p.id === essai.id) && (await nbFaces()) === nbCopie, JSON.stringify(apresAppliquer));
+  check("appliquer un brouillon pendant qu'il s'ouvre : la personne est prévenue", ditAppliquer.includes("s'ouvre encore. Recommencez dans un instant."), ditAppliquer);
+  await menuFerme();
+  await retenirLecture("sandbox-planche-brouillon");
+  await ouvrirPlanche("brouillon");
+  await page.waitForFunction(() => !!window.lectureRetenue);
+  await menuFerme();
+  await nommer("enregistrer-sous", "Copie trop tôt");
+  const ditCopie = (await annonce()) ?? "";
+  await rendreLecture();
+  await attendreFaces(nbQuittee);
+  await poserRectangle(0.45, 0.2);
+  await enregistree();
+  const nbSuite = await nbFaces();
+  const apresCopie = await attendreChezFadi((l) => Object.values(l).some((p) => p.id === "brouillon" && p.faces === nbSuite));
+  check("enregistrer sous pendant une ouverture : aucune copie du dessin d'une autre Planche, la suite va dans la Planche ouverte", !apresCopie["Copie trop tôt"] && Object.values(apresCopie).find((p) => p.id === "brouillon")?.faces === nbSuite, JSON.stringify(apresCopie));
+  check("enregistrer sous pendant une ouverture : la personne est prévenue", ditCopie.includes("s'ouvre encore. Recommencez dans un instant."), ditCopie);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {
   echecs++;
