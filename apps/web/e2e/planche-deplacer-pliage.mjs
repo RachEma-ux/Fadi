@@ -53,12 +53,14 @@ const consigne = () => page.locator(".planche-consigne").first().evaluate((e) =>
 const attendreConsigne = (x) => page.waitForFunction((x) => document.querySelector(".planche-consigne")?.textContent.includes(x), x);
 const alt = () => (TELEPHONE ? page.locator("[data-planche-mod='Alt']:visible").first().tap() : page.keyboard.press("Alt"));
 const mesurer = async (v) => { const champ = page.locator("#planche-mesures"); await champ.fill(v); await champ.press("Enter"); };
-/** Texte de l'avis, et vrai si rien n'en est coupé : ni par le bord de la barre, ni par l'écran. */
+/** Texte de l'avis, et vrai si rien n'en est coupé : ni par le bord de la barre, ni par l'écran, ni par un panneau posé dessus. */
 const avis = () => page.locator("[data-planche-message]").evaluate((e) => {
+  e.scrollIntoView({ block: "center" });
   const zone = document.createRange();
   zone.selectNodeContents(e);
+  const barreDe = (q) => !!q?.closest("[data-planche-etat]");
   const barre = e.closest("[data-planche-etat]").getBoundingClientRect(), l = [...zone.getClientRects()].filter((r) => r.width > 0);
-  return { texte: e.textContent, lisible: l.length > 0 && l.every((r) => r.left >= barre.left - 1 && r.right <= Math.min(barre.right, innerWidth) + 1 && r.top >= barre.top - 1 && r.bottom <= barre.bottom + 1) };
+  return { texte: e.textContent, lisible: l.length > 0 && l.every((r) => r.left >= barre.left - 1 && r.right <= Math.min(barre.right, innerWidth) + 1 && r.top >= barre.top - 1 && r.bottom <= barre.bottom + 1 && [r.left + 2, (r.left + r.right) / 2, r.right - 2].every((x) => barreDe(document.elementFromPoint(x, (r.top + r.bottom) / 2)))) };
 });
 const outil = async () => {
   await page.evaluate(() => document.activeElement?.blur?.());

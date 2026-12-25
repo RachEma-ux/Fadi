@@ -4421,16 +4421,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const pied = piedRef.current;
     if (!racine || !pied) return;
     const volet = voletRef.current;
+    const etat = pied.querySelector<HTMLElement>("[data-planche-etat]");
     const mesurer = () => {
       racine.style.setProperty("--pied-h", `${Math.ceil(pied.getBoundingClientRect().height)}px`);
       // Téléphone : le volet entier (outils + pied) ; au bureau il n'a pas de boîte (`display: contents`) → 0.
       racine.style.setProperty("--volet-h", `${Math.ceil(volet?.getBoundingClientRect().height ?? 0)}px`);
+      // Téléphone : un avis sur plusieurs lignes grandit par-dessus le dessin ; les options de l'outil montent d'autant.
+      const depasse = volet && etat ? volet.getBoundingClientRect().top - etat.getBoundingClientRect().top : 0;
+      racine.style.setProperty("--avis-h", `${Math.max(0, Math.ceil(depasse))}px`);
     };
     mesurer();
     if (typeof ResizeObserver === "undefined") return;
     const o = new ResizeObserver(mesurer);
     o.observe(pied);
     if (volet) o.observe(volet);
+    if (etat) o.observe(etat);
     return () => o.disconnect();
   }, []);
 
