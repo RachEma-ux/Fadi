@@ -110,10 +110,11 @@ describe("GEO-OSM, requête et réponse du fournisseur", () => {
       { type: "way", id: 11, tags: { building: "yes" }, geometry: g(carre.slice(0, 3)) },
       { type: "way", id: 12, tags: { building: "no" }, geometry: g(carre) },
       { type: "relation", id: 20, tags: { building: "yes", type: "multipolygon" }, members: [{ role: "outer", geometry: g(carre) }, { role: "inner", geometry: g(carre) }] },
+      { type: "relation", id: 22, tags: { building: "yes", type: "multipolygon" }, members: [{ role: "outer", geometry: g(carre) }, { role: "", geometry: g(carre) }] },
       { type: "relation", id: 21, tags: { building: "yes", type: "multipolygon" }, members: [{ role: "outer", geometry: g(carre) }, { role: "outer", geometry: g(carre) }, { role: "inner", geometry: g(carre) }] },
     ]));
     if (r.etat !== "lue") throw new Error();
-    expect(r.ecartes).toBe(3);
+    expect(r.ecartes).toBe(4);
     expect(r.objets.map((o) => [o.code, o.geometrie.type])).toEqual([["w10", "Polygon"], ["r20", "MultiPolygon"]]);
     expect(r.objets[0]!.proprietes).toEqual({ building: "yes", height: "12", "building:levels": "3" });
   });

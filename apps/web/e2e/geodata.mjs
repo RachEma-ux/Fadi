@@ -174,15 +174,14 @@ const axeColonne = await page.evaluate(async () => (await window.axe.run(documen
 check("colonne à plat : axe-core sans violation (même moderate, D2)", axeColonne.length === 0, axeColonne.join(" ; "));
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Alt+n");
-await page.keyboard.press("Alt+a");
-check("colonne à plat : Alt+N et Alt+A n'ouvrent plus aucun groupe, la colonne reste entière", (await page.locator("[data-gd-panneau-groupe]").count()) === 0 && (await barreOutils.locator("button[data-gd-barre-outil]").count()) === 19);
+check("colonne à plat : Alt+N n'ouvre plus aucun groupe, la colonne reste entière", (await page.locator("[data-gd-panneau-groupe]").count()) === 0 && (await barreOutils.locator("button[data-gd-barre-outil]").count()) === 19);
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Shift+Slash");
 await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch(() => undefined);
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
-check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (27 lignes, Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+Y « Vue 3D », Alt+N « Exporter le diagramme » compris) et les 3 touches A, L, F de la carte d'une couche OpenStreetMap (30 lignes), Échap la ferme", lignesAide === 30 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (27 lignes, Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+A « Vue 3D », Alt+N « Exporter le diagramme » compris) et les 4 touches A, L, F, R de la carte d'une couche OpenStreetMap (31 lignes), Échap la ferme", lignesAide === 31 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
 // SU-6c : « Champs et récits » (Alt+F, bouton de la mini-barre) ; la base de recette ne porte aucun champ chargé : le
 // volet le dit, sans rien inventer, et la carte ne reçoit aucune couche de champ.
 await page.keyboard.press("Alt+f");

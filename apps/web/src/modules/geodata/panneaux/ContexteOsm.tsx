@@ -9,7 +9,7 @@
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { COUCHES_OSM, COUCHES_OSM_EMPRISE, originalColorgramPalette, resolvePalette, type CoucheOsm, type Role } from "@parcours/geodata-model";
-import { NOMS_COURTS_OSM, detailOsm, droiteLegendeOsm, ficheInactive, ligneNonEvalueeOsm, mentionOsm, nonEvaluees, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type ConstatOsm, type EtatCoucheOsm } from "../contexte-osm-ops";
+import { NOMS_COURTS_OSM, detailOsm, droiteLegendeOsm, ficheInactive, ligneNonEvalueeOsm, mentionOsm, nonEvaluees, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, suiteEchecOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type ConstatOsm, type EtatCoucheOsm } from "../contexte-osm-ops";
 import { IconeTabler } from "./IconeTabler";
 
 const ICONES: Record<CoucheOsm, "road" | "building" | "tree" | "droplet"> = { voirie: "road", bati: "building", vegetation: "tree", eau: "droplet" };
@@ -21,7 +21,7 @@ const NATIF = resolvePalette(originalColorgramPalette()).roles;
  * Règle d'or (revue E-27, P2-5) : chaque commande de la carte d'une couche a son icône et son raccourci. Les raccourcis
  * sont propres à la carte qui a le focus (lettre seule, sans Alt) : aucune lettre Alt de la page ni nouvelle porte.
  */
-export const RACCOURCIS_CARTE_OSM = Object.freeze({ basculer: "A", "lire-bloc": "L", fiche: "F" } as const);
+export const RACCOURCIS_CARTE_OSM = Object.freeze({ basculer: "A", "lire-bloc": "L", fiche: "F", reessayer: "R" } as const);
 export type CommandeCarteOsm = keyof typeof RACCOURCIS_CARTE_OSM;
 
 /** Commande d'une touche sur la carte d'une couche OSM qui a le focus, hors champ de saisie et sans modificateur. */
@@ -48,7 +48,7 @@ export function AttributionOsm(p: { attribution?: string | null; liens?: { copyr
 
 export function CarteCoucheOsm(p: {
   couche: CoucheOsm; etat: EtatCoucheOsm; zoom: number; sitePriveActif: boolean;
-  onBasculer(): void; onLireBloc(): void; detailOuvert?: boolean; deplie?: boolean;
+  onBasculer(): void; onLireBloc(): void; onReessayer?(): void; detailOuvert?: boolean; deplie?: boolean;
 }) {
   const decl = COUCHES_OSM_EMPRISE[p.couche];
   const [deplie, setDeplie] = useState(p.deplie ?? p.detailOuvert ?? false);
@@ -61,6 +61,15 @@ export function CarteCoucheOsm(p: {
   const mention = mentionOsm(p.etat.lecture);
   // Visa du 22.12.2026 : le geste attendu d'un site privé reste visible sur la carte pliée.
   const lireBloc = <button type="button" onClick={p.onLireBloc} disabled={p.etat.chargement} title={TEXTE_CONFIDENTIALITE_OSM} aria-keyshortcuts={RACCOURCIS_CARTE_OSM["lire-bloc"]} data-gd-osm-lire-bloc={p.couche}><IconeTabler nom="world" /> Lire par emprise anonymisée <kbd translate="no">{RACCOURCIS_CARTE_OSM["lire-bloc"]}</kbd></button>;
+  // Lecture en échec : la suite est dite et « Réessayer » reste visible, carte pliée ou non (site privé : le geste ci-dessus).
+  const suite = p.etat.active && zoomOk ? suiteEchecOsm(p.etat) : null;
+  const peutReessayer = suite !== null && !geste && !!p.onReessayer;
+  const reprise = suite !== null && (
+    <div className="gd-actions" data-gd-osm-echec={p.couche}>
+      {!geste && <p className="gd-alerte" role="status">{suite}</p>}
+      {peutReessayer && <button type="button" onClick={p.onReessayer} aria-keyshortcuts={RACCOURCIS_CARTE_OSM.reessayer} data-gd-osm-reessayer={p.couche}><IconeTabler nom="rotate-clockwise" /> Réessayer <kbd translate="no">{RACCOURCIS_CARTE_OSM.reessayer}</kbd></button>}
+    </div>
+  );
   const inactive = ficheInactive(p.etat.lecture);
   return (
     <li className={`gd-carte-couche${p.etat.active ? " gd-active" : ""}`} data-gd-osm={p.couche} tabIndex={0}
@@ -71,9 +80,11 @@ export function CarteCoucheOsm(p: {
         if (!c) return;
         if (c === "lire-bloc" && (!geste || p.etat.chargement)) return;
         if (c === "basculer" && geste) return;
+        if (c === "reessayer" && !peutReessayer) return;
         ev.preventDefault();
         if (c === "basculer") p.onBasculer();
         else if (c === "lire-bloc") p.onLireBloc();
+        else if (c === "reessayer") p.onReessayer?.();
         else { setDeplie(true); setOuvert(!ouvert); }
       }}>
       <div className="gd-ligne-titre gd-titre-osm">
@@ -85,6 +96,7 @@ export function CarteCoucheOsm(p: {
         {p.etat.active && <span className="gd-badge">Sur la carte</span>}
       </div>
       {!deplie && <p className="gd-discret" role="status" data-gd-osm-resume-court>{resumeCourtOsm(p.couche, p.etat, p.zoom, p.sitePriveActif)}</p>}
+      {reprise}
       {!deplie && geste && <div className="gd-actions">{lireBloc}</div>}
       {deplie && <div id={`gd-osm-carte-${p.couche}`} data-gd-osm-deplie>
       <AttributionOsm attribution={p.etat.lecture?.attribution} liens={p.etat.lecture?.liens} />
@@ -122,7 +134,7 @@ export function CarteCoucheOsm(p: {
 
 export function RubriqueContexteOsm(p: {
   etats: Readonly<Record<CoucheOsm, EtatCoucheOsm>>; zoom: number; sitePriveActif: boolean;
-  onBasculer(c: CoucheOsm): void; onLireBloc(c: CoucheOsm): void; ouverte?: boolean;
+  onBasculer(c: CoucheOsm): void; onLireBloc(c: CoucheOsm): void; onReessayer?(c: CoucheOsm): void; ouverte?: boolean;
 }) {
   const [ouverte, setOuverte] = useState(p.ouverte ?? false);
   const resume = resumeRubriqueOsm(p.etats, p.zoom, p.sitePriveActif);
@@ -143,7 +155,7 @@ export function RubriqueContexteOsm(p: {
         <div id="gd-categorie-contexte-osm">
           <p className="gd-discret">Données collaboratives, exhaustivité non garantie.</p>
           <ul className="gd-liste">
-            {COUCHES_OSM.map((c) => <CarteCoucheOsm key={c} couche={c} etat={p.etats[c]} zoom={p.zoom} sitePriveActif={p.sitePriveActif} onBasculer={() => p.onBasculer(c)} onLireBloc={() => p.onLireBloc(c)} />)}
+            {COUCHES_OSM.map((c) => <CarteCoucheOsm key={c} couche={c} etat={p.etats[c]} zoom={p.zoom} sitePriveActif={p.sitePriveActif} onBasculer={() => p.onBasculer(c)} onLireBloc={() => p.onLireBloc(c)} onReessayer={p.onReessayer && (() => p.onReessayer!(c))} />)}
           </ul>
         </div>
       )}

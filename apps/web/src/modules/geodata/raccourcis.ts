@@ -75,7 +75,8 @@ export const RACCOURCIS: readonly Raccourci[] = [
   r("site", "Alt+Q", "Que sait-on d'ici ?"),
   r("site-prive", RACCOURCI_SITE_PRIVE, LIBELLE_SITE_PRIVE),
   r("colorgram", "Alt+W", "Colorgram", "hors-saisie", true),
-  r("vue-3d", "Alt+Y", "Vue 3D", "hors-saisie", true),
+  // Alt+Y est réservé au découpage de la zone (STU-012).
+  r("vue-3d", "Alt+A", "Vue 3D", "hors-saisie", true),
   r("champs", RACCOURCI_CHAMPS, LIBELLE_CHAMPS),
   r("exporter-diagramme", RACCOURCI_EXPORT_DIAGRAMME, LIBELLE_EXPORT_DIAGRAMME),
 ];

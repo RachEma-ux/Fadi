@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent, Ref } from 'react';
+import type { FormEvent, KeyboardEvent, MouseEvent, Ref } from 'react';
 import { ErreurColorgram } from './colorgram-hote';
 import { IconeTabler } from '../IconeTabler';
 
@@ -195,9 +195,9 @@ function ColorRow({ color, index, assigned, t, shades, canRemove, busy, canShuff
               onChange={() => setError(false)} spellCheck={false} />
             <button disabled={disabled}>{t('Valider')}</button>
           </form>
-          <button type="button" aria-pressed={color.locked} aria-label={`${t('Verrouiller')} · ${label}`}
+          <button type="button" className="gd-colorgram-cadenas" aria-pressed={color.locked} aria-label={`${t('Verrouiller')} · ${label}`}
             title={t(color.locked ? 'Déverrouiller' : 'Verrouiller')} disabled={busy} onClick={onLock}>
-            {color.locked ? '🔒' : '🔓'}
+            <IconeTabler nom={color.locked ? 'lock' : 'lock-open'} />
           </button>
           <button type="button" disabled={disabled || !canShuffle} onClick={onShuffle}>{t('Mélanger')}</button>
           {onPick && <button type="button" disabled={disabled} onClick={onPick}>{t('Pipette')}</button>}
@@ -234,7 +234,15 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
     document.querySelector<HTMLButtonElement>(`[data-gd-colorgram-renommer-ouvrir="${CSS.escape(refocus)}"]`)?.focus();
     setRefocus(null);
   }, [refocus]);
-  const closeRename = (paletteId: string) => { setRenaming(null); setRefocus(paletteId); };
+  // Le formulaire fermé, la carte suivante remonte sous le doigt : un double appui n'y charge ni n'y supprime rien.
+  const renameClosedAt = useRef(-Infinity);
+  const closeRename = (paletteId: string) => { renameClosedAt.current = performance.now(); setRenaming(null); setRefocus(paletteId); };
+  const ignoreDoubleTap = (event: MouseEvent) => {
+    if (event.detail === 0 || performance.now() - renameClosedAt.current > 500) return;
+    if ((event.target as Element).closest('form, [data-gd-colorgram-renommer-ouvrir]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -346,7 +354,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
 
   function cards(items: readonly NamedPalette<Mood>[], privatePalette: boolean) {
     if (items.length === 0) return <p>{t('Aucune palette.')}</p>;
-    return <ul className="gd-colorgram-cards">
+    return <ul className={privatePalette ? 'gd-colorgram-cards gd-colorgram-cards-privees' : 'gd-colorgram-cards'} onClickCapture={ignoreDoubleTap}>
       {items.map(({ id: paletteId, name: title, palette }) => {
         const favorite = (privatePalette ? personalFavorites ?? [] : favorites).includes(paletteId);
         const star = (!privatePalette || personalFavorites) && <button type="button" className="gd-colorgram-favori" aria-pressed={favorite} disabled={busy}
@@ -369,11 +377,9 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           </button>
           {privatePalette && <div className="gd-colorgram-actions-privees">
             {/* GWS-533 : « Supprimer » en tête, jamais à la place d'un bouton du renommage (un double appui ne supprime rien). */}
-            <span className="gd-colorgram-row">
-              <button type="button" disabled={busy || renaming?.id === paletteId} aria-label={`${t('Supprimer')} · ${title}`}
-                onClick={() => void run(() => props.onDeletePalette(paletteId))}>{t('Supprimer')}</button>
-              {star}
-            </span>
+            <button type="button" disabled={busy || renaming?.id === paletteId} aria-label={`${t('Supprimer')} · ${title}`}
+              onClick={() => void run(() => props.onDeletePalette(paletteId))}>{t('Supprimer')}</button>
+            {star}
             {renaming?.id === paletteId
               ? <form className="gd-colorgram-renommer" data-gd-colorgram-renommer={paletteId} onSubmit={async (event) => {
                   event.preventDefault();

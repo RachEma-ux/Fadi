@@ -180,7 +180,7 @@ export function BarreOutilsCarte(p: ActionsBarreCarte) {
       <div className="gd-groupe-outils">
         {bouton("etiquettes", p.etiquettes ? "Masquer les libellés (Alt+L)" : "Afficher les libellés (Alt+L)", ICONES.etiquettes, p.onEtiquettes, { pressed: !!p.etiquettes, disabled: !p.carteDisponible || p.etiquettes === null })}
         {bouton("mini-carte", p.miniCarte ? "Masquer la mini-carte de situation (Alt+M)" : "Afficher la mini-carte de situation (Alt+M)", ICONES.miniCarte, p.onMiniCarte, { pressed: p.miniCarte, disabled: !p.carteDisponible })}
-        {bouton("vue-3d", p.vue3D ? "Revenir à la vue à plat (Alt+Y)" : "Vue 3D (Alt+Y)", ICONES.vue3D, p.onVue3D, { pressed: p.vue3D, disabled: !p.carteDisponible })}
+        {bouton("vue-3d", p.vue3D ? "Revenir à la vue à plat (Alt+A)" : "Vue 3D (Alt+A)", ICONES.vue3D, p.onVue3D, { pressed: p.vue3D, disabled: !p.carteDisponible })}
         {bouton("legende", "Légende", ICONES.legende, p.onLegende, { pressed: p.legendeOuverte })}
         {bouton("imprimer", "Imprimer la carte (Alt+I)", ICONES.imprimer, p.onImprimer, { disabled: !p.carteDisponible })}
         {bouton("synthese", p.synthese ? "Fermer la synthèse de la vue (Alt+V)" : "Synthèse de la vue (Alt+V)", ICONES.synthese, p.onSynthese, { pressed: p.synthese, disabled: !p.carteDisponible })}

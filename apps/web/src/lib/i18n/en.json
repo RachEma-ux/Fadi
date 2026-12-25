@@ -20959,6 +20959,9 @@
 "Volumes : hauteur de la source": "Volumes: height from the source",
 "{0} bâtiments à plat : hauteur non évaluée": "{0} flat buildings: height not evaluated",
 "{0} bâtiment à plat : hauteur non évaluée": "{0} flat building: height not evaluated",
-"Vue 3D (Alt+Y)": "3D view (Alt+Y)",
-"Revenir à la vue à plat (Alt+Y)": "Back to the flat view (Alt+Y)"
+"Vue 3D (Alt+A)": "3D view (Alt+A)",
+"Nouvel essai automatique dans quelques secondes.": "Trying again automatically in a few seconds.",
+"Aucun nouvel essai automatique ici.": "No further automatic attempts here.",
+"Carte d'une couche OpenStreetMap : réessayer une lecture en échec": "OpenStreetMap layer card: retry a failed reading",
+"Revenir à la vue à plat (Alt+A)": "Back to the flat view (Alt+A)"
 }

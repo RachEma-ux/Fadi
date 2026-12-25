@@ -578,7 +578,9 @@
 }
 .geodata-page .gd-colorgram-cards li{border:1px solid var(--gd-ligne);border-radius:8px;padding:5px;min-width:0}
 .geodata-page .gd-colorgram-load{width:100%;text-align:left;overflow-wrap:anywhere;margin-bottom:4px}
-.geodata-page .gd-colorgram-actions-privees{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.geodata-page .gd-colorgram-actions-privees{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.geodata-page .gd-colorgram-cards-privees{grid-template-columns:minmax(0,1fr)}
+.geodata-page .gd-colorgram .gd-colorgram-cadenas{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px}
 .geodata-page .gd-colorgram .gd-colorgram-actions-privees button{min-height:44px}
 .geodata-page .gd-colorgram .gd-colorgram-favori{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
 .geodata-page .gd-colorgram-renommer{display:grid;gap:4px;width:100%}
@@ -593,7 +595,9 @@
 }
 @media(max-width:700px){
   .geodata-page .gd-corps:has(> .gd-colorgram){padding-bottom:var(--gd-barre-bas,0px)}
-  .geodata-page .gd-corps:has(> .gd-colorgram) > .gd-carte{padding-bottom:0;--gd-barre-bas:0px}
+  /* Les barres flottantes de la carte restent sous le panneau, jamais par-dessus son en-tête. */
+  .geodata-page .gd-corps:has(> .gd-colorgram) > .gd-carte{padding-bottom:0;--gd-barre-bas:0px;isolation:isolate}
+  .geodata-page .gd-corps > .gd-colorgram{position:relative;z-index:1}
 }
 /* Onglet Source (SU-1, reprise de la PR 688) : carte à gauche, registre à droite ; en colonne sur téléphone. */
 

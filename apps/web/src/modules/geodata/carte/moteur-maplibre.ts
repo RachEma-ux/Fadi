@@ -623,6 +623,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     zoomer(delta) { if (delta > 0) carte.zoomIn({ duration: 250 }); else carte.zoomOut({ duration: 250 }); },
     orienterNord() { carte.easeTo({ bearing: 0, pitch: en3D ? INCLINAISON_3D : 0, duration: 400 }); },
     vue3D(active) {
+      // Rien à changer : ne pas interrompre un cadrage en cours (le premier, sur le site actif).
+      if (active === en3D) return;
       en3D = active;
       const f = () => {
         if (carte.getLayer(CALQUE_BATI_3D)) carte.setLayoutProperty(CALQUE_BATI_3D, "visibility", active ? "visible" : "none");
@@ -833,6 +835,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
         carte.setProjection({ type: actif ? "globe" : "mercator" });
         carte.setSky(actif ? { "sky-color": "#c6dcdf", "horizon-color": "#e8f3f3", "fog-color": "#e8f3f3", "atmosphere-blend": 0.35 } : { "atmosphere-blend": 0 });
         if (actif) carte.jumpTo({ zoom: Math.min(carte.getZoom(), 1.5), bearing: 0, pitch: 0 });
+        else if (en3D) carte.jumpTo({ pitch: INCLINAISON_3D });
       };
       if (pret) f(); else carte.once("load", f);
     },
