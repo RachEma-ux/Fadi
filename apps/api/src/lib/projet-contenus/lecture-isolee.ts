@@ -5,11 +5,12 @@
  */
 import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
-import type { CopieRefusee, PresentationLue } from "@parcours/sandbox-planche-model";
+import type { CopieRefusee, LieuConnu, PresentationLue } from "@parcours/sandbox-planche-model";
 
 /** `modele` : le texte JSON tel que rangé, relu dans le travailleur seulement. */
 export type ContenuALire =
-  | { readonly genre: "planche"; readonly nom: string; readonly modele: string }
+  /** Planche d'un projet ; `connus` : voir `degresDuLieuMontre`. */
+  | { readonly genre: "planche"; readonly nom: string; readonly modele: string; readonly connus: LieuConnu }
   /** Lien de consultation ; `accordee`, `depot` : voir `copieDeConsultation`. */
   | { readonly genre: "consultation"; readonly nom: string; readonly modele: string; readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[]; readonly connus?: readonly (readonly [number, number])[] }
   | { readonly genre: "presentation"; readonly publication: PresentationLue };

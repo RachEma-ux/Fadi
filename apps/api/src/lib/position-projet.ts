@@ -234,16 +234,17 @@ async function degresDuProjet(l: Lecture, points: readonly PointDuProjet[]): Pro
   return [...await degresDe(points), ...(declare.every(Number.isFinite) ? [declare] : [])];
 }
 
+/** Repères d'un projet et droit de `$2` à les voir. */
+const LECTURE = `SELECT p.owner_id = $2 OR coalesce(a.role = 'editeur' OR a.can_export, false) AS voit, s.parcelle -> 'origineLocale' AS origine, s.parcelle ->> 'crs' AS crs,
+    p.site_observations -> 'geographic' AS geographique,
+   ARRAY(SELECT (pa.data -> 'points' -> 0) || jsonb_build_object('crs', pa.data -> 'crs') FROM parcels pa WHERE pa.project_id = p.id AND jsonb_typeof(pa.data -> 'points' -> 0) = 'object') AS bornes
+   FROM projects p
+   LEFT JOIN project_effective_access a ON a.project_id = p.id AND a.user_id = $2
+   LEFT JOIN atelier_site s ON s.project_id = p.id
+  WHERE p.id = $1`;
 /** Droit du compte et repères du projet ; `null` : projet inconnu, la route répond. */
 async function lire(projet: string, compte: string): Promise<{ voit: boolean; origines: Origine[] } | null> {
-  const r = await pool.query<Lecture>(
-    `SELECT p.owner_id = $2 OR coalesce(a.role = 'editeur' OR a.can_export, false) AS voit, s.parcelle -> 'origineLocale' AS origine, s.parcelle ->> 'crs' AS crs,
-            p.site_observations -> 'geographic' AS geographique,
-            ARRAY(SELECT (pa.data -> 'points' -> 0) || jsonb_build_object('crs', pa.data -> 'crs') FROM parcels pa WHERE pa.project_id = p.id AND jsonb_typeof(pa.data -> 'points' -> 0) = 'object') AS bornes
-       FROM projects p
-       LEFT JOIN project_effective_access a ON a.project_id = p.id AND a.user_id = $2
-       LEFT JOIN atelier_site s ON s.project_id = p.id
-      WHERE p.id = $1`, [projet, compte]);
+  const r = await pool.query<Lecture>(LECTURE, [projet, compte]);
   const l = r.rows[0];
   if (!l) return null;
   const points = pointsDe(l), projetees = points.map((q) => q.point);
@@ -253,6 +254,18 @@ async function lire(projet: string, compte: string): Promise<{ voit: boolean; or
   const degres = await degresDuProjet(l, points);
   if (projetees.length && !degres.length) degres.push(DEGRES_INCONNUS);
   return { voit: false, origines: [...projetees, ...degres] };
+}
+
+/**
+ * Degrés auxquels comparer les textes d'une Planche montrée dans ce projet : ceux du projet et ceux qu'elle déclare.
+ * `null` : le projet n'a pas de lieu, ou l'auteur n'en voit pas la position ; rien ne lui est alors comparé.
+ */
+export async function degresDuLieuMontre(auteur: string, projet: string, planche: string): Promise<readonly Origine[] | null> {
+  const [l] = (await pool.query<Lecture>(LECTURE, [projet, auteur])).rows;
+  const connus = l?.voit ? await degresDuProjet(l, pointsDe(l)) : [];
+  if (!connus.length) return null;
+  const r = await pool.query<Pick<Trace, "lieu">>("SELECT planche_lieu(modele) AS lieu FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [auteur, planche]);
+  return [...connus, ...(r.rows[0] ? (await lieuTrace(r.rows[0].lieu)).degres : [])];
 }
 
 /** Projets dont ce compte voit la position, parmi `cites`. */
