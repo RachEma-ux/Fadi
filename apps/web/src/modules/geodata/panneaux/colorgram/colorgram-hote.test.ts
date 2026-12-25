@@ -190,6 +190,8 @@ describe("GWS-557 · palette Colorgram dans l'image exportée", () => {
     expect(provenancePalette(a, [{ id: "p", name: "Proche", palette: pal("#C9A46B", "#000000") }], [])).toBe("Palette composée dans Colorgram");
     // Plusieurs palettes identiques : toutes nommées.
     expect(provenancePalette(a, [{ id: "p1", name: "Ocre", palette: a }, { id: "p2", name: "Ocre bis", palette: a }], [])).toBe("Palettes privées identiques « Ocre », « Ocre bis »");
+    // Une seule palette dont le nom porte une virgule : singulier.
+    expect(provenancePalette(a, [{ id: "p1", name: "Ocre, clair", palette: a }], [])).toBe("Palette privée « Ocre, clair »");
   });
   it("liste absente (non lue) et liste vide sont distinguées", async () => {
     const { provenancePalette } = await import("./colorgram-hote");

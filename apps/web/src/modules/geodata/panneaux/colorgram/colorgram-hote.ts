@@ -145,11 +145,11 @@ function memePalette(a: PaletteV1, b: PaletteV1): boolean {
  * « non évaluée » si l'une d'elles ne l'a pas été (null). Rien n'est supposé.
  */
 export function provenancePalette(applique: PaletteV1, privees: readonly PaletteNommee[] | null, demonstrations: readonly PaletteNommee[] | null): string {
-  const noms = (l: readonly PaletteNommee[] | null) => (l ?? []).filter((p) => memePalette(p.palette, applique)).map((p) => `« ${p.name} »`).join(", ");
-  const privee = noms(privees);
-  if (privee) return `${privee.includes(",") ? "Palettes privées identiques" : "Palette privée"} ${privee}`;
-  const demo = noms(demonstrations);
-  if (demo) return `${demo.includes(",") ? "Palettes de démonstration identiques" : "Palette de démonstration"} ${demo}`;
+  const trouvees = (l: readonly PaletteNommee[] | null) => (l ?? []).filter((p) => memePalette(p.palette, applique)).map((p) => `« ${p.name} »`);
+  const privee = trouvees(privees);
+  if (privee.length) return `${privee.length > 1 ? "Palettes privées identiques" : "Palette privée"} ${privee.join(", ")}`;
+  const demo = trouvees(demonstrations);
+  if (demo.length) return `${demo.length > 1 ? "Palettes de démonstration identiques" : "Palette de démonstration"} ${demo.join(", ")}`;
   // Une liste non lue (null) peut contenir la palette : la provenance n'est pas affirmée.
   if (!privees || !demonstrations) return "Provenance de la palette non évaluée";
   return "Palette composée dans Colorgram";
