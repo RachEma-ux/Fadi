@@ -29,3 +29,16 @@ Limites de l’admission :
 - toute modification du calcul ou de la définition exige une révision 2 et une nouvelle décision.
 
 Le texte admis est `definitionContrainteVariante` (`apps/api/src/lib/geodata/contrainte-variante.ts`). Un essai en fige l’empreinte.
+
+## Révision 2 des deux méthodes
+
+**Décision du coordinateur du projet, 25 décembre 2026, 21 h 15 (Zurich).** `emprise-couche-sur-variante/2` et `seuil-emprise-couche-sur-variante/2` sont admises dans Studio 05, sous quatre conditions :
+
+- le calcul est prouvé identique à celui de la révision 1 ;
+- l’ancien résultat est gardé, et les études scellées restent intactes ;
+- chaque résultat écrit de quelle révision vient le contour, et si c’est la copie gardée ;
+- la relecture indépendante est favorable : ce commit ne se pose qu’après elle.
+
+La révision 2 ne change que la lecture du contour de la variante : celui de la zone si elle est encore à la révision demandée, sinon la copie gardée avec l’étude (0133), sinon rien. Les limites de la révision 1 valent aussi. Les couches et les droits sont ceux du jour de la mesure.
+
+Les textes admis sont `definitionRatioVariante2` et `definitionContrainteVariante2` (`apps/api/src/lib/studio05-variante-conservee.ts`). Un essai en fige l’empreinte ; un autre prouve que les requêtes ne diffèrent que par le contour lu.

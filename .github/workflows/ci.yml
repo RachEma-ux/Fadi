@@ -2852,7 +2852,7 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-scenarios.mjs 2>&1 | tee -a e2e.log
-      - name: Recette Studio 05 « Variantes dessinées » — sur le vrai serveur, variante dessinée dans le repère de la zone d'étude, contour repris d'une Planche située, source sans position non évaluée, mesure à l'enregistrement, FR 1280 et EN 390 (apps/web/e2e/studio05-variantes-dessinees.mjs)
+      - name: Recette Studio 05 « Variantes dessinées, révisions remesurées » — sur le vrai serveur, variante dessinée dans le repère de la zone d'étude, contour repris d'une Planche située, source sans position non évaluée, mesure à l'enregistrement, révision passée remesurée sans réécrire l'ancien résultat, FR 1280 et EN 390 (apps/web/e2e/studio05-variantes-dessinees.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
