@@ -90,7 +90,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const copieEnCours = useRef<Promise<void> | null>(null);
+  const copieEnCours = useRef<Promise<boolean> | null>(null);
   const client = useMemo(() => atelierClient(projectId, { readOnly: readOnlyProjet, proprietaire }), [projectId, readOnlyProjet, proprietaire]);
   const inst = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const ui = useEtatUi();
@@ -198,7 +198,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
         // première modification, le lot y est appliqué, puis l'écran bascule sur elle (même module, même étape) ; la référence reste intacte.
         if (copieEnCours.current) return false;
         etatUi.set({ aide: "Exemple protégé : création de la copie de travail…" });
-        copieEnCours.current = (async () => {
+        const copieFaite = (async () => {
           try {
             const copie = await api.copyProject(projectId, DRAWING_COPY_NAME);
             const c = atelierClient(copie.id);
@@ -208,13 +208,16 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
             void queryClient.invalidateQueries({ queryKey: ["projects"] });
             etatUi.set({ aide: "" });
             navigate(`/projets/${copie.id}${location.search}`, { state: { notice: "Copie de travail créée automatiquement · exemple original conservé." } });
+            return true;
           } catch (err) {
             setErreur(err instanceof ErreurCommande ? `${label} refusé : ${err.message}` : err instanceof Error ? err.message : String(err));
+            return false;
           } finally {
             copieEnCours.current = null;
           }
         })();
-        return false;
+        copieEnCours.current = copieFaite;
+        return copieFaite;
       }
       try {
         const { effets } = await client.executer(commandes, label);
