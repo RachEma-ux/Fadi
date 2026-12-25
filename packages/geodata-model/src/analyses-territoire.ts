@@ -1,3 +1,5 @@
+import type { TypeBien } from "./prix/types.js";
+
 /**
  * Résultat d'une analyse de GeoData, forme commune à l'écran des analyses et aux fiches du catalogue thématique.
  * Aucun texte d'interface ici : une rubrique est nommée par son identifiant, l'écran porte son libellé. Une rubrique
@@ -8,6 +10,7 @@ export const FORME_ANALYSE = "geodata.analyse/1" as const;
 export const ANALYSES = [
   "statistiques", "climat", "vent", "mobilite", "environnement", "barometre",
   "topographie", "courbes de niveau", "pentes", "population", "densité", "prix immobiliers", "visibilité",
+  "ombres", "transports", "isochrones",
 ] as const;
 export type NomAnalyse = typeof ANALYSES[number];
 
@@ -36,6 +39,11 @@ interface CommunRubrique {
   readonly id: string;
   /** Nom du territoire que la valeur décrit, quand le résultat en couvre plusieurs. */
   readonly lieu?: string;
+  /** Type de bien décrit par un prix. */
+  readonly bien?: TypeBien;
+  /** Nombre d'annonces dont la valeur est tirée, et montant abrégé par l'éditeur (« 3,3 M »). */
+  readonly annonces?: number;
+  readonly approximatif?: boolean;
   readonly unite: string | null;
   readonly manques: readonly string[];
   readonly sources: readonly SourceAnalyse[];
