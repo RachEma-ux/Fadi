@@ -182,9 +182,7 @@ try {
     }, png);
     assert.ok(voulu.some(v => v > 0) && peint.every((v, i) => Math.abs(v - voulu[i]) <= 1), `fond peint ${peint}, attendu ${voulu}`);
     // Le calque du haut est blanc : sans contour, il se confondrait avec le fond.
-    // Un trait d'un pixel d'écran : le compte suit la densité de l'image (62 à 1, plus de 100 à 2).
-    const densite = await page.evaluate(() => devicePixelRatio);
-    assert.ok(traits > 40 * densite, `contour du calque blanc : ${traits} pixels à ${densite}`);
+    assert.ok(traits > 100, `contour du calque blanc : ${traits} pixels`);
 
     await btn("Rassembler", "Restack").click();
     await page.waitForTimeout(900);
