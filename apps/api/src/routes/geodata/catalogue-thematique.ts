@@ -5,6 +5,10 @@ import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/
 import { ArchiveCatalogueInvalide, lireArchiveCatalogue } from "../../lib/geodata/catalogue-reference.js";
 import { decouperGDE } from "../../lib/geodata/decoupage-gde.js";
 import { RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
+import { analysesDeLaZone } from "../../lib/geodata/producteurs/index.js";
+import { lireZoneAnalyse } from "../../lib/geodata/producteurs/zone.js";
+import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
+import { pool } from "../../db/client.js";
 import { etatsDeVersions } from "./cartes.js";
 
 import { preuvesPourCatalogue } from "./diagrammes.js";
@@ -88,6 +92,13 @@ async function superposition(db: Executeur, espaceId: string, auteur: string, d:
   return { gabarit: d.gabarit, methode: d.demande.methode, resultat: reference, unite: resultat.uniteAire, sources };
 }
 
+/** Analyses de la zone affichée par l'hôte, lues hors de la transaction du découpage : chacune échoue seule. */
+async function analyser(espaceId: string, valeur: unknown) {
+  const saisie = selection.safeParse(valeur);
+  const zone = saisie.success ? await lireZoneAnalyse(pool, espaceId, saisie.data.zoneId, saisie.data.revision) : null;
+  return zone ? analysesDeLaZone({ ex: pool, stockage: StockageTerrain.depuisEnvironnement(), zone }) : [];
+}
+
 export function catalogueThematiqueRouter() {
   const router = Router();
   router.post("/catalogue-thematique", async (req,res) => {
@@ -95,7 +106,9 @@ export function catalogueThematiqueRouter() {
     const { id } = await espacePersonnel(auteur);
     const d = lireDefinitionDiagramme(req.body?.definition);
     if (req.body?.definition !== null && !d) return erreur(res,422,"definition","Définition de diagramme invalide.");
+    res.setHeader("Cache-Control","private, no-store");
     try {
+      const analyses = await analyser(id, req.body?.selection);
       const catalogue = await transaction(async db => {
         await db.query("SET LOCAL statement_timeout = '10s'");
         const archive = await lireArchiveCatalogue(db);
@@ -108,8 +121,8 @@ export function catalogueThematiqueRouter() {
             if (!(e instanceof RefusDecoupage)) throw e;
           }
         }
-        const catalogue = composerCatalogue(archive,preuve,"Aucun résultat qualifié pour cette sélection.");
-        return candidat && catalogue.familles.some(f => f.disponible)
+        const catalogue = composerCatalogue(archive,preuve,"Aucun résultat qualifié pour cette sélection.",analyses);
+        return candidat && catalogue.familles.some(f => f.disponible && f.preuve)
           ? { ...catalogue, definition: candidat } : catalogue;
       });
       res.json(catalogue);

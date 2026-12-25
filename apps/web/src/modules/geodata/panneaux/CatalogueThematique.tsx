@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { canonique, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue } from "@parcours/geodata-model";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { canonique, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
 import "./catalogue-thematique.css";
@@ -14,7 +14,45 @@ export interface OptionsCatalogue {
 
 const normaliser = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 
+const LIBELLES: Record<string, string> = {
+  "altitude-minimale": "Altitude minimale", "altitude-maximale": "Altitude maximale", "altitude-moyenne": "Altitude moyenne",
+  "reference-verticale": "Référence verticale", "part-couverte": "Part de la zone couverte",
+  equidistance: "Équidistance", niveaux: "Niveaux traversés", "courbe-basse": "Courbe la plus basse", "courbe-haute": "Courbe la plus haute",
+  "pente-moyenne": "Pente moyenne", "pente-maximale": "Pente maximale", "pas-du-relief": "Pas du relief",
+};
+/** Au plus deux décimales, sans jamais annoncer 100 % ni 0 % pour une couverture qui ne l'atteint pas. */
+const valeurLue = (r: RubriqueAnalyse) => {
+  if (r.etat !== "évalué") return null;
+  const v = r.valeur;
+  if (typeof v !== "number") return v;
+  const affichee = r.unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
+  return affichee.toLocaleString(document.documentElement.lang || "fr", { maximumFractionDigits: 2 }) + (r.unite ? "\u00a0" + r.unite : "");
+};
+
+/** Résultat relu d'une analyse : il s'affiche, il ne compose pas de plan. */
+function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse }) {
+  const manques = [...new Set(analyse.rubriques.flatMap(r => r.manques))];
+  const sources = [...new Map(analyse.rubriques.flatMap(r => r.sources).map(s => [s.version, s])).values()];
+  return <aside data-gd-analyse={analyse.analyse}>
+    <strong>{ligne.domaine}</strong>
+    <h3>{ligne.famille}</h3>
+    <dl>
+      {analyse.rubriques.map(r => <Fragment key={r.id}>
+        <dt>{LIBELLES[r.id] ?? r.id}</dt>
+        {r.etat === "évalué" ? <dd className="gd-analyse-valeur" translate="no">{valeurLue(r)}</dd> : <dd><span>Non évalué</span><br/><small>{r.motif}</small></dd>}
+      </Fragment>)}
+      <dt>Portée</dt><dd>{analyse.portee?.genre === "zone" ? "Contour exact de la zone" : null}</dd>
+      <dt>Méthode</dt><dd translate="no">{analyse.methode && [analyse.methode.id, analyse.methode.version].join(" ")}</dd>
+      <dt>Version source</dt><dd translate="no">{sources.map(s => s.version).join(", ")}</dd>
+      <dt>Droits</dt><dd>Usages vérifiés</dd>
+    </dl>
+    {manques.map(m => <p key={m}>{m}</p>)}
+    {sources.map(s => <p translate="no" key={s.version}>{s.attribution} ({s.licence})</p>)}
+  </aside>;
+}
+
 function Fiche({ ligne, choisir, occupe }: { ligne: EntreeCatalogue; choisir: () => void; occupe: boolean }) {
+  if (ligne.disponible && ligne.analyse) return <FicheAnalyse ligne={ligne} analyse={ligne.analyse} />;
   const p = ligne.disponible ? ligne.preuve : null;
   return <aside>
     <strong>{ligne.domaine}</strong>
@@ -64,7 +102,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
     normaliser(libelles.current.get(f.famille)?.textContent || f.famille).includes(normaliser(recherche)));
   const active = lignes.find(f => f.famille === nom) ?? lignes[0];
   const utiliserChoix = async () => {
-    if (!active?.disponible || occupe || lectureSeule) return;
+    if (!active?.disponible || !active.preuve || occupe || lectureSeule) return;
     const liberer = reserver?.();
     if (reserver && !liberer) return;
     const courant = generation.current;
@@ -76,7 +114,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
       recevoir(prochain);
       const controle = prochain.familles.find(f => f.famille === active.famille);
       if (!prochain.definition || !lecture.definition || canonique(prochain.definition) !== canonique(lecture.definition) ||
-          !controle?.disponible || prochain.empreinte !== lecture.empreinte ||
+          !controle?.disponible || !controle.preuve || prochain.empreinte !== lecture.empreinte ||
           canonique(controle.preuve) !== canonique(active.preuve)) {
         signaler(true);
         return;

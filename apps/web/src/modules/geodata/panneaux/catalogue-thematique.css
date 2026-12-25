@@ -39,6 +39,7 @@
 .gd-thematique dl { display: grid; grid-template-columns: 1fr 1fr; }
 .gd-thematique :is(dt,dd) { margin: 0; padding: 8px 0; border-top: 1px solid var(--gd-ligne); font-size: 14px; }
 .gd-thematique dd { text-align: right; color: var(--muted); }
+.gd-thematique dd.gd-analyse-valeur { color: var(--gd-encre); font-weight: 600; font-variant-numeric: tabular-nums; }
 @container (max-width: 680px) {
   .gd-thematique-grille { display: block; }
   .gd-thematique-grille > aside { display: none; }
