@@ -63,8 +63,9 @@ describe("GDE-L09", () => {
       [{ ...pleine, methode:null }, "Preuve incomplète."],
       [analyse([]), "Preuve incomplète."],
     ] as const) expect(lire(a).find(f => f.famille === "topographie")).toMatchObject({ disponible:false, motif });
-    // L'état de la table archivée prime : une famille non raccordée reste fermée.
-    expect(lire(analyse(pleine.rubriques,"isochrones")).find(f => f.famille === "isochrones")?.disponible).toBe(false);
+    // Un producteur branché ouvre sa famille, quel que soit l'état écrit dans la table ; sans lui, elle reste fermée.
+    expect(lire(analyse(pleine.rubriques,"isochrones")).find(f => f.famille === "isochrones")?.disponible).toBe(true);
+    expect(lire(pleine).find(f => f.famille === "isochrones")?.disponible).toBe(false);
     // Un motif lu sur la zone remplace la condition générale, avec les pièces attendues.
     expect(lire(analyse([nonEvalue("isochrones","Aucun réseau.",["Réseau qualifié"])],"isochrones")).find(f => f.famille === "isochrones"))
       .toMatchObject({ disponible:false, motif:"Aucun réseau.", condition:"Aucun réseau.", manques:["Réseau qualifié"] });

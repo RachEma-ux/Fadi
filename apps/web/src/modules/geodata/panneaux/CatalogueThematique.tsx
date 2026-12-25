@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse } from "@parcours/geodata-model";
+import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
 import { libelleTypeBien } from "./prix-ops";
@@ -18,11 +18,13 @@ const normaliser = (s: string) => s.trim().toLowerCase().normalize("NFD").replac
 
 // Nombre d'interface écrit à la française ; le traducteur le convertit en anglais.
 const nombres = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+/** Surfaces en m² et densités : lues à l'unité près, sauf si elles s'afficheraient zéro ; la valeur exacte est dans les références. */
+const arrondie = (v: number, unite: string | null) => unite !== null && /^m²$|\/(km²|ha)$/.test(unite) && Math.abs(v) >= 0.5 ? Math.round(v) : v;
 /** Au plus deux décimales, sans jamais annoncer 100 % ni 0 % pour une part qui ne l'atteint pas. Un nom reste tel quel. */
 function Valeur({ v, unite }: { v: number | string; unite: string | null }) {
   if (typeof v === "string") return <span translate="no">{v}</span>;
   const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
-  return <span>{nombres.format(affichee) + (unite === "°" ? "°" : unite ? "\u00a0" + unite : "")}</span>;
+  return <span>{nombres.format(arrondie(affichee, unite)) + (unite === "°" ? "°" : unite ? "\u00a0" + unite : "")}</span>;
 }
 function Portee({ portee: p }: { portee: NonNullable<ResultatAnalyse["portee"]> }) {
   switch (p.genre) {
@@ -36,32 +38,64 @@ function Portee({ portee: p }: { portee: NonNullable<ResultatAnalyse["portee"]> 
 const jourSuisse = (iso: string) => new Date(iso).toLocaleDateString(document.documentElement.lang === "en" ? "en-GB" : "fr-CH",
   { timeZone: "Europe/Zurich", day: "numeric", month: "long", year: "numeric" });
 
+/** Une section par sorte de prix : un type par ligne, les types sans prix au m² réunis en une seule. */
+function SectionPrix({ rubriques, plusieurs, ouverte }: { rubriques: readonly RubriqueAnalyse[]; plusieurs: boolean; ouverte: boolean }) {
+  const lieux = [...new Set(rubriques.map(r => r.lieu))];
+  const n = new Set(rubriques.filter(r => r.etat === "évalué").map(r => r.bien)).size;
+  return <details className="gd-terrain-details" data-gd-prix={rubriques[0]!.id} open={ouverte}>
+    <SommairePliable titre={NOMS_RUBRIQUES[rubriques[0]!.id]} resume={n === 1 ? "1 type publié" : nombres.format(n) + " types publiés"} />
+    <dl>{lieux.map(lieu => {
+      const siennes = rubriques.filter(r => r.lieu === lieu);
+      const absents = siennes.filter(r => r.etat === "non évalué" && r.bien);
+      const commune = siennes.find(r => !r.bien);
+      return <Fragment key={lieu}>
+        {plusieurs && !commune && <dt className="gd-analyse-groupe" translate="no">{lieu}</dt>}
+        {commune && <><dt translate="no">{lieu}</dt><dd>{commune.motif}</dd></>}
+        {siennes.map(r => r.bien && r.etat === "évalué" && <Fragment key={r.bien}>
+          <dt>{libelleTypeBien(r.bien)}</dt>
+          <dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/>
+            {r.annonces !== undefined && <small>{nombres.format(r.annonces) + (r.annonces === 1 ? " annonce" : " annonces")}</small>}
+            {r.approximatif && <small>Montant arrondi par l’éditeur</small>}
+          </dd>
+        </Fragment>)}
+        {absents.length > 0 && <><dt>Non publiés</dt><dd className="gd-analyse-liste">{absents.map((r, i) => <Fragment key={r.bien}>{i > 0 && ", "}<span>{libelleTypeBien(r.bien!)}</span></Fragment>)}</dd></>}
+      </Fragment>;
+    })}</dl>
+  </details>;
+}
+
 /** Résultat relu d'une analyse : il s'affiche, il ne compose pas de plan. */
 function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse }) {
   const manques = [...new Set(analyse.rubriques.flatMap(r => r.manques))];
   const sources = [...new Map(analyse.rubriques.flatMap(r => r.sources).map(s => [s.version, s])).values()];
   const plusieurs = analyse.portee?.genre === "territoires";
   const groupes = [...new Set(analyse.rubriques.map(r => r.id))].map(id => analyse.rubriques.filter(r => r.id === id));
+  const prix = groupes.filter(g => g.some(r => r.bien)), mesures = groupes.filter(g => !prix.includes(g));
+  // Une commune sans prix ni à la vente ni à la location se dit une fois, hors des deux sections.
+  const sansPrix = (r: RubriqueAnalyse) => !r.bien && prix.every(g => g.some(x => x.lieu === r.lieu && !x.bien));
+  // Un même motif ne s'écrit qu'une fois, avec tout ce qu'il ferme.
+  const fermees = [...prix.flat().filter(sansPrix), ...mesures.flat().filter(r => r.etat === "non évalué")];
+  const motifs = [...new Set(fermees.map(r => r.motif))];
+  const sujet = (r: RubriqueAnalyse) => plusieurs && r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>;
   return <aside data-gd-analyse={analyse.analyse}>
     <strong>{ligne.domaine}</strong>
     <h3>{ligne.famille}</h3>
+    {prix.map((g, i) => <SectionPrix key={g[0]!.id} rubriques={g.filter(r => !sansPrix(r))} plusieurs={plusieurs} ouverte={i === 0} />)}
     <dl>
-      {groupes.map(g => <Fragment key={g[0]!.id}>
-        {(plusieurs || g[0]!.bien) && <dt className="gd-analyse-groupe">{NOMS_RUBRIQUES[g[0]!.id]}</dt>}
-        {g.map((r, i) => <Fragment key={[r.lieu, r.bien].join()}>
-          {plusieurs && r.bien && r.lieu !== g[i - 1]?.lieu && <dt className="gd-analyse-groupe" translate="no">{r.lieu}</dt>}
-          {r.bien ? <dt>{libelleTypeBien(r.bien)}</dt> : plusieurs && r.lieu ? <dt translate="no">{r.lieu}</dt> : <dt>{NOMS_RUBRIQUES[r.id]}</dt>}
-          <dd className={r.etat === "évalué" ? "gd-analyse-valeur" : undefined}>
-            {r.etat === "évalué" ? <Valeur v={r.valeur} unite={r.unite}/> : <><span>Non évalué</span><small>{r.motif}</small></>}
-            {r.etat === "évalué" && r.annonces !== undefined && <small>{nombres.format(r.annonces) + " annonces"}</small>}
-            {r.etat === "évalué" && r.approximatif && <small>Montant arrondi par l’éditeur</small>}
-          </dd>
+      {mesures.map(g => g.some(r => r.etat === "évalué") && <Fragment key={g[0]!.id}>
+        {plusieurs && <dt className="gd-analyse-groupe">{NOMS_RUBRIQUES[g[0]!.id]}</dt>}
+        {g.map(r => r.etat === "évalué" && <Fragment key={r.lieu ?? r.id}>
+          <dt>{sujet(r)}</dt><dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/></dd>
         </Fragment>)}
+      </Fragment>)}
+      {motifs.map(m => <Fragment key={m}>
+        <dt>{[...new Map(fermees.filter(r => r.motif === m).map(r => [plusieurs && r.lieu ? r.lieu : r.id, r])).values()].map((r, i) => <Fragment key={i}>{i > 0 && ", "}{sujet(r)}</Fragment>)}</dt>
+        <dd><span>Non évalué</span><small>{m}</small></dd>
       </Fragment>)}
       <dt>Portée</dt><dd>{analyse.portee && <Portee portee={analyse.portee}/>}</dd>
       <dt>Méthode</dt><dd>{analyse.methode && NOMS_METHODES[analyse.methode.id]}</dd>
       <dt>Version source</dt><dd>{sources.map(s => <div key={s.version}><span translate="no">{[s.nom, s.edition].filter(Boolean).join(", ")}</span><br/>
-        <span>Publiée le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span>{s.periode && <><br/><span>Période</span> <span translate="no">{s.periode}</span></>}</div>)}</dd>
+        {s.periode && <><span>Période</span> <span translate="no">{s.periode}</span><br/></>}<span>Mise en ligne dans Fadi le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span></div>)}</dd>
       <dt>Droits</dt><dd>Usages vérifiés</dd>
     </dl>
     {manques.map(m => <p key={m}>{m}</p>)}
@@ -69,6 +103,9 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
     <details className="gd-terrain-details" data-gd-references-techniques>
       <SommairePliable titre="Références techniques" resume="Méthode, version et empreinte" />
       {analyse.methode && <p translate="no">{[analyse.methode.id, analyse.methode.version].join(" ")}</p>}
+      {mesures.flat().map(r => typeof r.valeur === "number" && arrondie(r.valeur, r.unite) !== r.valeur && <p key={r.id + r.lieu}>
+        {plusieurs && r.lieu ? <span translate="no">{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>}<br/>
+        <span>Valeur exacte</span> <span translate="no">{String(r.valeur)} {r.unite}</span></p>)}
       {sources.map(s => <p translate="no" key={s.version}>{s.version}<br/>{s.empreinte}</p>)}
     </details>
   </aside>;
@@ -81,18 +118,16 @@ function Fiche({ ligne, choisir, occupe }: { ligne: EntreeCatalogue; choisir: ()
     <strong>{ligne.domaine}</strong>
     <h3>{ligne.famille}</h3>
     {!ligne.disponible && <>
-      {ligne.etat !== "producteur-raccorde" && <p>{{"producteur-non-raccorde":"Producteur non raccordé","blocage-qualifie":"Blocage qualifié","import-generique":"Import générique","indisponible":"Source indisponible"}[ligne.etat]}</p>}
       <p>{ligne.motif}</p>
-      {ligne.manques?.map(m => <p key={m}><span>Pièce attendue</span><br/><span>{m}</span></p>)}
-      {ligne.condition !== ligne.motif && <p>{ligne.condition}</p>}
+      {ligne.manques?.map(m => <p key={m}><span>Il manque :</span> <span>{m}</span></p>)}
     </>}
-    <dl>
-      <dt>Version source</dt><dd translate={p ? "no" : undefined}>{p ? p.sources.map(s => s.versionId).join(", ") : "Non évaluée"}</dd>
-      <dt>Méthode</dt><dd translate={p ? "no" : undefined}>{p ? [p.methode.id,p.methode.version].join(" ") : "Non évaluée"}</dd>
-      <dt>Résultat immuable</dt><dd translate={p ? "no" : undefined}>{p ? [p.resultat.id,p.resultat.version].join(" / ") : "Non évalué"}</dd>
-      <dt>Unité</dt><dd translate={p ? "no" : undefined}>{p ? p.unite : "Non évaluée"}</dd>
-      <dt>Droits</dt><dd>{p ? "Usages vérifiés" : "Non évalués"}</dd>
-    </dl>
+    {p && <dl>
+      <dt>Version source</dt><dd translate="no">{p.sources.map(s => s.versionId).join(", ")}</dd>
+      <dt>Méthode</dt><dd translate="no">{[p.methode.id,p.methode.version].join(" ")}</dd>
+      <dt>Résultat immuable</dt><dd translate="no">{[p.resultat.id,p.resultat.version].join(" / ")}</dd>
+      <dt>Unité</dt><dd translate="no">{p.unite}</dd>
+      <dt>Droits</dt><dd>Usages vérifiés</dd>
+    </dl>}
     {p?.sources.map(s => <p translate="no" key={s.coucheId}>{s.attribution} ({s.licence})</p>)}
     <button type="button" disabled={!p || occupe} onClick={choisir}>
       <IconeTabler nom="stack-2" /><span>Utiliser ce gabarit</span>

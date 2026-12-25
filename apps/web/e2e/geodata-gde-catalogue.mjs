@@ -180,7 +180,8 @@ try {
       assert.equal(await action.isDisabled(),!famille.disponible);
       if (!famille.disponible) {
         const detail = await panneau.locator("aside:visible").innerText();
-        assert.equal(detail.includes(famille.condition),!en,famille.famille);
+        assert.equal(detail.includes(famille.motif),!en,famille.famille);
+        assert.equal(detail.includes(en?"Not evaluated":"Non évalué"),false,"un seul motif, sans liste de champs vides");
       }
     }
     await filtre.selectOption("Environnement");
@@ -322,8 +323,8 @@ try {
     await route.fulfill({response,json:corps});
   };
   await page.route(base+"/geodata/api/catalogue-thematique",poser);
-  for (const [lang,width,textes] of [["fr",1280,["Altitude minimale","1 502,5 m","99,99 %","Non évalué","Contour exact de la zone","Altitudes du relief dans la zone","Relief témoin, édition 2","1 décembre 2026","Référence verticale non déclarée."]],
-    ["en",390,["Lowest elevation","1,502.5 m","99.99 %","Not evaluated","Exact outline of the area","Terrain elevations within the area","Published on","1 December 2026","No vertical reference has been declared."]]]) {
+  for (const [lang,width,textes] of [["fr",1280,["Altitude minimale","1 502,5 m","99,99 %","Non évalué","Contour exact de la zone","Altitudes du relief dans la zone","Relief témoin, édition 2","Mise en ligne dans Fadi le 1 décembre 2026","Référence verticale non déclarée."]],
+    ["en",390,["Lowest elevation","1,502.5 m","99.99 %","Not evaluated","Exact outline of the area","Terrain elevations within the area","Posted online in Fadi on","1 December 2026","No vertical reference has been declared."]]]) {
     await page.setViewportSize({width,height:900});
     await monter(lang);
     await panneau.getByRole("searchbox").fill("topogra");
