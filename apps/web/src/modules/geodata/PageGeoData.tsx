@@ -76,7 +76,7 @@ import { CopierAdresse } from "./panneaux/CopierAdresse";
 import { basculerOnglet, basculerVolet, carteSeule, cibleEchap, ouvrirOnglet as ouvrirOngletPur, type EtatPanneaux, type OngletPanneau, type VoletPage } from "./etat/panneaux-ops";
 import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, transitionMoteur, type AvisCouches } from "./carte/etat-moteur";
 import { carteVide, consigneVisible, niveauAccueil } from "./etat/accueil-ops";
-import { fondNeuf, fondsServeurAbsolus, lireFondsNavigateur, sansCleNonServis } from "./fonds-navigateur";
+import { chargerFondsNavigateur, fondNeuf, fondsServeurAbsolus, lireFondsNavigateur, sansCleNonServis } from "./fonds-navigateur";
 import { composerPng, ouvrirFenetreImpression, telecharger } from "./export-png";
 import { useUnSeulEnvoi } from "../../lib/use-saisie-gardee";
 import type { DiagrammeOuvert } from "./etat/diagramme-adresse";
@@ -235,19 +235,30 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, [menuOuvert, menuCartes]);
   const [rangement, setRangement] = useState<RangementRecu | null>(null);
   // Fonds des fournisseurs réglés dans Paramètres (D-GD-15), relus au retour sur la page ou après un réglage d'un autre onglet.
-  const [fondsNav, setFondsNav] = useState(lireFondsNavigateur);
+  // LIV-018 : clé MapTiler remise par l'accès contrôlé (plateforme d'abord, clé personnelle en repli), jamais lue ici.
+  const [fondsNav, setFondsNav] = useState(() => lireFondsNavigateur());
+  const fondsNavRef = useRef(fondsNav);
+  fondsNavRef.current = fondsNav;
+  // Première lecture des fonds : une nouvelle carte l'attend (comme les fonds de la plateforme) pour garder son fond par défaut.
+  const premiersFondsNav = useRef<Promise<unknown> | null>(null);
   const [avisFond, setAvisFond] = useState<string | null>(null);
   useEffect(() => {
-    const relire = () => setFondsNav(lireFondsNavigateur());
+    let lecture = 0;
+    const relire = () => {
+      const n = ++lecture;
+      const p = chargerFondsNavigateur().then((f) => { if (n === lecture) { fondsNavRef.current = f; setFondsNav(f); } }, () => {});
+      premiersFondsNav.current ??= p;
+    };
+    relire();
     window.addEventListener("storage", relire);
     window.addEventListener("focus", relire);
-    return () => { window.removeEventListener("storage", relire); window.removeEventListener("focus", relire); };
+    return () => { lecture++; window.removeEventListener("storage", relire); window.removeEventListener("focus", relire); };
   }, []);
   /** Composition d'une nouvelle carte : fond du fournisseur par défaut quand il est utilisable, sinon fond neutre. */
   // T11-4 : le fond par défaut servi par Fadi passe avant la clé personnelle (lu par référence : l'espace arrive après).
   const fondsServeurRef = useRef<readonly Fond[]>([]);
   fondsServeurRef.current = espace?.fonds ?? [];
-  const compositionNeuve = (camera = COMPOSITION_INITIALE.camera): Composition => ({ ...COMPOSITION_INITIALE, camera, fond: fondNeuf(lireFondsNavigateur(), fondsServeurRef.current) ?? COMPOSITION_INITIALE.fond });
+  const compositionNeuve = (camera = COMPOSITION_INITIALE.camera): Composition => ({ ...COMPOSITION_INITIALE, camera, fond: fondNeuf(fondsNavRef.current, fondsServeurRef.current) ?? COMPOSITION_INITIALE.fond });
   const [erreurRangement, setErreurRangement] = useState<string | null>(null);
   // Chemin dans le découpage territorial lu en base (lot H) : pays → niveau 1 → … (aucun référentiel dans le code).
   const [chemin, setChemin] = useState<EtapeNiveau[]>([]);
@@ -353,7 +364,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       // Le cadrage sur le site actif attend la caméra de la dernière carte, pour passer après elle.
       if (derniere) void ouvrirCarte(derniere, true).finally(() => setVueInitiale("libre"));
       // T11-4 : la nouvelle carte attend les fonds de la plateforme, qui passent avant la clé personnelle.
-      else void espaceLu.then(() => {
+      else void Promise.all([espaceLu, premiersFondsNav.current]).then(() => {
         setComposition((c) => (c === COMPOSITION_INITIALE ? compositionNeuve() : c));
         setVueInitiale("libre");
       });

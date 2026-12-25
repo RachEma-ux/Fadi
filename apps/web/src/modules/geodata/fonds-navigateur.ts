@@ -1,9 +1,11 @@
 /**
- * Fonds des fournisseurs réglés dans Paramètres (D-GD-15), lus dans le stockage de ce navigateur : MapTiler (clé de
- * « Connexion MapTiler ») et fournisseurs XYZ saisis. Les clés restent dans le navigateur : la composition enregistrée
- * ne garde que l'identifiant du fond, jamais une adresse ni une clé.
+ * Fonds des fournisseurs réglés dans Paramètres (D-GD-15) : MapTiler et fournisseurs XYZ saisis. LIV-018 : la clé MapTiler
+ * n'est plus lue directement dans le stockage ; elle passe par le même accès contrôlé que Parcelle (`accesMaptiler`) :
+ * clé de la plateforme d'abord, clé personnelle en repli, remise seulement si l'onglet et la session concordent. La
+ * composition enregistrée ne garde que l'identifiant du fond, jamais une adresse ni une clé.
  */
-import { CLE_LOCALE_MAPTILER, CLE_SESSION_MAPTILER, CLE_STOCKAGE_FOURNISSEURS, fondParDefaut, fondParDefautAvecServeur, fondsDesFournisseurs, fournisseursServis, lireReglagesFournisseurs, type FondFournisseur, type FournisseurSansCle } from "@parcours/geodata-model";
+import { CLE_STOCKAGE_FOURNISSEURS, fondParDefaut, fondParDefautAvecServeur, fondsDesFournisseurs, fournisseursServis, lireReglagesFournisseurs, type FondFournisseur, type FournisseurSansCle } from "@parcours/geodata-model";
+import { accesMaptiler } from "../../lib/maptiler";
 
 export interface FondsNavigateur {
   readonly fonds: readonly FondFournisseur[];
@@ -13,17 +15,26 @@ export interface FondsNavigateur {
   readonly fournisseurDefaut: string | null;
 }
 
-export function lireFondsNavigateur(): FondsNavigateur {
+/** Fonds composés avec la clé remise par l'accès contrôlé ("" : aucune clé, MapTiler signalé « clé absente »). */
+export function lireFondsNavigateur(cle = ""): FondsNavigateur {
   let brut: string | null = null;
-  let cle = "";
   try {
     brut = window.localStorage.getItem(CLE_STOCKAGE_FOURNISSEURS);
-    cle = window.sessionStorage.getItem(CLE_SESSION_MAPTILER) || window.localStorage.getItem(CLE_LOCALE_MAPTILER) || "";
   } catch { /* stockage indisponible : aucun fond de fournisseur */ }
   const reglages = lireReglagesFournisseurs(brut);
   const { fonds, sansCle } = fondsDesFournisseurs(reglages, cle);
   return { fonds, sansCle, defaut: fondParDefaut(reglages, fonds), fournisseurDefaut: reglages.defaut };
 }
+
+/** Clé du fond par l'accès contrôlé (usage « fond ») ; tout refus (sans clé, session changée, identité non vérifiée) vaut "". */
+export async function cleFondControlee(acces: typeof accesMaptiler = accesMaptiler): Promise<string> {
+  const r = await acces("fond");
+  return r.statut === "prete" ? r.cle : "";
+}
+
+/** Fonds des fournisseurs avec la clé remise par l'accès contrôlé. */
+export const chargerFondsNavigateur = async (acces: typeof accesMaptiler = accesMaptiler): Promise<FondsNavigateur> =>
+  lireFondsNavigateur(await cleFondControlee(acces));
 
 /**
  * Fonds fournis par la plateforme (T11-4, `serveur:*`) : une adresse de relais de Fadi (`/geodata/api/…`) devient absolue

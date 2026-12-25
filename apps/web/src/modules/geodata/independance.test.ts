@@ -36,7 +36,7 @@ describe("GeoData — module autonome (GEO 04)", () => {
         expect(rel(f), `${rel(f)} → ${i}`).toBe(HOTE_AXONOMETRIE);
         expect(NOYAU_AXONOMETRIE.has(chemin.slice(moteur.length)), i).toBe(true);
       } else {
-        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$)/);
+        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$|lib\/maptiler$)/);
       }
     }
   });
