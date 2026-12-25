@@ -29,6 +29,8 @@ export const OCCUPATION_DISTANTE = Object.freeze({
       texte: "CC BY 4.0 : gratuit, sans restriction d’usage, attribution demandée (lu le 25 décembre 2026). Les tuiles sans terre émergée ne sont pas publiées.",
       source: "https://esa-worldcover.org/en/data-access",
     }),
+    /** Une tuile non publiée répond 404 ; un 403 est un refus de l'origine (« indisponible »), jamais une absence. */
+    absenceHttp: Object.freeze([404]),
   }) satisfies AcquisitionDistante,
 });
 

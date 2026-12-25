@@ -31,6 +31,10 @@ function Valeur({ v, unite, decimales }: { v: number | string; unite: string | n
 /** Une part lue sur N cellules ne s'écrit pas plus finement qu'une cellule ne la fait varier : à l'unité sous 1 000
  * cellules, au dixième au-delà. Le nombre de cellules reste écrit ; la valeur exacte est dans les références techniques. */
 export const decimalesPart = (cellules: number) => (cellules < 1000 ? 0 : 1);
+/** Marque invisible (U+2060, gluon de mots) d'un libellé de classe de la légende publiée : le dictionnaire anglais a des
+ * entrées réservées à ces libellés (« Bâti⁠ » → « Built-up », nom de la classe dans la source), sans changer la traduction
+ * commune du même mot (« Bâti » → « Buildings », couche de bâtiments). Sans entrée, le libellé publié s'affiche tel quel. */
+export const MARQUE_CLASSE = "\u2060";
 /** « sur 24 cellules de 36″, environ 1,1 km » : un seul texte, que le dictionnaire traduit par motif. */
 export function texteCellules(n: number, pasSecondes: number, metres: number | undefined): string {
   const debut = `sur ${nombres.format(n)} cellules de ${nombres.format(pasSecondes)}″`;
@@ -101,9 +105,11 @@ function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: Res
   const fermees = [...prix.flat().filter(sansPrix), ...mesures.flat().filter(r => r.etat === "non évalué")];
   const motifs = [...new Set(fermees.map(r => r.motif))];
   // Une rubrique répétée par lieu (territoire, ou classe d'occupation du sol) est nommée par son lieu, sous le nom du groupe.
-  // Une classe d'occupation du sol est un libellé de la légende de la source : il se lit dans la langue de l'interface par
-  // le dictionnaire (classes de la source) ; un nom de territoire reste tel quel.
-  const sujet = (r: RubriqueAnalyse) => r.lieu ? <span translate={r.id === "part-classe" ? undefined : "no"}>{r.lieu}</span> : <span>{NOMS_RUBRIQUES[r.id]}</span>;
+  // Une classe d'occupation du sol est un libellé de la légende de la source : en anglais, elle prend le nom de la classe
+  // dans la source, par une entrée du dictionnaire réservée à cette fiche (« Bâti » ailleurs reste une couche de
+  // bâtiments) ; sans entrée, le libellé publié reste tel quel. Un nom de territoire reste tel quel.
+  const sujet = (r: RubriqueAnalyse) => r.lieu ? r.id === "part-classe" ? <span>{r.lieu + MARQUE_CLASSE}</span> : <span translate="no">{r.lieu}</span>
+    : <span>{NOMS_RUBRIQUES[r.id]}</span>;
   const nomme = (g: readonly RubriqueAnalyse[]) => plusieurs || g.some(r => r.lieu);
   const evaluee = (id: string) => mesures.flat().find(r => r.id === id && r.etat === "évalué" && typeof r.valeur === "number");
   // La part couverte se lit avec l'édition qui couvre (« couvre 93,75 % de la zone ») ; l'équivalent en mètres d'un pas
