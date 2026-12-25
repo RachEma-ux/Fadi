@@ -24,7 +24,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { verifierRefusSource } from "./geodata-source-refus.mjs";
+import { verifierParcoursPlan, verifierRefusSource } from "./geodata-source-refus.mjs";
 import { adresseSansPosition, cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
@@ -44,6 +44,12 @@ const suffixe = Date.now().toString(36);
 const AVEC_WEBGL = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 const lancer = (args) => chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args });
 
+// « Lire un autre lieu » est une section pliée du volet « Que sait-on d'ici ? » : ouverte avant la saisie.
+async function ouvrirLireLieu(p) {
+  const b = p.locator('[data-gd-pli-bouton="lieu"]');
+  await b.waitFor({ timeout: 5000 }).catch(() => undefined);
+  if ((await b.getAttribute("aria-expanded").catch(() => null)) === "false") await b.click();
+}
 async function inscrire(page, email) {
   await inscrireDansLaPage(page, email, MDP, BASE);
   await page.waitForURL(/\/(accueil|projets)/);
@@ -124,6 +130,10 @@ check("chaîne administrative : grille raster synthétique (GeoTIFF) préparée 
 // d'indicateurs et son annexe `prixPublies` : 66 lignes publiées, 16 rattachées à la commune, 50 quartiers commerciaux).
 const sortieRegistre = npmApi("geodata:import-reference", ["--prix-sources"]);
 check("chaîne administrative : registre des sources de prix chargé (9 sources), ou inchangé", /Registre des sources de prix : (inchangé \(9 sources\)|9 sources, )/.test(sortieRegistre), sortieRegistre.split("\n").filter((l) => /Registre/.test(l)).join(" | "));
+// Les contrôles qui suivent se jouent sur le registre d'essai : même registre, échéance de revue repoussée, pour qu'ils ne
+// dépendent pas du jour de l'exécution. Il est rechargé après chaque archive des fichiers livrés.
+const registrePrixEssai = () => execFileSync(join(RACINE, "node_modules/.bin/tsx"), [join(RACINE, "apps/api/src/testing/registre-prix-essai.cli.ts")], { cwd: RACINE, env: process.env, encoding: "utf8" });
+registrePrixEssai();
 const sortieFeenway = npmApi("geodata:import-reference", ["--fiche", join(RACINE, "docs/geodata/sources/feenway-barometre-casablanca.json"), "--preparateur", gestionnaire, "--publier-par", gestionnaire]);
 const feenwayNeuf = /Version préparée : \S+ \(couche \S+, 1 objets/.test(sortieFeenway) && /Version \S+ publiée par /.test(sortieFeenway) && /Agrégats de prix publiés : 66 lignes, 16 rattachées, 50 non rattachées\./.test(sortieFeenway);
 const feenwayDeja = /Version déjà présente \(même source, empreinte identique\) : \S+ \(publiee\)/.test(sortieFeenway);
@@ -196,6 +206,31 @@ check("SU-6c · sans champ en base : « Aucun champ chargé en base », aucun ch
 await page.screenshot({ path: join(OUT, "su6c-champs-recits-1440.png") });
 await boutonChamps.click();
 check("SU-6c · le bouton referme le volet ; aucune couche de champ sur la carte", (await page.locator("[data-gd-volet-ouvert='champs']").count()) === 0 && !(await page.locator("[data-gd-moteur]").getAttribute("data-gd-champ-carte").catch(() => "")));
+// CG-D : Alt+W et Alt+B au clavier seul ; un seul volet ouvert à la fois, et le focus revient à la roue à la fermeture.
+{
+  const roue = page.locator('[data-gd-barre-outil="colorgram"]');
+  const ouverts = async () => ({ palette: await page.locator("#gd-colorgram").count(), site: await page.locator("[data-gd-volet-ouvert='site-prive']").count() });
+  const attendre = (selecteur, state) => page.locator(selecteur).waitFor({ state, timeout: 10_000 }).catch(() => undefined);
+  const surRoue = () => roue.evaluate((b) => b === document.activeElement);
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "visible");
+  const dansPalette = await page.locator("#gd-colorgram").evaluate((p) => p.contains(document.activeElement)).catch(() => false);
+  check("CG-D · Alt+W ouvre le Colorgram seul et y porte le focus", JSON.stringify(await ouverts()) === '{"palette":1,"site":0}' && dansPalette && (await roue.getAttribute("aria-expanded")) === "true");
+  await page.keyboard.press("Alt+b");
+  await attendre("[data-gd-volet-ouvert='site-prive']", "visible");
+  check("CG-D · Alt+B depuis le Colorgram ouvre le site et ferme la palette", JSON.stringify(await ouverts()) === '{"palette":0,"site":1}', JSON.stringify(await ouverts()));
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "visible");
+  check("CG-D · Alt+W depuis le site rouvre la palette et ferme le site", JSON.stringify(await ouverts()) === '{"palette":1,"site":0}', JSON.stringify(await ouverts()));
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "detached");
+  check("CG-D · Alt+W referme la palette et rend le focus à la roue", JSON.stringify(await ouverts()) === '{"palette":0,"site":0}' && (await surRoue()) && (await roue.getAttribute("aria-expanded")) === "false");
+  await page.keyboard.press("Alt+w");
+  await attendre("#gd-colorgram", "visible");
+  await page.keyboard.press("Escape");
+  await attendre("#gd-colorgram", "detached");
+  check("CG-D · Échap referme la palette et rend le focus à la roue", await surRoue());
+}
 await barreOutils.screenshot({ path: join(OUT, "colonne-a-plat-1440.png") });
 check("carte : barre d'outils verticale (Colorgram, zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, légende, impression, synthèse de la vue, regroupement, adresse de la vue, site), chaque bouton nommé", outils.length === 18 && outils.every(Boolean), outils.join(" | "));
 const boiteBarre = await barreOutils.boundingBox();
@@ -640,7 +675,7 @@ check("coloration selon l'indicateur : l'onglet « Légende » donne les mêmes 
   });
   const surCarte = await lire(legendeIndic);
   const dansOnglet = await lire(page.locator("[data-gd-legende]"));
-  check("P9 · légende lue : période, « Quantiles, n classes · Jaune → rouge », motif de l'absence, source et version (carte)", !!surCarte.periode && /^quantiles:\d+:jaune-rouge$/.test(surCarte.classification ?? "") && surCarte.motifs >= 1 && surCarte.source === 1, JSON.stringify(surCarte));
+  check("P9 · légende lue : période, « Quantiles, n classes · Jaune à rouge », motif de l'absence, source et version (carte)", !!surCarte.periode && /^quantiles:\d+:jaune-rouge$/.test(surCarte.classification ?? "") && surCarte.motifs >= 1 && surCarte.source === 1, JSON.stringify(surCarte));
   check("P9 · onglet « Légende » complet comme la carte (source et version comprises)", JSON.stringify({ ...dansOnglet, hachure: "" }) === JSON.stringify({ ...surCarte, hachure: "" }), JSON.stringify(dansOnglet));
   check("P9 · pastille de la valeur absente hachurée (pas seulement grise)", surCarte.hachure.includes("repeating-linear-gradient"), surCarte.hachure.slice(0, 60));
   await page.addScriptTag({ path: AXE });
@@ -656,6 +691,95 @@ await page.waitForTimeout(300);
 check("P10 · sans coloration, aucune hachure", ((await page.locator("[data-gd-moteur]").getAttribute("data-gd-hachures")) ?? "").trim() === "");
 await caseCouleur.check();
 await page.waitForTimeout(300);
+// GWS-009 (D-GD-62) : section « Classes et couleurs », pliée ; carte, légende et réglage lisent les mêmes classes.
+{
+  const section = carteIndicateur.locator("[data-gd-classes]");
+  const etat = () => section.getAttribute("data-gd-classes-etat");
+  const classement = () => legendeIndic.locator("[data-gd-legende-classification]").getAttribute("data-gd-legende-classification");
+  const pastilles = () => legendeIndic.locator("[data-gd-legende-classe]:not([data-gd-legende-classe='absente']) .gd-pastille").evaluateAll((ps) => ps.map((x) => getComputedStyle(x).backgroundColor));
+  const effectifs = async () => (await section.locator(".gd-seuils .gd-discret").allTextContents()).map((t) => t.trim()).join("");
+  const origine = await etat(), avant = await pastilles();
+  check("classes et couleurs : section pliée par défaut, réglage d'origine", (await section.evaluate((e) => e.open)) === false && /^quantiles:\d+:jaune-rouge$/.test(origine ?? ""), origine);
+  await section.locator("summary").click();
+  await section.locator("[data-gd-methode]").selectOption("seuils-naturels");
+  await section.locator("[data-gd-palette='verts']").check();
+  while (await section.locator("[data-gd-classe-moins]").isEnabled()) await section.locator("[data-gd-classe-moins]").click();
+  check("classes et couleurs : Jenks, 2 classes, verts ; la légende de la carte suit", (await etat()) === "seuils-naturels:2:verts" && (await classement()) === "seuils-naturels:2:verts" && (await pastilles()).length === 2, `${await etat()} ${await classement()}`);
+  check("classes et couleurs : mêmes effectifs que la légende, absence comprise", (await effectifs()) === (await legendeIndic.locator(".gd-entree > .gd-discret").allTextContents()).map((t) => t.trim()).join(""), await effectifs());
+  check("classes et couleurs : carte dite « non enregistrée »", (await page.locator("[data-gd-etat-enregistrement]").first().getAttribute("data-gd-etat-enregistrement")) !== "enregistree");
+  const seuil = section.locator("[data-gd-seuil='0']");
+  const lu = await seuil.inputValue();
+  await seuil.fill("999999999999");
+  await seuil.press("Enter");
+  check("classes et couleurs : un seuil impossible est refusé avec ses bornes, la carte garde ses classes", /entre .+ et .+/.test((await section.locator("[data-gd-seuil-refuse]").textContent().catch(() => "")) ?? "") && (await etat()) === "seuils-naturels:2:verts" && (await seuil.getAttribute("aria-invalid")) === "true");
+  const refus = section.locator("[data-gd-seuil-refuse]");
+  const efface = async () => (await refus.count()) === 0 && (await seuil.inputValue()) === lu && (await seuil.getAttribute("aria-invalid")) === null;
+  await section.locator("[data-gd-palette='violets']").check();
+  const parPalette = await efface();
+  await seuil.fill("abc");
+  await seuil.press("Enter");
+  const attendu = await refus.count();
+  await section.locator("[data-gd-classes-annuler]").click();
+  check("classes et couleurs : un seuil refusé s'efface du champ avec son message (palette, Annuler)", parPalette && attendu === 1 && (await efface()) && (await etat()) === "seuils-naturels:2:verts", `${parPalette} ${attendu} ${await seuil.inputValue()} ${await etat()}`);
+  await seuil.fill("abc");
+  await seuil.press("Enter");
+  await seuil.fill(lu);
+  await seuil.press("Enter");
+  check("classes et couleurs : le seuil en vigueur réécrit efface le refus sans changer la méthode", (await efface()) && (await etat()) === "seuils-naturels:2:verts", await etat());
+  await section.locator("[data-gd-methode]").selectOption("manuel");
+  check("classes et couleurs : seuils manuels repris sans changer la carte", (await etat()) === "manuel:2:verts" && (await classement()) === "manuel:2:verts");
+  await section.locator("[data-gd-couleur-classe='0']").fill("#123456");
+  const main = await pastilles();
+  await section.locator("[data-gd-couleur-classe='0']").fill("#654321");
+  await section.locator("[data-gd-classes-annuler]").click();
+  check("classes et couleurs : deux couleurs choisies l'une après l'autre, deux pas d'Annuler", (await pastilles())[0] === main[0], JSON.stringify(await pastilles()));
+  await section.locator("[data-gd-palette='bleus']").check();
+  const bleus = await pastilles();
+  await section.locator("[data-gd-classes-annuler]").click();
+  check("classes et couleurs : une palette remplace la couleur choisie à la main, un seul Annuler la ramène", main[0] === "rgb(18, 52, 86)" && bleus[0] !== main[0] && JSON.stringify(await pastilles()) === JSON.stringify(main), JSON.stringify({ main, bleus }));
+  await page.addScriptTag({ path: AXE });
+  const axeClasses = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-classes]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
+  check("classes et couleurs : axe-core, aucune violation", axeClasses.length === 0, axeClasses.join(" ; "));
+  await page.screenshot({ path: join(OUT, "gws009-classes.png") });
+  await section.locator("[data-gd-classes-origine]").click();
+  check("classes et couleurs : retour aux réglages d'origine, à l'identique", (await etat()) === origine && JSON.stringify(await pastilles()) === JSON.stringify(avant));
+  await section.locator("summary").click();
+}
+// X-404 : la même légende, les mêmes seuils et les mêmes étiquettes, écrits à l'anglaise sur un écran en anglais.
+{
+  const en = await page.context().newPage();
+  await en.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
+  await en.goto(`${BASE}/geodata`);
+  await en.locator("[data-geodata-page]").waitFor();
+  const onglet = async (n) => {
+    const bouton = en.locator(`[data-gd-onglet='${n}']`);
+    if (!(await bouton.isVisible())) await en.locator("[data-gd-panneau-couches],[data-gd-donnees]").first().click();
+    await bouton.click();
+  };
+  await onglet("catalogue");
+  await en.locator("[data-gd-entete-categorie='test']").click();
+  await en.locator("[data-gd-couche-catalogue]").filter({ hasText: "Unités synthétiques (test)" }).locator("[data-gd-ajouter]").click();
+  await en.locator("[data-gd-entete-categorie='indicateurs']").click();
+  await en.locator("[data-gd-arbre='catalogue'] [data-gd-arbre-recherche]").fill("Effectif");
+  await en.locator("[data-gd-arbre-famille='Effectif synthétique']").click();
+  await onglet("couches");
+  const section = en.locator("[data-gd-classes]").first();
+  await section.locator("> summary").click();
+  await section.locator("[data-gd-methode]").selectOption("manuel");
+  const seuil = section.locator("[data-gd-seuil='0']");
+  await seuil.fill("6.5");
+  await seuil.press("Enter");
+  const legende = en.locator("[data-gd-legende-indicateur]").first();
+  await legende.getByText("6.50").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const lue = (await legende.locator(".gd-entree").allTextContents()).join(" | ");
+  check("anglais : légende et champ de seuil au point décimal, sans virgule décimale", (await seuil.inputValue()) === "6.50" && /< 6\.50 /.test(lue) && !/\d,\d{1,2}(?!\d)/.test(lue), `${await seuil.inputValue()} ; ${lue}`);
+  await seuil.fill("999,999,999");
+  await seuil.press("Enter");
+  const refus = (await section.locator("[data-gd-seuil-refuse]").textContent().catch(() => "")) ?? "";
+  check("anglais : « 999,999,999 » lu avec ses milliers, refus aux bornes écrites à l'anglaise", /\d\.\d\d and \d+\.\d\d/.test(refus), refus);
+  await en.close();
+  await page.evaluate(() => localStorage.setItem("fadi.langue", "fr"));
+}
 // P13 (UX-6) : « Que sait-on d'ici ? » (Alt+Q) — rubriques lues en base, valeur avec provenance ou « non évaluée » motivée.
 // Le focus est sur une case à cocher du panneau (champ de saisie : raccourcis coupés) : il est rendu au corps de la page.
 await page.evaluate(() => document.activeElement?.blur());
@@ -673,6 +797,7 @@ await page.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }).catch(() 
   check("P13 · axe-core sur le volet « Site » : aucune violation, même « moderate » (D2)", axeSite.length === 0, axeSite.join(" ; "));
   // Lieu saisi dans le territoire synthétique : les unités qui le contiennent sont lues en base, avec leurs indicateurs.
   // Province synthétique 1001 (de -8 à -7,8 ; de 31,2 à 31,6), dans la région 1.
+  await ouvrirLireLieu(page);
   await page.locator("[data-gd-site-lon]").fill("-7.9");
   await page.locator("[data-gd-site-lat]").fill("31.4");
   await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
@@ -1149,7 +1274,7 @@ check("raster : légende en dégradé avec grandeur et unité", (await legendeRa
 const idRaster = (await legendeRaster.getAttribute("data-gd-legende-couche")) ?? "";
 const valeurRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.79&lat=30.15`)).json();
 const horsRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.995&lat=30.295`)).json();
-check("raster : valeur au point exacte ; cellule sans donnée « non évaluée » (null, jamais 0)", valeurRaster.valeur === 225 && horsRaster.valeur === null, `${valeurRaster.valeur} / ${horsRaster.valeur}`);
+check("raster : valeur au point exacte ; cellule sans donnée « non évaluée » (null, jamais 0), avec son motif", valeurRaster.valeur === 225 && valeurRaster.motif === null && horsRaster.valeur === null && horsRaster.motif === "sans-donnee", `${valeurRaster.valeur} / ${horsRaster.valeur} ${horsRaster.motif}`);
 // P8 (champs additifs de l'API) : version de la valeur au point ; version et couverture « non évaluée » de la proximité.
 check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[0-9a-f]{64}$/.test(valeurRaster.version?.empreinte ?? ""), JSON.stringify(valeurRaster.version?.empreinte));
 {
@@ -1163,6 +1288,7 @@ check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[
 // « non évaluée », jamais 0.
 {
   const lireSiteA = async (lon, lat) => {
+    await ouvrirLireLieu(page);
     await page.locator("[data-gd-site-lon]").fill(String(lon));
     await page.locator("[data-gd-site-lat]").fill(String(lat));
     await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
@@ -1170,14 +1296,14 @@ check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[
   };
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
-  await page.locator("[data-gd-site-lon]").waitFor({ timeout: 5000 }).catch(() => undefined);
+  await page.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
   await lireSiteA(-8.79, 30.15);
   const grille = page.locator("[data-gd-site-rubrique='grilles']");
   const texteGrille = ((await grille.textContent()) ?? "").replace(/\s+/g, " ");
   check("site · grille affichée : valeur de la cellule lue (225) avec sa source", (await grille.getAttribute("data-gd-site-etat")) === "evaluee" && texteGrille.includes("225") && (await grille.locator("[data-gd-site-provenance]").count()) === 1, texteGrille.slice(0, 200));
   await page.screenshot({ path: join(OUT, "site-grille.png") });
   await lireSiteA(-8.995, 30.295);
-  check("site · cellule sans donnée : grille « non évaluée » (hors emprise), jamais 0", (await grille.getAttribute("data-gd-site-etat")) === "non-evaluee" && (await grille.locator("[data-gd-site-motif='hors-emprise']").count()) === 1, ((await grille.textContent()) ?? "").slice(0, 200));
+  check("site · cellule sans donnée : grille « non évaluée » (cellule sans donnée, pas « hors emprise »), jamais 0", (await grille.getAttribute("data-gd-site-etat")) === "non-evaluee" && (await grille.locator("[data-gd-site-motif='sans-donnee']").count()) === 1, ((await grille.textContent()) ?? "").slice(0, 200));
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
 }
@@ -1372,6 +1498,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const carte = await page.locator(".gd-carte").boundingBox(), boite = await panneau.boundingBox();
     check("Source : carte existante conservée à gauche, catalogue à droite", !!carte && !!boite && (await page.locator("[data-gd-moteur]").isVisible()) && boite.x >= carte.x + carte.width - 2, JSON.stringify({ carte, boite }));
     const sortieSources = npmApi("geodata:import-reference", ["--registre-sources"]);
+    registrePrixEssai();
     check("chaîne administrative : registre universel des sources chargé en base, ou inchangé", /Registre universel des sources : (chargé|inchangé)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Registre universel/.test(l)).join(" | "));
     await ongletPage("cartes", /\/geodata(#.*)?$/);
     await ongletPage("source", /\/geodata\/source$/);
@@ -1393,6 +1520,23 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const lireCompte = async () => ((await compte.textContent()) ?? "").match(/(\d+) \/ (\d+)/)?.slice(1).map(Number) ?? [0, 0];
     const [n, total] = await lireCompte();
     check("Source : registre lu en base, toutes les références affichées sans filtre", n > 0 && n === total && (await page.locator("[data-gd-source-id]").count()) === n, `${n} / ${total}`);
+    // Parcours complet d'un plan d'acquisition : deux comptes, un seul rôle GeoData chacun.
+    const comptesPlan = [];
+    try {
+      for (const [nom, role] of [["prepare", "gestionnaire-donnees"], ["autorise", "responsable-publication"]]) {
+        const contextePlan = await navigateur.newContext({ serviceWorkers: "block" });
+        comptesPlan.push(contextePlan);
+        const pagePlan = await contextePlan.newPage();
+        const courriel = `gd-plan-${nom}-${suffixe}@example.test`;
+        await inscrire(pagePlan, courriel);
+        npmApi("geodata:role", ["--email", courriel, "--role", role]);
+      }
+      const [preparation, autorisation] = comptesPlan.map((c) => c.pages()[0]);
+      // La chaîne d'import est lancée à côté du bundle : le travailleur se joue depuis la construction, comme en service.
+      const travailler = () => execFileSync(process.execPath, ["apps/api/dist/geodata-terrain.js", "--acquisitions"], { cwd: RACINE, env: process.env, encoding: "utf8" });
+      await verifierParcoursPlan({ preparation, autorisation, base: BASE, sortie: OUT, travailler });
+      check("Source · plan d'acquisition : refus motivé, activation, autorisation, lancement, exécution, annulation et révocation", true);
+    } finally { for (const c of comptesPlan) await c.close(); }
     const ctxGestionSource = await navigateur.newContext({ serviceWorkers: "block" });
     try {
       const gestion = await ctxGestionSource.newPage();
@@ -2053,7 +2197,8 @@ await p2.screenshot({ path: join(OUT, "p7-sans-webgl-altitude.png") });
 // P13 sans WebGL : l'analyse de site se fait par la fiche ou par coordonnées saisies.
 await p2.evaluate(() => document.activeElement?.blur());
 await p2.locator("body").press("Alt+q");
-await p2.locator("[data-gd-site-lon]").waitFor({ timeout: 5000 }).catch(() => undefined);
+await p2.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
+await ouvrirLireLieu(p2);
 await p2.locator("[data-gd-site-lon]").fill("-8.9");
 await p2.locator("[data-gd-site-lat]").fill("30.1");
 await p2.locator("[data-gd-site-coordonnees] button[type='submit']").click();
@@ -2123,6 +2268,25 @@ let routesPrix = false;
       const enTete = espaces(await section.locator("[data-gd-prix-edition]").first().textContent());
       const texteSection = espaces(await section.textContent());
       check("prix · fiche : en-tête — éditeur FeenWay, attribution « Source : FeenWay » avec lien, prix demandés et effectifs = annonces", (await section.locator("[data-gd-prix-attribution] a[href^='https://www.feenway.com/']").count()) >= 1 && enTete.includes("FeenWay") && espaces(await section.locator("[data-gd-prix-attribution]").first().textContent()).includes("Source : FeenWay") && texteSection.includes("pas des prix de transaction") && texteSection.includes("pas des biens distincts"), enTete.slice(0, 160));
+      // La même fiche sur un écran en anglais : milliers à la virgule, décimales au point, valeurs identiques.
+      const pa = await ctxPrix.newPage();
+      pa.on("pageerror", (e) => erreurs.push(e.message));
+      await pa.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
+      await pa.goto(`${BASE}/geodata`);
+      await pa.locator("[data-geodata-page]").waitFor();
+      await onglet(pa, "catalogue");
+      await pa.locator("[data-gd-filtre-catalogue]").fill("prix-immobiliers");
+      await pa.locator(`[data-gd-ajouter='${couchePrix.id}']`).click();
+      await onglet(pa, "couches");
+      await pa.locator(`[data-gd-couche-active='${couchePrix.id}']`).getByRole("button", { name: "Table" }).click();
+      await pa.locator("[data-gd-table] [data-gd-ligne='6141010'] button").last().click();
+      const fiche = pa.locator("[data-gd-prix-section='6141010']");
+      await fiche.waitFor({ timeout: 15_000 });
+      const lignesEn = (await fiche.locator("[data-gd-prix-ville] tbody tr").allTextContents()).map(espaces).join(" | ");
+      check("prix · anglais : milliers à la virgule, tendances au point décimal", lignesEn.includes("16,802") && lignesEn.includes("14,000") && /\d\.\d %/.test(lignesEn) && !/\d,\d{1,2}(?!\d)/.test(lignesEn), lignesEn.slice(0, 240));
+      await pa.screenshot({ path: join(OUT, "20c-prix-anglais.png") });
+      await pa.close();
+      await pp.evaluate(() => localStorage.setItem("fadi.langue", "fr"));
       const nV = await section.locator("[data-gd-prix-quartiers='vente'] tbody [data-gd-prix-quartier]").count();
       const nL = await section.locator("[data-gd-prix-quartiers='location'] tbody [data-gd-prix-quartier]").count();
       check("prix · fiche : quartiers commerciaux non rattachés — 25 à la vente + 25 à la location, sans polygone", nV === 25 && nL === 25, `${nV} + ${nL}`);

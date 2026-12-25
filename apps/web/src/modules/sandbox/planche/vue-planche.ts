@@ -1,5 +1,6 @@
 import type { JeuxVoisinsAffiches } from "./jeux-voisins-vue";
-import { appliquerEtatScene, optiqueRedressee, type OptiqueRedressee, PENTE_VERTICALES_DROITES } from "@parcours/sandbox-planche-model";
+import { appliquerEtatScene, mentionsTerrainSite, optiqueRedressee, type OptiqueRedressee, PENTE_VERTICALES_DROITES, replierMention } from "@parcours/sandbox-planche-model";
+import { creditAffiche } from "./credits-hors-fichier";
 import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { HoteVisitePlanche } from "./visite-immersive";
@@ -98,6 +99,8 @@ function colorerTexture(materiau: THREE.MeshLambertMaterial, c: Coloris): void {
   };
 }
 
+/** Vignettes de la liste des scènes : internes, trop petites pour porter les crédits du relief. */
+const LARGEUR_VIGNETTE_MAX = 320;
 const TAILLE_LOUPE = 120;
 const LOUPE_FACTEUR = 3;
 /** Au doigt, le point touché est masqué par le doigt et moins précis : rayon d'accrochage plus large (SketchUp web mobile). */
@@ -827,13 +830,18 @@ export class VuePlanche {
     // présentée ; un rendu différé à l'image suivante donnait une image entièrement transparente.
     this.camera.updateMatrixWorld();
     this.peindre();
-    if (!prefs.visible || !prefs.export) return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
+    const avecTriade = prefs.visible && prefs.export;
+    if (!avecTriade && !(this.modeleSource && mentionsTerrainSite(this.modeleSource).length)) return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
     const c = document.createElement("canvas");
     c.width = this.canvas.width;
     c.height = this.canvas.height;
     const g = c.getContext("2d");
     if (!g) return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
     g.drawImage(this.canvas, 0, 0);
+    if (!avecTriade) {
+      this.ecrireMentionsRelief(g);
+      return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
+    }
     const k = this.canvas.width / this.largeur;
     const p = placerTriade(prefs.coin, this.largeur, this.hauteur, RESERVES_TRIADE);
     g.save();
@@ -859,7 +867,27 @@ export class VuePlanche {
       g.fillText(s.axe.toUpperCase(), s.etiquette.x, s.etiquette.y);
     }
     g.restore();
+    this.ecrireMentionsRelief(g);
     return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
+  }
+
+  /** Crédits du relief en haut de l'image (le bas peut recevoir la date et l'heure) ; pas sur une vignette de la liste. */
+  private ecrireMentionsRelief(g: CanvasRenderingContext2D): void {
+    const { width: largeur } = g.canvas;
+    const mentions = this.modeleSource ? mentionsTerrainSite(this.modeleSource) : [];
+    if (!mentions.length || largeur <= LARGEUR_VIGNETTE_MAX) return;
+    const taille = Math.max(9, Math.round(largeur * 0.007));
+    g.save();
+    g.font = `400 ${taille}px system-ui, sans-serif`;
+    const signes = Math.max(20, Math.floor((largeur - 2 * taille) / (g.measureText("n").width || taille / 2)));
+    const lignes = mentions.flatMap((c) => replierMention(creditAffiche(c), signes));
+    g.fillStyle = "rgba(255,255,255,.85)";
+    g.fillRect(0, 0, largeur, (lignes.length * 1.35 + 0.6) * taille);
+    g.fillStyle = "#173b43";
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    lignes.forEach((t, i) => g.fillText(t, taille, (1.3 + i * 1.35) * taille, largeur - 2 * taille));
+    g.restore();
   }
 
   /**
@@ -1047,6 +1075,7 @@ export class VuePlanche {
     for (let y = 0; y < hauteur; y++) image.data.set(px.subarray((hauteur - 1 - y) * ligne, (hauteur - y) * ligne), y * ligne);
     if (!transparent) for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
     g.putImageData(image, 0, 0);
+    this.ecrireMentionsRelief(g);
     return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
   }
 
@@ -4793,9 +4822,9 @@ export class VuePlanche {
     return this.options;
   }
 
-  /** Position du soleil d'après l'heure, le jour de l'année et la latitude (formule de déclinaison simplifiée, nv). */
+  /** Position du soleil d'après l'heure, le jour de l'année et la latitude (calcul commun, NOAA). */
   private majSoleil(): void {
-    // Calcul pur du modèle (`soleil`) : azimut depuis le nord vrai vers l'est, nord vrai tourné de `nord` depuis l'axe vert.
+    // Calcul pur de `core-geometry` (`positionSoleil`) : azimut depuis le nord vrai vers l'est, nord vrai tourné de `nord` depuis l'axe vert.
     // Cas 2, lot 5 : algorithme de référence (NOAA), à l'heure légale quand le fuseau et la longitude sont déclarés.
     const o = this.options;
     if (this.sansSoleil) {

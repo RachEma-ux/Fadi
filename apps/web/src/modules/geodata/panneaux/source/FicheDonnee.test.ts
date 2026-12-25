@@ -80,7 +80,7 @@ describe("SRC-2b, fiche de donnée", () => {
     expect(html).not.toContain("data-gd-piste=");
     expect(html).toContain("Disponibilité Non évalué");
     expect(html).toContain("Aperçu Non évalué");
-    expect(html).toContain("Qualité Non évalué");
+    expect(html).toContain("Non évalué : la disponibilité n’a pas été lue.");
   });
 
   it("écarte les liens et sources retirés même si la matrice contient encore leur référence", () => {
@@ -110,7 +110,13 @@ describe("SRC-2b, fiche de donnée", () => {
     expect(html).toContain('Aperçu <span translate="no">Publication témoin</span>');
     expect(html).toContain("Instruction documentée");
     expect(html).toContain("Qualifiée");
-    expect(html).toContain("Qualité Non évalué");
+    // Qualité : seulement ce que la fiche de la source déclare ; sinon « non évalué » avec sa raison.
+    expect(html).toContain("Non évalué : la source ne déclare ni précision ni limite.");
+    const declaree = rendu({ matrice: matrice([{ ...version, precision: "Grille de 90 m" }]) });
+    expect(declaree).toContain("Précision et limites déclarées par la source");
+    expect(declaree).toMatch(/<strong translate="no">Publication témoin<\/strong><p translate="no">Grille de 90 m<\/p>/);
+    expect(declaree).toMatch(/<details class="gd-fd-qualite"[^>]*>/);
+    expect(declaree).not.toMatch(/<details[^>]* open/);
     expect(rendu({ matrice: matrice([{ ...version, qualification: "provisoire" }]) })).toContain("Provisoire");
     expect(ouvrir).not.toHaveBeenCalled();
     for (const ecart of [{ droits: lireDroits({}) }, { objetsDansTerritoire: false, empriseIntersecte: false }]) {
@@ -118,6 +124,7 @@ describe("SRC-2b, fiche de donnée", () => {
       expect(cache).not.toContain("Publication témoin");
       expect(cache).not.toContain("Qualifiée");
       expect(cache).toContain("Aperçu Non évalué");
+      expect(cache).toContain("Non évalué : aucune version publiée à consulter sur ce territoire.");
     }
   });
 });

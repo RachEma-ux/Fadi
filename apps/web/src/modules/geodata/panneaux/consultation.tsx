@@ -3,16 +3,21 @@
  * fiche d'objet et table des attributs. Les noms et valeurs des sources sont des données : affichés tels quels
  * (`translate="no"`), arabe compris. Une valeur absente est écrite « Valeur absente » avec son motif, jamais « 0 ».
  */
+import { PASTILLE_ABSENTE } from "./pastille-absente";
+import { ChevronPli } from "./ChevronPli";
 import { libelleVersion } from "../etat/libelles-couche";
 import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur, accord } from "@parcours/geodata-model";
+import { type EntreeLegende, type ReglageClasses, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
-import type { legendesEffectives } from "../etat/legende-effective";
+import { nombreEntrees, type legendesEffectives } from "../etat/legende-effective";
+import type { PasClassement } from "../classement-ops";
+import { ClassesCouleurs } from "./ClassesCouleurs";
 import type { Color } from "./colorgram/Colorgram";
 import { IconeTabler } from "./IconeTabler";
 import { PaletteCouche } from "./PaletteCouche";
 import { PanneauPrix } from "./PrixImmobiliers";
+import { SommairePliable } from "./SommairePliable";
 import { THEME_PRIX } from "./prix-ops";
 
 /** Valeur de l'option « une couleur par entité » de la liste « Coloration ». */
@@ -76,7 +81,7 @@ export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStr
           const blocIndicateurs = rubrique ? (
             <li key="indicateurs" className="gd-categorie" data-gd-categorie="indicateurs">
               <button type="button" className="gd-entete-categorie" aria-expanded={ouverteInd} aria-controls="gd-categorie-indicateurs" onClick={() => basculer("indicateurs")} data-gd-entete-categorie="indicateurs">
-                <span aria-hidden="true" className="gd-chevron">{ouverteInd ? "▾" : "▸"}</span>
+                <ChevronPli ouvert={ouverteInd} />
                 <span className="gd-nom-categorie">Indicateurs</span>
                 <span className={`gd-compte${p.indicateurs!.actif ? " gd-compte-actif" : ""}`} title={accord(p.indicateurs!.liste.length, "indicateur")}>{String(p.indicateurs!.liste.length)}</span>
               </button>
@@ -88,7 +93,7 @@ export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStr
           const bloc = (
             <li key={categorie.cle} className="gd-categorie" data-gd-categorie={categorie.cle}>
               <button type="button" className="gd-entete-categorie" aria-expanded={ouverte} aria-controls={`gd-categorie-${categorie.cle}`} onClick={() => basculer(categorie.cle)} data-gd-entete-categorie={categorie.cle}>
-                <span aria-hidden="true" className="gd-chevron">{ouverte ? "▾" : "▸"}</span>
+                <ChevronPli ouvert={ouverte} />
                 <span className="gd-nom-categorie">{categorie.libelle}</span>
                 <span className={`gd-compte${n ? " gd-compte-actif" : ""}`} title={`${accord(n, "couche active", "couches actives")} sur ${couches.length}`}>{n ? `${n}/${couches.length}` : String(couches.length)}</span>
               </button>
@@ -127,7 +132,7 @@ export function PanneauCatalogue(p: { /** GEO-OSM : rubrique « Contexte OpenStr
         {type === "vecteurs" && !f && !categoriePrix && (
           <li key="prix" className="gd-categorie" data-gd-categorie="prix">
             <button type="button" className="gd-entete-categorie" aria-expanded={ouvertePrix} aria-controls="gd-categorie-prix" onClick={() => basculer("prix")} data-gd-entete-categorie="prix">
-              <span aria-hidden="true" className="gd-chevron">{ouvertePrix ? "▾" : "▸"}</span>
+              <ChevronPli ouvert={ouvertePrix} />
               <span className="gd-nom-categorie">Prix immobiliers</span>
             </button>
             {ouvertePrix && <div id="gd-categorie-prix" data-gd-prix-entree="rubrique"><PanneauPrix catalogue={p.couches} /></div>}
@@ -294,6 +299,9 @@ export function PanneauCouches(p: {
   indicateurs?: ReadonlyMap<string, IndicateurRecu> | undefined; masques?: ReadonlySet<string> | undefined; onAfficherIndicateur?(id: string, afficher: boolean): void;
   /** Coloration selon l'indicateur actif (D-GD-55) : couches où elle est coupée. */
   colorationsCoupees?: ReadonlySet<string>; onColorerIndicateur?(id: string, colorer: boolean): void;
+  /** Classes et couleurs (D-GD-62) : valeurs lues des couches colorées, réglages à ramener. */
+  classements?: ReadonlyMap<string, readonly ValeurIndicateur[]>; pasClassement?: ReadonlyMap<string, readonly PasClassement[]>;
+  onClassement?(id: string, r: ReglageClasses | undefined, geste?: string): void; onAnnulerClassement?(id: string): void;
 }) {
   const [groupeActif, choisirGroupe] = useState("");
   if (!p.composition.couches.length) return <p className="gd-etat">Aucune couche active : ajoutez-en depuis le Catalogue.</p>;
@@ -368,6 +376,10 @@ export function PanneauCouches(p: {
                 Colorer selon l'indicateur
               </label>
             )}
+            {c && p.onClassement && p.indicateurs?.get(k.coucheId) && p.classements?.has(k.coucheId) && (
+              <ClassesCouleurs cle={k.coucheId} valeurs={p.classements.get(k.coucheId)!} indicateurId={p.indicateurs.get(k.coucheId)!.id} reglage={k.classement}
+                onReglage={(r, geste) => p.onClassement!(k.coucheId, r, geste)} onAnnuler={p.pasClassement?.get(k.coucheId)?.length ? () => p.onAnnulerClassement?.(k.coucheId) : null} />
+            )}
             <div className="gd-actions">
               <button type="button" onClick={() => p.onDeplacer(k.coucheId, 1)} disabled={i === 0} aria-label={`Monter ${c?.titre ?? ""}`}>Monter</button>
               <button type="button" onClick={() => p.onDeplacer(k.coucheId, -1)} disabled={i === ordre.length - 1} aria-label={`Descendre ${c?.titre ?? ""}`}>Descendre</button>
@@ -390,10 +402,16 @@ function Pastille({ couleur, absente = false }: { couleur: string; absente?: boo
   );
 }
 
+/** « 12 entrées », écrit comme tout nombre d'interface. */
+export const texteEntrees = (n: number | null) => n === null ? "Entrées non évaluées" : `${formatNombre(n, 0)} ${n > 1 ? "entrées" : "entrée"}`;
+
 export function PanneauLegende(p: {
   legendes: ReturnType<typeof legendesEffectives<ColorationLegende>>;
   couches: ReadonlyMap<string, CoucheRecue>;
-  onRetour(id: string): void;
+  /** Absent : l'hôte donne lui-même le retour à la couche, hors d'une légende pliée. */
+  onRetour?: (id: string) => void;
+  /** Au-delà de ce nombre d'entrées, un calque est replié sous son titre ; absent : tout est montré. */
+  plierAuDela?: number;
 }) {
   if (!p.legendes.length) return <p className="gd-etat">Aucune couche visible.</p>;
   return (
@@ -401,10 +419,9 @@ export function PanneauLegende(p: {
       {p.legendes.map(k => {
         const c = p.couches.get(k.coucheId);
         const r = k.mode === "raster" ? k.raster : null;
-        return (
-          <section key={k.coucheId} className="gd-legende" tabIndex={-1} data-gd-legende-couche={k.coucheId}
-            data-gd-legende-raster={r ? "" : undefined}>
-            <h3 translate="no">{c?.titre ?? k.coucheId}</h3>
+        const nombre = nombreEntrees(k), plie = p.plierAuDela !== undefined && nombre !== null && nombre > p.plierAuDela;
+        const titre = <span translate="no">{c?.titre ?? k.coucheId}</span>;
+        const contenu = <>
             {k.mode === "version-indisponible" || (k.mode === "raster" && !r)
               ? <p role="status">Légende non évaluée pour cette version.</p>
               : k.mode === "indicateur"
@@ -434,9 +451,18 @@ export function PanneauLegende(p: {
               <p className="gd-discret"><span>Source et version</span>{" "}{c?.version.id === k.versionId && <span translate="no">{c.version.attribution} </span>}{c?.version.id === k.versionId && c.version.libelle?.trim() && c.version.libelle.trim() !== k.versionId
                 ? <span translate="no">{c.version.libelle}</span> : <span>{libelleVersion(c?.version.id === k.versionId ? c.version.libelle : null, k.versionId)}</span>}</p>
             )}
-            <button type="button" className="gd-action-style" onClick={() => p.onRetour(k.coucheId)}>
+            {p.onRetour && <button type="button" className="gd-action-style" onClick={() => p.onRetour?.(k.coucheId)}>
               <IconeTabler nom="arrow-left" />Retour à la couche
-            </button>
+            </button>}
+        </>;
+        return (
+          <section key={k.coucheId} className="gd-legende" tabIndex={-1} data-gd-legende-couche={k.coucheId}
+            data-gd-legende-raster={r ? "" : undefined}>
+            {plie ? <details className="gd-section-diagramme" data-gd-legende-pliee>
+              <SommairePliable titre={titre} resume={k.mode === "categories" && c && c.nombreObjets > nombre!
+                ? `${texteEntrees(nombre)} · ${formatNombre(c.nombreObjets, 0)} objets dans la source` : texteEntrees(nombre)} />
+              {contenu}
+            </details> : <><h3>{titre}</h3>{contenu}</>}
           </section>
         );
       })}
@@ -599,9 +625,6 @@ export function LegendeIndicateur(p: { colorations: ReadonlyMap<string, Colorati
 /** Coloration d'une couche et sa légende lue (P9) ; `lue` absente tant que la version de la couche n'est pas connue. */
 export type ColorationLegende = { indicateur: IndicateurRecu; entrees: readonly EntreeLegende[]; lue?: LegendeLue | null };
 
-/** Pastille de la valeur absente : hachures sur le gris (la couleur n'est jamais le seul signe, WCAG 1.4.1), comme l'export. */
-const PASTILLE_ABSENTE = "repeating-linear-gradient(45deg, #464646 0 1.5px, #9e9e9e 1.5px 5px)";
-
 /**
  * Légende lue d'un indicateur coloré (D-GD-55 ; P9, carto-2 L1-L5), identique sur la carte et dans l'onglet : titre et
  * unité, période (de l'indicateur, sinon de la version, sinon « non évaluée »), classification nommée, classes, valeur
@@ -623,6 +646,7 @@ function EntreesIndicateur({ indicateur: i, entrees, lue, couche }: { indicateur
         <p className="gd-discret" data-gd-legende-classification={`${lue.classification.methode}:${lue.classification.classes}:${lue.classification.palette}`}>
           <span>{LIBELLES_METHODES[lue.classification.methode]}</span>{", "}<span>{`${lue.classification.classes} classes`}</span>{" · "}
           <span>palette</span> <span>{PALETTES_CLASSES[lue.classification.palette].libelle}</span> <span>{lue.classification.natureP === "sequentielle" ? "(séquentielle)" : "(divergente)"}</span>
+          {lue.classification.personnalisees && <>{" · "}<span>couleurs choisies à la main</span></>}
         </p>
       )}
       <ul className="gd-entrees" data-gd-legende-classes>

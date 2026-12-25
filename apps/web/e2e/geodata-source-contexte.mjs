@@ -76,6 +76,10 @@ async function intercepter(contexte, r, attente) {
         if (pathname === "/geodata/api/tableau-de-bord") {
           return route.fulfill({ status: 404, json: { error: "not_found", message: "Aucun tableau de bord en base pour ce pays." } });
         }
+        // Aucune clé de fond fournie par la plateforme : la réponse exacte du service, sans clé inventée.
+        if (pathname === "/geodata/api/cle-maptiler" && search === "?usage=fond") {
+          return route.fulfill({ status: 404, json: { error: "non_fournie", message: "Aucune clé MapTiler n'est fournie par la plateforme." } });
+        }
         if (Object.hasOwn(reponses, pathname)) return route.fulfill({ json: reponses[pathname] });
         const fichier = resolve(dist, "." + decodeURIComponent(pathname));
         if (fichier.startsWith(dist + sep) && existsSync(fichier) && statSync(fichier).isFile()) return route.fulfill({ path: fichier });

@@ -14,6 +14,7 @@ import {
   type CoucheChamp, type NiveauScientifique, type RecitAnalytique,
 } from "@parcours/geodata-model";
 import { erreur, introuvable, requete } from "../../lib/geodata/acces.js";
+import { nombreDemande } from "../../lib/geodata/nombre-demande.js";
 import { pool } from "../../db/client.js";
 import { ID_CHAMP, motifsQualification, versionsCitees } from "../../lib/geodata/champs.js";
 
@@ -85,11 +86,10 @@ champsRouter.get("/champs/:id", async (req, res) => {
 /** Valeur en un point (repère de la couche) et un instant ; `valeur: null` = non évaluée (jamais zéro). */
 champsRouter.get("/champs/:id/echantillon", async (req, res) => {
   const revision = revisionDe(req.query["revision"]);
-  const x = Number(req.query["x"]);
-  const y = Number(req.query["y"]);
+  const x = nombreDemande(req.query["x"]);
+  const y = nombreDemande(req.query["y"]);
   const instant = req.query["instant"];
-  if (!ID_CHAMP.test(req.params.id) || revision === null || req.query["x"] === undefined || req.query["y"] === undefined
-    || !Number.isFinite(x) || !Number.isFinite(y) || typeof instant !== "string" || instant.length > 40) {
+  if (!ID_CHAMP.test(req.params.id) || revision === null || !Number.isFinite(x) || !Number.isFinite(y) || typeof instant !== "string" || instant.length > 40) {
     return erreur(res, 400, "demande_invalide", "x, y (nombres, repère de la couche) et instant ISO 8601 attendus.");
   }
   const l = await lireCouche(req.params.id, revision);

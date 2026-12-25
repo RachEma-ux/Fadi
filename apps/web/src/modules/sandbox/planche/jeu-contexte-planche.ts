@@ -20,7 +20,7 @@ export const ADRESSE_JEUX_CONTEXTE = "/geodata/api/contexte/jeux";
 export type RolePlanche = "voirie" | "bati";
 const ROLES: readonly RolePlanche[] = ["voirie", "bati"];
 
-export interface JeuPlanche { readonly id: string; readonly nom: string; readonly coteM: number; readonly revision: number }
+export interface JeuPlanche { readonly id: string; readonly nom: string; readonly coteM: number; readonly revision: number; /** GEO-479 : borné par une zone, `coteM` est alors le plus grand côté du rectangle qui l'entoure. */ readonly borneParZone?: true }
 
 export interface CouchePlanche {
   readonly coucheId: string;
@@ -56,7 +56,7 @@ export function lireJeuxPlanche(corps: unknown): JeuPlanche[] | null {
   if (!objet(corps) || !Array.isArray(corps["jeux"])) return null;
   return corps["jeux"].flatMap((j): JeuPlanche[] =>
     objet(j) && typeof j["id"] === "string" && typeof j["nom"] === "string" && cotePositif(j["coteM"]) && entier(j["revision"]) && entier(j["couches"]) && j["couches"] > 0
-      ? [{ id: j["id"], nom: j["nom"], coteM: j["coteM"], revision: j["revision"] }] : []);
+      ? [{ id: j["id"], nom: j["nom"], coteM: j["coteM"], revision: j["revision"], ...(j["origineCentre"] === "zone" ? { borneParZone: true as const } : {}) }] : []);
 }
 
 const lireEmprise = (v: unknown): EmpriseWgs84 | null =>

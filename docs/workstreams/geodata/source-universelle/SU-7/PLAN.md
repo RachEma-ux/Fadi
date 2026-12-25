@@ -3,7 +3,7 @@
 | Étape | Contenu | État |
 | --- | --- | --- |
 | SU-7a | Recette `apps/web/e2e/recette-p118.mjs` : site (KML / KMZ lu dans le navigateur, polygones, périmètres déclarés), garde de confidentialité (puce, fond neutre, aucun hôte externe), Source (registre, disponibilité), Champs et récits (niveaux), Colorgram, retrait du site ; rapport sans coordonnée ; étape CI sur KML synthétique | Implémenté |
-| SU-7b | Passage réel P.118 : fichier fourni par le maître d'ouvrage, lancé hors CI (`P118_KMZ`, `OUT` hors dépôt) ; rapport remis, jamais versionné | En attente du fichier P.118 |
+| SU-7b | Passage réel P.118 : fichier fourni par le maître d'ouvrage, lancé hors CI (`P118_KMZ`, `OUT` hors dépôt) ; rapport remis, jamais versionné | Joué le 25 décembre 2026 en local, tout conforme, périmètres non définis ; registre et champs absents de cette base, à rejouer sur une base chargée |
 
 ## Lancer la recette P.118
 

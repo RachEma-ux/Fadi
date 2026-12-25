@@ -7,8 +7,8 @@
  * remplacée par une valeur de repli.
  */
 import {
-  COLORGRAM_MOODS, createColorgramSession, validateColorgramSession, validatePalette, resolvePalette,
-  type Mood, type MoodParameters, type PaletteV1, type SessionColorgram,
+  COLORGRAM_MOODS, COLORGRAM_ROLES, estPaletteOrigine, rolesIndisponibles2D, createColorgramSession, validateColorgramSession, validatePalette, resolvePalette,
+  type Mood, type MoodParameters, type PaletteV1, type Role, type SessionColorgram,
 } from "@parcours/geodata-model";
 import type { BrouillonColorgramRecu, CatalogueColorgramRecu, FavoriColorgramRecu, PaletteColorgramRecue } from "../../client";
 
@@ -25,6 +25,8 @@ export const MESSAGES = {
   conflitBrouillon: "Le brouillon a été modifié ailleurs : la version enregistrée a été rechargée, rien n’a été écrasé.",
   conflitCarte: "La carte a été modifiée ailleurs : rechargez-la avant d’enregistrer son style. Rien n’a été écrasé.",
   conflitPalette: "La palette a été modifiée ailleurs : la liste a été rechargée, rien n’a été écrasé.",
+  nomPris: "Une autre de vos palettes porte déjà ce nom : choisissez-en un autre.",
+  paletteIntrouvable: "Palette introuvable : la liste a été rechargée.",
   brouillonIndisponible: "Brouillon indisponible : les modifications restent dans cette page et ne sont pas enregistrées.",
   brouillonIllisible: "Brouillon enregistré illisible : une nouvelle session commence, le brouillon enregistré n’est pas modifié.",
   catalogueIndisponible: "Catalogue Colorgram indisponible.",
@@ -113,6 +115,59 @@ export function adapterPersonnelles(palettes: readonly PaletteColorgramRecue[]):
 /** Favoris de démonstration (les seuls que le panneau propose d'étoiler). */
 export const favorisDemonstration = (favoris: readonly FavoriColorgramRecu[]): string[] =>
   favoris.filter((f) => f.genre === "demonstration").map((f) => f.paletteId);
+
+/**
+ * GWS-533 : renommer une palette privée. Révision attendue = celle de la liste ; un nom déjà porté par une autre palette
+ * est refusé (l'enregistrement par nom la remplacerait sinon).
+ */
+export function choixRenommagePalette(id: string, nom: string, palettes: readonly PaletteColorgramRecue[]):
+  { ok: true; id: string; revision: number; nom: string } | { ok: false; motif: "nomPris" | "paletteIntrouvable" } {
+  const n = nom.trim();
+  const cible = palettes.find((p) => p.id === id);
+  if (!cible) return { ok: false, motif: "paletteIntrouvable" };
+  if (palettes.some((p) => p.id !== id && p.nom.trim().toLocaleLowerCase("fr") === n.toLocaleLowerCase("fr"))) return { ok: false, motif: "nomPris" };
+  return { ok: true, id, revision: cible.revision, nom: n };
+}
+
+/** Même palette (couleurs, liaisons des rôles, ambiance) : la provenance n'est dite que sur une égalité exacte. */
+function memePalette(a: PaletteV1, b: PaletteV1): boolean {
+  return a.mood === b.mood && a.colors.length === b.colors.length
+    && a.colors.every((c, i) => c.hex.toLowerCase() === b.colors[i]!.hex.toLowerCase())
+    && COLORGRAM_ROLES.every((r) => {
+      const ca = a.colors.find((c) => c.id === a.bindings[r]), cb = b.colors.find((c) => c.id === b.bindings[r]);
+      return (ca?.hex.toLowerCase() ?? null) === (cb?.hex.toLowerCase() ?? null);
+    });
+}
+
+/**
+ * GWS-557 : provenance de la palette appliquée, déduite par égalité exacte avec une palette privée ou de démonstration
+ * (toutes celles qui sont identiques sont nommées) ; sinon « composée dans Colorgram » si les deux listes ont été lues,
+ * « non évaluée » si l'une d'elles ne l'a pas été (null). Rien n'est supposé.
+ */
+export function provenancePalette(applique: PaletteV1, privees: readonly PaletteNommee[] | null, demonstrations: readonly PaletteNommee[] | null): string {
+  const trouvees = (l: readonly PaletteNommee[] | null) => (l ?? []).filter((p) => memePalette(p.palette, applique)).map((p) => `« ${p.name} »`);
+  const privee = trouvees(privees);
+  if (privee.length) return `${privee.length > 1 ? "Palettes privées identiques" : "Palette privée"} ${privee.join(", ")}`;
+  const demo = trouvees(demonstrations);
+  if (demo.length) return `${demo.length > 1 ? "Palettes de démonstration identiques" : "Palette de démonstration"} ${demo.join(", ")}`;
+  // Une liste non lue (null) peut contenir la palette : la provenance n'est pas affirmée.
+  if (!privees || !demonstrations) return "Provenance de la palette non évaluée";
+  return "Palette composée dans Colorgram";
+}
+
+/**
+ * Bloc Colorgram de l'image exportée : null pour les couleurs natives (rien n'est peint). Le contour de zone n'est légendé
+ * que si une zone d'étude est affichée sur la carte exportée (`zoneAffichee`).
+ */
+export function colorgramExporte(applique: PaletteV1, fond: "neutre" | "image", libelles: Readonly<Record<Role, string>>, privees: readonly PaletteNommee[] | null, demonstrations: readonly PaletteNommee[] | null, zoneAffichee = true):
+  { provenance: string; style: string; roles: { libelle: string; couleur: string }[] } | null {
+  if (estPaletteOrigine(applique)) return null;
+  const style = resolvePalette(applique);
+  const indisponibles = rolesIndisponibles2D(fond);
+  const roles = COLORGRAM_ROLES.filter((r) => applique.bindings[r] !== null && !indisponibles[r] && (zoneAffichee || r !== "studyBoundary")).map((r) => ({ libelle: libelles[r], couleur: style.roles[r] }));
+  if (!roles.length) return null;
+  return { provenance: provenancePalette(applique, privees, demonstrations), style: style.styleRevision, roles };
+}
 
 /** « Enregistrer la palette » : un nom déjà pris par une palette privée la remplace (sous sa révision), sinon création. */
 export function choixEnregistrementPalette(nom: string, palettes: readonly PaletteColorgramRecue[]):

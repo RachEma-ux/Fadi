@@ -1,4 +1,5 @@
 import type { RefusAxonometrie } from "../../etat/adaptateur-axonometrie";
+import type { MotifCalque, MotifPreparation } from "../../etat/preparer-vue-3d";
 
 export const NOUVELLE_EDITION_SOURCE = "Une nouvelle édition de la source est disponible.";
 
@@ -10,6 +11,21 @@ const refus: Record<RefusAxonometrie, string> = {
   "geometrie-indisponible": "La géométrie 3D qualifiée est indisponible.",
   "repere-incompatible": "Le repère de la géométrie 3D est incompatible.",
 };
+
+/** PLA-517 : ancienne composition montrée avec la zone telle qu'elle était. */
+export const MESSAGES_EPOQUE = {
+  voir: "Voir avec la zone de l’époque",
+  titre: "Composition d’époque",
+  revision: "Révision",
+  zone: "Révision de la zone",
+  enregistree: "enregistrée le",
+  lecture: "Vérification des sources",
+  lectureSeule: "Lecture seule : la zone est dessinée telle qu’elle était à l’enregistrement.",
+  nonRepris: "Les repères et la mise en page de cette révision ne sont pas montrés.",
+  nonConservee: "La forme de la zone à cette révision n’a pas été conservée.",
+  indisponible: "Cette composition ne peut plus être montrée : la zone ou une de ses sources a changé d’accès ou d’édition.",
+  revenir: "Revenir au diagramme",
+} as const;
 
 export const MESSAGES_AXONOMETRIE = {
   apercu: "Aperçu",
@@ -62,4 +78,44 @@ export const MESSAGES_EXPORT_GLB = {
   enregistrer: "Enregistrez le diagramme avant de l'exporter.",
   ouvrirAxonometrie: "Ouvrez l’axonométrie avant d’exporter.",
   ferme: "Fermer",
+} as const;
+
+const calques: Record<MotifCalque, string> = {
+  masque: "Calque masqué : affichez-le ou retirez-le",
+  raster: "Image ou relief : non découpé",
+  filtre: "Calque filtré : retirez le filtre",
+  qualification: "Calque non qualifié",
+  droits: "Droits insuffisants pour le découpage",
+  repere: "Système de coordonnées non pris en charge",
+  vide: "Aucun objet dans ce calque",
+  "hors-zone": "Aucun objet dans la zone",
+};
+const echecs: Record<MotifPreparation, string> = {
+  calques: "Un calque ne peut pas être découpé.",
+  delai: "Délai de calcul dépassé.",
+  budget: "La zone ou les calques sont trop détaillés pour ce calcul.",
+  feuille: "La mise en page Superposition refuse un de ces calques.",
+  indisponible: "La zone, une source ou la carte n’est plus disponible.",
+  conflit: "Le diagramme ou sa carte a été modifié ailleurs.",
+  panne: "Le calcul n’a pas abouti.",
+};
+export const MESSAGES_PREPARATION = {
+  titre: "Vue 3D à préparer",
+  annonce: "Les calques seront découpés dans la zone, puis enregistrés dans une nouvelle révision du brouillon.",
+  carte: "Le calcul se rattache à une carte neuve, ajoutée à vos cartes :",
+  superposition: "La mise en page deviendra « Superposition », requise par la vue 3D.",
+  blocage: "Un calque ne peut pas être découpé. Corrigez-le dans Calques, ou gardez le plan.",
+  insuffisant: "La vue 3D demande au moins deux calques. Annulez le retrait ou ajoutez un calque à la carte.",
+  fige: "Publication figée : enregistrez un nouveau brouillon pour préparer la vue 3D.",
+  aDecouper: "Calques à découper",
+  ouvrirCalques: "Ouvrir Calques",
+  preparer: "Préparer la vue 3D",
+  calcul: "Découpage en cours",
+  reessayer: "Réessayer",
+  inconnu: "Résultat inconnu : le serveur n’a pas répondu. Réessayez, rien ne sera enregistré deux fois.",
+  inchange: "Le diagramme n’a pas été modifié.",
+  rien: "Rien n’a été enregistré.",
+  carteIncertaine: "Aucune réponse du serveur : cette carte a peut-être été créée, l’essai suivant la reprendra :",
+  carteGardee: "Carte gardée pour l’essai suivant :",
+  calques, echecs,
 } as const;

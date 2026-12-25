@@ -173,6 +173,10 @@ export interface InfoTerrainSite {
   /** Cotes de la grille posées (annotations), pour les remplacer ensemble. */
   readonly cotes?: readonly Id[];
   readonly pasCotes?: number;
+  /** Repère de ses crédits (`OrigineSuivie.repereCredit`). */
+  readonly repereCredit?: string;
+  /** Crédit gardé tel que GeoData le rend ; absent d'un relief posé avant que ce soit le cas (X-377). */
+  readonly creditEntier?: true;
 }
 
 /**
@@ -232,6 +236,12 @@ export function terrainSiteDe(m: Modele): { readonly occurrence: Id; readonly in
     if (d && typeof d === "object" && typeof d.pas === "number") return { occurrence: o.id, info: d };
   }
   return null;
+}
+
+/** Le relief chargé a été posé avant que son crédit soit gardé en entier : seul un nouveau chargement le met à jour. */
+export function creditTerrainAReprendre(m: Modele): boolean {
+  const t = terrainSiteDe(m);
+  return t !== null && t.info.creditEntier !== true;
 }
 
 /**
@@ -347,4 +357,15 @@ export function poserGrilleCotesTerrain(m: Modele, pas: number): { readonly ok: 
   modele = definirDonneesOccurrence(modele, t.occurrence, { ...(occ.donnees ?? {}), [CLE_TERRAIN_SITE]: info as unknown as Readonly<Record<string, unknown>> }).modele;
   modele = verrouillerOccurrences(modele, [t.occurrence], true).modele;
   return { ok: true, modele, cotes: points.length, omises };
+}
+
+/** Mots d'une mention repliés sur `max` signes par ligne ; rien n'est tronqué. */
+export function replierMention(mention: string, max: number): readonly string[] {
+  const lignes: string[] = [];
+  for (const mot of mention.split(/\s+/)) {
+    const derniere = lignes.at(-1);
+    if (derniere !== undefined && derniere.length + 1 + mot.length <= max) lignes[lignes.length - 1] = `${derniere} ${mot}`;
+    else lignes.push(mot);
+  }
+  return lignes;
 }

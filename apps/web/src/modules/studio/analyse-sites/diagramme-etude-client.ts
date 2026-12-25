@@ -51,6 +51,13 @@ export const memeDiagramme = (a: ReferenceDiagrammeEtude | undefined, b: Referen
 export const diagrammeDeLaZone = (choisi: ReferenceDiagrammeEtude | null | undefined, zone: ZoneRetenue | null) =>
   !!choisi && !!zone && choisi.zone.id === zone.id && choisi.zone.revision === zone.revision;
 
+/** X-278 : pourquoi le diagramme choisi n'est plus de la zone retenue ; null s'il l'est encore. */
+export function ecartDeZone(choisi: ReferenceDiagrammeEtude, zone: ZoneRetenue | null): "aucuneZone" | "autreZone" | "zone" | null {
+  if (!zone) return "aucuneZone";
+  if (choisi.zone.id !== zone.id) return "autreZone";
+  return choisi.zone.revision === zone.revision ? null : "zone";
+}
+
 export interface VueChoisie {
   vue: string;
   /** Vue de l'auteur avant qu'un diagramme ne la porte sur Plan 2D ; null sans diagramme choisi. */

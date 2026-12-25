@@ -7,6 +7,7 @@
 import type { Modele } from "./geometrie-libre.js";
 import { aretesLibresDe, maillagesPlanche, volumePourImpression, type DonneesImpression, type MaillageImpression, type MaillagePlanche, type OmisExport } from "./representation.js";
 import { modeleCompte } from "./variantes-vue.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
 export type { OmisExport } from "./representation.js";
 
 /** Entités hors maillage : comptées pour prévenir (jamais exportées en silence). */
@@ -41,6 +42,8 @@ export interface ExportMaillage {
   readonly nonEtanches: number;
   /** Parmi eux, ceux dont une face n'a pas de triangulation exacte (trémies qui se touchent, contour croisé) : non mesurables. */
   readonly nonMesurables?: number;
+  /** Crédits du relief que le format ne peut pas porter : à reproduire avec le fichier (déclaré à l'utilisateur). */
+  readonly creditsHorsFichier?: readonly string[];
 }
 
 /**
@@ -80,7 +83,7 @@ export const nonMesurablesDe = (maillages: readonly MaillagePlanche[]): number =
  */
 export function exporterObj(m: Modele, nom = "Planche", coordonnees = "unités : mètres, Z vers le haut"): ExportMaillage {
   const maillages = maillagesPlanche(m);
-  const lignes: string[] = [`# Fadi — Planche « ${nom} » — ${coordonnees}`, "# OBJ écrit par Fadi (sandbox-planche-model), triangles uniquement"];
+  const lignes: string[] = [`# Fadi — Planche « ${nom} » — ${coordonnees}`, "# OBJ écrit par Fadi (sandbox-planche-model), triangles uniquement", ...mentionsTerrainSite(m).map((c) => `# ${c.replace(/\s+/g, " ")}`)];
   let base = 1;
   let triangles = 0;
   for (const mesh of maillages) {
@@ -111,11 +114,18 @@ function normaleTriangle(p: readonly number[], a: number, b: number, c: number):
 
 /** STL ASCII : un `solid` par Planche, chaque triangle avec sa normale (orientation des faces du maillage). */
 export function exporterStl(m: Modele, nom = "Planche"): ExportMaillage {
-  return stlDesMaillages(nom, maillagesPlanche(m), 1, omisExport(m));
+  return stlDesMaillages(nom, maillagesPlanche(m), 1, omisExport(m), mentionsTerrainSite(m));
 }
 
-function stlDesMaillages(nom: string, maillages: readonly MaillagePlanche[], facteur: number, omis: OmisExport): ExportMaillage {
-  const lignes: string[] = [`solid ${nomObj(nom)}`];
+/** Première ligne d'un STL, crédits du relief compris ; `null` : ils n'y tiennent pas (80 octets, en-tête du format). */
+export function enteteStl(nom: string, credits: readonly string[]): string | null {
+  const texte = ["solid", nomObj(nom), ...credits].join(" ").replace(/\s+/g, " ");
+  return new TextEncoder().encode(texte).length <= 80 ? texte : null;
+}
+
+function stlDesMaillages(nom: string, maillages: readonly MaillagePlanche[], facteur: number, omis: OmisExport, credits: readonly string[]): ExportMaillage {
+  const entete = credits.length ? enteteStl(nom, credits) : null;
+  const lignes: string[] = [entete ?? `solid ${nomObj(nom)}`];
   let triangles = 0;
   const ecrire = (mesh: MaillagePlanche) => {
     for (let k = 0; k < mesh.triangles.length; k += 3) {
@@ -129,7 +139,7 @@ function stlDesMaillages(nom: string, maillages: readonly MaillagePlanche[], fac
   };
   for (const mesh of maillages) ecrire(mesh);
   lignes.push(`endsolid ${nomObj(nom)}`);
-  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis, nonEtanches: nonEtanchesDe(maillages), nonMesurables: nonMesurablesDe(maillages) };
+  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis, nonEtanches: nonEtanchesDe(maillages), nonMesurables: nonMesurablesDe(maillages), ...(credits.length && !entete ? { creditsHorsFichier: credits } : {}) };
 }
 
 /** Même diagnostic des enveloppes pour le bilan et l'export orientés impression. */
@@ -180,8 +190,11 @@ function trianglesStlDegeneres(mesh: MaillageImpression, facteur: number): boole
   return false;
 }
 
+/** Nom du solide écrit pour l'impression 3D. */
+export const NOM_STL_IMPRESSION = "Planche_mm";
+
 /** STL ne porte pas d'unité normalisée ; le suffixe mm rappelle la convention des coordonnées. */
-export function exporterStlImpression({ maillages, omis }: DonneesImpression, echelle: number, forcer = false):
+export function exporterStlImpression({ maillages, omis, credits = [] }: DonneesImpression, echelle: number, forcer = false):
   | { readonly ok: true; readonly export: ExportMaillage }
   | { readonly ok: false; readonly raison: "echelle" | "vide" | "ouvert" | "non-mesurable" | "coordonnees" | "volume-nul" | "degenerescence"; readonly objets?: readonly MaillageImpression[] } {
   const facteur = 1000 / echelle;
@@ -195,5 +208,5 @@ export function exporterStlImpression({ maillages, omis }: DonneesImpression, ec
   if (nonMesurables.length && !forcer) return { ok: false, raison: "non-mesurable", objets: [...nonMesurables, ...ouverts] };
   if (retenus.some(mesh => trianglesStlDegeneres(mesh, facteur))) return { ok: false, raison: "degenerescence" };
   if (ouverts.length && !forcer) return { ok: false, raison: "ouvert", objets: ouverts };
-  return { ok: true, export: stlDesMaillages("Planche_mm", retenus, facteur, omis) };
+  return { ok: true, export: stlDesMaillages(NOM_STL_IMPRESSION, retenus, facteur, omis, credits) };
 }

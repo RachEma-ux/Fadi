@@ -4,6 +4,7 @@
  * la déplacer. Lecture seule sans la capacité « organiser-catalogue » ; le serveur reste seul juge (403). Supprimer une
  * catégorie ne supprime aucune couche.
  */
+import { ChevronPli } from "./ChevronPli";
 import { useState } from "react";
 import { CATEGORIE_AUTRES, categorieDe, type RangementCatalogue, accord } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type RangementRecu } from "../client";
@@ -67,7 +68,7 @@ export function GestionDonnees(p: { rangement: RangementRecu | null; erreur: str
               ) : (
                 <div className="gd-ligne-titre">
                   <button type="button" className="gd-entete-categorie" aria-expanded={ouverte === cat.id} onClick={() => setOuverte(ouverte === cat.id ? null : cat.id)} data-gd-ouvrir-categorie={cat.id}>
-                    <span aria-hidden="true" className="gd-chevron">{ouverte === cat.id ? "▾" : "▸"}</span>
+                    <ChevronPli ouvert={ouverte === cat.id} />
                     <span className="gd-nom-categorie">{cat.libelle}</span>
                     <span className="gd-compte">{String(cs.length)}</span>
                   </button>

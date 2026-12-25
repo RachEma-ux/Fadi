@@ -713,6 +713,24 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
      4. « Copier l'adresse de cette vue » propose « Sans la position » et « Avec la position ». Un diagramme n'a pas le
         second choix : aucune position ne l'accompagne.
      Limite : les adresses déjà présentes dans les historiques et les favoris ne sont pas effacées.
+36. **Classes et couleurs réglables (GWS-009, D-GD-62, visa du coordinateur par délégation, 25 décembre 2026).** La
+     coloration selon l'indicateur (D-GD-55) se règle à nouveau à l'écran : méthode (quantiles, intervalles égaux, seuils
+     naturels de Jenks, seuils manuels), 2 à 10 classes, palette, inversion, seuils et couleur par classe. Une même section
+     « Classes et couleurs », pliée par défaut, sert l'onglet Couches et les propriétés d'un calque d'étude.
+     Sans réglage, rien ne change : 5 quantiles, jaune à rouge. Le réglage d'une couche est rangé dans la composition par
+     une clé facultative (`classement`), absente pour le réglage d'origine : une carte antérieure reste identique et aucune
+     migration n'est nécessaire. Il ne contient aucune valeur ; les classes se recalculent sur les valeurs de la version
+     figée. Des seuils saisis ne valent que pour leur indicateur ; un autre indicateur reprend des quantiles, avec le même
+     nombre de classes et la même palette. Un seuil hors de ses voisins est refusé avec ses bornes. Changer de palette
+     remplace les couleurs choisies à la main ; un seul Annuler les ramène. Avec une méthode calculée, ces couleurs suivent
+     le rang de la classe : elles restent si un autre indicateur donne le même nombre de classes, sinon la palette revient.
+     Une classe sans unité reste affichée, « (0) » ;
+     une valeur absente reste hachurée, jamais zéro. La carte, sa légende, l'image exportée et l'étude lisent les mêmes
+     classes. Palettes : ColorBrewer, Cynthia Brewer, licence Apache 2.0 ; au-delà de neuf classes (cinq pour
+     « Bleu-violet »), les couleurs manquantes sont prises entre deux voisines.
+     Les nombres de la légende, des seuils, des étiquettes de la carte et de l'image exportée suivent la langue de
+     l'écran (« 1 200,50 » ou « 1,200.50 »), à la lecture comme à la saisie ; les mots de l'image exportée restent en
+     français, comme tout document produit (D-163).
 
 ## Conséquences
 

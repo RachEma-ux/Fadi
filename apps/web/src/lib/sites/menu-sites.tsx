@@ -7,9 +7,11 @@
  * Le module fournit ce qu'il sait du lieu (Planche : son Emplacement ; GeoData : le centre de la carte et le contour du
  * site privé actif) par `etatModule` (`contour-site.ts`), et reçoit le site ouvert par `onOuvert`. Rien n'est inventé : ce que le module ne connaît pas reste « non évalué ».
  */
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { NATURES_TRAVAUX, type ContenuSite, type FicheSite, type LienSite, type NatureTravaux } from "@parcours/domain-model";
-import { adresseExport, contenuDe, creerSite, ErreurSites, importerSite, lierSite, lireSite, listerSites, sauvegarderSite, sauvegarderSiteSous, type ResumeSite, type SiteOuvert } from "./client";
+import { createPortal } from "react-dom";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NATURES_TRAVAUX, type FicheSite, type LienSite, type MotifUniteParcelle, type NatureTravaux } from "@parcours/domain-model";
+import { adresseExport, contenuDe, creerSite, ErreurSites, importerSite, lierSite, lireSite, listerSites, sauvegarderSite, sauvegarderSiteSous, type ContenuSiteTransmis, type ResumeSite, type SiteOuvert } from "./client";
+import { estMotifUniteParcelle, motifParcelleNonEvaluee, MOTIFS_UNITE_PARCELLE } from "./messages";
 import { fusionnerEtatModule, type EtatModuleSite } from "./contour-site";
 import { LOCALE } from "../i18n";
 import "./sites.css";
@@ -38,132 +40,197 @@ export interface OptionsSitesProjet {
   /** Lien du module vers le site (la Planche courante) ; `null` = aucun lien enregistré (GeoData). */
   readonly lien: LienSite | null;
   readonly etatModule: () => EtatModuleSite;
-  /** Site ouvert (Ouvrir, Importer) : le module en reprend la position. */
+  /** Site ouvert dont le module peut reprendre la position. */
   readonly onOuvert: (site: SiteOuvert) => void;
 }
 
 type Dialogue = null | "nouveau" | "ouvrir" | "sauvegarder-sous";
 
-const message = (e: unknown) => (e instanceof ErreurSites ? e.message : "Opération impossible.");
+type NoteSite = { texte: string; erreur: boolean; motif?: MotifUniteParcelle };
 
-const VIDE: Omit<ContenuSite, "fiche"> = { parcelle: null, observations: { frontageEdge: null, approachStatus: "hypothesis", priority: "balanced", frontContext: "unknown", backContext: "unknown", source: "", note: "", geographic: null, observedAt: null, nord: null, altitudeReference: null }, altimetrie: null, zone: null };
+function noteErreur(e: unknown): NoteSite {
+  if (!(e instanceof ErreurSites)) return { texte: "Opération impossible.", erreur: true };
+  const { motif } = e;
+  if (!estMotifUniteParcelle(motif)) return { texte: e.message, erreur: true };
+  return { texte: MOTIFS_UNITE_PARCELLE[motif], erreur: true, motif };
+}
+
+function noteParcelle(site: SiteOuvert | null): NoteSite | null {
+  const motif = site?.qualificationParcelle?.motif;
+  return estMotifUniteParcelle(motif) ? { texte: motifParcelleNonEvaluee(motif), erreur: false, motif } : null;
+}
+
+const VIDE: Omit<ContenuSiteTransmis, "fiche"> = { parcelle: null, observations: { frontageEdge: null, approachStatus: "hypothesis", priority: "balanced", frontContext: "unknown", backContext: "unknown", source: "", note: "", geographic: null, observedAt: null, nord: null, altitudeReference: null }, altimetrie: null, zone: null };
 
 export function useSitesProjet({ lien, etatModule, onOuvert }: OptionsSitesProjet) {
-  const [site, setSite] = useState<SiteOuvert | null>(null);
   const [dialogue, setDialogue] = useState<Dialogue>(null);
-  const [note, setNote] = useState<{ texte: string; erreur: boolean } | null>(null);
+  const [note, setNote] = useState<NoteSite | null>(null);
   const [occupe, setOccupe] = useState(false);
   const fichier = useRef<HTMLInputElement | null>(null);
   const rappels = useRef({ etatModule, onOuvert });
   rappels.current = { etatModule, onOuvert };
   const cleLien = lien ? `${lien.genre}:${lien.cible}` : "";
+  const portee = useMemo(() => ({ cleLien }), [cleLien]);
+  const porteeCourante = useRef(portee);
+  porteeCourante.current = portee;
+  const [selection, setSelection] = useState<{ portee: typeof portee; site: SiteOuvert | null; consultation: SiteOuvert | null } | null>(null);
+  const site = selection?.portee === portee ? selection.site : null;
+  const consultation = selection?.portee === portee ? selection.consultation : null;
+  const siteOuvert = consultation ?? site;
 
   // Le site déjà rattaché (Planche rouverte) est retrouvé dans la base, sans toucher à la Planche.
   useEffect(() => {
-    setSite(null);
+    setDialogue(null);
+    setNote(null);
+    setOccupe(false);
     if (!lien) return;
     let actif = true;
     listerSites(lien)
       .then((l) => (l[0] ? lireSite(l[0].id) : null))
-      .then((s) => actif && setSite(s), () => undefined);
+      .then((s) => {
+        if (!actif || !s) return;
+        setSelection((avant) => {
+          if (avant?.portee === portee) {
+            return avant.site ? avant : { ...avant, site: s };
+          }
+          return { portee, site: s, consultation: s.qualificationParcelle ? s : null };
+        });
+      }, () => undefined);
     return () => {
       actif = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleLien]);
+  }, [portee]);
 
-  const executer = useCallback(async (f: () => Promise<string | null>) => {
+  const executer = useCallback(async (f: () => Promise<string | NoteSite | null>) => {
     setOccupe(true);
     setNote(null);
     try {
-      const texte = await f();
-      if (texte) setNote({ texte, erreur: false });
+      const resultat = await f();
+      if (porteeCourante.current !== portee) return false;
+      if (resultat) setNote(typeof resultat === "string" ? { texte: resultat, erreur: false } : resultat);
       return true;
     } catch (e) {
-      setNote({ texte: message(e), erreur: true });
+      if (porteeCourante.current === portee) setNote(noteErreur(e));
       return false;
     } finally {
-      setOccupe(false);
+      if (porteeCourante.current === portee) setOccupe(false);
     }
-  }, []);
+  }, [portee]);
+
+  const retenir = (s: SiteOuvert) => {
+    if (porteeCourante.current !== portee) return;
+    setSelection((avant) => s.qualificationParcelle
+      ? { portee, site: avant?.portee === portee ? avant.site : null, consultation: s }
+      : { portee, site: s, consultation: null });
+  };
 
   const ouvert = (s: SiteOuvert, texte: string) => {
-    setSite(s);
+    if (porteeCourante.current !== portee) return null;
+    retenir(s);
+    if (s.qualificationParcelle) return null;
     rappels.current.onOuvert(s);
     return texte;
   };
 
+  function ouvrirDialogue(d: Dialogue) {
+    setNote(null);
+    setDialogue(d);
+  }
+
+  function contenuASauvegarder(s: SiteOuvert): ContenuSiteTransmis {
+    const contenu = contenuDe(s);
+    // Avec une parcelle non évaluée, le lieu et les observations du module restent indépendants du site.
+    if (s.qualificationParcelle) {
+      const { motif } = s.qualificationParcelle;
+      // Une parcelle illisible ressort à null ; envoyer ce null demanderait sa suppression.
+      if (s.parcelle === null) throw new ErreurSites(400, MOTIFS_UNITE_PARCELLE[motif], ["parcelle"], motif);
+      return contenu;
+    }
+    return fusionnerEtatModule(contenu, rappels.current.etatModule());
+  }
+
   const actions: Record<ArticleSites, () => void> = {
-    nouveau: () => setDialogue("nouveau"),
-    ouvrir: () => setDialogue("ouvrir"),
+    nouveau: () => ouvrirDialogue("nouveau"),
+    ouvrir: () => ouvrirDialogue("ouvrir"),
     sauvegarder: () => {
-      if (!site) return setDialogue("nouveau");
+      if (!siteOuvert) return ouvrirDialogue("nouveau");
       void executer(async () => {
-        const s = await sauvegarderSite(site, fusionnerEtatModule(contenuDe(site), rappels.current.etatModule()), lien ?? undefined);
-        setSite(s);
+        const s = await sauvegarderSite(siteOuvert, contenuASauvegarder(siteOuvert), consultation ? undefined : lien ?? undefined);
+        retenir(s);
         return `Site « ${s.fiche.nom} » sauvegardé (révision ${s.revision}).`;
       });
     },
-    sauvegarderSous: () => setDialogue("sauvegarder-sous"),
+    sauvegarderSous: () => ouvrirDialogue("sauvegarder-sous"),
     importer: () => fichier.current?.click(),
     exporter: () => {
-      if (!site) return;
+      if (!siteOuvert) return;
       const a = document.createElement("a");
-      a.href = adresseExport(site.id);
+      a.href = adresseExport(siteOuvert.id);
       a.download = "";
       document.body.append(a);
       a.click();
       a.remove();
-      setNote({ texte: `Fichier du site « ${site.fiche.nom} » téléchargé.`, erreur: false });
+      setNote({ texte: `Fichier du site « ${siteOuvert.fiche.nom} » téléchargé.`, erreur: false });
     },
   };
 
-  const disponible: Record<ArticleSites, boolean> = { nouveau: true, ouvrir: true, sauvegarder: true, sauvegarderSous: site !== null, importer: true, exporter: site !== null };
+  const disponible: Record<ArticleSites, boolean> = { nouveau: true, ouvrir: true, sauvegarder: true, sauvegarderSous: siteOuvert !== null, importer: true, exporter: siteOuvert !== null };
 
   const valider = (fiche: FicheSite) =>
     executer(async () => {
-      if (dialogue === "sauvegarder-sous" && site) {
-        const s = await sauvegarderSiteSous(site, fusionnerEtatModule({ ...contenuDe(site), fiche }, rappels.current.etatModule()), lien ?? undefined);
-        setSite(s);
+      if (dialogue === "sauvegarder-sous" && siteOuvert) {
+        const contenu = contenuASauvegarder({ ...siteOuvert, fiche });
+        const s = await sauvegarderSiteSous(siteOuvert, contenu, consultation ? undefined : lien ?? undefined);
+        retenir(s);
         return `Site enregistré sous « ${s.fiche.nom} ».`;
       }
       const s = await creerSite(fusionnerEtatModule({ ...VIDE, fiche }, rappels.current.etatModule()), lien ?? undefined);
-      setSite(s);
+      retenir(s);
       return `Site « ${s.fiche.nom} » créé.`;
     }).then((ok) => ok && setDialogue(null));
 
   const ouvrirId = (id: string) =>
-    // Ouvert depuis un module lié (la Planche), le site est aussi rattaché en base : la réouverture le retrouve.
-    executer(async () => ouvert(lien ? await lierSite(id, lien) : await lireSite(id), "")).then((ok) => {
+    executer(async () => {
+      const s = await lireSite(id);
+      if (porteeCourante.current !== portee) return null;
+      // Une parcelle non évaluée ouvre une consultation. Seuls les sites qualifiés sont rattachés au module.
+      return ouvert(lien && !s.qualificationParcelle ? await lierSite(id, lien, s.revision) : s, "");
+    }).then((ok) => {
       if (ok) setDialogue(null);
     });
 
   const lireFichier = (f: File | undefined) => {
     if (!f) return;
     void executer(async () => {
-      const s = await importerSite(f.name, await f.text(), lien ?? undefined);
+      const texte = await f.text();
+      if (porteeCourante.current !== portee) return null;
+      const s = await importerSite(f.name, texte, lien ?? undefined);
       return ouvert(s, `Site « ${s.fiche.nom} » importé.`);
     });
   };
 
+  const notification = note?.motif ? note : noteParcelle(consultation);
   const fenetres = (
     <>
       <input ref={fichier} type="file" accept=".json,application/json" hidden onChange={(e) => { lireFichier(e.target.files?.[0]); e.target.value = ""; }} data-sites-fichier />
-      {dialogue === "ouvrir" && <DialogueOuvrir occupe={occupe} erreur={note?.erreur ? note.texte : null} onOuvrir={ouvrirId} onFermer={() => setDialogue(null)} />}
+      {/* Hors de la page hôte : ses barres d'outils flottantes couvraient le message. */}
+      {!dialogue && notification && createPortal(<p className="sites-notification" role={notification.erreur ? "alert" : "status"} data-sites-motif={notification.motif}>{notification.texte}</p>, document.fullscreenElement ?? document.body)}
+      {dialogue === "ouvrir" && <DialogueOuvrir occupe={occupe} erreur={note?.erreur ? note : null} onOuvrir={ouvrirId} onFermer={() => ouvrirDialogue(null)} />}
       {(dialogue === "nouveau" || dialogue === "sauvegarder-sous") && (
         <DialogueFiche
           titre={dialogue === "nouveau" ? "Nouveau site de projet" : "Sauvegarder le site sous"}
-          initiale={dialogue === "sauvegarder-sous" && site ? { ...site.fiche, nom: "" } : { nom: "", nature: null, lieu: rappels.current.etatModule().lieu ?? "" }}
+          initiale={dialogue === "sauvegarder-sous" && siteOuvert ? { ...siteOuvert.fiche, nom: "" } : { nom: "", nature: null, lieu: rappels.current.etatModule().lieu ?? "" }}
           occupe={occupe}
-          erreur={note?.erreur ? note.texte : null}
+          erreur={note?.erreur ? note : null}
           onValider={valider}
-          onFermer={() => { setDialogue(null); setNote(null); }}
+          onFermer={() => ouvrirDialogue(null)}
         />
       )}
     </>
   );
 
-  return { site, actions, ouvrirId, disponible, fenetres, note: dialogue ? null : note, effacerNote: () => setNote(null), occupe };
+  return { site, siteOuvert, actions, ouvrirId, disponible, fenetres, note: dialogue || note?.motif ? null : note, effacerNote: () => setNote(null), occupe };
 }
 
 function Fenetre({ titre, children, onFermer }: { titre: string; children: React.ReactNode; onFermer: () => void }) {
@@ -181,7 +248,7 @@ function Fenetre({ titre, children, onFermer }: { titre: string; children: React
   );
 }
 
-function DialogueFiche({ titre, initiale, occupe, erreur, onValider, onFermer }: { titre: string; initiale: FicheSite; occupe: boolean; erreur: string | null; onValider: (f: FicheSite) => void; onFermer: () => void }) {
+function DialogueFiche({ titre, initiale, occupe, erreur, onValider, onFermer }: { titre: string; initiale: FicheSite; occupe: boolean; erreur: NoteSite | null; onValider: (f: FicheSite) => void; onFermer: () => void }) {
   const [nom, setNom] = useState(initiale.nom);
   const [nature, setNature] = useState<NatureTravaux | "">(initiale.nature ?? "");
   const [lieu, setLieu] = useState(initiale.lieu);
@@ -207,7 +274,7 @@ function DialogueFiche({ titre, initiale, occupe, erreur, onValider, onFermer }:
           Lieu
           <input value={lieu} onChange={(e) => setLieu(e.target.value)} maxLength={120} data-sites-lieu />
         </label>
-        {erreur && <p className="sites-erreur" role="alert">{erreur}</p>}
+        {erreur && <p className="sites-erreur" role="alert" data-sites-motif={erreur.motif}>{erreur.texte}</p>}
         <div className="sites-boutons">
           <button type="button" onClick={onFermer}>Annuler</button>
           <button type="submit" className="sites-principal" disabled={occupe || !nom.trim()} data-sites-valider>Enregistrer</button>
@@ -217,13 +284,14 @@ function DialogueFiche({ titre, initiale, occupe, erreur, onValider, onFermer }:
   );
 }
 
-function DialogueOuvrir({ occupe, erreur, onOuvrir, onFermer }: { occupe: boolean; erreur: string | null; onOuvrir: (id: string) => void; onFermer: () => void }) {
+function DialogueOuvrir({ occupe, erreur, onOuvrir, onFermer }: { occupe: boolean; erreur: NoteSite | null; onOuvrir: (id: string) => void; onFermer: () => void }) {
   const [liste, setListe] = useState<readonly ResumeSite[] | null>(null);
-  const [echec, setEchec] = useState<string | null>(null);
+  const [echec, setEchec] = useState<NoteSite | null>(null);
   const [choisi, setChoisi] = useState<string | null>(null);
   useEffect(() => {
-    listerSites().then(setListe, (e: unknown) => setEchec(message(e)));
+    listerSites().then(setListe, (e: unknown) => setEchec(noteErreur(e)));
   }, []);
+  const alerte = echec ?? erreur;
   return (
     <Fenetre titre="Ouvrir un site de projet" onFermer={onFermer}>
       {liste === null && !echec && <p>Chargement des sites…</p>}
@@ -239,7 +307,7 @@ function DialogueOuvrir({ occupe, erreur, onOuvrir, onFermer }: { occupe: boolea
           ))}
         </ul>
       )}
-      {(echec ?? erreur) && <p className="sites-erreur" role="alert">{echec ?? erreur}</p>}
+      {alerte && <p className="sites-erreur" role="alert" data-sites-motif={alerte.motif}>{alerte.texte}</p>}
       <div className="sites-boutons">
         <button type="button" onClick={onFermer}>Annuler</button>
         <button type="button" className="sites-principal" disabled={occupe || !choisi} onClick={() => choisi && onOuvrir(choisi)} data-sites-ouvrir>Ouvrir</button>

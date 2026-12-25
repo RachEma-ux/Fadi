@@ -4,8 +4,8 @@
  * en mots. Nombres groupés par espaces fines insécables ; un compte inconnu est « Non évalué », jamais zéro.
  */
 import {
-  blocAnonymise, bornageCarre, BORNES_FILTRE_CLASSE, centreSite, JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, lireCompteObjets, type CentreContexte, type CompteObjets,
-  type CoucheJeu, type EmpriseContexte, type EtatCoucheJeu, type GabaritContexte, type GeometrieContexte, type GesteDepassement, type GeometrieSite,
+  blocAnonymise, bornageCarre, bornageZone, BORNES_FILTRE_CLASSE, centreSite, coteMaxAuCentre, empriseDeZone, METRES_PAR_DEGRE, JEUX_CONTEXTE_MAX_PAR_ESPACE, LIMITES_LECTURE_EMPRISE, lireCompteObjets, type CentreContexte, type CompteObjets,
+  type CoucheJeu, type EmpriseContexte, type EtatCoucheJeu, type GabaritContexte, type GeometrieContexte, type GesteDepassement, type GeometrieSite, type MesureZone, type MotifBornage,
   type OrigineCentre,
 } from "@parcours/geodata-model";
 
@@ -32,6 +32,9 @@ const MOTIFS_BORNAGE: Readonly<Record<string, string>> = {
   "cote-invalide": "Côté invalide : saisissez un nombre de mètres positif.",
   "cote-au-dela-du-gabarit": "Côté au-delà du maximum du gabarit.",
   "cote-au-dela-de-la-limite": "Côté au-delà de la limite du serveur à cette latitude.",
+  "zone-absente": "Choisissez une zone, ou dessinez-en une.",
+  "zone-au-dela-du-gabarit": "Zone trop grande : son plus grand côté dépasse le maximum du gabarit.",
+  "zone-au-dela-de-la-limite": "Zone trop grande pour une lecture : choisissez ou dessinez une zone plus petite.",
   "site-supprime": "Le site de ce jeu a été supprimé : recentrez le jeu avant de l'enregistrer.",
   "site-introuvable": "Aucun site privé actif : centrez le jeu sur la vue, ou activez un site.",
   "site-change": "Le site actif a changé : recentrez le jeu sur le site actif, ou centrez-le sur la vue.",
@@ -117,7 +120,7 @@ export function refusRelever(e: Extract<EtatCoucheJeu, { etat: "depassement" }>)
 export const plafondReleve = (e: Extract<EtatCoucheJeu, { etat: "depassement" }>): number | null =>
   e.gestes.includes("relever-plafond") && e.disponibles !== null ? Math.min(e.disponibles, LIMITES_LECTURE_EMPRISE.objetsMax) : null;
 
-const accord = (n: number, un: string, plusieurs: string) => `${nombreFr(n)} ${n > 1 ? plusieurs : un}`;
+export const accord = (n: number, un: string, plusieurs: string) => `${nombreFr(n)} ${n > 1 ? plusieurs : un}`;
 /** Résumé du jeu : « 2 prêtes · 1 en dépassement · 1 non évaluée » ; les parties nulles sont omises. */
 export function texteResumeJeu(r: { pretes: number; depassement: number; nonEvaluees: number }): string {
   const parties = [
@@ -146,6 +149,32 @@ export function anneauBornage(centre: CentreContexte | null, coteM: number, cote
   return { emprise: b.emprise, anneau: [[o, s], [e, s], [e, n], [o, n], [o, s]] };
 }
 
+type Anneau = readonly (readonly [number, number])[];
+/** Contour d'une zone tracé sur la carte : ses anneaux (contours et trous), l'angle nord-ouest pour l'étiquette, sa mesure. */
+export type BornageDeZone =
+  | { readonly emprise: EmpriseContexte; readonly anneau: Anneau; readonly anneaux: readonly Anneau[]; readonly coin: readonly [number, number]; readonly mesure: MesureZone }
+  | { readonly motif: MotifBornage; readonly mesure: MesureZone | null };
+
+/** GEO-479 · bornage par une zone, jugé par la règle du modèle ; une géométrie absente ou non surfacique est « zone absente ». */
+export function tracerZone(contour: { readonly type: string; readonly coordinates: unknown } | null, coteMaxGabaritM: number | null): BornageDeZone {
+  const b = bornageZone(empriseDeZone(contour), coteMaxGabaritM);
+  if (!b.ok || !contour) return { motif: b.ok ? "zone-absente" : b.motif, mesure: b.mesure };
+  const anneaux = (contour.type === "Polygon" ? contour.coordinates : (contour.coordinates as unknown[][]).flat()) as readonly Anneau[];
+  const [anneau, ...autres] = anneaux;
+  return { emprise: b.emprise, anneau: anneau!, anneaux: autres, coin: [b.emprise[0], b.emprise[3]], mesure: b.mesure };
+}
+
+// Espace insécable entre le nombre et son unité : « 3 200 m » ne se coupe jamais en fin de ligne (visa du 25.12.2026).
+const metres = (n: number): string => `${nombreFr(n)}\u00a0m`;
+/** Rectangle qui entoure la zone, largeur sur hauteur, et la limite d'une lecture à cette latitude. */
+export function texteMesureZone(m: MesureZone): string {
+  const largeur = coteMaxAuCentre(m.centre.latitude);
+  const mesure = `Rectangle autour de la zone : ${metres(Math.ceil(m.largeurM))} sur ${metres(Math.ceil(m.hauteurM))}.`;
+  return largeur === null ? mesure : `${mesure} Limite : ${metres(largeur)} sur ${metres(Math.floor(LIMITES_LECTURE_EMPRISE.coteMaxDegres * METRES_PAR_DEGRE))}.`;
+}
+/** Résumé du bornage par une zone, le nom de la zone affiché à part (donnée, jamais traduite). */
+export const resumeZone = (m: MesureZone): string => `${metres(Math.ceil(m.largeurM))} sur ${metres(Math.ceil(m.hauteurM))}`;
+
 /** Étiquette du bornage sur la carte (maquette v2) : « Bornage · côté 1 000 m ». */
 // Espace insécable pleine sur la carte : l'espace fine n'y était pas visible (« côté 1000 m », visa du 22.12.2026).
 export const etiquetteBornage = (coteM: number): string => `Bornage · côté ${nombreFr(coteM).replace(/\u202f/g, "\u00a0")} m`;
@@ -172,9 +201,9 @@ export const brouillonModifie = (reference: unknown, courant: unknown): boolean 
 export const resumeBornage = (origine: OrigineCentre, coteM: number): string =>
   `Carré de ${nombreFr(coteM)} m centré sur ${origine === "site" ? "le site" : "la vue"}`;
 
-/** Couches retenues avec leur compte : clé de mise à jour (un compte périmé n'est jamais montré pour un autre bornage). */
-export const cleCompte = (c: Pick<CoucheJeu, "coucheId" | "versionId" | "filtre">, emprise: EmpriseContexte): string =>
-  JSON.stringify([c.coucheId, c.versionId, c.filtre, emprise]);
+/** `contour` : version du contour d'une zone (deux zones de même rectangle ont des comptes différents). Couches retenues avec leur compte : clé de mise à jour (un compte périmé n'est jamais montré pour un autre bornage). */
+export const cleCompte = (c: Pick<CoucheJeu, "coucheId" | "versionId" | "filtre">, emprise: EmpriseContexte, contour: string | null = null): string =>
+  JSON.stringify([c.coucheId, c.versionId, c.filtre, emprise, ...(contour ? [contour] : [])]);
 
 /**
  * Filtre saisi (une valeur par ligne : une valeur peut contenir une virgule) → filtre du jeu ; vide → aucun filtre ;

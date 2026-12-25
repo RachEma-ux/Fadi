@@ -19,6 +19,8 @@ import {
   calculerMatriceDisponibilite, lireCorrespondancesDisponibilite, lireDroits, type InterpretationTerritoire, type MatriceDisponibilite,
   type PorteeTerritoireDeclare, type PublicationPourMatrice, accord } from "@parcours/geodata-model";
 import type { Executeur, SourceConnexions } from "./archive-fichiers.js";
+import { attributionAvecMentions } from "./mentions-licence.js";
+import { SOURCE_PRIX_SERVIE } from "./prix-servie.js";
 
 export const CHEMIN_CORRESPONDANCES_DISPONIBILITE = "registre/disponibilite-correspondances.json";
 export const VERROU_DISPONIBILITE = "geodata_disponibilite";
@@ -141,16 +143,16 @@ export const SQL_PUBLICATIONS = `WITH terr AS (
                 WHERE t2.pays = $1 AND tv2.etat = 'publiee' AND tv2.espace_id IS NULL AND tv2.droits->>'consultation' = 'autorise')))
   ), pub AS (
     SELECT DISTINCT ON (s.cle) s.cle AS fiche, v.id AS version_id, c.id AS couche_id, c.titre, s.producteur, v.libelle, v.periode, v.licence,
-           v.attribution, v.droits, v.qualification, c.type_geometrie, c.emprise
+           v.attribution, v.droits, v.qualification, v.precision_donnees, c.type_geometrie, c.emprise
       FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id JOIN geodata_couches c ON c.version_id = v.id
      WHERE s.cle IN (SELECT f.fiche_cle FROM geodata_disponibilite_fiches f WHERE f.retire_le IS NULL)
        AND s.espace_id IS NULL AND v.espace_id IS NULL AND v.etat = 'publiee' AND v.droits->>'consultation' = 'autorise'
        AND ($4::boolean OR v.qualification = 'qualifiee')
-       AND NOT EXISTS (SELECT 1 FROM geodata_prix_sources psp WHERE psp.fiche_geodata = s.cle AND psp.statut NOT IN ('active', 'autorisee'))
+       AND NOT EXISTS (SELECT 1 FROM geodata_prix_sources psp WHERE psp.fiche_geodata = s.cle AND NOT ${SOURCE_PRIX_SERVIE("psp")})
      ORDER BY s.cle, v.publiee_le DESC NULLS LAST, c.id
   )
   SELECT pub.fiche, pub.version_id, pub.couche_id, pub.titre, pub.producteur, pub.libelle, pub.periode, pub.licence, pub.attribution, pub.droits,
-         pub.qualification, pub.type_geometrie = 'raster' AS raster,
+         pub.qualification, pub.precision_donnees, pub.type_geometrie = 'raster' AS raster,
          ST_AsGeoJSON(pub.emprise, 6) AS emprise,
          CASE WHEN pub.type_geometrie = 'raster' THEN NULL
               ELSE EXISTS (SELECT 1 FROM terr JOIN geodata_objets o ON o.couche_id = pub.couche_id AND ST_Intersects(o.geom, terr.geom)) END AS objets_dans_territoire,
@@ -170,7 +172,7 @@ export type LectureDisponibilite =
 
 interface LignePublication {
   fiche: string; version_id: string; couche_id: string; titre: string; producteur: string; libelle: string; periode: string | null; licence: string;
-  attribution: string; droits: unknown; qualification: string; raster: boolean; emprise: string | null;
+  attribution: string; droits: unknown; qualification: string; precision_donnees: string | null; raster: boolean; emprise: string | null;
   objets_dans_territoire: boolean | null; emprise_intersecte: boolean | null;
 }
 
@@ -203,7 +205,8 @@ export async function lireDisponibilite(ex: Executeur, demande: TerritoireDemand
   const pubs = corresp ? await lignes<LignePublication & Record<string, unknown>>(SQL_PUBLICATIONS, [demande.pays, demande.code, demande.code ? rang : null, provisoires]) : [];
   const publications: PublicationPourMatrice[] = pubs.map((p) => ({
     fiche: p.fiche, versionId: p.version_id, coucheId: p.couche_id, titre: p.titre, producteur: p.producteur, libelleVersion: p.libelle,
-    millesime: p.periode, licence: p.licence, attribution: p.attribution, droits: lireDroits(p.droits), qualification: p.qualification,
+    millesime: p.periode, licence: p.licence, attribution: attributionAvecMentions(p.attribution), droits: lireDroits(p.droits), qualification: p.qualification,
+    precision: p.precision_donnees,
     raster: p.raster === true, objetsDansTerritoire: p.objets_dans_territoire, empriseIntersecte: p.emprise_intersecte,
   }));
   const matrice = calculerMatriceDisponibilite({

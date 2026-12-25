@@ -21,9 +21,12 @@ export const STUDIO_ARCHIVE_SCHEMA = "fadi-studio-archive/1";
  * `studio-v1/2026-10-19.3` ajoute les tables du suivi des observations (E.2 : liens de domaines, tâches et leur journal,
  * décisions), la vue citée d'une observation (colonnes nullables), les feuilles composées et les dossiers de conception
  * (E.3-02 / E.3-03).
+ * `studio-v1/2026-12-25` ajoute le site repris par une étude (référence GeoData figée, `studio_etudes_sites`).
  */
-export const STUDIO_ARCHIVE_SCHEMA_VERSION = { document: "studio-document/1", tables: "studio-v1/2026-10-19.3" } as const;
+export const STUDIO_ARCHIVE_SCHEMA_VERSION = { document: "studio-document/1", tables: "studio-v1/2026-12-25" } as const;
 export interface StudioArchiveSchemaVersion { document: string; tables: string }
+/** Version antérieure au site repris par une étude. */
+export const STUDIO_ARCHIVE_SANS_SITES_TABLES_VERSION = "studio-v1/2026-10-19.3";
 /** Version des tables antérieure au suivi E.2 et aux feuilles / dossiers (après les ajustements du métré E.3-05). */
 export const STUDIO_ARCHIVE_LEGACY_TABLES_VERSION = "studio-v1/2026-10-19.2";
 /** Version antérieure aux ajustements du métré (E.3-05) et au suivi E.2. */
@@ -43,6 +46,7 @@ export const STUDIO_ARCHIVE_TABLES = [
   "studio_observation_task_events",
   "studio_observation_decisions",
   "studio_study_steps",
+  "studio_etudes_sites",
   "studio_requirement_sets",
   "studio_requirement_checks",
   "studio_quantity_adjustments",
@@ -62,11 +66,15 @@ export type StudioArchiveTables = Record<StudioArchiveTable, StudioArchiveRow[]>
 export const STUDIO_ARCHIVE_TABLES_E2: readonly StudioArchiveTable[] = ["studio_observation_links", "studio_observation_tasks", "studio_observation_task_events", "studio_observation_decisions"];
 /** Tables ajoutées par la production documentaire (E.3-02 / E.3-03), dans la même version que celles du suivi E.2. */
 export const STUDIO_ARCHIVE_TABLES_E3: readonly StudioArchiveTable[] = ["studio_sheets", "studio_dossiers"];
+/** Table du site repris par une étude (référence GeoData), absente des sections antérieures. */
+export const STUDIO_ARCHIVE_TABLES_SITES: readonly StudioArchiveTable[] = ["studio_etudes_sites"];
+const anterieure = (...ajoutees: readonly (readonly StudioArchiveTable[])[]) => STUDIO_ARCHIVE_TABLES.filter((t) => !ajoutees.some((l) => l.includes(t)));
 /** Tables couvertes par chaque version prise en charge (le manifeste et sa signature portent sur celles-ci seulement). */
 export const STUDIO_ARCHIVE_TABLES_BY_VERSION: Readonly<Record<string, readonly StudioArchiveTable[]>> = Object.freeze({
   [STUDIO_ARCHIVE_SCHEMA_VERSION.tables]: STUDIO_ARCHIVE_TABLES,
-  [STUDIO_ARCHIVE_LEGACY_TABLES_VERSION]: STUDIO_ARCHIVE_TABLES.filter((t) => !STUDIO_ARCHIVE_TABLES_E2.includes(t) && !STUDIO_ARCHIVE_TABLES_E3.includes(t)),
-  [STUDIO_ARCHIVE_PRE_QUANTITES_TABLES_VERSION]: STUDIO_ARCHIVE_TABLES.filter((t) => !STUDIO_ARCHIVE_TABLES_E2.includes(t) && !STUDIO_ARCHIVE_TABLES_E3.includes(t) && t !== "studio_quantity_adjustments"),
+  [STUDIO_ARCHIVE_SANS_SITES_TABLES_VERSION]: anterieure(STUDIO_ARCHIVE_TABLES_SITES),
+  [STUDIO_ARCHIVE_LEGACY_TABLES_VERSION]: anterieure(STUDIO_ARCHIVE_TABLES_SITES, STUDIO_ARCHIVE_TABLES_E2, STUDIO_ARCHIVE_TABLES_E3),
+  [STUDIO_ARCHIVE_PRE_QUANTITES_TABLES_VERSION]: anterieure(STUDIO_ARCHIVE_TABLES_SITES, STUDIO_ARCHIVE_TABLES_E2, STUDIO_ARCHIVE_TABLES_E3, ["studio_quantity_adjustments"]),
 });
 
 /** Clé de chaque table (comparaison ligne à ligne, tri déterministe). */
@@ -82,6 +90,7 @@ export const STUDIO_TABLE_KEYS: Readonly<Record<StudioArchiveTable, readonly str
   studio_observation_task_events: ["id"],
   studio_observation_decisions: ["id"],
   studio_study_steps: ["study_id", "step_number"],
+  studio_etudes_sites: ["study_id"],
   studio_requirement_sets: ["id"],
   studio_requirement_checks: ["id"],
   studio_quantity_adjustments: ["id"],
@@ -107,6 +116,7 @@ export const STUDIO_USER_COLUMNS: Readonly<Record<StudioArchiveTable, readonly s
   studio_observation_task_events: ["actor_id", "assignee_id"],
   studio_observation_decisions: ["actor_id"],
   studio_study_steps: ["created_by"],
+  studio_etudes_sites: ["reprise_par"],
   studio_requirement_sets: ["author_id"],
   studio_requirement_checks: ["author_id"],
   studio_quantity_adjustments: ["author_id"],
@@ -145,6 +155,8 @@ export const STUDIO_JSON_FIELDS_WITHOUT_ACCOUNTS: Readonly<Partial<Record<Studio
   // additive : une archive antérieure (sans elle) se restaure en NULL, version des tables inchangée.
   studio_revisions: ["document", "envelope", "response", "fusion"],
   studio_comments: ["object_ids"],
+  // Référence GeoData (versions, empreintes et périmètres lus) : aucun compte.
+  studio_etudes_sites: ["reference"],
   studio_requirement_checks: ["result"],
   // État de la cible d'un ajustement du métré (objet du document, quantités brutes) : aucun compte.
   studio_quantity_adjustments: ["target_state"],
@@ -418,6 +430,7 @@ export function checkStudioArchive(raw: unknown): { ok: true; section: StudioArc
     else if (!sameVariantRevision(observationVariant.get(r["observation_id"] as string), r["revision_id"])) errors.push(`décision ${String(r["id"])} : révision absente`);
   }
   for (const r of tables.studio_study_steps) if (!studies.has(r["study_id"] as string)) errors.push(`lien d'étape : étude ${String(r["study_id"])} absente`);
+  for (const r of tables.studio_etudes_sites) if (!studies.has(r["study_id"] as string)) errors.push(`site repris : étude ${String(r["study_id"])} absente`);
   // Lot E.1 : jeux d'exigences versionnés (append-only) et contrôles liés à une révision et à une version du jeu.
   const setVersions = new Set<string>();
   for (const r of tables.studio_requirement_sets) {

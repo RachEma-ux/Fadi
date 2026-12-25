@@ -54,18 +54,22 @@ try {
   };
   await page.route("**/geodata/api/zones", r => r.fulfill({ json: { zones: [zone] } }));
 
+  const version = { versionId: "mnt-v1", empreinte: "a".repeat(64) };
+  await page.route("**/geodata/api/terrain/jeux?**", r => r.fulfill({ json: { jeux: [{ ...version, pas: { metres: 10 } }] } }));
   let refuserProfil = false;
   await page.route("**/geodata/api/terrain/profil", r => {
     assert.equal(r.request().method(), "POST");
-    assert.deepEqual(r.request().postDataJSON(), { ligne: [[2, 45], [2.001, 45]], pas: 10, produit: "MNT" });
+    assert.deepEqual(r.request().postDataJSON(), { ligne: [[2, 45], [2.001, 45]], pas: 10, produit: "MNT", ...version });
     if (refuserProfil) return r.fulfill({ status: 403, json: { error: "usage_refuse" } });
-    return r.fulfill({ json: {
-      points: [
+    const points = [
         { chainage: 0, lon: 2, lat: 45, altitude: 0, source: "mnt-v1", interpolee: false },
         { chainage: 10, lon: 2.0003, lat: 45, altitude: 1, source: "mnt-v1", interpolee: true },
         { chainage: 20, lon: 2.0006, lat: 45, altitude: null, source: null, interpolee: false },
         { chainage: 30, lon: 2.001, lat: 45, altitude: 3, source: "mnt-v1", interpolee: false },
-      ],
+      ];
+    return r.fulfill({ json: {
+      points, recu: { ...version, droits: { consultation: "autorise", calcul: "autorise" },
+        echantillons: points.filter(p => p.altitude !== null) },
       sources: [{ versionId: "mnt-v1", titre: "MNT synthétique", produit: "MNT", attribution: "Source de recette", pas: { metres: 10 },
         referenceVerticale: { statut: "declaree", code: "D1", libelle: "Datum de recette", origine: "documentation", source: "Recette" } }],
       transitions: [{ chainage: 20, de: "mnt-v1", vers: null }, { chainage: 30, de: null, vers: "mnt-v1" }],

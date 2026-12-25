@@ -81,7 +81,11 @@ export interface OptionsTravailleur {
    * plus long que le bail n'est pas repris par une autre instance. Absente : le bail n'est pas renouvelé (tests).
    */
   readonly renouvellement?: Pick<Pool, "query">;
+  /** Exécution prise, puis `null` quand elle est finie : le lanceur sait quel bail rendre s'il reçoit un arrêt. */
+  readonly surPrise?: (prise: PriseEnCours | null) => void;
 }
+
+export interface PriseEnCours { readonly id: string; readonly jeton: string }
 
 /** « supplantee » : le bail a été repris par une autre instance ; cette instance ne modifie ni l'exécution ni le plan. */
 export type IssueExecution = "aucune" | "terminee" | "echouee" | "annulee" | "supplantee";
@@ -92,6 +96,14 @@ export const SQL_PRENDRE_EXECUTION = `SELECT e.id, e.plan_id, e.tentative, e.lan
   FROM geodata_acquisitions_executions e
   WHERE e.etat = 'en-attente' OR (e.etat = 'en-cours' AND e.bail_expire_le < now())
   ORDER BY e.cree_le, e.id LIMIT 1 FOR UPDATE SKIP LOCKED`;
+
+/**
+ * Arrêt demandé (`docker stop`, nouveau déploiement) : le bail est rendu, une autre instance reprend l'exécution à son
+ * premier tour au lieu d'attendre l'expiration. Seule l'instance qui le détient peut le rendre.
+ */
+export async function rendreBail(c: Pick<Pool, "query">, prise: PriseEnCours): Promise<void> {
+  await c.query("UPDATE geodata_acquisitions_executions SET bail_expire_le = now() WHERE id = $1 AND etat = 'en-cours' AND bail_jeton = $2", [prise.id, prise.jeton]);
+}
 
 async function enTransaction<T>(c: PoolClient, f: () => Promise<T>): Promise<T> {
   await c.query("BEGIN");
@@ -141,6 +153,7 @@ export async function traiterUneExecution(c: PoolClient, o: OptionsTravailleur):
     return e;
   });
   if (!prise) return "aucune";
+  o.surPrise?.({ id: prise.id, jeton });
   // Bail renouvelé tant que cette instance travaille, sur une connexion distincte (hors des transactions de l'adaptateur).
   const renouveler = o.renouvellement;
   const minuterie = renouveler ? setInterval(() => {
@@ -153,6 +166,7 @@ export async function traiterUneExecution(c: PoolClient, o: OptionsTravailleur):
     return await traiterPrise(c, o, prise, jeton);
   } finally {
     if (minuterie) clearInterval(minuterie);
+    o.surPrise?.(null);
   }
 }
 

@@ -33,7 +33,7 @@ import { motifsModesNatifs, presentationNative } from "./source/messages";
 import type { EtatModeNatif } from "./source/modes-natifs";
 import { modesPresentationSource } from "./source/modes-presentation";
 import { cleCoucheRetenue, couchesRetenuesPourPresentation, type ReferenceCoucheRetenue } from "./source/presentation-retenues";
-import { couchesRetenuesRenduesCarte } from "./source/ModeCarte";
+import { couchesEnContoursSeuls, couchesRetenuesRenduesCarte } from "./source/ModeCarte";
 import { couchesRetenuesLisibles, croiserDroitsRetenues, ligneRetenue, MOTIFS_RETENUE, sourcesRetenues, versionsRetenues } from "./source/retenues-source";
 import { useRetenuesSource } from "./source/use-retenues-source";
 import "./source/source-panel.css";
@@ -154,6 +154,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   // Bloc 4 : un seul mode actif, et seulement s'il reste disponible pour les retenues relues.
   // Sélection mixte : les retenues que la carte ne rendra pas sont signalées, jamais omises en silence.
   const omisesCarte = refsCouches.length - couchesRetenuesRenduesCarte(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
+  const enContours = couchesEnContoursSeuls(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
   const modesExistants = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives, {
     etatSelection: selection.relectureEnCours ? "chargement" : selection.lecture.etat,
     revisionSelection,
@@ -532,7 +533,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
       </div>}
       {etat === "pret" && registre && <>
         {!source && attenteAxes && <p role="status">Chargement de la sélection…</p>}
-        {!source && !attenteAxes && <p role="status" data-gd-source-compte><strong>{sourcesRegistre.length} / {registre.total}</strong> <span>Références</span></p>}
+        {!source && !attenteAxes && <p role="status" data-gd-source-compte><strong>{sourcesRegistre.length} / {registre.total}</strong> <span>{registre.total === 1 ? "Référence" : "Références"}</span></p>}
         {!source && !attenteAxes && !sourcesRegistre.length && <p>{filtresActifs ? "Aucune source ne correspond aux filtres." : "Aucune source dans le registre."}</p>}
         {(source ? referenceCible?.source ? [referenceCible.source] : [] : attenteAxes ? [] : sourcesRegistre).map((s) => {
           const diag = diagnostics[cleDiagnostic(s.id)];
@@ -646,6 +647,9 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
         {modeActif === "carte" && <p role="status" data-gd-source-presentation-carte>{omisesCarte === 0
           ? "Les données retenues sont affichées sur la carte de Source."
           : `Les données retenues affichables sont sur la carte de Source. ${accord(omisesCarte, "donnée retenue non affichée", "données retenues non affichées")} : couche masquée, autre version sur la carte ou rendu en carte impossible.`}</p>}
+        {modeActif === "carte" && enContours > 0 && <p role="status" data-gd-source-contours-seuls={enContours}>{enContours === 1
+          ? "1 donnée retenue est affichée en contours seuls : son remplissage est à 0 %."
+          : `${enContours} données retenues sont affichées en contours seuls : leur remplissage est à 0 %.`}</p>}
         {modeActif === "tableau" && <ModeTableau retenues={refsCouches} couchesRelues={couchesRetenuesRelues}
           couplesRetires={couplesRetires} onIndisponible={signalerRetraitCouche}
           selection={choixCourants?.tableau ?? null} onSelection={(cle) => choisirDansMode("tableau", cle)} />}

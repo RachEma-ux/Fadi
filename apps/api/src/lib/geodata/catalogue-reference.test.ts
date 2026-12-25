@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { composerCatalogue, type PreuveCatalogue } from "@parcours/geodata-model";
-import { ArchiveCatalogueInvalide, archiverCatalogue, decoderCatalogue, lireArchiveCatalogue } from "./catalogue-reference.js";
+import { composerCatalogue, FORME_ANALYSE, nonEvalue, rubrique, type PreuveCatalogue, type ResultatAnalyse } from "@parcours/geodata-model";
+import { ArchiveCatalogueInvalide, archiverCatalogue, bilanCatalogueLivre, decoderCatalogue, lireArchiveCatalogue } from "./catalogue-reference.js";
 import type { Executeur } from "./acces.js";
 
 const contenu = readFileSync(new URL("../../../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url));
@@ -29,6 +29,13 @@ describe("GDE-L09", () => {
     await expect(lireArchiveCatalogue(db)).rejects.toThrow(ArchiveCatalogueInvalide);
     await expect(lireArchiveCatalogue(db)).rejects.toThrow(ArchiveCatalogueInvalide);
   });
+  it("charge l'édition livrée une seule fois ; une édition retirée ferme l'écran sans arrêter la migration", async () => {
+    const requetes: unknown[][] = [];
+    const db = (rows: unknown[]) => ({ query: async (_: string, args: unknown[]) => { requetes.push(args); return { rows }; } }) as unknown as Executeur;
+    expect(await bilanCatalogueLivre(db([{ contenu }]))).toBe(`Catalogue thématique GeoData : 36 familles, édition ${archive.empreinte.slice(0, 12)}.`);
+    expect(requetes[0]?.slice(2)).toEqual([archive.empreinte, contenu]);
+    expect(await bilanCatalogueLivre(db([]))).toContain("écran fermé");
+  });
   it("une preuve qualifiée n'active que sa famille", () => {
     const actifs = composerCatalogue(archive,preuve,"Absence").familles.filter(f => f.disponible);
     expect(actifs).toHaveLength(1);
@@ -41,5 +48,22 @@ describe("GDE-L09", () => {
       {...preuve,sources:preuve.sources.map(s => ({...s,attribution:""}))}]) {
       expect(composerCatalogue(archive,p,"Absence").familles.some(f => f.disponible)).toBe(false);
     }
+  });
+  it("branche une analyse prouvée sur sa seule famille et donne le motif des autres", () => {
+    const source = { nom:"Relief", edition:null, publieeLe:"2026-12-01T00:00:00.000Z", version:"v", empreinte:"a".repeat(64), periode:null, licence:"test", attribution:"test" };
+    const analyse = (rubriques: ResultatAnalyse["rubriques"], nom: ResultatAnalyse["analyse"] = "topographie"): ResultatAnalyse =>
+      ({ forme:FORME_ANALYSE, analyse:nom, mention:null, methode:{ id:"m", version:"1" }, portee:{ genre:"zone", id:"z", revision:1 }, rubriques });
+    const lire = (a: ResultatAnalyse) => composerCatalogue(archive,preuve,"Absence",[a]).familles;
+    const pleine = analyse([rubrique("altitude-minimale",0,"m",[source],"absente"), nonEvalue("altitude-maximale","absente")]);
+    expect(lire(pleine).filter(f => f.disponible).map(f => f.famille)).toEqual(["topographie","superposition"]);
+    expect(lire(pleine).find(f => f.famille === "topographie")).toMatchObject({ disponible:true, analyse:pleine });
+    for (const [a, motif] of [
+      [analyse([nonEvalue("x","Aucun relief.")]), "Aucun relief."],
+      [analyse([rubrique("x",1,"m",[source],"absente"), rubrique("y",1,"m",[],"absente")]), "Preuve incomplète."],
+      [{ ...pleine, methode:null }, "Preuve incomplète."],
+      [analyse([]), "Preuve incomplète."],
+    ] as const) expect(lire(a).find(f => f.famille === "topographie")).toMatchObject({ disponible:false, motif });
+    // L'état de la table archivée prime : une famille non raccordée reste fermée.
+    expect(lire(analyse(pleine.rubriques,"densité")).find(f => f.famille === "densité")?.disponible).toBe(false);
   });
 });

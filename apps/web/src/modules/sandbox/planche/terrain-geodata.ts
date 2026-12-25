@@ -12,7 +12,7 @@ export const ADRESSE_TERRAIN_GEODATA = "/geodata/api/terrain";
  * Erreur d'un appel : `code` lisible par l'interface (réseau, compte, fermé, trop grand, demande, conflit, serveur). Un
  * 409 garde son corps (`corps`) : motif et état recompté par GeoData (jeu de contexte, T12-6).
  */
-export type CodeErreurTerrain = "reseau" | "compte" | "ferme" | "trop-grand" | "demande" | "conflit" | "serveur";
+export type CodeErreurTerrain = "reseau" | "compte" | "ferme" | "trop-grand" | "demande" | "conflit" | "serveur" | "droits";
 export class ErreurTerrainGeoData extends Error {
   constructor(readonly code: CodeErreurTerrain, readonly corps: unknown = null) {
     super(`Terrain GeoData : ${code}`);
@@ -27,6 +27,8 @@ export async function appel(adresse: string, init?: RequestInit): Promise<unknow
     throw new ErreurTerrainGeoData("reseau");
   }
   if (r.status === 401) throw new ErreurTerrainGeoData("compte");
+  // Usage refusé par GeoData pour la version (export, téléchargement…) : refus de droits, pas une panne.
+  if (r.status === 403) throw new ErreurTerrainGeoData("droits");
   if (r.status === 404 || r.status === 503) throw new ErreurTerrainGeoData("ferme");
   if (r.status === 413) throw new ErreurTerrainGeoData("trop-grand");
   if (r.status === 400) throw new ErreurTerrainGeoData("demande");
@@ -51,27 +53,62 @@ export function lireProfilTerrain(v: unknown): { readonly points: readonly Point
   return { points, sources };
 }
 
-/** Un profil de GeoData entre deux points WGS 84, au pas demandé. */
-export async function lireProfil(ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrainSite): Promise<ReturnType<typeof lireProfilTerrain>> {
-  return lireProfilTerrain(await appel(`${ADRESSE_TERRAIN_GEODATA}/profil`, { method: "POST", body: JSON.stringify({ ligne, pas, produit }) }));
+interface VersionProfilTerrain { versionId: string; empreinte: string }
+interface ControleProfil {
+  versionDuProfil(jeu: { versionId: string; empreinte?: string | null }): VersionProfilTerrain;
+  verifierRecuProfil(reponse: unknown, version: VersionProfilTerrain, produit: string): void;
 }
 
-/** Tous les rangs d'une grille, quatre requêtes à la fois ; `progression` reçoit le nombre de rangs lus. */
-export async function lireRangs(lignes: readonly (readonly (readonly [number, number])[])[], pas: number, produit: ProduitTerrainSite, progression?: (n: number) => void): Promise<{ readonly rangs: (readonly PointTerrainLu[])[]; readonly sources: readonly SourceTerrainLue[] }> {
+export function relireTerrainK1(demande: unknown, signal: AbortSignal) {
+  return appel(`${ADRESSE_TERRAIN_GEODATA}/k1`, { method: "POST", signal, cache: "no-store", body: JSON.stringify(demande) });
+}
+
+/** G21-b : contours d'une couche du contexte K1, à l'emprise du site, relus avec leurs six usages. */
+export function relireContoursK1(demande: unknown, signal: AbortSignal) {
+  return appel(`${ADRESSE_TERRAIN_GEODATA}/k1/contours`, { method: "POST", signal, cache: "no-store", body: JSON.stringify(demande) });
+}
+
+/** Un profil de GeoData entre deux points WGS 84, au pas demandé. */
+export async function lireProfil(controleProfil: ControleProfil, ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrainSite, version: VersionProfilTerrain | null, signal: AbortSignal): Promise<ReturnType<typeof lireProfilTerrain>> {
+  const lecture = await appel(`${ADRESSE_TERRAIN_GEODATA}/profil`, { method: "POST", signal, cache: "no-store", body: JSON.stringify({ ligne, pas, produit, ...version }) });
+  if (version) controleProfil.verifierRecuProfil(lecture, version, produit);
+  return lireProfilTerrain(lecture);
+}
+
+/**
+ * Tous les rangs d'une grille, quatre requêtes à la fois ; `progression` reçoit le nombre de rangs lus. Une version locale
+ * empreinte est imposée à chaque rang et son reçu vérifié ; sans elle (fond mondial lu à la demande), la lecture reste celle
+ * de GeoData, avec ses sources, sans reçu.
+ */
+export async function lireRangs(controleProfil: ControleProfil, lignes: readonly (readonly (readonly [number, number])[])[], pas: number, produit: ProduitTerrainSite, progression?: (n: number) => void, versionAffichee?: string): Promise<{ readonly rangs: (readonly PointTerrainLu[])[]; readonly sources: readonly SourceTerrainLue[] }> {
+  const coins = lignes.flat();
+  const x = coins.map(p => p[0]), y = coins.map(p => p[1]);
+  const zone = new URLSearchParams({ produit, ouest: String(Math.min(...x)), est: String(Math.max(...x)),
+    sud: String(Math.min(...y)), nord: String(Math.max(...y)) });
+  const { jeux } = await appel(`${ADRESSE_TERRAIN_GEODATA}/jeux?${zone}`, { cache: "no-store" }) as {
+    jeux: { versionId: string; empreinte?: string | null; pas: { metres: number } }[] };
+  const jeu = jeux.filter(j => j.empreinte && (!versionAffichee || j.versionId === versionAffichee)).sort((a,b) => a.pas.metres-b.pas.metres || a.versionId.localeCompare(b.versionId))[0];
+  const version = jeu ? controleProfil.versionDuProfil(jeu) : null;
   const rangs: (readonly PointTerrainLu[])[] = new Array(lignes.length);
   const sources = new Map<string, SourceTerrainLue>();
+  const controle = new AbortController();
   let suivant = 0;
   let lus = 0;
   const ouvrier = async () => {
-    while (suivant < lignes.length) {
+    while (!controle.signal.aborted && suivant < lignes.length) {
       const i = suivant++;
-      const p = await lireProfil(lignes[i]!, pas, produit);
+      const p = await lireProfil(controleProfil, lignes[i]!, pas, produit, version, controle.signal);
       rangs[i] = p.points;
       for (const s of p.sources) sources.set(s.versionId, s);
       progression?.(++lus);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, lignes.length) }, ouvrier));
+  try {
+    await Promise.all(Array.from({ length: Math.min(4, lignes.length) }, ouvrier));
+  } catch (erreur) {
+    controle.abort();
+    throw erreur;
+  }
   return { rangs, sources: [...sources.values()] };
 }
 

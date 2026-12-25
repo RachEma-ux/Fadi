@@ -2,7 +2,8 @@
  * Client minimal de GeoData : le SEUL fichier du module qui appelle le serveur, et seulement sous `/geodata/api` (test
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
-import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
+import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
+import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
@@ -110,7 +111,9 @@ export type ProximiteCouche =
     version?: VersionRecue; couverture?: { etat: "non-evaluee"; declaree: string | null };
   };
 /** `version` (P8, additif) : version publiée de la couche dont la valeur est lue. */
-export interface ValeurRasterRecue { lon: number; lat: number; valeur: number | null; classe: string | null; unite: string | null; grandeur: string; version?: VersionRecue }
+export interface ValeurRasterRecue { lon: number; lat: number; valeur: number | null;
+  /** Motif d'une valeur absente (champ additif) : hors de l'emprise de la grille, ou cellule sans donnée. */
+  motif?: "hors-emprise" | "sans-donnee" | null; classe: string | null; unite: string | null; grandeur: string; version?: VersionRecue }
 export interface ValeurRecue { valeur: number | null; motifAbsence: MotifAbsence | null }
 export interface LigneTable { code: string; nom: string | null; niveau: string | null; geometrieReparee: boolean; proprietes: Record<string, unknown>; valeurs: Record<string, ValeurRecue> }
 export interface FicheRecue {
@@ -180,7 +183,7 @@ export interface CollectionDetail { id: string; nom: string; description: string
 export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; provenanceDetail?: string | null; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; aireM2: number | null; avertissement: string; creeLe: string }
 export interface AnalyseRecue {
   id: string; zoneId: string; zoneRevision: number; coucheId: string; versionId: string; methode: string; versionMethode: string; creeLe: string; aRecalculer: boolean; motifsRecalcul: string[];
-  resultat: { aireZoneM2: number; unitesIntersectees: number; aireHorsCouvertureM2: number; methode: string; limites: string; couche: { id: string; titre: string }; version: { id: string; libelle: string; attribution: string };
+  resultat: { aireZoneM2: number; unitesIntersectees: number; /** `null` : non évaluée, voir `motifCouverture`. */ aireHorsCouvertureM2: number | null; motifCouverture?: "delai"; /** Absente d'une analyse faite avant la méthode 2. */ aireSuperposeeM2?: number | null; methode: string; limites: string; couche: { id: string; titre: string }; version: { id: string; libelle: string; attribution: string };
     unites: { code: string; nom: string | null; aireIntersectionM2: number; aireUniteM2: number; partDeLaZone: number | null; partDeLUnite: number | null }[] };
 }
 export interface ImportRecu { id: string; requestId: string; etat: "valide" | "rejete" | "confirme" | "annule" | "expire"; nomFichier: string; taille: number; rapport: RapportImport; versionId: string | null; coucheId?: string | null; expireLe: string }
@@ -217,6 +220,7 @@ export interface ConceptsRecus { langue: "fr" | "ar"; source: string | null; con
 // ——— Terrain haute résolution (plan v1.0, lot TER-05) ———
 /** Métadonnées obligatoires de tout résultat du terrain (source, version, pas, référence verticale, qualité, étiquette). */
 export interface SourceTerrainRecue {
+  empreinte?: string | null;
   versionId: string; cle: string; titre: string; produit: ProduitTerrain; niveau: NiveauTerrain; etiquette: string | null;
   pas: { metres: number; declare: { valeur: number; unite: string } }; referenceVerticale: ReferenceVerticale; unite: "m";
   qualite: { etat: EtatQualite; rmsez: number | null; p95: number | null; n: number };
@@ -226,6 +230,9 @@ export interface SourceTerrainRecue {
   doi?: string | null;
   acces?: "local" | "a-la-demande";
 }
+/** Comparaison d'un MNT et d'un MNS (GEO-245) : jamais une hauteur sans les deux altitudes et la même référence verticale. */
+export type HauteurRecue = { lon: number; lat: number } & ({ comparable: false } | { comparable: true; mnt: number | null; mns: number | null; hauteur: number | null });
+export type BilanHauteursRecu = { comparable: false } | { comparable: true; pas: number; motif?: "zone-trop-grande"; bilan: { cellules: number; comparees: number; sousLeSol: number; max: number | null } | null };
 export interface JeuTerrainRecu extends SourceTerrainRecue {
   couverture: { type: string; coordinates: unknown } | null;
   droits: DroitsVersion;
@@ -236,10 +243,11 @@ export interface JeuTerrainRecu extends SourceTerrainRecue {
   fondMondial?: { zoomMinimal: number; zoomMinimalCourbes: number; couverture: "declaree" } | null;
 }
 export type AltitudeRecue =
-  | { disponible: true; lon: number; lat: number; altitude: number; echantillonnage: string; source: SourceTerrainRecue }
-  | { disponible: false; lon: number; lat: number; altitude: null; motif: string; etat?: "hors-couverture" | "indisponible" | "chargement" };
+  | { disponible: true; lon: number; lat: number; altitude: number; echantillonnage: string; /** Versant au point : azimut nul = pente nulle ; absent = non évalué. */ orientation?: { azimut: number | null; pente: number } | null; source: SourceTerrainRecue }
+  | { disponible: false; lon: number; lat: number; altitude: null; motif: string; etat?: "hors-couverture" | "indisponible" | "chargement"; absence?: AbsenceRelief };
 export interface ProfilRecu {
-  points: { chainage: number; lon: number; lat: number; altitude: number | null; source: string | null; interpolee: boolean }[];
+  recu?: RecuProfilTerrain;
+  points: { chainage: number; lon: number; lat: number; altitude: number | null; source: string | null; interpolee: boolean; /** Cause d'une altitude nulle (O50). */ absence?: AbsenceRelief }[];
   transitions: { chainage: number; de: string | null; vers: string | null }[];
   lacunes: { debut: number; fin: number }[];
   sources: SourceTerrainRecue[];
@@ -295,9 +303,9 @@ export interface DiagnosticSourceRecu {
 }
 /** Plan d'acquisition (SU-5) : décidé par le serveur ; motifs en code (libellés calculés par le modèle). */
 export interface PlanAcquisitionRecu {
-  id: string; source: string; cible: { type: string; fiche: string }; versionVisee: string | null; activation: string | null;
+  id: string; source: string; /** Nom écrit dans la fiche ; null : non évalué. */ titre?: string | null; cible: { type: string; fiche: string }; versionVisee: string | null; activation: string | null;
   modalite: string; aLaDemande: boolean; portee: string; usage: string; budget: { octets: number; requetes: number }; dureeCacheSecondes: number | null;
-  etat: string; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
+  etat: string; /** Raison de l'échec, d'une liste fermée ; null hors échec, absente d'un serveur antérieur. */ raisonEchec?: string | null; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
 }
 export interface DemandePlanEnvoyee {
   pays?: string;
@@ -495,7 +503,7 @@ export const api = {
   /** Proximité des équipements (D-GD-49) : objets des couches demandées à moins de `rayon` m de l'objet. */
   proximite: (coucheId: string, code: string, rayon: number, couches: readonly string[]) =>
     appeler<{ rayon: number; couches: ProximiteCouche[] }>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}/proximite?rayon=${rayon}&couches=${couches.map(encodeURIComponent).join(",")}`),
-  fiche: (coucheId: string, code: string) => appeler<FicheRecue>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}`),
+  fiche: (coucheId: string, code: string) => appeler<FicheRecue>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}`, { cache: "no-store" }),
   /** Proximité d'un point libre (P12, analyse de site) : la coordonnée n'est jamais journalisée par le serveur. */
   proximitePoint: (lon: number, lat: number, rayon: number, couches: readonly string[]) =>
     appeler<{ rayon: number; couches: ProximiteCouche[] }>(`/proximite?${new URLSearchParams({ lon: lon.toFixed(6), lat: lat.toFixed(6), rayon: String(rayon), couches: couches.join(",") })}`),
@@ -535,7 +543,11 @@ export const api = {
   activerSite: (id: string) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}/activer`, "POST", {}),
   desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
-  zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
+  verdictPublication: (id: string) => appeler<{ etat: string; blocages: { code: string; message: string }[]; etendue: import("./publication-couche-ops").Etendue | null }>(`/admin/versions/${encodeURIComponent(id)}/verdict`),
+  publierVersion: (id: string, empreinte: string, motif: string, empriseCouverte: { geometrie: unknown; base: string } | null) =>
+    envoyer<{ id: string; etat: string }>(`/admin/versions/${encodeURIComponent(id)}/publier`, "POST", { empreinte, motif, ...(empriseCouverte ? { empriseCouverte } : {}) }),
+  /** `tronque` : des zones plus anciennes existent au-delà de `limite` et ne sont pas rendues. */
+  zones: () => appeler<{ zones: ZoneRecue[]; limite?: number; tronque?: boolean }>("/zones"),
   /** GDE-L04b : objets des calques visibles, découpés à la fenêtre du plan, pour le repli SVG sans WebGL. */
   /** Le filtre de chaque calque est appliqué par le serveur avant sa borne d'objets (comme l'export). */
   fondDiagramme: (zoneId: string, revision: number, couches: readonly { coucheId: string; versionId: string; filtre: FiltreCouche | null }[]) => {
@@ -564,9 +576,24 @@ export const api = {
   // Terrain haute résolution (TER-05) : catalogue par emprise, altitude au point, profil, statistiques (portée de légende).
   terrainJeux: (produit: ProduitTerrain, emprise: readonly [number, number, number, number] | null) =>
     appeler<{ jeux: JeuTerrainRecu[] }>(`/terrain/jeux?${new URLSearchParams({ produit, ...(emprise ? { ouest: emprise[0].toFixed(6), sud: emprise[1].toFixed(6), est: emprise[2].toFixed(6), nord: emprise[3].toFixed(6) } : {}) })}`),
+  /** B3 : la position part dans le corps, jamais dans l'adresse (journaux d'accès). */
+  contextePoint: (lon: number, lat: number) => envoyer<ContextePoint>("/contexte-point", "POST", { lon: Number(lon.toFixed(6)), lat: Number(lat.toFixed(6)) }),
   terrainPoint: (lon: number, lat: number, produit: ProduitTerrain) => appeler<AltitudeRecue>(`/terrain/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7), produit })}`),
-  terrainProfil: (ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain) => envoyer<ProfilRecu>("/terrain/profil", "POST", { ligne, pas, produit }),
+  terrainVisibilite: (reference: { lon: number; lat: number; versionId: string }, signal: AbortSignal) =>
+    appeler<ReponseVisibilite>("/terrain/visibilite", { method: "POST", signal, body: JSON.stringify(reference) }),
+  terrainProfil: async (ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain, jeu: JeuTerrainRecu | null, signal: AbortSignal) => {
+    // La consultation exploratoire distante ou multi-source reste distincte du reçu local.
+    const version = jeu && (jeu.empreinte || jeu.acces === "local") ? versionDuProfil(jeu) : null;
+    const lecture = await appeler<ProfilRecu>("/terrain/profil", { method: "POST", signal, cache: "no-store",
+      body: JSON.stringify({ ligne, pas, produit, ...version }) });
+    if (version) verifierRecuProfil(lecture, version, produit);
+    return lecture;
+  },
+  documentK1: (parametres: unknown) => envoyer<{ contrat: unknown }>("/terrain/k1", "POST", parametres),
   /** Plage d'altitude de la vue (légende adaptée à la vue, couleur seulement, lue sur un aperçu). */
+  terrainHauteur: (mnt: string, mns: string, lon: number, lat: number) => appeler<HauteurRecue>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7) })}`),
+  terrainHauteurs: (mnt: string, mns: string, e: readonly [number, number, number, number], signal?: AbortSignal) =>
+    appeler<BilanHauteursRecu>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}?${new URLSearchParams({ ouest: e[0].toFixed(7), sud: e[1].toFixed(7), est: e[2].toFixed(7), nord: e[3].toFixed(7) })}`, signal ? { signal } : {}),
   terrainPlage: (versionId: string, e: readonly [number, number, number, number]) =>
     appeler<{ plage: [number, number] | null; portee: "vue" }>(`/terrain/plage?${new URLSearchParams({ versionId, ouest: e[0].toFixed(6), sud: e[1].toFixed(6), est: e[2].toFixed(6), nord: e[3].toFixed(6) })}`),
   terrainStatistiques: (zone: { type: "Polygon"; coordinates: [number, number][][] }, produit: ProduitTerrain, versionId: string) =>
@@ -588,9 +615,12 @@ export const adresseGlyphes = () => `${window.location.origin}/geodata/glyphes/{
 /** Adresse des tuiles d'image d'une couche raster (D-GD-13). */
 export const adresseRaster = (coucheId: string) => `${window.location.origin}${RACINE_API}/raster/${encodeURIComponent(coucheId)}/{z}/{x}/{y}.png`;
 
-/** Tuiles d'image du terrain (altitude, pente, ombrage) ; `plage` = légende adaptative (portée explicite), sinon verrouillée. */
-export const adresseTuilesTerrain = (versionId: string, style: "altitude" | "pente" | "ombrage", plage: readonly [number, number] | null = null) =>
-  `${window.location.origin}${RACINE_API}/terrain/tuiles/${encodeURIComponent(versionId)}/${style}/{z}/{x}/{y}${plage ? `?min=${plage[0].toFixed(2)}&max=${plage[1].toFixed(2)}` : ""}`;
+/** Tuiles d'image du terrain ; `plage` = légende adaptative (portée explicite), sinon verrouillée ; `penteMin` = seuil choisi pour l'orientation. */
+export const adresseTuilesTerrain = (versionId: string, style: "altitude" | "pente" | "orientation" | "ombrage", plage: readonly [number, number] | null = null, penteMin: number | null = null) =>
+  `${window.location.origin}${RACINE_API}/terrain/tuiles/${encodeURIComponent(versionId)}/${style}/{z}/{x}/{y}${plage ? `?min=${plage[0].toFixed(2)}&max=${plage[1].toFixed(2)}` : style === "orientation" && penteMin !== null ? `?pente-min=${penteMin}` : ""}`;
+
+/** Tuiles de la hauteur au-dessus du sol (GEO-245). */
+export const adresseTuilesHauteur = (mnt: string, mns: string) => `${window.location.origin}${RACINE_API}/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}/tuiles/{z}/{x}/{y}`;
 
 /** Courbes de niveau en tuiles vectorielles (couche « courbes ») à l'équidistance demandée (jamais sous le seuil, TER-D17). */
 export const adresseCourbes = (versionId: string, equidistance: number) => `${window.location.origin}${RACINE_API}/terrain/courbes/${encodeURIComponent(versionId)}/{z}/{x}/{y}?equidistance=${equidistance}`;
@@ -759,7 +789,12 @@ export type JeuContexteRecu = Omit<import("@parcours/geodata-model").JeuContexte
   motifCentre: string | null;
   /** T12-7 : nom gardé à l'enregistrement, pour les seules couches vraiment retirées du catalogue (champ de lecture). */
   couchesRetirees?: { coucheId: string; titreEnregistre: string }[];
+  /** GEO-479 : contour copié de la zone qui borne le jeu, son nom et son état (champ de lecture) ; `null` pour un carré. */
+  zone?: ZoneJeuRecue | null;
 };
+export interface ZoneJeuRecue { readonly nom: string | null; readonly etat: "a-jour" | "changee" | "absente"; readonly contour: { readonly type: string; readonly coordinates: unknown } }
+/** Zone d'un compte : une zone active, ou le contour gardé par un jeu enregistré ; seul l'identifiant part. */
+export type ZoneCompte = { readonly zone: string } | { readonly jeu: string } | null;
 export interface ResumeJeuContexteRecu { id: string; nom: string; gabaritId: string | null; origineCentre: string; coteM: number; revision: number; modifieLe: string; couches: number }
 /** Attribution et liens de la fiche de source OSM rendus avec un nombre tiré d'OSM (null sans fiche valide). */
 export interface AttributionFicheRecue { readonly attribution: string; readonly liens: { copyright: string; correction: string } }
@@ -788,8 +823,8 @@ export const apiContexte = {
   },
   /** Compte des objets d'une couche dans l'emprise, arrêté à la limite plus un ; jamais d'objet rendu. */
   compte: (coucheId: string, versionId: string, emprise: readonly [number, number, number, number],
-    filtre: { propriete: string; valeurs: readonly string[] } | null, signal?: AbortSignal) => {
-    const q = new URLSearchParams({ version: versionId, bbox: emprise.map((v) => v.toFixed(7)).join(",") });
+    filtre: { propriete: string; valeurs: readonly string[] } | null, signal?: AbortSignal, zone: ZoneCompte = null) => {
+    const q = new URLSearchParams({ version: versionId, bbox: emprise.map((v) => v.toFixed(7)).join(","), ...(zone ?? {}) });
     // Une valeur par paramètre `valeurs` répété : une valeur réelle peut contenir une virgule.
     if (filtre) { q.set("propriete", filtre.propriete); for (const v of filtre.valeurs) q.append("valeurs", v); }
     return appeler<import("@parcours/geodata-model").CompteObjets & { attributionOsm?: AttributionFicheRecue | null }>(`/couches/${encodeURIComponent(coucheId)}/objets-emprise/compte?${q}`, signal ? { signal } : {});
@@ -805,7 +840,23 @@ export const apiContexte = {
   jeu: (id: string) => appeler<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`),
   etatJeu: (id: string) => appeler<EtatJeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}/etat`),
   creerJeu: (corps: CorpsJeuContexte) => envoyer<JeuContexteRecu>("/contexte/jeux", "POST", corps),
-  enregistrerJeu: (id: string, corps: CorpsJeuContexte & { revisionAttendue: number }) =>
+  enregistrerJeu: (id: string, corps: CorpsJeuContexte & { revisionAttendue: number; reprendreContour?: boolean }) =>
     envoyer<JeuContexteRecu>(`/contexte/jeux/${encodeURIComponent(id)}`, "PUT", corps),
   supprimerJeu: (id: string) => envoyer<undefined>(`/contexte/jeux/${encodeURIComponent(id)}`, "DELETE"),
+};
+
+/** Administration des versions communes (B7-1) : le serveur contrôle le rôle, l'état et le motif de chaque geste. */
+export const apiAdministration = {
+  couches: () => appeler<{ total: number; versions: import("./administration-versions-ops").VersionCoucheRecue[] }>("/admin/versions"),
+  reliefs: () => appeler<{ total: number; reliefs: import("./administration-versions-ops").ReliefRecu[] }>("/terrain/administration/versions"),
+  agirVersion: (famille: "couche" | "relief", id: string, geste: "publier" | "retirer", motif: string) =>
+    envoyer<unknown>(`${famille === "couche" ? "/admin" : "/terrain"}/versions/${encodeURIComponent(id)}/${geste}`, "POST", { motif }),
+  roles: () => appeler<{ roles: import("./administration-roles-ops").AttributionRecue[] }>("/admin/roles"),
+  /** Compte désigné par son adresse exacte ; aucune recherche de compte n'existe. */
+  donnerRole: (email: string, role: string, motif: string) => envoyer<{ resultat: "donne" | "deja" }>("/admin/roles", "POST", { email, role, motif }),
+  sources: () => appeler<{ sources: import("./administration-sources-ops").SourceAdministreeRecue[]; fiches: import("./administration-sources-ops").FicheActivableRecue[] }>("/admin/sources"),
+  activerSource: (id: string, corps: { cible: { type: string; fiche: string }; couverturePreuve: string; qualitePreuve: string | null; motif: string }) =>
+    envoyer<unknown>(`/registre-sources/${encodeURIComponent(id)}/activation`, "POST", corps),
+  couperSource: (id: string, motif: string) => envoyer<unknown>(`/registre-sources/${encodeURIComponent(id)}/activation`, "DELETE", { motif }),
+  retirerRole: (userId: string, role: string, motif: string) => envoyer<unknown>(`/admin/roles/${encodeURIComponent(userId)}/${encodeURIComponent(role)}`, "DELETE", { motif }),
 };

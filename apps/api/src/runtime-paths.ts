@@ -9,6 +9,12 @@ export function dataFileUrl(relativeName: string): URL {
   return new URL(`./data/${relativeName}`, import.meta.url);
 }
 
+/** Table des familles du catalogue thématique : copiée à côté du bundle, sinon lue dans `docs/` (tsx, vitest). */
+export function tableCatalogueUrls(): readonly URL[] {
+  return [new URL("./geodata-catalogue/GDE-L09-0-SOURCES.tsv", import.meta.url),
+    new URL("../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url)];
+}
+
 /**
  * Extensions du dépôt de Fadi (28 novembre 2026) : `dist/extensions-depot/` une fois le bundle construit
  * (scripts/build.mjs y copie les paquets `apps/web/extensions/<id>/<id>.fadi-addon.json`), sinon les sources

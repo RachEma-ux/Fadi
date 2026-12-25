@@ -138,7 +138,7 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
       {ETATS_DISPONIBILITE.map((e) => <option key={e} value={e}>{LIBELLES_ETATS_DISPONIBILITE[e]}</option>)}
     </select></label>
     {!resultats.length && <p>Aucune sous-famille ne correspond aux filtres.</p>}
-    <p role="status" data-gd-dispo-comptes>{references.size} <span>Références</span> · {resultats.length} <span>Sous-familles</span> · {publications.size} <span>Versions publiées</span></p>
+    <p role="status" data-gd-dispo-comptes>{references.size} <span>{references.size === 1 ? "Référence" : "Références"}</span> · {resultats.length} <span>{resultats.length === 1 ? "Sous-famille" : "Sous-familles"}</span> · {publications.size} <span>{publications.size === 1 ? "Version publiée" : "Versions publiées"}</span></p>
     {erreurProjections && <div role="alert"><p>Impossible de lire les regroupements.</p>
       <button type="button" onClick={relancerProjections}>Réessayer</button></div>}
     {regroupement !== "domaine" && !projections && !erreurProjections && <p role="status">Regroupements indisponibles pour ce registre.</p>}

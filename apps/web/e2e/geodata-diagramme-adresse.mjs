@@ -4,6 +4,7 @@
  * API réelle et base JETABLE seulement : deux comptes de recette, une zone dessinée, un diagramme publié sans couche.
  * Vérifie : le lien ouvre le diagramme et sa révision ; le retour ramène à la page d'origine ; un lecteur sans droit
  * reçoit un message clair et rien ne s'ouvre ; une zone changée depuis la publication est dite, sans substitution ;
+ * un bouton rouvre alors la composition avec la zone de l'époque (PLA-517) ;
  * un diagramme absent reçoit le même avis que les droits, sans dialogue (r1). Le retour ne passe par l'historique
  * qu'avec l'état posé par Fadi (onglet neuf, autre site, page rechargée). Aucune donnée réelle : la zone est un carré.
  *
@@ -164,6 +165,14 @@ try {
     await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
     await motifVisible(a.page, T.zone);
     await capturer(a.page, `l12d-${largeur}-zone.png`);
+
+    // PLA-517 : la composition se rouvre avec la zone de l'époque, sur demande, en lecture seule ; Échap revient à l'éditeur.
+    await toucher(avis(a.page).locator("[data-gd-voir-epoque]"));
+    await dialogue(a.page).locator("[data-gd-epoque=disponible]").waitFor();
+    assert.equal(await dialogue(a.page).locator("footer, aside").count(), 0, "aucune commande d'édition sur la composition d'époque");
+    await a.page.keyboard.press("Escape");
+    await dialogue(a.page).locator("[data-gd-voir-epoque]").waitFor();
+    await a.page.goto("about:blank");
 
     // 5. Diagramme absent, zone lisible à sa révision : même avis que les droits (on ne révèle pas lequel), aucun dialogue.
     const absent = adresseDiagrammeGeoData({ id: "absent-l12d", revision: 1, zone: { id: zone.id, revision: zone.revision + 1 } }, "etude");

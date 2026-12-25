@@ -8,6 +8,7 @@
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
 import * as THREE from "three";
+import { dateDuRang, positionSoleil } from "@parcours/core-geometry";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesMasquees, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Rayon, type Scene, type Vec3, type VueOutil } from "@parcours/planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../../lib/moteur-3d/navigation";
@@ -1056,23 +1057,15 @@ export class VuePlanche {
     return this.options;
   }
 
-  /** Position du soleil d'après l'heure, le jour de l'année et la latitude (formule de déclinaison simplifiée, nv). */
+  /** Position du soleil : calcul commun de `core-geometry` (NOAA), à l'heure solaire vraie, nord vrai sur l'axe +y. */
   private majSoleil(): void {
     const o = this.options;
-    const decl = (23.44 * Math.PI) / 180 * Math.sin(((2 * Math.PI) / 365) * (o.jour - 81));
-    const lat = (o.latitude * Math.PI) / 180;
-    const h = ((o.heure - 12) * 15 * Math.PI) / 180;
-    const sinAlt = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(h);
-    const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
-    const cosAz = (Math.sin(decl) - Math.sin(alt) * Math.sin(lat)) / (Math.cos(alt) * Math.cos(lat) || 1e-9);
-    let az = Math.acos(Math.max(-1, Math.min(1, cosAz)));
-    if (h > 0) az = 2 * Math.PI - az;
-    // Azimut depuis le nord (+y) vers l'est (+x) ; le soleil vient de cette direction, à l'altitude calculée.
+    const annee = new Date().getFullYear();
+    const s = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, latitude: o.latitude }).direction;
     const d = 120;
-    const z = Math.max(0.05, Math.sin(alt));
-    this.soleil.position.set(Math.sin(az) * Math.cos(alt) * d, Math.cos(az) * Math.cos(alt) * d, z * d);
+    this.soleil.position.set(s.x * d, s.y * d, Math.max(0.05, s.z) * d);
     this.soleil.target.position.set(0, 0, 0);
-    this.soleil.intensity = this.options.ombres ? 1.6 : 1.2;
+    this.soleil.intensity = o.ombres ? 1.6 : 1.2;
   }
 
   /** Projection : la projection parallèle est rendue par une perspective très fermée (1°) depuis loin — approximation déclarée. */

@@ -214,6 +214,7 @@ import {
   poserGrilleCotesTerrain,
   poserTerrainSite,
   referenceVerticaleDe,
+  creditTerrainAReprendre,
   terrainSiteDe,
   type ParametresTerrainSite,
   type SourceTerrainLue,
@@ -883,7 +884,7 @@ import { LogementC3, type CommandeLogement } from "./planche-c3-logement";
 import { instantSolaireCivil, instantsSolairesCivils, motifHeureCivile } from "./fuseau-solaire-serveur";
 import { decalageServeur, texteMotifDecalage, useFuseauSolaire } from "./use-fuseau-solaire";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
-import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-geodata";
+import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs, relireContoursK1, relireTerrainK1 } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
@@ -895,7 +896,7 @@ import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
-import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
+import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, repererHistorique, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, creerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
@@ -1117,9 +1118,9 @@ import { PanneauAccrochage, PanneauMetreMesure, REGLAGES_METRE_DEFAUT, type Regl
 import { enregistrerScript, nomPriseScript, scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 import { commencerPrise, resultatPrise, suivrePrise, type PriseGestes, type SourceGeste } from "./enregistrement-gestes";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
-import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
+import { decoupePourLaser, PanneauRelief, reliefPourImpression, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
-import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
+import { controleProfilA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
 import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
@@ -1202,6 +1203,7 @@ import { SectionHistoriqueObjet, dateHistorique } from "./section-historique-obj
 import { creerSuiviVersionsCompte, type SuiviVersionsCompte } from "./versions-compte";
 import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type GabaritDisponible } from "./panneaux-l4";
 import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
+import { noteCreditsNonRepris, pourFichier } from "./credits-hors-fichier";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { booleensPourIfc, chargerBooleens } from "./booleens-manifold";
 import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type IssueRecalculVolume, type EditionSourceVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
@@ -1300,8 +1302,6 @@ const fenetreRecette = (): { fadiPlanche?: CrochetRecette } => window as unknown
 
 export interface PropsPlanche {
   readonly compteImagesBlender?: string | null;
-  /** Terrain qualifié pour la révision et l’emplacement courants. */
-  readonly terrainA10?: TerrainSceneA10;
   /** Lecture seule (jamais en Sandbox : la Planche y est entièrement à soi). */
   readOnly?: boolean;
 }
@@ -1459,7 +1459,7 @@ function suivreDerniere(etat: unknown, de: Modele, vers: Modele): unknown {
   return de !== vers && derniere?.apres === de ? { ...(etat as object), derniere: { ...derniere, apres: vers } } : etat;
 }
 
-export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null, terrainA10 }: PropsPlanche) {
+export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null }: PropsPlanche) {
   // Cas 2, lot 7 (n° 86) : consultation seule — la Planche courante, ou un jalon figé dont le modèle remplace un moment
   // l'historique (`retour` le rend à la sortie). Lecture seule : aucun outil de modification, aucun enregistrement.
   const [consultation, setConsultation] = useState<{ readonly jalon: Jalon | null; readonly retour: Historique | null } | null>(null);
@@ -1847,6 +1847,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [noteControle, setNoteControle] = useState<string | null>(null);
   // Cas 2, lot 3 : vue du panneau Contrôle, défaut courant, options du fond DAO.
   const [vueControle, setVueControle] = useState<VueControle>("releve");
+  /** Change à chaque appel d'une commande de fabrication : sa section s'ouvre et vient en haut du panneau. */
+  const [ouvertureControle, setOuvertureControle] = useState(0);
+  const fabricationEnTete = vueControle === "impression" || vueControle === "decoupe-laser";
   const [contoursImpression, setContoursImpression] = useState<Parameters<PropsImpression["surligner"]>[0]>([]);
   // F06, lot 3 : réparations cochées (toutes par défaut) et surlignage du diagnostic (« Aperçu »).
   const [motifsSolide, setMotifsSolide] = useState<ReadonlySet<MotifReparation>>(() => new Set(MOTIFS_REPARATION));
@@ -5184,7 +5187,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       partager: async () => {
         try {
           const nom = nomFichier();
-          const r = exporterIfc(histRef.current.present.modele, nomAffiche(courante()));
+          const r = exporterIfc(pourFichier(histRef.current.present.modele), nomAffiche(courante()));
           const fichier = new File([r.contenu], `${nom}.ifc`, { type: "application/x-step" });
           if (typeof navigator.canShare === "function" && navigator.canShare({ files: [fichier] })) {
             try {
@@ -6405,6 +6408,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "controle-impression-3d") {
       setNoteControle(null);
       setVueControle("impression");
+      setOuvertureControle((n) => n + 1);
+      setPanneau("controle");
+      return;
+    }
+    if (id === "controle-decoupe-laser") {
+      setNoteControle(null);
+      setVueControle("decoupe-laser");
+      setOuvertureControle((n) => n + 1);
       setPanneau("controle");
       return;
     }
@@ -6557,7 +6568,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const emplacement: Emplacement | null = annotationsDe(hist.present.modele.annotations).reglages?.emplacement ?? null;
   // L'emplacement ne pilote les ombres que si son extension est active ; la réactiver réapplique latitude et nord.
   const emplacementActif = emplacement && !masquees.has("panneau:emplacement") ? emplacement : null;
-  const terrainScene = (consultation?.jalon ? undefined : terrainA10) ?? terrainSceneSansRecu(emplacement !== null);
+  const revisionK1 = useMemo(() => ({ chargeId, modele: hist.present.modele, sessionUi }),
+    [chargeId, hist.present.modele, sessionUi]);
+  // Repère du dessin comparé à celui du document ouvert : même ±0,00 et même système vertical que le terrain GeoData.
+  const repereK1 = emplacement && { longitude: emplacement.longitude, latitude: emplacement.latitude, nord: emplacement.nord,
+    zero: plancheDe(indexPlanches).altitudeRef ?? null,
+    systemeVertical: systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null };
+  const { scene: terrainScene, commande: commandeK1, documentOuvert: documentK1 } = useTerrainK1(revisionK1, repereK1, emplacement !== null, !readOnly, relireTerrainK1);
+  // G21-a : impression 3D du relief, proposée seulement quand le relief relu est posé sur le site du dessin.
+  const reliefImpression = reliefPourImpression(terrainScene, documentK1, repereK1, relireTerrainK1,
+    (e) => e instanceof ErreurTerrainGeoData && e.code === "droits", (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), "relief-du-site-mm.stl"));
+  // G21-b : découpe laser des contours d'une couche du contexte K1 (même document, mêmes droits relus au serveur).
+  const decoupeLaser = useMemo(() => decoupePourLaser(terrainScene, documentK1, repereK1, relireTerrainK1, relireContoursK1,
+    (e) => e instanceof ErreurTerrainGeoData && e.code === "droits", (e) => e instanceof ErreurTerrainGeoData && e.code === "trop-grand",
+    (nom, texte, type) => telechargerFichier(new Blob([texte], { type }), nom)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- le repère est recréé à chaque rendu : sa valeur fait foi.
+    [terrainScene, documentK1, JSON.stringify(repereK1)]);
   const reliefA10 = terrainScene.tuiles;
   useEffect(() => {
     vueRef.current?.poserRelief(reliefA10);
@@ -6578,6 +6604,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const systemeVerticalTerrain = systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null;
   const separateurTerrain = LANGUE_INTERFACE === "en" ? "." : ",";
   const motTerrain = (x: number, d = 2) => x.toFixed(d).replace(".", separateurTerrain);
+  // Le volet part des réglages du relief en place : « Charger » le relit tel quel (X-377). Une fois par relief, pour ne pas
+  // écraser une saisie en cours.
+  const reglagesLus = useRef<string | null>(null);
+  const cleTerrain = terrainCharge ? `${indexPlanches.courante}/${terrainCharge.occurrence}/${terrainCharge.info.charge}` : null;
+  useEffect(() => {
+    if (panneau !== "terrain-site" || !terrainCharge || reglagesLus.current === cleTerrain) return;
+    reglagesLus.current = cleTerrain;
+    const mot = (x: number) => (Number.isInteger(x * 100) ? motTerrain(x) : String(x).replace(".", separateurTerrain));
+    const i = terrainCharge.info;
+    setSaisieTerrain((s) => ({ ...s, largeur: mot(i.largeur), profondeur: mot(i.profondeur), pas: mot(i.pas), produit: i.produit, ...(i.pasCotes ? { pasCotes: mot(i.pasCotes) } : {}) }));
+  }, [panneau, cleTerrain]); // eslint-disable-line react-hooks/exhaustive-deps
   const messageErreurTerrain = (e: unknown): string => {
     // Un 409 (conflit, T12-6) n'arrive pas des services de terrain : lu comme avant, erreur du serveur.
     if (e instanceof ErreurTerrainGeoData) return t(e.code === "trop-grand" ? "planche.terrain.erreur.serveur-trop-grand" : e.code === "conflit" ? "planche.terrain.erreur.serveur" : `planche.terrain.erreur.${e.code}`);
@@ -6636,7 +6673,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const demandeur = indexRef.current.courante;
     let lu: Awaited<ReturnType<typeof lireRangs>>;
     try {
-      lu = await lireRangs(plan.lignes, p.pas, p.produit, (n) => setProgressionTerrain({ n, total: plan.lignes.length }));
+      lu = await lireRangs(controleProfilA10, plan.lignes, p.pas, p.produit, (n) => setProgressionTerrain({ n, total: plan.lignes.length }), sourceTerrainCentre?.versionId);
     } catch (e) {
       setProgressionTerrain(null);
       if (indexRef.current.courante !== demandeur) return;
@@ -6657,8 +6694,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return setErreurTerrain(t(`planche.terrain.erreur.${c.erreur}`));
     }
     const nom = t(`planche.terrain.nom.${p.produit}`);
-    const info = { produit: p.produit, largeur: p.largeur, profondeur: p.profondeur, pas: p.pas, zero, systemeVertical: (systemeVerticalTerrain ?? "").trim(), referenceVerticale: lu.sources.map(referenceVerticaleDe).filter((x): x is string => !!x).join(", "), sources: lu.sources, points: c.points, lacunes: c.lacunes, triangles: c.faces.length, charge: new Date().toISOString() };
-    const message = t("planche.terrain.statut.charge", { nom, triangles: String(c.faces.length), lacunes: String(c.lacunes) });
+    const info = { creditEntier: true as const, produit: p.produit, largeur: p.largeur, profondeur: p.profondeur, pas: p.pas, zero, systemeVertical: (systemeVerticalTerrain ?? "").trim(), referenceVerticale: lu.sources.map(referenceVerticaleDe).filter((x): x is string => !!x).join(", "), sources: lu.sources, points: c.points, lacunes: c.lacunes, triangles: c.faces.length, charge: new Date().toISOString() };
+    const message = t("planche.terrain.statut.charge", { nom, triangles: String(c.faces.length), lacunes: t(c.lacunes === 0 ? "planche.terrain.statut.lacunes.0" : c.lacunes === 1 ? "planche.terrain.statut.lacunes.1" : "planche.terrain.statut.lacunes.n", { n: String(c.lacunes) }) });
     operer(nomOperation("planche.terrain.titre"), (m) => {
       const r = poserTerrainSite(m, c.faces, info, nom);
       return { modele: r.modele, selection: [], message };
@@ -7863,7 +7900,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // Cas 2, lot 5 (n° 5) : le ±0,00 NGF unique d'abord ; à défaut, l'altitude reçue avec l'emplacement.
       const { altitudeRef, altitudeQualite } = plancheDe(indexRef.current);
       const altitudeZero = altitudeRef ?? emplacement.altitude;
-      const qualite = altitudeRef !== null ? altitudeQualite : undefined;
+      const qualite = altitudeRef !== null ? altitudeQualite : emplacement.altitudeStatut ? { systemeVertical: "", statut: emplacement.altitudeStatut } : undefined;
       return {
         observations: {
           geographic: { longitude: emplacement.longitude, latitude: emplacement.latitude, source: SOURCE_EMPLACEMENT },
@@ -7949,7 +7986,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
     // Cas 2, lot 5 (n° 5) : un seul ±0,00. L'altitude reçue avec l'emplacement le déclare s'il ne l'est pas encore ;
     // un ±0,00 déjà déclaré n'est jamais remplacé en silence ; non lu du compte, il n'est pas pris pour absent.
-    if (g.emplacement.altitude !== undefined && !zeroNonLuRef.current() && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude }, { joindre: histRef.current.present !== pasAvant });
+    if (g.emplacement.altitude !== undefined && !zeroNonLuRef.current() && plancheDe(indexRef.current).altitudeRef == null) changerZero({ altitudeRef: g.emplacement.altitude, altitudeQualite: { systemeVertical: "", statut: g.emplacement.altitudeStatut ?? null } }, { joindre: histRef.current.present !== pasAvant });
   };
   const appliquerGeoDataRef = useRef(appliquerEmplacementGeoData);
   appliquerGeoDataRef.current = appliquerEmplacementGeoData;
@@ -8668,7 +8705,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const vueP = o.source === "courante" ? (cam ? { direction: { x: cam.cible.x - cam.position.x, y: cam.cible.y - cam.position.y, z: cam.cible.z - cam.position.z } } : DIRECTIONS.dessus) : DIRECTIONS[o.source];
     const plan = o.coupe === "aucune" ? null : o.coupe === null ? planDeCoupeActif(m) : (m.annotations?.plansDeCoupe[o.coupe] ?? planDeCoupeActif(m));
     const projete = projeterPlan(m, vueP, { plan });
-    const svg = svgPlan(projete, m, { echelle: o.echelle, traits: TRAITS_PLAN, cachees: o.cachees });
+    const svg = svgPlan(projete, pourFichier(m), { echelle: o.echelle, traits: TRAITS_PLAN, cachees: o.cachees });
     const classes = new Set(projete.traits.filter((x) => x.classe !== "cache" || o.cachees === "pointille").map((x) => x.classe)).size;
     const utilises = new Set(projete.poches.map((x) => (x.materiau ? m.annotations?.materiaux[x.materiau]?.motif : undefined)).filter((x) => x !== undefined)).size;
     return { svg, classes, motifs: utilises, vide: projete.traits.length === 0 };
@@ -8827,6 +8864,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (panneau !== "feuilles" || readOnly || habillageFeuilleId !== cleHabillage) setHabillageFeuilleId(null);
   }, [panneau, readOnly, cleHabillage, habillageFeuilleId]);
   const libellesFeuille = (): LibellesFeuille => ({
+    creditADemander: t("planche.credits.a-demander"),
     zero: zeroProjet,
     ficheObjet: {
       face: t("planche.feuilles.fiche.vue.face"), dessus: t("planche.feuilles.fiche.vue.dessus"),
@@ -9079,7 +9117,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (contenuDxf === "feuille") fichiers.push({ nom: `${base}.dxf`, texte: dxfFeuille(composerFeuille(m, f, libellesFeuille(), false, composantsEnBlocsDxf), opt) });
       else
         f.fenetres.forEach((w, i) => {
-          const texte = dxfVue(m, f, w.id, { ...opt, zero: zeroProjet, separateur: LANGUE_INTERFACE === "en" ? "." : "," });
+          const texte = dxfVue(pourFichier(m), f, w.id, { ...opt, zero: zeroProjet, separateur: LANGUE_INTERFACE === "en" ? "." : "," });
           if (texte === null) vides++;
           else fichiers.push({ nom: `${base}-v${i + 1}.dxf`, texte });
         });
@@ -11388,8 +11426,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             ? t("planche.export.coordonnees.projete", { systeme: [pb?.systeme, systemeVerticalZero].filter(Boolean).join(" / ") })
             : t("planche.export.coordonnees.modele");
     // F15, lot 4b : glTF binaire (octets) ; les autres formats sont du texte.
-    const g = formatExport === "glb" ? exporterGltf(p.modele, nom) : null;
-    const r = g ?? (formatExport === "ifc" ? exporterIfc(p.modele, nomCourant) : formatExport === "obj" ? exporterObj(p.modele, nom, choix === "modele" ? undefined : `unités : ${c.unite}, ${coordonnees}`) : exporterStl(p.modele, nom));
+    const aEcrire = pourFichier(p.modele);
+    const g = formatExport === "glb" ? exporterGltf(aEcrire, nom) : null;
+    const r = g ?? (formatExport === "ifc" ? exporterIfc(aEcrire, nomCourant) : formatExport === "obj" ? exporterObj(aEcrire, nom, choix === "modele" ? undefined : `unités : ${c.unite}, ${coordonnees}`) : exporterStl(aEcrire, nom));
     const contenu: string | Uint8Array = g ? g.octets : (r as { contenu: string }).contenu;
     const fabricant = COMMANDES_FABRICANT.find((x) => x.id === "import-fabricant");
     const commandeGltf = COMMANDES_ECHANGE.find((x) => x.id === "exporter-gltf");
@@ -11417,7 +11456,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const verso = x.gltf && x.gltf.versoOmis > 0 ? ` ${t("planche.echange.gltf.verso", { n: String(x.gltf.versoOmis) })}` : "";
     const nbNonMesurables = x.prevu.lignes.find((y) => y.cle === "non-mesurables")?.approches ?? 0;
     const nonMesurables = nbNonMesurables > 0 ? ` ${t("planche.echange.non-mesurables", { n: String(nbNonMesurables) })}` : "";
-    setMessage(t("planche.echange.export.ok", { format: formatExport.toUpperCase(), objets: String(l.ecrits ?? 0), omis: String(l.omis ?? 0), unite: x.ecrit.unite, repere: x.ecrit.origine ? `${x.ecrit.repere} (${x.ecrit.origine})` : x.ecrit.repere, fichier: `${base}.rapport.txt` }) + verso + nonMesurables);
+    setMessage(t("planche.echange.export.ok", { format: formatExport.toUpperCase(), objets: String(l.ecrits ?? 0), omis: String(l.omis ?? 0), unite: x.ecrit.unite, repere: x.ecrit.origine ? `${x.ecrit.repere} (${x.ecrit.origine})` : x.ecrit.repere, fichier: `${base}.rapport.txt` }) + verso + nonMesurables + (x.prevu.credits ? ` ${t("planche.echange.credits-rapport")}` : ""));
   };
   const exporterNatif = () => {
     const e = enveloppeNatif(serialiserBrouillon(histRef.current.present.modele), nomCourant, new Date());
@@ -13843,7 +13882,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const maintenant = new Date();
     let x: ReturnType<typeof exporterIfcStructure>;
     try {
-      x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
+      x = exporterIfcStructure(pourFichier(histRef.current.present.modele), { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
     } catch (erreur) {
       const doublon = erreur instanceof Error && /^GlobalId IFC dupliqué : ([0-9A-Za-z_$]{22})$/.exec(erreur.message);
       if (!doublon) throw erreur;
@@ -13903,6 +13942,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       resultat = importerIfcStructure(m, l, choix, luIfc.nom);
       note = t("planche.ifc.import.note", { objets: String(resultat.objets), niveaux: String(resultat.niveaux), axes: String(resultat.axes), georef: resultat.pointDeBase ? t("planche.ifc.import.note-georef") : "" });
       if (l.decoupesNonFaites) note += ` ${t("planche.ifc.import.note-vides", { nombre: String(new Set(l.decoupesNonFaites.map((x) => x.globalId)).size) })}`;
+      const credits = noteCreditsNonRepris(l.creditsNonRepris);
+      if (credits) note += ` ${credits}`;
       if (resultat.pointDeBase && l.georef) {
         reprise = reprendreZeroIfc(resultat.modele, l.georef, zeroCourant(), sessionUiRef.current !== null);
         resultat = { ...resultat, modele: reprise.modele };
@@ -15192,7 +15233,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const resumeVis = useMemo(() => {
     if (panneau !== "visionneuse") return null;
     const m = hist.present.modele;
-    const r = ecrireVisionneuse(m, optionsVis(new Date()));
+    const r = ecrireVisionneuse(pourFichier(m), optionsVis(new Date()));
     const mo = r.octets / 1e6;
     return {
       triangles: t("planche.visionneuse.triangles", { nombre: trianglesVis.toLocaleString(NOMBRES) }),
@@ -15212,7 +15253,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     void (async () => {
       try {
         const maintenant = new Date();
-        const r = ecrireVisionneuse(histRef.current.present.modele, optionsVis(maintenant));
+        const r = ecrireVisionneuse(pourFichier(histRef.current.present.modele), optionsVis(maintenant));
         const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(maintenant);
         const fichier = new File([r.html], `${nomFichierPlanche()}-visionneuse-${jour}.html`, { type: "text/html" });
         const valeurs = { fichier: fichier.name, triangles: r.triangles.toLocaleString(NOMBRES), vues: String(r.vues) };
@@ -15302,7 +15343,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (x.sortie === "ifc") {
         const bloquant = controlerIfc().find((c) => c.niveau === "bloquant");
         if (bloquant) return refuser(t("planche.lot.erreur.ifc", { motif: t(`planche.ifc.controle.${bloquant.cle}` as CleMessage, { nombre: String(bloquant.nombre ?? 0), noms: bloquant.noms ?? "" }) }));
-        const ifc = exporterIfcStructure(m, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
+        const ifc = exporterIfcStructure(pourFichier(m), { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc, qualiteReference: altitudeIfc, ...(pointDeBaseSiteExport ? { pointDeBaseSite: pointDeBaseSiteExport } : {}) });
         if (!relireIfcStructure(ifc, schemaIfc, ifc.contenu).identique) return refuser(t("planche.lot.erreur.ifc-relecture"));
         fichiers.push({ sortie: "ifc", nom: x.nom, donnees: texte(ifc.contenu), details: `${schemaIfc}, ${ifc.georef ? "géoréférencé" : "non géoréférencé"}, ${ifc.objets} objets` });
       } else if (x.sortie === "dxf") {
@@ -17886,6 +17927,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const planche = indexRef.current.courante;
       const nom = nomAffiche(plancheDe(indexRef.current));
       const zero = zeroCourant();
+      // Un relief posé avant que les crédits portent un repère reçoit le sien avant de partir : c'est par lui que l'hôte le retrouve.
+      const repere = repererHistorique(histRef.current);
+      if (repere !== histRef.current) poserHistorique(repere, { distant: true, sansJournal: true });
       const r = await apiSession.ouvrir(projet.id, { plancheId: planche, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir"), zero: zeroAEnvoyer(zero.altitudeRef, zero.altitudeQualite) });
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
       if (indexRef.current.courante === planche && await entrerSession(projet, r.valeur.session.id, planche)) {
@@ -20944,6 +20988,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 mnsSeul={!terrainCharge && saisieTerrain.produit === "MNT" && mnsSeulCentre}
                 source={terrainCharge?.info.sources[0] ?? sourceTerrainCentre}
                 charge={terrainCharge?.info ?? null}
+                creditAReprendre={!estInvite(sessionUi) && creditTerrainAReprendre(hist.present.modele)}
                 progression={progressionTerrain}
                 erreur={erreurTerrain}
                 note={noteTerrain}
@@ -22035,7 +22080,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             )}
             {panneau === "controle" && rapportControle && (
               <>
-              <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />
+              {/* Une vue de fabrication (impression, découpe) passe en tête du panneau, devant le chantier C3. */}
+              {!fabricationEnTete && <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />}
               <PanneauControle
                 rapport={rapportControle}
                 choix={choixNettoyage}
@@ -22053,7 +22099,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   montrer: montrerImpression,
                   surligner: setContoursImpression,
                   exporter: (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), `${nomFichierPlanche()}-mm.stl`),
+                  relief: reliefImpression,
                 } : null}
+                decoupe={vueControle === "decoupe-laser" ? decoupeLaser : null}
+                ouverture={ouvertureControle}
                 separateur={SEPARATEUR_DECIMAL}
                 defauts={defautsControle}
                 compte={compteControle}
@@ -22093,6 +22142,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     : null
                 }
               />
+              {fabricationEnTete && <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />}
               </>
             )}
             {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} chemin={cheminRef.current} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} zero={zeroProjet} actions={actionsInfo} referenceNiveaux={referenceNiveaux} systemeVertical={systemeVerticalZero}
@@ -22444,7 +22494,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   onSupprimerGuides={() => operer(nomOperation("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
                   lecture={readOnly}
                 />
-                <PanneauRelief terrain={terrainScene} />
+                <PanneauRelief terrain={terrainScene} commande={commandeK1} />
               </>
             )}
             {panneau === "scenes" && (

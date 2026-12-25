@@ -1,0 +1,36 @@
+{
+  "schema": "geodata-mentions-licence/1",
+  "objet": "Mentions exigées par la licence d'un jeu dont Fadi sert une version adaptée. Elles remplacent, à la lecture, le crédit abrégé des versions déjà publiées, qui restent immuables en base.",
+  "mentions": [
+    {
+      "licence": "Copernicus DEM GLO-90-F",
+      "article": "6(b) et 6(c)",
+      "reference": {
+        "url": "https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf",
+        "empreinte": "bb4a01dcd7f61acefa81c9ccd76af975e12096158169acf0d7b5c44c26c8701f",
+        "page": 20
+      },
+      "attributionsCouvertes": [
+        "Copernicus DEM GLO-90 © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni par l'ESA (programme Copernicus)"
+      ],
+      "mentionAdaptee": "produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+      "avis": "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90",
+      "complement": null
+    },
+    {
+      "licence": "Copernicus DEM GLO-30-F",
+      "article": "6(b) et 6(c)",
+      "reference": {
+        "url": "https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf",
+        "empreinte": "bb4a01dcd7f61acefa81c9ccd76af975e12096158169acf0d7b5c44c26c8701f",
+        "page": 23
+      },
+      "attributionsCouvertes": [
+        "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Produced using Copernicus WorldDEM-30. Copernicus Digital Elevation Model (DEM) accessed from https://registry.opendata.aws/copernicus-dem."
+      ],
+      "mentionAdaptee": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+      "avis": "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30",
+      "complement": "Copernicus Digital Elevation Model (DEM) accessed from https://registry.opendata.aws/copernicus-dem."
+    }
+  ]
+}

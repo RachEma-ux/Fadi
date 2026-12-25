@@ -6,9 +6,9 @@
  * 27 novembre 2026 : section « Emplacements geoData » — les emplacements enregistrés dans GeoData (bouton « Emplacements
  * Projets » de la carte) se choisissent dans une liste et deviennent l'Emplacement de la Planche (un pas d'historique).
  */
-import { type ChampEmplacement, type Emplacement, lireEmplacement, type StatutValeur } from "@parcours/sandbox-planche-model";
+import { type ChampEmplacement, type Emplacement, lireEmplacement, qualiteAltitudeGardee, type StatutValeur } from "@parcours/sandbox-planche-model";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { ChoixStatut } from "./panneaux-l5";
+import { altitudeSaisieTexte, ChoixStatut } from "./panneaux-l5";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_EMPLACEMENT, type Disponibilite, type IdCommandeEmplacement } from "./commandes-objets";
@@ -71,8 +71,8 @@ export function PanneauEmplacement({
       return;
     }
     setErreur(null);
-    // Le fuseau (lot 5, n° 105) se règle dans Ombres : l'enregistrement de la position le garde.
-    onEnregistrer(emplacement?.fuseau ? { ...r.emplacement, fuseau: emplacement.fuseau } : r.emplacement);
+    // Le fuseau (lot 5, n° 105) se règle dans Ombres : l'enregistrement de la position le garde. L'altitude inchangée garde sa source et son statut.
+    onEnregistrer({ ...r.emplacement, ...qualiteAltitudeGardee(emplacement, r.emplacement.altitude), ...(emplacement?.fuseau ? { fuseau: emplacement.fuseau } : {}) });
   };
   return (
     <div className="planche-controle" data-planche-lieu={emplacement ? "renseigne" : "absent"}>
@@ -109,6 +109,11 @@ export function PanneauEmplacement({
         <button type="button" disabled={lecture} onClick={enregistrer} data-planche-lieu-enregistrer>{t("planche.emplacement.enregistrer")}</button>
         <button type="button" disabled={lecture || !emplacement} onClick={() => onEnregistrer(null)} data-planche-lieu-retirer>{t("planche.emplacement.retirer")}</button>
       </div>
+      {emplacement?.altitude !== undefined && <p className="inspecteur-aide" data-planche-lieu-altitude={emplacement.altitudeStatut ?? "non-precise"}>
+        {t("planche.emplacement.altitude-recue", { alt: altitudeSaisieTexte(emplacement.altitude) })}{" "}
+        {emplacement.altitudeSource ? <>{t("planche.emplacement.altitude-source")} <span translate="no">{emplacement.altitudeSource}</span>.</> : t("planche.emplacement.altitude-source.non-precisee")}{" "}
+        {t(`planche.emplacement.altitude-statut.${emplacement.altitudeStatut ?? "non-precise"}`)}
+      </p>}
       {zero}
       {systemes}
       <div className="planche-debit-reglages" data-planche-lieu-geodata={geodata.liste === null ? "non-lu" : String(geodata.liste.length)}>

@@ -5,6 +5,7 @@
  */
 import type { PoolClient, QueryResultRow } from "pg";
 import {
+  motifUniteParcelle,
   positionSite,
   OBSERVATIONS_SITE_VIDES,
   validerAltimetrie,
@@ -14,6 +15,7 @@ import {
   type ContenuSite,
   type GenreLien,
   type LienSite,
+  type MotifUniteParcelle,
   type PositionSite,
   type ZoneIndicative,
 } from "@parcours/domain-model";
@@ -27,10 +29,14 @@ async function requete<T extends QueryResultRow = Record<string, unknown>>(sql: 
   return (await ex.query<T>(sql, valeurs)).rows;
 }
 
-export async function transaction<T>(f: (client: PoolClient) => Promise<T>): Promise<T> {
+export async function transaction<T>(
+  f: (client: PoolClient) => Promise<T>,
+  { lectureSeule = false }: { lectureSeule?: boolean } = {},
+): Promise<T> {
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
+    if (lectureSeule) await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+    else await client.query("BEGIN");
     const r = await f(client);
     await client.query("COMMIT");
     return r;
@@ -59,6 +65,11 @@ export interface SiteLu extends ContenuSite {
   readonly liens: readonly LienSite[];
   /** Position calculée (jamais stockée) : contour converti, repère saisi ou centre de la zone indicative. */
   readonly position: PositionSite | null;
+  readonly qualificationParcelle?: {
+    readonly etat: "non évaluée";
+    readonly motif: MotifUniteParcelle;
+    readonly uniteRecue: string | null;
+  };
 }
 
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : String(d));
@@ -98,8 +109,11 @@ export async function lireSite(proprietaire: string, id: string, ex: Executeur =
   const [o] = await requete(`SELECT donnees FROM sites_observations WHERE site_id = $1`, [id], ex);
   const [a] = await requete(`SELECT donnees FROM sites_altimetrie WHERE site_id = $1`, [id], ex);
   const liens = await requete<{ genre: GenreLien; cible: string }>(`SELECT genre, cible FROM sites_liens WHERE site_id = $1 ORDER BY genre, cible`, [id], ex);
-  // Relu à travers les mêmes contrôles qu'à l'écriture : une ligne abîmée devient « non évaluée », jamais inventée.
-  const parcelle = validerParcelle(p?.["donnees"] ?? null);
+  // La cohérence des unités se décide à partir de la révision brute, indépendamment de sa lecture structurelle.
+  const donneesParcelle = p?.["donnees"] ?? null;
+  const parcelle = validerParcelle(donneesParcelle);
+  const motif = motifUniteParcelle(donneesParcelle);
+  const unite = (donneesParcelle as { units?: unknown } | null)?.units;
   const observations = validerObservations(o?.["donnees"] ?? null);
   const altimetrie = validerAltimetrie(a?.["donnees"] ?? null);
   const contenu: ContenuSite = {
@@ -109,7 +123,16 @@ export async function lireSite(proprietaire: string, id: string, ex: Executeur =
     altimetrie: altimetrie.ok ? altimetrie.valeur : null,
     zone: zoneDe(s["zone"], s["zone_provenance"], s["zone_trace"]),
   };
-  return { id, revision: Number(s["revision"]), creeLe: iso(s["cree_le"]), modifieLe: iso(s["modifie_le"]), liens: liens.map((l) => ({ genre: l.genre, cible: l.cible })), ...contenu, position: positionSite(contenu, toWgs84) };
+  return {
+    id,
+    revision: Number(s["revision"]),
+    creeLe: iso(s["cree_le"]),
+    modifieLe: iso(s["modifie_le"]),
+    liens: liens.map((l) => ({ genre: l.genre, cible: l.cible })),
+    ...contenu,
+    position: positionSite(contenu, toWgs84),
+    ...(motif ? { qualificationParcelle: { etat: "non évaluée", motif, uniteRecue: typeof unite === "string" ? unite : null } } : {}),
+  };
 }
 
 // Revue G2 : les trous sont des anneaux intérieurs du Polygon (la surface PostGIS en tient compte).
@@ -143,19 +166,30 @@ export async function creerSite(proprietaire: string, c: ContenuSite, liens: rea
   return id;
 }
 
-/** Sauvegarde : `null` si le site n'existe pas pour ce compte, `"conflit"` si la révision attendue est périmée. */
-export async function sauvegarderSite(proprietaire: string, id: string, revisionAttendue: number, c: ContenuSite, ex: Executeur): Promise<number | null | "conflit"> {
+/** Sauvegarde : la révision attendue et la parcelle précédente sont contrôlées sous le même verrou. */
+export async function sauvegarderSite(
+  proprietaire: string,
+  id: string,
+  revisionAttendue: number,
+  c: ContenuSite,
+  ex: Executeur,
+  parcelleFournie = true,
+): Promise<number | null | "conflit" | { motif: MotifUniteParcelle }> {
   const [actuel] = await requete(`SELECT revision FROM sites_projet WHERE id = $1 AND proprietaire_id = $2 FOR UPDATE`, [id, proprietaire], ex);
   if (!actuel) return null;
   if (Number(actuel["revision"]) !== revisionAttendue) return "conflit";
+  const [p] = await requete(`SELECT donnees FROM sites_parcelles WHERE site_id = $1 ORDER BY revision DESC LIMIT 1`, [id], ex);
+  const precedente = p?.["donnees"] ?? null;
+  // L'omission d'un champ ne vaut pas retrait explicite d'une parcelle historique incohérente.
+  const motif = parcelleFournie ? null : motifUniteParcelle(precedente);
+  if (motif) return { motif };
   const revision = revisionAttendue + 1;
   await ex.query(
     `UPDATE sites_projet SET nom = $3, nature = $4, lieu = $5, zone = ST_SetSRID(ST_GeomFromGeoJSON($6), 4326), zone_provenance = $7, zone_trace = $9, revision = $8, modifie_le = now() WHERE id = $1 AND proprietaire_id = $2`,
     [id, proprietaire, c.fiche.nom, c.fiche.nature, c.fiche.lieu, zoneSql(c.zone), c.zone?.provenance ?? null, revision, traceSql(c.zone)],
   );
-  const [p] = await requete(`SELECT donnees FROM sites_parcelles WHERE site_id = $1 ORDER BY revision DESC LIMIT 1`, [id], ex);
   // jsonb réordonne les clés : la parcelle relue repasse le contrôle avant d'être comparée (même forme, même ordre).
-  const avant = validerParcelle(p?.["donnees"] ?? null);
+  const avant = validerParcelle(precedente);
   const changee = JSON.stringify(avant.ok ? avant.valeur : null) !== JSON.stringify(c.parcelle);
   await ecrireDetails(id, revision, c, changee, ex);
   return revision;
@@ -165,10 +199,52 @@ export async function lier(id: string, l: LienSite, ex: Executeur): Promise<void
   await ex.query(`INSERT INTO sites_liens (site_id, genre, cible) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [id, l.genre, l.cible]);
 }
 
-/** Une Planche (ou une zone) ne suit qu'un site à la fois pour un compte : son lien précédent est retiré. */
+/**
+ * Les rattachements d'une même cible (projet, Planche, zone) passent l'un après l'autre pour un compte : lus puis écrits
+ * au même instant, ils donneraient deux sites pour un seul endroit. À prendre avant de lire le site déjà rattaché.
+ */
+export async function verrouillerCible(proprietaire: string, l: LienSite, ex: Executeur): Promise<void> {
+  await ex.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify(["sites_liens", proprietaire, l.genre, l.cible])]);
+}
+
+/** Une Planche, une zone ou un projet ne suit qu'un site à la fois pour un compte : son lien précédent est retiré. */
 export async function lierSeul(proprietaire: string, id: string, l: LienSite, ex: Executeur): Promise<void> {
+  await verrouillerCible(proprietaire, l, ex);
   await ex.query(`DELETE FROM sites_liens l USING sites_projet s WHERE l.site_id = s.id AND s.proprietaire_id = $1 AND l.genre = $2 AND l.cible = $3 AND l.site_id <> $4`, [proprietaire, l.genre, l.cible, id]);
   await lier(id, l, ex);
+}
+
+type ResultatRattachement =
+  | { statut: "rattache"; site: SiteLu }
+  | { statut: "revision-perimee"; revisionCourante: number; motif?: MotifUniteParcelle }
+  | { statut: "parcelle-non-evaluee"; motif: MotifUniteParcelle }
+  | null;
+
+/** La révision et l’unité sont contrôlées avant de modifier le rattachement, sous le verrou des sauvegardes. */
+export async function rattacherSite(
+  proprietaire: string,
+  id: string,
+  lien: LienSite,
+  revisionAttendue: number,
+  ex: Executeur,
+): Promise<ResultatRattachement> {
+  const [actuel] = await requete<{ revision: number }>(
+    "SELECT revision FROM sites_projet WHERE id = $1 AND proprietaire_id = $2 FOR UPDATE",
+    [id, proprietaire], ex,
+  );
+  if (!actuel) return null;
+  const [parcelle] = await requete(
+    "SELECT donnees FROM sites_parcelles WHERE site_id = $1 ORDER BY revision DESC LIMIT 1",
+    [id], ex,
+  );
+  const motif = motifUniteParcelle(parcelle?.["donnees"]);
+  if (actuel.revision !== revisionAttendue) {
+    return { statut: "revision-perimee", revisionCourante: actuel.revision, ...(motif ? { motif } : {}) };
+  }
+  if (motif) return { statut: "parcelle-non-evaluee", motif };
+  await lierSeul(proprietaire, id, lien, ex);
+  const site = await lireSite(proprietaire, id, ex);
+  return site && { statut: "rattache", site };
 }
 
 export async function archiverFichier(id: string, nom: string, type: string, contenu: Buffer, ex: Executeur): Promise<void> {

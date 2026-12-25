@@ -27,9 +27,10 @@ export interface Forme {
  * la zone dans GeoData.
  */
 export const RETIRES = mots(`
-  address adresse altitude altitudeZero bbox bounds commune coordinates declination declinationSource emplacement empriseCouverte
+  address adresse altitude altitudeZero bbox bounds commune coordinates declination declinationSource emplacement
+  empreinteGeoData empriseCouverte
   fuseau geographic georeference georeferencement lat latitude lieu localisation lon longitude parcelNumber
-  parcoursPresentation sourceFile sourceFilename zoneId zoningGeographic
+  parcoursPresentation referenceGeoData sourceFile sourceFilename zoneId zoningGeographic
 `);
 
 /**
@@ -250,6 +251,9 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /projects/:projectId/studio/studies/:studyId/variants/:variantId/comments/:commentId/observation/transitions",
       "GET /projects/:projectId/studio/studies/:studyId/steps",
       "PUT /projects/:projectId/studio/studies/:studyId/steps",
+      "GET /projects/:projectId/studio/studies/:studyId/site",
+      "PUT /projects/:projectId/studio/studies/:studyId/site",
+      "DELETE /projects/:projectId/studio/studies/:studyId/site",
       "GET /projects/:projectId/studio/steps/:stepNumber/studies",
     ],
     champs: mots(`
@@ -270,10 +274,12 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       reviewPackageId revisionSortie revisions revisionsExaminees rubrique schemaVersion sectionsNonEvaluees sourceId
       sourcesControle steps studies studyArchived subdivisions sujet summary supprime surfaces systemeProjet taches
       textes to toStatut toolId totaux traitementMasques transactionId transformations valideLe validePar variants
-      verrouilles vides videsConvertis workflowPhase written xactId
-      classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
+      verrouilles vides videsConvertis workflowPhase written xactId classe hauteur local origineClasse origineHauteur
+      ouvrage surfaceSource choices etudeAnalyseId etudeId expectedRevision reprisLe reprisPar reprisParNom
+      revisionAnalyse
     `),
     dictionnaires: mots("identites"),
+    libres: mots("referenceGeoData"),
   },
   "studio-preferences.ts": {
     routes: [
@@ -961,6 +967,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /auth/me/password",
       "GET /auth/me/sessions",
       "GET /auth/me/history",
+      "GET /auth/me/deletion-effects",
       "DELETE /auth/me/sessions/:sessionId",
       "DELETE /auth/me/sessions",
       "POST /auth/me/mfa/setup",
@@ -982,7 +989,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       absoluteExpiresAt accepted accountExists adminEnabled atelierRevision auditLog cancelled changed comments
-      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries exportedAt family ip lastLoginAt
+      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries exportedAt family geodataLastAdmin ip lastLoginAt
       lastSeenAt locale memberships metadata mfaEnabled mfaRequired mfaVerified nextCursor notificationPreferences
       openObservations openTasks organizationJobTitle organizationName organizationRole otpauthUri passwordChangedAt
       payloadHash pendingWork platformRole projectsOwned qrSvg recoveryCodes recoveryCodesRemaining refusal required
@@ -1081,7 +1088,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /admin/users/invitations",
     ],
     champs: mots(`
-      actorEmail anonymisationAt anonymized audit deletionAt deletionRequestedAt emailVerified graceDays ip
+      actorEmail anonymisationAt anonymized audit deletionAt deletionRequestedAt emailVerified geodataLastAdmin graceDays ip
       items lastLoginAt lastSeenAt metadata mfaEnabled organizationJobTitle organizationName organizationRole
       page pageSize platformRole projectsCount requestedBy resent reviewPackage revoked revokedAt
       selfControlAllowed selfSignup sessions sharedProjects supportGrants targetType user userAgent users

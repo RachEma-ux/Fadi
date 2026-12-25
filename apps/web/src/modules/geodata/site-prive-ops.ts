@@ -92,9 +92,23 @@ export type VueInitiale = "attente" | "adresse" | "libre";
 export function empriseCadrageInitial(e: {
   readonly dejaCadre: boolean; readonly vue: VueInitiale; readonly onglet: string; readonly moteurPret: boolean;
   readonly site: { readonly geometrie: GeometrieSite } | null;
+  /** X-263 : la personne a déjà déplacé ou zoomé la carte avant l'arrivée du site ; sa vue est gardée. */
+  readonly deplaceeParPersonne?: boolean;
 }): [number, number, number, number] | null {
-  if (e.dejaCadre || e.vue !== "libre" || e.onglet !== "cartes" || !e.moteurPret || !e.site) return null;
+  if (e.dejaCadre || e.deplaceeParPersonne || e.vue !== "libre" || e.onglet !== "cartes" || !e.moteurPret || !e.site) return null;
   return empriseSite(e.site.geometrie);
+}
+
+/**
+ * F9-010 : le premier ajout d'une couche ne cadre sur son étendue que si rien d'autre ne tient la vue : aucun site
+ * de projet actif (son cadrage est gardé), aucune vue fixée par l'adresse ni déplacée par la personne.
+ */
+export function empriseAjoutCouche(e: {
+  readonly emprise: [number, number, number, number] | null; readonly premiereCouche: boolean; readonly siteActif: boolean;
+  readonly vueTenue: boolean;
+}): [number, number, number, number] | null {
+  if (!e.emprise || !e.premiereCouche || e.siteActif || e.vueTenue) return null;
+  return e.emprise;
 }
 
 /** Le cadrage initial ne vaut que pour le premier affichage de la Carte : tout autre onglet y renonce. */

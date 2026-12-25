@@ -71,7 +71,7 @@ export const MESSAGES_RECIT = {
 } as const;
 
 /** Motifs d'une référence relue ; ceux d'une mesure enregistrée (ASP-L15d) ont leurs deux variantes neutres. */
-export type MotifRecit = MotifDiagrammeIndisponible | "mesure_divergente" | "mesure_absente";
+export type MotifRecit = MotifDiagrammeIndisponible | "mesure_divergente" | "mesure_absente" | "zone_hors_liste" | "autre_zone";
 
 /** Motifs d'une référence relue indisponible ; ceux du diagramme reprennent les messages visés pour GDE-L12b. */
 export const MOTIFS_RECIT: Record<MotifRecit, string> = {
@@ -85,6 +85,8 @@ export const MOTIFS_RECIT: Record<MotifRecit, string> = {
   indisponible: "Une source de cette carte n’est plus autorisée.",
   mesure_divergente: "La mesure ne correspond plus à la version retenue.",
   mesure_absente: "Cette mesure n’est pas accessible avec votre compte.",
+  zone_hors_liste: "Cette zone n’est pas dans la liste lue, limitée aux plus récentes.",
+  autre_zone: "Ce diagramme porte sur une autre zone que celle de l’étude. Retirez la carte, ou retenez de nouveau sa zone.",
 };
 
 /** Remplit un gabarit {0}, {1}. */

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { contenuDepuisEtape01, contourGeoJson, emplacementDepuisSite, fichierSite, lireFichierSite, OBSERVATIONS_SITE_VIDES, positionSite, validerContenuSite, validerFiche, validerObservations, type ContenuSite } from "./site-projet.js";
+import { describe, expect, it, vi } from "vitest";
+import { contenuDepuisEtape01, contourGeoJson, emplacementDepuisSite, fichierSite, lireFichierSite, motifUniteParcelle, OBSERVATIONS_SITE_VIDES, positionSite, validerContenuSite, validerFiche, validerObservations, validerParcelle, type ContenuSite } from "./site-projet.js";
 import { DEFAULT_SITE_OBSERVATIONS } from "./site.js";
 
 const parcelle = { vertices: [[0, 0], [10, 0], [10, 10], [0, 10]], crs: "EPSG:26191", units: "m", parcelNumber: "T-1", commune: "Anfa" };
@@ -44,10 +44,91 @@ describe("Site de projet — modèle pur", () => {
     expect(lireFichierSite({ type: "FeatureCollection" })).toEqual({ ok: false, champ: "format" });
   });
 
+  it.each(["EPSG:26191", "EPSG:2154"])("exige un mètre explicite pour %s et distingue les motifs", (crs) => {
+    const fiche = { nom: "S" };
+    const sansUnite = { vertices: parcelle.vertices, crs };
+    expect(validerContenuSite({ fiche, parcelle: { ...sansUnite, units: "m" } })).toMatchObject({
+      ok: true,
+      valeur: { parcelle: { units: "m" } },
+    });
+    expect(motifUniteParcelle({ ...sansUnite, units: "m" })).toBeNull();
+    expect(validerContenuSite({ fiche, parcelle: sansUnite })).toEqual({ ok: false, champ: "parcelle", motif: "unite_absente" });
+
+    for (const [units, motif] of [
+      ["ft", "unite_pied"], ["deg", "unite_degre"], ["", "unite_vide"], [" \t ", "unite_blanche"],
+      [null, "unite_absente"], ["cm", "unite_incompatible"], [" m ", "unite_incompatible"], [42, "unite_incompatible"],
+    ] as const) {
+      const brute = { ...sansUnite, units };
+      expect(motifUniteParcelle(brute)).toBe(motif);
+      expect(validerContenuSite({ fiche, parcelle: brute })).toEqual({ ok: false, champ: "parcelle", motif });
+    }
+  });
+
+  it("conserve les unités historiques et omet leur dérivation cadastrale", () => {
+    const base = validerContenuSite({ fiche: { nom: "S" } });
+    if (!base.ok) throw new Error("Site témoin invalide");
+    const convertir = vi.fn(decale);
+
+    for (const units of ["ft", "deg", "", " \t ", undefined]) {
+      const historique = validerParcelle({ ...parcelle, units });
+      if (!historique.ok || !historique.valeur) throw new Error("Parcelle historique invalide");
+      expect(historique.valeur).toMatchObject({ vertices: parcelle.vertices, crs: parcelle.crs, units: units ?? "" });
+
+      const site = { ...base.valeur, parcelle: historique.valeur };
+      expect(positionSite(site, convertir)).toBeNull();
+      const fichier = fichierSite(site, convertir, "2026-11-27T02:00:00Z");
+      expect(fichier.parcelle).toEqual(historique.valeur);
+      expect(fichier.contour).toBeNull();
+      expect(lireFichierSite(fichier)).toMatchObject({ ok: false, champ: "parcelle" });
+    }
+    expect(convertir).not.toHaveBeenCalled();
+    const fichierSansUnite = { ...fichierSite(base.valeur, null, "2026-11-27T02:00:00Z"), parcelle: { ...parcelle, units: undefined } };
+    expect(lireFichierSite(fichierSansUnite)).toEqual({ ok: false, champ: "parcelle", motif: "unite_absente" });
+  });
+
+  it("conserve la position déclarée et la zone indicative avec une parcelle non qualifiée", () => {
+    const base = validerContenuSite({
+      fiche: { nom: "S" },
+      observations: { geographic: { longitude: -7.6, latitude: 33.5, source: "saisi" } },
+      zone: { anneau: [[1, 1], [3, 1], [3, 3], [1, 3]], provenance: "vue" },
+    });
+    const historique = validerParcelle({ ...parcelle, units: "ft" });
+    if (!base.ok || !historique.ok) throw new Error("Site témoin invalide");
+    const site = { ...base.valeur, parcelle: historique.valeur };
+    const convertir = vi.fn(decale);
+
+    expect(positionSite(site, convertir)).toEqual({ longitude: -7.6, latitude: 33.5, hypothese: true, source: "saisi" });
+    expect(positionSite({ ...site, observations: OBSERVATIONS_SITE_VIDES }, convertir)).toMatchObject({ longitude: 2, latitude: 2, hypothese: true });
+    expect(contourGeoJson(site, convertir)?.properties).toEqual({ nature: "zone-indicative", source: "Zone indicative (vue)" });
+    expect(convertir).not.toHaveBeenCalled();
+  });
+
+  it("conserve un CRS inconnu et son unité déclarée pour consultation", () => {
+    const site = validerContenuSite({ fiche: { nom: "S" }, parcelle: { ...parcelle, crs: "EPSG:999999", units: "ft" } });
+    if (!site.ok) throw new Error("Site documentaire invalide");
+    expect(site.valeur.parcelle).toMatchObject({ crs: "EPSG:999999", units: "ft" });
+    expect(positionSite(site.valeur, () => null)).toBeNull();
+    expect(contourGeoJson(site.valeur, () => null)).toBeNull();
+  });
+
+  it("garde la lecture documentaire existante hors des deux CRS métriques contrôlés", () => {
+    const { units: _unite, ...brute } = { ...parcelle, crs: "EPSG:2056" };
+    expect(validerParcelle(brute)).toMatchObject({ ok: true, valeur: { crs: brute.crs, units: "m" } });
+    expect(validerParcelle({ ...brute, units: "  ft  " })).toMatchObject({ ok: true, valeur: { crs: brute.crs, units: "ft" } });
+    expect(motifUniteParcelle(brute)).toBeNull();
+  });
+
   it("emplacement de la Planche : nord absent → 0° gardé mais signalé non évalué", () => {
     const c = validerContenuSite({ fiche: { nom: "Villa" }, observations: { geographic: { longitude: -7.6, latitude: 33.5, source: "saisi" } } });
     if (!c.ok) throw new Error("invalide");
     expect(emplacementDepuisSite(c.valeur, positionSite(c.valeur, null))).toEqual({ latitude: 33.5, longitude: -7.6, nord: 0, lieu: "Villa", nordEvalue: false });
+  });
+
+  it("emplacement de la Planche : l'altitude du site garde sa source et son statut", () => {
+    const c = (statut?: string) => validerContenuSite({ fiche: { nom: "Villa" }, observations: { geographic: { longitude: -12, latitude: 30, source: "saisi" }, altitudeReference: { valeur: 42, source: "Levé d'essai", ...(statut ? { statut } : {}) } } });
+    const lu = (r: ReturnType<typeof c>) => { if (!r.ok) throw new Error("invalide"); return emplacementDepuisSite(r.valeur, positionSite(r.valeur, null)); };
+    expect(lu(c("estimee"))).toMatchObject({ altitude: 42, altitudeSource: "Levé d'essai", altitudeStatut: "estimee" });
+    expect(lu(c())).not.toHaveProperty("altitudeStatut");
   });
 
   it("étape 01 → site : parcelle, observations et altimétrie reprises telles quelles", () => {

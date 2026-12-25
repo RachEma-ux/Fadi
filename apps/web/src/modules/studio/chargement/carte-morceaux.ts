@@ -23,7 +23,7 @@
  */
 import { MOTEURS, type IdMoteur } from "./moteurs";
 
-export type Famille = "three" | "occt" | "manifold" | "atelier" | "studio-planche" | "studio-3d" | "maplibre" | "modele-atelier" | "modele-planche" | "zod";
+export type Famille = "three" | "occt" | "manifold" | "atelier" | "studio-planche" | "studio-3d" | "maplibre" | "modele-atelier" | "modele-planche" | "zod" | "noyau-planche";
 
 /**
  * Modules de `planche2d/` partagés avec la coquille de Studio (B.3-02) : le catalogue léger des outils et le profil du
@@ -53,6 +53,9 @@ export const MOTIFS_FAMILLES: Readonly<Record<Famille, RegExp>> = Object.freeze(
   // Validation de schémas (22.12) : seuls l'API et les écrans Studio 05 / 06, chargés à la demande, s'en servent.
   // domain-model et geodata-model sont déclarés sans effet de bord pour que leurs index ne l'entraînent pas.
   zod: /\/node_modules\/zod\//,
+  // V03 : modèle de la Planche (bac à sable), que l'Atelier n'ouvre pas. Les paquets du dépôt se déclarent sans effet de
+  // bord (`sideEffects: false`) : seuls leurs modules réellement employés entrent dans un morceau.
+  "noyau-planche": /\/packages\/sandbox-planche-model\/src\/geometrie-libre\.ts/,
 });
 
 /** Morceau de sortie tel que Rollup le décrit (sous-ensemble utile de `OutputChunk` / `OutputAsset`). */
@@ -234,7 +237,7 @@ function fichierDuMoteur(sorties: readonly SortieBuild[], source: string, nature
 
 /** Règles du découpage : familles interdites dans la fermeture statique de chaque point de chargement. */
 export const REGLES_DECOUPAGE: readonly { readonly cible: "initial" | IdMoteur; readonly interdites: readonly Famille[]; readonly motif: string }[] = Object.freeze([
-  { cible: "initial", interdites: ["three", "occt", "manifold", "studio-planche", "studio-3d", "atelier", "maplibre", "modele-atelier", "modele-planche", "zod"], motif: "démarrage léger (EX-038) : aucun moteur lourd, ni la planche, ni les modèles de l'Atelier et de la Planche, ni zod dans le bundle initial" },
+  { cible: "initial", interdites: ["three", "occt", "manifold", "studio-planche", "studio-3d", "atelier", "maplibre", "modele-atelier", "modele-planche", "zod", "noyau-planche"], motif: "démarrage léger (EX-038, V03) : aucun moteur lourd, ni la planche, ni les modèles de l'Atelier et de la Planche, ni zod dans le bundle initial" },
   { cible: "coquille-studio", interdites: ["three", "occt", "manifold", "studio-planche", "studio-3d", "atelier", "maplibre"], motif: "la coquille de Studio charge le catalogue et le profil, pas la planche ni la 3D (B.3-02)" },
   { cible: "planche-2d", interdites: ["three", "occt", "manifold", "studio-3d", "atelier"], motif: "ouvrir une planche 2D ne force ni three.js ni un noyau exact (EX-039)" },
   { cible: "rendu-3d", interdites: ["occt", "manifold", "atelier"], motif: "la vue 3D de Studio n'embarque aucun noyau exact (EX-040, D.3-04)" },
@@ -249,6 +252,14 @@ export const REGLES_DECOUPAGE: readonly { readonly cible: "initial" | IdMoteur; 
  * relever le plafond.
  */
 export const PLAFOND_INITIAL_OCTETS = 1_000_000;
+
+/** Écran de l'Atelier : l'ouvrir ne charge ni n'évalue le modèle de la Planche (V03). */
+export const SOURCE_ATELIER = "src/modules/atelier/nouveau/AtelierNouveau.tsx";
+function verifierAtelier(sorties: readonly SortieBuild[], morceaux: CarteChargement["morceaux"]): string[] {
+  const atelier = fichierDuMoteur(sorties, SOURCE_ATELIER, "module");
+  return !atelier ? [] : fermetureStatique(morceaux, [atelier]).filter((f) => morceaux[f]?.familles.includes("noyau-planche"))
+    .map((f) => `atelier : ${f} contient « noyau-planche » — l'Atelier s'ouvre sans le modèle de la Planche (V03)`);
+}
 
 /** Contrôle du découpage d'une carte ; la liste vide signifie conforme. */
 export function verifierDecoupage(carte: Pick<CarteChargement, "initial" | "moteurs" | "morceaux">, plafondInitial = PLAFOND_INITIAL_OCTETS): string[] {
@@ -292,7 +303,7 @@ export function construireCarte(sorties: readonly SortieBuild[], build: string):
     moteurs[m.id] = { fichiers: fichiers[m.id], propres, taille: propres.reduce((n, f) => n + (morceaux[f]?.taille ?? 0), 0) };
   }
   const partielle = { initial, moteurs, morceaux };
-  const violations = verifierDecoupage(partielle);
+  const violations = [...verifierDecoupage(partielle), ...verifierAtelier(sorties, morceaux)];
   return { version: 1, build, entree: entree ? servi(entree.fileName) : "", ...partielle, verification: { ok: violations.length === 0, violations } };
 }
 

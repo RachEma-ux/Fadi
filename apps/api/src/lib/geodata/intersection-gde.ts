@@ -46,6 +46,14 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
   exiger(stock.nombre <= BUDGET_GDE.objets && Number(stock.sommets) <= BUDGET_GDE.sommets, "budget");
   exiger(stock.couches === couches.length, "couche_vide");
   exiger(!stock.nombre || stock.valides, "geometrie");
+  // F7R-015 : hors de la fenêtre de 10°, seul un objet dont un segment dépasse 10° pourrait encore traverser la zone une
+  // fois ses sommets projetés. Il n'est pas examiné : il est compté et annoncé, jamais écarté en silence. L'étendue de
+  // l'objet (7° au moins sur un axe pour un segment de 10°) évite de parcourir les segments des autres objets.
+  const { rows: [ecartes] } = await db.query(`SELECT count(*)::int AS objets_ecartes FROM geodata_objets o
+    WHERE o.couche_id = ANY($1::text[]) AND NOT o.geom && ST_Expand($2::geometry,10)
+      AND CASE WHEN ST_Dimension(o.geom) > 0 AND greatest(ST_XMax(o.geom)-ST_XMin(o.geom), ST_YMax(o.geom)-ST_YMin(o.geom)) > 7
+        THEN EXISTS (SELECT 1 FROM ST_DumpSegments(o.geom) s WHERE ST_Length(s.geom) > 10) ELSE false END`,
+    [couches, zone.recherche]);
 
   const { rows: [r] } = await db.query(`WITH entrees AS MATERIALIZED (
       SELECT o.couche_id, o.code, ST_Transform(o.geom,$2::text) AS g FROM geodata_objets o
@@ -81,5 +89,7 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
   return { moteur: zone.moteur as string, aireZoneM2: zone.aire as number,
     aireCouverteM2: stock.surface ? (vide ? 0 : r.couverture as number) : null,
     ...(stock.surface ? {} : { motifAire: "non évaluée", raison: "Aucune géométrie surfacique." }),
+    // Présent seulement s'il y en a : un résultat déjà enregistré garde son empreinte.
+    ...(ecartes.objets_ecartes > 0 ? { objetsNonExamines: ecartes.objets_ecartes as number } : {}),
     objets: vide ? [] : r.objets as unknown[] };
 }

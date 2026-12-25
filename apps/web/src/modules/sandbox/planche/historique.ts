@@ -6,7 +6,7 @@
  * `planche.operation` (différence structurelle + empreinte d'arrivée, validée par le serveur, R9). Les pas conservés
  * ici sont des modèles complets ; les différences ne servent qu'à la persistance.
  */
-import { marquerSiteImporte, suivreSiteImporte, type Modele, type QualiteAltitude, type TraceOperation } from "@parcours/sandbox-planche-model";
+import { marquerSiteImporte, repererCredits, suivreSiteImporte, type Modele, type QualiteAltitude, type TraceOperation } from "@parcours/sandbox-planche-model";
 import { operationEnregistree, type NomOperation } from "./operations-langue";
 
 /** ±0,00 du projet, rangé hors du modèle (index des Planches) : valeur, système vertical et statut. */
@@ -66,12 +66,20 @@ export function joindreZero(h: Historique, avant: EtatZero, apres: EtatZero): Hi
 export const peutAnnuler = (h: Historique): boolean => h.passe.length > 0;
 export const peutRetablir = (h: Historique): boolean => h.futur.length > 0;
 
+const tirerRepere = (): string => [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, "0")).join("");
+/** Les reliefs du dessin présent reçoivent le repère de leurs crédits ; le même historique s'ils l'ont tous. */
+export function repererHistorique(h: Historique): Historique {
+  const modele = repererCredits(h.present.modele, tirerRepere);
+  return modele === h.present.modele ? h : { ...h, present: { ...h.present, modele } };
+}
+
 /**
  * Le dessin garde la mémoire d'avoir contenu un site : dès qu'un état en contient un, tous ses pas la portent, si bien
- * qu'annuler l'import ne l'efface pas. Un dessin qu'on ouvre ne reçoit rien du précédent.
+ * qu'annuler l'import ne l'efface pas. Un relief crédité y reçoit aussi son repère. Un dessin qu'on ouvre ne reçoit rien du précédent.
  */
-export function suivreSiteHistorique(avant: Historique, h: Historique): Historique {
-  if (h.passe.length === 0 && h.futur.length === 0 && h.present.operation === null) return h;
+export function suivreSiteHistorique(avant: Historique, recu: Historique): Historique {
+  if (recu.passe.length === 0 && recu.futur.length === 0 && recu.present.operation === null) return recu;
+  const h = repererHistorique(recu);
   const modele = suivreSiteImporte(avant.present.modele, h.present.modele);
   if (modele === h.present.modele) return h;
   const porter = (p: Pas): Pas => { const m = marquerSiteImporte(p.modele); return m === p.modele ? p : { ...p, modele: m }; };

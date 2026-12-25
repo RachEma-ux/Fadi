@@ -14,7 +14,8 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SITE_OBSERVATION_LABELS, SITE_SVG_EMPTY, fmtFr, siteLegend, siteSvg } from "@parcours/domain-model";
-import { api, type HarmonieProposal, type ParcoursStep, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
+import { ApiError, api, type HarmonieProposal, type ParcoursStep, type SiteObservationsInput, type SiteProjetResume, type SiteView } from "../../lib/api";
+import { estMotifUniteParcelle, MOTIFS_UNITE_PARCELLE } from "../../lib/sites/messages";
 import { AvisChamp, lienAvis } from "../../lib/avis-champ";
 import { avisEcart, EcartServeur, memeContenu } from "../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../lib/use-saisie-gardee";
@@ -375,7 +376,14 @@ function SiteProjetBloc({ projectId }: { projectId: string }) {
       .then((r) => {
         setSite(r.site);
         setEtat({ texte: r.cree ? "Site de projet créé : la Planche et GeoData peuvent l'ouvrir (menu « Sites »)." : "Site de projet mis à jour depuis l'étape 01.", erreur: false });
-      }, (e: unknown) => setEtat({ texte: e instanceof Error ? e.message : "Enregistrement impossible.", erreur: true }))
+      }, (e: unknown) => {
+        const corps = e instanceof ApiError && e.body && typeof e.body === "object" ? e.body : null;
+        const motif = corps && "motif" in corps && typeof corps.motif === "string" ? corps.motif : undefined;
+        const texte = estMotifUniteParcelle(motif)
+          ? MOTIFS_UNITE_PARCELLE[motif]
+          : e instanceof Error ? e.message : "Enregistrement impossible.";
+        setEtat({ texte, erreur: true });
+      })
       .finally(() => setOccupe(false));
   };
   return (

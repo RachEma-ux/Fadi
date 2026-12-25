@@ -28,6 +28,8 @@ type LectureSituation = {
   revision: string;
   essai: number;
   resultat: ReturnType<typeof lireSituation>;
+  /** GeoData n'a rendu que les zones les plus récentes (G7-023). */
+  limitee: boolean;
 };
 
 export function SituationEtude({ selection, contexteIndisponible, vue }: SituationEtudeProps) {
@@ -41,11 +43,15 @@ export function SituationEtude({ selection, contexteIndisponible, vue }: Situati
     definirLecture(null);
     if (id === undefined || revision === undefined) return;
     const controleur = new AbortController();
-    void apiRequest<{ zones: ZoneGeoData[] }>("/geodata/api/zones", { cache: "no-store", signal: controleur.signal })
-      .then(reponse => lireSituation(Array.isArray(reponse.zones) ? reponse.zones : [], { id, revision }))
-      .catch(() => ({ etat: "reference-indisponible" as const }))
-      .then(resultat => {
-        if (!controleur.signal.aborted) definirLecture({ id, revision, essai, resultat });
+    void apiRequest<{ zones: ZoneGeoData[]; tronque?: boolean }>("/geodata/api/zones", { cache: "no-store", signal: controleur.signal })
+      .then(reponse => {
+        const zones = Array.isArray(reponse.zones) ? reponse.zones : [];
+        return { resultat: lireSituation(zones, { id, revision }),
+          limitee: reponse.tronque === true && !zones.some(zone => zone?.id === id) };
+      })
+      .catch(() => ({ resultat: { etat: "reference-indisponible" as const }, limitee: false }))
+      .then(lu => {
+        if (!controleur.signal.aborted) definirLecture({ id, revision, essai, ...lu });
       });
     return () => controleur.abort();
   }, [id, revision, essai]);
@@ -60,7 +66,7 @@ export function SituationEtude({ selection, contexteIndisponible, vue }: Situati
 
   let motif = capacite.etat === "indisponible" ? messagesMotifs[capacite.motif] : null;
   if (vue === G.plan2d && (contexteIndisponible || resultat?.etat === "reference-indisponible")) {
-    motif = P.referenceIndisponible;
+    motif = resultat && lecture?.limitee ? P.zoneHorsListe : P.referenceIndisponible;
   } else if (vue === G.plan2d && reference && !resultat) {
     motif = T.chargement;
   }

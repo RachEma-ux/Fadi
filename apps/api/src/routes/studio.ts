@@ -10,6 +10,7 @@ import { createStudioComment, createStudioObservation, deleteStudioComment, list
 import { audienceSchema } from "../lib/audience.js";
 import { clientIp } from "../lib/audit.js";
 import { listStudiesOfStep, listStudioStudySteps, setStudioStudySteps, studioStudyStepsSchema } from "../lib/studio-liens.js";
+import { lireStudioEtudeSite, reprendreStudioEtudeSite, retirerStudioEtudeSite, studioEtudeSiteRepriseSchema, studioEtudeSiteRetraitSchema } from "../lib/studio-etude-site.js";
 import { renameStudioStudy, renameStudioVariant, setStudioStudyArchived, setStudioStudyWorkflowPhase, setStudioVariantArchived, studioRenameSchema, studioWorkflowSchema } from "../lib/studio-variantes.js";
 import { etatExempleStudio, installerExempleStudio } from "../lib/studio-exemple.js";
 import { studioExigencesRouter } from "./studio-exigences.js";
@@ -25,7 +26,7 @@ import { studioCmdRouter } from "./studio-cmd.js";
 import { studioFusionRouter } from "./studio-fusion.js";
 import { lireContexteEtude, studioContexteSchema } from "../lib/studio-contexte.js";
 import { avecContrat } from "../lib/studio-contrats.js";
-import { CONTRAT_ETUDES_LISTER, CONTRAT_ETUDE_CREER, CONTRAT_ETUDE_LIRE, CONTRAT_ETUDE_RENOMMER, CONTRAT_ETUDE_PHASE, CONTRAT_EXEMPLE_INSTALLER, CONTRAT_ETUDE_ARCHIVAGE, CONTRAT_VARIANTE_ARCHIVAGE, CONTRAT_VARIANTE_RENOMMER, CONTRAT_VARIANTES_COMPARER, CONTRAT_VARIANTES_LISTER, CONTRAT_VARIANTE_CREER, CONTRAT_REVISIONS_LISTER, CONTRAT_VARIANTE_LIRE, CONTRAT_REVISION_CHANGEMENTS, CONTRAT_REVISION_LIRE, CONTRAT_VARIANTE_EXPORTER, CONTRAT_EXPORT_RAPPORT, CONTRAT_COMMANDES, CONTRAT_COMMENTAIRES_LISTER, CONTRAT_COMMENTAIRE_CREER, CONTRAT_COMMENTAIRE_AUDIENCE, CONTRAT_COMMENTAIRE_SUPPRIMER, CONTRAT_COMMENTAIRE_OBSERVATION, CONTRAT_COMMENTAIRE_OBSERVATION_TRANSITION, CONTRAT_ETAPES_LIRE, CONTRAT_ETAPES_REMPLACER, CONTRAT_ETAPE_ETUDES } from "../lib/studio-contrats-routes.js";
+import { CONTRAT_ETUDES_LISTER, CONTRAT_ETUDE_CREER, CONTRAT_ETUDE_LIRE, CONTRAT_ETUDE_RENOMMER, CONTRAT_ETUDE_PHASE, CONTRAT_EXEMPLE_INSTALLER, CONTRAT_ETUDE_ARCHIVAGE, CONTRAT_VARIANTE_ARCHIVAGE, CONTRAT_VARIANTE_RENOMMER, CONTRAT_VARIANTES_COMPARER, CONTRAT_VARIANTES_LISTER, CONTRAT_VARIANTE_CREER, CONTRAT_REVISIONS_LISTER, CONTRAT_VARIANTE_LIRE, CONTRAT_REVISION_CHANGEMENTS, CONTRAT_REVISION_LIRE, CONTRAT_VARIANTE_EXPORTER, CONTRAT_EXPORT_RAPPORT, CONTRAT_COMMANDES, CONTRAT_COMMENTAIRES_LISTER, CONTRAT_COMMENTAIRE_CREER, CONTRAT_COMMENTAIRE_AUDIENCE, CONTRAT_COMMENTAIRE_SUPPRIMER, CONTRAT_COMMENTAIRE_OBSERVATION, CONTRAT_COMMENTAIRE_OBSERVATION_TRANSITION, CONTRAT_ETAPES_LIRE, CONTRAT_ETAPES_REMPLACER, CONTRAT_ETAPE_ETUDES, CONTRAT_SITE_LIRE, CONTRAT_SITE_REPRENDRE, CONTRAT_SITE_RETIRER } from "../lib/studio-contrats-routes.js";
 
 export const studioRouter = Router({ mergeParams: true });
 // Journal d'accès (TR-EX-046) : avant l'authentification, pour tracer aussi les 401 (lib/studio-journal-acces.ts).
@@ -279,6 +280,27 @@ studioRouter.put("/studies/:studyId/steps", avecContrat(CONTRAT_ETAPES_REMPLACER
   if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
   const s = scope(req);
   res.json(await setStudioStudySteps(s.projectId, s.studyId, req.user!.id, parsed.data.steps));
+}));
+/**
+ * Site de l'étude (lot V02) : référence de site GeoData reprise d'une étude studio05 rattachée au projet
+ * (`lib/studio-etude-site.ts`). Lecture `read` ; reprise et retrait `modify`, à la révision attendue.
+ */
+studioRouter.get("/studies/:studyId/site", avecContrat(CONTRAT_SITE_LIRE), endpoint(async (req, res) => {
+  const s = scope(req);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(await lireStudioEtudeSite(s.projectId, s.studyId, req.user!.id));
+}));
+studioRouter.put("/studies/:studyId/site", avecContrat(CONTRAT_SITE_REPRENDRE), endpoint(async (req, res) => {
+  const parsed = studioEtudeSiteRepriseSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  const s = scope(req);
+  res.json(await reprendreStudioEtudeSite(s.projectId, s.studyId, req.user!.id, parsed.data));
+}));
+studioRouter.delete("/studies/:studyId/site", avecContrat(CONTRAT_SITE_RETIRER), endpoint(async (req, res) => {
+  const parsed = studioEtudeSiteRetraitSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "invalid_input", details: parsed.error.flatten() }); return; }
+  const s = scope(req);
+  res.json(await retirerStudioEtudeSite(s.projectId, s.studyId, req.user!.id, parsed.data.expectedRevision));
 }));
 /** Études rattachées à une étape du Parcours (bloc « Études Studio liées » de l'étape) : lecture `read`. */
 studioRouter.get("/steps/:stepNumber/studies", avecContrat(CONTRAT_ETAPE_ETUDES), endpoint(async (req, res) => {

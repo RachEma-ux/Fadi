@@ -4,7 +4,8 @@ import type { Ordonnanceur } from "./ordonnanceur";
 
 export const NATURE_DIAGRAMME_SITE = "geodata.diagramme-contour-v1";
 type Zone = { readonly id: string; readonly revision: number; readonly geometrie: { readonly type: string; readonly coordinates: unknown } };
-type Calcul = NonNullable<ReturnType<typeof diagrammeZone>>;
+/** Données seules : une fonction ne passe pas d'un fil à l'autre. */
+type Calcul = Pick<NonNullable<ReturnType<typeof diagrammeZone>>, "definition" | "barreMetres" | "chemins">;
 export type EntreeDiagrammeSite = { readonly zone: Zone; readonly attendue: RefZoneDiagramme };
 type Resolution = Extract<ResolutionDiagrammeCE01, { genre: "pret" }>;
 type Issue =
@@ -15,7 +16,8 @@ export function calculerDiagrammeSite(e: EntreeDiagrammeSite): Calcul | null {
   if (!e?.zone || !e.attendue || e.zone.id !== e.attendue.zoneId || e.zone.revision !== e.attendue.revision ||
       e.attendue.crsSource !== "OGC:CRS84") return null;
   if (!e.zone.geometrie || (e.zone.geometrie.type !== "Polygon" && e.zone.geometrie.type !== "MultiPolygon")) return null;
-  return diagrammeZone(e.zone);
+  const d = diagrammeZone(e.zone);
+  return d && { definition: d.definition, barreMetres: d.barreMetres, chemins: d.chemins };
 }
 
 /** Une instance par carte consommatrice. Ne crée ni pool ni ordonnanceur supplémentaire. */

@@ -1,3 +1,4 @@
+import { verifierRecuProfil, versionDuProfil } from "@parcours/geodata-model";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../../../lib/api";
 import { lireTransect, qualifierProfilTerrain, type ProfilTerrainRecu } from "./contexte-terrain";
@@ -39,10 +40,19 @@ export function ProfilTerrain() {
     setProfil(null);
     setCharge(true);
     try {
+      const [[x,y],[u,v]] = donnees.ligne;
+      const parametres = new URLSearchParams({ produit: "MNT", ouest: String(Math.min(x,u)), sud: String(Math.min(y,v)),
+        est: String(Math.max(x,u)), nord: String(Math.max(y,v)) });
+      const { jeux } = await apiRequest<{ jeux: { versionId: string; empreinte?: string | null; pas: { metres: number } }[] }>(
+        "/geodata/api/terrain/jeux?" + parametres, { cache: "no-store", signal: controleur.signal });
+      const jeu = jeux.filter(j => j.empreinte).sort((a,b) => a.pas.metres-b.pas.metres || a.versionId.localeCompare(b.versionId))[0];
+      // Sans version locale empreinte (fond mondial lu à la demande), la lecture reste possible, sans reçu.
+      const version = jeu ? versionDuProfil(jeu) : null;
       const lecture = await apiRequest<ProfilTerrainRecu>("/geodata/api/terrain/profil", {
         method: "POST", cache: "no-store", signal: controleur.signal,
-        body: JSON.stringify({ ...donnees, produit: "MNT" }),
+        body: JSON.stringify({ ...donnees, produit: "MNT", ...version }),
       });
+      if (version) verifierRecuProfil(lecture, version, "MNT");
       if (!controleur.signal.aborted) setProfil(qualifierProfilTerrain(lecture));
     } catch {
       if (!controleur.signal.aborted) setErreur(M.profilIndisponible);

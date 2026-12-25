@@ -186,6 +186,8 @@ export interface PublicationPourMatrice {
   readonly fiche: string; readonly versionId: string; readonly coucheId: string; readonly titre: string; readonly producteur: string;
   readonly libelleVersion: string; readonly millesime: string | null; readonly licence: string; readonly attribution: string;
   readonly droits: DroitsVersion; readonly qualification: string; readonly raster: boolean;
+  /** Précision et limites déclarées par la fiche de la source ; null : non déclarées. */
+  readonly precision?: string | null;
   readonly objetsDansTerritoire: boolean | null; readonly empriseIntersecte: boolean | null;
 }
 export interface EntreeMatriceDisponibilite {

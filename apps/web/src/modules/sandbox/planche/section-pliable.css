@@ -198,3 +198,12 @@
     white-space: normal;
   }
 }
+
+.planche-section-resume.est-information {
+  align-items: center;
+  opacity: 1;
+}
+
+.planche-section-resume.est-information > svg {
+  margin-right: 0.3rem;
+}

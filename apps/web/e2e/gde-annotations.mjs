@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { deplierSection } from "./lib-gde-sections.mjs";
 // T08, valeurs et géométrie synthétiques réservées à cette recette.
 function triangle(cote){const o=[0,0];return [o,[0,cote],[cote,cote],o];}
 const zone={id:"t08",revision:1,nature:"zone",nom:"Témoin synthétique T08",geometrieReparee:false,
@@ -13,7 +14,7 @@ const options=["illustratif","estime","mesure","calcule"].map((statut,i)=>({couc
   preuve:!i?{statut,source}:{statut,source,methode:"T08",versionMethode:"v1",titre:"T08",indicateurId:"i"+i,
     code:"t08",unite:"m",valeur:i===2?0:i,position:ancre}}));
 const serveur=await createServer({root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
-  esbuild:{jsx:"automatic"},server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{entries:["e2e/geodata-g17-hote.tsx"]}});
+  esbuild:{jsx:"automatic"},server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]}});
 await serveur.listen();
 const origine=serveur.resolvedUrls.local[0];
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});
@@ -106,7 +107,7 @@ try{
     assert.equal(versions[0].annotations[0].repere.preuve.valeur,0);
     assert.equal(versions[0].annotations[0].repere.trait,"tirets");
     await btn("Supprimer","Delete").click();
-    await btn("Révisions","Revisions").click();
+    await btn("Révisions","Revisions").click();await deplierSection(d,"revisions");
     await btn("Rouvrir","Reopen").click();await d.locator(".gd-choix-revision").first().click();
     await btn("Confirmer le rechargement","Confirm reload").click();
     await marque.waitFor();

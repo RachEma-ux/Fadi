@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blocAnonymise, empriseMaille, estBlocAnonymise, etatCoucheJeu, LIMITES_LECTURE_EMPRISE, maillesDeEmprise } from "@parcours/geodata-model";
 import {
-  anneauBornage, blocsDesZones, brouillonModifie, centreChoisi, cleCompte, compteDeReponse, etiquetteBornage, filtreSaisi, libelleBornage, libelleMotif, nombreFr, planComptes,
+  anneauBornage, resumeZone, texteMesureZone, tracerZone, blocsDesZones, brouillonModifie, centreChoisi, cleCompte, compteDeReponse, etiquetteBornage, filtreSaisi, libelleBornage, libelleMotif, nombreFr, planComptes,
   plafondDuGabarit, plafondReleve, plafondSaisi, refusRelever, resumeBornage, resumeCouche, texteDepassement, texteLimiteCote, texteResumeJeu, texteZones,
 } from "./jeu-contexte-ops";
 
@@ -159,5 +159,26 @@ describe("T12-3 r1 · « Lire les zones » ne fait partir que des blocs entiers 
     }
     for (const z of zones) expect(blocs.some(([o, s, e, n]) => z[0] >= o - 1e-9 && z[1] >= s - 1e-9 && z[2] <= e + 1e-9 && z[3] <= n + 1e-9)).toBe(true);
     expect(blocsDesZones([...zones, ...zones])).toEqual(blocs);
+  });
+});
+
+describe("GEO-479 · bornage par une zone", () => {
+  const contour = { type: "Polygon", coordinates: [[[6.63, 46.51], [6.64, 46.51], [6.64, 46.516], [6.63, 46.516], [6.63, 46.51]], [[6.632, 46.512], [6.634, 46.512], [6.634, 46.514], [6.632, 46.512]]] };
+  it("trace le contour et ses trous, étiquette à l'angle nord-ouest, nombres insécables", () => {
+    const b = tracerZone(contour, null);
+    if (!("emprise" in b)) throw new Error("zone refusée");
+    expect(b.anneaux).toHaveLength(1);
+    expect(b.coin).toEqual([6.63, 46.516]);
+    expect(resumeZone(b.mesure)).toBe("766\u00a0m sur 668\u00a0m");
+    expect(texteMesureZone(b.mesure)).toBe("Rectangle autour de la zone : 766\u00a0m sur 668\u00a0m. Limite : 1\u202f530\u00a0m sur 2\u202f223\u00a0m.");
+  });
+  it("refus avec mesure quand la zone est trop grande, sans mesure quand elle manque", () => {
+    expect(tracerZone(null, null)).toEqual({ motif: "zone-absente", mesure: null });
+    expect(tracerZone(contour, 700)).toMatchObject({ motif: "zone-au-dela-du-gabarit", mesure: { hauteurM: expect.any(Number) } });
+  });
+  it("deux zones de même rectangle ne partagent pas leur compte", () => {
+    const c = { coucheId: "c", versionId: "v", filtre: null };
+    expect(cleCompte(c, [0, 0, 1, 1], "zone:a:1")).not.toBe(cleCompte(c, [0, 0, 1, 1], "zone:b:1"));
+    expect(cleCompte(c, [0, 0, 1, 1], "zone:a:1")).not.toBe(cleCompte(c, [0, 0, 1, 1]));
   });
 });

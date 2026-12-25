@@ -164,8 +164,109 @@ try {
   await retenu.getByRole("list", { name: "Objets relus", exact: true }).waitFor();
   await page.screenshot({ path: join(OUT, "05-relire.png") });
 
+  // --- 7. GEO-479 : jeu borné par une zone du compte. La zone touche trois unités sur les quatre de son rectangle ; dessinée
+  // depuis le jeu au téléphone, elle est choisie au retour et la saisie n'est pas perdue. Contour gardé quand la zone change.
+  const d = 0.004;
+  const enZone = (sommets) => ({ type: "Polygon", coordinates: [[...sommets, sommets[0]].map(([x, y]) => [COIN[0] + x * d, COIN[1] + y * d])] });
+  const appel = (methode, chemin, corps) => page.evaluate(async ([m, c, b]) => {
+    const r = await fetch(`/geodata/api${c}`, { method: m, credentials: "include", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, ...(b ? { body: JSON.stringify(b) } : {}) });
+    return { statut: r.status, corps: await r.json().catch(() => null) };
+  }, [methode, chemin, corps]);
+  const nomZone = `Zone de recette ${randomBytes(3).toString("hex")}`;
+  const zone = await appel("POST", "/zones", { nature: "zone", nom: nomZone, geometrie: enZone([[-1, -1], [-0.5, 0.5], [1, 1], [-1, 1]]) });
+  assert.equal(zone.statut, 201);
+  const ouvrirDisposition = async () => {
+    await page.goto(`${BASE}/geodata#v=${COIN[0]},${COIN[1]},14,0`);
+    await page.reload();
+    await page.locator("[data-gd-donnees]").click();
+    await page.locator("[data-gd-onglet='disposition']").click();
+    await jeu.waitFor();
+    for (const section of ["bornage", "couches"]) await jeu.locator(`[data-gd-jeu-${section}] > summary`).click();
+  };
+  await ouvrirDisposition();
+  const nomJeuZone = `Jeu par zone ${randomBytes(3).toString("hex")}`;
+  await jeu.locator("[data-gd-jeu-nom]").fill(nomJeuZone);
+  await carteCouche.getByRole("checkbox").check();
+  await jeu.locator("[data-gd-jeu-origine]").selectOption("zone");
+  assert.equal(await jeu.locator("[data-gd-jeu-enregistrer]").isDisabled(), true, "Sans zone choisie, rien ne s'enregistre");
+  await jeu.locator("[data-gd-jeu-zone]").selectOption({ label: nomZone });
+  await jeu.locator("[data-gd-jeu-zone-mesure]").waitFor();
+  await carteEtat("prete").waitFor();
+  assert.match(await carteCouche.locator("summary").innerText(), /^3 disponibles · /m, "L'unité du rectangle que la zone ne touche pas est exclue");
+  await page.screenshot({ path: join(OUT, "07-zone.png") });
+  const [creationZone] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/geodata/api/contexte/jeux"),
+    jeu.locator("[data-gd-jeu-enregistrer]").click(),
+  ]);
+  assert.equal(creationZone.status(), 201);
+  assert.ok(!/coordinates/.test(creationZone.request().postData()), "Le contour n'est jamais envoyé par l'écran");
+  const jeuZone = await creationZone.json();
+  assert.equal(jeuZone.zone.etat, "a-jour");
+
+  // La zone est agrandie : le jeu garde son contour (trois unités) jusqu'au geste « Reprendre le contour de la zone ».
+  assert.equal((await appel("PUT", `/zones/${zone.corps.id}`, { revisionAttendue: 1, geometrie: enZone([[-1, -1], [1, -1], [1, 1], [-1, 1]]) })).statut, 200);
+  await ouvrirDisposition();
+  await jeu.locator("[data-gd-jeu-choix]").selectOption({ label: nomJeuZone });
+  await jeu.locator("[data-gd-jeu-zone-changee]").waitFor();
+  await carteEtat("prete").waitFor();
+  assert.match(await carteCouche.locator("summary").innerText(), /^3 disponibles · /m, "Le contour enregistré fait foi");
+  await page.screenshot({ path: join(OUT, "08-zone-changee.png") });
+  await jeu.locator("[data-gd-jeu-zone-reprendre]").click();
+  await jeu.locator("[data-gd-jeu-couche]").filter({ hasText: "4 disponibles" }).waitFor();
+  await jeu.locator("[data-gd-jeu-enregistrer]").click();
+  await jeu.getByText(`Jeu « ${nomJeuZone} » enregistré : Studio 05 peut l'importer.`, { exact: true }).waitFor();
+  assert.equal(await jeu.locator("[data-gd-jeu-zone-changee]").count(), 0);
+
+  // Zone trop grande : refusée avec sa mesure, jamais réduite.
+  const nomGrande = `Grande ${randomBytes(3).toString("hex")}`;
+  assert.equal((await appel("POST", "/zones", { nature: "zone", nom: nomGrande, geometrie: enZone([[-5, -5], [5, -5], [5, 5], [-5, 5]]) })).statut, 201);
+  await ouvrirDisposition();
+  await jeu.locator("[data-gd-jeu-origine]").selectOption("zone");
+  await jeu.locator("[data-gd-jeu-zone]").selectOption({ label: nomGrande });
+  assert.match(await jeu.locator("[data-gd-jeu-zone-refus]").innerText(), /Zone trop grande[\s\S]*Limite : 1\s\d{3}\sm sur 2\s\d{3}\sm\./);
+  assert.equal(await jeu.locator("[data-gd-jeu-enregistrer]").isDisabled(), true);
+  await page.screenshot({ path: join(OUT, "09-zone-trop-grande.png") });
+
+  // Studio 05 : le jeu est dit borné par une zone, sans son nom ; l'import ne rend ni nom ni contour de zone.
+  await page.goto(`${BASE}/studio/analyse-sites?onglet=cadrer`);
+  await onglet(/Données/);
+  const carteZone = contextes.getByRole("article", { name: `Jeu de contexte « ${nomJeuZone} »`, exact: true });
+  assert.match(await carteZone.locator("summary").innerText(), /Zone de \d{3}\sm au plus|Zone de \d{3} m au plus/);
+  await carteZone.locator("summary").click();
+  await carteZone.locator("li[data-etat='prete']").waitFor();
+  const [importZone] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/geodata/api/contexte/jeux/${jeuZone.id}/import`),
+    carteZone.getByRole("button", { name: "Importer la couche prête", exact: true }).click(),
+  ]);
+  const corpsZone = await importZone.json();
+  assert.equal(corpsZone.jeu.borneParZone, true);
+  assert.equal(corpsZone.couches[0].objets.length, 4);
+  assert.ok(!JSON.stringify(corpsZone).includes(nomZone), "Le nom de la zone ne part pas à Studio 05");
+  await contextes.locator("[data-contexte-bornage]").first().waitFor();
+  await page.screenshot({ path: join(OUT, "10-studio-zone.png") });
+
+  // Téléphone : « Dessiner une zone » laisse la carte et le volet Études ; au retour, la saisie est gardée et la zone choisie.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ouvrirDisposition();
+  await jeu.locator("[data-gd-jeu-nom]").fill("Saisie gardée");
+  await jeu.locator("[data-gd-jeu-origine]").selectOption("zone");
+  await jeu.locator("[data-gd-jeu-dessiner-zone]").click();
+  await jeu.waitFor({ state: "detached" });
+  const parCoordonnees = page.locator("[data-gd-zone-par-coordonnees]");
+  await parCoordonnees.locator("summary").click();
+  const champs = [["Longitude minimale", COIN[0] - d], ["Latitude minimale", COIN[1] - d], ["Longitude maximale", COIN[0] + d], ["Latitude maximale", COIN[1] + d]];
+  for (const [nom, valeur] of champs) await parCoordonnees.getByLabel(nom, { exact: true }).fill(valeur.toFixed(6));
+  await parCoordonnees.getByLabel("Nom", { exact: true }).fill("Zone du téléphone");
+  await parCoordonnees.getByRole("button", { name: "Créer la zone", exact: true }).click();
+  await jeu.waitFor();
+  assert.equal(await jeu.locator("[data-gd-jeu-nom]").inputValue(), "Saisie gardée");
+  assert.equal(await jeu.locator("[data-gd-jeu-zone]").evaluate((c) => c.selectedOptions[0]?.textContent), "Zone du téléphone");
+  await jeu.locator("[data-gd-jeu-zone-mesure]").waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Aucun débordement à 390 px");
+  await page.screenshot({ path: join(OUT, "11-zone-telephone.png") });
+
   assert.deepEqual(erreurs, []);
-  console.log("Jeux de contexte : préparer, dépasser, filtrer, enregistrer, importer dans Studio 05, enregistrer l'étude, recharger et relire vérifiés.");
+  console.log("Jeux de contexte : préparer, dépasser, filtrer, enregistrer, importer dans Studio 05, enregistrer l'étude, recharger, relire, puis borner par une zone vérifiés.");
 } finally {
   await navigateur.close();
 }
