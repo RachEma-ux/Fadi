@@ -1,0 +1,164 @@
+/**
+ * Occupation des runners (coordinateur, 25.12.2026) : petits jobs sur les runners légers hors PR de fork, et recette
+ * e2e complète sur les lourds après chaque CI verte d'un push sur main, jamais après une PR, un rouge ou une CI planifiée.
+ */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+
+const racine = new URL("../../", import.meta.url);
+const lire = (chemin) => readFileSync(new URL(chemin, racine), "utf8");
+const LEGER =
+  "runs-on: ${{ vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}";
+
+/** Bloc YAML d'un job (de sa ligne « nom: » à la ligne suivante de même indentation). */
+function job(source, nom) {
+  const lignes = source.split("\n");
+  const debut = lignes.findIndex((l) => l === `  ${nom}:`);
+  assert.ok(debut >= 0, `job ${nom} introuvable`);
+  const fin = lignes.findIndex((l, i) => i > debut && /^ {2}[A-Za-z0-9_-]+:$/.test(l));
+  return lignes.slice(debut, fin < 0 ? undefined : fin).join("\n");
+}
+
+test("l'aiguillage et la nature du diff tournent sur un runner léger, jamais pour une PR de fork", () => {
+  for (const [fichier, nom] of [[".github/workflows/aiguillage-moyen.yml", "choisir"], [".github/workflows/ci.yml", "nature-du-diff"]]) {
+    const bloc = job(lire(fichier), nom);
+    assert.ok(bloc.includes(LEGER), `${fichier} ${nom} : runs-on attendu ${LEGER}`);
+  }
+  // nature-du-diff appelle node : setup-node exigé (node absent des runners auto-hébergés).
+  assert.match(job(lire(".github/workflows/ci.yml"), "nature-du-diff"), /actions\/setup-node@v4/);
+});
+
+test("la recette complète suit seulement une CI verte d'un push sur main du dépôt", () => {
+  const recette = lire(".github/workflows/recette-nuit.yml");
+  assert.match(recette, /workflow_run:\n\s+workflows: \[CI\]\n\s+types: \[completed\]\n\s+branches: \[main\]/);
+  const bloc = job(recette, "recette");
+  for (const condition of [
+    "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.event == 'push'",
+    "github.event.workflow_run.head_branch == 'main'",
+    "github.event.workflow_run.head_repository.full_name == github.repository",
+  ]) assert.ok(bloc.includes(condition), `condition manquante : ${condition}`);
+  // Un run à la fois, jamais annulé ; nom lu par l'aiguillage.
+  assert.match(recette, /concurrency:\n\s+group: recette-nuit-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: false/);
+  assert.match(recette, /^name: Recette e2e de nuit$/m);
+  assert.ok(lire(".github/workflows/aiguillage-moyen.yml").includes('select(.name == "Recette e2e de nuit")'));
+  // Le nom du workflow suivi est bien celui de ci.yml.
+  assert.match(lire(".github/workflows/ci.yml"), /^name: CI$/m);
+});
+
+/** Corps d'un job à partir de « strategy: » (services, env, étapes). */
+function corpsDepuisStrategie(bloc) {
+  const i = bloc.indexOf("\n    strategy:\n");
+  assert.ok(i >= 0, "strategy: introuvable");
+  // Les commentaires qui précèdent le job suivant ne font pas partie du corps.
+  return bloc.slice(i).replace(/(\n {2}#[^\n]*|\n\s*)+$/, "");
+}
+
+test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule branche fixe, un run à la fois", () => {
+  const repetition = lire(".github/workflows/repetition-db3.yml");
+  const ci = lire(".github/workflows/ci.yml");
+  // Même corps que validate-api : une modification de l'un sans l'autre est rouge.
+  const corpsCi = corpsDepuisStrategie(job(ci, "validate-api")).trimEnd();
+  const corpsRepetition = corpsDepuisStrategie(job(repetition, "repetition-api"));
+  assert.ok(corpsRepetition.startsWith(`${corpsCi}\n`), "le corps de la répétition doit commencer par celui de validate-api, à l'identique");
+  // Seule étape ajoutée après la copie : le relevé des essais rouges, qui ne rougit jamais.
+  const ajout = corpsRepetition.slice(corpsCi.length);
+  assert.equal((ajout.match(/\n {6}- name: /g) ?? []).length, 1);
+  assert.match(ajout, /node scripts\/ci\/rouges-vitest\.mjs /);
+  assert.match(repetition, /^on:\n {2}push:\n {4}branches: \[claude\/project-thread-jhk8tw-repetition-file\]\nconcurrency:/m);
+  assert.match(repetition, /concurrency:\n\s+group: repetition-db3\n\s+cancel-in-progress: true/);
+  // Seule la clé DB-3 est transmise, nommée ; jamais « secrets: inherit » ni d'autre secret.
+  assert.doesNotMatch(repetition, /inherit/);
+  const secrets = new Set(repetition.match(/secrets\.[A-Z0-9_]+/g));
+  assert.deepEqual([...secrets], ["secrets.FADI_TEST_DB_SIGNING_KEY"]);
+  assert.match(job(repetition, "repetition-api"), /runs-on: \$\{\{ vars\.CI_RUNNER && 'fadi-lourd' \|\| 'ubuntu-24\.04' \}\}/);
+  // Main d'abord : les tranches attendent le job main-verte, qui exige chaque workflow push de la tête de main vert.
+  assert.match(job(repetition, "repetition-api"), /\n {4}needs: main-verte\n/);
+  const garde = job(repetition, "main-verte");
+  assert.ok(garde.includes("event=push&branch=main"), "main-verte doit lire les runs push de main, et seulement de main");
+  assert.ok(garde.includes("grep -q '^CI='"), "main-verte doit attendre le run CI");
+  assert.ok(garde.includes("grep -Eqv '=completed/(success|skipped)$'"), "main-verte doit refuser tout run non vert");
+  // Seul déclencheur : le push sur la branche fixe (aucune PR, aucun cron, aucun appel).
+  assert.equal(repetition.split("\nconcurrency:")[0].split("\non:\n")[1], "  push:\n    branches: [claude/project-thread-jhk8tw-repetition-file]");
+});
+
+/**
+ * Aiguillage des jobs moyens joué pour de vrai, avec un faux `gh` qui sert un état des runs choisi (jq réel pour --jq).
+ * Cas : lourds libres, GitHub saturé (attente bornée d'un lourd), lourds hors ligne, job long, recette, état illisible.
+ */
+function aiguiller({ runs = [], jobs = {}, panne = false, nombre = 2 }) {
+  const dossier = mkdtempSync(join(tmpdir(), "aiguillage-"));
+  const bloc = job(lire(".github/workflows/aiguillage-moyen.yml"), "choisir");
+  const run = bloc.slice(bloc.indexOf("        run: |\n") + "        run: |\n".length).split("\n").map((l) => l.slice(10)).join("\n");
+  writeFileSync(join(dossier, "etat.json"), JSON.stringify({ runs, jobs }));
+  writeFileSync(join(dossier, "gh"), `#!/usr/bin/env bash
+${panne ? "exit 1" : ""}
+url="$2"; expr="$4"
+if [[ "$url" == */jobs* ]]; then id=$(sed -E 's|.*/runs/([0-9]+)/jobs.*|\\1|' <<< "$url"); jq -r --arg id "$id" '.jobs[$id] // {jobs: []}' "${dossier}/etat.json" | jq -r "$expr"
+else statut=$(sed -E 's|.*status=([a-z_]+).*|\\1|' <<< "$url"); jq -r --arg s "$statut" '{workflow_runs: [.runs[] | select(.status == $s)]}' "${dossier}/etat.json" | jq -r "$expr"; fi
+`, { mode: 0o755 });
+  const sortie = join(dossier, "sortie");
+  writeFileSync(sortie, "");
+  execFileSync("bash", ["-e", "-c", run], {
+    env: { PATH: `${dossier}:${process.env.PATH}`, ACTIF: "true", CAPACITE: "2", NOMBRE: String(nombre), REPLI: "ubuntu-24.04",
+      SATURATION: "2", REPO: "o/d", GITHUB_OUTPUT: sortie, GITHUB_STEP_SUMMARY: "/dev/null" },
+    stdio: ["ignore", process.env.DEBUG_AIG ? "inherit" : "ignore", process.env.DEBUG_AIG ? "inherit" : "ignore"],
+  });
+  return readFileSync(sortie, "utf8").trim();
+}
+const ilYa = (min) => new Date(Date.now() - min * 60_000).toISOString().replace(/\.\d+Z$/, "Z"); // format des dates GitHub
+const lourd = (status, min) => ({ status, labels: ["self-hosted", "fadi-lourd"], created_at: ilYa(min), started_at: status === "in_progress" ? ilYa(min) : null });
+const github = (status, min = 2) => ({ status, labels: ["ubuntu-24.04"], created_at: ilYa(min), started_at: null });
+
+test("aiguillage : lourds libres, puis GitHub saturé avec attente bornée, sinon GitHub", () => {
+  const pr = (jobs) => ({ runs: [{ id: 1, name: "CI", status: "in_progress" }], jobs: { 1: { jobs } } });
+  assert.equal(aiguiller(pr([])), "runner=fadi-lourd");
+  // Deux lourds pris par des jobs moyens récents, GitHub non saturé : GitHub.
+  assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), github("queued")])), "runner=ubuntu-24.04");
+  // GitHub saturé : on attend une vague de lourds.
+  assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), github("queued"), github("queued")])), "runner=fadi-lourd");
+  // Jobs GitHub en file depuis quelques secondes (ouverture d'une PR) : pas une saturation, GitHub.
+  assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), github("queued", 0.1), github("queued", 0.1)])), "runner=ubuntu-24.04");
+  // Plus d'une vague devant : GitHub.
+  assert.equal(aiguiller(pr([lourd("in_progress", 3), lourd("in_progress", 3), lourd("queued", 1), github("queued"), github("queued")])), "runner=ubuntu-24.04");
+  // Lourds hors ligne (job en file depuis 12 min) : GitHub.
+  assert.equal(aiguiller(pr([lourd("queued", 12), lourd("in_progress", 3), github("queued"), github("queued")])), "runner=ubuntu-24.04");
+  // Job long (20 min) sur un lourd : GitHub.
+  assert.equal(aiguiller(pr([lourd("in_progress", 20), lourd("in_progress", 3), github("queued"), github("queued")])), "runner=ubuntu-24.04");
+  // Répétition DB-3 sur les lourds : GitHub.
+  const rep = { runs: [{ id: 1, name: "CI", status: "in_progress" }, { id: 2, name: "Répétition DB-3", status: "in_progress" }],
+    jobs: { 1: { jobs: [github("queued"), github("queued")] }, 2: { jobs: [lourd("in_progress", 2), lourd("in_progress", 2)] } } };
+  assert.equal(aiguiller(rep), "runner=ubuntu-24.04");
+  // Recette de nuit en cours : GitHub même si GitHub sature.
+  assert.equal(aiguiller({ runs: [{ id: 3, name: "Recette e2e de nuit", status: "in_progress" }], jobs: { 3: { jobs: [github("queued"), github("queued")] } } }), "runner=ubuntu-24.04");
+  // État illisible : GitHub.
+  assert.equal(aiguiller({ panne: true }), "runner=ubuntu-24.04");
+});
+
+test("relevé des essais rouges : essais, fichier rouge sans essai, rapport absent", async () => {
+  const { rougesDuRapport } = await import("./rouges-vitest.mjs");
+  const rapport = { testResults: [
+    { name: "/r/apps/api/src/a.test.ts", status: "failed", assertionResults: [
+      { status: "passed", fullName: "a ok" },
+      { status: "failed", fullName: "a > rouge", failureMessages: ["\nAssertionError: attendu 2\n    at x"] },
+      { status: "failed", fullName: "a > sur\ndeux lignes", failureMessages: ["x"] } ] },
+    { name: "/r/apps/api/src/b.test.ts", status: "failed", message: "Hook timed out in 20000ms", assertionResults: [] },
+    { name: "/r/apps/api/src/c.test.ts", status: "passed", assertionResults: [{ status: "passed", fullName: "c" }] },
+  ] };
+  assert.deepEqual(rougesDuRapport(rapport, "/r"), [
+    { fichier: "apps/api/src/a.test.ts", essai: "a > rouge", message: "AssertionError: attendu 2" },
+    { fichier: "apps/api/src/a.test.ts", essai: "a > sur deux lignes", message: "x" },
+    { fichier: "apps/api/src/b.test.ts", essai: "(fichier)", message: "Hook timed out in 20000ms" },
+  ]);
+  const sortie = execFileSync("node", [fileURLToPath(new URL("./rouges-vitest.mjs", import.meta.url)), "/inexistant.json", "p7"], { encoding: "utf8" });
+  assert.match(sortie, /^ROUGE-REPETITION\u241fp7\u241f\(rapport absent\)/);
+  // Résumé impossible à écrire : jamais d'erreur (le verdict reste celui de la tranche).
+  const rapportOk = join(mkdtempSync(join(tmpdir(), "rouges-")), "r.json");
+  writeFileSync(rapportOk, JSON.stringify(rapport));
+  execFileSync("node", [fileURLToPath(new URL("./rouges-vitest.mjs", import.meta.url)), rapportOk, "p7", "/inexistant/dossier/resume.md"], { encoding: "utf8" });
+});

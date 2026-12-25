@@ -31,7 +31,8 @@ import { readLastUser, useAuth } from "../../../lib/auth-context";
 import { isNetworkError } from "../../../lib/reachability";
 import { accuserLot, commandesNonEnvoyees, nomsDesCommandes, separerLourdes, enveloppeSuivante, envoiPartiel, planEnvoi, type PlanEnvoi } from "../import/envoi";
 import { appliquerBrouillon, avecPlancher, commandesEnAttente, creerBrouillon, type Brouillon } from "../planche2d/brouillon";
-import { navigateurEnLigne, useConnexion, useRetourEnLigne } from "../hors-ligne/connexion";
+import { enLigne, navigateurEnLigne, useConnexion, useRetourEnLigne } from "../hors-ligne/connexion";
+import { creerRepriseEnvoi } from "../hors-ligne/reprise-envoi";
 import { cleVariante, identifiantsCites, reporterSurTete, restaurerBrouillon, versHorsLigne, type ApercuHorsLigne, type ConflitHorsLigne, type RejetHorsLigne } from "../hors-ligne/persistance";
 import { invalidationsApresEngagement, lectureApplicable } from "./revision-courante";
 import { ecrireBrouillonHorsLigne, memoriserContexte, retirerBrouillonHorsLigne } from "../hors-ligne/stockage";
@@ -176,7 +177,13 @@ export function useEnregistrement(o: OptionsEnregistrement) {
     }
   }
   // Retour du réseau : les enveloppes conservées repartent, mêmes requestId (le serveur reconnaît un rejeu).
-  useRetourEnLigne(() => { setDepuisCache(null); if (envelope.current && !saving.current) setRejouer(n => n + 1); });
+  // Pendant un envoi qui échoue, le retour est noté : l'envoi le reprend en finissant, sinon rien ne repartirait plus
+  // (règle pure et ses cas voisins : hors-ligne/reprise-envoi.ts, E-16 du 22.12).
+  const reprise = useRef(creerRepriseEnvoi());
+  useRetourEnLigne(() => {
+    setDepuisCache(null);
+    if (reprise.current.retourEnLigne({ enveloppe: !!envelope.current, envoiEnCours: saving.current }) === "envoyer") setRejouer(n => n + 1);
+  });
   useEffect(() => {
     if (rejouer > 0 && envelope.current && o.context && o.brouillon && !saving.current && !horsJeu.current) void save();
   }, [rejouer]);
@@ -322,7 +329,11 @@ export function useEnregistrement(o: OptionsEnregistrement) {
         setError(!navigateurEnLigne() && local.current ? messageAttente(envelope.current ? envelope.current.lots.length - envelope.current.envoyes : 0) : "Confirmation serveur indisponible. Réessayez la même sauvegarde avant de continuer.");
       }
     }
-    finally { saving.current = false; if (o.alive.current) setPending(false); }
+    finally {
+      saving.current = false;
+      if (o.alive.current) setPending(false);
+      if (reprise.current.finEnvoi({ enveloppe: !!envelope.current, enLigne: enLigne(), actif: o.alive.current && !horsJeu.current })) setRejouer(n => n + 1);
+    }
   }
 
   /**
