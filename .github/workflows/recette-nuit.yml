@@ -1,5 +1,6 @@
 name: Recette e2e de nuit
-# Recette e2e complète (les 7 tranches de ci.yml) chaque nuit sur le runner auto-hébergé lourd, PostgreSQL sans fsync.
+# Nom gardé : l'aiguillage (aiguillage-moyen.yml) le lit pour laisser les jobs moyens chez GitHub pendant la recette.
+# Recette e2e complète (les 7 tranches de ci.yml) chaque nuit et après chaque CI verte de main sur le runner auto-hébergé lourd, PostgreSQL sans fsync.
 # Ni prioritaire ni bloquante : jamais un contrôle requis, aucune PR, fusion ni livraison préprod n'en dépend (la veille
 # ne lit que les workflows `push` de main). Le résultat reste consigné dans l'historique de ce workflow. Sans la
 # variable CI_RUNNER, les tranches retombent sur les runners GitHub.
@@ -8,6 +9,13 @@ on:
     # 0 h 07 UTC = 1 h 07 (hiver) / 2 h 07 (été) à Zurich, hors des heures de travail et avant le corpus lourd du lundi.
     - cron: "7 0 * * *"
   workflow_dispatch:
+  # Aussi après chaque CI verte d'un push sur main (coordinateur, 25.12.2026 : les runners lourds étaient à vide 75 % du
+  # temps et le cron de nuit part parfois avec 5 h 40 de retard). Toujours non requise : un run à la fois (concurrence
+  # ci-dessous, sans annulation ; GitHub ne garde qu'un run en attente), sur la tête de main au moment du départ.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 concurrency:
   group: recette-nuit-${{ github.ref }}
   cancel-in-progress: false
@@ -15,7 +23,8 @@ permissions:
   contents: read
 jobs:
   recette:
-    if: ${{ github.repository == 'RachEma-ux/Fadi' }}
+    # Après la CI : seulement un push sur main entièrement vert (ni PR, ni CI planifiée, ni rouge).
+    if: ${{ github.repository == 'RachEma-ux/Fadi' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
     # ci.yml appelle l'aiguillage des jobs moyens (actions: read) : un appelant plus restreint fait échouer le
     # démarrage du run (startup_failure du 21.12). Droit borné à ce job ; ces permissions remplacent celles du
     # niveau global, d'où contents: read répété.
@@ -27,7 +36,7 @@ jobs:
       recette_nuit: true
   bilan:
     needs: recette
-    if: ${{ always() && github.repository == 'RachEma-ux/Fadi' }}
+    if: ${{ always() && github.repository == 'RachEma-ux/Fadi' && needs.recette.result != 'skipped' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:

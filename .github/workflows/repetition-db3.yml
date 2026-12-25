@@ -1,0 +1,245 @@
+name: Répétition DB-3
+# Répétition des essais API avec base (DB-3) avant la file des PR (coordinateur, 25.12.2026). La branche fixe
+# claude/project-thread-jhk8tw-repetition-file réunit main et plusieurs lots relus favorables ; elle est réécrite par le fil « Intégrer les
+# livraisons ». Chaque push lance ici les 3 tranches de validate-api, sur les runners lourds quand CI_RUNNER est posée.
+# Ni PR, ni contrôle requis : rien ne compte dans les trois PR en CI et un rouge ne bloque ni n'accuse personne. Il est
+# rejoué une fois sur la tranche concernée (rerun-failed-jobs), puis isolé lot par lot.
+# Main d'abord : rien ne part si main n'est pas verte (job main-verte).
+# Un seul run à la fois : un nouveau push annule le précédent. Seul secret transmis : la clé DB-3, nommée.
+# Le corps du job est celui de validate-api dans ci.yml, à l'identique (scripts/ci/runners-occupes.test.mjs).
+on:
+  push:
+    branches: [claude/project-thread-jhk8tw-repetition-file]
+concurrency:
+  group: repetition-db3
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  # Main d'abord (règle de Roch, coordinateur 25.12.2026) : la répétition ne prend les lourds que si main est verte,
+  # c'est-à-dire si chaque workflow `push` de la tête de main a son dernier run en « success ». Run de main en cours :
+  # attente (au plus 20 min, coordinateur 25.12), puis fin « non jouée, main pas encore verte », sans rouge ni tranche
+  # lancée ; un rouge, ou une lecture impossible : arrêt, sans rien lancer, et le dire. Une seule attente à la fois : le
+  # groupe de concurrence du workflow annule l'attente précédente à chaque push.
+  main-verte:
+    name: main verte avant la répétition
+    if: ${{ github.repository == 'RachEma-ux/Fadi' }}
+    # Runner LÉGER : sur « fadi-vps », l'attente prenait un lourd (étiquette commune), compté occupé par l'aiguillage et
+    # retiré à main (second run du 25.12, lourd-2 tenu 26 min par cette attente).
+    runs-on: ${{ vars.CI_RUNNER && 'fadi-leger' || 'ubuntu-latest' }}
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      jouer: ${{ steps.etat.outputs.jouer }}
+    steps:
+      - name: Lire l'état de main dans l'API GitHub
+        id: etat
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for essai in $(seq 1 20); do
+            tete=$(gh api "repos/$REPO/commits/main" --jq .sha) || { echo "::error::Tête de main illisible : répétition non lancée."; exit 1; }
+            etats=$(gh api "repos/$REPO/actions/runs?head_sha=$tete&event=push&branch=main&per_page=100" \
+              --jq '.workflow_runs | group_by(.name) | map(max_by(.created_at)) | map("\(.name)=\(.status)/\(.conclusion // "-")") | .[]') \
+              || { echo "::error::Runs de main illisibles : répétition non lancée."; exit 1; }
+            echo "main ${tete:0:9} (essai $essai) :"; printf '%s\n' "$etats" | sed 's/^/  /'
+            # Un rouge déjà connu arrête tout de suite, sans attendre les autres runs (relecture P3).
+            if printf '%s\n' "$etats" | grep '=completed/' | grep -Eqv '=completed/(success|skipped)$'; then
+              echo "::error::main ${tete:0:9} n'est pas verte : répétition non lancée (main d'abord)."; exit 1
+            fi
+            # Tant que le run « CI » n'existe pas, main n'est pas dite verte (relecture P2).
+            if ! printf '%s\n' "$etats" | grep -q '^CI='; then sleep 60; continue; fi
+            if printf '%s\n' "$etats" | grep -qv '=completed/'; then sleep 60; continue; fi
+            # Aucune CI de main en cours ni en file, quelle que soit sa tête (coordinateur, 25.12) : sinon, attendre.
+            en_cours=$(gh api "repos/$REPO/actions/runs?branch=main&event=push&per_page=30" \
+              --jq '[.workflow_runs[] | select(.name == "CI" and .status != "completed")] | length') \
+              || { echo "::error::Runs de main illisibles : répétition non lancée."; exit 1; }
+            if [ "$en_cours" != 0 ]; then echo "  CI de main en cours ou en file ($en_cours) : attente."; sleep 60; continue; fi
+            echo "jouer=oui" >> "$GITHUB_OUTPUT"
+            echo "main ${tete:0:9} verte : répétition lancée." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          done
+          # Limite de 20 min : le runner léger est rendu, sans rouge ; la répétition se relance par un nouveau push.
+          echo "jouer=non" >> "$GITHUB_OUTPUT"
+          echo "::notice::Répétition non jouée, main pas encore verte après 20 min."
+          echo "Répétition non jouée, main pas encore verte après 20 min." >> "$GITHUB_STEP_SUMMARY"
+  # Main d'abord, pendant la répétition aussi (coordinateur, 25.12) : dès qu'une CI de main est en cours ou en file, ce job
+  # annule le run de répétition et rend les lourds. Runner léger ; il s'arrête seul quand plus aucune tranche ne tourne.
+  rendre-lourds:
+    name: rendre les lourds à main
+    needs: main-verte
+    if: ${{ needs.main-verte.outputs.jouer == 'oui' }}
+    runs-on: ${{ vars.CI_RUNNER && 'fadi-leger' || 'ubuntu-latest' }}
+    timeout-minutes: 160
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Surveiller les CI de main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          while sleep 60; do
+            main=$(gh api "repos/$REPO/actions/runs?branch=main&event=push&per_page=30" \
+              --jq '[.workflow_runs[] | select(.name == "CI" and .status != "completed")] | length') || continue
+            if [ "$main" != 0 ]; then
+              echo "CI de main arrivée : répétition annulée, lourds rendus." | tee -a "$GITHUB_STEP_SUMMARY"
+              gh api -X POST "repos/$REPO/actions/runs/$RUN/cancel" > /dev/null || continue; exit 0
+            fi
+            reste=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=50" \
+              --jq '[.jobs[] | select(.name != "rendre les lourds à main" and .status != "completed")] | length') || continue
+            [ "$reste" = 0 ] && exit 0
+          done
+  repetition-api:
+    name: Répétition DB-3 — tranche ${{ matrix.tranche }}
+    needs: main-verte
+    if: ${{ needs.main-verte.outputs.jouer == 'oui' }}
+    # Lourd : ≈ ×2,7 la durée GitHub (reste ≈ 40-75 min) ; délai large, la répétition n'est jamais sur le chemin des PR.
+    runs-on: ${{ vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        tranche: [p7, lourds, reste]
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: fadi
+          POSTGRES_PASSWORD: fadi_ci_password
+          POSTGRES_DB: fadi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://fadi:fadi_ci_password@localhost:5432/fadi_test
+      WEB_ORIGIN: http://localhost:5173
+      # app.test.ts registers one user per authorization scenario against a
+      # single shared Express app (one in-memory rate limiter for the whole
+      # file) — see apps/api/.env.test.example for the full explanation.
+      AUTH_RATE_LIMIT: "2000"
+      AUTH_IDENTIFIER_RATE_LIMIT: "500"
+      API_RATE_LIMIT: "5000"
+    steps:
+      - uses: actions/checkout@v4
+      # G1-020 : mémoire disponible au départ, pic et minimum disponible relevés jusqu'à la fin du job (jamais rouge).
+      - name: Mémoire du runner au départ
+        run: bash scripts/ci/memoire.sh debut || true
+      # Seule étape propre à la répétition avant les essais (premier run du 25.12 : TRUNCATE … CASCADE des remises à zéro
+      # coupés à 15 s sur le disque du lourd, fsync ≈ 17 ms, 40 rouges en tranche p7). Base jetable : sans fsync ni
+      # validation synchrone, comme la recette de nuit ; aucun essai ni délai ne change.
+      - name: PostgreSQL sans fsync (base jetable de la répétition)
+        run: |
+          pg=$(docker ps -q --filter "ancestor=postgis/postgis:16-3.4")
+          docker exec "$pg" psql -v ON_ERROR_STOP=1 -U fadi -d fadi_test \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+          test "$(docker exec "$pg" psql -U fadi -d fadi_test -tAc "SHOW fsync")" = off
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:migrate
+      # GDAL sans dépendre d'un miroir lent (22.12 : 43 min perdues sur #914 à l'installer depuis le miroir Azure) :
+      # paquets gardés en cache (clé = image du runner + liste des paquets), sinon téléchargés avec un délai court et un
+      # second miroir en repli ; arrêt net au-delà de 5 min (scripts/ci/installer-paquets-apt.sh). Rien n'est sauté.
+      - name: Clé du cache des paquets GDAL
+        id: cle-gdal
+        run: echo "cle=apt-$(. /etc/os-release && echo "$VERSION_ID")-${ImageVersion:-inconnue}-gdal-bin" >> "$GITHUB_OUTPUT"
+      - name: Paquets GDAL gardés en cache
+        id: cache-gdal
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/paquets-apt/gdal
+          key: ${{ steps.cle-gdal.outputs.cle }}
+      - name: GDAL pour les tests du travailleur terrain
+        timeout-minutes: 6
+        run: |
+          scripts/ci/installer-paquets-apt.sh ~/paquets-apt/gdal gdal-bin
+          gdalinfo --version
+      - name: Garder les paquets GDAL en cache
+        if: ${{ steps.cache-gdal.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/paquets-apt/gdal
+          key: ${{ steps.cle-gdal.outputs.cle }}
+      # DB-3 (#157, accord du maître d'ouvrage du 22 octobre 2026) : avec la clé de signature (secret
+      # FADI_TEST_DB_SIGNING_KEY, dont la clé publique est enrôlée dans le registre relu approved-test-authorities.ts),
+      # la base PostGIS jetable de ce job est préparée et attestée (scripts/db3/preparer-base-test.mjs), et TOUTES les
+      # suites API y tournent derrière la garde. Sans le secret (PR d'un fork, clé non installée), la garde reste
+      # fermée : le contrôle historique exige que seule la liste fermée soit refusée, par la garde seule.
+      # Terrain TER-03 (TER-D6) : les tests du travailleur exigent GDAL ; installé ici (Ubuntu 24.04 : GDAL 3.8.4), le
+      # travailleur de préproduction épingle Debian bookworm 3.6.2 (essai dans le job image).
+      # Relecture de #927 (25.12.2026) : GitHub ne donne pas les secrets du dépôt aux PR de Dependabot. Sans clé, les
+      # suites avec base seraient déclarées non exécutées et le contrôle resterait vert sans qu'elles aient tourné.
+      # La garde sans clé n'est donc admise que pour une PR venue d'un fork ; partout ailleurs, l'absence de clé est rouge.
+      - name: Clé DB-3 exigée hors PR de fork (essais avec base jamais verts sans avoir tourné)
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+          DEPOT: ${{ github.repository }}
+          DEPOT_TETE: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then echo "Clé DB-3 présente."; exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -n "$DEPOT_TETE" ] && [ "$DEPOT_TETE" != "$DEPOT" ]; then
+            echo "PR d'un fork ($DEPOT_TETE) : suites DB-3 déclarées non exécutées, comme prévu."
+            exit 0
+          fi
+          echo "::error::Clé DB-3 absente sur ${GITHUB_EVENT_NAME:-?} du dépôt (PR Dependabot ?) : les essais avec base n'ont pas tourné. Reprendre la montée sur une branche du projet."
+          exit 1
+      - name: Tests API de la tranche — sur base jetable attestée (DB-3), sinon suites DB-3 déclarées non exécutées
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+          TRANCHE: ${{ matrix.tranche }}
+        run: |
+          sortie="$RUNNER_TEMP/api-tranche-$TRANCHE"; mkdir -p "$sortie"
+          node --test scripts/check-api-tests-db3.test.mjs
+          (cd apps/api && npx vitest list --filesOnly --json="$sortie/liste.json" > /dev/null)
+          node scripts/ci/tranches-api.mjs fichiers "$TRANCHE" "$sortie/liste.json" > "$sortie/fichiers.txt"
+          echo "tranche $TRANCHE : $(wc -l < "$sortie/fichiers.txt") fichier(s)"
+          mapfile -t fichiers < <(sed "s|^|$PWD/apps/api/|" "$sortie/fichiers.txt")
+          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then
+            DB3_ADMIN_URL=postgresql://fadi:fadi_ci_password@127.0.0.1:5432/fadi_test DB3_KEY_ID=fadi-ci-db3 \
+              DB3_RUN_ID="${{ github.run_id }}-${{ github.run_attempt }}" DB3_COMMIT_SHA="${{ github.sha }}" \
+              DB3_SORTIE="$RUNNER_TEMP/db3" node scripts/db3/preparer-base-test.mjs
+            echo "::add-mask::$(sed -n 's|^TEST_DATABASE_URL=postgresql://[^:]*:\([^@]*\)@.*|\1|p' "$RUNNER_TEMP/db3/env")"
+            set -a; . "$RUNNER_TEMP/db3/env"; set +a
+            unset FADI_TEST_DB_SIGNING_KEY
+            echo db3 > "$sortie/mode"
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile="$sortie/rapport.json" "${fichiers[@]}" || true
+            node scripts/ci/tranches-api.mjs controler "$TRANCHE" "$sortie/liste.json" "$sortie/rapport.json" --db3-actif
+          else
+            echo "DB-3 non exécuté : secret FADI_TEST_DB_SIGNING_KEY absent (PR d'un fork, ou clé non installée)."
+            echo garde > "$sortie/mode"
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile="$sortie/rapport.json" "${fichiers[@]}" || true
+            node scripts/ci/tranches-api.mjs controler "$TRANCHE" "$sortie/liste.json" "$sortie/rapport.json"
+          fi
+      # Rapport publié même en échec (diagnostic) ; l'agrégateur refuse de toute façon une tranche rouge.
+      - name: Rapport de la tranche pour l'agrégateur
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-tranche-${{ matrix.tranche }}
+          path: ${{ runner.temp }}/api-tranche-${{ matrix.tranche }}/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Mémoire du job (pic et minimum disponible)
+        if: ${{ always() }}
+        run: bash scripts/ci/memoire.sh fin || true
+      # Propre à la répétition (après le corps identique à validate-api) : essais rouges au journal et au résumé, pour
+      # analyses/suivi/outils/rapport-repetition.mjs (les artefacts ne sont pas joignables depuis les fils).
+      - name: Essais rouges de la tranche (journal et résumé)
+        if: ${{ always() }}
+        env:
+          TRANCHE: ${{ matrix.tranche }}
+        run: node scripts/ci/rouges-vitest.mjs "$RUNNER_TEMP/api-tranche-$TRANCHE/rapport.json" "$TRANCHE" "$GITHUB_STEP_SUMMARY"

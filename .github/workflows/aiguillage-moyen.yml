@@ -3,6 +3,8 @@ name: Aiguillage des jobs moyens
 # toujours plus courts que validate (≈ 28 min), qui fait le chemin critique des PR. Ils ne vont sur `fadi-lourd` que si
 # assez de runners lourds sont libres à cet instant et qu'aucune recette de nuit n'est en cours ou en file ; sinon ils restent chez
 # GitHub. Aucun ralentissement possible des PR : au pire une course entre deux PR fait attendre un job quelques minutes.
+# Exception (25.12.2026) : GitHub saturé (CI_SATURATION_GITHUB jobs en file, 2 par défaut), le job attend un lourd, au plus
+# une vague de jobs moyens devant lui ; jamais derrière un job long, la répétition DB-3 ou des lourds hors ligne.
 # Retombe sur GitHub sans la variable CI_RUNNER, sur un push sur main, pour une PR de fork et en cas d'erreur de lecture.
 on:
   workflow_call:
@@ -11,6 +13,16 @@ on:
         description: Nombre de jobs moyens à placer ensemble
         type: number
         default: 1
+      debordement:
+        description: >-
+          Débordement de tranches e2e de PR (25.12.2026) : un lourd seulement pour une PR, GitHub saturé et assez de lourds
+          libres à l'instant (jamais d'attente), aucun lourd bloqué ; sinon GitHub.
+        type: boolean
+        default: false
+      reserves:
+        description: Lourds déjà promis par un autre aiguillage du même run, comptés comme occupés
+        type: number
+        default: 0
       github:
         description: Runner GitHub de repli
         type: string
@@ -23,7 +35,11 @@ permissions:
   actions: read
 jobs:
   choisir:
-    runs-on: ubuntu-latest
+    # Job léger (quelques secondes d'appels à l'API) : sur un runner auto-hébergé léger quand CI_RUNNER est posée, sauf
+    # pour une PR de fork (dépôt public, jamais de code de fork sur nos runners), pour laisser chez GitHub les places
+    # simultanées aux tranches e2e et à validate (relevé du 25.12.2026 : 16 jobs « choisir » chez GitHub et des tranches
+    # e2e en file 10 à 11 min sur la limite de jobs simultanés). gh est installé dans le modèle des runners.
+    runs-on: ${{ vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 3
     outputs:
       runner: ${{ steps.choix.outputs.runner }}
@@ -37,6 +53,11 @@ jobs:
           ACTIF: ${{ vars.CI_RUNNER != '' && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
           CAPACITE: ${{ vars.CI_LOURDS || '2' }}  # 2 runners lourds (2 × 2 CPU / 9 Go depuis le 21.12)
           NOMBRE: ${{ inputs.nombre }}
+          # Jobs GitHub en file à partir desquels GitHub est tenu pour saturé.
+          SATURATION: ${{ vars.CI_SATURATION_GITHUB || '2' }}
+          DEBORDEMENT: ${{ inputs.debordement }}
+          RESERVES: ${{ inputs.reserves }}
+          EVENEMENT: ${{ github.event_name }}
           REPLI: ${{ inputs.github }}
         run: |
           choix="$REPLI"
@@ -44,28 +65,61 @@ jobs:
             # Jobs fadi-lourd en file ou en cours dans les runs actifs du dépôt (le runner auto-hébergé n'est visible
             # que par ses jobs : la liste des runners demande un droit d'administration).
             # Toute requête en échec rend le compte incomplet : on reste alors chez GitHub.
+            # Sortie : « lourds actifs, lourds bloqués, lourds longs, jobs GitHub en file ».
             compter() {
-              local statut run ids n total=0
+              local statut run ids n actifs=0 bloques=0 longs=0 file_github=0 a b l g
               for statut in queued in_progress; do
-                ids+=$(gh api "repos/$REPO/actions/runs?status=$statut&per_page=100" --jq '.workflow_runs[].id') || return 1
+                ids+=$(gh api "repos/$REPO/actions/runs?status=$statut&per_page=100" --jq '.workflow_runs[] | "\(.id) \(.name == "Répétition DB-3")"') || return 1
                 ids+=$'\n'
                 # La recette de nuit, en cours ou en file, prend les lourds pour longtemps (7 tranches de ~30 min) : les
                 # jobs moyens n'attendent pas derrière elle, ils restent chez GitHub (22.12 : CI de main 9d3d2b21 en file
                 # derrière une recette lancée en même temps, l'aiguillage ayant compté avant que ses tranches existent).
                 nuit=$(gh api "repos/$REPO/actions/runs?status=$statut&per_page=100" \
                   --jq '[.workflow_runs[] | select(.name == "Recette e2e de nuit")] | length') || return 1
-                if [ "$nuit" -gt 0 ]; then echo "recette de nuit $statut" >&2; echo 999; return 0; fi
+                if [ "$nuit" -gt 0 ]; then echo "recette de nuit $statut" >&2; echo "999 0 1 0"; return 0; fi
               done
-              for run in $(printf '%s\n' "$ids" | sort -u); do
-                n=$(gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
-                  --jq '[.jobs[] | select(.status != "completed" and (.labels | index("fadi-lourd")))] | length') || return 1
-                total=$((total + n))
-              done
-              echo "$total"
+              while read -r run repetition; do
+                [ -n "$run" ] || continue
+                # GitHub en file : seulement depuis plus de 60 s (à l'ouverture d'une PR, tous les jobs passent 2 à 7 s en file ;
+                # relecture du 25.12.2026). Bloqué : en file depuis plus de 10 min sur un lourd (lourds hors ligne ou engorgés). Long : un job de la
+                # répétition DB-3, ou parti depuis plus de 15 min (au-delà d'un job moyen, ≈ 10 min sur un lourd).
+                read -r a b l g < <(gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" --jq "
+                  [.jobs[] | select(.status != \"completed\")] as \$j
+                  | (\$j | map(select(.labels | index(\"fadi-lourd\")))) as \$l
+                  | [ (\$l | length),
+                      (\$l | map(select(.status == \"queued\" and (.created_at | fromdateiso8601) < (now - 600))) | length),
+                      (\$l | map(select($repetition or (.status == \"in_progress\" and ((.started_at // .created_at) | fromdateiso8601) < (now - 900)))) | length),
+                      (\$j | map(select(.status == \"queued\" and any(.labels[]; startswith(\"ubuntu-\")) and (.created_at | fromdateiso8601) < (now - 60))) | length) ]
+                  | map(tostring) | join(\" \")") || return 1
+                actifs=$((actifs + a)); bloques=$((bloques + b)); longs=$((longs + l)); file_github=$((file_github + g))
+              done < <(printf '%s\n' "$ids" | sort -u)
+              echo "$actifs $bloques $longs $file_github"
             }
-            occupes=$(compter) || occupes=""
-            if [ -n "$occupes" ] && [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then choix=fadi-lourd; fi
-            echo "runners lourds : $occupes occupé(s) sur $CAPACITE, $NOMBRE job(s) à placer"
+            if etat=$(compter); then
+              read -r occupes bloques longs file_github <<< "$etat"
+              occupes=$((occupes + ${RESERVES:-0}))
+              echo "runners lourds : $occupes occupé(s) sur $CAPACITE ($bloques bloqué(s), $longs long(s)) ; $file_github job(s) GitHub en file ; $NOMBRE job(s) à placer"
+              if [ "$DEBORDEMENT" = true ]; then
+                # Débordement : PR seulement, GitHub saturé, lourds libres à l'instant, aucun lourd bloqué (hors ligne).
+                if [ "$EVENEMENT" = pull_request ] && [ "$file_github" -ge "$SATURATION" ] && [ "$bloques" -eq 0 ] \
+                   && [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then
+                  choix=fadi-lourd
+                  echo "GitHub saturé, lourds libres : tranches débordées sur les lourds."
+                fi
+              elif [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then
+                choix=fadi-lourd
+              # GitHub saturé (relevé du 25.12.2026 : Studio V1 et image de #941 en file 15 min chez GitHub pendant que
+              # les lourds se libéraient) : le job attend un lourd plutôt que GitHub, attente bornée à une vague de jobs
+              # moyens (au plus CAPACITE jobs devant lui, aucun job long ni bloqué). Lourds hors ligne (jobs bloqués),
+              # job long ou état illisible : GitHub, comme avant.
+              elif [ "$file_github" -ge "$SATURATION" ] && [ "$bloques" -eq 0 ] && [ "$longs" -eq 0 ] \
+                   && [ $((occupes + NOMBRE)) -le $((2 * CAPACITE)) ]; then
+                choix=fadi-lourd
+                echo "GitHub saturé : attente d'un lourd (une vague au plus)."
+              fi
+            else
+              echo "état des runners illisible : GitHub"
+            fi
           fi
           echo "runner=$choix" >> "$GITHUB_OUTPUT"
           echo "Jobs moyens : **$choix**" >> "$GITHUB_STEP_SUMMARY"

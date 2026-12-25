@@ -1,0 +1,69 @@
+# Suivi automatique des dépendances (audit du 24.12.2026, repris le 25.12 après relecture de #927).
+#
+# Règles :
+# - Une seule PR Dependabot ouverte à la fois par écosystème (npm, Actions, Docker) (au plus trois PR en CI pour tout le dépôt).
+# - Les dépendances épinglées à une version exacte dans un package.json (web-ifc, occt-wasm, manifold-3d, three,
+#   maplibre-gl, playwright, vitest…) ne montent jamais dans le groupe : chacune a sa propre PR, pour qu'une régression
+#   n'en bloque pas d'autres. L'essai scripts/ci/dependabot.test.mjs exige que toute version exacte soit listée ici.
+# - Les paquets internes @parcours/* sont des espaces de travail du dépôt, jamais tirés du registre.
+# - GitHub ne donne pas les secrets du dépôt aux PR de Dependabot : les tests API y passent sans base attestée DB-3 et
+#   la CI les déclare ROUGES (scripts/ci/tranches-api.mjs, garde réservée aux PR de fork). Une montée se reprend donc
+#   toujours sur une branche du projet avant fusion.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Zurich
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "@parcours/*"
+    groups:
+      correctifs-et-mineures:
+        patterns: ["*"]
+        exclude-patterns:
+          - "@aws-sdk/client-s3"
+          - "@tabler/icons"
+          - "@types/three"
+          - "@types/ws"
+          - "@unlazy/react"
+          - "axe-core"
+          - "earcut"
+          - "geotiff"
+          - "laz-perf"
+          - "manifold-3d"
+          - "maplibre-gl"
+          - "occt-wasm"
+          - "playwright"
+          - "three"
+          - "vitest"
+          - "web-ifc"
+          - "ws"
+        update-types: [patch, minor]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+      timezone: Europe/Zurich
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
+  # Images de base des Dockerfile (Dockerfile de l'application ; recette et travailleur terrain de la préprod). Ajouté le
+  # 25.12.2026 : aucun Dockerfile n'était suivi. Les étiquettes ne sont pas épinglées par empreinte : Dependabot propose
+  # donc des changements d'étiquette, jamais une montée silencieuse. Exclus : la majeure de node (choix du projet, Node 22),
+  # l'image Playwright (même version que le paquet npm playwright épinglé, montés ensemble à la main) et ops/ (versions
+  # de PostgreSQL choisies pour les montées et la reprise, jamais automatiques).
+  - package-ecosystem: docker
+    directories: ["/", "/deploy/preprod"]
+    schedule:
+      interval: monthly
+      timezone: Europe/Zurich
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mcr.microsoft.com/playwright"

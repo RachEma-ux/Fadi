@@ -30,15 +30,80 @@ permissions:
 env:
   NODE_OPTIONS: --max-old-space-size=6144
 jobs:
-  # Jobs moyens (image, Studio V1) : runner auto-hébergé lourd seulement s'il en reste deux de libres, sinon GitHub
-  # (aiguillage-moyen.yml). Sauté en recette de nuit (événement de l'appelant) comme les jobs qu'il aiguille.
+  # Jobs moyens (Studio V1, puis image) : chacun prend un lourd s'il en reste un de libre, sinon GitHub
+  # (aiguillage-moyen.yml). Placés un par un (25.12.2026) : demandés ensemble, ils partaient tous deux chez GitHub dès
+  # qu'un seul lourd était libre. Le second compte le lourd promis au premier (« reserves ») : jamais deux jobs sur le
+  # même lourd. Sautés en recette de nuit (événement de l'appelant) comme les jobs qu'ils aiguillent.
   aiguillage:
     if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
     permissions:
       actions: read
     uses: ./.github/workflows/aiguillage-moyen.yml
     with:
+      nombre: 1
+  aiguillage-image:
+    needs: aiguillage
+    # !cancelled() : une panne du premier aiguillage ne saute jamais l'image, elle retombe au pire sur GitHub.
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') }}
+    permissions:
+      actions: read
+    uses: ./.github/workflows/aiguillage-moyen.yml
+    with:
+      nombre: 1
+      reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && 1 || 0 }}
+  # Débordement des tranches e2e (Roch, 25.12.2026) : p2-b et planche-b, seules tranches qui restent sous la plus longue
+  # tranche GitHub (geodata, ≈ 28 min) une fois sur un lourd (recette de nuit sans fsync : 19,6 et 25,5 min) et vertes deux
+  # nuits de suite, vont sur un lourd pour une PR quand GitHub est saturé et que deux lourds sont libres à l'instant, en
+  # plus de ceux promis aux jobs moyens. Main, fork, lourd occupé ou hors ligne, aiguillage en échec : GitHub.
+  # Une tranche rouge sur lourd sort de cette liste (et de son essai, scripts/ci/runners-occupes.test.mjs).
+  aiguillage-e2e:
+    needs: [aiguillage, aiguillage-image]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    permissions:
+      actions: read
+    uses: ./.github/workflows/aiguillage-moyen.yml
+    with:
       nombre: 2
+      debordement: true
+      reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && (needs.aiguillage-image.outputs.runner == 'fadi-lourd' && 2 || 1) || (needs.aiguillage-image.outputs.runner == 'fadi-lourd' && 1 || 0) }}
+  # F7R-003 (liste des chemins validée le 25.12.2026) : une PR dont TOUS les fichiers sont des `.md` de la liste de
+  # scripts/ci/documentation-seule.mjs ne joue ni les tests API, ni les tranches e2e, ni la construction de l'image ;
+  # les agrégateurs `validate`, `e2e` et `image` refont alors la lecture eux-mêmes et ne sont verts que si elle
+  # confirme : jamais un job sauté compté comme réussi. La règle lue est celle de la BASE de la PR. Doute (liste
+  # illisible, base absente, règle absente de la base, chemin suspect, ci.yml ou la règle touchés) = CI complète.
+  # Un push sur main joue toujours tout.
+  nature-du-diff:
+    name: Nature du diff (documentation seule, F7R-003)
+    if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+    # Job léger (git et node seulement, setup-node ci-dessous) : runner auto-hébergé léger hors PR de fork, comme
+    # l'aiguillage, pour garder les places GitHub aux jobs lourds.
+    runs-on: ${{ vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      documentation_seule: ${{ steps.nature.outputs.documentation_seule }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lire le diff avec la règle de la base
+        id: nature
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Tout échec (base illisible, règle absente de la base) = « non » : CI complète, jamais un rouge ici.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$GITHUB_BASE_REF" = main ] && git fetch --no-tags --depth=1 origin "$BASE_SHA" \
+             && git show "$BASE_SHA:scripts/ci/documentation-seule.mjs" > "$RUNNER_TEMP/regle-doc.mjs" 2>/dev/null; then
+            node "$RUNNER_TEMP/regle-doc.mjs" --base "$BASE_SHA" || echo "documentation_seule=non" >> "$GITHUB_OUTPUT"
+          else
+            echo "CI complète : push, PR vers une autre base que main, base illisible ou règle absente de la base."
+            echo "documentation_seule=non" >> "$GITHUB_OUTPUT"
+          fi
+
   # Recette Studio sur profil PostGIS neuf (#166, D-H) : sur chaque push dans `main` et sur toute PR qui touche Studio
   # (API, schéma init.sql, module web, modèle, recette, scripts de validation, ce fichier). Hors périmètre, le job
   # réussit sans exécuter la recette et le dit dans son résumé : il peut donc être un contrôle requis.
@@ -95,6 +160,9 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+      # G1-020 : mémoire disponible au départ, pic et minimum disponible relevés jusqu'à la fin du job (jamais rouge).
+      - name: Mémoire du runner au départ
+        run: bash scripts/ci/memoire.sh debut || true
       - name: Périmètre Studio touché ? (push sur main = toujours)
         id: perimetre
         env:
@@ -222,6 +290,9 @@ jobs:
             work/studio-v1-proof/studio-*.png
             work/studio-v1-proof/existing-atelier-seam.png
           if-no-files-found: error
+      - name: Mémoire du job (pic et minimum disponible)
+        if: ${{ always() }}
+        run: bash scripts/ci/memoire.sh fin || true
 
   mission-docs-pure:
     name: Mission 004 — documentation sans base (intégration non exécutée)
@@ -357,10 +428,24 @@ jobs:
         with:
           # EX-101 : le contrôle des régressions pertinentes compare le diff de la PR à sa base.
           fetch-depth: 0
+      # G1-020 : mémoire disponible au départ, pic et minimum disponible relevés jusqu'à la fin du job (jamais rouge).
+      - name: Mémoire du runner au départ
+        run: bash scripts/ci/memoire.sh debut || true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      # AIT-048 (25.12.2026) : inventaire des composants tiers de production et de leurs licences, depuis package-lock.json
+      # (npm sbom, CycloneDX, sans réseau) ; licence non déclarée = avertissement, jamais devinée. Gardé 30 jours.
+      - name: Inventaire des composants tiers et de leurs licences (AIT-048)
+        run: node scripts/ci/inventaire-licences.mjs "$RUNNER_TEMP/inventaire-licences" "$GITHUB_STEP_SUMMARY"
+      - name: Inventaire des licences gardé
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventaire-licences
+          path: ${{ runner.temp }}/inventaire-licences/
+          retention-days: 30
+          if-no-files-found: error
       - run: npm run typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -441,7 +526,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install ifcopenshell==0.9.0 pytest
+      # X-068 (25.12.2026) : versions et empreintes figées (pytest est exigé par ifcopenshell.validate), roues seules.
+      - run: "pip install --only-binary=:all: --require-hashes -r apps/api/test-corpus/ifc/requirements.txt"
       - name: Corpus IFC validé par IfcOpenShell (apps/api/test-corpus/ifc/)
         run: |
           npx --workspace=@fadi/api tsx test-corpus/ifc/generer.ts ../../ifc-sortie
@@ -449,13 +535,17 @@ jobs:
           for f in petit p118 p118-reimporte studio; do python3 apps/api/test-corpus/ifc/valider.py ifc-sortie/$f.ifc ifc-sortie/$f.attendus.json; done
           # Propriétés déclarées de Studio (E.1-01) relues : jeu Fadi_ProprietesDeclarees, types, valeurs, descriptions.
           python3 apps/api/test-corpus/ifc/valider-proprietes.py ifc-sortie/studio.ifc ifc-sortie/studio.proprietes.json
+      - name: Mémoire du job (pic et minimum disponible)
+        if: ${{ always() }}
+        run: bash scripts/ci/memoire.sh fin || true
 
   # Tests API en tranches parallèles (scripts/ci/tranches-api.json, équilibrées sur les temps mesurés). Chaque tranche a
   # son propre PostGIS : base jetable migrée puis attestée DB-3 avec la même clé et le même DB3_RUN_ID (une base par
   # service, aucune modification du registre des autorités). Dans une tranche, les fichiers restent en série.
   validate-api:
-    needs: reprise
-    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
+    needs: [reprise, nature-du-diff]
+    # F7R-003 : sautée seulement sur une PR de documentation seule vers main ; sortie vide (échec, push, nuit) ≠ « oui ».
+    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && needs.nature-du-diff.outputs.documentation_seule != 'oui' && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -486,6 +576,9 @@ jobs:
       API_RATE_LIMIT: "5000"
     steps:
       - uses: actions/checkout@v4
+      # G1-020 : mémoire disponible au départ, pic et minimum disponible relevés jusqu'à la fin du job (jamais rouge).
+      - name: Mémoire du runner au départ
+        run: bash scripts/ci/memoire.sh debut || true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -522,6 +615,22 @@ jobs:
       # fermée : le contrôle historique exige que seule la liste fermée soit refusée, par la garde seule.
       # Terrain TER-03 (TER-D6) : les tests du travailleur exigent GDAL ; installé ici (Ubuntu 24.04 : GDAL 3.8.4), le
       # travailleur de préproduction épingle Debian bookworm 3.6.2 (essai dans le job image).
+      # Relecture de #927 (25.12.2026) : GitHub ne donne pas les secrets du dépôt aux PR de Dependabot. Sans clé, les
+      # suites avec base seraient déclarées non exécutées et le contrôle resterait vert sans qu'elles aient tourné.
+      # La garde sans clé n'est donc admise que pour une PR venue d'un fork ; partout ailleurs, l'absence de clé est rouge.
+      - name: Clé DB-3 exigée hors PR de fork (essais avec base jamais verts sans avoir tourné)
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+          DEPOT: ${{ github.repository }}
+          DEPOT_TETE: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then echo "Clé DB-3 présente."; exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -n "$DEPOT_TETE" ] && [ "$DEPOT_TETE" != "$DEPOT" ]; then
+            echo "PR d'un fork ($DEPOT_TETE) : suites DB-3 déclarées non exécutées, comme prévu."
+            exit 0
+          fi
+          echo "::error::Clé DB-3 absente sur ${GITHUB_EVENT_NAME:-?} du dépôt (PR Dependabot ?) : les essais avec base n'ont pas tourné. Reprendre la montée sur une branche du projet."
+          exit 1
       - name: Tests API de la tranche — sur base jetable attestée (DB-3), sinon suites DB-3 déclarées non exécutées
         env:
           FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
@@ -558,29 +667,20 @@ jobs:
           path: ${{ runner.temp }}/api-tranche-${{ matrix.tranche }}/
           retention-days: 7
           if-no-files-found: ignore
+      - name: Mémoire du job (pic et minimum disponible)
+        if: ${{ always() }}
+        run: bash scripts/ci/memoire.sh fin || true
 
   # Agrégateur : garde le nom du contrôle requis `validate`. Rouge si le noyau ou une tranche n'est pas « success »
   # (rouge, annulée, sautée), si une tranche n'a pas de rapport, ou si les fichiers exécutés ne sont pas exactement la
   # liste vitest du dépôt (aucun manquant, aucun doublon) ; puis la règle DB-3 historique sur le rapport réuni.
   validate:
-    needs: [reprise, validate-noyau, validate-api]
+    needs: [reprise, validate-noyau, validate-api, nature-du-diff]
     if: ${{ always() && ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Noyau et toutes les tranches API ont réussi
-        env:
-          NOYAU: ${{ needs.validate-noyau.result }}
-          API: ${{ needs.validate-api.result }}
-          REPRISE: ${{ needs.reprise.outputs.reprendre }}
-          PASSAGE: ${{ needs.reprise.outputs.passage }}
-        run: |
-          if [ "$REPRISE" = oui ] && [ "$NOYAU" = skipped ] && [ "$API" = skipped ]; then
-            echo "Résultat repris de la CI de la PR : $PASSAGE" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo "validate-noyau : $NOYAU ; validate-api : $API"
-          test "$NOYAU" = success && test "$API" = success
+      # Avant le verdict : la confirmation F7R-003 relit le diff (sans objet quand le résultat de la PR est repris sur main).
       - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
         uses: actions/checkout@v4
         with:
@@ -589,12 +689,42 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
+      - name: Noyau et toutes les tranches API ont réussi
+        id: verdict
+        env:
+          NOYAU: ${{ needs.validate-noyau.result }}
+          API: ${{ needs.validate-api.result }}
+          REPRISE: ${{ needs.reprise.outputs.reprendre }}
+          PASSAGE: ${{ needs.reprise.outputs.passage }}
+          DOC: ${{ needs.nature-du-diff.outputs.documentation_seule }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$REPRISE" = oui ] && [ "$NOYAU" = skipped ] && [ "$API" = skipped ]; then
+            echo "Résultat repris de la CI de la PR : $PASSAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "mode=repris" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "validate-noyau : $NOYAU ; validate-api : $API"
+          if test "$NOYAU" = success && test "$API" = success; then echo "mode=complet" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # Seule autre exception : tests API non joués sur une PR de documentation seule vers main, confirmée ici (noyau
+          # toujours exigé). Une ligne par condition : sous bash -e, un échec au milieu d'une chaîne « && » n'arrête pas le script.
+          test "$NOYAU" = success
+          test "$API" = skipped
+          test "$DOC" = oui
+          test "$GITHUB_EVENT_NAME" = pull_request
+          test "$GITHUB_BASE_REF" = main
+          # F7R-003 : relu ici, de lui-même, avec la règle de la BASE de la PR (une PR ne juge jamais son propre diff) ;
+          # la sortie du job nature-du-diff ne suffit jamais à rendre ce contrôle vert.
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git show "$BASE_SHA:scripts/ci/documentation-seule.mjs" > "$RUNNER_TEMP/regle-doc.mjs"
+          node "$RUNNER_TEMP/regle-doc.mjs" --base "$BASE_SHA" --verifier
+          echo "mode=documentation" >> "$GITHUB_OUTPUT"
+      - if: ${{ steps.verdict.outputs.mode == 'complet' }}
         uses: actions/download-artifact@v4
         with:
           pattern: api-tranche-*
           path: ${{ runner.temp }}/tranches
-      - if: ${{ needs.reprise.outputs.reprendre != 'oui' }}
+      - if: ${{ steps.verdict.outputs.mode == 'complet' }}
         name: Tests API réunis — chaque fichier de la liste exécuté une fois, règle DB-3 sur l'ensemble
         run: |
           node scripts/ci/tranches-api.mjs fusionner "$RUNNER_TEMP/tranches" api-vitest.json
@@ -639,16 +769,17 @@ jobs:
   # complements et organisations.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
-    needs: reprise
+    needs: [reprise, nature-du-diff, aiguillage-e2e]
     name: e2e (${{ matrix.shard }})
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     # Recette de nuit (workflow_call) : toutes les tranches, quel que soit l'événement de l'appelant.
-    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && (inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')))) }}
+    # F7R-003 : sautée seulement sur une PR de documentation seule vers main ; sortie vide (échec, push, nuit) ≠ « oui ».
+    if: ${{ !cancelled() && needs.reprise.outputs.reprendre != 'oui' && needs.nature-du-diff.outputs.documentation_seule != 'oui' && (inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')))) }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée. Recette de
     # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min),
     # sauf la tranche parcours : studio-g4.mjs y mesure des budgets de performance (DEC-13, INP ≤ 200 ms) que le
     # processeur du runner lourd ne tient pas (INP p75 froid 160-240 ms contre 40-96 ms chez GitHub, 22.12, E-16).
-    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || ((matrix.shard == 'p2-b' || matrix.shard == 'planche-b') && needs.aiguillage-e2e.outputs.runner) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.recette_nuit && 90 || 40 }}
     strategy:
       fail-fast: false
@@ -721,6 +852,9 @@ jobs:
       FADI_TEMPS_REEL: "1"
     steps:
       - uses: actions/checkout@v4
+      # G1-020 : mémoire disponible au départ, pic et minimum disponible relevés jusqu'à la fin du job (jamais rouge).
+      - name: Mémoire du runner au départ
+        run: bash scripts/ci/memoire.sh debut || true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -781,8 +915,9 @@ jobs:
       - run: npm run db:migrate
       # Recette de nuit seulement : base jetable sans fsync ni validation synchrone (fsync ≈ 17 ms sur le disque du
       # runner lourd). ALTER SYSTEM survit au redémarrage de PostgreSQL de la recette de persistance Studio.
+      # Aussi pour une tranche débordée sur un lourd (même disque lent) : base jetable dans les deux cas.
       - name: PostgreSQL sans fsync (recette de nuit)
-        if: ${{ inputs.recette_nuit }}
+        if: ${{ inputs.recette_nuit || runner.environment == 'self-hosted' }}
         run: |
           pg=$(docker ps -q --filter "ancestor=postgis/postgis:16-3.4")
           docker exec "$pg" psql -v ON_ERROR_STOP=1 -U fadi -d fadi_e2e \
@@ -1275,6 +1410,23 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
+      # Porte R (PLA-473, 25.12.2026) : trois recettes GeoData écrites mais jouées par aucun workflow, branchées ici
+      # (scripts/ci/recettes-orphelines.mjs refuse désormais toute recette ni jouée ni inscrite hors CI).
+      - name: Recette Emplacements Projets — volet GeoData, enregistrement en base, « Ouvrir dans Planche » (apps/web/e2e/geodata-emplacements.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-emplacements node apps/web/e2e/geodata-emplacements.mjs 2>&1 | tee -a e2e.log
+      - name: Recette diagramme de situation P.118 — zone de la parcelle en repère géographique, plan de situation, base jetable (apps/web/e2e/geodata-diagramme-p118.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-diagramme-p118 node apps/web/e2e/geodata-diagramme-p118.mjs 2>&1 | tee -a e2e.log
+      - name: Témoin P3-4 — état des couches au zoom et relecture de la vue, sans base (apps/web/e2e/geodata-p3-4-temoin.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-p3-4-temoin.mjs 2>&1 | tee -a e2e.log
       # Contenus du projet : deux comptes, contenus rattachés puis montrés ; aucune réponse servie au membre ne porte la
       # position, un onglet déjà ouvert se ferme quand le contenu n'est plus montré. E2E_DEFAUT reprend cet appel.
       - name: Recette Contenus du projet — rattacher, montrer, lire à deux comptes (apps/web/e2e/projet-contenus.mjs)
@@ -3002,6 +3154,23 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-filtre-selection node apps/web/e2e/planche-filtre-selection.mjs 2>&1 | tee -a e2e.log
+      # FAB-046 (C2 D5 à D8, relevé docs/planche/analyses/releve-c2-d8.md) : les trois recettes existaient sans qu'aucun
+      # workflow les appelle. Environ 10 s chacune en local ; tranche la plus courte (p2-b, 12 min sur main 3e49da37).
+      - name: Recette C2 D6 — éditions de feuilles, préparations A/B, PDF figé, lien privé, visa (apps/web/e2e/planche-editions-feuilles.mjs)
+        if: ${{ matrix.shard == 'p2-b' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-editions-feuilles.mjs 2>&1 | tee -a e2e.log
+      - name: Recette C2 D8 — chantier, revue et variantes sur la feuille, API et PostGIS réels (apps/web/e2e/planche-chantier-feuille-http.mts)
+        if: ${{ matrix.shard == 'p2-b' }}
+        run: |
+          set -o pipefail
+          node --import tsx apps/web/e2e/planche-chantier-feuille-http.mts 2>&1 | tee -a e2e.log
+      - name: Recette transversale C2 D5 à D8 sur une même Planche (apps/web/e2e/planche-c2-d5-d8-http.mts)
+        if: ${{ matrix.shard == 'p2-b' }}
+        run: |
+          set -o pipefail
+          node --import tsx apps/web/e2e/planche-c2-d5-d8-http.mts 2>&1 | tee -a e2e.log
       - name: Sauvegarde puis restauration vérifiées (scripts/verify-restore.sh) sur la base du scénario
         if: ${{ matrix.shard == 'parcours' }}
         env:
@@ -3038,17 +3207,22 @@ jobs:
             docs/migration/captures/webapp/
             atelier-captures/
           retention-days: 14
+      - name: Mémoire du job (pic et minimum disponible)
+        if: ${{ always() }}
+        run: bash scripts/ci/memoire.sh fin || true
 
   # Contrôle agrégé : garde le nom `e2e` attendu par la protection de branche ; vert seulement si toutes les tranches
   # ont réussi (une tranche échouée, annulée ou sautée alors que la condition est vraie le fait échouer).
   e2e:
-    needs: [reprise, e2e-shard]
+    needs: [reprise, e2e-shard, nature-du-diff]
     # Même condition que les tranches : sauté exactement quand elles le sont.
     if: ${{ always() && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Toutes les tranches e2e ont réussi
+        # F7R-003 : seule exception hors reprise, tranches non jouées sur une PR de documentation seule, confirmée ensuite.
+        if: ${{ !(needs.e2e-shard.result == 'skipped' && needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main') }}
         env:
           RESULT: ${{ needs.e2e-shard.result }}
           REPRISE: ${{ needs.reprise.outputs.reprendre }}
@@ -3060,13 +3234,32 @@ jobs:
           fi
           echo "tranches e2e : $RESULT"
           test "$RESULT" = "success"
+      # Les runners auto-hébergés n'ont pas node.
+      - uses: actions/setup-node@v4
+        if: ${{ needs.e2e-shard.result == 'skipped' && needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        with:
+          node-version: 22
+      - uses: actions/checkout@v4
+        if: ${{ needs.e2e-shard.result == 'skipped' && needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        with:
+          persist-credentials: false
+      - name: Documentation seule confirmée (F7R-003)
+        if: ${{ needs.e2e-shard.result == 'skipped' && needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # F7R-003 : relu ici, de lui-même, avec la règle de la BASE de la PR (une PR ne juge jamais son propre diff) ;
+          # la sortie du job nature-du-diff ne suffit jamais à rendre ce contrôle vert.
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git show "$BASE_SHA:scripts/ci/documentation-seule.mjs" > "$RUNNER_TEMP/regle-doc.mjs"
+          node "$RUNNER_TEMP/regle-doc.mjs" --base "$BASE_SHA" --verifier
 
   image:
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
-    needs: aiguillage
+    needs: [aiguillage-image, nature-du-diff]
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     # Job moyen : runner choisi par l'aiguillage (fadi-lourd si libre), GitHub sinon.
-    runs-on: ${{ needs.aiguillage.outputs.runner || 'ubuntu-latest' }}
+    runs-on: ${{ needs.aiguillage-image.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 30
     services:
       postgres:
@@ -3084,9 +3277,29 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+      # G1-020 : mémoire disponible au départ, pic et minimum disponible relevés jusqu'à la fin du job (jamais rouge).
+      - name: Mémoire du runner au départ
+        run: bash scripts/ci/memoire.sh debut || true
+      # F7R-003 : sur une PR de documentation seule, confirmée ici, l'image n'est pas construite ; main la construit.
+      - uses: actions/setup-node@v4
+        if: ${{ needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        with:
+          node-version: 22
+      - name: Documentation seule confirmée (F7R-003)
+        if: ${{ needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # F7R-003 : relu ici, de lui-même, avec la règle de la BASE de la PR (une PR ne juge jamais son propre diff) ;
+          # la sortie du job nature-du-diff ne suffit jamais à rendre ce contrôle vert.
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git show "$BASE_SHA:scripts/ci/documentation-seule.mjs" > "$RUNNER_TEMP/regle-doc.mjs"
+          node "$RUNNER_TEMP/regle-doc.mjs" --base "$BASE_SHA" --verifier
       - name: Construire l'image de production (Dockerfile)
+        if: ${{ !(needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main') }}
         run: docker build --build-arg FADI_COMMIT=${{ github.sha }} --build-arg FADI_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) -t fadi:ci .
       - name: Migrer (service à usage unique), refuser l'identifiant de migration dans l'API, démarrer le conteneur et sonder /health, /accueil, /projects, /version
+        if: ${{ !(needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main') }}
         run: |
           # D-7 : comme en production (docker-compose) — migration à usage unique avec le compte d'administration de la base
           # (MIGRATE_ONLY=1, s'arrête sans écouter), puis l'API en fadi_app sans l'identifiant de migration.
@@ -3157,10 +3370,14 @@ jobs:
           docker run --rm --entrypoint node fadi-terrain:ci apps/api/dist/terrain-sonde-vie.js | tee /dev/stderr | grep -q "Travailleur ponctuel"
           docker run --rm fadi-terrain:ci --essai-gdal | tee /dev/stderr | grep -q "Essai GDAL réussi"
       - name: Journal du conteneur
-        if: always()
+        # F7R-003 : aucun conteneur sur une PR de documentation seule.
+        if: ${{ always() && !(needs.nature-du-diff.outputs.documentation_seule == 'oui' && github.event_name == 'pull_request' && github.base_ref == 'main') }}
         run: |
           docker logs fadi 2>&1 | tail -n 50
           if [ "${{ job.status }}" != "success" ]; then echo "::error title=image-log::$(docker logs fadi 2>&1 | tail -n 20 | tr '\n' '|' | cut -c1-900)"; fi
+      - name: Mémoire du job (pic et minimum disponible)
+        if: ${{ always() }}
+        run: bash scripts/ci/memoire.sh fin || true
 
   # Contrôle lourd du corpus de qualification Studio (X.1-10) : références visuelles à 10 000 et tout à 100 000
   # primitives (`STUDIO_CORPUS_LOURD=1`), hors du chemin des PR. À la demande (workflow_dispatch) et chaque semaine.
