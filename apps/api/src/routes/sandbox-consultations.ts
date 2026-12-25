@@ -8,14 +8,17 @@
  *                            récent au plus ancien (sans le dessin) : tous les liens actifs (révocables), et les 200
  *                            derniers liens révoqués ou échus ;
  *   POST /                 { nom, modele, echeance: "AAAA-MM-JJ" | null, mesure: booléen } → 201 { lien } — copie figée
- *                            du dessin (relu par `lireModelePlanche` : jamais cru sur parole), jeton aléatoire ;
+ *                            du dessin réduite à ce que l'auteur a coché (`copieDeConsultation`), jeton aléatoire ;
+ *                            position cochée sans droit d'export → 403 export-requis { motif } ; dessin qui dit une position que
+ *                            Fadi ne sait pas retirer → 422 position { motif, objets } ;
  *                            forme fautive → 400 invalid_input (champ nommé) ; dessin de plus de 8 Mo → 413 ;
  *                            200 liens actifs déjà → 409 limite (la liste reste bornée et chaque lien actif révocable) ;
  *   POST /:jeton/revoquer  → { lien } — révoque (définitif) ; lien d'un autre compte ou inconnu → 404.
  *
  * Route publique, montée sous `/consultation/api` (sans compte) :
  *
- *   GET  /:jeton           → { nom, creeLe, mesure, modele } ; révoqué, échu (la veille de l'échéance passée, heure
+ *   GET  /:jeton           → { nom, creeLe, mesure, modele } : le dessin et les rubriques cochées, refaits à chaque
+ *                            lecture, liens antérieurs compris ; trop de lectures à la fois → 503 ; révoqué, échu (la veille de l'échéance passée, heure
  *                            suisse), inconnu ou d'un compte qui n'est pas actif → 404 { error: "indisponible" }, sans
  *                            dire lequel.
  *   GET  /:jeton/textures/:empreinte                → { texture } (F12, lot 5c) : état d'une texture servie par le
@@ -26,12 +29,17 @@
  * Réponses jamais mises en cache ; aucune écriture n'est possible par le lien.
  */
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import express, { Router, type Response } from "express";
-import { lireModelePlanche, sansRetoursC5 } from "@parcours/sandbox-planche-model";
+import { COPIE_HEURES_MAX, lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, webpSansMetadonnees, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
+import { degresDuDessin, pointsDuDessin, projetsAuSite, projetsTraces, tracerProjets } from "../lib/position-projet.js";
+import { refusDuDessin, positionAccordee, tousOuverts } from "../lib/position-accordee.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { lireIsole, type Issue } from "../lib/projet-contenus/lecture-isolee.js";
+import { contenuFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
 import { ligneDerive, ligneOriginal, lireTextureRangee, EMPREINTE_TEXTURE } from "../lib/sandbox-textures.js";
-import { DERIVE_TEXTURE, servirFichierTexture } from "./sandbox-textures.js";
+import { DERIVE_TEXTURE } from "./sandbox-textures.js";
 
 /** Taille maximale du dessin figé (le corps JSON entier). */
 export const LIMITE_CONSULTATION = "8mb";
@@ -54,9 +62,10 @@ interface LigneConsultation {
   echeance: string | null;
   mesure: boolean;
   revoque_le: Date | null;
+  copie_jusqua: Date | null;
 }
-const lien = (l: LigneConsultation) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, mesure: l.mesure, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null });
-const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, mesure, revoque_le";
+const lien = (l: LigneConsultation) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, mesure: l.mesure, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null, copieJusqua: l.copie_jusqua ? l.copie_jusqua.toISOString() : null });
+const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, mesure, revoque_le, copie_jusqua";
 
 /** Date « AAAA-MM-JJ » réelle (pas de 31 février). */
 function jourValide(v: string): boolean {
@@ -65,6 +74,53 @@ function jourValide(v: string): boolean {
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   return d.toISOString().slice(0, 10) === v;
 }
+
+const REFUS_POSITION = {
+  planche: "Position non incluse : enregistrez d’abord cette Planche avec son emplacement.",
+  repere: "Position non incluse : le point de base du dessin n’est pas dans un système de coordonnées reconnu. Choisissez son code EPSG, ou retirez-le.",
+  texte: "Position non incluse : des coordonnées sont écrites ou tracées dans le dessin, et Fadi ne peut pas vérifier leur lieu. Retirez-les.",
+  site: "Position non incluse : aucun projet dont vous avez le droit d’export n’a son site déclaré à cet endroit. Déclarez-le à l’étape 01 du projet.",
+  projet: "Position non incluse : rattachez d’abord cette Planche à un projet dont vous avez le droit d’export.",
+  export: "Position non incluse : il manque le droit d’export sur un projet lié à cette Planche, à une autre du même lieu, ou à un lieu écrit dans le dessin, même s’il a été supprimé par une autre personne.",
+} as const;
+type Accord = { readonly projets: readonly string[] } | { readonly refus: keyof typeof REFUS_POSITION; readonly objets?: readonly ObjetSitue[] };
+/**
+ * Droit de montrer la position d'un dessin. Sa Planche est à ce compte et porte ce même emplacement (`planche`) ; elle est
+ * rattachée à un projet, ou située sur le site d'un projet que ce compte peut exporter (`projet`) ; et il a le droit d'export
+ * sur chacun des projets en cause (`export`) : ceux-là, et tous ceux qu'elle a eus un jour, ou qu'une Planche du même lieu
+ * a eus. Le projet d'un autre reste en cause une fois supprimé. Chaque point déclaré doit être sur le site de l'un des projets
+ * ouverts (`site`), et le dessin ne dire aucun autre lieu (`repere`, `texte`).
+ */
+async function accordDePosition(compte: string, planche: string | undefined, nom: string, dessin: Modele): Promise<Accord> {
+  const { emplacement, pointDeBase } = dessin.annotations?.reglages ?? {}, points = pointsDuDessin(dessin);
+  if (!planche || !points.length) return { refus: "planche" };
+  const r = await pool.query<{ emplacement: unknown; point: unknown; presents: string[] }>(
+    `SELECT s.modele -> 'annotations' -> 'reglages' -> 'emplacement' AS emplacement, s.modele -> 'annotations' -> 'reglages' -> 'pointDeBase' AS point,
+            ARRAY(SELECT c.projet_id FROM projets_contenus c WHERE c.auteur_id = $1 AND c.genre = 'planche' AND c.cible = $2 AND c.detache_le IS NULL) AS presents
+       FROM sandbox_planches s WHERE s.proprietaire_id = $1 AND s.id = $2`, [compte, planche]);
+  const l = r.rows[0];
+  if (!l || !isDeepStrictEqual([l.emplacement ?? null, l.point ?? null], JSON.parse(JSON.stringify([emplacement ?? null, pointDeBase ?? null])))) return { refus: "planche" };
+  const parPoint = await Promise.all(points.map((p) => projetsAuSite(compte, [p]))), presents = [...new Set([...l.presents, ...parPoint.flat()])];
+  if (!presents.length) return { refus: "projet" };
+  // Un projet reconnu par son seul site est gardé comme un projet où la Planche est rattachée.
+  await tracerProjets(compte, planche, dessin, presents);
+  const projets = [...new Set([...presents, ...await projetsTraces(compte, planche, points)])];
+  if (!await tousOuverts(compte, projets)) return { refus: "export" };
+  const refus = await refusDuDessin(compte, nom, dessin);
+  if (refus) return { refus: refus.motif, ...("objets" in refus ? { objets: refus.objets } : {}) };
+  return parPoint.every((p) => p.length) ? { projets } : { refus: "site" };
+}
+
+interface LigneLien { readonly jeton: string; readonly nom: string; readonly modele: unknown; readonly proprietaire_id: string }
+/** Un lien sans relevé de ses projets ne montre pas la position. */
+function positionServie(l: LigneLien): Promise<boolean> {
+  const modele = l.modele as Modele, d = lireDossierConsultation(modele);
+  return positionAccordee(l.proprietaire_id, d?.position === true && d.planche ? { planche: d.planche, nom: l.nom, projets: d.projets ?? [], dessin: modele } : null);
+}
+
+/** Copie d'un lien, composée hors du fil des requêtes. `cle` : une file par compte à la création, par lien à la lecture. */
+const composer = async (cle: string, nom: string, modele: Modele, droit: { readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[] }): Promise<Issue | null> =>
+  lireIsole(cle, async () => ({ genre: "consultation", nom, modele: JSON.stringify(modele), connus: droit.accordee ? [] : await degresDuDessin(modele), ...droit }), true);
 
 export const sandboxConsultationsRouter = Router();
 sandboxConsultationsRouter.use(requireAuth);
@@ -91,17 +147,32 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   const nom = typeof b["nom"] === "string" ? b["nom"].trim() : "";
   if (nom.length < 1 || nom.length > 120) return invalide("nom", "Nom : 1 à 120 caractères.");
   if (typeof b["mesure"] !== "boolean") return invalide("mesure", "Mesure : permise ou non.");
+  const heures = b["dureeHeures"] ?? null;
+  const duree = typeof heures === "number" ? Math.floor(heures * 3600000) : null;
+  if (heures !== null && (duree === null || !Number.isSafeInteger(duree) || duree <= 0 || !Number.isFinite(new Date(Date.now()+duree).getTime())))
+    return invalide("dureeHeures", "Durée hors réseau invalide.");
+  if (typeof heures === "number" && heures > COPIE_HEURES_MAX) return invalide("dureeHeures", `Durée hors réseau : ${COPIE_HEURES_MAX / 24} jours au plus.`);
   const echeance = b["echeance"] ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !jourValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
   const dessin = lireModelePlanche(b["modele"]);
-  const modele = dessin && sansRetoursC5(dessin);
-  if (!modele) return invalide("modele", "Dessin illisible.");
+  if (!dessin) return invalide("modele", "Dessin illisible.");
+  const dossier = lireDossierConsultation(dessin), position = dossier?.position === true;
+  const accord = position ? await accordDePosition(req.user!.id, dossier.planche, nom, dessin) : { projets: [] };
+  if ("refus" in accord) return void res.status(403).json({ error: "export-requis", motif: accord.refus, objets: accord.objets ?? [], message: REFUS_POSITION[accord.refus] });
   const actifs = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_consultations WHERE proprietaire_id = $1 AND ${ACTIF}`, [req.user!.id]);
   if ((actifs.rows[0]?.n ?? 0) >= LIENS_ACTIFS_MAX) return void res.status(409).json({ error: "limite", message: `${LIENS_ACTIFS_MAX} liens actifs au plus : révoquez-en un.` });
+  const issue = await composer(req.user!.id, nom, dessin, { accordee: position, depot: true, projets: accord.projets });
+  if (issue?.etat !== "lu") return void res.status(503).json({ error: "occupe", message: "La copie n’a pas pu être préparée. Réessayez." });
+  const lue = issue.reponse;
+  if (!lue.ok && lue.motif === "illisible") return invalide("modele", "Dessin illisible.");
+  if (!lue.ok) return void res.status(422).json({ error: "position", motif: lue.motif, objets: lue.objets ?? [], message: "Ce dessin dit une position que Fadi ne sait pas retirer." });
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LigneConsultation>(
-    `INSERT INTO sandbox_consultations (jeton, proprietaire_id, nom, modele, mesure, echeance) VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLONNES}`,
-    [jeton, req.user!.id, nom, JSON.stringify(modele), b["mesure"], echeance],
+    `INSERT INTO sandbox_consultations (jeton, proprietaire_id, nom, modele, mesure, echeance, copie_jusqua)
+       VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::bigint IS NULL THEN NULL ELSE
+         LEAST(now() + $7::bigint * interval '1 millisecond',
+               (($6::date + 1)::timestamp AT TIME ZONE 'Europe/Zurich')) END) RETURNING ${COLONNES}`,
+    [jeton, req.user!.id, nom, lue.copie, b["mesure"], echeance, duree],
   );
   res.status(201).json({ lien: lien(r.rows[0]!) });
 });
@@ -122,20 +193,23 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   const jeton = String(req.params["jeton"]);
   const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Lien indisponible." });
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton)) return indisponible();
-  const r = await pool.query<{ nom: string; cree_le: Date; mesure: boolean; modele: unknown }>(
-    `SELECT nom, cree_le, mesure, modele FROM sandbox_consultations
+  const r = await pool.query<LigneLien & { cree_le: Date; mesure: boolean; copie_jusqua: Date | null; maintenant: Date }>(
+    `SELECT jeton, proprietaire_id, nom, cree_le, mesure, modele, copie_jusqua, now() AS maintenant FROM sandbox_consultations
       WHERE jeton = $1 AND ${ACTIF}
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)`,
     [jeton],
   );
   const l = r.rows[0];
   if (!l) return indisponible();
-  // Les anciennes copies peuvent avoir été créées avant le filtrage au dépôt.
-  const dessin=lireModelePlanche(l.modele);
-  const modele=dessin && sansRetoursC5(dessin);
-  if(!modele)return indisponible();
+  // Refaite à chaque lecture : un lien antérieur suit la règle du jour, et le droit d'export est relu.
+  const accordee = await positionServie(l);
+  const issue = await composer(`lien:${jeton}`, l.nom, l.modele as Modele, { accordee, depot: false });
+  if (issue?.etat === "indisponible") return void res.status(503).json({ error: "occupe", message: "Réessayez dans un instant." });
+  if (issue?.etat !== "lu" || !issue.reponse.ok) return indisponible();
+  retenirTextures(jeton, accordee, issue.reponse.copie);
   res.setHeader("X-Robots-Tag", "noindex");
-  res.json({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure, modele });
+  res.type("json").send(`${JSON.stringify({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure,
+    copieJusqua: l.copie_jusqua?.toISOString() ?? null, maintenant: l.maintenant.toISOString() }).slice(0, -1)},"modele":${issue.reponse.copie}}`);
 });
 
 /**
@@ -145,8 +219,8 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
  */
 async function textureDuLien(jeton: string, empreinte: string): Promise<boolean> {
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton) || !EMPREINTE_TEXTURE.test(empreinte)) return false;
-  const r = await pool.query(
-    `SELECT 1 FROM sandbox_consultations
+  const r = await pool.query<LigneLien>(
+    `SELECT jeton, proprietaire_id, nom, modele FROM sandbox_consultations
       WHERE jeton = $1
         AND revoque_le IS NULL AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)
         -- même condition que ACTIF, écrite en clair (garde BD-2.5 : aucune nouvelle interpolation SQL)
@@ -155,7 +229,49 @@ async function textureDuLien(jeton: string, empreinte: string): Promise<boolean>
         AND EXISTS (SELECT 1 FROM jsonb_each(modele->'annotations'->'materiaux') m WHERE m.value->'texture'->>'empreinte' = $2)`,
     [jeton, empreinte],
   );
-  return r.rowCount === 1;
+  return !!r.rows[0] && (await texturesServies(r.rows[0])).has(empreinte);
+}
+
+/** Textures de la copie servie, gardées le temps qu'une page les demande : le dessin rangé peut en porter d'autres. */
+const servies = new Map<string, Promise<ReadonlySet<string>>>();
+const SERVIES_MAX = 200;
+const cleServie = (jeton: string, accordee: boolean) => `${jeton}:${accordee}`;
+function garderTextures(cle: string, lues: Promise<ReadonlySet<string>>): Promise<ReadonlySet<string>> {
+  if (servies.size >= SERVIES_MAX) servies.delete(servies.keys().next().value!);
+  servies.set(cle, lues);
+  return lues;
+}
+const empreintesDe = (copie: string): ReadonlySet<string> =>
+  new Set(Object.values((JSON.parse(copie) as Modele).annotations?.materiaux ?? {}).flatMap((m) => (m.texture ? [m.texture.empreinte] : [])));
+const retenirTextures = (jeton: string, accordee: boolean, copie: string): void => {
+  if (!servies.has(cleServie(jeton, accordee))) void garderTextures(cleServie(jeton, accordee), Promise.resolve(empreintesDe(copie)));
+};
+async function texturesServies(l: LigneLien): Promise<ReadonlySet<string>> {
+  const accordee = await positionServie(l), cle = cleServie(l.jeton, accordee);
+  return servies.get(cle) ?? garderTextures(cle, composer(`lien:${l.jeton}`, l.nom, l.modele as Modele, { accordee, depot: false }).then((i) => {
+    if (i?.etat === "lu" && i.reponse.ok) return empreintesDe(i.reponse.copie);
+    servies.delete(cle);
+    return new Set<string>();
+  }));
+}
+
+/** Le fichier sans ses métadonnées (un appareil photo y écrit la position) ; un format qui ne sait pas être nettoyé n'est pas servi. */
+async function servirImage(res: Response, ligne: Awaited<ReturnType<typeof ligneOriginal>>): Promise<void> {
+  if (!ligne) return textureIndisponible(res);
+  let octets: Buffer;
+  try {
+    octets = await contenuFichier(ligne, { sha256: ligne.sha256, taille: ligne.taille });
+  } catch (e) {
+    if (!(e instanceof FichierCorrompu)) throw e;
+    return void res.status(500).json({ error: "fichier_corrompu" });
+  }
+  const webp = ligne.mime === "image/webp" ? webpSansMetadonnees(octets) : null;
+  const net = webp ? { mime: ligne.mime, octets: webp } : photoSansMetadonnees(octets);
+  if (!net) return textureIndisponible(res);
+  res.setHeader("Content-Type", net.mime);
+  res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+  res.setHeader("X-Robots-Tag", "noindex");
+  res.end(net.octets);
 }
 
 const textureIndisponible = (res: Response) => void res.status(404).json({ error: "indisponible", message: "Lien indisponible." });
@@ -166,18 +282,20 @@ consultationPubliqueRouter.get("/:jeton/textures/:empreinte", async (req, res) =
   const t = await lireTextureRangee(empreinte);
   if (!t) return textureIndisponible(res);
   res.setHeader("X-Robots-Tag", "noindex");
-  res.json({ texture: t });
+  // Le nom du fichier déposé peut dire un lieu, et sa taille ou sa date le faire reconnaître : ils restent chez son auteur.
+  const { empreinte: id, type, pixels, derives } = t;
+  res.json({ texture: { empreinte: id, nom: "Texture", type, taille: null, pixels, deposeLe: null, derives } });
 });
 
 consultationPubliqueRouter.get("/:jeton/textures/:empreinte/original", async (req, res) => {
   const empreinte = String(req.params["empreinte"]);
   if (!(await textureDuLien(String(req.params["jeton"]), empreinte))) return textureIndisponible(res);
-  await servirFichierTexture(res, await ligneOriginal(empreinte));
+  await servirImage(res, await ligneOriginal(empreinte));
 });
 
 consultationPubliqueRouter.get("/:jeton/textures/:empreinte/derives/:fichier", async (req, res) => {
   const empreinte = String(req.params["empreinte"]);
   const m = DERIVE_TEXTURE.exec(String(req.params["fichier"]));
   if (!m || !(await textureDuLien(String(req.params["jeton"]), empreinte))) return textureIndisponible(res);
-  await servirFichierTexture(res, await ligneDerive(empreinte, m[1]!, m[2]!));
+  await servirImage(res, await ligneDerive(empreinte, m[1]!, m[2]!));
 });

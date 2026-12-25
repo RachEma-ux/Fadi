@@ -987,8 +987,8 @@ import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-
 import { lireEtalonnage } from "./echelle-vraie-vue";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
 import { PanneauEnveloppe } from "./panneau-enveloppe";
-import { figerDossierConsultation } from "@parcours/sandbox-planche-model";
-import type { ChoixDossier } from "./planche-c3-consultation";
+import { COPIE_HEURES_MAX, figerDossierConsultation } from "@parcours/sandbox-planche-model";
+import { DOSSIER_VIDE, type ChoixDossier } from "./planche-c3-consultation";
 import { PanneauConsultations } from "./panneau-consultations";
 import { PanneauFonds, reduireFond } from "./panneau-fonds";
 import { ECHELLES_UNITE, PanneauReferences, type UniteReference } from "./panneau-references";
@@ -1013,6 +1013,9 @@ import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPr
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
+import { RemarquesBcfC5 } from "./planche-c3-c5-bcf";
+import { recevoirBcfC5 } from "@parcours/sandbox-planche-model";
+import { DiffusionC5 } from "./planche-c3-c5-diffusion";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
@@ -1066,8 +1069,9 @@ import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, ty
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
-import { apiAgentsPlanche,RefusAgents,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
-import { avecPositionDe,empreintePlanche as empreintePropositionPlanche,lireModelePlanche,memePositionPartagee,lirePositionAnnoncee,proprietesNonPartagees,positionPartagee,rendreReserve,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
+import { adoptionC5 } from "./planche-c3-c5-adoption";
+import { apiAgentsPlanche,RefusAgents,type ChoixC5,type PropositionAgentAppliquee,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
+import { avecPositionDe,designerObjets,appliquerSelectionC5,empreintePlanche as empreintePropositionPlanche,lireModelePlanche,memePositionPartagee,lirePositionAnnoncee,proprietesNonPartagees,positionPartagee,rendreReserve,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { lancerScriptProposeApresAccord } from "./agents-script-execution";
 import { PanneauPropositions } from "./panneau-propositions";
@@ -2114,8 +2118,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return s;
   });
   /** Envoie au serveur le dessin `modele` que la Planche `id` vient d'écrire ici, avec les opérations d'extension qu'il contient. */
-  const envoyerServeurRef = useRef<(id: string, modele: Modele) => void>(() => undefined);
-  envoyerServeurRef.current = (id, modele) => {
+  const envoyerServeurRef = useRef<(id: string, modele: Modele) => Promise<void>>(async () => undefined);
+  envoyerServeurRef.current = async (id, modele) => {
     if (readOnly) return;
     const h = histRef.current;
     const ops: OperationDeclaree[] = [];
@@ -2125,7 +2129,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (o && !pasAcceptes.current.get(x)?.has(id)) { ops.push(...o); pas.push(x); }
     }
     const accepte = () => { for (const x of pas) pasAcceptes.current.set(x, new Set([...(pasAcceptes.current.get(x) ?? []), id])); };
-    void synchro.enregistre(id, nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom), modele, ops.slice(-BORNES_PLANCHE_SERVEUR.operations), accepte);
+    await synchro.enregistre(id, nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom), modele, ops.slice(-BORNES_PLANCHE_SERVEUR.operations), accepte);
   };
   const [essaiLecture, setEssaiLecture] = useState(0);
   // Navigateur neuf : le compte a déjà cette Planche, elle remplace ici la feuille vide jamais touchée, sans rien écrire
@@ -9639,7 +9643,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    * Liens de consultation (cas 4 du catalogue, étape 7d) : copie figée de la Planche, lue sans compte par son lien ;
    * le dessin n'est jamais modifié par le lien. Liste relue à l'ouverture du panneau.
    */
-  const [dossierC3, setDossierC3] = useState<ChoixDossier>({nom:"",rubriques:[]});
+  const [dossierC3, setDossierC3] = useState<ChoixDossier>(DOSSIER_VIDE);
   const [liensConsultation, setLiensConsultation] = useState<readonly LienConsultation[]>([]);
   const [liensCharges, setLiensCharges] = useState(false);
   const [lienChoisiEtat, setLienChoisi] = useState<string | null>(null);
@@ -9652,7 +9656,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Les lectures de A doivent aussi rester périmées après un aller-retour A / B / A.
   const generationLien=useRef(0);
   useLayoutEffect(()=>{
-    setDossierC3({nom:"",rubriques:[]});
+    setDossierC3(DOSSIER_VIDE);
     setEcheanceLien("");
     setMesureLien(true);
     setLienChoisi(null);
@@ -9665,6 +9669,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   },[indexPlanches.courante]);
   const messageErreurLien = (e: unknown): string => {
     const code = e instanceof ErreurConsultation ? e.code : "";
+    if (e instanceof ErreurConsultation && code === "position") return e.motif === "texte-coordonnees"
+      ? t("planche.consultation.erreur.coordonnees", { objets: e.objets.length ? e.objets.slice(0, 3).map((o) => `« ${o} »`).join(", ") : "…" }) : t(e.motif === "image-illisible" ? "planche.consultation.erreur.image" : "planche.consultation.erreur.projetee");
+    if (code === "occupe") return t("planche.consultation.erreur.occupe");
+    if (e instanceof ErreurConsultation && code === "export-requis") return e.motif === "texte"
+      ? t("planche.consultation.erreur.export-texte", { objets: e.objets.length ? e.objets.slice(0, 3).map((o) => `« ${o} »`).join(", ") : "…" })
+      : t(e.motif === "projet" || e.motif === "planche" || e.motif === "site" || e.motif === "repere" ? `planche.consultation.erreur.export-${e.motif}` : "planche.consultation.erreur.export");
     return t(code === "unauthorized" || (e instanceof ErreurConsultation && e.statut === 401) ? "planche.consultation.erreur.compte" : code === "reseau" ? "planche.consultation.erreur.reseau" : e instanceof ErreurConsultation && e.statut === 413 ? "planche.consultation.erreur.taille" : code === "limite" ? "planche.consultation.erreur.limite" : "planche.consultation.erreur.serveur");
   };
   useEffect(() => {
@@ -9676,39 +9686,57 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       .catch((e) => { if (!annule && generation===generationLien.current) { setErreurLien(messageErreurLien(e)); setLiensCharges(true); } });
     return () => { annule = true; };
   }, [panneau,indexPlanches.courante]); // eslint-disable-line react-hooks/exhaustive-deps
-  const disponibiliteCommandeConsultation = (id: IdCommandeConsultation) => disponibiliteConsultation(id, { lien: lienChoisi !== null, actif: lienChoisi !== null && lienActif(lienChoisi, dateDuJour()), occupe: envoiLien });
-  const executerConsultation = (id: IdCommandeConsultation) => {
+  // `jeton` : lien de la ligne dont vient l'action ; sinon le lien choisi (raccourci).
+  const lienVise = (jeton?: string) => (jeton === undefined ? lienChoisi : liensConsultation.find((l) => l.jeton === jeton) ?? null);
+  const disponibiliteCommandeConsultation = (id: IdCommandeConsultation, jeton?: string) => {
+    const l = lienVise(jeton);
+    return disponibiliteConsultation(id, { lien: l !== null, actif: l !== null && lienActif(l, dateDuJour()), occupe: envoiLien });
+  };
+  const executerConsultation = (id: IdCommandeConsultation, jeton?: string) => {
+    const vise = lienVise(jeton);
     const generation=generationLien.current;
     const actuel=()=>generation===generationLien.current && indexRef.current.courante===indexPlanches.courante;
     if (!actuel()) return;
     if (id === "partager-lien") return setPanneau("consultations");
-    if (!disponibiliteCommandeConsultation(id).disponible) return;
+    if (!disponibiliteCommandeConsultation(id, jeton).disponible) return;
     setPanneau("consultations");
+    if (jeton !== undefined) setLienChoisi(jeton);
     if (id === "creer-lien") {
-      const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques });
+      const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques, ...(dossierC3.position ? { position: true as const, planche: indexPlanches.courante } : {}) });
       if (!copie) return setErreurLien(t("planche.consultation.erreur.serveur"));
       setEnvoiLien(true);
       setErreurLien(null);
-      void creerLien({ nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
+      const saisie = dossierC3.duree?.trim();
+      const dureeHeures = saisie ? Number(saisie.replace(",", ".")) : null;
+      if (saisie && (!/^\d+(?:[.,]\d+)?$/.test(saisie) || !Number.isFinite(dureeHeures) || !dureeHeures || dureeHeures <= 0)) {
+        setEnvoiLien(false);
+        return setErreurLien("Durée hors réseau invalide.");
+      }
+      if (dureeHeures !== null && dureeHeures > COPIE_HEURES_MAX) {
+        setEnvoiLien(false);
+        return setErreurLien(t("planche.consultation.erreur.duree", { jours: String(COPIE_HEURES_MAX / 24) }));
+      }
+      void creerLien({ dureeHeures, nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
         .then((l) => {
           if (!actuel()) return;
           setLiensConsultation((x) => [l, ...x]);
           setLienChoisi(l.jeton);
+          setDossierC3(x => ({...x,duree:""}));
           setNoteLien(t("planche.consultation.note.cree"));
         })
         .catch((e) => {if(actuel())setErreurLien(messageErreurLien(e));})
         .finally(() => {if(actuel())setEnvoiLien(false);});
-    } else if (id === "copier-lien" && lienChoisi) {
-      const adresse = adresseLien(lienChoisi.jeton, window.location.origin);
+    } else if (id === "copier-lien" && vise) {
+      const adresse = adresseLien(vise.jeton, window.location.origin);
       if (!navigator.clipboard) setNoteLien(adresse);
       else void navigator.clipboard.writeText(adresse).then(
         () => {if(actuel())setNoteLien(t("planche.consultation.note.copie", { adresse }));},
         () => {if(actuel())setNoteLien(adresse);},
       );
-    } else if (id === "revoquer-lien" && lienChoisi) {
+    } else if (id === "revoquer-lien" && vise) {
       setEnvoiLien(true);
       setErreurLien(null);
-      void revoquerLien(lienChoisi.jeton)
+      void revoquerLien(vise.jeton)
         .then((l) => {
           if (!actuel()) return;
           setLiensConsultation((x) => x.map((y) => (y.jeton === l.jeton ? l : y)));
@@ -11218,7 +11246,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteNatif(note);
     setMessage(note);
   };
+  const [bcfDemande,demanderBcf]=useState(0);
+  const [diffusionDemandee,demanderDiffusion]=useState(0);
   const executerEchange = (id: IdCommandeEchange) => {
+    if (id==="remarques-bcf") {
+      if(!readOnly){setPanneau("lot-echange");demanderBcf(n=>n+1);}
+      return;
+    }
+    if (id==="diffuser-paquet") {
+      if(!readOnly){setPanneau("lot-echange");demanderDiffusion(n=>n+1);}
+      return;
+    }
     if (id === "natif-image") setPanneau(panneauRef.current === "natif-image" ? null : "natif-image");
     // F15, lot 4b : Ctrl+Maj+Espace, Maj+I, B = Planche > Exporter > glTF (.glb).
     else if (id === "exporter-gltf") void actionsMenu.exporter("glb");
@@ -14921,7 +14959,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     "images-scenes": planImagesScenes.ok?t("planche.f14.3.images",{n:String(planImagesScenes.lignes.length)}):t(`planche.f14.3.refus.${planImagesScenes.motif}`),
     ifc: t("planche.lot.detail.ifc", { schema: schemaIfc, georef: t(georefIfc && georefIfcTexte.possible ? "planche.lot.detail.georef" : "planche.lot.detail.sans-georef") }),
     dxf: feuillesListe.length ? t("planche.lot.detail.feuilles", { noms: feuillesListe.map((f) => f.nom || f.numero).join(", ") }) : t("planche.lot.detail.aucune-feuille"),
-    pdf: feuillesListe.length ? t("planche.lot.detail.pages", { nombre: String(feuillesListe.length) }) : t("planche.lot.detail.aucune-feuille"),
+    pdf: feuillesListe.length === 1 ? t("planche.lot.detail.page") : feuillesListe.length ? t("planche.lot.detail.pages", { nombre: String(feuillesListe.length) }) : t("planche.lot.detail.aucune-feuille"),
   };
   const registreLot = (registre.lots ?? []).map((l) => {
     const d = dateSuisse(new Date(l.date));
@@ -16471,10 +16509,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setMessage(erreurConge ?? texteApercuConge ?? t("planche.conge.aucun"));
   }, [panneau, erreurConge, texteApercuConge]); // eslint-disable-line react-hooks/exhaustive-deps
   const [surbrillanceAgent,setSurbrillanceAgent]=useState<{base:Modele; lignes:ReturnType<typeof lignesPropositionAgent>}|null>(null);
+  // Un objet créé n'existe que dans le résultat simulé. Sans simulation possible, le panneau garde « Objet n ».
+  const designerPropositionAgent=useCallback((p:PropositionAgentLue)=>{
+    const base=histRef.current.present.modele,avant=designerObjets(base);
+    if(!p.bilan.crees.length||p.demande.script!==undefined||p.fractionnee||p.perimee||p.base!==empreintePropositionPlanche(base))return avant;
+    const r=simulerPropositionAgent(base,p.demande.versionBase,p.demande);
+    const apres=r.ok?designerObjets(r.modele):null;
+    return (id:string)=>avant(id)??apres?.(id)??null;
+  },[]);
   const surbrillerPropositionAgent=useCallback((p:PropositionAgentLue|null,cible?:string)=>{
     const base=histRef.current.present.modele;
     if(!p||p.demande.script!==undefined||p.perimee||dansRef.current||p.base!==empreintePropositionPlanche(base))return setSurbrillanceAgent(null);
-    const r=simulerPropositionAgent(base,p.demande.versionBase,p.demande);
+    const demande=p.fractionnee&&p.version?{...p.demande,versionBase:p.version,proposition:{...p.demande.proposition,
+      actions:p.demande.proposition.actions.filter((_,i)=>p.ensembles?.some(e=>e.indice===i))}}:p.demande;
+    const r=simulerPropositionAgent(base,demande.versionBase,demande);
     setSurbrillanceAgent(r.ok?{base,lignes:lignesPropositionAgent(base,r.modele,r.bilan,cible)}:null);
   },[]);
   pointerLoiRef.current = (ev) => {
@@ -17662,6 +17710,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!sessionUiRef.current) void chargerHorsSession();
     else void chargerMembresSession(sessionUiRef.current.projet.id);
   };
+  /** Ce qui empêche d'enregistrer la Planche, dans les mots de la barre d'état ; `null` : elle l'est, ou n'a jamais eu à l'être. */
+  const motifEnregistrement = (e: EtatServeur): string | null =>
+    e.genre === "attente" ? t("planche.session.hors-ligne") : e.genre === "conflit" || e.genre === "refus" ? t(`planche.serveur.${e.genre}`) :
+      e.genre === "limite" ? t("planche.serveur.limite", { max: String(BORNES_PLANCHE_SERVEUR.planches) }) : null;
   const ouvrirSession = async () => {
     const projet = etatHorsSession.genre === "hors-session" ? etatHorsSession.projets.find((x) => x.id === sesProjet) : undefined;
     if (!projet || sesOccupe) return;
@@ -17670,7 +17722,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     try {
       const nom = nomAffiche(plancheDe(indexRef.current));
       const zero = zeroCourant();
-      const r = await apiSession.ouvrir(projet.id, { plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir"), zero: zeroAEnvoyer(zero.altitudeRef, zero.altitudeQualite) });
+      // Le dernier trait n'est peut-être pas encore parti : l'enregistrer d'abord, sinon le serveur croirait la Planche
+      // changée par quelqu'un d'autre. Un trait posé pendant l'attente est attendu à son tour.
+      const planche = indexRef.current.courante;
+      for (let essai = 0; essai < 5; essai++) {
+        const envoye = histRef.current.present.modele;
+        await envoyerServeurRef.current(planche, envoye);
+        if (envoye === histRef.current.present.modele) break;
+      }
+      if (planche !== indexRef.current.courante) return;
+      const edition = synchro.etat(planche);
+      const motif = motifEnregistrement(edition);
+      if (motif) return setSesErreur(motif);
+      const r = await apiSession.ouvrir(projet.id, {
+        ...(edition.genre==="enregistre"?{version:edition.version,incarnation:edition.incarnation}:{}), plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir"), zero: zeroAEnvoyer(zero.altitudeRef, zero.altitudeQualite) });
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
       if (await entrerSession(projet, r.valeur.session.id, false)) {
         const note = t("planche.session.ouverte", { nom: r.valeur.session.nom });
@@ -17735,41 +17800,75 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if(p.perimee||p.base!==empreintePropositionPlanche(m))return "perimee";
     return null;
   };
-  const appliquerPropositionAgent=async(p:PropositionAgentLue):Promise<"perimee"|"portee"|"indisponible"|null>=>{
+  const selectionDisponible=(p:PropositionAgentLue)=>{
+    const edition=editionAgentsRef.current;
+    return !suiviSessionRef.current&&!sessionUi&&!!p.ensembles?.length&&!!p.incarnation&&
+      edition.genre==="enregistre"&&edition.incarnation===p.incarnation&&edition.version===p.version&&!verifierPropositionAgent(p);
+  };
+  // La relecture porte sur l’ordre d’origine. Les contrôles du dessin local
+  // conditionnent seulement son adoption, jamais la consultation du verdict.
+  const appliquerPropositionAgent=async(p:PropositionAgentLue,selection?:ChoixC5)=>{
+    if(!selection?.relire)return executerPropositionAgent(p,selection);
+    const id=indexRef.current.courante;
+    try{
+      const lu=await apiAgentsPlanche.deciderSelection(id,p,selection);
+      if(lu.id!==id||!p.incarnation||lu.incarnation!==p.incarnation)return "indisponible" as const;
+      if(selection.choix==="refuser")return null;
+      if("verdictSeul" in lu||indexRef.current.courante!==id)return "conservee" as const;
+      const refus=await executerPropositionAgent(p,selection,lu);
+      return refus?"conservee" as const:null;
+    }catch{return "indeterminee" as const;}
+  };
+  const executerPropositionAgent=async(p:PropositionAgentLue,selection?:ChoixC5,relue?:PropositionAgentAppliquee):Promise<"perimee"|"portee"|"indisponible"|"indeterminee"|"conservee"|null>=>{
     const refuse=verifierPropositionAgent(p);if(refuse)return refuse;
     const id=indexRef.current.courante,base=histRef.current.present.modele,session=suiviSessionRef.current;
     const nom=nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
     const actuelle=()=>indexRef.current.courante===id&&histRef.current.present.modele===base&&
       suiviSessionRef.current===session&&panneauRef.current==="agents"&&Date.now()<p.expiration&&nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom)===nom;
     const script=p.demande.script!==undefined;
-    const simulation=script
-      ? await lancerScriptProposeApresAccord(base,p.demande,{courant:()=>histRef.current.present.modele,accord:actuelle}).issue
-      : simulerPropositionAgent(base,p.demande.versionBase,p.demande);
-    if(!simulation.ok)return simulation.raison==="portee"?"portee":simulation.raison==="perimee"?"perimee":"indisponible";
-    if(!actuelle())return "perimee";
-    const resultatScript=script?empreintePropositionPlanche(simulation.modele):undefined;
-    if(session){
-      const ref={planche:id,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})};
-      return await session.accepterProposition(ref,base,simulation.modele,p.demande.proposition.nom)?null:"perimee";
+    if(!selection&&p.fractionnee)return "indisponible";
+    let resultatScript:string|undefined;
+    const version=selection?p.version:p.demande.versionBase;
+    if(selection){
+      if(!version||!selectionDisponible(p)||!p.ensembles)return "perimee";
+      // La preuve est celle du serveur ; ici, seule la part retenue est jouée.
+      if(!appliquerSelectionC5(base,{...p.demande,versionBase:version},p.ensembles.map(e=>e.indice),[selection.indice]))return "portee";
+    }else{
+      const simulation=script
+        ? await lancerScriptProposeApresAccord(base,p.demande,{courant:()=>histRef.current.present.modele,accord:actuelle}).issue
+        : simulerPropositionAgent(base,p.demande.versionBase,p.demande);
+      if(!simulation.ok)return simulation.raison==="portee"?"portee":simulation.raison==="perimee"?"perimee":"indisponible";
+      if(!actuelle())return "perimee";
+      resultatScript=script?empreintePropositionPlanche(simulation.modele):undefined;
+      if(session){
+        const ref={planche:id,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})};
+        return await session.accepterProposition(ref,base,simulation.modele,p.demande.proposition.nom)?null:"perimee";
+      }
     }
     const suivi=await lireSuivi();
-    if(suivi.versions[id]!==p.demande.versionBase||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!actuelle())return "perimee";
+    if(suivi.versions[id]!==version||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!actuelle())return "perimee";
     try{
-      const r=await apiAgentsPlanche.accepterProposition(id,p,resultatScript);
+      if(selection&&!selectionDisponible(p))return "perimee";
+      const r=relue??(selection?await apiAgentsPlanche.deciderSelection(id,p,selection):await apiAgentsPlanche.accepterProposition(id,p,resultatScript));
+      if(selection&&(r.incarnation!==p.incarnation||r.id!==id))return "perimee";
+      if(selection?.choix==="refuser")return null;
+      if("verdictSeul" in r)return "conservee";
+      const compatible=()=>!selection||adoptionC5(editionAgentsRef.current,version,p.incarnation,r);
+      if(selection&&((await lireSuivi()).versions[id]!==version||!compatible()))return "perimee";
       if(!actuelle())return "perimee"; // Une autre édition locale n’est jamais écrasée par la réponse.
       const dessin=lireModelePlanche(r.modele);
       if(!dessin||r.id!==id)return "indisponible";
       // Une seule transition (contre-revue #767) : contrôle du dessin ouvert, résultat posé et version avancée ensemble.
       if(!await synchro.adopterSi(id,r.version,()=>{
-        if(!actuelle())return false;
+        if(!actuelle()||!compatible())return false;
         poserHistorique(enregistrer(histRef.current,dessin,r.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
         return true;
       }))return "perimee";
       const e=await empreinteDessin(dessin,r.nom);
-      await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
-      setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
+      await ecrireSuivi(x=>selection&&(x.versions[id]!==r.version||!compatible())?x:({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
+      setEtatsServeur(x=>selection&&!adoptionC5(x[id],version,p.incarnation,r)?x:({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
       return null;
-    }catch(e){return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
+    }catch(e){if(selection&&e instanceof RefusAgents&&e.code==="indeterminee")return "indeterminee";return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
   };
   // Contre-revue #767 : la réconciliation d'une issue indéterminée ne passe par aucun contrôle du dessin local ni de
   // l'échéance (le dessin a pu être rechargé, déjà appliqué). Appliquée : le résultat du serveur est adopté s'il est
@@ -18702,7 +18801,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.gabarit.motif.choix"), executer: () => executerGabarit(c.id) };
         }),
         // Cas 2, lot 6 : panneau « Fichier natif et image ».
-        ...COMMANDES_ECHANGE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerEchange(c.id) })),
+        ...COMMANDES_ECHANGE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly&&(c.id==="diffuser-paquet"||c.id==="remarques-bcf")?t("planche.lot.motif.lecture"):null, executer: () => executerEchange(c.id) })),
         // Cas 2, lot 7 : versions, jalons, comparaison, brouillon, fiche du projet.
         ...COMMANDES_VERSION.map((c) => {
           const d = disponibiliteCommandeVersion(c.id);
@@ -19607,7 +19706,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           lectureAssistant={readOnly || sessionUi !== null || dans !== undefined || etatSauvegarde !== "enregistre"}
           versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null}
           incarnationVue={etatServeur.genre==="enregistre"?etatServeur.incarnation??null:null} lireVue={lireVuePourAgent}
-          propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent,reconcilier:reconcilierPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto}
+          propositions={{selectionDisponible,designer:designerPropositionAgent,verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent,reconcilier:reconcilierPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto}
           blender={{picto:COMMANDES_AGENTS[2]!.picto,libelle:COMMANDES_AGENTS[2]!.libelle,raccourci:COMMANDES_AGENTS[2]!.raccourci,ouvrir:()=>setPanneau("blender")}} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
       )}
 
@@ -20454,7 +20553,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             )}
             {panneau === "ifc-structure" && (
               <>
-              <EchangesC3 modele={hist.present.modele} exporter={disponibiliteCommandeIfc("exporter-ifc").disponible ? () => void executerIfc("exporter-ifc") : null} />
+              <EchangesC3 id={plancheCourante} modele={hist.present.modele} exporter={disponibiliteCommandeIfc("exporter-ifc").disponible ? () => void executerIfc("exporter-ifc") : null} />
               <PanneauIfcStructure
                 schema={schemaIfc}
                 onSchema={(x) => {
@@ -21026,9 +21125,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 disponibilite={disponibiliteCommandeLot}
                 erreur={erreurLot}
                 note={noteLot}
-                emission={!readOnly && <EmissionJalonC5 key={plancheCourante} planche={plancheCourante}
+                emission={!readOnly && <>
+                  <RemarquesBcfC5 key={"bcf-"+plancheCourante} planche={plancheCourante} modele={hist.present.modele}
+                    telecharger={telechargerFichier} demande={bcfDemande} appliquer={s=>operer(t("planche.echange.remarques-bcf"),m=>{
+                      const r=recevoirBcfC5(m,s);
+                      return r.etat==="pret"?{modele:r.modele}:null;
+                    })}/>
+                  <DiffusionC5 key={"diffusion-"+plancheCourante} telecharger={telechargerFichier} demande={diffusionDemandee}/>
+                  <EmissionJalonC5 key={plancheCourante} planche={plancheCourante}
                   jalons={registre.jalons} telecharger={telechargerFichier} demande={demandeJalon} traitee={() => setDemandeJalon(null)}
-                  options={{jeu:nomJeuLot, sorties:[...sortiesLot], destinataire:destinataireLot, schema:schemaIfc}} />}
+                  options={{jeu:nomJeuLot, sorties:[...sortiesLot], destinataire:destinataireLot, schema:schemaIfc}} /></>}
               />
             )}
             {panneau === "plan-de-vol" && brouillonVol && (

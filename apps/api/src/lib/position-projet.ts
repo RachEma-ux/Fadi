@@ -12,8 +12,8 @@
  */
 import type { NextFunction, Request, Response } from "express";
 import type { QueryResultRow } from "pg";
-import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite, PROGRAMME_BUCKET_LABELS } from "@parcours/domain-model";
-import { imageSansMetadonnees, photoSansMetadonnees, texteSitue } from "@parcours/sandbox-planche-model";
+import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite, PROGRAMME_BUCKET_LABELS, type RapportEconomique, type RapportSite } from "@parcours/domain-model";
+import { coupleEcritPresDe, imageSansMetadonnees, normaliserNombres, photoSansMetadonnees, texteSitue, type Modele } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
 import { nomDePropriete, nomSitue, PROPRIETE_MASQUEE, proprieteServie } from "./position-proprietes.js";
@@ -72,7 +72,9 @@ const enDegresProches = (x: number, y: number, connues: readonly Origine[]): boo
   && [[x, y], [y, x]].some(([a, b]) => Math.abs(a! - o[0]) < GEOGRAPHIQUE && Math.abs(b! - o[1]) < GEOGRAPHIQUE));
 /** Nombre à six ou sept chiffres, seul ou par milliers, ou nombre à quatre décimales au moins. Un prix ou une surface n'en est pas. */
 const NOMBRE_ECRIT = /(?<![\w.,-])[-−+]?(\d{1,3}(?:[ '’\u00a0\u202f]\d{3}){1,2}|\d{1,3}(?=[.,]\d{4})|\d{5,7})([.,]\d+)?(?![\w-])(?!\s*(?:m[²³23]|ha\b|kg\b|DHS?\b|MAD\b|dirhams?\b|€|EUR\b|CHF\b|\$|%))/gi;
-function porteUneCoordonnee(t: string, connues: readonly Origine[]): boolean {
+function porteUneCoordonnee(brut: string, connues: readonly Origine[]): boolean {
+  const t = normaliserNombres(brut);
+  if (coupleEcritPresDe(t, connues.filter(enDegres))) return true;
   if (!connues.length || !/\d{3}/.test(t)) return false;
   return [...t.matchAll(NOMBRE_ECRIT)].some((m) => {
     const n = Number(m[1]!.replace(/\D/g, "") + (m[2] ?? "").replace(",", "."));
@@ -220,6 +222,18 @@ interface Borne { x: unknown; y: unknown; crs?: unknown }
 interface Lecture extends QueryResultRow { voit: boolean; origine: Borne | null; crs: unknown; bornes: Borne[]; geographique: { latitude?: unknown; longitude?: unknown } | null }
 const enNombre = (v: unknown): number => (v === null || v === undefined || v === "" ? NaN : Number(String(v).replace(",", ".")));
 
+export interface PointDuProjet { readonly crs: unknown; readonly point: Origine }
+/** Origine et bornes d'un projet, dans leur système. */
+const pointsDe = (l: Lecture): PointDuProjet[] => [l.origine && { ...l.origine, crs: l.crs ?? l.origine.crs }, ...l.bornes].flatMap((q) => {
+    const x = enNombre(q?.x), y = enNombre(q?.y);
+    return q && Number.isFinite(x) && Number.isFinite(y) ? [{ crs: q.crs, point: [x, y] as Origine }] : [];
+  });
+/** Les mêmes en degrés, avec le point déclaré à l'étape 01. */
+async function degresDuProjet(l: Lecture, points: readonly PointDuProjet[]): Promise<Origine[]> {
+  const declare: Origine = [enNombre(l.geographique?.longitude), enNombre(l.geographique?.latitude)];
+  return [...await degresDe(points), ...(declare.every(Number.isFinite) ? [declare] : [])];
+}
+
 /** Droit du compte et repères du projet ; `null` : projet inconnu, la route répond. */
 async function lire(projet: string, compte: string): Promise<{ voit: boolean; origines: Origine[] } | null> {
   const r = await pool.query<Lecture>(
@@ -232,19 +246,90 @@ async function lire(projet: string, compte: string): Promise<{ voit: boolean; or
       WHERE p.id = $1`, [projet, compte]);
   const l = r.rows[0];
   if (!l) return null;
-  const points = [l.origine && { ...l.origine, crs: l.crs ?? l.origine.crs }, ...l.bornes].flatMap((q) => {
-    const x = enNombre(q?.x), y = enNombre(q?.y);
-    return q && Number.isFinite(x) && Number.isFinite(y) ? [{ crs: q.crs, point: [x, y] as Origine }] : [];
-  });
-  const origines = points.map((q) => q.point);
+  const points = pointsDe(l), projetees = points.map((q) => q.point);
   // Qui voit la position reçoit la réponse d'origine : rien d'autre à chercher pour lui.
-  if (l.voit) return { voit: true, origines };
-  // Les mêmes, en degrés, à la suite, avec le point déclaré à l'étape 01 : une carte ou un nom peut les porter.
-  const declare: Origine = [enNombre(l.geographique?.longitude), enNombre(l.geographique?.latitude)];
-  const degres = [...await degresDe(points), ...(declare.every(Number.isFinite) ? [declare] : [])];
-  if (points.length && !degres.length) degres.push(DEGRES_INCONNUS);
-  return { voit: l.voit, origines: [...origines, ...degres] };
+  if (l.voit) return { voit: true, origines: projetees };
+  // Les degrés à la suite : une carte ou un nom peut les porter.
+  const degres = await degresDuProjet(l, points);
+  if (projetees.length && !degres.length) degres.push(DEGRES_INCONNUS);
+  return { voit: false, origines: [...projetees, ...degres] };
 }
+
+/** Projets dont ce compte voit la position, parmi `cites`. */
+export const projetsOuverts = (compte: string, cites: readonly string[]): Promise<ReadonlySet<string>> => ouvertsA(compte, new Set(cites));
+
+/** Au-delà de cette distance (m), deux points projetés ne désignent pas le même site. */
+const MEME_SITE = 2_000;
+export interface Lieu { readonly degres: readonly Origine[]; readonly projetes: readonly Origine[] }
+async function lieuDe(points: readonly PointDuProjet[]): Promise<Lieu> {
+  const projetes = points.filter((q) => q.crs !== EN_DEGRES);
+  return { degres: [...points.filter((q) => q.crs === EN_DEGRES).map((q) => q.point), ...await degresDe(projetes)], projetes: projetes.map((q) => q.point) };
+}
+const memeSite = (a: Lieu, b: Lieu): boolean => a.degres.some(([x, y]) => enDegresProches(x, y, b.degres))
+  || a.projetes.some(([x, y]) => b.projetes.some(([e, n]) => Math.hypot(x - e, y - n) < MEME_SITE));
+
+/** Projets dont ce compte voit la position et dont le site est à l'un de ces points. Un projet qu'il ne voit pas n'est jamais comparé. */
+export async function projetsAuSite(compte: string, points: readonly PointDuProjet[]): Promise<string[]> {
+  if (!points.length) return [];
+  const r = await pool.query<Lecture & { id: string }>(
+    `SELECT p.id, true AS voit, s.parcelle -> 'origineLocale' AS origine, s.parcelle ->> 'crs' AS crs, p.site_observations -> 'geographic' AS geographique,
+            ARRAY(SELECT (pa.data -> 'points' -> 0) || jsonb_build_object('crs', pa.data -> 'crs') FROM parcels pa WHERE pa.project_id = p.id AND jsonb_typeof(pa.data -> 'points' -> 0) = 'object') AS bornes
+       FROM projects p
+       LEFT JOIN project_effective_access a ON a.project_id = p.id AND a.user_id = $1
+       LEFT JOIN atelier_site s ON s.project_id = p.id
+      WHERE p.owner_id = $1 OR a.role = 'editeur' OR a.can_export`, [compte]);
+  const lieu = await lieuDe(points), proches: string[] = [];
+  for (const l of r.rows) {
+    const site = pointsDe(l);
+    if (memeSite(lieu, { degres: await degresDuProjet(l, site), projetes: site.map((q) => q.point) })) proches.push(l.id);
+  }
+  return proches;
+}
+
+interface Trace extends QueryResultRow { planche: string; projet: string; lieu: { longitude?: number; latitude?: number; e?: number; n?: number; systeme?: string } }
+const lireTraces = async (compte: string): Promise<Trace[]> => (await pool.query<Trace>("SELECT planche_id AS planche, projet_id AS projet, lieu FROM planches_projets_traces WHERE proprietaire_id = $1 AND NOT propre_supprime", [compte])).rows;
+const lieuTrace = ({ longitude, latitude, e, n, systeme }: Trace["lieu"]): Promise<Lieu> => lieuDe([
+  ...(estNombre(longitude) && estNombre(latitude) ? [{ crs: EN_DEGRES, point: [longitude, latitude] as const }] : []),
+  ...(estNombre(e) && estNombre(n) ? [{ crs: systeme, point: [e, n] as const }] : []),
+]);
+/** Projets auxquels ce compte a un jour rattaché cette Planche, ou une autre du même lieu : une copie suit la première. Ses propres projets supprimés n'y sont plus. */
+export async function projetsTraces(compte: string, planche: string, points: readonly PointDuProjet[]): Promise<string[]> {
+  const lieu = await lieuDe(points), projets = new Set<string>();
+  for (const t of await lireTraces(compte)) if (!projets.has(t.projet) && (t.planche === planche || memeSite(lieu, await lieuTrace(t.lieu)))) projets.add(t.projet);
+  return [...projets];
+}
+/** Lieux des Planches de ce compte liées à un projet dont il ne voit pas ou plus la position. */
+export async function lieuxRetenus(compte: string): Promise<Lieu[]> {
+  const traces = await lireTraces(compte), ouverts = await projetsOuverts(compte, [...new Set(traces.map((t) => t.projet))]);
+  const lieux = new Map(traces.filter((t) => !ouverts.has(t.projet)).map((t) => [JSON.stringify(t.lieu), t.lieu]));
+  return (await Promise.all([...lieux.values()].map(lieuTrace))).filter((l) => l.degres.length + l.projetes.length > 0);
+}
+/** Un point projeté dont le système n'est pas reconnu ne se compare à aucun autre. */
+export const comparable = async (points: readonly PointDuProjet[]): Promise<boolean> => (await lieuDe(points)).degres.length === points.length;
+/** Garde les projets vus pour cette Planche et ce dessin : ceux de son site comme ceux où elle est rattachée. */
+export async function tracerProjets(compte: string, planche: string, dessin: Modele, projets: readonly string[], client: Pick<typeof pool, "query"> = pool): Promise<void> {
+  if (!projets.length) return;
+  const { emplacement, pointDeBase } = dessin.annotations?.reglages ?? {};
+  await client.query("INSERT INTO planches_projets_traces (proprietaire_id, planche_id, projet_id, lieu) SELECT $1, $2, p, planche_lieu($4::jsonb) FROM unnest($3::text[]) p ON CONFLICT DO NOTHING",
+    [compte, planche, [...projets], JSON.stringify({ annotations: { reglages: { emplacement, pointDeBase } } })]);
+}
+/** Projets que ce compte possédait et qu'il a supprimés : ils ne lui retiennent plus rien. */
+export async function projetsSupprimesPar(compte: string, projets: readonly string[]): Promise<ReadonlySet<string>> {
+  const r = await pool.query<{ projet: string }>("SELECT DISTINCT projet_id AS projet FROM planches_projets_traces WHERE proprietaire_id = $1 AND propre_supprime AND projet_id = ANY($2::text[])", [compte, [...projets]]);
+  return new Set(r.rows.map((l) => l.projet));
+}
+/** Points qu'un dessin déclare : son emplacement et son point de base. */
+export function pointsDuDessin(m: Modele): PointDuProjet[] {
+  const { emplacement, pointDeBase } = m.annotations?.reglages ?? {};
+  return [
+    ...(emplacement ? [{ crs: EN_DEGRES, point: [emplacement.longitude, emplacement.latitude] as const }] : []),
+    ...(pointDeBase ? [{ crs: pointDeBase.systeme, point: [pointDeBase.e, pointDeBase.n] as const }] : []),
+  ];
+}
+/** Les mêmes, en degrés. */
+export const degresDuDessin = async (m: Modele): Promise<readonly Origine[]> => (await lieuDe(pointsDuDessin(m))).degres;
+/** Système d'un point donné en longitude et latitude. */
+export const EN_DEGRES = "degrés";
 
 /** Repères du projet tels que la garde les emploie : une même réponse, relue ici, rend la même copie. */
 export const originesDuProjet = async (projet: string, compte: string): Promise<readonly Origine[]> => (await lire(projet, compte))?.origines ?? [];
@@ -358,9 +443,9 @@ export async function positionReservee(req: Request, res: Response, next: NextFu
   else next();
 }
 
-/** Projet dont parle un objet d'une réponse hors projet : `projectId`, `project.id`, ou un couple code et nom. */
+/** Projet dont parle un objet d'une réponse hors projet : `projectId`, `project.id`, un couple code et nom, ou la cible d'un événement du journal. */
 function projetCite(o: Json, cle: string): string | null {
-  const id = o["projectId"] ?? objet(o["project"])["id"] ?? ("code" in o && "name" in o ? o["id"] ?? cle : null);
+  const id = o["projectId"] ?? objet(o["project"])["id"] ?? ("code" in o && "name" in o ? o["id"] ?? cle : o["targetType"] === "project" ? o["targetId"] : null);
   return typeof id === "string" && id !== "" ? id : null;
 }
 
@@ -392,32 +477,56 @@ function manifesteDe(brut: unknown) {
 
 /** Entrées recopiées en un seul texte JSON : une copie de travail, jamais une lecture ; elle n'est servie en aucun cas. */
 function copieEnTexte(v: string): boolean {
-  if (!v.trimStart().startsWith("{")) return false;
-  try { return estObjet(JSON.parse(v)); } catch { return false; }
+  if (!/^\s*[{[]/.test(v)) return false;
+  try { return typeof JSON.parse(v) === "object"; } catch { return false; }
 }
 
-const sansTexteSitue = <T>(v: T): T => (typeof v === "string" ? (copieEnTexte(v) ? POSITION_MASQUEE : texteSansPosition(v, null))
-  : Array.isArray(v) ? v.map(sansTexteSitue)
-    : estObjet(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sansTexteSitue(x)])) : v) as T;
+/** Les deux axes d'un point, rangés sous deux noms quelconques d'un même objet, partent ensemble. */
+function sansCoupleSepare(v: Json, connues: readonly Origine[]): Json {
+  const nombres = Object.entries(v).filter((x): x is [string, number] => estNombre(x[1])), retires = new Set<string>();
+  for (const o of connues.filter(enDegres)) {
+    const [a, b] = o.map((axe) => nombres.filter(([, n]) => Math.abs(Math.abs(n) - Math.abs(axe)) < GEOGRAPHIQUE).map(([k]) => k));
+    if (a!.length && b!.length && new Set([...a!, ...b!]).size > 1) for (const k of [...a!, ...b!]) retires.add(k);
+  }
+  return retires.size ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, retires.has(k) ? null : x])) : v;
+}
+/** Nombre qui dit un lieu par son seul nom. */
+const AXE = /^(?:lat|lon|lng|long|latitude|longitude|easting|northing)$/i;
+/** `connues` : origines du projet, où un couple de degrés écrit court, ou un nombre seul, se reconnaît. */
+const sansTexteSitue = <T>(v: T, connues: readonly Origine[], cle = ""): T => (typeof v === "string" ? (copieEnTexte(v) ? POSITION_MASQUEE : texteSansPosition(v, null, POSITION_MASQUEE, connues))
+  : estNombre(v) ? (AXE.test(cle) || (!QUANTITES.test(cle) && demiCoordonnee(v, connues)) || degresEcrits(v, decimalesDe(v), connues) ? null : v)
+    : Array.isArray(v) ? (v.length < 4 && v.length > 1 && v.every(estNombre) && enDegresProches(v[0], v[1], connues) ? null : v.map((x) => sansTexteSitue(x, connues, cle)))
+      : estObjet(v) ? Object.fromEntries(Object.entries(sansCoupleSepare(v, connues)).map(([k, x]) => [k, sansTexteSitue(x, connues, k)])) : v) as T;
 
 /** Champs d'une publication servis à côté de son rapport : des références seulement. Tout autre champ est retiré. */
 const REFERENCES_PUBLICATION = ["format", "etude", "etudeRevision", "projet", "empreinte"] as const;
+/** Rubriques d'un rapport de Studio 05 ou 06 servies sans le site, textes relus. Une rubrique ajoutée plus tard se déclare ici, ou reste chez l'auteur. */
+const RUBRIQUES_RAPPORT = [
+  "format", "etude", "etudeRevision", "projet", "sources", "limites", "conclusion", "statuts", "recit",
+  "question", "perimetre", "usage", "conventions", "methodes", "scenarios", "comparaison",
+] as const satisfies readonly (keyof RapportSite | keyof RapportEconomique)[];
+/** Rubriques servies sous une autre forme, ou jamais. */
+type RubriqueReduite = "cadre" | "referenceSite" | "contexteSite";
+/** Une rubrique nouvelle d'un rapport doit être classée : ce type cesse sinon d'être `never`. */
+export type RubriqueNonClassee = Exclude<keyof RapportSite | keyof RapportEconomique, (typeof RUBRIQUES_RAPPORT)[number] | RubriqueReduite>;
+const CADRE_SERVI = ["nom", "question", "phase", "scenario"] as const satisfies readonly (keyof RapportSite["cadre"])[];
+const prendre = (o: Json, champs: readonly string[]): Json => Object.fromEntries(champs.flatMap((c) => (c in o ? [[c, o[c]]] : [])));
 
 /**
  * Publication figée d'une étude, sans le site : de sa référence ne reste que le manifeste des lectures (celui des rapports
  * récents, ou le même tiré d'un rapport plus ancien) ; ses périmètres et son territoire sont retirés. Son empreinte
  * porte sur l'original, que le serveur a contrôlé avant : la copie le dit, puisqu'elle ne permet plus de le vérifier.
  */
-export function publicationSansSite<T extends { readonly rapport: object }>(publication: T) {
-  const rapport = sansTexteSitue(publication.rapport) as Json;
+export function publicationSansSite<T extends { readonly rapport: object }>(publication: T, connues: readonly Origine[] = []) {
+  const rapport = sansTexteSitue(publication.rapport, connues) as Json;
   return {
-    ...Object.fromEntries(REFERENCES_PUBLICATION.flatMap((c) => (c in publication ? [[c, (publication as Json)[c]]] : []))),
+    ...prendre(publication as Json, REFERENCES_PUBLICATION),
     positionRetiree: true as const, empreinteControlee: true as const,
     rapport: {
-      ...rapport,
+      ...prendre(rapport, RUBRIQUES_RAPPORT),
       ...("referenceSite" in rapport ? { referenceSite: manifesteDe(rapport["referenceSite"]) } : {}), ...("contexteSite" in rapport ? { contexteSite: null } : {}),
       ...(estObjet(rapport["zoneEtude"]) ? { zoneEtude: { nom: NOM_MASQUE, surfaceM2: rapport["zoneEtude"]["surfaceM2"] ?? null } } : {}),
-      ...(estObjet(rapport["cadre"]) ? { cadre: { ...rapport["cadre"], territoire: POSITION_MASQUEE } } : {}),
+      ...(estObjet(rapport["cadre"]) ? { cadre: { ...prendre(rapport["cadre"], CADRE_SERVI), territoire: POSITION_MASQUEE } } : {}),
     },
   };
 }
@@ -429,8 +538,9 @@ export function sansEmpreinte<C extends { readonly empreinte: string }>({ emprei
 
 /** Publication et conclusions telles que ce compte peut les lire : l'original s'il voit la position du projet. */
 export async function publicationPour<T extends { readonly rapport: object }, C extends { readonly empreinte: string }>(projet: string, compte: string, publication: T, conclusions: readonly C[]) {
-  return (await ouvertsA(compte, new Set([projet]))).size
-    ? { publication, conclusions } : { publication: publicationSansSite(publication), conclusions: sansTexteSitue(conclusions.map(sansEmpreinte)) };
+  if ((await ouvertsA(compte, new Set([projet]))).size) return { publication, conclusions };
+  const connues = await originesDuProjet(projet, compte);
+  return { publication: publicationSansSite(publication, connues), conclusions: sansTexteSitue(conclusions.map(sansEmpreinte), connues) };
 }
 
 /** Copie de `corps` où tout ce qui parle d'un projet dont la position n'est pas ouverte au compte passe par le filtre. */

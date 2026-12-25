@@ -1,3 +1,4 @@
+import {BcfC5} from "./modules/sandbox/planche-c3-c5-bcf-hote";
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./lib/auth-context";
@@ -59,7 +60,9 @@ function AdminRoute({ children }: { children: ReactNode }) {
  */
 function RouteSandbox() {
   const { user } = useAuth();
-  return <PageSandbox compteImagesBlender={user?.id ?? null} />;
+  return <BcfC5.Provider value={async()=> (await import("./lib/bcf-planche")).echangeBcf}>
+    <PageSandbox compteImagesBlender={user?.id ?? null} />
+  </BcfC5.Provider>;
 }
 
 export function App() {

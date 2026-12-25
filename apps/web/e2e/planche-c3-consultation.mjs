@@ -31,7 +31,7 @@ const { outputFiles } = await build({
     const lien = {jeton:"copie-essai",creeLe:"2026-01-02T12:00:00Z",nom:"Test",mesure:false,echeance:null,revoqueLe:null};
     function Essai(){
       const [modele,appliquer] = useState(m);
-      const [choix,changer] = useState({nom:"",rubriques:[]});
+      const [choix,changer] = useState({nom:"",rubriques:[],position:false});
       const props = {modele,appliquer,choix,changer,lecture:false};
       return <><ChoisirDossier {...props}/><button id="figer" onClick={()=>window.copie={...lien,modele:figerDossierConsultation(modele,{revision:"revision1",rubriques:choix.rubriques})}}>Test</button>
         <RetourDossier {...props} lien={lien}/></>;
@@ -71,10 +71,14 @@ try {
     await page.waitForFunction(()=>!!window.fadiPlanche);
     await page.locator("[data-planche-vue]").focus();
     await page.keyboard.press("Control+Alt+7");
+    // Le dossier est une section pliée ; on la déplie à chaque ouverture du panneau.
+    const section=page.locator('[data-section-pliable="consultation-dossier"]');
+    const deplier=async()=>{await section.waitFor();if(await section.getAttribute("open")===null)await section.locator("summary").first().click();};
+    await deplier();
     await page.locator("[data-planche-consultations] .c3-dossier").first().waitFor();
     // Deux dessins dans la même session, aucun lien réel créé.
     const racine=page.locator("[data-planche-consultations] .c3-dossier").first();
-    const nom=racine.locator("input:not([type=checkbox])");
+    const nom=racine.locator("input:not([type=checkbox]):not([inputmode=decimal])");
     const surfaces=racine.locator("input[type=checkbox]").first();
     await nom.fill("Copie de A");
     await surfaces.check();
@@ -89,8 +93,9 @@ try {
     await nouveau("Dessin B");
     if(!await racine.isVisible()){
       await page.locator("[data-planche-vue]").focus();
-      await page.keyboard.press("Control+Alt+7");
+      if(!await section.isVisible())await page.keyboard.press("Control+Alt+7");
     }
+    await deplier();
     await racine.waitFor();
     const partageB=[await nom.inputValue(),await surfaces.isChecked()];
     const [requete]=await Promise.all([
@@ -116,20 +121,32 @@ try {
     await pc6.click();
     assert.deepEqual([...partageB,await point.inputValue()],["",false,""],"Saisies de consultation et PC6 isolées par dessin");
     await page.goto("http://localhost/essai");
-    for (const c of await page.locator("input[type=checkbox]").all()) await c.check();
+    const ombres=page.locator("[data-planche-consultation-rubrique=ombres]");
+    assert.ok(await ombres.isDisabled(),"L’étude d’ombres dépend de la position");
+    await page.locator("[data-planche-consultation-position]").check();
+    for (const c of await page.locator(".c3-case").all()) {
+      const [zone,case_,texte]=[await c.boundingBox(),await c.locator("input").boundingBox(),await c.locator("span").boundingBox()];
+      assert(zone.height>=44&&texte.x>=case_.x+case_.width&&texte.x-case_.x-case_.width<=16&&
+        Math.abs(texte.y+texte.height/2-case_.y-case_.height/2)<=6,"Case à côté de son libellé, cible de 44 px");
+      if (!await c.locator("input").isChecked()) await c.click();
+      assert(await c.locator("input").isChecked());
+    }
     await page.locator("#figer").click();
     copie=await page.evaluate(()=>window.copie);
     ecritures.length=0;
     await page.goto("http://localhost/public");
     await page.locator(".c3-public summary").click();
     const dossier=page.locator(".c3-public");
+    // Chaque rubrique du dossier est pliée au départ.
+    for(const nom of ["rubrique-surfaces","decision-surfaces"])await dossier.locator(`[data-section-pliable="${nom}"] > summary`).click();
     await dossier.locator("article").first().waitFor();
+    assert.doesNotMatch(await dossier.innerText(),/revision1/,"La révision est dans les références techniques");
     assert.match(await dossier.innerText(),/15 m²/);
     const capacite = dossier.locator("article").filter({hasText:"Variante témoin"});
     assert.match(await capacite.innerText(), /6 m · Essai/);
     assert.match(await capacite.innerText(), /5 m · Essai art\. A/);
     assert.equal(await capacite.locator("input,button,select,textarea").count(),0);
-    const decision=dossier.locator("section").last();
+    const decision=dossier.locator('[data-section-pliable="decision-surfaces"]');
     assert.ok(await decision.locator("button").isDisabled());
     await decision.locator("input").nth(0).fill("Essai MO");
     await decision.locator("input").nth(1).fill("2026-01-03");
@@ -140,14 +157,15 @@ try {
     assert.deepEqual(ecritures,[]);
     await page.goto("http://localhost/essai");
     const retour=page.locator(".c3-dossier").last();
-    const importer=buffer=>retour.locator("input").setInputFiles({name:"avis.json",mimeType:"application/json",buffer});
+    const importer=buffer=>retour.locator("input[type=file]").setInputFiles({name:"avis.json",mimeType:"application/json",buffer});
     await importer(Buffer.from(JSON.stringify({...JSON.parse(data),revision:"autre"})));
     await retour.locator('[role="alert"]').waitFor();
-    assert.equal(await retour.locator("button").count(),0);
+    assert.equal(await retour.locator("button").count(),1);
+    assert.equal(await retour.locator("[data-c3-fichier]").innerText(),langue==="fr"?"Choisir un fichier":"Choose a file");
     await importer(data);
-    await retour.locator("button").click();
+    await retour.locator("button:not([data-c3-fichier])").click();
     await retour.locator("article").waitFor();
-    assert.match(await retour.innerText(),/Essai MO/);
+    assert.match(await retour.innerText(),/Essai MO · 03[/.]01[/.]2026/);
     assert.deepEqual(ecritures,[]);
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"OK");

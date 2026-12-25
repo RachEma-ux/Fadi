@@ -1,3 +1,4 @@
+.planche-c3 input[hidden] { display: none; }
 .planche-c3 { padding: 12px; overflow-wrap: anywhere; font-size: .875rem; }
 .planche-c3 nav { display: grid; gap: 3px; }
 .planche-c3 button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px; white-space: normal; border: 1px solid var(--atelier-ligne); border-radius: 6px; color: var(--atelier-encre); background: white; cursor: pointer; }

@@ -104,7 +104,8 @@ try {
     for(const k of ["Control+Shift+Space","r"])await page.keyboard.press(k);
     const panneau=page.locator(".c5-coordination");
     await panneau.waitFor();
-    await page.locator(".c5-revue input[type=file]").waitFor();
+    await page.locator("[data-c5-piece-visa]").waitFor();
+    assert.equal(await page.locator(".c5-revue input[type=file]").isVisible(),false,"le bouton natif du navigateur reste caché");
     let statut="ouverte",refus=false,doublon=false;
     let barriere;
     let retenir=false,liberer,demarrer;
@@ -170,7 +171,7 @@ try {
     const hash=createHash("sha256").update(octets).digest("hex");
     await charger(octets);
     await avis.getByText(hash,{exact:true}).waitFor();
-    const sauver=avis.locator("button").first();
+    const sauver=avis.locator("button:not([data-c5-piece-visa])").first();
     assert(await sauver.isDisabled());
     for(const [i,x] of ["A","Essai","2026-12-20","Retour","Source"].entries())await champs.nth(i+1).fill(x);
     await sauver.click();

@@ -39,6 +39,7 @@ import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerO
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { accessAllows, loadProjectAccess } from "../lib/owned-project.js";
+import { pointsDuDessin, projetsAuSite, tracerProjets } from "../lib/position-projet.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { paquetsDuCompte } from "../lib/addon-paquets.js";
 import { choixPaquetsDe } from "./sandbox-preferences.js";
@@ -132,6 +133,7 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
         return void res.json(fiche(avant));
       }
     }
+    const deplacee = (await client.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2 AND planche_lieu(modele) = planche_lieu($3::jsonb)", [req.user!.id, id, texte])).rowCount === 0;
     if (!avant) {
       const n = (await client.query<{ n: number }>("SELECT count(*)::int AS n FROM sandbox_planches WHERE proprietaire_id = $1", [req.user!.id])).rows[0]?.n ?? 0;
       if (n >= BORNES_PLANCHE_SERVEUR.planches) {
@@ -148,6 +150,8 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
        RETURNING ${COLONNES}`,
       [req.user!.id, id, e.nom, texte, Buffer.byteLength(texte), JSON.stringify(e.operations)],
     );
+    // Nouvel emplacement : les projets de ce site sont gardés avec la Planche (migration 0145).
+    if (deplacee) await tracerProjets(req.user!.id, id, e.modele, await projetsAuSite(req.user!.id, pointsDuDessin(e.modele)), client);
     await client.query("COMMIT");
     const l = r.rows[0]!;
     res.json({ id: l.id, nom: l.nom, version: l.version, modifieLe: l.modifie_le.toISOString(), incarnation: l.incarnation });

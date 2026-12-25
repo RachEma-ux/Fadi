@@ -23,6 +23,10 @@ export async function appliquerPropositionDansTransaction(c:Pick<PoolClient,"que
       FOR UPDATE OF p FOR SHARE OF j,u`,
     [d.compte,d.planche,d.jeton]);
   const b=q.rows[0];if(!b||!r.courante())return {ok:false,motif:"indisponible"};
+  // Lecture distincte après le verrou de planche. Couvre aussi les opérations en session,
+  // y compris un premier refus partiel qui ne fait pas avancer la version du dessin.
+  if((await c.query("SELECT 1 FROM sandbox_agents_fractionnements WHERE id=$1",[d.id])).rows.length)
+    return {ok:false,motif:"indisponible"};
   const source=lireModelePlanche(b.modele);
   // En session, le dessin transmis n'a pas ce que l'hôte garde pour lui (adresse, parcelle, position non annoncée…) : il est comparé sans, et la
   // proposition s'applique à la Planche enregistrée de l'hôte, celle dont l'empreinte a été examinée.

@@ -1,4 +1,5 @@
 import { t } from "../messages";
+import { attributsRaccourci } from "./outils-planche";
 import { useEffect, useMemo, useState } from "react";
 import {
   entreeCommande, comparerSeancesC5, confirmerLocalC5, conserverSeanceC5, deciderSeanceC5, grilleVisiteC5,
@@ -18,7 +19,7 @@ interface Props extends Projet {
   demande?:{id:"reperer-ecarts-visa"|"piece-visa";n:number}|null;
   traitee?:()=>void;
 }
-const toucheDe=(id:string)=>entreeCommande(id).raccourci?.split(", ").at(-1) ?? "";
+const raccourciDe=(id:string)=>attributsRaccourci(entreeCommande(id).raccourci);
 const absent=t("planche.c3.absent");
 const echec="Enregistrement impossible. Vérifier les données et la capacité du dessin.";
 function exporter(nom:string,x:unknown) {
@@ -66,10 +67,10 @@ function Visa({modele,reference,positions,reperer,choisir,demande,traitee}:Props
     <p>Sans tolérance sourcée, aucun dépassement n’est jugé.</p>
     {reference && (!positions || reference.nuage) && <p>Maillage de référence indisponible</p>}
     {controle && !piece && <p role="status">{controle.modele!==modele?"Dessin modifié, refaire le contrôle":"Aucun point ou triangle exploitable"}</p>}
-    <button type="button" data-planche-commande="reperer-ecarts-visa" disabled={!reperable} onClick={verifier}>
-      <Pictogramme picto={entreeCommande("reperer-ecarts-visa").pictogramme}/>Repérer les écarts<kbd>{toucheDe("reperer-ecarts-visa")}</kbd></button>
-    <button type="button" data-planche-commande="piece-visa" disabled={!piece} onClick={()=>piece && exporter("visa",piece)}>
-      <Pictogramme picto={entreeCommande("piece-visa").pictogramme}/>Préparer la pièce de visa<kbd>{toucheDe("piece-visa")}</kbd></button>
+    <button type="button" data-planche-commande="reperer-ecarts-visa" {...raccourciDe("reperer-ecarts-visa")} disabled={!reperable} onClick={verifier}>
+      <Pictogramme picto={entreeCommande("reperer-ecarts-visa").pictogramme}/>Repérer les écarts</button>
+    <button type="button" data-planche-commande="piece-visa" {...raccourciDe("piece-visa")} disabled={!piece} onClick={()=>piece && exporter("visa",piece)}>
+      <Pictogramme picto={entreeCommande("piece-visa").pictogramme}/>Préparer la pièce de visa</button>
     {piece && <details><summary>Distances par point</summary>
       {piece.distances.map(d=><p key={d.point}>{d.local.join(", ")} m / {d.distance} m / {d.depassement===null?absent:d.depassement?"Hors tolérance":"Dans la tolérance"}</p>)}
     </details>}

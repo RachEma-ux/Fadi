@@ -9,6 +9,7 @@ import { FORMAT_PUBLICATION, ajouterRectangle, ambiancePubliee, decomposerGlb, g
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { montreLeLieu, scenesAvecTerrain } from "../test-helpers/scene-presentation.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
 const app = createApp();
@@ -78,33 +79,37 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     expect(lu.body.publication).toEqual({ ...publication(), nom: "Maison exemple" });
     // Un compte connecté hors de ses organisations : indisponible.
     expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
-    // Organisation commune : b la lit ; c, membre d'une autre organisation, non.
+    const situee = (await a.client.post("/sandbox/presentations").send({ publication: publication({ scenes: scenesAvecTerrain(), sons: {} }), echeance: null })).body.presentation.jeton as string;
+    // Organisation commune : b la lit, sans le lieu ; c, membre d'une autre organisation, non.
     const org = (await a.client.post("/organizations").send({ name: "Atelier A" })).body.organization.id as string;
     const autre = (await c.client.post("/organizations").send({ name: "Atelier C" })).body.organization.id as string;
     await adherer(org, b.id);
     expect((await a.client.get("/sandbox/presentations")).body.organisations).toBe(1);
     // Lot A17 : privée par défaut (« moi ») ; le membre de l'organisation ne la lit qu'une fois l'audience ouverte.
     expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
-    expect((await a.client.post(`/sandbox/presentations/${jeton}/audience`).send({ audience: "organisations" })).body.presentation.audience).toBe("organisations");
+    for (const x of [jeton, situee]) expect((await a.client.post(`/sandbox/presentations/${x}/audience`).send({ audience: "organisations" })).body.presentation.audience).toBe("organisations");
     expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(200);
+    const deB = await b.client.get(`/presentation/api/${situee}`);
+    expect([deB.status, montreLeLieu(deB.body.publication)]).toEqual([200, false]);
+    expect(montreLeLieu((await a.client.get(`/presentation/api/${situee}`)).body.publication)).toBe(true);
     expect((await c.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
     expect(autre).not.toBe(org);
     // Adhésion suspendue, puis organisation close : indisponible.
     await pool.query("UPDATE organization_memberships SET status = 'suspendue' WHERE id = $1", [`orm_${b.id}`]);
-    expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
+    expect((await b.client.get(`/presentation/api/${situee}`)).status).toBe(404);
     await pool.query("UPDATE organization_memberships SET status = 'active' WHERE id = $1", [`orm_${b.id}`]);
     await pool.query("UPDATE organizations SET status = 'suspendue' WHERE id = $1", [org]);
-    expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
+    expect((await b.client.get(`/presentation/api/${situee}`)).status).toBe(404);
     await pool.query("UPDATE organizations SET status = 'active' WHERE id = $1", [org]);
     // Elle suit l'état du compte qui l'a publiée : même réponse qu'une adresse inconnue, puis de nouveau lisible.
     const inconnue = await b.client.get(`/presentation/api/${"x".repeat(32)}`);
     expect(inconnue.status).toBe(404);
     for (const [ferme, ouvre] of [["deletion_requested_at = now()", "deletion_requested_at = NULL"], ["status = 'suspended'", "status = 'active'"]]) {
       await pool.query(`UPDATE users SET ${ferme} WHERE id = $1`, [a.id]);
-      const lue = await b.client.get(`/presentation/api/${jeton}`);
+      const lue = await b.client.get(`/presentation/api/${situee}`);
       expect([lue.status, lue.body], ferme).toEqual([404, inconnue.body]);
       await pool.query(`UPDATE users SET ${ouvre} WHERE id = $1`, [a.id]);
-      expect((await b.client.get(`/presentation/api/${jeton}`)).status, ouvre).toBe(200);
+      expect((await b.client.get(`/presentation/api/${situee}`)).status, ouvre).toBe(200);
     }
     // Révoquée : indisponible pour tous, sans dire pourquoi ; un autre compte ne peut pas la révoquer.
     expect((await b.client.post(`/sandbox/presentations/${jeton}/revoquer`).send({})).status).toBe(404);

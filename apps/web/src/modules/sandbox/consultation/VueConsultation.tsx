@@ -6,6 +6,7 @@
 import { geometrieVisible, inferer, type Modele, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NOMBRES } from "../../../lib/i18n";
+import { boiteSourcesC5 } from "../planche/planche-c3-c5-sources";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
 import { t } from "../messages";
 import { VuePlanche, type RappelsVuePlanche } from "../planche/vue-planche";
@@ -39,7 +40,8 @@ export interface ProprietesVueConsultation {
   readonly modele: Modele;
   /** Textures hors du dessin ; absent : elles gardent la couleur unie de leur matière. Identité stable attendue. */
   readonly textures?: RappelsVuePlanche["resoudreTexture"];
-  readonly dossier?: ReactNode;
+  /** Contenu sous la vue. En fonction : reçoit `reperer`, qui cadre et surligne des objets (liste vide : vue d'avant). */
+  readonly dossier?: ReactNode | ((reperer: (ids: string[]) => void) => ReactNode);
   readonly retour?: ReactNode;
 }
 
@@ -53,6 +55,8 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
   modeRef.current = mode;
   const pointsRef = useRef<readonly Vec3[]>([]);
   pointsRef.current = points;
+  /** Caméra d'avant le premier repérage, rendue quand il se termine. */
+  const avantReperage = useRef<ReturnType<VuePlanche["etatCamera"]> | null>(null);
 
   const geometrie = useMemo(() => geometrieVisible(modele), [modele]);
   const scenes: readonly Scene[] = useMemo(() => Object.values(modele.annotations?.scenes ?? {}), [modele]);
@@ -84,6 +88,7 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
     return () => {
       v.detruire();
       vueRef.current = null;
+      avantReperage.current = null;
       delete fenetreRecette().fadiConsultation;
     };
   }, [modele, geometrie, textures]);
@@ -94,6 +99,26 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
     v.majSurcouche(vue, []);
   };
 
+  const reperer = (ids: string[]) => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (!ids.length) {
+      if (!avantReperage.current) return;
+      v.appliquerScene(avantReperage.current);
+      v.majSurcouche(null, []);
+      v.rendre();
+      avantReperage.current = null;
+      return;
+    }
+    const boite = boiteSourcesC5(modele, ids);
+    if (!boite) return;
+    avantReperage.current ??= v.etatCamera();
+    setMode("orbiter");
+    setPoints([]);
+    v.cadrer(boite);
+    v.majSurcouche(null, ids);
+    v.rendre();
+  };
   const choisirMode = (m: Mode) => {
     setMode(m);
     setPoints([]);
@@ -131,7 +156,7 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
           </p>
         )}
       </div>
-      {dossier}
+      {typeof dossier === "function" ? dossier(reperer) : dossier}
       <footer className="consultation-barre" role="toolbar">
         <button type="button" aria-pressed={mode === "orbiter"} onClick={() => choisirMode("orbiter")} data-consultation-mode="orbiter">{t("consultation.orbiter")}</button>
         <button type="button" aria-pressed={mode === "mesurer"} disabled={!mesure} title={mesure ? undefined : t("consultation.mesure.interdite")} onClick={() => choisirMode("mesurer")} data-consultation-mode="mesurer">{t("consultation.mesurer")}</button>

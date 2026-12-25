@@ -64,13 +64,13 @@ export function preparerEmissionC5(j:Jalon, dessin:Modele|null, o:JeuJalonC5) {
         if(hachuresTropDenses(pages))return refus("hachures");
         const pdf=pdfFeuilles(pages,nom("feuilles"));
         if(relirePdf(pdf)?.pages.length!==pages.length)return refus("pdf");
-        fichiers.push({sortie:"pdf",nom:nom("feuilles.pdf"),donnees:pdf,details:pages.length+" feuilles"});
+        fichiers.push({sortie:"pdf",nom:nom("feuilles.pdf"),donnees:pdf,details:pages.length+(pages.length>1?" feuilles":" feuille")});
       }
     }
     if(o.sorties.includes("csv")){
       const lignes=listeDebit(m,{portee:"tout"});
       if(!lignes.length)return refus("debit");
-      fichiers.push({sortie:"csv",nom:nom("debit.csv"),donnees:texte(csvDebit(lignes)),details:lignes.length+" lignes de débit"});
+      fichiers.push({sortie:"csv",nom:nom("debit.csv"),donnees:texte(csvDebit(lignes)),details:lignes.length+(lignes.length>1?" lignes de débit":" ligne de débit")});
     }
     if(o.sorties.some(s=>!fichiers.some(f=>f.sortie===s)))return refus("jeu");
     const r=ecrireLot(fichiers,{jeu:o.jeu,planche:j.nom,date,destinataire:o.destinataire,empreinteModele:j.empreinte,

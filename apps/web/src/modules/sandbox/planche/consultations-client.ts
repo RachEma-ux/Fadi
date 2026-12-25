@@ -16,9 +16,13 @@ export interface LienConsultation {
   readonly echeance: string | null;
   readonly mesure: boolean;
   readonly revoqueLe: string | null;
+  /** Fin de la copie hors réseau ; absente : aucune copie permise. */
+  readonly copieJusqua?: string | null;
 }
 
 export interface ConsultationPublique {
+  readonly copieJusqua?: string | null;
+  readonly maintenant?: string;
   readonly nom: string;
   readonly creeLe: string;
   readonly mesure: boolean;
@@ -27,7 +31,8 @@ export interface ConsultationPublique {
 
 /** Erreur d'appel : code du serveur (`invalid_input`, `indisponible`…) ou `http_<statut>`, `reseau`. */
 export class ErreurConsultation extends Error {
-  constructor(readonly code: string, readonly statut: number) {
+  /** `objets` : textes du dessin en cause, sans leurs nombres (refus « position »). */
+  constructor(readonly code: string, readonly statut: number, readonly objets: readonly string[] = [], readonly motif = "") {
     super(code);
   }
 }
@@ -40,13 +45,17 @@ async function appeler<T>(adresse: string, init?: RequestInit): Promise<T> {
     throw new ErreurConsultation("reseau", 0);
   }
   const corps: unknown = await r.json().catch(() => null);
-  if (!r.ok) throw new ErreurConsultation(corps && typeof corps === "object" && "error" in corps ? String((corps as { error: unknown }).error) : `http_${r.status}`, r.status);
+  if (!r.ok) {
+    const c = (corps && typeof corps === "object" ? corps : {}) as { error?: unknown; motif?: unknown; objets?: unknown };
+    const objets = Array.isArray(c.objets) ? c.objets.flatMap((o: { texte?: unknown }) => (typeof o?.texte === "string" ? [o.texte] : [])) : [];
+    throw new ErreurConsultation(c.error === undefined ? `http_${r.status}` : String(c.error), r.status, objets, typeof c.motif === "string" ? c.motif : "");
+  }
   return corps as T;
 }
 
 export const listerLiens = async (): Promise<readonly LienConsultation[]> => (await appeler<{ liens: LienConsultation[] }>(ADRESSE_CONSULTATIONS)).liens;
 
-export const creerLien = async (d: { nom: string; modele: Modele; echeance: string | null; mesure: boolean }): Promise<LienConsultation> =>
+export const creerLien = async (d: { dureeHeures?: number | null; nom: string; modele: Modele; echeance: string | null; mesure: boolean }): Promise<LienConsultation> =>
   (await appeler<{ lien: LienConsultation }>(ADRESSE_CONSULTATIONS, { method: "POST", body: JSON.stringify(d) })).lien;
 
 export const revoquerLien = async (jeton: string): Promise<LienConsultation> =>

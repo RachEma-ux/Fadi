@@ -18,7 +18,7 @@ import {
 } from "../db/schema.js";
 import { audit } from "./audit.js";
 import type { Tx } from "./step-rows.js";
-import { libererReservations } from "./fin-participation.js";
+import { fermerDiffusions, libererReservations } from "./fin-participation.js";
 import {
   contactDetailsFor, contactRetentionDue, ERASED_CONTACT_NAME, normalizeEmail, participationImpact,
   type DerivedAccess, type Impact, type StatusChange,
@@ -174,7 +174,7 @@ export async function impactOf(q: Querier, projectId: string, participationId: s
  * Change le statut d'une participation dans la transaction de l'appelant. Suspendre ou terminer retire l'accès dérivé à
  * la requête suivante (la vue ne retient qu'une participation active) et libère la réservation d'édition du compte ;
  * terminer retire aussi le partage (la participation terminée sort de la vue `project_members`) et annule les invitations en attente pour
- * ses adresses. Réactiver rend l'accès des rôles toujours portés. Renvoie le nombre d'invitations annulées.
+ * ses adresses. Réactiver rend l'accès des rôles toujours portés, jamais les paquets diffusés avant la suspension. Renvoie le nombre d'invitations annulées.
  */
 export async function applyStatusChange(tx: Tx, input: { projectId: string; participationId: string; userId: string | null; accountEmail: string | null; workEmail: string | null; to: ParticipationStatus; endsOn?: string | null; actorId?: string | null }): Promise<{ invitationsCancelled: number; released: { reservationEdition: boolean; verrous: number } }> {
   if (input.to === "terminee") {
@@ -185,7 +185,10 @@ export async function applyStatusChange(tx: Tx, input: { projectId: string; part
   }
   // Suspension ou fin (écart E6) : réservation d'édition et verrous fins de l'Atelier du membre libérés, journalisés.
   let released = { reservationEdition: false, verrous: 0 };
-  if (input.to !== "active" && input.userId) released = await libererReservations(tx, input.projectId, input.userId, input.actorId ?? input.userId);
+  if (input.to !== "active" && input.userId) {
+    released = await libererReservations(tx, input.projectId, input.userId, input.actorId ?? input.userId);
+    await fermerDiffusions(tx, input.projectId, input.userId, input.actorId ?? null);
+  }
   let invitationsCancelled = 0;
   if (input.to === "terminee") {
     const ids = await pendingInvitationIds(tx, input.projectId, [input.accountEmail, input.workEmail]);

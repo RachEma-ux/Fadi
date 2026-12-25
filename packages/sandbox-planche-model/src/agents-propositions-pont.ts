@@ -1,6 +1,7 @@
 /** État de proposition borné. Le journal durable est écrit uniquement dans la transaction d'application. */
 import type { BilanProposition } from "./agents-planche.js";
 import type { DemandePropositionAgent } from "./agents-propositions.js";
+import type { PreuveC5 } from "./planche-c3-c5-selection.js";
 
 export const DUREE_PROPOSITION_AGENT_MS=10*60*1000;
 export const MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE=4;
@@ -20,6 +21,8 @@ export interface PropositionEnAttente extends ClePropositionAgent {
   readonly incarnation?:string;
   readonly demande:DemandePropositionAgent;
   readonly bilan:BilanProposition;
+  /** Parties séparables de la proposition, prouvées une seule fois pour le dessin `base` ; absente : preuve en cours. */
+  readonly preuve?:PreuveC5;
 }
 /**
  * `indeterminee` (revue de #767) : COMMIT envoyé, accusé perdu et relecture impossible. L'issue n'est ni « appliquée » ni
@@ -49,6 +52,11 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
       o.programmer(nettoyer,DUREE_PROPOSITION_AGENT_MS);
       return p;
     },
+    /** Résultat de la preuve jouée hors du fil des requêtes ; sans effet si la proposition n'est plus là. */
+    noterPreuve(id:string,preuve:PreuveC5){
+      const e=demandes.get(id);
+      if(e)e.d={...e.d,preuve};
+    },
     /** Les issues indéterminées restent listées (marquées) : le panneau garde la proposition et son bouton de reprise. */
     lister(compte:string,planche:string):(PropositionEnAttente&{readonly indeterminee?:true})[]{
       nettoyer();
@@ -61,6 +69,14 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
     },
     revoquer(compte:string,jeton:string){
       for(const e of demandes.values())if(e.d.compte===compte&&e.d.jeton===jeton&&e.v==="attente")e.v="refusee";
+    },
+    // Uniquement après confirmation durable. Une autre requête peut détenir
+    // la réservation et attendre encore sa connexion au moment du COMMIT.
+    cloreFraction(compte:string,planche:string,id:string,empreinte:string){
+      const e=demandes.get(id);
+      if(!e||e.d.compte!==compte||e.d.planche!==planche||e.d.empreinte!==empreinte)return;
+      e.reservation=null;
+      demandes.delete(id);
     },
     reserver(compte:string,planche:string,id:string,empreinte:string){
       nettoyer();const e=demandes.get(id);

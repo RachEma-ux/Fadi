@@ -146,6 +146,16 @@ await hote.page.locator("[data-planche-zero='42.84']").waitFor();
 await hote.page.locator("[data-planche-zero-systeme]").fill("EGM2008");
 await hote.page.locator("[data-planche-zero-systeme]").press("Enter");
 await hote.page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systemeVertical === "EGM2008");
+await hote.page.locator("[data-planche-brouillon][data-sauvegarde='enregistre']").waitFor({ state: "attached" });
+// Le dernier réglage n'est pas encore sur le serveur quand on ouvre la session (envoi coupé, puis lent).
+let envoi = "coupe";
+const planches = "**/sandbox/planches/*";
+await hote.page.route(planches, async (route) => {
+  if (route.request().method() !== "PUT") return route.continue();
+  if (envoi === "coupe") return route.abort();
+  await new Promise((r) => setTimeout(r, 2500));
+  return route.continue();
+});
 await hote.page.locator("[data-planche-zero-statut]").selectOption("estimee");
 await hote.page.waitForFunction(() => document.querySelector("[data-planche-zero-statut]")?.value === "estimee");
 await commandeSession(hote);
@@ -156,7 +166,14 @@ check("avant d'ouvrir : l'hôte est prévenu, sans rien déplier, que la positio
 await hote.page.locator("[data-planche-session='hors-session']").screenshot({ path: `${OUT}/annonce-position.png` });
 await hote.page.locator("[data-planche-session-projet]").selectOption(pid);
 await hote.page.locator("[data-planche-session-ouvrir]").click();
+const refusSession = hote.page.locator("[data-planche-session] [role='alert']");
+await refusSession.waitFor();
+check("envoi coupé : le vrai motif, pas « la Planche a changé »", (await refusSession.innerText()).includes("Serveur injoignable"), await refusSession.innerText());
+envoi = "lent";
+await hote.page.locator("[data-planche-session-ouvrir]").click();
 await hote.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
+check("envoi lent : la session attend l'enregistrement, puis s'ouvre", true);
+await hote.page.unroute(planches);
 check("session ouverte : bandeau de présence connecté", true);
 await hote.page.waitForFunction((email) => [...document.querySelectorAll("[data-planche-session-membre] option")].some((o) => o.textContent.startsWith(email)), lea.email);
 const optionLea = await hote.page.locator("[data-planche-session-membre] option", { hasText: lea.email }).getAttribute("value");
