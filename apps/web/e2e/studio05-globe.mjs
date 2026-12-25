@@ -354,14 +354,14 @@ async function souris() {
   await bouton("Recentrer").click();
   assert.ok(await presse(bouton("Province centrale")));
   await studio.getByLabel("Pays du catalogue").selectOption("XX");
-  await bouton("Geography", false).click();
+  await bouton("Géographie").click();
   await studio.locator("summary", { hasText: "Producteur d’essai" }).click();
   await studio.getByText("Année déclarée").waitFor();
   await bouton("Zoom avant").click();
   const attendu = { camera: { lon: -55, lat: 22, zoom: 1.2 }, code: "XX", marqueur: "X-1", categorie: "geo", pays: "XX", notice: "n1", catalogue: { id: "catalogue-essai", revision: "1" } };
   assert.deepEqual(await globe(), attendu);
   await studio.getByText("Année déclarée").waitFor();
-  assert.ok(await presse(bouton("Contrée d’essai")) && await presse(bouton("Province centrale")) && await presse(bouton("Geography", false)));
+  assert.ok(await presse(bouton("Contrée d’essai")) && await presse(bouton("Province centrale")) && await presse(bouton("Géographie")));
   assert.equal(await studio.getByLabel("Pays du catalogue").inputValue(), "XX");
   // Quitter l'onglet aussitôt après un geste ne le perd pas.
   await bouton("Zoom avant").click();
@@ -438,7 +438,7 @@ async function doigt() {
   assert.ok(await presse(bouton("Province centrale", false)), "le lieu se choisit au doigt");
 
   // La version épinglée a disparu : c'est dit, le globe reste là, et le catalogue actuel se reprend d'un geste.
-  await bouton("Geography", false).tap();
+  await bouton("Géographie").tap();
   await page.route(u => u.pathname === "/studio05/api/catalogues/catalogue-essai/versions/1", r => r.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.waitForTimeout(2100);
   g = await globe();

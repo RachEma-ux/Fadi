@@ -342,6 +342,12 @@
   .as-analysis {
     grid-template-columns: 1fr;
   }
+  /* Au téléphone, chaque source garde son cadre et le panneau n'ajoute pas le sien ; la marge laisse voir le contour du focus. */
+  .analyse-sites .as-globe aside {
+    background: none;
+    border: 0;
+    padding: 6px;
+  }
   .as-analysis aside:last-child {
     grid-column: auto;
   }

@@ -8,7 +8,7 @@ import type { EtatGlobe } from "./etat-globe";
 import { VersionCatalogue } from "./VersionCatalogue";
 import "./section-pliee.css";
 
-const categories = { bld: "Buildings", geo: "Geography", env: "Environment" } as const;
+const categories = { bld: "Bâtiments", geo: "Géographie", env: "Environnement" } as const;
 
 /**
  * Une seule reprise, et seulement sur un échec passager : une réponse 4xx (route absente, droit refusé) est la réponse du
@@ -154,7 +154,7 @@ function Notices({ catalogue, chargement, etat, modifier }: Choix & { catalogue:
     </label>}
     {categorisees && <div className="as-tools" role="group" aria-label="Catégories du catalogue">
       {(Object.keys(categories) as (keyof typeof categories)[]).map(id =>
-        <button key={id} translate="no" aria-pressed={categorie === id} onClick={() => choisir({ categorie: id, notice: "" })}>{categories[id]}</button>)}
+        <button key={id} aria-pressed={categorie === id} onClick={() => choisir({ categorie: id, notice: "" })}>{categories[id]}</button>)}
     </div>}
     {sansSource ? <p role="status">Aucune source au catalogue pour ce territoire.</p>
       : notices.length === 0 && <p>Aucune notice pour cette sélection.</p>}
