@@ -26,8 +26,15 @@ function Message({ avis }: { avis: AvisPublication }) {
   return <p className="studio-economie-message" role={avis.ton === "erreur" ? "alert" : "status"} data-ton={avis.ton} data-studio-publier-avis>{avis.texte}</p>;
 }
 
-function PastilleSituation({ situation, scenarios }: { situation: Situation | null; scenarios: readonly ScenarioNomme[] }) {
-  if (!situation) return null;
+/** `motifDeLEtude` : faux dans la liste, où l'étude actuelle illisible est dite une seule fois, au-dessus. */
+function PastilleSituation({ situation, scenarios, motifDeLEtude = true }: { situation: Situation; scenarios: readonly ScenarioNomme[]; motifDeLEtude?: boolean }) {
+  if (situation.etat === "non-evaluee") return (
+    <>
+      <p><span className="studio-economie-pastille" data-etat="neutre" data-studio-publication-situation="non-evaluee">{M.nonEvaluee}</span></p>
+      {situation.motif === "publication-illisible" && <small className="studio-economie-motif">{M.publicationIllisible}</small>}
+      {situation.motif === "etude-illisible" && motifDeLEtude && <small className="studio-economie-motif">{M.etudeIllisible}</small>}
+    </>
+  );
   if (situation.etat === "a-jour") return <p><span className="studio-economie-pastille" data-etat="autorise" data-studio-publication-situation="a-jour">{M.aJour}</span></p>;
   return (
     <>
@@ -131,10 +138,12 @@ function FormulairePublication({ ouverte, scenarios, modifies, transition, redac
 function ListePublications({ publications, scenarios, ouvrir }: {
   publications: PublicationListee[] | "erreur" | null; scenarios: readonly ScenarioNomme[]; ouvrir: (id: string) => void;
 }) {
+  const etudeIllisible = Array.isArray(publications) && publications.some((p) => p.situation.etat === "non-evaluee" && p.situation.motif === "etude-illisible");
   const section = useSection("publier-publications");
   return (
     <section className="studio-economie-bloc studio-economie-pliable" data-studio-publications aria-busy={publications === null}>
       <SectionPliee titre={M.publications} resume={resumePublications(publications, LANGUE).texte} resumeHorsTraduction {...section}>
+        {etudeIllisible && <p className="studio-economie-message" data-ton="erreur" role="status" data-studio-publications-etude-illisible>{M.etudeIllisible}</p>}
       {publications === "erreur" ? <p role="alert">{M.listeIndisponible}</p>
         : publications === null ? null
         : publications.length === 0 ? <p>{M.aucunePublication}</p>
@@ -144,8 +153,9 @@ function ListePublications({ publications, scenarios, ouvrir }: {
               <li key={p.id} data-studio-publication={p.id}>
                 <strong translate="no">{gabarit(T.publicationN, p.id)}</strong>
                 <small className="studio-economie-motif" translate="no">{gabarit(T.revisionN, p.revision)}{"   "}{gabarit(T.publieeLe, dateDuJour(p.publieLe, LANGUE))}</small>
-                <PastilleSituation situation={p.situation} scenarios={scenarios} />
-                <button type="button" onClick={() => ouvrir(p.id)} data-studio-publication-ouvrir={p.id}>
+                <PastilleSituation situation={p.situation} scenarios={scenarios} motifDeLEtude={false} />
+                {p.refus && <small className="studio-economie-motif" id={`studio-publication-refus-${p.id}`} data-studio-publication-refus={p.refus}>{M.refus[p.refus]}</small>}
+                <button type="button" disabled={p.refus !== null} aria-describedby={p.refus ? `studio-publication-refus-${p.id}` : undefined} onClick={() => ouvrir(p.id)} data-studio-publication-ouvrir={p.id}>
                   <IconeAnalyse nom="file-certificate" taille={18} />{M.ouvrir}
                 </button>
               </li>

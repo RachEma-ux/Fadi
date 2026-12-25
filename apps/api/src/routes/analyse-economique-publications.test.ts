@@ -106,6 +106,39 @@ describe("Studio 06 · publications figées (ECO-L08b, DB-3)", () => {
     expect((await a.get(chemin)).body.publications.map((p: { revision: number }) => p.revision)).toEqual([2, 1]);
   });
 
+  it("STU-365 : une publication illisible garde sa ligne et ne touche pas les autres ; refus d'ouverture dit", async () => {
+    const a = await compte("eco-stu365");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude(3) });
+    const chemin = `${etudes}/${cree.body.id}/publications`;
+    const bonne = await a.post(chemin).send(demande(1));
+    // Copies de la publication, écrites en base : clés illisibles, puis clés et rapport illisibles.
+    const copier = async (cles: string, change: string) => String((await pool.query(`
+      INSERT INTO studio06_publications (etude_id, revision, requete_id, empreinte, scenarios, cles, rapport)
+      SELECT etude_id, revision, $2, empreinte, scenarios, $3::jsonb, rapport || $4::jsonb FROM studio06_publications WHERE id = $1 RETURNING id`,
+    [bonne.body.id, randomUUID(), cles, change])).rows[0].id);
+    const sansCles = await copier('[{"scenario":"A"}]', "{}");
+    const sansRapport = await copier("[null]", '{"question":"Texte changé en base"}');
+    const liste = await a.get(chemin);
+    expect(liste.status).toBe(200);
+    expect(liste.body.publications.map((p: Record<string, unknown>) => [p["id"], p["situation"], p["refus"]])).toEqual([
+      [sansRapport, { etat: "non-evaluee", motif: "publication-illisible" }, "rapport-illisible"],
+      [sansCles, { etat: "non-evaluee", motif: "publication-illisible" }, null],
+      [bonne.body.id, { etat: "a-jour" }, null],
+    ]);
+    // Le détail tient la promesse de la liste : la première ne s'ouvre pas, la deuxième s'ouvre (clés recalculées).
+    expect((await a.get(`${chemin}/${sansRapport}`)).status).toBe(422);
+    expect((await a.get(`${chemin}/${sansCles}`)).body.situation).toEqual({ etat: "a-jour" });
+
+    // Étude actuelle illisible : les publications restent listées et la publication figée s'ouvre.
+    await pool.query("INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document) VALUES ($1, 2, $2, $3::jsonb)",
+      [cree.body.id, randomUUID(), JSON.stringify({ format: FORMAT_ETUDE_ECONOMIQUE, sources: [], rattachement: { type: "autonome" } })]);
+    await pool.query("UPDATE studio06_etudes SET revision = 2 WHERE id = $1", [cree.body.id]);
+    const apres = (await a.get(chemin)).body.publications;
+    expect(apres[2]).toMatchObject({ id: bonne.body.id, situation: { etat: "non-evaluee", motif: "etude-illisible" }, refus: null });
+    const ouverte = await a.get(`${chemin}/${bonne.body.id}`);
+    expect([ouverte.status, ouverte.body.situation]).toEqual([200, { etat: "non-evaluee", motif: "etude-illisible" }]);
+  });
+
   it("refuse avec les codes du modèle et refuse une révision inconnue", async () => {
     const a = await compte("eco-l08-refus");
     const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude(3) });

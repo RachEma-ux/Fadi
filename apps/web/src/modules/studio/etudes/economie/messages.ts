@@ -667,6 +667,13 @@ export const MESSAGES_PUBLIER = {
   listeIndisponible: "Liste des publications indisponible.",
   aJour: "À jour",
   posterieure: "Révision postérieure",
+  nonEvaluee: "Situation non évaluée",
+  publicationIllisible: "Les repères de comparaison de cette publication sont illisibles.",
+  etudeIllisible: "L’étude actuelle est illisible : la situation des publications ne peut pas être évaluée.",
+  refus: {
+    "etude-publiee-illisible": "Cette publication ne s’ouvre pas : la révision publiée de l’étude est illisible.",
+    "rapport-illisible": "Cette publication ne s’ouvre pas : le rapport enregistré ne correspond plus à son empreinte.",
+  },
   modifies: "Scénarios modifiés depuis :",
   retires: "Scénarios retirés depuis :",
   ouvrir: "Ouvrir",
