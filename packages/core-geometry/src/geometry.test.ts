@@ -36,18 +36,22 @@ describe("primitives", () => {
     expect(original.nested.b).toBe(3);
   });
 
-  it("elevationOf retourne 0 pour un niveau inconnu", () => {
+  it("elevationOf rend null pour un niveau inconnu ou sans altitude, jamais zéro", () => {
     const levels: Level[] = [{ id: "rdc", elevation: 0 }, { id: "r1", elevation: 3 }];
     expect(elevationOf("r1", levels)).toBe(3);
-    expect(elevationOf("inconnu", levels)).toBe(0);
+    expect(elevationOf("rdc", levels)).toBe(0);
+    expect(elevationOf("inconnu", levels)).toBeNull();
+    expect(elevationOf("vide", [{ id: "vide", elevation: Number.NaN }])).toBeNull();
   });
 
   it("verticalExtent additionne l'altitude du niveau de base et le décalage", () => {
     const levels: Level[] = [{ id: "rdc", elevation: 0, height: 2.7 }];
     const level = levels[0]!;
-    const [z0, z1] = verticalExtent({ baseLevel: "rdc", baseOffset: 0.1 }, level, levels);
+    const [z0, z1] = verticalExtent({ baseLevel: "rdc", baseOffset: 0.1 }, level, levels)!;
     expect(z0).toBeCloseTo(0.1);
     expect(z1).toBeCloseTo(2.8); // z0 + height du niveau, faute de height propre à l'élément
+    expect(verticalExtent({ baseLevel: "inconnu" }, level, levels)).toBeNull();
+    expect(verticalExtent({ topLevel: "inconnu" }, level, levels)).toBeNull();
   });
 });
 
@@ -226,5 +230,38 @@ describe("buildModelGeometry", () => {
     expect(steps).toHaveLength(10);
     expect(steps[0]!.z0).toBeCloseTo(0);
     expect(steps[steps.length - 1]!.z1).toBeCloseTo(2.5);
+  });
+
+  it("un mur ou un poteau posé sur un niveau inconnu n'est pas construit à zéro, et c'est dit", () => {
+    const model: BuildingModel = {
+      walls: [{ id: "w1", a: [0, 0], b: [4, 0], baseLevel: "r9" }, { id: "w2", a: [0, 0], b: [0, 4], topLevel: "r9" }],
+      columns: [{ id: "c1", p: [1, 1], baseLevel: "r9", height: 2 }],
+    };
+    const solide: [number, number][] = [[0, 0], [1, 0], [1, 1]];
+    const { prisms, warnings } = buildModelGeometry(model, level, levels, () => ({ solids: [solide], holes: [], inserts: [] }));
+    expect(prisms).toEqual([]);
+    expect(warnings).toEqual([
+      "Mur w1 non construit : niveau inconnu ou sans altitude.",
+      "Mur w2 non construit : niveau inconnu ou sans altitude.",
+      "Poteau c1 non construit : niveau inconnu ou sans altitude.",
+    ]);
+  });
+
+  it("une ouverture hors du mur est refusée : ni surface retournée, ni percement déplacé", () => {
+    const fenetre = { hostWallId: "w1", kind: "window", width: 1, height: 1 } as const;
+    const model: BuildingModel = {
+      walls: [{ id: "w1", a: [0, 0], b: [4, 0], baseLevel: "rdc" }],
+      windows: [
+        { ...fenetre, id: "haute", t: 0.5, sill: 3 },
+        { ...fenetre, id: "basse", t: 0.5, sill: -0.5 },
+        { ...fenetre, id: "avant", t: -0.4, sill: 1 },
+        { ...fenetre, id: "apres", t: 1.4, sill: 1 },
+        { ...fenetre, id: "juste", t: 0.5, sill: 1 },
+      ],
+    };
+    const { surfaces, warnings } = buildModelGeometry(model, level, levels);
+    expect(surfaces.map((s) => s.id)).toEqual(["juste"]);
+    expect(warnings).toEqual(["haute", "basse", "avant", "apres"].map((id) => `Ouverture ${id} non construite : elle sort du mur w1.`));
+    for (const s of surfaces) expect(s.points[2]![2]).toBeGreaterThan(s.points[1]![2]);
   });
 });
