@@ -5,20 +5,32 @@
  */
 import { formatNombre, type EntreeLegende } from "@parcours/geodata-model";
 import { langueNombres } from "./nombres-affiches";
+import { cadrerImage, LARGEUR_LEGENDE, type CadreImage, type TailleImage } from "./taille-image";
 
 export interface LegendeExport { readonly titre: string; readonly entrees: readonly EntreeLegende[] | null; readonly couleur?: string; /** Entrées sans effectif (une couleur par entité). */ readonly sansEffectif?: boolean }
 
 /** Palette Colorgram de l'image : provenance, identité du style et couleur de chaque rôle peint sur la carte. */
 export interface ColorgramExport { readonly provenance: string; readonly style: string; readonly roles: readonly { readonly libelle: string; readonly couleur: string }[] }
 
-export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; date: Date; metresParPixel: number; legendes: readonly LegendeExport[]; attributions: readonly string[]; revision: number; /** Mini-carte de situation (lot G), en encart en bas à gauche de la carte. */ miniCarte?: HTMLCanvasElement | null; /** GWS-557 : palette Colorgram appliquée (rôles peints, provenance) ; absente pour les couleurs natives. */ colorgram?: ColorgramExport | null }): Promise<Blob> {
-  const ratio = p.carte.width / Math.max(1, p.carte.clientWidth || p.carte.width);
-  const largeurLegende = 300 * ratio;
-  // Attributions repliées sur la largeur de l'image, jamais tronquées (concept § 6.4).
+export interface ContenuPng {
+  readonly titre: string;
+  readonly date: Date;
+  readonly metresParPixel: number;
+  readonly legendes: readonly LegendeExport[];
+  readonly attributions: readonly string[];
+  readonly revision: number;
+  /** Mini-carte de situation (lot G), si elle est affichée. */
+  readonly miniCarte?: HTMLCanvasElement | null;
+  /** GWS-557 : palette Colorgram appliquée (rôles peints, provenance) ; absente pour les couleurs natives. */
+  readonly colorgram?: ColorgramExport | null;
+}
+
+/** Attributions repliées sur la largeur de l'image, jamais tronquées (concept § 6.4). */
+function replierAttributions(attributions: readonly string[], largeurImage: number, ratio: number): string[] {
   const mesure = document.createElement("canvas").getContext("2d")!;
   mesure.font = `${11 * ratio}px system-ui, sans-serif`;
-  const largeurUtile = p.carte.width + largeurLegende - 28 * ratio;
-  const lignesAttribution = p.attributions.flatMap((a) => {
+  const largeurUtile = largeurImage - 28 * ratio;
+  return attributions.flatMap((a) => {
     const lignes: string[] = [];
     let ligne = "";
     for (const m of a.split(" ")) {
@@ -27,37 +39,67 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
     }
     return ligne ? [...lignes, ligne] : lignes;
   });
-  const bas = (64 + 18 * Math.max(1, lignesAttribution.length)) * ratio;
-  // Hauteur de la légende mesurée AVANT d'allouer l'image : aucune entrée ne sort du canevas (20 couches possibles).
+}
+const hauteurBas = (lignes: number, ratio: number) => (64 + 18 * Math.max(1, lignes)) * ratio;
+
+/** Provenance et style de la palette Colorgram, repliés sur la colonne de légende. */
+function lignesColorgram(colorgram: ColorgramExport | null | undefined, ratio: number): { provenance: string[]; style: string[] } {
+  if (!colorgram) return { provenance: [], style: [] };
+  const mesure = document.createElement("canvas").getContext("2d")!;
+  const largeur = (LARGEUR_LEGENDE - 24) * ratio;
+  mesure.font = `${11 * ratio}px system-ui, sans-serif`;
+  const provenance = replier(mesure, colorgram.provenance, largeur);
+  mesure.font = `${10 * ratio}px system-ui, sans-serif`;
+  return { provenance, style: replier(mesure, `Style ${colorgram.style}`, largeur) };
+}
+
+/** Hauteur de la légende mesurée AVANT d'allouer l'image : aucune entrée ne sort du canevas (20 couches possibles). */
+function hauteurLegende({ legendes, colorgram }: Pick<ContenuPng, "legendes" | "colorgram">, ratio: number): number {
+  const mesure = document.createElement("canvas").getContext("2d")!;
   mesure.font = `600 ${12 * ratio}px system-ui, sans-serif`;
   const lignesTitre = (titre: string) => {
     let n = 1;
     let ligne = "";
     for (const m of titre.split(" ")) {
       const essai = ligne ? `${ligne} ${m}` : m;
-      if (mesure.measureText(essai).width > largeurLegende - 24 * ratio && ligne) { n++; ligne = m; } else ligne = essai;
+      if (mesure.measureText(essai).width > (LARGEUR_LEGENDE - 24) * ratio && ligne) { n++; ligne = m; } else ligne = essai;
     }
     return n;
   };
-  mesure.font = `${11 * ratio}px system-ui, sans-serif`;
-  const lignesColorgram = p.colorgram ? replier(mesure, p.colorgram.provenance, largeurLegende - 24 * ratio) : [];
-  mesure.font = `${10 * ratio}px system-ui, sans-serif`;
-  const lignesStyle = p.colorgram ? replier(mesure, `Style ${p.colorgram.style}`, largeurLegende - 24 * ratio) : [];
-  const hauteurColorgram = p.colorgram ? 16 + 15 * lignesColorgram.length + 13 * lignesStyle.length + 2 + 15 * p.colorgram.roles.length + 8 : 0;
-  const hauteurLegende = (66 + hauteurColorgram + p.legendes.reduce((h, l) => h + 15 * (lignesTitre(l.titre) - 1) + 16 + 15 * (l.entrees?.length ?? 1) + 8, 0)) * ratio;
-  const hauteurHaut = Math.max(p.carte.height, 120 * ratio, hauteurLegende);
+  const { provenance, style } = lignesColorgram(colorgram, ratio);
+  const hauteurColorgram = colorgram ? 16 + 15 * provenance.length + 13 * style.length + 2 + 15 * colorgram.roles.length + 8 : 0;
+  return (66 + hauteurColorgram + legendes.reduce((h, l) => h + 15 * (lignesTitre(l.titre) - 1) + 16 + 15 * (l.entrees?.length ?? 1) + 8, 0)) * ratio;
+}
+
+/** Cadre de la carte dans une image de taille choisie (GEO-105), d'après la légende et les attributions à y porter. */
+export function cadrerPng(taille: TailleImage, vue: TailleImage, p: Pick<ContenuPng, "legendes" | "attributions" | "colorgram">): ReturnType<typeof cadrerImage> {
+  return cadrerImage(taille, vue, (t) => hauteurBas(replierAttributions(p.attributions, taille.largeur, t).length, t), (t) => hauteurLegende(p, t));
+}
+
+/** `cadre` : taille choisie, la carte ayant été redessinée pour ce cadre ; absent, l'image garde la taille de la vue. */
+export async function composerPng(p: ContenuPng & { carte: HTMLCanvasElement; cadre?: CadreImage }): Promise<Blob> {
+  const densite = p.cadre?.densite ?? p.carte.width / Math.max(1, p.carte.clientWidth || p.carte.width);
+  const ratio = p.cadre?.textes ?? densite;
+  const largeurCarte = p.cadre?.largeur ?? p.carte.width;
+  const hauteurCarte = p.cadre?.hauteur ?? p.carte.height;
+  if (p.carte.width < largeurCarte || p.carte.height < hauteurCarte) throw new Error("Cet appareil ne peut pas dessiner une carte de cette taille : choisissez une image plus petite.");
+  const largeurLegende = Math.round(LARGEUR_LEGENDE * ratio);
+  const lignesAttribution = replierAttributions(p.attributions, largeurCarte + largeurLegende, ratio);
+  const bas = Math.ceil(hauteurBas(lignesAttribution.length, ratio));
+  const hauteurHaut = p.cadre ? hauteurCarte : Math.ceil(Math.max(hauteurCarte, 120 * ratio, hauteurLegende(p, ratio)));
   const c = document.createElement("canvas");
-  c.width = p.carte.width + largeurLegende;
+  c.width = largeurCarte + largeurLegende;
   c.height = hauteurHaut + bas;
   const g = c.getContext("2d")!;
   g.fillStyle = "#ffffff";
   g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(p.carte, 0, 0);
+  // Place exacte de la carte : le surplus du canevas (moins d'un pixel CSS) est partagé entre les deux bords.
+  g.drawImage(p.carte, Math.floor((p.carte.width - largeurCarte) / 2), Math.floor((p.carte.height - hauteurCarte) / 2), largeurCarte, hauteurCarte, 0, 0, largeurCarte, hauteurCarte);
   if (p.miniCarte && p.miniCarte.width > 0) {
     // Encart de situation : même proportion que la mini-carte affichée, cadre blanc puis trait foncé.
-    const lm = Math.min(200 * ratio, p.carte.width / 3);
+    const lm = Math.min(200 * ratio, largeurCarte / 3);
     const hm = lm * (p.miniCarte.height / p.miniCarte.width);
-    const xm = 10 * ratio, ym = p.carte.height - hm - 10 * ratio;
+    const xm = 10 * ratio, ym = hauteurCarte - hm - 10 * ratio;
     g.fillStyle = "#ffffff";
     g.fillRect(xm - 3 * ratio, ym - 3 * ratio, lm + 6 * ratio, hm + 6 * ratio);
     g.drawImage(p.miniCarte, xm, ym, lm, hm);
@@ -68,7 +110,7 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
   const t = (taille: number, gras = false) => { g.font = `${gras ? "600 " : ""}${taille * ratio}px system-ui, sans-serif`; };
   g.fillStyle = "#173b43";
   let y = 24 * ratio;
-  const x0 = p.carte.width + 14 * ratio;
+  const x0 = largeurCarte + 14 * ratio;
   t(15, true);
   g.fillText(p.titre.slice(0, 40), x0, y);
   y += 20 * ratio;
@@ -118,16 +160,17 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
   }
   // GWS-557 : palette Colorgram appliquée, avec sa provenance et la couleur de chaque rôle peint (rien pour les couleurs natives).
   if (p.colorgram) {
+    const colorgramReplie = lignesColorgram(p.colorgram, ratio);
     t(12, true);
     g.fillStyle = "#173b43";
     g.fillText("Palette Colorgram", x0, y);
     y += 16 * ratio;
     t(11);
-    for (const ligne of lignesColorgram) { g.fillText(ligne, x0, y); y += 15 * ratio; }
+    for (const ligne of colorgramReplie.provenance) { g.fillText(ligne, x0, y); y += 15 * ratio; }
     // Identité du style : sa propre ligne, plus discrète.
     t(10);
     g.fillStyle = "#464646";
-    for (const ligne of lignesStyle) { g.fillText(ligne, x0, y); y += 13 * ratio; }
+    for (const ligne of colorgramReplie.style) { g.fillText(ligne, x0, y); y += 13 * ratio; }
     y += 2 * ratio;
     t(11);
     for (const r of p.colorgram.roles) {
@@ -142,11 +185,11 @@ export async function composerPng(p: { carte: HTMLCanvasElement; titre: string; 
     }
     y += 8 * ratio;
   }
-  // Barre d'échelle : longueur ronde la plus proche de 120 px.
-  const cible = 120 * p.metresParPixel;
+  // Barre d'échelle : plus grande longueur ronde d'au plus 120 px de texte.
+  const cible = (120 * ratio * p.metresParPixel) / densite;
   const puissance = 10 ** Math.floor(Math.log10(cible));
   const ronde = [1, 2, 5, 10].map((k) => k * puissance).filter((v) => v <= cible).pop() ?? puissance;
-  const px = (ronde / p.metresParPixel) * ratio;
+  const px = (ronde / p.metresParPixel) * densite;
   const yb = hauteurHaut + 22 * ratio;
   g.fillStyle = "#173b43";
   g.fillRect(14 * ratio, yb, px, 4 * ratio);
@@ -184,6 +227,12 @@ export function ouvrirFenetreImpression(titre: string): { poser(png: Blob): void
       if (e) e.textContent = message;
     },
   };
+}
+
+/** Taille relue dans l'en-tête du fichier PNG : celle que l'écran annonce. */
+export async function taillePng(png: Blob): Promise<TailleImage> {
+  const v = new DataView(await png.slice(0, 24).arrayBuffer());
+  return { largeur: v.getUint32(16), hauteur: v.getUint32(20) };
 }
 
 export function telecharger(blob: Blob, nom: string): void {

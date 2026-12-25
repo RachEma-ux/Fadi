@@ -12,6 +12,7 @@ import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, POLICE_
 import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesHauteur, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
+import { COTE_IMAGE_MAX } from "../taille-image";
 import { sourceARecreer } from "./source-couche";
 import { calqueZoneColorgram, peintureZoneColorgram } from "./colorgram-peinture";
 
@@ -58,6 +59,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     interactive: !cadreFixe,
     attributionControl: false,
     canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
+    // Image exportée jusqu'à 8 000 pixels de côté (GEO-105) ; le dessin se réduit seul à ce que l'appareil accepte.
+    maxCanvasSize: [COTE_IMAGE_MAX + 100, COTE_IMAGE_MAX + 100],
     maxZoom: cadreFixe ? 24 : 18,
     // Le double-clic (et la double-tape) ne zoome jamais : les clics rapides sélectionnent les niveaux (D-GD-34) ;
     // le zoom reste possible par les boutons, la molette et le pincement.
@@ -112,7 +115,9 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     ev.surEmprise?.();
   };
   carte.on("load", reprendreRendu);
-  carte.on("resize", () => ev.surEmprise?.());
+  /** Vrai pendant une image de taille choisie : la vue de l'écran n'a pas changé, rien n'est signalé. */
+  let tailleProvisoire = false;
+  carte.on("resize", () => { if (!tailleProvisoire) ev.surEmprise?.(); });
   let fondSignale: string | null = null;
   carte.on("error", (e) => {
     const m = (e as { error?: { status?: number; message?: string } }).error;
@@ -180,7 +185,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.on("dataloading", (e) => { releverEtats(true); if (String((e as { sourceId?: string }).sourceId ?? "").startsWith("gd-terrain-")) signalerTerrain(true); });
   carte.on("movestart", () => { indisponiblesTerrain = 0; essaisTerrain.clear(); });
   carte.on("moveend", (e) => {
-    if ("rotationSource" in e && e.rotationSource) return;
+    if (tailleProvisoire || ("rotationSource" in e && e.rotationSource)) return;
     const c = carte.getCenter();
     ev.surDeplacement({ lon: Number(c.lng.toFixed(6)), lat: Number(c.lat.toFixed(6)), zoom: Number(carte.getZoom().toFixed(2)), cap: Number(carte.getBearing().toFixed(1)) }, "originalEvent" in e && !!(e as { originalEvent?: unknown }).originalEvent);
   });
@@ -669,6 +674,42 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (!mini) return true;
       synchroniserMini();
       return attendre(mini.carte);
+    },
+    taille: () => ({ largeur: conteneur.clientWidth, hauteur: conteneur.clientHeight }),
+    async avecTaille(taille, densite, f) {
+      const ecran = carte.getCanvas();
+      const image = document.createElement("canvas");
+      image.width = ecran.width;
+      image.height = ecran.height;
+      image.getContext("2d")?.drawImage(ecran, 0, 0);
+      image.setAttribute("aria-hidden", "true");
+      image.className = "gd-moteur gd-moteur-fige";
+      const styles = conteneur.getAttribute("style");
+      const camera = { center: carte.getCenter(), zoom: carte.getZoom(), bearing: carte.getBearing(), pitch: carte.getPitch() };
+      const densiteEcran = carte.getPixelRatio();
+      const interactions = [carte.dragPan, carte.scrollZoom, carte.touchZoomRotate, carte.keyboard, carte.dragRotate, carte.boxZoom].filter((i) => i.isEnabled());
+      tailleProvisoire = true;
+      carte.stop();
+      interactions.forEach((i) => i.disable());
+      conteneur.after(image);
+      try {
+        Object.assign(conteneur.style, { right: "auto", bottom: "auto", width: `${taille.largeur}px`, height: `${taille.hauteur}px`, maxWidth: "none", maxHeight: "none" });
+        carte.setPixelRatio(densite);
+        carte.jumpTo(camera);
+        // Monde entier plus petit que l'image demandée : la carte remonterait son zoom et la vue n'y serait plus entière.
+        if (Math.abs(carte.getZoom() - camera.zoom) > 1e-6 || Math.abs(carte.getCenter().lat - camera.center.lat) > 1e-6)
+          throw new Error("La vue est trop large pour cette taille d'image : rapprochez la carte ou choisissez la taille de la vue.");
+        return await f();
+      } finally {
+        if (styles === null) conteneur.removeAttribute("style"); else conteneur.setAttribute("style", styles);
+        carte.setPixelRatio(densiteEcran);
+        carte.jumpTo(camera);
+        interactions.forEach((i) => i.enable());
+        // L'image figée s'efface quand la carte est redessinée à sa taille ; l'agrandissement de l'écran reste suivi.
+        carte.once("idle", () => image.remove());
+        setTimeout(() => image.remove(), 2000);
+        tailleProvisoire = false;
+      }
     },
     canevas: () => carte.getCanvas(),
     emprise() {

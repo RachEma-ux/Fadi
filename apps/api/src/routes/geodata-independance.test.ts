@@ -22,9 +22,12 @@ describe("GEO 04 — GeoData ne dépend d'aucun projet", () => {
     for (const f of noyau) expect(sansCommentaires(readFileSync(f, "utf8")), f).not.toMatch(PROJET);
   });
   it("aucun import d'un module de projet, d'organisation, de participation ou du schéma Drizzle des projets", () => {
+    // Paquets purs admis, par leur nom exact : « parcours » n'y est que le nom d'espace npm du dépôt. `core-geometry` porte
+    // la police incorporée aux PDF ; il n'a aucune dépendance et ne connaît aucun projet.
+    const admis = new Set(["@parcours/geodata-model", "@parcours/core-geometry"]);
     for (const f of noyau) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]!);
-      for (const i of imports.filter((x) => x !== "@parcours/geodata-model")) expect(i, `${f} → ${i}`).not.toMatch(/project|organi[sz]ation|participa|members|owned|db\/schema|atelier|studio|parcours/i);
+      for (const i of imports.filter((x) => !admis.has(x))) expect(i, `${f} → ${i}`).not.toMatch(/project|organi[sz]ation|participa|members|owned|db\/schema|atelier|studio|parcours/i);
     }
   });
   it("schéma SQL : les tables geodata_* ne référencent que users et d'autres tables geodata_*", () => {

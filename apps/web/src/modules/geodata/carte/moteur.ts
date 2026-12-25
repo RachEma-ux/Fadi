@@ -135,6 +135,13 @@ export interface MoteurCarte {
   retirerSommet(): number;
   /** Toutes les tuiles visibles sont-elles chargées (export sans trou) ? Attend au plus `delaiMs`. */
   attendreChargement(delaiMs: number): Promise<boolean>;
+  /** Taille de la carte à l'écran, en pixels CSS. */
+  taille(): { readonly largeur: number; readonly hauteur: number };
+  /**
+   * Redessine la carte à une autre taille et densité, au même centre et au même zoom, le temps de `f` (image de taille
+   * choisie, GEO-105) ; l'écran garde pendant ce temps l'image précédente, puis la carte reprend sa taille.
+   */
+  avecTaille<T>(taille: { readonly largeur: number; readonly hauteur: number }, densite: number, f: () => Promise<T>): Promise<T>;
   /** Image de la carte telle qu'affichée (canevas WebGL). */
   canevas(): HTMLCanvasElement;
   /** Emprise de la vue (ouest, sud, est, nord, WGS 84) pour la lecture de l'emprise (D-GD-40) ; null tant que la carte n'est pas prête. */

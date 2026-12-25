@@ -39,7 +39,7 @@ import { type AnnotationsVue, LIBELLES_D4B, annotationsDeVue, estEscaliersInvers
 import { LIBELLES_D4C, type LibellesD4c, type NotePosee, type SurfaceFenetre, type SymbolePose, estFleches, estNotesPosees, estPointsCoordonnes, estSurfacesFenetre, estSymbolesPoses, estTableauPoints, legendeNotes, lignesPoints, numeroPointSuivant, pointDeBaseDe, taillePapierSymbole, traitsSymbole } from "./reperage-feuille.js";
 import { symbolesGabarit } from "./balises-l4.js";
 import { type HabillageVue, type LigneProfil, estProfilVue, estToitureVue, projeterProfil, projeterToiture, verifierProfil, verifierToiture } from "./vues-profils-toiture.js";
-import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
+import { SUBSTITUTIONS_POLICE, type PoliceTrueType, glyphesPolice, objetsPolice } from "./police-pdf.js";
 import { estListeHabillagesFeuille, type HabillageFeuille } from "./habillage-feuille.js";
 import { donneesFicheObjet, estVueFicheObjet, projeterVueFicheObjet, sourceVueFicheObjetDisponible, type GenreVueFicheObjet } from "./fiche-objet-geometrie.js";
 import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
@@ -1740,8 +1740,6 @@ export interface PolicesPdf {
   readonly normale: PoliceTrueType;
   readonly grasse: PoliceTrueType;
 }
-/** (C2, D2a) Caractère absent de la police remplacé par un équivalent typographique (signalé au rapport). */
-export const SUBSTITUTIONS_POLICE: Readonly<Record<string, string>> = { "⌀": "Ø" };
 
 interface ContextePdf {
   readonly polices?: PolicesPdf;
@@ -1749,15 +1747,6 @@ interface ContextePdf {
   readonly glyphes: readonly [Map<number, string>, Map<number, string>];
   /** Numéro d'OCG (1…) par calque. */
   readonly ocg: ReadonlyMap<string, number>;
-}
-
-/** Glyphes d'un texte dans une police, avec substitution ; glyphe 0 si le caractère reste absent. */
-function glyphesTexte(police: PoliceTrueType, texte: string): { readonly gid: number; readonly texte: string }[] {
-  return [...texte].map((ch) => {
-    const g = police.glyphe(ch.codePointAt(0)!);
-    if (g || !SUBSTITUTIONS_POLICE[ch]) return { gid: g, texte: ch };
-    return { gid: police.glyphe(SUBSTITUTIONS_POLICE[ch]!.codePointAt(0)!), texte: ch };
-  });
 }
 
 /**
@@ -1808,7 +1797,7 @@ function contenuPage(c: CompositionFeuille, ctx: ContextePdf): string {
       let chaine: string;
       if (ctx.polices) {
         const police = p.gras ? ctx.polices.grasse : ctx.polices.normale;
-        const gl = glyphesTexte(police, p.texte);
+        const gl = glyphesPolice(police, p.texte);
         const vus = ctx.glyphes[p.gras ? 1 : 0];
         for (const g of gl) if (!vus.has(g.gid)) vus.set(g.gid, g.texte);
         largeur = (gl.reduce((t, g) => t + police.chasse(g.gid), 0) / police.unitesParEm) * p.taille;
@@ -1831,40 +1820,6 @@ function contenuPage(c: CompositionFeuille, ctx: ContextePdf): string {
   }
   if (ctx.ocg.size && calque !== undefined) s += "EMC\n";
   return `${s}Q\n`;
-}
-
-/** Objets PDF d'une police incorporée (CIDFontType2, Identity-H) à partir du numéro `n` : police descendante, descripteur, fichier, ToUnicode. */
-function objetsPolice(police: PoliceTrueType, glyphes: ReadonlyMap<number, string>, n: number, etiquette: string): { readonly type0: string; readonly objets: readonly string[] } {
-  const nom = `${etiquette}+${police.nom}`;
-  const k = 1000 / police.unitesParEm;
-  const ids = [...glyphes.keys()].sort((a, b) => a - b);
-  const w = ids.map((g) => `${g} [${Math.round(police.chasse(g) * k)}]`).join(" ");
-  const fichier = sousEnsembleTrueType(police, ids);
-  let binaire = "";
-  for (let i = 0; i < fichier.length; i++) binaire += String.fromCharCode(fichier[i]!);
-  const utf16 = (t: string) => {
-    let h = "";
-    for (let i = 0; i < t.length; i++) h += t.charCodeAt(i).toString(16).toUpperCase().padStart(4, "0");
-    return h;
-  };
-  const lignes = ids.filter((g) => g !== 0).map((g) => `<${g.toString(16).toUpperCase().padStart(4, "0")}> <${utf16(glyphes.get(g)!)}>`);
-  let blocs = "";
-  for (let i = 0; i < lignes.length; i += 100) {
-    const b = lignes.slice(i, i + 100);
-    blocs += `${b.length} beginbfchar\n${b.join("\n")}\nendbfchar\n`;
-  }
-  const cmap = `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${blocs}endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n`;
-  const b = police.cadre.map((v) => Math.round(v * k)).join(" ");
-  const drapeaux = 32 + (police.angleItalique !== 0 ? 64 : 0);
-  return {
-    type0: `<< /Type /Font /Subtype /Type0 /BaseFont /${nom} /Encoding /Identity-H /DescendantFonts [${n} 0 R] /ToUnicode ${n + 3} 0 R >>`,
-    objets: [
-      `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${nom} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${n + 1} 0 R /DW ${Math.round(police.chasse(0) * k)} /W [${w}] /CIDToGIDMap /Identity >>`,
-      `<< /Type /FontDescriptor /FontName /${nom} /Flags ${drapeaux} /FontBBox [${b}] /ItalicAngle ${n4(police.angleItalique)} /Ascent ${Math.round(police.ascendante * k)} /Descent ${Math.round(police.descendante * k)} /CapHeight ${Math.round(police.hauteurCapitales * k)} /StemV ${police.graisse >= 600 ? 120 : 80} /FontFile2 ${n + 2} 0 R >>`,
-      `<< /Length ${binaire.length} /Length1 ${binaire.length} >>\nstream\n${binaire}\nendstream`,
-      `<< /Length ${cmap.length} >>\nstream\n${cmap}endstream`,
-    ],
-  };
 }
 
 /**

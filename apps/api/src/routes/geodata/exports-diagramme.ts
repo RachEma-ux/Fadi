@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import {
-  classer, composerPlanDiagramme, COULEUR_ABSENTE, couleurCategorie, encoderExportDiagramme, FORMATS_EXPORT_DIAGRAMME, legende,
+  composerPlanDiagramme, encoderExportDiagramme, FORMATS_EXPORT_DIAGRAMME,
   lireDroits, POINTS_MAX_EXPORT, projectionDiagramme, verifierUsage, type CalqueExport, type Composition, type DemandePlanDiagramme, type FormatExportDiagramme,
   type FeuillePlan, type GeometrieExport, type LectureAxonometrie, type ReliefExport, type RepereExport,
 } from "@parcours/geodata-model";
@@ -26,7 +26,8 @@ import { newId } from "../../lib/ids.js";
 import { exporterGlbDiagramme, preparerSceneGlb, SurfaceGlbInrepresentable, type SourceGlbDiagramme } from "../../lib/geodata/glb-diagramme.js";
 import { lireGeometriesQualifiees, MOTIFS_GEOMETRIE } from "../../lib/geodata/lecture-axonometrie.js";
 import { sourcesPubliees, type SourceTerrain } from "../../lib/geodata/terrain/services.js";
-import { categoriesDeCouche } from "./consultation.js";
+import { policeExport } from "../../lib/geodata/police-export.js";
+import { lireCalqueExport, OBJETS_MAX_EXPORT } from "./calques-export.js";
 import {
   charger, chargerAvecContexte, FeuilleIndisponible, MESSAGE_PREUVE_ALTEREE, PreuveInvalide, Refus, transactionDiagramme, type Portee,
 } from "./diagrammes.js";
@@ -35,8 +36,6 @@ import { attributionAvecMentions } from "../../lib/geodata/mentions-licence.js";
 export const exportsDiagrammeRouter = Router();
 
 const DUREE_MS = 30 * 24 * 3_600_000;
-/** Borne des objets lus par calque dans le cadre ; au-delà, refus motivé (aucun objet omis en silence). */
-export const OBJETS_MAX_EXPORT = 5000;
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const demande = z.discriminatedUnion("format", [
   z.strictObject({ format: z.enum(FORMATS_EXPORT_DIAGRAMME), calque: identifiant.nullable().optional(), langue: z.enum(["fr", "en"]).optional() }),
@@ -44,8 +43,6 @@ const demande = z.discriminatedUnion("format", [
 ]);
 type DemandeExport = z.infer<typeof demande>;
 
-/** Entrées de légende par calque catégorisé dans le cartouche. */
-const LEGENDE_MAX = 12;
 export const MOTIFS_EXPORT = {
   matriciel: "Calque matriciel : il ne s'exporte pas en vectoriel. Masquez-le pour exporter le reste, ce qui crée une nouvelle révision.",
   volume: `Trop d'objets dans le cadre pour un export vectoriel (plus de ${OBJETS_MAX_EXPORT}).`,
@@ -96,7 +93,7 @@ function composer(e: Lecture): Verdict {
   if (e.etat !== "entrees") return e;
   const plan = composerPlanDiagramme(e.demande);
   if (!plan.ok) return { etat: "refuse", refus: [{ coucheId: e.demande.calqueSeul, titre: e.nom, motif: plan.motif === "legende" ? MOTIFS_EXPORT.legende : MOTIFS_EXPORT.dessin }], attributions: e.attributions };
-  const fichier = encoderExportDiagramme(plan.plan, e.format);
+  const fichier = encoderExportDiagramme(plan.plan, e.format, e.format === "pdf" ? policeExport() : undefined);
   return {
     etat: "autorise", ...fichier, empreinte: createHash("sha256").update(fichier.octets).digest("hex"), attributions: e.attributions, nom: e.nom,
     sources: e.calques.map((c) => ({ coucheId: c.coucheId, titre: c.titre, licence: c.licence, attribution: c.attribution })),
@@ -186,57 +183,9 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
   const calques: CalqueExport[] = [];
   for (const k of cibles) {
     const r = rows.find((x) => x.id === k.coucheId)!;
-    // La propriété, l'opérateur et la valeur restent des paramètres, y compris pour une clé JSON.
-    const { rows: objets } = await db.query(`SELECT code,
-        ST_AsGeoJSON(ST_ClipByBox2D(geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)), 7) AS g
-      FROM (
-        SELECT o.code, o.geom, CASE $7::text
-          WHEN 'nom' THEN coalesce(o.nom, '')
-          WHEN 'code' THEN o.code
-          ELSE coalesce(o.proprietes ->> $7::text, '')
-        END AS attribut
-        FROM geodata_objets o WHERE o.couche_id = $1 AND o.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
-      ) AS candidats
-      WHERE $7::text IS NULL
-         OR ($8::text = 'egal' AND lower(attribut) = lower($9::text))
-         OR ($8::text = 'contient' AND lower(attribut) LIKE '%' || lower($9::text) || '%')
-      ORDER BY code LIMIT $6`,
-    [k.coucheId, ouest, sud, est, nord, OBJETS_MAX_EXPORT + 1,
-      k.filtre?.propriete ?? null, k.filtre?.operateur ?? null, k.filtre?.valeur ?? null]);
-    if (objets.length > OBJETS_MAX_EXPORT) return { etat: "refuse", refus: [{ coucheId: k.coucheId, titre: r.titre, motif: MOTIFS_EXPORT.volume }], attributions };
-    const style = k.style;
-    let couleur: (code: string) => string = () => COULEUR_ABSENTE;
-    let entrees: { libelle: string; couleur: string }[] = [];
-    if (style.mode === "simple") {
-      couleur = () => style.couleur;
-      entrees = [{ libelle: r.titre, couleur: style.couleur }];
-    } else if (style.mode === "categories") {
-      const categories = await categoriesDeCouche(k.coucheId);
-      const rangs = new Map(categories.map((c) => [c.code, couleurCategorie(c.rang)]));
-      couleur = (code) => rangs.get(code) ?? COULEUR_ABSENTE;
-      // Légende : les catégories présentes dans le cadre (au plus 12), le reste compté, jamais omis en silence.
-      const presentes = categories.filter((c) => objets.some((o) => String(o.code) === c.code));
-      entrees = presentes.slice(0, LEGENDE_MAX).map((c) => ({ libelle: c.nom ?? c.code, couleur: couleurCategorie(c.rang) }));
-      if (presentes.length > LEGENDE_MAX) entrees.push({ libelle: `Autres catégories : ${presentes.length - LEGENDE_MAX}`, couleur: COULEUR_ABSENTE });
-      if (objets.some((o) => !rangs.has(String(o.code)))) entrees.push({ libelle: "Catégorie non évaluée", couleur: COULEUR_ABSENTE });
-    } else if (style.mode === "thematique") {
-      const { rows: [indicateur] } = await db.query(`SELECT unite FROM geodata_indicateurs WHERE id = $1 AND couche_id = $2`, [style.indicateurId, k.coucheId]);
-      const { rows: valeurs } = await db.query(`SELECT code, valeur, motif_absence FROM geodata_valeurs WHERE indicateur_id = $1`, [style.indicateurId]);
-      const parCode = new Map(valeurs.map((v) => [String(v.code), v.valeur === null ? { valeur: null, motifAbsence: v.motif_absence } : { valeur: Number(v.valeur), motifAbsence: null }]));
-      couleur = (code) => {
-        const v = parCode.get(code);
-        const rang = v ? classer(v, style.seuils) : "absente";
-        return rang === "absente" ? COULEUR_ABSENTE : style.couleurs[rang] ?? COULEUR_ABSENTE;
-      };
-      const presents = objets.flatMap((o) => { const v = parCode.get(String(o.code)); return v ? [v] : []; });
-      entrees = legende(presents, style.seuils, style.couleurs, (n) => `${n} ${indicateur?.unite ?? ""}`.trim())
-        .map((e) => ({ libelle: e.libelle, couleur: e.couleur }));
-    }
-    calques.push({
-      coucheId: k.coucheId, versionId: k.versionId, titre: r.titre, opacite: k.opacite, legende: entrees,
-      attribution: attributionAvecMentions(r.attribution as string), licence: r.licence,
-      objets: objets.filter((o) => o.g).map((o) => ({ code: String(o.code), geometrie: JSON.parse(o.g as string) as GeometrieExport, couleur: couleur(String(o.code)) })),
-    });
+    const lu = await lireCalqueExport(db, k, { titre: r.titre, attribution: r.attribution, licence: r.licence }, projection.empriseVue);
+    if (!lu) return { etat: "refuse", refus: [{ coucheId: k.coucheId, titre: r.titre, motif: MOTIFS_EXPORT.volume }], attributions };
+    calques.push(lu);
   }
   let relief: ReliefExport | null = null;
   if (terrain && source) {

@@ -1379,6 +1379,13 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-couverture-analyse.mjs 2>&1 | tee -a e2e.log
+      # GEO-105, GEO-107, GEO-108 : tailles des images, papier et échelle des feuilles SVG et PDF lus dans les fichiers, contre
+      # les distances de PostGIS ; données synthétiques, base jetable.
+      - name: Recette GeoData — export de la carte, image de taille choisie et feuilles à l'échelle (apps/web/e2e/geodata-export-carte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-export-carte node apps/web/e2e/geodata-export-carte.mjs 2>&1 | tee -a e2e.log
       # Zone en deux îlots avec un trou, contre PostGIS (essai T02) : données synthétiques, base jetable.
       - name: Recette Analyse d'une zone — trou et îlots contre PostGIS (apps/web/e2e/geodata-decoupage-trous-http.mjs)
         if: ${{ matrix.shard == 'complements' }}

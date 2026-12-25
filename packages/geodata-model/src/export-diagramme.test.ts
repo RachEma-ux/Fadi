@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { lirePoliceTrueType } from "@parcours/core-geometry";
 import { describe, expect, it } from "vitest";
 import { diagrammeZone } from "./diagramme-zone.js";
 import {
@@ -129,6 +131,15 @@ describe("GDE-L05 · encodeurs", () => {
     }
     expect(lireFormatExportDiagramme("pdf")).toBe("pdf");
     expect(lireFormatExportDiagramme("png")).toBeNull();
+  });
+
+  it("PDF : police incorporée quand le serveur la fournit, même page", () => {
+    const police = lirePoliceTrueType(new Uint8Array(readFileSync(new URL("../../../apps/web/public/polices/LiberationSans-Regular.ttf", import.meta.url))))!;
+    const latin = (o: Uint8Array) => Buffer.from(o).toString("latin1");
+    const sans = latin(encoderExportDiagramme(plan(), "pdf").octets as Uint8Array), avec = latin(encoderExportDiagramme(plan(), "pdf", police).octets as Uint8Array);
+    expect(sans).not.toContain("/FontFile2");
+    expect(avec).toContain("/FontFile2");
+    expect(/\/MediaBox ?\[[^\]]*\]/.exec(avec)![0]).toBe(/\/MediaBox ?\[[^\]]*\]/.exec(sans)![0]);
   });
 
   it("PDF relu : table des renvois juste, couleurs RVB, attribution et mention du fond", () => {

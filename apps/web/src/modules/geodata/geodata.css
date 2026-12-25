@@ -35,6 +35,7 @@
 .geodata-page .gd-contenu{overflow:auto;padding:8px;flex:1;min-height:0}
 .geodata-page .gd-carte{flex:1;position:relative;min-width:0;min-height:0}
 .geodata-page .gd-moteur{position:absolute;inset:0}
+.geodata-page .gd-moteur-fige{width:100%;height:100%;pointer-events:none}
 .geodata-page .gd-sur-carte{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:#fff;border:1px solid var(--gd-ligne);border-radius:8px;padding:8px 12px;margin:0;max-width:min(560px,90%);z-index:3;box-shadow:0 4px 14px rgba(23,59,67,.12)}
 /* Avis sur la carte : sous les deux rangées de boutons (Données, Terrain ; thèmes) du téléphone. */
 @media (max-width:700px){.geodata-page .gd-sur-carte{top:104px}}
@@ -940,3 +941,19 @@
 .geodata-page .gd-seuil-lu{padding:0 9px}
 .geodata-page .gd-seuils>.gd-seuil-absente{grid-template-columns:44px minmax(0,1fr) minmax(34px,auto);min-height:28px}
 .geodata-page .gd-classes>.gd-action-style{width:100%;justify-content:center;min-height:44px;margin:4px 0}
+
+/* Export de la carte : format, taille de l'image ou feuille (GEO-105, GEO-107, GEO-108). */
+.geodata-page .gd-export fieldset{border:0;border-bottom:1px solid var(--gd-ligne);margin:0 0 12px;padding:0 0 12px;min-width:0}
+.geodata-page .gd-export legend{font-weight:700;margin-bottom:6px;padding:0}
+.geodata-page .gd-export-formats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.geodata-page .gd-export-formats label{display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--gd-ligne);border-radius:6px;padding:0 6px;min-height:44px}
+.geodata-page .gd-export-formats input{margin:0}
+.geodata-page .gd-export-formats label:has(input:checked){border-color:var(--gd-accent);box-shadow:inset 0 0 0 1px var(--gd-accent)}
+.geodata-page .gd-export select,.geodata-page .gd-export input[type=number]{display:block;min-height:44px;width:100%;box-sizing:border-box}
+.geodata-page .gd-export small{display:block;margin:6px 0 0}
+.geodata-page .gd-export-paire{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 8px}
+.geodata-page .gd-export select+.gd-export-paire{margin-top:8px}
+.geodata-page [data-gd-export] button{min-height:44px}
+.geodata-page [data-gd-export-bloque]{margin:0 0 8px}
+.geodata-page [data-gd-exporter]{margin:0 0 8px}
+.geodata-page [data-gd-export-hauteur]{display:inline-flex;align-items:center;gap:6px}

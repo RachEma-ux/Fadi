@@ -80,3 +80,7 @@ export * from "./jeu-contexte.js";
 export { accord } from "./accord.js";
 export * from "./visibilite.js";
 export * from "./morphologie.js";
+export * from "./geodesie.js";
+export * from "./export-carte.js";
+export * from "./coloration-indicateur.js";
+export { lirePoliceTrueType, type PoliceTrueType } from "@parcours/core-geometry";

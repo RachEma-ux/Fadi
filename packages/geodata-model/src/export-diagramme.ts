@@ -6,6 +6,7 @@
  * octets. Le fond cartographique (tuiles) n'est jamais inclus, et le fichier le dit en français et en anglais.
  * Aucune image matricielle n'est produite : un calque matriciel est refusé par l'hôte, jamais capturé.
  */
+import { glyphesPolice, objetsPolice, type PoliceTrueType } from "@parcours/core-geometry";
 import { cadreDiagramme, lireModeCadreDiagramme, type CadreDiagramme, type ModeCadreDiagramme } from "./cadre-diagramme.js";
 import { validerGeoJSON } from "./geojson.js";
 import { statutsReperes } from "./annotations-plan.js";
@@ -47,9 +48,9 @@ const MOTS = {
     description: "Diagram oriented to the north. Approximate local scale.",
   },
 } as const;
-const decimales = (v: string, langue: LangueExport) => (langue === "en" ? v.replace(",", ".") : v.replace(".", ","));
+export const decimales = (v: string, langue: LangueExport) => (langue === "en" ? v.replace(",", ".") : v.replace(".", ","));
 /** Entrées de légende écrites par Fadi (jamais les catégories de la source). */
-function libelleLegende(s: string, langue: LangueExport): string {
+export function libelleLegende(s: string, langue: LangueExport): string {
   if (langue === "fr") return s;
   return s === "Valeur absente" ? "Missing value" : s === "Catégorie non évaluée" ? "Category not assessed" : s.replace(/^Autres catégories : (\d+)$/, "Other categories: $1");
 }
@@ -77,6 +78,8 @@ export interface CalqueExport {
   readonly versionId: string;
   readonly titre: string;
   readonly opacite: number;
+  /** Couleur du contour des surfaces si elle n'est pas celle de l'objet (couche colorée par un indicateur). */
+  readonly contour?: string;
   readonly objets: readonly { readonly code: string; readonly geometrie: GeometrieExport; readonly couleur: string }[];
   readonly legende: readonly EntreeLegendeExport[];
   readonly attribution: string;
@@ -206,8 +209,8 @@ export type ResultatPlanDiagramme =
   | { readonly ok: false; readonly motif: "zone" | "volume" | "calque" | "entree" | "legende" };
 
 const ID = /^[A-Za-z0-9_.-]{1,64}$/;
-const COULEUR = /^#[0-9a-fA-F]{6}$/;
-const texteValide = (s: unknown, n: number): s is string =>
+export const COULEUR = /^#[0-9a-fA-F]{6}$/;
+export const texteValide = (s: unknown, n: number): s is string =>
   typeof s === "string" && s.trim().length > 0 && s.length <= n && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff]/u.test(s);
 
 /** Projection du diagramme (même cadrage que `diagrammeZone`) : Mercator, emprise de la zone dans un carré de 220. */
@@ -236,15 +239,15 @@ export function projectionDiagramme(zoneGeometrie: GeometrieExport):
   };
 }
 
-const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+export const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
-function estPosition(p: unknown): p is [number, number] {
+export function estPosition(p: unknown): p is [number, number] {
   return Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
     Math.abs(p[0] as number) <= 180 && Math.abs(p[1] as number) < 85;
 }
 
 /** Éléments d'une géométrie GeoJSON projetée ; une géométrie illisible ne produit rien (jamais inventée). */
-function elementsDe(g: GeometrieExport, projeter: (lon: number, lat: number) => Point, couleur: string, compte: { n: number }): ElementExport[] {
+export function elementsDe(g: GeometrieExport, projeter: (lon: number, lat: number) => Point, couleur: string, compte: { n: number }): ElementExport[] {
   const pt = (p: [number, number]): Point => {
     compte.n++;
     const [x, y] = projeter(p[0], p[1]);
@@ -415,7 +418,7 @@ function groupesRelief(relief: ReliefExport, langue: LangueExport, projeter: (lo
 }
 
 /** Plus grande longueur ronde (1, 2 ou 5 suivi de zéros) dont la barre tient entre 28 et 70 unités du plan. */
-function longueurRonde(barreMetres: number): number {
+export function longueurRonde(barreMetres: number): number {
   const max = barreMetres * 1.4, dix = 10 ** Math.floor(Math.log10(max));
   return ([5, 2, 1].find((n) => n * dix <= max) ?? 1) * dix;
 }
@@ -602,8 +605,8 @@ export function composerPlanDiagramme(d: DemandePlanDiagramme): ResultatPlanDiag
 
 // --- SVG ----------------------------------------------------------------------------------------------------------------
 
-const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-const chemin = (pts: readonly Point[], ferme: boolean) => pts.map((p, i) => `${i ? "L" : "M"}${p[0]} ${p[1]}`).join(" ") + (ferme ? "Z" : "");
+export const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+export const chemin = (pts: readonly Point[], ferme: boolean) => pts.map((p, i) => `${i ? "L" : "M"}${p[0]} ${p[1]}`).join(" ") + (ferme ? "Z" : "");
 
 function masqueSvg(f: CadreDiagramme): string {
   return f.type === "rectangle" ? `<rect x="${f.x}" y="${f.y}" width="${f.largeur}" height="${f.hauteur}"/>`
@@ -652,7 +655,7 @@ ${groupes}
 
 const PT = 72 / 25.4;
 const nb = (v: number) => (Math.round(v * 1000) / 1000).toString();
-function rvb(c: string): string {
+export function rvb(c: string): string {
   const v = parseInt(c.slice(1), 16);
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((x) => nb(x / 255)).join(" ");
 }
@@ -669,8 +672,14 @@ function winAnsi(s: string): string {
   return r;
 }
 
-/** PDF d'une page, en couleurs RVB : le plan (découpé par le cadre) puis le cartouche. Aucune date : octets stables. */
-export function pdfDiagramme(p: PlanDiagramme): Uint8Array {
+/** PDF d'une page, en couleurs RVB : le plan (découpé par le cadre) puis le cartouche. Aucune date : octets stables.
+ * `police` : incorporée en sous-ensemble (GEO-108), le fichier s'affiche alors partout avec les mêmes lettres. */
+export function pdfDiagramme(p: PlanDiagramme, police?: PoliceTrueType): Uint8Array {
+  const glyphes = new Map<number, string>();
+  const chaine = (s: string): string => {
+    if (!police) return `(${winAnsi(s)})`;
+    return `<${glyphesPolice(police, s).map((g) => { if (!glyphes.has(g.gid)) glyphes.set(g.gid, g.texte); return g.gid.toString(16).toUpperCase().padStart(4, "0"); }).join("")}>`;
+  };
   const page = p.feuille;
   const echelle = page ? page.largeurMm / page.largeur : 180 / 220;
   const largeurMm = page ? page.largeurMm : 210;
@@ -703,7 +712,7 @@ export function pdfDiagramme(p: PlanDiagramme): Uint8Array {
         l.push(etat(g.opacite), `${rvb(e.trait)} RG`, `${e.epaisseur || page ? nb((e.epaisseur ?? 1.5) * echelle * PT) : 1} w`, trace(e.points, false) + " S", "0.5 w");
       } else if (e.genre === "texte") {
         // Cote centrée (chiffres Helvetica : 0,53 cadratin en moyenne) sur un liseré blanc, comme en SVG.
-        const cote = `BT /F1 ${nb(e.taille * echelle * PT)} Tf ${X(e.x - e.texte.length * e.taille * 0.265)} ${Y(e.y)} Td (${winAnsi(e.texte)}) Tj ET`;
+        const cote = `BT /F1 ${nb(e.taille * echelle * PT)} Tf ${X(e.x - e.texte.length * e.taille * 0.265)} ${Y(e.y)} Td ${chaine(e.texte)} Tj ET`;
         l.push(etat(g.opacite), `q 1 1 1 RG ${nb(3.5 * echelle * PT)} w 1 j 1 Tr ${cote} Q`, `${rvb(e.couleur)} rg ${cote}`);
       } else {
         const r = e.rayon;
@@ -716,13 +725,13 @@ export function pdfDiagramme(p: PlanDiagramme): Uint8Array {
   l.push("Q", etat(1), "0.133 0.22 0.243 RG 0.133 0.22 0.243 rg 0.5 w");
   l.push(`${X(10)} ${Y(220)} m ${X(10)} ${Y(225)} l ${X(10 + p.barreUnites)} ${Y(225)} l ${X(10 + p.barreUnites)} ${Y(220)} l S`);
   l.push(`${X(198)} ${Y(226)} m ${X(198)} ${Y(212)} l ${X(195)} ${Y(217)} m ${X(198)} ${Y(212)} l ${X(201)} ${Y(217)} l S`);
-  l.push(`BT /F1 ${nb(10 * echelle * PT)} Tf ${X(205)} ${Y(226)} Td (N) Tj ET`);
+  l.push(`BT /F1 ${nb(10 * echelle * PT)} Tf ${X(205)} ${Y(226)} Td ${chaine("N")} Tj ET`);
   for (const c of p.cartouche) {
     const x = (c.x ?? 10) + c.retrait;
     if (c.pastille && c.trait) {
       const bout = x + c.taille * 2.5;
       l.push(`q ${rvb(c.pastille)} RG ${nb(c.trait * echelle * PT)} w ${X(x)} ${Y(c.y - c.taille / 3)} m ${X(bout)} ${Y(c.y - c.taille / 3)} l S Q`);
-      l.push(`BT /F1 ${nb(c.taille * echelle * PT)} Tf ${X(bout + c.taille / 2)} ${Y(c.y)} Td (${winAnsi(c.texte)}) Tj ET`);
+      l.push(`BT /F1 ${nb(c.taille * echelle * PT)} Tf ${X(bout + c.taille / 2)} ${Y(c.y)} Td ${chaine(c.texte)} Tj ET`);
       continue;
     }
     if (c.pastille && c.fleche !== undefined) l.push(`${rvb(c.pastille)} rg ${trace(signeFleche(x, c), true)} f 0.133 0.22 0.243 rg`);
@@ -731,17 +740,19 @@ export function pdfDiagramme(p: PlanDiagramme): Uint8Array {
       const pts = Array.from({ length: 24 }, (_, i) => [x + rayon + rayon * Math.cos((i * Math.PI) / 12), c.y - rayon + rayon * Math.sin((i * Math.PI) / 12)] as const);
       l.push(`${rvb(c.pastille)} rg ${trace(pts, true)} B 0.133 0.22 0.243 rg`);
     } else if (c.pastille) l.push(`${rvb(c.pastille)} rg ${X(x)} ${Y(c.y)} ${nb((c.taille - 1) * echelle * PT)} ${nb((c.taille - 1) * echelle * PT)} re f 0.133 0.22 0.243 rg`);
-    l.push(`BT /F1 ${nb(c.taille * echelle * PT)} Tf ${X(c.pastille ? x + c.taille + 2 : x)} ${Y(c.y)} Td (${winAnsi(c.texte)}) Tj ET`);
+    l.push(`BT /F1 ${nb(c.taille * echelle * PT)} Tf ${X(c.pastille ? x + c.taille + 2 : x)} ${Y(c.y)} Td ${chaine(c.texte)} Tj ET`);
   }
   const flux = l.join("\n");
   const gs = [...alphas].map(([a, nom]) => `/${nom} << /ca ${nb(a)} /CA ${nb(a)} >>`).join(" ");
+  const incorporee = police && objetsPolice(police, glyphes, 7, "FADIGD");
   const objets = [
     `<< /Type /Catalog /Pages 2 0 R >>`,
     `<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${nb(largeurMm * PT)} ${nb(hauteurMm * PT)}] /Resources << /Font << /F1 5 0 R >> /ExtGState << ${gs} >> >> /Contents 4 0 R >>`,
     `<< /Length ${flux.length} >>\nstream\n${flux}\nendstream`,
-    `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`,
+    incorporee ? incorporee.type0 : `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`,
     `<< /Title (${winAnsi(p.titre)}) /Subject (${winAnsi(page ? MENTION_FOND[page.langue] : `${MENTION_FOND.fr} - ${MENTION_FOND.en}`)}) /Producer (Fadi - GeoData) >>`,
+    ...(incorporee ? incorporee.objets : []),
   ];
   let doc = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
   const decalages: number[] = [];
@@ -872,8 +883,8 @@ export interface FichierExportDiagramme {
 }
 
 /** Octets du fichier demandé, tous dérivés du même plan composé. */
-export function encoderExportDiagramme(p: PlanDiagramme, format: FormatExportDiagramme): FichierExportDiagramme {
-  if (format === "pdf") return { octets: pdfDiagramme(p), mediaType: "application/pdf", extension: "pdf" };
+export function encoderExportDiagramme(p: PlanDiagramme, format: FormatExportDiagramme, police?: PoliceTrueType): FichierExportDiagramme {
+  if (format === "pdf") return { octets: pdfDiagramme(p, police), mediaType: "application/pdf", extension: "pdf" };
   if (format === "dxf") return { octets: new TextEncoder().encode(dxfDiagramme(p)), mediaType: "application/dxf", extension: "dxf" };
   return { octets: new TextEncoder().encode(svgDiagramme(p)), mediaType: "image/svg+xml", extension: "svg" };
 }

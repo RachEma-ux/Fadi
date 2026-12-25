@@ -13,15 +13,15 @@ Le plan (§4, voie C) demande, pour V01, que chaque exigence soit « recettée o
 |---|---|---:|
 | `SOURCE_DROIT` | Source, droit ou qualification externe requis (G02, G08, G12, G13, G15, G16, G23, G24 rendent un blocage motivé) | 52 |
 | `LOT_NON_LIVRE` | Lot du plan non fusionné sur main : G11, G14, G18, G21, G22 | 32 |
-| `REEMPLOI_NON_RACCORDE` | Capacité présente hors GeoData (Planche, Studio, Atelier), raccord non livré | 16 |
-| `RECETTE_NAVIGATEUR_NON_JOUEE` | Preuve par recette Chromium (`apps/web/e2e/geodata*.mjs`), non jouée pour ce lot | 12 |
+| `REEMPLOI_NON_RACCORDE` | Capacité présente hors GeoData (Planche, Studio, Atelier), raccord non livré | 14 |
+| `RECETTE_NAVIGATEUR_NON_JOUEE` | Preuve par recette Chromium (`apps/web/e2e/geodata*.mjs`), non jouée pour ce lot | 11 |
 | `RECETTE_BASE_NON_JOUEE` | Preuve par test API sur PostGIS jetable, refusé sans base (`TARGET_REQUIRED`) | 8 |
 | `TEST_PROPRE_ABSENT` | Fonction présente, aucun test n'asserte la recette entière | 10 |
 | `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée | 5 |
-| **Recettées** | A02, A11, C02, T02, T05 | 5 |
+| **Recettées** | A02, A11, C02, T02, T05, puis X01, X03, X04 | 8 |
 | **Total** | | **140** |
 
-Les cinq lignes recettées ne valent pas parité : elles disent seulement que la recette décrite par G01 est assertée par un test vert à ce SHA.
+Les lignes recettées ne valent pas parité : elles disent seulement que la recette décrite par G01 est assertée par un test vert à ce SHA. X01, X03 et X04 sont recettées par le lot E64 (25 décembre 2026), à la tête de ce lot et non à `cc22d74c`.
 
 ## Portes transversales rejouées à `cc22d74c`
 

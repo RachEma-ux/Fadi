@@ -23,3 +23,8 @@ export function tableCatalogueUrls(): readonly URL[] {
 export function extensionsDepotUrls(): readonly URL[] {
   return [new URL("./extensions-depot/", import.meta.url), new URL("../../web/extensions/", import.meta.url)];
 }
+
+/** Police incorporée aux PDF produits par le serveur : `dist/polices/` (scripts/build.mjs), sinon la source de l'interface. */
+export function policesUrls(fichier: string): readonly URL[] {
+  return [new URL(`./polices/${fichier}`, import.meta.url), new URL(`../../web/public/polices/${fichier}`, import.meta.url)];
+}

@@ -81,7 +81,9 @@ import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, 
 import { carteVide, consigneVisible, niveauAccueil } from "./etat/accueil-ops";
 import { chargerFondsNavigateur, fondNeuf, fondsServeurAbsolus, lireFondsNavigateur, sansCleNonServis } from "./fonds-navigateur";
 import { langueNombres } from "./nombres-affiches";
-import { composerPng, ouvrirFenetreImpression, telecharger } from "./export-png";
+import { cadrerPng, composerPng, ouvrirFenetreImpression, taillePng, telecharger } from "./export-png";
+import type { CadreImage, TailleImage } from "./taille-image";
+import type { ChoixExport, ExportFait, PreparationExport } from "./panneaux/ExportCarte";
 import { useUnSeulEnvoi } from "../../lib/use-saisie-gardee";
 import type { DiagrammeOuvert } from "./etat/diagramme-adresse";
 import "./geodata.css";
@@ -116,6 +118,9 @@ function empriseGeometrie(g: { type: string; coordinates: unknown }): [number, n
 const ZOOM_POINT = 17;
 
 const ID_COLORGRAM = "gd-colorgram";
+
+/** Codes de filtre qu'une demande peut porter : au-delà, la feuille est refusée avant l'envoi. */
+const CODES_FEUILLE_MAX = 10_000;
 
 export function PageGeoData({ colorgram: colorgramInjecte }: {
   /** Hôte injecté (tests) ; sinon le panneau est branché sur la persistance CG-C (`useColorgram`, lot CG-B). */
@@ -1476,7 +1481,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
 
   /** Image autorisée de la carte (export et impression : même verdict du serveur, D-GD-07). */
   colorgramExportRef.current = colorgram ? { applique: colorgram.session.applied as PaletteV1, fond: fondColorgram, zone: !!zoneActive } : null;
-  const imageAutorisee = async (analyseIds: string[]) => {
+  const imageAutorisee = async (analyseIds: string[], taille: TailleImage | null = null) => {
     // Le globe de Source n'est pas la vue enregistrée de la carte : aucune image sous son nom (revue Codex de #790).
     if (globeSourceActif) throw new Error(AVIS_EXPORT_SOURCE);
     if (!carte) throw new Error("Enregistrez la carte avant de l’exporter.");
@@ -1495,46 +1500,102 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const m = moteur.current;
     await m.masquerTerritoire(true);
     try {
-      const resultat = await composer(m, r);
+      const resultat = await composer(m, r, taille);
       verifierImage();
       return resultat;
     } finally {
       await m.masquerTerritoire(false);
     }
   };
-  const composer = async (m: MoteurCarte, r: ExportRecu) => {
-    const complet = await m.attendreChargement(10_000);
-    if (!complet) throw new Error("Toutes les tuiles ne sont pas chargées : export interrompu pour ne pas produire une image incomplète. Réessayez.");
-    const legendes = legendesCarte.map((k) => {
-      const c = couchesConnues.get(k.coucheId);
-      // Valeurs de l'indicateur actif affichées sur la couche (D-GD-32) : la légende exportée nomme ce que sont ces nombres.
-      const i = valeursAffichees.has(k.coucheId) ? indicateursParCouche.get(k.coucheId) : undefined;
-      const titre = `${c?.titre ?? k.coucheId}${i ? ` — valeurs affichées : ${i.titre} (${i.unite})${i.periode ? `, ${i.periode}` : ""}` : ""}`;
-      // Couche colorée selon l'indicateur actif (D-GD-55) : la légende exportée décrit ces classes, pas le style enregistré.
-      if (k.mode === "indicateur") {
-        const { indicateur } = k.coloration;
-        return { titre: `${c?.titre ?? k.coucheId} — ${indicateur.titre}${indicateur.unite ? ` (${indicateur.unite})` : ""}`, entrees: k.entrees };
-      }
-      if (k.mode === "simple") return { titre, entrees: null, couleur: k.couleur };
-      if (k.mode === "version-indisponible" || (k.mode === "categories" && !k.entrees) || (k.mode === "raster" && !k.raster)) {
-        throw new Error("Export interrompu. La légende d’une couche visible est indisponible.");
-      }
-      if (k.mode === "categories") return { titre, entrees: k.entrees, sansEffectif: true };
-      if (k.mode === "raster" && k.raster) return { titre: `${c?.titre ?? k.coucheId} — ${k.raster.grandeur}${k.raster.unite ? ` (${k.raster.unite})` : ""}`, entrees: k.entrees, sansEffectif: true };
-      // Ancien style thématique (avant D-GD-32) : plus rendu, la couche est en couleur unie par défaut.
-      return { titre, entrees: null, couleur: "#2b8cbe" };
-    });
+  /** Légende portée par l'image, une entrée par couche visible ; interrompt l'export si l'une est indisponible. */
+  const legendesExport = () => legendesCarte.map((k) => {
+    const c = couchesConnues.get(k.coucheId);
+    // Valeurs de l'indicateur actif affichées sur la couche (D-GD-32) : la légende exportée nomme ce que sont ces nombres.
+    const i = valeursAffichees.has(k.coucheId) ? indicateursParCouche.get(k.coucheId) : undefined;
+    const titre = `${c?.titre ?? k.coucheId}${i ? ` — valeurs affichées : ${i.titre} (${i.unite})${i.periode ? `, ${i.periode}` : ""}` : ""}`;
+    // Couche colorée selon l'indicateur actif (D-GD-55) : la légende exportée décrit ces classes, pas le style enregistré.
+    if (k.mode === "indicateur") {
+      const { indicateur } = k.coloration;
+      return { titre: `${c?.titre ?? k.coucheId} — ${indicateur.titre}${indicateur.unite ? ` (${indicateur.unite})` : ""}`, entrees: k.entrees };
+    }
+    if (k.mode === "simple") return { titre, entrees: null, couleur: k.couleur };
+    if (k.mode === "version-indisponible" || (k.mode === "categories" && !k.entrees) || (k.mode === "raster" && !k.raster)) {
+      throw new Error("Export interrompu. La légende d’une couche visible est indisponible.");
+    }
+    if (k.mode === "categories") return { titre, entrees: k.entrees, sansEffectif: true };
+    if (k.mode === "raster" && k.raster) return { titre: `${c?.titre ?? k.coucheId} — ${k.raster.grandeur}${k.raster.unite ? ` (${k.raster.unite})` : ""}`, entrees: k.entrees, sansEffectif: true };
+    // Ancien style thématique (avant D-GD-32) : plus rendu, la couche est en couleur unie par défaut.
+    return { titre, entrees: null, couleur: "#2b8cbe" };
+  });
+  const composer = async (m: MoteurCarte, r: ExportRecu, taille: TailleImage | null) => {
+    const legendes = legendesExport();
     const listes = colorgram?.listesPourExport ? await colorgram.listesPourExport() : { privees: colorgram?.personal ?? null, demonstrations: colorgram?.catalog ?? null };
-    // Palette, fond et zone relus après l'attente des listes : la légende décrit la carte telle qu'elle est prise.
+    const dessiner = async (cadre: CadreImage | null) => {
+      const complet = await m.attendreChargement(10_000);
+      if (!complet) throw new Error("Toutes les tuiles ne sont pas chargées : export interrompu pour ne pas produire une image incomplète. Réessayez.");
+      // Palette, fond et zone relus après les attentes : la légende décrit la carte telle qu'elle est prise.
+      const cg = colorgramExportRef.current;
+      const palette = cg ? colorgramExporte(cg.applique, cg.fond, LIBELLES_ROLES_COLORGRAM, listes.privees, listes.demonstrations, cg.zone) : null;
+      return composerPng({ carte: m.canevas(), titre: carte!.nom, date: new Date(), metresParPixel: m.metresParPixel(), legendes, attributions: r.attributions, revision: r.carteRevision, miniCarte: miniCarte ? m.canevasMiniCarte() : null,
+        colorgram: palette, ...(cadre ? { cadre } : {}) });
+    };
     const cg = colorgramExportRef.current;
-    const png = await composerPng({ carte: m.canevas(), titre: carte!.nom, date: new Date(), metresParPixel: m.metresParPixel(), legendes, attributions: r.attributions, revision: r.carteRevision, miniCarte: miniCarte ? m.canevasMiniCarte() : null,
-      colorgram: cg ? colorgramExporte(cg.applique, cg.fond, LIBELLES_ROLES_COLORGRAM, listes.privees, listes.demonstrations, cg.zone) : null });
-    return { r, png };
+    const cadre = taille && cadrerPng(taille, m.taille(), { legendes, attributions: r.attributions, colorgram: cg ? colorgramExporte(cg.applique, cg.fond, LIBELLES_ROLES_COLORGRAM, listes.privees, listes.demonstrations, cg.zone) : null });
+    if (!cadre) return { r, png: await dessiner(null) };
+    if ("hauteurMin" in cadre) throw new Error(`La légende ne tient pas dans cette taille : il faut au moins ${cadre.hauteurMin} pixels de haut.`);
+    return { r, png: await m.avecTaille(cadre.conteneur, cadre.densite, () => dessiner(cadre)) };
   };
-  const exporter = async (analyseIds: string[]) => {
-    const { r, png } = await imageAutorisee(analyseIds);
-    if (png) telecharger(png, `geodata-${carte!.nom.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 60)}-r${r.carteRevision}.png`);
-    return r;
+  const exporter = async (analyseIds: string[], choix: ChoixExport): Promise<ExportFait> => {
+    if (choix.format === "png") {
+      const { r, png } = await imageAutorisee(analyseIds, choix.taille);
+      if (!png) return { recu: r, image: null, feuille: null };
+      telecharger(png, `geodata-${carte!.nom.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 60)}-r${r.carteRevision}.png`);
+      return { recu: r, image: await taillePng(png), feuille: null };
+    }
+    if (globeSourceActif) throw new Error(AVIS_EXPORT_SOURCE);
+    if (!carte) throw new Error("Enregistrez la carte avant de l’exporter.");
+    const r = await api.exporterFeuille(carte.id, carte.revision, analyseIds, { ...choix, langue: langueNombres(), ...contenuFeuille(), etiquettes: etiquettesFeuille, colorgram: colorgramFeuille });
+    if (r.feuille) {
+      if (!verdictImageValable(carte, carteCourante.current, compositionCourante.current, r, Date.now())) throw new Error("La carte a changé ou l’autorisation a expiré. Relancez l’export.");
+      telecharger(new Blob([Uint8Array.from(atob(r.feuille.contenu), (c) => c.charCodeAt(0))], { type: r.feuille.mediaType }), r.feuille.nomFichier);
+    }
+    return { recu: r, image: null, feuille: r.feuille };
+  };
+  /** Ce que l'écran seul connaît d'une feuille : indicateur qui colore chaque couche et codes montrés par les filtres. */
+  const contenuFeuille = () => {
+    const vectoriellesVues = composition.couches.filter((k) => k.visible && !rasters.has(k.coucheId)).map((k) => k.coucheId);
+    return {
+      indicateurs: Object.fromEntries(vectoriellesVues.flatMap((id) => { const c = colorations.get(id); return c ? [[id, c.indicateur.id]] : []; })),
+      codes: Object.fromEntries(vectoriellesVues.flatMap((id) => { const l = filtresAffiches.get(id); return l ? [[id, l]] : []; })),
+    };
+  };
+  const etiquettesFeuille = valeursAffichees.size > 0 || composition.couches.some((k) => k.visible && k.etiquettes);
+  const colorgramFeuille = peinturesColorgram.length > 0;
+  const preparationExport = (): PreparationExport => {
+    const m = etatMoteur.cas === "pret" ? moteur.current : null;
+    const canevas = m?.canevas();
+    const codes = Object.values(contenuFeuille().codes).reduce((n, l) => n + l.length, 0);
+    return {
+      vue: m?.emprise() ?? null,
+      tailleVue: canevas ? { largeur: canevas.width, hauteur: canevas.height } : null,
+      hauteurMin: (taille) => {
+        if (!m) return null;
+        try {
+          const cg = colorgramExportRef.current;
+          const cadre = cadrerPng(taille, m.taille(), {
+            legendes: legendesExport(),
+            attributions: [...new Set([...(fondTrouve?.attribution ? [fondTrouve.attribution] : []), ...composition.couches.filter((k) => k.visible).flatMap((k) => couchesConnues.get(k.coucheId)?.version.attribution ?? [])])],
+            colorgram: cg ? colorgramExporte(cg.applique, cg.fond, LIBELLES_ROLES_COLORGRAM, colorgram?.personal ?? null, colorgram?.catalog ?? null, cg.zone) : null,
+          });
+          return "hauteurMin" in cadre ? cadre.hauteurMin : null;
+        } catch { return null; } // Légende indisponible : l'export le dit lui-même.
+      },
+      matricielles: composition.couches.filter((k) => k.visible && rasters.has(k.coucheId)).map((k) => couchesConnues.get(k.coucheId)?.titre ?? k.coucheId),
+      empechement: !m ? "La carte n'est pas affichée : la feuille reprend sa vue et ne peut pas être préparée."
+        : zoneActive && (zoneEnCalcul || zoneEchecs > 0) ? "Le filtre de zone d'étude n'est pas encore appliqué à toutes les couches."
+        : codes > CODES_FEUILLE_MAX ? "Le filtre affiché retient trop d'objets pour une feuille : retirez-le ou choisissez le format PNG." : null,
+      etiquettes: etiquettesFeuille, colorgram: colorgramFeuille,
+    };
   };
   /**
    * Impression directe (lot G, D-GD-27) : carte enregistrée seulement (on imprime exactement ce qui est enregistré), même
@@ -1982,7 +2043,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             {volet === "champs" && <PanneauChamps onAfficher={surAffichageChamp} onVue={surVueRecit} />}
             {volet === "site" && <VoletSite capacites={espace?.capacites ?? []} site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
             {volet === "export" && <Export key={`${carte?.id}:${carte?.revision}:${etat.etat}`}
-              composition={composition} zone={zoneActive} carte={carte} fond={fondTrouve} couches={couchesConnues} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}
+              composition={composition} zone={zoneActive} carte={carte} fond={fondTrouve} couches={couchesConnues} enregistree={etat.etat === "enregistree"} analyses={analysesIds} preparation={preparationExport()} onExporter={exporter} />}
           </aside>
         )}
       </div>

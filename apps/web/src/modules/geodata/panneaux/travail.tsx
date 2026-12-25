@@ -6,16 +6,17 @@
 import { heureSuisse } from "../contexte-osm-ops";
 import { useEffect, useRef, useState } from "react";
 import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport, accord } from "@parcours/geodata-model";
-import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
+import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { DiagrammeEtude } from "./DiagrammeEtude";
 import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
 import { MESSAGES_EPOQUE } from "./diagramme/messages";
+import { ExportCarte, type ChoixExport, type ExportFait, type PreparationExport } from "./ExportCarte";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
-import { EchangeVectoriel, SourcesCarte, SourcesExportees } from "./QualificationSorties";
+import { EchangeVectoriel } from "./QualificationSorties";
 import { IconeTabler } from "./IconeTabler";
 import { FabricationLien } from "./FabricationLien";
 import { VueEnregistree } from "./VueEnregistree";
@@ -438,39 +439,12 @@ function RapportVue({ imp }: { imp: ImportRecu }) {
   );
 }
 
-export function Export(p: { composition: Composition; zone: ZoneRecue | null; couches: ReadonlyMap<string, CoucheRecue>; fond: Fond | undefined; carte: CarteRecue | null; enregistree: boolean; analyses: string[]; onExporter(analyseIds: string[]): Promise<ExportRecu> }) {
-  const [resultat, setResultat] = useState<ExportRecu | null>(null);
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [inclure, setInclure] = useState(false);
-  const [envoi, setEnvoi] = useState(false);
-  const bouton = useRef<HTMLButtonElement>(null);
+export function Export(p: { composition: Composition; zone: ZoneRecue | null; couches: ReadonlyMap<string, CoucheRecue>; fond: Fond | undefined; carte: CarteRecue | null; enregistree: boolean; analyses: string[]; preparation: PreparationExport; onExporter(analyseIds: string[], choix: ChoixExport): Promise<ExportFait> }) {
   if (!p.carte) return <><p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p><FabricationLien /><EchangeVectoriel composition={p.composition} couches={p.couches} /></>;
   if (!p.enregistree) return <><p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p><FabricationLien /><EchangeVectoriel composition={p.composition} couches={p.couches} disponibilite={p.carte.disponibilite} /></>;
   return (
     <div data-gd-export>
-      <p>Image PNG de la carte (légende, échelle, attributions) et fiche de sources HTML. Les droits de chaque couche et du fond sont vérifiés par le serveur avant tout export.</p>
-      <SourcesCarte carte={p.carte} fond={p.fond} couches={p.couches} />
-      {p.analyses.length > 0 && <label className="gd-case"><input type="checkbox" disabled={envoi} checked={inclure} onChange={e => { setInclure(e.target.checked); setResultat(null); }} />Inclure la provenance des analyses dans la fiche</label>}
-      <button ref={bouton} type="button" className="gd-action-style" disabled={envoi} onClick={async () => {
-        setEnvoi(true); setErreur(null); setResultat(null);
-        try { setResultat(await p.onExporter(inclure ? p.analyses : [])); } catch (e) { setErreur(message(e)); } finally { setEnvoi(false); requestAnimationFrame(() => bouton.current?.focus()); }
-      }} data-gd-exporter><IconeTabler nom="file-download" />{envoi ? "Export en cours…" : "Exporter la carte"}</button>
-      {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
-      {resultat?.etat === "refuse" && (
-        <div role="alert" className="gd-alerte" data-gd-export-refuse>
-          <p className="gd-case"><IconeTabler nom="alert-triangle" />Export refusé :</p>
-          <ul>{resultat.refus.map((r, i) => <li key={i}><span translate="no">{r.titre}</span>{` — ${r.motif}`}</li>)}</ul>
-          <p>Retirez ou masquez la couche concernée (nouvelle révision de la carte), puis relancez l'export.</p>
-        </div>
-      )}
-      {resultat?.etat === "autorise" && (
-        <div role="status" className="gd-succes" data-gd-export-ok>
-          <p>{`Export autorisé (révision ${resultat.carteRevision}) : image téléchargée.`}</p>
-          {resultat.fiche && <a className="gd-action-style" href={resultat.fiche} download><IconeTabler nom="file-description" />Télécharger la fiche de sources</a>}
-          <p className="gd-discret" translate="no">{resultat.attributions.join(", ")}</p>
-          <SourcesExportees sources={resultat.sources} />
-        </div>
-      )}
+      <ExportCarte carte={p.carte} couches={p.couches} fond={p.fond} analyses={p.analyses} preparation={p.preparation} onExporter={p.onExporter} />
       <ExportContour composition={p.composition} carte={p.carte} zone={p.zone} couches={p.couches} fond={p.fond} />
       <FabricationLien />
       <EchangeVectoriel composition={p.composition} couches={p.couches} disponibilite={p.carte.disponibilite} />

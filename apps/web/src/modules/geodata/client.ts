@@ -3,6 +3,7 @@
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
 import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
+import type { EmpriseFeuille, FormatFeuilleCarte, Orientation, Papier } from "@parcours/geodata-model";
 import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
@@ -196,6 +197,14 @@ export type VerdictContour = ExportRecu & {
   planSvg: { contenu: string; nomFichier: string; mediaType: string } | null;
 };
 export interface ExportRecu { id: string; carteId: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
+
+/** Carte entière sur une feuille (GEO-107, GEO-108) : fichier produit par le serveur, échelle relue dans le fichier. */
+export interface DemandeFeuille {
+  format: FormatFeuilleCarte; papier: Papier; orientation: Orientation; echelle: number; langue: "fr" | "en"; vue: EmpriseFeuille;
+  indicateurs: Record<string, string>; codes: Record<string, readonly string[]>; etiquettes: boolean; colorgram: boolean;
+}
+export interface FeuilleRecue { contenu: string; nomFichier: string; mediaType: string; echelle: number; largeurMm: number; hauteurMm: number; ecart: number }
+export type VerdictFeuille = ExportRecu & { feuille: FeuilleRecue | null };
 
 export interface CategorieRecue { readonly id: string; readonly libelle: string; readonly ordre: number; readonly themes: readonly string[] }
 export interface RangementRecu { readonly categories: readonly CategorieRecue[]; readonly affectations: Readonly<Record<string, string>>; readonly modifiable: boolean }
@@ -568,6 +577,8 @@ export const api = {
   exporterContour: (carteId: string, revisionAttendue: number, planSvg: DemandeContour) =>
     envoyer<VerdictContour>("/exports", "POST", { carteId, revisionAttendue, analyseIds: [], planSvg }),
   exporter: (carteId: string, revisionAttendue: number, analyseIds: string[]) => envoyer<ExportRecu>("/exports", "POST", { carteId, revisionAttendue, analyseIds }),
+  exporterFeuille: (carteId: string, revisionAttendue: number, analyseIds: string[], feuille: DemandeFeuille) =>
+    envoyer<VerdictFeuille>("/exports", "POST", { carteId, revisionAttendue, analyseIds, feuille }),
   // Prix immobiliers (lot P7) : registre des sources, état des deux couches, agrégats publiés, instantané, comparaison.
   prixSources: () => appeler<{ sources: SourcePrixRecue[]; dossier: string | null }>("/prix/sources"),
   prixCouches: () => appeler<{ couches: CouchePrixRecue[]; capacites: string[] }>("/prix/couches"),

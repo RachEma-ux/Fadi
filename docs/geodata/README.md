@@ -445,6 +445,16 @@ Barre d'outils : « Mini-carte de situation » (Alt+M) montre l'emprise de la vu
 y recentre la carte. « Imprimer la carte » (Alt+I) imprime une carte enregistrée, après le même contrôle des droits que
 l'export ; la mini-carte figure en encart si elle est affichée.
 
+## Export de la carte : image de taille choisie, feuille SVG ou PDF (E64, GEO-105, GEO-107, GEO-108)
+
+Volet « Exporter » d'une carte enregistrée. PNG : taille de la vue, 1 920 × 1 080, 2 560 × 1 440, 3 840 × 2 160 ou autre
+(480 à 8 000 pixels par côté) ; le fichier fait exactement cette taille, légende et attributions comprises. SVG et PDF :
+feuille A4 ou A3 en millimètres, à l'échelle, composée par le serveur (`POST /geodata/api/exports`, champ `feuille`) après
+le même contrôle des droits. Projection azimutale équidistante centrée sur la feuille ; l'écart d'échelle calculé s'affiche
+avant l'export, l'écart relu dans le fichier après. Le fond, les étiquettes, les hachures d'absence et la palette Colorgram
+n'y sont pas ; une couche matricielle est refusée par son nom. Débit : 20 feuilles par minute et par compte
+(`GEODATA_EXPORT_FEUILLE_RATE_LIMIT`). Aucun fichier n'est gardé au serveur.
+
 ## Navigation territoriale (lot H, D-GD-28)
 
 Au-dessus de la carte, en permanence : pays, puis une liste par niveau (Région › Province ou préfecture › Commune ›
