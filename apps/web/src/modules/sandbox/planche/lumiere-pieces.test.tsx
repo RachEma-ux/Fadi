@@ -3,6 +3,7 @@ import { type ReglagesLumiere, type ScenePresentation, type SurfaceLumiere, ajou
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PorteeWorker, brancher } from "../../../lib/calcul/protocole-worker";
+import { budgetNavigateur } from "../../../lib/calcul/budget";
 import type { DemandeWorker } from "../../../lib/calcul/hote-worker";
 import { calculerCarte } from "./lumiere-client";
 import { AvanceeLumiere, ReglageLumiere, eclairerCopie, eclairerOuGarder } from "./lumiere-pieces";
@@ -47,6 +48,20 @@ describe("calcul réparti", () => {
       expect(parts.at(-1)).toBe(1);
       expect([...parts].sort((a, b) => a - b)).toEqual(parts);
       expect(FilEssai.vivants).toBe(0);
+    }
+  });
+
+  it("pas plus de fils que de places de calcul", async () => {
+    const places = budgetNavigateur.places;
+    try {
+      for (const n of [1, 3]) {
+        budgetNavigateur.regler(n);
+        let crees = 0;
+        await calculerCarte([sol(0)], REGLAGES, { creer: () => { crees++; return creer(); } });
+        expect(crees).toBe(n);
+      }
+    } finally {
+      budgetNavigateur.regler(places);
     }
   });
 

@@ -6,6 +6,7 @@ import {
   type CarteLumiere, type DestinationLumiere, type EclairageCalcul, type GltfDecompose, type ReglagesLumiere, type ScenePresentation, type SurfaceLumiere,
   pasDeLumiere, pixelsDeLumiere, poserLumiere, surfacesDeLumiere, vuesDeLumiere,
 } from "@parcours/sandbox-planche-model";
+import { budgetNavigateur } from "../../../lib/calcul/budget";
 import { HoteWorker } from "../../../lib/calcul/hote-worker";
 import type { DemandePasse } from "./lumiere-traitements";
 
@@ -18,8 +19,8 @@ const TRANCHES = 12;
 /** Sans réponse d'un fil au bout de ce délai, la lumière est abandonnée. */
 const DELAI_MS = 120_000;
 
-/** Un fil reste libre pour l'écran. */
-const filsDisponibles = () => Math.min(FILS_MAX, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+/** Pas plus de fils que de places de calcul : à chaque passe, un fil sans place ferait attendre les autres. */
+const filsDisponibles = () => Math.min(FILS_MAX, budgetNavigateur.places);
 
 export interface OptionsLumiere {
   readonly signal?: AbortSignal;
@@ -37,7 +38,7 @@ export async function calculerCarte(surfaces: readonly SurfaceLumiere[], reglage
   if (o.signal?.aborted) arreter();
   const creer = o.creer ?? (() => new Worker(new URL("./lumiere-scene.worker.ts", import.meta.url), { type: "module", name: "fadi-lumiere" }));
   const hotes = Array.from({ length: o.fils ?? filsDisponibles() }, () => new HoteWorker({ creer, delaiMs: DELAI_MS, echecsMax: 1 }));
-  const demander = <T>(h: HoteWorker, nature: string, charge: unknown) => h.demander<T>(nature, charge, { signal: arret.signal });
+  const demander = <T>(h: HoteWorker, nature: string, charge: unknown) => h.demander<T>(nature, charge, { signal: arret.signal, chargeImmuable: true });
   try {
     const [{ cases, passes }] = (await Promise.all(hotes.map((h) => demander(h, "preparer", { surfaces, reglages })))) as [{ cases: number; passes: number }];
     const taille = Math.ceil(cases / (hotes.length * TRANCHES));
