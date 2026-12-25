@@ -11,8 +11,9 @@ it("borne la liste, le partage, la décision et la pièce figée au projet chois
   await requeteEmission("projet_1", null, { method: "POST" });
   await requeteEmission("projet_1", { piece: "a-b", operation: "decisions" }, { method: "POST" });
   await requeteEmission("projet_1", { piece: "a-b", operation: "archive" });
+  await requeteEmission("projet_1", { piece: "a-b", operation: "contenu" });
   expect(appel.mock.calls.map(([url, init]) => [url, init.method ?? "GET"])).toEqual([
-    [base, "GET"], [base, "POST"], [base + "/a-b/decisions", "POST"], [base + "/a-b/archive", "GET"],
+    [base, "GET"], [base, "POST"], [base + "/a-b/decisions", "POST"], [base + "/a-b/archive", "GET"], [base + "/a-b/contenu", "GET"],
   ]);
   for (const [, init] of appel.mock.calls) expect(init).toMatchObject({ credentials: "include", cache: "no-store", redirect: "error" });
 });

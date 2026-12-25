@@ -149,7 +149,7 @@ try {
     for(const id of ["reperer-ecarts-visa","piece-visa"]){
       const b=section.locator(`[data-planche-commande=${id}]`);
       assert.ok(await b.locator("svg").count()>0,id);
-      assert.ok((await b.locator("kbd").innerText()).trim().length>0,id);
+      assert.match(await b.getAttribute("title"),/^Ctrl.+Space, |^Ctrl.+Espace, /,id);
     }
     await panneau.locator("nav button").last().click();
     for(const [i,id] of [[0,"b1"],[1,"b2"]])await section.locator("select").nth(i).selectOption(id);

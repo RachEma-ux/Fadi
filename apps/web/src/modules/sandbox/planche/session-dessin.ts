@@ -195,7 +195,7 @@ export class ApiSessionsDessin {
     return { genre: "ok", valeur: { actif: r.valeur.actif !== false, sessions: r.valeur.sessions ?? [] } };
   }
 
-  ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string }) {
+  ouvrir(projet: string, c: { plancheId: string; version?: number; incarnation?: string; nom: string; modele: Modele; requestId: string }) {
     return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", body: JSON.stringify(c) });
   }
 

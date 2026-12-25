@@ -32,7 +32,7 @@ const TABLES_SQL_SEULEMENT = [
   // #379 (BD-5) : journal des applications de la base de départ, écrit par la migration seulement.
   "admin.schema_applications",
   // C2 D6 (migration 0032) : index PDF émis immuable et visas, en SQL brut.
-  "public.sandbox_emissions", "public.sandbox_emissions_decisions",
+  "public.sandbox_diffusions_c5", "public.sandbox_emissions", "public.sandbox_emissions_decisions", "public.sandbox_lectures_c5",
   "public.sandbox_feuille_editions", "public.sandbox_feuille_visas",
   // D-GD-60 (SRC-3b) : identités et révisions Bloc, en SQL brut comme le reste de GeoData.
   "public.geodata_blocs", "public.geodata_blocs_revisions",
@@ -48,6 +48,9 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_terrain_sources_distantes",
   "public.sandbox_agents_journal",
   "public.sandbox_agents_propositions_acceptees",
+  "public.sandbox_agents_fractionnements",
+  "public.sandbox_agents_decisions",
+  "public.sandbox_agents_actions_decidees",
   "public.sandbox_bibliotheque_elements",
   "public.sandbox_bibliotheque_fichiers",
   "public.sandbox_catalogue_bois",

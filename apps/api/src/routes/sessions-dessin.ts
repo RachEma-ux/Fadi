@@ -28,7 +28,7 @@ import { Router, type Request, type Response } from "express";
 import express from "express";
 import { z } from "zod";
 import type { PoolClient } from "pg";
-import { differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, lireModelePlanche, operationsAnnulees, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { empreintePlanche, differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, lireModelePlanche, operationsAnnulees, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { accessAllows, loadProjectAccess, projectOr404 } from "../lib/owned-project.js";
@@ -51,7 +51,7 @@ sessionsDessinRouter.use(express.json({ limit: "8mb" }));
 const identifiant = z.string().min(1).max(200).regex(/^[A-Za-z0-9_.:-]+$/);
 const plancheId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const droitSchema = z.enum(["dessine", "lecture"]);
-const ouverture = z.object({ plancheId, nom: z.string().trim().max(120), modele: z.unknown(), requestId: identifiant }).strict();
+const ouverture = z.object({ plancheId, version: z.number().int().positive().optional(), incarnation: z.string().uuid().optional(), nom: z.string().trim().max(120), modele: z.unknown(), requestId: identifiant }).strict();
 const invitation = z.object({ userId: identifiant, droit: droitSchema.optional() }).strict();
 const changementDroit = z.object({ droit: droitSchema }).strict();
 const reservation = z.object({ genre: z.enum(["objet", "balise"]), cible: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) }).strict();
@@ -157,8 +157,19 @@ sessionsDessinRouter.post("/", route(async (req, res, projectId, userId) => {
   const modele = lireModelePlanche(corps.data.modele);
   if (!modele) throw new Refus(400, "invalid_input", "Dessin illisible.", { champs: ["modele"] });
   const s = await enTransaction(async (c) => {
+    // Même verrou que la décision F23. Une session rejouée garde sa réponse initiale.
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))",[userId]);
     const deja = (await c.query<LigneSession>(`SELECT ${COLONNES} FROM sandbox_sessions_dessin WHERE hote_id = $1 AND request_id = $2`, [userId, corps.data.requestId])).rows[0];
     if (deja) return { ligne: deja, rejoue: true };
+    const base = (await c.query<{modele:unknown;version:number;incarnation:string}>(
+      "SELECT modele,version,incarnation FROM sandbox_planches WHERE proprietaire_id=$1 AND id=$2 FOR UPDATE",
+      [userId,corps.data.plancheId])).rows[0];
+    const courant = base && lireModelePlanche(base.modele);
+    // L’ouverture d’un brouillon local sans édition serveur reste possible.
+    if ((base && (!courant || empreintePlanche(courant)!==empreintePlanche(modele))) ||
+        (corps.data.version!==undefined && corps.data.version!==base?.version) ||
+        (corps.data.incarnation!==undefined && corps.data.incarnation!==base?.incarnation))
+      throw new Refus(409,"perimee","La Planche a changé avant l’ouverture de la session.");
     const id = newId("sd").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
     const ligne = (await c.query<LigneSession>(
       `INSERT INTO sandbox_sessions_dessin (id, projet_id, planche_id, nom, hote_id, modele_base, request_id) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) RETURNING ${COLONNES}`,

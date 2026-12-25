@@ -1085,8 +1085,8 @@ export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scen
 export const COMMANDES_GABARIT: readonly CommandeLot4<IdCommandeGabarit>[] = (["gabarit", "importer-gabarit", "enregistrer-gabarit", "creer-planche-gabarit"] as const).map(lot4<IdCommandeGabarit>("gabarit"));
 /** Cas 2, lot 6 : panneau « Fichier natif et image » (Alt + F1). L'export avec rapport passe par Fichier > Exporter. */
 /** « importer-svg » : F15, lot 1, ouvrir un fichier SVG avec ses groupes (Ctrl+Maj+Espace, Maj+I, S). */
-export type IdCommandeEchange = "exporter-gltf" | "natif-image" | "importer-svg";
-export const COMMANDES_ECHANGE: readonly CommandeLot4<IdCommandeEchange>[] = (["exporter-gltf", "natif-image", "importer-svg"] as const).map(lot4<IdCommandeEchange>("echange"));
+export type IdCommandeEchange = "exporter-gltf" | "natif-image" | "importer-svg" | "remarques-bcf" | "diffuser-paquet";
+export const COMMANDES_ECHANGE: readonly CommandeLot4<IdCommandeEchange>[] = (["exporter-gltf", "natif-image", "importer-svg", "remarques-bcf", "diffuser-paquet"] as const).map(lot4<IdCommandeEchange>("echange"));
 /** Le fichier natif et l'image se lisent et s'écrivent toujours, même en consultation. */
 export const disponibiliteEchange = (_id: IdCommandeEchange): Disponibilite => ({ disponible: true, motif: null });
 /** Cas 2, lot 7 : versions, jalons et brouillon (raccourcis en deux temps : Ctrl+Maj+Espace, puis une touche). */

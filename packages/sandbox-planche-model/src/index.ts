@@ -304,3 +304,7 @@ export * from "./copie-sans-position.js";
 export * from "./reliefs-possibles.js";
 export * from "./images-sans-metadonnees.js";
 export * from "./presentation-sans-position.js";
+export * from "./planche-c3-c5-selection.js";
+export * from "./designation-objet.js";
+export * from "./planche-c3-c5-bcf.js";
+export * from "./planche-c3-c5-appareil.js";

@@ -5374,6 +5374,19 @@
   display: flex;
   align-items: center;
 }
+.sandbox-planche .planche-panneau[data-planche-panneau="consultations"] > .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.6rem;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="consultations"] > .canevas-panneau-tete h3 {
+  min-width: 0;
+  margin: 0;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="consultations"] > .canevas-panneau-tete .canevas-fermer {
+  flex: 0 0 44px;
+}
 .sandbox-planche .planche-panneau-raccourci {
   margin-left: auto;
   margin-right: 0.4rem;
@@ -5992,6 +6005,13 @@
 .sandbox-planche .planche-consultations .inspecteur-aide {
   overflow-wrap: anywhere;
 }
+/* Le titre de ces deux blocs est porté par le résumé de leur section. */
+.sandbox-planche .planche-consultations .planche-section-corps > .c3-dossier > h3 {
+  display: none;
+}
+.sandbox-planche .planche-consultations .planche-section-corps > .c3-dossier {
+  padding: 0;
+}
 .sandbox-planche .planche-consultations-actions {
   display: flex;
   flex-wrap: wrap;
@@ -6001,7 +6021,8 @@
   font: inherit;
   font-size: 12px;
   font-weight: 600;
-  padding: 3px 7px;
+  min-height: 44px;
+  padding: 3px 12px;
   border-radius: 6px;
   border: 1px solid rgba(27, 77, 66, 0.4);
   background: #ffffff;
@@ -8657,6 +8678,10 @@
   color: var(--atelier-encre);
   font-weight: 600;
   cursor: pointer;
+}
+.sandbox-planche .planche-agents-corps .planche-agents-propositions button,
+.sandbox-planche .planche-agents-corps .planche-agents-propositions select {
+  min-height: 44px;
 }
 .sandbox-planche .planche-agents-corps .planche-agents-principal,
 .sandbox-planche .planche-agents-corps .planche-agents-principal:hover:not(:disabled) {

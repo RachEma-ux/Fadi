@@ -165,11 +165,11 @@ export async function requeteEdition(adresse: string, init?: RequestInit): Promi
 /** Seules les opérations d'émission du projet peuvent emprunter ce raccord. */
 export async function requeteEmission(
   projet: string,
-  cible: { piece: string; operation: "decisions" | "archive" } | null,
+  cible: { piece: string; operation: "decisions" | "archive" | "contenu" | "diffusion" } | null,
   init?: RequestInit,
 ): Promise<Response> {
   const segment = /^[a-zA-Z0-9_-]+$/;
-  if (!segment.test(projet) || (cible && (!segment.test(cible.piece) || !["decisions", "archive"].includes(cible.operation)))) {
+  if (!segment.test(projet) || (cible && (!segment.test(cible.piece) || !["decisions", "archive", "contenu", "diffusion"].includes(cible.operation)))) {
     throw new TypeError("Adresse d'émission invalide.");
   }
   const chemin = `${ADRESSE_PLANCHES}/emissions/projets/${projet}` + (cible ? `/${cible.piece}/${cible.operation}` : "");

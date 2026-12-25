@@ -16,9 +16,13 @@ export interface LienConsultation {
   readonly echeance: string | null;
   readonly mesure: boolean;
   readonly revoqueLe: string | null;
+  /** Fin de la copie hors réseau ; absente : aucune copie permise. */
+  readonly copieJusqua?: string | null;
 }
 
 export interface ConsultationPublique {
+  readonly copieJusqua?: string | null;
+  readonly maintenant?: string;
   readonly nom: string;
   readonly creeLe: string;
   readonly mesure: boolean;
@@ -51,7 +55,7 @@ async function appeler<T>(adresse: string, init?: RequestInit): Promise<T> {
 
 export const listerLiens = async (): Promise<readonly LienConsultation[]> => (await appeler<{ liens: LienConsultation[] }>(ADRESSE_CONSULTATIONS)).liens;
 
-export const creerLien = async (d: { nom: string; modele: Modele; echeance: string | null; mesure: boolean }): Promise<LienConsultation> =>
+export const creerLien = async (d: { dureeHeures?: number | null; nom: string; modele: Modele; echeance: string | null; mesure: boolean }): Promise<LienConsultation> =>
   (await appeler<{ lien: LienConsultation }>(ADRESSE_CONSULTATIONS, { method: "POST", body: JSON.stringify(d) })).lien;
 
 export const revoquerLien = async (jeton: string): Promise<LienConsultation> =>
