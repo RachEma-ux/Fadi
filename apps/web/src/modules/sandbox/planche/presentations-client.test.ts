@@ -51,6 +51,17 @@ describe("P.118 bis — liens de présentation d'une Planche", () => {
       expect(planche).toContain(`setMessage(retrait === "confirme" ? t("planche.brouillon.${geste}", { nom: o.nom }) : retrait === "presente" ? t("planche.brouillon.${geste}-liens-actifs", { nom: o.nom }) : t("planche.brouillon.${geste}-sans-serveur", { nom: o.nom }));`);
     }
     expect(planche.match(/const retrait = await retirer\(o\.b\.id\);/g)).toHaveLength(2);
+    // Relecture de 0734dfe51 : un serveur qui ne répond jamais ne fait rien perdre. « Appliquer » ouvre l'original,
+    // attend que le dessin y soit posé et l'enregistre, puis seulement efface le brouillon (appareil, serveur, liens) ;
+    // « Abandonner » rouvre l'original avant de retirer le brouillon.
+    const app = planche.slice(planche.indexOf("      appliquer: async () => {"), planche.indexOf("      garder: async () => {"));
+    const ordre = ["await basculerVers(", "await ouvert;", "if (appliquerApresRef.current !== null)", "await ecrire();", "await retirer(o.b.id);", 't("planche.brouillon.applique"'];
+    const positions = ordre.map((x) => app.indexOf(x));
+    expect(positions.every((x) => x > 0)).toBe(true);
+    expect([...positions].sort((x, y) => x - y)).toEqual(positions);
+    const ab = planche.slice(planche.indexOf("      abandonner: async () => {"));
+    expect(ab.indexOf("await basculerVers(")).toBeGreaterThan(0);
+    expect(ab.indexOf("await basculerVers(")).toBeLessThan(ab.indexOf("await retirer(o.b.id);"));
     expect(planche).not.toMatch(/\n\s*await retirer\(o\.b\.id\);/);
     expect(planche).not.toContain("void retirerPlancheServeur(id, versionServeur)");
     // La Planche source est celle dont le dessin est affiché au clic ; ouverture en cours ou changement pendant le calcul :

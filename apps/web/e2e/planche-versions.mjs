@@ -230,6 +230,38 @@ check("Ctrl+Z annule l'application du brouillon", JSON.stringify((await modele()
 await page.keyboard.press("Control+y");
 await page.waitForTimeout(200);
 
+// Appliquer quand le serveur ne répond jamais au retrait du brouillon (relecture du 25.12) : l'original porte déjà le
+// dessin, enregistré sur l'appareil, avant tout retrait ; une page rechargée pendant l'attente ne perd rien.
+if ((await panneau("brouillon").count()) === 0) await deuxTemps("Shift+V");
+await racine.locator("[data-planche-brouillon-essayer]").click();
+await racine.locator("[data-planche-brouillon-bandeau]").waitFor({ timeout: 10000 });
+await page.waitForTimeout(500);
+await rectangleGroupe(0.45, 0.85);
+const essaiLent = JSON.stringify((await modele()).racine.occurrences);
+let suspendus = 0;
+const suspendre = (r) => {
+  const q = r.request(), u = new URL(q.url()).pathname;
+  // Retrait du brouillon et révocation de ses liens : jamais de réponse.
+  if ((q.method() === "DELETE" && u.startsWith("/sandbox/planches/")) || (q.method() === "POST" && /^\/sandbox\/presentations\/planches\/[^/]+\/revoquer$/.test(u))) { suspendus += 1; return; }
+  return r.fallback();
+};
+await page.route("**/sandbox/**", suspendre);
+if ((await panneau("brouillon").count()) === 0) await deuxTemps("Shift+V");
+await racine.locator("[data-planche-brouillon-appliquer]").click();
+await page.waitForFunction(() => !document.querySelector("[data-planche-brouillon-bandeau]"), null, { timeout: 10000 }).catch(() => undefined);
+await page.waitForFunction((e) => JSON.stringify(window.fadiPlanche.modele().racine.occurrences) === e, essaiLent, { timeout: 10000 }).catch(() => undefined);
+for (const fin = Date.now() + 10000; suspendus === 0 && Date.now() < fin;) await page.waitForTimeout(100);
+check("Appliquer, serveur muet : le retrait du brouillon attend toujours sa réponse", suspendus > 0, String(suspendus));
+check("Appliquer, serveur muet : l'original porte déjà le dessin du brouillon", JSON.stringify((await modele()).racine.occurrences) === essaiLent);
+await page.unroute("**/sandbox/**", suspendre);
+await page.reload();
+await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+await page.waitForFunction(() => !!window.fadiPlanche);
+await page.waitForFunction((e) => JSON.stringify(window.fadiPlanche.modele().racine.occurrences) === e, essaiLent, { timeout: 15000 }).catch(() => undefined);
+check("rechargée pendant l'attente : l'original garde le dessin appliqué, aucun brouillon ouvert",
+  JSON.stringify((await modele()).racine.occurrences) === essaiLent && (await racine.locator("[data-planche-brouillon-bandeau]").count()) === 0);
+await page.waitForTimeout(800);
+
 // Garder comme variante.
 if ((await panneau("brouillon").count()) === 0) await deuxTemps("Shift+V");
 await racine.locator("[data-planche-brouillon-essayer]").click();
