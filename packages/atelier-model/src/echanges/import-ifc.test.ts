@@ -30,6 +30,20 @@ function importer(m: { positions: number[]; indices: number[] }) {
   }
 }
 
+/** Tout l'import d'une lecture partielle : commandes, objets d'annotation créés, lignes du rapport. */
+function terminer(lu: Record<string, unknown>) {
+  const etapes = etapesImportIfc(modeleVide(), { schema: "IFC4", application: null, etages: [], conversion: null, ignores: [], annotations: [], produits: [], ...lu } as unknown as LectureIfc, { source: "essai.ifc" });
+  let e = etapes.next();
+  while (!e.done) e = etapes.next();
+  const { lots, rapport } = e.value;
+  const commandes = lots.flatMap((l) => l.commands) as { type: string; params: Record<string, unknown> }[];
+  return {
+    commandes,
+    crees: commandes.filter((c) => c.type === "texte.creer" || c.type.startsWith("esquisse.")).map((c) => c.params as { id: string; texte?: string }),
+    ligne: (classe: string) => rapport.classes.find((l) => l.classe === classe),
+  };
+}
+
 describe("import IFC par étapes", () => {
   it.each(["cercle", "grille"] as const)("donne la même empreinte par paquets que d'un seul tenant (%s)", (forme) => {
     const m = maillage(23_000, forme);
@@ -45,5 +59,27 @@ describe("import IFC par étapes", () => {
     const r = compacterMaillage(m.positions, m.indices);
     expect(r.positions).toHaveLength(m.positions.length);
     expect(r.indices).toEqual(m.indices);
+  });
+
+  it("deux annotations de même GlobalId : la première est reprise, la seconde est annoncée, aucun identifiant ne revient deux fois", () => {
+    const annotation = (globalId: string, texte: string) => ({ globalId, nom: null, etageGlobalId: null, textes: [{ texte, x: 0, y: 0, z: 0 }], polylignes: [[{ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }]] });
+    const r = terminer({ annotations: [annotation("a1", "Première"), annotation("a1", "Seconde"), annotation("a2", "Autre")] });
+    expect(r.crees).toHaveLength(4);
+    expect(new Set(r.crees.map((c) => c.id)).size).toBe(4);
+    expect(r.crees.flatMap((c) => c.texte ?? [])).toEqual(["Première", "Autre"]);
+    expect(r.ligne("IfcAnnotation")).toMatchObject({ source: 3, cible: 2 });
+    expect(r.ligne("IfcAnnotation")!.remarques).toContain("GlobalId en double dans le fichier : seconde occurrence ignorée");
+  });
+
+  it("un IfcSpace, même écrit par Fadi pour une pièce ou un espace, revient en objet importé, avec sa classe et sans reclassement", () => {
+    const m = maillage(30, "cercle");
+    const produit = (globalId: string, ensemble?: string) => ({ globalId, classe: "IfcSpace", nom: "Salle", type: null, etageGlobalId: null, maillage: m,
+      proprietes: ensemble ? [{ ensemble, nom: "AireDeclaree", valeur: 12, mesure: "m²" }] : [] });
+    const r = terminer({ produits: [produit("p1", "Fadi_Piece"), produit("e1")] });
+    expect(r.commandes.map((c) => c.type)).not.toEqual(expect.arrayContaining(["piece.creer"]));
+    expect(r.commandes.map((c) => c.type)).not.toEqual(expect.arrayContaining(["espace.creer"]));
+    const objets = r.commandes.filter((c) => c.type === "objetImporte.creer");
+    expect(objets.map((c) => [c.params["globalId"], c.params["ifcClasse"]])).toEqual([["e1", "IfcSpace"], ["p1", "IfcSpace"]]);
+    expect(r.ligne("IfcSpace")!.remarques).toEqual(["gardé comme objet importé : ni pièce ni espace n'est déduit du fichier"]);
   });
 });

@@ -333,16 +333,22 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
       commandes.push({ cmd: { type: "groupe.creer", params: { id: groupeId, nom: `Import ${options.source}`.slice(0, 120), cibles: [id] } }, label: "objets" });
       groupeCree = true;
     }
-    compter(p.classe, true);
+    compter(p.classe, true, p.classe === "IfcSpace" ? "gardé comme objet importé : ni pièce ni espace n'est déduit du fichier" : undefined);
   }
   // Annotations 2D : textes et traits sur le niveau de leur étage, calque « annotations » ; comptées par classe.
   const annotations = lecture.annotations ?? [];
+  const annotationsVues = new Set<string>();
   if (annotations.length) {
     const calqueAnn = `${prefixe}-calque-annotations`;
     if (!etat.calques[calqueAnn]) commandes.push({ cmd: { type: "calque.creer", params: { id: calqueAnn, nom: `Import IFC · annotations · ${options.source}`.slice(0, 120) } }, label: "annotations" });
     for (const a of [...annotations].sort((x, y) => (x.globalId < y.globalId ? -1 : 1))) {
       yield;
       const base = idImporte(`${prefixe}-ann`, a.globalId);
+      if (annotationsVues.has(base)) {
+        compter("IfcAnnotation", false, "GlobalId en double dans le fichier : seconde occurrence ignorée");
+        continue;
+      }
+      annotationsVues.add(base);
       if (dejaImportes.has(a.globalId) || etat.objets[`${base}-0`]) {
         compter("IfcAnnotation", false, "déjà importée (même GlobalId) : non réimportée");
         continue;

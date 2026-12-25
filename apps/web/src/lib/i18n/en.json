@@ -8487,6 +8487,7 @@
 "dégradé réservé aux hachures": "gradient reserved for hatches",
 "déjà acceptée": "already accepted",
 "déjà importée (même GlobalId) : non réimportée": "already imported (same GlobalId): not reimported",
+"gardé comme objet importé : ni pièce ni espace n'est déduit du fichier": "kept as an imported object: neither a room nor a space is inferred from the file",
 "déjà présent dans le modèle (même GlobalId) : non réimporté": "already present in the model (same GlobalId): not reimported",
 "délai dépassé": "timed out",
 "déplacement nul : rien à étirer": "zero displacement: nothing to stretch",
