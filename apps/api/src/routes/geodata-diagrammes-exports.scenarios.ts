@@ -146,29 +146,30 @@ async function exporter(pool: Pool) {
       for (const g of groupesFiltres) assert.equal(/<circle |<path /.test(g[2]!), correspond, g[1]);
     }
 
-    // Une feuille enregistrée n'est pas le plan libre : le refus couvre aussi le calque seul.
+    // Feuille enregistrée : les trois formats, en entier ou un calque seul, gardent l'orientation et la légende ; remise identique.
     const feuille = { gabarit: "situation", version: "1", orientation: "portrait", legende: "dessous", terrain: null };
     const page = await appel("/diagrammes", { ...saisie, feuille });
     assert.equal(page.status, 200, JSON.stringify(page));
     assert.deepEqual(page.feuille, feuille);
     for (const format of ["svg", "pdf", "dxf"]) {
-      for (const calque of [null, points.coucheId]) {
-        const refusPage = await appel(`/diagrammes/${page.id}/1/exports`, { format, calque });
-        assert.equal(refusPage.status, 201, JSON.stringify(refusPage));
-        assert.equal(refusPage.etat, "refuse");
-        assert.deepEqual(refusPage.refus, [{ coucheId: null, titre: saisie.nom, motif: MOTIFS_EXPORT.feuille }]);
-        assert.equal(refusPage.fichier, null);
-        assert.equal(refusPage.nomFichier, null);
-        assert.equal((await appel(`/diagrammes/exports/${refusPage.id}/fichier`)).status, 404);
+      for (const seul of [null, points.coucheId]) {
+        const recu = await appel(`/diagrammes/${page.id}/1/exports`, { format, calque: seul });
+        assert.equal(recu.status, 201, JSON.stringify(recu));
+        assert.equal(recu.etat, "autorise", JSON.stringify(recu));
+        const remis = await appel(recu.fichier.replace("/geodata/api", ""));
+        assert.equal(remis.status, 200);
+        const contenuPage = texte(remis.octets);
+        if (format === "svg") {
+          assert.match(contenuPage, /width="210mm" height="297mm"/);
+          assert.ok(contenuPage.includes("&quot;gabarit&quot;:&quot;situation&quot;") && contenuPage.includes("Situation</text>"));
+          assert.equal(contenuPage.includes('id="zone-contour"'), seul === null);
+        } else if (format === "pdf") assert.match(contenuPage, /MediaBox \[0 0 595\.\d+ 841\.\d+\]/);
+        else assert.ok(contenuPage.includes("\nFEUILLE\n"));
       }
     }
-    const pages = await pool.query("SELECT etat, empreinte, refus FROM geodata_exports_diagramme WHERE diagramme_id = $1", [page.id]);
+    const pages = await pool.query("SELECT etat, empreinte FROM geodata_exports_diagramme WHERE diagramme_id = $1", [page.id]);
     assert.equal(pages.rowCount, 6);
-    for (const ligne of pages.rows) {
-      assert.equal(ligne.etat, "refuse");
-      assert.equal(ligne.empreinte, null);
-      assert.equal(ligne.refus[0].motif, MOTIFS_EXPORT.feuille);
-    }
+    for (const ligne of pages.rows) assert.ok(ligne.etat === "autorise" && /^[0-9a-f]{64}$/.test(ligne.empreinte));
 
     // Vrai retrait d'une source du premier diagramme (seul changement admis par geodata_version_immuable) : la remise d'un
     // export déjà autorisé répond 409 « relancer » ; une nouvelle demande, 409 indisponible avec actualisation volontaire.
@@ -197,5 +198,5 @@ async function exporter(pool: Pool) {
 }
 
 export const scenariosExports: Scenario[] = [
-  { nom: "formats, calque seul, filtres, refus des feuilles, remise identique, export expiré effacé, refus motivé, retrait (409 relancer, 409 indisponible), révision périmée", executer: exporter },
+  { nom: "formats, calque seul, filtres, feuilles exportées, remise identique, export expiré effacé, refus motivé, retrait (409 relancer, 409 indisponible), révision périmée", executer: exporter },
 ];

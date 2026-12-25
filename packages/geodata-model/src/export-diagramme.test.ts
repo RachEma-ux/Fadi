@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { diagrammeZone } from "./diagramme-zone.js";
 import {
-  MENTION_FOND, POINTS_MAX_EXPORT, aciProche, calqueDxf, nomsCalquesDxf, composerPlanDiagramme, couperTexte, dxfDiagramme, encoderExportDiagramme,
-  lireFormatExportDiagramme, pdfDiagramme, projectionDiagramme, svgDiagramme, type CalqueExport, type DemandePlanDiagramme, type PlanDiagramme,
+  COTE_PLAN_MIN_MM, MENTION_ALTITUDE, MENTION_FOND, POINTS_MAX_EXPORT, aciProche, calqueDxf, nomsCalquesDxf, composerPlanDiagramme, couperTexte, dxfDiagramme, encoderExportDiagramme,
+  lireFormatExportDiagramme, pdfDiagramme, projectionDiagramme, svgDiagramme, type CalqueExport, type DemandePlanDiagramme, type FeuilleExport, type PlanDiagramme, type RepereExport,
 } from "./export-diagramme.js";
 
 // Témoin synthétique étiqueté : aucune donnée réelle.
@@ -187,5 +187,236 @@ describe("GDE-L05 · encodeurs", () => {
     expect(new Set(calques).size).toBe(calques.length);
     expect(calques.filter((c) => c.startsWith("CALQUE_")).length).toBe(groupes.filter((g) => g.coucheId).length);
     expect(dxf).toContain("ligne 1 ligne 2 ligne 3");
+  });
+});
+
+describe("Feuille L04 exportée (PLA-514)", () => {
+  const relief: NonNullable<FeuilleExport["relief"]> = {
+    versionId: "terrain-t", equidistance: 5, titre: "Témoin / T03",
+    credits: ["Terrain synthétique / terrain-t / Fadi, essai / Licence d'essai"], pas: 0.25, reference: "Référence fictive",
+    courbes: [500, 505, 510].map((altitude, i) => ({
+      altitude, maitresse: altitude === 500, geometrie: { type: "MultiLineString", coordinates: [[[6.6, 46.502 + i * 0.002], [6.605, 46.503 + i * 0.002], [6.61, 46.502 + i * 0.002]]] },
+    })),
+  };
+  const feuille = (f: Partial<FeuilleExport> = {}): FeuilleExport => ({ gabarit: "situation", orientation: "paysage", legende: "droite", relief: null, langue: "fr", reperes: [], ...f });
+  const reperes: FeuilleExport["reperes"] = [
+    { coucheId: "parcelles", texte: "Borne témoin", statut: "mesure", valeur: "12.5 m", position: [6.605, 46.505], couleur: "#c23b22", angle: 30, taille: 32 },
+    { coucheId: "eau", texte: "Arbre", statut: "absent", valeur: null, position: [6.603, 46.503], couleur: "#1b9e77", angle: 0, taille: 24 },
+  ];
+  const texte = (o: Uint8Array) => Buffer.from(o).toString("latin1");
+
+  it("le plan libre ne change pas : mêmes octets avec ou sans le champ", () => {
+    expect(svgDiagramme(plan({ feuille: undefined }))).toBe(svgDiagramme(plan()));
+    expect(plan().feuille).toBeUndefined();
+  });
+
+  it.each([["paysage", "droite"], ["paysage", "dessous"], ["portrait", "droite"], ["portrait", "dessous"]] as const)(
+    "A4 %s, légende %s : page aux bonnes dimensions, plan et textes dans les marges, sans recouvrement", (orientation, legende) => {
+      const p = plan({ feuille: feuille({ gabarit: "topographie", orientation, legende, relief }) });
+      const f = p.feuille!;
+      expect([f.largeurMm, f.hauteurMm]).toEqual(orientation === "paysage" ? [297, 210] : [210, 297]);
+      const mm = f.largeurMm / f.largeur;
+      expect(220 * mm).toBeGreaterThanOrEqual(COTE_PLAN_MIN_MM);
+      expect(-f.x * mm).toBeGreaterThanOrEqual(11.9);
+      expect((f.x + f.largeur - 220) * mm).toBeGreaterThanOrEqual(11.9);
+      for (const l of p.cartouche.slice(1)) {
+        expect((l.x! - f.x) * mm).toBeGreaterThanOrEqual(11.9);
+        expect((f.y + f.hauteur - l.y) * mm).toBeGreaterThanOrEqual(11.5);
+        // Titre au-dessus du plan, légende à droite ou dessous, jamais dessus.
+        if (l.nature === "titre") expect(l.y).toBeLessThan(0);
+        else if (legende === "droite") expect(l.x!).toBeGreaterThan(220);
+        else expect(l.y - l.taille).toBeGreaterThan(226);
+      }
+      // Deux lignes d'une même colonne ne se touchent pas.
+      const lignes = p.cartouche.slice(1).filter((l) => l.nature !== "titre");
+      for (const [i, l] of lignes.entries()) for (const k of lignes.slice(i + 1)) if (k.x === l.x) expect(Math.abs(k.y - l.y)).toBeGreaterThan(l.taille);
+      const svg = svgDiagramme(p);
+      lireXml(svg);
+      expect(svg).toContain(`width="${f.largeurMm}mm" height="${f.hauteurMm}mm"`);
+      const media = /MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(texte(pdfDiagramme(p)))!;
+      expect(Number(media[1]) / 72 * 25.4).toBeCloseTo(f.largeurMm, 1);
+      expect(Number(media[2]) / 72 * 25.4).toBeCloseTo(f.hauteurMm, 1);
+    });
+
+  it("courbes sous les calques, maîtresses cotées, crédits et mentions écrits ; trois formats déterministes", () => {
+    const p = plan({ feuille: feuille({ gabarit: "topographie", relief, reperes }) });
+    expect(p.groupes.map((g) => g.id)).toEqual(["terrain-courbes", "terrain-maitresses", "calque-parcelles", "calque-eau", "zone-contour", "zone-sommets", "reperes"]);
+    expect(p.groupes[0]!.elements).toHaveLength(2);
+    expect(p.groupes[1]!.elements.map((e) => e.genre)).toEqual(["ligne", "texte"]);
+    const svg = svgDiagramme(p), dxf = dxfDiagramme(p);
+    expect(svg).toContain(">500 m</text>");
+    const ecrit = p.cartouche.map((l) => l.texte).join(" ");
+    for (const t of ["Topographie et courbes", "Courbes maîtresses", "Courbes de niveau", "Lacunes du terrain non évaluées", MENTION_ALTITUDE.fr, "Pas du terrain 0,25 m / Équidistance 5 m", "Borne témoin (Mesuré / 12,5 m)", "Arbre (Sans preuve / Non évaluée)", "Longueurs et altitudes en mètres", "Référence des altitudes : Référence fictive", "Révision de la zone 3"]) expect(ecrit).toContain(t);
+    expect(dxf).toContain("\nTERRAIN_COURBES\n");
+    expect(dxf).toContain("\nFEUILLE\n");
+    for (const format of ["svg", "pdf", "dxf"] as const) expect(encoderExportDiagramme(p, format).octets).toEqual(encoderExportDiagramme(plan({ feuille: feuille({ gabarit: "topographie", relief, reperes }) }), format).octets);
+  });
+
+  it.each([["lu", relief], ["non lu par l'hôte", null]] as const)("calque seul, relief %s : la feuille reste, sans le terrain ni les traces", (_, lu) => {
+    const p = plan({ feuille: feuille({ gabarit: "topographie", relief: lu }), calqueSeul: "eau" });
+    expect(p.groupes.map((g) => g.id)).toEqual(["calque-eau"]);
+    expect(p.feuille).toBeDefined();
+    expect(p.cartouche.map((l) => l.texte).join(" ")).not.toMatch(/Courbes|altitude/);
+  });
+
+  it("un titre long en capitales reste dans la marge", () => {
+    const titre = "PLAN D'AMÉNAGEMENT COMMUNAL ET MOUVEMENTS DE TERRAIN DU SECTEUR HAMMAM WAGONS MAXIMUM MOULIN";
+    for (const orientation of ["portrait", "paysage"] as const) {
+      const p = plan({ diagramme: { ...demande().diagramme, nom: titre }, feuille: feuille({ orientation }) });
+      const lignes = p.cartouche.filter((l) => l.nature === "titre");
+      expect(lignes.slice(0, -1).map((l) => l.texte).join(" ")).toBe(titre);
+      const f = p.feuille!;
+      // Largeurs d'Helvetica (AFM) des capitales du titre, en millièmes de cadratin.
+      const afm: Record<string, number> = { " ": 278, "'": 191, I: 278, J: 500, L: 556, F: 611, T: 611, Z: 611, A: 667, "É": 667, E: 667, P: 667, S: 667, V: 667, X: 667, B: 667, C: 722, D: 722, H: 722, N: 722, R: 722, U: 722, G: 778, O: 778, M: 833, W: 944 };
+      for (const l of lignes.slice(0, -1)) {
+        const largeur = [...l.texte].reduce((s, c) => s + afm[c]!, 0) / 1000 * l.taille;
+        expect(l.x! + largeur).toBeLessThanOrEqual(f.x + f.largeur - 12 * f.largeur / f.largeurMm + 0.01);
+      }
+    }
+  });
+
+  it("légende trop longue : refus, rien n'est coupé ; terrain absent d'une topographie ou de trop : refus", () => {
+    const longue = { ...parcelles, legende: Array.from({ length: 90 }, (_, i) => ({ libelle: `Classe ${i}`, couleur: "#1b9e77" })) };
+    for (const legende of ["droite", "dessous"] as const) expect(composerPlanDiagramme(demande({ calques: [longue], feuille: feuille({ legende }) }))).toEqual({ ok: false, motif: "legende" });
+    expect(composerPlanDiagramme(demande({ feuille: feuille({ gabarit: "topographie" }) }))).toEqual({ ok: false, motif: "entree" });
+    expect(composerPlanDiagramme(demande({ feuille: feuille({ relief }) }))).toEqual({ ok: false, motif: "entree" });
+  });
+
+  it("la longueur est sous la barre ; un trait pour des lignes, un rond pour des points ; police sans empattements", () => {
+    const p = plan({ feuille: feuille() });
+    const barre = p.cartouche[0]!;
+    expect(barre.texte).toMatch(/^[125]0* k?m$/);
+    expect(barre.y).toBeGreaterThan(225 + barre.taille);
+    expect(barre.x! + barre.texte.length * barre.taille * 0.265).toBeCloseTo(10 + p.barreUnites / 2, 1);
+    expect(p.cartouche.slice(1).some((l) => l.texte.includes(barre.texte))).toBe(false);
+    expect(p.cartouche.find((l) => l.texte === "Sommets de la zone")!.rond).toBe(true);
+    const eauSeule = plan({ feuille: feuille(), calqueSeul: "eau" }).cartouche.find((l) => l.nature === "legende" && l.pastille)!;
+    expect(eauSeule.trait).toBeGreaterThan(0);
+    const svg = svgDiagramme(p);
+    lireXml(svg);
+    expect(svg).toMatch(/<svg [^>]*font-family="Helvetica, Arial, [^"]*sans-serif"/);
+  });
+
+  it("barre d'échelle : longueur ronde, exacte, qui tient entre 28 et 70 unités, dessinée pareil dans les trois formats", () => {
+    for (const cote of [0.0001, 0.0007, 0.004, 0.02, 0.09, 1, 5]) {
+      const zone = { ...demande().zone, geometrie: { type: "Polygon", coordinates: [[[6.6, 46.5], [6.6 + cote, 46.5], [6.6 + cote, 46.5 + cote], [6.6, 46.5 + cote], [6.6, 46.5]]] } };
+      const p = plan({ zone, calques: [], feuille: feuille() });
+      const [, n, unite] = /^([\d,]+) (k?m)$/.exec(p.cartouche[0]!.texte)!;
+      const metres = Number(n!.replace(",", ".")) * (unite === "km" ? 1000 : 1);
+      expect(String(Number(metres.toPrecision(1)))).toBe(String(metres));
+      expect(p.barreUnites / 50 * p.barreMetres / metres).toBeCloseTo(1, 4);
+      expect(p.barreUnites).toBeGreaterThanOrEqual(27.9);
+      expect(p.barreUnites).toBeLessThanOrEqual(70.1);
+      expect(svgDiagramme(p)).toContain(`h${p.barreUnites}v-5`);
+    }
+    expect(plan().barreUnites).toBe(50);
+  });
+
+  it("échelle du papier : le rapport écrit est celui de la page, à deux chiffres près", () => {
+    const p = plan({ feuille: feuille() });
+    const ecrit = /environ 1:([\d\s]+) sur A4/.exec(p.cartouche.map((l) => l.texte).join(" "))!;
+    expect(texte(pdfDiagramme(p))).toContain(`environ 1:${ecrit[1]!} sur A4`);
+    const vrai = p.barreMetres / 50 / (p.feuille!.largeurMm / p.feuille!.largeur) * 1000;
+    expect(Number(ecrit[1]!.replace(/\s/g, "")) / vrai).toBeCloseTo(1, 1);
+  });
+
+  it("légende dessous : aucun crédit n'est partagé entre deux colonnes, l'étiquette reste avec sa source", () => {
+    const credit = "Exemple / Terrain synthétique de démonstration / terrain-t / Fadi, données d'essai / Licence d'essai réservée aux tests";
+    for (const n of [0, 1, 2, 3, 4, 5, 6]) {
+      const calque = { ...parcelles, legende: Array.from({ length: n }, (_, i) => ({ libelle: `Classe ${i}`, couleur: "#1b9e77" })) };
+      const p = plan({ calques: [calque], feuille: feuille({ gabarit: "topographie", orientation: "portrait", legende: "dessous", relief: { ...relief, credits: [credit] } }) });
+      const debut = p.cartouche.findIndex((l) => l.texte.startsWith("Exemple /"));
+      const lignes = [p.cartouche[debut]!];
+      while (lignes.map((l) => l.texte).join(" ") !== credit) lignes.push(p.cartouche[debut + lignes.length]!);
+      expect(lignes.length).toBeGreaterThan(1);
+      expect(new Set(lignes.map((l) => l.x)).size).toBe(1);
+    }
+  });
+
+  it("repères : flèche sur le plan et dans la légende ; un calque seul n'emporte que les siens", () => {
+    const p = plan({ feuille: feuille({ reperes }), calqueSeul: "eau" });
+    expect(p.groupes.at(-1)).toMatchObject({ id: "reperes", elements: [{ genre: "surface", remplissage: "#1b9e77" }] });
+    const ecrit = p.cartouche.map((l) => l.texte).join(" ");
+    expect(ecrit).toContain("Arbre");
+    expect(ecrit).not.toContain("Borne témoin");
+    expect(composerPlanDiagramme(demande({ feuille: feuille({ reperes: [{ ...reperes[0]!, couleur: "rouge" }] }) }))).toEqual({ ok: false, motif: "entree" });
+  });
+
+  it("cent repères : la feuille s'exporte toujours, les flèches restent et les repères non listés sont comptés", () => {
+    for (const orientation of ["portrait", "paysage"] as const) for (const legende of ["droite", "dessous"] as const) for (const texte of ["Repère", "Repère au texte long ".repeat(11).trim()]) {
+      const cent = Array.from({ length: 100 }, (_, i) => ({ ...reperes[0]!, texte: `${texte} ${i + 1}` }));
+      const p = plan({ feuille: feuille({ gabarit: "topographie", orientation, legende, relief, reperes: cent }) });
+      expect(p.groupes.at(-1)!.elements).toHaveLength(100);
+      const { reperesListes: listes } = (p.metadonnees as { feuille: { reperesListes: number } }).feuille;
+      expect(listes).toBeGreaterThan(0);
+      expect(listes).toBeLessThan(100);
+      expect(p.cartouche.filter((l) => l.fleche !== undefined)).toHaveLength(listes);
+      const { y, hauteur } = p.feuille!;
+      expect(Math.max(...p.cartouche.map((l) => l.y))).toBeLessThan(y + hauteur);
+      for (const fichier of [svgDiagramme(p), new TextDecoder("latin1").decode(pdfDiagramme(p))]) expect(fichier).toContain(`${100 - listes} rep`);
+      expect(dxfDiagramme(p)).toContain(`${100 - listes} rep`);
+    }
+  });
+
+  it("une légende de couches qui remplit la page n'est pas refusée à cause d'un repère", () => {
+    let n = 1;
+    const de = (classes: number, r: readonly RepereExport[]) => composerPlanDiagramme(demande({
+      calques: [{ ...parcelles, legende: Array.from({ length: classes }, (_, i) => ({ libelle: `Classe ${i}`, couleur: "#1b9e77" })) }], feuille: feuille({ reperes: r }) }));
+    while (de(n + 1, []).ok) n++;
+    expect(de(n + 1, reperes)).toEqual({ ok: false, motif: "legende" });
+    const plein = de(n, [reperes[0]!]);
+    if (!plein.ok) throw new Error(plein.motif);
+    expect(plein.plan.cartouche.map((l) => l.texte)).toContain("1 repère non listé");
+  });
+
+  it("un repère hors du cadre n'est ni dessiné ni listé : son nombre est écrit", () => {
+    const loin = { ...reperes[0]!, texte: "Loin", position: [6.7, 46.9] as const };
+    const p = plan({ feuille: feuille({ reperes: [reperes[0]!, loin] }) });
+    expect(p.groupes.at(-1)!.elements).toHaveLength(1);
+    const textes = p.cartouche.map((l) => l.texte);
+    expect(textes).toContain("1 repère hors du plan");
+    expect(textes.join(" ")).not.toContain("Loin");
+  });
+
+  it("DXF : la barre d'échelle est dessinée avec sa longueur", () => {
+    const p = plan({ feuille: feuille({ reperes: [] }) });
+    const m = p.barreMetres / 50;
+    expect(dxfDiagramme(p)).toContain(`\n0\nPOLYLINE\n8\nLEGENDE\n62\n7\n66\n1\n70\n0\n0\nVERTEX\n8\nLEGENDE\n10\n${Math.round(10 * m * 1000) / 1000}\n`);
+  });
+
+  it("DXF : chaque courbe de niveau est à son altitude, le reste au niveau zéro", () => {
+    const lignes = dxfDiagramme(plan({ feuille: feuille({ gabarit: "topographie", relief }) })).split("\n");
+    const z = new Map<string, Set<string>>();
+    let calque = "", genre = "";
+    for (let i = 0; i + 1 < lignes.length; i += 2) {
+      const code = lignes[i], v = lignes[i + 1]!;
+      if (code === "0") genre = v;
+      if (code === "8") calque = v;
+      if (code === "30" && genre === "VERTEX") z.set(calque, (z.get(calque) ?? new Set()).add(v));
+    }
+    expect([...z.get("TERRAIN_COURBES")!]).toEqual(["505", "510"]);
+    expect([...z.get("TERRAIN_MAITRESSES")!]).toEqual(["500"]);
+    expect([...z.get("ZONE_CONTOUR")!]).toEqual(["0"]);
+  });
+
+  it("une seule langue par feuille, les textes de la source inchangés", () => {
+    const de = (langue: "fr" | "en") => plan({ feuille: feuille({ gabarit: "topographie", relief, langue, reperes }) });
+    const mots = (langue: "fr" | "en") => de(langue).cartouche.map((l) => l.texte).join(" ");
+    expect(mots("fr")).not.toMatch(/Basemap|not included|North/);
+    expect(mots("en")).not.toMatch(/Fond non|non inclus|Nord|Courbes|Sommets|Contour de|Pas du|Révision/);
+    for (const t of ["Basemap not included", "Elevation tint not included", "Terrain resolution 0.25 m / Contour interval 5 m", "Borne témoin (Measured / 12.5 m)", "Arbre (No evidence / Not assessed)", "Lengths and elevations in metres", "Elevation reference: Référence fictive", "Licence d'essai"]) expect(mots("en")).toContain(t);
+    expect(svgDiagramme(de("en"))).toContain("Diagram oriented to the north");
+  });
+
+  it("nord : tout méridien est vertical ; échelle : juste au centre, l'écart suit la latitude, d'où « approximative »", () => {
+    for (const [sud, nord] of [[46.5, 46.51], [33, 34], [-34, -33.9]] as const) {
+      const g = { type: "Polygon", coordinates: [[[6.6, sud], [6.62, sud], [6.62, nord], [6.6, nord], [6.6, sud]]] } as const;
+      const q = projectionDiagramme(g)!;
+      expect(q.projeter(6.61, sud)[0]).toBeCloseTo(q.projeter(6.61, nord)[0], 9);
+      expect(q.projeter(6.61, nord)[1]).toBeLessThan(q.projeter(6.61, sud)[1]);
+      const metres = (lat: number) => 50 / (q.projeter(6.61, lat)[0] - q.projeter(6.6, lat)[0]) * 0.01 * Math.PI / 180 * 6_371_008.8 * Math.cos(lat * Math.PI / 180);
+      expect(metres((sud + nord) / 2) / q.barreMetres).toBeCloseTo(1, 3);
+      expect(Math.abs(metres(nord) / q.barreMetres - 1)).toBeLessThan(0.006);
+    }
   });
 });

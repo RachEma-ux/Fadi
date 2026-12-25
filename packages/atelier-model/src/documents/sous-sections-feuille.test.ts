@@ -4,7 +4,7 @@
  * et son empreinte, telles qu'avant LOD-4c (empreintes SHA-256 relevées sur main 2ebbed33, relevées à nouveau après le
  * recalage des dalles P.118 sur l'emprise de 671,908 m², DALLES-P118, puis après la reprise des façades du projet
  * retenu « Peau flottante » révision 1, Façade P.118 : murs de façade plus courts, baies du retenu, hôte de deux portes, une
- * fenêtre de plus). Il en va de même quand
+ * fenêtre de plus, enfin après X-054 : 27 escaliers au lieu de 32, les 5 références de plan n'étant plus comptées et dites à côté du titre). Il en va de même quand
  * aucune ligne de sous-section ne tient (omission complète, y compris au-dessus du cartouche).
  */
 import { accord } from "../accord.js";
@@ -156,7 +156,12 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
     const { e, params, f, haut } = cas(107);
     expect(haut).toBe(58);
     expect(f.primitives.filter((p) => p.type === "texte" && p.texte === "Trous de dalle")).toEqual([]);
+    // Bord droit et bas inchangés par la ligne des escaliers : elle s'écrit à côté du titre, dans la largeur du tableau.
     expect(f.tableaux[0]!.cadre).toEqual({ x0: 552, y0: 61, x1: 826.156, y1: 107 });
+    const phrase = f.primitives.find((p) => p.type === "texte" && p.texte === "5 escaliers en plan seul, non comptés");
+    if (phrase?.type !== "texte") throw new Error("phrase absente de la feuille");
+    expect(phrase.position.y).toBe(103);
+    expect(phrase.position.x + phrase.texte.length * 2.2 * 0.62).toBeLessThan(826);
     expect({ svg: sha(svgFeuille(f)), pdf: sha(pdfFeuille(f)), empreinte: f.empreinte }).toEqual(TEMOIN_CARTOUCHE);
     expect(f.empreinte).toBe(empreinteFeuille(e, params, projet));
     expect(f.avertissements).toContain(`« Synthèse des quantités par niveau », sous-section « Trous de dalle » : ${accord(n, "ligne ne tient", "lignes ne tiennent")} pas sur la feuille (tableau complet au catalogue).`);
@@ -192,24 +197,24 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
 });
 
 const TEMOIN_OMISE = {
-  svg: "517948549e65b9ad1dfdcc8c47e3ec0b476f1fe5021a6b644a8dad873501643f",
-  pdf: "b4819d00d8a173e146969ff1b53c2c5452940e8e958a3a73581ce0a6622443ae",
-  empreinte: "34c7dff26d52b499",
-  tableau: "95c6645e10254c33",
+  svg: "915019e33238d24404b1f4456a09bde4bc2ae601f1bf9fafc8633ed9f8b2540d",
+  pdf: "22a799fb3e12933b5468d60978c7844b8afa5d14d90ca21b0da82c636f3a5770",
+  empreinte: "5ad9697d48ba18fe",
+  tableau: "044f444efba4fea1",
 };
 const TEMOIN_CARTOUCHE = {
-  svg: "033c9abd2b4587848d61b79677ba81e2b34785ab00cfa5138b705d4f97a177de",
-  pdf: "11535bf1fbaa18058d7b0ff990a4b0ff83258e01f5a8c506f9c104eecb011386",
-  empreinte: "4fdbaa18d50b8b38",
+  svg: "ec6b28bdc8ae1ace438c2789b593bdaf0c186cbae7641926e31a04e72864a8d0",
+  pdf: "61374693438b9c0007a21119c83161884ca1b0e87ce9056464123bc779a1b046",
+  empreinte: "d1c509b73958d853",
 };
 const TEMOIN_SANS_TROUS = {
-  svg: "d7b89331ad99e14b148ce044e26736b841b5bbf3b181e13aec9421964bf36ed3",
-  pdf: "4a234f9ba583aea8e1200ceacdc0ee735737ac7fb78437ad500c5385ffbdf097",
-  empreinte: "27ff420f61d6fb4b",
+  svg: "5d8ddb7afbb629d7e04fd5302c8642b23073a2ce4fa3db4c83a4678eb9d69ea4",
+  pdf: "52adaceff6a97638db2a38bc4c278e34976f79d9f26912673f4a777ef5ba0ce9",
+  empreinte: "f40553d3ba618855",
 };
 const TEMOIN_PORTES = {
   svg: "a01a9415b0921f5881dd5e788c6fe8930cbb2dc9d5d193f20eec87433798ed41",
   pdf: "b5a15bbb28e898627fccca50c026bb12ea4ba443c05d469458b80990ec91cc3b",
   empreinte: "3005018e91469d67",
 };
-const TEMOIN_RAPPORT = "a3af18bbf457493501af583fa1222c1d636ea362468c21dd0d660397f2dcbd5b";
+const TEMOIN_RAPPORT = "7980e61bc8715138e22ba7f547dab13602f9cb6bf41951bbfd70660bf53480de";
