@@ -6,7 +6,7 @@
  *   - il est l'auteur d'au moins une révision du **périmètre** du dossier ;
  *   - ou il a soumis le dossier (auteur du dernier évènement `soumettre` du journal de la publication).
  *
- * Périmètre : pour chaque source du manifeste (variante principale et variantes coordonnées), les révisions remontées
+ * Périmètre : pour chaque source du manifeste (variante principale, variantes coordonnées, pièces et métré d'un dossier), les révisions remontées
  * par `parent_revision_id` depuis la révision figée, jusqu'à une révision déjà approuvée (exclue) ou jusqu'à la racine.
  * Les révisions techniques d'initialisation (`study-initialization`, `variant-initialization`) sont parcourues mais pas
  * comptées : le code les crée avec un document vide (`newStudioDocument`, `studio-commands.ts`) — leur auteur n'a rien

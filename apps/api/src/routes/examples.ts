@@ -153,7 +153,7 @@ examplesRouter.post("/:exampleId/import", async (req, res) => {
     }
 
     // « Documents de base intégrés » (SEED888_FILES) : les deux fichiers de l'exemple deviennent des sources
-    // des étapes 01 (118_officiel.kmz) et 02 (ZONE-I-5.pdf), octets conservés.
+    // des étapes 01 (118_exemple.kmz) et 02 (ZONE-I-5.pdf), octets conservés.
     const base = exampleBaseDocuments(exampleId);
     if (base) {
       const addedAt = new Date();

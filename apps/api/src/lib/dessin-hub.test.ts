@@ -20,12 +20,13 @@ class FaussePrise implements PriseDessin {
 function monde() {
   let t = 1_000_000;
   const droits = new Map<string, DroitDessin | null>([["hote", "dessine"], ["alice", "dessine"], ["bob", "lecture"], ["tiers", null]]);
+  const traces: string[] = [];
   const d: DependancesDessin = {
     maintenant: () => t,
     verifierCompte: async (jeton) => ({ userId: jeton.split(":")[0]! }),
     droit: async (sessionId, userId) => (sessionId === "sd_1" ? droits.get(userId) ?? null : null),
     participants: async () => [...droits.entries()].filter(([, v]) => v).map(([userId, droit]) => ({ userId, nom: `Nom ${userId}`, droit: droit!, hote: userId === "hote" })),
-    journal: () => {},
+    journal: (niveau, message) => { traces.push(`${niveau} ${message}`); },
   };
   const hub = new HubDessin(d);
   let n = 0;
@@ -35,7 +36,7 @@ function monde() {
     const envoyer = (m: Record<string, unknown>) => hub.recevoir(c, JSON.stringify({ v: 1, ...m }));
     return { prise, c, envoyer };
   };
-  return { hub, droits, connecter, avancer: (ms: number) => { t += ms; } };
+  return { hub, d, traces, droits, connecter, avancer: (ms: number) => { t += ms; } };
 }
 
 describe("dessiner à plusieurs — canal", () => {
@@ -123,6 +124,16 @@ describe("dessiner à plusieurs — canal", () => {
     expect(h.prise.de("curseur").length).toBe(BORNES_TEMPS_REEL.messagesEphemeresParSeconde - 1);
     expect(lireMessageDessin(JSON.stringify({ v: 1, type: "curseur", point: { x: 0, y: 0, z: 0 }, de: "hote" })).ok).toBe(false);
     expect(lireMessageDessin(JSON.stringify({ v: 1, type: "trace", genre: "trait", points: Array.from({ length: 201 }, () => ({ x: 0, y: 0, z: 0 })) })).ok).toBe(false);
+  });
+
+  it("sortie pendant une lecture en échec : une trace, rien de levé", async () => {
+    const m = monde();
+    const h = m.connecter("hote"), a = m.connecter("alice");
+    for (const p of [h, a]) await p.envoyer({ type: "rejoindre", sessionId: "sd_1" });
+    m.d.participants = async () => { throw new Error("base indisponible"); };
+    await expect(m.hub.fermee(a.c)).resolves.toBeUndefined();
+    expect(m.traces).toEqual(["warn dessin : sortie incomplète"]);
+    expect(m.hub.connectes("sd_1")).toEqual(["hote"]);
   });
 });
 

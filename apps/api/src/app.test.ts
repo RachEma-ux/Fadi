@@ -480,12 +480,12 @@ describe("examples", () => {
     const listed = await client.get("/projects");
     expect(listed.body.map((p: { id: string }) => p.id)).toContain(imported.body.id);
 
-    // « Documents de base intégrés » (SEED888_FILES) : 118_officiel.kmz en source de l'étape 01, ZONE-I-5.pdf de l'étape 02,
-    // octets conservés (tailles du prototype), téléchargeables en pièce jointe, listés sur le projet.
+    // « Documents de base intégrés » (SEED888_FILES) : 118_exemple.kmz en source de l'étape 01, ZONE-I-5.pdf de l'étape 02,
+    // octets conservés, téléchargeables en pièce jointe, listés sur le projet.
     const detail = (await client.get(`/projects/${imported.body.id}`)).body;
     expect(detail.baseDocuments.caption).toBe("Scénario étudié : P.118 — pôle tertiaire, services aux entreprises & formation.");
     expect(detail.baseDocuments.files.map((f: { name: string; stepNumber: number; size: number }) => [f.name, f.stepNumber, f.size])).toEqual([
-      ["118_officiel.kmz", 1, 881142],
+      ["118_exemple.kmz", 1, 1566],
       ["ZONE-I-5.pdf", 2, 2271817],
     ]);
     const kmz = detail.baseDocuments.files[0];
@@ -495,8 +495,8 @@ describe("examples", () => {
       res.on("end", () => cb(null, Buffer.concat(chunks)));
     });
     expect(download.status).toBe(200);
-    expect(download.headers["content-disposition"]).toMatch(/^attachment; filename="118_officiel.kmz"/);
-    expect((download.body as Buffer).length).toBe(881142);
+    expect(download.headers["content-disposition"]).toMatch(/^attachment; filename="118_exemple.kmz"/);
+    expect((download.body as Buffer).length).toBe(1566);
     expect((download.body as Buffer).subarray(0, 2).toString("latin1")).toBe("PK");
     expect((await client.get(`/projects/${imported.body.id}/steps/2/files`)).body.map((f: { name: string }) => f.name)).toEqual(["ZONE-I-5.pdf"]);
 
@@ -873,9 +873,9 @@ describe("Sources de l'étape — pièces jointes par étape", () => {
     expect((await client.get(`${base}/${id}`)).status).toBe(404);
 
     // Vue d'ensemble du module Projets et sources : toutes les pièces, par étape.
-    await client.post(`/projects/${pid}/steps/1/files`).set("Content-Type", "application/octet-stream").set("X-File-Name", "118_officiel.kmz").set("X-File-Type", "application/vnd.google-earth.kmz").send(Buffer.from("PK"));
+    await client.post(`/projects/${pid}/steps/1/files`).set("Content-Type", "application/octet-stream").set("X-File-Name", "118_exemple.kmz").set("X-File-Type", "application/vnd.google-earth.kmz").send(Buffer.from("PK"));
     const all = await client.get(`/projects/${pid}/files`);
-    expect(all.body.map((f: { stepNumber: number; name: string }) => `${f.stepNumber}:${f.name}`)).toEqual(["1:118_officiel.kmz", "3:notes.json", "3:piege.html"]);
+    expect(all.body.map((f: { stepNumber: number; name: string }) => `${f.stepNumber}:${f.name}`)).toEqual(["1:118_exemple.kmz", "3:notes.json", "3:piege.html"]);
     expect((await other.get(`/projects/${pid}/files`)).status).toBe(404);
   });
 });
@@ -1184,7 +1184,7 @@ describe("Archive de projet — « Sauvegarder projet JSON » / « Importer proj
     expect(archive.natif).toBeNull();
     // Les pièces : les deux documents de base de l'exemple (étapes 01 / 02, octets conservés) et la pièce ajoutée.
     expect(archive.stageAttachments.map((a: { stepNumber: number; name: string; size: number }) => [a.stepNumber, a.name, a.size])).toEqual([
-      [1, "118_officiel.kmz", 881142],
+      [1, "118_exemple.kmz", 1566],
       [2, "ZONE-I-5.pdf", 2271817],
       [3, "ZONE-I-5 règlement.pdf", 21],
     ]);
@@ -3670,6 +3670,40 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         const autre = `${fichier.replace("0,5;0,25;Licence d'essai;Auteur d'essai", "1;1;Licence d'essai;Auteur d'essai")}\nbois-unie;Bois uni;Bois;#a77a4a;1;Fiche d'essai 2026;;;;;`;
         expect((await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "t2.csv", contenu: b64(autre), images })).body.versions).toEqual([{ id: "bois-texture", version: 1, motif: "version-existante" }]);
         expect((await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "t3.csv", contenu: b64(fichier), images: [{ nom: "a.png", contenu: "%%" }] })).status).toBe(400);
+      });
+
+      it("(FAB-176) rugosité et relief : images archivées et servies, sens du relief exigé, version rangée intacte", async () => {
+        const boss = await admin();
+        // En-têtes PNG d'essai, de tailles différentes (aucune image réelle).
+        const png = (l: number) => {
+          const o = Buffer.alloc(33);
+          Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]).copy(o);
+          o.writeUInt32BE(l, 16);
+          o.writeUInt32BE(2, 20);
+          return o;
+        };
+        const noms = ["couleur.png", "rugosite.png", "relief.png", "creux.png"], octets = noms.map((_, i) => png(i + 1)), empreintes = octets.map((o) => createHash("sha256").update(o).digest("hex"));
+        const images = noms.map((nom, i) => ({ nom, contenu: octets[i]!.toString("base64") }));
+        const T = "identifiant;nom;categorie;couleur;version;source;image;largeur_m;hauteur_m;licence;rugosite;image_rugosite;image_relief;sens_relief;image_creux;lue_le";
+        const fichier = [
+          T,
+          "surface-essai;Surface d'essai;Essai;#a77a4a;1;https://exemple.test/s;couleur.png;0,5;0,25;Licence d'essai;0,4;rugosite.png;relief.png;directx;creux.png;2026-12-25",
+          "surface-sans-sens;Sans sens;Essai;#a77a4a;1;Fiche d'essai;couleur.png;0,5;0,25;Licence d'essai;;;relief.png;;;",
+        ].join("\n");
+        const r = await boss.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "surfaces.csv", contenu: b64(fichier), images });
+        expect(r.status).toBe(201);
+        expect(r.body.refus).toEqual([{ ligne: 3, motif: "sens-relief" }]);
+        const plain = await account("bibm-surfaces");
+        const lu = (await plain.a.get("/sandbox/bibliotheque/matieres")).body.matieres[0];
+        const image = (i: number) => ({ empreinte: empreintes[i], largeurPx: i + 1, hauteurPx: 2, type: "image/png" });
+        expect([lu.surface, lu.lueLe]).toEqual([{ rugosite: 0.4, imageRugosite: image(1), imageRelief: image(2), sensRelief: "directx", imageCreux: image(3) }, "2026-12-25"]);
+        for (const e of empreintes) expect((await plain.a.get(`/sandbox/bibliotheque/textures/${e}`)).status).toBe(200);
+        // Même version avec une autre rugosité : refusée. Même contenu : déjà rangé.
+        const unie = "\nsurface-unie;Unie;Essai;#a77a4a;1;Fiche d'essai;;;;;;;;;;";
+        const autre = await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "s2.csv", contenu: b64(fichier.replace(";0,4;", ";0,5;") + unie), images });
+        expect(autre.body.versions).toEqual([{ id: "surface-essai", version: 1, motif: "version-existante" }]);
+        const meme = await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "s3.csv", contenu: b64(fichier + unie), images });
+        expect(meme.body.versions).toEqual([]);
       });
     });
     describe("nuanciers de la Planche : import d'un fichier sourcé, lecture (F12, lot 3, validation 98)", () => {

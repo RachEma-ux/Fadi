@@ -92,23 +92,32 @@ export function activerJournalAccesStudio(puits: PuitsJournalAcces | null = ecri
   puitsActif = puits;
 }
 
+/** Route inscrite quand l'adresse demandée n'existe pas dans le Studio. */
+export const ROUTE_INCONNUE = "/route-inconnue";
+
 /** Intergiciel du routeur Studio : à la fin de la réponse, journalise un événement sensible (minimisé). */
 export function journalAccesStudio(puits?: PuitsJournalAcces, log: (ligne: string) => void = (l) => console.error(l)) {
   return (req: Request, res: Response, next: NextFunction): void => {
+    // Lu à l'entrée : `req.params` n'est pas garanti à la fin de la réponse.
+    const projectId = (req.params as Record<string, string | undefined>)["projectId"];
     res.on("finish", () => {
       const cible = puits ?? puitsActif;
       if (!cible) return;
-      const params = req.params as Record<string, string | undefined>;
-      const projectId = params["projectId"] ?? /^\/projects\/([^/?#]+)\/studio/.exec(req.originalUrl)?.[1];
-      if (!projectId) return;
-      const route = routeGenerique(req.originalUrl, params);
-      const kind = genreEvenementAcces(req.method, route, res.statusCode);
-      if (!kind) return;
-      const motif = kind === "export" ? "export" : ({ 401: "session", 403: "droit", 404: "non-divulgue", 423: "verrou" } as Record<number, string>)[res.statusCode] ?? null;
-      const evenement: EvenementAccesStudio = { actorId: req.user?.id ?? null, projectId: decodeURIComponent(projectId), method: req.method, route, status: res.statusCode, kind, motif };
+      const signaler = (err: unknown) => log(JSON.stringify({ level: "error", message: "studio_access_journal", detail: err instanceof Error ? err.message : String(err) }));
+      // Le journal est accessoire : une erreur s'inscrit ici, elle ne va pas plus loin.
       try {
-        suivreEcritureDifferee(cible(evenement).catch((err: unknown) => log(JSON.stringify({ level: "error", message: "studio_access_journal", detail: (err as Error).message }))));
-      } catch (err) { log(JSON.stringify({ level: "error", message: "studio_access_journal", detail: (err as Error).message })); }
+        const params = req.params as Record<string, string | undefined> | undefined;
+        const brut = projectId ?? params?.["projectId"] ?? /^\/projects\/([^/?#]+)\/studio/.exec(req.originalUrl)?.[1];
+        if (!brut) return;
+        // Adresse inconnue : son texte est libre, il n'est pas recopié.
+        const inconnue = !params || (res.statusCode === 404 && !req.route);
+        const route = inconnue ? ROUTE_INCONNUE : routeGenerique(req.originalUrl, params);
+        const kind = genreEvenementAcces(req.method, route, res.statusCode);
+        if (!kind) return;
+        const motif = kind === "export" ? "export" : ({ 401: "session", 403: "droit", 404: "non-divulgue", 423: "verrou" } as Record<number, string>)[res.statusCode] ?? null;
+        const evenement: EvenementAccesStudio = { actorId: req.user?.id ?? null, projectId: decodeURIComponent(brut), method: req.method, route, status: res.statusCode, kind, motif };
+        suivreEcritureDifferee(cible(evenement).catch(signaler));
+      } catch (err) { signaler(err); }
     });
     next();
   };

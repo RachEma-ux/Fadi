@@ -165,6 +165,8 @@ export function enBase64(o: Uint8Array): string {
   }
   return morceaux.join("");
 }
+/** Octets d'une image PNG ou JPEG sans ses métadonnées ; `null` si elle ne se lit pas de bout en bout. */
+export const octetsImageSansMetadonnees = (type: string, o: Uint8Array): Uint8Array | null => (type === "image/jpeg" ? jpegSansMetadonnees(o) : type === "image/png" ? pngSansMetadonnees(o) : null);
 /** Image d'un dessin (`data:image/…;base64,`) sans ses métadonnées. */
 export function imageSansMetadonnees(image: string): string | null {
   const virgule = image.indexOf(",");
@@ -344,7 +346,7 @@ export function texteDuSite(m: Modele, connus: LieuConnu = []): (t: string) => b
 const loin = (...n: number[]) => n.some((v) => !Number.isFinite(v) || Math.abs(v) > ELOIGNEMENT_MAX);
 const contexteLoin = (c: Contexte) =>
   Object.values(c.sommets).some((s) => loin(s.position.x, s.position.y, s.position.z)) ||
-  Object.values(c.faces).some((f) => f.calage && loin(f.calage.origine.x, f.calage.origine.y, f.calage.origine.z)) ||
+  Object.values(c.faces).some((f) => f.calage?.origine && loin(f.calage.origine.x, f.calage.origine.y, f.calage.origine.z)) ||
   Object.values(c.occurrences).some((o) => loin(o.transformation[3]!, o.transformation[7]!, o.transformation[11]!));
 
 /**

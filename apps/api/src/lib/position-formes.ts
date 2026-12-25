@@ -1014,8 +1014,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /admin/addons/bibliotheque-matieres",
     ],
     champs: mots(`
-      couleur deja fichier fichiers hauteur hauteurPx largeur largeurPx licence ligne matieres nouvelles refus
-      taille texture
+      couleur decalage deja fichier fichiers hauteur hauteurPx imageCreux imageMetal imageRelief imageRugosite largeur
+      largeurPx licence ligne lueLe matieres metal nouvelles refus rugosite sensRelief taille texture
     `),
   },
   "admin/bibliotheque.ts": {

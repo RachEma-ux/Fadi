@@ -29,6 +29,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { retirerProjetsDuPassage } from "./lib-menage.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const NIVEAUX = ["Sous-sol technique", "RDC", "Mezzanine", "R+1 · Formation", "R+2 · Bureaux", "R+3 · Direction"];
@@ -50,6 +51,8 @@ function check(nom, ok, detail = "") {
   if (!ok) echecs += 1;
 }
 
+const debut = Date.now();
+const email = `studio-exemple-p118-${debut}@example.com`;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -57,7 +60,7 @@ try {
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => erreurs.push(e.message));
   page.on("dialog", (d) => void d.dismiss());
-  await inscrireDansLaPage(page, `studio-exemple-p118-${Date.now()}@example.com`, "studio-exemple-ci-123", BASE);
+  await inscrireDansLaPage(page, email, "studio-exemple-ci-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   const api = async (method, path, data) => {
     const r = await page.request[method](`${BASE}${path}`, data === undefined ? { timeout: 120000 } : { data, timeout: 120000 });
@@ -255,6 +258,8 @@ try {
 
   check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 } finally {
+  // Avant la fermeture du navigateur, qui peut échouer.
+  await retirerProjetsDuPassage({ base: BASE, email, password: "studio-exemple-ci-123", debut });
   await browser.close();
 }
 if (echecs) {

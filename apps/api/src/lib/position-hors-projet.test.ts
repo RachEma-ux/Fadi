@@ -16,6 +16,8 @@ const controle = (champs: string, ...par: string[]): Controle => ({ par, champs:
 /** `EXPORT` : le droit d'export est exigé avant de lire. Une phrase : pourquoi rien du projet ne sort. */
 const ROUTES: Readonly<Record<string, string | Controle>> = {
   "POST /mcp/studio": controle("*", "pourCompte"),
+  "GET /sandbox/presentations": "publications du compte ; dit seulement si l'auteur en montre une dans un projet, sans le nommer",
+  "POST /sandbox/presentations/:jeton/audience": "publication du compte ; dit seulement si l'auteur la montre dans un projet, sans le nommer",
   "POST /examples/:exampleId/import": "crée un projet du compte, dont il devient propriétaire",
   "GET /preferences/notifications": controle("code name", "identitesDeProjets"),
   "PUT /preferences/notifications": controle("code name", "identitesDeProjets"),
@@ -39,7 +41,6 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "POST /studio05/api/decisions/:did": "rend l'état de la décision",
   "POST /sandbox/consultations": "Planche du compte ; ses projets décident seulement si sa position peut être incluse, aucun n'est nommé",
   "PUT /sandbox/planches/:id": "les projets du site ne servent qu'à la trace des Planches ; aucun n'est nommé",
-  "GET /presentation/api/:jeton": "copie d'une présentation, sans la position pour un autre compte que son auteur ; aucun projet n'est nommé",
   "GET /consultation/api/:jeton": "copie d'une Planche ; ses projets décident seulement si sa position est servie, aucun n'est nommé",
   "GET /consultation/api/:jeton/textures/:empreinte": "image d'une matière de la copie servie, sans son nom de fichier",
   "GET /consultation/api/:jeton/textures/:empreinte/original": "image d'une matière de la copie servie, sans ses métadonnées",

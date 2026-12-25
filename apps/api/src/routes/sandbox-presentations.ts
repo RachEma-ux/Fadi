@@ -4,31 +4,37 @@
  *
  * Routes du compte, montées sous `/sandbox/presentations` (compte connecté exigé, 401 sinon) :
  *
- *   GET  /                 → { presentations: [{ jeton, nom, creeLe, echeance, revoqueLe, taille }], organisations } —
+ *   GET  /                 → { presentations: [{ jeton, nom, creeLe, echeance, revoqueLe, taille, audience, audienceReprise, dansProjet }], organisations } —
  *                            publications du compte, de la plus récente à la plus ancienne (sans le contenu) : toutes
  *                            les actives, et les 200 dernières révoquées ou échues ; `organisations` = organisations
- *                            actives où le compte est membre actif (0 : le lien ne s'ouvre que pour lui) ;
- *   POST /                 { publication, echeance: "AAAA-MM-JJ" | null } → 201 { presentation } — copie figée,
- *                            relue par `controlerPublication` (jamais crue sur parole), jeton aléatoire ; forme fautive
+ *                            actives où le compte est membre actif (0 : le lien ne s'ouvre que pour lui) ; `dansProjet` =
+ *                            montrée en ce moment aux membres d'un projet (« Contenus du projet »), quelle que soit l'audience ;
+ *   POST /                 { publication, echeance: "AAAA-MM-JJ" | null, audience?: "moi" | "organisations" } → 201
+ *                            { presentation } — copie figée, relue par `controlerPublication` (jamais crue sur parole),
+ *                            jeton aléatoire ; audience absente = « moi » (lot A17, privé par défaut) ; forme fautive
  *                            → 400 invalid_input (champ nommé) ; plus de 40 Mo → 413 ; 50 actives déjà → 409 limite ;
+ *                            « organisations » sans aucune organisation active → 409 sans_organisation ;
+ *   POST /:jeton/audience  { audience } → { presentation } — change l'audience d'une publication active du compte (lot
+ *                            A17) ; autre compte, inconnue, révoquée ou échue → 404 ; même refus 409 sans_organisation ;
  *   POST /:jeton/revoquer  → { presentation } — révoque (définitif) ; publication d'un autre compte ou inconnue → 404.
  *
  * Lecture, montée sous `/presentation/api` (compte connecté exigé : 401 « connexion » sinon, sans rien dire du lien) :
  *
- *   GET  /:jeton           → { nom, creeLe, publication } pour le propriétaire ou un membre actif d'une organisation
- *                            active dont le propriétaire est aussi membre actif ; révoquée, échue (heure suisse),
+ *   GET  /:jeton           → { nom, creeLe, publication } pour le propriétaire, ou, si l'audience est « organisations »,
+ *                            pour un membre actif d'une organisation active dont le propriétaire est aussi membre
+ *                            actif ; audience « moi » : le propriétaire seul ; révoquée, échue (heure suisse),
  *                            inconnue, d'un compte qui n'est pas actif ou hors des organisations du propriétaire →
- *                            404 { error: "indisponible" }, sans dire lequel. Un autre que le propriétaire la lit sans
- *                            la position du site, comme un lien de consultation (`positionAccordee`) ; une copie dont
- *                            Fadi ne sait pas la retirer est indisponible pour lui. Jamais de lecture publique (point 57 : aucune page publique).
+ *                            404 { error: "indisponible" }, sans dire lequel. Un autre lecteur que le propriétaire reçoit la
+ *                            copie sans position (ni emplacement, ni direction du soleil) ; si elle ne peut pas être
+ *                            faite → 409 non_montrable (refusé aussi à l'ouverture de l'audience). Jamais de lecture publique (point 57 : aucune page publique).
  *
  * Réponses jamais mises en cache ; aucune écriture n'est possible par le lien.
  */
 import { randomBytes } from "node:crypto";
 import express, { Router, type Response } from "express";
-import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, controlerPublication, echeanceValide, taillePublication, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
+import { AUDIENCE_PAR_DEFAUT, FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, audienceValide, controlerPublication, type AudiencePublication, echeanceValide, taillePublication, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
-import { positionAccordee } from "../lib/position-accordee.js";
+import { presentationsMontrees } from "../lib/projet-contenus/depot.js";
 import { lireIsole } from "../lib/projet-contenus/lecture-isolee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
@@ -50,15 +56,24 @@ interface LignePresentation {
   echeance: string | null;
   revoque_le: Date | null;
   taille: number;
+  audience: AudiencePublication;
+  audience_reprise: boolean;
 }
-const presentation = (l: LignePresentation) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null, taille: l.taille });
-const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, revoque_le, taille";
+const presentation = (l: LignePresentation, montrees: ReadonlySet<string> = new Set()) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null, taille: l.taille, audience: l.audience, audienceReprise: l.audience_reprise, dansProjet: montrees.has(l.jeton) });
+const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, revoque_le, taille, audience, audience_choisie_le IS NULL AS audience_reprise";
 
 /** Organisations actives où le compte est membre actif. */
 const MEMBRE_ACTIF = `SELECT m.organization_id FROM organization_memberships m
   JOIN people p ON p.id = m.person_id
   JOIN organizations o ON o.id = m.organization_id
   WHERE p.user_id = $1 AND m.status = 'active' AND o.status = 'active'`;
+
+/** Nombre d'organisations actives où le compte est membre actif. */
+async function organisationsDe(id: string): Promise<number> {
+  const o = await pool.query<{ n: number }>(`SELECT count(DISTINCT organization_id)::int AS n FROM (${MEMBRE_ACTIF}) x`, [id]);
+  return o.rows[0]?.n ?? 0;
+}
+const SANS_ORGANISATION = { error: "sans_organisation", message: "Aucune organisation active : le lien ne peut s'ouvrir qu'à vous." };
 
 export const sandboxPresentationsRouter = Router();
 sandboxPresentationsRouter.use(requireAuth);
@@ -75,8 +90,8 @@ sandboxPresentationsRouter.get("/", async (req, res) => {
      ) l ORDER BY cree_le DESC`,
     [id],
   );
-  const o = await pool.query<{ n: number }>(`SELECT count(DISTINCT organization_id)::int AS n FROM (${MEMBRE_ACTIF}) x`, [id]);
-  res.json({ presentations: r.rows.map(presentation), organisations: o.rows[0]?.n ?? 0 });
+  const montrees = await presentationsMontrees(id);
+  res.json({ presentations: r.rows.map((l) => presentation(l, montrees)), organisations: await organisationsDe(id) });
 });
 
 sandboxPresentationsRouter.post("/", async (req, res) => {
@@ -84,19 +99,49 @@ sandboxPresentationsRouter.post("/", async (req, res) => {
   const invalide = (champ: string, message: string) => void res.status(400).json({ error: "invalid_input", message, champs: [champ] });
   const echeance = b["echeance"] ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !echeanceValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
+  const audience = b["audience"] ?? AUDIENCE_PAR_DEFAUT;
+  if (!audienceValide(audience)) return invalide("audience", "Audience : « moi » ou « organisations ».");
   const motif = controlerPublication(b["publication"]);
   if (motif === "taille") return void res.status(413).json({ error: "trop_grand", message: `Publication de plus de ${LIMITE_PUBLICATION / (1024 * 1024)} Mo.` });
   if (motif) return invalide(`publication.${motif}`, "Publication illisible.");
   const p = b["publication"] as PublicationPresentation;
   const actives = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_presentations WHERE proprietaire_id = $1 AND ${ACTIVE}`, [req.user!.id]);
   if ((actives.rows[0]?.n ?? 0) >= PUBLICATIONS_ACTIVES_MAX) return void res.status(409).json({ error: "limite", message: `${PUBLICATIONS_ACTIVES_MAX} publications actives au plus : révoquez-en une.` });
+  if (audience === "organisations") {
+    if ((await organisationsDe(req.user!.id)) === 0) return void res.status(409).json(SANS_ORGANISATION);
+    if (!(await montrable(req.user!.id, res, async () => ({ nom: p.nom.trim(), scenes: { complete: Buffer.from(p.scenes.complete, "base64"), allegee: Buffer.from(p.scenes.allegee, "base64") }, ambiance: p.ambiance, sons: p.sons })))) return;
+  }
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LignePresentation>(
-    `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille, echeance)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLONNES}`,
-    [jeton, req.user!.id, p.nom.trim(), Buffer.from(p.scenes.complete, "base64"), Buffer.from(p.scenes.allegee, "base64"), JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }), taillePublication(p), echeance],
+    `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille, echeance, audience, audience_choisie_le)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now()) RETURNING ${COLONNES}`,
+    [jeton, req.user!.id, p.nom.trim(), Buffer.from(p.scenes.complete, "base64"), Buffer.from(p.scenes.allegee, "base64"), JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }), taillePublication(p), echeance, audience],
   );
   res.status(201).json({ presentation: presentation(r.rows[0]!) });
+});
+
+sandboxPresentationsRouter.post("/:jeton/audience", async (req, res) => {
+  const audience = (req.body as Record<string, unknown> | undefined)?.["audience"];
+  if (!audienceValide(audience)) return void res.status(400).json({ error: "invalid_input", message: "Audience : « moi » ou « organisations ».", champs: ["audience"] });
+  const jeton = String(req.params["jeton"]);
+  // L'organisation est contrôlée d'abord ; la mise à jour est un seul UPDATE … RETURNING, refusé par sa condition
+  // quand l'audience « organisations » n'a aucune organisation derrière elle.
+  const permise = audience !== "organisations" || (await organisationsDe(req.user!.id)) > 0;
+  // Ouvrir : la copie des membres est essayée d'abord, pour ne pas promettre un lien qu'ils ne pourraient pas lire.
+  if (audience === "organisations" && permise && !(await montrable(req.user!.id, res, () => lirePublicationActive(req.user!.id, jeton)))) return;
+  const u = await pool.query<LignePresentation>(
+    `UPDATE sandbox_presentations SET audience = $3, audience_choisie_le = now()
+      WHERE jeton = $1 AND proprietaire_id = $2 AND ${ACTIVE} AND $4::boolean RETURNING ${COLONNES}`,
+    [jeton, req.user!.id, audience, permise],
+  );
+  if (!u.rows[0]) {
+    // Ordre des refus inchangé : présentation absente (404) avant l'organisation manquante (409). Cette lecture n'a
+    // lieu que sur le chemin du refus.
+    const r = permise ? null : await pool.query(`SELECT 1 FROM sandbox_presentations WHERE jeton = $1 AND proprietaire_id = $2 AND ${ACTIVE}`, [jeton, req.user!.id]);
+    if (r?.rows.length) return void res.status(409).json(SANS_ORGANISATION);
+    return void res.status(404).json({ error: "not_found", message: "Présentation introuvable." });
+  }
+  res.json({ presentation: presentation(u.rows[0], await presentationsMontrees(req.user!.id)) });
 });
 
 sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
@@ -122,6 +167,22 @@ const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: Pu
   },
 });
 
+const publicationLue = (l: Omit<LigneCopie, "proprietaire_id">): PresentationLue => ({ nom: l.nom, scenes: { complete: l.scene_complete, allegee: l.scene_allegee }, ambiance: l.reglages.ambiance, sons: l.reglages.sons });
+
+const NON_MONTRABLE = { error: "non_montrable", message: "Cette présentation ne peut pas être montrée à d'autres comptes : son auteur doit la publier de nouveau." };
+const OCCUPE = { error: "occupe", message: "Lecture en attente : réessayez dans un instant." };
+/** Vrai si la copie sans position des membres peut être faite ; sinon le refus est envoyé. Publication disparue : à l'appelant de le dire. */
+async function montrable(compte: string, res: Response, charger: () => Promise<PresentationLue | null>): Promise<boolean> {
+  const issue = await lireIsole(compte, async () => {
+    const publication = await charger();
+    return publication && { genre: "presentation", publication };
+  }, false);
+  if (!issue || (issue.etat === "lu" && issue.reponse.ok)) return true;
+  if (issue.etat === "indisponible") res.status(503).json(OCCUPE);
+  else res.status(409).json(NON_MONTRABLE);
+  return false;
+}
+
 /**
  * Copie encore active d'un compte, telle que rangée ; `null` si elle ne l'est plus. Elle porte la position : elle n'est
  * servie aux membres d'un projet qu'après `presentationSansPosition`.
@@ -134,34 +195,49 @@ export async function lirePublicationActive(auteur: string, jeton: string): Prom
     [jeton, auteur],
   );
   const l = r.rows[0];
-  return l ? { creeLe: l.cree_le.toISOString(), ...presentationLue(l) } : null;
+  return l ? { ...publicationLue(l), creeLe: l.cree_le.toISOString() } : null;
 }
-const presentationLue = (l: Omit<LigneCopie, "proprietaire_id">): PresentationLue => ({ nom: l.nom, scenes: { complete: l.scene_complete, allegee: l.scene_allegee }, ambiance: l.reglages.ambiance, sons: l.reglages.sons });
 
-/** Lecture par le lien : compte connecté, puis propriétaire ou membre d'une organisation du propriétaire. */
+const COLONNES_COPIE = ", s.nom, s.cree_le, s.scene_complete, s.scene_allegee, s.reglages";
+const LECTURE_PAR_LIEN = `SELECT (s.proprietaire_id = $2) AS mienne${COLONNES_COPIE} FROM sandbox_presentations s
+      WHERE s.jeton = $1 AND ${ACTIVE}
+        AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)
+        AND (s.proprietaire_id = $2 OR (s.audience = 'organisations' AND EXISTS (
+          SELECT 1 FROM (${MEMBRE_ACTIF.replace("$1", () => "s.proprietaire_id")}) proprio
+          JOIN (${MEMBRE_ACTIF.replace("$1", () => "$2")}) lecteur ON lecteur.organization_id = proprio.organization_id)))`;
+const lireParLien = async (jeton: string, compte: string) => (await pool.query<LigneCopie & { mienne: boolean }>(LECTURE_PAR_LIEN, [jeton, compte])).rows[0] ?? null;
+
+/**
+ * Lecture par le lien : compte connecté, puis propriétaire, ou membre d'une organisation du propriétaire si l'audience
+ * l'ouvre. Le propriétaire lit sa copie telle que rangée ; un membre lit la même copie sans position que « Contenus du
+ * projet » (`presentationSansPosition`), préparée hors du fil des requêtes.
+ */
 export const presentationLectureRouter = Router();
 presentationLectureRouter.use(prive);
 presentationLectureRouter.get("/:jeton", async (req, res) => {
   if (!req.user) return void res.status(401).json({ error: "connexion", message: "Connexion requise." });
+  const compte = req.user.id;
   const jeton = String(req.params["jeton"]);
   const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Présentation indisponible." });
   if (!JETON.test(jeton)) return indisponible();
-  const r = await pool.query<LigneCopie>(
-    `SELECT s.proprietaire_id, s.nom, s.cree_le, s.scene_complete, s.scene_allegee, s.reglages FROM sandbox_presentations s
-      WHERE s.jeton = $1 AND ${ACTIVE}
-        AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)
-        AND (s.proprietaire_id = $2 OR EXISTS (
-          SELECT 1 FROM (${MEMBRE_ACTIF.replace("$1", () => "s.proprietaire_id")}) proprio
-          JOIN (${MEMBRE_ACTIF.replace("$1", () => "$2")}) lecteur ON lecteur.organization_id = proprio.organization_id))`,
-    [jeton, req.user.id],
-  );
-  const l = r.rows[0];
-  if (!l) return indisponible();
+  const acces = (await pool.query<{ mienne: boolean }>(LECTURE_PAR_LIEN.replace(COLONNES_COPIE, ""), [jeton, compte])).rows[0];
+  if (!acces) return indisponible();
   res.setHeader("X-Robots-Tag", "noindex");
-  // Rien, à la publication, ne demande encore de montrer la position : aucun droit relevé, donc jamais pour un autre compte.
-  if (l.proprietaire_id === req.user.id || await positionAccordee(l.proprietaire_id, null)) return void res.json(copieLue(l));
-  const issue = await lireIsole(req.user.id, async () => ({ genre: "presentation", publication: presentationLue(l) }), true);
-  if (issue?.etat === "indisponible") return void res.status(503).json({ error: "occupe", message: "Réessayez dans un instant." });
-  if (issue?.etat !== "lu" || !issue.reponse.ok) return indisponible();
-  res.type("json").send(`${JSON.stringify({ nom: l.nom, creeLe: l.cree_le.toISOString() }).slice(0, -1)},"publication":${issue.reponse.copie}}`);
+  if (acces.mienne) {
+    const l = await lireParLien(jeton, compte);
+    return l ? void res.json(copieLue(l)) : indisponible();
+  }
+  // Accès relu quand le tour de lecture vient : une révocation ou une restriction entre-temps ferme le lien.
+  let creeLe = "";
+  const issue = await lireIsole(compte, async () => {
+    const l = await lireParLien(jeton, compte);
+    if (!l) return null;
+    creeLe = l.cree_le.toISOString();
+    return { genre: "presentation", publication: publicationLue(l) };
+  }, true);
+  if (!issue) return indisponible();
+  if (issue.etat === "indisponible") return void res.status(503).json(OCCUPE);
+  if (issue.etat !== "lu" || !issue.reponse.ok) return void res.status(409).json(NON_MONTRABLE);
+  const publication = JSON.parse(issue.reponse.copie) as PublicationPresentation;
+  res.json({ nom: publication.nom, creeLe, publication });
 });

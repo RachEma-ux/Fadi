@@ -222,4 +222,86 @@ describe("hôte des Workers de Studio", () => {
     expect(dernier()).not.toBe(w1);
     expect(h.creations).toBe(2);
   });
+
+  describe("démarrage surveillé", () => {
+    const annoncer = (w: FauxWorker) => w.emettre("message", { pret: true });
+
+    it("Worker jamais annoncé : un secours démarre, reprend les demandes en cours, sans échec compté", async () => {
+      vi.useFakeTimers();
+      const h = hote({ demarrageMs: 100 });
+      const a = h.demander("x", "A"), b = h.demander("y", "B");
+      const w1 = dernier();
+      vi.advanceTimersByTime(99);
+      expect(FauxWorker.instances).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      const w2 = dernier();
+      expect(w2).not.toBe(w1);
+      expect([w1.termine, w2.envoyes.length]).toEqual([false, 0]);
+      annoncer(w2);
+      expect(w1.termine).toBe(true);
+      expect(w2.envoyes.map((m) => [m.nature, m.charge])).toEqual([["x", "A"], ["y", "B"]]);
+      w1.repondre("tard", 0);
+      w2.repondre("a", 0);
+      w2.repondre("b", 1);
+      await expect(Promise.all([a, b])).resolves.toEqual(["a", "b"]);
+      // Le secours est devenu le Worker de l'hôte : pas d'autre secours, demandes suivantes sur lui.
+      const c = expect(h.demander("x", 3)).rejects.toMatchObject({ code: "annulee" });
+      vi.advanceTimersByTime(500);
+      expect(FauxWorker.instances).toHaveLength(2);
+      expect([h.vivant, h.indisponible, w2.envoyes.length]).toEqual([true, false, 3]);
+      h.arreter();
+      await c;
+      expect(w2.termine).toBe(true);
+    });
+
+    it("Worker seulement lent : il garde ses demandes et le secours est arrêté", async () => {
+      vi.useFakeTimers();
+      const h = hote({ demarrageMs: 100 });
+      const a = h.demander("x", 1);
+      const w1 = dernier();
+      vi.advanceTimersByTime(100);
+      const w2 = dernier();
+      annoncer(w1);
+      expect([w1.termine, w2.termine]).toEqual([false, true]);
+      annoncer(w2);
+      w1.repondre("ok");
+      await expect(a).resolves.toBe("ok");
+      expect(w2.envoyes).toHaveLength(0);
+    });
+
+    it("annoncé à temps : aucun secours ; un calcul long ensuite n'en lance pas", () => {
+      vi.useFakeTimers();
+      const h = hote({ demarrageMs: 100 });
+      void h.demander("x", 1).catch(() => undefined);
+      annoncer(dernier());
+      vi.advanceTimersByTime(900);
+      expect(FauxWorker.instances).toHaveLength(1);
+    });
+
+    it("secours en erreur, puis délai : la demande est rejetée au délai et tout est arrêté", async () => {
+      vi.useFakeTimers();
+      const h = hote({ demarrageMs: 100 });
+      const a = h.demander("x", 1);
+      const rejet = expect(a).rejects.toMatchObject({ code: "delai" });
+      vi.advanceTimersByTime(100);
+      dernier().emettre("error");
+      expect([dernier().termine, h.vivant]).toEqual([true, true]);
+      vi.advanceTimersByTime(900);
+      await rejet;
+      expect(FauxWorker.instances.map((w) => w.termine)).toEqual([true, true]);
+    });
+
+    it("demande annulée pendant l'attente du secours : les deux Workers sont arrêtés", async () => {
+      vi.useFakeTimers();
+      const h = hote({ demarrageMs: 100 });
+      const c = new AbortController();
+      const rejet = expect(h.demander("x", 1, { signal: c.signal })).rejects.toMatchObject({ code: "annulee" });
+      vi.advanceTimersByTime(100);
+      c.abort();
+      await rejet;
+      expect(FauxWorker.instances.map((w) => w.termine)).toEqual([true, true]);
+      vi.advanceTimersByTime(1000);
+      expect(FauxWorker.instances).toHaveLength(2);
+    });
+  });
 });

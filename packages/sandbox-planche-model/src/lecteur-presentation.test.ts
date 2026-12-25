@@ -9,7 +9,7 @@ import { creerLocal } from "./locaux.js";
 import { poserMurs } from "./murs.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { accepterPlanDeVol, cameraALaProgression, planDeVolDe, proposerPlanDeVol } from "./plan-de-vol.js";
-import { chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf, versionLecteur } from "./lecteur-presentation.js";
+import { chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf, versionLecteur, eclairageLecteur, eclairageUniforme } from "./lecteur-presentation.js";
 import { preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
 
@@ -69,6 +69,9 @@ describe("lecteur de présentation", () => {
     expect(planCourantLecteur(s, t4)).toBe(4);
     expect(coupeLecteur(s, t4)).toBe(6);
     expect(coupeLecteur(s, progressionDuPlan(s, 3))).toBeNull();
+    // Une présentation déjà publiée garde sa coupe : le lecteur lit celle de la scène, il ne la recalcule pas.
+    const publiee = { ...s, plans: s.plans.map((p) => (p.nature === "niveau" ? { ...p, coupe: 5.4 } : p)) };
+    expect(coupeLecteur(publiee, t4)).toBe(5.4);
     expect(progressionDuPlan(s, 0)).toBe(0);
     expect(progressionDuPlan(s, 6)).toBe(1);
   });
@@ -101,5 +104,45 @@ describe("lecteur de présentation", () => {
 
   it("repère de la Planche → repère glTF (Y vers le haut)", () => {
     expect(versRepereGltf(v3(1, 2, 3))).toEqual([1, 3, -2]);
+  });
+});
+
+describe("recul sur écran étroit (390 px)", () => {
+  const plan = (nature: string, x: number) => ({ nature, position: { x, y: -10, z: 5 }, cible: { x, y: 0, z: 1 }, duree: 1, camera: 0, debut: 0, fin: 1 });
+  const scene = (natures: string[]) => {
+    const plans = natures.map((n, i) => plan(n, i * 10)) as never[];
+    return { nom: "", version: "complete" as const, plans, etiquettes: [], vol: { champDeVision: 50, plans: (plans as { nature: string; position: unknown; cible: unknown; duree: number }[]).map((p) => ({ nature: p.nature, position: p.position, cible: p.cible, duree: p.duree })) } } as never;
+  };
+  it("arrivée et vue d'ensemble reculent sur un écran étroit, jamais un plan intérieur ni le bureau", async () => {
+    const { reculEcranLecteur, reculerCamera, FORMAT_REFERENCE_LECTEUR } = await import("./lecteur-presentation.js");
+    const s = scene(["arrivee", "local", "ensemble"]);
+    const telephone = 390 / 844;
+    expect(reculEcranLecteur(s, 0, telephone)).toBeCloseTo(FORMAT_REFERENCE_LECTEUR / telephone);
+    expect(reculEcranLecteur(s, 0.5, telephone)).toBe(1);
+    expect(reculEcranLecteur(s, 1, telephone)).toBeCloseTo(FORMAT_REFERENCE_LECTEUR / telephone);
+    expect(reculEcranLecteur(s, 0, 1440 / 900)).toBe(1);
+    // Sans saut entre deux plans : le facteur passe continûment de l'arrivée au local.
+    const pas = [0.05, 0.1, 0.15, 0.2, 0.25].map((t) => reculEcranLecteur(s, t, telephone));
+    for (let i = 1; i < pas.length; i++) expect(pas[i]!).toBeLessThanOrEqual(pas[i - 1]!);
+    // Mouvement réduit : le recul se lit à la station du plan affiché, donc une seule valeur par plan et aucune dans un local.
+    const { planCourantLecteur, progressionDuPlan } = await import("./lecteur-presentation.js");
+    const parPlan = new Map<number, Set<number>>();
+    for (let t = 0; t <= 1.0001; t += 0.02) {
+      const i = planCourantLecteur(s, t);
+      parPlan.set(i, (parPlan.get(i) ?? new Set()).add(reculEcranLecteur(s, progressionDuPlan(s, i), telephone)));
+    }
+    expect([...parPlan.keys()]).toEqual([0, 1, 2]);
+    expect([...parPlan.values()].map((x) => x.size)).toEqual([1, 1, 1]);
+    expect([...parPlan.get(1)!]).toEqual([1]);
+    const c = reculerCamera({ position: { x: 0, y: -10, z: 5 }, cible: { x: 0, y: 0, z: 1 } }, 2);
+    expect(c.position).toEqual({ x: 0, y: -20, z: 9 });
+    expect(c.cible).toEqual({ x: 0, y: 0, z: 1 });
+  });
+
+  it("halo des baies éclairées : le soir seulement ; sous un ciel uniforme, ni soleil, ni lampe, ni dégradé", () => {
+    const jour = eclairageLecteur(true, { x: 0, y: -0.5, z: 0.87 }), soir = eclairageLecteur(true, { x: 1, y: 0, z: 0.05 });
+    expect([jour.halo, soir.halo?.vitres, eclairageLecteur(true, null).halo?.vitres]).toEqual([null, 1.4, 1.4]);
+    const u = eclairageUniforme(true);
+    expect([u.soleil.intensite, u.lampes.max, u.brume, u.halo, new Set(u.ciel!.map((x) => x.couleur)).size, eclairageUniforme(false).ciel]).toEqual([0, 0, null, null, 1, null]);
   });
 });

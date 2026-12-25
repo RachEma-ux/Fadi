@@ -5,10 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ambiancePubliee } from "@parcours/sandbox-planche-model";
 
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() }, db: {} }));
-vi.mock("../lib/position-accordee.js", async (original) => ({ ...(await original<object>()), positionAccordee: vi.fn() }));
 const { pool } = await import("../db/client.js");
-const accord = vi.mocked((await import("../lib/position-accordee.js")).positionAccordee);
-const { positionAccordee } = await vi.importActual<typeof import("../lib/position-accordee.js")>("../lib/position-accordee.js");
+const { positionAccordee } = await import("../lib/position-accordee.js");
 const { presentationLectureRouter } = await import("./sandbox-presentations.js");
 const { montreLeLieu, scenesAvecTerrain } = await import("../test-helpers/scene-presentation.js");
 
@@ -21,34 +19,29 @@ const lire = async (compte: string) => {
   const app = express();
   app.use((req, _res, next) => { (req as unknown as { user: object }).user = { id: compte }; next(); });
   app.use(presentationLectureRouter);
+  vi.mocked(pool.query).mockResolvedValue({ rows: [{ ...rangee, mienne: compte === "auteur" }], rowCount: 1 } as never);
   return request(app).get(`/${JETON}`);
 };
-beforeEach(() => {
-  accord.mockReset();
-  vi.mocked(pool.query).mockResolvedValue({ rows: [ligne()], rowCount: 1 } as never);
-});
+let rangee = ligne();
+beforeEach(() => { rangee = ligne(); });
 
 describe("présentation ouverte par un autre compte", () => {
-  it.each([["refusé", false], ["accordé", true]])("droit %s : la présentation suit la réponse du contrôle commun", async (_nom, droit) => {
-    accord.mockResolvedValue(droit);
+  it("un membre la lit toujours sans le lieu", async () => {
     const r = await lire("membre");
-    expect(accord).toHaveBeenCalledWith("auteur", null);
-    expect([r.status, r.headers["cache-control"], montreLeLieu(r.body.publication)]).toEqual([200, "private, no-store", droit]);
+    expect([r.status, r.headers["cache-control"], montreLeLieu(r.body.publication)]).toEqual([200, "private, no-store", false]);
   }, 30_000);
 
   it("sans droit relevé à la création, le contrôle commun refuse ; l'auteur relit sa présentation telle quelle", async () => {
     expect(await positionAccordee("auteur", null)).toBe(false);
     expect(await positionAccordee("auteur", { planche: "p", nom: "N", projets: [], dessin: {} as never })).toBe(false);
     expect(montreLeLieu((await lire("auteur")).body.publication)).toBe(true);
-    expect(accord).not.toHaveBeenCalled();
   });
 
-  it("une copie dont le lieu ne se retire pas répond comme une adresse inconnue", async () => {
-    accord.mockResolvedValue(false);
+  it("une copie dont le lieu ne se retire pas n'est pas montrée, et rien n'en sort", async () => {
     for (const o of [{ nom: "Terrain 111111.25 222222.75" }, { nom: "Site 30.76 / -20.12" }, { scene_complete: Buffer.alloc(40) }]) {
-      vi.mocked(pool.query).mockResolvedValue({ rows: [ligne(o)], rowCount: 1 } as never);
+      rangee = ligne(o);
       const r = await lire("membre");
-      expect([r.status, r.body]).toEqual([404, { error: "indisponible", message: "Présentation indisponible." }]);
+      expect([r.status, r.body.error, r.body.publication]).toEqual([409, "non_montrable", undefined]);
     }
   }, 30_000);
 });

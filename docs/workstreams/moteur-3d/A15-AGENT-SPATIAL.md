@@ -18,15 +18,15 @@ F23.2 à F23.5 (lecture, propositions, scripts, Blender, catalogue) sont fusionn
 
 ## Cartographie
 
-La table complète est dans [`A15-CARTOGRAPHIE.tsv`](A15-CARTOGRAPHIE.tsv) : une ligne par outil MCP déclaré dans le code, soit 10 pour la Planche (9 en A15.0, `planche_emprises` ajouté en A15.1) (`packages/sandbox-planche-model/src/agents-mcp.ts`, route `/mcp/planche`) et 6 pour Studio (5 en A15.0, `studio_emprises` ajouté en A15.2) (`packages/atelier-model/src/studio/agents/mcp.ts`, route `/mcp/studio`). Chaque ligne donne le niveau, l'accord humain, la trace, l'aperçu, les refus, le fichier du code, un test qui le prouve et un constat. Le constat dit si ce test a été joué pour ce lot.
+La table complète est dans [`A15-CARTOGRAPHIE.tsv`](A15-CARTOGRAPHIE.tsv) : une ligne par outil MCP déclaré dans le code, soit 12 pour la Planche (9 en A15.0, `planche_emprises` ajouté en A15.1, `planche_presentation_lire` et `planche_presentation_proposer` en AP-1) (`packages/sandbox-planche-model/src/agents-mcp.ts`, route `/mcp/planche`) et 6 pour Studio (5 en A15.0, `studio_emprises` ajouté en A15.2) (`packages/atelier-model/src/studio/agents/mcp.ts`, route `/mcp/studio`). Chaque ligne donne le niveau, l'accord humain, la trace, l'aperçu, les refus, le fichier du code, un test qui le prouve et un constat. Le constat dit si ce test a été joué pour ce lot.
 
 Niveaux (liste fermée, d'après MISSION-DOT-FADI ligne 12) : `consultation`, `consultation-sur-accord`, `proposition`, `simulation`, `validation`, `ecriture`.
 
 | Niveau | Planche | Studio |
 |---|---|---|
-| consultation | `planche_lister`, `planche_lire`, `planche_quantites`, `planche_emprises` (A15.1), `planche_catalogue`, `planche_proposition_etat` | `studio_lister_etudes`, `studio_lire_variante`, `studio_emprises` (A15.2), `studio_outils`, `studio_etat_proposition` |
+| consultation | `planche_lister`, `planche_lire`, `planche_quantites`, `planche_emprises` (A15.1), `planche_catalogue`, `planche_proposition_etat`, `planche_presentation_lire` (AP-1) | `studio_lister_etudes`, `studio_lire_variante`, `studio_emprises` (A15.2), `studio_outils`, `studio_etat_proposition` |
 | consultation-sur-accord | `planche_selection`, `planche_capture` | — |
-| proposition | `planche_proposer`, `planche_proposer_script` | `studio_proposer_commandes` |
+| proposition | `planche_proposer`, `planche_proposer_script`, `planche_presentation_proposer` (AP-1) | `studio_proposer_commandes` |
 | simulation | aucun outil propre : l'exécution à blanc (`simulerPropositionAgent`) se fait dans `planche_proposer`, avant dépôt | aucun outil propre |
 | validation | aucun outil : la personne décide dans sa Planche | aucun outil : la personne confirme dans Studio, par le point d'entrée commun |
 | ecriture | **aucun outil d'agent n'écrit** | **aucun outil d'agent n'écrit** |
