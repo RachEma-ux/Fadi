@@ -8163,6 +8163,17 @@
   font-size: 0.75rem;
   color: var(--atelier-doux);
 }
+/* Avis d'un objet reçu en partie ou plein à tort : même icône et même couleur que le contrôle avant émission. */
+.sandbox-planche .planche-info-avis {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+}
+.sandbox-planche .planche-info-avis svg {
+  flex: none;
+  color: rgba(178, 106, 0, 1);
+}
 /* Cas 4, lot C1, étape 5 : variantes nommées (sélecteur dans la vue, panneau, comparatif ; maquettes c1-etape-5a et 5b). */
 .sandbox-planche .planche-variante {
   position: absolute;
