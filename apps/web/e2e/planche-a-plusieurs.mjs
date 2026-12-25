@@ -20,6 +20,7 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { attendu as exiger } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-a-plusieurs";
@@ -121,7 +122,7 @@ const controleIfc = async (q, attendu) => {
     await q.page.locator("[data-planche-deux-temps]").waitFor({ state: "detached" });
     await q.page.locator("[data-planche-ifc]").waitFor();
   }
-  await q.page.waitForFunction((a) => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "").includes(a), attendu, { timeout: 10000 }).catch(() => {});
+  await exiger(q.page.waitForFunction((a) => (document.querySelector("[data-planche-ifc-constats]")?.getAttribute("data-planche-ifc-constats") ?? "").includes(a), attendu, { timeout: 10000 }), "contrôle avant IFC : le constat attendu");
   return q.page.evaluate(() => ({ constats: document.querySelector("[data-planche-ifc-constats]").getAttribute("data-planche-ifc-constats").split(/[ ,]+/), georef: document.querySelector("[data-planche-ifc-georef-texte]")?.textContent ?? "" }));
 };
 // Extension « Emplacement » (désactivée par défaut) activée chez chacun.
@@ -216,7 +217,7 @@ await dalle(lea, -5, -4, 3, 3, false);
 await lea.page.keyboard.type("4,20");
 const p = await pointVisiblePlanche(lea.page, { x: -4, y: 0, z: 0 });
 await lea.page.mouse.move(p.x, p.y, { steps: 4 });
-await hote.page.waitForFunction(() => window.fadiPlanche.participants().curseurs.some((c) => c.includes("Léa M.")), null, { timeout: 15000 }).catch(() => {});
+await exiger(hote.page.waitForFunction(() => window.fadiPlanche.participants().curseurs.some((c) => c.includes("Léa M.")), null, { timeout: 15000 }), "avant « le curseur de Léa, nommé, apparaît chez l'hôte »");
 const vus = await hote.page.evaluate(() => window.fadiPlanche.participants());
 check("le curseur de Léa, nommé, apparaît chez l'hôte", vus.curseurs.some((c) => c.includes("Léa M.")), JSON.stringify(vus));
 check("ce qu'elle tape dans Mesures aussi", vus.curseurs.some((c) => c.includes("4,20")), JSON.stringify(vus.curseurs));
@@ -228,7 +229,7 @@ await lea.page.keyboard.press("Escape");
 // --- Dalle de Léa : enregistrée, arrivée chez l'hôte à son nom ------------------------------------------------------------
 await dalle(lea, -5, -4, 3, 3);
 await lea.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 2);
-await hote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 2, null, { timeout: 15000 }).catch(() => {});
+await exiger(hote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 2, null, { timeout: 15000 }), "avant « la dalle de Léa arrive chez l'hôte »");
 check("la dalle de Léa arrive chez l'hôte", (await dalles(hote)) === 2, String(await dalles(hote)));
 const op = await hote.page.evaluate(() => window.fadiPlanche.derniereOperation());
 check("un pas d'historique à son nom", (op ?? "").startsWith("Léa M."), op ?? "");
@@ -240,23 +241,23 @@ await hote.page.waitForTimeout(500);
 check("Annuler chez l'hôte ne retire pas la dalle de Léa", (await dalles(hote)) === 2 && (await dalles(lea)) === 2);
 await lea.vue.focus();
 await lea.page.keyboard.press("Control+z");
-for (const cote of [hote, lea]) await cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 1, null, { timeout: 15000 }).catch(() => {});
+for (const cote of [hote, lea]) await exiger(cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 1, null, { timeout: 15000 }), "avant « Annuler chez Léa retire sa dalle partout »");
 check("Annuler chez Léa retire sa dalle partout", (await dalles(hote)) === 1 && (await dalles(lea)) === 1, `${await dalles(hote)} / ${await dalles(lea)}`);
 await lea.vue.focus();
 await lea.page.keyboard.press("Control+y");
 // Attendre l'état observable des deux côtés : chez l'hôte (diffusion) et chez Léa (son historique local).
-for (const cote of [hote, lea]) await cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 2, null, { timeout: 15000 }).catch(() => {});
+for (const cote of [hote, lea]) await exiger(cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 2, null, { timeout: 15000 }), "avant « Rétablir chez Léa la remet partout »");
 check("Rétablir chez Léa la remet partout", (await dalles(hote)) === 2 && (await dalles(lea)) === 2, `${await dalles(hote)} / ${await dalles(lea)}`);
 
 // --- Droit de dessiner retiré, puis session arrêtée -----------------------------------------------------------------------
 await commandeSession(hote);
 await hote.page.locator(`[data-planche-session-changer-droit='${optionLea}']`).click();
-await lea.page.waitForFunction(() => document.querySelector("[data-planche-session-bandeau]")?.textContent?.includes("lecture seule"), null, { timeout: 15000 }).catch(() => {});
+await exiger(lea.page.waitForFunction(() => document.querySelector("[data-planche-session-bandeau]")?.textContent?.includes("lecture seule"), null, { timeout: 15000 }), "avant « Léa mise en lecture : sa Planche passe en lecture seule »");
 check("Léa mise en lecture : sa Planche passe en lecture seule", (await lea.page.locator("[data-planche-session-bandeau]").textContent())?.includes("lecture seule") ?? false);
 await hote.page.screenshot({ path: `${OUT}/a-plusieurs-6b-panneau.png` });
 await hote.page.locator("[data-planche-session-arreter]").click();
 // Attendre l'état observable des deux côtés : l'hôte retire son bandeau à la réponse de l'arrêt, Léa à la diffusion.
-for (const cote of [hote, lea]) await cote.page.waitForFunction(() => !document.querySelector("[data-planche-session-bandeau]"), null, { timeout: 15000 }).catch(() => {});
+for (const cote of [hote, lea]) await exiger(cote.page.waitForFunction(() => !document.querySelector("[data-planche-session-bandeau]"), null, { timeout: 15000 }), "avant « session arrêtée : le bandeau disparaît chez chacun »");
 const bandeaux = [await hote.page.locator("[data-planche-session-bandeau]").count(), await lea.page.locator("[data-planche-session-bandeau]").count()];
 check("session arrêtée : le bandeau disparaît chez chacun", bandeaux[0] === 0 && bandeaux[1] === 0, `hôte ${bandeaux[0]} / Léa ${bandeaux[1]}`);
 check("la Planche de Léa reste à elle, avec le dessin de la session", (await dalles(lea)) === 2);
@@ -337,7 +338,7 @@ const avantDalle = await dalles(lea);
 await hote.page.locator("[data-planche-panneau-icone='niveaux']").click();
 await hote.page.keyboard.press("Escape");
 await dalle(hote, -5, 1, 2, 2);
-await lea.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length > n, avantDalle, { timeout: 15000 }).catch(() => {});
+await exiger(lea.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length > n, avantDalle, { timeout: 15000 }), "avant « point de base posé après une ouverture sans annonce : gardé chez l'hôte, jamais reçu par … »");
 const pointChez = (q) => q.page.evaluate(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.e ?? null);
 const points = [await pointChez(hote), await pointChez(lea)], dalleArrivee = (await dalles(lea)) > avantDalle;
 check("point de base posé après une ouverture sans annonce : gardé chez l'hôte, jamais reçu par l'invitée ; le reste passe", points[0] === 2600120 && points[1] === null && dalleArrivee, `${points.join(" / ")} · dalle ${dalleArrivee}`);
