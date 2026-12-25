@@ -451,4 +451,43 @@ describe("Sites de projet — API /sites/api", () => {
     expect(lu.body).toMatchObject({ parcelle: { crs, units: "42", vertices }, position: null });
     expect(lu.body).not.toHaveProperty("qualificationParcelle");
   });
+
+  it("STU-261 : un même projet n'a jamais deux sites, ni en recommençant, ni au même instant", async () => {
+    const a = await compte("site-unique@example.com");
+    const { id: pid } = (await a.post("/projects").send({ code: "P.UN", name: "Projet unique" })).body as { id: string };
+    const adresse = `/projects/${pid}/steps/1/site/site-projet`;
+    const enBase = async () => (await pool.query<{ sites: number; liens: number }>(
+      `SELECT (SELECT count(*)::int FROM sites_projet s JOIN projects p ON p.owner_id = s.proprietaire_id WHERE p.id = $1) AS sites,
+              (SELECT count(*)::int FROM sites_liens WHERE genre = 'projet' AND cible = $1) AS liens`, [pid])).rows[0];
+
+    // Double appui, deux onglets : six enregistrements partis ensemble sur un projet qui n'a encore aucun site.
+    const ensemble = await Promise.all(Array.from({ length: 6 }, () => a.post(adresse).send({})));
+    expect(ensemble.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 200, 201]);
+    const ids = new Set(ensemble.map((r) => r.body.site.id as string));
+    expect(ids.size).toBe(1);
+    expect(await enBase()).toEqual({ sites: 1, liens: 1 });
+
+    // Recommencer met à jour le même site : même identifiant, révision suivante.
+    const encore = await a.post(adresse).send({});
+    expect(encore.body).toMatchObject({ cree: false, site: { id: [...ids][0], revision: 7 } });
+    expect(await enBase()).toEqual({ sites: 1, liens: 1 });
+    expect((await a.get(`${API}/sites`)).body.sites).toHaveLength(1);
+  });
+
+  it("STU-261 : un site ouvert à l'étape 01, dans la Planche et dans GeoData reste un seul site ; une Planche n'en suit qu'un", async () => {
+    const a = await compte("site-partage@example.com");
+    const { id: pid } = (await a.post("/projects").send({ code: "P.PAR", name: "Projet commun" })).body as { id: string };
+    const { id } = (await a.post(`/projects/${pid}/steps/1/site/site-projet`).send({})).body.site as { id: string };
+    for (const lien of [{ genre: "planche", cible: "planche-1" }, { genre: "zone-geodata", cible: "zone-1" }]) {
+      expect((await a.post(`${API}/sites/${id}/lien`).send({ lien, revisionAttendue: 1 })).status).toBe(200);
+      expect((await a.post(`${API}/sites/${id}/lien`).send({ lien, revisionAttendue: 1 })).status).toBe(200);
+    }
+    expect((await a.get(`${API}/sites`)).body.sites).toHaveLength(1);
+    expect((await a.get(`${API}/sites/${id}`)).body.liens).toHaveLength(3);
+
+    // Quatre autres sites rattachés au même instant à cette Planche : un seul lien reste.
+    const autres = await Promise.all(["Un", "Deux", "Trois", "Quatre"].map((nom) => a.post(`${API}/sites`).send({ fiche: { nom }, lien: { genre: "planche", cible: "planche-1" } })));
+    expect(autres.map((r) => r.status)).toEqual([201, 201, 201, 201]);
+    expect((await a.get(`${API}/sites?genre=planche&cible=planche-1`)).body.sites).toHaveLength(1);
+  });
 });

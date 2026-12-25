@@ -199,8 +199,17 @@ export async function lier(id: string, l: LienSite, ex: Executeur): Promise<void
   await ex.query(`INSERT INTO sites_liens (site_id, genre, cible) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [id, l.genre, l.cible]);
 }
 
-/** Une Planche (ou une zone) ne suit qu'un site à la fois pour un compte : son lien précédent est retiré. */
+/**
+ * Les rattachements d'une même cible (projet, Planche, zone) passent l'un après l'autre pour un compte : lus puis écrits
+ * au même instant, ils donneraient deux sites pour un seul endroit. À prendre avant de lire le site déjà rattaché.
+ */
+export async function verrouillerCible(proprietaire: string, l: LienSite, ex: Executeur): Promise<void> {
+  await ex.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify(["sites_liens", proprietaire, l.genre, l.cible])]);
+}
+
+/** Une Planche, une zone ou un projet ne suit qu'un site à la fois pour un compte : son lien précédent est retiré. */
 export async function lierSeul(proprietaire: string, id: string, l: LienSite, ex: Executeur): Promise<void> {
+  await verrouillerCible(proprietaire, l, ex);
   await ex.query(`DELETE FROM sites_liens l USING sites_projet s WHERE l.site_id = s.id AND s.proprietaire_id = $1 AND l.genre = $2 AND l.cible = $3 AND l.site_id <> $4`, [proprietaire, l.genre, l.cible, id]);
   await lier(id, l, ex);
 }

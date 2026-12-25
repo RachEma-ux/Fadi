@@ -34,7 +34,7 @@ import {
   DEFAULT_SITE_OBSERVATIONS,
   validerContenuSite,
 } from "@parcours/domain-model";
-import { creerSite, lireSite, listerSites, sauvegarderSite, transaction as transactionSites } from "../lib/sites/depot.js";
+import { creerSite, lireSite, listerSites, sauvegarderSite, transaction as transactionSites, verrouillerCible } from "../lib/sites/depot.js";
 import { loadSiteParcelPourSiteProjet } from "../lib/site-context.js";
 import { db } from "../db/client.js";
 import { projectSteps, projects } from "../db/schema.js";
@@ -510,9 +510,12 @@ parcoursStepsRouter.post("/:stepNumber/site/site-projet", async (req, res) => {
     : parcelle;
   if (!v.ok) return refuserSiteProjet(res, v.champ, v.motif);
   const proprietaire = req.user!.id;
-  const [existant] = await listerSites(proprietaire, { genre: "projet", cible: project.id });
   const resultat = await transactionSites(async (tx) => {
-    if (!existant) return { id: await creerSite(proprietaire, v.valeur, [{ genre: "projet", cible: project.id }], tx), cree: true };
+    // Deux enregistrements au même instant (double appui, deux onglets) se suivent : le second relit le site du premier.
+    const lien = { genre: "projet", cible: project.id } as const;
+    await verrouillerCible(proprietaire, lien, tx);
+    const [existant] = await listerSites(proprietaire, lien, tx);
+    if (!existant) return { id: await creerSite(proprietaire, v.valeur, [lien], tx), cree: true };
     const actuel = await lireSite(proprietaire, existant.id, tx);
     if (!actuel) return null;
     const contenu = { ...v.valeur, fiche: actuel.fiche, zone: actuel.zone, observations: { ...v.valeur.observations, nord: actuel.observations.nord, altitudeReference: actuel.observations.altitudeReference } };
