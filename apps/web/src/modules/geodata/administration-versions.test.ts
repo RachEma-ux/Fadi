@@ -44,6 +44,9 @@ describe("B7-1 · publication des versions : règles de l'écran", () => {
       expect(effetDuGeste(v, "retirer")).toContain("Retrait définitif : cette version ne pourra plus être publiée.");
       expect(effetDuGeste(v, "retirer")).toContain("Rien n'est effacé.");
     }
+    // Sans carte qui l'utilise, rien n'est dit de ces cartes ; un nombre inconnu le garde.
+    const cartes = (n: number | null) => effetDuGeste(premiere(versionsDeCouches([couche({ utilisation: { cartes: n, diagrammes: 0 } })])), "retirer").some((t) => t.startsWith("Les cartes qui"));
+    expect([cartes(0), cartes(2), cartes(null)]).toEqual([false, true, true]);
     expect(effetDuGeste(premiere(versionsDeReliefs([relief()])), "publier")[1]).toContain("remplace le relief publié");
     expect(effetDuGeste(premiere(versionsDeReliefs([relief({ remplacera: false })])), "publier")[1]).toBe("Aucun relief publié n'est remplacé.");
   });
@@ -108,7 +111,7 @@ it("B7-1 · tous les textes de l'écran existent en anglais", () => {
     ...motifsDuRefus(new ErreurGeoData(409, "derogation_requise", "")),
     "Publication des versions", "Retour à la carte", "Réservé au responsable de publication. Publier et retirer demandent un motif et une confirmation ; rien n'est effacé.",
     "Lecture des couches…", "Lecture des reliefs…", "Couches illisibles :", "Reliefs illisibles :", "Licence :", "Motif du retrait :", "Non évalué", "Motif (obligatoire)",
-    "Écrivez au moins 10 caractères. Le motif est gardé dans le journal avec votre compte et la date.", "Confirmer le retrait", "Confirmer la publication", "Ne rien changer",
+    "Écrivez au moins 10 caractères. Le motif est gardé dans le journal avec votre compte et la date.", "Confirmer ce retrait", "Confirmer la publication", "Ne rien changer",
     "Publier cette version", "Republier cette version", "Retirer cette version", "Version publiée.", "Version retirée.",
     "Cette version a changé entre-temps : la liste est relue, vérifiez-la avant de recommencer.",
     "Seules les 200 versions les plus récentes sont affichées, sur 1\u202f250.",

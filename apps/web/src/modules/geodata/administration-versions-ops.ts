@@ -111,9 +111,9 @@ export function phrasesUtilisation(u: UtilisationRecue | null): readonly string[
 export function effetDuGeste(v: VersionAdministree, geste: GesteVersion): readonly string[] {
   if (geste === "retirer") return [
     ...phrasesUtilisation(v.utilisation),
-    v.famille === "couche"
-      ? "Les cartes qui l'utilisent la gardent dans leur liste, avec votre motif, mais ne l'affichent plus."
-      : "Ce relief ne sera plus proposé ni lu. Aucun autre relief n'est publié à sa place.",
+    ...(v.famille === "couche"
+      ? v.utilisation?.cartes === 0 ? [] : ["Les cartes qui l'utilisent la gardent dans leur liste, avec votre motif, mais ne l'affichent plus."]
+      : ["Ce relief ne sera plus proposé ni lu. Aucun autre relief n'est publié à sa place."]),
     "Rien n'est effacé.",
     "Retrait définitif : cette version ne pourra plus être publiée.",
   ];

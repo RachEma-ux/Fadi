@@ -25,7 +25,7 @@ export const motifsDuRefus = (e: unknown): readonly string[] =>
 
 export function ConfirmationVersion(p: Omit<ProprietesConfirmation, "titre" | "effets" | "danger"> & { readonly version: VersionAdministree; readonly geste: GesteVersion }) {
   const { version, geste, ...reste } = p;
-  return <ConfirmationGeste {...reste} titre={geste === "retirer" ? "Confirmer le retrait" : "Confirmer la publication"} danger={geste === "retirer"} effets={effetDuGeste(version, geste)} />;
+  return <ConfirmationGeste {...reste} titre={geste === "retirer" ? "Confirmer ce retrait" : "Confirmer la publication"} danger={geste === "retirer"} effets={effetDuGeste(version, geste)} />;
 }
 
 function LigneVersion(p: { readonly version: VersionAdministree; readonly onFait: (avis: string) => void; readonly onPerimee: () => void }) {
@@ -61,7 +61,8 @@ function LigneVersion(p: { readonly version: VersionAdministree; readonly onFait
       {v.libelle && <p className="gd-discret" translate="no">{v.libelle}</p>}
       <p className="gd-discret">{phraseEtat(v)}</p>
       <p className="gd-discret">Licence : <span translate={v.licence ? "no" : undefined}>{v.licence || "Non évalué"}</span></p>
-      {v.etat !== "a-publier" && phrasesUtilisation(v.utilisation).map((t) => <p key={t} className="gd-discret">{t}</p>)}
+      {/* La confirmation du retrait les redit : une seule fois à l'écran. */}
+      {v.etat !== "a-publier" && geste !== "retirer" && phrasesUtilisation(v.utilisation).map((t) => <p key={t} className="gd-discret">{t}</p>)}
       {v.etat === "retiree" && <p>Motif du retrait : <span translate={v.motifRetrait ? "no" : undefined}>{v.motifRetrait || "Non évalué"}</span></p>}
       {geste === null && gestesPossibles(v).length > 0 && (
         <div ref={gestes} className="gd-actions">

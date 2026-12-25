@@ -830,6 +830,7 @@
 .geodata-page .gd-publication-avis{border-left:3px solid var(--gd-accent);padding:8px 10px}
 /* B7 · écrans d'administration : mêmes blocs que les gabarits, cibles de 44 px, couleurs existantes. */
 .geodata-page .gd-administration button,.geodata-page .gd-administration summary{min-height:44px}
+.geodata-page .gd-administration .gd-gabarits-entete{margin-bottom:10px}
 .geodata-page .gd-administration input,.geodata-page .gd-administration select{min-height:44px;box-sizing:border-box;font:inherit}
 .geodata-page .gd-administration button{display:inline-flex;align-items:center;gap:6px}
 .geodata-page .gd-administration .gd-jeu-sommaire{align-items:center}
