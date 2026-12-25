@@ -1,0 +1,142 @@
+name: Répétition DB-3
+# Répétition des essais API avec base (DB-3) avant la file des PR (coordinateur, 25.12.2026). La branche fixe
+# claude/repetition-file réunit main et plusieurs lots relus favorables ; elle est réécrite par le fil « Intégrer les
+# livraisons ». Chaque push lance ici les 3 tranches de validate-api, sur les runners lourds quand CI_RUNNER est posée.
+# Ni PR, ni contrôle requis : rien ne compte dans les trois PR en CI et un rouge ne bloque ni n'accuse personne. Il est
+# rejoué une fois sur la tranche concernée (rerun-failed-jobs), puis isolé lot par lot.
+# Un seul run à la fois : un nouveau push annule le précédent. Seul secret transmis : la clé DB-3, nommée.
+# Le corps du job est celui de validate-api dans ci.yml, à l'identique (scripts/ci/runners-occupes.test.mjs).
+on:
+  push:
+    branches: [claude/repetition-file]
+concurrency:
+  group: repetition-db3
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  repetition-api:
+    name: Répétition DB-3 — tranche ${{ matrix.tranche }}
+    if: ${{ github.repository == 'RachEma-ux/Fadi' }}
+    # Lourd : ≈ ×2,7 la durée GitHub (reste ≈ 40-75 min) ; délai large, la répétition n'est jamais sur le chemin des PR.
+    runs-on: ${{ vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        tranche: [p7, lourds, reste]
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: fadi
+          POSTGRES_PASSWORD: fadi_ci_password
+          POSTGRES_DB: fadi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://fadi:fadi_ci_password@localhost:5432/fadi_test
+      WEB_ORIGIN: http://localhost:5173
+      # app.test.ts registers one user per authorization scenario against a
+      # single shared Express app (one in-memory rate limiter for the whole
+      # file) — see apps/api/.env.test.example for the full explanation.
+      AUTH_RATE_LIMIT: "2000"
+      AUTH_IDENTIFIER_RATE_LIMIT: "500"
+      API_RATE_LIMIT: "5000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:migrate
+      # GDAL sans dépendre d'un miroir lent (22.12 : 43 min perdues sur #914 à l'installer depuis le miroir Azure) :
+      # paquets gardés en cache (clé = image du runner + liste des paquets), sinon téléchargés avec un délai court et un
+      # second miroir en repli ; arrêt net au-delà de 5 min (scripts/ci/installer-paquets-apt.sh). Rien n'est sauté.
+      - name: Clé du cache des paquets GDAL
+        id: cle-gdal
+        run: echo "cle=apt-$(. /etc/os-release && echo "$VERSION_ID")-${ImageVersion:-inconnue}-gdal-bin" >> "$GITHUB_OUTPUT"
+      - name: Paquets GDAL gardés en cache
+        id: cache-gdal
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/paquets-apt/gdal
+          key: ${{ steps.cle-gdal.outputs.cle }}
+      - name: GDAL pour les tests du travailleur terrain
+        timeout-minutes: 6
+        run: |
+          scripts/ci/installer-paquets-apt.sh ~/paquets-apt/gdal gdal-bin
+          gdalinfo --version
+      - name: Garder les paquets GDAL en cache
+        if: ${{ steps.cache-gdal.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/paquets-apt/gdal
+          key: ${{ steps.cle-gdal.outputs.cle }}
+      # DB-3 (#157, accord du maître d'ouvrage du 22 octobre 2026) : avec la clé de signature (secret
+      # FADI_TEST_DB_SIGNING_KEY, dont la clé publique est enrôlée dans le registre relu approved-test-authorities.ts),
+      # la base PostGIS jetable de ce job est préparée et attestée (scripts/db3/preparer-base-test.mjs), et TOUTES les
+      # suites API y tournent derrière la garde. Sans le secret (PR d'un fork, clé non installée), la garde reste
+      # fermée : le contrôle historique exige que seule la liste fermée soit refusée, par la garde seule.
+      # Terrain TER-03 (TER-D6) : les tests du travailleur exigent GDAL ; installé ici (Ubuntu 24.04 : GDAL 3.8.4), le
+      # travailleur de préproduction épingle Debian bookworm 3.6.2 (essai dans le job image).
+      # Relecture de #927 (25.12.2026) : GitHub ne donne pas les secrets du dépôt aux PR de Dependabot. Sans clé, les
+      # suites avec base seraient déclarées non exécutées et le contrôle resterait vert sans qu'elles aient tourné.
+      # La garde sans clé n'est donc admise que pour une PR venue d'un fork ; partout ailleurs, l'absence de clé est rouge.
+      - name: Clé DB-3 exigée hors PR de fork (essais avec base jamais verts sans avoir tourné)
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+          DEPOT: ${{ github.repository }}
+          DEPOT_TETE: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then echo "Clé DB-3 présente."; exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -n "$DEPOT_TETE" ] && [ "$DEPOT_TETE" != "$DEPOT" ]; then
+            echo "PR d'un fork ($DEPOT_TETE) : suites DB-3 déclarées non exécutées, comme prévu."
+            exit 0
+          fi
+          echo "::error::Clé DB-3 absente sur ${GITHUB_EVENT_NAME:-?} du dépôt (PR Dependabot ?) : les essais avec base n'ont pas tourné. Reprendre la montée sur une branche du projet."
+          exit 1
+      - name: Tests API de la tranche — sur base jetable attestée (DB-3), sinon suites DB-3 déclarées non exécutées
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+          TRANCHE: ${{ matrix.tranche }}
+        run: |
+          sortie="$RUNNER_TEMP/api-tranche-$TRANCHE"; mkdir -p "$sortie"
+          node --test scripts/check-api-tests-db3.test.mjs
+          (cd apps/api && npx vitest list --filesOnly --json="$sortie/liste.json" > /dev/null)
+          node scripts/ci/tranches-api.mjs fichiers "$TRANCHE" "$sortie/liste.json" > "$sortie/fichiers.txt"
+          echo "tranche $TRANCHE : $(wc -l < "$sortie/fichiers.txt") fichier(s)"
+          mapfile -t fichiers < <(sed "s|^|$PWD/apps/api/|" "$sortie/fichiers.txt")
+          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then
+            DB3_ADMIN_URL=postgresql://fadi:fadi_ci_password@127.0.0.1:5432/fadi_test DB3_KEY_ID=fadi-ci-db3 \
+              DB3_RUN_ID="${{ github.run_id }}-${{ github.run_attempt }}" DB3_COMMIT_SHA="${{ github.sha }}" \
+              DB3_SORTIE="$RUNNER_TEMP/db3" node scripts/db3/preparer-base-test.mjs
+            echo "::add-mask::$(sed -n 's|^TEST_DATABASE_URL=postgresql://[^:]*:\([^@]*\)@.*|\1|p' "$RUNNER_TEMP/db3/env")"
+            set -a; . "$RUNNER_TEMP/db3/env"; set +a
+            unset FADI_TEST_DB_SIGNING_KEY
+            echo db3 > "$sortie/mode"
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile="$sortie/rapport.json" "${fichiers[@]}" || true
+            node scripts/ci/tranches-api.mjs controler "$TRANCHE" "$sortie/liste.json" "$sortie/rapport.json" --db3-actif
+          else
+            echo "DB-3 non exécuté : secret FADI_TEST_DB_SIGNING_KEY absent (PR d'un fork, ou clé non installée)."
+            echo garde > "$sortie/mode"
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile="$sortie/rapport.json" "${fichiers[@]}" || true
+            node scripts/ci/tranches-api.mjs controler "$TRANCHE" "$sortie/liste.json" "$sortie/rapport.json"
+          fi
+      # Rapport publié même en échec (diagnostic) ; l'agrégateur refuse de toute façon une tranche rouge.
+      - name: Rapport de la tranche pour l'agrégateur
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-tranche-${{ matrix.tranche }}
+          path: ${{ runner.temp }}/api-tranche-${{ matrix.tranche }}/
+          retention-days: 7
+          if-no-files-found: ignore

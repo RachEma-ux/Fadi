@@ -46,3 +46,27 @@ test("la recette complète suit seulement une CI verte d'un push sur main du dé
   // Le nom du workflow suivi est bien celui de ci.yml.
   assert.match(lire(".github/workflows/ci.yml"), /^name: CI$/m);
 });
+
+/** Corps d'un job à partir de « strategy: » (services, env, étapes). */
+function corpsDepuisStrategie(bloc) {
+  const i = bloc.indexOf("\n    strategy:\n");
+  assert.ok(i >= 0, "strategy: introuvable");
+  // Les commentaires qui précèdent le job suivant ne font pas partie du corps.
+  return bloc.slice(i).replace(/(\n {2}#[^\n]*|\n\s*)+$/, "");
+}
+
+test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule branche fixe, un run à la fois", () => {
+  const repetition = lire(".github/workflows/repetition-db3.yml");
+  const ci = lire(".github/workflows/ci.yml");
+  // Même corps que validate-api : une modification de l'un sans l'autre est rouge.
+  assert.equal(corpsDepuisStrategie(job(repetition, "repetition-api")).trimEnd(), corpsDepuisStrategie(job(ci, "validate-api")).trimEnd());
+  assert.match(repetition, /^on:\n {2}push:\n {4}branches: \[claude\/repetition-file\]\nconcurrency:/m);
+  assert.match(repetition, /concurrency:\n\s+group: repetition-db3\n\s+cancel-in-progress: true/);
+  // Seule la clé DB-3 est transmise, nommée ; jamais « secrets: inherit » ni d'autre secret.
+  assert.doesNotMatch(repetition, /inherit/);
+  const secrets = new Set(repetition.match(/secrets\.[A-Z0-9_]+/g));
+  assert.deepEqual([...secrets], ["secrets.FADI_TEST_DB_SIGNING_KEY"]);
+  assert.match(job(repetition, "repetition-api"), /runs-on: \$\{\{ vars\.CI_RUNNER && 'fadi-lourd' \|\| 'ubuntu-24\.04' \}\}/);
+  // Seul déclencheur : le push sur la branche fixe (aucune PR, aucun cron, aucun appel).
+  assert.equal(repetition.split("\nconcurrency:")[0].split("\non:\n")[1], "  push:\n    branches: [claude/repetition-file]");
+});
