@@ -16,6 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { retirerProjetsDuPassage } from "./lib-menage.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "atelier-captures/accueils-design";
@@ -91,8 +92,8 @@ async function register(target, email) {
   await target.waitForURL(/\/(accueil|projets)$/);
 }
 
+const run = Date.now();
 try {
-  const run = Date.now();
   await register(page, `accueils-${run}@example.com`);
   await openHome();
   await page.getByText("Aucun dossier consulté", { exact: false }).waitFor();
@@ -575,6 +576,8 @@ try {
   await page.screenshot({ path: join(OUT, "echec-accueils.png"), fullPage: true }).catch(() => {});
 } finally {
   writeFileSync(join(OUT, "resultats.json"), JSON.stringify({ results, runtimeErrors }, null, 2));
+  // Avant la fermeture du navigateur, qui peut échouer. Le second compte de la recette ne crée aucun projet.
+  await retirerProjetsDuPassage({ base: BASE, email: `accueils-${run}@example.com`, password: "accueils-design-ci-123", debut: run });
   await browser.close();
 }
 const failures = results.filter((result) => !result.ok).length;
