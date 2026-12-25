@@ -24348,5 +24348,7 @@
 "source non qualifiée": "source not qualified",
 "moins de 1 m²": "less than 1 m²",
 "moins de 1 m": "less than 1 m",
-"Le contour de cette zone a été réparé à l’enregistrement : créez une nouvelle zone pour découper.": "This zone’s outline was repaired when it was saved: create a new zone to clip."
+"Le contour de cette zone a été réparé à l’enregistrement : créez une nouvelle zone pour découper.": "This zone’s outline was repaired when it was saved: create a new zone to clip.",
+"1 site d'étude non repris : référence illisible, ou source GeoData absente de cette base ou fermée à votre compte. Reprenez le site depuis l'Analyse de sites.": "1 study site not restored: unreadable reference, or a GeoData source missing from this database or closed to your account. Take the site over again from Site analysis.",
+"{0} sites d'étude non repris : référence illisible, ou source GeoData absente de cette base ou fermée à votre compte. Reprenez le site depuis l'Analyse de sites.": "{0} study sites not restored: unreadable reference, or a GeoData source missing from this database or closed to your account. Take the site over again from Site analysis."
 }
