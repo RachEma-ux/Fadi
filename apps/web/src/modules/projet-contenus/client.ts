@@ -25,6 +25,8 @@ export interface Contenu {
   /** Nom affiché de l'auteur, pour un contenu montré par un autre ; vide s'il n'en a pas déclaré. */
   readonly auteur: string;
   readonly montre: boolean;
+  /** Personnes avec qui l'auteur le partage nommément ; 0 pour un contenu d'un autre. */
+  readonly partages: number;
   readonly present: boolean;
   /** Date à laquelle le propriétaire du projet a détaché ce contenu ; `null` sinon. Dite à l'auteur seulement. */
   readonly detacheLe: string | null;
@@ -48,6 +50,14 @@ export interface ApercuMembre {
   readonly privees: number;
 }
 
+export interface MembreDuPartage { readonly compte: string; readonly nom: string; readonly role: string; readonly accordeLe: string | null }
+/** À qui l'auteur partage sa carte dans un projet ; `ailleurs` : ses autres projets, `personnes` vaut `null` si tous les membres la voient. */
+export interface PartageDeCarte extends Pick<ApercuMembre, "empechement" | "situees" | "privees"> {
+  readonly membres: readonly MembreDuPartage[];
+  readonly tous: boolean;
+  readonly ailleurs: readonly { readonly projet: string; readonly personnes: number | null }[];
+}
+
 const racine = (projet: string) => `/projects/${encodeURIComponent(projet)}/contenus`;
 const un = (projet: string, id: string) => `${racine(projet)}/${encodeURIComponent(id)}`;
 
@@ -57,6 +67,11 @@ export const rattacher = (projet: string, genre: Genre, cible: string) => apiReq
 export const detacher = (projet: string, id: string) => apiRequest<void>(un(projet, id), { method: "DELETE" });
 export const lireApercu = (projet: string, id: string) => apiRequest<ApercuMembre>(`${un(projet, id)}/apercu`);
 export const montrer = (projet: string, id: string, oui: boolean) => apiRequest<void>(`${un(projet, id)}/montre`, { method: "PUT", body: JSON.stringify({ montre: oui }) });
+
+const partage = (projet: string, compte: string) => `${racine(projet)}/partage/${encodeURIComponent(compte)}`;
+export const lirePartage = (projet: string, carte: string) => apiRequest<PartageDeCarte>(`${racine(projet)}/partage?carte=${encodeURIComponent(carte)}`);
+export const partagerCarte = (projet: string, carte: string, compte: string) => apiRequest<void>(partage(projet, compte), { method: "PUT", body: JSON.stringify({ carte }) });
+export const retirerPartage = (projet: string, carte: string, compte: string) => apiRequest<void>(`${partage(projet, compte)}?carte=${encodeURIComponent(carte)}`, { method: "DELETE" });
 
 export const lireEtat = (projet: string, id: string) => apiRequest<void>(`${un(projet, id)}/etat`).then(() => true);
 export const lirePlancheMontree = (projet: string, id: string) => apiRequest<{ nom: string; version: number; modifieLe: string; modele: unknown }>(`${un(projet, id)}/planche`);

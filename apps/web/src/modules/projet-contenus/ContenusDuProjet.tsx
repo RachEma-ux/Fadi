@@ -13,6 +13,7 @@ import { Icon } from "../../components/Icon";
 import { ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
 import { detacher, GENRES, lireApercu, lireCandidats, lireContenus, montrer, rattacher, type ACorriger, type Contenu, type Genre, type GenreRattachable } from "./client";
+import { PartageDansProjet } from "./PartagerCarte";
 import { adresse, DETACHES, detail, etatDe, etendue, facesNonMontrees, ICONES, LIBELLES, OBJETS, genreDe, CORRIGER, REFUSES, resume, textePrive, VIDES } from "./textes";
 import "./projet-contenus.css";
 
@@ -116,6 +117,7 @@ function Ligne({ projectId, contenu: x, proprietaire, peutEcrire, occupe, pannea
   onMontrer(): void; onAnnuler(): void; onConfirmer(): void; onCacher(): void; onDetacher(): void;
 }) {
   const montrable = x.genre !== "site" && x.genre !== "etude";
+  const [partage, setPartage] = useState(false);
   const texte = x.mien ? detail(x, jour(x.date)) : "";
   return (
     <li className="pc-ligne" data-contenu={x.genre} data-contenu-id={x.id}>
@@ -124,15 +126,17 @@ function Ligne({ projectId, contenu: x, proprietaire, peutEcrire, occupe, pannea
         <span className="pc-genre" data-contenu-genre-de>{genreDe(x)}</span>
         {x.nom && <strong translate="no">{x.nom}</strong>}
         {texte && <span className="pc-genre">{texte}</span>}
-        {(x.mien || !x.refus) && <span className={`pc-etat${x.montre ? " pc-montre" : ""}`} data-contenu-etat><Icon name={x.montre ? "members" : "lock"} size={15} /><span>{etatDe(x, jour(x.detacheLe))}</span></span>}
+        {(x.mien || !x.refus) && <span className={`pc-etat${x.montre || x.partages ? " pc-montre" : ""}`} data-contenu-etat><Icon name={x.montre || x.partages ? "members" : "lock"} size={15} /><span>{etatDe(x, jour(x.detacheLe))}</span></span>}
         {x.refus && <span className="pc-refus" role="status" data-contenu-refus><span>{x.mien ? "Les membres ne peuvent pas l’ouvrir." : REFUSES[x.genre]}</span> <span>{x.refus.message}</span><ObjetsACorriger genre={x.genre} de={x.refus} /></span>}
       </div>
       <div className="pc-actions">
         {x.present && (x.mien || !x.refus) && <Link className="pc-bouton pc-principal" to={adresse(projectId, x)} data-contenu-ouvrir>Ouvrir <Icon name="arrow-right" size={16} /></Link>}
         {x.mien && montrable && x.montre && <button type="button" className="pc-bouton" disabled={occupe} onClick={onCacher} data-contenu-cacher><Icon name="lock" size={16} />Ne plus montrer</button>}
         {x.mien && montrable && !x.detacheLe && !x.montre && x.present && peutEcrire && !panneau && <button type="button" className="pc-bouton" disabled={occupe} onClick={onMontrer} data-contenu-montrer><Icon name="members" size={16} />Montrer aux membres</button>}
+        {x.mien && x.genre === "carte" && x.cible !== null && !x.detacheLe && !panneau && <button type="button" className="pc-bouton" aria-expanded={partage} onClick={() => setPartage((v) => !v)} data-contenu-partager><Icon name="people" size={16} />Partager</button>}
         {(x.mien || proprietaire) && x.genre !== "etude" && <button type="button" className="pc-bouton" disabled={occupe} onClick={onDetacher} data-contenu-detacher><Icon name={x.detacheLe ? "close" : "detach"} size={16} />{x.detacheLe ? "Retirer de la liste" : "Détacher"}</button>}
       </div>
+      {partage && x.cible !== null && !panneau && <div className="pc-accord"><PartageDansProjet projet={projectId} carte={x.cible} peutEcrire={peutEcrire} /></div>}
       {panneau && !x.montre && montrable && <Accord projectId={projectId} contenu={x} occupe={occupe} onConfirmer={onConfirmer} onAnnuler={onAnnuler} />}
     </li>
   );

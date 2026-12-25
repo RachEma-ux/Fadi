@@ -195,4 +195,36 @@ describe("Contenus du projet — API", () => {
     await retirerPartageEnBase(projet, b.id);
     expect((await a.client.get(url)).body.prives.planche).toBe(0);
   });
+
+  it("partagé avec une seule personne : elle le lit, un autre membre et le support n'en ont que le nombre ; retiré, plus rien", async () => {
+    const { a, b, projet, url, id } = await projetPartage();
+    const c = await compte("contenus-c@example.com");
+    await partagerEnBase(projet, c.id, "editeur", { invitedBy: a.id });
+    const s = await support(projet, a.id);
+    const accorder = () => pool.query("INSERT INTO projets_contenus_acces (contenu_id, compte_id) VALUES ($1, $2)", [id, b.id]);
+    await accorder();
+    expect((await a.client.get(url)).body.contenus[0]).toMatchObject({ montre: false, partages: 1 });
+    expect((await b.client.get(url)).body.contenus).toMatchObject([{ id, cible: null, mien: false, partages: 0 }]);
+    expect((await b.client.get(`${url}/${id}/planche`)).status).toBe(200);
+    for (const autre of [c, s]) {
+      expect((await autre.client.get(url)).body).toMatchObject({ contenus: [], prives: { planche: 1 } });
+      expect((await autre.client.get(`${url}/${id}/planche`)).status).toBe(404);
+    }
+    await pool.query("DELETE FROM projets_contenus_acces");
+    for (const suite of ["planche", "etat"]) expect((await b.client.get(`${url}/${id}/${suite}`)).status).toBe(404);
+    await accorder();
+    await retirerPartageEnBase(projet, b.id);
+    await partagerEnBase(projet, b.id, "lecteur", { invitedBy: a.id });
+    expect((await b.client.get(`${url}/${id}/planche`)).status).toBe(404);
+    expect((await a.client.get(url)).body.contenus[0].partages).toBe(0);
+  });
+
+  it("partager une carte : une carte qui n'est pas au compte est introuvable, une demande mal formée refusée", async () => {
+    const { a, b, url } = await projetPartage();
+    expect((await a.client.get(`${url}/partage?carte=inconnue`)).status).toBe(404);
+    expect((await a.client.put(`${url}/partage/${b.id}`).send({ carte: "inconnue" })).status).toBe(404);
+    expect((await a.client.delete(`${url}/partage/${b.id}?carte=inconnue`)).status).toBe(404);
+    expect((await a.client.put(`${url}/partage/${b.id}`).send({ carte: "x", droit: "ecrire" })).status).toBe(400);
+    expect((await b.client.put(`${url}/partage/${a.id}`).send({ carte: "x" })).status).toBe(403);
+  });
 });

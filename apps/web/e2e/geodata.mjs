@@ -804,7 +804,7 @@ check("menu ☰ : rubrique « Cartes » (Mes cartes, Collection, Fournisseurs) a
   structure.join(" / ") === "Mes cartes: Nouveau, Ouvrir, Partager, Enregistrer, Enregistrer sous / Collection: Nouveau, Ouvrir, Enregistrer, Enregistrer sous / Fournisseurs: Nouveau (ajouter un fournisseur), Gérer"
   && (await page.locator("[data-gd-menu-cartes]").textContent()) === "Cartes" && (await page.locator("#gd-menu-liste").getByText("Mes cartes", { exact: true }).count()) === 1, structure.join(" / "));
 const partager = page.locator("[data-gd-menu-entree='mes-cartes:partager']");
-check("menu ☰ : « Partager » sans fonction existante est affiché, désactivé, « bientôt »", (await partager.isDisabled()) && ((await partager.textContent()) ?? "").includes("bientôt"));
+check("menu ☰ : « Partager » attend une carte enregistrée, sans « bientôt »", (await partager.textContent()) === "Partager" && (await partager.isEnabled()) === ((await page.locator("[data-gd-etat-enregistrement]").getAttribute("data-gd-carte-nom")) !== ""));
 check("menu ☰ : Collection › Enregistrer et Enregistrer sous désactivés sans collection ouverte", (await page.locator("[data-gd-menu-entree='collection:enregistrer']").isDisabled()) && (await page.locator("[data-gd-menu-entree='collection:enregistrer-sous']").isDisabled()));
 const cartesAvant = await page.evaluate(async () => (await (await fetch("/geodata/api/cartes")).json()).cartes);
 const carteA = cartesAvant.find((c) => c.nom === "Carte de recette"), carteB = cartesAvant.find((c) => c.nom.endsWith("(ma version)"));

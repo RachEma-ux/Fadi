@@ -90,6 +90,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sites_liens",
   // Contenus du projet (migration 0128) : liens d’un compte vers sa Planche, sa carte ou sa présentation, en SQL brut.
   "public.projets_contenus",
+  // Partage d’un contenu avec des membres choisis (migration 0185), en SQL brut.
+  "public.projets_contenus_acces",
   "public.sites_observations",
   "public.sites_parcelles",
   "public.sites_projet",

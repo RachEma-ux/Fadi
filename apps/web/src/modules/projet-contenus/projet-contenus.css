@@ -275,3 +275,89 @@
 .pc-objets q {
   overflow-wrap: anywhere;
 }
+/* Partage d'une carte avec des membres choisis : volet de GeoData et ligne de la carte dans le projet. */
+.pc-volet,
+.pc-partage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.pc-volet p,
+.pc-partage p,
+.pc .pc-partage h3 {
+  margin: 0;
+}
+.pc .pc-partage h3 {
+  margin-top: 6px;
+  font-size: 14px;
+}
+.pc-partage-nom,
+.pc-partage-tous,
+.pc-fait {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.pc-partage-nom svg,
+.pc-partage-tous svg,
+.pc-fait svg {
+  flex: none;
+}
+.pc-fait {
+  color: var(--done);
+  font-weight: 600;
+}
+.pc-champ {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.pc-champ select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.pc-partage ul:not(.pc-partage-regles) {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.pc .pc-partage ul:not(.pc-partage-regles) > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.pc .pc-partage ul:not(.pc-partage-regles) > li + li {
+  border-top: 1px solid var(--line);
+}
+.pc-partage li small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pc-partage li .pc-bouton {
+  flex: none;
+}
+.pc-partage-regles li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 0;
+}
+.pc-partage-regles svg {
+  flex: none;
+  margin-top: 2px;
+}
+.pc-partage-ailleurs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pc-partage-ailleurs h3 {
+  width: 100%;
+}

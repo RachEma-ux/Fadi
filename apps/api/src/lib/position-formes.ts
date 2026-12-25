@@ -846,6 +846,9 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "GET /projects/:projectId/contenus/candidats",
       "POST /projects/:projectId/contenus",
       "DELETE /projects/:projectId/contenus/:id",
+      "GET /projects/:projectId/contenus/partage",
+      "PUT /projects/:projectId/contenus/partage/:compte",
+      "DELETE /projects/:projectId/contenus/partage/:compte",
       "GET /projects/:projectId/contenus/:id/apercu",
       "PUT /projects/:projectId/contenus/:id/montre",
       "GET /projects/:projectId/contenus/:id/etat",
@@ -854,8 +857,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "GET /projects/:projectId/contenus/:id/presentation",
     ],
     champs: mots(`
-      autres candidats carte contenus detacheLe empechement facesRetirees fragment genre km membres mien montre planche present
-      presentation privees prives refus situees sonsRetires
+      accordeLe ailleurs autres candidats carte compte contenus detacheLe empechement facesRetirees fragment genre km membres mien
+      montre partages personnes planche present presentation privees prives projet refus situees sonsRetires tous
     `),
   },
   "participants.ts": {

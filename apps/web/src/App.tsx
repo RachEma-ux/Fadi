@@ -23,6 +23,7 @@ const PageContenu = lazy(() => import("./modules/projet-contenus/PageContenu").t
 const PagePresentation = lazy(() => import("./modules/sandbox/presentation/PagePresentation").then((m) => ({ default: m.PagePresentation })));
 const PageEditionFeuille = lazy(() => import("./modules/sandbox/planche/page-edition-feuille").then((m) => ({ default: m.PageEditionFeuille })));
 const PageSandbox = lazy(() => import("./modules/sandbox/PageSandbox").then((m) => ({ default: m.PageSandbox })));
+const PartagerCarte = lazy(() => import("./modules/projet-contenus/PartagerCarte").then((m) => ({ default: m.PartagerCarte })));
 const PageGeoData = lazy(() => import("./modules/geodata/PageGeoData").then((m) => ({ default: m.PageGeoData })));
 const StudioShell = lazy(() => import("./modules/studio/StudioShell").then((m) => ({ default: m.StudioShell })));
 const ProjectShell = lazy(() => import("./routes/ProjectShell").then((m) => ({ default: m.ProjectShell })));
@@ -160,7 +161,7 @@ export function App() {
             path="/geodata/*"
             element={
               <Suspense fallback={<Loading />}>
-                <PageGeoData />
+                <PageGeoData partage={(carte) => <Suspense fallback={<Loading />}><PartagerCarte key={carte.id} carte={carte.id} nom={carte.nom} /></Suspense>} />
               </Suspense>
             }
           />

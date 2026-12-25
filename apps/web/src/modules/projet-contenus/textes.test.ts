@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { NON_PERSISTED_QUERIES } from "../../lib/query-persister";
 import type { Contenu, ContenusDuProjet } from "./client";
-import { adresse, detail, etendue, facesNonMontrees, resume, genreDe } from "./textes";
+import { adresse, detail, etatDe, etendue, facesNonMontrees, resume, genreDe } from "./textes";
 
-const c = (x: Partial<Contenu>): Contenu => ({ id: "i", genre: "planche", cible: "p1", nom: "N", date: null, nombre: null, mien: true, auteur: "", montre: false, present: true, detacheLe: null, refus: null, ...x });
+const c = (x: Partial<Contenu>): Contenu => ({ id: "i", genre: "planche", cible: "p1", nom: "N", date: null, nombre: null, mien: true, auteur: "", montre: false, partages: 0, present: true, detacheLe: null, refus: null, ...x });
 const page = (contenus: Contenu[], prives: Partial<ContenusDuProjet["prives"]> = {}): ContenusDuProjet => ({ role: "lecteur", membres: 1, contenus, prives: { planche: 0, carte: 0, site: 0, presentation: 0, etude: 0, ...prives } });
 const texte = (x: ContenusDuProjet) => resume(x).join("");
 
@@ -19,6 +19,9 @@ describe("contenus du projet : textes et adresses", () => {
   it("résume pour l'auteur ce qui est montré", () => {
     expect(texte(page([c({}), c({ genre: "site" })]))).toBe("1 Planche, 1 site · aucun montré aux membres");
     expect(texte(page([c({ montre: true }), c({ montre: true })]))).toBe("2 Planches · 2 montrés aux membres");
+    const partagee = c({ genre: "carte", partages: 2 });
+    expect(texte(page([partagee]))).toBe("1 carte · aucun montré aux membres · 1 partagé avec des membres choisis");
+    expect([etatDe(partagee), etatDe({ ...partagee, partages: 1 })]).toEqual(["Partagée avec 2 personnes, en lecture seule", "Partagée avec 1 personne, en lecture seule"]);
   });
 
   it("ouvre l'original pour son auteur, la lecture filtrée pour un membre", () => {

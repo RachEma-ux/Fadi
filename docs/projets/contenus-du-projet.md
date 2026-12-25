@@ -24,6 +24,9 @@ présentation et l'étude économique rattachés au projet, et en montrer une pa
 - **Un auteur dont l'accès a été retiré** ne montre plus rien. Invité de nouveau, il retrouve ses contenus privés.
 - **Une couche publique peut révéler un lieu.** Celle dont l'emprise fait moins de 25 km est nommée à l'auteur avant qu'il
   accepte ; Fadi ne la retire pas de lui-même.
+- **Partager une carte avec des membres choisis du projet**, en lecture seule : menu ☰ de GeoData, « Partager », ou la ligne de la
+  carte dans le projet. L'auteur voit la liste des accès et retire chacun. Table `projets_contenus_acces` (migration 0185).
+  GeoData reçoit ce volet de l'application et ne connaît toujours aucun projet. Recette : `apps/web/e2e/partager-carte.mjs`.
 - **« Ne plus montrer » et « Détacher »** valent dès la lecture suivante au serveur : une Planche ou une présentation
   ouverte vérifie toutes les 20 s et au retour dans l'onglet. Rien n'est gardé dans le navigateur du membre.
 

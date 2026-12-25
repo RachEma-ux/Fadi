@@ -118,6 +118,7 @@ const NON_ATTEINTES = [
   [/\/atelier\/(planches|solides-exacts|publications|references-externes|scripts)\//, "aucun élément de ce genre dans le projet synthétique"],
   [/\/documents\/(plan|surfaces|programme|fiches|dossier-exemple|atelier|dessins)/, "document sans contenu dans ce projet ; tous demandent le droit d'export"],
   [/\/contenus\/:id\//, "mesuré par la recette projet-contenus.mjs"],
+  [/\/contenus\/partage$/, "répond à l'auteur d'une carte seulement ; mesuré par la recette partager-carte.mjs"],
   [/^\/(sandbox|studio05|studio06)\//, "réservé à un module inactif ou à l'administrateur ; les noms de projet y sont contrôlés, essai position-lectures"],
 ];
 const chemins = lecturesProjet().flatMap((modele) => {

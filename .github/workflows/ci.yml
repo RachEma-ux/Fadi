@@ -1221,6 +1221,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/projet-contenus node apps/web/e2e/projet-contenus.mjs 2>&1 | tee -a e2e.log
+      # Quatre comptes, données synthétiques, aucune attente fixe. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette Partager une carte — membre choisi, liste des accès, retrait, FR/EN à 1 280 et 390 px (apps/web/e2e/partager-carte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/partager-carte node apps/web/e2e/partager-carte.mjs 2>&1 | tee -a e2e.log
       # Réponses du serveur retenues puis rendues par la recette (aucune attente fixe) ; elle supprime ses projets, zones et collections.
       - name: Recette de la saisie gardée pendant l'enregistrement — réponse lente, échec, autre appareil, double clic, FR/EN à 1 280 et 390 px (apps/web/e2e/saisie-pendant-envoi.mjs)
         if: ${{ matrix.shard == 'complements' }}

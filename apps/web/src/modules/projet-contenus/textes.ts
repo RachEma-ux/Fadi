@@ -48,8 +48,8 @@ export function resume(page: ContenusDuProjet): string[] {
   const suitePrives = prives ? [" · ", compte(prives, ["contenu privé", "contenus privés"])] : [];
   const miens = c.contenus.filter((x) => x.mien);
   if (miens.length) {
-    const montres = c.contenus.filter((x) => x.montre).length;
-    return [...parGenre(c.contenus), " · ", montres ? compte(montres, ["montré aux membres", "montrés aux membres"]) : "aucun montré aux membres", ...suitePrives];
+    const montres = c.contenus.filter((x) => x.montre).length, partages = c.contenus.filter((x) => !x.montre && x.partages).length;
+    return [...parGenre(c.contenus), " · ", montres ? compte(montres, ["montré aux membres", "montrés aux membres"]) : "aucun montré aux membres", ...(partages ? [" · ", compte(partages, ["partagé avec des membres choisis", "partagés avec des membres choisis"])] : []), ...suitePrives];
   }
   const ouvrables = c.contenus.filter((x) => !x.refus);
   if (ouvrables.length) return [compte(ouvrables.length, ["contenu à ouvrir :", "contenus à ouvrir :"]), " ", ...parGenre(ouvrables), ...suitePrives];
@@ -76,6 +76,7 @@ export function etatDe(c: Contenu, detacheLe: string | null = null): string {
   if (!c.present) return "Ce contenu n’est plus disponible.";
   if (!c.mien) return c.genre === "planche" ? "Lecture seule, sans l’Emplacement" : c.genre === "carte" ? "Lecture seule, sans le cadrage du site" : "Lecture seule";
   if (c.montre) return "Montrée aux membres, en lecture seule";
+  if (c.partages) return `Partagée avec ${c.partages} personne${c.partages > 1 ? "s" : ""}, en lecture seule`;
   if (c.genre === "site") return "Privé : jamais montré aux membres";
   return c.genre === "etude" ? "Privée : visible de vous uniquement. Rattachement définitif." : "Privée : visible de vous uniquement";
 }

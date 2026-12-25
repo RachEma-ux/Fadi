@@ -25,6 +25,10 @@ export interface LienContenu {
   readonly genre: GenreRattachable;
   readonly cible: string;
   readonly montre: boolean;
+  /** Partagé nommément avec le compte qui lit. */
+  readonly partage: boolean;
+  /** Nombre de comptes avec qui ce contenu est partagé nommément ; servi à l'auteur seulement. */
+  readonly partages: number;
   /** Retiré par le propriétaire du projet : plus un contenu du projet, seul son auteur le voit encore. */
   readonly detacheLe: Date | null;
 }
@@ -62,29 +66,43 @@ export async function lireFiches(genre: GenreRattachable, auteur: string, cibles
      ) p WHERE present OR $2::text[] IS NOT NULL ORDER BY date DESC LIMIT 500`, [auteur, cibles])).map(fiche);
 }
 
+/** Le compte participe au projet, sans interruption depuis `depuis` (il en est le propriétaire, ou sa participation en cours est plus ancienne). */
+const PRESENT_DEPUIS = (compte: string, depuis: string) => `(EXISTS (SELECT 1 FROM projects pr WHERE pr.id = c.projet_id AND pr.owner_id = ${compte}) OR EXISTS (
+           SELECT 1 FROM project_participations pp JOIN people pe ON pe.id = pp.person_id
+            WHERE pp.project_id = c.projet_id AND pe.user_id = ${compte} AND pp.status = 'active' AND pp.created_at <= ${depuis}))`;
+
+/** Accès nommé en vigueur : contenu non détaché, auteur et destinataire présents depuis l'accord, destinataire ayant accès au projet. */
+const ACCES_VALABLE = `c.detache_le IS NULL AND ${PRESENT_DEPUIS("c.auteur_id", "x.accorde_le")} AND ${PRESENT_DEPUIS("x.compte_id", "x.accorde_le")}
+           AND EXISTS (SELECT 1 FROM project_effective_access ax WHERE ax.project_id = c.projet_id AND ax.user_id = x.compte_id)`;
+
 /**
  * Lien lu avec l'accès actuel de son auteur. Un auteur dont l'accès a pris fin ne montre plus rien ; invité de nouveau, il
  * retrouve ses liens privés : ce qu'il montrait avant (`montre_le` antérieur à sa participation en cours) reste caché
- * jusqu'à ce qu'il le montre encore.
+ * jusqu'à ce qu'il le montre encore. `$2` : le compte qui lit ; un accès nommé suit la même règle, des deux côtés.
  */
 const LIEN = `SELECT c.id, c.auteur_id AS auteur, coalesce(u.display_name, '') AS "auteurNom", c.genre, c.cible, c.detache_le AS "detacheLe",
-         c.detache_le IS NULL AND c.montre_le IS NOT NULL AND (a.role = 'proprietaire' OR EXISTS (
-           SELECT 1 FROM project_participations pp JOIN people pe ON pe.id = pp.person_id
-            WHERE pp.project_id = c.projet_id AND pe.user_id = c.auteur_id AND pp.status = 'active' AND pp.created_at <= c.montre_le)) AS montre
+         c.detache_le IS NULL AND c.montre_le IS NOT NULL AND ${PRESENT_DEPUIS("c.auteur_id", "c.montre_le")} AS montre,
+         EXISTS (SELECT 1 FROM projets_contenus_acces x WHERE x.contenu_id = c.id AND x.compte_id = $2 AND ${ACCES_VALABLE}) AS partage,
+         (SELECT count(*)::int FROM projets_contenus_acces x WHERE x.contenu_id = c.id AND ${ACCES_VALABLE}) AS partages
     FROM projets_contenus c JOIN project_effective_access a ON a.project_id = c.projet_id AND a.user_id = c.auteur_id
     JOIN users u ON u.id = c.auteur_id
    WHERE c.projet_id = $1`;
 
 /** Liens du projet dont l'auteur a encore accès au projet, ceux que le propriétaire a détachés compris. */
-export const listerLiens = (projet: string) => requete<LienContenu & QueryResultRow>(LIEN + " ORDER BY c.rattache_le, c.id", [projet]);
+export const listerLiens = (projet: string, lecteur: string) => requete<LienContenu & QueryResultRow>(LIEN + " ORDER BY c.rattache_le, c.id", [projet, lecteur]);
 
-export async function lireLien(projet: string, id: string): Promise<LienContenu | null> {
-  return (await requete<LienContenu & QueryResultRow>(LIEN + " AND c.id = $2", [projet, id]))[0] ?? null;
+export async function lireLien(projet: string, id: string, lecteur: string): Promise<LienContenu | null> {
+  return (await requete<LienContenu & QueryResultRow>(LIEN + " AND c.id = $3", [projet, lecteur, id]))[0] ?? null;
+}
+
+/** Lien d'un contenu du compte dans ce projet, s'il y est rattaché. */
+export async function lireMonLien(projet: string, auteur: string, genre: GenreRattachable, cible: string): Promise<LienContenu | null> {
+  return (await requete<LienContenu & QueryResultRow>(LIEN + " AND c.auteur_id = $2 AND c.genre = $3 AND c.cible = $4", [projet, auteur, genre, cible]))[0] ?? null;
 }
 
 /** Rattache, privé ; un contenu que le propriétaire avait détaché redevient un contenu privé du projet. */
-export async function rattacher(projet: string, auteur: string, genre: GenreRattachable, cible: string): Promise<void> {
-  await pool.query(
+export async function rattacher(projet: string, auteur: string, genre: GenreRattachable, cible: string, ex: Executeur = pool): Promise<void> {
+  await ex.query(
     `INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT ON CONSTRAINT projets_contenus_uniq DO UPDATE SET detache_le = NULL, montre_le = NULL, rattache_le = now()
        WHERE projets_contenus.detache_le IS NOT NULL`, [newId("pcont"), projet, auteur, genre, cible]);
@@ -92,7 +110,10 @@ export async function rattacher(projet: string, auteur: string, genre: GenreRatt
 
 /** Le propriétaire du projet détache un contenu qu'un membre lui montre : le lien reste daté, le contenu chez son auteur. */
 export async function detacherParProprietaire(projet: string, id: string): Promise<void> {
-  await pool.query("UPDATE projets_contenus SET detache_le = now(), montre_le = NULL WHERE projet_id = $1 AND id = $2 AND detache_le IS NULL", [projet, id]);
+  // Les accès nommés partent avec le lien : rattaché de nouveau, le contenu redevient privé.
+  await pool.query(
+    `WITH d AS (UPDATE projets_contenus SET detache_le = now(), montre_le = NULL WHERE projet_id = $1 AND id = $2 AND detache_le IS NULL RETURNING id)
+     DELETE FROM projets_contenus_acces x USING d WHERE x.contenu_id = d.id`, [projet, id]);
 }
 
 export async function detacher(projet: string, auteur: string, id: string): Promise<boolean> {
@@ -103,6 +124,68 @@ export async function montrer(projet: string, auteur: string, id: string, oui: b
   return ((await pool.query(
     `UPDATE projets_contenus SET montre_le = CASE WHEN $4 THEN now() END
       WHERE projet_id = $1 AND auteur_id = $2 AND id = $3 AND detache_le IS NULL`, [projet, auteur, id, oui])).rowCount ?? 0) > 0;
+}
+
+// ————————————————————————————————————————————————————————————— Accès nommés
+
+export interface MembreDuPartage {
+  readonly compte: string;
+  readonly nom: string;
+  readonly role: string;
+  /** Date de l'accord ; `null` : ce contenu n'est pas partagé avec cette personne. */
+  readonly accordeLe: Date | null;
+}
+
+/** Personnes qui ont accès au projet, l'auteur excepté, avec l'accès nommé que chacune a sur ce contenu. */
+export async function membresDuPartage(projet: string, auteur: string, contenu: string | null): Promise<MembreDuPartage[]> {
+  return requete<MembreDuPartage & QueryResultRow>(
+    `SELECT a.user_id AS compte, coalesce(nullif(btrim(u.display_name), ''), u.email) AS nom, a.role,
+            (SELECT x.accorde_le FROM projets_contenus_acces x JOIN projets_contenus c ON c.id = x.contenu_id
+              WHERE x.contenu_id = $3 AND x.compte_id = a.user_id AND ${ACCES_VALABLE}) AS "accordeLe"
+       FROM project_effective_access a JOIN users u ON u.id = a.user_id
+      WHERE a.project_id = $1 AND a.user_id <> $2 ORDER BY lower(coalesce(nullif(btrim(u.display_name), ''), u.email)), a.user_id`, [projet, auteur, contenu]);
+}
+
+/** Autres projets où l'auteur partage ce contenu : leur identifiant et le nombre de personnes, `null` = tous les membres. */
+export async function partagesAilleurs(projet: string, auteur: string, genre: GenreRattachable, cible: string): Promise<{ projet: string; personnes: number | null }[]> {
+  return requete(
+    `SELECT projet, personnes FROM (
+       SELECT c.projet_id AS projet, c.rattache_le, CASE WHEN c.montre_le IS NOT NULL AND ${PRESENT_DEPUIS("c.auteur_id", "c.montre_le")} THEN NULL
+              ELSE (SELECT count(*)::int FROM projets_contenus_acces x WHERE x.contenu_id = c.id AND ${ACCES_VALABLE}) END AS personnes
+         FROM projets_contenus c JOIN project_effective_access a ON a.project_id = c.projet_id AND a.user_id = c.auteur_id
+        WHERE c.auteur_id = $2 AND c.genre = $3 AND c.cible = $4 AND c.projet_id <> $1 AND c.detache_le IS NULL) p
+      WHERE personnes IS NULL OR personnes > 0 ORDER BY rattache_le DESC, projet LIMIT 50`, [projet, auteur, genre, cible]);
+}
+
+/**
+ * Partage un contenu de l'auteur avec un compte qui a déjà accès au projet ; faux s'il ne l'a pas. Le contenu est rattaché
+ * s'il ne l'est pas. L'accès au projet est contrôlé dans l'écriture même : rien n'est accordé à un compte qui vient de partir.
+ */
+export async function partagerAvec(projet: string, auteur: string, genre: GenreRattachable, cible: string, compte: string): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await rattacher(projet, auteur, genre, cible, client);
+    const r = await client.query(
+      `INSERT INTO projets_contenus_acces (contenu_id, compte_id)
+       SELECT c.id, a.user_id FROM projets_contenus c JOIN project_effective_access a ON a.project_id = c.projet_id
+        WHERE c.projet_id = $1 AND c.auteur_id = $2 AND c.genre = $3 AND c.cible = $4 AND a.user_id = $5 AND a.user_id <> c.auteur_id
+       ON CONFLICT (contenu_id, compte_id) DO UPDATE SET accorde_le = now()`, [projet, auteur, genre, cible, compte]);
+    await client.query(r.rowCount ? "COMMIT" : "ROLLBACK");
+    return !!r.rowCount;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/** Retire un accès nommé ; sans effet s'il n'existe plus. */
+export async function retirerAcces(projet: string, auteur: string, genre: GenreRattachable, cible: string, compte: string): Promise<void> {
+  await pool.query(
+    `DELETE FROM projets_contenus_acces x USING projets_contenus c
+      WHERE x.contenu_id = c.id AND c.projet_id = $1 AND c.auteur_id = $2 AND c.genre = $3 AND c.cible = $4 AND x.compte_id = $5`, [projet, auteur, genre, cible, compte]);
 }
 
 // ————————————————————————————————————————————————————————————— Site de projet et étude économique (liens existants)
