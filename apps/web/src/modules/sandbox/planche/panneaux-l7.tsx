@@ -13,6 +13,7 @@ import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_VERSION, type Disponibilite, type IdCommandeVersion } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { NomProjet } from "./nom-projet";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const commande = (id: IdCommandeVersion) => COMMANDES_VERSION.find((c) => c.id === id)!;
@@ -130,7 +131,7 @@ export function PanneauVersions({
           <li key={j.id} className={j.id === jalon?.id ? "planche-versions-choisi" : undefined} data-planche-versions-jalon={j.id}>
             <button type="button" className="planche-versions-ligne" aria-pressed={j.id === jalon?.id} onClick={() => onChoisir(j.id)}>
               <span>
-                <b>{j.nom}</b>
+                <b><NomProjet>{j.nom}</NomProjet></b>
                 <small>{dateCourte(j.date)} · {t("planche.version.empreinte", { empreinte: empreinteCourte(j.empreinte) })}</small>
               </span>
               <span>{j.statut || t("planche.version.non-renseigne")}</span>
@@ -142,7 +143,7 @@ export function PanneauVersions({
           <li key={v.id} data-planche-versions-variante={v.id}>
             <span className="planche-versions-ligne">
               <span>
-                <b>{v.nom}</b>
+                <b><NomProjet>{v.nom}</NomProjet></b>
                 <small>{dateCourte(v.creeA)}{v.jalon ? ` · ${t("planche.version.derivee", { nom: nomJalon(v.jalon) ?? v.jalon })}` : ""}</small>
               </span>
             </span>
@@ -313,7 +314,7 @@ export function PanneauBrouillon({
       <ul className="planche-versions-registre" data-planche-brouillon-variantes>
         {variantes.map((v) => (
           <li key={v.id} data-planche-brouillon-variante={v.id}>
-            <button type="button" className="planche-lien-bouton" onClick={() => onOuvrir(v.id)}>{v.nom}</button>
+            <button type="button" className="planche-lien-bouton" onClick={() => onOuvrir(v.id)}><NomProjet>{v.nom}</NomProjet></button>
             <small>{v.jalon ? t("planche.brouillon.depuis-jalon", { jalon: nomJalon(v.jalon) }) : t("planche.brouillon.depuis-etat", { date: dateCourte(v.creeA).slice(0, 10) })}</small>
           </li>
         ))}

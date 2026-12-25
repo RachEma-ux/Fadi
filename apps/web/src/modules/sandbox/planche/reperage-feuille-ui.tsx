@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { aireSurfaceFenetre, pasCarroyage, positionPointCoordonne, traitsSymbole } from "@parcours/sandbox-planche-model";
 import type { Feuille, FenetreVue, FenetreComposee, Id, ModificationFenetre, MotifHachure, NoteProjet, SymboleGabarit, Modele } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
+import { NomProjet, OptionNom } from "./nom-projet";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const separateur = (): "," | "." => (LANGUE_INTERFACE === "en" ? "." : ",");
@@ -166,7 +167,7 @@ export function AideReperage({ etat, s, donnees, actions }: { etat: EtatReperage
             <span>{t("planche.feuilles.reperage.motif")}</span>
             <select value={s.motif} onChange={(e) => s.setMotif(e.target.value)} onKeyDown={arreter} data-planche-reperage-motif>
               <option value="">{t("planche.feuilles.reperage.motif-aucun")}</option>
-              {donnees.motifs.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}
+              {donnees.motifs.map((m) => <OptionNom key={m.id} value={m.id}>{m.nom}</OptionNom>)}
             </select>
           </label>
           <span>{t("planche.feuilles.reperage.aide.surface", { n: String(s.points.length) })}</span>
@@ -304,7 +305,7 @@ export function ReperageFenetre({ w, modele, donnees, lecture, onModifier, actio
                 <td>
                   <select value={s.motif ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => actions.modifierSurface(w.id, s.id, { motif: e.target.value || null })} aria-label={t("planche.feuilles.reperage.motif")} data-planche-surface-motif>
                     <option value="">{t("planche.feuilles.reperage.motif-aucun")}</option>
-                    {donnees.motifs.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}
+                    {donnees.motifs.map((m) => <OptionNom key={m.id} value={m.id}>{m.nom}</OptionNom>)}
                   </select>
                   {s.motif && !motifDe(s.motif) ? ` ${t("planche.feuilles.reperage.motif-absent")}` : ""}
                 </td>
@@ -391,7 +392,7 @@ export function ReperageFeuille({ feuille, modele, donnees, s, lecture, actions 
         <ul className="planche-feuilles-reperage-liste" data-planche-reperage-symboles={feuille.symboles?.length ?? 0} data-planche-reperage-fleches={feuille.fleches?.length ?? 0}>
           {(feuille.symboles ?? []).map((x) => (
             <li key={x.id} data-planche-symbole={x.nom}>
-              <b>{x.nom}</b> <span data-planche-symbole-rotation={x.rotation}>{`${x.rotation}°`}</span>
+              <b><NomProjet>{x.nom}</NomProjet></b> <span data-planche-symbole-rotation={x.rotation}>{`${x.rotation}°`}</span>
               <button type="button" disabled={lecture} onClick={() => actions.modifierSymbole(x.id, { rotation: (x.rotation + 90) % 360 })} title={t("planche.feuilles.reperage.tourner")} aria-label={t("planche.feuilles.reperage.tourner")} data-planche-symbole-tourner>+90°</button>
               <button type="button" disabled={lecture} onClick={() => actions.modifierSymbole(x.id, null)} aria-label={t("planche.feuilles.reperage.retirer")} data-planche-symbole-retirer>×</button>
             </li>
