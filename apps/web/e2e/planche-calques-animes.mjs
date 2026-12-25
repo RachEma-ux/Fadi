@@ -99,6 +99,8 @@ try {
     await page.screenshot({ path: `${OUT}/panneau-${suffixe}.png` });
 
     // « Lire ce plan » : l'étage monte de 0 à 3 m, la toiture est cachée.
+    // Téléphone : chaque libellé est contre son champ ; à l'ordinateur, les en-têtes suffisent.
+    for (const x of await section.locator(".planche-calque-libelle").all()) assert.equal(await x.isVisible(), largeur <= 600);
     const lecteur = page.locator("[data-planche-lecteur='pret']");
     const jouer = async () => {
       await section.locator("[data-planche-calques-lire]").click();
@@ -107,7 +109,19 @@ try {
       assert.equal(await page.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-plan"), "2");
     };
     await jouer();
+    // Ordinateur : la liste des plans est repliée sur les points et le nom du plan en cours ; elle s'ouvre et se replie.
+    const replier = page.locator("[data-planche-lecteur-liste]"), noms = page.locator("[data-planche-lecteur-point] > span");
+    if (largeur > 600) {
+      assert.equal(await replier.getAttribute("aria-expanded"), "false");
+      assert.equal(await noms.count(), 1);
+    } else assert.equal(await replier.count(), 0);
     await page.screenshot({ path: `${OUT}/lecteur-${suffixe}.png` });
+    if (largeur > 600) {
+      await replier.click();
+      assert.equal(await noms.count(), await page.locator("[data-planche-lecteur-point]").count());
+      await replier.click();
+      assert.equal(await noms.count(), 1);
+    }
     // Au plan suivant, plus aucun décalage.
     await page.keyboard.press("End");
     await page.waitForFunction(() => document.querySelector("[data-planche-lecteur]").getAttribute("data-planche-lecteur-calques") === "", null, { timeout: 60000 });

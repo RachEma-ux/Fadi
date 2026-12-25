@@ -1,5 +1,5 @@
 import { Vector3, type Object3D } from "three";
-import { preparerCalquesC2, type SceneLecteur } from "@parcours/sandbox-planche-model";
+import { cleDuPlan, preparerCalquesC2, progressionDuPlan, type SceneLecteur } from "@parcours/sandbox-planche-model";
 
 /** Calques et éclairages du lecteur seulement. Ne change ni les données du modèle ni la direction du soleil. */
 export function brancherCalquesLecteur(s:SceneLecteur,racine:Object3D,lampes:ReadonlyMap<string,Object3D>) {
@@ -42,6 +42,7 @@ export function brancherCalquesLecteur(s:SceneLecteur,racine:Object3D,lampes:Rea
     }
     groupes.set(ref.id,l);
   }
+  const cles=s.plans.map(cleDuPlan);
   let dernierePose:number|undefined, dernierMode:boolean|undefined;
   let courant=new Map<string,{readonly visible:boolean;readonly decalageM:number}>();
   return {
@@ -56,6 +57,8 @@ export function brancherCalquesLecteur(s:SceneLecteur,racine:Object3D,lampes:Rea
       // Témoin observable, comme celui de la caméra : ce qui est réellement posé.
       return [...courant].map(([id,p])=>`${id}:${p.visible?p.decalageM.toFixed(2):"-"}`).join(" ");
     },
+    /** Où ce plan mène les calques, à la fin de leur mouvement. */
+    arrivee(p:SceneLecteur["plans"][number]){return poses(s.vol.plans.length===1?1:progressionDuPlan(s,cles.indexOf(cleDuPlan(p))),true);},
     /** Pose du calque `id` en ce moment ; `undefined` : à sa place. */
     pose(id:string){return courant.get(id);},
     parLocal(local:string){const id=localVersCalque.get(local);return id?courant.get(id):undefined;},

@@ -76,9 +76,9 @@ export function SectionCalquesAnimes({ modele, plans, lecture, onChanger, onLire
             return <tbody key={c.balise} data-planche-calque={nom}>
               <tr>
                 <th scope="row" translate="no">{nom}</th>
-                <td><input type="checkbox" aria-label={t("planche.calques.champ.montree", { balise: nom })} disabled={lecture} checked={c.montree} onChange={(e) => changer(c, { montree: e.target.checked })} /></td>
-                <td><ChampDecalage valeur={c.debut} libelle={t("planche.calques.champ.debut", { balise: nom })} inactif={lecture || !c.montree} poser={(debut) => changer(c, { debut })} /></td>
-                <td><ChampDecalage valeur={c.fin} libelle={t("planche.calques.champ.fin", { balise: nom })} inactif={lecture || !c.montree} poser={(fin) => changer(c, { fin })} /></td>
+                <td><span className="planche-calque-libelle" aria-hidden="true">{t("planche.calques.montree")}</span><input type="checkbox" aria-label={t("planche.calques.champ.montree", { balise: nom })} disabled={lecture} checked={c.montree} onChange={(e) => changer(c, { montree: e.target.checked })} /></td>
+                <td><span className="planche-calque-libelle" aria-hidden="true">{t("planche.calques.debut")}</span><ChampDecalage valeur={c.debut} libelle={t("planche.calques.champ.debut", { balise: nom })} inactif={lecture || !c.montree} poser={(debut) => changer(c, { debut })} /></td>
+                <td><span className="planche-calque-libelle" aria-hidden="true">{t("planche.calques.fin")}</span><ChampDecalage valeur={c.fin} libelle={t("planche.calques.champ.fin", { balise: nom })} inactif={lecture || !c.montree} poser={(fin) => changer(c, { fin })} /></td>
               </tr>
               <tr><td colSpan={4}><div className="planche-calque-objets">
                 <span className={objets ? undefined : "est-vide"}>{t(objets > 1 ? "planche.calques.objets" : objets ? "planche.calques.objet" : "planche.calques.sans-objet", { nombre: String(objets) })}</span>

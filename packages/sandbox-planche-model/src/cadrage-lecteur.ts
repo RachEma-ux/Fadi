@@ -138,6 +138,35 @@ export function facteurEnsemble(v: VueACadrer, points: readonly Vec3[]): number 
   return loin;
 }
 
+/** Bandes du haut (marque, boutons) et du bas (navigation), en pixels, que le bâtiment levé laisse libres. */
+const BANDE = 92;
+
+/**
+ * Cadre un bâtiment dont un calque animé s'écarte : ce qui se lève et ce qui reste tiennent dans l'image. La vue du plan ne
+ * change pas si tout y tient déjà ; sinon la caméra recule sur son axe et l'image glisse.
+ */
+export function cadrerLeve(v: VueACadrer, points: readonly Vec3[]): CadrageLecteur {
+  if (!(v.largeur > 0) || !(v.hauteur > 3 * BANDE) || !points.length) return CADRAGE_NEUTRE;
+  const l = REMPLISSAGE * v.largeur, h = v.hauteur - 2 * BANDE, x0 = (v.largeur - l) / 2;
+  const depart = emprise(v, points, 1);
+  if (depart && depart.x0 >= x0 && depart.x1 <= x0 + l && depart.y0 >= BANDE && depart.y1 <= BANDE + h) return CADRAGE_NEUTRE;
+  const tient = (f: number) => {
+    const e = emprise(v, points, f);
+    return e !== null && e.x1 - e.x0 <= l && e.y1 - e.y0 <= h;
+  };
+  let [pres, loin] = [1, 20];
+  if (!tient(loin)) return CADRAGE_NEUTRE;
+  if (tient(1)) loin = 1;
+  else
+    for (let i = 0; i < 30; i++) {
+      const m = Math.sqrt(pres * loin);
+      if (tient(m)) loin = m;
+      else pres = m;
+    }
+  const e = emprise(v, points, loin)!;
+  return { facteur: loin, dx: (v.largeur - e.x0 - e.x1) / 2, dy: (v.hauteur - e.y0 - e.y1) / 2 };
+}
+
 /** Rapproche le cadrage montré du cadrage voulu, sans à-coup ; il s'y arrête franchement. */
 export function amortirCadrage(a: CadrageLecteur, b: CadrageLecteur, dt: number): CadrageLecteur {
   const k = 1 - Math.exp(-6 * dt);

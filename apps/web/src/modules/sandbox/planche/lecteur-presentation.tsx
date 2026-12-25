@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { mouvementDuPlan, add, optiqueRedressee, type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { mouvementDuPlan, add, optiqueRedressee, type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type Vec3, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerLeve, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { brancherCalquesLecteur } from "./lecteur-calques";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
@@ -195,6 +195,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const [version, setVersion] = useState<Version>(versionInitiale);
   const [scene, setScene] = useState<SceneLecteur | null>(null);
   const [profil, setProfil] = useState<ProfilRendu>(profilInitial);
+  // Repliée, la liste ne montre que les points et le nom du plan en cours : le bâtiment reste visible.
+  const [listeOuverte, ouvrirListe] = useState(false);
   const [profilsOuverts, setProfilsOuverts] = useState(false);
   const planDeVol = (scene?.plans.length ?? 0) > 0;
   const profilRef = useRef<ProfilRendu>("technique");
@@ -511,21 +513,44 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         let temoinCalques: string | null = null;
         // Arrivée : cadrage voulu et cadrage montré ; le bâtiment tient dans la place que laissent les textes.
         const premier = s.plans[0]?.nature === "arrivee" ? cameraLecteur(s, 0) : null;
-        const extremes = pointsExtremes((voir) => {
-          if (!premier && !s.plans.some((x) => x.nature === "ensemble")) return;
-          const v = new THREE.Vector3();
-          gltf.scene.traverse((o) => {
-            const m = o as THREE.Mesh, p = m.isMesh ? m.geometry.getAttribute("position") : null;
-            // Repère de la Planche, comme la caméra du plan de vol.
-            if (p) for (let k = 0; k < p.count; k++) voir(v.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld).x, -v.z, v.y);
-          });
-        });
+        // Par calque animé, une seule fois, avant tout mouvement ; `undefined` : ce qui ne bouge pas.
+        const parCalque = new Map<string | undefined, Vec3[]>();
+        if (premier || calquesAnimables || s.plans.some((x) => x.nature === "ensemble"))
+          for (const calque of [undefined, ...(calquesAnimables ? s.animationCalquesC2!.calques.map((c) => c.id) : [])])
+            parCalque.set(calque, pointsExtremes((voir) => {
+              const v = new THREE.Vector3();
+              gltf.scene.traverse((o) => {
+                const m = o as THREE.Mesh, p = m.isMesh ? m.geometry.getAttribute("position") : null;
+                if (!p || (calquesAnimables ? calqueDe(m) : undefined) !== calque) return;
+                // Repère de la Planche, comme la caméra du plan de vol.
+                for (let k = 0; k < p.count; k++) voir(v.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld).x, -v.z, v.y);
+              });
+            }).filter(Boolean));
+        const extremes = [...parCalque.values()].flat();
+        /** Le bâtiment et ses calques là où ce plan les mène ; `null` si rien ne s'y écarte. */
+        const leves = new Map<PlanScene, Vec3[] | null>();
+        const extremesLeves = (x: PlanScene): Vec3[] | null => {
+          if (!leves.has(x)) {
+            const poses = calquesAnimables?.arrivee(x).filter((c) => c.visible && Math.abs(c.decalageM) > 1e-3) ?? [];
+            leves.set(x, poses.length ? [...extremes, ...poses.flatMap((c) => (parCalque.get(c.calqueId) ?? []).map((q) => ({ ...q, z: q.z + c.decalageM })))] : null);
+          }
+          return leves.get(x)!;
+        };
         // Vue d'ensemble sur un écran en hauteur : distance calculée une fois par plan et par taille d'écran.
         const ensembles = new Map<string, number | null>();
         const distanceEnsemble = (r: { width: number; height: number }) => (x: PlanScene): number | null => {
           const cle = `${s.plans.indexOf(x)}:${r.width}:${r.height}`;
-          if (!ensembles.has(cle)) ensembles.set(cle, facteurEnsemble({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremes));
+          if (!ensembles.has(cle)) ensembles.set(cle, facteurEnsemble({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremesLeves(x) ?? extremes));
           return ensembles.get(cle)!;
+        };
+        // Un écran large garde dans l'image ce qui se lève et ce qui reste ; le téléphone recule déjà la vue d'ensemble.
+        const cadresLeves = new Map<string, CadrageLecteur | null>();
+        const cadreLeve = (r: { width: number; height: number }) => (x: PlanScene): CadrageLecteur | null => {
+          const points = extremesLeves(x);
+          if (!points || (r.height > r.width && x.nature === "ensemble")) return null;
+          const cle = `${s.plans.indexOf(x)}:${r.width}:${r.height}`;
+          if (!cadresLeves.has(cle)) cadresLeves.set(cle, cadrerLeve({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, points));
+          return cadresLeves.get(cle)!;
         };
         let cadreVoulu: CadrageLecteur | null = null;
         let cadreMontre: CadrageLecteur | null = null;
@@ -550,11 +575,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             const pose = el.querySelector("[data-planche-lecteur-rang]")?.getAttribute("data-planche-lecteur-rang") === String(rang);
             if (pose) {
               occupesLus = maintenant;
-              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
+              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremesLeves(s.plans[0]!) ?? extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
             }
           }
           if (cadreVoulu) cadreMontre = cadreMontre && !reduit ? amortirCadrage(cadreMontre, cadreVoulu, dt) : cadreVoulu;
-          const cadre = cadrageLecteur(s, station, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR, cadreMontre, distanceEnsemble(r));
+          const cadre = cadrageLecteur(s, station, r.height > 0 ? r.width / r.height : FORMAT_REFERENCE_LECTEUR, cadreMontre, distanceEnsemble(r), cadreLeve(r));
           const recul = cadre.facteur;
           const brute = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
           const recule = brute && reculerCamera(brute, recul);
@@ -917,10 +942,15 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       })}
       {(!scene || erreur) && <p className="planche-lecteur-attente" role="status">{erreur ?? t("planche.lecteur.chargement")}</p>}
       {scene && n > 0 && !libre && (
-        <nav className="planche-lecteur-points" aria-label={t("planche.lecteur.plans")}>
+        <nav className={`planche-lecteur-points${telephone || listeOuverte ? "" : " est-repliee"}`} aria-label={t("planche.lecteur.plans")}>
+          {!telephone && (
+            <button type="button" className="planche-lecteur-replier" aria-expanded={listeOuverte} aria-label={t(listeOuverte ? "planche.lecteur.plans.replier" : "planche.lecteur.plans.deplier")} title={t(listeOuverte ? "planche.lecteur.plans.replier" : "planche.lecteur.plans.deplier")} onClick={() => ouvrirListe(!listeOuverte)} data-planche-lecteur-liste={listeOuverte ? "ouverte" : "repliee"}>
+              <IconeSandbox nom={listeOuverte ? "lecteurSuivant" : "lecteurPrecedent"} />
+            </button>
+          )}
           {scene.plans.map((x, i) => (
-            <button key={i} type="button" className={i === plan ? "est-courant" : undefined} aria-current={i === plan ? "step" : undefined} aria-label={t("planche.lecteur.aller", { n: String(i + 1), titre: nomDansLaListe(x) })} onClick={() => aller(progressionDuPlan(scene, i))} data-planche-lecteur-point={i + 1}>
-              {!telephone && <span>{nomDansLaListe(x)}</span>}
+            <button key={i} type="button" className={i === plan ? "est-courant" : undefined} aria-current={i === plan ? "step" : undefined} aria-label={t("planche.lecteur.aller", { n: String(i + 1), titre: nomDansLaListe(x) })} title={listeOuverte ? undefined : nomDansLaListe(x)} onClick={() => aller(progressionDuPlan(scene, i))} data-planche-lecteur-point={i + 1}>
+              {!telephone && (listeOuverte || i === plan) && <span>{nomDansLaListe(x)}</span>}
               <i />
             </button>
           ))}

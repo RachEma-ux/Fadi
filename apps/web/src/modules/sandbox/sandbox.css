@@ -10292,6 +10292,23 @@
   letter-spacing: inherit;
   text-transform: inherit;
 }
+.sandbox-planche .planche-lecteur-points .planche-lecteur-replier {
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  margin-right: -11px;
+  opacity: 1;
+}
+/* Repliée : une colonne de points ; seul le nom du plan en cours sort à sa gauche. */
+.sandbox-planche .planche-lecteur-points.est-repliee button { position: relative; }
+.sandbox-planche .planche-lecteur-points.est-repliee button > span:first-child:not(:last-child) {
+  position: absolute;
+  right: calc(100% + 14px);
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+}
 .sandbox-planche .planche-lecteur-points button.est-courant {
   opacity: 1;
 }
@@ -10867,6 +10884,7 @@
 .sandbox-planche .planche-calques-animes thead th:nth-child(n + 3) { width: 25%; }
 .sandbox-planche .planche-calques-animes tbody { border-top: 1px solid var(--atelier-ligne); }
 .sandbox-planche .planche-calques-animes td input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; min-height: 44px; }
+.sandbox-planche .planche-calque-libelle { display: none; }
 .sandbox-planche .planche-calques-animes td input[type="checkbox"] { width: 24px; height: 24px; }
 .sandbox-planche .planche-calques-animes [role="alert"] { display: block; color: var(--danger, maroon); }
 .sandbox-planche .planche-calque-objets { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
@@ -10874,13 +10892,17 @@
 .sandbox-planche .planche-calques-animes button { min-height: 44px; padding: 0 0.75rem; }
 @media (max-width: 600px) {
   .sandbox-planche .planche-calques-animes table,
-  .sandbox-planche .planche-calques-animes thead,
   .sandbox-planche .planche-calques-animes tbody,
   .sandbox-planche .planche-calques-animes tbody tr:last-child,
   .sandbox-planche .planche-calques-animes tbody tr:last-child td { display: block; }
-  .sandbox-planche .planche-calques-animes thead tr,
-  .sandbox-planche .planche-calques-animes tbody tr:first-child { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
-  .sandbox-planche .planche-calques-animes thead th:nth-child(n) { width: auto; }
+  /* Chaque libellé contre son champ : plus de ligne d'en-têtes à rapprocher des yeux. */
+  .sandbox-planche .planche-calques-animes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child { display: grid; grid-template-columns: 1fr 1fr; align-items: end; }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child > * { width: auto; }
+  .sandbox-planche .planche-calque-libelle { display: block; margin-bottom: 0.25rem; }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child > :nth-child(-n + 2) { align-self: center; }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child > :nth-child(2) { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; }
+  .sandbox-planche .planche-calques-animes tbody tr:first-child > :nth-child(2) .planche-calque-libelle { margin: 0; }
 }
 .sandbox-planche .planche-calques-boutons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
 .sandbox-planche .planche-ambiance small {
