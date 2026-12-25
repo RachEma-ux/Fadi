@@ -38,6 +38,7 @@ classé. « Protocole commun » signifie que le Worker se branche par `brancher(
 | `apps/web/src/modules/studio/exact/noyau-exact.worker.ts` | Studio (BIM) | non | OCCT (B4, OCCT-1/2) |
 | `apps/web/src/modules/atelier/nouveau/exact/exact.worker.ts` | Atelier (BIM) | non | OCCT (B4, OCCT-1/2) |
 | `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | Atelier (publication) | oui | génération de documents, B8.2c |
+| `apps/web/src/modules/sandbox/planche/lumiere-scene.worker.ts` | Sandbox | oui | lumière des pièces (X-357) |
 
 Constat au relevé : les modules GeoData, Parcours, Documents, Analyses et Collaboration n'avaient aucun Worker. B8.1
 a ajouté le premier Worker de GeoData.
