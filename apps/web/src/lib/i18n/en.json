@@ -6804,7 +6804,7 @@
 "Recto": "Front",
 "Recul de travail à confirmer": "Working setback to confirm",
 "Recul non uniforme enregistré comme proposition": "Non-uniform setback recorded as a proposal",
-"Recul non uniforme enregistré comme proposition ; enveloppe native uniforme inchangée, recalcul spécifique requis.": "Non-uniform setback recorded as a proposal; uniform native envelope unchanged, specific recomputation required.",
+"Recul non uniforme enregistré comme proposition ; enveloppe non évaluée, recalcul spécifique requis.": "Non-uniform setback recorded as a proposal; envelope not evaluated, specific recomputation required.",
 "Recul à recalculer": "Setback to recompute",
 "Reculer": "Back",
 "Reculer (↓ ou S)": "Back (↓ or S)",

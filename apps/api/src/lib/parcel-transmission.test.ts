@@ -32,6 +32,23 @@ describe("acceptParcel : recul uniforme", () => {
     expect(apres.setback).not.toHaveProperty("area");
   });
 
+  it.each([["vidé", { mode: "uniform", value: null }], ["« aucun »", { mode: "none" }], ["par côté", { mode: "per-edge", perEdge: [] }]])("recul %s : l'enveloppe calculée avant est retirée, contour changé ou non", (_nom, setback) => {
+    const avant = accepter(parcelle(RECTANGLE, 3)).writes.nativeParcel!;
+    for (const points of [RECTANGLE, [[0, 0], [25, 0], [25, 8], [0, 8]] as [number, number][]]) {
+      const snapshot = { ...parcelle(points, 3), design: { setback } } as unknown as ParcelSnapshot;
+      const apres = accepter(snapshot, avant).writes.nativeParcel!;
+      expect(apres.setback).not.toHaveProperty("envelope");
+      expect(apres.setback).not.toHaveProperty("area");
+    }
+  });
+
+  it("rien n'est dit du recul : l'enveloppe reste si le contour est le même, elle est retirée s'il a changé", () => {
+    const avant = accepter(parcelle(RECTANGLE, 3)).writes.nativeParcel!;
+    const sansRecul = (points: [number, number][]) => ({ ...parcelle(points, 3), design: {} }) as unknown as ParcelSnapshot;
+    expect(accepter(sansRecul(RECTANGLE), avant).writes.nativeParcel!.setback!.envelope).toEqual(avant.setback!.envelope);
+    expect(accepter(sansRecul([[0, 0], [25, 0], [25, 8], [0, 8]]), avant).writes.nativeParcel!.setback).not.toHaveProperty("envelope");
+  });
+
   it("un angle rentrant : l'enveloppe est non évaluée, et c'est dit", () => {
     const { transmission, writes } = accepter(parcelle([[0, 0], [20, 0], [20, 10], [10, 10], [10, 20], [0, 20]], 2));
     expect(transmission).toMatchObject({ status: "setback-pending", reason: "La parcelle a un angle rentrant : enveloppe de recul non évaluée." });

@@ -221,6 +221,10 @@ export function acceptParcel(input: AcceptInput): AcceptResult {
       rule: setback.rule || "Saisie projet à confirmer",
       ...(envelope && envelope.length >= 3 ? { envelope, area: polygonArea(envelope) } : {}),
     };
+  } else if (np.setback && (changed || setback)) {
+    // Contour changé, ou recul vidé, « aucun » ou par côté : l'enveloppe calculée avant ne répond plus à ce qui est transmis.
+    const { envelope: _envelope, area: _area, ...kept } = np.setback;
+    np.setback = kept;
   }
   if (snapshot.dossier?.parcel && Object.hasOwn(snapshot.dossier.parcel, "officialArea")) {
     const v = String(snapshot.dossier.parcel.officialArea ?? "").trim().replace(",", ".");
@@ -243,7 +247,7 @@ export function acceptParcel(input: AcceptInput): AcceptResult {
     reason = envelopeRefusal;
   } else if (setback?.mode && setback.mode !== "uniform") {
     status = "setback-pending";
-    reason = "Recul non uniforme enregistré comme proposition ; enveloppe native uniforme inchangée, recalcul spécifique requis.";
+    reason = "Recul non uniforme enregistré comme proposition ; enveloppe non évaluée, recalcul spécifique requis.";
   }
   return { transmission: { status, reason, at: now, signature }, writes };
 }
