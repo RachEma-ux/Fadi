@@ -110,7 +110,7 @@ async function accordDePosition(compte: string, planche: string | undefined, nom
   await tracerProjets(compte, planche, dessin, presents);
   const projets = [...new Set([...presents, ...await projetsTraces(compte, planche, points)])];
   if (!await tousOuverts(compte, projets)) return { refus: "export" };
-  const refus = await refusDuDessin(compte, nom, dessin);
+  const refus = await refusDuDessin(compte, nom, dessin, true);
   if (refus) return { refus: refus.motif, ...("objets" in refus ? { objets: refus.objets } : {}) };
   return parPoint.every((p) => p.length) ? { projets } : { refus: "site" };
 }

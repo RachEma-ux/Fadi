@@ -119,10 +119,10 @@
   border: 0;
   border-radius: 4px;
   overflow: hidden;
-  background: #dbe5e1;
+  background: #dce5df;
 }
 .consultation-attente progress::-webkit-progress-bar {
-  background: #dbe5e1;
+  background: #dce5df;
 }
 .consultation-attente progress::-webkit-progress-value {
   background: #1b4d42;
@@ -135,7 +135,7 @@
 }
 .consultation-attente small {
   font-size: 14px;
-  color: #5a6b66;
+  color: #5c6f6b;
 }
 /* « Visiter » et la visite du client. */
 .consultation .consultation-visiter {

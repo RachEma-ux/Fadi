@@ -1,6 +1,6 @@
 /** Contrôle commun à l'ouverture d'une copie partagée. Sans base : la trace et les droits sont simulés. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ajouterRectangle, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, ajouterRectangle, creerLocal, figerDossierConsultation, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() }, db: {} }));
 const { pool } = await import("../db/client.js");
@@ -58,6 +58,21 @@ describe("contrôle commun d'une copie partagée", () => {
     expect(await refusDuDessin("u", "N", dessin(ailleurs, texte("E 111111.25 N 222222.75")))).toMatchObject({ motif: "texte" });
     expect(await refusDuDessin("u", "10,5 et 5,5", dessin(ailleurs))).toMatchObject({ motif: "texte", objets: [{ genre: "planche" }] });
     expect(await refusDuDessin("u", "N", dessin(ailleurs, texte("Mur de 30.76 m")))).toBeNull();
+  }, 30_000);
+
+  it("visite et position ensemble : acceptées à la création ; une visite impossible garde son propre refus", async () => {
+    const visitable = (local: string): Modele => {
+      const n = ajouterNiveau(dessin(ailleurs), { nom: "REZ", altitude: 0, hauteur: 3 });
+      if (!n.ok) throw Error(n.erreur);
+      const l = creerLocal(n.modele, Object.keys(n.modele.racine.faces)[0]!, { numero: "1", nom: local, hauteur: 3 });
+      if (!l.ok) throw Error(l.erreur);
+      return l.modele;
+    };
+    const avec = (m: Modele) => figerDossierConsultation(m, { revision: "r", rubriques: ["visite"], position: true, planche: "p" })!;
+    expect(await refusDuDessin("u", "N", avec(visitable("SALLE")), true)).toBeNull();
+    expect(await refusDuDessin("u", "N", avec(dessin(ailleurs)), true)).toBeNull();
+    expect(await refusDuDessin("u", "N", avec(visitable("Site 10.5 / 5.5")), true)).toMatchObject({ motif: "texte" });
+    expect(await refusDuDessin("u", "N", avec(dessin(ailleurs))), "à la lecture, une visite absente ne montre rien").toMatchObject({ motif: "texte" });
   }, 30_000);
 
   it("données jointes qui gardent un lieu fermé à l'auteur : refusées", async () => {

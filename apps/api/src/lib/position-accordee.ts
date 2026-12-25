@@ -43,13 +43,16 @@ export type RefusDuDessin = { readonly motif: "repere" | "export" } | { readonly
 /**
  * Un lieu que le serveur ne sait pas rapprocher avec certitude de celui de la Planche n'est pas montré : seuls son
  * emplacement et un point de base dans un système reconnu le sont, jamais des coordonnées écrites ou tracées.
+ * `depot` : dessin de l'auteur, à la création du lien ; sa visite n'est pas encore calculée. Une visite impossible n'y est pas
+ * un refus de position : la composition de la copie, juste après, la refuse avec son propre motif.
  */
-export async function refusDuDessin(auteur: string, nom: string, dessin: Modele): Promise<RefusDuDessin | null> {
+export async function refusDuDessin(auteur: string, nom: string, dessin: Modele, depot = false): Promise<RefusDuDessin | null> {
   if (!await comparable(pointsDuDessin(dessin))) return { motif: "repere" };
   if (repeteUnLieu(dessin, await lieuxRetenus(auteur))) return { motif: "export" };
   const connus = await degresDuDessin(dessin);
-  const lue = await lireIsole(`lieu:${auteur}`, async () => ({ genre: "consultation", nom, modele: JSON.stringify(dessin), accordee: false, depot: false, connus }), false);
+  const lue = await lireIsole(`lieu:${auteur}`, async () => ({ genre: "consultation", nom, modele: JSON.stringify(dessin), accordee: false, depot, connus }), false);
   if (lue?.etat !== "lu") return { motif: "texte", objets: [] };
+  if (depot && !lue.reponse.ok && (lue.reponse.motif === "visite-indisponible" || lue.reponse.motif === "visite-trop-grande")) return null;
   return lue.reponse.ok ? null : { motif: "texte", objets: lue.reponse.objets ?? [] };
 }
 
