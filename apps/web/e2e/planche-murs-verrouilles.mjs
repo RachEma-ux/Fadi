@@ -136,26 +136,32 @@ await page.keyboard.press("Control+z");
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n, pas0);
 check("Annuler : aucun avis, mur toujours tel quel", (await avis.count()) === 0 && (await forme(NORD)) === avant);
 
-// --- Info entité d'un mur verrouillé lui-même : la fiche dit ce qui le retient, pas « modifié à la main » ---------------------
-await semer(page, { texte: brouillon(P.verrouillerOccurrences(P.modifierBalise(dessin, BALISE, { verrouillee: false }).modele, [occ(NORD)], true).modele), id: occ(NORD) });
-await choisir([occ(NORD)]);
-await ouvrirInfo("mur");
-const etatMur = page.locator("[data-planche-info-mur]");
-check("Info entité dit pourquoi le mur ne change pas", (await etatMur.getAttribute("data-planche-info-mur")) === "verrouille" && (await texte(etatMur)) === (EN
+// --- Info entité, trois cas (balise seule, mur seul, les deux) : la fiche dit ce qui retient le mur, pas « modifié à la main » ---
+const surLui = (m) => ({ ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [occ(NORD)]: { ...m.racine.occurrences[occ(NORD)], verrouille: true } } } });
+const sansBalise = P.modifierBalise(dessin, BALISE, { verrouillee: false }).modele;
+const MUR = EN
   ? "Wall “Mur nord” stays as it is: it is locked. Unlock it (Entity info or context menu) to change it."
-  : "Le mur « Mur nord » reste tel quel : il est verrouillé. Déverrouillez-le (Info entité ou menu contextuel) pour le modifier."), await texte(etatMur));
-check("ses couches ne se saisissent pas", await couches.isDisabled());
-await etatMur.scrollIntoViewIfNeeded();
-await page.screenshot({ path: `${OUT}/3-info-entite-${SUITE}.png` });
+  : "Le mur « Mur nord » reste tel quel : il est verrouillé. Déverrouillez-le (Info entité ou menu contextuel) pour le modifier.";
+const DEUX = EN
+  ? "Wall “Mur nord” stays as it is: it is locked, and so is its tag “Existant”. Unlock both (Entity info and Tags panel) to change it."
+  : "Le mur « Mur nord » reste tel quel : il est verrouillé, et sa balise « Existant » aussi. Déverrouillez les deux (Info entité et panneau Balises) pour le modifier.";
+const etatMur = page.locator("[data-planche-info-mur]");
+for (const [cas, modele, phrase] of [["balise", dessin, PHRASE], ["mur", surLui(sansBalise), MUR], ["les-deux", surLui(dessin), DEUX]]) {
+  await semer(page, { texte: brouillon(modele), id: occ(NORD) });
+  await choisir([occ(NORD)]);
+  await ouvrirInfo("mur");
+  check(`Info entité (${cas}) dit pourquoi le mur ne change pas`, (await etatMur.getAttribute("data-planche-info-mur")) === "verrouille" && (await texte(etatMur)) === phrase, await texte(etatMur));
+  check(`Info entité (${cas}) : ses couches ne se saisissent pas`, await couches.isDisabled());
+  await etatMur.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/3-info-entite-${cas}-${SUITE}.png` });
+}
 
 // Le mur et sa balise verrouillés : l'avis dit les deux.
-await semer(page, { texte: brouillon({ ...dessin, racine: { ...dessin.racine, occurrences: { ...dessin.racine.occurrences, [occ(NORD)]: { ...dessin.racine.occurrences[occ(NORD)], verrouille: true } } } }), id: occ(NORD) });
+await semer(page, { texte: brouillon(surLui(dessin)), id: occ(NORD) });
 await choisir([TOIT]);
 await changerPente("40");
 await avis.waitFor();
-check("mur et balise verrouillés : l'avis dit les deux", (await texte(avis)).endsWith(EN
-  ? "Wall “Mur nord” stays as it is: it is locked, and so is its tag “Existant”. Unlock both (Entity info and Tags panel) to change it."
-  : "Le mur « Mur nord » reste tel quel : il est verrouillé, et sa balise « Existant » aussi. Déverrouillez les deux (Info entité et panneau Balises) pour le modifier."), await texte(avis));
+check("mur et balise verrouillés : l'avis dit les deux", (await texte(avis)).endsWith(DEUX), await texte(avis));
 await page.screenshot({ path: `${OUT}/4-les-deux-${SUITE}.png` });
 
 // --- Témoin : balise déverrouillée, la même pente passe et le mur suit ----------------------------------------------------------
