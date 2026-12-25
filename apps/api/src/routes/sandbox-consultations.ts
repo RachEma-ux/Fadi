@@ -115,16 +115,29 @@ async function accordDePosition(compte: string, planche: string | undefined, nom
   return parPoint.every((p) => p.length) ? { projets } : { refus: "site" };
 }
 
-interface LigneLien { readonly jeton: string; readonly nom: string; readonly modele: unknown; readonly proprietaire_id: string }
+interface LigneLien { readonly jeton: string; readonly nom: string; readonly modele: unknown; readonly modele_sans_position: unknown; readonly proprietaire_id: string }
 /** Un lien sans relevé de ses projets ne montre pas la position. */
 function positionServie(l: LigneLien): Promise<boolean> {
   const modele = l.modele as Modele, d = lireDossierConsultation(modele);
   return positionAccordee(l.proprietaire_id, d?.position === true && d.planche ? { planche: d.planche, nom: l.nom, projets: d.projets ?? [], dessin: modele } : null);
 }
 
-/** Copie d'un lien, composée hors du fil des requêtes. `cle` : une file par compte à la création, par lien à la lecture. */
-const composer = async (cle: string, nom: string, modele: Modele, droit: { readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[] }): Promise<Issue | null> =>
-  lireIsole(cle, async () => ({ genre: "consultation", nom, modele: JSON.stringify(modele), connus: droit.accordee ? [] : await degresDuDessin(modele), ...droit }), true);
+/**
+ * Copie d'un lien, composée hors du fil des requêtes. `cle` : une file par compte à la création, par lien à la lecture.
+ * `situe` : le dessin qui dit le lieu, quand la copie à lire ne le dit plus.
+ */
+const composer = async (cle: string, nom: string, modele: Modele, droit: { readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[] }, situe = modele): Promise<Issue | null> =>
+  lireIsole(cle, async () => ({ genre: "consultation", nom, modele: JSON.stringify(modele), connus: droit.accordee ? [] : await degresDuDessin(situe), ...droit }), true);
+
+/**
+ * Copie servie par un lien. Quand la position n'est plus accordée, c'est la seconde copie, tirée du dessin de l'auteur à la
+ * création : la première ne dit plus lesquels de ses objets viennent du site. Sans seconde copie, rien n'est servi (`null`).
+ */
+async function composerServie(l: LigneLien, accordee: boolean): Promise<Issue | null> {
+  const modele = l.modele as Modele, droit = { accordee, depot: false } as const;
+  if (accordee || lireDossierConsultation(modele)?.position !== true) return composer(`lien:${l.jeton}`, l.nom, modele, droit);
+  return l.modele_sans_position ? composer(`lien:${l.jeton}`, l.nom, l.modele_sans_position as Modele, droit, modele) : null;
+}
 
 export const sandboxConsultationsRouter = Router();
 sandboxConsultationsRouter.use(requireAuth);
@@ -163,15 +176,18 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   if ((actifs.rows[0]?.n ?? 0) >= LIENS_ACTIFS_MAX) return void res.status(409).json({ error: "limite", message: `${LIENS_ACTIFS_MAX} liens actifs au plus : révoquez-en un.` });
   const issue = await composer(req.user!.id, nom, dessin, { accordee: position, depot: true, projets: accord.projets });
   if (issue?.etat !== "lu") return void res.status(503).json({ error: "occupe", message: "La copie n’a pas pu être préparée. Réessayez." });
-  const lue = issue.reponse;
+  // Position incluse : une seconde copie, sans elle, est rangée pour le jour où le droit d'export manquera.
+  const seconde = position && issue.reponse.ok ? await composer(req.user!.id, nom, dessin, { accordee: false, depot: true }) : issue;
+  if (seconde?.etat !== "lu") return void res.status(503).json({ error: "occupe", message: "La copie n’a pas pu être préparée. Réessayez." });
+  const lue = seconde.reponse.ok ? issue.reponse : seconde.reponse;
   if (!lue.ok && lue.motif === "illisible") return invalide("modele", "Dessin illisible.");
   if (!lue.ok && lue.motif === "visite-indisponible") return void res.status(422).json({ error: "visite", message: "Aucun local de ce dessin ne peut être visité." });
   if (!lue.ok && lue.motif === "visite-trop-grande") return void res.status(422).json({ error: "visite-taille", message: "Ce bâtiment est trop grand pour la visite virtuelle." });
   if (!lue.ok) return void res.status(422).json({ error: "position", motif: lue.motif, objets: lue.objets ?? [], message: "Ce dessin dit une position que Fadi ne sait pas retirer." });
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LigneConsultation>(
-    `INSERT INTO sandbox_consultations (jeton, proprietaire_id, nom, modele, mesure, echeance) VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLONNES}`,
-    [jeton, req.user!.id, nom, lue.copie, b["mesure"], echeance],
+    `INSERT INTO sandbox_consultations (jeton, proprietaire_id, nom, modele, mesure, echeance, modele_sans_position) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLONNES}`,
+    [jeton, req.user!.id, nom, lue.copie, b["mesure"], echeance, position && seconde.reponse.ok ? seconde.reponse.copie : null],
   );
   res.status(201).json({ lien: lien(r.rows[0]!) });
 });
@@ -193,7 +209,7 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Lien indisponible." });
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton)) return indisponible();
   const r = await pool.query<LigneLien & { cree_le: Date; mesure: boolean }>(
-    `SELECT jeton, proprietaire_id, nom, cree_le, mesure, modele FROM sandbox_consultations
+    `SELECT jeton, proprietaire_id, nom, cree_le, mesure, modele, modele_sans_position FROM sandbox_consultations
       WHERE jeton = $1 AND ${ACTIF}
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)`,
     [jeton],
@@ -202,7 +218,7 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   if (!l) return indisponible();
   // Refaite à chaque lecture : un lien antérieur suit la règle du jour, et le droit d'export est relu.
   const accordee = await positionServie(l);
-  const issue = await composer(`lien:${jeton}`, l.nom, l.modele as Modele, { accordee, depot: false });
+  const issue = await composerServie(l, accordee);
   if (issue?.etat === "indisponible") return void res.status(503).json({ error: "occupe", message: "Réessayez dans un instant." });
   if (issue?.etat !== "lu" || !issue.reponse.ok) return indisponible();
   retenirTextures(jeton, accordee, issue.reponse.copie);
@@ -221,7 +237,7 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
 async function textureDuLien(jeton: string, empreinte: string): Promise<boolean> {
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton) || !EMPREINTE_TEXTURE.test(empreinte)) return false;
   const r = await pool.query<LigneLien>(
-    `SELECT jeton, proprietaire_id, nom, modele FROM sandbox_consultations
+    `SELECT jeton, proprietaire_id, nom, modele, modele_sans_position FROM sandbox_consultations
       WHERE jeton = $1
         AND revoque_le IS NULL AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)
         -- même condition que ACTIF, écrite en clair (garde BD-2.5 : aucune nouvelle interpolation SQL)
@@ -249,7 +265,7 @@ const retenirTextures = (jeton: string, accordee: boolean, copie: string): void 
 };
 async function texturesServies(l: LigneLien): Promise<ReadonlySet<string>> {
   const accordee = await positionServie(l), cle = cleServie(l.jeton, accordee);
-  return servies.get(cle) ?? garderTextures(cle, composer(`lien:${l.jeton}`, l.nom, l.modele as Modele, { accordee, depot: false }).then((i) => {
+  return servies.get(cle) ?? garderTextures(cle, composerServie(l, accordee).then((i) => {
     if (i?.etat === "lu" && i.reponse.ok) return empreintesDe(i.reponse.copie);
     servies.delete(cle);
     return new Set<string>();

@@ -246,7 +246,7 @@ describe("visite virtuelle d'un lien", () => {
       if (!c.ok) throw Error(c.erreur);
       m = c.modele;
     }
-    expect(copieDeConsultation(pose(m, ["visite"]), "Maison", { accordee: false, depot: true })).toMatchObject({ ok: false, motif: "visite-trop-grande" });
+    for (const accordee of [false, true]) expect(copieDeConsultation(pose(m, ["visite"]), "Maison", { accordee, depot: true })).toMatchObject({ ok: false, motif: "visite-trop-grande" });
   }, 30_000);
 
   it("un objet du site ne laisse aucune trace dans la visite : à la racine, dans un groupe, position montrée ou non", () => {

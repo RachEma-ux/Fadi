@@ -37,7 +37,8 @@ Qui lit la position d'un terrain, et ce que lisent les autres membres.
   cet emplacement, est rattachée à un projet ou située sur le site d'un projet, avec le droit d'export sur chacun, et au
   moins un site déclaré à cet endroit. Un point de base sans système reconnu, ou des coordonnées écrites, la font refuser.
   Le lien garde la liste de ces projets : le droit y est relu à chaque ouverture, comme le site
-  déclaré ; sans site ouvert à cet endroit, la position n'est plus servie. Un projet reste en cause après le
+  déclaré ; sans site ouvert à cet endroit, la position n'est plus servie, ni les objets du site : une seconde copie, composée
+  sans eux à la création (`modele_sans_position`), la remplace aussitôt, et un lien qui ne l'a pas ne sert rien. Un projet reste en cause après le
   détachement de la Planche, ou après avoir partagé son site, pour elle et pour toute Planche du même compte au même lieu
   (`planches_projets_traces`, migration 0145), même supprimé par une autre personne ; le propre projet supprimé d'un
   compte ne lui retient rien. Tant qu'un compte a une telle Planche liée à un projet fermé pour lui, ses autres dessins ne

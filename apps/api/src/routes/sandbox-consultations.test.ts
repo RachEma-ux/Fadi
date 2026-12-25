@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, grouper, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { LIENS_ACTIFS_MAX } from "./sandbox-consultations.js";
 import { pool } from "../db/client.js";
@@ -96,7 +96,7 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     await pool.query("UPDATE sandbox_consultations SET modele = $1 WHERE jeton = $2", [JSON.stringify(situe), sans]);
     expect(await lire(sans)).toEqual([]);
     await pool.query("UPDATE sandbox_consultations SET modele = $1 WHERE jeton = $2", [JSON.stringify(fige([], true)), sans]);
-    expect(await lire(sans)).toEqual([]);
+    await request(app).get(`/consultation/api/${sans}`).expect(404);
     // Position : une Planche du compte, enregistrée avec ce même emplacement et rattachée à un projet qu'il peut exporter.
     const refus = async (modele: Modele) => { const r = await creer(modele); return { statut: r.status, motif: r.body.motif as string }; };
     expect(await refus(fige([], true))).toEqual({ statut: 403, motif: "planche" });
@@ -160,6 +160,41 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const ecrit = await a.post("/sandbox/consultations").send({ nom: "X = 111111,11 Y = 222222,22", modele: dessin(), mesure: true, echeance: null });
     expect({ statut: ecrit.status, corps: ecrit.body }).toMatchObject({ statut: 422, corps: { error: "position", motif: "texte-coordonnees", objets: [{ genre: "planche" }] } });
     expect(JSON.stringify(ecrit.body)).not.toContain("111111");
+  });
+
+  it("droit d'export retiré : le lien déjà créé sert aussitôt la copie rangée sans la position", async () => {
+    // Valeurs fictives : aucun lieu réel.
+    const lieu = { latitude: 1.234567, longitude: 2.345678, altitude: 77.125, nord: 1.054, adresse: "TEMOIN-LIEU" };
+    const base = dessin() as Modele, plus = ajouterRectangle(base, v3(20, 0, 0), v3(5, 0, 0), v3(0, 5, 0)).modele;
+    const neuf = (k: "faces" | "aretes") => Object.keys(plus.racine[k]).filter((i) => !base.racine[k][i]);
+    const g = grouper(plus, [...neuf("faces"), ...neuf("aretes")]);
+    const objet = { ...g.modele.racine.occurrences[g.occurrence]!, donnees: { terrain: "fictif" } };
+    const modele = { ...g.modele, racine: { ...g.modele.racine, occurrences: { [g.occurrence]: objet } },
+      annotations: { ...g.modele.annotations, reglages: { ...g.modele.annotations?.reglages, emplacement: lieu } } } as unknown as Modele;
+    const a = await compte("consult-retrait@example.com");
+    await compte("consult-retrait-autre@example.com");
+    const id = async (email: string) => (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email])).rows[0]!.id;
+    const moi = await id("consult-retrait@example.com"), lui = await id("consult-retrait-autre@example.com");
+    const projet = (await a.post("/projects").send({ code: "P.911", name: "Fictif" })).body.id as string;
+    await pool.query("UPDATE projects SET site_observations = $1 WHERE id = $2", [JSON.stringify({ geographic: { latitude: lieu.latitude, longitude: lieu.longitude } }), projet]);
+    await a.put("/sandbox/planches/p1").send({ nom: "Plan", modele, versionBase: 0, operations: [] }).expect(200);
+    await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-retrait', $1, $2, 'planche', 'p1')", [projet, moi]);
+    const fige = figerDossierConsultation(modele, { revision: "r1", rubriques: [], position: true, planche: "p1" })!;
+    const jeton = (await a.post("/sandbox/consultations").send({ nom: "Maison", modele: fige, mesure: true, echeance: null }).expect(201)).body.lien.jeton as string;
+    const lire = async () => {
+      const r = await request(app).get(`/consultation/api/${jeton}`).expect(200), m = r.body.modele as Modele;
+      return { objets: Object.keys(m.racine.occurrences).length, definitions: Object.keys(m.definitions).length, faces: Object.keys(m.racine.faces).length, lieu: r.text.includes("TEMOIN-LIEU") || r.text.includes("1.234567") };
+    };
+    const proprietaire = (u: string) => pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [u, projet]);
+    expect(await lire()).toEqual({ objets: 1, definitions: 1, faces: 1, lieu: true });
+    await proprietaire(lui);
+    expect(await lire()).toEqual({ objets: 0, definitions: 0, faces: 1, lieu: false });
+    await proprietaire(moi);
+    expect(await lire()).toEqual({ objets: 1, definitions: 1, faces: 1, lieu: true });
+    // Un lien qui n'a pas cette seconde copie ne sert rien une fois le droit retiré.
+    await pool.query("UPDATE sandbox_consultations SET modele_sans_position = NULL WHERE jeton = $1", [jeton]);
+    await proprietaire(lui);
+    await request(app).get(`/consultation/api/${jeton}`).expect(404);
   });
 
   it("échéance passée : indisponible ; échéance future : lisible ; champ fautif nommé", async () => {
