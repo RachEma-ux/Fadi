@@ -13,9 +13,10 @@ import { controlerEnveloppe, enveloppeDe, type ReglagesEnveloppe } from "./envel
 import type { Id, Modele } from "./geometrie-libre.js";
 import { figerDossierConsultation, lireDossierConsultation, type DossierConsultation } from "./planche-c3-consultation.js";
 import { lireSurfaces, releverSurfaces } from "./planche-c3-surfaces.js";
+import { deriverVisiteClient, lireVisiteClient, type VisiteClient } from "./visite-client.js";
 import { lireUrbanisme, type RegleUrba, type VarianteUrba } from "./planche-c3-urbanisme.js";
 
-type Ajouts = { readonly locaux?: Record<Id, Local>; readonly niveaux?: Record<Id, Niveau>; readonly enveloppe?: ReglagesEnveloppe };
+type Ajouts = { readonly locaux?: Record<Id, Local>; readonly niveaux?: Record<Id, Niveau>; readonly enveloppe?: ReglagesEnveloppe; readonly visiteClient?: VisiteClient };
 interface Rubrique {
   readonly annotations: Ajouts;
   /** Entrées de l'extension de la rubrique, dans l'ordre où le modèle les accepte. */
@@ -63,6 +64,25 @@ function capaciteDe(m: Modele, nu: Modele): Rubrique {
   };
 }
 
+/**
+ * Visite virtuelle : sols, montées, noms des niveaux et des locaux praticables, dérivés à la création du lien du seul dessin
+ * que la copie garde (un objet du site retiré ne laisse pas de sol). À la lecture, ces données sont relues champ par champ.
+ */
+function visiteDe(m: Modele, nu: Modele, depot: boolean): Rubrique | null {
+  const gardes = <T>(tous: Readonly<Record<Id, T>>, gardees: Readonly<Record<Id, unknown>>): Record<Id, T> =>
+    Object.fromEntries(Object.entries(tous).filter(([id]) => Object.hasOwn(gardees, id)));
+  const visiteClient = depot
+    ? deriverVisiteClient({ ...m, racine: { ...m.racine, faces: gardes(m.racine.faces, nu.racine.faces), occurrences: gardes(m.racine.occurrences, nu.racine.occurrences) } })
+    : lireVisiteClient(m.annotations?.visiteClient);
+  if (!visiteClient) return null;
+  const niveaux: Record<Id, Niveau> = {};
+  for (const { id } of visiteClient.niveaux) {
+    const n = m.annotations?.niveaux?.[id];
+    if (n) niveaux[id] = { id, nom: n.nom, altitude: n.altitude, hauteur: n.hauteur };
+  }
+  return { annotations: { niveaux, visiteClient }, donnees: [] };
+}
+
 const textesDe = (v: unknown): string[] => (typeof v === "string" ? [v] : typeof v === "object" && v ? Object.values(v).flatMap(textesDe) : []);
 
 /**
@@ -80,14 +100,17 @@ export function copieDeConsultation(brut: unknown, nom: string, { accordee, depo
   if (!nu.ok) return nu;
   let copie = nu.modele;
   const situant = texteDuSite(m, connus);
+  const visite = rubriques.includes("visite") ? visiteDe(m, nu.modele, depot) : undefined;
+  if (visite === null) return { ok: false, motif: "visite-indisponible" };
   const ajouts: readonly (readonly [string, Rubrique])[] = [
     ...(rubriques.includes("surfaces") ? [["planche-c3-surfaces", surfacesDe(m, nu.modele.racine.faces)] as const] : []),
     ...(rubriques.includes("capacite") ? [["planche-c3-urbanisme", capaciteDe(m, nu.modele)] as const] : []),
+    ...(visite ? [["", visite] as const] : []),
   ];
   for (const [extension, { annotations, donnees }] of ajouts) {
     const situe = position ? undefined : textesDe([annotations, donnees]).find(situant);
     if (situe !== undefined) return { ok: false, motif: "texte-coordonnees" };
-    copie = { ...copie, annotations: { ...copie.annotations!, ...annotations } };
+    copie = { ...copie, annotations: { ...copie.annotations!, ...annotations, ...(annotations.niveaux ? { niveaux: { ...copie.annotations?.niveaux, ...annotations.niveaux } } : {}) } };
     for (const { cle, valeur } of donnees) {
       const lue = lireValeurDonnee(valeur);
       const r = lue && changerDonneesExtension(copie, extension, { genre: "projet" }, { cle, valeur: lue });
@@ -101,5 +124,7 @@ export function copieDeConsultation(brut: unknown, nom: string, { accordee, depo
     if (!fige) return { ok: false, motif: "illisible" };
     copie = fige;
   }
+  // Posée en dernier : les opérations du modèle ne connaissent pas ce champ, propre à la copie d'un lien.
+  if (visite) copie = { ...copie, annotations: { ...copie.annotations!, visiteClient: visite.annotations.visiteClient! } };
   return { ...nu, modele: copie };
 }

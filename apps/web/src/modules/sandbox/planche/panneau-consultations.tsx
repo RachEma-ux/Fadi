@@ -5,6 +5,7 @@
  * liste des versions figées : copier, révoquer. Le modèle n'est jamais modifié par le lien.
  */
 import { ChoisirDossier, RetourDossier, type PartageDossier } from "./planche-c3-consultation";
+import { finVisiteMax } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
@@ -73,7 +74,8 @@ export function PanneauConsultations({
       <div className="planche-consultations-reglages">
         <label className="planche-reserves-champ">
           <span>{t("planche.consultation.champ.echeance")}</span>
-          <input type="date" value={echeance} min={aujourdhui} onKeyDown={arreter} onChange={(e) => onEcheance(e.target.value)} data-planche-consultation-champ="echeance" />
+          <input type="date" value={echeance} min={aujourdhui} max={dossier?.choix.rubriques.includes("visite") ? finVisiteMax(aujourdhui) : undefined} required={dossier?.choix.rubriques.includes("visite")} aria-describedby="consultation-echeance-aide" onKeyDown={arreter} onChange={(e) => onEcheance(e.target.value)} data-planche-consultation-champ="echeance" />
+          <small id="consultation-echeance-aide">{t("planche.consultation.echeance.visite")}</small>
         </label>
         <label className="planche-reserves-champ">
           <span>{t("planche.consultation.champ.mesure")}</span>

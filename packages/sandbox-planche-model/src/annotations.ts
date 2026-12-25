@@ -771,6 +771,8 @@ export interface Annotations {
   readonly planDeVol?: PlanDeVol;
   /** (A16b) Parcours privé et ordonné de la visite, au sein de la Planche. */
   readonly parcoursVisite?: ParcoursVisite;
+  /** Sols, montées et noms d'une visite, dérivés par le serveur ; dans la copie d'un lien de consultation seulement. */
+  readonly visiteClient?: import("./visite-client.js").VisiteClient;
   /** (Cas 4, lot C2, volet P, étape 4) Ambiance et sons par plan de la présentation ; absent = réglages par défaut. */
   readonly presentation?: ReglagesPresentation;
   /** (F16, lot 5) Ensemble d'exigences BIM choisi, copié de la base ; absent = aucun. */

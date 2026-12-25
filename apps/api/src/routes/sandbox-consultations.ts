@@ -13,6 +13,8 @@
  *                            Fadi ne sait pas retirer → 422 position { motif, objets } ;
  *                            forme fautive → 400 invalid_input (champ nommé) ; dessin de plus de 8 Mo → 413 ;
  *                            200 liens actifs déjà → 409 limite (la liste reste bornée et chaque lien actif révocable) ;
+ *                            visite virtuelle cochée : échéance obligatoire, 90 jours au plus (heure suisse), sinon 400 ;
+ *                            aucun local praticable → 422 visite ;
  *   POST /:jeton/revoquer  → { lien } — révoque (définitif) ; lien d'un autre compte ou inconnu → 404.
  *
  * Route publique, montée sous `/consultation/api` (sans compte) :
@@ -31,7 +33,7 @@
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import express, { Router, type Response } from "express";
-import { lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, webpSansMetadonnees, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
+import { finVisiteRecevable, lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, VISITE_JOURS_MAX, webpSansMetadonnees, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { degresDuDessin, pointsDuDessin, projetsTraces, tracerProjets } from "../lib/position-projet.js";
 import { refusDuDessin, positionAccordee, projetsParPoint, tousOuverts } from "../lib/position-accordee.js";
@@ -73,6 +75,9 @@ function jourValide(v: string): boolean {
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   return d.toISOString().slice(0, 10) === v;
 }
+
+/** Jour courant en Suisse, comme la condition `ACTIF`. */
+const jourSuisse = (): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
 const REFUS_POSITION = {
   planche: "Position non incluse : enregistrez d’abord cette Planche avec son emplacement.",
@@ -151,6 +156,7 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   const dessin = lireModelePlanche(b["modele"]);
   if (!dessin) return invalide("modele", "Dessin illisible.");
   const dossier = lireDossierConsultation(dessin), position = dossier?.position === true;
+  if (dossier?.rubriques.includes("visite") && !finVisiteRecevable(echeance, jourSuisse())) return invalide("echeance", `Échéance : obligatoire avec la visite virtuelle, ${VISITE_JOURS_MAX} jours au plus.`);
   const accord = position ? await accordDePosition(req.user!.id, dossier.planche, nom, dessin) : { projets: [] };
   if ("refus" in accord) return void res.status(403).json({ error: "export-requis", motif: accord.refus, objets: accord.objets ?? [], message: REFUS_POSITION[accord.refus] });
   const actifs = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_consultations WHERE proprietaire_id = $1 AND ${ACTIF}`, [req.user!.id]);
@@ -159,6 +165,7 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
   if (issue?.etat !== "lu") return void res.status(503).json({ error: "occupe", message: "La copie n’a pas pu être préparée. Réessayez." });
   const lue = issue.reponse;
   if (!lue.ok && lue.motif === "illisible") return invalide("modele", "Dessin illisible.");
+  if (!lue.ok && lue.motif === "visite-indisponible") return void res.status(422).json({ error: "visite", message: "Aucun local de ce dessin ne peut être visité." });
   if (!lue.ok) return void res.status(422).json({ error: "position", motif: lue.motif, objets: lue.objets ?? [], message: "Ce dessin dit une position que Fadi ne sait pas retirer." });
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LigneConsultation>(
@@ -199,7 +206,10 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   if (issue?.etat !== "lu" || !issue.reponse.ok) return indisponible();
   retenirTextures(jeton, accordee, issue.reponse.copie);
   res.setHeader("X-Robots-Tag", "noindex");
-  res.type("json").send(`${JSON.stringify({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure }).slice(0, -1)},"modele":${issue.reponse.copie}}`);
+  const corps = `${JSON.stringify({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure }).slice(0, -1)},"modele":${issue.reponse.copie}}`;
+  // Taille du texte, pour l'écran d'attente : un relais qui comprime la réponse retire `Content-Length`.
+  res.setHeader("X-Taille-Copie", String(Buffer.byteLength(corps)));
+  res.type("json").send(corps);
 });
 
 /**

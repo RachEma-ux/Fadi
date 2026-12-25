@@ -5,13 +5,16 @@ import { webpSansMetadonnees } from "./images-sans-metadonnees.js";
 import { creerLocal } from "./locaux.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { NOM_BALISE_OMBRES } from "./ombres-capturees.js";
-import { exporterAvisSurfaces, figerDossierConsultation, lireDossierConsultation, verifierAvisSurfaces, type RubriqueConsultation } from "./planche-c3-consultation.js";
+import { exporterAvisSurfaces, figerDossierConsultation, lireDossierConsultation, verifierAvisSurfaces, finVisiteMax, finVisiteRecevable, type RubriqueConsultation } from "./planche-c3-consultation.js";
 import { copieDeConsultation } from "./planche-c3-copie-servie.js";
 import { copieSansPosition } from "./copie-sans-position.js";
 import { releverSurfaces, saisirSurface } from "./planche-c3-surfaces.js";
 import { lireUrbanisme, saisirUrbanisme } from "./planche-c3-urbanisme.js";
 import { ajouterRegleHauteur, definirEnveloppe, enveloppeDe } from "./enveloppe.js";
 import { v3 } from "./vecteur.js";
+import { poserBaie } from "./baies.js";
+import { poserMurs } from "./murs.js";
+import { ouvrirMarcheClient, type PlaceVisite } from "./visite-client.js";
 
 /** Valeurs fictives : aucun lieu réel. */
 const POSITION = { latitude: 1.234567, longitude: 2.345678, altitude: 77.125, nord: 1.054, adresse: "TEMOIN-LIEU" };
@@ -170,4 +173,90 @@ it("WebP : les métadonnées partent, l'image reste, l'en-tête ne les annonce p
   expect(webpSansMetadonnees(riff(vp8x(0b00111110), bloc("ICCP", [9]), image, bloc("EXIF", [7, 7]), bloc("XMP ", [8])))).toEqual(riff(vp8x(0b00010010), image));
   expect(webpSansMetadonnees(riff(bloc("EXIF", [1])))).toBeNull();
   expect(webpSansMetadonnees(Uint8Array.of(1, 2, 3))).toBeNull();
+});
+
+describe("visite virtuelle d'un lien", () => {
+  /** Deux locaux reliés par une porte, et un grand local ailleurs, sans passage. Noms fictifs. */
+  function etage(nomLocal = "SALLE-TEMOIN"): Modele {
+    const n = ajouterNiveau(modeleVide(), { nom: "REZ-TEMOIN", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw Error(n.erreur);
+    let m = n.modele;
+    for (const [nom, x, l] of [[nomLocal, 0, 4], ["BUREAU-TEMOIN", 4.2, 4]] as const) {
+      const sol = ajouterRectangle(m, v3(x, 0, 0), v3(l, 0, 0), v3(0, 4, 0)).modele;
+      const c = creerLocal(sol, Object.keys(sol.racine.faces).find((f) => !m.racine.faces[f])!, { numero: String(x), nom, hauteur: 3 });
+      if (!c.ok) throw Error(c.erreur);
+      m = c.modele;
+    }
+    const mur = poserMurs(m, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" });
+    if (!mur.ok) throw Error("mur");
+    const porte = poserBaie(mur.modele, mur.ids[0]!, { genre: "porte", distance: 1, largeur: 1, hauteur: 2.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche" });
+    if (!porte.ok) throw Error("porte");
+    return porte.modele;
+  }
+  const pose = (m: Modele, rubriques: RubriqueConsultation[]) => figerDossierConsultation(m, { revision: "rev", rubriques })!;
+  const NOMS = ["REZ-TEMOIN", "SALLE-TEMOIN", "BUREAU-TEMOIN"];
+
+  it("décochée : aucune donnée de déplacement, même si le navigateur en envoie", () => {
+    const m = pose(etage(), []);
+    const force = { ...m, annotations: { ...m.annotations!, visiteClient: servie(pose(etage(), ["visite"]), false, true).annotations!.visiteClient! } };
+    for (const depot of [true, false]) {
+      const c = servie(force, false, depot), lu = contient(c);
+      expect(c.annotations?.visiteClient).toBeUndefined();
+      expect(NOMS.filter(lu)).toEqual([]);
+    }
+  });
+
+  it("cochée : sols, passages et noms seulement ; ni locaux, ni murs, ni surfaces ; relue à l'identique", () => {
+    const depot = servie(pose(etage(), ["visite"]), false, true);
+    const c = servie(JSON.parse(JSON.stringify(depot)) as Modele);
+    expect(c).toEqual(JSON.parse(JSON.stringify(depot)));
+    expect(NOMS.filter((x) => !contient(c)(x))).toEqual([]);
+    expect(Object.keys(c.annotations!.locaux ?? {})).toEqual([]);
+    expect(Object.keys(c.annotations!.murs ?? {})).toEqual([]);
+    expect(Object.keys(c.annotations!.visiteClient!).sort()).toEqual(["depart", "hauteurOeil", "locaux", "montees", "niveaux", "sols"]);
+    expect(Object.values(c.annotations!.niveaux ?? {}).map((n) => Object.keys(n).sort())).toEqual([["altitude", "hauteur", "id", "nom"]]);
+  });
+
+  it("le serveur dérive lui-même : une donnée de visite reçue du navigateur est ignorée à la création", () => {
+    const vraie = servie(pose(etage(), ["visite"]), false, true).annotations!.visiteClient!;
+    const m = pose(etage(), ["visite"]);
+    const forgee = { ...vraie, locaux: [{ nom: "FORGE" }, { nom: "FORGE" }] };
+    expect(servie({ ...m, annotations: { ...m.annotations!, visiteClient: forgee } }, false, true).annotations!.visiteClient).toEqual(vraie);
+  });
+
+  it("un champ inconnu ne passe pas ; un nom qui situe le terrain refuse la copie ; sans local, un motif", () => {
+    const depot = servie(pose(etage(), ["visite"]), false, true);
+    const v = depot.annotations!.visiteClient!;
+    const avec = (x: object) => copieDeConsultation({ ...depot, annotations: { ...depot.annotations!, visiteClient: { ...v, ...x } } }, "Maison", { accordee: false });
+    const r = avec({ nord: "TEMOIN-NORD", locaux: v.locaux.map((l) => ({ ...l, prive: "TEMOIN-NORD" })) });
+    expect(r.ok && contient(r.modele)("TEMOIN-NORD")).toBe(false);
+    expect(avec({ sols: [] })).toMatchObject({ ok: false });
+    expect(copieDeConsultation(pose(etage("X = 111111,11 Y = 222222,22"), ["visite"]), "Maison", { accordee: false, depot: true })).toMatchObject({ ok: false, motif: "texte-coordonnees" });
+    expect(copieDeConsultation(pose(etage("X = 111111,11 Y = 222222,22"), []), "Maison", { accordee: false, depot: true }).ok).toBe(true);
+    expect(copieDeConsultation(pose(modeleVide(), ["visite"]), "Maison", { accordee: false, depot: true })).toMatchObject({ ok: false, motif: "visite-indisponible" });
+  });
+
+  it("avec les surfaces : les niveaux des deux rubriques restent", () => {
+    const c = servie(pose(etage(), ["visite", "surfaces"]), false, true);
+    expect(Object.values(c.annotations!.niveaux ?? {}).map((n) => n.nom)).toEqual(["REZ-TEMOIN"]);
+  });
+
+  it("date de fin : obligatoire, du jour même à 90 jours", () => {
+    expect(finVisiteMax("2026-12-25")).toBe("2027-03-25");
+    expect([null, "2026-12-24", "2027-03-26"].map((d) => finVisiteRecevable(d, "2026-12-25"))).toEqual([false, false, false]);
+    expect(["2026-12-25", "2027-03-25"].map((d) => finVisiteRecevable(d, "2026-12-25"))).toEqual([true, true]);
+  });
+
+  it("le client marche d'un local à l'autre par la porte, jamais à travers le mur", () => {
+    const w = ouvrirMarcheClient(servie(pose(etage(), ["visite"]), false, true).annotations!.visiteClient!)!;
+    expect([w.nomNiveau(w.depart), w.nomLocal(w.depart)]).toEqual(["REZ-TEMOIN", "SALLE-TEMOIN"]);
+    const aller = (y: number) => {
+      let p: PlaceVisite = { sol: 0, point: v3(2, y, 0) };
+      for (let i = 0; i < 40; i++) p = w.avancer(p, { x: 0.1, y: 0 }) ?? p;
+      return w.nomLocal(p);
+    };
+    expect(aller(1.5)).toBe("BUREAU-TEMOIN");
+    expect(aller(3)).toBe("SALLE-TEMOIN");
+    expect(w.escaliers(w.depart)).toEqual([]);
+  });
 });

@@ -33,14 +33,29 @@ export class ErreurConsultation extends Error {
   }
 }
 
-async function appeler<T>(adresse: string, init?: RequestInit): Promise<T> {
+/** Lit le corps au fil de sa réception. La taille annoncée est celle du texte, même quand un relais le comprime. */
+async function lireEnSuivant(r: Response, suivre: (recu: number, total: number | null) => void): Promise<unknown> {
+  if (!r.body) return r.json();
+  const annoncee = Number(r.headers.get("X-Taille-Copie")), total = Number.isInteger(annoncee) && annoncee > 0 ? annoncee : null;
+  const lecteur = r.body.getReader(), decodeur = new TextDecoder(), morceaux: string[] = [];
+  let recu = 0;
+  suivre(0, total);
+  for (let m = await lecteur.read(); !m.done; m = await lecteur.read()) {
+    morceaux.push(decodeur.decode(m.value, { stream: true }));
+    recu += m.value.byteLength;
+    suivre(recu, total);
+  }
+  return JSON.parse(morceaux.join("") + decodeur.decode());
+}
+
+async function appeler<T>(adresse: string, init?: RequestInit, suivre?: (recu: number, total: number | null) => void): Promise<T> {
   let r: Response;
   try {
     r = await fetch(adresse, { ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init?.headers } });
   } catch {
     throw new ErreurConsultation("reseau", 0);
   }
-  const corps: unknown = await r.json().catch(() => null);
+  const corps: unknown = await (suivre && r.ok ? lireEnSuivant(r, suivre) : r.json()).catch(() => null);
   if (!r.ok) {
     const c = (corps && typeof corps === "object" ? corps : {}) as { error?: unknown; motif?: unknown; objets?: unknown };
     const objets = Array.isArray(c.objets) ? c.objets.flatMap((o: { texte?: unknown }) => (typeof o?.texte === "string" ? [o.texte] : [])) : [];
@@ -57,7 +72,9 @@ export const creerLien = async (d: { nom: string; modele: Modele; echeance: stri
 export const revoquerLien = async (jeton: string): Promise<LienConsultation> =>
   (await appeler<{ lien: LienConsultation }>(`${ADRESSE_CONSULTATIONS}/${encodeURIComponent(jeton)}/revoquer`, { method: "POST", body: "{}" })).lien;
 
-export const lireConsultation = (jeton: string): Promise<ConsultationPublique> => appeler<ConsultationPublique>(`${ADRESSE_CONSULTATION_PUBLIQUE}/${encodeURIComponent(jeton)}`);
+/** `suivre` : octets reçus, et taille de la copie si le serveur l'a dite. */
+export const lireConsultation = (jeton: string, suivre?: (recu: number, total: number | null) => void): Promise<ConsultationPublique> =>
+  appeler<ConsultationPublique>(`${ADRESSE_CONSULTATION_PUBLIQUE}/${encodeURIComponent(jeton)}`, undefined, suivre);
 
 /** Adresse publique du lien (page de l'application, servie sans compte). */
 export const adresseLien = (jeton: string, origine: string): string => `${origine}/consultation/${jeton}`;

@@ -41,6 +41,7 @@ import { lireColoris } from "./coloris.js";
 import { lireParametres } from "./matieres-parametriques.js";
 import { estCalageTexture } from "./calage-texture.js";
 import { estReference, type Reference } from "./references.js";
+import { lireVisiteClient } from "./visite-client.js";
 import { estReglagesEnveloppe, type ReglagesEnveloppe } from "./enveloppe.js";
 import { estPlanDeVol, type PlanDeVol } from "./plan-de-vol.js";
 import { estParcoursVisite, type ParcoursVisite } from "./parcours-visite.js";
@@ -486,6 +487,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["enveloppe"] !== undefined && !estReglagesEnveloppe(an["enveloppe"])) return null;
     if (an["planDeVol"] !== undefined && !estPlanDeVol(an["planDeVol"])) return null;
     if (an["parcoursVisite"] !== undefined && !estParcoursVisite(an["parcoursVisite"])) return null;
+    if (an["visiteClient"] !== undefined && !lireVisiteClient(an["visiteClient"])) return null;
     if (an["presentation"] !== undefined && !estReglagesPresentation(an["presentation"])) return null;
     if (an["exigencesBim"] !== undefined && !estEnsembleExigences(an["exigencesBim"])) return null;
     if (an["schemasParametriques"] !== undefined && !estSchemasParametriques(an["schemasParametriques"])) return null;

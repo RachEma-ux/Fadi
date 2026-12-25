@@ -31,7 +31,13 @@ export function comparerRelevesSurfaces(copie:Modele,dessin:Modele):EtatReleve {
   return avant===apres ? "identique" : "modifie";
 }
 
-export type RubriqueConsultation = "surfaces" | "capacite" | "ombres";
+export type RubriqueConsultation = "surfaces" | "capacite" | "ombres" | "visite";
+/** Durée d'un lien qui ouvre la visite virtuelle : une date de fin est obligatoire, à ce nombre de jours au plus. */
+export const VISITE_JOURS_MAX = 90;
+/** Dernier jour permis pour un lien avec visite créé le jour `aujourdhui` (AAAA-MM-JJ, heure suisse). */
+export const finVisiteMax = (aujourdhui: string): string => new Date(Date.parse(aujourdhui + "T00:00:00Z") + VISITE_JOURS_MAX * 86_400_000).toISOString().slice(0, 10);
+/** Date de fin recevable pour un lien avec visite ; dates AAAA-MM-JJ, déjà contrôlées. */
+export const finVisiteRecevable = (echeance: string | null, aujourdhui: string): boolean => echeance !== null && echeance >= aujourdhui && echeance <= finVisiteMax(aujourdhui);
 export interface DossierConsultation {
   readonly revision: string;
   readonly rubriques: readonly RubriqueConsultation[];
@@ -62,7 +68,7 @@ function dossierValide(v:unknown):v is DossierConsultation {
   return identifiant(d.revision) && Array.isArray(d.rubriques) && (d.rubriques.length>0 || d.position===true) &&
     (d.position===undefined || d.position===true) && (d.planche===undefined || (typeof d.planche==="string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.planche))) &&
     (d.projets===undefined || (Array.isArray(d.projets) && d.projets.length<=1000 && d.projets.every(p=>typeof p==="string" && p.length<=100))) &&
-    d.rubriques.every(r=>["surfaces","capacite","ombres"].includes(r)) && new Set(d.rubriques).size===d.rubriques.length;
+    d.rubriques.every(r=>["surfaces","capacite","ombres","visite"].includes(r)) && new Set(d.rubriques).size===d.rubriques.length;
 }
 export function lireDossierConsultation(m:Modele) {
   const r = lireDonneesExtension(m,dossier,projet);

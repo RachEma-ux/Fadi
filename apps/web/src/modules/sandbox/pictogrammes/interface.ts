@@ -55,6 +55,9 @@ export const ICONES_INTERFACE = {
   // Ordre des entrées d'une barre personnelle (panneau « Personnaliser les outils »).
   monter: "arrow-up",
   descendre: "arrow-down",
+  // Visite du client, depuis un lien de consultation.
+  etageMonter: "stairs-up",
+  etageDescendre: "stairs-down",
   // F14, lot 1 : liste « Mes scènes » (nouveau dossier, dupliquer, menu ⋯ d'une ligne).
   dossierNouveau: "folder-plus",
   dupliquer: "copy",

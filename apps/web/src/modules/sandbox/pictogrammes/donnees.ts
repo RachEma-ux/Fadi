@@ -446,6 +446,7 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "tabler:stack-middle": {"trait":[["path",{"d":"M16 10l4 -2l-8 -4l-8 4l4 2"}],["path",{"d":"M12 12l-4 -2l-4 2l8 4l8 -4l-4 -2l-4 2","fill":"currentColor"}],["path",{"d":"M8 14l-4 2l8 4l8 -4l-4 -2"}]]},
   "tabler:stack-pop": {"trait":[["path",{"d":"M7 9.5l-3 1.5l8 4l8 -4l-3 -1.5"}],["path",{"d":"M4 15l8 4l8 -4"}],["path",{"d":"M12 11v-7"}],["path",{"d":"M9 7l3 -3l3 3"}]]},
   "tabler:stack-push": {"trait":[["path",{"d":"M6 10l-2 1l8 4l8 -4l-2 -1"}],["path",{"d":"M4 15l8 4l8 -4"}],["path",{"d":"M12 4v7"}],["path",{"d":"M15 8l-3 3l-3 -3"}]]},
+  "tabler:stairs-down": {"trait":[["path",{"d":"M22 21h-5v-5h-5v-5h-5v-5h-5"}],["path",{"d":"M18 3v7"}],["path",{"d":"M15 7l3 3l3 -3"}]]},
   "tabler:stairs-up": {"trait":[["path",{"d":"M22 6h-5v5h-5v5h-5v5h-5"}],["path",{"d":"M6 10v-7"}],["path",{"d":"M3 6l3 -3l3 3"}]]},
   "tabler:stethoscope": {"trait":[["path",{"d":"M6 4h-1a2 2 0 0 0 -2 2v3.5a5.5 5.5 0 0 0 11 0v-3.5a2 2 0 0 0 -2 -2h-1"}],["path",{"d":"M8 15a6 6 0 1 0 12 0v-3"}],["path",{"d":"M11 3v2"}],["path",{"d":"M6 3v2"}],["path",{"d":"M18 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"}]]},
   "tabler:sticker-2": {"trait":[["path",{"d":"M6 4h12a2 2 0 0 1 2 2v7h-5a2 2 0 0 0 -2 2v5h-7a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2"}],["path",{"d":"M20 13v.172a2 2 0 0 1 -.586 1.414l-4.828 4.828a2 2 0 0 1 -1.414 .586h-.172"}]]},

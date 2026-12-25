@@ -10,7 +10,7 @@
 import type { Vec3 } from "./vecteur.js";
 
 /** Côté d'une cellule, en mètres. */
-const PAS = 0.1;
+export const PAS = 0.1;
 /** Distance gardée entre le visiteur et un obstacle, en mètres : la caméra n'entre pas dans un mur. */
 const DEGAGEMENT = 0.2;
 /** Au-delà de cette distance, un obstacle n'écarte plus le trajet. */
@@ -63,8 +63,22 @@ export interface SolVisite {
   pointLibre(p: Point, rayon: number, morceau?: number): { readonly point: Vec3; readonly morceau: number } | null;
   /** Vrai si le segment reste sur le sol libre. Le départ peut toucher un obstacle : on peut toujours s'en écarter. */
   segmentLibre(a: Point, b: Point): boolean;
-  /** Trajet à l'intérieur d'un morceau, par des points visibles l'un depuis l'autre. */
-  trajet(a: Point, b: Point): readonly Vec3[] | null;
+  /** Trajet à l'intérieur d'un morceau, par des points visibles l'un depuis l'autre ; `partout` : sur tout le sol libre. */
+  trajet(a: Point, b: Point, partout?: boolean): readonly Vec3[] | null;
+}
+
+/** Sol d'un étage en cellules, avant ses morceaux : ce qu'il faut pour marcher, sans la géométrie qui l'a donné. */
+export interface GrilleSol {
+  readonly altitude: number;
+  readonly x0: number;
+  readonly y0: number;
+  readonly nx: number;
+  readonly ny: number;
+  /** 0 rien, 1 sol sans local, 2 et plus : `locaux[valeur - 2]`. */
+  readonly sol: Int32Array;
+  /** Distance au plus proche obstacle, bornée à `CONFORT`. */
+  readonly ecart: Float32Array;
+  readonly locaux: readonly string[];
 }
 
 /** Balayage pair-impair : appelle `poser` pour chaque cellule dont le centre est dans les boucles. */
@@ -108,6 +122,12 @@ function couper(f: FaceObstacle, z: number): [Point, Point][] {
  * Retourne `null` si l'étage n'a pas de sol ou dépasse la taille calculable.
  */
 export function construireSolVisite(altitude: number, hauteurOeil: number, surfaces: readonly SurfaceSol[], faces: readonly FaceObstacle[], exclues: readonly (readonly Vec3[])[] = []): SolVisite | null {
+  const grille = tracerGrilleSol(altitude, hauteurOeil, surfaces, faces, exclues);
+  return grille && solDepuisGrille(grille);
+}
+
+/** Cellules de sol et distance aux obstacles d'un étage ; mêmes règles que `construireSolVisite`. */
+export function tracerGrilleSol(altitude: number, hauteurOeil: number, surfaces: readonly SurfaceSol[], faces: readonly FaceObstacle[], exclues: readonly (readonly Vec3[])[] = []): GrilleSol | null {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const s of surfaces) for (const p of s.boucles[0] ?? []) {
     minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
@@ -180,6 +200,39 @@ export function construireSolVisite(altitude: number, hauteurOeil: number, surfa
     }
     front = suite;
   }
+  return { altitude, x0, y0, nx, ny, sol, ecart, locaux };
+}
+
+/** Une cellule où le visiteur peut se tenir. */
+export const celluleLibre = (g: GrilleSol, i: number): boolean => g.sol[i] !== 0 && g.ecart[i]! >= DEGAGEMENT;
+
+/**
+ * Grille relue d'une copie qui ne garde que le sol et les cellules libres : la distance aux obstacles y est refaite
+ * depuis les cellules libres, de proche en proche. Elle ne sert qu'à éloigner un trajet des murs.
+ */
+export function grilleDepuisCellules(g: Omit<GrilleSol, "ecart">, libre: (i: number) => boolean): GrilleSol {
+  const { nx, ny } = g, n = nx * ny, ecart = new Float32Array(n);
+  let front: number[] = [];
+  for (let c = 0; c < n; c++) if (libre(c)) ecart[c] = CONFORT;
+  const voisins = (c: number) => [c % nx > 0 ? c - 1 : -1, c % nx < nx - 1 ? c + 1 : -1, c - nx, c + nx < n ? c + nx : -1];
+  for (let c = 0; c < n; c++) if (ecart[c]! > 0 && voisins(c).some((v) => v < 0 || ecart[v] === 0)) front.push(c);
+  const vus = new Uint8Array(n);
+  for (const c of front) vus[c] = 1;
+  for (let d = DEGAGEMENT; d < CONFORT && front.length; d += PAS) {
+    const suite: number[] = [];
+    for (const c of front) {
+      ecart[c] = d;
+      for (const v of voisins(c)) if (v >= 0 && !vus[v] && ecart[v]! > 0) { vus[v] = 1; suite.push(v); }
+    }
+    front = suite;
+  }
+  return { ...g, ecart };
+}
+
+/** Morceaux, contacts et trajets d'une grille. */
+export function solDepuisGrille(g: GrilleSol): SolVisite {
+  const { altitude, x0, y0, nx, ny, sol, ecart, locaux } = g, n = nx * ny;
+  const libre = (i: number): boolean => celluleLibre(g, i);
 
   // Morceaux d'un seul tenant, puis leurs contacts au point le plus dégagé.
   const morceauDe = new Int32Array(n).fill(-1);
@@ -245,18 +298,19 @@ export function construireSolVisite(altitude: number, hauteurOeil: number, surfa
 
   // Le guidage redemande souvent le même tronçon, d'une porte à la suivante.
   const connus = new Map<string, readonly Vec3[] | null>();
-  const trajet: SolVisite["trajet"] = (a, b) => {
-    const cle = [a.x, a.y, b.x, b.y].join(" ");
+  const trajet: SolVisite["trajet"] = (a, b, partout = false) => {
+    const cle = [a.x, a.y, b.x, b.y, partout].join(" ");
     const connu = connus.get(cle);
     if (connu !== undefined) return connu;
-    const calcule = chercher(a, b);
+    const calcule = chercher(a, b, partout);
     connus.set(cle, calcule);
     return calcule;
   };
-  const chercher: SolVisite["trajet"] = (a, b) => {
-    const de = pointLibre(a, 2 * DEGAGEMENT), vers = pointLibre(b, 2 * DEGAGEMENT, de?.morceau);
+  const chercher: SolVisite["trajet"] = (a, b, partout) => {
+    const de = pointLibre(a, 2 * DEGAGEMENT), vers = pointLibre(b, 2 * DEGAGEMENT, partout ? undefined : de?.morceau);
     if (!de || !vers) return null;
-    const rang = de.morceau, depart = cellule(de.point), but = cellule(vers.point);
+    const permis = (c: number): boolean => (partout ? morceauDe[c]! >= 0 : morceauDe[c] === de.morceau);
+    const depart = cellule(de.point), but = cellule(vers.point);
     const cout = new Float32Array(n).fill(Infinity), avant = new Int32Array(n).fill(-1);
     // Tas binaire minimal : [estimation, cellule].
     const tas: [number, number][] = [];
@@ -294,8 +348,8 @@ export function construireSolVisite(altitude: number, hauteurOeil: number, surfa
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if ((!dx && !dy) || i + dx < 0 || i + dx >= nx) continue;
         const v = c + dy * nx + dx;
-        if (v < 0 || v >= n || morceauDe[v] !== rang) continue;
-        if (dx && dy && (morceauDe[c + dx] !== rang || morceauDe[c + dy * nx] !== rang)) continue;
+        if (v < 0 || v >= n || !permis(v)) continue;
+        if (dx && dy && (!permis(c + dx) || !permis(c + dy * nx))) continue;
         const total = cout[c]! + (dx && dy ? Math.SQRT2 : 1) * (1 + (CONFORT - ecart[v]!) / CONFORT);
         if (total >= cout[v]!) continue;
         cout[v] = total;
@@ -310,7 +364,7 @@ export function construireSolVisite(altitude: number, hauteurOeil: number, surfa
     const points: Vec3[] = [centre(depart)];
     for (let k = 0; k < suite.length - 1;) {
       let loin = suite.length - 1;
-      while (loin > k + 1 && !segmentSur(centre(suite[k]!), centre(suite[loin]!), (c) => morceauDe[c] === rang)) loin = k + Math.max(1, (loin - k) >> 1);
+      while (loin > k + 1 && !segmentSur(centre(suite[k]!), centre(suite[loin]!), permis)) loin = k + Math.max(1, (loin - k) >> 1);
       k = loin;
       points.push(centre(suite[k]!));
     }

@@ -18,7 +18,7 @@ const { outputFiles } = await build({
     import en from "./lib/i18n/en.json";
     if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
     import { useState } from "react";
-    import { ajouterRectangle, creerLocal, modeleVide, v3, figerDossierConsultation, saisirSurface } from "@parcours/sandbox-planche-model";
+    import { ajouterRectangle, creerLocal, modeleVide, v3, figerDossierConsultation, saisirSurface, ajouterNiveau, poserMurs, poserBaie, copieDeConsultation } from "@parcours/sandbox-planche-model";
     import { MemoryRouter,Routes,Route } from "react-router-dom";
     import { PageConsultation } from "./modules/sandbox/consultation/PageConsultation";
     import { ChoisirDossier, RetourDossier } from "./modules/sandbox/planche/planche-c3-consultation";
@@ -26,6 +26,19 @@ const { outputFiles } = await build({
     const local = creerLocal(sol,Object.keys(sol.racine.faces)[0],{numero:"1",nom:"Essai"});
     const m = saisirSurface(local.modele,"p",{genre:"part",local:local.id,categorie:"SU",source:"Convention",pourcentage:75});
     const lien = {jeton:"copie-essai",creeLe:"2026-01-02T12:00:00Z",nom:"Test",mesure:false,echeance:null,revoqueLe:null};
+    // Deux pièces d'essai et une porte, puis la copie que le serveur rangerait pour un lien avec visite.
+    function copieAvecVisite(){
+      let v = ajouterNiveau(modeleVide(),{nom:"Rez",altitude:0,hauteur:3}).modele;
+      for (const [nom,x] of [["Salle",0],["Bureau",4.2]]) {
+        const s = ajouterRectangle(v,v3(x,0,0),v3(4,0,0),v3(0,4,0)).modele;
+        v = creerLocal(s,Object.keys(s.racine.faces).find(f=>!v.racine.faces[f]),{numero:String(x),nom,hauteur:3}).modele;
+      }
+      const mur = poserMurs(v,[[v3(4.1,0,0),v3(4.1,4,0)]],{epaisseur:0.2,hauteur:3,reference:"axe"});
+      const porte = poserBaie(mur.modele,mur.ids[0],{genre:"porte",distance:1.5,largeur:1,hauteur:2.1,allege:0,vantaux:1,main:"gauche",cote:"gauche"});
+      const c = copieDeConsultation(figerDossierConsultation(porte.modele,{revision:"r",rubriques:["visite"]}),"Test",{accordee:false,depot:true});
+      return {...lien,modele:c.modele};
+    }
+    window.copieAvecVisite = copieAvecVisite;
     function Essai(){
       const [modele,appliquer] = useState(m);
       const [choix,changer] = useState({nom:"",rubriques:[],position:false});
@@ -72,7 +85,7 @@ try {
     // Deux dessins dans la même session, aucun lien réel créé.
     const racine=page.locator("[data-planche-consultations] .c3-dossier").first();
     const nom=racine.locator("input:not([type=checkbox])");
-    const surfaces=racine.locator("input[type=checkbox]").first();
+    const surfaces=racine.locator("[data-planche-consultation-rubrique=surfaces]");
     await nom.fill("Copie de A");
     await surfaces.check();
     const menu=page.locator("[data-planche-menu-ouvrir]");
@@ -144,6 +157,57 @@ try {
     await retour.locator("button").click();
     await retour.locator("article").waitFor();
     assert.match(await retour.innerText(),/Essai MO/);
+    assert.deepEqual(ecritures,[]);
+    // Visite du client : aucun compte, aucune écriture, rien gardé sur l'appareil.
+    copie=await page.evaluate(()=>window.copieAvecVisite());
+    await page.goto("http://localhost/public");
+    const visiter=page.locator("[data-consultation-visiter]"), lieu=page.locator("[data-consultation-visite-lieu]");
+    await visiter.waitFor();
+    assert.equal(await page.locator("[data-consultation-mode=mesurer]").count(),0,"Mesure non permise : absente");
+    assert.equal(await page.locator(".c3-public").count(),0,"Une visite seule n'ouvre pas de dossier vide");
+    await visiter.click();
+    const bulle=page.locator("[data-consultation-visite-bulle]");
+    await bulle.waitFor();
+    assert.equal(await page.locator(".consultation-tete").isVisible(),false,"La vue occupe l'écran");
+    await bulle.locator("button").click();
+    assert.equal(await lieu.innerText(),"Rez / Salle");
+    const oeil=()=>page.evaluate(()=>window.fadiConsultation.oeil());
+    const tenir=async()=>{
+      const b=await page.locator("[data-consultation-visite-avancer]").boundingBox();
+      await page.mouse.move(b.x+b.width/2,b.y+b.height/2);
+      await page.mouse.down();
+    };
+    // La porte est dans l'axe du plus long dégagement : le client entre dans l'autre pièce en gardant le doigt posé.
+    const avant=await oeil();
+    await tenir();
+    await page.waitForFunction(()=>document.querySelector("[data-consultation-visite-lieu]")?.textContent==="Rez / Bureau",null,{timeout:30000});
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const arret=await oeil();
+    await page.waitForTimeout(400);
+    assert.deepEqual(await oeil(),arret,"Le doigt levé, la marche s'arrête");
+    assert.ok(Math.hypot(arret.x-avant.x,arret.y-avant.y)>1 && Math.abs(arret.z-avant.z)<1e-6);
+    // Contre le mur du fond, la marche ne sort pas de la pièce.
+    await tenir();
+    await page.waitForTimeout(5000);
+    await page.mouse.up();
+    const fond=await oeil();
+    assert.ok(fond.x>4.2 && fond.x<8.2 && fond.y>0 && fond.y<4,"Reste dans la pièce : "+JSON.stringify(fond));
+    await page.locator("[data-consultation-visite-aide]").click();
+    await bulle.waitFor();
+    await page.keyboard.press("Escape");
+    await bulle.waitFor({state:"detached"});
+    await page.keyboard.press("Escape");
+    await visiter.waitFor();
+    assert.ok(await page.locator(".consultation-tete").isVisible());
+    await page.keyboard.press("v");
+    await lieu.waitFor();
+    assert.equal(await bulle.count(),0,"L'aide ne s'ouvre qu'à la première entrée");
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(400);
+    await page.keyboard.up("ArrowDown");
+    await page.locator("[data-consultation-visite-quitter]").click();
+    await visiter.waitFor();
     assert.deepEqual(ecritures,[]);
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"OK");

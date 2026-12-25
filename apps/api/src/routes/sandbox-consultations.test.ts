@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { creerLocal, saisirSurface, figerDossierConsultation, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { LIENS_ACTIFS_MAX } from "./sandbox-consultations.js";
 import { pool } from "../db/client.js";
@@ -175,6 +175,38 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(lu.status).toBe(200);
     expect(lu.body.mesure).toBe(false);
     expect((await request(app).get("/consultation/api/inconnu")).status).toBe(404);
+  });
+
+  it("visite virtuelle : échéance obligatoire, 90 jours au plus ; données absentes si la case n'est pas cochée ; même refus pour un lien fermé", async () => {
+    const a = await compte("visite@example.com");
+    const n = ajouterNiveau(dessin(), { nom: "REZ-TEMOIN", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw Error(n.erreur);
+    const l = creerLocal(n.modele, Object.keys(n.modele.racine.faces)[0]!, { numero: "1", nom: "SALLE-TEMOIN", hauteur: 3 });
+    if (!l.ok) throw Error(l.erreur);
+    const avec = figerDossierConsultation(l.modele, { revision: "r", rubriques: ["visite"] })!;
+    const creer = (modele: Modele, echeance: string | null) => a.post("/sandbox/consultations").send({ nom: "Maison", modele, mesure: false, echeance });
+    const jour = (d: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date(Date.now() + d * 86_400_000));
+    for (const e of [null, jour(-2), jour(92)]) expect((await creer(avec, e).expect(400)).body.champs).toEqual(["echeance"]);
+    await creer(figerDossierConsultation(dessin(), { revision: "r", rubriques: ["visite"] })!, jour(30)).expect(422, { error: "visite", message: "Aucun local de ce dessin ne peut être visité." });
+
+    const lien = (await creer(avec, jour(30)).expect(201)).body.lien;
+    const lu = await request(app).get(`/consultation/api/${lien.jeton}`).expect(200);
+    expect(lu.headers["cache-control"]).toContain("no-store");
+    expect(Number(lu.headers["x-taille-copie"])).toBe(Buffer.byteLength(lu.text));
+    expect(lu.body.modele.annotations.visiteClient.locaux).toEqual([{ nom: "SALLE-TEMOIN" }]);
+
+    const range = (await pool.query("SELECT modele FROM sandbox_consultations WHERE jeton = $1", [lien.jeton])).rows[0].modele as Modele;
+    const sansCase = figerDossierConsultation({ ...l.modele, annotations: { ...l.modele.annotations!, visiteClient: range.annotations!.visiteClient! } }, { revision: "r", rubriques: [] })!;
+    const sans = (await creer(sansCase, null).expect(201)).body.lien;
+    const rangeSans = JSON.stringify((await pool.query("SELECT modele FROM sandbox_consultations WHERE jeton = $1", [sans.jeton])).rows[0].modele);
+    const luSans = (await request(app).get(`/consultation/api/${sans.jeton}`).expect(200)).text;
+    for (const t of [rangeSans, luSans]) for (const x of ["visiteClient", "SALLE-TEMOIN", "REZ-TEMOIN"]) expect(t).not.toContain(x);
+
+    await pool.query("UPDATE sandbox_consultations SET echeance = '2020-01-01' WHERE jeton = $1", [lien.jeton]);
+    const fini = await request(app).get(`/consultation/api/${lien.jeton}`).expect(404);
+    const inconnu = await request(app).get(`/consultation/api/${"A".repeat(32)}`).expect(404);
+    expect(fini.body).toEqual(inconnu.body);
+    expect(fini.headers["x-taille-copie"]).toBeUndefined();
   });
 
   it("le lien suit l'état du compte : actif lisible, sinon même réponse qu'un lien inconnu", async () => {

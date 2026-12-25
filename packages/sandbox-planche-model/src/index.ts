@@ -41,6 +41,7 @@ export * from "./altitude-zero.js";
 export * from "./locaux.js";
 export * from "./recherche-locaux.js";
 export * from "./graphe-visite.js";
+export * from "./visite-client.js";
 export * from "./parcours-visite.js";
 export * from "./metres.js";
 export * from "./metre-classe.js";
