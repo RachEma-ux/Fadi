@@ -8,7 +8,7 @@ import type { ChoixRangement } from "@parcours/sandbox-planche-model";
  * eux-mêmes (la Planche applique les opérations, un pas d'historique chacune).
  */
 import { texteSource } from "./sections-planche";
-import { type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, Fragment, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
@@ -22,6 +22,7 @@ import { fondVignette } from "./section-texture";
 import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
 import type { RechercheClassification } from "./classifications-client";
 import { COMMANDE_CLASSER_IFC, COMMANDES_LIGNE_NAVIGATEUR, COMMANDES_NAVIGATEUR, disponibiliteRemonteeNavigateur } from "./commandes-objets";
+import { PREMIERES_LIGNES, limiteSuivante, requisesHorsLimite } from "./affichage-progressif";
 import { cleCheminNavigateur, deplierAncetresNavigateur, FILTRES_VIDES, parcoursNavigateur, SANS_BALISE_NAVIGATEUR, type FiltresNavigateur } from "./navigateur-objets";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
 import { PanneauRemplacementComposants } from "./panneau-remplacement-composants";
@@ -2164,6 +2165,50 @@ export function NavigateurPlanche({
   }, [renommage]);
   const nombreFiltres = Object.values(filtres).filter((v) => v.trim()).length;
   const nombreResultats = arbre.filter((n) => n.correspond).length;
+  // B21 (F5-008) : un très gros arbre (import 3D) est rendu peu à peu ; recherche, filtres et compte portent sur l'arbre
+  // entier, et une ligne choisie (sélection, renommage, menu) est toujours rendue, même loin dans l'arbre.
+  const cleAffichage = JSON.stringify(filtres);
+  const [affichage, setAffichage] = useState({ cle: cleAffichage, limite: PREMIERES_LIGNES });
+  const limiteBase = affichage.cle === cleAffichage ? affichage.limite : PREMIERES_LIGNES;
+  const clesRequises = new Set(choix);
+  if (cleRenommage) clesRequises.add(cleRenommage);
+  if (menu) clesRequises.add(menu.cle);
+  const indexRequis: number[] = [];
+  let aReveler: string | null = null;
+  if (clesRequises.size && arbre.length > limiteBase) arbre.forEach((n, i) => {
+    const cle = cleCheminNavigateur(n.chemin);
+    if (!clesRequises.has(cle)) return;
+    indexRequis.push(i);
+    if (i >= limiteBase && aReveler === null) aReveler = cle;
+  });
+  const limite = Math.min(limiteBase, arbre.length);
+  const horsLimite = requisesHorsLimite(limite, arbre.length, indexRequis);
+  const lignes: { n: (typeof arbre)[number]; ecart: number }[] = (limite < arbre.length ? arbre.slice(0, limite) : arbre).map((n) => ({ n, ecart: 0 }));
+  for (const h of horsLimite) lignes.push({ n: arbre[h.index]!, ecart: h.ecart });
+  useEffect(() => {
+    if (limite >= arbre.length) return;
+    const pause = setTimeout(() => setAffichage({ cle: cleAffichage, limite: limiteSuivante(limite, arbre.length) }), 0);
+    return () => clearTimeout(pause);
+  }, [limite, arbre.length, cleAffichage]);
+  useEffect(() => {
+    if (!aReveler) return;
+    zoneNavigateur.current?.querySelector(`[data-planche-navigateur-chemin='${CSS.escape(aReveler)}']`)?.scrollIntoView({ block: "nearest" });
+  }, [aReveler]);
+  // Tant que l'affichage avance, la ligne choisie loin dans l'arbre reste à sa place à l'écran : chaque tranche ajoutée
+  // au-dessus d'elle est compensée par le défilement de la zone qui la contient.
+  const ligneSuivie = useRef<{ cle: string; position: number } | null>(null);
+  const cleSuivie = horsLimite[0] ? cleCheminNavigateur(arbre[horsLimite[0].index]!.chemin)
+    : ligneSuivie.current && limite < arbre.length && clesRequises.has(ligneSuivie.current.cle) ? ligneSuivie.current.cle : null;
+  useLayoutEffect(() => {
+    const el = cleSuivie ? zoneNavigateur.current?.querySelector<HTMLElement>(`[data-planche-navigateur-chemin='${CSS.escape(cleSuivie)}']`) : null;
+    if (!el || !cleSuivie) { ligneSuivie.current = null; return; }
+    let zone: HTMLElement | null = el.parentElement;
+    while (zone && !/auto|scroll/.test(getComputedStyle(zone).overflowY)) zone = zone.parentElement;
+    // Position dans le contenu défilant : un défilement de la personne ne la change pas, une tranche ajoutée au-dessus oui.
+    const position = () => el.getBoundingClientRect().top + (zone?.scrollTop ?? 0);
+    if (zone && ligneSuivie.current?.cle === cleSuivie) zone.scrollTop += position() - ligneSuivie.current.position;
+    ligneSuivie.current = { cle: cleSuivie, position: position() };
+  });
   const selectionHorsFiltres = nombreFiltres > 0 && selection.some((id) => {
     let contexteSelection = modele.racine;
     for (const parent of cheminContexte) {
@@ -2328,7 +2373,8 @@ export function NavigateurPlanche({
       )}
       {nombreFiltres > 0 && <span role="status" className="inspecteur-aide">{t("planche.navigateur.resultats", { nombre: String(nombreResultats) })}</span>}
       {selectionHorsFiltres && <p className="inspecteur-aide">{t("planche.navigateur.hors-filtres")} <button type="button" onClick={() => setFiltres(FILTRES_VIDES)}>{t("planche.navigateur.reveler-selection")}</button></p>}
-      <ul role="tree">
+      {limite < arbre.length && <p className="inspecteur-aide" data-planche-navigateur-progression>{t("planche.navigateur.affichage-progressif", { affichees: String(limite), total: String(arbre.length) })}</p>}
+      <ul role="tree" aria-busy={limite < arbre.length || undefined}>
         <li
           role="treeitem"
           aria-selected={dans === undefined}
@@ -2348,10 +2394,11 @@ export function NavigateurPlanche({
           <button type="button" className="planche-ligne-choix" onClick={() => onEntrer(undefined)}>{t("planche.navigateur.racine")}</button>
         </li>
         {arbre.length === 0 && <li className="inspecteur-aide">{t("planche.navigateur.vide")}</li>}
-        {arbre.map((n) => {
+        {lignes.map(({ n, ecart }) => {
           const cle = cleCheminNavigateur(n.chemin);
           const cible = survol?.cle === cle ? ` est-cible-${survol.zone}` : "";
-          return (
+          return (<Fragment key={cle}>
+            {ecart > 0 && <li role="none" className="inspecteur-aide" data-planche-navigateur-ecart>{t("planche.navigateur.lignes-a-venir", { nombre: String(ecart) })}</li>}
             <li
               key={cle} role="treeitem" aria-selected={choix.has(cle)} aria-level={n.profondeur + 1}
               aria-expanded={n.enfants > 0 ? n.deployee : undefined}
@@ -2426,7 +2473,7 @@ export function NavigateurPlanche({
                   }
                 }}><IconeSandbox nom="plusOutils" /></button>
             </li>
-          );
+          </Fragment>);
         })}
       </ul>
       {menu && ligneMenu && (() => {

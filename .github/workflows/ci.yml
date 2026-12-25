@@ -2647,6 +2647,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-navigateur-f05 node apps/web/e2e/planche-navigateur-f05.mjs 2>&1 | tee -a e2e.log
+      - name: Recette B21 Navigateur sur un très gros arbre — affichage peu à peu, recherche et sélection sur tout l'arbre (apps/web/e2e/planche-navigateur-gros-arbre.mjs)
+        if: ${{ matrix.shard == 'planche-b' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-navigateur-gros-arbre node apps/web/e2e/planche-navigateur-gros-arbre.mjs 2>&1 | tee -a e2e.log
       - name: Recette F14 scènes par lots, série Dot 1-3 (apps/web/e2e/planche-f14-scenes-lots.mjs)
         if: ${{ matrix.shard == 'planche-b' }}
         run: |
