@@ -23,6 +23,9 @@ export type AxeHaut = "z" | "y";
 /** Ce qu'un lecteur a laissé de côté (dit à l'utilisateur, jamais silencieux). */
 export type OmisScene = "textures" | "animations" | "primitives-non-triangulees" | "couleurs-sommet" | "matieres-triangle" | "composants-externes" | "geometries-non-maillees" | "polygones-trous" | "maillages-animes" | "transformations-ignorees";
 
+/** Marque (`extras.fadi`) de la matière neutre écrite en glTF pour les faces sans matière. */
+export const SANS_MATIERE = "sansMatiere";
+
 export interface MatiereLue {
   readonly nom: string;
   /** `#rrggbb` (sRGB). */
@@ -241,6 +244,9 @@ export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "
   const matieres: Record<string, MatiereLue> = {};
   tableau(g["materials"]).forEach((m, i) => {
     if (!estObj(m)) return;
+    // Matière neutre posée par l'export de Fadi sur les faces sans matière : elles le restent.
+    const extras = estObj(m["extras"]) ? m["extras"]["fadi"] : undefined;
+    if (estObj(extras) && extras[SANS_MATIERE] === true) return;
     const pbr = estObj(m["pbrMetallicRoughness"]) ? m["pbrMetallicRoughness"] : {};
     const f = tableau(pbr["baseColorFactor"]).map((x) => nombre(x, 1));
     matieres[`g${i}`] = { nom: typeof m["name"] === "string" && m["name"].trim() !== "" ? m["name"].trim() : `Matière ${i + 1}`, couleur: versHex(srgb(f[0] ?? 1), srgb(f[1] ?? 1), srgb(f[2] ?? 1)) };

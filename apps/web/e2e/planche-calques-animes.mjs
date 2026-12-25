@@ -107,7 +107,18 @@ try {
       assert.equal(await page.locator("[data-planche-lecteur]").getAttribute("data-planche-lecteur-plan"), "2");
     };
     await jouer();
-    await page.screenshot({ path: `${OUT}/lecteur-${suffixe}.png` });
+    const image = await page.screenshot({ path: `${OUT}/lecteur-${suffixe}.png` });
+    // Faces sans matière : éclairées par le ciel, jamais noires à l'ombre.
+    const noir = await page.evaluate(async (b64) => {
+      const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const c = new OffscreenCanvas(i.width, i.height).getContext("2d");
+      c.drawImage(i, 0, 0);
+      const d = c.getImageData(0, 0, i.width, i.height).data;
+      let n = 0;
+      for (let k = 0; k < d.length; k += 4) if (d[k] + d[k + 1] + d[k + 2] < 12) n++;
+      return n / (d.length / 4);
+    }, image.toString("base64"));
+    assert.ok(noir < 0.002, `part noire de l'image : ${noir}`);
     // Au plan suivant, plus aucun décalage.
     await page.keyboard.press("End");
     await page.waitForFunction(() => document.querySelector("[data-planche-lecteur]").getAttribute("data-planche-lecteur-calques") === "", null, { timeout: 60000 });
