@@ -27,6 +27,7 @@ import {
   type RapportEchange,
   type UniteColle,
 } from "@parcours/sandbox-planche-model";
+import { LOCALE } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_ECHANGE, type Disponibilite, type IdCommandeEchange } from "./commandes-objets";
@@ -66,6 +67,10 @@ export function TableauRapport({ lignes, attribut }: { lignes: readonly LigneRap
 
 const altitude = (a: number | null, sep: "." | ",") => (a === null ? t("planche.echange.altitude-non-declaree") : `${a === 0 ? "± " : a > 0 ? "+" : "−"}${Math.abs(a).toFixed(2).replace(".", sep)}`);
 
+/** Jonctions en T relevées dans un fichier importé, au singulier ou au pluriel ; `null` : non évaluées. */
+export const texteJonctions = (n: number | null): string =>
+  n === null ? t("planche.sb.import.jonctions.non-evaluees") : n === 1 ? t("planche.sb.import.jonctions.un") : t("planche.sb.import.jonctions", { n: n.toLocaleString(LOCALE) });
+
 export function PanneauImportEchange({
   rapport,
   arbre,
@@ -93,6 +98,11 @@ export function PanneauImportEchange({
         </p>
       )}
       <VidesNonPerces liste={rapport.vides ?? []} />
+      {rapport.jonctions !== undefined && rapport.jonctions !== 0 && (
+        <p className="planche-echange-avertissement" role="note" data-planche-echange-jonctions>
+          {texteJonctions(rapport.jonctions)}
+        </p>
+      )}
       {arbre.length > 0 && (
         <>
           <h4>{t("planche.echange.rangement")}</h4>

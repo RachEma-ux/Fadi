@@ -64,6 +64,8 @@ export interface RapportEchange {
   readonly nonLues: readonly { readonly classe: string; readonly objet: string }[];
   /** (LOD-V) Vides déclarés et non percés, objet par objet (import IFC) ; absent = aucun. */
   readonly vides?: readonly DecoupeNonFaiteIfc[];
+  /** Jonctions en T comptées à l'import OBJ ou STL ; `null` : non évaluées ; absent : sans objet pour ce format. */
+  readonly jonctions?: number | null;
   /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
   readonly repere?: string;
@@ -129,13 +131,14 @@ export function texteRapport(r: RapportEchange): string {
     sortie.push("", "Trous et ouvertures non percés (volume de l'objet non évalué) :");
     for (const v of r.vides) sortie.push(`- ${v.nom} (${v.classe}) : ${v.nombre} vide(s), ${MOTIFS_DECOUPE_TEXTE[v.motif]}`);
   }
+  if (r.jonctions !== undefined && r.jonctions !== 0) sortie.push("", r.jonctions === null ? "Jonctions en T : non évaluées (trop d'arêtes libres)." : `Jonctions en T dans le fichier : ${r.jonctions} (sommet posé au milieu d'une arête voisine, non corrigé).`);
   sortie.push("", "Aucune valeur absente n'est remplacée.");
   return `${sortie.join("\n")}\n`;
 }
 
 /** Rapport d'un import OBJ ou STL : objets et triangles écrits, triangles d'aire nulle omis. */
-export function rapportImportMaillages(format: "obj" | "stl" | "ifc", fichier: string, r: { readonly objets: number; readonly triangles: number; readonly ignores: number }, date: string): RapportEchange {
-  return { sens: "import", format, fichier, date, lignes: [ligne("objets", r.objets, 0, 0, 0), ligne("triangles", r.triangles, r.ignores)], nonLues: [] };
+export function rapportImportMaillages(format: "obj" | "stl" | "ifc", fichier: string, r: { readonly objets: number; readonly triangles: number; readonly ignores: number; readonly jonctions?: number | null }, date: string): RapportEchange {
+  return { sens: "import", format, fichier, date, lignes: [ligne("objets", r.objets, 0, 0, 0), ligne("triangles", r.triangles, r.ignores)], nonLues: [], ...(r.jonctions === undefined ? {} : { jonctions: r.jonctions }) };
 }
 
 /**

@@ -7201,6 +7201,17 @@
   text-transform: uppercase;
   color: var(--atelier-texte-faible, #556);
 }
+/* Rapport d'import : titre et croix sur une ligne, comme les panneaux à raccourci. */
+.sandbox-planche .planche-panneau[data-planche-panneau="echange-import"] .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.4rem 0.35rem 0.8rem;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="echange-import"] .canevas-panneau-tete h3 {
+  margin: 0;
+  text-align: left;
+}
 .sandbox-planche .planche-rapport-echange {
   width: 100%;
   border-collapse: collapse;
@@ -7231,6 +7242,16 @@
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+}
+/* Panneau étroit (téléphone) : les cinq colonnes tiennent dans la largeur, en français comme en anglais. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-rapport-echange {
+    font-size: 0.8125rem;
+  }
+  .sandbox-planche .planche-rapport-echange th,
+  .sandbox-planche .planche-rapport-echange td {
+    padding-inline: 1px;
+  }
 }
 .sandbox-planche .planche-echange-avertissement {
   margin: 6px 0;

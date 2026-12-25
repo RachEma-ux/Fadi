@@ -194,6 +194,79 @@ export function construireImport(maillages: readonly MaillageLu[], echelle: numb
   return { contenus, ignores };
 }
 
+/** Au-delà, les jonctions en T ne sont pas cherchées (résultat « non évalué », jamais zéro). */
+export const ARETES_JONCTIONS_MAX = 200_000;
+
+/**
+ * Jonctions en T des maillages lus : sommet posé au milieu d'une arête d'un triangle voisin qui ne le connaît pas. L'import ne
+ * corrige rien ici, il compte. Une arête est libre quand un nombre impair de triangles la borde ; on cherche les bouts d'arêtes
+ * libres posés strictement à l'intérieur d'une autre arête libre. `null` : trop d'arêtes libres pour chercher.
+ */
+export function jonctionsEnT(maillages: readonly MaillageLu[], echelle: number): number | null {
+  const TOL = 1e-6;
+  let total = 0;
+  for (const mesh of maillages) {
+    // Sommets confondus au micromètre : un STL répète chaque sommet par triangle.
+    const numeros = new Map<string, number>();
+    const pts: Vec3[] = [];
+    const numero = Array.from({ length: mesh.positions.length / 3 }, (_, i) => {
+      const p = scale(v3(mesh.positions[3 * i]!, mesh.positions[3 * i + 1]!, mesh.positions[3 * i + 2]!), echelle);
+      const cle = `${Math.round(p.x / TOL)}|${Math.round(p.y / TOL)}|${Math.round(p.z / TOL)}`;
+      const n = numeros.get(cle) ?? pts.push(p) - 1;
+      numeros.set(cle, n);
+      return n;
+    });
+    const libres = new Map<string, [number, number]>();
+    for (let k = 0; k < mesh.triangles.length; k += 3)
+      for (const [i, j] of [[0, 1], [1, 2], [2, 0]] as const) {
+        const [a, b] = [numero[mesh.triangles[k + i]!]!, numero[mesh.triangles[k + j]!]!];
+        if (a === b) continue;
+        const cle = a < b ? `${a}|${b}` : `${b}|${a}`;
+        if (!libres.delete(cle)) libres.set(cle, [a, b]);
+      }
+    if (!libres.size) continue;
+    if (libres.size > ARETES_JONCTIONS_MAX) return null;
+    const bouts = [...new Set([...libres.values()].flat())];
+    const min = bouts.reduce((m, i) => v3(Math.min(m.x, pts[i]!.x), Math.min(m.y, pts[i]!.y), Math.min(m.z, pts[i]!.z)), pts[bouts[0]!]!);
+    const cote = bouts.reduce((m, i) => Math.max(m, pts[i]!.x - min.x, pts[i]!.y - min.y, pts[i]!.z - min.z), 0);
+    // Grille : environ un bout par case le long d'un contour, pour ne comparer que des voisins.
+    const pas = cote / Math.min(512, Math.max(1, Math.ceil(Math.sqrt(bouts.length))));
+    const caseDe = (p: Vec3) => [Math.floor((p.x - min.x) / pas), Math.floor((p.y - min.y) / pas), Math.floor((p.z - min.z) / pas)] as const;
+    const grille = new Map<string, number[]>();
+    for (const i of bouts) {
+      const cle = caseDe(pts[i]!).join("|");
+      const g = grille.get(cle);
+      if (g) g.push(i);
+      else grille.set(cle, [i]);
+    }
+    const jonctions = new Set<number>();
+    for (const [a, b] of libres.values()) {
+      const [A, u] = [pts[a]!, sub(pts[b]!, pts[a]!)];
+      const l = len(u);
+      const vues = new Set<string>();
+      const n = Math.ceil(l / pas);
+      for (let k = 0; k <= n; k++) {
+        const [x, y, z] = caseDe(v3(A.x + (u.x * k) / Math.max(n, 1), A.y + (u.y * k) / Math.max(n, 1), A.z + (u.z * k) / Math.max(n, 1)));
+        for (let dx = -1; dx <= 1; dx++)
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dz = -1; dz <= 1; dz++) {
+              const cle = `${x + dx}|${y + dy}|${z + dz}`;
+              if (vues.has(cle)) continue;
+              vues.add(cle);
+              for (const i of grille.get(cle) ?? []) {
+                if (i === a || i === b || jonctions.has(i)) continue;
+                const w = sub(pts[i]!, A);
+                const s = (w.x * u.x + w.y * u.y + w.z * u.z) / l;
+                if (s > TOL && s < l - TOL && len(cross(w, u)) / l <= TOL) jonctions.add(i);
+              }
+            }
+      }
+    }
+    total += jonctions.size;
+  }
+  return total;
+}
+
 /** Pose des contenus construits (un groupe chacun), correspondance d'unité consignée dans la même opération. */
 export function poserImport(m: Modele, contenus: readonly ContenuImporte[], ignores: number, echelle: number, consigner?: { readonly format: "obj" | "stl" | "ifc"; readonly fichier: string; readonly origines?: true }): ResultatImport {
   const r = poserMaillagesImportes(m, contenus);

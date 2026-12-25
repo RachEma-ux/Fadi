@@ -53,7 +53,7 @@ describe("import hors du fil principal (cas 4, étape 7a)", () => {
     expect(w.recus[1]).toMatchObject({ nature: NATURE_IMPORTER, charge: { borne: 100000, format: "obj" } });
     w.progresser({ etape: "lu", total: 10 });
     w.progresser({ etape: "insertion", fait: 10, total: 10 });
-    w.repondre({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 3 });
+    w.repondre({ genre: "fini", contenus: [], ignores: 0, jonctions: 0, echelle: 1, ms: 3 });
     expect(await x.issue).toMatchObject({ genre: "fini", triangles: 10 });
     expect(etats).toEqual(["etalonnage", "lecture", "insertion", "insertion"]);
     expect(w.arrete).toBe(true);
@@ -65,10 +65,10 @@ describe("import hors du fil principal (cas 4, étape 7a)", () => {
     const b = lancerImport(demande, () => {}, env(wb));
     await tour();
     wa.progresser({ etape: "lu", total: 2000 });
-    wa.repondre({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 1000 });
+    wa.repondre({ genre: "fini", contenus: [], ignores: 0, jonctions: 0, echelle: 1, ms: 1000 });
     const ia = await a.issue;
     wb.progresser({ etape: "lu", total: 4000 });
-    wb.repondre({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 400 });
+    wb.repondre({ genre: "fini", contenus: [], ignores: 0, jonctions: 0, echelle: 1, ms: 400 });
     const ib = await b.issue;
     // Seul A est posé : le débit gardé est le sien (2 000 triangles en 1 s), jamais celui de B fini après lui.
     if (ia.genre !== "fini" || ib.genre !== "fini") throw new Error("imports non finis");

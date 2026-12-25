@@ -113,7 +113,7 @@ export interface MesureImport {
 }
 
 export type IssueImport =
-  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly triangles: number; readonly mesure?: MesureImport }
+  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly jonctions: number | null; readonly echelle: number; readonly triangles: number; readonly mesure?: MesureImport }
   | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly triangles: number; readonly bilan?: BilanAllegement; readonly mesure?: MesureImport }
   | { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number }
   | { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number }
@@ -174,7 +174,7 @@ export function lancerImport(
       if (m.genre !== "fini") return m.genre === "erreur" ? { genre: "erreur", message: m.message } : { genre: "trop-gros", triangles: m.triangles, borne: m.borne };
       // Débit réel de la construction (la pose en ajoute autant environ : compté par `noterPose`).
       const mesure = mesureDe(total, m.ms);
-      return { genre: "fini", contenus: m.contenus, ignores: m.ignores, echelle: m.echelle, triangles: total, ...(mesure ? { mesure } : {}) };
+      return { genre: "fini", contenus: m.contenus, ignores: m.ignores, jonctions: m.jonctions, echelle: m.echelle, triangles: total, ...(mesure ? { mesure } : {}) };
     }
     if (demande.genre === "scene") {
       const { genre: _g, ...scene } = demande;

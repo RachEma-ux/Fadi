@@ -30,7 +30,7 @@ it.each(["fr", "en"] as const)("traduit les motifs partagés avant interpolation
   const scene = { genre: "scene", format: "glb", donnees: new Uint8Array(), echelle: 1, axe: "z" } as const;
   // Sans débit gardé, la première demande est l'étalonnage : chaque cas y répond.
   const cas: [string, string, ((w: Faux) => void) | null][] = [
-    ["Réponse inattendue du travailleur", "Unexpected worker response", w => w.valeur({ genre: "fini", contenus: [], ignores: 0, echelle: 1, ms: 1 })],
+    ["Réponse inattendue du travailleur", "Unexpected worker response", w => w.valeur({ genre: "fini", contenus: [], ignores: 0, jonctions: 0, echelle: 1, ms: 1 })],
     ["Message du travailleur illisible", "Unreadable worker message", w => w.emettre("messageerror", {})],
     ["Message du travailleur incomplet", "Incomplete worker message", w => w.valeur({})],
     ["Débit d’étalonnage invalide", "Invalid calibration rate", w => w.valeur({ genre: "etalon", trianglesParSeconde: 0 })],

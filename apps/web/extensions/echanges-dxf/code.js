@@ -29,6 +29,9 @@ const LOT_SEGMENTS = 20000;
 
 // ————————————————————————————————————————————— Lecture du DXF —————————————————————————————————————————————
 
+/** Nom lu dans un DXF ASCII (calque, bloc, présentation) : \U+XXXX décodé, sauf vers un caractère de contrôle. */
+const nomLu = (s) => s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (tel, h) => (parseInt(h, 16) < 32 ? tel : String.fromCharCode(parseInt(h, 16))));
+
 /**
  * Lit un DXF texte : unité, entités de l'espace objet et de la présentation active, blocs (dont les présentations
  * inactives), noms des présentations. Ne garde que ce qui sert ; le reste est compté par type.
@@ -36,7 +39,11 @@ const LOT_SEGMENTS = 20000;
 function lireDxf(texte) {
   const l = texte.split(/\r?\n/);
   const paires = [];
-  for (let i = 0; i + 1 < l.length; i += 2) paires.push([Number(l[i].trim()), l[i + 1].trim()]);
+  for (let i = 0; i + 1 < l.length; i += 2) {
+    const c = Number(l[i].trim());
+    const v = l[i + 1].trim();
+    paires.push([c, c === 2 || c === 8 ? nomLu(v) : v]);
+  }
   const res = { unite: 0, entites: [], blocs: {}, presentations: [], enregistrements: {} };
   let section = null;
   let table = null;
@@ -132,7 +139,7 @@ function lireDxf(texte) {
       continue;
     }
     if (ent.type === "LAYOUT") {
-      if (c === 1) ent.nom = v;
+      if (c === 1) ent.nom = nomLu(v);
       else if (c === 330) ent.enregistrement = v; // le dernier 330 de l'objet désigne l'enregistrement de son bloc
       continue;
     }
@@ -894,7 +901,7 @@ planche.sur("commande.exporter", async (d) => {
     return null;
   }
   const noms = {};
-  for (const b of await planche.balises.lire()) noms[b.id] = nomCalque(b.nom);
+  for (const b of await planche.balises.lire()) noms[b.id] = texteDxf(nomCalque(b.nom));
   const calqueDe = (a) => (r.calques && a.balise && noms[a.balise] ? noms[a.balise] : "0");
   const X = (p) => [p[0] / k, p[1] / k, p[2] / k];
   const entites = [];

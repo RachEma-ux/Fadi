@@ -1,0 +1,226 @@
+[
+ {
+  "id": "ER-01",
+  "objet": "Surface de plancher, maison à étage",
+  "surface_m2": 136.12,
+  "rectangles": [
+   {
+    "nom": "Rez, nu intérieur",
+    "signe": 1,
+    "largeur": 9.4,
+    "longueur": 7.4
+   },
+   {
+    "nom": "Étage, nu intérieur",
+    "signe": 1,
+    "largeur": 9.4,
+    "longueur": 7.4
+   },
+   {
+    "nom": "Trémie",
+    "signe": -1,
+    "largeur": 1,
+    "longueur": 3
+   }
+  ]
+ },
+ {
+  "id": "ER-02",
+  "objet": "Surface de plancher, garage déduit",
+  "surface_m2": 118.12,
+  "rectangles": [
+   {
+    "nom": "Rez",
+    "signe": 1,
+    "largeur": 9.4,
+    "longueur": 7.4
+   },
+   {
+    "nom": "Étage",
+    "signe": 1,
+    "largeur": 9.4,
+    "longueur": 7.4
+   },
+   {
+    "nom": "Trémie",
+    "signe": -1,
+    "largeur": 1,
+    "longueur": 3
+   },
+   {
+    "nom": "Garage",
+    "signe": -1,
+    "largeur": 3,
+    "longueur": 6
+   }
+  ]
+ },
+ {
+  "id": "ER-03",
+  "objet": "Surface de plancher, comble",
+  "surface_m2": 113.56,
+  "rectangles": [
+   {
+    "nom": "Rez",
+    "signe": 1,
+    "largeur": 9.4,
+    "longueur": 7.4
+   },
+   {
+    "nom": "Comble au-dessus de 1,80 m",
+    "signe": 1,
+    "largeur": 9.4,
+    "longueur": 5
+   },
+   {
+    "nom": "Trémie",
+    "signe": -1,
+    "largeur": 1,
+    "longueur": 3
+   }
+  ]
+ },
+ {
+  "id": "ER-04",
+  "objet": "Emprise au sol",
+  "surface_m2": 89.6,
+  "rectangles": [
+   {
+    "nom": "Bâtiment",
+    "signe": 1,
+    "largeur": 10,
+    "longueur": 8
+   },
+   {
+    "nom": "Auvent sur poteaux",
+    "signe": 1,
+    "largeur": 2,
+    "longueur": 3
+   },
+   {
+    "nom": "Balcon en surplomb",
+    "signe": 1,
+    "largeur": 1.2,
+    "longueur": 3
+   }
+  ]
+ },
+ {
+  "id": "ER-05",
+  "objet": "Surface habitable",
+  "surface_m2": 130.14,
+  "rectangles": [
+   {
+    "nom": "Rez",
+    "signe": 1,
+    "largeur": 9.4,
+    "longueur": 7.4
+   },
+   {
+    "nom": "Cloisons du rez",
+    "signe": -1,
+    "largeur": 20,
+    "longueur": 0.07
+   },
+   {
+    "nom": "Cage d'escalier",
+    "signe": -1,
+    "largeur": 1,
+    "longueur": 3
+   },
+   {
+    "nom": "Gaine du rez",
+    "signe": -1,
+    "largeur": 0.3,
+    "longueur": 0.3
+   },
+   {
+    "nom": "Étage",
+    "signe": 1,
+    "largeur": 9.4,
+    "longueur": 7.4
+   },
+   {
+    "nom": "Trémie",
+    "signe": -1,
+    "largeur": 1,
+    "longueur": 3
+   },
+   {
+    "nom": "Cloisons de l'étage",
+    "signe": -1,
+    "largeur": 20,
+    "longueur": 0.07
+   },
+   {
+    "nom": "Gaine de l'étage",
+    "signe": -1,
+    "largeur": 0.3,
+    "longueur": 0.3
+   }
+  ]
+ },
+ {
+  "id": "ER-06",
+  "objet": "Surface privative, comble",
+  "surface_m2": 28.3,
+  "rectangles": [
+   {
+    "nom": "Lot au-dessus de 1,80 m",
+    "signe": 1,
+    "largeur": 8,
+    "longueur": 3.6
+   },
+   {
+    "nom": "Cloisons",
+    "signe": -1,
+    "largeur": 1,
+    "longueur": 0.5
+   }
+  ]
+ },
+ {
+  "id": "ER-23",
+  "objet": "Surface de plancher, trois niveaux",
+  "surface_m2": 360,
+  "rectangles": [
+   {
+    "nom": "Niveau 0",
+    "signe": 1,
+    "largeur": 12,
+    "longueur": 10
+   },
+   {
+    "nom": "Niveau 1",
+    "signe": 1,
+    "largeur": 12,
+    "longueur": 10
+   },
+   {
+    "nom": "Niveau 2",
+    "signe": 1,
+    "largeur": 12,
+    "longueur": 10
+   }
+  ]
+ },
+ {
+  "id": "ER-24",
+  "objet": "Plan en L, retrait de 10 × 8",
+  "surface_m2": 520,
+  "rectangles": [
+   {
+    "nom": "Plan",
+    "signe": 1,
+    "largeur": 30,
+    "longueur": 20
+   },
+   {
+    "nom": "Retrait",
+    "signe": -1,
+    "largeur": 10,
+    "longueur": 8
+   }
+  ]
+ }
+]

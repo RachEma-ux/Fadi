@@ -85,7 +85,7 @@ p118-resolved-app, sections-v82-lifecycle, atelier-harmonie-page-app  ← couche
 | `EMB.designer` | 944 848 → 706 840 | « Design Atelier V14.3 — Schema 2.0 · Atelier vierge » : ancien atelier autonome (Volume/Éclaté/Plan/Coupe/Façade, solaire, DXF/SVG/JSON) | **superseded** — l'étape 10 monte l'atelier natif du document, pas cette iframe (inventaire DOM : 0 iframe à l'étape 10) |
 | `EMB.esquisser` | 6 072 380 → 4 551 832 | « Parcours du projet — V14.3 » : une version antérieure **complète** du Parcours (17 scripts), imbriquée | **superseded** — l'étape 11 affiche « plans, coupes et façades du même modèle que l'Atelier 10 » via l'atelier natif (0 iframe) |
 | `SEED888` | 402 254 | Projet exemple V6 « P.118 — Formation & bureaux » (business, parcel888, circulation, architecture, structure…) | actif (semence initiale, migrée vers l'exemple résolu V8.19 au chargement) |
-| `SEED888_FILES` | 4 203 948 (b64) | `118_officiel.kmz` (881 Ko : `doc.kml`, `donnees/Bornes_Lambert_S01.csv`, `donnees/Traces_interieurs_Lambert.csv`, `donnees/Notice.txt`, `source/Document_cadastral_original.pdf`, pages PNG) et `ZONE-I-5.pdf` (2,27 Mo) | actif — « Documents de base intégrés », téléchargeables |
+| `SEED888_FILES` | 4 203 948 (b64) | un KMZ de parcelle (remplacé dans Fadi par `118_exemple.kmz`, fictif) et `ZONE-I-5.pdf` (2,27 Mo) | actif — « Documents de base intégrés », téléchargeables |
 | Code hôte | ≈ 310 000 | Voir « Écran d'étape réel » ci-dessous | actif |
 
 ## Écran d'étape réel (`study()` + couches) — ce que l'utilisateur peut faire
@@ -158,7 +158,7 @@ et `done` = `{[étape]: boolean}`. Modèle natif de l'Atelier :
 
 ## Géoréférencement — ce que la source dit elle-même
 
-`118_officiel.kmz/donnees/Notice.txt` : « Conversion de localisation :
+Notice du KMZ du prototype : « Conversion de localisation :
 Merchich / Nord Maroc (EPSG:26191), hypothèse cohérente avec Parcelle ; la
 feuille source indique LAMBERT sans numéro EPSG. Transformation Merchich vers
 WGS84 (1), translations +31 / +146 / +47 m, précision annoncée de 7 m dans la

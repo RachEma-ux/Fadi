@@ -13,7 +13,7 @@
  * triangles ; le débit mesuré (triangles par seconde) fixe la borne à `BUDGET_IMPORT_S` secondes de travail.
  */
 import {
-  allegerScene, construireImport, construireScene, deplierSiZip, lireMaillages, lireScene, maillagesPlanche, modeleVide, poserImport,
+  allegerScene, construireImport, construireScene, deplierSiZip, jonctionsEnT, lireMaillages, lireScene, maillagesPlanche, modeleVide, poserImport,
   poserScene, positionsReference, precisionReference,
   type AxeHaut, type BilanAllegement, type ContenuImporte, type FormatFabricant, type FormatImport, type LectureScene, type MaillageLu,
   type OptionsAllegement, type PrecisionReference, type SceneConstruite,
@@ -42,7 +42,7 @@ export interface DemandeLireFbx { readonly donnees: Uint8Array }
 export type ErreurImport = { readonly genre: "erreur"; readonly code: string; readonly message: string };
 export type TropGros = { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number };
 export type ReponseEtalon = { readonly genre: "etalon"; readonly trianglesParSeconde: number };
-export type ReponseImporter = { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly ms: number } | TropGros | ErreurImport;
+export type ReponseImporter = { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; /** Jonctions en T du fichier ; `null` : non évaluées. */ readonly jonctions: number | null; readonly echelle: number; readonly ms: number } | TropGros | ErreurImport;
 export type ReponseScene = { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly ms: number; readonly bilan?: BilanAllegement } | TropGros | ErreurImport;
 export type FiniReference = PrecisionReference & { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number };
 export type ReponseReference = FiniReference | TropGros | ErreurImport;
@@ -156,7 +156,7 @@ export const TRAITEMENTS_IMPORT: Traitements = {
         const echelle = lu.echelleFichier ?? d.echelle ?? 1;
         const t0 = performance.now();
         const c = construireImport(lu.maillages, echelle, d.nom, suivreConstruction(progresser));
-        return { genre: "fini", contenus: c.contenus, ignores: c.ignores, echelle, ms: performance.now() - t0 };
+        return { genre: "fini", contenus: c.contenus, ignores: c.ignores, jonctions: jonctionsEnT(lu.maillages, echelle), echelle, ms: performance.now() - t0 };
       } catch (err) {
         return enErreur(err);
       }
@@ -189,7 +189,7 @@ export function motifReponseImport(nature: string, v: unknown): string | null {
     case "etalon": return typeof r.trianglesParSeconde === "number" && Number.isFinite(r.trianglesParSeconde) && r.trianglesParSeconde > 0 ? null : "debit";
     case "erreur": return typeof r.code === "string" && typeof r.message === "string" ? null : "forme";
     case "trop-gros": return entier(r.triangles) && entier(r.borne) ? null : "forme";
-    case "fini": return Array.isArray(r.contenus) && entier(r.ignores) && typeof r.echelle === "number" && typeof r.ms === "number" ? null : "forme";
+    case "fini": return Array.isArray(r.contenus) && entier(r.ignores) && (r.jonctions === null || entier(r.jonctions)) && typeof r.echelle === "number" && typeof r.ms === "number" ? null : "forme";
     case "fini-scene": return r.scene && typeof r.scene === "object" && typeof r.echelle === "number" && typeof r.ms === "number" ? null : "forme";
     case "fbx-lu": return r.lecture && typeof r.lecture === "object" ? null : "forme";
     default: return null; // « fini-reference » : contrôlée par le client (positions, objets, faces).

@@ -58,13 +58,16 @@ interface Paire {
   valeur: string;
 }
 
+/** Un DXF ASCII écrit ses caractères hors ASCII en \U+XXXX : décodés dans les noms et les textes, sauf vers un caractère de contrôle. */
+const decoder = (s: string) => s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (tel, h: string) => (Number.parseInt(h, 16) < 32 ? tel : String.fromCharCode(Number.parseInt(h, 16))));
+
 function paires(texte: string): Paire[] {
   const l = texte.replace(/\r\n?/g, "\n").split("\n");
   const out: Paire[] = [];
   for (let i = 0; i + 1 < l.length; i += 2) {
     const code = Number.parseInt(l[i]!.trim(), 10);
     if (!Number.isFinite(code)) throw new Error(`DXF illisible à la ligne ${i + 1} : code de groupe attendu (seul le DXF ASCII est lu).`);
-    out.push({ code, valeur: l[i + 1]!.trimEnd() });
+    out.push({ code, valeur: decoder(l[i + 1]!.trimEnd()) });
   }
   return out;
 }

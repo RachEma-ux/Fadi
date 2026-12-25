@@ -205,13 +205,16 @@ export function texteSourceDebit(s: SourceSection): string {
 }
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
+/** Longueurs et angles du CSV à la précision du regroupement : deux lignes distinctes ne s'y lisent jamais pareil. */
+const r9 = (x: number) => Number(x.toFixed(9));
+const r6 = (x: number) => Number(x.toFixed(6));
 const cellule = (v: string | number | null) => (v === null ? `"${NON_EVALUEE}"` : typeof v === "number" ? String(v) : `"${v.replace(/"/g, '""')}"`);
 
 /** CSV de la liste (comme l'Atelier) : BOM, séparateur « ; », point décimal, en-tête avec unités, ligne de total. */
 export function csvDebit(lignes: readonly LigneDebit[]): string {
   const entete = ["Repère(s)", "Désignation", "Nombre (u)", "Longueur unitaire (m)", "Longueur totale (m)", "Angles de coupe (°)", "Source", "Masse (kg)"];
-  const corps = lignes.map((l) => [l.reperes.join(", "), l.designation, l.nombre, r3(l.longueurUnitaire), r3(l.longueurTotale), `${r3(l.angles[0])} / ${r3(l.angles[1])}`, texteSourceDebit(l.source), l.masse === null ? null : r3(l.masse)].map(cellule).join(";"));
-  const total = ["Total", `${lignes.length} ligne(s)`, lignes.reduce((s, l) => s + l.nombre, 0), "", r3(lignes.reduce((s, l) => s + l.longueurTotale, 0)), "", "", ""].map((v) => (v === "" ? "" : cellule(v))).join(";");
+  const corps = lignes.map((l) => [l.reperes.join(", "), l.designation, l.nombre, r9(l.longueurUnitaire), r9(l.longueurTotale), `${r6(l.angles[0])} / ${r6(l.angles[1])}`, texteSourceDebit(l.source), l.masse === null ? null : r3(l.masse)].map(cellule).join(";"));
+  const total = ["Total", `${lignes.length} ligne(s)`, lignes.reduce((s, l) => s + l.nombre, 0), "", r9(lignes.reduce((s, l) => s + l.longueurTotale, 0)), "", "", ""].map((v) => (v === "" ? "" : cellule(v))).join(";");
   return "﻿" + [entete.map((c) => cellule(c)).join(";"), ...corps, total].join("\r\n") + "\r\n";
 }
 
