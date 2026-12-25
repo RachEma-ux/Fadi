@@ -12,9 +12,9 @@ import { ConfirmDialog } from "../../../components/comptes/ComptesUI";
 import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
-  cartesRefusees, corpsPublication, dateMesure, htmlPublication, limitesDesMesures, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
+  cartesRefusees, corpsPublication, dateMesure, htmlPublication, limitesDesMesures, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireSuspension, lireTransmissions,
   mesureNonEvaluee, messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
-  type ApercuPublication, type CarteRefusee, type MesurePubliee, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
+  type ApercuPublication, type CarteRefusee, type MesurePubliee, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Suspension, type Transmission,
 } from "./livrer-client";
 import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
 import { ReferencesTechniques } from "./ReferencesTechniques";
@@ -33,6 +33,7 @@ interface Etat {
   transmissions: Transmission[];
   /** Ce que la publication de la révision donnerait, lu avant l'envoi ; `null` si l'aperçu n'a pas pu être lu. */
   apercu: ApercuPublication | null;
+  suspension: Suspension | null;
 }
 
 type Lecture = { etat: "chargement" | "erreur" } | ({ etat: "pret" } & Etat);
@@ -101,12 +102,15 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
         if (!rattachement) throw new Error(M.erreurLecture);
         let publications: ReturnType<typeof lirePublications> = { revisionCourante: null, publications: [] };
         let transmissions: Transmission[] = [];
+        let suspension: Suspension | null = null;
         if (rattachement.rattachee && rattachement.lecture) {
           publications = lirePublications(await apiRequest<unknown>(chemin + "/publications", { cache: "no-store", signal: c.signal }));
           const cible = publications.publications[0];
           if (cible) {
-            transmissions = lireTransmissions(await apiRequest<unknown>(
-              chemin + "/publications/" + cible.id + "/transmissions", { cache: "no-store", signal: c.signal }));
+            const lues = await apiRequest<unknown>(
+              chemin + "/publications/" + cible.id + "/transmissions", { cache: "no-store", signal: c.signal });
+            transmissions = lireTransmissions(lues);
+            suspension = lireSuspension(lues);
           }
         }
         // Aperçu de la publication : un motif connu avant l'envoi. Sa lecture manquée n'empêche rien (le serveur
@@ -119,7 +123,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             apercu = null;
           }
         }
-        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions, apercu });
+        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, ...publications, transmissions, suspension, apercu });
       } catch {
         if (!c.signal.aborted) setLecture({ etat: "erreur" });
       }
@@ -195,7 +199,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     );
   }
 
-  const { rattachement: r, publications, transmissions, apercu: apercuPublication } = lecture;
+  const { rattachement: r, publications, transmissions, suspension, apercu: apercuPublication } = lecture;
   const motifPublication = apercuPublication && !apercuPublication.publiable ? messageRefus(apercuPublication.motif) : null;
   // Retour d'un geste, affiché dans le panneau où il a été fait.
   const retour = (zone: Zone) => (
@@ -395,8 +399,13 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               <p className={"as-recu" + (remise.etat === "retiree" ? " refus" : "")} role="status">
                 {M.decision} <span className="as-mono">{remise.decision}</span>
                 {remise.decideLe && <> · {new Date(remise.decideLe).toLocaleString("fr-CH", { timeZone: "Europe/Zurich" })}</>}.{" "}
-                {remise.etat === "approuvee" ? M.remiseApprouvee : M.remiseRetiree}
+                {remise.etat === "retiree" ? M.remiseRetiree : suspension === null && M.remiseApprouvee}
                 {remise.motif && <> {M.motif} : <span translate="no">{remise.motif}</span></>}
+              </p>
+            )}
+            {remiseVivante && suspension && (
+              <p className="as-recu refus" role="status" data-remise-suspendue>
+                {suspension === "source_reference_unavailable" ? M.suspendueSource : M.suspendueRecit}
               </p>
             )}
           </div>

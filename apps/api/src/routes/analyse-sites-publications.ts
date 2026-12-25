@@ -12,7 +12,7 @@
  *   GET  /studio05/api/studies/:id/publications  → { publications }
  *   GET  /studio05/api/studies/:id/publications/:pid → publication figée, relue sous les droits courants
  *   POST /studio05/api/studies/:id/publications/:pid/transmissions { requestId, conclusion } → 201 { id, decision, etat }
- *   GET  /studio05/api/studies/:id/publications/:pid/transmissions → { transmissions }
+ *   GET  /studio05/api/studies/:id/publications/:pid/transmissions → { suspendue, transmissions }
  *   GET  /studio05/api/studies/:id/publications/:pid/transmissions/:did/k5 → { contenu } relu par `lireContenuK5`
  * Administrateur de Fadi (L14c) :
  *   GET  /studio05/api/decisions?etat=…&avant=<id>  → { decisions, suite } ; chaque décision porte `projetNom` (jamais une
@@ -69,6 +69,7 @@ import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, resultatsCite
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { identiteDeProjet, publicationPour } from "../lib/position-projet.js";
 import { lireDecisionTransmission } from "../lib/decision-transmission.js";
+import { sourcesNonTransmissibles } from "../lib/studio06-sources.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguration, verifierSources } from "./analyse-sites-etudes.js";
@@ -171,27 +172,33 @@ export async function lirePublication05(publication: string, ex?: Executeur):
   return { ligne: l, publication: fige.publication };
 }
 
+/** Couches citées par une publication : celles du rapport, puis celles de chaque mesure dont les valeurs sont figées. */
+const sourcesPubliees = (p: PublicationSite): RevisionEtude[] => [
+  ...p.rapport.sources.map((s) => ({ id: s.id, revision: s.empreinte })),
+  ...(p.rapport.resultats ?? []).flatMap((r) => r.sources),
+];
+
+type GestePublication = "relire" | "transmettre";
+
 /**
- * Droits courants d'une publication (QA-28) : chaque source encore autorisée à l'export pour le compte de l'auteur, y
- * compris la couche de chaque mesure dont les valeurs sont figées (ASP-L16-7).
+ * Droits courants d'une publication (QA-28), pour le compte de l'auteur : chaque source encore autorisée à l'export pour
+ * qu'il relise sa publication, y compris la couche de chaque mesure dont les valeurs sont figées (ASP-L16-7) ; pour la
+ * transmettre à d'autres, même contrôle que Studio 06 (consultation et export).
  * Le contexte du site est figé dans le rapport : il n'est pas relu (le site peut avoir évolué depuis).
  */
-export async function sourcesEncoreAutorisees(ex: Executeur, auteur: string, p: PublicationSite): Promise<boolean> {
-  const sources: RevisionEtude[] = [
-    ...p.rapport.sources.map((s) => ({ id: s.id, revision: s.empreinte })),
-    ...(p.rapport.resultats ?? []).flatMap((r) => r.sources),
-  ];
-  return verifierSources(ex, auteur, sources, "export");
+export async function sourcesEncoreAutorisees(ex: Executeur, auteur: string, p: PublicationSite, geste: GestePublication): Promise<boolean> {
+  const sources = sourcesPubliees(p);
+  return geste === "transmettre" ? (await sourcesNonTransmissibles(ex, auteur, sources)).length === 0
+    : verifierSources(ex, auteur, sources, "export");
 }
 
 /**
- * Droits courants d'une publication figée pour la remise K5 (QA-28, GDE-L12c-r1) : ses sources encore autorisées à
- * l'export, puis chaque diagramme GeoData cité par son récit encore relisible, pour son auteur. Même contrôle à la
- * proposition, à l'approbation et à chaque lecture de la décision, une seule fois par requête.
+ * Droits courants d'une publication figée (QA-28, GDE-L12c-r1) : ses sources encore autorisées, puis chaque diagramme
+ * GeoData cité par son récit encore relisible, pour son auteur. Pour la remise K5 (« transmettre »), même contrôle à la proposition, à l'approbation et à chaque lecture de la décision.
  */
-export async function droitsCourantsPublication05(ex: Executeur, auteur: string, p: PublicationSite):
+export async function droitsCourantsPublication05(ex: Executeur, auteur: string, p: PublicationSite, geste: GestePublication):
   Promise<"source_reference_unavailable" | "recit_reference_unavailable" | null> {
-  if (!await sourcesEncoreAutorisees(ex, auteur, p)) return "source_reference_unavailable";
+  if (!await sourcesEncoreAutorisees(ex, auteur, p, geste)) return "source_reference_unavailable";
   if (!await diagrammesCitesLisibles(ex, auteur, p.rapport.recit)) return "recit_reference_unavailable";
   return null;
 }
@@ -382,7 +389,7 @@ studio05PublicationsRouter.get("/:id/publications/:pid", async (req, res) => {
   }
   // Relecture E-27 de L12c-r1 (P2) : comme à la proposition, à l'approbation et pour K5, une source refusée ou un
   // diagramme cité qui ne se relit plus (zone changée, version retirée) rend la publication illisible (422).
-  const droits = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication);
+  const droits = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "relire");
   if (droits) return erreur(res, 422, droits, MESSAGES_PUBLICATION[droits]);
   res.json({
     id: pid, publieLe: lu.ligne.publie_le, publication: lu.publication,
@@ -409,7 +416,7 @@ export const contenuK5De = (d: LigneDecision05): ContenuK5 =>
 /**
  * Relectures K5 sous les droits courants : le demandeur et le lecteur doivent encore lire le projet ; chaque référence
  * doit désigner la publication figée elle-même (étude préfixée, publication, révision, empreinte ; conclusion de
- * l'auteur et son empreinte) ; et les sources de la publication doivent encore être autorisées à l'export pour son
+ * l'auteur et son empreinte) ; et les sources de la publication doivent encore être autorisées à la consultation et à l'export pour son
  * auteur (QA-28), et chaque diagramme GeoData cité par son récit doit encore se relire pour lui (GDE-L12c).
  * `lireContenuK5` relit de façon synchrone : les relectures sont résolues d'avance.
  */
@@ -419,7 +426,7 @@ export async function droitsK5Studio05(
   const lu = await lirePublication05(String(d.publication_id), ex);
   // GDE-L12c : les diagrammes cités par le récit figé doivent encore se relire pour l'auteur (QA-28).
   const valide = lu !== null && lu.publication.projet === d.projet_id
-    && await droitsCourantsPublication05(ex, lu.ligne.auteur_id, lu.publication) === null;
+    && await droitsCourantsPublication05(ex, lu.ligne.auteur_id, lu.publication, "transmettre") === null;
   const lisent = new Map<string, boolean>();
   for (const compte of new Set([d.demandeur_id, lecteur])) lisent.set(compte, valide && await lit(compte));
   const relire = (compte: string) => (r: Readonly<ReferenceK5>): ReferenceK5 | null => {
@@ -452,7 +459,7 @@ studio05PublicationsRouter.post("/:id/publications/:pid/transmissions", async (r
     if (!await projetPermis05(verrou.projet_id, utilisateur, "publish", ex)) return { statut: 403 as const };
     const lu = await lirePublication05(pid, ex);
     if (!lu) return { statut: 422 as const, code: "invalid_stored_publication" };
-    const refus = await droitsCourantsPublication05(ex, utilisateur, lu.publication);
+    const refus = await droitsCourantsPublication05(ex, utilisateur, lu.publication, "transmettre");
     if (refus) return { statut: 422 as const, code: refus };
     const [rejeu] = await requete<{ id: string; etat: string; conclusions: unknown[] }>(
       "SELECT id, etat, conclusions FROM studio05_decisions_k5 WHERE publication_id = $1 AND requete_id = $2", [pid, entree.data.requestId], ex);
@@ -492,7 +499,11 @@ studio05PublicationsRouter.get("/:id/publications/:pid/transmissions", async (re
   const lignes = await requete<LigneDecision05>(`
     SELECT d.* FROM studio05_decisions_k5 d JOIN studio05_publications p ON p.id = d.publication_id
      WHERE d.publication_id = $1 AND p.etude_id = $2 ORDER BY d.id DESC`, [pid, id]);
-  res.json({ transmissions: lignes.map((d) => ({
+  // Remise proposée ou approuvée que ses références ne permettent plus de servir : l'état ne change pas, l'auteur en lit la raison.
+  const vivante = lignes.some((d) => d.etat !== "retiree");
+  const lu = vivante ? await lirePublication05(pid) : null;
+  const suspendue = lu ? await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "transmettre") : null;
+  res.json({ suspendue, transmissions: lignes.map((d) => ({
     id: String(d.id), decision: decisionK5Id(String(d.id)), etat: d.etat, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
   })) });
 });
@@ -585,7 +596,7 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   const conclusions = lisible ? lisible.conclusions : d.conclusions.map(({ id, source }) => ({ id, source }));
   // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
   // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
-  const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication);
+  const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "transmettre");
   res.json({ ...vueAdmin(d, req.user!.id), etudes: d.etudes, conclusions, publicationFigee: lisible?.publication ?? null, referencesCourantes: refus ?? "lisibles" });
 });
 
@@ -593,7 +604,7 @@ const MESSAGES_DECISION = {
   four_eyes: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
   study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",
   invalid_stored_publication: "Publication enregistrée invalide.",
-  source_reference_unavailable: "Une référence de source n’est plus autorisée à l’export : la transmission ne peut pas être approuvée.",
+  source_reference_unavailable: "Une référence de source n’est plus autorisée à la consultation ou à l’export : la transmission ne peut pas être approuvée.",
   recit_reference_unavailable: "Un diagramme GeoData cité par le récit ne se relit plus : la transmission ne peut pas être approuvée.",
 } as const;
 
@@ -617,7 +628,7 @@ studio05DecisionsRouter.post("/:did", async (req, res) => {
       if (!e || e.archivee) return { statut: 422 as const, code: "study_archived" as const };
       const lu = await lirePublication05(String(d.publication_id), ex);
       if (!lu) return { statut: 422 as const, code: "invalid_stored_publication" as const };
-      const refus = await droitsCourantsPublication05(ex, lu.ligne.auteur_id, lu.publication);
+      const refus = await droitsCourantsPublication05(ex, lu.ligne.auteur_id, lu.publication, "transmettre");
       if (refus) return { statut: 422 as const, code: refus };
     }
     await ex.query("UPDATE studio05_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4 WHERE id = $1",

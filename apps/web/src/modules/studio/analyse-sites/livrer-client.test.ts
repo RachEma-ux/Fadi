@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } from "@parcours/domain-model";
 import dico from "../../../lib/i18n/en.json";
 import {
-  cartesRefusees, corpsPublication, htmlPublication, limitesDesMesures, lirePublication, lirePublications, lireRattachement, lireTransmissions,
+  cartesRefusees, corpsPublication, htmlPublication, limitesDesMesures, lirePublication, lirePublications, lireRattachement, lireSuspension, lireTransmissions,
   lireApercuPublication, messageRefus, surfaceZoneEtude, texteZoneEtude, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
 } from "./livrer-client";
 import { MESSAGES_RECIT } from "./messages-recit";
@@ -70,6 +70,12 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(t).toEqual([{ id: "5", decision: "s05-5", etat: "approuvee", creeLe: "2026-12-21", decideLe: "2026-12-21", motif: "Relu." }]);
     expect(remiseCourante(t)?.decision).toBe("s05-5");
     expect(remiseCourante([])).toBeNull();
+  });
+
+  it("lit le motif d'une remise suspendue ; un code inconnu ou absent ne suppose rien", () => {
+    expect(lireSuspension({ suspendue: "source_reference_unavailable", transmissions: [] })).toBe("source_reference_unavailable");
+    expect(lireSuspension({ suspendue: "recit_reference_unavailable" })).toBe("recit_reference_unavailable");
+    for (const v of [{ suspendue: null }, { suspendue: "autre" }, {}, null]) expect(lireSuspension(v)).toBeNull();
   });
 
   it("lit une publication figée complète et refuse un rapport incomplet", () => {

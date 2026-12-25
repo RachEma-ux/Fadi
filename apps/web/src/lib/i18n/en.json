@@ -23420,7 +23420,6 @@
 "La suite de la liste n’a pas pu être lue.": "The rest of the list could not be read.",
 "Relecture des références": "Reference check",
 "Les sources et les diagrammes cités se relisent.": "The cited sources and diagrams can be read.",
-"Une source n’est plus autorisée à l’export.": "A source is no longer authorised for export.",
 "Un diagramme GeoData cité par le récit ne se relit plus.": "A GeoData diagram cited by the story can no longer be read.",
 "Conclusion jointe": "Conclusion attached",
 "Texte réservé aux comptes qui lisent le projet.": "Text reserved for accounts that can read the project.",
@@ -23433,7 +23432,6 @@
 "Une transmission approuvée paraît dans le Portfolio du projet. Elle peut ensuite être retirée.": "An approved transmission appears in the project’s Portfolio. It can later be withdrawn.",
 "Motif (obligatoire pour refuser ou retirer)": "Reason (required to refuse or withdraw)",
 "Écrivez le motif avant de refuser ou de retirer.": "Enter the reason before refusing or withdrawing.",
-"Une source du rapport n’est plus autorisée à l’export : la transmission ne peut pas être approuvée.": "A report source is no longer authorised for export: the transmission cannot be approved.",
 "Un diagramme GeoData cité par le récit ne se relit plus : la transmission ne peut pas être approuvée.": "A GeoData diagram cited by the story can no longer be read: the transmission cannot be approved.",
 "La publication enregistrée est invalide.": "The stored publication is invalid.",
 "Projet supprimé": "Deleted project",
@@ -23444,5 +23442,9 @@
 "Empreinte de la conclusion": "Conclusion fingerprint",
 "Copié": "Copied",
 "Le navigateur refuse la copie.": "The browser refuses to copy.",
-"Retour à la liste": "Back to the list"
+"Retour à la liste": "Back to the list",
+"Remise suspendue : une source n’autorise plus la consultation ou l’export. La publication n’est pas servie au Portfolio ; la décision reste enregistrée.": "Handoff suspended: a source no longer allows viewing or export. The publication is not served to the Portfolio; the decision stays on record.",
+"Remise suspendue : une carte du récit ne se relit plus. La publication n’est pas servie au Portfolio ; la décision reste enregistrée.": "Handoff suspended: a story map can no longer be read. The publication is not served to the Portfolio; the decision stays on record.",
+"Une source n’est plus autorisée à la consultation ou à l’export.": "A source is no longer authorised for viewing or export.",
+"Une source du rapport n’est plus autorisée à la consultation ou à l’export : la transmission ne peut pas être approuvée.": "A report source is no longer authorised for viewing or export: the transmission cannot be approved."
 }

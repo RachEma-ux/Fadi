@@ -18,10 +18,10 @@ import {
   type SourceEconomique,
 } from "@parcours/domain-model";
 import { empreinteSha256 } from "../routes/analyse-economique-publications.js";
+import { USAGES_TRANSMISSION } from "./decision-transmission.js";
 import { VERSION_CONSULTABLE } from "./geodata/acces.js";
 import { accessAllows, loadProjectAccess } from "./owned-project.js";
 import type { Tx } from "./step-rows.js";
-import { USAGES_TRANSMISSION } from "./studio06-sources.js";
 import type { AutoritePortfolio, ContextePortfolio, IdentitePortfolio } from "./transmission-studio-parcours.js";
 
 const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);

@@ -214,6 +214,13 @@ export function lireTransmissions(v: unknown): Transmission[] {
       decideLe: texte(t.decideLe) ? t.decideLe : null, motif: texte(t.motif) ? t.motif : null }] : []);
 }
 
+export type Suspension = "source_reference_unavailable" | "recit_reference_unavailable";
+/** Motif pour lequel une remise en cours n'est plus servie ; `null` si elle l'est, ou si le serveur ne le dit pas. */
+export function lireSuspension(v: unknown): Suspension | null {
+  const s = objet(v) ? v.suspendue : null;
+  return s === "source_reference_unavailable" || s === "recit_reference_unavailable" ? s : null;
+}
+
 /** La remise qui compte : la plus récente (le serveur les sert de la plus récente à la plus ancienne). */
 export const remiseCourante = (t: readonly Transmission[]): Transmission | null => t[0] ?? null;
 

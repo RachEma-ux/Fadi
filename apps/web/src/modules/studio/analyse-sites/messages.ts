@@ -282,6 +282,8 @@ export const MESSAGES_LIVRER = {
   motif: "Motif de l’administrateur",
   remiseApprouvee: "La publication paraît dans le Portfolio du projet.",
   remiseRetiree: "La publication ne paraît plus dans le Portfolio.",
+  suspendueSource: "Remise suspendue : une source n’autorise plus la consultation ou l’export. La publication n’est pas servie au Portfolio ; la décision reste enregistrée.",
+  suspendueRecit: "Remise suspendue : une carte du récit ne se relit plus. La publication n’est pas servie au Portfolio ; la décision reste enregistrée.",
   nonQualifie: "Non qualifié",
   studio06: "06 Analyse économique",
   studio06Motif: "Aucun contrat de réception des quantités d’analyse de site pour l’instant.",

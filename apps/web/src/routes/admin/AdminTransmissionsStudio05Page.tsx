@@ -52,7 +52,7 @@ const M = {
   relecture: "Relecture des références",
   relectures: {
     lisibles: "Les sources et les diagrammes cités se relisent.",
-    source_reference_unavailable: "Une source n’est plus autorisée à l’export.",
+    source_reference_unavailable: "Une source n’est plus autorisée à la consultation ou à l’export.",
     recit_reference_unavailable: "Un diagramme GeoData cité par le récit ne se relit plus.",
     inconnu: "Non évalué",
   } as Record<DetailDecision["references"], string>,
@@ -83,7 +83,7 @@ const M = {
   enregistree: "Décision enregistrée.",
   impossible: "Décision impossible.",
   refus: {
-    source_reference_unavailable: "Une source du rapport n’est plus autorisée à l’export : la transmission ne peut pas être approuvée.",
+    source_reference_unavailable: "Une source du rapport n’est plus autorisée à la consultation ou à l’export : la transmission ne peut pas être approuvée.",
     recit_reference_unavailable: "Un diagramme GeoData cité par le récit ne se relit plus : la transmission ne peut pas être approuvée.",
     four_eyes: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
     study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",

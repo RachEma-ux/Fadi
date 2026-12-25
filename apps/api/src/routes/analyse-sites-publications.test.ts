@@ -37,6 +37,20 @@ async function versionDeRecette(exportable: boolean): Promise<{ id: string; revi
   return { id, revision: empreinte };
 }
 
+/** Version publiée de l'espace personnel d'un compte, avec les droits que son auteur a déclarés. */
+async function versionPersonnelle(compteId: string, droits: { consultation: string; export: string }): Promise<{ id: string; revision: string }> {
+  const espace = await espacePersonnel(compteId);
+  const source = "asp-l14-perso-" + randomUUID(), id = source + "-v1", empreinte = "f".repeat(64);
+  sourcesDeRecette.add(source);
+  await pool.query(
+    `INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture, espace_id) VALUES ($1, $1, 'Essai', 'Essai', 'climat', 'Essai', $2)`, [source, espace.id]);
+  await pool.query(
+    `INSERT INTO geodata_versions (id, source_id, espace_id, libelle, empreinte, licence, attribution, droits, crs_source, etat, qualification)
+     VALUES ($1, $2, $3, 'Essai', $4, 'Essai', 'Essai', $5::jsonb, 'EPSG:4326', 'publiee', 'qualifiee')`,
+    [id, source, espace.id, empreinte, JSON.stringify({ stockage: "autorise", ...droits })]);
+  return { id, revision: empreinte };
+}
+
 /**
  * Retrait d'usage d'une source commune après publication (QA-28). Les droits d'une version publiée sont immuables
  * (INV-07, déclencheur geodata_version_immuable) : le retrait passe par la fiche de prix de la source, suspendue puis
@@ -45,8 +59,8 @@ async function versionDeRecette(exportable: boolean): Promise<{ id: string; revi
 async function sourceSuspendue(versionId: string, suspendue: boolean): Promise<void> {
   const cle = versionId.replace(/-v1$/, "");
   await pool.query(
-    `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata)
-     VALUES ($1, 'Essai', 'officielle', 'agregat-publie', $2, 'Essai', $1)
+    `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata, licence, empreinte_registre, revue_le, revue_avant)
+     VALUES ($1, 'Essai', 'officielle', 'agregat-publie', $2, 'Essai', $1, 'Essai', repeat('a', 64), '2020-01-01', '2100-01-01')
      ON CONFLICT (cle) DO UPDATE SET statut = EXCLUDED.statut`, [cle, suspendue ? "suspendue" : "active"]);
 }
 
@@ -568,10 +582,14 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const archive = await a.client.post(`${etudes}/${id}/archive`).send({ expectedRevision: 1 });
     expect([archive.status, archive.body.error]).toEqual([422, "transmission_approved"]);
 
-    // Une source retirée après l'approbation : le K5 n'est plus servi.
+    // Une source retirée après l'approbation : le K5 n'est plus servi. La décision reste approuvée, et l'auteur en lit la
+    // raison ; rien n'est retiré en silence, et tout revient avec la source.
     await droits(false);
     expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
+    expect((await a.client.get(base)).body).toMatchObject({ suspendue: "source_reference_unavailable", transmissions: [{ id: t.body.id, etat: "approuvee" }] });
+    expect((await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body).toMatchObject({ etat: "approuvee", referencesCourantes: "source_reference_unavailable" });
     await droits(true);
+    expect((await a.client.get(base)).body).toMatchObject({ suspendue: null, transmissions: [{ id: t.body.id, etat: "approuvee" }] });
 
     // Un retrait sans motif est refusé par le serveur, et rien ne change.
     const muet = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: null });
@@ -588,6 +606,17 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     await expect(pool.query("UPDATE studio05_decisions_k5 SET conclusions = '[]' WHERE id = $1", [t.body.id])).rejects.toThrow();
     const traces = await pool.query("SELECT actor_id, metadata->>'apres' AS apres FROM admin.audit_log WHERE action = 'studio05.transmission.decided' AND actor_id = $1 ORDER BY id", [admin.id]);
     expect(traces.rows).toEqual([{ actor_id: admin.id, apres: "approuvee" }, { actor_id: admin.id, apres: "retiree" }]);
+  });
+
+  it("exige la consultation et l'export de chaque source, version de l'espace personnel comprise, comme Studio 06", async () => {
+    const a = await compte("asp-l14c-personnel");
+    const source = await versionPersonnelle(a.id, { consultation: "inconnu", export: "autorise" });
+    const { id, pid, base } = await publicationRattachee(a, "P.156", [source]);
+    // L'auteur relit sa publication (export seul) ; il ne la transmet pas à d'autres.
+    expect((await a.client.get(`${etudes}/${id}/publications/${pid}`)).status).toBe(200);
+    const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: true });
+    expect([t.status, t.body.error]).toEqual([422, "source_reference_unavailable"]);
+    expect((await a.client.get(base)).body).toEqual({ suspendue: null, transmissions: [] });
   });
 
   const recevoir = (dossier: string, utilisateur: string, ecriture = false) => db.transaction(

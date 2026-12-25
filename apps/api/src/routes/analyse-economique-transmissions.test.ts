@@ -415,7 +415,7 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     }
     expect((await pool.query("SELECT etat FROM studio06_decisions_k5 WHERE id = $1", [st.body.id])).rows[0].etat).toBe("non-validee");
 
-    // Liste paginée : la page suivant la plus récente ne contient que la plus posee.
+    // Liste paginée : la page suivant la plus récente ne contient que la plus ancienne.
     const liste = await session.get(decisions);
     expect(liste.body.suite).toBeNull();
     expect(liste.body.decisions.map((d: { id: string; propre: boolean }) => [d.id, d.propre])).toEqual([[st.body.id, true], [t.body.id, false]]);
