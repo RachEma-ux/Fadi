@@ -150,6 +150,7 @@ export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
   "solvable-haute": "Demande solvable la plus haute de vos scénarios",
   "part-classe": "Part de la classe",
   "pas-de-la-grille": "Pas de la grille",
+  "pas-de-la-grille-metres": "Pas de la grille au point de la zone",
 };
 
 /**

@@ -98,6 +98,16 @@ async function partDansEmprise({ ex, zone }: Lecture, [o, s, e, n]: GrilleRaster
   return r?.part ?? null;
 }
 
+/** Plus grand côté d'une cellule, en mètres sur l'ellipsoïde, au point de la zone (équivalent lisible du pas en degrés). */
+async function pasEnMetres({ ex, zone }: Lecture, pasX: number, pasY: number): Promise<number | null> {
+  const { rows: [r] } = await ex.query<{ m: number | null }>(`SELECT greatest(
+      ST_Distance(ST_SetSRID(ST_MakePoint(x, y), 4326)::geography, ST_SetSRID(ST_MakePoint(x + $2, y), 4326)::geography),
+      ST_Distance(ST_SetSRID(ST_MakePoint(x, y), 4326)::geography, ST_SetSRID(ST_MakePoint(x, y + $3), 4326)::geography)) AS m
+    FROM (SELECT ST_X(p) AS x, ST_Y(p) AS y FROM (SELECT ST_PointOnSurface(ST_SetSRID(ST_GeomFromGeoJSON($1), 4326)) AS p) a) b`,
+  [zone.geo, pasX, pasY]);
+  return typeof r?.m === "number" && Number.isFinite(r.m) ? r.m : null;
+}
+
 const date = (d: Date | string | null) => { const t = d === null ? NaN : new Date(d).getTime(); return Number.isFinite(t) ? new Date(t).toISOString() : ""; };
 const pourCent = (part: number) => (part > 1 - 1e-6 ? 100 : part * 100);
 
@@ -130,11 +140,15 @@ export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promi
       .map(([code, n]) => ({ ...rubrique("part-classe", (n / valides) * 100, "%", [source], v), lieu: libelle(code)! }));
     const couverte = (dansEmprise ?? 1) * (valides / compte.cellulesZone);
     const [o, s, e, n] = lue.grille.emprise;
+    const pasX = (e - o) / lue.grille.largeur, pasY = (n - s) / lue.grille.hauteur;
+    const metres = await pasEnMetres(l, pasX, pasY);
     return { ...surLaZone(OCCUPATION, l.zone, [
       ...classes,
       rubrique("part-couverte", pourCent(couverte), "%", [source], v),
       // En secondes d'arc : une grille fine (WorldCover, 0,000083°) s'écrirait « 0° » au centième de degré.
-      rubrique("pas-de-la-grille", Math.max((e - o) / lue.grille.largeur, (n - s) / lue.grille.hauteur) * 3600, "″", [source], v),
+      rubrique("pas-de-la-grille", Math.max(pasX, pasY) * 3600, "″", [source], v),
+      // Son équivalent au point de la zone, écrit « environ » à côté du pas.
+      rubrique("pas-de-la-grille-metres", metres, "m", [source], "Le pas n’a pas pu être mesuré au point de la zone."),
     ]), mention: "non réglementaire" };
   } catch {
     return fermee(MOTIFS_OCCUPATION.lecture);
