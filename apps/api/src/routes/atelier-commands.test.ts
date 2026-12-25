@@ -10,6 +10,7 @@ import request from "supertest";
 import { createApp } from "../app.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { pool } from "../db/client.js";
+import { compteursAtelier, lireFileEvenements } from "../lib/atelier-compteurs.js";
 import { basculerAncienMoteur } from "../db/bascule.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { exampleNativeModel } from "../data/parcours.js";
@@ -237,6 +238,22 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
       mur.a = a;
     }
   }, 30_000);
+
+  it("compte les commandes validées, les conflits et les événements en attente pour les journaux du serveur (ATE-098)", async () => {
+    const client = await registerAndLogin("compteurs@example.com");
+    const pid = (await client.post("/projects").send({ name: "Compteurs", code: "CPT" })).body.id as string;
+    compteursAtelier.relever(null, 0); // repart de zéro
+    const lot = enveloppe("c1", 0, [niveau, mur("m1")]);
+    expect((await client.post(`/projects/${pid}/atelier/commands`).send(lot)).status).toBe(200);
+    expect((await client.post(`/projects/${pid}/atelier/commands`).send(lot)).body.rejouee).toBe(true); // rejeu : pas compté deux fois
+    expect((await client.post(`/projects/${pid}/atelier/commands`).send(enveloppe("c2", 0, lot.commands))).status).toBe(409);
+    await expect.poll(async () => (await lireFileEvenements(pool)).enAttente).toBe(0);
+    await pool.query("INSERT INTO atelier_outbox (id, project_id, event_type, payload, attempts, created_at) VALUES ('en-attente', $1, 'essai', '{}', 1, now() - interval '2 minutes')", [pid]);
+    const file = await lireFileEvenements(pool);
+    expect(file).toMatchObject({ enAttente: 1, enEchec: 1 });
+    expect(file.plusAncienS).toBeGreaterThanOrEqual(120);
+    expect(compteursAtelier.relever(file, 1)).toMatchObject({ level: "warn", lots: 1, commandes: 2, conflits: 1, conflitsParMotif: { revision: 1 }, enAttente: 1 });
+  });
 
   it("périme les documents produits avant une commande validée (T07) et ne réécrit que le différentiel", async () => {
     const client = await registerAndLogin("fresh@example.com");

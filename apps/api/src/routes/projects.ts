@@ -23,6 +23,7 @@ import { parcoursStepsRouter } from "./parcours-steps.js";
 import { projectPlanningRouter } from "./project-planning.js";
 import { portfolioRouter } from "./portfolio.js";
 import { programmeRouter } from "./programme.js";
+import { compterRefusAtelier } from "../lib/atelier-compteurs.js";
 import { atelierCommandsRouter } from "./atelier-commands.js";
 import { atelierVersionsRouter } from "./atelier-versions.js";
 import { atelierAutomatisationRouter } from "./atelier-automatisation.js";
@@ -278,6 +279,8 @@ projectsRouter.use("/:projectId/sandbox/chiffrage/estimatifs", sandboxChiffrageE
 // Temps réel (Issue #283) : sessions en direct sur le Studio ; 404 sans le drapeau FADI_TEMPS_REEL.
 projectsRouter.use("/:projectId/temps-reel", tempsReelRouter);
 projectsRouter.use("/:projectId/sessions-dessin", sessionsDessinRouter);
+// Écritures refusées (409, 423) comptées dans les journaux du serveur (ATE-098).
+projectsRouter.use("/:projectId/atelier", compterRefusAtelier());
 projectsRouter.use("/:projectId/atelier", atelierCommandsRouter);
 projectsRouter.use("/:projectId/atelier", atelierVersionsRouter);
 projectsRouter.use("/:projectId/atelier", atelierAutomatisationRouter);

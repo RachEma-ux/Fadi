@@ -12,6 +12,7 @@ import { mailRuntime } from "./lib/mailer/index.js";
 import { initialiserStockageFichiers } from "./lib/stockage-objet/index.js";
 import { startAccountWorkers } from "./lib/account-jobs.js";
 import { startSurveillance } from "./lib/studio-surveillance-db.js";
+import { demarrerCompteursAtelier } from "./lib/atelier-compteurs.js";
 import { attacherTempsReel } from "./lib/temps-reel-canal.js";
 import { arreterImportAuto, lancerImportAuto } from "./lib/geodata/import-auto.js";
 import { lancerDepotExtensions } from "./lib/extensions-depot-db.js";
@@ -109,6 +110,8 @@ Promise.resolve()
     if (process.env["ACCOUNT_WORKERS"] !== "0") startAccountWorkers();
     // Surveillance d'exploitation (R.5-03, OPS-08) : règles d'alerte évaluées chaque minute, transitions journalisées.
     if (process.env["STUDIO_SURVEILLANCE"] !== "0") startSurveillance();
+    // Atelier (ATE-098) : commandes, conflits et événements en attente, une ligne au plus toutes les cinq minutes.
+    if (process.env["ATELIER_COMPTEURS"] !== "0") demarrerCompteursAtelier(pool);
     const app = createApp();
     const server = app.listen(host ? { port, host } : { port }, () => {
       // eslint-disable-next-line no-console
