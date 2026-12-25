@@ -20,6 +20,7 @@ import {
 } from "@parcours/geodata-model";
 import { encoderPng, pngTransparent } from "../raster.js";
 import { stat } from "node:fs/promises";
+import { motifEcrit } from "../motif.js";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
 import {
   avecDelai, courbesDistantes, ErreurDistante, oublierDistants, plageDistante, plageDistanteEmprise, statistiquesDistantes, tuileDistante, valeursDistantes,
@@ -631,7 +632,7 @@ export async function tuileCourbesDistante(ex: Executeur, s: SourceTerrain, z: n
  * jeu devient « remplacée ». Rien n'est effacé ; caches invalidés.
  */
 export async function publierVersion(c: PoolClient, id: string, par: string, motif: string): Promise<{ remplacee: string | null }> {
-  if (!motif || motif.trim().length < 10) throw new ServiceRefuse(400, "invalid_input", "Motif écrit requis (10 caractères au moins).");
+  if (!motifEcrit(motif, 10, Number.MAX_SAFE_INTEGER)) throw new ServiceRefuse(400, "invalid_input", "Motif écrit requis (10 caractères au moins).");
   await c.query("BEGIN");
   try {
     const [v] = (await c.query<{ cle: string; etat: string; methode: string | null }>("SELECT cle, etat, declaration->'acquisition'->>'methode' AS methode FROM geodata_terrain_versions WHERE id = $1 FOR UPDATE", [id])).rows;
@@ -667,8 +668,8 @@ export async function publierVersion(c: PoolClient, id: string, par: string, mot
  * base refuse de republier une version retirée. Retirer la version publiée n'en publie aucune autre à sa place.
  */
 export async function retirerVersion(c: PoolClient, id: string, par: string, motif: string): Promise<void> {
-  const ecrit = motif.trim();
-  if (ecrit.length < 10 || ecrit.length > 500) throw new ServiceRefuse(400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).");
+  const ecrit = motifEcrit(motif);
+  if (!ecrit) throw new ServiceRefuse(400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).");
   await c.query("BEGIN");
   try {
     const [v] = (await c.query<{ etat: string }>("SELECT etat FROM geodata_terrain_versions WHERE id = $1 FOR UPDATE", [id])).rows;

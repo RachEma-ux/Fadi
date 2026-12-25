@@ -20,6 +20,7 @@
  * le travailleur d'acquisition du service autorisé à sortir (`geodata-terrain --acquisitions`).
  * Un plan privé n'est visible que de l'espace qui l'a créé (404 pour les autres, GEO 08).
  */
+import { motifEcrit } from "../../lib/geodata/motif.js";
 import { Router, type Request, type Response } from "express";
 import { LIBELLES_MOTIFS_ACTIVATION, LIBELLES_USAGES, libelleMotifPlan, lireDemandePlan, lireSaisieActivation, type Capacite, type MotifPlan } from "@parcours/geodata-model";
 import { capacites, erreur, espacePersonnel, requete, transaction } from "../../lib/geodata/acces.js";
@@ -57,10 +58,7 @@ function echec(res: Response, e: unknown): void {
   throw e;
 }
 
-const motifDe = (corps: unknown): string | null => {
-  const m = (corps as Record<string, unknown> | undefined)?.["motif"];
-  return typeof m === "string" && m.trim().length >= 3 && m.length <= 2000 ? m.trim() : null;
-};
+const motifDe = (corps: unknown): string | null => motifEcrit((corps as Record<string, unknown> | undefined)?.["motif"], 3, 2000);
 
 // ——— Activation d'une source ———
 

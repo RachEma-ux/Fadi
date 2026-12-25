@@ -138,6 +138,7 @@
 .geodata-page .gd-sous-menu ul{list-style:none;margin:0;padding:0}
 .geodata-page .gd-menu-liste .gd-sous-menu button{text-transform:none;letter-spacing:0;font-weight:500;padding:4px 8px;min-height:32px}
 .geodata-page .gd-menu-liste .gd-sous-menu button:disabled{opacity:.55;cursor:not-allowed}
+@media (pointer:coarse){.geodata-page .gd-menu-liste button,.geodata-page .gd-menu-liste .gd-sous-menu button{min-height:44px}}
 .geodata-page .gd-bientot{font-style:italic;font-weight:400}
 .geodata-page .gd-sans-cadre{border:0;margin:0;padding:0;min-width:0}
 .geodata-page .gd-lien-carte{border:0;background:none;padding:0;text-align:left;cursor:pointer;color:inherit}
@@ -782,9 +783,10 @@
 .geodata-page .gd-administration input,.geodata-page .gd-administration select{min-height:44px;box-sizing:border-box;font:inherit}
 .geodata-page .gd-administration button{display:inline-flex;align-items:center;gap:6px}
 .geodata-page .gd-administration .gd-jeu-sommaire{align-items:center}
+.geodata-page .gd-administration [data-gd-budgets]{list-style:disc}
 .geodata-page .gd-administration textarea{width:100%;box-sizing:border-box;min-height:66px;font:inherit}
 .geodata-page .gd-administration-confirmation{display:flex;flex-direction:column;gap:6px;margin-top:8px;border:1px solid var(--gd-ligne);border-radius:8px;padding:10px}
-.geodata-page .gd-administration-confirmation ul{margin:0;padding-left:18px}
+.geodata-page .gd-administration-confirmation ul{margin:0;padding-left:18px;list-style:disc}
 
 /* GDE-L12d : diagramme ouvert depuis son adresse directe, avis et retour à la page d'origine. */
 .geodata-page .gd-diagramme-adresse{display:grid;gap:6px;margin:0 0 10px}

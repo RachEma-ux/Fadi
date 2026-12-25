@@ -1347,8 +1347,16 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
       expect(r.map((x) => x.status).sort()).toEqual([204, 409]);
       expect((await pool.query("SELECT count(*)::int AS n FROM geodata_roles WHERE role = 'administrateur'")).rows[0].n).toBe(1);
     }
+    // Un compte retiré pendant qu'il se redonne le rôle : quel que soit l'ordre, il ne reste que l'autre administrateur.
+    await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, 'administrateur'), ($2, 'administrateur') ON CONFLICT DO NOTHING", [a.id, b.id]);
+    const seDonner = () => b.client.put(`${API}/admin/roles/${b.id}/administrateur`).send({ motif: "Se redonner le rôle" });
+    const [retrait, ...redonnes] = await Promise.all([retirer(a, b.id), seDonner(), seDonner()]);
+    expect(retrait.status).toBe(204);
+    for (const r of redonnes) expect([200, 403]).toContain(r.status);
+    expect((await pool.query("SELECT user_id FROM geodata_roles WHERE role = 'administrateur'")).rows).toEqual([{ user_id: a.id }]);
+    for (const motif of ["", "          ", "\u200b".repeat(12), null, 1234567890]) expect((await a.client.put(`${API}/admin/roles/${b.id}/administrateur`).send({ motif })).status).toBe(400);
     const traces = await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action = 'role.retire'");
-    expect(traces.rows).toEqual([1, 2, 3].map(() => ({ motif: "Changement d'équipe" })));
+    expect(traces.rows).toEqual([1, 2, 3, 4].map(() => ({ motif: "Changement d'équipe" })));
   });
   it("version publiée immuable et non effaçable ; retrait motivé : la carte garde la référence et l'explique", async () => {
     const alice = await compte("gd-ret@example.com");

@@ -9,7 +9,8 @@ import { estRoleGeoData, lireDroits, lireQualification, qualificationAdmise, ver
 import { capacites, erreur, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
 import { motifArchivesPublication } from "../../lib/geodata/archives-publication.js";
 import { lireDemandePublication, motifEmpriseInvalide } from "../../lib/geodata/emprise-couverte.js";
-import { donnerRole, motifRole, retirerRole } from "../../lib/geodata/roles-geodata.js";
+import { motifEcrit } from "../../lib/geodata/motif.js";
+import { donnerRole, retirerRole } from "../../lib/geodata/roles-geodata.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
 import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
 import { COLONNES_VERSION, lireVersion } from "./consultation.js";
@@ -24,9 +25,6 @@ const exiger = (...c: Capacite[]) => async (req: Request, res: Response, next: N
   }
   next();
 };
-
-/** Motif d'un geste sur une version : même longueur que l'écran et que les reliefs. */
-const motifEcrit = (m: unknown): m is string => typeof m === "string" && m.trim().length >= 10 && m.length <= 500;
 
 adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version"), async (_req, res) => {
   const lignes = await requete(`SELECT ${COLONNES_VERSION}, v.preparee_le, (SELECT count(*) FROM geodata_couches c WHERE c.version_id = v.id) AS couches
@@ -44,8 +42,8 @@ adminRouter.get("/admin/versions", exiger("preparer-version", "publier-version")
 adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async (req, res) => {
   // Le motif est une trace du geste, distincte de la déclaration d'emprise : lu à part, obligatoire, puis journalisé.
   const { motif: motifLu, ...declaration } = (req.body ?? {}) as Record<string, unknown>;
-  if (!motifEcrit(motifLu)) return erreur(res, 400, "invalid_input", "Motif de publication obligatoire (10 à 500 caractères).", { champs: ["motif"] });
-  const motifPublication = motifLu.trim();
+  const motifPublication = motifEcrit(motifLu);
+  if (!motifPublication) return erreur(res, 400, "invalid_input", "Motif de publication obligatoire (10 à 500 caractères).", { champs: ["motif"] });
   const demande = lireDemandePublication(declaration);
   if (!demande.ok) return erreur(res, 400, "invalid_input", demande.message, { champs: demande.champs });
   const { emprise } = demande;
@@ -94,12 +92,12 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
 });
 
 adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async (req, res) => {
-  const { motif } = (req.body ?? {}) as Record<string, unknown>;
-  if (!motifEcrit(motif)) return erreur(res, 400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).", { champs: ["motif"] });
+  const motif = motifEcrit((req.body as { motif?: unknown } | undefined)?.motif);
+  if (!motif) return erreur(res, 400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).", { champs: ["motif"] });
   // Le retrait et sa trace vont ensemble : jamais l'un sans l'autre.
   const retiree = await transaction(async (c) => {
-    const lignes = await requete(`UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = $2 WHERE id = $1 AND espace_id IS NULL AND etat = 'publiee' RETURNING id`, [String(req.params["id"]), motif.trim()], c);
-    if (lignes.length) await journal(req.user!.id, "version.retiree", String(req.params["id"]), "succes", { motif: motif.trim() }, c);
+    const lignes = await requete(`UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = $2 WHERE id = $1 AND espace_id IS NULL AND etat = 'publiee' RETURNING id`, [String(req.params["id"]), motif], c);
+    if (lignes.length) await journal(req.user!.id, "version.retiree", String(req.params["id"]), "succes", { motif: motif }, c);
     return lignes.length > 0;
   });
   if (!retiree) return introuvable(res);
@@ -113,19 +111,21 @@ adminRouter.get("/admin/roles", exiger("gerer-roles"), async (req, res) => {
 });
 
 const sansMotif = (res: Response) => erreur(res, 400, "invalid_input", "Motif obligatoire (10 à 500 caractères).", { champs: ["motif"] });
+const sansRole = (res: Response) => erreur(res, 403, "forbidden", "Rôle GeoData requis pour cette action.");
 const roleInconnu = (res: Response) => erreur(res, 400, "invalid_input", "Rôle GeoData inconnu.", { champs: ["role"] });
 
 /** Compte désigné par son adresse exacte : ni liste des comptes, ni suggestion. L'adresse n'entre pas au journal. */
 adminRouter.post("/admin/roles", exiger("gerer-roles"), async (req, res) => {
   const { email, role, motif: motifLu } = (req.body ?? {}) as Record<string, unknown>;
   if (!estRoleGeoData(role)) return roleInconnu(res);
-  const motif = motifRole(motifLu);
+  const motif = motifEcrit(motifLu);
   if (!motif) return sansMotif(res);
   const adresse = typeof email === "string" ? email.trim() : "";
   if (!adresse || adresse.length > 254) return erreur(res, 400, "invalid_input", "Adresse e-mail du compte obligatoire.", { champs: ["email"] });
   const comptes = await requete<{ id: string }>(`SELECT u.id FROM users u WHERE lower(u.email) = lower($1) AND (u.status = 'active' AND u.deletion_requested_at IS NULL)`, [adresse]);
   if (comptes.length !== 1) return erreur(res, 404, "compte_introuvable", "Aucun compte actif n'a cette adresse.");
   const resultat = await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId: comptes[0]!.id, role, motif }));
+  if (resultat === "auteur-sans-role") return sansRole(res);
   res.status(resultat === "donne" ? 201 : 200).json({ role, resultat });
 });
 
@@ -133,20 +133,22 @@ adminRouter.put("/admin/roles/:userId/:role", exiger("gerer-roles"), async (req,
   const userId = String(req.params["userId"]);
   const role = String(req.params["role"]);
   if (!estRoleGeoData(role)) return roleInconnu(res);
-  const motif = motifRole((req.body as { motif?: unknown } | undefined)?.motif);
+  const motif = motifEcrit((req.body as { motif?: unknown } | undefined)?.motif);
   if (!motif) return sansMotif(res);
   const [u] = await requete(`SELECT u.id FROM users u WHERE u.id = $1 AND (u.status = 'active' AND u.deletion_requested_at IS NULL)`, [userId]);
   if (!u) return introuvable(res);
-  await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId, role, motif }));
+  const resultat = await transaction((c) => donnerRole(c, { acteur: req.user!.id, userId, role, motif }));
+  if (resultat === "auteur-sans-role") return sansRole(res);
   res.json({ userId, role });
 });
 
 adminRouter.delete("/admin/roles/:userId/:role", exiger("gerer-roles"), async (req, res) => {
   const role = String(req.params["role"]);
   if (!estRoleGeoData(role)) return roleInconnu(res);
-  const motif = motifRole((req.body as { motif?: unknown } | undefined)?.motif);
+  const motif = motifEcrit((req.body as { motif?: unknown } | undefined)?.motif);
   if (!motif) return sansMotif(res);
   const resultat = await transaction((c) => retirerRole(c, { acteur: req.user!.id, userId: String(req.params["userId"]), role, motif }));
+  if (resultat === "auteur-sans-role") return sansRole(res);
   if (resultat === "absent") return introuvable(res);
   if (resultat === "dernier-administrateur") return erreur(res, 409, "dernier_administrateur", "Ce compte est le dernier administrateur GeoData : donnez d'abord ce rôle à un autre compte.");
   res.status(204).end();
