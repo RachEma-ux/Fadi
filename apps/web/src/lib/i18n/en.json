@@ -24051,5 +24051,12 @@
 "Palette introuvable : la liste a été rechargée.": "Palette not found: the list has been reloaded.",
 "Éditer": "Edit",
 "Un nouveau clic commence une autre mesure.": "A new click starts another measurement.",
-"Effacer la mesure": "Clear the measurement"
+"Effacer la mesure": "Clear the measurement",
+"Voir avec la zone de l’époque": "View with the zone as it was then",
+"Composition d’époque": "Composition as it was then",
+"Lecture seule : la zone est dessinée telle qu’elle était à l’enregistrement.": "Read-only: the zone is drawn as it was when saved.",
+"Les repères et la mise en page de cette révision ne sont pas montrés.": "The markers and page layout of this revision are not shown.",
+"La forme de la zone à cette révision n’a pas été conservée.": "The shape of the zone at this revision was not kept.",
+"Cette composition ne peut plus être montrée : la zone ou une de ses sources a changé d’accès ou d’édition.": "This composition can no longer be shown: access to the zone or one of its sources, or its edition, has changed.",
+"Revenir au diagramme": "Back to the diagram"
 }

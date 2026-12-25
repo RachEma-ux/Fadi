@@ -15,9 +15,10 @@ import { IconeTabler } from "./IconeTabler";
 import { useAnnotations, PanneauAnnotations, LegendeAnnotations } from "./AnnotationsPlan";
 import { CatalogueThematique } from "./CatalogueThematique";
 import { AvisActualisationDiagramme, LegendeRelief, CreditsPlan, MiseEnPage, usePlan } from "./MiseEnPage";
+import { EpoqueDiagramme } from "./EpoqueDiagramme";
 import { DessinDiagramme } from "./DessinDiagramme";
 import { LIBELLES as cadres } from "./PlanZone";
-import { MESSAGES_AXONOMETRIE as axono, MESSAGES_EXPORT_GLB as texteGlb } from "./diagramme/messages";
+import { MESSAGES_AXONOMETRIE as axono, MESSAGES_EPOQUE, MESSAGES_EXPORT_GLB as texteGlb } from "./diagramme/messages";
 import { MenuCommandesDiagramme } from "./diagramme/MenuCommandesDiagramme";
 import { actionMenuDiagramme, MENU_DIAGRAMME, type EtapeMenuDiagramme } from "../raccourcis";
 import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
@@ -26,9 +27,12 @@ import { calquesADecouper, nomCarteVue3D } from "../etat/preparer-vue-3d";
 import { SectionPliable, useSections } from "./diagramme/SectionPliable";
 import "./diagramme-etude.css";
 
+type Reference = { id: string; revision: number };
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
   /** GDE-L12d : révision publiée ouverte dès le montage (adresse directe), relue avec les droits du lecteur. */
   revisionInitiale?: { id: string; revision: number } | undefined;
+  /** PLA-517 : révision de l'adresse refusée parce que la zone a changé, ouverte avec sa zone d'époque. */
+  epoqueInitiale?: Reference | undefined; surFermeture?(): void;
   /** GDE-L12d r1 : retour à la page d'origine, sous le titre du dialogue (diagramme ouvert depuis son adresse). */
   chargerAxonometrie?: ((id: string, revision: number, signal: AbortSignal) => Promise<LectureAxonometrieRecue>) | undefined;
   retour?: { libelle: string; cle: string; revenir(): void } | undefined };
@@ -38,7 +42,7 @@ import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour }: Props) {
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour, epoqueInitiale, surFermeture }: Props) {
   const [ouvert, ouvrir] = useState(!!revisionInitiale);
   // GDE-L12d : une révision d'adresse reçue après le montage ouvre aussi le dialogue (une fois par révision).
   useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,6 +50,7 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
   const cleInitiale = revisionInitiale ? `${revisionInitiale.id}~${revisionInitiale.revision}` : null;
   const consommee = useRef<string | null>(null);
   const initiale = revisionInitiale && consommee.current !== cleInitiale ? revisionInitiale : undefined;
+  useEffect(() => { if (epoqueInitiale) ouvrir(true); }, [epoqueInitiale]);
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
   // L'éditeur est recréé quand la zone ou les sources changent : le récit passe de l'un à l'autre.
@@ -56,12 +61,12 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser} recitGarde={recitGarde}
-      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={initiale} retour={retour}
-      fermer={() => {consommee.current = cleInitiale;memoriser(undefined);recitGarde.current=undefined;ouvrir(false);}} />, document.body)}
+      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={initiale ?? epoqueInitiale} epoqueInitiale={epoqueInitiale} retour={retour}
+      fermer={() => {consommee.current = cleInitiale;memoriser(undefined);recitGarde.current=undefined;ouvrir(false);surFermeture?.();}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, fermer, motif, memoriser, recitGarde }: Props & {
+function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour: retourAdresse, epoqueInitiale, fermer, motif, memoriser, recitGarde }: Props & {
   fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void; recitGarde: RefObject<Recit | undefined>;
 }) {
   const dialogue = useRef<HTMLDialogElement>(null);
@@ -99,6 +104,13 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     carte: etat.preuveInvalidee && sourcesDiagramme(carte)===sourcesDiagramme(composition) ? composition : carte,
   }),[zone.id, zone.revision, carte, composition, etat.preuveInvalidee]);
   const ajouter=(suivant:Pick<Etat,"carte"|"traces">)=>r.modifier(editerDiagramme(etat,suivant));
+  // PLA-517 : la composition d’époque prend la place de l’éditeur, dont l’état est gardé.
+  const [epoque,ouvrirEpoque]=useState(epoqueInitiale);
+  const vueEpoque=useRef(false);
+  useLayoutEffect(()=>{
+    if(!epoque && vueEpoque.current)dialogue.current?.querySelector<HTMLElement>("[data-gd-voir-epoque]")?.focus();
+    vueEpoque.current=!!epoque;
+  },[epoque]);
   const [sortie,confirmerSortie]=useState(false);
   const quitter=()=>{if(!r.occupe){if(r.modifie)confirmerSortie(true);else fermer();}};
   const [tentative, relire] = useState(0);
@@ -232,6 +244,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     else boutonPlan.current?.focus();
   }
   function echapper() {
+    if (epoque) { ouvrirEpoque(undefined); return; }
     if (menuDiagramme !== "ferme") modifierMenuDiagramme("ferme");
     else if (vue === "export-glb") fermerGlb();
     else quitter();
@@ -313,9 +326,12 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
         <button type="button" aria-label="Fermer" onClick={quitter}><IconeTabler nom="x" /></button></header>
       {retourAdresse && <p className="gd-diagramme-retour"><button type="button" onClick={retourAdresse.revenir} data-gd-retour={retourAdresse.cle}>
         <IconeTabler nom="arrow-left" /> {retourAdresse.libelle}</button></p>}
-      <p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>
-      {r.message&&<p role="status">{r.message}</p>}
+      {!epoque&&<p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>}
+      {!epoque&&r.message&&<p role="status">{r.message}</p>}
+      {epoque ? <EpoqueDiagramme reference={epoque} revenir={()=>ouvrirEpoque(undefined)}/> : <>
       <AvisActualisationDiagramme actualisation={r.actualisation} dansEditeur />
+      {r.epoque&&<div className="gd-diagramme-actions"><button type="button" onClick={()=>ouvrirEpoque(r.epoque)} data-gd-voir-epoque>
+        <IconeTabler nom="history"/> {MESSAGES_EPOQUE.voir}</button></div>}
       {etat.preuveInvalidee&&<p role="alert" className="gd-diagramme-avis" data-gd-preuve={etat.preuveInvalidee}>
         <strong>Preuve non évaluée.</strong>{" "}
         <span>{etat.preuveInvalidee==="zone"?"La zone a changé.":etat.preuveInvalidee==="sources"?"Les sources ont changé.":"Le gabarit a changé."}</span>{" "}
@@ -515,6 +531,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
         </aside>
       </div>
       <ActionsDiagramme r={r} pret={!!lu&&valide&&!r.relecture&&!etat.preuveInvalidee} exporter={()=>afficher("export")} nomLu={nomLu}/>
+      </>}
     </div>
   </dialog>;
 }

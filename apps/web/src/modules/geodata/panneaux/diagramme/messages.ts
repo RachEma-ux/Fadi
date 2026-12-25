@@ -12,6 +12,20 @@ const refus: Record<RefusAxonometrie, string> = {
   "repere-incompatible": "Le repère de la géométrie 3D est incompatible.",
 };
 
+/** PLA-517 : ancienne composition montrée avec la zone telle qu'elle était. */
+export const MESSAGES_EPOQUE = {
+  voir: "Voir avec la zone de l’époque",
+  titre: "Composition d’époque",
+  revision: "Révision",
+  zone: "Révision de la zone",
+  lecture: "Vérification des sources",
+  lectureSeule: "Lecture seule : la zone est dessinée telle qu’elle était à l’enregistrement.",
+  nonRepris: "Les repères et la mise en page de cette révision ne sont pas montrés.",
+  nonConservee: "La forme de la zone à cette révision n’a pas été conservée.",
+  indisponible: "Cette composition ne peut plus être montrée : la zone ou une de ses sources a changé d’accès ou d’édition.",
+  revenir: "Revenir au diagramme",
+} as const;
+
 export const MESSAGES_AXONOMETRIE = {
   apercu: "Aperçu",
   mode: "Mode de l’aperçu",

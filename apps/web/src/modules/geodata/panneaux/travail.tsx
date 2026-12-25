@@ -11,6 +11,7 @@ import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { DiagrammeEtude } from "./DiagrammeEtude";
 import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
+import { MESSAGES_EPOQUE } from "./diagramme/messages";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
@@ -187,6 +188,8 @@ export function Etudes(p: {
 }) {
   // GDE-L12d r1 : zone, puis diagramme relu par sa route avant tout dialogue (absent ou hors droits : même avis).
   const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues, typeof p.zonesLimite === "number", !!p.zonesEchec);
+  // PLA-517 : « Voir avec la zone de l'époque », demandé depuis l'avis de l'adresse.
+  const [epoque, voirEpoque] = useState<{ zoneId: string; reference: { id: string; revision: number } } | null>(null);
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [nom, setNom] = useState("");
@@ -254,7 +257,8 @@ export function Etudes(p: {
         </form>
       </details>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
-      {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} onReessayer={p.onRelireZones} />}
+      {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} onReessayer={p.onRelireZones}
+        voirEpoque={() => voirEpoque({ zoneId: p.diagrammeAdresse!.zoneId, reference: { id: p.diagrammeAdresse!.id, revision: p.diagrammeAdresse!.revision } })} />}
       <h3>Zones et annotations</h3>
       {p.zones.length === 0 && <p className="gd-etat">Aucune zone ni annotation.</p>}
       {typeof p.zonesLimite === "number" && <p className="gd-etat" role="status" data-gd-zones-limite="">{`Seules les ${p.zonesLimite} zones et annotations les plus récentes sont affichées.`}</p>}
@@ -269,6 +273,7 @@ export function Etudes(p: {
               <DiagrammeEtude zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
                 revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                   ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
+                epoqueInitiale={epoque?.zoneId === z.id ? epoque.reference : undefined} surFermeture={() => voirEpoque(null)}
                 retour={p.diagrammeAdresse?.retour && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                   ? retourDe(p.diagrammeAdresse) : undefined} />
             </>}
@@ -303,13 +308,16 @@ const retourDe = (d: DiagrammeOuvert) => ({ libelle: d.retour === "portfolio" ? 
   revenir: () => revenirDiagrammeAdresse(d.retour) });
 
 /** GDE-L12d : état du diagramme de l'adresse, et retour à la page d'origine (étude ou Portfolio). */
-function DiagrammeAdresseAvis({ d, s, onReessayer }: { d: DiagrammeOuvert; s: SituationDiagrammeAdresse; onReessayer?: () => void }) {
+function DiagrammeAdresseAvis({ d, s, onReessayer, voirEpoque }: { d: DiagrammeOuvert; s: SituationDiagrammeAdresse; onReessayer?: () => void; voirEpoque(): void }) {
   const r = retourDe(d);
   return <div className="gd-diagramme-adresse" data-gd-diagramme-adresse={s.etat === "indisponible" ? s.motif : s.etat}>
     {(s.etat === "lecture" || s.etat === "verifier") && <p role="status">{MA.lecture}</p>}
     {s.etat === "indisponible" && <p role="alert" className="gd-alerte"><IconeTabler nom="alert-triangle" /> {MA[s.motif]}</p>}
     {s.etat === "indisponible" && s.motif === "zones" && onReessayer && <button type="button" onClick={onReessayer} data-gd-relire-zones>
       <IconeTabler nom="rotate-clockwise" /> {MA.reessayer}
+    </button>}
+    {s.etat === "indisponible" && s.motif === "zone" && <button type="button" onClick={voirEpoque} data-gd-voir-epoque>
+      <IconeTabler nom="history" /> {MESSAGES_EPOQUE.voir}
     </button>}
     {d.retour && <button type="button" onClick={r.revenir} data-gd-retour={d.retour}>
       <IconeTabler nom="arrow-left" /> {r.libelle}

@@ -28,7 +28,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_prix_rattachements", "public.geodata_prix_sources", "public.geodata_prix_valeurs_officielles",
   "public.geodata_prix_zones", "public.geodata_rasters", "public.geodata_reglages", "public.geodata_roles",
   "public.geodata_sources", "public.geodata_tableaux_bord", "public.geodata_territoires", "public.geodata_valeurs",
-  "public.geodata_versions", "public.geodata_zones", "public.schema_migrations",
+  "public.geodata_versions", "public.geodata_zones", "public.geodata_zones_formes", "public.schema_migrations",
   // #379 (BD-5) : journal des applications de la base de départ, écrit par la migration seulement.
   "admin.schema_applications",
   // C2 D6 (migration 0032) : index PDF émis immuable et visas, en SQL brut.

@@ -369,6 +369,43 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal(zonePerimee.revisionZone, 2);
     assert.deepEqual(await appel(cheminZone, undefined, true), prive);
   }, true) },
+  { nom: "PLA-517 : composition rouverte avec la zone de l'époque, forme gardée seulement si un diagramme la cite", executer: pool => contexte(pool, async (appel, { zoneId, saisie, carte, versionId }) => {
+    const forme = async () => (await pool.query("SELECT revision_debut,revision_fin FROM geodata_zones_formes WHERE zone_id=$1 ORDER BY revision_debut", [zoneId])).rows;
+    const changer = (taille: number) => pool.query("UPDATE geodata_zones SET revision=revision+1,geom=ST_MakeEnvelope(0,0,$2::float8,$2::float8,4326) WHERE id=$1", [zoneId, taille]);
+    const est = (r: { [cle: string]: any }) => Math.max(...(r["zone"].geometrie.coordinates[0] as number[][]).map(p => p[0]!));
+    // Forme de la révision 1, jamais citée : rien n'est gardé.
+    await changer(0.02);
+    assert.deepEqual(await forme(), []);
+    const cree = await appel("", { ...saisie, revisionZone: 2 });
+    assert.equal(cree.status, 200, JSON.stringify(cree));
+    const chemin = `/${cree.id}/1/epoque`;
+    // Zone renommée : même forme, encore lue dans la zone.
+    await pool.query("UPDATE geodata_zones SET revision=revision+1,nom='T03 renommée' WHERE id=$1", [zoneId]);
+    assert.equal((await appel(`/${cree.id}/1`)).status, 409);
+    const renommee = await appel(chemin);
+    assert.deepEqual([renommee.status, renommee.etat, renommee.zone.revision, est(renommee)], [200, "disponible", 2, 0.02]);
+    assert.deepEqual(await forme(), []);
+    // Forme changée deux fois : seule celle que le diagramme cite est gardée.
+    await changer(0.03);
+    await changer(0.04);
+    assert.deepEqual(await forme(), [{ revision_debut: 2, revision_fin: 3 }]);
+    const epoque = await appel(chemin);
+    assert.deepEqual([epoque.etat, epoque.zone.revision, est(epoque), epoque.revision, epoque.nonRepris], ["disponible", 2, 0.02, 1, false]);
+    assert.deepEqual(epoque.carte, cree.carte);
+    // Le fond du plan suit la même forme ; une forme non gardée reste introuvable.
+    const fond = (revision: number, autre = false) => appel(`/fond?zone=${zoneId}&revision=${revision}&couches=${carte.couches[0]!.coucheId}:${versionId}`, undefined, autre);
+    assert.equal((await fond(2)).status, 200);
+    assert.equal((await fond(4)).status, 404);
+    assert.equal((await fond(2, true)).status, 404);
+    // Un autre compte n'apprend rien, pas même que la forme est gardée : même réponse qu'une révision inconnue.
+    assert.deepEqual(await appel(chemin, undefined, true), await appel(`/${randomUUID()}/1/epoque`));
+    // Forme remplacée avant la migration : dite non conservée, jamais remplacée par la forme courante.
+    await pool.query("DELETE FROM geodata_zones_formes WHERE zone_id=$1", [zoneId]);
+    assert.deepEqual(await appel(chemin), { status: 200, etat: "non_conservee", revisionZone: 2 });
+    // Zone archivée : l'époque se ferme avec elle.
+    await pool.query("UPDATE geodata_zones SET etat='archivee' WHERE id=$1", [zoneId]);
+    assert.equal((await appel(chemin)).status, 404);
+  }) },
   { nom: "GDE-L04b : fond du repli SVG, mêmes contrôles que les tuiles, objets de la fenêtre, refus par calque non révélés", executer: pool => contexte(pool, async (appel, { zoneId, carte, versionId }) => {
     const coucheId = carte.couches[0]!.coucheId as string;
     const fond = (couches: string, revision = 1, autre = false, filtres?: unknown) =>

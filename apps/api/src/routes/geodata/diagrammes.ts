@@ -20,6 +20,7 @@ import { droitsCouchePlan } from "../../lib/geodata/controle-couche-plan.js";
 import { idDeDemande } from "../../lib/ids.js";
 import { referenceDe, referenceDiagramme, type MotifRelecture, type ReferenceDiagramme } from "../../lib/geodata/reference-diagramme.js";
 import { calculerTriangulations, CalculTriangulationRequis, lireGeometriesQualifiees, type IssueCalque, type ResultatGeometriqueRelu } from "../../lib/geodata/lecture-axonometrie.js";
+import { SQL_FORME_ZONE } from "../../lib/geodata/forme-zone.js";
 import { attributionAvecMentions } from "../../lib/geodata/mentions-licence.js";
 
 export const diagrammesRouter = Router();
@@ -497,6 +498,34 @@ diagrammesRouter.get("/diagrammes/terrains",(req,res)=>traiter(req,res,async(db,
 }));
 diagrammesRouter.get("/diagrammes/:id/:numero",(req,res)=>traiter(req,res,(db,p)=>
   charger(db,p,identifiant.parse(req.params.id),revision.parse(Number(req.params.numero)))));
+/**
+ * PLA-517 : composition enregistrée, avec la zone telle qu'elle était. Lecture seule, réservée à l'auteur dans son espace ;
+ * la zone doit rester active et chaque source, même masquée, lisible avec les droits d'aujourd'hui. Aucune preuve, aucun
+ * repère ni aucune feuille n'est relu : ils sont seulement signalés comme non repris.
+ */
+export type LectureEpoque = { etat: "non_conservee"; revisionZone: number } | {
+  etat: "disponible"; id: string; revision: number; nom: string; carte: Composition; traces: z.infer<typeof traces>;
+  mode: DefinitionDiagramme["presentation"]["masque"]; nonRepris: boolean;
+  zone: { id: string; nature: "zone"; nom: string; revision: number; geometrie: unknown };
+};
+diagrammesRouter.get("/diagrammes/:id/:numero/epoque",(req,res)=>traiter(req,res,async(db,p):Promise<LectureEpoque>=>{
+  const id=identifiant.parse(req.params.id), numero=revision.parse(Number(req.params.numero));
+  const {rows:[r]}=await db.query(`SELECT d.revision,d.nom,d.definition,d.traces,d.feuille IS NOT NULL AS feuille,
+      d.zone_id AS "zoneId",z.nom AS "nomZone"
+    FROM geodata_diagrammes d JOIN geodata_zones z ON z.id=d.zone_id AND z.espace_id=d.espace_id
+    WHERE d.espace_id=$1 AND d.auteur_id=$2 AND d.id=$3 AND d.revision=$4`,[p.espaceId,p.auteur,id,numero]);
+  exiger(r);
+  const def=lireDefinitionDiagramme(r.definition), lues=traces.safeParse(r.traces);
+  exiger(def && def.id===id && def.revision===numero && def.demande.zone.zoneId===r.zoneId && lues.success);
+  await zoneCourante(db,p,r.zoneId);
+  await preuves(db,p.espaceId,def.presentation.carte);
+  const revisionZone=def.demande.zone.revision;
+  const {rows:[forme]}=await db.query(`SELECT ST_AsGeoJSON(geom,7)::json AS geometrie FROM (${SQL_FORME_ZONE}) AS forme`,[r.zoneId,p.espaceId,revisionZone]);
+  if(!forme)return {etat:"non_conservee",revisionZone};
+  return {etat:"disponible",id,revision:numero,nom:r.nom,carte:def.presentation.carte,traces:lues.data,mode:def.presentation.masque,
+    nonRepris:r.feuille || def.presentation.annotations.length>0,
+    zone:{id:r.zoneId,nature:"zone",nom:r.nomZone,revision:revisionZone,geometrie:forme.geometrie}};
+}));
 diagrammesRouter.get("/diagrammes/:id/:numero/axonometrie",(req,res)=>traiter(req,res,async(db,p):Promise<LectureAxonometrieTransmise>=>{
   const { diagramme, definition, contexte, resultatLocal, empreinteEntrees } = await chargerAvecContexte(
     db,p,identifiant.parse(req.params.id),revision.parse(Number(req.params.numero)));

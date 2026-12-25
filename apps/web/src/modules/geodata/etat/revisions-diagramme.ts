@@ -3,6 +3,7 @@ import { adapterRecit, avecRecit, recitDe, type Recit } from "./recit-diagramme"
 import { motifsPlan, canonique, type Composition, type DefinitionDiagramme, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import { api, appeler, ErreurGeoData, type CoucheRecue, type ZoneRecue } from "../client";
 import { annonceVue3D, CarteIncertaine, calquesHorsZone, carteDeReference, demandeDecoupage, echecPreparation, reprendreParNom, type PreparationVue3D } from "./preparer-vue-3d";
+import { epoqueProposee } from "./epoque-diagramme";
 import { EnregistrementIncertain, envoyerRevision, reponsePerdue, signatureEnvoi, type AccesRevisions, type EnvoiEnAttente } from "./envoi-diagramme";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
@@ -113,6 +114,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
   const [compare,comparer]=useState<Lecture>();
   const [refus,bloquer]=useState(false);
   const [avisLecture,perimer]=useState<ActualisationRequise>();
+  const [demandee,noterDemande]=useState<Reference>();
   const [refusEcriture,retenirRefus]=useState<{cle:string;avis:ActualisationRequise}>();
   const cle=clePreuveEcriture(zone,h.present.carte,h.present.definition?.resultats);
   const preuveRefusee=!!refusEcriture&&(refusEcriture.cle===cle||!!h.present.preuveInvalidee);
@@ -192,6 +194,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
     }
   }
   const relire=(r:Reference,seulementComparer=false)=>executer(async()=>{
+    noterDemande(seulementComparer?undefined:r);
     const v=await appeler<Lecture>("/diagrammes/"+encodeURIComponent(r.id)+"/"+r.revision);
     if(seulementComparer)comparer(v);
     else {installer(v);informer("Révision ouverte");}
@@ -283,7 +286,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
     marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);invalider(undefined);
     informer("Nouveau brouillon");
   }
-  return {h,actualiserHistorique:setH,relecture,reserverCatalogue,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,motifFeuille,requalifier,publie,modifie,actualisation,preuveRefusee,
+  return {h,actualiserHistorique:setH,relecture,reserverCatalogue,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,motifFeuille,requalifier,publie,modifie,actualisation,epoque:epoqueProposee(demandee,avisLecture),preuveRefusee,
     modifier:(a:Etat|"annuler"|"retablir")=>setH(h=>transition(h,a)),
     revisions:()=>executer(listeCourante),relire,enregistrer,preparerVue3D,preparation,publier,detacher};
 }
