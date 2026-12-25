@@ -20,9 +20,9 @@ const NOUVELLE_ETUDE = "[data-studio-nouvelle-etude]";
 const FORMULAIRE_ETUDE = "[data-studio-creer-etude]";
 const ANNULER_ETUDE = "[data-studio-annuler-creation]";
 const MUR_RDC = '[aria-label="Planche de dessin 2D"] [data-studio-architecture][data-studio-type="wall"]';
-// Référence B0d du convertisseur sur le corpus P.118 (protocole B7a, l. 15).
-const VERSION_CONVERSION = 2;
-const EMPREINTE_CONVERSION = "e84e96bcfe7e";
+// Conversion attendue du corpus P.118 (B7a, relevé du 25 décembre 2026) : à changer avec la version du convertisseur.
+const VERSION_CONVERSION = 6;
+const EMPREINTE_CONVERSION = "a61a2f594db8";
 const NIVEAUX = ["Sous-sol technique", "RDC", "Mezzanine", "R+1 · Formation", "R+2 · Bureaux", "R+3 · Direction"];
 
 function verifier(condition) {
