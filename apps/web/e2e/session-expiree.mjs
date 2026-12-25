@@ -72,8 +72,8 @@ const cacheVide = (l) => {
 const deCote = async (page) => ((await appareil(page)).keyValue ?? []).filter((l) => l.key.startsWith(DE_COTE));
 
 const TEXTES = {
-  fr: { sortir: "Se déconnecter", champ: "1 champ du Parcours", dessin: "Dessin de la Planche", autre: /le serveur porte « Écrit ailleurs »/, fermer: "Fermer", cadrage: "Cadrage de Studio 05", etudes: "Études", enregistrer: "Enregistrer", ouvrir: "Ouvrir", ecart: "enregistrée ailleurs entre-temps", jusqua: /Gardé sur cet appareil jusqu’au \d\d\.\d\d\.\d{4}\./, refuse: "Vous n’avez plus accès", prevenu: "n’est pas encore enregistrée" },
-  en: { sortir: "Sign out", champ: "1 Journey field", dessin: "Planche drawing", autre: /the server now holds “Écrit ailleurs”/, fermer: "Close", cadrage: "Studio 05 framing", etudes: "Studies", enregistrer: "Save", ouvrir: "Open", ecart: "saved elsewhere in the meantime", jusqua: /Kept on this device until \d\d\/\d\d\/\d{4}\./, refuse: "You no longer have access", prevenu: "not saved to your account yet" },
+  fr: { sortir: "Se déconnecter", champ: "1 champ du Parcours", dessin: "Dessin de la Planche", autre: /La fiche contient maintenant « Écrit ailleurs »/, fermer: "Fermer", cadrage: "Cadrage de Studio 05", etudes: "Études", enregistrer: "Enregistrer", ouvrir: "Ouvrir", ecart: "enregistrée ailleurs entre-temps", jusqua: /Gardé sur cet appareil jusqu’au \d\d\.\d\d\.\d{4}\./, refuse: "Vous n’avez plus accès", prevenu: "n’est pas encore enregistrée" },
+  en: { sortir: "Sign out", champ: "1 Journey field", dessin: "Planche drawing", autre: /The record now contains “Écrit ailleurs”/, fermer: "Close", cadrage: "Studio 05 framing", etudes: "Studies", enregistrer: "Save", ouvrir: "Open", ecart: "saved elsewhere in the meantime", jusqua: /Kept on this device until \d\d\/\d\d\/\d{4}\./, refuse: "You no longer have access", prevenu: "not saved to your account yet" },
 };
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const comptes = [];

@@ -256,7 +256,7 @@ export function PanneauExigences(props: PanneauExigencesProps) {
     // Rédaction reprise plus tard : l'exigence a pu changer entre-temps. Dit une fois ; valider de nouveau la remplace.
     const actuelle = exigences.find((x) => x.id === editee);
     if (origine && !(actuelle && memeContenu(saisieDe(actuelle), origine))) {
-      surErreur(actuelle ? "Cette exigence a été modifiée entre-temps. Votre saisie est gardée ; validez de nouveau pour la remplacer." : "Cette exigence a été retirée entre-temps. Votre saisie est gardée ; validez de nouveau pour l’ajouter.");
+      surErreur(actuelle ? "Cette exigence a été modifiée entre-temps. Votre saisie est gardée ; enregistrez pour la remplacer." : "Cette exigence a été retirée entre-temps. Votre saisie est gardée ; enregistrez pour l’ajouter.");
       setRedaction((c) => (actuelle ? { ...c, origine: saisieDe(actuelle) } : { ...c, editee: null, origine: null }));
       return;
     }

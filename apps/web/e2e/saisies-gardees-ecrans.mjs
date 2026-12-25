@@ -23,8 +23,8 @@ const check = (nom, ok, detail = "") => {
   if (!ok) echecs++;
 };
 const TEXTES = {
-  fr: { un: "1 saisie à reprendre", plusieurs: (n) => `${n} saisies à reprendre`, rien: "Aucun envoi en attente", ecart: /Adaptation proposée ou motif : modifié entre-temps, le serveur porte « Sa version »\. Votre saisie est gardée/, vide: /le serveur porte « Sa version »\. Vous l’aviez laissé vide/ },
-  en: { un: "1 entry to resume", plusieurs: (n) => `${n} entries to resume`, rien: "No uploads pending", ecart: /changed in the meantime, the server now holds “Sa version”\. Your entry is kept/, vide: /the server now holds “Sa version”\. You had left it empty/ },
+  fr: { un: "1 saisie à reprendre", plusieurs: (n) => `${n} saisies à reprendre`, rien: "Aucun envoi en attente", ecart: /Adaptation proposée ou motif : modifié entre-temps. La fiche contient maintenant « Sa version »\. Votre saisie est gardée/, vide: /La fiche contient maintenant « Sa version »\. Vous l’aviez laissé vide/ },
+  en: { un: "1 entry to resume", plusieurs: (n) => `${n} entries to resume`, rien: "No uploads pending", ecart: /changed in the meantime. The record now contains “Sa version”\. Your entry is kept/, vide: /The record now contains “Sa version”\. You had left it empty/ },
 };
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 

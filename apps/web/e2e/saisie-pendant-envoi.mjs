@@ -84,8 +84,8 @@ const relie = (champ) => champ.evaluate((e) => {
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 const TEXTES = {
-  fr: { autre: /modifié entre-temps, le serveur porte « Valeur B7 »\. Votre saisie est gardée/, echecNom: /Le nom n’a pas pu être enregistré/, echecChamp: /n’a pas pu être enregistrée/ },
-  en: { autre: /changed in the meantime, the server now holds “Valeur B7”\. Your entry is kept/, echecNom: /could not be saved/i, echecChamp: /could not be saved/i },
+  fr: { autre: /modifié entre-temps. La fiche contient maintenant « Valeur B7 »\. Votre saisie est gardée/, echecNom: /Le nom n’a pas pu être enregistré/, echecChamp: /n’a pas pu être enregistrée/ },
+  en: { autre: /changed in the meantime. The record now contains “Valeur B7”\. Your entry is kept/, echecNom: /could not be saved/i, echecChamp: /could not be saved/i },
 };
 
 async function passage(largeur, langue) {

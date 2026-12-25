@@ -126,11 +126,11 @@ export function exigerValeurLue<T>(lue: T, actuelle: T, voulue: T, egal: Egal<T>
 /** Ce que l'écran dit quand le serveur porte autre chose que la valeur lue ; `saisie` : ce que le champ montre. */
 export const avisEcart = (libelle: string, actuelle: string, saisie: string): string =>
   saisie.trim() === "" && actuelle !== ""
-    ? `${libelle} : modifié entre-temps, le serveur porte « ${actuelle} ». Vous l’aviez laissé vide ; validez de nouveau pour effacer cette valeur.`
-    : `${libelle} : modifié entre-temps, le serveur porte « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; validez de nouveau pour la remplacer.`;
+    ? `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle} ». Vous l’aviez laissé vide ; enregistrez pour effacer cette valeur.`
+    : `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; enregistrez pour la remplacer.`;
 
 /** Le même avis pour ce qui ne s'écrit pas en une valeur (liste, cases à cocher). */
-export const avisEcartSansValeur = (libelle: string): string => `${libelle} : modifié entre-temps sur le serveur. Votre saisie est gardée ; validez de nouveau pour la remplacer.`;
+export const avisEcartSansValeur = (libelle: string): string => `${libelle} : modifié entre-temps. Votre saisie est gardée ; enregistrez pour la remplacer.`;
 
 export interface OptionsEnvoi {
   /**
