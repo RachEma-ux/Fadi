@@ -120,7 +120,7 @@ test("la répétition DB-3 rejoue validate-api à l'identique, sur la seule bran
  * Aiguillage des jobs moyens joué pour de vrai, avec un faux `gh` qui sert un état des runs choisi (jq réel pour --jq).
  * Cas : lourds libres, GitHub saturé (attente bornée d'un lourd), lourds hors ligne, job long, recette, état illisible.
  */
-function aiguiller({ runs = [], jobs = {}, panne = false, nombre = 2, debordement = false, evenement = "pull_request", reserves = 0, preVerification = false, repli = "ubuntu-24.04" }) {
+function aiguiller({ runs = [], jobs = {}, panne = false, nombre = 2, debordement = false, evenement = "pull_request", reserves = 0, preVerification = false, repli = "ubuntu-24.04", runCourant = "999" }) {
   const dossier = mkdtempSync(join(tmpdir(), "aiguillage-"));
   const bloc = job(lire(".github/workflows/aiguillage-moyen.yml"), "choisir");
   const run = bloc.slice(bloc.indexOf("        run: |\n") + "        run: |\n".length).split("\n").map((l) => l.slice(10)).join("\n");
@@ -136,7 +136,7 @@ else statut=$(sed -E 's|.*status=([a-z_]+).*|\\1|' <<< "$url"); jq -r --arg s "$
   execFileSync("bash", ["-e", "-c", run], {
     env: { PATH: `${dossier}:${process.env.PATH}`, ACTIF: "true", CAPACITE: "2", NOMBRE: String(nombre), REPLI: repli, PRE_VERIFICATION: String(preVerification),
       SATURATION: "2", REPO: "o/d", GITHUB_OUTPUT: sortie, GITHUB_STEP_SUMMARY: "/dev/null",
-      DEBORDEMENT: String(debordement), EVENEMENT: evenement, RESERVES: String(reserves) },
+      DEBORDEMENT: String(debordement), EVENEMENT: evenement, RESERVES: String(reserves), GITHUB_RUN_ID: String(runCourant) },
     stdio: ["ignore", process.env.DEBUG_AIG ? "inherit" : "ignore", process.env.DEBUG_AIG ? "inherit" : "ignore"],
   });
   return readFileSync(sortie, "utf8").trim();
@@ -170,22 +170,25 @@ test("aiguillage : lourds libres, puis GitHub saturé avec attente bornée, sino
   assert.equal(aiguiller({ panne: true }), "runner=ubuntu-24.04");
 });
 
-test("débordement e2e : un lourd seulement pour une PR, GitHub saturé et deux lourds libres à l'instant", () => {
+test("débordement e2e : un lourd seulement pour une PR, GitHub saturé et un lourd libre à l'instant", () => {
   const pr = (jobs) => ({ runs: [{ id: 1, name: "CI", status: "in_progress" }], jobs: { 1: { jobs } } });
   const sature = [github("queued"), github("queued")];
-  const d = (etat, o = {}) => aiguiller({ ...etat, debordement: true, ...o });
+  const d = (etat, o = {}) => aiguiller({ ...etat, debordement: true, nombre: 1, ...o });
   assert.equal(d(pr(sature)), "runner=fadi-lourd");
+  // Un lourd occupé, l'autre libre : la tranche prend le libre.
+  assert.equal(d(pr([lourd("in_progress", 3), ...sature])), "runner=fadi-lourd");
   // GitHub non saturé : GitHub, même avec les lourds libres.
   assert.equal(d(pr([github("queued")])), "runner=ubuntu-24.04");
   assert.equal(d(pr([])), "runner=ubuntu-24.04");
-  // Lourd occupé (un seul libre pour deux tranches) : GitHub, jamais d'attente derrière un lourd.
-  assert.equal(d(pr([lourd("in_progress", 3), ...sature])), "runner=ubuntu-24.04");
-  assert.equal(d(pr([lourd("queued", 1), ...sature])), "runner=ubuntu-24.04");
+  // Les deux lourds pris : GitHub, jamais d'attente derrière un lourd.
+  assert.equal(d(pr([lourd("in_progress", 3), lourd("queued", 1), ...sature])), "runner=ubuntu-24.04");
   // Lourd hors ligne (job en file sur un lourd depuis 12 min) : GitHub.
   assert.equal(d({ runs: [{ id: 1, name: "CI", status: "in_progress" }, { id: 2, name: "CI", status: "queued" }],
-    jobs: { 1: { jobs: sature }, 2: { jobs: [lourd("queued", 12)] } } }, { nombre: 1 }), "runner=ubuntu-24.04");
-  // Lourds promis aux jobs moyens du même run : comptés occupés.
-  assert.equal(d(pr(sature), { reserves: 2 }), "runner=ubuntu-24.04");
+    jobs: { 1: { jobs: sature }, 2: { jobs: [lourd("queued", 12)] } } }), "runner=ubuntu-24.04");
+  // Job long (20 min) sur l'autre lourd : GitHub.
+  assert.equal(d(pr([lourd("in_progress", 20), ...sature])), "runner=ubuntu-24.04");
+  // Lourd promis à Studio V1 et un lourd occupé ailleurs : GitHub.
+  assert.equal(d(pr([lourd("in_progress", 3), ...sature]), { reserves: 1 }), "runner=ubuntu-24.04");
   // Push sur main, ou autre événement : GitHub.
   assert.equal(d(pr(sature), { evenement: "push" }), "runner=ubuntu-24.04");
   assert.equal(d(pr(sature), { evenement: "schedule" }), "runner=ubuntu-24.04");
@@ -197,20 +200,59 @@ test("débordement e2e : un lourd seulement pour une PR, GitHub saturé et deux 
   assert.equal(d({ panne: true }), "runner=ubuntu-24.04");
 });
 
-test("débordement e2e : seulement p2-b et planche-b, seulement les PR, base sans fsync sur lourd", () => {
+/**
+ * Chaîne entière d'une PR (relecture du 25.12.2026) : Studio V1, puis la tranche débordée, puis l'image, chacun avec les
+ * promesses des précédents ; un job placé sur un lourd apparaît aussitôt en file dans le run courant (pire cas de la
+ * course relevée par le relecteur). `occupes` : lourds pris par d'autres runs ; `sature` : deux jobs GitHub en file depuis
+ * 2 min dans le run courant ; `preverif` : une pré-vérification tient un lourd.
+ */
+function chaine({ occupes = 0, sature = false, preverif = false }) {
+  const courant = [...(sature ? [github("queued"), github("queued")] : [])];
+  const runs = [{ id: 5, name: "CI", status: "in_progress" }, { id: 2, name: "CI", status: "in_progress" }];
+  const jobs = { 5: { jobs: courant }, 2: { jobs: Array.from({ length: occupes }, () => lourd("in_progress", 3)) } };
+  if (preverif) { runs.push({ id: 3, name: "Pré-vérification d'une tête", status: "in_progress" }); jobs[3] = { jobs: [lourd("in_progress", 16)] }; }
+  const place = (o) => {
+    const r = aiguiller({ runs, jobs, nombre: 1, runCourant: 5, ...o }) === "runner=fadi-lourd";
+    if (r) courant.push(lourd("queued", 0.05));
+    return r;
+  };
+  const studio = place({});
+  const e2e = place({ debordement: true, reserves: studio ? 1 : 0 });
+  const image = place({ reserves: (studio ? 1 : 0) + (e2e ? 1 : 0) });
+  return [studio, e2e, image].map((l) => (l ? "lourd" : "github")).join(" ");
+}
+
+test("chaîne Studio V1, tranche, image : un essai par état des runners (deux lourds)", () => {
+  // Deux lourds libres : Studio V1 et l'image sur les lourds (avant P2-1, l'image partait chez GitHub dès que Studio V1
+  // était créé) ; GitHub saturé, la tranche déborde et l'image attend une vague.
+  assert.equal(chaine({}), "lourd github lourd");
+  assert.equal(chaine({ sature: true }), "lourd lourd lourd");
+  // Un lourd occupé : Studio V1 le prend ; GitHub saturé, l'image attend une vague, la tranche reste chez GitHub.
+  assert.equal(chaine({ occupes: 1 }), "lourd github github");
+  assert.equal(chaine({ occupes: 1, sature: true }), "lourd github lourd");
+  // Deux lourds occupés : tout chez GitHub ; saturé, Studio V1 et l'image attendent une vague, jamais la tranche.
+  assert.equal(chaine({ occupes: 2 }), "github github github");
+  assert.equal(chaine({ occupes: 2, sature: true }), "lourd github lourd");
+  // Pré-vérification sur un lourd : jamais comptée, la CI place comme si le lourd était libre (« ceder » le lui rend).
+  assert.equal(chaine({ preverif: true }), chaine({}));
+  assert.equal(chaine({ preverif: true, sature: true }), chaine({ sature: true }));
+  assert.equal(chaine({ occupes: 1, preverif: true, sature: true }), chaine({ occupes: 1, sature: true }));
+});
+
+test("débordement e2e : seulement p2-b, seulement les PR, base sans fsync sur lourd", () => {
   const ci = lire(".github/workflows/ci.yml");
   const aig = job(ci, "aiguillage-e2e");
-  assert.match(aig, /\n {4}needs: \[aiguillage, aiguillage-image\]\n/);
+  assert.match(aig, /\n {4}needs: aiguillage\n/);
+  assert.match(aig, /\n {6}nombre: 1\n/);
   assert.match(aig, /\n {4}if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' \}\}\n/);
   assert.match(aig, /\n {6}debordement: true\n/);
-  assert.ok(aig.includes("reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && (needs.aiguillage-image.outputs.runner == 'fadi-lourd' && 2 || 1) || (needs.aiguillage-image.outputs.runner == 'fadi-lourd' && 1 || 0) }}"),
-    "les lourds promis aux deux jobs moyens sont comptés");
+  assert.ok(aig.includes("reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && 1 || 0 }}"), "le lourd promis à Studio V1 est compté");
   const shard = job(ci, "e2e-shard");
   assert.match(shard, /\n {4}needs: \[reprise, nature-du-diff, aiguillage-e2e\]\n/);
   assert.match(shard, /\n {4}if: \$\{\{ !cancelled\(\) && /, "un aiguillage en échec ne saute jamais les tranches");
   const runsOn = shard.match(/\n {4}runs-on: (.*)\n/)[1];
-  assert.equal(runsOn, "${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || ((matrix.shard == 'p2-b' || matrix.shard == 'planche-b') && needs.aiguillage-e2e.outputs.runner) || 'ubuntu-24.04' }}");
-  assert.equal([...runsOn.matchAll(/matrix\.shard == '([a-z0-9-]+)'/g)].map((m) => m[1]).join(","), "p2-b,planche-b");
+  assert.equal(runsOn, "${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || (matrix.shard == 'p2-b' && needs.aiguillage-e2e.outputs.runner) || 'ubuntu-24.04' }}");
+  assert.equal([...runsOn.matchAll(/matrix\.shard == '([a-z0-9-]+)'/g)].map((m) => m[1]).join(","), "p2-b");
   assert.match(shard, /- name: PostgreSQL sans fsync \(recette de nuit\)\n {8}if: \$\{\{ inputs\.recette_nuit \|\| runner\.environment == 'self-hosted' \}\}\n/);
 });
 
@@ -249,10 +291,15 @@ test("jobs moyens placés un par un : un lourd libre prend un job, le second com
   const ci = lire(".github/workflows/ci.yml");
   assert.match(job(ci, "aiguillage"), /\n {6}nombre: 1(\n|$)/);
   const img = job(ci, "aiguillage-image");
-  assert.match(img, /\n {4}needs: aiguillage\n/);
+  assert.match(img, /\n {4}needs: \[aiguillage, aiguillage-e2e\]\n/);
   assert.match(img, /\n {6}nombre: 1\n/);
   assert.match(img, /\n {4}if: \$\{\{ !cancelled\(\) && /, "une panne du premier aiguillage ne saute jamais l'image");
-  assert.ok(img.includes("reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && 1 || 0 }}"));
+  assert.ok(img.includes("reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && (needs.aiguillage-e2e.outputs.runner == 'fadi-lourd' && 2 || 1) || (needs.aiguillage-e2e.outputs.runner == 'fadi-lourd' && 1 || 0) }}"),
+    "les lourds promis à Studio V1 et à la tranche sont comptés");
+  // Jobs lourds du run courant jamais comptés en plus des promesses (P2-1) ; ses jobs GitHub en file comptent.
+  const courant = { runs: [{ id: 5, name: "CI", status: "in_progress" }], jobs: { 5: { jobs: [lourd("queued", 0.05)] } } };
+  assert.equal(aiguiller({ ...courant, nombre: 1, reserves: 1, runCourant: 5 }), "runner=fadi-lourd");
+  assert.equal(aiguiller({ ...courant, nombre: 1, reserves: 1, runCourant: 9 }), "runner=ubuntu-24.04", "un autre run compte toujours");
   assert.match(job(ci, "studio-v1-validation"), /runs-on: \$\{\{ needs\.aiguillage\.outputs\.runner \|\| 'ubuntu-24\.04' \}\}/);
   const image = job(ci, "image");
   assert.match(image, /\n {4}needs: \[aiguillage-image, nature-du-diff\]\n/);
@@ -378,9 +425,19 @@ test("main d'abord : une PR attend tant qu'un job de main attend GitHub, jamais 
   assert.equal(barriere({ derniere: "failure", ...main("in_progress", [github("queued", 2)]) }), "main rouge : aucune attente");
   // État illisible : la PR part.
   assert.equal(barriere({ panne: true }), "état illisible : la PR part");
+  // Main rouge autrement qu'en « failure » (relecture du 25.12.2026, P3) : aucune attente.
+  for (const derniere of ["timed_out", "startup_failure", "action_required"]) assert.equal(barriere({ derniere, ...main("in_progress", [github("queued", 2)]) }), "main rouge : aucune attente", derniere);
+  // Dernière CI annulée : pas un rouge, la PR attend comme d'habitude.
+  assert.equal(barriere({ derniere: "cancelled", ...main("in_progress", [github("queued", 2)]), attenteMax: 0 }), "attente écoulée : la PR part");
+  // CI de main en cours avec un job déjà rouge : aucune attente ; un job rouge d'un autre workflow ne compte pas.
+  const rouge = { ...github("completed"), conclusion: "failure" };
+  assert.equal(barriere({ runs: [{ id: 7, name: "CI", status: "in_progress" }], jobs: { 7: { jobs: [rouge, github("queued", 2)] } } }), "main rouge : aucune attente");
+  assert.equal(barriere({ runs: [{ id: 7, name: "Architecture", status: "in_progress" }], jobs: { 7: { jobs: [rouge, github("queued", 2)] } }, attenteMax: 0 }), "attente écoulée : la PR part");
   const ci = lire(".github/workflows/ci.yml");
   const b = job(ci, "main-d-abord");
   assert.match(b, /\n {4}continue-on-error: true\n/, "la barrière ne peut pas rougir la PR");
+  assert.match(b, /\n {10}ATTENTE_MAX: 180\n/, "attente bornée à 3 min (légers partagés avec main)");
+  assert.ok(b.includes("actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=1"), "dernière CI lue sur le workflow CI lui-même");
   assert.match(b, /\n {4}if: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository && vars\.CI_RUNNER != '' \}\}\n/);
   assert.match(b, /\n {4}runs-on: \$\{\{ vars\.CI_RUNNER \}\}\n/, "sur un léger, aucune place GitHub prise");
   assert.ok(!b.includes("checkout") && !b.includes("actions: write"));

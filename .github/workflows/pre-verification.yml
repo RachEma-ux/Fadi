@@ -129,6 +129,10 @@ jobs:
 
   ceder:
     # Ne récupère jamais le code testé : seul job qui peut annuler (actions: write).
+    # Accepté (relecture du 25.12.2026, P3) : tant que « ceder » attend lui-même un léger, il ne protège rien ; « lourds »
+    # ne peut pas dépendre du départ d'un job en cours. Borne : la CI ne compte jamais la pré-vérification
+    # (aiguillage-moyen.yml), donc ses jobs ne vont jamais chez GitHub à cause d'elle ; au pire un job de la CI attend le
+    # lourd de la pré-vérification jusqu'au départ de « ceder », puis 20 à 40 s.
     needs: porte
     runs-on: fadi-leger
     timeout-minutes: 75

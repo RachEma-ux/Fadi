@@ -30,10 +30,12 @@ permissions:
 env:
   NODE_OPTIONS: --max-old-space-size=6144
 jobs:
-  # Jobs moyens (Studio V1, puis image) : chacun prend un lourd s'il en reste un de libre, sinon GitHub
-  # (aiguillage-moyen.yml). Placés un par un (25.12.2026) : demandés ensemble, ils partaient tous deux chez GitHub dès
-  # qu'un seul lourd était libre. Le second compte le lourd promis au premier (« reserves ») : jamais deux jobs sur le
-  # même lourd. Sautés en recette de nuit (événement de l'appelant) comme les jobs qu'ils aiguillent.
+  # Jobs moyens (Studio V1, puis image) et débordement d'une tranche e2e : chacun prend un lourd s'il en reste un de libre,
+  # sinon GitHub (aiguillage-moyen.yml). Placés un par un (25.12.2026) : demandés ensemble, ils partaient tous deux chez
+  # GitHub dès qu'un seul lourd était libre. Chaque aiguillage compte les lourds promis par les précédents (« reserves ») et
+  # jamais les jobs lourds du run courant (déjà promis) : jamais deux jobs sur le même lourd, jamais un job compté deux fois.
+  # Ordre : Studio V1, puis la tranche débordée, puis l'image (la tranche, plus longue, passe avant l'image quand GitHub
+  # sature ; l'image attend alors au plus une vague de lourds). Sautés en recette de nuit (événement de l'appelant).
   aiguillage:
     if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
     permissions:
@@ -41,31 +43,33 @@ jobs:
     uses: ./.github/workflows/aiguillage-moyen.yml
     with:
       nombre: 1
-  aiguillage-image:
+  # Débordement d'une tranche e2e (Roch, 25.12.2026 ; relecture du même jour, P2-2) : p2-b, tranche qui reste le plus
+  # nettement sous la plus longue tranche GitHub (geodata, ≈ 28 min) une fois sur un lourd (recette de nuit sans fsync :
+  # 19,6 min) et verte deux nuits de suite, va sur un lourd pour une PR quand GitHub est saturé et qu'un lourd est libre à
+  # l'instant en plus de celui promis à Studio V1. Avec deux tranches (p2-b et planche-b) il fallait deux lourds libres en
+  # plus des promesses : avec deux lourds (CI_LOURDS par défaut), cela n'arrivait jamais. Main, fork, lourd occupé ou hors
+  # ligne, aiguillage en échec : GitHub. Une tranche rouge sur lourd sort de cette liste (et de scripts/ci/runners-occupes.test.mjs).
+  aiguillage-e2e:
     needs: aiguillage
-    # !cancelled() : une panne du premier aiguillage ne saute jamais l'image, elle retombe au pire sur GitHub.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    permissions:
+      actions: read
+    uses: ./.github/workflows/aiguillage-moyen.yml
+    with:
+      nombre: 1
+      debordement: true
+      reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && 1 || 0 }}
+  aiguillage-image:
+    needs: [aiguillage, aiguillage-e2e]
+    # !cancelled() : une panne d'un aiguillage précédent ne saute jamais l'image, elle retombe au pire sur GitHub ;
+    # aiguillage-e2e, sauté sur main, ne la saute pas non plus.
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') }}
     permissions:
       actions: read
     uses: ./.github/workflows/aiguillage-moyen.yml
     with:
       nombre: 1
-      reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && 1 || 0 }}
-  # Débordement des tranches e2e (Roch, 25.12.2026) : p2-b et planche-b, seules tranches qui restent sous la plus longue
-  # tranche GitHub (geodata, ≈ 28 min) une fois sur un lourd (recette de nuit sans fsync : 19,6 et 25,5 min) et vertes deux
-  # nuits de suite, vont sur un lourd pour une PR quand GitHub est saturé et que deux lourds sont libres à l'instant, en
-  # plus de ceux promis aux jobs moyens. Main, fork, lourd occupé ou hors ligne, aiguillage en échec : GitHub.
-  # Une tranche rouge sur lourd sort de cette liste (et de son essai, scripts/ci/runners-occupes.test.mjs).
-  aiguillage-e2e:
-    needs: [aiguillage, aiguillage-image]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    permissions:
-      actions: read
-    uses: ./.github/workflows/aiguillage-moyen.yml
-    with:
-      nombre: 2
-      debordement: true
-      reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && (needs.aiguillage-image.outputs.runner == 'fadi-lourd' && 2 || 1) || (needs.aiguillage-image.outputs.runner == 'fadi-lourd' && 1 || 0) }}
+      reserves: ${{ needs.aiguillage.outputs.runner == 'fadi-lourd' && (needs.aiguillage-e2e.outputs.runner == 'fadi-lourd' && 2 || 1) || (needs.aiguillage-e2e.outputs.runner == 'fadi-lourd' && 1 || 0) }}
   # F7R-003 (liste des chemins validée le 25.12.2026) : une PR dont TOUS les fichiers sont des `.md` de la liste de
   # scripts/ci/documentation-seule.mjs ne joue ni les tests API, ni les tranches e2e, ni la construction de l'image ;
   # les agrégateurs `validate`, `e2e` et `image` refont alors la lecture eux-mêmes et ne sont verts que si elle
@@ -124,29 +128,36 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.CI_RUNNER != '' }}
     runs-on: ${{ vars.CI_RUNNER }}
     continue-on-error: true
-    timeout-minutes: 12
+    timeout-minutes: 5
     permissions:
       actions: read
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ATTENTE_MAX: 600
+          # 3 min au plus (relecture du 25.12.2026, P3) : trois PR qui attendent tiennent trois légers ; borne courte pour
+          # ne pas retenir longtemps les petits jobs de main qui partagent ces légers.
+          ATTENTE_MAX: 180
         run: |
-          # Main rouge : la dernière CI de main finie a échoué → aucune attente (la PR peut réparer main).
-          conclusion=$(gh api "repos/$REPO/actions/runs?branch=main&event=push&status=completed&per_page=20" \
-            --jq '[.workflow_runs[] | select(.name == "CI")][0].conclusion // ""') || { echo "état illisible : la PR part"; exit 0; }
-          if [ "$conclusion" = failure ]; then echo "main rouge : aucune attente"; exit 0; fi
+          # Main rouge (relecture du 25.12.2026, P3) : la dernière CI de main finie ni verte ni annulée (failure,
+          # timed_out, startup_failure…), ou une CI de main en cours avec un job déjà rouge → aucune attente (la PR peut
+          # réparer main). Lue sur le workflow CI lui-même : un push de main lance sept à huit autres workflows.
+          conclusion=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=1" \
+            --jq '.workflow_runs[0].conclusion // ""') || { echo "état illisible : la PR part"; exit 0; }
+          case "$conclusion" in ""|success|cancelled|skipped) ;; *) echo "main rouge : aucune attente"; exit 0 ;; esac
           debut=$(date +%s)
           while :; do
             attente=0
             for statut in queued in_progress; do
-              runs=$(gh api "repos/$REPO/actions/runs?branch=main&event=push&status=$statut&per_page=50" --jq '.workflow_runs[].id') || { echo "état illisible : la PR part"; exit 0; }
-              for run in $runs; do
-                n=$(gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
-                  --jq '[.jobs[] | select(.status == "queued" and any(.labels[]; startswith("ubuntu-")) and (.created_at | fromdateiso8601) < (now - 20))] | length') || { echo "état illisible : la PR part"; exit 0; }
+              runs=$(gh api "repos/$REPO/actions/runs?branch=main&event=push&status=$statut&per_page=50" --jq '.workflow_runs[] | "\(.id) \(.name == "CI")"') || { echo "état illisible : la PR part"; exit 0; }
+              while read -r run ci; do
+                [ -n "$run" ] || continue
+                read -r n rouges < <(gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
+                  --jq '[([.jobs[] | select(.status == "queued" and any(.labels[]; startswith("ubuntu-")) and (.created_at | fromdateiso8601) < (now - 20))] | length), ([.jobs[] | select(.conclusion == "failure")] | length)] | map(tostring) | join(" ")') || { echo "état illisible : la PR part"; exit 0; }
+                [ -n "$n" ] || { echo "état illisible : la PR part"; exit 0; }
+                if [ "$ci" = true ] && [ "${rouges:-0}" -gt 0 ]; then echo "main rouge : aucune attente"; exit 0; fi
                 attente=$((attente + n))
-              done
+              done <<< "$runs"
             done
             if [ "$attente" -eq 0 ]; then echo "aucun job de main en attente : la PR part"; exit 0; fi
             if [ $(( $(date +%s) - debut )) -ge "$ATTENTE_MAX" ]; then echo "attente écoulée : la PR part"; exit 0; fi
@@ -819,7 +830,7 @@ jobs:
     # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min),
     # sauf la tranche parcours : studio-g4.mjs y mesure des budgets de performance (DEC-13, INP ≤ 200 ms) que le
     # processeur du runner lourd ne tient pas (INP p75 froid 160-240 ms contre 40-96 ms chez GitHub, 22.12, E-16).
-    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || ((matrix.shard == 'p2-b' || matrix.shard == 'planche-b') && needs.aiguillage-e2e.outputs.runner) || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && matrix.shard != 'parcours' && 'fadi-lourd' || (matrix.shard == 'p2-b' && needs.aiguillage-e2e.outputs.runner) || 'ubuntu-24.04' }}
     timeout-minutes: ${{ inputs.recette_nuit && 90 || 40 }}
     strategy:
       fail-fast: false
