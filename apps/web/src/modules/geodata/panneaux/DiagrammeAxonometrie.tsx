@@ -218,6 +218,8 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
   canvas.addEventListener("webglcontextlost", perdreContexte);
   try {
     moteur = creerMoteurWebGl2(canvas);
+    // WebGL efface en noir opaque : le fond de la scène est celui que la feuille de style donne au canevas.
+    lecteur.scene.background = new THREE.Color(getComputedStyle(canvas).backgroundColor);
   } catch {
     detruire();
     replier("webgl2");
