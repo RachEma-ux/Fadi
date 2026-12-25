@@ -175,13 +175,14 @@ export async function planchesAMettreAJour(compte: string, requete: unknown): Pr
   return out;
 }
 
-export interface CopieDePlanche { etude: { id: string; nom: string; varianteInitialeId: string }; variante: { id: string; nom: string }; copieLe: string | null; etat: "a-jour" | "ancienne" | "interrompue" }
-interface LigneCopie { etude_id: string; etude: string; initiale: string; variante_id: string; variante: string; sources: { recuLe: string; planche: { version: number } }[] }
+export interface CopieDePlanche { etude: { id: string; nom: string; varianteInitialeId: string }; variante: { id: string; nom: string }; copieLe: string | null; etat: "a-jour" | "ancienne" | "interrompue" | "independante" }
+interface LigneCopie { etude_id: string; etude: string; initiale: string; variante_id: string; variante: string; sources: { recuLe: string; planche: { version: number } }[]; independante: boolean }
 /**
  * Variantes d'un projet qui portent déjà cette Planche, la plus récemment modifiée d'abord (IP-3b). La base n'extrait que
  * les lignes « Source » de la Planche, jamais le document ; un import interrompu n'en a pas et se reconnaît à la marque de
  * ses calques ou de ses niveaux, posés en premier. Seules les variantes que le compte peut modifier sont rendues, même
- * pendant qu'un autre compte tient le projet : l'écriture le dira.
+ * pendant qu'un autre compte tient le projet : l'écriture le dira. Dans une copie indépendante, la copie de la Planche a
+ * reçu de nouvelles identités : elle ne se compare plus, sauf importée de nouveau depuis (sa ligne « Source » est autre).
  */
 export async function copiesDePlanche(plancheId: string, compte: string, requete: unknown): Promise<CopieDePlanche[]> {
   const { projectId } = lire(copiesSchema, requete);
@@ -190,9 +191,17 @@ export async function copiesDePlanche(plancheId: string, compte: string, requete
   if (!planche) return notFound();
   const acces = assertAccess(await loadProjectAccess(projectId, compte), compte, "read");
   const { rows } = await pool.query<LigneCopie>(
-    `SELECT e.id AS etude_id, e.name AS etude, e.initial_variant_id AS initiale, v.id AS variante_id, v.name AS variante, c.sources
+    `SELECT e.id AS etude_id, e.name AS etude, e.initial_variant_id AS initiale, v.id AS variante_id, v.name AS variante, c.sources, coalesce(i.independante, false) AS independante
        FROM studio_studies e JOIN studio_variants v ON v.study_id = e.id JOIN studio_revisions r ON r.id = v.head_revision_id
        CROSS JOIN LATERAL (SELECT jsonb_path_query_array(r.document, '$.sources[*] ? (@.format == "planche" && @.planche.id == $id)', jsonb_build_object('id', $2::text)) AS sources) c
+       LEFT JOIN LATERAL (
+         WITH RECURSIVE lignee AS (
+           SELECT v.id, v.derived_from_variant_id AS origine, v.derivation_mode AS mode
+           UNION SELECT p.id, p.derived_from_variant_id, p.derivation_mode FROM lignee l JOIN studio_variants p ON p.id = l.origine WHERE l.mode IS DISTINCT FROM 'copie')
+         SELECT CASE WHEN jsonb_array_length(c.sources) > 0 THEN EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(c.sources) s, jsonb_path_query(d.document, '$.sources[*]') a WHERE a->>'id' = s->>'id' AND a->>'empreinteSha256' = s->>'empreinteSha256')
+                ELSE jsonb_path_exists(d.document, $4::jsonpath) END AS independante
+           FROM lignee l JOIN studio_revisions d ON d.variant_id = l.id AND d.parent_revision_id IS NULL WHERE l.mode = 'copie') i ON true
       WHERE e.project_id = $1 AND e.archived_at IS NULL AND v.archived_at IS NULL
         AND (jsonb_array_length(c.sources) > 0 OR jsonb_path_exists(r.document, $3::jsonpath) OR jsonb_path_exists(r.document, $4::jsonpath))
       ORDER BY r.created_at DESC, v.id`,
@@ -201,7 +210,7 @@ export async function copiesDePlanche(plancheId: string, compte: string, requete
     const s = l.sources[0];
     return {
       etude: { id: l.etude_id, nom: l.etude, varianteInitialeId: l.initiale }, variante: { id: l.variante_id, nom: l.variante }, copieLe: s?.recuLe ?? null,
-      etat: !s ? "interrompue" : l.sources.length === 1 && s.planche.version >= planche.version ? "a-jour" : "ancienne",
+      etat: l.independante ? "independante" : !s ? "interrompue" : l.sources.length === 1 && s.planche.version >= planche.version ? "a-jour" : "ancienne",
     };
   });
 }

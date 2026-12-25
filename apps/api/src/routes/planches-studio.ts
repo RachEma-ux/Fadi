@@ -66,7 +66,7 @@ export const CONTRAT_PLANCHE_COPIES = contratRoute({
   entree: "`id` : identifiant de la Planche. Requête : `projectId`.", statuts: [200], corps: "json",
   reponse: z.strictObject({ copies: z.array(z.strictObject({
     etude: z.strictObject({ id: z.string(), nom: z.string(), varianteInitialeId: z.string() }), variante: z.strictObject({ id: z.string(), nom: z.string() }),
-    copieLe: z.string().nullable(), etat: z.enum(["a-jour", "ancienne", "interrompue"]),
+    copieLe: z.string().nullable(), etat: z.enum(["a-jour", "ancienne", "interrompue", "independante"]),
   })) }),
 });
 export const CONTRAT_PLANCHE_MAJ_APERCU = contratRoute({

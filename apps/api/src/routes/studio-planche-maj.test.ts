@@ -398,13 +398,13 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     expect(banc.lignes.get(studioVariants)).toHaveLength(nombre);
   });
 
-  it("copies d'un projet : à jour, ancienne, inscrite deux fois ou interrompue ; Planche d'un autre compte ou projet mal formé refusés", async () => {
+  it("copies d'un projet : à jour, ancienne, inscrite deux fois, interrompue ou indépendante ; Planche d'un autre compte ou projet mal formé refusés", async () => {
     publier(2, maison(0.9));
     const s = (version: number) => ({ recuLe: "2026-12-22T06:30:00.000Z", planche: { version } });
-    planches.copies = [[s(2)], [s(1)], [s(2), s(2)], []].map((sources, i) => ({ etude_id: "s", etude: "Étude", initiale: "v", variante_id: `v${i}`, variante: `Variante ${i}`, sources }));
+    planches.copies = [[s(2)], [s(1)], [s(2), s(2)], [], [s(1)]].map((sources, i) => ({ independante: i === 4, etude_id: "s", etude: "Étude", initiale: "v", variante_id: `v${i}`, variante: `Variante ${i}`, sources }));
     const copies = (acteur: Acteur = "proprietaire", q = "projectId=p", id = "maison") => appel("get", `${P}/${id}/copies?${q}`, undefined, acteur);
     const r = await copies();
-    expect(r.body.copies.map((c: { etat: string; copieLe: string | null }) => [c.etat, c.copieLe !== null])).toEqual([["a-jour", true], ["ancienne", true], ["ancienne", true], ["interrompue", false]]);
+    expect(r.body.copies.map((c: { etat: string; copieLe: string | null }) => [c.etat, c.copieLe !== null])).toEqual([["a-jour", true], ["ancienne", true], ["ancienne", true], ["interrompue", false], ["independante", true]]);
     expect(r.body.copies[0]).toMatchObject({ etude: { id: "s", nom: "Étude", varianteInitialeId: "v" }, variante: { id: "v0", nom: "Variante 0" } });
     for (const [acteur, q, id] of [["editeur"], ["proprietaire", "projectId=p", "absente"], ["proprietaire", "projectId=p", "a b"]] as [Acteur, string?, string?][]) expect((await copies(acteur, q, id)).status).toBe(404);
     expect((await copies("proprietaire", "projectId=p&x=1")).status).toBe(400);

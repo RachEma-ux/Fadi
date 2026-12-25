@@ -237,9 +237,10 @@ Quand une étude du projet contient déjà la Planche envoyée, l'écran le dit 
 
 ### Limites
 
+- Une copie indépendante a de nouvelles identités : elle ne suit plus la Planche. La liste le dit et ne propose que « Ouvrir ».
 - Une copie retirée de la liste « Source » n'est plus reconnue. Les études archivées ne sont pas proposées.
 - Mesure locale : 11 ms pour 20 variantes de 4 680 objets (budget : 300 ms).
 
 ### Preuves
 
-`studio-planche-maj.test.ts` (API), `maj-planche.test.ts`, `routes-studio.test.ts`, étapes 13a à 13k de la recette.
+`studio-planche-maj.test.ts` (API), `maj-planche.test.ts`, `routes-studio.test.ts`, étapes 13a à 13m de la recette.

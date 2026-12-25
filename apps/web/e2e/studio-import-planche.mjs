@@ -604,6 +604,19 @@ try {
   await page.goto(`${BASE}/studio/projets/${projet.id}/etudes/${Q.studyId}/variantes/${neuve.variant.id}?maj=entree`);
   await page.getByText("Aucune mise à jour à faire depuis cette Planche.").waitFor();
   check("13i. lien vers une variante déjà à jour : dit, sans boîte", (await maj.count()) === 0);
+  // Copie indépendante : créée, montrée comme telle, sans mise à jour ; une variante née d'elle non plus.
+  const independante = await api("post", `/projects/${projet.id}/studio/studies/${Q.studyId}/variants`, { name: "Indépendante", fromVariantId: Q.variantId, mode: "copie" });
+  const nee = await api("post", `/projects/${projet.id}/studio/studies/${Q.studyId}/variants`, { name: "Née de l’indépendante", fromVariantId: independante.body.variant?.id });
+  const etats = Object.fromEntries((await copies()).map((c) => [c.variante.nom, c.etat]));
+  const sansMaj = (await api("get", `/studio/api/planches/mises-a-jour?${new URLSearchParams({ ...Q, variantId: independante.body.variant?.id })}`)).body.planches;
+  check("13l. copie indépendante d'une variante venue de la Planche", independante.status === 201 && nee.status === 201 && etats["Indépendante"] === "independante" && etats["Née de l’indépendante"] === "independante"
+    && etats["Porte élargie"] === "a-jour" && etats["Essai 1"] === "ancienne" && sansMaj?.length === 0, JSON.stringify([independante.status, etats, sansMaj]));
+  await page.setViewportSize({ width: 390, height: 860 });
+  await depuisProjet();
+  const ligneInd = page.locator(`[data-studio-copie="${independante.body.variant?.id}"]`);
+  await ligneInd.waitFor();
+  check("13m. la liste le dit, avec « Ouvrir » seulement", /Copie indépendante, ne suit plus la Planche/.test(await ligneInd.innerText()) && (await ligneInd.locator("[data-studio-copie-ouvrir]").innerText()) === "Ouvrir");
+  await photo(page, "copies-independante-390");
   // L'anglais, au téléphone : la liste, puis le choix de la variante.
   await page.setViewportSize({ width: 390, height: 860 });
   await page.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
