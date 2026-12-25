@@ -622,7 +622,14 @@ check("comparaison : plus grande hauteur, parts comparée, non évaluée et sous
 check("comparaison : les deux jeux nommés, date absente « Non connue »", /Jeu synthétique A/.test(await comparaison.innerText()) && /Surface synthétique/.test(await comparaison.innerText()) && /Non connue/.test(await comparaison.innerText()));
 await comparaison.locator("[data-gd-terrain-visible='hauteur']").check();
 await page.waitForTimeout(1500);
-check("comparaison : tuiles de hauteur des deux versions demandées", appelsComparaison().some((a) => /\/comparaison\/ter-test-a\/ter-test-s\/tuiles\//.test(a)), appelsComparaison().join(" | "));
+check("comparaison : vue trop éloignée, le zoom nécessaire est dit et aucune tuile n'est demandée", /niveau de zoom 1[67]/.test(await comparaison.locator("[data-gd-comparaison-zoom-minimal]").innerText()) && !appelsComparaison().some((a) => a.includes("/tuiles/")));
+// Un clic peut se perdre pendant l'animation précédente : on avance jusqu'à ce que le message parte.
+for (let i = 0; i < 12 && await comparaison.locator("[data-gd-comparaison-zoom-minimal]").count(); i++) {
+  await page.locator("[data-gd-barre-outil='zoom-plus']").click();
+  await cameraImmobile();
+}
+for (let i = 0; i < 30 && !appelsComparaison().some((a) => a.includes("/tuiles/")); i++) await page.waitForTimeout(500);
+check("comparaison : de près, tuiles de hauteur des deux versions demandées", appelsComparaison().some((a) => /\/comparaison\/ter-test-a\/ter-test-s\/tuiles\//.test(a)), appelsComparaison().slice(-3).join(" | "));
 await comparaison.locator("[data-gd-terrain-visible='hauteur']").uncheck();
 await sommaireComparaison.click();
 jeuxMns = [];
