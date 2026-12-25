@@ -232,6 +232,17 @@ try {
     if (boutons) { await page.screenshot({ path: OUT + "/a-relire-1280-fr.png" }); await reprendre.click(); await contient(premier, "8°", "Note sur 100 : 20"); }
   }
 
+  // Zone enregistrée de nouveau, même sous un autre nom : la dernière version se confirme sans autre changement.
+  const renommee = await page.request.put(`${base}/geodata/api/zones/${zone.zoneId}`, { data: { revisionAttendue: zone.revision, nom: "Zone renommée" }, headers: { origin: base } });
+  assert.equal(renommee.status(), 200);
+  zone.revision = (await renommee.json()).revision;
+  await ouvrir("fr");
+  await ecran.locator("[data-gd-a-relire]").waitFor();
+  await sauver.click();
+  await ecran.getByText("Version enregistrée.").waitFor();
+  assert.equal(await ecran.locator("[data-gd-a-relire]").count(), 0);
+  assert.ok(await sauver.isDisabled());
+
   // Fiche du catalogue une fois la famille raccordée : résultat témoin, textes de l’auteur traduits, retour à la synthèse.
   const source = { nom: "Synthèse enregistrée par l’auteur", edition: "4", publieeLe: "2026-12-25T12:00:00Z", version: "temoin", empreinte: "a".repeat(64), periode: null, licence: "Usage privé", attribution: "Saisies de l’auteur" };
   const analyse = { forme: "geodata.analyse/1", analyse: "synthèse multicritère", mention: null, methode: { id: "synthese-ponderee-zone", version: "1" }, portee: { genre: "zone", id: zone.zoneId, revision: zone.revision },

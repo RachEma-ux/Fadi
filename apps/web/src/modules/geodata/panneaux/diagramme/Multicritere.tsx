@@ -159,6 +159,8 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
   };
   useEffect(() => { void lire(undefined, !!garde); titre.current?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const ancienne = ouverte !== base && enregistre !== undefined;
+  // La zone a été enregistrée depuis cette version : la fiche attend une version relue, même sans autre changement.
+  const aRelire = enregistre !== undefined && lu?.versions.some(v => v.version === ouverte && v.revisionZone !== revision) === true;
   const modifie = !!s && !pareil(s, enregistre) && !(enregistre === undefined && !garde);
   useLayoutEffect(() => {
     if (brouillon) brouillon.current = s && modifie ? { zoneId, contenu: s, base } : undefined;
@@ -167,7 +169,7 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
   const enTete = <div className="gd-multicritere-tete">
     <button type="button" onClick={fermer} disabled={occupe} data-gd-retour-catalogue><IconeTabler nom="arrow-left" /><span>Catalogue</span></button>
     <h2 ref={titre} tabIndex={-1}>Synthèse de la zone</h2>
-    {s && lu && <button type="button" className="gd-multicritere-principal" disabled={occupe || (!modifie && !ancienne) || refuses.size > 0} onClick={() => void enregistrer()} data-gd-enregistrer-synthese>
+    {s && lu && <button type="button" className="gd-multicritere-principal" disabled={occupe || (!modifie && !ancienne && !aRelire) || refuses.size > 0} onClick={() => void enregistrer()} data-gd-enregistrer-synthese>
       <IconeTabler nom="device-floppy" /><span>Enregistrer une version</span></button>}
   </div>;
   const avis = message && <p role={message.alerte ? "alert" : "status"}>{message.texte}</p>;
@@ -208,6 +210,7 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
     <p>Les critères, les poids et les seuils sont les vôtres. Fadi n’en propose aucun et ne recommande rien.</p>
     {avis}
     {modifie && <p role="status" data-gd-non-enregistre>Modifications non enregistrées.</p>}
+    {aRelire && !ancienne && !modifie && <p role="status" data-gd-a-relire>La zone a été modifiée depuis cette version : vérifiez la synthèse, puis enregistrez-la.</p>}
     {ancienne && !modifie && <p role="status"><span>Version rouverte :</span> <span translate="no">{ouverte}</span>. <span>Enregistrez-la pour la reprendre dans une nouvelle version.</span></p>}
     <div className="gd-multicritere-grille" key={edition}>
       <Resultat s={s} r={r} refus={refus} sections={sections} changer={deplacement => saisir({ ...s, deplacement })} />
