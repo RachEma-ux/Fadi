@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, validateStudioDocument, type StudioCommand, type StudioDocument } from "./document-2d.js";
 import { quantitesStudio } from "./quantites.js";
-import { studioCopieIndependante, studioIdentitesDocument, studioIdentitesReutilisees } from "./copie-independante.js";
+import { genererCorpus, tetraedreS5 } from "./corpus/index.js";
+import { STUDIO_SORT_EN_COPIE, studioCopieIndependante, studioIdentitesDocument, studioIdentitesReutilisees } from "./copie-independante.js";
 
 /**
  * TR-EX-013 / TR-INV-003 (ADR-STUDIO-PILOTE-01, P-12) : dérivation d'une variante en copie indépendante — nouvelles
@@ -83,5 +84,41 @@ describe("TR-EX-013 / TR-INV-003 — dérivation en copie indépendante : nouvel
     expect(ids.every((id) => id.length <= 128)).toBe(true);
     expect(studioIdentitesReutilisees(d, copie)).toEqual([]);
     expect(Object.keys(identites)).toEqual(ids);
+  });
+
+  it("un local et une surface de subdivision posés sur un niveau : la copie est valide, ils suivent leur niveau", () => {
+    const source = gele(avec(newStudioDocument("src"),
+      { toolId: "studio.calque.creer", params: { id: "murs", name: "Murs", visible: true, locked: false } },
+      { toolId: "studio.niveau.definir", params: { id: "rez", nom: "Rez", cote: 0 } },
+      { toolId: "studio.subdivision.creer", params: { ...tetraedreS5("sub", "murs", 0, 0, 1), niveauId: "rez" } },
+      { toolId: "studio.dessin.polyligne", params: { id: "loc", type: "polyline", points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }], closed: true, niveauId: "rez", local: { numero: "01", nom: "Séjour", usage: null, vides: [], base: 0, surfaceSource: null, hauteur: null, origineHauteur: null } } },
+    ));
+    const { document: copie } = studioCopieIndependante(source, "doc-copie", "k7");
+    expect(copie.subdivisions![0]).toMatchObject({ id: "sub~k7", niveauId: "rez~k7" });
+    expect(copie.objects[0]).toMatchObject({ id: "loc~k7", niveauId: "rez~k7" });
+  });
+
+  it("toutes les collections du modèle : aucune ancienne identité ne reste dans la copie, ni comme identité ni comme référence", () => {
+    const divers = avec(modele(),
+      { toolId: "studio.solide.cote-face", params: { id: "cf", type: "face-dimension", solidId: "b1", faces: ["base", "sommet"], toResolve: false } },
+      { toolId: "studio.nonnatif.conserver", params: { id: "nn", type: "non-native", origine: { format: "ifc", entite: "IfcColumn" }, raison: "type-sans-equivalent" } });
+    const documents = [divers, ...(["S1", "S2", "S4", "S5"] as const).flatMap((s) => genererCorpus(s, 40).documents)];
+    const couvertes = new Set<string>();
+    for (const source of documents) {
+      const { document: copie, identites } = studioCopieIndependante(gele(source), "doc-copie", "k7");
+      const anciennes = new Set(Object.values(identites)), restes: string[] = [];
+      const lire = (v: unknown, chemin: string): void => {
+        if (typeof v === "string") { if (anciennes.has(v)) restes.push(`${chemin} : ${v}`); return; }
+        if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) lire(x, Array.isArray(v) ? chemin : `${chemin}.${k}`);
+      };
+      for (const [champ, sort] of Object.entries(STUDIO_SORT_EN_COPIE)) {
+        const valeur = (copie as unknown as Record<string, unknown>)[champ];
+        if (sort === "repris") { if (champ !== "id") expect(valeur).toEqual((source as unknown as Record<string, unknown>)[champ]); continue; }
+        if (Array.isArray(valeur) && valeur.length) couvertes.add(champ);
+        lire(valeur, champ);
+      }
+      expect(restes).toEqual([]);
+    }
+    expect(Object.entries(STUDIO_SORT_EN_COPIE).filter(([c, s]) => s !== "repris" && !couvertes.has(c)).map(([c]) => c)).toEqual([]);
   });
 });

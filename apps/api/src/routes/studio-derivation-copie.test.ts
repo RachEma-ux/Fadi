@@ -47,6 +47,17 @@ async function sourceAvecMur() {
 beforeEach(initialiserProjet);
 
 describe("TR-EX-013 / TR-INV-003 — dérivation de variante en copie indépendante (API)", () => {
+  it("mode copie d'une variante qui a un volume rattaché à un niveau (local venu d'une Planche) : créée, le volume suit son niveau", async () => {
+    const tetra = { id: "loc", type: "surface-subdivision", sommets: [{ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }], faces: [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]], niveau: 0, niveauId: "rez" };
+    expect((await post("proprietaire", `${S}/studies/s/variants/v/commands`, enveloppe("loc-1", teteDe("v"), [cmd("studio.niveau.definir", { id: "rez", nom: "Rez", cote: 0 }), cmd("studio.subdivision.creer", tetra)]))).status).toBe(200);
+    const c = await post("proprietaire", `${S}/studies/s/variants`, { name: "Copie", fromVariantId: "v", mode: "copie" });
+    expect(c.status).toBe(201);
+    const { niveaux: [rez], subdivisions: [loc] } = c.body.revision.document;
+    expect(rez.id).not.toBe("rez");
+    expect(loc).toMatchObject({ niveauId: rez.id });
+    expect(loc.id).not.toBe("loc");
+  });
+
   it("TR-EX-013 [+] mode copie : nouvelles identités et provenance par élément ; modifier la copie laisse la source inchangée, et réciproquement", async () => {
     const source = await sourceAvecMur();
     const c = await post("proprietaire", `${S}/studies/s/variants`, { name: "Copie", fromVariantId: "v", mode: "copie" });
