@@ -11,6 +11,7 @@ import { triangulerFace } from "./maillage.js";
 import { murIntact, mursDuModele } from "./murs.js";
 import { rayonFace, type ElementScene } from "./outils/selection.js";
 import { lireRampe, rampeIntacte, rampesDuModele } from "./rampes.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { EPS, TOL, add, len, scale, sub, type Vec3 } from "./vecteur.js";
 
 type Triangle = readonly [Vec3, Vec3, Vec3];
@@ -217,8 +218,9 @@ function rampesAttestees(m: Modele, visibles: ReadonlySet<Id>, refuser: (source:
   });
 }
 
-/** Dérive les locaux, les traversées et les motifs de refus sans modifier le modèle. */
+/** Dérive les locaux, les traversées et les motifs de refus (base et variante active) sans modifier le modèle. */
 export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisible): GrapheVisite {
+  m = modeleCompte(m);
   const geo = geometrieVisible(m, options);
   const facesRacine = new Set(geo.faces.filter((f) => !f.dansObjet).map((f) => f.id));
   const indisponibilites: IndisponibiliteVisite[] = [];

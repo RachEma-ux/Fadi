@@ -202,6 +202,15 @@ describe("locaux des variantes", () => {
     }
   });
 
+  it("le sol copié garde sa matière, sa balise et son masquage", () => {
+    const { m, a } = deux([0, 0, 4, 3], [10, 0, 2, 2]);
+    const enA = vers(m, a), sol = variantesDuModele(enA).find((v) => v.id === a)!.propres[0]!;
+    const habille = { ...enA, racine: { ...enA.racine, faces: { ...enA.racine.faces, [sol]: { ...enA.racine.faces[sol]!, materiauRecto: "mat1", materiauVerso: "mat2", balise: "b1", masquee: true } } } };
+    const c = ok(creerVariante(habille, "C")), copie = varianteActive(c.modele)!.propres[0]!;
+    expect(copie).not.toBe(sol);
+    expect(c.modele.racine.faces[copie]).toMatchObject({ materiauRecto: "mat1", materiauVerso: "mat2", balise: "b1", masquee: true });
+  });
+
   it("une variante créée depuis A reprend ses locaux, sur leurs propres sols ; chacune se supprime sans toucher l'autre", () => {
     const { m, a } = deux([0, 0, 4, 3], [10, 0, 2, 2]);
     const c = ok(creerVariante(vers(m, a), "C"));

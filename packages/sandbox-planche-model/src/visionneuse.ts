@@ -8,6 +8,7 @@
 import { appliquer, composer, positionsFace, transformerNormale, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { empreintePlanche } from "./delta.js";
 import { triangulerFace } from "./maillage.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { normalize, type Vec3 } from "./vecteur.js";
 import { SCRIPT_VISIONNEUSE } from "./visionneuse-script.js";
 
@@ -89,10 +90,11 @@ interface Morceau {
 }
 
 /**
- * Parcourt la maquette visible (objets et faces masqués exclus) en gardant les balises de chaque face : celles des objets
+ * Parcourt la maquette visible (base et variante active, objets et faces masqués exclus) en gardant les balises de chaque face : celles des objets
  * qui la contiennent, puis la sienne. Un morceau par objet de la racine et par jeu de balises, dans un ordre stable.
  */
 function morceaux(m: Modele): Morceau[] {
+  m = modeleCompte(m);
   const parCle = new Map<string, Morceau>();
   const ordre: Morceau[] = [];
   const ajouter = (nom: string, cleObjet: string, balises: readonly Id[], c: Contexte, M: Matrice4 | null, profondeur: number): void => {
@@ -138,6 +140,7 @@ const mm = (x: number): number => {
  * pour la disponibilité de l'export lue à chaque rendu.
  */
 export function maquetteVisionneuseNonVide(m: Modele): boolean {
+  m = modeleCompte(m);
   const voir = (c: Contexte, profondeur: number): boolean => {
     if (profondeur > 32) return false;
     for (const f of Object.values(c.faces)) if (!f.masquee) return true;

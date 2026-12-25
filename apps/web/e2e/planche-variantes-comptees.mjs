@@ -3,6 +3,7 @@
  * - Base 12 m², variante A 12 m² de plus, variante B 20 m² de plus : le tableau des locaux donne 24 m² dans A, 12 dans la base ;
  * - les panneaux qui comptent (Locaux, Métrés, Débit, Chiffrage) et les deux fenêtres d'export écrivent « Variante : A » ;
  * - le fichier IFC exporté ne porte que les murs de la base et de A, et nomme la variante ;
+ * - les CSV portent le nom de la variante ; plan de vol, menuiseries et grille de visite ne listent que la base et A ;
  * - une Planche sans variante n'écrit aucune ligne ; aucune erreur JavaScript.
  *   LARGEUR=1280|390 LANGUE=fr-CH|en-GB
  */
@@ -58,6 +59,8 @@ try {
   };
   const ligne = (page) => page.locator("[data-planche-variante-comptee]");
   const dit = (nom) => `${EN ? "Variant: " : "Variante : "}${nom}`;
+  /** Nom du CSV des métrés téléchargé. */
+  const csv = async (page) => (await Promise.all([page.waitForEvent("download"), page.locator("[data-planche-metres-csv]").evaluate((e) => e.click())]))[0].suggestedFilename();
   const total = async (page) => (await page.locator("[data-planche-panneau='locaux']").innerText()).replace(/\s+/g, " ");
   const surface = (n) => new RegExp(`\\b${n}[.,]00`);
 
@@ -72,7 +75,27 @@ try {
     assert.equal((await ligne(page).innerText()).trim(), dit("A"), id);
     if (id === "metres") await page.locator("[data-planche-panneau='metres'] select").first().selectOption({ index: 1 });
     if (id === "metres") await page.screenshot({ path: `${out}/2-metres-a-${SUITE}.png` });
+    if (id === "metres") assert.match(await csv(page), /-A\.csv$/);
   }
+  // Plan de vol et grille de visite : la base et A seulement.
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Control+Shift+Space");
+  await page.keyboard.press("Shift+M");
+  await page.locator("[data-planche-deux-temps-commande='plan-de-vol']").waitFor();
+  await page.keyboard.press("f");
+  await page.locator("[data-planche-panneau='plan-de-vol']").waitFor();
+  const stations = async (p) => (await p.locator("[data-planche-vol-plan]").allInnerTexts()).join(" ");
+  assert.match(await stations(page), /Séjour[\s\S]*Bureau/);
+  assert(!(await stations(page)).includes("Atelier"), "le plan de vol ne visite pas le local de B");
+  assert.equal((await ligne(page).innerText()).trim(), dit("A"));
+  await page.screenshot({ path: `${out}/6-plan-de-vol-a-${SUITE}.png` });
+  // Les réserves n'ont pas de bouton dans la colonne.
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Control+Alt+Shift+Digit8");
+  await page.locator("[data-planche-panneau='reserves']").waitFor();
+  const visites = await page.locator("[data-planche-panneau='reserves'] .c5-opr select").first().locator("option").allInnerTexts();
+  assert.equal(visites.length, 3, visites.join());
+  assert(!visites.join(" ").includes("Atelier"));
   // Un panneau qui ne compte rien n'a pas la ligne.
   await panneau(page, "balises");
   assert.equal(await ligne(page).count(), 0);
@@ -106,12 +129,16 @@ try {
   assert.equal((await ligne(page).innerText()).trim(), dit("Base"));
   assert.match(await total(page), surface(12));
   assert(!(await total(page)).includes("Bureau"));
+  assert.match(await total(page), EN ? /1 of 1 room evaluated/ : /1 local évalué sur 1/);
   await page.screenshot({ path: `${out}/5-locaux-base-${SUITE}.png` });
   await contexte.close();
 
   const nue = await ouvrir("nue", seule);
   await panneau(nue.page, "locaux");
   assert.match(await total(nue.page), surface(12));
+  await panneau(nue.page, "metres");
+  await nue.page.locator("[data-planche-panneau='metres'] select").first().selectOption({ index: 1 });
+  assert.doesNotMatch(await csv(nue.page), /-(A|Base)\.csv$/);
   assert.equal(await ligne(nue.page).count(), 0, "sans variante, aucune ligne");
   await nue.contexte.close();
   assert.deepEqual(erreurs, []);

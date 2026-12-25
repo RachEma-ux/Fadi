@@ -65,7 +65,8 @@ export function modeleDeVariante(m: Modele, variante: Id | null): Modele {
       const mur = p.support ? m.annotations?.murs?.[p.support] : undefined;
       if (mur && hors.has(mur.occurrence)) delete a.appareils[p.id];
     }
-    for (const c of Object.values(a.cables)) if (!a.appareils[c.depart] || !a.appareils[c.arrivee]) delete a.cables[c.id];
+    const ailleurs = (p: Id) => !!m.annotations?.appareils?.[p] && !a.appareils[p];
+    for (const c of Object.values(a.cables)) if (ailleurs(c.depart) || ailleurs(c.arrivee)) delete a.cables[c.id];
     for (const [id, b] of Object.entries(m.annotations?.balises ?? {})) if (b.verrouillee && a.balises[id]) a.balises[id] = b;
   }).modele;
 }
@@ -79,6 +80,14 @@ export function varianteComptee(m: Modele): { readonly id: Id; readonly nom: str
 
 /** Description écrite dans un fichier IFC (IfcProject.Description), en français comme le reste du fichier. */
 export const descriptionVariante = (v: { readonly nom: string } | null): string => `Variante : ${v?.nom ?? "Base"}`;
+
+/** Nom de fichier avec la variante comptée avant l'extension (« debit.csv » : « debit-A.csv ») ; inchangé sans variante. */
+export function nomFichierVariante(nom: string, v: { readonly nom: string } | null | undefined): string {
+  if (v === undefined) return nom;
+  const suffixe = (v?.nom ?? "Base").replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^[_.]+|[_.]+$/g, "") || "variante";
+  const point = nom.lastIndexOf(".");
+  return point > 0 ? `${nom.slice(0, point)}-${suffixe}${nom.slice(point)}` : `${nom}-${suffixe}`;
+}
 
 /** Le local existe, mais dans une variante qui n'est pas comptée : il n'est ni absent ni « non évalué ». */
 export const localNonCompte = (m: Modele, local: Id): boolean => !!m.annotations?.locaux?.[local] && !modeleCompte(m).annotations?.locaux?.[local];

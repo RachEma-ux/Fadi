@@ -26,6 +26,7 @@ import { dallesDuModele } from "./dalles.js";
 import { escaliersDuModele, niveauFini } from "./escaliers.js";
 import { type Id, type Modele, boiteOccurrence } from "./geometrie-libre.js";
 import { geometrieMurIntacte, jonctionsNonResolues, mursDuModele, segmentDeBaie } from "./murs.js";
+import { modeleCompte } from "./variantes-vue.js";
 import type { Vec3 } from "./vecteur.js";
 
 /** Rubriques du contrôle bâtiment, dans l'ordre du panneau. */
@@ -215,8 +216,9 @@ function cotesAReparer(m: Modele): PointBatiment[] {
   });
 }
 
-/** Relevé du bâtiment, dans l'ordre des rubriques ; vide si la Planche n'a aucun objet du bâtiment. Rien n'est modifié. */
+/** Relevé du bâtiment (base et variante active), dans l'ordre des rubriques ; vide si la Planche n'a aucun objet du bâtiment. Rien n'est modifié. */
 export function releverBatiment(m: Modele, r: ReglagesControle = reglagesControle(m)): PointBatiment[] {
+  m = modeleCompte(m);
   if (!batimentPresent(m)) return [];
   const tous = [...mursNonRaccordes(m, r), ...baiesSansHote(m), ...horsNiveau(m, r), ...cotesAReparer(m)];
   return RUBRIQUES_BATIMENT.flatMap((rub) => tous.filter((p) => p.rubrique === rub));

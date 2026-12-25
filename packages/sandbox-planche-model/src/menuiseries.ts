@@ -11,6 +11,7 @@
 import type { GenreBaie } from "./annotations.js";
 import { type Id, type Modele } from "./geometrie-libre.js";
 import { mursDuModele } from "./murs.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export interface LigneMenuiserie {
   /** Repère de la baie (son identifiant : P1, F2, PF1, O1…). */
@@ -36,8 +37,9 @@ export interface LigneMenuiserie {
 export const COLONNES_MENUISERIES = ["repere", "niveau", "genre", "dimensions", "allege", "vantaux", "sens", "mur"] as const;
 export type ColonneMenuiseries = (typeof COLONNES_MENUISERIES)[number];
 
-/** Toutes les baies des murs de la Planche, tous niveaux, dans l'ordre des repères. */
+/** Toutes les baies des murs de la Planche (base et variante active), tous niveaux, dans l'ordre des repères. */
 export function lignesMenuiseries(m: Modele): LigneMenuiserie[] {
+  m = modeleCompte(m);
   const lignes: LigneMenuiserie[] = [];
   for (const w of mursDuModele(m)) {
     const idNiveau = m.racine.occurrences[w.occurrence]?.niveau;

@@ -42,7 +42,7 @@ export function SelecteurVariante({ variantes, active, picto, lecture, onChoisir
 }
 
 /** Panneaux qui comptent ou exportent la Planche : ils nomment la variante lue (la base et la variante active). */
-const PANNEAUX_COMPTES: ReadonlySet<string> = new Set(["debit", "chiffrage", "metre-classe", "metres", "locaux", "reseaux-electriques", "ifc-structure", "echange-export", "lot-echange"]);
+const PANNEAUX_COMPTES: ReadonlySet<string> = new Set(["debit", "chiffrage", "metre-classe", "metres", "locaux", "reseaux-electriques", "ifc-structure", "echange-export", "lot-echange", "menuiseries", "plan-de-vol", "scene-presentation", "publication", "reserves"]);
 
 /** « Variante : A » en tête d'un panneau qui compte ou exporte ; rien si la Planche n'a pas de variante. */
 export function VarianteComptee({ panneau, variantes }: { panneau: string; variantes: readonly Variante[] }) {

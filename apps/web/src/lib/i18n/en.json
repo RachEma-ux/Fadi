@@ -1500,6 +1500,7 @@
 "Version publiée retirée ou inaccessible.": "Published version withdrawn or inaccessible.",
 "Paramètres de catalogue invalides.": "Invalid catalogue parameters.",
 "Sans rattachement": "Unmapped",
+"Rattachées à une autre variante": "Mapped to another variant",
 "Emprise de la version": "Version extent",
 "Identifiant de couche": "Layer identifier",
 "Identifiant de version": "Version identifier",

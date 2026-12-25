@@ -6,6 +6,7 @@ import { directionNord, estEmplacement, normaliserNord } from "./emplacement.js"
 import { appliquer, composer, positionsFace, transformerNormale, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { aireFaceMonde } from "./metres.js";
 import { bordsDesCouches, geometrieMurIntacte, longueurAxe, mursDuModele } from "./murs.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { dot, normalize, sub, v3, type Vec3 } from "./vecteur.js";
 
 export const SECTEURS_PAROIS = ["nord","nord-est","est","sud-est","sud","sud-ouest","ouest","nord-ouest"] as const;
@@ -187,6 +188,7 @@ function mesurerParements(m:Modele,w:Mur,sorties:ReadonlyMap<string,Cote>):Parem
 }
 
 export function metresParois(m:Modele, selection?:readonly Id[]):MetresParois {
+  m=modeleCompte(m);
   const tous=mursDuModele(m);
   const ids=selection ? new Set(selection) : null;
   const valides=tous.filter((w)=>geometrieMurIntacte(m,w));

@@ -16,7 +16,7 @@
  * les fonctions des tableaux existants : aucun nouveau calcul, aucun classement.
  */
 import type { Annotations, Local } from "./annotations.js";
-import { type Id, type Modele, copier, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations, positionsFace, remplacerFaces } from "./geometrie-libre.js";
+import { type Id, type Modele, copier, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations, poserCalagesFaces, positionsFace, remplacerFaces } from "./geometrie-libre.js";
 import { locauxTries, numeroSuivant, tableauLocaux } from "./locaux.js";
 import { longueurAxe, mursDuModele } from "./murs.js";
 import { modeleDeVariante, varianteActive, variantesDuModele } from "./variantes-vue.js";
@@ -104,18 +104,18 @@ const locauxPropres = (m: Modele, v: Variante): Local[] => {
   return locauxTries(m).filter((l) => propres.has(l.face) && m.racine.faces[l.face]);
 };
 
-/** Copie en place des locaux donnés, chacun sur son propre sol et avec le numéro suivant ; rend les sols copiés. */
+/** Copie en place des locaux donnés, chacun sur son propre sol (même matière, même balise) et avec le numéro suivant ; rend les sols copiés. */
 function copierLocaux(m: Modele, locaux: readonly Local[]): { modele: Modele; faces: Id[] } | null {
   let modele = m;
   const faces: Id[] = [];
   for (const l of locaux) {
     const f = m.racine.faces[l.face]!;
     const p = positionsFace(m.racine, f);
-    const r = remplacerFaces(modele, [], [{ boucles: [p.exterieur, ...p.trous], normale: f.normale }], []).modele;
+    const r = remplacerFaces(modele, [], [{ boucles: [p.exterieur, ...p.trous], normale: f.normale, materiauRecto: f.materiauRecto, materiauVerso: f.materiauVerso, balise: f.balise, masquee: f.masquee }], []).modele;
     const face = Object.keys(r.racine.faces).filter((x) => !modele.racine.faces[x]);
     if (face.length !== 1) return null;
     const numero = numeroSuivant(r);
-    modele = modifierAnnotations(r, (a, nouvelId) => {
+    modele = modifierAnnotations(f.calage ? poserCalagesFaces(r, new Map([[face[0]!, f.calage]])).modele : r, (a, nouvelId) => {
       const id = nouvelId("l");
       a.locaux[id] = { ...l, id, face: face[0]!, numero };
     }).modele;

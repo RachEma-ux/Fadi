@@ -1003,7 +1003,7 @@ import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, auPole, estFuseauLieu, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
-import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
+import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, modeleCompte, nomFichierVariante, plagesDuPlan, planDeVolDe, planDeVolPresente, planHorsVariante, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, varianteComptee, viserStation } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
@@ -2439,7 +2439,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const suite = suivreSuppressionBois(avantHist.present.modele, h.present.modele, booleensRef.current ?? undefined);
       if (suite.retires.length) h = { ...h, present: { ...h.present, modele: suite.modele } };
       if (suite.retires.length || suite.gardes.length) {
-        const noms = listeAssemblagesBois(avantHist.present.modele);
+        const noms = listeAssemblagesBois(avantHist.present.modele, { portee: "tout", toutes: true });
         const reperes = (ids: readonly string[]) => noms.filter((x) => ids.includes(x.id)).map((x) => x.repere).join(", ");
         const texte = [suite.retires.length ? t("planche.assemblageBois.retire", { repere: reperes(suite.retires) }) : "", suite.gardes.length ? t("planche.assemblageBois.garde", { repere: reperes(suite.gardes) }) : ""].filter(Boolean).join(" ");
         queueMicrotask(() => setAvisAssemblage(texte));
@@ -5699,6 +5699,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setChoixSection({ mode: "face", section: null });
     }
   }, []);
+  /** Nom d'un CSV de quantités : avec la variante comptée, si la Planche en a. */
+  const nomCsv = (nom: string) => nomFichierVariante(nom, varianteComptee(histRef.current.present.modele));
   const lignesDebit = useMemo((): LigneDebit[] => {
     const m = hist.present.modele;
     const rho = Number(reglagesDebit.masseVolumique.replace(",", "."));
@@ -5800,20 +5802,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     if (id === "exporter-debit" && ongletAssemblages) {
-      telechargerFichier(new Blob([csvAssemblagesBois(lignesAssemblages)], { type: "text/csv;charset=utf-8" }), "assemblages-bois.csv");
+      telechargerFichier(new Blob([csvAssemblagesBois(lignesAssemblages)], { type: "text/csv;charset=utf-8" }), nomCsv("assemblages-bois.csv"));
       setNoteDebit(t("planche.assemblageBois.liste.exporte", { lignes: String(lignesAssemblages.length) }));
       return;
     }
     if (id === "exporter-debit" && ongletPanneaux) {
       // F08, lot 1 : gabarit générique d'un service de découpe (maquette f08-lot1b).
-      telechargerFichier(new Blob([csvDebitPanneaux(hist.present.modele, lignesPanneaux)], { type: "text/csv;charset=utf-8" }), "debit-panneaux.csv");
+      telechargerFichier(new Blob([csvDebitPanneaux(hist.present.modele, lignesPanneaux)], { type: "text/csv;charset=utf-8" }), nomCsv("debit-panneaux.csv"));
       const exportees = lignesExportables(lignesPanneaux);
       const ecartees = lignesPanneaux.length - exportees.length;
       setNoteDebit(t("planche.debit.panneaux.note.exporte", { lignes: String(exportees.length), pieces: String(exportees.reduce((s, l) => s + l.nombre, 0)) }) + (ecartees > 0 ? ` ${t("planche.debit.panneaux.note.ecartees", { nombre: String(ecartees) })}` : ""));
       return;
     }
     if (id === "exporter-debit") {
-      telechargerFichier(new Blob([csvDebit(lignesDebit)], { type: "text/csv;charset=utf-8" }), `${"planche"}-debit.csv`);
+      telechargerFichier(new Blob([csvDebit(lignesDebit)], { type: "text/csv;charset=utf-8" }), nomCsv("planche-debit.csv"));
       setNoteDebit(t("planche.debit.note.exporte", { lignes: String(lignesDebit.length) }));
       return;
     }
@@ -8122,7 +8124,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const csvMetres = () => {
     if (!metreCourant) return;
-    telechargerFichier(new Blob([csvMetre(metreCourant, libellesCsvMetres())], { type: "text/csv;charset=utf-8" }), t("planche.metres.csv.fichier"));
+    telechargerFichier(new Blob([csvMetre(metreCourant, libellesCsvMetres())], { type: "text/csv;charset=utf-8" }), nomCsv(t("planche.metres.csv.fichier")));
   };
   /**
    * Zones thermiques (F17, lot 7 ; maquettes f17-lot7a à d, validation 107) : zones formées de locaux existants, parois
@@ -14206,6 +14208,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const plages = plagesDuPlan(planVol);
     return planVol.plans.map((p, i) => {
       const plage = `${deux(plages[i]!.debut)}–${deux(plages[i]!.fin)}`;
+      if (planHorsVariante(m, p)) return { titre: p.nature === "local" ? (a?.locaux?.[p.ref!]?.nom ?? "") : t("planche.vol.titre.entree"), detail: t("planche.vol.detail.autre-variante"), plage };
       if (p.nature === "local") {
         const l = p.ref ? a?.locaux?.[p.ref] : undefined;
         if (!l) return { titre: t("planche.vol.titre.local-absent"), detail: t("planche.vol.detail.absent"), plage };
@@ -14226,7 +14229,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [planVol, hist.present.modele]);
   const portesVol = useMemo(() => {
     if (panneau !== "plan-de-vol") return null;
-    const portes = portesDuModele(hist.present.modele);
+    const portes = portesDuModele(modeleCompte(hist.present.modele));
     if (portes.length < 2) return null;
     return portes.map((p, i) => ({ cle: `${p.mur.id}|${p.baie.id}`, libelle: t("planche.vol.entree.porte", { n: String(i + 1), largeur: p.baie.largeur.toLocaleString(NOMBRES, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) }));
   }, [panneau, hist.present.modele]);
@@ -14458,7 +14461,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Lecteur de présentation (étape 3) : plein écran sur la scène préparée (préparée d'abord si besoin) ; la version à
   // charger est compressée à la demande ; Échap rend la Planche.
   const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur } | null>(null);
-  const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
+  const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: dessinVide, planAccepte: (planDeVolPresente(hist.present.modele)?.plans.length ?? 0) > 0 });
   /** Soleil de la vue (date, heure et lieu de l'affichage) : direction vers le soleil ; `null` sans vue. */
   const soleilDeLaVue = (): { x: number; y: number; z: number } | null => {
     const o = vueRef.current?.lireOptions();
@@ -14531,12 +14534,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const r = reglagesPresentationDe(m);
     const ambiance = ambiancePubliee(r.ambiance);
     const proposition = proposerPlanDeVol(m);
-    return { ...resumePublication({ plans: planDeVolDe(m)?.plans.length ?? 0, sautes: proposition.sautes.length, ambiance, sons: r.sons ?? {} }), sonsCoupes: !ambiance.son && Object.keys(r.sons ?? {}).length > 0, soleil: soleilDeLaVue() !== null };
+    return { ...resumePublication({ plans: planDeVolPresente(m)?.plans.length ?? 0, sautes: proposition.sautes.length, ambiance, sons: r.sons ?? {} }), sonsCoupes: !ambiance.son && Object.keys(r.sons ?? {}).length > 0, soleil: soleilDeLaVue() !== null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, hist.present.modele]);
   const scenePub = scenePresValide && scenePresValide.tailles ? { complete: scenePresValide.scene.rapport.trianglesComplete, allegee: scenePresValide.scene.rapport.trianglesAllegee, octets: scenePresValide.tailles.complete + scenePresValide.tailles.allegee } : null;
   const disponibiliteCommandePub = (id: IdCommandePublication) =>
-    disponibilitePublication(id, { vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: choisiePub !== null && publiees.some((p) => p.jeton === choisiePub && presentationActive(p, aujourdhuiPub)) });
+    disponibilitePublication(id, { vide: dessinVide, planAccepte: (planDeVolPresente(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: choisiePub !== null && publiees.some((p) => p.jeton === choisiePub && presentationActive(p, aujourdhuiPub)) });
   /** Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le soleil. */
   const construirePublication = async (): Promise<PublicationPresentation> => {
     const m = hist.present.modele;
@@ -14609,7 +14612,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const m = hist.present.modele;
     const locaux = m.annotations?.locaux ?? {};
     const niveaux = m.annotations?.niveaux ?? {};
-    return (planDeVolDe(m)?.plans ?? []).map((p) => ({
+    return (planDeVolPresente(m)?.plans ?? []).map((p) => ({
       cle: cleDuPlan(p),
       titre:
         p.nature === "local"
@@ -14748,7 +14751,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (x === "ifc") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "modele.ifc") }];
       if (x === "dxf") return feuillesListe.map((f) => ({ sortie: x, nom: nomSortie(nomCourant, jeu, suffixeFeuille(f)), feuille: f }));
       if (x === "pdf") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "feuilles.pdf") }];
-      if (x === "csv") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "debit.csv") }];
+      if (x === "csv") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, nomCsv("debit.csv")) }];
       if(x==="images-scenes")return planImagesScenes.ok?planImagesScenes.lignes.map(l=>({sortie:x,nom:nomSortie(nomCourant,jeu,`scenes-${l.nom}`)})):[];
 
       return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "vue.png") }];
@@ -15182,7 +15185,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [outilId]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Câbles posés, pour la liste par circuit de l'onglet Circuits. */
   const lignesCables = ((): LigneCable[] => {
-    const m = hist.present.modele;
+    const m = modeleCompte(hist.present.modele);
     const signales = new Set(cablesSansAppareil(m).map((c) => c.id));
     const rep = (id: string) => m.annotations?.appareils?.[id]?.repere ?? "?";
     return circuits(m).flatMap((ci) =>
@@ -17664,7 +17667,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       genre: { fenetre: t("planche.menuiseries.genre.fenetre"), porte: t("planche.menuiseries.genre.porte"), "porte-fenetre": t("planche.menuiseries.genre.porte-fenetre"), ouverture: t("planche.menuiseries.genre.ouverture") },
       cote: { gauche: t("planche.menuiseries.cote.gauche"), droite: t("planche.menuiseries.cote.droite") },
     });
-    telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${t("planche.menuiseries.fichier")}.csv`);
+    telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nomCsv(`${t("planche.menuiseries.fichier")}.csv`));
     setMessage(t("planche.menuiseries.exporte", { nombre: String(lignes.length) }));
   };
   // Baie montrée dans la vue : contour de son trou, recalculé quand le modèle change ; effacée hors du panneau ou si la
@@ -20224,7 +20227,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onSupprimerCable={supprimerCableUi}
                 nomenclature={reseauOnglet === "nomenclature" ? { appareils: nomenclatureAppareils(hist.present.modele), cables: nomenclatureCables(hist.present.modele) } : { appareils: [], cables: [] }}
                 onExporterNomenclature={() => {
-                  telechargerFichier(new Blob([csvNomenclatureElectrique(hist.present.modele)], { type: "text/csv;charset=utf-8" }), "nomenclature-electrique.csv");
+                  telechargerFichier(new Blob([csvNomenclatureElectrique(hist.present.modele)], { type: "text/csv;charset=utf-8" }), nomCsv("nomenclature-electrique.csv"));
                   setMessage(t("planche.reseaux.nomenclature.exporte"));
                 }}
               />
@@ -21067,20 +21070,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   appliquer({ etat: null, modele: apres }, nomOperation("planche.metre-classe.operation"));
                   return true;
                 }}
-                onVue={marquerMetreClasse} onMetres={() => setPanneau("metres")} telecharger={telechargerFichier} />
+                onVue={marquerMetreClasse} onMetres={() => setPanneau("metres")} telecharger={(blob, nom) => telechargerFichier(blob, nomCsv(nom))} />
             )}
             {panneau === "metres" && <OngletsNomenclatures ouvert={ongletMetres} onChoisir={setOngletMetres} />}
             {panneau === "metres" && (ongletMetres === "parois" || ongletMetres === "enveloppe") && (
               <PanneauParois onglet={ongletMetres} modele={hist.present.modele} portee={porteeMetres}
                 selection={metresMesuresRef.current} onPortee={setPorteeMetres} onMontrer={surlignerNomenclature}
-                onExporter={(csv,nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)} />
+                onExporter={(csv,nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nomCsv(nom))} />
             )}
             {panneau === "metres" && (ongletMetres === "matieres" || ongletMetres === "composants") && (
               <PanneauNomenclatures key={ongletMetres} onglet={ongletMetres} modele={hist.present.modele}
                 portee={porteeMetres} selection={metresMesuresRef.current} chemin={cheminRef.current}
                 visible={vueRef.current?.lireInventaireVisible()} nombreChoisis={metresMesuresRef.current.length}
                 onPortee={setPorteeMetres} onMontrer={surlignerNomenclature}
-                onExporter={(csv,nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)} />
+                onExporter={(csv,nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nomCsv(nom))} />
             )}
             {panneau === "metres" && ongletMetres === "metres" && metreCourant && (
               <PanneauMetres

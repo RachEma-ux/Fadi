@@ -24,7 +24,8 @@ import { MARQUE_SITUES } from "./copie-sans-position.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
-import { type NaturePlanVol, planDeVolDe, plagesDuPlan } from "./plan-de-vol.js";
+import { type NaturePlanVol, planDeVolPresente, plagesDuPlan } from "./plan-de-vol.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
 
 export const FORMAT_SCENE_PRESENTATION = "fadi-scene-presentation/1";
@@ -219,7 +220,8 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
   const enfants = ((racine["children"] as number[] | undefined) ?? []).slice();
   const cameras: Json[] = [];
   const plans: PlanScene[] = [];
-  const p = planDeVolDe(m);
+  const p = planDeVolPresente(m);
+  m = modeleCompte(m);
   if (p) {
     const plages = plagesDuPlan(p);
     p.plans.forEach((x, i) => {
