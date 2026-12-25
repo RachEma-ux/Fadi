@@ -109,28 +109,30 @@ const OCTETS_LOTS_MAX = 96e6;
 
 /**
  * Regroupe sur place les objets opaques de la racine par matière. À appeler une fois les matrices monde à jour et avant le
- * premier rendu. Les objets non regroupables et les nœuds sans maillage (étiquettes, caméras) ne bougent pas. `noeudMobile` :
- * nœud que l'hôte déplacera et qui porte l'objet ; ses objets ne se réunissent qu'entre eux, sous lui.
+ * premier rendu. Les objets non regroupables et les nœuds sans maillage (étiquettes, caméras) ne bougent pas.
+ * `mobile` : nœud que l'hôte déplacera ou cachera. Ses objets se regroupent entre eux et restent sous lui.
  */
-export function regrouperObjets(racine: THREE.Object3D, noeudMobile: (o: THREE.Object3D) => THREE.Object3D | null = () => null): void {
-  const lots = new Map<string, { hote: THREE.Object3D; objets: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] }>(), usages = new Map<THREE.BufferGeometry, number>();
+export function regrouperObjets(racine: THREE.Object3D, mobile: (o: THREE.Object3D) => boolean = () => false): void {
+  const porteur = (o: THREE.Object3D): THREE.Object3D => (o === racine || !o.parent || mobile(o) ? o : porteur(o.parent));
+  const lots = new Map<string, { readonly sous: THREE.Object3D; readonly objets: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] }>(), usages = new Map<THREE.BufferGeometry, number>();
   racine.traverse((o) => {
     const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
     if (g) usages.set(g, (usages.get(g) ?? 0) + 1);
   });
   let octets = 0;
   racine.traverse((o) => {
-    const hote = noeudMobile(o) ?? racine;
-    if (!regroupable(o) || hote === o) return;
+    if (!regroupable(o)) return;
     const sommets = o.geometry.getAttribute("position").count;
     if (sommets > SOMMETS_REPETES_MAX && usages.get(o.geometry)! > 1) return;
     octets += sommets * 4 * Object.keys(o.geometry.attributes).reduce((n, nom) => n + ATTRIBUTS[nom]!, 0);
     if (octets > OCTETS_LOTS_MAX) return;
-    const cle = `${hote.uuid}|${o.material.uuid}|${Object.keys(o.geometry.attributes).sort().join()}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`, lot = lots.get(cle);
+    const sous = porteur(o);
+    if (sous === o) return;
+    const cle = `${sous.id}|${o.material.uuid}|${Object.keys(o.geometry.attributes).sort().join()}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`, lot = lots.get(cle);
     if (lot) lot.objets.push(o);
-    else lots.set(cle, { hote, objets: [o] });
+    else lots.set(cle, { sous, objets: [o] });
   });
-  for (const { hote, objets } of lots.values()) if (objets.length > 1) hote.add(fusionner(rangerParVoisinage(objets), hote.matrixWorld.clone().invert()));
+  for (const { sous, objets } of lots.values()) if (objets.length > 1) sous.add(fusionner(rangerParVoisinage(objets), sous.matrixWorld.clone().invert()));
   racine.updateMatrixWorld(true);
 }
 
@@ -150,7 +152,7 @@ function rangerParVoisinage<T extends THREE.Mesh>(lot: readonly T[]): T[] {
   return lot.map((_, i) => i).sort((a, b) => cles[a]! - cles[b]! || a - b).map((i) => lot[i]!);
 }
 
-function fusionner(lot: readonly THREE.Mesh<THREE.BufferGeometry, THREE.Material>[], versRacine: THREE.Matrix4): THREE.Mesh {
+function fusionner(lot: readonly THREE.Mesh<THREE.BufferGeometry, THREE.Material>[], versPorteur: THREE.Matrix4): THREE.Mesh {
   const premier = lot[0]!, noms = Object.keys(premier.geometry.attributes);
   const sommets = lot.reduce((n, m) => n + m.geometry.getAttribute("position").count, 0);
   const taille = (m: THREE.Mesh) => m.geometry.index?.count ?? m.geometry.getAttribute("position").count;
@@ -161,7 +163,7 @@ function fusionner(lot: readonly THREE.Mesh<THREE.BufferGeometry, THREE.Material
   let s = 0, i = 0;
   for (const m of lot) {
     const g = m.geometry, n = g.getAttribute("position").count, total = taille(m);
-    place.multiplyMatrices(versRacine, m.matrixWorld);
+    place.multiplyMatrices(versPorteur, m.matrixWorld);
     normale.getNormalMatrix(place);
     for (const [nom, sortie] of tableaux) {
       const a = g.getAttribute(nom);

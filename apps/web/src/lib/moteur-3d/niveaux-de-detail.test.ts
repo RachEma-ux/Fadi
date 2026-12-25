@@ -121,7 +121,7 @@ describe("objets regroupés par matière", () => {
     r.add(seul);
     mobiles.push(seul as unknown as THREE.Group);
     r.updateMatrixWorld(true);
-    regrouperObjets(r, (o) => mobiles.find((n) => n === o || n === o.parent) ?? null);
+    regrouperObjets(r, (o) => mobiles.includes(o as THREE.Group));
     expect(seul.parent).toBe(r);
     expect(mobiles.slice(0, 2).map((n) => n.children.length)).toEqual([1, 1]);
     const boite = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o);
@@ -131,6 +131,41 @@ describe("objets regroupés par matière", () => {
     expect(boite(mobiles[0]!).min.y).toBe(3.5);
     expect(boite(mobiles[1]!).min.y).toBe(0.5);
     expect(boite(r.children.find((o) => !mobiles.includes(o as THREE.Group))!).max.toArray()).toEqual([2.5, 0.5, 0.5]);
+  });
+  it("un nœud mobile garde ses objets : ils se lèvent, tournent ou se cachent avec lui, le reste ne bouge pas", () => {
+    const [avant, apres] = [scene(60), scene(60)].map((r) => {
+      const etage = new THREE.Group(), seul = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      etage.name = "étage";
+      seul.name = "toit";
+      etage.position.set(3, 1, -2);
+      etage.rotation.y = 0.4;
+      etage.add(...scene(60).children);
+      r.add(etage, seul);
+      r.updateMatrixWorld(true);
+      return { r, etage, seul };
+    });
+    regrouperObjets(apres!.r, (o) => o.name === "étage" || o.name === "toit");
+    expect(apres!.seul.parent).toBe(apres!.r);
+    const maillages = (o: THREE.Object3D) => { let n = 0; o.traverse((x) => void (n += (x as THREE.Mesh).isMesh ? 1 : 0)); return n; };
+    expect(maillages(apres!.etage)).toBeLessThan(maillages(avant!.etage) / 2);
+    const h = tirage(11), rayon = new THREE.Raycaster();
+    for (const bouger of [() => undefined, (x: typeof avant) => void (x!.etage.position.y += 6), (x: typeof avant) => void (x!.etage.rotation.y = 2), (x: typeof avant) => void x!.r.remove(x!.etage)]) {
+      for (const x of [avant, apres]) {
+        bouger(x);
+        x!.r.updateMatrixWorld(true);
+      }
+      let touches = 0;
+      for (let i = 0; i < 600; i++) {
+        rayon.set(new THREE.Vector3(h() * 50 - 20, h() * 50 - 20, h() * 50 - 20), new THREE.Vector3());
+        rayon.ray.direction.copy(new THREE.Vector3(3 + h() * 12, 1 + h() * 12, 2 - h() * 12).sub(rayon.ray.origin).normalize());
+        const [a, b] = [avant!, apres!].map((x) => rayon.intersectObject(x.r, true)[0]);
+        expect(b ? objetTouche(b)!.nom : null).toBe(a ? a.object.name : null);
+        if (!a || !b) continue;
+        touches++;
+        expect(b.point.distanceTo(a.point)).toBeLessThan(1e-4);
+      }
+      expect(touches).toBeGreaterThan(30);
+    }
   });
   it("une forme lourde et répétée garde son tampon unique", () => {
     const r = new THREE.Group(), forme = new THREE.SphereGeometry(1, 64, 48), matiere = new THREE.MeshStandardMaterial();

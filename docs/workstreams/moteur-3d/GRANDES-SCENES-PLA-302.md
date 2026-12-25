@@ -28,3 +28,7 @@ Couche commune de la Planche et de la présentation, sans réglage ni changement
 - La vue éclatée dessine toujours le modèle entier.
 
 Recette : `apps/web/e2e/planche-grande-scene.mjs`.
+
+## Calques animés
+
+Un nœud que l'hôte déplace ou cache (étage qui se lève, toit retiré) se déclare à `regrouperObjets` et à `zonerEnfants` : ses objets se regroupent entre eux et restent sous lui. L'allégement suit la place du moment, jamais celle de l'ouverture.

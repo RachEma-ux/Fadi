@@ -249,8 +249,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const camera = lecteur.perspective;
     let composer: (ComposeurLiberable & { render(): void; setSize(w: number, h: number): void }) | null = null;
     let reflets: Reflets | null = null;
-    let allegement: Allegement | null = null;
     let decouvert: ReturnType<typeof preparerDecouvert> = null;
+    let allegement: Allegement | null = null;
     let passeHalo: { threshold: number } | null = null;
     let passeGrain: { uniforms: { t: { value: number }; clarte: { value: number } } } | null = null;
     const dessinerAvecEffets = () => composer?.render();
@@ -293,8 +293,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       if (composer) libererComposeur(composer);
       composer = null;
       reflets?.liberer();
-      allegement?.liberer();
       decouvert?.liberer();
+      allegement?.liberer();
       lecteur.liberer();
       libererMaillages(scene3);
       if (scene3.background instanceof THREE.Texture) scene3.background.dispose();
@@ -390,15 +390,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           }
         });
         scene3.add(gltf.scene);
+        const calqueDe = (o: THREE.Object3D | null): string | undefined => (o ? ((o.userData as { fadi?: { calquePresentation?: string } }).fadi?.calquePresentation ?? calqueDe(o.parent)) : undefined);
         gltf.scene.updateMatrixWorld(true);
-        const porteCalque = (o: THREE.Object3D): string | undefined => (o.userData as { fadi?: { calquePresentation?: string } }).fadi?.calquePresentation;
-        const noeudDuCalque = (o: THREE.Object3D | null): THREE.Object3D | null => (!o || porteCalque(o) !== undefined ? o : noeudDuCalque(o.parent));
-        const calqueDe = (o: THREE.Object3D): string | undefined => {
-          const n = noeudDuCalque(o);
-          return n ? porteCalque(n) : undefined;
-        };
-        // Un calque animé se déplace en entier : ses objets ne se réunissent qu'entre eux.
-        regrouperObjets(gltf.scene, s.animationCalquesC2 ? noeudDuCalque : undefined);
+        // Un calque animé garde ses objets : ils se lèvent ou se cachent avec lui.
+        const anime = (o: THREE.Object3D) => (o.userData as { fadi?: { calquePresentation?: string } }).fadi?.calquePresentation !== undefined;
+        regrouperObjets(gltf.scene, anime);
         // Lumière des pièces (X-357), calculée à la préparation pour cet éclairage-ci : elle remplace la lumière d'ambiance.
         // Un autre ciel ou un autre soleil que ceux du calcul : la scène garde l'éclairage ordinaire.
         const lumiere = portee && (uniforme || portee.lumiere.cle === eclairageDuCalcul(ecl, vers)?.cle) ? portee.lumiere : null;
@@ -584,11 +580,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           return cadresLeves.get(cle)!;
         };
         // Une fois la scène entière lue (étiquettes, cadrage) : elle ne se dessine plus que par zones visibles (PLA-302).
-        // Un calque animé garde son nœud, celui qui se déplace ; ce sont ses propres enfants qui se découpent.
-        const noeudsAnimes: THREE.Object3D[] = [];
-        if (calquesAnimables) gltf.scene.traverse((o) => void (porteCalque(o) && noeudsAnimes.push(o)));
-        zonerEnfants(gltf.scene, (o) => noeudsAnimes.includes(o));
-        for (const n of noeudsAnimes) zonerEnfants(n);
+        zonerEnfants(gltf.scene, anime);
         gltf.scene.updateMatrixWorld(true);
         // Sans simplificateur, la scène reste exacte.
         void suivreAllegement(gltf.scene).then((x) => (fini ? x?.liberer() : (allegement = x)), () => undefined);
