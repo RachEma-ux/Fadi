@@ -1040,7 +1040,10 @@ import { creerResolveurTextures } from "./textures-servies";
 import { declinerColoris, poserMatiereParametrique, IMAGES_TEXTURES_MAX_PLANCHE, type ImageFabriquee, type ParametresMatiere } from "@parcours/sandbox-planche-model";
 import { fabriquerImage } from "./parametrique-image";
 import type { ReglagesColoris } from "./panneau-coloris";
-import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, textureEmbarquable, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere, reduireTexture, revenirOriginalTexture, octetsDataUri } from "@parcours/sandbox-planche-model";
+import { texteRefusImage } from "./choix-image-matiere";
+import { deposerDerive, deposerImage } from "./textures-client";
+import { produireManquants } from "./producteur-derives";
+import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, textureEmbarquable, matiereIssueDe as matiereIssueDeBibliotheque, poserTextureDeposee, retirerTextureMatiere, reduireTexture, revenirOriginalTexture, octetsDataUri } from "@parcours/sandbox-planche-model";
 import { AvisTexturesManquantes, SectionTexturesModele, poids as poidsTexture } from "./section-textures-modele";
 import { lireOriginal as lireOriginalTexture } from "./textures-client";
 import { lireNuanciers } from "./nuanciers-client";
@@ -19968,6 +19971,33 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 const r = modifierMatiere(histRef.current.present.modele, id, champs);
                 if (!r.ok) return r.erreur;
                 appliquer({ etat: null, modele: r.modele }, nomOperation("planche.matieres.op.modifier"));
+                return null;
+              }}
+              onModifierAvecImage={async (id, champs, depot, abandon) => {
+                const essai = modifierMatiere(histRef.current.present.modele, id, champs);
+                if (!essai.ok) return { matiere: essai.erreur };
+                const planche = indexRef.current.courante;
+                const { preparee, texture, source } = depot;
+                const rangee = await deposerImage(preparee.fichier);
+                if ("refus" in rangee || rangee.empreinte !== texture.empreinte) {
+                  // Dit aussi dans la barre d'état : le panneau a pu être fermé pendant l'envoi.
+                  const refus = texteRefusImage(preparee.nom, { refus: "reseau" });
+                  if (!abandon()) setMessage(refus);
+                  return { image: refus };
+                }
+                if (indexRef.current.courante !== planche || abandon()) return null;
+                // La Planche a pu changer pendant l'envoi : les champs et la texture se posent sur le modèle d'à présent, en un pas.
+                const r = modifierMatiere(histRef.current.present.modele, id, champs);
+                if (!r.ok) return { matiere: r.erreur };
+                // Le budget des images se compte sans l'ancienne image de cette matière, qui s'en va.
+                const sansCopie = poserTextureDeposee(r.modele, id, texture, null, source);
+                const copie = sansCopie && preparee.image && imageTextureTient(sansCopie, texture.empreinte, preparee.image) ? poserTextureDeposee(r.modele, id, texture, preparee.image, source) : null;
+                const m = copie ?? sansCopie;
+                if (!m) return { image: texteRefusImage(preparee.nom, { refus: "illisible" }) };
+                appliquer({ etat: null, modele: m }, nomOperation("planche.matieres.op.modifier"));
+                setMessage(t(copie ? "planche.textures.posee" : "planche.textures.posee-servie", { nom: champs.nom.trim() }));
+                // Dérivés d'affichage fabriqués par ce navigateur, à la suite : la vue s'en passe s'ils manquent.
+                void produireManquants(rangee, { lireOriginal: async () => preparee.fichier, deposer: (e, x, b, p) => deposerDerive(e, x.niveau, x.format, b, p) }).catch(() => 0);
                 return null;
               }}
               onSupprimer={(id, report) => {

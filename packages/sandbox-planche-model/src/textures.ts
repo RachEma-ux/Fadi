@@ -173,6 +173,28 @@ export function poserTextureMatiere(m: Modele, matiere: Id, texture: TextureMati
   }).modele;
 }
 
+/**
+ * (F12, O71) Pose sur une matière l'image déposée par la personne, en un pas. `image` `null` = l'image ne voyage pas dans
+ * la Planche (trop grande, ou budget atteint) : la vue la lit sur le serveur. Ce qui ne valait que pour l'ancienne texture
+ * part avec elle : coloris, paramètres, renvoi à la Bibliothèque, image qui n'est plus employée. La source saisie remplace
+ * l'ancienne ; laissée vide, l'ancienne ne reste que si elle justifie une épaisseur déclarée. `null` si c'est mal formé.
+ */
+export function poserTextureDeposee(m: Modele, matiere: Id, texture: TextureMatiere, image: string | null, source: string): Modele | null {
+  const x = m.annotations?.materiaux[matiere];
+  if (!x || !estTextureMatiere(texture) || source.length > TEXTE_TEXTURE_MAX) return null;
+  const cle = cleImageTexture(texture.empreinte);
+  const img: ImageTexture | null = image === null ? null : { id: cle, empreinte: texture.empreinte, image };
+  if (img && !estImageTexture(cle, img)) return null;
+  return modifierAnnotations(m, (a) => {
+    const { texture: _t, coloris: _c, parametrique: _p, bibliotheque: _b, source: ancienne, ...reste } = a.materiaux[matiere]!;
+    const s = source.trim() || (x.epaisseur !== undefined ? ancienne : undefined);
+    a.materiaux[matiere] = { ...reste, texture, ...(s ? { source: s } : {}) };
+    if (img && !a.textures[cle]) a.textures[cle] = img;
+    const employees = imagesEmployees(a.materiaux);
+    for (const k of Object.keys(a.textures)) if (!employees.has(k)) delete a.textures[k];
+  }).modele;
+}
+
 /** Retire la texture d'une matière, en un pas ; l'image qui n'est plus employée quitte la Planche. `null` sans texture.
  *  (F12, lot 7b) Le coloris, qui ne vaut que pour la texture, part avec elle. */
 export function retirerTextureMatiere(m: Modele, matiere: Id): Modele | null {

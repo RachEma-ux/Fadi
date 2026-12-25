@@ -12,11 +12,14 @@ import { adresseDerive } from "./textures-client";
 /** Millimètres entiers, espace fine des milliers (« 1 200 »). */
 const mm = (m: number) => Math.round(m * 1000).toLocaleString("fr-CH").replace(/[’']/g, " ");
 
+/** Poids en Ko ou Mo. */
+export const poidsOctets = (octets: number): string => (octets >= 1024 * 1024 ? `${(octets / (1024 * 1024)).toFixed(1).replace(".", ",")} Mo` : `${Math.max(1, Math.round(octets / 1024))} Ko`);
+
 /** Poids d'une image en data URI (octets décodés), en Ko ou Mo. */
 export function poidsImage(dataUri: string): string {
   const b64 = dataUri.slice(dataUri.indexOf(",") + 1);
   const octets = Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
-  return octets >= 1024 * 1024 ? `${(octets / (1024 * 1024)).toFixed(1).replace(".", ",")} Mo` : `${Math.max(1, Math.round(octets / 1024))} Ko`;
+  return poidsOctets(octets);
 }
 
 /**
@@ -38,7 +41,7 @@ export function fondVignette(modele: Modele, x: Pick<Materiau, "couleur" | "text
 
 export const tailleTexture = (x: TextureMatiere): string => `${mm(x.largeur)} × ${mm(x.hauteur)} mm`;
 
-export function SectionTexture({ modele, matiere, lecture, onRetirer }: { modele: Modele; matiere: Materiau; lecture: boolean; onRetirer: () => void }) {
+export function SectionTexture({ modele, matiere, lecture, onRetirer, children }: { modele: Modele; matiere: Materiau; lecture: boolean; onRetirer: () => void; children?: React.ReactNode }) {
   const x = matiere.texture;
   if (!x) return null;
   const img = imageDeTexture(modele, x);
@@ -48,7 +51,7 @@ export function SectionTexture({ modele, matiere, lecture, onRetirer }: { modele
       <span className="planche-textures-vignette" style={{ ...fondVignette(modele, matiere), backgroundSize: undefined, backgroundPosition: undefined }} role="img" aria-label={t("planche.textures.vignette", { nom: matiere.nom })} data-planche-texture-vignette {...(img ? {} : { "data-planche-texture-servie": "" })} />
       <dl className="planche-textures-fiche">
         <dt>{t("planche.textures.taille")}</dt>
-        <dd data-planche-texture-taille><b>{tailleTexture(x)}</b> <small>{t("planche.textures.taille-lue")}</small></dd>
+        <dd data-planche-texture-taille><b>{tailleTexture(x)}</b> {matiere.bibliotheque ? <small>{t("planche.textures.taille-lue")}</small> : !matiere.parametrique && <small>{t("planche.textures.taille-saisie")}</small>}</dd>
         <dt>{t("planche.textures.image")}</dt>
         <dd data-planche-texture-image>{x.largeurPx} × {x.hauteurPx} px{img ? ` · ${poidsImage(img)}` : ""} · {x.type === "image/png" ? "PNG" : "JPEG"}</dd>
         <dt>{t("planche.textures.licence")}</dt>
@@ -63,9 +66,10 @@ export function SectionTexture({ modele, matiere, lecture, onRetirer }: { modele
         <dd><small data-planche-texture-empreinte={x.empreinte}>sha-256 {x.empreinte.slice(0, 4)}…{x.empreinte.slice(-4)} {t("planche.textures.empreinte-note")}</small></dd>
       </dl>
       {!lecture && (
-        <p>
+        <div className="planche-textures-actions">
+          {children}
           <button type="button" onClick={onRetirer} data-planche-texture-retirer>{t("planche.textures.retirer")}</button>
-        </p>
+        </div>
       )}
       <p className="inspecteur-aide">{t("planche.textures.note")}</p>
     </section>

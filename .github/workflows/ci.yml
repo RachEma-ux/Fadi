@@ -2609,6 +2609,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-textures node apps/web/e2e/planche-textures.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 O71, déposer son image pour une matière — rien d'envoyé au choix, largeur et licence saisies, hauteur selon l'image, photo redressée, position, date, appareil et nom de fichier retirés du dépôt et de la copie, un pas, refus qui gardent l'ancienne texture et la saisie, abandon pendant l'envoi, téléphone, anglais (apps/web/e2e/planche-image-matiere.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-image-matiere node apps/web/e2e/planche-image-matiere.mjs 2>&1 | tee -a e2e.log
       - name: Recette F12 lot 5b, caler la texture — porte Maj+M puis L, barre sans valeur proposée (taille réelle du fichier), poignées dans la vue, Mesures en aperçu puis Entrée en un pas, Annuler, poignée glissée, Rétablir le calage par défaut, Fil du bois, Pipette face par face, projection boîte sur un cube, clic droit, téléphone (apps/web/e2e/planche-caler-texture.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

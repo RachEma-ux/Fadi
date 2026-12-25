@@ -30,6 +30,7 @@ import type { MatiereLue } from "./bibliotheque-matieres-client";
 import { EncartTeintesDuModele, PanneauNuanciers, ReferenceNuancierMatiere, type EtatNuanciers } from "./panneau-nuanciers";
 import type { TeinteLue } from "./nuanciers-client";
 import { SectionTexture, fondVignette } from "./section-texture";
+import { BoutonImage, EtatImage, ImageChoisie, SansTexture, useChoixImage, type ChoixImage, type DepotImage } from "./choix-image-matiere";
 import { DeclinerColoris, type PropsDeclinerColoris } from "./panneau-coloris";
 import { OngletParametrique, type PropsOngletParametrique } from "./panneau-parametrique";
 
@@ -50,6 +51,11 @@ export interface PropsPanneauMateriaux {
   readonly onChoisir: (id: string | null) => void;
   readonly onCreer: (nom: string, couleur: string) => void;
   readonly onModifier: (id: string, champs: ChampsMatiere) => ErreurMatiere | null;
+  /**
+   * (F12, O71) Dépose l'image choisie puis change la matière, champs et texture, en un pas ; rend la phrase du refus, ou
+   * `null` si c'est fait ou abandonné (`abandon` : la fiche a été annulée pendant l'envoi).
+   */
+  readonly onModifierAvecImage: (id: string, champs: ChampsMatiere, depot: DepotImage, abandon: () => boolean) => Promise<{ readonly matiere: ErreurMatiere } | { readonly image: string } | null>;
   readonly onSupprimer: (id: string, report: string | null) => ErreurMatiere | null;
   readonly onRemplacer: (de: string, vers: string | null, portee: PorteeRemplacement) => ErreurMatiere | null;
   readonly onSelectionner: (id: string) => void;
@@ -199,9 +205,30 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
         </label>
       </div>
       {!lecture && edition && editee && edition.genre === "modifier" && (
-        <EditeurMatiere key={edition.id} modele={modele} id={edition.id} erreur={erreur} onAnnuler={() => ouvrir(null)} onEnregistrer={(c) => { const e = p.onModifier(edition.id, c); if (e) setErreur(message(e)); else ouvrir(null); }}>
+        <EditeurMatiere key={edition.id} modele={modele} id={edition.id} erreur={erreur} onAnnuler={() => ouvrir(null)} onEnregistrer={(c) => { const e = p.onModifier(edition.id, c); if (e) setErreur(message(e)); else ouvrir(null); }}
+          onEnregistrerImage={async (c, depot, abandon) => {
+            setErreur(null);
+            const r = await p.onModifierAvecImage(edition.id, c, depot, abandon);
+            if (abandon()) return null;
+            if (!r) ouvrir(null);
+            else if ("matiere" in r) setErreur(message(r.matiere));
+            else return r.image;
+            return null;
+          }}
+          texture={(choix, occupe) =>
+            choix.preparee ? (
+              <ImageChoisie choix={choix} garde={!!editee.texture} occupe={occupe} />
+            ) : editee.texture ? (
+              <SectionTexture modele={modele} matiere={editee} lecture={lecture} onRetirer={() => p.onRetirerTexture(edition.id)}>
+                <EtatImage choix={choix} garde />
+                <BoutonImage choix={choix} texte={t("planche.textures.autre")} desactive={false} />
+              </SectionTexture>
+            ) : (
+              <SansTexture choix={choix} onBibliotheque={() => p.onOnglet("bibliotheque")} />
+            )
+          }
+        >
           <ReferenceNuancierMatiere modele={modele} id={edition.id} etat={p.nuanciers} onAssocier={(x, prendre) => p.onAssocier(edition.id, x, prendre)} onRetirer={() => p.onRetirerReference(edition.id)} />
-          <SectionTexture modele={modele} matiere={editee} lecture={lecture} onRetirer={() => p.onRetirerTexture(edition.id)} />
           {editee.parametrique && <SectionParametres modele={modele} matiere={editee} lecture={lecture} onModifier={() => p.onModifierParametres(edition.id)} />}
         </EditeurMatiere>
       )}
@@ -305,7 +332,17 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
   );
 }
 
-function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children }: { modele: Modele; id: string; erreur: string | null; onAnnuler: () => void; onEnregistrer: (c: ChampsMatiere) => void; children?: React.ReactNode }) {
+function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, onEnregistrerImage, texture, children }: {
+  modele: Modele;
+  id: string;
+  erreur: string | null;
+  onAnnuler: () => void;
+  onEnregistrer: (c: ChampsMatiere) => void;
+  /** Rend la phrase d'un refus de l'image, à montrer près d'elle. */
+  onEnregistrerImage: (c: ChampsMatiere, depot: DepotImage, abandon: () => boolean) => Promise<string | null>;
+  texture: (choix: ChoixImage, occupe: boolean) => React.ReactNode;
+  children?: React.ReactNode;
+}) {
   const m = modele.annotations!.materiaux[id]!;
   const motifs = Object.values(modele.annotations?.motifs ?? {});
   const [nom, setNom] = useState(m.nom);
@@ -316,6 +353,10 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
   // les autres champs en cours de saisie et la section de référence restent tels quels.
   useEffect(() => setCouleur(m.couleur), [m.couleur]);
   const e = emploiMatieres(modele)[id] ?? { faces: 0, objets: 0, couches: 0 };
+  const choix = useChoixImage(m);
+  const [occupe, setOccupe] = useState(false);
+  // « Annuler » pendant l'envoi abandonne le changement ; fermer le panneau ne l'abandonne pas (Enregistrer est demandé).
+  const abandonne = useRef(false);
   return (
     <form
       className="planche-matieres-encart"
@@ -323,7 +364,15 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
       onSubmit={(ev) => {
         ev.preventDefault();
         const o = Number(opacite.replace(",", "."));
-        onEnregistrer({ nom, couleur, motif: motif === "" ? null : motif, opacite: Number.isFinite(o) ? o / 100 : Number.NaN });
+        const champs = { nom, couleur, motif: motif === "" ? null : motif, opacite: Number.isFinite(o) ? o / 100 : Number.NaN };
+        if (!choix.preparee) return onEnregistrer(champs);
+        if (!choix.depot || occupe) return;
+        setOccupe(true);
+        choix.refuser(null);
+        void onEnregistrerImage(champs, choix.depot, () => abandonne.current).then((refus) => {
+          setOccupe(false);
+          if (refus) choix.refuser(refus);
+        });
       }}
     >
       <h4>{t("planche.matieres.modifier.titre", { nom: m.nom })}</h4>
@@ -348,10 +397,12 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
       </label>
       </div>
       {children}
+      {texture(choix, occupe)}
       {erreur && <p className="planche-erreur" role="alert">{erreur}</p>}
-      <p>
-        <button type="submit" className="est-principal" data-planche-matieres-enregistrer>{t("planche.matieres.enregistrer")}</button>{" "}
-        <button type="button" onClick={onAnnuler}>{t("planche.matieres.annuler")}</button>
+      {occupe && <p role="status" data-planche-texture-depot>{t("planche.textures.depot")}</p>}
+      <p className="planche-matieres-valider">
+        <button type="submit" className="est-principal" disabled={occupe || choix.enLecture || (!!choix.preparee && !choix.depot)} data-planche-matieres-enregistrer>{t("planche.matieres.enregistrer")}</button>{" "}
+        <button type="button" onClick={() => { abandonne.current = true; onAnnuler(); }}>{t("planche.matieres.annuler")}</button>
       </p>
       <p className="inspecteur-aide">{t("planche.matieres.modifier.note", { emploi: texteEmploi(e.faces, e.objets, e.couches) })}</p>
     </form>

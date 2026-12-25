@@ -759,3 +759,88 @@
     grid-column: 1 / -1;
   }
 }
+
+/* F12, O71 : déposer son image (maquette f12-image-et-balises). Variables seulement. */
+.sandbox-planche .planche-matieres-encart {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sandbox-planche .planche-matieres-encart fieldset {
+  min-width: 0;
+}
+.sandbox-planche .planche-textures-section h5 {
+  font-size: 0.95rem;
+}
+.sandbox-planche .planche-textures-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.4rem 0;
+}
+.sandbox-planche .planche-textures-actions button {
+  min-height: 2.75rem;
+  padding: 0.2rem 0.7rem;
+}
+.sandbox-planche .planche-textures-actions > p {
+  flex-basis: 100%;
+}
+.sandbox-planche .planche-textures-choisie {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.sandbox-planche .planche-textures-choisie img {
+  flex: none;
+  width: 4.4rem;
+  height: 4.4rem;
+  border: 1px solid var(--line);
+  object-fit: cover;
+}
+.sandbox-planche .planche-textures-choisie b,
+.sandbox-planche .planche-textures-choisie small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-textures-choisie small {
+  color: var(--muted);
+}
+.sandbox-planche .planche-textures-refus {
+  margin: 0.4rem 0;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-textures-saisie {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem 0.6rem;
+  margin: 0.5rem 0;
+}
+.sandbox-planche .planche-textures-saisie > .est-large {
+  grid-column: 1 / -1;
+  max-width: 18rem;
+}
+.sandbox-planche .planche-matieres-encart .planche-textures-champ {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.2rem;
+  align-content: start;
+  font-size: 0.9rem;
+}
+.sandbox-planche .planche-matieres-encart .planche-textures-champ input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+}
+.sandbox-planche .planche-textures-champ output {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-textures-saisie > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .sandbox-planche .planche-matieres-encart .planche-matieres-valider button {
+    min-height: 2.75rem;
+  }
+}
