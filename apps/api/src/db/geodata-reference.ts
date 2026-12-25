@@ -64,6 +64,7 @@ import { lireArchivesDeclarees, motifArchivesPublication, verifierAncrageManifes
 import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
+import { chargerCorrespondances, ligneBilanCorrespondances } from "../lib/geodata/correspondances.js";
 import { chargerCatalogueColorgram, ligneBilanCatalogueColorgram } from "../lib/geodata/colorgram.js";
 import { chargerChamps, ligneBilanChamps } from "../lib/geodata/champs.js";
 import { chargerRegroupements, ligneBilanRegroupements } from "../lib/geodata/registre-regroupements.js";
@@ -317,6 +318,9 @@ async function archiver() {
   const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
   try {
     console.log(ligneBilanArchive(await archiverFichiers(pool, dossierFiches(), { provisoires: PROVISOIRES })));
+    // Tables de correspondance (CPT-328/329) : après l'archive, qui garde chaque fichier tel quel ; avant les fiches,
+    // dont les agrégats de prix publiés les lisent.
+    await tablesCorrespondances(pool);
     // Registre des sources de prix (lot P2) : chargé après l'archive, qui en garde le fichier tel quel.
     await registrePrix(pool);
     // Catalogue Colorgram (CG-C) : paramètres d'ambiance et palettes de démonstration, données en base (D-GD-29).
@@ -350,6 +354,15 @@ async function registrePrix(pool: Pool) {
     console.error(`Registre des sources de prix non chargé : ${e instanceof Error ? e.message : e}`);
   } finally {
     client.release();
+  }
+}
+
+/** Tables de correspondance chargées après l'archive ; une erreur est signalée sans arrêter la chaîne d'import des fiches. */
+async function tablesCorrespondances(pool: Pool) {
+  try {
+    console.log(ligneBilanCorrespondances(await chargerCorrespondances(pool, dossierFiches())));
+  } catch (e) {
+    console.error(`Tables de correspondance non chargées : ${e instanceof Error ? e.message : e}`);
   }
 }
 

@@ -6,7 +6,7 @@
  * Les noms et valeurs des sources sont des données (`translate="no"`) ; une valeur absente n'est jamais zéro.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
+import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, tableauxDouars, type TableauDouars, type UniteDouar, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
 import { VentilationAvecGraphique } from "./GraphiqueFiche";
@@ -219,26 +219,25 @@ function SubdivisionsDe({ parent, s, onFiche }: { parent: string; s: Subdivision
 
 const pourcent = (v: number | null, secret: boolean) => (v === null ? (secret ? "Secret statistique" : "—") : `${v.toFixed(1).replace(".", ",")} %`);
 
+type Unite = UniteDouar;
+
 /**
- * Compléments des douars (D-GD-43), par tableau : colonne de l'annexe (nom technique de la base) et libellé du HCP. Ce
- * sont des libellés d'interface, pas des données : les valeurs viennent de la base, telles que publiées.
+ * Tableaux des compléments des douars (D-GD-43, CPT-328) : colonnes de l'annexe et libellés lus en base
+ * (`geodata_correspondances`, domaine `hcp.douars.colonne`), jamais codés ici. `null` : lecture en cours ; liste vide :
+ * table non chargée (les compléments sont alors « non évalués »).
  */
-type Unite = "pourcent" | "nombre" | "km";
-const TABLEAUX_DOUARS: readonly { titre: string; unite: Unite; colonnes: readonly (readonly [string, string, Unite?])[] }[] = [
-  { titre: "Nationalité, état civil et état matrimonial", unite: "pourcent", colonnes: [
-    ["marocaine", "Marocaine"], ["etrangere", "Étrangère"], ["etat_civil", "Inscrits à l'état civil"], ["pop_15_plus", "Population de 15 ans et plus", "nombre"],
-    ["celibataire", "Célibataire"], ["marie", "Marié"], ["divorce", "Divorcé"], ["veuf", "Veuf"],
-  ] },
-  { titre: "Type de logement des ménages", unite: "pourcent", colonnes: [
-    ["log_villa", "Villa ou niveau de villa"], ["log_appartement", "Appartement"], ["log_traditionnelle", "Maison marocaine traditionnelle"],
-    ["log_moderne", "Maison marocaine moderne"], ["log_sommaire", "Maison sommaire ou bidonville"], ["log_dur_rural", "Logement en dur rural"],
-    ["log_pise_rural", "Logement en pisé rural"], ["log_autre", "Autres"],
-  ] },
-  { titre: "Distance moyenne des logements aux équipements", unite: "km", colonnes: [
-    ["dist_route_goudronnee", "Route goudronnée"], ["dist_route_carrossable", "Route carrossable"], ["dist_ecole", "École primaire"],
-    ["dist_college", "Collège"], ["dist_lycee", "Lycée"], ["dist_sante", "Centre de santé / hôpital"],
-  ] },
-];
+function useTableauxDouars(actif: boolean) {
+  const [etat, setEtat] = useState<{ tableaux: TableauDouars[] | null; erreur?: string }>({ tableaux: null });
+  useEffect(() => {
+    if (!actif) return;
+    let vivant = true;
+    api.correspondances("hcp.douars.colonne")
+      .then((r) => vivant && setEtat({ tableaux: tableauxDouars(r.lignes) }))
+      .catch((e: Error) => vivant && setEtat({ tableaux: [], erreur: e.message }));
+    return () => { vivant = false; };
+  }, [actif]);
+  return etat;
+}
 
 const valeurDouar = (v: number | null | undefined, unite: Unite, secret: boolean) =>
   v === null || v === undefined ? (secret ? "Secret statistique" : "—")
@@ -247,21 +246,21 @@ const valeurDouar = (v: number | null | undefined, unite: Unite, secret: boolean
     : String(v);
 
 /** Un tableau de compléments : une ligne par douar, une colonne par valeur du HCP (D-GD-43). */
-function ComplementsDouars({ douars, tableau }: { douars: DouarRecu[]; tableau: (typeof TABLEAUX_DOUARS)[number] }) {
+function ComplementsDouars({ douars, tableau }: { douars: DouarRecu[]; tableau: TableauDouars }) {
   return (
-    <details className="gd-theme gd-douars-complements" data-gd-douars-complements={tableau.unite}>
+    <details className="gd-theme gd-douars-complements" data-gd-douars-complements={tableau.colonnes[0]?.unite}>
       <summary>{tableau.titre}</summary>
       <div className="gd-defilement">
         <table className="gd-ventilation gd-douars">
           <thead><tr>
             <th scope="col">Douar</th>
-            {tableau.colonnes.map(([cle, libelle]) => <th key={cle} scope="col">{libelle}</th>)}
+            {tableau.colonnes.map((c) => <th key={c.cle} scope="col">{c.libelle}</th>)}
           </tr></thead>
           <tbody>
             {douars.map((d) => (
               <tr key={d.code} data-gd-douar={d.code}>
                 <th scope="row" lang="ar" dir="rtl" translate="no">{d.nom || d.code}</th>
-                {tableau.colonnes.map(([cle, , unite]) => <td key={cle}>{valeurDouar(d.complements?.[cle], unite ?? tableau.unite, d.secret)}</td>)}
+                {tableau.colonnes.map((c) => <td key={c.cle}>{valeurDouar(d.complements?.[c.cle], c.unite, d.secret)}</td>)}
               </tr>
             ))}
           </tbody>
@@ -273,6 +272,8 @@ function ComplementsDouars({ douars, tableau }: { douars: DouarRecu[]; tableau: 
 
 /** Douars d'une commune rurale (RGPH 2024) : noms publiés seulement en arabe, affichés tels quels (D-GD-21). */
 function Douars({ douars }: { douars: DouarRecu[] }) {
+  const avecComplements = douars.some((d) => d.complements);
+  const tableaux = useTableauxDouars(avecComplements);
   const parType = Object.entries(douars.reduce<Record<string, number>>((m, d) => { const k = d.type ?? "—"; m[k] = (m[k] ?? 0) + 1; return m; }, {}));
   return (
     <details className="gd-theme" data-gd-douars={douars.length}>
@@ -303,7 +304,10 @@ function Douars({ douars }: { douars: DouarRecu[] }) {
           </tbody>
         </table>
       </div>
-      {douars.some((d) => d.complements) && TABLEAUX_DOUARS.map((t) => <ComplementsDouars key={t.titre} douars={douars} tableau={t} />)}
+      {avecComplements && tableaux.tableaux?.map((t) => <ComplementsDouars key={t.titre} douars={douars} tableau={t} />)}
+      {avecComplements && tableaux.tableaux?.length === 0 && (
+        <p className="gd-discret" data-gd-douars-complements-absents="">Compléments des douars : non évalués, les libellés ne sont pas disponibles.</p>
+      )}
       <p className="gd-discret">Noms publiés en arabe seulement par le HCP, affichés tels quels. « Secret statistique » : donnée supprimée par le HCP (moins de 30 ménages ou faible taux de déclaration).</p>
     </details>
   );

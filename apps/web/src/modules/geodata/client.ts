@@ -4,6 +4,7 @@
  */
 import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
+import type { DomaineCorrespondance, LigneCorrespondance } from "@parcours/geodata-model";
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
@@ -441,6 +442,9 @@ export const api = {
   creerPlanAcquisition: (corps: DemandePlanEnvoyee) => envoyer<{ plan: PlanAcquisitionRecu; stockage: string; droitsRequis: string[] }>("/acquisitions", "POST", corps),
   agirPlanAcquisition: (id: string, action: "evaluer" | "autoriser" | "lancer" | "reprendre" | "annuler") => envoyer<{ plan: PlanAcquisitionRecu; execution: string | null }>(`/acquisitions/${encodeURIComponent(id)}/${action}`, "POST", {}),
   /** Matrice de disponibilité (SU-4) d'un pays ou d'une unité du découpage en base. */
+  /** Tables de correspondance lues en base (CPT-328/329) ; `lignes` vide : table non chargée. */
+  correspondances: (domaine: DomaineCorrespondance) =>
+    appeler<{ domaine: DomaineCorrespondance; lignes: LigneCorrespondance[] }>(`/correspondances?domaine=${encodeURIComponent(domaine)}`),
   disponibilite: (pays: string, code: string | null, rang: number | null) => {
     const p = new URLSearchParams({ pays });
     if (code) p.set("code", code);

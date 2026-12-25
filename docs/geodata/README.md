@@ -500,6 +500,21 @@ retenue ; les extraits OSM des communes, villes et arrondissements n'ont plus de
 Un indicateur « Superficie calculée » est produit par GeoData (ellipsoïde WGS 84) : c'est un résultat calculé, pas une
 superficie officielle.
 
+Tables de correspondance lues en base (CPT-328 / CPT-329, D-GD-29, migration 0146) : l'application ne code plus aucune
+correspondance. Deux fichiers du dossier `sources/correspondances/` (en-tête `domaine,cle,tableau,valeur,libelle,unite,
+ordre,source`), archivés tels quels dans `geodata_fichiers`, sont chargés dans `geodata_correspondances` par
+`geodata-reference --archiver` (donc à chaque démarrage avec l'import automatique) ; même empreinte : rien n'est réécrit ;
+nouveau fichier : ses domaines sont remplacés en une transaction ; une seule ligne fautive refuse le fichier entier.
+Lecture : `GET /geodata/api/correspondances?domaine=…` (personne connectée, liste fermée de domaines, 500 lignes au plus).
+
+| Fichier | Domaines | Source des lignes |
+| --- | --- | --- |
+| `feenway-barometre-correspondances.csv` (SHA-256 `d056e128…6ea3c`) | `feenway.type_bien`, `feenway.transaction`, `feenway.niveau`, `feenway.unite` | « choix de Fadi » pour toutes : les clés sont les termes du baromètre FeenWay archivé (`property_type`, `transaction`, `geographic_level`) ; leur rattachement aux types, transactions et niveaux de Fadi, et les unités attendues, sont arrêtés par Fadi, jamais attribués à FeenWay. |
+| `hcp-rgph2024-douars-colonnes.csv` (SHA-256 `74ecdd2a…6bf3b65`) | `hcp.douars.colonne` | Colonnes de l'annexe des douars (`donnees/hcp-rgph2024-douars.tsv`). Libellé repris de l'en-tête du fichier d'origine du HCP (`donnees/hcp-rgph2024-douars-origine.xlsx`, « Population et ménages par douars », octobre 2025) : source HCP (15 lignes). Libellé abrégé par Fadi (état civil, six distances) : « choix de Fadi » (7 lignes). Les titres des trois tableaux sont des regroupements de Fadi. |
+
+Sans table en base : l'import d'une annexe de prix publiés est refusé, le baromètre est bloqué (motif
+`correspondances`) et la fiche affiche les compléments des douars « non évalués ». Rien n'est deviné.
+
 ## Prix immobiliers (Concept Prix v1.1, lots P2 à P6)
 
 Deux couches indépendantes : **valeurs immobilières de référence officielles** (`officielle`) et **prix immobiliers

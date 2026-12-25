@@ -1,0 +1,23 @@
+domaine,cle,tableau,valeur,libelle,unite,ordre,source
+hcp.douars.colonne,marocaine,"Nationalité, état civil et état matrimonial",,Marocaine,pourcent,1,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,etrangere,"Nationalité, état civil et état matrimonial",,Étrangère,pourcent,2,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,etat_civil,"Nationalité, état civil et état matrimonial",,Inscrits à l'état civil,pourcent,3,choix de Fadi
+hcp.douars.colonne,pop_15_plus,"Nationalité, état civil et état matrimonial",,Population de 15 ans et plus,nombre,4,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,celibataire,"Nationalité, état civil et état matrimonial",,Célibataire,pourcent,5,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,marie,"Nationalité, état civil et état matrimonial",,Marié,pourcent,6,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,divorce,"Nationalité, état civil et état matrimonial",,Divorcé,pourcent,7,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,veuf,"Nationalité, état civil et état matrimonial",,Veuf,pourcent,8,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,log_villa,Type de logement des ménages,,Villa ou niveau de villa,pourcent,9,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,log_appartement,Type de logement des ménages,,Appartement,pourcent,10,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,log_traditionnelle,Type de logement des ménages,,Maison marocaine traditionnelle,pourcent,11,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,log_moderne,Type de logement des ménages,,Maison marocaine moderne,pourcent,12,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,log_sommaire,Type de logement des ménages,,Maison sommaire ou bidonville,pourcent,13,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,log_dur_rural,Type de logement des ménages,,Logement en dur rural,pourcent,14,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,log_pise_rural,Type de logement des ménages,,Logement en pisé rural,pourcent,15,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,log_autre,Type de logement des ménages,,Autres,pourcent,16,"HCP — Population et ménages par douars, RGPH 2024 (octobre 2025)"
+hcp.douars.colonne,dist_route_goudronnee,Distance moyenne des logements aux équipements,,Route goudronnée,km,17,choix de Fadi
+hcp.douars.colonne,dist_route_carrossable,Distance moyenne des logements aux équipements,,Route carrossable,km,18,choix de Fadi
+hcp.douars.colonne,dist_ecole,Distance moyenne des logements aux équipements,,École primaire,km,19,choix de Fadi
+hcp.douars.colonne,dist_college,Distance moyenne des logements aux équipements,,Collège,km,20,choix de Fadi
+hcp.douars.colonne,dist_lycee,Distance moyenne des logements aux équipements,,Lycée,km,21,choix de Fadi
+hcp.douars.colonne,dist_sante,Distance moyenne des logements aux équipements,,Centre de santé / hôpital,km,22,choix de Fadi

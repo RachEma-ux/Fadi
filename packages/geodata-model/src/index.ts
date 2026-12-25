@@ -32,6 +32,7 @@ export * from "./adresse-vue.js";
 export * from "./tableau-croise.js";
 export * from "./graphique-fiche.js";
 export * from "./prix/index.js";
+export * from "./correspondances.js";
 export * from "./qualification.js";
 export * from "./terrain/catalogue.js";
 export * from "./terrain/analyse.js";

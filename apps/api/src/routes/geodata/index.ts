@@ -19,6 +19,7 @@ import { contraintesSiteRouter } from "./contraintes-site.js";
 import { colorgramRouter } from "./colorgram.js";
 import { consultationRouter } from "./consultation.js";
 import { disponibiliteRouter } from "./disponibilite.js";
+import { correspondancesRouter } from "./correspondances.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { decoupageGdeRouter } from "./decoupage-gde.js";
@@ -94,6 +95,7 @@ geodataRouter.use(sourceRetenuesRouter);
 geodataRouter.use(acquisitionsRouter);
 // Matrice de disponibilité (SU-4) : territoire × sous-famille, calculée côté serveur.
 geodataRouter.use(disponibiliteRouter);
+geodataRouter.use(correspondancesRouter);
 geodataRouter.use(fournisseursRouter);
 // Champs environnementaux versionnés et récits analytiques (SU-6b) : lecture seule, niveau E0–E3 déduit.
 geodataRouter.use(champsRouter);
