@@ -13,6 +13,7 @@
  */
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -204,7 +205,7 @@ const posAvant = await boite(page, F);
 enPlanche = false;
 await ouvrir(pid);
 await ouvrirPlanche(page);
-await page.waitForSelector(F, { timeout: 10000 }).catch(() => null);
+await attendu(page.waitForSelector(F, { timeout: 10000 }), "barre d'outils revenue après rechargement");
 const posApres = await boite(page, F);
 check("après rechargement, la barre Ligne est toujours affichée, à la même place", !!posApres && Math.abs(posApres.x - posAvant.x) <= 1 && Math.abs(posApres.y - posAvant.y) <= 1, `${JSON.stringify(posAvant)} / ${JSON.stringify(posApres)}`);
 
@@ -232,7 +233,7 @@ const p = await c.newPage();
 ecouter(p);
 await ouvrir(pid, p);
 await ouvrirPlanche(p, true);
-await p.waitForSelector("[data-barre-outils]", { timeout: 10000 }).catch(() => null);
+await attendu(p.waitForSelector("[data-barre-outils]", { timeout: 10000 }), "barres d'outils affichées sur la seconde page");
 const rendues = await p.locator("[data-barre-outils]").evaluateAll((els) => els.map((e) => e.getAttribute("data-barre-outils")));
 check("téléphone : une seule barre, la dernière affichée (Rectangle)", rendues.join(",") === "rectangle", rendues.join(","));
 const bt = await boite(p, "[data-barre-outils]");

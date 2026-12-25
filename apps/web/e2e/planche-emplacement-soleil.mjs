@@ -17,6 +17,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { deplierInfo } from "./lib-info-entite.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
@@ -151,7 +152,7 @@ check("±0,00 : le H du point de base le reprend", (await racine.locator("[data-
 
 // 2. Système horizontal : liste fermée lue par l'API ; il s'enregistre avec le point de base.
 const systemes = racine.locator("[data-planche-systemes]");
-await page.waitForFunction(() => document.querySelector("[data-planche-systemes]")?.getAttribute("data-planche-systemes") !== "non-lu", null, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-planche-systemes]")?.getAttribute("data-planche-systemes") !== "non-lu", null, { timeout: 10000 }), "systèmes de coordonnées lus par l'API");
 check("systèmes : deux systèmes horizontaux connus, lus par l'API", (await systemes.getAttribute("data-planche-systemes")) === "2");
 check("systèmes : sans point de base, la liste est grisée", await systemes.locator("[data-planche-systeme-horizontal]").isDisabled());
 for (const [champ, valeur] of [["e", "2500000"], ["n", "1117000"], ["systeme", "EPSG:26191"], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);

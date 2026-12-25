@@ -12,6 +12,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -178,11 +179,11 @@ const armerSaut = () => page.evaluate(() => {
   window.__sautLecteur = r;
 });
 const lireSaut = async (plan) => {
-  await page.waitForFunction((p) => {
+  await attendu(page.waitForFunction((p) => {
     const r = window.__sautLecteur;
     return document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-plan") === p
       && r.vues.length > 1 && performance.now() - r.dernier > 600;
-  }, plan, { timeout: 20000, polling: 50 }).catch(() => {}); // délai dépassé : le contrôle suivant le dit, relevé à l'appui
+  }, plan, { timeout: 20000, polling: 50 }), `plan ${plan} atteint`);
   return page.evaluate(() => { const r = window.__sautLecteur; r.o.takeRecords(); r.o.disconnect(); return r.vues; });
 };
 await page.keyboard.press("Home");

@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -116,7 +117,7 @@ async function axe(nom, selecteur, p = page) {
   const avant = (await serveur()).planches[0].faces;
   await ctx.setOffline(true);
   await rect({ x: 0, y: 6, z: 0 }, "1;1");
-  await page.waitForFunction(() => ["hors-ligne", "injoignable", "attente"].includes(document.querySelector(".barre-sync")?.dataset.etat ?? ""), null, { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => ["hors-ligne", "injoignable", "attente"].includes(document.querySelector(".barre-sync")?.dataset.etat ?? ""), null, { timeout: 10000 }), "état hors ligne affiché");
   const etatBarre = await page.locator(".barre-sync").getAttribute("data-etat");
   note("hors-ligne", "dessin hors ligne : la barre signale la file locale", ["hors-ligne", "injoignable", "attente"].includes(etatBarre), etatBarre);
   await ctx.setOffline(false);
@@ -180,7 +181,7 @@ async function axe(nom, selecteur, p = page) {
   await axe("Planche (ordinateur)", ".planche");
   // 3D : la Planche est représentée en lecture seule.
   await page.locator('.barre-mode button[aria-pressed]:has-text("3D")').click();
-  await page.waitForFunction(() => (window.fadiMesures3D?.planches ?? 0) >= 1, null, { timeout: 20000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => (window.fadiMesures3D?.planches ?? 0) >= 1, null, { timeout: 20000 }), "maillage de Planche dessiné en 3D");
   note("3d", "mode 3D : au moins un maillage de Planche dessiné en lecture seule", (await page.evaluate(() => window.fadiMesures3D?.planches ?? 0)) >= 1, String(await page.evaluate(() => window.fadiMesures3D?.planches ?? 0)));
   await capture("lot7-3d");
 }

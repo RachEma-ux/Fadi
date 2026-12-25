@@ -11,6 +11,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium, devices } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -92,7 +93,7 @@ await vue.focus();
 await page.keyboard.press("Control+Alt+Digit9");
 const adresse = `${BASE}/consultation/${jeton}`;
 // La note « Lien créé » est déjà affichée : attendre celle de la copie, pas seulement une note.
-await page.waitForFunction((a) => (document.querySelector("[data-planche-consultations-note]")?.textContent ?? "").includes(a), adresse, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction((a) => (document.querySelector("[data-planche-consultations-note]")?.textContent ?? "").includes(a), adresse, { timeout: 10000 }), "note de copie avec l'adresse du lien");
 const note = (await page.locator("[data-planche-consultations-note]").textContent()) ?? "";
 check("Ctrl+Alt+9 copie l'adresse du lien", note.includes(adresse), note);
 await page.screenshot({ path: `${OUT}/consultation-panneau.png` });

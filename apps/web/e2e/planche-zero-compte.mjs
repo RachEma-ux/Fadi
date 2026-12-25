@@ -15,6 +15,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -158,7 +159,7 @@ try {
   const champD = D.locator("[data-planche-volet-niveau]");
   check("Navigateur neuf, compte pas encore lu : le ±0,00 est « non lu » et ne se saisit pas", (await champD.isDisabled()) && (await champD.getAttribute("placeholder")) === "non lu");
   retenu = false;
-  await D.waitForFunction(() => document.querySelector("[data-planche-volet-niveau]")?.value === "42,84" || !document.querySelector("[data-planche-volet-niveau]"), null, { timeout: 20000 }).catch(() => undefined);
+  await attendu(D.waitForFunction(() => document.querySelector("[data-planche-volet-niveau]")?.value === "42,84" || !document.querySelector("[data-planche-volet-niveau]"), null, { timeout: 20000 }), "champ ±0,00 à 42,84 ou refermé");
   await D.waitForTimeout(2500);
   check("Navigateur neuf : le dessin du compte arrive aussi", (await D.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length)) >= 2);
   check("Navigateur neuf : la valeur arrive, le compte la garde", connu(await lire()), JSON.stringify((await lire())?.infos));
@@ -186,7 +187,7 @@ try {
   await menu(B, "ouvrir");
   await B.locator(`[data-planche-ouvrir-compte='${autre.id}']`).click();
   const alerte = B.locator("[data-planche-infos-non-lues]");
-  await alerte.waitFor({ timeout: 10000 }).catch(() => undefined);
+  await attendu(alerte.waitFor({ timeout: 10000 }), "alerte « informations non lues » affichée");
   for (const [l, h] of [[1280, 800], [390, 844]]) {
     await B.setViewportSize({ width: l, height: h });
     await B.waitForTimeout(700);
@@ -220,7 +221,7 @@ try {
   check("Non lu : le volet Renommer le dit et ne se modifie pas", (await niveau.isDisabled()) && (await niveau.getAttribute("placeholder")) === "non lu" && (await niveau.inputValue()) === "");
   await B.screenshot({ path: `${OUT}/b-renommer-non-lu.png` });
   muette = false;
-  await alerte.waitFor({ state: "detached", timeout: 45000 }).catch(() => undefined);
+  await attendu(alerte.waitFor({ state: "detached", timeout: 45000 }), "alerte retirée après la lecture");
   check("L'alerte disparaît d'elle-même une fois la valeur lue", (await alerte.count()) === 0);
   await B.waitForTimeout(300);
   check("Volet resté ouvert : il montre la valeur lue", (await niveau.inputValue()) === "12,5" && !(await niveau.isDisabled()), await niveau.inputValue());

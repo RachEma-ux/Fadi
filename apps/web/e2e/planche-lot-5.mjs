@@ -10,6 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -92,7 +93,7 @@ const capture = (nom) => page.screenshot({ path: `${OUT}/planche-${nom}.png` });
   await page.keyboard.press("p"); await cliquer({ x: 1, y: 1, z: 0 }); await saisir("1");
   await selectionner(); await tripleCliquer({ x: 1, y: 1, z: 1 });
   const avant = await etat(); note("composant", "boîte 2 × 2 × 1 sélectionnée en entier (triple-clic)", avant.selection.length >= 18, `${avant.selection.length} entités`);
-  await page.keyboard.press("g"); await page.waitForSelector("[data-planche-composant]", { timeout: 3000 }).catch(() => null);
+  await page.keyboard.press("g"); await attendu(page.waitForSelector("[data-planche-composant]", { timeout: 3000 }), "boîte « Créer un composant » ouverte");
   note("composant", "G : la boîte « Créer un composant » s'ouvre, nom proposé « Composant 1 »", (await page.locator("[data-planche-composant-nom]").inputValue().catch(() => "")) === "Composant 1", await page.locator("[data-planche-composant-nom]").inputValue().catch(() => "absente"));
   await page.locator("[data-planche-composant-nom]").fill("Fenêtre");
   await page.locator("[data-planche-composant-options]").click();
