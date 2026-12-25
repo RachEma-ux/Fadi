@@ -1009,7 +1009,7 @@ export function VariantWorkspace({ projectId, studyId, variantId, revisionId, co
       surIllustration={(c) => { setCaptureIllustration(c); setDialogue("illustration"); }} /></div>}
     </div>
     {/* Saisie des mesures et avis : sous les vues (jamais par-dessus le dessin, où ils intercepteraient les clics). */}
-    <div className="studio-canevas-avis">
+    <div className="studio-canevas-avis" data-studio-avis-hors-trace={autonome && !pointsActifs ? "" : undefined}>
       {plan2d && trace && pointsActifs && <ChampMesures base={suite[suite.length - 1] ?? trace.point} survol={survol?.point ?? null} direction={gestes.directionCourante()} verrou={gestes.verrouAngle}
         pasPolaire={gestes.bascules.pasPolaire} surPasPolaire={gestes.poserPasPolaire} desactive={!writable}
         surSaisie={(texte) => { const r = gestes.saisir(texte); if (r.type === "erreur") return r.message; if (r.type === "point") poser({ point: r.point, accroche: null }); return null; }} />}

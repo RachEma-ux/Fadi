@@ -5,6 +5,7 @@
  * Pur : ni React ni DOM.
  */
 import { STUDIO_TOOLS, type StudioToolGroup } from "@parcours/atelier-model";
+import { LANGUE, type Langue } from "../../../lib/i18n";
 
 export type StudioToolEntry = (typeof STUDIO_TOOLS)[number];
 export type StudioToolId = StudioToolEntry["toolId"];
@@ -275,9 +276,14 @@ export function actifDansUnChamp(c: string | null): boolean {
   return cible?.type === "commande" && COMMANDES_EDITEUR.some((x) => x.id === cible.id && x.dansUnChamp === true);
 }
 
-/** Libellé affiché d'un raccourci (Maj, Suppr, Espace, Échap), traduit ensuite par le dictionnaire anglais. */
-export function libelleRaccourci(r: string): string {
-  return r.split("+").map((p) => ({ Shift: "Maj", Delete: "Suppr", Insert: "Inser", Space: "Espace", Escape: "Échap", Enter: "Entrée" })[p] ?? p).join("+");
+const TOUCHES: Readonly<Record<Langue, Readonly<Record<string, string>>>> = {
+  fr: { Shift: "Maj", Delete: "Suppr", Insert: "Inser", Space: "Espace", Escape: "Échap", Enter: "Entrée" },
+  en: { Delete: "Del", Insert: "Ins", Escape: "Esc" },
+};
+
+/** Libellé affiché d'un raccourci, dans la langue de l'écran : au dictionnaire, « Entrée » seule est une entrée de réseau (« Inlet »). */
+export function libelleRaccourci(r: string, langue: Langue = LANGUE): string {
+  return r.split("+").map((p) => TOUCHES[langue][p] ?? p).join("+");
 }
 
 /** Valeur `aria-keyshortcuts` (WAI-ARIA : Control, Shift, Delete, Space, Escape). */

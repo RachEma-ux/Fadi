@@ -248,6 +248,9 @@ describe("Planche 2D de Studio — règle d'or", () => {
     expect(cibleRaccourci("Ctrl+Shift+9")).toBeNull();
     expect(libelleRaccourci("Ctrl+Shift+F")).toBe("Ctrl+Maj+F");
     expect(libelleRaccourci("Delete")).toBe("Suppr");
+    expect(libelleRaccourci("Shift+Enter")).toBe("Maj+Entrée");
+    expect(libelleRaccourci("Enter", "en")).toBe("Enter");
+    expect(libelleRaccourci("Ctrl+Shift+Delete", "en")).toBe("Ctrl+Shift+Del");
   });
 });
 

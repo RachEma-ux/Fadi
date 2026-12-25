@@ -42,6 +42,8 @@ async function jouer(largeur, langue) {
   assert.deepEqual(await rail.locator("button").evaluateAll((l) => l.map((b) => b.dataset.studioRailPanneau)), ["proprietes", "elements"], `${la} : un bouton par panneau`);
   await page.waitForFunction((t) => document.querySelector("[data-studio-rail-panneau=proprietes]").innerText.includes(t), T.proprietes);
   assert.equal(await page.locator('[data-studio-actions-espace] [data-studio-commande="palette"]').count(), 0, `${la} : un seul bouton de recherche`);
+  const vide = await page.locator("[data-studio-canevas]").evaluate((e) => e.getBoundingClientRect().bottom - e.querySelector(".studio-sheet svg").getBoundingClientRect().bottom);
+  assert.ok(vide <= 2, `${la} : la feuille va jusqu'en bas (${vide} px vides)`);
   if (tel) {
     await photo("1-ferme");
     const [barre, bas] = await page.evaluate(() => [document.querySelector("[data-studio-palette-outils]").getBoundingClientRect().bottom, innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fd-barre-bas-reelle")) || 0)]);
@@ -81,10 +83,15 @@ async function jouer(largeur, langue) {
     await photo("1-ferme");
 
     // Un objet dessiné puis choisi : l'icône est marquée, aucun panneau ne s'ouvre.
-    const vue = await page.locator("[data-studio-canevas] svg").first().boundingBox();
-    await page.mouse.click(vue.x + vue.width / 2, vue.y + vue.height / 2);
+    const feuille = () => page.locator("[data-studio-canevas] svg").first().boundingBox();
+    const libre = await feuille();
+    await page.mouse.click(libre.x + libre.width / 2, libre.y + libre.height / 2);
     await page.keyboard.press("l");
+    await page.locator(".studio-canevas-avis:not([data-studio-avis-hors-trace])").waitFor({ state: "attached" });
+    const vue = await feuille();
     await page.mouse.click(vue.x + vue.width * 0.4, vue.y + vue.height * 0.4);
+    await page.locator(".studio-canevas-avis .studio-mesures").waitFor();
+    assert.deepEqual(await feuille(), vue, `${la} : la feuille ne bouge pas entre deux clics`);
     await page.mouse.click(vue.x + vue.width * 0.6, vue.y + vue.height * 0.6);
     await page.keyboard.press("Control+a");
     await page.waitForFunction(() => document.querySelector("[data-studio-rail-panneau=proprietes]").hasAttribute("data-studio-rail-selection"));
@@ -102,6 +109,8 @@ async function jouer(largeur, langue) {
   assert.ok(titre.y + titre.height <= saisie.y && saisie.width > 0.7 * (await dialogue.boundingBox()).width, `${la} : titre au-dessus d'un champ large`);
   await champ.fill(T.ligne);
   await photo("3-recherche");
+  const touches = (await dialogue.locator("kbd").allInnerTexts()).map((t) => t.trim());
+  assert.ok(touches.includes(la.endsWith("en") ? "Enter" : "Entrée"), `${la} : touche Entrée dans la langue de l'écran (${touches.join(", ")})`);
   assert.equal(/[↵▾]/u.test(await page.locator("[data-studio]").innerText()), false, `${la} : des icônes, pas de caractères`);
   await champ.press("Enter");
   await dialogue.waitFor({ state: "detached" });

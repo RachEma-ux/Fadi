@@ -161,7 +161,7 @@
 .studio-panneau-tete-rail h3{margin:0;font-size:14px;font-weight:600}
 :is(.studio-shell,.studio-workspace) .studio-panneau-tete-rail button{display:grid;place-items:center;width:40px;min-height:40px;padding:0;border-color:transparent;background:transparent}
 .studio-rail{display:flex;flex-direction:column;gap:4px;width:52px;box-sizing:border-box;padding:5px;background:#fff;border:1px solid #d5e1e4;border-radius:10px;flex:none}
-:is(.studio-shell,.studio-workspace) .studio-rail button{position:relative;display:grid;place-items:center;width:40px;height:40px;min-height:40px;padding:0;flex:none}
+:is(.studio-shell,.studio-workspace) .studio-rail button{position:relative;display:grid;place-items:center;width:40px;height:40px;min-height:40px;padding:0;flex:none;-webkit-tap-highlight-color:transparent}
 :is(.studio-shell,.studio-workspace) .studio-rail button[aria-pressed=true]{background:#173f45;border-color:#173f45;color:#fff}
 .studio-rail button[data-studio-rail-indisponible]>svg{opacity:.5}
 .studio-rail button[data-studio-rail-selection]::after{content:"";position:absolute;top:4px;right:4px;width:9px;height:9px;border-radius:50%;background:#c3722f;box-shadow:0 0 0 2px #fff}
@@ -170,6 +170,10 @@
 .studio-rail-bulle kbd{border:1px solid #ffffff80;border-radius:4px;padding:0 4px;font-size:11px}
 .studio-rail button:focus-visible .studio-rail-bulle{opacity:1}
 @media(hover:hover){.studio-rail button:hover .studio-rail-bulle{opacity:1}}
+/* Console, hors tracé : la feuille va jusqu'à la barre d'état ; un message se lit par-dessus et laisse passer les clics. Pendant un tracé, la place des mesures reste réservée : la feuille ne bouge pas entre deux clics. */
+.studio-canevas:has(>[data-studio-avis-hors-trace]){position:relative}
+.studio-canevas-avis[data-studio-avis-hors-trace]:not(:has(>:not(.studio-info))){position:absolute;inset:auto 0 0;z-index:2;min-height:0;padding:4px;pointer-events:none}
+.studio-canevas-avis[data-studio-avis-hors-trace]:empty{display:none}
 .studio-palette[data-studio-avec-recherche]{flex-direction:column;width:52px;box-sizing:border-box;background:#fff;border:1px solid #d5e1e4;border-radius:10px}
 :is(.studio-shell,.studio-workspace) .studio-recherche-outil{display:grid;place-items:center;width:40px;height:40px;min-height:40px;padding:0;margin:5px 5px 0;flex:none}
 .studio-palette[data-studio-avec-recherche] .studio-tools{border:0;background:transparent;width:50px;flex:1;height:auto}
