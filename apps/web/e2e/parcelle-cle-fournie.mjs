@@ -206,8 +206,19 @@ try {
   assert.deepEqual(ecritures, [], "Exemple ouvert puis modifié : aucune écriture.");
   assert.deepEqual(await enregistre(projet.json.id), RIEN);
   await localisation;
+  // X-268 : l'exemple modifié n'est pas dans le projet ; le fermer le dit d'abord, et « Annuler » le garde.
+  const avertissements = [];
+  let accepter = false;
+  const surDialogue = async d => { avertissements.push(d.message()); await (accepter ? d.accept() : d.dismiss()); };
+  page.on("dialog", surDialogue);
+  await outil.locator("#exemple-fermer").click();
+  assert.deepEqual(avertissements.splice(0), ["L’exemple modifié n’est pas enregistré dans le projet. Continuer et perdre vos modifications ?"]);
+  assert.ok(await outil.locator("#exemple-bandeau").isVisible(), "« Annuler » garde l'exemple modifié.");
+  assert.equal(await outil.locator('#points-body [data-field="x"]').first().inputValue(), "300000.10");
+  accepter = true;
   await outil.locator("#exemple-fermer").click();
   await vide("Exemple fermé");
+  assert.equal(avertissements.splice(0).length, 1);
   // La localisation demandée pour l'exemple arrive après sa fermeture : elle n'entre pas dans le projet.
   retenirGeocodage = false;
   await Promise.all(geocodages.splice(0).map(livrer => livrer()));
@@ -219,6 +230,8 @@ try {
   await resumeDe("site-info-panel").filter({ hasText: /^Commune de recette$/ }).waitFor({ state: "attached" });
   await outil.locator("#exemple-fermer").click();
   await vide("Exemple localisé puis fermé");
+  assert.deepEqual(avertissements, [], "Un exemple seulement localisé n'est pas modifié : aucun avertissement.");
+  page.off("dialog", surDialogue);
 
   // Une parcelle déjà enregistrée ne change pas à l'ouverture, qu'elle vienne de l'exemple ou d'un fichier.
   const bornes = [["B.266", 300000, 400000], ["B.267", 300007.29, 400031.5], ["B.268", 300049.02, 400002.37], ["B.265", 300031.86, 399977.79]].map(([id, x, y]) => ({ id, x, y }));
