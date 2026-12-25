@@ -38,9 +38,11 @@ interface Props {
 const MINI = 112;
 /** Zone du plan ouvert (unités du dessin SVG, proches du pixel au téléphone). */
 const OUVERT = { largeur: 360, hauteur: 440 };
+const MARGE_OUVERT = 6;
 /** Largeur moyenne d'un caractère et hauteur de ligne des noms, dans ces unités. */
 const CARACTERE = 6.2, LIGNE = 14, LIGNE_MAX = 14;
 
+const nomPiece = (l: Pick<LocalPlan, "nom">) => l.nom.trim() || t("planche.visite.plan.sans-nom");
 const picto = (nom: string) => <Pictogramme picto={{ nom, source: "tabler", teinte: "camera" }} />;
 
 function lignesDuNom(nom: string): string[] {
@@ -64,7 +66,7 @@ interface NomPlace {
 /** Noms qui tiennent dans leur pièce, sans se chevaucher ni cacher le visiteur ; les autres se lisent en choisissant la pièce. */
 function placerNoms(locaux: readonly LocalPlan[], versEcran: (p: PointMiniPlan) => PointMiniPlan, reserve: PointMiniPlan | null): NomPlace[] {
   const candidats = locaux.flatMap((l) => {
-    const lignes = lignesDuNom(l.nom);
+    const lignes = lignesDuNom(nomPiece(l));
     const c = versEcran(l.centre), bord = l.contours.flat().map(versEcran);
     const largeur = Math.max(...lignes.map((x) => x.length)) * CARACTERE, hauteur = lignes.length * LIGNE;
     const tient = Math.min(...bord.map((p) => p.x)) <= c.x - largeur / 2 && Math.max(...bord.map((p) => p.x)) >= c.x + largeur / 2
@@ -77,6 +79,12 @@ function placerNoms(locaux: readonly LocalPlan[], versEcran: (p: PointMiniPlan) 
   ]).slice(reserve ? 1 : 0);
   return candidats.filter((_, i) => formes[i] !== "aucune");
 }
+
+/** Rayon du visiteur sur le dessin, avec son halo. */
+const RAYON_VISITEUR = 16;
+const borner = (v: number, max: number) => Math.min(max - RAYON_VISITEUR, Math.max(RAYON_VISITEUR, v));
+const ramenerAuCadre = (p: PointMiniPlan, largeur: number, hauteur: number): PointMiniPlan & { readonly hors: boolean } =>
+  ({ x: borner(p.x, largeur), y: borner(p.y, hauteur), hors: p.x < 0 || p.y < 0 || p.x > largeur || p.y > hauteur });
 
 function DessinPlan({ plan, angle, largeur, hauteur, marge, visiteur, local, choix, onChoisir }: {
   readonly plan: PlanVisite;
@@ -97,15 +105,16 @@ function DessinPlan({ plan, angle, largeur, hauteur, marge, visiteur, local, cho
     const q = versEcran(p);
     return `${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
   }).join("L")}Z`).join("");
-  const moi = visiteur.niveau === plan.niveau ? versEcran(visiteur) : null;
+  // Hors du dessin (dégagement sans contour, extérieur) : la flèche reste au bord, du côté où l'on est.
+  const moi = visiteur.niveau === plan.niveau ? ramenerAuCadre(versEcran(visiteur), largeur, hauteur) : null;
   const angleMoi = cap(visiteur.direction);
   const pieces = plan.locaux.map((l) => {
     const attributs = { d: chemin(l.contours), "data-visite-plan-piece": l.id, "data-ici": l.id === local ? "" : undefined, "data-choisie": l.id === choix ? "" : undefined };
     if (!onChoisir) return <path key={l.id} {...attributs} />;
     return (
       <path key={l.id} {...attributs} role="button" tabIndex={0} aria-pressed={l.id === choix}
-        aria-label={l.id === local ? t("planche.visite.plan.ici", { nom: l.nom }) : l.nom}
-        onClick={() => onChoisir(l.id)} onFocus={() => onChoisir(l.id)}
+        aria-label={l.id === local ? t("planche.visite.plan.ici", { nom: nomPiece(l) }) : nomPiece(l)}
+        onClick={() => onChoisir(l.id)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
@@ -128,7 +137,7 @@ function DessinPlan({ plan, angle, largeur, hauteur, marge, visiteur, local, cho
         </text>
       ))}
       {moi && (
-        <g className="visite-plan-visiteur" transform={`translate(${moi.x} ${moi.y}) scale(${onChoisir ? 1.2 : 0.8})`} data-visite-plan-visiteur="">
+        <g className="visite-plan-visiteur" transform={`translate(${moi.x} ${moi.y}) scale(${onChoisir ? 1.2 : 0.8})`} data-visite-plan-visiteur={moi.hors ? "bord" : ""}>
           <circle r={13} />
           {angleMoi !== null && <path d="M0-9 7 7 0 3-7 7Z" transform={`rotate(${angleMoi})`} />}
         </g>
@@ -150,6 +159,11 @@ export function MiniPlanVisite({ donnees, visiteur, local, acces, onAller }: Pro
   const niveau = etat === "ouvert" ? niveauChoisi ?? visiteur.niveau : visiteur.niveau;
   const plan = useMemo(() => planDuNiveau(donnees, niveau), [donnees, niveau]);
 
+  const horsCadre = useMemo(() => {
+    const cadrage = plan && plan.niveau === visiteur.niveau ? cadrerPlan(plan, OUVERT.largeur, OUVERT.hauteur, MARGE_OUVERT, angle) : null;
+    return cadrage ? ramenerAuCadre(cadrage.versEcran(visiteur), OUVERT.largeur, OUVERT.hauteur).hors : false;
+  }, [plan, visiteur, angle]);
+
   const changer = (suivant: typeof etat) => {
     setEtat(suivant);
     setNiveauChoisi(null);
@@ -168,7 +182,7 @@ export function MiniPlanVisite({ donnees, visiteur, local, acces, onAller }: Pro
     if (!cible) return;
     const touche = (e: Event) => {
       const k = e as unknown as globalThis.KeyboardEvent;
-      if (k.key.toLowerCase() !== "p" || k.ctrlKey || k.altKey || k.metaKey || (k.target as Element | null)?.closest?.("input, select, textarea")) return;
+      if (k.repeat || k.key.toLowerCase() !== "p" || k.ctrlKey || k.altKey || k.metaKey || (k.target as Element | null)?.closest?.("input, select, textarea")) return;
       k.preventDefault();
       changer(etat === "ouvert" ? "reduit" : "ouvert");
     };
@@ -226,10 +240,11 @@ export function MiniPlanVisite({ donnees, visiteur, local, acces, onAller }: Pro
           }}><span translate="no">{n.nom}</span></button>
         ))}
       </div>
-      {plan && <DessinPlan plan={plan} angle={angle} {...OUVERT} marge={6} visiteur={visiteur} local={local} choix={choix} onChoisir={setChoix} />}
+      {plan && <DessinPlan plan={plan} angle={angle} {...OUVERT} marge={MARGE_OUVERT} visiteur={visiteur} local={local} choix={choix} onChoisir={setChoix} />}
       <footer>
         <p role="status">
-          {piece ? <b translate="no">{piece.nom}</b> : t("planche.visite.plan.choisir")}
+          {piece ? <b translate="no">{nomPiece(piece)}</b> : t(plan ? "planche.visite.plan.choisir" : "planche.visite.plan.etage-vide")}
+          {!piece && horsCadre && <span data-visite-plan-hors="">{t("planche.visite.plan.hors-cadre")}</span>}
           {piece && piece.id === local && <span>{t("planche.visite.plan.vous-etes-ici")}</span>}
           {raisons.map((r) => <span key={r} data-visite-plan-raison="">{r}</span>)}
         </p>

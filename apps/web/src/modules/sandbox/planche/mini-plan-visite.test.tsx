@@ -21,6 +21,15 @@ describe("Mini-plan de la visite", () => {
     expect(r).toContain('aria-label="Replier le plan"');
   });
 
+  it("hors du dessin, la flèche reste au bord du cadre", () => {
+    const fleche = (x: number) => /translate\(([\d.-]+) ([\d.-]+)\)[^>]*data-visite-plan-visiteur="(\w*)"/.exec(
+      renderToStaticMarkup(<MiniPlanVisite donnees={donnees} visiteur={{ ...visiteur, x }} local={null} acces={() => ({ aPied: true, direct: true })} onAller={() => {}} />))!;
+    expect(fleche(1)[3]).toBe("");
+    const loin = fleche(60);
+    expect(loin[3]).toBe("bord");
+    for (const v of [loin[1], loin[2]]) expect(Number(v)).toBeGreaterThanOrEqual(16), expect(Number(v)).toBeLessThanOrEqual(112 - 16);
+  });
+
   it("n'affiche rien sans pièce à visiter", () => {
     expect(renderToStaticMarkup(<MiniPlanVisite donnees={{ ...donnees, locaux: [] }} visiteur={visiteur} local={null} acces={() => ({ aPied: true, direct: true })} onAller={() => {}} />)).toBe("");
   });
