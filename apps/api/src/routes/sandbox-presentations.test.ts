@@ -164,6 +164,21 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     expect((await b.client.get(`/presentation/api/${ouverte}`)).status).toBe(404);
   });
 
+  it("une publication antérieure au choix n'ouvre que pour son auteur, qui la rouvre en un geste, au même lien", async () => {
+    const a = await compte("pres-q@example.com");
+    const b = await compte("pres-r@example.com");
+    const org = (await a.client.post("/organizations").send({ name: "Atelier Q" })).body.organization.id as string;
+    await adherer(org, b.id);
+    const jeton = (await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null, audience: "organisations" })).body.presentation.jeton as string;
+    // État laissé par la migration : les défauts de la table, sans choix écrit.
+    await pool.query("UPDATE sandbox_presentations SET audience = DEFAULT, audience_choisie_le = DEFAULT WHERE jeton = $1", [jeton]);
+    expect((await a.client.get("/sandbox/presentations")).body.presentations).toMatchObject([{ jeton, audience: "moi", audienceReprise: true, revoqueLe: null }]);
+    expect((await a.client.get(`/presentation/api/${jeton}`)).status).toBe(200);
+    expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
+    expect((await a.client.post(`/sandbox/presentations/${jeton}/audience`).send({ audience: "organisations" })).body.presentation).toMatchObject({ jeton, audience: "organisations", audienceReprise: false });
+    expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(200);
+  });
+
   it("dit qu'une présentation est montrée dans un projet, tant qu'elle l'est, quelle que soit son audience", async () => {
     const a = await compte("pres-p@example.com");
     const jeton = (await a.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null })).body.presentation.jeton as string;

@@ -239,7 +239,7 @@ export function PanneauPublication({
                 </span>
                 <small>{etat(p)}</small>
                 {active(p) && p.dansProjet && p.audience === "organisations" && <small data-planche-publication-projet>{t("planche.publication.audience.projet")}</small>}
-                {p.audienceReprise && (
+                {active(p) && p.audienceReprise && p.audience === "moi" && (
                   <small data-planche-publication-reprise>
                     <i>{t("planche.publication.audience.reprise")}</i>
                   </small>
