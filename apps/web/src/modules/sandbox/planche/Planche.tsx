@@ -1962,6 +1962,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Une autre Planche s'ouvre, son dessin n'est pas encore à l'écran : la phrase à montrer à qui veut copier ou publier celui-ci. */
   const avisOuverture = (): string | null =>
     idAffichee() === indexRef.current.courante ? null : t("planche.sb.en-ouverture", { nom: nomAffiche(plancheDe(indexRef.current)) });
+  /** Suites qui attendent que la Planche demandée soit à l'écran ; rendues aussi quand sa lecture échoue. */
+  const ouverturesAttendues = useRef<(() => void)[]>([]);
+  const finirOuverture = () => { for (const f of ouverturesAttendues.current.splice(0)) f(); };
+  const ouvertureFinie = (): Promise<void> => (avisOuverture() === null ? Promise.resolve() : new Promise((f) => ouverturesAttendues.current.push(f)));
   const vueGardee = useRef(false);
   const [sauvegarde] = useState(() =>
     creerSauvegardeBrouillon(setEtatSauvegarde, async (modele) => {
@@ -4457,6 +4461,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         poserContextes(historiqueContextes(contexteMemorise(idx.courante) ?? contexteDepuisDocument(histRef.current.present.modele.annotations?.repere)));
         setBrouillonCharge(true);
         setRelue({ id: idx.courante, lu: true });
+        finirOuverture();
         const { id, brouillonDe } = plancheDe(idx);
         const chargee: PlancheChargee = { id, brouillonDe: brouillonDe ?? null };
         vueGardee.current = gardeLaVue(plancheChargee.current, chargee, videAvant);
@@ -4467,6 +4472,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (annule) return;
         setEtatSauvegarde("erreur");
         setRelue({ id: indexRef.current.courante, lu: false });
+        finirOuverture();
         apresRemplacementRef.current?.();
         apresRemplacementRef.current = null;
       }
@@ -11140,11 +11146,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const infoCourante = plancheDe(indexPlanches);
   const [registre, setRegistre] = useState<RegistreVersions>(() => registreVide());
   const registreRef = useRef(registre);
+  /** Planche dont `registreRef` tient le registre : à l'ouverture d'une autre, il reste le précédent le temps de la lecture. */
+  const registreDeRef = useRef<string | null>(null);
   if (!versionsCompteRef.current)
     versionsCompteRef.current = creerSuiviVersionsCompte({
       info: (id) => indexRef.current.planches.find((p) => p.id === id),
       registreChange: (id, r) => {
         if (id !== indexRef.current.courante) return;
+        registreDeRef.current = id;
         registreRef.current = r;
         setRegistre(r);
       },
@@ -11155,6 +11164,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     let annule = false;
     const lu = (r: RegistreVersions) => {
       if (annule) return;
+      registreDeRef.current = plancheCourante;
       registreRef.current = r;
       setRegistre(r);
       setJalonChoisi(null);
@@ -11168,11 +11178,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       annule = true;
     };
   }, [plancheCourante]);
-  /** Registre de la Planche courante : à l'écran et dans ce navigateur. */
+  /** Registre tenu en mémoire : à l'écran et dans ce navigateur, sous la Planche à laquelle il appartient. */
   const poserRegistre = (r: RegistreVersions) => {
     registreRef.current = r;
     setRegistre(r);
-    const id = indexRef.current.courante;
+    const id = registreDeRef.current ?? indexRef.current.courante;
     enregistrerRegistre(id, r).then(
       () => versionsCompteRef.current?.signaler(id),
       (e: unknown) => setMessage(t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) })),
@@ -11371,6 +11381,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (readOnly) return setMessage(t("planche.lecture.message"));
     if (!nom.trim()) return setMessage(t("planche.version.jalon-nom-requis"));
     const planche = indexRef.current.courante;
+    // Le jalon fige le dessin à l'écran dans le registre de la Planche ouverte : les deux doivent être les siens.
+    const attente = avisOuverture() ?? (registreDeRef.current === planche ? null : t("planche.sb.en-ouverture", { nom: nomCourant }));
+    if (attente) return setMessage(attente);
     try {
       const r = poserJalon(registreRef.current, histRef.current.present.modele, { nom, date: new Date().toISOString(), id: idVersion("j") });
       enregistrerContenuJalon(planche, r.jalon.id, r.contenu).then(
@@ -14215,6 +14228,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     if (id !== "envoyer-publication") return;
+    const attente = avisOuverture();
+    if (attente) return setErreurPub(attente);
     setCalculPub(true);
     setErreurPub(null);
     void (async () => {
@@ -16661,8 +16676,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }));
   }, [reservationsSession, hist.present.modele, sessionUi?.moi, couleursSession]);
 
-  /** Entre dans une session : dessin enregistré relu, canal ouvert. `nouvellePlanche` : le dessin s'ouvre dans une Planche à part. */
-  const entrerSession = async (projet: ProjetDessin, sessionId: string, nouvellePlanche: boolean) => {
+  /** Entre dans une session : dessin enregistré relu, canal ouvert. `planche` : celle de l'hôte ; `null`, le dessin s'ouvre dans une Planche à part. */
+  const entrerSession = async (projet: ProjetDessin, sessionId: string, planche: string | null) => {
     const r = await apiSession.lire(projet.id, sessionId);
     if (r.genre !== "ok") return setSesErreur(motifRefus(r));
     const base = lireDessinDeDepart(r.valeur.modeleBase);
@@ -16698,7 +16713,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       },
       etat: () => {},
     });
-    if (nouvellePlanche) await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), null, suivi.dessin);
+    if (planche !== null && indexRef.current.courante !== planche) return false;
+    if (planche === null) await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), null, suivi.dessin);
+    // La session écrit dans le dessin à l'écran et l'envoie : elle ne commence qu'une fois sa Planche affichée.
+    const plancheDeSession = planche ?? indexRef.current.courante;
+    await ouvertureFinie();
+    if (indexRef.current.courante !== plancheDeSession || avisOuverture()) {
+      setSesErreur(indexRef.current.courante !== plancheDeSession ? t("planche.session.planche-changee") : avisOuverture());
+      return false;
+    }
     suiviSessionRef.current?.arreter();
     suiviSessionRef.current = suivi;
     const plancheLocale = indexRef.current.courante;
@@ -16714,7 +16737,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     canalSessionRef.current = canal;
     canal.rejoindre(sessionId);
     if (r.valeur.session.hoteId !== undefined) void chargerMembresSession(projet.id);
-    if (!nouvellePlanche) poserDessinSession(suivi.dessin, []);
+    if (planche !== null) poserDessinSession(suivi.dessin, []);
     return true;
   };
   const chargerMembresSession = async (projet: string) => {
@@ -16969,16 +16992,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const ouvrirSession = async () => {
     const projet = etatHorsSession.genre === "hors-session" ? etatHorsSession.projets.find((x) => x.id === sesProjet) : undefined;
     if (!projet || sesOccupe) return;
+    const attente = avisOuverture();
+    if (attente) return setSesErreur(attente);
     setSesOccupe(true);
     setSesErreur(null);
     try {
+      const planche = indexRef.current.courante;
       const nom = nomAffiche(plancheDe(indexRef.current));
-      const r = await apiSession.ouvrir(projet.id, { plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir") });
+      const r = await apiSession.ouvrir(projet.id, { plancheId: planche, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir") });
       if (r.genre !== "ok") return setSesErreur(motifRefus(r));
-      if (await entrerSession(projet, r.valeur.session.id, false)) {
+      if (indexRef.current.courante === planche && await entrerSession(projet, r.valeur.session.id, planche)) {
         const note = t("planche.session.ouverte", { nom: r.valeur.session.nom });
         setSesNote(note);
         setMessage(note);
+      } else if (indexRef.current.courante !== planche) {
+        // Une autre Planche a été ouverte pendant la demande : la session ne s'ouvre pas sur elle, et ne reste pas ouverte.
+        await apiSession.clore(projet.id, r.valeur.session.id);
+        setSesErreur((x) => x ?? t("planche.session.planche-changee"));
       }
     } finally {
       setSesOccupe(false);
@@ -16989,7 +17019,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setSesOccupe(true);
     setSesErreur(null);
     try {
-      if (await entrerSession(x.projet, x.session.id, true)) {
+      if (await entrerSession(x.projet, x.session.id, null)) {
         const note = t("planche.session.rejointe", { nom: x.session.nom, planche: t("planche.session.planche", { nom: x.session.nom }) });
         setSesNote(note);
         setMessage(note);
@@ -18866,6 +18896,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           lecture={readOnly || sessionUi !== null || dans !== undefined}
           exporter={() => {
             if (readOnlyRef.current || sessionUiRef.current || dansRef.current || panneauRef.current !== "blender") return null;
+            if (avisOuverture()) throw new ErreurBlender("portee");
             const scene = preparerExport(histRef.current.present.modele, {masques:false, balises:[]});
             const g = exporterGltf(scene.modele, "Planche Fadi");
             return g.triangles > 0 ? g.octets : null;
