@@ -10973,7 +10973,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const diagnosticC24 = useMemo(() => contourC24?.planche === indexPlanches.courante
     ? diagnostiquerContoursC24(hist.present.modele,contourC24.plan) : null,
     [hist.present.modele, indexPlanches.courante, contourC24]);
-  // Point le plus bas d'un local gardé dans la vue après la fermeture du panneau (téléphone) : retiré au geste suivant.
+  // Point le plus bas d'un local, ou gabarits de l'unité de vie, gardés dans la vue après la fermeture du panneau (téléphone) : retiré au geste suivant.
   const garderMarqueHauteurRef = useRef(false);
   const modeleMarqueRef = useRef(hist.present.modele);
   useEffect(() => {
@@ -10981,7 +10981,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     modeleMarqueRef.current = hist.present.modele;
     if (!garderMarqueHauteurRef.current || (panneau === null && !change)) return;
     garderMarqueHauteurRef.current = false;
-    if (panneau !== "locaux") vueRef.current?.poserMarqueHauteur(null);
+    if (panneau !== "locaux") {
+      vueRef.current?.poserMarqueHauteur(null);
+      vueRef.current?.poserGabarits([]);
+    }
   }, [panneau, hist.present.modele]);
   const planDiagnosticActif = panneau === "info-entite" && diagnosticC24?.planId === planChoisi();
   useEffect(() => {
@@ -21715,7 +21718,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <LogementC3 key={indexPlanches.courante} commande={logementC3} ouvrir={setLogementC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
                 const message = t(logementC3 === "unite-de-vie" ? "planche.locaux.unite-de-vie" : "planche.locaux.cheminement-accessible");
                 if (!readOnly) operer(message, () => ({ modele, message }));
-              }} />
+              }}
+                exporter={(csv, nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)}
+                montrer={(gabarits, cadrer) => {
+                  if (!gabarits.length && garderMarqueHauteurRef.current) return;
+                  vueRef.current?.poserGabarits(gabarits);
+                  if (!cadrer) return;
+                  if (window.innerWidth < 600) {
+                    garderMarqueHauteurRef.current = true;
+                    setPanneau(null);
+                  }
+                  const xs = cadrer.map((p) => p.x), ys = cadrer.map((p) => p.y), z = cadrer[0]!.z;
+                  vueRef.current?.cadrer({ min: { x: Math.min(...xs) - 0.5, y: Math.min(...ys) - 0.5, z }, max: { x: Math.max(...xs) + 0.5, y: Math.max(...ys) + 0.5, z } }, margesVue(racineRef.current));
+                  rafraichir();
+                }} />
             )}
             {panneau === "locaux" && programmeC3 && (
               <ProgrammeC3 key={indexPlanches.courante} commande={programmeC3} ouvrir={setProgrammeC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {

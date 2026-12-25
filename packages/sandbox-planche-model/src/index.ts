@@ -227,6 +227,7 @@ export * from "./planche-c3-consultation.js";
 export * from "./planche-c3-copie-servie.js";
 export * from "./planche-c3-urbanisme.js";
 export * from "./planche-c3-logement.js";
+export * from "./planche-c3-gabarits.js";
 export * from "./planche-c3-programme.js";
 export * from "./agents-mcp.js";
 export * from "./agents-emprises.js";

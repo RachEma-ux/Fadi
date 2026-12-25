@@ -223,6 +223,8 @@ function solidesDe(faces: readonly Face[]): readonly { readonly liees: readonly 
 
 interface Dessin {
   readonly faces: readonly FaceMonde[];
+  /** Faces verticales d'un solide ouvert, vues en plan : leur épaisseur ne se prouve pas. */
+  readonly minces: readonly { readonly noeud: Noeud; readonly a: Vec3; readonly b: Vec3; readonly zMin: number; readonly zMax: number }[];
   /** Objet imbriqué trop profond pour être lu. */
   readonly nonLu: Noeud | null;
 }
@@ -233,6 +235,7 @@ function facesDuProjet(m: Modele): Dessin {
   const connues = caches.get(m);
   if (connues) return connues;
   const r: FaceMonde[] = [];
+  const minces: Dessin["minces"][number][] = [];
   let nonLu = null as Noeud | null;
   const cachees = entitesCachees(m);
   const annotees = classesAnnotees(m);
@@ -260,7 +263,13 @@ function facesDuProjet(m: Modele): Dessin {
         const n = transformerNormale(M, f.normale);
         const l = Math.hypot(n.x, n.y, n.z);
         const normale = { x: n.x / l, y: n.y / l, z: n.z / l };
-        if (Math.abs(normale.z) <= EPS_VERTICAL) continue;
+        if (Math.abs(normale.z) <= EPS_VERTICAL) {
+          if (ouvert) {
+            const long = [...exterieur].sort((p, q) => (q.y - p.y) * normale.x - (q.x - p.x) * normale.y);
+            minces.push({ noeud, a: long[0]!, b: long.at(-1)!, zMin: min.z, zMax: max.z });
+          }
+          continue;
+        }
         const face: FaceMonde = { id: f.id, noeud, solide, exterieur, trous, normale, min, max };
         solide.faces.push(face);
         r.push(face);
@@ -322,7 +331,7 @@ function facesDuProjet(m: Modele): Dessin {
       }
     }
   }
-  const lu = { faces: r, nonLu };
+  const lu = { faces: r, minces, nonLu };
   caches.set(m, lu);
   return lu;
 }
@@ -746,6 +755,73 @@ function lecture(m: Modele, l: Local, niveau: Niveau | null, dalle: number | nul
 }
 /** La hauteur de ce local est-elle déjà calculée pour ce dessin ? */
 export const hauteurDejaLue = (m: Modele, l: Local): boolean => lectures.get(m)?.has(l) ?? false;
+
+/** Ce qui occupe le sol d'un local, en plan. */
+export interface EmpriseAuSol {
+  /** Polygone convexe direct, à l'altitude du sol. */
+  readonly points: readonly Vec3[];
+  readonly nom: string | null;
+  /** Occurrence de la racine qui le porte ; `null` : conduit ou faces nues. */
+  readonly objet: Id | null;
+  /** Sans classe, posé au sol : objet, estrade, coffre ? Le dessin ne le dit pas. */
+  readonly sansClasse: boolean;
+}
+export interface SolDuLocal {
+  readonly sol: number;
+  readonly exterieur: readonly Vec3[];
+  readonly trous: readonly (readonly Vec3[])[];
+  readonly emprises: readonly EmpriseAuSol[];
+}
+
+/**
+ * Emprises posées au sol d'un local. Un mur, un poteau ou une fenêtre compte pour ce qu'il pose au sol : sous un linteau, on
+ * passe. Tout autre objet posé compte pour sa projection entière. Portes, sols et objets suspendus ne comptent pas.
+ */
+export function empreinteAuSol(m: Modele, l: Local, niveau: Niveau | null): SolDuLocal | { readonly motif: "contour" | "reference" | "illisible" | "face-seule"; readonly nom: string | null } {
+  const f = m.racine.faces[l.face];
+  if (!f || Math.abs(f.normale.z) < 1 - 1e-6) return { motif: "contour", nom: null };
+  const pos = positionsFace(m.racine, f);
+  const pieces = triangles(pos.exterieur, pos.trous, f.normale);
+  if (!pieces) return { motif: "contour", nom: null };
+  const reference = Object.values(m.annotations?.references ?? {})[0];
+  if (reference) return { motif: "reference", nom: reference.nom };
+  const { faces, minces, nonLu } = facesDuProjet(m);
+  if (nonLu) return { motif: "illisible", nom: objetDe(nonLu).nom };
+  const sol = niveau?.solFini === undefined ? pos.exterieur[0]!.z : niveau.altitude + niveau.solFini;
+  const boite = boiteDe(pos.exterieur);
+  const bords = [pos.exterieur, ...pos.trous];
+  const enceinte = faces.find((x) => x.noeud.nue && x.id === l.face)?.noeud ?? null;
+  const entre = (points: readonly Vec3[]) => pieces.some((p) => {
+    const commun = dedans(points, p);
+    return commun.length >= 3 && Math.abs(aire(commun)) > 1e-12 && profondeur(commun, bords) > EPS_JEU;
+  });
+  const compte = (classe: string | null) => !classe || !(HORS_MATIERE.has(classe) || SOLS.has(classe) || classe === "ifcdoor");
+  for (const { noeud, a, b, zMin, zMax } of minces) {
+    if (zMin > sol + EPS_POSE || zMax <= sol + EPS_POSE || !compte(ancetres(noeud).find((n) => n.classe)?.classe ?? null)) continue;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (l < 1e-9) continue;
+    const [nx, ny] = [(-(b.y - a.y) / l) * EPS_JEU, ((b.x - a.x) / l) * EPS_JEU];
+    if (entre(direct([{ x: a.x + nx, y: a.y + ny, z: sol }, { x: b.x + nx, y: b.y + ny, z: sol }, { x: b.x - nx, y: b.y - ny, z: sol }, { x: a.x - nx, y: a.y - ny, z: sol }])))
+      return { motif: "face-seule", nom: objetDe(noeud).nom };
+  }
+  const emprises: EmpriseAuSol[] = [];
+  for (const x of faces) {
+    if (x.noeud === enceinte || !seTouchent(boite, { x0: x.min.x, x1: x.max.x, y0: x.min.y, y1: x.max.y })) continue;
+    const lignee = ancetres(x.noeud);
+    const porteur = lignee.find((n) => n.classe) ?? null;
+    const classe = porteur?.classe ?? null;
+    if (!compte(classe)) continue;
+    if (!(porteur ? [porteur] : lignee).some((n) => n.zMin <= sol + EPS_POSE && n.zMax > sol + EPS_POSE)) continue;
+    if (classe && DEBOUT.has(classe) ? x.max.z > sol + EPS_POSE || dessousDe(x).pleine : x.solide.zMax <= sol + EPS_POSE) continue;
+    const tris = trianglesDe(x);
+    if (!tris) return { motif: "illisible", nom: objetDe(x.noeud).nom };
+    for (const t of tris) {
+      if (!entre(t.points)) continue;
+      emprises.push({ points: t.points.map((p) => ({ x: p.x, y: p.y, z: sol })), ...objetDe(x.noeud), sansClasse: !classe });
+    }
+  }
+  return { sol, exterieur: pos.exterieur, trous: pos.trous, emprises };
+}
 
 /** Hauteur libre la plus basse du local, son lieu et ce qui la limite ; sinon le motif qui empêche de la donner. */
 export const hauteurLaPlusBasse = (m: Modele, l: Local, niveau: Niveau | null, dalle: number | null): HauteurLaPlusBasse => lecture(m, l, niveau, dalle).resultat;

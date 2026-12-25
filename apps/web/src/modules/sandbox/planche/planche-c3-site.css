@@ -50,3 +50,24 @@
 .planche-c3 .planche-section-resume { flex-wrap: nowrap; white-space: normal; }
 .planche-c3 .planche-section-resume > span { flex: 1; min-width: 0; }
 .planche-c3 textarea { box-sizing: border-box; display: block; width: 100%; margin-top: 4px; padding: 6px; resize: vertical; font: inherit; }
+.c3-gabarits { margin-top: 12px; }
+.c3-gabarits label { display: block; margin-top: 12px; }
+.c3-gabarits tbody th { font-weight: normal; }
+.c3-gabarits table:not(.c3-hauteurs) { border-spacing: 0; }
+.c3-gabarits thead th:last-child:nth-child(2) { width: 44%; }
+.c3-gabarits-actions { display: grid; gap: 8px; margin-top: 12px; }
+.planche-c3 .c3-gabarits-actions button { margin: 0; }
+.c3-gabarits [role=alert] { display: block; margin-top: 4px; }
+.planche-c3 .c3-gabarits input { min-height: 44px; }
+.c3-gabarits td p { margin: 0 0 6px; }
+.c3-gabarits [data-c3-gabarit-etat] { font-weight: bold; }
+.c3-gabarits [data-c3-gabarit-etat=tient] { color: #2f6f4f; }
+.c3-gabarits [data-c3-gabarit-etat=ne-tient-pas] { color: #a1260d; }
+.c3-gabarits [data-c3-gabarit-etat=non-evalue] { color: #8a4b00; }
+.planche-c3 .c3-gabarits table.c3-hauteurs th:first-child:has(+ th + th:last-child) { width: 27%; }
+.c3-gabarits table.c3-hauteurs th:nth-child(2) { width: 25%; }
+@media (max-width: 600px) {
+  .c3-gabarits [data-c3-gabarits-locaux] tr { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 6px; }
+  .c3-gabarits [data-c3-gabarits-locaux] tr > :last-child { grid-column: 1 / -1; }
+  .planche-c3 .c3-gabarits table.c3-hauteurs th:first-child:has(+ th + th:last-child), .c3-gabarits table.c3-hauteurs th:nth-child(2) { width: auto; }
+}
