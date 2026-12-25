@@ -134,13 +134,15 @@ describe("copie d'une Planche sans position", () => {
   it("un texte court se compare au lieu connu, quel que soit l'écart ; sans lieu connu, deux nombres sans unité se refusent", () => {
     const m = modeleVide(), lieu = [[-12.34, 45.67]] as const;
     const longs = `45.67 ${"mot ".repeat(40)}-12.34`;
-    for (const t of ["Site 45.67, 12.34", "Site 45,67 et 12,34", "45.670 / 12.340", "45.67 nord 12.34 ouest", "45.67 ; 12.34", longs]) {
+    for (const t of ["Site 45.67, 12.34", "Site 45,67 et 12,34", "45.670 / 12.340", "45.67 nord 12.34 ouest", "45.67 ; 12.34", "45.67,12.34", "45,67,12,34", "45.67.12.34", "45.670,12.340,5", longs]) {
       expect(texteDuSite(m, lieu)(t), t).toBe(true);
       expect(texteDuSite(m, null)(t), t).toBe(true);
     }
-    for (const t of ["Séjour 24,50 m²", "Porte 0,90 x 2,10", "Lot 118", "Niveau +3,20"]) expect(texteDuSite(m, null)(t), t).toBe(false);
+    for (const t of ["Séjour 24,50 m²", "Porte 0,90 x 2,10", "Lot 118", "Niveau +3,20", "Le 12.03.2026", "Total 1.234.567,89 DH"]) expect(texteDuSite(m, null)(t), t).toBe(false);
     expect(texteDuSite(m, lieu)("Tablettes 24,50 et 31,20")).toBe(false);
+    expect(texteDuSite(m, lieu)("Repère 3,45.67,12.34")).toBe(true);
     expect(texteDuSite(m, lieu)("Hauteur 45.67")).toBe(false);
+    expect(texteDuSite(m, lieu)("Total 1.234.567,89 DH, le 12.03.2026")).toBe(false);
     expect(texteDuSite(m, [[20.5, 20.5]])("Hauteur 20.5")).toBe(false);
   });
 
