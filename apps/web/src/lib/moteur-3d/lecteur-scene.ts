@@ -32,10 +32,16 @@ export interface OptionsLecteur {
   maintenant?: () => number;
 }
 
+interface RenduEmprunte<R> {
+  readonly scene: THREE.Scene;
+  readonly perspective: THREE.PerspectiveCamera;
+  readonly moteur: R;
+}
+
 const RENDUS_GARDES = 600;
 
 export class LecteurScene3D<R extends RenduLecteur = RenduLecteur> {
-  readonly scene = new THREE.Scene();
+  readonly scene: THREE.Scene;
   readonly perspective: THREE.PerspectiveCamera;
   readonly parallele = new THREE.OrthographicCamera(-10, 10, 10, -10, -5000, 5000);
   /** Caméra courante (perspective ou parallèle). */
@@ -53,8 +59,11 @@ export class LecteurScene3D<R extends RenduLecteur = RenduLecteur> {
   private readonly annulerPlan: (n: number) => void;
   private readonly maintenant: () => number;
 
-  constructor(readonly canvas: HTMLCanvasElement, options: OptionsLecteur) {
-    this.perspective = new THREE.PerspectiveCamera(options.champDeVisionDeg, 1, options.proche ?? 0.1, options.lointain ?? 5000);
+  /** Lors d'un aperçu intégré, l'hôte garde la propriété de la scène, de la caméra et du moteur. */
+  constructor(readonly canvas: HTMLCanvasElement, options: OptionsLecteur, private readonly emprunt?: RenduEmprunte<R>) {
+    this.scene = emprunt?.scene ?? new THREE.Scene();
+    this.perspective = emprunt?.perspective ?? new THREE.PerspectiveCamera(options.champDeVisionDeg, 1, options.proche ?? 0.1, options.lointain ?? 5000);
+    this.moteur = emprunt?.moteur ?? null;
     this.camera = this.perspective;
     this.mesures = options.mesures ?? { rendus: [], appels: 0, triangles: 0, moteur: "webgl2" };
     this.planifier = options.planifier ?? ((f) => requestAnimationFrame(f));
@@ -115,12 +124,12 @@ export class LecteurScene3D<R extends RenduLecteur = RenduLecteur> {
     return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
   }
 
-  /** Annule l'image en attente et libère le moteur (les objets de la scène restent à l'hôte). */
+  /** Annule l'image en attente et libère le moteur détenu par le lecteur. */
   liberer(): void {
     if (this.demande) this.annulerPlan(this.demande);
     this.demande = 0;
     const moteur = this.moteur;
     this.moteur = null;
-    moteur?.dispose();
+    if (moteur !== this.emprunt?.moteur) moteur?.dispose();
   }
 }

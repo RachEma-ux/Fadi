@@ -1,9 +1,12 @@
+import { crc32, deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, eclater, grouper, modeleVide, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, eclater, grouper, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
+import { CIEL_UNIFORME, CLE_CIEL_UNIFORME, type DestinationLumiere, type EclairageCalcul, eclairageDePresentation, lumiereDeLaScene, pixelsDeLumiere, poserLumiere, surfacesDeLumiere, vuesDeLumiere } from "./lumiere-gltf.js";
+import { type CarteLumiere, calculerLumiere } from "./lumiere-scene.js";
 import { presentationSansPosition, type PresentationLue } from "./presentation-sans-position.js";
 import type { SonPlan } from "./presentation.js";
 import { ambiancePubliee } from "./publication-presentation.js";
-import { decomposerGlb, glbDeScene, preparerScenePresentation } from "./scene-presentation.js";
+import { type GltfDecompose, type ImagesMatiere, type ScenePresentation, decomposerGlb, glbDeScene, preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
 
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const;
@@ -121,5 +124,96 @@ describe("présentation publiée, sans position", () => {
 
   it("un nom d'objet technique ne sort pas et ne fait donc pas refuser", () => {
     expect(presentationSansPosition(publiee(modele("Borne 33.76543, -7.12345"))).ok).toBe(true);
+  });
+
+  it("image d'une matière : ses pixels restent, ses métadonnées et l'image d'un objet retiré partent", () => {
+    const segment = (m: number, ...o: number[]) => [0xff, m, 0, o.length + 2, ...o];
+    const secret = [..."GPS 46.5"].map((c) => c.charCodeAt(0));
+    const jpeg = (n: number) => Uint8Array.of(0xff, 0xd8, ...segment(0xe1, ...secret), ...segment(0xdb, n), ...segment(0xda, n), 5, 6, 0xff, 0xd9, ...secret);
+    const image = (n: number): ImagesMatiere => ({ complete: { octets: jpeg(n), type: "image/jpeg" }, allegee: { octets: jpeg(n), type: "image/jpeg" } });
+    const texture = { empreinte: "a".repeat(64), largeur: 1, hauteur: 1, licence: "Essai", largeurPx: 8, hauteurPx: 8, type: "image/jpeg" as const };
+    let m = modele();
+    m = modifierAnnotations(m, (a) => {
+      a.materiaux["brique"] = { id: "brique", nom: "Brique", couleur: "#803020", texture };
+      a.materiaux["ortho"] = { id: "ortho", nom: "Ortho", couleur: "#203080", texture: { ...texture, empreinte: "b".repeat(64) } };
+    }).modele;
+    const occ = m.racine.occurrences;
+    m = { ...m, racine: { ...m.racine, occurrences: { m: { ...occ["m"]!, materiau: "brique" }, t: { ...occ["t"]!, materiau: "ortho" } } } };
+    const s = preparerScenePresentation(m, { nom: "Villa", images: new Map([["brique", image(77)], ["ortho", image(99)]]) });
+    const p = publiee(m, { scenes: { complete: glbDeScene(s.complete), allegee: glbDeScene(s.allegee) } });
+    expect(decomposerGlb(p.scenes.complete).json["images"]).toHaveLength(2);
+    const r = presentationSansPosition(p);
+    if (!r.ok) throw new Error(r.motif);
+    const { json: j, bin } = decomposerGlb(r.scenes.complete);
+    expect(j["images"]).toHaveLength(1);
+    const v = j["bufferViews"][j["images"][0].bufferView];
+    expect([...bin.subarray(v.byteOffset, v.byteOffset + v.byteLength)]).toEqual([0xff, 0xd8, ...segment(0xdb, 77), ...segment(0xda, 77), 5, 6, 0xff, 0xd9]);
+    expect(new TextDecoder("latin1").decode(bin)).not.toContain("GPS");
+    expect(j["materials"].map((x: { pbrMetallicRoughness: { baseColorTexture?: { index: number } } }) => x.pbrMetallicRoughness.baseColorTexture?.index)).toEqual([0, undefined]);
+    // Une image que Fadi n'écrit pas dans une scène : refus, jamais recopiée telle quelle.
+    const refus = (f: (i: { mimeType: string; bufferView: number }) => void) => presentationSansPosition(modifier(p, (x) => (x as unknown as { images: { mimeType: string; bufferView: number }[] }).images.forEach(f)));
+    expect(refus((i) => { i.mimeType = "image/webp"; })).toEqual({ ok: false, motif: "illisible" });
+    expect(refus((i) => { i.bufferView = 900; })).toEqual({ ok: false, motif: "illisible" });
+  });
+
+  describe("lumière des pièces", () => {
+    const png = (c: CarteLumiere) => {
+      const px = pixelsDeLumiere(c), lignes = Buffer.concat(Array.from({ length: c.hauteur }, (_, y) => Buffer.concat([Buffer.of(0), Buffer.from(px.buffer, 4 * c.largeur * y, 4 * c.largeur)])));
+      const nombre = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0); return b; };
+      const bloc = (nom: string, d: Buffer) => { const x = Buffer.concat([Buffer.from(nom, "latin1"), d]); return Buffer.concat([nombre(d.length), x, nombre(crc32(x))]); };
+      return { type: "image/png" as const, octets: new Uint8Array(Buffer.concat([Buffer.of(137, 80, 78, 71, 13, 10, 26, 10), bloc("IHDR", Buffer.concat([nombre(c.largeur), nombre(c.hauteur), Buffer.of(8, 6, 0, 0, 0)])), bloc("IDAT", deflateSync(lignes)), bloc("IEND", Buffer.alloc(0))])) };
+    };
+    const eclairer = (g: GltfDecompose, s: ScenePresentation, e: EclairageCalcul, d: DestinationLumiere) => {
+      const carte = calculerLumiere(surfacesDeLumiere(g, s.moyennes, d), { pas: 0.5, rayons: 16, rebonds: 1, ciel: e.ciel, soleil: e.soleil, vues: vuesDeLumiere(g) });
+      return poserLumiere(g, carte, png(carte), e.cle, d);
+    };
+    /** Présentation éclairée comme à la publication : pour l'auteur, puis pour la copie. */
+    const eclairee = (m: Modele, soleil: { x: number; y: number; z: number }) => {
+      const s = preparerScenePresentation(m, { nom: "Villa" }), e = eclairageDePresentation(true, soleil)!;
+      const scene = eclairer(eclairer(s.complete, s, e, "auteur"), s, CIEL_UNIFORME, "copie");
+      return { cle: e.cle, auteur: scene, p: publiee(m, { scenes: { complete: glbDeScene(scene), allegee: glbDeScene(scene) } }) };
+    };
+    const copie = (p: PresentationLue) => {
+      const r = presentationSansPosition(p);
+      if (!r.ok) throw new Error(r.motif);
+      return r.scenes.complete;
+    };
+    /** Le même modèle, avec un relief qui domine le mur d'un autre côté. */
+    const autreRelief = (): Modele => {
+      const m = modele();
+      return { ...m, definitions: { ...m.definitions, dt: { ...m.definitions["dt"]!, contenu: ajouterRectangle(modeleVide(), v3(-3, -9, 5), v3(9, 0, 0), v3(0, 30, 0)).modele.racine } } };
+    };
+    const MATIN = { x: 0.6, y: -0.3, z: 0.74 }, SOIR = { x: -0.7, y: -0.2, z: 0.68 };
+
+    it("la copie porte le ciel uniforme ; ni le soleil, ni le nord, ni le relief ne changent un seul de ses octets", () => {
+      const a = eclairee(modele(), MATIN), b = eclairee(modele(), SOIR), c = eclairee(autreRelief(), SOIR);
+      expect(a.cle).not.toBe(b.cle);
+      expect(Buffer.from(a.p.scenes.complete).equals(Buffer.from(b.p.scenes.complete))).toBe(false);
+      const lue = copie(a.p);
+      expect(Buffer.from(copie(b.p)).equals(Buffer.from(lue))).toBe(true);
+      expect(Buffer.from(copie(c.p)).equals(Buffer.from(lue))).toBe(true);
+      const s = decomposerGlb(lue), l = lumiereDeLaScene(s)!;
+      expect(l.lumiere.cle).toBe(CLE_CIEL_UNIFORME);
+      // L'image de la copie, et elle seule : celle du soleil n'y est plus.
+      expect(s.json["images"]).toHaveLength(1);
+      expect(Buffer.from(l.image).equals(Buffer.from(lumiereDeLaScene(a.auteur)!.image))).toBe(false);
+      const attributs = s.json["meshes"][0].primitives[0].attributes;
+      expect(Object.keys(attributs).sort()).toEqual(["NORMAL", "POSITION", "TEXCOORD_1"]);
+      expect(s.json["accessors"][attributs.TEXCOORD_1]).toMatchObject({ componentType: 5123, normalized: true, type: "VEC2" });
+      expect(JSON.stringify(s.json)).not.toMatch(/lumiereSansPosition|TEXCOORD_2|jour/);
+    });
+
+    it("lumière de l'auteur seule : la copie n'en garde rien ; un nom ou un nombre glissé ne passe pas", () => {
+      const s = preparerScenePresentation(modele(), { nom: "Villa" }), seule = eclairer(s.complete, s, eclairageDePresentation(true, MATIN)!, "auteur");
+      const sans = decomposerGlb(copie(publiee(modele(), { scenes: { complete: glbDeScene(seule), allegee: glbDeScene(seule) } })));
+      expect(lumiereDeLaScene(sans)).toBeNull();
+      expect(sans.json["images"]).toBeUndefined();
+      expect(sans.json["meshes"][0].primitives[0].attributes.TEXCOORD_1).toBeUndefined();
+      const { p } = eclairee(modele(), MATIN);
+      type Fadi = { scenes: { extras: { fadi: { lumiereSansPosition: Record<string, unknown> } } }[] };
+      const avec = (x: Record<string, unknown>) => modifier(p, (j) => Object.assign((j as unknown as Fadi).scenes[0]!.extras.fadi.lumiereSansPosition, x));
+      expect(JSON.stringify(decomposerGlb(copie(avec({ cle: "33.76543", note: "33.76543" }))).json)).not.toContain("33.76543");
+      for (const x of [{ image: 9 }, { largeur: 1e9 }, { hauteur: "4" }, { expositions: [1, "33.76543"] }, { expositions: null }]) expect(presentationSansPosition(avec(x))).toEqual({ ok: false, motif: "illisible" });
+    });
   });
 });

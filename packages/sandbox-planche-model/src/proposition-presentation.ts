@@ -6,7 +6,7 @@
  * changements au plan de vol accepté (durées, stations, visées, textes) et aux interrupteurs d'ambiance. Rien n'est
  * appliqué avant l'accord de la personne ; l'accord est un seul pas (`appliquerProposition`). Trois essais au plus.
  * Rien d'inventé : chaque nombre d'un texte proposé doit être une valeur lue dans la Planche (surface, dimension,
- * hauteur, altitude, compte), sinon le texte est refusé (« valeur non tirée du modèle »). L'assistant ne crée ni pièce,
+ * hauteur, compte), sinon le texte est refusé (« valeur non tirée du modèle »). L'assistant ne crée ni pièce,
  * ni objet, ni son.
  */
 import { type Id, type Modele, positionsFace } from "./geometrie-libre.js";
@@ -120,7 +120,10 @@ export function chiffresDuModele(m: Modele): ChiffresModele {
 
 export type GenreValeur = "surface" | "volume" | "longueur" | "compte";
 
-/** Valeurs qu'un texte peut citer, par genre (m², m³, m, comptes), valeurs absolues. */
+/**
+ * Valeurs qu'un texte peut citer, par genre (m², m³, m, comptes), valeurs absolues. L'altitude des niveaux n'en est pas :
+ * l'assistant ne la reçoit pas, et un refus ou un accord ne doit pas la lui apprendre.
+ */
 export function valeursCitables(c: ChiffresModele): Readonly<Record<GenreValeur, readonly number[]>> {
   const r: Record<GenreValeur, number[]> = { surface: [], volume: [], longueur: [], compte: [] };
   r.compte.push(c.locaux.length, c.niveaux.length, c.baies.length, c.baies.filter((b) => b.genre === "porte").length, c.baies.filter((b) => b.genre !== "porte").length);
@@ -130,7 +133,7 @@ export function valeursCitables(c: ChiffresModele): Readonly<Record<GenreValeur,
     for (const x of [l.perimetre, l.hauteur, ...(l.dimensions ?? [])]) if (x !== null) r.longueur.push(x);
   }
   if (r.surface.length > 0) r.surface.push(arrondi(r.surface.reduce((s, x) => s + x, 0)));
-  for (const n of c.niveaux) r.longueur.push(n.altitude, n.hauteur);
+  for (const n of c.niveaux) r.longueur.push(n.hauteur);
   for (const b of c.baies) r.longueur.push(b.largeur, b.hauteur, b.allege);
   for (const w of c.murs) r.longueur.push(w.epaisseur, w.hauteur);
   return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, [...new Set(v.map((x) => Math.abs(x)))]])) as Record<GenreValeur, number[]>;
@@ -141,7 +144,7 @@ export function valeursCitables(c: ChiffresModele): Readonly<Record<GenreValeur,
 export interface NombreCite {
   /** Tel qu'écrit (« 45,0 m² »). */
   readonly ecrit: string;
-  /** Valeur en mètres (mm et cm convertis), absolue. */
+  /** Valeur en mètres (mm et cm convertis), absolue ; `NaN` = écriture qui ne se lit pas d'une seule façon. */
   readonly valeur: number;
   /** Décimales écrites (précision de la citation). */
   readonly decimales: number;
@@ -150,26 +153,49 @@ export interface NombreCite {
 }
 
 const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const NOMBRE = /(\d+(?:[.,]\d+)?)(?:\s*(mm|cm|m²|m2|m³|m3|m)(?![a-zà-ÿ]))?/giu;
+/** Entre deux groupes de chiffres d'un même nombre : blancs (retour à la ligne compris, montré comme une espace), apostrophes, points médians. */
+const ENTRE = "[\\s'’‘ʼ′`´_·˙]+";
+/** Unités en lettres comparées au dessin, ramenées à leur signe avant la lecture ; la forme longue d'abord. */
+const UNITES_EN_LETTRES: readonly (readonly [RegExp, string])[] = [
+  [/(?<=\d\s*)(?:square\s+met(?:er|re)s?|m(?:[èe]tres?)?\s+carr[ée]s?)(?!\p{L})/giu, "m²"],
+  [/(?<=\d\s*)(?:cubic\s+met(?:er|re)s?|m(?:[èe]tres?)?\s+cubes?)(?!\p{L})/giu, "m³"],
+  [/(?<=\d\s*)(?:m[èe]tres?|meters?)(?!\p{L})/giu, "m"],
+];
+const UNITES_LUES = "mm|cm|m²|m2|m³|m3|m";
+/** Unités et échelles que Fadi ne compare à aucune valeur du dessin : le nombre qui les porte est refusé. */
+const UNITES_REFUSEES = "km|hm|dam|dm|ha|hectares?|ares?|acres?|ft|foot|feet|pieds?|pouces?|inch(?:es)?|yards?|(?:kilo|hecto|d[ée]ca|d[ée]ci|centi|milli)m[èe]t(?:re|er)s?" +
+  "|square|cubic|cents?|hundreds?|mille|milliers?|thousands?|millions?|milliards?|billions?|k|%|‰|°|€";
+const NOMBRE = new RegExp(`([-‐‑‒–−]?\\d+(?:(?:${ENTRE}|[.,])\\d+)*(?:e[+-]?\\d+)?)(?:\\s*(${UNITES_LUES}|${UNITES_REFUSEES})(?![\\p{L}\\p{N}]))?`, "giu");
+const BIEN_ECRIT = new RegExp(`^((?:0|[1-9]\\d{0,2})(?:${ENTRE}\\d{3})+|0|[1-9]\\d*)(?:[.,](\\d+))?$`, "u");
+const UNITES_EN_UN_SIGNE: Readonly<Record<string, string>> = { "㎡": "m²", "㎥": "m³", "㎜": "mm", "㎝": "cm", "㎞": "km" };
 
 /**
  * Nombres d'un texte, une fois retirés les noms et numéros de locaux et les noms de niveaux (« R+1 », « 0.02 » ne sont
- * pas des valeurs citées). Seules les occurrences complètes sont retirées : le local « 1 » ne retire rien de « 140 m² ».
- * Les espaces de milliers ne sont pas lus : « 1 200 » donne 1 et 200.
+ * pas des valeurs citées). Seules les occurrences complètes sont retirées : le local « 1 » ne retire rien de « 140 m² »,
+ * ni de « 1 140 m² ».
+ *
+ * Un nombre se lit en entier, séparateurs compris, comme la personne le lira : « 2 045 » est deux mille quarante-cinq.
+ * Ce qui ne se lit pas d'une seule façon (« 2 45 », « 045 », « 4e5 », signe collé, chiffres d'une autre écriture, exposant) porte
+ * la valeur `NaN` : aucune valeur du dessin ne lui correspond. Un nombre écrit en lettres n'est pas reconnu.
  */
 export function nombresDuTexte(texte: string, noms: readonly string[] = []): NombreCite[] {
-  let t = texte;
-  for (const n of [...noms].filter((x) => x.trim() !== "" && /\d/.test(x)).sort((a, b) => b.length - a.length)) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}.,])${echapper(n)}(?![\\p{L}\\p{N}]|[.,]\\p{N})`, "giu"), " ");
+  let t = texte.normalize("NFC").replace(/[㎡㎥㎜㎝㎞]/gu, (x) => UNITES_EN_UN_SIGNE[x]!);
+  for (const [lettres, signe] of UNITES_EN_LETTRES) t = t.replace(lettres, signe);
+  for (const n of noms.map((x) => x.normalize("NFC")).filter((x) => x.trim() !== "" && /\p{N}/u.test(x)).sort((a, b) => b.length - a.length)) {
+    const debut = /^\p{N}/u.test(n) ? `(?<!\\p{N}${ENTRE})` : "", fin = /\p{N}$/u.test(n) ? `(?!${ENTRE}\\p{N})` : "";
+    t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}.,])${debut}${echapper(n)}(?![\\p{L}\\p{N}]|[.,]\\p{N})${fin}`, "giu"), " | ");
+  }
   const r: NombreCite[] = [];
-  for (const x of t.matchAll(NOMBRE)) {
-    const brut = x[1]!;
-    const unite = (x[2] ?? "").toLowerCase();
-    const decimales = /[.,](\d+)$/.exec(brut)?.[1]?.length ?? 0;
-    const n = Number(brut.replace(",", "."));
+  const reste = t.replace(NOMBRE, (ecrit: string, brut: string, u: string | undefined) => {
+    const unite = (u ?? "").toLowerCase(), lu = BIEN_ECRIT.exec(brut);
+    const connue = unite === "" || UNITES_LUES.split("|").includes(unite);
     const facteur = unite === "mm" ? 1e-3 : unite === "cm" ? 1e-2 : 1;
     const genre: GenreValeur | null = unite === "m²" || unite === "m2" ? "surface" : unite === "m³" || unite === "m3" ? "volume" : unite === "" ? null : "longueur";
-    r.push({ ecrit: x[0].trim(), valeur: n * facteur, decimales: decimales + (unite === "mm" ? 3 : unite === "cm" ? 2 : 0), genre });
-  }
+    const valeur = lu && connue ? Number(`${lu[1]!.replace(/\D/g, "")}.${lu[2] ?? "0"}`) * facteur : Number.NaN;
+    r.push({ ecrit: ecrit.trim(), valeur, decimales: (lu?.[2]?.length ?? 0) + (unite === "mm" ? 3 : unite === "cm" ? 2 : 0), genre });
+    return " ";
+  });
+  for (const x of reste.matchAll(/\p{N}+/gu)) r.push({ ecrit: x[0], valeur: Number.NaN, decimales: 0, genre: null });
   return r;
 }
 

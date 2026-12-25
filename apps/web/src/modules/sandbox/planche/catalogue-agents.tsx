@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { CATALOGUE_AGENT,GROUPES_ACTIONS_NATIVES,estActionNative } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
+import { SectionPliable } from "./section-pliable";
 const OUTILS_LOCAUX=["booleens","scenes","debit","exports","controle"] as const;
 const C=(cle:string)=>t(`planche.catalogue-agents.${cle}` as CleMessage);
 const entree=(nom:string)=>C(`entree.${nom}`);
@@ -21,8 +22,7 @@ export function CatalogueAgents(){
     groupes.set(cle,[...(groupes.get(cle)??[]),a]);
   }
   const locaux=OUTILS_LOCAUX.filter(o=>cherche(filtre,`${o} ${C(`local.${o}.titre`)} ${C(`local.${o}.detail`)}`));
-  return <details data-planche-catalogue-agents>
-    <summary>{C("resume")}</summary>
+  return <div data-planche-catalogue-agents><SectionPliable nom="agents-catalogue" titre={C("resume")} resume={t("planche.catalogue-agents.nombre",{n:String(CATALOGUE_AGENT.length)})}>
     <p>{C("intro")}</p>
     <label htmlFor={id}>{C("rechercher")}</label>{" "}
     <input id={id} value={filtre} onChange={e=>filtrer(e.target.value)} type="search" />
@@ -44,5 +44,5 @@ export function CatalogueAgents(){
       <h4>{C("locaux")}</h4>
       <ul>{locaux.map(o=><li key={o} data-planche-catalogue-local={o}><strong>{C(`local.${o}.titre`)}</strong> : {C(`local.${o}.detail`)}</li>)}</ul>
     </section>}
-  </details>;
+  </SectionPliable></div>;
 }

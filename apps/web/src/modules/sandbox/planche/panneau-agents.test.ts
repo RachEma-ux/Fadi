@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adresseServeurAgents, commandeRelaisLocal } from "./agents-client";
-import { dateAgent, ligneJournalAgent, usageAgent } from "./panneau-agents";
+import { dateAgent, ligneJournalAgent, resumeJetons, usageAgent } from "./panneau-agents";
 
 const evenement = (x: Partial<Parameters<typeof ligneJournalAgent>[0]>) => ({ id: "e", nomJeton: "Assistant portable", acteur: "agent" as const, action: "outil.appeler" as const, outil: "planche_lire", plancheId: "maison", nomPlanche: "Maison Morel", le: new Date(2026, 10, 29, 18, 52).toISOString(), ...x });
 
@@ -23,5 +23,12 @@ describe("Boîte « Agents » de la Planche (F23, lot 1)", () => {
     expect(ligneJournalAgent(evenement({ outil: "planche_lister", nomPlanche: null }))).toBe("18 h 52 · Assistant portable : a listé vos Planches");
     expect(ligneJournalAgent(evenement({ nomJeton: null, nomPlanche: null }))).toBe("18 h 52 · a lu la Planche maison");
     expect(ligneJournalAgent(evenement({ plancheId: null, nomPlanche: null }))).toBe("18 h 52 · Assistant portable : a demandé une Planche hors de sa portée ou absente du serveur");
+  });
+
+  it("résumé des jetons : jamais « Aucun » avant la lecture ; expirés et révoqués ne sont pas valides", () => {
+    const maintenant = Date.parse("2026-12-25T10:00:00Z"), jeton = (expireLe: string, revoqueLe: string | null = null) => ({ expireLe, revoqueLe });
+    expect(resumeJetons(null, maintenant)).toBe("Non lu");
+    expect(resumeJetons([], maintenant)).toBe("Aucun jeton.");
+    expect(resumeJetons([jeton("2027-01-01T00:00:00Z"), jeton("2026-12-01T00:00:00Z"), jeton("2027-01-01T00:00:00Z", "2026-12-24T00:00:00Z")], maintenant)).toBe("Valides : 1 sur 3");
   });
 });

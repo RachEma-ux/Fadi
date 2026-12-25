@@ -21,10 +21,17 @@ catalogue.
 
 ## § 2 — Écarts déclarés
 
-1. **Ciel non calculé.** Le dégradé du ciel est celui des maquettes (soir) ; seule la lumière suit la position du soleil.
-   Un ciel physique tiré de l'heure viendra avec les matières de F12.
+1. **Ciel par temps clair (F4-011).** Le ciel est calculé sur l'appareil d'après la direction du soleil de la scène
+   (`ciel-lecteur.ts` : air, poussières et ozone, coefficients publiés et cités) ; rien ne s'ajoute à la présentation
+   envoyée. La météo du jour n'est pas connue, elle n'est pas représentée. Sous l'horizon, une brume neutre tirée de sa
+   couleur : aucun sol n'est inventé. Sans soleil au-dessus de l'horizon, le dégradé du soir des maquettes reste ; une
+   copie sans position garde un ciel uniforme, qui ne dit ni l'heure ni l'orientation.
 2. **Matières.** Les maquettes montrent des matières chaudes ; le lecteur garde les matières de la Planche (F12 à venir).
 3. **Fluidité mesurée.** Le passage à l'allégée sous 30 images par seconde se fait après deux secondes de lecture ; sur une
    machine lente, la première image peut montrer brièvement le halo et le grain.
 4. **Formulaire de dépôt.** La maquette montre « Déposer… » ; le dépôt ouvre une petite zone (origine, source, licence,
    choix du fichier) pour saisir la source et la licence d'un son de bibliothèque, exigées par la décision.
+5. **Reflets propres à chaque pièce (X-359).** À la première visite d'un local ou de l'entrée, le lecteur prend la scène
+   vue de ce point et s'en sert de reflet ; ailleurs, le reflet est le ciel. Le reflet est pris d'un seul point : loin de
+   lui, sur une grande surface polie, il se décale. Il n'ajoute aucune lumière diffuse, déjà calculée. Il suit le poli de
+   la matière ; sans poli saisi, la matière reste mate, aucune valeur n'est supposée. Version allégée : pas de reflets.

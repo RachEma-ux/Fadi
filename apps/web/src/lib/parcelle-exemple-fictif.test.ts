@@ -42,7 +42,8 @@ describe("exemple fictif de l'outil Parcelle", () => {
   it("le document et le script d'adaptation ne portent aucune borne de la parcelle 118", () => {
     expect(positionsEcartees(html)).toBe(0);
     expect(positionsEcartees(lire("scripts/parcelle-exemple-fictif.mjs"))).toBe(0);
-    expect(/El Mansouria|T61833|P118_Site/.test(html)).toBe(false);
+    // Ni commune écrite pour une parcelle, ni numéro de titre, ni nom d'une pièce d'origine.
+    expect(/["']?commune["']?:["'](?!design-commune)[^"']|\bT\d{4,6}\b|P\d{3}_Site/.test(html)).toBe(false);
   });
 
   it("le témoin sait trouver une borne, au point ou à la virgule", () => {
