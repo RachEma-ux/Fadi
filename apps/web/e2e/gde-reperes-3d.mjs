@@ -166,6 +166,17 @@ try {
     assert.equal(await voile(bas), "non", "calque du bas dégagé à cet endroit");
     assert.equal(await voile(haut), "non");
 
+    // X-429 : l'image prend le fond de l'interface, jamais le noir par défaut de WebGL. Lu dans un coin, loin des calques.
+    const toile = d.locator("canvas.gd-diagramme-canevas");
+    const png = (await toile.screenshot()).toString("base64");
+    const [peint, voulu] = await toile.evaluate(async (c, source) => {
+      const image = await createImageBitmap(await (await fetch("data:image/png;base64," + source)).blob());
+      const t = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      t.drawImage(image, 0, 0);
+      return [[...t.getImageData(24, 24, 1, 1).data.slice(0, 3)], getComputedStyle(c).backgroundColor.match(/\d+/g).slice(0, 3).map(Number)];
+    }, png);
+    assert.ok(voulu.some(v => v > 0) && peint.every((v, i) => Math.abs(v - voulu[i]) <= 1), `fond peint ${peint}, attendu ${voulu}`);
+
     await btn("Rassembler", "Restack").click();
     await page.waitForTimeout(900);
     assert.equal(await voile(bas), "oui", "vu à travers les calques du dessus");
