@@ -162,10 +162,14 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     expect(JSON.stringify(ecrit.body)).not.toContain("111111");
   });
 
-  it("droit d'export retiré : le lien déjà créé sert aussitôt la copie rangée sans la position", async () => {
+  it("droit d'export retiré : le lien déjà créé sert aussitôt la copie rangée sans la position, visite comprise", async () => {
     // Valeurs fictives : aucun lieu réel.
     const lieu = { latitude: 1.234567, longitude: 2.345678, altitude: 77.125, nord: 1.054, adresse: "TEMOIN-LIEU" };
-    const base = dessin() as Modele, plus = ajouterRectangle(base, v3(20, 0, 0), v3(5, 0, 0), v3(0, 5, 0)).modele;
+    const n = ajouterNiveau(dessin(), { nom: "REZ-TEMOIN", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw Error(n.erreur);
+    const l = creerLocal(n.modele, Object.keys(n.modele.racine.faces)[0]!, { numero: "1", nom: "SALLE-TEMOIN", hauteur: 3 });
+    if (!l.ok) throw Error(l.erreur);
+    const base = l.modele, plus = ajouterRectangle(base, v3(20, 0, 0), v3(5, 0, 0), v3(0, 5, 0)).modele;
     const neuf = (k: "faces" | "aretes") => Object.keys(plus.racine[k]).filter((i) => !base.racine[k][i]);
     const g = grouper(plus, [...neuf("faces"), ...neuf("aretes")]);
     const objet = { ...g.modele.racine.occurrences[g.occurrence]!, donnees: { terrain: "fictif" } };
@@ -179,18 +183,20 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     await pool.query("UPDATE projects SET site_observations = $1 WHERE id = $2", [JSON.stringify({ geographic: { latitude: lieu.latitude, longitude: lieu.longitude } }), projet]);
     await a.put("/sandbox/planches/p1").send({ nom: "Plan", modele, versionBase: 0, operations: [] }).expect(200);
     await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-retrait', $1, $2, 'planche', 'p1')", [projet, moi]);
-    const fige = figerDossierConsultation(modele, { revision: "r1", rubriques: [], position: true, planche: "p1" })!;
-    const jeton = (await a.post("/sandbox/consultations").send({ nom: "Maison", modele: fige, mesure: true, echeance: null }).expect(201)).body.lien.jeton as string;
+    const fige = figerDossierConsultation(modele, { revision: "r1", rubriques: ["visite"], position: true, planche: "p1" })!;
+    const echeance = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date(Date.now() + 30 * 86_400_000));
+    const jeton = (await a.post("/sandbox/consultations").send({ nom: "Maison", modele: fige, mesure: true, echeance }).expect(201)).body.lien.jeton as string;
     const lire = async () => {
       const r = await request(app).get(`/consultation/api/${jeton}`).expect(200), m = r.body.modele as Modele;
-      return { objets: Object.keys(m.racine.occurrences).length, definitions: Object.keys(m.definitions).length, faces: Object.keys(m.racine.faces).length, lieu: r.text.includes("TEMOIN-LIEU") || r.text.includes("1.234567") };
+      return { objets: Object.keys(m.racine.occurrences).length, definitions: Object.keys(m.definitions).length, faces: Object.keys(m.racine.faces).length, lieu: r.text.includes("TEMOIN-LIEU") || r.text.includes("1.234567"), visite: m.annotations?.visiteClient?.locaux };
     };
     const proprietaire = (u: string) => pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [u, projet]);
-    expect(await lire()).toEqual({ objets: 1, definitions: 1, faces: 1, lieu: true });
+    const visite = [{ nom: "SALLE-TEMOIN" }];
+    expect(await lire()).toEqual({ objets: 1, definitions: 1, faces: 1, lieu: true, visite });
     await proprietaire(lui);
-    expect(await lire()).toEqual({ objets: 0, definitions: 0, faces: 1, lieu: false });
+    expect(await lire()).toEqual({ objets: 0, definitions: 0, faces: 1, lieu: false, visite });
     await proprietaire(moi);
-    expect(await lire()).toEqual({ objets: 1, definitions: 1, faces: 1, lieu: true });
+    expect(await lire()).toEqual({ objets: 1, definitions: 1, faces: 1, lieu: true, visite });
     // Un lien qui n'a pas cette seconde copie ne sert rien une fois le droit retiré.
     await pool.query("UPDATE sandbox_consultations SET modele_sans_position = NULL WHERE jeton = $1", [jeton]);
     await proprietaire(lui);
