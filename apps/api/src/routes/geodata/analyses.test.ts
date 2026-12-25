@@ -15,13 +15,14 @@ app.use(express.json(), (req, _res, next) => { req.user = { id: "test" } as NonN
 const sha = "a".repeat(64);
 const entree = { version: "v1", couche: "c1", code: "01", indicateur: null, empreinte: sha, periode: "RGPH 2024" };
 const zone = { versionId: "v1", coucheId: "c1", code: "01" };
+const libre = { incomplet: false, sansContour: null };
 beforeEach(() => {
   vi.resetAllMocks();
   db.query.mockResolvedValue({ rows: [{ rang: 0, version: "v1", licence: "Licence lue", attribution: "Attribution lue", nom: "Commune", niveau: "commune" }] });
 });
 
 it("G08 : rend la surface dans la forme commune, avec sa source et la portée de l'unité entière", async () => {
-  db.statistique.mockResolvedValue({ operation: "surface-m2", entrees: [entree], mesure: { valeur: 1234.5, motifAbsence: null }, unite: "m²", operandes: [], sansContour: null });
+  db.statistique.mockResolvedValue({ operation: "surface-m2", entrees: [entree], mesure: { valeur: 1234.5, motifAbsence: null }, unite: "m²", operandes: [], contour: { incomplet: false, sansContour: null }, cause: null });
   db.query.mockResolvedValueOnce({ rows: [{ rang: 0, version: "v1", licence: "Licence lue", attribution: "Attribution lue", nom: "Commune", niveau: "commune" }] })
     .mockResolvedValueOnce({ rows: [{ version: "v1", nom: "Titre lu", edition: "Édition lue", publiee_le: new Date("2026-12-01T00:00:00Z") }] });
   const r = (await request(app).post("/analyses-territoire/statistiques").send({ operation: "surface-m2", zone }).expect(200)).body;
@@ -34,8 +35,9 @@ it("G08 : rend la surface dans la forme commune, avec sa source et la portée de
 
 it("G08 : une mesure absente est « non évalué » avec son motif, jamais zéro", async () => {
   const absente = { valeur: null, motifAbsence: "hors-couverture" };
-  db.statistique.mockResolvedValue({ operation: "densite-km2", entrees: [entree], mesure: absente, unite: null, sansContour: 3,
-    operandes: [{ mesure: { valeur: 5000, motifAbsence: null }, unite: "habitants", rang: 0 }, { mesure: absente, unite: "km²", rang: 0 }] });
+  db.statistique.mockResolvedValue({ operation: "densite-km2", entrees: [entree], mesure: absente, unite: null, contour: { incomplet: true, sansContour: 3 }, cause: null,
+    operandes: [{ mesure: { valeur: 5000, motifAbsence: null }, unite: "habitants", rang: 0, contour: { incomplet: true, sansContour: 3 } },
+      { mesure: absente, unite: "km²", rang: 0, contour: { incomplet: true, sansContour: 3 } }] });
   const r = (await request(app).post("/analyses-territoire/statistiques").send({ operation: "densite-km2", zone: { ...zone, indicateurId: "i1" } }).expect(200)).body;
   expect(r.rubriques[0]).toMatchObject({ etat: "non évalué", valeur: null, sources: [] });
   // Zone partielle dite, avec le nombre d'entités sans contour publié par la source.
@@ -46,15 +48,15 @@ it("G08 : une mesure absente est « non évalué » avec son motif, jamais zéro
 
 it("G08 : numérateur et dénominateur écrits avec leur source et leur période ; le secret statistique de la source est dit", async () => {
   const reference = { ...entree, version: "v2", periode: "RGPH 2014" };
-  db.statistique.mockResolvedValue({ operation: "evolution-pourcent", entrees: [entree, reference], mesure: { valeur: 12.5, motifAbsence: null }, unite: "%", sansContour: null,
-    operandes: [{ mesure: { valeur: 4500, motifAbsence: null }, unite: "habitants", rang: 0 }, { mesure: { valeur: 4000, motifAbsence: null }, unite: "habitants", rang: 1 }] });
+  db.statistique.mockResolvedValue({ operation: "evolution-pourcent", entrees: [entree, reference], mesure: { valeur: 12.5, motifAbsence: null }, unite: "%", contour: { incomplet: false, sansContour: null }, cause: null,
+    operandes: [{ mesure: { valeur: 4500, motifAbsence: null }, unite: "habitants", rang: 0, contour: libre }, { mesure: { valeur: 4000, motifAbsence: null }, unite: "habitants", rang: 1, contour: libre }] });
   db.query.mockResolvedValue({ rows: [] });
   const r = (await request(app).post("/analyses-territoire/statistiques").send({ operation: "evolution-pourcent", zone: { ...zone, indicateurId: "i1" }, reference: { ...zone, versionId: "v2", indicateurId: "i2" } }).expect(200)).body;
   expect(r.rubriques.map((x: { id: string; valeur: unknown; sources: { periode: string }[] }) => [x.id, x.valeur, x.sources.map((s) => s.periode)]))
     .toEqual([["evolution-pourcent", 12.5, ["RGPH 2024", "RGPH 2014"]], ["numerateur", 4500, ["RGPH 2024"]], ["denominateur", 4000, ["RGPH 2014"]]]);
   const secret = { valeur: null, motifAbsence: "secret-statistique" };
-  db.statistique.mockResolvedValue({ operation: "ratio", entrees: [entree, entree], mesure: secret, unite: "1", sansContour: null,
-    operandes: [{ mesure: secret, unite: "ménages", rang: 0 }, { mesure: { valeur: 10, motifAbsence: null }, unite: "ménages", rang: 1 }] });
+  db.statistique.mockResolvedValue({ operation: "ratio", entrees: [entree, entree], mesure: secret, unite: "1", contour: { incomplet: false, sansContour: null }, cause: null,
+    operandes: [{ mesure: secret, unite: "ménages", rang: 0, contour: libre }, { mesure: { valeur: 10, motifAbsence: null }, unite: "ménages", rang: 1, contour: libre }] });
   const s = (await request(app).post("/analyses-territoire/statistiques").send({ operation: "ratio", zone: { ...zone, indicateurId: "i1" }, reference: { ...zone, indicateurId: "i2" } }).expect(200)).body;
   expect([s.rubriques[0].motif, s.rubriques[1].motif, s.rubriques[1].valeur]).toEqual(["Valeur couverte par le secret statistique de la source : non diffusée.",
     "Valeur couverte par le secret statistique de la source : non diffusée.", null]);
