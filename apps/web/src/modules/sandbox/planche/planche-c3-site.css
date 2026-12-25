@@ -64,7 +64,7 @@
 .c3-gabarits [data-c3-gabarit-etat] { font-weight: bold; }
 .c3-gabarits [data-c3-gabarit-etat=tient] { color: #2f6f4f; }
 .c3-gabarits [data-c3-gabarit-etat=ne-tient-pas] { color: #a1260d; }
-.c3-gabarits [data-c3-gabarit-etat=non-evalue] { color: #8a4b00; }
+.c3-gabarits [data-c3-gabarit-etat=non-evalue] { color: #8a4b08; }
 .planche-c3 .c3-gabarits table.c3-hauteurs th:first-child:has(+ th + th:last-child) { width: 27%; }
 .c3-gabarits table.c3-hauteurs th:nth-child(2) { width: 25%; }
 @media (max-width: 600px) {
