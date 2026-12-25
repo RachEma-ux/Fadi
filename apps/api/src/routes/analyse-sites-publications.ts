@@ -178,7 +178,7 @@ const sourcesPubliees = (p: PublicationSite): RevisionEtude[] => [
   ...(p.rapport.resultats ?? []).flatMap((r) => r.sources),
 ];
 
-type GestePublication = "relire" | "transmettre";
+export type GestePublication = "relire" | "transmettre";
 
 /**
  * Droits courants d'une publication (QA-28), pour le compte de l'auteur : chaque source encore autorisée à l'export pour

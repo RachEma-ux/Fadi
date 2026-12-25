@@ -73,7 +73,7 @@ studio05EnvoisRouter.get("/:id/publications/:pid/envois", async (req, res) => {
       SELECT DISTINCT ON (n.etude06_id) n.etude06_id AS etude, p.revision
         FROM studio05_envois n JOIN studio05_publications p ON p.id = n.publication_id
        WHERE p.etude_id = $1 AND n.etude06_id = ANY($2::bigint[]) ORDER BY n.etude06_id DESC, p.id DESC`, [id, destinations.map((d) => d.id)], ex);
-    const motif = await droitsCourantsPublication05(ex, utilisateur, lu.publication);
+    const motif = await droitsCourantsPublication05(ex, utilisateur, lu.publication, "relire");
     const contenu = contenuEnvoye(pid, lu.publication);
     const couches = (lu.publication.rapport.resultats ?? []).flatMap((x) => x.sources.map((s) => s.id));
     const [personnelle] = couches.length === 0 ? [] : await requete(
@@ -111,7 +111,7 @@ studio05EnvoisRouter.post("/:id/publications/:pid/envois", async (req, res) => {
       "SELECT 1 FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 AND projet_id = $3 AND NOT archivee FOR SHARE",
       [etude, utilisateur, lu.ligne.projet_id], ex);
     if (!destination) return { statut: 422 as const, code: "destination_not_accessible" as const };
-    const motif = await droitsCourantsPublication05(ex, utilisateur, lu.publication);
+    const motif = await droitsCourantsPublication05(ex, utilisateur, lu.publication, "relire");
     if (motif) return { statut: 422 as const, code: motif };
     const contenu = contenuEnvoye(pid, lu.publication);
     if (contenu.mesures.length === 0) return { statut: 422 as const, code: "no_measure" as const };

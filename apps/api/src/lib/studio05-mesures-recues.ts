@@ -10,7 +10,7 @@ import {
   canonique, liensMesureIncoherents, quantiteRecue, refusPourPoste, resultatPublie,
   type EtudeEconomique, type LienMesure, type PosteEconomique, type PublicationRecue, type PublicationSite, type ResultatPublie,
 } from "@parcours/domain-model";
-import { droitsCourantsPublication05, empreinteSha256, lirePublication05 } from "../routes/analyse-sites-publications.js";
+import { droitsCourantsPublication05, empreinteSha256, lirePublication05, type GestePublication } from "../routes/analyse-sites-publications.js";
 import { LIMITES_RATIO } from "../routes/analyse-sites-resultats.js";
 import { requete, type Executeur } from "./geodata/acces.js";
 
@@ -20,14 +20,14 @@ export const contenuEnvoye = (id: string, p: PublicationSite): ResultatPublie =>
 /** Pourquoi une publication ne se relit pas : étude de site archivée, ou tout autre motif (retirée, altérée, non permise). */
 export type RefusPublication = "archivee" | "refusee";
 
-/** Publication relue pour son auteur, sous les droits courants ; sinon son motif. */
-async function publicationPermise(ex: Executeur, utilisateur: string, publication: string): Promise<PublicationSite | RefusPublication> {
+/** Publication relue pour son auteur, sous les droits courants du geste ; sinon son motif. */
+async function publicationPermise(ex: Executeur, utilisateur: string, publication: string, geste: GestePublication): Promise<PublicationSite | RefusPublication> {
   if (!/^[1-9]\d{0,17}$/.test(publication)) return "refusee";
   const lu = await lirePublication05(publication, ex);
   if (!lu || lu.ligne.auteur_id !== utilisateur) return "refusee";
   const [etude] = await requete<{ archivee: boolean }>("SELECT archivee FROM studio05_etudes WHERE id = $1", [lu.ligne.etude_id], ex);
   if (etude?.archivee) return "archivee";
-  return etude && await droitsCourantsPublication05(ex, utilisateur, lu.publication) === null ? lu.publication : "refusee";
+  return etude && await droitsCourantsPublication05(ex, utilisateur, lu.publication, geste) === null ? lu.publication : "refusee";
 }
 
 export interface EnvoiRecu extends PublicationRecue {
@@ -45,7 +45,7 @@ export async function mesuresRecues(ex: Executeur, utilisateur: string, etude06:
   const recues: EnvoiRecu[] = [];
   for (const l of lignes) {
     const id = String(l.publication_id);
-    const p = await publicationPermise(ex, utilisateur, id);
+    const p = await publicationPermise(ex, utilisateur, id, "relire");
     recues.push({
       envoi: String(l.id), envoyeLe: l.envoye_le, publieLe: l.publie_le,
       publication: { etude: String(l.etude_id), id }, resultat: typeof p === "string" ? null : contenuEnvoye(id, p), archivee: p === "archivee",
@@ -100,13 +100,13 @@ export async function refusMesures(ex: Executeur, utilisateur: string, etude06: 
 
 /**
  * Ce qui interdit de transmettre les mesures citées par des scénarios, relu pour ce compte ; `null` si toutes sont encore
- * permises à l'export. L'étude archivée est dite d'abord : aucun droit rétabli ne la rendrait transmissible.
+ * permises à la consultation et à l'export. L'étude archivée est dite d'abord : aucun droit rétabli ne la rendrait transmissible.
  */
 export async function refusTransmissionMesures(ex: Executeur, utilisateur: string, etude: EtudeEconomique, scenarios: readonly string[]): Promise<RefusPublication | null> {
   const liens = etude.scenarios.filter((s) => scenarios.includes(s.id)).flatMap((s) => s.postes.flatMap((p): LienMesure[] => (p.mesure ? [p.mesure] : [])));
   let refus: RefusPublication | null = null;
   for (const id of new Set(liens.map((l) => l.publication.id))) {
-    const p = await publicationPermise(ex, utilisateur, id);
+    const p = await publicationPermise(ex, utilisateur, id, "transmettre");
     if (p === "archivee") return p;
     if (p === "refusee") refus = p;
   }
