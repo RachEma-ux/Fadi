@@ -1,5 +1,10 @@
 # Reprise — Studio
 
+## Reprise deuxième tête GeoData — 2026-12-26 (heure suisse 00:10)
+
+- Côté Studio : Studio 06, le choix de la population suit la règle de la page et reste actif pendant un enregistrement ; Studio 05, le rapport produit en PDF est relu par sa recette ; Colorgram, rôle Eau commun à GeoData et Studio 05.
+- Prochaine action : CI verte (DB-3 comprises) et relecture de l'écart avec la première tête, puis fusion.
+
 ## Reprise réunion GeoData — 2026-12-25 (heure suisse 22:10)
 
 - Côté Studio : sites d'étude (0140), jeu de contexte borné par une zone ; une étude « bornée par une zone » n'est pas relue par une version antérieure.

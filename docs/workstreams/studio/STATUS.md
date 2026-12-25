@@ -1,5 +1,10 @@
 # État — Studio
 
+## Réunion GeoData (deuxième tête) · 2026-12-26 (heure suisse 00:10)
+
+- **Implémenté, non fusionné** : population de Studio 06, recette du rapport PDF de Studio 05, rôle Eau du Colorgram, posés sur la première tête `1a7dcd3bb`.
+- **Non vérifié localement** : suites DB-3, jouées par la CI seulement.
+
 ## Réunion GeoData (première tête) · 2026-12-25 (heure suisse 22:10)
 
 - **Implémenté, en PR, non fusionné** : `6600743d1` sur main `fc211bfcc` ; côté Studio : sites d'étude (migration 0140), jeu de contexte borné par une zone (Studio 05), archive et manifeste des sites.

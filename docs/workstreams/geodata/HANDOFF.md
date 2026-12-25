@@ -7,6 +7,10 @@ Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 
 ## Point de reprise
 
+- **Deuxième tête réunie (26 décembre 2026, 00:10 heure suisse)**, posée sur la première `1a7dcd3bb` : relief et fond clair en 3D, repères du
+  diagramme, plein et vide et morphologie, occupation du sol, synthèse d'une zone, Colorgram en 3D avec eau et végétation, Profil et
+  Coupe de Source, matrice ArchiMap. Migrations 0178, 0182, 0184 et 0188. **Prochaine action** : CI (DB-3 comprises), relecture de l'écart, fusion.
+
 - **E58, registre des sources (25 décembre 2026)** : 48 références sans page de licence reprises (19 licences lues, 18 pages sans
   condition publiée, 11 pages illisibles), millésime cité pour 35 références, « non évalué » ou « non affiché » ailleurs.
   Aucune autorisation d'exploitation, aucun verdict V01 changé. [Détail](source-universelle/E58/QUALIFICATION.md).
