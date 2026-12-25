@@ -22816,5 +22816,10 @@
   "La zone est plus petite que le pas de la grille : aucune cellule n’a son centre dans la zone.": "The zone is smaller than the grid spacing: no cell has its centre in the zone.",
   "L’occupation du sol n’a aucune valeur dans cette zone.": "The land cover has no value in this zone.",
   "Classe absente ou ambiguë dans la légende publiée.": "Class missing or ambiguous in the published legend.",
-  "L’occupation du sol publiée n’a pas pu être relue.": "The published land cover could not be read back."
+  "L’occupation du sol publiée n’a pas pu être relue.": "The published land cover could not be read back.",
+  "environ": "about",
+  "couvre": "covers",
+  "de la zone": "of the area",
+  "Pas de la grille au point de la zone": "Grid spacing at the zone's point",
+  "Le pas n’a pas pu être mesuré au point de la zone.": "The spacing could not be measured at the zone's point."
 }

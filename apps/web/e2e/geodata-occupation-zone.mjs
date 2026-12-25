@@ -55,6 +55,7 @@ try {
   assert.equal(part("Classe fictive B"), 60);
   assert.equal(r.find(x => x.id === "part-couverte").valeur, 93.75);
   assert.ok(Math.abs(r.find(x => x.id === "pas-de-la-grille").valeur - 0.18) < 1e-9, "pas de 0,00005° en secondes d'arc");
+  assert.ok(Math.abs(r.find(x => x.id === "pas-de-la-grille-metres").valeur - 5.57) < 0.01, "plus grand côté d'une cellule à l'équateur");
   assert.equal(occupation.analyse.mention, "non réglementaire");
   assert.deepEqual(occupation.analyse.portee, { genre: "zone", id: z.zoneId, revision: z.revision });
 
@@ -69,8 +70,8 @@ try {
   });
   const panneau = page.locator(".gd-thematique");
   for (const [lang, width, textes] of [
-    ["fr", 1280, ["Classe fictive A", "Classe fictive B", "40 %", "60 %", "93,75 %", "0,18″", "Occupation du sol fictive (recette)"]],
-    ["en", 390, ["Classe fictive A", "Classe fictive B", "40 %", "60 %", "93.75 %", "0.18″", "Occupation du sol fictive (recette)"]],
+    ["fr", 1280, ["Classe fictive A", "Classe fictive B", "40 %", "60 %", "couvre 93,75 % de la zone", "0,18″", "environ 5,6 m", "Occupation du sol fictive (recette)"]],
+    ["en", 390, ["Classe fictive A", "Classe fictive B", "40 %", "60 %", "covers 93.75 % of the area", "0.18″", "about 5.6 m", "Occupation du sol fictive (recette)"]],
   ]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(lang => localStorage.setItem("fadi.langue", lang), lang);
@@ -86,6 +87,7 @@ try {
     const lu = (await fiche.innerText()).replace(/[\u00a0\u202f]/g, " ");
     for (const t of textes) assert.ok(lu.includes(t), lang + " : " + t + "\n" + lu);
     assert.ok(!lu.includes("worldcover-parts-zone"), "identifiants repliés");
+    assert.ok(!/Part de la zone couverte|Share of the area covered/.test(lu), "la part couverte se lit avec l'édition");
     const barres = await fiche.locator("[data-gd-analyse-barre]").evaluateAll(l => l.map(b => b.firstElementChild?.style.inlineSize));
     assert.deepEqual(barres.slice(0, 2), ["60%", "40%"], "barres sur 100, classe la plus fréquente d'abord");
     assert.equal(await fiche.getByRole("button").count(), 0, "une analyse ne compose pas de plan");

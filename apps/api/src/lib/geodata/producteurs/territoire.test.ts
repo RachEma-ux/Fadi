@@ -16,7 +16,7 @@ const edition = { version: "wc", couche: "c", nom: "Occupation du sol fictive", 
   classes: [{ valeur: 10, libelle: "Classe A" }, { valeur: 20, libelle: "Classe B" }] };
 const lecture = (z: ReturnType<typeof zone>, editions: unknown[] = [edition], part: number | null = 1) => ({
   stockage: null, zone: z,
-  ex: { query: vi.fn(async (sql: string) => ({ rows: sql.includes("ST_MakeEnvelope") ? [{ part }] : editions })) },
+  ex: { query: vi.fn(async (sql: string) => ({ rows: sql.includes("ST_MakeEnvelope") ? [{ part }] : sql.includes("ST_Distance") ? [{ m: 111319.49 }] : editions })) },
 }) as unknown as Lecture;
 
 describe("parts des classes de l'occupation du sol dans la zone (E17)", () => {
@@ -34,7 +34,7 @@ describe("parts des classes de l'occupation du sol dans la zone (E17)", () => {
     expect(r).toMatchObject({ analyse: "occupation du sol", mention: "non réglementaire", methode: { id: "worldcover-parts-zone", version: "1" },
       portee: { genre: "zone", id: "z", revision: 2 } });
     const parts = r!.rubriques.map((x) => [x.id, x.lieu ?? null, typeof x.valeur === "number" ? Math.round(x.valeur * 100) / 100 : x.valeur]);
-    expect(parts).toEqual([["part-classe", "Classe B", 57.14], ["part-classe", "Classe A", 42.86], ["part-couverte", null, 87.5], ["pas-de-la-grille", null, 3600]]);
+    expect(parts).toEqual([["part-classe", "Classe B", 57.14], ["part-classe", "Classe A", 42.86], ["part-couverte", null, 87.5], ["pas-de-la-grille", null, 3600], ["pas-de-la-grille-metres", null, 111319.49]]);
     expect(r!.rubriques[0]!.sources[0]).toMatchObject({ nom: "Occupation du sol fictive", edition: "Édition fictive", publieeLe: "2026-12-01T00:00:00.000Z" });
   });
 

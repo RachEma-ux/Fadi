@@ -35,6 +35,7 @@ export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
   "prix-m2-location": "Prix demandé au m², à la location",
   "part-classe": "Part de la classe",
   "pas-de-la-grille": "Pas de la grille",
+  "pas-de-la-grille-metres": "Pas de la grille au point de la zone",
 };
 
 /** Motifs d'une visibilité non évaluée, par code rendu par le calcul. */
