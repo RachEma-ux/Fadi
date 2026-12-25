@@ -56,6 +56,8 @@ async function jouer(langue, largeur) {
   const auteur = await compte("auteur"), autre = await compte("autre");
   const { api } = auteur;
   const page = await auteur.contexte.newPage();
+  // RALENTI=8 : processeur huit fois plus lent, comme une machine de CI chargée.
+  if (process.env.RALENTI) await (await auteur.contexte.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.RALENTI) });
   page.on("pageerror", (e) => anomalies.push(e.message));
   page.on("response", (r) => { if (r.url().startsWith(BASE) && r.status() >= 400) anomalies.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
 
@@ -112,14 +114,23 @@ async function jouer(langue, largeur) {
       await page.waitForTimeout(250);
     }
   };
-  /** Emplacement de la Planche, posé par l'API comme un autre appareil le ferait, puis relu par la page. */
+  /**
+   * Emplacement de la Planche, posé par l'API comme un autre appareil le ferait, puis pris par « Ouvrir une Planche » : la
+   * page a déjà tout envoyé et reste ouverte. Rouvrir l'adresse `?planche=` renvoie le dessin d'ici au bout de 300 ms ; si
+   * la liste du compte répond plus tard, l'écran demande de choisir entre les deux versions.
+   */
   const placer = async (emplacement) => {
     await enregistree(page);
-    await page.goto(BASE + "/projets");
     const p = await api("GET", `/sandbox/planches/${planche}`);
     const reglages = { ...p.modele.annotations?.reglages, emplacement };
     await api("PUT", `/sandbox/planches/${planche}`, { nom: p.nom, versionBase: p.version, operations: [], modele: { ...p.modele, annotations: { guides: {}, cotes: {}, textes: {}, plansDeCoupe: {}, materiaux: {}, balises: {}, ...p.modele.annotations, reglages } } });
-    await page.goto(BASE + "/sandbox?planche=" + planche);
+    // « Retour » des informations laisse le menu ouvert.
+    await page.locator("[data-planche-menu-ouvrir][aria-expanded='false'], [data-planche-menu-item='ouvrir']").first().waitFor();
+    if (!(await page.locator("[data-planche-menu-item='ouvrir']").isVisible())) await page.locator("[data-planche-menu-ouvrir]").click();
+    await page.locator("[data-planche-menu-item='ouvrir']").click();
+    await page.locator(`[data-planche-ouvrir='${planche}'] [data-planche-plus-recente='${p.version + 1}']`).waitFor();
+    await page.locator(`[data-planche-ouvrir='${planche}']`).click();
+    await page.waitForFunction((latitude) => window.fadiPlanche.modele().annotations?.reglages?.emplacement?.latitude === latitude, emplacement.latitude);
     await enregistree(page);
     assert.equal((await lirePlanche()).modele.annotations.reglages.emplacement.latitude, emplacement.latitude);
   };
