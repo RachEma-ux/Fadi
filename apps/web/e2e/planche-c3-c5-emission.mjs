@@ -33,7 +33,7 @@ const {outputFiles}=await build({
     window.formats=sorties=>root.render(<EmissionJalonC5 planche="p" jalons={[jalon,{...jalon,id:"j2"}]}
       options={{jeu:"Essai",destinataire:"",schema:"IFC4",sorties}} telecharger={telecharger}/>);
     window.formats(["pdf","png"]);
-  `},jsx:"automatic",bundle:true,write:false,format:"esm",external:["node:module"],
+  `},jsx:"automatic",bundle:true,outfile:"test.js",write:false,format:"esm",external:["node:module"],
   define:{"process.env.NODE_ENV":'"production"'},
 });
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
@@ -44,14 +44,15 @@ try{
     const erreurs=[],appels=[];
     page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
-    let contenu,piece,archive,droit=true,substitution=false;
+    let contenu,piece,archive,droit=true,verifie=false,substitution=false,exporter=true;
     const projet="/sandbox/planches/emissions/projets/projet";
-    const droits=()=>({deposer:true,verifier:false,approuver:true,publier:droit,exporter:true});
+    const droits=()=>({deposer:true,verifier:verifie,approuver:true,publier:droit,exporter});
     const actions=[];
     await page.route("**/*",route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
-      if(path==="/")return route.fulfill({contentType:"text/html",body:'<main></main><script type="module" src="/test.js"></script>'});
-      if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles[0].text});
+      if(path==="/")return route.fulfill({contentType:"text/html",body:'<link rel="stylesheet" href="/test.css"><main></main><script type="module" src="/test.js"></script>'});
+      if(path==="/test.css")return route.fulfill({contentType:"text/css",body:outputFiles.find(f=>f.path.endsWith(".css")).text});
+      if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles.find(f=>f.path.endsWith(".js")).text});
       if(path==="/projects")return route.fulfill({json:[{id:"projet",code:"A",name:"Essai",role:"proprietaire"}]});
       if(path===projet&&req.method()==="GET")return route.fulfill({json:{droits:droits(),pieces:piece?[piece]:[]}});
       if(path===projet&&req.method()==="POST"){
@@ -64,9 +65,12 @@ try{
         const d=req.postDataJSON();
         actions.push(d);
         if(!droits()[d.etape])return route.fulfill({status:403,json:{error:"droits"}});
-        piece.decisions.push({...d,auteur:"auteur",date:new Date().toISOString()});
+        piece.decisions.push({...d,auteur:"auteur",nom:"Essai",deposant:true,date:new Date().toISOString()});
+        piece.valides={...piece.valides,[d.etape]:true};
         return route.fulfill({json:{id:"piece"}});
       }
+      if(path===projet+"/piece/contenu")return route.fulfill({json:{sha256:piece.sha256,manifeste:piece.manifeste,fichiers:[
+        {nom:"Essai-plan.pdf",type:"PDF",contenu:"1 feuille",taille:820000,sha256:"c".repeat(64)},{nom:null,type:"DXF",contenu:null,taille:1400,sha256:"d".repeat(64)}]}});
       if(path===projet+"/piece/archive")return route.fulfill({contentType:"application/zip",body:substitution?Buffer.from("autre"):archive});
       appels.push([req.method(),path]);
       if(path==="/sandbox/planches/p/jalons/j1")return route.fulfill({json:{contenu}});
@@ -77,9 +81,10 @@ try{
     await source.selectOption("j1");
     contenu=await page.evaluate(()=>window.temoin.contenu);
     assert(await preparer.isDisabled());
-    // Règle d'or (revue Codex de #838) : commande du registre, pictogramme propre et raccourci affiché.
+    // Règle d'or (revue Codex de #838) : commande du registre, pictogramme propre et raccourci en info-bulle.
     assert.equal(await preparer.getAttribute("data-planche-commande"),"preparer-jalon");
-    assert.equal(await preparer.locator("kbd").textContent(),"Y");
+    assert.match(await preparer.getAttribute("title"),langue==="fr"?/^Ctrl\+Maj\+Espace, Maj\+I, Y$/:/^Ctrl\+Shift\+Space, Shift\+I, Y$/);
+    assert.equal(await preparer.locator("kbd").count(),0);
     assert.equal(await preparer.locator("svg").count(),1);
     await page.getByRole("status").filter({hasText:langue==="fr"?/Sans vue/:/An image requires/}).waitFor();
     await page.evaluate(()=>window.formats(["pdf","dxf"]));
@@ -97,19 +102,45 @@ try{
     assert(await page.evaluate(()=>window.temoin.avant===window.temoin.actuel()&&window.sortie.texte.includes(window.temoin.empreinte)));
     assert.deepEqual(appels,[["GET","/sandbox/planches/p/jalons/j2"],["GET","/sandbox/planches/p/jalons/j1"]]);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    // Aucune empreinte à l'écran hors des références techniques, pliées ; un bouton les copie ensemble.
+    const visibles=async()=>/[0-9a-f]{12}/.test(await page.locator("main").innerText());
+    assert(!await visibles());
+    const references=page.locator('[data-section-pliable="references-techniques"]').first();
+    await references.locator("summary").click();
+    await references.getByText(r.sha256).waitFor();
+    await references.locator("[data-copier-references]").click();
+    await references.getByRole("status").waitFor();
+    await references.locator("summary").click();
     const publier=page.locator("[data-publier-jalon]");
     assert(await publier.isDisabled());
     await page.locator("[data-projet-emission]").selectOption("projet");
     await page.locator("[data-partager-jalon]").click();
     const commande=(fr,en)=>page.getByRole("button",{name:langue==="fr"?fr:en,exact:true});
-    await page.getByRole("status").filter({hasText:langue==="fr"?/Capacité de vérification/:/Verification capability/}).waitFor();
+    await page.getByRole("status").filter({hasText:langue==="fr"?/réservée au propriétaire du projet et à ses approbateurs/:/reserved for the project owner and/}).waitFor();
+    assert.equal(await page.locator('[data-section-pliable="decisions-piece"]').getAttribute("open"),null);
     const verifier=commande("Confirmer la vérification","Confirm verification");
     await verifier.waitFor();
     assert(await verifier.isDisabled());
     assert(await publier.isDisabled());
     assert.equal(piece.georef,false);
     assert.equal(createHash("sha256").update(archive).digest("hex"),r.sha256);
-    // Historique antérieur à la fermeture de la vérification.
+    // Trois gestes distincts, même pour qui a tous les droits ; le déposant qui vérifie est dit en clair.
+    verifie=true;
+    await commande("Actualiser les pièces","Refresh files").click();
+    await page.locator("[data-publier-jalon]:disabled").waitFor();
+    for(const [etape,fr,en] of [["verifier","Confirmer la vérification","Confirm verification"],["approuver","Approuver la pièce","Approve file"]]){
+      await commande(fr,en).click();
+      await page.locator(`[data-etape="${etape}"]`).filter({hasText:langue==="fr"?/Confirmée/:/Confirmed/}).waitFor();
+      assert.deepEqual(actions.at(-1),{etape,accord:true,sha256:piece.sha256,manifeste:piece.manifeste});
+    }
+    const deposant=page.locator("[data-verifie-par-deposant]");
+    assert.equal(await deposant.count(),1);
+    assert.equal(await deposant.innerText(),langue==="fr"?"Vérifié par la personne qui a déposé le paquet.":"Verified by the person who submitted the package.");
+    await publier.click();
+    await page.locator('[data-etape="publier"]').filter({hasText:langue==="fr"?/Confirmée/:/Confirmed/}).waitFor();
+    assert.deepEqual(actions.map(x=>x.etape),["verifier","approuver","publier"]);
+    actions.length=0;verifie=false;
+    // Signatures dont les auteurs ont perdu leur droit, vues par qui ne peut pas vérifier.
     piece.decisions=["verifier","approuver"].map(etape=>({etape,accord:true,auteur:etape,date:new Date().toISOString()}));
     piece.valides={verifier:false,approuver:false,publier:false};
     await commande("Actualiser les pièces","Refresh files").click();
@@ -120,7 +151,7 @@ try{
     assert.doesNotMatch(await historique.innerText(),/Prérequis non valides|Invalid prerequisites/);
     assert.equal(await historique.locator("span[translate=no]").count(),1);
     const motif=await publier.evaluate(b=>document.getElementById(b.getAttribute("aria-describedby"))?.textContent);
-    assert.equal(motif,langue==="fr"?"Capacité de vérification non attestée.":"Verification capability not established.");
+    assert.equal(motif,langue==="fr"?"La vérification est réservée au propriétaire du projet et à ses approbateurs.":"Verification is reserved for the project owner and approvers.");
     assert.doesNotMatch(await approbation.innerText(),/Confirmée|Confirmed/);
     assert(await publier.isDisabled());
     piece.decisions[1].accord=false;
@@ -131,10 +162,24 @@ try{
     const figer=commande("Télécharger la pièce figée","Download frozen file");
     const [relue]=await Promise.all([page.waitForEvent("download"),figer.click()]);
     assert.deepEqual(await readFile(await relue.path()),archive);
+    // Un signataire sans droit d'export lit la composition ; il ne télécharge pas la pièce.
+    exporter=false;
+    await commande("Actualiser les pièces","Refresh files").click();
+    await page.getByText(langue==="fr"?/avant de signer/:/before signing/).waitFor();
+    assert(await figer.isDisabled());
+    await page.locator("[data-composition-paquet]").click();
+    const composition=page.locator("[data-composition-fichiers]");
+    await composition.getByText("Essai-plan.pdf").waitFor();
+    assert(!await visibles());
+    await composition.getByText(langue==="fr"?/Fichier 2 \(DXF\) · Nom non montré/:/File 2 \(DXF\) · Name not shown/).waitFor();
+    if(process.env.CAPTURES)await page.screenshot({path:`${process.env.CAPTURES}/composition-${width}-${langue}.png`,fullPage:true});
+    exporter=true;
+    await commande("Actualiser les pièces","Refresh files").click();
+    assert.equal(await page.locator("[data-preparer-jalon]").getAttribute("aria-keyshortcuts"),null);
     substitution=true;
     await figer.click();
     await page.getByRole("alert").filter({hasText:langue==="fr"?/empreintes/:/hashes/}).waitFor();
-    console.log(width,langue,"Vérification fermée, approbation historique invalidée, relecture exacte et substitution refusée");
+    console.log(width,langue,"Trois signatures distinctes, déposant dit en clair, approbation historique invalidée, relecture exacte et substitution refusée");
     await page.evaluate(()=>window.formats(["pdf"]));
     await bouton.waitFor({state:"detached"});
     await page.evaluate(()=>window.formats(["ifc"]));

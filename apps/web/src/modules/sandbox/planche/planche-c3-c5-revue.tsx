@@ -116,6 +116,8 @@ export function AvisC5({modele,lecture,appliquer}:Props){
   const [retour,saisir]=useState(vide);
   const [message,signaler]=useState("");
   const chargement=useRef(0);
+  const fichier=useRef<HTMLInputElement>(null);
+  const [nomFichier,nommer]=useState("");
   async function lire(f?:File){
     const n=++chargement.current;
     poser(null);saisir(vide);signaler("");
@@ -134,7 +136,10 @@ export function AvisC5({modele,lecture,appliquer}:Props){
   const autre=piece&&piece.revision!==empreintePlanche(modele);
   return <div className="planche-c3 c5-revue"><section>
     <h4><Pictogramme picto={entreeCommande("pieces-permis").pictogramme}/> Avis de visa</h4>
-    <label>Pièce de visa remise<input type="file" accept=".json" onChange={e=>lire(e.target.files?.[0])}/></label>
+    <p>Pièce de visa remise</p>
+    <button type="button" data-c5-piece-visa onClick={()=>fichier.current?.click()}>Choisir un fichier</button>
+    {nomFichier&&<p translate="no">{nomFichier}</p>}
+    <input hidden type="file" accept=".json" ref={fichier} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f){nommer(f.name);void lire(f);}}}/>
     <div>Empreinte de la pièce<span data-empreinte-piece>{piece?.sha256??"Non évaluée"}</span></div>
     <div>Révision du dessin<span>{piece?.revision??"Non évaluée"}</span></div>
     <div>Version partenaire<span>{piece?.partenaire.version??"Non évaluée"}</span></div>

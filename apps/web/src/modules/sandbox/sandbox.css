@@ -295,28 +295,71 @@
   padding: 0 0.6rem;
   font: inherit;
 }
-/* Alerte qui reste jusqu'à la reprise : au téléphone, au-dessus du bouton Agents, entre les deux colonnes d'outils, pour ne
-   pas couvrir la barre d'actions pendant ce temps. */
-@media (max-width: 760px) {
-  .sandbox-planche .planche-infos-non-lues {
-    top: auto;
-    bottom: 7.5rem;
-    left: 4.4rem;
-    right: 4rem;
-    max-width: none;
-    transform: none;
-  }
-}
 /* Lot 7 (maquettes validées le 29.11.2026) : refus du serveur avec « Détails », dialogue de conflit à trois choix. */
+/* Avis durables : une bande de la mise en page, qui ne recouvre rien, même dépliée. Ordinateur : entre le bandeau et la vue
+   (ligne « avis », de hauteur nulle sans avis). Téléphone : en tête du pied, au-dessus duquel panneaux et colonnes
+   s'arrêtent déjà (`--pied-h`, `--volet-h`). */
+.sandbox-planche .planche-avis {
+  min-width: 0;
+}
+.sandbox-planche .planche-avis > .planche-sauvegarde-erreur {
+  position: static;
+  transform: none;
+  max-width: none;
+  padding: 0.2rem 0.6rem;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
 .sandbox-planche .planche-serveur-refus {
   flex-direction: column;
   align-items: stretch;
 }
 .sandbox-planche .planche-serveur-refus p {
+  margin: 0;
+}
+.sandbox-planche .planche-serveur-refus button.planche-serveur-resume {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.sandbox-planche .planche-serveur-resume > svg {
+  flex: none;
+}
+.sandbox-planche .planche-serveur-resume[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+.sandbox-planche .planche-serveur-resume > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-serveur-explication {
+  display: grid;
+  gap: 0.4rem;
+  max-height: min(45vh, 20rem);
+  max-width: 60rem;
+  margin-inline: auto;
+  padding-block-end: 0.3rem;
+  overflow-y: auto;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-pied > .planche-avis {
+    flex: none;
+  }
+  .sandbox-planche .planche-avis > .planche-sauvegarde-erreur {
+    border-width: 1px 0 0;
+  }
+  .sandbox-planche .planche-avis button.planche-serveur-resume {
+    min-height: 44px;
+  }
 }
 .sandbox-planche .planche-serveur-doux {
   color: var(--atelier-doux);
@@ -1486,11 +1529,52 @@
   gap: 0.4rem;
   font-size: 0.92rem;
 }
+/* Même présentation des listes et des champs d'un groupe ; l'unité est dans le champ, à droite. */
+.sandbox-planche .planche-champs select,
+.sandbox-planche .planche-champs input:not([type="checkbox"]):not([type="radio"]),
+.sandbox-planche .planche-champ-unite > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 0.5rem;
+  color: inherit;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-champ-unite {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.sandbox-planche .planche-champs .planche-champ-unite > input,
+.sandbox-planche .planche-champ-unite > input {
+  padding-right: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-champ-unite > span {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  color: var(--atelier-texte-faible, #556);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
 /* F05.4 : les coordonnées restent lisibles dans le volet étroit. */
 .sandbox-planche [data-planche-transformation-objet] {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: 0.5rem 0.25rem;
+}
+/* Téléphone : un axe par ligne, son nom à gauche, pour qu'une coordonnée longue se lise en entier. */
+@media (max-width: 760px) {
+  .sandbox-planche [data-planche-transformation-objet] > label:not(:first-child) {
+    grid-column: 1 / -1;
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    align-items: center;
+  }
 }
 .sandbox-planche [data-planche-transformation-objet] > :not(label),
 .sandbox-planche [data-planche-transformation-objet] > label:first-child {
@@ -2593,6 +2677,22 @@
   margin: 0 0.7rem 0.4rem;
   color: var(--atelier-doux);
   font-size: 0.85em;
+}
+/* En-tête commun des panneaux : titre à gauche avec sa marge, croix à droite. L'Atelier a la même règle dans sa propre
+   feuille, que la Planche ne charge pas. */
+.sandbox-planche .canevas-panneau-tete {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.6rem;
+  background: var(--flottant-fond);
+  border-bottom: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .canevas-panneau-tete h3 {
+  margin: 0;
 }
 .sandbox-planche .canevas-fermer {
   min-width: 44px;
@@ -3757,6 +3857,11 @@
     justify-self: end;
     margin: 0 calc(var(--colonne-l) + 1rem) 0 0.5rem;
   }
+  .sandbox-planche .planche > .planche-avis {
+    grid-area: avis;
+    position: relative;
+    z-index: 39;
+  }
   .sandbox-planche .planche-pied > .planche-bas,
   .sandbox-planche .planche-pied > .planche-saisie {
     order: 1;
@@ -3922,8 +4027,8 @@
 @media (min-width: 761px) {
   .sandbox-planche .planche {
     --bandeau-h: 48px;
-    grid-template-rows: var(--bandeau-h) minmax(0, 1fr);
-    grid-template-areas: "bandeau" "vue";
+    grid-template-rows: var(--bandeau-h) auto minmax(0, 1fr);
+    grid-template-areas: "bandeau" "avis" "vue";
   }
   .sandbox-planche .planche > .planche-bandeau {
     grid-area: bandeau;
@@ -5039,6 +5144,12 @@
   gap: 0.4rem;
   white-space: nowrap;
 }
+@media (max-width: 760px) {
+  .sandbox-planche .planche-niveaux .planche-niveaux-reference label {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
 .sandbox-planche .planche-niveaux .planche-niveaux-reference input {
   width: 5.5rem;
   min-width: 0;
@@ -5050,6 +5161,44 @@
 }
 .sandbox-planche .planche-niveaux-table tbody tr.est-choisi {
   background: rgba(26, 95, 214, 0.14);
+}
+/* Un niveau par bloc, à toutes les largeurs : dix colonnes ne tiennent pas dans le panneau. */
+.sandbox-planche .planche-niveaux-table,
+.sandbox-planche .planche-niveaux-table tbody {
+  display: block;
+  width: 100%;
+}
+.sandbox-planche .planche-niveaux-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.sandbox-planche .planche-niveaux-table tbody tr {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 45%), 1fr));
+  gap: 0.3rem 0.8rem;
+  padding: 0.5rem 0.4rem;
+}
+.sandbox-planche .planche-niveaux-table tbody td {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.sandbox-planche .planche-niveaux-table tbody .planche-niveaux-nom {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.sandbox-planche .planche-niveaux-table tbody td[data-libelle]::before {
+  display: block;
+  color: var(--atelier-doux);
+  font-size: 0.72rem;
+  font-weight: 400;
+  content: attr(data-libelle);
 }
 .sandbox-planche .planche-niveaux-table tbody tr.est-travail td:first-child {
   font-weight: 700;
@@ -5163,6 +5312,14 @@
   font-size: 0.7rem;
   font-weight: 700;
   white-space: nowrap;
+}
+/* Q15 : le motif d'une hauteur importée passe sous la hauteur, sur plusieurs lignes au besoin. */
+.sandbox-planche .planche-niveaux-arase.planche-niveaux-motif {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin-left: 0;
+  white-space: normal;
 }
 .sandbox-planche .planche-niveaux-arase-formulaire > p,
 .sandbox-planche .planche-niveaux-arase-formulaire .planche-niveaux-arase-points {
@@ -5586,6 +5743,19 @@
 .sandbox-planche .planche-panneau .canevas-panneau-tete:has(.planche-panneau-raccourci) {
   display: flex;
   align-items: center;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="consultations"] > .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.6rem;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="consultations"] > .canevas-panneau-tete h3 {
+  min-width: 0;
+  margin: 0;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="consultations"] > .canevas-panneau-tete .canevas-fermer {
+  flex: 0 0 44px;
 }
 /* Une ligne amenée à l'écran ne se cache pas sous l'en-tête, qui reste en haut du panneau. */
 .sandbox-planche .planche-panneau {
@@ -6275,10 +6445,22 @@
 .sandbox-planche .planche-consultations-reglages select {
   font: inherit;
   width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid rgba(27, 77, 66, 0.35);
+  border-radius: 8px;
+  background: #fff;
   box-sizing: border-box;
 }
 .sandbox-planche .planche-consultations .inspecteur-aide {
   overflow-wrap: anywhere;
+}
+/* Le titre de ces deux blocs est porté par le résumé de leur section. */
+.sandbox-planche .planche-consultations .planche-section-corps > .c3-dossier > h3 {
+  display: none;
+}
+.sandbox-planche .planche-consultations .planche-section-corps > .c3-dossier {
+  padding: 0;
 }
 .sandbox-planche .planche-consultations-actions {
   display: flex;
@@ -6289,7 +6471,8 @@
   font: inherit;
   font-size: 12px;
   font-weight: 600;
-  padding: 3px 7px;
+  min-height: 44px;
+  padding: 3px 12px;
   border-radius: 6px;
   border: 1px solid rgba(27, 77, 66, 0.4);
   background: #ffffff;
@@ -8970,6 +9153,10 @@
   font-weight: 600;
   cursor: pointer;
 }
+.sandbox-planche .planche-agents-corps .planche-agents-propositions button,
+.sandbox-planche .planche-agents-corps .planche-agents-propositions select {
+  min-height: 44px;
+}
 .sandbox-planche .planche-agents-corps .planche-agents-principal,
 .sandbox-planche .planche-agents-corps .planche-agents-principal:hover:not(:disabled) {
   background: var(--atelier-encre);
@@ -9253,6 +9440,158 @@
   border-radius: 4px;
   padding: 0 5px;
   margin-left: 6px;
+}
+/* Designer de présentation (voie A, lot A16a, maquette visée le 20.12.2026) : badge de scène, actions du plan choisi,
+   liste d'ajout des scènes de « Mes scènes ». */
+.sandbox-planche .planche-plan-de-vol-liste li.est-courant {
+  border-radius: 8px;
+  background: rgba(179, 135, 47, 0.12);
+}
+.sandbox-planche .planche-plan-de-vol-liste li.est-courant > button {
+  background: transparent;
+}
+.sandbox-planche .planche-plan-de-vol-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0;
+  padding: 0 8px;
+  border: 1px solid var(--picto-camera, #1e8a5a);
+  border-radius: 999px;
+  color: var(--picto-camera, #1e8a5a);
+  font-size: 0.75rem;
+}
+.sandbox-planche .planche-plan-de-vol-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+.sandbox-planche .planche-plan-de-vol-liste li .planche-plan-de-vol-actions button {
+  display: inline-grid;
+  grid-template-columns: none;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-plan-de-vol-actions button:disabled {
+  opacity: 0.45;
+}
+/* Au téléphone, la plage passe sous le texte : le titre et le détail gardent la largeur de la ligne. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-plan-de-vol-liste li > button {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .sandbox-planche .planche-plan-de-vol-liste li > button .planche-plan-de-vol-plage {
+    grid-column: 3;
+  }
+}
+.sandbox-planche .planche-confirmation {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+}
+.sandbox-planche .planche-confirmation p {
+  margin: 0;
+}
+.sandbox-planche .planche-confirmation > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-confirmation button {
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--atelier-encre);
+  font: inherit;
+}
+.sandbox-planche .planche-confirmation button.est-principal {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-encre);
+  color: var(--surface);
+}
+.sandbox-planche .planche-plan-de-vol-ajout {
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--atelier-accent);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+}
+.sandbox-planche .planche-plan-de-vol-ajout-tete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-plan-de-vol-ajout-fermer {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-plan-de-vol-ajout ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: min(30vh, 18rem);
+  overflow-y: auto;
+}
+.sandbox-planche .planche-plan-de-vol-ajout-dossier {
+  padding: 6px 6px 2px;
+  color: var(--atelier-doux);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--atelier-encre);
+  text-align: left;
+  cursor: pointer;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button:not(:disabled):hover,
+.sandbox-planche .planche-plan-de-vol-ajout li button:not(:disabled):focus-visible {
+  background: rgba(179, 135, 47, 0.16);
+  font-weight: 600;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button:disabled {
+  cursor: default;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li button.est-refusee {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-plan-de-vol-ajout li .planche-plan-de-vol-vignette {
+  width: 40px;
+  height: 26px;
+}
+.sandbox-planche .planche-plan-de-vol-ajout li small {
+  color: var(--atelier-doux);
+  max-width: 14rem;
 }
 .sandbox-planche .planche-frise-vol {
   position: absolute;
@@ -10260,6 +10599,160 @@
     max-height: calc(100% - 16px);
   }
 }
+/* Profils de rendu (A13) : ancrage dans la vue, au-dessus du volet dans la disposition étroite. */
+.sandbox-planche .planche-profils-rendu {
+  position: absolute;
+  z-index: 7;
+  inset-block-start: 16px;
+  inset-inline-end: calc(var(--colonne-l) + 24px);
+  max-width: calc(100% - var(--colonne-l) - 48px);
+  max-height: calc(100% - 32px);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-profils-rendu:has(.planche-profils-rendu-panneau) {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+@media (min-width: 761px) {
+  .sandbox-planche .planche:has(> .planche-panneau) .planche-vue-cadre > .planche-profils-rendu,
+  .sandbox-planche .planche:has(> .planche-volet > .planche-panneau) .planche-vue-cadre > .planche-profils-rendu {
+    inset-inline-end: calc(var(--colonne-l) + 23rem + 32px);
+    max-width: calc(100% - var(--colonne-l) - 23rem - 48px);
+  }
+}
+.sandbox-planche .planche-lecteur > .planche-profils-rendu {
+  inset-block-start: 78px;
+  inset-inline-end: 16px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 94px);
+}
+.sandbox-planche .planche-profils-rendu-panneau {
+  width: 320px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-profils-rendu-panneau header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sandbox-planche .planche-profils-rendu-panneau h3,
+.sandbox-planche .planche-profils-rendu-panneau p {
+  margin: 0;
+}
+.sandbox-planche .planche-profils-rendu-panneau h3 {
+  font-size: 1rem;
+}
+.sandbox-planche .planche-profils-rendu-panneau p {
+  margin: 0 0 8px;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-choix,
+.sandbox-planche .planche-profils-rendu button {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-choix {
+  flex-direction: row;
+}
+.sandbox-planche .planche-profils-rendu-choix small {
+  display: block;
+  color: var(--atelier-doux);
+  line-height: 1.35;
+}
+.sandbox-planche .planche-profils-rendu-choix input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--atelier-encre);
+}
+.sandbox-planche .planche-profils-rendu button,
+.sandbox-planche .planche-lecteur .planche-profils-rendu button {
+  padding: 0 10px;
+  color: var(--atelier-encre);
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.sandbox-planche .planche-profils-rendu-etat {
+  margin-inline-start: auto;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-profils-rendu-etat svg {
+  width: 20px;
+  height: 20px;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:not(:empty) {
+  width: fit-content;
+  max-width: 15rem;
+  margin: 6px 0 6px auto;
+  padding: 8px 12px;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  box-shadow: var(--flottant-ombre);
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:empty {
+  margin: 0;
+}
+.sandbox-planche .planche-profils-rendu-retour {
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-profils-rendu,
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu {
+    inset-block: auto 8px;
+    inset-inline: 8px;
+    max-width: none;
+    max-height: calc(100% - 16px);
+  }
+  /* Fermée, la pastille tient entre les outils et le bouton Agents, sans couvrir ni l'un ni l'autre ; son avis se lit au-dessus. */
+  .sandbox-planche .planche-vue-cadre > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-inline: auto calc(var(--colonne-l) + 1rem + 52px + 8px);
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .sandbox-planche .planche-profils-rendu .planche-profils-rendu-avis:not(:empty) {
+    max-width: 10rem;
+    box-sizing: border-box;
+  }
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-inline: auto 8px;
+  }
+  /* Étages éclatés : fermée, la pastille se pose au-dessus du bandeau et reste touchable. */
+  .sandbox-planche .planche-vue-cadre:has(.planche-etages-bandeau) > .planche-profils-rendu:not(:has(.planche-profils-rendu-panneau)) {
+    inset-block-end: calc(var(--etages-bandeau-h, 0px) + 1rem);
+  }
+  /* Lecteur : sous Quitter, pour ne couvrir ni le titre du plan ni les boutons Précédent et Suivant. */
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu {
+    inset-block: calc(70px + env(safe-area-inset-top, 0px)) auto;
+    max-height: calc(100% - 148px);
+  }
+  /* Ouvert, le sélecteur passe devant un panneau déjà affiché : au téléphone, les deux occupent la même place. */
+  .sandbox-planche .planche-profils-rendu:has(.planche-profils-rendu-panneau) {
+    z-index: 30;
+  }
+  .sandbox-planche .planche-profils-rendu-panneau {
+    width: 100%;
+  }
+}
 
 /* Ambiance et son par plan (cas 4, lot C2, volet P, étape 4 ; maquette p4/c2-p4a-ambiance-sons.png). */
 .sandbox-planche .planche-ambiance-interrupteur {
@@ -10416,12 +10909,155 @@
   background: none;
   color: inherit;
 }
+/* Lot A17 (maquette A17-maquette.html) : « Qui peut ouvrir le lien », audience de chaque publication. */
+.sandbox-planche .planche-publication-audience {
+  margin: 0 0 0.25rem 1.6rem;
+}
+.sandbox-planche .planche-publication-audience .planche-publication-choix {
+  padding: 0.4rem 0.7rem;
+}
+.sandbox-planche .planche-publication-choix:disabled {
+  border-style: dashed;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.sandbox-planche .planche-publication .planche-publication-motif {
+  color: var(--atelier-accent);
+}
+.sandbox-planche .planche-publication-audience-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 0.25rem;
+  padding: 0 6px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 10px;
+  font-size: 0.8em;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-publication-audience-badge.est-organisations {
+  border-color: var(--atelier-accent);
+  color: var(--atelier-accent);
+}
+.sandbox-planche .planche-publication-actions button:disabled {
+  opacity: 0.5;
+}
+/* Au téléphone, les commandes d'une publication passent sous son texte et gardent leur libellé. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-publication-liste li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sandbox-planche .planche-publication-actions button {
+    flex: 1 1 100%;
+    min-height: 44px;
+    text-align: left;
+  }
+}
 .sandbox-planche .planche-reduire-saisie input.planche-volume-nom {
   width: 4.5rem;
 }
 .sandbox-planche .planche-volume-indicatif {
   font-size: 0.75em;
   opacity: 0.7;
+}
+/* F07.R-b : à 390 px, les tableaux et le lot d'étage défilent dans le panneau au lieu d'être coupés. */
+.sandbox-planche .planche-volume,
+.sandbox-planche .planche-murs-scan {
+  overflow-x: auto;
+}
+.sandbox-planche .planche-murs-scan fieldset {
+  min-width: 0;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-scinder-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td:first-child {
+  width: 38%;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-info-case {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+.sandbox-planche .planche-murs-scan fieldset .planche-info-case input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+/* Téléphone : chaque libellé sur sa ligne, son champ dessous sur toute la largeur. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-table-reglages tbody,
+  .sandbox-planche .planche-table-reglages tr,
+  .sandbox-planche .planche-table-reglages td {
+    display: block;
+  }
+  .sandbox-planche .planche-table-reglages tr {
+    padding-block: 0.2rem;
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-table-reglages td {
+    width: auto;
+    padding-block: 0.1rem;
+    border: 0;
+  }
+  .sandbox-planche .planche-table-blocs,
+  .sandbox-planche .planche-table-blocs tbody {
+    display: block;
+  }
+  .sandbox-planche .planche-table-blocs thead,
+  .sandbox-planche .planche-table-blocs td:empty {
+    display: none;
+  }
+  .sandbox-planche .planche-table-blocs tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.2rem 0.6rem;
+    padding: 0.4rem;
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-table-blocs td {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .sandbox-planche .planche-table-blocs td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+  .sandbox-planche .planche-table-blocs .planche-murs-scan-etat {
+    grid-column: 1 / -1;
+  }
+  .sandbox-planche .planche-table-blocs td[data-libelle]::before {
+    display: block;
+    color: var(--atelier-doux);
+    font-size: 0.72rem;
+    content: attr(data-libelle);
+  }
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table tbody,
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table tr,
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs tbody,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs tr,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs th,
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs td {
+    display: block;
+    width: auto;
+  }
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td {
+    padding-block: 0.15rem;
+    border: 0;
+  }
+  .sandbox-planche .planche-murs-scan fieldset .planche-scinder-table td:first-child {
+    width: auto;
+  }
+}
+.sandbox-planche .planche-murs-scan fieldset li {
+  overflow-wrap: anywhere;
 }
 .sandbox-planche .planche-murs-scan:focus {
   outline: none;
@@ -10700,6 +11336,60 @@
 }
 .sandbox-planche .planche-garde-corps-actions {
   margin: 0.5rem 0 0.25rem;
+}
+/* Profil le long d'un chemin (F07, lot 7) : libellé et valeur alignés ; au téléphone, le libellé au-dessus. */
+.sandbox-planche .planche-profil-chemin p {
+  margin: 0 0 0.3rem;
+}
+.sandbox-planche .planche-profil-chemin-champs {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.6rem;
+}
+.sandbox-planche .planche-profil-chemin-champs > p {
+  margin: 0;
+}
+.sandbox-planche .planche-profil-chemin-champs > label {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.15rem 0.5rem;
+  align-items: center;
+}
+.sandbox-planche .planche-profil-chemin-champs > button {
+  justify-self: start;
+}
+.sandbox-planche .planche-profil-chemin-barre .planche-champ-unite {
+  width: 5.2rem;
+}
+.sandbox-planche .planche-profil-chemin-barre .planche-mur-champ select {
+  min-height: 2.75rem;
+  padding: 0 0.4rem;
+  color: inherit;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-profil-chemin-barre .planche-mur-champ .planche-champ-unite > input {
+  width: 100%;
+  padding-right: 1.5rem;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-profil-chemin-champs > label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sandbox-planche .planche-profil-chemin .planche-garde-corps-valeurs td {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .sandbox-planche .planche-profil-chemin-barre label.planche-mur-champ {
+    display: grid;
+    flex-basis: 100%;
+    justify-items: start;
+  }
+  .sandbox-planche .planche-profil-chemin-barre label.planche-mur-champ > select,
+  .sandbox-planche .planche-profil-chemin-barre label.planche-mur-champ > .planche-champ-unite {
+    width: 100%;
+  }
 }
 /* Rampe (famille F07, lot 3, point 94 ; maquettes f07-lot3a-trace.png et f07-lot3b-rouverte.png). */
 .sandbox-planche .planche-panneau[data-planche-panneau="rampe"] {

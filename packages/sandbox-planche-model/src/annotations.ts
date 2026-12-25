@@ -19,6 +19,7 @@ import type { Escalier } from "./escaliers.js";
 import type { GardeCorps } from "./garde-corps.js";
 import type { MenuiserieGeneree } from "./menuiseries-generees.js";
 import type { SolPlinthes } from "./sols-plinthes.js";
+import type { ProfilChemin } from "./profils-chemin.js";
 import type { Rampe } from "./rampes.js";
 import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
@@ -435,6 +436,14 @@ export interface Niveau {
    * altitudes relatives au ±0,00), et altitude du niveau neuf plan qui s'y raccorde. Absente = niveau plan.
    */
   readonly arase?: AraseRelevee;
+  /**
+   * (LOD-0, Q15) Étage IFC d'origine d'un niveau importé : `globalId` de l'IfcBuildingStorey source, réutilisé à
+   * l'export (identité gardée par ID, jamais par nom ni par altitude). `hauteur` dit d'où vient la hauteur importée :
+   * « deduite » (écart jusqu'à l'étage suivant, un IfcBuildingStorey ne porte pas de hauteur) ou « non-evaluee »
+   * (dernier étage : la hauteur du document est une valeur de dessin, sans source). Absent = niveau créé dans la
+   * Planche ; `hauteur` absente = hauteur déclarée ou modifiée dans la Planche.
+   */
+  readonly ifc?: { readonly globalId: string; readonly hauteur?: "deduite" | "non-evaluee" };
 }
 
 /** Zone d'arase relevée : nom, source du relevé (texte libre, ex. « relevé du 12.11 »), points mesurés. */
@@ -743,6 +752,8 @@ export interface Annotations {
   readonly menuiseriesGenerees?: Readonly<Record<Id, MenuiserieGeneree>>;
   /** (Famille F07, lot 6, point 108) Sol et plinthes générés depuis les locaux ; opérations dans `sols-plinthes.ts`. */
   readonly solsPlinthes?: Readonly<Record<Id, SolPlinthes>>;
+  /** (Famille F07, lot 7, point 110) Profils le long d'un chemin, élément répété au pas ; opérations dans `profils-chemin.ts`. */
+  readonly profilsChemin?: Readonly<Record<Id, ProfilChemin>>;
   /** (Cas 4, lot C1, étape 5, D3-F3-027) Variantes nommées de toute la Planche ; opérations dans `variantes.ts`. */
   readonly variantes?: Readonly<Record<Id, Variante>>;
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
@@ -778,6 +789,7 @@ export interface Annotations {
   /** (F17, lot 7) Zones thermiques, confirmations des parois et conductivités saisies ; absent = aucune zone. */
   readonly schemasParametriques?: import("./schema-parametrique.js").SchemasParametriques;
   readonly zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
+  readonly fluides?: import("./fluides.js").Fluides;
   readonly classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 
@@ -816,6 +828,7 @@ export interface AnnotationsMutables {
   rampes: Record<Id, Rampe>;
   menuiseriesGenerees: Record<Id, MenuiserieGeneree>;
   solsPlinthes: Record<Id, SolPlinthes>;
+  profilsChemin: Record<Id, ProfilChemin>;
   variantes: Record<Id, Variante>;
   typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;
@@ -836,6 +849,7 @@ export interface AnnotationsMutables {
   exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
   schemasParametriques?: import("./schema-parametrique.js").SchemasParametriques;
   zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
+  fluides?: import("./fluides.js").Fluides;
   classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 

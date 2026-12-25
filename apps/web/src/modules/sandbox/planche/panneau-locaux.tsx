@@ -9,9 +9,11 @@
  * F17, lot 7 (maquettes f17-lot7a à d) : colonne Zone, choix de plusieurs locaux (Maj), sections Zones thermiques, Parois et
  * Constructions passées en enfants.
  */
-import type { ErreurLocal, Id, Local, MesureLocal, SaisieLocal } from "@parcours/sandbox-planche-model";
+import type { ErreurLocal, Id, Local, MesureLocal, Modele, SaisieLocal } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
+import { useHauteurs } from "./hauteurs-progressives";
+import { motifDe, obstacleDe } from "./planche-c3-programme";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_BARRE_LOCAUX, COMMANDES_LOCAUX, type Disponibilite, type IdCommandeLocal } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -36,6 +38,7 @@ function CelluleFauxPlafond({ local, lecture, onFauxPlafond }: { local: Local; l
 }
 
 export function PanneauLocaux({
+  modele,
   lignes,
   total,
   evalues,
@@ -53,6 +56,7 @@ export function PanneauLocaux({
   children,
   recherche,
 }: {
+  modele: Modele;
   lignes: readonly MesureLocal[];
   total: number;
   evalues: number;
@@ -74,6 +78,7 @@ export function PanneauLocaux({
   children?: ReactNode;
   recherche?: ReactNode;
 }) {
+  const { lu } = useHauteurs(modele, lignes);
   const courant = lignes.find((l) => l.local.id === choisi) ?? null;
   const [saisie, setSaisie] = useState<SaisieLocal>(() => saisieDe(courant));
   // Le local choisi a changé ailleurs (Annuler, autre choix) : le formulaire le suit.
@@ -120,7 +125,7 @@ export function PanneauLocaux({
                   </>
                 )}
                 <td className="planche-locaux-n"><CelluleFauxPlafond local={l.local} lecture={lecture} onFauxPlafond={onFauxPlafond} /></td>
-                <td className="planche-locaux-n" data-planche-local-hauteur-libre={l.hauteurLibre === null ? "non-evaluee" : l.hauteurLibre}>{l.hauteurLibre === null ? t("planche.locaux.non-evaluee") : `${deux(l.hauteurLibre)} m`}</td>
+                {lu(l) ? <td className="planche-locaux-n" title={obstacleDe(l) || motifDe(l)} data-planche-local-hauteur-libre={l.hauteurLibre === null ? "non-evaluee" : l.hauteurLibre}>{l.hauteurLibre === null ? t("planche.locaux.non-evaluee") : `${deux(l.hauteurLibre)} m`}</td> : <td className="planche-locaux-n" data-planche-local-hauteur-libre="a-lire">{t("planche.c3.hauteurs.a-lire")}</td>}
                 {zoneDe && (() => {
                   const z = zoneDe(l.local.id);
                   return <td translate="no" data-planche-local-zone={z?.nom ?? ""}>{z ? <><span className="planche-zones-pastille" style={{ background: z.couleur }} aria-hidden="true" />{z.nom}</> : "—"}</td>;

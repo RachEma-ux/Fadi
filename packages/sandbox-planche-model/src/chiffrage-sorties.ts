@@ -1,6 +1,6 @@
-import { chiffrer, type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage, type PrixChiffrage } from "./chiffrage.js";
+import { chiffrer, surfaceAncienneRegle, type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage, type PrixChiffrage } from "./chiffrage.js";
 
-type Comparaison = { readonly montant: string | null; readonly motif: "couverture" | "calcul" | null };
+type Comparaison = { readonly montant: string | null; readonly motif: "couverture" | "calcul" | "regle-surface" | null };
 // Identité native : ne rapproche jamais ce qui porte simplement un même nom ou index.
 function indexCouverture(lignes: readonly LigneChiffrable[]) {
   const cles = new Map<string, LigneChiffrable>(), ids = new Map<string, string>();
@@ -40,6 +40,8 @@ export function coutVarianteChiffrage(
 type PublicationCsv = {
   readonly id: string; readonly portee: PorteeChiffrage; readonly bordereau: string; readonly empreinteBordereau: string;
   readonly devise: string; readonly date: string; readonly calcul: EstimationChiffrage;
+  /** Règle de surface de la publication ; absente avant les surfaces par définition. */
+  readonly regleSurface?: number;
 };
 // Les champs décimaux et les champs texte restent distincts ; seul un texte pouvant être lu comme une formule est neutralisé.
 export const celluleTexteCsvChiffrage = (champ: string) => /^[\s\u0000-\u001f\uFEFF]*[=+\-@＝＋－＠]/u.test(champ) || /^[\t\r\n]/.test(champ) ? "'" + champ : champ;
@@ -51,11 +53,12 @@ const entete = ["schema", "estimatif", "bordereau_revision", "bordereau_sha256",
 /** Export projet d'une publication : jamais d'identifiant de Planche, de variante ou de source native privée. */
 export function csvChiffragePublication(x: PublicationCsv): string {
   const c = x.calcul;
+  const regle = surfaceAncienneRegle(x.portee, x.regleSurface, c.postes) ? "_regle_surface_anterieure" : "";
   return [ligne(entete), ...c.postes.map((p, i) => ligne([
     "fadi.chiffrage/1", x.id, x.bordereau, x.empreinteBordereau, x.date, x.devise, x.portee, String(i + 1),
     p.genre, celluleTexteCsvChiffrage(p.libelle), celluleTexteCsvChiffrage(p.lot), celluleTexteCsvChiffrage(p.unite), decimalCsv(p.quantite), p.code === null ? null : celluleTexteCsvChiffrage(p.code),
     decimalCsv(p.prixUnitaire), p.sourcePrix === null ? null : celluleTexteCsvChiffrage(p.sourcePrix), decimalCsv(p.montant), p.motifsQuantite?.length ? p.motifsQuantite.join(" / ") : p.motif,
     decimalCsv(c.coefficient?.valeur ?? null), c.coefficient ? celluleTexteCsvChiffrage(c.coefficient.motif) : null,
-    decimalCsv(c.sousTotal), decimalCsv(c.total), String(c.evalues), String(c.nombre), c.evalues === 0 ? "non_evalue" : c.evalues < c.nombre ? "partiel" : "complet",
+    decimalCsv(c.sousTotal), decimalCsv(c.total), String(c.evalues), String(c.nombre), (c.evalues === 0 ? "non_evalue" : c.evalues < c.nombre ? "partiel" : "complet") + regle,
   ]))].join("\r\n") + "\r\n";
 }

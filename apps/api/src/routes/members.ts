@@ -469,8 +469,9 @@ membersRouter.delete("/:userId", async (req, res) => {
     // Ordre des verrous des écritures Studio (le projet, puis la ligne du membre) : le projet d'abord, sinon la libération
     // de la réservation (UPDATE projects) pourrait s'interbloquer avec une écriture concurrente du membre.
     await lockProject(tx, project.id);
-    // Retrait ou départ : la participation qui porte le partage est terminée et datée (lot OP-PONT, ancien miroir).
-    const gone = await revokeShare(tx, project.id, userId);
+    // Retrait ou départ : la participation qui porte le partage est terminée et datée, les paquets diffusés refermés
+    // (lot OP-PONT, ancien miroir).
+    const gone = await revokeShare(tx, project.id, userId, req.user!.id);
     const rows = gone ? [gone] : [];
     if (gone) {
       // Fin de participation (écart E6) : réservation d'édition et verrous fins libérés dans la même transaction.

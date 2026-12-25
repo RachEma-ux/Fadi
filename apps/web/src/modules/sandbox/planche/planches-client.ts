@@ -66,6 +66,17 @@ export async function lirePlancheServeur(id: string): Promise<(PlancheServeur & 
   return fiche && modele ? { ...fiche, modele } : null;
 }
 
+/**
+ * Droit de sortir la position de cette Planche dans un fichier (`null` : le serveur n'a pas répondu, ou ne garde pas encore
+ * cette Planche). Rien ne sort sans un oui.
+ */
+export async function positionExportable(id: string): Promise<boolean | null> {
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/position-exportable`);
+  if (!r?.ok) return null;
+  const c = (await r.json().catch(() => null)) as { accordee?: unknown } | null;
+  return typeof c?.accordee === "boolean" ? c.accordee : null;
+}
+
 /** Envoie un enregistrement fait sur `versionBase` (0 = absente du serveur). */
 export async function envoyerPlanche(id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]): Promise<IssueEnvoi> {
   // Un seul texte : contrôlé tel que le serveur le relira, puis envoyé tel quel (le dessin n'est sérialisé qu'une fois).
@@ -188,11 +199,11 @@ export async function requeteEdition(adresse: string, init?: RequestInit): Promi
 /** Seules les opérations d'émission du projet peuvent emprunter ce raccord. */
 export async function requeteEmission(
   projet: string,
-  cible: { piece: string; operation: "decisions" | "archive" } | null,
+  cible: { piece: string; operation: "decisions" | "archive" | "contenu" | "diffusion" } | null,
   init?: RequestInit,
 ): Promise<Response> {
   const segment = /^[a-zA-Z0-9_-]+$/;
-  if (!segment.test(projet) || (cible && (!segment.test(cible.piece) || !["decisions", "archive"].includes(cible.operation)))) {
+  if (!segment.test(projet) || (cible && (!segment.test(cible.piece) || !["decisions", "archive", "contenu", "diffusion"].includes(cible.operation)))) {
     throw new TypeError("Adresse d'émission invalide.");
   }
   const chemin = `${ADRESSE_PLANCHES}/emissions/projets/${projet}` + (cible ? `/${cible.piece}/${cible.operation}` : "");

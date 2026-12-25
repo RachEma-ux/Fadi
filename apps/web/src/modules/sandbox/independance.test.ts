@@ -54,9 +54,16 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
           && (c === "lib/moteur-3d/lecteur-scene" || c === "lib/moteur-3d/webgl2")) continue;
         // A12 : le panneau de visite consomme la navigation immersive pure.
         if (f === join(RACINE, "planche", "visite-immersive.tsx") && c === "lib/moteur-3d/navigation-immersive") continue;
-        // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau.
+        // A7 : la vue Planche réutilise la fabrique WebGL2 et la libération GPU du noyau.
+        if (f === join(RACINE, "planche", "vue-planche.ts")
+          && (c === "lib/moteur-3d/webgl2" || c === "lib/moteur-3d/ressources-gpu")) continue;
+        // A13 : les trois hôtes de la Planche et le sélecteur n'importent que le contrat pur des profils.
+        if (c === "lib/moteur-3d/profils" && ["Planche.tsx", "vue-planche.ts", "lecteur-presentation.tsx", "selecteur-profils-rendu.tsx"]
+          .some((nom) => f === join(RACINE, "planche", nom))) continue;
+        // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau ; Mission #682 lot 03 : le picking pur et le registre des
+        // ressources GPU du noyau (sans module, route ni client d'API) s'y ajoutent.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).
-        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire))|components\/ChoixLangue)$/);
+        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/(navigation|picking|ressources-gpu)|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire))|components\/ChoixLangue)$/);
       }
     }
   });
@@ -206,7 +213,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
   });
 
   it("le modèle de la Planche vient du paquet copié, jamais de l'original", () => {
-    const uses = sources.filter((f) => /\.tsx?$/.test(f)).flatMap((f) => imports(f)).filter((i) => i.startsWith("@parcours/"));
+    const k2 = join(RACINE, "planche", "planche-c3-c5-k2.ts");
+    expect(imports(k2)).toEqual(["@parcours/domain-model"]);
+    expect(code(k2)).toContain('import { FORMAT_K2, lireContratK2, UNITES_F11_K2, type ReferenceModele, type DroitsReferencesContrat } from "@parcours/domain-model";');
+    const uses = sources.filter((f) => f !== k2 && /\.tsx?$/.test(f)).flatMap((f) => imports(f)).filter((i) => i.startsWith("@parcours/"));
     expect(new Set(uses)).toEqual(new Set(["@parcours/sandbox-planche-model"]));
   });
 

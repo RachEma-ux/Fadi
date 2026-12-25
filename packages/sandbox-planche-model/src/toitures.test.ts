@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
 import { boiteOccurrence, contexte, estSolide, modeleVide, pousserTirer, volume, type Modele } from "./geometrie-libre.js";
+import { exporterIfcStructure, relireIfcStructure } from "./ifc-structure.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { altitudeFaitage, coteLePlusLong, estToiture, modifierToiture, oublierToiture, poserToiture, surfaceRampante, toitureDeOccurrence, toitureIntacte } from "./toitures.js";
 import { v3 } from "./vecteur.js";
@@ -34,6 +35,30 @@ describe("toitures", () => {
     expect(surfaceRampante(t)).toBeCloseTo(80, 9);
     expect(altitudeFaitage(t)).toBeCloseTo(9.09, 9);
     expect(toitureIntacte(r.modele, t)).toBe(true);
+  });
+
+  it("export IFC (Q14) : une toiture intacte écrit ses paramètres dans Fadi_Toiture ; retouchée à la main, aucun jeu", () => {
+    const { m, n } = combles();
+    const niveau = m.annotations!.niveaux![n]!;
+    const options = { schema: "IFC4", georef: false, nom: "Toits", maintenant: new Date("2026-12-22T00:00:00Z"), reference: null } as const;
+    const exporter = (x: Modele) => exporterIfcStructure(x, options);
+    const r = ok(poserToiture(m, rect(10, 8), { type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 }, niveau));
+    const t = r.modele.annotations!.toitures![r.id]!;
+    const e = exporter(r.modele);
+    expect(e.contenu).toContain(`IFCPROPERTYSINGLEVALUE('Identifiant',$,IFCIDENTIFIER('${t.id}'),$)`);
+    expect(e.contenu).toContain("IFCPROPERTYSINGLEVALUE('Type',$,IFCLABEL('deux-pans'),$)");
+    expect(e.contenu).toContain("IFCPROPERTYSINGLEVALUE('PenteDegres',$,IFCREAL(35.),$)");
+    expect(e.contenu).toContain("IFCPROPERTYSINGLEVALUE('Epaisseur',$,IFCPOSITIVELENGTHMEASURE(0.3),$)");
+    expect(e.jeuxProprietes).toBe(1);
+    expect(relireIfcStructure(e, "IFC4", e.contenu).ecarts).toEqual([]);
+    // Toiture plate : aucune pente écrite (jamais zéro à la place d'une valeur absente).
+    const plate = ok(poserToiture(m, rect(10, 8), { type: "plate", pente: null, epaisseur: 0.3, decalage: 0 }, niveau));
+    expect(exporter(plate.modele).contenu).toContain("'Fadi_Toiture'");
+    expect(exporter(plate.modele).contenu).not.toContain("PenteDegres");
+    const signe = { ...t, signature: "autre" };
+    const retouche = { ...r.modele, annotations: { ...r.modele.annotations!, toitures: { [t.id]: signe } } };
+    expect(toitureIntacte(retouche, signe)).toBe(false);
+    expect(exporter(retouche).contenu).not.toContain("Fadi_Toiture");
   });
 
   it("deux pans sur le côté le plus long : faîtage parallèle, à mi-profondeur ; solide de volume aire × épaisseur", () => {

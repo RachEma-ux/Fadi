@@ -19,6 +19,7 @@
  */
 import { and, eq, ne, sql } from "drizzle-orm";
 import { people, projectParticipations, projectRoleAssignments, projects, type ParticipationStatus, type ProjectBusinessRole } from "../db/schema.js";
+import { fermerDiffusions, fermerDiffusionsSansDroit } from "./fin-participation.js";
 import { newId } from "./ids.js";
 import { mergedShareRole, shareBusinessRole, shareExportFlag, shareRoleFromRoles, type ShareRole } from "./project-access.js";
 import type { Tx } from "./step-rows.js";
@@ -102,7 +103,8 @@ export interface GrantShareInput {
  * Pose ou change le partage d'un compte (non propriétaire), dans la transaction de l'appelant — même effet que l'ancien
  * miroir sur une ligne `project_members` insérée ou modifiée : personne créée au besoin ; participation en cours
  * réutilisée (un contact devient actif, une participation suspendue LE RESTE), sinon nouvelle participation active
- * commencée aujourd'hui ; rôle `acces` unique (Lecteur ou Concepteur) ; export accordé seulement à un lecteur.
+ * commencée aujourd'hui ; rôle `acces` unique (Lecteur ou Concepteur) ; export accordé seulement à un lecteur. Un export
+ * perdu referme les paquets diffusés à ce compte.
  */
 export async function grantShare(tx: Tx, input: GrantShareInput): Promise<{ before: ShareRow | null; after: ShareRow }> {
   const owner = await ownerOf(tx, input.projectId);
@@ -131,20 +133,24 @@ export async function grantShare(tx: Tx, input: GrantShareInput): Promise<{ befo
   await tx.insert(projectRoleAssignments).values({ id: newId("pra"), participationId: partId, role: wanted, scopeType: "projet", origin: "acces", grantedBy: input.grantedBy ?? null })
     .onConflictDoNothing();
   const after = await shareOf(tx, input.projectId, input.userId);
+  const exporte = (p: ShareRow) => p.role === "editeur" || p.canExport;
+  if (before && exporte(before) && !exporte(after!)) await fermerDiffusionsSansDroit(tx, input.projectId, input.userId, input.grantedBy ?? null);
   return { before, after: after! };
 }
 
 /**
  * Retire le partage (retrait par le propriétaire, départ du membre) — effet de l'ancien miroir sur une ligne supprimée :
- * la participation en cours est terminée et datée (aucun retour ne la rouvre). Renvoie le partage retiré, ou null.
+ * la participation en cours est terminée et datée (aucun retour ne la rouvre), les paquets diffusés à ce compte se
+ * referment. `actorId` : auteur du retrait (à défaut, le compte lui-même). Renvoie le partage retiré, ou null.
  */
-export async function revokeShare(tx: Tx, projectId: string, userId: string): Promise<ShareRow | null> {
+export async function revokeShare(tx: Tx, projectId: string, userId: string, actorId: string | null = null): Promise<ShareRow | null> {
   const before = await shareOf(tx, projectId, userId, { lock: true });
   if (!before) return null;
   await tx.update(projectParticipations)
     .set({ status: "terminee", endsOn: sql`greatest(current_date, coalesce(${projectParticipations.startsOn}, current_date))`, updatedAt: new Date() })
     .where(and(eq(projectParticipations.projectId, projectId), ne(projectParticipations.status, "terminee"),
       sql`${projectParticipations.personId} IN (SELECT id FROM people WHERE user_id = ${userId})`));
+  await fermerDiffusions(tx, projectId, userId, actorId);
   return before;
 }
 

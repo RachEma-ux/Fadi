@@ -1,6 +1,6 @@
 import { candidatGlobalIdStep, enumDe, lireStep, refDe, refsDe, texteDe, type EntiteIfcStep, type FichierStep } from "./ifc-step.js";
 import { sha256Hex } from "./empreinte.js";
-import { composer, identifierOccurrencesIfc, inverserMatrice, type Id, type IdentiteIfc, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { composer, identifierOccurrencesIfc, inverserMatrice, type Contexte, type Id, type IdentiteIfc, type Matrice4, type Modele } from "./geometrie-libre.js";
 
 /** Identités STEP conservées par valeur. Aucun numéro de ligne ne traverse un export. */
 export interface LienBaieIfc {
@@ -158,6 +158,9 @@ function contourCanonique(points: readonly string[]): string {
   return premier ?? "";
 }
 
+/** Empreintes des contenus sans imbrication : un contenu n'est jamais modifié sur place, la sienne ne peut pas changer. */
+const empreintesGardees = new WeakMap<Contexte, { readonly empreinte: string | null }>();
+
 /**
  * Forme d'une définition, sans matière, nom ni verrou : contours et trous de chaque face, arêtes et contenu imbriqué, par leurs points. Deux découpages
  * différents des mêmes points n'ont pas la même empreinte ; les identifiants internes n'y entrent pas. Rend `null` si un
@@ -166,6 +169,8 @@ function contourCanonique(points: readonly string[]): string {
 function empreinteTopologique(m: Modele, definition: Id, profondeur = 0): string | null {
   const c = m.definitions[definition]?.contenu;
   if (!c || profondeur > 32) return null;
+  const gardee = empreintesGardees.get(c);
+  if (gardee) return gardee.empreinte;
   let complete = true;
   const point = (id: Id) => {
     const p = c.sommets[id]?.position;
@@ -182,7 +187,17 @@ function empreinteTopologique(m: Modele, definition: Id, profondeur = 0): string
     if (e === null) return null;
     enfants.push(`${o.transformation.join(",")}:${e}`);
   }
-  return complete ? sha256Hex(JSON.stringify([points, faces, aretes, enfants.sort()])) : null;
+  const empreinte = complete ? sha256Hex(JSON.stringify([points, faces, aretes, enfants.sort()])) : null;
+  if (!enfants.length) empreintesGardees.set(c, { empreinte });
+  return empreinte;
+}
+
+/** Calcule d'avance l'empreinte d'une définition sans imbrication ; `false` s'il n'y avait rien à calculer. */
+export function preparerEmpreinte(m: Modele, definition: Id): boolean {
+  const c = m.definitions[definition]?.contenu;
+  if (!c || empreintesGardees.has(c) || Object.keys(c.occurrences).length) return false;
+  empreinteTopologique(m, definition);
+  return true;
 }
 
 /** Empreintes mémorisées par définition, le temps d'un import ou d'un export (un mur porte plusieurs baies). */

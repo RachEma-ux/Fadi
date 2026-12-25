@@ -57,6 +57,7 @@ import { adminBibliothequeMatieresRouter } from "./bibliotheque-matieres.js";
 import { adminNuanciersRouter } from "./nuanciers.js";
 import { adminClassificationsRouter } from "./classifications.js";
 import { adminExigencesRouter } from "./exigences.js";
+import { fermerDiffusions } from "../../lib/fin-participation.js";
 import { adminFournisseursCarteRouter } from "./fournisseurs-carte.js";
 import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
 
@@ -221,6 +222,8 @@ adminRouter.post("/users/:userId/suspend", async (req, res) => {
     const revoked = await revokeUserSessions(id, null, tx);
     // Un compte suspendu perd aussi ses jetons d'agent de Studio (ils ne revivent pas à la réactivation).
     await revokeUserAgentTokens(id, tx);
+    // Paquets diffusés à ce compte, tous projets : refermés, une réactivation ne les rend pas.
+    await fermerDiffusions(tx, null, id, req.user!.id);
     // Réservations d'édition (« un seul éditeur actif ») détenues : libérées, le projet redevient modifiable par les autres.
     const released = await tx.execute(sql`UPDATE projects SET editing_lock = NULL WHERE editing_lock->>'userId' = ${id} RETURNING id`);
     await audit(tx, { actorId: req.user!.id, action: "admin.user.suspended", target: { type: "user", id }, metadata: { revokedSessions: revoked, releasedLocks: released.rows.length }, ip: clientIp(req) });

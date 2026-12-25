@@ -388,6 +388,104 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   const nues = feuilles(lue.body).filter(([, x]) => portees(x).length);
   check("décision avec accès : chaque champ est contrôlé", nues.length === 0, nues.slice(0, 10));
 }
+// --- Lien de consultation d'une Planche, ouvert sans compte : le dessin et les seules rubriques cochées --------------------
+{
+  const CLE = `lien-${T}`, modele = JSON.parse(readFileSync(new URL("./fixtures/planche-maison-studio.json", import.meta.url), "utf8"));
+  modele.annotations.reglages = {
+    accrochageLongueur: 0.01, accrochageAngle: 15, extremitesTexte: "fleche-fermee", alignerTexte: "epingle", extremitesCote: "barre", alignerCote: "centre",
+    emplacement: { latitude: LAT, longitude: LON, nord: 1.5, lieu: LIEU },
+    donneesExtensions: { "planche-c3-surfaces": { c: { genre: "citation", categorie: "SU", source: "Notice-Essai", document: "notice", surface: 12 } } },
+  };
+  const enregistrer = (qui, m) => qui.appel("PUT", `/sandbox/planches/${CLE}`, { nom: "Planche à montrer", modele: m, versionBase: 0, operations: [] });
+  ok(await enregistrer(proprio, modele), "Planche à montrer");
+  ok(await enregistrer(lecteur, modele), "Planche du lecteur");
+  const dossier = (copie) => ({ ...modele, annotations: { ...modele.annotations, reglages: { ...modele.annotations.reglages, donneesExtensions: { ...modele.annotations.reglages.donneesExtensions, "planche-c3-dossier": { copie: { revision: "r1", ...copie } } } } } });
+  const creer = (qui, m, nom = "Maison") => qui.appel("POST", "/sandbox/consultations", { nom, modele: m, mesure: true, echeance: null });
+  const visiteur = await navigateur.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "fr-CH", timezoneId: "Europe/Zurich" });
+  const lire = async (jeton) => { const r = await visiteur.request.get(`${BASE}/consultation/api/${jeton}`); return { status: r.status(), texte: await r.text() }; };
+  const sans = ok(await creer(proprio, dossier({ rubriques: ["capacite"] })), "lien sans position").lien.jeton;
+  const lu = await lire(sans);
+  check("lien, position et surfaces non cochées : ni l'une ni les autres ne sont envoyées", lu.status === 200 && portees(lu.texte).length === 0 && !lu.texte.includes("Notice-Essai") && lu.texte.includes("occurrences"), [lu.status, portees(lu.texte)]);
+  await sql.query("UPDATE sandbox_consultations SET modele = $1 WHERE jeton = $2", [JSON.stringify(modele), sans]);
+  const ancien = await lire(sans);
+  check("lien antérieur, rangé avec tout le dessin : même règle à la lecture", ancien.status === 200 && portees(ancien.texte).length === 0 && !ancien.texte.includes("Notice-Essai"), [ancien.status, portees(ancien.texte)]);
+  // Une Planche rattachée au projet d'un autre : sa position suit le droit d'export de ce projet.
+  await sql.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, 'planche', $4)", [`pc_${T}`, projet, lecteur.id, CLE]);
+  const avecPosition = dossier({ rubriques: [], position: true, planche: CLE });
+  const refus = await creer(lecteur, avecPosition);
+  check("lecteur sans export : la position ne peut pas être incluse", refus.status === 403 && refus.body?.motif === "export", [refus.status, refus.texte]);
+  // Le même, avec un projet à lui : le lien suit les projets relevés à sa création, où que la Planche soit rattachée ensuite.
+  const retirer = (id) => sql.query("DELETE FROM projets_contenus WHERE id = $1", [id]);
+  await retirer(`pc_${T}`);
+  const seule = await creer(lecteur, avecPosition);
+  check("Planche rattachée à aucun projet : la position ne peut pas être incluse", seule.status === 403 && seule.body?.motif === "projet", [seule.status, seule.texte]);
+  const autre = await creer(lecteur, dossier({ rubriques: [], position: true, planche: `${CLE}-autre` }));
+  check("dossier qui nomme une autre Planche : refusé", autre.status === 403 && autre.body?.motif === "planche", [autre.status, autre.texte]);
+  const export_ = (oui) => proprio.appel("PATCH", `/projects/${projet}/members/${lecteur.id}`, { canExport: oui });
+  await sql.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ($1, $2, $3, 'planche', $4)", [`pc2_${T}`, projet, lecteur.id, CLE]);
+  ok(await export_(true), "export accordé");
+  const suivi = ok(await creer(lecteur, avecPosition), "lien avec position").lien.jeton;
+  const ouvert = await lire(suivi);
+  ok(await export_(false), "export retiré");
+  const retire = await lire(suivi);
+  await retirer(`pc2_${T}`);
+  const detachee = await lire(suivi);
+  check("export accordé puis retiré, puis Planche détachée : la position part du lien et n'y revient pas",
+    portees(ouvert.texte).length > 0 && [retire, detachee].every((x) => x.status === 200 && portees(x.texte).length === 0), [portees(ouvert.texte), portees(retire.texte), portees(detachee.texte)]);
+  const sien = ok(await lecteur.appel("POST", "/projects", { code: `L.${T}`, name: "Projet du lecteur" }), "projet du lecteur").id;
+  ok(await lecteur.appel("POST", `/projects/${sien}/contenus`, { genre: "planche", cible: CLE }), "Planche rattachée ailleurs");
+  const ailleurs = await creer(lecteur, avecPosition);
+  const copie = await lecteur.appel("PUT", `/sandbox/planches/${CLE}-loin`, { nom: "Ailleurs", modele: { ...modele, annotations: { ...modele.annotations, reglages: { ...modele.annotations.reglages, emplacement: { latitude: 10.5, longitude: 5.5, nord: 0 } } } }, versionBase: 0, operations: [] });
+  ok(copie, "Planche ailleurs"); ok(await lecteur.appel("POST", `/projects/${sien}/contenus`, { genre: "planche", cible: `${CLE}-loin` }), "Planche ailleurs rattachée");
+  const loin = dossier({ rubriques: [], position: true, planche: `${CLE}-loin` });
+  loin.annotations.reglages.emplacement = { latitude: 10.5, longitude: 5.5, nord: 0 };
+  const sansSite = await creer(lecteur, loin);
+  check("projet sans site déclaré à cet endroit : la position ne peut pas être incluse", sansSite.status === 403 && sansSite.body?.motif === "site", [sansSite.status, sansSite.texte]);
+  check("Planche rattachée ensuite à un autre projet : la position ne peut pas être incluse", ailleurs.status === 403 && ailleurs.body?.motif === "export" && !ailleurs.texte.includes(projet), [ailleurs.status, ailleurs.texte]);
+  const court = await creer(proprio, modele, `Site ${LAT.toFixed(2)} / ${LON.toFixed(2)}`);
+  check("emplacement écrit court dans le nom du lien : refusé", court.status === 422 && court.body?.motif === "texte-coordonnees", [court.status, court.texte]);
+  const ecrit = await creer(proprio, modele, `Borne X ${E} Y ${N}`);
+  check("coordonnées écrites : lien refusé à son auteur, sans répéter la valeur", ecrit.status === 422 && ecrit.body?.motif === "texte-coordonnees" && portees(ecrit.texte).length === 0, [ecrit.status, ecrit.texte]);
+
+  // À l'écran : la case est décochée, et le lien ne montre la position qu'une fois cochée.
+  const ctx = await navigateur.newContext({ storageState: proprio.etat, viewport: { width: 1280, height: 900 }, locale: "fr-CH", timezoneId: "Europe/Zurich" });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(60_000);
+  await page.goto(`${BASE}/sandbox?planche=${CLE}`);
+  await page.waitForFunction((lieu) => window.fadiPlanche?.modele().annotations?.reglages?.emplacement?.lieu === lieu, LIEU);
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Control+Alt+7");
+  const panneau = page.locator("[data-planche-consultations]"), position = panneau.locator("[data-planche-consultation-position]"), ombres = panneau.locator('[data-planche-consultation-rubrique="ombres"]');
+  await panneau.locator('[data-section-pliable="consultation-dossier"] > summary').click();
+  await position.waitFor();
+  check("panneau : position décochée au départ, étude d'ombres liée à elle", !(await position.isChecked()) && (await ombres.isDisabled()));
+  const parEcran = async () => {
+    const [r] = await Promise.all([page.waitForResponse((x) => x.request().method() === "POST" && new URL(x.url()).pathname === "/sandbox/consultations"), panneau.locator('[data-planche-commande="creer-lien"]').click()]);
+    return (await r.json()).lien?.jeton;
+  };
+  await panneau.locator('[data-planche-consultation-rubrique="surfaces"]').check();
+  const j1 = await parEcran(), l1 = await lire(j1);
+  check("créé à l'écran, surfaces cochées : les surfaces, sans la position", l1.status === 200 && l1.texte.includes("Notice-Essai") && portees(l1.texte).length === 0, [l1.status, portees(l1.texte)]);
+  await position.check();
+  await page.screenshot({ path: `${OUT}/lien-panneau.png` });
+  const j2 = await parEcran(), l2 = await lire(j2);
+  check("créé à l'écran, position cochée, Planche sur le site du projet : elle est servie, et sa Planche d'origine jamais", l2.status === 200 && portees(l2.texte).length > 0 && !l2.texte.includes(CLE), [l2.status, portees(l2.texte)]);
+  await ctx.close();
+  const telephone = await visiteur.newPage(), erreurs = [];
+  telephone.on("pageerror", (x) => erreurs.push(x.message));
+  for (const [jeton, incluse] of [[j1, false], [j2, true]]) {
+    await telephone.goto(`${BASE}/consultation/${jeton}`);
+    await telephone.locator(".c3-public summary").click();
+    // Chaque rubrique du dossier est pliée au départ.
+    await telephone.locator('.c3-public [data-section-pliable="rubrique-surfaces"] > summary').click();
+    await telephone.locator(".c3-public article").first().waitFor();
+    const texte = await telephone.locator(".c3-public").innerText();
+    check(`page du lien, sans compte, position ${incluse ? "" : "non "}incluse : elle dit ce qui est envoyé`, /Surfaces et sources du métré/.test(texte) && /La position du site est incluse/.test(texte) === incluse && !/ombres/i.test(texte), texte);
+    await telephone.screenshot({ path: `${OUT}/lien-telephone-${incluse ? "avec" : "sans"}.png` });
+  }
+  check("page du lien : aucune erreur", erreurs.length === 0, erreurs);
+  await visiteur.close();
+}
 // --- Retrait de l'export, onglet ouvert : plus rien de la position dans la page ni dans le navigateur --------------------
 {
   const ctx = await navigateur.newContext({ storageState: avecExport.etat, viewport: { width: 1280, height: 900 } });

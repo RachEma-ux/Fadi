@@ -70,6 +70,8 @@ export const ICONES_INTERFACE = {
   // Aperçu du plan de vol (cas 4, lot C2, étape P1 : maquette c2-p1b-apercu.jpg).
   volArreter: "player-stop",
   volPleinEcran: "maximize",
+  /** Badge « Scène » d'un plan ajouté depuis « Mes scènes » (A16a). */
+  volScene: "camera",
   volPrecedent: "player-skip-back",
   volLecture: "player-play",
   volPause: "player-pause",
@@ -98,6 +100,9 @@ export const ICONES_INTERFACE = {
   contexteJeu: "stack-2",
   contexteLireJeu: "file-import",
   contexteRelireJeu: "refresh",
+  // Cas 4, C3.3 : tableau des sommets d'une limite.
+  sommetsRemplacer: "replace",
+  sommetsExporter: "file-type-csv",
   couchePrete: "circle-check",
   coucheDepassement: "alert-triangle",
   coucheNonEvaluee: "circle-dashed",

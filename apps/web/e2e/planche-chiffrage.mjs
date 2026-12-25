@@ -37,6 +37,11 @@ const complet = { ...vue, id: "4", partageLe: "2026-12-19T21:00:00Z", peutRetire
     postes: ["144", "144", "150"].map((montant, i) => ({ ...vue.calcul.postes[0], code: "A", quantite: i === 2 ? "12.5" : "12", montant })),
   },
 };
+// Publié avant les surfaces par définition : ses m² comptaient toutes les faces ; aucun numéro de règle.
+const ancien = { ...vue, id: "3", portee: "metres", partageLe: "2026-12-18T21:00:00Z", peutRetirer: false,
+  calcul: { ...vue.calcul, evalues: 1, nombre: 1, sousTotal: "336", total: "369.6", lots: [{ lot: "Menuiserie", montant: "336", evalues: 1, nombre: 1 }],
+    postes: [{ ...vue.calcul.postes[0], unite: "m²", quantite: "28", montant: "336" }] },
+};
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 let pageCourante;
 let dernieresErreurs;
@@ -85,7 +90,7 @@ try {
         return json({ vue, empreinteApercu: "abcdef" });
       }
       if (chemin === racine + "/estimatifs") {
-        if (req.method() === "GET") return json({ estimatifs: partage ? [partage, complet] : [complet] });
+        if (req.method() === "GET") return json({ estimatifs: partage ? [partage, complet, ancien] : [complet, ancien] });
         demandesPartage++;
         assert.equal(req.postDataJSON().confirmation, true);
         assert.equal(req.postDataJSON().empreinteApercu, "abcdef");
@@ -150,8 +155,18 @@ try {
       await row.getByLabel(en ? "Imported unit price" : "Prix unitaire importé").fill(code);
       await row.getByLabel(en ? "Declared trade" : "Lot déclaré").fill("Menuiserie");
     }
+    // Sections pliées par défaut, résumé d'une ligne ; celles qui restent à remplir sont ouvertes.
+    const sections = () => panneau.locator("details[data-section-pliable]").evaluateAll(l => Object.fromEntries(l.map(d => [d.dataset.sectionPliable, d.open])));
+    assert.deepEqual(await sections(), { importer: false, bordereau: true, quantites: true, coefficient: false, partages: false });
+    const deplier = async nom => { if (!(await sections())[nom]) await panneau.locator(`[data-section-pliable='${nom}'] > summary`).click(); };
+    const resumeDe = nom => panneau.locator(`[data-section-pliable='${nom}'] > summary .planche-section-resume`).textContent();
+    assert.equal(await resumeDe("coefficient"), en ? "None" : "Aucun");
+    await deplier("coefficient");
     await panneau.getByLabel(en ? "Declared factor" : "Coefficient déclaré").fill(en ? "1.1" : "1,1");
+    assert.equal(await resumeDe("coefficient"), en ? "To be completed" : "À compléter");
     await panneau.getByLabel(en ? "Reason for the factor" : "Motif du coefficient").fill("Pose");
+    assert.match(await resumeDe("coefficient"), en ? /^1\.10?, Pose$/ : /^1,10?, Pose$/);
+    assert.match(await resumeDe("quantites"), en ? /items included: 3 of \d+$/ : /postes retenus : 3 sur \d+$/);
     if (largeur === 1280) {
       // Le comparatif reste au-dessus sans démonter un formulaire de chiffrage en cours.
       await canevas.focus();
@@ -177,7 +192,19 @@ try {
     await page.screenshot({ path: `${OUT}/${langue}-${largeur}.png` });
     await apercu.getByRole("checkbox").check();
     await apercu.getByRole("button", { name: en ? "Share this estimate" : "Partager cet estimatif" }).click();
+    // L'ancien estimatif garde ses chiffres et signale que la règle des surfaces a changé ; un estimatif sans m² ne dit rien.
+    const enregistre = panneau.locator("[data-chiffrage-partage='3']");
+    await enregistre.waitFor({ state: "attached" });
+    await deplier("partages");
+    await enregistre.locator("summary").click();
+    await enregistre.locator("[data-chiffrage-regle-surface]").getByText(en ? /Figures kept as saved.*area rule has changed/ : /Chiffres gardés tels qu'enregistrés.*règle des surfaces a changé/).waitFor();
+    await enregistre.getByText(en ? "369.60 CHF" : "369,60 CHF", { exact: true }).waitFor();
+    assert.equal(await panneau.locator("[data-chiffrage-regle-surface]").count(), 1);
+    await enregistre.locator("[data-chiffrage-regle-surface]").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${OUT}/regle-surface-${langue}-${largeur}.png` });
+    await enregistre.locator("summary").click();
     const visible = panneau.locator("[data-chiffrage-partage='5']");
+    await visible.waitFor();
     await visible.locator("summary").click();
     const [fichier] = await Promise.all([page.waitForEvent("download"), visible.locator("[data-chiffrage-export]").click()]);
     assert.equal(fichier.suggestedFilename(), "chiffrage-5.csv");
@@ -228,6 +255,8 @@ try {
     // Rouvrir Chiffrage par la barre de contexte, puis retirer la publication.
     if (!(await panneau.isVisible())) await page.locator("[data-planche-panneau-icone='chiffrage']").click();
     await panneau.locator("[data-chiffrage-projet]").selectOption("f11-recette");
+    await visible.waitFor({ state: "attached" });
+    await deplier("partages");
     await visible.locator("summary").click();
     await visible.getByRole("button", { name: en ? "Remove from project" : "Retirer du projet" }).click();
     await visible.getByRole("button", { name: en ? "Confirm removal" : "Confirmer le retrait" }).click();

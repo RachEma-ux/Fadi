@@ -1,3 +1,4 @@
+import { lignesCsvFluides } from "./fluides.js";
 /**
  * Nomenclature électrique (famille F21, lot 3 ; maquettes `analyses/familles/F21-Reseaux/maquettes/
  * f21-lot3a-nomenclature.png` et `f21-lot3b-export-csv.png`, validation n° 109 du 05.12.2026). Pur : ni React, ni DOM.
@@ -123,5 +124,5 @@ export function csvNomenclatureElectrique(m: Modele): string {
   const nC = cab.reduce((s, l) => s + l.nombre, 0);
   const evaluees = cab.filter((l) => l.longueur !== null);
   const total = [texte("Total"), "", "", "", texte(`${nA} appareil${nA > 1 ? "s" : ""}, ${nC} câble${nC > 1 ? "s" : ""}`), evaluees.length ? metres(evaluees.reduce((s, l) => s + l.longueur!, 0)) : texte("non évaluée"), ""].join(";");
-  return "﻿" + [entete, ...lignesA, ...lignesC, total].join("\r\n") + "\r\n";
+  return "﻿" + [entete, ...lignesA, ...lignesC, total, ...(m.annotations?.fluides ? lignesCsvFluides(m.annotations.fluides) : [])].join("\r\n") + "\r\n";
 }

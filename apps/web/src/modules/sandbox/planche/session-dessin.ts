@@ -232,7 +232,7 @@ export class ApiSessionsDessin {
     return { genre: "ok", valeur: { actif: r.valeur.actif !== false, sessions: r.valeur.sessions ?? [] } };
   }
 
-  ouvrir(projet: string, c: { plancheId: string; nom: string; modele: Modele; requestId: string; zero: ZeroSession }) {
+  ouvrir(projet: string, c: { plancheId: string; version?: number; incarnation?: string; nom: string; modele: Modele; requestId: string; zero: ZeroSession }) {
     // L'annonce que l'hôte a sous les yeux part avec le dessin : sans elle, le serveur ne garde aucune position.
     const position = positionPartagee(c.modele);
     return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", body: JSON.stringify({ ...c, modele: modelePartage(c.modele, position), position }) });

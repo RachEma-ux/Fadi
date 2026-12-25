@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, appliquerDeltaPlanche, deplacer, differencePlanche, grouper, modeleVide, modifierAnnotations, pousserTirer, REGLAGES_DEFAUT, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, appliquerDeltaPlanche, deplacer, differencePlanche, grouper, modelePartage, modeleVide, modifierAnnotations, pousserTirer, REGLAGES_DEFAUT, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -91,6 +91,22 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
       expect(vu.body.moi).toBe(d.editeur.id);
       expect(JSON.stringify(vu.body)).not.toContain("-TEMOIN");
     }
+  });
+
+  it("Planche enregistrée avec adresse, parcelle, lieu et donnée tierce : la session s'ouvre ; un dessin vraiment changé reste refusé", async () => {
+    const d = await decor(), adresse = `/projects/${d.projet}/sessions-dessin`;
+    const reglages = { ...REGLAGES_DEFAUT, ficheProjet: { maitreOuvrage: "Client visible", adresse: "ADRESSE-TEMOIN", parcelle: "PARCELLE-TEMOIN" }, emplacement: { latitude: 1, longitude: 2, nord: 0, lieu: "LIEU-TEMOIN" }, donneesExtensions: { tierce: { note: "EXTENSION-TEMOIN" } } };
+    const modele = json(modifierAnnotations(d.base, (a) => { a.reglages = reglages; }).modele);
+    expect((await d.hote.client.put("/sandbox/planches/enregistree").send({ nom: "Cuisine", modele, versionBase: 0, operations: [] })).status).toBe(200);
+    const ouvrir = (requestId: string, m: Modele, position: string | null) => d.hote.client.post(adresse).send({ plancheId: "enregistree", nom: "Enregistrée", modele: m, version: 1, requestId, position });
+    // Le client envoie son dessin entier ou déjà allégé, avec ou sans position annoncée.
+    for (const [i, position] of [null, "emplacement"].entries()) for (const [j, m] of [modele, json(modelePartage(modele, position as "emplacement" | null))].entries()) {
+      const o = await ouvrir(`req-enregistree-${i}-${j}`, m, position);
+      expect(o.status).toBe(201);
+      expect(JSON.stringify((await d.hote.client.get(`${adresse}/${o.body.session.id as string}`)).body)).not.toContain("-TEMOIN");
+    }
+    const autre = await ouvrir("req-enregistree-autre", json(rectangle(modele, 5)), null);
+    expect([autre.status, autre.body.error]).toEqual([409, "perimee"]);
   });
 
   it("refus par défaut : hôte muet ou d'une ancienne version, aucune position n'est enregistrée ni rendue, même posée ensuite", async () => {

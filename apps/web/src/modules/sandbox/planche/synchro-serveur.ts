@@ -92,7 +92,10 @@ interface EcritsPlanche {
   suite: boolean | null;
 }
 
-export function creerSynchroServeur(d: DependancesSynchro) {
+export function creerSynchroServeur(dependances: DependancesSynchro) {
+  /** Dernier état annoncé de chaque Planche : lisible tout de suite, sans attendre un rendu de l'interface. */
+  const etats = new Map<string, EtatServeur>();
+  const d: DependancesSynchro = { ...dependances, annoncer: (id, etat) => { etats.set(id, etat); dependances.annoncer(id, etat); } };
   let versions: Record<string, number> | null = null;
   /** Planches arrêtées : en conflit (jusqu'au choix) ou refusées (jusqu'au prochain dessin). */
   const bloquees = new Map<string, "conflit" | "refus">();
@@ -301,6 +304,10 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       oublierEcrits(id);
       await d.ecrireVersions(v).catch(() => undefined);
       return avant;
+    },
+    /** Dernier état connu de l'enregistrement de `id`. */
+    etat(id: string): EtatServeur {
+      return etats.get(id) ?? { genre: "inconnu" };
     },
     /** Version du serveur connue pour `id` (0 = jamais envoyée). */
     async version(id: string) {

@@ -1,6 +1,7 @@
 import { changerDonneesExtension, estCleDonnee, lireDonneesExtension, lireValeurDonnee } from "./donnees-extensions.js";
 import type { Modele } from "./geometrie-libre.js";
-import { tableauLocaux } from "./locaux.js";
+import { surfaceSousHauteur } from "./hauteur-libre.js";
+import { type MesureLocal, tableauLocauxGarde } from "./locaux.js";
 
 /** Les comparaisons reprennent uniquement le sens et la valeur saisis, sans marge implicite. */
 export interface CritereLocal {
@@ -26,18 +27,64 @@ export function comparerCritereLocal(mesure: number | null, c: CritereLocal): Et
   }
 }
 
+/**
+ * Pourquoi un contrôle n'est pas donné pour satisfait alors que la valeur du local suffirait : la hauteur n'a été lue
+ * qu'au centre du local (`centre`), un obstacle connu passe sous la valeur demandée (`obstacle`), ou un objet
+ * suspendu sans classe passe peut-être dessous (`suspendu`).
+ */
+export type ReserveControle = "centre" | "obstacle" | "suspendu";
+const EPS = 1e-3;
+function reserveDe(l: MesureLocal, e: ExigenceLocal): ReserveControle | null {
+  if (e.grandeur !== "hauteur" && e.grandeur !== "volume") return null;
+  const bas = l.plusBasse.etat === "evaluee" ? l.plusBasse.hauteur : null;
+  if (l.origineHauteur === "mesuree") {
+    if (bas === null) return "centre";
+    if (e.grandeur === "volume" && Math.abs(bas - l.hauteur!) > EPS) return "centre";
+  }
+  if (e.grandeur === "hauteur" && e.critere.sens !== "maximum" && bas !== null && bas < e.critere.valeur! - 1e-9) return "obstacle";
+  if (e.grandeur === "hauteur" && e.critere.sens !== "maximum" && l.plusBasse.etat === "non-evaluee" && l.plusBasse.motif === "objet-suspendu") return "suspendu";
+  return null;
+}
+
 /** C3.5a/b : le local et ses mesures sont relus à chaque contrôle. */
 export function verifierProgramme(m: Modele, exigences: readonly ExigenceLocal[]) {
-  const locaux = new Map(tableauLocaux(m).lignes.map(l => [l.local.id,l]));
+  const locaux = new Map(tableauLocauxGarde(m).lignes.map(l => [l.local.id,l]));
   return exigences.map(e => {
     const l = locaux.get(e.local);
     const mesure = l?.[e.grandeur] ?? null;
-    const etat: EtatControleLocal = e.libelle.trim() ? comparerCritereLocal(mesure,e.critere) : "non-evalue";
-    return { ...e, numero:l?.local.numero ?? null, mesure, etat,
+    const lu: EtatControleLocal = e.libelle.trim() ? comparerCritereLocal(mesure,e.critere) : "non-evalue";
+    const reserve = l && lu === "satisfait" ? reserveDe(l,e) : null;
+    const etat: EtatControleLocal = reserve ? "non-evalue" : lu;
+    const seuil = e.grandeur === "hauteurLibre" && e.critere.sens === "minimum" && lu !== "non-evalue" ? e.critere.valeur : null;
+    return { ...e, numero:l?.local.numero ?? null, mesure, etat, reserve,
+      /** Hauteur libre la plus basse moins le seuil demandé (m), et surface du local sous ce seuil (m²). */
+      marge: seuil === null || mesure === null ? null : Math.round((mesure - seuil) * 1e9) / 1e9,
+      sousSeuil: seuil === null || !l ? null : surfaceSousHauteur(m,l.local,l.niveau,l.dalle,seuil),
       origineHauteur:e.grandeur === "hauteur" ? l?.origineHauteur ?? null : null };
   });
 }
 
+export interface TextesCsvHauteurs {
+  readonly entetes: readonly string[];
+  readonly obstacle: (l: MesureLocal) => string;
+  readonly motif: (l: MesureLocal) => string;
+  readonly etats: Readonly<Record<EtatControleLocal, string>>;
+  readonly nonEvalue: string;
+}
+/** Relevé des hauteurs libres : une ligne par local et par critère de hauteur libre, une seule pour un local sans critère. */
+export function csvHauteurs(m: Modele, exigences: readonly ExigenceLocal[], x: TextesCsvHauteurs): string {
+  const nombre = (v: number | null) => (v === null ? x.nonEvalue : String(v).replace(".", ","));
+  // Un texte saisi qui commence comme une formule reste un texte dans le tableur.
+  const champ = (v: string) => { const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v; return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const bilans = verifierProgramme(m, exigences.filter((e) => e.grandeur === "hauteurLibre"));
+  const lignes = tableauLocauxGarde(m).lignes.flatMap((l) => {
+    const debut = [champ(l.local.numero), champ(l.local.nom), champ(l.niveau?.nom ?? ""), nombre(l.hauteurLibre), champ(x.obstacle(l)), champ(x.motif(l))];
+    const siens = bilans.filter((b) => b.local === l.local.id);
+    if (siens.length === 0) return [[...debut, "", "", "", "", ""]];
+    return siens.map((b) => [...debut, champ(b.critere.source), nombre(b.critere.valeur), nombre(b.marge), nombre(b.sousSeuil), x.etats[b.etat]]);
+  });
+  return "\uFEFF" + [x.entetes.map(champ), ...lignes].map((l) => l.join(";")).join("\r\n") + "\r\n";
+}
 
 export interface LigneProgramme extends ExigenceLocal {
   readonly fiche: "hauteurs" | "programme";

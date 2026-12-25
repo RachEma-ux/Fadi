@@ -17,17 +17,18 @@
 import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, typeVoleeIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
 import { estIfcRoot } from "./ifc-root.js";
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
+import { CLASSES_PLAQUES_IFC, VIDES_IFC_LUS } from "./surface-definition.js";
 import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 import { empreinteFaces, scellerImportIfc } from "./preuve-ouvrage.js";
 import { typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteToitureIfc, type ToituresLues } from "./ifc-toiture-importee.js";
 import type { MotifFouleeIfc } from "./escaliers-foulee-ifc.js";
 import { decomposerEscalier, verifierDecomposition, type DecompositionEscalier } from "./escaliers-ifc.js";
 import type { Maillage } from "./maillage.js";
-import { ajouterNiveau } from "./niveaux.js";
+import { ajouterNiveau, estGlobalIdIfc } from "./niveaux.js";
 import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
 import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, videsNonPercesDe, type Definition, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
-import { chaineIfc, guidIfc } from "./echanges-ifc.js";
+import { chaineIfc, globalIdNiveau, globalIdsNiveaux, guidIfc } from "./echanges-ifc.js";
 import { construireImport, poserImport, type MaillageLu } from "./echanges-import.js";
 import type { ContenuImporte } from "./geometrie-libre.js";
 import { maillagesPlanche } from "./representation.js";
@@ -46,7 +47,7 @@ import { releverBaiesIfc, baiesAReemettre, scellerBaies, type BaieLueIfc, type P
 import { traceBaie } from "./baies.js";
 import { topologieIntacte } from "./escaliers-tremies.js";
 import { dalleDeOccurrence, dalleIntacte, dallesDuModele } from "./dalles.js";
-import { toituresDuModele } from "./toitures.js";
+import { toitureIntacte, toituresDuModele } from "./toitures.js";
 import { escaliersDuModele } from "./escaliers.js";
 import type { GenreBaie } from "./annotations.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
@@ -104,6 +105,8 @@ const statutLu = (x: string | null): StatutValeur | null => (x === STATUTS_IFC.d
 export interface ObjetIfcStructure {
   /** (LOD-V) Nombre de vides déclarés et non percés : le volume de l'objet n'est pas évalué ; absent = aucun. */
   readonly decoupesNonFaites?: number;
+  /** Corps lu en entier et tous ses vides percés : sa surface peut être calculée. Absent = non prouvé. */
+  readonly videsLus?: true;
   /** Volée, palier ou support d'un escalier décomposé, avec le lien à son IfcStair. */
   readonly escalier?: PieceEscalierLue;
   readonly baie?: BaieLueIfc;
@@ -615,6 +618,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     if (illisible) partiels[classe] = (partiels[classe] ?? 0) + 1;
     const baie = baiesImportees.get(e.id);
     decoupesFaites += percees;
+    const enEntier = !illisible;
     const motifs = refus;
     const { corps, percees: perces, dejaPercees } = percerHoteIfc(lu, ouverturesDe(e.id), formeVide, o.booleens, motifs, bornes);
     decoupesFaites += perces.length;
@@ -624,7 +628,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     entitesLues.push(e.id);
     objets.push({
       ...(baie ? { baie } : {}),
-      ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
+      ...(nonFaites ? { decoupesNonFaites: nonFaites } : enEntier ? { videsLus: true as const } : {}),
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,
@@ -788,10 +792,19 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
     const vides = paires[i]?.objet.decoupesNonFaites, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
     if (vides && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], decoupesNonFaites: vides } } };
   });
+  // Une plaque dont le corps et les vides sont lus en entier l'atteste : sans quoi sa surface reste non évaluée.
+  r.occurrences.forEach((id, i) => {
+    const o = paires[i]?.objet, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
+    if (o?.videsLus && d && CLASSES_PLAQUES_IFC.has(o.classe)) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], vides: VIDES_IFC_LUS } } };
+  });
   modele = identifierOccurrencesIfc(scellerImportIfc(m, { ...modele, definitions }), identites).modele;
   let niveaux = 0;
   if (choix.niveaux) {
     const pris = new Set(Object.values(modele.annotations?.niveaux ?? {}).map((n) => n.nom.toLocaleLowerCase("fr")));
+    // Q15 : GlobalId d'étage déjà portés par un niveau du document (un second import du même fichier ne rattache pas deux fois le même GlobalId ; le niveau dupliqué reste sans étage d'origine).
+    // Sont prises l'identité de chaque niveau pris seul et celle que l'export lui écrit : elles diffèrent quand un étage importé porte déjà la première.
+    const existants = Object.values(modele.annotations?.niveaux ?? {});
+    const globalIds = new Set([...existants.map(globalIdNiveau), ...globalIdsNiveaux(existants).values()]);
     l.etages.forEach((e, k) => {
       let nom = e.nom.trim().slice(0, 60) || `Niveau ${k + 1}`;
       for (let j = 2; pris.has(nom.toLocaleLowerCase("fr")); j++) nom = `${e.nom.trim().slice(0, 55) || "Niveau"} (${j})`;
@@ -801,6 +814,16 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
       if (!a.ok) return;
       pris.add(nom.toLocaleLowerCase("fr"));
       modele = a.modele;
+      // Q15 : l'étage source reste attaché au niveau par son GlobalId ; la hauteur est déduite de l'étage suivant, ou
+      // « non évaluée » pour le dernier (la valeur de 3 m n'est qu'une hauteur de dessin).
+      if (estGlobalIdIfc(e.globalId) && !globalIds.has(e.globalId)) {
+        globalIds.add(e.globalId);
+        const id = a.id;
+        modele = modifierAnnotations(modele, (an) => {
+          const n = an.niveaux[id]!;
+          an.niveaux[id] = { ...n, ifc: { globalId: e.globalId, hauteur: suivant && suivant.altitude > e.altitude ? "deduite" : "non-evaluee" } };
+        }).modele;
+      }
       niveaux++;
       const ids = parEtage.get(e.globalId) ?? [];
       if (ids.length > 0) modele = rattacherOccurrencesNiveau(modele, ids, a.id).modele;
@@ -1453,12 +1476,14 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const niveaux = Object.values(m.annotations?.niveaux ?? {}).sort((a, b) => a.altitude - b.altitude || a.id.localeCompare(b.id));
   const etage = new Map<Id, number>();
   const placementEtage = new Map<Id, number>();
+  // Q15 : un niveau importé réutilise le GlobalId de son étage source ; les autres gardent un GlobalId dérivé.
+  const globalIdEtage = globalIdsNiveaux(niveaux);
   for (const nv of niveaux) {
     const pt = e(`IFCCARTESIANPOINT((0.,0.,${reel(nv.altitude)}))`);
     const ax = e(`IFCAXIS2PLACEMENT3D(#${pt},$,$)`);
     const pl = e(`IFCLOCALPLACEMENT(#${placementBat},#${ax})`);
     placementEtage.set(nv.id, pl);
-    etage.set(nv.id, e(`IFCBUILDINGSTOREY('${guidIfc(`niveau|${nv.id}`)}',${hist},${chaineIfc(nv.nom)},$,$,#${pl},$,$,.ELEMENT.,${reel(nv.altitude)})`));
+    etage.set(nv.id, e(`IFCBUILDINGSTOREY('${globalIdEtage.get(nv.id)}',${hist},${chaineIfc(nv.nom)},$,$,#${pl},$,$,.ELEMENT.,${reel(nv.altitude)})`));
   }
   if (etage.size > 0) e(`IFCRELAGGREGATES('${guidIfc("agrege-batiment")}',${hist},$,$,#${batiment},(${[...etage.values()].map((x) => `#${x}`).join(",")}))`);
 
@@ -1661,6 +1686,24 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-extension|${id}|${x.extension}`)}',${hist},$,$,(#${p}),#${jeu})`);
       jeuxProprietes++;
     }
+  }
+  // Q14 : chaque toiture native intacte déclare son identité et ses paramètres (Fadi_Toiture) ; une toiture retouchée à la
+  // main n'en déclare aucun (ses paramètres ne décrivent plus sa géométrie).
+  for (const t of toituresDuModele(m)) {
+    const p = produits.get(t.occurrence);
+    if (p === undefined || !toitureIntacte(m, t)) continue;
+    // Un jeu de ce nom déjà repris d'un IFC reste seul : pas deux jeux de même nom sur un objet.
+    if (jeuxProprietesDe(m, m.racine.occurrences[t.occurrence]!.definition).some((j) => j.nom === "Fadi_Toiture")) continue;
+    const vs = [
+      e(`IFCPROPERTYSINGLEVALUE('Identifiant',$,IFCIDENTIFIER(${chaineIfc(t.id)}),$)`),
+      e(`IFCPROPERTYSINGLEVALUE('Occurrence',$,IFCIDENTIFIER(${chaineIfc(t.occurrence)}),$)`),
+      e(`IFCPROPERTYSINGLEVALUE('Type',$,IFCLABEL(${chaineIfc(t.type)}),$)`),
+      ...(t.pente === null ? [] : [e(`IFCPROPERTYSINGLEVALUE('PenteDegres',$,IFCREAL(${reel(t.pente)}),$)`)]),
+      e(`IFCPROPERTYSINGLEVALUE('Epaisseur',$,IFCPOSITIVELENGTHMEASURE(${reel(t.epaisseur)}),$)`),
+    ];
+    const jeu = e(`IFCPROPERTYSET('${guidIfc(`toiture|${t.id}`)}',${hist},'Fadi_Toiture',$,(${vs.map((v) => `#${v}`).join(",")}))`);
+    e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-toiture|${t.id}`)}',${hist},$,$,(#${p}),#${jeu})`);
+    jeuxProprietes++;
   }
   // Classification (F16, lot 4) : une IfcClassification par table (nom + édition), une IfcClassificationReference par
   // code et par définition, rattachée à ses occurrences ; tout vient de la Planche (aucun appel au serveur).

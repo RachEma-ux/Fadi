@@ -12,14 +12,16 @@ import "./section-pliable.css";
  * tient sur une ligne et s'abrège. Aucun résumé de panneau ne montre une position géographique : « Position définie » ou
  * « Position non définie ».
  */
-export function SectionPliable({ nom, titre, resume, resultat, alerte = false, icone, raccourci, etat, children }: {
+export function SectionPliable({ nom, titre, resume, resultat, alerte = false, icone, raccourci, etat, onOuverture, children }: {
   nom: string; titre: ReactNode; resume: ReactNode; resultat?: unknown; alerte?: boolean; icone?: ReactNode; raccourci?: string; etat?: { ouverte: boolean | undefined; poser: (ouverte: boolean) => void }; children: ReactNode;
+  /** Appelé quand la section s'ouvre ou se replie, par la personne ou par un nouveau résultat. */
+  onOuverture?: (ouverte: boolean) => void;
 }) {
   const [interne, setInterne] = useState(resultat !== undefined);
   const ouverte = etat ? etat.ouverte ?? resultat !== undefined : interne;
   const setOuverte = etat ? etat.poser : setInterne;
   useEffect(() => { if (resultat !== undefined) setOuverte(true); }, [resultat]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <details className="planche-section-pliable" data-section-pliable={nom} open={ouverte} onToggle={(e) => setOuverte(e.currentTarget.open)}>
+  return <details className="planche-section-pliable" data-section-pliable={nom} open={ouverte} onToggle={(e) => { if (e.target !== e.currentTarget) return; setOuverte(e.currentTarget.open); onOuverture?.(e.currentTarget.open); }}>
     <summary>
       <svg aria-hidden="true" data-tabler="chevron-right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6l-6 6" /></svg>

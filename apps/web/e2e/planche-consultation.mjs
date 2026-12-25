@@ -78,8 +78,12 @@ await page.locator("[data-planche-menu-item='partager-lien']").click();
 const panneau = page.locator("[data-planche-consultations]");
 await panneau.waitFor();
 check("Fichier ▸ Partager un lien ouvre le panneau", (await page.evaluate(() => window.fadiPlanche.panneau())) === "consultations");
-check("en-tête : icône et raccourci Ctrl+Alt+7", ((await page.locator("[data-planche-panneau='consultations'] [data-planche-panneau-raccourci]").textContent()) ?? "").includes("Ctrl+Alt+7") && (await page.locator("[data-planche-panneau='consultations'] .canevas-panneau-tete h3 svg").count()) === 1);
-await page.waitForSelector("[data-planche-consultations-vide]");
+check("en-tête : icône, raccourci Ctrl+Alt+7 dans l'info-bulle du titre", (await page.locator("[data-planche-panneau='consultations'] .canevas-panneau-tete").getAttribute("title")) === "Ctrl+Alt+7" && (await page.locator("[data-planche-panneau='consultations'] [data-planche-panneau-raccourci]").count()) === 0 && (await page.locator("[data-planche-panneau='consultations'] .canevas-panneau-tete h3 svg").count()) === 1);
+const section = (nom) => page.locator(`[data-section-pliable='${nom}']`);
+check("« Nouveau lien » ouvert, le reste plié au départ", (await section("consultation-nouveau").getAttribute("open")) !== null && (await section("consultation-liens").getAttribute("open")) === null && (await section("consultation-dossier").getAttribute("open")) === null && (await section("consultation-decision").getAttribute("open")) === null);
+const creer = page.locator("[data-planche-commande='creer-lien']");
+check("raccourci en info-bulle et pour les aides techniques, hors du bouton", ((await creer.textContent()) ?? "").trim() === "Créer le lien" && ((await creer.getAttribute("title")) ?? "").includes("Ctrl+Alt+Maj+9") && !!(await creer.getAttribute("aria-keyshortcuts")));
+await page.waitForSelector("[data-planche-consultations-vide]", { state: "attached" });
 const pas0 = await pas();
 const m0 = JSON.stringify(await modele());
 await vue.focus();
@@ -134,6 +138,7 @@ await p2.waitForSelector("[data-consultation='pret']");
 check("lien sans mesure : « Mesurer » grisé", await p2.locator("[data-consultation-mode='mesurer']").isDisabled());
 
 // --- Révoquer -----------------------------------------------------------------------------------------------------------
+check("chaque lien actif porte ses boutons Copier et Révoquer", (await page.locator("[data-planche-commande='revoquer-lien']").count()) === 2 && (await page.locator("[data-planche-commande='copier-lien']").count()) === 2);
 await page.locator(`[data-planche-consultation='${jeton}'] button`).first().click();
 await vue.focus();
 await page.keyboard.press("Control+Alt+Digit8");
@@ -145,9 +150,26 @@ check("lien révoqué : « Lien indisponible »", ((await p2.locator("h1").textC
 
 // --- Ouverture au clavier ------------------------------------------------------------------------------------------------
 await page.locator("[data-planche-panneau='consultations'] .canevas-fermer").evaluate((b) => b.click());
+// Un lien antérieur au plafond de 30 jours : la réponse du serveur porte une copie hors réseau de 90 jours.
+await page.route("**/sandbox/consultations", async (r) => {
+  if (r.request().method() !== "GET") return r.fallback();
+  const reponse = await r.fetch(), corps = await reponse.json();
+  for (const l of corps.liens) if (l.jeton === jeton2) l.copieJusqua = new Date(Date.parse(l.creeLe) + 90 * 86400000).toISOString();
+  return r.fulfill({ response: reponse, json: corps });
+});
 await vue.focus();
 await page.keyboard.press("Control+Alt+Digit7");
 await panneau.waitFor();
+const longue = page.locator("[data-planche-copie-longue]");
+await longue.waitFor({ state: "attached" });
+check("ancien lien : signalé section pliée", /plus de 30 jours/.test((await section("consultation-liens").locator("summary").first().textContent()) ?? ""));
+check("ancien lien : l'écran dit que sa copie garde son échéance", (await longue.count()) === 1 && /30 jours/.test((await longue.textContent()) ?? ""));
+await page.unroute("**/sandbox/consultations");
+if ((await section("consultation-liens").getAttribute("open")) === null) await section("consultation-liens").locator("summary").first().click();
+await longue.waitFor();
+await page.locator("[data-planche-commande='revoquer-lien']").click();
+await page.waitForSelector(`[data-planche-consultation='${jeton2}'][data-etat='revoque']`);
+check("« Révoquer » sur la ligne d'un lien non choisi révoque ce lien ; aucun lien actif ne reste", (await page.locator("[data-planche-commande='revoquer-lien']").count()) === 0);
 check("Ctrl+Alt+7 ouvre le panneau ; pas de bouton dans la colonne", (await page.evaluate(() => window.fadiPlanche.panneau())) === "consultations" && (await page.locator("[data-planche-panneau-icone='consultations']").count()) === 0);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

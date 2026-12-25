@@ -567,3 +567,138 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
     expect((await b.get("/sandbox/agents/journal")).body.evenements).toEqual([]);
   });
 });
+
+/** La preuve des parties est jouée hors du fil des requêtes : la liste dit quand elle est faite. */
+async function prouvee(liste:()=>Promise<{preuve:string;id:string;empreinte:string;ensembles?:unknown}[]>){
+  for(let i=0;i<200;i++){
+    const p=(await liste())[0]!;
+    if(p.preuve!=="en-cours")return p;
+    await new Promise(r=>setTimeout(r,50));
+  }
+  throw new Error("Preuve non rendue");
+}
+describe("F23 · décisions par indices de la proposition d’origine",()=>{
+  async function preparer(){
+    const a=await compte("decisions@example.com");
+    const modele=[0,10,20].reduce((m,x)=>ajouterRectangle(m,v3(x,0,0),v3(2,0,0),v3(0,3,0)).modele,modeleVide());
+    await a.put("/sandbox/planches/maison").send({nom:"Essai",modele,versionBase:0,operations:[]}).expect(200);
+    const j=await creerJeton(a,"maison");
+    const ids=Object.keys(modele.racine.faces);
+    const lot={versionBase:1,demande:"Déplacer",portee:{genre:"selection",ids:[...ids,...Object.keys(modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Essai",actions:ids.map(id=>({action:"deplacer",params:{elements:[id],vecteur:[0,0,1]}}))}};
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const liste=async()=>(await a.get("/sandbox/agents/propositions/maison")).body.propositions;
+    const p=await prouvee(liste);
+    expect(p.ensembles).toHaveLength(3);
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    const d={...ref,decision:crypto.randomUUID(),versionBase:1,version:1,choix:"refuser",indices:[1]};
+    return {a,j,ref,d,liste,lot,modele};
+  }
+  const decision="/sandbox/agents/propositions/decider-selection";
+  it("conserve le reliquat après refus, bloque l’accord entier et réconcilie sans réécrire",async()=>{
+    const {a,j,ref,d,liste}=await preparer();
+    for(const indices of [[],[1,1],[-1]])await a.post(decision).send({...d,indices}).expect(400);
+    await a.post(decision).send({...d,actions:[]}).expect(400);
+    for(const indices of [[3],[0,1,2]])await a.post(decision).send({...d,indices}).expect(409);
+    expect((await a.post(decision).send(d).expect(200)).body).toMatchObject({version:1,restants:[0,2]});
+    await a.post("/sandbox/agents/propositions/accepter").send(ref).expect(409);
+    await a.post(decision).send(d).expect(409);
+    await a.post(decision).send({...d,decision:crypto.randomUUID()}).expect(409);
+    const suite={...d,decision:crypto.randomUUID(),choix:"accepter",indices:[2]};
+    expect((await a.post(decision).send(suite).expect(200)).body).toMatchObject({version:2,restants:[0]});
+    expect((await a.post("/sandbox/agents/propositions/relire-selection").send(suite).expect(200)).body.version).toBe(2);
+    await a.post(decision).send({...suite,decision:crypto.randomUUID(),indices:[0]}).expect(409);
+    expect(await liste()).toMatchObject([{fractionnee:true,version:2,ensembles:[{indice:0}]}]);
+    await a.post(decision).send({...suite,decision:crypto.randomUUID(),version:2,indices:[0]}).expect(200);
+    expect(await liste()).toEqual([]);
+    const relire="/sandbox/agents/propositions/relire-selection";
+    const ancien=(await a.post(relire).send(suite).expect(200)).body;
+    expect(ancien).toMatchObject({version:2,verdictSeul:true});
+    expect(ancien).not.toHaveProperty("modele");
+    await a.post(relire).send({...suite,indices:[0]}).expect(409);
+    await a.post(`/sandbox/agents/jetons/${j.id}/revoquer`).send({}).expect(200);
+    await a.post(relire).send(suite).expect(409);
+  });
+  it("retire un reste périmé et garde la trace de ce qui a été décidé",async()=>{
+    const {a,d,ref,liste,modele}=await preparer();
+    await a.post(decision).send({...d,choix:"accepter"}).expect(200);
+    await a.put("/sandbox/planches/maison").send({nom:"Essai",modele,versionBase:2,operations:[]}).expect(200);
+    const [reste]=await liste();
+    expect(reste).toMatchObject({fractionnee:true,perimee:true});
+    expect(reste).not.toHaveProperty("ensembles");
+    const refuser=`/sandbox/agents/propositions/maison/${ref.id}/refuser`;
+    const autre=await compte("reste-autre@example.com");
+    await autre.post(refuser).send({empreinte:ref.empreinte}).expect(404);
+    await a.post(refuser).send({empreinte:ref.empreinte}).expect(200);
+    await a.post(refuser).send({empreinte:ref.empreinte}).expect(409);
+    expect(await liste()).toEqual([]);
+    const journal=(await a.get("/sandbox/agents/propositions/maison/journal").expect(200)).body.propositions;
+    expect(journal).toMatchObject([{id:ref.id,partielle:{acceptes:1,refuses:2}}]);
+    expect((await a.get("/sandbox/planches/maison").expect(200)).body.version).toBe(3);
+  });
+  it("ne poursuit pas une proposition après révocation ou depuis un autre compte",async()=>{
+    const {a,j,d}=await preparer();
+    await a.post(decision).send(d).expect(200);
+    const suite={...d,decision:crypto.randomUUID(),indices:[0],choix:"accepter"};
+    const autre=await compte("autre-decision@example.com");
+    await autre.post(decision).send(suite).expect(409);
+    await a.post(`/sandbox/agents/jetons/${j.id}/revoquer`).send({}).expect(200);
+    await a.post(decision).send(suite).expect(409);
+  });
+  it("libère quatre clôtures concurrentes avant le cinquième dépôt sans consulter le statut MCP",async()=>{
+    const {a,j,lot,d,liste}=await preparer();
+    let courant=d;
+    for(let i=0;i<4;i++){
+      await a.post(decision).send({...courant,indices:[0,1]}).expect(200);
+      const fin={...courant,indices:[2],decision:crypto.randomUUID()};
+      let signal!:()=>void,liberer!:()=>void;
+      const reservee=new Promise<void>(resolve=>{signal=resolve;});
+      const attente=new Promise<void>(resolve=>{liberer=resolve;});
+      const espion=vi.spyOn(connexionAcceptation,"ouvrir").mockImplementationOnce(async()=>{
+        signal();await attente;return pool.connect();
+      });
+      const retard=a.post(decision).send(fin).then(r=>r.status);
+      try{
+        await reservee;
+        const b=await a.post(decision).send({...fin,decision:crypto.randomUUID()}).expect(200);
+        expect(b.body).toMatchObject({restants:[],verdict:"refusee"});
+      }finally{liberer();espion.mockRestore();}
+      expect(await retard).toBe(409);
+      const suite=await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+      expect(suite.structuredContent.etat).toBe("attente");
+      const p=await prouvee(liste);
+      courant={...d,decision:crypto.randomUUID(),id:p.id,empreinte:p.empreinte};
+    }
+  });
+  for(const mixte of [false,true])it("rend les quatre places et le verdict MCP de chaque clôture "+(mixte?"mixte":"refusée"),async()=>{
+    const {a,j,lot,d,liste}=await preparer();
+    let courant=d;
+    for(let i=0;i<4;i++){
+      await a.post(decision).send(courant).expect(200);
+      const fin=await a.post(decision).send({...courant,decision:crypto.randomUUID(),indices:[0,2],choix:mixte?"accepter":"refuser"}).expect(200);
+      const statut=await outil(j.jeton,"planche_proposition_etat",{plancheId:"maison",propositionId:courant.id});
+      expect(statut.structuredContent.etat).toBe(mixte?"partielle":"refusee");
+      expect(await liste()).toEqual([]);
+      const version=fin.body.version;
+      const suite=await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot:{...lot,versionBase:version}});
+      expect(suite.structuredContent.etat).toBe("attente");
+      const p=await prouvee(liste);
+      courant={...d,versionBase:version,version,decision:crypto.randomUUID(),id:p.id,empreinte:p.empreinte};
+    }
+  });
+  for(const avant of [true,false])it("sérialise la session "+(avant?"avant":"après")+" la décision sur la même planche",async()=>{
+    const ancien=process.env["FADI_TEMPS_REEL"];
+    process.env["FADI_TEMPS_REEL"]="1";
+    try{
+      const {a,d,modele}=await preparer();
+      const projet=await a.post("/projects").send({code:"SESSION-1",name:"Session F23"}).expect(201);
+      const ouvrir=()=>a.post(`/projects/${projet.body.id}/sessions-dessin`).send({
+        plancheId:"maison",nom:"Essai",modele,version:1,requestId:"session-f23"});
+      const accepter=()=>a.post(decision).send({...d,choix:"accepter"});
+      if(avant){await ouvrir().expect(201);await accepter().expect(409);}
+      else{await accepter().expect(200);await ouvrir().expect(409);}
+    }finally{
+      if(ancien===undefined)delete process.env["FADI_TEMPS_REEL"];else process.env["FADI_TEMPS_REEL"]=ancien;
+    }
+  });
+});

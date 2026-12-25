@@ -1,3 +1,4 @@
+import { SurfacesK2C5 } from "./planche-c3-c5-sources";
 import { useLayoutEffect, useRef, useState } from "react";
 import { estRelevePercements, exporterCobie, instantPhoto, lireNombreSaisi, lirePhotoJpeg, locauxTries,
   versDessin, rangDuJour, rapprocherPercements, type MetadonneesPhoto, type Modele, type RelevePercements,
@@ -233,7 +234,7 @@ export function ChantierC3(p:Vue) {
   </div>;
 }
 
-export function EchangesC3({modele,exporter}:{modele:Modele;exporter:(()=>void)|null}) {
+export function EchangesC3({modele,exporter,id}:{id?:string;modele:Modele;exporter:(()=>void)|null}) {
   const locaux=locauxTries(modele);
   return <div className="planche-c3 c3-echanges"><section><h4>Locaux et programme</h4>
     <div>Locaux de la maquette<span>{locaux.length}</span></div>
@@ -241,6 +242,6 @@ export function EchangesC3({modele,exporter}:{modele:Modele;exporter:(()=>void)|
     <button type="button" disabled={!locaux.length && !Object.keys(modele.racine.occurrences).length}
       onClick={()=>enregistrer("COBie.xml",new Blob([exporterCobie(modele)],{type:"application/xml"}))}>Exporter les espaces COBie</button>
     <div>Programme de surfaces</div>
-    <p>Non évalué, contrat K2 en cours d’intégration</p>
+    <SurfacesK2C5 modele={modele} id={id}/>
   </section></div>;
 }

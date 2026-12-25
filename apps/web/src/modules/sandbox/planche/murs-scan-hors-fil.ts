@@ -45,10 +45,10 @@ export async function imageGriseDuFond(source: string, largeurPx: number, hauteu
   }
 }
 
-export function calculerMursScan(image: ImageGrise, echelle: number, reglages: ReglagesScan): CalculScan {
+export function calculerMursScan(image: ImageGrise, echelle: number, reglages: ReglagesScan, avecReleve = false): CalculScan {
   if (typeof Worker === "undefined") {
     const t0 = performance.now();
-    const resultat = detecterMursScan(image, echelle, reglages);
+    const resultat = detecterMursScan(image, echelle, reglages, avecReleve);
     return { issue: Promise.resolve({ genre: "fini", resultat, ms: Math.round(performance.now() - t0) }), annuler: () => {} };
   }
   const w = new Worker(new URL("./murs-scan.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-murs-scan" });
@@ -66,7 +66,7 @@ export function calculerMursScan(image: ImageGrise, echelle: number, reglages: R
   w.onmessage = (e: MessageEvent<ReponseScan>) => clore({ genre: "fini", resultat: e.data.resultat, ms: e.data.ms });
   w.onerror = (e) => clore({ genre: "erreur", message: e instanceof ErrorEvent ? e.message : String(e) });
   // L'image est copiée (elle reste lisible ici pour une nouvelle détection).
-  w.postMessage({ image, echelle, reglages } satisfies DemandeScan);
+  w.postMessage({ image, echelle, reglages, avecReleve } satisfies DemandeScan);
   return { issue, annuler: () => clore(null) };
 }
 

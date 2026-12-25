@@ -45,9 +45,9 @@ const SECTIONS: Readonly<Record<keyof Annotations, true>> = {
   guides: true, cotes: true, textes: true, plansDeCoupe: true, materiaux: true, balises: true, repere: true, reperes: true,
   correspondances: true, scenes: true, reglages: true, extrusions: true, pieces: true, niveaux: true, locaux: true, murs: true,
   dalles: true, toitures: true, escaliers: true, escaliersV2: true, gardeCorps: true, rampes: true, menuiseriesGenerees: true,
-  solsPlinthes: true, variantes: true, typesMurs: true, motifs: true, notes: true, feuilles: true, reserves: true, fonds: true,
+  solsPlinthes: true, profilsChemin: true, variantes: true, typesMurs: true, motifs: true, notes: true, feuilles: true, reserves: true, fonds: true,
   imagesVariation: true, textures: true, references: true, circuits: true, appareils: true, cables: true, enveloppe: true,
-  planDeVol: true, parcoursVisite: true, presentation: true, exigencesBim: true, zonesThermiques: true,
+  planDeVol: true, parcoursVisite: true, presentation: true, exigencesBim: true, zonesThermiques: true, fluides: true,
   schemasParametriques: true, classementMetre: true,
 };
 type ReglageFiltre = "pointDeBase" | "emplacement" | "ficheProjet" | "donneesExtensions";
@@ -128,7 +128,7 @@ const classeLue = (d: Pick<Definition, "donnees"> | undefined): string | null =>
   return classeSure(d?.donnees?.["ifc"]?.["classe"]);
 };
 /** Clés de `donnees.ifc` déclarées ; `proprietes` et `types` sont triés propriété par propriété. */
-const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites"]);
+const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites", "vides"]);
 const JEUX_LUS = new Set(["proprietes", "types"]);
 /**
  * Origine d'un objet importé (`origine-ifc.ts`, `origine-objets.ts`) : elle dit seulement si l'objet vient du site ou d'un

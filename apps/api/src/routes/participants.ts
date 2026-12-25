@@ -35,6 +35,7 @@ import { canTransition, roleAssignmentProblems, TEAM_RESPONSIBILITIES, BUSINESS_
 import {
   CONTACT_LIMITS, contactProblems, normalizeEmail, normalizeName, roleAssignmentRefusal, STATUS_TARGET, statusChangeRefusal, type StatusChange,
 } from "../lib/participants.js";
+import { fermerDiffusionsSansDroit } from "../lib/fin-participation.js";
 import {
   applyStatusChange, eraseContactIn, impactOf, listParticipants, lockedParticipation, visibleOrganizationsCondition, visiblePeopleCondition,
 } from "../lib/participants-db.js";
@@ -372,6 +373,7 @@ participantsRouter.delete("/:participationId/roles/:roleId", (req, res) => write
     if (!role) fail(404, "not_found", "Rôle introuvable.");
     if (role!.origin === "acces") fail(422, "role_rule", "Ce rôle vient du partage du projet : changez-le ou retirez l'accès depuis « Membres du projet ».");
     await tx.delete(projectRoleAssignments).where(eq(projectRoleAssignments.id, role!.id));
+    if (r.userId) await fermerDiffusionsSansDroit(tx, project.id, r.userId, req.user!.id);
     await audit(tx, { actorId: req.user!.id, action: "participation.role_removed", target: { type: "project", id: project.id }, metadata: { participationId: r.p.id, memberId: r.userId, roleId: role!.id, role: role!.role, scopeType: role!.scopeType, scopeId: role!.scopeId }, ip: clientIp(req) });
     return { body: { removed: role!.id } };
   });

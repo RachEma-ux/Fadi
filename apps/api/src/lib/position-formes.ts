@@ -363,7 +363,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     champs: mots(`
       absents actorEmail actorRole assignable assignedToMe assigneeEmail assigneeId avertissements bcfRefs checkId
       conditionCloture contrat creerTache decider decisions fichierSha256 flux fromStatut guid haut homonymes inconnus
-      issue issueIdsAutresContextes journalDecisions liaison lier me noteId objetsInconnus observationStatus possibles
+      issue issueIdsAutresContextes journalDecisions liaison lier me noteId objetsInconnus observationStatus planche
+      possibles
       proposer rapprochements reconnus recontroles referencesBcf responsableEmail responsableId resultats
       revisionsExaminees sourcesControle suivi sujet taches toStatut
     `),
@@ -549,7 +550,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     champs: mots(`
       actif actorEmail actorRole affichage annotation assignedToMe assigneeEmail assigneeId bcfRefs commentId
       conditionCloture connectes contrat creerTache decider decisions deletedAt expireLe fichierSha256 flux fromStatut
-      guid h haut hote hoteAbsent hoteId inconnus journalDecisions liaison lier noteId pointDeVue possibles
+      guid h haut hote hoteAbsent hoteId inconnus journalDecisions liaison lier noteId planche pointDeVue possibles
       presentateur presentateurId proposer publicationChangee recontroles referencesBcf rejoue reperes
       responsableEmail responsableId reviewPackageId revisionsExaminees session sessionId sessions sourceRevisionId
       sourcesControle sujet taches toStatut unites w

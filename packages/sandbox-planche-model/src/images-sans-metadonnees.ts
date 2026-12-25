@@ -68,6 +68,32 @@ export function pngSansMetadonnees(o: Uint8Array): Uint8Array | null {
 }
 
 /** Photo reconnue à son contenu, jamais à son nom ni à son type annoncé. */
+/** Blocs WebP nécessaires au rendu ; ICC, EXIF, XMP et blocs inconnus sont laissés, et l'en-tête étendu ne les annonce plus. */
+const BLOCS_WEBP = new Set(["VP8 ", "VP8L", "VP8X", "ALPH", "ANIM", "ANMF"]);
+export function webpSansMetadonnees(o: Uint8Array): Uint8Array | null {
+  if (!commencePar(o, 0, "RIFF") || !commencePar(o, 8, "WEBP")) return null;
+  const parts: Uint8Array[] = [];
+  let i = 12, image = false;
+  while (i + 8 <= o.length) {
+    const nom = String.fromCharCode(...o.subarray(i, i + 4));
+    const longueur = (o[i + 4]! | (o[i + 5]! << 8) | (o[i + 6]! << 16) | (o[i + 7]! << 24)) >>> 0;
+    const fin = i + 8 + longueur + (longueur & 1);
+    // Le bourrage du dernier bloc manque dans certains fichiers.
+    if (i + 8 + longueur > o.length) return null;
+    if (BLOCS_WEBP.has(nom)) {
+      const bloc = new Uint8Array(fin - i);
+      bloc.set(o.subarray(i, i + 8 + longueur));
+      if (nom === "VP8X" && longueur > 0) bloc[8]! &= 0b00010010;
+      parts.push(bloc);
+      image ||= nom === "VP8 " || nom === "VP8L" || nom === "ANMF";
+    }
+    i = fin;
+  }
+  if (!image) return null;
+  const corps = assembler(parts), n = corps.length + 4;
+  return assembler([Uint8Array.of(0x52, 0x49, 0x46, 0x46, n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255, 0x57, 0x45, 0x42, 0x50), corps]);
+}
+
 export function photoSansMetadonnees(o: Uint8Array): { readonly mime: "image/jpeg" | "image/png"; readonly octets: Uint8Array } | null {
   const jpeg = jpegSansMetadonnees(o);
   if (jpeg) return { mime: "image/jpeg", octets: jpeg };

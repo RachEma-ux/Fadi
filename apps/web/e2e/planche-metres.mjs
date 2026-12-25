@@ -118,12 +118,12 @@ check("l'ensemble mesuré reste les 4 objets", (await lignes()).length === 3);
 // --- CSV et copie ----------------------------------------------------------------------------------------------------
 const [telechargement] = await Promise.all([page.waitForEvent("download"), panneau.locator("[data-planche-metres-csv]").click()]);
 const csv = readFileSync(await telechargement.path(), "utf8");
-check("CSV : BOM, en-têtes, « ; » et virgule décimale", csv.startsWith("﻿Objet;Genre;Nombre;Arêtes (m);Faces (m²);Volume (m³)"), csv.slice(0, 80));
-check("CSV : table × 2, terrasse non évaluée, total", csv.includes("Table;composant;2;25,20;12,32;1,92") && csv.includes("Terrasse;groupe;1;14,00;12,00;non évalué") && csv.includes("Total;;4;103,20;182,32;121,92"), csv);
+check("CSV : BOM, en-têtes, « ; » et virgule décimale", csv.startsWith("﻿Objet;Genre;Nombre;Arêtes (m);Surface de toutes les faces (m²);Volume (m³)"), csv.slice(0, 80));
+check("CSV : table × 2, terrasse non évaluée, total avec motif du volume partiel", csv.includes("Table;composant;2;25,20;12,32;1,92") && csv.includes("Terrasse;groupe;1;14,00;12,00;non évalué") && csv.includes('Total;"² Volume de 3 objets sur 4 ; non compté : Terrasse.";4;103,20;182,32;121,92'), csv);
 await panneau.locator("[data-planche-metres-copier]").click();
 await panneau.locator("[data-planche-metres-note]").waitFor();
 const copie = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");
-check("Copier les valeurs : totaux tabulés, volume partiel explicite", copie.includes("Faces\t182,32 m²") && copie.includes("Volume\t121,92 m³") && copie.includes("Volume de 3 objets sur 4 ; non compté : Terrasse."), copie);
+check("Copier les valeurs : totaux tabulés, volume partiel explicite", copie.includes("Surface de toutes les faces\t182,32 m²") && copie.includes("Volume\t121,92 m³") && copie.includes("Volume de 3 objets sur 4 ; non compté : Terrasse."), copie);
 
 // --- Tout le modèle --------------------------------------------------------------------------------------------------
 await panneau.locator("[data-planche-metres-portee]").selectOption("tout");

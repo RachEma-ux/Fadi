@@ -16,7 +16,8 @@
 import type { Niveau } from "./annotations.js";
 import { aireSignee, nettoyerContour } from "./dalles.js";
 import { type Id, type Modele, ajouterSegments, contexte, creerGroupeDepuisFaces, effacerEntites, estSolide, grouperVide, inverserFace, modifierAnnotations, positionsFace, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
-import { ajusterMursSousToiture, detacherMursSousToiture, empreinteMur, mursDuModele, mursLiesToiture, reprendreAttributs, signatureGroupe } from "./murs.js";
+import { signerGroupeMur } from "./provenance-mur.js";
+import { ajusterMursSousToiture, detacherMursSousToiture, empreinteMur, formeSignee, mursDuModele, mursLiesToiture, reprendreAttributs, signatureGroupe } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 import { calculToitureRectangulaire } from "./toitures-rectangulaires.js";
 
@@ -528,6 +529,16 @@ export function poserToitureAvec(m:Modele,contour:readonly Vec3[],p:ParametresTo
 /** La géométrie de la toiture est encore celle qui a été posée (sinon, modifiée à la main : jamais reconstruite). */
 export function toitureIntacte(m: Modele, t: Pick<Toiture, "occurrence" | "signature">): boolean {
   return signatureGroupe(m, t.occurrence) === t.signature;
+}
+
+/**
+ * La forme de la toiture est celle qui a été posée, où qu'elle soit rangée : déplacée, tournée ou mise dans un groupe, sa
+ * surface rampante n'a pas changé. L'échelle se juge à part, sur la matrice monde.
+ */
+export function formeToitureConservee(m: Modele, t: Pick<Toiture, "occurrence" | "signature">): boolean {
+  const o = m.racine.occurrences[t.occurrence] ?? Object.values(m.definitions).map((d) => d.contenu.occurrences[t.occurrence]).find((x) => x);
+  const d = o && m.definitions[o.definition];
+  return !!d && formeSignee(signerGroupeMur(m, o, d, 0)) === formeSignee(t.signature);
 }
 
 /**

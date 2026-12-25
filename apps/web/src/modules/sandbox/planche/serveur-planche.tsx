@@ -93,16 +93,21 @@ export function BandeauRefusServeur({ refus }: { refus: Refus }) {
   const op = refus.operation;
   const poids = refus.poids ? { taille: poidsEnMo(refus.poids.octets), limite: poidsEnMo(refus.poids.limite) } : null;
   const texte = poids ? t("planche.serveur.refus.taille", poids) : op ? t(`planche.serveur.refus.${op.motif}`, { operation: op.nom }) : t("planche.serveur.refus.champ", { champ: refus.champ ?? "modele" });
+  const resume = poids ? t("planche.serveur.refus.resume.taille", poids) : t("planche.serveur.refus.resume");
   return (
     <div className="planche-sauvegarde-erreur planche-serveur-refus" role="alert" data-planche-serveur-refus={poids ? "taille" : op?.motif ?? "champ"}>
-      <p>
-        <span>{texte}</span>
-        <button type="button" aria-expanded={details} onClick={() => setDetails((d) => !d)} data-planche-serveur-details>{t("planche.serveur.refus.details")}</button>
-      </p>
+      <button type="button" className="planche-serveur-resume" aria-expanded={details} onClick={() => setDetails((d) => !d)} data-planche-serveur-details>
+        <svg aria-hidden="true" data-tabler="chevron-right" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6l-6 6" /></svg>
+        <span>{resume}</span>
+      </button>
       {details && (
-        <p className="planche-serveur-doux" data-planche-serveur-detail>
+        <div className="planche-serveur-explication" tabIndex={0} role="region" aria-label={t("planche.serveur.refus.details")}>
+          <p>{texte}</p>
+          <p className="planche-serveur-doux" data-planche-serveur-detail>
           {poids ? t("planche.serveur.refus.detail.taille") : <>{op ? t("planche.serveur.refus.detail.operation", { extension: op.extension, operation: op.nom }) : t("planche.serveur.refus.detail.champ", { champ: refus.champ ?? "modele" })} {t("planche.serveur.refus.detail.regle")}</>}
-        </p>
+          </p>
+        </div>
       )}
     </div>
   );

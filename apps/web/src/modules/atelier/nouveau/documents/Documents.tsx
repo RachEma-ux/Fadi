@@ -44,7 +44,7 @@ import {
   zoneUtile,
 } from "@parcours/atelier-model";
 import { api, type DocumentDescriptor } from "../../../../lib/api";
-import { compositionAJour } from "./composition-a-jour";
+import { cleExternes, compositionAJour } from "./composition-a-jour";
 import { composerFeuilleHorsFil, genererVueHorsFil } from "./generation-client";
 
 export interface PropsDocuments {
@@ -394,7 +394,8 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
 function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, onProduit, onCommandes, feuilles, externes }: { projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: (genre: string) => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; feuilles: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = paramsDeDefinition(def);
   const empreinte = empreinteVue(etat, p);
-  const { valeur, enCours, erreur, reessayer } = useGeneration<VueGeneree>(`${def.id}:${empreinte}:${externes ? "x" : "-"}`, () => genererVueHorsFil(etat, p, def.id, externes ? { externes } : {}));
+  const dessinExterne = useMemo(() => cleExternes(externes), [externes]);
+  const { valeur, enCours, erreur, reessayer } = useGeneration<VueGeneree>(`${def.id}:${empreinte}:${dessinExterne}`, () => genererVueHorsFil(etat, p, def.id, externes ? { externes } : {}));
   // Après un échec, la dernière vue reste affichée telle quelle ; réglages, annotations et comparaison attendent une vue à jour.
   const vue = erreur === null ? valeur : null;
   const aJour = useMemo(() => (vue && !enCours ? svgVue(vue, revision) : null), [vue, enCours, revision]);
@@ -566,7 +567,8 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
   const p = def.params as unknown as ParamsFeuille;
   const empreinte = empreinteFeuille(etat, p, projet);
   // La révision ne change que le cartouche : elle est confirmée par le serveur après chaque geste, sur un dessin identique.
-  const cleDessin = `${def.id}:${empreinte}:${externes ? "x" : "-"}`;
+  const dessinExterne = useMemo(() => cleExternes(externes), [externes]);
+  const cleDessin = `${def.id}:${empreinte}:${dessinExterne}`;
   const { valeur: feuille, cleValeur, enCours, erreur: echec, reessayer } = useGeneration<FeuilleComposee>(`${cleDessin}:${revision}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, externes ? { externes } : {}));
   const dessinChange = enCours && !cleValeur?.startsWith(`${cleDessin}:`);
   // Aperçu à l'écran : les cellules nommées par l'auteur y portent translate="no" ; les fichiers restent inchangés.
