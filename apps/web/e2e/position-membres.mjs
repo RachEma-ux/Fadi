@@ -476,6 +476,8 @@ for (const [chemin, nom] of [...MODULES.map((m) => [`?module=${m}`, m]), ...ETAP
   for (const [jeton, incluse] of [[j1, false], [j2, true]]) {
     await telephone.goto(`${BASE}/consultation/${jeton}`);
     await telephone.locator(".c3-public summary").click();
+    // Chaque rubrique du dossier est pliée au départ.
+    await telephone.locator('.c3-public [data-section-pliable="rubrique-surfaces"] > summary').click();
     await telephone.locator(".c3-public article").first().waitFor();
     const texte = await telephone.locator(".c3-public").innerText();
     check(`page du lien, sans compte, position ${incluse ? "" : "non "}incluse : elle dit ce qui est envoyé`, /Surfaces et sources du métré/.test(texte) && /La position du site est incluse/.test(texte) === incluse && !/ombres/i.test(texte), texte);
