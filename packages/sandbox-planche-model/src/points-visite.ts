@@ -7,7 +7,8 @@
  * clients que si l'auteur l'a demandé. Préfixe d'identifiant « i ».
  */
 import type { Mur } from "./annotations.js";
-import { texteSitue } from "./copie-sans-position.js";
+import { baliseMasquee } from "./balises-l4.js";
+import { ELOIGNEMENT_MAX, texteSitue } from "./copie-sans-position.js";
 import { appliquer, inverserMatrice, modifierAnnotations, positionsFace, type Id, type Modele } from "./geometrie-libre.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { baseDesBaies, decalages, murDeOccurrence, mursDuModele, segmentDeBaie } from "./murs.js";
@@ -45,9 +46,9 @@ export const POINTS_VISITE_MAX = 200;
 
 export type ErreurPoint = "nom" | "texte" | "lien" | "objet" | "nombre" | "absent";
 
-// Commandes et marques de sens d'écriture : invisibles, elles peuvent faire lire autre chose que ce qui est écrit.
-// eslint-disable-next-line no-control-regex
-const INVISIBLES = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/;
+// Commandes, marques de sens d'écriture et caractères sans largeur : ils font lire autre chose que ce qui est écrit, ou
+// coupent un nombre pour un contrôle. Seul le choix de dessin d'un emoji (U+FE0F) est admis.
+const INVISIBLES = /(?!\n)\p{Cc}|\p{Zl}|\p{Zp}|(?!\ufe0f)\p{Default_Ignorable_Code_Point}/u;
 const estTexte = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max && v === v.trim() && !INVISIBLES.test(v);
 const estNom = (v: unknown): v is string => estTexte(v, NOM_POINT_MAX) && v !== "" && !v.includes("\n");
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -59,7 +60,8 @@ export function siteDuLien(lien: string): string | null {
   if (lien.length > LIEN_POINT_MAX || /\s/.test(lien) || INVISIBLES.test(lien) || !/^https:\/\//i.test(lien)) return null;
   try {
     const u = new URL(lien);
-    return u.username || u.password || u.port || !u.hostname.includes(".") ? null : u.hostname;
+    // Une adresse IP ou un nom de réseau local n'ouvrirait rien chez le client.
+    return u.username || u.password || u.port || !/\.[a-z][a-z0-9-]+$/.test(u.hostname) || /\.(local|localhost|internal|lan|home|arpa|test|invalid)$/.test(u.hostname) ? null : u.hostname;
   } catch {
     return null;
   }
@@ -189,11 +191,12 @@ function placer(m: Modele, p: PointVisite, sols: readonly SolLocal[], cachees: R
   const a = p.ancre;
   const vue = (id: Id) => {
     const o = m.racine.occurrences[id];
-    return o && !o.masquee && !cachees.has(id) ? o : null;
+    return o && !o.masquee && !cachees.has(id) && !baliseMasquee(m, o.balise) ? o : null;
   };
   if (a.genre === "local") {
     const l = m.annotations?.locaux?.[a.id];
-    if (!l || cachees.has(l.face)) return null;
+    const face = l && m.racine.faces[l.face];
+    if (!l || !face || cachees.has(l.face) || baliseMasquee(m, face.balise)) return null;
     const me = mesurerLocal(m, l);
     if (!me.centre) return null;
     return {
@@ -267,29 +270,58 @@ export interface PointClient {
   readonly niveau: string | null;
 }
 
-/**
- * Points demandés pour le client mais dont le nom, le texte ou le lien dit où est le projet (`texteSitue`) : ils ne partent
- * pas, et l'auteur doit le savoir.
- */
-export const pointsRefuses = (m: Modele): PointVisite[] => pointsVisiteDe(m).filter((p) => p.montrer && [p.nom, p.texte, p.lien].some(texteSitue));
+/** Un texte dit-il où est le projet ? L'hôte qui connaît le lieu du projet donne un contrôle plus strict. */
+export type ControleLieu = (texte: string) => boolean;
+
+const CARTES = /\b(?:google\.[a-z.]{2,6}\/maps|bing\.com\/maps|yandex\.[a-z.]{2,6}\/maps|waze\.com|osm\.org|mappy\.com|what3words\.com|w3w\.co|geoportail\.|here\.com|openstreetmap|goo\.gl|plus\.codes|maps\.)/i;
+/** Texte tel qu'un lecteur ou un service de carte le comprend : adresse décodée, chiffres ordinaires, rien d'invisible. */
+function enClair(texte: string): string {
+  let t = texte;
+  for (let k = 0; k < 3; k++) {
+    try {
+      const u = decodeURIComponent(t);
+      if (u === t) break;
+      t = u;
+    } catch {
+      break;
+    }
+  }
+  return t.normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "").replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) & 0xf));
+}
+
+interface Envoi {
+  readonly point: PointVisite;
+  readonly client: PointClient;
+  readonly refuse: boolean;
+}
+
+function envois(m: Modele, ditLeLieu: ControleLieu): Envoi[] {
+  return pointsPlaces(m).flatMap(({ point: p, place }) => {
+    if (!p.montrer || !place) return [];
+    const client: PointClient = {
+      nature: p.ancre.genre === "local" ? "etape" : "point",
+      nom: p.nom, texte: p.texte, lien: p.lien, position: place.position, dimensions: place.dimensions,
+      local: (place.local && m.annotations?.locaux?.[place.local]?.nom) || null,
+      niveau: (place.niveau && m.annotations?.niveaux?.[place.niveau]?.nom) || null,
+    };
+    const textes = [client.nom, client.texte, client.lien, client.local, client.niveau].filter((x): x is string => !!x).map(enClair);
+    const { x, y, z } = place.position;
+    const refuse = CARTES.test(enClair(p.lien)) || textes.some((x) => texteSitue(x) || ditLeLieu(x)) || [x, y, z].some((v) => !Number.isFinite(v) || Math.abs(v) > ELOIGNEMENT_MAX);
+    return [{ point: p, client, refuse }];
+  });
+}
 
 /**
- * Points envoyés au client, dans l'ordre de l'auteur : seulement ceux qu'il a demandé de montrer, dont l'objet se voit dans
- * la variante active et dont les textes ne disent pas où est le projet. Les autres n'y sont pas, ni leur nom ni leur nombre.
+ * Points demandés pour le client qui ne partent pas parce qu'ils diraient où est le projet : par leurs textes, par le nom de
+ * leur pièce ou de leur niveau, ou par une position en coordonnées projetées. L'auteur doit le savoir.
  */
-export function pointsPourClient(m: Modele): PointClient[] {
-  const refuses = new Set(pointsRefuses(m).map((p) => p.id));
-  return pointsPlaces(m).flatMap(({ point: p, place }) =>
-    p.montrer && place && !refuses.has(p.id)
-      ? [{
-          nature: p.ancre.genre === "local" ? ("etape" as const) : ("point" as const),
-          nom: p.nom, texte: p.texte, lien: p.lien, position: place.position, dimensions: place.dimensions,
-          local: (place.local && m.annotations?.locaux?.[place.local]?.nom) || null,
-          niveau: (place.niveau && m.annotations?.niveaux?.[place.niveau]?.nom) || null,
-        }]
-      : [],
-  );
-}
+export const pointsRefuses = (m: Modele, ditLeLieu: ControleLieu = () => false): PointVisite[] => envois(m, ditLeLieu).filter((e) => e.refuse).map((e) => e.point);
+
+/**
+ * Points envoyés au client, dans l'ordre de l'auteur : seulement ceux qu'il a demandé de montrer, dont l'objet se voit
+ * (variante active, balise allumée) et que `pointsRefuses` ne retient pas. Les autres n'y sont pas, ni leur nom ni leur nombre.
+ */
+export const pointsPourClient = (m: Modele, ditLeLieu: ControleLieu = () => false): PointClient[] => envois(m, ditLeLieu).filter((e) => !e.refuse).map((e) => e.client);
 
 // ————————————————————————————————————————————————————————————— Écriture
 

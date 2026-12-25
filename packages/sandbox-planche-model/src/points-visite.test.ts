@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { poserBaie } from "./baies.js";
 import { copieSansPosition } from "./copie-sans-position.js";
 import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
-import { ajouterRectangle, deplacer, effacerEntites, grouper, modeleVide, type Id, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, deplacer, effacerEntites, grouper, masquerEntites, modeleVide, modifierAnnotations, type Id, type Modele } from "./geometrie-libre.js";
 import { creerLocal } from "./locaux.js";
 import { poserMurs } from "./murs.js";
 import { ajouterNiveau } from "./niveaux.js";
@@ -114,10 +114,43 @@ describe("points de visite", () => {
     expect(JSON.stringify(copieSansPosition(m))).not.toContain("Point du dessin");
   });
 
-  it("un texte qui dit où est le projet ne part pas, et l'auteur le voit", () => {
-    const m = ok(creerPointVisite(modele, ancreTable, { ...saisie("Repère"), texte: "Coin nord : 33.971234, -6.849876" })).modele;
+  it("rien ne dit où est le projet : textes, lien, nom de la pièce ou du niveau ; l'auteur voit ce qui est retenu", () => {
+    const avec = (x: Partial<ReturnType<typeof saisie>>, base = modele) => ok(creerPointVisite(base, ancreTable, { ...saisie("Repère"), ...x })).modele;
+    const retenu = (m: Modele, cas: string) => {
+      expect(pointsPourClient(m), cas).toEqual([]);
+      expect(pointsRefuses(m).map((p) => p.nom), cas).toHaveLength(1);
+    };
+    // Valeurs fictives.
+    for (const texte of ["Coin nord : 12.345678, -9.876543", "Coin nord : ١٢.٣٤٥٦٧٨, -٩.٨٧٦٥٤٣", "Coin nord : 12.345\ufe0f678, -9.876543"]) retenu(avec({ texte }), texte);
+    for (const lien of ["https://exemple.com/?q=12.345678%2C-9.876543", "https://exemple.com/?q=12.345678%252C-9.876543", "https://www.google.com/maps/place/x", "https://www.bing.com/maps?x=1", "https://waze.com/ul", "https://yandex.com/maps/1"]) retenu(avec({ lien }), lien);
+    const renomme = (f: (a: { locaux: Record<Id, { nom: string }>; niveaux: Record<Id, { nom: string }> }) => void) => modifierAnnotations(modele, (a) => f(a as never)).modele;
+    retenu(avec({}, renomme((a) => { a.locaux[local] = { ...a.locaux[local]!, nom: "Bureau 12.345678, -9.876543" }; })), "nom du local");
+    retenu(avec({}, renomme((a) => { for (const id of Object.keys(a.niveaux)) a.niveaux[id] = { ...a.niveaux[id]!, nom: "RDC 12.345678, -9.876543" }; })), "nom du niveau");
+    // Contrôle plus strict de l'hôte, qui connaît le lieu.
+    const m = avec({ texte: "Vue sur la rue des Exemples" });
+    expect(pointsPourClient(m)).toHaveLength(1);
+    expect(pointsPourClient(m, (x) => /rue des exemples/i.test(x))).toEqual([]);
+    expect(pointsRefuses(m, (x) => /rue des exemples/i.test(x))).toHaveLength(1);
+  });
+
+  it("dessin en coordonnées projetées : aucune position ne part", () => {
+    const o = objet(modele, 360000, 370000);
+    const m = point(o.modele, ancreAuPoint(o.modele, o.id, v3(360000.5, 370000.5, 0))!).modele;
     expect(pointsPourClient(m)).toEqual([]);
-    expect(pointsRefuses(m).map((p) => p.nom)).toEqual(["Repère"]);
+    expect(pointsRefuses(m)).toHaveLength(1);
+  });
+
+  it("objet masqué ou sous une balise éteinte : son point ne part pas", () => {
+    const m = point(modele, ancreTable, "Table").modele;
+    const masque = masquerEntites(m, [table]).modele;
+    expect(pointsPourClient(masque)).toEqual([]);
+    const eteint = {
+      ...m,
+      racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [table]: { ...m.racine.occurrences[table]!, balise: "b1" } } },
+      annotations: { ...m.annotations!, balises: { b1: { id: "b1", nom: "Mobilier", couleur: "#2c2c2c", visible: false } } },
+    } as Modele;
+    expect(pointsPourClient(eteint)).toEqual([]);
+    expect(pointsRefuses(eteint)).toEqual([]);
   });
 
   it("ordre de l'auteur : monter, descendre, ajouter en fin", () => {
@@ -136,7 +169,7 @@ describe("points de visite", () => {
     expect(siteDuLien("https://exemple.com/a?b=1")).toBe("exemple.com");
     // Un nom qui en imite un autre s'affiche sous sa forme technique.
     expect(siteDuLien("https://ex\u0435mple.com")).toMatch(/^xn--/);
-    for (const l of ["http://exemple.com", "javascript:alert(1)", "data:text/html,x", "https://exemple.com@autre.com", "https://exemple.com:8443", "https://localhost", "https://a b.com", "//exemple.com", "https://", `https://exemple.com/${"a".repeat(600)}`])
+    for (const l of ["http://exemple.com", "javascript:alert(1)", "data:text/html,x", "https://exemple.com@autre.com", "https://exemple.com:8443", "https://localhost", "https://a b.com", "//exemple.com", "https://", "https://192.168.1.1", "https://[::1]", "https://0x7f.1", "https://serveur.local", `https://exemple.com/${"a".repeat(600)}`])
       expect(siteDuLien(l), l).toBeNull();
     expect(creerPointVisite(modele, ancreTable, { ...saisie("x"), lien: "javascript:alert(1)" })).toEqual({ ok: false, erreur: "lien" });
   });
@@ -144,7 +177,7 @@ describe("points de visite", () => {
   it("textes bornés et simples ; nombre de points borné", () => {
     expect(creerPointVisite(modele, ancreTable, saisie("  "))).toEqual({ ok: false, erreur: "nom" });
     expect(creerPointVisite(modele, ancreTable, saisie("deux\nlignes"))).toEqual({ ok: false, erreur: "nom" });
-    expect(creerPointVisite(modele, ancreTable, saisie("piège\u202e"))).toEqual({ ok: false, erreur: "nom" });
+    for (const c of ["\u202e", "\u200b", "\u00ad", "\u2060", "\u0007"]) expect(creerPointVisite(modele, ancreTable, saisie(`pi${c}ège`)), c).toEqual({ ok: false, erreur: "nom" });
     expect(creerPointVisite(modele, ancreTable, { ...saisie("x"), texte: "a".repeat(TEXTE_POINT_MAX + 1) })).toEqual({ ok: false, erreur: "texte" });
     // Du code écrit dans un texte reste un texte.
     const c = ok(creerPointVisite(modele, ancreTable, { ...saisie("x"), texte: " <b>gras</b>\r\nsuite " }));
