@@ -15,9 +15,13 @@ import {
   agregationDeSaisie, agregationVide, indicateurDeSaisie, indicateurVide, METHODES, motifAgregation, NATURES, ROLES, sansElement,
   territoireDeSaisie, territoireVide, type SaisieAgregation, type SaisieIndicateur, type SaisieTerritoire,
 } from "./diagnostic";
+import { dateAffichee } from "./cadre-etude";
+import { gabarit } from "./gabarit";
+import { saisieGeoData, type SaisieGeoData } from "./indicateurs-geodata";
+import { LectureGeoData } from "./LectureGeoData";
 import { ChampValeur, Etiquette, ETATS_VALEUR, MotifValeur } from "./EstimationEtude";
 import { MESSAGES_ESTIMATION as ME } from "./messages";
-import { MESSAGES_DIAGNOSTIC as M, TEXTES_SECTIONS_STUDIO06 } from "./messages";
+import { MESSAGES_DIAGNOSTIC as M, MESSAGES_GEODATA as MG, TEXTES_GEODATA_STUDIO06, TEXTES_SECTIONS_STUDIO06 } from "./messages";
 import { requalifierDiagnostic, sourceIndisponible, useIndisponibles } from "./requalification";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
@@ -81,7 +85,8 @@ function Formulaire({ titre, motif, appliquer, annuler, children, cible }: {
   );
 }
 
-type Edition = { type: "territoire"; s: SaisieTerritoire } | { type: "indicateur"; s: SaisieIndicateur } | { type: "agregation"; s: SaisieAgregation };
+type Edition = { type: "territoire"; s: SaisieTerritoire } | { type: "indicateur"; s: SaisieIndicateur } | { type: "agregation"; s: SaisieAgregation }
+  | { type: "geodata"; s: SaisieGeoData };
 
 /**
  * Onglet Données, ECO-L05 : territoires, indicateurs et agrégations déclarés. Les agrégations sont évaluées par le
@@ -97,7 +102,7 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
   const formulaire = useFormulaireEtude<Edition>("diagnostic", "etude");
   const { saisie: edition, modifier: setEdition } = formulaire;
   const [motif, setMotif] = useState<string | null>(null);
-  useBrouillon(formulaire.commence, "donnees", `donnees-${edition?.type ?? "territoire"}s`, "[data-studio-diagnostic-formulaire]");
+  useBrouillon(formulaire.commence, "donnees", `donnees-${edition?.type === "geodata" ? "indicateur" : edition?.type ?? "territoire"}s`, "[data-studio-diagnostic-formulaire]");
   const d = diagnostic;
   const sectionDiagnostic = useSection("donnees-diagnostic");
   const sectionTerritoires = useSection("donnees-territoires");
@@ -132,7 +137,7 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
       const r = indicateurDeSaisie(edition.s, d, sources);
       if (!r.ok) { setMotif(r.motif); return; }
       modifier((c) => ({ ...c, indicateurs: [...c.indicateurs, r.valeur] }));
-    } else {
+    } else if (edition.type === "agregation") {
       const r = agregationDeSaisie(edition.s, d);
       if (!r.ok) { setMotif(r.motif); return; }
       modifier((c) => ({ ...c, agregations: [...c.agregations, r.valeur] }));
@@ -185,7 +190,8 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
         <Tableau etiquette={M.indicateurs} colonnes={[M.indicateur, M.territoire, M.periode, M.nature, M.valeur, M.statut, M.denominateur]}
           lignes={d.indicateurs.map((i) => [
             <strong translate="no" data-studio-indicateur={i.id}>{i.definition}</strong>, terr(i.territoire), <span translate="no">{i.periode}</span>,
-            NATURES[i.nature], <ValeurDeclaree v={i.valeur} />, <StatutValeur v={i.valeur} sources={sources} />,
+            NATURES[i.nature], <ValeurDeclaree v={i.valeur} />, <><StatutValeur v={i.valeur} sources={sources} />
+              {i.geodata && <><br /><small translate="no" data-studio-indicateur-geodata>{gabarit(TEXTES_GEODATA_STUDIO06[LANGUE].repris, dateAffichee(i.geodata.lu, LANGUE))}</small></>}</>,
             i.denominateur ? <span translate="no">{nomIndicateur(i.denominateur)}</span> : M.sansObjet,
             <Retirer cible={i.id} action={() => retirer("indicateur", i.id, i.definition)} />,
           ])} />
@@ -219,12 +225,21 @@ export function DiagnosticEtude({ diagnostic, modifier, sources, bloquant = fals
               modifier={(v) => setEdition({ ...edition, s: { ...edition.s, valeur: v } })} />
           </div>
         </Formulaire>
+      ) : edition?.type === "geodata" ? (
+        <LectureGeoData diagnostic={d} sources={sources} saisie={edition.s} modifier={(s) => setEdition({ type: "geodata", s })}
+          appliquer={(f) => { modifier(f); fermer(); }} annuler={fermer} />
       ) : (
-        <div className="studio-economie-actions">
-          <button type="button" disabled={d.territoires.length === 0} onClick={() => ouvrir({ type: "indicateur", s: indicateurVide() })} data-studio-indicateur-ajouter>
-            <IconeAnalyse nom="plus" taille={18} />{M.ajouterIndicateur}
-          </button>
-        </div>
+        <>
+          <div className="studio-economie-actions">
+            <button type="button" disabled={d.territoires.length === 0} onClick={() => ouvrir({ type: "indicateur", s: indicateurVide() })} data-studio-indicateur-ajouter>
+              <IconeAnalyse nom="plus" taille={18} />{M.ajouterIndicateur}
+            </button>
+            <button type="button" disabled={sources.length === 0} onClick={() => ouvrir({ type: "geodata", s: saisieGeoData(sources) })} data-studio-indicateur-geodata-lire>
+              <IconeAnalyse nom="database" taille={18} />{MG.titre}
+            </button>
+          </div>
+          {sources.length === 0 && <p className="studio-economie-aide">{MG.sansSource}</p>}
+        </>
       )}
 
       </SectionPliee>

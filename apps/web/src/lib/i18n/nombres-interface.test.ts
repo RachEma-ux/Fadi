@@ -41,6 +41,7 @@ const EXCEPTIONS: Readonly<Record<string, { n: number; motif: string }>> = {
   "modules/studio/etudes/economie/DiagnosticEtude.tsx": { n: 1, motif: STUDIO06 },
   "modules/studio/etudes/economie/EstimationEtude.tsx": { n: 1, motif: STUDIO06 },
   "modules/studio/etudes/economie/FluxEtude.tsx": { n: 1, motif: STUDIO06 },
+  "modules/studio/etudes/economie/LectureGeoData.tsx": { n: 1, motif: STUDIO06 },
   "modules/studio/etudes/economie/ScenarioEconomique.tsx": { n: 1, motif: STUDIO06 },
   "modules/studio/etudes/economie/revision-consultee.ts": { n: 2, motif: NON_TRADUIT },
   "modules/studio/etudes/scenarios/ComparaisonScenarios.tsx": { n: 2, motif: STUDIO06 },

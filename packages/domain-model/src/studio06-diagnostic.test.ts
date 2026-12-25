@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  controlerDiagnostic, evaluerAgregation, evaluerDemande, type Agregation, type DemandePotentielle, type DiagnosticTerritorial, type Indicateur,
+  controlerDiagnostic, evaluerAgregation, evaluerDemande, IndicateurSchema, type Agregation, type DemandePotentielle, type DiagnosticTerritorial, type Indicateur,
 } from "./studio06-diagnostic.js";
 import { FORMAT_ETUDE_ECONOMIQUE, lireEtudeEconomique } from "./studio06-etude.js";
 import type { ValeurEconomique } from "./studio06-valeur.js";
@@ -142,5 +142,17 @@ describe("contrôle et lecture du diagnostic", () => {
     expect(lireEtudeEconomique(etude).ok).toBe(true);
     expect(lireEtudeEconomique({ ...etude, diagnostic: base() }).ok).toBe(true);
     expect(lireEtudeEconomique({ ...etude, diagnostic: { ...base(), inconnu: 1 } }).ok).toBe(false);
+  });
+});
+
+describe("STU-369, origine GeoData d'un indicateur", () => {
+  const geodata = { couche: "c1", indicateur: "i1", code: "01", lu: "2026-12-25" };
+  const base = { id: "i", definition: "Test", territoire: "A", periode: "2024", nature: "effectif" };
+  it("n'accompagne qu'une valeur observée, qui cite sa source ; sans elle, l'indicateur se lit comme avant", () => {
+    expect(IndicateurSchema.safeParse({ ...base, valeur: obs(1, "u") }).success).toBe(true);
+    expect(IndicateurSchema.safeParse({ ...base, valeur: obs(1, "u"), geodata }).success).toBe(true);
+    expect(IndicateurSchema.safeParse({ ...base, valeur: hyp(1, "u"), geodata }).success).toBe(false);
+    expect(IndicateurSchema.safeParse({ ...base, valeur: manque, geodata }).success).toBe(false);
+    expect(IndicateurSchema.safeParse({ ...base, valeur: obs(1, "u"), geodata: { ...geodata, lu: "hier" } }).success).toBe(false);
   });
 });

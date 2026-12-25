@@ -68,6 +68,8 @@ export function texteRefusReprise(e: unknown): string | null {
   if (e.status === 422) {
     if (e.code === "source_reference_unavailable") return MV.refusSource;
     if (e.code === "project_not_accessible") return MV.refusProjet;
+    // STU-369 : comme dans l'éditeur, la raison du serveur dit quel indicateur retirer.
+    if (e.code === "indicator_differs_from_source" && e.serverMessage) return e.serverMessage;
     return MV.refusRegles;
   }
   return MV.refusRegles;

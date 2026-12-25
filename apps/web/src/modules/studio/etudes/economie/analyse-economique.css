@@ -316,3 +316,21 @@
 }
 /* E55 : espace entre le champ de recherche de la population et « Chercher la population ». */
 .studio-population-recherche .studio-economie-champs { margin-bottom: 12px; }
+/* STU-369, « Lire dans GeoData » : le choix sur une ligne, puis un indicateur par ligne avec sa nature à droite. */
+.studio-economie-geodata { grid-template-columns: minmax(0, 1fr); }
+.studio-economie-geodata p { margin: 0; }
+.studio-economie-geodata-choix { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 12px; }
+.studio-economie-geodata-unites, .studio-economie-geodata-lignes { list-style: none; margin: 0; padding: 0; }
+.studio-economie-geodata-unites { display: flex; flex-wrap: wrap; gap: 8px; }
+.studio-economie-geodata-lignes > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 15rem); gap: 6px 20px; padding: 10px 0; border-top: 1px solid #d5e1e4; }
+.studio-economie-geodata-lignes > li:last-child { border-bottom: 1px solid #d5e1e4; }
+.studio-shell .studio-economie-geodata-lignes label.studio-economie-geodata-case { flex-direction: row; align-items: flex-start; gap: 10px; min-height: 44px; margin: 0; }
+.studio-shell .studio-economie-geodata-case input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 2px 0 0; padding: 0; }
+.studio-economie-geodata-case > span { min-width: 0; }
+.studio-economie-geodata-case > span > * { display: block; }
+.studio-economie-geodata-lignes [data-ton="erreur"] { color: #9a3412; }
+.studio-economie-geodata [aria-invalid="true"] { border-color: #9a3412; }
+@media (max-width: 540px) {
+  .studio-economie-geodata-lignes > li { grid-template-columns: minmax(0, 1fr); }
+  .studio-economie-geodata-lignes > li > div { padding-inline-start: 30px; }
+}

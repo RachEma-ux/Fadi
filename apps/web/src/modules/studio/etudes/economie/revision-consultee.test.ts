@@ -249,6 +249,8 @@ describe("Studio 06 · révisions : repartir d'une révision passée", () => {
     expect(texteRefusReprise(new ApiError(422, "source_reference_unavailable"))).toBe(M.refusSource);
     expect(texteRefusReprise(new ApiError(422, "project_not_accessible"))).toBe(M.refusProjet);
     expect(texteRefusReprise(new ApiError(422, "invalid_study"))).toBe(M.refusRegles);
+    expect(texteRefusReprise(new ApiError(422, "indicator_differs_from_source", "Raison du serveur."))).toBe("Raison du serveur.");
+    expect(texteRefusReprise(new ApiError(422, "indicator_differs_from_source"))).toBe(M.refusRegles);
     for (const t of [M.refusSource, M.refusProjet, M.refusRegles, M.echecReprise, M.modifications, M.nonVisible, M.resultatInconnu]) expect(t).toMatch(/révision/);
     for (const t of [M.echecReprise, M.repriseEnCours, M.repartir, M.confirmer, M.renoncer, M.modifications, M.nonVisible, M.resultatInconnu, M.reessayer, M.relire, M.relectureEnCours]) {
       expect(new Traducteur(dico as Record<string, string>).traduire(t)).not.toBe(t);
