@@ -3,11 +3,11 @@
  *
  * Une référence désigne une seule définition de pièce dans le projet : même géométrie copiée, même matériau. Les pièces
  * identiques qui la portent sont ses occurrences ; référence, révision, origine et matériau y changent ensemble.
- * Le numéro d'un assemblage (1, 1.1, 1.1.2) se déduit de l'arbre ; seul
- * l'est son rang dans l'assemblage qui le contient, dans l'ordre de l'ajout : renommer ne change aucun numéro.
+ * Le numéro d'un assemblage (1, 1.1, 1.1.2) se déduit de l'arbre ; seul est
+ * écrit son rang dans l'assemblage qui le contient, dans l'ordre de l'ajout : renommer ne change aucun numéro.
  */
 import { ErreurCommande, effetsVides, type ResultatCommande } from "../../commandes/base.js";
-import type { ModeleAtelier, Occurrence, ParamsAssemblage, ProvenancePiece } from "../../modele.js";
+import type { Definition, ModeleAtelier, Occurrence, ParamsAssemblage, ProvenancePiece } from "../../modele.js";
 import { objetsSuivis } from "../../suivis.js";
 
 type Piece = Occurrence<"piece-mecanique">;
@@ -50,12 +50,17 @@ export function libelleProvenance(etat: ModeleAtelier, provenance: ProvenancePie
 const memeProvenance = (a: ProvenancePiece | undefined, b: ProvenancePiece | undefined): boolean =>
   a === b || (!!a && !!b && a.type === b.type && (a.type !== "catalogue" || b.type !== "catalogue" || (a.catalogueId === b.catalogueId && a.designation === b.designation)));
 
+/** La désignation est une ligne de ce catalogue. */
+export function designationConnue(catalogue: Definition | undefined, designation: string): boolean {
+  const lignes = (catalogue?.params as { lignes?: { valeurs: Record<string, unknown> }[] } | undefined)?.lignes ?? [];
+  return lignes.some((l) => String(l.valeurs["designation"] ?? "").trim() === designation);
+}
+
 function controlerProvenance(etat: ModeleAtelier, provenance: ProvenancePiece | undefined): void {
   if (provenance?.type !== "catalogue") return;
   const catalogue = etat.definitions[provenance.catalogueId];
   if (catalogue?.classe !== "catalogue") throw new ErreurCommande("precondition", "provenance.catalogueId", `catalogue inconnu : ${provenance.catalogueId}`);
-  const lignes = (catalogue.params as { lignes?: { valeurs: Record<string, unknown> }[] }).lignes ?? [];
-  if (!lignes.some((l) => String(l.valeurs["designation"] ?? "").trim() === provenance.designation)) throw new ErreurCommande("precondition", "provenance.designation", `« ${provenance.designation} » n'est pas une désignation du catalogue « ${catalogue.nom} »`);
+  if (!designationConnue(catalogue, provenance.designation)) throw new ErreurCommande("precondition", "provenance.designation", `« ${provenance.designation} » n'est pas une désignation du catalogue « ${catalogue.nom} »`);
 }
 
 /**

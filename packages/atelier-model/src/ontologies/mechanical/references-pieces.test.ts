@@ -173,6 +173,51 @@ describe("numérotation des assemblages à plusieurs niveaux (DA-10-15)", () => 
     expect(r.plan.rapport.remarques.some((x) => x.includes("lien retiré"))).toBe(true);
   });
 
+  const mecanique = (source: ModeleAtelier, cible: ModeleAtelier, zone?: { min: { x: number; y: number }; max: { x: number; y: number } }) => {
+    const plan = planifierReprise(source, cible, { familles: ["mecanique"], origine: { projet: "p", nom: "Source", revision: 1 }, zone });
+    const e = lot(cible, plan.commande!).etat;
+    const nommee = <C extends "piece-mecanique" | "assemblage">(classe: C, nom: string) => Object.values(e.objets).find((o) => o.classe === classe && o.id.startsWith("reprise") && (o.params as { nom: string }).nom === nom) as Occurrence<C>;
+    return { e, rapport: plan.rapport, nommee };
+  };
+  const catalogue = (id: string, designation: string): Commande => ({ type: "catalogue.importer", params: { id, nom: "Boulonnerie", csv: `designation;source;edition;page\n${designation};Fiche;2024;3` } });
+
+  it("pièces, assemblage, liaison et catalogue repris ensemble se retrouvent dans l'autre projet", () => {
+    const source = base(catalogue("cat", "M12"), assemblage("a", "Ventilation"), piece("p1", "s1", { assemblageId: "a", nom: "Carter", reference: "VEN-01", fixe: true }),
+      piece("p2", "s2", { assemblageId: "a", nom: "Vis", provenance: { type: "catalogue", catalogueId: "cat", designation: "M12" } }), { type: "liaison.creer", params: { id: "l", type: "encastrement", a: "p1", b: "p2" } });
+    const { e, nommee } = mecanique(source, base());
+    const asm = nommee("assemblage", "Ventilation"), carter = nommee("piece-mecanique", "Carter"), vis = nommee("piece-mecanique", "Vis");
+    expect([carter.params.assemblageId, vis.params.assemblageId]).toEqual([asm.id, asm.id]);
+    expect(carter.params.reference).toBe("VEN-01");
+    // La source de la géométrie n'est pas reprise : « s1 » est ici un autre objet.
+    expect(carter.params.sourceId).toBeNull();
+    const liaison = Object.values(e.objets).find((o) => o.classe === "liaison") as Occurrence<"liaison">;
+    expect([liaison.params.a, liaison.params.b]).toEqual([carter.id, vis.id]);
+    expect(e.definitions[(vis.params.provenance as { catalogueId: string }).catalogueId]?.nom).toBe("Boulonnerie");
+    expect(Object.values(e.problemes)).toEqual([]);
+  });
+
+  it("une référence déjà prise et une désignation absente ne passent pas, et le rapport le dit", () => {
+    const source = base(catalogue("cat", "M12"), piece("p1", "s1", { nom: "Carter", reference: "VEN-01", provenance: { type: "catalogue", catalogueId: "cat", designation: "M12" } }));
+    const cible = base(catalogue("autre", "M8"), piece("p1", "s2", { nom: "Pale", reference: "ven-01" }));
+    const { nommee, rapport } = mecanique(source, cible);
+    expect(nommee("piece-mecanique", "Carter").params.reference).toBeNull();
+    expect("provenance" in nommee("piece-mecanique", "Carter").params).toBe(false);
+    expect(rapport.remarques).toContain("Pièce « Carter » : la référence VEN-01 est déjà celle de « Pale » dans ce projet, elle n'est pas reprise.");
+    expect(rapport.remarques).toContain("Pièce « Carter » : « M12 » est introuvable dans le catalogue, origine non reprise.");
+  });
+
+  it("sans son assemblage, une pièce reste au même endroit ; une liaison sans ses deux pièces n'est pas reprise", () => {
+    const source = base(assemblage("a", "Ventilation", { position: pt(10, 4), angle: { value: 90, unit: "deg" } }), piece("p1", "s1", { assemblageId: "a", nom: "Carter", fixe: true, pose: { x: 5, y: 0, z: 0, rx: 0, ry: 0, rz: 0 } }), piece("p2", "s2", { assemblageId: "a", nom: "Vis" }), { type: "liaison.creer", params: { id: "l", type: "parallele", a: "p1", b: "p2" } });
+    // Le rectangle contient la pièce p1, pas l'origine de l'assemblage ni p2.
+    const { nommee, rapport, e } = mecanique(source, base(), { min: pt(8, 8), max: pt(11, 12) });
+    const carter = nommee("piece-mecanique", "Carter").params;
+    expect(carter.assemblageId).toBeNull();
+    expect([carter.pose.x, carter.pose.y, carter.pose.rz]).toEqual([10, 9, expect.closeTo(Math.PI / 2, 9)]);
+    expect(carter.emprise).toEqual(P1(source, "p1").emprise);
+    expect(rapport.nonRepris).toEqual([{ id: "l", motif: "une de ses deux pièces n'est pas reprise" }]);
+    expect(Object.values(e.objets).some((o) => o.classe === "liaison")).toBe(false);
+  });
+
   it("nomenclature et IFC portent l'arbre, la révision et l'origine", () => {
     const e = lot(arbre(), modifier("p2", { provenance: { type: "conception" } })).etat;
     const t = genererTableau(e, "nomenclature");
