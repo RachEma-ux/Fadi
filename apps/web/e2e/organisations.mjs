@@ -40,8 +40,7 @@ function check(label, ok, detail = "") {
 }
 const notRun = (label, why) => console.log(`… NON EXÉCUTÉ : ${label} (${why})`);
 const uid = () => randomUUID().replaceAll("-", "").slice(0, 10);
-// Des lettres seulement : « Atelier Nord » suivi de sept chiffres se lit comme une coordonnée, et le nom est alors masqué
-// aux lecteurs sans droit d'export.
+// Des lettres seulement : un nom d'essai ne doit ressembler à rien d'autre qu'à un nom.
 const RUN = uid().replace(/\d/g, (c) => "ghijklmnop"[c]);
 const mail = (tag) => `org-${tag}-${RUN}@example.test`;
 const PASSWORD = `phrase de passe ${RUN}`;
