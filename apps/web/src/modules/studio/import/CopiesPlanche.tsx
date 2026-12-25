@@ -13,12 +13,12 @@ import { nomVariante } from "../variante/nom-variante";
 import { copiesMontrees, dateCourte, lireCopies, type CopieDePlanche } from "./planche-client";
 
 const ETATS: Record<CopieDePlanche["etat"], { texte: string; action: string }> = {
-  "a-jour": { texte: "À jour", action: "Ouvrir" }, ancienne: { texte: "La Planche a changé depuis", action: "Mettre à jour" }, interrompue: { texte: "Import interrompu", action: "Terminer l’import" },
+  "a-jour": { texte: "À jour", action: "Ouvrir" }, ancienne: { texte: "La Planche a changé depuis", action: "Mettre à jour" }, "a-ameliorer": { texte: "Angles des murs à mieux dessiner", action: "Mettre à jour" }, interrompue: { texte: "Import interrompu", action: "Terminer l’import" },
   independante: { texte: "Copie indépendante, ne suit plus la Planche", action: "Ouvrir" },
 };
 
 /** Une copie à jour, ou devenue indépendante, s'ouvre sans comparaison. */
-const suitLaPlanche = (c: CopieDePlanche) => c.etat === "ancienne" || c.etat === "interrompue";
+const suitLaPlanche = (c: CopieDePlanche) => c.etat === "ancienne" || c.etat === "a-ameliorer" || c.etat === "interrompue";
 
 /** Lecture partagée par la liste et par le formulaire, qui n'ouvre l'import d'office que sans copie. */
 export const useCopiesPlanche = (projectId: string, planche: string | undefined) => useQuery({

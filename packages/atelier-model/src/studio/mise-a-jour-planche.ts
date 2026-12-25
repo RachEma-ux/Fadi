@@ -6,6 +6,7 @@
  * par propriété. Une même propriété changée des deux côtés est un DÉSACCORD : Studio est gardé, sauf choix explicite
  * (`prendre`). Un ouvrage gardé contre un retrait garde aussi ses baies et sa couleur. Pur et déterministe.
  */
+import { geometrieMur } from "./architecture/geometrie.js";
 import { studioQuantitesArchitecture } from "./architecture/quantites.js";
 import { studioRelations } from "./cmd/effets.js";
 import { validateStudioDocument, type StudioDocument } from "./document-2d.js";
@@ -224,4 +225,37 @@ function regrouper(conflits: readonly StudioConflitFusion[], B: Map<string, Item
     out.set(groupe, d);
   }
   return [...out.values()];
+}
+
+/**
+ * Une copie faite quand Fadi finissait droit les bouts des murs gagnerait-elle à être convertie de nouveau ? Vrai si deux de
+ * ses murs droits, et deux seulement, finissent au même point sans être alignés, ou si l'un finit en biais sur la face d'un
+ * autre. Lu sur la copie seule : la comparaison avec la Planche reste seule juge de ce qui change.
+ */
+export function studioAnglesPerfectibles(doc: StudioDocument, copie: (id: string) => boolean): boolean {
+  const TOL = 1e-3;
+  type Pt = { x: number; y: number };
+  interface Bout { p: Pt; d: Pt; mur: number }
+  const etages = new Map<string, { bouts: Bout[]; faces: { a: Pt; d: Pt; l: number; mur: number }[] }>();
+  (doc.architecture ?? []).forEach((w, mur) => {
+    if (w.type !== "wall" || w.axis.length !== 2 || w.bouts || !copie(w.id)) return;
+    const g = geometrieMur(w);
+    if (!g.ok) return;
+    const [a, b] = w.axis as [Pt, Pt], l = Math.hypot(b.x - a.x, b.y - a.y), d = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+    const cote = (p: Pt) => (p.y - a.y) * d.x - (p.x - a.x) * d.y, n = g.valeur.anneau.map(cote), bas = Math.min(...n), haut = Math.max(...n);
+    const decaler = (p: Pt, u: number): Pt => ({ x: p.x - d.y * u, y: p.y + d.x * u });
+    const cle = `${w.niveauId ?? ""} ${Math.round(w.base / TOL)}`, e = etages.get(cle) ?? { bouts: [], faces: [] };
+    etages.set(cle, e);
+    e.bouts.push(...[a, b].map((p) => ({ p: decaler(p, (bas + haut) / 2), d, mur })));
+    e.faces.push(...[bas, haut].map((u) => ({ a: decaler(a, u), d, l, mur })));
+  });
+  const vectoriel = (u: Pt, v: Pt) => Math.abs(u.x * v.y - u.y * v.x);
+  return [...etages.values()].some(({ bouts, faces }) => bouts.some((x) => {
+    const joints = bouts.filter((y) => y.mur !== x.mur && Math.hypot(y.p.x - x.p.x, y.p.y - x.p.y) < TOL);
+    if (joints.length) return joints.length === 1 && vectoriel(x.d, joints[0]!.d) > TOL;
+    return faces.some((f) => {
+      const v = { x: x.p.x - f.a.x, y: x.p.y - f.a.y }, t = v.x * f.d.x + v.y * f.d.y, s = vectoriel(x.d, f.d);
+      return f.mur !== x.mur && t > -TOL && t < f.l + TOL && vectoriel(v, f.d) < TOL && s > TOL && Math.abs(x.d.x * f.d.x + x.d.y * f.d.y) > TOL;
+    });
+  }));
 }

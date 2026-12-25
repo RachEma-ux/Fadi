@@ -651,10 +651,17 @@ try {
   };
   const ancienne = await copieAncienne("Angles, copie ancienne");
   await montrerAngles(ancienne.page, "avant");
-  await api("put", "/sandbox/planches/angles", { nom: "Angles, suite", modele: ANGLES, versionBase: 1, operations: [] });
+  // La Planche n'a pas été enregistrée depuis : la copie le dit, et rien ne s'écrit sans le geste.
+  const avantMaj = (await api("get", ancienne.U)).body.revision.id;
+  check("14f. liste du projet : angles à mieux dessiner", (await api("get", `/studio/api/planches/angles/copies?projectId=${projet.id}`)).body.copies.some((c) => c.etat === "a-ameliorer" && c.etude.nom === "Angles, copie ancienne"));
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 860 });
-    await page.goto(`${ancienne.page}?maj=angles`);
+    await page.goto(`${ancienne.page}?domaine=dessin`);
+    await page.locator('[data-studio-source-planche="angles"] [data-studio-source-maj]').waitFor();
+    await photo(page, `angles-source-${width}`);
+    await page.locator('[data-studio-source-planche="angles"] [data-studio-source-maj]').click();
+    await maj.locator('[data-studio-maj="angles"]').waitFor();
+    check(`14g. Planche inchangée : le texte ne parle pas d'une version plus récente (${width} px)`, /La Planche n’a pas changé depuis cette copie/.test(await maj.innerText()) && !/plus récente|du dessin/.test(await maj.innerText()));
     const angles = maj.locator('[data-studio-maj="angles"]');
     await angles.waitFor();
     check(`14b. la mise à jour présente les angles à part, repliés, volumes inchangés (${width} px)`, (await angles.getAttribute("open")) === null && /5 murs, volumes inchangés/.test((await angles.innerText()).replace(/\s+/g, " "))
@@ -664,8 +671,10 @@ try {
     check(`14c. les deux volumes sont écrits et égaux (${width} px)`, volumes.length === 2 && volumes[0] === volumes[1], volumes.join(" / "));
     await photo(page, `angles-maj-${width}`);
   }
+  check("14h. rien n'est écrit avant l'accord", (await api("get", ancienne.U)).body.revision.id === avantMaj);
   await appliquer.click();
   await page.locator("[data-studio-maj-planche]").waitFor({ state: "detached" });
+  await page.locator("[data-studio-source-maj]").waitFor({ state: "detached" });
   const jointes = (await api("get", ancienne.U)).body.revision.document;
   check("14d. après la mise à jour, les murs sont ceux d'un import neuf", muraux(importAngles.commandes).every((x) => JSON.stringify(jointes.architecture.find((w) => w.id === x.params.id)?.bouts) === JSON.stringify(x.params.bouts)));
   await montrerAngles(ancienne.page, "apres");

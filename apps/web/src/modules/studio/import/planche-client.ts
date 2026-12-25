@@ -21,7 +21,7 @@ const RACINE = "/studio/api/planches";
 export const lirePlanches = (): Promise<{ planches: PlancheDuCompte[] }> => apiRequest(RACINE);
 export const lireImportPlanche = (id: string, signal?: AbortSignal): Promise<ImportPlanche> => apiRequest(`${RACINE}/${encodeURIComponent(id)}/import`, signal ? { signal } : {});
 /** Variante d'un projet qui porte déjà la Planche (IP-3b) ; `copieLe` nul : import interrompu. */
-export interface CopieDePlanche { etude: { id: string; nom: string; varianteInitialeId: string }; variante: { id: string; nom: string }; copieLe: string | null; etat: "a-jour" | "ancienne" | "interrompue" | "independante" }
+export interface CopieDePlanche { etude: { id: string; nom: string; varianteInitialeId: string }; variante: { id: string; nom: string }; copieLe: string | null; etat: "a-jour" | "ancienne" | "a-ameliorer" | "interrompue" | "independante" }
 export const lireCopies = (id: string, projectId: string): Promise<{ copies: CopieDePlanche[] }> => apiRequest(`${RACINE}/${encodeURIComponent(id)}/copies?${new URLSearchParams({ projectId })}`);
 const COPIES_MONTREES = 5;
 /** Les cinq plus récentes, dans l'ordre du serveur ; le reste sur demande. */

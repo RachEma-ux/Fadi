@@ -15,7 +15,7 @@ export interface PlancheAMettreAJour { id: string; nom: string; version: number;
 export interface ApercuMaj {
   planche: { id: string; nom: string; version: number; enregistreeLe: string };
   /** Absente : l'import a été interrompu, la mise à jour le termine. */
-  copieLe: string | null; baseRevisionId: string; empreinte: string; canWrite: boolean; convertisseurChange: boolean; plancheChangee: boolean;
+  copieLe: string | null; baseRevisionId: string; empreinte: string; canWrite: boolean; /** La Planche n'a pas été enregistrée depuis la copie. */ memeVersion: boolean; convertisseurChange: boolean; plancheChangee: boolean;
   /** Éléments à vérifier d'une Planche qui a contenu un site importé, jamais copiés ici : ils restent dans la Planche. */
   nonCopies: { nombre: number; volumes: number };
   /** Import interrompu : éléments à vérifier qui manquent, cochés ou non ; absent s'il n'en manque aucun. */

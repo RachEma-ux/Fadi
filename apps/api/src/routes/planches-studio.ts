@@ -58,7 +58,7 @@ export const CONTRAT_PLANCHE_IMPORT = contratRoute({
 
 const portee = "`projectId`, `studyId`, `variantId`";
 export const CONTRAT_PLANCHES_MISES_A_JOUR = contratRoute({
-  id: "studio-api-planches-mises-a-jour/1", routes: ["GET /studio/api/planches/mises-a-jour"], objet: "Planches du compte plus récentes que leur copie dans une variante, ou dont l'import est resté interrompu.",
+  id: "studio-api-planches-mises-a-jour/1", routes: ["GET /studio/api/planches/mises-a-jour"], objet: "Planches du compte plus récentes que leur copie dans une variante, que Fadi convertit mieux depuis, ou dont l'import est resté interrompu.",
   entree: `Requête : ${portee}.`, statuts: [200], corps: "json", reponse: z.strictObject({ planches: z.array(z.strictObject({ ...ficheReponse, interrompu: z.literal(true).optional() })) }),
 });
 export const CONTRAT_PLANCHE_COPIES = contratRoute({
@@ -66,13 +66,13 @@ export const CONTRAT_PLANCHE_COPIES = contratRoute({
   entree: "`id` : identifiant de la Planche. Requête : `projectId`.", statuts: [200], corps: "json",
   reponse: z.strictObject({ copies: z.array(z.strictObject({
     etude: z.strictObject({ id: z.string(), nom: z.string(), varianteInitialeId: z.string() }), variante: z.strictObject({ id: z.string(), nom: z.string() }),
-    copieLe: z.string().nullable(), etat: z.enum(["a-jour", "ancienne", "interrompue", "independante"]),
+    copieLe: z.string().nullable(), etat: z.enum(["a-jour", "ancienne", "a-ameliorer", "interrompue", "independante"]),
   })) }),
 });
 export const CONTRAT_PLANCHE_MAJ_APERCU = contratRoute({
   id: "studio-api-planche-mise-a-jour-apercu/1", routes: ["POST /studio/api/planches/:id/mise-a-jour/apercu"], objet: "Ce que la mise à jour changerait dans la variante ; rien n'est écrit.",
   entree: `Corps : ${portee}, \`prendre\` (désaccords tranchés pour la Planche), \`aVerifier\` (import interrompu : copier aussi les éléments à vérifier).`, statuts: [200], corps: "json",
-  reponse: z.looseObject({ planche: z.strictObject(ficheReponse), copieLe: z.string().nullable(), baseRevisionId: z.string(), canWrite: z.boolean(), convertisseurChange: z.boolean(), sourceEnDouble: z.boolean(), empreinte: z.string() }),
+  reponse: z.looseObject({ planche: z.strictObject(ficheReponse), copieLe: z.string().nullable(), baseRevisionId: z.string(), canWrite: z.boolean(), memeVersion: z.boolean(), convertisseurChange: z.boolean(), sourceEnDouble: z.boolean(), empreinte: z.string() }),
 });
 export const CONTRAT_PLANCHE_MAJ = contratRoute({
   id: "studio-api-planche-mise-a-jour/1", routes: ["POST /studio/api/planches/:id/mise-a-jour"], objet: "Mise à jour acceptée, dans la variante ou dans une variante qui en dérive : une révision, sous les droits d'écriture du projet.",

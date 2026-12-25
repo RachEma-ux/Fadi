@@ -17,7 +17,7 @@ const FENETRE = ch("architecture:f", "fenetre", "ajoute", { hote: { type: "wall"
 const LARGEUR: StudioDesaccordMaj = { ids: ["m1"], genre: "propriete", objet: objet("architecture:p", "porte", { nom: "P12" }), lies: [], propriete: { nom: "width", studio: 3.55, planche: 3.7 }, prendre: false };
 const RETRAIT: StudioDesaccordMaj = { ids: ["r1", "r2"], genre: "retire-planche", objet: objet("architecture:m", "wall", { nom: "Refend" }), lies: [objet("dimensions:c", "dimensions"), objet("dimensions:d", "dimensions")], propriete: null, prendre: false };
 const apercu = (over: Partial<ApercuMaj> = {}): ApercuMaj => ({
-  planche: { id: "p1", nom: "Maison", version: 2, enregistreeLe: "2026-12-22T08:05:00.000Z" }, copieLe: "2026-12-22T06:27:00.000Z", baseRevisionId: "r", empreinte: "a".repeat(64), canWrite: true, convertisseurChange: false, plancheChangee: true, nonCopies: { nombre: 0, volumes: 0 }, sourceEnDouble: false,
+  planche: { id: "p1", nom: "Maison", version: 2, enregistreeLe: "2026-12-22T08:05:00.000Z" }, copieLe: "2026-12-22T06:27:00.000Z", baseRevisionId: "r", empreinte: "a".repeat(64), canWrite: true, memeVersion: false, convertisseurChange: false, plancheChangee: true, nonCopies: { nombre: 0, volumes: 0 }, sourceEnDouble: false,
   suivra: [FENETRE], reste: [], desaccords: [], ...over,
 });
 const rendu = (a: ApercuMaj, prendre: string[] = []) => renderToStaticMarkup(createElement(ApercuMajPlanche, { a, prendre, surChoix: () => undefined }));
@@ -86,6 +86,11 @@ describe("Mettre à jour depuis la Planche", () => {
     expect(rendu(apercu({ suivra: [] }))).toContain("data-studio-maj-rien");
     expect(rendu(apercu())).not.toContain("data-studio-maj-rien");
     expect(rendu(apercu({ convertisseurChange: true }))).toContain("data-studio-maj-convertisseur");
+    // Planche inchangée : l'écran ne parle ni de version plus récente, ni de différences du dessin.
+    const meme = texte(rendu(apercu({ suivra: [], memeVersion: true, convertisseurChange: true })));
+    expect(meme).toContain("La Planche n’a pas changé depuis cette copie : c’est Fadi qui la convertit mieux.");
+    expect(meme).toContain("Rien ne change dans cette copie");
+    expect(meme).not.toMatch(/plus récente|du dessin/);
     // Les angles mieux dessinés ont leur section, avec les volumes ; une coupe changée dans la Planche reste avec le reste.
     const coupe = { cle: "architecture:m9", type: "wall", nom: null, hote: null, niveau: null, etat: "modifie" as const, proprietes: [{ nom: "bouts", studio: undefined, planche: undefined }] };
     const angles = { suivra: [coupe], coupes: { cles: [coupe.cle], volumeAvant: 12.5, volumeApres: 12.5 } }, html = rendu(apercu({ ...angles, convertisseurChange: true }));

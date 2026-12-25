@@ -19,7 +19,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { applyStudioCommands, validateStudioDocument, type StudioCommand, type StudioDocument, type StudioSourceExterne } from "@parcours/atelier-model";
+import { applyStudioCommands, studioAnglesPerfectibles, validateStudioDocument, type StudioCommand, type StudioDocument, type StudioSourceExterne } from "@parcours/atelier-model";
 import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
 import { studioRevisions, studioVariants } from "../db/schema.js";
@@ -157,8 +157,16 @@ async function copieInterrompue(q: Querier, studyId: string, tete: string, planc
   return copie;
 }
 
+/** Premier convertisseur : il finissait droit les bouts des murs. */
+const CONVERTISSEUR_BOUTS_DROITS = "planche-studio/1";
+/** Copie à jour de sa Planche, que la conversion d'aujourd'hui dessinerait mieux : seuls ses angles de murs l'ont fait changer. */
+const aAmeliorer = (doc: StudioDocument, plancheId: string, convertisseur: string): boolean => {
+  const fin = `-${marquePlanche(plancheId)}`;
+  return convertisseur === CONVERTISSEUR_BOUTS_DROITS && studioAnglesPerfectibles(doc, (id) => id.endsWith(fin));
+};
+
 export interface PlancheAMettreAJour { id: string; nom: string; version: number; enregistreeLe: string; interrompu?: true }
-/** Planches du compte plus récentes que leur copie dans la variante, ou dont l'import a été interrompu. Un autre membre du projet reçoit une liste vide. */
+/** Planches du compte plus récentes que leur copie dans la variante, que Fadi convertit mieux depuis, ou dont l'import a été interrompu. Un autre membre du projet reçoit une liste vide. */
 export async function planchesAMettreAJour(compte: string, requete: unknown): Promise<PlancheAMettreAJour[]> {
   const scope = lire(porteeSchema, requete), lu = await readStudioContext(db, scope, compte);
   if (!lu.canWrite) return [];
@@ -170,19 +178,20 @@ export async function planchesAMettreAJour(compte: string, requete: unknown): Pr
     const s = sourcesDe(doc, l.id), fiche = { id: l.id, nom: l.nom, version: l.version, enregistreeLe: l.modifie_le.toISOString() };
     if (!s.length) { if (marques.has(marquePlanche(l.id)) && (await copieInterrompue(db, lu.study.id, lu.revision.id, l.id)).length) out.push({ ...fiche, interrompu: true as const }); continue; }
     // Inscrite deux fois : proposée même sans version plus récente, car la mise à jour n'en garde qu'une.
-    if ((s.length > 1 || l.version > s[0]!.planche!.version) && await copieDOrigine(db, lu.study.id, lu.revision.id, s)) out.push(fiche);
+    if ((s.length > 1 || l.version > s[0]!.planche!.version || aAmeliorer(doc, l.id, s[0]!.planche!.convertisseur)) && await copieDOrigine(db, lu.study.id, lu.revision.id, s)) out.push(fiche);
   }
   return out;
 }
 
-export interface CopieDePlanche { etude: { id: string; nom: string; varianteInitialeId: string }; variante: { id: string; nom: string }; copieLe: string | null; etat: "a-jour" | "ancienne" | "interrompue" | "independante" }
-interface LigneCopie { etude_id: string; etude: string; initiale: string; variante_id: string; variante: string; sources: { recuLe: string; planche: { version: number } }[]; independante: boolean }
+export interface CopieDePlanche { etude: { id: string; nom: string; varianteInitialeId: string }; variante: { id: string; nom: string }; copieLe: string | null; etat: "a-jour" | "ancienne" | "a-ameliorer" | "interrompue" | "independante" }
+interface LigneCopie { revision_id: string; etude_id: string; etude: string; initiale: string; variante_id: string; variante: string; sources: { recuLe: string; planche: { version: number; convertisseur: string } }[]; independante: boolean }
 /**
  * Variantes d'un projet qui portent déjà cette Planche, la plus récemment modifiée d'abord (IP-3b). La base n'extrait que
  * les lignes « Source » de la Planche, jamais le document ; un import interrompu n'en a pas et se reconnaît à la marque de
  * ses calques ou de ses niveaux, posés en premier. Seules les variantes que le compte peut modifier sont rendues, même
  * pendant qu'un autre compte tient le projet : l'écriture le dira. Dans une copie indépendante, la copie de la Planche a
  * reçu de nouvelles identités : elle ne se compare plus, sauf importée de nouveau depuis (sa ligne « Source » est autre).
+ * Seul le document d'une copie à jour, faite par l'ancien convertisseur, est lu : ses angles disent s'il y a à améliorer.
  */
 export async function copiesDePlanche(plancheId: string, compte: string, requete: unknown): Promise<CopieDePlanche[]> {
   const { projectId } = lire(copiesSchema, requete);
@@ -191,7 +200,7 @@ export async function copiesDePlanche(plancheId: string, compte: string, requete
   if (!planche) return notFound();
   const acces = assertAccess(await loadProjectAccess(projectId, compte), compte, "read");
   const { rows } = await pool.query<LigneCopie>(
-    `SELECT e.id AS etude_id, e.name AS etude, e.initial_variant_id AS initiale, v.id AS variante_id, v.name AS variante, c.sources, coalesce(i.independante, false) AS independante
+    `SELECT e.id AS etude_id, e.name AS etude, e.initial_variant_id AS initiale, v.id AS variante_id, v.name AS variante, r.id AS revision_id, c.sources, coalesce(i.independante, false) AS independante
        FROM studio_studies e JOIN studio_variants v ON v.study_id = e.id JOIN studio_revisions r ON r.id = v.head_revision_id
        CROSS JOIN LATERAL (SELECT jsonb_path_query_array(r.document, '$.sources[*] ? (@.format == "planche" && @.planche.id == $id)', jsonb_build_object('id', $2::text)) AS sources) c
        LEFT JOIN LATERAL (
@@ -206,13 +215,20 @@ export async function copiesDePlanche(plancheId: string, compte: string, requete
         AND (jsonb_array_length(c.sources) > 0 OR jsonb_path_exists(r.document, $3::jsonpath) OR jsonb_path_exists(r.document, $4::jsonpath))
       ORDER BY r.created_at DESC, v.id`,
     [projectId, plancheId, ...["niveaux", "layers"].map((l) => `$.${l}[*].id ? (@ like_regex "-${marquePlanche(plancheId)}$")`)]);
-  return rows.filter((l) => [null, 423].includes(projectAccessRefusal(acces, compte, "modify", { studyId: l.etude_id, variantIds: [l.variante_id] })?.status ?? null)).map((l) => {
+  const copies = rows.filter((l) => [null, 423].includes(projectAccessRefusal(acces, compte, "modify", { studyId: l.etude_id, variantIds: [l.variante_id] })?.status ?? null)).map((l) => {
     const s = l.sources[0];
     return {
       etude: { id: l.etude_id, nom: l.etude, varianteInitialeId: l.initiale }, variante: { id: l.variante_id, nom: l.variante }, copieLe: s?.recuLe ?? null,
-      etat: l.independante ? "independante" : !s ? "interrompue" : l.sources.length === 1 && s.planche.version >= planche.version ? "a-jour" : "ancienne",
+      revision: l.revision_id, convertisseur: s?.planche.convertisseur,
+      etat: l.independante ? "independante" as const : !s ? "interrompue" as const : l.sources.length === 1 && s.planche.version >= planche.version ? "a-jour" as const : "ancienne" as const,
     };
   });
+  const out: CopieDePlanche[] = [];
+  for (const { revision, convertisseur, ...c } of copies) {
+    const lue = c.etat === "a-jour" && convertisseur === CONVERTISSEUR_BOUTS_DROITS ? (await db.select({ document: studioRevisions.document }).from(studioRevisions).where(eq(studioRevisions.id, revision)).limit(1))[0] : undefined;
+    out.push(lue && aAmeliorer(lue.document, plancheId, convertisseur!) ? { ...c, etat: "a-ameliorer" } : c);
+  }
+  return out;
 }
 
 type Etape = { source: StudioSourceExterne | null; sources: StudioSourceExterne[]; fusion: FusionPlanche };
@@ -236,7 +252,7 @@ export async function apercuMajPlanche(plancheId: string, compte: string, corps:
   const { source, sources, fusion: { nonCopies, manquants, maj } } = await comparer(planche, compte, lu.study.id, lu.revision.id, lu.revision.document, choix, tous, { ecrire: false, signal });
   return {
     planche: { id: planche.id, nom: planche.nom, version: planche.version, enregistreeLe: planche.modifie_le.toISOString() }, copieLe: source?.recuLe ?? null,
-    baseRevisionId: lu.revision.id, canWrite: lu.canWrite, convertisseurChange: !!source && source.planche!.convertisseur !== CONVERTISSEUR_PLANCHE, sourceEnDouble: sources.length > 1, nonCopies,
+    baseRevisionId: lu.revision.id, canWrite: lu.canWrite, memeVersion: !!source && planche.version <= source.planche!.version, convertisseurChange: !!source && source.planche!.convertisseur !== CONVERTISSEUR_PLANCHE, sourceEnDouble: sources.length > 1, nonCopies,
     ...(!source && manquants.nombre ? { aVerifier: manquants } : {}), ...maj,
   };
 }

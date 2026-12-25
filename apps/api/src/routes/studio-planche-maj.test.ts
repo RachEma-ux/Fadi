@@ -103,6 +103,42 @@ describe("Mettre à jour une variante depuis sa Planche", () => {
     }
   });
 
+  it("Planche inchangée, copie à bouts droits : l'amélioration des angles est proposée, appliquée sur accord seulement, et l'annulation la rend proposable", async () => {
+    const angle = (fin: ReturnType<typeof v3>) => oui(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 0), fin]], { epaisseur: 0.2, hauteur: 3, reference: "axe" })).modele;
+    const copierDroit = async (m: Modele) => {
+      initialiserProjet();
+      compteId = (banc.lignes.get(studioRevisions)![0] as { authorId: string }).authorId;
+      publier(1, m);
+      const { source, commandes } = await lireImport();
+      const params = source.params as unknown as { planche: object };
+      await envoyer([...commandes.map((c) => { const { bouts: _b, ...reste } = c.params as Record<string, unknown>; return { ...c, params: reste }; }), { ...source, params: { ...params, versionFormat: "planche-studio/1", planche: { ...params.planche, convertisseur: "planche-studio/1" } } }] as unknown as StudioCommand[]);
+    };
+    // Murs alignés : rien à améliorer, rien de proposé.
+    await copierDroit(angle(v3(9, 0, 0)));
+    expect((await aVoir()).body).toEqual({ planches: [] });
+    await copierDroit(angle(v3(5, 4, 0)));
+    const avant = (await lire()).revision;
+    expect((await aVoir()).body.planches).toMatchObject([{ id: "maison", version: 1 }]);
+    expect((await aVoir("v", "editeur")).body).toEqual({ planches: [] });
+    const a = (await apercu()).body;
+    expect(a).toMatchObject({ memeVersion: true, convertisseurChange: true, suivra: [{ type: "wall" }, { type: "wall" }], desaccords: [] });
+    expect(a.coupes.cles).toHaveLength(2);
+    expect(a.coupes.volumeApres).toBeCloseTo(a.coupes.volumeAvant, 9);
+    // Lire et comparer n'écrit rien.
+    expect((await lire()).revision.id).toBe(avant.id);
+    expect((await appliquer(a)).status).toBe(200);
+    const apres = (await lire()).revision;
+    expect(apres.document.architecture.filter((w: { bouts?: object }) => w.bouts)).toHaveLength(2);
+    expect((await aVoir()).body).toEqual({ planches: [] });
+    expect((await appel("post", `${S}/variants/v/fusion/annulation`, { requestId: "annule-angles", revisionId: apres.id })).status).toBe(200);
+    expect((await lire()).revision.document.architecture).toEqual(avant.document.architecture);
+    expect((await aVoir()).body.planches).toHaveLength(1);
+    // La liste « Déjà dans ce projet » le dit aussi ; une copie convertie aujourd'hui y reste à jour.
+    const tete = (await lire()).revision.id, ligne = (convertisseur: string) => ({ independante: false, etude_id: "s", etude: "Étude", initiale: "v", variante_id: "v", variante: "V", revision_id: tete, sources: [{ recuLe: "2026-12-22T06:30:00.000Z", planche: { version: 1, convertisseur } }] });
+    planches.copies = [ligne("planche-studio/1"), ligne("planche-studio/2")];
+    expect((await appel("get", `${P}/maison/copies?projectId=p`)).body.copies.map((c: { etat: string }) => c.etat)).toEqual(["a-ameliorer", "a-jour"]);
+  });
+
   it("import interrompu : « Terminer » ajoute ce qui manque sans doublon, garde Studio et pose la « Source » ; proposé au propriétaire seul", async () => {
     publier(1, maison(0.9, 4));
     await importer(4);

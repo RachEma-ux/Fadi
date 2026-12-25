@@ -115,7 +115,7 @@ const Ecart = ({ ligne }: { ligne: LigneBilan }) => (ligne.ecart === undefined ?
 
 /**
  * Ligne « Source » des quatre domaines : d'où vient la copie et de quand elle date. « Mettre à jour » n'est montré que si la
- * Planche a une version plus récente, à son propriétaire. Un import interrompu se signale au même endroit, avec « Terminer l’import ».
+ * Planche a une version plus récente, ou si Fadi en dessine mieux les angles, à son propriétaire. Un import interrompu se signale au même endroit, avec « Terminer l’import ».
  */
 export function SourcePlanche({ doc, misesAJour = [], surMettreAJour }: { doc: StudioDocument; misesAJour?: readonly PlancheAMettreAJour[]; surMettreAJour?: (plancheId: string) => void }) {
   const sources = sourcesPlanche(doc);

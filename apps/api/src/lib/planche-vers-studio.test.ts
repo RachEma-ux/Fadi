@@ -1,11 +1,11 @@
 /** Import de la Planche dans Studio (IP-1b) : conversion pure, bilan prouvé, aucune position, aucune perte muette. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyStudioCommands, geometrieMur, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, studioMettreAJourDepuisPlanche, studioPlanArchitecture, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
+import { applyStudioCommands, geometrieMur, newStudioDocument, studioAnglesPerfectibles, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, studioMettreAJourDepuisPlanche, studioPlanArchitecture, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
 import {
   aContenuSite, ecreterParEnveloppe, extraireObjets, lireModelePlanche, opererSolides, remplacerComposants, soustraireEnGardant, suivreSiteImporte, marquerSiteImporte, type Maillage,
   ajouterNiveau, maillagesPlanche, collerDepuisInstantane, contexte, deplacer, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
-  poserDalle, poserMurs, poserTerrainSite, traceBaie, tracerLimite, v3, depuisDessin, type Id, type Modele,
+  poserDalle, poserMurs, poserTerrainSite, traceBaie, tracerLimite, v3, depuisDessin, type Id, type Modele, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, GENRES_COMMANDES, type ConversionPlanche } from "./planche-vers-studio.js";
 
@@ -77,6 +77,27 @@ describe("convertirPlanche", () => {
     const pointu = pret(convertirPlanche(corps, "pl-a"));
     expect(nombre(pointu.bilan.repris, "murs")).toBe(0);
     expect(pointu.bilan.converti).toMatchObject([{ code: "murs-ecart", nombre: 1 }]);
+  });
+
+  it("une copie à bouts droits se reconnaît améliorable quand sa conversion d'aujourd'hui coupe un bout, et seulement alors", () => {
+    const cas: [string, [Vec3, Vec3][], boolean][] = [
+      ["angle droit", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 0), v3(5, 4, 0)]], true],
+      ["angle ouvert, second mur à l'envers", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(8, 3, 0), v3(5, 0, 0)]], true],
+      ["té d'équerre", [[v3(0, 0, 0), v3(8, 0, 0)], [v3(3, 0, 0), v3(3, 5, 0)]], false],
+      ["té en biais", [[v3(0, 0, 0), v3(8, 0, 0)], [v3(3, 0, 0), v3(5, 5, 0)]], true],
+      ["murs alignés", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 0), v3(9, 0, 0)]], false],
+      ["murs séparés", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(0, 3, 0), v3(5, 3, 0)]], false],
+      ["nœud de trois murs non résolu", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(0, 0, 0), v3(-2.5, 4.3, 0)], [v3(0, 0, 0), v3(-2.5, -4.3, 0)]], false],
+      ["murs superposés de deux étages", [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 3), v3(5, 4, 3)]], false],
+    ];
+    for (const reference of ["axe", "interieur", "exterieur"] as const) for (const [nom, axes, attendu] of cas) {
+      let m = modeleVide();
+      for (const axe of axes) m = oui(poserMurs(m, [axe], { ...MUR, reference })).modele;
+      const doc = ouvrir(pret(convertirPlanche(m, "pl-a"))), coupe = doc.architecture!.some((w) => w.type === "wall" && w.bouts);
+      const ancien = { ...doc, architecture: doc.architecture!.map((w) => { if (w.type !== "wall") return w; const { bouts: _b, ...droit } = w; return droit; }) };
+      expect([coupe, studioAnglesPerfectibles(ancien, () => true)], `${nom}, ${reference}`).toEqual([attendu, attendu]);
+      expect([studioAnglesPerfectibles(ancien, () => false), studioAnglesPerfectibles(doc, () => true)]).toEqual([false, false]);
+    }
   });
 
   it("vantaux : dessinés dans Studio exactement comme dans la Planche ; une ouverture libre n’en a pas ; un repère non repris est compté", () => {

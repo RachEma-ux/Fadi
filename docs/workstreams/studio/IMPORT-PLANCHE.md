@@ -260,15 +260,17 @@ superposition au coin intérieur.
 - Une baie qui touche la coupe est refusée. Modifier le tracé à un bout rend ce bout droit ; changer la référence, les deux.
 - Mise à jour d'une copie ancienne (`planche-studio/1`) : section « Angles des murs mieux dessinés », volumes avant et après. Un
   mur dont le tracé a changé dans Studio se tranche : tracé, référence et coupes se prennent ensemble.
+- Planche inchangée depuis la copie : la même mise à jour est proposée si un angle de la copie y gagne (`studioAnglesPerfectibles`,
+  lu sur la copie seule) ; « Déjà dans ce projet » dit « Angles des murs à mieux dessiner ». Rien ne s'écrit sans l'accord, et
+  « Annuler la dernière fusion » rend la copie d'avant.
 - IFC : le jeu `Fadi_StudioWall` porte `CutStart` et `CutEnd` ; un corps à deux faces parallèles est relu en mur, d'un autre
   logiciel aussi. Une coupe déclarée qui n'est pas celle du corps est refusée.
 
 ### Limites
 
 - Deux murs dessinés dans Studio finissent toujours droit. Un mur à plusieurs segments n'est pas relu en mur depuis un IFC, comme avant.
-- Une copie dont la Planche n'a pas changé n'est pas proposée à la mise à jour pour ses seuls angles.
 
 ### Preuves
 
 `bouts-murs.test.ts`, `planche-vers-studio.test.ts`, `mise-a-jour-planche.test.ts`, `maj-planche.test.ts` ; recette `studio-import-planche.mjs`,
-étapes 14a à 14e.
+étapes 14a à 14h.

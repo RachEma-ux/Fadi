@@ -22002,5 +22002,8 @@
   "{0} raccord de murs que la Planche signale sans le résoudre : bouts laissés tels quels": "{0} wall junction the Planche flags without resolving it: ends left as they are",
   "{0} raccords de murs que la Planche signale sans les résoudre : bouts laissés tels quels": "{0} wall junctions the Planche flags without resolving them: ends left as they are",
   "Partiel : murs (justification et bouts coupés en biais compris), ouvertures et leurs types déclarés exportés puis relus à l’identique ; le reste revient non natif.": "Partial: walls (justification and mitred ends included), openings and their declared types exported then read back identically; the rest comes back non-native.",
-  "Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire, ou à deux faces parallèles et bouts coupés en biais ; sinon prisme libre, perte comptée.": "Wall (axis, thickness, height, base level read; justification deduced from the Axis curve) if the body is rectangular, or has two parallel faces and mitred ends; otherwise free prism, loss counted."
+  "Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire, ou à deux faces parallèles et bouts coupés en biais ; sinon prisme libre, perte comptée.": "Wall (axis, thickness, height, base level read; justification deduced from the Axis curve) if the body is rectangular, or has two parallel faces and mitred ends; otherwise free prism, loss counted.",
+  "Angles des murs à mieux dessiner": "Wall corners can be drawn better",
+  "Rien ne change dans cette copie : la Planche est la même. La mise à jour note seulement sa date.": "Nothing changes in this copy: the Planche is the same. The update only records its date.",
+  "La Planche n’a pas changé depuis cette copie : c’est Fadi qui la convertit mieux.": "The Planche has not changed since this copy: Fadi now converts it better."
 }
