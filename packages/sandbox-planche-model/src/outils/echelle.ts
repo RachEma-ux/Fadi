@@ -8,10 +8,14 @@
  * cible exacte (sur l'axe de la poignée, ou la plus grande dimension pour une poignée uniforme), « 2;3;4 » =
  * facteurs par axe actif, négatif = miroir. Après : étape 1, sélection et poignées gardées ; une saisie corrige
  * (un seul pas). Échap au repos avec sélection : vide la sélection.
+ *
+ * PL1-183 : la boîte, les poignées et la mesure tapée suivent un cadre d'axes. Pour un seul groupe ou composant, ce sont
+ * ses axes propres (repère « Objet », rendu à chaque nouvelle sélection) ; Alt frappé seul passe au repère « Monde » et
+ * retour. Plusieurs objets, de la géométrie libre ou une pièce de profilé gardent la boîte du modèle.
  */
 import { operationRejouable, pivotRelatif } from "../operations-rejouables.js";
 import { mettreAEchelleDynamique, phraseAvis } from "../echelle-dynamique.js";
-import type { Id } from "../geometrie-libre.js";
+import { ERREUR_AXES_OBJET, type Id, type Matrice4, IDENTITE, appliquer as placer, contexte, inverserMatrice } from "../geometrie-libre.js";
 import { type Inference, RANG_POINTS, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type Vec3, EPS, TOL, add, dist, dot, len, normalize, scale, sub, v3 } from "../vecteur.js";
@@ -24,23 +28,27 @@ import {
 } from "./commun-formes.js";
 import {
   type Boite,
+  axesObjet,
   boiteDe,
   centreSelectionRejouable,
   consigneDe,
   enLocal,
   filaireBoite,
   libelleMesuresDe,
+  matriceAxes,
   pointsDe,
+  repereObjet,
   selectionValide,
   vueModif,
   viseeElement,
 } from "./commun-modif.js";
-import type { ContexteOutil, MachineOutil, Rayon, Touche, Transition, VueOutil } from "./machine.js";
+import type { ContexteOutil, MachineOutil, ModificateurSeul, Rayon, Touche, Transition, VueOutil } from "./machine.js";
 import { idsDuClic, optionsDans } from "./selection.js";
 
 export const ID_ECHELLE = "echelle";
 type Axe = "x" | "y" | "z";
 const AXES: readonly Axe[] = ["x", "y", "z"];
+type RepereEchelle = "objet" | "monde" | "piece";
 
 export interface Poignee {
   readonly id: string;
@@ -87,6 +95,7 @@ interface ParamsEchelle {
   readonly entites: readonly Id[];
   readonly ancre: Vec3;
   readonly facteurs: Vec3;
+  readonly repere: RepereEchelle;
 }
 
 export interface EtatEchelle {
@@ -96,6 +105,7 @@ export interface EtatEchelle {
   /** Inférence qui accroche la poignée tirée (extrémité, milieu, intersection, centre, origine du modèle). */
   readonly inference: Inference | null;
   readonly poignee: Poignee | null;
+  /** Boîte des poignées, dans le cadre d'axes du geste. */
   readonly boite: Boite | null;
   /** Ctrl : ancrage au centre (bascule). */
   readonly depuisCentre: boolean;
@@ -105,12 +115,14 @@ export interface EtatEchelle {
   readonly texte: string | null;
   readonly erreur: string | null;
   readonly derniere: Derniere<ParamsEchelle> | null;
-  /** (Revue de #130) Repère des facteurs : monde (axes du modèle) ou pièce (axe de la pièce de profilé). */
-  readonly repere: "monde" | "piece";
+  /** (Revue de #130) Repère des facteurs : objet (ses axes propres), monde (axes du modèle) ou pièce (axe de la pièce de profilé). */
+  readonly repere: RepereEchelle;
+  /** Objet pour lequel ce repère a été choisi : un autre objet retrouve « objet ». */
+  readonly reperePour: Id | null;
 }
 
 function initial(): EtatEchelle {
-  return { etape: 1, entites: [], survol: null, inference: null, poignee: null, boite: null, depuisCentre: false, inverse: false, facteurs: v3(1, 1, 1), texte: null, erreur: null, derniere: null, repere: "monde" };
+  return { etape: 1, entites: [], survol: null, inference: null, poignee: null, boite: null, depuisCentre: false, inverse: false, facteurs: v3(1, 1, 1), texte: null, erreur: null, derniere: null, repere: "objet", reperePour: null };
 }
 
 const retour = (e: EtatEchelle): EtatEchelle => ({ ...e, etape: 1, inference: null, poignee: null, boite: null, facteurs: v3(1, 1, 1) });
@@ -123,16 +135,44 @@ function cibles(e: EtatEchelle, ctx: ContexteOutil): Id[] {
   return e.entites.length ? [...e.entites] : selectionValide(ctx);
 }
 
+/** L'objet dont les axes peuvent guider l'échelle : un seul groupe ou composant, hors pièce de profilé. */
+function objetSeul(ids: readonly Id[], ctx: ContexteOutil): Id | null {
+  if (!axesObjet(ctx, ids)) return null;
+  const o = contexte(ctx.modele, ctx.dans).occurrences[ids[0] as Id];
+  return o && !ctx.modele.definitions[o.definition]?.piece ? o.id : null;
+}
+
+/** Repère réellement appliqué à ces entités. */
+function repereDe(e: EtatEchelle, ids: readonly Id[], ctx: ContexteOutil): RepereEchelle {
+  const o = objetSeul(ids, ctx);
+  if (o === null) return e.repere === "piece" ? "piece" : "monde";
+  return e.reperePour === o ? e.repere : "objet";
+}
+
+/** Cadre de la boîte et des poignées : matrice des axes du geste vers le monde, et son inverse. */
+interface Cadre {
+  readonly F: Matrice4;
+  readonly I: Matrice4;
+}
+const MONDE: Cadre = { F: IDENTITE, I: IDENTITE };
+function cadreDe(e: EtatEchelle, ctx: ContexteOutil, ids: readonly Id[] = cibles(e, ctx)): Cadre {
+  const axes = repereDe(e, ids, ctx) === "objet" ? axesObjet(ctx, ids) : null;
+  const F = axes && matriceAxes(axes), I = F && inverserMatrice(F);
+  return F && I ? { F, I } : MONDE;
+}
+
 function boiteCourante(e: EtatEchelle, ctx: ContexteOutil): Boite | null {
-  return e.boite ?? boiteDe(pointsDe(ctx.modele, cibles(e, ctx)));
+  if (e.boite) return e.boite;
+  const { I } = cadreDe(e, ctx);
+  return boiteDe(pointsDe(ctx.modele, cibles(e, ctx)).map((p) => placer(I, p)));
 }
 
 /** Poignée la plus proche du rayon, dans une tolérance double de celle d'accrochage. */
-function poigneeVisee(b: Boite, r: Rayon, tolerance: number): Poignee | null {
+function poigneeVisee(b: Boite, F: Matrice4, r: Rayon, tolerance: number): Poignee | null {
   const V = normalize(r.direction);
   let meilleur: { p: Poignee; d: number; t: number } | null = null;
   for (const p of poignees(b)) {
-    const w = sub(p.position, r.origine);
+    const w = sub(placer(F, p.position), r.origine);
     const t = dot(w, V);
     if (t <= 0) continue;
     const d = len(sub(w, scale(V, t)));
@@ -143,10 +183,10 @@ function poigneeVisee(b: Boite, r: Rayon, tolerance: number): Poignee | null {
 }
 
 /** Point visé : point du plan de l'écran passant par la poignée. */
-function pointDuCurseur(e: EtatEchelle, r: Rayon): Vec3 {
+function pointDuCurseur(e: EtatEchelle, F: Matrice4, r: Rayon): Vec3 {
   const p = e.poignee as Poignee;
   const V = normalize(r.direction);
-  const t = dot(sub(p.position, r.origine), V) / dot(V, V);
+  const t = dot(sub(placer(F, p.position), r.origine), V) / dot(V, V);
   return add(r.origine, scale(V, t));
 }
 
@@ -156,10 +196,14 @@ function pointDuCurseur(e: EtatEchelle, r: Rayon): Vec3 {
  * l'aplomb de ce point, axe par axe. La géométrie mise à l'échelle (arêtes dans la boîte de la sélection) est écartée.
  */
 function pointAccroche(e: EtatEchelle, ctx: ContexteOutil, r: Rayon, tolerance: number): { point: Vec3; inference: Inference | null } {
-  const libre = pointDuCurseur(e, r);
+  const { F, I } = cadreDe(e, ctx);
+  const libre = pointDuCurseur(e, F, r);
   const b = e.boite;
   if (!b) return { point: libre, inference: null };
-  const dedans = (q: Vec3) => (["x", "y", "z"] as const).every((a) => q[a] >= b.min[a] - TOL && q[a] <= b.max[a] + TOL);
+  const dedans = (p: Vec3) => {
+    const q = placer(I, p);
+    return AXES.every((a) => q[a] >= b.min[a] - TOL && q[a] <= b.max[a] + TOL);
+  };
   const g = geometrieVisible(ctx.modele, etatOutil(ctx));
   const aretes = g.aretes.filter((a) => !(dedans(a.a) && dedans(a.b)));
   if (aretes.length === 0) return { point: libre, inference: null };
@@ -169,8 +213,9 @@ function pointAccroche(e: EtatEchelle, ctx: ContexteOutil, r: Rayon, tolerance: 
   return { point: inf.point, inference: inf };
 }
 
-/** Facteurs déduits de la position du curseur (point visé, éventuellement accroché). */
-function facteursAuCurseur(e: EtatEchelle, P: Vec3): Vec3 {
+/** Facteurs déduits de la position du curseur (point visé, éventuellement accroché), dans le cadre du geste. */
+function facteursAuCurseur(e: EtatEchelle, ctx: ContexteOutil, point: Vec3): Vec3 {
+  const P = placer(cadreDe(e, ctx).I, point);
   const p = e.poignee as Poignee;
   const A = ancreDe(e);
   if (uniforme(e)) {
@@ -234,24 +279,39 @@ function facteursSaisis(e: EtatEchelle, texte: string, ctx: ContexteOutil): { fa
   return { erreur: `Saisie « ${texte} » non reconnue.` };
 }
 
+/** Le geste en cours : l'ancrage repasse dans le monde, les facteurs restent sur les axes du repère. */
+function parametres(e: EtatEchelle, ctx: ContexteOutil, facteurs: Vec3): ParamsEchelle {
+  const entites = cibles(e, ctx);
+  return { entites, ancre: placer(cadreDe(e, ctx).F, ancreDe(e)), facteurs, repere: repereDe(e, entites, ctx) };
+}
+
 function appliquer(e: EtatEchelle, ctx: ContexteOutil, params: ParamsEchelle, texte: string | null, remplace: Derniere<ParamsEchelle> | null): Transition<EtatEchelle> {
   const base = remplace ? remplace.avant : ctx.modele;
   try {
     const L = enLocal({ ...ctx, modele: base });
-    const r = mettreAEchelleDynamique(base, params.entites, L.point(params.ancre), params.facteurs, { ...optionsDans(ctx), axePiece: e.repere === "piece", ...(ctx.enSession ? { enSession: true } : {}) });
-    const ancre = pivotRelatif(L.point(params.ancre), centreSelectionRejouable({ ...ctx, modele: base }, params.entites));
+    const r = mettreAEchelleDynamique(base, params.entites, L.point(params.ancre), params.facteurs, { ...optionsDans(ctx), axePiece: params.repere === "piece", axesObjet: params.repere === "objet", ...(ctx.enSession ? { enSession: true } : {}) });
+    const ancre = params.repere === "objet"
+      ? repereObjet(base, ctx.dans, params.entites[0] as Id)?.versObjet(L.point(params.ancre)) ?? null
+      : pivotRelatif(L.point(params.ancre), centreSelectionRejouable({ ...ctx, modele: base }, params.entites));
     return {
       etat: { ...retour(e), entites: params.entites, texte, erreur: r.avis.length ? r.avis.map(phraseAvis).join("\n") : null, derniere: { avant: base, apres: r.modele, params } },
       modele: r.modele,
       selection: params.entites,
       operation: "Échelle",
       operationRejouable: ancre ? operationRejouable({ genre: "echelle", ancreRelative: ancre, facteurs: params.facteurs,
-        axes: e.repere === "piece" ? "piece" : "contexte" }) : null,
+        axes: params.repere === "monde" ? "contexte" : params.repere }) : null,
       ...(remplace ? { remplaceDernier: true } : {}),
     };
   } catch (err) {
     return { etat: { ...retour(e), texte, erreur: messageErreur(err) } };
   }
+}
+
+const TEXTES_REPERE: Readonly<Record<RepereEchelle, string>> = { objet: "Repère : objet.", monde: "Repère : monde.", piece: "Repère : pièce." };
+
+/** Change le repère de l'objet choisi ; une poignée tenue est lâchée, puisque la boîte change. */
+function changerRepere(e: EtatEchelle, repere: RepereEchelle, ctx: ContexteOutil): Transition<EtatEchelle> {
+  return { etat: { ...(e.etape === 2 ? retour(e) : e), repere, reperePour: objetSeul(cibles(e, ctx), ctx), survol: null, texte: null, erreur: null } };
 }
 
 export const machineEchelle: MachineOutil<EtatEchelle> = {
@@ -263,15 +323,15 @@ export const machineEchelle: MachineOutil<EtatEchelle> = {
       case "survol": {
         if (etat.etape === 2 && etat.poignee) {
           const { point, inference } = pointAccroche(etat, ctx, ev.rayon, ev.tolerance);
-          return { etat: { ...etat, facteurs: facteursAuCurseur(etat, point), inference, texte: null, erreur: null } };
+          return { etat: { ...etat, facteurs: facteursAuCurseur(etat, ctx, point), inference, texte: null, erreur: null } };
         }
         const b = boiteCourante(etat, ctx);
-        return { etat: { ...etat, survol: b ? (poigneeVisee(b, ev.rayon, ev.tolerance)?.id ?? null) : null, texte: null, erreur: null } };
+        return { etat: { ...etat, survol: b ? (poigneeVisee(b, cadreDe(etat, ctx).F, ev.rayon, ev.tolerance)?.id ?? null) : null, texte: null, erreur: null } };
       }
       case "clic": {
-        if (etat.etape === 2 && etat.poignee) return appliquer(etat, ctx, { entites: cibles(etat, ctx), ancre: ancreDe(etat), facteurs: facteursAuCurseur(etat, pointAccroche(etat, ctx, ev.rayon, ev.tolerance).point) }, null, null);
+        if (etat.etape === 2 && etat.poignee) return appliquer(etat, ctx, parametres(etat, ctx, facteursAuCurseur(etat, ctx, pointAccroche(etat, ctx, ev.rayon, ev.tolerance).point)), null, null);
         const b = boiteCourante(etat, ctx);
-        const p = b ? poigneeVisee(b, ev.rayon, ev.tolerance) : null;
+        const p = b ? poigneeVisee(b, cadreDe(etat, ctx).F, ev.rayon, ev.tolerance) : null;
         if (b && p) {
           const e2: EtatEchelle = { ...etat, etape: 2, entites: cibles(etat, ctx), poignee: p, boite: b, facteurs: v3(1, 1, 1), texte: null, erreur: null, derniere: null };
           return { etat: e2 };
@@ -289,7 +349,7 @@ export const machineEchelle: MachineOutil<EtatEchelle> = {
         if (etat.etape === 2 && etat.poignee) {
           const f = facteursSaisis(etat, ev.texte, ctx);
           if ("erreur" in f) return { etat: { ...etat, texte: ev.texte, erreur: f.erreur } };
-          return appliquer(etat, ctx, { entites: cibles(etat, ctx), ancre: ancreDe(etat), facteurs: f.facteurs }, ev.texte, null);
+          return appliquer(etat, ctx, parametres(etat, ctx, f.facteurs), ev.texte, null);
         }
         if (corrigeable(etat.derniere, ctx)) {
           const d = etat.derniere;
@@ -314,7 +374,16 @@ export const machineEchelle: MachineOutil<EtatEchelle> = {
     }
   },
 
+  /** Alt frappé seul : axes de l'objet ↔ axes du modèle, pour l'objet choisi. */
+  modificateurSeul(etat, touche: ModificateurSeul, ctx): Transition<EtatEchelle> {
+    if (touche !== "Alt") return { etat };
+    const ids = cibles(etat, ctx);
+    if (objetSeul(ids, ctx) === null) return { etat: { ...etat, erreur: ERREUR_AXES_OBJET } };
+    return changerRepere(etat, repereDe(etat, ids, ctx) === "objet" ? "monde" : "objet", ctx);
+  },
+
   vue(etat, ctx): VueOutil {
+    const { F } = cadreDe(etat, ctx);
     const b = boiteCourante(etat, ctx);
     const aSel = cibles(etat, ctx).length > 0;
     let indice = aSel ? 1 : 0;
@@ -326,7 +395,7 @@ export const machineEchelle: MachineOutil<EtatEchelle> = {
       for (const p of poignees(b)) {
         for (const a of AXES) {
           const d = a === "x" ? v3(t, 0, 0) : a === "y" ? v3(0, t, 0) : v3(0, 0, t);
-          lignes.push([sub(p.position, d), add(p.position, d)]);
+          lignes.push([placer(F, sub(p.position, d)), placer(F, add(p.position, d))]);
         }
       }
       const dessin: Boite =
@@ -344,8 +413,8 @@ export const machineEchelle: MachineOutil<EtatEchelle> = {
               };
             })()
           : b;
-      lignes.push(...filaireBoite(dessin));
-      if (etat.etape === 2 && etat.poignee) lignes.push([ancreDe(etat), etat.poignee.position]);
+      lignes.push(...filaireBoite(dessin).map((l) => l.map((q) => placer(F, q))));
+      if (etat.etape === 2 && etat.poignee) lignes.push([placer(F, ancreDe(etat)), placer(F, etat.poignee.position)]);
     }
     let valeur = etat.texte ?? "";
     if (!etat.texte && etat.etape === 2) {
@@ -353,11 +422,14 @@ export const machineEchelle: MachineOutil<EtatEchelle> = {
       valeur = uniforme(etat) ? f.x.toFixed(2).replace(".", ctx.separateurDecimal) : AXES.filter((a) => (etat.poignee as Poignee).axes.includes(a)).map((a) => f[a].toFixed(2).replace(".", ctx.separateurDecimal)).join(ctx.separateurDecimal === "," ? " ; " : ", ");
     }
     const m = etat.etape === 2 ? mesures(libelleMesuresDe(ID_ECHELLE, indice), valeur, contexteSaisie("echelle", ctx)) : null;
-    const v = vueModif({ consigne: consigneDe(ID_ECHELLE, indice), mesures: m, apercu: { lignes, faces: [] }, ctx, erreur: etat.erreur, inference: etat.etape === 2 ? etat.inference : null });
-    return { ...v, options: [{ id: "repere", valeur: etat.repere, valeurs: [{ id: "monde", disponible: true }, { id: "piece", disponible: true }] }] };
+    const ids = cibles(etat, ctx), repere = repereDe(etat, ids, ctx), objetPossible = objetSeul(ids, ctx) !== null;
+    // La consigne dit le repère réel ; elle se tait quand Alt n'a rien à basculer.
+    const consigne = consigneDe(ID_ECHELLE, indice).replace(" | Alt = Repère : objet.", objetPossible ? ` | Alt = ${TEXTES_REPERE[repere]}` : "");
+    const v = vueModif({ consigne, mesures: m, apercu: { lignes, faces: [] }, ctx, erreur: etat.erreur, inference: etat.etape === 2 ? etat.inference : null });
+    return { ...v, ...(objetPossible ? { bascule: { active: repere !== "objet", texte: TEXTES_REPERE[repere] } } : {}), options: [{ id: "repere", valeur: repere, valeurs: [{ id: "objet", disponible: objetPossible, raccourci: "Alt" }, { id: "monde", disponible: true, raccourci: "Alt" }, { id: "piece", disponible: true }] }] };
   },
-  configurer(etat, option, valeur): Transition<EtatEchelle> {
-    if (option === "repere" && (valeur === "monde" || valeur === "piece")) return { etat: { ...etat, repere: valeur } };
+  configurer(etat, option, valeur, ctx): Transition<EtatEchelle> {
+    if (option === "repere" && (valeur === "objet" || valeur === "monde" || valeur === "piece")) return changerRepere(etat, valeur, ctx);
     return { etat };
   },
 };

@@ -1614,7 +1614,7 @@ export const OUTILS: readonly Outil[] = [
     etapes: [
       e(
         "Click the item or object you want to scale. | Ctrl = Toggle Scale About Center. | Shift = Toggle Uniform Scale.",
-        "Cliquez sur l'élément ou l'objet à mettre à l'échelle. | Ctrl = Échelle depuis le centre. | Maj = Échelle uniforme.",
+        "Cliquez sur l'élément ou l'objet à mettre à l'échelle. | Alt = Repère : objet. | Ctrl = Échelle depuis le centre. | Maj = Échelle uniforme.",
         null,
         null,
         null,
@@ -1622,14 +1622,14 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         "Click a scale grip to begin scaling. | Ctrl = Toggle Scale About Center. | Shift = Toggle Uniform Scale.",
-        "Cliquez sur une poignée pour commencer la mise à l'échelle. | Ctrl = Échelle depuis le centre. | Maj = Échelle uniforme.",
+        "Cliquez sur une poignée pour commencer la mise à l'échelle. | Alt = Repère : objet. | Ctrl = Échelle depuis le centre. | Maj = Échelle uniforme.",
         null,
         null,
         null,
       ),
       e(
         "Click to finish scaling uniformly, or enter a scale factor or dimension. | Ctrl = Toggle Scale About Center. | Shift = Toggle Uniform Scale.",
-        "Cliquez pour terminer la mise à l'échelle uniforme, ou saisissez un facteur ou une dimension. | Ctrl = Échelle depuis le centre. | Maj = Échelle uniforme.",
+        "Cliquez pour terminer la mise à l'échelle uniforme, ou saisissez un facteur ou une dimension. | Alt = Repère : objet. | Ctrl = Échelle depuis le centre. | Maj = Échelle uniforme.",
         "Scale",
         "Échelle",
         "echelle",
@@ -1637,7 +1637,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         "Click to finish scaling, or enter a scale factor or dimension.",
-        "Cliquez pour terminer la mise à l'échelle, ou saisissez un facteur ou une dimension.",
+        "Cliquez pour terminer la mise à l'échelle, ou saisissez un facteur ou une dimension. | Alt = Repère : objet.",
         "Blue Scale",
         "Échelle bleue",
         "echelle",
@@ -1645,7 +1645,7 @@ export const OUTILS: readonly Outil[] = [
       ),
       e(
         "Click to finish scaling about center, or enter a scale factor or dimension.",
-        "Cliquez pour terminer la mise à l'échelle depuis le centre, ou saisissez un facteur ou une dimension.",
+        "Cliquez pour terminer la mise à l'échelle depuis le centre, ou saisissez un facteur ou une dimension. | Alt = Repère : objet.",
         "Scale",
         "Échelle",
         "echelle",
@@ -1655,6 +1655,7 @@ export const OUTILS: readonly Outil[] = [
     modificateurs: [
       m("Ctrl", "bascule", "Mise à l'échelle depuis le centre de la boîte.", "observe"),
       m("Maj", "maintenu", "Inverse le mode par défaut de la poignée (uniforme / non uniforme).", "observe"),
+      m("Alt", "bascule", "Axes de l'objet ou axes du modèle, pour un seul groupe ou composant.", "fadi"),
     ],
     inferences: [],
     apresFin:

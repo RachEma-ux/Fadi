@@ -9,14 +9,15 @@
  * l'option Axes) bascule axes du contexte ↔ axes de l'objet quand la sélection est un seul groupe ou composant : les
  * plans suivent alors ses axes propres et passent par le centre de sa boîte orientée. Fiche Instructeur absente du relevé : le texte de la barre d'état est celui du catalogue.
  */
-import { type Id, appliquer, matriceChemin, retourner } from "../geometrie-libre.js";
+import { ERREUR_AXES_OBJET, type Id, retourner } from "../geometrie-libre.js";
 import { analyserSaisie } from "../saisie-vcb.js";
-import { type Vec3, add, dot, len, normalize, scale, sub, v3 } from "../vecteur.js";
+import { type Vec3, add, dot, normalize, scale, sub, v3 } from "../vecteur.js";
 import { type Derniere, contexteSaisie, corrigeable, formaterLongueur, intersectionRayonPlan, mesures, messageErreur } from "./commun-formes.js";
 import {
   type Boite,
   VECTEUR_AXE,
   axeDeToucheFleche,
+  axesObjet,
   boiteDe,
   consigneDe,
   enLocal,
@@ -28,7 +29,7 @@ import {
   viseeElement,
 } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, ModificateurSeul, OptionOutil, Rayon, Transition, VueOutil } from "./machine.js";
-import { SEUIL_GLISSER, cheminContexte, distance2, idsDuClic, optionsDans } from "./selection.js";
+import { SEUIL_GLISSER, distance2, idsDuClic, optionsDans } from "./selection.js";
 
 export const ID_RETOURNER = "retourner";
 type Axe = "x" | "y" | "z";
@@ -65,17 +66,6 @@ interface Repere {
   readonly centre: Vec3;
   readonly axes: Readonly<Record<Axe, Vec3>>;
   readonly taille: number;
-}
-
-/** Lot L18 : axes monde propres d'un seul groupe ou composant sélectionné, sinon `null`. */
-function axesObjet(ctx: ContexteOutil, ids: readonly Id[]): Record<Axe, Vec3> | null {
-  if (ids.length !== 1 || !(ids[0] as Id).startsWith("o")) return null;
-  const M = matriceChemin(ctx.modele, [...cheminContexte(ctx), ids[0] as Id]);
-  if (!M) return null;
-  const o = appliquer(M, v3(0, 0, 0));
-  const axe = (v: Vec3): Vec3 => normalize(sub(appliquer(M, v), o));
-  const r = { x: axe(v3(1, 0, 0)), y: axe(v3(0, 1, 0)), z: axe(v3(0, 0, 1)) };
-  return len(r.x) > 0.5 && len(r.y) > 0.5 && len(r.z) > 0.5 ? r : null;
 }
 
 /** Repère de la sélection : boîte alignée sur le contexte, ou boîte orientée sur les axes de l'objet (lot L18). */
@@ -296,5 +286,3 @@ export const machineRetourner: MachineOutil<EtatRetourner> = {
     return { ...v, options: opts };
   },
 };
-
-export const ERREUR_AXES_OBJET = "Axes de l'objet : sélectionnez un seul groupe ou composant.";

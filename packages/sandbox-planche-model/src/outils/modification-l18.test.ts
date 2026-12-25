@@ -5,7 +5,8 @@ import { pointsDe } from "./commun-modif.js";
 import { ERREUR_BRANCHE_AXE, machinePivoter } from "./faire-pivoter.js";
 import { machineDecalage } from "./decalage.js";
 import { machineDeplacer, poigneesRotation, poigneeVisee } from "./deplacer.js";
-import { ERREUR_AXES_OBJET, machineRetourner } from "./retourner.js";
+import { ERREUR_AXES_OBJET } from "../geometrie-libre.js";
+import { machineRetourner } from "./retourner.js";
 import { appuiVers, boite, clicVers, contientPoint, emprise, glisserVers, partie, relacheVers, saisie, sommets, survolVers, toutSelectionner, touche } from "./essais-modification.js";
 
 const O = v3(0, 0, 0);

@@ -4022,10 +4022,16 @@ export function tourner(
   });
 }
 
-/** Options de l'échelle : `axePiece` (repère de la pièce) étire une pièce de profilé le long de son propre axe. */
+/**
+ * Options de l'échelle : `axePiece` (repère de la pièce) étire une pièce de profilé le long de son propre axe ; `axesObjet`
+ * (PL1-183) applique les trois facteurs sur les axes propres d'un seul groupe ou composant, sans le rendre oblique.
+ */
 export interface OptionsEchelle extends OptionsContexte {
   readonly axePiece?: boolean;
+  readonly axesObjet?: boolean;
 }
+
+export const ERREUR_AXES_OBJET = "Axes de l'objet : sélectionnez un seul groupe ou composant.";
 
 /** Échelle autour d'une origine ; facteur négatif = miroir. */
 export function mettreAEchelle(
@@ -4038,6 +4044,14 @@ export function mettreAEchelle(
   const f = typeof facteurs === "number" ? v3(facteurs, facteurs, facteurs) : facteurs;
   if (Math.abs(f.x * f.y * f.z) < EPS) throw new RangeError("Facteur d'échelle nul");
   if (o.axePiece) return operer(m, o.dans, (t, c) => echellePieceSurAxe(t, c, entites, origine, f));
+  if (o.axesObjet) {
+    return operer(m, o.dans, (t, c) => {
+      const occ = entites.length === 1 ? c.occurrences.get(entites[0] as Id) : undefined;
+      const T = occ?.transformation, I = T ? inverserMatrice(T) : null;
+      if (!T || !I) throw new RangeError(ERREUR_AXES_OBJET);
+      transformerSurPlace(t, c, entites, composer(T, composer(echelle(appliquer(I, origine), f), I)));
+    });
+  }
   return operer(m, o.dans, (t, c) => {
     // Lot L17 : une pièce de profilé ne se met à l'échelle que le long de son axe — sa section est une donnée sourcée.
     const pieces = entites.filter((id) => {
