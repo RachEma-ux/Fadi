@@ -1982,8 +1982,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const remplacerRef = useRef(false);
   /** Conflit résolu en faveur d'une version du serveur : le dialogue reste « occupé » jusqu'à ce que ce dessin soit posé. */
   const apresRemplacementRef = useRef<(() => void) | null>(null);
-  /** Cas 2, lot 7 : modèle du brouillon à appliquer à l'original dès qu'il est rechargé. */
-  const appliquerApresRef = useRef<Modele | null>(null);
+  /** Cas 2, lot 7 : modèle du brouillon à appliquer à l'original (`id`) dès qu'il est rechargé. */
+  const appliquerApresRef = useRef<{ readonly id: string; readonly modele: Modele } | null>(null);
   /** Cas 2, lot 7 (n° 62) : note chaque fichier émis ou partagé au registre de la Planche (posé plus bas). */
   const noterEmissionRef = useRef<(format: string, fichier: string, genre: "emission" | "partage") => void>(() => undefined);
   /** Journal des modifications de la Planche courante (page Informations) ; écrit avec le dessin. */
@@ -1995,11 +1995,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const cameraAvantOuverture = useRef<ReturnType<VuePlanche["etatCamera"]> | null>(null);
   /** Planche affichée ; `vueGardee` : le dernier chargement a relu la même Planche, la vue ne bouge pas. */
   const plancheChargee = useRef<PlancheChargee | null>(null);
+  /** Changements de Planche : le dernier demandé, le dernier dont l'index est écrit. Entre les deux, aucun dessin n'est posé. */
+  const bascules = useRef({ demandee: 0, ecrite: 0 });
+  /**
+   * Planche sous laquelle s'écrit le dessin à l'écran. Pendant l'ouverture d'une autre, l'index désigne déjà celle-ci alors
+   * que l'écran tient encore la précédente. `null`, rien à écrire : la Planche affichée vient d'être
+   * supprimée, ou la feuille est encore vide parce qu'aucun dessin n'a été lu.
+   */
+  const idAffichee = (): string | null => {
+    if (!plancheChargee.current && histRef.current.passe.length === 0) return null;
+    const id = plancheChargee.current?.id ?? indexRef.current.courante;
+    return indexRef.current.planches.some((p) => p.id === id) ? id : null;
+  };
   const vueGardee = useRef(false);
   const [sauvegarde] = useState(() =>
     creerSauvegardeBrouillon(setEtatSauvegarde, async (modele) => {
-      const id = indexRef.current.courante;
-      if (enResolutionRef.current === id) return;
+      const id = idAffichee();
+      if (id === null || enResolutionRef.current === id) return;
       await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
       void enregistrerJournal(id, journalRef.current).catch(() => undefined);
@@ -4576,12 +4588,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     void (async () => {
       try {
         const idx = await chargerIndex();
-        if (annule) return;
+        if (annule || bascules.current.ecrite !== bascules.current.demandee) return;
         indexRef.current = idx;
         setIndexPlanches(idx);
         const m = await chargerBrouillon(idx.courante);
         const journal = await chargerJournal(idx.courante);
-        if (annule) return;
+        if (annule || bascules.current.ecrite !== bascules.current.demandee) return;
         journalRef.current = journal;
         if (remplacerRef.current) {
           // Changement de Planche : le dessin, l'historique, la sélection et l'objet ouvert sont ceux de la nouvelle Planche.
@@ -4595,7 +4607,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // Cas 2, lot 7 (n° 73) : brouillon appliqué à l'original, en un seul pas d'historique (annulable).
           const applique = appliquerApresRef.current;
           appliquerApresRef.current = null;
-          if (applique) poserHistorique(enregistrer(histRef.current, applique, nomOperation("planche.brouillon.operation"), false));
+          if (applique?.id === idx.courante) poserHistorique(enregistrer(histRef.current, applique.modele, nomOperation("planche.brouillon.operation"), false));
+          else if (applique) void enregistrerBrouillon(applique.modele, applique.id).catch(() => setEtatSauvegarde("erreur")); // Une autre Planche a été ouverte entre-temps.
           apresRemplacementRef.current?.();
           apresRemplacementRef.current = null;
         } else if (m && !consultationRef.current && histRef.current.passe.length === 0 && histRef.current.futur.length === 0) {
@@ -4810,9 +4823,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     /** Écrit la Planche courante sans attendre l'enregistrement automatique ; `envoi` : elle part aussi vers le serveur. */
     const ecrireCourante = async (envoi = true) => {
       sauvegarde.invalider();
-      const id = indexRef.current.courante;
+      const id = idAffichee();
       // Consultation d'un jalon : c'est l'état courant mis de côté qui est écrit, jamais le jalon affiché.
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
+      if (id === null) return modele;
       if (enResolutionRef.current !== id) await enregistrerBrouillon(modele, id);
       if (envoi) envoyerServeurRef.current(id, modele);
       await enregistrerJournal(id, journalRef.current).catch(() => undefined);
@@ -4826,8 +4840,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const basculerVers = async (idx: IndexPlanches) => {
       sauvegarde.invalider();
       remplacerRef.current = true;
-      await poserIndex(idx);
-      setChargeId((n) => n + 1);
+      const bascule = ++bascules.current.demandee;
+      try {
+        await poserIndex(idx);
+      } finally {
+        // Une autre ouverture demandée entre-temps se charge à la place de celle-ci.
+        if (bascule === bascules.current.demandee) {
+          bascules.current.ecrite = bascule;
+          setChargeId((n) => n + 1);
+        }
+      }
     };
     type VersionServeur = { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele; readonly incarnation?: string };
     /** Empreinte et état d'une version du serveur prise telle quelle. */
@@ -4985,6 +5007,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           journalRef.current = ajouterEntree(journalRef.current, { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.copiee", { nom }) });
           await enregistrerJournal(idx.courante, journalRef.current).catch(() => undefined);
           // Copie : le dessin et son historique restent à l'écran, l'enregistrement suit désormais la nouvelle Planche.
+          plancheChargee.current = { id: idx.courante, brouillonDe: null };
           await poserIndex(idx);
           // Lot 7 (revue Codex de #568) : la copie part aussi sur le serveur, comme une nouvelle Planche.
           envoyerServeurRef.current(idx.courante, histRef.current.present.modele);
@@ -5004,7 +5027,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (autreZero && !zeroFige) changerZero({ altitudeRef: altitude });
           versionsCompteRef.current?.signaler(indexRef.current.courante);
           // Le nouveau nom part aussi sur le serveur.
-          envoyerServeurRef.current(indexRef.current.courante, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
+          if (idAffichee() === indexRef.current.courante) envoyerServeurRef.current(indexRef.current.courante, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
           setMessage(`${t("planche.sb.renommee", { nom })}${zeroFige}`);
         } catch (e) {
           echec(e);
@@ -11495,12 +11518,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const basculerVers = async (idx: IndexPlanches) => {
       sauvegarde.invalider();
       remplacerRef.current = true;
-      await poserIndex(idx);
-      setChargeId((n) => n + 1);
+      const bascule = ++bascules.current.demandee;
+      try {
+        await poserIndex(idx);
+      } finally {
+        // Une autre ouverture demandée entre-temps se charge à la place de celle-ci.
+        if (bascule === bascules.current.demandee) {
+          bascules.current.ecrite = bascule;
+          setChargeId((n) => n + 1);
+        }
+      }
     };
     const ecrire = async () => {
       sauvegarde.invalider();
-      const id = indexRef.current.courante;
+      const id = idAffichee();
+      if (id === null) return;
       const modele = consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele;
       if (enResolutionRef.current !== id) await enregistrerBrouillon(modele, id);
       envoyerServeurRef.current(id, modele);
@@ -11558,7 +11590,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (!o) return;
         try {
           sauvegarde.invalider();
-          appliquerApresRef.current = histRef.current.present.modele;
+          appliquerApresRef.current = { id: o.orig, modele: histRef.current.present.modele };
           await retirer(o.b.id);
           await basculerVers(avecCourante(sansPlanche(indexRef.current, o.b.id), o.orig));
           setMessage(t("planche.brouillon.applique", { nom: o.nom }));
