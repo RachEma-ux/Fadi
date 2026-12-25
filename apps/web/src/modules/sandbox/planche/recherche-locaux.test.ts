@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { activerVariante, ajouterNiveau, creerLocauxTrouves, creerVariante, entitesCachees, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rattacherOccurrencesNiveau, rechercherLocaux, suivreVariante, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
+import { activerVariante, ajouterNiveau, comparerVariantes, creerLocauxTrouves, creerVariante, entitesCachees, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rattacherOccurrencesNiveau, rechercherLocaux, retenirVariante, suivreVariante, supprimerVariante, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 import { annuler, enregistrer, historiqueInitial } from "./historique";
 
@@ -82,6 +82,7 @@ describe("F11.5 : recherche et création natives dans les locaux", () => {
     expect(mursDuModele(croise).map(w => w.axe[0]?.z)).toEqual([0, 3]);
     const etat = ok(rechercherLocaux(croise, rdc, plans)).recherche;
     expect(etat.murs).toHaveLength(1);
+    expect([coplanaire.autreHauteur, etat.autreHauteur]).toEqual([0, 1]);
     expect(etat.ouvertures).toEqual([[0, 0], [5, 4]]);
     expect(etat.candidats).toEqual([]);
     expect(creerLocauxTrouves(croise, etat, new Set(["1"]), String)).toEqual({ ok: false, motif: "selection" });
@@ -139,6 +140,39 @@ describe("F11.5 : recherche et création natives dans les locaux", () => {
       expect(mesurerLocal(apres.modele, l).surface).toBeCloseTo(15.21, 5);
     }
     expect(entitesCachees(apres.modele).has(local.face)).toBe(false);
+  });
+
+  /** Les deux pièces du témoin créées dans la variante A, puis les mêmes dans la Base. */
+  function memesPieces() {
+    const { m, rdc } = temoin();
+    const creer = (x: Modele) => {
+      const r = ok(creerLocauxTrouves(x, ok(rechercherLocaux(x, rdc, plans)).recherche, new Set(["1", "2"]), String));
+      return { modele: suivreVariante(x, r.modele), locaux: r.locaux };
+    };
+    const a = creer(ok(creerVariante(m, "A")).modele);
+    const id = Object.keys(a.modele.annotations!.variantes!)[0]!;
+    const b = creer(ok(activerVariante(a.modele, null)).modele);
+    return { m: b.modele, id, base: b.locaux, deA: a.locaux };
+  }
+  const vus = (m: Modele) => { const c = entitesCachees(m); return Object.values(m.annotations?.locaux ?? {}).filter((l) => !c.has(l.face)).map((l) => l.id).sort(); };
+
+  it("la même pièce dans la Base et dans une variante : chacune voit la sienne, son contour compris", () => {
+    const { m, id, base, deA } = memesPieces();
+    expect(vus(m)).toEqual([...base].sort());
+    expect(vus(ok(activerVariante(m, id)).modele)).toEqual([...deA].sort());
+    // Deux pièces de quatre côtés, séparées par la cloison : huit arêtes vues dans la Base.
+    const cachees = entitesCachees(m);
+    expect(Object.keys(m.racine.aretes).filter((a) => !cachees.has(a))).toHaveLength(8);
+    expect(comparerVariantes(m).map((c) => [c.locaux, Math.round(c.surfaceLocaux * 100)])).toEqual([[2, 3042], [2, 3042]]);
+    expect(lireModelePlanche(m)).not.toBeNull();
+  });
+
+  it("supprimer ou retenir la variante laisse une seule fois chaque pièce, sans contour ouvert", () => {
+    const { m, id, base, deA } = memesPieces();
+    for (const [apres, attendus] of [[ok(supprimerVariante(m, id)).modele, base], [ok(retenirVariante(m, id)).modele, deA]] as const) {
+      expect(Object.keys(apres.annotations!.locaux!).sort()).toEqual([...attendus].sort());
+      for (const l of Object.values(apres.annotations!.locaux!)) expect(mesurerLocal(apres, l).surface).toBeCloseTo(15.21, 5);
+    }
   });
 
   it("refuse le modèle périmé, l'altitude ambiguë ou une clé non reconnue", () => {

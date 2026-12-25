@@ -1,9 +1,9 @@
 /** F11.5 : recherche transitoire de vides bornés entre murs natifs, sans créer de fermeture. */
-import { type Id, type Modele, positionsFace, remplacerFaces } from "./geometrie-libre.js";
+import { type Id, type Modele, modifierAnnotations, positionsFace, remplacerFaces } from "./geometrie-libre.js";
 import { creerLocal, locauxTries, numeroSuivant } from "./locaux.js";
 import { empreinteMur, geometrieMurIntacte, mursDuModele } from "./murs.js";
 import type { AdaptateurPlans, PointPlan, PolygonePlan } from "./outils/machine.js";
-import { entitesCachees } from "./variantes.js";
+import { entitesCachees, varianteActive, varianteDe } from "./variantes.js";
 import type { Vec3 } from "./vecteur.js";
 
 const EPS = 1e-4; // Tolérance de raccord des murs, pas une largeur de fermeture.
@@ -16,6 +16,8 @@ export type RefusRechercheLocaux = "niveau" | "altitude" | "mur" | "limite" | "p
 export interface CandidatLocal extends PolygonePlan {
   readonly id: string;
   readonly surface: number;
+  /** Variantes qui ont déjà leur pièce à cette place : elles ne verront pas celle de la base en double. */
+  readonly variantes: readonly Id[];
 }
 export interface RechercheLocaux {
   readonly source: Modele;
@@ -24,6 +26,8 @@ export interface RechercheLocaux {
   readonly murs: readonly PolygonePlan[];
   readonly ouvertures: readonly PointPlan[];
   readonly candidats: readonly CandidatLocal[];
+  /** Murs du niveau, vus, dont le pied est à une autre hauteur : écartés, et dits. */
+  readonly autreHauteur: number;
 }
 
 const aireSignee = (c: Anneau): number => {
@@ -58,8 +62,8 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
   // Un rattachement d'occurrence ne déplace pas son axe : exiger aussi que son pied soit à la cote recherchée.
   // Un mur ou un local d'une autre variante, ou masqué par la variante vue, n'est pas dans le dessin lu : il ne compte pas.
   const cachees = entitesCachees(m);
-  const ws = mursDuModele(m).filter((w) => m.racine.occurrences[w.occurrence]?.niveau === niveau && !cachees.has(w.occurrence) &&
-    w.axe.length >= 2 && w.axe.every((p) => Math.abs(p.z - n.altitude) <= EPS_NIVEAU_LOCAL));
+  const vus = mursDuModele(m).filter((w) => m.racine.occurrences[w.occurrence]?.niveau === niveau && !cachees.has(w.occurrence));
+  const ws = vus.filter((w) => w.axe.length >= 2 && w.axe.every((p) => Math.abs(p.z - n.altitude) <= EPS_NIVEAU_LOCAL));
   if (ws.reduce((s, w) => s + w.axe.length, 0) > LIMITE_SOMMETS) return erreur("limite");
   if (ws.some((w) => !geometrieMurIntacte(m, w))) return erreur("mur");
 
@@ -96,21 +100,22 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
     if (conteneur) conteneur.trous.push(p.exterieur);
   }
 
-  const declares = locauxTries(m).flatMap((l) => {
-    if (cachees.has(l.face)) return [];
+  const poses = locauxTries(m).flatMap((l) => {
     const f = m.racine.faces[l.face];
     if (!f) return [];
     const p = positionsFace(m.racine, f);
     if (!p.exterieur.every((v) => Math.abs(v.z - n.altitude) <= EPS_NIVEAU_LOCAL)) return [];
-    return [{ exterieur: p.exterieur.map(xy), trous: p.trous.map((t) => t.map(xy)) }];
+    return [{ exterieur: p.exterieur.map(xy), trous: p.trous.map((t) => t.map(xy)), face: l.face }];
   });
+  const recouvre = (v: PolygonePlan, d: PolygonePlan) => aire(v) + aire(d) - plans.union([v, d]).reduce((s, p) => s + aire(p), 0) > AIRE_MIN;
+  const declares = poses.filter((d) => !cachees.has(d.face)), ailleurs = varianteActive(m) ? [] : poses.filter((d) => cachees.has(d.face));
   const min = (v: PolygonePlan, i: 0 | 1) => v.exterieur.reduce((a, p) => Math.min(a, p[i]), Infinity);
   const candidats = vides
     .map((v) => ({ ...v, surface: aire(v) }))
-    .filter((v) => v.surface > AIRE_MIN && !declares.some((d) => v.surface + aire(d) - plans.union([v, d]).reduce((s, p) => s + aire(p), 0) > AIRE_MIN))
+    .filter((v) => v.surface > AIRE_MIN && !declares.some((d) => recouvre(v, d)))
     .sort((a, b) => min(a, 0) - min(b, 0) || min(a, 1) - min(b, 1) || a.surface - b.surface)
-    .map((v, i) => ({ ...v, id: String(i + 1) }));
-  return { ok: true, recherche: { source: m, niveau, altitude: n.altitude, murs, ouvertures, candidats } };
+    .map((v, i) => ({ ...v, id: String(i + 1), variantes: [...new Set(ailleurs.filter((d) => recouvre(v, d)).flatMap((d) => varianteDe(m, d.face)?.id ?? []))] }));
+  return { ok: true, recherche: { source: m, niveau, altitude: n.altitude, murs, ouvertures, candidats, autreHauteur: vus.length - ws.length } };
 }
 
 export function creerLocauxTrouves(m: Modele, recherche: RechercheLocaux, choix: ReadonlySet<string>, nom: (numero: string) => string): { ok: true; modele: Modele; locaux: Id[] } | ReturnType<typeof erreur> {
@@ -131,6 +136,11 @@ export function creerLocauxTrouves(m: Modele, recherche: RechercheLocaux, choix:
     if (!r.ok) return erreur("selection");
     modele = r.modele;
     locaux.push(r.id);
+    if (p.variantes.length) {
+      modele = modifierAnnotations(modele, (a) => {
+        for (const id of p.variantes) { const v = a.variantes[id]!; a.variantes[id] = { ...v, masques: [...v.masques, nouvelles[0]!] }; }
+      }).modele;
+    }
   }
   return { ok: true, modele, locaux };
 }

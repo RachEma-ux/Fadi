@@ -33,6 +33,8 @@ const bas = poser(haut.modele, rdc.id,
   trace(0,[0,0],[8,0],[8,4],[0,4],[0,0]), trace(0,[4,0],[4,4]),
   trace(0,[11.08,0],[15,0],[15,4],[11,4],[11,0]));
 const modele = poser(bas, haut.id, trace(3,[11,0],[15,0],[15,4],[11,4],[11,0]));
+// Un mur du même niveau dont le pied est à 1 m : écarté, et dit.
+const plusHaut = poser(modele, rdc.id, trace(1,[1,6],[3,6]));
 // Trois murs dans la Base, le quatrième dans la variante A seulement ; la Base est vue à l'ouverture.
 const u = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 }));
 const enU = ok(creerVariante(poser(u.modele, u.id, trace(0,[0,0],[5,0],[5,4],[0,4])), "A")).modele;
@@ -118,14 +120,27 @@ try {
     await page.locator("[data-planche-lancer-recherche-locaux]").click();
     const apercu = page.locator("[data-planche-apercu-locaux]");
     await apercu.waitFor();
-    await apercu.scrollIntoViewIfNeeded();
+    // Le bouton qui vient d'être touché reste en haut : le schéma et la première pièce se voient sans autre geste.
+    await page.locator("[data-planche-lancer-recherche-locaux]").evaluate((e) => e.scrollIntoView({ block: "start" }));
+    const piece = page.locator("[data-planche-recherche-locaux] fieldset label").first();
+    if (await piece.count()) {
+      const l = await piece.boundingBox(), c = await piece.locator("input").boundingBox(), libelle = await piece.locator("> span").boundingBox();
+      assert(l.height >= 44, `ligne de ${l.height} px`);
+      assert(c.x + c.width <= libelle.x && Math.abs(c.y + c.height / 2 - (libelle.y + libelle.height / 2)) < 6, "case à gauche, sur la ligne du libellé");
+      assert(await piece.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 6)); }), "première pièce visible sous le schéma");
+      // Toucher le bout de la ligne coche la pièce.
+      await page.mouse.click(l.x + l.width - 8, l.y + l.height / 2);
+      assert(await piece.locator("input").isChecked());
+      await page.mouse.click(l.x + l.width - 8, l.y + l.height / 2);
+    }
     await page.screenshot({ path: `${out}/${nom}-${SUITE}.png` });
-    const vu = { pieces: await page.locator("[data-planche-candidat-local]").count(), ouvertures: await page.locator("[data-planche-breche-locale]").count() };
+    const vu = { pieces: await page.locator("[data-planche-candidat-local]").count(), ouvertures: await page.locator("[data-planche-breche-locale]").count(), hauteur: await page.locator("[data-planche-murs-autre-hauteur]").allInnerTexts() };
     await contexte.close();
     return vu;
   };
-  assert.deepEqual(await chercherDans(vueBase, "2-base-sans-le-mur-de-a"), { pieces: 0, ouvertures: 2 });
-  assert.deepEqual(await chercherDans(ok(activerVariante(ferme, variante)).modele, "3-variante-a"), { pieces: 1, ouvertures: 0 });
+  assert.deepEqual(await chercherDans(vueBase, "2-base-sans-le-mur-de-a"), { pieces: 0, ouvertures: 2, hauteur: [] });
+  assert.deepEqual(await chercherDans(ok(activerVariante(ferme, variante)).modele, "3-variante-a"), { pieces: 1, ouvertures: 0, hauteur: [] });
+  assert.deepEqual(await chercherDans(plusHaut, "4-autre-hauteur"), { pieces: 2, ouvertures: 2, hauteur: [EN ? "1 wall at another height is not counted" : "1 mur à une autre hauteur n’est pas compté"] });
   assert.deepEqual(erreurs, []);
   console.log("F11.5 : 1 contour R+1, 2 contours RDC, 2 extrémités ouvertes, 1 local créé aux nus, 1 pas annulé ; mur de la variante A compté dans A, pas dans la Base ; aucune erreur JavaScript.");
 } finally {

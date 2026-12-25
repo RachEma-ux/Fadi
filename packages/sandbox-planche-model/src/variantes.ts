@@ -5,7 +5,7 @@
  *
  * La base est commune à toutes les variantes. Une variante (`annotations.variantes`, préfixe « v ») porte ses entités
  * propres de la racine (objets, et géométrie libre créée pendant qu'elle est active) et les objets de la base qu'elle
- * masque. Au plus une variante est active ; aucune = la base seule. Une entité propre à une variante n'est rendue que
+ * masque. Une arête qui borde aussi une face d'ailleurs (base ou autre variante) est commune. Au plus une variante est active ; aucune = la base seule. Une entité propre à une variante n'est rendue que
  * quand cette variante est active ; un objet masqué par la variante active n'est pas rendu. Ce qu'on dessine va dans la
  * variante active (`suivreVariante`, appelé après chaque opération) ; un objet de la base effacé pendant qu'une variante
  * est active est masqué par elle, jamais effacé de la base. « Recopier dans la variante » remplace un objet de la base par
@@ -17,7 +17,7 @@
  */
 import type { Annotations } from "./annotations.js";
 import { type Id, type Modele, copier, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations } from "./geometrie-libre.js";
-import { tableauLocaux } from "./locaux.js";
+import { locauxTries, tableauLocaux } from "./locaux.js";
 import { longueurAxe, mursDuModele } from "./murs.js";
 
 export interface Variante {
@@ -25,7 +25,7 @@ export interface Variante {
   readonly nom: string;
   /** Entités de la racine propres à la variante (occurrences, faces, arêtes). */
   readonly propres: readonly Id[];
-  /** Objets (occurrences) de la base masqués par la variante. */
+  /** Objets (occurrences) de la base masqués par la variante, et sols de la base où elle a déjà sa pièce. */
   readonly masques: readonly Id[];
   /** Variante active (au plus une). */
   readonly active?: true;
@@ -167,12 +167,21 @@ export function renommerVariante(m: Modele, id: Id, nom: string): ResultatVarian
   return { ok: true, modele, id };
 }
 
+/** Efface des entités de la racine, avec les locaux posés sur les sols effacés : sinon ils resteraient en « contour ouvert ». */
+function effacerAvecLocaux(m: Modele, ids: readonly Id[]): Modele {
+  if (ids.length === 0) return m;
+  const parties = new Set(ids);
+  const locaux = locauxTries(m).filter((l) => parties.has(l.face));
+  const sans = locaux.length > 0 ? modifierAnnotations(m, (a) => { for (const l of locaux) delete a.locaux[l.id]; }).modele : m;
+  return effacerEntites(sans, ids).modele;
+}
+
 /** Supprime une variante et ses entités propres ; la base et les autres variantes ne changent pas. Active : la base revient. */
 export function supprimerVariante(m: Modele, id: Id): ResultatVariante {
   const v = m.annotations?.variantes?.[id];
   if (!v) return refus("absente");
   const presentes = v.propres.filter((x) => m.racine.occurrences[x] || m.racine.faces[x] || m.racine.aretes[x]);
-  const sans = presentes.length > 0 ? effacerEntites(m, presentes).modele : m;
+  const sans = effacerAvecLocaux(m, presentes);
   const modele = modifierAnnotations(sans, (a) => {
     delete a.variantes[id];
   }).modele;
@@ -184,7 +193,7 @@ export function apercuRetenir(m: Modele, id: Id): { readonly ajoutees: number; r
   const v = m.annotations?.variantes?.[id];
   if (!v) return null;
   const existe = (x: Id) => !!(m.racine.occurrences[x] || m.racine.faces[x] || m.racine.aretes[x]);
-  return { ajoutees: v.propres.filter(existe).length, effaces: v.masques.filter((x) => m.racine.occurrences[x]).length };
+  return { ajoutees: v.propres.filter(existe).length, effaces: v.masques.filter((x) => m.racine.occurrences[x] || m.racine.faces[x]).length };
 }
 
 /**
@@ -194,8 +203,8 @@ export function apercuRetenir(m: Modele, id: Id): { readonly ajoutees: number; r
 export function retenirVariante(m: Modele, id: Id): ResultatVariante {
   const v = m.annotations?.variantes?.[id];
   if (!v) return refus("absente");
-  const effaces = v.masques.filter((x) => m.racine.occurrences[x]);
-  const sans = effaces.length > 0 ? effacerEntites(m, effaces).modele : m;
+  const effaces = v.masques.filter((x) => m.racine.occurrences[x] || m.racine.faces[x]);
+  const sans = effacerAvecLocaux(m, effaces);
   const parti = new Set(effaces);
   const modele = modifierAnnotations(sans, (a) => {
     delete a.variantes[id];
@@ -232,6 +241,35 @@ const idsRacine = (m: Modele): Set<Id> => new Set([...Object.keys(m.racine.occur
  * oubliées. Sans variante active : seules les listes sont tenues à jour.
  */
 export function suivreVariante(avant: Modele, apres: Modele): Modele {
+  return partagerContours(suivreListes(avant, apres));
+}
+
+/**
+ * Le noyau n'a qu'une arête entre deux sommets : une face de la base tracée sur le contour d'une face de la variante A la
+ * reprend. Propre à A, cette arête cacherait le contour dans la base, et la supprimer avec A effacerait la face de la base.
+ */
+function partagerContours(m: Modele): Modele {
+  const vs = variantesDuModele(m).filter((v) => v.propres.some((x) => m.racine.aretes[x]));
+  if (vs.length === 0) return m;
+  const cle = (a: Id, b: Id) => (a < b ? `${a} ${b}` : `${b} ${a}`);
+  const aretes = new Map<string, { id: Id; variante: Id }>();
+  for (const v of vs) for (const id of v.propres) {
+    const a = m.racine.aretes[id];
+    if (a) aretes.set(cle(a.a, a.b), { id, variante: v.id });
+  }
+  const de = new Map(variantesDuModele(m).flatMap((v) => v.propres.filter((x) => m.racine.faces[x]).map((x) => [x, v.id] as const)));
+  const communes = new Set<Id>();
+  for (const f of Object.values(m.racine.faces)) for (const b of [f.exterieur, ...f.trous]) b.forEach((s, i) => {
+    const a = aretes.get(cle(s, b[(i + 1) % b.length]!));
+    if (a && a.variante !== de.get(f.id)) communes.add(a.id);
+  });
+  if (communes.size === 0) return m;
+  return modifierAnnotations(m, (a) => {
+    for (const v of Object.values(a.variantes)) if (v.propres.some((x) => communes.has(x))) a.variantes[v.id] = { ...v, propres: v.propres.filter((x) => !communes.has(x)) };
+  }).modele;
+}
+
+function suivreListes(avant: Modele, apres: Modele): Modele {
   const vs = variantesDuModele(apres);
   if (vs.length === 0) return apres;
   const active = vs.find((v) => v.active) ?? null;

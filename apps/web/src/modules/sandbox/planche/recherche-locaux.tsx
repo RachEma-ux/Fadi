@@ -56,17 +56,18 @@ export function RechercheLocauxPanneau({ niveaux, recherche, lecture, charge, me
       {charge && <p role="status">Recherche des contours…</p>}
       {message && <p role="status">{message}</p>}
       {r && <>
-        {points.length > 0 && <svg style={{ width: "100%", height: 160 }} viewBox={`${x - marge} ${-Y - marge} ${X - x + 2 * marge} ${Y - y + 2 * marge}`} role="img" aria-label="Aperçu des murs, pièces et extrémités ouvertes" data-planche-apercu-locaux>
+        {points.length > 0 && <svg className="planche-recherche-locaux-apercu" viewBox={`${x - marge} ${-Y - marge} ${X - x + 2 * marge} ${Y - y + 2 * marge}`} role="img" aria-label="Aperçu des murs, pièces et extrémités ouvertes" data-planche-apercu-locaux>
           {r.murs.map((p, i) => <path key={i} d={[p.exterieur, ...p.trous].map(chemin).join(" ")} fill="currentColor" fillRule="evenodd" opacity={0.55} />)}
           {r.candidats.map((p) => <path key={p.id} data-planche-contour-local={p.id} d={[p.exterieur, ...p.trous].map(chemin).join(" ")} fillRule="evenodd" fill={choix.has(p.id) ? "#2a9d8f" : "#4e8bd2"} opacity={choix.has(p.id) ? 0.85 : 0.4} />)}
           {r.ouvertures.map(([i,j], k) => <circle key={k} cx={i} cy={-j} r={marge / 4} fill="#ef8436" data-planche-ouverture-locale />)}
         </svg>}
+        {r.autreHauteur > 0 && <p className="inspecteur-aide" role="status" data-planche-murs-autre-hauteur={r.autreHauteur}>{t(r.autreHauteur === 1 ? "planche.locaux.autre-hauteur.un" : "planche.locaux.autre-hauteur", { n: String(r.autreHauteur) })}</p>}
         {r.candidats.length === 0 ? <p role="status">Aucune nouvelle pièce fermée.</p> : (
-          <fieldset>
+          <fieldset className="planche-recherche-locaux-pieces">
             <legend>Pièces à créer</legend>
-            {r.candidats.map((c) => <label key={c.id} style={{ display: "block" }}>
+            {r.candidats.map((c) => <label key={c.id}>
               <input type="checkbox" data-planche-candidat-local={c.id} checked={choix.has(c.id)} onChange={(e) => modifier(c.id, e.target.checked)} />
-              <span>Contour</span> <span translate="no">{c.id} · {format.format(c.surface)} m²</span>
+              <span><span>Contour</span> <span translate="no">{c.id} · {format.format(c.surface)} m²</span></span>
             </label>)}
           </fieldset>
         )}
