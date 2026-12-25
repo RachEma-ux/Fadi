@@ -773,7 +773,7 @@ describe("services numériques du terrain (TER-04)", () => {
   it("fiche « ensoleillement » : irradiation archivée et relief publié, chaque moitié se ferme seule", async () => {
     await archiverCatalogue(pool, readFileSync(new URL("../../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url)));
     const u = await compte("soleil@example.test");
-    const espace = (await u.get("/geodata/api/espace")).body.id as string;
+    const espace = (await u.get("/geodata/api/espace")).body.espace.id as string;
     // Relief synthétique en mer : 3 km de côté, mur de 400 m à 1 km à l'est du centre.
     const plan: OptionsFixture = { largeur: 60, hauteur: 60, pas: 50, epsg: 32629, origine: [300000, 3503000], valeur: (c) => c >= 50 ? 500 : 100 };
     const carre = async (id: string, x: number, y: number) => {
