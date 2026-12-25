@@ -23355,5 +23355,10 @@
   "{0} côté de 1 mm au plus": "{0} side of 1 mm at most",
   "{0} côtés de 1 mm au plus": "{0} sides of 1 mm at most",
   "{0} contact entre côtés non voisins": "{0} contact between non-adjacent sides",
-  "{0} contacts entre côtés non voisins": "{0} contacts between non-adjacent sides"
+  "{0} contacts entre côtés non voisins": "{0} contacts between non-adjacent sides",
+  "Planche « {0} » : {1} face peinte d’une autre matière au verso, matière du verso non écrite.": "Planche “{0}”: {1} face painted with another material on the back, back material not written.",
+  "Planche « {0} » : {1} faces peintes d’une autre matière au verso, matière du verso non écrite.": "Planche “{0}”: {1} faces painted with another material on the back, back material not written.",
+  "Planche « {0} » : {1} matière sans nom ou de couleur illisible, non écrite.": "Planche “{0}”: {1} material without a name or with an unreadable colour, not written.",
+  "Planche « {0} » : {1} matières sans nom ou de couleur illisible, non écrites.": "Planche “{0}”: {1} materials without a name or with an unreadable colour, not written.",
+  "Planche « {0} » vide : aucun proxy écrit.": "Planche “{0}” is empty: no proxy written."
 }

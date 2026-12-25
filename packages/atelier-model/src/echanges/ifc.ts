@@ -47,6 +47,7 @@ import { contoursArchitecture } from "../blocs-places.js";
 import { controleClassesIfc } from "../annexe-c.js";
 import { planches } from "../commandes/planches.js";
 import { maillagesPlanche } from "@parcours/planche-model";
+import { separerParMatiere, stylesDesMatieres } from "./matieres-planche-ifc.js";
 import { TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
 import { RANG_NATIF } from "../import/natif.js";
 import { repereRelieAuPlan } from "../import/repere-espace.js";
@@ -1178,18 +1179,30 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   // IfcBuildingElementProxy tessellé — solides (lot 6) orientés vers l'extérieur avec leur volume en propriété,
   // objets non solides et géométrie libre sans volume (« non évalué ») ; posé sous l'étage de référence de la Planche
   // (ses coordonnées sont relatives à l'altitude de ce niveau), sinon sous le bâtiment. Hors métrés par construction.
+  // Les matières peintes partent en styles nommés (X-401) ; une face sans matière part sans style.
+  const styleMatiere = stylesDesMatieres((ligne) => s.ajouter(ligne), { chaine: chaineStep, reel: reelStep });
   for (const pl of planches(etat)) {
     const niveauId = pl.params.niveauId && etages.has(pl.params.niveauId) ? pl.params.niveauId : null;
-    let n = 0;
-    for (const mesh of maillagesPlanche(pl.params.modele)) {
+    let n = 0, versoOmis = 0;
+    const illisibles = new Set<string>();
+    for (const mesh of maillagesPlanche(pl.params.modele, { matieres: true })) {
       if (!mesh.triangles.length) continue;
-      const coords: string[] = [];
-      for (let i = 0; i < mesh.positions.length; i += 3) coords.push(`(${reelStep(mesh.positions[i]!)},${reelStep(mesh.positions[i + 1]!)},${reelStep(mesh.positions[i + 2]!)})`);
-      const liste3 = s.ajouter(`IFCCARTESIANPOINTLIST3D((${coords.join(",")}),$)`);
-      const tri: string[] = [];
-      for (let k = 0; k < mesh.triangles.length; k += 3) tri.push(`(${mesh.triangles[k]! + 1},${mesh.triangles[k + 1]! + 1},${mesh.triangles[k + 2]! + 1})`);
-      const fs = s.ajouter(`IFCTRIANGULATEDFACESET(${ref(liste3)},$,${mesh.solide ? ".T." : "$"},(${tri.join(",")}),$)`);
-      const rep = s.ajouter(`IFCSHAPEREPRESENTATION(${ref(corps)},'Body','Tessellation',${liste([fs])})`);
+      versoOmis += mesh.versoOmis ?? 0;
+      // Un corps par matière : seul le corps entier d'un solide est fermé.
+      const parties = separerParMatiere(mesh);
+      const formes = parties.map((x) => {
+        const coords: string[] = [];
+        for (let i = 0; i < x.positions.length; i += 3) coords.push(`(${reelStep(x.positions[i]!)},${reelStep(x.positions[i + 1]!)},${reelStep(x.positions[i + 2]!)})`);
+        const liste3 = s.ajouter(`IFCCARTESIANPOINTLIST3D((${coords.join(",")}),$)`);
+        const tri: string[] = [];
+        for (let k = 0; k < x.triangles.length; k += 3) tri.push(`(${x.triangles[k]! + 1},${x.triangles[k + 1]! + 1},${x.triangles[k + 2]! + 1})`);
+        const fs = s.ajouter(`IFCTRIANGULATEDFACESET(${ref(liste3)},$,${mesh.solide ? (parties.length > 1 ? ".F." : ".T.") : "$"},(${tri.join(",")}),$)`);
+        const style = x.materiau === null ? null : styleMatiere(pl.params.modele, x.materiau);
+        if (style !== null) s.ajouter(`IFCSTYLEDITEM(${ref(fs)},(${ref(style)}),$)`);
+        else if (x.materiau !== null) illisibles.add(x.materiau);
+        return fs;
+      });
+      const rep = s.ajouter(`IFCSHAPEREPRESENTATION(${ref(corps)},'Body','Tessellation',${liste(formes)})`);
       const id = s.ajouter(`IFCBUILDINGELEMENTPROXY(${gid(`planche|${pl.id}|${mesh.id}`)},$,${chaineStep(`${pl.params.nom} — ${mesh.nom}`)},$,${chaineStep("Planche")},${ref(placementDe(niveauId))},${ref(forme([rep]))},$,.NOTDEFINED.)`);
       contenir(niveauId, id);
       pset(id, "Fadi_Planche", [
@@ -1202,6 +1215,8 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       n++;
     }
     compter("planche", "IfcBuildingElementProxy", n ? "Tessellation" : "—", n > 0, "Planche (géométrie libre, P-1) : un proxy tessellé par objet de la racine et un pour la géométrie libre ; volume des seuls solides ; hors métrés");
+    if (versoOmis) remarques.add(`Planche « ${pl.params.nom} » : ${accord(versoOmis, "face peinte d’une autre matière au verso", "faces peintes d’une autre matière au verso")}, matière du verso non écrite.`);
+    if (illisibles.size) remarques.add(`Planche « ${pl.params.nom} » : ${accord(illisibles.size, "matière sans nom ou de couleur illisible, non écrite", "matières sans nom ou de couleur illisible, non écrites")}.`);
     if (!n) remarques.add(`Planche « ${pl.params.nom} » vide : aucun proxy écrit.`);
   }
 
