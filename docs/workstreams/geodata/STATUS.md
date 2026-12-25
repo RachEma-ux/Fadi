@@ -36,6 +36,17 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
   essayés sur demande (GWS-510), dans la troisième PR groupée #964. Vérifié en local : typecheck web et API à 0,
   `npm run test:scripts` vert ; `geodata-terrain-services.test.ts` et `geodata-terrain-fond-mondial.test.ts` demandent la
   base de test et ne tournent qu'en CI. CI de #964 : fait foi.
+- **Vue 3D du diagramme : lignes, points de fuite, caméra du fichier, GEO-099, GEO-100, GEO-110 (25 décembre 2026)** — voies et
+  cours d'eau dessinés en 3D, d'une largeur constante à l'écran qui ne dit rien de leur largeur réelle ; vues à un et deux
+  points de fuite, œil toujours devant le diagramme, à une hauteur saisie et jamais proposée comme réelle ; la vue
+  s'enregistre avec le diagramme et se rouvre à l'identique ; le fichier GLB porte sa caméra. **Limite** : glTF ne décrit pas
+  un cadrage décalé, l'image du fichier est donc élargie, jamais coupée. **Vérifié localement** : modèle, serveur, écran,
+  recettes `gde-points-de-fuite`, `gde-axonometrie`, `gde-glb` et `geodata-source-diagramme-3d`. **Non joué ici** : DB-3 (CI).
+
+- **Ligne d'horizon depuis un point, GEO-082 (25 décembre 2026)** — par direction, l'obstacle qui monte le plus haut, un
+  volume haut derrière un bas compris ; export CSV avec provenance et référence verticale. Une hauteur absente rend la ligne
+  « non évaluée », à l'écran comme dans le fichier. **Vérifié localement** : cas calculé à la main, recette `geodata-terrain`.
+
 - **Contexte du site, PLA-480 à 487, 491, 502, 506 (25 décembre 2026)** — neuf fiches du catalogue thématique : voirie,
   hiérarchie routière et usages des bâtiments (mailles OpenStreetMap déjà lues par l'espace, sinon couche publiée qui couvre la
   zone) ; équipements, hydrographie, activités et contraintes (sources rattachées au registre) ; isochrones et accessibilité,

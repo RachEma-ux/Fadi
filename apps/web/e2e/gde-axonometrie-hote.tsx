@@ -91,16 +91,24 @@ function positions(coucheId: string) {
   const z = b && parametres.get("forme") === "derriere" ? 1.995 : 2;
   return [-rayon, -rayon, z, rayon, -rayon, z, 0, rayon, z, 1e9, 1e9, 1e9];
 }
+/** Vue à points de fuite : trois prismes de hauteurs déclarées et une voie, tous synthétiques. */
+const avecVolumes = parametres.get("forme") === "volumes";
+const VOLUMES = [[-60, 10, -20, 40, 12], [10, 15, 45, 45, 30], [-10, -45, 30, -25, 6]] as const;
+function prisme([x0, y0, x1, y1, h]: (typeof VOLUMES)[number]) {
+  const positions = [0, h].flatMap(z => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].flatMap(([x, y]) => [x!, y!, z]));
+  const cotes = [0, 1, 2, 3].flatMap(i => { const j = (i + 1) % 4; return [i, j, j + 4, i, j + 4, i + 4]; });
+  return { positions, triangles: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, ...cotes] };
+}
+const objetsDe = (coucheId: string) => !avecVolumes ? [{
+  id: avecEclate ? coucheId : "objet-" + coucheId.slice(-1), couleur, positions: positions(coucheId), triangles: [0, 1, 2],
+}] : coucheId.endsWith("A") ? VOLUMES.map((v, i) => ({ id: "volume-" + (i + 1), couleur, ...prisme(v) }))
+  : [{ id: "voie", couleur, positions: [-80, -10, 0, 0, -10, 0, 80, -10, 0], triangles: [], segments: [0, 1, 1, 2] }];
 const lecture: LectureAxonometrie = {
   definition, contexte,
   geometries: { referenceVerdict, ...(avecReperes && !parametres.has("sanscentre") ? { centre: [0, 0] as const } : {}), couches: sources.map(source => ({
     coucheId: source.coucheId, versionId: source.versionId, empreinteSource: source.empreinte, repere,
     elevation: { mode: "vertical", reference: vertical },
-    objets: [{
-      id: avecEclate ? source.coucheId : "objet-" + source.coucheId.slice(-1), couleur,
-      positions: positions(source.coucheId),
-      triangles: [0, 1, 2],
-    }],
+    objets: objetsDe(source.coucheId),
   })) },
 };
 

@@ -292,7 +292,8 @@ export const scenariosDiagrammes: Scenario[] = [
         })),
         decoupage: { mode: "zone", tolerance: 0, unite: "m" }, disponibilite: { etat: "disponible" }, resultats: [],
         presentation: { carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [],
-          timeline: [{ id: "chapitre-1", titre: "Démonstration 1", instantMs: 0, couches: composition.couches.map(c => c.coucheId) }] },
+          timeline: [{ id: "chapitre-1", titre: "Démonstration 1", instantMs: 0, couches: composition.couches.map(c => c.coucheId) }],
+          vue: { type: "deux-points", azimutDeg: 235, hauteurOeilM: 1.6, zoom: 1, cadre: [0, 0] } },
       };
       const calcul = await appel("/decoupages", definition);
       assert.equal(calcul.status, 200, JSON.stringify(calcul));
@@ -320,6 +321,7 @@ export const scenariosDiagrammes: Scenario[] = [
       assert.deepEqual(relue.definition.resultats, definition.resultats);
       // GDE-L13 : le récit enregistré avec le diagramme reste celui de l'auteur, du brouillon à la publication.
       assert.deepEqual(relue.definition.presentation.timeline, definition.presentation.timeline);
+      assert.deepEqual(relue.definition.presentation.vue, definition.presentation.vue);
       return chemin;
     };
 

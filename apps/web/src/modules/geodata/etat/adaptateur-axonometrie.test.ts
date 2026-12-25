@@ -111,6 +111,22 @@ describe("GDE-L06 · préparation de l’axonométrie", () => {
     }
   });
 
+  it("lit une voie en segments, sans largeur, et refuse une ligne sans longueur ou mal formée (GEO-110)", () => {
+    const { definition, contexte, geometries } = temoin();
+    const [couche, seconde] = geometries.couches;
+    const voie = { id: "voie", couleur: "#173b43", triangles: [], positions: [0, 0, 2, 3, 0, 2, 3, 0, 2, 3, 4, 5], segments: [0, 1, 1, 2, 2, 3] };
+    const lire = (objet: object) => preparerAxonometrie(definition, contexte,
+      { ...geometries, couches: [{ ...couche!, objets: [{ ...voie, ...objet }] }, seconde!] });
+    const vue = lire({});
+    if (vue.etat !== "disponible") throw new Error(vue.motif);
+    const lu = vue.calques[0]!.objets[0]!;
+    // Le segment de longueur nulle, entre deux sommets confondus, est retiré.
+    expect([Array.from(lu.positions), Array.from(lu.segments!), lu.indices.length]).toEqual([[0, 0, 2, 3, 0, 2, 3, 0, 2, 3, 4, 5], [0, 1, 2, 3], 0]);
+    expect(lire({ segments: [1, 2] })).toMatchObject({ motif: "surface-absente" });
+    for (const objet of [{ segments: [0] }, { segments: [0, 9] }, { segments: [] }, { segments: "01" }, { triangles: [0, 1, 3] }])
+      expect(lire(objet)).toMatchObject({ motif: "geometrie-indisponible" });
+  });
+
   it("utilise D2 avant de restituer une seule géométrie et refuse une réponse de lecture périmée", () => {
     const { definition, contexte, geometries } = temoin();
     expect(preparerAxonometrie(definition, { ...contexte, composition: null }, geometries))

@@ -48,6 +48,10 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   base de CI n'a ni fiches ni découpage : terrain haute résolution et repli mondial restent à jouer sur une base peuplée. GWS-510 : `scripts/geodata/essayer-connecteur.mjs` et `essayer-registre.mjs`, mode d'emploi
   `docs/geodata/ESSAIS-CONNECTEURS.md`. Tests API à base de données en CI seulement. Prochaine action : CI verte de #964,
   fusion après #963.
+- **Vue 3D du diagramme et ligne d'horizon, GEO-082, GEO-099, GEO-100, GEO-110 (25 décembre 2026)** : la vue enregistrée vit dans
+  `presentation.vue` (facultative, `vue-diagramme.ts`), aucune migration. Elle est mise de côté avec le récit quand la preuve
+  est à refaire. Prochaine action : relecture, puis PR après la réunion GeoData.
+
 - **Découpage d'une zone depuis Études, STU-012 (25 décembre 2026)** : posé sur `-droit-calcul`. Aucune migration, serveur
   inchangé. Zone par coordonnées en rectangle, cercle ou polygone ; « Découper » (Alt+Y) appelle `POST /decoupages` et donne
   surfaces, longueurs et part couverte. La vue 3D d'une zone en cercle prend l'écart déclaré du cercle. Recette

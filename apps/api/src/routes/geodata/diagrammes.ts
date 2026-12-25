@@ -425,7 +425,9 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false,cle?: str
       decoupage:appliquee.decoupage,resultats:appliquee.resultats} : {}),
     presentation:{carte,legende:[],masque:s.mode,projection:"mercator",espacementM:0,annotations:s.annotations??[],
       // Récit enregistré avec le diagramme (GDE-L13) : ses calques sont contrôlés par le contrat, il n'entre dans aucun calcul.
-      ...(appliquee?.presentation.timeline ? {timeline:appliquee.presentation.timeline} : {})},
+      ...(appliquee?.presentation.timeline ? {timeline:appliquee.presentation.timeline} : {}),
+      // Point de vue 3D enregistré avec le diagramme (GEO-100) : présentation seulement.
+      ...(appliquee?.presentation.vue ? {vue:appliquee.presentation.vue} : {})},
   });
   if(appliquee && !definition)throw new PreuveInvalide("preuve_alteree");
   exiger(definition);

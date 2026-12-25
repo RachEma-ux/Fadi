@@ -1441,6 +1441,12 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
+      # GEO-100 : vues à 1 et 2 points de fuite, sélection en perspective, hauteur de l'œil refusée dite, barre d'une ligne à 390 px.
+      - name: Recette GeoData — points de fuite de la vue 3D, FR 1 280 et EN 390 px (apps/web/e2e/gde-points-de-fuite.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-points-de-fuite.mjs 2>&1 | tee -a e2e.log
       # STU-064 : repères 3D posés sur leur calque, éclaté puis rassemblé, vingt ouvertures sans objet WebGL restant.
       - name: Recette GeoData — repères dans l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-reperes-3d.mjs)
         if: ${{ matrix.shard == 'geodata-b' }}

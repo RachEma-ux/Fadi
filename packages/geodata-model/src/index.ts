@@ -83,6 +83,7 @@ export * from "./axonometrie-diagramme.js";
 export * from "./reperes-axonometrie.js";
 export * from "./gltf-ecriture.js";
 export * from "./timeline-diagramme.js";
+export * from "./vue-diagramme.js";
 export * from "./filtre-classe.js";
 export * from "./osm-emprise.js";
 export * from "./fiche-connecteur.js";

@@ -99,6 +99,13 @@ const chemins = {
   "adjustments-horizontal": "M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M4 6l8 0 M16 6l4 0 M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M4 12l2 0 M10 12l10 0 M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M4 18l11 0 M19 18l1 0",
   "device-floppy": "M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2 M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M14 4l0 4l-6 0l0 -4",
   "file-import": "M14 3v4a1 1 0 0 0 1 1h4 M5 13v-8a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-5.5m-9.5 -2h7m-3 -3l3 3l-3 3",
+  "rotate": "M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5",
+  "zoom-in": "M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M7 10l6 0 M10 7l0 6 M21 21l-6 -6",
+  "zoom-out": "M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M7 10l6 0 M21 21l-6 -6",
+  "box": "M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5 M12 12l8 -4.5 M12 12l0 9 M12 12l-8 -4.5",
+  /* GEO-100 : pas d'équivalent chez Tabler ; mêmes traits, dessin visé avec la maquette. */
+  "un-point-de-fuite": "M3 5h18v14h-18z M9 10h6v4h-6z M3 5l6 5 M21 5l-6 5 M3 19l6 -5 M21 19l-6 -5",
+  "deux-points-de-fuite": "M12 4v16 M12 4l-9 5v6l9 5 M12 4l9 5v6l-9 5",
   "focus-centered": "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M4 8v-2a2 2 0 0 1 2 -2h2 M4 16v2a2 2 0 0 0 2 2h2 M16 4h2a2 2 0 0 1 2 2v2 M16 20h2a2 2 0 0 0 2 -2v-2",
   "chevron-right": "M9 6l6 6l-6 6",
   "chevron-left": "M15 6l-6 6l6 6",

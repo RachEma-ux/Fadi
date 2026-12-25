@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { COMPOSITION_INITIALE, FORMAT_DIAGRAMME, type DefinitionDiagramme, type Composition } from "@parcours/geodata-model";
+import { COMPOSITION_INITIALE, FORMAT_DIAGRAMME, type DefinitionDiagramme, type Composition, type VueDiagramme } from "@parcours/geodata-model";
 import { clePreuveEcriture, editerDiagramme, gabaritCompatible, initial, transition, type Etat, type Historique } from "./revisions-diagramme";
-import { adapterRecit, avecRecit, recitDe, type Recit } from "./recit-diagramme";
+import { adapterRecit, avecRecit, avecVue, recitDe, vueDe, type Recit } from "./recit-diagramme";
 import { valeursDiagramme } from "./diagramme";
 
 describe("T03 historique de présentation",()=>{
@@ -114,6 +114,16 @@ describe("récit gardé quand la preuve tombe",()=>{
     const {timeline:_ancien,...presentation}=definition.presentation;
     expect(avecRecit({...definition,presentation},recitDe(un),sans("c")).presentation.timeline?.map(c=>c.id)).toEqual(["un","deux"]);
     expect("timeline" in avecRecit({...definition,presentation},undefined,carte).presentation).toBe(false);
+  });
+  it("le point de vue 3D suit le même chemin : mis de côté avec la preuve, rendu avec elle (GEO-100)",()=>{
+    const vue:VueDiagramme={type:"deux-points",azimutDeg:220,hauteurOeilM:12,zoom:1,cadre:[0,0]};
+    const pose:Etat={...etat,definition:avecVue(definition,vue)};
+    expect([vueDe(etat),vueDe(pose),pose.definition?.presentation.timeline]).toEqual([undefined,vue,timeline]);
+    const sansPreuve=editerDiagramme(pose,{carte:sans("c")});
+    expect([sansPreuve.definition,vueDe(sansPreuve)]).toEqual([undefined,vue]);
+    expect(vueDe(editerDiagramme(sansPreuve,{carte:sans("b","c")}))).toEqual(vue);
+    expect(vueDe({definition:avecVue(definition,vueDe(sansPreuve))})).toEqual(vue);
+    expect("vue" in avecVue(pose.definition!,undefined).presentation).toBe(false);
   });
 });
 

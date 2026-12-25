@@ -4,6 +4,7 @@ import {
 } from "./contrats-diagramme.js";
 import { cleObjetDiagramme } from "./presentation-diagramme.js";
 import { lireTimeline } from "./timeline-diagramme.js";
+import type { VueDiagramme } from "./vue-diagramme.js";
 
 type Version = DefinitionDiagramme["gabarit"];
 type RepereMetrique = Extract<SourceDiagramme["spatial"]["repereLocal"], { unite: "m" }>;
@@ -19,6 +20,8 @@ export interface ObjetGeometriqueDiagramme {
   /** Couples XY en planimétrie, triplets XYZ avec un référentiel vertical. */
   readonly positions: readonly number[];
   readonly triangles: readonly number[];
+  /** Voie, cours d'eau ou autre ligne : couples de sommets reliés ; `triangles` est alors vide. */
+  readonly segments?: readonly number[];
 }
 
 /** Géométrie déjà résolue dans le repère local par l'hôte de la lecture.
@@ -69,6 +72,8 @@ export interface ObjetAxonometrie {
   readonly sourceObjetId: string;
   readonly positions: Float64Array;
   readonly indices: Uint32Array;
+  /** Couples de sommets d'une ligne ; `indices` est alors vide. Aucune largeur n'est déduite. */
+  readonly segments?: Uint32Array;
   readonly couleur: string;
   readonly opacite: number;
 }
@@ -91,6 +96,8 @@ export type VueAxonometrie =
   | { readonly etat: "disponible"; readonly calques: readonly CalqueAxonometrie[]; readonly repere: RepereMetrique;
       readonly referenceVerdict: string; readonly diagrammeId: string; readonly revision: number;
       readonly espacementM: number;
+      /** Point de vue enregistré avec cette révision. */
+      readonly vue?: VueDiagramme;
       readonly narration?: {
         timeline: Extract<ReturnType<typeof lireTimeline>, {etat:"presente"}>;
         poses: NonNullable<DefinitionDiagramme["presentation"]["timeline"]>;
@@ -130,11 +137,14 @@ function axesAdmis(repere: RepereMetrique, resultatLocal: ReferenceArtefact | un
 }
 
 function maillage(objet: ObjetGeometriqueDiagramme, couche: GeometrieCoucheDiagramme, style: CoucheComposee): ObjetAxonometrie | "surface-absente" | null {
-  const { id, positions, triangles } = objet;
+  const { id, positions, triangles, segments } = objet;
+  const taille = segments ? 2 : 3;
+  const primitives = segments ?? triangles;
   const couleur = style.style.mode === "simple" ? style.style.couleur : objet.couleur;
   const dimensions = couche.elevation.mode === "vertical" ? 3 : 2;
   const sommets = positions.length / dimensions;
-  if (sommets < 3 || !Number.isInteger(sommets) || triangles.length < 3 || triangles.length % 3 !== 0
+  if (sommets < taille || !Number.isInteger(sommets) || primitives.length < taille || primitives.length % taille !== 0
+    || (segments && triangles.length)
     || !/^#[0-9a-f]{6}$/i.test(couleur)) return null;
   const xyz = new Float64Array(sommets * 3);
   for (let i = 0; i < sommets; i++) {
@@ -146,11 +156,26 @@ function maillage(objet: ObjetGeometriqueDiagramme, couche: GeometrieCoucheDiagr
     xyz[i * 3 + 1] = y;
     xyz[i * 3 + 2] = z;
   }
-  for (const i of triangles) if (!Number.isInteger(i) || i < 0 || i >= sommets) return null;
-  // Reconstituer uniquement les faces surfaciques. La boîte Three et
+  for (const i of primitives) if (!Number.isInteger(i) || i < 0 || i >= sommets) return null;
+  // Reconstituer uniquement les faces surfaciques et les segments de longueur non nulle. La boîte Three et
   // l'origine locale ne doivent jamais inclure les sommets orphelins.
   const remap = new Map<number, number>();
   const points: number[] = [], indices: number[] = [];
+  const garder = (...sommetsGardes: number[]) => {
+    for (const i of sommetsGardes) {
+      if (!remap.has(i)) {
+        remap.set(i, points.length / 3);
+        points.push(xyz[i]!, xyz[i + 1]!, xyz[i + 2]!);
+      }
+      indices.push(remap.get(i)!);
+    }
+  };
+  if (segments) for (let f = 0; f < segments.length; f += 2) {
+    const a = segments[f]! * 3, b = segments[f + 1]! * 3;
+    const longueur = Math.hypot(xyz[b]! - xyz[a]!, xyz[b + 1]! - xyz[a + 1]!, xyz[b + 2]! - xyz[a + 2]!);
+    if (!Number.isFinite(longueur)) return null;
+    if (longueur > 0) garder(a, b);
+  }
   for (let f = 0; f < triangles.length; f += 3) {
     const a = triangles[f]! * 3, b = triangles[f + 1]! * 3, c = triangles[f + 2]! * 3;
     const ux = xyz[b]! - xyz[a]!, uy = xyz[b + 1]! - xyz[a + 1]!, uz = xyz[b + 2]! - xyz[a + 2]!;
@@ -158,18 +183,13 @@ function maillage(objet: ObjetGeometriqueDiagramme, couche: GeometrieCoucheDiagr
     const doubleAire = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
     if (!Number.isFinite(doubleAire)) return null;
     if (doubleAire === 0) continue;
-    for (const i of [a, b, c]) {
-      if (!remap.has(i)) {
-        remap.set(i, points.length / 3);
-        points.push(xyz[i]!, xyz[i + 1]!, xyz[i + 2]!);
-      }
-      indices.push(remap.get(i)!);
-    }
+    garder(a, b, c);
   }
   if (!indices.length) return "surface-absente";
   return {
     objetId: cleObjetDiagramme(couche.coucheId, couche.versionId, id), coucheId: couche.coucheId,
-    versionId: couche.versionId, sourceObjetId: id, positions: Float64Array.from(points), indices: Uint32Array.from(indices), couleur,
+    versionId: couche.versionId, sourceObjetId: id, positions: Float64Array.from(points), couleur,
+    ...(segments ? { indices: new Uint32Array(), segments: Uint32Array.from(indices) } : { indices: Uint32Array.from(indices) }),
     opacite: style.opacite,
   };
 }
@@ -228,7 +248,8 @@ export function preparerAxonometrie(valeur: unknown, contexte: ContexteDiagramme
     const objets: ObjetAxonometrie[] = [];
     for (const objet of couche.objets) {
       if (typeof objet?.id !== "string" || !objet.id.trim() || ids.has(objet.id)) return refuser("preuve-incoherente");
-      if (!Array.isArray(objet.positions) || !Array.isArray(objet.triangles)) return refuser("geometrie-indisponible");
+      if (!Array.isArray(objet.positions) || !Array.isArray(objet.triangles)
+        || (objet.segments !== undefined && !Array.isArray(objet.segments))) return refuser("geometrie-indisponible");
       ids.add(objet.id);
       const maillageObjet = maillage(objet, couche, style);
       if (maillageObjet === "surface-absente") return refuser(maillageObjet);
@@ -241,5 +262,6 @@ export function preparerAxonometrie(valeur: unknown, contexte: ContexteDiagramme
   const timeline = lireTimeline(definition);
   return { etat: "disponible", calques, repere, referenceVerdict, diagrammeId: definition.id, revision: definition.revision,
     espacementM: definition.presentation.espacementM,
+    ...(definition.presentation.vue ? { vue: definition.presentation.vue } : {}),
     ...(timeline.etat === "presente" ? { narration: { timeline, poses: definition.presentation.timeline! } } : {}) };
 }

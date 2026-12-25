@@ -2,14 +2,14 @@ import { libelleVersion, nomCouche, resumeSource } from "../etat/libelles-couche
 import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometrie";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
+import { canonique, resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition, type VueDiagramme } from "@parcours/geodata-model";
 import { calculs } from "../calculs";
 import type { LectureAxonometrieRecue, ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche, retirerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
 import { lireDiagramme, type LectureDiagramme } from "../etat/diagramme";
 import { AvisPerteRecit } from "./diagramme/AvisPerteRecit";
-import { adapterRecit, avecRecit, recitDe, type Recit } from "../etat/recit-diagramme";
+import { adapterRecit, avecRecit, avecVue, recitDe, vueDe, type Recit } from "../etat/recit-diagramme";
 import { legendesEffectives, totalEntrees } from "../etat/legende-effective";
 import { PanneauLegende, texteEntrees } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
@@ -242,6 +242,14 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
   const reperes3D = { centre: centre3D, annotations: notes.visibles, choisi: notes.note?.id, choisir: notes.choisir };
   const presentation = scene3D && (eclatement?.diagrammeId === scene3D.diagrammeId && eclatement.revision === scene3D.revision
     ? eclatement.presentation : { espacementM: scene3D.espacementM, actif: scene3D.espacementM > 0 });
+  const vueGardee = vueDe(etat), definitionCourante = etat.definition;
+  const vue3D = {
+    vue: vueGardee,
+    enregistree: !!vueGardee && !!r.lecture && canonique(vueDe(r.lecture) ?? null) === canonique(vueGardee),
+    figee: r.publie || !definitionCourante,
+    ...(definitionCourante && !r.publie && !r.occupe
+      ? { enregistrer: (v: VueDiagramme) => r.modifier({ ...etat, definition: avecVue(definitionCourante, v) }) } : {}),
+  };
   const afficher3D = demander3D && !echec3D && Vue3D && scene3D;
   const motifGlb = !r.lecture || r.modifie ? texteGlb.enregistrer : !demander3D ? texteGlb.ouvrirAxonometrie
     : !exportable(r, !!lu) || !afficher3D || !scene3D || scene3D.diagrammeId !== diagrammeId || scene3D.revision !== revision3D
@@ -383,8 +391,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
           utiliser={async (_, definition) => {
             if (courant.current !== etat || definition.gabarit.id !== "superposition" ||
                 definition.gabarit.version !== "1" || !plan.resoudre("superposition", false, "1").ok) return;
-            const { preuveInvalidee: _motif, recit: _deCote, ...base } = etat;
-            const suivant: Etat = { ...base, definition: avecRecit(definition, recitDe(etat), carte), feuille: { gabarit: "superposition", version: "1", terrain: null,
+            const { preuveInvalidee: _motif, recit: _deCote, vue: _vueDeCote, ...base } = etat;
+            const suivant: Etat = { ...base, definition: avecVue(avecRecit(definition, recitDe(etat), carte), vueDe(etat)), feuille: { gabarit: "superposition", version: "1", terrain: null,
               orientation: etat.feuille?.orientation ?? "paysage", legende: etat.feuille?.legende ?? "droite" } };
             r.modifier(suivant);
             relire(t => t + 1);
@@ -436,6 +444,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
               reperes={reperes3D} presentation={presentation} modifierPresentation={reglage => reglerEclatement({
                 diagrammeId: scene3D.diagrammeId, revision: scene3D.revision, presentation: reglage,
               })}
+              pointDeVue={vue3D}
               selectionner={selectionner3D} replier={motif => {
                 signalerEchec(motif);
                 choisirApercu("plan");
@@ -476,7 +485,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
             fermer={()=>afficher("calques")} actualiser={()=>afficher("revisions")}/>}
           {enExportGlb&&r.lecture&&presentation&&<ExportDiagramme key={r.lecture.id+":"+r.lecture.revision+":glb"}
             reference={{id:r.lecture.id,revision:r.lecture.revision}} calques={[]}
-            espacementGlb={presentation.actif?presentation.espacementM:0}
+            espacementGlb={presentation.actif?presentation.espacementM:0} vueGlb={vueDe(r.lecture)}
             fermer={fermerGlb} actualiser={()=>afficher("revisions")}/>}
           {vue==="annotations"&&!r.conflit&&<fieldset className="gd-edition" disabled={notes.lectureSeule||!lu}>
             <PanneauAnnotations outils={notes}/>

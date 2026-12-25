@@ -7,11 +7,12 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import iconeGlb from "@tabler/icons/outline/file-3d.svg";
-import type { FormatExportDiagramme } from "@parcours/geodata-model";
+import type { FormatExportDiagramme, VueDiagramme } from "@parcours/geodata-model";
 import { apiExportsDiagramme, ErreurGeoData, type ExportDiagrammeGlbRecu, type ExportDiagrammeRecu } from "../client";
 import { telecharger } from "../export-png";
 import { IconeTabler } from "./IconeTabler";
-import { MESSAGES_EXPORT_GLB as texteGlb } from "./diagramme/messages";
+import { VueNommee } from "./diagramme/PointDeVue";
+import { MESSAGES_EXPORT_GLB as texteGlb, MESSAGES_POINT_DE_VUE as texteVue } from "./diagramme/messages";
 
 /** Raccourci de la commande (table unique `raccourcis.ts`, actif seulement diagramme ouvert). */
 export const RACCOURCI_EXPORT_DIAGRAMME = "Alt+N";
@@ -34,13 +35,15 @@ type Etat =
   | { etape: "indisponible"; message: string }
   | { etape: "erreur"; message: string };
 
-export function ExportDiagramme({ reference, calques, fermer, actualiser, espacementGlb }: {
+export function ExportDiagramme({ reference, calques, fermer, actualiser, espacementGlb, vueGlb }: {
   reference: { id: string; revision: number };
   /** Calques visibles de la révision, dans l'ordre d'affichage. */
   calques: readonly { coucheId: string; titre: string }[];
   fermer(): void;
   /** « Actualiser le diagramme » : ouvre les révisions, l'utilisateur décide. */
   actualiser(): void;
+  /** Point de vue enregistré avec la révision : la caméra du fichier. Absent, celle de l'ouverture. */
+  vueGlb?: VueDiagramme | undefined;
   /** Pose relue en axonométrie. Zéro correspond à la présentation rassemblée. */
   espacementGlb?: number | undefined;
 }) {
@@ -144,6 +147,7 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser, espace
     {glb ? <dl data-gd-pose-glb>
       <dt>{texteGlb.revision}</dt><dd>{reference.revision}</dd>
       <dt>{texteGlb.presentation}</dt><dd>{espacementGlb > 0 ? texteGlb.eclate : texteGlb.axonometrie}</dd>
+      <dt>{texteVue.camera}</dt><dd data-gd-camera-glb>{vueGlb ? <VueNommee vue={vueGlb} /> : texteVue.ouverture}</dd>
       {espacementGlb > 0 && <><dt>{texteGlb.espacement}</dt>
         <dd translate="no">{espacementGlb.toLocaleString(document.documentElement.lang)}</dd></>}
     </dl> : <>
