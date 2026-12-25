@@ -30,6 +30,11 @@ export interface OrigineSuivie {
   readonly batiment?: true;
   /** Crédits du relief chargé, tels que GeoData les a rendus, ou relus d'un IFC de Fadi : ils suivent ses faces quand on l'éclate. */
   readonly credits?: readonly string[];
+  /**
+   * Repère des crédits : un numéro tiré au hasard, qui ne dit rien du relief. Il suit les crédits quand on copie, groupe ou
+   * éclate ; dans une session, il reste avec la phrase neutre, et chacun ne rend un crédit qu'au relief qui porte son repère.
+   */
+  readonly repereCredit?: string;
 }
 
 /** Classes IFC du terrain, du sous-sol, des abords et des ouvrages linéaires. */
@@ -55,7 +60,7 @@ const liste = (donnees: DonneesExtensions | undefined, cle: "objet" | "libre"): 
 
 export function unirOrigines(...listes: readonly (readonly OrigineSuivie[])[]): readonly OrigineSuivie[] {
   const r = new Map<string, OrigineSuivie>();
-  for (const o of listes.flat()) r.set(JSON.stringify([o.site, o.classes, o.parents, o.batiment, o.credits]), o);
+  for (const o of listes.flat()) r.set(JSON.stringify([o.site, o.classes, o.parents, o.batiment, o.credits, o.repereCredit]), o);
   return [...r.values()];
 }
 
@@ -69,20 +74,25 @@ export function cotesDuGroupe(o: Pick<Occurrence, "donnees">): { readonly ids: r
 }
 /** Ce que lit, à la place du crédit, l'invité d'une session qui n'a pas reçu l'emplacement : ni source, ni position. */
 export const CREDIT_A_DEMANDER = "Crédit du relief : à demander à l'hôte de la session.";
+/** La même phrase, telle que l'écrit un invité dont l'interface est en anglais. */
+export const CREDIT_A_DEMANDER_ANGLAIS = "Terrain credit: ask the session host.";
 /** Crédits des sources d'un terrain chargé, une fois chacun. */
 export function creditsDuGroupe(o: Pick<Occurrence, "donnees">): readonly string[] {
   const { sources } = objetDe(o.donnees?.[CLE_TERRAIN_SITE]);
   return textesUniques((Array.isArray(sources) ? sources : []).map((s) => objetDe(s)["attribution"]));
 }
-/**
- * Le dessin où chaque phrase neutre laisse la place à `credits`, sur les objets, les composants et les faces nues ; le même
- * s'il n'y en a aucune. Une copie, un groupement ou un éclatement range la phrase ailleurs que là où elle a été posée.
- */
-export function remplacerPhraseNeutre(m: Modele, credits: readonly string[]): Modele {
-  if (!credits.length) return m;
-  const une = (o: OrigineSuivie): OrigineSuivie => (o.credits?.includes(CREDIT_A_DEMANDER) ? { ...o, credits: textesUniques(o.credits.flatMap((c) => (c === CREDIT_A_DEMANDER ? credits : [c]))) } : o);
+/** Repère des crédits d'un terrain chargé, s'il en a reçu un. */
+export function repereDuGroupe(o: Pick<Occurrence, "donnees">): string | undefined {
+  const { repereCredit } = objetDe(o.donnees?.[CLE_TERRAIN_SITE]);
+  return estRepereCredit(repereCredit) ? repereCredit : undefined;
+}
+/** Seule forme d'un repère : trente-deux chiffres hexadécimaux, sans place pour un texte ni une position. */
+export const estRepereCredit = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{32}$/.test(v);
+
+/** Le dessin où `une` a repris chaque origine enregistrée, sur les objets, les composants et les faces nues ; le même si rien ne change. */
+function reprendreOrigines(m: Modele, une: (o: OrigineSuivie) => OrigineSuivie, porteurDe: (d: DonneesExtensions | undefined) => DonneesExtensions | undefined = (d) => d): Modele {
   const donnees = (d: DonneesExtensions | undefined): DonneesExtensions | undefined => {
-    let r = d;
+    let r = porteurDe(d);
     for (const cle of ["objet", "libre"] as const) {
       const avant = liste(d, cle), apres = avant.map(une);
       if (apres.some((o, i) => o !== avant[i])) r = avecOrigines(r, cle, unirOrigines(apres));
@@ -101,22 +111,55 @@ export function remplacerPhraseNeutre(m: Modele, credits: readonly string[]): Mo
   if (racine === m.racine && definitions === m.definitions && projet === reglages?.donneesExtensions) return m;
   return { ...m, racine, definitions, ...(projet === reglages?.donneesExtensions ? {} : { annotations: { ...m.annotations!, reglages: { ...reglages!, donneesExtensions: projet! } } }) };
 }
-/** Tous les crédits nommés du dessin, objets masqués et composants non posés compris ; jamais la phrase neutre. */
-export function creditsNommes(m: Modele): readonly string[] {
-  const occurrences = [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)].flatMap((c) => Object.values(c.occurrences));
-  const porteurs = [...occurrences, ...Object.values(m.definitions), { donnees: m.annotations?.reglages?.donneesExtensions }];
-  return textesUniques(porteurs.flatMap(({ donnees }) => (donnees ? [...creditsDuGroupe({ donnees }), ...[...liste(donnees, "objet"), ...liste(donnees, "libre")].flatMap((o) => (Array.isArray(o.credits) ? o.credits : []))] : [])))
-    .filter((c) => c !== CREDIT_A_DEMANDER);
+/** Le dessin où chaque phrase neutre laisse la place à `credits` : la phrase traduite, dans les fichiers écrits par un invité. */
+export const remplacerPhraseNeutre = (m: Modele, credits: readonly string[]): Modele =>
+  credits.length ? reprendreOrigines(m, (o) => (o.credits?.includes(CREDIT_A_DEMANDER) ? { ...o, credits: textesUniques(o.credits.flatMap((c) => (c === CREDIT_A_DEMANDER ? credits : [c]))) } : o)) : m;
+
+/** Toutes les données qui peuvent porter des crédits, objets masqués et composants non posés compris. */
+const porteursDe = (m: Modele): readonly { readonly donnees?: DonneesExtensions | undefined }[] => [
+  ...[m.racine, ...Object.values(m.definitions).map((d) => d.contenu)].flatMap((c) => Object.values(c.occurrences)),
+  ...Object.values(m.definitions), { donnees: m.annotations?.reglages?.donneesExtensions }];
+const nommes = (credits: unknown): boolean => Array.isArray(credits) && credits.some((c) => c !== CREDIT_A_DEMANDER);
+
+/** Le dessin où chaque relief crédité porte un repère, tiré par `tirer` ; le même s'ils en ont tous un. */
+export function repererCredits(m: Modele, tirer: () => string): Modele {
+  return reprendreOrigines(m, (o) => (nommes(o.credits) && !estRepereCredit(o.repereCredit) ? { ...o, repereCredit: tirer() } : o),
+    (d) => (d && creditsDuGroupe({ donnees: d }).length && !repereDuGroupe({ donnees: d }) ? { ...d, [CLE_TERRAIN_SITE]: { ...objetDe(d[CLE_TERRAIN_SITE]), repereCredit: tirer() } } : d));
+}
+
+/**
+ * `recu`, où une phrase neutre laisse la place aux crédits que `local` garde sous le même repère. Un repère absent, inconnu ou
+ * porté par des crédits différents ne prouve rien : la phrase reste, car un crédit incomplet vaut mieux qu'un crédit faux.
+ */
+export function rendreCredits(recu: Modele, local: Modele): Modele {
+  const connus = new Map<string, readonly string[] | null>();
+  const noter = (repere: unknown, credits: readonly string[]) => {
+    if (!estRepereCredit(repere) || !nommes(credits)) return;
+    const deja = connus.get(repere);
+    connus.set(repere, deja === undefined || (deja && JSON.stringify(deja) === JSON.stringify(credits)) ? credits : null);
+  };
+  for (const { donnees } of porteursDe(local)) {
+    if (!donnees) continue;
+    noter(repereDuGroupe({ donnees }), creditsDuGroupe({ donnees }));
+    for (const o of [...liste(donnees, "objet"), ...liste(donnees, "libre")]) if (Array.isArray(o.credits)) noter(o.repereCredit, o.credits);
+  }
+  if (!connus.size) return recu;
+  return reprendreOrigines(recu, (o) => {
+    const credits = o.repereCredit && o.credits?.length === 1 && o.credits[0] === CREDIT_A_DEMANDER ? connus.get(o.repereCredit) : null;
+    return credits ? { ...o, credits } : o;
+  });
 }
 const textesUniques = (l: readonly unknown[]): readonly string[] => [...new Set(l.flatMap((x) => (typeof x === "string" && x.trim() ? [x.trim()] : [])))];
+/** Relue d'un fichier, la phrase écrite en anglais redevient la phrase neutre, pas un crédit nommé. */
+const phraseLue = (v: unknown): unknown => (typeof v === "string" && v.trim() === CREDIT_A_DEMANDER_ANGLAIS ? CREDIT_A_DEMANDER : v);
 /** Crédits lus dans un fichier, donc modifiables à la main : textes seuls, vingt au plus, coupés à mille caractères. */
 export const creditsLus = (valeurs: readonly unknown[]): readonly string[] =>
-  textesUniques(valeurs).slice(0, CREDITS_LUS_MAX).map((c) => (c.length > 1000 ? `${c.slice(0, 999)}…` : c));
+  textesUniques(valeurs.map(phraseLue)).slice(0, CREDITS_LUS_MAX).map((c) => (c.length > 1000 ? `${c.slice(0, 999)}…` : c));
 const CREDITS_LUS_MAX = 20;
 /** Crédits différents d'un fichier qu'aucun objet ne reprend : ceux qui suivent le vingtième. `parObjet` : les textes lus sur chacun. */
 export function creditsNonRepris(parObjet: Iterable<readonly unknown[]>): number {
   const repris = new Set<string>(), tous = new Set<string>();
-  for (const valeurs of parObjet) textesUniques(valeurs).forEach((c, i) => { tous.add(c); if (i < CREDITS_LUS_MAX) repris.add(c); });
+  for (const valeurs of parObjet) textesUniques(valeurs.map(phraseLue)).forEach((c, i) => { tous.add(c); if (i < CREDITS_LUS_MAX) repris.add(c); });
   return tous.size - repris.size;
 }
 /** Cote lue sur le terrain (grille ou altitude d'un point) : elle porte le zéro du terrain, copiée ou non. */
@@ -129,8 +172,8 @@ export function originesObjet(o: Occurrence, d: Porteur | undefined, designes: R
   const r: OrigineSuivie[] = [...liste(o.donnees, "objet"), ...liste(d?.donnees, "objet")];
   const choisie = objetDe(d?.classeIfc)["classe"];
   if (designes.has(o.id) || [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})].some(estMarqueSite) || (typeof choisie === "string" && CLASSE_IFC_SITE.test(choisie))) {
-    const credits = creditsDuGroupe(o);
-    r.push({ site: true, ...(credits.length ? { credits } : {}) });
+    const credits = creditsDuGroupe(o), repereCredit = repereDuGroupe(o);
+    r.push({ site: true, ...(credits.length ? { credits, ...(repereCredit ? { repereCredit } : {}) } : {}) });
   }
   const ifc = d?.donnees?.[CLE_DONNEES_IFC], lue = objetDe(objetDe(ifc)["origine"]);
   if (o.ifc || o.donnees?.[CLE_DONNEES_IFC] || ifc) {

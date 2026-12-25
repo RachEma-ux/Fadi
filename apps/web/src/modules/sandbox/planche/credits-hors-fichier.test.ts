@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ajouterRectangle, CREDIT_A_DEMANDER, exporterGltf, exporterIfc, exporterObj, grouper, mentionsTerrainSite, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, CREDIT_A_DEMANDER, CREDIT_A_DEMANDER_ANGLAIS, exporterGltf, exporterIfc, exporterObj, grouper, importerIfc, lireIfcComplet, mentionsTerrainSite, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 
 const relief = (credit: string): Modele => {
   const m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(3, 0, 0), v3(0, 2, 0)).modele;
@@ -22,6 +22,9 @@ describe("fichiers écrits par l'invité d'une session", () => {
       expect(texte).not.toContain("à demander à l'hôte");
     }
     expect(mentionsTerrainSite(m)).toEqual([CREDIT_A_DEMANDER]);
+    // Relu d'un IFC, le texte anglais redevient la phrase neutre, pas un crédit nommé.
+    expect(anglais).toBe(CREDIT_A_DEMANDER_ANGLAIS);
+    expect(mentionsTerrainSite(importerIfc(modeleVide(), lireIfcComplet(exporterIfc(ecrit).contenu), "relu.ifc", "25.12.2026").modele)).toEqual([CREDIT_A_DEMANDER]);
     expect(noteCreditsNonRepris(undefined)).toBeNull();
     expect(noteCreditsNonRepris(1)).toMatch(/^1 terrain credit is not kept/);
     expect(noteCreditsNonRepris(5)).toMatch(/^5 terrain credits are not kept/);

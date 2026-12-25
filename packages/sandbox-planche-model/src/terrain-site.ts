@@ -173,6 +173,8 @@ export interface InfoTerrainSite {
   /** Cotes de la grille posées (annotations), pour les remplacer ensemble. */
   readonly cotes?: readonly Id[];
   readonly pasCotes?: number;
+  /** Repère de ses crédits (`OrigineSuivie.repereCredit`). */
+  readonly repereCredit?: string;
 }
 
 /**

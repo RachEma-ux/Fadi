@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT, type ReglagesPlanche } from "./annotations.js";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
-import { ajouterRectangle, eclater, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele } from "./geometrie-libre.js";
+import { deplacer, ajouterRectangle, eclater, grouper, modeleVide, modifierAnnotations, type DonneesExtensions, type Modele } from "./geometrie-libre.js";
 import type { Fond } from "./fonds.js";
-import { aContenuSite, CREDIT_A_DEMANDER, marquerSiteImporte, mentionsTerrainSite } from "./origine-objets.js";
+import { aContenuSite, CREDIT_A_DEMANDER, marquerSiteImporte, mentionsTerrainSite, repererCredits } from "./origine-objets.js";
 import { exporterIfcStructure } from "./ifc-structure.js";
 import { avecPositionDe, deltaPartage, lirePositionAnnoncee, memePositionPartagee, modelePartage, poseHorsAnnonce, positionPartagee, proprietesNonPartagees, rendreReserve } from "./partage-session.js";
 import { jeuxProprietesDe, poserProprieteIfc } from "./proprietes-ifc.js";
@@ -23,6 +23,10 @@ function dessinHote(): Modele {
   });
 }
 const fuites = (v: unknown) => { const s = typeof v === "string" ? v : JSON.stringify(v); return PRIVES.filter((x) => s.includes(x)); };
+
+let tires = 0;
+/** Repères distincts et lisibles à la place du tirage au hasard. */
+const tirer = (): string => (++tires).toString(16).padStart(32, "0");
 
 describe("ce qu'une session de dessin transmet aux invités", () => {
   it("retire l'adresse, la parcelle, le lieu et les données d'extension qui situent ; le reste passe", () => {
@@ -234,7 +238,7 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
     const m = dessinHote(), id = Object.keys(m.racine.occurrences)[0]!, o = m.racine.occurrences[id]!, credit = "© Source témoin";
     const terrain = { "terrain-site": { sources: [{ attribution: credit }], lon: -7.61 } }, suivi = { "origine-objets": { objet: [{ site: true, credits: [credit] }] } };
     for (const donnees of [terrain, suivi]) for (const masquee of [false, true]) {
-      const h: Modele = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [id]: { ...o, donnees, ...(masquee ? { masquee } : {}) } } } };
+      const h = repererCredits({ ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [id]: { ...o, donnees, ...(masquee ? { masquee } : {}) } } } }, tirer);
       const recu = modelePartage(h, null), chez = recu.racine.occurrences[id]!;
       const copie: Modele = { ...recu, racine: { ...recu.racine, occurrences: { ...recu.racine.occurrences, copie: { ...chez, id: "copie" } } } };
       const { [id]: _o, ...sansOriginal } = copie.racine.occurrences;
@@ -249,6 +253,72 @@ describe("ce qu'une session de dessin transmet aux invités", () => {
         if (!masquee) expect(mentionsTerrainSite(chezHote), geste).toEqual([credit]);
       }
     }
+  });
+
+  describe("crédit de chacun : le repère décide, jamais un autre relief", () => {
+    const A = "© Source A", B = "© Source B", terrain = (credit: string) => ({ "terrain-site": { sources: [{ attribution: credit }], lon: -7.61 } });
+    const lu = (credit: string) => ({ "origine-objets": { objet: [{ credits: [credit] }] } });
+    /** Pose `donnees` sur une copie de l'objet du dessin, sous l'identifiant donné. */
+    const poser = (m: Modele, id: string, donnees: NonNullable<Modele["racine"]["occurrences"][string]["donnees"]>): Modele => {
+      const o = Object.values(dessinHote().racine.occurrences)[0]!;
+      return { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [id]: { ...o, id, donnees } } } };
+    };
+    const seul = (m: Modele, id: string): readonly string[] => mentionsTerrainSite({ ...m, racine: { ...m.racine, occurrences: { [id]: m.racine.occurrences[id]! } } });
+    const copier = (m: Modele, de: string, vers: string): Modele => ({ ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [vers]: { ...m.racine.occurrences[de]!, id: vers } } } });
+
+    it("relief de l'hôte et relief de l'invité : chacun garde le sien, lit la phrase sur l'autre, copies comprises", () => {
+      for (const deHote of [terrain(A), lu(A)]) {
+        const hote = repererCredits(poser(dessinHote(), "ra", deHote), tirer), base = modelePartage(hote, null);
+        const invite = repererCredits(poser(rendreReserve(base, base, null), "rb", lu(B)), tirer);
+        const session = copier(copier(modelePartage(invite, null), "ra", "ca"), "rb", "cb");
+        expect(JSON.stringify(session)).not.toMatch(/Source [AB]|7\.61/);
+        const chezHote = rendreReserve(session, hote, null), chezInvite = rendreReserve(session, invite, null);
+        for (const id of ["ra", "ca"]) { expect(seul(chezHote, id)).toEqual([A]); expect(seul(chezInvite, id)).toEqual([CREDIT_A_DEMANDER]); }
+        for (const id of ["rb", "cb"]) { expect(seul(chezHote, id)).toEqual([CREDIT_A_DEMANDER]); expect(seul(chezInvite, id)).toEqual([B]); }
+        expect(mentionsTerrainSite(chezHote)).toEqual([A, CREDIT_A_DEMANDER]);
+        // Rendu, le dessin repart tel que la session l'a : aucune opération ne naît de la seule lecture.
+        expect(differencePlanche(session, modelePartage(chezHote, null))).toBeNull();
+        expect(differencePlanche(session, modelePartage(chezInvite, null))).toBeNull();
+      }
+    });
+
+    it("reliefs de l'hôte et de l'invité groupés puis éclatés ensemble, faces nues comprises : aucun crédit ne passe à l'autre", () => {
+      const hote = repererCredits(poser(dessinHote(), "ra", terrain(A)), tirer);
+      const invite = repererCredits(deplacer(poser(modelePartage(hote, null), "rb", lu(B)), ["rb"], v3(50, 0, 0)).modele, tirer);
+      const groupe = grouper(modelePartage(invite, null), ["ra", "rb"], { nom: "Groupe", genre: "groupe" }).modele;
+      let nu = eclater(groupe, Object.keys(groupe.racine.occurrences).find((x) => !invite.racine.occurrences[x])!).modele;
+      for (const id of Object.keys(nu.racine.occurrences).filter((x) => mentionsTerrainSite({ ...nu, racine: { ...nu.racine, occurrences: { [x]: nu.racine.occurrences[x]! } } }).length)) nu = eclater(nu, id).modele;
+      for (const session of [groupe, nu]) {
+        expect([...mentionsTerrainSite(rendreReserve(session, hote, null))].sort()).toEqual([CREDIT_A_DEMANDER, A].sort());
+        expect([...mentionsTerrainSite(rendreReserve(session, invite, null))].sort()).toEqual([CREDIT_A_DEMANDER, B].sort());
+      }
+    });
+
+    it("hôte à deux reliefs dont un seul est copié : la copie reprend le crédit du sien", () => {
+      const hote = repererCredits(poser(poser(dessinHote(), "r1", terrain(A)), "r2", terrain(B)), tirer);
+      const chezHote = rendreReserve(copier(modelePartage(hote, null), "r2", "copie"), hote, null);
+      expect(seul(chezHote, "copie")).toEqual([B]);
+      expect(seul(chezHote, "r1")).toEqual([A]);
+      expect(seul(chezHote, "r2")).toEqual([B]);
+    });
+
+    it("repère absent, inconnu ou porté par deux crédits différents : la phrase reste", () => {
+      const sans = poser(dessinHote(), "ra", terrain(A)), avec = repererCredits(sans, tirer);
+      expect(seul(rendreReserve(copier(modelePartage(sans, null), "ra", "copie"), sans, null), "copie")).toEqual([CREDIT_A_DEMANDER]);
+      expect(seul(rendreReserve(copier(modelePartage(avec, null), "ra", "copie"), repererCredits(sans, tirer), null), "copie")).toEqual([CREDIT_A_DEMANDER]);
+      const repere = (avec.racine.occurrences["ra"]!.donnees!["terrain-site"] as { repereCredit: string }).repereCredit;
+      const ambigu = poser(avec, "rb", { "origine-objets": { objet: [{ credits: [B], repereCredit: repere }] } });
+      expect(seul(rendreReserve(copier(modelePartage(avec, null), "ra", "copie"), ambigu, null), "copie")).toEqual([CREDIT_A_DEMANDER]);
+    });
+
+    it("un repère est un numéro tiré au hasard : ni texte, ni position ; posé une fois", () => {
+      const h = repererCredits(poser(dessinHote(), "ra", lu(A)), tirer);
+      expect(repererCredits(h, () => { throw new Error("déjà posé"); })).toBe(h);
+      for (const texte of ["33.58, -7.61", "© Source A", "0".repeat(31)]) {
+        const recu = modelePartage(poser(dessinHote(), "ra", { "origine-objets": { objet: [{ site: true, credits: [A], repereCredit: texte }] } }), null);
+        expect(JSON.stringify(recu)).not.toContain(texte);
+      }
+    });
   });
 
   it("point de base et Emplacement : comparés sans le lieu ; un invité garde ceux de l'hôte, et le reste de son opération", () => {

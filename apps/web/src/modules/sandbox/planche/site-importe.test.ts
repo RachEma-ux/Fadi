@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { aContenuSite, creerGroupeDepuisFaces, definirDonneesOccurrence, ecreterParEnveloppe, effacerEntites, modeleVide, opererSolides, originesObjet, soustraireEnGardant, v3, type ContexteOutil, type Modele } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
-import { annuler, enregistrer, historiqueInitial, retablir, suivreSiteHistorique, type Historique } from "./historique";
+import { annuler, enregistrer, historiqueInitial, repererHistorique, retablir, suivreSiteHistorique, type Historique } from "./historique";
 
 function boite(m: Modele, x: number, l: number, nom: string) {
   const p = (a: number, b: number, c: number) => v3(x + a * l, b * l, c * l);
@@ -50,16 +50,27 @@ describe("mémoire d'un site importé", () => {
     expect(suivreSiteHistorique(h0, sans)).toBe(sans);
   });
 
+  it("un relief crédité reçoit son repère avec l'opération qui le pose, et à l'ouverture d'une session s'il n'en a pas", () => {
+    const { modele: g, occurrence: id } = boite(modeleVide(), 0, 2, "Relief"), o = g.racine.occurrences[id]!;
+    const relief: Modele = { ...g, racine: { ...g.racine, occurrences: { [id]: { ...o, donnees: { "origine-objets": { objet: [{ credits: ["© Source témoin"] }] } } } } } };
+    const repere = (h: Historique) => (h.present.modele.racine.occurrences[id]!.donnees!["origine-objets"] as { objet: { repereCredit?: string }[] }).objet[0]!.repereCredit;
+    const pose = pas(historiqueInitial(modeleVide()), relief, "Importer"), ouvert = repererHistorique(historiqueInitial(relief));
+    for (const h of [pose, ouvert]) expect(repere(h)).toMatch(/^[0-9a-f]{32}$/);
+    expect(repere(pose)).not.toBe(repere(ouvert));
+    expect(repererHistorique(ouvert)).toBe(ouvert);
+  });
+
   it("toutes les sorties qui enregistrent ou posent un dessin sont connues : une nouvelle se déclare ici, avec ce qui garde la mémoire", () => {
     const lire = (chemin: string) => readFileSync(new URL(`../../../../../../${chemin}`, import.meta.url), "utf8");
     const sources = (dossier: string): string[] => readdirSync(new URL(`../../../../../../${dossier}/`, import.meta.url), { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.|node_modules/.test(f)).map((f) => `${dossier}/${f}`);
     const compter = (dossier: string, motif: RegExp) => Object.fromEntries(sources(dossier).map((f) => [f, [...lire(f).matchAll(motif)].length] as const).filter(([, n]) => n));
     // Écran : un seul endroit pose l'historique, et il suit la mémoire. Ce qu'il reçoit `distant` la porte déjà :
-    // le dessin de session (chaque auteur la pose chez lui) et les deux propositions d'agent (`simulerPropositionAgent`).
+    // le dessin de session (chaque auteur la pose chez lui), les deux propositions d'agent (`simulerPropositionAgent`) et, à l'ouverture d'une
+    // session, le dessin affiché dont les reliefs reçoivent le repère de leurs crédits.
     const planche = lire("apps/web/src/modules/sandbox/planche/Planche.tsx");
     expect([...planche.matchAll(/histRef\.current\s*=[^=]/g)]).toHaveLength(1);
     expect(planche).toContain("if (!_options.distant) h = suivreSiteHistorique(avantHist, h);");
-    expect([...planche.matchAll(/distant:\s*true/g)]).toHaveLength(3);
+    expect([...planche.matchAll(/distant:\s*true/g)]).toHaveLength(4);
     // Serveur : l'écran enregistre son dessin (déjà suivi), l'agent enregistre le résultat de la simulation. Le témoin
     // DB-3 des scénarios de Studio 05 pose une Planche de départ en base jetable, sans site importé : rien à suivre.
     expect(compter("apps/api/src", /(INSERT INTO|UPDATE) sandbox_planches\b/g)).toEqual({
