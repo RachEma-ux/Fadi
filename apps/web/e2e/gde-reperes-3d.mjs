@@ -17,7 +17,7 @@ const zone = {
   geometrie: { type: "Polygon", coordinates: [anneau(0.01)] },
 };
 const titres = { "triangle-synthetique": "Calque du bas", "milieu-synthetique": "Calque du milieu", "haut-synthetique": "Calque du haut" };
-const teintes = { "triangle-synthetique": "#1a6b70", "milieu-synthetique": "#c8a45a", "haut-synthetique": "#8fb8a8" };
+const teintes = { "triangle-synthetique": "#1a6b70", "milieu-synthetique": "#c8a45a", "haut-synthetique": "#ffffff" };
 const couches = Object.keys(titres).map(id => ({
   id, titre: titres[id], description: "", typeGeometrie: "polygone", niveau: null,
   proprietesExposees: [], styleDefaut: { mode: "simple", couleur: teintes[id] },
@@ -168,14 +168,21 @@ try {
 
     // X-429 : l'image prend le fond de l'interface, jamais le noir par défaut de WebGL. Lu dans un coin, loin des calques.
     const toile = d.locator("canvas.gd-diagramme-canevas");
-    const png = (await toile.screenshot()).toString("base64");
-    const [peint, voulu] = await toile.evaluate(async (c, source) => {
+    const png = (await toile.screenshot({ style: ".gd-diagramme-canevas ~ * { visibility: hidden !important; }" })).toString("base64");
+    const [peint, voulu, traits] = await toile.evaluate(async (c, source) => {
       const image = await createImageBitmap(await (await fetch("data:image/png;base64," + source)).blob());
       const t = new OffscreenCanvas(image.width, image.height).getContext("2d");
       t.drawImage(image, 0, 0);
-      return [[...t.getImageData(24, 24, 1, 1).data.slice(0, 3)], getComputedStyle(c).backgroundColor.match(/\d+/g).slice(0, 3).map(Number)];
+      const lire = couleur => couleur.match(/\d+/g).slice(0, 3).map(Number);
+      const { backgroundColor, color } = getComputedStyle(c), encre = lire(color);
+      const tous = t.getImageData(0, 0, image.width, image.height).data;
+      let traits = 0;
+      for (let i = 0; i < tous.length; i += 4) if (encre.every((v, k) => Math.abs(v - tous[i + k]) <= 40)) traits++;
+      return [[...t.getImageData(24, 24, 1, 1).data.slice(0, 3)], lire(backgroundColor), traits];
     }, png);
     assert.ok(voulu.some(v => v > 0) && peint.every((v, i) => Math.abs(v - voulu[i]) <= 1), `fond peint ${peint}, attendu ${voulu}`);
+    // Le calque du haut est blanc : sans contour, il se confondrait avec le fond.
+    assert.ok(traits > 100, `contour du calque blanc : ${traits} pixels`);
 
     await btn("Rassembler", "Restack").click();
     await page.waitForTimeout(900);

@@ -21,7 +21,7 @@ const rel = (f: string) => relative(RACINE, f).split(sep).join("/");
 const sansCommentaires = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 const PROJET = /(?<![\wÀ-ÿ])(projets?|projects?|projectIds?|project_ids?|ProjectShell|useProject\w*)(?![\wÀ-ÿ])/i;
 const HOTE_AXONOMETRIE = "panneaux/DiagrammeAxonometrie.tsx";
-const NOYAU_AXONOMETRIE = new Set(["lecteur-scene", "lots", "picking", "ressources-gpu", "webgl2"]);
+const NOYAU_AXONOMETRIE = new Set(["contour-clair", "lecteur-scene", "lots", "picking", "ressources-gpu", "webgl2"]);
 
 describe("GeoData — module autonome (GEO 04)", () => {
   it("le module existe", () => expect(sources.length).toBeGreaterThanOrEqual(8));
