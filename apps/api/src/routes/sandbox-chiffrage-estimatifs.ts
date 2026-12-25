@@ -1,17 +1,16 @@
 /** F11.6b — aucun dessin privé n'est retourné aux lecteurs du projet. */
 import { createHash } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import { sql } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  affectationsMetreClasse, chiffrer, coutVarianteChiffrage, csvChiffragePublication, IDENTIFIANT_PLANCHE, lignesChiffrables, lireModelePlanche,
-  modeleDeVariante, PORTEES_CHIFFRAGE, REGLE_SURFACE, variantesDuModele,
+  affectationsMetreClasse, chiffrer, csvChiffragePublication, IDENTIFIANT_PLANCHE, lireModelePlanche, mesurerChiffrage, PORTEES_CHIFFRAGE, REGLE_SURFACE,
   type EstimationChiffrage, type PorteeChiffrage, type PrixChiffrage,
 } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
 import { loadProjectAccess, projectAccessRefusal, projectOr404 } from "../lib/owned-project.js";
-import { lignesMetreClasseHorsFil } from "../lib/metre-classe-calcul.js";
+import { partageClasseOuvert } from "../lib/partage-classe.js";
+import { comparerEstimatifAPart, lignesChiffrablesAPart, type RefusChiffrageAPart } from "../lib/quantites-a-part.js";
 import { lockProject } from "../lib/step-rows.js";
 
 const revision = z.string().refine(v => /^[1-9][0-9]{0,18}$/.test(v) && BigInt(v) <= 9223372036854775807n);
@@ -37,7 +36,7 @@ const brouillonClasse = contexte.extend({
   portee: z.literal("metre-classe"),
   bordereau: revision,
   coefficient: z.object({ valeur: z.string().max(25), motif: texte(240) }).strict().nullable(),
-  affectations: z.array(z.object({ id: z.string().regex(/^classe:[0-9]{1,3}$/) }).strict()).min(1).max(300),
+  affectations: z.array(z.object({ id: z.string().regex(/^classe:[0-9]{1,3}$/), libellePartage: texte(200).optional() }).strict()).min(1).max(300),
 }).strict();
 const brouillon = z.discriminatedUnion("portee", [brouillonHistorique, brouillonClasse]);
 const partage = z.object({ brouillon, confirmation: z.literal(true), empreinteApercu: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
@@ -50,33 +49,53 @@ const invalide = (res: Response, error = "invalid_input") => void res.status(422
 const manque = (res: Response) => void res.status(404).json({ error: "not_found" });
 const identifiantProjet = (req: Request) => String(req.params["projectId"] ?? "");
 
-async function plancheExacte(q: Execute, acteur: string, c: z.infer<typeof sourceExacte>, verrouiller: boolean) {
-  const r = await q.execute<{ version: number; incarnation: string; modele: unknown }>(sql`
-    SELECT version, incarnation, modele FROM sandbox_planches WHERE proprietaire_id = ${acteur} AND id = ${c.planche}
-    ${verrouiller ? sql`FOR SHARE` : sql``}`);
+const PLANCHE_CHANGEE = { status: 409, error: "planche_changee" } as const;
+
+/** Relit sous verrou que la Planche mesurée est toujours celle-ci, à la même version ; son dessin n'est pas relu. */
+async function refusPlancheChangee(tx: Execute, acteur: string, c: z.infer<typeof sourceExacte>) {
+  const r = await tx.execute<{ version: number; incarnation: string }>(sql`
+    SELECT version, incarnation FROM sandbox_planches WHERE proprietaire_id = ${acteur} AND id = ${c.planche} FOR SHARE`);
   const source = r.rows[0];
-  if (!source) return { erreur: { status: 404, error: "not_found" } } as const;
-  if (source.version !== c.version || source.incarnation !== c.incarnation) {
-    return { erreur: { status: 409, error: "planche_changee" } } as const;
-  }
-  const modele = lireModelePlanche(source.modele);
-  if (!modele) return { erreur: { status: 422, error: "portee_indisponible" } } as const;
-  return { modele } as const;
+  if (!source) return { status: 404, error: "not_found" } as const;
+  return source.version !== c.version || source.incarnation !== c.incarnation ? PLANCHE_CHANGEE : null;
 }
 
-/**
- * Métré classé : la Planche exacte est lue en texte, sans verrou ni transaction, puis mesurée dans un processus séparé
- * avec la garde de l'écran. Sa publication est fermée (`publication_classee_desactivee`) : rien d'autre ne le demande.
- */
-async function mesurerClasse(q: Execute, acteur: string, c: Contexte, signal: AbortSignal | undefined) {
-  const r = await q.execute<{ version: number; incarnation: string; modele: string }>(sql`
-    SELECT version, incarnation, modele::text AS modele FROM sandbox_planches WHERE proprietaire_id = ${acteur} AND id = ${c.planche}`);
+/** Texte de la Planche exacte, lu sans verrou ni transaction : il se mesure ensuite, parfois pendant plusieurs secondes. */
+async function lirePlanche(acteur: string, c: z.infer<typeof sourceExacte>) {
+  const r = await pool.query<{ version: number; incarnation: string; modele: string }>(
+    "SELECT version, incarnation, modele::text AS modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [acteur, c.planche]);
   const source = r.rows[0];
   if (!source) return { erreur: { status: 404, error: "not_found" } } as const;
-  if (source.version !== c.version || source.incarnation !== c.incarnation) return { erreur: { status: 409, error: "planche_changee" } } as const;
-  const mesure = await lignesMetreClasseHorsFil(acteur, source.modele, signal ? { signal } : {});
-  if (!mesure.ok) return { erreur: { status: mesure.motif === "portee_indisponible" ? 422 : 503, error: mesure.motif } } as const;
-  return { lignes: mesure.lignes } as const;
+  if (source.version !== c.version || source.incarnation !== c.incarnation) return { erreur: PLANCHE_CHANGEE } as const;
+  return { modele: source.modele } as const;
+}
+
+type Erreur = { readonly status: number; readonly error: string; readonly nombre?: number; readonly limite?: number };
+const refuser = (res: Response, { status, ...corps }: Erreur) => void res.status(status).json(corps);
+function refusAPart(r: RefusChiffrageAPart): Erreur {
+  if (r.motif === "trop_de_lignes") return { status: 422, error: r.motif, nombre: r.nombre, limite: r.limite };
+  return { status: r.motif === "portee_indisponible" ? 422 : 503, error: r.motif };
+}
+
+/** Au-delà, même la lecture du dessin quitte l'API. */
+const DESSIN_COURT = 1_000_000;
+
+/**
+ * Lignes de la Planche exacte. Un petit dessin des portées historiques se mesure ici, sous la garde des agents ; un
+ * grand, et tout métré classé, se mesurent dans un processus séparé avec la garde de l'écran.
+ */
+async function mesurer(acteur: string, c: Contexte, signal: AbortSignal) {
+  const source = await lirePlanche(acteur, c);
+  if (source.erreur) return { erreur: source.erreur } as const;
+  if (c.portee !== "metre-classe" && source.modele.length <= DESSIN_COURT) {
+    const modele = lireModelePlanche(JSON.parse(source.modele));
+    if (!modele) return { erreur: { status: 422, error: "portee_indisponible" } } as const;
+    const court = mesurerChiffrage(modele, c.portee);
+    if (court.ok) return { lignes: court.lignes } as const;
+    if (court.motif === "lignes") return { erreur: refusAPart({ ...court, motif: "trop_de_lignes" }) } as const;
+  }
+  const mesure = await lignesChiffrablesAPart(acteur, source.modele, c.portee, { signal });
+  return mesure.ok ? { lignes: mesure.lignes } as const : { erreur: refusAPart(mesure) } as const;
 }
 
 /** Annulé quand le client ferme sa demande avant la réponse : un calcul que personne n'attend rend sa place. */
@@ -84,15 +103,6 @@ function abandon(res: Response): AbortSignal {
   const c = new AbortController();
   res.once("close", () => { if (!res.writableFinished) c.abort(); });
   return c.signal;
-}
-
-async function mesurer(q: Execute, acteur: string, c: Contexte, verrouiller: boolean, signal?: AbortSignal) {
-  if (c.portee === "metre-classe" && !verrouiller) return mesurerClasse(q, acteur, c, signal);
-  const source = await plancheExacte(q, acteur, c, verrouiller);
-  if (source.erreur) return { erreur: source.erreur } as const;
-  const lignes = lignesChiffrables(source.modele, c.portee);
-  if (!lignes) return { erreur: { status: 422, error: "portee_indisponible" } } as const;
-  return { lignes } as const;
 }
 
 async function chargerPrix(q: Execute, projetId: string, bordereau: string) {
@@ -104,13 +114,13 @@ async function chargerPrix(q: Execute, projetId: string, bordereau: string) {
   return r.rows[0];
 }
 
-async function calculer(q: Execute, acteur: string, projetId: string, b: Brouillon, verrouiller: boolean, signal?: AbortSignal) {
-  const prix = await chargerPrix(q, projetId, b.bordereau);
+async function calculer(acteur: string, projetId: string, b: Brouillon, signal: AbortSignal) {
+  const prix = await chargerPrix(db, projetId, b.bordereau);
   if (!prix) return { erreur: { status: 404, error: "not_found" } } as const;
-  const mesure = await mesurer(q, acteur, b, verrouiller, signal);
+  const mesure = await mesurer(acteur, b, signal);
   if (mesure.erreur) return { erreur: mesure.erreur } as const;
   const choix = b.portee === "metre-classe"
-    ? affectationsMetreClasse(mesure.lignes, b.affectations.map(a => a.id))
+    ? affectationsMetreClasse(mesure.lignes, b.affectations.map(({ id, libellePartage }) => libellePartage === undefined ? { id } : { id, libellePartage }))
     : b.affectations.map(({ libellePartage, ...a }) => libellePartage === undefined ? a : { ...a, libellePartage });
   if (!choix) return { erreur: { status: 422, error: "affectations_invalides" } } as const;
   const calcul = chiffrer(mesure.lignes, prix.prix, choix, b.coefficient);
@@ -119,7 +129,20 @@ async function calculer(q: Execute, acteur: string, projetId: string, b: Brouill
     ...(b.portee === "metres" || b.portee === "metre-classe" ? { regleSurface: REGLE_SURFACE } : {}), calcul };
   // Lie l'autorisation explicite à ce résultat et à ce dessin/compte/projet exacts, pas à une propriété d'accès.
   const empreinteApercu = createHash("sha256").update(JSON.stringify([projetId, acteur, b.planche, b.incarnation, b.version, b.affectations, vue])).digest("hex");
-  return { vue, empreinteApercu } as const;
+  // Lot et code d'un métré classé sont ceux du classement de l'auteur ; seuls les codes du bordereau sont déjà connus des lecteurs.
+  const horsBordereau = b.portee === "metre-classe" ? [...new Set(choix.map(a => a.code).filter(c => c !== null && c !== "" && !prix.prix?.some(p => p.code === c)))] : [];
+  return { vue, empreinteApercu, horsBordereau } as const;
+}
+
+/** Qui peut lire ce projet aujourd'hui, hors l'auteur : nom et rôle, jamais une adresse ; `nom` nul quand la personne n'en a pas saisi. */
+async function lecteursDuProjet(projetId: string, auteur: string) {
+  const { rows } = await pool.query<{ nom: string | null; role: string }>(`
+    SELECT nullif(btrim(u.display_name), '') AS nom, a.role FROM project_effective_access a JOIN users u ON u.id = a.user_id
+     WHERE a.project_id = $1 AND a.user_id <> $2 AND a.role IS NOT NULL
+    UNION ALL
+    SELECT NULL, 'support' WHERE EXISTS (SELECT 1 FROM project_support_grants g WHERE g.project_id = $1 AND g.revoked_at IS NULL AND g.expires_at > now())`, [projetId, auteur]);
+  const rang = ["proprietaire", "editeur", "lecteur", "support"];
+  return rows.sort((x, y) => rang.indexOf(x.role) - rang.indexOf(y.role) || (x.nom ?? "\uffff").localeCompare(y.nom ?? "\uffff", "fr"));
 }
 
 export const sandboxChiffrageEstimatifsRouter = Router({ mergeParams: true });
@@ -129,8 +152,8 @@ sandboxChiffrageEstimatifsRouter.post("/lignes", async (req, res) => {
   if (!(await projectOr404(req, res, "read"))) return;
   const c = contexte.safeParse(req.body);
   if (!c.success) return invalide(res);
-  const r = await mesurer(db, req.user!.id, c.data, false, abandon(res));
-  if ("erreur" in r && r.erreur) return void res.status(r.erreur.status).json({ error: r.erreur.error });
+  const r = await mesurer(req.user!.id, c.data, abandon(res));
+  if ("erreur" in r && r.erreur) return refuser(res, r.erreur);
   return void res.json({ lignes: r.lignes.map(({ chemins: _chemins, ...l }) => l) });
 });
 
@@ -139,28 +162,33 @@ sandboxChiffrageEstimatifsRouter.post("/apercu", async (req, res) => {
   if (!access) return;
   const b = brouillon.safeParse(req.body);
   if (!b.success) return invalide(res);
-  const r = await calculer(db, req.user!.id, access.id, b.data, false, abandon(res));
-  if ("erreur" in r && r.erreur) return void res.status(r.erreur.status).json({ error: r.erreur.error });
-  return void res.json(r);
+  const r = await calculer(req.user!.id, access.id, b.data, abandon(res));
+  if (r.erreur) return refuser(res, r.erreur);
+  if (b.data.portee !== "metre-classe") return void res.json({ vue: r.vue, empreinteApercu: r.empreinteApercu });
+  // L'auteur voit avant de partager ce qui part, et qui pourra le lire.
+  return void res.json({ ...r, partageOuvert: partageClasseOuvert(), lecteurs: await lecteursDuProjet(access.id, req.user!.id) });
 });
 
 sandboxChiffrageEstimatifsRouter.post("/", async (req, res) => {
   if (!(await projectOr404(req, res, "modify"))) return;
   const form = partage.safeParse(req.body);
   if (!form.success) return invalide(res);
-  // F11.4 : le chiffrage classé se calcule et s'aperçoit, mais sa publication reste fermée jusqu'à la décision
-  // d'activation (revue Codex C #835) ; refus avec motif, rien n'est écrit.
-  if (form.data.brouillon.portee === "metre-classe") return void res.status(409).json({ error: "publication_classee_desactivee" });
+  if (form.data.brouillon.portee === "metre-classe" && !partageClasseOuvert()) return void res.status(409).json({ error: "publication_classee_desactivee" });
   const auteur = req.user!.id;
   const p = identifiantProjet(req);
   const b = form.data.brouillon;
+  // La mesure se fait sans verrou ; droits, Planche et bordereau sont relus sous verrou avant d'écrire.
+  const f = await calculer(auteur, p, b, abandon(res));
+  if (f.erreur) return refuser(res, f.erreur);
+  if (f.empreinteApercu !== form.data.empreinteApercu) return refuser(res, { status: 409, error: "apercu_change" });
   const r = await db.transaction(async tx => {
     await lockProject(tx, p);
     const refus = projectAccessRefusal(await loadProjectAccess(p, auteur, tx), auteur, "modify");
     if (refus) return { refus } as const;
-    const f = await calculer(tx, auteur, p, b, true);
-    if (f.erreur) return f;
-    if (f.empreinteApercu !== form.data.empreinteApercu) return { erreur: { status: 409, error: "apercu_change" } } as const;
+    const erreur = await refusPlancheChangee(tx, auteur, b);
+    if (erreur) return { erreur } as const;
+    const prix = await chargerPrix(tx, p, b.bordereau);
+    if (prix?.sha256 !== f.vue.empreinteBordereau) return { erreur: { status: 409, error: "apercu_change" } } as const;
     const { postes, ...calcul } = f.vue.calcul;
     const meta = { ...f.vue, calcul };
     const i = await tx.execute<{ id: string; partageLe: Date }>(sql`
@@ -176,7 +204,7 @@ sandboxChiffrageEstimatifsRouter.post("/", async (req, res) => {
     return { estimation: { ...e, ...f.vue, peutRetirer: true } } as const;
   });
   if ("refus" in r && r.refus) return void res.status(r.refus.status).json(r.refus.body);
-  if ("erreur" in r && r.erreur) return void res.status(r.erreur.status).json({ error: r.erreur.error });
+  if ("erreur" in r && r.erreur) return refuser(res, r.erreur);
   res.status(201).json(r);
 });
 
@@ -246,8 +274,8 @@ sandboxChiffrageEstimatifsRouter.post("/comparaison-sources", async (req, res) =
     await lockProject(tx, access.id);
     const refus = projectAccessRefusal(await loadProjectAccess(access.id, acteur, tx), acteur, "read");
     if (refus) return { refus } as const;
-    const p = await plancheExacte(tx, acteur, c.data, true);
-    if (p.erreur) return { erreur: p.erreur } as const;
+    const erreur = await refusPlancheChangee(tx, acteur, c.data);
+    if (erreur) return { erreur } as const;
     const { rows } = await tx.execute<{ id: string; portee: PorteeChiffrage; bordereau: string }>(sql`
       SELECT id::text, portee, bordereau_revision::text AS bordereau
       FROM sandbox_chiffrage_estimatifs WHERE projet_id = ${access.id} AND auteur_id = ${acteur} AND planche_id = ${planche}
@@ -255,7 +283,7 @@ sandboxChiffrageEstimatifsRouter.post("/comparaison-sources", async (req, res) =
     return { sources: rows } as const;
   });
   if (r.refus) return void res.status(r.refus.status).json(r.refus.body);
-  if (r.erreur) return void res.status(r.erreur.status).json({ error: r.erreur.error });
+  if (r.erreur) return refuser(res, r.erreur);
   return void res.json({ sources: r.sources });
 });
 
@@ -264,39 +292,29 @@ sandboxChiffrageEstimatifsRouter.post("/comparer", async (req, res) => {
   const c = demandeComparaison.safeParse(req.body);
   if (!c.success) return invalide(res);
   const projet = identifiantProjet(req), auteur = req.user!.id;
+  // Ne divulgue que les résultats d'une Planche privée effectivement possédée par l'appelant.
+  const source = await lirePlanche(auteur, c.data);
+  if (source.erreur) return refuser(res, source.erreur);
+  const p = await db.transaction(tx => publication(tx, projet, c.data.estimatif, { ...c.data, auteur }));
+  if (!p?.postes?.length) return manque(res);
+  const m = p.calcule;
+  const prix = await chargerPrix(db, projet, m.bordereau);
+  // Un bordereau qui n'est plus celui de l'estimatif : aucun coût calculé.
+  const calcul = !prix || prix.sha256 !== m.empreinteBordereau || prix.devise !== m.devise || prix.date !== m.date ? { ok: true, colonnes: [] } as const
+    : await comparerEstimatifAPart(auteur, source.modele, { portee: m.portee, calcul: m.calcul, postes: p.postes, prix: prix.prix }, { signal: abandon(res) });
+  if (!calcul.ok) return refuser(res, refusAPart(calcul));
+  // Pendant la mesure, le droit, la version ou l'estimatif ont pu changer : la réponse n'est rendue que s'ils tiennent encore.
   const r = await db.transaction(async tx => {
     await lockProject(tx, projet);
     const refus = projectAccessRefusal(await loadProjectAccess(projet, auteur, tx), auteur, "read");
     if (refus) return { refus } as const;
-    const source = await plancheExacte(tx, auteur, c.data, true);
-    if (source.erreur) return { erreur: source.erreur } as const;
-    const p = await publication(tx, projet, c.data.estimatif, { ...c.data, auteur });
-    if (!p?.postes?.length) return { erreur: { status: 404, error: "not_found" } } as const;
-    const m = p.calcule;
-    const prix = await chargerPrix(tx, projet, m.bordereau);
-    const variantes = [null, ...variantesDuModele(source.modele).map(v => v.id)];
-    // Ne divulgue que les résultats d'une Planche privée effectivement possédée par l'appelant.
-    // Au-delà du budget, pas de coût calculé ni de colonne tronquée.
-    if (variantes.length > 24 || !prix || prix.sha256 !== m.empreinteBordereau || prix.devise !== m.devise || prix.date !== m.date) {
-      return { comparaison: { devise: m.devise, colonnes: [] } } as const;
-    }
-    const reference = lignesChiffrables(source.modele, m.portee);
-    const affectations = p.postes.map(({ ligne, poste }) => ({
-      id: ligne, unite: poste.unite, code: poste.code, lot: poste.lot, libellePartage: poste.libelle,
-    }));
-    const facteur = m.calcul.coefficient;
-    const recalcule = reference && chiffrer(reference, prix.prix, affectations, facteur);
-    const valide = recalcule && recalcule.total !== null && recalcule.nombre === recalcule.evalues &&
-      recalcule.nombre === reference!.length &&
-      isDeepStrictEqual(recalcule, { ...m.calcul, postes: p.postes.map(l => l.poste) });
-    const colonnes = variantes.map(variante => ({
-      variante, ...(valide ? coutVarianteChiffrage(reference!, lignesChiffrables(modeleDeVariante(source.modele, variante), m.portee), prix.prix, affectations, facteur)
-        : { montant: null, motif: "couverture" }),
-    }));
-    return { comparaison: { devise: m.devise, colonnes } } as const;
+    const erreur = await refusPlancheChangee(tx, auteur, c.data);
+    if (erreur) return { erreur } as const;
+    if (!(await publication(tx, projet, c.data.estimatif, { ...c.data, auteur }))) return { erreur: { status: 404, error: "not_found" } } as const;
+    return { comparaison: { devise: m.devise, colonnes: calcul.colonnes } } as const;
   });
   if (r.refus) return void res.status(r.refus.status).json(r.refus.body);
-  if (r.erreur) return void res.status(r.erreur.status).json({ error: r.erreur.error });
+  if (r.erreur) return refuser(res, r.erreur);
   return void res.json(r.comparaison);
 });
 

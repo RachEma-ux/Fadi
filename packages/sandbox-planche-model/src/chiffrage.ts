@@ -44,7 +44,8 @@ export interface EstimationChiffrage {
   readonly coefficient: CoefficientChiffrage | null;
   readonly sousTotal: string | null; readonly total: string | null; readonly evalues: number; readonly nombre: number;
 }
-const LIMITE_CANDIDATS = 300;
+/** Lignes d'un chiffrage, au plus : au-delà il est refusé avec leur nombre, jamais raccourci. */
+export const LIMITE_LIGNES_CHIFFRAGE = 300;
 const LIMITE_LOCAUX = 100;
 
 /** Encode sans calcul additionnel le nombre exact représenté par Number#toString, sans notation exponentielle. */
@@ -63,14 +64,27 @@ const g = (unite: string, quantite: number | null): GrandeurChiffrage => ({ unit
 /** Une publication enregistrée garde ses chiffres ; elle le signale quand sa surface suivait une autre règle. */
 export const surfaceAncienneRegle = (portee: PorteeChiffrage, regleSurface: number | undefined, postes: readonly Pick<PosteChiffre, "unite" | "quantite">[]): boolean =>
   (portee === "metres" || portee === "metre-classe") && regleSurface !== REGLE_SURFACE && postes.some(p => p.unite === "m²" && p.quantite !== null);
+export type MesureChiffrage =
+  | { readonly ok: true; readonly lignes: readonly LigneChiffrable[] }
+  | { readonly ok: false; readonly motif: "mesure" }
+  | { readonly ok: false; readonly motif: "lignes"; readonly nombre: number; readonly limite: number };
+const MESURE_REFUSEE: MesureChiffrage = { ok: false, motif: "mesure" };
+const bornees = (lignes: readonly LigneChiffrable[]): MesureChiffrage => lignes.length <= LIMITE_LIGNES_CHIFFRAGE
+  ? { ok: true, lignes } : { ok: false, motif: "lignes", nombre: lignes.length, limite: LIMITE_LIGNES_CHIFFRAGE };
+/** `null` : mesure refusée, pour l'une ou l'autre raison de `mesurerChiffrage`. */
+export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage, limite?: number): readonly LigneChiffrable[] | null {
+  const r = mesurerChiffrage(modele, portee, limite);
+  return r.ok ? r.lignes : null;
+}
 /**
- * null = budget dépassé (jamais de liste tronquée pouvant passer pour un total complet).
- * `limiteClasse` : garde du seul métré classé ; l'API ne l'élargit que dans un processus séparé.
+ * Lignes d'une portée, ou la raison du refus : la garde de mesure est dépassée, ou les lignes sont trop nombreuses.
+ * Jamais de liste tronquée pouvant passer pour un total complet. `limite` : garde de la mesure, pour les quatre
+ * portées ; l'API ne l'élargit que dans un processus séparé.
  */
-export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage, limiteClasse: number = BUDGET_METRE_AGENT): readonly LigneChiffrable[] | null {
+export function mesurerChiffrage(modele: Modele, portee: PorteeChiffrage, limite: number = BUDGET_METRE_AGENT): MesureChiffrage {
   if (portee === "metre-classe") {
-    const resultat = calculerMetreClasse(modele, { portee: "tout" }, limiteClasse);
-    if (!resultat.ok) return null;
+    const resultat = calculerMetreClasse(modele, { portee: "tout" }, limite);
+    if (!resultat.ok) return MESURE_REFUSEE;
     const lignes: LigneChiffrable[] = [];
     for (const lot of resultat.lots) for (const l of lot.lignes) {
       const c = l.categorie;
@@ -87,12 +101,13 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage, limit
         });
       }
     }
-    return lignes.length <= LIMITE_CANDIDATS ? lignes : null;
+    return bornees(lignes);
   }
-  if (portee === "locaux" && Object.keys(modele.annotations?.locaux ?? {}).length > LIMITE_LOCAUX) return null;
+  const locaux = portee === "locaux" ? Object.keys(modele.annotations?.locaux ?? {}).length : 0;
+  if (locaux > LIMITE_LOCAUX) return { ok: false, motif: "lignes", nombre: locaux, limite: LIMITE_LOCAUX };
   // La garde native borne notamment l'expansion des définitions imbriquées.
-  const metrage = metrePourAgent(modele);
-  if (!metrage.ok) return null;
+  const metrage = metrePourAgent(modele, limite);
+  if (!metrage.ok) return MESURE_REFUSEE;
   let lignes: LigneChiffrable[];
   if (portee === "debit") {
     lignes = [
@@ -111,10 +126,12 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage, limit
       grandeurs: [g("m²", l.surface), g("m", l.perimetre), g("m³", l.volume)],
     }));
   } else {
+    const lues = metrage.mesures.lignes.filter(l => l.genre !== "geometrie");
+    if (lues.length > LIMITE_LIGNES_CHIFFRAGE) return { ok: false, motif: "lignes", nombre: lues.length, limite: LIMITE_LIGNES_CHIFFRAGE };
     // Le prix d'une surface porte sur la surface définie de chaque objet, jamais sur la somme de ses faces.
-    const inventaire = inventorierOccurrencesMetrees(modele, { portee: "tout" }, BUDGET_METRE_AGENT);
+    const inventaire = inventorierOccurrencesMetrees(modele, { portee: "tout" }, limite);
     const surfaces = new Map(inventaire.ok ? inventaire.objets.filter(o => o.chemin.length === 1).map(o => [o.chemin[0]!, surfaceClassee(o)]) : []);
-    lignes = metrage.mesures.lignes.filter(l => l.genre !== "geometrie").map((l, i) => {
+    lignes = lues.map((l, i) => {
       const s = l.occurrences.map(x => surfaces.get(x));
       const surface = s.reduce((t: number | null, x) => t === null || !x || x.quantite === null ? null : t + x.quantite, 0);
       const motifsQuantite = surface === null ? motifsContractuels(s.map(x => x?.motif)) : [];
@@ -125,18 +142,20 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage, limit
       };
     });
   }
-  return lignes.length <= LIMITE_CANDIDATS ? lignes : null;
+  return bornees(lignes);
 }
 
-export function affectationsMetreClasse(lignes: readonly LigneChiffrable[], ids: readonly string[]): readonly AffectationChiffrage[] | null {
+/** Le libellé d'une catégorie est un texte privé : seul celui que l'auteur a saisi pour le partage est repris. */
+export function affectationsMetreClasse(lignes: readonly LigneChiffrable[], choix: readonly Pick<AffectationChiffrage, "id" | "libellePartage">[]): readonly AffectationChiffrage[] | null {
+  const ids = choix.map(c => c.id);
   const index = new Map(lignes.map(l => [l.id, l]));
   const demandes = new Set(ids);
-  if (demandes.size !== ids.length || ids.length > LIMITE_CANDIDATS) return null;
+  if (demandes.size !== ids.length || ids.length > LIMITE_LIGNES_CHIFFRAGE) return null;
   const ret: AffectationChiffrage[] = [];
-  for (const id of ids) {
+  for (const { id, libellePartage } of choix) {
     const l = index.get(id);
     if (!l || l.origine !== "metre-classe" || !l.classement || l.grandeurs.length !== 1) return null;
-    ret.push({ id, unite: l.grandeurs[0]!.unite, lot: l.classement.lot, code: l.classement.code, libellePartage: l.libelle });
+    ret.push({ id, unite: l.grandeurs[0]!.unite, lot: l.classement.lot, code: l.classement.code, ...(libellePartage ? { libellePartage } : {}) });
   }
   // Une sélection inclut tout le poste : impossible de ne soumettre que la partie évaluée d'une catégorie.
   const choisies = new Set(ids.map(id => index.get(id)?.classement?.categorie));
@@ -211,7 +230,7 @@ export function chiffrer(
   lignes: readonly LigneChiffrable[], prixImportes: readonly PrixChiffrage[], affectations: readonly AffectationChiffrage[],
   facteur: CoefficientChiffrage | null,
 ): EstimationChiffrage | null {
-  if (facteur !== null && !coefficientChiffrageValide(facteur) || affectations.length > LIMITE_CANDIDATS) return null;
+  if (facteur !== null && !coefficientChiffrageValide(facteur) || affectations.length > LIMITE_LIGNES_CHIFFRAGE) return null;
   const index = new Map(lignes.map(x => [x.id, x]));
   const prix = new Map(prixImportes.map(x => [x.code, x]));
   const choix = new Set<string>();

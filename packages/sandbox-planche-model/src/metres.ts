@@ -344,8 +344,8 @@ export type ResultatMetreAgent =
   | { readonly ok: false; readonly motif: MotifMetreBorne; readonly unites: number };
 
 /** Même métré que l'interface, sans résultat partiel quand la garde s'arrête. */
-export function metrePourAgent(m: Modele): ResultatMetreAgent {
-  const budget: BudgetMetre = { unites: 0 };
+export function metrePourAgent(m: Modele, limite: number = BUDGET_METRE_AGENT): ResultatMetreAgent {
+  const budget: BudgetMetre = { unites: 0, limite };
   try {
     return { ok: true, mesures: metreInterne(m, { portee: "tout" }, budget), unites: budget.unites };
   } catch (e) {

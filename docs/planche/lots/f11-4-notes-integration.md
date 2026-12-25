@@ -8,9 +8,19 @@
 
 ## Modèle complet : calcul par paquets et processus séparé
 
-- **Gardes.** `BUDGET_METRE_CLASSE` (1 000 000 unités) vaut pour l'écran et pour le chiffrage ; les agents gardent `BUDGET_METRE_AGENT` (100 000). Au-delà, le métré reste refusé, jamais tronqué.
+- **Gardes.** `BUDGET_METRE_CLASSE` (1 000 000 unités) vaut pour l'écran et pour tout calcul du processus séparé ; dans l'API elle-même, la garde reste `BUDGET_METRE_AGENT` (100 000). Au-delà, le métré reste refusé, jamais tronqué.
 - **Écran.** `preparerMesuresClassees` mesure la géométrie par paquets d'environ 8 ms (`metre-classe-paquets.ts`). Tant que le calcul dure, le panneau affiche « Calcul du métré… » : aucun total, CSV et classement inactifs. La mesure gardée est liée au contenu immuable du composant et à sa pose cumulée (position, échelle, groupes parents) ; classement, matière et balise sont relus à chaque calcul. Elle est libérée avec le contenu.
 - **Surface définie.** Elle n'est jamais gardée : elle se relit à chaque calcul (`surface-definition.ts`). Seule l'empreinte de forme d'une définition sans imbrication est gardée, liée à son contenu, et calculée d'avance dans les paquets.
-- **Serveur.** Pour la seule portée `metre-classe`, `/lignes` et `/apercu` mesurent dans un processus neuf (`metre-classe-calcul.ts`, `metre-classe.worker.ts`), sous la file, le délai et la mémoire de `lecture-a-part.ts`. Refus : `portee_indisponible` (422), `chiffrage_occupe`, `chiffrage_delai` et `chiffrage_indisponible` (503) ; le panneau écrit la cause, puis « Quantités non évaluées. », et propose « Réessayer ». Une demande fermée par le navigateur arrête son calcul.
+- **Serveur.** `quantites-a-part.ts` et `quantites-a-part.worker.ts` mesurent dans un processus neuf, sous la file, le délai et la mémoire de `lecture-a-part.ts` : tout métré classé, les grands dessins des portées « débit », « locaux » et « métrés », la comparaison des variantes, et les outils d'agents `planche_quantites` et `planche_emprises` au-delà de la garde de l'API. Un agent a sa propre place : il ne bloque pas le chiffrage de la personne. Refus : `portee_indisponible` et `trop_de_lignes` (422, avec le nombre et la limite de 300 lignes), `chiffrage_deja_en_cours`, `chiffrage_occupe`, `chiffrage_delai` et `chiffrage_indisponible` (503).
+- **Mesures** (P.118 entier, 190 000 unités, processus à 512 Mo) : quantités 0,6 s, emprises 0,7 s, débit 0,5 s, locaux 0,8 s, métrés 1,8 s, plus environ 1 s de lecture ; 236 Mo au plus. Modèle cinq fois plus grand (946 000 unités) : 3,6 s et 248 Mo au plus, pour 15 s et 1 536 Mo permis. « Métrés » y donne 1 421 lignes : le refus le dit et mène au métré classé.
 - **Preuve.** `metre-classe-p118.test.ts` (modèle P.118 déjà au dépôt) : refusé par la garde des agents, évalué par celle de l'écran, égal objet par objet au métré historique.
 - **Limite connue.** Une Planche de plus de 8 Mo n'est pas enregistrée sur le serveur : son métré se lit à l'écran, son chiffrage n'est pas possible.
+
+## Partage d'un estimatif classé
+
+- **Interrupteur.** `partageClasseOuvert()` (`partage-classe.ts`) est fermé. Il s'ouvre dans un commit à part, après la relecture de sécurité ; l'écran suit la réponse de `/apercu` (`partageOuvert`).
+- **Ce qui part.** Le lot, le code, la quantité, le prix, sa source et le montant, plus le « Libellé à partager » que l'auteur saisit. Le libellé de la catégorie est privé : il ne part jamais de lui-même, et un libellé vide s'affiche « Libellé non partagé ». Un code absent du bordereau est nommé à l'auteur avant le partage. Le CSV ne contient que ce que le lecteur voit à l'écran : la colonne de l'empreinte du bordereau y est vide.
+- **Qui lira.** L'aperçu nomme les personnes qui ont accès au projet (nom et rôle, jamais une adresse) et dit que les futurs membres liront aussi.
+- **Verrou.** Publier et comparer mesurent sans verrou ni transaction, puis relisent sous verrou les droits, la version et l'incarnation de la Planche, le bordereau ou l'estimatif. L'empreinte lie la publication à l'aperçu confirmé, libellés compris.
+- **Retrait.** Par l'auteur ou le propriétaire, à tout moment ; il vaut dès la lecture suivante. Aucune migration.
+- **Preuve.** `sandbox-chiffrage-partage.test.ts` (DB-3) et `planche-chiffrage-classe.mjs`.

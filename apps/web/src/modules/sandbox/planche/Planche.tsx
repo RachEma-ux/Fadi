@@ -21551,7 +21551,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               </>
             )}
             {panneau === "chiffrage" && (
-              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} lecture={readOnly || sessionUi !== null}
+              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} classe={(hist.present.modele.annotations?.classementMetre?.categories.length ?? 0) > 0} lecture={readOnly || sessionUi !== null}
                 source={!readOnly && sessionUi === null ? sourceChiffrageRef.current : null} />
             )}
             {panneau === "metre-classe" && (

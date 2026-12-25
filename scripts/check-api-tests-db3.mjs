@@ -88,6 +88,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/portfolio.test.ts',
   'src/routes/sandbox-agents.test.ts',
   'src/routes/sandbox-chiffrage-estimatifs.test.ts',
+  'src/routes/sandbox-chiffrage-partage.test.ts',
   'src/routes/sandbox-chiffrage.test.ts',
   'src/routes/sandbox-editions-feuilles.test.ts',
   'src/routes/sandbox-fonds.test.ts',

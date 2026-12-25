@@ -529,8 +529,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       bordereau calcul classement coefficient devise empreinteApercu empreinteBordereau estimatifs estimation evalues
-      genre grandeurs horsQuantite lot lots montant motifsQuantite partageLe peutRetirer postes prixUnitaire quantite
-      refus sourcePrix sousTotal
+      genre grandeurs horsBordereau horsQuantite lecteurs limite lot lots montant motifsQuantite partageLe partageOuvert peutRetirer postes prixUnitaire quantite
+      refus regleSurface sourcePrix sousTotal
     `),
   },
   "temps-reel.ts": {
