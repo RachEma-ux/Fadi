@@ -10,6 +10,7 @@ import { allerEnPlan, ouvrirExports } from "./lib-barre.mjs";
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -144,12 +145,12 @@ check("inspecteur : renommer → commande appliquée", (await page.locator(".ins
 await page.locator(".plan2d").click({ position: { x: 5, y: 5 } }).catch(() => {});
 await page.keyboard.press("Escape");
 const navTexte = () => page.evaluate(() => document.querySelector(".nav-objets").textContent);
-await page.waitForFunction(() => document.querySelector(".barre-sync")?.textContent?.startsWith("Enregistré"), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector(".barre-sync")?.textContent?.startsWith("Enregistré"), null, { timeout: 15000 }), "avant « Ctrl Z annule le renommage »");
 await page.keyboard.press("Control+z");
-await page.waitForFunction(() => !document.querySelector(".nav-objets").textContent.includes("Bureau"), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => !document.querySelector(".nav-objets").textContent.includes("Bureau"), null, { timeout: 10000 }), "avant « Ctrl Z annule le renommage »");
 check("Ctrl Z annule le renommage", !(await navTexte()).includes("Bureau"));
 await page.keyboard.press("Control+Shift+z");
-await page.waitForFunction(() => document.querySelector(".nav-objets").textContent.includes("Bureau"), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector(".nav-objets").textContent.includes("Bureau"), null, { timeout: 10000 }), "avant « Ctrl Maj Z le rétablit »");
 check("Ctrl Maj Z le rétablit", (await navTexte()).includes("Bureau"));
 
 // Palette.
@@ -190,7 +191,7 @@ check("cadre : le mur du bas sélectionné", (await page.locator(".etat-selectio
 await page.keyboard.press("Delete");
 await page.waitForTimeout(400);
 check("Suppr : mur et porte hébergée supprimés ensemble", (await page.locator(".plan2d [data-objet^='porte-']").count()) === 0 && (await page.locator(".plan2d [data-objet^='mur-']").count()) === 3);
-await page.waitForFunction(() => document.querySelector(".barre-sync")?.textContent?.startsWith("Enregistré"), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector(".barre-sync")?.textContent?.startsWith("Enregistré"), null, { timeout: 15000 }), "avant « file synchronisée avec le serveur »");
 check("file synchronisée avec le serveur", (await page.locator(".barre-sync").textContent()).startsWith("Enregistré"), `${await page.locator(".barre-sync").textContent()} ${await page.locator(".mod-lots").textContent().catch(() => "")}`);
 await page.screenshot({ path: `${OUT}/3a-trace-desktop.png` });
 
@@ -315,7 +316,7 @@ await mesurer("glisser un mur d'un mètre → déplacement enregistré", async (
   await page.waitForFunction(() => document.querySelector(".barre-sync")?.textContent?.startsWith("Enregistré"), null, { timeout: 10000 });
 });
 const apresDeplacement = await page.locator(".inspecteur .champ-lecture").first().textContent();
-await page.waitForFunction(() => document.querySelector(".mod-journal")?.textContent?.includes("Déplacer"), null, { timeout: 5000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector(".mod-journal")?.textContent?.includes("Déplacer"), null, { timeout: 5000 }), "avant « manipulation directe : le mur glissé a bougé et c'est enregistré »");
 check("manipulation directe : le mur glissé a bougé et c'est enregistré", avantDeplacement !== apresDeplacement && (await page.locator(".mod-journal").textContent()).includes("Déplacer"), `${avantDeplacement} → ${apresDeplacement}`);
 // Annulation du déplacement : attendre qu'elle soit enregistrée (révision suivante) avant les exports, sinon un
 // export peut être produit à la révision d'avant l'annulation.
@@ -328,14 +329,14 @@ const exportsFaits = [];
 for (const kind of ["dxf", "svg", "csv"]) {
   await ouvrirExports(page);
   const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.locator(`[data-export="${kind}"]`).click()]);
-  const enregistre = await page.waitForFunction((k) => window.__fadiExports?.some((e) => e.kind === k), kind, { timeout: 15000 }).then(() => true).catch(() => false);
+  const enregistre = await attendu(page.waitForFunction((k) => window.__fadiExports?.some((e) => e.kind === k), kind, { timeout: 15000 }).then(() => true), "avant « exports DXF, SVG, CSV et PNG : téléchargés et enregistrés au catalogue, « à jour » à la … »");
   exportsFaits.push(`${kind}:${dl.suggestedFilename()}:${enregistre ? "catalogue" : "non"}`);
 }
 await page.locator('.barre-mode button:has-text("3D")').click();
 await page.waitForFunction(() => (window.fadiMesures3D?.triangles ?? 0) > 0, null, { timeout: 30000 });
 await ouvrirExports(page);
 const [dlPng] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.locator('[data-export="png"]').click()]);
-const pngOk = await page.waitForFunction(() => window.__fadiExports?.some((e) => e.kind === "png"), null, { timeout: 15000 }).then(() => true).catch(() => false);
+const pngOk = await attendu(page.waitForFunction(() => window.__fadiExports?.some((e) => e.kind === "png"), null, { timeout: 15000 }).then(() => true), "avant « exports DXF, SVG, CSV et PNG : téléchargés et enregistrés au catalogue, « à jour » à la … »");
 exportsFaits.push(`png:${dlPng.suggestedFilename()}:${pngOk ? "catalogue" : "non"}`);
 await allerEnPlan(page);
 const docsCatalogue = (await (await page.request.get(`${BASE}/projects/${url.split("/").pop()}/documents`)).json()).documents.filter((d) => d.group === "dessins");
