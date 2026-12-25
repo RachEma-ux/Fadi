@@ -1277,7 +1277,7 @@ jobs:
           OUT=atelier-captures/recette-su7 node apps/web/e2e/recette-p118.mjs 2>&1 | tee -a e2e.log
       # GDE-L13a et L13b (jalon J6) : recette transversale du diagramme sur P.118, lots L01 à L11 ; ce qui ne peut être
       # prouvé sur ce jeu est nommé « non évalué » (lot partiel). Fiches qualifiées importées en base jetable : hors
-      # préproduction (E2E_HORS). L09 archive la référence du catalogue (geodata-gde-catalogue.ts, sans effet si présente).
+      # préproduction (E2E_HORS). L09 lit la référence du catalogue chargée par la migration.
       # E66 : la même recette porte la chaîne GeoData, Studio 05, Portfolio (T11) et la visite de P.118 dans la Planche (J5).
       # Le rôle des migrations sert au seul refus d'un GLB sans droit d'export (droit retiré puis rendu).
       - name: Recette GDE-L13 — démonstrateur P.118 du diagramme géospatial (apps/web/e2e/gde-p118.mjs)

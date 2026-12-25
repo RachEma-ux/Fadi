@@ -635,10 +635,9 @@ try {
         "refus de la valeur inventée : 404 sans motif distingué (aucun repère mesuré accepté pour comparer)"] };
   });
 
-  // L09 : catalogue thématique sur la sélection P.118 (archive L09.0 de référence, empreinte contrôlée par la chaîne).
+  // L09 : catalogue thématique sur la sélection P.118 (référence L09.0 chargée par la migration, comme sur toute installation).
   await lot("L09 catalogue", async () => {
     assert.ok(compoL02, "composition du découpage L02 requise");
-    execFileSync("node", ["--import", "tsx", "apps/api/src/db/geodata-gde-catalogue.ts"], { cwd: RACINE, env: process.env, encoding: "utf8" });
     // Une couche seule ne se superpose à rien : aucune famille. Les deux calques découpés ensemble en ouvrent.
     const seule = await ok("POST", "catalogue-thematique", { definition: null, selection: { zoneId: zone.id, revision: zone.revision, carte: compoL02 } });
     assert.equal(seule.familles.filter((f) => f.disponible).length, 0, "une seule couche : aucune famille disponible");

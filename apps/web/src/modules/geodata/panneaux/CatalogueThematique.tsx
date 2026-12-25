@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { canonique, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue } from "@parcours/geodata-model";
-import { lireCatalogueThematique } from "../client";
+import { ErreurGeoData, lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
 import "./catalogue-thematique.css";
 
@@ -41,6 +41,7 @@ function Fiche({ ligne, choisir, occupe }: { ligne: EntreeCatalogue; choisir: ()
 export function CatalogueThematique({ definition, selection, lectureSeule, reserver, utiliser }: OptionsCatalogue) {
   const [lecture, recevoir] = useState<CatalogueThematiqueLu>();
   const [erreur, signaler] = useState(false);
+  const [absent, constaterAbsent] = useState(false);
   const [occupe, attendre] = useState(false);
   const [recherche, chercher] = useState("");
   const [domaine, filtrer] = useState("");
@@ -54,10 +55,14 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
     attendre(false);
     void lireCatalogueThematique(definition, selection).then(c => {
       if (generation.current === courant) recevoir(c);
-    }).catch(() => { if (generation.current === courant) signaler(true); });
+    }).catch(e => {
+      if (generation.current !== courant) return;
+      constaterAbsent(e instanceof ErreurGeoData && e.code === "archive");
+      signaler(true);
+    });
     return () => { generation.current++; };
   }, [definition, selection]);
-  if (!lecture) return erreur ? <p role="alert">Référence du catalogue indisponible.</p> : <p role="status">Chargement du catalogue…</p>;
+  if (!lecture) return erreur ? <p role="alert">{absent ? "Le catalogue thématique n’est pas installé sur ce serveur. Demandez à l’administration de Fadi de le charger." : "Référence du catalogue indisponible."}</p> : <p role="status">Chargement du catalogue…</p>;
 
   const domaines = [...new Set(lecture.familles.map(f => f.domaine))];
   const lignes = lecture.familles.filter(f => (!domaine || f.domaine === domaine) &&

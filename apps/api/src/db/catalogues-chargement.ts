@@ -17,10 +17,11 @@
  * migration (propriétaire ; `fadi_app` n'a que SELECT sur ces tables).
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Pool } from "pg";
-import { dataFileUrl } from "../runtime-paths.js";
+import { archiverCatalogue } from "../lib/geodata/catalogue-reference.js";
+import { catalogueThematiqueUrls, dataFileUrl } from "../runtime-paths.js";
 import { CLES_CATALOGUES, TITRES_CATALOGUES, type CleCatalogue } from "../lib/catalogues.js";
 
 /** Fichier source de chaque catalogue, et clés de premier niveau qu'il doit porter (contrôle de forme, sans réécriture). */
@@ -132,4 +133,15 @@ export async function chargerCatalogues(pool: Pool, o: { dossier?: URL } = {}): 
 
 export function ligneBilanCatalogues(bilans: BilanCatalogue[]): string {
   return `Catalogues : ${bilans.map((b) => `${b.cle} v${b.version} ${b.resultat === "chargee" ? "chargée" : b.resultat === "republiee" ? "republiée" : "inchangée"}`).join(", ")}.`;
+}
+
+/**
+ * Référence du catalogue thématique des diagrammes (GDE-L09), rangée dans `geodata_fichiers`. Sans elle, l'écran répond
+ * « indisponible » sur toute installation neuve. Empreinte contrôlée ; sans effet si elle est déjà là.
+ */
+export async function chargerCatalogueThematique(pool: Pool): Promise<string> {
+  const url = catalogueThematiqueUrls().find((u) => existsSync(fileURLToPath(u)));
+  if (!url) throw new Error("Catalogue thématique : fichier de référence absent de la livraison.");
+  const { familles } = await archiverCatalogue(pool, readFileSync(fileURLToPath(url)));
+  return `Catalogue thématique : ${familles.length} familles.`;
 }

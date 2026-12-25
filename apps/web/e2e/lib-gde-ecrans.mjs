@@ -35,7 +35,10 @@ export async function brouillonAnalytique(page, d) {
   await bouton(d, "Catalogue thématique").click();
   const catalogue = d.locator(".gd-thematique");
   const famille = catalogue.locator("button[aria-pressed]").filter({ hasText: /Disponible$/ }).first();
-  await famille.waitFor();
+  // Un catalogue absent ou illisible se dit tout de suite, avec le texte de l'écran (affiché hors du panneau).
+  const refus = d.getByRole("alert").filter({ hasText: /catalogue/i }).first();
+  await famille.or(refus).first().waitFor();
+  if (!(await famille.isVisible())) assert.fail(`catalogue thématique : ${await refus.innerText()}`);
   const nom = (await famille.locator("span").innerText()).trim();
   await famille.click();
   await catalogue.locator("aside").last().getByRole("button", { name: "Utiliser ce gabarit" }).click();

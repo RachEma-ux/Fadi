@@ -6,7 +6,8 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { CLES_CATALOGUES } from "../lib/catalogues.js";
-import { controlerFichierCatalogue, empreinteCatalogue, lireFichierCatalogue, ligneBilanCatalogues } from "./catalogues-chargement.js";
+import type { Pool } from "pg";
+import { chargerCatalogueThematique, controlerFichierCatalogue, empreinteCatalogue, lireFichierCatalogue, ligneBilanCatalogues } from "./catalogues-chargement.js";
 
 describe("BD-9.6 — fichiers sources des catalogues", () => {
   it("chaque fichier livré est un JSON de la forme attendue, rendu tel quel avec son empreinte SHA-256", () => {
@@ -27,5 +28,16 @@ describe("BD-9.6 — fichiers sources des catalogues", () => {
 
   it("bilan lisible", () => {
     expect(ligneBilanCatalogues([{ cle: "harmonie-moteur", resultat: "inchangee", version: 1, empreinte: "0".repeat(64), taille: 2 }])).toBe("Catalogues : harmonie-moteur v1 inchangée.");
+  });
+
+  it("range la référence du catalogue thématique, telle quelle, dans geodata_fichiers", async () => {
+    const requetes: { sql: string; valeurs: unknown[] }[] = [];
+    const pool = { query: async (sql: string, valeurs: unknown[]) => {
+      requetes.push({ sql, valeurs });
+      return { rows: sql.startsWith("SELECT") ? [{ contenu: requetes[0]!.valeurs[3] }] : [] };
+    } } as unknown as Pool;
+    expect(await chargerCatalogueThematique(pool)).toBe("Catalogue thématique : 36 familles.");
+    expect(requetes[0]!.sql).toContain("INSERT INTO geodata_fichiers");
+    expect(requetes[0]!.sql).toContain("ON CONFLICT (chemin) DO NOTHING");
   });
 });

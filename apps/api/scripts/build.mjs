@@ -73,6 +73,8 @@ for (const [from, to] of [
   // BD-2 : migrations numérotées appliquées après la base de départ (db/schema-migrations.ts).
   ["src/db/migrations", "dist/db/migrations"],
   ["src/data", "dist/data"],
+  // GDE-L09 : référence du catalogue thématique, chargée en base par la migration.
+  ["../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", "dist/data/GDE-L09-0-SOURCES.tsv"],
   // Fiches de source GeoData qualifiées (adresse, empreinte, licence, droits) : lues par dist/geodata-reference.js.
   ["../../docs/geodata/sources", "dist/geodata-sources"],
   // Fiches des jeux d'altitudes (terrain haute résolution, TER-02) : lues par dist/geodata-terrain.js.
