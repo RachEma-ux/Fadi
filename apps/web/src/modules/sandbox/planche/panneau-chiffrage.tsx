@@ -70,6 +70,8 @@ function Calcul({ vue, seuilBaies }: { readonly vue: Vue; readonly seuilBaies: n
         <span>{mot("quantite-lue", { valeur: l.quantite === null ? mot("non-evalue") : `${formatMontantChiffrage(l.quantite, NOMBRES)} ${unite(l.unite)}` })}</span>
         {l.mursRecouverts && <span className="chiffrage-avis" data-chiffrage-murs-recouverts={l.mursRecouverts.nombre}>{tn(l.mursRecouverts.hors ? "planche.chiffrage.murs-recouverts-hors" : "planche.chiffrage.murs-recouverts", l.mursRecouverts.nombre, {
           surface: new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 }).format(Number(l.mursRecouverts.surface)), limite: new Intl.NumberFormat(NOMBRES).format(RECOUVREMENT_ADMIS * 100) })}</span>}
+        {l.mursCoins && <span className="chiffrage-avis" data-chiffrage-murs-coins={l.mursCoins.nombre}>{tn("planche.metre-classe.mur.coins", l.mursCoins.nombre, {
+          surface: new Intl.NumberFormat(NOMBRES, { maximumFractionDigits: 3 }).format(Number(l.mursCoins.surface)) })}</span>}
         {l.mursSansTrace && <span className="chiffrage-avis" data-chiffrage-murs-sans-trace={l.mursSansTrace}>{tn("planche.metre-classe.mur.sans-trace", l.mursSansTrace)} {t("planche.metre-classe.mur.regle-trace", { limite: String(LONGUEUR_SANS_TRACE) })}</span>}
         {l.code && <span translate="no">{mot("code-source", { code: l.code, source: l.sourcePrix ?? mot("non-evalue") })}</span>}
         {l.prixUnitaire !== null && <span>{mot("prix")} : {montant(l.prixUnitaire, vue.devise)}</span>}

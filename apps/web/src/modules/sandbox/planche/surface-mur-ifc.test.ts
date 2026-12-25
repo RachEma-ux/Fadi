@@ -1,6 +1,6 @@
 /** Surface d'un mur reçu par IFC, ouvertures percées par le vrai moteur ; dessin, export et réimport donnent le même chiffre. */
 import {
-  bilanMurs, copier, definirSeuilBaies, exporterIfcStructure, importerIfcStructure, inventorierOccurrencesMetrees, lireIfcStructure, modeleVide, poserBaie, poserMurs, surfaceClassee,
+  bilanMurs, copier, deplacer, definirSeuilBaies, exporterIfcStructure, importerIfcStructure, inventorierOccurrencesMetrees, lireIfcStructure, modeleVide, poserBaie, poserMurs, surfaceClassee,
   transformer, type Id, type Modele, type ParametresMur, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -218,21 +218,59 @@ describe("murs qui se recouvrent", () => {
     expect(long[0]!.mur!.recouvert).toBeUndefined();
   });
 
+  it("un coin d'équerre commun, bien au-delà de 3 % : compté une seule fois et partagé, comme deux murs coupés", () => {
+    // Murs de 4 et 3 m, 20 × 20 cm communs sur 3 m : 0,6 m², soit 5 % et 6,7 %.
+    const coin = boite(160, 3.8, 0, 0, 0.2, 3, 3);
+    const lus = murs(importer(deux(coin)));
+    expect(lus.map((w) => Math.round(w.quantite! * 1e6) / 1e6)).toEqual([11.7, 8.7]);
+    expect(bilanMurs(lus)).toMatchObject({ coins: { n: 2, surface: 0.6 }, recouverts: { n: 0, surface: 0 } });
+    // Les mêmes murs dessinés par leurs axes et raccordés par la Planche : mêmes surfaces.
+    expect(arrondies(ok(poserMurs(modeleVide(), [[v(0, 0.1), v(3.9, 0.1)], [v(3.9, 0.1), v(3.9, 3)]], P)).modele)).toEqual([8.7, 11.7]);
+    // Épaisseurs différentes : 20 × 10 cm communs, chacun perd la moitié de l'épaisseur de l'autre.
+    expect(arrondies(importer(deux(boite(160, 3.9, 0, 0, 0.1, 3, 3))))).toEqual([11.85, 8.7]);
+    // En T, le montant s'arrête au mur qu'il rejoint, qui garde toute sa surface.
+    expect(arrondies(importer(deux(boite(160, 1.9, 0, 0, 0.2, 3, 3))))).toEqual([12, 8.4]);
+    // Le même coin dans un modèle tourné de 30° et relu au micromètre.
+    const [c, s] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)];
+    const tourne = (x: number, y: number) => v(x * c - y * s, x * s + y * c);
+    const pres = ok(poserMurs(modeleVide(), [[tourne(0, 0), tourne(4, 0)], [tourne(20, -0.1), tourne(20, 2.9)]], P));
+    const colle = deplacer(pres.modele, [pres.modele.annotations!.murs![pres.ids[1]!]!.occurrence], tourne(-16.1, 0)).modele;
+    for (const m of [colle, importer(exporter(colle))]) {
+      expect(murs(m).map((w) => Math.round(w.quantite! * 1e4) / 1e4)).toEqual([11.7, 8.7]);
+      expect(bilanMurs(murs(m))!.coins).toMatchObject({ n: 2, surface: expect.closeTo(0.6, 4) });
+    }
+    // Un long mur, dont le coin pèse moins d'un pour mille : chaque aller-retour ne retire le coin qu'une fois.
+    const long = importer(deux(boite(160, 199.8, 0, 0, 0.2, 3, 3), boite(100, 0, 0, 0, 200, 0.2, 3)));
+    for (const m of [long, importer(exporter(long)), importer(exporter(importer(exporter(long))))]) expect(arrondies(m)).toEqual([599.7, 8.7]);
+  });
+
+  it("ce qui n'est pas un coin reste non évalué : doublon, mur traversé, mur court couvert en entier", () => {
+    for (const b of [
+      boite(160, 0, 0, 0, 4, 0.2, 3), // le même mur reçu deux fois
+      boite(160, 2, -1, 0, 0.2, 3, 3), // il passe au travers et ressort, ni l'un ni l'autre ne s'y arrête
+    ]) expect(quantites(importer(deux(b)))).toEqual(TROP);
+    // Un potelet de 20 × 20 cm posé tout entier dans le coin : rien ne reste de lui hors de l'autre mur.
+    const long = quantites(importer(deux(boite(160, 3.8, 0, 0, 0.2, 0.2, 3))));
+    expect(long[0]).toBe(12);
+    expect(typeof long[1]).toBe("string");
+  });
+
   it("une baie percée là où l'autre mur passe : aucune matière commune", () => {
     const m = importer(deux(boite(160, 1.4, -2, 0, 0.2, 4, 2)).replace("ENDSEC;\nEND-ISO", `${ouverture(200, 1, 0, 1, 2)}\nENDSEC;\nEND-ISO`));
     expect(arrondies(m)).toEqual([10, 8]);
   });
 
   it.each([
-    ["même axe, 2 m communs", true, [[v(0, 0), v(5, 0)], [v(3, 0), v(8, 0)]]],
-    ["nœud de trois murs de 0,8 à 1 m", true, [[v(0, 0), v(1, 0)], [v(0, 0), v(-0.5, 0.75)], [v(0, 0), v(-0.5, -0.75)]]],
-    ["nœud de trois murs de 3,6 à 4 m", false, [[v(0, 0), v(4, 0)], [v(0, 0), v(-2, 3)], [v(0, 0), v(-2, -3)]]],
-    ["bout dans l'épaisseur sans toucher l'axe", false, [[v(0, 0), v(5, 0)], [v(2, 0.02), v(2, 3)]]],
-  ] as [string, boolean, Vec3[][]][])("dessinés, %s : même réponse, chiffrée, avant et après export et réimport", (_nom, trop, traces) => {
+    ["même axe, 2 m communs", true, false, [[v(0, 0), v(5, 0)], [v(3, 0), v(8, 0)]]],
+    ["nœud de trois murs de 0,8 à 1 m", true, false, [[v(0, 0), v(1, 0)], [v(0, 0), v(-0.5, 0.75)], [v(0, 0), v(-0.5, -0.75)]]],
+    ["nœud de trois murs de 3,6 à 4 m", false, false, [[v(0, 0), v(4, 0)], [v(0, 0), v(-2, 3)], [v(0, 0), v(-2, -3)]]],
+    ["bout dans l'épaisseur sans toucher l'axe", false, true, [[v(0, 0), v(5, 0)], [v(2, 0.02), v(2, 3)]]],
+  ] as [string, boolean, boolean, Vec3[][]][])("dessinés, %s : même réponse, chiffrée, avant et après export et réimport", (_nom, trop, coin, traces) => {
     const m = ok(poserMurs(modeleVide(), traces, P)).modele, avant = arrondies(m);
     const lu = importer(exporter(m)), double = (x: Modele) => bilanMurs(murs(x))!.recouverts.surface;
     expect(avant.includes("murs-superposes")).toBe(trop);
-    expect(double(m) > 0.05).toBe(!trop);
+    expect(double(m) > 0.05).toBe(!trop && !coin);
+    expect(bilanMurs(murs(m))?.coins.n ?? 0).toBe(coin ? 2 : 0);
     expect(arrondies(lu).map(String).sort()).toEqual(avant.map(String).sort());
     expect(double(lu)).toBeCloseTo(double(m), 4);
   });

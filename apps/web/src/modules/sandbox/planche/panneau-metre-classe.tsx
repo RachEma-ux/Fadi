@@ -81,6 +81,7 @@ function SurfaceMurs({ nom, bilan: b, seuil, children }: { nom: string; bilan: B
     <p data-metre-classe-definition><b>{seuil === null ? t("planche.metre-classe.mur.definition") : t("planche.metre-classe.mur.definition-seuil", { seuil: formatVue.format(seuil) })}</b></p>
     {absents > 0 && <p data-metre-classe-murs-absents={absents}><b>{absents === 1 ? t("planche.metre-classe.mur.non-evalues-un") : t("planche.metre-classe.mur.non-evalues", { n: String(absents) })}</b></p>}
     {b.recouverts.n > 0 && <p data-metre-classe-murs-recouverts={b.recouverts.n}>{tn(b.recouverts.hors ? "planche.metre-classe.mur.recouverts-hors" : "planche.metre-classe.mur.recouverts", b.recouverts.n, { surface: formatVue.format(b.recouverts.surface) })}</p>}
+    {b.coins.n > 0 && <p data-metre-classe-murs-coins={b.coins.n}>{tn("planche.metre-classe.mur.coins", b.coins.n, { surface: formatVue.format(b.coins.surface) })}</p>}
     {b.sansTrace > 0 && <p data-metre-classe-murs-sans-trace={b.sansTrace}>{tn("planche.metre-classe.mur.sans-trace", b.sansTrace)}</p>}
     <p className="inspecteur-aide" data-metre-classe-regle-recouvrement>{t("planche.metre-classe.mur.regle-recouvrement", { limite: formatVue.format(RECOUVREMENT_ADMIS * 100) })}</p>
     {(b.sansTrace > 0 || b.nonEvalues.some(x => x.motif === "trace-absente")) && <p className="inspecteur-aide" data-metre-classe-regle-trace>{t("planche.metre-classe.mur.regle-trace", { limite: String(LONGUEUR_SANS_TRACE) })}</p>}

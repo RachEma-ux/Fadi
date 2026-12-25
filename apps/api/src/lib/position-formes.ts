@@ -526,7 +526,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       bordereau calcul classement coefficient devise empreinteApercu empreinteBordereau estimatifs estimation evalues
-      genre grandeurs hors horsQuantite lot lots montant motifsQuantite mursRecouverts mursSansTrace partageLe peutRetirer postes prixUnitaire
+      genre grandeurs hors horsQuantite lot lots montant motifsQuantite mursCoins mursRecouverts mursSansTrace partageLe peutRetirer postes prixUnitaire
       quantite
       refus regleSurface seuilBaies sourcePrix sousTotal
     `),

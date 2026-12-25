@@ -5,7 +5,7 @@ import { tableauLocaux } from "./locaux.js";
 import { BUDGET_METRE_AGENT, inventorierOccurrencesMetrees, metrePourAgent } from "./metres.js";
 import { calculerMetreClasse, surfaceClassee, type MotifQuantiteClassee } from "./metre-classe.js";
 import { REGLE_SURFACE } from "./surface-definition.js";
-import { communDesMurs } from "./recouvrement-murs.js";
+import { coinsDesMurs, communDesMurs } from "./recouvrement-murs.js";
 import type { DetailMur } from "./surface-mur.js";
 import type { Modele } from "./geometrie-libre.js";
 
@@ -21,6 +21,8 @@ const motifsContractuels = (motifs: readonly (MotifQuantiteClassee | undefined)[
   MOTIFS_CONTRACTUELS.filter(m => motifs.includes(m)).sort();
 /** Murs dont la surface est gardée malgré une partie commune, et m² de cette partie ; `hors` : l'autre mur d'une paire n'est pas dans la ligne. */
 export interface MursRecouverts { readonly nombre: number; readonly surface: string; readonly hors?: true }
+/** Murs qui partagent un coin compté une seule fois, et surface de ces coins, déjà retirée de la quantité. */
+export interface MursCoins { readonly nombre: number; readonly surface: string }
 export interface LigneChiffrable {
   readonly id: string;
   readonly origine: OrigineChiffrage;
@@ -31,6 +33,7 @@ export interface LigneChiffrable {
   /** Ligne de métré : ce qui empêche d'évaluer son volume ; `motifsQuantite` y vaut pour sa surface. */
   readonly motifsVolume?: readonly MotifQuantiteContractuelle[];
   readonly mursRecouverts?: MursRecouverts;
+  readonly mursCoins?: MursCoins;
   /** Murs dont la longueur est déduite de la forme, faute de tracé dans le fichier reçu. */
   readonly mursSansTrace?: number;
   /** Présent seulement pour une ligne recalculée depuis le classement de la Planche privée exacte. */
@@ -48,6 +51,7 @@ export interface PosteChiffre {
   readonly motifsQuantite?: readonly MotifQuantiteContractuelle[];
   /** Pour une surface seulement. */
   readonly mursRecouverts?: MursRecouverts;
+  readonly mursCoins?: MursCoins;
   readonly mursSansTrace?: number;
 }
 export interface EstimationChiffrage {
@@ -72,9 +76,11 @@ export function decimalQuantite(x: number | null): string | null {
       : `${chiffres.slice(0, deplacement)}.${chiffres.slice(deplacement)}`;
 }
 const g = (unite: string, quantite: number | null): GrandeurChiffrage => ({ unite, quantite: decimalQuantite(quantite) });
-const avisMurs = (objets: readonly { readonly mur?: DetailMur | null }[]): Pick<LigneChiffrable, "mursRecouverts" | "mursSansTrace"> => {
+const avisMurs = (objets: readonly { readonly mur?: DetailMur | null }[]): Pick<LigneChiffrable, "mursRecouverts" | "mursCoins" | "mursSansTrace"> => {
   const { n, surface, hors } = communDesMurs(objets.map(o => o.mur?.recouvert)), sansTrace = objets.filter(o => o.mur?.sansTrace).length;
-  return { ...(n ? { mursRecouverts: { nombre: n, surface: decimalQuantite(surface)!, ...(hors ? { hors } : {}) } } : {}), ...(sansTrace ? { mursSansTrace: sansTrace } : {}) };
+  const coins = coinsDesMurs(objets.map(o => o.mur?.recouvert));
+  return { ...(n ? { mursRecouverts: { nombre: n, surface: decimalQuantite(surface)!, ...(hors ? { hors } : {}) } } : {}),
+    ...(coins.n ? { mursCoins: { nombre: coins.n, surface: decimalQuantite(coins.surface)! } } : {}), ...(sansTrace ? { mursSansTrace: sansTrace } : {}) };
 };
 /** Une publication enregistrée garde ses chiffres ; elle le signale quand sa surface suivait une autre règle. */
 export const surfaceAncienneRegle = (portee: PorteeChiffrage, regleSurface: number | undefined, postes: readonly Pick<PosteChiffre, "unite" | "quantite">[]): boolean =>
@@ -266,7 +272,7 @@ export function chiffrer(
     return { genre: l.origine, libelle: a.libellePartage ?? "", lot: a.lot, unite: grandeur.unite, quantite: grandeur.quantite,
       code: a.code, prixUnitaire: p?.prixUnitaire ?? null, sourcePrix: p?.source ?? null, montant: montant ? texte(montant) : null, motif,
       ...(motif === "quantite" && motifs?.length ? { motifsQuantite: motifs } : {}),
-      ...(grandeur.unite === "m²" && grandeur.quantite !== null ? { ...(l.mursRecouverts ? { mursRecouverts: l.mursRecouverts } : {}), ...(l.mursSansTrace ? { mursSansTrace: l.mursSansTrace } : {}) } : {}) };
+      ...(grandeur.unite === "m²" && grandeur.quantite !== null ? { ...(l.mursRecouverts ? { mursRecouverts: l.mursRecouverts } : {}), ...(l.mursCoins ? { mursCoins: l.mursCoins } : {}), ...(l.mursSansTrace ? { mursSansTrace: l.mursSansTrace } : {}) } : {}) };
   });
   return {
     postes, coefficient: facteur, sousTotal: evalues ? texte(total) : null, total: evalues ? texte(facteur ? produit(total, lire(facteur.valeur)!) : total) : null,

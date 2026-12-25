@@ -17,7 +17,7 @@
 import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, typeVoleeIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
 import { estIfcRoot } from "./ifc-root.js";
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
-import { constaterMur, estClasseMur, JEU_MUR, lecteurMurs, volumeFaces, type MurDeclare } from "./surface-mur.js";
+import { constaterMur, estClasseMur, JEU_MUR, lecteurMurs, surfaceSeule, volumeFaces, type MurDeclare } from "./surface-mur.js";
 import { CLASSES_PLAQUES_IFC, VIDES_IFC_LUS } from "./surface-definition.js";
 import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 import { empreinteFaces, scellerImportIfc } from "./preuve-ouvrage.js";
@@ -1773,7 +1773,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-mur|${id}|${nom}`)}',${hist},$,$,(#${p}),#${jeu})`);
       jeuxProprietes++;
     };
-    poserJeu(JEU_MUR, [["SurfaceNette", `IFCAREAMEASURE(${reel(w.nette)})`], ["VolumeNet", `IFCVOLUMEMEASURE(${reel(volumeFaces(m, d))})`],
+    poserJeu(JEU_MUR, [["SurfaceNette", `IFCAREAMEASURE(${reel(surfaceSeule(w))})`], ["VolumeNet", `IFCVOLUMEMEASURE(${reel(volumeFaces(m, d))})`],
       ["SurfacesBaies", `IFCTEXT(${chaineIfc(w.baies.map((b) => String(Math.round(b * 1e6) / 1e6)).join(";"))})`], ["BaiesSansMesure", `IFCINTEGER(${w.sansMesure})`]]);
     if (w.exterieur !== null) poserJeu("Pset_WallCommon", [["IsExternal", `IFCBOOLEAN(.${w.exterieur ? "T" : "F"}.)`]]);
   }

@@ -51,7 +51,7 @@ const decimalCsv = (v: string | null) => v?.includes(".") ? v.replace(/0+$/, "")
 const ligne = (champs: readonly (string | null)[]) => champs.map(c => '"' + (c ?? "").replaceAll('"', '""') + '"').join(";");
 const entete = ["schema", "estimatif", "bordereau_revision", "bordereau_sha256", "date_source", "devise", "portee", "ordre",
   "origine", "libelle", "lot", "unite", "quantite", "code", "prix_unitaire", "source_prix", "montant", "motif_non_evalue",
-  "coefficient", "motif_coefficient", "sous_total_evalue", "total_evalue", "couverture_evalues", "couverture_nombre", "etat_total", "seuil_baies_m2", "murs_recouverts", "surface_en_commun_m2", "murs_longueur_deduite_de_la_forme"];
+  "coefficient", "motif_coefficient", "sous_total_evalue", "total_evalue", "couverture_evalues", "couverture_nombre", "etat_total", "seuil_baies_m2", "murs_recouverts", "surface_en_commun_m2", "murs_longueur_deduite_de_la_forme", "murs_coin_partage", "surface_coins_comptee_une_fois_m2"];
 /** Export projet d'une publication : jamais d'identifiant de Planche, de variante ou de source native privée. */
 export function csvChiffragePublication(x: PublicationCsv): string {
   const c = x.calcul;
@@ -64,5 +64,6 @@ export function csvChiffragePublication(x: PublicationCsv): string {
     decimalCsv(c.sousTotal), decimalCsv(c.total), String(c.evalues), String(c.nombre), (c.evalues === 0 ? "non_evalue" : c.evalues < c.nombre ? "partiel" : "complet") + regle,
     x.seuilBaies === undefined ? null : x.seuilBaies === null ? "aucun" : String(x.seuilBaies),
     p.mursRecouverts ? String(p.mursRecouverts.nombre) : null, p.mursRecouverts ? decimalCsv(p.mursRecouverts.surface) : null, p.mursSansTrace ? String(p.mursSansTrace) : null,
+    p.mursCoins ? String(p.mursCoins.nombre) : null, p.mursCoins ? decimalCsv(p.mursCoins.surface) : null,
   ]))].join("\r\n") + "\r\n";
 }

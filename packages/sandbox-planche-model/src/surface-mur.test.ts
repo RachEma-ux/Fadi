@@ -143,7 +143,7 @@ describe("bilan des murs et estimatif enregistré", () => {
     const b = bilanMurs([{ quantite: 15.5, mur }, { quantite: 12, mur: { ...mur, recouvert: [{ paire: 7, surface: 0.03 }], sansTrace: true, deduites: { n: 0, surface: 0 }, exterieur: null } },
       { quantite: null, motif: "geometrie-modifiee", mur: null }, { quantite: null, motif: "geometrie-modifiee", mur: null }, { quantite: 4 }]);
     expect(b).toEqual({ evalues: 2, surface: 27.5, deduites: { n: 1, surface: 2.5 }, nonDeduites: { n: 0, surface: 0 }, sansMesure: 0,
-      exterieurs: { n: 1, surface: 15.5 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 12 }, recouverts: { n: 1, surface: 0.03, hors: true }, sansTrace: 1, nonEvalues: [{ motif: "geometrie-modifiee", n: 2 }] });
+      exterieurs: { n: 1, surface: 15.5 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 12 }, recouverts: { n: 1, surface: 0.03, hors: true }, coins: { n: 0, surface: 0 }, sansTrace: 1, nonEvalues: [{ motif: "geometrie-modifiee", n: 2 }] });
   });
 
   it("l'estimatif reprend les murs qui se recouvrent, pour ses m² seulement", () => {
@@ -169,9 +169,9 @@ describe("bilan des murs et estimatif enregistré", () => {
     expect(seuilBaiesDifferent("metres", undefined, undefined, 2, [poste])).toBe(false);
     const calcul = { postes: [poste], lots: [], coefficient: null, sousTotal: "425", total: "425", evalues: 1, nombre: 1 };
     const publication = { id: "1", portee: "metres", bordereau: "1", empreinteBordereau: "x", devise: "CHF", date: "2026-12-20", regleSurface: REGLE_SURFACE, calcul } as const;
-    expect(csvChiffragePublication({ ...publication, seuilBaies: 2 })).toMatch(/"seuil_baies_m2";"murs_recouverts";"surface_en_commun_m2";"murs_longueur_deduite_de_la_forme"\r\n.*"complet";"2";"";"";""\r\n$/);
+    expect(csvChiffragePublication({ ...publication, seuilBaies: 2 })).toMatch(/"seuil_baies_m2";"murs_recouverts";"surface_en_commun_m2";"murs_longueur_deduite_de_la_forme";"murs_coin_partage";"surface_coins_comptee_une_fois_m2"\r\n.*"complet";"2";"";"";"";"";""\r\n$/);
     expect(csvChiffragePublication({ ...publication, seuilBaies: null })).toContain('"complet";"aucun"');
     expect(csvChiffragePublication(publication)).toContain('"complet";""');
-    expect(csvChiffragePublication({ ...publication, calcul: { ...calcul, postes: [{ ...poste, mursRecouverts: { nombre: 2, surface: "0.3" }, mursSansTrace: 4 }] } })).toMatch(/"complet";"";"2";"0.3";"4"\r\n$/);
+    expect(csvChiffragePublication({ ...publication, calcul: { ...calcul, postes: [{ ...poste, mursRecouverts: { nombre: 2, surface: "0.3" }, mursSansTrace: 4, mursCoins: { nombre: 2, surface: "0.6" } }] } })).toMatch(/"complet";"";"2";"0.3";"4";"2";"0.6"\r\n$/);
   });
 });

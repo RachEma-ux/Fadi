@@ -18,6 +18,7 @@ const sortie = z.object({
     chemins: z.array(z.array(z.string()).min(1)).min(1),
     motifsQuantite: z.array(z.enum(MOTIFS_CONTRACTUELS)).optional(),
     mursRecouverts: z.object({ nombre: z.number().int().positive(), surface: z.string().regex(/^[0-9]+(?:\.[0-9]+)?$/), hors: z.literal(true).optional() }).strict().optional(),
+    mursCoins: z.object({ nombre: z.number().int().positive(), surface: z.string().regex(/^[0-9]+(?:\.[0-9]+)?$/) }).strict().optional(),
     mursSansTrace: z.number().int().positive().optional(),
     classement: z.object({ categorie: z.string(), lot: z.string(), code: z.string(), horsQuantite: z.boolean() }).strict(),
   }).strict()).max(300).nullable(),

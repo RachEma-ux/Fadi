@@ -47,7 +47,7 @@ export * from "./graphe-visite.js";
 export * from "./parcours-visite.js";
 export * from "./surface-definition.js";
 export * from "./surface-mur.js";
-export { communDesMurs, RECOUVREMENT_ADMIS } from "./recouvrement-murs.js";
+export { coinsDesMurs, communDesMurs, RECOUVREMENT_ADMIS } from "./recouvrement-murs.js";
 export * from "./metres.js";
 export * from "./metre-classe.js";
 export * from "./metres-nomenclatures.js";

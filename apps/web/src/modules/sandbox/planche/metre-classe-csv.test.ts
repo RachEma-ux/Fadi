@@ -49,7 +49,7 @@ it("murs : définition et seuil saisis, détail, et raison des murs absents du t
   const couverture = { unite: "m²", quantite: "28.44", objets: 4, evalues: 2 } as const;
   const murs: BilanMurs = {
     evalues: 2, surface: 28.44, deduites: { n: 1, surface: 2.52 }, nonDeduites: { n: 1, surface: 1.2 }, sansMesure: 1,
-    exterieurs: { n: 1, surface: 20.4 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 8.04 }, recouverts: { n: 2, surface: 0.09 }, sansTrace: 3,
+    exterieurs: { n: 1, surface: 20.4 }, interieurs: { n: 0, surface: 0 }, nonPrecises: { n: 1, surface: 8.04 }, recouverts: { n: 2, surface: 0.09 }, coins: { n: 4, surface: 1.2 }, sansTrace: 3,
     nonEvalues: [{ motif: "geometrie-modifiee", n: 2 }],
   };
   const r: Extract<RapportMetreClasse, { ok: true }> = { ok: true, geometrieNue: false, orphelins: [], nonClasses: { chemins: [["a"]], parUnite: [], murs: { ...murs, evalues: 0, surface: 0, nonEvalues: [{ motif: "murs-superposes", n: 1 }] } },
@@ -60,6 +60,7 @@ it("murs : définition et seuil saisis, détail, et raison des murs absents du t
   expect(csv).toContain('"Détail des murs";"Lot";"M";"Côté non précisé dans le modèle";"m²";"8,04";"1";"1";"Évaluée";"";""\r\n');
   expect(csv).toContain('"Murs non évalués";"Lot";"M";"Absents du total";"m²";"";"2";"0";"Non évaluée";"Surface non évaluée :');
   expect(csv).toContain('"Murs non évalués";"Non classés";"";"Absents du total";"m²";"";"1";"0";"Non évaluée";"Surface non évaluée : murs qui se recouvrent sur plus de 3 %, ou trop nombreux pour être comparés";""\r\n');
+  expect(csv).toContain('"Détail des murs";"Lot";"M";"Coins d\'équerre communs, comptés une seule fois et partagés entre les murs";"m²";"1,2";"4";"4";"Évaluée";"";""\r\n');
   expect(csv).toContain('"Détail des murs";"Lot";"M";"Murs qui se recouvrent, comptés deux fois (jusqu\'à 3 % de leur surface)";"m²";"0,09";"2";"2";"Évaluée";"";""\r\n');
   expect(csv).toContain("Tracé absent du fichier, longueur déduite de la forme (au moins 3 fois l'épaisseur, limite choisie par Fadi)\";\"u\";\"3\"");
   expect(csvMetreClasse(r, null)).toContain("Une face, à l'axe du mur, baies déduites\"");

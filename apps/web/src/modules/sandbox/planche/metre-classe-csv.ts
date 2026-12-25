@@ -31,6 +31,7 @@ function lignesMurs(lot: string, code: string, b: BilanMurs, seuil: number | nul
     part("Baies déduites", b.deduites), part("Baies non déduites", b.nonDeduites),
     ...(b.sansMesure ? [["Détail des murs", texte(lot), texte(code), "Baies sans mesure sûre, toujours déduites", "u", String(b.sansMesure), String(b.sansMesure), "0", "Non évaluée", ""]] : []),
     ...(b.recouverts.n ? [["Détail des murs", texte(lot), texte(code), `Murs qui se recouvrent, ${b.recouverts.hors ? "surface en commun, comptée deux fois si l'autre mur est aussi compté" : "comptés deux fois"} (jusqu'à ${LIMITE_RECOUVREMENT} de leur surface)`, "m²", quantite(String(b.recouverts.surface)), String(b.recouverts.n), String(b.recouverts.n), "Évaluée", ""]] : []),
+    ...(b.coins.n ? [["Détail des murs", texte(lot), texte(code), "Coins d'équerre communs, comptés une seule fois et partagés entre les murs", "m²", quantite(String(b.coins.surface)), String(b.coins.n), String(b.coins.n), "Évaluée", ""]] : []),
     ...(b.sansTrace ? [["Détail des murs", texte(lot), texte(code), `Tracé absent du fichier, longueur déduite de la forme (au moins ${LONGUEUR_SANS_TRACE} fois l'épaisseur, limite choisie par Fadi)`, "u", String(b.sansTrace), String(b.sansTrace), String(b.sansTrace), "Évaluée", ""]] : []),
     part("Murs extérieurs", b.exterieurs), part("Murs intérieurs", b.interieurs), part("Côté non précisé dans le modèle", b.nonPrecises),
     ...b.nonEvalues.map(x => ["Murs non évalués", texte(lot), texte(code), "Absents du total", "m²", "", String(x.n), "0", "Non évaluée", motif[x.motif]]),

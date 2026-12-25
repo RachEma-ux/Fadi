@@ -17,7 +17,7 @@ import { empreinteFaces } from "./preuve-ouvrage.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import { signerGroupeMur } from "./provenance-mur.js";
 import { longueursConservees } from "./qualification-baies-ifc.js";
-import { communDesMurs, recouvrementsMurs, type PaireRecouverte } from "./recouvrement-murs.js";
+import { coinsDesMurs, communDesMurs, recouvrementsMurs, type PaireRecouverte } from "./recouvrement-murs.js";
 import { facesDisjointes, type MotifSurface } from "./surface-definition.js";
 import { type Vec3, add, cross, dot, sub, v3 } from "./vecteur.js";
 
@@ -59,7 +59,7 @@ export interface DetailMur {
   /** Baies déduites sans mesure sûre : le seuil ne peut pas s'y appliquer. */
   readonly sansMesure: number;
   readonly exterieur: boolean | null;
-  /** Voir `MesureMur.recouvert` ; `communDesMurs` compte chaque paire une fois. */
+  /** Voir `MesureMur.recouvert` ; `communDesMurs` et `coinsDesMurs` comptent chaque paire une fois. */
   readonly recouvert?: readonly PaireRecouverte[];
   readonly sansTrace?: true;
 }
@@ -167,6 +167,18 @@ export function surfaceDesFaces(c: Contexte, volume: number | null, direction: V
   }
   return volume / e;
 }
+/** Direction du plus long bord horizontal : la longueur d'un mur sans tracé, au moins `LONGUEUR_SANS_TRACE` fois plus long qu'épais. */
+function directionPlusLongue(c: Contexte): Vec3 | null {
+  let long = 0, d: Vec3 | null = null;
+  for (const f of Object.values(c.faces)) {
+    const b = positionsFace(c, f).exterieur;
+    for (let i = 0; i < b.length; i++) {
+      const u = sub(b[(i + 1) % b.length]!, b[i]!), l = Math.hypot(u.x, u.y);
+      if (Math.abs(u.z) <= TOL_PLAN && l > long) { long = l; d = u; }
+    }
+  }
+  return d;
+}
 /** Somme des aires des faces verticales (m²). */
 const airesVerticales = (c: Contexte): number => Object.values(c.faces).filter((f) => Math.abs(f.normale.z) <= TOL_VERTICAL).reduce((s, f) => {
   const { exterieur, trous } = positionsFace(c, f);
@@ -265,12 +277,17 @@ export function lecteurMurs(m: Modele): (o: Occurrence, W: Matrice4) => MesureMu
     recouvrements ??= recouvrementsMurs(m, (x, T) => {
       if (!lirePosesUneFois().has(x.definition) && !estClasseMur(x.ifc?.classe)) return null;
       const s = seul(x, T);
-      return typeof s === "string" ? null : { nette: s.nette, epaisseur: volumeFaces(m, m.definitions[x.definition]!) / s.nette };
+      if (typeof s === "string") return null;
+      const d = m.definitions[x.definition]!, long = s.trace ? directionTrace(s.trace) : directionPlusLongue(d.contenu);
+      const u = long && sub(appliquer(T, long), appliquer(T, v3(0, 0, 0))), l = u && Math.hypot(u.x, u.y);
+      return { nette: s.nette, epaisseur: volumeFaces(m, d) / s.nette, direction: u && l ? v3(u.x / l, u.y / l, 0) : null };
     });
     const commun = recouvrements(o.id, W);
-    return commun === "trop" ? "murs-superposes" : commun.length ? { ...mesure, recouvert: commun } : mesure;
+    return commun === "trop" ? "murs-superposes" : commun.length ? { ...mesure, nette: commun.reduce((s, p) => s - (p.retrait ?? 0), mesure.nette), recouvert: commun } : mesure;
   };
 }
+/** Surface du mur pris seul, ses coins communs rendus : ce qu'un fichier déclare, pour que le coin ne soit retiré qu'une fois à la relecture. */
+export const surfaceSeule = (f: MesureMur): number => (f.recouvert ?? []).reduce((s, p) => s + (p.retrait ?? 0), f.nette);
 /** Le haut du mur reste en haut (ou en bas, en miroir) : un mur couché ou penché après coup n'est plus vertical. */
 const resteVertical = (W: Matrice4): boolean => {
   const z = sub(appliquer(W, v3(0, 0, 1)), appliquer(W, v3(0, 0, 0)));
@@ -305,6 +322,8 @@ export interface BilanMurs {
   readonly nonPrecises: PartMurs;
   /** Murs gardés malgré une partie commune, et cette partie ; `hors` : l'autre mur d'une paire n'est pas dans la liste. */
   readonly recouverts: PartMurs & { readonly hors?: true };
+  /** Murs qui partagent un coin compté une seule fois, et surface de ces coins ; déjà retirée des surfaces. */
+  readonly coins: PartMurs;
   /** Murs évalués dont la longueur est déduite de la forme, faute de tracé dans le fichier. */
   readonly sansTrace: number;
   readonly nonEvalues: readonly { readonly motif: MotifSurface; readonly n: number }[];
@@ -328,7 +347,7 @@ export function bilanMurs(objets: readonly { readonly quantite: number | null; r
     deduites: part(evalues.map((x) => x.mur.deduites)), nonDeduites: part(evalues.map((x) => x.mur.nonDeduites)),
     sansMesure: evalues.reduce((s, x) => s + x.mur.sansMesure, 0),
     exterieurs: cote(true), interieurs: cote(false), nonPrecises: cote(null),
-    recouverts: communDesMurs(evalues.map((x) => x.mur.recouvert)), sansTrace: evalues.filter((x) => x.mur.sansTrace).length,
+    recouverts: communDesMurs(evalues.map((x) => x.mur.recouvert)), coins: coinsDesMurs(evalues.map((x) => x.mur.recouvert)), sansTrace: evalues.filter((x) => x.mur.sansTrace).length,
     nonEvalues: [...motifs].map(([motif, n]) => ({ motif, n })),
   };
 }
