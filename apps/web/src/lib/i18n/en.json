@@ -21128,5 +21128,10 @@
   "Liste des éditions illisible : le choix d'une édition n'est pas proposé.": "List of editions unreadable: no edition can be chosen.",
   "Plusieurs éditions publiées : choisissez-en une.": "Several editions published: choose one.",
   "Aucune édition publiée et qualifiée.": "No published and qualified edition.",
-  "Édition demandée absente des éditions publiées et qualifiées.": "Requested edition is not among the published and qualified editions."
+  "Édition demandée absente des éditions publiées et qualifiées.": "Requested edition is not among the published and qualified editions.",
+  "Numérateur": "Numerator",
+  "Valeur couverte par le secret statistique de la source : non diffusée.": "Value covered by the source's statistical confidentiality: not released.",
+  "Valeur non diffusée par la source.": "Value not released by the source.",
+  "Contour incomplet : 1 entité publiée sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible.": "Incomplete outline: 1 entity published without an outline; the value published for the unit does not describe its available outline alone.",
+  "Contour incomplet : {0} entités publiées sans contour ; la valeur publiée pour l'unité ne décrit pas son seul contour disponible.": "Incomplete outline: {0} entities published without an outline; the value published for the unit does not describe its available outline alone."
 }

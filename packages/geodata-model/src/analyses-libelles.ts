@@ -33,6 +33,8 @@ export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
   "densite-km2": "Densité",
   ratio: "Ratio",
   "evolution-pourcent": "Évolution",
+  numerateur: "Numérateur",
+  denominateur: "Dénominateur",
   profils: "Profils climatiques",
   utci: "Confort thermique (UTCI)",
   ilots: "Îlots de chaleur",
