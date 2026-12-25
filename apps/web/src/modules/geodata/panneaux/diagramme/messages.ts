@@ -43,6 +43,8 @@ export const MESSAGES_AXONOMETRIE = {
   altitude: "Altitude non évaluée pour les calques planimétriques.",
   objet: "Objet sélectionné",
   chargement: "Ouverture de la vue 3D",
+  reperes: "Repères du diagramme",
+  reperesAbsents: "Repères non placés en 3D, position non évaluée sur leur calque :",
   refus,
   rendu: {
     webgl2: "WebGL2 est indisponible. Le plan reste affiché.",

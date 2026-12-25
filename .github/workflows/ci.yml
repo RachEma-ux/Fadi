@@ -1308,6 +1308,19 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
+      # STU-064 : repères 3D posés sur leur calque, éclaté puis rassemblé, vingt ouvertures sans objet WebGL restant.
+      - name: Recette GeoData — repères dans l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-reperes-3d.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-reperes-3d.mjs 2>&1 | tee -a e2e.log
+      # X-174 : mode Diagramme de Source, WebGL actif, API réelle sur PostGIS. Crée un compte et des sources : exclue de la
+      # préproduction (E2E_HORS).
+      - name: Recette GeoData — de Source à la vue 3D du diagramme, base jetable (apps/web/e2e/geodata-source-diagramme-3d.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-source-diagramme-3d node apps/web/e2e/geodata-source-diagramme-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L07 — éclaté et empilement des calques, FR 1 280 et EN 390 px (apps/web/e2e/gde-eclate.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |

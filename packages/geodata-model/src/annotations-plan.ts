@@ -33,6 +33,24 @@ export const statutsReperes = {
   illustratif:"Illustratif", estime:"Estimé", mesure:"Mesuré", calcule:"Calculé",
 } as const;
 
+/** Statut d'une valeur, déclaré par la fiche de source avec la version de sa méthode. */
+export interface DeclarationStatut { readonly statut: "mesure" | "estime" | "calcule"; readonly versionMethode: string }
+const schemaDeclarationStatut = z.strictObject({ statut:z.enum(["mesure","estime","calcule"]), versionMethode:id });
+
+/**
+ * Lit la déclaration d'un indicateur. Absente : aucun statut, jamais déduit du titre ni de l'unité.
+ * « calculé » vaut pour un indicateur calculé par la préparation, et pour lui seul.
+ */
+export function lireDeclarationStatut(valeur: unknown, calcule: boolean):
+  { readonly ok: true; readonly declaration: DeclarationStatut | null } | { readonly ok: false; readonly motif: string } {
+  if (valeur === undefined || valeur === null) return { ok:true, declaration:null };
+  const lu = schemaDeclarationStatut.safeParse(valeur);
+  if (!lu.success) return { ok:false, motif:"statut mesure, estime ou calcule et version de méthode attendus" };
+  if ((lu.data.statut === "calcule") !== calcule) return { ok:false,
+    motif: calcule ? "un indicateur calculé ne se déclare que calcule" : "calcule est réservé à un indicateur calculé par la préparation" };
+  return { ok:true, declaration:lu.data };
+}
+
 // Ni les pixels du symbole, ni sa position ne produisent de valeur physique.
 export function deplacerRepere(a:AnnotationPlan, position:[number,number]):AnnotationPlan {
   if (a.position[0]===position[0] && a.position[1]===position[1]) return a;

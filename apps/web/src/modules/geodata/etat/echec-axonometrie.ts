@@ -18,7 +18,7 @@ export function echecAxonometrie(erreur: unknown): EchecAxonometrie {
   const actualisation = lireActualisationRequise(erreur);
   if (actualisation) return { etat: "echec", motif: MOTIFS_ECHEC_AXONOMETRIE[actualisation.cause], reessayer: false };
   if (erreur instanceof ErreurGeoData && erreur.statut >= 400 && erreur.statut < 500) {
-    return { etat: "echec", motif: erreur.message.trim() || MOTIFS_ECHEC_AXONOMETRIE.refus, reessayer: false };
+    return { etat: "echec", motif: erreur.message.trim() || MOTIFS_ECHEC_AXONOMETRIE.refus, reessayer: erreur.statut === 429 };
   }
   // Réseau (statut 0), erreur serveur (5xx) ou réponse illisible : panne passagère, jamais « géométrie indisponible ».
   return { etat: "echec", motif: MOTIFS_ECHEC_AXONOMETRIE.panne, reessayer: true };
