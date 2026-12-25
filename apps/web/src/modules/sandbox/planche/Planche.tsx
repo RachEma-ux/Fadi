@@ -1075,6 +1075,7 @@ import { empechementDuSite, georefDuSite, georefEnSession, nordEstEvalue, repren
 import { type OptionsControleIfc, creerControleIfcGarde } from "./controle-ifc-garde";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
+import { FileRelectures } from "./file-relectures";
 import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, erreurStepTemporaire, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
 import { ErreurArchiveFond, archiverOriginalFond, archiverPieceCalage } from "./fonds-client";
 import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, revoquerLien, type LienConsultation } from "./consultations-client";
@@ -9123,15 +9124,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // fichier posé deux fois avec deux axes garde ses deux orientations).
   const cleFichierReference = (r: { readonly fichier: { readonly empreinte: string }; readonly axe?: string | undefined; readonly format?: string }) =>
     `${r.fichier.empreinte}|${r.axe ?? "z"}${r.format === "step" ? "|step" : ""}`;
-  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe" | "step-indisponible">>>({});
+  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "delai">>>({});
   const controleRelecturesStep = useRef<AbortController | null>(null);
+  // B20 (G1-008) : relectures des fichiers de référence bornées (`MAX_RELECTURES` à la fois), toutes arrêtées quand on
+  // quitte la Planche ou qu'on en change.
+  const fileRelectures = useRef(new FileRelectures());
   useEffect(() => {
     const controle = new AbortController();
     controleRelecturesStep.current = controle;
-    setFichiersReferences((courants) => Object.values(courants).some((etat) => etat === "step-occupe" || etat === "step-indisponible")
-      ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => etat !== "step-occupe" && etat !== "step-indisponible"))
+    const file = fileRelectures.current;
+    setFichiersReferences((courants) => Object.values(courants).some((etat) => etat === "step-occupe" || etat === "step-indisponible" || etat === "delai")
+      ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => etat !== "step-occupe" && etat !== "step-indisponible" && etat !== "delai"))
       : courants);
-    return () => controle.abort();
+    return () => { controle.abort(); file.arreter(); };
   }, [indexPlanches.courante]);
   /** (Cas 4, lot C4, étape 7f) Nuages relus du fichier archivé, par empreinte. */
   const [fichiersNuages, setFichiersNuages] = useState<Readonly<Record<string, NuagePointsLu | "lecture" | "introuvable">>>({});
@@ -9168,47 +9173,54 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteReference(message);
     operer(libelle, () => ({ modele: r.modele, ...(message ? { message } : {}) }));
   };
-  // Relecture des fichiers absents (ouverture d'un dessin, annulation d'une suppression) : une fois par empreinte.
-  const enLecture = useRef(new Set<string>());
+  // Relecture des fichiers absents (ouverture d'un dessin, annulation d'une suppression) : une fois par empreinte, par la
+  // file bornée (B20) ; chaque lecture reçoit le signal de la file et n'écrit rien quand on a quitté la Planche.
   useEffect(() => {
+    // Changement de Planche en cours (la nouvelle n'est pas encore relue) : le dessin affiché est encore celui de la
+    // Planche quittée, dont les relectures viennent d'être arrêtées ; rien n'est relancé pour lui.
+    if (relue !== null && relue.id !== indexPlanches.courante) return;
     for (const r of referencesListe) {
       if (estNuage(r) || !formatReferencePrisEnCharge(r)) continue;
       const cle = cleFichierReference(r);
       const cleLecture = r.format === "step" ? `${indexPlanches.courante}|${cle}` : cle;
-      if (fichiersReferences[cle] !== undefined || enLecture.current.has(cleLecture)) continue;
-      enLecture.current.add(cleLecture);
-      const signal = r.format === "step" ? controleRelecturesStep.current?.signal : undefined;
-      void (async () => {
+      if (fichiersReferences[cle] !== undefined || fileRelectures.current.contient(cleLecture)) continue;
+      const signalStep = r.format === "step" ? controleRelecturesStep.current?.signal : undefined;
+      fileRelectures.current.ajouter(cleLecture, async (signalFile) => {
+        const signal = signalStep ? AbortSignal.any([signalStep, signalFile]) : signalFile;
         let etat: { positions: Float32Array } | "introuvable" | "step-occupe" | "step-indisponible";
         try {
           if (r.format === "step") {
             const step = await relireStepReference(r.fichier.id, signal);
-            if (signal?.aborted) return;
+            if (signal.aborted) return;
             const preparation = preparerReferenceFabricant(step.lecture, () => {});
-            signal?.addEventListener("abort", preparation.annuler, { once: true });
-            const issue = await preparation.issue.finally(() => signal?.removeEventListener("abort", preparation.annuler));
+            signal.addEventListener("abort", preparation.annuler, { once: true });
+            const issue = await preparation.issue.finally(() => signal.removeEventListener("abort", preparation.annuler));
             etat = issue.genre === "fini-reference" ? { positions: issue.positions } : "introuvable";
           } else {
-            const octets = new Uint8Array(await lireFichierReference(r.fichier.id));
+            const octets = new Uint8Array(await lireFichierReference(r.fichier.id, signal));
+            if (signal.aborted) return;
             if (r.format === "fbx") {
-              const lu = await lireFbxHorsFil(octets).issue;
+              const lecture = lireFbxHorsFil(octets);
+              signal.addEventListener("abort", lecture.annuler, { once: true });
+              const lu = await lecture.issue.finally(() => signal.removeEventListener("abort", lecture.annuler));
+              if (signal.aborted) return;
               if (lu.genre !== "fbx-lu") throw new Error("FBX");
               etat = { positions: positionsReference(maillagesDeScene(lu.lecture, r.axe ?? "z")).positions };
             } else if (r.format === "gltf" || r.format === "glb") {
               const { lireFabricantGltf } = await import("./lot-fabricant-gltf");
               const l = await lireFabricantGltf([{ nom: `archive.${octets[0] === 123 ? "gltf" : r.format}`, octets: await deplierSiZip(octets) }]);
+              if (signal.aborted) return;
               etat = { positions: positionsReference(maillagesDeScene(l.lecture, r.axe ?? "z")).positions };
             } else {
               etat = { positions: positionsReference(maillagesReference(r.format === "planche" ? "stl" : (r.format as Exclude<typeof r.format, "las" | "laz" | "xyz" | "pts" | "planche">), await deplierSiZip(octets), r.axe ?? "z").maillages).positions };
             }
           }
         } catch (e) {
+          if (signal.aborted) return;
           etat = erreurStepTemporaire(e) ?? "introuvable";
-        } finally {
-          enLecture.current.delete(cleLecture);
         }
-        if (!signal?.aborted) setFichiersReferences((a) => ({ ...a, [cle]: etat }));
-      })();
+        if (!signal.aborted) setFichiersReferences((a) => ({ ...a, [cle]: etat }));
+      }, () => setFichiersReferences((a) => ({ ...a, [cle]: "delai" })));
     }
   });
   // Vue mise à jour seulement quand les références, leurs fichiers relus, le récolement ou la vue elle-même changent.
@@ -20820,7 +20832,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 choisie={referenceChoisie}
                 etats={etatsReferences}
                 onReessayerStep={(id) => {
-                  // Erreur passagère (429, 503, réseau) : on retire l'état du cache, la relecture repart sur place.
+                  // Erreur passagère (429, 503, réseau) ou délai dépassé : on retire l'état du cache, la relecture repart sur place.
                   const r = referencesListe.find((x) => x.id === id);
                   if (r) setFichiersReferences((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== cleFichierReference(r))));
                 }}
