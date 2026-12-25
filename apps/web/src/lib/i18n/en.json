@@ -473,7 +473,7 @@
 "Exporter les locaux IfcSpace": "Export IfcSpace rooms",
 "Exporter les espaces COBie": "Export COBie spaces",
 "Programme de surfaces": "Area schedule",
-"Non évalué, contrat K2 en cours d’intégration": "Not assessed, K2 contract integration in progress",
+"Non évalué : le programme de surfaces n’est pas encore relié à la Planche.": "Not assessed: the area schedule is not linked to the Planche yet.",
 "Données d’urbanisme illisibles": "Unreadable planning data",
 "Capacité et urbanisme": "Capacity and planning",
 "IA": "AI",

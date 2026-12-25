@@ -122,7 +122,8 @@ try {
     await page.keyboard.press("u");
     const echanges=page.locator(".c3-echanges");
     await echanges.waitFor();
-    assert.match(await echanges.innerText(),/K2/);
+    assert.match(await echanges.innerText(),langue==="fr" ? /Non évalué : le programme de surfaces n’est pas encore relié à la Planche/ : /Not assessed: the area schedule is not linked to the Planche yet/);
+    assert.doesNotMatch(await echanges.innerText(),/K2/);
     assert.ok(await echanges.locator("button").first().isDisabled());
     await page.setViewportSize({width,height:844});
     await page.goto("http://localhost/essai");
