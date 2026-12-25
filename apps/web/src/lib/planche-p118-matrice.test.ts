@@ -6,15 +6,17 @@ import { exporterIfcStructure, importerIfcLu, lireIfcStructure, locauxTries, mes
 import { chargerBooleens } from "../modules/sandbox/planche/booleens-manifold";
 
 /**
- * Matrice P.118, murs, portes, fenêtres et espaces dans la Planche : chaque valeur attendue vient du jeu natif, jamais
+ * Matrice P.118, murs, portes, fenêtres, dalles, toits, volées et espaces dans la Planche : chaque valeur attendue vient du jeu natif, jamais
  * d'un export. Une baie est contrôlée dans le corps relu après réexport : le mur est percé à sa place et le corps a ses
  * cotes. Seuls les raccords d'angle des murs viennent du calcul de l'Atelier, car la source ne les dessine pas.
  */
 type Paire = readonly [number, number];
 interface Mur { id: string; a: Paire; b: Paire; height: number; thickness: number; lineRef?: string; type?: string }
 interface Baie { id: string; hostWallId: string; t: number; width: number; height: number; sill: number }
+interface Trace { id: string; name: string; role?: string; points: Paire[]; holes?: { poly: Paire[] }[]; height: number; baseOffset: number }
+interface Volee { id: string; a: Paire; b: Paire; width: number; height: number; baseOffset: number; planReferenceOnly?: boolean; incomingDisplay?: boolean }
 interface Espace { code: string; name: string; area: number }
-interface Niveau { id: string; name: string; elevation: number; walls: Mur[]; doors: Baie[]; windows: Baie[]; rooms: Espace[] }
+interface Niveau { id: string; name: string; elevation: number; walls: Mur[]; doors: Baie[]; windows: Baie[]; rooms: Espace[]; paths: Trace[]; stairs: Volee[] }
 
 const jeu = JSON.parse(readFileSync(resolve(__dirname, "../../../api/src/data/examples/p118-native-model.json"), "utf8")) as JeuNatif
   & { domains: { floorDesign: { levels: Record<string, Niveau> } } };
@@ -136,6 +138,52 @@ it("P.118 : le contrôle des murs voit les baies non percées, et le rapport d'i
   const perces = niveaux.flatMap((n) => n.walls.filter((w) => [...n.doors, ...n.windows].some((d) => d.hostWallId === w.id)).map((w) => ({ n, w })));
   expect(perces.length).toBeGreaterThan(0);
   for (const { n, w } of perces) expect(ecartsMur(n, w, objets.get(gid(w.id))), w.id).toEqual(["volume"]);
+}, 120_000);
+
+const aireDe = (p: readonly Paire[]) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]!; return s + a[0] * b[1] - a[1] * b[0]; }, 0)) / 2;
+const hauteurs = (o: ObjetIfcStructure) => { const z = o.positions.filter((_, i) => i % 3 === 2); return [Math.min(...z), Math.max(...z)] as const; };
+
+it.each(SCHEMAS_IFC)("P.118 %s : dalles, toiture et acrotère gardent leur étage, leurs cotes et leur volume, trous déduits", (schema) => {
+  const ecrit = exporterIfcStructure(importe.modele, { schema, nom: "P118", maintenant: new Date(horodatage), georef: false, reference: null });
+  const dalles = lireIfcStructure(ecrit.contenu).objets.filter((o) => o.classe === "IfcSlab");
+  let trous = 0;
+  const attendues = niveaux.flatMap((n) => n.paths.filter((p) => p.role === "floor-slab" || p.role === "roof-slab").map((p) => ({ n, p })));
+  for (const { n, p } of attendues) {
+    const bas = n.elevation + p.baseOffset;
+    // Le pan d'un toit a son propre identifiant sous l'IfcRoof : il se reconnaît à son nom, son étage et son altitude.
+    const trouvees = dalles.filter((o) => (p.role === "floor-slab" ? o.globalId === gid(p.id) : o.nom === p.name && Math.abs(hauteurs(o)[0] - bas) < 1e-5));
+    expect(trouvees, p.id).toHaveLength(1);
+    const o = trouvees[0]!, [z0, z1] = hauteurs(o);
+    expect(o.etage, p.id).toBe(gid(`niveau|${n.id}`));
+    expect(z0, p.id).toBeCloseTo(bas, 5);
+    expect(z1, p.id).toBeCloseTo(bas + p.height, 5);
+    expect(Math.abs(volume(o) - (aireDe(p.points) - (p.holes ?? []).reduce((s, h) => s + aireDe(h.poly), 0)) * p.height), p.id).toBeLessThan(1e-3);
+    trous += p.holes?.length ?? 0;
+  }
+  expect({ dalles: dalles.length, attendues: attendues.length, trous }).toEqual({ dalles: 8, attendues: 8, trous: 21 });
+}, 120_000);
+
+it.each(SCHEMAS_IFC)("P.118 %s : les 27 volées gardent leur place, leur largeur et leur hauteur ; les 5 renvois de plan n'ont pas de corps", (schema) => {
+  const ecrit = exporterIfcStructure(importe.modele, { schema, nom: "P118", maintenant: new Date(horodatage), georef: false, reference: null });
+  const objets = new Map(lireIfcStructure(ecrit.contenu).objets.map((o) => [o.globalId, o]));
+  let volees = 0, renvois = 0;
+  for (const n of niveaux) for (const v of n.stairs) {
+    const o = objets.get(gid(v.id));
+    if (v.planReferenceOnly || v.incomingDisplay) { expect(o, v.id).toBeUndefined(); renvois++; continue; }
+    volees++;
+    expect(o, v.id).toMatchObject({ classe: "IfcStair", etage: gid(`niveau|${n.id}`) });
+    const l = Math.hypot(v.b[0] - v.a[0], v.b[1] - v.a[1]), ux = (v.b[0] - v.a[0]) / l, uy = (v.b[1] - v.a[1]) / l;
+    const boite = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = 0; i < o!.positions.length; i += 3) {
+      const x = o!.positions[i]! - v.a[0], y = o!.positions[i + 1]! - v.a[1];
+      [x * ux + y * uy, y * ux - x * uy, o!.positions[i + 2]!].forEach((c, k) => {
+        boite[2 * k] = Math.min(boite[2 * k]!, c); boite[2 * k + 1] = Math.max(boite[2 * k + 1]!, c);
+      });
+    }
+    const bas = n.elevation + v.baseOffset;
+    [0, l, -v.width / 2, v.width / 2, bas, bas + v.height].forEach((c, k) => expect(boite[k], `${v.id} ${k}`).toBeCloseTo(c, 5));
+  }
+  expect({ volees, renvois }).toEqual({ volees: 27, renvois: 5 });
 }, 120_000);
 
 it("P.118 : les 45 espaces déclarés arrivent en locaux, avec leur étage, leur nom et leur aire déclarée", () => {
