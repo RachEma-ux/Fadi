@@ -124,8 +124,27 @@ describe("Balise — CA-BAL", () => {
 });
 
 describe("Police géométrique et Texte 3D — CA-T3D", () => {
-  it("les glyphes connus ont un contour ; « O » a un trou ; « I » un seul polygone ; minuscules et accents ramenés", () => {
-    expect(glypheDe("é")).toEqual(glypheDe("E"));
+  it("les glyphes connus ont un contour ; « O » a un trou ; « I » un seul polygone ; minuscules, accents et signes français dessinés", () => {
+    // Minuscules et accents ont leur propre dessin ; l'accent dépasse la capitale, la cédille descend sous la ligne.
+    for (const [x, y] of [["e", "E"], ["é", "e"], ["É", "E"], ["é", "è"], ["ç", "c"], ["Œ", "O"], ["î", "i"]] as const) expect(glypheDe(x), `${x} ${y}`).not.toEqual(glypheDe(y));
+    expect(contoursDuGlyphe(glypheDe("É")!)).toHaveLength(2);
+    const bornes = (t: string) => { const y = geometrieDuTexte(t, 0.7).polygones.flat(2).map((p) => p.y); return [Math.min(...y), Math.max(...y)].map((v) => Math.round(v * 1e6) / 1e6); };
+    expect(bornes("E")).toEqual([0, 0.7]);
+    expect(bornes("É")).toEqual([0, 1]);
+    expect(bornes("é")).toEqual([0, 0.8]);
+    expect(bornes("ç")).toEqual([-0.2, 0.5]);
+    // Deux lignes ne se touchent jamais : accents de l'une, cédille de l'autre.
+    expect(bornes("Ç\nÉ")[0]).toBeCloseTo(-1.3, 9);
+    expect(bornes("AB\nCD")[0]).toBeCloseTo(-0.9, 9);
+    const tout = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸŒÆàâäçéèêëîïôöùûüÿœæ0123456789«»“”\"'’.,;:!?…-–—+±×=%°²³€$£§@#&*_/\\|()[]<>Øøµ·•";
+    expect(geometrieDuTexte(`${tout} \u00a0\u202f`, 0.3).ignores).toEqual([]);
+    expect(geometrieDuTexte("e\u0301", 0.3)).toEqual(geometrieDuTexte("é", 0.3));
+    expect(geometrieDuTexte("a漢b", 0.3).ignores).toEqual(["漢"]);
+    // Aucun signe n'a deux cellules qui ne se touchent que par un coin : chaque texte extrudé est un solide.
+    for (const ch of tout) {
+      const { lignes } = glypheDe(ch)!, plein = (r: number, c: number) => lignes[r]?.[c] === "1";
+      for (let r = 0; r + 1 < lignes.length; r++) for (let c = 0; c < lignes[r]!.length; c++) for (const d of [-1, 1]) expect(plein(r, c) && plein(r + 1, c + d) && !plein(r + 1, c) && !plein(r, c + d), `${ch} ${r},${c}`).toBe(false);
+    }
     const o = contoursDuGlyphe(glypheDe("O")!);
     expect(o).toHaveLength(1);
     expect(o[0]).toHaveLength(2);
