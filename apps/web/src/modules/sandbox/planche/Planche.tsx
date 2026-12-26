@@ -14795,25 +14795,36 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [erreurPub, setErreurPub] = useState<string | null>(null);
   const [lecteurHorsLigne, setLecteurHorsLigne] = useState<{ script: string; feuille: string } | null>(null);
   const aujourdhuiPub = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
-  const rafraichirPubliees = () =>
-    listerPresentations()
+  const lecturePub = useRef(0);
+  const [etatListePub, setEtatListePub] = useState<"attente" | "lue" | "erreur">("attente");
+  const rafraichirPubliees = () => {
+    const lecture = ++lecturePub.current;
+    setEtatListePub("attente");
+    return listerPresentations()
       .then((r) => {
+        if (lecture !== lecturePub.current) return;
+        setEtatListePub("lue");
         setPubliees(r.presentations);
         setOrganisationsPub(r.organisations);
         setChoisiePub((c) => (c && r.presentations.some((p) => p.jeton === c && presentationActive(p, aujourdhuiPub)) ? c : (r.presentations.find((p) => presentationActive(p, aujourdhuiPub))?.jeton ?? null)));
       })
       .catch(() => {
+        if (lecture !== lecturePub.current) return;
+        setEtatListePub("erreur");
         setPubliees([]);
         setOrganisationsPub(null);
       });
+  };
   const chargerLecteurHorsLigne = async () => {
     if (lecteurHorsLigne) return lecteurHorsLigne;
     const l = await lireLecteurHorsLigne();
     setLecteurHorsLigne(l);
     return l;
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (panneau !== "publication") return;
+    // Le partage peut avoir changé ailleurs. Masquer les anciennes audiences avant le premier affichage.
+    setErreurPub(null);
     void rafraichirPubliees();
     void chargerLecteurHorsLigne().catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -21114,7 +21125,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 echeance={echeancePub}
                 onEcheance={setEcheancePub}
                 organisations={organisationsPub}
-                publiees={publiees}
+                publiees={etatListePub === "lue" ? publiees : null}
                 aujourdhui={aujourdhuiPub}
                 choisie={choisiePub}
                 onChoisir={setChoisiePub}
@@ -21127,7 +21138,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onAnnulerLumiere={() => lumierePieces.annuler("publication")}
                 issueLumiere={issueLumierePub && issueLumierePub !== "faite" ? t(`planche.presentation.lumiere.issue.${issueLumierePub}`) : null}
                 calcul={calculPub}
-                erreur={erreurPub}
+                erreur={etatListePub === "erreur" ? t("planche.publication.page.erreur") : erreurPub}
                 apercu={{ picto: COMMANDES_LECTEUR[0]!.picto, raccourci: COMMANDES_LECTEUR[0]!.raccourci, motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}
                 executer={executerPub}
                 disponibilite={disponibiliteCommandePub}

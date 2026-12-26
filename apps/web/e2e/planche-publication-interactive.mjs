@@ -168,7 +168,20 @@ try {
   const relire = async () => {
     await panneau.locator(".canevas-fermer").first().click();
     await panneau.waitFor({ state: "detached" });
-    await troisTemps("u", "publier-presentation");
+    // Tant que la relecture est retenue, aucune ancienne audience ne doit réapparaître.
+    const lecture = "**/sandbox/presentations";
+    const { promise: feuVert, resolve: liberer } = Promise.withResolvers();
+    await page.route(lecture, async (route) => {
+      await feuVert;
+      await route.fallback(); // Conserver aussi la réponse simulée de PLA-431.
+    }, { times: 1 });
+    try {
+      await Promise.all([page.waitForRequest(lecture), troisTemps("u", "publier-presentation")]);
+      await panneau.waitFor();
+      check("réouverture : aucune audience périmée pendant la lecture", !(await badge.isVisible()));
+    } finally {
+      liberer();
+    }
     await panneau.locator("[data-planche-publication='prete']").waitFor();
     await badge.waitFor();
     return ((await badge.textContent()) ?? "").trim();
@@ -220,6 +233,14 @@ try {
   await page.waitForFunction((j) => document.querySelector(`[data-planche-publication-item='${j}'] [data-planche-publication-audience-ligne]`)?.getAttribute("data-planche-publication-audience-ligne") === "moi", jetonPub);
   check("Restreindre : la ligne revient à « Moi seul », sans révocation", (await ligne.getAttribute("data-actif")) === "oui");
   check("B : de nouveau « Présentation indisponible »", (await etatPageB()) === "indisponible");
+  // En échec, le panneau explique le refus de lecture sans revenir aux anciennes audiences.
+  await panneau.locator(".canevas-fermer").first().click();
+  await panneau.waitFor({ state: "detached" });
+  await page.route("**/sandbox/presentations", (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await troisTemps("u", "publier-presentation");
+  await panneau.locator("[data-planche-publication-note]").filter({ hasText: "Serveur injoignable. Réessayez plus tard." }).waitFor();
+  check("lecture refusée : motif affiché sans ancienne audience", !(await badge.isVisible()));
+
   // --- Publication antérieure au choix : privée, dite à son auteur, rouverte en un geste au même lien (PLA-431) -----------
   const listeServie = "**/sandbox/presentations";
   await page.route(listeServie, async (route) => {

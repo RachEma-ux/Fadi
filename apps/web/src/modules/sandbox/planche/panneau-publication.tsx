@@ -106,7 +106,8 @@ export function PanneauPublication({
   onEcheance: (j: string) => void;
   /** Organisations actives du compte ; `null` = inconnu (hors connexion). */
   organisations: number | null;
-  publiees: readonly PresentationPubliee[];
+  /** null tant que les audiences de cette ouverture ne sont pas connues. */
+  publiees: readonly PresentationPubliee[] | null;
   aujourdhui: string;
   choisie: string | null;
   /** Révocation demandée, en attente de confirmation. */
@@ -148,7 +149,7 @@ export function PanneauPublication({
           ? t("planche.publication.etat.jusqua", { date: dateHeure(p.creeLe), echeance: jour(p.echeance) })
           : t("planche.publication.etat.active", { date: dateHeure(p.creeLe) });
   const active = (p: PresentationPubliee) => p.revoqueLe === null && (p.echeance === null || p.echeance >= aujourdhui);
-  const actives = publiees.filter(active).length;
+  const actives = publiees?.filter(active).length ?? 0;
   const sansOrganisation = organisations === 0;
   const plans = `${r.plans === 0 ? t("planche.publication.plan.aucun") : r.plans === 1 ? t("planche.publication.plan.un") : t("planche.publication.plan.valeur", { n: n(r.plans) })}${r.scenes === 0 ? "" : `, ${r.scenes === 1 ? t("planche.publication.plan.scenes.un") : t("planche.publication.plan.scenes", { n: n(r.scenes) })}`}`;
   const resumeSortie = sortie === "lien" ? t(audience === "moi" ? "planche.publication.resume.lien.moi" : "planche.publication.resume.lien.organisations") : t("planche.publication.resume.fichier");
@@ -241,7 +242,7 @@ export function PanneauPublication({
           </label>
         )}
       </SectionPliable>
-      <SectionPliable nom="publication-publiees" titre={t("planche.publication.publiees", { n: n(publiees.length) })} resume={t(actives === 0 ? "planche.publication.resume.actives.aucune" : actives === 1 ? "planche.publication.resume.actives.un" : "planche.publication.resume.actives", { n: n(actives) })} resultat={publieeIci}>
+      {publiees !== null && <SectionPliable nom="publication-publiees" titre={t("planche.publication.publiees", { n: n(publiees.length) })} resume={t(actives === 0 ? "planche.publication.resume.actives.aucune" : actives === 1 ? "planche.publication.resume.actives.un" : "planche.publication.resume.actives", { n: n(actives) })} resultat={publieeIci}>
         {publiees.length === 0 && <p className="inspecteur-aide">{t("planche.publication.publiees.aucune")}</p>}
         <ul className="planche-publication-liste">
           {publiees.map((p) => (
@@ -282,7 +283,7 @@ export function PanneauPublication({
             </li>
           ))}
         </ul>
-      </SectionPliable>
+      </SectionPliable>}
       {revocation && <ConfirmationPanneau nom="revocation" texte={t("planche.publication.revoquer.confirmer", { nom: revocation.nom })} confirmer={t("planche.publication.revoquer-presentation")} onConfirmer={revocation.onConfirmer} onAnnuler={revocation.onAnnuler} />}
       <p className="inspecteur-aide" role="status" data-planche-publication-note>
         {erreur ?? t(calcul ? "planche.publication.calcul" : "planche.publication.note")}
