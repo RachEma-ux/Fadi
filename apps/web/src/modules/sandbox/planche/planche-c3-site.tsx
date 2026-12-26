@@ -1,3 +1,5 @@
+import { AxesSurTerrain, voirieOsm } from "./axes-sur-terrain";
+import type { ZoneAxes } from "@parcours/sandbox-planche-model";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { axesDuContexte, batiDuContexte, contexteSiteDe, coteContexteValide, empriseAutour, fusionnerLeve, poserContexteSite, systemeVerticalPlanche, terrainSiteDe, type ContexteLu, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { lireCouchesContexte, lireObjetsEmprise, resumeBati, zonesNonLues, type CoucheContexte, type ZoneNonLue } from "./contexte-geodata";
@@ -346,9 +348,10 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
       setEtat(x instanceof ErreurTerrainGeoData ? (x.code === "ferme" ? "refus" : x.code === "trop-grand" ? "trop-grand" : x.code === "demande" ? "latitude" : "erreur") : "erreur");
     }
   }
-  function poser() {
+  const osm = voirieOsm(lu);
+  function poser(zone?: ZoneAxes) {
     if (!e || !actuel || !lu || lecture) return;
-    const r = poserContexteSite(modele, e, lu, actuel.cote, luBati ? "Contexte GeoData" : "Voirie GeoData", luBati);
+    const r = poserContexteSite(modele, e, lu, actuel.cote, luBati ? "Contexte GeoData" : "Voirie GeoData", luBati, null, zone);
     if (!r.ok) return setEtat("vide");
     setEtat(appliquer(modele, r.modele, titre) ? "pose" : "erreur");
   }
@@ -422,6 +425,7 @@ function ContexteCote({ cible, modele, lecture, appliquer }: Props) {
     {deja && <p>Un contexte chargé depuis l’emplacement sera remplacé.</p>}
     {etat === "vide" && <p role="alert">Aucun axe de voirie dans l’emprise.</p>}
     {etat === "pose" && <p role="status">{luBati ? "Voirie et bâti posés." : "Voirie posée."}</p>}
-    <button type="button" className="est-principal" disabled={lecture || !lu || etat === "pose"} onClick={poser}>Poser dans la Planche</button>
+    {e && osm && actuel && lu && <AxesSurTerrain key={cle} modele={modele} e={e} lu={lu} cote={actuel.cote} lecture={lecture || etat==="pose"} bati={!!luBati} poser={poser} />}
+    <button type="button" className="est-principal" disabled={lecture || !lu || etat === "pose"} onClick={()=>poser()}>{osm ? t("planche.axesTerrain.plat") : "Poser dans la Planche"}</button>
   </div>;
 }
