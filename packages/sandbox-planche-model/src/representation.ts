@@ -8,6 +8,7 @@ import { creditsDesObjets, creditsLibres } from "./origine-objets.js";
 import { appliquer, composer, contexte, estSolide, matriceMonde, positionsFace, transformerNormale, type Arete, type Contexte, type Face, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { maillageDuSolideControle, motifNonSolide, translaterMaillage, triangulerFaceControlee, volumeDuMaillage } from "./maillage.js";
 import { normalize, v3, type Vec3 } from "./vecteur.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export interface MaillagePlanche {
   /** Identifiant de l'occurrence, ou `"racine"` pour la géométrie libre. */
@@ -56,6 +57,7 @@ function triangulerContexte(m: Modele, c: Contexte, M: Matrice4 | null, position
 
 /** Maillages des objets de la racine (masqués exclus) puis de la géométrie libre, dans un ordre stable (identifiants). */
 export function maillagesPlanche(m: Modele): MaillagePlanche[] {
+  m = modeleCompte(m);
   const sortie: MaillagePlanche[] = [];
   const occurrences = Object.values(m.racine.occurrences)
     .filter((o) => !o.masquee)

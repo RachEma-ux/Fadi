@@ -2,6 +2,7 @@ import type { Modele } from "./geometrie-libre.js";
 import { guidIfc } from "./echanges-ifc.js";
 import { rubriqueBim } from "./ifc-structure.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 type Cellule = string | number | boolean | null | undefined;
 function cellule(v:Cellule) {
@@ -19,6 +20,7 @@ function feuille(nom:string,colonnes:string,lignes:Cellule[][]) {
 /** Extrait COBie SpreadsheetML en lecture sur les rubriques BIM de F16.
  * Une surface géométrique sans qualification ne vaut ni surface nette ni brute. */
 export function exporterCobie(m:Modele) {
+  m = modeleCompte(m);
   const espaces = locauxTries(m).map(l=>{
     const mesure=mesurerLocal(m,l);
     return [l.numero,null,null,l.usage,mesure.niveau?.nom,l.nom,null,"IfcSpace",guidIfc("local|"+l.id),

@@ -14,7 +14,9 @@ page publique). Propre à Fadi, hors catalogue.
 - **Lien** (`/sandbox/presentations`, `/presentation/api`, table `sandbox_presentations`) : jeton aléatoire de 32 signes ;
   lu seulement par un compte connecté, propriétaire ou membre actif d'une organisation active dont le propriétaire est
   aussi membre actif ; sinon « indisponible », sans dire pourquoi. Sans session, la page `/presentation/:jeton` demande la
-  connexion sans rien montrer du projet, puis y revient. Révocable, échéance facultative (heure suisse). 40 Mo au plus,
+  connexion sans rien montrer du projet, puis y revient. Un autre compte que l'auteur la lit sans la position du site
+  (terrain, parcelle, soleil), par le même contrôle que le lien de consultation (`position-accordee.ts`) ; une présentation
+  publiée avant que Fadi marque ses objets situés est à publier de nouveau pour lui. Révocable, échéance facultative (heure suisse). 40 Mo au plus,
   50 publications actives par compte.
 - **Fichier hors ligne** : une page .html unique, sans aucune ressource extérieure : le lecteur de l'étape 3 construit à
   part (`apps/web/scripts/construire-lecteur-hors-ligne.mjs`, servi sous `/hors-ligne/`), sa feuille (bloc « Lecteur de

@@ -10,6 +10,7 @@ import { mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { maillagesPlanche } from "./representation.js";
 import { nonEtanchesDe, nonMesurablesDe, omisExport, type ExportMaillage } from "./echanges.js";
+import { descriptionVariante, modeleCompte, varianteComptee } from "./variantes-vue.js";
 import { JEU_CREDITS_RELIEF } from "./origine-ifc.js";
 import { creditsDesObjets, creditsLibres } from "./origine-objets.js";
 
@@ -92,6 +93,8 @@ const reel = (x: number): string => {
 };
 
 export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new Date()): ExportMaillage {
+  const variante = varianteComptee(m);
+  m = modeleCompte(m);
   const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0);
   const l: string[] = [];
   let n = 0;
@@ -121,7 +124,7 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
   const fiche = m.annotations?.reglages?.ficheProjet ?? {};
   const rev = m.annotations?.reglages?.revision;
   const ou = (v: string | undefined | null) => (v ? chaineIfc(v) : "$");
-  const description = [fiche.maitreOuvrage ? `Maître d'ouvrage : ${fiche.maitreOuvrage}` : "", fiche.auteur ? `Auteur du projet : ${fiche.auteur}` : ""].filter(Boolean).join(" ; ");
+  const description = [fiche.maitreOuvrage ? `Maître d'ouvrage : ${fiche.maitreOuvrage}` : "", fiche.auteur ? `Auteur du projet : ${fiche.auteur}` : "", variante === undefined ? "" : descriptionVariante(variante)].filter(Boolean).join(" ; ");
   const phase = rev ? [rev.statut, rev.indice ? `indice ${rev.indice}` : ""].filter(Boolean).join(" ") : "";
   const projet = e(`IFCPROJECT('${guidIfc("projet")}',$,${chaineIfc(fiche.projet || nom)},${ou(description)},$,${ou(fiche.numero)},${ou(phase)},(#${contexte}),#${unites})`);
   const placementSite = e(`IFCLOCALPLACEMENT($,#${axes})`);

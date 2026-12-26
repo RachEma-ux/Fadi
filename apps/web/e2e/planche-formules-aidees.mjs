@@ -37,7 +37,8 @@ try{
   const dyn=p.locator('[data-planche-panneau="dynamique"]');
   const modele=()=>p.evaluate(()=>window.fadiPlanche.modele());
   const param=nom=>dyn.locator(`[data-planche-dynamique-parametre="${nom}"] [data-planche-aide-formule="parametre"]`);
-  await dyn.locator("[data-planche-dynamique-parametres] summary").click();
+  await dyn.locator('details[data-section-pliable="dynamique-formules"] > summary').click();
+  await dyn.locator('details[data-section-pliable="dynamique-parametres"] > summary').click();
   const largeur=param("LenX"), avant=await modele();
   await largeur.fill("=Projet!Mo+0.5");
   await largeur.evaluate(x=>x.setSelectionRange(10,10));await largeur.press("ArrowRight");await largeur.press("ArrowLeft");

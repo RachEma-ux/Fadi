@@ -1,5 +1,9 @@
 # État — Studio
 
+## Troisième tête « 3D Engine » · 2026-12-25 (heure suisse 22:40)
+
+`IMPORT-PLANCHE.md` (limites connues) : un onglet resté sur une version antérieure qui efface un terrain ne perd plus la mémoire du site quand la version remplacée en avait une (`garderMemoireSite`) ; reste dit : un terrain importé puis effacé entre deux enregistrements par cet onglet ne laisse aucune trace. Aucun autre fichier du chantier touché.
+
 ## Réunion GeoData (première tête) · 2026-12-25 (heure suisse 22:10)
 
 - **Implémenté, en PR, non fusionné** : `6600743d1` sur main `fc211bfcc` ; côté Studio : sites d'étude (migration 0140), jeu de contexte borné par une zone (Studio 05), archive et manifeste des sites.

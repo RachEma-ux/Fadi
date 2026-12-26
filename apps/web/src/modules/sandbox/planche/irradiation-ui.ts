@@ -22,6 +22,8 @@ export function texteRefusIrradiation(r: { readonly refus: RefusIrradiation; rea
   switch (r.refus) {
     case "emplacement":
       return t("planche.f17.irradiation.refus.emplacement");
+    case "pole":
+      return t("planche.f17.pole");
     case "meteo":
       return t("planche.f17.irradiation.motif.sans-fichier");
     case "source":

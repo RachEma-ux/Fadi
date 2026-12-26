@@ -24,6 +24,7 @@ import { lireNoyauAscenseur, type MotifNoyauAscenseur } from "../noyaux-ascenseu
 import { anneauRetombee, etendueDalle } from "../dalles.js";
 import type { Definition, ModeleAtelier, Niveau, Occurrence, OccurrenceQuelconque } from "../modele.js";
 import { niveauxOrdonnes } from "../modele.js";
+import { libelleProvenance, numerosAssemblages } from "../ontologies/mechanical/references-pieces.js";
 import { etendueMur, maillageObjet, releveDalle } from "../projection/maillage.js";
 import { designationSection } from "../ontologies/structure/sections.js";
 import { longueurBarre } from "../ontologies/structure/geometrie.js";
@@ -392,6 +393,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       } else l.nonEvalues.push(t.dalle.id);
     }
   }
+  const numerosAsm = numerosAssemblages(etat);
   for (const o of objets) {
     const nom = ("nom" in o.params && typeof o.params.nom === "string" && o.params.nom) || null;
     switch (o.classe) {
@@ -605,6 +607,8 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         pset(id, "Fadi_Piece", [
           o.params.reference ? `#${prop("Reference", label(o.params.reference))}` : null,
           o.params.numero !== null ? `#${prop("Numero", `IFCINTEGER(${o.params.numero})`)}` : null,
+          o.params.revision ? `#${prop("Revision", label(o.params.revision))}` : null,
+          o.params.provenance ? `#${prop("Origine", label(libelleProvenance(etat, o.params.provenance)!))}` : null,
           o.params.materiau ? `#${prop("Materiau", label(o.params.materiau))}` : null,
           o.params.volume !== null ? `#${prop("Volume", `IFCVOLUMEMEASURE(${reelStep(o.params.volume)})`)}` : null,
           o.params.assemblageId ? `#${prop("Assemblage", label(o.params.assemblageId))}` : null,
@@ -621,6 +625,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         identite(id, o);
         const liaisons = objets.filter((l): l is Occurrence<"liaison"> => l.classe === "liaison" && (etat.objets[l.params.a] as Occurrence<"piece-mecanique"> | undefined)?.params.assemblageId === o.id);
         pset(id, "Fadi_Assemblage", [
+          `#${prop("NumeroHierarchique", label(numerosAsm.get(o.id)!))}`,
           `#${prop("Position", label(`${reelStep(o.params.position.x)};${reelStep(o.params.position.y)};${reelStep(o.params.z)}`))}`,
           `#${prop("Angle", `IFCPLANEANGLEMEASURE(${reelStep(o.params.angle.value)})`)}`,
           `#${prop("Liaisons", `IFCINTEGER(${liaisons.length})`)}`,
@@ -1200,9 +1205,9 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
     pset(id, "Fadi_AssemblageSoude", [`#${prop("Soudures", `IFCINTEGER(${w.soudures.length})`)}`, `#${prop("LongueurCordon", `IFCPOSITIVELENGTHMEASURE(${reelStep(w.longueur)})`)}`]);
     compter("assemblage-soude", "IfcElementAssembly", "—", true, "assemblage soudé (dérivé des soudures) : IfcElementAssembly .WELDED. agrégeant ses éléments");
   }
-  // Assemblages (P2-2) : chaque assemblage agrège ses pièces.
+  // Assemblages (P2-2) : chaque assemblage agrège ses pièces et ses sous-assemblages (DA-10-15).
   for (const a of objets.filter((o): o is Occurrence<"assemblage"> => o.classe === "assemblage")) {
-    const membres = objets.filter((o): o is Occurrence<"piece-mecanique"> => o.classe === "piece-mecanique" && o.params.assemblageId === a.id).map((o) => produits.get(o.id)).filter((x): x is number => x !== undefined);
+    const membres = objets.filter((o) => (o.classe === "piece-mecanique" && o.params.assemblageId === a.id) || (o.classe === "assemblage" && o.params.parentId === a.id)).map((o) => produits.get(o.id)).filter((x): x is number => x !== undefined);
     if (membres.length && produits.get(a.id) !== undefined) s.ajouter(`IFCRELAGGREGATES(${gid(`rel-assemblage|${a.id}`)},$,$,$,${ref(produits.get(a.id)!)},${liste(membres)})`);
   }
   // Réseaux (P2-5) : un IfcDistributionPort par port (emboîté par IfcRelNests), une IfcRelConnectsPorts par connexion,

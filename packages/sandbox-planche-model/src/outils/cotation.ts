@@ -1,8 +1,8 @@
 /**
  * Outil Cotes (cahier-planche §4.28, relevé mesure-camera-panneaux §1.2) — machine pure.
  *
- * Repos : un clic sur une ARÊTE prend ses deux extrémités, un clic sur la COURBE d'un cercle (ou polygone) prépare une
- * cote de DIAMÈTRE ; sinon le clic pose le premier point (étape 2), puis le second (étape 3). Étape 3 : « Placez la
+ * Repos : un clic sur une ARÊTE prend ses deux extrémités, un clic sur une COURBE prépare une cote de DIAMÈTRE
+ * (cercle, polygone) ou de RAYON (arc), Alt passe de l'une à l'autre ; sinon le clic pose le premier point (étape 2), puis le second (étape 3). Étape 3 : « Placez la
  * cote. » : le clic de placement crée la cote (le point cliqué fixe la ligne de cote) et l'outil revient au repos.
  * Une cote linéaire entre deux sommets existants est ASSOCIÉE à ces sommets (sa valeur suit leur déplacement).
  * Échap annule.
@@ -14,8 +14,8 @@
  *   pour finir, puis placement : une cote par intervalle et la cote totale), de niveau (±0,00 du projet ou NGF, option
  *   « Référence »), de pente (en %, flèche vers la descente).
  */
-import { type Cote } from "../annotations.js";
-import { cotesEnChaine } from "../cotes.js";
+import { type Cote, type MesureCourbe } from "../annotations.js";
+import { cercleDeLaCourbe, cotesEnChaine, positionSommet } from "../cotes.js";
 import { type Id, aretesDeLaCourbe, contexte, modifierAnnotations } from "../geometrie-libre.js";
 import { type Inference, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
@@ -57,8 +57,13 @@ export interface EtatCotation {
   readonly a: Vec3 | null;
   readonly b: Vec3 | null;
   readonly sommets: readonly [Id | undefined, Id | undefined];
-  /** Cote de diamètre en préparation (étape 3) : courbe visée. */
-  readonly diametre: { readonly courbe: Id; readonly centre: Vec3; readonly rayon: number; readonly normale: Vec3 } | null;
+  /** Cote de rayon ou de diamètre en préparation (étape 3) : courbe visée. */
+  readonly diametre: { readonly courbe: Id; readonly centre: Vec3; readonly rayon: number; readonly normale: Vec3; readonly mesure: MesureCourbe } | null;
+  /**
+   * Arête de courbe cliquée : « Linéaire » cote ce segment. `depart` : le clic a touché un sommet de la courbe, premier
+   * point d'une cote linéaire ; Rayon et Diamètre restent proposés (petit arc, doigt : le sommet attire le clic).
+   */
+  readonly segment: { readonly a: Vec3; readonly b: Vec3; readonly sommets: readonly [Id, Id]; readonly depart?: { readonly p: Vec3; readonly sommet: Id } } | null;
   readonly inference: Inference | null;
   readonly erreur: string | null;
   /** (Cas 2, lot 1) Genre de cote posé. */
@@ -69,7 +74,7 @@ export interface EtatCotation {
   readonly chaine: readonly { readonly p: Vec3; readonly sommet?: Id }[];
 }
 
-const initial = (): EtatCotation => ({ etape: 1, a: null, b: null, sommets: [undefined, undefined], diametre: null, inference: null, erreur: null, genre: "lineaire", reference: "projet", chaine: [] });
+const initial = (): EtatCotation => ({ etape: 1, a: null, b: null, sommets: [undefined, undefined], diametre: null, segment: null, inference: null, erreur: null, genre: "lineaire", reference: "projet", chaine: [] });
 const repos = (e: EtatCotation): EtatCotation => ({ ...initial(), genre: e.genre, reference: e.reference, inference: e.inference });
 
 function inferer2(ctx: ContexteOutil, rayon: Rayon, tolerance: number, depart?: Vec3): Inference {
@@ -82,13 +87,18 @@ const cheminDe = (ctx: ContexteOutil): { chemin?: readonly Id[] } => {
   return { chemin: ctx.chemin && ctx.chemin.length ? ctx.chemin : [ctx.dans] };
 };
 
-/** Courbe fermée (cercle, polygone) du contexte à laquelle appartient l'arête `id`, ou null. */
-function courbeFermee(ctx: ContexteOutil, arete: Id): EtatCotation["diametre"] {
+/** Mesures d'une courbe, dans l'ordre d'Alt. */
+export const MESURES_COURBE: readonly MesureCourbe[] = ["rayon", "diametre"];
+
+/** Cercle, polygone ou arc du contexte auquel appartient l'arête `id` : diamètre s'il est fermé, rayon sinon ; ou null. */
+function courbeCotable(ctx: ContexteOutil, arete: Id): EtatCotation["diametre"] {
   const c = contexte(ctx.modele, ctx.dans);
   const a = c.aretes[arete];
   if (!a?.courbe) return null;
   const k = c.courbes[a.courbe];
-  if (!k || k.genre === "arc" || k.genre === "libre") return null;
+  if (!k) return null;
+  const lu = cercleDeLaCourbe(ctx.modele, cheminDe(ctx).chemin, k.id);
+  if (!lu || lu === "deformee") return null;
   const aretes = aretesDeLaCourbe(ctx.modele, arete, ctx.dans !== undefined ? { dans: ctx.dans } : {});
   // Fermée : chaque sommet de la courbe est partagé par deux de ses arêtes.
   const usages = new Map<Id, number>();
@@ -98,8 +108,23 @@ function courbeFermee(ctx: ContexteOutil, arete: Id): EtatCotation["diametre"] {
     usages.set(x.a, (usages.get(x.a) ?? 0) + 1);
     usages.set(x.b, (usages.get(x.b) ?? 0) + 1);
   }
-  if ([...usages.values()].some((n) => n !== 2)) return null;
-  return { courbe: k.id, centre: k.centre, rayon: k.rayon, normale: k.normale };
+  const fermee = [...usages.values()].every((n) => n === 2);
+  return { courbe: k.id, centre: lu.centre, rayon: lu.rayon, normale: lu.normale, mesure: fermee ? "diametre" : "rayon" };
+}
+
+/** Arête d'un arc, d'un cercle ou d'un polygone partant du sommet cliqué, ou null. */
+function segmentDeCourbe(ctx: ContexteOutil, sommet: Id, p: Vec3): EtatCotation["segment"] {
+  const arete = Object.values(contexte(ctx.modele, ctx.dans).aretes).find((x) => (x.a === sommet || x.b === sommet) && courbeCotable(ctx, x.id));
+  const chemin = cheminDe(ctx).chemin;
+  const a = arete && positionSommet(ctx.modele, chemin, arete.a);
+  const b = arete && positionSommet(ctx.modele, chemin, arete.b);
+  return a && b ? { a, b, sommets: [arete.a, arete.b], depart: { p, sommet } } : null;
+}
+
+/** Même courbe, relue depuis l'arête qui relie deux de ses sommets. */
+function courbeDuSegment(ctx: ContexteOutil, [a, b]: readonly [Id, Id]): EtatCotation["diametre"] {
+  const arete = Object.values(contexte(ctx.modele, ctx.dans).aretes).find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+  return arete ? courbeCotable(ctx, arete.id) : null;
 }
 
 /**
@@ -135,7 +160,7 @@ function creer(ctx: ContexteOutil, etat: EtatCotation, position: Vec3): Transiti
       }
       const cid = id("c");
       let c: Cote;
-      if (etat.diametre) c = { id: cid, genre: "diametre", ...etat.diametre, position };
+      if (etat.diametre) c = { id: cid, genre: "diametre", ...etat.diametre, position, ...ch };
       else if (etat.genre === "niveau") c = { id: cid, genre: "niveau", point: etat.a as Vec3, ...(etat.sommets[0] ? { sommet: etat.sommets[0] } : {}), reference: etat.reference, position, ...ch };
       else {
         const assoc = etat.sommets[0] && etat.sommets[1] ? { sommets: [etat.sommets[0], etat.sommets[1]] as [Id, Id] } : {};
@@ -157,6 +182,8 @@ function projeterSurLigne(p: Vec3, a: Vec3, b: Vec3): Vec3 {
 }
 
 function options(e: EtatCotation): OptionOutil[] {
+  // Courbe visée : ce qu'on en cote remplace le genre, le temps de la pose.
+  if (e.diametre || e.segment) return [{ id: "mesure", valeur: e.diametre?.mesure ?? "lineaire", valeurs: ["lineaire", ...MESURES_COURBE].map((g) => ({ id: g, disponible: true, ...(g === "lineaire" ? {} : { raccourci: "Alt" }) })) }];
   const o: OptionOutil[] = [{ id: "genre", valeur: e.genre, valeurs: GENRES_COTATION.map((g) => ({ id: g, disponible: true, raccourci: "Alt" })) }];
   if (e.genre === "niveau") o.push({ id: "reference", valeur: e.reference, valeurs: [{ id: "projet", disponible: true }, { id: "ngf", disponible: true }] });
   return o;
@@ -188,20 +215,21 @@ export const machineCotation: MachineOutil<EtatCotation> = {
         if (etat.genre === "niveau") return { etat: { ...etat, etape: 3, a: i.point, b: i.point, sommets: [sommet, undefined], inference: i, erreur: null } };
         if (etat.etape === 2) {
           if (etat.a && dist(i.point, etat.a) < 1e-9) return { etat: { ...etat, inference: i, erreur: "Choisissez un second point distinct." } };
-          return { etat: { ...etat, etape: 3, b: i.point, sommets: [etat.sommets[0], sommet], inference: i, erreur: null } };
+          return { etat: { ...etat, etape: 3, b: i.point, sommets: [etat.sommets[0], sommet], segment: null, inference: i, erreur: null } };
         }
         // Étape 1 : arête ou courbe visée (hors accrochage ponctuel), sinon premier point.
         if (!POINTS_ACCROCHES.has(i.type)) {
           const { el, cible } = viseeElement(ctx, ev);
           if (el?.genre === "arete" && cible?.genre === "arete") {
-            const d = etat.genre === "lineaire" ? courbeFermee(ctx, cible.id) : null;
-            if (d) return { etat: { ...etat, etape: 3, a: null, b: null, sommets: [undefined, undefined], diametre: d, inference: i, erreur: null } };
+            const d = etat.genre === "lineaire" ? courbeCotable(ctx, cible.id) : null;
             const c = contexte(ctx.modele, ctx.dans);
             const ar = c.aretes[cible.id];
+            if (d && ar) return { etat: { ...etat, etape: 3, a: null, b: null, sommets: [undefined, undefined], diametre: d, segment: { a: el.a, b: el.b, sommets: [ar.a, ar.b] }, inference: i, erreur: null } };
             if (ar) return { etat: { ...etat, etape: 3, a: el.a, b: el.b, sommets: [ar.a, ar.b], diametre: null, inference: i, erreur: null } };
           }
         }
-        return { etat: { ...etat, etape: 2, a: i.point, b: null, sommets: [sommet, undefined], diametre: null, inference: i, erreur: null } };
+        const segment = sommet && etat.genre === "lineaire" ? segmentDeCourbe(ctx, sommet, i.point) : null;
+        return { etat: { ...etat, etape: 2, a: i.point, b: null, sommets: [sommet, undefined], diametre: null, segment, inference: i, erreur: null } };
       }
       case "saisie": {
         // Placement : le décalage de la ligne de cote se tape au champ Mesures (côté du curseur).
@@ -227,14 +255,23 @@ export const machineCotation: MachineOutil<EtatCotation> = {
     }
   },
 
-  configurer(etat, option, valeur): Transition<EtatCotation> {
+  configurer(etat, option, valeur, ctx): Transition<EtatCotation> {
     if (option === "genre" && (GENRES_COTATION as readonly string[]).includes(valeur)) return { etat: { ...repos(etat), genre: valeur as GenreCotation } };
     if (option === "reference" && (valeur === "projet" || valeur === "ngf")) return { etat: { ...etat, reference: valeur, erreur: null } };
+    if (option === "mesure" && etat.segment) {
+      const depart = etat.segment.depart;
+      if (valeur === "lineaire" && depart) return { etat: { ...etat, etape: 2, a: depart.p, b: null, sommets: [depart.sommet, undefined], diametre: null, erreur: null } };
+      if (valeur === "lineaire") return { etat: { ...etat, a: etat.segment.a, b: etat.segment.b, sommets: etat.segment.sommets, diametre: null, erreur: null } };
+      const d = etat.diametre ?? courbeDuSegment(ctx, etat.segment.sommets);
+      if (d && (MESURES_COURBE as readonly string[]).includes(valeur)) return { etat: { ...etat, etape: 3, a: null, b: null, sommets: [undefined, undefined], diametre: { ...d, mesure: valeur as MesureCourbe }, erreur: null } };
+    }
     return { etat };
   },
 
   modificateurSeul(etat, touche: ModificateurSeul, ctx): Transition<EtatCotation> {
     if (touche !== "Alt") return { etat };
+    // Une courbe est visée : Alt choisit ce qu'on en cote ; sinon, le genre de cote.
+    if (etat.segment) return this.configurer!(etat, "mesure", etat.diametre?.mesure === "rayon" ? "diametre" : "rayon", ctx);
     const i = GENRES_COTATION.indexOf(etat.genre);
     return this.configurer!(etat, "genre", GENRES_COTATION[(i + 1) % GENRES_COTATION.length] as string, ctx);
   },
@@ -272,7 +309,7 @@ export const machineCotation: MachineOutil<EtatCotation> = {
     } else if (etat.etape === 2 && etat.a && curseur) lignes.push([etat.a, curseur]);
     if (etat.etape === 3 && curseur && etat.genre !== "chaine") {
       if (etat.diametre) {
-        etiquettes.push({ point: curseur, texte: `⌀ ${formaterLongueur(2 * etat.diametre.rayon, sep)}` });
+        etiquettes.push({ point: curseur, texte: etat.diametre.mesure === "rayon" ? `R ${formaterLongueur(etat.diametre.rayon, sep)}` : `⌀ ${formaterLongueur(2 * etat.diametre.rayon, sep)}` });
         lignes.push([etat.diametre.centre, curseur]);
       } else if (etat.genre === "niveau" && etat.a) {
         lignes.push([etat.a, { x: curseur.x, y: curseur.y, z: etat.a.z }]);

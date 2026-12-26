@@ -24,7 +24,7 @@ import { accord } from "../accord.js";
 
 type Brut = Record<string, unknown>;
 
-function cibles(etat: ModeleAtelier, p: Brut, cibl: string[]): OccurrenceQuelconque[] {
+export function cibles(etat: ModeleAtelier, p: Brut, cibl: string[]): OccurrenceQuelconque[] {
   const ids = Array.isArray(p["cibles"]) ? (p["cibles"] as string[]) : cibl;
   if (ids.length === 0) throw new ErreurCommande("invalide", "cibles", "sélection vide");
   const out: OccurrenceQuelconque[] = [];
@@ -527,6 +527,8 @@ export function copier(etat: ModeleAtelier, selection: OccurrenceQuelconque[], t
       const suivies = fonctionsTrous.flatMap((f) => (nouveauxIds.has(f.escalierId) ? [{ ...f, escalierId: nouveauxIds.get(f.escalierId)! }] : []));
       copie = { ...copie, params: suivies.length ? { ...reste, fonctionsTrous: suivies } : reste };
     }
+    // Un sous-assemblage copié avec l'assemblage qui le contient reste dans la copie de celui-ci.
+    if (copie.classe === "assemblage" && copie.params.parentId && nouveauxIds.has(copie.params.parentId)) copie = { ...copie, params: { ...copie.params, parentId: nouveauxIds.get(copie.params.parentId)! } };
     copie = { ...copie, groupeId: null } as OccurrenceQuelconque;
     objets[id] = copie;
     effets.crees.push(id);
@@ -622,9 +624,21 @@ function etagerCopies(r: ResultatCommande, k: number): ResultatCommande {
   return sansNoyauxNonAttestables({ etat: { ...etat, objets }, effets: { ...r.effets, niveauxTouches: [...new Set([...r.effets.niveauxTouches, ...touches])] } });
 }
 
+/** Tout ce que contient un assemblage : ses pièces, ses sous-assemblages et les leurs. */
+function contenuAssemblage(objets: ModeleAtelier["objets"], id: string): string[] {
+  const vus = new Set([id]);
+  for (const conteneur of vus) {
+    for (const o of Object.values(objets) as OccurrenceQuelconque[]) {
+      if ((o.classe === "piece-mecanique" && o.params.assemblageId === conteneur) || (o.classe === "assemblage" && o.params.parentId === conteneur)) vus.add(o.id);
+    }
+  }
+  vus.delete(id);
+  return [...vus];
+}
+
 /**
  * Vers un autre niveau (D-039, `niveauCible` de `transformer.deplacer` et `transformer.copier`) : les objets visés
- * (déplacés, ou les copies créées) passent sur le niveau cible, les ouvertures suivent leur mur. Refusé pour un
+ * (déplacés, ou les copies créées) passent sur le niveau cible, les ouvertures suivent leur mur, pièces et sous-assemblages suivent leur assemblage. Refusé pour un
  * escalier (niveaux de départ et d'arrivée à redéfinir) et pour un mur dont le niveau haut ne serait plus au-dessus.
  */
 function versNiveau(r: ResultatCommande, ids: readonly string[], niveauCible: string): ResultatCommande {
@@ -652,6 +666,7 @@ function versNiveau(r: ResultatCommande, ids: readonly string[], niveauCible: st
     if (!o || estOuverture(o.classe)) continue;
     changer(id);
     if (o.classe === "mur") for (const ouv of Object.values(objets)) if (estOuverture(ouv.classe) && (ouv as Occurrence<"porte">).params.murHoteId === id) changer(ouv.id);
+    if (o.classe === "assemblage") for (const x of contenuAssemblage(objets, id)) changer(x);
   }
   const effets = { ...r.effets, modifies: [...r.effets.modifies], niveauxTouches: [...new Set([...r.effets.niveauxTouches, ...touches, niveauCible])] };
   for (const id of changes) if (!effets.crees.includes(id) && !effets.modifies.includes(id)) effets.modifies.push(id);

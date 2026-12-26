@@ -3,17 +3,18 @@
  * noyau dans un Worker) → validation (commande `solideExact.creer` que le serveur recalcule). Fiche d'un solide exact
  * sélectionné : provenance, volume, export STEP.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Commande, ModeleAtelier, Occurrence } from "@parcours/atelier-model";
 import type { SolideExact } from "@parcours/geometry-exact";
 import { etatUi, type EtatUi } from "../etat-ui";
+import { cleOperation, commandeCreation, raisonPerimee, type OutilCourant } from "../exact/creation";
 import { apercuExact, chargerNoyauExact, etatNoyauExact, surNoyauExact } from "../exact/moteur-exact";
 import { construireOperation, OPERATIONS_EXACTES, type TypeOperationExacte } from "../exact/operations";
 import { api } from "../../../../lib/api";
-import { NOMBRES } from "../../../../lib/i18n";
-import { dimensionsSolide, fmtGrandeur, importSansUnite } from "./solide-exact-lecture";
+import { nombreEcrit, volumeEcrit } from "./libelles-champs";
+import { dimensionsSolide, importSansUnite } from "./solide-exact-lecture";
 
-const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
+const fmt = nombreEcrit;
 
 export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: ModeleAtelier; ui: EtatUi; readOnly: boolean; onCommandes?: (commandes: Commande[], label: string) => void }) {
   const [noyau, setNoyau] = useState(etatNoyauExact());
@@ -24,19 +25,31 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
   useEffect(() => { void chargerNoyauExact().catch((e: unknown) => setErreur(e instanceof Error ? e.message : String(e))); }, []);
   const type = (ui.parametresOutil["operationExacte"] as TypeOperationExacte | undefined) ?? "revolution";
   const r = construireOperation(etat, type, ui.selection, ui.parametresOutil);
-  const cle = r.ok ? JSON.stringify(r.operation.entrees) : "";
+  const cle = r.ok ? cleOperation(r.operation) : "";
+  // Tel que l'écran est maintenant : une réponse du noyau peut arriver après un changement de sélection ou de droit.
+  const courant = useRef<OutilCourant | null>(null);
+  useEffect(() => { courant.current = { cle, readOnly }; }, [cle, readOnly]);
+  useEffect(() => () => { courant.current = null; }, []);
   const apercuValide = apercu && apercu.cle === cle ? apercu.solide : null;
   const info = OPERATIONS_EXACTES.find((o) => o.id === type)!;
   const poser = (k: string, v: unknown) => etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, [k]: v } }));
 
-  const calculerApercu = async () => {
-    if (!r.ok) return;
+  /** Calcule l'opération affichée ; `null` si le noyau échoue ou si la demande ne tient plus au retour. */
+  const calculer = async (creation: boolean): Promise<SolideExact | null> => {
+    if (!r.ok) return null;
     setEnCours(true); setErreur(null);
     try {
       const s = await apercuExact(r.operation.entrees);
+      const perime = raisonPerimee(cle, courant.current);
+      if (perime === "operation-changee" && creation) setErreur("L'opération a changé pendant le calcul : aucun solide n'a été créé.");
+      if (perime === "lecture-seule" && creation) setErreur("Le projet est passé en lecture seule pendant le calcul : aucun solide n'a été créé.");
+      if (perime === "outil-ferme" || perime === "operation-changee") return null;
       setApercu({ cle, solide: s });
+      return perime ? null : s;
     } catch (e) {
-      setErreur(e instanceof Error ? e.message : String(e));
+      // L'échec d'une demande dépassée ne concerne plus l'opération affichée.
+      if (courant.current?.cle === cle) setErreur(e instanceof Error ? e.message : String(e));
+      return null;
     } finally { setEnCours(false); }
   };
   // Créer : l'aperçu est calculé s'il ne l'est pas déjà (le réducteur local exige une géométrie complète), puis la
@@ -44,14 +57,9 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
   // ses propres résultats (R9, D-177).
   const creer = async () => {
     if (!r.ok || !onCommandes) return;
-    const { entrees, sources, libelle, niveauId } = r.operation;
-    let s = apercuValide;
-    if (!s) {
-      setEnCours(true); setErreur(null);
-      try { s = await apercuExact(entrees); setApercu({ cle, solide: s }); } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); setEnCours(false); return; }
-      setEnCours(false);
-    }
-    onCommandes([{ type: "solideExact.creer", params: { niveauId, nom: libelle, brep: s.brep, maillage: s.maillage, volume: s.volume, aire: s.aire, faces: s.faces, moteur: s.moteur, versionMoteur: s.versionMoteur, empreinteBrep: s.empreinte, operation: { type: entrees.type, sources, libelle, entrees } } }], libelle);
+    const s = apercuValide ?? (await calculer(true));
+    if (!s) return;
+    onCommandes([commandeCreation(r.operation, s)], r.operation.libelle);
     setApercu(null);
   };
   return (
@@ -89,13 +97,13 @@ export function OutilSolideExact({ etat, ui, readOnly, onCommandes }: { etat: Mo
         </p>
       )}
       <div className="boutons">
-        <button type="button" data-exact-apercu disabled={!r.ok || enCours || noyau !== "ok"} onClick={() => void calculerApercu()}>{enCours ? "Calcul…" : "Aperçu (volume, faces)"}</button>
+        <button type="button" data-exact-apercu disabled={!r.ok || enCours || noyau !== "ok"} onClick={() => void calculer(false)}>{enCours ? "Calcul…" : "Aperçu (volume, faces)"}</button>
         <button type="button" data-exact-creer disabled={!r.ok || readOnly || !onCommandes || enCours || noyau !== "ok"} onClick={() => void creer()} title="Le serveur recalcule l'opération avec le même noyau et vérifie l'empreinte de l'aperçu">Créer le solide exact</button>
       </div>
       {apercuValide && (
         <dl className="inspecteur-champs" data-exact-resultat>
-          <div className="champ"><dt>Volume</dt><dd>{fmtGrandeur(apercuValide.volume)} m³</dd></div>
-          <div className="champ"><dt>Aire</dt><dd>{fmtGrandeur(apercuValide.aire)} m²</dd></div>
+          <div className="champ"><dt>Volume</dt><dd>{volumeEcrit(apercuValide.volume)} m³</dd></div>
+          <div className="champ"><dt>Aire</dt><dd>{fmt(apercuValide.aire)} m²</dd></div>
           <div className="champ"><dt>Faces / solides</dt><dd>{apercuValide.faces} / {apercuValide.solides}</dd></div>
           <div className="champ"><dt>Empreinte du brep</dt><dd><code>{apercuValide.empreinte}</code></dd></div>
         </dl>
@@ -121,8 +129,8 @@ export function FicheSolideExact({ o, etat, projectId }: { o: Occurrence<"solide
     <div className="fiche-solide-exact" data-fiche-solide-exact>
       <dl className="inspecteur-champs">
         {dimensions && <div className="champ"><dt>Dimensions</dt><dd data-exact-dimensions translate="no">{dimensions}</dd></div>}
-        <div className="champ"><dt>Volume</dt><dd data-exact-volume>{fmtGrandeur(o.params.volume)} m³</dd></div>
-        <div className="champ"><dt>Aire</dt><dd>{fmtGrandeur(o.params.aire)} m²</dd></div>
+        <div className="champ"><dt>Volume</dt><dd data-exact-volume>{volumeEcrit(o.params.volume)} m³</dd></div>
+        <div className="champ"><dt>Aire</dt><dd>{fmt(o.params.aire)} m²</dd></div>
         <div className="champ"><dt>Faces</dt><dd>{o.params.faces}</dd></div>
         <div className="champ"><dt>Opération</dt><dd>{o.params.operation.libelle || o.params.operation.type}</dd></div>
         {o.params.operation.unite && <div className="champ"><dt>Unité lue dans le fichier</dt><dd data-exact-unite translate="no">{o.params.operation.unite}</dd></div>}

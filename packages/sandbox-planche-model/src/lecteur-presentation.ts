@@ -10,6 +10,7 @@ import { FORMAT_SCENE_PRESENTATION, type EtiquetteScene, type PlanScene } from "
 import type { ObjetEtiquete } from "./etiquettes-objets.js";
 import { type PlanDeVol, cameraALaProgression, instantsDesStations, planALaProgression, progressionVoisine } from "./plan-de-vol.js";
 import { CADRAGE_NEUTRE, type CadrageLecteur } from "./cadrage-lecteur.js";
+import { lireAnimationCalquesC2, type AnimationCalquesC2 } from "./presentation-calques.js";
 import type { Vec3 } from "./vecteur.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,6 +28,7 @@ export interface SceneLecteur {
   readonly etiquettes: readonly EtiquetteScene[];
   /** Porte d'entrée et baies vitrées étiquetées ; vide pour une scène préparée avant elles. */
   readonly objets: readonly ObjetEtiquete[];
+  readonly animationCalquesC2?: AnimationCalquesC2;
 }
 
 /** Lit la scène préparée ; `null` si ce n'est pas une scène de présentation. */
@@ -36,11 +38,13 @@ export function lireSceneLecteur(json: Json): SceneLecteur | null {
   const plans = (f["plans"] ?? []) as PlanScene[];
   const etiquettes = ((json["nodes"] ?? []) as Json[]).map((n) => n["extras"]?.["fadi"]?.["etiquette"] as EtiquetteScene | undefined).filter((e): e is EtiquetteScene => !!e);
   const objets = ((json["nodes"] ?? []) as Json[]).map((n) => n["extras"]?.["fadi"]?.["objet"] as ObjetEtiquete | undefined).filter((o): o is ObjetEtiquete => !!o);
+  const animation = lireAnimationCalquesC2(f["animationCalquesC2"]);
   return {
+    ...(animation ? { animationCalquesC2: animation } : {}),
     nom: typeof f["nom"] === "string" ? f["nom"] : "",
     version: f["version"] === "allegee" ? "allegee" : "complete",
     plans,
-    vol: { champDeVision: typeof f["champDeVision"] === "number" ? f["champDeVision"] : CHAMP_DEFAUT, plans: plans.map((p) => ({ nature: p.nature, position: p.position, cible: p.cible, duree: p.duree, ...(p.texte ? { texte: p.texte } : {}) })) },
+    vol: { champDeVision: typeof f["champDeVision"] === "number" ? f["champDeVision"] : CHAMP_DEFAUT, plans: plans.map((p) => ({ nature: p.nature, position: p.position, cible: p.cible, duree: p.duree, ...(p.texte ? { texte: p.texte } : {}), ...(p.verticales === true ? { verticales: true as const } : {}) })) },
     etiquettes,
     objets,
   };
@@ -53,7 +57,7 @@ export function objetDuPlan(p: PlanScene | undefined, o: ObjetEtiquete): boolean
 }
 
 /** Caméra et plan courant à la progression `t` ; `null` sans plan. */
-export function cameraLecteur(s: SceneLecteur, t: number): { readonly position: Vec3; readonly cible: Vec3; readonly plan: number } | null {
+export function cameraLecteur(s: SceneLecteur, t: number): ReturnType<typeof cameraALaProgression> {
   return cameraALaProgression(s.vol, t);
 }
 
@@ -79,11 +83,16 @@ function entreStations(s: SceneLecteur, t: number, valeur: (plan: number) => num
   return a + (valeur(plan + 1) - a) * adoucirRecul(part);
 }
 
-/** Cadrage à la progression : celui de l'arrivée (`arrivee`) à son plan, ailleurs le seul recul de l'écran étroit. */
-export function cadrageLecteur(s: SceneLecteur, t: number, format: number, arrivee: CadrageLecteur | null): CadrageLecteur {
+/**
+ * Cadrage à la progression : celui de l'arrivée (`arrivee`) à son plan, ailleurs le seul recul de l'écran étroit. `ensemble` :
+ * distance propre à une vue d'ensemble sur un écran en hauteur, sinon `null`. `leve` : cadrage d'un plan extérieur dont un
+ * calque animé s'écarte, sinon `null`.
+ */
+export function cadrageLecteur(s: SceneLecteur, t: number, format: number, arrivee: CadrageLecteur | null, ensemble?: (plan: PlanScene) => number | null, leve?: (plan: PlanScene) => CadrageLecteur | null): CadrageLecteur {
   if (!s.plans.length) return CADRAGE_NEUTRE;
   const etroit = format > 0 && format < FORMAT_REFERENCE_LECTEUR ? FORMAT_REFERENCE_LECTEUR / format : 1;
-  const de = (j: number): CadrageLecteur => (arrivee && j === 0 && s.plans[0]!.nature === "arrivee" ? arrivee : { ...CADRAGE_NEUTRE, facteur: planExterieur(s.plans[j]) ? etroit : 1 });
+  const recul = (p: PlanScene | undefined): number => (!p || !planExterieur(p) ? 1 : (p.nature === "ensemble" ? ensemble?.(p) : null) ?? etroit);
+  const de = (j: number): CadrageLecteur => (arrivee && j === 0 && s.plans[0]!.nature === "arrivee" ? arrivee : (s.plans[j] && planExterieur(s.plans[j]) ? leve?.(s.plans[j]!) : null) ?? { ...CADRAGE_NEUTRE, facteur: recul(s.plans[j]) });
   return { facteur: entreStations(s, t, (j) => de(j).facteur), dx: entreStations(s, t, (j) => de(j).dx), dy: entreStations(s, t, (j) => de(j).dy) };
 }
 
@@ -98,7 +107,7 @@ export function reculerCamera<C extends { readonly position: Vec3; readonly cibl
 export function cameraLecteurSansTransition(s: SceneLecteur, t: number): ReturnType<typeof cameraLecteur> {
   const i = planCourantLecteur(s, t);
   const p = s.plans[i];
-  return p ? { position: p.position, cible: p.cible, plan: i } : null;
+  return p ? { position: p.position, cible: p.cible, plan: i, ...(p.verticales === true ? { verticales: 1 } : {}) } : null;
 }
 
 export function planCourantLecteur(s: SceneLecteur, t: number): number {

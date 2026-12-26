@@ -5,7 +5,7 @@ vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 import { pool } from "../db/client.js";
 import { FORMES } from "./position-formes.js";
 import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
-import { documentSansPosition, identitesDeProjets, NOM_MASQUE, nomSansPosition, originesDuProjet, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, publicationSansSite, routeDeclaree, sansEmpreinte, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
+import { type Origine, type RubriqueNonClassee, documentSansPosition, identitesDeProjets, NOM_MASQUE, nomSansPosition, originesDuProjet, projetsTraces, EN_DEGRES, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, projetsAuSite, publicationSansSite, routeDeclaree, sansEmpreinte, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
 
 // Coordonnées fictives.
 const O = [111131.25, 222237.75] as const;
@@ -51,6 +51,26 @@ describe("réponse sans la position du terrain", () => {
     const resultat = (cleEntrees: string) => ({ rapport: { scenarios: [{ id: "A", total: 12, note: "{ à préciser }", resultat: { cleEntrees } }] } });
     expect(publicationSansSite(resultat(JSON.stringify({ nom: "Poste", valeur: 3 }))).rapport).toEqual(resultat(POSITION_MASQUEE).rapport);
     expect(publicationSansSite(resultat("cle-1")).rapport).toEqual(resultat("cle-1").rapport);
+  });
+
+  it("publication figée : une rubrique non déclarée du rapport ou de son cadre n'est pas recopiée", () => {
+    const toutesClassees: [RubriqueNonClassee] extends [never] ? true : false = true;
+    expect(toutesClassees).toBe(true);
+    const lu = publicationSansSite({ rapport: { question: "Q", champFutur: "Libre", cadre: { nom: "N", territoire: "T", champFutur: 3 } } });
+    expect(lu.rapport).toEqual({ question: "Q", cadre: { nom: "N", territoire: POSITION_MASQUEE } });
+  });
+
+  it("couple de degrés écrit court : masqué s'il tombe sur le terrain, laissé sinon", () => {
+    const connues: Origine[] = [[111111, 222222], [-20.1234, 30.7654]];
+    const lu = (declaree: string) => (publicationSansSite({ rapport: { limites: { declarees: [declaree] } } }, connues).rapport as { limites: { declarees: string[] } }).limites.declarees[0];
+    for (const t of ["Site -20.12, 30.76", "Site 30,77 ; 20,12", "vers 30.76 N / 20.12 O", "lat. 30.76 lon. -20.13", "[[30.7, 2]]", "Site -20.1, 30.8", "30.76 degrés nord, 20.12 ouest", "30,8° N et 20,1° O", "30.76 - 20.12", "٣٠٫٧٦ - ٢٠٫١٢"]) expect(lu(t), t).toBe(POSITION_MASQUEE);
+    for (const t of ["Hauteurs 3.20, 2.80", "Ratio 30.76", "Coûts 20.12 et 45.30", "Lots 41.76, 20.12", "Hauteurs 3.1, 30.8"]) expect(lu(t), t).toBe(t);
+  });
+
+  it("nombres d'une rubrique servie : un axe nommé, un couple ou une coordonnée du terrain partent, une mesure reste", () => {
+    const connues: Origine[] = [[111111, 222222], [-20.1234, 30.7654]];
+    const lu = publicationSansSite({ rapport: { question: { v: 30.76, w: 20.12, h: 12.5, lat: 30.7654, lon: -20.1234, centre: [-20.12, 30.76], est: 111140.5, total: 111140.5, cote: 3.25, parts: [40, 60] } } }, connues);
+    expect(lu.rapport).toEqual({ question: { v: null, w: null, h: 12.5, lat: null, lon: null, centre: null, est: null, total: 111140.5, cote: 3.25, parts: [40, 60] } });
   });
 
   it("conclusion : l'empreinte de son texte n'accompagne jamais un texte réduit", () => {
@@ -295,6 +315,28 @@ describe("degrés d'un projet : point déclaré à l'étape 01, système de la p
   const MN95 = "+proj=somerc +lat_0=46.9524055555556 +lon_0=7.43958333333333 +k_0=1 +x_0=2600000 +y_0=1200000 +ellps=bessel +towgs84=674.374,15.056,405.346,0,0,0,0 +units=m +no_defs +type=crs";
   const base = (ligne: object, systemes: object[] = []) => vi.mocked(pool.query).mockImplementation(((sql: string) => Promise.resolve({ rows: /spatial_ref_sys/.test(sql) ? systemes : [{ voit: false, origine: null, crs: null, bornes: [], geographique: null, ...ligne }] })) as never);
   const relire = async (corps: unknown) => filtrer(corps, await originesDuProjet("p", "u"), { champs: new Set("proprietes params valeur unite nom".split(" ")) });
+
+  it("projets situés à un point : en degrés ou dans leur système, jamais un projet dont la position n'est pas ouverte", async () => {
+    base({ id: "p1", geographique: { latitude: 30.7654321, longitude: -20.1234567 }, crs: "FICTIF", origine: { x: 111111.25, y: 222222.75 } });
+    const la = (crs: string, x: number, y: number) => projetsAuSite("u", [{ crs, point: [x, y] }]);
+    expect(await la(EN_DEGRES, -20.12, 30.76)).toEqual(["p1"]);
+    expect(await la("FICTIF", 111200, 222300)).toEqual(["p1"]);
+    expect([...await la(EN_DEGRES, -20.5, 30.76), ...await la("FICTIF", 115000, 222300), ...await projetsAuSite("u", [])]).toEqual([]);
+    const requete = vi.mocked(pool.query).mock.calls.map(([q]) => String(q)).find((q) => /true AS voit/.test(q))!;
+    expect(requete).toMatch(/WHERE p\.owner_id = \$1 OR a\.role = 'editeur' OR a\.can_export$/);
+  });
+
+  it("trace : les projets de cette Planche, et ceux d'une Planche du même lieu, en degrés ou en coordonnées projetées", async () => {
+    const lignes = [{ planche: "a", projet: "p1", lieu: {} }, { planche: "b", projet: "p2", lieu: { longitude: -20.1234, latitude: 30.7654 } }, { planche: "c", projet: "p3", lieu: { e: 111111, n: 222222, systeme: "FICTIF" } }, { planche: "d", projet: "p4", lieu: { longitude: 5, latitude: 6 } }];
+    vi.mocked(pool.query).mockImplementation(((sql: string) => Promise.resolve({ rows: /spatial_ref_sys/.test(sql) ? [] : lignes })) as never);
+    expect(await projetsTraces("u", "a", [])).toEqual(["p1"]);
+    expect(await projetsTraces("u", "z", [{ crs: EN_DEGRES, point: [-20.12, 30.76] }, { crs: "FICTIF", point: [111200, 222300] }])).toEqual(["p2", "p3"]);
+  });
+
+  it("un compte qui voit la position garde les repères du projet : une valeur masquée avant qu'il la voie se reconnaît encore", async () => {
+    base({ voit: true, crs: "FICTIF", origine: { x: 111111.25, y: 222222.75 } });
+    expect(await originesDuProjet("p", "u")).toEqual([[111111.25, 222222.75]]);
+  });
 
   it("un nom et une propriété écrits en degrés sont masqués dès que l'étape 01 déclare un point", async () => {
     base({ geographique: { latitude: 30.7654321, longitude: -20.1234567 } });

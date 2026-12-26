@@ -16,7 +16,7 @@ try {
   await page.waitForFunction(() => !!window.fadiPlanche);
   await page.locator("[data-planche-panneau-icone='scenes']").click();
   const p = page.locator("[data-planche-panneau='scenes']");
-  await p.locator("input[name='planche-projection']:not([data-planche-projection-parallele])").check();
+  await p.locator("[data-planche-projection-perspective]").check();
   const details = p.locator("[data-planche-scenes-lot]");
   await details.locator("summary").click();
   const motif = details.locator("[data-planche-scenes-lot-motif]");

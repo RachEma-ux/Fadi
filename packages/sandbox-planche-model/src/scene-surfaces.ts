@@ -43,15 +43,19 @@ function composer(a: readonly number[], n: Json): number[] {
 
 const appliquer = (m: readonly number[], x: number, y: number, z: number): P => [m[0]! * x + m[4]! * y + m[8]! * z + m[12]!, m[1]! * x + m[5]! * y + m[9]! * z + m[13]!, m[2]! * x + m[6]! * y + m[10]! * z + m[14]!];
 
-/** Chaque maillage posé, avec sa matrice dans le repère de la Planche. `situe` : lu d'une source géographique, ou posé dessous. */
-function* posesDe(json: Json): Generator<{ readonly noeud: Json; readonly matrice: readonly number[]; readonly situe: boolean }> {
+/**
+ * Chaque maillage posé, avec sa matrice dans le repère de la Planche. `situe` : lu d'une source géographique, ou posé dessous.
+ * `calque` : calque animé de l'objet ; deux surfaces de calques différents se séparent pendant la présentation.
+ */
+function* posesDe(json: Json): Generator<{ readonly noeud: Json; readonly matrice: readonly number[]; readonly situe: boolean; readonly calque?: string }> {
   const noeuds = (json["nodes"] ?? []) as Json[];
-  function* parcourir(i: number, m: readonly number[], profondeur: number, dessus: boolean): Generator<{ noeud: Json; matrice: readonly number[]; situe: boolean }> {
+  function* parcourir(i: number, m: readonly number[], profondeur: number, dessus: boolean, porte?: string): Generator<{ noeud: Json; matrice: readonly number[]; situe: boolean; calque?: string }> {
     const n = noeuds[i];
     if (!n || profondeur > 40) return;
     const w = composer(m, n), situe = dessus || n["extras"]?.["situe"] === true;
-    if (typeof n["mesh"] === "number") yield { noeud: n, matrice: w, situe };
-    for (const c of (n["children"] ?? []) as number[]) yield* parcourir(c, w, profondeur + 1, situe);
+    const calque = porte ?? (n["extras"]?.["fadi"]?.["calquePresentation"] as string | undefined);
+    if (typeof n["mesh"] === "number") yield { noeud: n, matrice: w, situe, ...(calque ? { calque } : {}) };
+    for (const c of (n["children"] ?? []) as number[]) yield* parcourir(c, w, profondeur + 1, situe, calque);
   }
   for (const s of (json["scenes"] ?? []) as Json[])
     for (const r of (s["nodes"] ?? []) as number[]) for (const c of (noeuds[r]?.["children"] ?? []) as number[]) yield* parcourir(c, IDENTITE, 1, false);
@@ -285,7 +289,8 @@ export interface SurfacesSansDouble {
 /**
  * Retire des faces libres sans matière la part recouverte par une autre surface du même plan (la face d'un local sur le
  * dessus de sa dalle). Les deux surfaces s'afficheraient l'une à travers l'autre, par taches. La part non recouverte reste.
- * Un objet situé ne découpe rien : il s'écarte (`ecarterObjetsSitues`).
+ * Un objet situé ne découpe rien : il s'écarte (`ecarterObjetsSitues`). Le dessous d'un calque animé non plus : l'objet levé ou
+ * caché, le sol qui le portait se voit.
  */
 export function retirerSurfacesEnDouble(json: Json, tableaux: readonly Tableau[]): SurfacesSansDouble {
   const sortie = tableaux.slice();
@@ -296,7 +301,7 @@ export function retirerSurfacesEnDouble(json: Json, tableaux: readonly Tableau[]
   if (!libre || !nues.length) return { tableaux: sortie, retiree: 0, laissees: 0 };
   // Couvrent une face libre nue : les objets, les faces libres qui portent une matière, puis chaque face nue déjà traitée.
   const surfaces = new SurfacesParPlan();
-  for (const p of poses) if (!p.situe) for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice, p === libre ? (x) => x["material"] !== undefined : undefined)) surfaces.ajouter(t, -1);
+  for (const p of poses) if (!p.situe) for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice, p === libre ? (x) => x["material"] !== undefined : undefined)) if (!p.calque || t.n[2] > -COS_PARALLELE) surfaces.ajouter(t, -1);
   let rang = 0;
   const aTraiter = nues.map((pr) => {
     const idx = tableaux[pr["indices"] as number]!, p = tableaux[(pr["attributes"] as Json)["POSITION"] as number]!;
@@ -458,6 +463,21 @@ export function ecarterObjetsSitues(json: Json, tableaux: readonly Tableau[]): n
   return ecartes;
 }
 
+/** Locaux dont le sol est le dessus d'un objet de calque animé : leur étiquette le suit. `sols` : un point du sol de chaque local. */
+export function locauxDesCalques(json: Json, tableaux: readonly Tableau[], sols: readonly { readonly id: string; readonly x: number; readonly y: number; readonly z: number }[]): ReadonlyMap<string, string> {
+  const r = new Map<string, string>();
+  for (const p of posesDe(json)) {
+    if (!p.calque) continue;
+    for (const t of trianglesDe(json, tableaux, p.noeud["mesh"] as number, p.matrice))
+      if (t.n[2] > COS_PARALLELE)
+        for (const s of sols)
+          if (!r.has(s.id) && Math.abs(t.s[0][2] - s.z) < SOL_DU_LOCAL && dansTriangle([s.x, s.y], t.s.map(([x, y]): P2 => [x, y]))) r.set(s.id, p.calque);
+  }
+  return r;
+}
+/** Entre le sol d'un local et le dessus de sa dalle : un revêtement. */
+const SOL_DU_LOCAL = 0.1;
+
 /** Part du plancher de l'étage qu'une sous-face doit couvrir pour le fermer ; en dessous, c'est un palier, une poutre ou un linteau. */
 const PART_DALLE = 0.25;
 /** La coupe passe juste sous la dalle. */
@@ -541,7 +561,7 @@ const estOpaque = (json: Json) => (pr: Json): boolean => ((json["materials"] as 
  * Un ouvrage qui en dépasse un autre et s'arrête à sa surface (un mur du sous-sol au ras du dessus de la dalle) montre son
  * chant par points tout autour. Si sa face horizontale est entièrement recouverte, elle s'arrête plus bas, dans l'épaisseur
  * traversée : seule la dalle se voit. Un ouvrage contenu dans l'épaisseur de l'autre (une plaque encastrée) n'est jamais
- * caché ; un vitrage ou un objet situé ne cache rien. Rend le nombre de faces reculées.
+ * caché ; un vitrage, un objet situé ou un objet d'un autre calque animé ne cache rien. Rend le nombre de faces reculées.
  */
 export function reculerFacesTraversantes(json: Json, tableaux: readonly Tableau[]): { readonly tableaux: Tableau[]; readonly reculees: number } {
   const sortie = tableaux.slice();
@@ -588,7 +608,7 @@ export function reculerFacesTraversantes(json: Json, tableaux: readonly Tableau[
     const sommets = new Set<string>();
     let retrait = RETRAIT;
     const couverte = f.triangles.every((t) => {
-      const dessus = surfaces.chercher(t, 0).filter((x) => poseDe.get(x) !== f.pose && !reculees.has(x) && x.n[2] * f.sens > 0 && depasse(f.pose, poseDe.get(x)!));
+      const dessus = surfaces.chercher(t, 0).filter((x) => poseDe.get(x) !== f.pose && poses[poseDe.get(x)!]!.calque === poses[f.pose]!.calque && !reculees.has(x) && x.n[2] * f.sens > 0 && depasse(f.pose, poseDe.get(x)!));
       for (const x of dessus) retrait = Math.min(retrait, epaisseurDerriere(poseDe.get(x)!, f.z, f.sens) / 2);
       const masques = dessus.map((x) => {
         const q = x.s.map(([a, b]): P2 => [a, b]);
@@ -621,8 +641,8 @@ export function reculerFacesTraversantes(json: Json, tableaux: readonly Tableau[
 /**
  * Retire d'un ouvrage opaque les triangles entièrement collés à d'autres ouvrages opaques (le chant d'une dalle contre la
  * façade) : personne ne les voit, mais leur bord perce par points entre les surfaces voisines. Un vitrage ne cache rien, une
- * face libre n'est pas un ouvrage, un objet situé manque dans la copie sans position : leurs contacts restent. Rend le
- * nombre de triangles retirés.
+ * face libre n'est pas un ouvrage, un objet situé manque dans la copie sans position, deux calques animés se séparent :
+ * leurs contacts restent. Rend le nombre de triangles retirés.
  */
 export function retirerContacts(json: Json, tableaux: readonly Tableau[]): { readonly tableaux: Tableau[]; readonly retires: number } {
   const sortie = tableaux.slice();
@@ -639,7 +659,7 @@ export function retirerContacts(json: Json, tableaux: readonly Tableau[]): { rea
     }
   });
   const cache = (t: Triangle, pose: number): boolean => {
-    const contre = surfaces.chercher(t, 0).filter((x) => poseDe.get(x) !== pose && scalaire(x.n, t.n) < 0);
+    const contre = surfaces.chercher(t, 0).filter((x) => poseDe.get(x) !== pose && poses[poseDe.get(x)!]!.calque === poses[pose]!.calque && scalaire(x.n, t.n) < 0);
     if (!contre.length) return false;
     const e = moins(t.s[1], t.s[0]), l = Math.hypot(...e), u: P = [e[0] / l, e[1] / l, e[2] / l], v = produit(t.n, u);
     const plan = (q: P): P2 => [scalaire(moins(q, t.s[0]), u), scalaire(moins(q, t.s[0]), v)];

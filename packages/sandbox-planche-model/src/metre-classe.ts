@@ -2,6 +2,7 @@
 import { ANNOTATIONS_VIDES } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { inventorierOccurrencesMetrees, type MesureOccurrenceClassee, type PorteeMetre } from "./metres.js";
+import { entitesCachees } from "./variantes-vue.js";
 
 export type UniteMetreClasse = "u" | "m" | "m²" | "m³";
 export interface CategorieMetreClasse {
@@ -262,6 +263,7 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
       if (classe) { enConflit.add(cle); enConflit.add(parent); }
     }
   }
+  const cachees = entitesCachees(m);
   const parCategorie = new Map<Id, QuantiteMetreClasse[]>();
   const nonClasses: MesureOccurrenceClassee[] = [];
   for (const [cle, o] of objets) {
@@ -298,7 +300,8 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
   });
   return {
     ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite },
-    orphelins: portee.portee === "tout" ? d.affectations.filter(a => !objets.has(cleChemin(a.chemin))).map(a => a.chemin) : [],
+    // Un objet d'une autre variante est classé, pas disparu.
+    orphelins: portee.portee === "tout" ? d.affectations.filter(a => !objets.has(cleChemin(a.chemin)) && !cachees.has(a.chemin[0]!)).map(a => a.chemin) : [],
     geometrieNue: inv.geometrieNue,
   };
 }

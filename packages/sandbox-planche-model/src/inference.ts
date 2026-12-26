@@ -37,6 +37,7 @@ import {
   transformerCalage,
 } from "./geometrie-libre.js";
 import { type Vec3, AXE_X, AXE_Y, AXE_Z, EPS, ORIGINE, TOL, add, cross, dist, dot, len, lerp, normalize, scale, sub } from "./vecteur.js";
+import { type AxeTournant, type PointDeVue, axeTournant, definitionsFaceCamera, objetTournant, placeAffichee, surAxeTournant, tourneVersCamera } from "./face-camera.js";
 import { facesSousCalepinage } from "./calepinage.js";
 import type { CalageTexture } from "./calage-texture.js";
 
@@ -70,6 +71,8 @@ export type TypeInference =
   | "croisement"
   /** (Cas 4, lot C4, étape 7f) Point mesuré d'un nuage de points (tranche affichée). */
   | "point-mesure"
+  /** (PL1-210) Axe d'un composant qui tourne vers la caméra : le seul endroit, avec son centre, qui ne bouge pas avec la vue. */
+  | "axe-rotation"
   | "aucune";
 
 export interface Libelle {
@@ -102,6 +105,7 @@ export const COULEURS: Readonly<Record<TypeInference, string>> = {
   "axe-median": "#2040c0",
   croisement: "#e00000",
   "point-mesure": "#e05d10",
+  "axe-rotation": "#2040c0",
   aucune: "#000000", // segment élastique noir hors inférence
 };
 
@@ -131,10 +135,12 @@ export const LIBELLES: Readonly<Record<TypeInference, Libelle>> = {
   "axe-median": { en: "Midline", fr: "Axe entre deux nus" },
   croisement: { en: "Crossing", fr: "Croisement des alignements" },
   "point-mesure": { en: "Measured Point", fr: "Point mesuré" },
+  "axe-rotation": { en: "Rotation Axis: this object turns with the view", fr: "Axe de rotation : cet objet tourne avec la vue" },
   aucune: { en: "", fr: "" },
 };
 
 export const LIBELLE_DEPUIS_POINT: Libelle = { en: "From Point", fr: "Depuis le point" };
+export const LIBELLE_CENTRE_ROTATION: Libelle = { en: "Rotation Center: this object turns with the view", fr: "Centre de rotation : cet objet tourne avec la vue" };
 export const LIBELLE_LIGNE_CONTRAINTE: Libelle = { en: "Constrained on Line", fr: "Contraint sur la ligne" };
 export const LIBELLE_PLAN_CONTRAINT: Libelle = { en: "Constrained on Plane", fr: "Contraint sur le plan" };
 
@@ -205,6 +211,8 @@ export interface AreteVisible {
   readonly horsContexte?: boolean;
   /** (Cas 2, lot 2) Objet ou balise exclu de l'accrochage : affichée, jamais accrochée. */
   readonly horsAccrochage?: boolean;
+  /** (PL1-210) Affichée tournée vers la caméra : ne s'accroche pas, son centre et son axe la remplacent. */
+  readonly tournant?: AxeTournant;
   /** (Cas 2, lot 2) Arête de section du plan de coupe actif (calculée, n'existe pas dans le modèle). */
   readonly section?: boolean;
   /** (Cas 2, lot 4) Balise de l'arête, sinon de l'objet le plus proche qui en porte une (épaisseur et trait des sorties). */
@@ -238,6 +246,7 @@ export interface FaceVisible {
   /** Hors du contexte d'édition ouvert (Objets O-2) : affichée délavée. */
   readonly horsContexte?: boolean;
   readonly horsAccrochage?: boolean;
+  readonly tournant?: AxeTournant;
   /** (Cas 2, lot 4) Portée par une balise verrouillée. */
   readonly verrouillee?: boolean;
   /** (F12, lot 5b) Calage de la texture, en coordonnées monde. */
@@ -249,6 +258,7 @@ export interface CentreVisible {
   readonly position: Vec3;
   readonly dansObjet?: boolean;
   readonly horsAccrochage?: boolean;
+  readonly tournant?: AxeTournant;
   /** (Cas 2, lot 2) Rayon et normale monde du cercle ou de l'arc (quadrants). */
   readonly rayon?: number;
   readonly normale?: Vec3;
@@ -828,6 +838,51 @@ function axeMedian(e: EntreeInference, c: Curseur): { point: Vec3; direction: Ve
  * libre qui tombe presque sur un sommet, une arête ou un angle droit est signalé (jamais déplacé).
  */
 export function inferer(e0: EntreeInference): Inference {
+  const g = e0.geometrie;
+  if (!g.aretes.some((a) => a.tournant) && !g.faces.some((f) => f.tournant)) return infererFixe(e0);
+  // Un objet tourné vers la caméra n'offre que ce qui ne dépend pas de la vue. Ce qui est dessiné derrière lui attend.
+  const fixe = { ...e0, geometrie: { ...g, aretes: g.aretes.filter((a) => !a.tournant), faces: g.faces.filter((f) => !f.tournant), centres: g.centres.filter((k) => !k.tournant) } };
+  const vise = e0.accrochage?.force ? null : tournantVise(e0);
+  if (!vise) return infererFixe(fixe);
+  if (e0.verrou) {
+    const { rayon: _r, ...reste } = fixe;
+    return infererFixe({ ...reste, point: vise.point });
+  }
+  const autre = infererFixe(fixe);
+  return RANG_POINTS.includes(autre.type) && vise.devant(autre.point) ? autre : vise.inference;
+}
+
+/** Composant qui tourne sous le curseur : le point de son axe, ou son centre, le plus proche du curseur. */
+function tournantVise(e: EntreeInference): { readonly point: Vec3; readonly inference: Inference; devant(p: Vec3): boolean } | null {
+  const c = curseur(e);
+  const profondeur = (p: Vec3): number => (e.rayon ? dot(sub(p, e.rayon.origine), normalize(e.rayon.direction)) : 0);
+  const visibles = { ...e, geometrie: { ...e.geometrie, aretes: e.geometrie.aretes.filter((a) => !a.horsAccrochage), faces: e.geometrie.faces.filter((f) => !f.horsAccrochage) } };
+  const f = faceTouchee(visibles);
+  let axe = f?.face.tournant;
+  let loin = f ? profondeur(f.point) : Infinity;
+  if (!axe) {
+    let d = e.tolerance;
+    for (const a of visibles.geometrie.aretes) {
+      if (!a.tournant) continue;
+      const p = c.surSegment(a.a, a.b);
+      if (c.ecart(p) > d || profondeur(p) > (f ? profondeur(f.point) : Infinity) + e.tolerance) continue;
+      d = c.ecart(p);
+      axe = a.tournant;
+      loin = profondeur(p);
+    }
+  }
+  if (!axe) return null;
+  const centre = c.ecart(axe.centre) <= e.tolerance;
+  const bout = [axe.bas, axe.haut].find((p) => c.ecart(p) <= e.tolerance);
+  const point = centre ? axe.centre : bout ?? surAxeTournant(axe, c.surSegment(axe.bas, axe.haut));
+  return {
+    point,
+    inference: construire(centre ? "centre" : "axe-rotation", point, centre ? { libelle: LIBELLE_CENTRE_ROTATION } : {}),
+    devant: (p) => profondeur(p) <= loin + e.tolerance,
+  };
+}
+
+function infererFixe(e0: EntreeInference): Inference {
   const e = preparer(e0);
   const r = infererBase(e);
   const sansSection = r.entite !== undefined && r.entite.startsWith("section:") ? (({ entite: _x, ...reste }) => reste)(r) : r;
@@ -1074,6 +1129,8 @@ export interface OptionsGeometrieVisible {
    * sont ni rendus ni accrochés ; ceux du niveau et ceux sans niveau restent.
    */
   readonly etage?: Id | null;
+  /** Caméra de la vue : les composants « Toujours face à la caméra » sont rendus tournés vers elle ; absente = à leur place réelle. */
+  readonly camera?: PointDeVue;
 }
 
 /** L'objet de ce statut est-il montré dans cet état ? */
@@ -1081,7 +1138,7 @@ export const montreDansEtat = (statut: StatutTravaux | undefined, etat: "existan
   !etat || !statut || (etat === "existant" ? statut !== "projete" : statut !== "a-demolir");
 
 /** (Cas 4, C4 étape 5) Options de géométrie d'un outil : l'état affiché du contexte d'outil, s'il y en a un. */
-export const etatOutil = (ctx: { readonly etatTravaux?: "existant" | "projete"; readonly etage?: string }): OptionsGeometrieVisible => ({ ...(ctx.etatTravaux ? { etat: ctx.etatTravaux } : {}), ...(ctx.etage ? { etage: ctx.etage } : {}) });
+export const etatOutil = (ctx: { readonly etatTravaux?: "existant" | "projete"; readonly etage?: string; readonly camera?: PointDeVue }): OptionsGeometrieVisible => ({ ...(ctx.etatTravaux ? { etat: ctx.etatTravaux } : {}), ...(ctx.etage ? { etage: ctx.etage } : {}), ...(ctx.camera ? { camera: ctx.camera } : {}) });
 
 interface RenduObjet {
   readonly cle: string;
@@ -1148,6 +1205,8 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
   const faces: FaceVisible[] = [];
   const centres: CentreVisible[] = [];
   const sousCalepinage = new Set<Id>();
+  /** Définitions qui dépendent de la caméra : leur rendu ne se garde pas d'une fois à l'autre. */
+  const tournants: ReadonlySet<Id> = o.camera ? definitionsFaceCamera(m) : new Set();
   const balises = m.annotations?.balises;
   // Objets O-2 : avec le chemin du contexte ouvert (racine → occurrence), tout ce qui n'est pas dessous est marqué.
   const ouvert = o.chemin ?? [];
@@ -1202,13 +1261,13 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
   /** (F12, lot 4) Occurrence dont les faces sont dessinées : parcourue, dans l'isolement et dans l'état affiché. */
   const occurrenceMontree = (oc: Occurrence, pile: readonly Id[], statut: StatutTravaux | undefined): boolean =>
     occurrenceParcourue(oc, pile) && etatIsolement([...pile, oc.id]) !== "dehors" && montreDansEtat(oc.statut ?? statut, o.etat);
-  const parcourir = (c: Contexte, M: Matrice4, dansObjet: boolean, profondeur: number, materiau: Id | undefined, balise: Id | undefined, pile: readonly Id[] = [], exclu = false, statut?: StatutTravaux, verrouille = false): void => {
+  const parcourir = (c: Contexte, M: Matrice4, dansObjet: boolean, profondeur: number, materiau: Id | undefined, balise: Id | undefined, pile: readonly Id[] = [], exclu = false, statut?: StatutTravaux, verrouille = false, deja: { readonly axe: AxeTournant | null } | null = null): void => {
     if (profondeur > 32) return;
     const isolement = etatIsolement(pile);
     if (isolement === "dehors") return;
     const hors = !dedans(pile);
     const p = (s: Id): Vec3 => appliquer(M, (c.sommets[s] as { position: Vec3 }).position);
-    const marque = { ...(o.avecCheminsOccurrences && pile.length ? { cheminOccurrence: pile } : {}), ...(dansObjet ? { dansObjet: true } : {}), ...(hors ? { horsContexte: true } : {}), ...(exclu ? { horsAccrochage: true } : {}), ...(statut ? { statut } : {}) };
+    const marque = { ...(o.avecCheminsOccurrences && pile.length ? { cheminOccurrence: pile } : {}), ...(dansObjet ? { dansObjet: true } : {}), ...(hors ? { horsContexte: true } : {}), ...(exclu ? { horsAccrochage: true } : {}), ...(statut ? { statut } : {}), ...(deja?.axe ? { tournant: deja.axe } : {}) };
     // Ni la géométrie d'un contexte traversé pour atteindre l'isolement, ni le reste du modèle quand il est masqué.
     const montrer = (id: Id) => isolement === "libre" || (isolement === "niveau" && retenues.has(id));
     // (Cas 4, C4 étape 5) Le statut effectif du contexte décide de sa propre géométrie seulement : un enfant au statut
@@ -1269,8 +1328,11 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
       // (Cas 2, lot 2) Objet ou balise exclu de l'accrochage : affiché, marqué `horsAccrochage`.
       const exclut = exclu || oc.horsAccrochage === true || (!!oc.balise && !!balises?.[oc.balise]?.horsAccrochage);
       if (!d) continue;
-      const suivre = () => parcourir(d.contenu, composer(M, oc.transformation), true, profondeur + 1, oc.materiau ?? materiau, oc.balise ?? balise, [...pile, oc.id], exclut, st, verrouille || verrou(oc.balise));
-      if (profondeur === 0 && cleObjets !== null) objetDeRacine(m, oc, cleObjets, { aretes, faces, centres }, suivre);
+      const suite = [...pile, oc.id];
+      const place = composer(M, oc.transformation);
+      const tourne = o.camera && !deja && tournants.has(d.id) && tourneVersCamera(d, suite, o.camera.ouvert) ? objetTournant(m, d.id, place) : null;
+      const suivre = () => parcourir(d.contenu, tourne ? placeAffichee(tourne, o.camera!) : place, true, profondeur + 1, oc.materiau ?? materiau, oc.balise ?? balise, suite, exclut, st, verrouille || verrou(oc.balise), deja ?? (tourne && { axe: axeTournant(m, d.id, tourne) }));
+      if (profondeur === 0 && cleObjets !== null && !tournants.has(d.id)) objetDeRacine(m, oc, cleObjets, { aretes, faces, centres }, suivre);
       else suivre();
     }
   };

@@ -10,7 +10,8 @@
  * (un seul pas). Échap au repos avec sélection : vide la sélection.
  */
 import { operationRejouable, pivotRelatif } from "../operations-rejouables.js";
-import { type Id, mettreAEchelle } from "../geometrie-libre.js";
+import { mettreAEchelleDynamique, phraseAvis } from "../echelle-dynamique.js";
+import type { Id } from "../geometrie-libre.js";
 import { type Inference, RANG_POINTS, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type Vec3, EPS, TOL, add, dist, dot, len, normalize, scale, sub, v3 } from "../vecteur.js";
@@ -237,10 +238,10 @@ function appliquer(e: EtatEchelle, ctx: ContexteOutil, params: ParamsEchelle, te
   const base = remplace ? remplace.avant : ctx.modele;
   try {
     const L = enLocal({ ...ctx, modele: base });
-    const r = mettreAEchelle(base, params.entites, L.point(params.ancre), params.facteurs, { ...optionsDans(ctx), axePiece: e.repere === "piece" });
+    const r = mettreAEchelleDynamique(base, params.entites, L.point(params.ancre), params.facteurs, { ...optionsDans(ctx), axePiece: e.repere === "piece", ...(ctx.enSession ? { enSession: true } : {}) });
     const ancre = pivotRelatif(L.point(params.ancre), centreSelectionRejouable({ ...ctx, modele: base }, params.entites));
     return {
-      etat: { ...retour(e), entites: params.entites, texte, erreur: null, derniere: { avant: base, apres: r.modele, params } },
+      etat: { ...retour(e), entites: params.entites, texte, erreur: r.avis.length ? r.avis.map(phraseAvis).join("\n") : null, derniere: { avant: base, apres: r.modele, params } },
       modele: r.modele,
       selection: params.entites,
       operation: "Échelle",

@@ -31,10 +31,22 @@ export function comparerRelevesSurfaces(copie:Modele,dessin:Modele):EtatReleve {
   return avant===apres ? "identique" : "modifie";
 }
 
-export type RubriqueConsultation = "surfaces" | "capacite" | "ombres";
+export type RubriqueConsultation = "surfaces" | "capacite" | "ombres" | "visite";
+/** Durée d'un lien qui ouvre la visite virtuelle : une date de fin est obligatoire, à ce nombre de jours au plus. */
+export const VISITE_JOURS_MAX = 90;
+/** Dernier jour permis pour un lien avec visite créé le jour `aujourdhui` (AAAA-MM-JJ, heure suisse). */
+export const finVisiteMax = (aujourdhui: string): string => new Date(Date.parse(aujourdhui + "T00:00:00Z") + VISITE_JOURS_MAX * 86_400_000).toISOString().slice(0, 10);
+/** Date de fin recevable pour un lien avec visite ; dates AAAA-MM-JJ, déjà contrôlées. */
+export const finVisiteRecevable = (echeance: string | null, aujourdhui: string): boolean => echeance !== null && echeance >= aujourdhui && echeance <= finVisiteMax(aujourdhui);
 export interface DossierConsultation {
   readonly revision: string;
   readonly rubriques: readonly RubriqueConsultation[];
+  /** Position du site incluse, sur choix de l'auteur ; absent = non. Le serveur contrôle son droit d'export. */
+  readonly position?: true;
+  /** Planche d'où vient la position, pour contrôler ce droit ; gardée par le serveur, jamais servie. */
+  readonly planche?: string;
+  /** Projets dont ce droit dépend, relevés par le serveur à la création ; jamais servis, jamais pris du navigateur. */
+  readonly projets?: readonly string[];
 }
 export interface AvisSurfaces {
   readonly signataire:string;
@@ -53,15 +65,17 @@ const identifiant = (v:unknown):v is string=>typeof v==="string" && /^[a-zA-Z0-9
 function dossierValide(v:unknown):v is DossierConsultation {
   if (!v || typeof v!=="object") return false;
   const d = v as DossierConsultation;
-  return identifiant(d.revision) && Array.isArray(d.rubriques) && d.rubriques.length>0 &&
-    d.rubriques.every(r=>["surfaces","capacite","ombres"].includes(r)) && new Set(d.rubriques).size===d.rubriques.length;
+  return identifiant(d.revision) && Array.isArray(d.rubriques) && (d.rubriques.length>0 || d.position===true) &&
+    (d.position===undefined || d.position===true) && (d.planche===undefined || (typeof d.planche==="string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.planche))) &&
+    (d.projets===undefined || (Array.isArray(d.projets) && d.projets.length<=1000 && d.projets.every(p=>typeof p==="string" && p.length<=100))) &&
+    d.rubriques.every(r=>["surfaces","capacite","ombres","visite"].includes(r)) && new Set(d.rubriques).size===d.rubriques.length;
 }
 export function lireDossierConsultation(m:Modele) {
   const r = lireDonneesExtension(m,dossier,projet);
   return r.ok && dossierValide(r.valeur.copie) ? r.valeur.copie : null;
 }
 
-/** Le partage C0 reste une copie complète du dessin. Les avis nominatifs n'en font pas partie. */
+/** Copie d'où le serveur tire ce qu'il envoie (`copieDeConsultation`). Les avis nominatifs n'en font pas partie. */
 export function figerDossierConsultation(m:Modele,d:DossierConsultation) {
   let copie = sansRetoursC5(m);
   if(!copie)return null;
@@ -70,7 +84,7 @@ export function figerDossierConsultation(m:Modele,d:DossierConsultation) {
     if (!r.ok) return null;
     copie = r.valeur?.modele ?? copie;
   }
-  if (!d.rubriques.length) return copie;
+  if (!d.rubriques.length && !d.position) return copie;
   const valeur = dossierValide(d) && lireValeurDonnee(d);
   if (!valeur) return null;
   const r = changerDonneesExtension(copie,dossier,projet,{cle:"copie",valeur});

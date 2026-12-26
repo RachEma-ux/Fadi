@@ -7,7 +7,7 @@ function pose(position: [number, number, number], cible: [number, number, number
   c.up.set(0, 0, 1);
   c.position.set(...position);
   c.lookAt(...cible);
-  return { position: c.position.clone(), cible: new THREE.Vector3(...cible), orientation: c.quaternion.clone(), champ, parallele };
+  return { position: c.position.clone(), cible: new THREE.Vector3(...cible), orientation: c.quaternion.clone(), champ, parallele, verticales: 0 };
 }
 const demiHauteur = (p: PoseCamera) => p.position.distanceTo(p.cible) * Math.tan((p.champ * Math.PI) / 360);
 

@@ -1,6 +1,10 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
+
+## Reprise troisième tête 3D — 2026-12-25 (heure suisse 22:40)
+
+Prochaine action Studio 05 inchangée ; une tâche à venir est inscrite (fuseau des trajectoires solaires lu au serveur).
 
 ## Point de reprise
 

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ajouterNiveau, creerLocauxTrouves, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rechercherLocaux, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
+import { activerVariante, ajouterNiveau, comparerVariantes, creerLocauxTrouves, creerVariante, entitesCachees, lireModelePlanche, mesurerLocal, modeleVide, mursDuModele, poserMurs, rattacherAuNiveau, rattacherOccurrencesNiveau, rechercherLocaux, retenirVariante, suivreVariante, supprimerVariante, type AdaptateurPlans, type Modele } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 import { annuler, enregistrer, historiqueInitial } from "./historique";
 
@@ -61,6 +61,118 @@ describe("F11.5 : recherche et création natives dans les locaux", () => {
     const hist = enregistrer(historiqueInitial(m), apres.modele, "Créer les locaux sélectionnés");
     expect(hist.passe).toHaveLength(1);
     expect(annuler(hist)?.present.modele).toBe(m);
+  });
+
+  it("n’unit pas deux murs en L rattachés au même niveau si leur pied est à Z 0 et Z 3", () => {
+    const { modele, id: rdc } = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 }));
+    const faire = (haut: number) => {
+      const r = ok(poserMurs(modele, [
+        trace(0, [0, 0], [5, 0], [5, 4]),
+        trace(haut, [5, 4], [0, 4], [0, 0]),
+      ], { epaisseur: 0.2, hauteur: 2.8, reference: "axe" }));
+      return rattacherOccurrencesNiveau(r.modele, mursDuModele(r.modele).map(w => w.occurrence), rdc).modele;
+    };
+    // Témoin positif : exactement les mêmes emprises coplanaires forment bien la pièce de 18,24 m².
+    const coplanaire = ok(rechercherLocaux(faire(0), rdc, plans)).recherche;
+    expect(coplanaire.candidats).toHaveLength(1);
+    expect(coplanaire.candidats[0]?.surface).toBeCloseTo(18.24, 5);
+
+    const croise = faire(3);
+    const avant = JSON.stringify(croise);
+    expect(mursDuModele(croise).map(w => w.axe[0]?.z)).toEqual([0, 3]);
+    const etat = ok(rechercherLocaux(croise, rdc, plans)).recherche;
+    expect(etat.murs).toHaveLength(1);
+    expect([coplanaire.autreHauteur, etat.autreHauteur]).toEqual([0, 1]);
+    expect(etat.ouvertures).toEqual([[0, 0], [5, 4]]);
+    expect(etat.candidats).toEqual([]);
+    expect(creerLocauxTrouves(croise, etat, new Set(["1"]), String)).toEqual({ ok: false, motif: "selection" });
+    expect(JSON.stringify(croise)).toBe(avant);
+  });
+
+  it("ne ferme pas une pièce de la variante vue avec un mur propre à une autre variante", () => {
+    const { modele, id: rdc } = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 }));
+    const base = poser(modele, rdc, [trace(0, [0, 0], [5, 0], [5, 4], [0, 4])]);
+    const a = ok(creerVariante(base, "A")).modele;
+    // Le quatrième mur est tracé dans la variante A : il n'existe ni dans la Base, ni dans B.
+    const avecA = suivreVariante(a, poser(a, rdc, [trace(0, [0, 4], [0, 0])]));
+    const vuA = ok(rechercherLocaux(avecA, rdc, plans)).recherche;
+    expect(vuA.candidats).toHaveLength(1);
+    expect(vuA.ouvertures).toEqual([]);
+
+    const vueBase = ok(activerVariante(avecA, null)).modele;
+    const avant = JSON.stringify(vueBase);
+    const r = ok(rechercherLocaux(vueBase, rdc, plans)).recherche;
+    expect(r.candidats).toEqual([]);
+    expect(r.ouvertures).toEqual([[0, 0], [0, 4]]);
+    expect(JSON.stringify(vueBase)).toBe(avant);
+
+    const vueB = ok(creerVariante(vueBase, "B")).modele;
+    expect(ok(rechercherLocaux(vueB, rdc, plans)).recherche.candidats).toEqual([]);
+  });
+
+  it("ne compte pas un mur de la Base masqué par la variante vue", () => {
+    const { m, rdc } = temoin();
+    const cloison = mursDuModele(m).find((w) => w.axe[0]!.x === 4)!;
+    const a = ok(creerVariante(m, "A")).modele;
+    const v = Object.values(a.annotations!.variantes!)[0]!;
+    const masque: Modele = { ...a, annotations: { ...a.annotations!, variantes: { [v.id]: { ...v, masques: [...v.masques, cloison.occurrence] } } } };
+    // Sans la cloison, une seule grande pièce ; dans la Base, toujours deux.
+    const r = ok(rechercherLocaux(masque, rdc, plans)).recherche;
+    expect(r.candidats.map((p) => Math.round(p.surface * 100))).toEqual([3081]);
+    expect(ok(rechercherLocaux(ok(activerVariante(masque, null)).modele, rdc, plans)).recherche.candidats).toHaveLength(2);
+  });
+
+  it("un local d'une autre variante n'empêche pas de trouver la pièce de la variante vue", () => {
+    const { m, rdc } = temoin();
+    const a = ok(creerVariante(m, "A")).modele;
+    const trouve = ok(rechercherLocaux(a, rdc, plans)).recherche;
+    const cree = suivreVariante(a, ok(creerLocauxTrouves(a, trouve, new Set(["1", "2"]), String)).modele);
+    expect(ok(rechercherLocaux(cree, rdc, plans)).recherche.candidats).toEqual([]);
+    const vueBase = ok(activerVariante(cree, null)).modele;
+    const r = ok(rechercherLocaux(vueBase, rdc, plans)).recherche;
+    expect(r.candidats).toHaveLength(2);
+    // Créer la pièce dans la Base : son propre local, celui de la variante A ne change pas.
+    const apres = ok(creerLocauxTrouves(vueBase, r, new Set(["1"]), String));
+    const local = apres.modele.annotations!.locaux![apres.locaux[0]!]!;
+    expect(mesurerLocal(apres.modele, local).surface).toBeCloseTo(15.21, 5);
+    for (const l of Object.values(cree.annotations!.locaux!)) {
+      expect(apres.modele.racine.faces[l.face]).toEqual(cree.racine.faces[l.face]);
+      expect(mesurerLocal(apres.modele, l).surface).toBeCloseTo(15.21, 5);
+    }
+    expect(entitesCachees(apres.modele).has(local.face)).toBe(false);
+  });
+
+  /** Les deux pièces du témoin créées dans la variante A, puis les mêmes dans la Base. */
+  function memesPieces() {
+    const { m, rdc } = temoin();
+    const creer = (x: Modele) => {
+      const r = ok(creerLocauxTrouves(x, ok(rechercherLocaux(x, rdc, plans)).recherche, new Set(["1", "2"]), String));
+      return { modele: suivreVariante(x, r.modele), locaux: r.locaux };
+    };
+    const a = creer(ok(creerVariante(m, "A")).modele);
+    const id = Object.keys(a.modele.annotations!.variantes!)[0]!;
+    const b = creer(ok(activerVariante(a.modele, null)).modele);
+    return { m: b.modele, id, base: b.locaux, deA: a.locaux };
+  }
+  const vus = (m: Modele) => { const c = entitesCachees(m); return Object.values(m.annotations?.locaux ?? {}).filter((l) => !c.has(l.face)).map((l) => l.id).sort(); };
+
+  it("la même pièce dans la Base et dans une variante : chacune voit la sienne, son contour compris", () => {
+    const { m, id, base, deA } = memesPieces();
+    expect(vus(m)).toEqual([...base].sort());
+    expect(vus(ok(activerVariante(m, id)).modele)).toEqual([...deA].sort());
+    // Deux pièces de quatre côtés, séparées par la cloison : huit arêtes vues dans la Base.
+    const cachees = entitesCachees(m);
+    expect(Object.keys(m.racine.aretes).filter((a) => !cachees.has(a))).toHaveLength(8);
+    expect(comparerVariantes(m).map((c) => [c.locaux, Math.round(c.surfaceLocaux * 100)])).toEqual([[2, 3042], [2, 3042]]);
+    expect(lireModelePlanche(m)).not.toBeNull();
+  });
+
+  it("supprimer ou retenir la variante laisse une seule fois chaque pièce, sans contour ouvert", () => {
+    const { m, id, base, deA } = memesPieces();
+    for (const [apres, attendus] of [[ok(supprimerVariante(m, id)).modele, base], [ok(retenirVariante(m, id)).modele, deA]] as const) {
+      expect(Object.keys(apres.annotations!.locaux!).sort()).toEqual([...attendus].sort());
+      for (const l of Object.values(apres.annotations!.locaux!)) expect(mesurerLocal(apres, l).surface).toBeCloseTo(15.21, 5);
+    }
   });
 
   it("refuse le modèle périmé, l'altitude ambiguë ou une clé non reconnue", () => {

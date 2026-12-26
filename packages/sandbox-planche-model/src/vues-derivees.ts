@@ -3,6 +3,7 @@
  * hauteurs de coupe locales par zone (D7-S-003), sections ouvertes signalées (D7-F11-003), détail omis selon l'échelle
  * (D7-F11-065). Logique pure, sans DOM ; rien n'est inventé : les hauteurs par défaut sont des réglages de dessin.
  */
+import { optiqueRedressee } from "./verticales-droites.js";
 import type { PlanDeCoupe } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { HAUTEUR_PLAN_DEFAUT } from "./niveaux.js";
@@ -623,19 +624,22 @@ export const ASPECT_PERSPECTIVE = 1.5;
  * et Dessous posent +Y). Sans elles, une vue dérivée coupe à 5 % de la distance œil-cible, borne le champ à 5°-170° et
  * prend +Z pour haut.
  */
-export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }, aspect = ASPECT_PERSPECTIVE,
+export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number; readonly verticales?: boolean }, aspect = ASPECT_PERSPECTIVE,
   vue: { readonly proche?: number; readonly champExact?: boolean; readonly haut?: Vec3 } = {}): Transformation {
   const proche = vue.proche;
   const E = sc.position;
   const avant = sub(sc.cible, E);
-  const f = len(avant);
-  const w = normalize(avant);
-  const haut = vue.haut && [vue.haut.x, vue.haut.y, vue.haut.z].every(Number.isFinite) && len(cross(w, vue.haut)) > 1e-6 ? vue.haut : { x: 0, y: 0, z: 1 };
+  const champ = vue.champExact && sc.champDeVision > 0 && sc.champDeVision < 180 ? sc.champDeVision : Math.min(Math.max(sc.champDeVision, 5), 170);
+  // Verticales droites (PL1-221) : même œil, regard à l'horizontale, image décalée de `s`.
+  const o = sc.verticales ? optiqueRedressee({ position: E, cible: sc.cible, champDeVision: champ }) : null;
+  const f = len(avant) * (o?.cosinus ?? 1);
+  const s = o?.decalage ?? 0;
+  const w = o ? o.avant : normalize(avant);
+  const haut = !o && vue.haut && [vue.haut.x, vue.haut.y, vue.haut.z].every(Number.isFinite) && len(cross(w, vue.haut)) > 1e-6 ? vue.haut : { x: 0, y: 0, z: 1 };
   const r0 = cross(w, haut);
   const r = len(r0) > 1e-6 ? normalize(r0) : normalize(cross(w, { x: 0, y: 1, z: 0 }));
   const u = cross(r, w);
-  const champ = vue.champExact && sc.champDeVision > 0 && sc.champDeVision < 180 ? sc.champDeVision : Math.min(Math.max(sc.champDeVision, 5), 170);
-  const tv = Math.tan(rad(champ / 2));
+  const tv = Math.tan(rad((o?.champ ?? champ) / 2));
   const th = tv * aspect;
   const cam = (p: Vec3) => {
     const d = sub(p, E);
@@ -644,13 +648,13 @@ export function transformationPerspective(sc: { readonly position: Vec3; readonl
   return {
     vers: (p) => {
       const c = cam(p);
-      return { x: (f * c.X) / c.Z, y: (-f * f) / c.Z, z: (f * c.Y) / c.Z };
+      return { x: (f * c.X) / c.Z, y: (-f * f) / c.Z, z: (f * c.Y) / c.Z - f * s };
     },
     depuis: (q) => {
       const Z = (-f * f) / q.y;
-      return add(E, add(add(scale(r, (q.x * Z) / f), scale(u, (q.z * Z) / f)), scale(w, Z)));
+      return add(E, add(add(scale(r, (q.x * Z) / f), scale(u, (q.z / f + s) * Z)), scale(w, Z)));
     },
-    limites: [(p) => cam(p).Z - (proche !== undefined && Number.isFinite(proche) && proche > 0 ? proche : 0.05 * f), (p) => th * cam(p).Z - cam(p).X, (p) => th * cam(p).Z + cam(p).X, (p) => tv * cam(p).Z - cam(p).Y, (p) => tv * cam(p).Z + cam(p).Y],
+    limites: [(p) => cam(p).Z - (proche !== undefined && Number.isFinite(proche) && proche > 0 ? proche : 0.05 * f), (p) => th * cam(p).Z - cam(p).X, (p) => th * cam(p).Z + cam(p).X, (p) => (tv + s) * cam(p).Z - cam(p).Y, (p) => (tv - s) * cam(p).Z + cam(p).Y],
   };
 }
 /** Dessin vectoriel d'une coupe perspective : traits cachés éliminés, tranche coupée pochée. */

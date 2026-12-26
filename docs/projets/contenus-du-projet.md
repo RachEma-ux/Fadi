@@ -29,7 +29,8 @@ présentation et l'étude économique rattachés au projet, et en montrer une pa
 
 Code : `apps/api/src/routes/projet-contenus.ts`, `apps/api/src/lib/projet-contenus/`,
 `packages/sandbox-planche-model/src/copie-sans-position.ts` et `presentation-sans-position.ts`, `apps/web/src/modules/projet-contenus/`. Table
-`projets_contenus` (migration 0128) ; GeoData n'en sait rien. Recette : `apps/web/e2e/projet-contenus.mjs`.
+`projets_contenus` (migration 0128), et `planches_projets_traces` (0145), qui garde les projets auxquels une Planche a été
+rattachée ; GeoData n'en sait rien. Recette : `apps/web/e2e/projet-contenus.mjs`.
 
 ## Limites connues
 

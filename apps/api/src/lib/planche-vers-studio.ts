@@ -28,7 +28,7 @@ import {
   type StudioCommand, type StudioCorpsFerme, type StudioDocument, type StudioOuvrage, type StudioPoint, type StudioSurfaceSubdivision,
 } from "@parcours/atelier-model";
 import {
-  choixClasseIfc, donneesIfcDe, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, positionsFace,
+  choixClasseIfc, donneesIfcDe, CLE_DONNEES_IFC, CLE_FACES_COUPE, CLE_GRILLE_NIVEAUX_FACES, CLE_ORIGINE_OBJETS, objetsDuSiteDesignes, originesLibres, originesObjet, pireMotif, aContenuSite, objetsDesFiches, prouveOuvrage, type MotifOrigine, maillagesPlanche, mesurerLocal, locauxTries, niveauxTries, omisExport, modeleCompte, positionsFace,
   type Contexte, type Id, type MaillagePlanche, type Modele, type Mur, type Occurrence, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { degrouperImportsIfc } from "./planche-groupes-ifc.js";
@@ -335,6 +335,8 @@ const FAMILLES_UNIQUES = new Set(["repere", "enveloppe", "planDeVol", "parcoursV
  * la Planche (leur début, seul montré par les panneaux de Studio, distingue les ouvrages) ; deux conversions de la même Planche rendent les mêmes identifiants (mise à jour, lot IP-2).
  */
 export function convertirPlanche(lue: Modele, marque: string): ConversionPlanche {
+  // Seules la base et la variante active partent dans Studio, comme dans les quantités et les exports.
+  lue = modeleCompte(lue);
   const r = convertir(lue, marque, true);
   if (r.statut !== "refuse" || r.motif !== "limites") return r;
   // Trop d'objets pour une étude : le reste du dessin passe, l'import IFC reste groupé, et le bilan le dit.

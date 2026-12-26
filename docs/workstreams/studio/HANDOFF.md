@@ -1,5 +1,9 @@
 # Reprise — Studio
 
+## Reprise troisième tête 3D — 2026-12-25 (heure suisse 22:40)
+
+Rien à reprendre pour Studio : seule la limite connue de `IMPORT-PLANCHE.md` sur l'onglet d'une version antérieure est précisée.
+
 ## Reprise réunion GeoData — 2026-12-25 (heure suisse 22:10)
 
 - Côté Studio : sites d'étude (0140), jeu de contexte borné par une zone ; une étude « bornée par une zone » n'est pas relue par une version antérieure.

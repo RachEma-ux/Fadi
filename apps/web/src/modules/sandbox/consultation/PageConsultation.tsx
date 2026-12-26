@@ -8,6 +8,7 @@
 import { lireModelePlanche, type Modele } from "@parcours/sandbox-planche-model";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
+import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { DossierPublic } from "../planche/planche-c3-consultation";
 import { versionFigee } from "../planche/panneau-consultations";
@@ -17,15 +18,17 @@ import { VueConsultation } from "./VueConsultation";
 import "../sandbox.css";
 import "./page-consultation.css";
 
-type Etat = { genre: "chargement" } | { genre: "indisponible" } | { genre: "pret"; nom: string; creeLe: string; mesure: boolean; modele: Modele };
+type Etat = { genre: "chargement"; recu: number; total: number | null } | { genre: "indisponible" } | { genre: "pret"; nom: string; creeLe: string; mesure: boolean; modele: Modele };
+
+const megaoctets = (n: number): string => (n / 1e6).toLocaleString(NOMBRES, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export function PageConsultation() {
   const { jeton = "" } = useParams();
-  const [etat, setEtat] = useState<Etat>({ genre: "chargement" });
+  const [etat, setEtat] = useState<Etat>({ genre: "chargement", recu: 0, total: null });
 
   useEffect(() => {
     let annule = false;
-    lireConsultation(jeton)
+    lireConsultation(jeton, (recu, total) => { if (!annule) setEtat((e) => (e.genre === "chargement" ? { genre: "chargement", recu, total } : e)); })
       .then((c) => {
         const modele = lireModelePlanche(c.modele);
         if (annule) return;
@@ -38,7 +41,14 @@ export function PageConsultation() {
   // (F12, lot 5c) Textures trop grandes pour voyager dans le dessin : servies par le lien, sans compte.
   const textures = useMemo(() => creerResolveurTextures({ lire: (e) => lireTextureConsultation(jeton, e), maintenant: () => Date.now(), adresses: adressesTexturesConsultation(jeton) }), [jeton]);
 
-  if (etat.genre === "chargement") return <main className="consultation consultation-attente" data-consultation="chargement"><p>{t("consultation.chargement")}</p></main>;
+  if (etat.genre === "chargement") return (
+    <main className="consultation consultation-attente" data-consultation="chargement">
+      <h1>{t("consultation.chargement")}</h1>
+      {etat.total !== null && <progress max={etat.total} value={Math.min(etat.recu, etat.total)} aria-label={t("consultation.chargement")} />}
+      {etat.recu > 0 && <p data-consultation-recu><strong>{etat.total === null ? t("consultation.recu", { recu: megaoctets(etat.recu) }) : t("consultation.recu-sur", { recu: megaoctets(Math.min(etat.recu, etat.total)), total: megaoctets(etat.total) })}</strong></p>}
+      <small>{t("consultation.rien-installe")}</small>
+    </main>
+  );
   if (etat.genre === "indisponible")
     return (
       <main className="consultation consultation-attente" data-consultation="indisponible">
@@ -53,6 +63,7 @@ export function PageConsultation() {
       mesure={etat.mesure}
       modele={etat.modele}
       textures={textures}
+      client
       dossier={<DossierPublic key={jeton} modele={etat.modele} creeLe={etat.creeLe} />}
     />
   );

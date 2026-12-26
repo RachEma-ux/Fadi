@@ -57,7 +57,7 @@ export function ajouterScenePlan(m: Modele, p: PlanDeVol, idScene: Id, apres: nu
   const e = etatScene(p, s);
   if (e.etat !== "ajoutable") return { ok: false, motif: e.etat };
   const duree = p.plans.length ? p.plans.reduce((t, x) => t + x.duree, 0) / p.plans.length : 1;
-  const plan: PlanVol = { nature: "scene", ref: s.id, position: s.position, cible: s.cible, duree };
+  const plan: PlanVol = { nature: "scene", ref: s.id, position: s.position, cible: s.cible, duree, ...(s.verticales ? { verticales: true as const } : {}) };
   const index = apres === null ? 0 : Math.min(Math.max(apres + 1, 0), p.plans.length);
   return { ok: true, plan: { ...p, plans: [...p.plans.slice(0, index), plan, ...p.plans.slice(index)] }, index };
 }

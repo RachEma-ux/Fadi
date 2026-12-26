@@ -115,6 +115,58 @@ export function cadrerVolume(v: VueACadrer, points: readonly Vec3[], obstacles: 
   return { facteur, dx: (zone.x0 + zone.x1 - e.x0 - e.x1) / 2, dy: (zone.y0 + zone.y1 - e.y0 - e.y1) / 2 };
 }
 
+/** Part de la largeur d'un écran en hauteur que le bâtiment occupe dans une vue d'ensemble. */
+const LARGEUR_ENSEMBLE = 2 / 3;
+
+/**
+ * Distance de la vue d'ensemble sur un écran en hauteur (téléphone), en proportion de celle du plan de vol : le bâtiment
+ * occupe les deux tiers de la largeur. Il reste aussi dans les deux tiers de la hauteur, sous la marque et sur le titre.
+ */
+export function facteurEnsemble(v: VueACadrer, points: readonly Vec3[]): number | null {
+  if (!(v.largeur > 0) || !(v.hauteur > v.largeur) || !points.length) return null;
+  const tient = (f: number) => {
+    const e = emprise(v, points, f);
+    return e !== null && e.x1 - e.x0 <= LARGEUR_ENSEMBLE * v.largeur && e.y1 - e.y0 <= LARGEUR_ENSEMBLE * v.hauteur;
+  };
+  let pres = 0.1, loin = 20;
+  if (!tient(loin)) return null;
+  for (let i = 0; i < 30; i++) {
+    const m = Math.sqrt(pres * loin);
+    if (tient(m)) loin = m;
+    else pres = m;
+  }
+  return loin;
+}
+
+/** Bandes du haut (marque, boutons) et du bas (navigation), en pixels, que le bâtiment levé laisse libres. */
+const BANDE = 92;
+
+/**
+ * Cadre un bâtiment dont un calque animé s'écarte : ce qui se lève et ce qui reste tiennent dans l'image. La vue du plan ne
+ * change pas si tout y tient déjà ; sinon la caméra recule sur son axe et l'image glisse.
+ */
+export function cadrerLeve(v: VueACadrer, points: readonly Vec3[]): CadrageLecteur {
+  if (!(v.largeur > 0) || !(v.hauteur > 3 * BANDE) || !points.length) return CADRAGE_NEUTRE;
+  const l = REMPLISSAGE * v.largeur, h = v.hauteur - 2 * BANDE, x0 = (v.largeur - l) / 2;
+  const depart = emprise(v, points, 1);
+  if (depart && depart.x0 >= x0 && depart.x1 <= x0 + l && depart.y0 >= BANDE && depart.y1 <= BANDE + h) return CADRAGE_NEUTRE;
+  const tient = (f: number) => {
+    const e = emprise(v, points, f);
+    return e !== null && e.x1 - e.x0 <= l && e.y1 - e.y0 <= h;
+  };
+  let [pres, loin] = [1, 20];
+  if (!tient(loin)) return CADRAGE_NEUTRE;
+  if (tient(1)) loin = 1;
+  else
+    for (let i = 0; i < 30; i++) {
+      const m = Math.sqrt(pres * loin);
+      if (tient(m)) loin = m;
+      else pres = m;
+    }
+  const e = emprise(v, points, loin)!;
+  return { facteur: loin, dx: (v.largeur - e.x0 - e.x1) / 2, dy: (v.hauteur - e.y0 - e.y1) / 2 };
+}
+
 /** Rapproche le cadrage montré du cadrage voulu, sans à-coup ; il s'y arrête franchement. */
 export function amortirCadrage(a: CadrageLecteur, b: CadrageLecteur, dt: number): CadrageLecteur {
   const k = 1 - Math.exp(-6 * dt);

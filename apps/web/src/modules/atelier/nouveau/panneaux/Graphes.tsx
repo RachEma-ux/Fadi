@@ -27,9 +27,12 @@ import {
   type TypeNoeud,
   type TypeParametre,
 } from "@parcours/atelier-model";
+import { Icon } from "../../../../components/Icon";
+import "./modification/modification.css";
 import { api, type AtelierGraphe, type AtelierProposition } from "../../../../lib/api";
 import { messageErreur } from "./Versions";
 import { ChampDecimal, nombreIllisible } from "../../../../lib/saisie-decimale";
+import { IconeAtelier } from "../../icones/Icone";
 
 export type PropositionGraphe = AtelierProposition & { documentsARecalculer?: { kind: string; label: string }[]; graphe?: { id: string; nom: string; version: number } };
 
@@ -40,6 +43,8 @@ export interface PropsGraphes {
   readOnly: boolean;
   /** Synchronisation avant une proposition (lots locaux envoyés) ; renvoie la révision du serveur. */
   synchroniser: () => Promise<number>;
+  /** Relit le modèle du serveur, si possible, et le rend. */
+  onRelireModele: () => Promise<ModeleAtelier>;
   onProposition: (p: PropositionGraphe) => void;
   onCommandes: (commandes: Commande[], label: string) => void;
   onErreur: (message: string | null) => void;
@@ -155,7 +160,7 @@ export function VueGraphe({ graphe, selection, onSelection, onDeplacer, erreurs 
   );
 }
 
-export function Graphes({ projectId, etat, niveauId, readOnly, synchroniser, onProposition, onCommandes, onErreur }: PropsGraphes) {
+export function Graphes({ projectId, etat, niveauId, readOnly, synchroniser, onRelireModele, onProposition, onCommandes, onErreur }: PropsGraphes) {
   // Graphes intégrés (bibliothèque du paquet) + graphes du projet lus dans le modèle local : à jour hors ligne comme après
   // un dépôt, sans attendre le serveur (la route GET /graphes sert les clients de l'API).
   const tous: AtelierGraphe[] = useMemo(() => [...GRAPHES_INTEGRES.map((g) => ({ ...g, origine: "integre" as const })), ...graphesDuProjet(etat).map((g) => ({ ...g, origine: "projet" as const }))], [etat.definitions]);
@@ -164,6 +169,16 @@ export function Graphes({ projectId, etat, niveauId, readOnly, synchroniser, onP
   const [valeurs, setValeurs] = useState<Record<string, string>>({});
   const [selection, setSelection] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
+  const [aSupprimer, setASupprimer] = useState<string | null>(null);
+  const [change, setChange] = useState(false);
+  const supprimer = async (id: string, nom: string, version: number) => {
+    // Modifié par un autre membre depuis l'affichage : sa version est montrée, la suppression se redemande.
+    const relu = (await onRelireModele()).definitions[id];
+    if (!relu) { setASupprimer(null); return; }
+    if (relu.version !== version) { setASupprimer(null); setChange(true); return; }
+    onCommandes([{ type: "graphe.supprimer", params: { id } }], `Supprimer le graphe « ${nom} »`);
+    setASupprimer(null); setGrapheId(GRAPHES_INTEGRES[0]!.id); setValeurs({}); setSelection(null);
+  };
   const script = useMemo(() => (graphe ? compilerGraphe(graphe) : null), [graphe]);
   const valeurDe = (p: { nom: string; type: TypeParametre; defaut?: number | string }) => valeurs[p.nom] ?? (p.type === "niveau" ? (niveauId ?? "") : p.defaut !== undefined ? String(p.defaut) : "");
   const parametres = () => Object.fromEntries((script?.parametres ?? []).map((p) => [p.nom, p.type === "chaine" || p.type === "niveau" ? valeurDe(p) : valeurDe(p) === "" ? undefined : Number(valeurDe(p).replace(",", "."))]));
@@ -235,6 +250,19 @@ export function Graphes({ projectId, etat, niveauId, readOnly, synchroniser, onP
               </span>
             </form>
           )}
+          {change && graphe?.origine === "projet" && <p className="modif-refus" role="alert" data-graphe-change><Icon name="alerte" size={15} /><span>Un autre membre a modifié ce graphe : rien n'a été supprimé. Regardez sa version avant de recommencer.</span></p>}
+          {graphe?.origine === "projet" && !readOnly && (aSupprimer !== graphe.id
+            ? <div className="modif-boutons"><button type="button" className="graphe-supprimer" data-graphe="supprimer" onClick={() => { setChange(false); setASupprimer(graphe.id); }}><Icon name="studio-delete" size={16} />Supprimer ce graphe</button></div>
+            : (
+              <div className="graphe-confirmer" role="group" aria-labelledby="graphe-confirmer" data-graphe-confirmer>
+                <p id="graphe-confirmer"><strong>{`Supprimer le graphe «\u00a0${graphe.nom}\u00a0»\u00a0?`}</strong></p>
+                <p>Les objets déjà créés par ce graphe restent dans le projet. « Annuler » rétablit le graphe.</p>
+                <div className="modif-boutons">
+                  <button type="button" data-graphe="garder" onClick={() => setASupprimer(null)}>Garder</button>
+                  <button type="button" className="graphe-supprimer" data-graphe="confirmer" onClick={() => void supprimer(graphe.id, graphe.nom, graphe.version)}><Icon name="studio-delete" size={16} />Supprimer le graphe</button>
+                </div>
+              </div>
+            ))}
           {!readOnly && <EditeurGraphe etat={etat} graphes={tous} onCommandes={onCommandes} onEnregistre={(id) => { setGrapheId(id); setValeurs({}); }} />}
         </>
       )}
@@ -401,7 +429,7 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
               <option value="">origine…</option>
               {b.noeuds.map((n) => <option key={n.id} value={n.id}>{n.id}</option>)}
             </select>
-            <span aria-hidden="true">→</span>
+            <IconeAtelier nom="vers" />
             <select aria-label="Nœud d'arrivée" value={lien.a} onChange={(e) => setLien({ ...lien, a: e.target.value })} data-gediteur="lien-a">
               <option value="">arrivée…</option>
               {b.noeuds.map((n) => <option key={n.id} value={n.id}>{n.id}</option>)}
@@ -411,8 +439,8 @@ export function EditeurGraphe({ etat, graphes, onCommandes, onEnregistre }: { et
           <ul className="graphe-liens">
             {b.liens.map((l, i) => (
               <li key={`${l.de}-${l.a}`}>
-                <code>{l.de}</code> → <code>{l.a}</code>{" "}
-                <button type="button" className="bouton-mini" onClick={() => setB({ ...b, liens: b.liens.filter((_, k) => k !== i) })}>×<span className="sr-only">Retirer le lien {l.de} → {l.a}</span></button>
+                <code>{l.de}</code> <IconeAtelier nom="vers" taille={16} /> <code>{l.a}</code>{" "}
+                <button type="button" className="bouton-mini" onClick={() => setB({ ...b, liens: b.liens.filter((_, k) => k !== i) })}><IconeAtelier nom="fermer" taille={16} /><span className="sr-only">Retirer le lien {l.de} → {l.a}</span></button>
               </li>
             ))}
           </ul>

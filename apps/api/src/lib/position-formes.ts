@@ -612,7 +612,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       parCommande parRangee parametre parcelle pas pb pente percage perimeter peripherique phase
       phaseChantier platine pliage plis plus polygones porteId ports pose poteaux pourId poutres prefabrique prefixe
       problemes procede profil profilVertical profondeur profondeurProfil propositions proprietaireId qualifies
-      quincaillerie rangees rangs rayon rayonB rayonInterieur recognized referenceId referencePlanSeulement
+      quincaillerie rang rangees rangs rayon rayonB rayonInterieur recognized referenceId referencePlanSeulement
       referencesAReparer relationGlobalId relations remarques remplissage renflement renflements representation reseau
       reserves reservesPrioritaires resultRevision retenus retombee reviewStale revisionCourante revisionSource rule
       rx ry rz s schemaVersion sectionLisse sectionMontant setback seuil sideLengths sommetsCadastraux sourceCrs
@@ -653,11 +653,11 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "GET /projects/:projectId/atelier/references-externes/:refId/mise-a-jour",
     ],
     champs: mots(`
-      a aReparer accessible actuel affectes ajoutes ajouts b baseRevision catalogue catalogues cataloguesActuels
+      a aReparer accessible actuel affectes ajoutes ajouts autres b baseRevision catalogue catalogues cataloguesActuels
       change classe cle cles collisions coupe decalageAltitude definitions dejaFusionnes depuis derniere difference
       differences ecarts empreinteSource entrees epinglee existe forkRevision fusionRevision homonymes identique
       identiques journalId lot lots lotsDepuisBifurcation lotsPropres modifications modifiees moi niveauSourceId
-      niveauSourceNom niveauSourcePresent nonRepris origineLocale parClasse projetSourceId publications publie rejeu
+      niveauSourceNom niveauSourcePresent nonEvalues nonRepris origineLocale parClasse projetSourceId publications publie rejeu
       remarques representation reprises revisionSource successeurs supprimees syncRevision traits traitsApres
       traitsAvant tronc variantes verrous versionId vide volumeId
     `),

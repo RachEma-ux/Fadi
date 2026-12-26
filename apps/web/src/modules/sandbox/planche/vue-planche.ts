@@ -1,5 +1,5 @@
 import type { JeuxVoisinsAffiches } from "./jeux-voisins-vue";
-import { appliquerEtatScene, mentionsTerrainSite, replierMention } from "@parcours/sandbox-planche-model";
+import { appliquerEtatScene, mentionsTerrainSite, optiqueRedressee, type OptiqueRedressee, PENTE_VERTICALES_DROITES, replierMention } from "@parcours/sandbox-planche-model";
 import { creditAffiche } from "./credits-hors-fichier";
 import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
@@ -15,15 +15,16 @@ import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { coteAffichee, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type ZeroProjet, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
+import { coteAffichee, sommetsDeLaCote, creerIndexAffiche, type IndexAffiche, creerOccultation, matiereCache, rangerEtiquettes, type Occultation, TEINTE_APERCU_EXTENSION, type ZeroProjet, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, type AnalyseEtages, type EtatEtagesEclates, analyserEtages, groupeDeLObjet, groupeDeLaCote, groupeDuTexte, modeleEtagesEclates, auPole, positionSoleil, dateDuRang, tableauLocauxGarde, texteAltitude, mursDuModele, traceBaieEclatee } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
-import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
+import { type ObjetTournant, type PointDeVue, angleFaceCamera, definitionsFaceCamera, objetFaceCamera, rotationSurPlace, COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
   type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
 import { CalqueRelief } from "../../../lib/moteur-3d/calque-relief";
 import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiechelle";
+import { libererZonesLointaines, OCTETS_ZONES_MAX, ordonnerZones, reunirTraits, zonerEnfants } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
 import { vider as viderRessources } from "../../../lib/moteur-3d/ressources-gpu";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
@@ -143,6 +144,9 @@ const COULEUR_PLAN_DE_VOL = "#b3872f";
 /** Aperçu noir hors inférence ; couleur de l'axe ou de la direction quand une inférence linéaire est active (§5.1). */
 const INFERENCES_LINEAIRES = new Set(["axe-x", "axe-y", "axe-z", "parallele", "perpendiculaire", "perpendiculaire-face", "prolonger", "tangente"]);
 
+/** Caméra d'une scène ; `verticales` : verticales droites, ou leur part (0 à 1) pendant un vol. */
+export type VueDeScene = Pick<Scene, "position" | "cible" | "champDeVision" | "projection"> & { readonly verticales?: boolean | number };
+
 export interface RappelsVuePlanche {
   /** Événement pointeur destiné à l'outil actif. */
   evenement(ev: EvenementOutil): void;
@@ -153,6 +157,8 @@ export interface RappelsVuePlanche {
   /** Réglages de navigation courants (D-157). */
   navigation(): ReglagesNavigation;
   /** Largeurs couvertes par les panneaux à gauche et à droite de la vue (px) : les repères de niveau les évitent. */
+  /** (PL1-221) Le regard devient trop incliné pour des verticales droites, ou cesse de l'être. */
+  regardTropIncline?(incline: boolean): void;
   margesLibres?(): { readonly gauche: number; readonly droite: number };
   /** « N niveaux » : texte du bouton, et son nom complet une fois la pile fermée ou ouverte. */
   texteNiveaux?(n: number, haut: string, bas: string, ouvert: boolean): { readonly texte: string; readonly nom: string };
@@ -224,6 +230,8 @@ export interface OptionsAffichage {
   readonly ombresSol: boolean;
   readonly guides: boolean;
   readonly axes: boolean;
+  /** Contour en tirets de chaque niveau ; ses étiquettes ne suivent pas ce réglage. */
+  readonly plansNiveaux: boolean;
   readonly plansDeCoupe: boolean;
   readonly objetsMasques: boolean;
   readonly geometrieMasquee: boolean;
@@ -240,6 +248,7 @@ export interface OptionsAffichage {
   readonly annee: number;
   readonly longitude: number | null;
   readonly decalage: number | null;
+  readonly heureLegaleIndisponible?: boolean;
   /** (Extension « Emplacement ») Nord vrai, en degrés depuis l'axe vert dans le sens horaire ; flèche du nord affichée. */
   readonly nord: number;
   readonly flecheNord: boolean;
@@ -253,7 +262,7 @@ export interface OptionsAffichage {
 }
 /** Convention SIA 400 : existant noir, à démolir jaune, projeté rouge. */
 export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = { existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" };
-export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
+export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansNiveaux: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, heureLegaleIndisponible: false, nord: 0, flecheNord: false };
 
 /** Vues standard (panneau Scènes) : direction de la caméra vers la cible, « sud » = −y du quadrillage (D-017). */
 export type VueStandard = "dessus" | "sud" | "est" | "nord" | "ouest" | "dessous" | "iso";
@@ -294,13 +303,21 @@ const OPACITE_VOILE = 0.1;
  * géométrie notent alors les plages de sommets de chaque groupe, pour qu'un étage se déplace sans rien recalculer.
  */
 let groupesSuivis: Map<object, string | null> | null = null;
-interface PlageGroupe { readonly groupe: string | null; readonly debut: number; nombre: number }
+/** Objet « Toujours face à la caméra », et l'angle auquel ce qui le porte a été construit. */
+interface Pivot { readonly objet: ObjetTournant; readonly angle: number }
+/** Même principe pour les objets face à la caméra : chacun tourne avec la vue sans reconstruire sa géométrie. */
+let pivotsSuivis: Map<object, Pivot> | null = null;
+interface PlageGroupe { readonly groupe: string | null; readonly pivot: Pivot | null; readonly debut: number; nombre: number }
 function noterPlage(plages: PlageGroupe[], cle: object, nombre: number): void {
   const groupe = groupesSuivis?.get(cle) ?? null;
+  const pivot = pivotsSuivis?.get(cle) ?? null;
   const d = plages[plages.length - 1];
-  if (d && d.groupe === groupe) d.nombre += nombre;
-  else plages.push({ groupe, debut: d ? d.debut + d.nombre : 0, nombre });
+  if (d && d.groupe === groupe && d.pivot === pivot) d.nombre += nombre;
+  else plages.push({ groupe, pivot, debut: d ? d.debut + d.nombre : 0, nombre });
 }
+/** Écart d'angle (rad) au-delà duquel un objet face à la caméra est reconstruit, la vue au repos. */
+const ECART_FACE_CAMERA = 1e-3;
+const DELAI_FACE_CAMERA_MS = 120;
 
 /** Étiquette d'un local : affichée seulement si son sol est affiché et visible (22 décembre 2026) ; texte court = numéro. */
 interface EtiquetteLocal extends Etiquette {
@@ -369,7 +386,7 @@ function geometrieFaces(faces: readonly FaceVisible[], couleurDe?: (f: FaceVisib
   for (const f of faces) {
     if (couleurDe) c.set(couleurDe(f));
     const tri = trianglesFace(f);
-    if (groupesSuivis) noterPlage(plages, f, tri.length);
+    if (groupesSuivis || pivotsSuivis) noterPlage(plages, f, tri.length);
     for (const p of tri) {
       pos.push(p.x, p.y, p.z);
       nor.push(f.normale.x, f.normale.y, f.normale.z);
@@ -396,7 +413,7 @@ export function geometrieFacesTexturees(faces: readonly FaceVisible[], t: Pick<T
   const plages: PlageGroupe[] = [];
   for (const f of faces) {
     const tri = trianglesFace(f);
-    if (groupesSuivis) noterPlage(plages, f, tri.length);
+    if (groupesSuivis || pivotsSuivis) noterPlage(plages, f, tri.length);
     // (F12, lot 5b) Calage de la face (plan, boîte, cylindre), sinon plaquage par défaut.
     const c = coordonneesCalees(f.exterieur, f.normale, t, f.calage, tri) ?? tri.flatMap(() => [0, 0]);
     for (const p of tri) {
@@ -437,7 +454,7 @@ function geometrieSegments(segments: readonly (readonly [Vec3, Vec3])[]): THREE.
   const pos: number[] = [];
   const plages: PlageGroupe[] = [];
   for (const [a, b] of segments) {
-    if (groupesSuivis) noterPlage(plages, a, 2);
+    if (groupesSuivis || pivotsSuivis) noterPlage(plages, a, 2);
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
   }
   const g = new THREE.BufferGeometry();
@@ -462,6 +479,11 @@ function palir(m: THREE.Material): THREE.Material {
   if (c instanceof THREE.MeshLambertMaterial) c.emissive.set("#ffffff"), (c.emissiveIntensity = 0.38);
   else if (c instanceof THREE.LineBasicMaterial) c.color.lerp(new THREE.Color("#ffffff"), 0.55);
   return c;
+}
+
+function boiteEn(b: THREE.Box3): THREE.BoxGeometry {
+  const [t, c] = [b.getSize(new THREE.Vector3()), b.getCenter(new THREE.Vector3())];
+  return new THREE.BoxGeometry(t.x || 1e-3, t.y || 1e-3, t.z || 1e-3).translate(c.x, c.y, c.z);
 }
 
 function vider(groupe: THREE.Group): void {
@@ -644,6 +666,10 @@ export class VuePlanche {
   private eclatSuspendu: { vue: VueEtagesEclates | null } | null = null;
   private readonly groupeTraceEclate = new THREE.Group();
   private geometrieComplete: GeometrieVisible | null = null;
+  /** Objets affichés face à la caméra, dernière surcouche reçue (refaite quand ils se posent) et attente du repos. */
+  private pivots: Pivot[] = [];
+  private surcouche3D: [VueOutil | null, readonly string[]] = [null, []];
+  private minuterieFaceCamera = 0;
   private appuiEclate: Point2 | null = null;
   private ecouteurRendu: (() => void) | null = null;
   private cleSelection = "";
@@ -748,6 +774,7 @@ export class VuePlanche {
     this.surcouche.append(this.contourSvg, this.marqueur, this.infobulle, this.cadre, this.etiquettesDom, this.triadeSvg, this.echelleDom);
     // WebGL2 (three.js ≥ r163 n'a plus de repli WebGL1) : une erreur ici est remontée à l'interface.
     this.moteur = creerMoteurWebGl2(this.canvas, { antialias: true });
+    ordonnerZones(this.moteur);
     hote.append(this.canvas, this.surcouche, this.boutonNiveaux);
     this.moteur.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 
@@ -802,7 +829,7 @@ export class VuePlanche {
     // Rendu synchrone juste avant la lecture : le tampon WebGL (sans preserveDrawingBuffer) est vidé après chaque image
     // présentée ; un rendu différé à l'image suivante donnait une image entièrement transparente.
     this.camera.updateMatrixWorld();
-    this.moteur.render(this.scene, this.cameraRendue());
+    this.peindre();
     const avecTriade = prefs.visible && prefs.export;
     if (!avecTriade && !(this.modeleSource && mentionsTerrainSite(this.modeleSource).length)) return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
     const c = document.createElement("canvas");
@@ -885,7 +912,7 @@ export class VuePlanche {
   }
 
   /** Capture une scène de la liste sans la rappeler dans l'historique ni changer la vue après la lecture GPU. */
-  capturerImageScene(scene: Scene, modele: Modele, largeur: number, hauteur: number, transparent: boolean, decalage: number|null): Promise<Blob|null> {
+  capturerImageScene(scene: Scene, modele: Modele, largeur: number, hauteur: number, transparent: boolean, decalage: number|null|string): Promise<Blob|null> {
     const camera=this.etatCamera(), options=this.lireOptions(), far=this.camera.far, poche=this.denominateurPoche;
     // Une scène se photographie rassemblée : l'éclatement est un état de la vue courante, jamais d'une scène.
     const avant=this.modeleSource, eclate=this.eclate, glisse=this.glisseEclate;
@@ -897,7 +924,9 @@ export class VuePlanche {
       if(scene.projection==="parallele"&&scene.echelle)this.poserEchelleNominale(scene.echelle);
       const style=scene.etat?.style as OptionsAffichage["modeFace"]|undefined;
       this.poserOptions({...(scene.ombres!==undefined?{ombres:scene.ombres}:{}),
-        ...(scene.soleil?{jour:scene.soleil.jour,heure:scene.soleil.heure,annee:scene.soleil.annee??options.annee,decalage}:{}),
+        ...(scene.soleil?{jour:scene.soleil.jour,heure:scene.soleil.heure,annee:scene.soleil.annee??options.annee,
+          // Un motif (table absente, heure sautée ou répétée) : aucun soleil placé, donc aucune ombre.
+          decalage:typeof decalage==="number"?decalage:null,heureLegaleIndisponible:typeof decalage==="string"}:{}),
         ...(style?{modeFace:style}:{})});
       this.majModele(scene.etat?appliquerEtatScene(modele,scene.etat):modele);
       // captureDefinition rend la toile lue immédiatement ; seul l'encodage du Blob est asynchrone.
@@ -910,7 +939,7 @@ export class VuePlanche {
       this.camera.far=far;
       this.camera.updateProjectionMatrix();
       this.poserEchellePoche(poche);
-      this.poserOptions(options);
+      this.poserOptions({...options,heureLegaleIndisponible:options.heureLegaleIndisponible??false});
       if(avant)this.majModele(avant);
       // Un étage en cours de glisser reste sous le doigt.
       if(eclate&&glisse.size)this.glisserEtages(glisse);
@@ -976,7 +1005,7 @@ export class VuePlanche {
       this.moteur.setRenderTarget(cibleRendu);
       this.moteur.setClearColor(0x000000, 0);
       this.moteur.clear();
-      this.moteur.render(this.scene, camera);
+      this.peindre(camera);
       this.moteur.readRenderTargetPixels(cibleRendu, 0, 0, largeur, hauteur, px);
     } catch { return null; }
     finally {
@@ -1021,7 +1050,7 @@ export class VuePlanche {
       this.moteur.setRenderTarget(cible);
       this.moteur.setClearColor(0x000000, 0);
       this.moteur.clear();
-      this.moteur.render(this.scene, this.cameraRendue());
+      this.peindre();
       this.moteur.readRenderTargetPixels(cible, 0, 0, largeur, hauteur, px);
     } catch {
       return null;
@@ -1401,6 +1430,7 @@ export class VuePlanche {
     window.clearTimeout(this.minuterieResolution);
     window.clearTimeout(this.minuterieOccultation);
     window.clearTimeout(this.minuterieNiveaux);
+    window.clearTimeout(this.minuterieFaceCamera);
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
@@ -1469,7 +1499,8 @@ export class VuePlanche {
   private ajusterAxes(): void {
     const L = 1000;
     const avant = new THREE.Vector3();
-    this.camera.getWorldDirection(avant);
+    const rendue = this.cameraRendue() as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    rendue.getWorldDirection(avant);
     // Plan avant proche de l'œil : 40 cm au moins ; de loin, juste après lui.
     const marge = Math.max(PROCHE_MINIMAL * 20, this.camera.near * 2);
     const profondeur0 = new THREE.Vector3().sub(this.camera.position).dot(avant);
@@ -1579,10 +1610,112 @@ export class VuePlanche {
     return undefined;
   }
 
+  /** Caméra de la vue, telle que la lisent les composants face à la caméra (affichage et visée). */
+  pointDeVue(camera: THREE.Camera = this.projectionParallele ? this.cameraOrtho : this.camera): PointDeVue {
+    // L'orthographique est recalée sur la perspective à chaque rendu : la perspective dit toujours où l'on est.
+    const c = camera === this.cameraOrtho ? this.camera : camera;
+    const base = (x: number, y: number, z: number): Vec3 => versVec3(new THREE.Vector3(x, y, z).applyQuaternion(c.quaternion));
+    const parallele = camera instanceof THREE.OrthographicCamera;
+    const ouvert = this.visiteActive || this.rappels.dans?.() === undefined ? undefined : this.rappels.chemin?.() ?? (this.modele ? cheminOccurrence(this.modele, this.rappels.dans()!) : undefined);
+    return { ...(parallele ? {} : { position: versVec3(c.position) }), direction: base(0, 0, -1), haut: base(0, 1, 0), ...(ouvert?.length ? { ouvert } : {}) };
+  }
+
+  /** Note l'objet face à la caméra de chaque face et de chaque arête, le temps de construire la vue. */
+  private suivrePivots(m: Modele, vue: PointDeVue): void {
+    this.pivots = [];
+    pivotsSuivis = null;
+    if (!definitionsFaceCamera(m).size) return;
+    const suivis = new Map<object, Pivot>();
+    const parChemin = new Map<string, Pivot | null>();
+    const noter = (cle: object, chemin: readonly Id[] | undefined): void => {
+      if (!chemin?.length) return;
+      const k = chemin.join("/");
+      let p = parChemin.get(k);
+      if (p === undefined) {
+        const objet = objetFaceCamera(m, chemin, vue.ouvert);
+        const ko = objet?.chemin.join("/");
+        p = objet ? parChemin.get(`>${ko}`) ?? { objet, angle: angleFaceCamera(objet, vue) } : null;
+        if (p && !parChemin.has(`>${ko}`)) {
+          parChemin.set(`>${ko}`, p);
+          this.pivots.push(p);
+        }
+        parChemin.set(k, p);
+      }
+      if (p) suivis.set(cle, p);
+    };
+    for (const f of this.geometrie.faces) noter(f, f.cheminOccurrence);
+    for (const a of this.geometrie.aretes) noter(a.a, a.cheminOccurrence);
+    if (suivis.size) pivotsSuivis = suivis;
+  }
+
+  /** Tourne vers `camera` ce qui la regarde toujours, autour de la verticale de chaque objet. */
+  private tournerVersCamera(camera: THREE.Camera): void {
+    if (!this.pivots.length) return;
+    const vue = this.pointDeVue(camera);
+    const angles = new Map<ObjetTournant, number>();
+    for (const g of [this.groupeModele, this.groupeSelection])
+      for (const o of g.children) {
+        const p = o.userData["pivot"] as Pivot | null | undefined;
+        if (!p) continue;
+        if (!angles.has(p.objet)) angles.set(p.objet, angleFaceCamera(p.objet, vue));
+        const a = angles.get(p.objet)! - p.angle;
+        const R = rotationSurPlace(p.objet.centre, a);
+        const glisse = this.glisseEclate.get((o.userData["groupe"] as string | null | undefined) ?? "");
+        o.rotation.z = a;
+        o.position.set(R[3]! + (glisse?.x ?? 0), R[7]! + (glisse?.y ?? 0), glisse?.z ?? 0);
+      }
+  }
+
+  private peindre(camera: THREE.Camera = this.cameraRendue()): void {
+    this.tournerVersCamera(camera);
+    this.moteur.render(this.scene, camera);
+  }
+
+  /** La vue au repos, ce qui se vise, s'entoure ou se surligne est refait à l'angle affiché. */
+  private planifierFaceCamera(): void {
+    window.clearTimeout(this.minuterieFaceCamera);
+    if (!this.pivots.length || !this.modeleSource) return;
+    const vue = this.pointDeVue();
+    const ecart = (p: Pivot): number => Math.abs(Math.sin((angleFaceCamera(p.objet, vue) - p.angle) / 2));
+    if (!this.pivots.some((p) => ecart(p) > ECART_FACE_CAMERA / 2)) return;
+    this.minuterieFaceCamera = window.setTimeout(() => {
+      if (this.estManipulee() || this.glisseEclate.size) return this.planifierFaceCamera();
+      if (this.modeleSource && !this.suivreAuRepos()) this.majModele(this.modeleSource);
+      this.majSurcouche(...this.surcouche3D);
+    }, DELAI_FACE_CAMERA_MS);
+  }
+
+  /**
+   * Les objets dessinés sont déjà tournés : seules les coordonnées sont relues, sans refaire le dessin (0,5 s sur un
+   * immeuble). `false` : étages éclatés, coupe ou repères de métré suivent la géométrie, tout se refait.
+   */
+  private suivreAuRepos(): boolean {
+    if (!this.modele || this.eclate || this.moteur.clippingPlanes.length || this.groupeMetreClasse.children.length || this.groupeNomenclature.children.length) return false;
+    const vue = this.pointDeVue();
+    this.geometrie = this.geometrieVueDe(this.modele, vue);
+    this.geometrieComplete = this.geometrie;
+    this.suivrePivots(this.modele, vue);
+    pivotsSuivis = null;
+    this.inventaireVisible = null;
+    this.occultationPerimee = true;
+    this.indexAffiche = null;
+    this.majAnnotations(this.modele, this.cleSelection ? this.cleSelection.split("|") : []);
+    this.rendre();
+    return true;
+  }
+
+  private geometrieVueDe(modele: Modele, vue: PointDeVue): GeometrieVisible {
+    const dans = this.visiteActive ? undefined : this.rappels.dans?.();
+    const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
+    const o = this.optionsDessinees();
+    const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
+    return geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}), camera: vue });
+  }
+
   /** Remplace la géométrie affichée par celle du modèle (aplatie : racine et occurrences). */
   majModele(recu: Modele): void {
     vider(this.groupeModele);
-    groupesSuivis = null;
+    groupesSuivis = pivotsSuivis = null;
     this.modeleSource = recu;
     const eclate = this.visiteActive ? null : this.eclate;
     const analyse = eclate ? this.analyserEclate(recu) : null;
@@ -1595,12 +1728,13 @@ export class VuePlanche {
     const dans = this.visiteActive ? undefined : this.rappels.dans?.();
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
     const o = this.optionsDessinees();
-    const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
-    this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
+    const vue = this.pointDeVue();
+    this.geometrie = this.geometrieVueDe(modele, vue);
     this.geometrieComplete = this.geometrie;
     const voile = eclate?.etat.traversants === "avec" ? analyse?.traversants : undefined;
     const enVoile = (x: { readonly cheminOccurrence?: readonly string[] }): boolean => voile !== undefined && x.cheminOccurrence !== undefined && voile.has(x.cheminOccurrence[0] ?? "");
     if (eclate && analyse) this.grouperEclate(recu, analyse, eclate, enVoile);
+    this.suivrePivots(modele, vue);
     this.inventaireVisible = null;
     this.occultationPerimee = true;
     this.indexAffiche = null;
@@ -1676,7 +1810,7 @@ export class VuePlanche {
     const recto = o.modeFace === "lignes-cachees" ? new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base }) : new THREE.MeshLambertMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base });
     const verso = new THREE.MeshLambertMaterial({ color: o.modeFace === "lignes-cachees" ? "#ffffff" : COULEUR_VERSO, side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent, opacity: transparent ? 0.45 : 1, depthWrite: !transparent });
     this.facesRecto = new THREE.Mesh(g, recto);
-    this.facesVerso = new THREE.Mesh(g.clone(), verso);
+    this.facesVerso = new THREE.Mesh(g, verso);
     this.facesRecto.castShadow = this.facesRecto.receiveShadow = o.ombres;
     this.facesVerso.receiveShadow = o.ombres;
     const segments = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && !a.statut && !enVoile(a)).map((a) => [a.a, a.b] as const);
@@ -1783,8 +1917,10 @@ export class VuePlanche {
       l.userData["voile"] = true;
       this.groupeModele.add(l);
     }
-    if (eclate) this.separerEclate(eclate.pris);
-    groupesSuivis = null;
+    if (eclate || pivotsSuivis) this.separerGroupes(eclate?.pris ?? null);
+    // PLA-302 : faces et arêtes par zones. `facesRecto` et `facesVerso` gardent le maillage entier (visée, occultation).
+    else zonerEnfants(this.groupeModele, (x) => Object.keys(x.userData).length > 0);
+    groupesSuivis = pivotsSuivis = null;
     this.tracerEtagePris();
     vider(this.groupeMetreClasse);
     if (this.metreClasse.size) {
@@ -1805,7 +1941,7 @@ export class VuePlanche {
     }
     this.sol.visible = o.sol;
     this.sol.receiveShadow = o.ombres && o.ombresSol;
-    this.groupeAxes.visible = o.axes;
+    this.groupeAxes.visible = o.axes && !this.visiteActive;
     this.majAxes(modele);
     this.majAnnotations(modele, this.cleSelection ? this.cleSelection.split("|") : []);
     this.majCoupe(modele);
@@ -1879,22 +2015,22 @@ export class VuePlanche {
   }
 
   /**
-   * Un maillage par groupe, sur les mêmes tampons de sommets : un groupe se déplace par sa position, sans reconstruire la
-   * géométrie. Quand un étage est pris, les autres pâlissent.
+   * Un maillage par groupe et par objet face à la caméra, sur les mêmes tampons de sommets : il se déplace ou tourne sans
+   * reconstruire la géométrie. Quand un étage est pris, les autres pâlissent.
    */
-  private separerEclate(pris: string | null): void {
+  private separerGroupes(pris: string | null): void {
     for (const o of [...this.groupeModele.children] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
       const plages = o.geometry?.userData["plages"] as PlageGroupe[] | undefined;
       if (!plages) continue;
       this.groupeModele.remove(o);
-      for (const { groupe, debut, nombre } of plages) {
+      for (const { groupe, pivot, debut, nombre } of plages) {
         const g = new THREE.BufferGeometry();
         for (const [nom, attribut] of Object.entries(o.geometry.attributes)) g.setAttribute(nom, attribut);
         g.setDrawRange(debut, nombre);
         const c = o.clone(false);
         c.geometry = g;
         c.frustumCulled = false;
-        c.userData = { ...o.userData, groupe };
+        c.userData = { ...o.userData, groupe, pivot };
         if (pris !== null && groupe !== pris) c.material = palir(o.material);
         this.groupeModele.add(c);
       }
@@ -2761,6 +2897,8 @@ export class VuePlanche {
     const suivre = (debut: number, groupe: string | null | undefined): void => {
       if (groupe) for (const o of this.groupeAnnotations.children.slice(debut)) o.userData["groupe"] = groupe;
     };
+    /** Traits montrés ou cachés avec leur étiquette : ils restent dessinés un par un. */
+    const traitsSuivis = new Set<THREE.Object3D>();
     // Choisie seule, une annotation reste lisible derrière une face ; dans une sélection multiple (Tout sélectionner), non.
     const seule = sel.size === 1;
     const etiquette = (texte: string, point: Vec3, classe: string, jugement?: Etiquette["jugement"], groupe?: string): void => {
@@ -2805,7 +2943,8 @@ export class VuePlanche {
     // dérivés des baies, hors de la géométrie du mur. Mur masqué, ou hors de l'étage isolé : rien.
     const etageVu = this.visiteActive ? null : this.rappels.etage?.() ?? null;
     const reel = eclate && this.modeleSource ? this.modeleSource : modele;
-    for (const w of mursDuModele(reel)) {
+    // La visite se fait à hauteur d'œil : une convention de plan tracée dans l'air n'y a pas de sens.
+    for (const w of this.visiteActive ? [] : mursDuModele(reel)) {
       const o = reel.racine.occurrences[w.occurrence];
       if (!w.baies?.length || !o || o.masquee || (etageVu && o.niveau !== etageVu)) continue;
       if (eclate?.etat.traversants === "masques" && etages?.traversants.has(w.occurrence)) continue;
@@ -2829,7 +2968,7 @@ export class VuePlanche {
     for (const c of Object.values(a.cotes)) {
       // Cas 2, lot 4 : une cote ou un texte d'une balise masquée n'est pas dessiné.
       if (baliseMasquee(modele, c.balise)) continue;
-      const cotes = c.genre === "lineaire" || c.genre === "pente" ? c.sommets ?? [] : c.genre === "niveau" && c.sommet ? [c.sommet] : [];
+      const cotes = sommetsDeLaCote(modele, c);
       if (!coteAffichee(affiche!, c.chemin, cotes)) continue;
       const d = dessinerCote(modele, c, pas, this.precisionCotes, this.separateurCotes, undefined, this.zeroCotes);
       if (!d) continue;
@@ -2855,10 +2994,11 @@ export class VuePlanche {
         if (t.entite && !affiche!.entite(t.chemin, t.entite)) continue;
         const trait = plein(cs(t.id, "#333333"), [t.ancre, t.position]);
         this.groupeAnnotations.add(trait);
+        if (t.entite) traitsSuivis.add(trait);
         const groupe = etages ? groupeDuTexte(reel, etages, eclate!.etat, t) : null;
         suivre(this.groupeAnnotations.children.length - 1, groupe);
         // Texte libre, sans composant : toujours montré.
-        etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`, t.entite ? { point: t.ancre, boite: boiteOccurrence(modele, t.entite), trait, choisie: seule && sel.has(t.id) } : undefined, groupe ?? undefined);
+        etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`, t.entite ? { point: t.ancre, boite: boiteOccurrence(modele, t.entite, t.chemin?.length ? [...t.chemin, t.entite] : undefined), trait, choisie: seule && sel.has(t.id) } : undefined, groupe ?? undefined);
         styler(t);
       } else {
         const el = document.createElement("div");
@@ -2871,13 +3011,13 @@ export class VuePlanche {
     }
     // Niveaux d'étage (cas 4) : plan de chaque niveau en pointillé autour du dessin, nom et altitude à son coin.
     // Étages éclatés : les pastilles des étages les remplacent (leur plan ne serait plus à l'altitude écrite).
-    const niveaux = eclate ? [] : niveauxTries(modele);
+    const niveaux = eclate || this.visiteActive ? [] : niveauxTries(modele);
     if (niveaux.length > 0) {
       const e = empriseNiveaux(modele);
       for (const n of niveaux) {
         const z = n.altitude;
         const coins = [{ x: e.min.x, y: e.min.y, z }, { x: e.max.x, y: e.min.y, z }, { x: e.max.x, y: e.max.y, z }, { x: e.min.x, y: e.max.y, z }];
-        this.groupeAnnotations.add(tirets(COULEUR_NIVEAU, [...coins, coins[0]!], 7));
+        if (this.options.plansNiveaux) this.groupeAnnotations.add(tirets(COULEUR_NIVEAU, [...coins, coins[0]!], 7));
         const el = document.createElement("div");
         el.className = "planche-etiquette planche-etiquette-niveau";
         const texte = `${n.nom}  ${texteAltitude(n.altitude)}`;
@@ -2943,6 +3083,7 @@ export class VuePlanche {
       const couleur = sel.has(p.id) ? "#e8891c" : "#8a8a8a";
       this.groupeAnnotations.add(...rectanglePlan(p.origine, p.u, p.w, p.demiU, p.demiW, couleur, p.inverse ? v3(p.normale).multiplyScalar(-1) : v3(p.normale), pas));
     }
+    reunirTraits(this.groupeAnnotations, traitsSuivis);
   }
 
   /**
@@ -3213,7 +3354,7 @@ export class VuePlanche {
    * Vignettes du story-board : la vue rendue depuis chaque caméra, réduite (image JPEG en `data:`), puis la caméra de
    * travail est rendue telle quelle. Synchrone : chaque image est lue juste après son rendu.
    */
-  vignettes(cameras: readonly { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }[], largeur = 128, hauteur = 80): string[] {
+  vignettes(cameras: readonly { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number; readonly verticales?: boolean }[], largeur = 128, hauteur = 80): string[] {
     const avant = this.etatCamera();
     const trajet = this.transition;
     const toile = document.createElement("canvas");
@@ -3228,7 +3369,7 @@ export class VuePlanche {
         this.appliquerScene({ ...c, projection: "perspective" });
         this.camera.updateMatrixWorld();
         this.eclairerDepuisCamera();
-        this.moteur.render(this.scene, this.cameraRendue());
+        this.peindre();
         if (!ctx) {
           sortie.push("");
           continue;
@@ -3416,7 +3557,7 @@ export class VuePlanche {
     // Pile ouverte : le bouton attend sous le dernier repère, visible seulement au clavier, pour la refermer.
     const dernier = places.at(-1);
     if (repliable && ouvert && dernier) poser(bouton, dernier.x, dernier.y + (this.taillesNiveaux.get(bouton.textContent!)?.h ?? 0) + 3);
-    this.traitsNiveaux.style.display = lignes ? "" : "none";
+    this.traitsNiveaux.style.display = lignes && this.options.plansNiveaux ? "" : "none";
     this.traitsNiveaux.style.opacity = String(force);
     this.traitsNiveaux.children[0]!.setAttribute("d", lignes);
     this.traitsNiveaux.children[1]!.setAttribute("d", points);
@@ -3612,6 +3753,7 @@ export class VuePlanche {
 
   /** Surcouches de l'outil : sélection et survol, aperçu, inférence, cadre de sélection. */
   majSurcouche(vue: VueOutil | null, selection: readonly string[]): void {
+    this.surcouche3D = [vue, selection];
     vider(this.groupeSelection);
     vider(this.groupeApercu);
     for (const e of this.etiquettesApercu) e.el.remove();
@@ -3646,7 +3788,12 @@ export class VuePlanche {
         const b = boiteOccurrence(this.modele, id);
         if (!b) continue;
         const boite = new THREE.Box3(v3(b.min), v3(b.max));
-        const aide = new THREE.Box3Helper(boite, new THREE.Color(occ.verrouille ? "#d0342c" : COULEUR_SELECTION));
+        const couleur = new THREE.Color(occ.verrouille ? "#d0342c" : COULEUR_SELECTION);
+        const ici = this.pivots.length ? this.pointDeVue().ouvert ?? [] : [];
+        const tournant = this.pivots.length ? objetFaceCamera(this.modele, [...ici, id], ici) : null;
+        // Face à la caméra : la boîte réelle de l'objet tourne avec lui, une boîte d'axes fixes grossirait à chaque pas.
+        const aide = tournant ? new THREE.LineSegments(new THREE.EdgesGeometry(boiteEn(boite)), new THREE.LineBasicMaterial({ color: couleur })) : new THREE.Box3Helper(boite, couleur);
+        if (tournant) aide.userData["pivot"] = { objet: tournant, angle: 0 } satisfies Pivot;
         (aide.material as THREE.LineBasicMaterial).depthTest = false;
         this.groupeSelection.add(aide);
       }
@@ -3858,8 +4005,11 @@ export class VuePlanche {
         this.ajusterAxes();
         this.eclairerDepuisCamera();
         this.jugerEtiquettes();
-        if (this.lecteurVisite) this.lecteurVisite.rendreImage();
-        else this.moteur.render(this.scene, this.cameraRendue());
+        if (this.lecteurVisite) {
+          this.tournerVersCamera(this.cameraRendue());
+          this.lecteurVisite.rendreImage();
+        } else this.peindre();
+        libererZonesLointaines(this.moteur, OCTETS_ZONES_MAX.ordinateur);
         this.dessinerLoupe();
         this.placerMarqueur();
         this.placerEtiquettes();
@@ -3870,8 +4020,17 @@ export class VuePlanche {
         this.placerEchelle();
         this.planifierResolution();
         this.planifierOccultation();
+        this.planifierFaceCamera();
       });
+      this.signalerRegard();
     });
+  }
+
+  private signalerRegard(): void {
+    const incline = this.regardTropIncline();
+    if (incline === this.inclineeSignalee) return;
+    this.inclineeSignalee = incline;
+    this.rappels.regardTropIncline?.(incline);
   }
 
   /** Affiche ou masque l'échelle graphique (n° 29) ; elle n'a de sens qu'en projection parallèle exacte. */
@@ -4028,7 +4187,7 @@ export class VuePlanche {
   /** Segments courants de la triade (repère de travail ou du modèle, vu par la caméra). */
   private segmentsTriade(): SegmentTriade[] {
     const r = this.triade.prefs.represente === "modele" ? null : this.repereTravail;
-    const inverse = this.camera.quaternion.clone().invert();
+    const inverse = this.cameraRendue().quaternion.clone().invert();
     const axes = r ?? { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } };
     return segmentsTriade(axes, (d) => {
       const v = new THREE.Vector3(d.x, d.y, d.z).applyQuaternion(inverse);
@@ -4119,11 +4278,26 @@ export class VuePlanche {
     return { origine: versVec3(this.lanceur.ray.origin), direction: versVec3(this.lanceur.ray.direction.clone().normalize()) };
   }
 
+  private maillagesFaces(): THREE.Mesh[] {
+    return [this.facesRecto, this.facesVerso, ...this.facesTexturees].filter((m): m is THREE.Mesh => m !== null);
+  }
+
+  /** Rien ne cache le point depuis la caméra ; ce qui est à moins de `porteur` mètres de lui ne compte pas. */
+  private degage(p: Vec3, porteur: number): boolean {
+    const vers = v3(p).sub(this.camera.position);
+    const distance = vers.length() - porteur;
+    if (distance <= 0) return true;
+    this.lanceur.set(this.camera.position, vers.normalize());
+    this.lanceur.far = distance;
+    const libre = this.lanceur.intersectObjects(this.maillagesFaces(), false).length === 0;
+    this.lanceur.far = Infinity;
+    return libre;
+  }
+
   /** Point visé sous le curseur : faces du modèle, sinon sol (z = 0), sinon la cible de la caméra. */
   private pointVise(ecran: Point2): THREE.Vector3 {
     const r = this.rayon(ecran);
-    const cibles = [this.facesRecto, this.facesVerso, ...this.facesTexturees].filter((m): m is THREE.Mesh => m !== null);
-    const touche = this.lanceur.intersectObjects(cibles, false)[0];
+    const touche = this.lanceur.intersectObjects(this.maillagesFaces(), false)[0];
     if (touche) return touche.point;
     if (Math.abs(r.direction.z) > 1e-6) {
       const t = -r.origine.z / r.direction.z;
@@ -4148,10 +4322,56 @@ export class VuePlanche {
     this.camera.updateProjectionMatrix();
   }
 
+  private readonly cameraDroite = new THREE.PerspectiveCamera();
+  /** (PL1-221) Part des verticales droites : 0 = perspective ordinaire, 1 = droites, entre les deux pendant un trajet. */
+  private partVerticales = 0;
+  private inclineeSignalee = false;
+
+  get verticalesDroites(): boolean {
+    return this.partVerticales > 0;
+  }
+
+  set verticalesDroites(v: boolean) {
+    if (v) this.projection = "perspective";
+    this.partVerticales = v ? 1 : 0;
+    this.rendre();
+  }
+
+  private optique(): OptiqueRedressee | null {
+    return this.partVerticales > 0 && !this.projectionParallele ? optiqueRedressee({ position: this.camera.position, cible: this.cible, champDeVision: this.camera.fov }, this.partVerticales) : null;
+  }
+
+  /** Le regard est trop incliné : les verticales ne peuvent plus être droites. */
+  regardTropIncline(): boolean {
+    if (!this.verticalesDroites || this.projectionParallele) return false;
+    const v = this.cible.clone().sub(this.camera.position);
+    return (Math.atan2(Math.abs(v.z), Math.hypot(v.x, v.y)) * 180) / Math.PI > PENTE_VERTICALES_DROITES + 1e-6;
+  }
+
+  /** Caméra à verticales droites : même œil, regard redressé, image décalée ; la cible garde sa place et sa taille. */
+  private cameraRedressee(o: OptiqueRedressee): THREE.PerspectiveCamera {
+    const c = this.camera;
+    const r = this.cameraDroite;
+    r.fov = o.champ;
+    r.aspect = c.aspect;
+    r.near = Math.max(PROCHE_MINIMAL, c.near * o.cosinus);
+    r.far = c.far;
+    r.up.set(0, 0, 1);
+    r.position.copy(c.position);
+    r.lookAt(c.position.x + o.avant.x, c.position.y + o.avant.y, c.position.z + o.avant.z);
+    const vue = c.view?.enabled ? c.view : { fullWidth: this.largeur, fullHeight: this.hauteur, offsetX: 0, offsetY: 0, width: this.largeur, height: this.hauteur };
+    r.setViewOffset(vue.fullWidth, vue.fullHeight, vue.offsetX, vue.offsetY - (o.decalage / (2 * Math.tan((o.champ * Math.PI) / 360))) * vue.fullHeight, vue.width, vue.height);
+    r.updateMatrixWorld();
+    return r;
+  }
+
   /** Caméra du rendu et de la visée : la perspective, ou en projection parallèle l'orthographique recalée sur elle. */
   private cameraRendue(): THREE.Camera {
     this.ajusterProche();
-    if (!this.projectionParallele) return this.camera;
+    if (!this.projectionParallele) {
+      const o = this.optique();
+      return o ? this.cameraRedressee(o) : this.camera;
+    }
     const c = this.camera;
     const o = this.cameraOrtho;
     const demi = this.demiHauteurParallele();
@@ -4191,6 +4411,12 @@ export class VuePlanche {
   private metresParPixel(p: Vec3 | THREE.Vector3): number {
     // Projection parallèle exacte : la même valeur partout, quelle que soit la profondeur du point.
     if (this.projectionParallele) return (2 * this.demiHauteurParallele()) / this.hauteur;
+    const o = this.optique();
+    if (o) {
+      const c = this.camera.position;
+      const profondeur = Math.max(0.01, (p.x - c.x) * o.avant.x + (p.y - c.y) * o.avant.y + (p.z - c.z) * o.avant.z);
+      return (2 * profondeur * Math.tan((o.champ * Math.PI) / 360)) / this.hauteur;
+    }
     const d = Math.max(0.01, this.camera.position.distanceTo(new THREE.Vector3(p.x, p.y, p.z)));
     return (2 * d * Math.tan((this.camera.fov * Math.PI) / 360)) / this.hauteur;
   }
@@ -4313,8 +4539,9 @@ export class VuePlanche {
   panoramique(dxPx: number, dyPx: number): void {
     const parPixel = this.metresParPixel(this.cible);
     this.camera.updateMatrixWorld();
-    const droite = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-    const haut = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const rendue = this.cameraRendue().matrixWorld;
+    const droite = new THREE.Vector3().setFromMatrixColumn(rendue, 0);
+    const haut = new THREE.Vector3().setFromMatrixColumn(rendue, 1);
     const v = droite.multiplyScalar(-dxPx * parPixel).add(haut.multiplyScalar(dyPx * parPixel));
     this.camera.position.add(v);
     this.cible.add(v);
@@ -4325,6 +4552,10 @@ export class VuePlanche {
   /** Zoom ancré sur le point visé (facteur > 1 : rapprocher). */
   /** Zoom étendu : cadre l'emprise dans la zone libre du canevas (marges en px : rail à gauche, panneaux à droite). */
   cadrer(boite: { min: Vec3; max: Vec3 }, marges: { gauche: number; droite: number; haut: number; bas: number } = { gauche: 0, droite: 0, haut: 0, bas: 0 }): void {
+    if (this.optique()) {
+      const coins = [boite.min.x, boite.max.x].flatMap((x) => [boite.min.y, boite.max.y].flatMap((y) => [boite.min.z, boite.max.z].map((z) => ({ x, y, z }))));
+      return this.cadrerPoints(coins, marges);
+    }
     const centre = new THREE.Vector3((boite.min.x + boite.max.x) / 2, (boite.min.y + boite.max.y) / 2, (boite.min.z + boite.max.z) / 2);
     const rayon = Math.max(0.5, new THREE.Vector3(boite.max.x - boite.min.x, boite.max.y - boite.min.y, boite.max.z - boite.min.z).length() / 2);
     const libreL = Math.max(50, this.largeur - marges.gauche - marges.droite);
@@ -4354,17 +4585,20 @@ export class VuePlanche {
     if (!this.cible.distanceToSquared(this.camera.position)) return;
     this.camera.updateMatrixWorld();
     const [droite, haut, arriere] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-    this.camera.matrixWorld.extractBasis(droite, haut, arriere);
+    const o = this.optique();
+    this.cameraRendue().matrixWorld.extractBasis(droite, haut, arriere);
     const avant = arriere.negate();
-    const tv = Math.tan((this.camera.fov * Math.PI) / 360);
+    const regard = this.cible.clone().sub(this.camera.position).normalize();
+    const tv = Math.tan(((o?.champ ?? this.camera.fov) * Math.PI) / 360);
+    const decalage = o?.decalage ?? 0;
     const th = tv * this.camera.aspect;
     const [l, h] = [Math.max(1, this.largeur), Math.max(1, this.hauteur)];
     const [gl, dl] = zoneLibre(marges.gauche, marges.droite, l);
     const [hl, bl] = zoneLibre(marges.haut, marges.bas, h);
-    const vue = cadrageSerre(points, { droite, haut, avant }, { gauche: gl * th, droite: dl * th, haut: hl * tv, bas: bl * tv });
+    const vue = cadrageSerre(points, { droite, haut, avant }, { gauche: gl * th, droite: dl * th, haut: hl * tv + decalage, bas: bl * tv - decalage });
     if (!vue) return;
     this.camera.position.set(vue.oeil.x, vue.oeil.y, vue.oeil.z);
-    this.cible.copy(this.camera.position).addScaledVector(avant, vue.profondeur);
+    this.cible.copy(this.camera.position).addScaledVector(o ? regard : avant, vue.profondeur / (o?.cosinus ?? 1));
     this.camera.lookAt(this.cible);
     this.camera.updateMatrixWorld();
     this.rendre();
@@ -4467,6 +4701,7 @@ export class VuePlanche {
     const camera = this.camera.clone();
     const cible = this.cible.clone();
     const projectionParallele = this.projectionParallele;
+    const partVerticales = this.partVerticales;
     const fovPerspective = this.fovPerspective;
     const etatTravaux = this.options.etatTravaux === "tout" ? undefined : this.options.etatTravaux;
     return {
@@ -4493,6 +4728,14 @@ export class VuePlanche {
       },
       regarder: (dx, dy) => this.regarder(dx, dy),
       direction: () => this.cible.clone().sub(this.camera.position),
+      // La vue ne se dessine qu'à l'image suivante : la place d'un point suit la caméra dès qu'elle tourne.
+      versEcran: (p) => {
+        this.camera.updateMatrixWorld();
+        return this.versEcran(p);
+      },
+      degage: (p, porteur) => this.degage(p, porteur),
+      rayon: (ecran) => this.rayon(ecran),
+      champ: () => this.camera.fov,
       deplacement: (pixels) => this.directionMarche().multiplyScalar(pixels * METRES_PAR_PIXEL_MARCHE),
       restaurer: () => {
         this.libererLecteurVisite();
@@ -4504,6 +4747,7 @@ export class VuePlanche {
         this.camera.updateProjectionMatrix();
         this.cible.copy(cible);
         this.projectionParallele = projectionParallele;
+        this.partVerticales = partVerticales;
         this.fovPerspective = fovPerspective;
         if (this.modeleSource) this.majModele(this.modeleSource);
         else this.rendre();
@@ -4515,7 +4759,7 @@ export class VuePlanche {
   /** Position de la caméra et champ de vision (instrumentation de la recette). */
   /** Plan de découpe avant de la caméra de la vue (mètres) : l'export vectoriel de la vue courante coupe au même endroit. */
   distanceProche(): number {
-    return this.camera.near;
+    return (this.cameraRendue() as THREE.PerspectiveCamera | THREE.OrthographicCamera).near;
   }
 
   /** Vecteur haut de la caméra de la vue (+Z, ou +Y après Dessus / Dessous) : l'export vectoriel garde la même orientation. */
@@ -4523,7 +4767,7 @@ export class VuePlanche {
     return { x: this.camera.up.x, y: this.camera.up.y, z: this.camera.up.z };
   }
 
-  etatCamera(): { position: Vec3; cible: Vec3; champDeVision: number; projection: "perspective" | "parallele" } {
+  etatCamera(): { position: Vec3; cible: Vec3; champDeVision: number; projection: "perspective" | "parallele"; verticales?: true } {
     // En projection parallèle (émulée par une caméra éloignée à champ de 1°), la position rendue est celle de la caméra
     // en perspective équivalente : les scènes enregistrent des positions à l'échelle du modèle et se rappellent exactement.
     let p: { x: number; y: number; z: number } = this.camera.position;
@@ -4533,7 +4777,7 @@ export class VuePlanche {
       const d = demiHauteur / Math.tan((this.fovPerspective * Math.PI) / 360);
       p = this.cible.clone().add(direction.normalize().multiplyScalar(d));
     }
-    return { position: { x: p.x, y: p.y, z: p.z }, cible: { x: this.cible.x, y: this.cible.y, z: this.cible.z }, champDeVision: this.projectionParallele ? this.fovPerspective : this.champDeVision, projection: this.projectionParallele ? "parallele" : "perspective" };
+    return { position: { x: p.x, y: p.y, z: p.z }, cible: { x: this.cible.x, y: this.cible.y, z: this.cible.z }, champDeVision: this.projectionParallele ? this.fovPerspective : this.champDeVision, projection: this.projectionParallele ? "parallele" : "perspective", ...(this.verticalesDroites && !this.projectionParallele ? { verticales: true as const } : {}) };
   }
 
   /** Applique un profil de rendu : l'affichage change, jamais les options de la vue, la caméra ni la sélection. Dit si le modèle est redessiné. */
@@ -4567,8 +4811,9 @@ export class VuePlanche {
   /** Pose les options sans redessiner le modèle : une capture enchaîne options et modèle, et ne le dessine qu'une fois. */
   private poserOptions(options: Partial<OptionsAffichage>): void {
     this.options = { ...this.options, ...options };
-    this.moteur.shadowMap.enabled = this.options.ombres;
-    this.soleil.castShadow = this.options.ombres;
+    const ombresSolaires = this.options.ombres && !this.sansSoleil;
+    this.moteur.shadowMap.enabled = ombresSolaires;
+    this.soleil.castShadow = ombresSolaires;
     this.majSoleil();
     this.majFlecheNord();
   }
@@ -4582,6 +4827,10 @@ export class VuePlanche {
     // Calcul pur de `core-geometry` (`positionSoleil`) : azimut depuis le nord vrai vers l'est, nord vrai tourné de `nord` depuis l'axe vert.
     // Cas 2, lot 5 : algorithme de référence (NOAA), à l'heure légale quand le fuseau et la longitude sont déclarés.
     const o = this.options;
+    if (this.sansSoleil) {
+      this.soleil.intensity = intensiteLumiere(false);
+      return;
+    }
     const annee = Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
     const s = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
     const d = 120;
@@ -4590,12 +4839,17 @@ export class VuePlanche {
     this.soleil.intensity = intensiteLumiere(this.options.ombres);
   }
 
+  /** Aucun soleil à placer : heure légale non évaluée, ou pôle (azimut non défini). */
+  private get sansSoleil(): boolean {
+    return this.options.heureLegaleIndisponible === true || auPole(this.options.latitude);
+  }
+
   /**
    * Sans ombres, la lumière part de la caméra vers la cible (SketchUp sans « soleil pour l'ombrage ») : la face tournée
    * vers soi est blanche, quel que soit le point de vue. Avec ombres, le soleil calculé (`majSoleil`) reste en place.
    */
   private eclairerDepuisCamera(): void {
-    if (this.options.ombres) return;
+    if (this.options.ombres && !this.sansSoleil) return;
     this.soleil.position.copy(this.camera.position);
     this.soleil.target.position.copy(this.cible);
     this.soleil.target.updateMatrixWorld();
@@ -4619,6 +4873,7 @@ export class VuePlanche {
   }
 
   set projection(p: "perspective" | "parallele") {
+    this.partVerticales = 0;
     if ((p === "parallele") === this.projectionParallele) return;
     const direction = this.camera.position.clone().sub(this.cible);
     const distance = direction.length();
@@ -4644,7 +4899,7 @@ export class VuePlanche {
   }
 
   /** Applique une scène enregistrée (position, cible, champ de vision, projection). */
-  appliquerScene(s: Pick<Scene, "position" | "cible" | "champDeVision" | "projection">): void {
+  appliquerScene(s: VueDeScene): void {
     this.transition = null;
     this.projection = "perspective";
     this.cible.set(s.cible.x, s.cible.y, s.cible.z);
@@ -4654,6 +4909,7 @@ export class VuePlanche {
     this.camera.lookAt(this.cible);
     this.camera.updateProjectionMatrix();
     if (s.projection === "parallele") this.projection = "parallele";
+    else this.partVerticales = Number(s.verticales ?? 0);
     this.rendre();
   }
 
@@ -4661,7 +4917,7 @@ export class VuePlanche {
    * Rappelle une scène en glissant jusqu'à elle (FAB-232). La caméra de travail est posée tout de suite : ce qui
    * l'enregistre, la vise ou la capture lit déjà la scène. Sans trajet si la personne demande moins d'animations.
    */
-  allerScene(s: Pick<Scene, "position" | "cible" | "champDeVision" | "projection">): void {
+  allerScene(s: VueDeScene): void {
     const depart = this.transition?.affichee ?? this.poseCamera();
     this.appliquerScene(s);
     if (this.lecteurVisite || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -4676,7 +4932,7 @@ export class VuePlanche {
   }
 
   private poseCamera(): PoseCamera {
-    return { position: this.camera.position.clone(), cible: this.cible.clone(), orientation: this.camera.quaternion.clone(), champ: this.camera.fov, parallele: this.projectionParallele };
+    return { position: this.camera.position.clone(), cible: this.cible.clone(), orientation: this.camera.quaternion.clone(), champ: this.camera.fov, parallele: this.projectionParallele, verticales: this.partVerticales };
   }
 
   private poserPose(p: PoseCamera, lointain: number): void {
@@ -4686,6 +4942,7 @@ export class VuePlanche {
     this.camera.fov = p.champ;
     this.camera.far = lointain;
     this.projectionParallele = p.parallele;
+    this.partVerticales = p.verticales;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }

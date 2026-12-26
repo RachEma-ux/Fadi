@@ -37,7 +37,7 @@ describe("GeoData — module autonome (GEO 04)", () => {
         expect(NOYAU_AXONOMETRIE.has(chemin.slice(moteur.length)), i).toBe(true);
       } else {
         // Compute B8.1 (ADR-COMPUTE-01) : primitives neutres des calculs hors du fil principal, sans module ni projet.
-        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$|lib\/maptiler$|lib\/calcul\/(hote-worker|protocole-worker|cle-calcul)$)/);
+        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$|lib\/calcul\/(hote-worker|protocole-worker|cle-calcul)$|lib\/maptiler$)/);
       }
     }
   });

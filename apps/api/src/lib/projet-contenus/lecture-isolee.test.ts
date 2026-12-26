@@ -3,7 +3,7 @@ import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-mode
 import { ATTENTE_MAX, lireIsole, type ContenuALire } from "./lecture-isolee.js";
 
 const modele = JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele);
-const planche = (m = modele, nom = "Villa"): ContenuALire => ({ genre: "planche", nom, modele: m });
+const planche = (m = modele, nom = "Villa"): ContenuALire => ({ genre: "planche", nom, modele: m, connus: [] });
 const lire = (c: ContenuALire | null, avecCopie = true, delai?: number) => lireIsole("a", () => Promise.resolve(c), avecCopie, delai);
 
 describe("lecture isolée d'un contenu montré", () => {

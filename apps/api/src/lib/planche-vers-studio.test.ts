@@ -5,7 +5,7 @@ import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, ST
 import {
   aContenuSite, ecreterParEnveloppe, extraireObjets, lireModelePlanche, opererSolides, remplacerComposants, soustraireEnGardant, suivreSiteImporte, marquerSiteImporte, type Maillage,
   ajouterNiveau, collerDepuisInstantane, contexte, deplacer, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
-  poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
+  activerVariante, creerVariante, suivreVariante, poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, GENRES_COMMANDES, type ConversionPlanche } from "./planche-vers-studio.js";
 
@@ -42,6 +42,15 @@ describe("convertirPlanche", () => {
     const dalle = doc.architecture?.find((x) => x.type === "slab");
     expect(dalle).toMatchObject({ thickness: 0.25, base: -0.25 });
     expect((dalle as { holes?: unknown[] }).holes).toHaveLength(2);
+  });
+
+  it("Planche à variantes : la base et la variante active partent, jamais les autres", () => {
+    const mur = (m: Modele, y: number) => oui(poserMurs(m, [[v3(0, y, 0), v3(4, y, 0)]], MUR)).modele;
+    const base = maison(), a = oui(creerVariante(base, "A"));
+    const m = suivreVariante(a.modele, mur(a.modele, 20)), murs = (x: Modele) => nombre(pret(convertirPlanche(x, "pl-a")).bilan.repris, "murs");
+    const enBase = oui(activerVariante(m, null)).modele;
+    expect(murs(m)).toBe(murs(mur(base, 20)));
+    expect(convertirPlanche(enBase, "pl-a")).toEqual(convertirPlanche(base, "pl-a"));
   });
 
   it("un volume fermé devient un ouvrage : nom, classe et type déclarés, niveau, volume exact ; jamais une classe devinée", () => {

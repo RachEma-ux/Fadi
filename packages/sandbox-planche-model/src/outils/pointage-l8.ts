@@ -38,7 +38,7 @@ export interface EtatPointage {
 const initial = (): EtatPointage => ({ points: [], inference: null, erreur: null });
 
 function viser(ctx: ContexteOutil, rayon: Rayon, tolerance: number, depart?: Vec3): Inference {
-  return inferer({ rayon, tolerance, geometrie: geometrieVisible(ctx.modele), ...(depart ? { depart } : {}), ...axesDeSaisie(ctx) });
+  return inferer({ rayon, tolerance, geometrie: geometrieVisible(ctx.modele, ctx.camera ? { camera: ctx.camera } : {}), ...(depart ? { depart } : {}), ...axesDeSaisie(ctx) });
 }
 
 export const CONSIGNES_CALER = [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copieSansPosition, texteSitue } from "./copie-sans-position.js";
+import { copieSansPosition, coupleEcritPresDe, texteDuSite, texteSitue } from "./copie-sans-position.js";
 import { ajouterRectangle, eclater, effacerEntites, grouper, modeleVide, modifierAnnotations, verrouillerOccurrences, type Modele } from "./geometrie-libre.js";
 import { construireTerrainSite, planTerrainSite, poserGrilleCotesTerrain, poserTerrainSite } from "./terrain-site.js";
 import { v3 } from "./vecteur.js";
@@ -131,6 +131,21 @@ describe("copie d'une Planche sans position", () => {
     for (const t of ["Séjour 24,50 m²", "+3,20", "Escalier 17 x 28", "21.12.2026", "Angle 90°", "3.20, 4.50", "Budget 1'200'000 DH", "N 12", "Classe C25/30", "Lot 118"]) expect(texteSitue(t), t).toBe(false);
   });
 
+  it("un texte court se compare au lieu connu, quel que soit l'écart ; sans lieu connu, deux nombres sans unité se refusent", () => {
+    const m = modeleVide(), lieu = [[-12.34, 45.67]] as const;
+    const longs = `45.67 ${"mot ".repeat(40)}-12.34`;
+    for (const t of ["Site 45.67, 12.34", "Site 45,67 et 12,34", "45.670 / 12.340", "45.67 nord 12.34 ouest", "45.67 ; 12.34", "45.67,12.34", "45,67,12,34", "45.67.12.34", "45.670,12.340,5", longs]) {
+      expect(texteDuSite(m, lieu)(t), t).toBe(true);
+      expect(texteDuSite(m, null)(t), t).toBe(true);
+    }
+    for (const t of ["Séjour 24,50 m²", "Porte 0,90 x 2,10", "Lot 118", "Niveau +3,20", "Le 12.03.2026", "Total 1.234.567,89 DH"]) expect(texteDuSite(m, null)(t), t).toBe(false);
+    expect(texteDuSite(m, lieu)("Tablettes 24,50 et 31,20")).toBe(false);
+    expect(texteDuSite(m, lieu)("Repère 3,45.67,12.34")).toBe(true);
+    expect(texteDuSite(m, lieu)("Hauteur 45.67")).toBe(false);
+    expect(texteDuSite(m, lieu)("Total 1.234.567,89 DH, le 12.03.2026")).toBe(false);
+    expect(texteDuSite(m, [[20.5, 20.5]])("Hauteur 20.5")).toBe(false);
+  });
+
   it("reconnaît une coordonnée écrite par milliers, par axe, en degrés, et un titre foncier", () => {
     const M = [" ", "\u00a0", "\u202f", "'", "’"];
     for (const m of M) for (const t of [`111${m}111,25 / 222${m}222,75`, `111${m}111,25 222${m}222,75`, `E 111${m}111,25 N 222${m}222,75`, `X = 1${m}111${m}111`, `B1 : 111${m}111.25 m ; 222${m}222.75 m`, `111${m}111 / 222${m}222`]) expect(texteSitue(t), t).toBe(true);
@@ -201,5 +216,14 @@ describe("copie d'une Planche sans position", () => {
     const image = Object.values(r.modele.annotations?.textures ?? {})[0]!.image;
     expect(Buffer.from(image.split(",")[1]!, "base64")).toEqual(octets(0xff, 0xd8, 0xff, 0xda, 0, 3, 1, 9, 9, 0xff, 0xd9));
     expect(copieSansPosition(avecImage(`data:image/jpeg;base64,${Buffer.from("illisible").toString("base64")}`))).toEqual({ ok: false, motif: "image-illisible" });
+  });
+
+  it("relit une très longue liste de nombres sans la comparer à elle-même", () => {
+    // Valeurs fictives. Deux colonnes de 40 000 nombres proches chacune d'un seul axe, loin l'une de l'autre.
+    const colonnes = `${"1,2345 ; ".repeat(40_000)}${"fin ".repeat(100)}${"2,3456 ; ".repeat(40_000)}`;
+    const debut = performance.now();
+    expect(coupleEcritPresDe(colonnes, [[1.2345, 2.3456]])).toBe(false);
+    expect(performance.now() - debut).toBeLessThan(3_000);
+    expect(coupleEcritPresDe(`${colonnes} 1,2345 ; 2,3456`, [[1.2345, 2.3456]])).toBe(true);
   });
 });

@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { type Modele, appliquer, creerGroupeDepuisFaces, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { ajouterNiveau } from "./niveaux.js";
+import { activerVariante, creerVariante, suivreVariante } from "./variantes.js";
 import { type SaisiePanneaux, NOM_BALISE_SOLAIRE, apercuPanneaux, baliseSolaire, panAuPoint, poserPanneaux } from "./panneaux-solaires.js";
 import { geometrieToiture, poserToiture } from "./toitures.js";
 import { type Vec3, v3 } from "./vecteur.js";
@@ -87,6 +88,16 @@ describe("panneaux solaires sur un pan en pente", () => {
     const ap2 = apercuPanneaux(sous.m, saisie(t));
     if (typeof ap2 === "string") throw new Error(ap2);
     expect(ap2.retires.length).toBe(0);
+  });
+
+  it("une cheminée d'une variante cachée ne retire aucun panneau (X-372)", () => {
+    const { m: m0, t } = toiture("monopente");
+    const enA = ok(creerVariante(m0, "A")).modele, { m, id } = boite(enA, v3(4.6, 2, 5), v3(5.4, 2.8, 10));
+    const suivi = suivreVariante(enA, m), enBase = ok(activerVariante(suivi, null)).modele, enB = ok(creerVariante(enBase, "B")).modele;
+    const lire = (x: Modele) => { const ap = apercuPanneaux(x, saisie(t)); if (typeof ap === "string") throw new Error(ap); return [ap.obstacles, ap.panneaux.length]; };
+    expect(lire(suivi)[0]).toEqual([id]);
+    expect(lire(enBase)).toEqual([[], 36]);
+    expect(lire(enB)).toEqual([[], 36]);
   });
 
   it("refus motivés : format, marge, fixations, toiture introuvable, pan absent, rien ne tient", () => {
