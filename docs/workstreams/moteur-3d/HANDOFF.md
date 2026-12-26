@@ -14,6 +14,10 @@ La [mission LIV-021](../../../analyses/missions/voie-c-liv-021-mission.md) repre
 - PR #956 (`06a944420`, posée sur #954) : cinq lots relus, aucune migration ; bundle, corps et avis dans `analyses/livraisons/tete-2-3d/`.
 - Prochaine action : CI verte (dont `atelier-exact.test.ts` en DB-3), puis fusion ; la cote de rayon (`a69f84c97`) suit dans la troisième tête 3D.
 
+## CE-06 · reprise (25.12.2026)
+
+- REGISTRE-CACHES.md tient la ligne du cache de l'empreinte du dérivé de terrain (suites Studio 06, #940). Rien d'autre à reprendre ici.
+
 ## GDE-L04 · reprise (21.12.2026)
 
 - Pile GDE linéaire refondue : L05-R4 (C) et L04-R4, raccord L05, L08-R4 (G2) posés ; témoins de l'ancienne recette `.mjs` reportés en DB-3. Reste : L09-R3 (réserve serveur visible/opacité), L04-R5. [Fiche](GDE-L04-GABARITS.md)

@@ -32,6 +32,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/atelier-automatisation-p2.test.ts',
   'src/routes/atelier-bois-tolerie.test.ts',
   'src/routes/atelier-commands.test.ts',
+  'src/routes/catalogue-archive-pool.db3.test.ts',
   'src/routes/atelier-coordination.test.ts',
   'src/routes/atelier-documentation.test.ts',
   'src/routes/atelier-exact.test.ts',

@@ -3,10 +3,12 @@ import { apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { API_ETUDES_ECONOMIQUES, type EtudeOuverte } from "./CadrerEtude";
+import { TableSources } from "./DonneesEtude";
+import { motifSource } from "./donnees-etude";
 import { MESSAGES_PUBLIER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios,
-  redactionDe, type PublicationDetail, type PublicationListee, type RedactionPublication, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
+  redactionDe, usageRefuseDepuisPublication, type PublicationDetail, type PublicationListee, type RedactionPublication, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
 } from "./publication";
 import { gabarit } from "./gabarit";
 import { messageErreur, type AvisPublication, type PublicationsEnCours } from "./publications-en-cours";
@@ -198,6 +200,10 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
 
   const autonome = ouverte.projet === null;
   const projet = transmissions?.projet ?? ouverte.projet;
+  // Une autre source peut suspendre le rapport même si la source signalée reste disponible.
+  const textesSources = detail && detail !== "erreur" && detail.suspendue
+    ? { info: M.publicationSuspendueInfoSources, calcul: M.publicationSuspendueCalculRefuse, stockage: M.publicationSuspendueStockageRefuse }
+    : { info: M.sourcesPublicationInfo, calcul: M.sourcePublicationCalculRefuse, stockage: M.sourcePublicationStockageRefuse };
   return (
     <div className="studio-economie-publication" data-studio-publication-detail={id}>
       <div className="studio-economie-actions">
@@ -212,6 +218,24 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
             {detail.suspendue && (
               <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-publication-suspendue>{M.suspendue}</p>
             )}
+          </section>
+          <section className="studio-economie-bloc studio-economie-sources-publication" data-studio-publication-sources>
+            <h2>{M.sourcesPublication}</h2>
+            <p className="studio-economie-motif">{textesSources.info}</p>
+            {detail.sources.filter((s) => !s.disponible).map((s) => (
+              <p key={s.id} className="studio-economie-message" data-ton="erreur" role="alert" data-studio-publication-source-indisponible={s.id}>
+                <IconeAnalyse nom="alert-triangle" taille={18} /><span>{M.sourcePublicationIndisponible.replace("{0}", motifSource(s))}</span>
+              </p>
+            ))}
+            {detail.sources.map((s) => ({ s, usage: usageRefuseDepuisPublication(s) })).filter((x) => x.usage !== null).map(({ s, usage }) => (
+              <p key={`usage-${s.id}`} className="studio-economie-message" data-ton="erreur" role="alert" data-studio-publication-source-usage-refuse={s.id}
+                data-usage={usage}>
+                <IconeAnalyse nom="alert-triangle" taille={18} />
+                <span>{usage === "calcul" ? textesSources.calcul : textesSources.stockage}</span>
+              </p>
+            ))}
+            {detail.sources.length === 0 ? <p>{M.sourcesPublicationAucune}</p>
+              : <TableSources sources={detail.sources} titre={M.sourcesPublication} colDroits={M.colDroitsRelus} />}
           </section>
           <div className="studio-economie-grille-publier">
             <section className="studio-economie-bloc" data-studio-transmettre data-etat={autonome ? "autonome" : "projet"}>

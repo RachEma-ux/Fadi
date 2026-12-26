@@ -100,7 +100,7 @@ function dependenciesOf(base: Omit<StepContext, "dependencies" | "sources">, row
  */
 export async function loadStepContext(q: Querier, project: StepContextProject, rows?: StepRows): Promise<StepContext> {
   const stepRows = rows ?? (await loadStepRows(q, project.id));
-  const harmonieProfils = await catalogue("harmonie-profils");
+  const harmonieProfils = await catalogue("harmonie-profils", q);
   const rep = await loadProgrammeRepartition(project.id, q);
   const profile = harmonieProfile(harmonieProfils, rep.stored ? rep.type : null, rep.components);
   const site = await loadSiteContext(q, project, profile);

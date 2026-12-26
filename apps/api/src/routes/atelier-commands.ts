@@ -35,8 +35,7 @@ import { atelierCommands, projects, users, type JournalKind } from "../db/schema
 import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
 import { chargerModele, chargerModeleEtRevision, creerModeleVide } from "../lib/atelier-modele.js";
-import { loadDesignContext } from "../lib/design-context.js";
-import { documentCatalogue } from "../lib/documents.js";
+import { lireCatalogueProjet } from "../lib/documents.js";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { parEtapes } from "../lib/rendre-la-main.js";
 import { sousVerrouProjet } from "../lib/atelier-mesures.js";
@@ -225,10 +224,13 @@ atelierCommandsRouter.get("/journal.csv", async (req, res) => {
 atelierCommandsRouter.get("/problemes", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
-  const { charge, revision } = await chargerModeleEtRevision(db, project.id);
-  const now = new Date().toISOString();
-  const dctx = await loadDesignContext(db, project, now);
-  const documents = (await documentCatalogue(db, project, dctx)).filter((d) => d.freshness === "perime").map((d) => ({ kind: d.kind, label: d.label }));
+  const catalogue = await lireCatalogueProjet(db, project, new Date().toISOString());
+  if (!catalogue) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  const { charge, revision, dctx } = catalogue;
+  const documents = catalogue.documents.filter((d) => d.freshness === "perime").map((d) => ({ kind: d.kind, label: d.label }));
   res.json({
     revision,
     references: charge ? referencesAReparer(charge.etat) : [],

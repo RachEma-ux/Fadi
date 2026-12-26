@@ -60,6 +60,22 @@ export function choisirLangue(l: Langue): void {
   window.location.reload();
 }
 
+/** Dictionnaire de l'interface, posé au démarrage en anglais (`demarrerLangue`) ; `null` en français. */
+let traducteurInterface: import("./traduire").Traducteur | null = null;
+
+export function definirTraducteurInterface(t: import("./traduire").Traducteur | null): void {
+  traducteurInterface = t;
+}
+
+/**
+ * Gabarit d'interface dans la langue demandée (D-163) : le français vient du code, l'anglais de `en.json` (même clé).
+ * Les valeurs sont posées ensuite par l'appelant, hors traduction : un libellé saisi (« Dalle 1,2 ») reste intact. Clé
+ * absente du dictionnaire ou dictionnaire non chargé : le français, jamais un texte inventé.
+ */
+export function modeleInterface(fr: string, langue: Langue = LANGUE): string {
+  return langue === "en" ? traducteurInterface?.gabarit(fr) ?? fr : fr;
+}
+
 let anglais: Promise<import("./traduire").Traducteur> | undefined;
 /** Traducteur chargé, pour une traduction immédiate à l'affichage (null tant que le dictionnaire n'est pas lu). */
 let pret: import("./traduire").Traducteur | null = null;

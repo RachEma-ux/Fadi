@@ -4,7 +4,7 @@
  * (`requirePlatformRole("admin")` : 404 hors administration, 403 sans double authentification prouvée par la session).
  * Le détail n'affiche que les références et les empreintes transmises, jamais un montant.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { ApiError, apiRequest } from "../../lib/api";
 import { LANGUE } from "../../lib/i18n";
@@ -13,8 +13,8 @@ import { AdminNav } from "./AdminNav";
 import { MfaRequired, MfaSessionRequired } from "./AdminUsersPage";
 import "../../components/comptes/comptes.css";
 import "./admin-transmissions-studio06.css";
+import { API_DECISIONS_STUDIO06 as API, ajouterPage, cheminDecisions, lirePageDecisions } from "./transmissions-studio06-pages";
 
-const API = "/studio06/api/decisions";
 type Etat = "non-validee" | "approuvee" | "retiree";
 type Filtre = Etat | "toutes";
 
@@ -47,12 +47,17 @@ const M = {
     study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",
     decision_transition: "Cette décision ne peut plus passer à cet état.",
   } as Record<string, string>,
+  plusAnciennes: "Afficher les demandes plus anciennes",
+  chargementSuite: "Chargement des demandes plus anciennes",
+  suiteIndisponible: "Suite de la liste indisponible.",
   introuvable: "Page introuvable : l’administration est réservée aux administrateurs de la plateforme, ou n’est pas activée sur ce serveur.",
 };
 /** Textes qui portent un numéro, une date ou un libellé ambigu : bilingues, hors traduction (comme Studio 06). */
 const T = {
-  fr: { demande: "Demande {0}", proposee: "Proposée le {0}", decidee: "Décidée le {0}", projet: "Projet {0}", reference: "Projet {0}, étude {1}, publication {2}, révision {3}", retirer: "Retirer" },
-  en: { demande: "Request {0}", proposee: "Proposed on {0}", decidee: "Decided on {0}", projet: "Project {0}", reference: "Project {0}, study {1}, publication {2}, revision {3}", retirer: "Withdraw" },
+  fr: { demande: "Demande {0}", proposee: "Proposée le {0}", decidee: "Décidée le {0}", projet: "Projet {0}", reference: "Projet {0}, étude {1}, publication {2}, révision {3}", retirer: "Retirer",
+    affichees: "{0} demandes affichées, les plus récentes d’abord.", toutesAffichees: "Toutes les demandes sont affichées ({0})." },
+  en: { demande: "Request {0}", proposee: "Proposed on {0}", decidee: "Decided on {0}", projet: "Project {0}", reference: "Project {0}, study {1}, publication {2}, revision {3}", retirer: "Withdraw",
+    affichees: "{0} requests shown, most recent first.", toutesAffichees: "All requests are shown ({0})." },
 }[LANGUE];
 // Une seule passe (revues B et D #881) : une valeur saisie contenant « {1} » ou « $& » reste telle quelle.
 const gabarit = (motif: string, ...v: (string | number)[]) => motif.replace(/\{(\d+)\}/g, (m, i: string) => (v[Number(i)] === undefined ? m : String(v[Number(i)])));
@@ -167,18 +172,49 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
 export function AdminTransmissionsStudio06Page() {
   const [filtre, setFiltre] = useState<Filtre>("non-validee");
   const [lecture, setLecture] = useState<Lecture<Ligne[]>>({ etat: "attente" });
+  // Curseur de la page suivante (null : dernière page) et lecture de la suite en cours ou en échec.
+  const [suite, setSuite] = useState<string | null>(null);
+  const [suiteEtat, setSuiteEtat] = useState<"repos" | "chargement" | "erreur">("repos");
+  const lectureSuite = useRef<AbortController | null>(null);
   const [choisie, setChoisie] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
   const relire = useCallback(() => setGeneration((g) => g + 1), []);
 
+  // Première page : à l'ouverture, à chaque changement de filtre et après une décision (la suite déjà lue est abandonnée).
   useEffect(() => {
     const c = new AbortController();
-    const chemin = filtre === "toutes" ? API : `${API}?etat=${filtre}`;
-    void apiRequest<{ decisions: Ligne[] }>(chemin, { cache: "no-store", signal: c.signal })
-      .then((r) => { if (!c.signal.aborted) setLecture({ etat: "charge", donnees: Array.isArray(r?.decisions) ? r.decisions : [] }); },
-        (e) => { if (!c.signal.aborted) setLecture(echec(e)); });
+    // Le curseur de la liste précédente ne vaut plus : « plus anciennes » reste inactif jusqu'à la nouvelle première
+    // page, qui remplace le curseur, sinon une suite demandée entre-temps mélangerait deux listes.
+    lectureSuite.current?.abort();
+    lectureSuite.current = null;
+    setSuiteEtat("chargement");
+    void apiRequest<unknown>(cheminDecisions(filtre, null), { cache: "no-store", signal: c.signal })
+      .then((r) => {
+        if (c.signal.aborted) return;
+        const page = lirePageDecisions<Ligne>(r);
+        setLecture({ etat: "charge", donnees: page.decisions });
+        setSuite(page.suite);
+        setSuiteEtat("repos");
+      }, (e) => { if (!c.signal.aborted) { setLecture(echec(e)); setSuiteEtat("repos"); } });
     return () => c.abort();
   }, [filtre, generation]);
+  useEffect(() => () => lectureSuite.current?.abort(), []);
+
+  // Page suivante : ajoutée à la fin, la demande ouverte reste ouverte ; en échec, le bouton permet de réessayer.
+  const plusAnciennes = () => {
+    if (suite === null || lecture.etat !== "charge" || suiteEtat === "chargement") return;
+    const c = new AbortController();
+    lectureSuite.current = c;
+    setSuiteEtat("chargement");
+    void apiRequest<unknown>(cheminDecisions(filtre, suite), { cache: "no-store", signal: c.signal })
+      .then((r) => {
+        if (c.signal.aborted || lectureSuite.current !== c) return;
+        const page = lirePageDecisions<Ligne>(r);
+        setLecture((l) => (l.etat === "charge" ? { etat: "charge", donnees: ajouterPage(l.donnees, page.decisions) } : l));
+        setSuite(page.suite);
+        setSuiteEtat("repos");
+      }, () => { if (!c.signal.aborted && lectureSuite.current === c) setSuiteEtat("erreur"); });
+  };
 
   if (lecture.etat === "erreur" && lecture.code === "mfa_required") return <MfaRequired />;
   if (lecture.etat === "erreur" && lecture.code === "mfa_session_required") return <MfaSessionRequired />;
@@ -221,6 +257,17 @@ export function AdminTransmissionsStudio06Page() {
                 </tbody>
               </table>
             )}
+          {lecture.etat === "charge" && lecture.donnees.length > 0 && (
+            <div className="admin-t06-suite" data-admin-t06-suite={suite === null ? "fin" : "suite"}>
+              <p translate="no">{gabarit(suite === null ? T.toutesAffichees : T.affichees, lecture.donnees.length)}</p>
+              {suiteEtat === "erreur" && <p role="alert">{M.suiteIndisponible}</p>}
+              {suite !== null && (
+                <button type="button" className="admin-t06-ouvrir" disabled={suiteEtat === "chargement"} onClick={plusAnciennes} data-admin-t06-plus-anciennes>
+                  <Icon name="history" size={18} />{suiteEtat === "chargement" ? M.chargementSuite : M.plusAnciennes}
+                </button>
+              )}
+            </div>
+          )}
         </section>
         {choisie ? <Decision key={choisie} id={choisie} relire={relire} />
           : lecture.etat === "charge" && lecture.donnees.length > 0 && <section className="panel admin-t06-detail"><p>{M.choisir}</p></section>}

@@ -87,7 +87,12 @@ export function lireGeoPackage(chemin: string, table?: string): LectureGeoPackag
       const g = blob instanceof Uint8Array ? blobGeoPackage(blob) : { geometrie: null, dimensionsIgnorees: false, srid: choisie.srs };
       dimensionsIgnorees ||= g.dimensionsIgnorees;
       const proprietes: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(l)) if (k !== choisie.col && !(v instanceof Uint8Array)) proprietes[k] = typeof v === "bigint" ? Number(v) : v;
+      for (const [k, v] of Object.entries(l)) {
+        if (k === choisie.col) continue;
+        // Un BLOB n'est pas un attribut GeoJSON. Signaler sa présence au validateur
+        // par une valeur non primitive sans transporter ses octets.
+        proprietes[k] = v instanceof Uint8Array ? {} : typeof v === "bigint" ? Number(v) : v;
+      }
       return { type: "Feature", properties: proprietes, geometry: g.geometrie };
     });
     return { table: choisie.t, srid: choisie.srs, crs: "EPSG:4326", geojson: { type: "FeatureCollection", crs: { type: "name", properties: { name: "urn:ogc:def:crs:OGC:1.3:CRS84" } }, features }, dimensionsIgnorees };

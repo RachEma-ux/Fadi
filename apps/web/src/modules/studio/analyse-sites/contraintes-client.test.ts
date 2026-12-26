@@ -32,6 +32,28 @@ describe("lecture des constats documentaires", () => {
     expect(() => lireReponseContraintes(reponse({ ecartes: 1, motifsEcartes: { fin_validite_masquee: 2 } }), demande)).toThrow();
   });
 
+  it("distingue les trois pertes documentaires sans transmettre le contenu écarté", () => {
+    const lue = lireReponseContraintes(reponse({
+      ecartes: 8, motifsEcartes: {
+        champ_documentaire_perdu: 1, texte_documentaire_tronque: 2, integrite_non_prouvee: 3, fin_validite_masquee: 1,
+      }, objetsEcartes: [{ constat: "DOCUMENT_ECARTE" }],
+    }), demande);
+    expect(lue).toMatchObject({ ecartes: 8, champsPerdus: 1, textesTronques: 2, integritesNonProuvees: 3, finsMasquees: 1 });
+    expect(lue.constats).toHaveLength(1);
+    expect(lue.constats[0]?.constat).toBe(clause.constat);
+    expect(JSON.stringify(lue)).not.toContain("DOCUMENT_ECARTE");
+    expect(lireReponseContraintes(reponse({ ecartes: 1 }), demande))
+      .toMatchObject({ champsPerdus: 0, textesTronques: 0, integritesNonProuvees: 0 });
+  });
+
+  it.each([
+    { champ_documentaire_perdu: -1 }, { texte_documentaire_tronque: 0.5 }, { integrite_non_prouvee: "1" },
+    { champ_documentaire_perdu: null }, { texte_documentaire_tronque: 2 },
+    { fin_validite_masquee: 1, integrite_non_prouvee: 1 },
+  ])("refuse des compteurs invalides ou incohérents avec le total écarté : %o", motifsEcartes => {
+    expect(() => lireReponseContraintes(reponse({ ecartes: 1, motifsEcartes }), demande)).toThrow(M.lectureImpossible);
+  });
+
   it.each([{ zone: "z2" }, { revision: 8 }, { couche: "c2" }, { version: "v2" }, { date: "2025-02-02" }])(
     "refuse une réponse relative à une autre demande : %o", plus => {
       expect(() => lireReponseContraintes(reponse(plus), demande)).toThrow(M.lectureImpossible);

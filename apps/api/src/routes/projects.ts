@@ -1,3 +1,4 @@
+import { currentSigningKey } from "../lib/archive-signing-key.js";
 import express, { Router, type ErrorRequestHandler, type Request, type Response } from "express";
 import { supportGrantsRouter, supportReadOnlyGuard } from "./support-grants.js";
 import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
@@ -9,7 +10,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import { newId } from "../lib/ids.js";
 import { ensureOwnerParticipation } from "../lib/project-access-db.js";
 import { EMPTY_STEP_CONTENT, PARCOURS_STEPS, exampleBaseDocuments } from "../data/parcours.js";
-import { activeLock, projectOr404 } from "../lib/owned-project.js";
+import { activeLock, loadProjectAccess, projectAccessRefusal, projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
 import { FORMES } from "../lib/position-formes.js";
 import { positionReservee, sansPosition } from "../lib/position-projet.js";
@@ -46,7 +47,7 @@ import { sessionsDessinRouter } from "./sessions-dessin.js";
 import { sandboxChiffrageBordereauxRouter } from "./sandbox-chiffrage.js";
 import { sandboxChiffrageEstimatifsRouter } from "./sandbox-chiffrage-estimatifs.js";
 import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
-import { lockProject } from "../lib/step-rows.js";
+import { lockProject, type Tx } from "../lib/step-rows.js";
 import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } from "../lib/studio-publications.js";
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";
 import { projectHasSharedReviewPackages, REVUES_PARTAGEES_MESSAGE } from "../lib/reviews-core.js";
@@ -207,14 +208,35 @@ projectsRouter.post("/import", uneCopieParCompte, archiveBody, archiveBodyError,
 });
 
 /** `backup()` : tout le projet en un JSON téléchargeable (`Parcours_V7_<nom>.json`). */
+// La préparation de la signature ou l'attente du tour de copie peut séparer l'admission de la lecture.
+// Le projet, le droit d'export et l'audience sont ceux du même instantané.
+function lirePourExport<T>(projectId: string, userId: string, lire: (tx: Tx, access: AccessibleProject) => Promise<T>) {
+  return db.transaction(async (tx) => {
+    const access = await loadProjectAccess(projectId, userId, tx);
+    const refus = projectAccessRefusal(access, userId, "export");
+    if (refus) return { refus } as const;
+    return { valeur: await lire(tx, access!) } as const;
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
 projectsRouter.get("/:projectId/archive", async (req, res) => {
   const project = await projectOr404(req, res, "export");
   if (!project) return;
   const now = new Date();
-  const archive = await exportProjectArchive(db, project, now.toISOString(), { teamThreads: seesTeam(project.role) });
-  await recordProducedDocument(db, project.id, { kind: "archive-projet", label: "Sauvegarde du projet (JSON)", fileName: archiveFileName(project.name), modelRevision: project.modelRevision, inputHash: archiveHash(project, await loadStepContext(db, project)), stepNumber: null }, now);
+  const signingKey = await currentSigningKey(db);
+  const lecture = await lirePourExport(project.id, req.user!.id, async (tx, access) => {
+    const archive = await exportProjectArchive(tx, access, now.toISOString(), { teamThreads: seesTeam(access.role), signingKey });
+    const inputHash = archiveHash(access, await loadStepContext(tx, access));
+    return { archive, inputHash, revision: access.modelRevision };
+  });
+  if (lecture.refus) {
+    res.status(lecture.refus.status).json(lecture.refus.body);
+    return;
+  }
+  const { archive, inputHash, revision } = lecture.valeur;
+  await recordProducedDocument(db, project.id, { kind: "archive-projet", label: "Sauvegarde du projet (JSON)", fileName: archiveFileName(archive.project.name), modelRevision: revision, inputHash, stepNumber: null }, now);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="${archiveFileName(project.name)}"`);
+  res.setHeader("Content-Disposition", `attachment; filename="${archiveFileName(archive.project.name)}"`);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.send(JSON.stringify(archive, null, 2));
 });
@@ -239,15 +261,25 @@ projectsRouter.post("/:projectId/copies", uneCopieParCompte, async (req, res) =>
     return;
   }
   const now = new Date().toISOString();
-  // Le prototype nomme la copie « P.118 — ma variante de l’exemple résolu » ; l'application affiche « code — nom », le code n'est donc pas répété.
-  const name = parsed.data.name ?? (project.exampleMode === "reference" ? "ma variante de l’exemple résolu" : `${project.name} — copie`);
-  const faite = await copierAuTour(req, res, () => db.transaction(async (tx) => {
-    const archive = await exportProjectArchive(tx, project, now);
-    // La copie reprend le dossier, pas le Studio ni les droits de l'original (identifiants Studio globaux, membres choisis par le propriétaire).
-    return importProjectArchive(tx, req.user!.id, { ...archive, studio: undefined, project: { ...archive.project, name, exampleMode: project.exampleMode ? "editable" : null } }, now);
-  }));
+  const faite = await copierAuTour(req, res, async () => {
+    // La copie reprend le dossier, sans le Studio ni les droits de l'original.
+    const lecture = await lirePourExport(project.id, req.user!.id, (tx, access) =>
+      exportProjectArchive(tx, access, now, { includeStudio: false }));
+    if (lecture.refus) return { refus: lecture.refus } as const;
+    const archive = lecture.valeur;
+    // Le code du projet est déjà affiché à côté de son nom.
+    const name = parsed.data.name ?? (archive.project.exampleMode === "reference" ? "ma variante de l’exemple résolu" : `${archive.project.name} — copie`);
+    const created = await db.transaction(tx => importProjectArchive(tx, req.user!.id, {
+      ...archive, project: { ...archive.project, name, exampleMode: archive.project.exampleMode ? "editable" : null },
+    }, now));
+    return { created } as const;
+  });
   if (!faite) return;
-  const created = faite.copie;
+  if (faite.copie.refus) {
+    res.status(faite.copie.refus.status).json(faite.copie.refus.body);
+    return;
+  }
+  const { created } = faite.copie;
   res.status(201).json({ id: created.project.id, code: created.project.code, name: created.project.name, warnings: created.warnings });
 });
 

@@ -62,7 +62,7 @@ const refusCommande = (res: Response, err: ErreurCommande, revision: number) =>
 /** Documents produits aujourd'hui à jour, qui deviendraient périmés après l'exécution (aperçu de la boucle). */
 async function documentsARecalculer(project: AccessibleProject): Promise<{ kind: string; label: string }[]> {
   const dctx = await loadDesignContext(db, project, new Date().toISOString());
-  return (await documentCatalogue(db, project, dctx)).filter((d) => d.freshness === "a-jour").map((d) => ({ kind: d.kind, label: d.label }));
+  return (await documentCatalogue(db, project, dctx)).documents.filter((d) => d.freshness === "a-jour").map((d) => ({ kind: d.kind, label: d.label }));
 }
 
 // ---------------------------------------------------------------------------

@@ -40,6 +40,9 @@ export interface LectureContraintes {
   constats: Constat[];
   ecartes: number;
   finsMasquees: number;
+  champsPerdus: number;
+  textesTronques: number;
+  integritesNonProuvees: number;
 }
 
 const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -92,11 +95,22 @@ export function lireReponseContraintes(v: unknown, demande: DemandeContraintes):
       !renseigne(v.source) || typeof v.attribution !== "string" || typeof v.licence !== "string" ||
       !Array.isArray(v.constats) || !compte(v.ecartes)) throw new Error(M.lectureImpossible);
   const motifs = v.motifsEcartes === undefined ? {} : v.motifsEcartes;
-  const finsMasquees = objet(motifs) ? motifs.fin_validite_masquee ?? 0 : null;
-  if (!compte(finsMasquees) || finsMasquees > v.ecartes) throw new Error(M.lectureImpossible);
+  if (!objet(motifs)) throw new Error(M.lectureImpossible);
+  const nombre = (cle: string) => {
+    const n = Object.hasOwn(motifs, cle) ? motifs[cle] : 0;
+    if (!compte(n)) throw new Error(M.lectureImpossible);
+    return n;
+  };
+  const finsMasquees = nombre("fin_validite_masquee");
+  const champsPerdus = nombre("champ_documentaire_perdu");
+  const textesTronques = nombre("texte_documentaire_tronque");
+  const integritesNonProuvees = nombre("integrite_non_prouvee");
+  // Certaines références sont simplement hors date ou hors famille, sans motif documentaire.
+  if (finsMasquees + champsPerdus + textesTronques + integritesNonProuvees > v.ecartes) throw new Error(M.lectureImpossible);
   return {
     source: v.source, version: demande.version, attribution: v.attribution, licence: v.licence,
-    constats: v.constats.map(constat => lireConstat(constat, demande.famille)), ecartes: v.ecartes, finsMasquees,
+    constats: v.constats.map(constat => lireConstat(constat, demande.famille)), ecartes: v.ecartes,
+    finsMasquees, champsPerdus, textesTronques, integritesNonProuvees,
   };
 }
 

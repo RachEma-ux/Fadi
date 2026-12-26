@@ -36,7 +36,7 @@ function tuileDejaConnue(req: Request, res: Response, couche: Record<string, unk
 
 /** Description publique d'une version (fiche obligatoire, concept § 7.2) ; jamais de chemin de fichier interne. */
 export const COLONNES_VERSION = `v.id AS version_id, v.libelle, v.empreinte, v.url_source, v.recupere_le, v.periode, v.licence, v.attribution, v.droits,
-  v.crs_source, v.precision_donnees, v.transformations, v.controles, v.synthetique, v.etat, v.publiee_le, v.motif_retrait, (v.espace_id IS NOT NULL) AS privee,
+  v.crs_source, v.precision_donnees, v.transformations, v.controles - 'integriteDocumentaire' AS controles, v.synthetique, v.etat, v.publiee_le, v.motif_retrait, (v.espace_id IS NOT NULL) AS privee,
   v.qualification, v.qualification_motif, v.qualification_decision, v.emprise_couverte_base,
   s.id AS source_id, s.titre AS source_titre, s.producteur, s.theme, s.couverture, s.description AS source_description`;
 

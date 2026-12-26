@@ -9,6 +9,7 @@
 import type { PoolClient } from "pg";
 import type { DefinitionTableauDeBord, DescriptionRaster, DroitsVersion, Milieu, MotifAbsence, ObjetImporte, Qualification, Sexe, StyleCouche } from "@parcours/geodata-model";
 import { estMilieu, estMotifAbsence, estSexe, accord } from "@parcours/geodata-model";
+import { controlesDocumentaires } from "./integrite-documentaire.js";
 import { newId } from "../ids.js";
 import { compresser, type GrilleRaster } from "./raster.js";
 import type { LignePrixPublie } from "./prix/agregats.js";
@@ -156,7 +157,7 @@ export async function ecrireVersion(client: PoolClient, v: VersionAEcrire): Prom
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
     [versionId, sourceId, v.espaceId, v.version.libelle, v.version.empreinte, v.version.fichierNom, v.version.fichierTaille, v.version.urlSource, v.version.recupereLe,
       v.version.periode, v.version.licence, v.version.attribution, JSON.stringify(v.version.droits), v.version.crsSource, v.version.precision,
-      JSON.stringify(v.version.transformations), JSON.stringify(v.version.controles), v.version.synthetique, v.preparePar,
+      JSON.stringify(v.version.transformations), JSON.stringify(controlesDocumentaires(v.version.controles, v.objets, codes)), v.version.synthetique, v.preparePar,
       v.version.qualification?.etat ?? "qualifiee", v.version.qualification?.motif ?? null, v.version.qualification?.decision ?? null],
   );
   const coucheId = newId("gdcou");

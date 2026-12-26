@@ -25,7 +25,7 @@ describe("GeoData — contraintes documentaires de site (ASP-L10/J3, ASP-L10-R)"
         CREATE TEMP TABLE geodata_couches(id text, version_id text, titre text, proprietes_exposees jsonb) ON COMMIT DROP;
         CREATE TEMP TABLE geodata_versions(id text, source_id text, espace_id text, libelle text, periode text,
           droits jsonb, etat text, motif_retrait text, publiee_le timestamptz,
-          qualification text, synthetique boolean, licence text, attribution text) ON COMMIT DROP;
+          qualification text, synthetique boolean, licence text, attribution text, controles jsonb DEFAULT '{}'::jsonb, fichier_nom text) ON COMMIT DROP;
         CREATE TEMP TABLE geodata_sources(id text, cle text, espace_id text, producteur text, couverture text) ON COMMIT DROP;
         CREATE TEMP TABLE geodata_prix_sources(fiche_geodata text, statut text, licence text,
           empreinte_registre text, revue_le date, revue_avant date) ON COMMIT DROP;
@@ -100,6 +100,21 @@ describe("GeoData — contraintes documentaires de site (ASP-L10/J3, ASP-L10-R)"
 
       await client.query("UPDATE pg_temp.geodata_objets SET proprietes = jsonb_set(proprietes, '{fin_validite}', to_jsonb($1::text)) WHERE couche_id = $2 AND code = $3", [finDocumentee, "c", "interieur"]);
       await client.query("UPDATE pg_temp.geodata_couches SET proprietes_exposees = proprietes_exposees || jsonb_build_array($1::text) WHERE id = $2", ["fin_validite", "c"]);
+
+      // L'objet historique court reste admissible. À la limite, seule la preuve de l'objet tranche.
+      await client.query("UPDATE pg_temp.geodata_objets SET proprietes = jsonb_set(proprietes, '{constat}', to_jsonb($1::text)) WHERE code = $2", ["a".repeat(2000), "interieur"]);
+      const historique = (await lire())?.objets;
+      assert.deepEqual(historique, [{ code: "interieur", p: null, motif: "integrite_non_prouvee" }]);
+      for (const preuve of ["champ_documentaire_perdu", "texte_documentaire_tronque", "intact"]) {
+        await client.query("UPDATE pg_temp.geodata_versions SET controles = $1 WHERE id = $2", [
+          { integriteDocumentaire: { interieur: preuve, eau: "intact" } }, "v1",
+        ]);
+        const temoin = (await lire())?.objets[0];
+        if (preuve === "intact") {
+          assert.equal(temoin?.p?.constat, "a".repeat(2000));
+          assert.equal(temoin.motif, null);
+        } else assert.deepEqual(temoin, { code: "interieur", p: null, motif: preuve });
+      }
 
       const risque = await lire({ famille: "eau-risques" });
       assert.ok(risque);

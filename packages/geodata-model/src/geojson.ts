@@ -34,6 +34,22 @@ export type Primitive = string | number | boolean | null;
 export interface ObjetImporte {
   readonly geometrie: { readonly type: TypeGeometrie; readonly coordinates: unknown };
   readonly proprietes: Readonly<Record<string, Primitive>>;
+  /** État calculé sur les attributs bruts, distinct des propriétés fournies par le fichier. */
+  readonly integriteDocumentaire?: "intact" | "champ_documentaire_perdu" | "texte_documentaire_tronque";
+}
+
+const CHAMPS_DOCUMENTAIRES = new Set([
+  "studio05_nature", "document", "repere_document", "constat", "juridiction",
+  "debut_validite", "fin_validite", "scenario_source", "non_compensable",
+]);
+
+/** La sélection automatique porte sur l'union des champs de la couche privée.
+ * Préserver son profil documentaire même quand cette union dépasse le quota par objet. */
+export function champsImportPersonnel(proprietes: readonly string[], objets: readonly ObjetImporte[]): string[] {
+  const max = LIMITES_IMPORT.proprietes;
+  if (proprietes.length <= max || !objets.some(o => o.integriteDocumentaire)) return proprietes.slice(0, max);
+  return [...proprietes].sort((a, b) => Number(CHAMPS_DOCUMENTAIRES.has(b)) - Number(CHAMPS_DOCUMENTAIRES.has(a)))
+    .slice(0, max).sort();
 }
 
 export interface Diagnostic {
@@ -60,7 +76,7 @@ export type ValidationGeoJSON =
 
 const objet = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
-export function validerGeoJSON(entree: unknown, limites: LimitesImport = LIMITES_IMPORT): ValidationGeoJSON {
+export function validerGeoJSON(entree: unknown, limites: LimitesImport = LIMITES_IMPORT, champCode?: string): ValidationGeoJSON {
   const diagnostics: Diagnostic[] = [];
   const erreur = (code: string, message: string, i?: number) => diagnostics.push({ niveau: "erreur", code, message, ...(i === undefined ? {} : { objet: i }) });
   const avert = (code: string, message: string, i?: number) => diagnostics.push({ niveau: "avertissement", code, message, ...(i === undefined ? {} : { objet: i }) });
@@ -135,17 +151,44 @@ export function validerGeoJSON(entree: unknown, limites: LimitesImport = LIMITES
     }
     const props: Record<string, Primitive> = {};
     const brutes = objet(f["properties"]) ? f["properties"] : {};
+    const nature = brutes["studio05_nature"];
+    const documentaire = nature === "clause" || nature === "eau" || nature === "risque";
+    let troncature = false, texteCoupe = false;
     let ignorees = 0;
     for (const [k, v] of Object.entries(brutes)) {
-      if (Object.keys(props).length >= limites.proprietes || k.length > 64) { ignorees++; continue; }
-      if (v === null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) props[k] = v as Primitive;
-      else if (typeof v === "string") props[k] = v.slice(0, limites.longueurTexte);
-      else { ignorees++; continue; }
-      nomsProprietes.add(k);
+      const champ = documentaire && CHAMPS_DOCUMENTAIRES.has(k);
+      const primitif = v === null || typeof v === "boolean" || typeof v === "string" || (typeof v === "number" && Number.isFinite(v));
+      if (Object.keys(props).length >= limites.proprietes || k.length > 64 || !primitif) {
+        ignorees++;
+        continue;
+      }
+      if (typeof v === "string" && v.length > limites.longueurTexte) {
+        // La limite compte les unités UTF-16. Ne pas séparer les deux parties d'un caractère.
+        props[k] = v.slice(0, limites.longueurTexte).replace(/[\uD800-\uDBFF]$/, "");
+        texteCoupe = true;
+        if (champ) troncature = true;
+      } else props[k] = v;
     }
+    if (documentaire && !Object.hasOwn(props, "studio05_nature") && limites.proprietes > 0) {
+      // Hors quota, garder la nature pour classer le rejet, à la place du dernier attribut retenu.
+      // Un code de référence déjà retenu reste indispensable pour identifier le même objet.
+      const dernier = Object.keys(props).reverse().find(k => k !== champCode);
+      if (dernier !== undefined) {
+        delete props[dernier];
+        props["studio05_nature"] = nature;
+      }
+    }
+    // Comparer au résultat final : une nature rétablie peut avoir évincé un autre
+    // champ documentaire, ou seulement un attribut accessoire. Une dureté nulle
+    // est refusée par le profil alors qu'une dureté absente y est admise.
+    const perte = documentaire && [...CHAMPS_DOCUMENTAIRES].some(k =>
+      Object.hasOwn(brutes, k) && !Object.hasOwn(props, k) && (brutes[k] !== null || k === "non_compensable"));
+    for (const k of Object.keys(props)) nomsProprietes.add(k);
     if (ignorees) avert("proprietes-ignorees", `${ignorees} attribut(s) non primitif(s) ou en surnombre ignoré(s).`, i);
+    if (texteCoupe) avert("textes-tronques", "Un ou plusieurs textes dépassent la longueur admise et ont été tronqués.", i);
     types[type] = (types[type] ?? 0) + 1;
-    objets.push({ geometrie: { type, coordinates: coordonnees }, proprietes: props });
+    objets.push({ geometrie: { type, coordinates: coordonnees }, proprietes: props,
+      ...(documentaire ? { integriteDocumentaire: perte ? "champ_documentaire_perdu" : troncature ? "texte_documentaire_tronque" : "intact" } : {}) });
   });
   if (sommets > limites.sommets) erreur("limite-sommets", `${sommets} sommets : ${limites.sommets} au plus.`);
   if (altitudes) avert("altitudes-ignorees", "Altitudes présentes sans référence verticale déclarée : non conservées (GeoData V1 est en deux dimensions).");

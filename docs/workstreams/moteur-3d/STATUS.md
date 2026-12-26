@@ -14,6 +14,10 @@ Implémenté localement dans les modèles Planche et Atelier. Les [témoins de s
 - **Implémenté, en PR #956, non fusionné** : `06a944420` sur #954 (`babb1b256`), sans migration ; cinq lots relus favorables : mur courbe et quantités de l'Atelier (`a85cc4d1c`), feuille composée GeoData (`45de92ee5`), X-191 complément de la feuille (`3ef9ede47`), visite, sols et fenêtres (`0e3a41f6f`), X-221 unité des fichiers STEP (`c4585147e`, écart de réunion relu : `lireSolidesStep` lit l'unité, refuse un fichier sans unité et rend des mètres).
 - **Non vérifié localement** : DB-3 (dont `atelier-exact.test.ts`), joué par la CI seulement.
 
+## CE-06 · registre des caches (25.12.2026)
+
+- Les suites Studio 06 (#940) reprennent l’entrée de `apps/api/src/lib/geodata/terrain/empreinte-derive.ts` déjà inscrite sur main par `5075a3efa5`. Le registre conserve une seule ligne pour ce cache de 32 empreintes SHA-256 de dérivés de terrain.
+
 ## GDE-L04 · gabarits, preuve L02 et témoins DB-3 (21.12.2026)
 
 - **Intégré sur la pile GDE, non fusionné.** Suite DB-3 `geodata-gde-gabarits-postgis` (T07, R3, `preuves()`, topographie et COG avec les témoins L04-R4), jouée en local sur base migrée (4/4) ; tuile d'altitude décodée par `pngjs`. Écart `preuves()` / `VERSION_CONSULTABLE` (consultation, stockage, tuiles, registre des prix) documenté. [Fiche](GDE-L04-GABARITS.md)

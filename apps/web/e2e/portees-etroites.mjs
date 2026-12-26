@@ -257,7 +257,8 @@ check("Rémi : ne recontrôle pas l'observation de VY (403) ; ne clôture pas (4
   && (await remi("POST", `${vpath(X, VX)}/comments/${oVX}/observation/transitions`, { action: "cloturer", note: "non" })).status === 403);
 
 // 3e. Portée documents.
-const upload = async (name) => owner("POST", `/projects/${pid}/documents/dessins`, new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg"><title>${name}</title></svg>`), { "x-file-name": `${name}.svg`, "x-export-kind": "svg", "x-file-type": "image/svg+xml" });
+const revisionDessin = String((await owner("GET", `/projects/${pid}`)).body.modelRevision);
+const upload = async (name) => owner("POST", `/projects/${pid}/documents/dessins`, new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg"><title>${name}</title></svg>`), { "x-file-name": `${name}.svg`, "x-export-kind": "svg", "x-file-type": "image/svg+xml", "x-model-revision": revisionDessin });
 const d1 = await upload("plan-a"), d2 = await upload("plan-b");
 check("deux dessins enregistrés par le propriétaire", d1.status === 201 && d2.status === 201);
 check("Lea (lecteur sans export) : téléchargement refusé (403)", (await lea("GET", `/projects/${pid}/documents/dessins/${d1.body?.id}`)).status === 403);

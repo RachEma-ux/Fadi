@@ -140,6 +140,24 @@ avis « ce rattachement ne pourra plus changer », refus 422 `project_not_access
 (recherche dichotomique sur les révisions, le rattachement étant immuable). Écrans Publier et Transmettre : ECO-L08c.
 Recette `apps/web/e2e/studio06-rattachement.mjs`.
 
+## Note de passage : suites de la relecture de la PR 881 (21.12.2026)
+
+Maquette visée (sources dans Publier, suite de la liste d'administration), sans nouvelle couleur.
+- Administration des transmissions : sous la liste, le nombre de demandes affichées et « Afficher les demandes plus
+  anciennes » tant que le serveur renvoie une `suite` ; la page suivante (`avant`, filtre en cours) s'ajoute à la fin, la
+  demande ouverte reste ouverte, un échec se réessaie.
+- ECO-A17 côté publications : bloc « Sources de la publication » dans le détail (table des sources de Données sans
+  Retirer, droits relus à l'ouverture, une alerte par source devenue indisponible) ; DB-3 dans
+  `analyse-economique-publications.test.ts` et volet de `studio06-publier.mjs`.
+- Liste des publications : garde par ligne de la situation ; une ligne aux clés illisibles est listée sans situation,
+  la liste reste lisible (témoin DB-3).
+- Relecture P3 : le Portfolio fige le motif d'un refus `source_indisponible` une fois le catalogue relu ; la recette
+  transversale ne garde plus `etat.publiees`.
+- Relecture de la relivraison (P3) : le détail d'une publication signale aussi une source encore consultable dont le
+  calcul ou le stockage est refusé depuis la publication (même règle que la publication) ; le Portfolio annonce un refus
+  `source_indisponible` par un texte de repli quand la relecture du catalogue échoue ; `studio06-publier.mjs` éprouve
+  l'échec puis le nouvel essai de la suite de la liste d'administration.
+
 ## Suite possible hors lot (visa ECO-L05, 21.12.2026)
 
 - Lecture automatique G23 : lire dans GeoData les indicateurs d’une source retenue (territoire, période, définition) pour préremplir le diagnostic territorial de ECO-L05. Hors ECO-L05, qui ne connaît que les valeurs déclarées dans l’étude ; à engager comme lot distinct.

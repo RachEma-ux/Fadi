@@ -24,7 +24,11 @@ const CLAUSE = { code: "A", nature: "clause", document: "Document de recette", r
 const RISQUE = { code: "B", nature: "risque", document: "Étude de recette", repere: "Planche 2", constat: "Extrait de constat de recette.",
   juridiction: "Secteur de recette", debut: "2025-01-01", fin: "2025-12-31", scenario: "Scénario de recette", nonCompensable: null };
 // La date choisie désigne le cas de recette.
-const CAS = { lue: "2025-02-01", vide: "2025-02-02", 400: "2025-03-01", 404: "2025-03-04", 409: "2025-03-09", 422: "2025-03-22", lente: "2025-04-01" };
+const MOTIFS = {
+  fr: ["Champ documentaire perdu à l'import", "Texte documentaire coupé à l'import", "Intégrité du document non vérifiable"],
+  en: ["Document field lost during import", "Document text truncated during import", "Document integrity cannot be verified"],
+};
+const CAS = { mixte: "2025-02-03", sansPreuve: "2025-02-04", lue: "2025-02-01", vide: "2025-02-02", 400: "2025-03-01", 404: "2025-03-04", 409: "2025-03-09", 422: "2025-03-22", lente: "2025-04-01" };
 
 const TEXTES = {
   fr: {
@@ -88,11 +92,14 @@ async function services(page, journal) {
     const code = Object.keys(CAS).find((cas) => CAS[cas] === q.date);
     if (/^\d+$/.test(code)) return r.fulfill({ status: Number(code), json: { error: "recette", message: "Refus de recette." } });
     if (code === "lente") await journal.liberer;
-    const constats = code === "vide" ? [] : [q.famille === "regles" ? CLAUSE : RISQUE];
+    const constats = code === "vide" || code === "sansPreuve" ? [] : [q.famille === "regles" ? CLAUSE : RISQUE];
     return r.fulfill({ json: {
       zone: q.zone, revision: Number(q.revision), couche: q.couche, version: q.version, source: "source-recette",
       licence: "Licence de recette", attribution: "Attribution de recette", date: q.date, constats,
-      ecartes: code === "vide" ? 0 : 2, ...(code === "vide" ? {} : { motifsEcartes: { fin_validite_masquee: 1 } }),
+      ...(code === "mixte" ? { ecartes: 8, motifsEcartes: {
+        champ_documentaire_perdu: 1, texte_documentaire_tronque: 2, integrite_non_prouvee: 3, fin_validite_masquee: 1,
+      } } : code === "sansPreuve" ? { ecartes: 1, motifsEcartes: { integrite_non_prouvee: 1 } }
+        : code === "vide" ? { ecartes: 0 } : { ecartes: 2, motifsEcartes: { fin_validite_masquee: 1 } }),
     } });
   });
 }
@@ -202,6 +209,35 @@ async function recette(browser, langue, viewport) {
     await photo("3-vide-plie");
     await basculer();
 
+    // Une clause saine reste lisible. Chaque perte est comptée une fois, sans compter la fin masquée.
+    const verifierMotifs = async (cas, nombres) => {
+      await date.fill(CAS[cas]);
+      await examiner.click();
+      const compteurs = [t.nonEvalue, ...MOTIFS[langue]];
+      const attendus = [nombres.reduce((a, b) => a + b, 0), ...nombres];
+      await resultat.getByText(t.nonEvalue, { exact: true }).waitFor();
+      for (const [i, libelle] of compteurs.entries()) {
+        const terme = resultat.getByText(libelle, { exact: true });
+        if (attendus[i] === 0) assert.equal(await terme.count(), 0);
+        else await terme.locator("xpath=following-sibling::dd[1]").getByText(String(attendus[i]), { exact: true }).waitFor();
+      }
+      await basculer();
+      assert.equal(await sections.nth(1).getAttribute("open"), null);
+      const resumeLu = (await resume(1).innerText()).split(" · ");
+      for (const [i, libelle] of compteurs.entries()) {
+        const texte = libelle + (langue === "fr" ? " : " : ": ") + attendus[i];
+        if (attendus[i]) assert.ok(resumeLu.includes(texte), JSON.stringify({ texte, resumeLu }));
+        else assert.ok(!resumeLu.some(l => l.includes(libelle)));
+      }
+      assert.ok(await resume(1).evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+        "Les comptes et motifs doivent être visibles sans troncature dans le résumé replié.");
+      await basculer();
+    };
+    await verifierMotifs("mixte", [1, 2, 3]);
+    await resultat.getByText(CLAUSE.constat, { exact: true }).waitFor();
+    await resultat.getByText(t.masquees, { exact: true }).waitFor();
+    await resultat.getByText(t.dure, { exact: true }).waitFor();
+
     for (const [cas, motif] of [["400", t.incomplet], ["404", t.refus], ["409", t.refus], ["422", t.large]]) {
       await date.fill(CAS[cas]);
       await examiner.click();
@@ -236,6 +272,9 @@ async function recette(browser, langue, viewport) {
     await resultat.getByText(RISQUE.scenario, { exact: true }).waitFor();
     assert.equal(await resultat.getByText(t.dure, { exact: true }).count(), 0, "Une dureté non déclarée n'est jamais affirmée.");
     await photo("6-risque-deplie");
+    await verifierMotifs("sansPreuve", [0, 0, 1]);
+    await resultat.getByText(t.preuve, { exact: true }).waitFor();
+    assert.equal(await resultat.getByText(RISQUE.scenario, { exact: true }).count(), 0);
     assert.equal(journal.lectures.at(-1).famille, "eau-risques");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "Aucun débordement horizontal.");
     assert.deepEqual(journal.projets, []);

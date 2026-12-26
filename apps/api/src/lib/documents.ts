@@ -12,10 +12,11 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { PARCOURS_STEPS } from "../data/parcours.js";
 import { archiveFileName, documentFreshness, EXAMPLE_REPORT_FILE_NAME, fnv1a, harmonieReportFileName, resolvedSpacesFileName, type DocumentFreshness, type DocumentProduction } from "@parcours/domain-model";
-import { drawingExports, producedDocuments } from "../db/schema.js";
-import { chargerModele } from "./atelier-modele.js";
+import type { db } from "../db/client.js";
+import { drawingExports, producedDocuments, projects } from "../db/schema.js";
+import { chargerModeleEtRevision } from "./atelier-modele.js";
 import { atelierDocumentDescriptors } from "./atelier-documents.js";
-import type { DesignContext } from "./design-context.js";
+import { loadDesignContext, type DesignContext } from "./design-context.js";
 import type { OwnedProject } from "./owned-project.js";
 import { ownsExampleDossier } from "./example-report.js";
 import { contentOf, type StepContext } from "./step-context.js";
@@ -325,14 +326,28 @@ export async function studioDossierDocuments(projectId: string, actorId: string)
   }));
 }
 
-export async function documentCatalogue(q: Querier, project: OwnedProject, dctx: DesignContext): Promise<DocumentDescriptor[]> {
+export async function documentCatalogue(q: Querier, project: OwnedProject, dctx: DesignContext, instantane?: Awaited<ReturnType<typeof chargerModeleEtRevision>>): Promise<{ revision: number; documents: DocumentDescriptor[] }> {
   const productions = await loadProductions(q, project.id);
-  const modele = (await chargerModele(q, project.id))?.etat ?? null;
-  const generated = [...documentDescriptors(project, dctx), ...atelierDocumentDescriptors(project, modele)].map((d) => {
+  const { charge, revision } = instantane ?? await chargerModeleEtRevision(q, project.id);
+  const projetRelu = { ...project, modelRevision: revision };
+  const generated = [...documentDescriptors(projetRelu, dctx), ...atelierDocumentDescriptors(projetRelu, charge?.etat ?? null)].map((d) => {
     const produced = productions.get(d.kind) ?? null;
     return { ...d, produced, freshness: documentFreshness(d.current, produced) };
   });
-  return [...generated, ...(await drawingExportDescriptors(q, project, dctx))];
+  return { revision, documents: [...generated, ...(await drawingExportDescriptors(q, projetRelu, dctx))] };
+}
+
+/** Ligne projet, contexte documentaire et modèle Atelier lus sous le même instantané. */
+export function lireCatalogueProjet(q: typeof db, acces: OwnedProject, now: string) {
+  return q.transaction(async (tx) => {
+    const [courant] = await tx.select().from(projects).where(eq(projects.id, acces.id)).limit(1);
+    if (!courant) return null;
+    const projet = { ...acces, ...courant };
+    const instantane = await chargerModeleEtRevision(tx, projet.id);
+    const dctx = await loadDesignContext(tx, projet, now);
+    const catalogue = await documentCatalogue(tx, projet, dctx, instantane);
+    return { ...catalogue, charge: instantane.charge, dctx };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 /**

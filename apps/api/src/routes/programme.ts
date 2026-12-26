@@ -65,7 +65,7 @@ type Querier = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 export async function loadProgrammeRepartition(projectId: string, q: Querier = db): Promise<StoredRepartition> {
   const rows = await q.select().from(programmeRepartitions).where(eq(programmeRepartitions.projectId, projectId)).limit(1);
   const row = rows[0];
-  if (!row) return { ...defaultProgrammeRepartition(await catalogue("programme-repartition")), components: [], stored: false, fromCase: false };
+  if (!row) return { ...defaultProgrammeRepartition(await catalogue("programme-repartition", q)), components: [], stored: false, fromCase: false };
   const mode = (PROGRAMME_MODES as readonly string[]).includes(row.mode) ? (row.mode as ProgrammeRepartition["mode"]) : "cible";
   return { type: row.type, baseArea: row.baseArea, mode, custom: { ...row.custom }, components: [...row.components], stored: true, fromCase: row.mode === "cas" };
 }

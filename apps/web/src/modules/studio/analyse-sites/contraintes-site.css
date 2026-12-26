@@ -2,6 +2,12 @@
   min-width: 0;
 }
 
+/* Les motifs et les comptes doivent rester lisibles même quand la section est repliée. */
+.analyse-sites .as-contraintes [data-section="constats"] .as-section-ligne {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .analyse-sites .as-contraintes form {
   padding: 0;
   margin: 10px 0 0;

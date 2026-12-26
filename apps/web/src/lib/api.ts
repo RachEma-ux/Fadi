@@ -1641,8 +1641,8 @@ export const api = {
     }
     return (body as { file: StepFile }).file;
   },
-  /** Dessin technique / export de l'Atelier enregistré au catalogue des documents (niveau, vue, révision du modèle stampés par le serveur). */
-  registerDrawingExport: async (projectId: string, input: { blob: Blob; fileName: string; kind: string; levelId: string | null; levelName: string | null; view: Record<string, unknown> }): Promise<DrawingExportRecord> => {
+  /** Dessin technique / export de l'Atelier enregistré au catalogue des documents (niveau, vue, révision du modèle vérifiée par le serveur). */
+  registerDrawingExport: async (projectId: string, input: { blob: Blob; fileName: string; kind: string; revision: number; levelId: string | null; levelName: string | null; view: Record<string, unknown> }): Promise<DrawingExportRecord> => {
     const res = await fetch(`/projects/${projectId}/documents/dessins`, {
       method: "POST",
       credentials: "include",
@@ -1651,6 +1651,7 @@ export const api = {
         "X-File-Name": encodeURIComponent(input.fileName),
         "X-File-Type": input.blob.type || "application/octet-stream",
         "X-Export-Kind": input.kind,
+        "X-Model-Revision": String(input.revision),
         ...(input.levelId ? { "X-Export-Level": encodeURIComponent(input.levelId) } : {}),
         ...(input.levelName ? { "X-Export-Level-Name": encodeURIComponent(input.levelName) } : {}),
         "X-Export-View": encodeURIComponent(JSON.stringify(input.view)),
@@ -1660,7 +1661,8 @@ export const api = {
     const body: unknown = await res.json().catch(() => null);
     if (!res.ok) {
       const code = (body && typeof body === "object" && "error" in body ? String((body as { error: unknown }).error) : null) ?? `http_${res.status}`;
-      throw new ApiError(res.status, code, null, body);
+      const message = (body as { message?: unknown } | null)?.message;
+      throw new ApiError(res.status, code, typeof message === "string" ? message : null, body);
     }
     return body as DrawingExportRecord;
   },
