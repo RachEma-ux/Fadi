@@ -207,7 +207,7 @@ await racine.locator("[data-planche-brouillon-abandonner]").click();
 await page.waitForFunction(() => !document.querySelector("[data-planche-brouillon-bandeau]"), null, { timeout: 10000 });
 // Comme pour « Appliquer » : le bandeau part avant que le dessin et l'historique de l'original soient rechargés. On attend
 // l'historique rechargé (aucun pas ; le brouillon en a), sinon on lirait encore le brouillon sur une machine lente.
-await page.waitForFunction(() => window.fadiPlanche.pas() === 0, null, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => window.fadiPlanche.pas() === 0, null, { timeout: 10000 }), "historique de l'original rechargé (aucun pas)");
 check("Abandonner : l'original est tel qu'il était", JSON.stringify((await modele()).racine.occurrences) === courant);
 await page.waitForTimeout(500);
 check("Abandonner : rien n'est écrit après coup dans l'original", JSON.stringify((await modele()).racine.occurrences) === courant && (await page.evaluate(() => window.fadiPlanche.pas())) === 0);
