@@ -22,6 +22,7 @@ import type { StudioFinitionAffichage, StudioModeAffichage } from "@parcours/ate
 import { libererObjet } from "../../../lib/moteur-3d/ressources-gpu";
 import { tablePicking, type Impact, type TablePicking } from "../../../lib/moteur-3d/picking";
 import { parametresMateriau } from "./scenes/scenes-ui";
+import { bornesRendu, filtreLateral, VisibiliteLot, type GroupeVisibilite3d, type ProjectionVisible } from "./visibilite-rendu-3d";
 
 /** Lots par aspect d'affichage : borne de rendu choisie par Fadi (appels de dessin bornés), pas une mesure métier. */
 export const LOTS_PAR_ASPECT = 64;
@@ -147,7 +148,7 @@ export function cleForme(g: GeometrieObjet): string | null {
 }
 
 /** Surface instanciée d'une forme : un exemplaire par translation (premier sommet de chaque objet). */
-function objetsInstancies(liste: readonly Extract<EntreeRendu, { lot: string }>[], aspect: AspectVolume): THREE.Object3D[] {
+function objetsInstancies(liste: readonly Extract<EntreeRendu, { lot: string }>[], aspect: AspectVolume): { surface: THREE.InstancedMesh; aretes: THREE.LineSegments | null; visibilite: VisibiliteLot } {
   const base = liste[0]!.geometrie;
   const o0 = base.vertices[0]!;
   const p = preparer(base);
@@ -158,17 +159,37 @@ function objetsInstancies(liste: readonly Extract<EntreeRendu, { lot: string }>[
   const surface = new THREE.InstancedMesh(g, materiauVolume(aspect), liste.length);
   const m = new THREE.Matrix4();
   liste.forEach((e, i) => { const v = e.geometrie.vertices[0]!; surface.setMatrixAt(i, m.makeTranslation(v.x - o0.x, v.y - o0.y, v.z - o0.z)); });
+  surface.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   surface.instanceMatrix.needsUpdate = true;
   surface.computeBoundingSphere();
-  if (aspect.mode === "shaded") return [surface];
-  const a = new Float32Array(p.aretes.length * liste.length);
-  liste.forEach((e, i) => {
+
+  const a = aspect.mode === "shaded" ? null : new Float32Array(p.aretes.length * liste.length);
+  if (a) liste.forEach((e, i) => {
     const v = e.geometrie.vertices[0]!, dx = v.x - o0.x, dy = v.y - o0.y, dz = v.z - o0.z;
     for (let k = 0; k < p.aretes.length; k += 3) { a[i * p.aretes.length + k] = p.aretes[k]! + dx; a[i * p.aretes.length + k + 1] = p.aretes[k + 1]! + dy; a[i * p.aretes.length + k + 2] = p.aretes[k + 2]! + dz; }
   });
-  const ga = new THREE.BufferGeometry();
-  ga.setAttribute("position", new THREE.BufferAttribute(a, 3));
-  return [surface, new THREE.LineSegments(ga, new THREE.LineBasicMaterial({ color: aspect.mode === "wireframe" && aspect.apparence ? aspect.couleur : 0x234f5b }))];
+  const aretes = a ? new THREE.LineSegments(
+    new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(a, 3)),
+    new THREE.LineBasicMaterial({ color: aspect.mode === "wireframe" && aspect.apparence ? aspect.couleur : 0x234f5b }),
+  ) : null;
+
+  // Les instances dessinent la forme de référence, à la translation Float32 du GPU. Les arêtes
+  // sont précalculées séparément : inclure aussi leurs sommets réellement envoyés.
+  const boiteBase = bornesRendu(p.positions);
+  const translation = new THREE.Vector3();
+  const matrices = surface.instanceMatrix.array;
+  const bornes = liste.map((_, i) => {
+    const origine = i * p.aretes.length;
+    const bords = a && p.aretes.length ? bornesRendu(a.subarray(origine, origine + p.aretes.length)) : null;
+    translation.fromArray(matrices, i * 16 + 12);
+    if (!boiteBase || (!Number.isFinite(translation.x) || !Number.isFinite(translation.y) || !Number.isFinite(translation.z)) || (a && p.aretes.length && !bords)) return null;
+    const boite = boiteBase.clone().translate(translation);
+    // Marge pour l'addition position + translation dans le shader, y compris près d'une annulation.
+    const echelle = Math.max(boiteBase.min.length(), boiteBase.max.length(), translation.length(), 1);
+    boite.expandByScalar(echelle * 2 ** -20);
+    return bords ? boite.union(bords) : boite;
+  });
+  return { surface, aretes, visibilite: new VisibiliteLot(surface, aretes, bornes, liste.map(() => 16), liste.map(() => p.aretes.length / 3)) };
 }
 
 /**
@@ -180,9 +201,9 @@ export function compterReconstruits(bilans: readonly BilanRendu[]): { reconstrui
   return { reconstruits: bilans.reduce((n, b) => n + b.construits + b.lotsConstruits, 0) + instances, instances };
 }
 
-export class SceneRendu {
+export class SceneRendu implements GroupeVisibilite3d {
   private readonly seuls = new Map<string, Tenu>();
-  private readonly lots = new Map<string, Tenu & { table: TablePicking }>();
+  private readonly lots = new Map<string, Tenu & { table: TablePicking; visibilite: VisibiliteLot }>();
 
   constructor(private readonly groupe: THREE.Group, private readonly lotsParAspect = LOTS_PAR_ASPECT) {}
 
@@ -231,12 +252,13 @@ export class SceneRendu {
       if (cle.startsWith("instances:")) {
         // Exemplaire i ↔ objet i : la table se lit par `instanceId` (un « triangle » par exemplaire).
         const table = tablePicking(version, liste.map((e) => ({ id: e.id, triangles: 1 })));
-        const objets = objetsInstancies(liste, liste[0]!.aspect);
+        const { surface, aretes, visibilite } = objetsInstancies(liste, liste[0]!.aspect);
         const donnees: DonneesLot = { table, famille: liste[0]!.lot, instances: true };
-        objets[0]!.userData.lot = donnees;
-        objets[0]!.name = `instances:${liste[0]!.lot}`;
+        surface.userData.lot = donnees;
+        surface.name = `instances:${liste[0]!.lot}`;
+        const objets: THREE.Object3D[] = aretes ? [surface, aretes] : [surface];
         for (const o of objets) this.groupe.add(o);
-        this.lots.set(cle, { signature, objets, table });
+        this.lots.set(cle, { signature, objets, table, visibilite });
         bilan.instancesConstruites++;
         continue;
       }
@@ -248,11 +270,29 @@ export class SceneRendu {
       surface.name = `lot:${cle}`;
       const objets: THREE.Object3D[] = aretes ? [surface, aretes] : [surface];
       for (const o of objets) this.groupe.add(o);
-      this.lots.set(cle, { signature, objets, table });
+      if (parts.length > 1) surface.geometry.index!.setUsage(THREE.DynamicDrawUsage);
+      const visibilite = new VisibiliteLot(surface, aretes, parts.map((part) => bornesRendu(part.positions)),
+        parts.map((part) => part.index.length), parts.map((part) => part.aretes.length / 3));
+      this.lots.set(cle, { signature, objets, table, visibilite });
       bilan.lotsConstruits++;
     }
     for (const [cle, tenu] of this.lots) if (!membres.has(cle)) { this.retirer(tenu); this.lots.delete(cle); bilan.liberes++; }
     return bilan;
+  }
+
+  /** Restreint les lots ; les objets indépendants gardent le frustum natif de three.js. */
+  restreindre(projection: ProjectionVisible): number {
+    if (!this.lots.size) return 0;
+    this.groupe.updateWorldMatrix(true, false);
+    // Les surfaces et les arêtes des lots ont une matrice locale identité.
+    const filtre = filtreLateral(projection, this.groupe.matrixWorld);
+    let soumis = 0;
+    for (const lot of this.lots.values()) soumis += lot.visibilite.restreindre(filtre);
+    return soumis;
+  }
+
+  retablir(): void {
+    for (const lot of this.lots.values()) lot.visibilite.retablir();
   }
 
   /** Nombre d'objets three.js tenus (seuls et lots), pour la recette. */
@@ -267,6 +307,10 @@ export class SceneRendu {
   }
 
   private retirer(t: Tenu): void {
-    for (const o of t.objets) { this.groupe.remove(o); libererObjet(o); }
+    for (const o of t.objets) {
+      this.groupe.remove(o);
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+      libererObjet(o);
+    }
   }
 }

@@ -34,14 +34,14 @@ export function TraceForme({ o, className }: { o: StudioShape; className?: strin
 
 export interface PropsElement { noms: NomsObjets; choisie: boolean; selectionnable: boolean; surSelection: (id: string, ajouter: boolean) => void; versPlanche: boolean }
 
-export function Forme({ o, noms, choisie, selectionnable, surSelection, versPlanche }: PropsElement & { o: StudioShape }) {
+export function Forme({ o, noms, choisie, selectionnable, surSelection, versPlanche, dessiner = true }: PropsElement & { o: StudioShape; dessiner?: boolean }) {
   return (
     <g role="button" tabIndex={selectionnable ? 0 : -1} aria-disabled={!selectionnable || undefined} {...proprietesNom(noms, o.id)} aria-pressed={choisie}
       data-studio-calque={o.layerId ?? "default"} data-studio-objet={o.id} data-studio-type={o.type} data-studio-selectionnable={selectionnable || undefined}
       onKeyDown={(e) => { if (selectionnable && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); surSelection(o.id, e.shiftKey); } }}
       onClick={(e) => { if (versPlanche) return; e.stopPropagation(); if (selectionnable) surSelection(o.id, e.shiftKey); }}
       className={`studio-shape${choisie ? " selected" : ""}${selectionnable ? "" : " verrouille"}`}>
-      <TraceForme o={o} />
+      {dessiner && <TraceForme o={o} />}
     </g>
   );
 }

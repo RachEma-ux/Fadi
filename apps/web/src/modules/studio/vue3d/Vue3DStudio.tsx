@@ -60,6 +60,7 @@ import { useTache } from "../taches/useTache";
 import { MESSAGES_TACHE } from "../taches/messages";
 import { compteGpu, libererObjet, libererTexturesPartagees, texturesPartagees, vider } from "../../../lib/moteur-3d/ressources-gpu";
 import { compterReconstruits, impactDe, SceneRendu } from "./scene-rendu";
+import { rendreVisible3d } from "./visibilite-rendu-3d";
 import { entreesArchitecture, entreesContenu, entreesLibres, type Lecture } from "./entrees-scene";
 import { designer } from "../../../lib/moteur-3d/picking";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
@@ -762,7 +763,17 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         renderer.domElement.dataset.studioRendus = String(Number(renderer.domElement.dataset.studioRendus ?? "0") + 1);
         mesurerRendu3d(() => {
           if (m.charge > 0) { const fin = performance.now() + m.charge; while (performance.now() < fin) { /* charge simulée (recette) */ } }
-          if (m.presentation) m.presentation.rendre(renderer, scene, m.camera); else renderer.render(scene, m.camera);
+          const rendreScene = () => {
+            if (m.presentation) m.presentation.rendre(renderer, scene, m.camera); else renderer.render(scene, m.camera);
+          };
+          // La capture utilise la scène complète. Si des ombres portées sont activées, leurs
+          // contributeurs hors champ restent disponibles pour les passes du moteur.
+          const soumis = m.qualiteTenue || renderer.shadowMap.enabled ? (rendreScene(), null) : rendreVisible3d(
+            m.camera, renderer.domElement.width, renderer.domElement.height,
+            [m.rendus.contenu, m.rendus.libres, m.rendus.architecture], rendreScene,
+          );
+          if (soumis === null) delete renderer.domElement.dataset.studioObjetsLotsSoumis;
+          else renderer.domElement.dataset.studioObjetsLotsSoumis = String(soumis);
         });
         // Dégradation sûre (TR-EX-057) : la durée de la trame nourrit la politique ; un changement de palier est appliqué
         // à la présentation et annoncé (jamais silencieux), puis vaut pour les trames suivantes.
