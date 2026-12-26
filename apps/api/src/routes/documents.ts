@@ -29,7 +29,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import { catalogue } from "../lib/catalogues-db.js";
 import { loadDesignContext } from "../lib/design-context.js";
 import { envoyerFichier, rangerFichier } from "../lib/stockage-objet/index.js";
-import { documentCatalogue, documentDescriptors, recordProducedDocument, studioDossierDocuments, studioPackageDocuments } from "../lib/documents.js";
+import { lireCatalogueProjet, documentDescriptors, recordProducedDocument, studioDossierDocuments, studioPackageDocuments } from "../lib/documents.js";
 import { exampleReportFor } from "../lib/example-report.js";
 import { projectOr404, type OwnedProject } from "../lib/owned-project.js";
 
@@ -47,8 +47,12 @@ documentsRouter.get("/", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
   const now = new Date().toISOString();
-  const dctx = await loadDesignContext(db, project, now);
-  const documents = await documentCatalogue(db, project, dctx);
+  const catalogue = await lireCatalogueProjet(db, project, now);
+  if (!catalogue) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  const { revision, documents, dctx } = catalogue;
   // Groupe Studio, à part du catalogue productible (aucune production ici) : paquets diffusés et retirés.
   const studioPackages = await studioPackageDocuments(project.id, req.user!.id);
   // Dossiers de conception Studio (E.3-03, E.3-06) : livrables recalculés depuis des révisions immuables.
@@ -58,7 +62,7 @@ documentsRouter.get("/", async (req, res) => {
   let studioDossiersError: string | null = null;
   try { studioDossiers = await studioDossierDocuments(project.id, req.user!.id); }
   catch (e) { console.error("studio_dossiers_catalogue", project.id, e); studioDossiersError = "dossier_unavailable"; }
-  res.json({ modelRevision: project.modelRevision, nativeHash: dctx.analysis.nativeHash, computedAt: now, documents, studioPackages, studioDossiers, studioDossiersError });
+  res.json({ modelRevision: revision, nativeHash: dctx.analysis.nativeHash, computedAt: now, documents, studioPackages, studioDossiers, studioDossiersError });
 });
 
 /** Produit un document du catalogue : le corps par `render`, la trace de production avec la révision et l'empreinte courantes. */

@@ -25,6 +25,7 @@ import { archivedShareRole } from "./project-access.js";
 import { grantShare } from "./project-access-db.js";
 import type { Querier, Tx } from "./step-rows.js";
 import { signManifestHash, verifyArchiveSignature, type ArchiveTrust } from "./archive-signature.js";
+import type { ArchiveSigningKey } from "./archive-signature.js";
 import { currentSigningKey, verificationKeys } from "./archive-signing-key.js";
 import {
   STUDIO_ARCHIVE_SCHEMA, STUDIO_ARCHIVE_SCHEMA_VERSION, STUDIO_ARCHIVE_TABLES, STUDIO_IDENTITY_TABLES, STUDIO_TABLE_KEYS,
@@ -126,7 +127,7 @@ function withoutThreads(tables: ReturnType<typeof emptyStudioTables>, hide: (aud
 }
 
 /** Section Studio de l'archive, signée ; `null` quand le projet n'a ni donnée Studio ni membre (archives inchangées). */
-export async function exportStudioArchive(q: Querier, project: { id: string; ownerId: string }, options: { teamThreads?: boolean } = {}): Promise<StudioArchiveSection | null> {
+export async function exportStudioArchive(q: Querier, project: { id: string; ownerId: string }, options: { teamThreads?: boolean; signingKey?: ArchiveSigningKey } = {}): Promise<StudioArchiveSection | null> {
   const tables = await loadStudioTables(q, project.id, project.ownerId);
   withoutReviewThreads(tables);
   if (options.teamThreads === false) withoutTeamThreads(tables);
@@ -141,7 +142,7 @@ export async function exportStudioArchive(q: Querier, project: { id: string; own
   const manifest = buildStudioManifest(tables, { sourceProjectId: project.id, ownerId: project.ownerId, accounts });
   return {
     schema: STUDIO_ARCHIVE_SCHEMA, schemaVersion: STUDIO_ARCHIVE_SCHEMA_VERSION, sourceProjectId: project.id, ownerId: project.ownerId,
-    accounts, tables, manifest, signature: signManifestHash(await currentSigningKey(q), manifest.hash),
+    accounts, tables, manifest, signature: signManifestHash(options.signingKey ?? await currentSigningKey(q), manifest.hash),
   };
 }
 

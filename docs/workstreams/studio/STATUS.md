@@ -1,5 +1,11 @@
 # État — Studio
 
+## X-435 · archive et copie · 2026-12-26
+
+L'archive et la copie relisent le projet et le droit d'export dans le même instantané. Le rôle relu détermine l'accès aux fils d'équipe de l'archive.
+
+Les tests sur base DB-3 restent à jouer en CI.
+
 ## Troisième tête « 3D Engine » · 2026-12-25 (heure suisse 22:40)
 
 `IMPORT-PLANCHE.md` (limites connues) : un onglet resté sur une version antérieure qui efface un terrain ne perd plus la mémoire du site quand la version remplacée en avait une (`garderMemoireSite`) ; reste dit : un terrain importé puis effacé entre deux enregistrements par cet onglet ne laisse aucune trace. Aucun autre fichier du chantier touché.

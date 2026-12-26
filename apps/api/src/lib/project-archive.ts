@@ -31,8 +31,9 @@ import {
 import { contenuFichier, rangerFichier } from "./stockage-objet/index.js";
 import { atelierCommands, parcels, programmeCases, programmeRepartitions, projects, projectSteps, projectPlans, projectPlanBaselines, stepFiles } from "../db/schema.js";
 import { CONTRAT_COMMANDES, SCHEMA_IFC, TYPE_RESTAURER, empreinteDe, importerModeleNatif, verifierModele, type ModeleAtelier, type RapportImport } from "@parcours/atelier-model";
-import { chargerModele, remplacerModele } from "../lib/atelier-modele.js";
+import { chargerModeleEtRevision, remplacerModele } from "../lib/atelier-modele.js";
 import { EMPTY_STEP_CONTENT, PARCOURS_STEPS } from "../data/parcours.js";
+import type { ArchiveSigningKey } from "./archive-signature.js";
 import { newId } from "./ids.js";
 import { ensureOwnerParticipation } from "./project-access-db.js";
 import { computationFor, loadStepContext, type StepContextProject } from "./step-context.js";
@@ -87,18 +88,18 @@ export function manifestePaquet(project: ProjectRow, etat: ModeleAtelier | null)
 }
 
 /** `backup()` : le projet, ses étapes, son programme, ses parcelles, son modèle typé, ses pièces jointes (20 Mo cumulés) et sa section Studio (études, révisions, commentaires, observations, liens d'étapes, publications et paquets, droits, préférences d'outils) en un seul JSON. */
-export async function exportProjectArchive(q: Querier, project: ProjectRow, now: string, options: { teamThreads?: boolean } = {}): Promise<ProjectArchive> {
+export async function exportProjectArchive(q: Querier, project: ProjectRow, now: string, options: { teamThreads?: boolean; signingKey?: ArchiveSigningKey; includeStudio?: boolean } = {}): Promise<ProjectArchive> {
   const rows = await loadStepRows(q, project.id);
   const [rep] = await q.select().from(programmeRepartitions).where(eq(programmeRepartitions.projectId, project.id)).limit(1);
   const cases = await q.select().from(programmeCases).where(eq(programmeCases.projectId, project.id)).orderBy(asc(programmeCases.revision));
   const [planning] = await q.select().from(projectPlans).where(eq(projectPlans.projectId, project.id)).limit(1);
   const planningBaselines = planning ? await q.select().from(projectPlanBaselines).where(eq(projectPlanBaselines.projectId, project.id)).orderBy(asc(projectPlanBaselines.version)) : [];
   const parcelRows = await q.select().from(parcels).where(eq(parcels.projectId, project.id)).orderBy(asc(parcels.number));
-  const charge = await chargerModele(q, project.id);
+  const { charge, revision } = await chargerModeleEtRevision(q, project.id);
   const files = await q.select().from(stepFiles).where(eq(stepFiles.projectId, project.id)).orderBy(asc(stepFiles.addedAt));
   // Studio, droits et fichiers figés des paquets (R.1-02) : lignes telles quelles et manifeste ; absent sans donnée Studio.
   // Audience (E1) : `teamThreads: false` (exportateur hors de l'équipe) retire les fils réservés à l'équipe.
-  const studio = await exportStudioArchive(q, project, options);
+  const studio = options.includeStudio === false ? null : await exportStudioArchive(q, project, options);
   const warnings: string[] = [];
   const stageAttachments: ArchiveAttachment[] = [];
   let bytes = 0;
@@ -122,7 +123,7 @@ export async function exportProjectArchive(q: Querier, project: ProjectRow, now:
     project: {
       code: project.code,
       name: project.name,
-      modelRevision: project.modelRevision,
+      modelRevision: revision,
       sourceExampleId: project.sourceExampleId ?? null,
       exampleMode: project.exampleMode ?? null,
       sourceAttachment: project.sourceAttachment ?? null,
@@ -142,7 +143,7 @@ export async function exportProjectArchive(q: Querier, project: ProjectRow, now:
     parcels: parcelRows.map((p) => ({ id: p.id, number: p.number, name: p.name, crs: p.crs, parcelNumber: p.parcelNumber, data: p.data, revision: p.revision })),
     modele: charge ? { nativeId: charge.nativeId, etat: charge.etat as unknown as Record<string, unknown> } : null,
     natif: null,
-    manifeste: manifestePaquet(project, (charge?.etat as ModeleAtelier | undefined) ?? null),
+    manifeste: manifestePaquet({ ...project, modelRevision: revision }, (charge?.etat as ModeleAtelier | undefined) ?? null),
     stageAttachments,
     planning: planning ? { revision: planning.revision, baselineVersion: planning.baselineVersion, steps: planning.steps, baselines: planningBaselines.map((b) => ({ version: b.version, steps: b.steps, sourceRevision: b.sourceRevision, createdAt: b.createdAt.toISOString(), createdBy: b.createdBy })) } : null,
     ...(studio ? { studio: studio as unknown as Record<string, unknown> } : {}),

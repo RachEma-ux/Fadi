@@ -44,11 +44,12 @@ export async function chargerModele(q: Querier, projectId: string): Promise<Mode
  * Modèle et révision lus dans le même instantané. La révision portée par la ligne du projet, lue avant le modèle, peut
  * précéder une commande que le modèle montre déjà : le client recevrait un dessin neuf sous un ancien numéro.
  */
-export async function chargerModeleEtRevision(q: typeof db, projectId: string): Promise<{ charge: ModeleCharge | null; revision: number }> {
-  return q.transaction(async (tx) => {
-    const revision = (await tx.select({ revision: projects.modelRevision }).from(projects).where(eq(projects.id, projectId)).limit(1))[0]?.revision ?? 0;
-    return { charge: await chargerModeleDans(tx, projectId), revision };
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+export async function chargerModeleEtRevision(q: Querier, projectId: string): Promise<{ charge: ModeleCharge | null; revision: number }> {
+  if (!("rollback" in q)) {
+    return q.transaction(tx => chargerModeleEtRevision(tx, projectId), { isolationLevel: "repeatable read", accessMode: "read only" });
+  }
+  const revision = (await q.select({ revision: projects.modelRevision }).from(projects).where(eq(projects.id, projectId)).limit(1))[0]?.revision ?? 0;
+  return { charge: await chargerModeleDans(q, projectId), revision };
 }
 
 async function chargerModeleDans(q: Querier, projectId: string): Promise<ModeleCharge | null> {

@@ -123,6 +123,116 @@ describe("X-435 : dessin et révision du même instant", () => {
     }
   });
 
+  it("lit ensemble les descripteurs et l’archive avec le modèle réellement enregistré", async () => {
+    const client = await registerAndLogin("instant-catalogue@example.com");
+    const pid = await projetVide(client);
+    const projet = `/projects/${pid}`;
+    expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
+    expect((await client.get(`${projet}/documents/atelier/modele.ifc`)).status).toBe(200);
+    const acces = apresAcces(async () => {
+      expect((await commande(client, pid, 1, [mur("m2")])).status).toBe(200);
+    });
+    try {
+      const catalogue = await client.get(`${projet}/documents`);
+      expect(catalogue.status).toBe(200);
+      expect(catalogue.body.modelRevision).toBe(2);
+      expect(catalogue.body.documents).toEqual(expect.arrayContaining([expect.objectContaining({
+        kind: "atelier-ifc", freshness: "perime", current: expect.objectContaining({ modelRevision: 2 }),
+      })]));
+    } finally {
+      acces.mockRestore();
+    }
+    const accesArchive = apresAcces(async () => {
+      expect((await commande(client, pid, 2, [mur("m3")])).status).toBe(200);
+    });
+    try {
+      const archive = await client.get(`${projet}/archive`);
+      expect(archive.status).toBe(200);
+      expect(archive.body).toMatchObject({
+        project: { modelRevision: 3 },
+        manifeste: { identites: { revision: 3, objets: 3 } },
+        modele: { etat: { objets: { m3: { id: "m3" } } } },
+      });
+      const production = await pool.query("SELECT model_revision FROM produced_documents WHERE project_id = $1 AND kind = 'archive-projet'", [pid]);
+      expect(production.rows).toEqual([{ model_revision: 3 }]);
+    } finally {
+      accesArchive.mockRestore();
+    }
+  });
+
+  it("signe la première archive Studio sans clé préexistante", async () => {
+    const client = await registerAndLogin("archive-signature-initiale@example.com");
+    const pid = await projetVide(client);
+    const studio = await client.post(`/projects/${pid}/studio/studies`).send({ name: "Étude initiale" });
+    expect(studio.status).toBe(201);
+    vi.stubEnv("ARCHIVE_SIGNING_KEY", "");
+    try {
+      await pool.query("DELETE FROM archive_signing_keys WHERE id = $1", ["local"]);
+      const compter = () => pool.query("SELECT count(*)::int AS total FROM archive_signing_keys WHERE id = $1", ["local"]);
+      expect((await compter()).rows).toEqual([{ total: 0 }]);
+      const archive = await client.get(`/projects/${pid}/archive`);
+      expect(archive.status).toBe(200);
+      expect(archive.body.studio.signature).toMatchObject({
+        algorithm: "HMAC-SHA256", keyId: expect.stringMatching(/^db-/u), value: expect.stringMatching(/^[0-9a-f]{64}$/u),
+      });
+      expect((await compter()).rows).toEqual([{ total: 1 }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("relit Harmonie dans le catalogue après un changement intercalé", async () => {
+    const client = await registerAndLogin("catalogue-harmonie-instant@example.com");
+    const pid = await projetVide(client);
+    expect((await client.get(`/projects/${pid}/archive`)).status).toBe(200);
+    const acces = apresAcces(async () => {
+      await pool.query("UPDATE projects SET harmony = coalesce(harmony, '{}'::jsonb) || $2::jsonb WHERE id = $1",
+        [pid, JSON.stringify({ workingAssumptionsV62: [] })]);
+    });
+    try {
+      const catalogue = await client.get(`/projects/${pid}/documents`);
+      expect(catalogue.status).toBe(200);
+      expect(catalogue.body.documents).toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: "archive-projet", freshness: "perime" }),
+      ]));
+    } finally {
+      acces.mockRestore();
+    }
+  });
+
+  it("garde la copie et la liste des problèmes dans leur instantané malgré les enregistrements intercalés", async () => {
+    const client = await registerAndLogin("copie-problemes-instant@example.com");
+    const pid = await projetVide(client);
+    expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
+    const originale = lectureAtelier.chargerModeleEtRevision;
+    const copieIntercalee = vi.spyOn(lectureAtelier, "chargerModeleEtRevision").mockImplementationOnce(async (...args) => {
+      expect((await commande(client, pid, 1, [mur("m2")])).status).toBe(200);
+      return originale(...args);
+    });
+    try {
+      const copie = await client.post(`/projects/${pid}/copies`).send({ name: "Instantané r1" });
+      expect(copie.status).toBe(201);
+      const modele = await client.get(`/projects/${copie.body.id as string}/atelier/model`);
+      expect(Object.keys(modele.body.modele.objets)).toEqual(["m1"]);
+    } finally {
+      copieIntercalee.mockRestore();
+    }
+    expect((await client.get(`/projects/${pid}/documents/atelier/modele.ifc`)).status).toBe(200);
+    const problemeIntercale = vi.spyOn(lectureAtelier, "chargerModeleEtRevision").mockImplementationOnce(async (...args) => {
+      const lu = await originale(...args);
+      expect((await commande(client, pid, 2, [mur("m3")])).status).toBe(200);
+      return lu;
+    });
+    try {
+      const problemes = await client.get(`/projects/${pid}/atelier/problemes`);
+      expect(problemes.status).toBe(200);
+      expect(problemes.body.revision).toBe(2);
+      expect(problemes.body.documentsPerimes).not.toEqual(expect.arrayContaining([expect.objectContaining({ kind: "atelier-ifc" })]));
+    } finally {
+      problemeIntercale.mockRestore();
+    }
+  });
+
   it("enregistre un IFC à la révision de son dessin et borne son horodatage au journal de cette révision", async () => {
     const client = await registerAndLogin("instant-ifc@example.com");
     const pid = await projetVide(client);

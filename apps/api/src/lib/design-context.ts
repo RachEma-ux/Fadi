@@ -72,7 +72,7 @@ export function ownsP118(project: { sourceExampleId: string | null }, programmeC
 export async function loadDesignContext(q: Querier, project: ProjectRow, now: string, rows?: StepRows): Promise<DesignContext> {
   const stepRows = rows ?? (await loadStepRows(q, project.id));
   const steps = await loadStepContext(q, project, stepRows);
-  const moteurHarmony = await catalogue("harmonie-moteur");
+  const moteurHarmony = await catalogue("harmonie-moteur", q);
   const domains = await loadModelDomains(q, project.id);
   const programmeCase = await loadActiveProgrammeCase(q, project.id);
   const rep = await loadProgrammeRepartition(project.id, q);
