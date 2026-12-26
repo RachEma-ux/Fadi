@@ -16,6 +16,8 @@
 import { appliquerDeltaPlanche, lireModelePlanche, type DeltaPlanche } from "./delta.js";
 import type { Modele } from "./geometrie-libre.js";
 
+export const MAX_OPERATIONS_SESSION_DESSIN = 5_000;
+
 export type RefusReport = "conflit" | "illisible";
 
 export type ResultatReport =
