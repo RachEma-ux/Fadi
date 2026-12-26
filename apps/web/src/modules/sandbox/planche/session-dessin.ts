@@ -415,7 +415,16 @@ export class SuiviSession {
     this.enRoute = true;
     const nouvelles: OperationSession[] = [];
     try {
-      while (this.file.length && !this.arrete) {
+      let horsLigne = false;
+      while (!this.arrete) {
+        // Garder le verrou pour une édition ou une annonce reçue pendant le GET de rattrapage.
+        // Après une panne POST, seules les annonces sont consommées jusqu’à la reprise explicite.
+        if (!this.file.length || horsLigne) {
+          if (!this.relectureDemandee) break;
+          this.relectureDemandee = false;
+          nouvelles.push(...(await this.relire()));
+          continue;
+        }
         const e = this.file[0]!;
         let corps: { baseSeq: number; delta: DeltaPlanche; annule?: number };
         if (e.calcule) corps = e.calcule;
@@ -426,12 +435,12 @@ export class SuiviSession {
           // Reportée sur le dessin enregistré : ce que les autres (ou le report de la précédente) ont changé depuis.
           const ecart = differencePlanche(avant, this.dessin);
           const r = reporterOperation(avant, ecart ? [ecart] : [], propre);
-          if (!r.ok) { this.refuser({ genre: "refus", status: 409, code: r.motif, message: "", entrees: r.entrees }, e.libelle); break; }
+          if (!r.ok) { this.refuser({ genre: "refus", status: 409, code: r.motif, message: "", entrees: r.entrees }, e.libelle); continue; }
           corps = { baseSeq: this.seq, delta: r.delta };
         }
         const r = await this.api.operation(this.projet, this.id, { ...corps, libelle: e.libelle, requestId: e.requestId });
-        if (r.genre === "hors-ligne") break; // reprise au retour de la connexion (`reprendre`)
-        if (r.genre === "refus") { this.refuser(r, e.libelle); break; }
+        if (r.genre === "hors-ligne") { horsLigne = true; continue; }
+        if (r.genre === "refus") { this.refuser(r, e.libelle); continue; }
         this.file.shift();
         // Création renumérotée (d'autres ont créé avant elle) : les opérations locales encore en file ont été faites sur
         // les anciens numéros ; elles sont renumérotées de même avant leur report (codex PR #578).
@@ -448,7 +457,6 @@ export class SuiviSession {
         }
         nouvelles.push(...(await this.relire()));
       }
-      if (this.relectureDemandee) { this.relectureDemandee = false; nouvelles.push(...(await this.relire())); }
     } finally {
       this.enRoute = false;
     }
