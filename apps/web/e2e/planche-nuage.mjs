@@ -15,6 +15,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -255,9 +256,11 @@ await deuxTemps("r");
 await page.locator("[data-planche-reference-placement='x']").waitFor();
 await deuxTemps("l");
 await page.waitForFunction(() => !Object.values(window.fadiPlanche.modele().annotations.references)[0].verrouille);
-await page.locator("[data-planche-reference-placement='x']").fill("1");
+// Un mètre de plus que la pose reçue : le relevé reste près de l'origine, donc dans la vue après rechargement.
+const poseX = 1 + await page.evaluate(() => Object.values(window.fadiPlanche.modele().annotations.references)[0].placement.x);
+await page.locator("[data-planche-reference-placement='x']").fill(String(poseX).replace(".", ","));
 await page.locator("[data-planche-reference-placement='x']").press("Enter");
-await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.references)[0].placement.x === 1);
+await page.waitForFunction((x) => Object.values(window.fadiPlanche.modele().annotations.references)[0].placement.x === x, poseX);
 await troisTemps("Shift+I", "n");
 await pan.waitFor();
 check("nuage déplacé : points choisis et plan ajusté retirés", ((await pan.locator("[data-planche-nuage-resultat]").textContent()) ?? "").includes("Points choisis : 0") && (await ajuster().isDisabled()));
@@ -268,7 +271,8 @@ await page.waitForFunction(() => !!window.fadiPlanche);
 await page.waitForTimeout(800);
 await troisTemps("Shift+I", "n");
 await pan.waitFor();
-await page.waitForFunction(() => !!window.fadiPlanche.poigneesNuage(), null, { timeout: 30000 }).catch(() => {});
+await attendu(pan.locator("[data-planche-nuage-boite]").waitFor({ timeout: 30000 }), "nuage relu de l'archive");
+await attendu(page.waitForFunction(() => !!window.fadiPlanche.poigneesNuage(), null, { timeout: 30000 }), "poignées du nuage relu dans la vue");
 check("après rechargement : le nuage est relu de l'archive", chiffres((await pan.locator("[data-planche-nuage-fiche]").textContent()) ?? "").includes(`${total},affichés${total}`) && dansTranche((await pan.locator("[data-planche-nuage-boite]").textContent()) ?? "") > 0);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

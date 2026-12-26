@@ -16,7 +16,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { attendreDansLaPage } from "./lib-attente.mjs";
+import { attendreDansLaPage, attendu } from "./lib-attente.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -123,7 +123,7 @@ await page.waitForFunction(() => window.fadiPlanche.menu() !== null);
 const sousMenu = page.getByRole("menuitem", { name: "Sélectionner" }).first();
 if (await sousMenu.count()) await sousMenu.hover();
 const entree = page.getByRole("menuitem", { name: "Filtrer la sélection…" });
-await entree.waitFor({ timeout: 5000 }).catch(() => undefined);
+await attendu(entree.waitFor({ timeout: 5000 }), "« Filtrer la sélection… » dans le menu");
 check("le clic droit propose « Filtrer la sélection… »", (await entree.count()) === 1);
 await page.screenshot({ path: `${OUT}/3-clic-droit.png` });
 await page.keyboard.press("Escape");
