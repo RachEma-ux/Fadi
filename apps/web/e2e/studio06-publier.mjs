@@ -23,6 +23,19 @@ const L = {
     approuver: "Approuver", retirer: "Retirer", motif: "Motif (facultatif)", toutes: "Toutes", approuvee: "Approuvée",
     reference: (pid) => `Projet PRJ-01, étude 1, publication ${pid}, révision 1`, enregistreeDecision: "Décision enregistrée.", refusSource: "Une source du rapport n’est plus disponible : la transmission ne peut pas être approuvée.",
     aucune: "Aucune demande de transmission.",
+    suspendue: "Une source de ce rapport n’est plus disponible : le rapport n’est plus servi et ne peut plus être transmis.",
+    infoSuspendue: "Les sources sont figées à la publication. Leurs droits d’usage sont relus à chaque ouverture.",
+    infoPermise: "Les sources sont figées à la publication. Leurs droits d’usage sont relus à chaque ouverture ; la publication reste consultable telle qu’elle a été publiée.",
+    refusSuspendu: {
+      calcul: "Calcul refusé depuis la publication pour cette source. Une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
+      stockage: "Stockage refusé depuis la publication pour cette source. Une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
+    },
+    sourcesPublication: "Sources de la publication", colDroitsRelus: "Droits d’usage (relus à l’ouverture)",
+    sourceIndisponible: "Source devenue indisponible depuis la publication : version retirée. Une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
+    affichees: (n) => `${n} demandes affichées, les plus récentes d’abord.`, toutesAffichees: (n) => `Toutes les demandes sont affichées (${n}).`,
+    plusAnciennes: "Afficher les demandes plus anciennes",
+    calculRefuse: "Calcul refusé depuis la publication pour cette source. La publication reste consultable ; une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
+    suiteIndisponible: "Suite de la liste indisponible.",
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study, revision ${n}`, ouvrir: "Open",
@@ -37,6 +50,19 @@ const L = {
     approuver: "Approve", retirer: "Withdraw", motif: "Reason (optional)", toutes: "All", approuvee: "Approved",
     reference: (pid) => `Project PRJ-01, study 1, publication ${pid}, revision 1`, enregistreeDecision: "Decision saved.", refusSource: "A report source is no longer available: the transmission cannot be approved.",
     aucune: "No transmission request.",
+    suspendue: "A source of this report is no longer available: the report is no longer served and can no longer be transmitted.",
+    infoSuspendue: "Sources are frozen at publication. Their usage rights are reread each time it is opened.",
+    infoPermise: "Sources are frozen at publication. Their usage rights are reread each time it is opened; the publication remains viewable as it was published.",
+    refusSuspendu: {
+      calcul: "Calculation refused for this source since publication. A new publication of the study will be refused until the source is replaced in the Data tab.",
+      stockage: "Storage refused for this source since publication. A new publication of the study will be refused until the source is replaced in the Data tab.",
+    },
+    sourcesPublication: "Publication sources", colDroitsRelus: "Usage rights (reread on opening)",
+    sourceIndisponible: "Source no longer available since publication: version withdrawn. A new publication of the study will be refused until the source is replaced in the Data tab.",
+    affichees: (n) => `${n} requests shown, most recent first.`, toutesAffichees: (n) => `All requests are shown (${n}).`,
+    plusAnciennes: "Show older requests",
+    calculRefuse: "Calculation refused for this source since publication. The publication remains viewable; a new publication of the study will be refused until the source is replaced in the Data tab.",
+    suiteIndisponible: "Rest of the list unavailable.",
   },
 };
 
@@ -47,6 +73,7 @@ async function capturer(page, nom) {
   await page.screenshot({ path: join(captures, `${nom}.png`), fullPage: true });
 }
 
+const CONCLUSION_SUSPENDUE = "Conclusion de recette réservée au rapport suspendu.";
 const EMPREINTE = "a".repeat(64);
 const CONCLUSION = "Le programme A reste à confirmer par devis.";
 /** Montant de recette présent dans la publication simulée : il ne doit jamais s'afficher côté administration. */
@@ -58,6 +85,16 @@ const documentEtude = (question, rattachement, scenarios) => ({
   rattachement, conventions, sources: [], scenarios: scenarios.map(scenario),
 });
 const PROJET = { id: "projet-recette-1", code: "PRJ-01", nom: "Résidence de recette" };
+// ECO-A17 : la version retirée de B suspend la publication 7. La 11 reste consultable avec A et C.
+const SOURCE_PUBLIEE = { revision: "e".repeat(64), fournisseur: "Fournisseur de recette", version: "2025", periode: "2024", licence: "Licence de recette", attribution: null };
+const [SOURCE_A, SOURCE_B, SOURCE_C] = [
+  { ...SOURCE_PUBLIEE, id: "gdver_recette_a", titre: "Source de recette A", droits: { consultation: "autorise", stockage: "autorise", calcul: "autorise", export: "autorise" }, disponible: true, motif: null, usage: null },
+  { ...SOURCE_PUBLIEE, id: "gdver_recette_b", titre: "Source de recette B", droits: { consultation: "autorise", stockage: "autorise", calcul: "autorise", export: "refuse" }, disponible: false, motif: "version_retiree", usage: null },
+  // Toujours consultable, calcul refusé depuis la publication : une nouvelle publication serait refusée (relecture P3).
+  { ...SOURCE_PUBLIEE, id: "gdver_recette_c", titre: "Source de recette C", droits: { consultation: "autorise", stockage: "autorise", calcul: "refuse", export: "autorise" }, disponible: true, motif: null, usage: null },
+];
+// Pages de la liste d'administration réduites à 2 lignes (200 au serveur) pour éprouver la suite.
+const PAGE_DECISIONS = 2;
 
 /** Verrou de simulation : la réponse attend que la recette l'ouvre, sans délai de temps mural. */
 function verrou() {
@@ -68,7 +105,7 @@ function verrou() {
 
 function etatInitial() {
   return {
-    mfa: false,
+    mfa: false, refusA: null,
     etudes: [
       { id: "1", etude: documentEtude("Comparer deux programmes rattachés", { type: "projet", projectId: PROJET.id }, ["A", "B"]), projet: PROJET },
       { id: "2", etude: documentEtude("Étude autonome de recette", { type: "autonome" }, ["A"]), projet: null },
@@ -77,7 +114,7 @@ function etatInitial() {
         scenarios: [{ ...scenario("A"), nom: "Nord" }] }, projet: PROJET },
     ],
     // Une publication antérieure de l'étude 1, dépassée par une révision postérieure (scénario B modifié depuis).
-    publications: [{ id: "7", etude: "1", revision: 1, corps: null, situation: { etat: "revision-posterieure", scenariosModifies: ["B"], scenariosRetires: [] } }],
+    publications: [{ id: "7", etude: "1", revision: 1, corps: { conclusion: CONCLUSION_SUSPENDUE }, situation: { etat: "revision-posterieure", scenariosModifies: ["B"], scenariosRetires: [] } }],
     postes: [], transmissions: [], decisions: [],
   };
 }
@@ -139,8 +176,14 @@ async function intercepter(context, appels, etat) {
     if (m && methode === "GET") {
       const p = etat.publications.find((x) => x.etude === m[1] && x.id === m[2]);
       if (!p) return json({ error: "not_found" }, 404);
-      return json({ id: p.id, publieLe: "2026-12-21T09:00:00Z", situation: p.situation, sources: [],
-        publication: { etudeRevision: p.revision, rapport: { question: "Question", conclusion: p.corps?.conclusion ?? null } } });
+      const sourceA = etat.refusA ? { ...SOURCE_A, droits: { ...SOURCE_A.droits, [etat.refusA]: "refuse" } } : SOURCE_A;
+      const sources = p.id === "7" ? [sourceA, SOURCE_B] : p.id === "11" ? [sourceA, SOURCE_C] : [];
+      const retirees = sources.filter((s) => !s.disponible).map((s) => s.id);
+      const references = { format: "studio06.publication-economique/1", etude: p.etude, etudeRevision: p.revision,
+        rattachement: etat.etudes.find((e) => e.id === p.etude).etude.rattachement, empreinte: EMPREINTE };
+      return json({ id: p.id, publieLe: "2026-12-21T09:00:00Z", situation: p.situation, sources,
+        usage: retirees.length ? { etat: "suspendu", motif: "source_indisponible", sources: retirees } : { etat: "permis" },
+        publication: retirees.length ? references : { ...references, rapport: { question: "Question", conclusion: p.corps?.conclusion ?? null } } });
     }
     m = /^\/studio06\/api\/etudes\/(\d+)\/publications\/(\d+)\/transmissions$/.exec(pathname);
     if (m) {
@@ -159,8 +202,13 @@ async function intercepter(context, appels, etat) {
     if (pathname.startsWith("/studio06/api/decisions")) {
       if (etat.mfa) return json({ error: "mfa_required", message: "Double authentification requise." }, 403);
       if (pathname === "/studio06/api/decisions") {
-        const filtre = u.searchParams.get("etat");
-        return json({ decisions: etat.decisions.filter((d) => !filtre || d.etat === filtre).map((d) => ({
+        const filtre = u.searchParams.get("etat"), avant = u.searchParams.get("avant");
+        // Échec ponctuel de la suite (relecture P3) : la lecture suivante réussit.
+        if (avant && etat.suiteEnEchec) { etat.suiteEnEchec = false; return json({ error: "unavailable" }, 503); }
+        const retenues = etat.decisions.filter((d) => (!filtre || d.etat === filtre) && (!avant || Number(d.id) < Number(avant)))
+          .sort((a, b) => Number(b.id) - Number(a.id));
+        const page = retenues.slice(0, PAGE_DECISIONS);
+        return json({ suite: retenues.length > PAGE_DECISIONS ? page.at(-1).id : null, decisions: page.map((d) => ({
           id: d.id, etat: d.etat, projet: PROJET.id, projetCode: PROJET.code, projetNom: PROJET.nom, etude: d.etude, publication: d.publication,
           revision: d.revision, empreinte: EMPREINTE, creeLe: "2026-12-21T09:30:00Z", decideLe: d.decideLe, motif: d.motif })) });
       }
@@ -259,8 +307,62 @@ async function verifier(page, appels, etat, langue) {
   await revenir();
   assert.equal(await conclusion.inputValue(), CONCLUSION, "La conclusion est gardée.");
   // La même question depuis une publication ouverte : le formulaire revient à l'écran.
-  await ancienne.locator("[data-studio-publication-ouvrir]").click();
-  await formulaire.waitFor({ state: "detached" });
+  const ouvrirPublication = async (ligne, id) => {
+    const [reponse] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/studio06/api/etudes/1/publications/${id}`),
+      ligne.locator(`[data-studio-publication-ouvrir="${id}"]`).click(),
+    ]);
+    assert.equal(reponse.status(), 200);
+    return reponse.json();
+  };
+  const sources = panneau.locator("[data-studio-publication-sources]");
+  const idsSources = () => sources.locator("[data-studio-etude-source]").evaluateAll((lignes) => lignes.map((l) => l.dataset.studioEtudeSource));
+  const transmettre = panneau.locator("[data-studio-transmettre]");
+  const infoSources = sources.locator(":scope > .studio-economie-motif");
+  const usageRefuse = sources.locator("[data-studio-publication-source-usage-refuse]");
+  const debutLecture = appels.length;
+  // Même publication, B toujours retirée : les droits de A sont relus à chaque ouverture du détail.
+  const verifierSuspension = async (usage) => {
+    etat.refusA = usage;
+    const suspendue = await ouvrirPublication(ancienne, "7");
+    await formulaire.waitFor({ state: "detached" });
+    assert.deepEqual(suspendue.usage, { etat: "suspendu", motif: "source_indisponible", sources: ["gdver_recette_b"] });
+    assert.equal(Object.hasOwn(suspendue.publication, "rapport"), false);
+    assert.equal(Object.hasOwn(suspendue.publication, "cles"), false);
+    assert.ok(!JSON.stringify(suspendue).includes(CONCLUSION_SUSPENDUE));
+    await panneau.locator('[data-studio-publication-suspendue][role="alert"]').getByText(T.suspendue, { exact: true }).waitFor();
+    await sources.getByRole("heading", { name: T.sourcesPublication, exact: true }).waitFor();
+    const idsSuspendue = await idsSources();
+    assert.deepEqual(idsSuspendue, ["gdver_recette_a", "gdver_recette_b"]);
+    assert.equal(await sources.locator('[data-studio-etude-source="gdver_recette_b"]').getAttribute("data-disponible"), "non");
+    assert.equal(await sources.locator('[data-studio-publication-source-indisponible="gdver_recette_b"]').innerText(), T.sourceIndisponible);
+    assert.equal(await sources.locator("[data-studio-publication-source-indisponible]").count(), 1);
+    assert.equal(await sources.locator("[data-studio-source-retirer]").count(), 0);
+    assert.equal(await sources.locator('[data-studio-etude-source="gdver_recette_a"]').getAttribute("data-disponible"), "oui");
+    assert.doesNotMatch(await panneau.innerText(), /publication reste consultable|publication remains viewable/i);
+    assert.equal(await infoSources.innerText(), T.infoSuspendue);
+    assert.equal(await usageRefuse.count(), usage === null ? 0 : 1);
+    if (usage) {
+      assert.equal(await usageRefuse.getAttribute("role"), "alert");
+      assert.equal(await usageRefuse.getAttribute("data-studio-publication-source-usage-refuse"), "gdver_recette_a");
+      assert.equal(await usageRefuse.getAttribute("data-usage"), usage);
+      assert.equal(await usageRefuse.innerText(), T.refusSuspendu[usage]);
+    }
+    assert.equal(await transmettre.getAttribute("data-etat"), "projet");
+    assert.equal(await transmettre.locator("[data-studio-transmettre-conclusion]").count(), 0);
+    assert.ok(!(await panneau.innerText()).includes(CONCLUSION_SUSPENDUE));
+    assert.ok(await transmettre.getByRole("button", { name: T.proposer, exact: true }).isDisabled());
+    assert.deepEqual(appels.slice(debutLecture).filter((a) => a.methode !== "GET"), [], "La lecture suspendue n'écrit rien.");
+    return idsSuspendue;
+  };
+  const idsSuspendue = await verifierSuspension(null);
+  await capturer(page, `eco-a17-suspendue-${langue}-${largeur}`);
+  for (const usage of ["calcul", "stockage"]) {
+    await panneau.locator("[data-studio-publication-retour]").click();
+    await formulaire.waitFor();
+    await verifierSuspension(usage);
+  }
+  etat.refusA = null;
   await demander();
   await revenir();
   assert.equal(await conclusion.inputValue(), CONCLUSION);
@@ -274,10 +376,29 @@ async function verifier(page, appels, etat, langue) {
   assert.deepEqual({ ...publie[0].corps, requestId: undefined },
     { requestId: undefined, revision: 1, scenarios: ["A", "B"], comparaison: { reference: "A", compare: "B" }, conclusion: CONCLUSION, limites: [] });
 
-  // Détail : projet, conclusion jointe, proposition de transmission.
-  await nouvelle.locator('[data-studio-publication-ouvrir="11"]').click();
-  const transmettre = panneau.locator("[data-studio-transmettre]");
+  // Détail : sources relues (ECO-A17), projet, conclusion jointe, proposition de transmission.
+  const permise = await ouvrirPublication(nouvelle, "11");
+  assert.deepEqual(permise.usage, { etat: "permis" });
+  assert.equal(permise.publication.rapport.conclusion, CONCLUSION);
+  await sources.getByRole("heading", { name: T.sourcesPublication, exact: true }).waitFor();
+  await sources.getByText(T.colDroitsRelus, { exact: true }).first().waitFor();
+  const idsPermise = await idsSources();
+  assert.deepEqual(idsPermise, ["gdver_recette_a", "gdver_recette_c"]);
+  assert.equal(new Set([...idsSuspendue, ...idsPermise]).size, 3, "Les trois sources sont contrôlées sur les deux publications.");
+  assert.equal(await sources.locator("[data-studio-publication-source-indisponible]").count(), 0);
+  assert.equal(await panneau.locator("[data-studio-publication-suspendue]").count(), 0);
+  // Calcul refusé depuis la publication, source encore consultable : une alerte propre, la ligne reste disponible.
+  assert.equal(await sources.locator('[data-studio-etude-source="gdver_recette_c"]').getAttribute("data-disponible"), "oui");
+  assert.equal(await infoSources.innerText(), T.infoPermise);
+  assert.equal(await usageRefuse.count(), 1);
+  assert.equal(await usageRefuse.getAttribute("data-studio-publication-source-usage-refuse"), "gdver_recette_c");
+  assert.equal(await usageRefuse.getAttribute("data-usage"), "calcul");
+  assert.equal(await usageRefuse.innerText(), T.calculRefuse);
+  assert.equal(await sources.locator("[data-studio-source-retirer]").count(), 0, "Une publication est figée : aucune source ne s'y retire.");
+  await capturer(page, `eco-a17-sources-${langue}-${largeur}`);
   await transmettre.waitFor();
+  await transmettre.getByText(CONCLUSION, { exact: true }).waitFor();
+  assert.ok(await transmettre.getByRole("button", { name: T.proposer, exact: true }).isEnabled());
   assert.equal(await transmettre.getAttribute("data-etat"), "projet");
   await transmettre.getByText(T.projet, { exact: true }).waitFor();
   assert.equal(await transmettre.getByLabel(T.joindre, { exact: true }).isChecked(), true);
@@ -290,6 +411,7 @@ async function verifier(page, appels, etat, langue) {
   await transmission.getByText(T.demande(1), { exact: true }).waitFor();
   const propose = appels.filter((a) => a.methode === "POST" && /\/transmissions$/.test(a.pathname));
   assert.equal(propose.length, 1);
+  assert.equal(propose[0].pathname, "/studio06/api/etudes/1/publications/11/transmissions");
   assert.equal(propose[0].corps.conclusion, true);
   // ECO-A19 : la transmission désigne la publication figée ; rien n'est ressaisi ni recalculé (aucun montant, aucune limite renvoyée).
   assert.deepEqual(Object.keys(propose[0].corps).sort(), ["conclusion", "requestId"]);
@@ -459,6 +581,34 @@ async function verifier(page, appels, etat, langue) {
   assert.equal(await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-retirer]').innerText(), T.retirer);
   assert.equal(await admin.locator('[data-admin-t06-detail="1"] [data-admin-t06-approuver]').count(), 0);
   await capturer(page, `l08c-admin-approuvee-${langue}-${largeur}`);
+
+  // Suite de la liste : deux demandes plus récentes, retirées ; la première page (2 lignes ici) annonce une suite.
+  etat.decisions.push({ ...etat.decisions[0], id: "2", etat: "retiree", conclusions: [] }, { ...etat.decisions[0], id: "3", etat: "retiree", conclusions: [] });
+  await admin.locator('[data-admin-t06-filtre="retiree"]').click();
+  await admin.locator('[data-admin-t06-filtre="toutes"]').click();
+  const suite = admin.locator('[data-admin-t06-suite="suite"]');
+  await suite.getByText(T.affichees(2), { exact: true }).waitFor();
+  assert.equal(await admin.locator("[data-admin-t06-ligne]").count(), 2);
+  await admin.locator('[data-admin-t06-ouvrir="2"]').click();
+  await admin.locator('[data-admin-t06-detail="2"]').waitFor();
+  await capturer(page, `l08c-admin-suite-${langue}-${largeur}`);
+  // Échec de la suite : alerte, la liste et la demande ouverte restent, le bouton permet de réessayer.
+  etat.suiteEnEchec = true;
+  await suite.getByRole("button", { name: T.plusAnciennes, exact: true }).click();
+  await suite.getByRole("alert").filter({ hasText: T.suiteIndisponible }).waitFor();
+  assert.equal(await admin.locator("[data-admin-t06-ligne]").count(), 2);
+  assert.equal(await admin.locator('[data-admin-t06-detail="2"]').count(), 1);
+  assert.equal(etat.suiteEnEchec, false, "La suite a bien été demandée et refusée une fois.");
+  // Nouvel essai : la suite s'ajoute et l'alerte disparaît.
+  await suite.getByRole("button", { name: T.plusAnciennes, exact: true }).click();
+  await admin.locator('[data-admin-t06-suite="fin"]').getByText(T.toutesAffichees(3), { exact: true }).waitFor();
+  assert.deepEqual(await admin.locator("[data-admin-t06-ligne]").evaluateAll((l) => l.map((x) => x.getAttribute("data-admin-t06-ligne"))), ["3", "2", "1"]);
+  assert.equal(appels.filter((a) => a.pathname === "/studio06/api/decisions").at(-1).search, "?avant=2");
+  assert.equal(await admin.locator("[data-admin-t06-plus-anciennes]").count(), 0);
+  assert.equal(await admin.getByText(T.suiteIndisponible, { exact: true }).count(), 0, "L'alerte disparaît après le nouvel essai.");
+  assert.equal(appels.filter((a) => a.pathname === "/studio06/api/decisions" && a.search === "?avant=2").length, 2, "Un échec puis un nouvel essai.");
+  // La demande ouverte reste ouverte pendant la lecture de la suite.
+  assert.equal(await admin.locator('[data-admin-t06-detail="2"]').count(), 1);
 }
 
 for (const [langue, width] of [["fr", 1280], ["en", 390], ["fr", 390]]) {

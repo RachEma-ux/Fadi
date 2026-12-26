@@ -57,19 +57,29 @@ export function retraitTropProche(precedent: number | null, maintenant: number):
   return precedent !== null && maintenant - precedent < DELAI_RETRAIT_MS;
 }
 
-function TableSources({ sources, retirer }: { sources: readonly SourceVue[]; retirer: (id: string) => void }) {
+/**
+ * Table des sources : onglet Données (avec Retirer) et, sans `retirer`, détail d'une publication (ECO-A17),
+ * dont les sources sont figées et les droits relus à l'ouverture.
+ */
+export function TableSources({ sources, retirer, occupe = false, titre = M.sources, colDroits = M.colDroits }: {
+  sources: readonly SourceVue[];
+  retirer?: (id: string) => void;
+  occupe?: boolean;
+  titre?: string;
+  colDroits?: string;
+}) {
   // Un double appui ne retire qu'une source : le second appui tombe sur la ligne qui a pris la place de la première.
   const dernierRetrait = useRef<number | null>(null);
   const retirerUne = (id: string, maintenant: number) => {
     if (retraitTropProche(dernierRetrait.current, maintenant)) return;
     dernierRetrait.current = maintenant;
-    retirer(id);
+    retirer?.(id);
   };
   return (
-    <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={M.sources}>
+    <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={titre}>
       <table className="studio-economie-table">
         <thead>
-          <tr><th scope="col">{M.colSource}</th><th scope="col">{M.colVersion}</th><th scope="col">{M.colLicence}</th><th scope="col">{M.colDroits}</th><td /></tr>
+          <tr><th scope="col">{M.colSource}</th><th scope="col">{M.colVersion}</th><th scope="col">{M.colLicence}</th><th scope="col">{colDroits}</th>{retirer && <td />}</tr>
         </thead>
         <tbody>
           {sources.map((s) => (
@@ -77,18 +87,20 @@ function TableSources({ sources, retirer }: { sources: readonly SourceVue[]; ret
               <td><span className="studio-economie-etiquette" aria-hidden="true">{M.colSource}</span><Lignes haut={s.titre} bas={s.fournisseur} fort /></td>
               <td><span className="studio-economie-etiquette" aria-hidden="true">{M.colVersion}</span><Lignes haut={s.version} bas={s.periode} /></td>
               <td><span className="studio-economie-etiquette" aria-hidden="true">{M.colLicence}</span><Lignes haut={s.licence} bas={s.attribution} /></td>
-              <td><span className="studio-economie-etiquette" aria-hidden="true">{M.colDroits}</span>
+              <td><span className="studio-economie-etiquette" aria-hidden="true">{colDroits}</span>
                 <ul className="studio-economie-droits">
                   {droitsAffiches(s.droits).map((d) => (
                     <li key={d.usage}><span className="studio-economie-pastille" data-etat={d.etat}>{d.libelle}</span></li>
                   ))}
                 </ul>
               </td>
-              <td>
-                <button type="button" onClick={(e) => retirerUne(s.id, e.timeStamp)} data-studio-source-retirer={s.id}>
-                  <IconeAnalyse nom="trash" taille={18} />{M.retirer}
-                </button>
-              </td>
+              {retirer && (
+                <td>
+                  <button type="button" disabled={occupe} onClick={(e) => retirerUne(s.id, e.timeStamp)} data-studio-source-retirer={s.id}>
+                    <IconeAnalyse nom="trash" taille={18} />{M.retirer}
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

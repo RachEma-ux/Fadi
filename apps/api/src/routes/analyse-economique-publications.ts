@@ -18,7 +18,7 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   composerRapport, contenuCanonique, lireEtudeEconomique, publierRapport, situationPublication,
-  type EtudeEconomique, type PublicationEconomique, type RapportEconomique,
+  canonique, ConventionsEconomiquesSchema, ScenarioEconomiqueSchema, type EtudeEconomique, type RapportEconomique,
 } from "@parcours/domain-model";
 import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
@@ -132,22 +132,53 @@ studio06PublicationsRouter.post("/:id/publications", async (req, res) => {
   res.status(resultat.statut).json({ id: resultat.id, revision: resultat.revision, empreinte: resultat.empreinte });
 });
 
+// 0113 garantit la cardinalité du tableau JSON, pas la forme des clés écrites par publierRapport.
+const clesFigees = z.array(z.strictObject({ scenario: z.string(), cle: z.string() })).min(1);
+const entreesCalcul = z.strictObject({
+  conventions: ConventionsEconomiquesSchema,
+  methode: z.strictObject({ id: z.string().min(1), version: z.string().min(1) }),
+  scenario: ScenarioEconomiqueSchema,
+});
+
 studio06PublicationsRouter.get("/:id/publications", async (req, res) => {
   const { id } = req.params;
   if (!idValide(id)) return introuvable(res);
   if (!(await etudeDuCompte(id, req.user!.id, "read"))) return introuvable(res);
-  const publications = await requete<{ id: string; revision: number; empreinte: string; scenarios: string[]; publie_le: string; cles: PublicationEconomique["cles"] }>(
+  const publications = await requete<{ id: string; revision: number; empreinte: string; scenarios: string[]; publie_le: string; cles: unknown }>(
     "SELECT id, revision, empreinte, scenarios, publie_le, cles FROM studio06_publications WHERE etude_id = $1 ORDER BY id DESC", [id]);
   // L08c : situation de chaque publication face à la tête (ECO-A18), calculée sur ses clés figées, sans relire le rapport.
   const [tete] = await requete<{ revision: number; document: unknown }>(`
     SELECT e.revision, v.document FROM studio06_etudes e
       JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = e.revision WHERE e.id = $1`, [id]);
   const etudeTete = tete ? lireEtudeEconomique(tete.document) : null;
+  // Garde par ligne (relecture L08c, P3) : des clés illisibles ne rendent que la situation de cette ligne inconnue (null),
+  // jamais toute la liste en erreur.
+  const situation = (p: (typeof publications)[number]) => {
+    if (!tete || !etudeTete?.ok) return null;
+    try {
+      const cles = clesFigees.parse(p.cles);
+      // L'ordre est celui de la sélection publiée, même si des scénarios ont disparu de la tête.
+      if (cles.length !== p.scenarios.length || new Set(p.scenarios).size !== cles.length
+        || cles.some((c, i) => c.scenario !== p.scenarios[i])) return null;
+      const resultat = situationPublication({ cles, etudeRevision: p.revision }, etudeTete.etude, tete.revision);
+      if (resultat.etat === "revision-posterieure") {
+        // Les clés identiques à celles recalculées sont déjà canoniques. Une différence peut aussi
+        // provenir d'une clé illisible, sans modification ni retrait réel du scénario.
+        const differentes = new Set([...resultat.scenariosModifies, ...resultat.scenariosRetires]);
+        for (const { scenario, cle } of cles) {
+          if (!differentes.has(scenario)) continue;
+          const entrees = entreesCalcul.parse(JSON.parse(cle));
+          if (entrees.scenario.id !== scenario || canonique(entrees) !== cle) return null;
+        }
+      }
+      return resultat;
+    } catch {
+      return null;
+    }
+  };
   res.json({ publications: publications.map((p) => ({
     id: String(p.id), revision: p.revision, empreinte: p.empreinte, scenarios: p.scenarios, publieLe: p.publie_le,
-    situation: tete && etudeTete?.ok
-      ? situationPublication({ cles: p.cles, etudeRevision: p.revision }, etudeTete.etude, tete.revision)
-      : null,
+    situation: situation(p),
   })) });
 });
 
