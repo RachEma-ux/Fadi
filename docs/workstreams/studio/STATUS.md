@@ -1,10 +1,10 @@
 # État — Studio
 
-## X-435 · archive et copie · 2026-12-26
+## X-435 · archive, copie et dessins · 2026-12-26
 
-L'archive et la copie relisent le projet et le droit d'export dans le même instantané. Le rôle relu détermine l'accès aux fils d'équipe de l'archive.
+L'archive et la copie relisent le projet et le droit d'export dans le même instantané. Le rôle relu détermine l'accès aux fils d'équipe de l'archive. L'enregistrement d'un dessin revérifie l'écriture après le verrou. Le conflit de révision indique la révision envoyée.
 
-Les tests sur base DB-3 restent à jouer en CI.
+Sur `1aeb0f7da1`, les 14 tests HTTP en mémoire et les 11 contrôles de position passent. Les tests sur base DB-3 restent à jouer en CI.
 
 ## Troisième tête « 3D Engine » · 2026-12-25 (heure suisse 22:40)
 

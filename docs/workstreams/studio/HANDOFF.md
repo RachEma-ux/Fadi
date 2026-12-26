@@ -2,7 +2,7 @@
 
 ## Reprise X-435 · 2026-12-26
 
-Le test de revue G1-03 a régénéré la ligne `natif-archive-export` pour la signature de `exportStudioArchive` (6 tests réussis). Les témoins HTTP de `projects-instantane.test.ts` vérifient les refus après admission et le changement d'audience.
+Le test de revue G1-03 a régénéré la ligne `natif-archive-export` pour la signature de `exportStudioArchive` (6 tests réussis). Les témoins HTTP de `projects-instantane.test.ts` et `documents-dessins-acces.test.ts` vérifient les refus après admission, le changement d'audience et le conflit de révision sans écriture.
 
 La vérification sur base reste à jouer en CI sur DB-3, notamment `atelier-commands.test.ts` et `catalogue-archive-pool.db3.test.ts`.
 

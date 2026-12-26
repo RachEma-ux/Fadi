@@ -16,6 +16,7 @@ import { type MaillagePlanche3D, Scene3D, type OptionsScene, type Presentation, 
 import { IconeAtelier } from "../../icones/Icone";
 
 export interface PropsVue3D {
+  revision: number;
   etat: ModeleAtelier;
   ui: EtatUi;
   readOnly: boolean;
@@ -135,7 +136,7 @@ function avecValeur(o: OccurrenceQuelconque, cle: "hauteur" | "epaisseur", v: nu
 
 const SANS_EXTERNES: NonNullable<PropsVue3D["externes"]> = [];
 
-export function Vue3D({ etat, ui, readOnly, onCommandes, contexteBcf, externes = SANS_EXTERNES }: PropsVue3D) {
+export function Vue3D({ etat, revision, ui, readOnly, onCommandes, contexteBcf, externes = SANS_EXTERNES }: PropsVue3D) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const conteneur = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<Scene3D | null>(null);
@@ -261,9 +262,9 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, contexteBcf, externes =
   }, [pret]);
 
   useEffect(() => {
-    if (pret) sceneRef.current?.majModele(etat);
+    if (pret) sceneRef.current?.appliquerInstantane(etat, revision);
     if (pret) sceneRef.current?.majStyles(ui.stylesClasses);
-  }, [etat, pret, ui.stylesClasses]);
+  }, [etat, revision, pret, ui.stylesClasses]);
 
   useEffect(() => {
     if (pret) sceneRef.current?.majNavigation(ui.navigation);

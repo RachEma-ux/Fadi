@@ -9,7 +9,7 @@
  *   GET /dossier-exemple  → « Dossier complet de l’exemple » (HTML, `fullReport` de p118-resolved-app) — projets issus de l'exemple P.118
  *   POST /dessins         → enregistre un dessin technique / export de l'Atelier (DXF, SVG, PNG, CSV, JSON) avec son niveau,
  *                           sa vue et la révision du modèle courante (corps brut ; en-têtes X-File-Name, X-File-Type, X-Export-Kind,
- *                           X-Export-Level, X-Export-Level-Name, X-Export-View)
+ *                           X-Export-Level, X-Export-Level-Name, X-Export-View, X-Model-Revision)
  *   GET /dessins/:id      → le fichier enregistré, pièce jointe
  *   DELETE /dessins/:id   → retrait du catalogue
  * Chaque production est enregistrée avec la révision du modèle et
@@ -31,7 +31,7 @@ import { loadDesignContext } from "../lib/design-context.js";
 import { envoyerFichier, rangerFichier } from "../lib/stockage-objet/index.js";
 import { lireCatalogueProjet, documentDescriptors, recordProducedDocument, studioDossierDocuments, studioPackageDocuments } from "../lib/documents.js";
 import { exampleReportFor } from "../lib/example-report.js";
-import { projectOr404, type OwnedProject } from "../lib/owned-project.js";
+import { loadProjectAccess, projectAccessRefusal, projectOr404, type OwnedProject } from "../lib/owned-project.js";
 
 export const documentsRouter = Router({ mergeParams: true });
 documentsRouter.use(requireAuth);
@@ -205,6 +205,12 @@ documentsRouter.post("/dessins", raw({ type: () => true, limit: DRAWING_LIMIT })
     res.status(400).json({ error: "invalid_input", details: { content: "Fichier vide" } });
     return;
   }
+  const revisionBrute = req.get("x-model-revision");
+  const revision = Number(revisionBrute);
+  if (!revisionBrute || !/^\d+$/.test(revisionBrute) || !Number.isSafeInteger(revision)) {
+    res.status(400).json({ error: "invalid_input", details: { revision: "X-Model-Revision" } });
+    return;
+  }
   let view: Record<string, unknown> = {};
   const rawView = req.get("x-export-view");
   if (rawView) {
@@ -216,33 +222,37 @@ documentsRouter.post("/dessins", raw({ type: () => true, limit: DRAWING_LIMIT })
     }
   }
   const now = new Date();
-  const dctx = await loadDesignContext(db, project, now.toISOString());
   const mime = (req.get("x-file-type") ?? "").replace(/[^\w./+;=-]/g, "").slice(0, 120) || "application/octet-stream";
-  // BD-9.1 : contenu en base ou dans le stockage objet (FADI_STOCKAGE), déposé avant la transaction.
-  const range = await rangerFichier("drawing_exports", content, mime);
-  const row = {
-    id: randomUUID(),
-    projectId: project.id,
-    kind,
-    fileName,
-    mime,
-    content: range.content,
-    objetCle: range.objetCle,
-    empreinte: range.sha256,
-    size: content.length,
-    levelId: headerText(req, "x-export-level", 80),
-    levelName: headerText(req, "x-export-level-name", 120),
-    view,
-    modelRevision: project.modelRevision,
-    nativeHash: dctx.analysis.nativeHash,
-    createdBy: req.user!.id,
-    createdAt: now,
-  };
-  await db.transaction(async (tx) => {
+  const resultat = await db.transaction(async (tx) => {
     await lockProject(tx, project.id);
+    // La réservation et le droit d'écriture ont pu changer pendant l'attente du verrou.
+    const access = await loadProjectAccess(project.id, req.user!.id, tx);
+    const refus = projectAccessRefusal(access, req.user!.id, "write");
+    if (refus) return { statut: "refuse", refus } as const;
+    if (access!.modelRevision !== revision) return { statut: "perime" } as const;
+    const dctx = await loadDesignContext(tx, access!, now.toISOString());
+    const range = await rangerFichier("drawing_exports", content, mime);
+    const row = {
+      id: randomUUID(), projectId: project.id, kind, fileName, mime,
+      content: range.content, objetCle: range.objetCle, empreinte: range.sha256, size: content.length,
+      levelId: headerText(req, "x-export-level", 80),
+      levelName: headerText(req, "x-export-level-name", 120),
+      view, modelRevision: revision, nativeHash: dctx.analysis.nativeHash,
+      createdBy: req.user!.id, createdAt: now,
+    };
     await tx.insert(drawingExports).values(row);
     await tx.update(projects).set({ updatedAt: now }).where(eq(projects.id, project.id));
+    return { statut: "enregistre", row } as const;
   });
+  if (resultat.statut === "refuse") {
+    res.status(resultat.refus.status).json(resultat.refus.body);
+    return;
+  }
+  if (resultat.statut === "perime") {
+    res.status(409).json({ error: "conflit", motif: "revision", revision });
+    return;
+  }
+  const { row } = resultat;
   res.status(201).json({ id: row.id, kind, fileName, size: row.size, levelId: row.levelId, levelName: row.levelName, modelRevision: row.modelRevision, nativeHash: row.nativeHash, createdAt: now.toISOString() });
 });
 

@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, ApiError } from "../../../lib/api";
 import { useOnline, useReachable } from "../../../components/SyncIndicator";
-import { exporter, type TypeExport } from "./exports";
+import { exporter, messageRevisionDessin, type TypeExport } from "./exports";
 import { MenuImport, RapportEchangeDialogue, exporterMaquetteIfc, type RapportAffiche } from "./panneaux/Echanges";
 import { Versions } from "./panneaux/Versions";
 import { Automatisation } from "./panneaux/Automatisation";
@@ -615,8 +615,17 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
                   title={t === "png" && ui.mode !== "3d" ? "Passez en 3D pour exporter l'image de la vue" : t === "svg" && ui.mode !== "2d" ? "Passez en Plan pour exporter le dessin" : undefined}
                   onClick={(e) => {
                     fermerMenus(e.currentTarget);
+                    const estCourant = () => {
+                      const courant = client.getSnapshot();
+                      return courant.etat === etat && courant.revisionServeur === inst.revisionServeur
+                        && courant.revision === courant.revisionServeur && !courant.lots.length && !courant.envoiEnCours;
+                    };
+                    if (!estCourant()) {
+                      void messageRevisionDessin().then(setErreur);
+                      return;
+                    }
                     const pr = contexteBcf();
-                    void exporter(t, { projectId, code, etat, ...(pr && pr.etat === etat ? { sourceBcf: pr.source } : {}), niveauId: ui.niveauId, mode: ui.mode === "planche" ? "documents" : ui.mode })
+                    void exporter(t, { projectId, code, etat, etatAffiche, revision: inst.revisionServeur, estCourant, ...(pr && pr.etat === etat ? { sourceBcf: pr.source } : {}), niveauId: ui.niveauId, mode: ui.mode === "planche" ? "documents" : ui.mode })
                       .then((nom) => etatUi.set({ aide: `Exporté et enregistré au catalogue des documents : ${nom}` }))
                       .catch((err: unknown) => setErreur(err instanceof Error ? err.message : String(err)));
                   }}
@@ -807,7 +816,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
           </Suspense>
         ) : ui.mode === "3d" ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">Chargement de la vue 3D…</p>}>
-            <Vue3D etat={etatAffiche} ui={ui} contexteBcf={contexteBcf} readOnly={readOnly} onCommandes={(c, l) => void executer(c, l, false)} externes={consultation ? undefined : externes} />
+            <Vue3D etat={etatAffiche} revision={inst.revisionServeur} ui={ui} contexteBcf={contexteBcf} readOnly={readOnly} onCommandes={(c, l) => void executer(c, l, false)} externes={consultation ? undefined : externes} />
           </Suspense>
         ) : (
           <Plan2D etat={etatAffiche} ui={ui} readOnly={readOnly} onResultat={appliquerResultat} onTerminer={finir} onCommandes={(c, l) => void executer(c, l, false)} externes={consultation ? [] : externes} />

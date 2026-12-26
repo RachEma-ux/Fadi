@@ -125,7 +125,8 @@ describe("portées étroites : jamais l'accès seules, une capacité dans leur p
     expect((await s.assign(pLea, "relecteur", "variante", s.VX)).status).toBe(201);
     expect((await recheck(s.Y, s.VY, oY)).status).toBe(403);
     expect((await recheck(s.X, s.VX, oX)).status).toBe(200);
-    const upload = (name: string) => s.owner.client.post(`/projects/${s.pid}/documents/dessins`).set("x-file-name", `${name}.svg`).set("x-export-kind", "svg").set("content-type", "image/svg+xml")
+    const revisionDessin = String((await s.owner.client.get(`/projects/${s.pid}`)).body.modelRevision);
+    const upload = (name: string) => s.owner.client.post(`/projects/${s.pid}/documents/dessins`).set("x-file-name", `${name}.svg`).set("x-export-kind", "svg").set("x-model-revision", revisionDessin).set("content-type", "image/svg+xml")
       .send(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><title>${name}</title></svg>`));
     const d1 = (await upload("a")).body.id as string, d2 = (await upload("b")).body.id as string;
     expect((await s.lea.client.get(`/projects/${s.pid}/documents/dessins/${d1}`)).status).toBe(403);

@@ -128,8 +128,16 @@ export function cadrerVue3D(): void {
 }
 
 /** Image PNG de la vue 3D affichée (export « vue »), ou null sans vue 3D ouverte. */
-export function captureVue3D(): Promise<Blob | null> {
-  return sceneActive ? sceneActive.capturer() : Promise.resolve(null);
+export async function captureVue3D(attendu: InstantaneScene): Promise<Blob | null> {
+  const scene = sceneActive;
+  if (!scene) return null;
+  const png = await scene.capturer(attendu);
+  return scene === sceneActive ? png : null;
+}
+
+export interface InstantaneScene {
+  readonly etat: ModeleAtelier;
+  readonly revision: number;
 }
 
 export class Scene3D {
@@ -174,6 +182,7 @@ export class Scene3D {
   private cleChapeaux = "";
   private cache = new WeakMap<object, { cle: string; m: Maillage | null }>();
   private etat: ModeleAtelier | null = null;
+  private instantaneCapture: InstantaneScene | null = null;
   private options: OptionsScene | null = null;
   private boite = new THREE.Box3();
   private get largeur(): number { return this.lecteur.largeur; }
@@ -281,6 +290,13 @@ export class Scene3D {
     this.etat = null;
     if (etat) this.majModele(etat);
     this.mesures.styles = Object.keys(this.styles).length;
+  }
+
+  /** La capture ne reconnaît la révision qu’après application du modèle affiché. */
+  appliquerInstantane(etat: ModeleAtelier, revision: number): void {
+    this.instantaneCapture = null;
+    this.majModele(etat);
+    this.instantaneCapture = { etat, revision };
   }
 
   /** Reconstruit les tampons groupés à partir du modèle. */
@@ -1160,8 +1176,11 @@ export class Scene3D {
   }
 
   /** Rendu immédiat puis lecture du canevas dans la même tâche (le tampon WebGL n'est pas conservé au-delà). */
-  capturer(): Promise<Blob | null> {
-    return this.lecteur.capturer();
+  async capturer(attendu: InstantaneScene): Promise<Blob | null> {
+    const applique = this.instantaneCapture;
+    if (this.liberee || !applique || applique.etat !== attendu.etat || applique.revision !== attendu.revision) return null;
+    const png = await this.lecteur.capturer();
+    return !this.liberee && this.instantaneCapture === applique ? png : null;
   }
 
   /** Vraie après `liberer` (une création de moteur encore en cours n'installe alors plus rien). */

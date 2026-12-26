@@ -5,7 +5,10 @@
  */
 import { atelierIfcAncragesBcf, vues3D, type PreuveAtelierBcf, type SourceBcfAtelier, csvQuantites, dxfNiveau, exporterBcf, zipStocke, type ModeleAtelier } from "@parcours/atelier-model";
 import { CHAMP_DE_VISION_DEG } from "./vue3d/camera";
-import { api } from "../../../lib/api";
+import { api, ApiError } from "../../../lib/api";
+import { traduireTexteInterface } from "../../../lib/i18n";
+
+export const messageRevisionDessin = () => traduireTexteInterface("Le modèle a changé. Vérifiez de nouveau l’aperçu.");
 
 export type TypeExport = "dxf" | "svg" | "csv" | "json" | "png" | "bcf";
 
@@ -41,7 +44,7 @@ function svgDuPlan(): Blob | null {
   return new Blob([new XMLSerializer().serializeToString(copie)], { type: "image/svg+xml" });
 }
 
-export async function exporter(type: TypeExport, contexte: { projectId: string; code: string; etat: ModeleAtelier; niveauId: string | null; mode: "2d" | "3d" | "documents"; sourceBcf?: SourceBcfAtelier }): Promise<string> {
+export async function exporter(type: TypeExport, contexte: { projectId: string; code: string; etat: ModeleAtelier; etatAffiche: ModeleAtelier; revision: number; estCourant: () => boolean; niveauId: string | null; mode: "2d" | "3d" | "documents"; sourceBcf?: SourceBcfAtelier }): Promise<string> {
   const niveau = contexte.niveauId ? contexte.etat.niveaux[contexte.niveauId] : undefined;
   const base = nomFichier(`Atelier_${contexte.code}${niveau ? `_${niveau.nom}` : ""}`);
   let blob: Blob | null = null;
@@ -96,15 +99,20 @@ export async function exporter(type: TypeExport, contexte: { projectId: string; 
     }
     case "png": {
       const { captureVue3D } = await import("./vue3d/scene3d");
-      blob = await captureVue3D();
-      if (!blob) throw new Error("La vue 3D n'est pas ouverte : passez en 3D pour exporter l'image.");
+      if (!contexte.estCourant()) throw new Error(await messageRevisionDessin());
+      blob = await captureVue3D({ etat: contexte.etatAffiche, revision: contexte.revision });
+      if (!blob || !contexte.estCourant()) throw new Error(await messageRevisionDessin());
       nom = `${base}_vue.png`;
       vue = { mode: "3D" };
       break;
     }
   }
   telecharger(blob, nom);
-  const enregistre = await api.registerDrawingExport(contexte.projectId, { blob, fileName: nom, kind: type, levelId: contexte.niveauId, levelName: niveau?.nom ?? null, view: vue });
+  const enregistre = await api.registerDrawingExport(contexte.projectId, { blob, fileName: nom, kind: type, revision: contexte.revision, levelId: contexte.niveauId, levelName: niveau?.nom ?? null, view: vue })
+    .catch(async (err: unknown) => {
+      if (err instanceof ApiError && err.status === 409 && err.code === "conflit") throw new Error(await messageRevisionDessin());
+      throw err;
+    });
   window.__fadiExports = [...(window.__fadiExports ?? []), { kind: type, fileName: nom, id: enregistre.id }];
   return nom;
 }

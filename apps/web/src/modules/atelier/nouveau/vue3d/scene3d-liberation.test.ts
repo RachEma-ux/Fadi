@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 // Import statique : three.js est chargé à la collecte, pas dans le délai du test (vi.mock est hissé, le double reste en place).
+import { modeleVide } from "@parcours/atelier-model";
 import { Scene3D } from "./scene3d";
 
 let terminer: (() => void) | null = null;
@@ -67,5 +68,33 @@ describe("Scene3D — libération pendant l'initialisation", () => {
     expect(ecouteurs).toEqual([]);
     expect(fenetre.fadiMesures3D).toBeUndefined();
     sonde = null;
+  });
+});
+
+describe("Scene3D — capture à la révision appliquée", () => {
+  it("refuse une scène en retard et une capture dont le modèle a changé avant la réponse", async () => {
+    const scene = Object.create(Scene3D.prototype) as Scene3D;
+    const r1 = { etat: modeleVide(), revision: 1 };
+    const r2 = { etat: modeleVide(), revision: 2 };
+    const png = new Blob(["image"], { type: "image/png" });
+    const capturer = vi.fn(async () => png);
+    Object.assign(scene, { lecteur: { capturer } });
+    const majModele = vi.spyOn(scene, "majModele").mockImplementation(() => {});
+    try {
+      expect(await scene.capturer(r1)).toBeNull();
+      scene.appliquerInstantane(r1.etat, r1.revision);
+      expect(await scene.capturer(r2)).toBeNull();
+      expect(capturer).not.toHaveBeenCalled();
+      let terminerCapture!: (blob: Blob) => void;
+      capturer.mockImplementationOnce(() => new Promise(resolve => { terminerCapture = resolve; }));
+      const enCours = scene.capturer(r1);
+      scene.appliquerInstantane(r2.etat, r2.revision);
+      terminerCapture(png);
+      expect(await enCours).toBeNull();
+      expect(await scene.capturer(r2)).toBe(png);
+      expect(majModele.mock.calls).toEqual([[r1.etat], [r2.etat]]);
+    } finally {
+      majModele.mockRestore();
+    }
   });
 });

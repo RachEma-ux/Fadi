@@ -1645,6 +1645,7 @@ describe("Dessins techniques et exports de l'Atelier au catalogue des documents"
       .set("X-File-Name", encodeURIComponent("Atelier_P.118.dxf"))
       .set("X-File-Type", "application/dxf")
       .set("X-Export-Kind", "dxf")
+      .set("X-Model-Revision", "1")
       .set("X-Export-Level", "rdc")
       .set("X-Export-Level-Name", encodeURIComponent("RDC"))
       .set("X-Export-View", encodeURIComponent(JSON.stringify(view)))

@@ -233,6 +233,30 @@ describe("X-435 : dessin et révision du même instant", () => {
     }
   });
 
+  it("refuse d’enregistrer un dessin r1 quand r2 est validée avant le verrou", async () => {
+    const client = await registerAndLogin("instant-dessin@example.com");
+    const pid = await projetVide(client);
+    expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
+    const upload = (revision: string) => client.post(`/projects/${pid}/documents/dessins`)
+      .set("Content-Type", "application/octet-stream").set("X-File-Name", "quantites.csv")
+      .set("X-Model-Revision", revision).send(Buffer.from("mur;m1\n"));
+    const acces = apresAcces(async () => {
+      expect((await commande(client, pid, 1, [mur("m2")])).status).toBe(200);
+    });
+    try {
+      const ancien = await upload("1");
+      expect(ancien.status).toBe(409);
+      expect(ancien.body).toEqual({ error: "conflit", motif: "revision", revision: 1 });
+      const rows = await pool.query("SELECT model_revision FROM drawing_exports WHERE project_id = $1", [pid]);
+      expect(rows.rows).toEqual([]);
+      const courant = await upload("2");
+      expect(courant.status).toBe(201);
+      expect(courant.body.modelRevision).toBe(2);
+    } finally {
+      acces.mockRestore();
+    }
+  });
+
   it("enregistre un IFC à la révision de son dessin et borne son horodatage au journal de cette révision", async () => {
     const client = await registerAndLogin("instant-ifc@example.com");
     const pid = await projetVide(client);
@@ -1233,7 +1257,7 @@ describe("péremption d'un export (D-110)", () => {
     const pid = await projetVide(owner);
     expect((await partager(owner, pid, "editor-perime@example.com", "editeur")).status).toBe(201);
     expect((await owner.post(`/projects/${pid}/atelier/commands`).send(enveloppe("p1", 0, [niveau, mur("m1")]))).status).toBe(200);
-    const ex = await owner.post(`/projects/${pid}/documents/dessins`).set("Content-Type", "application/octet-stream").set("X-File-Name", "quantites.csv").set("X-Export-Kind", "csv").send(Buffer.from("a;b\n"));
+    const ex = await owner.post(`/projects/${pid}/documents/dessins`).set("Content-Type", "application/octet-stream").set("X-File-Name", "quantites.csv").set("X-Export-Kind", "csv").set("X-Model-Revision", String((await owner.get(`/projects/${pid}`)).body.modelRevision)).send(Buffer.from("a;b\n"));
     expect(ex.status).toBe(201);
     expect((await owner.post(`/projects/${pid}/atelier/commands`).send(enveloppe("p2", 1, [{ type: "mur.modifier", params: { id: "m1", params: { hauteur: m(3) } } }], "Moi"))).status).toBe(200);
     expect((await owner.get("/notifications")).body.items.filter((x: { kind: string }) => x.kind === "peremption")).toHaveLength(0);
