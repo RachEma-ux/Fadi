@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { SelectionContexteStudio05 } from "@parcours/domain-model";
 import { Icon } from "../../../components/Icon";
 import {
@@ -33,6 +33,17 @@ function CarteConstat({ constat }: { constat: Constat }) {
   );
 }
 
+/** Uniquement les exclusions pour défaut de preuve documentaire, sans déduire un motif du total écarté. */
+function nonEvalues(lecture: LectureContraintes) {
+  const motifs = [
+    { libelle: M.champPerdu, nombre: lecture.champsPerdus },
+    { libelle: M.texteTronque, nombre: lecture.textesTronques },
+    { libelle: M.integriteNonProuvee, nombre: lecture.integritesNonProuvees },
+  ].filter(m => m.nombre > 0);
+  if (!motifs.length) return [];
+  return [{ libelle: M.nonEvalue, nombre: motifs.reduce((total, m) => total + m.nombre, 0) }, ...motifs];
+}
+
 function ResultatContraintes({ lecture }: { lecture: LectureContraintes }) {
   return (
     <>
@@ -40,6 +51,9 @@ function ResultatContraintes({ lecture }: { lecture: LectureContraintes }) {
         ? <p role="status"><strong>{M.aucunConstat}</strong> <span>{M.videNonProbant}</span></p>
         : <ul className="as-constats">{lecture.constats.map(c => <CarteConstat key={c.code} constat={c} />)}</ul>}
       <dl>
+        {nonEvalues(lecture).map(({ libelle, nombre }) => (
+          <Fragment key={libelle}><dt>{libelle}</dt><dd>{nombre}</dd></Fragment>
+        ))}
         <dt>{M.ecartes}</dt><dd>{lecture.ecartes}</dd>
         {lecture.finsMasquees > 0 && <><dt>{M.finsMasquees}</dt><dd>{lecture.finsMasquees}</dd></>}
       </dl>
@@ -48,11 +62,13 @@ function ResultatContraintes({ lecture }: { lecture: LectureContraintes }) {
 }
 
 /** Résumé d'une lecture : le vide, les contraintes dures et les références écartées se lisent sans déplier. */
-function resumeLecture({ constats, ecartes }: LectureContraintes): string {
+function resumeLecture(lecture: LectureContraintes): string {
+  const { constats, ecartes } = lecture;
   const dures = constats.filter(c => c.nonCompensable === true).length;
   return [
     ...(dures > 0 ? [M.duresDeclarees.replace("{0}", String(dures))] : []),
     constats.length === 0 ? M.aucunConstat : M.constatsLus.replace("{0}", String(constats.length)),
+    ...nonEvalues(lecture).map(({ libelle, nombre }) => `${libelle} : ${nombre}`),
     ...(ecartes > 0 ? [M.ecartesCompte.replace("{0}", String(ecartes))] : []),
   ].join(" · ");
 }
@@ -161,7 +177,7 @@ export function ContraintesSite({ famille, selection, contexteIndisponible }: {
             </form>
           </SectionPliee>
           <div className="as-sections-pliees" data-testid="studio05-contraintes-resultat" aria-live="polite">
-            <SectionPliee titre={M.constats} resume={resumeConstats}>
+            <SectionPliee cle="constats" titre={M.constats} resume={resumeConstats}>
               {courante?.etat === "chargement" && <p role="status">{M.chargement}</p>}
               {courante?.etat === "refus" && <p role="alert"><strong>{M.nonEvalue}</strong> <span>{courante.motif}</span></p>}
               {courante?.etat === "lue" && <ResultatContraintes lecture={courante.valeur} />}

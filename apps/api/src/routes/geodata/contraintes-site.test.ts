@@ -224,3 +224,21 @@ it("annule la transaction et libère sa connexion si le SQL échoue", async () =
   expect(db.query).toHaveBeenLastCalledWith("ROLLBACK");
   expect(db.release).toHaveBeenCalledTimes(1);
 });
+
+it("compte les motifs d'intégrité sans divulguer les constats écartés ni retirer le constat sain", async () => {
+  const p = { ...clause, document: "Document écarté" };
+  lectures = [{ ...ligneLecture, privee: true, diagnostics: [], objets: [
+    { code: "1", p, preuve: "champ_documentaire_perdu" },
+    { code: "2", p, preuve: "texte_documentaire_tronque" },
+    { code: "3", p: { ...p, constat: "a".repeat(500) }, preuve: null },
+    { code: "4", p: clause, preuve: "intact" },
+  ] }];
+  const reponse = await route().expect(200);
+  expect(reponse.body).toMatchObject({
+    ecartes: 3, constats: [{ code: "4", document: clause.document }],
+    motifsEcartes: { champ_documentaire_perdu: 1, texte_documentaire_tronque: 1, integrite_non_prouvee: 1 },
+  });
+  expect(reponse.text).not.toContain(p.document);
+  expect(reponse.text).not.toContain("preuve");
+  expect(reponse.text).not.toContain("diagnostics");
+});

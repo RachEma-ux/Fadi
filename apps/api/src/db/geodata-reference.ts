@@ -618,7 +618,7 @@ async function importer(chemin: string, preparateur: string | null) {
     const manifesteSha256 = verifierAncrageManifeste(brut, archives);
     // Une couche V1 compte au plus OBJETS_PAR_COUCHE objets : c'est la borne des valeurs d'indicateur servies d'un bloc au
     // navigateur (classification, légende, carte thématique) ; au-delà, la couche est refusée plutôt que tronquée.
-    const v = validerGeoJSON(brut, { octets: 200 * 1024 * 1024, objets: OBJETS_PAR_COUCHE, sommets: 20_000_000, proprietes: 200, longueurTexte: 2000 });
+    const v = validerGeoJSON(brut, { octets: 200 * 1024 * 1024, objets: OBJETS_PAR_COUCHE, sommets: 20_000_000, proprietes: 200, longueurTexte: 2000 }, fiche.couche.champCode);
     objets = v.ok ? [...v.objets] : [];
     const { doublons, manquants } = codesDesObjets(objets, fiche.couche.champCode);
     controles = {

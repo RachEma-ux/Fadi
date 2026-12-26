@@ -4,6 +4,7 @@ import { verifierUsage } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { erreur, introuvable, requete, type Executeur } from "../../lib/geodata/acces.js";
 import { resoudreRetenues } from "../../lib/geodata/source-retenues.js";
+import { verifierIntegrite, type CandidatDocumentaire, type CandidatStocke, type MotifDocumentaire } from "../../lib/geodata/integrite-documentaire.js";
 import { dateCivile, lireConstat } from "../../lib/geodata/contraintes-documentaires.js";
 
 const identifiant = z.string().regex(/^[\p{L}\p{N}_.:-]{1,128}$/u);
@@ -28,15 +29,23 @@ const LIRE_ESPACE_DE_LA_ZONE = `
 
 const LIRE_CONSTATS = `
   SELECT z.revision, v.id AS version, v.source_id AS source, v.licence, v.attribution,
+    v.espace_id IS NOT NULL AS privee,
+    COALESCE(v.fichier_nom ILIKE '%.gpkg', false) AS geopackage,
+    CASE WHEN v.espace_id IS NOT NULL THEN v.controles #> '{rapport,diagnostics}'
+         ELSE v.controles #> '{validation,diagnostics}' END AS diagnostics,
     COALESCE((SELECT jsonb_agg(to_jsonb(h) ORDER BY h.code) FROM (
-      SELECT o.code, validite.motif, CASE WHEN validite.motif IS NULL THEN (
-        SELECT jsonb_object_agg(k.key, k.value) FROM jsonb_each(o.proprietes) k
-        WHERE c.proprietes_exposees ? k.key AND k.key IN (
-          'studio05_nature', 'document', 'repere_document', 'constat', 'juridiction',
-          'debut_validite', 'fin_validite', 'scenario_source', 'non_compensable'
-        )
-      ) END AS p
+      SELECT o.code, validite.motif, v.controles->'integriteDocumentaire'->>o.code AS preuve,
+        (SELECT count(*) FROM jsonb_object_keys(o.proprietes)) AS nombre,
+        NOT (o.proprietes ?& profil.champs) AS incomplet,
+        CASE WHEN validite.motif IS NULL THEN (
+          SELECT jsonb_object_agg(k.key, k.value) FROM jsonb_each(o.proprietes) k
+          WHERE c.proprietes_exposees ? k.key AND k.key = ANY(profil.champs)
+        ) END AS p
       FROM geodata_objets o
+      CROSS JOIN (SELECT ARRAY[
+        'studio05_nature', 'document', 'repere_document', 'constat', 'juridiction',
+        'debut_validite', 'fin_validite', 'scenario_source', 'non_compensable'
+      ] AS champs) profil
       CROSS JOIN LATERAL (
         SELECT CASE WHEN o.proprietes->>'fin_validite' IS NOT NULL
           AND NOT (c.proprietes_exposees ? 'fin_validite') THEN 'fin_validite_masquee' END AS motif
@@ -60,7 +69,14 @@ interface Lecture {
   source: string;
   licence: string;
   attribution: string;
-  objets: { code: string; p: Record<string, unknown> | null; motif: "fin_validite_masquee" | null }[];
+  objets: CandidatDocumentaire[];
+}
+
+interface LectureStockee extends Omit<Lecture, "objets"> {
+  privee: boolean;
+  geopackage: boolean;
+  diagnostics: unknown;
+  objets: CandidatStocke[];
 }
 
 export async function lireContraintesDansInstantane(ex: Executeur, utilisateur: string, demande: Demande): Promise<Lecture | null> {
@@ -75,10 +91,12 @@ export async function lireContraintesDansInstantane(ex: Executeur, utilisateur: 
       !verifierUsage(source.droits, "consultation").ok || !verifierUsage(source.droits, "calcul").ok) return null;
 
   const natures = demande.famille === "regles" ? ["clause"] : ["risque", "eau"];
-  const [lecture] = await requete<Lecture>(LIRE_CONSTATS, [
+  const [lecture] = await requete<LectureStockee>(LIRE_CONSTATS, [
     zone.espace_id, demande.zone, demande.revision, demande.couche, demande.version, natures, LIMITE_OBJETS + 1,
   ], ex);
-  return lecture ?? null;
+  if (!lecture) return null;
+  const { privee, geopackage, diagnostics, objets, ...sourceLue } = lecture;
+  return { ...sourceLue, objets: verifierIntegrite(privee, diagnostics, objets, geopackage) };
 }
 
 async function lireContraintes(utilisateur: string, demande: Demande) {
@@ -109,16 +127,20 @@ contraintesSiteRouter.get("/contraintes-site", async (req, res) => {
   if (lecture.revision !== demande.revision) return erreur(res, 409, "revision_modifiee", "La révision du périmètre a changé.");
   if (lecture.objets.length > LIMITE_OBJETS) return erreur(res, 422, "portee_trop_large", "Réduisez le périmètre pour examiner toutes les références.");
 
+  const motifsEcartes: Partial<Record<MotifDocumentaire, number>> = {};
   const constats = lecture.objets.flatMap(({ code, p, motif }) => {
-    if (motif === "fin_validite_masquee" || p === null) return [];
+    if (motif) {
+      motifsEcartes[motif] = (motifsEcartes[motif] ?? 0) + 1;
+      return [];
+    }
+    if (p === null) return [];
     const constat = lireConstat(p, demande.famille, demande.date);
     return constat ? [{ code, ...constat }] : [];
   });
-  const finsMasquees = lecture.objets.filter(({ motif }) => motif === "fin_validite_masquee").length;
   res.json({
     zone: demande.zone, revision: lecture.revision, couche: demande.couche, version: lecture.version,
     source: lecture.source, licence: lecture.licence, attribution: lecture.attribution,
     date: demande.date, constats, ecartes: lecture.objets.length - constats.length,
-    ...(finsMasquees > 0 ? { motifsEcartes: { fin_validite_masquee: finsMasquees } } : {}),
+    ...(Object.keys(motifsEcartes).length ? { motifsEcartes } : {}),
   });
 });

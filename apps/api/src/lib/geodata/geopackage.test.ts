@@ -45,6 +45,17 @@ describe("GeoPackage de référence", () => {
     expect(f.geometry.type).toBe("Polygon");
     expect(validerGeoJSON(l.geojson).ok).toBe(true);
   });
+  it("ne fait pas passer une fin binaire écartée pour un champ absent", () => {
+    const fichier = creer("clause.gpkg", 4326, "EPSG", 4326);
+    const db = new DatabaseSync(fichier);
+    try {
+      db.exec("ALTER TABLE communes ADD COLUMN studio05_nature TEXT; ALTER TABLE communes ADD COLUMN fin_validite BLOB");
+      db.prepare("UPDATE communes SET studio05_nature = ?, fin_validite = ?").run("clause", Buffer.from("2024-01-01"));
+    } finally { db.close(); }
+    const r = validerGeoJSON(lireGeoPackage(fichier).geojson);
+    expect(r.ok && r.objets[0]?.integriteDocumentaire).toBe("champ_documentaire_perdu");
+    expect(JSON.stringify(r)).not.toContain("2024-01-01");
+  });
   it("refuse un système projeté (Merchich / Nord Maroc) sans reprojection devinée", () => {
     expect(() => lireGeoPackage(creer("proj.gpkg", 26191, "EPSG", 26191))).toThrow(/EPSG:26191 non pris en charge/);
   });

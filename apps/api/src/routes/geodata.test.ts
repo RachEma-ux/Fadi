@@ -1036,6 +1036,72 @@ describe("GEO 07 / GEO 08 — import personnel et isolation", () => {
     expect(tuile.status).toBe(200);
     expect(tuile.headers["cache-control"]).toBe("private, no-store");
   });
+  it("ASP-L10 écarte les constats altérés à l’import sans divulguer les valeurs ni la preuve interne", async () => {
+    const { client } = await compte("gd-import-constats@example.com");
+    const constatEntier = "Constat entier de recette. ".padEnd(500, "A");
+    const prefixeTronque = "Constat écarté de recette. ".padEnd(500, "B");
+    const finPerdue = "2034-11-26";
+    const suffixeTronque = "Fin du texte écarté";
+    const reperePerdu = "Repère du dossier à fin perdue";
+    const clause = {
+      studio05_nature: "clause", document: "Document de recette", repere_document: "Repère du dossier intact",
+      constat: constatEntier, juridiction: "Périmètre fictif", debut_validite: "2024-01-01",
+    };
+    // L'union dépasse 50 noms et le tri alphabétique seul éliminerait la nature documentaire.
+    const attributs = Object.fromEntries(Array.from({ length: 50 - Object.keys(clause).length }, (_, i) => [`aa_recette_${i}`, i] as const));
+    const avecPerte = { ...clause, ...attributs, repere_document: reperePerdu, fin_validite: finPerdue };
+    expect(Object.keys(avecPerte)).toHaveLength(51);
+    expect(Object.keys(avecPerte).at(-1)).toBe("fin_validite");
+    const contenu = JSON.stringify({
+      type: "FeatureCollection",
+      features: [
+        { ...clause, fin_validite: null },
+        avecPerte,
+        { ...clause, constat: prefixeTronque + suffixeTronque },
+      ].map((properties, i) => ({
+        type: "Feature", properties,
+        geometry: { type: "Polygon", coordinates: carre(-7 + 0.01 * i, 33, 0.005) },
+      })),
+    });
+    const { body: depot } = await client.post(`${API}/imports`).send({
+      requestId: "asp-constats-integrite", nomFichier: "constats-recette.geojson", contenu,
+    }).expect(201);
+    expect(depot.etat).toBe("valide");
+    expect(depot.rapport.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ niveau: "avertissement", code: "proprietes-ignorees", objet: 1 }),
+      expect.objectContaining({ niveau: "avertissement", code: "textes-tronques", objet: 2 }),
+    ]));
+    const { body: confirmation } = await client.post(`${API}/imports/${depot.id}/confirmer`)
+      .send({ titre: "Constats de recette" }).expect(201);
+    const { coucheId, versionId } = confirmation;
+    const { body: zone } = await client.post(`${API}/zones`).send({
+      nature: "zone", nom: "Zone des constats",
+      geometrie: { type: "Polygon", coordinates: carre(-7.01, 32.99, 0.05) },
+    }).expect(201);
+
+    const lecture = await client.get(`${API}/contraintes-site`).query({
+      zone: zone.id, revision: zone.revision, couche: coucheId, version: versionId,
+      famille: "regles", date: "2035-01-01",
+    }).expect("Cache-Control", "private, no-store").expect(200);
+    expect(lecture.body).toMatchObject({
+      zone: zone.id, couche: coucheId, version: versionId, ecartes: 2,
+      constats: [{ code: "1", nature: "clause", constat: constatEntier, fin: null }],
+      motifsEcartes: { champ_documentaire_perdu: 1, texte_documentaire_tronque: 1 },
+    });
+    for (const horsResultat of [finPerdue, reperePerdu, prefixeTronque, suffixeTronque, "integriteDocumentaire"]) {
+      expect(lecture.text).not.toContain(horsResultat);
+    }
+
+    const preuve = await pool.query<{ presente: boolean }>(
+      "SELECT controles ? 'integriteDocumentaire' AS presente FROM geodata_versions WHERE id = $1", [versionId],
+    );
+    expect(preuve.rows).toEqual([{ presente: true }]);
+    const catalogue = await client.get(`${API}/catalogue`).expect(200);
+    expect(catalogue.body.couches).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: coucheId, version: expect.objectContaining({ id: versionId }) }),
+    ]));
+    expect(catalogue.text).not.toContain("integriteDocumentaire");
+  });
   it("points d'étiquette (D-GD-24) : un point par entité, nom réduit aux glyphes livrés, mêmes accès que les tuiles", async () => {
     const alice = await compte("gd-etq@example.com");
     const contenu = JSON.stringify({ type: "FeatureCollection", features: [{ type: "Feature", properties: { nom: "Aït Secteur الرباط" }, geometry: { type: "Polygon", coordinates: carre(-7.1, 33, 0.2) } }] });

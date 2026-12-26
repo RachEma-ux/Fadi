@@ -7,7 +7,7 @@
  */
 import { createHash } from "node:crypto";
 import express, { Router, type Request } from "express";
-import { DROITS_IMPORT_PERSONNEL, LIMITES_IMPORT, validerGeoJSON, type ObjetImporte, type RapportImport } from "@parcours/geodata-model";
+import { DROITS_IMPORT_PERSONNEL, LIMITES_IMPORT, champsImportPersonnel, validerGeoJSON, type ObjetImporte, type RapportImport } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
 import { ecrireVersion } from "../../lib/geodata/versions.js";
 import { newId } from "../../lib/ids.js";
@@ -90,7 +90,7 @@ importsRouter.post("/imports/:id/confirmer", async (req, res) => {
         droits: DROITS_IMPORT_PERSONNEL, crsSource: "WGS 84 (CRS84, RFC 7946)", precision: null,
         transformations: ["Validation GeoJSON GeoData (RFC 7946) ; attributs non primitifs écartés ; altitudes non conservées"], controles: { rapport: imp.rapport }, synthetique: false,
       },
-      couche: { titre: titre.trim(), description: "", niveau: null, champCode: null, champNom: (imp.rapport.proprietes as string[]).find((p) => /^(nom|name|libelle|titre)$/i.test(p)) ?? null, proprietesExposees: (imp.rapport.proprietes as string[]).slice(0, 50), styleDefaut: { mode: "simple", couleur: "#d95f02" } },
+      couche: { titre: titre.trim(), description: "", niveau: null, champCode: null, champNom: (imp.rapport.proprietes as string[]).find((p) => /^(nom|name|libelle|titre)$/i.test(p)) ?? null, proprietesExposees: champsImportPersonnel(imp.rapport.proprietes, objets), styleDefaut: { mode: "simple", couleur: "#d95f02" } },
       objets, indicateurs: [], superficie: true, preparePar: req.user!.id,
     });
     await client.query(`UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now() WHERE id = $1`, [ecrite.versionId, req.user!.id]);
