@@ -1284,6 +1284,7 @@ interface CrochetRecette {
       participants: () => { readonly curseurs: readonly string[]; readonly traces: number };
       reperesPanneau: () => { readonly fil: boolean; readonly chants: readonly string[] };
       derniereOperation: () => string | null;
+      envoiSessionTermine: () => boolean;
 }
 /** Les plis ne se confondent pas avec les traits de coupe continus de l'aperçu natif. */
 const pointillerPli = ([a,b]:readonly [Vec3,Vec3]):Vec3[][] => {
@@ -4689,6 +4690,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       participants: () => vueRef.current?.participantsAffiches() ?? { curseurs: [], traces: 0 },
       reperesPanneau: () => vueRef.current?.reperesPanneauAffiches() ?? { fil: false, chants: [] },
       derniereOperation: () => histRef.current.present.operation,
+      envoiSessionTermine: () => suiviSessionRef.current?.envoiTermine === true,
     };
     return () => {
       v.detruire();
