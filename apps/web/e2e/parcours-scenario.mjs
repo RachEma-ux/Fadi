@@ -93,7 +93,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ouvrirVoletProjets } from "./lib-projets.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { attendreDansLaPage } from "./lib-attente.mjs";
+import { attendreDansLaPage, attendu } from "./lib-attente.mjs";
 import { ouvrirSectionsPliables } from "./lib-sections-pliables.mjs";
 
 /** En-tête de la section Harmonie (hors étape 01 et référence protégée) : titre et résumé d'une ligne. */
@@ -219,7 +219,7 @@ check("position haute → 35,0 % (18+7+2+8)", true);
 await page.selectOption("#programme-type", "residentiel");
 await page.waitForFunction(() => document.querySelectorAll(".programme-kpi")[1]?.textContent?.includes("27,0 %"));
 check("type résidentiel haute → 27,0 % (15+7+0+5)", true);
-await page.waitForFunction(() => document.querySelector(".h7-fold-body")?.textContent?.includes("Habitation"), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector(".h7-fold-body")?.textContent?.includes("Habitation"), null, { timeout: 10000 }), "avant « étape 06 : profil Harmonie suit le type (Habitation) »");
 check("étape 06 : profil Harmonie suit le type (Habitation)", (await page.locator(".h7-fold-body").first().textContent()).includes("Habitation"));
 await page.screenshot({ path: `${OUT}/new-06-desktop.png`, fullPage: true });
 
@@ -272,7 +272,7 @@ await page.locator('dialog button:has-text("Appliquer le scénario")').click();
 await page.waitForURL(/etape=7/);
 await page.waitForSelector(".programme-case-editor");
 check("programme appliqué : « RÉPARTITION · DOSSIER MAÎTRE · RÉVISION 1 », Hôtellerie & hébergement → Hôtel urbain", /RÉVISION 1/.test(await page.locator(".programme-case-editor .bl-kicker").first().textContent()) && (await page.locator(".programme-case-editor h2").first().textContent()) === "Hôtellerie & hébergement → Hôtel urbain");
-await page.waitForFunction(() => (document.querySelector("#biz-f2")?.value || "").startsWith("[EXEMPLE / HYPOTHÈSE"), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => (document.querySelector("#biz-f2")?.value || "").startsWith("[EXEMPLE / HYPOTHÈSE"), null, { timeout: 10000 }), "avant « programme appliqué : textes générés dans l'étape 07 avec l'en-tête du prototype »");
 check("programme appliqué : textes générés dans l'étape 07 avec l'en-tête du prototype", (await page.inputValue("#biz-f2")).startsWith("[EXEMPLE / HYPOTHÈSE · Hôtel urbain de 32 chambres"));
 check("programme appliqué : bloc « Programme lié » dans l'étape", (await page.locator(".programme-transmission").count()) === 1);
 await page.screenshot({ path: `${OUT}/new-07-desktop-programme-applique.png`, fullPage: true });
@@ -296,7 +296,7 @@ await page.waitForSelector("#ah84-open");
 await page.locator("#ah84-open").click();
 await page.locator("#ah84-programme > summary").click();
 await page.waitForSelector(".programme-transmission");
-await page.waitForFunction(() => /révision 2/.test(document.querySelector(".programme-transmission")?.textContent || ""), null, { timeout: 10000 }).catch(() => {}); // cache restauré périmé puis relu
+await attendu(page.waitForFunction(() => /révision 2/.test(document.querySelector(".programme-transmission")?.textContent || ""), null, { timeout: 10000 }), "avant « étape 10 : sous-page « Harmonie du bâtiment » → « Programme lié · Hôtel urbain … · … »"); // cache restauré périmé puis relu
 check("étape 10 : sous-page « Harmonie du bâtiment » → « Programme lié · Hôtel urbain … · révision 2 »", /Programme lié · Hôtel urbain.*révision 2/.test((await page.locator(".programme-transmission").first().textContent()).replace(/\s+/g, " ")));
 await page.goto(`${projectUrl}?module=parcours&etape=2`);
 await page.waitForSelector(".library-fold");
@@ -322,14 +322,14 @@ await page.locator("#biz-f1").blur();
 await page.locator("#biz-f9").fill("10000000");
 await page.locator("#biz-f9").blur();
 // Deux enregistrements concurrents (f1 puis f9) : l'état final arrive avec le rechargement qui suit la dernière réponse.
-await page.waitForFunction(() => { const t = document.querySelector(".biz-kpis")?.textContent?.replace(/\u202f|\u00a0/g, " ") || ""; return t.includes("Financement24 000 000") && t.includes("Investissement24 000 000"); }, null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => { const t = document.querySelector(".biz-kpis")?.textContent?.replace(/\u202f|\u00a0/g, " ") || ""; return t.includes("Financement24 000 000") && t.includes("Investissement24 000 000"); }, null, { timeout: 15000 }), "avant « étape 14 : KPI investissement 24 000 000 / financement 24 000 000 / solde 0 »");
 const kpiText = (await page.locator(".biz-kpis").textContent()).replace(/ | /g, " ");
 check("étape 14 : KPI investissement 24 000 000 / financement 24 000 000 / solde 0", /Investissement24 000 000/.test(kpiText) && /Financement24 000 000/.test(kpiText) && /Solde0/.test(kpiText), kpiText);
 await page.screenshot({ path: `${OUT}/new-14-desktop-complete.png`, fullPage: true });
 await page.reload();
 await page.waitForSelector("#biz-f2");
 // Le cache persistant réhydrate d'abord la lecture précédente, puis le serveur répond.
-await page.waitForFunction(() => document.querySelector("#biz-f2")?.value === "13500000" && document.querySelectorAll(".biz-kpis").length === 1, null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector("#biz-f2")?.value === "13500000" && document.querySelectorAll(".biz-kpis").length === 1, null, { timeout: 10000 }), "avant « étape 14 : valeurs conservées après rechargement »");
 check("étape 14 : valeurs conservées après rechargement", (await page.inputValue("#biz-f2")) === "13500000" && (await page.locator(".biz-kpis").count()) === 1);
 
 // Lot Design L3 (M27, arbitrage 11) : une saisie numérique invalide n'est ni enregistrée ni effacée en silence ;
@@ -348,19 +348,19 @@ check("étape 14 : valeurs conservées après rechargement", (await page.inputVa
   }
   await page.screenshot({ path: `${OUT}/design-l3-saisie-refusee-bureau.png` });
   await page.reload();
-  await page.waitForFunction(() => document.querySelector("#biz-f2")?.value === "13500000", null, { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => document.querySelector("#biz-f2")?.value === "13500000", null, { timeout: 10000 }), "avant « DESIGN L3 · étape 14 : après rechargement, la valeur enregistrée est inchangée (13500000) »");
   check("DESIGN L3 · étape 14 : après rechargement, la valeur enregistrée est inchangée (13500000)", (await page.inputValue("#biz-f2")) === "13500000");
   const saisir = async (k, v) => { await page.locator(`#biz-${k}`).fill(v); await page.locator(`#biz-${k}`).blur(); await page.waitForTimeout(500); };
   await saisir("f3", "12,5");
   await saisir("f4", "-3");
   await page.reload();
-  await page.waitForFunction(() => document.querySelector("#biz-f3")?.value === "12.5", null, { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => document.querySelector("#biz-f3")?.value === "12.5", null, { timeout: 10000 }), "avant « DESIGN L3 · étape 14 : « 12,5 » enregistré 12,5 (pas 125) ; « -3 » accepté »");
   const relu = { f3: await page.inputValue("#biz-f3"), f4: await page.inputValue("#biz-f4") };
   check("DESIGN L3 · étape 14 : « 12,5 » enregistré 12,5 (pas 125) ; « -3 » accepté", relu.f3 === "12.5" && relu.f4 === "-3", JSON.stringify(relu));
   await saisir("f3", "1600000");
   await saisir("f4", "1200000");
   await page.reload();
-  await page.waitForFunction(() => /Solde0/.test((document.querySelector(".biz-kpis")?.textContent ?? "").replace(/\u202f|\u00a0/g, " ")), null, { timeout: 15000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => /Solde0/.test((document.querySelector(".biz-kpis")?.textContent ?? "").replace(/\u202f|\u00a0/g, " ")), null, { timeout: 15000 }), "avant « DESIGN L3 · étape 14 : valeurs remises, solde revenu à 0 »");
   check("DESIGN L3 · étape 14 : valeurs remises, solde revenu à 0", /Solde0/.test((await page.locator(".biz-kpis").textContent()).replace(/\u202f|\u00a0/g, " ")));
   page.off("request", suivre);
 }
@@ -384,7 +384,7 @@ await page.waitForSelector('button:has-text("Terminée ✓")');
 await page.screenshot({ path: `${OUT}/new-19-desktop.png`, fullPage: true });
 await page.goto(`${projectUrl}?module=parcours`);
 await page.waitForSelector(".parcours-steps-summary");
-await page.waitForFunction(() => /1 \/ 21/.test(document.querySelector(".parcours-steps-summary")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /1 \/ 21/.test(document.querySelector(".parcours-steps-summary")?.textContent || ""), null, { timeout: 10000 }), "avant « vue d'ensemble : 1 / 21 étapes terminées »");
 check("vue d'ensemble : 1 / 21 étapes terminées", (await page.locator(".parcours-steps-summary").textContent()).includes("1 / 21"));
 // Une intention retenue en amont rétrograde le GO (règle du prototype)
 await page.goto(`${projectUrl}?module=parcours&etape=12`);
@@ -393,7 +393,7 @@ await page.locator(".h7-proposal").nth(0).locator('button:has-text("Retenir")').
 await page.waitForFunction((h) => document.querySelector(h)?.textContent?.includes("1 choix retenu"), HARMONIE);
 await page.goto(`${projectUrl}?module=parcours&etape=19`);
 await page.waitForSelector(".decision-grid");
-await page.waitForFunction(() => document.querySelector('.decision-grid button[aria-pressed="true"]')?.textContent === "À reprendre", null, { timeout: 10000 }).catch(() => {}); // cache restauré périmé puis relu
+await attendu(page.waitForFunction(() => document.querySelector('.decision-grid button[aria-pressed="true"]')?.textContent === "À reprendre", null, { timeout: 10000 }), "avant « étape 12 retenue → étape 19 repasse « À reprendre » et n'est plus terminée »"); // cache restauré périmé puis relu
 check("étape 12 retenue → étape 19 repasse « À reprendre » et n'est plus terminée", (await page.locator('.decision-grid button[aria-pressed="true"]').textContent()) === "À reprendre" && (await page.locator('button:has-text("Marquer terminée")').count()) === 1);
 
 // 6. Exemple P.118 importé
@@ -403,17 +403,18 @@ await page.waitForSelector('[data-projets-volet="exemples"]');
 check("page Projets : les projets d'abord, « Nouveau projet » et « Exemples » repliés dessous", (await page.locator("#project-list-heading, [data-projets-volet]:not([open])").evaluateAll((e) => e.map((x) => x.id || x.dataset.projetsVolet).join(","))) === "project-list-heading,nouveau,exemples");
 await page.goto(`${BASE}/accueil`);
 await page.locator('.workspace-entry-actions a:has-text("Nouveau projet")').click();
+// facultatif : le résultat de cette attente est le contrôle lui-même
 check("accueil → « Nouveau projet » : le formulaire replié s'ouvre", await page.locator("#project-code").waitFor({ state: "visible", timeout: 10000 }).then(() => true).catch(() => false));
 await ouvrirVoletProjets(page, "exemples");
 let importProgressSeen = false;
 await measure("import de l'exemple P.118 → vue d'ensemble affichée", async () => {
   await page.locator('.example-card button:has-text("Importer")').first().click();
-  importProgressSeen = await page.waitForSelector(".example-card-progress", { timeout: 3000 }).then(() => true).catch(() => false);
+  importProgressSeen = await attendu(page.waitForSelector(".example-card-progress", { timeout: 3000 }).then(() => true), "avant « import de l'exemple : état « Import en cours… » visible sur la carte pendant la copie, … »");
   await page.waitForURL(/\/projets\/proj_/);
   await page.waitForSelector(".parcours-steps-summary");
 });
 const exampleUrl = page.url().split("?")[0];
-const importToastSeen = await page.waitForFunction(() => /Exemple importé : votre copie/.test(document.querySelector(".h7-toast")?.textContent || ""), null, { timeout: 5000 }).then(() => true).catch(() => false);
+const importToastSeen = await attendu(page.waitForFunction(() => /Exemple importé : votre copie/.test(document.querySelector(".h7-toast")?.textContent || ""), null, { timeout: 5000 }).then(() => true), "avant « import de l'exemple : état « Import en cours… » visible sur la carte pendant la copie, … »");
 check("import de l'exemple : état « Import en cours… » visible sur la carte pendant la copie, puis message « Exemple importé : votre copie … est prête »", importProgressSeen, importToastSeen ? "toast vu" : "toast non observé (effacé avant la lecture)");
 check("exemple : 21 / 21 étapes terminées", (await page.locator(".parcours-steps-summary").textContent()).includes("21 / 21"));
 // Les deux accueils partagent la vue d’ensemble du dossier explicitement consulté.
@@ -455,7 +456,7 @@ check("accueil du projet : déplier Programmer donne les 5 étapes 04 à 08 avec
 await page.goto(`${exampleUrl}?module=parcours`);
 await page.waitForSelector(".overview-step");
 check("action avant l’aperçu : Consulter le Parcours ouvre ses 21 cartes complètes", page.url().startsWith(exampleUrl) && new URL(page.url()).searchParams.get("module") === "parcours" && (await page.locator(".overview-step").count()) === 21);
-await page.waitForFunction(() => /empreinte [0-9a-f]{8}/.test(document.querySelector(".project-header-meta")?.textContent || ""), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /empreinte [0-9a-f]{8}/.test(document.querySelector(".project-header-meta")?.textContent || ""), null, { timeout: 15000 }), "avant « en-tête du projet : « Révision du modèle : 1 · empreinte <hash> » (détail technique … »");
 check("en-tête du projet : « Révision du modèle : 1 · empreinte <hash> » (détail technique déplacé hors de l'accueil)", /Révision du modèle : 1 · empreinte [0-9a-f]{8}/.test((await page.locator(".project-header-meta").textContent()).replace(/\s+/g, " ")));
 await page.goto(`${exampleUrl}?module=parcours`);
 await page.waitForSelector(".parcours-steps-summary");
@@ -483,7 +484,7 @@ await page.locator('.h7-panel-reference .h7-tabs button[data-tab="compare"]').cl
 const compareRows = await page.locator(".h7-panel-reference .h7-tab-content .ex81-table tbody tr").allTextContents();
 check("exemple étape 02 : « Alternatives expliquées » — A « Retenue dans l’exemple », B et C « Écartée pour cet exemple · Alternative non retenue dans ce scénario »", compareRows.length === 3 && /^A.*Retenue dans l’exemple/.test(compareRows[0]) && /Écartée pour cet exemple.*Alternative non retenue dans ce scénario/.test(compareRows[1]) && /Écartée pour cet exemple/.test(compareRows[2]), compareRows.map((r) => r.slice(0, 60)).join(" | "));
 await page.locator('.ex81-actions button:has-text("Voir le choix Harmonie et sa transmission")').click();
-await page.waitForFunction(() => document.querySelector(".h7-panel")?.open && document.querySelector('.h7-tabs button[data-tab="transfer"]')?.getAttribute("aria-pressed") === "true" && document.activeElement?.getAttribute("data-tab") === "transfer", null, { timeout: 5000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector(".h7-panel")?.open && document.querySelector('.h7-tabs button[data-tab="transfer"]')?.getAttribute("aria-pressed") === "true" && document.activeElement?.getAttribute("data-tab") === "transfer", null, { timeout: 5000 }), "avant « « Voir le choix Harmonie et sa transmission » → onglet « Intentions reçues / transmises » … »");
 check("« Voir le choix Harmonie et sa transmission » → onglet « Intentions reçues / transmises » focalisé : intention de l'étape 01 (texte = décision du récit de 01, bouton d'origine), choix H01-A transmis avec ses destinations", (await page.evaluate(() => document.activeElement?.getAttribute("data-tab"))) === "transfer" && (await page.locator(".h7-panel-reference .h7-tab-content").textContent()).includes("H01-A") && (await page.locator('.h7-panel-reference .h7-tab-content .ex81-goto:has-text("01 · Parcelle / Site existant")').count()) >= 1);
 const [dossierDl] = await Promise.all([page.waitForEvent("download"), page.locator('.ex81-actions a:has-text("Dossier complet de l’exemple")').click()]);
 const dossierHtml = await (await import("node:fs/promises")).readFile(await dossierDl.path(), "utf8");
@@ -541,7 +542,7 @@ const choisirNiveau = async (nom, p = page) => {
   await p.locator(".nav-niveaux button", { hasText: nom }).first().click();
   await p.waitForTimeout(250);
 };
-const atelierEnregistre = (p = page, timeout = 20000) => p.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "enregistre", null, { timeout }).catch(() => {});
+const atelierEnregistre = (p = page, timeout = 20000) => attendu(p.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "enregistre", null, { timeout }), "avant « étape suivante »");
 /** Attente côté Node (révision du serveur) — sans relecture en boucle depuis l'onglet. */
 const waitRevisionAbove = async (pid, n, timeoutMs = 20000) => {
   const until = Date.now() + timeoutMs;
@@ -585,7 +586,7 @@ await tracerMur(0.45);
 await page.waitForURL((u) => /\/projets\/proj_/.test(u.toString()) && !u.toString().includes(examplePid) && /module=atelier/.test(u.toString()), { timeout: 30000 });
 const atelierUrl = page.url().split("?")[0];
 const atelierPid = atelierUrl.split("/").pop();
-const copyToastSeen = await page.waitForFunction(() => /Copie de travail créée automatiquement · exemple original conservé\./.test(document.querySelector(".h7-toast")?.textContent || ""), null, { timeout: 6000 }).then(() => true).catch(() => false); // s'efface de lui-même après 3,6 s
+const copyToastSeen = await attendu(page.waitForFunction(() => /Copie de travail créée automatiquement · exemple original conservé\./.test(document.querySelector(".h7-toast")?.textContent || ""), null, { timeout: 6000 }).then(() => true), "avant « atelier de la référence : un mur dessiné → copie de travail créée automatiquement (« … »"); // s'efface de lui-même après 3,6 s
 await atelierPret();
 await waitRevisionAbove(atelierPid, 1);
 await atelierEnregistre();
@@ -633,7 +634,7 @@ check("copie de travail : rechargement → modèle toujours là", (await page.lo
 // appareil à la même révision ; exports DXF / SVG / CSV / PNG enregistrés au catalogue ; tableau des surfaces de la même révision.
 const errorsBeforeAcceptance = consoleErrors.length;
 const rendus3D = () => page.evaluate(() => window.fadiMesures3D?.rendus?.length ?? 0);
-const apresRendu = async (n0) => page.waitForFunction((n) => (window.fadiMesures3D?.rendus?.length ?? 0) > n, n0, { timeout: 10000 }).catch(() => {});
+const apresRendu = async (n0) => attendu(page.waitForFunction((n) => (window.fadiMesures3D?.rendus?.length ?? 0) > n, n0, { timeout: 10000 }), "avant « acceptation · 6 niveaux × 3 présentations 3D (bâtiment, niveau actif, éclaté) : chaque … »");
 await page.locator('.barre-mode button:has-text("3D")').click();
 await page.waitForFunction(() => (window.fadiMesures3D?.triangles ?? 0) > 0, null, { timeout: 30000 });
 const niveauxNoms = await page.locator(".nav-niveaux button span:first-child").allTextContents();
@@ -721,7 +722,7 @@ const exported = [];
 for (const kind of ["dxf", "svg", "csv"]) {
   await ouvrirExports(page);
   const [download] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.locator(`[data-export="${kind}"]`).click()]);
-  const registered = await page.waitForFunction((k) => window.__fadiExports?.some((e) => e.kind === k), kind, { timeout: 15000 }).then(() => true).catch(() => false);
+  const registered = await attendu(page.waitForFunction((k) => window.__fadiExports?.some((e) => e.kind === k), kind, { timeout: 15000 }).then(() => true), "avant « acceptation · exports DXF, SVG et CSV : téléchargés et enregistrés au catalogue (niveau … »");
   exported.push(`${kind}:${download.suggestedFilename()}:${registered ? "catalogue" : "non enregistré"}`);
 }
 check("acceptation · exports DXF, SVG et CSV : téléchargés et enregistrés au catalogue (niveau mezzanine, dessin plan, révision courante)", exported.length === 3 && exported.every((e) => /:catalogue$/.test(e)), exported.join(" "));
@@ -729,7 +730,7 @@ await page.locator('.barre-mode button:has-text("3D")').click();
 await page.waitForFunction(() => (window.fadiMesures3D?.triangles ?? 0) > 0, null, { timeout: 30000 });
 await ouvrirExports(page);
 const [pngDownload] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.locator('[data-export="png"]').click()]);
-const pngRegistered = await page.waitForFunction(() => window.__fadiExports?.some((e) => e.kind === "png"), null, { timeout: 15000 }).then(() => true).catch(() => false);
+const pngRegistered = await attendu(page.waitForFunction(() => window.__fadiExports?.some((e) => e.kind === "png"), null, { timeout: 15000 }).then(() => true), "avant « acceptation · export PNG de la vue 3D : téléchargé et enregistré au catalogue »");
 check("acceptation · export PNG de la vue 3D : téléchargé et enregistré au catalogue", /\.png$/.test(pngDownload.suggestedFilename()) && pngRegistered, pngDownload.suggestedFilename());
 await allerEnPlan(page);
 const catalogueDocs = (await (await page.request.get(`${BASE}/projects/${atelierPid}/documents`)).json()).documents;
@@ -821,7 +822,7 @@ const eventsBefore = (await page.locator(".v62-events tbody tr").allTextContents
 check("bilan · Transmission : « Derniers événements » (10 au plus) relus du journal daté : modèle importé, programme", eventsBefore.length > 0 && eventsBefore.length <= 10 && eventsBefore.some((t) => /modèle/.test(t)) && eventsBefore.some((t) => /programme/.test(t)), eventsBefore.slice(0, 3).join(" | "));
 await page.locator('button:has-text("Actualiser la revue de conception")').click();
 await page.waitForFunction(() => /Lecture documentaire courante/.test(document.querySelector("#v62-report header p")?.textContent || ""), null, { timeout: 10000 });
-await page.waitForFunction(() => /Revue rattachée aux entrées actuelles/.test(document.querySelector(".v62-tab-content .v62-table:not(.v62-events)")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Revue rattachée aux entrées actuelles/.test(document.querySelector(".v62-tab-content .v62-table:not(.v62-events)")?.textContent || ""), null, { timeout: 10000 }), "avant « bilan : « Actualiser la revue de conception » → revue rattachée aux entrées courantes (le … »");
 check("bilan : « Actualiser la revue de conception » → revue rattachée aux entrées courantes (le toast « Bilan de conception actualisé sans lever les réserves. » s'efface de lui-même)", /Revue rattachée aux entrées actuelles/.test(await page.locator(".v62-tab-content .v62-table:not(.v62-events)").textContent()), `toast : ${await page.locator(".h7-toast").textContent().catch(() => "(déjà effacé)")}`);
 // Observation déclarée du contexte extérieur (site-note) : refus en dessous de 20 caractères, puis réserve « Contexte extérieur non observé » levée.
 await page.locator('.v62-tabs button:has-text("Hypothèses & MapTiler")').click();
@@ -842,7 +843,7 @@ await page.locator('button:has-text("Enregistrer comme observation déclarée")'
 await page.waitForFunction(() => /Déclaration utilisateur/.test(document.querySelector(".site-observation-status")?.textContent || ""), null, { timeout: 10000 });
 check("bilan : « Enregistrer comme observation déclarée » → statut « Déclaration utilisateur, non contrôle indépendant », daté", /^Déclaration utilisateur, non contrôle indépendant · \d{2}\/\d{2}\/\d{4}/.test(await page.locator(".site-observation-status").textContent()));
 await page.locator('.v62-tabs button:has-text("Bilan du bâtiment")').click();
-await page.waitForFunction(() => document.querySelectorAll("#v62-report .v62-issue").length === 6, null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelectorAll("#v62-report .v62-issue").length === 6, null, { timeout: 10000 }), "avant « bilan : la réserve « Contexte extérieur non observé » est levée (6 réserves au lieu de … »");
 check("bilan : la réserve « Contexte extérieur non observé » est levée (6 réserves au lieu de 7), la revue archivée devient à actualiser", (await page.locator("#v62-report .v62-issue").count()) === 6 && !/Contexte extérieur non observé/.test(await page.locator("#v62-report").textContent()));
 await page.locator('.v62-tabs button:has-text("Transmission")').click();
 check("bilan · Transmission : « Preuves de contexte extérieur » OK (observation consignée par utilisateur)", /Preuves de contexte extérieur.{0,80}OK/.test((await page.locator(".v62-tab-content").textContent()).replace(/\s+/g, " ")));
@@ -864,7 +865,7 @@ await page.locator('.design-compass input[type="checkbox"]').check();
 await page.locator('button:has-text("Enregistrer les références")').click();
 await page.waitForFunction(() => /"ready": true/.test(document.querySelector(".design-compass .h7-json")?.textContent || ""), null, { timeout: 10000 });
 check("références directionnelles : « Enregistrer les références » → prêtes (Gua calculé sous hypothèse), étape 10 à réexaminer", /"name": "Qian"/.test(await page.locator(".design-compass .h7-json").textContent()));
-await page.waitForFunction((h) => /À réexaminer/.test(document.querySelector(h)?.textContent || ""), HARMONIE, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction((h) => /À réexaminer/.test(document.querySelector(h)?.textContent || ""), HARMONIE, { timeout: 10000 }), "avant « références directionnelles : l'empreinte de l'étape 10 change → « … · À réexaminer » »");
 check("références directionnelles : l'empreinte de l'étape 10 change → « … · À réexaminer »", /À réexaminer/.test(await page.locator(HARMONIE).textContent()));
 await page.keyboard.press("Escape");
 await page.waitForFunction(() => document.getElementById("atelier-harmonie-page")?.hidden === true);
@@ -896,7 +897,7 @@ const borneX = parcelFrame.locator("#points-body tr").nth(0).locator('input[data
 const borneBefore = await borneX.inputValue();
 await borneX.fill(String(Number(borneBefore) + 2));
 await borneX.dispatchEvent("change");
-await page.waitForFunction(() => /Conflit avec le bâtiment dessiné/.test(document.querySelector(".parcelle-status")?.textContent || ""), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Conflit avec le bâtiment dessiné/.test(document.querySelector(".parcelle-status")?.textContent || ""), null, { timeout: 15000 }), "avant « variante étape 01 : borne déplacée → « Conflit avec le bâtiment dessiné » (motif du … »");
 check("variante étape 01 : borne déplacée → « Conflit avec le bâtiment dessiné » (motif du prototype)", (await page.locator(".v62-alert").textContent().catch(() => "")).includes("Les bornes diffèrent et un bâtiment est déjà dessiné"));
 const npAfterConflict = await page.evaluate(async (pid) => {
   const parcels = await (await fetch(`/projects/${pid}/parcels`, { credentials: "include" })).json();
@@ -907,18 +908,18 @@ const npAfterConflict = await page.evaluate(async (pid) => {
 check("variante étape 01 : le modèle n'est pas déplacé par le conflit (B.266 inchangée)", Math.abs(npAfterConflict - 321946.82) < 1e-6, String(npAfterConflict));
 await borneX.fill(borneBefore);
 await borneX.dispatchEvent("change");
-await page.waitForFunction(() => /Parcelle liée au modèle/.test(document.querySelector(".parcelle-status")?.textContent || ""), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Parcelle liée au modèle/.test(document.querySelector(".parcelle-status")?.textContent || ""), null, { timeout: 15000 }), "avant « variante étape 01 : borne rétablie → parcelle de nouveau liée »");
 check("variante étape 01 : borne rétablie → parcelle de nouveau liée", (await page.locator(".parcelle-status").textContent()).includes("Parcelle liée au modèle") && (await page.locator(".v62-alert").count()) === 0);
 // Données du site : priorité « Séparation des mouvements » → proposition de départ C ; approche documentée sans source → refus
 await h01.locator(".h7-panel details.h7-fold").first().locator("> summary").click();
 await h01.locator(".h7-panel .h7-form select").nth(2).selectOption("service");
 await h01.locator('.h7-panel button:has-text("Enregistrer ces données")').click();
-await page.waitForFunction(() => /^C · Proposition de départ/.test(document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector(".h7-group")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /^C · Proposition de départ/.test(document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector(".h7-group")?.textContent || ""), null, { timeout: 10000 }), "avant « variante étape 01 : priorité « Séparation des mouvements » → proposition de départ C »");
 check("variante étape 01 : priorité « Séparation des mouvements » → proposition de départ C", (await h01.locator(".h7-group").textContent()).startsWith("C · Proposition de départ — Votre priorité déclarée est la séparation des mouvements."));
 await h01.locator(".h7-panel .h7-form select").nth(1).selectOption("documented");
 await h01.locator(".h7-panel .h7-form input").nth(0).fill("");
 await h01.locator('.h7-panel button:has-text("Enregistrer ces données")').click();
-await h01.locator(".h7-panel .h7-error").first().waitFor({ timeout: 10000 }).catch(() => {});
+await attendu(h01.locator(".h7-panel .h7-error").first().waitFor({ timeout: 10000 }), "avant « variante étape 01 : approche documentée sans source → refus du prototype affiché »");
 check("variante étape 01 : approche documentée sans source → refus du prototype affiché", (await h01.locator(".h7-panel .h7-error").first().textContent().catch(() => "")) === "Pour une approche documentée, choisissez son côté et indiquez sa source.");
 await h01.locator('.h7-proposal:nth-child(3) button:has-text("Voir le schéma")').click();
 await page.waitForTimeout(300);
@@ -945,7 +946,7 @@ check("variante étape 01 : « Collecter centre + sommets » → 5 positions (ce
 // 6e. Péremption (« À réexaminer ») et rapports : les données du site de la variante viennent de changer → son étape 02, arbitrée à l'import, est à réexaminer
 await page.goto(`${variantUrl}?module=parcours&etape=2`);
 await page.waitForSelector(".h7-panel");
-await page.waitForFunction((h) => /À réexaminer/.test(document.querySelector(h)?.textContent || ""), HARMONIE, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction((h) => /À réexaminer/.test(document.querySelector(h)?.textContent || ""), HARMONIE, { timeout: 10000 }), "avant « variante étape 02 : « 1 choix retenu · … · À réexaminer » après modification des données … »");
 check("variante étape 02 : « 1 choix retenu · … · À réexaminer » après modification des données du site", /1 choix retenu · .* · À réexaminer$/.test(await page.locator(`${HARMONIE} .section-pliable-resume`).textContent()));
 check("variante étape 02 : encart « Données pertinentes modifiées. »", /Données pertinentes modifiées\. Les choix sont conservés, mais doivent être réexaminés\./.test(await page.locator(".h7-stale").textContent()));
 const staleCard = page.locator(".h7-proposal.stale").first();
@@ -1039,7 +1040,7 @@ await page.waitForFunction((id) => document.querySelector(`#bl-model-links tr[da
 check("relier par identifiant → zone liée, surface calculée, écart recalculé", /230,614 m² calculés0 m²/.test((await unlinkedRow.textContent()).replace(/[  ]/g, " ")));
 await page.locator('#bl-model-links a:has-text("← Répartition")').click();
 await page.waitForSelector(".programme-case-editor");
-await page.waitForFunction(() => /RÉVISION 8/.test(document.querySelector(".programme-case-editor .bl-kicker")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /RÉVISION 8/.test(document.querySelector(".programme-case-editor .bl-kicker")?.textContent || ""), null, { timeout: 10000 }), "avant « « ← Répartition » → étape 07, révision 8 (délier + relier) »");
 check("« ← Répartition » → étape 07, révision 8 (délier + relier)", /etape=7/.test(page.url()) && /RÉVISION 8/.test(await page.locator(".programme-case-editor .bl-kicker").textContent()), await page.locator(".programme-case-editor .bl-kicker").textContent());
 await page.locator('.programme-case-editor a:has-text("Hypothèses et validation")').click();
 await page.waitForSelector("#bl-hypotheses");
@@ -1060,7 +1061,7 @@ await page.waitForFunction(() => !document.querySelector("#bl-hypotheses .bl-not
 await page.screenshot({ path: `${OUT}/07-desktop-hypotheses.png`, fullPage: false });
 await page.reload();
 await page.waitForSelector("#bl-hypotheses");
-await page.waitForFunction(() => document.querySelector('#bl-hypotheses select[aria-label="Statut H-USAGE"]')?.value === "Confirmée par preuve", null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector('#bl-hypotheses select[aria-label="Statut H-USAGE"]')?.value === "Confirmée par preuve", null, { timeout: 10000 }), "avant « preuve renseignée → « Confirmée par preuve », conservée après rechargement »");
 check("preuve renseignée → « Confirmée par preuve », conservée après rechargement", (await page.locator('#bl-hypotheses select[aria-label="Statut H-USAGE"]').inputValue()) === "Confirmée par preuve" && (await page.locator('#bl-hypotheses textarea[aria-label="Preuve ou motif H-USAGE"]').inputValue()) === "Note de renseignements du 12/03");
 await page.locator('#bl-hypotheses a:has-text("Harmony")').click();
 await page.waitForSelector(".h7-transfer-fold");
@@ -1189,24 +1190,24 @@ check("collaboration : « Supprimer » (auteur) le commentaire d'origine → sa 
 // rechargement, conflit explicite (jamais de fusion), ouverture depuis le cache local du modèle.
 await page.goto(`${atelierUrl}?module=atelier`);
 await atelierPret();
-await page.waitForFunction(() => document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 15000 }), "avant « hors-ligne : l'en-tête du projet passe « Hors-ligne » »");
 await choisirNiveau("RDC");
 await allerEnPlan(page);
 const drawWall = (fx) => tracerMur(fx, 0.62, "2;0");
 const lotsLocaux = () => page.evaluate(() => new Promise((resolve) => { const req = indexedDB.open("fadi-local"); req.onsuccess = () => { const tx = req.result.transaction("lots"); const all = tx.objectStore("lots").getAll(); all.onsuccess = () => resolve(all.result.map((e) => `${e.label} · ${e.etat}`)); }; }));
 const wallsBeforeOffline = await rdcWallsOf(atelierPid);
 await ctx.setOffline(true);
-await page.waitForFunction(() => /Hors-ligne/.test(document.querySelector(".sync-indicator")?.textContent || ""), null, { timeout: 5000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Hors-ligne/.test(document.querySelector(".sync-indicator")?.textContent || ""), null, { timeout: 5000 }), "avant « hors-ligne : l'en-tête du projet passe « Hors-ligne » »");
 check("hors-ligne : l'en-tête du projet passe « Hors-ligne »", /^Hors-ligne/.test(await page.locator(".sync-indicator").textContent()));
 await drawWall(0.45);
-await page.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "hors-ligne" && /1 modification enregistrée localement/.test(document.querySelector(".barre-sync").textContent), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "hors-ligne" && /1 modification enregistrée localement/.test(document.querySelector(".barre-sync").textContent), null, { timeout: 10000 }), "avant « hors-ligne : mur enregistré localement dans l’Atelier et IndexedDB, en-tête « Hors-ligne … »");
 const fileHorsLigne = await lotsLocaux();
 check("hors-ligne : mur enregistré localement dans l’Atelier et IndexedDB, en-tête « Hors-ligne · 1 modification en attente »", /Hors-ligne · 1 modification enregistrée localement/.test(await page.locator(".barre-sync").textContent()) && fileHorsLigne.some((l) => /^Mur 2,00 m · local$/.test(l)) && (await page.locator('.sync-indicator[data-pending="1"]').textContent()).trim() === "Hors-ligne · 1 modification en attente", JSON.stringify(fileHorsLigne));
 await ctx.setOffline(false);
-await page.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "enregistre", null, { timeout: 20000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector(".barre-sync")?.dataset.etat === "enregistre", null, { timeout: 20000 }), "avant « retour du réseau : synchronisation automatique → « Enregistré », +1 mur et +1 révision … »");
 await waitRevisionAbove(atelierPid, wallsBeforeOffline.revision);
 const wallsAfterOnline = await rdcWallsOf(atelierPid);
-await page.waitForFunction(() => document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 15000 }), "avant « retour du réseau : synchronisation automatique → « Enregistré », +1 mur et +1 révision … »");
 check("retour du réseau : synchronisation automatique → « Enregistré », +1 mur et +1 révision sur le serveur, file vide", wallsAfterOnline.walls === wallsBeforeOffline.walls + 1 && wallsAfterOnline.revision === wallsBeforeOffline.revision + 1 && (await page.locator('.sync-indicator[data-pending="0"]').textContent()).trim() === "Aucune écriture en attente sur cet appareil" && (await lotsLocaux()).length === 0, JSON.stringify({ wallsBeforeOffline, wallsAfterOnline }));
 // Conflit du modèle : hors ligne, la hauteur d'un mur est modifiée ; pendant la coupure, un autre appareil supprime ce mur. Au retour, le
 // lot ne s'applique plus sur la version du serveur : il reste « conflit » sur l'appareil, listé dans le bandeau, jamais fusionné.
@@ -1224,7 +1225,7 @@ await page.waitForSelector('.conflict-banner li[data-kind="modele"]', { timeout:
 const modelConflictText = (await page.locator('.conflict-banner li[data-kind="modele"]').textContent()).replace(/\s+/g, " ");
 check("retour du réseau : le lot ne s'applique plus → conflit du modèle listé (« Atelier · Mur : Hauteur … ne s’applique plus »), compté dans l'en-tête et dans l'Atelier", /Atelier · Mur : Hauteur/.test(modelConflictText) && /ne s’applique plus sur la version du serveur/.test(modelConflictText) && /1 conflit à examiner/.test(await page.locator(".sync-indicator").textContent()) && /1 lot\(s\) à traiter/.test(await page.locator(".barre-sync").textContent()), modelConflictText.slice(0, 200));
 await page.locator('.conflict-banner li[data-kind="modele"] button:has-text("Garder le serveur")').click();
-await page.waitForFunction(() => !document.querySelector(".conflict-banner") && document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 20000 }).catch(() => {});
+await attendu(page.waitForFunction(() => !document.querySelector(".conflict-banner") && document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 20000 }), "avant « « Garder le serveur » : le lot est abandonné, le mur supprimé par l'autre appareil reste … »");
 // La file IndexedDB se vide de façon asynchrone après l'abandon du lot : attendre qu'elle le soit.
 for (let k = 0; k < 40 && (await lotsLocaux()).length; k++) await page.waitForTimeout(250);
 const apresConflit = await modelOf(atelierPid);
@@ -1233,7 +1234,7 @@ const wallsResolved = await rdcWallsOf(atelierPid);
 // Serveur injoignable (route bloquée) puis rechargement de la page : la file locale est rejouée à l'ouverture.
 await page.route(/\/atelier\/commands/, (route) => route.abort());
 await drawWall(0.6);
-await page.waitForFunction(() => ["injoignable", "attente"].includes(document.querySelector(".barre-sync")?.dataset.etat || ""), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => ["injoignable", "attente"].includes(document.querySelector(".barre-sync")?.dataset.etat || ""), null, { timeout: 15000 }), "avant « serveur injoignable : le lot reste sur l'appareil (« … enregistrées localement » ou « en … »");
 for (let k = 0; k < 40 && (await lotsLocaux()).length !== 1; k++) await page.waitForTimeout(250);
 check("serveur injoignable : le lot reste sur l'appareil (« … enregistrées localement » ou « en attente »)", /enregistrées localement|en attente/.test(await page.locator(".barre-sync").textContent()) && (await lotsLocaux()).length === 1, await page.locator(".barre-sync").textContent());
 await page.unroute(/\/atelier\/commands/);
@@ -1253,7 +1254,7 @@ await page.reload();
 await page.waitForSelector(".reference-answers", { timeout: 20000 });
 check("rechargement hors-ligne : l'étape 02 se relit depuis le cache persistant, bandeau « Lecture hors-ligne : données lues le … »", (await page.locator(".step-detail-title").textContent()) === "Réglementation & constructibilité" && /^Lecture hors-ligne : données lues le/.test(await page.locator(".offline-banner").textContent()) && /^Hors-ligne/.test(await page.locator(".sync-indicator").textContent()));
 await page.locator('.module-nav button:has-text("Atelier architectural")').click();
-await page.waitForSelector(".atelier-n .plan2d [data-objet]", { timeout: 30000 }).catch(() => {});
+await attendu(page.waitForSelector(".atelier-n .plan2d [data-objet]", { timeout: 30000 }), "avant « rechargement hors-ligne : l'Atelier s'ouvre depuis le cache local du modèle, 6 niveaux, … »");
 check("rechargement hors-ligne : l'Atelier s'ouvre depuis le cache local du modèle, 6 niveaux, plan dessiné", (await page.locator(".nav-niveaux li").count()) === 6 && (await page.locator(".atelier-n .plan2d [data-objet]").count()) > 10 && /^Hors-ligne/.test(await page.locator(".barre-sync").textContent()), await page.locator(".barre-sync").textContent().catch(() => "absent"));
 await ctx.setOffline(false);
 await page.goto(`${exampleUrl}?module=parcours`);
@@ -1275,14 +1276,14 @@ check("hors-ligne : une saisie d'étape est mise en attente (« 1 envoi de cette
 await page.waitForTimeout(2500); // la mutation en pause est persistée avec le cache
 await page.reload();
 await page.waitForSelector("#biz-f1", { timeout: 20000 });
-await page.waitForSelector(".offline-banner-inline", { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForSelector(".offline-banner-inline", { timeout: 10000 }), "avant « rechargement hors-ligne : la saisie en attente est restaurée (toujours en pause) »");
 check("rechargement hors-ligne : la saisie en attente est restaurée (toujours en pause)", (await page.locator(".offline-banner-inline").count()) === 1);
 // Un autre appareil écrit le même champ pendant la coupure.
 const otherDevice = await page.request.patch(`${BASE}/projects/${testPid}/steps/3`, { data: { fields: { f1: "Demande locale (autre appareil)" } } });
 check("autre appareil : écriture du même champ pendant la coupure (200)", otherDevice.status() === 200);
 await ctx.setOffline(false);
 await page.waitForSelector(".conflict-banner", { timeout: 20000 });
-await page.waitForFunction(() => document.querySelector("#biz-f1")?.value === "Demande locale (autre appareil)", null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector("#biz-f1")?.value === "Demande locale (autre appareil)", null, { timeout: 10000 }), "avant « retour du réseau : la saisie rejouée est refusée (409) — bandeau « écriture à examiner », … »");
 const conflictText = (await page.locator(".conflict-banner").textContent()).replace(/\s+/g, " ");
 check("retour du réseau : la saisie rejouée est refusée (409) — bandeau « écriture à examiner », valeur courante du serveur affichée, rien d'écrasé", /1 écriture à examiner/.test(conflictText) && /Étape 03 · saisie/.test(conflictText) && /modifié depuis votre lecture/.test(conflictText) && (await page.inputValue("#biz-f1")) === "Demande locale (autre appareil)" && /1 conflit à examiner/.test(await page.locator(".sync-indicator").textContent()), conflictText.slice(0, 200));
 const conflictRow = (await page.locator(".conflict-table tbody tr").first().allTextContents()).join(" ").replace(/\s+/g, " ");
@@ -1291,7 +1292,7 @@ await page.locator(".conflict-banner").screenshot({ path: `${OUT}/conflit-saisie
 await axeCheck(page, "bandeau de conflit avec versions côte à côte");
 await page.locator('.conflict-banner button:has-text("Reprendre ma saisie")').first().click();
 await page.waitForFunction(() => document.querySelectorAll(".conflict-banner").length === 0, null, { timeout: 10000 });
-await page.waitForFunction(() => document.querySelector("#biz-f1")?.value === "Demande locale (saisie hors-ligne)", null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector("#biz-f1")?.value === "Demande locale (saisie hors-ligne)", null, { timeout: 10000 }), "avant « « Reprendre ma saisie » : renvoyée fondée sur la valeur courante → acceptée, bandeau … »");
 check("« Reprendre ma saisie » : renvoyée fondée sur la valeur courante → acceptée, bandeau retiré, en-tête sans écriture en attente sur cet appareil", (await page.inputValue("#biz-f1")) === "Demande locale (saisie hors-ligne)" && (await page.locator('.sync-indicator[data-pending="0"]').textContent()).trim() === "Aucune écriture en attente sur cet appareil");
 // Arbitrage fondé sur une version périmée : un autre appareil arbitre pendant que l'écran garde l'ancienne version.
 await page.goto(`${projectUrl}?module=parcours&etape=3&harmonie=1`);
@@ -1346,7 +1347,7 @@ check("serveur injoignable (navigateur en ligne) : la saisie est mise en attente
 await page.unroute(API_PATH);
 // La sonde /health s'espace de 3 s à 30 s (`lib/reachability.ts`) : la reprise peut attendre jusqu'à la sonde suivante ;
 // sur un banc de CI chargé, deux ou trois sondes peuvent être nécessaires.
-await page.waitForFunction(() => !document.querySelector(".offline-banner-inline") && document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 95000 }).catch(() => {});
+await attendu(page.waitForFunction(() => !document.querySelector(".offline-banner-inline") && document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 95000 }), "avant « serveur de nouveau joignable : reprise automatique (sonde /health), saisie enregistrée … »");
 // Lecture côté serveur par le contexte de requêtes de Playwright (jamais par la page : un service worker pourrait
 // répondre depuis son cache).
 const f1DuServeur = async () => (await (await page.request.get(`${BASE}/projects/${testPid}/steps/3`)).json()).content.fields.f1;
@@ -1419,7 +1420,7 @@ const dlResponse = await page.request.get(`${BASE}${dlHref}`);
 check("sources : téléchargement servi en pièce jointe (attachment, nosniff)", dlResponse.status() === 200 && /^attachment/.test(dlResponse.headers()["content-disposition"] || "") && dlResponse.headers()["x-content-type-options"] === "nosniff");
 await page.screenshot({ path: `${OUT}/03-desktop-sources.png`, fullPage: true });
 await page.goto(`${exampleUrl}?module=projets-sources`);
-await page.waitForFunction(() => /ZONE-I-5 règlement\.pdf/.test(document.querySelector(".project-sources")?.textContent || ""), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /ZONE-I-5 règlement\.pdf/.test(document.querySelector(".project-sources")?.textContent || ""), null, { timeout: 15000 }), "avant « module Projets et sources : la pièce apparaît sous « Étape 03 » »");
 check("module Projets et sources : la pièce apparaît sous « Étape 03 »", /Étape 03 · .*ZONE-I-5 règlement\.pdf/s.test((await page.locator(".project-sources").textContent()).replace(/\s+/g, " ")));
 await page.goto(`${exampleUrl}?module=parcours&etape=3`);
 await page.waitForSelector(".step-sources");
@@ -1537,7 +1538,7 @@ await page.waitForSelector(".editing-lock-mine", { timeout: 10000 });
 check("propriétaire : « Réserver l’édition » → « Édition réservée par vous jusqu’à HH:MM », Prolonger / Rendre la main", /Édition réservée par vous jusqu’à \d{2}:\d{2}/.test(await page.locator(".editing-lock-mine").textContent()) && (await page.locator('.editing-lock button:has-text("Rendre la main")').count()) === 1);
 await page2.goto(`${projectUrl}?module=parcours&etape=2`);
 await page2.waitForSelector(".editing-lock-other", { timeout: 15000 });
-await page2.waitForFunction(() => document.querySelector("#biz-f1")?.disabled, null, { timeout: 10000 }).catch(() => {});
+await attendu(page2.waitForFunction(() => document.querySelector("#biz-f1")?.matches(":disabled"), null, { timeout: 10000 }), "avant « éditeur pendant la réservation : « Édition réservée par … », bandeau, saisies et … »");
 check("éditeur pendant la réservation : « Édition réservée par … », bandeau, saisies et arbitrages inactifs", new RegExp(`Édition réservée par ${email} jusqu’à`).test(await page2.locator(".editing-lock-other").textContent()) && /Édition réservée par .* lecture et commentaires seulement/.test(await page2.locator(".access-banner").textContent()) && (await page2.locator("#biz-f1").isDisabled()) && (await page2.locator('.h7-proposal button:has-text("Retenir")').first().isDisabled()));
 const lockedPatch = await page2.request.patch(`${BASE}/projects/${testPid}/steps/2`, { data: { fields: { f1: "tentative pendant la réservation" } } });
 check("éditeur pendant la réservation : une écriture forcée est refusée (423, motif et échéance)", lockedPatch.status() === 423 && /^Édition réservée par .* jusqu'à \d{2}:\d{2}/.test(((await lockedPatch.json()).message) || ""), String(lockedPatch.status()));
@@ -1552,9 +1553,10 @@ await page.locator('.editing-lock button:has-text("Rendre la main")').click();
 await page.waitForSelector(".editing-lock-free", { timeout: 10000 });
 check("propriétaire : « Rendre la main » → édition libre", true);
 await page2.goto(`${projectUrl}?module=parcours&etape=2`);
-await page2.waitForFunction(() => document.querySelector(".project-role")?.textContent?.startsWith("éditeur") && !document.querySelector("#biz-f1")?.disabled, null, { timeout: 15000 });
-await page2.waitForFunction(() => document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 15000 }).catch(() => {});
+await page2.waitForFunction(() => document.querySelector(".project-role")?.textContent?.startsWith("éditeur") && document.querySelector("#biz-f1:enabled") !== null, null, { timeout: 15000 });
+await attendu(page2.waitForFunction(() => document.querySelector('.sync-indicator[data-pending="0"]')?.textContent?.trim() === "Aucune écriture en attente sur cet appareil", null, { timeout: 15000 }), "avant « éditeur : la saisie est enregistrée sur le projet partagé et lue par le propriétaire »");
 await page2.waitForTimeout(600); // relectures (verrou, étapes) terminées avant la saisie
+// facultatif : réponse nulle jugée par le contrôle de la saisie, plus bas
 const editorPatch = page2.waitForResponse((r) => r.request().method() === "PATCH" && /\/steps\/2$/.test(r.url()), { timeout: 15000 }).catch(() => null);
 await page2.fill("#biz-f1", "Zone UA (saisie de l'éditeur)");
 await page2.locator("#biz-f1").blur();
@@ -1562,7 +1564,7 @@ const editorPatchResponse = await editorPatch;
 await attendreDansLaPage(page, async (pid) => (await (await fetch(`/projects/${pid}/steps/2`, { credentials: "include" })).json()).content.fields.f1 === "Zone UA (saisie de l'éditeur)", testPid, { timeout: 10000 }).catch(() => {});
 check("éditeur : la saisie est enregistrée sur le projet partagé et lue par le propriétaire", (await (await page.request.get(`${BASE}/projects/${testPid}/steps/2`)).json()).content.fields.f1 === "Zone UA (saisie de l'éditeur)", `PATCH ${editorPatchResponse ? editorPatchResponse.status() : "non vu"} · indicateur « ${await page2.locator(".sync-indicator").textContent()} » · conflits ${await page2.locator(".conflict-banner").count()} · valeur du champ « ${await page2.inputValue("#biz-f1")} »`);
 await page.goto(`${projectUrl}?module=collaboration`);
-await page.waitForFunction((e) => new RegExp(`Commentaire · ${e}`).test(document.querySelector(".journal-table")?.textContent || ""), readerEmail, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction((e) => new RegExp(`Commentaire · ${e}`).test(document.querySelector(".journal-table")?.textContent || ""), readerEmail, { timeout: 15000 }), "avant « journal : le commentaire du lecteur est daté et attribué »");
 check("journal : le commentaire du lecteur est daté et attribué", new RegExp(`Commentaire · ${readerEmail}`).test(await page.locator(".journal-table").textContent()));
 // L'éditeur quitte le projet : il disparaît de sa liste, le propriétaire ne voit plus de membre.
 await page2.goto(`${projectUrl}?module=collaboration`);
@@ -1574,26 +1576,26 @@ await page.waitForSelector(`.members-table tr[data-member="${readerEmail}"]`);
 page.once("dialog", (d) => d.accept());
 await page.locator(`.members-table tr[data-member="${readerEmail}"] button:has-text("Transférer la propriété")`).click();
 await page.waitForFunction(() => /est maintenant propriétaire/.test(document.querySelector(".members-notice")?.textContent || ""), null, { timeout: 10000 });
-await page.waitForFunction(() => document.querySelector(".collab-role")?.textContent === "éditeur", null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector(".collab-role")?.textContent === "éditeur", null, { timeout: 10000 }), "avant « transfert de propriété : l'ancien propriétaire devient éditeur (plus de formulaire … »");
 check("transfert de propriété : l'ancien propriétaire devient éditeur (plus de formulaire d'invitation), le membre devient propriétaire", (await page.locator(".collab-role").textContent()) === "éditeur" && (await page.locator(".members-invite").count()) === 0 && new RegExp(readerEmail).test(await page.locator('.members-table tr[data-member="owner"]').textContent()));
 await page2.goto(`${projectUrl}?module=collaboration`);
 await page2.waitForSelector(".members-invite", { timeout: 15000 });
-await page2.waitForFunction(() => document.querySelector(".collab-role")?.textContent === "propriétaire", null, { timeout: 10000 }).catch(() => {}); // cache persistant relu
+await attendu(page2.waitForFunction(() => document.querySelector(".collab-role")?.textContent === "propriétaire", null, { timeout: 10000 }), "avant « nouveau propriétaire : « Votre rôle · propriétaire », formulaire d'invitation, ancien … »"); // cache persistant relu
 check("nouveau propriétaire : « Votre rôle · propriétaire », formulaire d'invitation, ancien propriétaire listé éditeur", (await page2.locator(".collab-role").textContent()) === "propriétaire" && (await page2.locator(`.members-table tr[data-member="${email}"] select`).inputValue()) === "editeur");
 page2.once("dialog", (d) => d.accept());
 await page2.locator(`.members-table tr[data-member="${email}"] button:has-text("Transférer la propriété")`).click();
 await page2.waitForFunction(() => /est maintenant propriétaire/.test(document.querySelector(".members-notice")?.textContent || ""), null, { timeout: 10000 });
-await page2.waitForFunction(() => document.querySelector(".collab-role")?.textContent === "éditeur", null, { timeout: 10000 }).catch(() => {});
+await attendu(page2.waitForFunction(() => document.querySelector(".collab-role")?.textContent === "éditeur", null, { timeout: 10000 }), "avant « transfert retour : la propriété revient au premier compte, le second redevient éditeur »");
 check("transfert retour : la propriété revient au premier compte, le second redevient éditeur", (await page2.locator(".collab-role").textContent()) === "éditeur");
 await page2.goto(`${projectUrl}?module=collaboration`);
 await page2.waitForSelector('.members-table button:has-text("Quitter le projet")', { timeout: 15000 });
 await page2.locator('.members-table button:has-text("Quitter le projet")').click();
 await page2.waitForURL(/\/projets$/, { timeout: 10000 });
 await page2.waitForSelector("#project-list-heading");
-await page2.waitForFunction(() => !document.querySelector(".shared-projects"), null, { timeout: 10000 }).catch(() => {}); // liste restaurée du cache puis relue
+await attendu(page2.waitForFunction(() => !document.querySelector(".shared-projects"), null, { timeout: 10000 }), "avant « quitter le projet : retour à « Mes projets » sans projet partagé, accès retiré (404) »"); // liste restaurée du cache puis relue
 check("quitter le projet : retour à « Mes projets » sans projet partagé, accès retiré (404)", (await page2.locator(".shared-projects").count()) === 0 && (await page2.request.get(`${BASE}/projects/${testPid}`)).status() === 404);
 await page.reload();
-await page.waitForFunction(() => /Aucun membre invité/.test(document.querySelector(".members-table")?.textContent || ""), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Aucun membre invité/.test(document.querySelector(".members-table")?.textContent || ""), null, { timeout: 15000 }), "avant « propriétaire : plus aucun membre invité »");
 check("propriétaire : plus aucun membre invité", /Aucun membre invité/.test(await page.locator(".members-table").textContent()));
 await ctx2.close();
 
@@ -1695,7 +1697,7 @@ check(
 );
 await page.locator('button:has-text("Vider les caches locaux")').click();
 await page.waitForFunction(() => /Caches vidés/.test(document.querySelector(".settings-page")?.textContent || ""), null, { timeout: 10000 });
-await page.waitForFunction(() => /Modèles mis en cache\s*0(?!\d)/.test(document.querySelector(".settings-facts-local")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Modèles mis en cache\s*0(?!\d)/.test(document.querySelector(".settings-facts-local")?.textContent || ""), null, { timeout: 10000 }), "avant « Paramètres : « Vider les caches locaux » → modèles retirés, lectures réduites à celles de … »");
 const countsAfter = await localCounts();
 check("Paramètres : « Vider les caches locaux » → modèles retirés, lectures réduites à celles de l'écran courant, file des écritures et saisies en pause intactes", countsAfter.modelCache === 0 && countsAfter.queries <= 2 && countsAfter.queries < countsBefore.queries && countsAfter.outbox === countsBefore.outbox && countsAfter.paused === countsBefore.paused && /Modèles mis en cache\s*0(?!\d)/.test(await page.locator(".settings-facts-local").textContent()), JSON.stringify(countsAfter));
 await page.screenshot({ path: `${OUT}/parametres-desktop.png`, fullPage: true });
@@ -1724,7 +1726,7 @@ await pageFresh.goto(`${BASE}/bibliotheque/batiments/parcours_lot118`);
 await pageFresh.waitForSelector('.bl-hero button:has-text("Ouvrir le modèle P.118")', { timeout: 30000 });
 await pageFresh.locator('.bl-hero button:has-text("Ouvrir le modèle P.118")').click();
 await pageFresh.waitForURL(/\/projets\/proj_[^?]+\?module=parcours&etape=10/, { timeout: 60000 });
-const freshToast = await pageFresh.waitForFunction(() => /Exemple P\.118 importé/.test(document.querySelector(".h7-toast")?.textContent || ""), null, { timeout: 8000 }).then(() => true).catch(() => false); // s'efface de lui-même après 3,6 s
+const freshToast = await attendu(pageFresh.waitForFunction(() => /Exemple P\.118 importé/.test(document.querySelector(".h7-toast")?.textContent || ""), null, { timeout: 8000 }).then(() => true), "avant « bibliothèque · cas P.118 sans l'exemple dans le compte : l'exemple est importé puis … »"); // s'efface de lui-même après 3,6 s
 await pageFresh.waitForSelector(".fadi-topbar-title h1", { timeout: 30000, state: "attached" }); // étape 10 : page de l'Atelier, en-tête de Fadi effacé
 await atelierPret(pageFresh);
 check("bibliothèque · cas P.118 sans l'exemple dans le compte : l'exemple est importé puis ouvert à l'étape 10, Atelier monté (toast « Exemple P.118 importé »)", (await pageFresh.locator(".fadi-topbar-title h1").textContent()) === "P.118 — Escalier B et mezzanine" && (await pageFresh.locator(".atelier-n .plan2d").count()) === 1, freshToast ? "toast vu" : "toast non observé (effacé avant la lecture)");

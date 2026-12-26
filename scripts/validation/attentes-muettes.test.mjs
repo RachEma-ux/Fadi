@@ -10,8 +10,10 @@ import { test } from "node:test";
 
 const E2E = new URL("../../apps/web/e2e/", import.meta.url);
 const REPRISES = [
-  "atelier-barre", "atelier-canevas", "calcul-coupure-reseau", "comptes-admin", "extensions-ecarts", "p2-automatisation",
-  "planche-points-de-sauvegarde", "planche-versions", "recette-p118", "studio-domaines", "studio-navigation",
+  "atelier-automatisation", "atelier-barre", "atelier-canevas", "atelier-nouveau", "calcul-coupure-reseau",
+  "comptes-admin", "extensions-ecarts", "geodata", "p2-automatisation", "p2-coordination", "parcours-scenario",
+  "planche-points-de-sauvegarde", "planche-versions", "recette-p118", "revue-externe", "studio-accessibilite",
+  "studio-domaines", "studio-g1", "studio-navigation", "studio-preuves-b", "studio-preuves-d1",
 ];
 const AVALE = /\.catch\(\(\) ?=> ?(\{\}|undefined|null|false)\)/, ATTENTE = /\bwaitFor\w*\(/;
 
