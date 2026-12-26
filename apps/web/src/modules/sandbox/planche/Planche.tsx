@@ -14842,13 +14842,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, hist.present.modele]);
   const scenePub = scenePresValide && scenePresValide.tailles ? { complete: scenePresValide.scene.rapport.trianglesComplete, allegee: scenePresValide.scene.rapport.trianglesAllegee, octets: scenePresValide.tailles.complete + scenePresValide.tailles.allegee } : null;
+  // Garder le jeton choisi pour la réconciliation, jamais son ancienne audience pour les commandes.
+  const publieesLues = etatListePub === "lue" ? publiees : null;
   const disponibiliteCommandePub = (id: IdCommandePublication) => {
-    const p = choisiePub === null ? undefined : publiees.find((x) => x.jeton === choisiePub && presentationActive(x, aujourdhuiPub));
+    const p = choisiePub === null ? undefined : publieesLues?.find((x) => x.jeton === choisiePub && presentationActive(x, aujourdhuiPub));
     return disponibilitePublication(id, { vide: dessinVide, planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: p !== undefined, audience: p?.audience ?? null, organisations: organisationsPub });
   };
   /** Disponibilité d'une commande pour la publication d'une ligne (audience de cette ligne). */
   const disponibiliteLignePub = (id: IdCommandePublication, p: PresentationPubliee) =>
-    disponibilitePublication(id, { vide: false, planAccepte: true, occupe: calculPub, choisie: presentationActive(p, aujourdhuiPub), audience: p.audience, organisations: organisationsPub });
+    disponibilitePublication(id, { vide: false, planAccepte: true, occupe: calculPub, choisie: publieesLues !== null && presentationActive(p, aujourdhuiPub), audience: publieesLues ? p.audience : null, organisations: organisationsPub });
   // Sans organisation active, « organisations » n'est pas proposable : le choix revient à « moi ».
   useEffect(() => {
     if (organisationsPub === 0) setAudiencePub("moi");
@@ -14896,7 +14898,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "publier-presentation") return;
     const d = disponibiliteCommandePub(id);
     const cible = jeton ?? choisiePub;
-    const publicationCible = publiees.find((p) => p.jeton === cible);
+    const publicationCible = publieesLues?.find((p) => p.jeton === cible);
+    if (id !== "envoyer-publication" && !publicationCible) return;
     if (id === "restreindre-presentation" || id === "ouvrir-presentation-organisations") {
       // Disponibilité jugée sur la publication visée (ligne ou publication choisie), jamais contournée.
       if (!cible || !publicationCible || !disponibiliteLignePub(id, publicationCible).disponible) return;
@@ -14915,9 +14918,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return;
     }
     if (!d.disponible && !(jeton && id !== "envoyer-publication")) return;
-    if (id === "copier-lien-presentation" && cible) {
+    if (id === "copier-lien-presentation" && cible && publicationCible) {
       copierLienPub(cible);
-      return setMessage(t(publicationCible?.audience === "organisations" ? "planche.publication.message.copie" : "planche.publication.message.copie.moi"));
+      return setMessage(t(publicationCible.audience === "organisations" ? "planche.publication.message.copie" : "planche.publication.message.copie.moi"));
     }
     if (id === "revoquer-presentation" && cible) return setRevocationPub(cible);
     if (id !== "envoyer-publication") return;
@@ -21127,11 +21130,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 echeance={echeancePub}
                 onEcheance={setEcheancePub}
                 organisations={organisationsPub}
-                publiees={etatListePub === "lue" ? publiees : null}
+                publiees={publieesLues}
                 aujourdhui={aujourdhuiPub}
                 choisie={choisiePub}
                 onChoisir={setChoisiePub}
-                revocation={revocationPub === null ? null : { nom: publiees.find((p) => p.jeton === revocationPub)?.nom ?? "", onConfirmer: () => revoquerPub(revocationPub), onAnnuler: () => setRevocationPub(null) }}
+                revocation={revocationPub === null ? null : { nom: publieesLues?.find((p) => p.jeton === revocationPub)?.nom ?? "", onConfirmer: () => revoquerPub(revocationPub), onAnnuler: () => setRevocationPub(null) }}
                 lumiere={!lumierePieces.voulue ? "non" : (() => {
                   const e = eclairageDeLaVue(hist.present.modele);
                   return e === null ? "nuit" : lumierePieces.pretes(scenePresValide?.scene ?? null, e) ? "prete" : "oui";

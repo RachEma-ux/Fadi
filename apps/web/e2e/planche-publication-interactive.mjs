@@ -220,13 +220,53 @@ try {
   // --- Position : A garde sa copie, B lit la copie sans position (ni direction du soleil) --------------------------------
   const lue = async (p, j) => (await appel(p, "GET", `/presentation/api/${j}`)).body?.publication;
   const soleil = { x: 0.3, y: -0.5, z: 0.8 };
+  // Retenir la liste réelle avant la seconde publication. La lecture suivante doit gagner.
+  await panneau.locator(".canevas-fermer").first().click();
+  await panneau.waitFor({ state: "detached" });
+  await page.evaluate(() => {
+    const lire = window.fetch;
+    const retenue = Promise.withResolvers();
+    window.libererListe = retenue.resolve;
+    window.fetch = async (...args) => {
+      const reponse = await lire(...args);
+      if (new URL(reponse.url).pathname === "/sandbox/presentations") {
+        window.fetch = lire;
+        window.listeRetenue = true;
+        await retenue.promise;
+      }
+      return reponse;
+    };
+    const copies = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true, value: { copies, writeText: async (texte) => { copies.push(texte); } },
+    });
+  });
+  await troisTemps("u", "publier-presentation");
+  await page.waitForFunction(() => window.listeRetenue);
+  await troisTemps("Shift+l", "copier-lien-presentation");
+  check("Maj+L pendant la lecture : aucun lien issu de l’ancienne liste", await page.evaluate(() => navigator.clipboard.copies.length === 0));
   const avecSoleil = await appel(page, "POST", "/sandbox/presentations", { publication: { ...(await lue(page, jetonPub)), soleil }, echeance: null, audience: "organisations" });
   const jetonSoleil = avecSoleil.body?.presentation?.jeton;
+  const cibleChoisie = panneau.locator(`[data-planche-publication-item='${jetonPub}'][aria-current='true']`);
+  const autre = panneau.locator(`[data-planche-publication-item='${jetonSoleil}']`);
+  try {
+    await relire();
+    await autre.waitFor();
+    check("après relecture : la publication choisie reste sélectionnée", await cibleChoisie.isVisible());
+  } finally {
+    await page.evaluate(() => window.libererListe());
+  }
+  await troisTemps("Shift+l", "copier-lien-presentation");
+  const copies = await page.evaluate(() => navigator.clipboard.copies);
+  check("réponses inversées : liste récente et lien choisi conservés", await autre.isVisible() && await cibleChoisie.isVisible()
+    && copies.length === 1 && copies[0].endsWith(`/presentation/${jetonPub}`));
+  await page.evaluate(() => { delete navigator.clipboard; });
   const [chezA, chezB] = [await lue(page, jetonSoleil), await lue(pageB, jetonSoleil)];
   check("le propriétaire relit la direction du soleil, un membre non ; la scène lui est servie", JSON.stringify(chezA?.soleil) === JSON.stringify(soleil) && chezB?.soleil === null && chezB?.scenes?.complete?.length > 0, `${avecSoleil.status}`);
   const illisible = await appel(page, "POST", "/sandbox/presentations", { publication: { ...chezA, scenes: { complete: "AAAA", allegee: "AAAA" } }, echeance: null, audience: "organisations" });
   check("copie sans position impossible : non ouverte aux organisations", illisible.status === 409 && illisible.body?.error === "non_montrable", `${illisible.status} ${illisible.body?.error}`);
   await appel(page, "POST", `/sandbox/presentations/${jetonSoleil}/revoquer`, {});
+  await relire();
 
   // --- A restreint (bouton de la ligne) : B ne lit plus ------------------------------------------------------------------
   await ligne.locator("[data-planche-commande='restreindre-presentation']").click();
