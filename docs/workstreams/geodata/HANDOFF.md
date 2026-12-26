@@ -18,6 +18,14 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Relief publié et catalogue vérifié, E70 ; connecteurs vérifiés sur demande, GWS-510 (26 décembre 2026)** : lots de la
+  troisième PR groupée #964 (branche `claude/project-thread-1sgn9b-groupe-b3t`, empilée sur #963). E70 : producteur de
+  relief et services de terrain (`apps/api/src/lib/geodata/producteurs/relief.ts`, `terrain/services.ts`) ; GWS-308,
+  recette des huit territoires `apps/web/e2e/geodata-territoires.mjs` (compte rendu `E70-TERRITOIRES.md`), hors CI car la
+  base de CI n'a ni fiches ni découpage : terrain haute résolution et repli mondial restent à jouer sur une base peuplée. GWS-510 : `scripts/geodata/essayer-connecteur.mjs` et `essayer-registre.mjs`, mode d'emploi
+  `docs/geodata/ESSAIS-CONNECTEURS.md`. Tests API à base de données en CI seulement. Prochaine action : CI verte de #964,
+  fusion après #963.
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-jeu-zone`,
   posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
   écrans, recette `geodata-jeux-contexte`. Prochaine action : relecture, PR après `-credit-reunion`.

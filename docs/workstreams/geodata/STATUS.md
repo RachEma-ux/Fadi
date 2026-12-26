@@ -11,6 +11,12 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
 ## Faits vérifiés
 
+- **E70 et GWS-510 (26 décembre 2026), en PR, non fusionnés** : relief publié et catalogue vérifié (E70, GWS-308 : recette des huit
+  territoires, hors CI, terrain haute résolution et repli mondial encore à jouer sur une base peuplée), connecteurs
+  essayés sur demande (GWS-510), dans la troisième PR groupée #964. Vérifié en local : typecheck web et API à 0,
+  `npm run test:scripts` vert ; `geodata-terrain-services.test.ts` et `geodata-terrain-fond-mondial.test.ts` demandent la
+  base de test et ne tournent qu'en CI. CI de #964 : fait foi.
+
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
   du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
   réduite. Le contour est copié dans le jeu : une zone modifiée ensuite est signalée et ne change le jeu que par le geste

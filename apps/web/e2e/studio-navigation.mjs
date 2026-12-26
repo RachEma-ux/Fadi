@@ -1149,10 +1149,38 @@ try {
   check("annotations : relues du serveur (liens, sommet, aucune valeur d'angle stockée ; texte tel quel)",
     angServeur.links.first.objectId === ligneA && angServeur.links.second.objectId === ligneB && angServeur.vertex.x === 40 && angServeur.vertex.y === 40 && !("value" in angServeur)
     && texteServeur.content === "Séjour — nord" && texteServeur.height === 0.5 && texteServeur.justification === "center", JSON.stringify(annotes.revision.document.annotations));
-  const empreinteAnnotations = await empreinte();
+  // Le cadre revient à sa valeur initiale au montage. Comparer les tracés après Cadrer, sur la révision affichée.
+  const empreinteCadree = async (revision) => {
+    await page.waitForFunction((id) => document.querySelector("[data-studio-revision-affichee]")?.getAttribute("title") === id, revision.id);
+    const vueAvantCadrer = await planche.getAttribute("viewBox");
+    await cliquerBouton(outils, "Cadrer");
+    const calques = new Map((revision.document.layers ?? []).map((l) => [l.id, l.visible]));
+    const idsVisibles = revision.document.objects.filter((o) => {
+      const id = o.layerId ?? "default";
+      return calques.get(id) ?? (id === "default");
+    }).map((o) => o.id);
+    await page.waitForFunction((ids) => {
+      const svg = document.querySelector('svg[aria-label="Planche de dessin 2D"]');
+      if (!svg?.clientWidth || !svg.clientHeight) return false;
+      const formes = [...svg.querySelectorAll("g.studio-shape[data-studio-objet]")];
+      const traces = new Set(formes.filter((e) => e.querySelector(":scope > :is(line, rect, circle, path)"))
+        .map((e) => e.getAttribute("data-studio-objet")));
+      return formes.length === ids.length && traces.size === ids.length && ids.every((id) => traces.has(id));
+    }, idsVisibles);
+    const cadre = await planche.evaluate((svg) => [svg.getAttribute("viewBox"), svg.clientWidth, svg.clientHeight]);
+    return { vueAvantCadrer, cadre, svg: await empreinte() };
+  };
+  function verifierDessinCadre(nom, avant, apres) {
+    check(`${nom} : même cadrage et mêmes dimensions après Cadrer`, JSON.stringify(avant.cadre) === JSON.stringify(apres.cadre),
+      JSON.stringify({ avant: avant.cadre, apres: apres.cadre, vueAvantCadrer: avant.vueAvantCadrer, vueApresRechargement: apres.vueAvantCadrer }));
+    check(`${nom} : l'actualisation restitue le même dessin`, apres.svg === avant.svg);
+  }
+  const empreinteAnnotations = await empreinteCadree(annotes.revision);
   await page.reload();
   await page.locator("svg [data-studio-cote-angulaire]").waitFor({ state: "attached" });
-  check("annotations : l'actualisation restitue le même dessin", (await empreinte()) === empreinteAnnotations && JSON.stringify((await a.api("get", variantePath)).revision) === JSON.stringify(annotes.revision));
+  const annotationsRelues = (await a.api("get", variantePath)).revision;
+  check("annotations : révision complète identique après actualisation", JSON.stringify(annotationsRelues) === JSON.stringify(annotes.revision));
+  verifierDessinCadre("annotations", empreinteAnnotations, await empreinteCadree(annotes.revision));
   // Suppression de la ligne B : la cote angulaire passe « à résoudre », elle n'est ni supprimée ni rattachée ailleurs.
   await page.locator(`[data-studio-objet="${ligneB}"]`).focus();
   await page.keyboard.press("Enter");
@@ -1165,11 +1193,14 @@ try {
   await page.keyboard.press("Control+s");
   await page.getByRole("status").filter({ hasText: /^Enregistré sur le serveur$/ }).waitFor();
   const resolu = await a.api("get", variantePath);
-  const empreinteResoudre = await empreinte();
+  const empreinteResoudre = await empreinteCadree(resolu.revision);
   await page.reload();
   await page.locator("[data-studio-cotes-angulaires-a-resoudre]").waitFor();
-  check("annotations : « à résoudre » enregistré, actualisation identique", resolu.revision.document.annotations.find((x) => x.type === "angular-dimension").toResolve === true
-    && (await empreinte()) === empreinteResoudre && JSON.stringify((await a.api("get", variantePath)).revision) === JSON.stringify(resolu.revision));
+  const resoluRelu = (await a.api("get", variantePath)).revision;
+  check("annotations : « à résoudre » enregistré, révision complète identique après actualisation",
+    resolu.revision.document.annotations.find((x) => x.type === "angular-dimension").toResolve === true
+    && JSON.stringify(resoluRelu) === JSON.stringify(resolu.revision));
+  verifierDessinCadre("annotations à résoudre", empreinteResoudre, await empreinteCadree(resolu.revision));
   const dxfAnnotations = await page.request.get(`${BASE}${variantePath}/export?format=dxf`);
   if (dxfAnnotations.status() === 404) console.log("· export DXF : point d'entrée absent de ce serveur");
   else {
@@ -1438,10 +1469,12 @@ try {
     && JSON.stringify([miroir.type, miroir.origin, miroir.width, miroir.height]) === JSON.stringify(["rectangle", { x: 39, y: -12 }, 1, 2])
     && miroirArc.type === "arc" && miroirArc.radius === 1,
     JSON.stringify({ rectT, cercleT, ligneT, arcT, copie3, miroir, miroirArc }));
-  const empreinteT = await empreinte();
+  const empreinteT = await empreinteCadree(transfo.revision);
   await page.reload();
   await page.locator(`[data-studio-objet="${formesT[0]}"]`).waitFor({ state: "attached" });
-  check("transformations : l'actualisation restitue le même dessin", (await empreinte()) === empreinteT && JSON.stringify((await a.api("get", variantePath)).revision) === JSON.stringify(transfo.revision));
+  const transfoRelue = (await a.api("get", variantePath)).revision;
+  check("transformations : révision complète identique après actualisation", JSON.stringify(transfoRelue) === JSON.stringify(transfo.revision));
+  verifierDessinCadre("transformations", empreinteT, await empreinteCadree(transfo.revision));
 
   // Murs et ouvertures (A.4, REC-A-03) : famille « Architecture » (Mur W, Ouverture H, Modifier J, Supprimer
   // avec cascade Ctrl+Suppr), aucune dimension proposée ; mur 6 × 3 × 0,2 m saisi au clavier, ouverture 1 × 2,1 m posée

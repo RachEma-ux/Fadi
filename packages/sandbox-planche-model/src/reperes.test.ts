@@ -22,6 +22,7 @@ import {
   contexteTemporaire,
   deplacerOrigine,
   historiqueInitial,
+  memeRepere,
   pivoterRepere,
   planDuRepere,
   pousserContexte,
@@ -276,6 +277,30 @@ describe("AX06 (modèle) — plan de travail et verrou", () => {
 });
 
 describe("AX07 (modèle) — historique des contextes, distinct de la géométrie", () => {
+  it("une origine lointaine déplacée de 20 mm devient le repère actif", () => {
+    const repere = { ...REPERE_DU_MODELE, origine: v3(2600000, 1200000, 512) };
+    const ancien = contexteTemporaire(CONTEXTE_MODELE, repere);
+    const historique = historiqueInitial(ancien);
+    const proche = { ...repere, origine: v3(2600000 + .5e-6, 1200000, 512) };
+    const deplace = { ...repere, origine: v3(2600000.02, 1200000, 512) };
+    expect(memeRepere(repere, proche)).toBe(true);
+    expect(pousserContexte(historique, contexteTemporaire(ancien, proche))).toBe(historique);
+    expect(memeRepere(repere, deplace)).toBe(false);
+    const suivant = contexteTemporaire(ancien, deplace);
+    expect(pousserContexte(historique, suivant)).toEqual({ courant: suivant, precedents: [ancien] });
+  });
+
+  it("compare les directions avec leur propre tolérance et inclut 1 µm sur l’origine", () => {
+    const r = REPERE_DU_MODELE;
+    expect(memeRepere(r, { ...r, origine: v3(1e-6, 0, 0) })).toBe(true);
+    expect(memeRepere(r, { ...r, origine: v3(.8e-6, .8e-6, 0) })).toBe(false);
+    const proche = pivoterRepere(r, "z", "modele", 5e-9);
+    const tourne = pivoterRepere(r, "z", "modele", 2e-8);
+    if (!proche.ok || !tourne.ok) throw new Error("Repère de test invalide");
+    expect(memeRepere(r, proche.repere)).toBe(true);
+    expect(memeRepere(r, tourne.repere)).toBe(false);
+  });
+
   it("Précédent revient au contexte antérieur ; un contexte identique ne crée pas d'entrée ; au plus 20 entrées", () => {
     let h = historiqueInitial();
     const t1 = contexteTemporaire(h.courant, aile());

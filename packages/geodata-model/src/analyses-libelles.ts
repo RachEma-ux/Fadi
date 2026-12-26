@@ -21,4 +21,5 @@ export const NOMS_RUBRIQUES: Readonly<Record<string, string>> = {
   "pente-moyenne": "Pente moyenne",
   "pente-maximale": "Pente maximale",
   "pas-du-relief": "Pas du relief",
+  "relief-haute-resolution": "Relief haute résolution",
 };

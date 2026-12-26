@@ -6,7 +6,7 @@ import { cleOccurrenceMetre } from "./metres-nomenclatures.js";
 import { DIRECTIONS_JEU, lireJeuxVoisins, poserJeuVoisin, type DirectionJeu, type PorteeJeu } from "./jeu-voisins.js";
 import { REPERE_DU_MODELE, validerRepere } from "./reperes.js";
 import { executerScript } from "./scripts.js";
-import { v3 } from "./vecteur.js";
+import { TOL, v3 } from "./vecteur.js";
 
 const f = JSON.parse(readFileSync(new URL("./fixtures/planche-f11-7-jeux.json", import.meta.url), "utf8")) as {modele:unknown;cible:string;diagonal:string};
 const m=lireModelePlanche(f.modele)!;
@@ -95,6 +95,24 @@ describe("F11.7, six jeux d’enveloppes et translation native",()=>{
 
     const partage=copier(x,[g.occurrence],v3(30,0,0)).modele;
     expect(poserJeuVoisin(partage,id,q,lu(partage,id,"x+",q),1)).toEqual({ok:false,motif:"partage"});
+  });
+  it("le jeu relu garde la précision de la pose sous un parent cisaillé", () => {
+    const a = caisse(modeleVide(), 0, 0, 0, 1, 4, 1);
+    const b = caisse(a.modele, 7, 0, 0, 1, 4, 1);
+    const g = grouper(b.modele, [a.id, b.id], { genre: "composant" });
+    const modele = structuredClone(g.modele);
+    const parent = modele.racine.occurrences[g.occurrence]!;
+    Object.assign(parent, { transformation: [1,1,0,2600000,0,1e-6,0,1200000,0,0,1,512,0,0,0,1] });
+    const id = Object.keys(modele.definitions[parent.definition]!.contenu.occurrences)[0]!;
+    const portee = { chemin: [g.occurrence], repere: { ...REPERE_DU_MODELE, origine: v3(2600000, 1200000, 512) } };
+    const avant = lu(modele, id, "x+", portee);
+    expect(avant.distance).toBeCloseTo(2, 8);
+    const valeur = 1.98;
+    const r = poserJeuVoisin(modele, id, portee, avant, valeur);
+    if (!r.ok) throw Error(r.motif);
+    const apres = lu(r.modele, id, "x+", portee);
+    expect(Math.abs(apres.distance! - valeur)).toBeLessThan(TOL);
+    expect(lu(modele, id, "x+", portee)).toEqual(avant);
   });
   it("refuse les verrous, les valeurs négatives et les repères invalides",()=>{
     const j=lu(m);

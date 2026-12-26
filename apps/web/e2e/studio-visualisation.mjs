@@ -178,9 +178,19 @@ try {
   await panneauVue.locator("[data-studio-exporter-png]:not([disabled])").waitFor();
   const ajustementsAvantPng = (await json("get", `${variantePath}/ajustements-quantites`)).sequence;
   const envoisAvantPng = envois.length;
+  const canevasRendu = page.locator("canvas[data-studio-vue3d-canvas]");
+  await page.waitForFunction(() => globalThis.__fadiVue3d?.qualite());
+  await page.evaluate(() => {
+    globalThis.__fadiVue3d.charge(40);
+    globalThis.__fadiVue3d.rendre(24);
+  });
+  await page.locator("[data-studio-qualite-reduite]").waitFor();
+  const ecranReduit = await canevasRendu.evaluate((c) => ({ largeur: c.width, hauteur: c.height }));
   const telechargement = page.waitForEvent("download");
   await page.keyboard.press("F4");
   const fichier = await telechargement;
+  await page.evaluate(() => globalThis.__fadiVue3d.charge(0));
+  const ecranRestaure = await canevasRendu.evaluate((c) => ({ largeur: c.width, hauteur: c.height }));
   // E.5-05 (négatif) : produire l'image n'émet aucune commande et ne touche ni le BIM ni le métré.
   await page.waitForTimeout(300);
   const teteApresPng = (await json("get", variantePath)).revision;
@@ -192,6 +202,14 @@ try {
   const textes = textesPng(octets);
   const p = textes?.["fadi:rendu"] ? JSON.parse(textes["fadi:rendu"]) : null;
   check("PNG : vrai fichier PNG tiré du canevas", !!textes && octets.length > 1000, String(octets.length));
+  const largeurPng = octets.readUInt32BE(16), hauteurPng = octets.readUInt32BE(20);
+  check("PNG : dimensions de provenance égales à celles du fichier en qualité complète",
+    p?.parametres?.largeurPx === largeurPng && p.parametres.hauteurPx === hauteurPng && p.parametres.qualite === "complète"
+      && largeurPng > ecranReduit.largeur && hauteurPng > ecranReduit.hauteur,
+    JSON.stringify({ provenance: p?.parametres, largeurPng, hauteurPng, ecranReduit }));
+  check("PNG : la vue retrouve les dimensions de présentation réduites après la capture",
+    ecranRestaure.largeur === ecranReduit.largeur && ecranRestaure.hauteur === ecranReduit.hauteur,
+    JSON.stringify({ ecranReduit, ecranRestaure }));
   check("provenance : « rendu du modèle », étude, variante, révision de tête, scène, date", p?.nature === "rendu du modèle" && p.schema === "studio-rendu/1" && p.etude?.nom === "Étude visualisation" && p.variante?.id === variantId && p.revisionId === docApres.id && p.scene?.id === sceneId && p.scene.nom === "Vue de recette" && Math.abs(Date.parse(p.date) - Date.now()) < 120_000 && p.repere === "local-3d", JSON.stringify(p));
   check("PNG : nom de fichier dérivé de la variante, de la scène et de la révision", fichier.suggestedFilename() === `rendu-Variante-initiale-Vue-de-recette-${docApres.id.slice(-8).replace(/[^A-Za-z0-9]+/g, "-")}.png`, fichier.suggestedFilename());
 

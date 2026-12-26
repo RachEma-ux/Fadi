@@ -238,9 +238,12 @@ export class ApiSessionsDessin {
     return json<{ session: FicheSessionDessin; participants: ParticipantDessin[] }>(this.appel, adresseSessions(projet), { method: "POST", body: JSON.stringify({ ...c, modele: modelePartage(c.modele, position), position }) });
   }
 
-  lire(projet: string, id: string, depuis?: number) {
-    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; moi?: string; modeleBase?: unknown; zero?: unknown; position?: unknown; operations: OperationSession[]; reservations?: unknown }>(
+  async lire(projet: string, id: string, depuis?: number) {
+    const r = await json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; moi?: string; modeleBase?: unknown; zero?: unknown; position?: unknown; operations: OperationSession[]; reservations?: unknown }>(
       this.appel, `${adresseSession(projet, id)}${depuis !== undefined ? `?depuis=${depuis}` : ""}`);
+    // Les en-têtes peuvent arriver alors que le corps ne peut pas être lu.
+    if (r.genre === "ok" && !Array.isArray(r.valeur?.operations)) return { genre: "hors-ligne" } as const;
+    return r;
   }
 
   inviter(projet: string, id: string, userId: string) {
@@ -388,15 +391,20 @@ export class SuiviSession {
   }
   /** Le serveur annonce une opération enregistrée : relue maintenant, ou après l'envoi en cours. */
   annonce(seq: number): void {
-    if (seq <= this.seq) return;
-    if (this.enRoute) { this.relectureDemandee = true; return; }
-    void this.relire().then((nouvelles) => { if (nouvelles.length && !this.file.length && !this.enRoute) this.rappels.dessin(this.dessin, nouvelles); });
+    if (this.arrete || seq <= this.seq) return;
+    this.relectureDemandee = true;
+    void this.vider();
   }
 
   /** Relit les opérations enregistrées depuis la dernière connue (retour de connexion, annonce). */
   async relire(): Promise<readonly OperationSession[]> {
-    const r = await this.api.lire(this.projet, this.id, this.seq);
-    if (r.genre !== "ok") return [];
+    if (this.arrete) return [];
+    let r = await this.api.lire(this.projet, this.id, this.seq);
+    // Le canal peut rester connecté malgré un échec du GET. Une seule reprise immédiate.
+    if (!this.arrete && (r.genre === "hors-ligne" || (r.genre === "refus" && r.status >= 500))) {
+      r = await this.api.lire(this.projet, this.id, this.seq);
+    }
+    if (this.arrete || r.genre !== "ok") return [];
     return this.ajouter(r.valeur.operations.filter((o) => o.seq > this.seq));
   }
 
@@ -415,6 +423,7 @@ export class SuiviSession {
     if (this.enRoute) return;
     this.enRoute = true;
     const nouvelles: OperationSession[] = [];
+    let editionTraitee = false;
     try {
       let horsLigne = false;
       while (!this.arrete) {
@@ -426,6 +435,7 @@ export class SuiviSession {
           nouvelles.push(...(await this.relire()));
           continue;
         }
+        editionTraitee = true;
         const e = this.file[0]!;
         let corps: { baseSeq: number; delta: DeltaPlanche; annule?: number };
         if (e.calcule) corps = e.calcule;
@@ -461,7 +471,7 @@ export class SuiviSession {
     } finally {
       this.enRoute = false;
     }
-    if (!this.file.length && !this.arrete) this.rappels.dessin(this.dessin, nouvelles);
+    if (!this.file.length && !this.arrete && (editionTraitee || nouvelles.length)) this.rappels.dessin(this.dessin, nouvelles);
     this.rappels.etat();
   }
 
@@ -471,13 +481,20 @@ export class SuiviSession {
     this.rappels.refus(r, libelle);
   }
 
-  /** Retour de la connexion : relit, puis renvoie ce qui attendait. */
+  /** Retour de la connexion : reprend la file ou relit s’il n’y a rien à envoyer. */
   async reprendre(): Promise<void> {
-    if (this.enRoute) return;
-    if (this.file.length) return this.vider();
-    const nouvelles = await this.relire();
-    if (nouvelles.length && !this.file.length) this.rappels.dessin(this.dessin, nouvelles);
+    if (this.arrete || this.enRoute) return;
+    if (!this.file.length) this.relectureDemandee = true;
+    return this.vider();
   }
+}
+
+/** La reprise affiche le suivi qui l'a lancée s'il est toujours actif et courant. */
+export async function reprendreSessionCourante(lireSuivi: () => SuiviSession | null, afficher: RappelsSuivi["dessin"]): Promise<void> {
+  const suivi = lireSuivi();
+  if (!suivi) return;
+  await suivi.reprendre();
+  if (lireSuivi() === suivi && suivi.envoiTermine) afficher(suivi.dessin, []);
 }
 
 /** Dessin de départ relu (comme une Planche enregistrée) ; `null` s'il est illisible. */
