@@ -120,6 +120,8 @@ try{
   assert.equal(serveur.version,sauvegardeAnnulation.version);
   assert.equal(serveur.incarnation,initial.incarnation);
   assert.deepEqual(serveur.modele,attendu,"La version serveur acquittée contient précisément la pose restaurée");
+  // Une nouvelle écriture a pu partir pendant la lecture serveur.
+  await attendreDansLaPage(p,async()=>await window.f18PlancheAuRepos());
   assert.equal(requetes.size,0,"Aucun PUT en vol avant la relecture");
   await p.reload();
   await p.waitForFunction(({occurrence,definition})=>window.fadiPlanche?.modele().racine.occurrences[occurrence]?.definition===definition,
