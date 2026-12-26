@@ -16,8 +16,8 @@ export const OUTILS_CAMERA_TEMPORAIRES: ReadonlySet<string> = new Set(["zoom-ete
 export const estOutilCamera = (id: string): id is OutilCamera => OUTILS_CAMERA.has(id);
 /** Outils de solides (lot 6) : le moteur booléen (manifold-3d) est chargé à la demande au premier choix de l'un d'eux. */
 export const OUTILS_SOLIDES: ReadonlySet<string> = new Set(["enveloppe-exterieure", "union", "soustraction", "ajuster", "intersection", "scinder"]);
-/** Outils qui demandent le moteur booléen (chargé à leur premier choix) : solides, Coupe par profil et « couper après pose » (lot L13), Assemblage bois (F08.10). */
-export const OUTILS_BOOLEENS: ReadonlySet<string> = new Set([...OUTILS_SOLIDES, "coupe-profil", "profiles-aretes", "assemblage-bois"]);
+/** Outils qui demandent le moteur booléen (chargé à leur premier choix) : solides, Coupe par profil, « couper après pose » (lot L13), Assemblage bois (F08.10) et Dalle entre des murs séparés (F2-021). */
+export const OUTILS_BOOLEENS: ReadonlySet<string> = new Set([...OUTILS_SOLIDES, "coupe-profil", "profiles-aretes", "assemblage-bois", "dalle"]);
 
 /** Outils permis à un lecteur (C25) : navigation et sélection seulement. */
 const OUTILS_LECTURE: ReadonlySet<string> = new Set(["selection", "lasso", "metre", "orbite", "panoramique", "zoom", "zoom-etendu", "zoom-fenetre", "positionner-camera", "regarder-autour", "marcher"]);

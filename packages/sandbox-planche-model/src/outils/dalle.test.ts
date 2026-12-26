@@ -4,7 +4,7 @@ import { dallesDuModele, poserDalle, surfaceDalle } from "../dalles.js";
 import { ajouterRectangle, boiteOccurrence, modeleVide, type Modele } from "../geometrie-libre.js";
 import { poserMurs } from "../murs.js";
 import { v3 } from "../vecteur.js";
-import { ERREUR_DALLE_AMBIGUE, ERREUR_DALLE_PARAMETRES, ERREUR_DALLE_SANS_DALLE, ERREUR_DALLE_SANS_MUR, machineDalle, type EtatDalle } from "./dalle.js";
+import { ERREUR_DALLE_AMBIGUE, ERREUR_DALLE_PARAMETRES, ERREUR_DALLE_SANS_DALLE, ERREUR_DALLE_SANS_MUR, MOTIFS_CONTOUR_MURS, machineDalle, type EtatDalle } from "./dalle.js";
 import { clic, partie, saisie, survol, touche } from "./essais-formes.js";
 
 const P = { epaisseur: 0.2, usage: "plancher" as const, decalage: 0 };
@@ -76,6 +76,17 @@ describe("outil Dalle", () => {
     expect(surfaceDalle(dallesDuModele(p.modele)[0]!)).toBeCloseTo(4.8 * 3.8, 6);
     p.jouer(clic(20, 20));
     expect(p.etat.erreur).toBe(ERREUR_DALLE_SANS_MUR);
+  });
+
+  it("murs séparés (F2-021), moteur pas encore chargé : message clair, rien n'est posé", () => {
+    const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(5, 0, 0)], [v3(5, 0, 0), v3(5, 4, 0)], [v3(5, 4, 0), v3(0, 4, 0)], [v3(0, 4, 0), v3(0, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe" });
+    if (!r.ok) throw new Error("murs");
+    const p = avec(r.modele);
+    p.etat = machineDalle.configurer!(p.etat, "contour", "murs", p.ctx()).etat;
+    p.jouer(clic(2, 2));
+    expect(p.etat.erreur).toBe(MOTIFS_CONTOUR_MURS.moteur);
+    expect(p.operations).toEqual([]);
+    expect(p.modele).toBe(r.modele);
   });
 
   it("contour depuis une face horizontale", () => {
