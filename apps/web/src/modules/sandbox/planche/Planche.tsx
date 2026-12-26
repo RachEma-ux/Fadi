@@ -713,7 +713,6 @@ import {
   ajouterReference,
   controlerRecolement,
   deplacerReference,
-  lireMaillages,
   maillagesReference,
   formatDuFichier,
   estFormatRefuse,
@@ -888,7 +887,7 @@ import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs, relireContoursK1,
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
-import { type EtatImport, lancerImport, lireFbxHorsFil, noterPose, preparerReferenceFabricant } from "./import-hors-fil";
+import { type EtatImport, lancerImport, lireFbxHorsFil, lireReferenceHorsFil, noterPose, preparerReferenceFabricant } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
 import { avecCourante, avecInfo, avecInfosCompte, infosCompteDe, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, PLANCHES_MAX, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
 import { ChoixPeripherique, ReglagesNavigationPanneau } from "../panneaux/Navigation";
@@ -9363,13 +9362,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // fichier posé deux fois avec deux axes garde ses deux orientations).
   const cleFichierReference = (r: { readonly fichier: { readonly empreinte: string }; readonly axe?: string | undefined; readonly format?: string }) =>
     `${r.fichier.empreinte}|${r.axe ?? "z"}${r.format === "step" ? "|step" : ""}`;
-  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe" | "step-indisponible">>>({});
-  const controleRelecturesStep = useRef<AbortController | null>(null);
+  type EtatFichierReference = { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "travailleur-indisponible";
+  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, EtatFichierReference>>>({});
+  const controleLecturesReferences = useRef<AbortController | null>(null);
   useEffect(() => {
     const controle = new AbortController();
-    controleRelecturesStep.current = controle;
-    setFichiersReferences((courants) => Object.values(courants).some((etat) => etat === "step-occupe" || etat === "step-indisponible")
-      ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => etat !== "step-occupe" && etat !== "step-indisponible"))
+    controleLecturesReferences.current = controle;
+    const aRelire = (etat: EtatFichierReference) => etat === "step-occupe" || etat === "step-indisponible" || etat === "travailleur-indisponible";
+    setFichiersReferences((courants) => Object.values(courants).some(aRelire)
+      ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => !aRelire(etat)))
       : courants);
     return () => controle.abort();
   }, [indexPlanches.courante]);
@@ -9409,17 +9410,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     operer(libelle, () => ({ modele: r.modele, ...(message ? { message } : {}) }));
   };
   // Relecture des fichiers absents (ouverture d'un dessin, annulation d'une suppression) : une fois par empreinte.
-  const enLecture = useRef(new Set<string>());
+  const enLecture = useRef(new Map<string, AbortSignal | undefined>());
   useEffect(() => {
     for (const r of referencesListe) {
       if (estNuage(r) || !formatReferencePrisEnCharge(r)) continue;
+      const formatFichier = r.format === "obj" || r.format === "stl" || r.format === "ifc" ? r.format : null;
+      const parPlanche = r.format === "step" || formatFichier !== null;
+      const planche = indexPlanches.courante;
       const cle = cleFichierReference(r);
-      const cleLecture = r.format === "step" ? `${indexPlanches.courante}|${cle}` : cle;
-      if (fichiersReferences[cle] !== undefined || enLecture.current.has(cleLecture)) continue;
-      enLecture.current.add(cleLecture);
-      const signal = r.format === "step" ? controleRelecturesStep.current?.signal : undefined;
+      const cleLecture = parPlanche ? `${planche}|${cle}` : cle;
+      const signal = parPlanche ? controleLecturesReferences.current?.signal : undefined;
+      if (fichiersReferences[cle] !== undefined || (enLecture.current.has(cleLecture) && enLecture.current.get(cleLecture) === signal)) continue;
+      enLecture.current.set(cleLecture, signal);
+      const courante = () => !signal?.aborted && (!parPlanche || indexRef.current.courante === planche);
       void (async () => {
-        let etat: { positions: Float32Array } | "introuvable" | "step-occupe" | "step-indisponible";
+        let etat: Exclude<EtatFichierReference, "lecture">;
         try {
           if (r.format === "step") {
             const step = await relireStepReference(r.fichier.id, signal);
@@ -9428,6 +9433,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             signal?.addEventListener("abort", preparation.annuler, { once: true });
             const issue = await preparation.issue.finally(() => signal?.removeEventListener("abort", preparation.annuler));
             etat = issue.genre === "fini-reference" ? { positions: issue.positions } : "introuvable";
+          } else if (formatFichier) {
+            if (!signal || !courante()) return;
+            const donnees = await lireFichierReference(r.fichier.id, signal);
+            if (!courante()) return;
+            const issue = await lireReferenceHorsFil({ format: formatFichier, donnees, archive: true }, signal);
+            if (issue.genre === "annule") return;
+            if (issue.genre === "fichier-reference-lu") etat = { positions: issue.positions };
+            else etat = issue.code === "travailleur-indisponible" ? "travailleur-indisponible" : "introuvable";
           } else {
             const octets = new Uint8Array(await lireFichierReference(r.fichier.id));
             if (r.format === "fbx") {
@@ -9446,9 +9459,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         } catch (e) {
           etat = erreurStepTemporaire(e) ?? "introuvable";
         } finally {
-          enLecture.current.delete(cleLecture);
+          if (enLecture.current.get(cleLecture) === signal) enLecture.current.delete(cleLecture);
         }
-        if (!signal?.aborted) setFichiersReferences((a) => ({ ...a, [cle]: etat }));
+        if (courante()) setFichiersReferences((a) => courante() ? { ...a, [cle]: etat } : a);
       })();
     }
   });
@@ -9477,38 +9490,57 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (formatNuageDuNom(f.name)) return chargerNuage(f, mode);
     const format = formatDuNom(f.name);
     if (!format) return setErreurReference(t("planche.references.erreur.format"));
+    if (annulerImportRef.current || readOnlyRef.current) return;
     const planche = indexRef.current.courante;
-    let octets: Uint8Array;
-    let lu: ReturnType<typeof lireMaillages>;
+    const parent = controleLecturesReferences.current?.signal;
+    const controle = new AbortController();
+    const annuler = () => controle.abort();
+    const courante = () => !parent?.aborted && indexRef.current.courante === planche && !readOnlyRef.current;
+    if (!courante()) return;
+    parent?.addEventListener("abort", annuler, { once: true });
+    annulerImportRef.current = annuler;
+    setErreurReference(null);
+    setImportCours({ phase: "lecture", fait: 0, total: 0, borne: null, debit: null, fichier: f.name, octets: f.size });
     try {
-      octets = new Uint8Array(await f.arrayBuffer());
-      lu = lireMaillages(format, octets);
-    } catch (e) {
-      return setErreurReference(t(e instanceof ErreurImport && e.code === "unite" ? "planche.references.erreur.unite" : "planche.references.erreur.lecture"));
+      const lu = await lireReferenceHorsFil({ format, donnees: f, archive: false }, controle.signal);
+      if (!courante()) return;
+      if (lu.genre === "annule" || controle.signal.aborted) return setNoteReference(t("planche.import.annule"));
+      if (lu.genre === "erreur") {
+        if (lu.code === "travailleur-indisponible") return setErreurReference(t("planche.sb.import.erreur", { motif: t("planche.import.travailleur.indisponible") }));
+        return setErreurReference(t(lu.code === "unite" ? "planche.references.erreur.unite" : "planche.references.erreur.lecture"));
+      }
+      const { positions, triangles } = lu;
+      const echelle = lu.echelleFichier ?? ECHELLES_UNITE[uniteReference];
+      setNoteReference(t("planche.references.note.archivage"));
+      let fichier: Awaited<ReturnType<typeof archiverFichierReference>>;
+      try {
+        fichier = await archiverFichierReference(f, format, controle.signal);
+      } catch (e) {
+        if (!courante()) return;
+        if (controle.signal.aborted) return setNoteReference(t("planche.import.annule"));
+        setNoteReference(null);
+        return setErreurReference(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
+      }
+      if (!courante()) return;
+      if (controle.signal.aborted) return setNoteReference(t("planche.import.annule"));
+      setFichiersReferences((a) => ({ ...a, [cleFichierReference({ fichier })]: { positions } }));
+      const m = histRef.current.present.modele;
+      if (mode === "recharger" && referenceChoisie) {
+        const r = rechargerReference(m, referenceChoisie.id, { nom: f.name, format, fichier, echelle, triangles, date: dateDuJour() });
+        setRecolement(null);
+        return operationReference(r, t("planche.references.recharger-reference"), r.ok ? t("planche.references.note.rechargee", { version: String(referenceChoisie.version + 1), triangles: triangles.toLocaleString(NOMBRES) }) : null);
+      }
+      const r = ajouterReference(m, { nom: f.name, format, fichier, echelle, triangles, date: dateDuJour() });
+      operationReference(r, t("planche.references.charger-reference"), t("planche.references.note.chargee", { nom: f.name, triangles: triangles.toLocaleString(NOMBRES) }));
+      if (r.ok) setReferenceChoisie(r.id);
+      setPanneau("references");
+    } finally {
+      parent?.removeEventListener("abort", annuler);
+      if (annulerImportRef.current === annuler) {
+        annulerImportRef.current = null;
+        setImportCours(null);
+      }
     }
-    const { positions, triangles } = positionsReference(lu.maillages);
-    if (triangles === 0) return setErreurReference(t("planche.references.erreur.lecture"));
-    const echelle = lu.echelleFichier ?? ECHELLES_UNITE[uniteReference];
-    setNoteReference(t("planche.references.note.archivage"));
-    let fichier: Awaited<ReturnType<typeof archiverFichierReference>>;
-    try {
-      fichier = await archiverFichierReference(f, format);
-    } catch (e) {
-      setNoteReference(null);
-      return setErreurReference(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
-    }
-    if (indexRef.current.courante !== planche) return;
-    setFichiersReferences((a) => ({ ...a, [cleFichierReference({ fichier })]: { positions } }));
-    const m = histRef.current.present.modele;
-    if (mode === "recharger" && referenceChoisie) {
-      const r = rechargerReference(m, referenceChoisie.id, { nom: f.name, format, fichier, echelle, triangles, date: dateDuJour() });
-      setRecolement(null);
-      return operationReference(r, t("planche.references.recharger-reference"), r.ok ? t("planche.references.note.rechargee", { version: String(referenceChoisie.version + 1), triangles: triangles.toLocaleString(NOMBRES) }) : null);
-    }
-    const r = ajouterReference(m, { nom: f.name, format, fichier, echelle, triangles, date: dateDuJour() });
-    operationReference(r, t("planche.references.charger-reference"), t("planche.references.note.chargee", { nom: f.name, triangles: triangles.toLocaleString(NOMBRES) }));
-    if (r.ok) setReferenceChoisie(r.id);
-    setPanneau("references");
   };
   const executerReference = (id: IdCommandeReference) => {
     if (id === "references") return setPanneau("references");

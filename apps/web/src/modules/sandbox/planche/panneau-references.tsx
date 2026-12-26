@@ -52,7 +52,7 @@ export function PanneauReferences({
   references: readonly Reference[];
   choisie: Reference | null;
   /** État du fichier de chaque référence à la relecture. */
-  etats: Readonly<Record<string, "chargee" | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "non-pris-en-charge">>;
+  etats: Readonly<Record<string, "chargee" | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "travailleur-indisponible" | "non-pris-en-charge">>;
   /** F15.3 : relance sur place la relecture d'un STEP après une erreur passagère (429, 503, réseau). */
   onReessayerStep?: (id: string) => void;
   lecture: boolean;
@@ -134,6 +134,7 @@ export function PanneauReferences({
                   {etats[x.id] === "non-pris-en-charge" ? <span data-planche-reference-non-prise-en-charge>{` · ${t("planche.references.format-non-pris-en-charge")}`}</span> : etats[x.id] === "lecture" ? ` · ${t("planche.references.lecture")}` : etats[x.id] === "introuvable" ? ` · ${t(x.source ? "planche.references.planche.introuvable" : "planche.references.introuvable")}` : ""}
                   {etats[x.id] === "step-occupe" && <small data-planche-reference-step-occupe>{t("planche.fabricant.step.erreur.step_occupe")}</small>}
                   {etats[x.id] === "step-indisponible" && <small data-planche-reference-step-indisponible>{t("planche.fabricant.step.erreur.step_indisponible")}</small>}
+                  {etats[x.id] === "travailleur-indisponible" && <small>{t("planche.import.travailleur.indisponible")}</small>}
                 </small>
               </button>
               {(etats[x.id] === "step-occupe" || etats[x.id] === "step-indisponible") && onReessayerStep && (
