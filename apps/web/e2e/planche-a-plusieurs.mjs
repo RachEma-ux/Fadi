@@ -12,6 +12,7 @@
  * - l'hôte passe la Gomme sur sa dalle, Léa modifie le dessin, le pointeur est retiré : rien n'est effacé ;
  * - ±0,00 (altitude, système vertical, statut) de l'hôte chez Léa, figé pour les deux ; même géoréférencement IFC ; l'hôte
  *   est prévenu avant d'ouvrir que la position est reçue ; sans elle, l'export de l'invitée dit pourquoi il n'est pas géoréférencé ;
+ * - invitée en anglais, relief de l'hôte sans Emplacement : l'image exportée porte la phrase neutre, en anglais ;
  * - l'hôte met Léa en lecture : sa Planche passe en lecture seule ; l'hôte arrête la session ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-a-plusieurs node apps/web/e2e/planche-a-plusieurs.mjs
@@ -381,6 +382,62 @@ await lea.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().an
 const pointChez = (q) => q.page.evaluate(() => window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.e ?? null);
 const points = [await pointChez(hote), await pointChez(lea)], dalleArrivee = (await dalles(lea)) > avantDalle;
 check("point de base posé après une ouverture sans annonce : gardé chez l'hôte, jamais reçu par l'invitée ; le reste passe", points[0] === 2600120 && points[1] === null && dalleArrivee, `${points.join(" / ")} · dalle ${dalleArrivee}`);
+
+// --- Invitée en anglais, relief de l'hôte sans Emplacement transmis : son image exportée porte la phrase neutre traduite ---
+// Le bandeau de l'image est écrit par `fillText` sur la copie exportée : c'est lui qu'on relève, puis l'image est gardée.
+const CREDIT_TEMOIN = "Crédit de recette du relief", SOURCE_TEMOIN = "Source de recette du relief";
+const avecRelief = await hote.page.evaluate(({ credit, source }) => {
+  const m = structuredClone(window.fadiPlanche.modele()), v = (x, y, z) => ({ x, y, z });
+  const s = [v(-12, -10, -2), v(14, -10, -1), v(14, 12, 0.5), v(-12, 12, -0.5), v(1, 1, -0.3)];
+  const triangles = [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]], aretes = {}, faces = {};
+  const arete = (a, b) => {
+    const id = `ra${Math.min(a, b)}-${Math.max(a, b)}`;
+    aretes[id] ??= { id, a: `rs${Math.min(a, b)}`, b: `rs${Math.max(a, b)}` };
+    return id;
+  };
+  triangles.forEach((t, i) => {
+    const [a, b, c] = t.map((k) => s[k]), u = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, w = { x: c.x - a.x, y: c.y - a.y, z: c.z - a.z };
+    const n = v(u.y * w.z - u.z * w.y, u.z * w.x - u.x * w.z, u.x * w.y - u.y * w.x), l = Math.hypot(n.x, n.y, n.z);
+    faces[`rf${i}`] = { id: `rf${i}`, exterieur: t.map((k) => `rs${k}`), trous: [], normale: v(n.x / l, n.y / l, n.z / l) };
+    t.forEach((k, j) => arete(k, t[(j + 1) % 3]));
+  });
+  const contenu = { sommets: Object.fromEntries(s.map((position, i) => [`rs${i}`, { id: `rs${i}`, position }])), aretes, faces, courbes: {}, occurrences: {} };
+  m.definitions["def-relief-recette"] = { id: "def-relief-recette", nom: "Relief de recette", genre: "groupe", contenu };
+  m.racine.occurrences["relief-recette"] = { id: "relief-recette", definition: "def-relief-recette", transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    donnees: { "terrain-site": { cotes: [], zero: 0, sources: [{ nom: source, attribution: credit }] } } };
+  return m;
+}, { credit: CREDIT_TEMOIN, source: SOURCE_TEMOIN });
+const reliefOuvert = await hote.appel("POST", adresseSessions, { plancheId: "recette-relief", nom: "Relief", modele: avecRelief, requestId: "recette-relief" });
+const idRelief = reliefOuvert.body?.session?.id;
+const invitee = await hote.appel("POST", `${adresseSessions}/${idRelief}/participants`, { userId: optionLea });
+check("session avec un relief, sans annonce d'Emplacement", reliefOuvert.status === 201 && invitee.status < 300, `${reliefOuvert.status} / ${invitee.status}`);
+await lea.page.addInitScript(() => {
+  localStorage.setItem("fadi.langue", "en");
+  window.textesDeRecette = [];
+  const ecrire = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (texte, ...suite) {
+    window.textesDeRecette.push(String(texte));
+    return ecrire.call(this, texte, ...suite);
+  };
+});
+await lea.page.reload();
+await lea.page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+await lea.page.waitForFunction(() => !!window.fadiPlanche);
+await commandeSession(lea);
+await lea.page.locator(`[data-planche-session-rejoindre='${idRelief}']`).click();
+await lea.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
+await lea.page.waitForFunction(() => !!window.fadiPlanche.modele().racine.occurrences["relief-recette"]);
+const recuRelief = await lea.page.evaluate(() => JSON.stringify(window.fadiPlanche.modele()));
+check("l'invitée reçoit le relief, ni son crédit ni sa source", !recuRelief.includes(CREDIT_TEMOIN) && !recuRelief.includes(SOURCE_TEMOIN));
+await lea.vue.focus();
+await lea.page.keyboard.press("Shift+z");
+await lea.page.keyboard.press("Alt+F1");
+await lea.page.locator("[data-planche-image-exporter]").waitFor();
+await lea.page.evaluate(() => { window.textesDeRecette.length = 0; });
+const [imageAnglaise] = await Promise.all([lea.page.waitForEvent("download"), lea.page.locator("[data-planche-image-exporter]").click()]);
+await imageAnglaise.saveAs(`${OUT}/image-invitee-anglais.png`);
+const mention = (await lea.page.evaluate(() => window.textesDeRecette)).filter((x) => /credit|crédit/i.test(x));
+check("image exportée par une invitée en anglais : la phrase neutre, en anglais", mention.length === 1 && mention[0] === "Terrain credit: ask the session host.", JSON.stringify(mention));
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

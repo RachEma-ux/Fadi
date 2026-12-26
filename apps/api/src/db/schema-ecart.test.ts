@@ -28,7 +28,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_prix_rattachements", "public.geodata_prix_sources", "public.geodata_prix_valeurs_officielles",
   "public.geodata_prix_zones", "public.geodata_rasters", "public.geodata_reglages", "public.geodata_roles",
   "public.geodata_sources", "public.geodata_tableaux_bord", "public.geodata_territoires", "public.geodata_valeurs",
-  "public.geodata_versions", "public.geodata_zones", "public.schema_migrations",
+  "public.geodata_versions", "public.geodata_zones", "public.geodata_zones_formes", "public.schema_migrations",
   // #379 (BD-5) : journal des applications de la base de départ, écrit par la migration seulement.
   "admin.schema_applications",
   // C2 D6 (migration 0032) : index PDF émis immuable et visas, en SQL brut.
@@ -137,10 +137,11 @@ const TABLES_SQL_SEULEMENT = [
 
 /**
  * Colonnes ajoutées par migration à une table propre au SQL, relevées une à une (nullité attendue : `true` = facultative).
- * T12-7 (0132) : nom d'une couche à l'enregistrement d'un jeu de contexte.
+ * T12-7 (0132) : nom d'une couche à l'enregistrement d'un jeu de contexte. R1-063 (0183) : dernière révision de forme d'une zone.
  */
 const COLONNES_SQL_AJOUTEES: Readonly<Record<string, boolean>> = {
   "public.geodata_jeux_contexte_couches.titre_enregistre": true,
+  "public.geodata_zones.revision_geometrie": true,
 };
 
 /** Tables de l'ancien moteur de l'Atelier, recréées un instant par le test de la bascule (atelier-commands.test.ts). */

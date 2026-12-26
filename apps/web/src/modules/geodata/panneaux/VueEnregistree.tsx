@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Camera } from "@parcours/geodata-model";
 import { api, type ResumeCarte } from "../client";
+import { heureSuisse } from "../contexte-osm-ops";
 import { cadrageValide } from "../etat/vues-enregistrees";
 import { IconeTabler } from "./IconeTabler";
 import { accord } from "@parcours/geodata-model";
@@ -52,7 +53,7 @@ export function VueEnregistree(p: {
     <li className="gd-carte-couche" data-gd-carte={c.id} aria-busy={lecture}>
       <div className="gd-ligne-titre">
         <button type="button" translate="no" disabled={lecture || p.bloquee} onClick={() => void consulter(false)} data-gd-detail-vue>{c.nom}</button>
-        <time className="gd-discret" dateTime={c.modifieLe}>{new Date(c.modifieLe).toLocaleString()}</time>
+        <time className="gd-discret" dateTime={c.modifieLe}>{heureSuisse(c.modifieLe)}</time>
       </div>
       <p className="gd-discret">{`${accord(c.couches, "couche")} · révision ${c.revision}`}</p>
       {lecture && <p role="status">Lecture du cadrage…</p>}

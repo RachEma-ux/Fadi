@@ -70,6 +70,7 @@ class StudioErrorBoundary extends Component<{ cle: string; children: ReactNode }
 }
 
 const AnalyseSites = lazy(() => import("./analyse-sites/AnalyseSites"));
+const SiteEtude = lazy(() => import("./liens/SiteEtude").then(module => ({ default: module.SiteEtude })));
 const AnalyseEconomique = lazy(() => import("./etudes/economie/AnalyseEconomique"));
 const OutilsAnalyseProjet = lazy(() => import("./etudes/scenarios/OutilsAnalyseProjet").then(module => ({ default: module.OutilsAnalyseProjet })));
 
@@ -501,6 +502,7 @@ function StudioEtude({ projectId, studyId, archives }: { projectId: string; stud
         </ul>
       )}
       <p><Link to={cheminComparaisonStudio(projectId, study.id)} data-studio-lien-comparer>Comparer les variantes et révisions →</Link></p>
+      <Suspense fallback={<p role="status">Chargement du site de l’étude.</p>}><SiteEtude projectId={projectId} studyId={study.id} /></Suspense>
       <EtapesParcoursEtude projectId={projectId} studyId={study.id} />
       <PanneauPublications projectId={projectId} studyId={study.id} variants={variants} canWrite={canWrite} />
       {canWrite

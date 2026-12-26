@@ -4,10 +4,11 @@ import type { Executeur } from "./acces.js";
 import { bilanEnvironnement } from "./environnement.js";
 import { compresser } from "./raster.js";
 
+let couches = 0;
 const classe = { valeur: 1, libelle: "Témoin" };
 function connexion(classes: typeof classe[], presente = true) {
   const ligne = {
-    classes, largeur: 2, hauteur: 1, ouest: 0, sud: 0, est: 2, nord: 1, nodata: -1,
+    couche: `temoin-${++couches}`, classes, largeur: 2, hauteur: 1, ouest: 0, sud: 0, est: 2, nord: 1, nodata: -1,
     valeurs: compresser(Float32Array.of(1, -1)), version: "temoin",
   };
   return { query: async () => ({ rows: presente ? [ligne] : [] }) } as unknown as Executeur;

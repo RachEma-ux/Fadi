@@ -1,6 +1,7 @@
 import type { Executeur } from "./acces.js";
 import { bilanCellules, rapprocherPopulationLegale, type SerieRecensement } from "./demographie.js";
-import { decompresser, valeurAuPoint } from "./raster.js";
+import { grilleLue } from "./grilles-lues.js";
+import { valeurAuPoint, type GrilleRaster } from "./raster.js";
 
 /** G23. Identifiants stables des produits qualifiés, aucune valeur de population embarquée. */
 const niveaux = {
@@ -54,27 +55,33 @@ export async function lireRecensement(ex: Executeur, versions: Record<Niveau, st
   };
 }
 
+/** Bilan d'une grille gardée en mémoire : parcourir ses cellules une fois suffit. */
+const bilans = new WeakMap<GrilleRaster, ReturnType<typeof bilanCellules>>();
+
 /** Lecture distincte du recensement. Le masque et le pas sont ceux de la grille en base. */
 export async function lireEstimationWorldPop(ex: Executeur, version: string, lon: number, lat: number) {
   if (![lon, lat].every(Number.isFinite)) return null;
   const { rows } = await ex.query<Preuve & {
-    largeur: number; hauteur: number; ouest: number; sud: number; est: number; nord: number;
-    valeurs: Buffer; nodata: number | null; unite: string; precision_donnees: string | null;
+    couche: string; unite: string; precision_donnees: string | null;
   }>(`
     SELECT s.cle, v.id AS version, v.empreinte, v.periode, v.attribution, v.licence, v.precision_donnees,
-      r.largeur, r.hauteur, r.ouest, r.sud, r.est, r.nord, r.valeurs, r.nodata, r.description->>'unite' AS unite
+      c.id AS couche, r.description->>'unite' AS unite
     FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
     JOIN geodata_couches c ON c.version_id = v.id JOIN geodata_rasters r ON r.couche_id = c.id
     WHERE ${admissible} AND v.id = $1 AND s.cle = 'worldpop-mar-population-2020'
       AND r.description->>'unite' = 'habitants/cellule' AND v.periode IS NOT NULL`, [version]);
   if (rows.length !== 1) return null;
-  const { valeurs, largeur, hauteur, ouest, sud, est, nord, nodata, ...source } = rows[0]!;
-  const grille = { largeur, hauteur, emprise: [ouest, sud, est, nord] as const, nodata,
-    valeurs: decompresser(valeurs, largeur * hauteur) };
+  const { couche, ...source } = rows[0]!;
+  const lue = await grilleLue(ex, couche);
+  if (!lue) return null;
+  const { grille } = lue;
+  const { largeur, hauteur, emprise: [ouest, sud, est, nord] } = grille;
+  let cellules = bilans.get(grille);
+  if (!cellules) bilans.set(grille, cellules = bilanCellules(grille.valeurs, grille.nodata));
   return {
     nature: "estimation" as const, source, largeur, hauteur, emprise: grille.emprise,
     pasDegres: [(est - ouest) / largeur, (nord - sud) / hauteur],
-    cellules: bilanCellules(grille.valeurs, nodata), valeur: valeurAuPoint(grille, lon, lat),
+    cellules, valeur: valeurAuPoint(grille, lon, lat),
   };
 }
 

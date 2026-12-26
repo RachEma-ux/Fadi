@@ -16,6 +16,7 @@ import { triangulerFaceControlee } from "./maillage.js";
 import type { TextureMatiere } from "./textures.js";
 import { situesDe } from "./copie-sans-position.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
 
 export interface ExportGltf {
   /** Fichier .glb complet. */
@@ -318,8 +319,9 @@ export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<I
   noeuds.push({ name: nom, matrix: colonnes(MATRICE_VERS_GLTF), ...(enfants.length ? { children: enfants } : {}) });
   const racine = noeuds.length - 1;
 
+  const mentions = mentionsTerrainSite(m);
   const json: Json = {
-    asset: { version: "2.0", generator: "Fadi Planche (sandbox-planche-model)" },
+    asset: { version: "2.0", generator: "Fadi Planche (sandbox-planche-model)", ...(mentions.length ? { copyright: mentions.join(" ; ") } : {}) },
     scene: 0,
     scenes: [{ name: nom, nodes: [racine] }],
     nodes: noeuds,

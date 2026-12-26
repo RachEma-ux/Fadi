@@ -80,7 +80,7 @@ END $$;`;
 type Reponse = { status: number } & Record<string, any>;
 const EMPREINTE_SOURCE = "a".repeat(64);
 
-export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, corps?: unknown, autre?: boolean) => Promise<Reponse>,
+export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, corps?: unknown, autre?: boolean, cle?: string) => Promise<Reponse>,
   jeu: { auteur: string; espace: string; zoneId: string; saisie: Record<string, any>; carte: Composition; versionId: string }) => Promise<void>,
   avecSuperposition = false, avecReperes = false) {
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
@@ -89,10 +89,10 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
   }).use(fondDiagrammeRouter).use(objetsEmpriseRouter).use(diagrammesRouter).use(decoupageGdeRouter).listen(0, "127.0.0.1");
   await once(serveur, "listening");
   const port = (serveur.address() as AddressInfo).port;
-  const appel = async (chemin = "", corps?: unknown, autre = false): Promise<Reponse> => {
+  const appel = async (chemin = "", corps?: unknown, autre = false, cle?: string): Promise<Reponse> => {
     const route = chemin === "/decoupages" || chemin.startsWith("/couches/") ? chemin : "/diagrammes" + chemin;
     const r = await fetch(`http://127.0.0.1:${port}${route}`, {
-      method: corps ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Temoin": autre ? "b" : "a" },
+      method: corps ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Temoin": autre ? "b" : "a", ...(cle ? { "Idempotency-Key": cle } : {}) },
       ...(corps ? { body: JSON.stringify(corps) } : {}),
     });
     return { status: r.status, ...(await r.json() as Record<string, unknown>) };
@@ -175,6 +175,31 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal((await appel("", { ...saisie, carte: { ...carte, couches: [{ ...carte.couches[0], versionId: "version-inconnue" }] } })).status, 404);
     assert.equal((await appel("", { ...saisie, traces: [saisie.traces[0], saisie.traces[0]] })).status, 400);
     assert.equal((await appel("", saisie, true)).status, 404);
+  }) },
+  { nom: "demande renvoyée après une réponse perdue : même révision, jamais un doublon ni un conflit avec soi", executer: pool => contexte(pool, async (appel, { zoneId, saisie }) => {
+    const cle = randomUUID(), suite = randomUUID();
+    const lire = async (demande: string, autre = false) => appel(`?zoneId=${zoneId}&demande=${demande}`, undefined, autre);
+    assert.equal((await lire(cle)).demande, null);
+    const creees = await Promise.all([appel("", saisie, false, cle), appel("", saisie, false, cle)]);
+    assert.deepEqual(creees.map(r => [r.status, r.revision]), [[200, 1], [200, 1]], JSON.stringify(creees));
+    const id = creees[0]!.id as string;
+    assert.equal(creees[1]!.id, id);
+    assert.equal((await lire(cle)).demande, id);
+    assert.equal((await lire("illisible !")).status, 400);
+    // Même clé, contenu différent : jamais rendu comme une réussite.
+    assert.equal((await appel("", { ...saisie, nom: "Autre" }, false, cle)).error, "conflit");
+    const revision2 = { ...saisie, nom: "Suite", mode: "rectangle", precedent: { id, revision: 1 } };
+    assert.equal((await appel("", revision2, false, suite)).revision, 2);
+    assert.equal((await appel("", revision2, false, suite)).revision, 2);
+    // Sans clé, ou avec un autre contenu, la révision 2 reste celle d'une autre écriture.
+    assert.equal((await appel("", revision2)).error, "conflit");
+    assert.equal((await appel("", { ...revision2, mode: "polygone" }, false, randomUUID())).error, "conflit");
+    for (let essai = 0; essai < 2; essai += 1) {
+      const p = await appel(`/${id}/publier`, { attendue: 2 });
+      assert.deepEqual([p.status, p.etat, p.revision], [200, "publie", 3]);
+    }
+    assert.equal((await appel("", revision2, false, suite)).error, "conflit");
+    assert.equal((await appel(`?zoneId=${zoneId}`)).revisions.length, 3);
   }) },
   { nom: "course 409 conflit, relecture, publication figée (publie_fige) et immuabilité", executer: pool => contexte(pool, async (appel, { zoneId, saisie, versionId }) => {
     const initial = await appel("", saisie);
@@ -265,7 +290,8 @@ export const scenariosDiagrammes: Scenario[] = [
           coucheId, versionId, empreinte: EMPREINTE_SOURCE, analytique: true, spatial: spatialGDE("CRS84"),
         })),
         decoupage: { mode: "zone", tolerance: 0, unite: "m" }, disponibilite: { etat: "disponible" }, resultats: [],
-        presentation: { carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [] },
+        presentation: { carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [],
+          timeline: [{ id: "chapitre-1", titre: "Démonstration 1", instantMs: 0, couches: composition.couches.map(c => c.coucheId) }] },
       };
       const calcul = await appel("/decoupages", definition);
       assert.equal(calcul.status, 200, JSON.stringify(calcul));
@@ -291,6 +317,8 @@ export const scenariosDiagrammes: Scenario[] = [
       assert.equal(relue.status, 200, JSON.stringify(relue));
       assert.deepEqual(relue.definition.demande, definition.demande);
       assert.deepEqual(relue.definition.resultats, definition.resultats);
+      // GDE-L13 : le récit enregistré avec le diagramme reste celui de l'auteur, du brouillon à la publication.
+      assert.deepEqual(relue.definition.presentation.timeline, definition.presentation.timeline);
       return chemin;
     };
 
@@ -341,6 +369,43 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal(zonePerimee.revisionZone, 2);
     assert.deepEqual(await appel(cheminZone, undefined, true), prive);
   }, true) },
+  { nom: "PLA-517 : composition rouverte avec la zone de l'époque, forme gardée seulement si un diagramme la cite", executer: pool => contexte(pool, async (appel, { zoneId, saisie, carte, versionId }) => {
+    const forme = async () => (await pool.query("SELECT revision_debut,revision_fin FROM geodata_zones_formes WHERE zone_id=$1 ORDER BY revision_debut", [zoneId])).rows;
+    const changer = (taille: number) => pool.query("UPDATE geodata_zones SET revision=revision+1,geom=ST_MakeEnvelope(0,0,$2::float8,$2::float8,4326) WHERE id=$1", [zoneId, taille]);
+    const est = (r: { [cle: string]: any }) => Math.max(...(r["zone"].geometrie.coordinates[0] as number[][]).map(p => p[0]!));
+    // Forme de la révision 1, jamais citée : rien n'est gardé.
+    await changer(0.02);
+    assert.deepEqual(await forme(), []);
+    const cree = await appel("", { ...saisie, revisionZone: 2 });
+    assert.equal(cree.status, 200, JSON.stringify(cree));
+    const chemin = `/${cree.id}/1/epoque`;
+    // Zone renommée : même forme, encore lue dans la zone.
+    await pool.query("UPDATE geodata_zones SET revision=revision+1,nom='T03 renommée' WHERE id=$1", [zoneId]);
+    assert.equal((await appel(`/${cree.id}/1`)).status, 409);
+    const renommee = await appel(chemin);
+    assert.deepEqual([renommee.status, renommee.etat, renommee.zone.revision, est(renommee)], [200, "disponible", 2, 0.02]);
+    assert.deepEqual(await forme(), []);
+    // Forme changée deux fois : seule celle que le diagramme cite est gardée.
+    await changer(0.03);
+    await changer(0.04);
+    assert.deepEqual(await forme(), [{ revision_debut: 2, revision_fin: 3 }]);
+    const epoque = await appel(chemin);
+    assert.deepEqual([epoque.etat, epoque.zone.revision, est(epoque), epoque.revision, epoque.nonRepris], ["disponible", 2, 0.02, 1, false]);
+    assert.deepEqual(epoque.carte, cree.carte);
+    // Le fond du plan suit la même forme ; une forme non gardée reste introuvable.
+    const fond = (revision: number, autre = false) => appel(`/fond?zone=${zoneId}&revision=${revision}&couches=${carte.couches[0]!.coucheId}:${versionId}`, undefined, autre);
+    assert.equal((await fond(2)).status, 200);
+    assert.equal((await fond(4)).status, 404);
+    assert.equal((await fond(2, true)).status, 404);
+    // Un autre compte n'apprend rien, pas même que la forme est gardée : même réponse qu'une révision inconnue.
+    assert.deepEqual(await appel(chemin, undefined, true), await appel(`/${randomUUID()}/1/epoque`));
+    // Forme remplacée avant la migration : dite non conservée, jamais remplacée par la forme courante.
+    await pool.query("DELETE FROM geodata_zones_formes WHERE zone_id=$1", [zoneId]);
+    assert.deepEqual(await appel(chemin), { status: 200, etat: "non_conservee", revisionZone: 2 });
+    // Zone archivée : l'époque se ferme avec elle.
+    await pool.query("UPDATE geodata_zones SET etat='archivee' WHERE id=$1", [zoneId]);
+    assert.equal((await appel(chemin)).status, 404);
+  }) },
   { nom: "GDE-L04b : fond du repli SVG, mêmes contrôles que les tuiles, objets de la fenêtre, refus par calque non révélés", executer: pool => contexte(pool, async (appel, { zoneId, carte, versionId }) => {
     const coucheId = carte.couches[0]!.coucheId as string;
     const fond = (couches: string, revision = 1, autre = false, filtres?: unknown) =>
@@ -618,10 +683,19 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal(await lisible(cite({ ...ref, empreinte: "0".repeat(64) })), false);
     assert.equal(await lisible(cite({ ...ref, zone: { ...ref.zone, revision: 2 } })), false);
     assert.equal(await lisible(cite({ ...ref, revision: 9 })), false);
-    // La zone change : plus lisible ; elle revient : lisible de nouveau.
-    await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [zoneId]);
+    // R1-063 : la zone est renommée, sa forme ne change pas (la révision monte) : la citation reste lisible.
+    await pool.query("UPDATE geodata_zones SET nom='Zone renommée',revision=revision+1 WHERE id=$1", [zoneId]);
+    assert.equal(await lisible(cite(ref)), true);
+    // Une révision que la zone n'a pas encore atteinte n'est jamais admise.
+    assert.equal(await lisible(cite({ ...ref, zone: { ...ref.zone, revision: 3 } })), false);
+    // Sa forme change : plus lisible, même après un nouveau renommage ; elle revient : lisible de nouveau.
+    const bouger = (dx: number, pas: number) => pool.query("UPDATE geodata_zones SET geom=ST_Translate(geom,$2,0),revision=revision+$3 WHERE id=$1", [zoneId, dx, pas]);
+    const { rows: [avant] } = await pool.query("SELECT geom::text AS g FROM geodata_zones WHERE id=$1", [zoneId]);
+    await bouger(0.001, 1);
     assert.equal(await lisible(cite(ref)), false);
-    await pool.query("UPDATE geodata_zones SET revision=revision-1 WHERE id=$1", [zoneId]);
+    await pool.query("UPDATE geodata_zones SET nom='Encore renommée',revision=revision+1 WHERE id=$1", [zoneId]);
+    assert.equal(await lisible(cite(ref)), false);
+    await pool.query("UPDATE geodata_zones SET geom=$2::geometry,revision=1 WHERE id=$1", [zoneId, avant!.g]);
     assert.equal(await lisible(cite(ref)), true);
     // La version de la couche est retirée : la source n'est plus lisible, sans calcul.
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);

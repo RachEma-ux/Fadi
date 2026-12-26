@@ -14,6 +14,7 @@
  *  - une demande privée ne fait aucune requête externe paramétrée par une géométrie privée : un plan ne porte aucune
  *    géométrie, et une portée privée est refusée par la porte (les adaptateurs de ce lot remplissent le commun).
  */
+import { motifEcrit } from "../motif.js";
 import { USAGES, type DroitsVersion, type EtatDroit, type Usage } from "../droits.js";
 import { lireTerritoireDemande } from "./matrice-disponibilite.js";
 import { droitsRequis, evaluerAcquisition, libelleMotif, type ConditionsSource, type FormeAcquisition, type MotifBlocage } from "./acquisition.js";
@@ -301,7 +302,7 @@ export interface SaisieActivation {
 
 export type LectureActivation = { readonly ok: true; readonly saisie: SaisieActivation } | { readonly ok: false; readonly champ: string; readonly motif: string };
 
-const texteBorne = (x: unknown, max: number): x is string => typeof x === "string" && x.trim().length >= 3 && x.length <= max;
+const texteBorne = (x: unknown, max: number): x is string => typeof x === "string" && x.length <= max && motifEcrit(x, 3, max) !== null;
 
 export function lireSaisieActivation(x: unknown): LectureActivation {
   const refus = (champ: string, motif: string): LectureActivation => ({ ok: false, champ, motif });

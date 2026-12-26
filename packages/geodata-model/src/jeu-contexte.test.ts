@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LIMITES_LECTURE_EMPRISE, METRES_PAR_DEGRE, bornageCarre, centreRendu, coteMaxAuCentre, coucheCandidate, couchesImportables, etatCoucheJeu,
+  LIMITES_LECTURE_EMPRISE, METRES_PAR_DEGRE, bornageCarre, bornageZone, empriseDeZone, mesurerZone, centreRendu, coteMaxAuCentre, coucheCandidate, couchesImportables, etatCoucheJeu,
   gabaritsProposes, lireCompteObjets, preremplirJeu, resumeJeu, validerGabarit, validerJeu, type GabaritContexte,
 } from "./jeu-contexte.js";
 import { roleCoucheContexte } from "./jeu-contexte.js";
@@ -49,6 +49,39 @@ describe("T12-1 · bornage carré", () => {
     expect(bornageCarre({ repere: "geographic", longitude: 179.9999, latitude: 0 }, 1000)).toEqual({ ok: false, motif: "traverse-antimeridien" });
     expect(bornageCarre({ repere: "local", longitude: 1, latitude: 1 } as never, 100)).toEqual({ ok: false, motif: "centre-invalide" });
     expect(coteMaxAuCentre(Number.NaN)).toBeNull();
+  });
+});
+
+describe("GEO-479 · bornage par une zone", () => {
+  const zone = { type: "Polygon", coordinates: [[[6.63, 46.51], [6.64, 46.51], [6.64, 46.516], [6.63, 46.516], [6.63, 46.51]], [[6.632, 46.512], [6.634, 46.512], [6.634, 46.514], [6.632, 46.512]]] };
+  const emprise = empriseDeZone(zone)!;
+  it("mesure le rectangle qui entoure la zone, trous et parties compris", () => {
+    expect(emprise).toEqual([6.63, 46.51, 6.64, 46.516]);
+    expect(empriseDeZone({ type: "MultiPolygon", coordinates: [zone.coordinates, [[[6.65, 46.5], [6.66, 46.5], [6.65, 46.505], [6.65, 46.5]]]] })).toEqual([6.63, 46.5, 6.66, 46.516]);
+    const m = mesurerZone(emprise)!;
+    expect(m.hauteurM).toBeCloseTo(0.006 * METRES_PAR_DEGRE, 3);
+    expect(m.largeurM).toBeCloseTo(0.01 * METRES_PAR_DEGRE * Math.cos((46.513 * Math.PI) / 180), 3);
+    expect(m.coteM).toBe(m.largeurM);
+    expect(m.centre).toMatchObject({ repere: "geographic", latitude: 46.513 });
+  });
+  it("refuse une zone absente, une ligne, une zone au-delà de la limite ou du gabarit ; rien n'est réduit", () => {
+    expect(bornageZone(null)).toEqual({ ok: false, motif: "zone-absente", mesure: null });
+    expect(empriseDeZone({ type: "LineString", coordinates: [[0, 0], [1, 1]] })).toBeNull();
+    expect(empriseDeZone(null)).toBeNull();
+    expect(bornageZone(emprise)).toMatchObject({ ok: true, emprise });
+    expect(bornageZone(emprise, 700)).toMatchObject({ ok: false, motif: "zone-au-dela-du-gabarit" });
+    expect(bornageZone([6.63, 46.51, 6.63 + LIMITES_LECTURE_EMPRISE.coteMaxDegres, 46.52])).toMatchObject({ ok: true });
+    const grande = bornageZone([6.63, 46.51, 6.66, 46.52]);
+    expect(grande).toMatchObject({ ok: false, motif: "zone-au-dela-de-la-limite" });
+    expect(grande.mesure?.largeurM).toBeGreaterThan(2200);
+  });
+  it("un jeu d'origine « zone » est jugé sur l'emprise de la zone, pas sur son centre ni son côté saisis", () => {
+    const jeu = { nom: "Zone", gabaritId: null, centre: P118, origineCentre: "zone", coteM: 1e6, zoneId: "z1", couches: [] };
+    expect(validerJeu(jeu, null, true, emprise)).toMatchObject({ ok: true, emprise });
+    expect(validerJeu(jeu, null)).toEqual({ ok: false, motifs: ["zone-absente"] });
+    expect(validerJeu({ ...jeu, gabaritId: "g1" }, { ...gabarit, coteMaxM: 700 }, true, emprise)).toEqual({ ok: false, motifs: ["zone-au-dela-du-gabarit"] });
+    // Un carré ignore l'emprise d'une zone ; un ancien corps sans zone reste lu.
+    expect(validerJeu({ ...jeu, origineCentre: "vue", coteM: 500, zoneId: undefined }, null, true, [0, 0, 9, 9])).toMatchObject({ ok: true, jeu: { zoneId: null } });
   });
 });
 

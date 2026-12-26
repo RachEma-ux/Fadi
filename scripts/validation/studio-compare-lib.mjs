@@ -10,13 +10,13 @@ import { createHash } from 'node:crypto';
 export const TABLES = Object.freeze([
   'studio_studies', 'studio_variants', 'studio_revisions', 'studio_comments', 'studio_observations',
   'studio_observation_events', 'studio_observation_links', 'studio_observation_tasks', 'studio_observation_task_events', 'studio_observation_decisions',
-  'studio_study_steps', 'studio_requirement_sets', 'studio_requirement_checks', 'studio_quantity_adjustments', 'studio_sheets', 'studio_dossiers', 'volumes', 'studio_publications', 'studio_publication_events',
+  'studio_study_steps', 'studio_etudes_sites', 'studio_requirement_sets', 'studio_requirement_checks', 'studio_quantity_adjustments', 'studio_sheets', 'studio_dossiers', 'volumes', 'studio_publications', 'studio_publication_events',
   'project_members', 'studio_tool_preferences',
 ]);
 export const KEYS = Object.freeze({
   studio_studies: ['id'], studio_variants: ['id'], studio_revisions: ['id'], studio_comments: ['id'],
   studio_observations: ['comment_id'], studio_observation_events: ['id'], studio_observation_links: ['id'], studio_observation_tasks: ['id'],
-  studio_observation_task_events: ['id'], studio_observation_decisions: ['id'], studio_study_steps: ['study_id', 'step_number'],
+  studio_observation_task_events: ['id'], studio_observation_decisions: ['id'], studio_study_steps: ['study_id', 'step_number'], studio_etudes_sites: ['study_id'],
   studio_requirement_sets: ['id'], studio_requirement_checks: ['id'], studio_quantity_adjustments: ['id'], studio_sheets: ['id'], studio_dossiers: ['id'],
   volumes: ['id'], studio_publications: ['id'], studio_publication_events: ['id'], project_members: ['project_id', 'user_id'],
   studio_tool_preferences: ['user_id'],
@@ -26,7 +26,7 @@ export const USER_COLUMNS = Object.freeze({
   studio_observations: ['responsable_id', 'created_by'], studio_observation_events: ['actor_id', 'responsable_id'],
   studio_observation_links: ['created_by'], studio_observation_tasks: ['assignee_id', 'created_by'], studio_observation_task_events: ['actor_id', 'assignee_id'],
   studio_observation_decisions: ['actor_id'],
-  studio_study_steps: ['created_by'], studio_requirement_sets: ['author_id'], studio_requirement_checks: ['author_id'], studio_quantity_adjustments: ['author_id'], studio_sheets: ['created_by'], studio_dossiers: ['created_by'], volumes: [], studio_publications: ['approved_by', 'diffused_by', 'created_by', 'replaced_by'],
+  studio_study_steps: ['created_by'], studio_etudes_sites: ['reprise_par'], studio_requirement_sets: ['author_id'], studio_requirement_checks: ['author_id'], studio_quantity_adjustments: ['author_id'], studio_sheets: ['created_by'], studio_dossiers: ['created_by'], volumes: [], studio_publications: ['approved_by', 'diffused_by', 'created_by', 'replaced_by'],
   // `invited_by` est l'adresse de l'invitant (texte), comparée telle quelle.
   studio_publication_events: ['author_id'], project_members: ['user_id'], studio_tool_preferences: ['user_id'],
 });

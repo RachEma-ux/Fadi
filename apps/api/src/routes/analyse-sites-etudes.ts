@@ -10,19 +10,19 @@ import {
   SiteContextSchema,
   type ApercuVariantes,
   type ConfigurationStudio05,
+  type MotifUniteParcelle,
   type IntentionComparaison,
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
-import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
-import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 import {
   SceauComparaisonStudio05Schema,
   relireComparaisonStudio05,
   scellerComparaisonStudio05,
   type SceauComparaisonStudio05,
 } from "../lib/studio05-comparaison.js";
+import { couplesReferenceSite, verifierSources } from "../lib/studio05-reference.js";
 import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
 import { conserverContours } from "../lib/studio05-contours.js";
 import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-autorite-variantes.js";
@@ -109,6 +109,9 @@ function configurationSansContexte(configuration: ConfigurationStudio05): Config
   return { ...reste, schema: "studio05-brouillon/1" };
 }
 
+const contexteHorsContrat = (configuration: ConfigurationStudio05) =>
+  configuration.schema === "studio05-brouillon/1" && Object.hasOwn(configuration, "contexteSite");
+
 export function selectionDeConfiguration(configuration: ConfigurationStudio05): SelectionContexteStudio05 | null {
   if (configuration.schema === "studio05-brouillon/1") return null;
   return selectionDuContexteStudio05(SiteContextSchema.parse(configuration.contexteSite));
@@ -123,7 +126,7 @@ async function contenuAvecContexte(
   usage: "consultation" | "stockage",
 ): Promise<ContenuRevision | null> {
   if (!selection) {
-    return retrait || contenu.configuration.schema === "studio05-brouillon/2"
+    return retrait || contenu.configuration.schema === "studio05-brouillon/2" || contexteHorsContrat(contenu.configuration)
       ? { configuration: configurationSansContexte(contenu.configuration), sources: contenu.sources }
       : contenu;
   }
@@ -138,26 +141,6 @@ async function contenuAvecContexte(
 }
 
 /**
- * Couples (version, empreinte) lus par la référence de site reprise dans la configuration :
- * lectures du registre et, en /2, sources des périmètres. `null` si la structure est invalide.
- */
-function couplesReferenceSite(configuration: ConfigurationStudio05): RevisionEtude[] | null {
-  const brut = (configuration as ConfigurationStudio05 & { referenceSite?: unknown }).referenceSite;
-  if (brut === undefined) return [];
-  try {
-    const reference = lireReferenceSiteCompatible(brut);
-    const lecture = reference.format === "geodata.reference-site/1" ? reference : reference.lecture;
-    const couples = lecture.lectures.map(lue => ({ id: lue.versionId, revision: lue.empreinteVersion }));
-    if (reference.format === FORMAT_REFERENCE_SITE_ETUDE) {
-      couples.push(...reference.perimetres.map(perimetre => RevisionEtudeSchema.parse(perimetre.source)));
-    }
-    return couples;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Chaque déclaration et chaque couple de la référence de site doivent figurer dans les sources
  * de la révision avec la même empreinte : `verifierSources` les contrôle alors tous (stockage,
  * consultation, export).
@@ -168,48 +151,6 @@ export function declarationsResolues(contenu: ContenuRevision): boolean {
   return site !== null
     && contenu.configuration.references.every(ref => empreintes.get(ref.id) === ref.empreinte)
     && site.every(couple => empreintes.get(couple.id) === couple.revision);
-}
-
-/**
- * Les identifiants sont ceux des versions du registre GeoData et leur révision est
- * l'empreinte reçue. La lecture reprend l'autorité du registre sans écrire de source.
- */
-export async function verifierSources(
-  ex: Executeur,
-  utilisateur: string,
-  references: readonly RevisionEtude[],
-  usage: Usage,
-): Promise<boolean> {
-  if (references.length === 0) return true;
-  // Verrou de partage seulement en écriture : le Portfolio relit les droits K5 en transaction READ ONLY (ASP-L14d),
-  // où FOR SHARE est interdit.
-  const [mode] = await requete<{ lecture: string }>("SELECT current_setting('transaction_read_only') AS lecture", [], ex);
-  const verrou = mode?.lecture === "on" ? "" : "\n     FOR SHARE OF v";
-  const versions = await requete<{ id: string; empreinte: string; droits: unknown }>(`
-    SELECT v.id, v.empreinte, v.droits
-      FROM geodata_versions v
-     WHERE v.id = ANY($1::text[]) AND v.etat = 'publiee'
-       AND (
-         (v.espace_id IS NULL AND v.droits->>'consultation' = 'autorise'
-           AND ($3::boolean OR v.qualification = 'qualifiee'))
-         OR EXISTS (
-           SELECT 1 FROM geodata_espaces e
-            WHERE e.id = v.espace_id AND e.type = 'personnel' AND e.proprietaire_id = $2
-         )
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM geodata_sources s
-           JOIN geodata_prix_sources p ON p.fiche_geodata = s.cle
-          WHERE s.id = v.source_id AND s.espace_id IS NULL
-            AND p.statut NOT IN ('active', 'autorisee')
-       )
-     ORDER BY v.id${verrou}`, [references.map(ref => ref.id), utilisateur, sourcesProvisoiresAdmises()], ex);
-  const parId = new Map(versions.map(version => [version.id, version]));
-  return references.every(ref => {
-    const version = parId.get(ref.id);
-    return version !== undefined && version.empreinte === ref.revision
-      && verifierUsage(lireDroits(version.droits), usage).ok;
-  });
 }
 
 async function ecrireRevision(
@@ -260,6 +201,7 @@ async function relireRequete(
       CASE WHEN v.configuration->>'schema' = $6
            THEN (v.configuration - 'comparaison' - 'schemaBrouillon')
                  || jsonb_build_object('schema', v.configuration->'schemaBrouillon')
+           WHEN v.configuration->>'schema' = 'studio05-brouillon/1' THEN v.configuration - 'contexteSite' - 'comparaison' - 'schemaBrouillon'
            ELSE v.configuration - 'comparaison' - 'schemaBrouillon' END = $3::jsonb
       AND COALESCE((
         SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
@@ -280,8 +222,9 @@ type ResultatEcriture =
   | { statut: 200 | 201; id: string; revision: number }
   | { statut: 404 | 409 | 422; revision?: number };
 
-function sourceIndisponible(res: Response): void {
-  erreur(res, 422, "source_reference_unavailable", "Une référence de source n’est pas qualifiée pour cet usage.");
+function sourceIndisponible(res: Response, motif?: MotifUniteParcelle): void {
+  erreur(res, 422, "source_reference_unavailable", "Une référence de source n’est pas qualifiée pour cet usage.",
+    motif ? { motif } : {});
 }
 
 function repondreEcriture(res: Response, resultat: ResultatEcriture): void {
@@ -388,8 +331,30 @@ async function lireRevision(
   }
   configuration = occulterContextesGeoData(configuration,
     usage === "export" ? null : await jeuxLisibles(ex, utilisateur, configuration));
-  const selection = selectionDeConfiguration(configuration);
-  if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
+  const horsContrat = contexteHorsContrat(configuration);
+  const ancienContexte = horsContrat ? SiteContextSchema.safeParse(configuration.contexteSite) : null;
+  const ancienneSelection = ancienContexte?.success
+    ? SelectionContexteStudio05Schema.safeParse(selectionDuContexteStudio05(ancienContexte.data))
+    : null;
+  const selection = ancienneSelection?.success ? ancienneSelection.data : selectionDeConfiguration(configuration);
+  const exportAvecZones = !!selection && usage === "export" && selection.zones.length > 0;
+  // Les zones restent non exportables. La parcelle doit néanmoins pouvoir qualifier le refus.
+  const contexteCourant = selection && await resoudreContexteStudio05(
+    ex, utilisateur, exportAvecZones ? { ...selection, zones: [] } : selection, usage,
+  );
+  const qualificationParcelle = contexteCourant?.qualificationParcelle;
+  if (horsContrat) {
+    // Le /1 n'a pas scellé de contexte vérifié. Seule la relecture du site peut qualifier sa restitution.
+    if (usage === "export") {
+      return {
+        statut: 422 as const, code: "source_reference_unavailable" as const,
+        ...(qualificationParcelle ? { motif: qualificationParcelle.motif } : {}),
+      };
+    }
+    configuration = contexteCourant && qualificationParcelle
+      ? { ...configuration, schema: "studio05-brouillon/2" as const, contexteSite: contexteCourant }
+      : configurationSansContexte(configuration);
+  } else if (selection && !contexteCourant) {
     if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
     return {
       statut: 200 as const,
@@ -403,6 +368,25 @@ async function lireRevision(
       },
     };
   }
+  const archive = configuration.contexteSite;
+  if (!horsContrat && qualificationParcelle && archive && configuration.schema === "studio05-brouillon/2") {
+    const parcelles = archive.perimetres.filter(perimetre => perimetre.role === "parcelle-juridique");
+    if (parcelles.length > 0) {
+      if (usage === "export") {
+        return { statut: 422 as const, code: "source_reference_unavailable" as const, motif: qualificationParcelle.motif };
+      }
+      const crsRetires = parcelles.flatMap(({ repere }) => repere.type === "cadastral" ? [repere.crs] : []);
+      // La consultation retire les dérivations contredites de la copie retournée.
+      configuration = { ...configuration, contexteSite: {
+        ...archive,
+        qualificationParcelle,
+        perimetres: archive.perimetres.filter(perimetre => perimetre.role !== "parcelle-juridique"),
+        transformations: archive.transformations.filter(({ depuis, vers }) => [depuis, vers].every(repere =>
+          repere.type !== "cadastral" || !crsRetires.includes(repere.crs))),
+      } };
+    }
+  }
+  if (exportAvecZones) return { statut: 422 as const, code: "source_reference_unavailable" as const };
   const projectionComparaison = stockee.comparaison === null
     ? {}
     : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes) };
@@ -430,7 +414,7 @@ async function lireEtude(
     if (lecture.code === "invalid_stored_configuration") {
       return erreur(res, 422, lecture.code, "Configuration d’étude enregistrée invalide.");
     }
-    return sourceIndisponible(res);
+    return sourceIndisponible(res, lecture.motif);
   }
   res.json(lecture.ligne);
 }

@@ -100,17 +100,19 @@ export async function coucheLisibleEmprise(userId: string, coucheId: string, ver
 /**
  * Condition et paramètres d'une lecture à l'emprise d'une couche publiée (T12) : objets non vides qui recoupent
  * l'emprise, filtre par classe sur une propriété (lue comme texte), arrêt à `max` + 1. Une seule définition pour la
- * lecture des objets et pour leur comptage : un jeu compté « prêt » se lit sans 413.
+ * lecture des objets et pour leur comptage : un jeu compté « prêt » se lit sans 413. `contour` (GEO-479, GeoJSON WGS 84) :
+ * seuls les objets qui touchent la zone sont retenus, entiers ; un objet tout entier dans un trou est exclu.
  */
-export function selectionEmprise(coucheId: string, emprise: readonly [number, number, number, number], filtre: FiltreClasse | null, max: number) {
+export function selectionEmprise(coucheId: string, emprise: readonly [number, number, number, number], filtre: FiltreClasse | null, max: number, contour: string | null = null) {
   const [ouest, sud, est, nord] = emprise;
   return {
     depuis: `FROM geodata_objets
       WHERE couche_id = $1 AND geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
         AND ST_Intersects(geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)) AND NOT ST_IsEmpty(geom)
-        AND ($7::text IS NULL OR proprietes->>$7 = ANY($8::text[]))`,
+        AND ($7::text IS NULL OR proprietes->>$7 = ANY($8::text[]))
+        AND ($9::text IS NULL OR ST_Intersects(geom, ST_SetSRID(ST_GeomFromGeoJSON($9), 4326)))`,
     limite: "LIMIT $6",
-    valeurs: [coucheId, ouest, sud, est, nord, max + 1, filtre?.propriete ?? null, filtre ? [...filtre.valeurs] : []] as unknown[],
+    valeurs: [coucheId, ouest, sud, est, nord, max + 1, filtre?.propriete ?? null, filtre ? [...filtre.valeurs] : [], contour] as unknown[],
   };
 }
 
@@ -146,8 +148,8 @@ objetsEmpriseRouter.get("/couches/:id/objets-emprise", async (req, res) => {
  * jeu de contexte (T12-5, `max` = plafond de la couche).
  */
 export async function objetsPublies(c: Record<string, unknown>, coucheId: string, version: string, emprise: readonly [number, number, number, number],
-  filtre: FiltreClasse | null, max: number) {
-  const sel = selectionEmprise(coucheId, emprise, filtre, max);
+  filtre: FiltreClasse | null, max: number, contour: string | null = null) {
+  const sel = selectionEmprise(coucheId, emprise, filtre, max, contour);
   const objets = await requete<{ code: string; nom: string | null; proprietes: unknown; g: string | null }>(
     `SELECT code, nom, proprietes, ST_AsGeoJSON(geom, 7) AS g ${sel.depuis} ORDER BY code ${sel.limite}`, sel.valeurs);
   if (objets.length > max) return "au-dela" as const;

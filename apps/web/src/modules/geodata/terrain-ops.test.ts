@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { PALETTE_ORIENTATION } from "@parcours/geodata-model";
 import type { ProfilRecu, SourceTerrainRecue } from "./client";
 import {
-  bilanControleProfil, decimalesPour, empriseGeometrie, jeuPourVue, messageCouverture, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, lignesSource, longueurApprochee, nombreFr,
-  pasProfil, porteeLegende, precisionSupportee, resumeSource, texteReference, traceProfil,
+  bilanControleProfil, decimalesPour, empriseGeometrie, jeuPourVue, messageCouverture, equidistancesProposees, formaterAltitude, formaterHauteur, partFr, graduations, intersectionEmprises, lignesSource, longueurApprochee, nombreFr,
+  direOrientation, lireSeuilPente, NOMS_SECTEURS, pasProfil, porteeLegende, precisionSupportee, resumeSource, texteReference, traceProfil,
 } from "./terrain-ops";
 
 /** Source « test seulement » : aucune donnée réelle. */
@@ -147,5 +148,36 @@ describe("G09 : contrôle du profil reçu", () => {
   it("une série vide est non évaluée ; des points tous sans valeur sont des lacunes observées", () => {
     expect(bilanControleProfil([])).toBeNull();
     expect(bilanControleProfil([point(null)])).toEqual({ natifs: 0, interpoles: 0, sansAltitude: 1 });
+  });
+});
+
+describe("orientation du terrain (GEO-242)", () => {
+  it("un seuil vide n'est pas un seuil à zéro ; hors de 0 à 90 il est refusé", () => {
+    expect(lireSeuilPente(" ")).toEqual({ ok: true, seuil: null });
+    expect(lireSeuilPente("2,5")).toEqual({ ok: true, seuil: 2.5 });
+    expect(lireSeuilPente("0")).toEqual({ ok: true, seuil: 0 });
+    for (const s of ["91", "-1", "plat", "2,5,1"]) expect(lireSeuilPente(s)).toEqual({ ok: false });
+  });
+  it("dit le secteur, ou la raison de son absence", () => {
+    expect(direOrientation({ azimut: 350, pente: 5 }, null)).toEqual({ etat: "orientee", secteur: 0, azimut: 350 });
+    expect(direOrientation({ azimut: 359.7, pente: 5 }, null)).toEqual({ etat: "orientee", secteur: 0, azimut: 0 });
+    expect(direOrientation({ azimut: null, pente: 0 }, null)).toEqual({ etat: "pente-nulle" });
+    expect(direOrientation({ azimut: 90, pente: 1 }, 2)).toEqual({ etat: "sous-seuil" });
+    expect(direOrientation(null, null)).toEqual({ etat: "non-evaluee" });
+    expect(NOMS_SECTEURS).toHaveLength(PALETTE_ORIENTATION.length);
+  });
+});
+
+describe("comparaison MNT / MNS (GEO-245)", () => {
+  it("la hauteur prend l'arrondi de la source la moins précise ; négative gardée, absente « non évaluée »", () => {
+    const fine = source({ qualite: { etat: "conforme", rmsez: 0.08, p95: 0.1, n: 30 } });
+    expect(formaterHauteur(12.04, fine, fine)).toBe("12,0 m");
+    expect(formaterHauteur(12.04, fine, source())).toBe("12 m");
+    expect(formaterHauteur(-0.62, fine, fine)).toBe("−0,6 m");
+    expect(formaterHauteur(null, fine, fine)).toBe("non évaluée");
+  });
+  it("une part non nulle ne se lit jamais 0 %, une part incomplète jamais 100 %", () => {
+    expect([partFr(1, 100_000), partFr(0, 10), partFr(99_999, 100_000), partFr(10, 10), partFr(6, 1000), partFr(45, 100), partFr(0, 0)])
+      .toEqual(["moins de 0,1 %", "0 %", "99,9 %", "100 %", "0,6 %", "45 %", "non évaluée"]);
   });
 });

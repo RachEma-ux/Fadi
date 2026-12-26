@@ -171,7 +171,7 @@ export async function activerSource(ex: Executeur, sourceId: string, s: SaisieAc
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [id, sourceId, s.cible.type, s.cible.fiche, fiche.versionRef, fiche.empreinteFiche, JSON.stringify(droits), s.couverturePreuve.trim(), s.qualitePreuve?.trim() ?? null, s.motif.trim(), acteur],
   );
-  await journaliser(ex, acteur, "acquisition.source.activation", sourceId, "succes", { activation: id, fiche: s.cible, versionRef: fiche.versionRef, qualiteEvaluee: s.qualitePreuve !== null });
+  await journaliser(ex, acteur, "acquisition.source.activation", sourceId, "succes", { activation: id, fiche: s.cible, versionRef: fiche.versionRef, qualiteEvaluee: s.qualitePreuve !== null, motif: s.motif.trim() });
   return { ok: true as const, activation: { id, sourceId, cible: s.cible, versionRef: fiche.versionRef, droits, qualiteEvaluee: s.qualitePreuve !== null } };
 }
 
@@ -183,7 +183,7 @@ export async function revoquerActivation(ex: Executeur, sourceId: string, motif:
   );
   const [a] = r.rows;
   if (!a) throw new ErreurPlan(404, "activation_absente", "Aucune activation courante pour cette source.");
-  await journaliser(ex, acteur, "acquisition.source.revocation", sourceId, "succes", { activation: a.id });
+  await journaliser(ex, acteur, "acquisition.source.revocation", sourceId, "succes", { activation: a.id, motif: motif.trim() });
   return { id: a.id };
 }
 
@@ -267,6 +267,16 @@ export async function lirePlan(ex: Executeur, planId: string, espaceId: string) 
   const executions = (await ex.query(SQL_EXECUTIONS_PLAN, [p.id])).rows;
   const journal = (await ex.query(SQL_PROVENANCE_PLAN, [p.id])).rows;
   return { plan: p, executions, provenance: journal };
+}
+
+/** Message de la dernière exécution échouée de chaque plan échoué : interne, à passer par `raisonEchecPlan` avant de sortir. */
+export async function messagesEchec(ex: Executeur, plans: readonly LignePlan[]): Promise<Map<string, string | null>> {
+  const ids = plans.filter((p) => p.etat === "echoue").map((p) => p.id);
+  if (!ids.length) return new Map();
+  const { rows } = await ex.query<{ plan_id: string; erreur: string | null }>(
+    `SELECT DISTINCT ON (plan_id) plan_id, erreur FROM geodata_acquisitions_executions
+      WHERE plan_id = ANY($1::text[]) AND etat = 'echouee' ORDER BY plan_id, tentative DESC`, [ids]);
+  return new Map(rows.map((l) => [l.plan_id, l.erreur]));
 }
 
 export async function listerPlans(ex: Executeur, sourceId: string, espaceId: string): Promise<LignePlan[]> {

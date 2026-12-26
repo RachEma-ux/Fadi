@@ -372,6 +372,8 @@ export interface AdminTrashItem {
 export interface AdminAuditEntry { id: number; action: string; actorId: string | null; targetType: string | null; targetId: string | null; metadata: Record<string, unknown>; ip: string | null; createdAt: string }
 export interface AdminUserDetail {
   user: AdminUser;
+  /** Seul administrateur GeoData au compte actif : averti avant de le suspendre ou de le supprimer. */
+  geodataLastAdmin?: boolean;
   projects: { id: string; code: string; name: string; role: ProjectRole }[];
   sessions: { id: string; createdAt: string; lastSeenAt: string; userAgent: string | null; ip: string | null }[];
   supportGrants: { id: string; projectId: string; code: string; expiresAt: string; revokedAt: string | null; purpose: string }[];
@@ -513,17 +515,18 @@ export const accountApi = {
   mfaDisable: (password: string, code: string) => request<{ enabled: false }>("/auth/me/mfa/disable", json(withLocale({ password, code }))),
   mfaRecoveryCodes: (password: string, code: string) => request<{ recoveryCodes: string[] }>("/auth/me/mfa/recovery-codes", json({ password, code })),
   exportUrl: "/auth/me/export",
-  deleteAccount: (password: string) => request<{ deletionAt: string; mail: { queued: boolean; link?: string } }>("/auth/me", { method: "DELETE", body: JSON.stringify(withLocale({ password, confirm: "SUPPRIMER" })) }),
+  deletionEffects: () => request<{ geodataLastAdmin: boolean }>("/auth/me/deletion-effects"),
+  deleteAccount: (password: string, geodataLastAdminConfirmed = false) => request<{ deletionAt: string; mail: { queued: boolean; link?: string } }>("/auth/me", { method: "DELETE", body: JSON.stringify(withLocale({ password, confirm: "SUPPRIMER", geodataLastAdminConfirmed })) }),
   // --- Administration (404 pour un non-administrateur, 403 `mfa_required` sans double authentification) ---
   adminUsers: (f: AdminUsersFilters) => request<AdminUsersPage>(`/admin/users${query({ q: f.q, status: f.status, role: f.role, page: f.page, pageSize: f.pageSize, hideTest: f.hideTest ? "true" : "false" })}`),
   adminUser: (id: string) => request<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}`),
   adminSetRole: (id: string, role: "user" | "admin") => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
   /** OP-6 : option « Auto-contrôle » d'un compte. */
   adminSetSelfControl: (id: string, allowed: boolean) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/self-control`, { method: "PATCH", body: JSON.stringify({ allowed }) }),
-  adminSuspend: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/suspend`, json(withLocale({}))),
+  adminSuspend: (id: string, geodataLastAdminConfirmed = false) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/suspend`, json(withLocale({ geodataLastAdminConfirmed }))),
   adminReactivate: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/reactivate`, { method: "POST" }),
   adminRevokeSessions: (id: string) => request<{ revoked: number }>(`/admin/users/${encodeURIComponent(id)}/revoke-sessions`, { method: "POST" }),
-  adminDelete: (id: string) => request<{ deletionAt: string; mail?: { queued: boolean; link?: string } }>(`/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(withLocale({})) }),
+  adminDelete: (id: string, geodataLastAdminConfirmed = false) => request<{ deletionAt: string; mail?: { queued: boolean; link?: string } }>(`/admin/users/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(withLocale({ geodataLastAdminConfirmed })) }),
   adminTrash: () => request<{ graceDays: number; items: AdminTrashItem[] }>("/admin/trash"),
   adminRestore: (id: string) => request<{ user: AdminUser }>(`/admin/users/${encodeURIComponent(id)}/restore`, { method: "POST" }),
   adminAnonymize: (id: string, confirmEmail: string) => request<{ anonymized: true; userId: string }>(`/admin/users/${encodeURIComponent(id)}/anonymize`, json({ confirmEmail })),
@@ -1294,6 +1297,17 @@ export interface StudioStudySteps {
   available: { number: number; title: string; phase: string }[];
   canWrite: boolean;
 }
+/** Site de l'étude : référence de site GeoData reprise d'une étude d'analyse du projet (copie figée, serveur seul juge). */
+export interface StudioEtudeSite {
+  revision: number;
+  site: {
+    /** Vides (null) sans le droit d'export : le serveur ne montre pas la position. */
+    referenceGeoData: unknown; empreinteGeoData: string | null; origine: { etudeId: string; revision: number };
+    reprisLe: string; reprisPar: string | null; reprisParNom: string | null;
+  } | null;
+  canWrite: boolean;
+  choices: { id: string; nom: string | null; revision: number }[];
+}
 /** Publication Studio d'une révision de variante (statuts, approbation liée, paquet figé ; le serveur fait autorité). */
 export type StudioPublicationStatus = "travail" | "soumis" | "approuve" | "refuse" | "diffuse" | "retire";
 export type StudioPublicationTransition = "soumettre" | "approuver" | "refuser" | "diffuser" | "retirer" | "actualiser";
@@ -1509,6 +1523,14 @@ export const api = {
   studioStudySteps: (p: string, s: string) => request<StudioStudySteps>(`${studioStudyPath(p, s)}/steps`),
   /** Remplace la liste complète des étapes rattachées (idempotent) ; droit de modification requis. */
   setStudioStudySteps: (p: string, s: string, steps: number[]) => request<StudioStudySteps>(`${studioStudyPath(p, s)}/steps`, { method: "PUT", body: JSON.stringify({ steps }) }),
+  /** Site de l'étude (référence GeoData reprise) et études d'analyse dont la reprendre. */
+  studioEtudeSite: (p: string, s: string) => request<StudioEtudeSite>(`${studioStudyPath(p, s)}/site`),
+  /** Reprend (ou remplace) la référence de site d'une étude d'analyse rattachée, à la révision attendue. */
+  reprendreStudioEtudeSite: (p: string, s: string, corps: { etudeAnalyseId: string; revisionAnalyse: number; expectedRevision: number }) =>
+    request<StudioEtudeSite>(`${studioStudyPath(p, s)}/site`, { method: "PUT", body: JSON.stringify(corps) }),
+  /** Retire la référence reprise, à la révision attendue. */
+  retirerStudioEtudeSite: (p: string, s: string, expectedRevision: number) =>
+    request<StudioEtudeSite>(`${studioStudyPath(p, s)}/site`, { method: "DELETE", body: JSON.stringify({ expectedRevision }) }),
   /** Études Studio rattachées à une étape du Parcours. */
   studioStudiesOfStep: (p: string, step: number) => request<{ studies: { id: string; name: string }[] }>(`/projects/${encodeURIComponent(p)}/studio/steps/${step}/studies`),
   /** Publications d'une étude (tous statuts, plus récentes d'abord). */

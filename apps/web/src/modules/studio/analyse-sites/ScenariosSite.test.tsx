@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { resumeScenarios, ScenariosSite, textePoint, type Recu } from "./ScenariosSite";
+import { resumeScenarios, ScenariosSite, SegmentsEcartes, textePoint, type Recu } from "./ScenariosSite";
 
 const recu = (revisionEtude: number): Recu => ({
   id: String(revisionEtude), revisionEtude, producteur: "00", sourceId: "p", revisionSource: "3", objetId: "e1", auteurDisponible: true,
@@ -29,5 +29,17 @@ describe("ScenariosSite", () => {
     expect(html).toContain("Enregistrez le brouillon avant de rattacher un scénario.");
     expect(html).toContain("Repère du site : non évalué.");
     expect(html).toMatch(/<fieldset disabled/);
+  });
+
+  it("dit combien d’éléments ne sont pas proposés et pourquoi, section pliée ; rien quand tout l’est", () => {
+    expect(renderToStaticMarkup(<SegmentsEcartes ecartes={[]} />)).toBe("");
+    const html = renderToStaticMarkup(<SegmentsEcartes ecartes={[{ motif: "autre-geometrie", nombre: 2, exemples: ["mur-1", "mur-2"] }, { motif: "inconnu", nombre: 1, exemples: [] }]} />);
+    expect(html).toContain("3 éléments non proposés");
+    expect(html).toContain("Autre objet qu’une ligne");
+    expect(html).toContain("mur-1, mur-2");
+    expect(html).toContain("Exemples :");
+    expect(renderToStaticMarkup(<SegmentsEcartes ecartes={[{ motif: "longueur-nulle", nombre: 1, exemples: ["l"] }]} />)).toContain("Exemple :");
+    expect(html).toContain("Géométrie non prise en charge");
+    expect(html).not.toContain("open");
   });
 });

@@ -127,6 +127,19 @@ temoin("objet lointain hors fenêtre ignoré, objet proche découpé", async (db
   assert.equal(avecLointains.aireCouverteM2,seul.aireCouverteM2);
   assert.deepEqual(avecLointains.objets.map((o: { code: string }) => o.code),["1"]);
 });
+temoin("segment de plus de 10° hors fenêtre : compté, jamais écarté en silence (F7R-015)", async (db,calcul) => {
+  const proche = "POLYGON((-1 44.994,1 44.994,1 44.997,-1 44.997,-1 44.994))";
+  await db.query("SAVEPOINT seul");
+  await charger(db,[proche,"POLYGON((20 45,24 45,24 52,20 52,20 45))","LINESTRING(-30 20,-25 20,-20 20,-15 20,-10 20)"]);
+  // Objet lointain, ou étendu mais à segments courts : rien à annoncer, le résultat garde sa forme et son empreinte.
+  assert.equal("objetsNonExamines" in (await calcul()).resultat,false);
+  await db.query("ROLLBACK TO seul");
+  await charger(db,[proche,"LINESTRING(-60 30,60 30)","POLYGON((-60 10,60 10,60 5,-60 5,-60 10))"]);
+  const premier = await calcul();
+  assert.equal(premier.resultat.objetsNonExamines,2);
+  assert.deepEqual(premier.resultat.objets.map((o: { code: string }) => o.code),["1"]);
+  assert.equal((await calcul(premier.reference)).resultat.objetsNonExamines,2);
+});
 temoin("objet proche hors du domaine de la projection : lot refusé", async (db,calcul) => {
   await charger(db,["POLYGON((-1 44.994,1 44.994,1 44.997,-1 44.997,-1 44.994))","POLYGON((-2 44,9 44,9 46,-2 46,-2 44))"]);
   await assert.rejects(calcul(),/geometrie/);

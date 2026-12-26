@@ -15,7 +15,8 @@ import { ficheSynthetique } from "../terrain/fixtures-synthetiques.js";
 import { ficheDistanteTest } from "../terrain/fixtures-distantes.js";
 import { resoudreFiche, resoudreFicheQualifiee, resoudreFicheTerrain, type FicheResolue } from "./fiches.js";
 import { dansContexteConfidentiel } from "../confidentialite.js";
-import { adaptateurFicheQualifiee, adaptateurTerrain, gardePorteePrivee, versionDeLaSortie, type ContexteAdaptateur, type DependancesTerrain } from "./execution.js";
+import { serviceConnecteurs, transportConnecteur } from "./connecteur-service.js";
+import { adaptateurFicheQualifiee, adaptateurTerrain, gardePorteePrivee, rendreBail, traiterUneExecution, versionDeLaSortie, type ContexteAdaptateur, type DependancesTerrain } from "./execution.js";
 import type { LignePlan } from "./plans.js";
 
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
@@ -36,6 +37,7 @@ const ficheTerrain = (d: DeclarationTerrain): FicheResolue => ({
   trouvee: true, versionRef: "terrain:jeu-essai@" + "a".repeat(64), methode: d.acquisition.methode, droits: d.droits, empreinteFiche: "a".repeat(64),
   adresse: "https://exemple.test/essai.tif", declarationTerrain: d, fichiersLivres: [],
 });
+const ficheTerrainVide = { trouvee: false, versionRef: null, methode: null, empreinteFiche: null, adresse: null, declarationTerrain: null, fichiersLivres: [] } as unknown as FicheResolue;
 const ctx = (p: LignePlan, f: FicheResolue): ContexteAdaptateur => ({ client: CLIENT, plan: p, execution: { id: "gdexe_essai", tentative: 1 }, fiche: f, lanceur: { id: "usr_a", courriel: "gest@example.test" } });
 
 describe("SU-5 — fiches approuvées relues dans le dépôt", () => {
@@ -231,5 +233,68 @@ describe("G03 — raccord du travailleur SU-5", () => {
       expect(preparer).toHaveBeenCalledTimes(2);
       expect(lancer).not.toHaveBeenCalled();
     } finally { rmSync(dossier, { recursive: true, force: true }); }
+  });
+});
+
+describe("travailleur arrêté (GWS-516)", () => {
+  it("connaît l'exécution prise, l'oublie une fois finie, et ne rend que le bail de cette instance", async () => {
+    const prises: unknown[] = [];
+    const client = { query: vi.fn(async (sql: string) => (sql.includes("FOR UPDATE SKIP LOCKED") ? { rows: [{ id: "ex", plan_id: "p", tentative: 1, lance_par: null }] } : { rows: [], rowCount: 1 })) };
+    expect(await traiterUneExecution(client as unknown as PoolClient, { adaptateurs: [], resoudre: resoudreFiche, surPrise: (p) => prises.push(p) })).toBe("annulee");
+    expect(prises).toEqual([{ id: "ex", jeton: expect.stringMatching(/^[0-9a-f-]{36}$/) }, null]);
+    client.query.mockClear();
+    await rendreBail(client as never, { id: "ex", jeton: "j" });
+    expect(client.query.mock.calls).toEqual([[expect.stringMatching(/SET bail_expire_le = now\(\) WHERE id = \$1 AND etat = 'en-cours' AND bail_jeton = \$2/), ["ex", "j"]]]);
+  });
+});
+
+describe("G04 — service des connecteurs branché au travailleur (PLA-094)", () => {
+  let dossier: string;
+  const contenu = Buffer.from(JSON.stringify({ type: "FeatureCollection", features: [], links: [] }));
+  const fiche = (version: Record<string, unknown> = {}, reste: Record<string, unknown> = {}) => ({
+    cle: "essai-g04", titre: "Essai", producteur: "Producteur fictif", theme: "essai", couverture: "Fictive", description: "Synthétique",
+    version: { libelle: "Essai", licence: "Licence fictive", attribution: "Producteur fictif", droits: {}, synthetique: true, normalisation: { crs: "EPSG:4326", axes: "xy", unites: { distance: "km" } },
+      connecteur: { protocole: "fichier", dureeMs: 1000, ressources: [{ url: "https://exemple.test/a", empreinte: sha(contenu), taille: contenu.length }] }, ...version },
+    couche: { titre: "Essai", description: "Synthétique", champCode: "id", proprietesExposees: ["id"], styleDefaut: { type: "uni" } }, ...reste,
+  });
+  const ecrire = (f: unknown) => writeFileSync(join(dossier, "essai-g04.json"), JSON.stringify(f));
+  const preparer = () => {
+    const service = serviceConnecteurs({ dossier });
+    const f = service.resoudre({ type: "fiche-qualifiee", fiche: "essai-g04" });
+    return async (autre: Partial<FicheResolue> = {}) => service.preparer(ctx(plan({ cible_type: "fiche-qualifiee", cible_fiche: "essai-g04" }), { ...f, ...autre }), []);
+  };
+  beforeEach(() => { dossier = mkdtempSync(join(tmpdir(), "fiche-g04-")); });
+  afterEach(() => { rmSync(dossier, { recursive: true, force: true }); vi.unstubAllGlobals(); });
+
+  it("rien n'est deviné : coordonnées non déclarées, champ absent, fiche changée ou partie non prise en charge arrêtent tout", async () => {
+    ecrire(fiche({ normalisation: undefined }));
+    await expect(preparer()()).rejects.toThrow("sans déclaration « normalisation »");
+    ecrire(fiche({ licence: " " }));
+    await expect(preparer()()).rejects.toThrow("version.licence attendu");
+    ecrire(fiche({}, { indicateurs: [{ propriete: "x" }], superficie: true }));
+    await expect(preparer()()).rejects.toThrow("indicateurs, superficie non pris en charge");
+    ecrire(fiche());
+    await expect(preparer()({ empreinteFiche: "0".repeat(64) })).rejects.toThrow("modifiée depuis l'acquisition");
+    expect(() => serviceConnecteurs({ dossier: null }).preparer(ctx(plan(), ficheTerrainVide), [])).toThrow("introuvable");
+  });
+
+  it("transport : une seule lecture, sans suivre de redirection, coupée au plafond", async () => {
+    const appels: RequestInit[] = [];
+    const repondre = (r: Response) => vi.stubGlobal("fetch", async (_u: string, i: RequestInit) => { appels.push(i); return r; });
+    repondre(new Response(null, { status: 302, headers: { location: "https://ailleurs.test/" } }));
+    expect(await transportConnecteur("https://exemple.test/a", 10, AbortSignal.timeout(1000))).toEqual({ statut: 302, redirection: true, contenu: Buffer.alloc(0) });
+    repondre(new Response("corps ignoré", { status: 429, headers: { "retry-after": "5" } }));
+    expect(await transportConnecteur("https://exemple.test/a", 10, AbortSignal.timeout(1000))).toEqual({ statut: 429, retryAfter: "5", contenu: Buffer.alloc(0) });
+    let lus = 0;
+    repondre(new Response(new ReadableStream({ pull(c) { lus++; c.enqueue(new Uint8Array(8)); if (lus > 50) c.close(); } })));
+    const long = await transportConnecteur("https://exemple.test/a", 10, AbortSignal.timeout(1000));
+    expect(long.contenu.length).toBeGreaterThan(10);
+    expect(lus).toBeLessThan(6);
+    expect(appels.every((i) => i.redirect === "manual")).toBe(true);
+  });
+
+  it("le travailleur livré branche ce service", () => {
+    const source = readFileSync(new URL("../../../db/geodata-terrain.ts", import.meta.url), "utf8");
+    expect(source).toContain("adaptateurFicheQualifiee({ lancer: lancerChaineImport(), service: serviceConnecteurs() })");
   });
 });

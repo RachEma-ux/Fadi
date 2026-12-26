@@ -12,7 +12,7 @@ import { ApiError, apiRequest } from "../../../lib/api";
 import { IconeAnalyse } from "../etudes/IconeAnalyse";
 import {
   API_JEUX_CONTEXTE, couchesPretes, couchesRevisionActuelle, etatRetenu, ligneCouche, lireEtatJeu, lireImport, lireJeux, provenance,
-  referenceDeImport, retenir, sommaireJeu, texteAttribution, titreImport, texteImporter, texteRefusImport, texteRetenu, titreRetenu,
+  referenceDeImport, retenir, sommaireJeu, texteAttribution, titreImport, texteImporter, texteRefusImport, texteBornageRetenu, texteRetenu, titreRetenu,
   type CoucheEtat, type EtatJeu, type ImportJeu, type JeuListe,
 } from "./contextes-geodata";
 
@@ -156,6 +156,7 @@ export function CarteRetenue({ reference, lecture, enCours, annonce, importe, re
       })()}
       {e ? <span>{texteRetenu(reference, e)}</span> : lecture.etat === "erreur"
         ? <span role="alert">Relecture du jeu impossible pour le moment.</span> : <span role="status">Relecture du jeu dans GeoData…</span>}
+      {texteBornageRetenu(reference) && <span data-contexte-bornage>{texteBornageRetenu(reference)}</span>}
       {e?.cas === "couches" && <ul className="as-contexte-couches">{e.lignes.map((l, i) => <li key={i}><IconeAnalyse nom="alert-triangle" taille={18} />{l}</li>)}</ul>}
       <p className="as-contexte-actions">
         <button type="button" disabled={e?.cas !== "a-jour" || enCours} onClick={relire}><IconeAnalyse nom="file-search" taille={18} />Relire les objets</button>{" "}

@@ -4,7 +4,7 @@
  * tuiles (aucun bleu pour l'altitude : l'eau est une autre couche), tuiles Web Mercator, exports des courbes (GeoJSON,
  * DXF R12 — TER-D18) avec leurs métadonnées.
  */
-import { sansValeur } from "./analyse.js";
+import { SANS_ORIENTATION, sansValeur, secteurOrientation } from "./analyse.js";
 
 /** Points tous les `pas` mètres et à chaque sommet d'une polyligne (repère métrique), avec leur chaînage. */
 export function pointsLigne(ligne: readonly (readonly [number, number])[], pas: number, maxPoints = 10_000): { chainage: number; x: number; y: number }[] {
@@ -64,17 +64,29 @@ export function statistiquesZone(
   anneaux: readonly (readonly (readonly [number, number])[])[],
 ): StatistiquesZone {
   let zone = 0, n = 0, somme = 0, somme2 = 0, min = Infinity, max = -Infinity;
+  // Balayage par ligne : les arêtes qui coupent la ligne des centres donnent des intervalles pleins. Même règle pair-impair et
+  // mêmes comparaisons que `dansPolygone`, sans relire tous les sommets à chaque cellule.
+  const aretes = anneaux.flatMap((a) => a.map((q, i) => { const p = a[i ? i - 1 : a.length - 1]!; return { xi: q[0], yi: q[1], xj: p[0], yj: p[1], bas: Math.min(q[1], p[1]), haut: Math.max(q[1], p[1]) }; }))
+    .filter((e) => e.bas < e.haut).sort((e, f) => e.bas - f.bas);
+  let suivante = 0, actives: typeof aretes = [];
   for (let l = 0; l < g.hauteur; l++) {
-    for (let c = 0; c < g.largeur; c++) {
-      if (!dansPolygone(c + 0.5, l + 0.5, anneaux)) continue;
-      zone++;
-      const v = g.valeurs[l * g.largeur + c]!;
-      if (sansValeur(v, g.nodata)) continue;
-      n++;
-      somme += v;
-      somme2 += v * v;
-      if (v < min) min = v;
-      if (v > max) max = v;
+    const y = l + 0.5;
+    while (suivante < aretes.length && aretes[suivante]!.bas <= y) actives.push(aretes[suivante++]!);
+    if (actives.some((e) => e.haut <= y)) actives = actives.filter((e) => e.haut > y);
+    const xs = actives.map((e) => ((e.xj - e.xi) * (y - e.yi)) / (e.yj - e.yi) + e.xi).sort((u, v) => u - v);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      let c = Math.max(0, Math.floor(xs[k]! - 0.5));
+      while (c + 0.5 < xs[k]!) c++;
+      for (; c < g.largeur && c + 0.5 < xs[k + 1]!; c++) {
+        zone++;
+        const v = g.valeurs[l * g.largeur + c]!;
+        if (sansValeur(v, g.nodata)) continue;
+        n++;
+        somme += v;
+        somme2 += v * v;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
     }
   }
   if (!n) return { cellulesZone: zone, cellulesValides: 0, min: null, max: null, moyenne: null, ecartType: null };
@@ -86,6 +98,11 @@ export function statistiquesZone(
 export const PALETTE_ALTITUDE = ["#1b5e20", "#4f8f3a", "#a5b85a", "#e9d98b", "#c7a26b", "#8d6744", "#f5f1ea"] as const;
 /** Pente en degrés : du clair (plat) au rouge sombre (raide). */
 export const PALETTE_PENTE = ["#fff5eb", "#fdd0a2", "#fd8d3c", "#d94801", "#7f2704"] as const;
+
+/** Orientation : une teinte par secteur de 45°, du nord au nord-ouest dans le sens horaire (la légende nomme chacune). */
+export const PALETTE_ORIENTATION = ["#2f5f9e", "#4fa3b5", "#8cc084", "#e2c84b", "#d9682f", "#b23a5b", "#7d4aa0", "#5563b8"] as const;
+/** Pente nulle ou sous le seuil choisi : gris, sans secteur. */
+export const COULEUR_SANS_ORIENTATION = "#d8d8d2";
 
 function hexa(h: string): [number, number, number] {
   return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -100,6 +117,12 @@ export function couleurContinue(v: number | null, min: number, max: number, pale
   const f = pos - i;
   const a = hexa(palette[i]!), b = hexa(palette[i + 1]!);
   return [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f), Math.round(a[2] + (b[2] - a[2]) * f), 255];
+}
+
+/** Couleur RVBA d'une orientation (azimut depuis le nord géographique, ou `SANS_ORIENTATION`) ; sans valeur → transparent. */
+export function couleurOrientation(azimutDeg: number): [number, number, number, number] {
+  if (!Number.isFinite(azimutDeg)) return [0, 0, 0, 0];
+  return [...hexa(azimutDeg === SANS_ORIENTATION ? COULEUR_SANS_ORIENTATION : PALETTE_ORIENTATION[secteurOrientation(azimutDeg)]!), 255];
 }
 
 /** Coin nord-ouest du pixel (px, py) d'une tuile z/x/y Web Mercator (256 px), en degrés WGS 84. */
@@ -168,4 +191,40 @@ export function dxfCourbes(courbes: readonly CourbeExport[], m: MetadonneesCourb
   }
   p(0, "ENDSEC"); p(0, "EOF");
   return l.join("\r\n") + "\r\n";
+}
+
+/** Couple exact du dérivé local, distinct de l'empreinte de l'enveloppe de site. */
+export interface VersionProfilTerrain { readonly versionId: string; readonly empreinte: string }
+
+export function versionDuProfil(jeu: { versionId: string; empreinte?: string | null }): VersionProfilTerrain {
+  if (!jeu.versionId || !jeu.empreinte || !/^[a-f0-9]{64}$/.test(jeu.empreinte)) throw new Error("Version numérique non attestée");
+  return { versionId: jeu.versionId, empreinte: jeu.empreinte };
+}
+
+export interface RecuProfilTerrain extends VersionProfilTerrain {
+  readonly droits: { readonly calcul: string; readonly consultation: string };
+  readonly echantillons: readonly { readonly lon: number; readonly lat: number; readonly altitude: number; readonly source: string }[];
+}
+
+/**
+ * Contrôle de la réponse fraîche du serveur uniquement. Un document importé doit toujours être relu. Un reçu sans échantillon
+ * n'est admis que si tous les points sont des lacunes (ligne hors couverture) : aucune altitude n'est alors attestée.
+ */
+export function verifierRecuProfil(reponse: unknown, version: VersionProfilTerrain, produit: string): void {
+  const r = reponse as { recu?: RecuProfilTerrain; points?: RecuProfilTerrain["echantillons"]; sources?: {versionId: string; produit: string}[] };
+  const preuve = r?.recu;
+  if (!preuve || preuve.versionId !== version.versionId || preuve.empreinte !== version.empreinte ||
+    preuve.droits?.consultation !== "autorise" || preuve.droits.calcul !== "autorise" ||
+    !Array.isArray(r.points) || !Array.isArray(preuve.echantillons) || !r.points.length ||
+    r.sources?.length !== 1 || r.sources[0]?.versionId !== version.versionId || r.sources[0].produit !== produit)
+    throw new Error("Version numérique non attestée");
+  let i = 0;
+  for (const p of r.points) {
+    if (!Number.isFinite(p?.lon) || !Number.isFinite(p?.lat)) throw new Error("Profil invalide");
+    if (p.altitude === null) continue;
+    const q = preuve.echantillons[i++];
+    if (!q || !Number.isFinite(p.altitude) || p.source !== version.versionId || q.source !== p.source ||
+      p.lon !== q.lon || p.lat !== q.lat || p.altitude !== q.altitude) throw new Error("Profil invalide");
+  }
+  if (i !== preuve.echantillons.length) throw new Error("Profil invalide");
 }

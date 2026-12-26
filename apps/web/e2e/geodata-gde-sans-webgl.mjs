@@ -26,7 +26,7 @@ const titres = { alpha: "Parcelles témoin", beta: "Altitude témoin", gamma: "B
 const raster = { unite: "m", grandeur: "Altitude", palette: "relief", min: 0, max: 100, classes: null, largeur: 4, hauteur: 4,
   emprise: [-8, 33, -7, 34] };
 const serveur = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
-  esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/geodata-g17-hote.tsx"] } });
+  esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/geodata-g17-hote.tsx"] } });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,

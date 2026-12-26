@@ -18,6 +18,7 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "fadi:debit": {"trait":[["path",{"d":"M3 9h18v6H3z"}],["path",{"d":"M9 9v6","strokeDasharray":"2 2"}],["path",{"d":"M15 9v6","strokeDasharray":"2 2"}],["path",{"d":"M5 19h4"}],["path",{"d":"M11 19h2"}],["path",{"d":"M15 19h4"}]]},
   "fadi:decalage": {"trait":[["path",{"d":"M3 3h18v18H3z"}],["path",{"d":"M8 8h8v8H8z"}],["path",{"d":"M16 16l2.5 2.5"}],["path",{"d":"M18.5 16.5v2h-2"}]]},
   "fadi:declarer-panneau": {"trait":[["path",{"d":"M3 15l7-4l7 4l-7 4z"}],["path",{"d":"M3 15v2l7 4l7-4v-2"}],["path",{"d":"M16 3l2 2l4-4"}],["path",{"d":"M13 8h6"}]]},
+  "fadi:decoupe-laser": {"trait":[["path",{"d":"M4 14l5-3l6 2l5-3v9H4z"}],["path",{"d":"M12 2v6"}],["path",{"d":"M10 6l2 2l2-2"}],["path",{"d":"M8 4l-1-1"}],["path",{"d":"M16 4l1-1"}]]},
   "fadi:deformer": {"trait":[["path",{"d":"M6 21l2 -16h8l2 16z"}],["path",{"d":"M8 5l-2 -2"}],["path",{"d":"M16 5l2 -2"}]]},
   "fadi:eclater": {"trait":[["path",{"d":"M3 3h5v5H3z"}],["path",{"d":"M16 3h5v5h-5z"}],["path",{"d":"M3 16h5v5H3z"}],["path",{"d":"M16 16h5v5h-5z"}],["path",{"d":"M12 10v4"}],["path",{"d":"M10 12h4"}]]},
   "fadi:epaissir": {"trait":[["path",{"d":"M4 15c4-5 12-5 16 0"}],["path",{"d":"M4 19c4-5 12-5 16 0"}],["path",{"d":"M4 15v4"}],["path",{"d":"M20 15v4"}],["path",{"d":"M12 9V4"}],["path",{"d":"M10 6l2-2l2 2"}]]},

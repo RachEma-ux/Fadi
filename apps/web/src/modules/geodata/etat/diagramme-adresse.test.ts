@@ -11,6 +11,9 @@ const d: DiagrammeOuvert = { id: "gdd_7", revision: 3, zoneId: "gdzone_1", zoneR
 describe("GDE-L12d · diagramme ouvert depuis son adresse directe", () => {
   it("attend la lecture des zones du lecteur avant de conclure", () => {
     expect(situerDiagrammeAdresse(d, [], false)).toEqual({ etat: "lecture" });
+    // R1-060 : lecture des zones en échec → motif dit, pas d'attente sans fin ; relue avec succès, la situation reprend.
+    expect(situerDiagrammeAdresse(d, [], false, undefined, false, true)).toEqual({ etat: "indisponible", motif: "zones" });
+    expect(MA.zones).toMatch(/liste des zones/);
   });
 
   it("zone listée à sa révision : le diagramme est relu avant tout dialogue (r1), puis ouvert", () => {
@@ -22,6 +25,8 @@ describe("GDE-L12d · diagramme ouvert depuis son adresse directe", () => {
   it("r1 · diagramme absent ou hors droits : même avis que la zone illisible, sans dialogue ; échec de lecture dit à part", () => {
     const z = zone("gdzone_1", 2);
     expect(situerDiagrammeAdresse(d, [z], true, "refus")).toEqual({ etat: "indisponible", motif: "acces" });
+    // G7-023 : hors d'une liste limitée aux plus récentes, l'absence de la zone n'est pas un manque de droits.
+    expect(situerDiagrammeAdresse(d, [], true, undefined, true)).toEqual({ etat: "indisponible", motif: "liste" });
     expect(situerDiagrammeAdresse(d, [], true)).toEqual(situerDiagrammeAdresse(d, [z], true, "refus"));
     expect(situerDiagrammeAdresse(d, [z], true, "echec")).toEqual({ etat: "indisponible", motif: "echec" });
     // La zone changée l'emporte : aucune relecture du diagramme n'est demandée sur une autre révision.

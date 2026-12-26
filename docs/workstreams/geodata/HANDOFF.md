@@ -1,6 +1,6 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #339.
 Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
@@ -17,6 +17,79 @@ Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (`apps/api/src/db/init.sql`), API `apps/api/src/routes/geodata/`, page `apps/web/src/modules/geodata/`, CLI `geodata:import-reference` et `geodata:role`, recette `apps/web/e2e/geodata.mjs` (CI, tranche `complements`). Preuves dans `STATUS.md` et `VERIFICATION.md`.
 
 ## Dernier checkpoint
+
+- **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-jeu-zone`,
+  posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
+  écrans, recette `geodata-jeux-contexte`. Prochaine action : relecture, PR après `-credit-reunion`.
+
+- **Crédit entier d'un relief ancien, X-377 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-credit-reunion`, qui
+  réunit `-comparaison` et `-suite-3`. Un relief posé avant son crédit entier invite à le recharger.
+
+- **Comparaison MNT et MNS, GEO-245 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-comparaison`, posée sur
+  `-fabrication`. Section pliée du volet Terrain : hauteur au-dessus du sol au point, dans la vue et en couche, au pas le
+  plus grossier des deux jeux. Prochaine action : relecture, PR après `-fabrication`.
+
+- **Orientation du terrain, GEO-242 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-orientation`, posée sur `-ecrans`. Le volet
+  Terrain a une couche de plus : direction de la descente en huit secteurs nommés, depuis le nord géographique, calculée
+  sur la grille d'altitude à la lecture (une version déjà publiée l'a sans nouveau traitement, fond mondial compris). Une
+  pente nulle n'a pas d'orientation ; le seuil de pente se saisit, il est vide au départ et l'écran le dit. Au point, le
+  secteur, l'azimut et la pente accompagnent l'altitude ; près d'un bord ou d'un trou, l'orientation est « non évaluée ».
+  Prochaine action : relecture, PR après `-ecrans`, puis comparaison MNT et MNS (GEO-245, maquette visée).
+
+- **Écrans GeoData (25 décembre 2026)** : branche `claude/project-thread-mubwy4-ecrans`, posée sur `-defauts`. L'altitude
+  d'un emplacement peut porter sa source et son statut (déclarée ou estimée), deux informations facultatives : un
+  emplacement ancien reste « non précisé », une altitude effacée les emporte, un nord
+  laissé vide est « non précisé » (migration 0157). Rechercher des coordonnées
+  cadre la carte au zoom 17 ; les repères de pli sont des icônes ; une couche visible en contours seuls le dit.
+  Prochaine action : relecture, PR après `-defauts`, puis porter source et statut jusqu'à la Planche.
+
+- **Défauts des diagrammes et des listes (25 décembre 2026)** : branche `claude/project-thread-mubwy4-defauts`, posée sur
+  `-garde` (96eae096a). Un diagramme d'une autre zone que celle de l'étude est refusé au gel et à la relecture ; au-delà
+  de 500 zones, la réponse et les écrans le disent ; un objet à segment de plus de 10° hors de la fenêtre de découpage
+  est compté et annoncé ; un artefact vide est refusé comme preuve incohérente. Prochaine action : relecture, puis PR
+  après `-garde`.
+
+- **Administration GeoData et qualité (25 décembre 2026)** : même branche `-garde`, réunie à `-suite-2` et à
+  l'administration B7 (versions, rôles, sources, dernier administrateur). Un seul écran « Publication des versions », qualité déclarée dans la fiche de donnée, registre de prix d'essai, avertissement d'échéance, un seul volet avec
+  le Colorgram. Prochaine action : relecture de l'écart, puis PR après `-suite-2`. Aucune PR séparée pour B7.
+
+- **Crédit du relief et éléments non proposés (25 décembre 2026)** : branche `claude/project-thread-mubwy4-suite-3`, posée
+  sur `claude/project-thread-mubwy4-suite-2`. Première relecture favorable sous un point (visionneuse), corrigé ensuite.
+  Prochaine action : relecture de l'écart depuis 5003929c6, puis PR après la suite.
+
+- **« Que sait-on d'ici ? » et suite (22 décembre 2026)** : branche `claude/project-thread-mubwy4-suite-2`, posée sur
+  `claude/project-thread-mubwy4-suite` (34461073) : sections pliées, relief absent expliqué, environnement et population du
+  lieu, raisons d'échec d'un plan, soleil commun, essais T02 et T08 des diagrammes. Écart relu favorablement le
+  25 décembre (tête d49724352), rubriques isolées ensuite. Prochaine action : PR après la première ; la branche `-garde` se pose ensuite sur celle-ci.
+
+- **GDE-L06 (22 décembre 2026)** : préparation de la vue 3D depuis l'écran, carte neuve à chaque préparation, carte d'une
+  publication figée, enregistrement repris sans doublon après une réponse perdue. Prochaine action : contre-relecture de
+  l'écart depuis eaaae595, puis PR par le fil d'intégration.
+
+- **Garde des sources (22 décembre 2026)** : branche `claude/project-thread-mubwy4-garde`, posée sur la suite GeoData. Une
+  coordonnée vide est refusée en 400 ; la revue des droits d'une source de prix (`SOURCE_PRIX_SERVIE`, `acces.ts`) vaut
+  pour la carte, le catalogue, les agrégats, les cellules, la comparaison et les exports. Échéance actuelle du registre :
+  31 janvier 2027 ; elle ne se repousse qu'après relecture des conditions publiées. Suites DB-3 en CI seulement.
+- **Stock GeoData, GDE-L06 et unités du site (22 décembre 2026)** : branche `claude/project-thread-mubwy4-suite`, posée sur
+  le groupe C (#919) ; mentions des licences du relief dans la même PR. La couverture d'une analyse est dans la branche `claude/project-thread-mubwy4-couverture`, petite PR à part, puis « Que sait-on d'ici ? » en sections pliées, soleil
+  commun, raison d'échec d'un plan d'acquisition ; puis l'écran de publication avec emprise couverte (maquette visée).
+
+- **Fabrication depuis le relief et les couches, G21-a et G21-b (25 décembre 2026)** : impression 3D du relief et découpe
+  laser des contours, calculées dans la Planche depuis le contexte de terrain ; GeoData n'en montre qu'un lien. Lots relus
+  le 22 décembre, reposés sur la garde et l'orientation du terrain. Prochaine action : recettes `planche-impression-relief`
+  et `planche-decoupe-laser` en CI, relecture de l'écart de report.
+
+- **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** : lots codés les 20 et 21 décembre, restés hors de
+  main, reposés un à un sur la branche `claude/project-thread-mubwy4` ; V02 est posé sur la PR 915 (position et membres),
+  migration 0140. Abandonnés : G11 (Studio 05 calcule déjà course, ombres et durée), migrations 0107 et 0108 (remplacées par 0116). Prochaine action : relecture, puis PR par le fil
+  d'intégration. Détail de V02 : [V02-CHAINE-SITE](V02-CHAINE-SITE.md).
+
+- **Colorgram en CI (25 décembre 2026)** : recette native dans la tranche `geodata` (`apps/web/e2e/colorgram/`). Prochaine
+  action : lire son premier passage en CI.
+
+- **Acquisitions (25 décembre 2026)** : travailleur commandé par `fadi-preprod terrain acquisitions` et fiches de connecteur
+  raccordées. Prochaine action : après fusion, installer le script à jour sur le serveur, puis lancer le travailleur
+  (administrateur) ; qualifier une première fiche portant un connecteur. [Guide](../../geodata/README.md)
 
 - **T12 (22 décembre 2026)** : jeux de contexte (Mettre à disposition, gabarits, Studio 05, Planche C3 mode « Jeu de
   contexte ») ; captures visées par le coordinateur (`analyses/t12-voirie/captures-22-12-r1/`), relecture E-27 favorable.
@@ -408,3 +481,16 @@ Vérifier les contrôles du SHA courant de la PR et le rapport lié dans STATUS.
 - Pour SRC-6a, ouvrir les pièces primaires GLO-90 et relever l'identité de la version, les droits et la couverture sur un banc autorisé après PR-S1. Soumettre les preuves à la porte Q. Les valeurs HCP « indisponible » se lisent à la source et sont mappées `non-publiee` dans la version livrée. Consigner le constat sans modifier le mappage dans PR-S7.
 - Pour SRC-6b, vérifier PR-S5 et les fonctions SRC-4 du banc, puis jouer les quatre parcours du [cahier](source-v4/ESSAIS.md) avec des sources qualifiées. Laisser chaque scénario non joué tant que son prérequis manque. Réserver le P.118 réel à l'original privé autorisé.
 - Avant l'annonce de remise, rebaser sur `origin/main` en conservant les points de reprise PR-S0 et PR-S7, vérifier la continuité et les tests, puis demander la revue de la tête. Les contrôles DB-3 passent par la CI. Le push de suivi et la création d'une PR passent par #692.
+
+## Cadrage de la Carte · F9-010 et X-263 (25 décembre 2026, Zurich)
+
+Branche `claude/project-thread-y76nij-gd-cadrage` sur `claude/project-thread-mubwy4-garde` 96eae096a. Point de reprise :
+tout cadrage automatique nouveau doit consulter `deplaceeParPersonne` (PageGeoData) pour ne pas reprendre la vue d'une
+personne qui a déjà bougé la carte. Deux rouges de la base, hors de ce lot : `plafonds.test.ts` (586/584 couleurs hex)
+et `scripts/ci/workflows-lisibles.test.mjs` (« : » non cité, ligne « Publication des versions » de ci.yml).
+
+## Synthèse de la vue · C02-184 (25 décembre 2026, Zurich)
+
+Branche `claude/project-thread-y76nij-gd-c02` sur `-gd-r1` c59570c25. Point de reprise : toute relecture de la vue passe
+par `synthese-vue-ops.ts` (clé de lecture par couche) ; ne pas réintroduire un jeton global qui ignore la réponse d'une
+lecture encore attendue.

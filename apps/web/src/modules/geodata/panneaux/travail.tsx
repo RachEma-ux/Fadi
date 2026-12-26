@@ -3,6 +3,7 @@
  * zones et annotations, analyse « superficie et unités intersectées »), Import GeoJSON personnel et Export. Chaque action
  * visible agit réellement sur le serveur ; une action impossible dit pourquoi (aucune réussite simulée).
  */
+import { heureSuisse } from "../contexte-osm-ops";
 import { useEffect, useRef, useState } from "react";
 import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
@@ -10,11 +11,13 @@ import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { DiagrammeEtude } from "./DiagrammeEtude";
 import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
+import { MESSAGES_EPOQUE } from "./diagramme/messages";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
 import { EchangeVectoriel, SourcesCarte, SourcesExportees } from "./QualificationSorties";
 import { IconeTabler } from "./IconeTabler";
+import { FabricationLien } from "./FabricationLien";
 import { VueEnregistree } from "./VueEnregistree";
 import type { Camera, Composition, PointGeographique } from "@parcours/geodata-model";
 import type { TamponCarte } from "../etat/selection-mesures";
@@ -117,7 +120,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
       {p.carte && !p.enregistrerSous && !vue && (
         <section className="gd-formulaire">
           <h3 translate="no">{p.carte.nom}</h3>
-          <p className="gd-discret">{`Révision ${p.carte.revision} · modifiée le ${new Date(p.carte.modifieLe).toLocaleString()}`}</p>
+          <p className="gd-discret">{`Révision ${p.carte.revision} · modifiée le ${heureSuisse(p.carte.modifieLe)}`}</p>
           {renommer === null ? <button type="button" onClick={() => setRenommer(p.carte!.nom)}>Renommer</button> : (
             <form onSubmit={(e) => { e.preventDefault(); void agir(async () => { p.onCarteModifiee(await api.reviserCarte(p.carte!.id, { revisionAttendue: p.carte!.revision, nom: renommer })); setRenommer(null); }); }}>
               <label className="gd-champ">Nouveau nom<input value={renommer} onChange={(e) => setRenommer(e.target.value)} maxLength={120} required /></label>
@@ -153,7 +156,10 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
 }
 
 /** Tracé en cours ; `provenance` : saisi au clavier (« coordonnees », P7) ou dessiné (par défaut). */
-export interface TraceEnCours { outil: OutilCarte; sommets: readonly [number, number][]; provenance?: "dessin" | "coordonnees" }
+export interface TraceEnCours { outil: OutilCarte; sommets: readonly [number, number][]; provenance?: "dessin" | "coordonnees"; /** GWS-473 : tracé terminé (la mesure reste dessinée). */ termine?: boolean }
+
+/** GWS-473 : mesure de distance ou de surface terminée, encore dessinée sur la carte. */
+export const mesureTerminee = (t: TraceEnCours | null): boolean => !!t?.termine && (t.outil === "distance" || t.outil === "surface");
 
 /** Mesure indicative d'un tracé (concept § 5.1), méthode affichée. */
 export function mesureDuTrace(t: TraceEnCours | null): string | null {
@@ -176,10 +182,14 @@ export function Etudes(p: {
   tampon?: TamponCarte | null;
   onTampon?(tampon: TamponCarte | null): void;
   /** GDE-L12d : diagramme publié ouvert depuis son adresse directe, et zones déjà lues ou non. */
-  diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean;
+  diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean; /** Liste limitée aux zones les plus récentes : leur nombre (G7-023). */ zonesLimite?: number | null;
+  /** R1-060 : lecture des zones en échec, et la relance. */
+  zonesEchec?: boolean; onRelireZones?(): void;
 }) {
   // GDE-L12d r1 : zone, puis diagramme relu par sa route avant tout dialogue (absent ou hors droits : même avis).
-  const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues);
+  const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues, typeof p.zonesLimite === "number", !!p.zonesEchec);
+  // PLA-517 : « Voir avec la zone de l'époque », demandé depuis l'avis de l'adresse.
+  const [epoque, voirEpoque] = useState<{ zoneId: string; reference: { id: string; revision: number } } | null>(null);
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [nom, setNom] = useState("");
@@ -189,6 +199,8 @@ export function Etudes(p: {
   const [enCours, setEnCours] = useState<string | null>(null);
   const creation = useUnSeulEnvoi("geodata.zone");
   const recalcul = useUnSeulEnvoi("geodata.zone-recalcul");
+  /** Réponse d'un calcul, lue sous le bouton de la zone ou de l'analyse qui l'a demandé. */
+  const [reponse, setReponse] = useState<({ id: string } & ReponseCalcul) | null>(null);
   const chargerAnalyses = () => { api.analyses().then((a) => setAnalyses(a.analyses)).catch((e) => setErreur(message(e))); };
   useEffect(chargerAnalyses, []);
   useEffect(() => { if (!couche && p.couchesPolygones[0]) setCouche(p.couchesPolygones[0].id); }, [p.couchesPolygones, couche]);
@@ -214,7 +226,7 @@ export function Etudes(p: {
         {OUTILS.map(([o, l]) => <label key={o} className="gd-case"><input type="radio" name="gd-outil" checked={p.outil === o} onChange={() => p.onOutil(o)} data-gd-outil={o} />{l}</label>)}
       </fieldset>
       {p.outil !== "navigation" && <p className="gd-discret">{p.outil === "annotation" ? "Cliquez sur la carte pour poser l'annotation." : "Cliquez pour ajouter des sommets (au clavier, carte active : Espace au centre, Retour arrière retire le dernier) ; double-clic, Entrée ou « Terminer le tracé » pour finir ; Échap annule."}</p>}
-      {p.outil !== "navigation" && p.outil !== "annotation" && <div className="gd-actions"><button type="button" onClick={p.onTerminer}>Terminer le tracé</button><button type="button" onClick={p.onAnnulerTrace}>Annuler le tracé</button></div>}
+      {p.outil !== "navigation" && p.outil !== "annotation" && <div className="gd-actions"><button type="button" onClick={p.onTerminer} disabled={mesureTerminee(p.trace)} data-gd-terminer-trace>Terminer le tracé</button><button type="button" onClick={p.onAnnulerTrace} data-gd-annuler-trace>{mesureTerminee(p.trace) ? "Effacer la mesure" : "Annuler le tracé"}</button></div>}
       {p.onTraceCoordonnees && p.outil !== "navigation" && <SaisieCoordonnees key={p.outil} outil={p.outil} onTrace={p.onTraceCoordonnees} />}
       {p.onTampon && <TamponPonctuel centreCarte={p.centreCarte} tampon={p.tampon ?? null} onTampon={p.onTampon} />}
       {mesure && <p role="status" className="gd-mesure" data-gd-mesure>{mesure}<br /><span className="gd-discret">{METHODE_MESURE_INDICATIVE}</span></p>}
@@ -245,9 +257,11 @@ export function Etudes(p: {
         </form>
       </details>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
-      {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} />}
+      {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} onReessayer={p.onRelireZones}
+        voirEpoque={() => voirEpoque({ zoneId: p.diagrammeAdresse!.zoneId, reference: { id: p.diagrammeAdresse!.id, revision: p.diagrammeAdresse!.revision } })} />}
       <h3>Zones et annotations</h3>
       {p.zones.length === 0 && <p className="gd-etat">Aucune zone ni annotation.</p>}
+      {typeof p.zonesLimite === "number" && <p className="gd-etat" role="status" data-gd-zones-limite="">{`Seules les ${p.zonesLimite} zones et annotations les plus récentes sont affichées.`}</p>}
       <ul className="gd-liste">
         {p.zones.map((z) => (
           <li key={z.id} className="gd-carte-couche" data-gd-zone={z.id}>
@@ -259,6 +273,7 @@ export function Etudes(p: {
               <DiagrammeEtude zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
                 revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                   ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
+                epoqueInitiale={epoque?.zoneId === z.id ? epoque.reference : undefined} surFermeture={() => voirEpoque(null)}
                 retour={p.diagrammeAdresse?.retour && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                   ? retourDe(p.diagrammeAdresse) : undefined} />
             </>}
@@ -267,11 +282,12 @@ export function Etudes(p: {
               {z.nature === "zone" && p.onFiltrerZone && <button type="button" aria-pressed={p.zoneFiltre === z.id} title="Carte, table et synthèse limitées aux objets qui recoupent cette zone (Alt+Z)" aria-keyshortcuts="Alt+Z"
                 onClick={() => p.onFiltrerZone?.(p.zoneFiltre === z.id ? null : z.id)} data-gd-filtrer-zone={z.id}>{p.zoneFiltre === z.id ? "Retirer le filtre de zone" : "Filtrer par cette zone"}</button>}
               {z.nature === "zone" && p.couchesPolygones.length > 0 && <button type="button" disabled={enCours === z.id} onClick={async () => {
-                setEnCours(z.id); setErreur(null);
-                try { await api.analyser(z.id, couche); chargerAnalyses(); } catch (e) { setErreur(message(e)); } finally { setEnCours(null); }
-              }} data-gd-analyser={z.id}>{enCours === z.id ? "Analyse en cours…" : "Analyser"}</button>}
+                setEnCours(z.id); setErreur(null); setReponse(null);
+                try { await api.analyser(z.id, couche); chargerAnalyses(); setReponse({ id: z.id, refus: null }); } catch (e) { setReponse({ id: z.id, refus: message(e) }); } finally { setEnCours(null); }
+              }} data-gd-analyser={z.id}>Analyser</button>}
               <button type="button" onClick={async () => { try { await api.archiverZone(z.id); p.onZonesChangees(); } catch (e) { setErreur(message(e)); } }}>Archiver</button>
             </div>
+            <AvisCalcul enCours={enCours === z.id} reponse={reponse?.id === z.id ? reponse : null} />
           </li>
         ))}
       </ul>
@@ -279,7 +295,10 @@ export function Etudes(p: {
       {p.couchesPolygones.length === 0 && <p className="gd-discret">Ajoutez une couche de polygones à la carte pour analyser une zone.</p>}
       <h3>Analyses</h3>
       {analyses.length === 0 && <p className="gd-etat">Aucune analyse.</p>}
-      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} onRecalculer={async () => { try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); } catch (e) { setErreur(message(e)); } }} />)}
+      {analyses.map((a) => <Analyse key={a.id} a={a} zones={p.zones} zonesLimitees={typeof p.zonesLimite === "number"} enCours={enCours === a.id} reponse={reponse?.id === a.id ? reponse : null} onRecalculer={async () => {
+        setEnCours(a.id); setReponse(null);
+        try { await recalcul.lancer(a.id, () => api.analyser(a.zoneId, a.coucheId)); chargerAnalyses(); setReponse({ id: a.id, refus: null }); } catch (e) { setReponse({ id: a.id, refus: message(e) }); } finally { setEnCours(null); }
+      }} />)}
     </div>
   );
 }
@@ -289,28 +308,47 @@ const retourDe = (d: DiagrammeOuvert) => ({ libelle: d.retour === "portfolio" ? 
   revenir: () => revenirDiagrammeAdresse(d.retour) });
 
 /** GDE-L12d : état du diagramme de l'adresse, et retour à la page d'origine (étude ou Portfolio). */
-function DiagrammeAdresseAvis({ d, s }: { d: DiagrammeOuvert; s: SituationDiagrammeAdresse }) {
+function DiagrammeAdresseAvis({ d, s, onReessayer, voirEpoque }: { d: DiagrammeOuvert; s: SituationDiagrammeAdresse; onReessayer?: () => void; voirEpoque(): void }) {
   const r = retourDe(d);
   return <div className="gd-diagramme-adresse" data-gd-diagramme-adresse={s.etat === "indisponible" ? s.motif : s.etat}>
     {(s.etat === "lecture" || s.etat === "verifier") && <p role="status">{MA.lecture}</p>}
     {s.etat === "indisponible" && <p role="alert" className="gd-alerte"><IconeTabler nom="alert-triangle" /> {MA[s.motif]}</p>}
+    {s.etat === "indisponible" && s.motif === "zones" && onReessayer && <button type="button" onClick={onReessayer} data-gd-relire-zones>
+      <IconeTabler nom="rotate-clockwise" /> {MA.reessayer}
+    </button>}
+    {s.etat === "indisponible" && s.motif === "zone" && <button type="button" onClick={voirEpoque} data-gd-voir-epoque>
+      <IconeTabler nom="history" /> {MESSAGES_EPOQUE.voir}
+    </button>}
     {d.retour && <button type="button" onClick={r.revenir} data-gd-retour={d.retour}>
       <IconeTabler nom="arrow-left" /> {r.libelle}
     </button>}
   </div>;
 }
 
-function Analyse({ a, zones, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue[]; onRecalculer(): void }) {
+interface ReponseCalcul { readonly refus: string | null }
+
+/** Attente puis réponse d'un calcul, sous le bouton qui l'a demandé : au téléphone, le haut du panneau est hors de l'écran. */
+function AvisCalcul({ enCours, reponse }: { enCours: boolean; reponse: ReponseCalcul | null }) {
+  if (enCours) return <p role="status" data-gd-calcul="en-cours">Calcul en cours…</p>;
+  if (!reponse) return null;
+  return reponse.refus ? <p role="alert" className="gd-alerte" data-gd-calcul="refus">{reponse.refus}</p>
+    : <p role="status" data-gd-calcul="fait">Nouveau résultat ajouté en tête des analyses.</p>;
+}
+
+function Analyse({ a, zones, zonesLimitees, enCours, reponse, onRecalculer }: { a: AnalyseRecue; zones: ZoneRecue[]; zonesLimitees: boolean; enCours: boolean; reponse: ReponseCalcul | null; onRecalculer(): void }) {
   const r = a.resultat;
   const pct = (x: number | null) => (x === null ? "—" : `${formatNombre(x * 100, 1)} %`);
   return (
     <article className="gd-analyse" data-gd-analyse={a.id} data-a-recalculer={a.aRecalculer ? "" : undefined}>
-      <h4 translate="no">{`${zones.find((z) => z.id === a.zoneId)?.nom ?? "Zone archivée"} × ${r.couche.titre}`}</h4>
-      <p className="gd-discret">{`Calculée le ${new Date(a.creeLe).toLocaleString()} · méthode ${a.methode} v${a.versionMethode} · zone révision ${a.zoneRevision}`}</p>
+      <h4 translate="no">{`${zones.find((z) => z.id === a.zoneId)?.nom ?? (zonesLimitees ? "Zone hors de la liste" : "Zone archivée")} × ${r.couche.titre}`}</h4>
+      <p className="gd-discret">{`Calculée le ${heureSuisse(a.creeLe)} (heure suisse) · méthode ${a.versionMethode} · zone révision ${a.zoneRevision}`}</p>
       <p translate="no" className="gd-discret">{`Version : ${r.version.libelle}`}</p>
-      {a.aRecalculer && <div role="status" className="gd-alerte"><p>À recalculer :</p><ul>{a.motifsRecalcul.map((m) => <li key={m}>{m}</li>)}</ul><button type="button" onClick={onRecalculer}>Recalculer (nouveau résultat)</button></div>}
+      {a.aRecalculer && <div role="status" className="gd-alerte"><p>À recalculer :</p><ul>{a.motifsRecalcul.map((m) => <li key={m}>{m}</li>)}</ul><button type="button" disabled={enCours} onClick={onRecalculer} data-gd-recalculer>Recalculer (nouveau résultat)</button>
+        <AvisCalcul enCours={enCours} reponse={reponse} /></div>}
       <p>{`Superficie de la zone : ${libelleSurface(r.aireZoneM2)} · ${accord(r.unitesIntersectees, "unité intersectée", "unités intersectées")}`}</p>
-      {r.aireHorsCouvertureM2 > 1 && <p className="gd-alerte">{`Hors de la couverture de la couche : ${libelleSurface(r.aireHorsCouvertureM2)}`}</p>}
+      {r.aireHorsCouvertureM2 === null && <p className="gd-alerte" data-gd-couverture="non-evaluee">Hors de la couverture de la couche : non évalué. Le calcul dépasse le délai accordé ; réduisez la zone ou choisissez une couche moins détaillée.</p>}
+      {r.aireHorsCouvertureM2 !== null && r.aireHorsCouvertureM2 > 1 && <p className="gd-alerte">{`Hors de la couverture de la couche : ${libelleSurface(r.aireHorsCouvertureM2)}`}</p>}
+      {(r.aireSuperposeeM2 ?? 0) > 1 && <p className="gd-discret">{`Unités superposées sur ${libelleSurface(r.aireSuperposeeM2!)} : cette surface ne compte qu'une fois dans la couverture.`}</p>}
       {r.unites.length > 0 && <div className="gd-defilement"><table><thead><tr><th scope="col">Unité</th><th scope="col">Intersection</th><th scope="col">Part de la zone</th><th scope="col">Part de l'unité</th></tr></thead>
         <tbody>{r.unites.slice(0, 100).map((u) => <tr key={u.code}><td translate="no">{u.nom ?? u.code}</td><td>{libelleSurface(u.aireIntersectionM2)}</td><td>{pct(u.partDeLaZone)}</td><td>{pct(u.partDeLUnite)}</td></tr>)}</tbody></table></div>}
       <p className="gd-discret">{r.limites}</p>
@@ -406,8 +444,8 @@ export function Export(p: { composition: Composition; zone: ZoneRecue | null; co
   const [inclure, setInclure] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const bouton = useRef<HTMLButtonElement>(null);
-  if (!p.carte) return <><p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p><EchangeVectoriel /></>;
-  if (!p.enregistree) return <><p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p><EchangeVectoriel /></>;
+  if (!p.carte) return <><p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p><FabricationLien /><EchangeVectoriel /></>;
+  if (!p.enregistree) return <><p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p><FabricationLien /><EchangeVectoriel /></>;
   return (
     <div data-gd-export>
       <p>Image PNG de la carte (légende, échelle, attributions) et fiche de sources HTML. Les droits de chaque couche et du fond sont vérifiés par le serveur avant tout export.</p>
@@ -434,6 +472,7 @@ export function Export(p: { composition: Composition; zone: ZoneRecue | null; co
         </div>
       )}
       <ExportContour composition={p.composition} carte={p.carte} zone={p.zone} couches={p.couches} fond={p.fond} />
+      <FabricationLien />
       <EchangeVectoriel />
     </div>
   );

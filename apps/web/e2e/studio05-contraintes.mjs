@@ -42,7 +42,7 @@ const TEXTES = {
     exporter: "Export draft as JSON", etudes: "Studies", choisirEtude: "Choose a study", ouvrir: "Open",
     regles: null, eau: null, couche: "Document layer", date: "Review date", examiner: "Examine sources",
     resumeClause: "Non-compensable: 1 · Findings read: 1 · References set aside: 2",
-    sansZone: "Retain a study area in Parcels and landmarks.", incomplet: "Choose a layer and a review date.",
+    sansZone: "Retain a study area in Parcels and reference frames.", incomplet: "Choose a layer and a review date.",
     dure: "Non-compensable constraint declared by the source", sansFin: "No declared end", ecartes: "References set aside", masquees: "End of validity not viewable",
     vide: "No qualified finding for this perimeter and date.", preuve: "An empty list does not prove that there is no constraint.",
     nonEvalue: "Not evaluated", refus: "Reading unavailable for this revision and these rights.",

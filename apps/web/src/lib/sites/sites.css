@@ -10,6 +10,8 @@
 .sites-boutons .sites-principal{background:#1a6b70;border-color:#1a6b70;color:#fff}
 .sites-boutons button:disabled{opacity:.5;cursor:default}
 .sites-erreur{margin:8px 0 0;color:#b42318}
+.sites-notification{position:fixed;right:12px;bottom:calc(3.5rem + env(safe-area-inset-bottom,0px));z-index:9999;max-width:min(420px,calc(100% - 24px));box-sizing:border-box;margin:0;padding:8px 12px;pointer-events:none;background:#fff;color:#173b43;border:1px solid #d4e0e2;border-radius:8px;box-shadow:0 4px 12px rgba(22,22,22,.2);font:14px/1.4 system-ui,sans-serif}
+.sites-notification[role="alert"]{color:#b42318}
 .sites-liste{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:320px;overflow:auto}
 .sites-liste li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:8px 10px;border:1px solid #d4e0e2;border-radius:6px;cursor:pointer}
 .sites-liste li span:first-of-type{grid-column:1;font-size:.86rem;opacity:.8}

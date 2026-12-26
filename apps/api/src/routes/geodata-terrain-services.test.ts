@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fromFile } from "geotiff";
-import { lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
+import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -23,6 +23,9 @@ import { deciderRevue, traiterVersion } from "../lib/geodata/terrain/traitement.
 import { invaliderCaches, publierVersion } from "../lib/geodata/terrain/services.js";
 import { reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { ecrireFixture, ficheSynthetique, type OptionsFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
+import { analysesDeLaZone } from "../lib/geodata/producteurs/index.js";
+import { topographie } from "../lib/geodata/producteurs/relief.js";
+import { archiverCatalogue } from "../lib/geodata/catalogue-reference.js";
 import { newId } from "../lib/ids.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
@@ -122,8 +125,17 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(Math.abs(p.altitude - zA(2662507.3))).toBeLessThan(0.005);
     expect(p.echantillonnage).toBe("bilineaire");
     expect(p.source).toMatchObject({ versionId: a, pas: { metres: 0.25 }, attribution: "Fixture de test Fadi" });
+    // GEO-242 : descente vers l'ouest de la grille, azimut donné depuis le nord géographique (contrôle indépendant par PostGIS).
+    const [attendu] = (await pool.query<{ az: number }>(
+      `SELECT degrees(ST_Azimuth(a::geography, b::geography)) AS az FROM (SELECT ST_Transform(ST_SetSRID(ST_MakePoint(2662507.3, 1210492.1), 2056), 4326) AS a, ST_Transform(ST_SetSRID(ST_MakePoint(2662407.3, 1210492.1), 2056), 4326) AS b) t`)).rows;
+    expect(attendu!.az).toBeGreaterThan(270.3);
+    expect(p.orientation.azimut).toBeCloseTo(attendu!.az, 1);
+    expect(p.orientation.pente).toBeCloseTo((Math.atan(2) * 180) / Math.PI, 1);
+    // À moins d'une cellule du bord : l'altitude existe, l'orientation n'est pas complétée.
+    const [lonB, latB] = await lonLat(2662500.2, 1210492);
+    expect((await u.get(`${API}/point`).query({ lon: lonB, lat: latB })).body).toMatchObject({ disponible: true, orientation: null });
     const [lon2, lat2] = await lonLat(2662800, 1210492);
-    expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body).toMatchObject({ disponible: false, altitude: null });
+    expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body).toMatchObject({ disponible: false, altitude: null, etat: "hors-couverture", absence: "hors-emprise" });
     expect((await u.get(`${API}/point`).query({ lon, lat, produit: "MNS" })).body.disponible).toBe(false);
     expect((await u.get(`${API}/point`).query({ lon: 500, lat })).status).toBe(400);
   });
@@ -142,6 +154,21 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(p.source.referenceVerticale.code).toBe("EPSG:3855");
     const [lon2, lat2] = await lonLat(2662515.1, 1210492.1);
     expect((await u.get(`${API}/point`).query({ lon: lon2, lat: lat2 })).body.source.versionId).toBe(fine);
+  });
+
+  it("O50 : une cellule vide dans la grille est « sans donnée », un point au-delà est « hors de l'emprise », au point et au profil", async () => {
+    const u = await compte("lecteur@example.test");
+    // Colonnes 0 à 39 vides : la couverture valide commence à x = 2 662 510, la grille à x = 2 662 500.
+    const id = await jeu("test-trouee", { ...A, valeur: (c) => (c < 40 ? -9999 : 500 + 0.5 * c) });
+    const lire = async (x: number) => { const [lon, lat] = await lonLat(x, 1210492.1); return (await u.get(`${API}/point`).query({ lon, lat })).body; };
+    expect(await lire(2662503)).toMatchObject({ disponible: false, altitude: null, absence: "sans-donnee" });
+    expect(await lire(2662495)).toMatchObject({ disponible: false, altitude: null, absence: "hors-emprise" });
+    const { body } = await u.post(`${API}/profil`).send({ ligne: await Promise.all([lonLat(2662495, 1210492.1), lonLat(2662518, 1210492.1)]), pas: 1 }).expect(200);
+    const a = (d: number) => body.points.find((p: { chainage: number }) => p.chainage === d);
+    expect(a(2)).toMatchObject({ altitude: null, absence: "hors-emprise" });
+    expect(a(8)).toMatchObject({ altitude: null, absence: "sans-donnee" });
+    expect(a(20)).toMatchObject({ source: id });
+    expect(a(20)).not.toHaveProperty("absence");
   });
 
   it("profil : couture entre deux jeux marquée, le plus fin d'abord, lacune hors couverture, points interpolés signalés", async () => {
@@ -166,6 +193,31 @@ describe("services numériques du terrain (TER-04)", () => {
     expect((await u.post(`${API}/profil`).send({ ligne: [debut, fin], pas: 0.0001 })).status).toBe(400);
   });
 
+  it("K1 : empreinte locale, grille relue hors cache, refus après retrait", async () => {
+    const u = await compte("terrain-k1@example.test");
+    const versionId = await jeu("test-k1", A);
+    const [lon,lat] = await lonLat(2662510,1210492);
+    const maintenant = new Date();
+    const lecture = assemblerLectureSite({ entree: { nature: "point", repere: "geographic", crs: "EPSG:4326",
+      point: { lon,lat }, rayonM: 4 }, maintenant, unites: null, fiche: null, services: null, terrain: null, prix: null });
+    const resultat = constituerEnveloppeSite(constituerReferenceSite(lecture,[],maintenant));
+    if (!resultat.ok) throw new Error(resultat.erreur);
+    const catalogue = (await u.get(API + "/jeux?produit=MNT")).body.jeux;
+    const source = catalogue.find((s: {versionId: string}) => s.versionId === versionId);
+    expect(source.empreinte).toMatch(/^[0-9a-f]{64}$/);
+    expect(source).not.toHaveProperty("cle_stockage");
+    const terrain = { versionId, empreinte: source.empreinte, produit: "MNT", systemeVertical: "EPSG:5728" };
+    const donnees = { site: resultat.enveloppe, nord: 0, zero: 0, terrain };
+    const lire = () => u.post(API + "/k1").send(donnees);
+    const r = await lire();
+    expect(r.status).toBe(200);
+    expect(r.body.contrat.terrain.profils[0][0]).not.toHaveProperty("altitude");
+    expect(r.body.recu.profils[0][0].altitude).toEqual(expect.any(Number));
+    expect(r.body.recu.empreinteSite).toBe(resultat.enveloppe.empreinte);
+    await pool.query("UPDATE geodata_terrain_versions SET etat = 'retire' WHERE id = $1", [versionId]);
+    expect((await lire()).status).toBe(404);
+  });
+
   it("profil imposé : le reçu ne cite que les lectures du dérivé demandé, y compris zéro", async () => {
     const u = await compte("profil-recu@example.test");
     await jeu("test-recu-fine", A);
@@ -188,7 +240,10 @@ describe("services numériques du terrain (TER-04)", () => {
     await envoyer({ versionId: "absente", empreinte }).expect(404);
     await envoyer({ versionId, empreinte: "0".repeat(64) }).expect(409);
     await envoyer({ versionId, empreinte, produit: "MNS" }).expect(409);
-    await envoyer({ versionId, empreinte, ligne: [ligne[0], await lonLat(2662508, 1210492)] }).expect(422);
+    // Ligne entièrement hors du dérivé demandé : une lecture faite, toute en lacunes, au reçu vide ; l'autre jeu n'est pas lu.
+    const { body: hors } = await envoyer({ versionId, empreinte, ligne: [ligne[0], await lonLat(2662508, 1210492)] }).expect(200);
+    expect(hors.points.every((p: { altitude: number | null }) => p.altitude === null)).toBe(true);
+    expect(hors.recu).toMatchObject({ versionId, empreinte, echantillons: [] });
   });
 
   it("statistiques dans le polygone réel : le trou est exclu ; couverture partielle mesurée", async () => {
@@ -218,13 +273,19 @@ describe("services numériques du terrain (TER-04)", () => {
     const [lon, lat] = await lonLat(2662510, 1210492);
     const z = 20, n = 2 ** z;
     const x = Math.floor(((lon + 180) / 360) * n), y = Math.floor(((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * n);
-    for (const style of ["altitude", "pente", "ombrage"]) {
+    for (const style of ["altitude", "pente", "orientation", "ombrage"]) {
       const t = await u.get(`${API}/tuiles/${a}/${style}/${z}/${x}/${y}.png`).buffer(true);
       expect(t.status).toBe(200);
       expect(t.headers["content-type"]).toBe("image/png");
       expect(t.headers["cache-control"]).toMatch(/^private/);
       expect(t.body.length).toBeGreaterThan(400);
     }
+    // Seuil au-dessus de la pente du plan (63,4°) : tout le jeu passe sans orientation ; un seuil illisible est refusé.
+    const o = async (q: string) => u.get(`${API}/tuiles/${a}/orientation/${z}/${x}/${y}.png${q}`).buffer(true);
+    const libre = (await o("")).body as Buffer, seuil = (await o("?pente-min=70")).body as Buffer;
+    expect(libre.equals(seuil)).toBe(false);
+    expect(libre.equals((await o("?pente-min=60")).body as Buffer)).toBe(true);
+    expect((await o("?pente-min=120")).status).toBe(400);
     expect((await u.get(`${API}/tuiles/${a}/eau/${z}/${x}/${y}`)).status).toBe(400);
     const courbes = await u.get(`${API}/courbes/${a}/${z - 4}/${x >> 4}/${y >> 4}.pbf`).buffer(true).parse(binaire);
     expect(courbes.status).toBe(200);
@@ -234,6 +295,39 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(refuse.body.message).toMatch(/ne permet pas moins de 10 m/);
     const b = await jeu("test-sans-tuiles", { ...A, origine: [2663000, 1210500] }, { fiche: { droits: { ...ficheSynthetique()["droits"] as object, tuiles: "refuse" } } });
     expect((await u.get(`${API}/tuiles/${b}/altitude/${z}/${x}/${y}`)).status).toBe(403);
+  });
+
+  it("GEO-245 : MNT et MNS comparés au point, sur une zone et en tuile ; référence différente ou non déclarée → rien de calculé", async () => {
+    const u = await compte("lecteur@example.test");
+    const mnt = await jeu("test-a", A);
+    const mns = await jeu("test-mns", { ...A, valeur: (c) => 500 + 0.5 * c + (c < 20 ? -1 : 8) }, { fiche: { produit: "MNS" } });
+    const [lon, lat] = await lonLat(2662515, 1210492), [lonB, latB] = await lonLat(2662502, 1210492), [lonH, latH] = await lonLat(2662530, 1210492);
+    const c = `${API}/comparaison/${mnt}/${mns}`;
+    const point = async (lo: number, la: number, base = c) => (await u.get(`${base}/point`).query({ lon: lo, lat: la })).body;
+    expect((await point(lon, lat)).hauteur).toBeCloseTo(8, 1);
+    expect((await point(lonB, latB)).hauteur).toBeCloseTo(-1, 1);
+    expect(await point(lonH, latH)).toMatchObject({ comparable: true, mnt: null, mns: null, hauteur: null });
+    const z = { ouest: lonB, est: lon, sud: latB - 0.00002, nord: latB + 0.00002 };
+    const zone = (await u.get(c).query(z)).body;
+    expect(zone).toMatchObject({ comparable: true, pas: 0.25, sources: { mnt: { versionId: mnt }, mns: { versionId: mns } } });
+    expect(zone.bilan.comparees).toBe(zone.bilan.cellules);
+    expect(zone.bilan.max).toBeCloseTo(8, 1);
+    expect(zone.bilan.sousLeSol).toBeGreaterThan(0);
+    // Trop grande : un motif, jamais un pas plus grossier.
+    expect((await u.get(c).query({ ouest: lon - 0.5, est: lon + 0.5, sud: lat - 0.5, nord: lat + 0.5 })).body).toMatchObject({ bilan: null, motif: "zone-trop-grande" });
+    const t = 2 ** 20, x = Math.floor(((lon + 180) / 360) * t), y = Math.floor(((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * t);
+    const tuile = await u.get(`${c}/tuiles/20/${x}/${y}.png`).buffer(true);
+    expect(tuile.status).toBe(200);
+    expect(tuile.headers["cache-control"]).toMatch(/^private/);
+    expect(tuile.body.length).toBeGreaterThan(400);
+    // Un MNS n'est jamais lu comme un MNT ; sans session, rien.
+    expect((await u.get(`${API}/comparaison/${mns}/${mnt}/point`).query({ lon, lat })).status).toBe(400);
+    expect((await request(app).get(c).query(z)).status).toBe(401);
+    const autre = await jeu("test-mns-autre", { ...A, valeur: (k) => 508 + 0.5 * k }, { fiche: { produit: "MNS", referenceVerticale: { statut: "declaree", code: "EPSG:3855", libelle: "Autre référence fictive de test", origine: "documentation", source: "fixture de test" } } });
+    const refus = `${API}/comparaison/${mnt}/${autre}`;
+    expect(await point(lon, lat, refus)).toMatchObject({ comparable: false, refus: "references-differentes" });
+    expect((await u.get(refus).query(z)).body).toMatchObject({ comparable: false, refus: "references-differentes" });
+    expect((await u.get(`${refus}/tuiles/20/${x}/${y}`)).status).toBe(422);
   });
 
   it("exports : GeoTIFF de l'original (repère composé, datum, valeurs conservés), courbes GeoJSON et DXF ; autre compte 404 ; droit inconnu 403", async () => {
@@ -576,6 +670,89 @@ describe("services numériques du terrain (TER-04)", () => {
     const etats = (await pool.query("SELECT id, etat FROM geodata_terrain_versions WHERE cle = 'test-a' ORDER BY depose_le")).rows;
     expect(etats).toEqual([{ id: v1, etat: "publie" }, { id: v2, etat: "remplace" }]);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE role = 'original'")).rows[0].n).toBe(2);
+  });
+  it("B7-1 : liste d'administration, puis retrait définitif et motivé ; rien n'est effacé, rien n'est publié à la place", async () => {
+    const u = await compte("lecteur-b7@example.test");
+    const resp = await compte("resp-b7@example.test", "responsable-publication");
+    const v1 = await jeu("test-b7", A);
+    const v2 = await jeu("test-b7", { ...A, valeur: (c) => 700 + 0.5 * c }, { publier: false });
+    expect((await u.get(`${API}/administration/versions`)).status).toBe(403);
+    expect((await u.post(`${API}/versions/${v1}/retirer`).send({ motif: "Tentative sans le rôle requis" })).status).toBe(403);
+    const lire = async () => new Map(((await resp.get(`${API}/administration/versions`)).body.reliefs as { id: string; etat: string; remplacera: boolean; motifRetrait: string | null; utilisation: unknown }[]).map((r) => [r.id, r]));
+    const avant = await lire();
+    expect(avant.get(v1)).toMatchObject({ etat: "publie", remplacera: false, utilisation: { cartes: null, diagrammes: 0 } });
+    expect(avant.get(v2)).toMatchObject({ etat: "accepte", remplacera: true });
+    expect((await resp.post(`${API}/versions/${v2}/retirer`).send({ motif: "Version jamais publiée" })).status).toBe(409);
+    expect((await resp.post(`${API}/versions/${v1}/retirer`).send({ motif: "court" })).status).toBe(400);
+    expect((await resp.post(`${API}/versions/${v1}/retirer`).send({ motif: "Droits retirés par le producteur" })).status).toBe(200);
+    const apres = await lire();
+    expect(apres.get(v1)).toMatchObject({ etat: "retire", motifRetrait: "Droits retirés par le producteur" });
+    expect(apres.get(v2)).toMatchObject({ etat: "accepte", remplacera: false });
+    expect((await resp.post(`${API}/versions/${v1}/publier`).send({ motif: "Tentative de republication" })).status).toBe(409);
+    expect(JSON.stringify((await u.get(`${API}/jeux`)).body)).not.toContain(v1);
+    expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE terrain_version_id = $1", [v1])).rows[0].n).toBeGreaterThan(0);
+    expect((await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.retrait' AND ressource = $1", [v1])).rows).toEqual([{ motif: "Droits retirés par le producteur" }]);
+  });
+
+  it("fiches du catalogue : une petite zone entièrement dans un relief à grand pas est couverte à 100 %, une zone à cheval en partie", async () => {
+    await jeu("test-grand-pas", { largeur: 40, hauteur: 30, pas: 3, valeur: (c) => 500 + c },
+      { fiche: { synthetique: false, demonstration: false, etiquette: null, precisionDeclaree: { texte: "0,1 m", verticaleM: 0.1, source: "Essai du relief" } } });
+    const { rows: [e] } = await pool.query<{ x: number; y: number }>(`SELECT ST_XMin(g) AS x, ST_YMin(g) AS y FROM (SELECT ST_Transform(geom, 2056) AS g FROM geodata_terrain_couvertures) t`);
+    const part = async (decalage: number) => {
+      const x = e!.x + 30 + decalage, y = e!.y + 30;
+      const coins = await Promise.all(([[x, y], [x + 5, y], [x + 5, y + 5], [x, y + 5]] as const).map(([a, b]) => lonLat(a, b)));
+      const anneaux = [[...coins, coins[0]!]], zone = { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
+      const [t] = await analysesDeLaZone({ ex: pool, stockage, zone }, [topographie]);
+      return t!.rubriques.find((r) => r.id === "part-couverte")?.valeur;
+    };
+    expect(await part(0)).toBe(100);
+    expect(await part(-32.5)).toBeCloseTo(50, 0);
+  });
+
+  it("fiches du catalogue : relief, courbes et pentes de la zone exacte ; un jeu étiqueté ou un droit absent les ferme", async () => {
+    await archiverCatalogue(pool, readFileSync(new URL("../../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url)));
+    const u = await compte("catalogue@example.test"), autre = await compte("autre@example.test");
+    // Plan incliné de 0,5 m par mètre : pente connue, 26,565 degrés. Zone de 8 m par 8 m, dans la couverture.
+    const plan: OptionsFixture = { largeur: 80, hauteur: 60, pas: 0.25, valeur: (c) => 500 + 0.125 * c };
+    const coins = await Promise.all(([[2662505, 1210488], [2662513, 1210488], [2662513, 1210496], [2662505, 1210496]] as const).map(([x, y]) => lonLat(x, y)));
+    const espace = (await u.get("/geodata/api/espace")).body.espace.id as string;
+    await pool.query(`INSERT INTO geodata_zones (id, espace_id, nature, nom, provenance, geom)
+      VALUES ('zon_fiches', $1, 'zone', 'Zone', 'dessin', ST_SetSRID(ST_GeomFromGeoJSON($2), 4326))`, [espace, JSON.stringify({ type: "Polygon", coordinates: [[...coins, coins[0]]] })]);
+    const fiches = async (client = u, revision = 1) => {
+      const r = await client.post("/geodata/api/catalogue-thematique").send({ definition: null, selection: { zoneId: "zon_fiches", revision, carte: null } });
+      expect(r.status).toBe(200);
+      const familles = r.body.familles as { famille: string; disponible: boolean; motif?: string; analyse?: { rubriques: { id: string; valeur: number | string | null; sources: { version: string }[] }[] } }[];
+      return Object.fromEntries(["topographie", "courbes de niveau", "pentes"].map((nom) => [nom, familles.find((f) => f.famille === nom)!]));
+    };
+    const fermees = async (motif: string, ...a: Parameters<typeof fiches>) => {
+      for (const f of Object.values(await fiches(...a))) expect(f).toMatchObject({ disponible: false, motif });
+    };
+    const AUCUN = "Aucun relief publié et autorisé ne couvre cette zone.";
+    await jeu("test-etiquete", plan);
+    await fermees(AUCUN);
+    const reel = { synthetique: false, demonstration: false, etiquette: null };
+    await jeu("test-sans-calcul", plan, { fiche: { ...reel, droits: lireDroits({ consultation: "autorise" }) } });
+    await fermees(AUCUN);
+    const id = await jeu("test-reel", plan, { fiche: { ...reel, precisionDeclaree: { texte: "0,1 m", verticaleM: 0.1, source: "Essai du relief" } } });
+    const lues = await fiches();
+    const valeur = (nom: string, r: string) => lues[nom]!.analyse!.rubriques.find((x) => x.id === r)!.valeur as number;
+    expect(Object.values(lues).every((f) => f.disponible)).toBe(true);
+    expect(lues["topographie"]!.analyse!.rubriques.every((r) => r.sources.length === 1 && r.sources[0]!.version === id)).toBe(true);
+    expect(valeur("topographie", "altitude-minimale")).toBeCloseTo(502.5, 1);
+    expect(valeur("topographie", "altitude-maximale")).toBeCloseTo(506.4, 1);
+    expect(valeur("topographie", "part-couverte")).toBe(100);
+    expect(valeur("pentes", "pente-moyenne")).toBeCloseTo(26.565, 2);
+    expect(valeur("courbes de niveau", "courbe-basse")).toBeGreaterThanOrEqual(502.5);
+    expect(valeur("courbes de niveau", "courbe-haute")).toBeLessThanOrEqual(506.5);
+    // Une autre révision ou un autre compte ne reçoit aucune valeur.
+    await fermees("Aucun résultat qualifié pour cette sélection.", u, 2);
+    await fermees("Aucun résultat qualifié pour cette sélection.", autre);
+    // Fichier de pente remplacé : sa fiche seule se ferme.
+    const { rows: [f] } = await pool.query<{ cle: string }>("SELECT cle_stockage AS cle FROM geodata_terrain_fichiers WHERE terrain_version_id=$1 AND nature='pente'", [id]);
+    writeFileSync(stockage.chemin(f!.cle), "altéré");
+    const apres = await fiches();
+    expect(apres["pentes"]).toMatchObject({ disponible: false, motif: "Le relief publié n’a pas pu être relu." });
+    expect(apres["topographie"]!.disponible).toBe(true);
   });
 });
 

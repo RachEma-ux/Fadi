@@ -153,7 +153,7 @@ describe("TER-09 : fond mondial à la demande", () => {
     expect(tu.status).toBe(200);
     expect(tu.headers["cache-control"]).toBe("private, max-age=3600");
     expect(Buffer.from(tu.body).equals(pngTransparent())).toBe(false);
-    for (const style of ["pente", "ombrage"]) expect((await a.get(`${API}/tuiles/${id}/${style}/${t.z}/${t.x}/${t.y}`)).status).toBe(200);
+    for (const style of ["pente", "orientation", "ombrage"]) expect((await a.get(`${API}/tuiles/${id}/${style}/${t.z}/${t.x}/${t.y}`)).status).toBe(200);
     // Source en dalles : la plage de la version entière n'est jamais lue → légende adaptée exigée pour l'altitude.
     expect((await a.get(`${API}/tuiles/${id}/altitude/${t.z}/${t.x}/${t.y}`)).status).toBe(422);
     // Sous le zoom minimal : transparente, sans lecture distante.
@@ -183,7 +183,7 @@ describe("TER-09 : fond mondial à la demande", () => {
     await mondial();
     const a = await compte("lecteur2@example.test");
     const ocean = await a.get(`${API}/point?lon=-30.5&lat=33.5&produit=MNT`);
-    expect(ocean.body).toMatchObject({ disponible: false, altitude: null, etat: "hors-couverture" });
+    expect(ocean.body).toMatchObject({ disponible: false, altitude: null, etat: "hors-couverture", absence: "sans-donnee" });
     origine.etat.mode = "panne";
     invaliderCaches();
     rmSync(join(racine, "cache-distant"), { recursive: true, force: true });

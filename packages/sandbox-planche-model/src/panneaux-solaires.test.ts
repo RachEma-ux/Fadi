@@ -3,10 +3,9 @@
  * plate espacées d'après le soleil de midi du solstice d'hiver ; pose en un pas (composant, balise, niveau).
  */
 import { describe, expect, it } from "vitest";
-import { soleil } from "./emplacement.js";
 import { type Modele, appliquer, creerGroupeDepuisFaces, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { ajouterNiveau } from "./niveaux.js";
-import { type SaisiePanneaux, JOUR_21_DECEMBRE, NOM_BALISE_SOLAIRE, apercuPanneaux, baliseSolaire, panAuPoint, poserPanneaux } from "./panneaux-solaires.js";
+import { type SaisiePanneaux, NOM_BALISE_SOLAIRE, apercuPanneaux, baliseSolaire, panAuPoint, poserPanneaux } from "./panneaux-solaires.js";
 import { geometrieToiture, poserToiture } from "./toitures.js";
 import { type Vec3, v3 } from "./vecteur.js";
 import { clic, partie, saisie as saisieMesures, touche } from "./outils/essais-formes.js";
@@ -136,10 +135,12 @@ describe("panneaux solaires sur une toiture plate", () => {
     const m = emplacement(m0, 46.95, 0);
     const ap = apercuPanneaux(m, saisie(t, { largeur: 1.13, longueur: 1.72, orientation: "paysage", marge: 0.5, inclinaison: 30 }));
     if (typeof ap === "string") throw new Error(ap);
-    const h = soleil({ jour: JOUR_21_DECEMBRE, heure: 12, latitude: 46.95, nord: 0 }).hauteur;
-    expect(h).toBeCloseTo(90 - 46.95 - 23.44, 0);
+    // Midi solaire au solstice d'hiver, à la main : 90° − latitude − obliquité (23,44°).
+    const h = 90 - 46.95 - 23.44;
+    expect(ap.rangees!.soleil).toBeCloseTo(h, 1);
     const profondeur = 1.13 * Math.cos(Math.PI / 6);
-    const libre = (1.13 * 0.5) / Math.tan((h * Math.PI) / 180);
+    // L'écartement suit exactement la hauteur de soleil rendue, elle-même contrôlée ci-dessus.
+    const libre = (1.13 * 0.5) / Math.tan((ap.rangees!.soleil * Math.PI) / 180);
     expect(ap.type).toBe("plate");
     expect(ap.rangees!.jour).toBe("21-decembre");
     expect(ap.rangees!.entraxe).toBeCloseTo(profondeur + libre, 9);

@@ -41,6 +41,9 @@ export const MESSAGES_PORTFOLIO = {
   diagrammesUn: "{0} diagramme",
   diagrammesPlusieurs: "{0} diagrammes",
   diagramme: "Diagramme GeoData publié, révision {0}, zone révision {1}",
+  // X-277 : à plusieurs, chaque diagramme porte son rang dans le récit de l'étude.
+  diagrammeRang: "Diagramme {0} :",
+  diagrammesOrdre: "Numérotés dans l’ordre du récit de l’étude.",
   ouvrirDiagramme: "Ouvrir dans GeoData",
   diagrammesLecture: "Lecture seule. Révision, zone et droits des couches vérifiés à chaque ouverture du Portfolio.",
 } as const;

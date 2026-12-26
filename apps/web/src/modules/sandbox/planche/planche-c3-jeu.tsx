@@ -119,7 +119,7 @@ export function ContexteJeu({ e, modele, lecture, titre, appliquer, depart }: Pr
         <option value="">Choisir</option>
         {jeux.map((j) => <option translate="no" key={j.id} value={j.id}>{j.nom}</option>)}
       </select></label>}
-    {jeu && <div>Bornage du jeu<span data-c3-jeu-cote>{`Carré de ${coteExact(jeu.coteM)} m`}</span></div>}
+    {jeu && <div>Bornage du jeu<span data-c3-jeu-cote>{jeu.borneParZone ? `Zone de ${coteExact(jeu.coteM)} m au plus` : `Carré de ${coteExact(jeu.coteM)} m`}</span></div>}
     {changement && <p role="alert" data-c3-jeu-change>{changement}</p>}
     {pose && <button type="button" data-c3-relire-jeu disabled={lecture || etat?.etat === "lecture"} onClick={() => { setJeuId(pose.jeuId); void lireEtat(pose.jeuId); }}>
       <IconeSandbox nom="contexteRelireJeu" />Relire le jeu</button>}

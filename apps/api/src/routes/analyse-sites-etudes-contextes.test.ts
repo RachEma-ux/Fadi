@@ -20,6 +20,12 @@ describe("T12-5b · nom d'un jeu privé à son propriétaire", () => {
     const r = occulterContextesGeoData({ ...base, contextesGeoData: [ref(A), ref(B)] }, new Set([A]));
     expect(r.contextesGeoData).toEqual([ref(A), (({ nom: _n, ...x }) => x)(ref(B))]);
   });
+  it("GEO-479 · jeu borné par une zone de son auteur : un autre compte lit le bornage, jamais le nom", () => {
+    const zone = { ...ref(B), bornage: "zone" as const };
+    const [r] = occulterContextesGeoData({ ...base, contextesGeoData: [zone] }, new Set([A])).contextesGeoData!;
+    expect(r).toMatchObject({ jeuId: B, bornage: "zone" });
+    expect(r).not.toHaveProperty("nom");
+  });
   it("export : le champ part entier", () => {
     const r = occulterContextesGeoData({ ...base, contextesGeoData: [ref(A)] }, null);
     expect(r).not.toHaveProperty("contextesGeoData");

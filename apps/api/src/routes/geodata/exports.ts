@@ -53,6 +53,48 @@ ${ana}
 </body></html>`;
 }
 
+interface Paire { readonly coucheId: string; readonly versionId: string; readonly titre?: string }
+type Refus = { coucheId: string | null; titre: string; motif: string };
+
+/** Fond d'un export : `null` s'il est exportable, sinon son refus (T11-4, D-GD-15). */
+async function fondPourExport(idFond: string) {
+  // Un fond fourni par la plateforme (`serveur:*`) n'est exportable que si ses conditions déclarées l'autorisent.
+  const fond = fondsConfigures().find((f) => f.id === idFond) ?? (await fondServeurPourExport(db, idFond)) ?? undefined;
+  let refus: Refus | null = null;
+  // Fond d'un fournisseur réglé dans le navigateur : conditions d'export non établies, jamais exportable.
+  if (!fond && idFond.startsWith(PREFIXE_FOND_NAVIGATEUR)) refus = { coucheId: null, titre: "Fond de fournisseur", motif: "Fond d'un fournisseur réglé dans Paramètres : ses conditions d'export ne sont pas établies ; choisissez le fond neutre pour exporter." };
+  else if (!fond) refus = { coucheId: null, titre: "Fond cartographique", motif: "Fond non configuré sur ce serveur." };
+  else if (!fond.export) refus = { coucheId: null, titre: fond.libelle, motif: "Les conditions de ce fond n'autorisent pas l'export ; choisissez le fond neutre." };
+  return { fond, refus };
+}
+
+/**
+ * Décision d'export, la même pour une couche visible, pour une analyse jointe et à la remise de la fiche : la version est
+ * consultable, son droit « export » est accordé, et une couche de prix demande en plus la capacité `prix-exporter`.
+ */
+async function deciderExport(espaceId: string, userId: string, paires: readonly Paire[]): Promise<{ refus: Refus[]; sources: LigneSource[] }> {
+  const refus: Refus[] = [], sources: LigneSource[] = [];
+  if (!paires.length) return { refus, sources };
+  const lignes = await requete(
+    `SELECT c.id AS couche_id, c.titre AS couche_titre, c.version_id, ${COLONNES_VERSION},
+            ${VERSION_CONSULTABLE("v", "$1")} AS consultable,
+            EXISTS (SELECT 1 FROM geodata_prix_sources ps WHERE ps.fiche_geodata = s.cle AND s.espace_id IS NULL) AS source_prix
+       FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
+      WHERE c.id = ANY($2)`, [espaceId, [...new Set(paires.map((p) => p.coucheId))]]);
+  // Même règle que `/prix/export` (choix documenté dans docs/geodata/README.md).
+  const peutExporterPrix = lignes.some((l) => l["source_prix"]) ? capacitesPrixDe(await rolesDe(userId)).has("prix-exporter") : true;
+  for (const { coucheId, versionId, titre: prefixe } of paires) {
+    const l = lignes.find((x) => x["couche_id"] === coucheId && x["version_id"] === versionId);
+    const titre = [prefixe, (l?.["couche_titre"] as string) ?? coucheId].filter(Boolean).join(" : ");
+    if (!l || !l["consultable"]) { refus.push({ coucheId, titre, motif: "Couche indisponible (retirée ou inaccessible) : retirez-la de la carte avant d'exporter." }); continue; }
+    if (l["source_prix"] && !peutExporterPrix) { refus.push({ coucheId, titre, motif: "Couche de prix immobiliers : export réservé aux rôles GeoData autorisés à exporter les prix." }); continue; }
+    const d = verifierUsage(lireDroits(l["droits"]), "export");
+    if (!d.ok) refus.push({ coucheId, titre, motif: d.motif });
+    else sources.push({ titre, version: lireVersion(l) });
+  }
+  return { refus, sources };
+}
+
 function lireDemandePlanSvg(v: unknown) {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const { zoneId, revision, cadre, coucheId, objetCode } = v as Record<string, unknown>;
@@ -80,44 +122,16 @@ exportsRouter.post("/exports", async (req, res) => {
   if (carte["revision"] !== revisionAttendue) return erreur(res, 409, "revision_conflict", "La carte a été modifiée ailleurs : rechargez-la avant d'exporter.", { revisionCourante: carte["revision"] });
   const composition = carte["composition"] as Composition;
   const visibles = composition.couches.filter((c) => c.visible);
-  const refus: { coucheId: string | null; titre: string; motif: string }[] = [];
-  // T11-4 : un fond fourni par la plateforme (`serveur:*`) n'est exportable que si ses conditions déclarées l'autorisent.
-  const fond = fondsConfigures().find((f) => f.id === composition.fond) ?? (await fondServeurPourExport(db, String(composition.fond))) ?? undefined;
-  // Fond d'un fournisseur réglé dans le navigateur (D-GD-15) : conditions d'export non établies, jamais exportable.
-  if (!fond && String(composition.fond).startsWith(PREFIXE_FOND_NAVIGATEUR)) refus.push({ coucheId: null, titre: "Fond de fournisseur", motif: "Fond d'un fournisseur réglé dans Paramètres : ses conditions d'export ne sont pas établies ; choisissez le fond neutre pour exporter." });
-  else if (!fond) refus.push({ coucheId: null, titre: "Fond cartographique", motif: "Fond non configuré sur ce serveur." });
-  else if (!fond.export) refus.push({ coucheId: null, titre: fond.libelle, motif: "Les conditions de ce fond n'autorisent pas l'export ; choisissez le fond neutre." });
-  const lignes = visibles.length ? await requete(
-    `SELECT c.id AS couche_id, c.titre AS couche_titre, c.version_id, ${COLONNES_VERSION},
-            ${VERSION_CONSULTABLE("v", "$1")} AS consultable,
-            EXISTS (SELECT 1 FROM geodata_prix_sources ps WHERE ps.fiche_geodata = s.cle AND s.espace_id IS NULL) AS source_prix,
-            contour.geometrie AS plan_geometrie, contour.nom AS plan_nom
-       FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
-      LEFT JOIN LATERAL (
-        SELECT z.nom, ST_AsGeoJSON(z.geom, 7) AS geometrie
-          FROM geodata_zones z
-          JOIN geodata_objets o ON o.couche_id = c.id AND o.code = $6
-          JOIN geodata_cartes ca ON ca.id = $7 AND ca.espace_id = $1
-         WHERE c.id = $3 AND z.id = $4 AND z.revision = $5 AND z.espace_id = $1 AND z.etat = 'active' AND z.nature = 'zone'
-           AND ca.revision = $8 AND ca.etat = 'active' AND ST_Equals(z.geom, o.geom)
-      ) contour ON true
-      WHERE c.id = ANY($2)`, [espaceId, visibles.map((c) => c.coucheId), plan?.coucheId ?? null, plan?.zoneId ?? null,
-      plan?.revision ?? null, plan?.objetCode ?? null, carteId, revisionAttendue]) : [];
-  const sources: LigneSource[] = [];
-  // Couche d'une source de prix (fiche du registre des prix, ex. baromètre FeenWay) : même droit que l'export des prix
-  // (`prix-exporter`, rôle GeoData) en plus du droit « export » de sa version — l'export de la carte et `/prix/export`
-  // obéissent ainsi à la même règle (choix documenté dans docs/geodata/README.md).
-  const peutExporterPrix = lignes.some((l) => l["source_prix"]) ? capacitesPrixDe(await rolesDe(req.user!.id)).has("prix-exporter") : true;
-  for (const c of visibles) {
-    const l = lignes.find((x) => x["couche_id"] === c.coucheId && x["version_id"] === c.versionId);
-    if (!l || !l["consultable"]) { refus.push({ coucheId: c.coucheId, titre: (l?.["couche_titre"] as string) ?? c.coucheId, motif: "Couche indisponible (retirée ou inaccessible) : retirez-la de la carte avant d'exporter." }); continue; }
-    if (l["source_prix"] && !peutExporterPrix) { refus.push({ coucheId: c.coucheId, titre: l["couche_titre"] as string, motif: "Couche de prix immobiliers : export réservé aux rôles GeoData autorisés à exporter les prix." }); continue; }
-    const d = verifierUsage(lireDroits(l["droits"]), "export");
-    if (!d.ok) refus.push({ coucheId: c.coucheId, titre: l["couche_titre"] as string, motif: d.motif });
-    else sources.push({ titre: l["couche_titre"] as string, version: lireVersion(l) });
-  }
-  const ids = Array.isArray(analyseIds) ? analyseIds.filter((x): x is string => typeof x === "string").slice(0, 20) : [];
-  const analyses = ids.length ? await requete(`SELECT id, methode, version_methode, zone_revision, resultat, cree_le FROM geodata_analyses WHERE espace_id = $1 AND id = ANY($2)`, [espaceId, ids]) : [];
+  const { fond, refus: refusFond } = await fondPourExport(String(composition.fond));
+  const couches = await deciderExport(espaceId, req.user!.id, visibles);
+  const sources = couches.sources;
+  const ids = Array.isArray(analyseIds) ? [...new Set(analyseIds.filter((x): x is string => typeof x === "string"))].slice(0, 20) : [];
+  const analyses = ids.length ? await requete<Record<string, unknown> & { id: string; couche_id: string; version_id: string }>(
+    `SELECT id, couche_id, version_id, methode, version_methode, zone_revision, resultat, cree_le FROM geodata_analyses WHERE espace_id = $1 AND id = ANY($2)`, [espaceId, ids]) : [];
+  const analysesJointes = analyses.map((a) => ({ id: a.id, coucheId: a.couche_id, versionId: a.version_id }));
+  const refusAnalyses = (await deciderExport(espaceId, req.user!.id, analysesJointes.map((a) => ({ ...a, titre: "Analyse jointe" })))).refus
+    .map((r) => r.motif.startsWith("Couche indisponible") ? { ...r, motif: "Couche de l'analyse indisponible (retirée ou inaccessible) : retirez cette analyse avant d'exporter." } : r);
+  const refus: Refus[] = [...(refusFond ? [refusFond] : []), ...couches.refus, ...refusAnalyses];
   const id = newId("gdexp");
   let svg: string | null = null;
   if (plan && refus.length === 0) {
@@ -127,7 +141,14 @@ exportsRouter.post("/exports", async (req, res) => {
     if (composition.fond !== "neutre" || visibles.length !== 1 || !couche || couche.coucheId !== plan.coucheId || !source || couche.filtre !== null || couche.opacite !== 1 || couche.style.mode !== "simple" || couche.etiquettes || couche.regrouper) {
       refus.push({ coucheId: plan.coucheId, titre: "Plan SVG", motif: "Le plan SVG nécessite le fond neutre et un seul calque de contour, simple, sans filtre, étiquette ni transparence." });
     } else {
-      const l = lignes.find((x) => x["couche_id"] === couche.coucheId && x["version_id"] === couche.versionId);
+      const [l] = await requete(
+        `SELECT z.nom AS plan_nom, ST_AsGeoJSON(z.geom, 7) AS plan_geometrie
+           FROM geodata_zones z
+           JOIN geodata_objets o ON o.couche_id = $2 AND o.code = $5
+           JOIN geodata_cartes ca ON ca.id = $6 AND ca.espace_id = $1
+          WHERE z.id = $3 AND z.revision = $4 AND z.espace_id = $1 AND z.etat = 'active' AND z.nature = 'zone'
+            AND ca.revision = $7 AND ca.etat = 'active' AND ST_Equals(z.geom, o.geom)`,
+        [espaceId, plan.coucheId, plan.zoneId, plan.revision, plan.objetCode, carteId, revisionAttendue]);
       if (typeof l?.["plan_geometrie"] === "string" && typeof l?.["plan_nom"] === "string") {
         svg = svgPlanZone({ id: plan.zoneId, revision: plan.revision, geometrie: JSON.parse(l["plan_geometrie"]) }, l["plan_nom"], plan.cadre, {
           zoneId: plan.zoneId, revision: plan.revision, coucheId: couche.coucheId, versionId: couche.versionId,
@@ -143,7 +164,7 @@ exportsRouter.post("/exports", async (req, res) => {
   const etat = refus.length ? "refuse" : "autorise";
   const fiche = etat === "autorise" ? ficheHtml({ nom: carte["nom"] as string, revision: carte["revision"] as number }, sources, fond!, analyses, maintenant) : null;
   await requete(`INSERT INTO geodata_exports (id, espace_id, demandeur_id, carte_id, carte_revision, composition, etat, refus, attributions, fiche_html, expire_le) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-    [id, espaceId, req.user!.id, carteId, carte["revision"], JSON.stringify(composition), etat, JSON.stringify(refus), JSON.stringify(attributions), fiche, new Date(maintenant.getTime() + DUREE_EXPORT_MS)]);
+    [id, espaceId, req.user!.id, carteId, carte["revision"], JSON.stringify({ ...composition, analysesJointes }), etat, JSON.stringify(refus), JSON.stringify(attributions), fiche, new Date(maintenant.getTime() + DUREE_EXPORT_MS)]);
   await journal(req.user!.id, etat === "autorise" ? "export.autorise" : "export.refuse", id, etat === "autorise" ? "succes" : "refus", { couches: visibles.length, refus: refus.length });
   if (plan) res.setHeader("Cache-Control", "private, no-store");
   res.status(201).json({
@@ -157,9 +178,20 @@ exportsRouter.post("/exports", async (req, res) => {
 /** Téléchargement de la fiche : propriétaire seul, avant expiration (contrôle à la remise, pas seulement au lancement). */
 exportsRouter.get("/exports/:id/fiche", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const [e] = await requete(`SELECT fiche_html, expire_le FROM geodata_exports WHERE id = $1 AND espace_id = $2 AND etat = 'autorise'`, [req.params.id, espaceId]);
+  const [e] = await requete(`SELECT fiche_html, expire_le, composition FROM geodata_exports WHERE id = $1 AND espace_id = $2 AND etat = 'autorise'`, [req.params.id, espaceId]);
   if (!e || !e["fiche_html"]) return introuvable(res);
   if (new Date(e["expire_le"] as string) < new Date()) return erreur(res, 410, "export_expire", "Fiche expirée : relancez l'export.");
+  // Les droits se relisent à la remise : une version retirée ou un droit perdu depuis la demande ferme la fiche.
+  const figee = e["composition"] as Composition & { analysesJointes?: Paire[] };
+  const relancer = "Les droits d'une source ont changé depuis cet export : relancez-le.";
+  // Fiche émise avant que ses analyses ne soient consignées : ses droits ne peuvent plus être relus.
+  if (!figee.analysesJointes && String(e["fiche_html"]).includes("<h2>Analyse ")) return erreur(res, 410, "export_expire", relancer);
+  const [fond, remise] = await Promise.all([fondPourExport(String(figee.fond)),
+    deciderExport(espaceId, req.user!.id, [...figee.couches.filter((c) => c.visible), ...(figee.analysesJointes ?? [])])]);
+  if (fond.refus || remise.refus.length) {
+    await journal(req.user!.id, "export.remise.refusee", req.params.id, "refus", { refus: remise.refus.length + (fond.refus ? 1 : 0) });
+    return erreur(res, 410, "export_expire", relancer);
+  }
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="fiche-sources-${req.params.id}.html"`);
   res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'");

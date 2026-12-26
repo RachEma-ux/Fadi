@@ -61,12 +61,15 @@ import * as schemaDb from "../db/schema.js";
 import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
-import { confirmerRecit05, diagrammesCitesLisibles, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
+import {
+  confirmerRecit05, diagrammesCitesLisibles, diagrammesHorsZone, relireRecit05, type CarteIndisponible,
+} from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { identiteDeProjet, publicationPour } from "../lib/position-projet.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguration, verifierSources } from "./analyse-sites-etudes.js";
+import { verifierSources } from "../lib/studio05-reference.js";
+import { declarationsResolues, lireConfigurationStockee, selectionDeConfiguration } from "./analyse-sites-etudes.js";
 
 const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
 
@@ -183,6 +186,8 @@ export async function sourcesEncoreAutorisees(ex: Executeur, auteur: string, p: 
 export async function droitsCourantsPublication05(ex: Executeur, auteur: string, p: PublicationSite):
   Promise<"source_reference_unavailable" | "recit_reference_unavailable" | null> {
   if (!await sourcesEncoreAutorisees(ex, auteur, p)) return "source_reference_unavailable";
+  // G7-020 : même règle qu'au gel, sans requête.
+  if (diagrammesHorsZone(p.rapport.recit, p.rapport.contexteSite).length > 0) return "recit_reference_unavailable";
   if (!await diagrammesCitesLisibles(ex, auteur, p.rapport.recit)) return "recit_reference_unavailable";
   return null;
 }
@@ -219,12 +224,16 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
      WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee AND v.revision = $3`, [id, utilisateur, saisie.revision]);
   if (pre && pre.projet_id !== null) {
     let cartes: CarteRecit[] | null = null;
+    let horsZone: CarteIndisponible[] = [];
     try {
-      cartes = recitCitable(lireConfigurationStockee(pre.configuration).configuration);
+      const { configuration } = lireConfigurationStockee(pre.configuration);
+      cartes = recitCitable(configuration);
+      horsZone = diagrammesHorsZone(cartes, configuration.contexteSite);
     } catch {
       // Configuration illisible : refusée dans la transaction, avec son propre code.
     }
-    const indisponibles = cartes ? await relireRecit05(utilisateur, id, cartes) : [];
+    // Un diagramme d'une autre zone est refusé avant toute relecture, qui peut demander un calcul.
+    const indisponibles = horsZone.length > 0 ? horsZone : cartes ? await relireRecit05(utilisateur, id, cartes) : [];
     if (indisponibles.length > 0) {
       return erreur(res, 422, "recit_reference_unavailable", MESSAGES_PUBLICATION.recit_reference_unavailable, { cartes: indisponibles });
     }
@@ -261,7 +270,8 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     }
     // Récit : ce que la relecture complète a lu n'a pas changé (verrou partagé, sans calcul).
     const cartes = recitCitable(configuration);
-    const changees = await confirmerRecit05(ex, utilisateur, id, cartes);
+    const horsZone = diagrammesHorsZone(cartes, configuration.contexteSite);
+    const changees = horsZone.length > 0 ? horsZone : await confirmerRecit05(ex, utilisateur, id, cartes);
     if (changees.length > 0) return { statut: 422 as const, code: "recit_reference_unavailable", cartes: changees };
     const compose = composerRapportSite(
       { etude: id, etudeRevision: saisie.revision, projet: e.projet_id, configuration, sources: v.sources },

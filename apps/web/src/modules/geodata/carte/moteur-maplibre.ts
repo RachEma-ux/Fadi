@@ -9,7 +9,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection } from "geojson";
 import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, POLICE_ETIQUETTES, zoomSurGrappe, type Composition, type SerieClics } from "@parcours/geodata-model";
-import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesTerrain, type Fond } from "../client";
+import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesHauteur, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
 import { sourceARecreer } from "./source-couche";
@@ -92,6 +92,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   let outil: OutilCarte = "navigation";
   let serieClics: SerieClics | null = null;
   let sommets: [number, number][] = [];
+  // GWS-473 : mesure terminée (distance, surface) gardée dessinée jusqu'au tracé suivant, au changement d'outil ou à l'annulation.
+  let mesureTerminee: { outil: OutilCarte; sommets: [number, number][] } | null = null;
   let couchesAffichees: string[] = [];
   /** Sources vectorielles servies en grappes (D-GD-40) : changer de mode recrée la source (adresse de tuiles différente). */
   const sourcesRegroupees = new Map<string, boolean>();
@@ -180,7 +182,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.on("moveend", (e) => {
     if ("rotationSource" in e && e.rotationSource) return;
     const c = carte.getCenter();
-    ev.surDeplacement({ lon: Number(c.lng.toFixed(6)), lat: Number(c.lat.toFixed(6)), zoom: Number(carte.getZoom().toFixed(2)), cap: Number(carte.getBearing().toFixed(1)) });
+    ev.surDeplacement({ lon: Number(c.lng.toFixed(6)), lat: Number(c.lat.toFixed(6)), zoom: Number(carte.getZoom().toFixed(2)), cap: Number(carte.getBearing().toFixed(1)) }, "originalEvent" in e && !!(e as { originalEvent?: unknown }).originalEvent);
   });
 
   /** Motif de hachures de la valeur absente (P10) : traits #464646 sur fond transparent, ajouté une fois au style. */
@@ -201,15 +203,17 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   const dessinerTrace = () => {
     const src = carte.getSource("gd-trace") as GeoJSONSource | undefined;
     if (!src) return;
-    const fermer = outil === "surface" || outil === "zone";
-    const features: Feature[] = sommets.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }));
-    if (sommets.length >= 2) features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: fermer && sommets.length >= 3 ? [...sommets, sommets[0]!] : sommets } });
+    const montre = sommets.length === 0 && mesureTerminee ? mesureTerminee : { outil, sommets };
+    const fermer = montre.outil === "surface" || montre.outil === "zone";
+    const features: Feature[] = montre.sommets.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }));
+    if (montre.sommets.length >= 2) features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: fermer && montre.sommets.length >= 3 ? [...montre.sommets, montre.sommets[0]!] : montre.sommets } });
     src.setData({ type: "FeatureCollection", features });
   };
 
   /** Sommet ajouté par un clic ou par la voie clavier (P7) ; rend le nombre de sommets du tracé en cours. */
   const ajouter = (lon: number, lat: number): number => {
     if (outil === "navigation") return 0;
+    mesureTerminee = null;
     sommets.push([Number(lon.toFixed(7)), Number(lat.toFixed(7))]);
     // Un clic suffit à l'annotation et à l'altitude au point (TER-05).
     if (outil === "annotation" || outil === "altitude") { ev.surTraceTermine(outil, sommets); sommets = []; dessinerTrace(); return 1; }
@@ -249,7 +253,10 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   function terminer() {
     if (outil === "navigation") return;
     const min = outil === "distance" || outil === "profil" ? 2 : 3;
-    if (sommets.length >= min) ev.surTraceTermine(outil, sommets);
+    if (sommets.length >= min) {
+      if (outil === "distance" || outil === "surface") mesureTerminee = { outil, sommets: [...sommets] };
+      ev.surTraceTermine(outil, sommets);
+    }
     sommets = [];
     dessinerTrace();
   }
@@ -477,7 +484,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
 
   // ——— Terrain haute résolution (TER-05) ———
   /** Calques du terrain, masqués pendant une capture (hors carte enregistrée, droits d'export non jugés par l'export). */
-  const CALQUES_TERRAIN = ["gd-terrain-altitude", "gd-terrain-pente", "gd-terrain-ombrage", "gd-terrain-courbes", "gd-terrain-courbes-cotes", "gd-terrain-couvertures", "gd-terrain-profil", "gd-terrain-point"];
+  const CALQUES_TERRAIN = ["gd-terrain-altitude", "gd-terrain-pente", "gd-terrain-orientation", "gd-terrain-ombrage", "gd-terrain-hauteur", "gd-terrain-courbes", "gd-terrain-courbes-cotes", "gd-terrain-couvertures", "gd-terrain-profil", "gd-terrain-point"];
   /** Adresse de chaque source du terrain (une adresse changée recrée la source : version, portée de la légende, équidistance). */
   const adressesTerrain = new Map<string, string>();
   let terrainVoulu: AffichageTerrain | null = null;
@@ -521,16 +528,23 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   function appliquerTerrain() {
     const t = terrainVoulu;
     const v = t?.versionId ?? null;
-    for (const style of ["altitude", "pente", "ombrage"] as const) {
+    for (const style of ["altitude", "pente", "orientation", "ombrage"] as const) {
       const id = `gd-terrain-${style}`;
       const reglage = t?.[style];
       const plage = style === "altitude" && t ? t.altitude.plage : null;
-      sourceTerrain(id, v && reglage?.visible ? adresseTuilesTerrain(v, style, plage) : null, (adresse) => {
+      sourceTerrain(id, v && reglage?.visible ? adresseTuilesTerrain(v, style, plage, style === "orientation" && t ? t.orientation.penteMin : null) : null, (adresse) => {
         carte.addSource(id, { type: "raster", tiles: [adresse], tileSize: 256, minzoom: t?.zoomMinimal ?? 0, maxzoom: 22, ...(t?.attribution ? { attribution: t.attribution } : {}) });
-        carte.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": reglage!.opacite, "raster-resampling": "linear" } }, sousLesCouches());
+        carte.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": reglage!.opacite, /* Un secteur ne se mélange pas à son voisin. */ "raster-resampling": style === "orientation" ? "nearest" : "linear" } }, sousLesCouches());
       });
       if (carte.getLayer(id) && reglage) carte.setPaintProperty(id, "raster-opacity", reglage.opacite);
     }
+    const h = t?.hauteur ?? null;
+    sourceTerrain("gd-terrain-hauteur", h ? adresseTuilesHauteur(h.mnt, h.mns) : null, (adresse) => {
+      carte.addSource("gd-terrain-hauteur", { type: "raster", tiles: [adresse], tileSize: 256, minzoom: h!.zoomMinimal, maxzoom: 22, attribution: h!.attribution });
+      // Une classe de hauteur ne se mélange pas à sa voisine.
+      carte.addLayer({ id: "gd-terrain-hauteur", type: "raster", source: "gd-terrain-hauteur", paint: { "raster-opacity": h!.opacite, "raster-resampling": "nearest" } }, sousLesCouches());
+    });
+    if (h) carte.setPaintProperty("gd-terrain-hauteur", "raster-opacity", h.opacite);
     const eq = t?.courbes.visible ? t.courbes.equidistance : null;
     sourceTerrain("gd-terrain-courbes", v && eq ? adresseCourbes(v, eq) : null, (adresse) => {
       carte.addSource("gd-terrain-courbes", { type: "vector", tiles: [adresse], minzoom: t?.zoomMinimalCourbes ?? 0, maxzoom: 16 });
@@ -563,7 +577,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       bulleTerrain ??= new Popup({ closeButton: false, closeOnClick: false, className: "gd-terrain-bulle", offset: 10 });
       const el = document.createElement("span");
       el.dataset["gdTerrainBulle"] = "";
-      el.setAttribute("translate", /^[\d\s.,]+ m$/.test(b.texte) ? "no" : "yes");
+      el.setAttribute("translate", /^[−\d\s.,]+ m$/.test(b.texte) ? "no" : "yes");
       el.textContent = b.texte;
       bulleTerrain.setLngLat([b.lon, b.lat]).setDOMContent(el);
       if (!bulleTerrain.isOpen()) bulleTerrain.addTo(carte);
@@ -618,12 +632,19 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     definirOutil(o) {
       outil = o;
       sommets = [];
+      mesureTerminee = null;
       dessinerTrace();
       carte.getCanvas().style.cursor = o === "navigation" ? "" : "crosshair";
       serieClics = null;
     },
     terminerTrace: terminer,
-    annulerTrace() { sommets = []; dessinerTrace(); },
+    annulerTrace() { sommets = []; mesureTerminee = null; dessinerTrace(); },
+    montrerMesure(o, s) {
+      if (o !== "distance" && o !== "surface") return;
+      sommets = [];
+      mesureTerminee = { outil: o, sommets: s.map((p) => [p[0], p[1]] as [number, number]) };
+      dessinerTrace();
+    },
     ajouterSommet(point) {
       const c = point ?? (() => { const m = carte.getCenter(); return [m.lng, m.lat] as const; })();
       return ajouter(c[0], c[1]);
@@ -725,11 +746,11 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
         const zones = anneau ? habillage?.zonesNonLues ?? [] : [];
         (carte.getSource(CALQUE_BORNAGE) as GeoJSONSource).setData({ type: "FeatureCollection", features: anneau ? [
           ...zones.map(([o, s, e, n]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [[[o, s], [e, s], [e, n], [o, n], [o, s]]] } })),
-          { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: anneau.map(([lon, lat]) => [lon, lat]) } },
+          ...[anneau, ...(habillage?.anneaux ?? [])].map((a) => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: a.map(([lon, lat]) => [lon, lat]) } })),
         ] : [] });
         etiquetteBornage?.remove();
         etiquetteBornage = null;
-        const coin = anneau?.[3];
+        const coin = anneau ? habillage?.coin ?? anneau[3] : undefined;
         if (coin && habillage?.etiquette) {
           const el = document.createElement("div");
           el.className = "gd-bornage-etiquette";

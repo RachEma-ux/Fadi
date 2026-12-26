@@ -170,6 +170,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   amb.current = ambiance;
   const [sonActif, setSonActif] = useState(false);
   const [effets, setEffets] = useState<string>("");
+  const [mentions, setMentions] = useState<string | null>(null);
   const hote = useRef<HTMLDivElement>(null);
   const couche = useRef<HTMLDivElement>(null);
   const barre = useRef<HTMLElement>(null);
@@ -272,6 +273,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const decompose = decomposerGlb(octets);
         const s = lireSceneLecteur(decompose.json);
         if (!s) throw new Error("format");
+        const credit = (decompose.json as { asset?: { copyright?: unknown } }).asset?.copyright;
+        setMentions(typeof credit === "string" ? credit : null);
         const soleilVu = a.environnement && a.soleil !== null && a.soleil.z > 0;
         // P.118 bis : ciel, brume, lumière d'ambiance et soleil suivent la hauteur du soleil de la vue (jour, crépuscule,
         // nuit) ; le ciel du soir des maquettes p3a à p3c ne vaut plus que pour un soleil bas ou absent.
@@ -803,6 +806,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           </button>
         </div>
       )}
+      {scene && mentions && <p className="planche-lecteur-mentions" translate="no" data-planche-lecteur-mentions>{mentions}</p>}
       <div className="planche-lecteur-progression" aria-hidden="true">
         <i ref={barre} />
       </div>

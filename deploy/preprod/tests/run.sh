@@ -669,6 +669,47 @@ attendu nz "terrain distant --demarrer : garde refusée → refus" "service terr
 ! grep -q 'terrain-distant$' "$T/trace-distant-g" \
   && { ok=$((ok + 1)); echo "✓ terrain distant : garde en échec, aucun conteneur lancé"; } || { ko=$((ko + 1)); echo "✗ terrain-distant lancé malgré la garde"; }
 
+echo "== Travailleur des plans d'acquisition (fadi-preprod terrain acquisitions, SU-5)"
+B=$(dispo acquisitions)
+RUN_ACQ="--profile terrain run -d --rm --no-deps -T --name fadi-preprod-acquisitions terrain-import --acquisitions --continu-acquisitions"
+controle() { if "${@:2}"; then ok=$((ok + 1)); echo "✓ $1"; else ko=$((ko + 1)); echo "✗ $1"; sed 's/^/    /' "$T/trace-acq"; fi; }
+sans() { ! grep -qE -- "$1" "$T/trace-acq"; }
+attendu 0 "opérateur : terrain acquisitions --etat, arrêté" "un plan autorisé attend" -- fp terrain acquisitions --etat
+attendu 0 "opérateur : terrain acquisitions --etat, en marche" "en marche (pause 60 s)" -- fpe MOCK_ACQ=1 terrain acquisitions --etat
+for a in "--continu 60" --arreter; do
+  # shellcheck disable=SC2086
+  attendu nz "opérateur : terrain acquisitions $a refusé" "« terrain acquisitions ${a%% *} » est réservée à l'administrateur" -- fp terrain acquisitions $a
+done
+: > "$T/trace-acq"
+attendu 0 "administrateur : terrain acquisitions --continu 60" "travailleur des acquisitions lancé (fadi-preprod-acquisitions, pause 60 s)" -- fpa MOCK_TRACE="$T/trace-acq" terrain acquisitions --continu 60
+controle "terrain acquisitions --continu : conteneur détaché unique du service terrain-import, sans argument libre" grep -q -- "$RUN_ACQ 60\$" "$T/trace-acq"
+controle "terrain acquisitions --continu : garde avant le lancement" python3 -I -c 'import sys
+l = open(sys.argv[1]).read().splitlines()
+g = next(i for i, x in enumerate(l) if "config --format json" in x); r = next(i for i, x in enumerate(l) if "--continu-acquisitions" in x)
+sys.exit(not g < r)' "$T/trace-acq"
+attendu nz "terrain acquisitions --continu : déjà en marche" "déjà en marche" -- fpa MOCK_ACQ=1 terrain acquisitions --continu 60
+for s in 4 3601 abc '30;x' ''; do
+  attendu nz "terrain acquisitions --continu « $s » refusé" "pause invalide" -- fpa terrain acquisitions --continu "$s"
+done
+attendu nz "terrain acquisitions : argument en trop" "terrain acquisitions --continu <secondes> | --arreter | --etat" -- fpa terrain acquisitions --continu 60 --url https://exemple.test
+attendu nz "terrain acquisitions : action inconnue" "terrain acquisitions --continu <secondes> | --arreter | --etat" -- fpa terrain acquisitions --sql
+: > "$T/trace-acq"
+attendu 0 "administrateur : terrain acquisitions --arreter" "travailleur des acquisitions arrêté" -- fpa MOCK_ACQ=1 MOCK_TRACE="$T/trace-acq" terrain acquisitions --arreter
+controle "terrain acquisitions --arreter : le seul conteneur des acquisitions, aucune action compose" eval 'grep -q " stop fadi-preprod-acquisitions$" "$T/trace-acq" && sans " compose "'
+attendu 0 "terrain acquisitions --arreter sans travailleur" "aucun travailleur des acquisitions en marche" -- fpa terrain acquisitions --arreter
+# Mise en service : le travailleur en marche passe au nouveau commit, à la même cadence ; arrêté, il le reste.
+: > "$T/trace-acq"
+attendu 0 "up : travailleur des acquisitions en marche relancé" "relancé sur ce commit (pause 60 s)" -- fpe MOCK_ACQ=1 MOCK_TRACE="$T/trace-acq" up
+controle "up : arrêt, puis relance à la même cadence, après l'application" python3 -I -c 'import sys
+l = open(sys.argv[1]).read().splitlines()
+i = [next(i for i, x in enumerate(l) if x.endswith(f)) for f in ("up -d --no-deps app", " stop fadi-preprod-acquisitions", "--continu-acquisitions 60")]
+sys.exit(i != sorted(i))' "$T/trace-acq"
+: > "$T/trace-acq"
+attendu 0 "up : sans travailleur des acquisitions" -- fpe MOCK_TRACE="$T/trace-acq" up
+controle "up : un travailleur arrêté le reste" sans "--acquisitions|stop fadi-preprod-acquisitions"
+attendu 0 "up : relance impossible, dite sans faire échouer la mise en service" "NON relancé" -- fpe MOCK_ACQ=1 MOCK_FAIL=run-terrain up
+attendu 0 "up : cadence illisible, travailleur laissé en marche et dit" "NON relancé" -- fpe MOCK_ACQ=1 MOCK_ACQ_ARGS=autre up
+
 echo "== Rôles et intégrité du code approuvé"
 B=$(dispo roles)
 attendu nz "opérateur : sync refusé" "réservée à l'administrateur" -- fp sync 0123456789abcdef0123456789abcdef01234567
@@ -794,7 +835,7 @@ import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "studio-exemple-p118", "studio-exemple-p118-dalles", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections", "gde-p118", "parcelle-cle-fournie", "planche-publication-interactive"}  # base jetable exigée (parcelle-cle-fournie : fiche MapTiler supprimée et promotion administrateur en base ; atelier-sous-sections : compte créé par le courriel de recette, projet et commandes sans nettoyage ; studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base ; gde-p118 : rôles GeoData, import de fiches et lecture SQL) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "studio-exemple-p118", "studio-exemple-p118-dalles", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections", "gde-p118", "geodata-diagramme-p118", "parcelle-cle-fournie", "k1-raccord", "v02-chaine-site", "planche-impression-relief", "planche-decoupe-laser", "planche-publication-interactive"}  # base jetable exigée (parcelle-cle-fournie : fiche MapTiler supprimée et promotion administrateur en base ; atelier-sous-sections : compte créé par le courriel de recette, projet et commandes sans nettoyage ; studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base ; gde-p118 : rôles GeoData, import de fiches et lecture SQL) : jamais en préproduction
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]

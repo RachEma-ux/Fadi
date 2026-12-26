@@ -18,6 +18,8 @@ import { CALQUE_HABILLAGE, type CompositionFeuille, EPAISSEURS_TRAITS, type Prim
 import type { Modele, StatutTravaux } from "./geometrie-libre.js";
 import type { P2 } from "./plan-vectoriel.js";
 import { regrouperLignesDxf, type BlocDxf, type LigneCandidateDxf, type RapportBlocsDxf } from "./blocs-dxf.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
+import { replierMention } from "./terrain-site.js";
 
 export interface OptionsBlocsDxf {
   readonly composantsEnBlocs?: boolean;
@@ -330,6 +332,9 @@ export function dxfVue(m: Modele, f: Feuille, fenetre: string, o: { readonly sep
     for (const l of c.lignes) for (let i = 1; i < l.length; i++) d.ligne(kc, l[i - 1]!, l[i]!);
     d.texte(kc, { x: c.etiquette.x, y: c.etiquette.y + 0.8 * k }, 2.5 * 0.72 * k, c.texte, "milieu");
   }
+  // Crédits du relief, sous le dessin.
+  const cadre = plan.cadre, credits = cadre ? mentionsTerrainSite(m).flatMap((t) => replierMention(t, 110)) : [];
+  credits.forEach((texte, i) => d.texte(d.calque("FADI_TEXTES", "FADI_TEXTES"), { x: cadre!.min.x, y: cadre!.min.y - (8 + i * 2.6) * k }, 1.8 * 0.72 * k, texte, "debut", 8));
   return d.ecrire();
 }
 

@@ -7,7 +7,7 @@ import { adresseDiagrammeGeoData, etatNavigationDiagramme, type ReferenceDiagram
 import { ApercuDiagramme, type EtatApercuDiagramme, type MotifDiagrammeIndisponible } from "../../geodata/public/diagramme";
 import { vues } from "./choix";
 import {
-  diagrammeDeLaZone, lireDiagrammesPublies, memeDiagramme, VUE_DIAGRAMME, type DiagrammePublie, type ListeDiagrammes, type ZoneRetenue } from "./diagramme-etude-client";
+  ecartDeZone, lireDiagrammesPublies, memeDiagramme, VUE_DIAGRAMME, type DiagrammePublie, type ListeDiagrammes, type ZoneRetenue } from "./diagramme-etude-client";
 import { IconeRecit } from "./IconeRecit";
 import { MESSAGES_PRESENTER as M, MESSAGES_VUES as V, MOTIFS_VUES_PROPRES } from "./messages";
 import { MOTIFS_RECIT, remplir } from "./messages-recit";
@@ -116,7 +116,7 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
   const idListe = useId();
   // GDE-L12b-r2 : hors de sa zone (zone changée ou retirée dans Cadrer), le diagramme choisi n'est plus rendu ;
   // revenu dans sa zone, il est relu à neuf (la clé couvre la zone).
-  const horsZone = !!choisi && !diagrammeDeLaZone(choisi, zone);
+  const horsZone = choisi ? ecartDeZone(choisi, zone) : null;
   const cleRendu = choisi && !horsZone ? JSON.stringify([choisi, zone]) : "";
   const [etatRecu, recevoirEtat] = useState<{ cle: string; etat: EtatApercuDiagramme["etat"] }>();
   const etatChoisi: EtatApercuDiagramme["etat"] = horsZone ? "indisponible"
@@ -178,7 +178,8 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
         {choisi && <>
           {horsZone
             ? <p className="as-presenter-avis" role="alert">
-              <IconeRecit nom="alert-triangle" /> <strong>{V.diagrammeIndisponible}</strong><br />{MOTIFS_VUES_PROPRES.zone}
+              <IconeRecit nom="alert-triangle" /> <strong>{V.diagrammeIndisponible}</strong><br />{MOTIFS_VUES_PROPRES[horsZone]}
+              {horsZone !== "zone" && <><br /><Link to={adresseAnalyse("cadrer")} data-presenter-cadrer="">{V.allerCadrer}</Link></>}
             </p>
             : <Diagramme key={cleRendu} reference={choisi} publieLe={courant?.publieLe ?? null}
               surEtat={e => recevoirEtat({ cle: cleRendu, etat: e.etat })} />}

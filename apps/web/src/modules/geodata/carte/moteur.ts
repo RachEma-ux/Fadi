@@ -21,7 +21,11 @@ export interface AffichageTerrain {
   readonly versionId: string | null;
   readonly altitude: { readonly visible: boolean; readonly opacite: number; readonly plage: readonly [number, number] | null };
   readonly pente: { readonly visible: boolean; readonly opacite: number };
+  /** Orientation du terrain (GEO-242) ; `penteMin` = seuil choisi, null = aucun seuil. */
+  readonly orientation: { readonly visible: boolean; readonly opacite: number; readonly penteMin: number | null };
   readonly ombrage: { readonly visible: boolean; readonly opacite: number };
+  /** Hauteur au-dessus du sol, MNS moins MNT (GEO-245) ; null tant que deux jeux comparables ne sont pas affichés. */
+  readonly hauteur?: { readonly mnt: string; readonly mns: string; readonly opacite: number; readonly zoomMinimal: number; readonly attribution: string } | null;
   readonly courbes: { readonly visible: boolean; readonly equidistance: number | null; readonly opacite?: number };
   readonly couvertures: { readonly type: "FeatureCollection"; readonly features: readonly unknown[] } | null;
   readonly repere: readonly [number, number] | null;
@@ -72,7 +76,11 @@ export interface DonneesAffichage {
 }
 
 export interface EvenementsMoteur {
-  surDeplacement(camera: Composition["camera"]): void;
+  /**
+   * Caméra posée (fin d'un déplacement). `parPersonne` : le déplacement vient d'un geste de la personne (souris,
+   * toucher, clavier de la carte), pas d'un cadrage demandé par l'application (X-263).
+   */
+  surDeplacement(camera: Composition["camera"], parPersonne?: boolean): void;
   /**
    * Emprise visible changée sans que la caméra le dise (D-GD-40) : carte prête (`load`) ou canevas redimensionné
    * (fenêtre, rotation, plein écran). La synthèse de la vue s'y relit.
@@ -119,6 +127,8 @@ export interface MoteurCarte {
   definirOutil(outil: OutilCarte): void;
   terminerTrace(): void;
   annulerTrace(): void;
+  /** GWS-473 : mesure terminée saisie au clavier (distance, surface), dessinée comme une mesure tracée au clic. */
+  montrerMesure?(outil: OutilCarte, sommets: readonly (readonly [number, number])[]): void;
   /** Voie clavier (P7) : ajoute un sommet au tracé, au centre de la carte par défaut (Espace) ; rend le nombre de sommets. */
   ajouterSommet(point?: readonly [number, number]): number;
   /** Voie clavier (P7) : retire le dernier sommet (Retour arrière) ; rend le nombre de sommets restants. */
@@ -208,4 +218,8 @@ export interface HabillageBornage {
   readonly etiquette: string;
   /** Emprises [ouest, sud, est, nord] des mailles OpenStreetMap non lues du bornage. */
   readonly zonesNonLues: readonly (readonly [number, number, number, number])[];
+  /** GEO-479 : autres anneaux du contour d'une zone (trous, parties), tracés comme le premier. */
+  readonly anneaux?: readonly (readonly (readonly [number, number])[])[];
+  /** Angle de l'étiquette ; sans lui, le quatrième sommet de l'anneau (angle nord-ouest d'un carré). */
+  readonly coin?: readonly [number, number];
 }

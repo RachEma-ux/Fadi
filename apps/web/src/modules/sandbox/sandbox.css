@@ -7230,6 +7230,13 @@
   color: #b54708;
   background: color-mix(in srgb, #b54708 10%, transparent);
 }
+.sandbox-planche .planche-echange-avertissement > p {
+  margin: 0 0 4px;
+}
+.sandbox-planche .planche-echange-avertissement > ul {
+  margin: 0;
+  padding-left: 18px;
+}
 .sandbox-planche .planche-echange-arbre,
 .sandbox-planche .planche-echange-arbre ul {
   list-style: none;
@@ -10314,6 +10321,19 @@
   display: flex;
   gap: 12px;
 }
+/* Crédits du relief : au bas de l'écran, au-dessus de la barre de progression. */
+.sandbox-planche .planche-lecteur-mentions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  margin: 0;
+  padding: 3px 12px;
+  font-size: 9px;
+  line-height: 1.3;
+  color: #fffaf0;
+  background: rgba(0, 0, 0, 0.45);
+}
 .sandbox-planche .planche-lecteur-progression {
   position: absolute;
   left: 0;
@@ -10399,6 +10419,17 @@
 }
 .sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-defiler {
   display: none;
+}
+
+/* Crédits du relief présents : les commandes et le texte du plan remontent au-dessus d'eux. */
+.sandbox-planche .planche-lecteur:has(.planche-lecteur-mentions) .planche-lecteur-scene,
+.sandbox-planche .planche-lecteur:has(.planche-lecteur-mentions) .planche-lecteur-nav,
+.sandbox-planche .planche-lecteur:has(.planche-lecteur-mentions) .planche-lecteur-defiler {
+  translate: 0 -40px;
+}
+.sandbox-planche .planche-lecteur.est-telephone:has(.planche-lecteur-mentions) .planche-lecteur-scene,
+.sandbox-planche .planche-lecteur.est-telephone:has(.planche-lecteur-mentions) .planche-lecteur-nav {
+  translate: 0 -72px;
 }
 
 /* Visite virtuelle A12, posée sur le canevas natif de la Planche. */

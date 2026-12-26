@@ -19,6 +19,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { lireDroits, projectionFond, verifierUsage } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, requete } from "../../lib/geodata/acces.js";
+import { SQL_FORME_ZONE } from "../../lib/geodata/forme-zone.js";
 import { coucheConsultable } from "./consultation.js";
 
 export const fondDiagrammeRouter = Router();
@@ -27,6 +28,9 @@ export const fondDiagrammeRouter = Router();
 export const OBJETS_MAX_FOND = 5000;
 /** Borne des calques d'une demande. */
 export const COUCHES_MAX_FOND = 24;
+
+/** Emprise WGS 84 de la forme de la zone ; `SQL_FORME_ZONE` est un texte fixe, les valeurs sont liées. */
+const sqlEmpriseForme = () => `SELECT ST_XMin(geom) AS ouest, ST_YMin(geom) AS sud, ST_XMax(geom) AS est, ST_YMax(geom) AS nord FROM (${SQL_FORME_ZONE}) AS forme`;
 
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const demande = z.strictObject({
@@ -64,10 +68,9 @@ fondDiagrammeRouter.get("/diagrammes/fond", async (req, res) => {
   }
   const espaceId = (await espacePersonnel(req.user!.id)).id;
   const [z0] = await requete<{ ouest: number; sud: number; est: number; nord: number }>(
-    `SELECT ST_XMin(geom) AS ouest, ST_YMin(geom) AS sud, ST_XMax(geom) AS est, ST_YMax(geom) AS nord FROM geodata_zones
-      WHERE id = $1 AND espace_id = $2 AND nature = 'zone' AND etat = 'active' AND crs = 'EPSG:4326' AND revision = $3`,
+    sqlEmpriseForme(),
     [d.data.zone, espaceId, d.data.revision]);
-  // Zone d'un autre espace, inactive ou d'une autre révision : même réponse, l'existence n'est pas révélée.
+  // La révision peut être celle de l'époque (PLA-517). Zone d'un autre espace, inactive ou forme non conservée : même réponse, l'existence n'est pas révélée.
   if (!z0) return introuvable(res);
   const projection = projectionFond([Number(z0.ouest), Number(z0.sud), Number(z0.est), Number(z0.nord)]);
   if (!projection) return erreur(res, 422, "geometrie", "Plan indisponible pour cette géométrie.");

@@ -32,6 +32,9 @@
 .gd-thematique h4 { padding: 12px 16px; background: var(--gd-fond); margin: 0; }
 .gd-diagramme .gd-thematique button[aria-pressed] { justify-content: space-between; text-align: left; border: 0; border-top: 1px solid var(--gd-ligne); border-radius: 0; }
 .gd-diagramme .gd-thematique button[aria-pressed] span::first-letter, .gd-thematique h3::first-letter { text-transform: uppercase; }
+/* Une boîte flexible ignore ::first-letter : le titre de la fiche reste un bloc. */
+.gd-diagramme .gd-thematique h3 { display: block; }
+.gd-diagramme .gd-thematique button[aria-pressed] small { color: inherit; }
 .gd-diagramme .gd-thematique button[aria-pressed=true] { box-shadow: inset 4px 0 var(--gd-accent); background: color-mix(in srgb, var(--gd-accent) 12%, var(--surface)); color: var(--gd-encre); }
 .gd-thematique strong { color: var(--gd-accent); }
 .gd-thematique aside { padding: 16px; position: sticky; top: 12px; }
@@ -39,6 +42,7 @@
 .gd-thematique dl { display: grid; grid-template-columns: 1fr 1fr; }
 .gd-thematique :is(dt,dd) { margin: 0; padding: 8px 0; border-top: 1px solid var(--gd-ligne); font-size: 14px; }
 .gd-thematique dd { text-align: right; color: var(--muted); }
+.gd-thematique dd.gd-analyse-valeur { color: var(--gd-encre); font-weight: 600; font-variant-numeric: tabular-nums; }
 @container (max-width: 680px) {
   .gd-thematique-grille { display: block; }
   .gd-thematique-grille > aside { display: none; }

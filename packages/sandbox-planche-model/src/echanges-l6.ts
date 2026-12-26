@@ -21,6 +21,7 @@ import type { ExportMaillage } from "./echanges.js";
 import type { DecoupeNonFaiteIfc, MotifDecoupeIfc } from "./decoupes-ifc.js";
 import type { LectureIfc, ObjetIfc } from "./echanges-ifc-lecture.js";
 import type { OrigineIfc } from "./origine-ifc.js";
+import { avecOrigines } from "./origine-objets.js";
 import { scellerImportIfc } from "./preuve-ouvrage.js";
 import type { LectureStepFabricant } from "./formats-3d.js";
 import { add, cross, len, scale, sub, v3, type Vec3 } from "./vecteur.js";
@@ -64,12 +65,16 @@ export interface RapportEchange {
   readonly nonLues: readonly { readonly classe: string; readonly objet: string }[];
   /** (LOD-V) Vides déclarés et non percés, objet par objet (import IFC) ; absent = aucun. */
   readonly vides?: readonly DecoupeNonFaiteIfc[];
+  /** Crédits du relief que l'import n'a pas repris ; absent = aucun. */
+  readonly creditsNonRepris?: number;
   /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
   readonly repere?: string;
   /** (Cas 2, lot 7, n° 109, n° 40) Fiche du projet et révision reprises dans le rapport d'export. */
   readonly projet?: readonly (readonly [string, string])[];
   readonly revision?: string;
+  /** Crédits du relief que le format écrit ne porte pas. */
+  readonly credits?: readonly string[];
 }
 
 const LIBELLES_LIGNES: Readonly<Record<CleLigneRapport, string>> = {
@@ -121,6 +126,7 @@ export function texteRapport(r: RapportEchange): string {
     `${"".padEnd(28)}${"écrits".padStart(10)}${"omis".padStart(10)}${"approchés".padStart(10)}${"refusés".padStart(10)}`,
     ...r.lignes.map((l) => `${LIBELLES_LIGNES[l.cle].padEnd(28)}${col(l.ecrits)}${col(l.omis)}${col(l.approches)}${col(l.refuses)}`),
   ];
+  if (r.credits?.length) sortie.push("", "Crédits du relief, à reproduire avec ce fichier qui ne peut pas les porter :", ...r.credits.map((c) => `- ${c.replace(/\s+/g, " ")}`));
   if (r.nonLues.length) {
     sortie.push("", "Représentations non lues (objets non importés ou importés en partie) :");
     for (const n of r.nonLues) sortie.push(`- ${n.classe} : ${n.objet}`);
@@ -247,7 +253,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     total += tris.length;
     const r = ajouterTriangles(courant, tris);
     const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, ...(o.predefini ? { predefini: o.predefini } : {}), etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}) };
-    const g = grouper(r.modele, r.rapport.crees, { nom: nomObjet, genre: "groupe", donnees: { [CLE_DONNEES_IFC]: { ...donnees } } });
+    const g = grouper(r.modele, r.rapport.crees, { nom: nomObjet, genre: "groupe", donnees: avecOrigines({ [CLE_DONNEES_IFC]: { ...donnees } }, "objet", o.credits ? [{ credits: o.credits }] : [])! });
     courant = g.modele;
     poses.push({ id: g.occurrence, o });
     if (o.approche || o.nonLues.length > 0 || o.decoupesNonFaites) approches++;
@@ -310,6 +316,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     ],
     nonLues,
     ...(lu.decoupesNonFaites.length ? { vides: lu.decoupesNonFaites } : {}),
+    ...(lu.creditsNonRepris ? { creditsNonRepris: lu.creditsNonRepris } : {}),
   };
   return { modele: courant, rapport, arbre, occurrence };
 }
@@ -364,7 +371,7 @@ export function preparerExport(m: Modele, choix: ChoixExport): { readonly modele
 export function rapportExport(
   format: string,
   fichier: string,
-  r: Pick<ExportMaillage, "objets" | "omis" | "nonEtanches" | "nonMesurables"> & { readonly matieres?: number; readonly matieresOmises?: number; readonly composants?: number },
+  r: Pick<ExportMaillage, "objets" | "omis" | "nonEtanches" | "nonMesurables" | "creditsHorsFichier"> & { readonly matieres?: number; readonly matieresOmises?: number; readonly composants?: number },
   omisObjets: number,
   date: string,
   ecrit: { readonly unite: string; readonly repere: string },
@@ -387,6 +394,7 @@ export function rapportExport(
       // Une face sans triangulation exacte : écrite seulement s'il y en a, jamais confondue avec une surface ouverte.
       ...(r.nonMesurables ? [ligne("non-mesurables", null, null, r.nonMesurables)] : [])],
     nonLues: [],
+    ...(r.creditsHorsFichier?.length ? { credits: r.creditsHorsFichier } : {}),
   };
 }
 

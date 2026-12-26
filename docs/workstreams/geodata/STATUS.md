@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-22 (UTC).
+Mis à jour : 2026-12-25 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
@@ -10,6 +10,127 @@ Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
+  du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
+  réduite. Le contour est copié dans le jeu : une zone modifiée ensuite est signalée et ne change le jeu que par le geste
+  « Reprendre le contour de la zone ». Studio 05 lit seulement que le jeu est borné par une zone, ni son nom ni son
+  contour. **Vérifié localement** : voir HANDOFF. **Non joué ici** : DB-3 (CI). **Limite** : une étude Studio 05 qui porte
+  cette mention n'est pas relue par une version antérieure du code.
+
+- **Comparaison MNT et MNS, GEO-245 (25 décembre 2026)** — la hauteur au-dessus du sol est l'écart entre deux versions
+  publiées, calculé à la lecture. Deux références verticales différentes ou non déclarées ne donnent aucune hauteur : rien
+  n'est converti. Une altitude absente rend la hauteur « non évaluée » ; un MNS sous le MNT est gardé, compté et montré à
+  part ; une vue trop grande demande de zoomer, jamais un pas plus grossier. Une hauteur n'est jamais appelée bâtiment.
+  « Contours » s'appelle « Courbes de niveau ». **Vérifié localement** : modèle, écran, service sur un relief synthétique,
+  recette `geodata-terrain`. **Non joué ici** : DB-3 (CI).
+
+- **Fabrication depuis GeoData, G21-a et G21-b (25 décembre 2026)** — la Planche imprime en 3D le relief d'un site
+  (épaisseur de socle saisie, sans valeur par défaut ; un relief à lacunes est refusé avec leur nombre) et prépare la
+  découpe laser des contours d'une couche, en SVG et DXF avec attribution. Les droits d'export et de téléchargement sont
+  relus au serveur. **Vérifié localement** : essais du modèle, de la Planche et des contrats. **Non joué ici** : DB-3 (CI).
+
+- **« Publication des versions », rôles, sources, qualité déclarée et registre d'essai (25 décembre 2026)** — un seul écran
+  publie et retire couches et reliefs, en sections pliées : contrôles manquants d'une couche, emprise déclarée, avis quand
+  elle ne touche pas la couche, puis effet, motif écrit et confirmation ; la version est relue avant d'être publiée
+  (`409 version_modifiee` : la confirmation se ferme et les contrôles sont relus) et le rôle est relu dans la transaction de chaque geste. Deux autres écrans donnent les rôles et
+  activent les sources d'acquisition ; perdre le dernier administrateur demande une confirmation. Le contour déclaré n'est servi à personne,
+  sa phrase l'est à tous. La fiche de donnée montre la précision que la source déclare, sinon « Non évalué » avec sa raison ;
+  aucune qualité n'est calculée. Les essais de prix utilisent un registre d'essai sans échéance ; un contrôle avertit
+  21 jours avant l'échéance réelle, sans bloquer (`scripts/geodata/echeances-revue.mjs`). Colorgram et volet ne sont
+  jamais ouverts ensemble. **Vérifié localement** : essais GeoData de l'API et du web, recettes `geodata`,
+  `geodata-versions` et `geodata-source-qualification` sur base jetable. **Non joué ici** : suites DB-3 (CI).
+
+- **Crédit du relief dans les exports, éléments non proposés à Studio 05 (25 décembre 2026)** — le crédit du terrain du
+  site suit le relief éclaté ou regroupé et s'écrit dans l'IFC (`Fadi_CreditsRelief`, sur le site et sur
+  l'objet qui le montre : un réimport le retrouve), le DXF, l'OBJ, le plan SVG et la visionneuse hors ligne. Le STL le met
+  dans son en-tête s'il tient en 80 octets, sinon l'écran le montre et le rapport joint le contient. En session partagée,
+  la mise en garde « vient du site » part toujours, le crédit avec l'emplacement seulement ;
+  sinon l'invité et ses exports portent « Crédit du relief : à demander à l'hôte de la session. »,
+  dans la langue de l'interface. Un relief copié, groupé ou éclaté par l'invité retrouve les crédits de l'hôte à son retour ;
+  un import IFC dit combien de crédits au-delà de vingt par objet il ne reprend pas. Une
+  Planche chargée avant ce lot garde le crédit court qu'elle avait enregistré. « Scénarios de site » compte, par motif, les
+  éléments de la source qui ne sont pas des segments pris en charge. Recette `studio05-scenarios` jouée en navigateur ;
+  DB-3 laissée à la CI.
+
+- **« Que sait-on d'ici ? », relief absent et environnement du lieu (22 décembre 2026)** — le volet s'ouvre en sections
+  pliées ; un relief absent dit pourquoi : hors de l'emprise, sans donnée, ou interdit de calcul (droits de la version) ;
+  l'environnement et la population d'un point se lisent sans allumer de grille, et une grille publiée n'est décompressée
+  qu'une fois (12 au plus en mémoire, partagées avec les tuiles) ; une lecture qui échoue ne retire que sa rubrique, avec
+  cette raison. L'échec d'un plan d'acquisition donne une raison
+  choisie dans une liste fermée (quota, durée, fournisseur, stockage, base, réponse invalide) ; un doute reste « non
+  précisé ». Un seul calcul du soleil, celui de `core-geometry`. **Vérifié localement** : tests unitaires touchés, tsc API
+  et web, recettes du navigateur sur base jetable. **Non joué ici** : suites DB-3 (CI).
+
+- **GDE-L06, vue 3D préparée depuis l'écran (22 décembre 2026)** — chaque préparation enregistre une carte neuve ; la
+  carte d'un diagramme publié refuse toute modification (`409 carte_figee` : contenu, nom, archivage), quel que soit
+  l'écran. Réponse perdue : « Résultat inconnu », liste relue, puis même demande renvoyée avec la même clé
+  (`Idempotency-Key`, sans migration) ; ni doublon, ni conflit avec soi ; ouvrir un
+  autre diagramme ou un nouveau brouillon oublie la demande perdue, qui ne sert jamais à un autre diagramme. **Vérifié localement** : `gde-p118` sur base
+  jetable, essais « L06 publication figée » et « L06 réponse perdue » rouges sur eaaae595 et verts ensuite ; scénarios
+  des diagrammes sur PostgreSQL ; recettes des diagrammes. **Non joué ici** : suites DB-3 (CI). Limite : si le nom change
+  entre deux essais, la carte du premier essai reste dans la liste des cartes.
+
+- **Unités du site de projet (22 décembre 2026)** — une parcelle sans unité, ou en pieds, n'est plus lue en mètres
+  (série de Codex E, #825) ; refus nommé à l'import, « non évaluée » à la lecture de l'historique. **Vérifié
+  localement** : tsc web et API 0 ; recettes `sites-projet-unites`, `sites-projet`. **Non joué ici** : suites DB-3 (CI) ;
+  nombre de sites historiques concernés en préproduction, « non évalué ».
+
+- **Couverture d'une analyse (22 décembre 2026)** — méthode `geodata-analyse-superficie` version 2, en une passe : le vide
+  sur sa propre géométrie, la superposition par la somme des unités moins leur union (`superficie-zone.ts`) ; un pavage
+  exact donne 0 et 0. Dix secondes au plus pour l'ensemble, un calcul à la fois par compte et trois en tout, arrêté au départ du navigateur
+  (`calcul-borne.ts`) ; au-delà, « non évaluée » avec son motif. Un résultat de version 1 reste tel quel, dit « Méthode 1 »
+  et à recalculer. **Vérifié localement** : 19 cas identiques au calcul exact précédent (écart relatif au plus 5e-6, sur
+  100 km), recette `geodata-couverture-analyse`. **Non joué ici** : suites DB-3 (CI).
+
+- **Mentions des licences du relief (22 décembre 2026)** — textes 6(b) et 6(c) de Copernicus DEM GLO-90 et GLO-30, crédit
+  CC BY 4.0 de GEDTM30 avec « données modifiées » : fiches `docs/geodata/sources/licences/`, appliquées à la lecture
+  (`mentions-licence.ts`), versions publiées inchangées ; carte, exports, terrain, Studio 05 et 06, images, feuilles, GLB
+  et présentation de la Planche. **Limites** : un relief déjà posé dans une Planche garde son crédit enregistré ; terrain
+  éclaté sans crédit ; IFC et DXF de la Planche non couverts.
+
+- **Orientation du terrain, GEO-242 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-orientation`, posée sur `-ecrans`. Le volet
+  Terrain a une couche de plus : direction de la descente en huit secteurs nommés, depuis le nord géographique, calculée
+  sur la grille d'altitude à la lecture (une version déjà publiée l'a sans nouveau traitement, fond mondial compris). Une
+  pente nulle n'a pas d'orientation ; le seuil de pente se saisit, il est vide au départ et l'écran le dit. Au point, le
+  secteur, l'azimut et la pente accompagnent l'altitude ; près d'un bord ou d'un trou, l'orientation est « non évaluée ».
+  **Vérifié localement** : calcul contre des plans connus, service réel sur base jetable. DB-3 en CI seulement.
+
+- **Écrans GeoData (25 décembre 2026)** : branche `claude/project-thread-mubwy4-ecrans`, posée sur `-defauts`. L'altitude
+  d'un emplacement peut porter sa source et son statut (déclarée ou estimée), deux informations facultatives : un
+  emplacement ancien reste « non précisé », une altitude effacée les emporte, un nord
+  laissé vide est « non précisé » (migration 0157). Rechercher des coordonnées
+  cadre la carte au zoom 17 ; les repères de pli sont des icônes ; une couche visible en contours seuls le dit.
+  Limite : la Planche qui ouvre un emplacement n'en reçoit pas encore la source ni le statut. DB-3 en CI seulement.
+
+- **Défauts des diagrammes et des listes (25 décembre 2026)** : branche `claude/project-thread-mubwy4-defauts`, posée sur
+  `-garde` (96eae096a). Un diagramme d'une autre zone que celle de l'étude est refusé au gel et à la relecture ; au-delà
+  de 500 zones, la réponse et les écrans le disent ; un objet à segment de plus de 10° hors de la fenêtre de découpage
+  est compté et annoncé ; un artefact vide est refusé comme preuve incohérente. Suites DB-3 en CI seulement.
+
+- **Garde des sources (22 décembre 2026)** : branche `claude/project-thread-mubwy4-garde`, posée sur la suite GeoData. Une
+  coordonnée vide est refusée en 400 ; la revue des droits d'une source de prix (`SOURCE_PRIX_SERVIE`, `acces.ts`) vaut
+  pour la carte, le catalogue, les agrégats, les cellules, la comparaison et les exports. Échéance actuelle du registre :
+  31 janvier 2027 ; elle ne se repousse qu'après relecture des conditions publiées. Suites DB-3 en CI seulement.
+- **Reprise du stock G14, V03, G22, K1-R, V02 (22 décembre 2026)** — visibilité au point ; Atelier ouvert sans le modèle
+  de la Planche (contrôle au build) ; rapport territorial privé ; site et relief raccordés à la Planche et à l'Atelier ;
+  site d'une étude Studio (migration 0140, table `studio_etudes_sites`). **Vérifié localement** : tsc web et API 0 ; tests
+  web GeoData, i18n et liens Studio ; tests API de position, contrats et droits Studio 215/215 ; recettes
+  `geodata-terrain`, `geodata-g22-rapport`, `k1-raccord`, `planche-terrain`, `studio05-terrain`, `a10-terrain-scenes`,
+  `v02-chaine-site`. **Non joué ici** : suites DB-3 (CI).
+
+- **Recette native du Colorgram en CI (25 décembre 2026)** — GWS-552 : la tranche `geodata` joue les essais du modèle, de la
+  portée et des réponses, puis la carte réelle sur un Vite que la recette lance elle-même. X-132 : elle compte les tuiles
+  du fond image et échoue si aucune n'est servie. **Vérifié localement** : 31 essais, recette verte (4 tuiles), et rouge
+  quand l'adresse des tuiles est fausse. **Non joué** : `prototype.playwright.mjs`, dont la maquette HTML d'origine n'est
+  pas dans le dépôt.
+
+- **Travailleur des acquisitions et fiches de connecteur (25 décembre 2026)** — GWS-516 : commande serveur
+  `terrain acquisitions` (`--continu`, `--arreter`, `--etat`), relance au déploiement, place rendue à l'arrêt.
+  PLA-094 : transport et préparation des fiches de connecteur raccordés au travailleur. **Vérifié localement** : essais des
+  scripts de préproduction 315 et 99 ; essais sans base des acquisitions 40 ; chaîne complète (activation, plan,
+  exécution, version en préparation, reprise) sur une base jetable avec une donnée synthétique. **Non joué ici** : suite
+  DB-3 (CI) et lancement sur le serveur. Aucune fiche livrée ne porte encore de connecteur.
 
 - **T12, retouches du visa et C3 (22 décembre 2026)** — nombres au format de la langue (« 1 000 » / « 1,000 »,
   `traduire.ts`), aucun identifiant brut à l'écran, Retenus empilés, sections pliées. **Vérifié localement** : tsc web et
@@ -633,3 +754,24 @@ Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les é
 - **SRC-6a · Vérifications documentaires locales.** Le dossier atteste huit empreintes et deux grilles livrées à 0,01°. La revue croisée relève 1 741 marqueurs HCP d'indisponibilité dans le CSV. Le mappage livré les range avec le vide sous `non-publiee`. La correction éventuelle de ce mappage relève d'un lot distinct sur décision du coordinateur. [Dossier de qualification](../../geodata/sources/references/src-6a-qualification.json) · [Revue croisée](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475695481)
 - **Porte Q · Bloqué.** La lecture des clauses GLO-90, PR-S1 et les preuves sur un banc autorisé restent attendues. Le visa M concerne la maquette de lecture. [Visa M](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474088777)
 - **SRC-6b · Cahier préparé.** Les quatre scénarios restent non joués. PR-S5, les fonctions SRC-4 requises et le banc autorisé conditionnent la reprise. P.118 réel exige l'original privé autorisé. [Cahier d'essais](source-v4/ESSAIS.md) · [Arbitrage de continuité](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475881177)
+
+## Cadrage de la Carte · F9-010 et X-263 (25 décembre 2026, Zurich)
+
+- X-263 : un geste de la personne sur la carte (déplacer, zoomer, tourner) avant l'arrivée du site actif garde sa vue ;
+  le cadrage initial sur le site y renonce (`empriseCadrageInitial`, champ `deplaceeParPersonne` ; le moteur MapLibre
+  signale `parPersonne` d'après `originalEvent` de `moveend`).
+- F9-010 : le premier ajout d'une couche ne recadre sur son étendue que si aucun site de projet n'est actif, aucune
+  adresse de vue ne fixe la caméra et la personne n'a pas déplacé la carte (`empriseAjoutCouche`).
+- Preuves : `apps/web/src/modules/geodata/site-prive-ops.test.ts` (cas purs et branchement de la page) ; recette
+  `apps/web/e2e/geodata-cadrage-carte.mjs` (WebGL réel, API simulée) : rouge sans le correctif (vue de la personne
+  reprise par le site ; couche qui quitte le site), verte avec ; inscrite à la tranche `geodata` de la CI.
+  `geodata-source-contexte.mjs` reste verte. Aucun changement visuel, aucune migration.
+
+## Synthèse de la vue · C02-184 (25 décembre 2026, Zurich)
+
+- Correctif 1 du signalement `analyses/suivi/signalement-geodata-vue-chargement.txt` (course de jeton au chargement de la
+  vue, Alt+V) : une couche n'est relue que si sa clé de lecture change (emprise arrondie, version, génération des
+  données) ; un mouvement tardif qui rend la même emprise ne repasse plus les couches en « chargement ». Une réponse
+  n'est retenue que si la couche attend encore cette clé (plus de jeton global qui jetait la dernière réponse utile).
+- Preuves : `apps/web/src/modules/geodata/synthese-vue-ops.test.ts` (4 cas purs) ; recette `apps/web/e2e/geodata.mjs`
+  (état par couche P3-4). Aucun changement visuel, aucune migration.

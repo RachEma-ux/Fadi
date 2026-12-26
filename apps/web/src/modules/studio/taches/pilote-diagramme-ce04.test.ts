@@ -18,6 +18,11 @@ describe("pilote de calcul CE-04", () => {
     expect(resultat).toMatchObject({ genre: "pret", valeur: { definition: { zoneId: zone.id, revision: zone.revision } }, provenance: r.provenance });
   });
 
+  it("rend des données seules, qui passent d'un fil à l'autre", () => {
+    const d = calculerDiagrammeSite({ zone, attendue: { zoneId: zone.id, revision: 1, crsSource: "OGC:CRS84" } });
+    expect(structuredClone(d)).toEqual(d);
+    expect(d!.chemins).toHaveLength(1);
+  });
   it("ne calcule pas une entrée refusée, périmée ou dont le moteur n'implémente pas la méthode", async () => {
     const exec = vi.fn(async () => null);
     const pilote = creerPiloteDiagrammeSite(ordonnanceur(exec), "carte-1");

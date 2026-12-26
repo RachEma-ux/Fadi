@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   STUDIO_ARCHIVE_SCHEMA, STUDIO_ARCHIVE_SCHEMA_VERSION, STUDIO_ARCHIVE_TABLES, buildStudioManifest, canonicalJson, checkStudioArchive,
   STUDIO_DOWNGRADE_COMMENT, distrustRequirementSets, distrustStudioPublications, orderPublicationsForInsert, emptyStudioTables, mapStudioAccounts, orderCommentsForInsert, packageVolumeIds, remapStudioJsonAccounts, remapStudioRows, studioAccountIds, studioExportAccountIds, studioJsonAccountIds,
-  STUDIO_JSON_ACCOUNT_FIELDS, STUDIO_JSON_FIELDS_WITHOUT_ACCOUNTS, STUDIO_ARCHIVE_LEGACY_TABLES_VERSION, STUDIO_ARCHIVE_PRE_QUANTITES_TABLES_VERSION, STUDIO_ARCHIVE_TABLES_BY_VERSION, STUDIO_ARCHIVE_TABLES_E2,
+  STUDIO_JSON_ACCOUNT_FIELDS, STUDIO_JSON_FIELDS_WITHOUT_ACCOUNTS, STUDIO_ARCHIVE_LEGACY_TABLES_VERSION, STUDIO_ARCHIVE_SANS_SITES_TABLES_VERSION, STUDIO_ARCHIVE_PRE_QUANTITES_TABLES_VERSION, STUDIO_ARCHIVE_TABLES_BY_VERSION, STUDIO_ARCHIVE_TABLES_E2,
   studioArchiveDocumentHash, studioTableHash, type StudioArchiveTables,
 } from "./studio-archive-manifest.js";
 
@@ -122,8 +122,8 @@ describe("section Studio de l'archive (logique pure)", () => {
     // Aller-retour : la colonne est relue telle quelle et réinsérée sans changement (seul le projet est réattribué).
     const restaurees = remapStudioRows("studio_studies", relu.ok ? relu.section.tables.studio_studies : [], "pB", new Map());
     expect(restaurees[0]).toMatchObject({ workflow_phase: "controler", project_id: "pB", id: "s1" });
-    // Version des tables inchangée : la colonne nullable additive ne crée pas de nouvelle version.
-    expect(STUDIO_ARCHIVE_SCHEMA_VERSION.tables).toBe("studio-v1/2026-10-19.3");
+    // La colonne nullable additive n'a pas créé de nouvelle version ; la dernière vient du site repris par une étude.
+    expect(STUDIO_ARCHIVE_SCHEMA_VERSION.tables).toBe("studio-v1/2026-12-25");
     // Archive antérieure : ligne sans la colonne, acceptée ; aucune valeur n'est inventée (jsonb_populate_recordset → NULL).
     const sans = checkStudioArchive(clone(section));
     expect(sans.ok).toBe(true);
@@ -286,11 +286,12 @@ describe("section Studio de l'archive (logique pure)", () => {
   });
 
   it("inventaire : chaque colonne jsonb d'une table archivée est classée (comptes réattribués ou sans compte)", () => {
-    const initSql = readFileSync(new URL("../db/init.sql", import.meta.url), "utf8");
+    // Les tables d'avant la bascule sont dans `init.sql`, celles d'après dans leur migration.
+    const initSql = ["../db/init.sql", "../db/migrations/0140_studio_etudes_sites.sql"].map((f) => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
     const found = new Set<string>();
     let current = "";
     for (const line of initSql.split("\n")) {
-      const create = /CREATE TABLE IF NOT EXISTS (\w+)/.exec(line);
+      const create = /CREATE TABLE (?:IF NOT EXISTS )?(\w+)/.exec(line);
       if (create) current = create[1]!;
       const alter = /ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS (\w+) jsonb/.exec(line);
       if (alter) { found.add(`${alter[1]}.${alter[2]}`); continue; }
@@ -361,6 +362,26 @@ describe("section Studio : versions et forme (revue #198)", () => {
     // Section courante : le manifeste couvre toutes les tables, la version antérieure ne remplace pas la courante.
     expect(STUDIO_ARCHIVE_SCHEMA_VERSION.tables).not.toBe(STUDIO_ARCHIVE_LEGACY_TABLES_VERSION);
     expect(Object.keys(buildStudioManifest(tables, IDENT).tables)).toEqual([...STUDIO_ARCHIVE_TABLES]);
+  });
+  it("site repris : archivé avec son étude, compte réattribué, étude absente refusée ; une section d'avant se relit sans site", () => {
+    const f = fixture();
+    f.tables.studio_etudes_sites = [{ study_id: "s1", revision: 2, reference: { format: "essai" }, empreinte: "d".repeat(64), origine_etude_id: 7, origine_revision: 3, reprise_par: "uEditor", reprise_le: "2026-12-25T10:00:00+00:00" }];
+    f.section["manifest"] = buildStudioManifest(f.tables, IDENT);
+    expect(errorsOf(clone(f.section))).toEqual([]);
+    expect(remapStudioRows("studio_etudes_sites", f.tables.studio_etudes_sites, "pB", new Map([["uEditor", "uCible"]]))[0]).toMatchObject({ reprise_par: "uCible", revision: 2, empreinte: "d".repeat(64) });
+    // Une référence changée après l'export se voit au manifeste.
+    const change = clone(f.section) as unknown as { tables: { studio_etudes_sites: Record<string, unknown>[] } };
+    change.tables.studio_etudes_sites[0]!["reference"] = { format: "autre" };
+    expect(errorsOf(change)).toContain("studio_etudes_sites : empreinte différente du manifeste");
+    f.tables.studio_etudes_sites[0]!["study_id"] = "ailleurs";
+    f.section["manifest"] = buildStudioManifest(f.tables, IDENT);
+    expect(errorsOf(clone(f.section))).toContain("site repris : étude ailleurs absente");
+
+    const { tables } = fixture();
+    const { studio_etudes_sites: _sans, ...avant } = clone(tables);
+    const ancienne = { schema: STUDIO_ARCHIVE_SCHEMA, schemaVersion: { document: "studio-document/1", tables: STUDIO_ARCHIVE_SANS_SITES_TABLES_VERSION }, sourceProjectId: "pA", ownerId: "uOwner", accounts: ACCOUNTS, tables: avant, manifest: buildStudioManifest(tables, IDENT, STUDIO_ARCHIVE_SANS_SITES_TABLES_VERSION) };
+    const relue = checkStudioArchive(ancienne);
+    expect(relue.ok && relue.section.tables.studio_etudes_sites).toEqual([]);
   });
   it("une section présente mais mal formée (null, tableau, texte) est refusée", () => {
     for (const v of [null, [], "tronqué"]) expect(errorsOf(v).length).toBeGreaterThan(0);

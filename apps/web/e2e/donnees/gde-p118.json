@@ -39,6 +39,27 @@
       "role": "Polygone de la commune de la parcelle : découpage analytique (L02) et export (L05)."
     }
   ],
+  "recit": {
+    "nom": "P.118 · Récit de démonstration",
+    "note": "Démonstration de présentation : ordre des calques, éclatement et angle de vue choisis pour la recette. Les instants ordonnent les chapitres, ils ne datent aucun fait.",
+    "chapitres": [
+      {
+        "id": "demonstration-1",
+        "titre": "Démonstration 1 · Province",
+        "instantMs": 0,
+        "fiches": ["hcp-rgph2024-population-provinces"],
+        "espacementM": 0
+      },
+      {
+        "id": "demonstration-2",
+        "titre": "Démonstration 2 · Province et commune",
+        "instantMs": 1000,
+        "fiches": ["hcp-rgph2024-population-provinces", "hcp-rgph2024-population-communes"],
+        "espacementM": 10,
+        "camera": { "azimutDeg": 45, "elevationDeg": 35, "zoom": 1 }
+      }
+    ]
+  },
   "attendus": {
     "communeIntersectee": {
       "code": "61110105",

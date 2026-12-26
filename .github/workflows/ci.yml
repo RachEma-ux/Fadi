@@ -272,6 +272,10 @@ jobs:
         run: |
           node --test scripts/check-continuity.test.mjs
           node scripts/check-continuity.mjs
+      - name: Revue des sources de prix — avertissement 21 jours avant l'échéance, sans blocage
+        run: |
+          node --test scripts/geodata/echeances-revue.test.mjs
+          node scripts/geodata/echeances-revue.mjs
       - name: Isolation nominale Fadi
         run: node scripts/check-fadi-isolation.mjs
       - name: Déclarer les vérifications d'intégration non effectuées
@@ -1127,6 +1131,44 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
+      # V02 : chaîne GeoData → Analyse de sites → étude Studio → Parcours sur un site FICTIF ; compte et projet créés : base
+      # jetable seulement, hors préproduction (E2E_HORS).
+      - name: Recette V02 sur base jetable uniquement — chaîne GeoData → Studio → Parcours sur un site fictif, français et anglais, 1 280 et 390 px (apps/web/e2e/v02-chaine-site.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/v02-chaine-site node apps/web/e2e/v02-chaine-site.mjs 2>&1 | tee -a e2e.log
+      # K1-R : MNT SYNTHÉTIQUE « test seulement » publié par l'API (lib-k1-mnt.mjs), donc GDAL et un dossier terrain partagé
+      # avec l'API ; l'API est relancée avec GEODATA_TERRAIN_DIR. Base jetable exigée : jamais en préproduction (E2E_HORS).
+      - name: Recette K1-R sur base jetable uniquement — relief GeoData raccordé à la Planche et à l'Atelier, retrait sur refus, consultation historique, français et anglais (apps/web/e2e/k1-raccord.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          sudo apt-get install -y -q --no-install-recommends gdal-bin && gdalinfo --version
+          export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
+          mkdir -p "$GEODATA_TERRAIN_DIR"
+          pkill -TERM -f "node apps/api/dist/server.js" || true
+          for i in $(seq 1 30); do pgrep -f "node apps/api/dist/server.js" > /dev/null || break; sleep 1; done
+          nohup node apps/api/dist/server.js >> api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3001/health > /dev/null && break; sleep 1; done
+          curl -sf http://localhost:3001/health
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/k1-raccord node apps/web/e2e/k1-raccord.mjs 2>&1 | tee -a e2e.log
+      # G21-a : impression 3D du relief d'un site dans la Planche. Même MNT synthétique et même API (relancée à l'étape
+      # précédente avec ce GEODATA_TERRAIN_DIR) ; base jetable exigée, jamais en préproduction (E2E_HORS).
+      - name: Recette G21-a sur base jetable uniquement — impression 3D du relief, lacunes refusées, échelle proposée, droits refusés, STL fermé sans coordonnée du site, français et anglais, 1 280 et 390 px (apps/web/e2e/planche-impression-relief.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/planche-impression-relief node apps/web/e2e/planche-impression-relief.mjs 2>&1 | tee -a e2e.log
+      # G21-b : découpe laser des contours d'une couche du site dans la Planche. Même MNT synthétique, même API ; la route
+      # réelle des contours est appelée (refus hors contexte), la couche de contexte est synthétique (page.route).
+      - name: Recette G21-b sur base jetable uniquement — découpe laser des contours, Non évalué, contours ouverts refusés, échelle proposée, bande trop fine, droits refusés, contacts et bords coupés, SVG et DXF avec attribution, français et anglais, 1 280 et 390 px (apps/web/e2e/planche-decoupe-laser.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          export GEODATA_TERRAIN_DIR="$RUNNER_TEMP/terrain-k1"
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/planche-decoupe-laser node apps/web/e2e/planche-decoupe-laser.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)
@@ -1145,6 +1187,12 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-contexte node apps/web/e2e/geodata-source-contexte.mjs 2>&1 | tee -a e2e.log
+      # F9-010 et X-263 : cadrage de la Carte (geste gardé, site gardé à l'ajout de couche). E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — cadrage de la Carte, geste de la personne et première couche (apps/web/e2e/geodata-cadrage-carte.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-cadrage-carte node apps/web/e2e/geodata-cadrage-carte.mjs 2>&1 | tee -a e2e.log
       # SRC-5b : données retenues de Source sur la vraie API (base jetable) : retenir, relire, Tableau, Carte, retrait, aucune
       # autre écriture ni sortie. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — données retenues et présentation de Source (apps/web/e2e/geodata-source-retenues.mjs)
@@ -1159,6 +1207,11 @@ jobs:
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-jeux-contexte node apps/web/e2e/geodata-jeux-contexte.mjs 2>&1 | tee -a e2e.log
+      - name: "Recette GeoData — « Publication des versions » : contrôles manquants, motif et confirmation, avec et sans emprise, retrait (apps/web/e2e/geodata-versions.mjs)"
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-versions node apps/web/e2e/geodata-versions.mjs 2>&1 | tee -a e2e.log
       # SRC-4c : modes natifs Diagramme et Série du panneau Source réel, réponses GeoData synthétiques réservées à la
       # recette, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
       - name: Recette GeoData — modes Diagramme et Série de Source, FR/EN bureau et mobile (apps/web/e2e/geodata-source-modes.mjs)
@@ -1166,6 +1219,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-modes node apps/web/e2e/geodata-source-modes.mjs 2>&1 | tee -a e2e.log
+      # GWS-533 : renommer une palette privée de Colorgram, panneau réel et palettes synthétiques ; double appui sans
+      # suppression, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — Colorgram, renommer une palette (apps/web/e2e/geodata-colorgram-renommer.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-colorgram-renommer node apps/web/e2e/geodata-colorgram-renommer.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-7 — onglet Source, carte existante et parcours FR/EN (apps/web/e2e/geodata-source.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
@@ -1183,6 +1243,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-g17.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData « Que sait-on d'ici ? » en sections pliables, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-site-plis.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_CAPTURES=atelier-captures/geodata-site-plis node apps/web/e2e/geodata-site-plis.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L02 (T02) — découpage analytique par zone, références immuables, base jetable (apps/web/e2e/geodata-gde-decoupage.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
@@ -1193,6 +1258,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData G22-c — rapport territorial privé, période de l'indicateur, refus 403 et impression (apps/web/e2e/geodata-g22-rapport.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-g22-rapport.mjs 2>&1 | tee -a e2e.log
       # GDE-b (T03, T07, axonométrie) : hôte Études avec témoins synthétiques, sans base ni source réelle ; le stockage
       # réel des instantanés est vérifié par la suite DB-3 geodata-diagrammes.test.ts. E2E_DEFAUT reprend ces appels.
       - name: Recette GeoData GDE-b — calques et révisions du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-calques.mjs)
@@ -1220,6 +1290,14 @@ jobs:
           set -o pipefail
           DATABASE_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e node --import tsx apps/api/src/db/geodata-gde-catalogue.ts
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
+      # GWS-552 : essais du Colorgram (modèle, portée, réponses), puis le vrai moteur de carte sur un Vite local, sans API ni
+      # compte. La maquette d'origine (prototype.playwright.mjs) demande son fichier HTML, absent du dépôt : non jouée ici.
+      - name: Recette native du Colorgram — contours, sol et fond image protégé sur la carte GeoData (apps/web/e2e/colorgram/portee-carte-native.playwright.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test apps/web/e2e/colorgram/modele.test.mjs apps/web/e2e/colorgram/scope.test.mjs apps/web/e2e/colorgram/reponses.playwright.mjs 2>&1 | tee -a e2e.log
+          node apps/web/e2e/colorgram/portee-carte-native.playwright.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
@@ -1283,6 +1361,13 @@ jobs:
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 OUT=atelier-captures/gde-p118 node apps/web/e2e/gde-p118.mjs 2>&1 | tee -a e2e.log
+      # GWS-303 : plan de situation de P.118 depuis la source versionnée (bornes, révision 1, ouverture au clavier, 390 px, sans
+      # WebGL). Crée un compte et une zone : hors préproduction (E2E_HORS).
+      - name: Recette GeoData — plan de situation P.118, source et révision figées (apps/web/e2e/geodata-diagramme-p118.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-diagramme-p118 node apps/web/e2e/geodata-diagramme-p118.mjs 2>&1 | tee -a e2e.log
       # Sites de projet (27 novembre 2026) : base dédiée `sites_*` servie à GeoData (bouton « Sites »), à la Planche (menu
       # « Sites » du bandeau) et à l'étape 01 (« Enregistrer comme site de projet »), import / export du fichier d'échange.
       - name: Recette Sites de projet — GeoData, Planche, étape 01 (apps/web/e2e/sites-projet.mjs)
@@ -1290,6 +1375,29 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
+      # Deux unités superposées ne comptent qu'une fois dans la couverture d'une analyse (données synthétiques, base jetable).
+      - name: Recette Analyse d'une zone — couverture sans double compte (apps/web/e2e/geodata-couverture-analyse.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-couverture-analyse.mjs 2>&1 | tee -a e2e.log
+      # Zone en deux îlots avec un trou, contre PostGIS (essai T02) : données synthétiques, base jetable.
+      - name: Recette Analyse d'une zone — trou et îlots contre PostGIS (apps/web/e2e/geodata-decoupage-trous-http.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-decoupage-trous-http.mjs 2>&1 | tee -a e2e.log
+      # Le vrai Worker du Studio dans un vrai fil Node (essai T08) : ni base, ni navigateur.
+      - name: Recette Diagramme du site — calcul hors fil, panne, retard, annulation (apps/web/e2e/geodata-worker-reel-t08.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-worker-reel-t08.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Sites de projet — unités métriques et lecture historique, Planche et GeoData (FR/EN)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/sites-projet-unites node apps/web/e2e/sites-projet-unites.mjs 2>&1 | tee -a e2e.log
       # Contenus du projet : deux comptes, contenus rattachés puis montrés ; aucune réponse servie au membre ne porte la
       # position, un onglet déjà ouvert se ferme quand le contenu n'est plus montré. E2E_DEFAUT reprend cet appel.
       - name: Recette Contenus du projet — rattacher, montrer, lire à deux comptes (apps/web/e2e/projet-contenus.mjs)
@@ -3182,6 +3290,8 @@ jobs:
           # Terrain haute résolution (TER-02) : commande et fiches dans l'image ; le dossier du volume terrain appartient au
           # compte applicatif (un volume nommé vide en hérite) ; sans GEODATA_TERRAIN_DIR, la commande refuse explicitement.
           docker exec fadi test -f apps/api/dist/geodata-terrain.js
+          # Catalogue thématique : la table des familles est livrée dans l'image et chargée en base par la migration.
+          test "$(PGPASSWORD=fadi_ci_password psql -h localhost -U fadi -d fadi_image -tAc "SELECT count(*) FROM geodata_fichiers WHERE chemin LIKE 'acquisitions/gde/%'")" = "1"
           docker exec fadi test -f apps/api/dist/geodata-terrain/gedtm30-v1-2-benslimane.json
           test "$(docker exec fadi stat -c %U /data/terrain)" = "node"
           { docker exec fadi node apps/api/dist/geodata-terrain.js --importer gedtm30-v1-2-benslimane --par image@example.com 2>&1 || true; } | tee /dev/stderr | grep -q "GEODATA_TERRAIN_DIR absent"

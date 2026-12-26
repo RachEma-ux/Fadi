@@ -8,6 +8,7 @@ import { createServer } from "vite";
 
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 function triangle(cote) {
   const origine=[0,0];
@@ -33,7 +34,7 @@ const couches = ["alpha","beta"].map((coucheId,i) => ({ coucheId, versionId: cou
 const objets = new GeoJSONVT({type:"Feature",properties:{code:"T07"},
   geometry:{type:"Point",coordinates:section(cote)[1]}},{maxZoom:16});
 const serveur = await createServer({ root:fileURLToPath(new URL("../",import.meta.url)), configFile:false,
-  esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{entries:["e2e/geodata-g17-hote.tsx"]} });
+  esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]} });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
 const navigateur = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});
@@ -99,7 +100,7 @@ try {
       if (!k) return r.fulfill({status:404,json:{}});
       if (refus && k===couches[1]) return r.fulfill({status:403,json:{}});
       return r.fulfill({json:{id:k.coucheId,titre:k.coucheId,raster:null,version:{
-        id:k.versionId,libelle:"T07",qualification:{etat:"qualifiee"},empreinte:"a".repeat(64),crsSource:"CRS84",etat:"publiee",source:{titre:"Source test"},attribution:"Test",licence:"Test",
+        id:k.versionId,libelle:"Édition "+k.versionId,qualification:{etat:"qualifiee"},empreinte:"a".repeat(64),crsSource:"CRS84",etat:"publiee",source:{titre:"Source test"},attribution:"Test",licence:"Test",
         droits:{consultation:"autorise",tuiles:"autorise"}}}});
     });
     await page.goto(origine+"g17");
@@ -172,7 +173,7 @@ try {
       for (const autre of Object.keys(avis)) {
         if (autre!==cause) assert.equal(await d.getByText(avis[autre],{exact:true}).count(),0);
       }
-      if (cause==="zone") await alerte.filter({hasText:libelleRevision+" "+revisionZone}).waitFor();
+      if (cause==="zone") await alerte.filter({hasText:libelleRevision+" : "+revisionZone+"."}).waitFor();
       else {
         assert.equal((await alerte.innerText()).trim(),avis[cause]);
         assert.equal(await d.getByText(libelleRevision,{exact:true}).count(),0);
@@ -184,7 +185,7 @@ try {
       assert.equal(await feuille.locator("select").first().inputValue(),"polygone");
       assert.match(await feuille.locator(".gd-credits").innerText(),/beta-v1[\s\S]*alpha-v1/);
     }
-    await bouton("Révisions","Revisions").click();
+    await bouton("Révisions","Revisions").click();await deplierSection(d,"revisions");
     await bouton("Rouvrir","Reopen").click();
     const relire=async()=>{
       await d.locator(".gd-choix-revision").click();
@@ -255,7 +256,7 @@ try {
     assert.deepEqual([...peintes].sort(),["alpha","beta"]);
     await bouton("Calques","Layers").click();
     await cartesActives.first().getByRole("button",{name:fr?"Descendre la couche":"Move layer down"}).click();
-    assert.match(await feuille.locator(".gd-credits").innerText(),/alpha-v1[\s\S]*beta-v1/);
+    assert.match(await feuille.locator(".gd-credits").innerText(),/ Édition alpha-v1 [\s\S]* Édition beta-v1 /);
     assert.deepEqual(await couleur("alpha"),situation);
     terrain=true;
     await ouvrir();
@@ -399,7 +400,7 @@ async function verifierRelance(page,{carte,traces,mode,feuille},fr,avis) {
     assert.equal(await d.locator("[data-gd-export-avis]").count(),0,"Ne pas proposer un enregistrement bloqué");
     assert.equal(posts.length,2);
   }
-  await bouton("Révisions","Revisions").click();
+  await bouton("Révisions","Revisions").click();await deplierSection(d,"revisions");
   await lister();
   await choix.click();
   await enregistrer(200,initiale);

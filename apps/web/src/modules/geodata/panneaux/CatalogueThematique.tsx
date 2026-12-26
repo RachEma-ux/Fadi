@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { canonique, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue } from "@parcours/geodata-model";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { canonique, NOMS_METHODES, NOMS_RUBRIQUES, type CatalogueThematiqueLu, type DefinitionDiagramme, type EntreeCatalogue, type SelectionCatalogue, type PreuveCatalogue, type ResultatAnalyse } from "@parcours/geodata-model";
 import { lireCatalogueThematique } from "../client";
 import { IconeTabler } from "./IconeTabler";
+import { SommairePliable } from "./SommairePliable";
 import "./catalogue-thematique.css";
 
 export interface OptionsCatalogue {
@@ -14,7 +15,47 @@ export interface OptionsCatalogue {
 
 const normaliser = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 
+// Nombre d'interface écrit à la française ; le traducteur le convertit en anglais.
+const nombres = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+/** Au plus deux décimales, sans jamais annoncer 100 % ni 0 % pour une part qui ne l'atteint pas. Un nom reste tel quel. */
+function Valeur({ v, unite }: { v: number | string; unite: string | null }) {
+  if (typeof v === "string") return <span translate="no">{v}</span>;
+  const affichee = unite === "%" && v > 0 && v < 100 ? Math.min(99.99, Math.max(0.01, v)) : v;
+  return <span>{nombres.format(affichee) + (unite === "°" ? "°" : unite ? "\u00a0" + unite : "")}</span>;
+}
+const jourSuisse = (iso: string) => new Date(iso).toLocaleDateString(document.documentElement.lang === "en" ? "en-GB" : "fr-CH",
+  { timeZone: "Europe/Zurich", day: "numeric", month: "long", year: "numeric" });
+
+/** Résultat relu d'une analyse : il s'affiche, il ne compose pas de plan. */
+function FicheAnalyse({ ligne, analyse }: { ligne: EntreeCatalogue; analyse: ResultatAnalyse }) {
+  const manques = [...new Set(analyse.rubriques.flatMap(r => r.manques))];
+  const sources = [...new Map(analyse.rubriques.flatMap(r => r.sources).map(s => [s.version, s])).values()];
+  return <aside data-gd-analyse={analyse.analyse}>
+    <strong>{ligne.domaine}</strong>
+    <h3>{ligne.famille}</h3>
+    <dl>
+      {analyse.rubriques.map(r => <Fragment key={r.id}>
+        <dt>{NOMS_RUBRIQUES[r.id]}</dt>
+        {r.etat === "évalué" ? <dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/></dd> : <dd><span>Non évalué</span><br/><small>{r.motif}</small></dd>}
+      </Fragment>)}
+      <dt>Portée</dt><dd>{analyse.portee?.genre === "zone" ? "Contour exact de la zone" : null}</dd>
+      <dt>Méthode</dt><dd>{analyse.methode && NOMS_METHODES[analyse.methode.id]}</dd>
+      <dt>Version source</dt><dd>{sources.map(s => <div key={s.version}><span translate="no">{[s.nom, s.edition].filter(Boolean).join(", ")}</span><br/>
+        <span>Publiée le</span> <span translate="no">{jourSuisse(s.publieeLe)}</span></div>)}</dd>
+      <dt>Droits</dt><dd>Usages vérifiés</dd>
+    </dl>
+    {manques.map(m => <p key={m}>{m}</p>)}
+    {sources.map(s => <p translate="no" key={s.version}>{s.attribution} ({s.licence})</p>)}
+    <details className="gd-terrain-details" data-gd-references-techniques>
+      <SommairePliable titre="Références techniques" resume="Méthode, version et empreinte" />
+      {analyse.methode && <p translate="no">{[analyse.methode.id, analyse.methode.version].join(" ")}</p>}
+      {sources.map(s => <p translate="no" key={s.version}>{s.version}<br/>{s.empreinte}</p>)}
+    </details>
+  </aside>;
+}
+
 function Fiche({ ligne, choisir, occupe }: { ligne: EntreeCatalogue; choisir: () => void; occupe: boolean }) {
+  if (ligne.disponible && ligne.analyse) return <FicheAnalyse ligne={ligne} analyse={ligne.analyse} />;
   const p = ligne.disponible ? ligne.preuve : null;
   return <aside>
     <strong>{ligne.domaine}</strong>
@@ -64,7 +105,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
     normaliser(libelles.current.get(f.famille)?.textContent || f.famille).includes(normaliser(recherche)));
   const active = lignes.find(f => f.famille === nom) ?? lignes[0];
   const utiliserChoix = async () => {
-    if (!active?.disponible || occupe || lectureSeule) return;
+    if (!active?.disponible || !active.preuve || occupe || lectureSeule) return;
     const liberer = reserver?.();
     if (reserver && !liberer) return;
     const courant = generation.current;
@@ -76,7 +117,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, reser
       recevoir(prochain);
       const controle = prochain.familles.find(f => f.famille === active.famille);
       if (!prochain.definition || !lecture.definition || canonique(prochain.definition) !== canonique(lecture.definition) ||
-          !controle?.disponible || prochain.empreinte !== lecture.empreinte ||
+          !controle?.disponible || !controle.preuve || prochain.empreinte !== lecture.empreinte ||
           canonique(controle.preuve) !== canonique(active.preuve)) {
         signaler(true);
         return;

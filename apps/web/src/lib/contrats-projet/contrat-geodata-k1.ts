@@ -1,6 +1,7 @@
-import { lireEnveloppeSite, pointGeographique, type EnveloppeSiteGeoData } from "@parcours/geodata-model";
+import { FORMAT_K1, lireEnveloppeSite, pointGeographique, type EnveloppeSiteGeoData } from "@parcours/geodata-model";
 
-export const FORMAT_K1 = "geodata-vers-atelier-planche/1" as const;
+// Défini une seule fois dans le modèle GeoData, commun au producteur (API) et au lecteur.
+export { FORMAT_K1 };
 export const UNITES_K1 = Object.freeze({ position: "deg", nord: "deg", dessin: "m", altitude: "m" } as const);
 
 export interface RepereK1 {

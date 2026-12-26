@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MOTIFS_UNITE_PARCELLE } from "./site-projet.js";
 
 const texte = z.string().trim().min(1);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -13,6 +14,11 @@ const repere = z.discriminatedUnion("type", [
 const surface = z.strictObject({ m2: z.number().nonnegative(), source: revision });
 export const SiteContextSchema = z.strictObject({
   format: z.literal("fadi.site-context/1"), site: revision,
+  qualificationParcelle: z.strictObject({
+    etat: z.literal("non évaluée"),
+    motif: z.enum(MOTIFS_UNITE_PARCELLE),
+    uniteRecue: z.string().nullable(),
+  }).optional(),
   perimetres: z.array(z.strictObject({
     role: z.enum(["parcelle-juridique", "zone-etude", "contexte", "comparaison"]),
     geometrie: revision, repere, surfaceDeclaree: surface.nullable(), surfaceMesuree: surface.nullable(),
