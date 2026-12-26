@@ -365,6 +365,10 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      - name: Clés de traduction uniques
+        run: |
+          node scripts/validation/check-cles-traduction.mjs
+          node --test scripts/validation/check-cles-traduction.test.mjs
       - run: npm run typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=6144
