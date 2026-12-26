@@ -14796,12 +14796,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [lecteurHorsLigne, setLecteurHorsLigne] = useState<{ script: string; feuille: string } | null>(null);
   const aujourdhuiPub = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
   const lecturePub = useRef(0);
-  const [etatListePub, setEtatListePub] = useState<"attente" | "lue" | "erreur">("attente");
-  // masquer : à l'ouverture seulement, les audiences d'une autre ouverture ne sont pas montrées. Après une
-  // action dans le panneau, la liste reste affichée (section dépliée gardée) jusqu'à la lecture suivante.
-  const rafraichirPubliees = (masquer = false) => {
+  const [etatListePub, setEtatListePub] = useState<"attente" | "actualisation" | "lue" | "erreur">("attente");
+  // Toute lecture invalide les audiences. Après écriture, conserver seulement la section dépliable.
+  const rafraichirPubliees = (origine: "ouverture" | "ecriture") => {
     const lecture = ++lecturePub.current;
-    if (masquer) setEtatListePub("attente");
+    setEtatListePub(origine === "ouverture" ? "attente" : "actualisation");
     return listerPresentations()
       .then((r) => {
         if (lecture !== lecturePub.current) return;
@@ -14827,7 +14826,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (panneau !== "publication") return;
     // Le partage peut avoir changé ailleurs. Masquer les anciennes audiences avant le premier affichage.
     setErreurPub(null);
-    void rafraichirPubliees(true);
+    void rafraichirPubliees("ouverture");
     void chargerLecteurHorsLigne().catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau]);
@@ -14887,7 +14886,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     void revoquerPresentation(jeton)
       .then(() => {
         setMessage(t("planche.publication.message.revoquee"));
-        return rafraichirPubliees();
+        return rafraichirPubliees("ecriture");
       })
       .catch((e: unknown) => setErreurPub(t("planche.publication.erreur.autre", { code: e instanceof ErreurPresentation ? e.code : "?" })))
       .finally(() => setCalculPub(false));
@@ -14908,7 +14907,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       void changerAudiencePresentation(cible, id === "restreindre-presentation" ? "moi" : "organisations")
         .then(() => {
           setMessage(t(id === "restreindre-presentation" ? "planche.publication.message.restreinte" : "planche.publication.message.ouverte"));
-          return rafraichirPubliees();
+          return rafraichirPubliees("ecriture");
         })
         .catch((e: unknown) => {
           const code = e instanceof ErreurPresentation ? e.code : "?";
@@ -14947,7 +14946,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         copierLienPub(publiee.jeton);
         setChoisiePub(publiee.jeton);
         setMessage(t(publiee.audience === "organisations" ? "planche.publication.message.publiee" : "planche.publication.message.publiee.moi"));
-        await rafraichirPubliees();
+        await rafraichirPubliees("ecriture");
       } catch (e) {
         const code = e instanceof ErreurPresentation ? e.code : "autre";
         setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" || code === "sans_organisation" || code === "non_montrable" || code === "occupe" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
@@ -21131,6 +21130,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onEcheance={setEcheancePub}
                 organisations={organisationsPub}
                 publiees={publieesLues}
+                nombreAvantLecture={etatListePub === "actualisation" ? publiees.length : null}
                 aujourdhui={aujourdhuiPub}
                 choisie={choisiePub}
                 onChoisir={setChoisiePub}

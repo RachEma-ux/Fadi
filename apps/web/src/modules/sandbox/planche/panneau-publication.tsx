@@ -75,6 +75,7 @@ export function PanneauPublication({
   onEcheance,
   organisations,
   publiees,
+  nombreAvantLecture,
   aujourdhui,
   choisie,
   revocation,
@@ -106,7 +107,9 @@ export function PanneauPublication({
   onEcheance: (j: string) => void;
   /** Organisations actives du compte ; `null` = inconnu (hors connexion). */
   organisations: number | null;
-  /** null tant que les audiences de cette ouverture ne sont pas connues. */
+  /** Après écriture, garder le titre et le dépliage sans présenter les anciennes lignes. */
+  nombreAvantLecture: number | null;
+  /** null tant que la dernière lecture des audiences n’a pas abouti. */
   publiees: readonly PresentationPubliee[] | null;
   aujourdhui: string;
   choisie: string | null;
@@ -149,6 +152,7 @@ export function PanneauPublication({
           ? t("planche.publication.etat.jusqua", { date: dateHeure(p.creeLe), echeance: jour(p.echeance) })
           : t("planche.publication.etat.active", { date: dateHeure(p.creeLe) });
   const active = (p: PresentationPubliee) => p.revoqueLe === null && (p.echeance === null || p.echeance >= aujourdhui);
+  const nombrePubliees = publiees?.length ?? nombreAvantLecture;
   const actives = publiees?.filter(active).length ?? 0;
   const sansOrganisation = organisations === 0;
   const plans = `${r.plans === 0 ? t("planche.publication.plan.aucun") : r.plans === 1 ? t("planche.publication.plan.un") : t("planche.publication.plan.valeur", { n: n(r.plans) })}${r.scenes === 0 ? "" : `, ${r.scenes === 1 ? t("planche.publication.plan.scenes.un") : t("planche.publication.plan.scenes", { n: n(r.scenes) })}`}`;
@@ -242,10 +246,10 @@ export function PanneauPublication({
           </label>
         )}
       </SectionPliable>
-      {publiees !== null && <SectionPliable nom="publication-publiees" titre={t("planche.publication.publiees", { n: n(publiees.length) })} resume={t(actives === 0 ? "planche.publication.resume.actives.aucune" : actives === 1 ? "planche.publication.resume.actives.un" : "planche.publication.resume.actives", { n: n(actives) })} resultat={publieeIci}>
-        {publiees.length === 0 && <p className="inspecteur-aide">{t("planche.publication.publiees.aucune")}</p>}
+      {nombrePubliees !== null && <SectionPliable nom="publication-publiees" titre={t("planche.publication.publiees", { n: n(nombrePubliees) })} resume={publiees === null ? null : t(actives === 0 ? "planche.publication.resume.actives.aucune" : actives === 1 ? "planche.publication.resume.actives.un" : "planche.publication.resume.actives", { n: n(actives) })} resultat={publieeIci}>
+        {publiees?.length === 0 && <p className="inspecteur-aide">{t("planche.publication.publiees.aucune")}</p>}
         <ul className="planche-publication-liste">
-          {publiees.map((p) => (
+          {publiees?.map((p) => (
             <li key={p.jeton} className={active(p) ? undefined : "est-inactive"} data-planche-publication-item={p.jeton} data-actif={active(p) ? "oui" : "non"} aria-current={choisie === p.jeton ? "true" : undefined}>
               <span>
                 <b translate="no">{p.nom}</b>{" "}

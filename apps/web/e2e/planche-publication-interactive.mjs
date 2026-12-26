@@ -223,8 +223,11 @@ try {
   // Retenir la liste réelle avant la seconde publication. La lecture suivante doit gagner.
   await panneau.locator(".canevas-fermer").first().click();
   await panneau.waitFor({ state: "detached" });
-  await page.evaluate(() => {
+  const retenirListe = () => page.evaluate(() => {
     const lire = window.fetch;
+    window.listeRetenue = false;
+    const consommee = Promise.withResolvers();
+    window.listeConsommee = consommee.promise;
     const retenue = Promise.withResolvers();
     window.libererListe = retenue.resolve;
     window.fetch = async (...args) => {
@@ -233,9 +236,23 @@ try {
         window.fetch = lire;
         window.listeRetenue = true;
         await retenue.promise;
+        const json = reponse.json.bind(reponse);
+        reponse.json = async () => {
+          const corps = await json();
+          // Après la lecture JSON, laisser le client traiter la réponse et React rendre le résultat.
+          requestAnimationFrame(() => requestAnimationFrame(() => consommee.resolve()));
+          return corps;
+        };
       }
       return reponse;
     };
+  });
+  const libererListe = () => page.evaluate(async () => {
+    window.libererListe();
+    await window.listeConsommee;
+  });
+  await retenirListe();
+  await page.evaluate(() => {
     const copies = [];
     Object.defineProperty(navigator, "clipboard", {
       configurable: true, value: { copies, writeText: async (texte) => { copies.push(texte); } },
@@ -254,13 +271,12 @@ try {
     await autre.waitFor();
     check("après relecture : la publication choisie reste sélectionnée", await cibleChoisie.isVisible());
   } finally {
-    await page.evaluate(() => window.libererListe());
+    await libererListe();
   }
   await troisTemps("Shift+l", "copier-lien-presentation");
   const copies = await page.evaluate(() => navigator.clipboard.copies);
   check("réponses inversées : liste récente et lien choisi conservés", await autre.isVisible() && await cibleChoisie.isVisible()
     && copies.length === 1 && copies[0].endsWith(`/presentation/${jetonPub}`));
-  await page.evaluate(() => { delete navigator.clipboard; });
   const [chezA, chezB] = [await lue(page, jetonSoleil), await lue(pageB, jetonSoleil)];
   check("le propriétaire relit la direction du soleil, un membre non ; la scène lui est servie", JSON.stringify(chezA?.soleil) === JSON.stringify(soleil) && chezB?.soleil === null && chezB?.scenes?.complete?.length > 0, `${avecSoleil.status}`);
   const illisible = await appel(page, "POST", "/sandbox/presentations", { publication: { ...chezA, scenes: { complete: "AAAA", allegee: "AAAA" } }, echeance: null, audience: "organisations" });
@@ -269,8 +285,25 @@ try {
   await relire();
 
   // --- A restreint (bouton de la ligne) : B ne lit plus ------------------------------------------------------------------
+  await retenirListe();
   await ligne.locator("[data-planche-commande='restreindre-presentation']").click();
+  await page.waitForFunction(() => window.listeRetenue);
+  try {
+    await troisTemps("Shift+l", "copier-lien-presentation");
+    const copier = ligne.locator("[data-planche-commande='copier-lien-presentation']");
+    if (await copier.isVisible() && await copier.isEnabled()) await copier.click();
+    check("après restriction : section ouverte sans ancienne ligne pendant la relecture",
+      await panneau.locator("[data-section-pliable='publication-publiees'][open]").isVisible() && !(await badge.isVisible()));
+    check("après restriction : ni Maj+L ni la ligne ne copient avant le retour du GET",
+      await page.evaluate(() => navigator.clipboard.copies.length === 1));
+  } finally {
+    await libererListe();
+  }
   await page.waitForFunction((j) => document.querySelector(`[data-planche-publication-item='${j}'] [data-planche-publication-audience-ligne]`)?.getAttribute("data-planche-publication-audience-ligne") === "moi", jetonPub);
+  await ligne.locator("[data-planche-commande='copier-lien-presentation']").click();
+  const apresRestriction = await page.evaluate(() => navigator.clipboard.copies);
+  check("copie rétablie après relecture", apresRestriction.length === 2 && apresRestriction[1].endsWith(`/presentation/${jetonPub}`));
+  await page.evaluate(() => { delete navigator.clipboard; });
   check("Restreindre : la ligne revient à « Moi seul », sans révocation", (await ligne.getAttribute("data-actif")) === "oui");
   check("B : de nouveau « Présentation indisponible »", (await etatPageB()) === "indisponible");
   // En échec, le panneau explique le refus de lecture sans revenir aux anciennes audiences.
