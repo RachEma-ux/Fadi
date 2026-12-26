@@ -22,6 +22,7 @@ import { chromium } from "playwright";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { inscrire, inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -110,7 +111,7 @@ try {
   const ouvrirVariante = async (p) => {
     await p.goto(urlVariante);
     await outilsDe(p).waitFor();
-    await p.locator('svg [role="button"][aria-label^="Rectangle "], [data-studio-elements]').first().waitFor({ state: "attached" }).catch(() => {});
+    await attendu(p.locator('svg [role="button"][aria-label^="Rectangle "], [data-studio-elements]').first().waitFor({ state: "attached" }), "avant « TEST-001 : deux clics tracent une ligne sur la planche 2D »");
   };
   await ouvrirVariante(page);
   const planche = page.getByRole("group", { name: "Planche de dessin 2D", exact: true });

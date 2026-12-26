@@ -21,6 +21,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-corpus-references";
@@ -89,7 +90,7 @@ try {
     await page.goto(`${BASE}/studio/projets/${projet.id}/etudes/${etude.study.id}/variantes/${etude.variant.id}`);
     await page.getByRole("toolbar", { name: "Outils de dessin" }).waitFor();
     const planche = page.getByRole("group", { name: "Planche de dessin 2D", exact: true });
-    await planche.locator("[data-studio-objet], [data-studio-architecture], [data-studio-graphisme]").first().waitFor({ state: "attached" }).catch(() => {});
+    await attendu(planche.locator("[data-studio-objet], [data-studio-architecture], [data-studio-graphisme]").first().waitFor({ state: "attached" }), `${sc.scene} : des objets sont dessinés sur la planche`);
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press("Shift+Z");
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

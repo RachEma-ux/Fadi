@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { LARGEURS, axe, cibles, nouvellesGraves, reflow } from "./lib-design.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/design";
@@ -56,7 +57,7 @@ for (const [code, largeur] of Object.entries(LARGEURS)) {
     if (!reponse || !reponse.ok()) throw new Error(`${ecran.cle} · ${code} : navigation en échec (${reponse?.status() ?? "aucune réponse"}).`);
     await page.locator(ecran.pret).first().waitFor({ state: "visible", timeout: 30_000 })
       .catch(() => { throw new Error(`${ecran.cle} · ${code} : repère « ${ecran.pret} » absent à ${page.url().replace(BASE, "")}, écran non chargé.`); });
-    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+    await attendu(page.waitForLoadState("networkidle", { timeout: 15_000 }), "avant « … · … : aucune violation axe critique ou grave hors exceptions »");
     await page.waitForTimeout(800);
     const violations = await axe(page);
     const nouvelles = nouvellesGraves(violations, ecran.cle);

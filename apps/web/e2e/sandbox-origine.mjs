@@ -15,6 +15,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox-origine";
@@ -87,7 +88,7 @@ try {
   await touche("Control+c");
   await touche("Control+v");
   // Cas 2, lot 6 : le collage interne attend 120 ms qu'un tracé du presse-papiers du système soit lu (Ctrl+V).
-  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2, null, { timeout: 5000 }).catch(() => undefined);
+  await attendu(page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2, null, { timeout: 5000 }), "avant « deux occurrences d'une même définition, la copie sélectionnée »");
   let e = await etat();
   check("deux occurrences d'une même définition, la copie sélectionnée", e.occurrences.length === 2 && e.occurrences[0].definition === e.occurrences[1].definition && e.selection.length === 1, JSON.stringify(e.occurrences.map((o) => o.definition)));
   const copie = e.selection[0];
