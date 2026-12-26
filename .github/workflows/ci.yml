@@ -1377,7 +1377,7 @@ jobs:
       # prouvé sur ce jeu est nommé « non évalué » (lot partiel). Fiches qualifiées importées en base jetable : hors
       # préproduction (E2E_HORS). L09 archive la référence du catalogue (geodata-gde-catalogue.ts, sans effet si présente).
       - name: Recette GDE-L13 — démonstrateur P.118 du diagramme géospatial (apps/web/e2e/gde-p118.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'p2-b' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 OUT=atelier-captures/gde-p118 node apps/web/e2e/gde-p118.mjs 2>&1 | tee -a e2e.log
