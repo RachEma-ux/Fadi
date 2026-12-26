@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -95,7 +95,7 @@ export function createApp() {
       express.static(webDistStatique, {
         index: false,
         setHeaders: (res, filePath) => {
-          if (/[\\/]assets[\\/]/.test(filePath)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          if (relative(webDistStatique, filePath).startsWith(`assets${sep}`)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
           else res.setHeader("Cache-Control", "no-cache");
           const csp = politiqueContenuStatique(filePath);
           if (csp) res.setHeader("Content-Security-Policy", csp);
