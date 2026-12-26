@@ -24,7 +24,7 @@ import { invaliderCaches, publierVersion } from "../lib/geodata/terrain/services
 import { reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { ecrireFixture, ficheSynthetique, type OptionsFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
 import { analysesDeLaZone } from "../lib/geodata/producteurs/index.js";
-import { topographie } from "../lib/geodata/producteurs/relief.js";
+import { courbes, MOTIFS_TERRAIN, pentes, topographie } from "../lib/geodata/producteurs/relief.js";
 import { archiverCatalogue } from "../lib/geodata/catalogue-reference.js";
 import { newId } from "../lib/ids.js";
 import { inscrire } from "../test-helpers/inscription.js";
@@ -692,6 +692,26 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(JSON.stringify((await u.get(`${API}/jeux`)).body)).not.toContain(v1);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE terrain_version_id = $1", [v1])).rows[0].n).toBeGreaterThan(0);
     expect((await pool.query("SELECT details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.retrait' AND ressource = $1", [v1])).rows).toEqual([{ motif: "Droits retirés par le producteur" }]);
+  });
+
+  it("E70 : un MNT mondial stocké reste consultable sans prouver les fiches de relief", async () => {
+    const id = await jeu("test-mondial-stocke", { ...A, pas: 30 }, {
+      fiche: { niveau: "mondial", synthetique: false, demonstration: false, etiquette: null, titre: "MNT mondial stocké (fixture de test)" },
+    });
+    const coins = await Promise.all(([[2662560, 1210260], [2662800, 1210260], [2662800, 1210440], [2662560, 1210440]] as const)
+      .map(([x, y]) => lonLat(x, y)));
+    const anneaux = [[...coins, coins[0]!]];
+    const zone = { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
+    const [lon, lat] = await lonLat(2662650, 1210350);
+    const u = await compte("mondial-stocke@example.test");
+    const point = await u.get(`${API}/point`).query({ lon, lat, produit: "MNT" });
+    expect(point.status).toBe(200);
+    expect(point.body).toMatchObject({ disponible: true, source: { versionId: id, niveau: "mondial", acces: "local" } });
+    const fiches = await analysesDeLaZone({ ex: pool, stockage, zone }, [topographie, pentes, courbes]);
+    expect(fiches).toHaveLength(3);
+    for (const fiche of fiches) {
+      expect(fiche.rubriques).toMatchObject([{ etat: "non évalué", valeur: null, motif: MOTIFS_TERRAIN.relief }]);
+    }
   });
 
   it("fiches du catalogue : une petite zone entièrement dans un relief à grand pas est couverte à 100 %, une zone à cheval en partie", async () => {

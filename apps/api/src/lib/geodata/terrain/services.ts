@@ -493,8 +493,8 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
 }
 
 /**
- * Meilleur relief qui peut prouver un résultat sur cette zone (GeoJSON, WGS 84) : MNT publié, local et réel, avec les droits
- * demandés. Un fond mondial lu à la demande ou un jeu étiqueté (synthétique, démonstration) ne prouve jamais rien.
+ * Meilleur relief haute résolution qui peut prouver un résultat sur cette zone (GeoJSON, WGS 84) : MNT publié, local et
+ * réel, avec les droits demandés. Le niveau mondial est exclu quel que soit son mode d'acquisition.
  */
 export async function reliefProbant(ex: Executeur, geo: string, usages: readonly (keyof DroitsVersion)[]): Promise<SourceTerrain | null> {
   // Une surface commune est exigée : deux dalles voisines partagent un bord sans se recouvrir. Un relief qui couvre toute la zone passe devant.
@@ -502,7 +502,7 @@ export async function reliefProbant(ex: Executeur, geo: string, usages: readonly
     FROM geodata_terrain_couvertures c, (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS g) z WHERE c.geom && z.g AND ST_Relate(c.geom, z.g, 'T********')`, [geo]);
   const entier = new Map(rows.map((r) => [r.id, r.entier]));
   const probantes = ordonnerSourcesTerrain((await sourcesPubliees(ex, "MNT"))
-    .filter((s) => entier.has(s.id) && !s.distant && s.etiquette === null && usages.every((u) => s.droits[u] === "autorise")), "MNT");
+    .filter((s) => entier.has(s.id) && s.niveau !== "mondial" && !s.distant && s.etiquette === null && usages.every((u) => s.droits[u] === "autorise")), "MNT");
   return probantes.find((s) => entier.get(s.id)) ?? probantes[0] ?? null;
 }
 
