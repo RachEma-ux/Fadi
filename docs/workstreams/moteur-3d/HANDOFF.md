@@ -9,6 +9,10 @@ La [mission LIV-021](../../../analyses/missions/voie-c-liv-021-mission.md) repre
 
 [Complément demandé en contre-revue](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-8080675038) · Même clé XY au micromètre en admission et dans `terrain.creer`. Le témoin rejoue le refus et la création native. La clé de révision de la Planche inclut l’identité du dessin.
 
+## E25 · Version du calcul des documents (26.12.2026)
+
+Avant de changer le calcul, rejouer [les témoins des documents](../../../packages/atelier-model/src/documents/version-calcul.test.ts) et les recettes Chromium `atelier-documents-hors-fil` et `geodata-champ-hors-fil`. Pour une prochaine version IFC, vérifier aussi le typage de la comparaison des versions dans `atelier-documents.ts`. La validation API sur base reste réservée à DB-3 en CI.
+
 ## Deuxième tête 3D · reprise (25.12.2026)
 
 - PR #956 (`06a944420`, posée sur #954) : cinq lots relus, aucune migration ; bundle, corps et avis dans `analyses/livraisons/tete-2-3d/`.
