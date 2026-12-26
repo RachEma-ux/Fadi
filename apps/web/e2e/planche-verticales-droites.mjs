@@ -110,6 +110,8 @@ const GAUCHE = (z) => ({ x: 0, y: 0, z });
 const penche = await ecran([GAUCHE(0), GAUCHE(9)]);
 /** Écart entre le libellé du local et la place de son centre : le même dans les deux perspectives. */
 const libelle = async () => {
+  // Après Échap, l'étiquette est redessinée : attendre qu'elle soit de nouveau visible avant de la mesurer.
+  await page.locator("[data-planche-etiquette-local]").first().waitFor({ state: "visible" });
   const [e, [p], v] = [await page.locator("[data-planche-etiquette-local]").first().boundingBox(), await ecran([{ x: 4, y: -5.5, z: 0.01 }]), await canevas.boundingBox()];
   return { x: e.x + e.width / 2 - v.x - p.x, y: e.y + e.height / 2 - v.y - p.y };
 };
