@@ -893,6 +893,7 @@ class Travail {
   /** Définitions copiées d'une autre (I7) : elles gardent les origines de celle-ci. */
   private readonly copiees = new Set<Id>();
   private readonly nonConverties = new WeakMap<DefTravail, Contexte>();
+  private occurrencesReservees?: ReadonlySet<Id>;
 
   annotations: AnnotationsMutables;
   annotationsSales = false;
@@ -956,7 +957,14 @@ class Travail {
   }
 
   id(prefixe: string): Id {
-    return `${prefixe}${this.prochain++}`;
+    let id = `${prefixe}${this.prochain++}`;
+    const classement = this.modele.annotations?.classementMetre;
+    if (prefixe === "o" && classement) {
+      // Un chemin conservé pour un objet disparu ne doit pas désigner une occurrence neuve.
+      this.occurrencesReservees ??= new Set(classement.affectations.flatMap(({ chemin }) => chemin));
+      while (this.occurrencesReservees.has(id)) id = `${prefixe}${this.prochain++}`;
+    }
+    return id;
   }
 
   tousContextes(): Ctx[] {

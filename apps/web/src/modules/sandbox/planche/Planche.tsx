@@ -886,7 +886,7 @@ import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
 import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs, relireContoursK1, relireTerrainK1 } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
-import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
+import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, LimiteAffectationsMetreClasse, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
 import { type EtatImport, lancerImport, lireFbxHorsFil, lireReferenceHorsFil, noterPose, preparerReferenceFabricant } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
 import { avecCourante, avecInfo, avecInfosCompte, infosCompteDe, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, PLANCHES_MAX, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
@@ -2465,6 +2465,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
     // qu'elle crée à la racine au niveau de travail, dans le même pas d'historique.
     let h = h0, copiesFaites: Pick<AvisCopies, "titre" | "message"> | null = null;
+    let mursRemplaces: Readonly<Record<string, string>> | undefined;
+    let remplacerCiblesOutil = false;
+    let avisAssemblage: string | null = null;
     // Dessiner à plusieurs : le dessin enregistré par la session (`distant`) est posé tel quel, sans aucun suivi local.
     if (!_options.distant) {
     const niveau = niveauTravailRef.current;
@@ -2480,15 +2483,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const suivi = suivreCopiesEtMurs(h.passe.at(-1)?.modele ?? avantHist.present.modele, h.present.modele, pressePapiers.current?.source ?? null);
         // La sélection et les cibles retenues par l'outil suivent les occurrences des ouvrages reconstruits.
         const r = suivi.occurrences;
-        mursRemplacesRef.current = r;
+        mursRemplaces = r;
         if (suivi.tropLourd && !formesSeulesRef.current) copiesFaites = { message: messageCopies("faite", suivi.tropLourd) };
         else if (suivi.sansFiche) copiesFaites = { titre: t("planche.copies.sans-fiche.titre"), message: t("planche.copies.sans-fiche", { nombre: suivi.sansFiche.toLocaleString(NOMBRES) }) };
         if (suivi.modele !== h.present.modele) {
           h = { ...h, present: { ...h.present, modele: suivi.modele } };
-          if (Object.keys(r).length) {
-            setSelection(selectionRef.current);
-            etatMachineRef.current = remplacerCibles(etatMachineRef.current, r);
-          }
+          remplacerCiblesOutil = Object.keys(r).length > 0;
         }
       } catch {
         // Un mur qui ne peut pas suivre reste tel quel (modifié à la main) : jamais de perte de l'opération.
@@ -2511,7 +2511,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // Un câble qui ne peut pas suivre garde son chemin : jamais de perte de l'opération.
       }
     }
-    if (h.present.modele !== avantHist.present.modele) setAvisAssemblage(null);
+    const effacerAvisAssemblage = h.present.modele !== avantHist.present.modele;
     // F08.10 : un assemblage bois qui perd une de ses deux pièces est retiré de l'autre, dans le même pas d'historique.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele && aDesAssemblagesBois(avantHist.present.modele)) {
       const suite = suivreSuppressionBois(avantHist.present.modele, h.present.modele, booleensRef.current ?? undefined);
@@ -2519,8 +2519,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (suite.retires.length || suite.gardes.length) {
         const noms = listeAssemblagesBois(avantHist.present.modele, { portee: "tout", toutes: true });
         const reperes = (ids: readonly string[]) => noms.filter((x) => ids.includes(x.id)).map((x) => x.repere).join(", ");
-        const texte = [suite.retires.length ? t("planche.assemblageBois.retire", { repere: reperes(suite.retires) }) : "", suite.gardes.length ? t("planche.assemblageBois.garde", { repere: reperes(suite.gardes) }) : ""].filter(Boolean).join(" ");
-        queueMicrotask(() => setAvisAssemblage(texte));
+        avisAssemblage = [suite.retires.length ? t("planche.assemblageBois.retire", { repere: reperes(suite.retires) }) : "", suite.gardes.length ? t("planche.assemblageBois.garde", { repere: reperes(suite.gardes) }) : ""].filter(Boolean).join(" ");
       }
     }
     // Lot C1, étape 1c (D4-F5-117) : les copies des étages liés suivent leur source, dans le même pas d'historique ; une
@@ -2568,8 +2567,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // qu'elle efface y est masqué, jamais effacé de la base ; dans le même pas d'historique.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
       // (G1-007) Ensuite seulement, les murs d'une toiture supprimée s'en détachent : masquée par la variante, elle existe encore.
-      const suivi = detacherMursToituresSupprimees(avantHist.present.modele, suivreVariante(avantHist.present.modele, h.present.modele));
-      if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      try {
+        const suivi = detacherMursToituresSupprimees(avantHist.present.modele, suivreVariante(avantHist.present.modele, h.present.modele));
+        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      } catch (erreur) {
+        if (!(erreur instanceof LimiteAffectationsMetreClasse)) throw erreur;
+        setMessage(t("planche.metre-classe.refus"));
+        return false;
+      }
+    }
+    if (effacerAvisAssemblage) setAvisAssemblage(null);
+    if (avisAssemblage !== null) queueMicrotask(() => setAvisAssemblage(avisAssemblage));
+    if (mursRemplaces) {
+      mursRemplacesRef.current = mursRemplaces;
+      if (remplacerCiblesOutil) {
+        setSelection(selectionRef.current);
+        etatMachineRef.current = remplacerCibles(etatMachineRef.current, mursRemplaces);
+      }
     }
     }
     // Mémoire d'un site importé (terrain, limite, IFC d'origine non prouvée) : un dessin de session la reçoit déjà marquée.
@@ -2654,8 +2668,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // « mesurée au télémètre », dans le même pas d'annulation.
         const tir = tirTelemetreRef.current;
         const modele = ev.genre === "saisie" && tir && ev.texte === tir.texte ? marquerAretesMesurees(ctx.modele, tr.modele, tir.metres) : tr.modele;
+        const historique = enregistrer(histRef.current, modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null);
+        if (poserHistorique(historique, { sourceGeste: "local" }) === false) {
+          etatMachineRef.current = avant;
+          return false;
+        }
         if (ev.genre === "saisie") tirTelemetreRef.current = null;
-        poserHistorique(enregistrer(histRef.current, modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null), { sourceGeste: "local" });
         change = true;
       }
       if (tr.selection) {
@@ -2771,10 +2789,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const m = machineParId(outilRef.current);
       if (!m?.configurer) return;
       const ctx = contexte();
-      const tr = m.configurer(etatMachineRef.current, option, valeur, ctx);
+      const avant = etatMachineRef.current;
+      const tr = m.configurer(avant, option, valeur, ctx);
       etatMachineRef.current = tr.etat;
       // F03, lot 1 : une option peut créer (boutons « Fermer » et « Terminer » du tracé des courbes libres) : un pas.
-      if (tr.modele && tr.modele !== ctx.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null), { sourceGeste: "local" });
+      if (tr.modele && tr.modele !== ctx.modele && !readOnly) {
+        const historique = enregistrer(histRef.current, tr.modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null);
+        if (poserHistorique(historique, { sourceGeste: "local" }) === false) {
+          etatMachineRef.current = avant;
+          return;
+        }
+      }
       if (tr.selection) setSelection(tr.selection);
       if (outilRef.current === "texte-3d" && option === "alignement") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, alignementTexte3D: lireAlignementTexte3D(valeur) } }));
       // (F10, lot 1) Axes de la boîte hors-tout du Mètre : préférence mémorisée par appareil.
@@ -2788,7 +2813,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Applique une transition produite hors machine (barre du plan de coupe, panneaux) : un pas d'historique. */
   const appliquer = useCallback(
     (tr: Transition<unknown>, operation: string | NomOperation) => {
-      if (tr.modele && tr.modele !== histRef.current.present.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? operation, tr.remplaceDernier === true, tr.operationRejouable), { sourceGeste: "local" });
+      if (tr.modele && tr.modele !== histRef.current.present.modele && !readOnly) {
+        const historique = enregistrer(histRef.current, tr.modele, tr.operation ?? operation, tr.remplaceDernier === true, tr.operationRejouable);
+        if (poserHistorique(historique, { sourceGeste: "local" }) === false) return;
+      }
       if (tr.selection) setSelection(tr.selection);
       setMessage(null);
       rafraichir();
@@ -3022,7 +3050,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }
         const change = r.modele !== avant;
         if (change && annoncerCopies(avant, r.modele, () => opererRef.current(nom, fn))) return false;
-        if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false, r.operationRejouable), { sourceGeste: "local" });
+        if (change && poserHistorique(enregistrer(histRef.current, r.modele, nom, false, r.operationRejouable), { sourceGeste: "local" }) === false) return false;
         if (r.selection) setSelection(r.selection);
         etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
         setMessage(r.message ?? null);
@@ -12795,7 +12823,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // Opération discrète (réaction à un événement) : rattachée au pas d'annulation de l'utilisateur, qui garde son nom.
       const h0 = histRef.current;
       const discrete = contexteAppel?.discrete === true && h0.passe.length > 0;
-      poserHistorique(enregistrer(h0, travail, discrete ? (h0.present.operation ?? nom) : nom, discrete));
+      const historique = enregistrer(h0, travail, discrete ? (h0.present.operation ?? nom) : nom, discrete);
+      if (poserHistorique(historique) === false) {
+        causeChangementRef.current = null;
+        return false;
+      }
       // Lot 7 : l'opération est déclarée au serveur avec le dessin qui la contient (plus déclarée une fois annulée).
       if (histRef.current.present !== h0.present) originesPas.current.set(histRef.current.present, [...(discrete ? (originesPas.current.get(h0.present) ?? []) : []), { extension: id, nom }]);
       causeChangementRef.current = null;
