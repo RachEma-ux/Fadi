@@ -183,33 +183,37 @@ export function AdminTransmissionsStudio06Page() {
   // Première page : à l'ouverture, à chaque changement de filtre et après une décision (la suite déjà lue est abandonnée).
   useEffect(() => {
     const c = new AbortController();
+    // Le curseur de la liste précédente ne vaut plus : « plus anciennes » reste inactif jusqu'à la nouvelle première
+    // page, qui remplace le curseur, sinon une suite demandée entre-temps mélangerait deux listes.
     lectureSuite.current?.abort();
-    setSuiteEtat("repos");
+    lectureSuite.current = null;
+    setSuiteEtat("chargement");
     void apiRequest<unknown>(cheminDecisions(filtre, null), { cache: "no-store", signal: c.signal })
       .then((r) => {
         if (c.signal.aborted) return;
         const page = lirePageDecisions<Ligne>(r);
         setLecture({ etat: "charge", donnees: page.decisions });
         setSuite(page.suite);
-      }, (e) => { if (!c.signal.aborted) setLecture(echec(e)); });
+        setSuiteEtat("repos");
+      }, (e) => { if (!c.signal.aborted) { setLecture(echec(e)); setSuiteEtat("repos"); } });
     return () => c.abort();
   }, [filtre, generation]);
   useEffect(() => () => lectureSuite.current?.abort(), []);
 
   // Page suivante : ajoutée à la fin, la demande ouverte reste ouverte ; en échec, le bouton permet de réessayer.
   const plusAnciennes = () => {
-    if (suite === null || lecture.etat !== "charge") return;
+    if (suite === null || lecture.etat !== "charge" || suiteEtat === "chargement") return;
     const c = new AbortController();
     lectureSuite.current = c;
     setSuiteEtat("chargement");
     void apiRequest<unknown>(cheminDecisions(filtre, suite), { cache: "no-store", signal: c.signal })
       .then((r) => {
-        if (c.signal.aborted) return;
+        if (c.signal.aborted || lectureSuite.current !== c) return;
         const page = lirePageDecisions<Ligne>(r);
         setLecture((l) => (l.etat === "charge" ? { etat: "charge", donnees: ajouterPage(l.donnees, page.decisions) } : l));
         setSuite(page.suite);
         setSuiteEtat("repos");
-      }, () => { if (!c.signal.aborted) setSuiteEtat("erreur"); });
+      }, () => { if (!c.signal.aborted && lectureSuite.current === c) setSuiteEtat("erreur"); });
   };
 
   if (lecture.etat === "erreur" && lecture.code === "mfa_required") return <MfaRequired />;
