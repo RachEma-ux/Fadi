@@ -23,6 +23,8 @@ import {
   svgPid,
   svgVue,
   TABLEAUX,
+  VERSION_CALCUL_IFC,
+  VERSION_INITIALE,
   type Definition,
   type ModeleAtelier,
   type OptionsGeneration,
@@ -116,7 +118,8 @@ export function atelierDocumentDescriptors(project: OwnedProject, etat: ModeleAt
     href: `${base}/modele.ifc`,
     stepNumber: 10,
     // Le fichier dépend du modèle entier : toute commande avance la révision, qui suffit à le dater (avec l'identité du projet).
-    current: { modelRevision: rev, inputHash: empreinte(`ifc|${project.id}|${project.code}|${project.name}|${rev}`) },
+    // La version du calcul s'y ajoute au-delà de la première : les maquettes déjà produites gardent leur empreinte.
+    current: { modelRevision: rev, inputHash: empreinte(`ifc|${project.id}|${project.code}|${project.name}|${rev}${VERSION_CALCUL_IFC === VERSION_INITIALE ? "" : `|calcul:${VERSION_CALCUL_IFC}`}`) },
   });
   out.push({
     kind: "atelier-quantites",

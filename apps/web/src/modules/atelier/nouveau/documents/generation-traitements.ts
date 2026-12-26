@@ -9,7 +9,7 @@
  * objet de primitives sans tampon (aucun transfert). Ni React ni DOM.
  */
 import {
-  composerFeuille, empreinteFeuille, empreinteVue, genererVue, paramsDeDefinition,
+  composerFeuille, empreinteFeuille, empreinteVue, genererVue, paramsDeDefinition, VERSION_CALCUL_DESSINS,
   type FeuilleComposee, type ModeleAtelier, type OptionsGeneration, type ParamsFeuille, type ParamsVue, type Projet, type VueGeneree,
 } from "@parcours/atelier-model";
 import type { Traitements } from "../../../../lib/calcul/protocole-worker";
@@ -18,8 +18,8 @@ export const NATURE_VUE = "atelier.documents.vue";
 export const NATURE_FEUILLE = "atelier.documents.feuille";
 /** Empreintes des entrées de toutes les vues et feuilles d'un modèle (B8.2e) : fraîcheur et clés d'aperçu. */
 export const NATURE_EMPREINTES = "atelier.documents.empreinte";
-/** Version de l'algorithme de génération (à changer avec `genererVue` / `composerFeuille` s'ils changent de résultat). */
-export const VERSION_GENERATION = "1";
+/** Version de l'algorithme de génération : celle du modèle, la même que dans l'empreinte du catalogue (`version-calcul.ts`). */
+export const VERSION_GENERATION = VERSION_CALCUL_DESSINS;
 
 export interface DemandeVue {
   readonly etat: ModeleAtelier;

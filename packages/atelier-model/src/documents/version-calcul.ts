@@ -1,0 +1,22 @@
+/**
+ * Version du calcul des documents dérivés de l'Atelier (Compute Engine, PLA-064, CPT-086).
+ *
+ * Une empreinte ne porte que les entrées d'un document. Si le code qui dessine change de résultat, les mêmes entrées
+ * donnent un autre fichier : sans version, un document déjà produit resterait dit « à jour ». La version du calcul entre
+ * donc dans l'empreinte (fraîcheur au catalogue, cartouche) et dans la clé de calcul du navigateur (`VERSION_GENERATION`).
+ *
+ * Quand changer une version : dès que `version-calcul.test.ts` rougit, c'est-à-dire dès que le même modèle ne donne plus
+ * les mêmes octets. Les documents produits avant sont alors dits périmés, jamais refaits d'office.
+ */
+
+/** Première version : les empreintes déjà enregistrées ne la nomment pas, et restent valables telles quelles. */
+export const VERSION_INITIALE = "1";
+
+/** Vues et feuilles : génération, composition, sorties SVG, PDF et DXF. */
+export const VERSION_CALCUL_DESSINS = "1";
+/** Maquette IFC. */
+export const VERSION_CALCUL_IFC = "1";
+
+/** Entrées à hacher, avec la version du calcul au-delà de la première. */
+export const entreesVersionnees = <T extends object>(entrees: T, version: string): T | (T & { calcul: string }) =>
+  version === VERSION_INITIALE ? entrees : { ...entrees, calcul: version };
