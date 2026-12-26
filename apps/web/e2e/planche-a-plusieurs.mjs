@@ -281,6 +281,10 @@ const marquees = await gommer(async () => {
 const apresAbandon = await hote.page.evaluate(() => window.fadiPlanche.etatOutil());
 check("Gomme de l'hôte abandonnée pendant un envoi de Léa : rien n'est effacé, rien ne reste marqué", marquees > 0 && (await posees(hote)) === 1 && (await posees(lea)) === 1 && apresAbandon.marques.length === 0 && !apresAbandon.appui, JSON.stringify({ marquees, hote: await posees(hote), lea: await posees(lea), marques: apresAbandon.marques }));
 await gommer();
+// Le zéro local est optimiste et Léa peut voir l’effacement avant la réponse à l’hôte.
+// Annuler n’est accepté qu’une fois le POST et les relectures terminés.
+await hote.page.waitForFunction(() => window.fadiPlanche.envoiSessionTermine()
+  && Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 0, null, { timeout: 15000 });
 check("le même geste mené au bout efface la dalle", (await posees(hote)) === 0, String(await posees(hote)));
 await hote.page.keyboard.press("Control+z");
 await hote.page.keyboard.press("Space");

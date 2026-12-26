@@ -330,6 +330,7 @@ export class SuiviSession {
   get etats(): readonly Modele[] { return this.modeles; }
   get dessin(): Modele { return this.modeles[this.modeles.length - 1]!; }
   get enAttente(): number { return this.file.length; }
+  get envoiTermine(): boolean { return !this.arrete && !this.enRoute && this.file.length === 0; }
 
   arreter(): void {
     this.arrete = true;
