@@ -8,6 +8,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 
@@ -219,7 +220,7 @@ try {
   await blender.getByRole("button", { name: "Appairer", exact: true }).click();
   const envoyer = blender.getByRole("button", { name: "Envoyer la Planche visible", exact: true });
   await envoyer.click();
-  await blender.getByRole("alert").getByText("La Planche a changé").waitFor({ timeout: 10000 }).catch(() => undefined);
+  await attendu(blender.getByRole("alert").getByText("La Planche a changé").waitFor({ timeout: 10000 }), "refus « La Planche a changé » affiché");
   check("Blender pendant une ouverture : aucun dessin n'est envoyé", envois.length === 0, `${envois.length} envoi(s)`);
   await hote.rendre();
   await hote.attendreFaces(nbB);

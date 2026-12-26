@@ -16,6 +16,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -199,7 +200,7 @@ await page.waitForTimeout(150);
 // Préréglage « Mur » : l'outil Mur du cas 4 reprend l'épaisseur totale des couches saisies.
 await vue.focus();
 await page.keyboard.press("Control+Shift+KeyM");
-await racine.locator("[data-planche-mur-champ='epaisseur']").waitFor({ timeout: 5000 }).catch(() => {});
+await attendu(racine.locator("[data-planche-mur-champ='epaisseur']").waitFor({ timeout: 5000 }), "champ d'épaisseur du mur affiché");
 const epMur = await racine.locator("[data-planche-mur-champ='epaisseur']").inputValue().catch(() => "");
 check("préréglage « Mur » : l'outil Mur prend l'épaisseur des couches (0,29 m)", epMur === "0,29", epMur);
 await vue.focus();
@@ -218,7 +219,7 @@ const fenetre = JSON.stringify({ format: "fadi-composant/1", source: "Agence, d�
 check("aucun bouton « Importer » ajouté : l'import passe par la liste « Composant »", (await racine.locator("[data-planche-l8='importer-composant']").count()) === 0);
 const [selecteur] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5000 }), racine.locator("[data-planche-l8-composant]").selectOption("__importer")]);
 await selecteur.setFiles({ name: "fenetre-bois.json", mimeType: "application/json", buffer: Buffer.from(fenetre, "utf8") });
-await page.waitForFunction(() => /archivé en base/.test(document.querySelector("[data-planche-l8-note]")?.textContent ?? ""), null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /archivé en base/.test(document.querySelector("[data-planche-l8-note]")?.textContent ?? ""), null, { timeout: 10000 }), "note « archivé en base »");
 check("fichier d'agence importé et archivé en base", /archivé en base/.test(await note()), await note());
 check("le composant est proposé dans la liste", ((await racine.locator("[data-planche-l8-composant]").textContent()) ?? "").includes("Fenêtre bois"));
 await champ("data-planche-l8-valeur-largeur", "1,6");
@@ -270,7 +271,7 @@ check("Ctrl+Maj+Espace, 7 : « Soustraire et garder » s'ouvre d'abord, rien n'e
 await champ("data-planche-l8-nom", "Démolition 1");
 await choisir([A, B]);
 await deuxTemps("Digit7");
-await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2 && window.fadiPlanche.booleens() === "ok", null, { timeout: 60000 }).catch(() => {});
+await attendu(page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2 && window.fadiPlanche.booleens() === "ok", null, { timeout: 60000 }), "deux objets et moteur booléen prêt");
 await page.waitForTimeout(300);
 m = await modele();
 const noms = Object.values(m.racine.occurrences).map((o) => m.definitions[o.definition].nom).sort();

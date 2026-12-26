@@ -14,6 +14,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-accessibilite";
@@ -204,7 +205,7 @@ try {
       const menu = document.querySelector(sel)?.closest("[data-studio-menu-liste][hidden]");
       return !!menu && a?.getAttribute("aria-controls") === menu.id;
     };
-    await page.waitForFunction(revenu, origine).catch(() => {});
+    await attendu(page.waitForFunction(revenu, origine), "avant « … : Échap ferme (même focus perdu), le focus revient à l'origine »");
     check(`${nom} : Échap ferme (même focus perdu), le focus revient à l'origine`, await page.evaluate(revenu, origine), await focus());
   };
   await essai("Outils", () => cliquerBouton(outils, "Outils"), '[data-studio-commande="outils"]');
@@ -226,7 +227,7 @@ try {
   await page.keyboard.type("Feuille");
   await page.keyboard.press("Enter");
   await page.locator("[data-studio-feuille]").waitFor();
-  await page.waitForFunction(() => !!document.activeElement?.closest('[role="dialog"]')?.querySelector("[data-studio-feuille]")).catch(() => {});
+  await attendu(page.waitForFunction(() => !!document.activeElement?.closest('[role="dialog"]')?.querySelector("[data-studio-feuille]")), "avant « palette → Feuille : la nouvelle boîte prend le focus »");
   check("palette → Feuille : la nouvelle boîte prend le focus", await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')?.querySelector("[data-studio-feuille]")), await focus());
   const portailGarde = await page.evaluate(async () => {
     const p = document.createElement("div");
@@ -253,7 +254,7 @@ try {
   check("élément non marqué hors de la boîte : le focus revient dans la boîte", dehors);
   await page.keyboard.press("Escape");
   await page.locator("[data-studio-feuille]").waitFor({ state: "detached" });
-  await page.waitForFunction(() => document.activeElement?.matches('[role="option"][tabindex="0"]') === true).catch(() => {});
+  await attendu(page.waitForFunction(() => document.activeElement?.matches('[role="option"][tabindex="0"]') === true), "avant « Feuille fermée : le focus revient à l'origine de la première boîte »");
   check("Feuille fermée : le focus revient à l'origine de la première boîte", await page.evaluate(() => document.activeElement?.matches('[role="option"][tabindex="0"]') === true), await focus());
 
   // ——— Téléphone : mêmes pages, aucun débordement, boutons nommés visibles ———

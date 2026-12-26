@@ -10,6 +10,7 @@ import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { mkdirSync } from "node:fs";
 import { chromium, devices } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
@@ -313,7 +314,7 @@ async function outilPret(page) {
   const p = await ecran({ x: 1.5, y: 0, z: 0 });
   await page.touchscreen.tap(p.x, p.y);
   const haut = barre.locator('[data-planche-mod="FlecheHaut"]');
-  await haut.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+  await attendu(haut.waitFor({ state: "visible", timeout: 5000 }), "touche ↑ dans la barre de modificateurs");
   check("[téléphone] après le toucher d'une arête, la barre de modificateurs porte ↑ et ↓", (await haut.isVisible()) && (await barre.locator('[data-planche-mod="FlecheBas"]').isVisible()));
   const bm = await barre.boundingBox();
   check("[téléphone] la barre de modificateurs tient dans l'écran avec les flèches", !!bm && bm.x >= 0 && bm.x + bm.width <= 390 + 1, JSON.stringify(bm));

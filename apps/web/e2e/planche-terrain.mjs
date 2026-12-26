@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-terrain";
@@ -148,7 +149,7 @@ check("centre lu dans l'Emplacement", (await panneau.locator("[data-planche-terr
 check("120 × 80 m au pas de 2 m : 61 × 41 points", (await panneau.locator("[data-planche-terrain-compte]").getAttribute("data-planche-terrain-compte")) === "2501", await panneau.locator("[data-planche-terrain-compte]").innerText());
 check("cotes relatives au ±0,00 de 410,00", (await panneau.locator("[data-planche-terrain-zero]").getAttribute("data-planche-terrain-zero")) === "410");
 check("emprise dessinée dans la vue", JSON.stringify(await page.evaluate(() => window.fadiPlanche.empriseTerrain())) === JSON.stringify({ largeur: 120, profondeur: 80 }));
-await page.waitForFunction(() => document.querySelector("[data-planche-terrain-source]")?.getAttribute("data-planche-terrain-source") === "essai-v1", null, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-planche-terrain-source]")?.getAttribute("data-planche-terrain-source") === "essai-v1", null, { timeout: 10000 }), "source du terrain affichée");
 check("source lue au centre avant le chargement, même référence que le ±0,00", (await panneau.locator("[data-planche-terrain-source]").getAttribute("data-planche-terrain-source")) === "essai-v1" && (await panneau.locator("[data-planche-terrain-reference]").getAttribute("data-planche-terrain-reference")) === "meme");
 // Ctrl+molette : le pas change (÷1,25 vers l'avant), puis revient.
 const b = await toile();
@@ -206,7 +207,7 @@ await page.screenshot({ path: `${OUT}/3-altitude-survol.png` });
 const pasCote = await pas();
 const cotesAvant = Object.keys((await modele()).annotations?.cotes ?? {}).length;
 await page.mouse.click(e.x, e.y);
-await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pasCote, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pasCote, { timeout: 10000 }), "cote posée");
 const cotes1 = Object.values((await modele()).annotations?.cotes ?? {});
 check("clic : une cote de niveau NGF posée en un pas", (await pas()) === pasCote + 1 && cotes1.length === cotesAvant + 1 && cotes1.some((c) => c.genre === "niveau" && c.reference === "ngf"));
 check("la cote garde le zéro du terrain et son système vertical (recette F09)", cotes1.some((c) => c.genre === "niveau" && c.altitudeZero === 410 && c.systeme === "NGF-IGN69"), JSON.stringify(cotes1.filter((c) => c.genre === "niveau").map((c) => [c.altitudeZero, c.systeme])));
@@ -231,7 +232,7 @@ await page.screenshot({ path: `${OUT}/4-grille-cotes.png` });
 // --- 5 bis. Recharger le relief (X-377) : la cote posée au clic reste telle quelle ; seule la grille calculée est à refaire ------
 const poseeAuClic = cotes1.find((c) => c.genre === "niveau" && c.reference === "ngf");
 await panneau.locator("[data-planche-terrain-charger]").click();
-await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.cotes ?? {}).filter((c) => c.genre === "niveau" && c.reference === "ngf").length === 1, null, { timeout: 30000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.cotes ?? {}).filter((c) => c.genre === "niveau" && c.reference === "ngf").length === 1, null, { timeout: 30000 }), "relief rechargé : seules les cotes recalculables disparaissent");
 const apresRecharge = await modele();
 check("relief rechargé : la cote posée au clic reste identique", !!poseeAuClic && JSON.stringify(apresRecharge.annotations?.cotes?.[poseeAuClic.id]) === JSON.stringify(poseeAuClic) && ngf(apresRecharge) === 1);
 await page.locator("[data-planche-annuler]").click();
@@ -255,7 +256,7 @@ await page.reload();
 await largeurPosee();
 await accord("g");
 await panneau.waitFor();
-await page.waitForFunction(() => document.querySelector('[data-planche-terrain-saisie="largeur"]')?.value === "100,00", null, { timeout: 10000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector('[data-planche-terrain-saisie="largeur"]')?.value === "100,00", null, { timeout: 10000 }), "relief rouvert : largeur de 100 m chargée");
 const repris = [await panneau.locator('[data-planche-terrain-saisie="largeur"]').inputValue(), await panneau.locator('[data-planche-terrain-saisie="profondeur"]').inputValue(), await panneau.locator('[data-planche-terrain-saisie="pas"]').inputValue()];
 check("Planche rouverte : le volet part des réglages du relief en place", repris.join() === "100,00,60,00,2,00", repris.join(" "));
 await panneau.locator("[data-planche-terrain-annuler]").click();

@@ -17,6 +17,7 @@
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -241,7 +242,7 @@ check("le contrôle des échelles cite l'échelle déclarée", ((await dialogue.
 await dialogue.screenshot({ path: `${OUT}/5-imprimer-dialogue.png` });
 await page.screenshot({ path: `${OUT}/6-imprimer-planche.png` });
 await dialogue.locator("[data-planche-impression-imprimer]").click();
-await page.waitForFunction(() => window.__impressions === 1, null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => window.__impressions === 1, null, { timeout: 15000 }), "impression demandée au navigateur");
 check("« Imprimer » envoie la page d'impression au dialogue du navigateur", (await page.evaluate(() => window.__impressions)) === 1 && (await panneau.locator("[data-planche-impression]").count()) === 0);
 const noteImpression = (await panneau.locator("[data-planche-feuilles-note]").textContent()) ?? "";
 check("le rapport rappelle la mire à vérifier au réglet", noteImpression.includes("au format A3, à 100 %") && noteImpression.includes("mire à vérifier au réglet"), noteImpression);

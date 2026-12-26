@@ -14,6 +14,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { deplierInfo } from "./lib-info-entite.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -116,7 +117,7 @@ await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n, pasAvant);
 m = await modele();
 check("Annuler remet le niveau et son objet", Math.abs(m.racine.occurrences[occ.id].transformation[11] - zAvant) < 1e-9 && Math.abs(m.annotations.niveaux[r1.id].altitude - 2.85) < 1e-9);
-await page.waitForFunction(() => Math.abs(window.fadiPlanche.contexteTravail().contexte.repere.origine.z - 2.85) < 1e-9).catch(() => undefined);
+await attendu(page.waitForFunction(() => Math.abs(window.fadiPlanche.contexteTravail().contexte.repere.origine.z - 2.85) < 1e-9), "plan de travail revenu à +2,85 m");
 check("Annuler ramène aussi le plan de travail à +2,85 m", Math.abs((await zPlan()) - 2.85) < 1e-9, String(await zPlan()));
 check("« Supprimer le niveau » : commande avec icône et raccourci (Ctrl+F2)", ((await panneau.locator("[data-planche-commande='supprimer-niveau']").getAttribute("title")) ?? "").includes("Ctrl+F2") && (await panneau.locator("[data-planche-commande='supprimer-niveau'] svg").count()) === 1);
 
@@ -159,7 +160,7 @@ async function reperes(largeur) {
   /** Recule la vue de `crans`, puis attend que la pile soit choisie, geste fini. */
   const reculer = async (crans) => {
     for (let k = 0; k < crans; k++) await toile.dispatchEvent("wheel", { deltaY: 240, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, bubbles: true, cancelable: true });
-    await p.waitForFunction(() => document.querySelector(".planche-etiquettes")?.dataset.planchePileNiveaux === undefined).catch(() => undefined);
+    await attendu(p.waitForFunction(() => document.querySelector(".planche-etiquettes")?.dataset.planchePileNiveaux === undefined), "pile des niveaux à jour après la molette");
     await p.locator("[data-planche-pile-niveaux]").waitFor({ state: "attached" });
   };
   const lire = () => p.evaluate(() => {

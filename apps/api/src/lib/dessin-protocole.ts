@@ -8,7 +8,7 @@
  *   HTTP (`routes/sessions-dessin.ts`) ; une opération est relue par la route `GET …/operations?depuis=` avec le droit
  *   du destinataire, jamais transportée par le canal.
  */
-import { STATUTS_VALEUR, SYSTEME_VERTICAL_MAX } from "@parcours/sandbox-planche-model";
+import { MAX_OPERATIONS_SESSION_DESSIN, STATUTS_VALEUR, SYSTEME_VERTICAL_MAX } from "@parcours/sandbox-planche-model";
 import { z } from "zod";
 import { BORNES_TEMPS_REEL } from "./temps-reel-protocole.js";
 
@@ -20,7 +20,7 @@ export const BORNES_DESSIN = Object.freeze({
   /** Longueur d'un texte relayé (inférence, saisie de Mesures, nom d'outil). */
   texte: 60,
   participants: 20,
-  operations: 5000,
+  operations: MAX_OPERATIONS_SESSION_DESSIN,
   /** Taille d'une opération (le delta sérialisé), comme un enregistrement de Planche. */
   octetsOperation: 8 * 1024 * 1024,
   /** (F19, lot 4) Réservations d'une session (borne technique). */

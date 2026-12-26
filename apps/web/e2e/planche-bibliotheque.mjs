@@ -15,6 +15,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import pg from "pg";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
@@ -125,7 +126,7 @@ try {
   await page.keyboard.type("4");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === 1, null, { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === 1, null, { timeout: 10000 }), "mur créé dans le dessin");
   const murs = await page.evaluate(() => Object.values(window.fadiPlanche.modele().annotations?.murs ?? {}).map((w) => ({ e: w.epaisseur, h: w.hauteur, r: w.reference })));
   check("mur posé avec l'épaisseur, la hauteur et le côté de référence de l'élément", murs.length === 1 && Math.abs(murs[0].e - 0.2) < 1e-9 && Math.abs(murs[0].h - 2.5) < 1e-9 && murs[0].r === "interieur", JSON.stringify(murs));
 
@@ -152,7 +153,7 @@ try {
     await vue.focus();
     await page.mouse.move(cx + 80, cy, { steps: 4 });
     await page.mouse.click(cx + 80, cy);
-    await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.murs ?? {}).some((w) => (w.baies ?? []).length > 0), null, { timeout: 10000 }).catch(() => {});
+    await attendu(page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.murs ?? {}).some((w) => (w.baies ?? []).length > 0), null, { timeout: 10000 }), "baie posée dans un mur");
     const b = await baies();
     check("clic dans le mur : la baie est posée avec les valeurs de l'élément", b.length === 1 && b[0].genre === "fenetre" && Math.abs(b[0].l - 1.2) < 1e-9 && Math.abs(b[0].h - 1.35) < 1e-9 && Math.abs(b[0].a - 0.95) < 1e-9 && b[0].v === 2, JSON.stringify(b));
     await page.screenshot({ path: `${OUT}/6-fenetre-posee.png` });

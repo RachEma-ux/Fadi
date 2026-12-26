@@ -25,6 +25,7 @@ import type { Angle, Longueur, Point2 } from "../unites.js";
 import { ErreurCommande, lire } from "../commandes/base.js";
 import { bornesPrimitives, decouper, type Bornes, type Primitive, type Remplissage, type Trait } from "./dessin.js";
 import { empreinteDe } from "./empreinte.js";
+import { entreesVersionnees, VERSION_CALCUL_DESSINS } from "./version-calcul.js";
 import { contoursUnion, projeterMaillages, type Camera, type ResultatProjection } from "./visibilite.js";
 import { centreMaillage } from "../ontologies/mechanical/geometrie.js";
 import { texteCotation, texteEtiquette, tracerAnnotation } from "../annotations-fabrication.js";
@@ -813,10 +814,10 @@ export function objetsVue(etat: ModeleAtelier, params: ParamsVue): string[] {
   return [...ids].filter((id) => etat.objets[id] || etat.definitions[id]).sort();
 }
 
-/** Empreinte des entrées d'une vue : paramètres, objets dépendants, références, niveaux, calques, site (masse). */
+/** Empreinte des entrées d'une vue : paramètres, objets dépendants, références, niveaux, calques, site (masse), version du calcul. */
 export function empreinteVue(etat: ModeleAtelier, params: ParamsVue, objets: readonly string[] = objetsVue(etat, params)): string {
   const set = new Set(objets);
-  return empreinteDe({
+  return empreinteDe(entreesVersionnees({
     params,
     objets: objets.map((id) => etat.objets[id] ?? etat.definitions[id] ?? null),
     references: Object.values(etat.references).filter((r) => set.has(r.proprietaireId)).sort((a, b) => (a.id < b.id ? -1 : 1)),
@@ -825,7 +826,7 @@ export function empreinteVue(etat: ModeleAtelier, params: ParamsVue, objets: rea
     site: params.type === "masse" ? etat.site : null,
     // Références externes du niveau dessiné (épinglage et conversion) ; absent quand il n'y en a pas.
     ...((params.type === "plan" || params.type === "detail") && params.niveauId && refsDuNiveau(etat, params.niveauId).length ? { externes: refsDuNiveau(etat, params.niveauId).map((d) => [d.id, d.params]) } : {}),
-  });
+  }, VERSION_CALCUL_DESSINS));
 }
 
 /** Génère une vue à partir de ses paramètres (définition du modèle ou paramètres d'aperçu). */

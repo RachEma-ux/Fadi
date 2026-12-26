@@ -10,6 +10,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 
@@ -56,7 +57,7 @@ for (const p of [{ x: -4, y: 0, z: 0 }, { x: -5, y: 1, z: 0 }]) {
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.cotes ?? {}).length === 1);
 await page.keyboard.press("Space");
 const etiquette = page.locator(".planche-etiquette-cote").first();
-const attendre = (texte) => page.waitForFunction((x) => document.querySelector(".planche-etiquette-cote")?.textContent?.trim() === x, texte, { timeout: 5000 }).catch(() => {});
+const attendre = (texte) => attendu(page.waitForFunction((x) => document.querySelector(".planche-etiquette-cote")?.textContent?.trim() === x, texte, { timeout: 5000 }), `étiquette de cote « ${texte} »`);
 const dit = async (quoi, texte) => {
   await attendre(texte);
   const lu = ((await etiquette.textContent()) ?? "").trim();

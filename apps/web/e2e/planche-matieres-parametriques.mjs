@@ -15,6 +15,7 @@
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -141,17 +142,17 @@ try {
   const matId = Object.keys((await modele()).annotations.materiaux)[0];
 
   // --- 3. Autres genres : leur motif (sans les créer) --------------------------------------------------------------------
-  const genre = async (g, a, v, attendu) => {
+  const genre = async (g, a, v, fin) => {
     await onglet.locator(`[data-planche-parametrique-genre='${g}']`).click();
     await onglet.locator(`[data-planche-parametrique-appareil='${a}']`).click();
     await remplir(v);
-    await page.waitForFunction((x) => document.querySelector("[data-planche-parametrique-motif]")?.getAttribute("data-planche-parametrique-motif") === x, attendu, { timeout: 10000 }).catch(() => {});
+    await attendu(page.waitForFunction((x) => document.querySelector("[data-planche-parametrique-motif]")?.getAttribute("data-planche-parametrique-motif")?.endsWith(x) ?? false, fin, { timeout: 10000 }), `motif qui finit par « ${fin} »`);
     return onglet.locator("[data-planche-parametrique-motif]").getAttribute("data-planche-parametrique-motif").catch(() => null);
   };
   check("carrelage décalé 1/3 : trois rangées dans le motif (603 × 909 mm)", (await genre("carrelage", "decale", { longueur: "600", hauteur: "300", joint: "3", decalage: "1/3" }, "603x909")) === "603x909");
   await onglet.screenshot({ path: `${OUT}/f12-7b-carrelage.png` });
   check("parquet bâton rompu : période rectangulaire du réseau tourné de 45° (566 × 99 mm)", (await genre("parquet", "baton-rompu", { longueur: "400", hauteur: "70", joint: "0" }, "566x99")) === "566x99");
-  check("pierre en assises réglées : deux assises saisies (300;200, joint 15 → 530 mm de haut)", ((await genre("pierre", "assises-reglees", { assises: "300;200", longueurMin: "250", longueurMax: "600", joint: "15" }, "")) ?? "").endsWith("x530"));
+  check("pierre en assises réglées : deux assises saisies (300;200, joint 15 → 530 mm de haut)", ((await genre("pierre", "assises-reglees", { assises: "300;200", longueurMin: "250", longueurMax: "600", joint: "15" }, "x530")) ?? "").endsWith("x530"));
   await onglet.locator("[data-planche-parametrique-genre='brique']").click();
   await onglet.locator("[data-planche-parametrique-appareil='anglais']").click();
   await remplir({ longueur: "220", hauteur: "65", joint: "10", largeur: "100" });
@@ -202,7 +203,7 @@ try {
     const [choix] = await Promise.all([page.waitForEvent("filechooser"), porte("Shift+I")]);
     await choix.setFiles({ name: "parametriques.palette.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(importee), "utf8") });
     await page.locator("[data-planche-matieres-palette-importer]").click();
-    await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.materiaux ?? {}).some((x) => x.nom === "Brique importée" && x.texture), null, { timeout: 15000 }).catch(() => {});
+    await attendu(page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.materiaux ?? {}).some((x) => x.nom === "Brique importée" && x.texture), null, { timeout: 15000 }), "matière importée avec sa texture");
     const m3 = await modele();
     const x = Object.values(m3.annotations?.materiaux ?? {}).find((y) => y.nom === "Brique importée");
     check(

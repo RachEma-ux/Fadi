@@ -14,12 +14,42 @@ import { lireArchiveFichier, lireCatalogue, lireFichesPaquetsCompte, lirePaquets
 import { lireTableFuseauSolaire, type TableFuseauSolaire } from "../planche/fuseau-solaire-serveur";
 
 export const ADRESSE_FUSEAU_SOLAIRE = "/sandbox/preferences/fuseau-solaire";
+/** Copie, sur cet appareil, de la dernière table d'heure légale reçue du serveur pour une zone et une année. */
+const cleCopieFuseau = (zone: string, annee: number) => `fadi-fuseau-solaire:${zone}:${annee}`;
+
+/**
+ * Table d'heure légale d'une zone pour une année, lue au serveur. Chaque réponse lisible est gardée telle quelle sur cet
+ * appareil (CPT-073) : sans réseau, la dernière copie reçue est relue et contrôlée comme une réponse. Une réponse refusée
+ * par le serveur n'est jamais remplacée par la copie ; rien n'est inventé quand aucune copie n'existe.
+ */
 export async function lireFuseauSolaireServeur(zone: string, annee: number, signal?: AbortSignal): Promise<TableFuseauSolaire | null> {
   const query = new URLSearchParams({ zone, annee: String(annee) });
+  let r: Response;
   try {
-    const r = await fetch(`${ADRESSE_FUSEAU_SOLAIRE}?${query}`, { credentials: "include", cache: "no-store", ...(signal ? { signal } : {}) });
-    return r.ok ? lireTableFuseauSolaire(await r.json(), zone) : null;
-  } catch { return null; }
+    r = await fetch(`${ADRESSE_FUSEAU_SOLAIRE}?${query}`, { credentials: "include", cache: "no-store", ...(signal ? { signal } : {}) });
+  } catch {
+    return copieFuseau(zone, annee);
+  }
+  if (!r.ok) return null;
+  try {
+    const brute: unknown = await r.json();
+    const table = lireTableFuseauSolaire(brute, zone);
+    if (table) {
+      try { globalThis.localStorage?.setItem(cleCopieFuseau(zone, annee), JSON.stringify(brute)); } catch { /* stockage indisponible */ }
+    }
+    return table;
+  } catch {
+    return null;
+  }
+}
+
+function copieFuseau(zone: string, annee: number): TableFuseauSolaire | null {
+  try {
+    const texte = globalThis.localStorage?.getItem(cleCopieFuseau(zone, annee));
+    return texte ? lireTableFuseauSolaire(JSON.parse(texte), zone) : null;
+  } catch {
+    return null;
+  }
 }
 
 export const ADRESSE_PREFERENCES = "/sandbox/preferences";

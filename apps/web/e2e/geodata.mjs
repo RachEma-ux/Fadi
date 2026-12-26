@@ -28,6 +28,7 @@ import { verifierParcoursPlan, verifierRefusSource } from "./geodata-source-refu
 import { adresseSansPosition, cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata";
@@ -47,6 +48,7 @@ const lancer = (args) => chromium.launch({ executablePath: process.env.CHROMIUM_
 // « Lire un autre lieu » est une section pliée du volet « Que sait-on d'ici ? » : ouverte avant la saisie.
 async function ouvrirLireLieu(p) {
   const b = p.locator('[data-gd-pli-bouton="lieu"]');
+  // facultatif : si le volet ne propose pas de bouton à déplier, la saisie des champs reste exigée par l’appelant.
   await b.waitFor({ timeout: 5000 }).catch(() => undefined);
   if ((await b.getAttribute("aria-expanded").catch(() => null)) === "false") await b.click();
 }
@@ -147,7 +149,7 @@ const projets = await (await page.request.get(`${BASE}/projects`)).json();
 check("GEO 01 · le compte n'a aucun projet", Array.isArray(projets) && projets.length === 0);
 const entree = page.locator("[data-nav-geodata]");
 // La coquille se monte après la redirection de l'inscription : attendre l'entrée plutôt que la compter aussitôt.
-await entree.first().waitFor({ state: "attached", timeout: 15_000 }).catch(() => undefined);
+await attendu(entree.first().waitFor({ state: "attached", timeout: 15_000 }), "avant « GEO 02 · entrée GeoData dans la navigation générale »");
 check("GEO 02 · entrée GeoData dans la navigation générale", (await entree.count()) === 1);
 await entree.click();
 await page.waitForURL(/\/geodata(#.*)?$/);
@@ -159,9 +161,9 @@ await page.locator(".maplibregl-canvas").waitFor({ timeout: 20_000 });
 check("carte : moteur chargé (canevas MapLibre)", (await page.locator(".maplibregl-canvas").count()) === 1);
 
 // --- Carte d'arrivée (P1, E-01, Q1, D1, D2) : contour du découpage en base, une consigne, catalogue fermé ---
-await page.locator("[data-gd-accueil]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-accueil]").waitFor({ timeout: 10_000 }), "avant « ARRIVÉE · carte vide : une seule consigne, catalogue fermé (D1) »");
 check("ARRIVÉE · carte vide : une seule consigne, catalogue fermé (D1)", (await page.locator("[data-gd-accueil]").count()) === 1 && (await page.locator("[data-gd-panneau]").count()) === 0);
-await page.locator("[data-gd-accueil-contour]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-accueil-contour]").waitFor({ timeout: 10_000 }), "avant « ARRIVÉE · contour du niveau le plus global lu en base (jamais écrit dans le code), nommé »");
 const contourArrivee = await page.locator("[data-gd-accueil-contour]").innerText().catch(() => "");
 check("ARRIVÉE · contour du niveau le plus global lu en base (jamais écrit dans le code), nommé", /Régions/.test(contourArrivee) && /Pays synthétique/.test(contourArrivee), contourArrivee);
 await page.waitForTimeout(800);
@@ -189,7 +191,7 @@ await page.keyboard.press("Alt+a");
 check("colonne à plat : Alt+N et Alt+A n'ouvrent plus aucun groupe, la colonne reste entière", (await page.locator("[data-gd-panneau-groupe]").count()) === 0 && (await barreOutils.locator("button[data-gd-barre-outil]").count()) === 18);
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Shift+Slash");
-await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }), "avant « P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (26 lignes, … »");
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
@@ -197,7 +199,7 @@ check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table un
 // SU-6c : « Champs et récits » (Alt+F, bouton de la mini-barre) ; la base de recette ne porte aucun champ chargé : le
 // volet le dit, sans rien inventer, et la carte ne reçoit aucune couche de champ.
 await page.keyboard.press("Alt+f");
-await page.locator("[data-gd-champs]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-champs]").waitFor({ timeout: 10_000 }), "avant « SU-6c · Alt+F ouvre « Champs et récits » ; bouton de la mini-barre nommé, raccourci … »");
 const boutonChamps = page.locator("[data-gd-mini-champs]");
 check("SU-6c · Alt+F ouvre « Champs et récits » ; bouton de la mini-barre nommé, raccourci déclaré, enfoncé",
   (await page.locator("[data-gd-volet-ouvert='champs']").count()) === 1 && (await boutonChamps.getAttribute("aria-keyshortcuts")) === "Alt+F" && (await boutonChamps.getAttribute("aria-pressed")) === "true");
@@ -210,7 +212,7 @@ check("SU-6c · le bouton referme le volet ; aucune couche de champ sur la carte
 {
   const roue = page.locator('[data-gd-barre-outil="colorgram"]');
   const ouverts = async () => ({ palette: await page.locator("#gd-colorgram").count(), site: await page.locator("[data-gd-volet-ouvert='site-prive']").count() });
-  const attendre = (selecteur, state) => page.locator(selecteur).waitFor({ state, timeout: 10_000 }).catch(() => undefined);
+  const attendre = (selecteur, state) => attendu(page.locator(selecteur).waitFor({ state, timeout: 10_000 }), `clavier de carte : ${selecteur} (${state})`);
   const surRoue = () => roue.evaluate((b) => b === document.activeElement);
   await page.keyboard.press("Alt+w");
   await attendre("#gd-colorgram", "visible");
@@ -376,7 +378,7 @@ await page.waitForTimeout(100);
 check("carte : aucun contrôle de navigation MapLibre en double", (await page.locator(".maplibregl-ctrl-zoom-in").count()) === 0);
 const zoomAvant = Number(await page.locator("main.gd-carte").getAttribute("data-gd-zoom"));
 await page.locator("[data-gd-barre-outil='zoom-plus']").click();
-await page.waitForFunction((z) => Number(document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom")) >= z + 0.9, zoomAvant, { timeout: 5000 }).catch(() => undefined);
+await attendu(page.waitForFunction((z) => Number(document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom")) >= z + 0.9, zoomAvant, { timeout: 5000 }), "avant « carte : le bouton « Zoom avant » agit sur la carte (un cran) »");
 const zoomApres = Number(await page.locator("main.gd-carte").getAttribute("data-gd-zoom"));
 check("carte : le bouton « Zoom avant » agit sur la carte (un cran)", Math.abs(zoomApres - zoomAvant - 1) < 0.05, `${zoomAvant} → ${zoomApres}`);
 await page.locator("[data-gd-barre-outil='zoom-moins']").click();
@@ -418,7 +420,9 @@ check("légende : couleur unie de la couche (aucune classe d'indicateur)", (awai
 // --- Libellés (lot C, D-GD-24) : bouton de la barre d'outils et Alt+L ; glyphes hébergés par Fadi ; points d'étiquette ---
 const boutonLibelles = page.locator("[data-gd-barre-outil='etiquettes']");
 check("libellés : bouton « Afficher les libellés (Alt+L) » dans la barre d'outils, non pressé", (await boutonLibelles.getAttribute("aria-label")) === "Afficher les libellés (Alt+L)" && (await boutonLibelles.getAttribute("aria-pressed")) === "false" && !(await boutonLibelles.isDisabled()));
+// facultatif : réponse nulle jugée par le contrôle des glyphes, plus bas
 const glyphes = page.waitForResponse((r) => r.url().includes("/geodata/glyphes/NotoSans-Regular/") && r.status() === 200, { timeout: 20_000 }).catch(() => null);
+// facultatif : réponse nulle jugée par le contrôle des points d'étiquette, plus bas
 const pointsEtiquette = page.waitForResponse((r) => /\/geodata\/api\/etiquettes\//.test(r.url()) && r.status() === 200, { timeout: 20_000 }).catch(() => null);
 const policesTierces = [];
 const surRequete = (r) => { if (/fonts|glyphs/i.test(r.url()) && !r.url().startsWith(new URL(page.url()).origin)) policesTierces.push(r.url()); };
@@ -473,7 +477,7 @@ const repVue = await observerRelectureVue(page, idCoucheSynthetique, null, async
   await page.locator("body").press("Alt+v");
   return zoomP34;
 });
-await compteurP34.waitFor({ timeout: 15_000 }).catch(() => undefined);
+await attendu(compteurP34.waitFor({ timeout: 15_000 }), "avant « emprise : Alt+V ouvre la synthèse ; objets de la vue lus en base (/vue, 200) sur le total … »");
 const compteVue = (await compteurP34.getAttribute("data-gd-synthese-compte").catch(() => null)) ?? "";
 const [dansVue, totalVue] = compteVue.split("/").map(Number);
 const vueInitialeP34 = repVue?.status() === 200 ? await repVue.json() : null;
@@ -565,14 +569,14 @@ const fragment = new URLSearchParams(new URL(copieAvec).hash.slice(1));
 const pageLien = await page.context().newPage();
 await pageLien.goto(copieAvec);
 await pageLien.locator("[data-gd-zoom]").waitFor({ timeout: 20_000 });
-await pageLien.waitForFunction((v) => document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === Number(v.split(",")[2]).toFixed(2), fragment.get("v") ?? "", { timeout: 15_000 }).catch(() => undefined);
+await attendu(pageLien.waitForFunction((v) => document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === Number(v.split(",")[2]).toFixed(2), fragment.get("v") ?? "", { timeout: 15_000 }), "avant « emprise : l'adresse rouvre la même vue (couches dans l'ordre, zoom) »");
 await onglet(pageLien, "couches");
 const couchesLien = await pageLien.locator("[data-gd-couche-active]").evaluateAll((els) => els.map((e) => e.getAttribute("data-gd-couche-active")));
 const couchesAdresse = (fragment.get("c") ?? "").split(",").map((k) => k.split("~")[0]).reverse();
 check("emprise : l'adresse rouvre la même vue (couches dans l'ordre, zoom)", JSON.stringify(couchesLien) === JSON.stringify(couchesAdresse) && (await pageLien.locator("main.gd-carte").getAttribute("data-gd-zoom")) === Number((fragment.get("v") ?? "0,0,0").split(",")[2]).toFixed(2), `${couchesLien} / ${couchesAdresse}`);
 check("emprise : le lien reçu avec une position se lit, puis l'adresse ne la porte plus", adresseSansPosition(pageLien.url()) && new URL(pageLien.url()).hash === adresseVue.hash, pageLien.url());
 await pageLien.reload();
-await pageLien.waitForFunction((z) => document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === z, Number(cameraVue.split(",")[2]).toFixed(2), { timeout: 15_000 }).catch(() => undefined);
+await attendu(pageLien.waitForFunction((z) => document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === z, Number(cameraVue.split(",")[2]).toFixed(2), { timeout: 15_000 }), "avant « emprise : rechargée, la page reprend la même caméra depuis la session »");
 check("emprise : rechargée, la page reprend la même caméra depuis la session", (await cameraGeoData(pageLien)) === cameraVue, `${await cameraGeoData(pageLien)} / ${cameraVue}`);
 // Un second lien collé dans la même page, puis « Précédent » et « Suivant » : la carte revient à la vue de chaque adresse, et la
 // vue gardée de la première n'est pas remplacée par celle de la seconde (D-GD-61, point 2).
@@ -642,19 +646,19 @@ await rechercheArbre.press("Escape");
 check("rubrique Indicateurs : Échap vide la recherche", (await rechercheArbre.inputValue()) === "");
 await rechercheArbre.fill("Effectif");
 await familleTrouvee.click();
-await page.waitForFunction(() => document.querySelector("[data-gd-arbre='catalogue'] [data-gd-arbre-famille='Effectif synthétique']")?.getAttribute("aria-pressed") === "true", null, { timeout: 10_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-gd-arbre='catalogue'] [data-gd-arbre-famille='Effectif synthétique']")?.getAttribute("aria-pressed") === "true", null, { timeout: 10_000 }), "avant « rubrique Indicateurs : la famille choisie est marquée active »");
 check("rubrique Indicateurs : la famille choisie est marquée active", (await familleTrouvee.getAttribute("aria-pressed")) === "true");
 await onglet(page, "couches");
 const carteIndicateur = page.locator("[data-gd-couche-active]").first();
 const caseIndicateur = carteIndicateur.locator("[data-gd-indicateur-affiche] input");
 const caseNoms = carteIndicateur.locator("[data-gd-etiquettes]");
 const valeursAffichees = async () => ((await page.locator("[data-geodata-page]").getAttribute("data-gd-valeurs-affichees")) ?? "").split(" ").filter(Boolean);
-await page.waitForFunction(() => ((document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-valeurs-affichees")) ?? "") !== "", null, { timeout: 10_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => ((document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-valeurs-affichees")) ?? "") !== "", null, { timeout: 10_000 }), "avant « indicateur actif : case « Afficher l'indicateur — Effectif synthétique » cochée par … »");
 check("indicateur actif : case « Afficher l'indicateur — Effectif synthétique » cochée par défaut, valeurs affichées sur la couche", (await caseIndicateur.isChecked()) && ((await carteIndicateur.locator("[data-gd-indicateur-affiche]").textContent()) ?? "").includes("Afficher l'indicateur — Effectif synthétique") && (await valeursAffichees()).length === 1);
 check("indicateur actif : le style enregistré de la couche n'a pas changé (couleur unie)", (await carteIndicateur.locator("[data-gd-coloration]").inputValue()) === "");
 // Coloration selon l'indicateur actif (D-GD-55) : cochée par défaut, légende des classes sur la carte ; décochée, légende retirée.
 const caseCouleur = carteIndicateur.locator("[data-gd-indicateur-couleur] input");
-await page.locator("[data-gd-legende-indicateur]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-legende-indicateur]").waitFor({ timeout: 10_000 }), "avant « coloration selon l'indicateur (D-GD-55) : case cochée, légende sur la carte avec le nom … »");
 const legendeIndic = page.locator("[data-gd-legende-indicateur]");
 check("coloration selon l'indicateur (D-GD-55) : case cochée, légende sur la carte avec le nom de l'indicateur et ses classes", (await caseCouleur.isChecked()) && ((await legendeIndic.textContent()) ?? "").includes("Effectif synthétique") && (await legendeIndic.locator(".gd-entree").count()) >= 2, ((await legendeIndic.textContent().catch(() => "")) ?? "").slice(0, 200));
 check("coloration selon l'indicateur : la valeur absente est en gris dans la légende, jamais comptée comme zéro", ((await legendeIndic.textContent()) ?? "").includes("Valeur absente (1)"));
@@ -770,7 +774,7 @@ await page.waitForTimeout(300);
   await seuil.fill("6.5");
   await seuil.press("Enter");
   const legende = en.locator("[data-gd-legende-indicateur]").first();
-  await legende.getByText("6.50").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await attendu(legende.getByText("6.50").first().waitFor({ timeout: 10_000 }), "légende : seuil anglais affiché à 6.50");
   const lue = (await legende.locator(".gd-entree").allTextContents()).join(" | ");
   check("anglais : légende et champ de seuil au point décimal, sans virgule décimale", (await seuil.inputValue()) === "6.50" && /< 6\.50 /.test(lue) && !/\d,\d{1,2}(?!\d)/.test(lue), `${await seuil.inputValue()} ; ${lue}`);
   await seuil.fill("999,999,999");
@@ -784,7 +788,7 @@ await page.waitForTimeout(300);
 // Le focus est sur une case à cocher du panneau (champ de saisie : raccourcis coupés) : il est rendu au corps de la page.
 await page.evaluate(() => document.activeElement?.blur());
 await page.locator("body").press("Alt+q");
-await page.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }), "avant « P13 · Alt+Q ouvre le volet « Site » et lit sept rubriques, chacune évaluée ou non évaluée »");
 {
   const rubriques = await page.locator("[data-gd-site-rubrique]").evaluateAll((rs) => rs.map((r) => `${r.getAttribute("data-gd-site-rubrique")}:${r.getAttribute("data-gd-site-etat")}`));
   check("P13 · Alt+Q ouvre le volet « Site » et lit sept rubriques, chacune évaluée ou non évaluée", (await page.locator("[data-gd-volet-ouvert='site']").count()) === 1 && rubriques.length === 7 && rubriques.every((r) => /:(evaluee|non-evaluee)$/.test(r)), rubriques.join(" "));
@@ -801,13 +805,13 @@ await page.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }).catch(() 
   await page.locator("[data-gd-site-lon]").fill("-7.9");
   await page.locator("[data-gd-site-lat]").fill("31.4");
   await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
-  await page.waitForFunction(() => document.querySelector("[data-gd-site]")?.getAttribute("data-gd-site") === "ok" && document.querySelector("[data-gd-site-lieu]")?.textContent?.includes("31.4"), null, { timeout: 20_000 }).catch(() => undefined);
+  await attendu(page.waitForFunction(() => document.querySelector("[data-gd-site]")?.getAttribute("data-gd-site") === "ok" && document.querySelector("[data-gd-site-lieu]")?.textContent?.includes("31.4"), null, { timeout: 20_000 }), "avant « P13 · lieu saisi dans le territoire : unités lues en base (évaluées), chaque rubrique dite »");
   const etatUnites = await page.locator("[data-gd-site-rubrique='unites']").getAttribute("data-gd-site-etat");
   check("P13 · lieu saisi dans le territoire : unités lues en base (évaluées), chaque rubrique dite", etatUnites === "evaluee" && (await page.locator("[data-gd-site-rubrique]").count()) === 7, `unités : ${etatUnites}`);
   await page.screenshot({ path: join(OUT, "p13-site.png") });
   // P14 : référence du site — renvoi aux versions lues (empreinte), aucune valeur, aucun champ d'un autre module.
   await page.locator("[data-gd-site-copier-reference]").click();
-  await page.locator("[data-gd-site-copie]").waitFor({ timeout: 5000 }).catch(() => undefined);
+  await attendu(page.locator("[data-gd-site-copie]").waitFor({ timeout: 5000 }), "avant « P14 · référence du site : format, empreinte SHA-256, versions avec leur empreinte, … »");
   const ref = await page.evaluate(() => window.__referenceSite ?? null);
   const texteRef = JSON.stringify(ref ?? {});
   check("P14 · référence du site : format, empreinte SHA-256, versions avec leur empreinte, exclusions motivées", ref?.format === "geodata.reference-site/1" && /^[0-9a-f]{64}$/.test(ref?.empreinte ?? "") && ref.lectures.every((l) => /^[0-9a-f]{64}$/.test(l.empreinteVersion)) && ref.exclusions.every((x) => x.motif.length > 0), texteRef.slice(0, 200));
@@ -833,7 +837,7 @@ await page.screenshot({ path: join(OUT, "01c-valeurs-indicateur.png") });
 // min 0, moyenne simple 12,8, max 45, 1 non évaluée (jamais comptée comme zéro).
 for (let i = 0; i < 2; i++) { await page.locator("[data-gd-barre-outil='zoom-moins']").click(); await page.waitForTimeout(350); }
 await page.locator("body").press("Alt+v");
-await page.waitForFunction(() => document.querySelector("[data-gd-synthese-compte]")?.getAttribute("data-gd-synthese-compte") === "6/6" && !!document.querySelector("[data-gd-synthese-moyenne]"), null, { timeout: 15_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-gd-synthese-compte]")?.getAttribute("data-gd-synthese-compte") === "6/6" && !!document.querySelector("[data-gd-synthese-moyenne]"), null, { timeout: 15_000 }), "avant « synthèse de la vue : min, moyenne simple et max de l'indicateur actif sur les entités … »");
 const statsVue = ((await page.locator("[data-gd-synthese-indicateur]").first().textContent().catch(() => "")) ?? "").replace(/\s+/g, " ");
 check("synthèse de la vue : min, moyenne simple et max de l'indicateur actif sur les entités évaluées ; l'absence est « non évaluée », jamais zéro",
   (await page.locator("[data-gd-synthese-non-evaluees]").first().textContent().catch(() => "")) === "1" && ((await page.locator("[data-gd-synthese-moyenne]").first().textContent().catch(() => "")) ?? "").includes("12,8") && statsVue.includes("Effectif synthétique") && /Max\s*45/.test(statsVue) && /Min\s*0/.test(statsVue), statsVue);
@@ -845,7 +849,7 @@ await onglet(page, "catalogue");
 if (!(await carteCatalogue.isVisible())) await page.locator("[data-gd-entete-categorie='test']").click();
 await carteCatalogue.locator("[data-gd-ajouter]").click();
 await onglet(page, "couches");
-await page.waitForFunction(() => ((document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-valeurs-affichees")) ?? "") !== "", null, { timeout: 10_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => ((document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-valeurs-affichees")) ?? "") !== "", null, { timeout: 10_000 }), "avant « indicateur actif : une couche retirée puis rechargée le reçoit à nouveau, case cochée »");
 check("indicateur actif : une couche retirée puis rechargée le reçoit à nouveau, case cochée", (await caseIndicateur.isChecked()) && (await valeursAffichees()).length === 1);
 await onglet(page, "legende");
 
@@ -991,7 +995,7 @@ await page.waitForFunction((id) => document.querySelector("[data-gd-collection-o
 const rouverte = await panneauCol.locator("[data-gd-collection-carte]").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-gd-collection-carte")));
 check("collection : rouverte, titre, description, cartes et ordre conservés", JSON.stringify(rouverte) === JSON.stringify([carteB.id, carteA.id]) && (await page.locator("[data-gd-collection-titre]").inputValue()) === "Atlas de recette" && (await page.locator("[data-gd-collection-description]").inputValue()) === "Cartes de la recette GeoData");
 await page.locator(`[data-gd-collection-ouvrir-carte='${carteA.id}']`).click();
-await page.waitForFunction(() => document.querySelector("[data-gd-mini-enregistrer]")?.getAttribute("data-gd-carte-nom") === "Carte de recette", null, { timeout: 10_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-gd-mini-enregistrer]")?.getAttribute("data-gd-carte-nom") === "Carte de recette", null, { timeout: 10_000 }), "avant « collection : un clic sur une carte de la liste l'ouvre »");
 check("collection : un clic sur une carte de la liste l'ouvre", (await carteOuverte(page)) === "Carte de recette");
 // Supprimer une collection laisse ses cartes intactes dans Mes cartes.
 await page.locator("[data-gd-collection-supprimer]").click();
@@ -1018,16 +1022,16 @@ await entreeMenu(page, "mes-cartes:enregistrer-sous");
 const formSous = page.locator("[data-gd-formulaire-enregistrer='sous']");
 await formSous.waitFor();
 await formSous.locator("select").selectOption(idCopie);
-await page.waitForFunction(() => (document.querySelector("[data-gd-formulaire-enregistrer='sous'] [data-gd-nom-carte]")?.value ?? "") !== "", null, { timeout: 5000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => (document.querySelector("[data-gd-formulaire-enregistrer='sous'] [data-gd-nom-carte]")?.value ?? "") !== "", null, { timeout: 5000 }), "avant « Mes cartes › Enregistrer sous : nom proposé « (copie) » »");
 check("Mes cartes › Enregistrer sous : nom proposé « (copie) »", (await formSous.locator("[data-gd-nom-carte]").inputValue()) === "Carte de recette (copie)", `${await formSous.locator("[data-gd-nom-carte]").inputValue()} ; carte affichée ${await carteOuverte(page)}`);
 await formSous.locator("[data-gd-nom-carte]").fill("Carte de recette bis");
 await formSous.locator("[data-gd-enregistrer-sous]").click();
-await page.waitForFunction(() => document.querySelector("[data-gd-mini-enregistrer]")?.getAttribute("data-gd-carte-nom") === "Carte de recette bis", null, { timeout: 10_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-gd-mini-enregistrer]")?.getAttribute("data-gd-carte-nom") === "Carte de recette bis", null, { timeout: 10_000 }), "avant « Mes cartes › Enregistrer sous : nouvelle carte ouverte, l'originale intacte »");
 const nomsCartes = await page.evaluate(async () => (await (await fetch("/geodata/api/cartes")).json()).cartes.map((c) => c.nom));
 check("Mes cartes › Enregistrer sous : nouvelle carte ouverte, l'originale intacte", nomsCartes.includes("Carte de recette bis") && nomsCartes.includes("Carte de recette"));
 await entreeMenu(page, "collection:enregistrer");
 const annonceCollection = page.locator("[data-geodata-page] > p.sr-only[role='status']");
-await page.waitForFunction(() => /Collection enregistrée\.|modifiée depuis son ouverture/.test(document.querySelector("[data-geodata-page] > p.sr-only[role='status']")?.textContent ?? ""), null, { timeout: 10_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => /Collection enregistrée\.|modifiée depuis son ouverture/.test(document.querySelector("[data-geodata-page] > p.sr-only[role='status']")?.textContent ?? ""), null, { timeout: 10_000 }), "avant « collection : une carte ajoutée depuis Mes cartes pendant que la collection est ouverte … »");
 const copieApres = await page.evaluate(async (id) => (await (await fetch(`/geodata/api/collections/${id}`)).json()), idCopie);
 check("collection : une carte ajoutée depuis Mes cartes pendant que la collection est ouverte n'est pas perdue à son enregistrement (collection relue, aucun conflit)",
   copieApres.cartes.map((c) => c.nom).join("|") === "Carte de recette (ma version)|Carte de recette|Carte de recette bis" && (await annonceCollection.textContent()) === "Collection enregistrée.", `${copieApres.cartes.map((c) => c.nom).join("|")} ; ${await annonceCollection.textContent()}`);
@@ -1057,11 +1061,11 @@ check("GEO 07 · import confirmé : couche privée versionnée", coucheImportee?
 // Liste déroulante sous « Thèmes » (29 novembre 2026) : fermée à l'ouverture de la page, repliée par un clic en dehors.
 const basculeThemes = page.locator("[data-gd-pastilles-bascule]");
 const ouvrirThemes = async () => { if ((await basculeThemes.getAttribute("aria-expanded")) !== "true") await basculeThemes.click(); };
-await basculeThemes.waitFor({ timeout: 15_000 }).catch(() => undefined);
+await attendu(basculeThemes.waitFor({ timeout: 15_000 }), "avant « pastilles : liste des thèmes fermée à l'ouverture de la page »");
 check("pastilles : liste des thèmes fermée à l'ouverture de la page", (await basculeThemes.getAttribute("aria-expanded")) === "false" && (await page.locator("[data-gd-pastille-theme]").count()) === 0);
 await ouvrirThemes();
 const pastilleImport = page.locator("[data-gd-pastille-theme]").filter({ hasText: "Mes données importées" });
-await pastilleImport.waitFor({ timeout: 15_000 }).catch(() => undefined);
+await attendu(pastilleImport.waitFor({ timeout: 15_000 }), "avant « pastilles (D-GD-48) : un thème par catégorie du catalogue, dont « Mes données importées … »");
 // L'import vient d'ajouter sa couche à la carte : le thème est affiché.
 check("pastilles (D-GD-48) : un thème par catégorie du catalogue, dont « Mes données importées », affiché (couche importée sur la carte)", (await pastilleImport.count()) === 1 && (await pastilleImport.getAttribute("aria-pressed")) === "true");
 check("pastilles : thèmes en liste verticale sous le bouton « Thèmes »", await page.evaluate(() => {
@@ -1129,14 +1133,14 @@ const boutonFiltreZone = zone.locator("[data-gd-filtrer-zone]");
 check("zone qui filtre : bouton « Filtrer par cette zone » (Alt+Z) sur la zone d'étude", ((await boutonFiltreZone.textContent()) ?? "").trim() === "Filtrer par cette zone" && (await boutonFiltreZone.getAttribute("aria-keyshortcuts")) === "Alt+Z" && (await boutonFiltreZone.getAttribute("aria-pressed")) === "false");
 await boutonFiltreZone.click();
 const puceZone = page.locator("[data-gd-puce-zone]");
-await puceZone.waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(puceZone.waitFor({ timeout: 10_000 }), "avant « zone qui filtre : puce « Zone d'étude : Zone de recette × » sur la carte, bouton pressé, … »");
 await page.waitForTimeout(300);
 check("zone qui filtre : puce « Zone d'étude : Zone de recette × » sur la carte, bouton pressé, zone dans l'adresse",
   ((await puceZone.textContent().catch(() => "")) ?? "").includes("Zone de recette") && (await boutonFiltreZone.getAttribute("aria-pressed")) === "true" && new URLSearchParams(new URL(page.url()).hash.slice(1)).get("z") === (await zone.getAttribute("data-gd-zone")), page.url());
 await onglet(page, "couches");
 await page.locator("[data-gd-couche-active]").filter({ hasText: "Unités synthétiques (test)" }).first().getByRole("button", { name: "Table" }).click();
-await page.locator("[data-gd-table-zone]").waitFor({ timeout: 10_000 }).catch(() => undefined);
-await page.waitForFunction(() => document.querySelectorAll("[data-gd-table] [data-gd-ligne]").length === 2, null, { timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-table-zone]").waitFor({ timeout: 10_000 }), "avant « zone qui filtre : la table ne garde que les unités qui recoupent la zone (001, 002), et … »");
+await attendu(page.waitForFunction(() => document.querySelectorAll("[data-gd-table] [data-gd-ligne]").length === 2, null, { timeout: 10_000 }), "avant « zone qui filtre : la table ne garde que les unités qui recoupent la zone (001, 002), et … »");
 const lignesZone = await page.locator("[data-gd-table] [data-gd-ligne]").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-gd-ligne")).sort());
 check("zone qui filtre : la table ne garde que les unités qui recoupent la zone (001, 002), et le dit", lignesZone.join(",") === "001,002" && (await page.locator("[data-gd-table-zone]").count()) === 1, lignesZone.join(","));
 await page.screenshot({ path: join(OUT, "05b-zone-filtre.png") });
@@ -1144,7 +1148,7 @@ await page.locator("[data-gd-table]").getByRole("button", { name: "Fermer la tab
 await page.locator("body").press("Alt+z");
 check("zone qui filtre : Alt+Z retire le filtre (puce, adresse)", (await puceZone.count()) === 0 && !new URLSearchParams(new URL(page.url()).hash.slice(1)).has("z"));
 await page.locator("body").press("Alt+z");
-await puceZone.waitFor({ timeout: 5000 }).catch(() => undefined);
+await attendu(puceZone.waitFor({ timeout: 5000 }), "avant « zone qui filtre : Alt+Z rétablit la dernière zone filtrée »");
 check("zone qui filtre : Alt+Z rétablit la dernière zone filtrée", ((await puceZone.textContent().catch(() => "")) ?? "").includes("Zone de recette"));
 await page.locator("[data-gd-retirer-zone]").click();
 check("zone qui filtre : × de la puce retire le filtre", (await puceZone.count()) === 0);
@@ -1170,7 +1174,7 @@ await page.keyboard.press("Space");
 await page.keyboard.press("ArrowRight");
 await page.waitForTimeout(700);
 await page.keyboard.press("Space");
-await page.locator("[data-gd-mesure]").waitFor({ timeout: 5000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-mesure]").waitFor({ timeout: 5000 }), "avant « P7 · voie clavier : Espace pose deux sommets au centre, la distance s'affiche »");
 check("P7 · voie clavier : Espace pose deux sommets au centre, la distance s'affiche", /Distance : /.test((await page.locator("[data-gd-mesure]").textContent().catch(() => "")) ?? ""));
 await page.keyboard.press("Backspace");
 check("P7 · voie clavier : Retour arrière retire le dernier sommet (plus de mesure à un sommet)", (await page.locator("[data-gd-mesure]").count()) === 0 && ((await page.locator("[role='status'], [aria-live]").allTextContents()).join(" ")).includes("Dernier sommet retiré : 1."));
@@ -1195,7 +1199,7 @@ await page.locator("[data-gd-outil='annotation']").check();
 await page.locator("[data-gd-saisie-lon]").fill("-7.61");
 await page.locator("[data-gd-saisie-lat]").fill("33.6");
 await page.locator("[data-gd-saisie-valider]").click();
-await page.locator("[data-gd-enregistrer-zone]").waitFor({ timeout: 5000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-enregistrer-zone]").waitFor({ timeout: 5000 }), "avant « P7 · coordonnées : l'annotation saisie ouvre le formulaire d'enregistrement existant »");
 check("P7 · coordonnées : l'annotation saisie ouvre le formulaire d'enregistrement existant", (await page.locator("[data-gd-enregistrer-zone]").count()) === 1);
 await page.getByRole("button", { name: "Abandonner" }).click();
 const tamponG07 = page.locator("[data-gd-tampon]");
@@ -1250,7 +1254,7 @@ await page.locator("body").press("Alt+m");
 await page.locator("[data-gd-mini-carte] canvas").waitFor({ timeout: 15_000 });
 await page.waitForTimeout(800);
 await page.locator("body").press("Alt+i");
-await page.waitForFunction(() => window.__impressionsCarte.length > 0, null, { timeout: 30_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => window.__impressionsCarte.length > 0, null, { timeout: 30_000 }), "avant « impression directe (Alt+I) : fenêtre d'impression avec l'image autorisée de la carte … »");
 const impressionsCarte = await page.evaluate(() => window.__impressionsCarte);
 if (impressionsCarte[0]?.png) writeFileSync(join(OUT, "impression-carte.png"), Buffer.from(impressionsCarte[0].png.split(",")[1], "base64"));
 check("impression directe (Alt+I) : fenêtre d'impression avec l'image autorisée de la carte enregistrée", impressionsCarte.length === 1 && impressionsCarte[0].titre.startsWith("Carte de recette") && impressionsCarte[0].largeur > 300 && impressionsCarte[0].src === "blob:", JSON.stringify(impressionsCarte.map(({ png: _p, ...x }) => x)));
@@ -1292,11 +1296,11 @@ check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[
     await page.locator("[data-gd-site-lon]").fill(String(lon));
     await page.locator("[data-gd-site-lat]").fill(String(lat));
     await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
-    await page.waitForFunction((y) => document.querySelector("[data-gd-site]")?.getAttribute("data-gd-site") === "ok" && document.querySelector("[data-gd-site-lieu]")?.textContent?.includes(y), String(lat), { timeout: 20_000 }).catch(() => undefined);
+    await attendu(page.waitForFunction((y) => document.querySelector("[data-gd-site]")?.getAttribute("data-gd-site") === "ok" && document.querySelector("[data-gd-site-lieu]")?.textContent?.includes(y), String(lat), { timeout: 20_000 }), "avant « site · grille affichée : valeur de la cellule lue (225) avec sa source »");
   };
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
-  await page.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
+  await attendu(page.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }), "avant « site · grille affichée : valeur de la cellule lue (225) avec sa source »");
   await lireSiteA(-8.79, 30.15);
   const grille = page.locator("[data-gd-site-rubrique='grilles']");
   const texteGrille = ((await grille.textContent()) ?? "").replace(/\s+/g, " ");
@@ -1380,7 +1384,7 @@ check("barre territoriale : Alt+↑ puis Retour ramènent au pays", (await page.
 // --- Sélection par nombre de clics (D-GD-34), carte vierge : aucune couche de limites sur la carte, les unités viennent
 // du découpage en base (ZZ : provinces puis régions) ; 1 clic → province, 2 clics → région, 3 clics → région encore ---
 const selectionCourante = async () => (await page.locator("[data-geodata-page]").getAttribute("data-gd-selection")) ?? "";
-const attendreSelection = (attendu) => page.waitForFunction((a) => document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-selection") === a, attendu, { timeout: 10_000 }).catch(() => undefined);
+const attendreSelection = (selection) => attendu(page.waitForFunction((a) => document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-selection") === a, selection, { timeout: 10_000 }), "avant « clics, carte vierge : 1 clic sélectionne la province (niveau le plus élémentaire en … »");
 await deplierFil(page);
 await choixRegion.selectOption({ label: "Région synthétique Nord" });
 await page.locator("[data-gd-territoires][data-gd-niveaux='1']").waitFor({ state: "attached" });
@@ -1390,13 +1394,13 @@ const canevas = await page.locator(".maplibregl-canvas").boundingBox();
 const xClic = canevas.x + canevas.width * 0.35, yClic = canevas.y + canevas.height * 0.5;
 await page.mouse.click(xClic, yClic);
 await attendreSelection("2:1001");
-await page.locator("[data-gd-fiche='1001']").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-fiche='1001']").waitFor({ timeout: 10_000 }), "avant « clics, carte vierge : 1 clic sélectionne la province (niveau le plus élémentaire en … »");
 check("clics, carte vierge : 1 clic sélectionne la province (niveau le plus élémentaire en base), fiche ouverte, aucune couche ajoutée", (await selectionCourante()) === "2:1001" && (await page.locator("[data-gd-fiche='1001']").count()) === 1 && (await page.locator("[data-gd-couche-active]").filter({ hasText: "Provinces synthétiques (test)" }).count()) === 0, await selectionCourante());
 await page.waitForTimeout(650);
 const zoomAvantClics = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
 await page.mouse.dblclick(xClic, yClic);
 await attendreSelection("1:1");
-await page.locator("[data-gd-fiche='1']").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-fiche='1']").waitFor({ timeout: 10_000 }), "avant « clics, carte vierge : 2 clics rapides sélectionnent la région (parent lu en base), fiche … »");
 check("clics, carte vierge : 2 clics rapides sélectionnent la région (parent lu en base), fiche de la région", (await selectionCourante()) === "1:1" && (await page.locator("[data-gd-fiche='1']").count()) === 1, await selectionCourante());
 check("à proximité (D-GD-49) : sans couche de points sur la carte, la fiche dit quoi afficher pour compter les équipements proches", (await page.locator("[data-gd-fiche='1'] [data-gd-proximite-vide]").count()) === 1);
 check("fiabilité déclarée (D-GD-51) : sans indice déclaré par la source, la fiche dit « Non évalué », jamais une valeur calculée", (await page.locator("[data-gd-fiche='1'] [data-gd-fiabilite='non-evaluee']").count()) === 1 && ((await page.locator("[data-gd-fiche='1'] [data-gd-fiabilite]").textContent()) ?? "").includes("Non évalué (non déclaré par la source)"));
@@ -1421,7 +1425,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
   const ongletPage = async (o, re) => { await page.locator(`[data-gd-onglet-page="${o}"]`).click(); await page.waitForURL(re); };
   const bord = page.locator("[data-gd-tableau-bord]");
   const zoneBord = () => bord.getAttribute("data-gd-zone");
-  const attendreZone = (z) => page.waitForFunction((a) => document.querySelector("[data-gd-tableau-bord]")?.getAttribute("data-gd-zone") === a, z, { timeout: 15_000 }).catch(() => undefined);
+  const attendreZone = (z) => attendu(page.waitForFunction((a) => document.querySelector("[data-gd-tableau-bord]")?.getAttribute("data-gd-zone") === a, z, { timeout: 15_000 }), "avant « onglets : sept onglets dans la barre (Source en tête, SU-1), Cartes thématiques actif par … »");
   check("onglets : sept onglets dans la barre (Source en tête, SU-1), Cartes thématiques actif par défaut, ☰ à droite", (await page.locator("[data-gd-onglet-page]").allTextContents()).join("|") === "Source|Cartes thématiques|Chiffres clés 2024|Tableaux RGPH 2024|CEE 2024|Concepts et définitions|Fiche d'information"
     && (await page.locator('[data-gd-onglet-page="cartes"]').getAttribute("aria-current")) === "page"
     && (await page.locator("[data-gd-menu]").boundingBox()).x > (await page.locator("[data-gd-barre-onglets]").boundingBox()).x);
@@ -1434,7 +1438,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     page.on("response", releverMatrice);
     const panneau = page.locator("[data-gd-source-panel]");
     const compte = page.locator("[data-gd-source-compte]");
-    const attendrePanneau = () => page.waitForFunction(() => !!document.querySelector("[data-gd-source-vide], [data-gd-source-compte]"), null, { timeout: 15_000 }).catch(() => undefined);
+    const attendrePanneau = () => attendu(page.waitForFunction(() => !!document.querySelector("[data-gd-source-vide], [data-gd-source-compte]"), null, { timeout: 15_000 }), "avant « Source : la préférence de mouvement réduit désactive la rotation »");
     const zoomAvantSource = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
     await ongletPage("source", /\/geodata\/source$/);
     await panneau.waitFor();
@@ -1503,7 +1507,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await ongletPage("cartes", /\/geodata(#.*)?$/);
     await ongletPage("source", /\/geodata\/source$/);
     await panneau.locator("[data-gd-source-mode=registre]").click();
-    await compte.waitFor({ timeout: 15_000 }).catch(() => undefined);
+    await attendu(compte.waitFor({ timeout: 15_000 }), "avant « Publications : la famille F03 conserve FeenWay et exclut la couche sans rattachement »");
     await panneau.getByRole("button", { name: "Couches publiées", exact: true }).click();
     const famillePublication = panneau.getByLabel("Famille", { exact: true });
     await famillePublication.selectOption("F03");
@@ -1624,13 +1628,13 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await premiere.locator("summary").click();
     await premiere.locator("[data-gd-source-diagnostic]").click();
     const resultat = premiere.locator("[data-gd-source-diagnostic-resultat]");
-    await resultat.waitFor({ timeout: 15_000 }).catch(() => undefined);
+    await attendu(resultat.waitFor({ timeout: 15_000 }), "avant « Source : diagnostic sur les conditions réelles en base — source non activée, droits non … »");
     check("Source : diagnostic sur les conditions réelles en base — source non activée, droits non qualifiés, aucune exécution", ((await resultat.textContent()) ?? "").includes("Source non activée pour l'exploitation") && ((await resultat.textContent()) ?? "").includes("Droit non autorisé") && ((await resultat.textContent()) ?? "").includes("aucune exécution"));
     // Matrice de disponibilité (SU-4) : calculée par le serveur pour le territoire courant ; correspondances chargées avec le
     // registre (`--registre-sources`) ; cinq états, comptes de sous-familles (jamais un pourcentage), « inconnu » ≠ absent.
     check("chaîne administrative : correspondances de disponibilité chargées en base, ou inchangées", /Correspondances de disponibilité : (chargées|inchangées)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Correspondances/.test(l)).join(" | "));
     await page.locator("[data-gd-source-mode='disponibilite']").click();
-    await page.waitForFunction(() => !!document.querySelector("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]"), null, { timeout: 20_000 }).catch(() => undefined);
+    await attendu(page.waitForFunction(() => !!document.querySelector("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]"), null, { timeout: 20_000 }), "avant « Disponibilité : légende des cinq états, comptes de sous-familles égaux au nombre de … »");
     if ((await page.locator("[data-gd-dispo]").count()) === 1) {
       const totaux = await page.locator("[data-gd-dispo-total]").evaluateAll((els) => els.map((e) => [e.getAttribute("data-gd-dispo-total"), Number(e.textContent)]));
       const somme = totaux.reduce((a, [, n]) => a + n, 0);
@@ -1708,12 +1712,12 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
   const zoomAvant = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
   await ongletPage("chiffres-cles", /\/geodata\/chiffres-cles$/);
   await attendreZone("1:1");
-  await page.locator('[data-gd-chiffre="population-legale"]').waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await attendu(page.locator('[data-gd-chiffre="population-legale"]').waitFor({ timeout: 15_000 }), "avant « onglets : la région sélectionnée sur la carte ouvre Chiffres clés sur cette zone »");
   check("onglets : la région sélectionnée sur la carte ouvre Chiffres clés sur cette zone", (await zoneBord()) === "1:1" && (await bord.getAttribute("data-gd-zone-nom")) === "Région synthétique Nord", await zoneBord());
   check("onglets : valeur absente de la zone → « Donnée non disponible », jamais zéro", ((await page.locator('[data-gd-chiffre="population-legale"]').textContent()) ?? "").includes("Donnée non disponible"));
   await page.locator('[data-gd-filtre-niveau="1"]').selectOption("");
   await attendreZone("0:ZZ");
-  await page.waitForFunction(() => document.querySelector('[data-gd-chiffre="population-legale"]')?.getAttribute("data-gd-chiffre-valeur") === "1000", null, { timeout: 15_000 }).catch(() => undefined);
+  await attendu(page.waitForFunction(() => document.querySelector('[data-gd-chiffre="population-legale"]')?.getAttribute("data-gd-chiffre-valeur") === "1000", null, { timeout: 15_000 }), "avant « onglets : filtre de zone → pays ; valeurs lues en base, rapport calculé marqué « * » »");
   const urb = await page.locator('[data-gd-chiffre="taux-urbanisation"]').textContent();
   check("onglets : filtre de zone → pays ; valeurs lues en base, rapport calculé marqué « * »", (await page.locator('[data-gd-chiffre="population-legale"]').getAttribute("data-gd-chiffre-valeur")) === "1000" && /60,0\*/.test(urb ?? "") && (await page.locator("[data-gd-compteur]").count()) === 1, urb);
   const bloc = page.locator('[data-gd-bloc="population-evolution"]');
@@ -1732,23 +1736,23 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
   await bloc.locator('[data-gd-tri="0"]').click();
   check("onglets : tableau triable (en-tête de colonne)", (await bloc.locator('th[aria-sort="descending"]').count()) === 1);
   await ongletPage("tableaux", /\/geodata\/tableaux$/);
-  await page.locator('[data-gd-bloc^="theme-"]').first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await attendu(page.locator('[data-gd-bloc^="theme-"]').first().waitFor({ timeout: 15_000 }), "avant « onglets : Tableaux RGPH — un tableau par thème, la CEE servie par son onglet »");
   const themes = await page.locator('[data-gd-bloc^="theme-"] h3').allTextContents();
   check("onglets : Tableaux RGPH — un tableau par thème, la CEE servie par son onglet", themes.length === 1 && themes[0].startsWith("Démographie"), themes.join(" | "));
   // Adresse partageable : ouverte dans un nouvel onglet du navigateur, elle mène au même onglet de GeoData.
   const autre = await page.context().newPage();
   await autre.goto(`${BASE}/geodata/tableaux`);
-  await autre.locator('[data-gd-bloc^="theme-"]').first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+  await attendu(autre.locator('[data-gd-bloc^="theme-"]').first().waitFor({ timeout: 20_000 }), "avant « onglets : l'adresse de l'onglet s'ouvre telle quelle (rechargement, partage) »");
   check("onglets : l'adresse de l'onglet s'ouvre telle quelle (rechargement, partage)", (await autre.locator('[data-gd-onglet-page="tableaux"]').getAttribute("aria-current")) === "page" && (await autre.locator('[data-gd-bloc^="theme-"]').count()) >= 1);
   await autre.close();
   await ongletPage("cee", /\/geodata\/cee$/);
-  await page.locator('[data-gd-bloc="cee-type"]').waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await attendu(page.locator('[data-gd-bloc="cee-type"]').waitFor({ timeout: 15_000 }), "avant « onglets : CEE 2024 — tableaux de la définition en base, absent « Donnée non disponible » »");
   check("onglets : CEE 2024 — tableaux de la définition en base, absent « Donnée non disponible »", ((await page.locator('[data-gd-bloc="cee-type"] td').first().textContent()) ?? "").includes("Donnée non disponible"));
   await ongletPage("concepts", /\/geodata\/concepts$/);
-  await page.locator("[data-gd-concept]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await attendu(page.locator("[data-gd-concept]").first().waitFor({ timeout: 15_000 }), "avant « onglets : Concepts — sous-onglets Arabe / Français, texte lu en base, arabe absent « … »");
   const conceptsFr = await page.locator("[data-gd-concept] dt").allTextContents();
   await page.locator('[data-gd-concepts-langue="ar"]').click();
-  await page.locator("[data-gd-concepts-vide]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await attendu(page.locator("[data-gd-concepts-vide]").waitFor({ timeout: 10_000 }), "avant « onglets : Concepts — sous-onglets Arabe / Français, texte lu en base, arabe absent « … »");
   check("onglets : Concepts — sous-onglets Arabe / Français, texte lu en base, arabe absent « Donnée non disponible »", conceptsFr.join("|") === "Concept synthétique" && (await page.locator("[data-gd-concepts-vide]").count()) === 1);
   await page.goBack(); await page.waitForURL(/\/geodata\/cee$/);
   check("onglets : bouton Retour du navigateur → onglet précédent", (await page.locator('[data-gd-onglet-page="cee"]').getAttribute("aria-current")) === "page");
@@ -1780,7 +1784,8 @@ await page.locator("[data-gd-type='vecteurs']").click();
 const carteRegions = page.locator("[data-gd-couche-catalogue]").filter({ hasText: "Régions synthétiques (test)" });
 if (!(await carteRegions.count())) await page.locator("[data-gd-entete-categorie='test']").click();
 await carteRegions.locator("[data-gd-ajouter]").click();
-await page.locator("[data-gd-couche-active]").filter({ hasText: "Régions synthétiques (test)" }).waitFor({ state: "attached", timeout: 20_000 }).catch(() => undefined);
+// L'onglet Couches n'est pas monté pendant que le Catalogue est ouvert : c'est la carte du Catalogue qui dit la couche posée.
+await attendu(carteRegions.locator("[data-gd-ajouter]:disabled").waitFor({ timeout: 20_000 }), "avant « niveaux : au pays, Retour inactif »");
 check("niveaux : au pays, Retour inactif", (await page.locator("[data-gd-retour]").isDisabled()) === true);
 await ouvrirRecherche(page);
 await page.locator("[data-gd-recherche]").fill("Région synthétique Nord");
@@ -1804,12 +1809,12 @@ const xC = canevas2.x + canevas2.width * 0.35, yC = canevas2.y + canevas2.height
 const zoomAvant2 = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
 await page.mouse.click(xC, yC);
 await attendreSelection("2:1001");
-await page.locator("[data-gd-fiche='1001']").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-fiche='1001']").waitFor({ timeout: 10_000 }), "avant « clics, couches chargées : 1 clic sélectionne la province touchée (plus petit niveau … »");
 check("clics, couches chargées : 1 clic sélectionne la province touchée (plus petit niveau chargé)", (await selectionCourante()) === "2:1001" && (await page.locator("[data-gd-fiche='1001']").count()) === 1, await selectionCourante());
 await page.waitForTimeout(500);
 await page.mouse.dblclick(xC, yC);
 await attendreSelection("1:1");
-await page.locator("[data-gd-fiche='1']").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-fiche='1']").waitFor({ timeout: 10_000 }), "avant « clics, couches chargées : 2 clics sélectionnent la région de la couche chargée »");
 check("clics, couches chargées : 2 clics sélectionnent la région de la couche chargée", (await selectionCourante()) === "1:1" && (await page.locator("[data-gd-fiche='1']").count()) === 1 && (await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom")) === zoomAvant2, await selectionCourante());
 await page.waitForTimeout(500);
 await page.mouse.click(xC, yC); await page.mouse.click(xC, yC); await page.mouse.click(xC, yC);
@@ -1956,7 +1961,7 @@ await page.screenshot({ path: join(OUT, "design-l1-carte-pressee-412.png") });
   const tel0 = await tactile.newPage();
   await tel0.addInitScript(() => { try { localStorage.removeItem("geodata.derniere-carte"); } catch { /* sans stockage */ } });
   await tel0.goto(`${BASE}/geodata`);
-  await tel0.locator("[data-gd-accueil]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await attendu(tel0.locator("[data-gd-accueil]").waitFor({ timeout: 15_000 }), "avant « ARRIVÉE · téléphone : consigne ≤ 25 % de la carte, sans recouvrir la colonne (≤ 56 px) ; … »");
   await tel0.waitForTimeout(800);
   const a = await tel0.evaluate(() => {
     const c = document.querySelector("[data-gd-accueil]")?.getBoundingClientRect(), m = document.querySelector("main.gd-carte").getBoundingClientRect();
@@ -2054,7 +2059,7 @@ check("L7 · « Plus » de GeoData : feuille ouverte, navigation principale en t
 await page.screenshot({ path: join(OUT, "02d-telephone-plus.png") });
 await page.keyboard.press("Escape");
 await feuilleGd.waitFor({ state: "hidden", timeout: 5_000 });
-await page.waitForFunction(() => document.querySelector("[data-gd-barre-bas='plus']")?.getAttribute("aria-expanded") === "false" && document.activeElement?.getAttribute("data-gd-barre-bas") === "plus", null, { timeout: 5_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-gd-barre-bas='plus']")?.getAttribute("aria-expanded") === "false" && document.activeElement?.getAttribute("data-gd-barre-bas") === "plus", null, { timeout: 5_000 }), "avant « L7 · Échap ferme la feuille, rend le focus à « Plus » et remet aria-expanded à false »");
 check("L7 · Échap ferme la feuille, rend le focus à « Plus » et remet aria-expanded à false", (await plusGd.getAttribute("aria-expanded")) === "false" && await page.evaluate(() => document.activeElement?.getAttribute("data-gd-barre-bas") === "plus"));
 await barreBas.locator("[data-gd-barre-bas='carte']").click();
 check("barre du bas : « Carte » ferme panneaux et volets", (await page.locator("[data-gd-volet-ouvert], .gd-panneau.gd-ouvert").count()) === 0 && (await barreBas.locator("[data-gd-barre-bas='carte']").getAttribute("aria-pressed")) === "true");
@@ -2115,7 +2120,7 @@ const stockage = await pf.evaluate(() => localStorage.getItem("fadi.fournisseurs
 await pf.goto(`${BASE}/geodata`);
 await pf.locator("[data-gd-mini-fond]").waitFor();
 // Les fournisseurs saisis sont relus après le montage : attendre le fond MapTiler par défaut avant de lire la liste (sans changer le critère).
-await pf.waitForFunction(() => document.querySelector("[data-gd-mini-fond]")?.getAttribute("data-gd-fond-actif") === "navigateur:maptiler:satellite", null, { timeout: 15_000 }).catch(() => {});
+await attendu(pf.waitForFunction(() => document.querySelector("[data-gd-mini-fond]")?.getAttribute("data-gd-fond-actif") === "navigateur:maptiler:satellite", null, { timeout: 15_000 }), "avant « GeoData : fonds MapTiler et fournisseur saisi proposés ; nouvelle carte sur le fond … »");
 const optionsFond = (await choixFonds(pf, true)).map((c) => c.texte);
 check("GeoData : fonds MapTiler et fournisseur saisi proposés ; nouvelle carte sur le fond MapTiler par défaut", optionsFond.includes("MapTiler — Satellite") && optionsFond.includes("Fournisseur recette modifié") && (await fondActif(pf)) === "navigateur:maptiler:satellite", optionsFond.join(" | "));
 await pf.locator("[data-gd-avis-fond]").waitFor({ timeout: 15_000 });
@@ -2155,14 +2160,14 @@ check("GEO 08 · un tiers : carte, couche privée et fiche d'export refusées (4
   await pr.route("**/geodata/api/tuiles/**", (r) => r.fulfill({ status: 403, body: "" }));
   await pr.goto(`${BASE}/geodata`);
   await pr.locator(".maplibregl-canvas").waitFor({ timeout: 20_000 });
-  await pr.waitForFunction(() => document.querySelector("[data-gd-moteur]")?.getAttribute("data-gd-etat-moteur") === "pret", null, { timeout: 20_000 }).catch(() => undefined);
+  await attendu(pr.waitForFunction(() => document.querySelector("[data-gd-moteur]")?.getAttribute("data-gd-etat-moteur") === "pret", null, { timeout: 20_000 }), "avant « P2 · contour d'arrivée refusé : aucune panne de la carte »");
   check("P2 · contour d'arrivée refusé : aucune panne de la carte", (await pr.locator("[data-gd-erreur-carte]").count()) === 0);
   await onglet(pr, "catalogue");
   await pr.locator("[data-gd-entete-categorie='test']").click();
   const carteRefus = pr.locator("[data-gd-couche-catalogue]").filter({ hasText: "Unités synthétiques (test)" });
   await carteRefus.waitFor();
   await carteRefus.locator("[data-gd-ajouter]").click();
-  await pr.locator("[data-gd-avis-couches]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await attendu(pr.locator("[data-gd-avis-couches]").waitFor({ timeout: 15_000 }), "avant « P2 · tuiles d'une couche refusées : avis non bloquant qui nomme la couche, moteur prêt, … »");
   const etatMoteur = await pr.locator("[data-gd-moteur]").getAttribute("data-gd-etat-moteur");
   check("P2 · tuiles d'une couche refusées : avis non bloquant qui nomme la couche, moteur prêt, outils disponibles",
     (await pr.locator("[data-gd-avis-couches]").count()) === 1 && ((await pr.locator("[data-gd-avis-couches]").textContent()) ?? "").includes("Unités synthétiques") &&
@@ -2198,28 +2203,28 @@ await ajouterSansGl.waitFor();
 if (await ajouterSansGl.isEnabled()) await ajouterSansGl.click();
 await onglet(p2, "couches");
 await p2.locator("[data-gd-couche-active]").filter({ hasText: "Unités synthétiques" }).first().getByRole("button", { name: "Table" }).click();
-await p2.waitForFunction(() => document.querySelectorAll("[data-gd-table] [data-gd-ligne]").length > 0, null, { timeout: 10_000 }).catch(() => undefined);
+await attendu(p2.waitForFunction(() => document.querySelectorAll("[data-gd-table] [data-gd-ligne]").length > 0, null, { timeout: 10_000 }), "avant « GEO 11 · sans WebGL : catalogue, ajout d'une couche et table de ses lignes utilisables »");
 check("GEO 11 · sans WebGL : catalogue, ajout d'une couche et table de ses lignes utilisables", (await p2.locator("[data-gd-table] [data-gd-ligne]").count()) > 0 && (await p2.locator("[data-gd-moteur]").getAttribute("data-gd-etat-moteur")) === "sans-webgl");
 // P7 : sans carte, Alt+O ouvre l'altitude au point avec le focus sur la longitude ; la lecture se fait par coordonnées.
 await p2.locator("[data-gd-table]").getByRole("button", { name: "Fermer la table" }).click().catch(() => undefined);
 await p2.locator("body").press("Alt+o");
-await p2.waitForFunction(() => document.activeElement?.hasAttribute("data-gd-saisie-lon"), null, { timeout: 5000 }).catch(() => undefined);
+await attendu(p2.waitForFunction(() => document.activeElement?.hasAttribute("data-gd-saisie-lon"), null, { timeout: 5000 }), "avant « P7 · sans WebGL : Alt+O met le focus sur la longitude de la saisie »");
 check("P7 · sans WebGL : Alt+O met le focus sur la longitude de la saisie", await p2.evaluate(() => !!document.activeElement?.hasAttribute("data-gd-saisie-lon")));
 await p2.keyboard.type("-7.6");
 await p2.locator("[data-gd-saisie-lat]").fill("33.5");
 await p2.keyboard.press("Enter");
-await p2.locator("[data-gd-terrain-point]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(p2.locator("[data-gd-terrain-point]").waitFor({ timeout: 10_000 }), "avant « P7 · sans WebGL : l'altitude par coordonnées répond (valeur ou motif, jamais estimée) »");
 check("P7 · sans WebGL : l'altitude par coordonnées répond (valeur ou motif, jamais estimée)", (await p2.locator("[data-gd-terrain-point]").count()) === 1);
 await p2.screenshot({ path: join(OUT, "p7-sans-webgl-altitude.png") });
 // P13 sans WebGL : l'analyse de site se fait par la fiche ou par coordonnées saisies.
 await p2.evaluate(() => document.activeElement?.blur());
 await p2.locator("body").press("Alt+q");
-await p2.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }).catch(() => undefined);
+await attendu(p2.locator("[data-gd-site-lon]").waitFor({ state: "attached", timeout: 5000 }), "avant « P13 · sans WebGL : lecture de site par coordonnées saisies (sept rubriques) »");
 await ouvrirLireLieu(p2);
 await p2.locator("[data-gd-site-lon]").fill("-8.9");
 await p2.locator("[data-gd-site-lat]").fill("30.1");
 await p2.locator("[data-gd-site-coordonnees] button[type='submit']").click();
-await p2.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }).catch(() => undefined);
+await attendu(p2.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }), "avant « P13 · sans WebGL : lecture de site par coordonnées saisies (sept rubriques) »");
 check("P13 · sans WebGL : lecture de site par coordonnées saisies (sept rubriques)", (await p2.locator("[data-gd-site-rubrique]").count()) === 7);
 await sansGl.close();
 
@@ -2329,13 +2334,13 @@ let routesPrix = false;
       check("prix · fiche : tri au clavier, sens annoncé (aria-sort)", sens1 === "descending" && sens2 === "ascending", `${sens1} → ${sens2}`);
       // Comparaison : aucune référence officielle autorisée (couche officielle non autorisée) → impossible, raison donnée.
       const compApi = (await lire("/prix/comparaison?code=6141010&type=appartement&transaction=vente")).body;
-      await pp.waitForFunction(() => !["chargement", null].includes(document.querySelector("[data-gd-prix-comparaison]")?.getAttribute("data-gd-prix-comparaison") ?? null), null, { timeout: 15_000 }).catch(() => undefined);
+      await attendu(pp.waitForFunction(() => !["chargement", null].includes(document.querySelector("[data-gd-prix-comparaison]")?.getAttribute("data-gd-prix-comparaison") ?? null), null, { timeout: 15_000 }), "avant « prix · comparaison : « Comparaison impossible » (aucune référence officielle) »");
       const comp = await section.locator("[data-gd-prix-comparaison]").getAttribute("data-gd-prix-comparaison");
       const texteComp = espaces(await section.locator("[data-gd-prix-comparaison-impossible]").textContent().catch(() => ""));
       check("prix · comparaison : « Comparaison impossible » (aucune référence officielle)", comp === "impossible" && texteComp.includes("Comparaison impossible") && compApi?.comparable === false, `${comp} ; API ${JSON.stringify({ comparable: compApi?.comparable, motif: compApi?.motif, dimensions: compApi?.dimensionsIncompatibles })}`);
       const dimensions = await section.locator("[data-gd-prix-dimension]").count();
       check("prix · comparaison : la raison est affichée (dimensions en cause ou motif du serveur, ici l'absence de référence officielle)", dimensions >= 1 || /référence officielle/i.test(texteComp.replace("Comparaison impossible", "")), texteComp);
-      await pp.waitForFunction(() => document.querySelector("[data-gd-prix-cellules]")?.getAttribute("data-gd-prix-cellules") !== "chargement", null, { timeout: 15_000 }).catch(() => undefined);
+      await attendu(pp.waitForFunction(() => document.querySelector("[data-gd-prix-cellules]")?.getAttribute("data-gd-prix-cellules") !== "chargement", null, { timeout: 15_000 }), "avant « prix · instantané : « Aucun instantané publié » avec son état »");
       const cel = await section.locator("[data-gd-prix-cellules]").getAttribute("data-gd-prix-cellules");
       check("prix · instantané : « Aucun instantané publié » avec son état", cel === "aucun" && (await section.locator("[data-gd-prix-sans-instantane] [data-gd-etat-prix]").count()) === 1 && espaces(await section.locator("[data-gd-prix-sans-instantane]").textContent()).includes("Aucun instantané publié"), cel ?? "");
       // Export : le lien n'est offert qu'aux comptes qui ont la capacité serveur « prix-exporter » (un rôle GeoData).
@@ -2384,7 +2389,7 @@ async function releve() {
 }
 await en.goto(`${BASE}/geodata`);
 await en.locator("[data-geodata-page]").waitFor();
-await en.locator("[data-gd-accueil]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(en.locator("[data-gd-accueil]").waitFor({ timeout: 10_000 }), "avant « interface anglaise : consigne d'arrivée traduite (P1) »");
 if (await en.locator("[data-gd-accueil]").count()) check("interface anglaise : consigne d'arrivée traduite (P1)", ((await en.locator("[data-gd-accueil] h2").textContent()) ?? "") === "Welcome to GeoData" && ((await en.locator("[data-gd-accueil-catalogue]").textContent()) ?? "").trim() === "Open the catalogue");
 await releve();
 for (const v of ["donnees", "cartes", "etudes", "import", "export"]) { await volet(en, v); await releve(); }
@@ -2393,7 +2398,7 @@ await en.locator("[data-gd-mini-fond]").click(); await releve(); await en.keyboa
 await deplierFil(en); await releve();
 check("interface anglaise (D-GD-38) : ≡ et son panneau nommés en anglais", (await en.locator("[data-gd-mini-navigation]").getAttribute("title")) === "Administrative navigation" && (await en.locator("[data-gd-navigation-flottante]").getAttribute("aria-label")) === "Administrative navigation");
 await en.locator("[data-gd-mini-navigation]").click();
-await en.locator("[data-gd-mini-champs]").click(); await en.locator("[data-gd-champs]").waitFor({ timeout: 10_000 }).catch(() => undefined); await releve(); await en.locator("[data-gd-mini-champs]").click();
+await en.locator("[data-gd-mini-champs]").click(); await attendu(en.locator("[data-gd-champs]").waitFor({ timeout: 10_000 }), "avant « interface anglaise : panneau « Prix immobiliers » relevé (couches, motifs, sources et … »"); await releve(); await en.locator("[data-gd-mini-champs]").click();
 await menuCartes(en); await releve(); await en.locator("[data-gd-menu]").click();
 for (const o of ["chiffres-cles", "tableaux", "cee", "concepts"]) { await en.locator(`[data-gd-onglet-page="${o}"]`).click(); await en.locator(`[data-gd-tableau-bord="${o}"]`).waitFor(); await en.waitForTimeout(1200); await releve(); }
 await en.locator("[data-gd-concepts-langue='ar']").click(); await releve();

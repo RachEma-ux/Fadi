@@ -22,6 +22,7 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox";
@@ -216,7 +217,7 @@ async function bandeau(page, racine, contexte) {
   const clair = (c) => { const n = (c.match(/\d+/g) ?? []).slice(0, 3).map(Number); return n.length === 3 && n.every((x) => x > 200); };
   check(`${contexte} : le menu et la page Informations gardent un texte foncé (rien n'hérite du bandeau sombre)`, !clair(couleurMenu) && !clair(couleurInfo), `${couleurMenu} · ${couleurInfo}`);
   await page.keyboard.press("Escape");
-  await info.waitFor({ state: "hidden", timeout: 5000 }).catch(() => undefined);
+  await attendu(info.waitFor({ state: "hidden", timeout: 5000 }), "avant « … : Échap referme le menu »");
   if (await racine.locator(".planche-menu-liste").count()) await page.keyboard.press("Escape");
   check(`${contexte} : Échap referme le menu`, (await racine.locator(".planche-menu-liste").count()) === 0);
 }
@@ -283,10 +284,10 @@ async function raccourcisHarmonises(page) {
   check("lot 6 : le bouton de recherche annonce Maj + S", /Maj \+ S/.test((await racine.locator("[data-planche-recherche]").getAttribute("title")) ?? ""));
   await page.keyboard.press("Shift+S");
   const dialogue = racine.locator("[data-planche-recherche-dialogue]");
-  await dialogue.waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
+  await attendu(dialogue.waitFor({ state: "visible", timeout: 5000 }), "avant « lot 6 : Maj + S ouvre la recherche d'outil »");
   check("lot 6 : Maj + S ouvre la recherche d'outil (comme SketchUp)", await dialogue.isVisible());
   await page.keyboard.press("Escape");
-  await dialogue.waitFor({ state: "hidden", timeout: 5000 }).catch(() => undefined);
+  await attendu(dialogue.waitFor({ state: "hidden", timeout: 5000 }), "avant « lot 6 : Alt + Maj + Z choisit Texte 3D »");
   await page.keyboard.press("Alt+Shift+Z");
   check("lot 6 : Alt + Maj + Z choisit Texte 3D", (await outil()) === "texte-3d", String(await outil()));
   await page.keyboard.press("Escape");
@@ -307,6 +308,7 @@ async function raccourcisHarmonises(page) {
  */
 async function fenetreDetachee(page, context) {
   const racine = page.locator("[data-sandbox-page] [data-sandbox-planche]");
+  // facultatif : sans fenêtre, le contrôle suivant le dit et compte l'échec
   const ouverture = context.waitForEvent("page", { timeout: 10000 }).catch(() => null);
   await racine.locator("[data-planche-bandeau-droite] [data-planche-detacher]").click();
   const w = await ouverture;
@@ -331,7 +333,7 @@ async function fenetreDetachee(page, context) {
   await w.screenshot({ path: join(OUT, "sandbox-fenetre-detachee.png") });
   // Fenêtre détachée rétrécie au format téléphone : la barre flottante y revient (commandes jamais perdues).
   await w.setViewportSize({ width: 700, height: 700 });
-  await w.locator(".barre-actions [data-planche-cadrer]").waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
+  await attendu(w.locator(".barre-actions [data-planche-cadrer]").waitFor({ state: "visible", timeout: 5000 }), "avant « fenêtre détachée étroite : la barre flottante reprend les commandes »");
   check("fenêtre détachée étroite : la barre flottante reprend les commandes", (await w.locator(".barre-actions [data-planche-cadrer]").isVisible()) && (await w.locator(".barre-actions [data-planche-detacher]").isVisible()));
   await w.setViewportSize({ width: taille.l, height: taille.h });
   await w.locator("[data-planche-fermer-rattacher]").waitFor({ state: "visible", timeout: 5000 });
@@ -587,7 +589,7 @@ try {
       await racine.locator('[data-planche-panneau-icone="dynamique"]').click();
       const dynamique = racine.locator('[data-planche-panneau="dynamique"]');
       // Panneau chargé à la demande (règle 3 de la proposition du 25 novembre 2026) : on attend son contenu affiché.
-      await dynamique.locator("[data-planche-dynamique-aucun]").waitFor({ timeout: 10000 }).catch(() => undefined);
+      await attendu(dynamique.locator("[data-planche-dynamique-aucun]").waitFor({ timeout: 10000 }), "avant « dynamique : sans sélection, le panneau demande de choisir un composant »");
       check("dynamique : sans sélection, le panneau demande de choisir un composant", (await dynamique.locator("[data-planche-dynamique-aucun]").count()) === 1);
       await racine.locator('[data-planche-outil="selection"]').first().click();
       await p3.keyboard.press("Control+a");

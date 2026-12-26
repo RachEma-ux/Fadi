@@ -40,6 +40,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrire } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -510,7 +511,7 @@ try {
     await d.close();
     const b = await open(bob, `/projets/${pid}?module=collaboration`, { viewport });
     await b.waitForSelector("[data-participants]", { timeout: 30000 });
-    await b.waitForLoadState("networkidle").catch(() => undefined);
+    await attendu(b.waitForLoadState("networkidle"), "avant « Collaboration (…) : aucune section Historique pour un non-responsable »");
     check(`Collaboration (${nom}) : aucune section Historique pour un non-responsable`, (await b.locator("[data-historique-projet]").count()) === 0);
     await b.close();
 

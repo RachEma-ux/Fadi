@@ -13,6 +13,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu as exiger } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -43,7 +44,7 @@ try {
   const vue = page.locator("[data-planche-vue]");
   const texte = async (loc) => ((await loc.textContent()) ?? "").replace(/\s+/g, " ").trim();
   const message = async (attendu) => {
-    await page.waitForFunction((d) => [...document.querySelectorAll("[data-planche-message]")].some((e) => (e.textContent ?? "").includes(d)), attendu, { timeout: 10000 }).catch(() => undefined);
+    await exiger(page.waitForFunction((d) => [...document.querySelectorAll("[data-planche-message]")].some((e) => (e.textContent ?? "").includes(d)), attendu, { timeout: 10000 }), `message « ${attendu} »`);
     const tous = (await page.locator("[data-planche-message]").allTextContents()).map((x) => x.replace(/\s+/g, " ").trim().replace(/^\| /, ""));
     return tous.find((x) => x.includes(attendu)) ?? tous.join(" | ");
   };
