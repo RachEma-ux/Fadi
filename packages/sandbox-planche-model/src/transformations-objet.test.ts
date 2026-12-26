@@ -116,6 +116,35 @@ describe("F05.4 · repères et transformations",()=>{
       expect(lu.echelle?.[k]).toBeCloseTo(1, 12);
     }
   });
+  it("origine décimale lointaine : pivot conservé à 1 µm près ou refus sans rien modifier", () => {
+    for (const [s, p] of [[1e-10, v3(2600000.02, 1200000, 512)], [1e-9, v3(2600000.025, 1200000, 512)]] as const) {
+      const m = structuredClone(fixture());
+      Object.assign(m.racine.occurrences.o1!, { transformation: [s,0,0,p.x,0,s,0,p.y,0,0,s,p.z,0,0,0,1] });
+      const avant = structuredClone(m);
+      const r = reinitialiserTransformationObjet(m, "o1", [], "echelle");
+      expect(m).toEqual(avant);
+      if (!r.ok) { expect(r.motif).toBe("singulier"); continue; }
+      const rouvert = lireModelePlanche(JSON.parse(JSON.stringify(r.modele)));
+      for (const modele of [r.modele, rouvert!]) {
+        const lu = lireTransformationObjet(modele, "o1", [], "parent")!;
+        for (const k of ["x", "y", "z"] as const) expect(Math.abs(lu.position[k] - p[k])).toBeLessThanOrEqual(1e-6);
+      }
+    }
+  });
+  it("le pivot conservé survit à l'enregistrement et à la réouverture", () => {
+    const m = structuredClone(fixture());
+    Object.assign(m.racine.occurrences.o6!, { transformation: [.1,0,0,.1,0,.1,0,.1,0,0,.1,.1,0,0,0,1] });
+    const r = reinitialiserTransformationObjet(m, "o6", [], "echelle");
+    if (!r.ok) throw Error(r.motif);
+    const rouvert = lireModelePlanche(JSON.parse(JSON.stringify(r.modele)));
+    if (!rouvert) throw Error("réouverture");
+    const lu = lireTransformationObjet(rouvert, "o6", [], "parent")!;
+    for (const k of ["x", "y", "z"] as const) {
+      expect(Math.abs(lu.position[k] - .1)).toBeLessThanOrEqual(1e-6);
+      expect(lu.echelle?.[k]).toBeCloseTo(1, 12);
+    }
+    expect(reinitialiserTransformationObjet(rouvert, "o6", [], "echelle")).toEqual({ ok: false, motif: "inchange" });
+  });
   it("arrondit la longueur sans changer la direction, et lit la vraie épaisseur",()=>{
     const m=fixture();
     expect(epaisseurPasObjet(m,undefined,["o6"])).toBe(.018);

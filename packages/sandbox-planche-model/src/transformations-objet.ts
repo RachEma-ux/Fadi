@@ -1,5 +1,5 @@
 import { appliquer, composer, contexte, deplacer, instancesEditees, inverserMatrice, matriceChemin, transformer, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
-import { add, cross, dot, len, scale, sub, v3, type Vec3 } from "./vecteur.js";
+import { add, cross, dot, len, scale, sub, TOL, v3, type Vec3 } from "./vecteur.js";
 
 export type RepereObjet = "modele" | "parent";
 export type ReinitialisationObjet = "echelle" | "inclinaison";
@@ -141,15 +141,17 @@ export function reinitialiserTransformationObjet(m: Modele,id: Id,chemin: readon
   correction[3] = retour.x;
   correction[7] = retour.y;
   correction[11] = retour.z;
-  // Le produit de la transaction native peut perdre le pivot par annulation de deux grands nombres ;
-  // un écart d'arrondi (relatif à la grandeur de l'origine) reste admis, un vrai déplacement non.
+  // Le produit de la transaction native peut perdre le pivot par annulation de deux grands nombres. L'écart admis est
+  // absolu : la tolérance du noyau (TOL, 1 µm), vérifiée sur la position réellement obtenue ; au-delà, rien n'est modifié.
+  const pivotGarde = (q: Vec3) => [q.x - p.x, q.y - p.y, q.z - p.z].every((e) => Number.isFinite(e) && Math.abs(e) <= TOL);
   const composee = composer(correction, ancien);
-  const garde = (v: number | undefined, c: number) => v !== undefined && Math.abs(v - c) <= eps * Math.max(1, Math.abs(c));
-  if (!composee.every(Number.isFinite) || !garde(composee[3], p.x) || !garde(composee[7], p.y) || !garde(composee[11], p.z)) {
-    return {ok:false,motif:"singulier"};
-  }
-  try { return {ok:true,modele:transformer(m,[id],correction,r.dans===undefined?{}:{dans:r.dans}).modele}; }
+  if (!composee.every(Number.isFinite) || !pivotGarde(origine(composee))) return {ok:false,motif:"singulier"};
+  let modele: Modele;
+  try { modele = transformer(m,[id],correction,r.dans===undefined?{}:{dans:r.dans}).modele; }
   catch { return {ok:false,motif:"singulier"}; }
+  const obtenue = lireContexte(modele,id,chemin)?.o.transformation;
+  if (!obtenue || !pivotGarde(origine(obtenue))) return {ok:false,motif:"singulier"};
+  return {ok:true,modele};
 }
 
 export function epaisseurPasObjet(m: Modele,dans: Id|undefined,ids: readonly Id[]): number|null {
