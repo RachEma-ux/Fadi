@@ -65,7 +65,7 @@ export function AxesSurTerrain({ modele, e, lu, cote, role, lecture, bati, poser
           {!erreur && <rect x={x} y={-v} width={u-x} height={v-y} stroke="currentColor" strokeWidth={d/70} fill="currentColor" fillOpacity=".06"/>}
           {r && [r.segments,r.lacunes].map((lignes,i)=><path key={i} fill="none" stroke="currentColor" strokeWidth={d/60}
             strokeDasharray={i ? [d/18,d/28].join(" ") : undefined}
-            d={lignes.map(([a,b])=>"M"+a.x+" "+(-a.y)+"L"+b.x+" "+(-b.y)).join("")}/>)}
+            d={lignes.map(ligne=>"M"+ligne.map(p=>p.x+" "+(-p.y)).join("L")).join("")}/>)}
           {coin && <circle cx={coin[0]} cy={-coin[1]} r={d/25} fill="currentColor"/>}
         </svg>
         <small role="status">{t(coin?"planche.axesTerrain.second":"planche.axesTerrain.coins")}</small>

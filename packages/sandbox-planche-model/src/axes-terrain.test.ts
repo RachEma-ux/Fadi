@@ -190,3 +190,44 @@ describe("PL2-074 · soudure sur pente après conversion WGS84",()=>{
     });
   }
 });
+
+describe("PL2-074 · lacunes continues",()=>{
+  const pt = (x:number,y:number)=>({x,y,z:0});
+  for (const largeur of [0.8,1.6,4]) for (const sens of [1,-1]) {
+    it(`compte la lacune de ${largeur} µm avant tolérance, sens ${sens}`,()=>{
+      const d = largeur*5e-7;
+      const faces = [-1,1].map(s=>[[pt(-1.5+s*0.25,s*d),pt(1.5+s*0.25,s*d),pt(0,s)]]);
+      const m = poserTerrainSite(modeleVide(),faces,info,"test").modele;
+      for (const milieu of [[],[0],[-4e-7,0,4e-7]]) {
+        const coordinates = [-0.5,...milieu,0.5].map(y=>depuisDessin(e,0,sens*y));
+        const voie = {...lu,objets:[{...lu.objets[0]!,geometrie:{type:"LineString",coordinates}}]};
+        const r = axesSurTerrain(m,e,voie,10,zone)!;
+        expect(r.segments.every(([a,b])=>a.y*b.y>=0)).toBe(true);
+        expect(r.lacunes).toHaveLength(largeur>1 ? 1 : 0);
+        expect(r.relief.lacunes).toBe(r.lacunes.length);
+      }
+    });
+  }
+  it("ne cumule pas deux lignes, deux portions séparées par du terrain ou une sortie de zone",()=>{
+    const r = projectionAxes([],zone,[]);
+    r.projeter([pt(0,0),pt(0,7e-7)]);
+    r.terminer();
+    r.projeter([pt(0,7e-7),pt(0,14e-7)]);
+    expect(r.lacunes).toHaveLength(0);
+    const sol = projectionAxes([[pt(-1,-1),pt(1,-1),pt(0,1)]],zone,[]);
+    sol.projeter([pt(-2,0),pt(2,0)]);
+    expect(sol.lacunes).toHaveLength(2);
+    const sortie = projectionAxes([],zone,[]);
+    sortie.projeter([pt(0,4),pt(0,6)]);
+    sortie.projeter([pt(0,6),pt(0,4)]);
+    expect(sortie.lacunes).toHaveLength(2);
+  });
+  it("mesure le chemin coudé et conserve ses sommets sans inventer de corde",()=>{
+    const r = projectionAxes([],zone,[]);
+    const a=pt(0,0), b=pt(6e-7,0), c=pt(6e-7,6e-7);
+    r.projeter([a,b]);
+    r.projeter([b,c]);
+    expect(r.lacunes).toEqual([[a,b,c]]);
+    expect(r.segments).toHaveLength(0);
+  });
+});

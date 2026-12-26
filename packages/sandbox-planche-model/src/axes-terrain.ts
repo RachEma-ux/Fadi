@@ -55,11 +55,25 @@ function indexer(faces: readonly Triangle[]) {
 
 export function projectionAxes(faces: readonly Triangle[], zone: ZoneAxes, cadre: readonly Pick<Vec3,"x"|"y">[]) {
   const visiter = indexer(faces);
-  const segments: Segment[] = [], lacunes: Segment[] = [];
+  const segments: Segment[] = [], lacunes: Vec3[][] = [];
+  // Un seul tracé par intervalle continu de la ligne, même dans un coude.
+  let manque: { points: Vec3[]; longueur: number } | undefined;
+  let finLigne: Vec3 | undefined;
+  function prolonger(a: Vec3,b: Vec3) {
+    manque ??= { points:[a], longueur:0 };
+    const avant = manque.longueur;
+    manque.longueur += dist(a,b);
+    manque.points.push(b);
+    if (avant<=TOL && manque.longueur>TOL) lacunes.push(manque.points);
+  }
   // Un sommet intermédiaire peut séparer deux fragments sous TOL dont
   // la réunion est insérable. Ne franchir ni changement de face ni lacune.
   let dernier: { rang:number; a:Vec3; b:Vec3; emis:boolean } | undefined;
-  function terminer() { dernier = undefined; }
+  function terminer() {
+    dernier = undefined;
+    manque = undefined;
+    finLigne = undefined;
+  }
   function ajouter(rang:number, a:Vec3, b:Vec3) {
     if (dernier && dernier.rang===rang && dist(dernier.b,a)<1e-9 &&
         (!dernier.emis || dist(a,b)<=TOL)) {
@@ -76,6 +90,8 @@ export function projectionAxes(faces: readonly Triangle[], zone: ZoneAxes, cadre
     dernier = {rang,a,b,emis};
   }
   function projeter([a,b]: Segment) {
+    if (finLigne?.x!==a.x || finLigne.y!==a.y) terminer();
+    finLigne = undefined;
     const plage: [number, number] = [0,1];
     const [x,y,u,v] = zone;
     if (!couper(plage,a.x-x,b.x-x) || !couper(plage,u-a.x,u-b.x) ||
@@ -86,11 +102,12 @@ export function projectionAxes(faces: readonly Triangle[], zone: ZoneAxes, cadre
       const cote = (v: Vec3) => (q.x-p.x)*(v.y-p.y)-(q.y-p.y)*(v.x-p.x);
       if (!couper(plage,cote(a),cote(b))) return;
     }
+    if (plage[0]>0) terminer();
+    if (plage[1]===1) finLigne = b;
     // Repartir de la portion visible, sans garder les poids des points hors zone.
     const local = (t: number): Vec3 => ({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y),z:0});
     const debutZone = local(plage[0]), finZone = local(plage[1]);
     const dx = finZone.x-debutZone.x, dy = finZone.y-debutZone.y;
-    const longueur = Math.hypot(dx,dy);
     const point = (t: number,z: number): Vec3 => ({x:debutZone.x+t*dx,y:debutZone.y+t*dy,z});
     const morceaux: { rang: number; debut: number; fin: number; altitude: (t:number)=>number }[] = [];
     visiter(boite([debutZone,finZone]), ([p,q,r],rang) => {
@@ -121,10 +138,11 @@ export function projectionAxes(faces: readonly Triangle[], zone: ZoneAxes, cadre
         else if (!premier || m.rang<premier.rang) premier=m;
       }
       if (!premier) {
-        terminer();
-        if ((fin-s)*longueur>TOL) lacunes.push([point(s,0),point(fin,0)]);
+        dernier = undefined;
+        prolonger(point(s,0),point(fin,0));
         continue;
       }
+      manque = undefined;
       const debut = point(s,premier.altitude(s)), arrivee = point(fin,premier.altitude(fin));
       ajouter(premier.rang,debut,arrivee);
     }
