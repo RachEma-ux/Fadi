@@ -168,7 +168,20 @@ try {
   const relire = async () => {
     await panneau.locator(".canevas-fermer").first().click();
     await panneau.waitFor({ state: "detached" });
-    await troisTemps("u", "publier-presentation");
+    // Tant que la relecture est retenue, aucune ancienne audience ne doit réapparaître.
+    const lecture = "**/sandbox/presentations";
+    const { promise: feuVert, resolve: liberer } = Promise.withResolvers();
+    await page.route(lecture, async (route) => {
+      await feuVert;
+      await route.fallback(); // Conserver aussi la réponse simulée de PLA-431.
+    }, { times: 1 });
+    try {
+      await Promise.all([page.waitForRequest(lecture), troisTemps("u", "publier-presentation")]);
+      await panneau.waitFor();
+      check("réouverture : aucune audience périmée pendant la lecture", !(await badge.isVisible()));
+    } finally {
+      liberer();
+    }
     await panneau.locator("[data-planche-publication='prete']").waitFor();
     await badge.waitFor();
     return ((await badge.textContent()) ?? "").trim();
@@ -207,19 +220,100 @@ try {
   // --- Position : A garde sa copie, B lit la copie sans position (ni direction du soleil) --------------------------------
   const lue = async (p, j) => (await appel(p, "GET", `/presentation/api/${j}`)).body?.publication;
   const soleil = { x: 0.3, y: -0.5, z: 0.8 };
+  // Retenir la liste réelle avant la seconde publication. La lecture suivante doit gagner.
+  await panneau.locator(".canevas-fermer").first().click();
+  await panneau.waitFor({ state: "detached" });
+  const retenirListe = () => page.evaluate(() => {
+    const lire = window.fetch;
+    window.listeRetenue = false;
+    const consommee = Promise.withResolvers();
+    window.listeConsommee = consommee.promise;
+    const retenue = Promise.withResolvers();
+    window.libererListe = retenue.resolve;
+    window.fetch = async (...args) => {
+      const reponse = await lire(...args);
+      if (new URL(reponse.url).pathname === "/sandbox/presentations") {
+        window.fetch = lire;
+        window.listeRetenue = true;
+        await retenue.promise;
+        const json = reponse.json.bind(reponse);
+        reponse.json = async () => {
+          const corps = await json();
+          // Après la lecture JSON, laisser le client traiter la réponse et React rendre le résultat.
+          requestAnimationFrame(() => requestAnimationFrame(() => consommee.resolve()));
+          return corps;
+        };
+      }
+      return reponse;
+    };
+  });
+  const libererListe = () => page.evaluate(async () => {
+    window.libererListe();
+    await window.listeConsommee;
+  });
+  await retenirListe();
+  await page.evaluate(() => {
+    const copies = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true, value: { copies, writeText: async (texte) => { copies.push(texte); } },
+    });
+  });
+  await troisTemps("u", "publier-presentation");
+  await page.waitForFunction(() => window.listeRetenue);
+  await troisTemps("Shift+l", "copier-lien-presentation");
+  check("Maj+L pendant la lecture : aucun lien issu de l’ancienne liste", await page.evaluate(() => navigator.clipboard.copies.length === 0));
   const avecSoleil = await appel(page, "POST", "/sandbox/presentations", { publication: { ...(await lue(page, jetonPub)), soleil }, echeance: null, audience: "organisations" });
   const jetonSoleil = avecSoleil.body?.presentation?.jeton;
+  const cibleChoisie = panneau.locator(`[data-planche-publication-item='${jetonPub}'][aria-current='true']`);
+  const autre = panneau.locator(`[data-planche-publication-item='${jetonSoleil}']`);
+  try {
+    await relire();
+    await autre.waitFor();
+    check("après relecture : la publication choisie reste sélectionnée", await cibleChoisie.isVisible());
+  } finally {
+    await libererListe();
+  }
+  await troisTemps("Shift+l", "copier-lien-presentation");
+  const copies = await page.evaluate(() => navigator.clipboard.copies);
+  check("réponses inversées : liste récente et lien choisi conservés", await autre.isVisible() && await cibleChoisie.isVisible()
+    && copies.length === 1 && copies[0].endsWith(`/presentation/${jetonPub}`));
   const [chezA, chezB] = [await lue(page, jetonSoleil), await lue(pageB, jetonSoleil)];
   check("le propriétaire relit la direction du soleil, un membre non ; la scène lui est servie", JSON.stringify(chezA?.soleil) === JSON.stringify(soleil) && chezB?.soleil === null && chezB?.scenes?.complete?.length > 0, `${avecSoleil.status}`);
   const illisible = await appel(page, "POST", "/sandbox/presentations", { publication: { ...chezA, scenes: { complete: "AAAA", allegee: "AAAA" } }, echeance: null, audience: "organisations" });
   check("copie sans position impossible : non ouverte aux organisations", illisible.status === 409 && illisible.body?.error === "non_montrable", `${illisible.status} ${illisible.body?.error}`);
   await appel(page, "POST", `/sandbox/presentations/${jetonSoleil}/revoquer`, {});
+  await relire();
 
   // --- A restreint (bouton de la ligne) : B ne lit plus ------------------------------------------------------------------
+  await retenirListe();
   await ligne.locator("[data-planche-commande='restreindre-presentation']").click();
+  await page.waitForFunction(() => window.listeRetenue);
+  try {
+    await troisTemps("Shift+l", "copier-lien-presentation");
+    const copier = ligne.locator("[data-planche-commande='copier-lien-presentation']");
+    if (await copier.isVisible() && await copier.isEnabled()) await copier.click();
+    check("après restriction : section ouverte sans ancienne ligne pendant la relecture",
+      await panneau.locator("[data-section-pliable='publication-publiees'][open]").isVisible() && !(await badge.isVisible()));
+    check("après restriction : ni Maj+L ni la ligne ne copient avant le retour du GET",
+      await page.evaluate(() => navigator.clipboard.copies.length === 1));
+  } finally {
+    await libererListe();
+  }
   await page.waitForFunction((j) => document.querySelector(`[data-planche-publication-item='${j}'] [data-planche-publication-audience-ligne]`)?.getAttribute("data-planche-publication-audience-ligne") === "moi", jetonPub);
+  await ligne.locator("[data-planche-commande='copier-lien-presentation']").click();
+  const apresRestriction = await page.evaluate(() => navigator.clipboard.copies);
+  check("copie rétablie après relecture", apresRestriction.length === 2 && apresRestriction[1].endsWith(`/presentation/${jetonPub}`));
+  await page.evaluate(() => { delete navigator.clipboard; });
   check("Restreindre : la ligne revient à « Moi seul », sans révocation", (await ligne.getAttribute("data-actif")) === "oui");
   check("B : de nouveau « Présentation indisponible »", (await etatPageB()) === "indisponible");
+  // En échec, le panneau explique le refus de lecture sans revenir aux anciennes audiences.
+  await panneau.locator(".canevas-fermer").first().click();
+  await panneau.waitFor({ state: "detached" });
+  await page.route("**/sandbox/presentations", (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await troisTemps("u", "publier-presentation");
+  await panneau.locator("[data-planche-publication-note]").filter({ hasText: "Serveur injoignable. Réessayez plus tard." }).waitFor();
+  check("lecture refusée : motif affiché sans ancienne audience", !(await badge.isVisible()));
+
   // --- Publication antérieure au choix : privée, dite à son auteur, rouverte en un geste au même lien (PLA-431) -----------
   const listeServie = "**/sandbox/presentations";
   await page.route(listeServie, async (route) => {
