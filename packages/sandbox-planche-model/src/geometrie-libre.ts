@@ -1530,12 +1530,43 @@ function couperArete(t: Travail, c: Ctx, aid: Id, p: Vec3): Id {
   return s;
 }
 
+interface EmpriseProximite { min: Vec3; max: Vec3 }
+
+// Un point calculé par lerp peut dépasser l'intervalle exact de quelques ulp.
+// Conserver ces cas pour le test détaillé, y compris dans un repère à grandes coordonnées.
+const margeInterpolation = (a: number, b: number): number =>
+  8 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
+
+function empriseProximite(a: Vec3, b: Vec3): EmpriseProximite {
+  const x = TOL + margeInterpolation(a.x, b.x);
+  const y = TOL + margeInterpolation(a.y, b.y);
+  const z = TOL + margeInterpolation(a.z, b.z);
+  return {
+    min: v3(Math.min(a.x, b.x) - x, Math.min(a.y, b.y) - y, Math.min(a.z, b.z) - z),
+    max: v3(Math.max(a.x, b.x) + x, Math.max(a.y, b.y) + y, Math.max(a.z, b.z) + z),
+  };
+}
+
+function intervallesDisjoints(a: number, b: number, min: number, max: number): boolean {
+  if (a < min && b < min) return Math.max(a, b) < min - margeInterpolation(a, b);
+  if (a > max && b > max) return Math.min(a, b) > max + margeInterpolation(a, b);
+  return false;
+}
+
+function horsEmprise(a: Vec3, b: Vec3, { min, max }: EmpriseProximite): boolean {
+  return intervallesDisjoints(a.x, b.x, min.x, max.x) ||
+    intervallesDisjoints(a.y, b.y, min.y, max.y) ||
+    intervallesDisjoints(a.z, b.z, min.z, max.z);
+}
+
 /** Sommet en p : fusion à TOL, sinon découpe de l'arête qui passe par p, sinon création. */
 function sommetEn(t: Travail, c: Ctx, p: Vec3): Id {
   for (const s of c.sommets.values()) if (egal(s.position, p)) return s.id;
-  for (const a of [...c.aretes.values()]) {
+  const emprise = empriseProximite(p, p);
+  for (const a of c.aretes.values()) {
     const A = pos(c, a.a);
     const B = pos(c, a.b);
+    if (horsEmprise(A, B, emprise)) continue;
     const pr = projeterSurSegment(p, A, B);
     if (dist(pr.point, p) <= TOL && !egal(pr.point, A) && !egal(pr.point, B)) return couperArete(t, c, a.id, pr.point);
   }
@@ -1562,10 +1593,12 @@ function ajouterSegmentBrut(
   if (su === sv) return { aretes: [], nouvelles: [] };
   const P = pos(c, su);
   const Q = pos(c, sv);
+  const emprise = empriseProximite(P, Q);
   for (const ar of [...c.aretes.values()]) {
     if (ar.a === su || ar.b === su || ar.a === sv || ar.b === sv) continue;
     const A = pos(c, ar.a);
     const B = pos(c, ar.b);
+    if (horsEmprise(A, B, emprise)) continue;
     const r = plusProchesSegments(P, Q, A, B);
     if (!r || r.d > TOL) continue;
     const X = lerp(A, B, r.t);
@@ -1642,7 +1675,8 @@ function reconstruirePlan(
   const { u, w } = baseDuPlan(pl.n);
   const p2 = (p: Vec3): P2 => ({ x: dot(p, u), y: dot(p, w) });
   const anciennes = new Map<Id, Face>();
-  for (const f of facesDuPlan(c, pl)) anciennes.set(f.id, f);
+  const existantes = facesDuPlan(c, pl);
+  for (const f of existantes) anciennes.set(f.id, f);
   for (const f of opts.anciennesExtra ?? []) anciennes.set(f.id, f);
   const posAnc = (s: Id): Vec3 => pos(c, s);
   const anc = [...anciennes.values()].map((f) => {
@@ -1650,7 +1684,7 @@ function reconstruirePlan(
     const trous = f.trous.map((b) => b.map((s) => p2(posAnc(s))));
     return { f, ext, trous, ech: echantillon2(ext, trous) };
   });
-  for (const f of facesDuPlan(c, pl)) c.faces.delete(f.id);
+  for (const f of existantes) c.faces.delete(f.id);
 
   // Graphe plan
   const voisins = new Map<Id, Set<Id>>();
@@ -1919,14 +1953,15 @@ function insererGeometrie(
   for (const id of courbes.values()) if ((c.courbes.get(id) as Courbe).aretes.length === 0) c.courbes.delete(id);
 
   const plans: Plan[] = [];
-  for (const s of sources) ajouterPlan(plans, planCanonique(s.normale, s.exterieur[0] as Vec3));
+  const sourcesParPlan = sources.map((source) => ({ source, plan: planCanonique(source.normale, source.exterieur[0] as Vec3) }));
+  const plansExistants = nouvelles.size ? [...c.faces.values()].map((f) => planDeFace(c, f)) : [];
+  for (const { plan } of sourcesParPlan) ajouterPlan(plans, plan);
   for (const id of nouvelles) {
     const a = c.aretes.get(id);
     if (!a) continue;
     const A = pos(c, a.a);
     const B = pos(c, a.b);
-    for (const f of c.faces.values()) {
-      const pf = planDeFace(c, f);
+    for (const pf of plansExistants) {
       if (surPlan(pf, A) && surPlan(pf, B)) ajouterPlan(plans, pf);
     }
     if (!auto) continue;
@@ -1945,7 +1980,7 @@ function insererGeometrie(
   }
   for (const pl of plans) {
     reconstruirePlan(t, c, pl, {
-      sources: sources.filter((s) => memePlan(planCanonique(s.normale, s.exterieur[0] as Vec3), pl)),
+      sources: sourcesParPlan.filter(({ plan }) => memePlan(plan, pl)).map(({ source }) => source),
       nouvelles,
       auto,
     });
