@@ -10,7 +10,7 @@
  *   sur le tronc, lot par lot, avec les mêmes réducteurs et les mêmes refus que tout lot.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, lte } from "drizzle-orm";
 import {
   CONTRAT_COMMANDES,
   SCHEMA_IFC,
@@ -39,8 +39,8 @@ export interface EntreeJournalComplete extends EntreeJournalLue {
   createdAt: Date;
 }
 
-export async function journalDepuis(q: Querier, projectId: string, apres: number): Promise<EntreeJournalComplete[]> {
-  const rows = await q.select().from(atelierCommands).where(and(eq(atelierCommands.projectId, projectId), gt(atelierCommands.resultRevision, apres))).orderBy(asc(atelierCommands.resultRevision));
+export async function journalDepuis(q: Querier, projectId: string, apres: number, jusquA?: number): Promise<EntreeJournalComplete[]> {
+  const rows = await q.select().from(atelierCommands).where(and(eq(atelierCommands.projectId, projectId), gt(atelierCommands.resultRevision, apres), jusquA === undefined ? undefined : lte(atelierCommands.resultRevision, jusquA))).orderBy(asc(atelierCommands.resultRevision));
   return rows.map((r) => ({
     id: r.id,
     requestId: r.requestId,
@@ -61,7 +61,7 @@ export async function modeleARevision(q: Querier, projectId: string, revisionCou
   const charge = await chargerModele(q, projectId);
   if (!charge) return null;
   if (revision === null || revision === revisionCourante) return charge.etat;
-  const entrees = await journalDepuis(q, projectId, revision);
+  const entrees = await journalDepuis(q, projectId, revision, revisionCourante);
   return etatARevision(charge.etat, revisionCourante, entrees, revision);
 }
 

@@ -1,3 +1,6 @@
+import { t } from "../messages";
+import { AxesSurTerrain, voirieOsm } from "./axes-sur-terrain";
+import type { ZoneAxes } from "@parcours/sandbox-planche-model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { axesDuContexte, batiDuContexte, cadreDansDessin, contexteSiteDe, ecartAuCentre, emplacementDansEmprise, poserContexteSite, type ContexteLu, type Emplacement, type Modele } from "@parcours/sandbox-planche-model";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
@@ -93,13 +96,14 @@ export function ContexteJeu({ e, modele, lecture, titre, appliquer, depart }: Pr
       setAction("erreur");
     }
   }
-  function poser() {
+  const osm = voirieOsm(actuel?.voirie);
+  function poser(zone?: ZoneAxes) {
     if (!e || !actuel || !jeu || !voirie || lecture) return;
     const rv = roleRetenu(voirie, choix[voirie.coucheId]);
     const rb = bati ? roleRetenu(bati, choix[bati.coucheId]) : null;
     if (!rv) return;
     const r = poserContexteSite(modele, e, actuel.voirie, jeu.coteM, actuel.bati ? "Contexte GeoData" : "Voirie GeoData", actuel.bati,
-      { type: "jeu", jeuId, revision: actuel.revision, nom: actuel.nom, roles: { voirie: rv.origine, bati: rb?.origine ?? null } });
+      { type: "jeu", jeuId, revision: actuel.revision, nom: actuel.nom, roles: { voirie: rv.origine, bati: rb?.origine ?? null } }, zone);
     if (!r.ok) return setAction("vide");
     setAction(appliquer(modele, r.modele, titre) ? "pose" : "erreur");
   }
@@ -184,6 +188,7 @@ export function ContexteJeu({ e, modele, lecture, titre, appliquer, depart }: Pr
     </>}
     {action === "vide" && <p role="alert">Aucun axe de voirie dans le bornage.</p>}
     {action === "pose" && <p role="status">{actuel?.bati ? "Voirie et bâti posés." : "Voirie posée."}</p>}
-    <button type="button" className="est-principal" disabled={lecture || !actuel || !dedans || action === "pose"} onClick={poser}>Poser dans la Planche</button>
+    {e && osm && jeu && voirie && dedans && actuel && <AxesSurTerrain key={cle} modele={modele} e={e} lu={actuel.voirie} cote={jeu.coteM} role={roleRetenu(voirie,choix[voirie.coucheId])?.origine} lecture={lecture || action==="pose"} bati={!!actuel.bati} poser={poser} />}
+    <button type="button" className="est-principal" disabled={lecture || !actuel || !dedans || action === "pose"} onClick={()=>poser()}>{osm ? t("planche.axesTerrain.plat") : "Poser dans la Planche"}</button>
   </>;
 }

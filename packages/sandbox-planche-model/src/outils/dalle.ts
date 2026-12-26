@@ -6,14 +6,16 @@
  * donne de trois façons (option « contour ») :
  * - tracé : chaque clic ajoute un point ; une longueur tapée place le point suivant dans la direction du curseur ; un clic
  *   sur le premier point, ou Entrée, ferme le contour ;
- * - murs : un clic à l'intérieur d'un mur fermé prend son nu intérieur ;
+ * - murs : un clic à l'intérieur d'un mur fermé prend son nu intérieur ; à défaut (F2-021), un clic entre des murs séparés
+ *   qui se touchent prend le leur, avec l'union plane du moteur ; un écart entre deux murs n'est jamais refermé ;
  * - face : un clic sur une face horizontale du modèle prend son contour (ses trous deviennent des trémies).
  * Un contour fermé pose la dalle, en un pas d'historique (« Dalle »). Maj frappé seul passe en mode trémie : le contour
  * fermé suivant devient une trémie de la dalle qui le contient (un pas « Trémie »). Échap annule le contour en cours.
  */
+import { type RefusContourMurs, contourEntreMurs, mursVisibles } from "../contour-murs.js";
 import { aireSignee, dallesDuModele, modifierDalle, poserDalle, type ErreurDalle } from "../dalles.js";
 import { type Inference, etatOutil, geometrieVisible, inferer } from "../inference.js";
-import { empreinteMur, mursDuModele } from "../murs.js";
+import { empreinteMur } from "../murs.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type Vec3, add, dist, len, normalize, scale, sub } from "../vecteur.js";
 import { axesDeSaisie } from "./commun-formes.js";
@@ -25,11 +27,20 @@ export const SOURCES_CONTOUR_DALLE = ["trace", "murs", "face"] as const;
 export type SourceContourDalle = (typeof SOURCES_CONTOUR_DALLE)[number];
 export const CONSIGNE_DALLE = "Cliquez le point suivant du contour ; Entrée ferme le contour. Maj : trémie.";
 export const CONSIGNE_DALLE_TREMIE = "Trémie : tracez son contour dans une dalle ; Entrée le ferme. Maj : retour au contour de dalle.";
-export const CONSIGNE_DALLE_MURS = "Cliquez à l'intérieur d'un mur fermé : la dalle prend son nu intérieur.";
+export const CONSIGNE_DALLE_MURS = "Cliquez dans une pièce entourée de murs qui se touchent : la dalle prend leur nu intérieur.";
 export const CONSIGNE_DALLE_FACE = "Cliquez une face horizontale : la dalle prend son contour, ses trous deviennent des trémies.";
 export const ERREUR_DALLE_PARAMETRES = "Tapez d'abord une épaisseur positive et un décalage valable dans la barre d'options.";
 export const ERREUR_DALLE_DANS_OBJET = "Une dalle se pose dans le modèle : sortez d'abord du groupe ou du composant ouvert.";
 export const ERREUR_DALLE_SANS_MUR = "Aucun mur fermé autour de ce point.";
+export const MOTIFS_CONTOUR_MURS: Readonly<Record<RefusContourMurs, string>> = {
+  aucun: ERREUR_DALLE_SANS_MUR,
+  ouvert: "Aucun contour fermé autour de ce point : les murs doivent se toucher, sans écart.",
+  moteur: "Le calcul entre murs séparés n'est pas encore chargé : cliquez de nouveau dans un instant.",
+  altitudes: "Des murs entourent ce point à plusieurs altitudes : activez l'étage voulu, puis cliquez de nouveau.",
+  modifie: "Un mur de ce contour a été modifié à la main : la dalle n'est pas posée. Tracez son contour.",
+  jonction: "Une jonction de ces murs n'est pas résolue : la dalle n'est pas posée. Corrigez la jonction ou tracez le contour.",
+  limite: "Trop de murs à lire : activez un étage, puis cliquez de nouveau.",
+};
 export const ERREUR_DALLE_SANS_FACE = "Visez une face horizontale du modèle.";
 export const ERREUR_DALLE_SANS_DALLE = "La trémie doit être tracée à l'intérieur d'une dalle, à l'altitude de son dessus.";
 export const ERREUR_DALLE_AMBIGUE = "Plusieurs dalles se superposent à cet endroit : la trémie n'est pas posée.";
@@ -72,7 +83,7 @@ function inferenceDalle(e: EtatDalle, ctx: ContexteOutil, r: Rayon, tolerance: n
 
 /** Nu intérieur du mur fermé qui entoure le point, avec l'identifiant de sa source réelle. */
 export function contourEtMurDepuisMurs(ctx: ContexteOutil, p: Vec3, strict = false): { contour: Vec3[]; mur: string } | "ambigu" | null {
-  const tous = mursDuModele(ctx.modele);
+  const tous = mursVisibles(ctx.modele);
   const mursChoisis = strict ? tous.filter((w) => ctx.selection.includes(w.occurrence)) : [];
   const candidats = mursChoisis.length ? mursChoisis : tous;
   let meilleur: { contour: Vec3[]; mur: string } | null = null;
@@ -153,7 +164,9 @@ export const machineDalle: MachineOutil<EtatDalle> = {
         if (!ctx.parametresDalle) return { etat: { ...e0, inference: i, erreur: ERREUR_DALLE_PARAMETRES } };
         if (e0.source === "murs" && !e0.tremie) {
           const c = contourDepuisMurs(ctx, i.point);
-          return c ? fermer({ ...e0, inference: i }, ctx, c) : { etat: { ...e0, inference: i, erreur: ERREUR_DALLE_SANS_MUR } };
+          if (c) return fermer({ ...e0, inference: i }, ctx, c);
+          const separes = contourEntreMurs(ctx.modele, i.point, ctx.booleens?.plans, ctx.etage);
+          return separes.ok ? fermer({ ...e0, inference: i }, ctx, separes.contour) : { etat: { ...e0, inference: i, erreur: MOTIFS_CONTOUR_MURS[separes.motif] } };
         }
         if (e0.source === "face" && !e0.tremie) {
           const c = contourDepuisFace(ctx, i);

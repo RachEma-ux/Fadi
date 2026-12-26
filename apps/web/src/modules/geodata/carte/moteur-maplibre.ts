@@ -840,10 +840,18 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       };
       if (pret) f(); else carte.once("load", f);
     },
-    tournerGlobe() {
+    tournerGlobe(finDuPas) {
       if (!pret || carte.isMoving()) return;
       const centre = carte.getCenter();
-      carte.easeTo({ center: [centre.lng + 0.45, centre.lat], duration: 950, easing: (t) => t }, { rotationSource: true });
+      const debut = performance.now();
+      let images = 0;
+      // MapLibre appelle easing à chaque image du mouvement. Un mouvement interrompu
+      // avant t = 1 ne livre aucune mesure et ne nécessite aucun écouteur à détacher.
+      carte.easeTo({ center: [centre.lng + 0.45, centre.lat], duration: 950, easing: (t) => {
+        images++;
+        if (t === 1) finDuPas?.(images, performance.now() - debut);
+        return t;
+      } }, { rotationSource: true });
     },
     afficherPays(contours, selection) {
       const f = () => {

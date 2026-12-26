@@ -1,5 +1,5 @@
 import type { JeuxVoisinsAffiches } from "./jeux-voisins-vue";
-import { appliquerEtatScene, mentionsTerrainSite, optiqueRedressee, type OptiqueRedressee, PENTE_VERTICALES_DROITES, replierMention } from "@parcours/sandbox-planche-model";
+import { COULEURS_STATUT_TRAVAUX, appliquerEtatScene, mentionsTerrainSite, optiqueRedressee, type OptiqueRedressee, PENTE_VERTICALES_DROITES, replierMention } from "@parcours/sandbox-planche-model";
 import { creditAffiche } from "./credits-hors-fichier";
 import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
@@ -260,8 +260,8 @@ export interface OptionsAffichage {
   /** Couleurs des arêtes par statut des travaux (convention SIA 400 par défaut, réglables). */
   readonly couleursStatut: Readonly<Record<StatutTravaux, string>>;
 }
-/** Convention SIA 400 : existant noir, à démolir jaune, projeté rouge. */
-export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = { existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" };
+/** Existant noir, à démolir jaune, projeté rouge : la table des feuilles, dans le modèle. */
+export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = COULEURS_STATUT_TRAVAUX;
 export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansNiveaux: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, heureLegaleIndisponible: false, nord: 0, flecheNord: false };
 
 /** Vues standard (panneau Scènes) : direction de la caméra vers la cible, « sud » = −y du quadrillage (D-017). */
@@ -3804,22 +3804,34 @@ export class VuePlanche {
     if (vue) {
       const lineaire = vue.inference && INFERENCES_LINEAIRES.has(vue.inference.type);
       const direction = lineaire ? vue.inference!.direction : undefined;
+      const directionUnitaire = direction ? v3(direction).normalize() : null;
       // Une ligne d'aperçu prend la couleur de l'inférence seulement si elle est elle-même parallèle à la direction
       // inférée (la ligne en cours de tracé l'est par construction ; une arête dont on glisse une extrémité, non).
       const parallele = (l: readonly Vec3[]): boolean => {
-        if (!direction) return !!lineaire;
+        if (!directionUnitaire) return !!lineaire;
         const a = l[0] as Vec3;
         const b = l[l.length - 1] as Vec3;
         const u = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z);
         const n = u.length();
         if (n < 1e-9) return false;
-        return Math.abs(u.dot(v3(direction).normalize())) / n > 0.9999;
+        return Math.abs(u.dot(directionUnitaire)) / n > 0.9999;
+      };
+      // Une extrusion produit un montant par sommet. Soumettre les traits consécutifs de même
+      // couleur en un lot, dans l'ordre d'origine ; les pointillés gardent leur propre métrique.
+      let couleurLot: string | null = null;
+      let segments: [Vec3, Vec3][] = [];
+      const poserLot = () => {
+        if (!segments.length || couleurLot === null) return;
+        this.groupeApercu.add(new THREE.LineSegments(geometrieSegments(segments), new THREE.LineBasicMaterial({ color: couleurLot, depthTest: false })));
+        segments = [];
       };
       for (const l of vue.apercu.lignes) {
         if (l.length < 2) continue;
         const couleur = vue.apercu.teinte ?? ((l.length === 2 ? parallele(l) : !!lineaire) ? vue.inference!.couleur : "#000000");
-        this.groupeApercu.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(l.map(v3)), new THREE.LineBasicMaterial({ color: couleur, depthTest: false })));
+        if (couleur !== couleurLot) { poserLot(); couleurLot = couleur; }
+        for (let i = 1; i < l.length; i++) segments.push([l[i - 1]!, l[i]!]);
       }
+      poserLot();
       // Trajet en pointillé (Sélection : de la position d'origine de l'extrémité glissée au curseur).
       for (const l of vue.apercu.pointilles ?? []) {
         if (l.length < 2) continue;

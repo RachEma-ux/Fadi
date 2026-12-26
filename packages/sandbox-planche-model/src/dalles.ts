@@ -11,6 +11,7 @@
  * ordinaire de la racine, rattaché au niveau : la hauteur libre des locaux du niveau inférieur la lit comme toute dalle
  * posée (`epaisseurDalle`, étape 1b). Aucune épaisseur minimale n'est contrôlée ; une valeur absente est « non évaluée ».
  */
+import { reporterClassementOccurrence } from "./metre-classe.js";
 import type { Niveau } from "./annotations.js";
 import { type Id, type Modele, ajouterSegment, contexte, effacerEntites, grouperVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
 import { reprendreAttributs, signatureGroupe } from "./murs.js";
@@ -224,6 +225,7 @@ export function modifierDalle(m: Modele, id: Id, changement: Partial<ParametresD
     id,
     modele: modifierAnnotations(repris, (a) => {
       delete a.dalles[r.id];
+      reporterClassementOccurrence(a, d.occurrence, nouvelle.occurrence);
       // Ne conserver une attribution que pour le même contour en plan.
       const escaliersTremies = nouvelle.tremies.map(t => {
         const i = d.tremies.findIndex(b => b.length === t.length && b.every((p,j) => p.x === t[j]!.x && p.y === t[j]!.y));

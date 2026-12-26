@@ -17,8 +17,9 @@ import { executerDirectement } from "../../../lib/calcul/protocole-worker";
 import { workerModuleDisponible } from "../../../lib/calcul/worker-module";
 import { t } from "../messages";
 import {
-  ETAPE_LU, motifReponseImport, NATURE_ETALONNER, NATURE_IMPORTER, NATURE_LIRE_FBX, NATURE_REFERENCE, NATURE_SCENE, TRAITEMENTS_IMPORT,
-  type ReponseEtalon, type ReponseImporter, type ReponseLireFbx, type ReponseReference, type ReponseScene,
+  ETAPE_LU, motifReponseImport, NATURE_ETALONNER, NATURE_IMPORTER, NATURE_LIRE_FBX, NATURE_LIRE_REFERENCE_FICHIER, NATURE_REFERENCE, NATURE_SCENE,
+  TRAITEMENTS_IMPORT, type DemandeLireReferenceFichier, type ReponseEtalon, type ReponseImporter, type ReponseLireFbx,
+  type ReponseLireReferenceFichier, type ReponseReference, type ReponseScene,
 } from "./import-traitements";
 
 /** Durée de travail visée pour l'import le plus gros accepté, en secondes. */
@@ -206,6 +207,37 @@ export function lancerImport(
 /** Prépare la représentation du STEP, en mètres et Z haut, sans ajouter d'objets au dessin. */
 export function preparerReferenceFabricant(lecture: LectureScene, suivre: (e: EtatImport) => void): ImportEnCours {
   return lancerImport({ genre: "reference", lecture }, suivre);
+}
+
+export type IssueLectureReferenceFichier =
+  | { readonly genre: "fichier-reference-lu"; readonly positions: Float32Array; readonly triangles: number; readonly echelleFichier: number | null }
+  | { readonly genre: "erreur"; readonly code: "travailleur-indisponible" | "unite" | "lecture" }
+  | { readonly genre: "annule" };
+
+/** La lecture de référence exige un Worker. Un tampon d'archive lui est cédé, le Blob d'origine reste archivable. */
+export async function lireReferenceHorsFil(
+  demande: DemandeLireReferenceFichier,
+  signal: AbortSignal,
+  env: EnvironnementImport = {},
+): Promise<IssueLectureReferenceFichier> {
+  if (signal.aborted) return { genre: "annule" };
+  if (!(env.workerDisponible ?? workerModuleDisponible)()) return { genre: "erreur", code: "travailleur-indisponible" };
+  const h = hoteImport({ ...env, workerDisponible: () => true });
+  if (!h) return { genre: "erreur", code: "travailleur-indisponible" };
+  try {
+    const transfert = demande.donnees instanceof ArrayBuffer ? [demande.donnees] : [];
+    const r = await h.hote.demander<ReponseLireReferenceFichier>(NATURE_LIRE_REFERENCE_FICHIER, demande, { signal, transfert });
+    if (signal.aborted) return { genre: "annule" };
+    if (r.genre === "erreur") return { genre: "erreur", code: r.code === "unite" ? "unite" : "lecture" };
+    const positions = recevoirPositionsReference(r);
+    if (!positions) return { genre: "erreur", code: "lecture" };
+    return { genre: r.genre, positions, triangles: r.triangles, echelleFichier: r.echelleFichier };
+  } catch (e) {
+    if (signal.aborted || (e instanceof ErreurHote && e.code === "annulee")) return { genre: "annule" };
+    return { genre: "erreur", code: e instanceof ErreurHote && e.code === "indisponible" ? "travailleur-indisponible" : "lecture" };
+  } finally {
+    h.hote.arreter();
+  }
 }
 
 /** Mesure retenue pour affiner le débit : au moins mille triangles et une durée positive. */

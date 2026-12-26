@@ -128,7 +128,7 @@ atelierCommandsRouter.get("/model", async (req, res) => {
       return;
     }
     try {
-      const etat = etatARevision(charge.etat, revision, await journalDepuis(db, project.id, n), n);
+      const etat = etatARevision(charge.etat, revision, await journalDepuis(db, project.id, n, revision), n);
       res.json({ revision: n, revisionCourante: revision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
     } catch (err) {
       if (err instanceof ErreurCommande) {
@@ -146,7 +146,7 @@ atelierCommandsRouter.get("/model", async (req, res) => {
 atelierCommandsRouter.get("/planches/:plancheId/export.ifc", async (req, res) => {
   const project = await projectOr404(req, res, "export");
   if (!project) return;
-  const charge = await chargerModele(db, project.id);
+  const { charge, revision } = await chargerModeleEtRevision(db, project.id);
   const plancheId = req.params["plancheId"] as string;
   const planche = charge ? planchesDe(charge.etat).find((d) => d.id === plancheId) : undefined;
   if (!charge || !planche) {
@@ -154,7 +154,7 @@ atelierCommandsRouter.get("/planches/:plancheId/export.ifc", async (req, res) =>
     return;
   }
   const seule = { ...charge.etat, objets: {}, relations: {}, groupes: {}, references: {}, problemes: {}, definitions: { [planche.id]: planche } };
-  const { contenu } = exporterIfc(seule, { projet: { id: project.id, nom: project.name, code: project.code }, revision: project.modelRevision, horodatage: new Date(0).toISOString() });
+  const { contenu } = exporterIfc(seule, { projet: { id: project.id, nom: project.name, code: project.code }, revision, horodatage: new Date(0).toISOString() });
   const nom = `${project.code}_${planche.params.nom}.ifc`.replace(/[\\/\u0000-\u001f"]/g, "_");
   res.setHeader("Content-Type", "application/x-step; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${nom.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(nom)}`);
@@ -271,25 +271,25 @@ atelierCommandsRouter.post("/commands/essai", corps, async (req, res) => {
     return;
   }
   const enveloppe = parsed.data as Enveloppe;
-  const charge = await chargerModele(db, project.id);
-  const etat = charge?.etat ?? (await db.transaction((tx) => creerModeleVide(tx, project.id, `fadi-${project.id}`))).etat;
-  if (enveloppe.baseRevision !== project.modelRevision) {
-    res.status(409).json({ erreur: "conflit", motif: "revision", baseRevision: enveloppe.baseRevision, revisionCourante: project.modelRevision, conflits: [] });
+  const { charge, revision } = await chargerModeleEtRevision(db, project.id);
+  if (enveloppe.baseRevision !== revision) {
+    res.status(409).json({ erreur: "conflit", motif: "revision", baseRevision: enveloppe.baseRevision, revisionCourante: revision, conflits: [] });
     return;
   }
+  const etat = charge?.etat ?? modeleVide();
   if (enveloppe.commands.some((c) => c.type === TYPE_CREER_EXACT)) {
     const refus = await revaliderSolidesExacts(enveloppe.commands);
     if (refus) {
-      res.status(refus.status).json({ ...refus.reponse, baseRevision: enveloppe.baseRevision, revisionCourante: project.modelRevision });
+      res.status(refus.status).json({ ...refus.reponse, baseRevision: enveloppe.baseRevision, revisionCourante: revision });
       return;
     }
   }
   try {
     const r = await parEtapes(etapesLot(etat, enveloppe));
-    res.json({ ok: true, revision: project.modelRevision, effets: r.effets, parCommande: r.parCommande, problemes: r.effets.problemes, referencesAReparer: r.effets.referencesAReparer });
+    res.json({ ok: true, revision, effets: r.effets, parCommande: r.parCommande, problemes: r.effets.problemes, referencesAReparer: r.effets.referencesAReparer });
   } catch (err) {
     if (err instanceof ErreurCommande) {
-      erreurCommande(res, err, project.modelRevision);
+      erreurCommande(res, err, revision);
       return;
     }
     throw err;

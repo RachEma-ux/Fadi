@@ -8,6 +8,9 @@ import { join } from "node:path";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+// Charger les routes pendant la collecte, hors du délai de la requête HTTP.
+import { createApp } from "./app.js";
+
 const requetes = vi.hoisted(() => ({ n: 0 }));
 vi.mock("./db/client.js", () => {
   const compter = () => { requetes.n++; return Promise.reject(new Error("aucune base dans ce test")); };
@@ -18,8 +21,9 @@ vi.mock("./db/client.js", () => {
 let dist = "";
 const precedent = process.env["WEB_DIST"];
 beforeAll(() => {
-  dist = mkdtempSync(join(tmpdir(), "fadi-statique-"));
-  mkdirSync(join(dist, "assets"));
+  // Un ancêtre nommé assets ne doit pas rendre le service worker immuable.
+  dist = join(mkdtempSync(join(tmpdir(), "fadi-statique-")), "assets", "dist");
+  mkdirSync(join(dist, "assets"), { recursive: true });
   writeFileSync(join(dist, "index.html"), "<!doctype html><title>Fadi</title>");
   writeFileSync(join(dist, "assets", "index-abc123.js"), "console.log(1)");
   writeFileSync(join(dist, "sw.js"), "self.addEventListener('install', () => {})");
@@ -32,7 +36,6 @@ afterAll(() => {
 
 describe("BD-4.9 — fichiers du build servis avant la lecture de session", () => {
   it("un fichier empreint et le service worker sont servis sans aucune requête à la base, cookie compris", async () => {
-    const { createApp } = await import("./app.js");
     const app = createApp();
     requetes.n = 0;
     const asset = await request(app).get("/assets/index-abc123.js").set("Cookie", "fadi_session=jeton-quelconque");

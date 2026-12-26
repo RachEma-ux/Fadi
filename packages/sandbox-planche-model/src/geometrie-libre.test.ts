@@ -27,7 +27,7 @@ import {
   tourner,
   volume,
 } from "./geometrie-libre.js";
-import { type Vec3, egal, v3 } from "./vecteur.js";
+import { type Vec3, TOL, egal, v3 } from "./vecteur.js";
 
 const faces = (c: Contexte) => Object.values(c.faces);
 const aretes = (c: Contexte) => Object.values(c.aretes);
@@ -107,6 +107,21 @@ describe("dessin et faces automatiques", () => {
     let m = ajouterSegment(modeleVide(), v3(0, 0, 0), v3(1, 0, 0)).modele;
     m = ajouterSegment(m, v3(1 + 1e-8, 0, 0), v3(1, 1, 0)).modele;
     expect(compter(m.racine).sommets).toBe(3);
+  });
+
+  it("conserve la découpe d'arêtes dont les emprises ne se touchent qu'à la tolérance", () => {
+    const z = TOL / 2;
+    const base = ajouterSegment(modeleVide(), v3(-1, 0, z), v3(1, 0, z)).modele;
+    const croisement = ajouterSegment(base, v3(0, -1, 0), v3(0, 1, 0)).modele;
+    expect(compter(croisement.racine)).toMatchObject({ sommets: 5, aretes: 4 });
+    expect(croisement.racine.sommets[sommetEn(croisement.racine, v3(0, 0, z))]?.position.z).toBeCloseTo(z, 10);
+
+    const bout = ajouterSegment(base, v3(0, 0, 0), v3(0, 1, 0)).modele;
+    expect(compter(bout.racine)).toMatchObject({ sommets: 4, aretes: 3 });
+    expect(bout.racine.sommets[sommetEn(bout.racine, v3(0, 0, z))]?.position.z).toBeCloseTo(z, 10);
+
+    const eloigne = ajouterSegment(base, v3(0, -1, 2 * TOL), v3(0, 1, 2 * TOL)).modele;
+    expect(compter(eloigne.racine)).toMatchObject({ sommets: 4, aretes: 2 });
   });
 
   it("deux segments qui se croisent → découpés en 4 arêtes au point d'intersection", () => {

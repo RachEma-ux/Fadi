@@ -9,7 +9,7 @@
  * expresse (un trait de construction peut être voulu).
  */
 import { annotationsDe } from "./annotations.js";
-import { type Contexte, type Id, type Modele, contexte, effacerAretes, effacerEntites, estSolide, modifierAnnotations } from "./geometrie-libre.js";
+import { type Contexte, type Definition, type Id, type Modele, type Occurrence, contexte, effacerAretes, effacerEntites, estSolide, modifierAnnotations } from "./geometrie-libre.js";
 
 /** Ce que le nettoyage peut retirer, dans l'ordre du panneau. */
 export const POINTS_NETTOYAGE = ["objetsVides", "materiauxInutilises", "balisesInutilisees", "aretesIsolees"] as const;
@@ -158,6 +158,61 @@ export function objetsNonSolides(m: Modele): Id[] {
   return Object.values(m.racine.occurrences)
     .filter((o) => !estSolide(m, o.id))
     .map((o) => o.id);
+}
+
+/** Un objet ouvert, où qu'il soit : les occurrences traversées depuis la racine (lui compris) et leurs noms, dans le même ordre. */
+export interface SolideOuvert {
+  readonly chemin: readonly Id[];
+  readonly noms: readonly string[];
+}
+
+/** Les faces propres d'un objet ferment un solide : `estSolide`, les objets qu'il contient mis à part. */
+function facesFermees(m: Modele, o: Occurrence, d: Definition): boolean {
+  const seul: Modele = { ...m, racine: { ...m.racine, occurrences: { [o.id]: o } }, definitions: { ...m.definitions, [d.id]: { ...d, contenu: { ...d.contenu, occurrences: {} } } } };
+  return estSolide(seul, o.id);
+}
+
+/**
+ * (CAP-047) Objets ouverts à toute profondeur : chaque occurrence dont la définition porte ses propres faces sans être un
+ * solide fermé (`estSolide`), avec son chemin depuis la racine. Un groupe qui ne contient que des objets n'est pas signalé
+ * lui-même : c'est son contenu qui l'est. Un objet qui porte à la fois des faces et d'autres objets est jugé sur ses seules
+ * faces (au contraire du relevé du panneau, qui n'y voit jamais un solide). Une définition posée deux fois donne deux
+ * lignes. Seules les branches qui mènent à un objet ouvert sont descendues, et une définition déjà traversée sur le chemin
+ * n'est pas reprise (garde contre les cycles).
+ */
+export function solidesOuvertsProfonds(m: Modele): SolideOuvert[] {
+  const ouvertes = new Set<Id>();
+  const vues = new Set<Id>();
+  for (const c of [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)]) {
+    for (const o of Object.values(c.occurrences)) {
+      const d = m.definitions[o.definition];
+      if (!d || vues.has(d.id)) continue;
+      vues.add(d.id);
+      if (Object.keys(d.contenu.faces).length > 0 && !facesFermees(m, o, d)) ouvertes.add(d.id);
+    }
+  }
+  // Définitions qui mènent à un objet ouvert : les ouvertes, puis tout ce qui les contient.
+  const utiles = new Set(ouvertes);
+  for (let change = utiles.size > 0; change; ) {
+    change = false;
+    for (const d of Object.values(m.definitions)) {
+      if (utiles.has(d.id) || !Object.values(d.contenu.occurrences).some((o) => utiles.has(o.definition))) continue;
+      utiles.add(d.id);
+      change = true;
+    }
+  }
+  const liste: SolideOuvert[] = [];
+  const parcourir = (c: Contexte, chemin: readonly Id[], noms: readonly string[], traversees: ReadonlySet<Id>): void => {
+    for (const o of Object.values(c.occurrences)) {
+      const d = m.definitions[o.definition];
+      if (!d || !utiles.has(d.id) || traversees.has(d.id)) continue;
+      const ici = { chemin: [...chemin, o.id], noms: [...noms, o.nom ?? d.nom] };
+      if (ouvertes.has(d.id)) liste.push(ici);
+      parcourir(d.contenu, ici.chemin, ici.noms, new Set(traversees).add(d.id));
+    }
+  };
+  parcourir(m.racine, [], [], new Set());
+  return liste;
 }
 
 /** Rien à nettoyer pour ces choix. */

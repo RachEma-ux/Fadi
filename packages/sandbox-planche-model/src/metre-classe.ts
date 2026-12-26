@@ -1,8 +1,10 @@
 /** F11.4 : données saisies, pas de catalogue ni de quantités persistées. */
-import { ANNOTATIONS_VIDES } from "./annotations.js";
+import { ANNOTATIONS_VIDES, type AnnotationsMutables } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { inventorierOccurrencesMetrees, type MesureOccurrenceClassee, type PorteeMetre } from "./metres.js";
 import { entitesCachees } from "./variantes-vue.js";
+
+export const MAX_AFFECTATIONS_METRE_CLASSE = 10_000;
 
 export type UniteMetreClasse = "u" | "m" | "m²" | "m³";
 export interface CategorieMetreClasse {
@@ -48,7 +50,7 @@ export function estClassementMetre(v: unknown): v is ClassementMetre {
   if (!objet(v) || v.version !== 1 || !ferme(v, ["version", "categories", "regles", "affectations"])) return false;
   if (!Array.isArray(v.categories) || v.categories.length > 500 ||
       !Array.isArray(v.regles) || v.regles.length > 500 ||
-      !Array.isArray(v.affectations) || v.affectations.length > 10_000) return false;
+      !Array.isArray(v.affectations) || v.affectations.length > MAX_AFFECTATIONS_METRE_CLASSE) return false;
   const ids = new Set<Id>();
   const codes = new Set<string>();
   for (const c of v.categories) {
@@ -96,6 +98,18 @@ export function ecrireClassementMetre(m: Modele, valeur: unknown): Modele | null
     affectations: Object.freeze(valeur.affectations.map(a => Object.freeze({ ...a, chemin: Object.freeze([...a.chemin]) }))),
   });
   return { ...m, annotations: { ...(m.annotations ?? ANNOTATIONS_VIDES), classementMetre: classement } };
+}
+
+/** Reporte le chemin racine d'une occurrence native remplacée dans la même opération. */
+export function reporterClassementOccurrence(annotations: AnnotationsMutables, ancienne: Id, nouvelle: Id): void {
+  const classement = annotations.classementMetre;
+  if (!classement || ancienne === nouvelle) return;
+  const correspond = ({ chemin }: AffectationMetreClasse, id: Id) => chemin.length === 1 && chemin[0] === id;
+  const rang = classement.affectations.findIndex(affectation => correspond(affectation, ancienne));
+  if (rang < 0 || classement.affectations.some(affectation => correspond(affectation, nouvelle))) return;
+  const affectations = [...classement.affectations];
+  affectations[rang] = Object.freeze({ ...affectations[rang]!, chemin: Object.freeze([nouvelle]) });
+  annotations.classementMetre = Object.freeze({ ...classement, affectations: Object.freeze(affectations) });
 }
 
 const cleChemin = (c: readonly Id[]): string => JSON.stringify(c);
@@ -151,7 +165,7 @@ export function confirmerReglesMetre(m: Modele, apercu: ApercuReglesMetre): Mode
 export function affecterMetreClasse(m: Modele, chemins: readonly (readonly Id[])[], categorieId: Id | null): Modele | null {
   const d = classementMetre(m);
   if (categorieId !== null && !d.categories.some(c => c.id === categorieId)) return null;
-  if (chemins.length > 10_000) return null;
+  if (chemins.length > MAX_AFFECTATIONS_METRE_CLASSE) return null;
   const inv = inventorierOccurrencesMetrees(m, { portee: "tout" });
   if (!inv.ok) return null;
   const existants = new Set(inv.objets.map(o => cleChemin(o.chemin)));

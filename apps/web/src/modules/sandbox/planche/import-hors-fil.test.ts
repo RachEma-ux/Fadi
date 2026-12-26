@@ -1,11 +1,13 @@
 import {
-  ajouterRectangle, ajouterReference, construireScene, maillagesPlanche, modeleVide,
-  pieceVisaC5, poserScene, positionsReference, referencesDe, trianglesAuProjet, v3, type LectureScene,
+  ajouterRectangle, ajouterReference, construireScene, exporterIfc, grouper, lireMaillages, maillagesPlanche,
+  modeleVide, pieceVisaC5, poserScene, positionsReference, pousserTirer, referencesDe, trianglesAuProjet, v3,
+  type FormatImport, type LectureScene,
 } from "@parcours/sandbox-planche-model";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUDGET_IMPORT_S, borneImport, hoteImport, lancerImport, lireDebit, noterPose } from "./import-hors-fil";
-import { NATURE_ETALONNER, NATURE_IMPORTER, NATURE_REFERENCE, type ReponseImport } from "./import-traitements";
+import { brancher, type PorteeWorker } from "../../../lib/calcul/protocole-worker";
+import { BUDGET_IMPORT_S, borneImport, hoteImport, lancerImport, lireDebit, lireReferenceHorsFil, noterPose, type EnvironnementImport } from "./import-hors-fil";
+import { NATURE_ETALONNER, NATURE_IMPORTER, NATURE_LIRE_REFERENCE_FICHIER, NATURE_REFERENCE, TRAITEMENTS_IMPORT, type ReponseImport } from "./import-traitements";
 
 /** Demande reçue par le travailleur (protocole commun, B8.3). */
 interface Recue { readonly id: number; readonly nature: string; readonly charge: Record<string, unknown> }
@@ -323,5 +325,115 @@ describe("protocole STEP sur MessageChannel", () => {
   });
   it("accepte deux objets dont un seul garde une face", async () => {
     expect(await echanger({...face,objets:2})).toMatchObject({genre:"fini-reference",triangles:1,objets:2});
+  });
+});
+
+function ifcReferenceEssai(): string {
+  const rectangle = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+  const boite = pousserTirer(rectangle, Object.keys(rectangle.racine.faces)[0]!, 1).modele;
+  const groupe = grouper(boite, [...Object.keys(boite.racine.faces), ...Object.keys(boite.racine.aretes)], { nom: "Boîte", genre: "composant" }).modele;
+  return exporterIfc(groupe, "Essai", new Date("2026-10-21T12:00:00Z")).contenu;
+}
+
+async function avecPortWorker<T>(travail: (environnement: EnvironnementImport) => Promise<T>): Promise<T> {
+  const { port1, port2 } = new MessageChannel();
+  brancher(port1 as unknown as PorteeWorker, TRAITEMENTS_IMPORT);
+  const worker = {
+    postMessage: (message: unknown, transfert?: Transferable[]) => port2.postMessage(message, transfert ?? []),
+    addEventListener: (genre: string, ecouter: EventListener) => port2.addEventListener(genre, ecouter),
+    removeEventListener: (genre: string, ecouter: EventListener) => port2.removeEventListener(genre, ecouter),
+    terminate: () => port2.close(),
+  } as unknown as Worker;
+  port2.start();
+  try {
+    return await travail({ creer: () => worker, workerDisponible: () => true });
+  } finally {
+    port1.close();
+    port2.close();
+  }
+}
+
+describe("PL2-069 — lecture des fichiers de référence", () => {
+  const obj = "v 500000.1 0 0\nv 500002 0 0\nv 500000.1 2 0\nf 1 2 3\n";
+  const stl = "solid essai\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 2 0 0\nvertex 0 2 0\nendloop\nendfacet\nendsolid essai\n";
+  const fichiers: readonly (readonly [FormatImport, () => string, number])[] = [
+    ["obj", () => obj, 1],
+    ["stl", () => stl, 1],
+    ["ifc", ifcReferenceEssai, 12],
+  ];
+
+  it.each(fichiers)("%s conserve ses triangles, son échelle et sa précision au chargement et à la relecture", async (format, texte, n) => {
+    const contenu = texte();
+    const fichier = new Blob([contenu]);
+    const octets = new Uint8Array(await fichier.arrayBuffer());
+    const lecture = lireMaillages(format, octets);
+    const attendu = positionsReference(lecture.maillages);
+    expect(attendu.triangles).toBe(n);
+
+    // L'archive renvoie le fichier d'origine, sous forme d'ArrayBuffer.
+    const buffer = await fichier.arrayBuffer();
+    const frontal = { echelle: lecture.echelleFichier ?? 1, placement: { x: 0, y: 0, z: 0, rotation: 0 } };
+    for (const demande of [
+      { format, donnees: fichier, archive: false },
+      { format, donnees: buffer, archive: true },
+    ]) {
+      const lu = await avecPortWorker((env) => lireReferenceHorsFil(demande, new AbortController().signal, env));
+      if (lu.genre !== "fichier-reference-lu") throw new Error(JSON.stringify(lu));
+      expect(lu.triangles).toBe(n);
+      expect(lu.echelleFichier).toBe(lecture.echelleFichier);
+      expect(lu.positions).toEqual(attendu.positions);
+      expect(trianglesAuProjet(frontal, lu.positions)).toEqual(trianglesAuProjet(frontal, attendu.positions));
+    }
+    expect(buffer.byteLength).toBe(0);
+    expect(await fichier.text()).toBe(contenu);
+  });
+
+  it.each([
+    ["obj", "v 0 0 0\nf 1 2 3\n", "lecture"],
+    ["stl", "solid vide\nendsolid vide\n", "lecture"],
+    ["ifc", "ISO-10303-21;\nDATA;\nENDSEC;\n", "lecture"],
+  ] as const)("%s conserve le refus d'un fichier illisible ou vide", async (format, texte, code) => {
+    expect(() => lireMaillages(format, texte)).toThrow();
+    const issue = await avecPortWorker((env) => lireReferenceHorsFil({ format, donnees: new Blob([texte]), archive: false }, new AbortController().signal, env));
+    expect(issue).toEqual({ genre: "erreur", code });
+  });
+
+  it("conserve le refus d'unité IFC", async () => {
+    const texte = ifcReferenceEssai().replace("IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)", "IFCSIUNIT(*,.LENGTHUNIT.,.MEGA.,.METRE.)");
+    expect(() => lireMaillages("ifc", texte)).toThrow();
+    const issue = await avecPortWorker((env) => lireReferenceHorsFil({ format: "ifc", donnees: new Blob([texte]), archive: false }, new AbortController().signal, env));
+    expect(issue).toEqual({ genre: "erreur", code: "unite" });
+  });
+
+  it("sans Worker, refuse sans lire le Blob ni créer de travailleur", async () => {
+    const blob = new Blob([obj]);
+    const lire = vi.spyOn(blob, "arrayBuffer");
+    const creer = vi.fn(() => new Faux().worker);
+    const issue = await lireReferenceHorsFil({ format: "obj", donnees: blob, archive: false }, new AbortController().signal, { creer, workerDisponible: () => false });
+    expect(issue).toEqual({ genre: "erreur", code: "travailleur-indisponible" });
+    expect(creer).not.toHaveBeenCalled();
+    expect(lire).not.toHaveBeenCalled();
+  });
+
+  it("un Worker déjà occupé est arrêté et sa réponse tardive ne change pas l'annulation", async () => {
+    const controle = new AbortController();
+    const worker = new Faux();
+    const promesse = lireReferenceHorsFil({ format: "obj", donnees: new Blob([obj]), archive: false }, controle.signal, env(worker));
+    await tour();
+    expect(worker.recus).toHaveLength(1);
+    expect(worker.recus[0]?.nature).toBe(NATURE_LIRE_REFERENCE_FICHIER);
+    controle.abort();
+    worker.repondre({ genre: "fichier-reference-lu", triangles: 1, positions: new Float32Array(9), precision: "exacte", source: null, echelleFichier: null });
+    expect(await promesse).toEqual({ genre: "annule" });
+    expect(worker.arrete).toBe(true);
+  });
+
+  it("refuse une réponse qui ne contient pas les positions annoncées", async () => {
+    const worker = new Faux();
+    const promesse = lireReferenceHorsFil({ format: "obj", donnees: new Blob([obj]), archive: false }, new AbortController().signal, env(worker));
+    await tour();
+    worker.repondre({ genre: "fichier-reference-lu", triangles: 2, positions: new Float32Array(9), precision: "exacte", source: null, echelleFichier: null });
+    expect(await promesse).toEqual({ genre: "erreur", code: "lecture" });
+    expect(worker.arrete).toBe(true);
   });
 });

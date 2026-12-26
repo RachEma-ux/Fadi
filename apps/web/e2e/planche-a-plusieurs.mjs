@@ -18,7 +18,7 @@
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-a-plusieurs node apps/web/e2e/planche-a-plusieurs.mjs
  */
 import { mkdirSync } from "node:fs";
-import { chromium } from "playwright";
+import { chromium, errors } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
@@ -290,7 +290,18 @@ await hote.page.keyboard.press("Control+z");
 await hote.page.keyboard.press("Space");
 await lea.vue.focus();
 await lea.page.keyboard.press("Control+y");
-for (const cote of [hote, lea]) await cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2, null, { timeout: 15000 }).catch(() => {});
+for (const cote of [hote, lea]) {
+  try {
+    await cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2, null, { timeout: 15000 });
+  } catch (cause) {
+    if (!(cause instanceof errors.TimeoutError)) throw cause;
+    // Une page peut se fermer après le délai. Conserver la cause et les comptes encore lisibles.
+    const lectures = await Promise.allSettled([posees(hote), posees(lea)]);
+    const [chezHote, chezLea] = lectures.map(lecture => lecture.status === "fulfilled" ? lecture.value : "illisible");
+    const retard = cote === hote ? "chez l’hôte" : "chez Léa";
+    throw new Error(`Délai de 15 s dépassé ${retard} pour le retour des deux dalles (hôte = ${chezHote}, Léa = ${chezLea}).`, { cause });
+  }
+}
 check("les deux dalles sont de retour chez chacun", (await posees(hote)) === 2 && (await posees(lea)) === 2, `${await posees(hote)} / ${await posees(lea)}`);
 
 // --- Droit de dessiner retiré, puis session arrêtée -----------------------------------------------------------------------

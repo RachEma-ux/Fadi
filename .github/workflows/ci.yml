@@ -365,6 +365,10 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      - name: Clés de traduction uniques
+        run: |
+          node scripts/validation/check-cles-traduction.mjs
+          node --test scripts/validation/check-cles-traduction.test.mjs
       - run: npm run typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -1373,7 +1377,7 @@ jobs:
       # prouvé sur ce jeu est nommé « non évalué » (lot partiel). Fiches qualifiées importées en base jetable : hors
       # préproduction (E2E_HORS). L09 archive la référence du catalogue (geodata-gde-catalogue.ts, sans effet si présente).
       - name: Recette GDE-L13 — démonstrateur P.118 du diagramme géospatial (apps/web/e2e/gde-p118.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'p2-b' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 OUT=atelier-captures/gde-p118 node apps/web/e2e/gde-p118.mjs 2>&1 | tee -a e2e.log
@@ -2782,6 +2786,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-jeux-voisins node apps/web/e2e/planche-jeux-voisins.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F11.7 placement de la saisie des jeux sur 28 profils (apps/web/e2e/planche-jeux-voisins-placement.mjs)
+        if: ${{ matrix.shard == 'planche-b' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-jeux-voisins-placement node apps/web/e2e/planche-jeux-voisins-placement.mjs 2>&1 | tee -a e2e.log
       - name: Recette F20.4 macros personnelles, série Dot 1-3 (apps/web/e2e/planche-macros-personnelles.mjs)
         if: ${{ matrix.shard == 'planche-b' }}
         run: |

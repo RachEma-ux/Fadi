@@ -184,7 +184,7 @@ export interface MoteurCarte {
    * liste vide : retirées.
    */
   definirGlobe(actif: boolean): void;
-  tournerGlobe(): void;
+  tournerGlobe(finDuPas?: (images: number, dureeMs: number) => void): void;
   afficherPays(contours: readonly { code: string; geometrie: unknown }[], selection: string | null): void;
   afficherEmprises(emprises: readonly unknown[] | null): void;
   /**

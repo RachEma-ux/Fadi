@@ -1,7 +1,13 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-25 (UTC).
+Mis à jour : 2026-12-26 (UTC).
 
+
+## LIV-021 · Impact sur le relief et admission du semis (26.12.2026)
+
+Implémenté localement dans les modèles Planche et Atelier. Les [témoins de superposition](recette-10-terrain-superposition.mts) contrôlent la sélection, la stabilité du GlobalId IFC, le datum, les facettes et la lacune centrale. Les contrôles sont appelables par les hôtes. L’intégration à une interaction navigateur reste distincte.
+
+[Complément demandé en contre-revue](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-8080675038) · Même clé XY au micromètre en admission et dans `terrain.creer`. Le témoin rejoue le refus et la création native. La clé de révision de la Planche inclut l’identité du dessin.
 
 ## Deuxième tête « 3D Engine et Diagrammes » (25.12.2026)
 

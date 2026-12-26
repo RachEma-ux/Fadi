@@ -17,8 +17,10 @@
  * n'est pas touché.
  */
 import type { Emplacement } from "./emplacement.js";
-import { type Id, type Modele, ajouterSegments, definirDonneesOccurrence, effacerEntites, grouperVide, verrouillerOccurrences } from "./geometrie-libre.js";
-import { depuisDessin, versDessin } from "./terrain-site.js";
+import { type Id, type Modele, contexte, ajouterSegments, definirDonneesOccurrence, effacerEntites, grouperVide, verrouillerOccurrences } from "./geometrie-libre.js";
+import { projectionAxes, type ZoneAxes } from "./axes-terrain.js";
+export type { ZoneAxes } from "./axes-terrain.js";
+import { terrainSiteDe, trianglesDuTerrain, depuisDessin, versDessin } from "./terrain-site.js";
 import type { Vec3 } from "./vecteur.js";
 
 /** Clé des données posées sur le groupe du contexte (`occurrence.donnees`). */
@@ -75,6 +77,8 @@ export interface ContexteLu {
 
 /** Provenance gardée sur le groupe posé. */
 export interface InfoContexteSite {
+  readonly relief?: { readonly repere?: Pick<Emplacement,"latitude"|"longitude"|"nord">; readonly zone: ZoneAxes; readonly occurrence: Id; readonly charge: string;
+    readonly versions: readonly string[]; readonly lacunes: number; readonly leve?: string };
   readonly coucheId: string;
   readonly versionId: string;
   readonly titre: string | null;
@@ -309,16 +313,69 @@ export function contexteSiteDe(m: Modele): { readonly occurrence: Id; readonly i
   return null;
 }
 
-export type ErreurContexteSite = "vide";
+export function memeRepereTerrain(e: Emplacement, repere?: Pick<Emplacement,"latitude"|"longitude"|"nord">) {
+  return !!repere && (["latitude","longitude","nord"] as const).every(k=>Number.isFinite(repere[k]) && repere[k]===e[k]);
+}
+
+// Le Site lit un carré local. Pour un jeu, la lecture fournit son propre bornage WGS84.
+export function bornesAxes(e: Emplacement, lu: ContexteLu, cote: number, jeu: boolean): ZoneAxes {
+  const d = cote/2;
+  if (!jeu) return [-d,-d,d,d];
+  const cadre = cadreDansDessin(e,lu.emprise);
+  const xs = cadre.map(p=>p.x), ys = cadre.map(p=>p.y);
+  return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+}
+
+export function zoneDansBornes([x,y,u,v]: ZoneAxes, [a,b,c,d]: ZoneAxes) {
+  return x>=a && y>=b && u<=c && v<=d;
+}
+
+/** PL2-074 : même calcul pour la prévisualisation et la confirmation. */
+export function axesSurTerrain(m: Modele, e: Emplacement, lu: ContexteLu, cote: number, zone: ZoneAxes, role?: RoleCouche) {
+  const [x,y,u,v] = zone;
+  if (!coteContexteValide(cote) || !zone.every(Number.isFinite) || x >= u || y >= v ||
+      !zoneDansBornes(zone,bornesAxes(e,lu,cote,role!==undefined))) return null;
+  const terrain = terrainSiteDe(m);
+  if (!terrain || terrain.info.produit !== "MNT" || !memeRepereTerrain(e,terrain.info.repere)) return null;
+  const { projeter, terminer, segments, lacunes } = projectionAxes(trianglesDuTerrain(m, terrain.occurrence), zone, cadreDansDessin(e, lu.emprise));
+  let axes = 0;
+  for (const objet of lu.objets) {
+    const avant = segments.length;
+    if (role!=="choisi" && !estVoie(objet.proprietes)) continue;
+    // Le filtrage XY du contexte plat supprimerait des segments valides en pente.
+    for (const ligne of lignesDe(objet.geometrie) ?? []) {
+      let precedent: Vec3 | undefined;
+      for (const [lon,lat] of ligne) {
+        const point = {...versDessin(e,lon,lat),z:0};
+        if (precedent && (point.x!==precedent.x || point.y!==precedent.y)) projeter([precedent,point]);
+        precedent = point;
+      }
+      terminer();
+    }
+    if (segments.length > avant) axes++;
+  }
+  const { charge, sources, leve } = terrain.info;
+  const relief = { zone, repere: {latitude:e.latitude,longitude:e.longitude,nord:e.nord}, occurrence: terrain.occurrence, charge, versions: sources.map(s => s.versionId),
+    lacunes: lacunes.length, ...(leve ? { leve: leve.source } : {}) };
+  return { segments, lacunes, axes, ignores: lu.objets.length-axes, relief };
+}
+
+export type ErreurContexteSite = "vide" | "repere";
 
 /**
  * Pose la voirie lue, et le bâti lu s'il est fourni (sans historique ; l'appelant en fait un seul pas) : groupe verrouillé
  * `nom`, arêtes sans face, avec la provenance de chaque couche. Un contexte déjà chargé depuis l'emplacement est
  * remplacé ; rien d'autre n'est touché. Ni axe ni emprise bâtie : refus `vide`, le modèle reste tel quel.
  */
-export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cote: number, nom: string, bati: ContexteLu | null = null, origine: OrigineJeuContexte | null = null):
+export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cote: number, nom: string, bati: ContexteLu | null = null, origine: OrigineJeuContexte | null = null, zone?: ZoneAxes):
   { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly info: InfoContexteSite; readonly remplace: boolean } | { readonly ok: false; readonly erreur: ErreurContexteSite } {
-  const { segments: voies, axes, ignores } = axesDuContexte(e, lu.objets, origine?.roles.voirie);
+  if (zone) {
+    const terrain = terrainSiteDe(m);
+    if (terrain?.info.produit==="MNT" && !memeRepereTerrain(e,terrain.info.repere)) return { ok:false, erreur:"repere" };
+  }
+  const projection = zone && axesSurTerrain(m, e, lu, cote, zone, origine?.roles.voirie);
+  if (zone && !projection?.axes) return { ok: false, erreur: "vide" };
+  const { segments: voies, axes, ignores } = projection ?? axesDuContexte(e, lu.objets, origine?.roles.voirie);
   const b = bati ? batiDuContexte(e, bati.objets, origine?.roles.bati ?? undefined) : null;
   if (axes === 0 && !b?.batiments.length) return { ok: false, erreur: "vide" };
   const segments = [...voies, ...(b?.segments ?? [])];
@@ -330,7 +387,9 @@ export function poserContexteSite(m: Modele, e: Emplacement, lu: ContexteLu, cot
   }
   const g = grouperVide(modele, { nom });
   modele = ajouterSegments(g.modele, segments, { dans: g.occurrence, sansFaces: true }).modele;
+  if (zone && !Object.keys(contexte(modele,g.occurrence).aretes).length) return { ok:false, erreur:"vide" };
   const info: InfoContexteSite = {
+    ...(projection ? { relief: projection.relief } : {}),
     coucheId: lu.coucheId, versionId: lu.versionId, titre: lu.titre, source: lu.source, libelle: lu.libelle, licence: lu.licence,
     attribution: lu.attribution, ...(lu.ficheConnecteur ? { ficheConnecteur: lu.ficheConnecteur } : {}), emprise: lu.emprise, cote, axes, ignores, largeur: "non-evaluee",
     bati: bati && b ? {

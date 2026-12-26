@@ -16,13 +16,17 @@ describe("copie des courriels de recette (MAIL_CAPTURE_RECETTE, préproduction)"
   });
 
   it("un domaine réservé est écrit au format du transport console, lisible par lib-invitations (API_LOG)", () => {
-    const f = join(dossier(), "recette.jsonl");
+    const repertoire = dossier();
+    const f = join(repertoire, "recette.jsonl");
     capturerPourRecette(f, { to: "sandbox-1@example.com", template: "signup", data: { link: lien }, locale: "fr" });
     const lignes = readFileSync(f, "utf8").trim().split("\n");
     expect(lignes).toHaveLength(1);
     expect(lignes[0]).toContain('"to":"sandbox-1@example.com"');
     expect(JSON.parse(lignes[0]!).text).toContain(lien);
-    expect(statSync(f).mode & 0o777).toBe(0o644);
+    // Le système applique le masque de création local aux deux fichiers.
+    const temoin = join(repertoire, "temoin");
+    writeFileSync(temoin, "", { mode: 0o644 });
+    expect(statSync(f).mode & 0o777).toBe(statSync(temoin).mode & 0o777);
   });
 
   it("une adresse réelle n'est jamais écrite", () => {

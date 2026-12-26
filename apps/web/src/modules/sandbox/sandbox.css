@@ -12185,6 +12185,14 @@
   inset: auto .75rem 1.5rem auto;
   max-width: min(20rem, 90%);
 }
+/* Au bureau, laisser la colonne et Agents libres à droite. La saisie commence après le rail
+   des outils et se resserre avant les cotes centrales, même quand le refus occupe plusieurs lignes. */
+@media (min-width: 761px) {
+  .sandbox-planche .planche-jeu-saisie {
+    inset: auto auto calc(var(--pied-h, 2.5rem) + .75rem) 5rem;
+    max-width: clamp(8.5rem, 50% - 16rem, 20rem);
+  }
+}
 .sandbox-planche .planche-jeu-saisie p {
   margin: .25rem 0;
 }

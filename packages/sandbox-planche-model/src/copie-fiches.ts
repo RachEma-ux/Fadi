@@ -11,6 +11,7 @@
  */
 import { ANNOTATIONS_VIDES, type Annotations, type BaieMur, type Mur } from "./annotations.js";
 import { PREFIXES_BAIE } from "./baies.js";
+import { reporterClassementOccurrence } from "./metre-classe.js";
 import type { SourceChemin } from "./chemins.js";
 import { poserDalle, type Dalle } from "./dalles.js";
 import { niveauFini, poserEscalier, type Escalier } from "./escaliers.js";
@@ -314,6 +315,7 @@ class Etabli {
   private readonly retires = new Set<Id>();
   private readonly occurrences: Record<Id, Occurrence> = {};
   private readonly definitions: Record<Id, Definition> = {};
+  private readonly mursReplaces = new Map<Id, Id>();
   /** Définitions quittées par un objet peint : effacées si plus rien ne les montre. */
   private readonly quittees = new Set<Id>();
   private readonly fiches: [Famille | "menuiseriesGenerees", Id, object | null][] = [];
@@ -323,6 +325,7 @@ class Etabli {
   nouvelId(prefixe: string): Id { return `${prefixe}${this.prochain++}`; }
   fiche(famille: Famille | "menuiseriesGenerees", id: Id, x: object | null): void { this.fiches.push([famille, id, x]); }
   avancer(r: Modele): void { this.prochain = Math.max(this.prochain, r.prochainId); }
+  murRemplace(ancien: Id, nouveau: Id): void { this.mursReplaces.set(ancien, nouveau); }
 
   /**
    * Un ouvrage peint garde ses faces : son groupe reçoit sa propre définition, écrite à sa place, sans déplacement. Rend la
@@ -349,11 +352,11 @@ class Etabli {
       for (const x of Object.values(d.contenu.occurrences)) prendre(x.definition);
     };
     for (const o of objets) prendre(o.definition);
-    const { niveaux, materiaux, balises, typesMurs, reglages } = this.m.annotations ?? ANNOTATIONS_VIDES;
+    const { niveaux, materiaux, balises, typesMurs, reglages, classementMetre } = this.m.annotations ?? ANNOTATIONS_VIDES;
     return {
       racine: { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: Object.fromEntries([...objets, ...voisins.map((w): Occurrence => ({ id: w.occurrence, definition: VOISIN, transformation: IDENTITE }))].map((o) => [o.id, o])) },
       definitions, prochainId: this.prochain,
-      annotations: { ...ANNOTATIONS_VIDES, materiaux: materiaux ?? {}, balises: balisesLibres(balises), ...(niveaux ? { niveaux } : {}), ...(typesMurs ? { typesMurs } : {}), ...(reglages ? { reglages } : {}), ...(murs.length ? { murs: Object.fromEntries([...murs, ...voisins].map((w) => [w.id, w])) } : {}) },
+      annotations: { ...ANNOTATIONS_VIDES, materiaux: materiaux ?? {}, balises: balisesLibres(balises), ...(niveaux ? { niveaux } : {}), ...(typesMurs ? { typesMurs } : {}), ...(reglages ? { reglages } : {}), ...(classementMetre ? { classementMetre } : {}), ...(murs.length ? { murs: Object.fromEntries([...murs, ...voisins].map((w) => [w.id, w])) } : {}) },
     };
   }
 
@@ -383,6 +386,7 @@ class Etabli {
     const retires = [...this.retires].filter((id) => occurrence(this.m, id));
     // Les fiches d'abord : un ouvrage reconstruit garde la sienne quand son ancien groupe est effacé.
     const ecrit = modifierAnnotations(this.m, (a) => {
+      for (const [ancien, nouveau] of this.mursReplaces) reporterClassementOccurrence(a, ancien, nouveau);
       for (const [famille, id, x] of this.fiches) {
         const t = a[famille] as unknown as Record<Id, object>;
         if (x) t[id] = x; else delete t[id];
@@ -547,6 +551,7 @@ function refaireMurs(apres: Modele, etabli: Etabli, demandes: readonly MurCopie[
     const mur = r.annotations!.murs![w.id]!;
     etabli.reprendre(r, [w.occurrence], [mur.occurrence]);
     etabli.fiche("murs", w.id, mur);
+    etabli.murRemplace(w.occurrence, mur.occurrence);
     occurrences[w.occurrence] = mur.occurrence;
   }
   return sousToiture;

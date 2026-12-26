@@ -3,7 +3,7 @@
  * documents périmés (T07), conflits entre deux comptes (T08), droits et réservation (T10), annuler / rétablir,
  * import typé de P.118 et persistance par différentiel.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { partager, partagerEnBase } from "../test-helpers/partage.js";
 import { readFileSync } from "node:fs";
 import request from "supertest";
@@ -12,7 +12,11 @@ import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { pool } from "../db/client.js";
 import { basculerAncienMoteur } from "../db/bascule.js";
 import { inscrire } from "../test-helpers/inscription.js";
+import { modeleVide as plancheVide } from "@parcours/sandbox-planche-model";
 import { exampleNativeModel } from "../data/parcours.js";
+import * as accesProjet from "../lib/owned-project.js";
+import * as lectureAtelier from "../lib/atelier-modele.js";
+import * as versionsAtelier from "../lib/atelier-versions.js";
 
 const app = createApp();
 const CONTRAT = "atelier-commands/3";
@@ -44,6 +48,123 @@ async function projetVide(client: ReturnType<typeof request.agent>) {
 const enveloppe = (requestId: string, baseRevision: number, commands: unknown[], label = "test") => ({ requestId, baseRevision, contract: CONTRAT, label, commands });
 const niveau = { type: "niveau.creer", params: { id: "rdc", nom: "RDC", elevation: 0, hauteur: 3.2 } };
 const mur = (id: string, dx = 4) => ({ type: "mur.tracer", params: { id, niveauId: "rdc", a: pt(0, 0), b: pt(dx, 0), epaisseur: m(0.2), hauteur: m(3.2) } });
+
+describe("X-435 : dessin et révision du même instant", () => {
+  const commande = (client: ReturnType<typeof request.agent>, pid: string, base: number, commandes: unknown[]) =>
+    client.post(`/projects/${pid}/atelier/commands`).send(enveloppe(`instant-${base + 1}`, base, commandes));
+
+  function apresAcces(ecrire: () => Promise<void>) {
+    const original = accesProjet.projectOr404;
+    return vi.spyOn(accesProjet, "projectOr404").mockImplementationOnce(async (...args) => {
+      const projet = await original(...args);
+      await ecrire();
+      return projet;
+    });
+  }
+
+  it("reconstitue r1 depuis r2 même si r3 est enregistrée avant la lecture des inverses", async () => {
+    const client = await registerAndLogin("instant-historique@example.com");
+    const pid = await projetVide(client);
+    expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
+    const r1 = (await client.get(`/projects/${pid}/atelier/model`)).body.modele;
+    expect((await commande(client, pid, 1, [mur("m2")])).status).toBe(200);
+    const original = versionsAtelier.journalDepuis;
+    const journal = vi.spyOn(versionsAtelier, "journalDepuis").mockImplementationOnce(async (...args) => {
+      expect((await commande(client, pid, 2, [mur("m3")])).status).toBe(200);
+      return original(...args);
+    });
+    try {
+      const resultat = await client.get(`/projects/${pid}/atelier/model?revision=1`);
+      expect(journal).toHaveBeenCalledTimes(1);
+      expect(resultat.status).toBe(200);
+      expect(resultat.body).toMatchObject({ revision: 1, revisionCourante: 2, lectureSeule: true, modele: r1 });
+      expect((await client.get(`/projects/${pid}/atelier/model`)).body.revision).toBe(3);
+    } finally {
+      journal.mockRestore();
+    }
+  });
+
+  it("rapporte les révisions réellement lues par les routes secondaires et refuse un essai périmé", async () => {
+    const client = await registerAndLogin("instant-lectures@example.com");
+    const pid = await projetVide(client);
+    const atelier = `/projects/${pid}/atelier`;
+    expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
+    const scenarios = [
+      () => client.get(`${atelier}/collisions`),
+      () => client.get(`${atelier}/references-externes`),
+      () => client.get(`${atelier}/comparer?de=r:1&a=courante`),
+    ];
+    const lectures = [];
+    for (const [index, lire] of scenarios.entries()) {
+      const base = index + 1;
+      const acces = apresAcces(async () => {
+        expect((await commande(client, pid, base, [mur(`m${base + 1}`)])).status).toBe(200);
+      });
+      try {
+        const resultat = await lire();
+        expect(resultat.status).toBe(200);
+        lectures.push(resultat.body);
+      } finally {
+        acces.mockRestore();
+      }
+    }
+    const acces = apresAcces(async () => {
+      expect((await commande(client, pid, 4, [mur("m5")])).status).toBe(200);
+    });
+    try {
+      const essai = await client.post(`${atelier}/commands/essai`).send(enveloppe("essai-r4", 4, [mur("m6")]));
+      expect(lectures[0]).toMatchObject({ revision: 2 });
+      expect(lectures[1]).toMatchObject({ revision: 3 });
+      expect(lectures[2]).toMatchObject({ de: { revision: 1 }, a: { revision: 4 } });
+      expect(essai.status).toBe(409);
+      expect(essai.body).toMatchObject({ motif: "revision", baseRevision: 4, revisionCourante: 5 });
+    } finally {
+      acces.mockRestore();
+    }
+  });
+
+  it("enregistre un IFC à la révision de son dessin et borne son horodatage au journal de cette révision", async () => {
+    const client = await registerAndLogin("instant-ifc@example.com");
+    const pid = await projetVide(client);
+    expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
+    const acces = apresAcces(async () => {
+      expect((await commande(client, pid, 1, [mur("m2")])).status).toBe(200);
+      await pool.query("UPDATE atelier_commands SET created_at = '2026-12-01T02:03:04Z' WHERE project_id = $1 AND result_revision = 2", [pid]);
+    });
+    const originale = lectureAtelier.chargerModeleEtRevision;
+    const instantane = vi.spyOn(lectureAtelier, "chargerModeleEtRevision").mockImplementationOnce(async (...args) => {
+      const lu = await originale(...args);
+      expect((await commande(client, pid, 2, [mur("m3")])).status).toBe(200);
+      return lu;
+    });
+    try {
+      const resultat = await client.get(`/projects/${pid}/documents/atelier/modele.ifc`);
+      expect(resultat.status).toBe(200);
+      expect(resultat.headers["x-model-revision"]).toBe("2");
+      expect(resultat.headers["content-disposition"]).toMatch(/_revision_2\.ifc/);
+      expect(resultat.text).toMatch(/FILE_NAME\([^\n]*2026-12-01T02:03:04/);
+      const production = await pool.query("SELECT model_revision FROM produced_documents WHERE project_id = $1 AND kind = 'atelier-ifc'", [pid]);
+      expect(production.rows).toEqual([{ model_revision: 2 }]);
+      expect((await client.get(`/projects/${pid}/atelier/model`)).body.revision).toBe(3);
+    } finally {
+      acces.mockRestore();
+      instantane.mockRestore();
+    }
+
+    const creerPlanche = { type: "planche.creer", params: { id: "planche", nom: "Esquisse", niveauId: "rdc", modele: plancheVide() } };
+    expect((await commande(client, pid, 3, [creerPlanche])).status).toBe(200);
+    const accesPlanche = apresAcces(async () => {
+      expect((await commande(client, pid, 4, [mur("m5")])).status).toBe(200);
+    });
+    try {
+      const planche = await client.get(`/projects/${pid}/atelier/planches/planche/export.ifc`);
+      expect(planche.status).toBe(200);
+      expect(planche.text).toMatch(/FILE_NAME\('[^']*_revision_5\.ifc'/);
+    } finally {
+      accesPlanche.mockRestore();
+    }
+  });
+});
 
 describe("POST /projects/:id/atelier/commands", () => {
   it("valide un lot, avance la révision, journalise, et rejoue une requête répétée sans réappliquer (T06)", async () => {

@@ -44,7 +44,14 @@ function profilRevolution(k: number) {
 }
 
 describe.skipIf(!ACTIF)("L19 — mesures de la famille d'extrusion (EX-PERF-01)", () => {
-  it("option, aperçu d'une extrusion simple, révolutions, application avec delta et empreinte", () => {
+  it("aperçu d'une extrusion candidate de 100 sommets (PL2-077)", () => {
+    const { m, face } = polygone(100);
+    mesurer("extrusion face 100 sommets (candidat)", 30, () => {
+      pousserTirer(m, face, 1);
+    });
+  }, 1_800_000);
+
+  it("option, révolutions, application avec delta et empreinte", () => {
     // 1. Réponse à un changement d'option (Pousser/Tirer, noyau seul : configurer + vue).
     const { m: m100, face: f100 } = polygone(100);
     let e = machinePousserTirer.initial();
@@ -54,11 +61,7 @@ describe.skipIf(!ACTIF)("L19 — mesures de la famille d'extrusion (EX-PERF-01)"
       e = machinePousserTirer.configurer!(e, "face", "normal", ctx).etat;
       machinePousserTirer.vue(e, ctx);
     });
-    // 2. Aperçu d'une extrusion simple, face de 100 sommets (même pipeline que la validation : modèle candidat).
-    mesurer("extrusion face 100 sommets (candidat)", 30, () => {
-      pousserTirer(m100, f100, 1);
-    });
-    // 3. Révolutions (balayage) : 4 sommets × 48 segments (≈ 400 triangles) et ≈ 10 000 triangles (26 sommets × 192).
+    // 2. Révolutions (balayage) : 4 sommets × 48 segments (≈ 400 triangles) et ≈ 10 000 triangles (26 sommets × 192).
     const r4 = profilRevolution(4);
     mesurer("révolution 4 sommets × 48 segments", 30, () => {
       revolution(r4.m, r4.face, { origine: v3(0, 0, 0), direction: v3(0, 0, 1) }, { segments: 48 });
@@ -67,7 +70,7 @@ describe.skipIf(!ACTIF)("L19 — mesures de la famille d'extrusion (EX-PERF-01)"
     mesurer("révolution 26 sommets × 192 segments (≈ 10 000 triangles)", 5, () => {
       revolution(r26.m, r26.face, { origine: v3(0, 0, 0), direction: v3(0, 0, 1) }, { segments: 192 });
     });
-    // 4. Application : opération + delta + empreinte (ce que la Planche fait avant d'envoyer `planche.operation`).
+    // 3. Application : opération + delta + empreinte (ce que la Planche fait avant d'envoyer `planche.operation`).
     mesurer("application extrusion 100 sommets (opération + delta + empreinte)", 30, () => {
       const apres = pousserTirer(m100, f100, 1).modele;
       differencePlanche(m100, apres);

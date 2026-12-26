@@ -136,7 +136,7 @@ try {
     assert.equal(await panneau.locator("[data-c3-bati]").innerText(), BATI);
     assert.equal(await panneau.locator("[data-c3-licence]").innerText(), fr ? "Non évaluée" : "Not evaluated");
     assert.ok(await panneau.locator("[data-c3-lire]").isDisabled());
-    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+    assert.ok(await panneau.locator("button.est-principal:not([data-axes-terrain] button)").isDisabled());
 
     // Côté hors borne : refus, rien n'est cherché.
     await panneau.locator("[data-c3-cote]").fill("5000");
@@ -180,7 +180,7 @@ try {
     // Pose : un seul pas d'annulation, groupe verrouillé d'arêtes sans face, provenance et bâti non évalué gardés.
     const pas = () => page.evaluate(()=>window.fadiPlanche.pas());
     const avant = await pas();
-    await panneau.locator("button.est-principal").click();
+    await panneau.locator("button.est-principal:not([data-axes-terrain] button)").click();
     await page.waitForFunction(n=>window.fadiPlanche.pas()===n+1, avant);
     const pose = await page.evaluate(()=>{
       const m = window.fadiPlanche.modele();
@@ -210,7 +210,7 @@ try {
     assert.equal(await panneau.locator("[data-c3-bati-non-evaluees]").innerText(), "1");
     assert.equal(demandes.at(-1).version, "v-bati-q");
     assert.equal(await panneau.locator("[data-c3-apercu] line").count(), 3 + 4 + 3);
-    await panneau.locator("button.est-principal").click();
+    await panneau.locator("button.est-principal:not([data-axes-terrain] button)").click();
     await page.waitForFunction(n=>window.fadiPlanche.pas()===n+1, avant);
     await panneau.getByRole("status").filter({ hasText: fr ? "Voirie et bâti posés." : "Streets and buildings placed." }).waitFor();
     const poseBati = await page.evaluate(()=>{
@@ -241,7 +241,7 @@ try {
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     assert.equal(await panneau.locator("[data-c3-axes]").count(), 0);
     assert.equal(await panneau.locator('[data-c3-bati="evalue"]').count(), 0);
-    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+    assert.ok(await panneau.locator("button.est-principal:not([data-axes-terrain] button)").isDisabled());
     assert.equal(await pas(), avant);
     await panneau.locator("[data-c3-cote]").fill("200");
 
@@ -250,7 +250,7 @@ try {
     await accord("Shift+W");
     await panneau.locator("[data-c3-lire]").click();
     await panneau.getByRole("alert").filter({ hasText: fr ? "Non évalué (lecture refusée)" : "Not assessed (read access denied)" }).waitFor();
-    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+    assert.ok(await panneau.locator("button.est-principal:not([data-axes-terrain] button)").isDisabled());
     assert.equal(await pas(), avant);
 
     // Demande rejetée par GeoData (emprise hors borne) : message dédié, pas « GeoData indisponible ».
@@ -272,7 +272,7 @@ try {
       ? ["Voirie non évaluée : 2 zones à lire dans GeoData.", "Zone de l’emplacement", "Zone non lue.", "Zone à l’ouest de l’emplacement", "Quota du jour vers le fournisseur atteint."]
       : ["Streets not assessed: 2 zones to read in GeoData.", "Zone of the location", "Zone not read.", "Zone west of the location", "Daily quota towards the provider reached."]);
     assert.equal(await panneau.getByText(fr ? "GeoData indisponible." : "GeoData unavailable.").count(), 0);
-    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+    assert.ok(await panneau.locator("button.est-principal:not([data-axes-terrain] button)").isDisabled());
     assert.ok(await panneau.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await zones.scrollIntoViewIfNeeded();
     assert.ok(await zones.evaluate(el => { const r = el.getBoundingClientRect(); const x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!x && el.contains(x); }), "message visible, non recouvert");

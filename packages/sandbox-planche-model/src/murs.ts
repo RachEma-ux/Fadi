@@ -14,6 +14,7 @@ import { signerGroupeMur } from "./provenance-mur.js";
  * - croisement de deux axes, angle trop aigu, mur voisin modifié à la main : **signalés**, jamais corrigés en silence.
  * Un mur modifié à la main (sa géométrie n'est plus celle qui a été posée) n'est jamais régénéré.
  */
+import { reporterClassementOccurrence } from "./metre-classe.js";
 import type { BaieMur, CoucheMur, Mur } from "./annotations.js";
 import { type Definition, type Id, type Matrice4, type Modele, type Occurrence, IDENTITE, ajouterSegment, ajouterSegments, appliquer, contexte, creerGroupeDepuisFaces, deplacerVersContexte, effacerEntites, estSolide, grouperVide, modifierAnnotations, modifierAretes, nombreOccurrences, peindreOccurrences, pousserTirer, rattacherOccurrencesNiveau, remplacerContenuDefinition, volume } from "./geometrie-libre.js";
 import { estProfilMurSousToiture, facesMurSousToiture, type SousFacePourMurs } from "./murs-sous-toiture.js";
@@ -744,6 +745,7 @@ function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Mod
   const signature = signatureGroupe(modele, occurrence) ?? "";
   return sansRapport(() => modifierAnnotations(modele, (a) => {
     a.murs[id] = { ...w, occurrence, signature };
+    if (ancienne) reporterClassementOccurrence(a, w.occurrence, occurrence);
   })).modele;
 }
 

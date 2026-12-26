@@ -152,6 +152,8 @@ export function controlerReferences(sources: readonly SourceTerrainLue[], system
 
 /** Résumé gardé sur le groupe du terrain (et affiché) : d'où vient chaque point. */
 export interface InfoTerrainSite {
+  /** Absent sur les anciens terrains, dont le repère ne peut pas être garanti. */
+  readonly repere?: Pick<Emplacement,"latitude"|"longitude"|"nord">;
   readonly leve?: import("./planche-c3-leve.js").LeveSite;
   /** Les faces du levé précèdent les faces publiques dans le groupe fusionné. */
   readonly trianglesLeve?: number;
@@ -298,6 +300,17 @@ export function trianglesDuTerrain(m: Modele, occurrence: Id): readonly (readonl
   return r;
 }
 
+export const MARGE_TERRAIN = 1e-9;
+
+export function poidsTerrain(a: Vec3,b: Vec3,c: Vec3,x: number,y: number) {
+  const d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+  if (Math.abs(d) < 1e-12) return null;
+  const l1 = ((b.y - c.y) * (x - c.x) + (c.x - b.x) * (y - c.y)) / d;
+  const l2 = ((c.y - a.y) * (x - c.x) + (a.x - c.x) * (y - c.y)) / d;
+  const l3 = 1 - l1 - l2;
+  return [l1,l2,l3] as const;
+}
+
 /**
  * Altitude du terrain chargé au point (x, y) du dessin : z interpolé dans le triangle qui contient le point (plan du
  * triangle, pas d'autre lissage), avec la source du chargement ; `null` hors du terrain ou dans une lacune.
@@ -306,12 +319,9 @@ export function altitudeTerrainSite(m: Modele, x: number, y: number): { readonly
   const t = terrainSiteDe(m);
   if (!t) return null;
   for (const [index, [a, b, c]] of trianglesDuTerrain(m, t.occurrence).entries()) {
-    const d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
-    if (Math.abs(d) < 1e-12) continue;
-    const l1 = ((b.y - c.y) * (x - c.x) + (c.x - b.x) * (y - c.y)) / d;
-    const l2 = ((c.y - a.y) * (x - c.x) + (a.x - c.x) * (y - c.y)) / d;
-    const l3 = 1 - l1 - l2;
-    if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) {
+    const poids = poidsTerrain(a,b,c,x,y);
+    if (poids && poids.every(v=>v>=-MARGE_TERRAIN)) {
+      const [l1,l2,l3] = poids;
       const leve = index < (t.info.trianglesLeve ?? 0) ? t.info.leve : undefined;
       return { z: l1 * a.z + l2 * b.z + l3 * c.z, info: t.info, ...(leve ? { sourceLeve: leve.source } : {}) };
     }

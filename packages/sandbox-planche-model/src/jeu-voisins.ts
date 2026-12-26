@@ -36,6 +36,9 @@ export type LectureJeu = { readonly ok: true; readonly mesures: readonly MesureJ
 export interface SegmentJeu { readonly a: Vec3; readonly b: Vec3 }
 export type PositionJeu = { readonly ok: true; readonly modele: Modele; readonly delta: Vec3; readonly mesure: MesureJeu; readonly cadre: readonly SegmentJeu[] } | { readonly ok:false; readonly motif: MotifJeu };
 const refus = (motif: MotifJeu) => ({ ok:false as const, motif });
+// Le jeu conserve son motif de cible absente quand la balise de l'occurrence est introuvable.
+const refusTransformation = (motif: MotifJeu | "balise-absente" | null | undefined) =>
+  refus(motif === "balise-absente" ? "absent" : motif ?? "absent");
 const axeDe = (d: DirectionJeu): Axe => d[0] as Axe;
 const signeDe = (d: DirectionJeu): 1|-1 => d[1] === "+" ? 1 : -1;
 const commun = (a: Enveloppe, b: Enveloppe, k: Axe) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]) > EPS;
@@ -123,7 +126,7 @@ export function poserJeuVoisin(m: Modele,id: Id,p: PorteeJeu,attendu: MesureJeu,
   if(actuel.etat!=="libre"||actuel.voisin!==attendu.voisin||Math.abs(actuel.distance!-attendu.distance!)>EPS||
      Math.hypot(...AXES.map(k=>actuel.a[k]-attendu.a[k]))>EPS) return refus("perime");
   const objet = lireTransformationObjet(m,id,p.chemin,"modele");
-  if(!objet || !objet.editable) return refus(objet?.motif??"absent");
+  if(!objet || !objet.editable) return refusTransformation(objet?.motif);
   const axe = axeDe(attendu.direction), d = (actuel.distance!-valeur)*signeDe(attendu.direction);
   if(Math.abs(d)<=EPS)return refus("inchange");
   const b = r.trouve.boite;
@@ -131,7 +134,7 @@ export function poserJeuVoisin(m: Modele,id: Id,p: PorteeJeu,attendu: MesureJeu,
   if(r.autres.some(a=>projections(b,a.boite,axe)&&commun(balayage,a.boite,axe)))return refus("collision");
   const delta = scale(p.repere[axe],d);
   const resultat = poserPositionObjet(m,id,p.chemin,"modele",add(objet.position,delta));
-  if (!resultat.ok) return refus(resultat.motif);
+  if (!resultat.ok) return refusTransformation(resultat.motif);
   const cadre: SegmentJeu[] = [];
   for (const k of AXES) {
     const [j,l] = AXES.filter(a=>a!==k) as [Axe,Axe];

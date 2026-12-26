@@ -56,6 +56,8 @@ export const contexte = {
 } as const;
 
 export const presentationNative = {
+  actif: contexte.actif,
+  disponible: "Disponible",
   unite: "Unité",
   denominateur: "Dénominateur",
   periode: "Période",

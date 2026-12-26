@@ -28,6 +28,7 @@ export const NATURE_IMPORTER = "planche.import.importer";
 export const NATURE_SCENE = "planche.import.scene";
 export const NATURE_REFERENCE = "planche.import.reference";
 export const NATURE_LIRE_FBX = "planche.import.lire-fbx";
+export const NATURE_LIRE_REFERENCE_FICHIER = "planche.import.lire-reference-fichier";
 
 /** Étapes de progression (identifiants stables, lus par le client). */
 export const ETAPE_LU = "lu";
@@ -38,6 +39,11 @@ export interface DemandeImporter { readonly format: FormatImport; readonly donne
 export interface DemandeScene { readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly lecture?: LectureScene; readonly echelle: number; readonly axe: AxeHaut; readonly borne: number; readonly alleger?: OptionsAllegement }
 export interface DemandeReference { readonly lecture: LectureScene; readonly borne: number }
 export interface DemandeLireFbx { readonly donnees: Uint8Array }
+export interface DemandeLireReferenceFichier {
+  readonly format: FormatImport;
+  readonly donnees: Blob | ArrayBuffer;
+  readonly archive: boolean;
+}
 
 export type ErreurImport = { readonly genre: "erreur"; readonly code: string; readonly message: string };
 export type TropGros = { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number };
@@ -47,7 +53,13 @@ export type ReponseScene = { readonly genre: "fini-scene"; readonly scene: Scene
 export type FiniReference = PrecisionReference & { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number };
 export type ReponseReference = FiniReference | TropGros | ErreurImport;
 export type ReponseLireFbx = { readonly genre: "fbx-lu"; readonly lecture: LectureScene } | ErreurImport;
-export type ReponseImport = ReponseEtalon | ReponseImporter | ReponseScene | ReponseReference | ReponseLireFbx;
+export type ReponseLireReferenceFichier = ErreurImport | (PrecisionReference & {
+  readonly genre: "fichier-reference-lu";
+  readonly positions: Float32Array;
+  readonly triangles: number;
+  readonly echelleFichier: number | null;
+});
+export type ReponseImport = ReponseEtalon | ReponseImporter | ReponseScene | ReponseReference | ReponseLireFbx | ReponseLireReferenceFichier;
 
 /** Gaufre de n × n cases, deux triangles par case (aucune fusion : cas le plus lent). */
 export function gaufre(n: number): MaillageLu {
@@ -125,9 +137,21 @@ async function scene(d: (DemandeScene & { readonly reference?: false }) | (Deman
   }
 }
 
+async function lireReferenceFichier(d: DemandeLireReferenceFichier): Promise<ReponseLireReferenceFichier> {
+  try {
+    const octets = new Uint8Array(d.donnees instanceof ArrayBuffer ? d.donnees : await d.donnees.arrayBuffer());
+    const lu = lireMaillages(d.format, d.archive ? await deplierSiZip(octets) : octets);
+    const { positions, triangles } = positionsReference(lu.maillages);
+    if (triangles === 0) return { genre: "erreur", code: "vide", message: "Aucun triangle dans ce fichier." };
+    return { genre: "fichier-reference-lu", positions, triangles, echelleFichier: lu.echelleFichier, ...precisionReference(positions) };
+  } catch (err) {
+    return enErreur(err);
+  }
+}
+
 /** Tampons transférés de la représentation d'une référence (positions, et source en double précision). */
-function tamponsReference(r: ReponseReference): Transferable[] {
-  if (r.genre !== "fini-reference") return [];
+function tamponsReference(r: ReponseReference | ReponseLireReferenceFichier): Transferable[] {
+  if (r.genre !== "fini-reference" && r.genre !== "fichier-reference-lu") return [];
   const tampons: Transferable[] = [];
   if (r.positions.buffer instanceof ArrayBuffer) tampons.push(r.positions.buffer);
   if (r.source?.buffer instanceof ArrayBuffer && r.source.buffer !== r.positions.buffer) tampons.push(r.source.buffer);
@@ -146,6 +170,7 @@ export const TRAITEMENTS_IMPORT: Traitements = {
     executer: (d: DemandeReference, progresser) => scene({ ...d, reference: true }, progresser),
     transfert: (r: ReponseReference) => tamponsReference(r),
   },
+  [NATURE_LIRE_REFERENCE_FICHIER]: { executer: lireReferenceFichier, transfert: tamponsReference },
   [NATURE_IMPORTER]: {
     executer: async (d: DemandeImporter, progresser): Promise<ReponseImporter> => {
       try {
@@ -171,6 +196,7 @@ const GENRES: Readonly<Record<string, readonly string[]>> = {
   [NATURE_SCENE]: ["fini-scene", "trop-gros", "erreur"],
   [NATURE_REFERENCE]: ["fini-reference", "trop-gros", "erreur"],
   [NATURE_LIRE_FBX]: ["fbx-lu", "erreur"],
+  [NATURE_LIRE_REFERENCE_FICHIER]: ["fichier-reference-lu", "erreur"],
 };
 
 const entier = (v: unknown): boolean => Number.isSafeInteger(v) && (v as number) >= 0;
@@ -192,6 +218,8 @@ export function motifReponseImport(nature: string, v: unknown): string | null {
     case "fini": return Array.isArray(r.contenus) && entier(r.ignores) && typeof r.echelle === "number" && typeof r.ms === "number" ? null : "forme";
     case "fini-scene": return r.scene && typeof r.scene === "object" && typeof r.echelle === "number" && typeof r.ms === "number" ? null : "forme";
     case "fbx-lu": return r.lecture && typeof r.lecture === "object" ? null : "forme";
+    case "fichier-reference-lu": return r.echelleFichier === null
+      || (typeof r.echelleFichier === "number" && Number.isFinite(r.echelleFichier) && r.echelleFichier > 0) ? null : "forme";
     default: return null; // « fini-reference » : contrôlée par le client (positions, objets, faces).
   }
 }

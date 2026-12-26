@@ -33,6 +33,7 @@ import {
   libelleCleReservation,
   commandeRestaurerVers,
   comparerModeles,
+  etatARevision,
   empreinteDe,
   modeleVide,
   planifierReprise,
@@ -45,7 +46,7 @@ import { db } from "../db/client.js";
 import { atelierCommands, atelierLockEvents, atelierLocks, atelierPublications, atelierVariants, atelierVersions, projects, users, volumes } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
-import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
+import { chargerModele, chargerModeleEtRevision, creerModeleVide } from "../lib/atelier-modele.js";
 import { EchecLot, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
 import { cataloguesActuels, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
 import { accessAllows, EXPORT_DE_LA_SOURCE, loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
@@ -171,16 +172,19 @@ atelierVersionsRouter.post("/versions/:versionId/restaurer", async (req, res) =>
 // Comparer
 // ---------------------------------------------------------------------------
 
-async function etatDesigne(project: AccessibleProject, designation: string): Promise<{ etat: ModeleAtelier; libelle: string; revision: number } | { erreur: string }> {
+async function etatDesigne(project: AccessibleProject, designation: string, instantane: () => ReturnType<typeof chargerModeleEtRevision>): Promise<{ etat: ModeleAtelier; libelle: string; revision: number } | { erreur: string }> {
   if (designation === "courante") {
-    const etat = await modeleARevision(db, project.id, project.modelRevision, null);
-    return etat ? { etat, libelle: `révision courante (${project.modelRevision})`, revision: project.modelRevision } : { erreur: "aucun modèle" };
+    const { charge, revision } = await instantane();
+    return charge ? { etat: charge.etat, libelle: `révision courante (${revision})`, revision } : { erreur: "aucun modèle" };
   }
   const r = /^r:(\d+)$/.exec(designation);
   if (r) {
     const revision = Number(r[1]);
-    const etat = await modeleARevision(db, project.id, project.modelRevision, revision);
-    return etat ? { etat, libelle: `révision ${revision}`, revision } : { erreur: "aucun modèle" };
+    const { charge, revision: courante } = await instantane();
+    if (!charge) return { erreur: "aucun modèle" };
+    const etat = revision === courante ? charge.etat
+      : etatARevision(charge.etat, courante, await journalDepuis(db, project.id, revision, courante), revision);
+    return { etat, libelle: `révision ${revision}`, revision };
   }
   const v = /^v:(.+)$/.exec(designation);
   if (v) {
@@ -194,8 +198,10 @@ atelierVersionsRouter.get("/comparer", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
   try {
-    const de = await etatDesigne(project, String(req.query["de"] ?? ""));
-    const a = await etatDesigne(project, String(req.query["a"] ?? "courante"));
+    let lecture: ReturnType<typeof chargerModeleEtRevision> | undefined;
+    const instantane = () => lecture ??= chargerModeleEtRevision(db, project.id);
+    const de = await etatDesigne(project, String(req.query["de"] ?? ""), instantane);
+    const a = await etatDesigne(project, String(req.query["a"] ?? "courante"), instantane);
     if ("erreur" in de) return void res.status(404).json({ erreur: "introuvable", message: `de : ${de.erreur}` });
     if ("erreur" in a) return void res.status(404).json({ erreur: "introuvable", message: `a : ${a.erreur}` });
     res.json({ de: { libelle: de.libelle, revision: de.revision }, a: { libelle: a.libelle, revision: a.revision }, difference: comparerModeles(de.etat, a.etat) });
@@ -627,8 +633,8 @@ atelierVersionsRouter.post("/verrous/:cle/transferer", async (req, res) => {
 atelierVersionsRouter.get("/collisions", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
-  const charge = await chargerModele(db, project.id);
-  res.json({ revision: project.modelRevision, collisions: charge ? collisions(charge.etat) : [] });
+  const { charge, revision } = await chargerModeleEtRevision(db, project.id);
+  res.json({ revision, collisions: charge ? collisions(charge.etat) : [] });
 });
 
 // ---------------------------------------------------------------------------
@@ -739,9 +745,9 @@ atelierVersionsRouter.post("/reprise", async (req, res) => {
 atelierVersionsRouter.get("/references-externes", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
-  const charge = await chargerModele(db, project.id);
+  const { charge, revision } = await chargerModeleEtRevision(db, project.id);
   const traits = req.query["traits"] !== "non";
-  res.json({ revision: project.modelRevision, references: charge ? await etatReferences(req.user!.id, charge.etat, traits) : [] });
+  res.json({ revision, references: charge ? await etatReferences(req.user!.id, charge.etat, traits) : [] });
 });
 
 /** Ce que changerait l'épinglage de la dernière publication de la source : différences de modèle et de représentation. */

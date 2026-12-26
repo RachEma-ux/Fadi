@@ -18,6 +18,7 @@
 import type { Annotations, Local } from "./annotations.js";
 import { type Id, type Modele, copier, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations, poserCalagesFaces, positionsFace, remplacerFaces } from "./geometrie-libre.js";
 import { locauxTries, numeroSuivant, tableauLocaux } from "./locaux.js";
+import { MAX_AFFECTATIONS_METRE_CLASSE } from "./metre-classe.js";
 import { longueurAxe, mursDuModele } from "./murs.js";
 import { modeleDeVariante, varianteActive, variantesDuModele } from "./variantes-vue.js";
 
@@ -268,6 +269,12 @@ export function recopierDansVariante(m: Modele, occurrences: readonly Id[]): Res
 
 const idsRacine = (m: Modele): Set<Id> => new Set([...Object.keys(m.racine.occurrences), ...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes)]);
 
+export class LimiteAffectationsMetreClasse extends RangeError {
+  constructor() {
+    super("La variante dépasserait la limite des affectations du métré classé.");
+  }
+}
+
 /**
  * Après une opération (même pas d'historique) : avec une variante active, les entités nouvelles de la racine lui sont
  * propres ; un objet de la base effacé par l'opération revient, masqué par elle ; les entités propres qui ont disparu sont
@@ -342,8 +349,23 @@ function suivreListes(avant: Modele, apres: Modele): Modele {
       if (!e2 || e2.occurrence !== e.occurrence) reprises.push({ k, avant: e, apres: e2 });
     }
   }
+  const classement = apres.annotations?.classementMetre;
+  let classementRetabli: typeof classement;
+  if (classement && reprises.length) {
+    const reprisesAvecRemplacant = new Set(reprises.filter(r => r.apres && ids.has(r.apres.occurrence)).map(r => r.avant.occurrence));
+    const dejaClassees = new Set(classement.affectations.filter(({ chemin }) => chemin.length === 1).map(({ chemin }) => chemin[0]));
+    const aRetablir = (avant.annotations?.classementMetre?.affectations ?? []).filter(({ chemin }) =>
+      chemin.length === 1 && reprisesAvecRemplacant.has(chemin[0]!) && !dejaClassees.has(chemin[0]));
+    if (classement.affectations.length + aRetablir.length > MAX_AFFECTATIONS_METRE_CLASSE) {
+      throw new LimiteAffectationsMetreClasse();
+    }
+    if (aRetablir.length) {
+      classementRetabli = Object.freeze({ ...classement, affectations: Object.freeze([...classement.affectations, ...aRetablir]) });
+    }
+  }
   return ecrireRacineEtAnnotations(base, (occurrences, a, nouvelId) => {
     for (const o of restaurer) occurrences.set(o.id, o);
+    if (classementRetabli) a.classementMetre = classementRetabli;
     for (const r of reprises) {
       const table = a[r.k] as Record<Id, { id: Id; occurrence: Id }>;
       table[r.avant.id] = r.avant;

@@ -15,12 +15,12 @@
  * Chaque production est enregistrée avec la révision du modèle et
  * l'empreinte des entrées (`produced_documents`).
  */
-import { chargerModele } from "../lib/atelier-modele.js";
+import { chargerModeleEtRevision } from "../lib/atelier-modele.js";
 import { atelierDocumentDescriptors, rendreDocumentAtelier } from "../lib/atelier-documents.js";
 import { traitsExternesPour } from "../lib/atelier-refexterne.js";
 import { randomUUID } from "node:crypto";
 import { raw, Router, type Request, type Response } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lte } from "drizzle-orm";
 import { atelierCommands, drawingExports, projects } from "../db/schema.js";
 import { lockProject } from "../lib/step-rows.js";
 import { buildingCase, cibleDocument, designPlanSvg, programmeCsv, resolvedSpacesCsv, surfacesCsv, type LibrarySpace } from "@parcours/domain-model";
@@ -128,13 +128,14 @@ async function produceAtelier(req: Request, res: Response, kind: string) {
   const project = await projectOr404(req, res, "export", cibleDocument(kind) ?? undefined);
   if (!project) return;
   const now = new Date();
-  const charge = await chargerModele(db, project.id);
-  const descriptor = atelierDocumentDescriptors(project, charge?.etat ?? null).find((d) => d.kind === kind);
+  const { charge, revision } = await chargerModeleEtRevision(db, project.id);
+  const projetRelu = { ...project, modelRevision: revision };
+  const descriptor = atelierDocumentDescriptors(projetRelu, charge?.etat ?? null).find((d) => d.kind === kind);
   // Instant de la révision exportée (dernière entrée du journal) : en-tête IFC reproductible.
-  const derniere = kind === "atelier-ifc" ? (await db.select({ createdAt: atelierCommands.createdAt }).from(atelierCommands).where(eq(atelierCommands.projectId, project.id)).orderBy(desc(atelierCommands.resultRevision)).limit(1))[0] : undefined;
+  const derniere = kind === "atelier-ifc" ? (await db.select({ createdAt: atelierCommands.createdAt }).from(atelierCommands).where(and(eq(atelierCommands.projectId, project.id), lte(atelierCommands.resultRevision, revision))).orderBy(desc(atelierCommands.resultRevision)).limit(1))[0] : undefined;
   // Références externes : traits des publications sources, lus avec les droits du demandeur (R13).
   const externes = charge && /^atelier-(vue|feuille)-/.test(kind) ? await traitsExternesPour(req.user!.id, charge.etat) : [];
-  const out = descriptor && charge ? rendreDocumentAtelier(kind, project, charge.etat, derniere?.createdAt.toISOString().replace(/\.\d{3}Z$/, ""), { externes }) : null;
+  const out = descriptor && charge ? rendreDocumentAtelier(kind, projetRelu, charge.etat, derniere?.createdAt.toISOString().replace(/\.\d{3}Z$/, ""), { externes }) : null;
   if (!descriptor || !out) {
     res.status(404).json({ error: "not_found", message: "Ce document n'existe pas (ou plus) dans le modèle de l'Atelier." });
     return;

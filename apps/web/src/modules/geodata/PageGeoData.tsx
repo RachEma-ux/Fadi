@@ -24,6 +24,7 @@ import { doitLire, ETAT_OSM_INITIAL, polygonesNonEvalues, type EtatCoucheOsm } f
 import { apiOsm } from "./client";
 import { type ReglageClasses, blocAnonymise, COUCHES_OSM, type CoucheOsm } from "@parcours/geodata-model";
 import { Etudes, Export, Import, MesCartes, mesureDuTrace, mesureTerminee } from "./panneaux/travail";
+import { surveillerCadenceGlobe } from "./etat/cadence-globe";
 import { verdictImageValable } from "./etat/qualification-sorties";
 import { reprendreCadrage } from "./etat/vues-enregistrees";
 import { type VueCouche, cleLectureVue, couchesARelire, vuesAvecReponse, vuesEnLecture } from "./synthese-vue-ops";
@@ -710,7 +711,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const commandeRotation = useRef<HTMLButtonElement>(null);
   const repriseExplicite = useRef(false);
   const [mouvementReduit, setMouvementReduit] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [rotationSource, setRotationSource] = useState(true);
+  const [rotationSource, setRotationSource] = useState<"auto" | "reprise" | false>("auto");
   const [cameraGlobe, setCameraGlobe] = useState<Composition["camera"] | null>(null);
   const restitutionCamera = useRef(false);
   const cliquerGlobe = (lon: number, lat: number) => {
@@ -1647,19 +1648,26 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     // Un bouton qui se désactive ou disparaît perd le focus sans que la personne ait quitté l'écran : seul un nouveau focus
     // ou un appui ailleurs dit qu'elle est partie, et laisse le globe tourner de nouveau.
     let travail = dansSource(document.activeElement);
+    const cadence = surveillerCadenceGlobe(() => setRotationSource((etat) => etat === "auto" ? false : etat));
+    document.addEventListener("visibilitychange", cadence.interrompre);
     // Un appui sur un texte donne le focus au cadre qui contient la carte et le panneau : il ne dit rien de plus que l'appui.
     const noter = (e: Event) => {
       if (e.type === "focusin" && e.target instanceof Element && e.target.contains(conteneurCarte.current)) return;
       travail = dansSource(e.target);
+      if (travail) cadence.interrompre();
     };
     document.addEventListener("focusin", noter);
     document.addEventListener("pointerdown", noter, true);
     const rotation = window.setInterval(() => {
       const repriseAuClavier = document.activeElement === commandeRotation.current && repriseExplicite.current;
-      if (!document.hidden && conteneurCarte.current && (!travail || repriseAuClavier)) moteur.current?.tournerGlobe();
+      if (document.hidden || !conteneurCarte.current || (travail && !repriseAuClavier)) return;
+      // La reprise choisie dure au-delà du focus du bouton, jusqu’à la prochaine pause.
+      moteur.current?.tournerGlobe(rotationSource === "auto" ? cadence.debutPas() : undefined);
     }, 1000);
     return () => {
       window.clearInterval(rotation);
+      cadence.interrompre();
+      document.removeEventListener("visibilitychange", cadence.interrompre);
       document.removeEventListener("focusin", noter);
       document.removeEventListener("pointerdown", noter, true);
     };
@@ -1868,7 +1876,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           {globeSourceActif && etatMoteur.cas === "pret" && <div className="gd-commandes-globe">
             <button type="button" className="gd-rotation-source"
               ref={commandeRotation} disabled={mouvementReduit} onBlur={() => { repriseExplicite.current = false; }}
-              onClick={() => { repriseExplicite.current = !rotationSource; setRotationSource(!rotationSource); }}>
+              onClick={() => { repriseExplicite.current = !rotationSource; setRotationSource(rotationSource ? false : "reprise"); }}>
               {mouvementReduit ? "Rotation désactivée (mouvement réduit)" : rotationSource ? "Mettre le globe en pause" : "Reprendre la rotation du globe"}
             </button>
             <button type="button" disabled={!centrePaysSource} onClick={() => { setRotationSource(false); recentrerGlobe(); }}>Recentrer sur le pays</button>

@@ -36,8 +36,10 @@ describe("Bloc Présentation de Source", () => {
     const html = rendu("tableau");
     const [carte, tableau] = boutons(html).map((bouton) => bouton[0]);
     expect(carte).toContain('aria-pressed="false"');
+    expect(carte).toContain(">Disponible</span>");
     expect(carte).toContain("Afficher les données sur la carte de Source.");
     expect(tableau).toContain('aria-pressed="true"');
+    expect(tableau).toContain(">Actif</span>");
     expect(tableau).toContain("Lire les valeurs et leurs unités.");
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toContain("Aperçu du mode actif");
@@ -56,6 +58,7 @@ describe("Bloc Présentation de Source", () => {
       const description = bouton.match(/aria-describedby="([^"]+)"/)?.[1];
       expect(description).toBeTruthy();
       expect(bouton).toContain('disabled=""');
+      expect(bouton).not.toContain("gd-source-presentation-etat");
       expect(bouton).toContain(`aria-hidden="true" class="gd-source-presentation-detail">${etat.motif}<`);
       expect(liste).toContain(`<li><strong>${noms[index]}</strong>: <span id="${description}">${etat.motif}</span></li>`);
       expect(html.split(`id="${description}"`)).toHaveLength(2);
