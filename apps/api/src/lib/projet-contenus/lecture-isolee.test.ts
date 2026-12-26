@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
 import { ATTENTE_MAX, lireIsole, type ContenuALire } from "./lecture-isolee.js";
 
@@ -14,6 +14,10 @@ describe("lecture isolée d'un contenu montré", () => {
     expect(await lire(planche(), false)).toEqual({ etat: "lu", reponse: { ok: true, copie: "", sonsRetires: [], facesRetirees: 0 } });
     expect(await lire(planche(modele, "EPSG 2154"))).toMatchObject({ reponse: { ok: false, motif: "texte-coordonnees" } });
     expect(await lire(null)).toBeNull();
+  }, 30_000);
+
+  it("un refus illisible est une réponse du lecteur sans copie", async () => {
+    expect(await lire(planche("{"))).toEqual({ etat: "lu", reponse: { ok: false, motif: "illisible" } });
   }, 30_000);
 
   it("un contenu illisible, impossible à transmettre ou à charger se refuse sans gêner les suivants", async () => {
@@ -39,9 +43,23 @@ describe("lecture isolée d'un contenu montré", () => {
   }, 30_000);
 
   it("mémoire épuisée : seul le lecteur s'arrête, et la lecture suivante aboutit", async () => {
-    const enorme = `[${"[],".repeat(12_000_000)}[]]`;
-    expect(await lire(planche(enorme))).toEqual({ etat: "interrompue" });
-    expect(await lire(planche())).toMatchObject({ etat: "lu", reponse: { ok: true } });
+    // Un poste neuf permet au premier travail de démarrer le lecteur d'essai, même si un lecteur normal est au repos.
+    vi.resetModules();
+    const processus = await import("../lecture-a-part.js");
+    const demarrerLecteur = processus.demarrerLecteur;
+    const fixture = new URL("./lecture-isolee.epuisement.fixture.mjs", import.meta.url);
+    const demarrage = vi.spyOn(processus, "demarrerLecteur").mockImplementationOnce(options =>
+      demarrerLecteur({ ...options, developpement: fixture, production: fixture }));
+    try {
+      const { lireIsole: lireEnPosteNeuf } = await import("./lecture-isolee.js");
+      const lireAvecLeMemePoste = () => lireEnPosteNeuf("a", async () => planche(), true);
+
+      expect(await lireAvecLeMemePoste()).toEqual({ etat: "interrompue" });
+      expect(demarrage.mock.results[0]).toMatchObject({ type: "return", value: { signalCode: "SIGABRT" } });
+      expect(await lireAvecLeMemePoste()).toMatchObject({ etat: "lu", reponse: { ok: true } });
+    } finally {
+      demarrage.mockRestore();
+    }
   }, 60_000);
 
   it("un membre qui demande sans cesse n'empêche pas un autre d'être servi", async () => {
