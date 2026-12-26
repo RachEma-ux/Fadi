@@ -294,6 +294,7 @@ try {
       await page.goto(`${base}/geodata/source?mode=${mode}${choixDiagramme || pyramide || incomplet ? "&spatial" : ""}${refusLignes === "zone" ? "&tableau-zone" : ""}`);
       await page.addStyleTag({ content: ressource(".css") });
       const lectureRetardee = retrait === "reponse-tardive" ? page.waitForRequest(estTable2024) : null;
+      // facultatif : rend « null », et la réponse est contrôlée après coup (relecture de la zone absente)
       const relectureZone = refusLignes === "zone" ? page.waitForResponse((reponse) =>
         estMetadonnees2024(reponse.request()) && appels.some((chemin) => chemin.includes("zone=zone-absente")),
       ).catch(() => null) : null;

@@ -11,6 +11,7 @@ import { allerEnPlan } from "./lib-barre.mjs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -61,7 +62,7 @@ const outil = async (nom) => {
   // Échap deux fois : fin de l'outil courant, puis sélection vidée (l'inspecteur montre les paramètres de l'outil).
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
-  await page.locator(".saisie-precision").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  await attendu(page.locator(".saisie-precision").waitFor({ state: "detached", timeout: 5000 }), "saisie de précision refermée");
   await page.locator("[data-palette-bouton]").click();
   await page.locator(".palette-champ").fill(nom);
   await page.keyboard.press("Enter");
@@ -261,7 +262,7 @@ async function essayerPanne(nature, texte) {
   }
   await page.evaluate(() => window.__panne.fin());
   if (await reessayer.count()) await reessayer.click();
-  await attendre(`${nature} : dessin repris après « Réessayer »`, page.waitForFunction((n) => /Dessin repris/.test(document.querySelector(`[data-detail="${n}"] .docs-svg svg`)?.textContent ?? ""), nature, { timeout: 30000 })).catch(() => {});
+  await attendu(attendre(`${nature} : dessin repris après « Réessayer »`, page.waitForFunction((n) => /Dessin repris/.test(document.querySelector(`[data-detail="${n}"] .docs-svg svg`)?.textContent ?? ""), nature, { timeout: 30000 })), `${nature} : dessin repris après « Réessayer »`);
   const fin = await etat();
   check(`${nature} en échec : le dernier dessin reste, l'avis et « Réessayer » s'affichent au-dessus, puis le dessin est repris`, panne.message === 1 && panne.garde && panne.poignees && panne.auDessus && panne.auDessus1280 && panne.auDessus390 && encore?.message === 1 && encore.garde && fin.message === 0 && !fin.garde && fin.poignees, JSON.stringify({ panne, encore, fin }));
   await appliquer(ancien);

@@ -10,17 +10,18 @@ import { test } from "node:test";
 
 const E2E = new URL("../../apps/web/e2e/", import.meta.url);
 const REPRISES = [
-  "accueils-design", "atelier-automatisation", "atelier-barre", "atelier-canevas", "atelier-echanges",
-  "atelier-nouveau", "atelier-versions", "calcul-coupure-reseau", "collaboration-audience", "communication",
-  "comptes-admin", "design-releve", "extensions-ecarts", "extensions-outil", "geodata", "interface-anglais",
-  "journal-activite", "organisations", "organisations-participation-final", "p2-automatisation", "p2-bois-tolerie",
-  "p2-coordination", "p2-documentation", "p2-reseaux", "p2-structure", "parcours-scenario",
-  "planche-points-de-sauvegarde", "planche-versions", "porte-p1-p2", "portees-etroites", "position-membres",
-  "projet-contenus", "recette-p118", "revue-externe", "sandbox-axes", "sandbox-module", "sandbox-origine",
-  "sandbox-reperes", "studio-accessibilite", "studio-corpus-references", "studio-domaines", "studio-dossier",
-  "studio-espace", "studio-exemple-p118", "studio-g1", "studio-hors-ligne", "studio-memoire",
-  "studio-mesures-chargement", "studio-navigation", "studio-preuves-a", "studio-preuves-b", "studio-preuves-d1",
-  "studio-rendu", "studio-w3c",
+  "accueils-design", "atelier-automatisation", "atelier-barre", "atelier-canevas", "atelier-complements",
+  "atelier-documents", "atelier-echanges", "atelier-nouveau", "atelier-versions", "calcul-coupure-reseau",
+  "collaboration-audience", "communication", "comptes-admin", "design-releve", "extensions-ecarts",
+  "extensions-outil", "geodata", "geodata-emplacements", "geodata-source-modes", "geodata-terrain",
+  "interface-anglais", "journal-activite", "organisations", "organisations-participation-final", "p2-automatisation",
+  "p2-bois-tolerie", "p2-coordination", "p2-documentation", "p2-reseaux", "p2-structure", "parcours-scenario",
+  "planche-a-plusieurs", "planche-points-de-sauvegarde", "planche-versions", "porte-p1-p2", "portees-etroites",
+  "position-membres", "projet-contenus", "recette-p118", "revue-externe", "sandbox-axes", "sandbox-module",
+  "sandbox-origine", "sandbox-reperes", "sites-projet", "studio-accessibilite", "studio-corpus-references",
+  "studio-domaines", "studio-dossier", "studio-espace", "studio-exemple-p118", "studio-g1", "studio-hors-ligne",
+  "studio-import-planche", "studio-memoire", "studio-mesures-chargement", "studio-navigation", "studio-preuves-a",
+  "studio-preuves-b", "studio-preuves-d1", "studio-rendu", "studio-v1", "studio-w3c",
 ];
 const AVALE = /\.catch\(\(\) ?=> ?(\{\}|undefined|null|false)\)/, ATTENTE = /\bwaitFor\w*\(/;
 
