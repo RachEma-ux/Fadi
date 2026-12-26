@@ -12,7 +12,7 @@
  * - **Repères enregistrés** (`annotations.reperes`, phase B) : définitions nommées, révisées, versionnées.
  */
 import type { Repere } from "./annotations.js";
-import { type Vec3, AXE_X, AXE_Y, AXE_Z, ORIGINE, add, cross, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
+import { type Vec3, AXE_X, AXE_Y, AXE_Z, ORIGINE, TOL, add, cross, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
 
 /** Tolérances du chantier Axes, en un seul endroit (AX-D5). Relatives aux directions : indépendantes de l'échelle. */
 export const TOLERANCES_REPERE = Object.freeze({
@@ -144,11 +144,11 @@ export const depuisRepereLocal = (p: Vec3, r: Repere): Vec3 => add(r.origine, ad
 /** Direction locale → modèle (sans l'origine). */
 export const directionVersModele = (d: Vec3, r: Repere): Vec3 => add(add(scale(r.x, d.x), scale(r.y, d.y)), scale(r.z, d.z));
 
-/** Repères égaux à la tolérance du chantier (positions relatives à l'échelle de l'origine). */
+/** La distance des origines est absolue. Les directions gardent leur tolérance propre. */
 export function memeRepere(a: Repere, b: Repere): boolean {
-  const t = TOLERANCES_REPERE.base * 10;
-  const echelle = Math.max(1, len(a.origine), len(b.origine));
-  return len(sub(a.origine, b.origine)) <= t * echelle && (["x", "y", "z"] as const).every((k) => len(sub(a[k], b[k])) <= t);
+  const toleranceDirection = TOLERANCES_REPERE.base * 10;
+  return len(sub(a.origine, b.origine)) <= TOL &&
+    (["x", "y", "z"] as const).every((k) => len(sub(a[k], b[k])) <= toleranceDirection);
 }
 
 // ————————————————————————————————————————————————————————————— Plan de travail
