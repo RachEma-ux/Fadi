@@ -105,6 +105,17 @@ describe("F05.4 · repères et transformations",()=>{
     expect(reinitialiserTransformationObjet(m, "o1", [], "echelle")).toEqual({ ok: false, motif: "singulier" });
     expect(m).toEqual(avant);
   });
+  it("réinitialise une petite échelle fractionnaire malgré l'arrondi du pivot", () => {
+    const m = structuredClone(fixture());
+    Object.assign(m.racine.occurrences.o6!, { transformation: [.1,0,0,.1,0,.1,0,.1,0,0,.1,.1,0,0,0,1] });
+    const r = reinitialiserTransformationObjet(m, "o6", [], "echelle");
+    if (!r.ok) throw Error(r.motif);
+    const lu = lireTransformationObjet(r.modele, "o6", [], "parent")!;
+    for (const k of ["x", "y", "z"] as const) {
+      expect(lu.position[k]).toBeCloseTo(.1, 12);
+      expect(lu.echelle?.[k]).toBeCloseTo(1, 12);
+    }
+  });
   it("arrondit la longueur sans changer la direction, et lit la vraie épaisseur",()=>{
     const m=fixture();
     expect(epaisseurPasObjet(m,undefined,["o6"])).toBe(.018);

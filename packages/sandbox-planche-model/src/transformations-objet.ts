@@ -141,9 +141,11 @@ export function reinitialiserTransformationObjet(m: Modele,id: Id,chemin: readon
   correction[3] = retour.x;
   correction[7] = retour.y;
   correction[11] = retour.z;
-  // Le produit de la transaction native peut perdre le pivot par annulation de deux grands nombres.
+  // Le produit de la transaction native peut perdre le pivot par annulation de deux grands nombres ;
+  // un écart d'arrondi (relatif à la grandeur de l'origine) reste admis, un vrai déplacement non.
   const composee = composer(correction, ancien);
-  if (!composee.every(Number.isFinite) || composee[3] !== p.x || composee[7] !== p.y || composee[11] !== p.z) {
+  const garde = (v: number | undefined, c: number) => v !== undefined && Math.abs(v - c) <= eps * Math.max(1, Math.abs(c));
+  if (!composee.every(Number.isFinite) || !garde(composee[3], p.x) || !garde(composee[7], p.y) || !garde(composee[11], p.z)) {
     return {ok:false,motif:"singulier"};
   }
   try { return {ok:true,modele:transformer(m,[id],correction,r.dans===undefined?{}:{dans:r.dans}).modele}; }
