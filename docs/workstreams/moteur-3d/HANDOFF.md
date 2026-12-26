@@ -1,7 +1,13 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-25 (UTC).
+Mis à jour : 2026-12-26 (UTC).
 
+
+## LIV-021 · Impact sur le relief et admission du semis (26.12.2026)
+
+La [mission LIV-021](../../../analyses/missions/voie-c-liv-021-mission.md) reprend Dot 10 sur la base `86129c8e13`. Rejouer la [recette de superposition](RECETTE-10-TERRAIN-SUPERPOSITION.md) après intégration des deux index. Pour un raccord ultérieur, capturer la référence au départ et comparer la réponse au modèle courant avant toute sélection. Vérifier le semis avant de créer un terrain paramétrique. Un refus conserve la référence source. Le pilotage des hôtes et leur interface restent hors du lot.
+
+[Complément demandé en contre-revue](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-8080675038) · Même clé XY au micromètre en admission et dans `terrain.creer`. Le témoin rejoue le refus et la création native. La clé de révision de la Planche inclut l’identité du dessin.
 
 ## Deuxième tête 3D · reprise (25.12.2026)
 

@@ -537,8 +537,10 @@ describe("Studio : caractérisation du découpage (sorties identiques à la base
    * `studioResoudreLienBcf`, provenance BCF de LOD-5, et `atelierIfcAncragesBcf`, motifs Q07-b, et `surfaceNetteDalle`, vides mitoyens IP-1b). Tout autre écart reste un échec.
    */
   const AJOUTS_PAQUET = [
+    // LIV-021 : seuil du pilote et admission du semis GeoData sans lacune.
+    "PLAFOND_SEMIS_GEODATA_ATELIER:number",
     "SCHEMA_BOITE:object", "SCHEMA_PRISME:object", "SCHEMA_SOLIDE:object", "STUDIO_FRAME_SOLIDES:string", "STUDIO_LIMITES_SOLIDES:object",
-    "aireProfil:function", "atelierIfcAncragesBcf:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "cotesSolide:function", "couperStudio:function", "empriseSolide:function", "etapesImportIfc:function", "etapesLot:function", "profilLocal:function",
+    "admettreSemisGeoData:function", "aireProfil:function", "atelierIfcAncragesBcf:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "cotesSolide:function", "couperStudio:function", "empriseSolide:function", "etapesImportIfc:function", "etapesLot:function", "profilLocal:function",
     "studioIfcProduitsBcf:function", "studioMaillageSolide:function", "studioMettreAJourDepuisPlanche:function", "studioQuantitesSolides:function",
     "studioResoudreLienBcf:function", "studioSolideVers3d:function", "studioVolumeSolide:function", "surfaceNetteDalle:function", "validerSolide:function",
   ];
