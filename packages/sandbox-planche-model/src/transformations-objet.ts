@@ -1,5 +1,5 @@
 import { appliquer, composer, contexte, deplacer, instancesEditees, inverserMatrice, matriceChemin, transformer, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
-import { add, cross, dot, len, scale, sub, TOL, v3, type Vec3 } from "./vecteur.js";
+import { add, cross, dist, dot, len, scale, sub, TOL, v3, type Vec3 } from "./vecteur.js";
 
 export type RepereObjet = "modele" | "parent";
 export type ReinitialisationObjet = "echelle" | "inclinaison";
@@ -142,15 +142,20 @@ export function reinitialiserTransformationObjet(m: Modele,id: Id,chemin: readon
   correction[7] = retour.y;
   correction[11] = retour.z;
   // Le produit de la transaction native peut perdre le pivot par annulation de deux grands nombres. L'écart admis est
-  // absolu : la tolérance du noyau (TOL, 1 µm), vérifiée sur la position réellement obtenue ; au-delà, rien n'est modifié.
-  const pivotGarde = (q: Vec3) => [q.x - p.x, q.y - p.y, q.z - p.z].every((e) => Number.isFinite(e) && Math.abs(e) <= TOL);
+  // absolu : la distance euclidienne au pivot reste sous la tolérance du noyau (TOL, 1 µm), dans le repère parent ET
+  // dans le repère modèle (un parent agrandi grossit l'écart local), avant l'opération puis sur la position réellement
+  // obtenue ; au-delà, rien n'est modifié.
+  const pModele = origine(r.monde);
+  const pivotGarde = (local: Vec3, modeleQ: Vec3) =>
+    [local.x, local.y, local.z, modeleQ.x, modeleQ.y, modeleQ.z].every(Number.isFinite) && dist(local, p) <= TOL && dist(modeleQ, pModele) <= TOL;
   const composee = composer(correction, ancien);
-  if (!composee.every(Number.isFinite) || !pivotGarde(origine(composee))) return {ok:false,motif:"singulier"};
+  if (!composee.every(Number.isFinite) || !pivotGarde(origine(composee), origine(composer(r.parent, composee)))) return {ok:false,motif:"singulier"};
   let modele: Modele;
   try { modele = transformer(m,[id],correction,r.dans===undefined?{}:{dans:r.dans}).modele; }
   catch { return {ok:false,motif:"singulier"}; }
-  const obtenue = lireContexte(modele,id,chemin)?.o.transformation;
-  if (!obtenue || !pivotGarde(origine(obtenue))) return {ok:false,motif:"singulier"};
+  const obtenue = lireContexte(modele,id,chemin);
+  const mondeObtenu = matriceChemin(modele,[...chemin,id]);
+  if (!obtenue || !mondeObtenu || !pivotGarde(origine(obtenue.o.transformation), origine(mondeObtenu))) return {ok:false,motif:"singulier"};
   return {ok:true,modele};
 }
 

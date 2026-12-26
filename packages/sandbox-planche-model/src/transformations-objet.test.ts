@@ -1,7 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {arrondirPasObjet, epaisseurPasObjet, lireTransformationObjet, poserPositionObjet, reinitialiserTransformationObjet} from "./transformations-objet.js";
 import {lireModelePlanche, matriceChemin} from "./index.js";
-import {v3} from "./vecteur.js";
+import {dist, v3} from "./vecteur.js";
 const ident=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 const parent=[0,-2,0,5,3,0,0,-1,0,0,4,2,0,0,0,1];
 const c=()=>({sommets:{},aretes:{},faces:{},courbes:{},occurrences:{} as Record<string,unknown>});
@@ -144,6 +144,37 @@ describe("F05.4 · repères et transformations",()=>{
       expect(lu.echelle?.[k]).toBeCloseTo(1, 12);
     }
     expect(reinitialiserTransformationObjet(rouvert, "o6", [], "echelle")).toEqual({ ok: false, motif: "inchange" });
+  });
+  it("écart diagonal : la distance au pivot, pas chaque axe, reste sous 1 µm", () => {
+    const m = structuredClone(fixture());
+    const p = v3(2600000.0000009, 1200000.0000009, 512);
+    Object.assign(m.racine.occurrences.o1!, { transformation: [1e-4,0,0,p.x,0,1e-4,0,p.y,0,0,1e-4,p.z,0,0,0,1] });
+    const avant = structuredClone(m);
+    const r = reinitialiserTransformationObjet(m, "o1", [], "echelle");
+    expect(m).toEqual(avant);
+    if (!r.ok) { expect(r.motif).toBe("singulier"); return; }
+    for (const modele of [r.modele, lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!]) {
+      expect(dist(lireTransformationObjet(modele, "o1", [], "parent")!.position, p)).toBeLessThanOrEqual(1e-6);
+    }
+  });
+  it("sous un parent, le pivot est tenu dans le repère parent et dans le repère modèle", () => {
+    const parents = [parent, [1000,0,0,0,0,1000,0,0,0,0,1000,0,0,0,0,1]];
+    for (const tp of parents) {
+      const m = structuredClone(fixture());
+      Object.assign(m.racine.occurrences.o1!, { transformation: tp });
+      const o3 = m.definitions.d1!.contenu.occurrences.o3!;
+      Object.assign(o3, { transformation: [1e-10,0,0,2600.0000005,0,1e-10,0,1200,0,0,1e-10,.5,0,0,0,1] });
+      const local = lireTransformationObjet(m, "o3", ["o1"], "parent")!.position;
+      const monde = lireTransformationObjet(m, "o3", ["o1"], "modele")!.position;
+      const avant = structuredClone(m);
+      const r = reinitialiserTransformationObjet(m, "o3", ["o1"], "echelle");
+      expect(m).toEqual(avant);
+      if (!r.ok) { expect(r.motif).toBe("singulier"); continue; }
+      for (const modele of [r.modele, lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!]) {
+        expect(dist(lireTransformationObjet(modele, "o3", ["o1"], "parent")!.position, local)).toBeLessThanOrEqual(1e-6);
+        expect(dist(lireTransformationObjet(modele, "o3", ["o1"], "modele")!.position, monde)).toBeLessThanOrEqual(1e-6);
+      }
+    }
   });
   it("arrondit la longueur sans changer la direction, et lit la vraie épaisseur",()=>{
     const m=fixture();
