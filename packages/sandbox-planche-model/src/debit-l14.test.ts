@@ -1,7 +1,7 @@
 /** Lot L14 : liste de débit de la Planche — groupement exact, masse sourcée seulement, renumérotation, CSV. */
 import { describe, expect, it } from "vitest";
 import { csvDebit, etiquettesDebit, listeDebit, reperesRenumerotes, trierDebit } from "./debit.js";
-import { type Id, type Modele, ajouterSegment, contexte, copier, effacerEtiquettesPieces, grouper, mettreAEchelle, modeleVide, numeroterPieces, poserEtiquettesPieces, poserPiece, poserPiecesSurAretes } from "./geometrie-libre.js";
+import { type Id, type Modele, ajouterSegment, allongerPiece, contexte, copier, deplacer, eclater, effacerEntites, effacerEtiquettesPieces, grouper, mettreAEchelle, modeleVide, numeroterPieces, poserEtiquettesPieces, poserPiece, poserPiecesSurAretes, rendreUnique, tourner } from "./geometrie-libre.js";
 import { PLACEMENT_DEFAUT, type SectionProfil, type SourceSection } from "./profiles.js";
 import { v3 } from "./vecteur.js";
 
@@ -118,5 +118,74 @@ describe("Revue de #128 — pièces mises à l'échelle, étiquettes par chemin"
     const e = etiquettesDebit(m, listeDebit(m));
     expect(e).toHaveLength(2);
     expect(e.map((x) => Math.round(x.position.y)).sort()).toEqual([0, 5]);
+  });
+});
+
+describe("PL1-253 : l'étiquette suit sa pièce", () => {
+  const etiqueter = (m: Modele) => poserEtiquettesPieces(m, etiquettesDebit(m, listeDebit(m))).modele;
+  const lire = (m: Modele) => Object.values(m.annotations!.textes).flatMap((t) => (t.genre === "repere" ? [t] : []));
+  /** Chaque étiquette est là où une étiquette neuve se poserait, le texte 30 cm au-dessus. */
+  const ajustees = (m: Modele) => {
+    const neuves = new Map(etiquettesDebit(m, listeDebit(m)).map((e) => [[...e.chemin, e.occurrence].join("/"), e.position]));
+    for (const t of lire(m)) {
+      const p = neuves.get([...(t.chemin ?? []), t.entite!].join("/"))!;
+      for (const [q, dz] of [[t.ancre, 0], [t.position, 0.3]] as const) {
+        expect(q.x).toBeCloseTo(p.x, 9);
+        expect(q.y).toBeCloseTo(p.y, 9);
+        expect(q.z).toBeCloseTo(p.z + dz, 9);
+      }
+    }
+  };
+  const seule = () => {
+    const a = poserPiece(modeleVide(), { a: v3(0, 0, 0), b: v3(2, 0, 0) }, S, PLACEMENT_DEFAUT, SAISIE);
+    return { m: etiqueter(a.modele), id: a.occurrence };
+  };
+
+  it("déplacée, tournée, allongée ou étirée : l'ancre et le texte suivent, les autres étiquettes restent", () => {
+    const { m, id } = seule();
+    const d = deplacer(m, [id], v3(1, 5, 2)).modele;
+    expect(lire(d)[0]!.ancre).toEqual(v3(2, 5, 2));
+    for (const x of [d, tourner(m, [id], v3(0, 0, 0), v3(0, 0, 1), Math.PI / 2).modele, allongerPiece(m, id, "fin", 1).modele, mettreAEchelle(m, [id], v3(0, 0, 0), v3(2, 1, 1)).modele]) ajustees(x);
+    const c = etiqueter(cadre());
+    const p = Object.keys(c.racine.occurrences)[0]!;
+    const bouge = deplacer(c, [p], v3(0, 0, 1)).modele;
+    ajustees(bouge);
+    expect(lire(bouge).filter((t, i) => t !== lire(c)[i])).toHaveLength(1);
+  });
+
+  it("un texte écarté à la main garde son écart ; un repère ordinaire garde sa place, son ancre seule suit", () => {
+    const { m, id } = seule();
+    const t = lire(m)[0]!;
+    const ordinaire = { ...t, id: "t-libre", etiquettePiece: undefined, position: v3(9, 9, 9) };
+    const ecarte = { ...m, annotations: { ...m.annotations!, textes: { [t.id]: { ...t, position: v3(3, 3, 3) }, "t-libre": ordinaire } } } as Modele;
+    const textes = deplacer(ecarte, [id], v3(0, 1, 0)).modele.annotations!.textes;
+    expect(textes[t.id]).toMatchObject({ ancre: v3(1, 1, 0), position: v3(3, 4, 3) });
+    expect(textes["t-libre"]).toMatchObject({ ancre: v3(1, 1, 0), position: v3(9, 9, 9) });
+  });
+
+  it("dans un groupe et dans ses copies, chacune suit la sienne ; grouper puis éclater ne la perd pas", () => {
+    const { m, id } = seule();
+    const g = grouper(m, [id]);
+    expect(lire(g.modele)[0]!.chemin).toEqual([g.occurrence]);
+    ajustees(deplacer(g.modele, [g.occurrence], v3(0, 4, 0)).modele);
+    const e = eclater(deplacer(g.modele, [g.occurrence], v3(0, 4, 0)).modele, g.occurrence).modele;
+    expect(lire(e)[0]!.chemin).toBeUndefined();
+    ajustees(deplacer(e, Object.keys(e.racine.occurrences), v3(1, 0, 0)).modele);
+  });
+
+  it("deux copies d'un composant : déplacer l'une, l'ouvrir ou la rendre unique ne mélange pas les étiquettes", () => {
+    const a = poserPiece(modeleVide(), { a: v3(0, 0, 0), b: v3(2, 0, 0) }, S, PLACEMENT_DEFAUT, SAISIE);
+    const g = grouper(a.modele, [a.occurrence], { genre: "composant", nom: "Module" });
+    const c = etiqueter(copier(g.modele, [g.occurrence], v3(0, 5, 0)).modele);
+    expect(lire(c)).toHaveLength(2);
+    ajustees(deplacer(c, [g.occurrence], v3(3, 0, 0)).modele);
+    // La pièce partagée bouge dans le composant : les deux étiquettes suivent.
+    ajustees(deplacer(c, [a.occurrence], v3(0, 0, 1), { dans: g.occurrence }).modele);
+    ajustees(rendreUnique(c, g.occurrence).modele);
+  });
+
+  it("pièce supprimée : son étiquette reste enregistrée, sans changer", () => {
+    const { m, id } = seule();
+    expect(lire(effacerEntites(m, [id]).modele)).toEqual(lire(m));
   });
 });

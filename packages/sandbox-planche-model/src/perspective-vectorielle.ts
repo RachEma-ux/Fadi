@@ -9,6 +9,8 @@ export interface CameraPerspectiveVectorielle {
   readonly cible: Vec3;
   readonly champDeVision: number;
   readonly projection: "perspective" | "parallele";
+  /** (PL1-221) Verticales droites, comme dans la vue. */
+  readonly verticales?: boolean;
   /** Plan de découpe avant de la vue (mètres), pour exporter ce que la vue montre près de l'œil. */
   readonly proche?: number;
   /** Vecteur haut de la caméra de la vue (Dessus et Dessous posent +Y) : l'export garde l'orientation de la vue. */

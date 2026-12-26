@@ -16,7 +16,7 @@
  */
 import { changerDonneesExtension, estCleDonnee, lireCibleDonnees, lireDonneesExtension, lireValeurDonnee, BORNES_DONNEES, type MotifDonnees } from "./donnees-extensions.js";
 import type { Cote, DirectionCote, FormatCote } from "./annotations.js";
-import { reglagesDe } from "./cotes.js";
+import { cercleDeLaCourbe, pointSurArc, pointSurCercle, reglagesDe, texteCote, valeurCote } from "./cotes.js";
 import { ajouterArc, ajouterCourbeControlee, disposer, ajouterPolygone, ajouterSegments, ajouterTriangles, appliquer, baliserOccurrences, composer, contexte, IDENTITE, modifierAnnotations, peindreFaces, peindreOccurrences, positionsFace, verrouillerOccurrences, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { arcParTroisPoints, formaterNombre, pointsArc } from "./outils/commun-formes.js";
 import { estMotif, NOM_MOTIF_MAX } from "./plan-vectoriel.js";
@@ -905,13 +905,27 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     return rendu(r.extra);
   };
 
-  /** (1.3) `annotations.lire` : les cotes linéaires et les textes avec repère du dessin (coordonnées du monde). */
+  /**
+   * (1.3) `annotations.lire` : les cotes linéaires et les textes avec repère du dessin (coordonnées du monde).
+   * (1.18) `courbes` : les cotes de rayon et de diamètre, avec le texte affiché à l'écran (`valeur` nulle : non évalué,
+   * courbe déformée ou effacée).
+   */
   const lireAnnotations = (): ReponseService => {
-    const a = vue().modele().annotations;
+    const m = vue().modele();
+    const a = m.annotations;
+    const u = unites();
     const p = (v: Vec3) => [v.x, v.y, v.z];
     const cotes = Object.values(a?.cotes ?? {}).flatMap((c) => (c.genre === "lineaire" ? [{ id: c.id, a: p(c.a), b: p(c.b), position: p(c.position), direction: c.direction ?? "alignee" }] : []));
     const textes = Object.values(a?.textes ?? {}).flatMap((x) => (x.genre === "repere" ? [{ id: x.id, ancre: p(x.ancre), position: p(x.position), texte: x.texte }] : []));
-    return rendu({ cotes, textes });
+    const courbes = Object.values(a?.cotes ?? {}).flatMap((c) => {
+      if (c.genre !== "diametre") return [];
+      const lu = c.mesure ? cercleDeLaCourbe(m, c.chemin, c.courbe) : null;
+      const k = lu && lu !== "deformee" ? lu : null;
+      const cercle = k ?? c;
+      const point = k ? pointSurArc(k, c.position) : pointSurCercle(c, c.position);
+      return [{ id: c.id, mesure: c.mesure ?? "diametre", centre: p(cercle.centre), point: p(point), normale: p(cercle.normale), position: p(c.position), valeur: valeurCote(m, c), texte: texteCote(m, c, u.decimales, u.separateur).texte }];
+    });
+    return rendu({ cotes, courbes, textes });
   };
 
   /** (1.3) `annotations.effacer { ids }` : efface des cotes et des textes ; un identifiant inconnu est refusé, rien n'est effacé. */

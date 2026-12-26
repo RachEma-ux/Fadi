@@ -62,7 +62,7 @@ function appeler(p: ReturnType<typeof plancheEssai>, donnees: unknown, o: { fich
 
 describe("A14.3 · protocole 1.15", () => {
   it("version 1.15, deux demandes sous les permissions existantes, refus nommé schema_refuse", () => {
-    expect(VERSION_PROTOCOLE).toBe("1.15");
+    expect(VERSION_PROTOCOLE).toBe("1.18");
     expect(DEMANDES_EXTENSION["schemas.lister"]).toBe("modele.lire");
     expect(DEMANDES_EXTENSION["schemas.executer"]).toBe("modele.modifier");
     expect(ERREURS_PROTOCOLE.schema_refuse).toBe("Schéma paramétrique refusé : rien n'a été appliqué.");

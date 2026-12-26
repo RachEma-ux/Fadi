@@ -112,6 +112,7 @@ export * from "./reprise.js";
 export * from "./commandes/refexterne.js";
 export * from "./commandes/vues3d.js";
 export * from "./commandes/planches.js";
+export { analyserMiroirPlan, planDeSymetrie, type BilanMiroirPlan, type PlanMiroir, type PlanSymetrie } from "./commandes/miroir-plan.js";
 export { etendueVerticale, posesDe, GENRES_POSE, type GenrePose } from "./commandes/poses.js";
 export * from "./commandes/referentiels.js";
 export * from "./commandes/ensembles.js";
@@ -143,6 +144,7 @@ export { resoudre as resoudreContraintes, type ContrainteSolveur, type Diagnosti
 export { developperLiaison, DDL_LIAISON, LIBELLES_LIAISON, PILOTAGE, TYPES_LIAISON } from "./ontologies/mechanical/liaisons.js";
 export { empriseMaillage, pointPose, positionsPosees3, POSE_NULLE, type RepereAssemblage } from "./ontologies/mechanical/geometrie.js";
 export { controlerRegle, evaluerFamille, type ParamsFamille, type ParamsRegle } from "./ontologies/mechanical/familles.js";
+export { cleReference, doublonDeReference, libelleProvenance, numerosAssemblages, piecesDeReference, referencePrise, sousAssemblagesDe } from "./ontologies/mechanical/references-pieces.js";
 export { liaisonsDe, piecesDe, repereAssemblage, resoudreAssemblage } from "./ontologies/mechanical/index.js";
 
 // Ontologie structure (P2-3).
@@ -150,6 +152,7 @@ export { AVEC_AILE, AVEC_EPAISSEUR, aireSection, contourSection, designationSect
 export { longueurBarre, longueurPoutre, maillageArmature, maillageAssemblageStructurel, maillagePoutre, repereElement, volumeMaillage } from "./ontologies/structure/geometrie.js";
 export { intersectionsTrame, nommerAxes, planGeneration, pointTrame, repereTrame, segmentsTrame, type PlanGeneration } from "./ontologies/structure/trame.js";
 export { assemblagesSoudes, type AssemblageSoude } from "./ontologies/structure/soudures.js";
+export { estBetonDeclare } from "./ontologies/structure/beton.js";
 export { controlerStructure, ELEMENTS_BETON, ELEMENTS_STRUCTURE, objetsDeTrame } from "./ontologies/structure/index.js";
 // Géométrie 3D partagée et ontologies bois / tôlerie (P2-4).
 export { balayer as balayerSection, cylindre, fusionner as fusionnerMaillages, type MaillageBrut } from "./geometrie-3d.js";

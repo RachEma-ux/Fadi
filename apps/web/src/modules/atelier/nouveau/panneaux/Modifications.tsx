@@ -6,14 +6,17 @@
  */
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { champsEnConflit, interferences, reprendreChamps, type Commande, type Enveloppe, type Interference, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
+import { champsEnConflit, interferences, nomSaisi, reprendreChamps, type ChampEnConflit, type Commande, type Enveloppe, type Interference, type LotEnAttente, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
+import { libelleChamp, uniteDe, valeurLisible, volumeEcrit } from "./libelles-champs";
 import { api, type ProjectComment } from "../../../../lib/api";
 import { useProjectAccess } from "../../../../lib/access";
 import { declenche, propsRaccourci } from "../../../collaboration/commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "../../../collaboration/IconeCollaboration";
 import type { InstantaneClient } from "../../bus/atelier-client";
 import { LOCALE } from "../../../../lib/i18n";
+import { MotifRefus, NomObjet } from "../../../../components/NomObjet";
 import { viderSiInchange } from "../../../../lib/saisie-gardee";
+import { repriseDuLot } from "./modification/reprise";
 
 export interface PropsModifications {
   projectId: string;
@@ -25,6 +28,8 @@ export interface PropsModifications {
   onConsulterRevision?: (revision: number) => void;
   /** Reprise champ par champ d'un lot en conflit (D-128) : le lot est abandonné, les champs choisis repartent. */
   onReprendre?: (requestId: string, commandes: Commande[], label: string) => void;
+  /** Saisie d'une fiche remise dans cette fiche : elle y montre les valeurs des deux côtés, puis le lot est abandonné. */
+  onReprendreFiche?: (lot: LotEnAttente) => void;
 }
 
 const ETATS_LOT: Record<string, string> = { local: "En attente d'envoi", synchronisation: "Envoi…", synchronise: "Enregistré", conflit: "Conflit", refuse: "Refusé" };
@@ -42,7 +47,7 @@ const TYPES: Record<TypeProbleme, string> = {
   reseau: "Connexion de réseau incompatible",
 };
 
-export function Modifications({ projectId, instantane, readOnly, onDecider, onAller, onConsulterRevision, onReprendre }: PropsModifications) {
+export function Modifications({ projectId, instantane, readOnly, onDecider, onAller, onConsulterRevision, onReprendre, onReprendreFiche }: PropsModifications) {
   const etat: ModeleAtelier = instantane.etat;
   const bilan = useQuery({ queryKey: ["atelier-problemes", projectId, instantane.revisionServeur], queryFn: () => api.getAtelierProblemes(projectId), retry: false, enabled: instantane.chargement === "pret" });
   const lots = [...instantane.lots].reverse();
@@ -72,12 +77,13 @@ export function Modifications({ projectId, instantane, readOnly, onDecider, onAl
               <span className="lot-etat">{ETATS_LOT[l.etat] ?? l.etat}</span>
               {(l.etat === "conflit" || l.etat === "refuse") && (
                 <>
-                  {l.detail && typeof l.detail["message"] === "string" && <span className="lot-detail">{l.detail["message"] as string}</span>}
+                  {l.detail && typeof l.detail["message"] === "string" && <span className="lot-detail"><MotifRefus nomDe={(id) => nomDans(etat, id)} message={l.detail["message"]} /></span>}
                   <span className="lot-actions">
-                    {l.etat === "conflit" && <button type="button" disabled={readOnly} onClick={() => onDecider(l.enveloppe.requestId, "rejouer")}>Rejouer sur la version actuelle</button>}
+                    {l.etat === "conflit" && !(onReprendreFiche && repriseDuLot(etat, l)) && <button type="button" disabled={readOnly} onClick={() => onDecider(l.enveloppe.requestId, "rejouer")}>Rejouer sur la version actuelle</button>}
                     <button type="button" disabled={readOnly} onClick={() => onDecider(l.enveloppe.requestId, "abandonner")}>Abandonner</button>
                   </span>
-                  {l.etat === "conflit" && onReprendre && !readOnly && <ResolutionChamps etat={etat} enveloppe={l.enveloppe} onReprendre={onReprendre} />}
+                  {l.etat === "conflit" && onReprendreFiche && !readOnly && repriseDuLot(etat, l) && <button type="button" data-reprendre-fiche onClick={() => onReprendreFiche(l)}>Reprendre dans la fiche</button>}
+                  {l.etat === "conflit" && onReprendre && !readOnly && !repriseDuLot(etat, l) && <ResolutionChamps etat={etat} enveloppe={l.enveloppe} onReprendre={onReprendre} />}
                 </>
               )}
             </li>
@@ -241,7 +247,6 @@ function FilEntree({ projectId, revision, commentaires }: { projectId: string; r
  */
 function ControleInterferences({ etat, onAller }: { etat: ModeleAtelier; onAller: (objetId: string) => void }) {
   const [resultat, setResultat] = useState<Interference[] | null>(null);
-  const fmt = (v: number) => String(Math.round(v * 1000) / 1000).replace(".", ",");
   return (
     <details className="mod-problemes" data-interferences>
       <summary>
@@ -261,7 +266,7 @@ function ControleInterferences({ etat, onAller }: { etat: ModeleAtelier; onAller
                   {etat.objets[id] ? <button type="button" className="lien" onClick={() => onAller(id)}>{id}</button> : id}
                 </span>
               ))}
-              {` : ${fmt(i.volume)} m³ en commun`}
+              {` : ${volumeEcrit(i.volume)} m³ en commun`}
             </li>
           ))}
         </ul>
@@ -270,16 +275,11 @@ function ControleInterferences({ etat, onAller }: { etat: ModeleAtelier; onAller
   );
 }
 
-const valeurLisible = (v: unknown): string => {
-  if (v === undefined) return "—";
-  if (v === null) return "non renseigné";
-  if (typeof v === "object" && v && "value" in v) {
-    const q = v as { value: number; unit?: string };
-    return `${String(q.value).replace(".", ",")}${q.unit ? ` ${q.unit}` : ""}`;
-  }
-  const t = typeof v === "string" ? v : JSON.stringify(v);
-  return t.length > 40 ? `${t.slice(0, 40)}…` : t;
-};
+const nomDans = (etat: ModeleAtelier, id: string): string | null => { const o = etat.objets[id]; return o ? nomSaisi(o) : null; };
+
+/** Une valeur en présence, dans la langue de l'inspecteur ; un champ absent d'un côté se voit comme tel. */
+const valeurDe = (classe: string, c: ChampEnConflit, v: unknown, params: Record<string, unknown>) =>
+  v === undefined ? "—" : v === null ? "non renseigné" : <>{valeurLisible(classe, c.champ, v)}{typeof v === "number" ? ` ${uniteDe(classe, c.champ, params)}`.trimEnd() : ""}</>;
 
 /**
  * Aide à la résolution champ par champ (D-128, DA-21-02) : pour un lot de modifications d'objets en conflit, chaque
@@ -290,6 +290,8 @@ function ResolutionChamps({ etat, enveloppe, onReprendre }: { etat: ModeleAtelie
   const champs = champsEnConflit(etat, enveloppe);
   const [choisis, setChoisis] = useState<Set<string> | null>(null);
   if (!champs?.length) return null;
+  const classeDe = (c: ChampEnConflit) => etat.objets[c.objetId]?.classe ?? "";
+  const paramsDe = (c: ChampEnConflit) => (etat.objets[c.objetId]?.params ?? {}) as unknown as Record<string, unknown>;
   const actifs = choisis ?? new Set(champs.filter((c) => c.applicable).map((c) => c.cle));
   const commandes = reprendreChamps(enveloppe, actifs);
   return (
@@ -300,7 +302,7 @@ function ResolutionChamps({ etat, enveloppe, onReprendre }: { etat: ModeleAtelie
           <li key={c.cle} data-champ-conflit={c.cle}>
             <label className="case">
               <input type="checkbox" disabled={!c.objetPresent} checked={actifs.has(c.cle)} onChange={(e) => { const n = new Set(actifs); if (e.target.checked) n.add(c.cle); else n.delete(c.cle); setChoisis(n); }} />
-              {c.objetId} · {c.champ} : le mien {valeurLisible(c.mien)}, actuel {c.objetPresent ? valeurLisible(c.serveur) : "objet supprimé"}
+              <NomObjet id={c.objetId} nom={nomDans(etat, c.objetId)} /> · <span>{`${libelleChamp(classeDe(c), c.champ)} : le mien`}</span> {valeurDe(classeDe(c), c, c.mien, paramsDe(c))}, actuel {c.objetPresent ? valeurDe(classeDe(c), c, c.serveur, paramsDe(c)) : "objet supprimé"}
               {!c.applicable && c.objetPresent && <span className="nav-detail"> — ne s'applique plus</span>}
             </label>
           </li>

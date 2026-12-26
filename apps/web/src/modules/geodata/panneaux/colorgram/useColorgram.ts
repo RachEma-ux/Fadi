@@ -13,13 +13,16 @@ import { appliquer, colorgramShades, retirerApplique, COLORGRAM_DEFAULT_PROFILE,
 import { apiColorgram, type CarteAvecStyleColorgram, type CarteRecue, type PaletteColorgramRecue } from "../../client";
 import type { ColorgramProps } from "./Colorgram";
 import {
-  adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, SESSION_LOCALE, ErreurColorgram, estConflit, favorisDemonstration,
+  adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, choixRenommagePalette, SESSION_LOCALE, ErreurColorgram, estConflit, favorisDemonstration,
   horlogeNavigateur, MESSAGES, messageErreur, paletteDeCarte, sessionDuBrouillon, sessionNeuve, SynchroBrouillon,
   type EtatCharge, type PaletteNommee,
 } from "./colorgram-hote";
 
 export type NoticeColorgram = { texte: string; erreur: boolean } | null;
 type Hote = Omit<ColorgramProps<Mood>, "onClose">;
+/** Listes de palettes pour la provenance de l'export ; null = liste non lue. */
+export type ListesProvenance = { privees: PaletteNommee[] | null; demonstrations: PaletteNommee[] | null };
+export type HoteColorgram = Hote & { listesPourExport?: () => Promise<ListesProvenance> };
 
 export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: {
   carte: CarteRecue | null;
@@ -32,7 +35,7 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
   ouvert: boolean;
   /** Carte révisée par « Enregistrer le style avec la carte » : l'hôte de la page met à jour sa carte. */
   onCarte: (c: CarteAvecStyleColorgram) => void;
-}): Hote {
+}): HoteColorgram {
   const cle = carte?.id ?? SESSION_LOCALE;
   const carteRef = useRef(carte);
   carteRef.current = carte;
@@ -47,6 +50,8 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
   const synchro = useRef<SynchroBrouillon | null>(null);
   const chargee = useRef<string | null>(null);
   const catalogueLu = useRef(false);
+  /** GWS-557 : palettes privées lues au moins une fois (une liste vide lue n'est pas une liste absente). */
+  const priveesLues = useRef(false);
 
   // Changement de carte : nouvelle session (palette enregistrée avec la carte, sinon origine), écriture précédente vidée.
   useEffect(() => {
@@ -63,7 +68,7 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
   const relirePalettes = useCallback(async () => {
     try {
       const [p, f] = await Promise.all([apiColorgram.palettes(), apiColorgram.favoris()]);
-      setPrivees(p.palettes); setFavoris(favorisDemonstration(f.favoris));
+      setPrivees(p.palettes); setFavoris(favorisDemonstration(f.favoris)); priveesLues.current = true;
     } catch (e) { setNotice({ texte: `${MESSAGES.palettesIndisponibles} ${messageErreur(e)}`, erreur: true }); }
   }, []);
 
@@ -122,7 +127,7 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
     return immediat ? sy.vider() : Promise.resolve();
   }, [setSession]);
 
-  return useMemo<Hote>(() => {
+  return useMemo<HoteColorgram>(() => {
     const parametres = catalogue?.parametres;
     const carteEnregistree = carte !== null;
     const exigerCarte = () => { const c = carteRef.current; if (!c) throw new ErreurColorgram(MESSAGES.carteNonEnregistree); return c; };
@@ -165,6 +170,15 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
         }
         await relirePalettes();
       },
+      onRenamePalette: async (id, nom) => {
+        const choix = choixRenommagePalette(id, nom, privees);
+        if (!choix.ok) { if (choix.motif === "paletteIntrouvable") await relirePalettes(); throw new ErreurColorgram(MESSAGES[choix.motif]); }
+        try { await apiColorgram.modifierPalette(choix.id, { revisionAttendue: choix.revision, nom: choix.nom }); } catch (e) {
+          if (estConflit(e)) { await relirePalettes(); throw new ErreurColorgram(MESSAGES.conflitPalette); }
+          throw new ErreurColorgram(messageErreur(e));
+        }
+        await relirePalettes();
+      },
       onDeletePalette: async (id) => {
         try { await apiColorgram.supprimerPalette(id); } catch (e) { throw new ErreurColorgram(messageErreur(e)); }
         await relirePalettes();
@@ -181,6 +195,15 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
         // Les couleurs natives reviennent aussi à l'écran : la palette appliquée redevient l'origine (le rendu ne peint plus rien).
         onReset: async () => { await ecrireStyle(null); await changer(retirerApplique(sessionRef.current), true); },
       } : undefined,
+      // GWS-557 : listes pour la provenance de l'image exportée, lues ici si le panneau n'a pas encore été ouvert ; null si
+      // la lecture échoue (provenance « non évaluée »).
+      listesPourExport: async () => {
+        const [privees2, demonstrations] = await Promise.all([
+          priveesLues.current ? personnelles : apiColorgram.palettes().then((p) => adapterPersonnelles(p.palettes), () => null),
+          catalogue ? catalogue.demonstrations : apiColorgram.catalogue().then((c) => adapterCatalogue(c).demonstrations, () => null),
+        ]);
+        return { privees: privees2, demonstrations };
+      },
     };
   }, [session, catalogue, privees, favoris, notice, etats, carte, changer, onCarte, relirePalettes]);
 }

@@ -7,7 +7,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { positionSoleil } from "../../../packages/sandbox-planche-model/src/soleil-l5.ts";
-import { decalageA, decalageLegal } from "../../../apps/web/src/modules/sandbox/planche/fuseaux.ts";
+import { decalageSolaireUtc, instantsSolairesCivils, lireTableFuseauSolaire } from "../../../packages/sandbox-planche-model/src/fuseau-solaire-utc.ts";
+import { tableFuseauSolaire } from "../../../apps/api/src/lib/fuseau-solaire.ts";
+
+/** Chemin de l'application depuis F17 : table du serveur, puis son lecteur ; `null` si le fuseau n'est pas qualifié. */
+const table = (fuseau: string, annee: number) => lireTableFuseauSolaire(tableFuseauSolaire(fuseau, annee), fuseau);
 
 const zone = { id: "zone-temoin-synthetique", revision: 7, latitude: 33.6, longitude: -7.6 };
 
@@ -21,7 +25,8 @@ function calculTemoin(instantIso: string, fuseau: string) {
   if (!Number.isFinite(instant) || new Date(instant).toISOString() !== instantIso) throw new Error("Instant ISO UTC canonique requis");
   const date = dateUtc(new Date(instant));
   if (date.annee < 1901 || date.annee > 2099) throw new Error("Période démontrée par F17 dépassée");
-  const decalage = decalageA(fuseau, instant);
+  const lue = table(fuseau, date.annee);
+  const decalage = lue && decalageSolaireUtc(lue, instant);
   if (decalage === null) throw new Error("Fuseau inconnu");
   const locale = dateUtc(new Date(instant + decalage * 60_000));
   const position = positionSoleil({ ...date, latitude: zone.latitude, longitude: zone.longitude, decalageMinutes: 0 });
@@ -61,14 +66,15 @@ test("Deux instants d'une même heure locale repliée restent distincts", () => 
   assert.notEqual(a.position.hauteur, b.position.hauteur);
 });
 
-test("Le saut de printemps supprime 02:30 local : le retour civil natif ne concorde pas", () => {
+test("Le saut de printemps supprime 02:30 local : aucun instant ne lui répond", () => {
   const avant = calculTemoin(iso("2026-03-22T01:30"), "Africa/Casablanca");
   const apres = calculTemoin(iso("2026-03-22T02:30"), "Africa/Casablanca");
   assert.deepEqual([avant.locale.heure, apres.locale.heure], [1.5, 3.5]);
-  const suppose = decalageLegal("Africa/Casablanca", 2026, 3, 22, 2.5);
-  assert.notEqual(suppose, null);
-  const utcCalcule = Date.UTC(2026, 2, 22, 2, 30) - suppose! * 60_000;
-  assert.notEqual(decalageA("Africa/Casablanca", utcCalcule), suppose);
+  const lue = table("Africa/Casablanca", 2026);
+  assert.ok(lue);
+  assert.deepEqual(instantsSolairesCivils(lue, 2026, 3, 22, 2.5), []);
+  // Repliée le 15.02 : deux instants.
+  assert.deepEqual(instantsSolairesCivils(lue, 2026, 2, 15, 2.5)?.map((x) => x.minutes), [60, 0]);
 });
 
 test("Refuser une heure sans offset, une date corrigée silencieusement ou un fuseau inconnu", () => {

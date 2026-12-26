@@ -8,12 +8,13 @@ import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { COMPOSITION_INITIALE } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { deplierSection } from "./lib-gde-sections.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
 const serveur = await createServer({
   root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,esbuild:{jsx:"automatic"},
-  server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{entries:["e2e/geodata-gde-catalogue-hote.tsx"]},
+  server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{force:true,entries:["e2e/geodata-gde-catalogue-hote.tsx"]},
 });
 // Node ferme une connexion gardée ouverte après environ six secondes sans demande. Une lecture de module partie au même
 // instant tombait en « read ECONNRESET » (deux fois en CI) : ce serveur de recette garde ses connexions jusqu'à la fin.
@@ -123,6 +124,14 @@ try {
     autre.demande.composition = {carteId:copie.id,revision:copie.revision};
     autre.resultats = [(await post("decoupages",autre)).reference];
     assert.deepEqual(await lire(autre),vide);
+  }
+
+  // Analyses branchées : sans relief publié sur la zone, chaque fiche dit pourquoi et ne donne aucune valeur.
+  const analyses = ["topographie","courbes de niveau","pentes"];
+  const ici = await post("catalogue-thematique",{definition:null,selection:{zoneId:z.zoneId,revision:z.revision,carte:composition}});
+  for (const nom of analyses) {
+    const f = ici.familles.find(f => f.famille === nom);
+    assert.deepEqual([f.disponible,f.motif,f.analyse],[false,"Aucun relief publié et autorisé ne couvre cette zone.",undefined]);
   }
 
   const autreZone=await zone({type:"Polygon",coordinates:[boite(-4,-4,4,4)]});
@@ -236,7 +245,7 @@ try {
     };
     const brouillon=await enregistrer();
     assert.equal(brouillon.id,initial.id);
-    await bouton("Révisions","Revisions").click();
+    await bouton("Révisions","Revisions").click();await deplierSection(dialogue,"revisions");
     await bouton("Rouvrir","Reopen").click();
     const ouverture=page.waitForResponse(url+"/"+brouillon.id+"/"+brouillon.revision);
     await dialogue.locator(".gd-choix-revision").first().click();
@@ -299,6 +308,39 @@ try {
     await verifierMotif("zone",en?"The zone has changed.":"La zone a changé.");
     console.log(lang,width,"DiagrammeEtude, 36 familles, deux ordres différés, réouverture, orientation, visibilité restaurée, opacité, refus 422, garde du gabarit, deux motifs et relecture vérifiés");
   }
+  // Fiche d'une analyse prouvée : réponse réelle, avec un résultat témoin posé sur la topographie.
+  const temoin = {forme:"geodata.analyse/1",analyse:"topographie",mention:null,methode:{id:"terrain-altitude-zone",version:"1"},
+    portee:{genre:"zone",id:z.zoneId,revision:z.revision},rubriques:[
+      {id:"altitude-minimale",etat:"évalué",valeur:1502.5,unite:"m",motif:null,manques:["Référence verticale non déclarée."],
+        sources:[{nom:"Relief témoin",edition:"édition 2",publieeLe:"2026-12-01T12:00:00Z",version:"relief-temoin",empreinte:"a".repeat(64),periode:null,licence:"Licence témoin",attribution:"Producteur témoin"}]},
+      {id:"part-couverte",etat:"évalué",valeur:99.9999,unite:"%",motif:null,manques:[],
+        sources:[{nom:"Relief témoin",edition:"édition 2",publieeLe:"2026-12-01T12:00:00Z",version:"relief-temoin",empreinte:"a".repeat(64),periode:null,licence:"Licence témoin",attribution:"Producteur témoin"}]},
+      {id:"altitude-maximale",etat:"non évalué",valeur:null,unite:"m",motif:"Le relief n’a aucune valeur dans cette zone.",manques:[],sources:[]}]};
+  const poser = async route => {
+    const response = await route.fetch(), corps = await response.json();
+    corps.familles = corps.familles.map(({motif,...f}) => f.famille === "topographie" ? {...f,disponible:true,analyse:temoin} : {...f,...(motif !== undefined && {motif})});
+    await route.fulfill({response,json:corps});
+  };
+  await page.route(base+"/geodata/api/catalogue-thematique",poser);
+  for (const [lang,width,textes] of [["fr",1280,["Altitude minimale","1 502,5 m","99,99 %","Non évalué","Contour exact de la zone","Altitudes du relief dans la zone","Relief témoin, édition 2","1 décembre 2026","Référence verticale non déclarée."]],
+    ["en",390,["Lowest elevation","1,502.5 m","99.99 %","Not evaluated","Exact outline of the area","Terrain elevations within the area","Published on","1 December 2026","No vertical reference has been declared."]]]) {
+    await page.setViewportSize({width,height:900});
+    await monter(lang);
+    await panneau.getByRole("searchbox").fill("topogra");
+    const fiche = panneau.locator('aside[data-gd-analyse="topographie"]:visible');
+    await fiche.waitFor();
+    const lu = (await fiche.innerText()).replace(/[\u00a0\u202f]/g," ");
+    assert.ok(!lu.includes("relief-temoin") && !lu.includes("terrain-altitude-zone"),"identifiants repliés");
+    const premiere = await fiche.locator("h3").evaluate(h=>[getComputedStyle(h).display,getComputedStyle(h,"::first-letter").textTransform]);
+    assert.deepEqual(premiere,["block","uppercase"]);
+    await fiche.locator("[data-gd-references-techniques] summary").click();
+    await fiche.getByText("relief-temoin").waitFor();
+    for (const t of [...textes,"Producteur témoin (Licence témoin)"]) assert.ok(lu.includes(t),lang+" : "+t+"\n"+lu);
+    assert.equal(await fiche.getByRole("button").count(),0,"une analyse ne compose pas de plan");
+    assert.ok(await page.getByRole("dialog").evaluate(el=>el.scrollWidth<=el.clientWidth));
+    if(process.env.T07_CAPTURES) await page.screenshot({path:process.env.T07_CAPTURES+"/analyse-"+lang+".png"});
+  }
+  await page.unroute(base+"/geodata/api/catalogue-thematique",poser);
   await monter("en");
   await panneau.getByRole("searchbox").fill("overlay");
   const action = panneau.locator("aside:visible button");

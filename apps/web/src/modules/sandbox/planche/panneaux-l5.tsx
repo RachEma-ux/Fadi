@@ -24,7 +24,7 @@ const signe = (v: number): string => {
   return a === 0 ? `±${s}` : a > 0 ? `+${s}` : `−${s}`;
 };
 
-const altitudeSaisieTexte = (v: number): string => texteAltitudeZero(v, separateur());
+export const altitudeSaisieTexte = (v: number): string => texteAltitudeZero(v, separateur());
 
 /** Deux systèmes verticaux d'un projet ancien ; `null` = aucun désaccord. */
 export type DesaccordVertical = ReturnType<typeof desaccordVertical>;

@@ -106,7 +106,7 @@ const texteAltitude = (a: number | null): string => (a === null ? "" : String(a)
  * `reglages` : au téléphone, langue de l'interface et périphérique de navigation, rangés dans la rubrique « Réglages » ;
  * à l'ordinateur ils restent dans la barre d'état et la rubrique n'existe pas.
  */
-export function MenuPlanche({ planches, courante, etat, serveur, actions, extensions, formatsDxf = null, deplacable = true, reglages, zeroNonLu = false }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; serveur?: EtatServeur; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean; reglages?: ReactNode; /** Le ±0,00 du compte n'est pas encore lu : inconnu, pas vide. */ zeroNonLu?: boolean }) {
+export function MenuPlanche({ planches, courante, etat, serveur, actions, extensions, formatsDxf = null, deplacable = true, reglages, navigation, zeroNonLu = false }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; serveur?: EtatServeur; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean; reglages?: ReactNode; /** Au téléphone seulement (le menu Caméra n'y est pas) : ouvre le panneau « Navigation » (D-157). */ navigation?: () => void; /** Le ±0,00 du compte n'est pas encore lu : inconnu, pas vide. */ zeroNonLu?: boolean }) {
   const [ouvert, setOuvert] = useState(false);
   const [section, setSection] = useState<Section>(null);
   const [volet, setVolet] = useState<Volet>(null);
@@ -525,6 +525,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
 
             <li role="none" className="avec-separateur" aria-hidden="true" />
             {item("informations", "menuInformations", t("planche.sb.informations"), ouvrirInformations)}
+            {navigation && item("navigation", "peripherique", `${t("panneau.navigation")}…`, () => { fermer(); navigation(); })}
             {item("png", "menuImage", t("planche.telecharger-png"), () => void executer(() => actions.telechargerPng()))}
 
             <li role="none" className="avec-separateur" aria-hidden="true" />

@@ -370,6 +370,13 @@ export interface ComposantDynamique {
    * `ALTER("Nom", v1, v2…)`, plusieurs actions séparées par « ; ». Absent = le composant ne réagit pas au clic.
    */
   readonly surClic?: string;
+  /**
+   * (DC-0) Définition détachée par le moteur pour une autre taille : nom d'origine et dimension qui le suit. Le nom suit
+   * la dimension tant que personne ne l'a changé à la main.
+   */
+  readonly nomme?: { readonly origine: string; readonly suffixe: string };
+  /** (DC-0) Taille propre à certaines copies d'un objet : définition d'où elle vient, et empreinte de celle-ci. */
+  readonly variante?: { readonly source: Id; readonly empreinte: string };
 }
 
 /** (Lot L11) Métadonnées d'une pièce de profilé, portées par sa définition (composant). */
@@ -893,7 +900,7 @@ class Travail {
   constructor(private readonly modele: Modele, conserverProvenances = true) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
-    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, imagesVariation: { ...(a.imagesVariation ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.parcoursVisite ? { parcoursVisite: a.parcoursVisite } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
+    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, pointsVisite: { ...(a.pointsVisite ?? {}) }, fonds: { ...(a.fonds ?? {}) }, imagesVariation: { ...(a.imagesVariation ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.parcoursVisite ? { parcoursVisite: a.parcoursVisite } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
@@ -1159,6 +1166,7 @@ class Travail {
       ...(Object.keys(a.notes).length ? { notes: Object.freeze({ ...a.notes }) } : {}),
       ...(Object.keys(a.feuilles).length ? { feuilles: Object.freeze({ ...a.feuilles }) } : {}),
       ...(Object.keys(a.reserves).length ? { reserves: Object.freeze({ ...a.reserves }) } : {}),
+      ...(Object.keys(a.pointsVisite).length ? { pointsVisite: Object.freeze({ ...a.pointsVisite }) } : {}),
       ...(Object.keys(a.imagesVariation).length ? { imagesVariation: Object.freeze({ ...a.imagesVariation }) } : {}),
       ...(Object.keys(a.fonds).length ? { fonds: Object.freeze({ ...a.fonds }) } : {}),
       ...(Object.keys(a.textures).length ? { textures: Object.freeze({ ...a.textures }) } : {}),
@@ -1203,7 +1211,7 @@ function reporterDynamique<D extends MetadonneesDefinition>(d: D, map: ReadonlyM
   if (!dyn) return d;
   const neuf = (id: Id): Id => map.get(id) ?? id;
   const copies = dyn.copies ? Object.fromEntries(Object.entries(dyn.copies).map(([o, ids]) => [neuf(o), ids.map(neuf)])) : undefined;
-  return { ...d, dynamique: { parametres: dyn.parametres, regles: dyn.regles.map((r) => ({ ...r, objet: neuf(r.objet) })), ...(copies ? { copies } : {}), ...(dyn.surClic !== undefined ? { surClic: dyn.surClic } : {}) } };
+  return { ...d, dynamique: { parametres: dyn.parametres, regles: dyn.regles.map((r) => ({ ...r, objet: neuf(r.objet) })), ...(copies ? { copies } : {}), ...(dyn.surClic !== undefined ? { surClic: dyn.surClic } : {}), ...(dyn.nomme ? { nomme: dyn.nomme } : {}) } };
 }
 
 function cloner(t: Travail, c: Ctx, map: Map<Id, Id> = new Map()): Ctx {
@@ -1250,7 +1258,7 @@ function aplatir(m: Modele): Map<Id, Aplati> {
   }
   const a = m.annotations;
   if (a) {
-    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.escaliersV2 ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.rampes ?? {}, a.menuiseriesGenerees ?? {}, a.solsPlinthes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.textures ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
+    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.escaliersV2 ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.rampes ?? {}, a.menuiseriesGenerees ?? {}, a.solsPlinthes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.pointsVisite ?? {}, a.fonds ?? {}, a.textures ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
       for (const [id, v] of Object.entries(rec)) r.set(id, { v });
     }
     if (a.repere) r.set("repere", { v: a.repere });
@@ -1299,11 +1307,11 @@ function comparerEntree(id: Id, f: Aplati | undefined, e: Aplati, crees: Id[], m
 
 // Enregistrements d'un contexte, dans l'ordre d'`aplatir`.
 const enregistrements = (c: Contexte): readonly Readonly<Record<Id, unknown>>[] => [c.sommets, c.aretes, c.faces, c.courbes, c.occurrences];
-const NOMS_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "variantes", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
+const NOMS_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "variantes", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "pointsVisite", "fonds", "textures", "references", "circuits", "appareils", "cables"] as const;
 const UNIQUES_ANNOTATIONS = ["repere", "reglages", "enveloppe", "planDeVol", "parcoursVisite", "presentation", "exigencesBim", "schemasParametriques", "zonesThermiques", "classementMetre"] as const;
 // Toute famille d'annotations est rangée ici ou dans `aplatir` exclue d'office (imagesVariation, absente du rapport
-// depuis toujours) : une famille ajoutée au type sans y être rangée ne compile pas.
-type FamilleRangee = (typeof NOMS_ANNOTATIONS)[number] | (typeof UNIQUES_ANNOTATIONS)[number] | "imagesVariation";
+// depuis toujours ; visiteClient et pointsClient, propres à la copie d'un lien) : une famille ajoutée au type sans y être rangée ne compile pas.
+type FamilleRangee = (typeof NOMS_ANNOTATIONS)[number] | (typeof UNIQUES_ANNOTATIONS)[number] | "imagesVariation" | "visiteClient" | "pointsClient";
 const _famillesRangees: [Exclude<keyof Annotations, FamilleRangee>] extends [never] ? true : never = true;
 void _famillesRangees;
 const ENREGISTREMENT_VIDE: Readonly<Record<Id, unknown>> = Object.freeze({});
@@ -1431,6 +1439,9 @@ function differences(avant: Modele, apres: Modele): Rapport {
   if (rapportOmis()) return RAPPORT_OMIS;
   return differencesParSegments(avant, apres) ?? differencesCompletes(avant, apres);
 }
+
+/** (DC-0) Rapport entre deux modèles, pour une opération composée hors du noyau. */
+export const rapportEntre = (avant: Modele, apres: Modele): Rapport => differences(avant, apres);
 
 /** Pour les tests : le calcul complet, référence du calcul par segments. */
 export const differencesPourTest = { parSegments: differences, completes: differencesCompletes, familles: { enregistrements: NOMS_ANNOTATIONS, uniques: UNIQUES_ANNOTATIONS } };
@@ -4419,6 +4430,72 @@ export function rendreUnique(m: Modele, occurrence: Id): Resultat {
 }
 
 /**
+ * (DC-1) Sépare une seule copie, désignée par son chemin depuis la racine : elle reçoit sa propre définition si une autre
+ * occurrence emploie la sienne. Un groupe partagé traversé est rendu unique, comme pour toute édition ; un composant qui la
+ * porte garde ses copies, qui changent donc avec elle. Les identifiants du chemin ne changent pas.
+ */
+export function separerCopie(m: Modele, chemin: readonly Id[]): Modele {
+  const t = new Travail(m);
+  const neufs = new Map<Id, Id[]>();
+  chemin.forEach((id, k) => {
+    const def = t.definitions.get(t.occurrence(id).occ.definition);
+    const derniere = k === chemin.length - 1;
+    if (!def || t.nombreOccurrences(def.id) < 2 || !(derniere || def.genre === "groupe")) return;
+    const map = new Map<Id, Id>();
+    t.rendreUnique(id, !derniere, map);
+    for (const [ancien, neuf] of map) neufs.set(ancien, [...(neufs.get(ancien) ?? []), neuf]);
+  });
+  const modele = t.fermer();
+  return neufs.size && modele.annotations ? { ...modele, annotations: suivreCopies(modele.annotations, modele, neufs, null) } : modele;
+}
+/**
+ * Cotes, textes et classement du métré rattachés par un chemin : chacun est relu depuis la racine, dans toutes les copies
+ * que la séparation a renumérotées, pas seulement celle que la personne a désignée. `ici` : contexte où mène le chemin.
+ */
+function suivreCopies<T>(x: T, m: Modele, neufs: ReadonlyMap<Id, readonly Id[]>, ici: Contexte | null): T {
+  const dans = (c: Contexte, id: Id): boolean => [c.occurrences, c.faces, c.aretes, c.sommets, c.courbes].some((r) => r[id] !== undefined);
+  const suivant = (c: Contexte, id: Id): Id => (dans(c, id) ? id : (neufs.get(id)?.find((n) => dans(c, n)) ?? id));
+  if (typeof x === "string") return (ici ? suivant(ici, x) : x) as T;
+  if (x === null || typeof x !== "object") return x;
+  const lu = Array.isArray(x) ? undefined : (x as { chemin?: unknown }).chemin;
+  let chemin: Id[] | null = null;
+  if (Array.isArray(lu) && lu.length > 0 && lu.every((id) => typeof id === "string")) {
+    let c: Contexte | null = m.racine;
+    chemin = lu.map((id: Id) => {
+      const n: Id = c ? suivant(c, id) : id;
+      const d: Id | undefined = c?.occurrences[n]?.definition;
+      c = (d !== undefined && m.definitions[d]?.contenu) || null;
+      return n;
+    });
+    ici = c;
+  }
+  let change = false;
+  const suivi = (cle: string, v: unknown): unknown => {
+    if (cle === "texte" || cle === "texteForce") return v;
+    const r = cle === "chemin" && chemin ? (chemin.some((id, k) => id !== (lu as Id[])[k]) ? chemin : v) : suivreCopies(v, m, neufs, ici);
+    if (r !== v) change = true;
+    return r;
+  };
+  const r = Array.isArray(x) ? x.map((v) => suivi("", v)) : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, suivi(k, v)]));
+  return change ? (r as T) : x;
+}
+
+/**
+ * (DC-0) Copie d'une définition sous un nouvel identifiant, sans toucher aux occurrences : l'appelant y rattache les
+ * siennes dans le même pas (une définition sans occurrence est purgée à l'opération suivante).
+ */
+export function dupliquerDefinition(m: Modele, source: Id): { readonly modele: Modele; readonly definition: Id } {
+  const t = new Travail(m);
+  const d = t.definitions.get(source);
+  if (!d) throw new Error(`Définition inconnue : ${source}`);
+  const map = new Map<Id, Id>();
+  const contenu = versContexte(cloner(t, d.contenu, map));
+  const id = t.id("d");
+  const copie: Definition = Object.freeze({ id, nom: d.nom, genre: d.genre, contenu, ...metaDe(reporterDynamique(d, map)) });
+  return { modele: { ...m, prochainId: t.prochain, definitions: { ...m.definitions, [id]: copie } }, definition: id };
+}
+
+/**
  * (Chantier Axes, AX-4) Redéfinit le repère local de définitions de composants ou de groupes, en UN pas atomique, sans
  * qu'aucun sommet ne bouge dans le monde. Pour chaque opération, `F` exprime le nouveau repère local dans l'ancien
  * (colonnes : nouveaux axes, translation : nouvelle origine) : le contenu de la définition reçoit F⁻¹ (sommets, normales,
@@ -7022,12 +7099,12 @@ export function numeroterPieces(m: Modele, affectations: readonly { readonly occ
   });
 }
 
-/** Étiquettes de pièces (lot L14) : un texte à repère par pièce, au milieu de son axe, portant son repère. */
-export function poserEtiquettesPieces(m: Modele, etiquettes: readonly { readonly occurrence: Id; readonly position: Vec3; readonly texte: string }[]): Resultat & { extra: Id[] } {
+/** Étiquettes de pièces (lot L14) : un texte à repère par pièce, au milieu de son axe, portant son repère ; elle suit sa pièce. */
+export function poserEtiquettesPieces(m: Modele, etiquettes: readonly { readonly occurrence: Id; readonly chemin?: readonly Id[]; readonly position: Vec3; readonly texte: string }[]): Resultat & { extra: Id[] } {
   return modifierAnnotations(m, (a, id) =>
     etiquettes.map((e) => {
       const t = id("t");
-      a.textes[t] = { id: t, genre: "repere", ancre: e.position, entite: e.occurrence, position: add(e.position, v3(0, 0, 0.3)), texte: e.texte, etiquettePiece: true };
+      a.textes[t] = { id: t, genre: "repere", ancre: e.position, entite: e.occurrence, ...(e.chemin?.length ? { chemin: e.chemin } : {}), position: add(e.position, v3(0, 0, 0.3)), texte: e.texte, etiquettePiece: true };
       return t;
     }),
   );

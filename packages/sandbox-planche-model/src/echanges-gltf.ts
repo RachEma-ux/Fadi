@@ -16,6 +16,8 @@ import { triangulerFaceControlee } from "./maillage.js";
 import type { TextureMatiere } from "./textures.js";
 import { situesDe } from "./copie-sans-position.js";
 import { maillageFerme, omisExport, type OmisExport } from "./echanges.js";
+import { modeleCompte } from "./variantes-vue.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
 
 export interface ExportGltf {
   /** Fichier .glb complet. */
@@ -158,9 +160,10 @@ function decaler(c: Contexte, d: readonly [number, number, number]): Contexte {
 /**
  * Écrit la Planche en glTF binaire. `nom` = nom de la scène et du nœud racine. `textures` : matières dont l'image sera
  * posée ensuite (`scene-presentation.ts`) ; leurs faces reçoivent leurs coordonnées de texture et la matière est rendue
- * blanche, repérée par `extras.fadi.matiere`.
+ * blanche, repérée par `extras.fadi.matiere`. `calques` : objets du premier niveau dont le nœud porte un calque animé du lecteur.
  */
-export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<Id> = new Set()): ExportGltf {
+export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<Id> = new Set(), calquesPresentation?: ReadonlyMap<Id, string>): ExportGltf {
+  m = modeleCompte(m);
   const textureDe = (id: Id | null) => (id !== null && textures.has(id) ? matiereTexturee(m, id) : null);
   const morceaux: Uint8Array[] = [];
   let longueur = 0;
@@ -291,12 +294,13 @@ export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<I
         noeuds.push({ name: d.nom, mesh: mi, translation: [dx, dy, dz] });
         sous.unshift(noeuds.length - 1);
       }
+      const calque = profondeur === 0 ? calquesPresentation?.get(o.id) : undefined;
       noeuds.push({
         name: o.nom ?? d.nom,
         ...(estIdentite(o.transformation) ? {} : { matrix: colonnes(o.transformation) }),
         ...(mi !== null && !decale ? { mesh: mi } : {}),
         ...(sous.length ? { children: sous } : {}),
-        extras: { genre: d.genre, ...(situes.objet(o) || situes.libre(d) ? { situe: true } : {}) },
+        extras: { genre: d.genre, ...(situes.objet(o) || situes.libre(d) ? { situe: true } : {}), ...(calque ? { fadi: { calquePresentation: calque } } : {}) },
       });
       enfants.push(noeuds.length - 1);
     }
@@ -318,8 +322,9 @@ export function exporterGltf(m: Modele, nom = "Planche", textures: ReadonlySet<I
   noeuds.push({ name: nom, matrix: colonnes(MATRICE_VERS_GLTF), ...(enfants.length ? { children: enfants } : {}) });
   const racine = noeuds.length - 1;
 
+  const mentions = mentionsTerrainSite(m);
   const json: Json = {
-    asset: { version: "2.0", generator: "Fadi Planche (sandbox-planche-model)" },
+    asset: { version: "2.0", generator: "Fadi Planche (sandbox-planche-model)", ...(mentions.length ? { copyright: mentions.join(" ; ") } : {}) },
     scene: 0,
     scenes: [{ name: nom, nodes: [racine] }],
     nodes: noeuds,

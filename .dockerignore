@@ -9,6 +9,8 @@ docs
 !docs/geodata/sources
 # Fiches des jeux d'altitudes (terrain, TER-02) : copiées dans apps/api/dist/geodata-terrain.
 !docs/geodata/terrain
+# Table des familles du catalogue thématique : copiée dans apps/api/dist/geodata-catalogue, chargée en base par la migration.
+!docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv
 *.log
 .env
 .env.*

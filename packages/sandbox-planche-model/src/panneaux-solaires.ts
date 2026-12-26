@@ -18,18 +18,19 @@
  * Aucun format, marge, joint, recul, inclinaison ni nombre de fixations n'est fourni ici (règle D-180) : tout est saisi.
  * Production d'énergie et heures d'ensoleillement restent au cas 4 (C3).
  */
-import { soleil, directionNord } from "./emplacement.js";
+import { positionSoleil } from "@parcours/core-geometry";
+import { directionNord } from "./emplacement.js";
 import { type Id, type Matrice4, type Modele, baliserOccurrences, creerGroupeDepuisFaces, modifierAnnotations, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
 import { boiteMonde } from "./modelisation-l8.js";
 import { type Toiture, geometrieToiture, ouverturesDuPan, toitureIntacte, toituresDuModele } from "./toitures.js";
+import { modeleCompte } from "./variantes-vue.js";
 import type { Vec3 } from "./vecteur.js";
 
 export const NOM_BALISE_SOLAIRE = "Solaire";
 /** Borne de forme du calepinage (choix Fadi, pas une règle) : panneaux examinés au plus. */
 export const PANNEAUX_MAX = 2000;
-/** Jours de l'année des solstices d'hiver (année non bissextile) : 21 décembre et 21 juin. */
-export const JOUR_21_DECEMBRE = 355;
-export const JOUR_21_JUIN = 172;
+/** Année du calcul : fixe, pour qu'une même toiture donne toujours le même entraxe (la hauteur au solstice varie de moins de 0,01° d'une année à l'autre). */
+const ANNEE_SOLSTICE = 2026;
 
 export type OrientationPanneau = "portrait" | "paysage";
 
@@ -182,6 +183,7 @@ function dessusPan(m: Modele, toiture: Id, pan: number): DessusPan | "toiture" |
 
 /** Toiture et pan sous un point du dessus (clic) : le pan dont le contour en plan contient le point, au dessus de la toiture. */
 export function panAuPoint(m: Modele, point: Vec3, tolerance = 0.05): { readonly toiture: Id; readonly pan: number } | null {
+  m = modeleCompte(m);
   for (const t of toituresDuModele(m)) {
     if (m.racine.occurrences[t.occurrence]?.masquee) continue;
     const g = geometrieToiture(t.contour, t.type, t.pente, t.egout, t.debord);
@@ -215,8 +217,9 @@ interface Repere {
   readonly depuisPlan: (p: P2) => { readonly a: number; readonly b: number };
 }
 
-/** Obstacles : boîtes (en plan, dans le repère a / b) des objets qui traversent le dessus du pan. */
+/** Obstacles : boîtes (en plan, dans le repère a / b) des objets de la base et de la variante active qui traversent le dessus du pan. */
 function obstacles(m: Modele, d: DessusPan, r: Repere): { readonly id: Id; readonly a0: number; readonly a1: number; readonly b0: number; readonly b1: number }[] {
+  m = modeleCompte(m);
   const solaire = baliseSolaire(m);
   const out: { id: Id; a0: number; a1: number; b0: number; b1: number }[] = [];
   for (const o of Object.values(m.racine.occurrences)) {
@@ -277,8 +280,7 @@ export function apercuPanneaux(m: Modele, s: SaisiePanneaux): ApercuPanneaux | E
     const em = m.annotations?.reglages?.emplacement;
     if (!em || !Number.isFinite(em.latitude)) return "emplacement";
     const nordSud = em.latitude >= 0;
-    const jour = nordSud ? JOUR_21_DECEMBRE : JOUR_21_JUIN;
-    const h = soleil({ jour, heure: 12, latitude: em.latitude, nord: em.nord }).hauteur;
+    const h = positionSoleil({ annee: ANNEE_SOLSTICE, mois: nordSud ? 12 : 6, jour: 21, heure: 12, latitude: em.latitude }).hauteur;
     const i = s.inclinaison * RAD;
     if (s.inclinaison > 0 && !(h > 0.5)) return "soleil";
     const n = directionNord(em.nord);

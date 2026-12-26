@@ -17,7 +17,7 @@
 import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, typeVoleeIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
 import { estIfcRoot } from "./ifc-root.js";
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
-import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
+import { JEU_CREDITS_RELIEF, origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 import { empreinteFaces, scellerImportIfc } from "./preuve-ouvrage.js";
 import { typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteToitureIfc, type ToituresLues } from "./ifc-toiture-importee.js";
 import type { MotifFouleeIfc } from "./escaliers-foulee-ifc.js";
@@ -27,7 +27,7 @@ import { ajouterNiveau } from "./niveaux.js";
 import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
 import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, videsNonPercesDe, type Definition, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
-import { chaineIfc, guidIfc } from "./echanges-ifc.js";
+import { chaineIfc, ecrireCreditsRelief, guidIfc } from "./echanges-ifc.js";
 import { construireImport, poserImport, type MaillageLu } from "./echanges-import.js";
 import type { ContenuImporte } from "./geometrie-libre.js";
 import { maillagesPlanche } from "./representation.js";
@@ -52,6 +52,8 @@ import type { GenreBaie } from "./annotations.js";
 import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
 import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
 import { qualifierPoteauxIfc, type OptionsQualificationPoteaux, type PoteauIfcAQualifier, type PoteauIfcQualifie } from "./qualification-poteaux-ifc.js";
+import { descriptionVariante, modeleCompte, varianteComptee } from "./variantes-vue.js";
+import { avecOrigines, creditsLus, creditsNonRepris } from "./origine-objets.js";
 
 export type { OptionsQualificationPoteaux, PoteauIfcQualifie, SectionPoteauPlancheAttestee } from "./qualification-poteaux-ifc.js";
 
@@ -114,6 +116,8 @@ export interface ObjetIfcStructure {
   readonly etage: string | null;
   /** Classe et contenants lus dans le fichier. */
   readonly origine?: OrigineIfc;
+  /** Crédits du relief que montre l'objet, écrits par Fadi. */
+  readonly credits?: readonly string[];
   /** Coordonnées monde en mètres, 3 par sommet. */
   readonly positions: readonly number[];
   readonly triangles: readonly number[];
@@ -135,6 +139,8 @@ export interface LectureIfcStructure extends ToituresLues {
   readonly decoupesFaites?: number;
   /** (LOD-V) Vides non percés, objet par objet et motif par motif ; absent = aucun. */
   readonly decoupesNonFaites?: readonly DecoupeNonFaiteIfc[];
+  /** Crédits du relief au-delà de ceux qu'un objet garde, à dire ; absent = aucun. */
+  readonly creditsNonRepris?: number;
   /** Locaux (IfcSpace) lus : nom, nom long ; ils ne sont pas posés comme objets. */
   readonly espaces: number;
   /** (F16, lot 0) Éléments d'une classe connue sans géométrie (baies écrites sans corps) : ils ne sont pas posés. */
@@ -208,10 +214,19 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     for (const r of parType("IFCRELDEFINESBYPROPERTIES")) {
       const j = get(refDe(r.args[5]));
       if (!j || (j.type !== "IFCPROPERTYSET" && j.type !== "IFCELEMENTQUANTITY")) continue;
+      if (texteDe(j.args[2]) === JEU_CREDITS_RELIEF) continue; // écrit et relu à part
       if (refsDe(r.args[4]).some((x) => get(x)?.type !== "IFCSITE")) jeux.add(j.id);
     }
     return jeux.size;
   };
+  // Crédits du relief écrits par Fadi sur les objets qui le montrent.
+  const creditsDe = new Map<number, string[]>();
+  for (const r of parType("IFCRELDEFINESBYPROPERTIES")) {
+    const j = get(refDe(r.args[5]));
+    if (j?.type !== "IFCPROPERTYSET" || texteDe(j.args[2]) !== JEU_CREDITS_RELIEF) continue;
+    const credits = refsDe(j.args[4]).flatMap((x) => texteDe(get(x)?.args[2]) ?? []);
+    for (const x of refsDe(r.args[4])) creditsDe.set(x, [...(creditsDe.get(x) ?? []), ...credits]);
+  }
   // (F16, lot 4) Paires objet, référence de classification (IfcRelAssociatesClassification).
   const codesRattaches = (): number => {
     let n = 0;
@@ -630,6 +645,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       nom: texteDe(e.args[2]) ?? classe,
       etage: etageDe.get(e.id) ?? null,
       origine: origineDe(e.id),
+      ...(creditsDe.get(e.id)?.length ? { credits: creditsLus(creditsDe.get(e.id)!) } : {}),
       positions: corps.positions,
       triangles: corps.triangles,
     });
@@ -716,7 +732,8 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     }
   }
 
-  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
+  const nonRepris = creditsNonRepris(entitesLues.map((id) => creditsDe.get(id) ?? []));
+  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), ...(nonRepris ? { creditsNonRepris: nonRepris } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */
@@ -782,6 +799,8 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
     // L'origine se pose sur la définition, même sans GlobalId valide : elle suit les copies de l'objet.
     const d = o.origine ? definitions[modele.racine.occurrences[id]?.definition ?? ""] : undefined;
     if (d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], origine: o.origine } } };
+    const cible = o.credits ? definitions[modele.racine.occurrences[id]?.definition ?? ""] : undefined;
+    if (cible) definitions[cible.id] = { ...cible, donnees: avecOrigines(cible.donnees, "objet", [{ credits: o.credits! }])! };
   });
   // Vides non percés : dits aussi sur le composant, pour un objet sans GlobalId valide et pour les copies à venir.
   r.occurrences.forEach((id, i) => {
@@ -1311,7 +1330,9 @@ const reel = (x: number, decimales = 6): string => {
 }
 
 export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): ExportIfcStructure {
-  return ecrireStructure(m,o,[...decompositionsGenerales(m).values()]);
+  const variante = varianteComptee(m);
+  m = modeleCompte(m);
+  return ecrireStructure(m,o,[...decompositionsGenerales(m).values()],variante);
 }
 
 /** Export isolé. Le parent, sans corps, n'est pas recompté dans les objets géométriques. */
@@ -1354,7 +1375,7 @@ export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
   }
 }
 
-function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: readonly DecompositionEscalier[] = []): ExportIfcStructure {
+function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: readonly DecompositionEscalier[] = [], variante?: ReturnType<typeof varianteComptee>): ExportIfcStructure {
   const ifc2x3 = o.schema === "IFC2X3";
   const l: string[] = [];
   let n = 0;
@@ -1404,7 +1425,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const volume = e("IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)");
   const angle = e("IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)");
   const unites = e(`IFCUNITASSIGNMENT((#${longueur},#${surface},#${volume},#${angle}))`);
-  const projet = e(`IFCPROJECT('${guidIfc("projet")}',${hist},${chaineIfc(o.nom)},$,$,$,$,(#${contexte}),#${unites})`);
+  const projet = e(`IFCPROJECT('${guidIfc("projet")}',${hist},${chaineIfc(o.nom)},${variante === undefined ? "$" : chaineIfc(descriptionVariante(variante))},$,$,$,(#${contexte}),#${unites})`);
 
   // Géoréférencement.
   // IFC-GEO : le point de base déclaré dans la Planche d'abord ; à défaut, celui tiré du site du projet.
@@ -1486,6 +1507,8 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const { baies: importees, pertes: pertesBaies } = baiesAReemettre(m, classeDe);
   const produits = new Map<Id, number>();
   const identitesProduits = new Map<Id, string>();
+  /** Objets de la racine et faces nues (`racine`) : ceux qui peuvent montrer un relief. */
+  const credites = new Map<Id, number>();
   const poteaux: PoteauIfcAQualifier[] = [];
   function corpsDe(mesh: Maillage): number {
     const nbPts = mesh.positions.length / 3;
@@ -1568,6 +1591,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const produit = e(ligne(gid), toitures.pansLus.has(mesh.id));
     if (toitures.pansLus.has(mesh.id)) pansEmis.set(produit, { id: mesh.id, index: globalIds.length - 1, ligne });
     classes[classe] = (classes[classe] ?? 0) + 1;
+    credites.set(mesh.id, produit);
     if (occ) { produits.set(mesh.id, produit); identitesProduits.set(mesh.id, gid); }
     const dalle = classe === "IfcSlab" ? dalleDeOccurrence(m,mesh.id) : null;
     if (dalle && dalle.tremies.length && dalleIntacte(m,dalle) && topologieIntacte(m,dalle)) {
@@ -1662,6 +1686,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       jeuxProprietes++;
     }
   }
+  ecrireCreditsRelief(m, e, hist, site, credites);
   // Classification (F16, lot 4) : une IfcClassification par table (nom + édition), une IfcClassificationReference par
   // code et par définition, rattachée à ses occurrences ; tout vient de la Planche (aucun appel au serveur).
   let classifications = 0;
@@ -1947,6 +1972,7 @@ export type EmpechementSiteIfc = "georef-calcul" | "nord-non-evalue" | "projecti
 
 /** Contrôle avant émission : constats sur le modèle et les options ; seul un modèle vide bloque l'export. */
 export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: SchemaIfc; readonly georef: boolean; readonly reference: number | null; readonly empechementSite?: EmpechementSiteIfc } & Pick<OptionsExportIfcStructure, "qualiteReference" | "pointDeBaseSite">): ConstatIfc[] {
+  m = modeleCompte(m);
   const r: ConstatIfc[] = [];
   const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0);
   if (maillages.length === 0) return [{ cle: "vide", niveau: "bloquant" }];
@@ -2044,6 +2070,7 @@ export function classesAExporter(m: Modele): {
   /** Volées écrites par ces escaliers. */
   readonly voleesDecomposees: number;
 } {
+  m = modeleCompte(m);
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};
   const choisies: Record<string, number> = {};

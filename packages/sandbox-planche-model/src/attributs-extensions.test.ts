@@ -135,6 +135,7 @@ describe("(1.3) cotes, textes et verrou posés par une extension", () => {
     expect(etat.modele.annotations?.cotes[c]).toMatchObject({ genre: "lineaire", a: { x: 0, y: 0, z: 0 }, b: { x: 6, y: 0, z: 0 }, position: { x: 0, y: -1, z: 0 }, direction: "horizontale" });
     expect(etat.modele.annotations?.textes[t]).toMatchObject({ genre: "repere", texte: "A", position: { x: 0, y: -2, z: 0 } });
     expect(ok(s.servir("annotations.lire", null))).toEqual({
+      courbes: [],
       cotes: [{ id: c, a: [0, 0, 0], b: [6, 0, 0], position: [0, -1, 0], direction: "horizontale" }],
       textes: [{ id: t, ancre: [0, 0, 0], position: [0, -2, 0], texte: "A" }],
     });

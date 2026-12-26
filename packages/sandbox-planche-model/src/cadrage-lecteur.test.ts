@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CADRAGE_NEUTRE, amortirCadrage, cadrerVolume, pointsExtremes, zoneLibre } from "./cadrage-lecteur.js";
+import { CADRAGE_NEUTRE, amortirCadrage, cadrerLeve, cadrerVolume, facteurEnsemble, pointsExtremes, zoneLibre } from "./cadrage-lecteur.js";
 import type { Vec3 } from "./vecteur.js";
 
 /** Maison de 20 × 12 × 15 m. */
@@ -10,12 +10,13 @@ const BUREAU = { largeur: 1280, hauteur: 800, obstacles: [{ x0: 38, y0: 548, x1:
 const TELEPHONE = { largeur: 390, hauteur: 844, obstacles: [{ x0: 14, y0: 630, x1: 376, y1: 758 }, { x0: 329, y0: 230, x1: 384, y1: 613 }] };
 
 /** Emprise à l'écran, calculée à part : caméra au facteur, image glissée. */
-function emprise(l: number, h: number, c: typeof CADRAGE_NEUTRE) {
-  const { position: p, cible: q } = VUE, o = { x: q.x + (p.x - q.x) * c.facteur, y: q.y + (p.y - q.y) * c.facteur, z: q.z + (p.z - q.z) * c.facteur };
+const emprise = (l: number, h: number, c: typeof CADRAGE_NEUTRE) => pointsALEcran(COINS, l, h, c, VUE.position, VUE.cible);
+function pointsALEcran(points: readonly Vec3[], l: number, h: number, c: typeof CADRAGE_NEUTRE, p: Vec3, q: Vec3) {
+  const o = { x: q.x + (p.x - q.x) * c.facteur, y: q.y + (p.y - q.y) * c.facteur, z: q.z + (p.z - q.z) * c.facteur };
   const n = Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z), a = [(q.x - o.x) / n, (q.y - o.y) / n, (q.z - o.z) / n], m = Math.hypot(a[0]!, a[1]!);
   const d = [a[1]! / m, -a[0]! / m, 0], u = [d[1]! * a[2]!, -d[0]! * a[2]!, d[0]! * a[1]! - d[1]! * a[0]!], k = h / 2 / Math.tan((VUE.champ * Math.PI) / 360);
   const s = (v: Vec3, e: number[]) => (v.x - o.x) * e[0]! + (v.y - o.y) * e[1]! + (v.z - o.z) * e[2]!;
-  const xs = COINS.map((v) => l / 2 + (k * s(v, d)) / s(v, a) + c.dx), ys = COINS.map((v) => h / 2 - (k * s(v, u)) / s(v, a) + c.dy);
+  const xs = points.map((v) => l / 2 + (k * s(v, d)) / s(v, a) + c.dx), ys = points.map((v) => h / 2 - (k * s(v, u)) / s(v, a) + c.dy);
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 }
 const touche = (a: ReturnType<typeof emprise>, b: ReturnType<typeof emprise>) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
@@ -36,6 +37,18 @@ describe("cadrage de l'arrivée du lecteur", () => {
     const e = emprise(largeur, hauteur, c);
     expect(obstacles.some((o) => touche(e, o))).toBe(false);
     expect((e.x1 - e.x0) / (zoneLibre(largeur, hauteur, obstacles, 1.4).x1 - 0)).toBeGreaterThan(0.9);
+  });
+
+  it("vue d'ensemble : les deux tiers de la largeur d'un téléphone, rien de changé sur un écran large", () => {
+    const { largeur, hauteur } = TELEPHONE;
+    const e = emprise(largeur, hauteur, { ...CADRAGE_NEUTRE, facteur: facteurEnsemble({ ...VUE, largeur, hauteur }, COINS)! });
+    expect((e.x1 - e.x0) / largeur).toBeCloseTo(2 / 3, 3);
+    expect(facteurEnsemble({ ...VUE, ...BUREAU }, COINS)).toBeNull();
+    expect(facteurEnsemble({ ...VUE, largeur, hauteur }, [])).toBeNull();
+    // Une tour : la hauteur commande.
+    const tour = COINS.map((p) => ({ ...p, z: p.z * 12 }));
+    const t = facteurEnsemble({ ...VUE, cible: { ...VUE.cible, z: 90 }, largeur, hauteur }, tour)!;
+    expect(t).toBeGreaterThan(facteurEnsemble({ ...VUE, largeur, hauteur }, COINS)!);
   });
 
   it("trop près, elle recule ; rien à montrer ou écran sans taille, elle ne change rien", () => {
@@ -64,5 +77,23 @@ describe("cadrage de l'arrivée du lecteur", () => {
     let c = CADRAGE_NEUTRE;
     for (let i = 0; i < 200 && c !== but; i++) c = amortirCadrage(c, but, 1 / 60);
     expect(c).toBe(but);
+  });
+
+  it("étages levés : tout reste dans l'image, entre les bandes de boutons, au bureau comme au téléphone", () => {
+    const leve = [...COINS, ...COINS.map((p) => ({ ...p, z: p.z + 25 }))];
+    for (const [largeur, hauteur] of [[1280, 800], [390, 844]] as const) {
+      const c = cadrerLeve({ ...VUE, largeur, hauteur }, leve);
+      expect(c).not.toEqual(CADRAGE_NEUTRE);
+      const { position: p, cible: q } = VUE;
+      const e = pointsALEcran(leve, largeur, hauteur, c, p, q);
+      expect(Math.min(e.x0, largeur - e.x1)).toBeGreaterThan(0);
+      expect(Math.min(e.y0, hauteur - e.y1)).toBeGreaterThanOrEqual(91);
+    }
+  });
+
+  it("étages levés : une vue où tout tient déjà n'est pas touchée", () => {
+    const loin = { ...VUE, position: { x: 260, y: -274, z: 122 } };
+    expect(cadrerLeve({ ...loin, largeur: 1280, hauteur: 800 }, COINS)).toEqual(CADRAGE_NEUTRE);
+    expect(cadrerLeve({ ...VUE, largeur: 1280, hauteur: 800 }, [])).toEqual(CADRAGE_NEUTRE);
   });
 });

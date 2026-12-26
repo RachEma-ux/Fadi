@@ -1,0 +1,17 @@
+{
+  "schema": "geodata-mentions-licence/1",
+  "objet": "Crédit exigé par la licence Creative Commons Attribution 4.0 (section 3.a.1) pour un jeu dont Fadi sert une version adaptée : auteur, lien vers la licence et indication que les données ont été modifiées.",
+  "mentions": [
+    {
+      "licence": "CC BY 4.0",
+      "article": "3.a.1",
+      "reference": { "url": "https://creativecommons.org/licenses/by/4.0/legalcode", "empreinte": null, "page": null },
+      "attributionsCouvertes": [
+        "GEDTM30 © OpenGeoHub, CC-BY 4.0 — Ho, Y. F. et al. (2025), PeerJ 13:e19673, doi:10.7717/peerj.19673 ; données doi:10.5281/zenodo.18887460"
+      ],
+      "mentionAdaptee": "GEDTM30 © OpenGeoHub, CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/), données modifiées par Fadi — Ho, Y. F. et al. (2025), PeerJ 13:e19673, doi:10.7717/peerj.19673 ; données doi:10.5281/zenodo.18887460",
+      "avis": null,
+      "complement": null
+    }
+  ]
+}

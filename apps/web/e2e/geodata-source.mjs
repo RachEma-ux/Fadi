@@ -150,6 +150,11 @@ async function installerBanc(contexte, rapport, fixture) {
             domaines: [], totaux: { publie: 0, verifie: 0 } };
           return route.fulfill({ json: { matrice, correspondances: null, emprises: {} } });
         }
+        // Aucune clé de fond fournie par la plateforme : la réponse exacte du service, sans clé inventée.
+        if (chemin === `${racineGeoData}/cle-maptiler`) {
+          assert.equal(url.searchParams.get("usage"), "fond");
+          return route.fulfill({ status: 404, json: { error: "non_fournie", message: "Aucune clé MapTiler n'est fournie par la plateforme." } });
+        }
         if (Object.hasOwn(reponses, chemin)) return route.fulfill({ json: reponses[chemin] });
         const fichier = resolve(dist, "." + decodeURIComponent(chemin));
         if (fichier.startsWith(dist + sep) && (await stat(fichier).catch(() => null))?.isFile()) {

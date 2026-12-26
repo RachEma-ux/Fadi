@@ -1,8 +1,10 @@
-import { useRef, useState } from "react";
-import { type Composition, type CoucheComposee } from "@parcours/geodata-model";
+import { useEffect, useRef, useState } from "react";
+import { type Composition, type CoucheComposee, type ValeurIndicateur } from "@parcours/geodata-model";
 import { api, type CoucheRecue } from "../client";
 import { basculerEtiquettes, definirFiltre, definirStyle } from "../composition-ops";
-import { styleIndicateurDiagramme } from "../etat/diagramme";
+import { reglageDuStyle, styleDuReglage } from "../classement-ops";
+import { styleIndicateurDiagramme, valeursDiagramme } from "../etat/diagramme";
+import { ClassesCouleurs } from "./ClassesCouleurs";
 import { IconeTabler } from "./IconeTabler";
 
 export function ProprietesCalque({source,k,carte,changer}:{
@@ -15,6 +17,18 @@ export function ProprietesCalque({source,k,carte,changer}:{
   const id=k.coucheId;
   const style=k.style;
   const noms={ligne:"Ligne",point:"Point",polygone:"Polygone",mixte:"Mixte",raster:"Raster"};
+  // Valeurs de l'indicateur, lues quand la carte des propriétés est ouverte : les classes se recalculent sur elles.
+  const [ouvert,ouvrir]=useState(false);
+  const [lues,retenir]=useState<{id:string;valeurs:ValeurIndicateur[]}|null>(null);
+  const indicateurId=style.mode==="thematique"?style.indicateurId:null;
+  const valeurs=lues&&lues.id===indicateurId?lues.valeurs:null;
+  useEffect(()=>{
+    if(!ouvert||!indicateurId||valeurs)return;
+    let actif=true;
+    api.valeurs(indicateurId).then(r=>{if(actif)retenir({id:indicateurId,valeurs:valeursDiagramme(r.valeurs)});})
+      .catch(()=>{if(actif)signaler("Indicateur indisponible");});
+    return()=>{actif=false;};
+  },[ouvert,indicateurId,valeurs]);
   async function appliquer(indicateurId:string){
     const tour=++requete.current;
     signaler("");
@@ -27,7 +41,7 @@ export function ProprietesCalque({source,k,carte,changer}:{
       changer(definirStyle(carte, id, styleIndicateur));
     }catch{if(tour===requete.current)signaler("Indicateur indisponible");}
   }
-  return <details>
+  return <details onToggle={e=>{if(e.target===e.currentTarget)ouvrir(e.currentTarget.open);}}>
     <summary><IconeTabler nom="palette"/> Propriétés du calque <IconeTabler nom="chevron-down"/></summary>
     <div><span>Nature</span> <span>{noms[source.typeGeometrie]}</span></div>
     <div><span>CRS</span> <span>{source.version.crsSource||"Non évalué"}</span></div>
@@ -41,9 +55,11 @@ export function ProprietesCalque({source,k,carte,changer}:{
       {avis&&<p role="status">{avis}</p>}
       {style.mode==="simple"&&<label>Couleur<input type="color" value={style.couleur}
         onChange={e=>changer(definirStyle(carte,id,{...style,couleur:e.target.value}))}/></label>}
-      {style.mode==="thematique"&&style.couleurs.map((c,i)=><label key={i}>Couleur de classe {i+1}
-        <input type="color" value={c} onChange={e=>changer(definirStyle(carte,id,{...style,
-          couleurs:style.couleurs.map((v,j)=>j===i?e.target.value:v)}))}/></label>)}
+      {style.mode==="thematique"&&valeurs&&<ClassesCouleurs cle={id} valeurs={valeurs} indicateurId={style.indicateurId}
+        reglage={reglageDuStyle(style,valeurs)} onReglage={r=>{
+          const suivant=styleDuReglage(style.indicateurId,valeurs,r);
+          if(suivant)changer(definirStyle(carte,id,suivant));
+        }}/>}
       <button type="button" aria-pressed={!!k.etiquettes} onClick={()=>changer(basculerEtiquettes(carte,id))}>
         <IconeTabler nom="list-details"/> Étiquettes</button>
       {!!source.proprietesExposees?.length&&<>

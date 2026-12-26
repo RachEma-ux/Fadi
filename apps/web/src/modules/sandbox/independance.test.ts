@@ -58,6 +58,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // A7 : la vue Planche réutilise la fabrique WebGL2 et la libération GPU du noyau ; A16b : l'aperçu d'un parcours passe par le lecteur commun.
         if (f === join(RACINE, "planche", "vue-planche.ts")
           && (c === "lib/moteur-3d/webgl2" || c === "lib/moteur-3d/ressources-gpu" || c === "lib/moteur-3d/lecteur-scene")) continue;
+        // PLA-302 : ce qui se dessine ensemble (traits, objets, zones) et le détail selon la distance ; three.js seulement.
+        if (["lib/moteur-3d/niveaux-de-detail", "lib/moteur-3d/allegement"].includes(c ?? "") && ["vue-planche.ts", "lecteur-presentation.tsx"].some((nom) => f === join(RACINE, "planche", nom))) continue;
         // A13 : les trois hôtes de la Planche et le sélecteur n'importent que le contrat pur des profils.
         if (c === "lib/moteur-3d/profils" && ["Planche.tsx", "vue-planche.ts", "lecteur-presentation.tsx", "selecteur-profils-rendu.tsx"]
           .some((nom) => f === join(RACINE, "planche", nom))) continue;
@@ -170,7 +172,11 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const terrain = code(join(RACINE, "planche/terrain-geodata.ts"));
     expect(terrain).toContain('export const ADRESSE_TERRAIN_GEODATA = "/geodata/api/terrain";');
     expect([...terrain.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
-    expect([...terrain.matchAll(/appel\(`\$\{ADRESSE_TERRAIN_GEODATA\}\/(\w+)/g)].map((m) => m[1])).toEqual(["profil", "point"]);
+    // G21-b : contours d'une couche du contexte K1 pour la découpe laser (lecture seule, six usages relus au serveur).
+    expect([...terrain.matchAll(/appel\(`\$\{ADRESSE_TERRAIN_GEODATA\}\/([\w/]+)/g)].map((m) => m[1])).toEqual(["k1", "k1/contours", "profil", "jeux", "point"]);
+    expect(terrain.match(/method: "POST"/g)).toHaveLength(3);
+    expect(terrain).toContain("controleProfil.verifierRecuProfil(lecture, version, produit)");
+    expect(terrain).toContain("controleProfil.versionDuProfil(jeu)");
     expect(terrain).not.toMatch(/https?:\/\//);
     // (C2, D2a) Police libre des PDF de feuilles : deux fichiers statiques sous /polices, lus seulement (GET), rien d'envoyé.
     const polices = code(join(RACINE, "planche/polices-pdf.ts"));
@@ -209,7 +215,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(client).toContain('export const ADRESSE_EXTENSIONS = "/sandbox/preferences/extensions";');
     // Protocole des extensions 1.2 (27 novembre 2026) : archivage en base des fichiers de données ouverts par une extension.
     expect(client).toContain('export const ADRESSE_FICHIERS = "/sandbox/preferences/fichiers";');
-    expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_PREFERENCES", "ADRESSE_EXTENSIONS", "`${ADRESSE_EXTENSIONS}/escaliers/preuve`", "`${ADRESSE_EXTENSIONS}/catalogue`", "`${ADRESSE_EXTENSIONS}/${id}`", "ADRESSE_FICHIERS", "`${ADRESSE_FICHIERS}?extension=${extension}`", "`${ADRESSE_FICHIERS}/${id}`", "`${ADRESSE_PROFILS_IMPRESSION}${requete}`"]);
+    expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${ADRESSE_FUSEAU_SOLAIRE}?${query}`", "ADRESSE_PREFERENCES", "ADRESSE_EXTENSIONS", "`${ADRESSE_EXTENSIONS}/escaliers/preuve`", "`${ADRESSE_EXTENSIONS}/catalogue`", "`${ADRESSE_EXTENSIONS}/${id}`", "ADRESSE_FICHIERS", "`${ADRESSE_FICHIERS}?extension=${extension}`", "`${ADRESSE_FICHIERS}/${id}`", "`${ADRESSE_PROFILS_IMPRESSION}${requete}`"]);
     expect(client).toContain('export const ADRESSE_PROFILS_IMPRESSION = "/sandbox/preferences/profils-impression";');
     expect(client).not.toMatch(/https?:\/\//);
   });

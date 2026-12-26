@@ -3,11 +3,12 @@
  * Support, Connexion et Spécification dans l'inspecteur ; fiches avec les ports et leur état. Aucun écran, aucun ruban.
  * Rien n'est supposé : sections, fluides, matériaux viennent du projet, d'une spécification ou d'un catalogue sourcé (D-180).
  */
-import { useState } from "react";
-import { connexionDuPort, designationReseau, incompatibilites, longueurSegment, portsDe, specifications, supportsDe, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, type PortAbsolu } from "@parcours/atelier-model";
+import { useState, type ReactNode } from "react";
+import { connexionDuPort, designationReseau, incompatibilites, longueurSegment, portsDe, specifications, type Commande, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque, type Point2, type PortAbsolu } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
 import { NOMBRES } from "../../../../lib/i18n";
 import { lireNombre as nombre } from "../../../../lib/non-evalue";
+import { CATEGORIES, SENS, SYSTEMES, TYPES_RACCORD, TYPES_SUPPORT, TYPES_VANNE } from "./modification/reseaux";
 
 const fmt = (v: number, d = 3) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 const nomDe = (o: OccurrenceQuelconque) => ((o.params as unknown as { nom?: string | null }).nom ?? null) || o.id;
@@ -15,12 +16,6 @@ type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });
 const mm = (v: string): { value: number; unit: "m" } | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) && n > 0 ? { value: n / 1000, unit: "m" } : null; };
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
-export const SYSTEMES = [["tuyau", "Tuyau"], ["gaine", "Gaine"], ["chemin-de-cables", "Chemin de câbles"], ["conduit", "Conduit"]] as const;
-const TYPES_RACCORD = [["coude", "Coude"], ["te", "Té"], ["croix", "Croix"], ["reduction", "Réduction"], ["manchon", "Manchon"], ["bouchon", "Bouchon"]] as const;
-const TYPES_VANNE = [["arret", "Vanne d'arrêt"], ["reglage", "Vanne de réglage"], ["anti-retour", "Clapet anti-retour"], ["securite", "Soupape de sécurité"], ["trois-voies", "Vanne trois voies"]] as const;
-const CATEGORIES = [["terminal", "Terminal (bouche, radiateur, appareil)"], ["mouvement", "Mise en mouvement (pompe, ventilateur)"], ["conversion", "Conversion d'énergie (chaudière, échangeur)"], ["stockage", "Stockage (ballon, réservoir)"], ["traitement", "Traitement (centrale, filtre)"], ["controle", "Contrôle (régulateur, compteur)"]] as const;
-const TYPES_SUPPORT = [["collier", "Collier"], ["suspente", "Suspente"], ["rail", "Rail"], ["console", "Console"]] as const;
-const SENS = [["indifferent", "Indifférent"], ["entree", "Entrée"], ["sortie", "Sortie"]] as const;
 const RESEAU = ["segment-reseau", "raccord-reseau", "vanne", "equipement-reseau"];
 const libelle = (liste: readonly (readonly [string, string])[], v: string) => liste.find(([k]) => k === v)?.[1] ?? v;
 
@@ -388,66 +383,15 @@ function Ports({ o, etat, readOnly, onCommandes }: { o: OccurrenceQuelconque; et
   );
 }
 
-/** Fiche d'un objet de réseau : paramètres, ports et connexions, problèmes de connectivité. */
-export function FicheReseau({ o, etat, readOnly, onCommandes }: { o: Occurrence<"segment-reseau"> | Occurrence<"raccord-reseau"> | Occurrence<"vanne"> | Occurrence<"equipement-reseau">; etat: ModeleAtelier; readOnly: boolean; onCommandes?: OnCommandes }) {
-  const spec = (id: string | null) => (id ? (etat.definitions[id]?.nom ?? id) : "aucune");
+/** Fiche d'un objet de réseau : ce qui se modifie, ports et connexions, problèmes de connectivité. */
+export function FicheReseau({ o, etat, readOnly, onCommandes, children }: { o: OccurrenceQuelconque; etat: ModeleAtelier; readOnly: boolean; onCommandes?: OnCommandes; children?: ReactNode }) {
   const problemes = Object.values(etat.problemes).filter((p) => p.type === "reseau" && (p.objetId === o.id || p.message.includes(`${o.id}:`)));
   return (
     <div className="fiche-structure" data-fiche-reseau={o.classe}>
-      <dl className="inspecteur-champs">
-        {o.classe === "segment-reseau" && (
-          <>
-            <div className="champ"><dt>Système</dt><dd>{libelle(SYSTEMES, o.params.systeme)}</dd></div>
-            <div className="champ"><dt>Section</dt><dd data-reseau-section>{designationReseau(o.params.section, o.params.profil)}</dd></div>
-            {o.params.profil && <div className="champ"><dt>Source de la section</dt><dd data-reseau-source translate="no">{o.params.profil.source}</dd></div>}
-            <div className="champ"><dt>Longueur</dt><dd data-reseau-longueur>{fmt(longueurSegment(o.params))} m ({o.params.sommets.length} sommets)</dd></div>
-            <div className="champ"><dt>Fluide</dt><dd>{o.params.fluide ?? "non évalué"}</dd></div>
-            <div className="champ"><dt>Matériau</dt><dd>{o.params.materiau ?? "non évalué"}</dd></div>
-            <div className="champ"><dt>Sens</dt><dd>{o.params.sens === "a-vers-b" ? "du premier sommet vers le dernier" : o.params.sens === "b-vers-a" ? "du dernier sommet vers le premier" : "indifférent"}</dd></div>
-            <div className="champ"><dt>Spécification</dt><dd>{spec(o.params.specificationId)}</dd></div>
-            <div className="champ"><dt>Supports</dt><dd data-reseau-supports>{supportsDe(etat, o.id).length ? supportsDe(etat, o.id).map((s) => `${s.params.type} (${s.id})`).join(", ") : "aucun"}</dd></div>
-          </>
-        )}
-        {o.classe === "raccord-reseau" && (
-          <>
-            <div className="champ"><dt>Type</dt><dd>{libelle(TYPES_RACCORD, o.params.type)} · {libelle(SYSTEMES, o.params.systeme)}</dd></div>
-            <div className="champ"><dt>Section</dt><dd data-reseau-section>{designationReseau(o.params.section, o.params.profil)}</dd></div>
-            <div className="champ"><dt>Fluide</dt><dd>{o.params.fluide ?? "non évalué"}</dd></div>
-            <div className="champ"><dt>Spécification</dt><dd>{spec(o.params.specificationId)}</dd></div>
-          </>
-        )}
-        {o.classe === "vanne" && (
-          <>
-            <div className="champ"><dt>Type</dt><dd>{libelle(TYPES_VANNE, o.params.type)}</dd></div>
-            <div className="champ"><dt>Section</dt><dd data-reseau-section>{designationReseau(o.params.section, o.params.profil)} · face à face {Math.round(o.params.longueur.value * 1000)} mm</dd></div>
-            <div className="champ"><dt>Fluide</dt><dd>{o.params.fluide ?? "non évalué"}</dd></div>
-            <div className="champ"><dt>Spécification</dt><dd>{spec(o.params.specificationId)}</dd></div>
-          </>
-        )}
-        {o.classe === "equipement-reseau" && (
-          <>
-            <div className="champ"><dt>Type</dt><dd>{o.params.type} · {libelle(CATEGORIES, o.params.categorie)}</dd></div>
-            <div className="champ"><dt>Encombrement</dt><dd>{Math.round(o.params.longueur.value * 1000)} × {Math.round(o.params.largeur.value * 1000)} × {Math.round(o.params.hauteur.value * 1000)} mm</dd></div>
-            <div className="champ"><dt>Performances</dt><dd>non évaluées (aucune donnée de débit ni de puissance)</dd></div>
-          </>
-        )}
-      </dl>
+      {children}
       <Ports o={o} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />
       {problemes.length > 0 && <ul className="inspecteur-problemes" data-reseau-problemes>{problemes.map((p) => <li key={p.id}>{p.message}</li>)}</ul>}
       <p className="inspecteur-aide">Nomenclature et schéma : mode Documents → « Nomenclature de réseau » et « Schéma de principe (P&ID) ».</p>
-    </div>
-  );
-}
-
-export function FicheSupportReseau({ o, etat }: { o: Occurrence<"support-reseau">; etat: ModeleAtelier }) {
-  const porte = etat.objets[o.params.porteId];
-  return (
-    <div className="fiche-structure" data-fiche-support-reseau>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Type</dt><dd>{libelle(TYPES_SUPPORT, o.params.type)}</dd></div>
-        <div className="champ"><dt>Segment porté</dt><dd>{porte ? nomDe(porte) : `${o.params.porteId} (absent)`}</dd></div>
-        <div className="champ"><dt>Altitude</dt><dd>{fmt(o.params.z)} m{o.params.longueur ? ` · suspente ${Math.round(o.params.longueur.value * 1000)} mm` : ""}</dd></div>
-      </dl>
     </div>
   );
 }

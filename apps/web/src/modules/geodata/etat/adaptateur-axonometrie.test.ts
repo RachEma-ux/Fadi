@@ -262,3 +262,15 @@ it("refuse une lecture incomplète et un calque vide à côté d'un calque valid
     { ...geometries, couches: [{ ...a!, objets: [] }, b!] },
   ]) expect(preparerAxonometrie(definition, contexte, invalide).etat).toBe("indisponible");
 });
+
+it("G5-004 refuse un artefact vide ou incomplet comme preuve incohérente, sans lever d'erreur", () => {
+  const contenu = { id: "contenu", version: "v1", empreinte: empreinte("contenu") };
+  const resultat = { ...contenu, id: "resultat", empreinteEntrees: empreinte("entrees") };
+  for (const artefact of [{}, { resultat }, { contenu }, { resultat: null, contenu }]) {
+    const { definition, contexte, geometries } = temoin();
+    const [premiere, ...autres] = geometries.couches;
+    const mal = { ...geometries, couches: [{ ...premiere!, artefact } as unknown as GeometrieCoucheDiagramme, ...autres] };
+    expect(preparerAxonometrie(definition, contexte, mal))
+      .toEqual({ etat: "indisponible", motif: "preuve-incoherente", actualisationVolontaire: false });
+  }
+});

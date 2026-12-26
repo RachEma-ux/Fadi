@@ -43,7 +43,7 @@ describe("état d'une couche de prix", () => {
 describe("liste fermée des motifs codés", () => {
   it("chaque motif de deriverEtatCouche figure dans MOTIFS_COUCHE_PRIX ; aucun doublon", () => {
     const vus = new Set<string>();
-    for (const statut of STATUTS_SOURCE_PRIX) for (const validite of ["verifiee", "non-verifiee", "historique", null] as const) for (const n of [0, 3]) for (const date of [null, "2026-01-01", "2020-01-01"]) for (const echec of [false, true]) {
+    for (const statut of [...STATUTS_SOURCE_PRIX, "droits-a-revoir"] as const) for (const validite of ["verifiee", "non-verifiee", "historique", null] as const) for (const n of [0, 3]) for (const date of [null, "2026-01-01", "2020-01-01"]) for (const echec of [false, true]) {
       for (const sansEdition of [false, true]) {
         const e = deriverEtatCouche({ couche: "officielle", source: { statut }, edition: sansEdition ? null : { validite, dateDonnees: date, importEchoue: echec }, nombreValeurs: n, dateReference: "2026-10-31" });
         if (e.motif) vus.add(e.motif);

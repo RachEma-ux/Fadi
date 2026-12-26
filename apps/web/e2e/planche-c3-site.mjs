@@ -66,6 +66,8 @@ try {
         return route.fulfill({json:{fichier:{id:"sbxref_00000000-0000-0000-0000-000000000000",empreinte:"a".repeat(64),taille:route.request().postDataBuffer().length}}});
       }
       const source = {versionId:"test",titre:"Essai",produit:"MNT",referenceVerticale:{statut:"declaree",code:"EPSG:5720",libelle:"NGF-IGN69"}};
+      // K1-R : la Planche demande d'abord les reliefs publiés sur la zone ; sans version locale, la lecture garde les sources de GeoData.
+      if (path === "/geodata/api/terrain/jeux") return route.fulfill({json:{jeux:[]}});
       if (path === "/geodata/api/terrain/point") return route.fulfill({json:{altitude:412,source,motif:null}});
       if (path === "/geodata/api/terrain/profil") {
         const {ligne:[a,b]} = route.request().postDataJSON();

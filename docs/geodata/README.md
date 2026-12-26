@@ -97,6 +97,24 @@ publiées sont servies. Publication et retour arrière : `sudo fadi-preprod terr
 `sudo fadi-preprod terrain worker --continu 30` (traitements et exports en boucle, conteneur détaché unique arrêté par
 `sudo fadi-preprod terrain worker --arreter`, TER-D20). Drapeau : `GEODATA_TERRAIN_ENABLED=false` ferme les services.
 
+Plans d'acquisition (SU-5) : un plan autorisé puis lancé attend son travailleur. Sans lui, il reste « en cours ».
+
+```sh
+sudo fadi-preprod terrain acquisitions --continu 60   # administrateur : en boucle, une pause de 60 s (5 à 3600) entre deux relevés
+sudo fadi-preprod terrain acquisitions --etat         # opérateur admis : en marche ou non, cadence, dernières lignes
+sudo fadi-preprod terrain acquisitions --arreter      # l'exécution en cours rend sa place ; le plan reprend au prochain lancement
+```
+
+Un seul travailleur à la fois (`fadi-preprod-acquisitions`). Un déploiement le relance à la même cadence sur le nouveau
+commit ; s'il était arrêté, il le reste.
+
+Fiches de connecteur (G04) : une fiche qualifiée dont la version porte `connecteur` (adresses épinglées, empreintes) déclare
+aussi `normalisation` : `crs`, `axes` (`xy` ou `yx`) et `unites` par propriété. L'original est archivé tel quel, la version
+préparée à part, puis publiée par la procédure habituelle. Une déclaration absente, ou une partie de fiche que cette
+préparation n'écrit pas (indicateurs, superficie, archives, territoire, tableau, annexes, qualification, raster), arrête
+l'exécution avec sa raison. **Aucune fiche livrée ne porte encore de connecteur** : les adresses et empreintes restent à
+qualifier source par source.
+
 Fond mondial à la demande (TER-09, `docs/workstreams/geodata/terrain/TER-09.md`) : fiches **distantes**
 `gedtm30-v1-2-mondial` (MNT) et `copernicus-glo30-mondial` (MNS, dalles 1° × 1°), lues par plages HTTP dans l'emprise
 affichée seulement, par le seul service `terrain-distant` (réseaux `front` + `internal`, aucune base, cache

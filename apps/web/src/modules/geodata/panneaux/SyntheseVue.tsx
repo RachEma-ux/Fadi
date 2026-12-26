@@ -5,6 +5,7 @@
  * absente n'est jamais comptée : elle est « non évaluée ». Panneau flottant, refermé par son bouton ou Alt+V.
  */
 import { abregerValeur, formatNombre, type SyntheseCouche } from "@parcours/geodata-model";
+import { langueNombres } from "../nombres-affiches";
 
 export interface LigneSynthese {
   readonly coucheId: string;
@@ -19,7 +20,7 @@ export interface LigneSynthese {
 }
 
 /** Valeur protégée de la traduction ; l'état « non évaluée » est un texte d'interface, traduit. */
-const val = (x: number | null, unite: string | null) => (x === null ? <span>non évaluée</span> : <span translate="no">{abregerValeur(x, unite)}</span>);
+const val = (x: number | null, unite: string | null) => (x === null ? <span>non évaluée</span> : <span translate="no">{abregerValeur(x, unite, langueNombres())}</span>);
 
 /** `decalee` : panneau Données ouvert à gauche ; `haute` : mini-carte affichée dessous. */
 export function SyntheseVue(p: { lignes: readonly LigneSynthese[]; zoom: number; onFermer(): void; decalee: boolean; haute: boolean; /** Zone d'étude qui filtre (D-GD-41). */ zone?: string | null }) {

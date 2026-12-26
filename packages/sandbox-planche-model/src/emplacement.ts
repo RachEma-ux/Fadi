@@ -5,7 +5,7 @@
  *
  * Aucune donnée n'est fournie ni devinée : pas de carte, pas de terrain, pas de géocodage (ils demandent une source
  * qualifiée et le serveur). La longitude est conservée mais ne déplace pas le soleil : l'heure des ombres est l'heure
- * solaire du lieu (formule de déclinaison simplifiée, déjà celle de la Planche).
+ * solaire du lieu (calcul commun de `core-geometry/soleil.ts`).
  */
 import { estStatutValeur, type StatutValeur } from "./altitude-zero.js";
 import type { Vec3 } from "./vecteur.js";
@@ -17,6 +17,10 @@ export interface Emplacement {
   readonly longitude: number;
   /** Altitude déclarée (m), sans effet sur la géométrie. */
   readonly altitude?: number;
+  /** Source de l'altitude, telle qu'écrite par la personne ; absente = non précisée. Jamais sans altitude. */
+  readonly altitudeSource?: string;
+  /** Statut de l'altitude, choisi par la personne ; absent = non précisé, jamais supposé. Jamais sans altitude. */
+  readonly altitudeStatut?: StatutValeur;
   /** Nord vrai : angle en degrés depuis l'axe vert (+y), dans le sens horaire vu de dessus (0 à 360 exclu). */
   readonly nord: number;
   /** Statut du nord, choisi par la personne ; absent = non précisé. */
@@ -32,6 +36,9 @@ export interface Emplacement {
 
 /** Nom de fuseau de la base des fuseaux (forme seulement ; la liste vient du navigateur). */
 export const estNomFuseau = (v: unknown): v is string => typeof v === "string" && v.length <= 64 && /^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+)*$/.test(v);
+
+/** Longueur maximale de la source d'une altitude (celle de GeoData). */
+export const SOURCE_ALTITUDE_EMPLACEMENT_MAX = 300;
 
 export type ChampEmplacement = "latitude" | "longitude" | "altitude" | "nord";
 const RAD = Math.PI / 180;
@@ -62,7 +69,13 @@ export function estEmplacement(v: unknown): v is Emplacement {
   if (typeof v !== "object" || v === null) return false;
   const e = v as Record<string, unknown>;
   const fini = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-  return fini(e["latitude"]) && Math.abs(e["latitude"]) <= 90 && fini(e["longitude"]) && Math.abs(e["longitude"]) <= 180 && fini(e["nord"]) && e["nord"] >= 0 && e["nord"] < 360 && (e["nordStatut"] === undefined || estStatutValeur(e["nordStatut"])) && (e["altitude"] === undefined || fini(e["altitude"])) && (e["lieu"] === undefined || (typeof e["lieu"] === "string" && e["lieu"].length <= 120)) && (e["fuseau"] === undefined || estNomFuseau(e["fuseau"]));
+  return fini(e["latitude"]) && Math.abs(e["latitude"]) <= 90 && fini(e["longitude"]) && Math.abs(e["longitude"]) <= 180 && fini(e["nord"]) && e["nord"] >= 0 && e["nord"] < 360 && (e["nordStatut"] === undefined || estStatutValeur(e["nordStatut"])) && (e["altitude"] === undefined || fini(e["altitude"])) && (e["altitudeSource"] === undefined || (e["altitude"] !== undefined && typeof e["altitudeSource"] === "string" && e["altitudeSource"].length <= SOURCE_ALTITUDE_EMPLACEMENT_MAX)) && (e["altitudeStatut"] === undefined || (e["altitude"] !== undefined && estStatutValeur(e["altitudeStatut"]))) && (e["lieu"] === undefined || (typeof e["lieu"] === "string" && e["lieu"].length <= 120)) && (e["fuseau"] === undefined || estNomFuseau(e["fuseau"]));
+}
+
+/** Source et statut de l'altitude d'un emplacement, à garder tant que cette altitude ne change pas. */
+export function qualiteAltitudeGardee(avant: Emplacement | null | undefined, altitude: number | undefined): Pick<Emplacement, "altitudeSource" | "altitudeStatut"> {
+  if (!avant || altitude === undefined || avant.altitude !== altitude) return {};
+  return { ...(avant.altitudeSource ? { altitudeSource: avant.altitudeSource } : {}), ...(avant.altitudeStatut ? { altitudeStatut: avant.altitudeStatut } : {}) };
 }
 
 /** Direction horizontale du nord vrai dans le repère du dessin (unitaire). */
@@ -79,21 +92,4 @@ export function nordDepuisArete(a: Vec3, b: Vec3, actuel = 0): number | null {
   const angle = normaliserNord(Math.atan2(dx, dy) / RAD);
   const ecart = Math.abs(((angle - actuel + 540) % 360) - 180);
   return Number(normaliserNord(ecart <= 90 ? angle : angle + 180).toFixed(6));
-}
-
-/**
- * Soleil vu du lieu : hauteur (degrés) et direction **vers** le soleil dans le repère du dessin, pour un jour de l'année
- * (1–365), une heure solaire (0–24), une latitude et un nord vrai. Formule de déclinaison simplifiée.
- */
-export function soleil(o: { readonly jour: number; readonly heure: number; readonly latitude: number; readonly nord?: number }): { readonly hauteur: number; readonly azimut: number; readonly direction: Vec3 } {
-  const decl = 23.44 * RAD * Math.sin(((2 * Math.PI) / 365) * (o.jour - 81));
-  const lat = o.latitude * RAD;
-  const h = (o.heure - 12) * 15 * RAD;
-  const alt = Math.asin(Math.max(-1, Math.min(1, Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(h))));
-  const cosAz = (Math.sin(decl) - Math.sin(alt) * Math.sin(lat)) / (Math.cos(alt) * Math.cos(lat) || 1e-9);
-  let az = Math.acos(Math.max(-1, Math.min(1, cosAz)));
-  if (h > 0) az = 2 * Math.PI - az;
-  // Azimut compté depuis le nord vrai vers l'est ; le nord vrai est tourné de `nord` par rapport à l'axe vert.
-  const a = az + (o.nord ?? 0) * RAD;
-  return { hauteur: alt / RAD, azimut: az / RAD, direction: { x: Math.sin(a) * Math.cos(alt), y: Math.cos(a) * Math.cos(alt), z: Math.sin(alt) } };
 }

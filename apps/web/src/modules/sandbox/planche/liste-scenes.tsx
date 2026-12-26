@@ -190,7 +190,7 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
                     title={t("planche.scenes.vignette-attente")} data-planche-scene-vignette-attente={l.scene.id} />}
                   <span className="planche-liste-scenes-nom" translate="no">{l.scene.nom}</span>{" "}
                   <span className="inspecteur-aide planche-liste-scenes-detail">
-                    {l.scene.projection === "parallele" ? t("planche.scene.parallele") : `${Math.round(l.scene.champDeVision)}°`}
+                    {l.scene.projection === "parallele" ? t("planche.scene.parallele") : `${Math.round(l.scene.champDeVision)}°${l.scene.verticales ? ` · ${t("planche.scene.verticales")}` : ""}`}
                     {l.scene.projection === "parallele" && l.scene.echelle ? ` · 1:${l.scene.echelle}` : ""}
                     {l.scene.repere ? ` · ${t("planche.scenes.repere")}` : ""}
                     {onCocher && l.scene.soleil ? ` · ${t("planche.f17.serie.soleil-garde")}` : ""}

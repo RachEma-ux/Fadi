@@ -62,30 +62,36 @@ export interface EntreeLegende {
 }
 
 /**
- * Palettes prédéfinies (lot D, D-GD-25) : la palette historique de GeoData (« bleu-violet », défaut) et des palettes
- * ColorBrewer de Cynthia Brewer (colorbrewer2.org, licence Apache 2.0), séquentielles (une grandeur qui croît) ou
+ * Palettes prédéfinies (lot D, D-GD-25) : la palette historique de GeoData (« bleu-violet », défaut, « PuBu » de
+ * ColorBrewer) et des palettes ColorBrewer de Cynthia Brewer (colorbrewer2.org, licence Apache 2.0), séquentielles (une grandeur qui croît) ou
  * divergentes (écart de part et d'autre d'une valeur centrale). Chaque palette donne ses couleurs de la plus claire (ou
  * de l'extrémité basse) à la plus foncée ; une classification de n classes en prend n réparties sur toute la palette.
  */
 export const PALETTES_CLASSES = {
-  "bleu-violet": { libelle: "Bleu-violet (défaut)", nature: "sequentielle", couleurs: PALETTE_SEQUENTIELLE },
+  "bleu-violet": { libelle: "Bleu-violet", nature: "sequentielle", couleurs: PALETTE_SEQUENTIELLE },
   bleus: { libelle: "Bleus", nature: "sequentielle", couleurs: ["#f7fbff", "#deebf7", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08519c", "#08306b"] },
   verts: { libelle: "Verts", nature: "sequentielle", couleurs: ["#f7fcf5", "#e5f5e0", "#c7e9c0", "#a1d99b", "#74c476", "#41ab5d", "#238b45", "#006d2c", "#00441b"] },
   oranges: { libelle: "Oranges", nature: "sequentielle", couleurs: ["#fff5eb", "#fee6ce", "#fdd0a2", "#fdae6b", "#fd8d3c", "#f16913", "#d94801", "#a63603", "#7f2704"] },
   rouges: { libelle: "Rouges", nature: "sequentielle", couleurs: ["#fff5f0", "#fee0d2", "#fcbba1", "#fc9272", "#fb6a4a", "#ef3b2c", "#cb181d", "#a50f15", "#67000d"] },
   violets: { libelle: "Violets", nature: "sequentielle", couleurs: ["#fcfbfd", "#efedf5", "#dadaeb", "#bcbddc", "#9e9ac8", "#807dba", "#6a51a3", "#54278f", "#3f007d"] },
-  "jaune-rouge": { libelle: "Jaune → rouge", nature: "sequentielle", couleurs: ["#ffffcc", "#ffeda0", "#fed976", "#feb24c", "#fd8d3c", "#fc4e2a", "#e31a1c", "#bd0026", "#800026"] },
-  "rouge-bleu": { libelle: "Rouge ↔ bleu (divergente)", nature: "divergente", couleurs: ["#b2182b", "#d6604d", "#f4a582", "#fddbc7", "#f7f7f7", "#d1e5f0", "#92c5de", "#4393c3", "#2166ac"] },
-  "brun-vert": { libelle: "Brun ↔ vert (divergente)", nature: "divergente", couleurs: ["#8c510a", "#bf812d", "#dfc27d", "#f6e8c3", "#f5f5f5", "#c7eae5", "#80cdc1", "#35978f", "#01665e"] },
+  "jaune-rouge": { libelle: "Jaune à rouge", nature: "sequentielle", couleurs: ["#ffffcc", "#ffeda0", "#fed976", "#feb24c", "#fd8d3c", "#fc4e2a", "#e31a1c", "#bd0026", "#800026"] },
+  "rouge-bleu": { libelle: "Rouge et bleu (divergente)", nature: "divergente", couleurs: ["#b2182b", "#d6604d", "#f4a582", "#fddbc7", "#f7f7f7", "#d1e5f0", "#92c5de", "#4393c3", "#2166ac"] },
+  "brun-vert": { libelle: "Brun et vert (divergente)", nature: "divergente", couleurs: ["#8c510a", "#bf812d", "#dfc27d", "#f6e8c3", "#f5f5f5", "#c7eae5", "#80cdc1", "#35978f", "#01665e"] },
 } as const satisfies Record<string, { libelle: string; nature: "sequentielle" | "divergente"; couleurs: readonly string[] }>;
 export type IdPalette = keyof typeof PALETTES_CLASSES;
 export const PALETTE_PAR_DEFAUT: IdPalette = "bleu-violet";
 export const estPalette = (x: unknown): x is IdPalette => typeof x === "string" && Object.hasOwn(PALETTES_CLASSES, x);
 
-/** n couleurs d'une palette, réparties de l'extrémité basse à l'extrémité haute ; inversée sur demande. */
+const melange = (a: string, b: string, t: number): string => `#${[1, 3, 5].map((k) => Math.round(parseInt(a.slice(k, k + 2), 16) * (1 - t) + parseInt(b.slice(k, k + 2), 16) * t).toString(16).padStart(2, "0")).join("")}`;
+
+/**
+ * n couleurs d'une palette, réparties de l'extrémité basse à l'extrémité haute ; inversée sur demande. Au-delà du nombre
+ * de couleurs de la palette, les couleurs manquantes sont prises entre deux voisines : deux classes ne se confondent jamais.
+ */
 export function couleursPalette(id: IdPalette, n: number, inverser = false): string[] {
   const p: readonly string[] = PALETTES_CLASSES[id].couleurs;
-  const xs = n <= 1 ? [p[Math.floor(p.length / 2)]!] : Array.from({ length: n }, (_, i) => p[Math.round((i * (p.length - 1)) / (n - 1))]!);
+  const entre = (x: number) => { const k = Math.min(Math.floor(x), p.length - 2); return melange(p[k]!, p[k + 1]!, x - k); };
+  const xs = n > p.length ? Array.from({ length: n }, (_, i) => entre((i * (p.length - 1)) / (n - 1))) : n <= 1 ? [p[Math.floor(p.length / 2)]!] : Array.from({ length: n }, (_, i) => p[Math.round((i * (p.length - 1)) / (n - 1))]!);
   return inverser ? xs.reverse() : xs;
 }
 
@@ -111,7 +117,8 @@ export function rupturesNaturelles(triees: readonly number[], classes: number, m
   // bas[i][j] : début (1-indexé) de la dernière classe pour les i premières valeurs en j classes ; v[i][j] : variance totale.
   const bas = Array.from({ length: n + 1 }, () => new Int32Array(k + 1));
   const v = Array.from({ length: n + 1 }, () => new Float64Array(k + 1).fill(Infinity));
-  for (let j = 1; j <= k; j++) { bas[1]![j] = 1; v[1]![j] = 0; }
+  // Une seule valeur ne fait qu'une classe : les autres cas restent impossibles (infini), jamais une classe vide.
+  bas[1]![1] = 1; v[1]![1] = 0;
   for (let i = 2; i <= n; i++) {
     let s1 = 0, s2 = 0;
     for (let m = 1; m <= i; m++) {

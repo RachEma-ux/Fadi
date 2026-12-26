@@ -20,6 +20,11 @@ export const ContexteGeoDataStudio05Schema = z.strictObject({
   couches: z.array(z.strictObject({ coucheId: identifiantGeoData, versionId: identifiantGeoData, objets: z.int().min(0).max(1_000_000) }))
     .min(1).max(50).refine((c) => new Set(c.map((x) => x.coucheId)).size === c.length),
   importeLe: z.iso.datetime(),
+  /**
+   * GEO-479 : le jeu est borné par une zone d'étude de son auteur. Ni le nom ni le contour de la zone ; absent pour un
+   * carré, pour que l'empreinte des études déjà scellées ne change pas.
+   */
+  bornage: z.literal("zone").optional(),
 });
 export type ContexteGeoDataStudio05 = z.infer<typeof ContexteGeoDataStudio05Schema>;
 

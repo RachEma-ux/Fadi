@@ -27,6 +27,8 @@ export interface LignePlanDeVol {
   readonly vignette: string | null;
   /** Plan ajouté depuis « Mes scènes » (A16a) : badge « Scène ». */
   readonly scene?: boolean;
+  /** Le plan vise un objet qui n'est plus dans le dessin. */
+  readonly absent?: boolean;
 }
 
 /** Ligne de la liste d'ajout (A16a) : en-tête de dossier ou scène de « Mes scènes ». */
@@ -113,6 +115,7 @@ export function PanneauPlanDeVol({
   onChoisir,
   sautes,
   avertissement,
+  absents,
   portes,
   entree,
   onEntree,
@@ -136,6 +139,8 @@ export function PanneauPlanDeVol({
   onChoisir: (i: number) => void;
   sautes: string;
   avertissement: string | null;
+  /** Numéros des plans dont l'objet a disparu (« 3 », « 3 et 5 ») et leur nombre ; `null` : aucun. */
+  absents: { readonly nombre: number; readonly plans: string } | null;
   /** Portes du modèle quand il y en a plusieurs (désignation de l'entrée) ; `null` sinon. */
   portes: readonly { readonly cle: string; readonly libelle: string }[] | null;
   entree: string;
@@ -176,6 +181,12 @@ export function PanneauPlanDeVol({
           </select>
         </label>
       )}
+      {absents && (
+        <div className="planche-avis-objet" role="status" data-planche-vol-absents={absents.nombre}>
+          <IconeSandbox nom="constatAttention" />
+          <p><b>{t(absents.nombre === 1 ? "planche.vol.absents.un" : "planche.vol.absents", { plans: absents.plans })}</b><br />{t(absents.nombre === 1 ? "planche.vol.absents.suite.un" : "planche.vol.absents.suite")}</p>
+        </div>
+      )}
       <ol className="planche-plan-de-vol-liste" aria-label={t("planche.vol.liste")} ref={liste}>
         {lignes.map((l, i) => (
           <li key={i} className={i === courant ? "est-courant" : undefined} data-planche-vol-plan={i + 1}>
@@ -189,7 +200,7 @@ export function PanneauPlanDeVol({
                     <IconeSandbox nom="volScene" /> {t("planche.vol.badge.scene")}
                   </span>
                 )}
-                <small>{l.detail}</small>
+                <small>{l.absent && <IconeSandbox nom="constatAttention" />}{l.detail}</small>
               </span>
               <span className="planche-plan-de-vol-plage">{l.plage}</span>
             </button>

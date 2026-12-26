@@ -1,9 +1,14 @@
 /** Recette CG-D T4/T6 : vrai moteur GeoData + MapLibre/WebGL, avec deux zones synthétiques et une tuile transparente. */
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { createServer } from "vite";
 
-// Lancer Vite de apps/web avec le même code que ce test ; aucune API distante ni compte ne sont requis.
-const origine = new URL(process.env.FADI_WEB_DEV ?? "http://127.0.0.1:5173");
+// Vite de apps/web, du même code que ce test ; aucune API ni compte ne sont requis. FADI_WEB_DEV : un Vite déjà lancé.
+const vite = process.env.FADI_WEB_DEV ? null : await (await createServer({
+  root: fileURLToPath(new URL("../../", import.meta.url)), server: { host: "127.0.0.1", port: 0, hmr: false }, logLevel: "error",
+})).listen();
+const origine = new URL(process.env.FADI_WEB_DEV ?? `http://127.0.0.1:${vite.httpServer.address().port}`);
 assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(origine.hostname), "Le banc doit utiliser Vite local.");
 const browser = await chromium.launch({
   headless: true,
@@ -22,9 +27,12 @@ try {
     c.width = c.height = 256;
     return c.toDataURL("image/png").split(",")[1];
   });
-  await page.route("**/__tuile-cgd/**", (r) => r.fulfill({
-    contentType: "image/png", body: Buffer.from(png, "base64"),
-  }));
+  // Une carte qui ne demande aucune tuile garderait le sol natif sans que le fond soit jamais passé dessus (X-132).
+  let tuiles = 0;
+  await page.route("**/__tuile-cgd/**", async (r) => {
+    await r.fulfill({ contentType: "image/png", body: Buffer.from(png, "base64") });
+    tuiles++;
+  });
   await page.goto(route);
   const resultat = await page.evaluate(async () => {
     const { creerMoteur, originalColorgramPalette, renduColorgram2D } = await import("/e2e/colorgram/carte-native-fixture.mjs");
@@ -87,10 +95,13 @@ try {
   assert.ok(b.droite.rouge > 10 && b.gauche.rouge === 0 && b.gauche.natif > 10, JSON.stringify(b));
   assert.ok(aucune.gauche.rouge === 0 && aucune.droite.rouge === 0 && aucune.gauche.natif > 10 && aucune.droite.natif > 10);
   assert.notDeepEqual(b.fond, base.fond, "le sol neutre reçoit sa couleur en l’absence de fond image");
+  assert.ok(tuiles > 0, "aucune tuile du fond n'a été servie : la protection du sol n'est pas prouvée");
   assert.deepEqual(image.fond, base.fond, "sous la tuile de fond transparente, le sol protégé reste natif");
   assert.ok(image.droite.rouge > 10 && image.gauche.rouge === 0);
   assert.deepEqual(remise, base, "Origine restaure la peinture native sur l’ensemble de la carte");
   console.log(JSON.stringify(resultat, null, 2));
+  console.log(`Recette native du Colorgram : tout est vert, ${tuiles} tuile(s) servie(s).`);
 } finally {
   await browser.close();
+  await vite?.close();
 }

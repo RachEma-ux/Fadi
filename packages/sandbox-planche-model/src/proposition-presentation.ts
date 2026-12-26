@@ -16,6 +16,7 @@ import { niveauxTries } from "./niveaux.js";
 import { type PlanDeVol, TEXTE_PLAN_MAX, accepterPlanDeVol, deplacerStation, planDeVolDe, poserTextePlan, viserStation } from "./plan-de-vol.js";
 import { INTERRUPTEURS_AMBIANCE, type InterrupteurAmbiance, interrupteurAmbiance, reglagesPresentationDe, reglerAmbiance } from "./presentation.js";
 import { type Vec3, dist } from "./vecteur.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 /** Essais au plus par demande (proposer, rendre, regarder, corriger) avant de montrer la proposition. */
 export const ESSAIS_MAX = 3;
@@ -95,6 +96,7 @@ const arrondi = (x: number) => Math.round(x * 1e9) / 1e9;
 
 /** Chiffres lus dans la Planche (rien n'est estimé) : ce que voit l'assistant et ce que ses textes peuvent citer. */
 export function chiffresDuModele(m: Modele): ChiffresModele {
+  m = modeleCompte(m);
   const locaux = locauxTries(m).map((l): ChiffresLocal => {
     const me = mesurerLocal(m, l);
     let dimensions: readonly [number, number] | null = null;

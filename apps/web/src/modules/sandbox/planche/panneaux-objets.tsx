@@ -9,10 +9,11 @@ import type { ChoixRangement } from "@parcours/sandbox-planche-model";
  * eux-mêmes (la Planche applique les opérations, un pas d'historique chacune).
  */
 import { texteSource } from "./sections-planche";
-import { Fragment, type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { type Emplacement, type ZeroProjet, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, chainesDeCotes, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, ajoutDebitBois, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, majuscule, t, tn } from "../messages";
+import { motifMurVerrouille } from "./murs-verrouilles";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { resumeAltitudes, SectionAltitudes } from "./panneaux-l5";
@@ -132,6 +133,7 @@ export function DialogueComposant({ nomDefaut, onCreer, onAnnuler }: { nomDefaut
   const [origine, setOrigine] = useState<OrigineObjet>("coin");
   const [decouper, setDecouper] = useState(false);
   const [faceCamera, setFaceCamera] = useState(false);
+  const idAideFace = useId();
   const champ = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     champ.current?.focus();
@@ -194,8 +196,9 @@ export function DialogueComposant({ nomDefaut, onCreer, onAnnuler }: { nomDefaut
               <input type="checkbox" checked={decouper} onChange={(e) => setDecouper(e.target.checked)} /> {t("planche.composant.decouper")}
             </label>
             <label>
-              <input type="checkbox" checked={faceCamera} onChange={(e) => setFaceCamera(e.target.checked)} /> {t("planche.composant.face-camera")}
+              <input type="checkbox" checked={faceCamera} onChange={(e) => setFaceCamera(e.target.checked)} aria-describedby={idAideFace} data-planche-composant-face /> {t("planche.composant.face-camera")}
             </label>
+            <p id={idAideFace} className="inspecteur-aide">{t("planche.composant.face-camera.aide")}</p>
             <label>
               <input type="checkbox" disabled /> {t("planche.composant.ombres-soleil")}
             </label>
@@ -500,15 +503,18 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
   if (!w) return null;
   const m = (v: number) => `${v.toFixed(2).replace(".", separateur)} m`;
   const j = jonctionsDuMur(modele, w);
-  const fige = lecture || !murIntact(modele, w) || !actions.murCouches;
+  // Verrouillé n'est pas « modifié à la main » : la fiche dit ce qui le retient.
+  const verrou = motifMurVerrouille(modele, w.id);
+  const intact = murIntact(modele, w) && !verrou;
+  const fige = lecture || !intact || !actions.murCouches;
   const validerCouches = () => {
     if (couches !== texteCouches(w.couches, separateur)) actions.murCouches?.(w.id, couches);
   };
   const xy = (v: number) => v.toFixed(2).replace(".", separateur);
   const base = baseDesBaies(modele, w);
   return (
-    <SectionInfo nom="mur" titre={t("planche.info.mur")} alerte={!murIntact(modele, w) || j.nonResolues.length > 0} resume={<>{typeDesMurs(modele, [w])}<span>{` · ${m(w.epaisseur)} · ${tn("planche.info.resume.baies", w.baies?.length ?? 0)}`}</span></>}>
-      <dd data-planche-info-mur={murIntact(modele, w) ? "intact" : "modifie"}>{murIntact(modele, w) ? "" : t("planche.info.mur.modifie")}</dd>
+    <SectionInfo nom="mur" titre={t("planche.info.mur")} alerte={!intact || j.nonResolues.length > 0} resume={<>{typeDesMurs(modele, [w])}<span>{` · ${m(w.epaisseur)} · ${tn("planche.info.resume.baies", w.baies?.length ?? 0)}`}</span></>}>
+      <dd data-planche-info-mur={intact ? "intact" : verrou ? "verrouille" : "modifie"}>{intact ? "" : verrou ?? t("planche.info.mur.modifie")}</dd>
       <TypeDesMurs modele={modele} murs={[w]} separateur={separateur} lecture={lecture} actions={actions} />
       <dt>{t("planche.mur.epaisseur")}</dt>
       <dd data-planche-info-mur-epaisseur={w.epaisseur}>{w.couches?.length ? t("planche.info.mur.epaisseur.lue", { epaisseur: m(w.epaisseur) }) : m(w.epaisseur)}</dd>
@@ -1829,7 +1835,7 @@ export function PanneauStyles({ options, onOptions }: { options: OptionsAffichag
  * équation du temps) ou heure solaire sans fuseau ; position du soleil par l'algorithme de référence ; commande
  * « Course solaire depuis un point ».
  */
-export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacement = null, lecture = false, fuseaux = [], onFuseau, onNord, courseSolaire }: {
+export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacement = null, lecture = false, fuseaux = [], onFuseau, onNord, avisHeure = null, fuseauAmbigu = false, courseSolaire }: {
   options: OptionsAffichage;
   onOptions: (o: Partial<OptionsAffichage>) => void;
   latitudeParcelle: number | null;
@@ -1843,6 +1849,9 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
    */
   onNord?: (nord: number) => void;
   courseSolaire?: ReactNode;
+  /** (F17) Heure sautée ou répétée : avertissement placé juste sous « Date et heure ». */
+  avisHeure?: ReactNode;
+  fuseauAmbigu?: boolean;
 }) {
   const h = Math.floor(options.heure);
   const mn = Math.round((options.heure - h) * 60);
@@ -1855,11 +1864,15 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
   const hs = Math.floor(s.heureSolaire);
   const ms = Math.round((s.heureSolaire - hs) * 60);
   const fuseau = emplacement?.fuseau ?? "";
+  // (F17) Fuseau déclaré, instant non résolu par le serveur : l'heure reste légale, et rien de ce qui en dépend n'est chiffré.
+  const nonEvaluee = options.heureLegaleIndisponible === true;
+  const legale = s.legale || nonEvaluee;
+  const valeur = (texte: string) => (nonEvaluee ? t("planche.f17.fuseau.valeur") : texte);
   return (
-    <div className="planche-options" data-planche-ombres data-planche-ombres-heure={s.legale ? "legale" : "solaire"}>
+    <div className="planche-options" data-planche-ombres data-planche-ombres-heure={nonEvaluee ? "non-evaluee" : s.legale ? "legale" : "solaire"}>
       <Bascule cle="ombres" libelle={t("planche.ombres.activer")} options={options} onOptions={onOptions} />
       <Bascule cle="ombresSol" libelle={t("planche.ombres.sol")} options={options} onOptions={onOptions} />
-      <SectionPliable nom="date-heure" titre={t("planche.section.date-heure")} resume={t(s.legale ? "planche.section.date-heure.legale" : "planche.section.date-heure.solaire", { date: nomDateCompleteF17(annee, date.mois, date.jour, "short"), heure: `${h}:${String(mn).padStart(2, "0")}` })}>
+      <SectionPliable nom="date-heure" titre={t("planche.section.date-heure")} alerte={nonEvaluee} resume={t(nonEvaluee ? (avisHeure || fuseauAmbigu ? "planche.section.date-heure.a-preciser" : "planche.section.date-heure.non-evaluee") : s.legale ? "planche.section.date-heure.legale" : "planche.section.date-heure.solaire", { date: nomDateCompleteF17(annee, date.mois, date.jour, "short"), heure: `${h}:${String(mn).padStart(2, "0")}` })}>
       <label>
         {t("planche.l5.ombres.date")}
         <input
@@ -1873,7 +1886,7 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
         />
       </label>
       <label>
-        {t(s.legale ? "planche.l5.ombres.heure-legale" : "planche.l5.ombres.heure-solaire")} : {h}:{String(mn).padStart(2, "0")}
+        {t(legale ? "planche.l5.ombres.heure-legale" : "planche.l5.ombres.heure-solaire")} : {h}:{String(mn).padStart(2, "0")}
         <input type="range" min={0} max={24} step={0.25} value={options.heure} onChange={(e) => onOptions({ heure: Number(e.target.value) })} data-planche-option="heure" />
       </label>
       <label>
@@ -1889,16 +1902,17 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
       {!emplacement && <p className="inspecteur-aide" data-planche-ombres-fuseau-absent>{t("planche.l5.ombres.fuseau-sans-emplacement")}</p>}
       <dl data-planche-ombres-soleil>
         <dt>{t("planche.l5.ombres.solaire-vraie")}</dt>
-        <dd data-planche-ombres-solaire={s.heureSolaire}>{`${hs % 24}:${String(ms % 60).padStart(2, "0")}`}</dd>
+        <dd data-planche-ombres-solaire={nonEvaluee ? "" : s.heureSolaire}>{valeur(`${hs % 24}:${String(ms % 60).padStart(2, "0")}`)}</dd>
         <dt>{t("planche.l5.ombres.equation")}</dt>
-        <dd>{eqTexte}</dd>
+        <dd>{valeur(eqTexte)}</dd>
         <dt>{t("planche.l5.ombres.azimut")}</dt>
-        <dd data-planche-ombres-azimut={s.azimut}>{`${virgule(s.azimut, 1)}°`}</dd>
+        <dd data-planche-ombres-azimut={nonEvaluee ? "" : (s.azimut ?? "")}>{s.azimut === null ? t("planche.f17.fuseau.valeur") : valeur(`${virgule(s.azimut, 1)}°`)}</dd>
         <dt>{t("planche.l5.ombres.hauteur")}</dt>
-        <dd data-planche-ombres-hauteur={s.hauteur}>{`${virgule(s.hauteur, 1)}°`}</dd>
+        <dd data-planche-ombres-hauteur={nonEvaluee ? "" : s.hauteur}>{valeur(`${virgule(s.hauteur, 1)}°`)}</dd>
       </dl>
       <p className="inspecteur-aide">{t("planche.l5.ombres.source")}</p>
       </SectionPliable>
+      {avisHeure}
       {/* La position ne se lit que section ouverte : le résumé ne donne ni latitude, ni nord, ni place du soleil. */}
       <SectionPliable nom="position-nord" titre={t("planche.section.position-nord")} resume={t(latitudeParcelle === null ? "planche.section.position-absente" : "planche.section.position-definie")} alerte={latitudeParcelle === null}>
       <label>
@@ -1989,7 +2003,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 
 const VUES_STANDARD = ["dessus", "sud", "est", "nord", "ouest", "dessous", "iso"] as const;
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie, exportImages, scenesTypes }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, verticales, onVerticales, incline, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie, exportImages, scenesTypes }: {
   /** Sections « Scènes types du projet » et état mémorisé (cas 2, lot 4). */
   scenesTypes?: ReactNode;
   exportImages?: ReactNode;
@@ -2014,6 +2028,10 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
   actions: ActionsListeScenes;
   onVueStandard: (v: VueStandard) => void;
   onProjection: (p: "perspective" | "parallele") => void;
+  verticales: boolean;
+  onVerticales: (v: boolean) => void;
+  /** Regard trop incliné : les verticales ne sont plus droites. */
+  incline: boolean;
   onChampDeVision: (deg: number) => void;
 }) {
   return (
@@ -2032,10 +2050,14 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       )}
         <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} exclues={exclues} onCocher={onCocher} />
       </SectionPliable>
-      <SectionPliable nom="camera" titre={t("planche.scenes.camera")} resume={projection === "parallele" ? t("planche.scenes.parallele") : `${t("planche.scenes.perspective")} · ${virgule(champDeVision, 0)}°`}>
+      <SectionPliable nom="camera" titre={t("planche.scenes.camera")} resume={projection === "parallele" ? t("planche.scenes.parallele") : `${t(verticales ? "planche.scenes.verticales.court" : "planche.scenes.perspective")} · ${virgule(champDeVision, 0)}°`}>
       <label>
-        <input type="radio" name="planche-projection" checked={projection === "perspective"} onChange={() => onProjection("perspective")} /> {t("planche.scenes.perspective")}
+        <input type="radio" name="planche-projection" checked={projection === "perspective" && !verticales} onChange={() => onProjection("perspective")} data-planche-projection-perspective /> {t("planche.scenes.perspective")}
       </label>
+      <label>
+        <input type="radio" name="planche-projection" checked={projection === "perspective" && verticales} onChange={() => onVerticales(true)} data-planche-verticales-droites /> {t("planche.scenes.verticales")}
+      </label>
+      {verticales && incline && <p className="inspecteur-aide" data-planche-verticales-incline>{t("planche.scenes.verticales.incline")}</p>}
       <label>
         <input type="radio" name="planche-projection" checked={projection === "parallele"} onChange={() => onProjection("parallele")} data-planche-projection-parallele /> {t("planche.scenes.parallele")}
       </label>
@@ -2175,8 +2197,8 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         {t("planche.infomodele.accrochage-angle")}
         <ChampDecimal disabled={lecture} valeur={brouillon.accrochageAngle ?? null} onValeur={(v) => setBrouillon({ ...brouillon, accrochageAngle: v })} data-planche-accrochage-angle />
       </label>
-      {refusAccrochage && <p className="planche-info-note" role="alert" data-planche-accrochage-refus>{refusAccrochage}</p>}
       </>)}
+      {refusAccrochage && <p className="planche-info-note" role="alert" data-planche-accrochage-refus>{refusAccrochage}</p>}
       {parametres}
       {/* Cas 2, lot 2 (n° 83) : ressaut maximal saisi avec sa source ; aucun seuil fourni par Fadi. */}
       <SectionPliable nom="ressaut" titre={t("planche.ressaut.titre")} alerte={ressautSansSource}

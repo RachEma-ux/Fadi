@@ -7,9 +7,11 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
+import { langueNombres } from "../nombres-affiches";
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
 import { VentilationAvecGraphique } from "./GraphiqueFiche";
+import { RapportTerritorial } from "./RapportTerritorial";
 import { SectionPrixFiche } from "./PrixImmobiliers";
 
 type IndicateurFiche = FicheRecue["indicateurs"][number];
@@ -54,6 +56,7 @@ export function imprimerFiche(): boolean {
   const fiche = document.querySelector<HTMLElement>(".gd-fiche");
   if (!fiche) return false;
   const copie = fiche.cloneNode(true) as HTMLElement;
+  copie.querySelector(".gd-rapport")?.remove();
   copie.querySelectorAll("details").forEach((d) => d.setAttribute("open", ""));
   const actif = document.activeElement as HTMLElement | null;
   const w = window.open("", "_blank", "width=960,height=720");
@@ -328,7 +331,7 @@ function SyntheseEntite(p: { fiche: FicheRecue; s: Subdivisions; cle: CleIndicat
   }, [enfant?.id]);
   if (!enfant || !p.s.codes.length) return null;
   const s = valeurs?.m ? syntheseCouche({ codes: p.s.codes, total: p.s.codes.length, valeurs: valeurs.m }).indicateur : null;
-  const val = (x: number | null) => (x === null ? <span>non évaluée</span> : <span translate="no">{abregerValeur(x, enfant.unite)}</span>);
+  const val = (x: number | null) => (x === null ? <span>non évaluée</span> : <span translate="no">{abregerValeur(x, enfant.unite, langueNombres())}</span>);
   const pos = (x: number | null) => (s && x !== null && s.max !== null && s.min !== null && s.max > s.min ? ((x - s.min) / (s.max - s.min)) * 100 : 50);
   const v = p.s.couche.version;
   return (
@@ -349,7 +352,7 @@ function SyntheseEntite(p: { fiche: FicheRecue; s: Subdivisions; cle: CleIndicat
         </div>
       )}
       {s && <p className="gd-discret"><span>Subdivisions évaluées :</span> <span>{formatNombre(s.evaluees, 0)}</span> <span>· non évaluées :</span> <span data-gd-entite-non-evaluees>{formatNombre(s.nonEvaluees, 0)}</span> <span>· moyenne simple, non pondérée.</span></p>}
-      {propre && <p className="gd-discret"><span>Valeur de l'entité :</span> <span translate="no">{propre.valeur === null ? "—" : abregerValeur(propre.valeur, propre.unite)}</span></p>}
+      {propre && <p className="gd-discret"><span>Valeur de l'entité :</span> <span translate="no">{propre.valeur === null ? "—" : abregerValeur(propre.valeur, propre.unite, langueNombres())}</span></p>}
       <p className="gd-discret"><span>Source :</span> <span translate="no">{`${v.source.producteur} — ${v.libelle}${enfant.periode ? ` (${enfant.periode})` : v.periode ? ` (${v.periode})` : ""}`}</span></p>
     </section>
   );
@@ -448,6 +451,7 @@ function Proximite(p: { fiche: FicheRecue; couches: readonly { id: string; titre
 }
 
 export function FicheObjet(p: {
+  lecture?: string; courante?: boolean;
   fiche: FicheRecue | null; chargement: boolean; erreur: string | null; onFermer(): void; onCentrer(f: FicheRecue): void;
   descendre?: { libelle: string; onDescendre(): void } | null;
   /** Subdivisions de l'entité (enfants dans le découpage en base) et couche de leur niveau. */
@@ -479,6 +483,8 @@ export function FicheObjet(p: {
           </button>
         </div>
       </div>
+      {p.lecture && <RapportTerritorial key={JSON.stringify([f.couche.id, f.code, f.couche.version.id, p.lecture])}
+        fiche={f} lecture={p.lecture} courante={p.courante === true} />}
       {p.descendre && (
         <div className="gd-actions gd-ecran-seulement">
           <button type="button" className="gd-descendre" onClick={p.descendre.onDescendre} title={`${p.descendre.libelle} (Alt+↓)`} aria-keyshortcuts="Alt+ArrowDown" data-gd-descendre>

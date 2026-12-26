@@ -153,7 +153,7 @@ sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
   res.json({ presentation: presentation(r.rows[0]) });
 });
 
-interface LigneCopie { nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }
+interface LigneCopie { proprietaire_id: string; nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }
 const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: PublicationPresentation } => ({
   nom: l.nom,
   creeLe: l.cree_le.toISOString(),
@@ -167,7 +167,7 @@ const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: Pu
   },
 });
 
-const publicationLue = (l: LigneCopie): PresentationLue => ({ nom: l.nom, scenes: { complete: l.scene_complete, allegee: l.scene_allegee }, ambiance: l.reglages.ambiance, sons: l.reglages.sons });
+const publicationLue = (l: Omit<LigneCopie, "proprietaire_id">): PresentationLue => ({ nom: l.nom, scenes: { complete: l.scene_complete, allegee: l.scene_allegee }, ambiance: l.reglages.ambiance, sons: l.reglages.sons });
 
 const NON_MONTRABLE = { error: "non_montrable", message: "Cette présentation ne peut pas être montrée à d'autres comptes : son auteur doit la publier de nouveau." };
 const OCCUPE = { error: "occupe", message: "Lecture en attente : réessayez dans un instant." };
@@ -188,7 +188,7 @@ async function montrable(compte: string, res: Response, charger: () => Promise<P
  * servie aux membres d'un projet qu'après `presentationSansPosition`.
  */
 export async function lirePublicationActive(auteur: string, jeton: string): Promise<(PresentationLue & { creeLe: string }) | null> {
-  const r = await pool.query<LigneCopie>(
+  const r = await pool.query<Omit<LigneCopie, "proprietaire_id">>(
     `SELECT nom, cree_le, scene_complete, scene_allegee, reglages FROM sandbox_presentations
       WHERE jeton = $1 AND proprietaire_id = $2 AND revoque_le IS NULL
         AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)`,

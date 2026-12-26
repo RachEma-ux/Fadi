@@ -3,7 +3,8 @@ import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annot
 import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
 import type { Fond } from "./fonds.js";
 import type { Contexte, Definition, DonneesExtensions, Id, JeuProprietesIfc, Modele, Occurrence } from "./geometrie-libre.js";
-import { CLE_ORIGINE_OBJETS } from "./origine-objets.js";
+import { CLE_ORIGINE_OBJETS, CREDIT_A_DEMANDER, creditsDuGroupe, estRepereCredit, rendreCredits, repereDuGroupe, type OrigineSuivie } from "./origine-objets.js";
+import { CLE_TERRAIN_SITE } from "./terrain-site.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import type { ChampFiche, FicheProjet } from "./versions-l7.js";
 
@@ -40,12 +41,13 @@ export function positionPartagee(m: Modele): PositionAnnoncee {
   return r?.pointDeBase ? (r.emplacement ? "les-deux" : "point") : r?.emplacement ? "emplacement" : null;
 }
 
-/** Sections d'annotations sans position ; `fonds` et `reglages` sont filtrés à part. Une section nouvelle se déclare ici. */
-const SECTIONS: Readonly<Record<keyof Annotations, true>> = {
+/** Sections d'annotations sans position ; `fonds` et `reglages` sont filtrés à part. Une section nouvelle se déclare ici.
+ *  `visiteClient` et `pointsClient` n'en sont pas : seul le serveur les écrit, dans la copie d'un lien. */
+const SECTIONS: Readonly<Record<Exclude<keyof Annotations, "visiteClient" | "pointsClient">, true>> = {
   guides: true, cotes: true, textes: true, plansDeCoupe: true, materiaux: true, balises: true, repere: true, reperes: true,
   correspondances: true, scenes: true, reglages: true, extrusions: true, pieces: true, niveaux: true, locaux: true, murs: true,
   dalles: true, toitures: true, escaliers: true, escaliersV2: true, gardeCorps: true, rampes: true, menuiseriesGenerees: true,
-  solsPlinthes: true, variantes: true, typesMurs: true, motifs: true, notes: true, feuilles: true, reserves: true, fonds: true,
+  solsPlinthes: true, variantes: true, typesMurs: true, motifs: true, notes: true, feuilles: true, reserves: true, pointsVisite: true, fonds: true,
   imagesVariation: true, textures: true, references: true, circuits: true, appareils: true, cables: true, enveloppe: true,
   planDeVol: true, parcoursVisite: true, presentation: true, exigencesBim: true, zonesThermiques: true,
   schemasParametriques: true, classementMetre: true,
@@ -135,10 +137,21 @@ const JEUX_LUS = new Set(["proprietes", "types"]);
  * bâtiment, et suit le dessin chez l'invité, sans quoi une copie perdrait cette mise en garde. Rien d'autre que des noms
  * de classe et des empreintes n'y part.
  */
-const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "classe", "classes", "parents", "batiment", "faces"]);
+const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "classe", "classes", "parents", "batiment", "faces", "repereCredit"]);
 const estOrigine = (v: unknown, champ = "", profondeur = 0): boolean =>
-  v === true || v === false || (typeof v === "string" && (champ === "faces" ? /^\d+(?:-[0-9a-f]{1,8}){2}$/ : /^(?:Ifc[A-Za-z0-9]{1,60}|IFC[A-Z0-9]{1,60})?$/).test(v))
+  champ === "repereCredit" ? estRepereCredit(v) : v === true || v === false || (typeof v === "string" && (champ === "faces" ? /^\d+(?:-[0-9a-f]{1,8}){2}$/ : /^(?:Ifc[A-Za-z0-9]{1,60}|IFC[A-Z0-9]{1,60})?$/).test(v))
   || (typeof v === "object" && v !== null && profondeur < 5 && (Array.isArray(v) ? v.every((x) => estOrigine(x, champ, profondeur + 1)) : Object.entries(v).every(([k, x]) => CHAMPS_ORIGINE.has(k) && estOrigine(x, k, profondeur + 1))));
+const NEUTRES = JSON.stringify([CREDIT_A_DEMANDER]);
+/** Porte un crédit nommé ; la phrase qui le remplace chez un invité n'en est pas un. */
+const aCredits = (v: unknown): boolean => typeof v === "object" && v !== null && "credits" in v && JSON.stringify(v.credits) !== NEUTRES;
+const creditsNeutres = (v: unknown): unknown => (aCredits(v) ? { ...(v as object), credits: [CREDIT_A_DEMANDER] } : v);
+const sansCredits = (v: unknown): unknown => { if (typeof v !== "object" || v === null || !("credits" in v)) return v; const { credits: _c, ...reste } = v as Record<string, unknown>; return reste; };
+/** Phrase laissée à la place d'un terrain retenu, avec le repère de ses crédits. */
+const phraseSeule = (d: DonneesExtensions): OrigineSuivie => {
+  const repereCredit = repereDuGroupe({ donnees: d });
+  return { credits: [CREDIT_A_DEMANDER], ...(repereCredit ? { repereCredit } : {}) };
+};
+const uniques = (l: readonly unknown[]): readonly unknown[] => [...new Map(l.map((x) => [JSON.stringify(x), x])).values()];
 type JeuxLus = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 const estJeuxLus = (v: unknown): v is JeuxLus => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((j) => typeof j === "object" && j !== null && !Array.isArray(j));
 
@@ -202,21 +215,42 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
       continue;
     }
     if (extension === CLE_ORIGINE_OBJETS) {
-      ranger(CHAMPS_ORIGINE.has(cle) && estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);
+      // Un crédit de relief est un texte libre : il suit la règle de l'emplacement. Sans elle, une phrase neutre le remplace ;
+      // la mise en garde, elle, part toujours.
+      const retenu = Array.isArray(valeur) && !avecEmplacement(p) && valeur.some(aCredits), part = retenu ? uniques(valeur.map(creditsNeutres)) : valeur;
+      const sain = CHAMPS_ORIGINE.has(cle) && estOrigine(Array.isArray(part) ? part.map(sansCredits) : part, cle);
+      ranger(sain ? partage : reserve, extension, cle, sain ? part : valeur);
+      if (sain && retenu) ranger(reserve, extension, cle, valeur);
       continue;
     }
     const part = (!projet && avecEmplacement(p) && DONNEES_EMPLACEMENT.has(extension)) || (declarees.has(extension) && !situe({ [cle]: valeur }));
     ranger(part ? partage : reserve, extension, cle, valeur);
   }
+  // Un terrain chargé porte ses crédits avec sa position : retenu, il laisse la même phrase.
+  if (!projet && reserve[CLE_TERRAIN_SITE] && creditsDuGroupe({ donnees: d! }).length) {
+    const objet = partage[CLE_ORIGINE_OBJETS]?.["objet"];
+    ranger(partage, CLE_ORIGINE_OBJETS, "objet", uniques([...(Array.isArray(objet) ? objet : []), phraseSeule(d!)]));
+  }
   return { ...(Object.keys(partage).length ? { partage } : {}), ...(Object.keys(reserve).length ? { reserve } : {}) };
 }
 const joindreJeux = (a: JeuxLus, b: JeuxLus): JeuxLus => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((j) => [j, { ...a[j], ...b[j] }]));
+/** Origines gardées avec leurs crédits, puis celles que la session a ajoutées ; une origine partie sans son crédit n'est pas répétée. */
+const joindreOrigines = (recues: readonly unknown[], gardees: readonly unknown[]): readonly unknown[] => {
+  const connues = new Set(gardees.flatMap((o) => [JSON.stringify(o), JSON.stringify(creditsNeutres(o))]));
+  return [...gardees, ...recues.filter((o) => !connues.has(JSON.stringify(o)))];
+};
 const joindre = (partage: DonneesExtensions | undefined, reserve: DonneesExtensions): DonneesExtensions =>
   Object.fromEntries([...new Set([...Object.keys(partage ?? {}), ...Object.keys(reserve)])].map((x) => {
     const p = partage?.[x], q = reserve[x], r: Record<string, unknown> = { ...p, ...q };
     if (x === "ifc") for (const cle of JEUX_LUS) if (estJeuxLus(p?.[cle]) && estJeuxLus(q?.[cle])) r[cle] = joindreJeux(p[cle], q[cle]);
-    return [x, r];
-  }));
+    if (x === CLE_ORIGINE_OBJETS) for (const cle of Object.keys(q ?? {})) if (Array.isArray(p?.[cle]) && Array.isArray(q![cle])) r[cle] = joindreOrigines(p[cle], q![cle]);
+    // La phrase laissée à la place d'un terrain retenu s'efface devant lui.
+    if (x === CLE_ORIGINE_OBJETS && reserve[CLE_TERRAIN_SITE] && Array.isArray(r["objet"])) {
+      const phrase = JSON.stringify(phraseSeule(reserve)), objet = r["objet"].filter((o) => JSON.stringify(o) !== phrase);
+      if (objet.length) r["objet"] = objet; else delete r["objet"];
+    }
+    return [x, r] as const;
+  }).filter(([x, r]) => x !== CLE_ORIGINE_OBJETS || Object.keys(r).length));
 
 type Porteur = { readonly donnees?: DonneesExtensions };
 const alleger = (p: PositionAnnoncee) => <T extends Porteur>(x: T): T => {
@@ -296,8 +330,15 @@ export function poseHorsAnnonce(d: DeltaPlanche, p: PositionAnnoncee): boolean {
   return (r?.pointDeBase !== undefined && !avecPoint(p)) || (r?.emplacement !== undefined && !avecEmplacement(p));
 }
 
-/** Rend à un dessin reçu de la session ce que `local` garde pour lui ; un objet retiré par la session reste retiré. */
+/**
+ * Rend à un dessin reçu de la session ce que `local` garde pour lui ; un objet retiré par la session reste retiré. Un relief
+ * copié, groupé ou éclaté par un invité revient sous un autre objet, avec la phrase neutre et le repère de ses crédits : ceux que
+ * `local` garde sous ce repère la remplacent. Le relief d'un autre participant garde la phrase.
+ */
 export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
+  return rendreCredits(rendreParObjet(recu, local, p), local);
+}
+function rendreParObjet(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
   const rendre = <T extends Porteur>(x: T, y: T | undefined): T => {
     const s = y && separer(y.donnees, false, p);
     return s?.reserve ? { ...x, donnees: joindre(x.donnees, s.reserve) } : x;

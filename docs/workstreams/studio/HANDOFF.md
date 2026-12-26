@@ -1,5 +1,14 @@
 # Reprise — Studio
 
+## Reprise troisième tête 3D — 2026-12-25 (heure suisse 22:40)
+
+Rien à reprendre pour Studio : seule la limite connue de `IMPORT-PLANCHE.md` sur l'onglet d'une version antérieure est précisée.
+
+## Reprise réunion GeoData — 2026-12-25 (heure suisse 22:10)
+
+- Côté Studio : sites d'étude (0140), jeu de contexte borné par une zone ; une étude « bornée par une zone » n'est pas relue par une version antérieure.
+- Prochaine action : CI verte (DB-3 comprises), relecture du report de main, puis fusion ; deuxième tête GeoData vers 1 h.
+
 ## Reprise groupe C — 2026-12-22 (heure suisse 20:25)
 
 PR du groupe C (`claude/project-thread-1sgn9b-groupe-c6`), posée sur main `d9a40c72` (#914 fusionnée) : Planche (feuille gardée, zones OpenStreetMap, adresse sur la carte, mur, empreinte, copie qui garde sa fiche, brouillon, Info entité, LOD des toitures P.118, barre au téléphone, en-tête commun, envoi reconnu, adoption, ±0,00 non lu, Caler la texture), recettes.

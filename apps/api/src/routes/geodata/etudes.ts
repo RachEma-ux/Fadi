@@ -8,7 +8,9 @@
  */
 import { Router, type Request } from "express";
 import { lireDroits, validerGeoJSON, verifierUsage } from "@parcours/geodata-model";
-import { erreur, espacePersonnel, introuvable, journal, requete, transaction, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
+import { calculBorne, sousDelai } from "../../lib/geodata/calcul-borne.js";
+import { couvertureZone, SQL_AIRE_INTERSECTION, SQL_AIRE_UNITE, SQL_AIRE_ZONE, SQL_COUVERTURE_ZONE, UNITES_RENDUES_MAX, VERSION_METHODE_ANALYSE } from "../../lib/geodata/superficie-zone.js";
+import { erreur, espacePersonnel, introuvable, journal, requete, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
 import { idDeDemande, newId } from "../../lib/ids.js";
 import { coucheConsultable } from "./consultation.js";
 
@@ -17,8 +19,7 @@ export const etudesRouter = Router();
 const espaceDe = async (req: Request) => (await espacePersonnel(req.user!.id)).id;
 
 export const METHODE_ANALYSE = "geodata-analyse-superficie";
-export const VERSION_METHODE_ANALYSE = "1";
-export const DESCRIPTION_METHODE = "Aire ellipsoïdale WGS 84 (PostGIS ST_Area sur geography) de la zone figée et de son intersection avec chaque unité de la couche (géométries de référence, non simplifiées). Résultat géométrique : ni population, ni estimation statistique.";
+export const DESCRIPTION_METHODE = "Aire ellipsoïdale WGS 84 (PostGIS ST_Area sur geography) de la zone figée et de son intersection avec chaque unité de la couche (géométries de référence, non simplifiées, bords densifiés au même pas). Hors couverture : aire de la zone privée de l'union des unités, une surface superposée n'y compte qu'une fois. Superposition : aire mesurée sur la partie commune des unités. Résultat géométrique : ni population, ni estimation statistique.";
 
 type NatureZone = "zone" | "annotation";
 
@@ -44,10 +45,13 @@ const vueZone = (z: Record<string, unknown>) => ({
   avertissement: "Zone indicative dessinée ou importée dans GeoData : elle n'a aucune valeur cadastrale ni réglementaire.",
 });
 
+/** Zones rendues en une lecture, les plus récentes d'abord ; au-delà, la réponse le dit (G7-023). */
+const LIMITE_ZONES = 500;
+
 etudesRouter.get("/zones", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const lignes = await requete(`SELECT ${COLONNES_ZONE} FROM geodata_zones WHERE espace_id = $1 AND etat = 'active' ORDER BY cree_le DESC LIMIT 500`, [espaceId]);
-  res.json({ zones: lignes.map(vueZone) });
+  const lignes = await requete(`SELECT ${COLONNES_ZONE} FROM geodata_zones WHERE espace_id = $1 AND etat = 'active' ORDER BY cree_le DESC LIMIT $2`, [espaceId, LIMITE_ZONES + 1]);
+  res.json({ zones: lignes.slice(0, LIMITE_ZONES).map(vueZone), limite: LIMITE_ZONES, tronque: lignes.length > LIMITE_ZONES });
 });
 
 etudesRouter.post("/zones", async (req, res) => {
@@ -124,6 +128,7 @@ async function vueAnalyse(espaceId: string, a: Record<string, unknown>) {
   const motifs: string[] = [];
   if (etat && etat["zone_revision_courante"] !== a["zone_revision"]) motifs.push("La zone a été modifiée depuis le calcul.");
   if (etat?.["version_plus_recente"]) motifs.push("Une version plus récente de la source est publiée.");
+  if (a["version_methode"] !== VERSION_METHODE_ANALYSE) motifs.push("Méthode 1 : les recouvrements étaient comptés deux fois dans la couverture.");
   if (etat?.["version_etat"] === "retiree") motifs.push("La version utilisée a été retirée.");
   return {
     id: a["id"], zoneId: a["zone_id"], zoneRevision: a["zone_revision"], coucheId: a["couche_id"], versionId: a["version_id"],
@@ -174,19 +179,25 @@ etudesRouter.post("/analyses", async (req, res) => {
     return erreur(res, 403, "usage_refuse", droit.motif, { usage: "calcul", etat: droit.etat });
   }
   const id = newId("gdana");
-  const a = await transaction(async (client) => {
-    const [z] = (await client.query(`SELECT geom, revision, ST_Area(geom::geography) AS aire FROM geodata_zones WHERE id = $1 AND espace_id = $2 FOR SHARE`, [zoneId, espaceId])).rows;
+  const issue = await calculBorne(req.user!.id, res, async (client) => {
+    const [z] = (await client.query(`SELECT geom, revision, ${SQL_AIRE_ZONE} AS aire FROM geodata_zones WHERE id = $1 AND espace_id = $2 FOR SHARE`, [zoneId, espaceId])).rows;
     const unites = (await client.query(
-      `SELECT o.code, o.nom, ST_Area(ST_Intersection(o.geom, z.geom)::geography) AS aire_intersection, ST_Area(o.geom::geography) AS aire_unite
-         FROM geodata_objets o, geodata_zones z WHERE z.id = $2 AND o.couche_id = $1 AND ST_Intersects(o.geom, z.geom)
-        ORDER BY aire_intersection DESC, o.code LIMIT 5000`, [coucheId, zoneId])).rows;
+      `WITH parts AS MATERIALIZED (
+         SELECT o.id, o.code, o.nom, ${SQL_AIRE_INTERSECTION} AS aire_intersection
+           FROM geodata_objets o, geodata_zones z WHERE z.id = $2 AND o.couche_id = $1 AND ST_Intersects(o.geom, z.geom)
+       ), rendues AS (SELECT * FROM parts ORDER BY aire_intersection DESC, code LIMIT ${UNITES_RENDUES_MAX})
+       SELECT r.code, r.nom, r.aire_intersection, ${SQL_AIRE_UNITE} AS aire_unite, t.unites_total, t.somme
+         FROM rendues r JOIN geodata_objets o ON o.id = r.id, geodata_zones z,
+              (SELECT count(*)::int AS unites_total, sum(aire_intersection) AS somme FROM parts) t
+        WHERE z.id = $2 ORDER BY r.aire_intersection DESC, r.code`, [coucheId, zoneId])).rows;
     const aireZone = Number(z.aire);
-    const couverte = unites.reduce((s, u) => s + Number(u.aire_intersection), 0);
+    // La couverture dépassée n'efface pas la liste des unités : elle est dite « non évaluée », avec son motif.
+    const mesuree = await sousDelai(client, async () => couvertureZone((await client.query(SQL_COUVERTURE_ZONE, [coucheId, zoneId, unites[0]?.somme ?? 0])).rows[0]));
+    const couverture = mesuree ?? { unitesIntersectees: Number(unites[0]?.unites_total ?? 0), aireHorsCouvertureM2: null, aireSuperposeeM2: null, motifCouverture: "delai" as const };
     const resultat = {
       aireZoneM2: aireZone,
-      unitesIntersectees: unites.length,
       // Part de la zone couverte par la couche : si la zone sort de la couverture, la part manquante est déclarée.
-      aireHorsCouvertureM2: Math.max(0, aireZone - couverte),
+      ...couverture,
       unites: unites.map((u) => ({
         code: u.code, nom: u.nom, aireIntersectionM2: Number(u.aire_intersection), aireUniteM2: Number(u.aire_unite),
         partDeLaZone: aireZone > 0 ? Number(u.aire_intersection) / aireZone : null, partDeLUnite: Number(u.aire_unite) > 0 ? Number(u.aire_intersection) / Number(u.aire_unite) : null,
@@ -194,7 +205,7 @@ etudesRouter.post("/analyses", async (req, res) => {
       methode: DESCRIPTION_METHODE,
       couche: { id: coucheId, titre: couche["couche_titre"] },
       version: { id: couche["version_id"], libelle: couche["libelle"], licence: couche["licence"], attribution: couche["attribution"], empreinte: couche["empreinte"] },
-      limites: "Résultat géométrique indicatif : il ne vaut ni superficie cadastrale, ni population, ni conclusion réglementaire.",
+      limites: "Résultat géométrique indicatif : il ne vaut ni superficie cadastrale, ni population, ni conclusion réglementaire. Sur une zone de la taille d'un pays, la surface superposée est donnée à une dizaine de mètres carrés près.",
     };
     await client.query(
       `INSERT INTO geodata_analyses (id, espace_id, auteur_id, zone_id, zone_revision, geom_entree, couche_id, version_id, methode, version_methode, parametres, resultat)
@@ -202,8 +213,13 @@ etudesRouter.post("/analyses", async (req, res) => {
       [id, espaceId, req.user!.id, zoneId, z.revision, z.geom, coucheId, couche["version_id"], METHODE_ANALYSE, VERSION_METHODE_ANALYSE, JSON.stringify({ coucheId }), JSON.stringify(resultat)],
     );
     const [ligne] = (await client.query(`SELECT id, zone_id, zone_revision, couche_id, version_id, methode, version_methode, parametres, resultat, cree_le FROM geodata_analyses WHERE id = $1`, [id])).rows;
-    return ligne;
+    return ligne as Record<string, unknown>;
   });
+  if (issue.etat === "abandonne") return;
+  if (issue.etat === "occupe") return erreur(res, 429, "calcul_en_cours", "Une analyse est déjà en cours pour votre compte. Attendez son résultat.");
+  if (issue.etat === "sature") return erreur(res, 429, "calculs_satures", "Trop d'analyses sont en cours sur Fadi. Réessayez dans quelques secondes.");
+  if (issue.etat === "delai") return erreur(res, 422, "calcul_trop_long", "Non évaluée : le calcul dépasse le délai accordé. Réduisez la zone ou choisissez une couche moins détaillée.");
+  const a = issue.valeur;
   await journal(req.user!.id, "analyse.creee", id, "succes", { methode: METHODE_ANALYSE });
   res.status(201).json(await vueAnalyse(espaceId, a));
 });

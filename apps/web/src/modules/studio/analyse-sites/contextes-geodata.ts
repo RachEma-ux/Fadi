@@ -29,7 +29,7 @@ export const API_JEUX_CONTEXTE = "/geodata/api/contexte/jeux";
 export interface JeuListe {
   readonly id: string;
   readonly nom: string;
-  readonly origineCentre: "site" | "vue";
+  readonly origineCentre: "site" | "vue" | "zone";
   readonly coteM: number;
   readonly revision: number;
   readonly couches: number;
@@ -67,7 +67,8 @@ export interface CoucheImportee {
 }
 
 export interface ImportJeu {
-  readonly jeu: { readonly id: string; readonly revision: number; readonly nom: string };
+  /** `borneParZone` (GEO-479) : borné par une zone de son auteur ; ni le nom ni le contour de la zone ne sont rendus. */
+  readonly jeu: { readonly id: string; readonly revision: number; readonly nom: string; readonly borneParZone?: true };
   readonly lueLe: string;
   readonly couches: readonly CoucheImportee[];
 }
@@ -84,7 +85,7 @@ export function lireJeux(corps: unknown): JeuListe[] | null {
   if (!objet(corps) || !Array.isArray(corps["jeux"])) return null;
   return corps["jeux"].flatMap((j): JeuListe[] => {
     if (!objet(j) || typeof j["id"] !== "string" || typeof j["nom"] !== "string" || !entier(j["coteM"]) || !entier(j["revision"]) || !entier(j["couches"])) return [];
-    if (j["origineCentre"] !== "site" && j["origineCentre"] !== "vue") return [];
+    if (j["origineCentre"] !== "site" && j["origineCentre"] !== "vue" && j["origineCentre"] !== "zone") return [];
     return j["couches"] > 0 ? [{ id: j["id"], nom: j["nom"], origineCentre: j["origineCentre"], coteM: j["coteM"], revision: j["revision"], couches: j["couches"] }] : [];
   });
 }
@@ -129,7 +130,7 @@ export function lireImport(corps: unknown): ImportJeu | null {
       objets: c["objets"] as CoucheImportee["objets"],
     });
   }
-  return { jeu: { id: j["id"], revision: j["revision"], nom: j["nom"] }, lueLe: corps["lueLe"], couches };
+  return { jeu: { id: j["id"], revision: j["revision"], nom: j["nom"], ...(j["borneParZone"] === true ? { borneParZone: true as const } : {}) }, lueLe: corps["lueLe"], couches };
 }
 
 /** Couches prêtes d'un état : les seules demandées à l'import. */
@@ -140,7 +141,8 @@ const pluriel = (n: number, un: string, plusieurs: string) => (n === 1 ? un : pl
 /** Bornage d'un jeu en une phrase (le centre n'est jamais rendu à Studio 05). */
 // Espace insécable pleine (et non fine) dans le résumé : visible dans la police de Studio, comme « 1 000 » dans la Planche.
 export const texteBornage = (j: Pick<JeuListe, "coteM" | "origineCentre">): string =>
-  `Carré de ${nombreFr(j.coteM).replace(/\u202f/g, "\u00a0")} m centré sur ${j.origineCentre === "site" ? "le site" : "la vue"}`;
+  j.origineCentre === "zone" ? `Zone de ${nombreFr(j.coteM).replace(/\u202f/g, "\u00a0")} m au plus`
+    : `Carré de ${nombreFr(j.coteM).replace(/\u202f/g, "\u00a0")} m centré sur ${j.origineCentre === "site" ? "le site" : "la vue"}`;
 
 /**
  * Résumé d'une ligne d'un jeu, l'essentiel d'abord (coupé à 390 px, visa du 22.12.2026) : avant ouverture, son nombre
@@ -226,6 +228,7 @@ export function referenceDeImport(i: ImportJeu): ContexteGeoDataStudio05 {
   return {
     format: FORMAT_CONTEXTE_GEODATA_STUDIO05, jeuId: i.jeu.id, revision: i.jeu.revision, nom: i.jeu.nom,
     couches: i.couches.map((c) => ({ coucheId: c.coucheId, versionId: c.versionId, objets: c.objets.length })), importeLe: i.lueLe,
+    ...(i.jeu.borneParZone ? { bornage: "zone" as const } : {}),
   };
 }
 
@@ -268,6 +271,10 @@ export function texteRetenu(r: ContexteGeoDataStudio05, e: EtatRetenu): string {
   if (e.cas === "couches") return `Révision ${r.revision} retenue le ${date} : une couche n'est plus prête.`;
   return `À jour : révision ${r.revision} retenue le ${date}, ${pluriel(r.couches.length, "1 couche", "{0} couches")}.`;
 }
+
+/** Bornage d'un jeu retenu, dit à tout lecteur de l'étude (GEO-479) : jamais le nom ni le contour de la zone. */
+export const texteBornageRetenu = (r: Pick<ContexteGeoDataStudio05, "bornage">): string | null =>
+  r.bornage === "zone" ? "Ce jeu est borné par une zone de son auteur." : null;
 
 /** Couches à demander pour passer à la révision actuelle : les couches retenues encore présentes et prêtes. */
 export function couchesRevisionActuelle(r: ContexteGeoDataStudio05, e: EtatJeu): CoucheEtat[] {

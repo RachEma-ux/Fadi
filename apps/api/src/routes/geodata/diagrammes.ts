@@ -17,11 +17,15 @@ import { canonique, type DefinitionDiagramme } from "@parcours/geodata-model";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 import { droitsCouchePlan } from "../../lib/geodata/controle-couche-plan.js";
-import { newId } from "../../lib/ids.js";
+import { idDeDemande } from "../../lib/ids.js";
 import { referenceDe, referenceDiagramme, type MotifRelecture, type ReferenceDiagramme } from "../../lib/geodata/reference-diagramme.js";
 import { calculerTriangulations, CalculTriangulationRequis, lireGeometriesQualifiees, type IssueCalque, type ResultatGeometriqueRelu } from "../../lib/geodata/lecture-axonometrie.js";
+import { SQL_FORME_ZONE } from "../../lib/geodata/forme-zone.js";
+import { attributionAvecMentions } from "../../lib/geodata/mentions-licence.js";
 
 export const diagrammesRouter = Router();
+/** Contour de la forme de la zone ; `SQL_FORME_ZONE` est un texte fixe, les valeurs sont liées. */
+const sqlContourForme = () => `SELECT ST_AsGeoJSON(geom,7)::json AS geometrie FROM (${SQL_FORME_ZONE}) AS forme`;
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 const revision = z.int().positive();
 const traces = z.array(z.strictObject({
@@ -80,7 +84,7 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
         vertical: { etat: "sans objet" }, repereLocal: { etat: "sans objet" } },
     };
     return { coucheId: k.coucheId, versionId: k.versionId, source, droits, qualification:r.qualification,
-      licence: r.licence as string, attribution: r.attribution as string };
+      licence: r.licence as string, attribution: attributionAvecMentions(r.attribution as string) };
   });
 }
 
@@ -387,7 +391,7 @@ async function zoneCourante(db: Executeur, p: Portee, zoneId: string) {
 
 // Une composition autonome est identifiée par le couple diagramme/révision.
 // Aucune écriture dans la carte d'origine ni dans l'étude.
-async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
+async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false,cle?: string) {
   const zone = await zoneAttendue(db,p,s.zoneId,s.revisionZone);
   const validation = validerComposition(s.carte);
   exiger(validation.ok);
@@ -395,7 +399,7 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
   const couches = await preuves(db,p.espaceId,carte);
   await verifierFeuille(db,p,zone,carte,couches,s.feuille);
   await verifierReperes(db,p,s.zoneId,carte,s.annotations??[]);
-  const id = s.precedent?.id ?? newId("gdd");
+  const id = s.precedent?.id ?? idDuDiagramme(p,cle);
   const numero = (s.precedent?.revision ?? 0) + 1;
   const appliquee=lireDefinitionDiagramme(s.definition);
   if(s.definition!==undefined && (!appliquee || !appliquee.resultats.length ||
@@ -410,7 +414,9 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
     resultats:[],
     ...(appliquee ? {demande:appliquee.demande,sources:appliquee.sources,
       decoupage:appliquee.decoupage,resultats:appliquee.resultats} : {}),
-    presentation:{carte,legende:[],masque:s.mode,projection:"mercator",espacementM:0,annotations:s.annotations??[]},
+    presentation:{carte,legende:[],masque:s.mode,projection:"mercator",espacementM:0,annotations:s.annotations??[],
+      // Récit enregistré avec le diagramme (GDE-L13) : ses calques sont contrôlés par le contrat, il n'entre dans aucun calcul.
+      ...(appliquee?.presentation.timeline ? {timeline:appliquee.presentation.timeline} : {})},
   });
   if(appliquee && !definition)throw new PreuveInvalide("preuve_alteree");
   exiger(definition);
@@ -420,8 +426,20 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb) ON CONFLICT DO NOTHING`,
     [p.espaceId,p.auteur,id,numero,s.zoneId,s.nom,publier?"publie":"brouillon",JSON.stringify(definition),
       JSON.stringify(s.traces),s.feuille?JSON.stringify(s.feuille):null]);
+  // Demande renvoyée après une réponse perdue : sa propre révision est rendue. Un contenu différent reste un conflit.
+  if (!ins.rowCount && cle && await dejaEnregistree(db,p,{id,numero,nom:s.nom,definition,traces:s.traces,feuille:s.feuille})) return charger(db,p,id,numero);
   if (!ins.rowCount) throw new Refus({ code:"conflit", revisionCourante:(await precedent(db,p,id)).revision });
   return charger(db,p,id,numero);
+}
+
+/** Sans clé de demande lisible, l'identifiant est neuf ; la même demande du même auteur rend toujours le même. */
+const idDuDiagramme=(p: Portee,cle: string|undefined)=>idDeDemande("gdd",JSON.stringify([p.espaceId,p.auteur]),cle);
+const cleDemande=(req: Request)=>{const c=req.get("idempotency-key");return c&&/^[A-Za-z0-9_-]{8,100}$/.test(c)?c:undefined;};
+async function dejaEnregistree(db: Executeur,p: Portee,d: {id:string;numero:number;nom:string;definition:unknown;traces:unknown;feuille:unknown}) {
+  const {rows:[r]}=await db.query(`SELECT nom,etat,definition,traces,feuille FROM geodata_diagrammes
+    WHERE espace_id=$1 AND auteur_id=$2 AND id=$3 AND revision=$4`,[p.espaceId,p.auteur,d.id,d.numero]);
+  const contenu=(nom: unknown,...x: unknown[])=>canonique([nom,JSON.parse(JSON.stringify(x.map(v=>v??null)))]);
+  return !!r && r.etat==="brouillon" && contenu(r.nom,r.definition,r.traces,r.feuille)===contenu(d.nom,d.definition,d.traces,d.feuille);
 }
 
 async function traiter(req: Request,res: Response,action:(db: Executeur,p: Portee)=>Promise<unknown>) {
@@ -456,7 +474,10 @@ diagrammesRouter.get("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   const {rows}=await db.query(`SELECT id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe",definition#>>'{demande,zone,revision}' AS "revisionZone"
     FROM geodata_diagrammes WHERE espace_id=$1 AND auteur_id=$2 AND zone_id=$3 ORDER BY cree_le DESC,revision DESC`,
     [p.espaceId,p.auteur,zoneId]);
-  return { revisions:rows };
+  // `demande` : la création portant cette clé a-t-elle abouti ? (réponse perdue, relue par l'écran avant de réessayer)
+  if(req.query.demande===undefined)return { revisions:rows };
+  const cree=idDuDiagramme(p,z.string().regex(/^[A-Za-z0-9_-]{8,100}$/).parse(req.query.demande));
+  return { revisions:rows, demande:rows.some(r=>r.id===cree)?cree:null };
 }));
 diagrammesRouter.post("/diagrammes/reperes",(req,res)=>traiter(req,res,async(db,p)=>{
   const s=entree.pick({zoneId:true,revisionZone:true,carte:true}).extend({references:z.array(clePreuve).max(100).optional()}).parse(req.body);
@@ -479,6 +500,34 @@ diagrammesRouter.get("/diagrammes/terrains",(req,res)=>traiter(req,res,async(db,
 }));
 diagrammesRouter.get("/diagrammes/:id/:numero",(req,res)=>traiter(req,res,(db,p)=>
   charger(db,p,identifiant.parse(req.params.id),revision.parse(Number(req.params.numero)))));
+/**
+ * PLA-517 : composition enregistrée, avec la zone telle qu'elle était. Lecture seule, réservée à l'auteur dans son espace ;
+ * la zone doit rester active et chaque source, même masquée, lisible avec les droits d'aujourd'hui. Aucune preuve, aucun
+ * repère ni aucune feuille n'est relu : ils sont seulement signalés comme non repris.
+ */
+export type LectureEpoque = { etat: "non_conservee"; revisionZone: number } | {
+  etat: "disponible"; id: string; revision: number; nom: string; creeLe: unknown; carte: Composition; traces: z.infer<typeof traces>;
+  mode: DefinitionDiagramme["presentation"]["masque"]; nonRepris: boolean;
+  zone: { id: string; nature: "zone"; nom: string; revision: number; geometrie: unknown };
+};
+diagrammesRouter.get("/diagrammes/:id/:numero/epoque",(req,res)=>traiter(req,res,async(db,p):Promise<LectureEpoque>=>{
+  const id=identifiant.parse(req.params.id), numero=revision.parse(Number(req.params.numero));
+  const {rows:[r]}=await db.query(`SELECT d.revision,d.nom,d.cree_le AS "creeLe",d.definition,d.traces,d.feuille IS NOT NULL AS feuille,
+      d.zone_id AS "zoneId",z.nom AS "nomZone"
+    FROM geodata_diagrammes d JOIN geodata_zones z ON z.id=d.zone_id AND z.espace_id=d.espace_id
+    WHERE d.espace_id=$1 AND d.auteur_id=$2 AND d.id=$3 AND d.revision=$4`,[p.espaceId,p.auteur,id,numero]);
+  exiger(r);
+  const def=lireDefinitionDiagramme(r.definition), lues=traces.safeParse(r.traces);
+  exiger(def && def.id===id && def.revision===numero && def.demande.zone.zoneId===r.zoneId && lues.success);
+  await zoneCourante(db,p,r.zoneId);
+  await preuves(db,p.espaceId,def.presentation.carte);
+  const revisionZone=def.demande.zone.revision;
+  const {rows:[forme]}=await db.query(sqlContourForme(),[r.zoneId,p.espaceId,revisionZone]);
+  if(!forme)return {etat:"non_conservee",revisionZone};
+  return {etat:"disponible",id,revision:numero,nom:r.nom,creeLe:r.creeLe,carte:def.presentation.carte,traces:lues.data,mode:def.presentation.masque,
+    nonRepris:r.feuille || def.presentation.annotations.length>0,
+    zone:{id:r.zoneId,nature:"zone",nom:r.nomZone,revision:revisionZone,geometrie:forme.geometrie}};
+}));
 diagrammesRouter.get("/diagrammes/:id/:numero/axonometrie",(req,res)=>traiter(req,res,async(db,p):Promise<LectureAxonometrieTransmise>=>{
   const { diagramme, definition, contexte, resultatLocal, empreinteEntrees } = await chargerAvecContexte(
     db,p,identifiant.parse(req.params.id),revision.parse(Number(req.params.numero)));
@@ -488,7 +537,7 @@ diagrammesRouter.get("/diagrammes/:id/:numero/axonometrie",(req,res)=>traiter(re
   return { etat: "disponible", definition, contexte: contexteTransmis, empreinteEntrees, geometries: lu.geometries };
 }));
 diagrammesRouter.post("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
-  const saisie=entree.parse(req.body);
+  const saisie=entree.parse(req.body), cle=cleDemande(req);
   if (saisie.precedent) {
     const actuel=await precedent(db,p,saisie.precedent.id);
     if (actuel.zoneId!==saisie.zoneId) {
@@ -497,15 +546,19 @@ diagrammesRouter.post("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
       await zoneAttendue(db,p,saisie.zoneId,saisie.revisionZone);
       throw new PreuveInvalide("preuve_alteree");
     }
-    if (actuel.revision!==saisie.precedent.revision) throw new Refus({ code:"conflit", revisionCourante:actuel.revision });
+    // Demande renvoyée : si la révision suivante est la sienne, l'insertion la retrouve ; sinon c'est un conflit.
+    const renvoyee=!!cle && actuel.etat==="brouillon" && actuel.revision===saisie.precedent.revision+1;
+    if (actuel.revision!==saisie.precedent.revision && !renvoyee) throw new Refus({ code:"conflit", revisionCourante:actuel.revision });
     if (actuel.etat!=="brouillon") throw new Refus({ code:"publie_fige", revision:actuel.revision });
     if(actuel.analytique && saisie.definition===undefined)throw new PreuveInvalide("preuve_alteree");
   }
-  return ajouter(db,p,saisie);
+  return ajouter(db,p,saisie,false,cle);
 }));
 diagrammesRouter.post("/diagrammes/:id/publier",(req,res)=>traiter(req,res,async(db,p)=>{
   const {attendue}=z.strictObject({attendue:revision}).parse(req.body);
   const actuel=await charger(db,p,identifiant.parse(req.params.id));
+  // Réponse perdue à la publication : la révision suivante, publiée, est celle que cette demande a figée.
+  if(actuel.etat==="publie" && actuel.revision===attendue+1) return actuel;
   if(actuel.revision!==attendue) throw new Refus({ code:"conflit", revisionCourante:actuel.revision });
   if(actuel.etat!=="brouillon") throw new Refus({ code:"publie_fige", revision:actuel.revision });
   return ajouter(db,p,{...actuel,mode:actuel.mode ?? "rectangle",precedent:{id:actuel.id,revision:attendue}},true);

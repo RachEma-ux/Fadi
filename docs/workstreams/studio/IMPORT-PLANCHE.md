@@ -25,7 +25,7 @@ Suivre l'origine objet par objet ne couvre pas toutes les commandes. Une règle 
 ### Limites connues
 
 - Un terrain importé puis entièrement effacé avant cette version, sans import IFC, n'a laissé aucune mémoire.
-- Un onglet resté ouvert sur une version antérieure de Fadi peut effacer un terrain sans poser la mémoire : le serveur enregistre le dessin tel qu'il le reçoit.
+- Un onglet resté ouvert sur une version antérieure de Fadi peut effacer un terrain sans poser la mémoire : le serveur la repose si la version qu'il remplace contenait un site ou s'en souvenait (`garderMemoireSite`). Un terrain importé puis effacé par cet onglet entre deux enregistrements ne laisse aucune trace au serveur.
 - Un terrain venu d'un fichier de maillage (OBJ, STL, glTF) n'est pas reconnu comme un site : ces fichiers ne disent pas ce qu'ils contiennent.
 - Une classe d'ouvrage donnée à la main à un volume tiré du terrain le fait passer : c'est la décision de la personne. De même pour une dalle dessinée sur le contour de la limite.
 - La preuve est par objet et par faces : chaque objet contenu a la sienne. L'empreinte est la signature de la fiche, écrite à la pose et à chaque reconstruction, ou celle que la pose de la classe enregistre. Absente ou différente (ancienne classe sans empreinte, ouvrage retouché, face poussée, objet rangé dedans), elle ne bloque rien : l'objet passe dans « Copier aussi N éléments », compté et nommé. Peindre, verrouiller ou déplacer un ouvrage ne change pas sa forme ; un escalier sur tracé ou hélicoïdal dont les pièces ont été peintes une à une est toutefois à vérifier. Pour prouver de nouveau un objet classé, la personne retire sa classe puis la repose.

@@ -12,7 +12,7 @@
 import { fromCustomClient, type GeoTIFF } from "geotiff";
 import {
   couleurContinue, courbesDeNiveau, dallesEmprise, empriseDalle, EQUIDISTANCES, espacementMetrique, LIMITES_FOND_MONDIAL, latitudeMercator, memeSource, nomDalle, ombrage,
-  PALETTE_ALTITUDE, PALETTE_PENTE, pente, sansValeur, statistiquesZone, verifierEquidistance, zoomMinimalTuiles, type AcquisitionDistante, type EpinglageDistant, type StatistiquesZone,
+  couleurOrientation, orientation, PALETTE_ALTITUDE, PALETTE_PENTE, pente, sansValeur, statistiquesZone, verifierEquidistance, zoomMinimalTuiles, type AcquisitionDistante, type EpinglageDistant, type StatistiquesZone,
 } from "@parcours/geodata-model";
 import { adresseServiceDistant, ClientServiceDistant, ErreurDistante, TAILLE_BLOC } from "./distant.js";
 import { georef, lireFenetreTuilee, ServiceRefuse, valeursDansTiff, type Executeur, type SourceTerrain } from "./services.js";
@@ -135,10 +135,10 @@ export async function valeursDistantes(ex: Executeur, s: SourceTerrain, pts: rea
 
 // ——— Statistiques dans le polygone réel ———
 
-export async function statistiquesDistantes(ex: Executeur, s: SourceTerrain, anneaux: readonly (readonly (readonly [number, number])[])[]): Promise<{ statistiques: StatistiquesZone; aireCellule: number }> {
+export async function statistiquesDistantes(ex: Executeur, s: SourceTerrain, anneaux: readonly (readonly (readonly [number, number])[])[]): Promise<{ statistiques: StatistiquesZone; surfaceValideM2: number }> {
   const tous = anneaux.flat();
   const e: [number, number, number, number] = [Math.min(...tous.map((p) => p[0])), Math.min(...tous.map((p) => p[1])), Math.max(...tous.map((p) => p[0])), Math.max(...tous.map((p) => p[1]))];
-  let zone = 0, n = 0, somme = 0, somme2 = 0, min = Infinity, max = -Infinity, cellules = 0, aireCellule = 0;
+  let zone = 0, n = 0, somme = 0, somme2 = 0, min = Infinity, max = -Infinity, cellules = 0, surfaceValideM2 = 0;
   for (const d of dalles(s, e)) {
     const r = await surDalle(ex, s, d, async (t) => {
       const g = await georef(t, 0);
@@ -151,10 +151,12 @@ export async function statistiquesDistantes(ex: Executeur, s: SourceTerrain, ann
       const f = await lireFenetreTuilee(t, `${s.id}|${d ?? "-"}`, 0, c0, l0, c1, l1, LIMITES_FOND_MONDIAL.cellulesStatistiques);
       if (!f) return null;
       const ea = espacementMetrique((y0 + y1) / 2, Math.abs(g.rx), Math.abs(g.ry));
-      aireCellule = ea.pasX * ea.pasY;
       const pix = anneaux.map((a) => a.map(([x, y]) => [(x - g.ox) / g.rx - f.c0, (y - g.oy) / g.ry - f.l0] as [number, number]));
       // Une cellule appartient à la dalle qui la contient : la fenêtre ne dépasse jamais l'emprise de la dalle.
-      return statistiquesZone({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata }, pix);
+      const st = statistiquesZone({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata }, pix);
+      // Chaque dalle a son pas et sa latitude : la surface s'additionne dalle par dalle (X-219).
+      surfaceValideM2 += st.cellulesValides * ea.pasX * ea.pasY;
+      return st;
     });
     if (!r) continue;
     zone += r.cellulesZone;
@@ -165,9 +167,9 @@ export async function statistiquesDistantes(ex: Executeur, s: SourceTerrain, ann
     min = Math.min(min, r.min!);
     max = Math.max(max, r.max!);
   }
-  if (!n) return { statistiques: { cellulesZone: zone, cellulesValides: 0, min: null, max: null, moyenne: null, ecartType: null }, aireCellule };
+  if (!n) return { statistiques: { cellulesZone: zone, cellulesValides: 0, min: null, max: null, moyenne: null, ecartType: null }, surfaceValideM2 };
   const moyenne = somme / n;
-  return { statistiques: { cellulesZone: zone, cellulesValides: n, min, max, moyenne, ecartType: Math.sqrt(Math.max(0, somme2 / n - moyenne * moyenne)) }, aireCellule };
+  return { statistiques: { cellulesZone: zone, cellulesValides: n, min, max, moyenne, ecartType: Math.sqrt(Math.max(0, somme2 / n - moyenne * moyenne)) }, surfaceValideM2 };
 }
 
 // ——— Plage de la légende verrouillée ———
@@ -224,7 +226,7 @@ async function fenetres(ex: Executeur, s: SourceTerrain, e: readonly [number, nu
  * Tuile 256 × 256 (Web Mercator) d'une version distante, en RGBA : null sous le zoom minimal (rien n'est lu). Les valeurs
  * viennent de la grille numérique (ou de ses aperçus pour l'affichage) ; pente et ombrage calculés sur la fenêtre lue.
  */
-export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "altitude" | "pente" | "ombrage", z: number, _x: number, y: number, lonLat: (px: number, py: number) => [number, number], plage: [number, number]): Promise<Uint8Array | null> {
+export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "altitude" | "pente" | "orientation" | "ombrage", z: number, _x: number, y: number, lonLat: (px: number, py: number) => [number, number], plage: [number, number], penteMin: number | null = null): Promise<Uint8Array | null> {
   if (z < zoomMinimalTuiles(acq(s))) return null;
   const [o, n] = lonLat(0, 0);
   const [e, sud] = lonLat(256, 256);
@@ -233,7 +235,7 @@ export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "alt
   const valeurs = liste.map((f) => {
     if (style === "altitude") return f.valeurs;
     const g = grilleMetrique(f, s.nodata);
-    return style === "pente" ? pente(g) : ombrage(g);
+    return style === "pente" ? pente(g) : style === "orientation" ? orientation(g, penteMin) : ombrage(g);
   });
   const rgba = new Uint8Array(256 * 256 * 4);
   const ty = (py: number) => latitudeMercator((y + (py + 0.5) / 256) / 2 ** z);
@@ -250,6 +252,7 @@ export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "alt
       if (sansValeur(val, style === "altitude" ? s.nodata : null)) continue;
       const k = (py * 256 + qx) * 4;
       if (style === "ombrage") { const gris = 1 + Math.round(val * 254); rgba[k] = rgba[k + 1] = rgba[k + 2] = gris; rgba[k + 3] = 255; }
+      else if (style === "orientation") rgba.set(couleurOrientation(val), k);
       else rgba.set(couleurContinue(val, plage[0], plage[1], style === "altitude" ? PALETTE_ALTITUDE : PALETTE_PENTE), k);
     }
   }

@@ -26,6 +26,8 @@ export type ZoneChoisissable = Pick<ZoneGeoData, "id" | "revision" | "nom">;
 
 export interface SourcesVariantes {
   zones: readonly ZoneChoisissable[];
+  /** GeoData n'a rendu que les zones les plus récentes (G7-023). */
+  zonesLimitees?: boolean;
   couches: readonly CoucheMesurable[];
   /** Méthodes que le serveur admet pour départager des variantes. */
   methodes: readonly string[];
@@ -67,12 +69,13 @@ async function lireCouches(signal: AbortSignal): Promise<CoucheMesurable[]> {
 
 async function lireSources(signal: AbortSignal): Promise<SourcesVariantes> {
   const lire = <T>(chemin: string) => apiRequest<T>(chemin, { cache: "no-store", signal });
-  const [{ zones }, { methodes }, couches] = await Promise.all([
-    lire<{ zones: ZoneGeoData[] }>("/geodata/api/zones"),
+  const [{ zones, tronque }, { methodes }, couches] = await Promise.all([
+    lire<{ zones: ZoneGeoData[]; tronque?: boolean }>("/geodata/api/zones"),
     lire<{ methodes: string[] }>("/studio05/api/methodes-comparaison"),
     lireCouches(signal),
   ]);
-  return { zones: zones.filter(zone => zone.nature === "zone" && zone.etat === "active"), couches, methodes };
+  return { zones: zones.filter(zone => zone.nature === "zone" && zone.etat === "active"),
+    ...(tronque === true ? { zonesLimitees: true } : {}), couches, methodes };
 }
 
 /**

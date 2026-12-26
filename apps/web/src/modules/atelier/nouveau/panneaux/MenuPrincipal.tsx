@@ -6,6 +6,7 @@
  */
 import type { ReactNode } from "react";
 import { t } from "../messages";
+import { IconeAtelier } from "../../icones/Icone";
 
 export interface PropsMenuPrincipal {
   lecture: boolean;
@@ -47,7 +48,7 @@ export function MenuPrincipal({ lecture, onEnregistrer, onPartager, onDocuments,
   const fermer = (e: React.MouseEvent<HTMLElement>) => fermerMenus(e.currentTarget);
   return (
     <details className="barre-menu" data-menu-principal onToggle={refermerSousMenus}>
-      <summary aria-label={t("menu.titre")}>{t("menu.fichier")}</summary>
+      <summary aria-label={t("menu.titre")}><IconeAtelier nom="fichier" /> {t("menu.fichier")}</summary>
       <div className="exports-liste menu-principal-liste">
         <button type="button" data-menu="enregistrer" disabled={lecture} onClick={(e) => { fermer(e); onEnregistrer(); }}>
           {t("menu.enregistrer")} <kbd>Ctrl S</kbd>
@@ -58,7 +59,7 @@ export function MenuPrincipal({ lecture, onEnregistrer, onPartager, onDocuments,
         <button type="button" data-menu="partager" onClick={(e) => { fermer(e); onPartager(); }}>{t("menu.partager")}</button>
         {onHarmonie && (
           <button type="button" id="atelier-harmonie-button" data-menu="harmonie" aria-controls="atelier-harmonie-page" aria-expanded="false" onClick={(e) => { fermer(e); onHarmonie(); }}>
-            {t("menu.harmonie")}
+            <IconeAtelier nom="harmonie" /> {t("menu.harmonie")}
           </button>
         )}
         <button type="button" data-menu="projets" onClick={(e) => { fermer(e); onProjets(); }}>{t("menu.projets")}</button>

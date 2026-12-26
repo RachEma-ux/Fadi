@@ -11,7 +11,7 @@
 import type { Mur } from "../annotations.js";
 import { type ErreurBaie, mursVisibles, placementBaie, poserBaie, traceBaie } from "../baies.js";
 import { type Inference, etatOutil, geometrieVisible, inferer } from "../inference.js";
-import { baseDesBaies, mursDuModele, segmentDeBaie, decalages } from "../murs.js";
+import { baseDesBaies, mursDuModele, segmentDeBaie, decalages, texteMurVerrouille } from "../murs.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import type { Vec3 } from "../vecteur.js";
 import { saisieDe, vueModif } from "./commun-modif.js";
@@ -25,6 +25,7 @@ export const ERREUR_BAIE_DANS_OBJET = "Une baie se pose dans un mur du modèle :
 export const MOTIFS_ERREUR_BAIE: Readonly<Record<ErreurBaie, string>> = {
   "mur-absent": "Mur introuvable.",
   "mur-modifie": "Ce mur a été modifié à la main : il n'est jamais reconstruit, la baie n'y est pas posée.",
+  "mur-verrouille": "Ce mur est verrouillé : il reste tel quel.",
   "baie-absente": "Baie introuvable.",
   largeur: "Largeur : tapez une valeur positive.",
   hauteur: "Hauteur : tapez une valeur positive.",
@@ -88,7 +89,7 @@ function poser(e: EtatBaie, ctx: ContexteOutil, cible: CibleBaie, distance: numb
   const p = ctx.parametresBaie;
   if (!p) return { etat: { ...e, erreur: ERREUR_BAIE_PARAMETRES } };
   const r = poserBaie(ctx.modele, cible.mur, { ...p, distance, main: e.main, cote: cible.cote });
-  if (!r.ok) return { etat: { ...e, erreur: MOTIFS_ERREUR_BAIE[r.erreur] } };
+  if (!r.ok) return { etat: { ...e, erreur: (r.mur && texteMurVerrouille(ctx.modele, r.mur)) || MOTIFS_ERREUR_BAIE[r.erreur] } };
   const occ = r.modele.annotations?.murs?.[cible.mur]?.occurrence;
   return { etat: { ...e, cible: null, erreur: null }, modele: r.modele, ...(occ ? { selection: [occ] } : {}), operation: "Baie" };
 }

@@ -1498,11 +1498,11 @@ await page.waitForSelector(".plan2d");
   const x0 = z.x + z.width * 0.35;
   const y0 = z.y + z.height * 0.8;
   await toucher("pointerdown", x0, y0);
-  await page.waitForTimeout(500);
-  const loupe = (await page.locator("[data-loupe]").count()) === 1;
+  // La loupe paraît après 0,35 s d'appui, puis le temps de dessiner un grand plan : le doigt reste posé jusque-là.
+  const loupe = await page.locator("[data-loupe]").waitFor({ state: "attached", timeout: 10_000 }).then(() => true, () => false);
   await toucher("pointermove", x0 + 3, y0 + 2);
   await toucher("pointerup", x0 + 3, y0 + 2);
-  const sansLoupe = (await page.locator("[data-loupe]").count()) === 0;
+  const sansLoupe = await page.locator("[data-loupe]").waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
   await page.mouse.click(x0 + 120, y0);
   let apres = avant;
   for (let k = 0; k < 30 && apres === avant; k++) {

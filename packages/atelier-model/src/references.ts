@@ -190,12 +190,17 @@ export function caracteristiquesDe(o: OccurrenceQuelconque, etat?: ModeleAtelier
 /** Propositions de réparation : caractéristiques du même niveau à moins de `rayon` du dernier point connu. */
 export function propositionsReparation(etat: ModeleAtelier, ref: Reference, dernierPoint: Point2 | null, niveauId: string | null, rayon = 1): PropositionReference[] {
   const out: PropositionReference[] = [];
+  // Propositions nommées par la commande qui a rompu la référence (mur scindé, miroir) : valables même au-delà du rayon.
+  for (const { objetId, caracteristique } of ref.propositions) {
+    const p = pointCaracteristique(etat, objetId, caracteristique);
+    if (p) out.push({ objetId, caracteristique, distance: dernierPoint ? distance(dernierPoint, p) : Infinity });
+  }
   for (const o of Object.values(etat.objets)) {
     if (o.id === ref.proprietaireId) continue;
     if (niveauId !== null && o.niveauId !== niveauId) continue;
     for (const c of caracteristiquesDe(o, etat)) {
       const p = pointCaracteristique(etat, o.id, c);
-      if (!p) continue;
+      if (!p || out.some((x) => x.objetId === o.id && x.caracteristique === c)) continue;
       const d = dernierPoint ? distance(dernierPoint, p) : Infinity;
       if (dernierPoint && d > rayon) continue;
       out.push({ objetId: o.id, caracteristique: c, distance: d });

@@ -210,7 +210,7 @@ describe("T12-2 · gabarit revalidé sous verrou", () => {
   const ligne = (etat: string, coteMax: number) => ({ id: G, nom: "Voirie", description: "", couches: [{ propriete: "highway", geometrie: "ligne", plafond: 500 }],
     cote_defaut_m: Math.min(600, coteMax), cote_max_m: coteMax, etat, revision: 2 });
   const ex = (rows: unknown[]) => ({ query: vi.fn().mockResolvedValue({ rows, rowCount: rows.length }) });
-  const jeu = { nom: "J", gabaritId: G, centre: { repere: "geographic" as const, longitude: 6.6, latitude: 46.5 }, origineCentre: "vue" as const, coteM: 800, couches: [] };
+  const jeu = { nom: "J", gabaritId: G, centre: { repere: "geographic" as const, longitude: 6.6, latitude: 46.5 }, origineCentre: "vue" as const, coteM: 800, zoneId: null, couches: [] };
   const motifs = async (p: Promise<void>) => p.then(() => null, (e: unknown) => (e instanceof RefusJeu ? e.motifs : e));
 
   it("relit le gabarit en entier sous FOR SHARE ; introuvable ou archivé (nouveau rattachement) refusé", async () => {
@@ -229,7 +229,7 @@ describe("T12-2 · gabarit revalidé sous verrou", () => {
 
 describe("T12-2 · centre d'un jeu et lien à son site (règle R1)", () => {
   const C = { longitude: 6.6325, latitude: 46.5195 };
-  const jeu = { nom: "J", gabaritId: null, centre: { repere: "geographic" as const, ...C }, origineCentre: "site" as const, coteM: 600, couches: [] };
+  const jeu = { nom: "J", gabaritId: null, centre: { repere: "geographic" as const, ...C }, origineCentre: "site" as const, coteM: 600, zoneId: null, couches: [] };
   const lien = { siteId: "A", centreSite: C };
   const site = { id: "B", centre: { longitude: 6.70, latitude: 46.60 } };
   it("origine « site » : le centre vient du site actif ; un centre envoyé différent est refusé", () => {

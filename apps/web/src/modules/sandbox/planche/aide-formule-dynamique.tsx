@@ -6,6 +6,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { t,type CleMessage } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
+import { PliableInfo } from "./section-info";
 
 /** Reprend la validation habituelle au flou ou Entrée. Compléter ne publie jamais une révision. */
 export function ChampFormuleDynamique({valeur,onValider,modele,definition,champ,contexte,...attrs}:{
@@ -71,8 +72,9 @@ export function ChampFormuleDynamique({valeur,onValider,modele,definition,champ,
 export function GrapheFormules({graphe,erreurs=[]}:{graphe:GrapheFormulesDynamiques;erreurs?:readonly ErreurDynamique[]}){
   const noms=new Map(graphe.noeuds.map(n=>[n.id,n.etiquette]));
   const absents=graphe.noeuds.filter(n=>n.manquant);
-  return <details className="planche-dynamique-bloc" data-planche-graphe-formules>
-    <summary>{t("planche.formules.graphe")} ({graphe.liens.length})</summary>
+  const n=graphe.liens.length;
+  return <div data-planche-graphe-formules><PliableInfo nom="dynamique-graphe" titre={t("planche.formules.graphe")}
+    resume={t(`planche.formules.liens.${n>1?"n":n===1?1:0}`,{n:String(n)})} alerte={graphe.cycles.length>0||absents.length>0||graphe.diagnostics.length>0||erreurs.length>0}>
     {graphe.cycles.length>0&&<div role="alert" data-planche-graphe-cycles>
       {graphe.cycles.map(c=><p key={c.join("|")}>{t("planche.formules.cycle",{noms:c.map(id=>noms.get(id)??id).join(" · ")})}</p>)}
     </div>}
@@ -84,5 +86,5 @@ export function GrapheFormules({graphe,erreurs=[]}:{graphe:GrapheFormulesDynamiq
         <span>{noms.get(e.depuis)}</span><span role="img" aria-label={t("planche.formules.pilote")}><IconeSandbox nom="vers" /></span><span>{noms.get(e.vers)}</span>
       </li>)}
     </ul>}
-  </details>;
+  </PliableInfo></div>;
 }

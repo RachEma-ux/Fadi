@@ -2,6 +2,7 @@
 // Zone de l'exemple du dépôt et deux couches de test, sans compte ni base réelle. Le serveur simulé rend les fichiers
 // produits par le vrai module pur (ssrLoadModule) : le SVG est relu par DOMParser, le PDF et le DXF par leur en-tête.
 // Le verdict réel (droits, révision, remise) est testé sur PostGIS par la suite DB-3 geodata-diagrammes-exports.test.ts (T04).
+import { deplierSection } from "./lib-gde-sections.mjs";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -20,7 +21,7 @@ const couches = ["alpha","beta"].map((coucheId,i) => ({ coucheId, versionId: cou
   opacite: 1, visible: true, filtre: null, style:{mode:"simple", couleur: i ? "#666699" : "#cc7711"} }));
 const titres = { alpha: "Cours d'eau (synthétique)", beta: "Chemins (synthétique)" };
 const serveur = await createServer({ root:fileURLToPath(new URL("../",import.meta.url)), configFile:false,
-  esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{entries:["e2e/geodata-gde-exports-hote.tsx"]} });
+  esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{force:true,entries:["e2e/geodata-gde-exports-hote.tsx"]} });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
 const { composerPlanDiagramme, encoderExportDiagramme, MENTION_FOND } =
@@ -123,6 +124,7 @@ try {
     const d = page.getByRole("dialog");
     const btn = (fr2,en2) => d.getByRole("button",{name:t(fr2,en2),exact:true});
     const exporter = d.locator("[data-gd-exporter-diagramme]");
+    await deplierSection(d, "legende");
     await d.locator("[data-gd-legende-couche]").first().waitFor();
     // Aucun export d'un diagramme jamais enregistré : bouton inactif, Alt+N sans effet.
     assert.equal(await exporter.isDisabled(), true);

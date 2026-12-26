@@ -34,7 +34,7 @@ import { db } from "../db/client.js";
 import { atelierCommands, projects, users, type JournalKind } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
-import { chargerModele, creerModeleVide } from "../lib/atelier-modele.js";
+import { chargerModele, chargerModeleEtRevision, creerModeleVide } from "../lib/atelier-modele.js";
 import { loadDesignContext } from "../lib/design-context.js";
 import { documentCatalogue } from "../lib/documents.js";
 import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
@@ -114,32 +114,32 @@ async function repondre(res: Response, projectId: string, r: ResultatValidation)
 atelierCommandsRouter.get("/model", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
-  const charge = await chargerModele(db, project.id);
+  const { charge, revision } = await chargerModeleEtRevision(db, project.id);
   if (!charge) {
-    res.status(404).json({ erreur: "aucun-modele", revision: project.modelRevision, message: "Ce projet n'a pas encore de modèle typé." });
+    res.status(404).json({ erreur: "aucun-modele", revision, message: "Ce projet n'a pas encore de modèle typé." });
     return;
   }
   // `?revision=n` (lot 7) : l'état exact à une révision passée, reconstitué par les inverses du journal (lecture seule).
   const demandee = req.query["revision"];
-  if (demandee !== undefined && Number(demandee) !== project.modelRevision) {
+  if (demandee !== undefined && Number(demandee) !== revision) {
     const n = Number(demandee);
     if (!Number.isInteger(n) || n < 0) {
       invalide(res, "révision entière positive attendue", "revision");
       return;
     }
     try {
-      const etat = etatARevision(charge.etat, project.modelRevision, await journalDepuis(db, project.id, n), n);
-      res.json({ revision: n, revisionCourante: project.modelRevision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
+      const etat = etatARevision(charge.etat, revision, await journalDepuis(db, project.id, n), n);
+      res.json({ revision: n, revisionCourante: revision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
     } catch (err) {
       if (err instanceof ErreurCommande) {
-        res.status(404).json({ erreur: "revision-inaccessible", message: err.message, revisionCourante: project.modelRevision });
+        res.status(404).json({ erreur: "revision-inaccessible", message: err.message, revisionCourante: revision });
         return;
       }
       throw err;
     }
     return;
   }
-  res.json({ revision: project.modelRevision, nativeId: charge.nativeId, modele: charge.etat });
+  res.json({ revision, nativeId: charge.nativeId, modele: charge.etat });
 });
 
 /** IFC d'une seule Planche (cahier-planche lot 7) : le modèle réduit à cette Planche (niveaux et site gardés, objets omis). */
@@ -165,7 +165,7 @@ atelierCommandsRouter.get("/planches/:plancheId/export.ifc", async (req, res) =>
 atelierCommandsRouter.get("/model/niveaux/:niveauId", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
-  const charge = await chargerModele(db, project.id);
+  const { charge, revision } = await chargerModeleEtRevision(db, project.id);
   const niveauId = req.params["niveauId"] as string;
   const niveau = charge?.etat.niveaux[niveauId];
   if (!charge || !niveau) {
@@ -176,7 +176,7 @@ atelierCommandsRouter.get("/model/niveaux/:niveauId", async (req, res) => {
   const ids = new Set(objets.map((o) => o.id));
   const relations = Object.values(charge.etat.relations).filter((r) => ids.has(r.sourceId) || ids.has(r.targetId));
   const references = Object.values(charge.etat.references).filter((r) => ids.has(r.proprietaireId) || (r.objetId !== null && ids.has(r.objetId)));
-  res.json({ revision: project.modelRevision, niveau, objets, relations, references });
+  res.json({ revision, niveau, objets, relations, references });
 });
 
 atelierCommandsRouter.get("/journal", async (req, res) => {
@@ -225,12 +225,12 @@ atelierCommandsRouter.get("/journal.csv", async (req, res) => {
 atelierCommandsRouter.get("/problemes", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
-  const charge = await chargerModele(db, project.id);
+  const { charge, revision } = await chargerModeleEtRevision(db, project.id);
   const now = new Date().toISOString();
   const dctx = await loadDesignContext(db, project, now);
   const documents = (await documentCatalogue(db, project, dctx)).filter((d) => d.freshness === "perime").map((d) => ({ kind: d.kind, label: d.label }));
   res.json({
-    revision: project.modelRevision,
+    revision,
     references: charge ? referencesAReparer(charge.etat) : [],
     problemes: charge ? Object.values(charge.etat.problemes) : [],
     collisions: charge ? collisions(charge.etat) : [],

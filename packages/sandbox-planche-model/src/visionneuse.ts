@@ -8,7 +8,9 @@
 import { appliquer, composer, positionsFace, transformerNormale, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { empreintePlanche } from "./delta.js";
 import { triangulerFace } from "./maillage.js";
+import { modeleCompte } from "./variantes-vue.js";
 import { normalize, type Vec3 } from "./vecteur.js";
+import { mentionsTerrainSite } from "./origine-objets.js";
 import { SCRIPT_VISIONNEUSE } from "./visionneuse-script.js";
 
 export interface OptionsVisionneuse {
@@ -48,6 +50,7 @@ export interface VueVisionneuse {
   readonly cible: readonly [number, number, number];
   readonly champ: number;
   readonly projection: "perspective" | "parallele";
+  readonly verticales?: true;
 }
 
 export interface DonneesVisionneuse {
@@ -89,10 +92,11 @@ interface Morceau {
 }
 
 /**
- * Parcourt la maquette visible (objets et faces masqués exclus) en gardant les balises de chaque face : celles des objets
+ * Parcourt la maquette visible (base et variante active, objets et faces masqués exclus) en gardant les balises de chaque face : celles des objets
  * qui la contiennent, puis la sienne. Un morceau par objet de la racine et par jeu de balises, dans un ordre stable.
  */
 function morceaux(m: Modele): Morceau[] {
+  m = modeleCompte(m);
   const parCle = new Map<string, Morceau>();
   const ordre: Morceau[] = [];
   const ajouter = (nom: string, cleObjet: string, balises: readonly Id[], c: Contexte, M: Matrice4 | null, profondeur: number): void => {
@@ -138,6 +142,7 @@ const mm = (x: number): number => {
  * pour la disponibilité de l'export lue à chaque rendu.
  */
 export function maquetteVisionneuseNonVide(m: Modele): boolean {
+  m = modeleCompte(m);
   const voir = (c: Contexte, profondeur: number): boolean => {
     if (profondeur > 32) return false;
     for (const f of Object.values(c.faces)) if (!f.masquee) return true;
@@ -187,7 +192,7 @@ export function donneesVisionneuse(m: Modele, o: OptionsVisionneuse): DonneesVis
   for (const id of o.scenes) {
     const s = scenes[id];
     if (!s) continue;
-    vues.push({ nom: s.nom, position: [s.position.x, s.position.y, s.position.z], cible: [s.cible.x, s.cible.y, s.cible.z], champ: s.champDeVision, projection: s.projection });
+    vues.push({ nom: s.nom, position: [s.position.x, s.position.y, s.position.z], cible: [s.cible.x, s.cible.y, s.cible.z], champ: s.champDeVision, projection: s.projection, ...(s.verticales ? { verticales: true as const } : {}) });
   }
   return { nom: o.nom, version: versionVisionneuse(o.maintenant), empreinte: empreintePlanche(m), balises, maillages, vues };
 }
@@ -204,19 +209,23 @@ const STYLE = `*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:h
 canvas{position:absolute;left:0;top:52px;width:100%;height:calc(100% - 86px);touch-action:none;display:block}
 .carte{position:absolute;background:#fff;border-radius:10px;box-shadow:0 1px 4px #0002;z-index:2}
 .vues{left:16px;top:68px;width:220px;padding:10px 12px}.vues h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6a746f}.vues button{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;padding:6px 8px;border-radius:6px;cursor:pointer;color:inherit}.vues button.on{background:#dbe8fb;font-weight:700}
-.outils{left:50%;transform:translateX(-50%);top:64px;display:flex;gap:6px;padding:6px}.outils button{border:0;background:none;padding:6px 12px;border-radius:7px;font:600 13px Roboto,"Segoe UI",system-ui,sans-serif;cursor:pointer;color:inherit}.outils button.on{background:#1b4d42;color:#fff}
+.outils{left:50%;transform:translateX(-50%);top:64px;display:flex;gap:6px;padding:6px;width:max-content;max-width:calc(100% - 32px)}.outils button{border:0;background:none;padding:6px 12px;border-radius:7px;font:600 13px Roboto,"Segoe UI",system-ui,sans-serif;cursor:pointer;color:inherit}.outils button.on{background:#1b4d42;color:#fff}
 .liste{left:50%;transform:translateX(-50%);top:112px;padding:8px 12px;font-size:13px}.liste label{display:flex;gap:8px;align-items:center;padding:3px 0}.liste i{display:inline-block;width:10px;height:10px;border-radius:2px}
 .mesure{position:absolute;background:#161616;color:#fff;border-radius:6px;padding:6px 10px;font-size:13px;z-index:2;pointer-events:none;white-space:nowrap}
 .coupe{right:24px;top:116px;width:230px;padding:10px 12px;font-size:13px}.coupe div{margin:6px 0;color:#6a746f}.coupe input{width:100%}
-.pied{position:absolute;left:0;right:0;bottom:0;height:34px;background:#fff;border-top:1px solid #c9cfca;display:flex;align-items:center;padding:0 16px;gap:16px;font-size:12.5px;color:#4d5a55;z-index:2;overflow:hidden;white-space:nowrap}.pied span:last-child{margin-left:auto}
+.bas{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none;z-index:2}.bas>*{pointer-events:auto}
+.credits{margin:0;padding:5px 16px;background:#fff;border-top:1px solid #c9cfca;font-size:11.5px;line-height:1.35;color:#4d5a55;overflow-wrap:anywhere}.credits+.pied{border-top:0}
+.pied{flex:none;height:34px;background:#fff;border-top:1px solid #c9cfca;display:flex;align-items:center;padding:0 16px;gap:16px;font-size:12.5px;color:#4d5a55;z-index:2;overflow:hidden;white-space:nowrap}.pied span:last-child{margin-left:auto}
 .erreur{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);background:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 1px 4px #0002;z-index:3}
 [hidden]{display:none!important}
-@media (max-width:760px){.vues{top:auto;bottom:46px;width:auto;right:16px}.coupe{top:160px;right:16px;left:16px;width:auto}.tete .m{font-size:11px}}`;
+@media (max-width:760px){.bas .vues{position:static;margin:0 16px 12px;width:auto}.pied{height:auto;min-height:34px;padding:6px 16px;gap:2px 16px;flex-wrap:wrap;white-space:normal}.pied span:nth-child(2){order:1;flex-basis:100%}.coupe{top:160px;right:16px;left:16px;width:auto}.tete .m{font-size:11px}}`;
 
 /** Le fichier HTML autonome. */
 export function ecrireVisionneuse(m: Modele, o: OptionsVisionneuse): ExportVisionneuse {
   const d = donneesVisionneuse(m, o);
   const triangles = d.maillages.reduce((n, x) => n + x.triangles.length / 3, 0);
+  // Crédits du relief exigés par sa licence : toujours visibles, jamais dans un panneau à ouvrir.
+  const credits = mentionsTerrainSite(m);
   const html = `<!doctype html>
 <html lang="fr">
 <head>
@@ -230,12 +239,13 @@ export function ecrireVisionneuse(m: Modele, o: OptionsVisionneuse): ExportVisio
 <body data-visionneuse-fadi="${echapper(d.empreinte)}">
 <header class="tete"><b data-titre>${echapper(d.nom)}</b><span class="ro">Lecture seule</span><span class="m" data-version>Version du ${echapper(d.version)} · empreinte ${echapper(empreinteAbregee(d.empreinte))}</span></header>
 <canvas data-scene aria-label="Maquette en 3D"></canvas>
-<nav class="carte vues" data-vues${d.vues.length ? "" : " hidden"}><h4>Vues</h4></nav>
 <div class="carte outils" role="toolbar" aria-label="Outils de la visionneuse"><button type="button" class="on" data-outil="orbite">Orbite</button><button type="button" data-outil="coupe">Plan de coupe</button><button type="button" data-outil="mesure">Mesure</button><button type="button" data-outil="balises"${d.balises.length ? "" : " hidden"}>Balises : affichées</button></div>
 <div class="carte liste" data-liste-balises hidden></div>
 <div class="mesure" data-mesure hidden></div>
 <div class="carte coupe" data-coupe hidden><b>Plan de coupe</b><div data-coupe-altitude></div><input type="range" data-coupe-curseur aria-label="Altitude du plan de coupe"></div>
-<footer class="pied"><span>Coordonnées locales, mètres</span><span>Fichier autonome : aucun réseau, aucun serveur</span><span>Produit par Fadi</span></footer>
+<div class="bas"><nav class="carte vues" data-vues${d.vues.length ? "" : " hidden"}><h4>Vues</h4></nav>
+${credits.length ? `<p class="credits" data-credits>${credits.map(echapper).join("<br>")}</p>
+` : ""}<footer class="pied"><span>Coordonnées locales, mètres</span><span>Fichier autonome : aucun réseau, aucun serveur</span><span>Produit par Fadi</span></footer></div>
 <div class="erreur" data-erreur hidden></div>
 <script type="application/json" id="donnees-visionneuse">${jsonDansScript(d)}</script>
 <script>${SCRIPT_VISIONNEUSE}</script>

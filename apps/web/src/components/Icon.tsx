@@ -20,6 +20,7 @@ export type IconName =
   | "plus"
   | "cube"
   | "arrow-right"
+  | "arrow-left"
   | "external-link"
   | "chevron-right"
   | "chevron-down"
@@ -170,7 +171,8 @@ export type IconName =
   | "studio-block-insert"
   | "studio-block-explode"
   | "studio-constraint"
-  | "studio-comments";
+  | "studio-comments"
+  | "alerte";
 
 const PATHS: Record<IconName, string> = {
   search: "M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 5 5",
@@ -203,6 +205,7 @@ const PATHS: Record<IconName, string> = {
   plus: "M12 5v14M5 12h14",
   cube: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 18V12M4 7.5 12 12l8-4.5",
   "arrow-right": "M4 12h16m-6-6 6 6-6 6",
+  "arrow-left": "M20 12H4m6-6-6 6 6 6",
   // Tabler 3.x external-link (MIT).
   "external-link": "M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6M11 13l9 -9M15 4h5v5",
   "chevron-right": "m9 6 6 6-6 6",
@@ -407,6 +410,7 @@ const PATHS: Record<IconName, string> = {
   "studio-project-frame": "M3 21V9M3 21h12M3 9l-1.5 2M3 9l1.5 2M15 21l-2-1.5M15 21l-2 1.5M12 12l8-6M12 12l5 7M20 6l-2.5.3M20 6l-.8 2.3M9 15l3-3",
   // Bascule du panneau des commentaires (barre de l’espace ; ni outil ni commande).
   "studio-comments": "M20.5 11.5c0 4.1-3.8 7.5-8.5 7.5-1.2 0-2.3-.2-3.3-.6L4 20l1.3-3.6C4.2 15 3.5 13.3 3.5 11.5 3.5 7.4 7.3 4 12 4s8.5 3.4 8.5 7.5ZM8 10h8M8 13.5h5",
+  alerte: "M12 4 2.8 20h18.4ZM12 10v4M12 17h.01",
 };
 
 export function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {

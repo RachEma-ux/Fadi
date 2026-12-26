@@ -3,11 +3,14 @@
  * Cadrer. Servie par la page d'un lien de consultation (`PageConsultation`, cas 4, étape 7d) et par la Planche montrée aux
  * membres d'un projet. Rien n'est écrit ; ce composant n'appelle aucun serveur lui-même.
  */
-import { geometrieVisible, inferer, type Modele, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { geometrieVisible, inferer, type Modele, type PointClient, type Scene, type Vec3, type VueOutil, definitionsFaceCamera } from "@parcours/sandbox-planche-model";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NOMBRES } from "../../../lib/i18n";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
 import { t } from "../messages";
+import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { TRIADE_DEFAUT } from "../planche/triade";
+import { VisiteClient } from "./VisiteClient";
 import { VuePlanche, type RappelsVuePlanche } from "../planche/vue-planche";
 import "../sandbox.css";
 import "./page-consultation.css";
@@ -24,6 +27,8 @@ export function texteMesure(d: number, locale: string = NOMBRES): string {
 /** Instrumentation de la recette (lecture seule) : projection écran de la vue. */
 /** Accès de recette : projection à l'écran et (F12, lot 5c) source chargée de chaque texture. */
 interface AccesRecetteConsultation {
+  /** Position de l'œil dans le dessin. */
+  readonly oeil: () => Vec3;
   readonly versEcran: (p: Vec3) => { x: number; y: number } | null;
   readonly sourcesTextures: () => Record<string, string | null>;
 }
@@ -39,14 +44,23 @@ export interface ProprietesVueConsultation {
   readonly modele: Modele;
   /** Textures hors du dessin ; absent : elles gardent la couleur unie de leur matière. Identité stable attendue. */
   readonly textures?: RappelsVuePlanche["resoudreTexture"];
+  /** Page d'un client : ni axes ni plans de niveau ; les noms des niveaux restent. */
+  readonly client?: boolean;
   readonly dossier?: ReactNode;
   readonly retour?: ReactNode;
 }
 
-export function VueConsultation({ nom, mention, mesure, modele, textures, dossier, retour }: ProprietesVueConsultation) {
+const AUCUN_POINT: readonly PointClient[] = [];
+
+export function VueConsultation({ nom, mention, mesure, modele, textures, client = false, dossier, retour }: ProprietesVueConsultation) {
   const [mode, setMode] = useState<Mode>("orbiter");
   const [sceneActive, setSceneActive] = useState<string | null>(null);
   const [points, setPoints] = useState<readonly Vec3[]>([]);
+  const [visite, setVisite] = useState<{ readonly vue: VuePlanche; readonly zone: HTMLElement } | null>(null);
+  // Montrée à la première entrée seulement ; rien n'est gardé sur l'appareil.
+  const [aide, setAide] = useState(true);
+  const boutonVisite = useRef<HTMLButtonElement | null>(null);
+  const donneesVisite = client ? modele.annotations?.visiteClient : undefined;
   const hoteRef = useRef<HTMLDivElement | null>(null);
   const vueRef = useRef<VuePlanche | null>(null);
   const modeRef = useRef<Mode>("orbiter");
@@ -64,7 +78,7 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
     const v = new VuePlanche(hote, {
       evenement: (ev) => {
         if (modeRef.current !== "mesurer" || (ev.genre !== "clic" && ev.genre !== "survol")) return;
-        const inference = inferer({ rayon: ev.rayon, tolerance: ev.tolerance, geometrie });
+        const inference = inferer({ rayon: ev.rayon, tolerance: ev.tolerance, geometrie: definitionsFaceCamera(modele).size ? geometrieVisible(modele, { camera: v.pointDeVue() }) : geometrie });
         if (ev.genre === "survol") return afficher(v, pointsRef.current, inference);
         const avant = pointsRef.current.length >= 2 ? [] : pointsRef.current;
         const suite = [...avant, inference.point];
@@ -78,17 +92,44 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
       ...(textures ? { resoudreTexture: textures } : {}),
     });
     vueRef.current = v;
-    fenetreRecette().fadiConsultation = { versEcran: (p) => v.versEcran(p), sourcesTextures: () => v.sourcesTextures() };
+    fenetreRecette().fadiConsultation = { versEcran: (p) => v.versEcran(p), sourcesTextures: () => v.sourcesTextures(), oeil: () => v.etatCamera().position };
+    if (client) v.majOptions({ axes: false, plansNiveaux: false });
     v.majModele(modele);
     const e = v.emprise();
     if (e) v.cadrer(e);
     v.rendre();
     return () => {
+      setVisite(null);
       v.detruire();
       vueRef.current = null;
       delete fenetreRecette().fadiConsultation;
     };
-  }, [modele, geometrie, textures]);
+  }, [modele, geometrie, textures, client]);
+
+  const visiter = useCallback(() => {
+    if (!vueRef.current || !hoteRef.current) return;
+    setMode("orbiter");
+    setPoints([]);
+    vueRef.current.majSurcouche(null, []);
+    vueRef.current.poserTriade({ ...TRIADE_DEFAUT, visible: false }, "");
+    setVisite({ vue: vueRef.current, zone: hoteRef.current });
+  }, []);
+  const quitter = useCallback(() => {
+    vueRef.current?.poserTriade(TRIADE_DEFAUT, "");
+    setVisite(null);
+    setAide(false);
+    requestAnimationFrame(() => boutonVisite.current?.focus({ preventScroll: true }));
+  }, []);
+  useEffect(() => {
+    if (!donneesVisite || visite) return;
+    const touche = (e: globalThis.KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "v" || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.("input, select, textarea")) return;
+      e.preventDefault();
+      visiter();
+    };
+    window.addEventListener("keydown", touche);
+    return () => window.removeEventListener("keydown", touche);
+  }, [donneesVisite, visite, visiter]);
 
   const afficher = (v: VuePlanche, pts: readonly Vec3[], inference: ReturnType<typeof inferer> | null) => {
     const etiquettes = pts.length === 2 ? [{ point: { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2, z: (pts[0]!.z + pts[1]!.z) / 2 }, texte: texteMesure(distance(pts[0]!, pts[1]!)) }] : [];
@@ -114,7 +155,7 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
 
   const longueur = points.length === 2 ? texteMesure(distance(points[0]!, points[1]!)) : null;
   return (
-    <main className="consultation sandbox-planche" data-consultation="pret" data-consultation-mesure={mesure ? "permise" : "interdite"}>
+    <main className="consultation sandbox-planche" data-consultation="pret" data-consultation-mesure={mesure ? "permise" : "interdite"} data-consultation-en-visite={visite ? "" : undefined}>
       <header className="consultation-tete">
         <h1 data-consultation-nom translate="no">{nom}</h1>
         <p data-consultation-version>{mention}</p>
@@ -132,11 +173,17 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, dossie
             {longueur ? <strong data-consultation-longueur>{longueur}</strong> : t(points.length === 1 ? "consultation.mesure.second" : "consultation.mesure.consigne")} <small>{t("consultation.mesure.aide")}</small>
           </p>
         )}
+        {donneesVisite && !visite && (
+          <button ref={boutonVisite} type="button" className="consultation-visiter" onClick={visiter} aria-keyshortcuts="v" title={`${t("consultation.visiter")} (V)`} data-consultation-visiter>
+            <Pictogramme picto={{ nom: "walk", source: "tabler", teinte: "camera" }} />{t("consultation.visiter")}
+          </button>
+        )}
+        {donneesVisite && visite && <VisiteClient donnees={donneesVisite} points={modele.annotations?.pointsClient ?? AUCUN_POINT} vue={visite.vue} zone={visite.zone} aide={aide} onAide={setAide} onQuitter={quitter} />}
       </div>
       {dossier}
       <footer className="consultation-barre" role="toolbar">
         <button type="button" aria-pressed={mode === "orbiter"} onClick={() => choisirMode("orbiter")} data-consultation-mode="orbiter">{t("consultation.orbiter")}</button>
-        <button type="button" aria-pressed={mode === "mesurer"} disabled={!mesure} title={mesure ? undefined : t("consultation.mesure.interdite")} onClick={() => choisirMode("mesurer")} data-consultation-mode="mesurer">{t("consultation.mesurer")}</button>
+        {(mesure || !client) && <button type="button" aria-pressed={mode === "mesurer"} disabled={!mesure} title={mesure ? undefined : t("consultation.mesure.interdite")} onClick={() => choisirMode("mesurer")} data-consultation-mode="mesurer">{t("consultation.mesurer")}</button>}
         <button type="button" onClick={cadrer} data-consultation-cadrer>{t("consultation.cadrer")}</button>
       </footer>
     </main>

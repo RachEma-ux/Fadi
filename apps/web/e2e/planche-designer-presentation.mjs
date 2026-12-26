@@ -117,7 +117,7 @@ try {
   const parallele = Object.values((await modele()).annotations.scenes).find((s) => s.id !== perspective.id);
   await nommer(parallele.id, "Coupe AA");
   check("deux scènes : « Vue jardin » en perspective, « Coupe AA » en projection parallèle", perspective.projection === "perspective" && parallele.projection === "parallele", `${perspective.projection} / ${parallele.projection}`);
-  await panneauScenes.locator("input[name='planche-projection']").first().check();
+  await panneauScenes.locator("[data-planche-projection-perspective]").check();
   await page.waitForFunction(() => window.fadiPlanche.camera().projection === "perspective");
 
   // --- Parcours calculé, puis la scène ajoutée après le plan 2 ---------------------------------------------------------

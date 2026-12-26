@@ -430,12 +430,23 @@ export interface ParamsPieceMecanique {
   emprise: Point2[];
   /** Masse volumique déclarée avec sa source (kg/m³) pour la masse et les inerties (DA-17-10) ; absente : « non évaluées ». */
   masseVolumique?: { valeur: number; source: string } | null;
+  /** Révision de la définition, telle que déclarée (DA-10-13) ; absente : « non renseignée ». */
+  revision?: string;
+  /** Origine de la pièce (DA-10-13) : conception du projet ou ligne d'un catalogue du projet ; absente : « non renseignée ». */
+  provenance?: ProvenancePiece;
 }
+
+export type ProvenancePiece = { type: "conception" } | { type: "catalogue"; catalogueId: string; designation: string };
 
 /** Assemblage (P2-2, DA-10-06 / 07) : repère dans le niveau (position, angle autour de z, décalage z), numérotation, éclaté. */
 export interface ParamsAssemblage {
   nom: string;
+  /** Préfixe saisi des références de pièces ; le numéro à plusieurs niveaux (1, 1.1) se déduit de `parentId`. */
   numero: string | null;
+  /** Assemblage qui contient celui-ci (DA-10-15) ; absent : assemblage de premier niveau. */
+  parentId?: string;
+  /** Rang parmi les pièces et sous-assemblages du même contenant, écrit à l'ajout ; absent d'un ancien projet. */
+  rang?: number;
   position: Point2;
   angle: Angle;
   z: number;

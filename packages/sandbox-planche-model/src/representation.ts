@@ -4,9 +4,11 @@
  * géométrie libre de la racine. Les solides (lot 6) sont maillés orientés vers l'extérieur avec leur volume ; les
  * objets non solides et les faces libres sont triangulés face par face, sans volume (« non évalué »).
  */
+import { creditsDesObjets, creditsLibres } from "./origine-objets.js";
 import { appliquer, composer, contexte, estSolide, matriceMonde, positionsFace, transformerNormale, type Arete, type Contexte, type Face, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { maillageDuSolideControle, motifNonSolide, translaterMaillage, triangulerFaceControlee, volumeDuMaillage } from "./maillage.js";
 import { normalize, v3, type Vec3 } from "./vecteur.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 export interface MaillagePlanche {
   /** Identifiant de l'occurrence, ou `"racine"` pour la géométrie libre. */
@@ -55,6 +57,7 @@ function triangulerContexte(m: Modele, c: Contexte, M: Matrice4 | null, position
 
 /** Maillages des objets de la racine (masqués exclus) puis de la géométrie libre, dans un ordre stable (identifiants). */
 export function maillagesPlanche(m: Modele): MaillagePlanche[] {
+  m = modeleCompte(m);
   const sortie: MaillagePlanche[] = [];
   const occurrences = Object.values(m.racine.occurrences)
     .filter((o) => !o.masquee)
@@ -127,6 +130,8 @@ const ordreId = (a: { id: Id }, b: { id: Id }): number => a.id < b.id ? -1 : a.i
 export interface DonneesImpression {
   readonly maillages: MaillageImpression[];
   readonly omis: OmisExport;
+  /** Crédits du relief que montrent ces maillages ; absent : aucun. */
+  readonly credits?: readonly string[];
 }
 
 /** Le maillage et les omissions sont calculés sur les mêmes chemins physiques visibles. */
@@ -206,7 +211,9 @@ export function donneesPourImpression(m: Modele, cibles: "tout" | readonly Cible
     }
   }
   lire(m.racine, [], null, "racine", "Géométrie libre", cibles === "tout");
-  return { maillages: resultat, omis: { aretesLibres, annotations } };
+  const objetsRacine = [...new Set(resultat.flatMap((x) => x.chemin[0] ?? []))];
+  const credits = [...new Set([...(resultat.some((x) => !x.chemin.length) ? creditsLibres(m) : []), ...creditsDesObjets(m)(objetsRacine)])];
+  return { maillages: resultat, omis: { aretesLibres, annotations }, ...(credits.length ? { credits } : {}) };
 }
 
 /** Un seul maillage par chemin visible et physique. Une sélection vide n'exporte rien. */

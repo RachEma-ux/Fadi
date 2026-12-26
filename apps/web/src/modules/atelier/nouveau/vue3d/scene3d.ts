@@ -146,6 +146,10 @@ export class Scene3D {
   private lots: Lot[] = [];
   private selection = new THREE.Group();
   private apercu = new THREE.Group();
+  /** Plan de symétrie de l'outil Miroir (X-071) et points déjà cliqués : affichage seulement, hors des objets que l'on pointe. */
+  private planSymetrie = new THREE.Group();
+  private matPlanSymetrie = new THREE.MeshBasicMaterial({ color: "#7d7565", transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+  private matPointsSymetrie = new THREE.PointsMaterial({ color: "#c0392b", size: 10, sizeAttenuation: false, depthTest: false });
   private materiaux = new Map<string, THREE.MeshStandardMaterial>();
   private matSelection = new THREE.MeshStandardMaterial({ color: "#b3872f", emissive: "#5a3f0c", polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, flatShading: true });
   private matApercu = new THREE.MeshStandardMaterial({ color: "#b3521f", transparent: true, opacity: 0.55, side: THREE.DoubleSide, flatShading: true, depthWrite: false });
@@ -193,7 +197,7 @@ export class Scene3D {
     this.scene.add(this.soleil, this.soleil.target, this.sol);
     this.sol.visible = false;
     this.sol.receiveShadow = true;
-    this.scene.add(this.selection, this.apercu);
+    this.scene.add(this.selection, this.apercu, this.planSymetrie);
     this.perspective.up.set(0, 0, 1);
     this.ortho.up.set(0, 0, 1);
   }
@@ -685,12 +689,33 @@ export class Scene3D {
     this.rendre();
   }
 
-  majApercu(m: Maillage | null): void {
+  /** Plan de symétrie (quatre coins) et points cliqués, en mètres dans le projet ; `null` et aucun point : rien. */
+  majPlanSymetrie(coins: readonly (readonly [number, number, number])[] | null, points: readonly (readonly [number, number, number])[]): void {
+    if (!coins && !points.length && !this.planSymetrie.children.length) return;
+    for (const c of [...this.planSymetrie.children]) {
+      (c as THREE.Mesh).geometry.dispose();
+      this.planSymetrie.remove(c);
+    }
+    const geometrie = (q: readonly (readonly [number, number, number])[]) => new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(q.flat()), 3));
+    if (coins) {
+      const mesh = new THREE.Mesh(geometrie(coins).setIndex([0, 1, 2, 0, 2, 3]), this.matPlanSymetrie);
+      mesh.renderOrder = 3;
+      this.planSymetrie.add(mesh);
+    }
+    if (points.length) {
+      const nuage = new THREE.Points(geometrie(points), this.matPointsSymetrie);
+      nuage.renderOrder = 12;
+      this.planSymetrie.add(nuage);
+    }
+    this.rendre();
+  }
+
+  majApercu(maillages: Maillage | readonly Maillage[] | null): void {
     for (const c of [...this.apercu.children]) {
       (c as THREE.Mesh).geometry.dispose();
       this.apercu.remove(c);
     }
-    if (m) {
+    for (const m of maillages === null ? [] : "positions" in maillages ? [maillages] : maillages) {
       const mesh = this.versMesh(m, this.matApercu);
       mesh.position.copy(this.decalageObjet(m.niveauId, m.classe));
       this.apercu.add(mesh);
@@ -848,6 +873,13 @@ export class Scene3D {
   }
 
   private dernierToucher: { h: THREE.Intersection; monde: THREE.Vector3 } | null = null;
+
+  /** Altitude de la face horizontale sous le pointeur ; `null` si rien n'est touché ou si la face est inclinée. */
+  altitudeFace(x: number, y: number): number | null {
+    const hit = this.pointer(x, y);
+    const n = this.dernierToucher?.h.face?.normal;
+    return hit && n && Math.abs(n.z) > 0.9999 ? hit.point.z : null;
+  }
 
   /**
    * Accrochage 3D (D-127, DA-04-07) : le point visé est porté sur un sommet du triangle touché, ou sur le milieu d'une
@@ -1151,6 +1183,9 @@ export class Scene3D {
     this.matAretesCachees.dispose();
     this.matSelection.dispose();
     this.matApercu.dispose();
+    for (const c of this.planSymetrie.children) (c as THREE.Mesh).geometry.dispose();
+    this.matPlanSymetrie.dispose();
+    this.matPointsSymetrie.dispose();
     this.matAretes.dispose();
     this.relief.liberer();
     this.lecteur.liberer();

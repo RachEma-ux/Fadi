@@ -1,6 +1,6 @@
-/** Extension « Emplacement » : saisie validée, nord vrai, soleil. */
+/** Extension « Emplacement » : saisie validée, nord vrai. */
 import { describe, expect, it } from "vitest";
-import { directionNord, estEmplacement, lireEmplacement, nordDepuisArete, normaliserNord, soleil } from "./emplacement.js";
+import { directionNord, estEmplacement, lireEmplacement, nordDepuisArete, normaliserNord, qualiteAltitudeGardee } from "./emplacement.js";
 import { v3 } from "./vecteur.js";
 
 const SAISIE = { latitude: "46,2", longitude: "6.15", altitude: "", nord: "", lieu: " Atelier " };
@@ -26,6 +26,16 @@ describe("Emplacement", () => {
     expect(estEmplacement({ latitude: 46, longitude: 6 })).toBe(false);
   });
 
+  it("source et statut de l'altitude : jamais sans altitude, gardés tant qu'elle ne change pas", () => {
+    const avec = { latitude: 46, longitude: 6, nord: 0, altitude: 375, altitudeSource: "Levé d'essai", altitudeStatut: "estimee" as const };
+    expect(estEmplacement(avec)).toBe(true);
+    expect(estEmplacement({ ...avec, altitude: undefined })).toBe(false);
+    expect(estEmplacement({ ...avec, altitudeStatut: "sûre" })).toBe(false);
+    expect(qualiteAltitudeGardee(avec, 375)).toEqual({ altitudeSource: "Levé d'essai", altitudeStatut: "estimee" });
+    expect(qualiteAltitudeGardee(avec, 376)).toEqual({});
+    expect(qualiteAltitudeGardee({ latitude: 46, longitude: 6, nord: 0, altitude: 375 }, 375)).toEqual({});
+  });
+
   it("nord : direction dans le dessin, alignement sur une arête au sens le plus proche du nord actuel", () => {
     expect(normaliserNord(-90)).toBe(270);
     expect(directionNord(90).x).toBeCloseTo(1, 9);
@@ -33,17 +43,5 @@ describe("Emplacement", () => {
     expect(nordDepuisArete(v3(1, 1, 0), v3(0, 0, 3))).toBeCloseTo(45, 6);
     expect(nordDepuisArete(v3(0, 0, 0), v3(1, 1, 0), 200)).toBeCloseTo(225, 6);
     expect(nordDepuisArete(v3(0, 0, 0), v3(0, 0, 2))).toBeNull();
-  });
-
-  it("soleil : plein sud à midi solaire à l'équinoxe, hauteur 90° − latitude ; le nord vrai tourne les ombres", () => {
-    const midi = soleil({ jour: 81, heure: 12, latitude: 46 });
-    expect(midi.hauteur).toBeCloseTo(44, 6);
-    expect(midi.azimut).toBeCloseTo(180, 6);
-    expect([midi.direction.x, midi.direction.y].map((x) => Number(x.toFixed(6)))).toEqual([0, Number((-Math.cos((44 * Math.PI) / 180)).toFixed(6))]);
-    const tourne = soleil({ jour: 81, heure: 12, latitude: 46, nord: 90 });
-    expect(tourne.direction.x).toBeCloseTo(-Math.cos((44 * Math.PI) / 180), 6);
-    expect(tourne.direction.y).toBeCloseTo(0, 6);
-    expect(soleil({ jour: 81, heure: 9, latitude: 46 }).direction.x).toBeGreaterThan(0);
-    expect(soleil({ jour: 81, heure: 0, latitude: 46 }).hauteur).toBeLessThan(0);
   });
 });

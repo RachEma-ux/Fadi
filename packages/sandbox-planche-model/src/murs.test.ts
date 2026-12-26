@@ -147,7 +147,7 @@ describe("murs : pose dans le modèle", () => {
     expect(r.modele.annotations?.murs?.[w!.id]?.signature).toBe(signatureAvant);
   });
 
-  it("relecture #490 : mur déplacé, face peinte ou verrou = modifié à la main, jamais régénéré", () => {
+  it("relecture #490 : mur déplacé, face peinte ou verrou, jamais régénéré", () => {
     const pose = () => ok(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], P)).modele;
     const w = (m: Modele) => mursDuModele(m)[0]!;
     const deplace = deplacer(pose(), [w(pose()).occurrence], v3(10, 0, 0)).modele;
@@ -159,7 +159,7 @@ describe("murs : pose dans le modèle", () => {
       expect(murIntact(m, w(m))).toBe(false);
       const occAvant = w(m).occurrence;
       const r = ok(poserMurs(m, [[v3(4, 0, 0), v3(4, 3, 0)]], P));
-      expect(r.jonctions).toContain("voisin-modifie");
+      expect(r.jonctions).toContain(m === verrou ? "voisin-verrouille" : "voisin-modifie");
       expect(r.modele.annotations?.murs?.[w(m).id]?.occurrence).toBe(occAvant);
       expect(r.modele.racine.occurrences[occAvant]).toEqual(m.racine.occurrences[occAvant]);
     }

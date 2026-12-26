@@ -227,6 +227,8 @@ await ombres.locator('[data-planche-option="date"]').fill("2026-06-21");
 await ombres.locator("[data-planche-ombres-fuseau]").selectOption("Europe/Zurich");
 await page.waitForTimeout(300);
 check("Ombres : fuseau Europe/Zurich enregistré avec l'Emplacement", (await modele()).annotations?.reglages?.emplacement?.fuseau === "Europe/Zurich");
+// Le décalage vient du serveur : tant qu'il n'est pas lu, l'heure est « non évaluée ».
+await racine.locator('[data-planche-ombres-heure="legale"]').waitFor({ timeout: 10_000 }).catch(() => {});
 check("Ombres : heure légale avec le fuseau et la longitude", (await ombres.getAttribute("data-planche-ombres-heure")) === "legale");
 await ombres.locator('[data-planche-option="heure"]').fill("13.5");
 await ombres.locator('[data-planche-option="heure"]').dispatchEvent("input");

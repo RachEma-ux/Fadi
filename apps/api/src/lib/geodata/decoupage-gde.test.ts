@@ -38,6 +38,7 @@ function hote() {
     if (sql.startsWith("SELECT ST_Transform")) return { rows: [{ geom: "plan" }] };
     if (sql.includes("PostGIS_Full_Version")) return { rows: [{ valide: true, aire: 96, moteur: "T02", emprise: "bbox" }] };
     if (sql.includes("bool_and(NOT geometrie")) return { rows: [stock] };
+    if (sql.includes("AS objets_ecartes")) return { rows: [{ objets_ecartes: 0 }] };
     if (sql.includes("ST_Intersection")) return { rows: [{ nombre: 1, ok: true, valide: true, sommets: 5,
       taille: 100, couverture: 96, objets: [] }] };
     if (sql.includes("INSERT INTO geodata_decoupages")) {

@@ -35,6 +35,7 @@ const version = {
     fiche: "témoin", versionId: "v-test", coucheId: "c-test", titre: "Publication témoin", producteur: "Témoin", libelleVersion: "Édition témoin",
     millesime: null, licence: "", attribution: "", qualification: "", droits: lireDroits({ consultation: "autorise" }),
     raster: false, objetsDansTerritoire: true, empriseIntersecte: true,
+    precision: "Écart moyen de 4 m (déclaration témoin).",
 };
 const matrice = calculerMatriceDisponibilite({
     territoire: { pays: "MA", code: null, rang: null, nom: "Territoire témoin" },

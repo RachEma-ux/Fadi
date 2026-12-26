@@ -50,9 +50,9 @@ export function vueCouranteRecit(selection: SelectionContexteStudio05 | null, in
   };
 }
 
-type Lire = (chemin: string) => Promise<{ zones?: unknown }>;
+type Lire = (chemin: string) => Promise<{ zones?: unknown; tronque?: unknown }>;
 type Poster = (chemin: string, corps: unknown) => Promise<{ lectures?: unknown }>;
-const lireApi: Lire = chemin => apiRequest<{ zones?: unknown }>(chemin, { cache: "no-store" });
+const lireApi: Lire = chemin => apiRequest<{ zones?: unknown; tronque?: unknown }>(chemin, { cache: "no-store" });
 const posterApi: Poster = (chemin, corps) => apiRequest<{ lectures?: unknown }>(chemin, {
   method: "POST", body: JSON.stringify(corps), cache: "no-store",
 });
@@ -141,12 +141,13 @@ export const relireRecit = (lire: Lire = lireApi, options: { etude?: string; pos
       );
       return lectureMesure(Array.isArray(lectures) ? lectures[0] as LectureResultatRecue : undefined, reference.resultat);
     }
-    const { zones } = await lire("/geodata/api/zones");
+    const { zones, tronque } = await lire("/geodata/api/zones");
     const liste = Array.isArray(zones) ? zones as ZoneGeoData[] : [];
     const lu = lireSituation(liste, { id: reference.zone.id, revision: String(reference.zone.revision) });
     if (lu.etat === "prete") return { etat: "disponible", apercu: <PlanSituation plan={lu.plan} nom={lu.nom} /> } satisfies RelectureRecit;
     const autreRevision = liste.some(z => z?.id === reference.zone.id && String(z.revision) !== String(reference.zone.revision));
-    return { etat: "indisponible", motif: autreRevision ? "zone_divergente" : "indisponible" };
+    if (autreRevision) return { etat: "indisponible", motif: "zone_divergente" };
+    return { etat: "indisponible", motif: tronque === true && !liste.some(z => z?.id === reference.zone.id) ? "zone_hors_liste" : "indisponible" };
   };
 
 const nombre = (n: number) => new Intl.NumberFormat(

@@ -10,7 +10,7 @@ import {
 } from './migration-lib.mjs';
 import { executer, lireArguments } from './simuler-migration.mjs';
 import { estCopieMarquee, ouvrirSessionLecture, RefusLecture } from './lecture.mjs';
-import { nomBaseSynthetiqueAdmis } from './jeu-synthetique.mjs';
+import { EMPREINTE_CATALOGUE_LIVRE, nomBaseSynthetiqueAdmis } from './jeu-synthetique.mjs';
 
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const pt = (x, y) => ({ x, y, frame: 'local', unit: 'm' });
@@ -391,6 +391,9 @@ describe('gardes de base (I1, I2)', () => {
   it('I2 : le jeu synthétique n\'écrit que dans une base *_mig ou *_synth', () => {
     for (const nom of ['fadi_mig', 'x_synth']) assert.ok(nomBaseSynthetiqueAdmis(nom), nom);
     for (const nom of ['fadi', 'prod_copie', '_synth', 'fadi_mig2']) assert.ok(!nomBaseSynthetiqueAdmis(nom), nom);
+  });
+  it('la seule ligne de fichier admise dans une base neuve est la table du catalogue livrée avec l\'application', () => {
+    assert.equal(sha256(fs.readFileSync(path.join(RACINE, 'docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv'))), EMPREINTE_CATALOGUE_LIVRE);
   });
 });
 

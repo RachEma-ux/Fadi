@@ -2,7 +2,7 @@ import { t } from "../messages";
 import { useEffect, useMemo, useState } from "react";
 import {
   entreeCommande, comparerSeancesC5, confirmerLocalC5, conserverSeanceC5, deciderSeanceC5, grilleVisiteC5,
-  lireNombreSaisi, observerLocalC5, pieceVisaC5, referencesDe, releverSeanceC5, seancesC5,
+  descriptionVariante, lireNombreSaisi, observerLocalC5, pieceVisaC5, referencesDe, releverSeanceC5, seancesC5, varianteComptee,
   type Modele, type Reference, type ConflitC5,
 } from "@parcours/sandbox-planche-model";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -165,6 +165,8 @@ export function VisiteC5({modele,lecture,appliquer}:Projet) {
       doc.body.appendChild(el);
     };
     ajouter("h1","Visite par local");
+    const variante=varianteComptee(modele);
+    if (variante!==undefined) ajouter("p",descriptionVariante(variante));
     ajouter("p","Numéro / Lot / Entreprise / Description / État / Échéance");
     for (const l of grille.locaux) {
       ajouter("h2",[l.numero,l.nom,l.niveau??absent].join(" / "));
@@ -173,6 +175,10 @@ export function VisiteC5({modele,lecture,appliquer}:Projet) {
     }
     ajouter("h2","Sans rattachement");
     for (const r of libres) ajouter("p",texteReserve(r));
+    if (grille.autreVariante.length) {
+      ajouter("h2","Rattachées à une autre variante");
+      for (const r of grille.autreVariante) ajouter("p",texteReserve(r));
+    }
     win.print();
   }
   return <div className="planche-c3 c5-opr"><section>
@@ -185,6 +191,7 @@ export function VisiteC5({modele,lecture,appliquer}:Projet) {
     <div>Réserves ouvertes<span>{ligne?.reserves.filter(r=>r.statut==="ouverte").length??absent}</span></div>
     <div>Réserves levées<span>{ligne?.reserves.filter(r=>r.statut==="levee").length??absent}</span></div>
     <div>Sans rattachement<span>{libres.length}</span></div>
+    {grille.autreVariante.length>0 && <div data-c5-autre-variante>Rattachées à une autre variante<span>{grille.autreVariante.length}</span></div>}
     {ligne?.reserves.map(r=><p key={r.id}>{texteReserve(r)}</p>)}
     <p>Les rattachements incertains restent à confirmer.</p>
     <label>Réserve à rattacher<select value={reserve} disabled={lecture || !ligne} onChange={e=>viser(e.target.value)}>

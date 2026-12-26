@@ -29,6 +29,8 @@ export interface PropsPanneauTerrain {
   /** Source lue au centre (avant chargement) ou celle du terrain chargé. */
   readonly source: SourceTerrainLue | null;
   readonly charge: InfoTerrainSite | null;
+  /** Le relief en place a été posé avant que son crédit soit gardé en entier. */
+  readonly creditAReprendre: boolean;
   readonly progression: { readonly n: number; readonly total: number } | null;
   readonly erreur: string | null;
   readonly note: string | null;
@@ -165,6 +167,13 @@ export function PanneauTerrain(p: PropsPanneauTerrain) {
           </tr>
         </tbody>
       </table>
+      {p.creditAReprendre && (
+        <p className="planche-reduire-note" role="note" data-planche-terrain-credit-ancien>
+          {t("planche.terrain.credit-ancien")}
+          {p.charge?.cotes?.length ? ` ${t("planche.terrain.credit-ancien.cotes")}` : ""}
+          {p.charge?.leve ? ` ${t("planche.terrain.credit-ancien.leve")}` : ""}
+        </p>
+      )}
       <div className="planche-types-murs-boutons">
         <button type="button" className="est-principal" disabled={p.lecture || enCours || !p.plan || !p.centre} onClick={p.onCharger} data-planche-terrain-charger>
           {t("planche.terrain.charger")}

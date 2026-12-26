@@ -9,6 +9,11 @@ import type { CouchePrix, EtatDonneePrix, ValiditeEdition } from "./types.js";
 /** Statuts d'une source (Concept §2). Seules `autorisee` et `active` permettent l'usage des données. */
 export const STATUTS_SOURCE_PRIX = ["candidate", "qualifiee", "autorisee", "active", "bloquee", "suspendue", "retiree"] as const;
 export type StatutSourcePrix = (typeof STATUTS_SOURCE_PRIX)[number];
+/**
+ * Statut effectif : une source autorisée dont la revue des droits est échue, ou dont la licence ou la preuve manque, est
+ * « droits-a-revoir » et ne permet plus l'usage des données. Jamais écrit au registre : il se dérive à la lecture.
+ */
+export type StatutEffectifSourcePrix = StatutSourcePrix | "droits-a-revoir";
 
 /** Règle de fraîcheur versionnée : au-delà de `joursMaximum` après la date des données, la couche est périmée. */
 export interface RegleFraicheur {
@@ -24,7 +29,7 @@ export const REGLE_FRAICHEUR_V1: RegleFraicheur = { version: "fraicheur-v1", jou
 
 export interface EntreeEtatCouche {
   readonly couche: CouchePrix;
-  readonly source: { readonly statut: StatutSourcePrix; readonly motifBlocage?: string | null };
+  readonly source: { readonly statut: StatutEffectifSourcePrix; readonly motifBlocage?: string | null };
   /** Édition retenue, ou null si aucune édition n'existe. */
   readonly edition: {
     /** Validité déclarée (couche officielle) ; null pour une édition d'annonces ou d'agrégat publié. */
@@ -43,7 +48,7 @@ export interface EntreeEtatCouche {
 
 /** Codes stables des motifs d'état. */
 export type MotifEtatCouche =
-  | `source-${Exclude<StatutSourcePrix, "autorisee" | "active">}`
+  | `source-${Exclude<StatutEffectifSourcePrix, "autorisee" | "active">}`
   | "aucune-edition"
   | "aucune-donnee"
   | "import-echoue"
@@ -65,6 +70,7 @@ export const MOTIFS_PRODUIT_PRIX = ["aucune-source", "aucune-publication"] as co
  */
 export const MOTIFS_COUCHE_PRIX = [
   ...STATUTS_SOURCE_PRIX.filter((s) => s !== "autorisee" && s !== "active").map((s) => `source-${s}` as const),
+  "source-droits-a-revoir",
   "aucune-edition", "aucune-donnee", "import-echoue", "edition-historique", "validite-non-verifiee", "date-donnees-inconnue", "donnees-perimees",
   ...MOTIFS_PRODUIT_PRIX,
 ] as readonly (MotifEtatCouche | (typeof MOTIFS_PRODUIT_PRIX)[number])[];

@@ -8,6 +8,7 @@ import { MAX_PROFONDEUR_MONDE, profondeurObjets } from "./services-extensions.js
 import { controlerRecolement, sommetsDuDessin, triangleAvecAire, trianglesAuProjet, type Reference } from "./references.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { reservesDe } from "./reserves.js";
+import { modeleCompte } from "./variantes-vue.js";
 
 /** La pièce décrit un contrôle, jamais un accord. Le seuil n'est applicable qu'avec sa source. */
 export function pieceVisaC5(m:Modele, reference:Reference, positions:ArrayLike<number>, valeur:number|null, source:string) {
@@ -163,10 +164,13 @@ export function confirmerLocalC5(m:Modele,reserve:string,local:string) {
 export function observerLocalC5(m:Modele,local:string,observation:string) {
   return texte(observation) && locauxTries(m).some(l=>l.id===local)?inscrire(m,visites,"l-"+local,observation.trim()):null;
 }
+/** Grille de visite de la base et de la variante active ; une réserve d'un local d'une autre variante est dite à part. */
 export function grilleVisiteC5(m:Modele) {
   const d=donnees(m,visites);
-  const locaux=locauxTries(m);
-  const parId=new Set(locaux.map(l=>l.id));
+  const parId=new Set(locauxTries(m).map(l=>l.id));
+  const vu=modeleCompte(m);
+  const locaux=locauxTries(vu);
+  const vus=new Set(locaux.map(l=>l.id));
   const reserves=reservesDe(m).map(r=>{
     const local=d["r-"+r.id];
     return {id:r.id,numero:r.numero,description:r.description||null,lot:r.lot||null,entreprise:r.entreprise||null,
@@ -174,7 +178,7 @@ export function grilleVisiteC5(m:Modele) {
   });
   return {locaux:locaux.map(l=>{
     const observation=d["l-"+l.id];
-    return {id:l.id,nom:l.nom,numero:l.numero,niveau:mesurerLocal(m,l).niveau?.nom??null,
+    return {id:l.id,nom:l.nom,numero:l.numero,niveau:mesurerLocal(vu,l).niveau?.nom??null,
       observation:texte(observation)?observation:null,reserves:reserves.filter(r=>r.local===l.id)};
-  }),sansLocal:reserves.filter(r=>!r.local)};
+  }),sansLocal:reserves.filter(r=>!r.local),autreVariante:reserves.filter(r=>r.local && !vus.has(r.local))};
 }

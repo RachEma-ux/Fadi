@@ -6,10 +6,8 @@
 import { useState } from "react";
 import { developpeTole, type Commande, type ModeleAtelier, type Occurrence, type Point2 } from "@parcours/atelier-model";
 import { type EtatUi } from "../etat-ui";
-import { NOMBRES } from "../../../../lib/i18n";
 import { lireNombre as nombre } from "../../../../lib/non-evalue";
 
-const fmt = (v: number, d = 1) => v.toLocaleString(NOMBRES, { maximumFractionDigits: d });
 type OnCommandes = ((commandes: Commande[], label: string) => void) | undefined;
 const P = (x: number, y: number): Point2 => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, frame: "local", unit: "m" });
 const mm = (v: string): { value: number; unit: "m" } | null => { const n = Number(v.replace(",", ".")); return Number.isFinite(n) && n > 0 ? { value: n / 1000, unit: "m" } : null; };
@@ -99,23 +97,12 @@ function DessinDeveloppe({ dev }: { dev: ReturnType<typeof developpeTole> }) {
   );
 }
 
-export function FicheTole({ o, etat, readOnly, onCommandes }: { o: Occurrence<"tole">; etat: ModeleAtelier; readOnly: boolean; onCommandes?: OnCommandes }) {
+/** Développé dessiné de la tôle ; ses dimensions et ses paramètres sont dans les sections de la fiche (O62). */
+export function FicheTole({ o, etat }: { o: Occurrence<"tole">; etat: ModeleAtelier }) {
   const dev = developpeTole(etat, o);
-  const evalue = dev.nonEvalues.length === 0;
-  const pliage = o.params.pliage ? ("catalogueId" in o.params.pliage ? `table ${etat.definitions[o.params.pliage.catalogueId]?.nom ?? o.params.pliage.catalogueId}` : `K = ${o.params.pliage.facteurK} (${o.params.pliage.source})`) : "aucun";
   return (
     <div className="fiche-structure" data-fiche-tole>
-      <dl className="inspecteur-champs">
-        <div className="champ"><dt>Face de base</dt><dd>{Math.round(o.params.longueur.value * 1000)} × {Math.round(o.params.largeur.value * 1000)} mm · e {fmt(o.params.epaisseur.value * 1000)} mm · r {fmt(o.params.rayonInterieur.value * 1000)} mm</dd></div>
-        <div className="champ"><dt>Matériau</dt><dd>{o.params.materiau ?? "non évalué"}</dd></div>
-        <div className="champ"><dt>Plis</dt><dd data-tole-plis>{o.params.plis.length ? o.params.plis.map((p) => `${p.bord} : ${fmt(p.angle.value)}°, aile ${Math.round(p.longueur.value * 1000)} mm`).join(" ; ") : "aucun"}</dd></div>
-        <div className="champ"><dt>Paramètres de pliage</dt><dd>{pliage}</dd></div>
-        <div className="champ"><dt>Développé</dt><dd data-tole-developpe>{evalue ? `${fmt(dev.encombrement.longueur * 1000)} × ${fmt(dev.encombrement.largeur * 1000)} mm · ${fmt(dev.aire, 4)} m²` : `non évalué (paramètres de pliage absents pour ${dev.nonEvalues.join(", ")})`}</dd></div>
-      </dl>
-      {evalue && o.params.plis.length > 0 && <DessinDeveloppe dev={dev} />}
-      <div className="boutons">
-        {o.params.plis.map((p) => <button key={p.bord} type="button" disabled={readOnly || !onCommandes} data-tole-deplier={p.bord} onClick={() => onCommandes?.([{ type: "tole.deplier", params: { id: o.id, bord: p.bord } }], `Retirer le pli ${p.bord}`)}>Retirer le pli {p.bord}</button>)}
-      </div>
+      {dev.nonEvalues.length === 0 && o.params.plis.length > 0 && <DessinDeveloppe dev={dev} />}
       <p className="inspecteur-aide">Table de pliage et développés : mode Documents → tableau « Table de pliage et développés ».</p>
     </div>
   );

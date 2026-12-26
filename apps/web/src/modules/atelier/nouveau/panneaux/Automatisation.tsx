@@ -12,6 +12,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { accord, type Commande, type ModeleAtelier, type ParametreScript, type ScriptAtelier } from "@parcours/atelier-model";
 import { api, type AtelierProposition, type AtelierScript } from "../../../../lib/api";
+import { reachability } from "../../../../lib/reachability";
 import type { AtelierClient } from "../../bus/atelier-client";
 import { EditeurScript } from "./EditeurScript";
 import { Graphes } from "./Graphes";
@@ -193,7 +194,7 @@ export function Automatisation({ projectId, client, etat, revision, niveauId, re
         </div>
       )}
 
-      <Graphes projectId={projectId} etat={etat} niveauId={niveauId} readOnly={readOnly} synchroniser={synchroniser} onProposition={(p) => setProposition(p)} onCommandes={onCommandes} onErreur={setErreur} />
+      <Graphes projectId={projectId} etat={etat} niveauId={niveauId} readOnly={readOnly} synchroniser={synchroniser} onRelireModele={async () => { if (reachability.get() === "reachable") await client.relireServeur(); return client.getSnapshot().etat; }} onProposition={(p) => setProposition(p)} onCommandes={onCommandes} onErreur={setErreur} />
       <Regles etat={etat} readOnly={readOnly} onCommandes={onCommandes} />
 
       <h3>Scripts</h3>

@@ -1,6 +1,6 @@
 /**
  * Services numériques du terrain (plan v1.0, lot TER-04, Issue #381) : sources publiées, valeurs au point, profils,
- * statistiques dans le polygone réel, tuiles d'altitude / pente / ombrage, courbes en tuiles vectorielles, publication et
+ * statistiques dans le polygone réel, tuiles d'altitude / pente / orientation / ombrage, courbes en tuiles vectorielles, publication et
  * retour arrière. Toujours sur les grilles **numériques** (COG d'altitude, sans rééchantillonnage pour l'analyse ;
  * aperçus seulement pour l'affichage), jamais sur des tuiles colorées.
  *
@@ -13,17 +13,20 @@
 import type { PoolClient } from "pg";
 import { fromFile, type GeoTIFF } from "geotiff";
 import {
-  couleurContinue, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
-  profil, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
-  type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
+  motifEcrit,
+  azimutPositif, couleurContinue, couleurOrientation, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
+  orientation, pente, profil, SANS_ORIENTATION, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
+  type AbsenceRelief, type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
   type ReferenceVerticale, type SourceAltitude, type StatistiquesZone,
 } from "@parcours/geodata-model";
 import { encoderPng, pngTransparent } from "../raster.js";
 import { stat } from "node:fs/promises";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
+import { empreinteDerive } from "./empreinte-derive.js";
 import {
   avecDelai, courbesDistantes, ErreurDistante, oublierDistants, plageDistante, plageDistanteEmprise, statistiquesDistantes, tuileDistante, valeursDistantes,
 } from "./fond-mondial.js";
+import { attributionAvecMentions } from "../mentions-licence.js";
 
 export type Executeur = Pick<PoolClient, "query">;
 export class ServiceRefuse extends Error {
@@ -60,6 +63,8 @@ export interface SourceTerrain {
   readonly precisionMesuree: number | null;
   readonly qualite: { readonly etat: EtatQualite; readonly rmsez: number | null; readonly p95: number | null; readonly n: number };
   readonly date: string | null;
+  /** Numéro ou libellé de version du producteur, tel que déclaré. */
+  readonly edition: string;
   readonly publieeLe: string;
   readonly doi: string | null;
   /** COG d'altitude du volume (null pour une version distante, lue à la demande). */
@@ -68,6 +73,8 @@ export interface SourceTerrain {
   readonly ombrage: string | null;
   readonly nodata: number | null;
   readonly emprise: readonly [number, number, number, number];
+  /** Rectangle entier de la grille dans son repère natif (`srid`), cellules sans donnée comprises. */
+  readonly bornes: readonly [number, number, number, number];
   /** Source distante lue à la demande (fond mondial, TER-09), ou null (version locale du volume). */
   readonly distant: AcquisitionDistante | null;
 }
@@ -98,12 +105,12 @@ function versSource(l: LigneSource): SourceTerrain {
   const pasM = l.entete.geographique ? (() => { const e = espacementMetrique(l.lat, l.entete.pas[0], l.entete.pas[1]); return Math.max(e.pasX, e.pasY); })() : l.entete.pas[0];
   const g = l.rapport?.global ?? null;
   return {
-    id: l.id, cle: l.cle, titre: d.titre, produit: l.produit, niveau: l.niveau, etat: l.etat, etiquette: l.etiquette, attribution: d.attribution, licence: d.licence,
+    id: l.id, cle: l.cle, titre: d.titre, produit: l.produit, niveau: l.niveau, etat: l.etat, etiquette: l.etiquette, attribution: attributionAvecMentions(d.attribution), licence: d.licence,
     droits: d.droits, srid: l.srid_natif, geographique: l.entete.geographique, pas: pasM, pasDeclare: d.pasNatif, referenceVerticale: l.reference_verticale,
     precisionDeclaree: d.precisionDeclaree, precisionMesuree: g?.rmsez ?? null,
     qualite: { etat: l.etat_qualite ?? "non-evaluee", rmsez: g?.rmsez ?? null, p95: g?.p95 ?? null, n: g?.n ?? 0 },
-    date: d.version.date, publieeLe: new Date(l.etat_le).toISOString(), doi: d.version.doi, altitude: l.altitude, pente: l.pente, ombrage: l.ombrage, nodata: l.nodata,
-    emprise: [l.ouest, l.sud, l.est, l.nord], distant: d.acquisition.methode === "distant" ? d.acquisition : null,
+    date: d.version.date, edition: d.version.libelle, publieeLe: new Date(l.etat_le).toISOString(), doi: d.version.doi, altitude: l.altitude, pente: l.pente, ombrage: l.ombrage, nodata: l.nodata,
+    emprise: [l.ouest, l.sud, l.est, l.nord], bornes: l.entete.bornes, distant: d.acquisition.methode === "distant" ? d.acquisition : null,
   };
 }
 
@@ -313,16 +320,49 @@ export async function valeursDansTiff(t: GeoTIFF, nodata: number | null, pts: re
 
 // ——— Point, profil, statistiques ———
 
+/**
+ * Cause de chaque point sans altitude (O50) : « sans donnée » si la grille d'un relief publié s'étend jusqu'au point,
+ * « interdit de calcul » si seul un relief publié sans ce droit s'y étend, « hors de l'emprise » sinon. L'emprise est le rectangle entier de la grille, pas la couverture valide (qui exclut déjà
+ * les cellules sans donnée). Les rectangles sont ramenés en WGS 84, jamais les points dans un repère où ils sortiraient
+ * du domaine de validité.
+ */
+export async function absencesRelief(
+  ex: Executeur, sources: readonly Pick<SourceTerrain, "bornes" | "srid">[], pts: readonly (readonly [number, number])[], interdites: readonly Pick<SourceTerrain, "bornes" | "srid">[] = [],
+): Promise<AbsenceRelief[]> {
+  if (!pts.length) return [];
+  if (!sources.length && !interdites.length) return pts.map(() => "hors-emprise");
+  const { rows } = await ex.query<{ dedans: boolean; interdit: boolean }>(`
+    WITH reliefs AS MATERIALIZED (
+      SELECT ST_Transform(ST_Segmentize(ST_MakeEnvelope(r.ouest, r.sud, r.est, r.nord, r.srid),
+               GREATEST(r.est - r.ouest, r.nord - r.sud) / 64), 4326) AS g, r.interdit
+        FROM jsonb_to_recordset($1::jsonb) AS r(ouest float8, sud float8, est float8, nord float8, srid int, interdit boolean))
+    SELECT EXISTS (SELECT 1 FROM reliefs WHERE NOT interdit AND ST_Covers(g, ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326))) AS dedans,
+           EXISTS (SELECT 1 FROM reliefs WHERE interdit AND ST_Covers(g, ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326))) AS interdit
+      FROM unnest($2::float8[], $3::float8[]) WITH ORDINALITY AS p(lon, lat, rang) ORDER BY p.rang`,
+  [JSON.stringify([...sources.map((s) => ({ ...s, interdit: false })), ...interdites.map((s) => ({ ...s, interdit: true }))]
+    .map(({ bornes: [ouest, sud, est, nord], srid, interdit }) => ({ ouest, sud, est, nord, srid, interdit }))), pts.map((p) => p[0]), pts.map((p) => p[1])]);
+  return rows.map((r) => (r.dedans ? "sans-donnee" : r.interdit ? "calcul-interdit" : "hors-emprise"));
+}
+
+const MOTIFS_ABSENCE: Readonly<Record<AbsenceRelief, string>> = {
+  "hors-emprise": "Hors de l'emprise : aucun relief publié ne s'étend jusqu'à ce point. Altitude indisponible, jamais estimée.",
+  "sans-donnee": "Sans donnée : un relief publié s'étend jusqu'à ce point, mais n'y donne aucune altitude (jamais estimée).",
+  "calcul-interdit": "Interdit de calcul : un relief publié s'étend jusqu'à ce point, mais ses droits n'autorisent pas à y lire une altitude.",
+};
+
 export async function altitudePoint(ex: Executeur, stockage: StockageTerrain | null, lon: number, lat: number, produit: ProduitTerrain) {
   // Un point n'a qu'une source : la référence verticale est celle de la première source qui a une valeur au point (aucun
   // mélange possible), jamais celle d'une source qui ne fait que recouvrir le point par son rectangle englobant.
-  const sources = ordonnerSourcesTerrain((await sourcesPubliees(ex, produit)).filter((s) => s.droits.calcul === "autorise" && lon >= s.emprise[0] && lon <= s.emprise[2] && lat >= s.emprise[1] && lat <= s.emprise[3]), produit, false);
+  const publiees = await sourcesPubliees(ex, produit);
+  const lisibles = publiees.filter((s) => s.droits.calcul === "autorise");
+  const sources = ordonnerSourcesTerrain(lisibles.filter((s) => lon >= s.emprise[0] && lon <= s.emprise[2] && lat >= s.emprise[1] && lat <= s.emprise[3]), produit, false);
   // Fond mondial (TER-09) : une source distante injoignable n'écarte pas une source plus grossière ; si aucune autre n'a
   // de valeur, l'altitude est « indisponible » (ou « chargement » si la lecture dépasse le délai), jamais estimée.
   let distante: { etat: "indisponible" | "chargement"; motif: string } | null = null;
   for (const s of sources) {
     const [p] = s.srid === 4326 ? [[lon, lat] as [number, number]] : await transformer(ex, [[lon, lat]], 4326, s.srid);
     let v: { valeur: number; methode: "bilineaire" | "cellule" } | null | undefined;
+    const debut = Date.now();
     try {
       [v] = s.distant ? await avecDelai(valeursNatives(stockage, s, [p!], ex), LIMITES_FOND_MONDIAL.delaiPointMs) : await valeursNatives(stockage, s, [p!], ex);
     } catch (e) {
@@ -330,10 +370,16 @@ export async function altitudePoint(ex: Executeur, stockage: StockageTerrain | n
       if (e instanceof ServiceRefuse && e.code === "chargement") { distante = { etat: "chargement", motif: `${s.titre} : ${e.message}` }; continue; }
       throw e;
     }
-    if (v) return { disponible: true as const, lon, lat, altitude: v.valeur, echantillonnage: v.methode, source: metadonnees(s) };
+    if (v) {
+      const lire = (pts: readonly (readonly [number, number])[]) => (s.distant ? avecDelai(valeursNatives(stockage, s, pts, ex), Math.max(0, LIMITES_FOND_MONDIAL.delaiPointMs - (Date.now() - debut))) : valeursNatives(stockage, s, pts, ex));
+      // Une orientation illisible n'enlève pas l'altitude, ni ne la retarde : un seul délai pour les deux lectures.
+      const versant = await orientationPoint(ex, s, lon, lat, p!, lire).catch((e: unknown) => { if (e instanceof ErreurDistante || e instanceof ServiceRefuse) return null; throw e; });
+      return { disponible: true as const, lon, lat, altitude: v.valeur, echantillonnage: v.methode, orientation: versant, source: metadonnees(s) };
+    }
   }
   if (distante) return { disponible: false as const, lon, lat, altitude: null, etat: distante.etat, motif: `Altitude indisponible (jamais estimée) — ${distante.motif}` };
-  return { disponible: false as const, lon, lat, altitude: null, etat: "hors-couverture" as const, motif: "Aucune version publiée ne couvre ce point : altitude indisponible (jamais estimée)." };
+  const [absence] = await absencesRelief(ex, lisibles, [[lon, lat]], publiees.filter((s) => s.droits.calcul !== "autorise"));
+  return { disponible: false as const, lon, lat, altitude: null, etat: "hors-couverture" as const, absence: absence!, motif: MOTIFS_ABSENCE[absence!] };
 }
 
 /**
@@ -353,17 +399,25 @@ function ordonnerSourcesTerrain(sources: readonly SourceTerrain[], produit: Prod
 }
 const refCode = (s: SourceTerrain) => (s.referenceVerticale.statut === "declaree" ? s.referenceVerticale.code ?? s.referenceVerticale.libelle : "non-declaree");
 
-interface VersionProfil { versionId: string; empreinte: string }
+export interface VersionProfil { versionId: string; empreinte: string }
 
-async function verifierVersionProfil(ex: Executeur, demande: VersionProfil, produit: ProduitTerrain) {
+/** Une version distante ou un dérivé ambigu ne fournit jamais de preuve numérique. */
+export async function empreinteAltitude(ex: Executeur, s: SourceTerrain): Promise<string | null> {
+  if (s.distant || !s.altitude || s.droits.calcul !== "autorise") return null;
+  const { rows } = await ex.query<{ empreinte: string }>(
+    `SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1
+      AND role = 'derive' AND nature = 'altitude' AND cle_stockage = $2`, [s.id, s.altitude]);
+  const valeur = rows.length === 1 ? rows[0]?.empreinte : null;
+  return valeur && /^[a-f0-9]{64}$/.test(valeur) ? valeur : null;
+}
+
+export async function verifierVersionProfil(ex: Executeur, demande: VersionProfil, produit: ProduitTerrain) {
   const s = await sourcePubliee(ex, demande.versionId);
   exigerUsage(s, "calcul");
   if (s.produit !== produit) throw new ServiceRefuse(409, "produit_incompatible", "Produit incompatible avec la version imposée.");
   if (s.distant || !s.altitude) throw new ServiceRefuse(409, "derive_absent", "Dérivé local d’altitude requis pour attester la lecture.");
-  const { rows } = await ex.query<{ empreinte: string }>(
-    `SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1
-      AND role = 'derive' AND nature = 'altitude' AND cle_stockage = $2`, [s.id, s.altitude]);
-  if (rows.length !== 1 || rows[0]?.empreinte !== demande.empreinte) {
+  const empreinte = await empreinteAltitude(ex, s);
+  if (!empreinte || empreinte !== demande.empreinte) {
     throw new ServiceRefuse(409, "empreinte_divergente", "L’empreinte demandée ne correspond pas au dérivé altitude.");
   }
   return s;
@@ -371,13 +425,14 @@ async function verifierVersionProfil(ex: Executeur, demande: VersionProfil, prod
 
 /** Lecture indépendante du cache de chemins. Une substitution du fichier ou
  * une écriture entre le contrôle SHA-256 et la fin des lectures invalide le reçu. */
-async function lireProfilVerifie(stockage: StockageTerrain | null, s: SourceTerrain, empreinte: string,
+export async function lireProfilVerifie(stockage: StockageTerrain | null, s: SourceTerrain, empreinte: string,
   points: readonly (readonly [number, number])[]) {
   if (!stockage || !s.altitude) throw new ServiceRefuse(503, "terrain_indisponible", "Volume terrain indisponible.");
   try {
     const chemin = stockage.chemin(s.altitude);
     const avant = await stat(chemin, { bigint: true });
-    if ((await empreinteFichier(chemin)).empreinte !== empreinte) {
+    // Le hachage complet n'est refait que si le fichier a changé depuis le dernier contrôle (revue K1, P3-3).
+    if (await empreinteDerive(chemin, avant, empreinteFichier) !== empreinte) {
       throw new ServiceRefuse(409, "empreinte_divergente", "Le fichier d’altitude diffère de son empreinte enregistrée.");
     }
     const tiff = await fromFile(chemin);
@@ -395,7 +450,7 @@ async function lireProfilVerifie(stockage: StockageTerrain | null, s: SourceTerr
   }
 }
 
-export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | null, ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain, demande?: VersionProfil): Promise<{ recu?: VersionProfil & { droits: DroitsVersion }; profil: Profil; lonLat: [number, number][]; sources: ReturnType<typeof metadonnees>[]; referencesEcartees: string[] }> {
+export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | null, ligne: readonly (readonly [number, number])[], pas: number, produit: ProduitTerrain, demande?: VersionProfil): Promise<{ recu?: VersionProfil & { droits: DroitsVersion }; profil: Profil; absences: ReadonlyMap<number, AbsenceRelief>; lonLat: [number, number][]; sources: ReturnType<typeof metadonnees>[]; referencesEcartees: string[] }> {
   if (ligne.length < 2 || ligne.length > 500) throw new ServiceRefuse(400, "invalid_input", "Ligne de 2 à 500 sommets attendue.");
   if (!(pas >= 0.05 && pas <= 10_000)) throw new ServiceRefuse(400, "invalid_input", "Pas d'échantillonnage entre 0,05 m et 10 km.");
   const [lon0, lat0] = ligne[0]!;
@@ -406,7 +461,9 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
   const lonLat = await transformer(ex, pts.map((p) => [p.x, p.y] as const), proj, 4326);
   const [o, s0, e, n] = [Math.min(...lonLat.map((p) => p[0])), Math.min(...lonLat.map((p) => p[1])), Math.max(...lonLat.map((p) => p[0])), Math.max(...lonLat.map((p) => p[1]))];
   const imposee = demande ? await verifierVersionProfil(ex, demande, produit) : null;
-  const toutes = imposee ? [imposee] : (await sourcesPubliees(ex, produit)).filter((s) => s.droits.calcul === "autorise" && s.emprise[0] <= e && s.emprise[2] >= o && s.emprise[1] <= n && s.emprise[3] >= s0);
+  const publiees = imposee ? [imposee] : await sourcesPubliees(ex, produit);
+  const lisibles = imposee ? publiees : publiees.filter((s) => s.droits.calcul === "autorise");
+  const toutes = imposee ? [imposee] : lisibles.filter((s) => s.emprise[0] <= e && s.emprise[2] >= o && s.emprise[1] <= n && s.emprise[3] >= s0);
   const ordre = ordonnerSourcesTerrain(toutes, produit);
   const ecartees = toutes.filter((s) => !ordre.includes(s)).map((s) => s.id);
   const valeurs = new Map<string, Map<string, { valeur: number; interpolee: boolean }>>();
@@ -422,17 +479,41 @@ export async function profilTerrain(ex: Executeur, stockage: StockageTerrain | n
     id: s.id, produit: s.produit, publiee: true, pas: s.pas, precisionMesuree: s.precisionMesuree, precisionDeclaree: s.precisionDeclaree?.verticaleM ?? null, date: dateDeDonnees(s.date), referenceVerticale: refCode(s),
     valeur: (x, y) => valeurs.get(s.id)!.get(`${x},${y}`) ?? null,
   }));
-  const resultat = { profil: profil(locale, pas, sourcesAlt, LIMITES_SERVICES.pointsProfil), lonLat, sources: ordre.map(metadonnees), referencesEcartees: ecartees };
+  const trace = profil(locale, pas, sourcesAlt, LIMITES_SERVICES.pointsProfil);
+  // Cause de chaque point sans altitude, sur les reliefs que ce profil peut lire (une référence verticale écartée n'en est pas).
+  const vides = trace.points.flatMap((p, i) => (p.altitude === null ? [i] : []));
+  const causes = await absencesRelief(ex, lisibles.filter((s) => !ordre.length || refCode(s) === refCode(ordre[0]!)), vides.map((i) => lonLat[i]!),
+    publiees.filter((s) => !lisibles.includes(s)));
+  const absences = new Map(vides.map((i, k) => [i, causes[k]!]));
+  const resultat = { profil: trace, absences, lonLat, sources: ordre.map(metadonnees), referencesEcartees: ecartees };
   if (!demande) return resultat;
-  if (!resultat.profil.points.some(p => p.altitude !== null)) {
-    throw new ServiceRefuse(422, "profil_sans_donnee", "Aucune altitude lue sur la version imposée.");
-  }
+  // Une ligne entièrement hors couverture est une lecture faite, toute en lacunes : le reçu vide le dit, sans refus.
   const confirmee = await verifierVersionProfil(ex, demande, produit);
   return { ...resultat, recu: { versionId: confirmee.id, empreinte: demande.empreinte, droits: confirmee.droits } };
 }
 
+/**
+ * Meilleur relief qui peut prouver un résultat sur cette zone (GeoJSON, WGS 84) : MNT publié, local et réel, avec les droits
+ * demandés. Un fond mondial lu à la demande ou un jeu étiqueté (synthétique, démonstration) ne prouve jamais rien.
+ */
+export async function reliefProbant(ex: Executeur, geo: string, usages: readonly (keyof DroitsVersion)[]): Promise<SourceTerrain | null> {
+  // Une surface commune est exigée : deux dalles voisines partagent un bord sans se recouvrir. Un relief qui couvre toute la zone passe devant.
+  const { rows } = await ex.query<{ id: string; entier: boolean }>(`SELECT c.terrain_version_id AS id, ST_Covers(c.geom, z.g) AS entier
+    FROM geodata_terrain_couvertures c, (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS g) z WHERE c.geom && z.g AND ST_Relate(c.geom, z.g, 'T********')`, [geo]);
+  const entier = new Map(rows.map((r) => [r.id, r.entier]));
+  const probantes = ordonnerSourcesTerrain((await sourcesPubliees(ex, "MNT"))
+    .filter((s) => entier.has(s.id) && !s.distant && s.etiquette === null && usages.every((u) => s.droits[u] === "autorise")), "MNT");
+  return probantes.find((s) => entier.get(s.id)) ?? probantes[0] ?? null;
+}
+
+/** Grille lue par les statistiques : l'altitude par défaut, ou la pente calculée au traitement (NoData propre au dérivé). */
+export interface DeriveStatistique { readonly nature: "altitude" | "pente"; readonly budget: number }
+const DERIVE_ALTITUDE: DeriveStatistique = { nature: "altitude", budget: LIMITES_SERVICES.cellulesStatistiques };
+/** NoData écrit par `calculerDerives` dans le dérivé de pente. */
+const NODATA_PENTE = -9999;
+
 /** Statistiques d'altitude dans un polygone WGS 84 (anneaux : extérieur puis trous), sur la version choisie ou la meilleure. */
-export async function statistiquesTerrain(ex: Executeur, stockage: StockageTerrain | null, anneaux: readonly (readonly (readonly [number, number])[])[], produit: ProduitTerrain, versionId: string | null): Promise<{ statistiques: StatistiquesZone; surfaceZoneM2: number; surfaceValideM2: number; couvertureValide: number; source: ReturnType<typeof metadonnees> } | { indisponible: true; motif: string }> {
+export async function statistiquesTerrain(ex: Executeur, stockage: StockageTerrain | null, anneaux: readonly (readonly (readonly [number, number])[])[], produit: ProduitTerrain, versionId: string | null, derive: DeriveStatistique = DERIVE_ALTITUDE): Promise<{ statistiques: StatistiquesZone; surfaceZoneM2: number; surfaceValideM2: number; couvertureValide: number; source: ReturnType<typeof metadonnees> } | { indisponible: true; motif: string }> {
   const geo = JSON.stringify({ type: "Polygon", coordinates: anneaux });
   let s: SourceTerrain | undefined;
   if (versionId) { s = await sourcePubliee(ex, versionId); exigerUsage(s, "calcul"); }
@@ -446,28 +527,31 @@ export async function statistiquesTerrain(ex: Executeur, stockage: StockageTerra
     `SELECT ST_AsGeoJSON(t) AS g, CASE WHEN $3 THEN ST_Area(ST_SetSRID(ST_GeomFromGeoJSON($1), 4326)::geography) ELSE ST_Area(t) END AS aire
        FROM (SELECT ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON($1), 4326), $2::int) AS t) x`, [geo, s.srid, s.geographique])).rows;
   const anneauxNatifs = (JSON.parse(natif!.g) as { coordinates: [number, number][][] }).coordinates;
+  if (s.distant && derive.nature !== "altitude") throw new ServiceRefuse(409, "derive_absent", "Une source lue à la demande n'a pas de dérivé de pente.");
   if (s.distant) {
     // Fond mondial (TER-09) : grille native de chaque dalle, dans le polygone réel, budget de cellules lues à la demande.
     const r = await avecDelai(statistiquesDistantes(ex, s, anneauxNatifs), LIMITES_FOND_MONDIAL.delaiCalculMs).catch(versRefus);
-    const surfaceValide = r.statistiques.cellulesValides * r.aireCellule;
-    return { statistiques: r.statistiques, surfaceZoneM2: natif!.aire, surfaceValideM2: surfaceValide, couvertureValide: natif!.aire > 0 ? Math.min(1, surfaceValide / natif!.aire) : 0, source: metadonnees(s) };
+    return { statistiques: r.statistiques, surfaceZoneM2: natif!.aire, surfaceValideM2: r.surfaceValideM2, couvertureValide: natif!.aire > 0 ? Math.min(1, r.surfaceValideM2 / natif!.aire) : 0, source: metadonnees(s) };
   }
-  if (!stockage || !s.altitude) throw new ServiceRefuse(503, "terrain_indisponible", "Aucun volume terrain configuré sur ce serveur.");
-  const t = await ouvrir(stockage.chemin(s.altitude));
+  const cle = s[derive.nature], nodata = derive.nature === "pente" ? NODATA_PENTE : s.nodata;
+  if (!stockage || !cle) throw new ServiceRefuse(503, "terrain_indisponible", "Aucun volume terrain configuré sur ce serveur.");
+  const t = await ouvrir(stockage.chemin(cle));
   const g = await georef(t, 0);
   const pix = anneauxNatifs.map((a) => a.map(([x, y]) => [(x - g.ox) / g.rx, (y - g.oy) / g.ry] as [number, number]));
   const tous = pix.flat();
-  const f = await lireFenetre(t, 0, Math.min(...tous.map((p) => p[0])), Math.min(...tous.map((p) => p[1])), Math.max(...tous.map((p) => p[0])), Math.max(...tous.map((p) => p[1])), LIMITES_SERVICES.cellulesStatistiques);
+  const f = await lireFenetre(t, 0, Math.min(...tous.map((p) => p[0])), Math.min(...tous.map((p) => p[1])), Math.max(...tous.map((p) => p[0])), Math.max(...tous.map((p) => p[1])), derive.budget);
   const vide: StatistiquesZone = { cellulesZone: 0, cellulesValides: 0, min: null, max: null, moyenne: null, ecartType: null };
-  const statistiques = f ? statistiquesZone({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata }, pix.map((a) => a.map(([c, l]) => [c - f.c0, l - f.l0] as [number, number]))) : vide;
-  const aireCellule = s.geographique ? (() => { const e = espacementMetrique((s.emprise[1] + s.emprise[3]) / 2, Math.abs(g.rx), Math.abs(g.ry)); return e.pasX * e.pasY; })() : Math.abs(g.rx * g.ry);
+  const statistiques = f ? statistiquesZone({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata }, pix.map((a) => a.map(([c, l]) => [c - f.c0, l - f.l0] as [number, number]))) : vide;
+  const latitudes = anneauxNatifs.flat().map((p) => p[1]);
+  // Aire d'une cellule à la latitude de la zone, jamais à celle du milieu de la source.
+  const aireCellule = s.geographique ? (() => { const e = espacementMetrique((Math.min(...latitudes) + Math.max(...latitudes)) / 2, Math.abs(g.rx), Math.abs(g.ry)); return e.pasX * e.pasY; })() : Math.abs(g.rx * g.ry);
   const surfaceValideM2 = statistiques.cellulesValides * aireCellule;
   return { statistiques, surfaceZoneM2: natif!.aire, surfaceValideM2, couvertureValide: natif!.aire > 0 ? Math.min(1, surfaceValideM2 / natif!.aire) : 0, source: metadonnees(s) };
 }
 
 // ——— Tuiles ———
 
-export type StyleTuile = "altitude" | "pente" | "ombrage";
+export type StyleTuile = "altitude" | "pente" | "orientation" | "ombrage";
 const plages = new Map<string, [number, number]>();
 const cacheTuiles = new Map<string, Buffer>();
 
@@ -518,8 +602,31 @@ export async function plageEmprise(ex: Executeur, stockage: StockageTerrain | nu
   return Number.isFinite(min) ? [min, max] : null;
 }
 
-/** Tuile PNG 256 × 256 (Web Mercator) d'une version : altitude (palette sans bleu), pente ou ombrage ; transparente hors couverture. */
-export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | null, s: SourceTerrain, style: StyleTuile, z: number, x: number, y: number, plage: [number, number] | null): Promise<Buffer> {
+/**
+ * Azimut du nord géographique dans la grille, en degrés (convergence des méridiens), entre un point et un autre plus au
+ * nord sur le même méridien, tous deux dans le repère natif. Nul pour une grille en longitude et latitude.
+ */
+const nordDansLaGrille = (sud: readonly [number, number], nord: readonly [number, number]) => (Math.atan2(nord[0] - sud[0], nord[1] - sud[1]) * 180) / Math.PI;
+
+/**
+ * Orientation et pente au point (GEO-242) : Horn sur neuf altitudes prises au pas du jeu autour du point, azimut ramené
+ * au nord géographique. null si une seule des neuf manque : rien n'est complété.
+ */
+async function orientationPoint(ex: Executeur, s: SourceTerrain, lon: number, lat: number, natif: readonly [number, number], lire: (pts: readonly (readonly [number, number])[]) => Promise<({ valeur: number; methode: "bilineaire" | "cellule" } | null)[]>): Promise<{ azimut: number | null; pente: number } | null> {
+  const degre = s.geographique ? espacementMetrique(lat, 1, 1) : { pasX: 1, pasY: 1 };
+  const dx = s.pas / degre.pasX, dy = s.pas / degre.pasY;
+  const voisins = await lire([1, 0, -1].flatMap((j) => [-1, 0, 1].map((i) => [natif[0] + i * dx, natif[1] + j * dy] as const)));
+  if (voisins.some((v) => !v || v.methode !== "bilineaire")) return null;
+  const grille = { largeur: 3, hauteur: 3, valeurs: voisins.map((v) => v!.valeur), nodata: null, pasX: s.pas, pasY: s.pas };
+  const az = orientation(grille)[4]!, p = pente(grille)[4]!;
+  if (az === SANS_ORIENTATION) return { azimut: null, pente: p };
+  if (s.geographique) return { azimut: az, pente: p };
+  const [sud, nord] = await transformer(ex, [[lon, lat - 1e-4], [lon, lat + 1e-4]], 4326, s.srid);
+  return { azimut: azimutPositif(az - nordDansLaGrille(sud!, nord!)), pente: p };
+}
+
+/** Tuile PNG 256 × 256 (Web Mercator) d'une version : altitude (palette sans bleu), pente, orientation ou ombrage ; transparente hors couverture. `penteMin` : seuil demandé sous lequel aucune orientation n'est donnée. */
+export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | null, s: SourceTerrain, style: StyleTuile, z: number, x: number, y: number, plage: [number, number] | null, penteMin: number | null = null): Promise<Buffer> {
   const [o, n] = lonLatTuile(z, x, y, 0, 0);
   const [e, sud] = lonLatTuile(z, x, y, 256, 256);
   if (e < s.emprise[0] || o > s.emprise[2] || n < s.emprise[1] || sud > s.emprise[3]) return pngTransparent();
@@ -527,18 +634,19 @@ export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | nu
   const lue = style === "altitude" && !plage ? await plageVersion(stockage, s, ex) : null;
   if (style === "altitude" && !plage && !lue) throw new ServiceRefuse(422, "plage_requise", "Plage d'altitude de la version non évaluée (source mondiale en dalles) : légende adaptée à la vue ou à une zone requise.");
   const plageEff = style === "altitude" ? (plage ?? lue)! : style === "pente" ? ([0, 45] as [number, number]) : ([1, 255] as [number, number]);
-  const cle = `${s.id}|${style}|${plageEff.join(",")}|${z}/${x}/${y}`;
+  const cle = `${s.id}|${style}|${style === "orientation" ? (penteMin ?? "") : plageEff.join(",")}|${z}/${x}/${y}`;
   const deja = cacheTuiles.get(cle);
   if (deja) return deja;
   if (s.distant) {
-    const rgba = await avecDelai(tuileDistante(ex, s, style, z, x, y, (px, py) => lonLatTuile(z, x, y, px, py), plageEff), LIMITES_FOND_MONDIAL.delaiTuileMs).catch(versRefus);
+    const rgba = await avecDelai(tuileDistante(ex, s, style, z, x, y, (px, py) => lonLatTuile(z, x, y, px, py), plageEff, penteMin), LIMITES_FOND_MONDIAL.delaiTuileMs).catch(versRefus);
     const png = rgba ? encoderPng(rgba, 256, 256) : pngTransparent();
     if (cacheTuiles.size >= 512) cacheTuiles.delete(cacheTuiles.keys().next().value!);
     cacheTuiles.set(cle, png);
     return png;
   }
   if (!stockage) throw new ServiceRefuse(503, "terrain_indisponible", "Aucun volume terrain configuré sur ce serveur.");
-  const fichier = style === "altitude" ? s.altitude : style === "pente" ? s.pente : s.ombrage;
+  // L'orientation se calcule sur la grille d'altitude, à la lecture : une version déjà publiée l'a sans nouveau traitement.
+  const fichier = style === "altitude" || style === "orientation" ? s.altitude : style === "pente" ? s.pente : s.ombrage;
   if (!fichier) throw new ServiceRefuse(404, "not_found", "Dérivé absent pour cette version.");
   // Grille de contrôle 9 × 9 transformée par PostGIS, interpolée bilinéairement dans la tuile.
   const N = 9;
@@ -555,6 +663,13 @@ export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | nu
   const px = natifs.map(([a, b]) => [(a - g.ox) / g.rx, (b - g.oy) / g.ry] as const);
   const f = await lireFenetre(t, niveau, Math.min(...px.map((p) => p[0])) - 1, Math.min(...px.map((p) => p[1])) - 1, Math.max(...px.map((p) => p[0])) + 2, Math.max(...px.map((p) => p[1])) + 2, 16_000_000);
   if (!f) return pngTransparent();
+  const aspects = style === "orientation" ? orientation({
+    largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata,
+    pasX: s.geographique ? (l) => espacementMetrique(g.oy + (f.l0 + l + 0.5) * g.ry, Math.abs(g.rx), Math.abs(g.ry)).pasX : Math.abs(g.rx),
+    pasY: s.geographique ? espacementMetrique(g.oy + (f.l0 + f.hauteur / 2) * g.ry, Math.abs(g.rx), Math.abs(g.ry)).pasY : Math.abs(g.ry),
+  }, penteMin) : null;
+  // Nord géographique dans la grille, par colonne de contrôle : le bord haut et le bas d'une tuile sont sur le même méridien.
+  const nords = aspects && !s.geographique ? Array.from({ length: N }, (_, i) => nordDansLaGrille(natifs[(N - 1) * N + i]!, natifs[i]!)) : null;
   const nodata = style === "altitude" ? s.nodata : style === "pente" ? -9999 : 0;
   const rgba = new Uint8Array(256 * 256 * 4);
   for (let py = 0; py < 256; py++) {
@@ -568,9 +683,14 @@ export async function tuileTerrain(ex: Executeur, stockage: StockageTerrain | nu
       const l = (1 - tu) * (1 - tv) * p(j0, i0)[1] + tu * (1 - tv) * p(j0, i0 + 1)[1] + (1 - tu) * tv * p(j0 + 1, i0)[1] + tu * tv * p(j0 + 1, i0 + 1)[1];
       const cc = Math.floor(c) - f.c0, ll = Math.floor(l) - f.l0;
       if (cc < 0 || ll < 0 || cc >= f.largeur || ll >= f.hauteur || c < 0 || l < 0 || c >= g.largeur || l >= g.hauteur) continue;
+      const k = (py * 256 + qx) * 4;
+      if (aspects) {
+        const az = aspects[ll * f.largeur + cc]!;
+        if (Number.isFinite(az)) rgba.set(couleurOrientation(az === SANS_ORIENTATION || !nords ? az : azimutPositif(az - ((1 - tu) * nords[i0]! + tu * nords[i0 + 1]!))), k);
+        continue;
+      }
       const val = f.valeurs[ll * f.largeur + cc]!;
       if (sansValeur(val, nodata)) continue;
-      const k = (py * 256 + qx) * 4;
       if (style === "ombrage") { rgba[k] = rgba[k + 1] = rgba[k + 2] = val; rgba[k + 3] = 255; }
       else rgba.set(couleurContinue(val, plageEff[0], plageEff[1], style === "altitude" ? PALETTE_ALTITUDE : PALETTE_PENTE), k);
     }
@@ -626,14 +746,18 @@ export async function tuileCourbesDistante(ex: Executeur, s: SourceTerrain, z: n
 
 // ——— Publication et retour arrière ———
 
+/** Relit le droit de l'auteur au début de la transaction ; lève un refus s'il ne l'a plus. */
+export type Autorisation = (c: PoolClient) => Promise<void>;
+
 /**
  * Publie une version acceptée, ou republie une version remplacée (retour arrière du plan) ; la version publiée du même
  * jeu devient « remplacée ». Rien n'est effacé ; caches invalidés.
  */
-export async function publierVersion(c: PoolClient, id: string, par: string, motif: string): Promise<{ remplacee: string | null }> {
-  if (!motif || motif.trim().length < 10) throw new ServiceRefuse(400, "invalid_input", "Motif écrit requis (10 caractères au moins).");
+export async function publierVersion(c: PoolClient, id: string, par: string, motif: string, autorise?: Autorisation): Promise<{ remplacee: string | null }> {
+  if (!motifEcrit(motif, 10, Number.MAX_SAFE_INTEGER)) throw new ServiceRefuse(400, "invalid_input", "Motif écrit requis (10 caractères au moins).");
   await c.query("BEGIN");
   try {
+    await autorise?.(c);
     const [v] = (await c.query<{ cle: string; etat: string; methode: string | null }>("SELECT cle, etat, declaration->'acquisition'->>'methode' AS methode FROM geodata_terrain_versions WHERE id = $1 FOR UPDATE", [id])).rows;
     if (!v) throw new ServiceRefuse(404, "not_found", "Version de terrain introuvable.");
     // Version distante (TER-09) : aucun fichier n'est archivé tel quel (D-GD-29) ; sa publication attend la dérogation
@@ -643,7 +767,7 @@ export async function publierVersion(c: PoolClient, id: string, par: string, mot
     }
     if (v.etat !== "accepte" && v.etat !== "remplace") throw new ServiceRefuse(409, "etat_incompatible", `Version en état « ${v.etat} » : seule une version acceptée (ou remplacée, pour un retour arrière) se publie.`);
     const [{ n }] = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM geodata_terrain_couvertures WHERE terrain_version_id = $1", [id])).rows as [{ n: number }];
-    if (!n) throw new ServiceRefuse(409, "etat_incompatible", "Version sans dérivés ni couverture : la traiter avant de la publier.");
+    if (!n) throw new ServiceRefuse(409, "relief_non_traite", "Version sans dérivés ni couverture : la traiter avant de la publier.");
     const [actuelle] = (await c.query<{ id: string }>("SELECT id FROM geodata_terrain_versions WHERE cle = $1 AND etat = 'publie' FOR UPDATE", [v.cle])).rows;
     if (actuelle) {
       await c.query("UPDATE geodata_terrain_versions SET etat = 'remplace', etat_le = now() WHERE id = $1", [actuelle.id]);
@@ -652,7 +776,7 @@ export async function publierVersion(c: PoolClient, id: string, par: string, mot
     await c.query("UPDATE geodata_terrain_versions SET etat = 'publie', etat_le = now() WHERE id = $1", [id]);
     await c.query("INSERT INTO geodata_terrain_evenements (terrain_version_id, de, vers, motif, acteur_id) VALUES ($1, $2, 'publie', $3, $4)", [id, v.etat, motif, par]);
     await c.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, $2, $3, 'succes', $4)",
-      [par, v.etat === "remplace" ? "terrain.retour-arriere" : "terrain.publication", id, JSON.stringify({ remplacee: actuelle?.id ?? null })]);
+      [par, v.etat === "remplace" ? "terrain.retour-arriere" : "terrain.publication", id, JSON.stringify({ remplacee: actuelle?.id ?? null, motif: motif.trim() })]);
     await c.query("COMMIT");
     invaliderCaches();
     return { remplacee: actuelle?.id ?? null };
@@ -660,4 +784,53 @@ export async function publierVersion(c: PoolClient, id: string, par: string, mot
     await c.query("ROLLBACK").catch(() => undefined);
     throw e;
   }
+}
+
+/**
+ * Retire une version publiée ou remplacée, avec son motif. Rien n'est effacé, mais aucun état ne suit le retrait : la
+ * base refuse de republier une version retirée. Retirer la version publiée n'en publie aucune autre à sa place.
+ */
+export async function retirerVersion(c: PoolClient, id: string, par: string, motif: string, autorise?: Autorisation): Promise<void> {
+  const ecrit = motifEcrit(motif);
+  if (!ecrit) throw new ServiceRefuse(400, "invalid_input", "Motif de retrait obligatoire (10 à 500 caractères).");
+  await c.query("BEGIN");
+  try {
+    await autorise?.(c);
+    const [v] = (await c.query<{ etat: string }>("SELECT etat FROM geodata_terrain_versions WHERE id = $1 FOR UPDATE", [id])).rows;
+    if (!v) throw new ServiceRefuse(404, "not_found", "Version de terrain introuvable.");
+    if (v.etat !== "publie" && v.etat !== "remplace") throw new ServiceRefuse(409, "etat_incompatible", "Seule une version publiée ou remplacée se retire.");
+    await c.query("UPDATE geodata_terrain_versions SET etat = 'retire', etat_le = now() WHERE id = $1", [id]);
+    await c.query("INSERT INTO geodata_terrain_evenements (terrain_version_id, de, vers, motif, acteur_id) VALUES ($1, $2, 'retire', $3, $4)", [id, v.etat, ecrit, par]);
+    await c.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, 'terrain.retrait', $2, 'succes', $3)",
+      [par, id, JSON.stringify({ de: v.etat, motif: ecrit })]);
+    await c.query("COMMIT");
+    invaliderCaches();
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Version de relief telle que l'administration la lit : ni fichier, ni clé de stockage, ni emprise. */
+export interface ReliefAdministre {
+  readonly id: string; readonly titre: string; readonly produit: ProduitTerrain; readonly etat: string; readonly etatLe: string;
+  /** Un relief du même jeu est publié : publier celui-ci le remplacera. */
+  readonly remplacera: boolean;
+  readonly date: string | null; readonly attribution: string; readonly licence: string; readonly etiquette: string | null; readonly motifRetrait: string | null;
+}
+
+/** Reliefs qui se publient ou se retirent, et ceux déjà retirés, du plus récemment changé au plus ancien. */
+export async function reliefsAdministres(ex: Executeur, limite = 200): Promise<{ total: number; reliefs: ReliefAdministre[] }> {
+  const r = await ex.query<{ id: string; remplacera: boolean; produit: ProduitTerrain; etat: string; etat_le: string; declaration: DeclarationTerrain; etiquette: string | null; motif_retrait: string | null; total: number }>(`
+    SELECT v.id, v.produit, v.etat, v.etat_le, v.declaration, v.etiquette, count(*) OVER ()::int AS total,
+           EXISTS (SELECT 1 FROM geodata_terrain_versions p WHERE p.cle = v.cle AND p.etat = 'publie' AND p.id <> v.id) AS remplacera,
+           CASE WHEN v.etat = 'retire' THEN (SELECT e.motif FROM geodata_terrain_evenements e WHERE e.terrain_version_id = v.id AND e.vers = 'retire' ORDER BY e.id DESC LIMIT 1) END AS motif_retrait
+      FROM geodata_terrain_versions v WHERE v.etat IN ('accepte', 'publie', 'remplace', 'retire') ORDER BY v.etat_le DESC, v.id LIMIT $1`, [limite]);
+  return {
+    total: r.rows[0]?.total ?? 0,
+    reliefs: r.rows.map((l) => ({
+      id: l.id, remplacera: l.remplacera, titre: l.declaration.titre, produit: l.produit, etat: l.etat, etatLe: new Date(l.etat_le).toISOString(), date: l.declaration.version.date,
+      attribution: l.declaration.attribution, licence: l.declaration.licence.nom, etiquette: l.etiquette, motifRetrait: l.motif_retrait,
+    })),
+  };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { courseSolaire, estMasque, positionSoleil, silhouetteMasques } from "@parcours/core-geometry";
+import { azimutDeDirection, courseSolaire, estMasque, positionSoleil, silhouetteMasques } from "@parcours/core-geometry";
 import { creerCalculSoleil, type InstantsSolaires, type JourSoleil } from "./soleil";
 
 const noyau = { positionSoleil, courseSolaire, silhouetteMasques, estMasque };
@@ -17,7 +17,7 @@ describe("B9 · calcul solaire fourni par l’hôte", () => {
     const r = creerCalculSoleil(noyau, decalageFixe(-420)).position(jour, h);
     if (r.etat !== "evaluee") throw new Error(r.motif);
     expect(Math.abs(90 - r.valeur.soleil.hauteur - 50.11162 - 0.013)).toBeLessThan(0.05);
-    expect(Math.abs(r.valeur.soleil.azimut - 194.34024)).toBeLessThan(0.05);
+    expect(Math.abs(r.valeur.soleil.azimut! - 194.34024)).toBeLessThan(0.05);
     expect(r.valeur.visibilite).toEqual({ etat: "evaluee", valeur: "visible" });
   });
 
@@ -141,9 +141,14 @@ describe("B9-d · singularités solaires", () => {
       horloge: { mode: "solaire" }, masques: { point, maillages: [mur] } } as const;
     for (const heure of [0, 6, 12, 18]) {
       expect(calcul.position(d, heure)).toMatchObject({ valeur: {
-        soleil: { azimut: heure * 15 }, visibilite: { valeur: heure === 12 ? "masque" : "visible" },
+        // L'azimut n'est pas évalué à un pôle ; la direction, elle, tourne de 15° par heure.
+        soleil: { azimut: null }, visibilite: { valeur: heure === 12 ? "masque" : "visible" },
       } });
+      const r = calcul.position(d, heure);
+      if (r.etat !== "evaluee") throw new Error(r.motif);
+      expect(azimutDeDirection(r.valeur.soleil.direction)).toBeCloseTo(heure * 15, 9);
     }
+    expect(calcul.course(d)).toEqual({ etat: "non-evaluee", motif: "azimut-indefini" });
   });
 });
 

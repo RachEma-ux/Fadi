@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { ReferenceObjetBloc, RevisionBloc } from "@parcours/geodata-model";
-import { erreur, requete } from "../../lib/geodata/acces.js";
+import { erreur, requete, SOURCE_PRIX_SERVIE } from "../../lib/geodata/acces.js";
 
 export const blocsRouter = Router();
 
@@ -31,7 +31,7 @@ blocsRouter.get("/source/blocs", async (req, res) => {
        WHERE v.espace_id IS NULL AND s.espace_id IS NULL AND v.qualification = 'qualifiee'
          AND v.etat IN ('publiee', 'retiree') AND v.droits->>'consultation' = 'autorise'
          AND NOT EXISTS (
-           SELECT 1 FROM geodata_prix_sources p WHERE p.fiche_geodata = s.cle AND p.statut NOT IN ('active', 'autorisee')
+           SELECT 1 FROM geodata_prix_sources p WHERE p.fiche_geodata = s.cle AND NOT ${SOURCE_PRIX_SERVIE("p")}
          )
      ), quartier AS (
        SELECT geodata_quartier_atteste(o.niveau, o.proprietes) AS atteste

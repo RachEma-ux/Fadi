@@ -12,7 +12,6 @@ import {
   csvTableau,
   ECHELLES,
   empreinteAvecSousSections,
-  empreinteDe,
   FORMATS,
   genererTableau,
   grilleTableau,
@@ -43,7 +42,7 @@ import {
   zoneUtile,
 } from "@parcours/atelier-model";
 import { api, type DocumentDescriptor } from "../../../../lib/api";
-import { compositionAJour } from "./composition-a-jour";
+import { cleExternes, compositionAJour } from "./composition-a-jour";
 import { CANAL_COMPARAISON, CANAL_FEUILLE, CANAL_VUE, composerFeuilleHorsFil, empreintesDocumentsHorsFil, genererVueHorsFil, genererVueVersionHorsFil, MESSAGE_GENERATION_IMPOSSIBLE, messageGeneration, relancerGeneration } from "./generation-client";
 import type { EmpreintesDocuments } from "./generation-traitements";
 
@@ -543,9 +542,9 @@ function VueDetail({ empreintes, relance, onReessayer, sections, projectId, def,
   // B8.2e : empreinte calculée hors du fil principal ; la génération attend celle du modèle affiché.
   const empreinte = empreintes.courantes?.vues[def.id] ?? null;
   // La clé porte l'empreinte des traits externes : des traits relus régénèrent l'aperçu (avant B8.2c : seule leur présence).
-  const cleExternes = useMemo(() => (externes ? empreinteDe(externes) : "-"), [externes]);
+  const dessinExterne = useMemo(() => cleExternes(externes), [externes]);
   const generation = useGeneration<VueGeneree>(
-    empreinte !== null ? `${def.id}:${empreinte}:${cleExternes}` : null,
+    empreinte !== null ? `${def.id}:${empreinte}:${dessinExterne}` : null,
     () => genererVueHorsFil(etat, p, def.id, empreinte!, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_VUE }),
     empreintes.enCours,
     relance,
@@ -724,9 +723,9 @@ function VueDetail({ empreintes, relance, onReessayer, sections, projectId, def,
 function FeuilleDetail({ empreintes, relance, onReessayer, sections, projectId, def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { empreintes: Empreintes; relance: number; onReessayer: () => void; sections: Sections; projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: (genre: string) => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = def.params as unknown as ParamsFeuille;
   const empreinte = empreintes.courantes?.feuilles[def.id] ?? null;
-  const cleExternes = useMemo(() => (externes ? empreinteDe(externes) : "-"), [externes]);
+  const dessinExterne = useMemo(() => cleExternes(externes), [externes]);
   // La révision ne change que le cartouche : elle est confirmée par le serveur après chaque geste, sur un dessin identique.
-  const cleDessin = empreinte !== null ? `${def.id}:${empreinte}:${cleExternes}` : null;
+  const cleDessin = empreinte !== null ? `${def.id}:${empreinte}:${dessinExterne}` : null;
   const generation = useGeneration<FeuilleComposee>(
     cleDessin !== null ? `${cleDessin}:${revision}` : null,
     () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, empreinte!, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_FEUILLE }),

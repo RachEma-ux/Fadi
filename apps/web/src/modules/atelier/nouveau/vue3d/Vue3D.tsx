@@ -5,19 +5,20 @@
  * (DA-04-07) émis comme une seule commande au relâchement.
  */
 import type { Vector3 } from "three";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { atelierIfcAncragesBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { atelierIfcAncragesBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, englobant, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque, accord } from "@parcours/atelier-model";
 import { maillagesPlanche } from "@parcours/planche-model";
-import type { TuileTerrainMaillee } from "../../../../lib/moteur-3d/terrain-multiechelle";
 import { traduireTexteInterface } from "../../../../lib/i18n";
 import { etatUi, type EtatUi } from "../etat-ui";
+import { coinsDuPlan, lectureMiroir } from "../miroir-plan";
+import { ecrireNombre } from "../panneaux/modification/modele";
 import { type MaillagePlanche3D, Scene3D, type OptionsScene, type Presentation, type VueTechnique } from "./scene3d";
+import { IconeAtelier } from "../../icones/Icone";
 
 export interface PropsVue3D {
   etat: ModeleAtelier;
   ui: EtatUi;
   readOnly: boolean;
-  relief?: readonly TuileTerrainMaillee[] | null;
   contexteBcf?: () => { source: SourceBcfAtelier; etat: ModeleAtelier } | undefined;
   onCommandes: (commandes: Commande[], label: string) => void;
   /** Références externes : traits dans le repère du projet, par niveau (DA-05-11). */
@@ -134,7 +135,7 @@ function avecValeur(o: OccurrenceQuelconque, cle: "hauteur" | "epaisseur", v: nu
 
 const SANS_EXTERNES: NonNullable<PropsVue3D["externes"]> = [];
 
-export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexteBcf, externes = SANS_EXTERNES }: PropsVue3D) {
+export function Vue3D({ etat, ui, readOnly, onCommandes, contexteBcf, externes = SANS_EXTERNES }: PropsVue3D) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const conteneur = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<Scene3D | null>(null);
@@ -212,6 +213,12 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
   }, [mesure, pret]);
   const geste = useRef<{ x: number; y: number; bouge: boolean; pousser: null | { o: OccurrenceQuelconque; cle: "hauteur" | "epaisseur"; depart: number; ppm: number; valeur: number }; lateral?: { face: FaceLaterale; ecran: { x: number; y: number }; d: number; params: Record<string, unknown> | null }; poignee?: { axe: "x" | "y" | "z"; t0: number; d: number }; rotation?: { a0: number; angle: number; centre: { x: number; y: number } } } | null>(null);
   const [deplace, setDeplace] = useState<{ axe: "x" | "y" | "z" | "r"; d: number } | null>(null);
+  /** Geste interrompu (pointeur perdu, canevas remplacé) : rien n'est modifié. */
+  const oublierGeste = () => {
+    geste.current = null;
+    setPousse(null);
+    setDeplace(null);
+  };
   const webgpuDisponible = typeof navigator !== "undefined" && "gpu" in navigator;
 
   // Création / recréation du moteur.
@@ -222,6 +229,7 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
     const s = new Scene3D(canvas);
     sceneRef.current = s;
     setPret(0);
+    setErreur(null);
     s.initialiser(webgpu)
       .then((m) => {
         if (annule) return;
@@ -231,9 +239,12 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
         s.majNavigation(etatUi.get().navigation);
         setPret(++generationScene.current);
       })
-      .catch((err: unknown) => setErreur(err instanceof Error ? err.message : String(err)));
+      .catch((err: unknown) => {
+        if (!annule) setErreur(err instanceof Error ? err.message : String(err)); // l'échec d'un moteur abandonné ne concerne plus la vue
+      });
     return () => {
       annule = true;
+      oublierGeste();
       s.liberer();
       sceneRef.current = null;
     };
@@ -261,10 +272,6 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
   useEffect(() => {
     if (pret) sceneRef.current?.majOmbres(ui.ombres);
   }, [ui.ombres, pret]);
-
-  useEffect(() => {
-    if (pret) sceneRef.current?.poserRelief(relief);
-  }, [relief, pret]);
 
   useEffect(() => {
     if (pret) sceneRef.current?.majExternes(externes);
@@ -367,6 +374,22 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
   useEffect(() => {
     if (pret) sceneRef.current?.majSelection(ui.selection);
   }, [ui.selection, pret, etat, options]);
+
+  // Miroir par un plan (X-071) : plan de symétrie et images des objets qui suivent, avant toute écriture.
+  const miroirActif = ui.outil === "miroir" && ui.selection.length > 0;
+  const saisieMiroir = useDeferredValue(ui.miroirPlan);
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!pret || !s || !miroirActif) return;
+    const lecture = lectureMiroir(etat, ui.selection, saisieMiroir);
+    const maillages = (objets: readonly (OccurrenceQuelconque | undefined)[]) => objets.flatMap((o) => { const m = o && maillageObjet(etat, o); return m ? [m] : []; });
+    const images = lecture.plan ? maillages(lecture.bilan.images) : [];
+    const b = lecture.plan ? englobant([...maillages(ui.selection.map((id) => etat.objets[id])), ...images]) : null;
+    const sommets = b ? [b.min, b.max].flatMap((p) => [b.min, b.max].flatMap((q) => [b.min, b.max].map((r) => [p[0], q[1], r[2]] as const))) : [];
+    s.majApercu(images);
+    s.majPlanSymetrie(lecture.plan ? coinsDuPlan(lecture.plan, sommets) : null, saisieMiroir.type === "points" ? saisieMiroir.points : []);
+    return () => { s.majApercu(null); s.majPlanSymetrie(null, []); };
+  }, [miroirActif, saisieMiroir, ui.selection, etat, pret, options]);
 
   const pousserActif = ui.outil === "pousser";
   // Manipulateur à poignées : outil Sélection, sélection modifiable (calques non verrouillés).
@@ -557,6 +580,20 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
       etatUi.set({ aide: a.type === "sommet" ? "Point accroché à un sommet (Alt : point de la surface)." : a.type === "milieu" ? "Point accroché au milieu d'une arête (Alt : point de la surface)." : "Point pris sur la surface." });
       return;
     }
+    if (miroirActif && !readOnly) {
+      const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+      if (ui.miroirPlan.type === "horizontal") {
+        const z = s.altitudeFace(p.x, p.y);
+        if (z === null) return void etatUi.set({ aide: "Miroir par un plan : cliquez une face horizontale, ou tapez l'altitude." });
+        etatUi.set((u) => ({ miroirPlan: { ...u.miroirPlan, altitude: ecrireNombre(r4(z)) }, aide: "" }));
+      } else {
+        const a = s.pointAccroche(p.x, p.y);
+        if (!a) return void etatUi.set({ aide: "Miroir par un plan : cliquez un point sur une surface visible." });
+        const point = [r4(a.point.x), r4(a.point.y), r4(a.point.z)] as const;
+        etatUi.set((u) => ({ miroirPlan: { ...u.miroirPlan, points: u.miroirPlan.points.length >= 3 ? [point] : [...u.miroirPlan.points, point] }, aide: "" }));
+      }
+      return;
+    }
     if (hit) {
       const o = etat.objets[hit.objetId];
       if (e.shiftKey) etatUi.set((u) => ({ selection: u.selection.includes(hit.objetId) ? u.selection.filter((x) => x !== hit.objetId) : [...u.selection, hit.objetId] }));
@@ -581,12 +618,10 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
         onPointerMove={surMouvement}
         onPointerUp={surRelache}
         onPointerCancel={() => {
-          geste.current = null;
+          oublierGeste();
           sceneRef.current?.activerControles(true);
           sceneRef.current?.majApercu(null);
           sceneRef.current?.apercuDeplacement(0, 0);
-          setPousse(null);
-          setDeplace(null);
         }}
       />
       <div className="vue3d-commandes" role="group" aria-label="Réglages de la vue 3D">
@@ -677,10 +712,10 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
           </span>
         ) : (
           <span className="vue3d-ligne" data-visite-active={visite.toFixed(2)}>
-            <button type="button" title="Avancer (↑ ou Z)" onClick={() => bouger(0.5, 0)}>↑<span className="sr-only">Avancer</span></button>
-            <button type="button" title="Reculer (↓ ou S)" onClick={() => bouger(-0.5, 0)}>↓<span className="sr-only">Reculer</span></button>
-            <button type="button" title="Tourner à gauche (← ou Q)" onClick={() => bouger(0, 15)}>↺<span className="sr-only">Tourner à gauche</span></button>
-            <button type="button" title="Tourner à droite (→ ou D)" onClick={() => bouger(0, -15)}>↻<span className="sr-only">Tourner à droite</span></button>
+            <button type="button" title="Avancer (↑ ou Z)" onClick={() => bouger(0.5, 0)}><IconeAtelier nom="monter" /><span className="sr-only">Avancer</span></button>
+            <button type="button" title="Reculer (↓ ou S)" onClick={() => bouger(-0.5, 0)}><IconeAtelier nom="descendre" /><span className="sr-only">Reculer</span></button>
+            <button type="button" title="Tourner à gauche (← ou Q)" onClick={() => bouger(0, 15)}><IconeAtelier nom="tournerGauche" /><span className="sr-only">Tourner à gauche</span></button>
+            <button type="button" title="Tourner à droite (→ ou D)" onClick={() => bouger(0, -15)}><IconeAtelier nom="tournerDroite" /><span className="sr-only">Tourner à droite</span></button>
             <button type="button" data-visite="quitter" onClick={() => { sceneRef.current?.quitterVisite(); setVisite(null); }}>Quitter la visite</button>
           </span>
         ))}

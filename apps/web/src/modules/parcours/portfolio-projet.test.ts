@@ -76,8 +76,8 @@ describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", 
     expect(html).toMatch(/<details class="portfolio-diagrammes" data-portfolio-diagrammes="2"><summary>/);
     expect(html).not.toMatch(/<details class="portfolio-diagrammes"[^>]* open/);
     expect(html).toContain("Diagrammes GeoData cités</strong><span>2 diagrammes</span>");
-    expect(html).toContain("<li><span>Diagramme GeoData publié, révision 3, zone révision 2</span>");
-    expect(html).toContain("<li><span>Diagramme GeoData publié, révision 1, zone révision 2</span>");
+    expect(html).toContain("<li><strong>Diagramme 1 :</strong> <span>Diagramme GeoData publié, révision 3, zone révision 2</span>");
+    expect(html).toContain("<li><strong>Diagramme 2 :</strong> <span>Diagramme GeoData publié, révision 1, zone révision 2</span>");
     expect(html).toContain(M.diagrammesLecture);
     expect(html).not.toMatch(/<img|<canvas|portfolio-lien-source/);
   });
@@ -85,6 +85,16 @@ describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", 
   it("n'ajoute rien à une publication sans diagramme cité", () => {
     const { diagrammes: _d, ...sans } = publication;
     expect(lecture([sans])).not.toContain("portfolio-diagrammes");
+  });
+
+  it("X-277 : deux diagrammes de même révision se distinguent par leur rang dans le récit ; un seul n'en porte pas", () => {
+    const memes = [{ id: "d-1", zoneId: "z-1", revision: 1, zoneRevision: 1 }, { id: "d-2", zoneId: "z-1", revision: 1, zoneRevision: 1 }];
+    const html = lecture([{ ...publication, diagrammes: memes }]);
+    expect([...html.matchAll(/<li><strong>([^<]+)<\/strong>/g)].map((m) => m[1])).toEqual(["Diagramme 1 :", "Diagramme 2 :"]);
+    expect(html).toContain(M.diagrammesOrdre);
+    const seul = lecture([{ ...publication, diagrammes: memes.slice(0, 1) }]);
+    expect(seul).not.toContain("<strong>Diagramme 1 :</strong>");
+    expect(seul).not.toContain(M.diagrammesOrdre);
   });
 
   it("accorde le singulier", () => {

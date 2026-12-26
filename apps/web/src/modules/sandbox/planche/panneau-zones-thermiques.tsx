@@ -7,7 +7,7 @@ import type { ApercuGbxml, Construction, GenreParoi, Id, MesureLocal, MesureZone
 import { GENRES_PAROI } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_LOCAUX, type Disponibilite } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { SectionPliable } from "./section-pliable";
@@ -148,6 +148,8 @@ export function SectionParois({
   onGenre,
   onConfirmerTout,
   onRendre,
+  sansParoi,
+  onOublier,
 }: {
   locaux: readonly MesureLocal[];
   localChoisi: Id | null;
@@ -161,14 +163,45 @@ export function SectionParois({
   onGenre: (cle: string, genre: GenreParoi | null) => void;
   onConfirmerTout: () => void;
   onRendre: () => void;
+  /** Confirmations qui n'ont plus leur paroi, par local (`null` : local supprimé). */
+  sansParoi: readonly { readonly local: Id | null; readonly nombre: number; readonly aConfirmer: boolean }[];
+  onOublier: () => void;
 }) {
   const fermes = locaux.filter((l) => l.etat === "ferme");
-  if (fermes.length === 0) return null;
+  const perdues = sansParoi.reduce((n, x) => n + x.nombre, 0);
+  if (fermes.length === 0 && perdues === 0) return null;
+  const aConfirmer = parois.filter((p) => p.confirmation === null).length;
+  const resume = perdues > 0
+    ? t(aConfirmer > 0 ? "planche.section.parois.perdues" : "planche.section.parois.perdues-seules", { n: String(perdues), c: String(aConfirmer) })
+    : t(parois.length === 0 ? "planche.section.parois.aucune" : parois.length === 1 ? "planche.section.parois.un" : "planche.section.parois", { n: String(parois.length), c: String(aConfirmer) });
   const baiesDe = parois.filter((p) => p.baies.length > 0);
   const choisie = parois.find((p) => p.cle === paroiChoisie) ?? null;
   return (
     <section className="planche-zones" data-planche-parois={parois.length}>
-      <SectionPliable nom="parois" titre={t("planche.zones.parois")} resume={t(parois.length === 0 ? "planche.section.parois.aucune" : parois.length === 1 ? "planche.section.parois.un" : "planche.section.parois", { n: String(parois.length), c: String(parois.filter((p) => p.confirmation === null).length) })}>
+      <SectionPliable nom="parois" titre={t("planche.zones.parois")} resume={resume} alerte={perdues > 0}>
+      {perdues > 0 && (
+        <div className="planche-avis-objet" data-planche-parois-perdues={perdues}>
+          <IconeSandbox nom="constatAttention" />
+          <div>
+            <p role="status"><b>{t(perdues === 1 ? "planche.zones.perdues.un" : "planche.zones.perdues", { n: String(perdues) })}</b><br />{t("planche.zones.perdues.suite")}</p>
+            <ul>
+              {sansParoi.map((x) => {
+                const l = x.local === null ? undefined : locaux.find((y) => y.local.id === x.local)?.local;
+                return (
+                  <li key={x.local ?? ""} data-planche-parois-perdues-local={x.local ?? "supprime"}>
+                    {l ? <b translate="no">{l.numero} · {l.nom}</b> : <b>{t(x.local === null ? "planche.zones.perdues.supprime" : "planche.zones.perdues.ailleurs")}</b>}
+                    {t(x.aConfirmer ? "planche.zones.perdues.a-confirmer" : "planche.zones.perdues.nombre", { n: String(x.nombre) })}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="planche-debit-barre">
+              <button type="button" disabled={lecture} onClick={onOublier} data-planche-parois-oublier>{t("planche.zones.oublier")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {fermes.length > 0 && <>
       <label className="planche-debit-champ">
         <span>{t("planche.zones.local")}</span>
         <select value={localChoisi ?? ""} onChange={(e) => onChoisirLocal(e.target.value)} data-planche-parois-local>
@@ -226,6 +259,7 @@ export function SectionParois({
         <button type="button" disabled={lecture || !choisie || choisie.confirmation === null} onClick={onRendre} data-planche-parois-rendre>{t("planche.zones.rendre")}</button>
       </div>
       <p className="inspecteur-aide">{t("planche.zones.parois.note")}</p>
+      </>}
       </SectionPliable>
     </section>
   );

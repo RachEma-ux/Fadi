@@ -10,6 +10,7 @@ import { ajouterFenetre, composerFeuille, creerFeuille, estFeuille } from "./feu
 import { type Modele, ajouterRectangle, boiteOccurrence, grouper, modeleVide, pousserTirer, renommerOccurrences } from "./geometrie-libre.js";
 import { mursDuModele, poserMurs } from "./murs.js";
 import { ajouterNiveau, modifierSolFini, rattacherAuNiveau } from "./niveaux.js";
+import { activerVariante, creerVariante, suivreVariante } from "./variantes.js";
 import { v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -186,4 +187,13 @@ describe("élévations développées : sur une feuille", () => {
     expect(textes).toContain("2 900");
     expect(textes).toContain("6 800");
   });
+});
+
+it("les objets d'une autre variante ne sont pas dans l'élévation", () => {
+  const { m, a, b } = cuisine();
+  const e: ElevationVue = { nom: "E1", murs: [a, b], cote: "droite", profondeur: 1 };
+  const v = ok(creerVariante(m, "A"));
+  const enA = suivreVariante(v.modele, boite(v.modele, 1, 0.1, 0, 0.6, 0.5, 0.9, "C.01").modele);
+  expect(projeterElevation(enA, e)!.objets).toHaveLength(1);
+  expect(projeterElevation(ok(activerVariante(enA, null)).modele, e)!.objets).toHaveLength(0);
 });

@@ -5,30 +5,30 @@
  * la fois). Rien n'est dupliqué : navigateur, inspecteur, modifications et versions sont les panneaux existants.
  */
 import { useEffect, useRef, type ReactNode } from "react";
-import { IconeTerrain } from "../../../../components/terrain-a10/IconeTerrain";
 import { etatUi, type EtatUi, type PanneauFlottant } from "../etat-ui";
 import { OUTILS_PAR_ID, type Outil } from "../outils";
 import { libelleTouche, raccourciDe } from "../raccourcis";
 import { t } from "../messages";
+import { IconeAtelier, IconeOutil } from "../../icones/Icone";
 
 /** Panneaux proposés dans la colonne, dans l'ordre (étiquette, pictogramme, raccourci d'accessibilité). */
 export const PANNEAUX_CANEVAS: { id: PanneauFlottant; libelle: string; picto: ReactNode }[] = [
-  { id: "instructeur", libelle: t("panneau.instructeur"), picto: "?" },
-  { id: "entite", libelle: t("panneau.entite"), picto: "ⓘ" },
-  { id: "outliner", libelle: t("panneau.outliner"), picto: "☰" },
-  { id: "modifications", libelle: t("panneau.modifications"), picto: "⚑" },
-  { id: "versions", libelle: t("panneau.versions"), picto: "⧉" },
-  { id: "affichage", libelle: t("panneau.affichage"), picto: <IconeTerrain nom="eye" /> },
-  { id: "materiaux", libelle: t("panneau.materiaux"), picto: "▤" },
-  { id: "modele", libelle: t("panneau.modele"), picto: "ℹ" },
-  { id: "navigation", libelle: t("panneau.navigation"), picto: "✥" },
-  { id: "raccourcis", libelle: t("panneau.raccourcis"), picto: "⌨" },
+  { id: "instructeur", libelle: t("panneau.instructeur"), picto: <IconeAtelier nom="instructeur" taille={20} /> },
+  { id: "entite", libelle: t("panneau.entite"), picto: <IconeAtelier nom="entite" taille={20} /> },
+  { id: "outliner", libelle: t("panneau.outliner"), picto: <IconeAtelier nom="navigateur" taille={20} /> },
+  { id: "modifications", libelle: t("panneau.modifications"), picto: <IconeAtelier nom="modifications" taille={20} /> },
+  { id: "versions", libelle: t("panneau.versions"), picto: <IconeAtelier nom="versions" taille={20} /> },
+  { id: "affichage", libelle: t("panneau.affichage"), picto: <IconeAtelier nom="affichage" taille={20} /> },
+  { id: "materiaux", libelle: t("panneau.materiaux"), picto: <IconeAtelier nom="materiaux" taille={20} /> },
+  { id: "modele", libelle: t("panneau.modele"), picto: <IconeAtelier nom="modele" taille={20} /> },
+  { id: "navigation", libelle: t("panneau.navigation"), picto: <IconeAtelier nom="navigation" taille={20} /> },
+  { id: "raccourcis", libelle: t("panneau.raccourcis"), picto: <IconeAtelier nom="raccourcis" taille={20} /> },
 ];
 
 /** Accès de la colonne vers les réglages de la vue 3D (scènes = vues 3D enregistrées D-053, styles par classe D-135). */
-export const ACCES_3D: { id: string; libelle: string; aide: string; picto: string; selecteur: string }[] = [
-  { id: "scenes", libelle: t("panneau.scenes"), aide: t("panneau.scenes.aide"), picto: "▣", selecteur: "[data-vues-3d]" },
-  { id: "styles", libelle: t("panneau.styles"), aide: t("panneau.styles.aide"), picto: "✎", selecteur: "[data-styles-classes]" },
+export const ACCES_3D: { id: string; libelle: string; aide: string; picto: ReactNode; selecteur: string }[] = [
+  { id: "scenes", libelle: t("panneau.scenes"), aide: t("panneau.scenes.aide"), picto: <IconeAtelier nom="scenes" taille={20} />, selecteur: "[data-vues-3d]" },
+  { id: "styles", libelle: t("panneau.styles"), aide: t("panneau.styles.aide"), picto: <IconeAtelier nom="styles" taille={20} />, selecteur: "[data-styles-classes]" },
 ];
 
 /** Passe en 3D puis déplie le réglage demandé (la vue 3D se charge à la demande : on l'attend jusqu'à 5 s). */
@@ -95,7 +95,7 @@ export function CadrePanneau({ id, titre, children }: { id: PanneauFlottant; tit
     >
       <header className="canevas-panneau-tete">
         <h3>{titre}</h3>
-        <button type="button" className="canevas-fermer" onClick={fermer} aria-label={t("panneau.fermer", { titre })}>{id === "affichage" ? <IconeTerrain nom="x" /> : "×"}</button>
+        <button type="button" className="canevas-fermer" onClick={fermer} aria-label={t("panneau.fermer", { titre })}><IconeAtelier nom="fermer" /></button>
       </header>
       <div className="canevas-panneau-corps">{children}</div>
       <button type="button" className="canevas-poignee" onClick={fermer} aria-label={t("panneau.replier", { titre })} />
@@ -120,7 +120,7 @@ export function Instructeur({ ui }: { ui: EtatUi }) {
   return (
     <div className="instructeur" data-instructeur={o.id}>
       <p className="instructeur-outil">
-        <span aria-hidden="true" className="canevas-picto">{o.picto}</span> <strong>{o.libelle}</strong>
+        <span aria-hidden="true" className="canevas-picto"><IconeOutil id={o.id} taille={20} /></span> <strong>{o.libelle}</strong>
       </p>
       <h4>Opération</h4>
       <ol>{etapesOutil(o).map((e, i) => <li key={i}>{e}</li>)}</ol>

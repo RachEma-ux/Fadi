@@ -1,5 +1,7 @@
+import { verifierRecuProfil, versionDuProfil } from "@parcours/geodata-model";
 import { preparerRepereK1, type DemandeRepereA10, type PorteeRepereA10, type RepereA10 } from "./adaptateur-k1-terrain";
 import { lireContratK1, type VersionK1 } from "./contrat-geodata-k1";
+import type { ComparaisonK1 } from "./comparaison-k1";
 import type { DemandeTuilageK1, HoteTuilageK1 } from "./tuilage-k1";
 import type { TuileTerrainMaillee } from "../moteur-3d/terrain-multiechelle";
 
@@ -10,6 +12,8 @@ export interface QualificationTerrainA10 extends VersionK1 {
   readonly pasNatifMetres: number | null;
   readonly precisionMetres: number | null;
   readonly attribution: string | null;
+  /** Code et libellé de la référence verticale de la source : deux noms du même système. */
+  readonly nomsVerticaux?: readonly string[];
 }
 
 type ReliefSansRecu = "site-non-renseigne" | "version-numerique-non-attestee";
@@ -18,6 +22,8 @@ export type TerrainSceneA10 = {
   readonly positionnement: RepereA10["controle"] | null;
 } & (
   | { readonly etat: ReliefSansRecu; readonly tuiles: null }
+  /** Document d'un autre site, ou dessin sans repère déclaré : le relief n'est jamais posé. */
+  | (Exclude<ComparaisonK1, { etat: "conforme" }> & { readonly tuiles: null })
   | { readonly etat: "relief-indisponible"; readonly tuiles: null; readonly motif: "terrain-absent" | "non-evalue" }
   | { readonly etat: "evalue"; readonly tuiles: readonly TuileTerrainMaillee[]; readonly qualification: QualificationTerrainA10 | null }
 );
@@ -59,3 +65,6 @@ export async function preparerTerrainSceneA10(
     && qualification.versionId === terrain.versionId && qualification.empreinteVersion === terrain.empreinteVersion;
   return { etat: "evalue", tuiles: resultat.valeur.tuiles, qualification: qualifiee ? qualification : null, positionnement };
 }
+
+/** Validations pures à fournir au lecteur de rangs de l’hôte, sans client HTTP. */
+export const controleProfilA10 = { verifierRecuProfil, versionDuProfil } as const;

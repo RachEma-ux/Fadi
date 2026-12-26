@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COMPOSITION_INITIALE, lireDroits, type EtatDroit } from "@parcours/geodata-model";
 import { ajouterCouche, basculerVisibilite } from "../../composition-ops";
-import { compositionModeCarte, couchesRetenuesRenduesCarte } from "./ModeCarte";
+import { compositionModeCarte, couchesEnContoursSeuls, couchesRetenuesRenduesCarte } from "./ModeCarte";
 
 const styleDefaut = { mode: "simple", couleur: "#2b8cbe" } as const;
 const reference = (coucheId: string, versionId: string) => ({ coucheId, versionId });
@@ -74,5 +74,16 @@ describe("Composition du mode Carte de Source", () => {
     const native = (opacite: number) => [{ coucheId: "source", versionId: "v-source", visible: true, opacite }];
     expect(couchesRetenuesRenduesCarte(native(0), retenues, lectures)).toHaveLength(0);
     expect(couchesRetenuesRenduesCarte(native(0.4), retenues, lectures)).toHaveLength(1);
+  });
+
+  it("compte comme rendue, en contours seuls, une couche de polygones à 0 % de remplissage (G3-012)", () => {
+    const retenues = [reference("source", "v-source")];
+    const lue = (typeGeometrie: "polygone" | "ligne" | "raster") => [{ ...relue("source", "v-source"), typeGeometrie }];
+    const native = (opacite: number, visible = true) => [{ coucheId: "source", versionId: "v-source", visible, opacite }];
+    expect(couchesRetenuesRenduesCarte(native(0), retenues, lue("polygone"))).toHaveLength(1);
+    expect(couchesEnContoursSeuls(native(0), retenues, lue("polygone"))).toHaveLength(1);
+    expect(couchesEnContoursSeuls(native(0.4), retenues, lue("polygone"))).toHaveLength(0);
+    expect(couchesEnContoursSeuls(native(0, false), retenues, lue("polygone"))).toHaveLength(0);
+    for (const t of ["ligne", "raster"] as const) expect(couchesRetenuesRenduesCarte(native(0), retenues, lue(t))).toHaveLength(0);
   });
 });

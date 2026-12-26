@@ -62,6 +62,41 @@ export function pente(g: GrilleAltitudes): Float32Array {
   return sortie;
 }
 
+/** Cellule dont l'altitude est connue mais qui ne descend vers aucun côté (pente nulle, ou sous le seuil demandé). */
+export const SANS_ORIENTATION = -1;
+
+/**
+ * Orientation du terrain (GEO-242) : azimut de la descente en degrés, sens horaire depuis l'axe des ordonnées de la
+ * grille (0 = nord de la grille, 90 = est), dérivées de Horn. `SANS_ORIENTATION` si la pente est nulle, ou inférieure à
+ * `penteMinimaleDeg` quand un seuil est demandé ; NaN sans valeur. L'écart entre nord de la grille et nord géographique
+ * est retiré par l'appelant, qui connaît le repère.
+ */
+export function orientation(g: GrilleAltitudes, penteMinimaleDeg: number | null = null): Float32Array {
+  const { largeur: L, hauteur: H, valeurs: z, nodata } = g;
+  const sortie = new Float32Array(L * H).fill(Number.NaN);
+  for (let l = 1; l < H - 1; l++) {
+    const dx = pasXde(g, l);
+    for (let c = 1; c < L - 1; c++) {
+      const v = (ll: number, cc: number) => z[ll * L + cc]!;
+      const f = [v(l - 1, c - 1), v(l - 1, c), v(l - 1, c + 1), v(l, c - 1), v(l, c), v(l, c + 1), v(l + 1, c - 1), v(l + 1, c), v(l + 1, c + 1)];
+      if (f.some((x) => sansValeur(x, nodata))) continue;
+      const [a, b, cc, d, , ff, gg, h, i] = f as [number, number, number, number, number, number, number, number, number];
+      const dzdx = (cc + 2 * ff + i - (a + 2 * d + gg)) / (8 * dx);
+      const dzdy = (gg + 2 * h + i - (a + 2 * b + cc)) / (8 * g.pasY);
+      const p = Math.hypot(dzdx, dzdy);
+      const plat = p === 0 || (penteMinimaleDeg !== null && (Math.atan(p) * 180) / Math.PI < penteMinimaleDeg);
+      sortie[l * L + c] = plat ? SANS_ORIENTATION : azimutPositif((Math.atan2(-dzdx, dzdy) * 180) / Math.PI);
+    }
+  }
+  return sortie;
+}
+
+/** Azimut ramené dans [0, 360). */
+export const azimutPositif = (deg: number): number => { const a = ((deg % 360) + 360) % 360; return a === 360 ? 0 : a; };
+
+/** Secteur de 45° d'un azimut, de 0 (nord) à 7 (nord-ouest), centré sur sa direction : 350° et 10° sont au nord. */
+export const secteurOrientation = (azimutDeg: number): number => Math.round(azimutPositif(azimutDeg) / 45) % 8;
+
 /**
  * Ombrage (0 à 1) d'une lumière d'azimut et de hauteur données (degrés ; 315° / 45° par défaut), dérivées de Horn.
  * Rendu seulement : jamais une donnée d'analyse. NaN sans valeur.

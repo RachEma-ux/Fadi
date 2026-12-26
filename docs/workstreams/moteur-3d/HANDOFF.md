@@ -14,6 +14,7 @@ Mis à jour : 2026-12-25 (UTC).
 
 ## Point de reprise
 
+- K1-R (22.12.2026) : producteur et lecteur K1 raccordés (`raccord-k1.ts`, `lecture-k1.ts`), site du document comparé à celui du dessin avant toute pose, relief partiel admis. Reste K1-M3 (points de contrôle) et une position déclarée dans l'Atelier, sans laquelle la section « Terrain du site » n'y est plus montrée. Voir `K1-CLOTURE.md`.
 - K1 (20.12.2026) : fiche de clôture du contrat GeoData → Atelier / Planche `K1-CLOTURE.md` et garde `scripts/validation/k1-cloture.test.mjs` (raccordée à test:scripts). Aucun changement de produit.
 - B4-c (20.12.2026) : cycle global B4 clos côté navigateur et paquets (aucun code changé) ; prochaine action : constater DB-3 en CI (`--db3-actif`) et rejouer `p2-noyau-exact.mjs` et `studio-exact.mjs` sur la tête intégrée.
 - A9 (20.12.2026) : décision « garder » la visionneuse Planche autonome, fiche `A9-VISIONNEUSE.md` et garde `visionneuse-a9.test.ts`. Réexamen si matières/GLB demandés, si three retrouve WebGL 1, ou si le plafond de 20 480 octets est dépassé.
@@ -42,7 +43,9 @@ Mis à jour : 2026-12-25 (UTC).
 
 - Rejouer depuis la racine, sur base jetable migrée avec l'API locale : `FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=/tmp/gde-p118 node apps/web/e2e/gde-p118.mjs`. Rapport dans `OUT`.
 - GDE-L13b (22.12.2026) : L06 à L09, L10b et L11 écrits pour P.118, joués sur base locale par l'intégration (9 vérifiés, 6 partiels, 0 échec ; la CI fait foi) ; L06, L07 et L11 sur une révision analytique adossée à L02 ; ce qui ne peut être prouvé est nommé « non évalué » (lot partiel). [Fiche](GDE-L13b-P118.md)
-- Prochaine action : recette verte en CI, puis baselines de performance (L13).
+- GDE-L13, fin (22.12.2026) : mesures sans seuil, robustesse, récit enregistré, partiels levés ; sections du récit et légende pliées par défaut, récit gardé quand la preuve est à refaire, L07 et L10b vérifiés, L06 en lot à part ; [fiche](GDE-L13-FIN-P118.md).
+- GDE-L06 (22.12.2026) : vue 3D préparée depuis l'écran, une seule carte de référence par diagramme ; restent partiels L08 et L09, donnée absente ; [fiche](GDE-L06-VUE-3D-ECRAN.md).
+- Prochaine action : recette verte en CI, puis acceptation du démonstrateur.
 
 ## Checkpoint A14.3 · schémas appelés par un paquet (21.12.2026)
 
@@ -253,3 +256,12 @@ Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui 
 - PR #747 ; retenue par le coordinateur jusqu'à la preuve Chromium du retour du Maroc à GMT (20.09.2026), ajoutée (recette `moteur3d-soleil-casablanca.mjs`, tranche complements).
 - Recette corrigée : elle vérifie que l'application suit le tzdata du navigateur (Chromium 141 de la CI antérieur à tzdata 2026c, garde +60 le 21.09) au lieu d'affirmer la date du changement. Suite : rien, attendre la CI et la fusion par la veille.
 - Prochaine action : CI verte, fusion par la veille ; lots suivants 11, 12-13, 14, 17 un à un.
+
+## Checkpoint F17 — temps légal de Planche
+
+- Candidat local à valider, ni fusion ni mise en ligne attestée : [contrat d’autorité serveur](F17-FUSEAU-SERVEUR.md). Le lecteur et son Worker utilisent la même table versionnée ; un temps légal indéterminé n’est jamais remplacé par l’heure solaire.
+- Contrôles locaux : 75 tests ciblés sur 9 suites, TypeScript Web/API/modèle. Chromium non joué sur ce banc : le lanceur système retourne 127, son binaire étant absent.
+- Suite : jouer `node apps/web/e2e/moteur3d-fuseau-serveur.mjs` sur le banc CI avec l’API de l’image candidate, consigner les données réelles du navigateur et du Node serveur, puis appliquer le contrôle E‑19. Ne pas épingler ni déployer une image sans vérification du canari.
+
+- 7.12.2026 : F17 fuseau serveur, changements d'heure signalés avec leur motif (diagramme, course, période, ombre, étude) ; témoin Chromium dans planche-etude-solaire.mjs. Détail : F17-FUSEAU-SERVEUR.md.
+- 22.12.2026 : lot reposé sur ccf1c558f + DC-0, avec O47 (fuseaux ambigus) et O48 (azimut à un pôle). Chromium joué en local : heure légale, étude solaire, moteur 3D, emplacement, ensoleillement, irradiation, ombres, scènes et Studio 05, tous verts ; CI non jouée.

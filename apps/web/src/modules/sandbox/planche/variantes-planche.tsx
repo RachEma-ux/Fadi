@@ -41,6 +41,21 @@ export function SelecteurVariante({ variantes, active, picto, lecture, onChoisir
   );
 }
 
+/** Panneaux qui comptent ou exportent la Planche : ils nomment la variante lue (la base et la variante active). */
+const PANNEAUX_COMPTES: ReadonlySet<string> = new Set(["debit", "chiffrage", "metre-classe", "metres", "locaux", "reseaux-electriques", "ifc-structure", "echange-export", "lot-echange", "menuiseries", "plan-de-vol", "scene-presentation", "publication", "reserves"]);
+
+/** « Variante : A » en tête d'un panneau qui compte ou exporte ; rien si la Planche n'a pas de variante. */
+export function VarianteComptee({ panneau, variantes }: { panneau: string; variantes: readonly Variante[] }) {
+  if (variantes.length === 0 || !PANNEAUX_COMPTES.has(panneau)) return null;
+  const active = variantes.find((v) => v.active);
+  return (
+    <p className="planche-variante-comptee" data-planche-variante-comptee={active?.id ?? "base"}>
+      <Pictogramme picto={COMMANDES_NIVEAUX.find((c) => c.id === "variantes")!.picto} />
+      <span>{t("planche.variantes.selecteur")}{LANGUE_INTERFACE === "en" ? ": " : " : "}<b translate={active ? "no" : undefined}>{active ? active.nom : t("planche.variantes.base")}</b></span>
+    </p>
+  );
+}
+
 /** Bouton d'une commande des variantes : son icône, son nom, son raccourci en bulle, sa disponibilité (avec motif). */
 function BoutonCommande({ id, texte, executer, disponibilite, donnees }: { id: IdCommandeNiveau; texte: string; executer: (id: IdCommandeNiveau) => void; disponibilite: (id: IdCommandeNiveau) => Disponibilite; donnees: Record<string, string> }) {
   const c = COMMANDES_NIVEAUX.find((x) => x.id === id)!;

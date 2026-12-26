@@ -6,7 +6,7 @@
  * Un étage emporte ses objets (`occurrence.niveau`), les sols de ses locaux (géométrie nue de la racine), ses murs et ses
  * annotations. Une cote posée entre deux étages n'est pas montrée : la distance dessinée serait celle de l'éclatement.
  */
-import { pointsCote } from "./cotes.js";
+import { pointsCote, sommetsDeLaCote } from "./cotes.js";
 import { type TraceBaie, traceBaie } from "./baies.js";
 import { type Contexte, type Id, type Modele, type Sommet, composer, translation } from "./geometrie-libre.js";
 import type { Annotations, BaieMur, Cote, Mur, TexteAnnotation } from "./annotations.js";
@@ -136,10 +136,10 @@ export function analyserEtages(m: Modele): AnalyseEtages {
   for (const c of Object.values(m.annotations?.cotes ?? {})) {
     const p = pointsCote(m, c);
     const objet = "chemin" in c ? c.chemin?.[0] : undefined;
-    const ids = c.genre === "lineaire" || c.genre === "pente" ? c.sommets : c.genre === "niveau" && c.sommet ? [c.sommet] : undefined;
+    const ids = sommetsDeLaCote(m, c);
     const points = c.genre === "angulaire" ? [c.centre, c.a, c.b] : [p.a, p.b];
     cotes.set(c.id, points.map((q, i): PorteurDePoint => {
-      const s = ids?.[i] ?? ids?.[0];
+      const s = ids[i] ?? ids[0];
       // Cote associée : ce qu'elle mesure la porte, étage ou non ; son altitude ne décide que d'une cote libre.
       if (p.association !== "associee" || !s) return { etages: etagesALAltitude(m, q.z) };
       return objet !== undefined ? { objet } : { etages: [sommets.get(s) ?? null] };
@@ -208,8 +208,11 @@ function decalerCote(m: Modele, c: Cote, d: Vec3): Cote {
       const { sommet, ...reste } = c;
       return { ...reste, ...(sommet && !libre ? { sommet } : {}), point: plus(p.a, d), position: plus(c.position, d) } as Cote;
     }
-    case "diametre":
-      return { ...c, centre: plus(c.centre, d), position: plus(c.position, d) };
+    case "diametre": {
+      // Le dessin dérivé ne déplace pas la courbe : la cote y est figée, sa valeur se lit sur le modèle réel.
+      const { mesure, ...reste } = c;
+      return { ...reste, ...(mesure && !libre ? { mesure } : {}), centre: plus(p.a, d), position: plus(c.position, d) };
+    }
     case "angulaire":
       return { ...c, centre: plus(c.centre, d), a: plus(c.a, d), b: plus(c.b, d), position: plus(c.position, d) };
   }

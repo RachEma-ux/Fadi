@@ -8,6 +8,7 @@ import { axesDesMurs, boucles, type AxeMur } from "../geometrie.js";
 import type { Calque, CoordonneeCadastrale, Definition, Groupe, ModeleAtelier, Niveau, Occurrence, OccurrenceQuelconque, Propriete, Reference } from "../modele.js";
 import { objetsDeClasse, objetsDuNiveau } from "../modele.js";
 import { CLASSES, estClasse } from "../ontologie.js";
+import { pointCaracteristique } from "../references.js";
 import { estPoint2, type Point2, type SommetParcelle } from "../unites.js";
 import { ErreurCommande, effetsVides, lire, type ContexteCommande, type ResultatCommande } from "./base.js";
 import { supprimerIds } from "./objets.js";
@@ -443,6 +444,23 @@ export function affecterClassification(etat: ModeleAtelier, p: Brut): ResultatCo
 // Références
 // ---------------------------------------------------------------------------
 
+/** Un point qui n'existe pas (sommet au-delà du contour, nom inconnu) laisserait une référence « ok » sans position. */
+function exigerCaracteristique(etat: ModeleAtelier, objetId: string, caracteristique: string): void {
+  if (!pointCaracteristique(etat, objetId, caracteristique)) throw new ErreurCommande("precondition", "caracteristique", `l'objet ${objetId} n'a pas de point « ${caracteristique} »`);
+}
+
+/** Lève le seul signalement de la référence traitée : les autres extrémités du même objet restent « à réparer ». */
+function leverProbleme(etat: ModeleAtelier, references: ModeleAtelier["references"], traitee: Reference): ModeleAtelier["problemes"] {
+  const restantes = Object.values(references).filter((r) => r.proprietaireId === traitee.proprietaireId && r.etat === "a-reparer").length;
+  const proches = Object.values(etat.problemes).filter((p) => p.type === "reference-a-reparer" && p.objetId === traitee.proprietaireId);
+  const cites = (message: string) => [traitee.objetId, traitee.caracteristique && `(${traitee.caracteristique})`].filter((x) => x && message.includes(x)).length;
+  const leves = proches.sort((u, v) => cites(v.message) - cites(u.message)).slice(0, Math.max(0, proches.length - restantes));
+  if (!leves.length) return etat.problemes;
+  const problemes = { ...etat.problemes };
+  for (const p of leves) delete problemes[p.id];
+  return problemes;
+}
+
 export function rattacherReference(etat: ModeleAtelier, p: Brut, ctx: ContexteCommande): ResultatCommande {
   const proprietaireId = lire.objet(etat, p, "id");
   const objetId = lire.objet(etat, p, "objetId");
@@ -450,14 +468,14 @@ export function rattacherReference(etat: ModeleAtelier, p: Brut, ctx: ContexteCo
   const objet = etat.objets[objetId]!;
   const base = caracteristique.replace(/\[\d+\]$/, "");
   if (!CLASSES[objet.classe].caracteristiques.includes(base)) throw new ErreurCommande("precondition", "caracteristique", `${objet.classe} n'a pas de caractéristique « ${caracteristique} »`);
+  exigerCaracteristique(etat, objetId, caracteristique);
   const existante = Object.values(etat.references).find((r) => r.proprietaireId === proprietaireId && (p["referenceId"] === undefined || r.id === p["referenceId"]));
   const id = existante?.id ?? lire.chaineOuNull(p, "referenceId") ?? ctx.ids.nouveau("ref");
   const reference: Reference = { id, proprietaireId, objetId, caracteristique, etat: "ok", propositions: [] };
   const effets = effetsVides();
   effets.modifies.push(proprietaireId);
-  const problemes = { ...etat.problemes };
-  for (const pb of Object.values(problemes)) if (pb.type === "reference-a-reparer" && pb.objetId === proprietaireId) delete problemes[pb.id];
-  return { etat: { ...etat, references: { ...etat.references, [id]: reference }, problemes }, effets };
+  const references = { ...etat.references, [id]: reference };
+  return { etat: { ...etat, references, problemes: leverProbleme(etat, references, existante ?? reference) }, effets };
 }
 
 export function reparerReference(etat: ModeleAtelier, p: Brut): ResultatCommande {
@@ -470,13 +488,13 @@ export function reparerReference(etat: ModeleAtelier, p: Brut): ResultatCommande
   else {
     const objetId = lire.objet(etat, p, "objetId");
     const caracteristique = lire.chaine(p, "caracteristique");
+    exigerCaracteristique(etat, objetId, caracteristique);
     suivante = { ...ref, objetId, caracteristique, etat: "ok", propositions: [] };
   }
-  const problemes = { ...etat.problemes };
-  for (const pb of Object.values(problemes)) if (pb.type === "reference-a-reparer" && pb.objetId === ref.proprietaireId) delete problemes[pb.id];
   const effets = effetsVides();
   effets.modifies.push(ref.proprietaireId);
-  return { etat: { ...etat, references: { ...etat.references, [id]: suivante }, problemes }, effets };
+  const references = { ...etat.references, [id]: suivante };
+  return { etat: { ...etat, references, problemes: leverProbleme(etat, references, ref) }, effets };
 }
 
 // ---------------------------------------------------------------------------

@@ -3,9 +3,10 @@
  * versions. Les autorisations ne dépendent que de l'identité vérifiée et des tables `geodata_*` : aucun projet, aucun
  * rôle de projet ni de plateforme n'entre dans une décision (INV-02, INV-03, GEO 04).
  */
+import { SOURCE_PRIX_SERVIE } from "./prix-servie.js";
 import type { Response } from "express";
 import type { PoolClient, QueryResultRow } from "pg";
-import { capacitesDe, estRoleGeoData, type RoleGeoData } from "@parcours/geodata-model";
+import { capacitesDe, estRoleGeoData, type Capacite, type RoleGeoData } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { newId } from "../ids.js";
 import { sourcesProvisoiresAdmises } from "./provisoires.js";
@@ -85,10 +86,23 @@ export async function capacites(userId: string) {
   return capacitesDe(await rolesDe(userId));
 }
 
+/**
+ * Le compte porte-t-il encore une de ces capacités, au moment d'écrire ? À appeler dans la transaction du geste : la route
+ * a vérifié avant, un retrait de rôle ou une suspension validés entre-temps l'emportent, et ceux en cours sont attendus.
+ */
+export async function porteEncore(c: Executeur, userId: string, ...une: Capacite[]): Promise<boolean> {
+  const lignes = await requete<{ role: string; actif: boolean }>(`SELECT r.role, (u.status = 'active' AND u.deletion_requested_at IS NULL) AS actif FROM geodata_roles r JOIN users u ON u.id = r.user_id
+      WHERE r.user_id = $1 ORDER BY r.role FOR SHARE OF r, u`, [userId], c);
+  const tenues = capacitesDe(lignes.filter((l) => l.actif).map((l) => l.role).filter(estRoleGeoData));
+  return une.some((x) => tenues.has(x));
+}
+
 /** Journal GeoData : jamais de coordonnée, de secret ni de contenu de fichier dans `details`. */
 export async function journal(acteurId: string | null, action: string, ressource: string | null, resultat: "succes" | "refus" | "echec", details: Record<string, unknown> = {}, ex: Executeur = pool): Promise<void> {
   await ex.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, $2, $3, $4, $5)", [acteurId, action, ressource, resultat, JSON.stringify(details)]);
 }
+
+export { SOURCE_PRIX_SERVIE };
 
 /**
  * Condition SQL « la source de prix liée à cette version n'est pas suspendue » (alias `v`, PRX13) : une fiche GeoData
@@ -100,10 +114,7 @@ export async function journal(acteurId: string | null, action: string, ressource
  */
 export const VERSION_SOURCE_PRIX_AUTORISEE = (alias: string) =>
   `NOT EXISTS (SELECT 1 FROM geodata_sources gsp JOIN geodata_prix_sources psp ON psp.fiche_geodata = gsp.cle
-     WHERE gsp.id = ${alias}.source_id AND gsp.espace_id IS NULL AND (
-       psp.statut NOT IN ('active', 'autorisee') OR psp.licence IS NULL OR psp.empreinte_registre IS NULL
-       OR ((statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date >= psp.revue_le
-         AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date < psp.revue_avant) IS NOT TRUE))`;
+     WHERE gsp.id = ${alias}.source_id AND gsp.espace_id IS NULL AND NOT ${SOURCE_PRIX_SERVIE("psp")})`;
 
 /**
  * Condition SQL « version consultable par l'espace `$n` » (alias `v`) : version commune publiée dont la consultation est

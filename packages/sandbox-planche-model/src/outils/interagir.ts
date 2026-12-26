@@ -4,7 +4,7 @@
  * qui en porte une sous le pointeur : ses paramètres passent à la valeur suivante, puis il est redessiné. Un clic = un
  * pas d'historique ; une action en erreur ne change rien et son message s'affiche.
  */
-import { cliquerDynamique, definitionInteractive } from "../composants-dynamiques.js";
+import { cheminInteractif, cliquerCopie, cliquerDynamique, definitionInteractive } from "../composants-dynamiques.js";
 import type { Id } from "../geometrie-libre.js";
 import { contexteSaisie, mesures } from "./commun-formes.js";
 import { consigneDe, vueModif } from "./commun-modif.js";
@@ -25,11 +25,11 @@ export interface EtatInteragir {
 const initial = (): EtatInteragir => ({ survol: null, surligne: null, erreur: null });
 
 /** Composant interactif sous le pointeur, et l'occurrence à surligner. */
-function vise(ctx: ContexteOutil, ev: Extract<EvenementOutil, { genre: "clic" | "survol" }>): { definition: Id | null; surligne: Id | null } {
-  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux, ctx.etage);
-  if (!el) return { definition: null, surligne: null };
+function vise(ctx: ContexteOutil, ev: Extract<EvenementOutil, { genre: "clic" | "survol" }>): { definition: Id | null; surligne: Id | null; chemin: readonly Id[] } {
+  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux, ctx.etage, ctx.camera);
+  if (!el) return { definition: null, surligne: null, chemin: [] };
   const definition = definitionInteractive(ctx.modele, el.chemin);
-  return { definition, surligne: definition ? (el.chemin[0] ?? null) : null };
+  return { definition, surligne: definition ? (el.chemin[0] ?? null) : null, chemin: cheminInteractif(ctx.modele, el.chemin) ?? [] };
 }
 
 export const machineInteragir: MachineOutil<EtatInteragir> = {
@@ -46,7 +46,7 @@ export const machineInteragir: MachineOutil<EtatInteragir> = {
         const v = vise(ctx, ev);
         if (!v.definition) return { etat: { ...etat, erreur: ERREUR_INTERAGIR_AUCUN } };
         if (ctx.lecture) return { etat: { ...etat, erreur: "Lecture seule : l'action au clic modifierait la Planche." } };
-        const r = cliquerDynamique(ctx.modele, v.definition);
+        const r = ctx.copieSeule ? cliquerCopie(ctx.modele, v.chemin) : cliquerDynamique(ctx.modele, v.definition);
         if (r.modele === ctx.modele) return { etat: { ...etat, erreur: r.erreurs[0]?.message ?? ERREUR_INTERAGIR_AUCUN } };
         return { etat: { ...etat, erreur: r.erreurs[0]?.message ?? null }, modele: r.modele, selection: ctx.selection, operation: "Interagir" };
       }
@@ -60,7 +60,7 @@ export const machineInteragir: MachineOutil<EtatInteragir> = {
   },
 
   vue(etat, ctx): VueOutil {
-    return vueModif({ consigne: consigneDe(ID_INTERAGIR, 0), mesures: mesures("Mesures", "", contexteSaisie("aucune", ctx)), survol: etat.surligne ? [etat.surligne] : [], ctx, erreur: etat.erreur });
+    return vueModif({ consigne: consigneDe(ID_INTERAGIR, ctx.copieSeule ? 1 : 0), mesures: mesures("Mesures", "", contexteSaisie("aucune", ctx)), survol: etat.surligne ? [etat.surligne] : [], ctx, erreur: etat.erreur });
   },
 };
 

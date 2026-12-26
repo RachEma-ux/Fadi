@@ -21,7 +21,7 @@
  * reçue par une face en kWh. Le résultat est un **calcul** : conformité « non évaluée ».
  */
 import { type FaceAnalyse, type LieuAnalyse, type PeriodeAnalyse, type PointAnalyse, type RefusGrille, grilleAnalyse } from "./analyse-solaire.js";
-import { type MaillageMasques, PAS_SILHOUETTE, type SilhouetteMasques, estMasque, positionSoleil, rangDuJour, silhouetteMasques } from "./soleil-l5.js";
+import { type MaillageMasques, PAS_SILHOUETTE, type SilhouetteMasques, auPole, estMasque, positionSoleil, rangDuJour, silhouetteMasques } from "./soleil-l5.js";
 import { type Vec3, dot } from "./vecteur.js";
 
 const RAD = Math.PI / 180;
@@ -185,7 +185,7 @@ export interface DemandeIrradiation {
   readonly ciel: ModeleCiel;
 }
 
-export type RefusIrradiation = "emplacement" | "meteo" | "source" | "ecart" | "albedo" | "dates" | RefusGrille;
+export type RefusIrradiation = "emplacement" | "pole" | "meteo" | "source" | "ecart" | "albedo" | "dates" | RefusGrille;
 
 export type IssueRefusIrradiation = { readonly ok: false; readonly refus: RefusIrradiation; readonly total?: number; readonly distanceKm?: number };
 
@@ -240,6 +240,7 @@ const rang365 = (d: { mois: number; jour: number }) => rangDuJour(2001, d.mois, 
 export function preparerIrradiation(d: DemandeIrradiation): PreparationIrradiation {
   const l = d.lieu;
   if (!l || !Number.isFinite(l.latitude) || l.longitude === undefined || l.longitude === null || !Number.isFinite(l.longitude)) return { ok: false, refus: "emplacement" };
+  if (auPole(l.latitude)) return { ok: false, refus: "pole" };
   if (!d.meteo) return { ok: false, refus: "meteo" };
   if (!d.source.trim()) return { ok: false, refus: "source" };
   const ecart = distanceKm(l.latitude, l.longitude, d.meteo.lieu.latitude, d.meteo.lieu.longitude);
@@ -265,7 +266,7 @@ export function preparerIrradiation(d: DemandeIrradiation): PreparationIrradiati
     if (h.dni <= 0) continue;
     const s = positionSoleil({ annee: l.annee, mois: h.mois, jour: h.jour, heure: h.heure - 0.5, decalageMinutes: decalage, latitude: l.latitude, longitude: l.longitude, nord: l.nord ?? 0 });
     if (s.hauteur <= 0) continue;
-    directes.push({ direction: s.direction, azimut: s.azimut, hauteur: s.hauteur, dni: h.dni });
+    directes.push({ direction: s.direction, azimut: s.azimut ?? 0, hauteur: s.hauteur, dni: h.dni });
   }
   return { ok: true, grille: g.points, total: g.total, directes, sommeDhi, sommeGhi, jours, heures, annee: jours === 365, distanceKm: ecart };
 }

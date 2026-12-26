@@ -108,6 +108,30 @@ function contourSimple(poly: readonly Vec[], segments: Cote[]): boolean {
   return segments.every((c, i) => segments.every((d, j) => j <= i + 1 || (i === 0 && j === segments.length - 1) || !cotesEnContact(c, d)));
 }
 
+/**
+ * Défaut du contour extérieur d'une dalle, celui qui fait `hote-invalide` ; `null` si le contour est lisible. Un sommet
+ * répété à l'identique se retire sans changer ni la forme ni la surface ; les autres défauts se corrigent dans le plan.
+ */
+export type DefautContourDalle = "sommet-repete" | "sommets-confondus" | "croisement" | "sans-surface";
+
+export function defautContourDalle(contour: readonly Vec[]): DefautContourDalle | null {
+  if (contourSimple(contour, cotes(contour))) return null;
+  const sans = sansSommetRepete(contour);
+  if (sans.length < contour.length && contourSimple(sans, cotes(sans))) return "sommet-repete";
+  // Un huit peut avoir une aire algébrique nulle : « sans surface » veut dire que tous les sommets sont sur une même ligne.
+  const plat = (p: Vec, q: Vec) => sans.every((r) => Math.abs((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)) <= TOLERANCE_REDUCTEUR * distance(p, q));
+  if (sans.length < 3 || plat(sans[0]!, sans.reduce((loin, r) => (distance(sans[0]!, r) > distance(sans[0]!, loin) ? r : loin)))) return "sans-surface";
+  return cotes(sans).some(([p, q]) => distance(p, q) <= TOLERANCE_REDUCTEUR) ? "sommets-confondus" : "croisement";
+}
+
+/** Contour sans ses sommets répétés à l'identique l'un après l'autre (le dernier et le premier se suivent aussi). */
+export function sansSommetRepete<P extends Vec>(contour: readonly P[]): P[] {
+  return contour.filter((q, i) => {
+    const precedent = contour[(i + contour.length - 1) % contour.length]!;
+    return contour.length < 2 || q.x !== precedent.x || q.y !== precedent.y;
+  });
+}
+
 /** Détail de lecture en plan : aucune qualification d’usage, aucune réparation, aucun impact sur le net historique. */
 export function detailsTrousDalles(etat: ModeleAtelier): DetailTrousDalle[] {
   return niveauxOrdonnes(etat).flatMap((niveau) => objetsDeClasse(etat, "dalle", niveau.id).sort(parId).flatMap((dalle) => {

@@ -87,7 +87,7 @@ export async function bilanVentG12(ex: Executeur): Promise<BilanVentG12> {
     : candidats.length === 0 ? "Empreinte de l’archive ou de la version scalaire divergente"
     : candidats.length > 1 ? "Version scalaire ambiguë : aucune substitution"
     : lecture && "manque" in lecture ? lecture.manque
-    : "Droits ou qualification SU-6b de la version scalaire non établis";
+    : "Droits ou qualification de la version scalaire non établis";
   const zones = (["MA-DGM", "GL-ERA5"] as const).map(id => {
     const preuve = fiches.get(id) ?? null;
     return {
@@ -109,12 +109,12 @@ export async function bilanVentG12(ex: Executeur): Promise<BilanVentG12> {
       motif: "Une vitesse moyenne modélisée ne fournit ni directions ni fréquences.",
       preuves: { registre: fiches.get("GL-GWA") ?? null, vitesseMoyenne: scalaire },
       piecesManquantes: [
-        ...(fiches.has("GL-GWA") ? [] : ["Fiche active GL-GWA et archive du registre vérifiable"]),
+        ...(fiches.has("GL-GWA") ? [] : ["Fiche active de l’atlas mondial du vent et archive du registre vérifiable"]),
         ...(scalaire ? [] : [manqueScalaire]),
         "Produit directionnel et édition datée avec distribution des directions et fréquences",
         "Période, hauteur, résolution et emprise utiles à la rose des vents",
         "Droits par usage du produit directionnel : la licence du raster scalaire n’y est pas transférée",
-        "Validation scientifique Q de la rose",
+        "Validation scientifique de la rose des vents",
       ],
     },
     zonesExposees: {

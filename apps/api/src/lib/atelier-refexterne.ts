@@ -11,7 +11,7 @@
  */
 import { and, desc, eq } from "drizzle-orm";
 import {
-  CONTRAT_COMMANDES,
+  CONTRATS_ACCEPTES,
   modeleVide,
   REFERENCE_EXTERNE,
   representationReferenceExterne,
@@ -40,11 +40,14 @@ async function publicationAvecModele(lecteur: Lecteur, projetId: string, publica
   return v ? { pub, modele: v.modele as unknown as ModeleAtelier } : null;
 }
 
-/** Une publication écrite sous un autre contrat de commandes ou une version plus récente du modèle n'est pas lue (D-029). */
+/**
+ * Une publication écrite sous un contrat de commandes ou une version du modèle plus récents n'est pas lue (D-029) ; les
+ * contrats antérieurs que Fadi accepte encore le sont : la publication porte un modèle, et sa version n'a pas changé.
+ */
 export function lisible(pub: { catalogues: Record<string, string> }): boolean {
   const contrat = pub.catalogues["contratCommandes"];
   const version = Number(pub.catalogues["modeleAtelier"] ?? "1");
-  return (contrat === undefined || contrat === CONTRAT_COMMANDES) && !(version > modeleVide().version);
+  return (contrat === undefined || (CONTRATS_ACCEPTES as readonly string[]).includes(contrat)) && !(version > modeleVide().version);
 }
 
 const refsDe = (etat: ModeleAtelier) =>
