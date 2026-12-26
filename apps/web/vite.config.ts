@@ -193,9 +193,13 @@ export default defineConfig({
   // TR-AC-002 (22.12) : les morceaux de moins de 8 Ko (charpente, contrôles, étapes liées, ordonnanceur, protocole des
   // Workers…) sont fusionnés là où Rollup le permet sans changer aucun effet de bord ; Studio en exécute 10 au lieu de
   // 14. Le garde du découpage (B.3-06) vérifie ensuite qu'aucune famille interdite n'entre où elle ne doit pas.
+  // 26.12 : seuil porté à 9 Ko. À 8 Ko, la fusion oscillait d'un build à l'autre (traduire.ts qui grossit suffisait) et
+  // Studio exécutait un morceau de plus pour le même code. Mesuré sur chargement.json : à 9 Ko, moins de morceaux à
+  // l'ouverture de Studio, de la Planche et de GeoData, poids à moins de 0,1 % de main ; à 11 et 12 Ko, Studio gagne
+  // 0,6 à 1,3 % de poids ; un morceau déclaré à la main tirait avec lui les modèles entiers (essais écartés).
   // Les petits modules d'adresse des décodeurs glTF (Draco) gardent leur propre morceau : fusionnés, ils donnaient leur
   // nom à un morceau chargé à l'ouverture de la Planche (planche-fabricants-gltf-compresse : aucun décodeur avant import).
-  build: { rollupOptions: { output: { experimentalMinChunkSize: 8_000, manualChunks: (id) => (/[\\/]three[\\/]examples[\\/]jsm[\\/]libs[\\/]draco[\\/].*\?url$/.test(id) ? "decodeurs-gltf-adresses" : undefined) } } },
+  build: { rollupOptions: { output: { experimentalMinChunkSize: 9_000, manualChunks: (id) => (/[\\/]three[\\/]examples[\\/]jsm[\\/]libs[\\/]draco[\\/].*\?url$/.test(id) ? "decodeurs-gltf-adresses" : undefined) } } },
   // Le même identifiant de build, lisible par l'application (page Paramètres : « Version »).
   define: { __FADI_BUILD__: JSON.stringify(buildId()) },
   server: {
