@@ -57,6 +57,54 @@ describe("F05.4 · repères et transformations",()=>{
     const s=lireTransformationObjet(r.modele,"o3",["o1"],"parent")!;
     expect(s.echelle).toEqual(v3(1,1,1));expect(s.reinitialiserInclinaison).toBe(true);
   });
+  it("distingue une petite échelle d'un axe nul ou dépendant", () => {
+    const m = structuredClone(fixture());
+    const parent = m.racine.occurrences.o1!;
+    Object.assign(parent, { transformation: [1e-10,0,0,0,0,1e-10,0,0,0,0,1e-10,0,0,0,0,1] });
+    expect(lireTransformationObjet(m, "o1", [], "parent")).toMatchObject({
+      echelle: v3(1e-10, 1e-10, 1e-10), editable: true, reinitialiserEchelle: true,
+    });
+    const r = poserPositionObjet(m, "o3", ["o1"], "modele", v3(2e-10, 3e-10, 4e-10));
+    if (!r.ok) throw Error(r.motif);
+    const position = lireTransformationObjet(r.modele, "o3", ["o1"], "parent")?.position;
+    expect(position?.x).toBeCloseTo(2);
+    expect(position?.y).toBeCloseTo(3);
+    expect(position?.z).toBeCloseTo(4);
+    const reset = reinitialiserTransformationObjet(m, "o1", [], "echelle");
+    if (!reset.ok) throw Error(reset.motif);
+    expect(lireTransformationObjet(reset.modele, "o1", [], "parent")?.echelle).toEqual(v3(1, 1, 1));
+    for (const axe of [[0, 0, 0], [1e-10, 0, 0]]) {
+      Object.assign(parent, { transformation: [1e-10,axe[0],0,0,0,axe[1],0,0,0,axe[2],1e-10,0,0,0,0,1] });
+      expect(lireTransformationObjet(m, "o3", ["o1"], "modele")).toMatchObject({ editable: false, motif: "singulier" });
+    }
+  });
+  it("refuse les débordements de la cible locale et du déplacement", () => {
+    const m = structuredClone(fixture());
+    Object.assign(m.racine.occurrences.o1!, { transformation: [.5,0,0,0,0,.5,0,0,0,0,.5,0,0,0,0,1] });
+    Object.assign(m.racine.occurrences.o5!, { transformation: [1,0,0,-Number.MAX_VALUE,0,1,0,0,0,0,1,0,0,0,0,1] });
+    const avant = structuredClone(m);
+    expect(poserPositionObjet(m, "o3", ["o1"], "modele", v3(Number.MAX_VALUE, 0, 0))).toEqual({ ok: false, motif: "singulier" });
+    expect(poserPositionObjet(m, "o5", [], "parent", v3(Number.MAX_VALUE, 0, 0))).toEqual({ ok: false, motif: "singulier" });
+    expect(m).toEqual(avant);
+  });
+  it("ne déplace pas une grande origine en réinitialisant une petite échelle", () => {
+    const m = structuredClone(fixture());
+    const occurrence = m.racine.occurrences.o1!;
+    const placer = (p: ReturnType<typeof v3>) => {
+      Object.assign(occurrence, { transformation: [1e-10,0,0,p.x,0,1e-10,0,p.y,0,0,1e-10,p.z,0,0,0,1] });
+    };
+    const representable = v3(2600000, 1200000, 512);
+    placer(representable);
+    const r = reinitialiserTransformationObjet(m, "o1", [], "echelle");
+    if (!r.ok) throw Error(r.motif);
+    expect(lireTransformationObjet(r.modele, "o1", [], "parent")).toMatchObject({
+      position: representable, echelle: v3(1, 1, 1),
+    });
+    placer(v3(2600001, 1200003, 500));
+    const avant = structuredClone(m);
+    expect(reinitialiserTransformationObjet(m, "o1", [], "echelle")).toEqual({ ok: false, motif: "singulier" });
+    expect(m).toEqual(avant);
+  });
   it("arrondit la longueur sans changer la direction, et lit la vraie épaisseur",()=>{
     const m=fixture();
     expect(epaisseurPasObjet(m,undefined,["o6"])).toBe(.018);
@@ -72,7 +120,7 @@ describe("F05.4 · repères et transformations",()=>{
 describe("F05.4 : mêmes gardes pour la lecture, XYZ et les deux réinitialisations", () => {
   for (const niveau of ["parent", "enfant"]) {
     for (const [cas, motif] of [
-      ["masqué", "masque"], ["balise masquée", "masque"], ["balise absente", "absent"],
+      ["masqué", "masque"], ["balise masquée", "masque"], ["balise absente", "balise-absente"],
       ["balise verrouillée", "verrouille"], ["verrouillé", "verrouille"], ["singulier", "singulier"],
     ] as const) {
       it(niveau + " " + cas + " : motif explicite sans pas", () => {
