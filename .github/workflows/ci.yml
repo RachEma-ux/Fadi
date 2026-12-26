@@ -1222,8 +1222,9 @@ jobs:
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-jeux-contexte node apps/web/e2e/geodata-jeux-contexte.mjs 2>&1 | tee -a e2e.log
+      # Tranche p2-b (la plus courte) : dans complements, ses 6,6 min portaient la tranche au-delà du plafond de 40 min.
       - name: "Recette GeoData — « Publication des versions » : contrôles manquants, motif et confirmation, avec et sans emprise, retrait (apps/web/e2e/geodata-versions.mjs)"
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'p2-b' }}
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-versions node apps/web/e2e/geodata-versions.mjs 2>&1 | tee -a e2e.log
