@@ -1510,13 +1510,30 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const publications = panneau.locator("[data-gd-couche-publiee]");
     const feenway = publications.filter({ hasText: "Prix immobiliers affichés — FeenWay, Casablanca" });
     const publicationSansFamille = panneau.locator(`[data-gd-couche-publiee='${idCoucheSynthetique}']`);
+    const attendrePublications = async (presente, exclue) => {
+      await presente.first().waitFor({ state: "attached" });
+      await exclue.waitFor({ state: "detached" });
+    };
+    await attendrePublications(feenway, publicationSansFamille);
     check("Publications : la famille F03 conserve FeenWay et exclut la couche sans rattachement",
       (await feenway.count()) === 1 && (await publicationSansFamille.count()) === 0);
     await famillePublication.selectOption("sans-rattachement");
+    await attendrePublications(publicationSansFamille, feenway);
     check("Publications : le filtre sans rattachement conserve la couche autorisée sans famille",
       (await feenway.count()) === 0 && (await publicationSansFamille.count()) === 1);
     await famillePublication.selectOption("");
     await panneau.locator("[data-gd-source-mode=registre]").click();
+    // Le compteur peut arriver avant les lignes. Attendre les deux dans le même rendu.
+    const attendreRegistre = (totalAttendu = null, filtre = false) => page.waitForFunction(
+      ({ totalAttendu, filtre }) => {
+        const nombres = document.querySelector("[data-gd-source-compte]")?.textContent?.match(/(\d+) \/ (\d+)/);
+        if (!nombres) return false;
+        const [, n, total] = nombres.map(Number);
+        return total > 0 && (totalAttendu === null || total === totalAttendu)
+          && (filtre ? n < total : n === total)
+          && document.querySelectorAll("[data-gd-source-id]").length === n;
+      }, { totalAttendu, filtre }, { timeout: 15_000 });
+    await attendreRegistre();
     const lireCompte = async () => ((await compte.textContent()) ?? "").match(/(\d+) \/ (\d+)/)?.slice(1).map(Number) ?? [0, 0];
     const [n, total] = await lireCompte();
     check("Source : registre lu en base, toutes les références affichées sans filtre", n > 0 && n === total && (await page.locator("[data-gd-source-id]").count()) === n, `${n} / ${total}`);
@@ -1591,11 +1608,11 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const options = await page.locator("[data-gd-source-preuve] option").allTextContents();
     check("Source : libellés des niveaux de preuve lus en base (légende du registre)", options.length > 1 && options.slice(1).every((o) => / — .+/.test(o)), options.join(" | "));
     await page.locator("[data-gd-source-preuve]").selectOption({ index: 1 });
-    await page.waitForFunction((t) => { const m = document.querySelector("[data-gd-source-compte]")?.textContent?.match(/(\d+) \//); return !!m && Number(m[1]) < t; }, total, { timeout: 15_000 }).catch(() => undefined);
+    await attendreRegistre(total, true);
     const [nFiltre] = await lireCompte();
     check("Source : filtre par niveau de preuve appliqué par le serveur", nFiltre < total && (await page.locator("[data-gd-source-id]").count()) === nFiltre, `${nFiltre} / ${total}`);
     await page.locator("[data-gd-source-preuve]").selectOption("");
-    await page.waitForFunction((t) => document.querySelector("[data-gd-source-compte]")?.textContent?.includes(`${t} / ${t}`), total, { timeout: 15_000 }).catch(() => undefined);
+    await attendreRegistre(total);
     // Depuis SU-2, certaines sources ont tous leurs droits qualifiés « autorisé » : le diagnostic porte sur la première
     // source dont un droit reste non autorisé (lue en base par l'API), pour vérifier le motif de droit.
     const sourceNonQualifiee = await page.evaluate(async () => {
