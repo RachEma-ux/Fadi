@@ -627,7 +627,7 @@ async function scenario(navigateur, langue, largeur) {
     rapport.territoire = await verifierTerritoires(page, banc);
     rapport.controle = "Retenues et modes";
     rapport.selection = await verifierRetenuesModes({
-      page, panneau, langue, mobile, fixture, journal: rapport.requetes, recharger,
+      page, panneau, langue, mobile, rapport, fixture, journal: rapport.requetes, recharger,
       activerTerritoire: async () => { await choisirUnite(page, unites[0]); await attendreUnite(page, unites[0]); },
     });
     if (rapport.selection.capaciteNative === "absente") {
@@ -765,7 +765,7 @@ async function verifierDescriptionProfil(page, attendu) {
   }
 }
 
-async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, journal, recharger, activerTerritoire }) {
+async function verifierRetenuesModes({ page, panneau, langue, mobile, rapport, fixture, journal, recharger, activerTerritoire }) {
   const noms = langue === "en" ? { retenir: "Retain", carte: "The selected data is shown on the Source map.", absence: "Value not published by the producer" }
     : { retenir: "Retenir", carte: "Les données retenues sont affichées sur la carte de Source.", absence: "Valeur non publiée par le producteur" };
   const [premiere, seconde, intermediaire] = fixture.editions;
@@ -786,6 +786,35 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, j
     await mode(nom).click();
     await panneau.locator(`[data-gd-presentation-mode="${nom}"][aria-pressed="true"]`).waitFor();
     assert.equal(await panneau.locator('[data-gd-presentation-mode][aria-pressed="true"]').count(), 1);
+  };
+  const verifierEtats = async (actif) => {
+    const grille = panneau.locator(".gd-source-presentation-grille");
+    const mots = langue === "en" ? ["Active", "Available"] : ["Actif", "Disponible"];
+    await grille.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const etats = {};
+    for (const nom of ordre) {
+      const bouton = mode(nom);
+      const etat = bouton.locator(".gd-source-presentation-etat");
+      if (await bouton.isDisabled()) {
+        assert.equal(await etat.count(), 0, nom);
+        continue;
+      }
+      assert.equal(await bouton.getAttribute("aria-pressed"), String(nom === actif));
+      const mot = mots[nom === actif ? 0 : 1];
+      await bouton.getByText(mot, { exact: true }).waitFor();
+      assert.equal(await etat.innerText(), mot);
+      assert.ok(await etat.evaluate((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+        && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), nom);
+      etats[actif + " / " + nom + " / " + mot] = etat;
+    }
+    assert.ok(Object.keys(etats).length >= 2);
+    for (const mesure of await mesurerContraste(etats)) {
+      rapport.contrastes.push(mesure);
+      assert.ok(mesure.rapport >= 4.5, JSON.stringify(mesure));
+    }
+    const fichier = langue + "-" + rapport.largeur + "-grille-" + actif + ".png";
+    await grille.screenshot({ path: join(sortie, fichier), animations: "disabled" });
+    rapport.captures.push(fichier);
   };
   const texteMotif = (texte) => traduction(langue, texte);
   const motifsSocle = {
@@ -887,6 +916,7 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, j
   const table = panneau.locator(`[data-gd-table="${premiere.couche.id}"]`);
   await activerMode("tableau");
   await table.getByRole("table").waitFor();
+  await verifierEtats("tableau");
   await table.getByRole("cell", { name: "0", exact: true }).waitFor();
   await table.getByRole("row").filter({ hasText: "Unité sans données" }).getByText(noms.absence, { exact: true }).waitFor();
   assert.ok(journal.some((r) => r.methode === "GET" && r.chemin === `${racineGeoData}/catalogue` && r.params.version === ref1.versionId));
@@ -905,6 +935,7 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, fixture, j
         && adresse.pathname.startsWith(prefixeTuile) && /^\d+\/\d+\/\d+$/.test(adresse.pathname.slice(prefixeTuile.length));
     }), activerMode("carte")]);
     await panneau.locator("[data-gd-source-presentation-carte]").filter({ hasText: noms.carte }).waitFor();
+    await verifierEtats("carte");
     assert.equal(await tuileSource.finished(), null, "La réponse de tuile synthétique est arrivée à terme");
     assert.equal(await moteur.getAttribute("data-gd-etat-moteur"), "pret");
     assert.equal(await moteur.count(), 1);
@@ -1025,6 +1056,8 @@ const rapport = {
 try {
   rapport.scenarios.push(await scenario(navigateur, "fr", 1280));
   rapport.scenarios.push(await scenario(navigateur, "en", 390));
+  rapport.scenarios.push(await scenario(navigateur, "fr", 390));
+  rapport.scenarios.push(await scenario(navigateur, "en", 1280));
 } finally {
   await navigateur.close();
   await writeFile(join(sortie, "rapport.json"), JSON.stringify(rapport, null, 2));

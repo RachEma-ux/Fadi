@@ -86,6 +86,12 @@
   color: color-mix(in srgb, var(--muted) 85%, var(--ink));
 }
 
+.geodata-page .gd-source-presentation .gd-source-presentation-etat {
+  color: inherit;
+  font-weight: 600;
+  font-size: 12px;
+}
+
 .geodata-page .gd-source-presentation .gd-source-presentation-detail {
   font-size: 11px;
 }

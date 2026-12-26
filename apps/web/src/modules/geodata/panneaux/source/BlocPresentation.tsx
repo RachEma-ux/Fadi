@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { presentationNative as m } from "./messages";
 import "./BlocPresentation.css";
 
 export type ModePresentationSource = "carte" | "tableau" | "diagramme" | "serie" | "profil" | "3d";
@@ -58,6 +59,7 @@ export function BlocPresentation({ modeActif, modes, choisirMode, note, children
               <span className="gd-source-presentation-libelle-court">{libelleCourt}</span>
             </> : libelle}
           </strong>
+          {etat.disponible && <span className="gd-source-presentation-etat" aria-hidden="true">{actif ? m.actif : m.disponible}</span>}
           <span id={etat.disponible ? idDetail : undefined} aria-hidden={etat.disponible ? undefined : true}
             className="gd-source-presentation-detail">{etat.disponible ? etat.aide : etat.motif}</span>
         </button>;
