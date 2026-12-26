@@ -1071,7 +1071,7 @@ import { PanneauPropositions } from "./panneau-propositions";
 import { PanneauBlender } from "./panneau-blender";
 import { ErreurBlender } from "./blender-client";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
-import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, lireZeroSession, zeroAEnvoyer, cleZeroSession, estInvite, systemeVerticalFige, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type ZeroSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
+import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, lireZeroSession, zeroAEnvoyer, cleZeroSession, estInvite, systemeVerticalFige, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, reprendreSessionCourante, type ZeroSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
@@ -17586,10 +17586,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setDistants((d) => Object.fromEntries(Object.entries(d).filter(([u]) => presents.has(u))));
       if (m.type === "etat") {
         // Retour de la connexion : ce qui a été manqué est relu, ce qui attendait repart.
-        void suiviSessionRef.current?.reprendre().then(() => {
-          const sv = suiviSessionRef.current;
-          if (sv && !sv.enAttente) poserDessinSession(sv.dessin, []);
-        });
+        void reprendreSessionCourante(() => suiviSessionRef.current, poserDessinSession);
         setMessage(t("planche.session.statut", { nombre: String(presents.size) }));
       }
       return;
