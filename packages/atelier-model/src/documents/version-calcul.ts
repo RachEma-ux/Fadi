@@ -15,7 +15,7 @@ export const VERSION_INITIALE = "1";
 /** Vues et feuilles : génération, composition, sorties SVG, PDF et DXF. */
 export const VERSION_CALCUL_DESSINS = "1";
 /** Maquette IFC. */
-export const VERSION_CALCUL_IFC = "1";
+export const VERSION_CALCUL_IFC: string = "1";
 
 /** Entrées à hacher, avec la version du calcul au-delà de la première. */
 export const entreesVersionnees = <T extends object>(entrees: T, version: string): T | (T & { calcul: string }) =>
