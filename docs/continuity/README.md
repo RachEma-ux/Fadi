@@ -59,6 +59,8 @@ Faire un checkpoint **avant** toute opération destructrice/migration ou déploi
 
 Une preuve (commit, CI, journal, fichier, capture ou revue) doit accompagner `Vérifié`. Un résultat d'une ancienne session ne devient pas automatiquement un résultat actuel.
 
+Leçons durables des audits passés (constats à recouper, contrôles non joués, mémoire, limites de GitHub) : [`LECONS.md`](LECONS.md).
+
 ## Reprise après perte de session
 
 1. Ouvrir le dépôt et la fiche du chantier à partir de [l'index](../workstreams/README.md).
