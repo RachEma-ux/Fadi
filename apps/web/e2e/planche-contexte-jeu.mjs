@@ -154,7 +154,7 @@ try {
     // Pose en un pas : groupe verrouillé sans face, origine du jeu gardée (révision, rôle déclaré) ; annulation en un pas.
     const pas = () => page.evaluate(() => window.fadiPlanche.pas());
     const avant = await pas();
-    await panneau.locator("button.est-principal").click();
+    await panneau.locator("button.est-principal:not([data-axes-terrain] button)").click();
     await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, avant);
     await panneau.getByRole("status").filter({ hasText: T.pose }).waitFor();
     const pose = await page.evaluate(() => {
@@ -183,7 +183,7 @@ try {
     await panneau.locator("[data-c3-role-choix] select").selectOption("bati");
     assert.equal(await panneau.locator("[data-c3-non-posee]").count(), 0);
     assert.ok(await panneau.locator("[data-c3-lire-jeu]").isDisabled());
-    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+    assert.ok(await panneau.locator("button.est-principal:not([data-axes-terrain] button)").isDisabled());
 
     // État changé entre le compte et la lecture (409) : rien n'est lu ni posé, les états recomptés sont montrés.
     etatChange = true;
@@ -193,7 +193,7 @@ try {
     await panneau.locator("[data-c3-etat-change]").waitFor();
     assert.equal(await panneau.locator("[data-c3-etat-change]").innerText(), T.etatChange);
     assert.equal(await panneau.locator("[data-c3-axes]").count(), 0);
-    assert.ok(await panneau.locator("button.est-principal").isDisabled());
+    assert.ok(await panneau.locator("button.est-principal:not([data-axes-terrain] button)").isDisabled());
     assert.equal(await pas(), avant);
     assert.ok(await panneau.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     assert.deepEqual(erreurs, []);

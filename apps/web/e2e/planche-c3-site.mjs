@@ -168,14 +168,14 @@ try {
     const leve = {repere:"local",source:"Essai",systemeVertical:"NGF-IGN69",contour:[[0,0],[6,0],[0,6]].map(([x,y])=>({x,y,altitude:414})),interieurs:[]};
     await charger({...leve,systemeVertical:"autre"});
     await panneau.locator("[role=alert]").waitFor();
-    assert(await panneau.locator("button.est-principal").isDisabled());
+    assert(await panneau.locator("button.est-principal:not([data-axes-terrain] button)").isDisabled());
     await charger(leve);
     await panneau.locator("tbody tr").nth(2).waitFor();
     assert.equal(await panneau.locator("tbody td").nth(3).innerText(),"2");
     assert.equal(await pas(),avant);
     assert.ok(await panneau.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     assert.equal(await panneau.locator("h4").innerText(),langue==="en"?"Merge survey":"Fusionner le levé");
-    await panneau.locator("button.est-principal").click();
+    await panneau.locator("button.est-principal:not([data-axes-terrain] button)").click();
     await page.waitForFunction(n=>window.fadiPlanche.pas()===n+1,avant);
     assert.ok(await page.evaluate(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.verrouille && o.donnees?.["terrain-site"]?.leve?.source==="Essai")));
     await vue.focus();
