@@ -14797,9 +14797,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const aujourdhuiPub = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
   const lecturePub = useRef(0);
   const [etatListePub, setEtatListePub] = useState<"attente" | "lue" | "erreur">("attente");
-  const rafraichirPubliees = () => {
+  // masquer : à l'ouverture seulement, les audiences d'une autre ouverture ne sont pas montrées. Après une
+  // action dans le panneau, la liste reste affichée (section dépliée gardée) jusqu'à la lecture suivante.
+  const rafraichirPubliees = (masquer = false) => {
     const lecture = ++lecturePub.current;
-    setEtatListePub("attente");
+    if (masquer) setEtatListePub("attente");
     return listerPresentations()
       .then((r) => {
         if (lecture !== lecturePub.current) return;
@@ -14825,7 +14827,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (panneau !== "publication") return;
     // Le partage peut avoir changé ailleurs. Masquer les anciennes audiences avant le premier affichage.
     setErreurPub(null);
-    void rafraichirPubliees();
+    void rafraichirPubliees(true);
     void chargerLecteurHorsLigne().catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau]);
