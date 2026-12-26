@@ -4,7 +4,7 @@
  * avec la même règle de report que la route (`reporterOperation`).
  */
 import { describe, expect, it } from "vitest";
-import { aContenuSite, ajouterRectangle, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
+import { aContenuSite, ajouterRectangle, creerGroupeDepuisFaces, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
 import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, type OperationSession } from "./session-dessin";
 
 const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
@@ -46,6 +46,84 @@ function suivi(base: Modele, s: ReturnType<typeof serveur>, position: PositionAn
 const attendre = async (f: () => boolean) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 1)); };
 
 describe("dessiner à plusieurs — suivi de la session", () => {
+  it.each(["succès", "arrêt", "panne"])("édition locale pendant le troisième GET — %s", async (cas) => {
+    const base = json(modeleVide()), premier = rectangle(base, 0);
+    const s = serveur(base), { sv, dessins, refus } = suivi(base, s);
+    const lire = s.api.lire.bind(s.api), operation = s.api.operation.bind(s.api);
+    const posts: string[] = [], ids: string[] = [];
+    let lectures = 0;
+    s.api.operation = async (...args) => {
+      posts.push(args[2].libelle);
+      ids.push(args[2].requestId);
+      if (cas === "panne" && posts.length === 2) {
+        sv.annonce(3);
+        return { genre: "hors-ligne" };
+      }
+      return operation(...args);
+    };
+    s.api.lire = async (...args) => {
+      const reponse = await lire(...args);
+      if (++lectures === 2) {
+        s.autre(differencePlanche(premier, rectangle(premier, 6))!);
+        sv.annonce(2);
+      } else if (lectures === 3) {
+        sv.operer("Suite", premier, rectangle(premier, 3));
+        if (cas === "arrêt") { sv.annonce(3); sv.arreter(); }
+      }
+      return reponse;
+    };
+    sv.operer("Début", base, premier);
+    sv.annonce(1);
+    await attendre(() => lectures >= (cas === "arrêt" ? 3 : 4));
+    if (cas === "arrêt") {
+      expect(lectures).toBe(3);
+      expect(posts).toEqual(["Début"]);
+      expect(dessins).toHaveLength(0);
+      expect(sv.enAttente).toBe(0);
+      return;
+    }
+    expect(posts).toEqual(["Début", "Suite"]);
+    if (cas === "panne") {
+      expect(sv.enAttente).toBe(1);
+      await sv.reprendre();
+      expect(posts).toEqual(["Début", "Suite", "Suite"]);
+      expect(ids[2]).toBe(ids[1]);
+    }
+    expect(refus).toEqual([]);
+    expect(s.ops.map(o => o.libelle)).toEqual(["Début", "Rectangle", "Suite"]);
+    expect(sv.seq).toBe(3);
+    expect(sv.enAttente).toBe(0);
+    expect(dessins).toHaveLength(1);
+    expect(Object.keys(dessins[0]!.racine.faces)).toHaveLength(3);
+  });
+
+  it("applique le rétablissement annoncé pendant la dernière relecture de l’hôte", async () => {
+    const poser = (m: Modele, x: number) => creerGroupeDepuisFaces(m, [[[v3(x, 0, 0), v3(x + 1, 0, 0), v3(x, 1, 0)]]]).modele;
+    const base = json(poser(modeleVide(), 0));
+    const s = serveur(base);
+    const { sv, dessins } = suivi(base, s);
+    const efface = { ...base, racine: { ...base.racine, occurrences: {} } };
+    sv.operer("Gomme", base, efface);
+    await attendre(() => dessins.length > 0);
+    const lire = s.api.lire.bind(s.api);
+    let lectures = 0;
+    s.api.lire = async (...args) => {
+      const reponse = await lire(...args);
+      if (++lectures === 2) {
+        // La réponse est déjà constituée quand Léa rétablit son objet.
+        s.autre(differencePlanche(base, poser(base, 3))!);
+        sv.annonce(3);
+      }
+      return reponse;
+    };
+    expect(sv.annuler(sv.operations[0]!, "Annuler Gomme")).toBe(true);
+    sv.annonce(2); // Écho de notre propre opération avant la réponse du POST.
+    await attendre(() => dessins.length === 2);
+    expect(s.ops).toHaveLength(3);
+    expect(Object.keys(dessins.at(-1)!.racine.occurrences)).toHaveLength(2);
+    expect(sv.seq).toBe(3);
+  });
+
   it("une opération faite pendant qu'une autre est en route part ensuite, reportée sur ce que le serveur a enregistré", async () => {
     const base = json(rectangle(modeleVide(), 0));
     const s = serveur(base);
