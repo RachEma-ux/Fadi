@@ -1,7 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {arrondirPasObjet, epaisseurPasObjet, lireTransformationObjet, poserPositionObjet, reinitialiserTransformationObjet} from "./transformations-objet.js";
 import {lireModelePlanche, matriceChemin} from "./index.js";
-import {dist, v3} from "./vecteur.js";
+import {dist, TOL, v3} from "./vecteur.js";
 const ident=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 const parent=[0,-2,0,5,3,0,0,-1,0,0,4,2,0,0,0,1];
 const c=()=>({sommets:{},aretes:{},faces:{},courbes:{},occurrences:{} as Record<string,unknown>});
@@ -33,6 +33,51 @@ describe("F05.4 · repères et transformations",()=>{
   it("accepte les XYZ directement dans le repère parent",()=>{
     const r=poserPositionObjet(fixture(),"o3",["o1"],"parent",v3(3,3,4));if(!r.ok)throw Error(r.motif);
     expect(lireTransformationObjet(r.modele,"o3",["o1"],"modele")?.position).toEqual(v3(-1,8,18));
+  });
+  it("corrige l’arrondi de la pose dans un parent cisaillé aux grandes coordonnées", () => {
+    const m = structuredClone(fixture());
+    Object.assign(m.racine.occurrences.o1!, {
+      transformation: [1,1,0,2600000,0,1e-6,0,1200000,0,0,1,512,0,0,0,1],
+    });
+    const avant = structuredClone(m);
+    const cible = v3(2600000.02, 1200000.007, 512);
+    const r = poserPositionObjet(m, "o3", ["o1"], "modele", cible);
+    if (!r.ok) throw Error(r.motif);
+    const rouvert = lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!;
+    const obtenue = lireTransformationObjet(rouvert, "o3", ["o1"], "modele")!.position;
+    expect(dist(obtenue, cible)).toBeLessThan(TOL);
+    expect(m).toEqual(avant);
+  });
+  it("pose un déplacement mesurable sous un parent à l’échelle 1 000", () => {
+    const m = structuredClone(fixture());
+    Object.assign(m.racine.occurrences.o1!, {
+      transformation: [1000,0,0,2600000,0,1000,0,1200000,0,0,1000,512,0,0,0,1],
+    });
+    const avant = lireTransformationObjet(m, "o3", ["o1"], "modele")!.position;
+    const cible = v3(avant.x + 5e-6, avant.y, avant.z);
+    const r = poserPositionObjet(m, "o3", ["o1"], "modele", cible);
+    if (!r.ok) throw Error(r.motif);
+    const obtenue = lireTransformationObjet(r.modele, "o3", ["o1"], "modele")!.position;
+    expect(dist(obtenue, cible)).toBeLessThan(TOL);
+    expect(dist(obtenue, avant)).toBeGreaterThan(TOL);
+  });
+  it("pose un objet à la racine dans le repère demandé", () => {
+    const cible = v3(2600000.02, 1200000.007, 512);
+    for (const repere of ["modele", "parent"] as const) {
+      const r = poserPositionObjet(fixture(), "o5", [], repere, cible);
+      if (!r.ok) throw Error(r.motif);
+      expect(dist(lireTransformationObjet(r.modele, "o5", [], repere)!.position, cible)).toBeLessThan(TOL);
+    }
+  });
+  it("refuse sans mutation quand la correction laisse la pose hors du seuil", () => {
+    const m = structuredClone(fixture());
+    Object.assign(m.racine.occurrences.o1!, {
+      transformation: [1,1,0,2600000,0,2e-8,0,1200000,0,0,1,512,0,0,0,1],
+    });
+    const avant = structuredClone(m);
+    expect(poserPositionObjet(m, "o3", ["o1"], "modele", v3(2600000.02, 1201000, 512)))
+      .toEqual({ ok: false, motif: "singulier" });
+    expect(m).toEqual(avant);
   });
   it("refuse parent partagé, occurrence verrouillée, coordonnées invalides et chemin faux",()=>{
     const m=fixture(true);

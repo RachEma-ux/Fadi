@@ -60,6 +60,7 @@ import { useTache } from "../taches/useTache";
 import { MESSAGES_TACHE } from "../taches/messages";
 import { compteGpu, libererObjet, libererTexturesPartagees, texturesPartagees, vider } from "../../../lib/moteur-3d/ressources-gpu";
 import { compterReconstruits, impactDe, SceneRendu } from "./scene-rendu";
+import { rendreVisible3d } from "./visibilite-rendu-3d";
 import { entreesArchitecture, entreesContenu, entreesLibres, type Lecture } from "./entrees-scene";
 import { designer } from "../../../lib/moteur-3d/picking";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
@@ -84,7 +85,7 @@ import {
   descriptionLien, descriptionSolide, FACE_VIDE, facesDe, PRISME_VIDE, profilsFermes, RELATIONS_PRISME,
   type ValeursBoite, type ValeursDeplacement, type ValeursFace, type ValeursPrisme,
 } from "./volume-libre";
-import { CLE_PROVENANCE_PNG, insererTextePng } from "./scenes/png";
+import { CLE_PROVENANCE_PNG, dimensionsPng, insererTextePng } from "./scenes/png";
 import {
   apercuPousser, centreFace, cleFace, commandePousserTirer, facesPoussables, inferer, lireDistanceSaisie, positionSurNormale, toucherFace,
   type FacePoussable, type P3, type Rayon,
@@ -762,7 +763,17 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         renderer.domElement.dataset.studioRendus = String(Number(renderer.domElement.dataset.studioRendus ?? "0") + 1);
         mesurerRendu3d(() => {
           if (m.charge > 0) { const fin = performance.now() + m.charge; while (performance.now() < fin) { /* charge simulée (recette) */ } }
-          if (m.presentation) m.presentation.rendre(renderer, scene, m.camera); else renderer.render(scene, m.camera);
+          const rendreScene = () => {
+            if (m.presentation) m.presentation.rendre(renderer, scene, m.camera); else renderer.render(scene, m.camera);
+          };
+          // La capture utilise la scène complète. Si des ombres portées sont activées, leurs
+          // contributeurs hors champ restent disponibles pour les passes du moteur.
+          const soumis = m.qualiteTenue || renderer.shadowMap.enabled ? (rendreScene(), null) : rendreVisible3d(
+            m.camera, renderer.domElement.width, renderer.domElement.height,
+            [m.rendus.contenu, m.rendus.libres, m.rendus.architecture], rendreScene,
+          );
+          if (soumis === null) delete renderer.domElement.dataset.studioObjetsLotsSoumis;
+          else renderer.domElement.dataset.studioObjetsLotsSoumis = String(soumis);
         });
         // Dégradation sûre (TR-EX-057) : la durée de la trame nourrit la politique ; un changement de palier est appliqué
         // à la présentation et annoncé (jamais silencieux), puis vaut pour les trames suivantes.
@@ -1092,11 +1103,10 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
     if (!m || !provenance || raisonRendu) { setErreur(raisonRendu ?? "Vue 3D indisponible."); return; }
     try {
       const actif = scenes.find((s) => s.id === sceneActive) ?? null;
-      const p = studioProvenanceRendu({
+      const contexte = {
         etude: provenance.etude, variante: provenance.variante, revisionId: provenance.revisionId,
         scene: actif ? { id: actif.id, nom: actif.name } : null, date: new Date(), camera: cameraCourante(m), auteur: provenance.auteur ?? null,
-        parametres: { largeurPx: m.renderer.domElement.width, hauteurPx: m.renderer.domElement.height, qualite: "complète" },
-      });
+      };
       // Le rendu exporté est toujours en qualité complète (la dégradation ne vaut que pour la présentation à l'écran).
       const reglage = m.reglage;
       m.qualiteTenue = true;
@@ -1111,7 +1121,9 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
         m.rendre();
       }
       if (!blob) throw new Error("canevas vide");
-      const octets = insererTextePng(new Uint8Array(await blob.arrayBuffer()), CLE_PROVENANCE_PNG, JSON.stringify(p));
+      const png = new Uint8Array(await blob.arrayBuffer());
+      const p = studioProvenanceRendu({ ...contexte, parametres: { ...dimensionsPng(png), qualite: "complète" } });
+      const octets = insererTextePng(png, CLE_PROVENANCE_PNG, JSON.stringify(p));
       const url = URL.createObjectURL(new Blob([octets as BlobPart], { type: "image/png" }));
       const lien = document.createElement("a");
       lien.href = url; lien.download = studioNomFichierRendu(p); lien.hidden = true;

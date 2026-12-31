@@ -27,7 +27,8 @@ export function PlancheCanvas({ doc, cadre, svgRef }: { doc: StudioDocument; cad
       Object.assign(k.style, { left: `${r.left - p.left + bg}px`, top: `${r.top - p.top + bh}px`, width: `${l}px`, height: `${h}px` });
       k.width = Math.max(1, Math.round(l * dpr)); k.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      rendrePlancheCanvas(ctx as unknown as Contexte2D & { clearRect(x: number, y: number, w: number, h: number): void }, scene, cadre, l, h);
+      const soumises = rendrePlancheCanvas(ctx as unknown as Contexte2D & { clearRect(x: number, y: number, w: number, h: number): void }, scene, cadre, l, h);
+      k.dataset.studioPrimitivesTracees = String(soumises);
       k.dataset.studioPlancheCanvasTrace = String(Number(k.dataset.studioPlancheCanvasTrace ?? "0") + 1);
     };
     const demander = () => { if (!image) image = requestAnimationFrame(tracer); };

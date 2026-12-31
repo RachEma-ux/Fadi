@@ -11,7 +11,8 @@
  * (`rendus/moteur-canvas.ts`) — trace le dessin sur un canevas posé au-dessus (`PlancheCanvas`, transparent aux gestes) ;
  * la planche SVG garde tous ses éléments (désignation, accrochage, accessibilité), leurs traits devenus transparents.
  */
-import { useCallback, useMemo, useRef, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import type { StudioDocument, StudioPoint, StudioShape } from "@parcours/atelier-model";
 import { estSelectionnable, estVisible } from "./calques";
 import { viewBox, type Cadre, type PointAccroche } from "./geometrie-2d";
@@ -29,8 +30,12 @@ import { Graphisme } from "./rendus/graphismes";
 import { Insertion, MarquesContraintes } from "./rendus/blocs";
 import { insertionsPosees } from "./selection";
 import { PlancheCanvas } from "./rendus/PlancheCanvas";
+import { indexSpatial } from "./index-spatial";
+import { boiteFormeRendu, zoneRendu } from "./visibilite-rendu";
 
 export { TraceForme } from "./rendus/formes";
+
+const FormePlanche = memo(Forme);
 
 export interface PointPose { point: StudioPoint; accroche: PointAccroche | null }
 
@@ -75,13 +80,48 @@ export interface Dessin2DProps {
 export function Dessin2D({ svgRef, doc, cadre, pas, outil, selection, trace, survol, rectangle, glissement, apercuForme, sommetsPoses = [], clicsVersPlanche, surPlanche, surSurvol, surPointeurBas, surPointeurHaut, surClicCapture, surSelection, architecture, superposition, moteur = "svg" }: Dessin2DProps) {
   const visible = (layerId: string | undefined) => estVisible(doc, layerId);
   const noms = useMemo(() => nomsObjets(doc), [doc]);
+  const formes = useMemo(() => doc.objects.filter((o) => !estLocal(o) && estVisible(doc, o.layerId))
+    .map((o) => ({ o, selectionnable: estSelectionnable(doc, o.layerId) })), [doc]);
+  const indexFormes = useMemo(() => indexSpatial(formes, ({ o }) => boiteFormeRendu(o)), [formes]);
+  const [taille, setTaille] = useState<{ largeur: number; hauteur: number } | null>(null);
+  const [impression, setImpression] = useState(false);
+  const zone = taille && !impression ? zoneRendu(cadre, taille.largeur, taille.hauteur) : null;
+  const traces = zone && new Set(indexFormes.chercher(zone).map(({ o }) => o.id));
+  const selectionner = useRef(surSelection);
+  useLayoutEffect(() => { selectionner.current = surSelection; }, [surSelection]);
+  const selectionnerForme = useCallback((id: string, ajouter: boolean) => selectionner.current(id, ajouter), []);
   const interne = useRef<SVGSVGElement | null>(null);
   const poserRef = useCallback((el: SVGSVGElement | null) => {
     interne.current = el;
     if (typeof svgRef === "function") svgRef(el); else if (svgRef) (svgRef as { current: SVGSVGElement | null }).current = el;
   }, [svgRef]);
+  useLayoutEffect(() => {
+    const svg = interne.current;
+    if (!svg || typeof ResizeObserver !== "function") return;
+    let largeur = svg.clientWidth, hauteur = svg.clientHeight;
+    setTaille({ largeur, hauteur });
+    const observer = new ResizeObserver(() => {
+      const l = svg.clientWidth, h = svg.clientHeight;
+      if (largeur === l && hauteur === h) return;
+      largeur = l; hauteur = h;
+      // Le nouveau cadre doit disposer de toutes ses formes avant la peinture qui suit le redimensionnement.
+      flushSync(() => setTaille({ largeur, hauteur }));
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const avant = () => flushSync(() => setImpression(true));
+    const apres = () => setImpression(false);
+    window.addEventListener("beforeprint", avant);
+    window.addEventListener("afterprint", apres);
+    return () => {
+      window.removeEventListener("beforeprint", avant);
+      window.removeEventListener("afterprint", apres);
+    };
+  }, []);
   return (<>
-    <svg ref={poserRef} viewBox={viewBox(cadre)} role="group" aria-label="Planche de dessin 2D" data-studio-outil-actif={outil} data-studio-glissement={glissement || undefined}
+    <svg ref={poserRef} viewBox={viewBox(cadre)} role="group" aria-label="Planche de dessin 2D" data-studio-outil-actif={outil} data-studio-glissement={glissement || undefined} data-studio-formes-tracees={traces?.size}
       data-studio-moteur={moteur === "canvas" ? "canvas" : undefined} className={moteur === "canvas" ? "studio-moteur-canvas" : undefined}
       onPointerMove={surSurvol} onPointerDown={surPointeurBas} onPointerUp={surPointeurHaut} onPointerCancel={surPointeurHaut} onClickCapture={surClicCapture} onClick={surPlanche}
       onAuxClick={(e) => e.preventDefault()}>
@@ -90,8 +130,8 @@ export function Dessin2D({ svgRef, doc, cadre, pas, outil, selection, trace, sur
       {architecture && <Architecture2D doc={doc} noms={noms} selection={architecture.selection} surSelection={architecture.surSelection} versPlanche={architecture.versPlanche} />}
       {doc.objects.some(estLocal) && <Locaux locaux={doc.objects.filter(estLocal).filter((o) => visible(o.layerId))} architecture={doc.architecture} cadre={cadre} sansNoms={locauxSuperposes(doc)}
         proprietes={(o) => ({ noms, choisie: selection.has(o.id), selectionnable: estSelectionnable(doc, o.layerId), surSelection, versPlanche: clicsVersPlanche(o) })} />}
-      {doc.objects.filter((o) => visible(o.layerId) && !estLocal(o)).map((o) => (
-        <Forme key={o.id} o={o} noms={noms} choisie={selection.has(o.id)} selectionnable={estSelectionnable(doc, o.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(o)} />
+      {formes.map(({ o, selectionnable }) => (
+        <FormePlanche key={o.id} o={o} noms={noms} choisie={selection.has(o.id)} selectionnable={selectionnable} surSelection={selectionnerForme} versPlanche={clicsVersPlanche(o)} dessiner={traces?.has(o.id) ?? true} />
       ))}
       {(doc.dimensions ?? []).filter((d) => visible(d.layerId)).map((d) => (
         <Cote key={d.id} d={d} noms={noms} choisie={selection.has(d.id)} selectionnable={estSelectionnable(doc, d.layerId)} surSelection={surSelection} versPlanche={clicsVersPlanche(d)} />

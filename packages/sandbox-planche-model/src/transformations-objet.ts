@@ -116,9 +116,32 @@ export function poserPositionObjet(m: Modele, id: Id, chemin: readonly Id[], rep
   const actuelle = origine(r.o.transformation);
   const delta = sub(cible, actuelle);
   if (!vecteurFini(cible) || !vecteurFini(delta) || !vecteurFini(add(actuelle, delta))) return {ok:false,motif:"singulier"};
-  if (len(delta)<eps)return {ok:false,motif:"inchange"};
-  try { return {ok:true,modele:deplacer(m,[id],delta,r.dans===undefined?{}:{dans:r.dans}).modele}; }
-  catch { return {ok:false,motif:"singulier"}; }
+  const positionInitiale = repere === "modele" ? origine(r.monde) : actuelle;
+  if (len(delta) < eps && dist(positionInitiale, position) < TOL) return {ok:false,motif:"inchange"};
+
+  const options = r.dans === undefined ? {} : { dans: r.dans };
+  const relire = (modele: Modele) => {
+    const etat = lireContexte(modele, id, chemin);
+    return etat && origine(repere === "modele" ? etat.monde : etat.o.transformation);
+  };
+  try {
+    const premier = deplacer(m, [id], delta, options).modele;
+    const obtenue = relire(premier);
+    if (!obtenue) return {ok:false,motif:"singulier"};
+    const residu = sub(position, obtenue);
+    if (len(residu) < TOL) return {ok:true,modele:premier};
+
+    // Le résidu est un déplacement. L'inverse affine entier réintroduirait la translation du parent.
+    const correction = repere === "modele"
+      ? appliquer(vecteurs(col(inverse, 0), col(inverse, 1), col(inverse, 2), v3(0, 0, 0)), residu)
+      : residu;
+    if (!vecteurFini(correction)) return {ok:false,motif:"singulier"};
+    const corrige = deplacer(premier, [id], correction, options).modele;
+    const finale = relire(corrige);
+    return finale && dist(finale, position) < TOL ? {ok:true,modele:corrige} : {ok:false,motif:"singulier"};
+  } catch {
+    return {ok:false,motif:"singulier"};
+  }
 }
 
 export function reinitialiserTransformationObjet(m: Modele,id: Id,chemin: readonly Id[],genre: ReinitialisationObjet): ResultatTransformationObjet {

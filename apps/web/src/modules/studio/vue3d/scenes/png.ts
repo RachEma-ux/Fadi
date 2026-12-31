@@ -34,6 +34,13 @@ function verifierSignature(png: Uint8Array): void {
   if (String.fromCharCode(...png.subarray(12, 16)) !== "IHDR") throw new Error("en-tête IHDR attendu en premier");
 }
 
+/** Dimensions du fichier encodé, lues dans son en-tête `IHDR`. */
+export function dimensionsPng(png: Uint8Array): { largeurPx: number; hauteurPx: number } {
+  verifierSignature(png);
+  if (lireU32(png, 8) !== 13) throw new Error("longueur IHDR invalide");
+  return { largeurPx: lireU32(png, 16), hauteurPx: lireU32(png, 20) };
+}
+
 /** Bloc `iTXt` (mot-clé latin-1 de 1 à 79 caractères, texte UTF-8, sans compression ni langue). */
 function blocItxt(cle: string, texte: string): Uint8Array {
   if (!/^[\x20-\x7e]{1,79}$/.test(cle)) throw new Error("mot-clé PNG invalide");

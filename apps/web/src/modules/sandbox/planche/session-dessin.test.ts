@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { aContenuSite, ajouterRectangle, creerGroupeDepuisFaces, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
-import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, type OperationSession } from "./session-dessin";
+import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, reprendreSessionCourante, type OperationSession } from "./session-dessin";
 
 const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
 const json = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -46,6 +46,171 @@ function suivi(base: Modele, s: ReturnType<typeof serveur>, position: PositionAn
 const attendre = async (f: () => boolean) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 1)); };
 
 describe("dessiner à plusieurs — suivi de la session", () => {
+  it.each([
+    { cas: "arrêt pendant le GET", premier: 200, second: 200, arret: "pendant", lectures: 1, applique: false },
+    { cas: "arrêt entre le GET et son rappel", premier: 200, second: 200, arret: "avant-affichage", lectures: 1, applique: true },
+    { cas: "transport puis succès", premier: "transport", second: 200, arret: null, lectures: 2, applique: true },
+    { cas: "503 puis succès", premier: 503, second: 200, arret: null, lectures: 2, applique: true },
+    { cas: "corps 200 interrompu puis succès", premier: "corps-interrompu", second: 200, arret: null, lectures: 2, applique: true },
+    { cas: "deux corps 200 interrompus", premier: "corps-interrompu", second: "corps-interrompu", arret: null, lectures: 2, applique: false },
+    { cas: "second échec borné", premier: 503, second: 500, arret: null, lectures: 2, applique: false },
+    { cas: "403 sans reprise", premier: 403, second: 200, arret: null, lectures: 1, applique: false },
+    { cas: "arrêt après la panne, avant la reprise", premier: "transport", second: 200, arret: "avant-reprise", lectures: 1, applique: false },
+  ])("relit une annonce autonome — $cas", async ({ premier, second, arret, lectures, applique }) => {
+    const base = json(modeleVide()), distant = rectangle(base, 0);
+    const s = serveur(base);
+    s.autre(differencePlanche(base, distant)!);
+    const appels: string[] = [];
+    let liberer!: () => void;
+    const retenue = new Promise<void>(resoudre => { liberer = resoudre; });
+    const api = new ApiSessionsDessin(async (adresse, init) => {
+      appels.push(adresse);
+      expect(init?.method ?? "GET").toBe("GET");
+      const initiale = appels.length === 1;
+      if (initiale) await retenue;
+      const statut = initiale ? premier : second;
+      if (statut === "corps-interrompu") {
+        const corps = new ReadableStream<Uint8Array>({
+          start(controleur) { controleur.enqueue(new TextEncoder().encode('{"operations":')); },
+          pull(controleur) { controleur.error(new TypeError("Corps de réponse interrompu")); },
+        });
+        return new Response(corps, { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (typeof statut !== "number") throw new TypeError("Transport indisponible");
+      return new Response(JSON.stringify(statut === 200 ? { operations: s.ops } : { error: "indisponible" }), { status: statut });
+    });
+    const { sv, dessins, refus } = suivi(base, { ...s, api });
+    if (arret === "avant-reprise") {
+      const lire = api.lire.bind(api);
+      api.lire = async (...args) => {
+        const resultat = await lire(...args);
+        if (appels.length === 1 && resultat.genre === "hors-ligne") sv.arreter();
+        return resultat;
+      };
+    }
+    const relire = sv.relire.bind(sv);
+    const cycles: Promise<readonly OperationSession[]>[] = [];
+    sv.relire = () => {
+      const cycle = relire().then(nouvelles => {
+        if (arret === "avant-affichage") sv.arreter();
+        return nouvelles;
+      });
+      cycles.push(cycle);
+      return cycle;
+    };
+
+    sv.annonce(1);
+    expect(appels).toHaveLength(1);
+    expect(sv.seq).toBe(0);
+    if (arret === "pendant") sv.arreter();
+    liberer();
+    expect(cycles).toHaveLength(1);
+    await expect(cycles[0]!).resolves.toHaveLength(applique ? 1 : 0);
+
+    expect(appels).toEqual(Array<string>(lectures).fill("/projects/p1/sessions-dessin/sd_1?depuis=0"));
+    expect(refus).toEqual([]);
+    expect(sv.seq).toBe(applique ? 1 : 0);
+    expect(sv.operations.map(o => o.seq)).toEqual(applique ? [1] : []);
+    expect(dessins).toEqual(applique && arret !== "avant-affichage" ? [sv.dessin] : []);
+    if (applique) expect(differencePlanche(sv.dessin, distant)).toBeNull();
+    else {
+      expect(sv.dessin).toBe(base);
+      expect(sv.etats).toEqual([base]);
+    }
+  });
+
+
+  it.each(["suivi actif", "passage de A à B", "démontage"])("raccorde le dessin après une reprise — %s", async cas => {
+    const base = json(modeleVide()), distant = rectangle(base, 0);
+    const sa = serveur(base);
+    sa.autre(differencePlanche(base, distant)!);
+    const { sv: a } = suivi(base, sa);
+    const baseB = rectangle(base, 12);
+    const { sv: b } = suivi(baseB, serveur(baseB));
+    let courant = a;
+    const affichages: Modele[] = [];
+    const liberer = sa.retenir();
+
+    const reprise = reprendreSessionCourante(() => courant, dessin => affichages.push(dessin));
+    if (cas !== "suivi actif") a.arreter();
+    if (cas === "passage de A à B") courant = b;
+    liberer();
+    await reprise;
+
+    expect(affichages).toEqual(cas === "suivi actif" ? [a.dessin] : []);
+    expect(a.seq).toBe(cas === "suivi actif" ? 1 : 0);
+    expect(b.seq).toBe(0);
+  });
+
+  it.each([
+    { declencheur: "reprise", disponibleDabord: "initial" },
+    { declencheur: "reprise", disponibleDabord: "rattrapage" },
+    { declencheur: "annonce", disponibleDabord: "initial" },
+    { declencheur: "annonce", disponibleDabord: "rattrapage" },
+  ])("sérialise $declencheur et édition locale, disponibilité $disponibleDabord", async ({ declencheur, disponibleDabord }) => {
+    const base = json(modeleVide());
+    const distant = rectangle(base, 0), local = rectangle(base, 6);
+    const s = serveur(base);
+    s.autre(differencePlanche(base, distant)!);
+    const appels: string[] = [], instantanes: number[][] = [];
+    const publications: { modele: Modele; journal: number[] }[] = [];
+    const refus: string[] = [];
+    const porte = () => {
+      let ouvrir!: () => void;
+      const ouverte = new Promise<void>(resoudre => { ouvrir = resoudre; });
+      return { ouverte, ouvrir };
+    };
+    const initialConstitue = porte(), initial = porte(), rattrapage = porte();
+    const tour = () => new Promise<void>(resoudre => setImmediate(resoudre));
+    const lire = s.api.lire.bind(s.api), operation = s.api.operation.bind(s.api);
+    let lectures = 0;
+    s.api.lire = async (...args) => {
+      const rang = ++lectures;
+      appels.push(`GET ${args[2]}`);
+      const resultat = await lire(...args);
+      instantanes[rang - 1] = resultat.genre === "ok" ? resultat.valeur.operations.map(o => o.seq) : [];
+      if (rang === 1) {
+        initialConstitue.ouvrir();
+        await initial.ouverte;
+      } else if (rang === 2) await rattrapage.ouverte;
+      return resultat;
+    };
+    s.api.operation = (...args) => {
+      appels.push(`POST ${args[2].baseSeq}`);
+      return operation(...args);
+    };
+    const sv = new SuiviSession(s.api, "p1", "sd_1", base, [], {
+      dessin: (modele, nouvelles) => publications.push({ modele, journal: nouvelles.map(o => o.seq) }),
+      refus: r => refus.push(r.genre === "refus" ? r.code : r.genre),
+      etat: () => {},
+    }, null);
+
+    const reprise = declencheur === "reprise" ? sv.reprendre() : undefined;
+    if (declencheur === "annonce") sv.annonce(1);
+    await initialConstitue.ouverte;
+    sv.operer("Édition locale", base, local);
+    const appelsAvantRetourInitial = [...appels];
+    const [premiere, seconde] = disponibleDabord === "initial" ? [initial, rattrapage] : [rattrapage, initial];
+    premiere.ouvrir();
+    await tour();
+    const publicationsAvantSeconde = publications.length;
+    seconde.ouvrir();
+    await reprise;
+    await tour();
+
+    expect(appelsAvantRetourInitial).toEqual(["GET 0"]);
+    expect(publicationsAvantSeconde).toBe(0);
+    expect(appels).toEqual(["GET 0", "POST 1", "GET 1"]);
+    expect(instantanes).toEqual([[1], [2]]);
+    expect(refus).toEqual([]);
+    expect(s.ops.map(o => [o.seq, o.libelle])).toEqual([[1, "Rectangle"], [2, "Édition locale"]]);
+    expect(sv.operations.map(o => o.seq)).toEqual([1, 2]);
+    expect(sv.seq).toBe(2);
+    expect(sv.enAttente).toBe(0);
+    expect(publications).toEqual([{ modele: sv.dessin, journal: [1, 2] }]);
+    expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(2);
+  });
+
   it.each(["succès", "arrêt", "panne"])("édition locale pendant le troisième GET — %s", async (cas) => {
     const base = json(modeleVide()), premier = rectangle(base, 0);
     const s = serveur(base), { sv, dessins, refus } = suivi(base, s);
