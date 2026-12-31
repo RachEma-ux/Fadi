@@ -37,7 +37,12 @@ export async function imageDiagramme(page, d) {
     };
     trame = requestAnimationFrame(suivre);
   }));
-  return sha(await canevas(d).screenshot({ animations: "disabled" }));
+  // Le dessin seul, sans son cadre : le navigateur lisse les coins arrondis d'une teinte près selon ce qui a été repeint autour.
+  const CADRE = 14;
+  await canevas(d).scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await canevas(d).boundingBox();
+  return sha(await page.screenshot({ animations: "disabled",
+    clip: { x: x + CADRE, y: y + CADRE, width: width - 2 * CADRE, height: height - 2 * CADRE } }));
 }
 
 /** L09 et L06 : le catalogue thématique, à l'écran, adosse le brouillon au découpage ; il est enregistré puis vu en 3D. */
