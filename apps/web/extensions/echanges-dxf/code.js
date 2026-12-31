@@ -243,7 +243,7 @@ function texteLisible(t) {
     .replace(/\\[ACFHQTWfacfhqtw][^;]*;/g, "")
     .replace(/\\[LlOoKkNn]/g, "")
     .replace(/[{}]/g, "")
-    .replace(/%%[cC]/g, "Ø")
+    .replace(/%%[cC]/g, "⌀")
     .replace(/%%[dD]/g, "°")
     .replace(/%%[pP]/g, "±")
     .replace(/%%%/g, "%")
