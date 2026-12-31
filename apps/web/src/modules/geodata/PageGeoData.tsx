@@ -660,14 +660,18 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     window.addEventListener("online", relancer);
     return () => window.removeEventListener("online", relancer);
   }, []);
-  const lireOsm = useCallback((couche: CoucheOsm, mode: "vue" | "bloc") => {
+  const lecturesOsm = useRef(new Set<CoucheOsm>());
+  const lireOsm = useCallback((couche: CoucheOsm, mode: "vue" | "bloc", blocAttendu?: string) => {
     const vue = vueOsm();
-    if (!vue) return;
+    if (!vue || lecturesOsm.current.has(couche)) return;
     const bloc = blocAnonymise(vue).emprise;
+    if (blocAttendu !== undefined && bloc.join(",") !== blocAttendu) return;
+    lecturesOsm.current.add(couche);
     setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: true, erreur: null } }));
     apiOsm.mailles(couche, vue, mode)
       .then((lecture) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], lecture, chargement: false, erreur: null, echec: null } })))
-      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: apresEchecOsm(o[couche], e instanceof Error ? e.message : String(e), bloc, mode, reconnexionsOsm) })));
+      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: apresEchecOsm(o[couche], e instanceof Error ? e.message : String(e), bloc, mode, reconnexionsOsm) })))
+      .finally(() => { lecturesOsm.current.delete(couche); });
   }, [vueOsm, reconnexionsOsm]);
   useEffect(() => {
     const vue = vueOsm();
@@ -676,12 +680,21 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     for (const c of COUCHES_OSM) if (doitLire(c, osm[c], composition.camera.zoom, bloc)) lireOsm(c, "vue");
   }, [composition.camera, versionEmprise, osm, lireOsm, vueOsm, sitePriveActif]);
   // Lecture en échec : reprise à délai croissant, puis arrêt ; « Réessayer » repart de zéro.
-  const lireOsmRef = useRef(lireOsm);
-  useEffect(() => { lireOsmRef.current = lireOsm; }, [lireOsm]);
+  const repriseOsmRef = useRef({ lireOsm, osm, zoom: composition.camera.zoom, reconnexionsOsm });
+  useLayoutEffect(() => {
+    repriseOsmRef.current = { lireOsm, osm, zoom: composition.camera.zoom, reconnexionsOsm };
+  }, [lireOsm, osm, composition.camera.zoom, reconnexionsOsm]);
   useEffect(() => {
     const reprises = COUCHES_OSM.flatMap((c) => {
+      const echec = osm[c].echec;
       const delai = delaiReprise(c, osm[c], composition.camera.zoom, reconnexionsOsm);
-      return delai === null ? [] : [setTimeout(() => lireOsmRef.current(c, "vue"), delai)];
+      if (delai === null || !echec) return [];
+      return [setTimeout(() => {
+        const courant = repriseOsmRef.current;
+        if (courant.osm[c].echec === echec && delaiReprise(c, courant.osm[c], courant.zoom, courant.reconnexionsOsm) !== null) {
+          courant.lireOsm(c, "vue", echec.bloc);
+        }
+      }, delai)];
     });
     return () => reprises.forEach(clearTimeout);
   }, [osm, composition.camera.zoom, reconnexionsOsm]);

@@ -75,8 +75,9 @@ const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_
 const contexte = await navigateur.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-CH", timezoneId: "Europe/Zurich" });
 const erreurs = [];
 
-const ouvrir = async () => {
+const ouvrir = async ({ horloge = false } = {}) => {
   const p = await contexte.newPage();
+  if (horloge) await p.clock.install();
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(`${SITE}/geodata`);
   await p.locator(".maplibregl-canvas").waitFor();
@@ -139,7 +140,7 @@ try {
   const corpus = join(RACINE, "apps/api/test-corpus/geodata/synthetique-unites");
   cli("geodata:import-reference", "--fiche", `${corpus}.fiche.json`, "--fichier", `${corpus}.geojson`, "--preparateur", compte, "--publier-par", compte);
   await demarrer(dejaFaites + REQUETES);
-  const page = await ouvrir();
+  const page = await ouvrir({ horloge: true });
   await etudes(page);
   const parCoordonnees = page.locator("[data-gd-zone-par-coordonnees]");
   await parCoordonnees.locator("summary").click();
@@ -279,30 +280,58 @@ try {
   const relu = carteOsm(page).locator("[data-gd-osm-resume]").filter({ hasText: "9 zones lues sur 9, dont 0 en cache" });
   await relu.waitFor();
   check("quota relevé par l'exploitant : la zone se lit", fournisseur.recues.length === REQUETES + 9, (await relu.textContent()).trim());
-  // Reconnexion pendant la demande : le premier rejet est retenu jusqu'au signal « online ».
+  // Garder la première réponse en vol jusqu'au retour du réseau, puis jouer les reprises avec l'horloge de la page.
   const maillesVoirie = (url) => url.origin === SITE && url.pathname === "/geodata/api/osm/voirie/mailles";
   const estLectureVoirie = (r) => r.method() === "GET" && maillesVoirie(new URL(r.url()));
-  const premierRejet = Promise.withResolvers();
+  const rejets = Array.from({ length: 4 }, () => Promise.withResolvers());
   let lectures = 0;
   const refuserLecture = async (route) => {
-    if (++lectures === 1) await premierRejet.promise;
+    const rejet = rejets[lectures++];
+    if (rejet) await rejet.promise;
     await route.abort("failed");
+  };
+  const resume = carteOsm(page).locator("[data-gd-osm-resume]");
+  const suite = carteOsm(page).locator("[data-gd-osm-echec='voirie']");
+  const online = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+  const rejeterLecture = async (demande, indice) => {
+    await resume.filter({ hasText: "Lecture en cours" }).waitFor();
+    const rejetee = page.waitForEvent("requestfailed", { predicate: (r) => r === demande });
+    rejets[indice].resolve();
+    await rejetee;
+    await resume.filter({ hasText: "Lecture impossible" }).waitFor();
   };
   await page.route(maillesVoirie, refuserLecture);
   try {
     await basculer(page);
     await carteOsm(page).getByRole("button", { name: "Ajouter à la carte" }).waitFor();
     const [premiere] = await Promise.all([page.waitForRequest(estLectureVoirie), basculer(page)]);
-    await Promise.all([
-      page.waitForEvent("requestfailed", { predicate: (r) => r !== premiere && r.url() === premiere.url() }),
-      page.evaluate(() => window.dispatchEvent(new Event("online"))).finally(premierRejet.resolve),
-    ]);
-    await carteOsm(page).locator("[data-gd-osm-resume]").filter({ hasText: "Lecture impossible" }).waitFor();
-    // Laisser les effets de la vue suivre le deuxième rejet, sans nouveau signal « online ».
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    check("réseau revenu pendant la première lecture : un nouvel essai, puis arrêt si le rejet persiste", lectures === 2, `${lectures} lecture(s)`);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+    const jouerReprise = async (precedente, delai) => {
+      const demande = page.waitForRequest((r) => r !== precedente && r.url() === premiere.url());
+      const [, suivante] = await Promise.all([page.clock.runFor(delai), demande]);
+      return suivante;
+    };
+
+    await online();
+    await rejeterLecture(premiere, 0);
+    const deuxieme = await jouerReprise(premiere, 1);
+    await rejeterLecture(deuxieme, 1);
+    await page.clock.runFor(5_999);
+    assert.equal(lectures, 2, "un seul départ immédiat après le retour du réseau");
+
+    const troisieme = await jouerReprise(deuxieme, 1);
+    await rejeterLecture(troisieme, 2);
+    await page.clock.runFor(17_999);
+    assert.equal(lectures, 3, "le dernier départ attend le délai de 18 s");
+
+    const quatrieme = await jouerReprise(troisieme, 1);
+    await rejeterLecture(quatrieme, 3);
+    await suite.filter({ hasText: "Aucun nouvel essai automatique ici." }).waitFor();
+    await online();
+    await page.clock.fastForward(18_001);
+    check("le retour du réseau avance une reprise du même bloc et ne permet pas un cinquième essai", lectures === 4, `${lectures} lecture(s)`);
   } finally {
-    premierRejet.resolve();
+    for (const rejet of rejets) rejet.resolve();
     await page.unroute(maillesVoirie, refuserLecture);
   }
 
