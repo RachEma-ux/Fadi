@@ -31,7 +31,7 @@ export interface PointControlePosition {
 }
 
 export const POINTS_CONTROLE_MAX = 50;
-export const NOM_POINT_MAX = 40;
+export const NOM_POINT_CONTROLE_MAX = 40;
 export const SOURCE_POINT_MAX = 120;
 /**
  * Domaine du calcul en longitude et latitude : le plan tangent de l'Emplacement y reste juste au centimètre (l'essai le
@@ -59,7 +59,7 @@ const memePosition = (a: PositionConnue, b: PositionConnue): boolean =>
 /** Points reçus (document, delta) : jamais crus sur parole. */
 export function sontPointsControle(v: unknown): v is readonly PointControlePosition[] {
   if (!Array.isArray(v) || v.length > POINTS_CONTROLE_MAX) return false;
-  const lisibles = v.every((p) => objet(p) && texteBorne(p["nom"], NOM_POINT_MAX) && texteBorne(p["source"], SOURCE_POINT_MAX)
+  const lisibles = v.every((p) => objet(p) && texteBorne(p["nom"], NOM_POINT_CONTROLE_MAX) && texteBorne(p["source"], SOURCE_POINT_MAX)
     && estPositionConnue(p["connue"]) && objet(p["dessin"]) && fini(p["dessin"]["x"]) && fini(p["dessin"]["y"]));
   return lisibles && new Set(v.map((p: PointControlePosition) => p.nom)).size === v.length;
 }
@@ -82,7 +82,7 @@ export type ErreurPointControle = "nom" | "nom-pris" | "a" | "b" | "x" | "y" | "
 export function lirePointControle(s: SaisiePointControle, systeme: string, existants: readonly PointControlePosition[]): { readonly point: PointControlePosition } | { readonly erreur: ErreurPointControle } {
   if (existants.length >= POINTS_CONTROLE_MAX) return { erreur: "trop" };
   const nom = s.nom.trim();
-  if (!texteBorne(nom, NOM_POINT_MAX)) return { erreur: "nom" };
+  if (!texteBorne(nom, NOM_POINT_CONTROLE_MAX)) return { erreur: "nom" };
   if (existants.some((p) => p.nom === nom)) return { erreur: "nom-pris" };
   const a = lireNombreSaisi(s.a);
   if (a === null || (s.repere === "geographic" && Math.abs(a) > 180)) return { erreur: "a" };
