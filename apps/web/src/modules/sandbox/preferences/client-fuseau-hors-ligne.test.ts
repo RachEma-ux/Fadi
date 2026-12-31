@@ -34,4 +34,32 @@ describe("CPT-073 : heure légale sans réseau, dernière table reçue du serveu
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     expect(await lireFuseauSolaireServeur(zone, 2026)).toBeNull();
   });
+  it("la copie s'annonce, la réponse du serveur non", async () => {
+    const surCopie = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reponse(table)));
+    await lireFuseauSolaireServeur(zone, 2026, undefined, surCopie);
+    expect(surCopie).not.toHaveBeenCalled();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await lireFuseauSolaireServeur(zone, 2026, undefined, surCopie);
+    expect(surCopie).toHaveBeenCalledTimes(1);
+  });
+  it("une lecture abandonnée ne rend pas la copie ; un délai dépassé, si", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reponse(table)));
+    await lireFuseauSolaireServeur(zone, 2026);
+    vi.stubGlobal("fetch", vi.fn((_u: string, o: RequestInit) => Promise.reject(o.signal!.reason)));
+    expect(await lireFuseauSolaireServeur(zone, 2026, AbortSignal.abort())).toBeNull();
+    expect(await lireFuseauSolaireServeur(zone, 2026, AbortSignal.abort(new DOMException("délai", "TimeoutError")))).toEqual(table);
+  });
+  it("réseau revenu : la table du serveur remplace la copie, sans recharger la page", async () => {
+    const { lireTable } = await import("../planche/use-fuseau-solaire");
+    localStorage.setItem(`fadi-fuseau-solaire:${zone}:2026`, JSON.stringify(table));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    expect(await lireTable(zone, 2026)).toEqual({ table, copie: true });
+    const neuve = { ...table, tzdata: "2026d", initial: 0 };
+    const fetch = vi.fn().mockResolvedValue(reponse(neuve));
+    vi.stubGlobal("fetch", fetch);
+    expect(await lireTable(zone, 2026)).toEqual({ table: neuve, copie: false });
+    expect(await lireTable(zone, 2026)).toEqual({ table: neuve, copie: false });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

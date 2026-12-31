@@ -7219,7 +7219,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const entreesHeures = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hist.present.modele, emplacementActif?.latitude, emplacementActif?.longitude, emplacementActif?.fuseau, options.nord, options.annee],
+    [hist.present.modele, emplacementActif?.latitude, emplacementActif?.longitude, emplacementActif?.fuseau, tableHoraireSolaire, options.nord, options.annee],
   );
   const entreesHeuresRef = useRef(entreesHeures);
   entreesHeuresRef.current = entreesHeures;
