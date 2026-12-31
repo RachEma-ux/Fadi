@@ -61,6 +61,10 @@ describe("détail selon la distance", () => {
     const [touche, attendu] = [rayon.intersectObject(racine.children[5]!)[0]!, rayon.intersectObject(exact)[0]!];
     expect([touche.faceIndex, touche.distance]).toEqual([attendu.faceIndex, attendu.distance]);
     expect(triangles(racine.children[5]!)).toBe(n[5]);
+    // Un objet que l'hôte rapproche redevient exact, sans attendre une autre image.
+    racine.children[5]!.position.set(0, 0, 0);
+    a.ajuster(camera, 900);
+    expect(triangles(racine.children[5]!)).toBe(6016);
     a.liberer();
     expect(racine.children.map(triangles)).toEqual(Array(6).fill(6016));
   });

@@ -95,7 +95,9 @@ export function reglerAmbiance(m: Modele, k: InterrupteurAmbiance, allume: boole
 export function reglerCalquesAnimes(m: Modele, clePlan: string, liste: readonly CalqueAnime[]): Modele | null {
   const { [clePlan]: _avant, ...autres } = reglagesPresentationDe(m).calques ?? {};
   const calques = liste.length ? { ...autres, [clePlan]: liste } : autres;
-  if (!sontCalques(calques) || !liste.every((c) => Object.hasOwn(m.annotations?.balises ?? {}, c.balise))) return null;
+  // Une balise purgée du dessin reste réglée, sans effet ; elle n'empêche pas de changer les autres.
+  const connue = (id: string) => Object.hasOwn(m.annotations?.balises ?? {}, id) || (_avant ?? []).some((c) => c.balise === id);
+  if (!sontCalques(calques) || !liste.every((c) => connue(c.balise))) return null;
   return ecrire(m, ({ calques: _anciens, ...r }) => (Object.keys(calques).length ? { ...r, calques } : r));
 }
 

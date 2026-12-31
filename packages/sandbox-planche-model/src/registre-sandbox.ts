@@ -362,6 +362,8 @@ const commandes: EntreeSandbox[] = [
   c("jeu-voisins", "objet", "arrow-narrow-right", "Ctrl+Maj+Espace, Maj+Q, Z", "actions", true),
   c("reinitialiser-echelle", "objet", "square", "Ctrl+Maj+Espace, Maj+Q, G", "actions", true),
   c("reinitialiser-inclinaison", "objet", "skew-x", "Ctrl+Maj+Espace, Maj+Q, H", "actions", true),
+  // PL1-212 : V comme Coller, Maj pour « au même endroit ».
+  c("coller-meme-endroit", "objet", "fadi:coller-meme-endroit", "Ctrl+Maj+Espace, Maj+Q, Maj+V", "actions", true),
   // Contexte d'édition (O-2) : fil d'Ariane.
   c("fermer", "contexte", "arrow-back-up", "Maj+Échap", "fil-ariane"),
   c("fermer-tout", "contexte", "arrow-bar-to-up", "Maj+Origine", "fil-ariane"),

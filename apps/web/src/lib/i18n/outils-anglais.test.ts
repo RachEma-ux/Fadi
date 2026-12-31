@@ -95,6 +95,11 @@ describe("Planche en anglais, lot A : outils", () => {
     const manquants = [...new Set(textes.filter(({ fr }) => !MORCEAUX.has(fr) && !traduit(fr)).map(({ f, fr }) => `${f} : ${fr}`))];
     expect(manquants).toEqual([]);
   });
+  it("un état ajouté à la consigne (« … | Tangence verrouillée ; Alt la libère. ») se lit en anglais avec elle", () => {
+    const consigne = "Cliquez pour placer le point final ou saisissez l'angle.";
+    expect(t.traduire(`${consigne} | Tangence verrouillée ; Alt la libère.`)).toBe(`${t.traduire(consigne)} | Tangent locked; Alt releases it.`);
+    expect(t.traduire(consigne)).not.toBe(consigne);
+  });
   it("chaque touche d'un modificateur s'affiche en anglais (« Flèche droite » devient « Right arrow »)", () => {
     const touches = new Set(OUTILS.flatMap((o) => o.modificateurs.map((m) => m.touche)));
     expect(touches.size).toBeGreaterThan(5);

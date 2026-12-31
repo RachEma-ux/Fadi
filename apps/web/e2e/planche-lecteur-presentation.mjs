@@ -8,6 +8,8 @@
  *   « Vue d'ensemble » ; Échap rend la Planche sans rien y écrire ;
  * - une maison importée au nord déclaré : « Façade sud, Porte d'entrée » à l'arrivée, la baie du séjour et ses dimensions
  *   dans le séjour, jamais l'une dans le plan de l'autre ; ordinateur et téléphone, français et anglais ;
+ * - une étiquette se touche, ou s'atteint par Tab puis Entrée : la fiche ne dit que ce que la présentation publiée porte ; une
+ *   autre étiquette la change, un autre plan la ferme, Échap la ferme d'abord, puis seulement le lecteur (PLA-366) ;
  * - « Explorer » (E) : la caméra part d'où elle est, tourne à la souris et au clavier pendant que le récit attend ; Échap puis
  *   « Reprendre la présentation » ramènent exactement au récit, sans fermer le lecteur (PLA-368) ;
  * - écran de téléphone (390 × 844) : version allégée, boutons et points sans texte ; aucune erreur JavaScript.
@@ -20,6 +22,7 @@ import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { cameraPosee, images, jusqua } from "./lib-camera-posee.mjs";
 
 const { REGLAGES_DEFAUT, accepterPlanDeVol, ajouterNiveau, ajouterRectangle, creerLocal, modeleVide, modifierAnnotations, poserBaie, poserMurs, proposerPlanDeVol } = await tsImport("../../../packages/sandbox-planche-model/src/index.ts", import.meta.url);
 
@@ -135,8 +138,8 @@ const teintes = () => page.evaluate(() => {
   for (let i = 0; i < d.length; i += 4) s.add(`${d[i] >> 3},${d[i + 1] >> 3},${d[i + 2] >> 3}`);
   return s.size;
 });
-let couleurs = await teintes();
-for (const fin = Date.now() + 20000; couleurs <= 2 && Date.now() < fin; couleurs = await teintes()) await page.waitForTimeout(300);
+await lecteur.and(page.locator("[data-planche-lecteur-camera]")).waitFor();
+const couleurs = await jusqua(page, teintes, (n) => n > 2);
 check("rendu Three.js : le bâtiment est dessiné (image non uniforme)", couleurs > 2, `${couleurs} teintes`);
 await page.screenshot({ path: `${OUT}/1-arrivee.png` });
 
@@ -163,14 +166,8 @@ check("point du plan 1 : retour à l'arrivée", true);
 {
   const cameraLue = () => lecteur.getAttribute("data-planche-lecteur-camera");
   const immobile = async () => {
-    let vue = await cameraLue();
-    for (let i = 0; i < 60; i++) {
-      await page.waitForTimeout(300);
-      const suite = await cameraLue();
-      if (suite === vue) return vue;
-      vue = suite;
-    }
-    throw new Error("La caméra du lecteur ne se pose pas");
+    await cameraPosee(page);
+    return cameraLue();
   };
   const progressionLue = () => lecteur.getAttribute("data-planche-lecteur-progression");
   const oeil = (c) => c.split("|")[0];
@@ -434,6 +431,13 @@ const allerPlan = async (n) => {
 };
 await page.setViewportSize({ width: 1280, height: 800 });
 await importer();
+const fiche = lecteur.locator("[data-planche-lecteur-fiche]");
+const ficheLue = async () => ((await fiche.count()) ? (await fiche.textContent()) : "").replace(/\s+/g, " ").trim();
+// Les murs de cette maison n'ont pas de niveau : la ligne n'apparaît pas.
+const FICHES = {
+  fr: { entree: /^EntréePorte d'entréeRepère\S+Largeur0,90 mHauteur2,10 mFaçadeSud$/, local: /^LocalSéjourNuméro0\.01NiveauRDCSurface45,0 m²$/, baie: /^BaieFenêtreRepère\S+Largeur1,20 mHauteur1,00 mLocalSéjour$/ },
+  en: { entree: /^EntranceFront doorMark\S+Width0\.90 mHeight2\.10 mFaçadeSouth$/, local: /^RoomSéjourNumber0\.01LevelRDCArea45\.0 m²$/, baie: /^OpeningWindowMark\S+Width1\.20 mHeight1\.00 mRoomSéjour$/ },
+};
 for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entrée", ["BAIE 1,20 × 1,00 m"]], ["en", "SOUTH FAÇADE", "Front door", ["WINDOW 1.20 × 1.00 m"]]]) {
   if (langue === "en") {
     await page.evaluate(() => localStorage.setItem("fadi.langue", "en"));
@@ -449,6 +453,11 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
     check(`${langue}, ${largeur} px : arrivée, façade et porte d'entrée étiquetées, pas la baie`, (await objet("entree").isVisible()) && entree === `${facade} ${porte}` && (await visibles("baie")).length === 0, entree);
     check(`${langue}, ${largeur} px : arrivée, aucune étiquette sur un autre texte`, (await contacts()).length === 0, (await contacts()).join(" ; "));
     await page.screenshot({ path: `${OUT}/4-objets-arrivee-${langue}-${largeur}.png` });
+    await objet("entree").click();
+    check(`${langue}, ${largeur} px : la porte d'entrée touchée ouvre sa fiche`, FICHES[langue].entree.test(await ficheLue()), await ficheLue());
+    await page.keyboard.press("ArrowRight");
+    await page.locator("[data-planche-lecteur-plan='2']").waitFor();
+    check(`${langue}, ${largeur} px : un autre plan ferme la fiche`, (await fiche.count()) === 0);
     await allerPlan(3);
     // La grande baie, au sud, est coupée par le bord de l'écran : elle n'est pas étiquetée.
     const dimensions = await visibles("baie");
@@ -457,6 +466,59 @@ for (const [langue, facade, porte, baie] of [["fr", "FAÇADE SUD", "Porte d'entr
     check(`${langue}, ${largeur} px : aucune étiquette coupée par le bord`, coupees.length === 0, coupees.join(" ; "));
     check(`${langue}, ${largeur} px : séjour, aucune étiquette sur un autre texte`, (await contacts()).length === 0, (await contacts()).join(" ; "));
     await page.screenshot({ path: `${OUT}/5-objets-sejour-${langue}-${largeur}.png` });
+    const local = lecteur.locator("[data-planche-lecteur-etiquette='0.01']"), fenetre = lecteur.locator("[data-planche-lecteur-objet^='baie:']:visible").first();
+    await local.focus();
+    await page.keyboard.press("Tab");
+    check(`${langue}, ${largeur} px : Tab passe d'une étiquette visible à la suivante`, await fenetre.evaluate((x) => x === document.activeElement));
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await fiche.waitFor();
+    await page.waitForTimeout(600);
+    check(`${langue}, ${largeur} px : Entrée ouvre la fiche du local`, FICHES[langue].local.test(await ficheLue()), await ficheLue());
+    check(`${langue}, ${largeur} px : la fiche est annoncée`, /0\.01/.test((await lecteur.locator("[data-planche-lecteur-annonce][role='status']").textContent()) ?? ""));
+    check(`${langue}, ${largeur} px : fiche ouverte, aucune étiquette sur un autre texte`, (await contacts()).length === 0, (await contacts()).join(" ; "));
+    check(`${langue}, ${largeur} px : fiche ouverte, Échap n'est annoncé pour aucun autre bouton`, (await lecteur.locator("[data-planche-lecteur-quitter] kbd, [data-planche-lecteur-reprendre] kbd").count()) === 0);
+    const croix = await lecteur.locator("[data-planche-lecteur-fiche-fermer]").boundingBox();
+    check(`${langue}, ${largeur} px : la croix fait 44 px`, croix.width >= 44 && croix.height >= 44);
+    await page.screenshot({ path: `${OUT}/6-fiche-local-${langue}-${largeur}.png` });
+    if (await fenetre.isVisible()) {
+      await fenetre.click();
+      check(`${langue}, ${largeur} px : une autre étiquette change la fiche`, FICHES[langue].baie.test(await ficheLue()), await ficheLue());
+      await page.screenshot({ path: `${OUT}/7-fiche-baie-${langue}-${largeur}.png` });
+    } else check(`${langue}, ${largeur} px : la baie reste touchable à côté de la fiche`, false);
+    await page.keyboard.press("Escape");
+    check(`${langue}, ${largeur} px : Échap ferme la fiche, pas la présentation`, (await fiche.count()) === 0 && (await lecteur.count()) === 1);
+    const ici = await local.boundingBox(), [ex, ey] = [ici.x + ici.width / 2, ici.y + ici.height / 2];
+    await page.mouse.move(ex, ey);
+    await page.mouse.down();
+    await page.mouse.move(ex + 40, ey, { steps: 3 });
+    await page.mouse.move(ex, ey, { steps: 3 });
+    await page.mouse.up();
+    await images(page, 2);
+    check(`${langue}, ${largeur} px : un aller-retour parti d'une étiquette n'ouvre pas sa fiche`, (await fiche.count()) === 0);
+    await local.click();
+    await lecteur.locator("[data-planche-lecteur-fiche-fermer]").click();
+    check(`${langue}, ${largeur} px : la croix ferme la fiche et rend la main à l'étiquette`, (await fiche.count()) === 0 && (await local.evaluate((x) => x === document.activeElement)));
+    if (langue === "fr") {
+      // Retour d'une page mise en arrière-plan : le système avait repris la carte graphique.
+      const image = () => lecteur.evaluate((l) => {
+        const petite = Object.assign(document.createElement("canvas"), { width: 48, height: 30 }), g = petite.getContext("2d");
+        g.drawImage(l.querySelector("canvas.planche-lecteur-rendu:not([data-planche-lecteur-image])"), 0, 0, 48, 30);
+        return [...g.getImageData(0, 0, 48, 30).data];
+      });
+      await cameraPosee(page);
+      const avant = await image();
+      await lecteur.evaluate(async (l) => {
+        const c = l.querySelector("canvas.planche-lecteur-rendu"), x = c.getContext("webgl2").getExtension("WEBGL_lose_context");
+        x.loseContext();
+        await new Promise((ok) => setTimeout(ok, 300));
+        c.dataset.perdu = "";
+        x.restoreContext();
+      });
+      await page.waitForFunction(() => document.querySelector("canvas.planche-lecteur-rendu") && !document.querySelector("canvas[data-perdu]"));
+      const pire = await jusqua(page, async () => { const apres = await image(); return Math.max(...avant.map((v, i) => Math.abs(v - apres[i]))); }, (n) => n <= 24);
+      check(`${largeur} px : carte graphique reprise puis rendue, même plan et même image, ombres comprises`, new Set(avant).size > 4 && pire <= 24 && (await lecteur.getAttribute("data-planche-lecteur-plan")) === "3", `écart le plus grand : ${pire} sur 255`);
+    }
     await lecteur.locator("[data-planche-lecteur-quitter]").click();
     await lecteur.waitFor({ state: "detached" });
   }

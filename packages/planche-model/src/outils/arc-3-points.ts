@@ -34,7 +34,9 @@ import {
   prefixe,
   viserLibre,
   vue,
+  lieuTrace,
 } from "./commun-formes.js";
+import { optionsTrace } from "./selection.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Transition, VueOutil } from "./machine.js";
 
 export const ID_ARC_3_POINTS = "arc-3-points";
@@ -101,9 +103,9 @@ export function arcMilieu(A: Vec3, P: Vec3, n0: Vec3, theta: number): ArcGeo | n
 function creer(etat: EtatArc3Points, ctx: ContexteOutil, p: ParamsArc3, texte: string | null, remplace: Derniere<ParamsArc3> | null): Transition<EtatArc3Points> {
   const base = remplace ? remplace.avant : ctx.modele;
   try {
-    const r = ajouterArc(base, pointsArc(p.arc, p.cotes), { centre: p.arc.centre, rayon: p.arc.rayon, normale: p.arc.normale });
+    const r = ajouterArc(base, pointsArc(p.arc, p.cotes), { centre: p.arc.centre, rayon: p.arc.rayon, normale: p.arc.normale }, optionsTrace({ ...ctx, modele: base }));
     return {
-      etat: { ...retour(etat), cotes: p.cotes, texte, erreur: null, derniere: { avant: base, apres: r.modele, params: p } },
+      etat: { ...retour(etat), cotes: p.cotes, texte, erreur: null, derniere: { avant: base, apres: r.modele, params: p, lieu: lieuTrace(ctx) } },
       modele: r.modele,
       operation: outil(ID_ARC_3_POINTS).libelle,
       ...(remplace ? { remplaceDernier: true } : {}),

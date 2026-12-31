@@ -167,6 +167,11 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
     if (typeof v["toJSON"] === "function") return visiter((v["toJSON"] as () => unknown)(), connues, cle, date);
 
     if (v["genre"] === "parcelle-juridique") return null;
+    // Comparaison de versions : les noms de propriétés suivent la règle du modèle ; leur nombre reste juste.
+    if (v["genre"] === "proprietes") {
+      const noms = (x: unknown) => (Array.isArray(x) ? x.map((n) => (typeof n === "string" && !situe(n) && nomDePropriete(n) ? n : NOM_MASQUE)) : []);
+      return { genre: "proprietes", ajoutes: noms(v["ajoutes"]), supprimes: noms(v["supprimes"]), modifies: noms(v["modifies"]) };
+    }
     // Fichier de l'outil Parcelle, gardé tel quel dans le modèle : il n'est fait que de coordonnées.
     if (Array.isArray(v["points"]) && "crs" in v) return null;
     const origine = v["origineLocale"];

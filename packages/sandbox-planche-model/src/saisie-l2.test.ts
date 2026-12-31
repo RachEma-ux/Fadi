@@ -5,7 +5,10 @@
 import { describe, expect, it } from "vitest";
 import { machineMetre } from "./outils/metre.js";
 import { clicVers, partie, saisie, survolVers } from "./outils/essais-modification.js";
-import { ajouterRectangle, ajouterSegment, grouper, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
+import { contexteDuChemin } from "./cotes.js";
+import {
+  type Id, type Modele, ajouterRectangle, ajouterSegment, appliquer, contexte, copier, deplacer, grouper, mettreAEchelle, modeleVide, modifierAnnotations, tourner,
+} from "./geometrie-libre.js";
 import {
   changerLongueurArete,
   changerUnite,
@@ -169,6 +172,73 @@ describe("arête et sommets modifiables (n° 34), remise à l'échelle d'un impo
     expect(dist(r.modele.racine.sommets[x.a]!.position, r.modele.racine.sommets[x.b]!.position)).toBeCloseTo(4.2);
     const s = placerSommet(r.modele, x.b, v3(4.2, 1, 0));
     expect(s.modele.racine.sommets[x.b]!.position).toEqual(v3(4.2, 1, 0));
+  });
+  /** Un rectangle de 3 × 2 m groupé, tourné de 30° autour de z, étiré en x et poussé : son repère n'est plus celui du dessin. */
+  const groupeTourne = (genre: "groupe" | "composant" = "groupe") => {
+    const r = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(3, 0, 0), v3(0, 2, 0)).modele;
+    const ids = [...Object.keys(r.racine.faces), ...Object.keys(r.racine.aretes)];
+    const g = genre === "groupe" ? grouper(r, ids) : grouper(r, ids, { genre: "composant", nom: "Module" });
+    let m = tourner(g.modele, [g.occurrence], v3(0, 0, 0), v3(0, 0, 1), Math.PI / 6).modele;
+    m = mettreAEchelle(m, [g.occurrence], v3(0, 0, 0), v3(2, 1, 1)).modele;
+    m = deplacer(m, [g.occurrence], v3(10, -4, 1)).modele;
+    return { m, o: g.occurrence };
+  };
+  const monde = (m: Modele, chemin: readonly Id[], s: Id) => {
+    const c = contexteDuChemin(m, chemin)!;
+    return appliquer(c.M!, c.contexte.sommets[s]!.position);
+  };
+  const proche = (p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number }) => expect(dist(p, q)).toBeLessThan(1e-9);
+
+  it("groupe ouvert, tourné et étiré : la longueur et les coordonnées sont celles du dessin (C01-145)", () => {
+    const { m, o } = groupeTourne();
+    for (const a of Object.values(contexte(m, o).aretes)) {
+      const [pa, pb] = [monde(m, [o], a.a), monde(m, [o], a.b)];
+      const r = changerLongueurArete(m, a.id, 5, [o]).modele;
+      proche(monde(r, [o], a.a), pa);
+      expect(dist(pa, monde(r, [o], a.b))).toBeCloseTo(5, 9);
+      const k = 5 / dist(pa, pb);
+      proche(monde(r, [o], a.b), v3(pa.x + (pb.x - pa.x) * k, pa.y + (pb.y - pa.y) * k, pa.z + (pb.z - pa.z) * k));
+      expect(r.racine.occurrences[o]).toEqual(m.racine.occurrences[o]);
+      expect(Object.keys(contexte(r, o).faces)).toHaveLength(1);
+      const cible = v3(pb.x + 0.4, pb.y - 0.3, pb.z);
+      const s = placerSommet(m, a.b, cible, [o]).modele;
+      proche(monde(s, [o], a.b), cible);
+      proche(monde(s, [o], a.a), pa);
+    }
+  });
+  it("groupe copié : seule la copie ouverte change, même quand c'est le groupe parent qui est copié", () => {
+    const { m, o } = groupeTourne();
+    const deux = copier(m, [o], v3(0, 9, 0)).modele;
+    const autre = Object.keys(deux.racine.occurrences).find((x) => x !== o)!;
+    const a = Object.values(contexte(deux, o).aretes)[0]!;
+    const temoin = Object.values(contexte(deux, autre).sommets).map((s) => s.position);
+    const r = changerLongueurArete(deux, a.id, 5, [o]).modele;
+    expect(dist(monde(r, [o], a.a), monde(r, [o], a.b))).toBeCloseTo(5, 9);
+    expect(Object.values(contexte(r, autre).sommets).map((s) => s.position)).toEqual(temoin);
+
+    const parent = grouper(m, [o]);
+    const copies = copier(parent.modele, [parent.occurrence], v3(0, 9, 0)).modele;
+    const second = Object.keys(copies.racine.occurrences).find((x) => x !== parent.occurrence)!;
+    const chemin = [parent.occurrence, o];
+    const q = changerLongueurArete(copies, a.id, 5, chemin).modele;
+    expect(dist(monde(q, chemin, a.a), monde(q, chemin, a.b))).toBeCloseTo(5, 9);
+    const dedans = Object.keys(contexte(q, second).occurrences)[0]!;
+    expect(Object.values(contexteDuChemin(q, [second, dedans])!.contexte.sommets).map((s) => s.position)).toEqual(temoin);
+  });
+  it("composant copié : toutes ses copies suivent, comme pour toute modification d'un composant", () => {
+    const { m, o } = groupeTourne("composant");
+    const deux = copier(m, [o], v3(0, 9, 0)).modele;
+    const autre = Object.keys(deux.racine.occurrences).find((x) => x !== o)!;
+    const a = Object.values(contexte(deux, o).aretes)[0]!;
+    const r = changerLongueurArete(deux, a.id, 5, [o]).modele;
+    expect(dist(monde(r, [autre], a.a), monde(r, [autre], a.b))).toBeCloseTo(5, 9);
+  });
+  it("refus : longueur nulle, arête d'un autre contexte, chemin rompu", () => {
+    const { m, o } = groupeTourne();
+    const a = Object.keys(contexte(m, o).aretes)[0]!;
+    expect(() => changerLongueurArete(m, a, 0, [o])).toThrow("longueur positive");
+    expect(() => changerLongueurArete(m, a, 5)).toThrow("Arête introuvable");
+    expect(() => changerLongueurArete(m, a, 5, ["o-absent"])).toThrow();
   });
   it("facteur réelle / mesurée, appliqué à ce seul objet", () => {
     let m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(8.14, 0, 0), v3(0, 1, 0)).modele;

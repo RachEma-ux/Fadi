@@ -11,6 +11,8 @@ export { CLE_FACES_COUPE } from "./reference-faces-coupe.js";
 export * from "./courbes-libres.js";
 export * from "./annotations.js";
 export * from "./cotes.js";
+export * from "./coller-meme-endroit.js";
+export * from "./controle-deplacement.js";
 export * from "./numerotation.js";
 export * from "./saisie-projet.js";
 export * from "./profiles.js";
@@ -286,6 +288,7 @@ export * from "./gabarits-documentaires.js";
 export * from "./edition-gabarits-documentaires.js";
 
 export * from "./agents-propositions.js";
+export * from "./agents-apercu.js";
 export * from "./agents-propositions-pont.js";
 export * from "./chantier-feuille.js";
 export * from "./edition-chantier-feuille.js";

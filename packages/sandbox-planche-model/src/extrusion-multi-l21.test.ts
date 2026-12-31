@@ -148,8 +148,8 @@ describe("L21 — revue de #134 : contexte transformé, correction tapée, mati�
     return { modele, occ: g.occurrence, A, B };
   }
   const etendue = (pts: readonly Vec3[], axe: "x" | "y" | "z") => Math.max(...pts.map((p) => p[axe])) - Math.min(...pts.map((p) => p[axe]));
-  const partieA = (m: Modele, occ: Id) => pointsDe(m, [occ]).filter((p) => p.x < 3);
-  const partieB = (m: Modele, occ: Id) => pointsDe(m, [occ]).filter((p) => p.x > 3);
+  const partieA = (m: Modele, occ: Id) => pointsDe({ modele: m }, [occ]).filter((p) => p.x < 3);
+  const partieB = (m: Modele, occ: Id) => pointsDe({ modele: m }, [occ]).filter((p) => p.x > 3);
   const clicA = async () => (await import("./outils/essais-modification.js")).clicVers(v3(0, 2.5, 0.5), v3(1, 0, 0));
 
   it("Pousser/Tirer multi-faces dans un groupe à l'échelle (2 ; 1 ; 1) : chaque face avance de la distance monde tapée, correction comprise", async () => {
@@ -188,10 +188,10 @@ describe("L21 — revue de #134 : contexte transformé, correction tapée, mati�
     const g = grouper(sol, tout(sol));
     const m = transforme(g.modele, g.occurrence, DEUX);
     const une = jouer(machineEpaissir, m, [], g.occurrence, [clicVers(v3(1, 1, 0), v3(0, 0, 1)), saisie("0,2")]);
-    expect(etendue(pointsDe(une.modele, [g.occurrence]), "z")).toBeCloseTo(0.2, 9);
+    expect(etendue(pointsDe({ modele: une.modele }, [g.occurrence]), "z")).toBeCloseTo(0.2, 9);
     const deux = jouer(machineEpaissir, m, [], g.occurrence, [clicVers(v3(1, 1, 0), v3(0, 0, 1)), saisie("0,2"), saisie("0,4")]);
     expect(deux.etat.erreur).toBeNull();
-    expect(etendue(pointsDe(deux.modele, [g.occurrence]), "z")).toBeCloseTo(0.4, 9);
+    expect(etendue(pointsDe({ modele: deux.modele }, [g.occurrence]), "z")).toBeCloseTo(0.4, 9);
   });
 
   it("Pousser/Tirer : « -1 » puis « 2 » garde le côté (2 m du même côté) ; « -2 » repasse de l'autre côté", async () => {
@@ -265,7 +265,7 @@ describe("L21 — revue de #134 : contexte transformé, correction tapée, mati�
     // 0,1 m monde : 0,05 local pour les parois de normale x (échelle × 2), 0,1 pour celles de normale y.
     const E = parois.map((id) => s * (Math.abs(c.faces[id]!.normale.x) > 0.5 ? 0.05 : 0.1));
     const r = epaissir(m, parois, E, { dans: g.occurrence }).modele;
-    const pts = pointsDe(r, [g.occurrence]);
+    const pts = pointsDe({ modele: r }, [g.occurrence]);
     expect(etendue(pts, "x")).toBeCloseTo(2.2, 9);
     expect(etendue(pts, "y")).toBeCloseTo(1.2, 9);
     expect(() => epaissir(m, parois, [0.1], { dans: g.occurrence })).toThrow(ERREUR_VALEURS_PAR_FACE);

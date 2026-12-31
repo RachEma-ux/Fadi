@@ -16,10 +16,12 @@ import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { applyStudioCommands, STUDIO_CONTRACT, studioElementsModifies, StudioValidationError, type StudioEnvelope } from "@parcours/atelier-model";
 import {
-  STUDIO_EXTENSION_MCP, emprisesStudioPourAgent, studioEvaluerExtension, studioOutilsRegistrePourAgents,
+  STUDIO_EXTENSION_MCP, studioEvaluerExtension, studioOutilsRegistrePourAgents,
   type StudioContexteConfianceExtension, type StudioGestionnairesMcp, type StudioPermissionExtension, type StudioResultatOutilMcp,
 } from "@parcours/atelier-model/studio-agents";
 import { db } from "../db/client.js";
+import { LEGENDE_APERCU } from "./apercu-agent.js";
+import { calculerPourAgent, type DemandeCalcul, type IssueCalcul } from "./calcul-agent.js";
 import { studioAgentEvents, studioAgentProposals, studioAgentTokens, users, type StudioAgentEventAction } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { loadProjectAccess } from "./owned-project.js";
@@ -160,6 +162,40 @@ async function propositionDe(projectId: string, userId: string, id: string): Pro
   return p ?? notFound();
 }
 
+/** Calcul à part, ou refus motivé : un calcul arrêté ou en trop ne rend jamais une partie de réponse. */
+async function calculer(compte: string, demande: DemandeCalcul): Promise<Exclude<IssueCalcul, { etat: "trop_lourd" | "occupe" | "indisponible" | "commandes_refusees" }>> {
+  const c = await calculerPourAgent(compte, demande);
+  switch (c.etat) {
+    case "trop_lourd": throw new StudioRequestError(422, { error: "calcul_trop_lourd", message: "Ce calcul est trop lourd : demandez moins d’objets." });
+    case "occupe": throw new StudioRequestError(429, { error: "calcul_occupe", message: "Trop de calculs attendent déjà : refaites la demande." });
+    case "indisponible": throw new StudioRequestError(503, { error: "calcul_indisponible", message: "Le calcul n’a pas pu se faire : refaites la demande." });
+    case "commandes_refusees": throw new StudioRequestError(400, { error: "invalid_commands", code: c.code, path: c.path, message: c.message });
+    default: return c;
+  }
+}
+
+/**
+ * Aperçu en plan d'une proposition en attente (A15, manque M3) : ses commandes rejouées dans un programme à part sur sa révision de
+ * base, comme à la proposition ; rien n'est écrit. Seul le compte qui a proposé la lit (`propositionDe`), et seulement
+ * s'il lit encore la variante.
+ */
+async function apercuProposition(ctx: ContexteAgent, id: string, maintenant = new Date()): Promise<{ contenu: object; png?: string }> {
+  const p = await propositionDe(ctx.projectId, ctx.userId, id);
+  const statut = p.status === "en-attente" && new Date(p.expiresAt) <= maintenant ? "expiree" : p.status;
+  if (statut !== "en-attente") throw new StudioRequestError(409, { error: "proposition_close", statut, message: "L’aperçu n’existe que pour une proposition en attente." });
+  const base = await readStudioContext(db, { projectId: p.projectId, studyId: p.studyId, variantId: p.variantId }, ctx.userId, p.baseRevisionId);
+  const fiche = { propositionId: p.id, baseRevisionId: p.baseRevisionId, unite: "m" };
+  const lourd = { contenu: { ...fiche, etat: "non_evalue", motif: "dessin trop lourd pour un aperçu" } };
+  const c = await calculer(ctx.userId, { genre: "apercu-studio", document: base.revision.document, commandes: p.envelope.commands }).catch((err: unknown) => {
+    if (err instanceof StudioRequestError && err.status === 422) return null;
+    throw err;
+  });
+  if (c?.etat !== "image") return lourd;
+  const { dessin, ...bilan } = c.image;
+  if (!dessin) return { contenu: { ...fiche, etat: "vide", motif: "aucun trait à dessiner en plan", ...bilan } };
+  return { contenu: { ...fiche, etat: "evalue", vue: "plan", legende: LEGENDE_APERCU, metresParPixel: dessin.metresParPixel, ...bilan }, png: dessin.png };
+}
+
 export async function listerPropositions(projectId: string, userId: string, maintenant = new Date()) {
   assertAccess(await loadProjectAccess(projectId, userId), userId, "read");
   const rows = await db.select().from(studioAgentProposals).where(and(eq(studioAgentProposals.projectId, projectId), eq(studioAgentProposals.userId, userId))).orderBy(desc(studioAgentProposals.createdAt)).limit(100);
@@ -257,11 +293,18 @@ export function gestionnairesMcp(ctx: ContexteAgent, env: NodeJS.ProcessEnv = pr
         case "studio_emprises": return resultat(async () => {
           const c = await readStudioContext(db, { projectId: ctx.projectId, studyId: String(args["studyId"]), variantId: String(args["variantId"]) }, ctx.userId, args["revisionId"] === undefined ? undefined : String(args["revisionId"]));
           const objets = Array.isArray(args["objets"]) ? (args["objets"] as unknown[]).map(String) : undefined;
-          return { study: c.study, variant: c.variant, revisionId: c.revision.id, source: "revision_enregistree", ...emprisesStudioPourAgent(c.revision.document, objets) };
+          const r = await calculer(ctx.userId, { genre: "emprises-studio", document: c.revision.document, objets });
+          if (r.etat !== "emprises") throw new Error("emprises Studio : réponse inattendue");
+          return { study: c.study, variant: c.variant, revisionId: c.revision.id, source: "revision_enregistree", ...r.emprises };
         });
         case "studio_outils": return { contenu: { contrat: STUDIO_CONTRACT, outils: studioOutilsRegistrePourAgents() }, erreur: false };
         case "studio_proposer_commandes": return resultat(() => proposerCommandes(ctx, args));
         case "studio_etat_proposition": return resultat(async () => ({ proposition: vueProposition(await propositionDe(ctx.projectId, ctx.userId, String(args["propositionId"]))) }));
+        case "studio_apercu_proposition": {
+          let png: string | undefined;
+          const r = await resultat(async () => { const a = await apercuProposition(ctx, String(args["propositionId"])); png = a.png; return a.contenu; });
+          return !r.erreur && png !== undefined ? { ...r, imagePng: png } : r;
+        }
         default: return { contenu: { error: "outil_inconnu" }, erreur: true };
       }
     },

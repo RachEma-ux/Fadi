@@ -3,7 +3,8 @@
  * Décalage, Suivez-moi, Retourner, Diviser. Aucune logique d'outil ici : visée d'un élément, conversion vers le
  * contexte d'édition, boîte englobante, formatage, verrous par flèches.
  */
-import { type Contexte, type Id, type Modele, type Matrice4, appliquer, composer, contexte, positionsFace } from "../geometrie-libre.js";
+import { type Contexte, type Id, type Modele, type Matrice4, appliquer, composer, contexte, inverserMatrice, matriceChemin, positionsFace } from "../geometrie-libre.js";
+import { boiteDefinition } from "../composants-dynamiques.js";
 import { saisieDuProjet } from "../saisie-projet.js";
 import { type Inference, type Verrou, etatOutil, geometrieVisible } from "../inference.js";
 import { type ContexteSaisie } from "../saisie-vcb.js";
@@ -11,7 +12,7 @@ import { type Vec3, add, cross, dot, egal, len, normalize, scale, sub, v3 } from
 import { erreurPlanche } from "../diagnostics.js";
 import { APERCU_VIDE, type Apercu, etape } from "./commun-formes.js";
 import type { ContexteOutil, Rayon, Touche, VueOutil } from "./machine.js";
-import { type Cible, type ElementScene, cibleDans, scene, versContexteEdition, viser } from "./selection.js";
+import { type Cible, type ElementScene, cheminContexte, cibleDans, scene, versContexteEdition, viser } from "./selection.js";
 
 // ————————————————————————————————————————————————————————————— Catalogue
 
@@ -124,11 +125,16 @@ export interface Boite {
   readonly centre: Vec3;
 }
 
-/** Points monde (extrémités d'arêtes, sommets de faces) des entités ou des occurrences sélectionnées. */
-export function pointsDe(m: Modele, ids: readonly Id[]): Vec3[] {
+/**
+ * Points monde (extrémités d'arêtes, sommets de faces) des entités ou des occurrences choisies dans le groupe ouvert, lui
+ * seul : les autres copies d'un même composant portent les mêmes identifiants.
+ */
+export function pointsDe(ctx: Pick<ContexteOutil, "modele" | "dans" | "chemin">, ids: readonly Id[]): Vec3[] {
+  const chemin = cheminContexte(ctx);
   const set = new Set(ids);
   const r: Vec3[] = [];
-  for (const el of scene(m)) {
+  for (const el of scene(ctx.modele)) {
+    if (chemin.some((id, k) => el.chemin[k] !== id)) continue;
     if (!set.has(el.id) && !el.chemin.some((x) => set.has(x))) continue;
     if (el.genre === "arete") r.push(el.a, el.b);
     else r.push(...el.exterieur);
@@ -193,6 +199,34 @@ export function filaireBoite(b: Boite): Vec3[][] {
   for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) r.push([c(i, 0, k), c(i, 1, k)]);
   for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) r.push([c(i, j, 0), c(i, j, 1)]);
   return r;
+}
+
+// ————————————————————————————————————————————————————————————— Axes propres d'un objet
+
+export type AxesPropres = Readonly<Record<"x" | "y" | "z", Vec3>>;
+/** Lot L18 : axes monde propres d'un seul groupe ou composant sélectionné, sinon `null`. */
+export function axesObjet(ctx: ContexteOutil, ids: readonly Id[]): AxesPropres | null {
+  if (ids.length !== 1 || !(ids[0] as Id).startsWith("o")) return null;
+  return axesDe(matriceChemin(ctx.modele, [...cheminContexte(ctx), ids[0] as Id]));
+}
+/** Axes monde (unitaires) d'une transformation, ou `null` si l'un d'eux est écrasé. */
+export function axesDe(M: Matrice4 | null): AxesPropres | null {
+  if (!M) return null;
+  const o = appliquer(M, v3(0, 0, 0));
+  const axe = (v: Vec3): Vec3 => normalize(sub(appliquer(M, v), o));
+  const r = { x: axe(v3(1, 0, 0)), y: axe(v3(0, 1, 0)), z: axe(v3(0, 0, 1)) };
+  return len(r.x) > 0.5 && len(r.y) > 0.5 && len(r.z) > 0.5 ? r : null;
+}
+
+/** Passage du repère d'axes unitaires `a` (origine du monde) vers le monde ; les longueurs restent en mètres le long des axes. */
+export const matriceAxes = (a: AxesPropres): Matrice4 => [a.x.x, a.y.x, a.z.x, 0, a.x.y, a.y.y, a.z.y, 0, a.x.z, a.y.z, a.z.z, 0, 0, 0, 0, 1];
+
+/** Repère propre d'un objet du contexte `dans` : axes unitaires, depuis le centre de sa boîte (gestes rejouables). */
+export function repereObjet(m: Modele, dans: Id | undefined, id: Id): { readonly versContexte: (v: Vec3) => Vec3; readonly versObjet: (p: Vec3) => Vec3 } | null {
+  const o = contexte(m, dans).occurrences[id], axes = axesDe(o?.transformation ?? null), b = o && boiteDefinition(m, o.definition);
+  if (!o || !axes || !b) return null;
+  const F = matriceAxes(axes), I = inverserMatrice(F), centre = appliquer(o.transformation, scale(add(b.min, b.max), 0.5));
+  return I && { versContexte: (v) => add(centre, appliquer(F, v)), versObjet: (p) => appliquer(I, sub(p, centre)) };
 }
 
 // ————————————————————————————————————————————————————————————— Verrous par flèches

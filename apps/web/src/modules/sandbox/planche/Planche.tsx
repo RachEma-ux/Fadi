@@ -47,6 +47,7 @@ import {
   cheminOccurrence,
   detacherLiens,
   liensDesFaces,
+  collerAuMemeEndroit,
   collerDepuisInstantane,
   copier,
   differencePlanche,
@@ -1120,7 +1121,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { decoupePourLaser, PanneauRelief, reliefPourImpression, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { controleProfilA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
+import { LOCALE, NOMBRES, nombreEcran, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
 import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
@@ -1572,8 +1573,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const fermerDepliage = useCallback(()=>{setDepliage(null);setDepartDepliage(null);},[]);
 
   const [message, setMessage] = useState<string | null>(null);
-  /** Refus d'ouvrir une Planche : au téléphone, il se lit en entier à la place de la consigne. */
-  const [refusOuverture, setRefusOuverture] = useState<string | null>(null);
+  /** Avis (refus d'ouvrir une Planche, collage au même endroit) qui, au téléphone, se lit en entier à la place de la consigne. */
+  const [avisEntier, setAvisEntier] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
   const annulerImportRef = useRef<(() => void) | null>(null);
@@ -1696,7 +1697,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const fermerSelecteurEtageRef = useRef<(() => boolean) | null>(null);
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
   const isolementRef = useRef<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
-  const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; source: Modele } | null>(null);
+  const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; chemin: readonly string[]; source: Modele } | null>(null);
   const derniersMasques = useRef<{ ids: readonly string[]; dans: string | undefined } | null>(null);
   const [precision, setPrecision] = useState(() => lirePrecision());
   /** (Protocole 1.3) Précision lue par les extensions à chaque appel (`unites.lire`). */
@@ -3034,6 +3035,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setOptionsEtat((prev) => ({ ...prev, ...o }));
   }, []);
 
+  /** (X-430) Un fichier importé garde ses propres coordonnées : il va à la racine du dessin, et l'écran le dit si un groupe est ouvert. */
+  const noteHorsGroupe = (): string => (dansRef.current === undefined ? "" : ` ${t("planche.sb.import.hors-groupe")}`);
+
   /** Opération sur les objets hors machine (menu contextuel, panneaux) : un pas d'historique, machine réinitialisée. */
   const operer = useCallback(
     (nom: string | NomOperation, fn: OperationObjets) => {
@@ -3677,7 +3681,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Le modèle d'avant l'effacement est gardé : un Ctrl + X puis Ctrl + V recolle bien la géométrie coupée.
-      pressePapiers.current = { ids, dans: dansRef.current, source: histRef.current.present.modele };
+      pressePapiers.current = { ids, dans: dansRef.current, chemin: cheminRef.current, source: histRef.current.present.modele };
       if (couper) effacerSelection();
       else setMessage(t("planche.presse-papiers.copie", { nombre: String(ids.length) }));
     },
@@ -3699,6 +3703,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return { modele: r.modele, selection: r.selection, message: t(r.selection.length ? "planche.presse-papiers.colle" : "planche.presse-papiers.conflit") };
       }),
     [operer, o],
+  );
+  /** (PL1-212) La copie retombe aux coordonnées du dessin où elle a été prise, quel que soit le groupe ouvert. */
+  const collerAuMemeEndroitIci = useCallback(
+    () =>
+      operer(nomOperation("planche.menu.coller-meme-endroit"), (m) => {
+        const pp = pressePapiers.current;
+        if (!pp) return { modele: m, message: t("planche.presse-papiers.vide") };
+        const r = collerAuMemeEndroit(m, pp, cheminRef.current);
+        const message = t(`planche.presse-papiers.meme-endroit.${r.issue}`);
+        setAvisEntier(message);
+        return { modele: r.modele, ...(r.selection.length ? { selection: r.selection } : {}), message };
+      }),
+    [operer],
   );
 
   /** Clic droit dans le dessin (§5.8) : l'entité visée rejoint la sélection si elle n'y est pas ; menu de Sélection. */
@@ -3731,6 +3748,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (sel.length === 0) {
         entrees.push({ id: "rien", libelle: t("planche.menu.rien"), grise: true });
         entrees.push({ id: "coller", libelle: t("planche.menu.coller"), grise: !pressePapiers.current || readOnly, action: collerSelection });
+        entrees.push({ id: "coller-meme-endroit", libelle: t("planche.menu.coller-meme-endroit"), grise: !pressePapiers.current || readOnly, action: collerAuMemeEndroitIci });
         entrees.push({ id: "afficher-tout", libelle: t("planche.menu.afficher"), grise: readOnly, action: () => reafficher("tout") });
         entrees.push({ id: "groupe-vide", libelle: t("planche.menu.groupe-vide"), separateurAvant: true, grise: readOnly, action: creerGroupeVide });
         setMenu({ x, y, entrees });
@@ -4336,9 +4354,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           }).modele,
         })),
       piloterCote: (id: string, valeur: number) => operer(nomOperation("planche.cote.pilote"), (m) => ({ modele: piloterCote(m, id, valeur).modele })),
-      // Cas 2, lot 2 : longueur d'une arête, coordonnées d'un sommet (racine), objet ou balise exclu de l'accrochage.
-      longueurArete: (id: string, longueur: number) => operer(nomOperation("planche.info.longueur"), (m) => ({ modele: changerLongueurArete(m, id, longueur).modele })),
-      placerSommet: (id: string, position: Vec3) => operer(nomOperation("planche.arete.sommets"), (m) => ({ modele: placerSommet(m, id, position).modele })),
+      // Cas 2, lot 2 : longueur d'une arête, coordonnées d'un sommet (contexte ouvert), objet ou balise exclu de l'accrochage.
+      longueurArete: (id: string, longueur: number) => operer(nomOperation("planche.info.longueur"), (m) => ({ modele: changerLongueurArete(m, id, longueur, cheminRef.current).modele })),
+      placerSommet: (id: string, position: Vec3) => operer(nomOperation("planche.arete.sommets"), (m) => ({ modele: placerSommet(m, id, position, cheminRef.current).modele })),
       exclureAccrochage: (id: string, exclu: boolean) => operer(nomOperation("planche.accrochage.titre"), (m) => ({ modele: exclureDeLAccrochage(m, [id], exclu, o()).modele })),
       exclureBalise: (id: string, exclue: boolean) =>
         operer(nomOperation("planche.accrochage.titre"), (m) => ({
@@ -4510,16 +4528,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const pied = piedRef.current;
     if (!racine || !pied) return;
     const volet = voletRef.current;
+    const etat = pied.querySelector<HTMLElement>("[data-planche-etat]");
     const mesurer = () => {
       racine.style.setProperty("--pied-h", `${Math.ceil(pied.getBoundingClientRect().height)}px`);
       // Téléphone : le volet entier (outils + pied) ; au bureau il n'a pas de boîte (`display: contents`) → 0.
       racine.style.setProperty("--volet-h", `${Math.ceil(volet?.getBoundingClientRect().height ?? 0)}px`);
+      // Téléphone : un avis sur plusieurs lignes grandit par-dessus le dessin ; les options de l'outil montent d'autant.
+      const depasse = volet && etat ? volet.getBoundingClientRect().top - etat.getBoundingClientRect().top : 0;
+      racine.style.setProperty("--avis-h", `${Math.max(0, Math.ceil(depasse))}px`);
     };
     mesurer();
     if (typeof ResizeObserver === "undefined") return;
     const o = new ResizeObserver(mesurer);
     o.observe(pied);
     if (volet) o.observe(volet);
+    if (etat) o.observe(etat);
     return () => o.disconnect();
   }, []);
 
@@ -5036,7 +5059,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const comparerDAbord = dejaOuverte && plusRecente;
           if (plusRecente && !(await synchro.repos(id, DELAI_ENVOI_OUVERTURE_MS))) {
             const refus = t("planche.sb.ouvrir.envoi-en-cours");
-            setRefusOuverture(refus);
+            setAvisEntier(refus);
             return setMessage(refus);
           }
           const modeleOuvert = await ecrireCourante(!comparerDAbord);
@@ -5272,7 +5295,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             setRapportImport({ rapport: r.rapport, arbre: r.arbre });
             setArchiveImport(null);
             setPanneau("echange-import");
-            setMessage(t("planche.echange.import.ok", { format: "IFC", objets: String((total.ecrits ?? 0) + (total.approches ?? 0)) }));
+            setMessage(`${t("planche.echange.import.ok", { format: "IFC", objets: String((total.ecrits ?? 0) + (total.approches ?? 0)) })}${noteHorsGroupe()}`);
             void archiverEchange(fichier.name, texte, r.rapport);
             return;
           }
@@ -5302,7 +5325,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           rafraichir();
           const echelle = issue.echelle;
           const u = echelle === 1 ? "m" : echelle === 0.01 ? "cm" : echelle === 0.001 ? "mm" : `×${echelle}`;
-          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}`);
+          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}${noteHorsGroupe()}`);
           // Cas 2, lot 6 (n° 6) : rapport chiffré de l'import OBJ / STL aussi, archivé avec le fichier tel quel.
           const rapport = rapportImportMaillages(format, fichier.name, r, date);
           setRapportImport({ rapport, arbre: [] });
@@ -13628,7 +13651,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
   const attenteFabActive = attenteFab?.apres === hist.present.modele ? attenteFab : null;
   // Une saisie refusée reste dans le champ pour être corrigée ; une fois remplacée ou vidée, elle ne revient plus.
-  const valeurMesures = texte?.texte ?? (vue.mesures && vue.mesures.valeur === saisieRefuseeRef.current ? "" : attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
+  // Un champ échappe au traducteur de l'interface : le nombre y est écrit dans la langue de l'écran (« 2.40 m » en anglais).
+  const valeurMesures = texte?.texte ?? nombreEcran(vue.mesures && vue.mesures.valeur === saisieRefuseeRef.current ? "" : attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
 
   const boutonOutil = (o: Outil, dansGrille = false) => {
     const raison = raisonDe(o);
@@ -13668,12 +13692,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         type="button"
         title={aide}
         aria-label={aide}
+        aria-pressed={touche === "Alt" ? vue.bascule?.active : undefined}
         data-planche-mod={touche}
         onClick={() => {
           envoyerTouche(touche, "enfoncee");
           envoyerTouche(touche, "relachee");
           // Lot 9 : le bouton Ctrl / Alt au toucher vaut une frappe seule (bascule de Pousser/Tirer).
           if (touche === "Ctrl" || touche === "Alt") envoyerSeule(touche);
+          // L'état que bascule Alt se lit en entier : au téléphone, la consigne est coupée avant lui.
+          const bascule = touche === "Alt" ? machineParId(outilRef.current)?.vue(etatMachineRef.current, contexte()).bascule : undefined;
+          if (bascule) {
+            setMessage(bascule.texte);
+            setAvisEntier(bascule.texte);
+          }
         }}
       >
         {libelle}
@@ -13775,6 +13806,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       faces: entites.filter(id => !!c.faces[id]).length,
       courbes: new Set(aretes.map((id) => c.aretes[id]!.courbe).filter(Boolean)).size,
       types: typesDeLaSelection(m, selectionRef.current, dans),
+      copie: pressePapiers.current !== null,
       ...(objets.length === 1 && selectionRef.current.length === 1 ? (() => {
         const r=lireTransformationObjet(m,objets[0]!,cheminRef.current,"parent");
         return {reinitialiserEchelle:r?.reinitialiserEchelle??false,reinitialiserInclinaison:r?.reinitialiserInclinaison??false};
@@ -13783,6 +13815,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const executerObjet = (id: IdCommandeObjet) => {
     if (masqueesRef.current.has(`commande:${id}`) || !disponibiliteObjet(id, etatSelectionObjets()).disponible) return;
+    if (id === "coller-meme-endroit") {
+      collerAuMemeEndroitIci();
+      return;
+    }
     if (id === "reinitialiser-echelle" || id === "reinitialiser-inclinaison") {
       const objet=selectionRef.current[0]; if(!objet)return;
       const genre=id==="reinitialiser-echelle"?"echelle":"inclinaison";
@@ -14017,6 +14053,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (reprise.zero || reprise.ecarte) note += ` ${t(reprise.zero ? "planche.ifc.import.zero-repris" : "planche.ifc.import.zero-garde", { h })}`;
         else if (l.georef.hSansUnite !== undefined) note += ` ${t("planche.ifc.import.zero-a-declarer", { h })}`;
       }
+      note += noteHorsGroupe();
       return { modele: resultat.modele, message: note };
     });
     const pose = reprise as ReturnType<typeof reprendreZeroIfc> | null;
@@ -14295,7 +14332,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         ...(b ? [t("planche.fabricant.note.allege", { avant: b.trianglesAvant.toLocaleString(NOMBRES), apres: b.trianglesApres.toLocaleString(NOMBRES), ecart: (b.ecart * 1000).toLocaleString(NOMBRES, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }) })] : []),
         ...(b && b.limites > 0 ? [t("planche.fabricant.alleger.limite", { n: String(b.limites) })] : []),
         ...(b && b.gardes > 0 ? [t("planche.fabricant.alleger.gardes", { n: String(b.gardes) })] : []),
-      ].join(" ");
+      ].join(" ") + noteHorsGroupe();
       setNoteFabricant(note);
       setMessage(note);
     } finally {
@@ -14439,8 +14476,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return setErreurKml(t("planche.kml.erreur", { motif: e instanceof Error ? e.message : String(e) }));
     }
     const fait = r;
-    const note = t("planche.kml.note.importe", { polygones: String(fait.polygones), lignes: String(fait.lignes), points: String(fait.points), source: t(`planche.kml.source.${projetes.source}`), ignores: fait.ignores > 0 ? t("planche.kml.note.ignores", { nombre: String(fait.ignores) }) : "" });
-    operer(nomOperation("planche.kml.nom"), () => ({ modele: fait.modele, selection: fait.groupes, message: note }));
+    const note = t("planche.kml.note.importe", { polygones: String(fait.polygones), lignes: String(fait.lignes), points: String(fait.points), source: t(`planche.kml.source.${projetes.source}`), ignores: fait.ignores > 0 ? t("planche.kml.note.ignores", { nombre: String(fait.ignores) }) : "" }) + noteHorsGroupe();
+    operer(nomOperation("planche.kml.nom"), (_m, d) => ({ modele: fait.modele, selection: d === undefined ? fait.groupes : [], message: note }));
     setErreurKml(null);
     setNoteKml(note);
   };
@@ -18425,8 +18462,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (!tir.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${tir.motif}`));
           // Valeur montrée au millimètre ; la longueur relevée est celle que Mesures transmet.
           const valeur = `${virgule(tir.metres, 3)} m`;
-          tirTelemetreRef.current = { texte: valeur, metres: Number(tir.metres.toFixed(3)) };
-          setTexte({ texte: valeur, statut: "frappe" });
+          const affiche = nombreEcran(valeur);
+          tirTelemetreRef.current = { texte: affiche, metres: Number(tir.metres.toFixed(3)) };
+          setTexte({ texte: affiche, statut: "frappe" });
           setEtatTelemetre((e) => ({ ...e, dernierTir: valeur }));
           setMessageTelemetre(null);
           setMessage(t("planche.telemetre.tir-recu", { valeur }));
@@ -19396,6 +19434,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         cmd("couper", t("planche.menus.couper"), () => copierSelection(true), { raccourci: afficherRaccourci("Ctrl+X"), disabled: readOnly || nbSelection === 0 }),
         cmd("copier", t("planche.menus.copier"), () => copierSelection(false), { raccourci: afficherRaccourci("Ctrl+C"), disabled: nbSelection === 0 }),
         cmd("coller", t("planche.menu.coller"), collerDepuisMenu, { raccourci: afficherRaccourci("Ctrl+V"), disabled: readOnly }),
+        cmd("coller-meme-endroit", t("planche.menu.coller-meme-endroit"), collerAuMemeEndroitIci, { disabled: readOnly || !pressePapiers.current }),
         { genre: "separateur" },
         cmd("tout-selectionner", t("planche.menus.tout-selectionner"), () => etendre("tout"), { raccourci: afficherRaccourci("Ctrl+A") }),
         cmd("inverser-selection", t("planche.menu.sel.inverser"), () => etendre("inverser"), { raccourci: afficherRaccourci("Ctrl+Maj+I") }),
@@ -22936,7 +22975,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         </div>
       )}
       <AvisMursVerrouilles phrases={avisMurs} onFermer={() => setAvisMurs([])} />
-      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (saisieRepondue && etatBarre) || (refusOuverture !== null && etatBarre === refusOuverture) ? "" : undefined}>
+      <footer className="planche-bas" data-planche-avis={(vue.erreur && texte?.statut !== "frappe") || (outilId === "deplacer" && vue.note) || (saisieRepondue && etatBarre) || (avisEntier !== null && etatBarre === avisEntier) ? "" : undefined}>
         {/* Pied façon SketchUp : aide, langue et périphérique à gauche, puis la consigne, puis Mesures à droite. */}
         {!etroit && <span className="planche-bas-aide">{aideBouton}</span>}
         {!etroit && canevasBas}
