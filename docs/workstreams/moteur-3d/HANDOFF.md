@@ -3,6 +3,10 @@
 Mis à jour : 2026-12-26 (UTC).
 
 
+## E19–E23 · Feuilles, catalogue et diagrammes GeoData
+
+Repose de `6600743d1..5ce6aeedc` sur `4e17ee9b3`, avec la coupure réseau E30. Rejouer les tests de morphologie et de repères, les exports et les recettes du catalogue et du diagramme. Le scénario des producteurs de bâti se joue sur la cible DB-3 en CI. [Mandat](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-8087862717)
+
 ## LIV-021 · Impact sur le relief et admission du semis (26.12.2026)
 
 La [mission LIV-021](../../../analyses/missions/voie-c-liv-021-mission.md) reprend Dot 10 sur la base `86129c8e13`. Rejouer la [recette de superposition](RECETTE-10-TERRAIN-SUPERPOSITION.md) après intégration des deux index. Pour un raccord ultérieur, capturer la référence au départ et comparer la réponse au modèle courant avant toute sélection. Vérifier le semis avant de créer un terrain paramétrique. Un refus conserve la référence source. Le pilotage des hôtes et leur interface restent hors du lot.

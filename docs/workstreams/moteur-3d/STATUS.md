@@ -3,6 +3,10 @@
 Mis à jour : 2026-12-26 (UTC).
 
 
+## E19–E23 · Feuilles, catalogue et diagrammes GeoData
+
+La reprise sur la tête d’E30 couvre les feuilles exportées, le catalogue thématique, les analyses du bâti, l’échange vectoriel et la vue 3D du diagramme. Les éléments déjà livrés sont conservés. L’anglais est livré dans un fragment distinct après les trois clés E66. Relecture et cycle d’intégration en cours.
+
 ## LIV-021 · Impact sur le relief et admission du semis (26.12.2026)
 
 Implémenté localement dans les modèles Planche et Atelier. Les [témoins de superposition](recette-10-terrain-superposition.mts) contrôlent la sélection, la stabilité du GlobalId IFC, le datum, les facettes et la lacune centrale. Les contrôles sont appelables par les hôtes. L’intégration à une interaction navigateur reste distincte.
