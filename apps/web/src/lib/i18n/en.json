@@ -24831,5 +24831,7 @@
  "État de la copie illisible :": "Copy status unavailable:",
  "Lecture de l'état de la copie…": "Reading the copy status…",
  "Dernier changement d'état :": "Last status change:",
- "Relire l'état": "Refresh status"
+ "Relire l'état": "Refresh status",
+ "1 fichier nommé": "1 file named",
+ "{0} fichiers nommés": "{0} files named"
 }

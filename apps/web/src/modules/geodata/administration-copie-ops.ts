@@ -25,6 +25,13 @@ export const MOTIFS_COPIE: Readonly<Record<string, string>> = {
 };
 export const motifCopie = (m: string): string => MOTIFS_COPIE[m] ?? "Non évalué";
 
+/** Fichiers nommés, rangés par motif dit : l'ordre de la table, puis « Non évalué » ; aucun groupe vide. */
+export function parMotif(fichiers: readonly FichierEnDefaut[]): readonly { readonly titre: string; readonly fichiers: readonly FichierEnDefaut[] }[] {
+  return [...Object.values(MOTIFS_COPIE), motifCopie("")].map((titre) => ({ titre, fichiers: fichiers.filter((f) => motifCopie(f.motif) === titre) }))
+    .filter((g) => g.fichiers.length > 0);
+}
+export const resumeMotif = (n: number): string => (n === 1 ? "1 fichier nommé" : `${nombreFr(n)} fichiers nommés`);
+
 /** Date et heure du dernier changement d'état ; illisible → `null`. */
 export function instantFr(d: string): string | null {
   const t = Date.parse(d);

@@ -1,6 +1,6 @@
 /** Écran « Copie du terrain » du responsable de publication (☰ › Administration GeoData), en lecture seule. */
 import { useCallback, useEffect, useState } from "react";
-import { instantFr, motifCopie, phraseReste, phrasesCopie, type EtatCopieRecu } from "../administration-copie-ops";
+import { instantFr, parMotif, phraseReste, phrasesCopie, resumeMotif, type EtatCopieRecu } from "../administration-copie-ops";
 import { apiAdministration } from "../client";
 import { texteErreur } from "./ConfirmationGeste";
 import { IconeTabler } from "./IconeTabler";
@@ -20,16 +20,23 @@ export function VueCopie(p: { readonly lu: EtatCopieRecu | null; readonly erreur
       {!p.lu && !p.erreur && <p className="gd-discret">Lecture de l'état de la copie…</p>}
       {p.lu && <div role="status">{phrasesCopie(p.lu).map((x) => <p key={x}>{x}</p>)}</div>}
       {etat && <p className="gd-discret">Dernier changement d'état : <span translate="no">{instantFr(etat.depuis) ?? "—"}</span></p>}
-      {etat && etat.fichiers.length > 0 && (
-        <ul className="gd-liste" data-gd-fichiers-en-defaut>
-          {etat.fichiers.map((f) => (
-            <li key={`${f.cle} ${f.motif}`} className="gd-carte-couche">
-              <strong translate="no">{f.cle}</strong>
-              <p className="gd-discret"><span>{motifCopie(f.motif)}</span>{f.detail && <span translate="no"> ({f.detail})</span>}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* Pliées par défaut, comme les sections des autres écrans d'administration : l'état et « Relire » restent à la vue. */}
+      {etat && parMotif(etat.fichiers).map((g) => (
+        <details key={g.titre} className="gd-carte-couche" data-gd-fichiers-en-defaut>
+          <summary className="gd-jeu-sommaire">
+            <span className="gd-jeu-chevron"><IconeTabler nom="chevron-right" /></span>
+            <span className="gd-jeu-texte"><span className="gd-jeu-titre">{g.titre}</span><span className="gd-discret">{resumeMotif(g.fichiers.length)}</span></span>
+          </summary>
+          <ul className="gd-liste">
+            {g.fichiers.map((f) => (
+              <li key={`${f.cle} ${f.motif}`} className="gd-carte-couche">
+                <strong translate="no">{f.cle}</strong>
+                {f.detail && <p className="gd-discret" translate="no">{f.detail}</p>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
       {reste && <p className="gd-discret">{reste}</p>}
       <div className="gd-actions"><button type="button" onClick={p.onRelire} data-gd-relire><IconeTabler nom="rotate-clockwise" /> Relire l'état</button></div>
     </section>
