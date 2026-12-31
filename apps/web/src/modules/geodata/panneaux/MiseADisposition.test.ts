@@ -93,7 +93,7 @@ describe("T12-3 r1 · bornage masqué à l'export, sans fenêtre étroite", () =
   it("trait et zones du bornage dans la liste masquée ; nés masqués pendant un export ; étiquette hors de l'image et cachée", () => {
     expect(moteur).toMatch(/CALQUE_TAMPON, CALQUE_BORNAGE, CALQUE_BORNAGE_ZONES,/);
     expect(moteur.match(/layout: \{ visibility: masqueExport \? "none" : "visible" \}/g)?.length).toBe(2);
-    expect(moteur).toMatch(/masquerTerritoire\(masque\) \{\n\s+masqueExport = masque;\n\s+etiquetteBornage\?\.getElement\(\)\.style\.setProperty\("visibility", masque \? "hidden" : "visible"\);/);
+    expect(moteur).toMatch(/masquerTerritoire\(masque, sitePrive = null, altitude = false\) \{\n\s+masqueExport = masque;\n\s+etiquetteBornage\?\.getElement\(\)\.style\.setProperty\("visibility", masque \? "hidden" : "visible"\);/);
     expect(moteur).toMatch(/new Marker\(\{ element: el, anchor: "bottom-left" \}\)/);
   });
 });

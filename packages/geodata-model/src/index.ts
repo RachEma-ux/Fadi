@@ -93,3 +93,8 @@ export { accord } from "./accord.js";
 export * from "./visibilite.js";
 export * from "./population.js";
 export * from "./morphologie.js";
+export * from "./geodesie.js";
+export * from "./export-carte.js";
+export * from "./cadrage-prive.js";
+export * from "./coloration-indicateur.js";
+export { lirePoliceTrueType, type PoliceTrueType } from "@parcours/core-geometry/police-pdf";

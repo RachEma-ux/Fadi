@@ -4,15 +4,17 @@
  * couches servies par `/geodata/api/tuiles` (autorisées au serveur), fond neutre par défaut ; une valeur absente est grise
  * ET hachurée, jamais confondue avec zéro ; l'objet sélectionné a un contour épais (la couleur n'est pas le seul signe).
  */
+import { MESSAGES_EXPORT_CARTE as messagesExport } from "../panneaux/export-carte/messages";
 import { AttributionControl, Map as CarteMapLibre, Marker, Popup, ScaleControl, setWorkerUrl, type ExpressionSpecification, type FilterSpecification, type GeoJSONSource, type ImageSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection } from "geojson";
 import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, originalColorgramPalette, POLICE_ETIQUETTES, resolvePalette, zoomSurGrappe, type Composition, type SerieClics, INCLINAISON_MAX } from "@parcours/geodata-model";
+import { cameraArrondie, compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, originalColorgramPalette, POLICE_ETIQUETTES, resolvePalette, zoomSurGrappe, type Composition, type SerieClics, INCLINAISON_MAX } from "@parcours/geodata-model";
 import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesHauteur, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
 import { imageHachures } from "./hachures";
+import { COTE_IMAGE_MAX } from "../taille-image";
 import { sourceARecreer } from "./source-couche";
 import { calqueZoneColorgram, peintureZoneColorgram } from "./colorgram-peinture";
 
@@ -74,6 +76,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     interactive: !cadreFixe,
     attributionControl: false,
     canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
+    // Image exportée jusqu'à 8 000 pixels de côté (GEO-105) ; le dessin se réduit seul à ce que l'appareil accepte.
+    maxCanvasSize: [COTE_IMAGE_MAX + 100, COTE_IMAGE_MAX + 100],
     maxZoom: cadreFixe ? 24 : 18,
     // Le double-clic (et la double-tape) ne zoome jamais : les clics rapides sélectionnent les niveaux (D-GD-34) ;
     // le zoom reste possible par les boutons, la molette et le pincement.
@@ -143,7 +147,16 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     ev.surEmprise?.();
   };
   carte.on("load", reprendreRendu);
-  carte.on("resize", () => ev.surEmprise?.());
+  /** Vrai pendant une image de taille choisie : la vue de l'écran n'a pas changé, rien n'est signalé. */
+  let tailleProvisoire = false;
+  /** Vue de la personne, rendue après un export fait avec un site privé actif (cadrage arrondi le temps de l'image). */
+  let vuePersonne: { retablir(): void } | null = null;
+  const CALQUES_ZONES = [["gd-zones-remplissage", "Polygon"], ["gd-zones-contour", "Polygon"], ["gd-zones-points", "Point"]] as const;
+  const masquerZones = (ids: readonly string[]) => {
+    for (const [calque, type] of CALQUES_ZONES) if (carte.getLayer(calque))
+      carte.setFilter(calque, ids.length ? ["all", ["==", ["geometry-type"], type], ["!", ["in", ["get", "id"], ["literal", [...ids]]]]] : ["==", ["geometry-type"], type]);
+  };
+  carte.on("resize", () => { if (!tailleProvisoire) ev.surEmprise?.(); });
   let fondSignale: string | null = null;
   carte.on("error", (e) => {
     const m = (e as { error?: { status?: number; message?: string } }).error;
@@ -220,7 +233,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.on("dataloading", (e) => { releverEtats(true); if (String((e as { sourceId?: string }).sourceId ?? "").startsWith("gd-terrain-")) signalerTerrain(true); });
   carte.on("movestart", () => { indisponiblesTerrain = 0; essaisTerrain.clear(); });
   carte.on("moveend", (e) => {
-    if ("rotationSource" in e && e.rotationSource) return;
+    if (tailleProvisoire || vuePersonne || ("rotationSource" in e && e.rotationSource)) return;
     ev.surDeplacement(signalerPose(), "originalEvent" in e && !!(e as { originalEvent?: unknown }).originalEvent);
   });
 
@@ -790,6 +803,42 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       synchroniserMini();
       return attendre(mini.carte);
     },
+    taille: () => ({ largeur: conteneur.clientWidth, hauteur: conteneur.clientHeight }),
+    async avecTaille(taille, densite, f) {
+      const ecran = carte.getCanvas();
+      const image = document.createElement("canvas");
+      image.width = ecran.width;
+      image.height = ecran.height;
+      image.getContext("2d")?.drawImage(ecran, 0, 0);
+      image.setAttribute("aria-hidden", "true");
+      image.className = "gd-moteur gd-moteur-fige";
+      const styles = conteneur.getAttribute("style");
+      const camera = { center: carte.getCenter(), zoom: carte.getZoom(), bearing: carte.getBearing(), pitch: carte.getPitch() };
+      const densiteEcran = carte.getPixelRatio();
+      const interactions = [carte.dragPan, carte.scrollZoom, carte.touchZoomRotate, carte.keyboard, carte.dragRotate, carte.boxZoom].filter((i) => i.isEnabled());
+      tailleProvisoire = true;
+      carte.stop();
+      interactions.forEach((i) => i.disable());
+      conteneur.after(image);
+      try {
+        Object.assign(conteneur.style, { right: "auto", bottom: "auto", width: `${taille.largeur}px`, height: `${taille.hauteur}px`, maxWidth: "none", maxHeight: "none" });
+        carte.setPixelRatio(densite);
+        carte.jumpTo(camera);
+        // Monde entier plus petit que l'image demandée : la carte remonterait son zoom et la vue n'y serait plus entière.
+        if (Math.abs(carte.getZoom() - camera.zoom) > 1e-6 || Math.abs(carte.getCenter().lat - camera.center.lat) > 1e-6)
+          throw new Error(messagesExport.vueTropLargeImage);
+        return await f();
+      } finally {
+        if (styles === null) conteneur.removeAttribute("style"); else conteneur.setAttribute("style", styles);
+        carte.setPixelRatio(densiteEcran);
+        carte.jumpTo(camera);
+        interactions.forEach((i) => i.enable());
+        // L'image figée s'efface quand la carte est redessinée à sa taille ; l'agrandissement de l'écran reste suivi.
+        carte.once("idle", () => image.remove());
+        setTimeout(() => image.remove(), 2000);
+        tailleProvisoire = false;
+      }
+    },
     canevas: () => carte.getCanvas(),
     emprise() {
       if (!pret) return null;
@@ -1073,15 +1122,33 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       terrainVoulu = t;
       if (pret) { posees(); appliquerTerrain(); } else carte.once("load", () => { posees(); appliquerTerrain(); });
     },
-    async masquerTerritoire(masque) {
+    async masquerTerritoire(masque, sitePrive = null, altitude = false) {
       masqueExport = masque;
       etiquetteBornage?.getElement().style.setProperty("visibility", masque ? "hidden" : "visible");
       if (!pret) return;
       // Le terrain (TER-05) n'appartient pas à la carte enregistrée : ses droits d'export ne sont pas jugés par l'export
       // de la carte, il n'entre donc jamais dans l'image (export PNG, impression).
-      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, CALQUE_TAMPON, CALQUE_BORNAGE, CALQUE_BORNAGE_ZONES, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_OSM, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque || (id === CALQUE_BATI_3D && !en3D) ? "none" : "visible");
+      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, CALQUE_TAMPON, CALQUE_BORNAGE, CALQUE_BORNAGE_ZONES, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_OSM, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", (masque && !(altitude && id === "gd-terrain-altitude")) || (id === CALQUE_BATI_3D && !en3D) ? "none" : "visible");
       // L'image est un plan à l'échelle : prise à plat, la vue 3D revient ensuite.
       if (en3D) carte.jumpTo({ pitch: masque ? 0 : INCLINAISON_3D });
+      if (masque && sitePrive && !vuePersonne) {
+        // Site privé actif : cadrage arrondi, zones de même étendue et tracé en cours masqués.
+        const c = carte.getCenter(), zoom = carte.getZoom();
+        const interactions = [carte.dragPan, carte.scrollZoom, carte.touchZoomRotate, carte.keyboard, carte.dragRotate, carte.boxZoom, carte.doubleClickZoom].filter((i) => i.isEnabled());
+        carte.stop();
+        interactions.forEach((i) => i.disable());
+        const calquesTrace = ["gd-trace-ligne", "gd-trace-points"].filter((id) => carte.getLayer(id));
+        calquesTrace.forEach((id) => carte.setLayoutProperty(id, "visibility", "none"));
+        masquerZones(sitePrive.zonesMasquees);
+        vuePersonne = { retablir: () => {
+          carte.jumpTo({ center: c, zoom });
+          calquesTrace.forEach((id) => carte.setLayoutProperty(id, "visibility", "visible"));
+          masquerZones([]);
+          interactions.forEach((i) => i.enable());
+        } };
+        const a = cameraArrondie({ lon: c.lng, lat: c.lat, zoom }, { largeur: conteneur.clientWidth, hauteur: conteneur.clientHeight });
+        carte.jumpTo({ center: [a.lon, a.lat], zoom: a.zoom });
+      } else if (!masque && vuePersonne) { vuePersonne.retablir(); vuePersonne = null; }
       await new Promise<void>((resoudre) => {
         const fin = setTimeout(resoudre, 2000);
         carte.once("idle", () => { clearTimeout(fin); resoudre(); });

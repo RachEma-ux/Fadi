@@ -569,3 +569,10 @@ et `scripts/ci/workflows-lisibles.test.mjs` (« : » non cité, ligne « Publica
 Branche `claude/project-thread-y76nij-gd-c02` sur `-gd-r1` c59570c25. Point de reprise : toute relecture de la vue passe
 par `synthese-vue-ops.ts` (clé de lecture par couche) ; ne pas réintroduire un jeton global qui ignore la réponse d'une
 lecture encore attendue.
+
+## Reprise E64 · export de carte
+
+- `taille-image.ts` cadre le PNG. `export-carte.ts` compose les feuilles et utilise la police déjà livrée par Fadi.
+  Le PDF conserve une place pour les textes dont le navigateur doit dessiner les glyphes.
+- La recette Chromium couvre la taille de la vue, les dimensions choisies, les feuilles A3 et A4, le détail au 1:100
+  et le texte arabe. La tranche `complements` l'exécute sur base jetable.

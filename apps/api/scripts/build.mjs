@@ -43,7 +43,7 @@ await build({
   // résout vers leur fichier d'entrée pour qu'esbuild les compile.
   alias: {
     "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts"),
-    "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"),
+    "@parcours/core-geometry/police-pdf": join(root, "../../packages/core-geometry/src/police-pdf.ts"), "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"),
     "@parcours/geometry-exact": join(root, "../../packages/geometry-exact/src/index.ts"),
     "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"),
   },
@@ -66,7 +66,7 @@ await build({
   target: "node22",
   sourcemap: true,
   external,
-  alias: { "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"), "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts") },
+  alias: { "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"), "@parcours/core-geometry/police-pdf": join(root, "../../packages/core-geometry/src/police-pdf.ts"), "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"), "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts") },
   logLevel: "info",
 });
 
@@ -84,6 +84,10 @@ for (const [from, to] of [
   ["../../docs/geodata/terrain", "dist/geodata-terrain"],
   // Table des familles du catalogue thématique, chargée en base par la migration (lib/geodata/catalogue-reference.ts).
   ["../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", "dist/geodata-catalogue/GDE-L09-0-SOURCES.tsv"],
+  // Police incorporée aux PDF de GeoData (GEO-108) : la même que celle des feuilles de la Planche, licence à côté.
+  ["../web/public/polices/LiberationSans-Regular.ttf", "dist/polices/LiberationSans-Regular.ttf"],
+  ["../web/public/licences/liberation-sans/OFL.txt", "dist/polices/OFL.txt"],
+  ["../web/public/licences/liberation-sans/NOTICE.txt", "dist/polices/NOTICE.txt"],
 ]) {
   const src = join(root, from);
   if (!existsSync(src)) {

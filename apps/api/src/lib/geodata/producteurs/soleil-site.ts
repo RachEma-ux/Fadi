@@ -11,7 +11,7 @@
  * prorata du temps où le soleil est derrière l'horizon, pesé par le sinus de sa hauteur, le 15 du mois. Le diffus n'est pas
  * réduit : la part de ciel cachée par le relief n'est pas comptée.
  */
-import { estMasque, PAS_SILHOUETTE, positionSoleil, type SilhouetteMasques } from "@parcours/core-geometry";
+import { estMasque, PAS_SILHOUETTE, positionSoleil, type SilhouetteMasques } from "@parcours/core-geometry/soleil";
 
 const RAYON_TERRE = 6_371_008.8;
 const DEG = 180 / Math.PI;

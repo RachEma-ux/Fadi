@@ -921,3 +921,9 @@ zone ». Critères, poids, bornes, seuils et hypothèses sont saisis par la pers
 - Corrigé : les DXF du diagramme et des courbes déclarent le mètre ; un fichier SKP dit pourquoi il est refusé.
 - Preuves : `apps/api/src/routes/geodata-allers-retours.test.ts` (DB-3, GDAL) et `geodata-prix.test.ts`.
 - Reste (X02) : aucun DXF de la carte entière.
+## Export de carte · E64 (26 décembre 2026)
+
+- GEO-105 concerne l'image PNG à la taille demandée. GEO-107 et GEO-108 ajoutent les feuilles SVG et PDF à l'échelle,
+  avec les attributions et l'écart mesuré sur le fichier.
+- La recette `geodata-export-carte.mjs` contrôle les dimensions des fichiers et les distances contre PostGIS sur base
+  jetable. Le lot n'ajoute aucune migration.

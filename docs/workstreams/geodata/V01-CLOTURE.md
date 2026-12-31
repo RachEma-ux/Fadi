@@ -17,11 +17,11 @@ Le plan (§4, voie C) demande, pour V01, que chaque exigence soit « recettée o
 | `RECETTE_NAVIGATEUR_NON_JOUEE` | Preuve par recette Chromium (`apps/web/e2e/geodata*.mjs`), non jouée pour ce lot | 6 |
 | `RECETTE_BASE_NON_JOUEE` | Preuve par test API sur PostGIS jetable, refusé sans base (`TARGET_REQUIRED`) | 8 |
 | `TEST_PROPRE_ABSENT` | Fonction présente, aucun test n'asserte la recette entière | 3 |
-| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée, ou une partie manque (« Partiel » dans le constat) | 10 |
-| **Recettées** | A02, A09, A11, A14, B07, B18, B24, C01, C02, C03, C05, C06, D03, D04, D07, K01, T02, T03, T05, V02, X06, X10 | 22 |
+| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée, ou une partie manque (« Partiel » dans le constat) | 7 |
+| **Recettées** | A02, A09, A11, A14, B07, B18, B24, C01, C02, C03, C05, C06, D03, D04, D07, K01, T02, T03, T05, V02, X01, X03, X04, X06, X10 | 25 |
 | **Total** | | **140** |
 
-Les lignes recettées ne valent pas parité : elles disent seulement que la recette décrite par G01 est assertée par un test vert, à ce SHA ou à celui de la reprise ci-dessous.
+Les lignes recettées ne valent pas parité : elles disent seulement que la recette décrite par G01 est assertée par un test vert, à ce SHA ou à celui de la reprise ci-dessous. X01, X03 et X04 sont recettées par le lot E64, à la tête de ce lot.
 
 ## Reprise du 25 décembre 2026 : vingt-cinq lignes essayées
 

@@ -339,7 +339,7 @@ try {
     ligne("X06", "constat", "un fond de surfaces et une voie sortent ensemble en 3D, un calque chacun ; la voie reste une ligne de 80 m");
   }
 
-  // X01 : image de la carte téléchargée, taille liée à la fenêtre, attribution jointe, fond non exportable refusé.
+  // X01 : image de la carte téléchargée, taille de la vue ou taille choisie (E64), attribution jointe, fond non exportable refusé.
   {
     const carte = await c.post("cartes", { nom: "Export témoin", composition: surZone });
     const verdict = await c.post("exports", { carteId: carte.id, revisionAttendue: carte.revision });
@@ -358,21 +358,28 @@ try {
       await page.locator("[data-gd-menu]").click();
       if (!(await page.locator("[data-gd-volet='export']").isVisible())) await page.locator("[data-gd-menu-cartes]").click();
       await page.locator("[data-gd-volet='export']").click();
-      const attendu = page.waitForEvent("download");
-      await page.locator("[data-gd-exporter]").click();
-      const octets = readFileSync(await (await attendu).path());
-      assert.equal(octets.subarray(1, 4).toString(), "PNG");
-      const taille = [octets.readUInt32BE(16), octets.readUInt32BE(20)];
+      const image = async () => {
+        const attendu = page.waitForEvent("download");
+        await page.locator("[data-gd-exporter]").click();
+        const octets = readFileSync(await (await attendu).path());
+        assert.equal(octets.subarray(1, 4).toString(), "PNG");
+        await page.locator("[data-gd-export-ok]").waitFor();
+        return [octets.readUInt32BE(16), octets.readUInt32BE(20)];
+      };
+      const taille = await image();
+      await page.locator("[data-gd-export-taille]").selectOption("0");
+      const choisie = await image();
       const ecran = await toile.evaluate((t) => t.width);
       const lien = await page.locator("[data-gd-export-ok] a").getAttribute("href");
       const fiche = await (await page.request.get(base + lien)).text();
       assert.ok(fiche.includes("Fond du diagramme"), "la fiche nomme la source");
       await page.close();
-      return { taille, ecran };
+      return { taille, choisie, ecran };
     };
     const [grand, petit] = [await exporter(1280), await exporter(1000)];
-    assert.notEqual(grand.taille[0], petit.taille[0], "la taille serait maintenant fixée : relire X01");
-    ligne("X01", "manque", `images de ${grand.taille.join(" × ")} et ${petit.taille.join(" × ")} pixels selon la fenêtre ; attribution jointe, fond non exportable refusé`);
+    assert.notEqual(grand.taille[0], petit.taille[0], "à la taille de la vue, l'image suit la fenêtre");
+    assert.deepEqual([grand.choisie, petit.choisie], [[1920, 1080], [1920, 1080]], "une taille choisie ne dépend pas de la fenêtre");
+    ligne("X01", "constat", `1 920 × 1 080 pixels quelle que soit la fenêtre ; à la taille de la vue, images de ${grand.taille.join(" × ")} et ${petit.taille.join(" × ")} pixels ; attribution jointe, fond non exportable refusé`);
   }
 
   assert.deepEqual([...constats].sort(), ["A04", "A05", "A09", "A14", "B07", "B18", "B24", "C01", "D01", "X01", "X06"]);

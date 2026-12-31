@@ -3,6 +3,7 @@
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
 import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain, ecrireBandes, type BandesAltitude, type StyleEnregistre } from "@parcours/geodata-model";
+import type { EmpriseFeuille, FormatFeuilleCarte, LigneImage, Orientation, Papier } from "@parcours/geodata-model";
 import type { DemandeContexte, DemandeSurface, RecuContexte, LienRelief, AbsenceRelief, ReponseVisibilite, CarteDeCollection, CoucheOsm, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, FormeZone, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { DomaineCorrespondance, LigneCorrespondance } from "@parcours/geodata-model";
@@ -213,7 +214,15 @@ export interface DemandeContour {
 export type VerdictContour = ExportRecu & {
   planSvg: { contenu: string; nomFichier: string; mediaType: string } | null;
 };
-export interface ExportRecu { id: string; carteId: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; titreInterface?: true; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
+export interface ExportRecu { /** Site privé actif pendant l'export : absent du fichier, avec les zones de même étendue. */ sitePrive?: { zonesMasquees: string[] }; id: string; carteId: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; titreInterface?: true; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
+
+/** Carte entière sur une feuille (GEO-107, GEO-108) : fichier produit par le serveur, échelle relue dans le fichier. */
+export interface DemandeFeuille {
+  format: FormatFeuilleCarte; papier: Papier; orientation: Orientation; echelle: number; langue: "fr" | "en"; vue: EmpriseFeuille;
+  indicateurs: Record<string, string>; codes: Record<string, readonly string[]>; etiquettes: boolean; colorgram: boolean;
+}
+export interface FeuilleRecue { contenu: string; nomFichier: string; mediaType: string; echelle: number; largeurMm: number; hauteurMm: number; ecart: number; lignesImages: LigneImage[] }
+export type VerdictFeuille = ExportRecu & { feuille: FeuilleRecue | null };
 
 export interface CategorieRecue { readonly id: string; readonly libelle: string; readonly ordre: number; readonly themes: readonly string[] }
 export interface RangementRecu { readonly categories: readonly CategorieRecue[]; readonly affectations: Readonly<Record<string, string>>; readonly modifiable: boolean }
@@ -620,7 +629,9 @@ export const api = {
   annulerImport: (id: string) => envoyer<ImportRecu>(`/imports/${encodeURIComponent(id)}/annuler`, "POST", {}),
   exporterContour: (carteId: string, revisionAttendue: number, planSvg: DemandeContour) =>
     envoyer<VerdictContour>("/exports", "POST", { carteId, revisionAttendue, analyseIds: [], planSvg }),
-  exporter: (carteId: string, revisionAttendue: number, analyseIds: string[]) => envoyer<ExportRecu>("/exports", "POST", { carteId, revisionAttendue, analyseIds }),
+  exporter: (carteId: string, revisionAttendue: number, analyseIds: string[], zoneFiltre: string | null = null) => envoyer<ExportRecu>("/exports", "POST", { carteId, revisionAttendue, analyseIds, ...(zoneFiltre ? { zoneFiltre } : {}) }),
+  exporterFeuille: (carteId: string, revisionAttendue: number, analyseIds: string[], feuille: DemandeFeuille, zoneFiltre: string | null = null) =>
+    envoyer<VerdictFeuille>("/exports", "POST", { carteId, revisionAttendue, analyseIds, feuille, ...(zoneFiltre ? { zoneFiltre } : {}) }),
   // Prix immobiliers (lot P7) : registre des sources, état des deux couches, agrégats publiés, instantané, comparaison.
   prixSources: () => appeler<{ sources: SourcePrixRecue[]; dossier: string | null }>("/prix/sources"),
   prixCouches: () => appeler<{ couches: CouchePrixRecue[]; capacites: string[] }>("/prix/couches"),
