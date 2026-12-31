@@ -56,6 +56,29 @@ export async function listerPlanchesServeur(): Promise<readonly PlancheServeur[]
   return corps.planches.map(lireFichePlanche).filter((p): p is PlancheServeur => p !== null);
 }
 
+/** Étude de site reçue par une Planche, à consulter ; `etude` : à ouvrir, `null` si le lien est fermé. */
+export interface EtudeRecue {
+  readonly id: string; readonly revision: number; readonly recueLe: string; readonly nom: string | null; readonly question: string | null;
+  readonly suspendue: boolean; readonly sansAcces: boolean; readonly etude: string | null; readonly revisionPubliee: number | null;
+}
+const texteOuNul = (v: unknown): v is string | null => v === null || typeof v === "string";
+
+function lireEtudeRecue(v: unknown): EtudeRecue | null {
+  if (!estObjet(v)) return null;
+  const { id, revision, recueLe, nom, question, suspendue, sansAcces, etude, revisionPubliee } = v;
+  return typeof id === "string" && typeof revision === "number" && typeof recueLe === "string" && texteOuNul(nom) && texteOuNul(question)
+    && typeof suspendue === "boolean" && typeof sansAcces === "boolean" && texteOuNul(etude) && (revisionPubliee === null || typeof revisionPubliee === "number")
+    ? { id, revision, recueLe, nom, question, suspendue, sansAcces, etude, revisionPubliee } : null;
+}
+
+/** Études de site reçues par une Planche ; vide si aucune, ou si la lecture a échoué (rien n'est affiché à tort). */
+export async function lireEtudesRecues(id: string): Promise<readonly EtudeRecue[] | null> {
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/etudes-recues`, { cache: "no-store" });
+  if (!r?.ok) return null;
+  const corps: unknown = await r.json().catch(() => null);
+  return estObjet(corps) && Array.isArray(corps["recues"]) ? corps["recues"].map(lireEtudeRecue).filter((x): x is EtudeRecue => x !== null) : null;
+}
+
 /** Dessin d'une Planche du serveur, relu comme une Planche locale ; `null` si absent ou illisible. */
 export async function lirePlancheServeur(id: string): Promise<(PlancheServeur & { readonly modele: Modele }) | null> {
   const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`);

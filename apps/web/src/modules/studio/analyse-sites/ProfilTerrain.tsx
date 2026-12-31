@@ -2,6 +2,8 @@ import { verifierRecuProfil, versionDuProfil } from "@parcours/geodata-model";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../../../lib/api";
 import { lireTransect, qualifierProfilTerrain, type ProfilTerrainRecu } from "./contexte-terrain";
+import { CalculAnnule, CalculEnCours } from "./EtatCalcul";
+import { DemandeCourante } from "./demande-courante";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 
 const coordonnees = [
@@ -22,52 +24,63 @@ export function ProfilTerrain() {
   const [profil, setProfil] = useState<ReturnType<typeof qualifierProfilTerrain> | null>(null);
   const [erreur, setErreur] = useState("");
   const [charge, setCharge] = useState(false);
-  const action = useRef<AbortController | null>(null);
+  const [annule, setAnnule] = useState(false);
+  const course = useRef(new DemandeCourante());
 
-  useLayoutEffect(() => () => action.current?.abort(), []);
+  useLayoutEffect(() => () => course.current.oublier(), []);
+
+  /** Le profil affiché répond toujours aux champs affichés : une saisie changée ou refusée le retire. */
+  function effacer() {
+    setErreur("");
+    setProfil(null);
+    setAnnule(false);
+  }
 
   async function demander(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (action.current) return;
+    if (course.current.enCours) return;
     const donnees = lireTransect(new FormData(event.currentTarget));
     if (!donnees) {
+      effacer();
       setErreur(M.transectInvalide);
       return;
     }
-    const controleur = new AbortController();
-    action.current = controleur;
-    setErreur("");
-    setProfil(null);
+    effacer();
     setCharge(true);
-    try {
+    const issue = await course.current.lancer(async signal => {
       const [[x,y],[u,v]] = donnees.ligne;
       const parametres = new URLSearchParams({ produit: "MNT", ouest: String(Math.min(x,u)), sud: String(Math.min(y,v)),
         est: String(Math.max(x,u)), nord: String(Math.max(y,v)) });
       const { jeux } = await apiRequest<{ jeux: { versionId: string; empreinte?: string | null; pas: { metres: number } }[] }>(
-        "/geodata/api/terrain/jeux?" + parametres, { cache: "no-store", signal: controleur.signal });
+        "/geodata/api/terrain/jeux?" + parametres, { cache: "no-store", signal });
       const jeu = jeux.filter(j => j.empreinte).sort((a,b) => a.pas.metres-b.pas.metres || a.versionId.localeCompare(b.versionId))[0];
       // Sans version locale empreinte (fond mondial lu à la demande), la lecture reste possible, sans reçu.
       const version = jeu ? versionDuProfil(jeu) : null;
       const lecture = await apiRequest<ProfilTerrainRecu>("/geodata/api/terrain/profil", {
-        method: "POST", cache: "no-store", signal: controleur.signal,
+        method: "POST", cache: "no-store", signal,
         body: JSON.stringify({ ...donnees, produit: "MNT", ...version }),
       });
       if (version) verifierRecuProfil(lecture, version, "MNT");
-      if (!controleur.signal.aborted) setProfil(qualifierProfilTerrain(lecture));
-    } catch {
-      if (!controleur.signal.aborted) setErreur(M.profilIndisponible);
-    } finally {
-      if (action.current === controleur) {
-        action.current = null;
-        if (!controleur.signal.aborted) setCharge(false);
-      }
-    }
+      return qualifierProfilTerrain(lecture);
+    });
+    // Réponse d'une demande annulée ou remplacée : ignorée, elle ne remplace jamais la demande courante.
+    if (!issue.retenue) return;
+    if (issue.ok) setProfil(issue.valeur);
+    else setErreur(M.profilIndisponible);
+    setCharge(false);
+  }
+
+  function annuler() {
+    if (!course.current.annuler()) return;
+    setCharge(false);
+    setProfil(null);
+    setAnnule(true);
   }
 
   return (
     <article>
       <h3>{M.profil}</h3>
-      <form onSubmit={demander}>
+      <form onSubmit={demander} onChange={effacer}>
         <fieldset className="as-profile-inputs" disabled={charge}>
           <legend>{M.wgs84}</legend>
           {coordonnees.map(info => (
@@ -82,7 +95,8 @@ export function ProfilTerrain() {
           <button type="submit">{M.lireProfil}</button>
         </fieldset>
       </form>
-      {charge && <p role="status">{M.chargement}</p>}
+      {charge && <CalculEnCours texte={M.chargement} annuler={annuler} />}
+      {annule && <CalculAnnule />}
       {erreur && <p role="alert">{erreur}</p>}
       {profil && (
         <>

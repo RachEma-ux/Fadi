@@ -76,12 +76,23 @@ export function lireDetail(brut: unknown): PublicationDetail | null {
   };
 }
 
+/** Source qui empêche la transmission (422 source_reference_unavailable) ; `titre` nul si la couche n'est pas lisible. */
+export interface SourceRefusee { id: string; titre: string | null; export: boolean; archivee?: true }
+/** QA-29 : la quantité d'un scénario publié vient d'une mesure de Studio 05 qui ne se relit plus. */
+export const SOURCE_STUDIO05 = "studio05";
+export function sourcesRefusees(corps: unknown): SourceRefusee[] {
+  const liste = objet(corps) && Array.isArray(corps.sources) ? corps.sources : [];
+  return liste.flatMap((source: unknown) => (objet(source) && texte(source.id)
+    ? [{ id: source.id, titre: texte(source.titre) ? source.titre : null, export: source.usage === "export", ...(source.motif === "etude_archivee" ? { archivee: true as const } : {}) }] : []));
+}
+
 const ETATS: readonly EtatTransmission[] = ["non-validee", "approuvee", "retiree"];
-export function lireTransmissions(brut: unknown): { projet: ProjetRattache | null; transmissions: Transmission[] } {
-  if (!objet(brut)) return { projet: null, transmissions: [] };
+/** `suspendues` : sources qui empêchent de proposer la publication ou de servir sa transmission ; vide si toutes la permettent. */
+export function lireTransmissions(brut: unknown): { projet: ProjetRattache | null; transmissions: Transmission[]; suspendues: SourceRefusee[] } {
+  if (!objet(brut)) return { projet: null, transmissions: [], suspendues: [] };
   const liste = Array.isArray(brut.transmissions) ? brut.transmissions : [];
   return {
-    projet: lireProjet(brut.projet),
+    projet: lireProjet(brut.projet), suspendues: sourcesRefusees(brut),
     transmissions: liste.flatMap((t: unknown) => (objet(t) && texte(t.id) && ETATS.includes(t.etat as EtatTransmission) && texte(t.creeLe)
       ? [{ id: t.id, etat: t.etat as EtatTransmission, creeLe: t.creeLe, decideLe: texte(t.decideLe) ? t.decideLe : null, motif: texte(t.motif) ? t.motif : null }]
       : [])),

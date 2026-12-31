@@ -30,20 +30,22 @@ try {
     await page.route(u => u.pathname.startsWith("/studio05/api/scenarios/sources/"), r => {
       const chemin = new URL(r.request().url()).pathname.slice("/studio05/api/scenarios/sources/".length);
       if (chemin === "00") return r.fulfill({ json: { sources: [{ id: "planche-1", nom: "Planche d’essai", revision: revisionPlanche }] } });
-      if (chemin === "01") return r.fulfill({ json: { sources: [{ id: "variante-1", nom: "Variante A", revision: "rev-7" }] } });
+      if (chemin === "01") return r.fulfill({ json: { sources: [{ id: "variante-1", nom: "Variante A", revision: "rev-7" }, { id: "variante-vide", nom: "Variante B", revision: "rev-1" }] } });
       if (chemin === "00/planche-1") return r.fulfill({ json: { revision: revisionPlanche, incarnation: INCARNATION, segments: [
-        { id: "e1", repere: "local-3d", unite: "m" }, { id: "e2", repere: "local-3d", unite: "m" },
+        { id: "e1", repere: "local-3d", unite: "m", debut: { x: 0, y: 0, z: 0 }, fin: { x: 4.5, y: 0, z: 0 } },
+        { id: "e2", repere: "local-3d", unite: "m", debut: { x: 4.5, y: 0, z: 0 }, fin: { x: 4.5, y: 3, z: 0 } },
       ] } });
       if (chemin === "01/variante-1") return r.fulfill({ json: { revision: "rev-7", incarnation: null, segments: [], ecartes: [
         { motif: "autre-geometrie", nombre: 2, exemples: ["cercle-1", "texte-1"] }, { motif: "longueur-nulle", nombre: 1, exemples: ["ligne-4"] },
       ] } });
+      if (chemin === "01/variante-vide") return r.fulfill({ json: { revision: "rev-1", incarnation: null, segments: [], ecartes: [] } });
       return r.fulfill({ status: 404, json: { error: "not_found" } });
     });
     const recus = [];
     let auteurDisponible = true;
     let envoi;
     await page.route(u => u.pathname === "/studio05/api/studies/41/scenarios", r => {
-      if (r.request().method() === "GET") return r.fulfill({ json: { scenarios: recus } });
+      if (r.request().method() === "GET") return r.fulfill({ json: { scenarios: recus.map(x => ({ ...x, sourceNom: "Planche d’essai", sourceActuelle: x.revisionSource === revisionPlanche })) } });
       envoi = r.request().postDataJSON();
       if (envoi.revisionSource !== revisionPlanche) return r.fulfill({ status: 409, json: { error: "revision_conflict" } });
       const recu = { id: String(recus.length + 1), revisionEtude: envoi.revisionEtude, producteur: envoi.producteur, sourceId: envoi.sourceId,
@@ -62,10 +64,12 @@ try {
     };
     await studio.getByLabel("Nom de l’étude", { exact: true }).fill("Étude de recette");
     await studio.getByRole("button", { name: "Enregistrer le cadrage", exact: true }).click();
-    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
     await panneau.locator("summary").first().click();
     await panneau.getByRole("button", { name: "Enregistrer", exact: true }).click();
-    await panneau.getByText("Enregistré", { exact: true }).waitFor();
+    await panneau.getByRole("status").filter({ hasText: /^Enregistré$/ }).waitFor();
+    // Le résumé du panneau dit aussi l'état du brouillon.
+    await panneau.locator(":scope > summary .as-section-ligne").filter({ hasText: /^Enregistré$/ }).waitFor();
 
     // Section pliée par défaut, avec son résumé d'une ligne.
     const scenarios = panneau.locator("details.as-scenarios");
@@ -93,6 +97,11 @@ try {
     await ecartes.getByText("cercle-1, texte-1", { exact: true }).waitFor();
     await capture("scenarios-ecartes");
 
+    // Une source vide se distingue d'une source non prise en charge.
+    await groupe.getByRole("combobox", { name: /^Source/ }).selectOption("variante-vide");
+    await groupe.getByText("Cette source ne contient aucun segment.", { exact: true }).waitFor();
+    assert.equal(await ecartes.count(), 0);
+
     // Sandbox : rattachement explicite, puis conflit après évolution de la planche.
     await groupe.getByLabel("Producteur").selectOption("00");
     await groupe.getByRole("combobox", { name: /^Source/ }).selectOption("planche-1");
@@ -102,7 +111,14 @@ try {
     await groupe.getByRole("button", { name: /^Rattacher le segment à la révision 1$/ }).click();
     await groupe.getByText("Segment rattaché à la révision enregistrée.", { exact: true }).waitFor();
     assert.deepEqual(envoi, { revisionEtude: 1, producteur: "00", sourceId: "planche-1", incarnationSource: INCARNATION, revisionSource: "3", objetId: "e1" });
-    await scenarios.getByRole("table").getByText("planche-1 · r3", { exact: true }).waitFor();
+    // La source par son nom et sa version ; les identifiants seulement dans « Références techniques ».
+    await scenarios.getByRole("cell", { name: largeur <= 540 ? "Source Planche d’essai version 3" : "Planche d’essai version 3", exact: true }).waitFor();
+    await scenarios.getByRole("cell", { name: largeur <= 540 ? "Repère et unité Local, 3D · m" : "Local, 3D · m", exact: true }).waitFor();
+    assert.doesNotMatch(await scenarios.getByRole("table").innerText(), /planche-1|e1|local-3d/);
+    assert.equal(await groupe.getByLabel("Segment physique").locator("option").nth(1).innerText(), "1 · (0 ; 0 ; 0) → (4,5 ; 0 ; 0) · m");
+    const references = scenarios.locator("[data-scenarios-references]");
+    await references.locator("summary").click();
+    await references.getByText("planche-1 / 3 / e1", { exact: true }).waitFor();
     await scenarios.getByRole("table").getByText("(0 ; 0 ; 0) → (4,5 ; 0 ; 0)").waitFor();
     await scenarios.getByText("1 segment rattaché à la révision 1", { exact: true }).waitFor();
     assert.equal(await scenarios.getByText("L’auteur de la source n’est plus disponible.", { exact: true }).count(), 0);
@@ -112,6 +128,9 @@ try {
     await groupe.getByRole("button", { name: /^Rattacher le segment/ }).click();
     await groupe.getByText("Révision modifiée. Choisissez à nouveau la source et le segment.", { exact: true }).waitFor();
     assert.equal(recus.length, 1);
+    // La planche a changé : son nom d'aujourd'hui n'est pas donné pour celui de la version rattachée.
+    await scenarios.getByRole("cell", { name: largeur <= 540 ? "Source version 3 nom actuel : Planche d’essai" : "version 3 nom actuel : Planche d’essai", exact: true }).waitFor();
+    await capture("scenarios-version-anterieure");
 
     // Compte de l'auteur supprimé : le reçu reste lisible et le dit.
     recus[0] = { ...recus[0], auteurDisponible: false };

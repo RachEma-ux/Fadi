@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./lib/auth-context";
 import { ScrollReset } from "./lib/scroll-reset";
 import { RequireAuth } from "./routes/RequireAuth";
@@ -38,6 +38,7 @@ const OrganisationPage = lazy(() => import("./routes/organisations/Organisations
 const AdminUsersPage = lazy(() => import("./routes/admin/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })));
 const AdminJournalPage = lazy(() => import("./routes/admin/AdminJournalPage").then((m) => ({ default: m.AdminJournalPage })));
 const AdminFournisseursPage = lazy(() => import("./routes/admin/AdminFournisseursPage").then((m) => ({ default: m.AdminFournisseursPage })));
+const AdminTransmissionsStudio05Page = lazy(() => import("./routes/admin/AdminTransmissionsStudio05Page").then((m) => ({ default: m.AdminTransmissionsStudio05Page })));
 const AdminTransmissionsStudio06Page = lazy(() => import("./routes/admin/AdminTransmissionsStudio06Page").then((m) => ({ default: m.AdminTransmissionsStudio06Page })));
 const BuildingCasePage = lazy(() => import("./modules/bibliotheque/BuildingLibraryPage").then((m) => ({ default: m.BuildingCasePage })));
 
@@ -59,7 +60,9 @@ function AdminRoute({ children }: { children: ReactNode }) {
  */
 function RouteSandbox() {
   const { user } = useAuth();
-  return <PageSandbox compteImagesBlender={user?.id ?? null} />;
+  // Adresse qui nomme un autre dessin alors que la Planche est déjà à l'écran : elle ne la lit qu'à son ouverture.
+  const dessin = new URLSearchParams(useLocation().search).get("planche");
+  return <PageSandbox key={dessin} compteImagesBlender={user?.id ?? null} />;
 }
 
 export function App() {
@@ -195,6 +198,7 @@ export function App() {
           <Route path="/admin/utilisateurs" element={<AdminRoute><Suspense fallback={<Loading />}><AdminUsersPage /></Suspense></AdminRoute>} />
           <Route path="/admin/journal" element={<AdminRoute><Suspense fallback={<Loading />}><AdminJournalPage /></Suspense></AdminRoute>} />
           <Route path="/admin/cartes" element={<AdminRoute><Suspense fallback={<Loading />}><AdminFournisseursPage /></Suspense></AdminRoute>} />
+          <Route path="/admin/transmissions-studio05" element={<AdminRoute><Suspense fallback={<Loading />}><AdminTransmissionsStudio05Page /></Suspense></AdminRoute>} />
           <Route path="/admin/transmissions-studio06" element={<AdminRoute><Suspense fallback={<Loading />}><AdminTransmissionsStudio06Page /></Suspense></AdminRoute>} />
         </Route>
 

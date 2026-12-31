@@ -25,6 +25,15 @@ it("restitue l'offre documentée et sa provenance sans divulguer de champ privé
   expect(r.body).toMatchObject({ versionMethode: 1, offre: { categorie: "école", horaires: null, accessibilite: null }, sources: [{ source: "Offre", periode: "2025", version: "v1" }] });
   expect(r.body).not.toHaveProperty("valeur");
 });
+it.each(["", "   ", "\u00a0\t"])("rend « non documentés » des horaires et une accessibilité vides ou en espaces (%j)", async (vide) => {
+  db.couche.mockResolvedValue({ ...equip, proprietes_exposees: [...equip.proprietes_exposees, "horaires", "accessibilite"] });
+  const lire = async (horaires: string, accessibilite: string) => {
+    db.query.mockResolvedValue([{ nom: "Lieu", proprietes: { categorie: "école", portee_service: "primaire", horaires, accessibilite } }]);
+    return (await route(offre).expect(200)).body.offre;
+  };
+  expect(await lire(vide, vide)).toMatchObject({ horaires: null, accessibilite: null });
+  expect(await lire("8 h à 18 h", vide)).toMatchObject({ horaires: "8 h à 18 h", accessibilite: null });
+});
 it("calcule la distance directe sur la géographie WGS84 et refuse une latitude invalide", async () => {
   const p = { ...offre, methode: "directe", lon: 3, lat: 40 };
   expect((await route(p).expect(200)).body).toMatchObject({ valeur: 155, unite: "m", methode: "directe" });

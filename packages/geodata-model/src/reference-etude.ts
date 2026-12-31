@@ -92,19 +92,22 @@ export function reduireReferenceSite(value: unknown): ReferenceSiteGeoData {
 
 export const ReferenceCatalogueGlobeSchema = z.strictObject({
   format: z.literal("studio.globe-catalogue-reference/1"), catalogue: revision,
-  geometrieAffichage: revision, dateInstantane: z.iso.date(), attribution: texte,
+  geometrieAffichage: revision.nullable(), dateInstantane: z.iso.date(), attribution: texte,
 });
 const identifiantsUniques = (items: readonly { id: string }[]) => new Set(items.map(i => i.id)).size === items.length;
-export const CatalogueGlobeSchema = z.strictObject({
-  reference: ReferenceCatalogueGlobeSchema, sha256Archive: z.string().regex(/^[a-f0-9]{64}$/),
+/** Fichier de catalogue relu ; « null » se lit « non renseigné », une notice sans catégorie garde un tableau vide. */
+const contenuCatalogueGlobe = z.strictObject({
+  reference: ReferenceCatalogueGlobeSchema,
   pays: z.array(z.strictObject({ id: texte, nom: texte, marqueur: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]).nullable() })).refine(identifiantsUniques),
   fournisseurs: z.array(z.strictObject({ id: texte, nom: texte })).refine(identifiantsUniques),
   notices: z.array(z.strictObject({
     id: texte, paysId: texte, fournisseurId: texte, categories: z.array(texte),
+    titre: texte.optional(), theme: texte.optional(), periodeDeclaree: texte.nullable().optional(),
     lien: z.url({ protocol: /^https?$/ }).nullable(), anneeDeclaree: z.number().int().nullable(),
-    derive: z.boolean(), licenceDeclaree: texte.nullable(),
+    derive: z.boolean().nullable(), licenceDeclaree: texte.nullable(),
   })).refine(identifiantsUniques),
-}).superRefine((catalogue, ctx) => {
+});
+function referencesPresentes(catalogue: z.infer<typeof contenuCatalogueGlobe>, ctx: z.RefinementCtx) {
   const pays = new Set(catalogue.pays.map(p => p.id));
   const fournisseurs = new Set(catalogue.fournisseurs.map(f => f.id));
   catalogue.notices.forEach((notice, i) => {
@@ -112,4 +115,7 @@ export const CatalogueGlobeSchema = z.strictObject({
       ctx.addIssue({ code: "custom", path: ["notices", i], message: "Pays ou fournisseur absent du catalogue." });
     }
   });
-});
+}
+export const ContenuCatalogueGlobeSchema = contenuCatalogueGlobe.superRefine(referencesPresentes);
+export const CatalogueGlobeSchema = contenuCatalogueGlobe.extend({ sha256Archive: z.string().regex(/^[a-f0-9]{64}$/) }).superRefine(referencesPresentes);
+export type CatalogueGlobe = z.infer<typeof CatalogueGlobeSchema>;

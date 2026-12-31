@@ -5,9 +5,19 @@ import { registreVide, type Jalon, type RegistreVersions } from "./versions-l7.j
 const jalon = (id: string, date: string): Jalon => ({ id, nom: id, date, statut: "", indice: "", empreinte: "a".repeat(64), objets: 1 });
 
 describe("F19, jalons sur le compte", () => {
+  it("la marque « session » posée d'un côté reste, quoi que dise l'autre", () => {
+    const nue = { altitudeRef: null }, marquee = { altitudeRef: null, session: true as const };
+    expect(reunirInfosCompte(marquee, nue, null).session).toBe(true);
+    expect(reunirInfosCompte(marquee, nue, marquee).session).toBe(true);
+    expect(reunirInfosCompte(nue, marquee, nue).session).toBe(true);
+    expect("session" in reunirInfosCompte(nue, nue, null)).toBe(false);
+  });
+
   it("relit les informations de la Planche, sans rien compléter, et refuse une forme fautive", () => {
     expect(lireInfosPlancheCompte({ altitudeRef: null })).toEqual({ altitudeRef: null });
     expect(lireInfosPlancheCompte({ altitudeRef: 412.5, origine: { planche: "p-1", nomPlanche: "Esquisse", jalon: "j-1", nomJalon: "Permis" }, brouillonDe: "p-0" })).toEqual({ altitudeRef: 412.5, origine: { planche: "p-1", nomPlanche: "Esquisse", jalon: "j-1", nomJalon: "Permis" }, brouillonDe: "p-0" });
+    expect(lireInfosPlancheCompte({ altitudeRef: null, session: true })).toEqual({ altitudeRef: null, session: true });
+    expect(lireInfosPlancheCompte({ altitudeRef: null, session: "non" })).toBeNull();
     expect(lireInfosPlancheCompte({})).toBeNull();
     expect(lireInfosPlancheCompte({ altitudeRef: "412" })).toBeNull();
     expect(lireInfosPlancheCompte({ altitudeRef: null, origine: { planche: "p 1", nomPlanche: "x" } })).toBeNull();

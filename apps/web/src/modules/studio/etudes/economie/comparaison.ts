@@ -10,6 +10,7 @@ import {
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
 import { gabarit } from "./gabarit";
+import { memeUnite, uniteAffichee } from "@parcours/domain-model";
 import { modeleInterface } from "../../../../lib/i18n";
 import { MESSAGES_COMPARER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
@@ -97,7 +98,7 @@ export function motifRefus(r: RefusSensibilite, langue: Langue, format: (n: numb
     case "valeur-non-numerique": return { texte: M.motifNonNumerique, chiffre: false };
     case "plage-en-double": return { texte: M.motifDouble, chiffre: false };
     // Revue G1 (suite #881) : les unités saisies (« Dalle 1,2 ») ne repassent pas par le traducteur du DOM.
-    case "unite-differente": return { texte: gabarit(modeleInterface(M.motifUnite, langue), r.declaree, r.actuelle), chiffre: true };
+    case "unite-differente": return { texte: gabarit(modeleInterface(M.motifUnite, langue), uniteAffichee(r.declaree), uniteAffichee(r.actuelle)), chiffre: true };
     case "scenario-inconnu": case "poste-inconnu": return { texte: M.motifPosteInconnu, chiffre: false };
   }
 }
@@ -110,9 +111,9 @@ export function libelleValeur(v: ValeurVariable, nomScenario: string, langue: La
 
 /** Origine d'un écart en texte ; celle qui porte des valeurs est rendue dans la langue (hors traduction). */
 export function origineAffichee(o: OrigineEcart, langue: Langue, format: (n: number) => string): { texte: string; chiffre: boolean } {
-  const valeur = (v: ValeurNumerique) => `${format(v.valeur)} ${v.unite}`;
-  // Même unité des deux côtés : elle n'est écrite qu'une fois (« de 1 200 à 1 080 m2 »).
-  const de = (x: ValeurNumerique, y: ValeurNumerique) => (x.unite === y.unite ? format(x.valeur) : valeur(x));
+  const valeur = (v: ValeurNumerique) => `${format(v.valeur)} ${uniteAffichee(v.unite)}`;
+  // Même unité des deux côtés : elle n'est écrite qu'une fois (« de 1 200 à 1 080 m² »).
+  const de = (x: ValeurNumerique, y: ValeurNumerique) => (memeUnite(x.unite, y.unite) ? format(x.valeur) : valeur(x));
   const T = TEXTES_CHIFFRES_STUDIO06[langue];
   switch (o.code) {
     case "quantite": return { texte: gabarit(T.quantite, de(o.de, o.a), valeur(o.a)), chiffre: true };

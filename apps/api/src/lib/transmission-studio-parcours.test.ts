@@ -334,9 +334,9 @@ const diagramme = (id: string, revision: number, zoneRevision: number) => ({
   format: "geospatial-diagram/1", id, revision, zone: { id: "z-1", revision: zoneRevision }, empreinte: h(id.slice(-1)),
 });
 const carte = (id: string, reference: unknown) => ({ format: "studio05-recit/2", id, titre: "", legende: "", mode: "Territorial / SIG", vue: "Plan 2D", reference });
-const pub05 = (recit: unknown[]) => ({
+const pub05 = (recit: unknown[], zoneEtude?: unknown) => ({
   format: "studio05.publication-site/1", etude: "12", etudeRevision: 3, projet: "A", empreinte: h("1"),
-  rapport: { cadre: { nom: "Étude de recette", question: "" }, recit },
+  rapport: { cadre: { nom: "Étude de recette", question: "" }, recit, ...(zoneEtude ? { zoneEtude } : {}) },
 }) as unknown as PublicationSite;
 const ref05 = { projet: "A", etude: "s05-12", variante: "40", revision: "3" };
 const contenu05: ContenuK5 = { dossier: "A", projetStudio: "A", decision: "s05-7", etudes: [{ ref: ref05, empreinte: h("1") }], conclusions: [] };
@@ -348,8 +348,10 @@ const decision05 = {
 const droits05 = {
   famille: "k5", origine: "studio05", contexte: { dossier: "A", projetStudio: "A" }, lecteur: "destinataire", droitsK5: relectures,
 } satisfies DroitsPortfolio;
-const lire05 = (recit: unknown[]) => qualifierElementPortfolio(tx, {
-  ...autoriteDeRecette({ famille: "k5", origine: "studio05", publicationId: "40", publication: pub05(recit), contenu: contenu05 }, decision05, droits05),
+// Par défaut, le lecteur (« destinataire ») est l'auteur de la publication.
+const lire05 = (recit: unknown[], auteur = "destinataire", zoneEtude?: unknown) => qualifierElementPortfolio(tx, {
+  ...autoriteDeRecette({ famille: "k5", origine: "studio05", publicationId: "40", publication: pub05(recit, zoneEtude), contenu: contenu05, auteur },
+    decision05, droits05),
   familles: ["k5"],
 }, contexte, id05);
 
@@ -383,5 +385,18 @@ describe("GDE-L12c : diagrammes cités par une publication Studio 05, reçus par
     expect(element?.ref.sha256).toBe(avant);
     const autre = await lire05([carte("c-1", { genre: "diagramme", diagramme: diagramme("d-a", 4, 2) })]);
     expect(autre?.ref.sha256).toBe(avant);
+  });
+
+  it("dit à tout autre lecteur que l'auteur « réservé », sans identifiant ; la zone d'étude passe par nom et surface, hors empreinte", async () => {
+    const recit = [carte("c-1", { genre: "diagramme", diagramme: diagramme("d-a", 3, 2) }), carte("c-2", { genre: "diagramme", diagramme: diagramme("d-b", 1, 2) })];
+    const membre = await lire05(recit, "auteur-de-l-etude", { nom: "Zone nord", surfaceM2: 1235 });
+    expect(membre?.diagrammes).toEqual([{ reserve: "auteur" }, { reserve: "auteur" }]);
+    expect(JSON.stringify(membre)).not.toMatch(/d-a|d-b|z-1/);
+    expect(membre?.zoneEtude).toEqual({ nom: "Zone nord", surfaceM2: 1235 });
+    expect(membre?.ref.sha256).toBe((await lire05(recit))?.ref.sha256);
+    // Auteur inconnu de la source : réservé aussi (jamais l'adresse par défaut).
+    const sansAuteur = await qualifierElementPortfolio(tx, { ...autoriteDeRecette({ famille: "k5", origine: "studio05", publicationId: "40",
+      publication: pub05(recit), contenu: contenu05 }, decision05, droits05), familles: ["k5"] }, contexte, id05);
+    expect(sansAuteur?.diagrammes).toEqual([{ reserve: "auteur" }, { reserve: "auteur" }]);
   });
 });

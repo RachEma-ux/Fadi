@@ -1,5 +1,8 @@
 import { SourcesGlobe } from "./SourcesGlobe";
-import { useEffect, useRef, useState } from "react";
+import { cameraBornee, cameraOrigine, memeCamera, projeter, troncons, type Camera, type EtatGlobe } from "./etat-globe";
+import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { Icon } from "../../../components/Icon";
+import { MESSAGES_GLOBE as M } from "./messages-globe";
 import { useQuery } from "@tanstack/react-query";
 import type {
   PaysTerritorial,
@@ -19,18 +22,47 @@ export async function lireGeo<T>(
   return response.json();
 }
 
-const origine = { lon: -55, lat: 22, zoom: 1 };
-const rad = Math.PI / 180;
-const borne = (n: number, min: number, max: number) =>
-  Math.max(min, Math.min(max, n));
+/** Pause dans le mouvement après laquelle l'étude reçoit la caméra : pas une écriture par image. */
+const PAUSE_CAMERA = 200;
 const normaliser = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
-  const [vue, setVue] = useState(origine);
+/** `etat` appartient à l'étude : le globe se rouvre tel qu'il a été laissé. `modifier` n'y écrit que ce qui a été changé. */
+export default function Globe({ etat, modifier, territoire, reprendre }: {
+  etat: EtatGlobe;
+  modifier: (changement: Partial<EtatGlobe>) => void;
+  /** Territoire écrit dans Cadrer. */
+  territoire: string;
+  /** Porte le territoire choisi dans Cadrer et y conduit. */
+  reprendre: (nom: string) => void;
+}) {
+  const { code, marqueur } = etat;
+  const [vue, setCamera] = useState(etat.camera);
+  const [bouge, setBouge] = useState(false);
+  const [sansCanvas, setSansCanvas] = useState(false);
   const [texte, setTexte] = useState("");
-  const [code, setCode] = useState("");
-  const [marqueur, setMarqueur] = useState("");
+  function setVue(suite: SetStateAction<Camera>) {
+    setCamera(v => cameraBornee(typeof suite === "function" ? suite(v) : suite));
+    setBouge(true);
+  }
+  // Une étude ouverte entre-temps apporte sa propre caméra.
+  const [connue, setConnue] = useState(etat.camera);
+  if (etat.camera !== connue) {
+    setConnue(etat.camera);
+    if (!bouge) setCamera(etat.camera);
+  }
+  // La caméra bouge ici ; l'étude la reçoit à la pause, ou en quittant l'onglet.
+  const aEcrire = useRef<(() => void) | null>(null);
+  aEcrire.current = bouge && !memeCamera(vue, etat.camera) ? () => modifier({ camera: vue }) : null;
+  useEffect(() => {
+    if (!bouge) return;
+    const attente = setTimeout(() => {
+      aEcrire.current?.();
+      setBouge(false);
+    }, PAUSE_CAMERA);
+    return () => clearTimeout(attente);
+  }, [bouge, vue]);
+  useEffect(() => () => aEcrire.current?.(), []);
   const pays = useQuery({
     queryKey: ["studio05", "territoires"],
     queryFn: ({ signal }) =>
@@ -86,7 +118,7 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
     return () => observer.disconnect();
   }, []);
   const zoomer = (k: number) =>
-    setVue((v) => ({ ...v, zoom: borne(v.zoom * k, 0.72, 5) }));
+    setVue((v) => ({ ...v, zoom: v.zoom * k }));
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
@@ -100,6 +132,7 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
   useEffect(() => {
     const el = canvas.current,
       ctx = el?.getContext("2d");
+    setSansCanvas(Boolean(el) && !ctx);
     if (!el || !ctx) return;
     const { w, h } = size,
       dpr = window.devicePixelRatio || 1;
@@ -108,22 +141,6 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
     ctx.scale(dpr, dpr);
     const r = Math.min(w, h) * 0.42 * vue.zoom;
     if (r <= 0) return;
-    const project = (lon: number, lat: number) => {
-      const a = (lon - vue.lon) * rad,
-        b = lat * rad,
-        c = vue.lat * rad;
-      return {
-        x: w / 2 + r * Math.cos(b) * Math.sin(a),
-        y:
-          h / 2 -
-          r *
-            (Math.cos(c) * Math.sin(b) -
-              Math.sin(c) * Math.cos(b) * Math.cos(a)),
-        visible:
-          Math.sin(c) * Math.sin(b) + Math.cos(c) * Math.cos(b) * Math.cos(a) >=
-          0,
-      };
-    };
     const fill = ctx.createRadialGradient(
       w * 0.45,
       h * 0.38,
@@ -143,15 +160,8 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
     function ligne(points: [number, number][]) {
       if (!ctx) return;
       ctx.beginPath();
-      let started = false;
-      for (const [lon, lat] of points) {
-        const p = project(lon, lat);
-        if (p.visible) {
-          if (started) ctx.lineTo(p.x, p.y);
-          else ctx.moveTo(p.x, p.y);
-        }
-        started = p.visible;
-      }
+      for (const troncon of troncons(points, vue, w, h))
+        troncon.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
       ctx.stroke();
     }
     ctx.lineWidth = 0.6;
@@ -172,7 +182,7 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
     positions.current = [];
     for (const zone of zones.data?.unites ?? []) {
       const [west, south, east, north] = zone.emprise;
-      const p = project((west + east) / 2, (south + north) / 2);
+      const p = projeter(vue, w, h, (west + east) / 2, (south + north) / 2);
       if (!p.visible) continue;
       ctx.fillStyle = zone.code === marqueur ? "#efa15c" : "#d7d6d2";
       ctx.beginPath();
@@ -184,29 +194,33 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
   function selection(zone: UniteTerritoriale) {
     const [w, s, e, n] = zone.emprise;
     setVue({ lon: (w + e) / 2, lat: (s + n) / 2, zoom: 2.2 });
-    setMarqueur(zone.code);
-    choisir(zone.nom);
+    modifier({ marqueur: zone.code });
   }
+  // Le choix se lit dans l'état du globe : rouvrir l'étude le montre de nouveau, sans rien écrire dans Cadrer.
+  const choisi = zones.data?.unites.find((z) => z.code === marqueur)?.nom
+    ?? (marqueur ? undefined : pays.data?.pays.find((p) => p.code === code)?.nom);
   const resultats = (pays.data?.pays ?? [])
     .filter((p) => normaliser(p.nom + " " + p.code).includes(normaliser(texte)))
     .slice(0, 24);
   return (
     <>
-      <small>DATA / GLOBE-MAP</small>
-      <h1>Data from around the world</h1>
+      <h1>Données du monde entier</h1>
       <p>
         Explorez les territoires disponibles dans GeoData et choisissez le
         contexte de votre étude.
       </p>
-      <p className="as-guide-tactile">
-        Faites glisser le globe pour le tourner. Pincez avec deux doigts pour
-        zoomer.
-      </p>
+      {!sansCanvas && (
+        <p className="as-guide-tactile">
+          Faites glisser le globe pour le tourner. Pincez avec deux doigts pour
+          zoomer.
+        </p>
+      )}
       <div className="as-globe">
         <div className="as-sphere">
           <canvas
             ref={canvas}
             tabIndex={0}
+            hidden={sansCanvas}
             aria-label="Globe interactif : flèches pour tourner, + et − pour zoomer, Origine pour recentrer"
             onKeyDown={(e) => {
               const step = e.shiftKey ? 15 : 5;
@@ -225,7 +239,7 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
               )
                 return;
               e.preventDefault();
-              if (["Home", "0"].includes(e.key)) setVue(origine);
+              if (["Home", "0"].includes(e.key)) setVue(cameraOrigine);
               else if (["+", "=", "-"].includes(e.key))
                 zoomer(e.key === "-" ? 1 / 1.2 : 1.2);
               else
@@ -238,16 +252,13 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
                       : e.key === "ArrowRight"
                         ? step
                         : 0),
-                  lat: borne(
+                  lat:
                     v.lat +
-                      (e.key === "ArrowUp"
-                        ? step
-                        : e.key === "ArrowDown"
-                          ? -step
-                          : 0),
-                    -85,
-                    85,
-                  ),
+                    (e.key === "ArrowUp"
+                      ? step
+                      : e.key === "ArrowDown"
+                        ? -step
+                        : 0),
                 }));
             }}
             onPointerDown={(e) => {
@@ -276,7 +287,7 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
               setVue((v) => ({
                 ...v,
                 lon: v.lon - (x * 0.35) / v.zoom,
-                lat: borne(v.lat + (y * 0.35) / v.zoom, -85, 85),
+                lat: v.lat + (y * 0.35) / v.zoom,
               }));
             }}
             onPointerCancel={(e) => {
@@ -300,18 +311,34 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
               drag.current = remaining ? { ...remaining, moved: true } : null;
             }}
           />
-          <div className="as-tools">
+          {sansCanvas && (
+            <p role="status">
+              Le globe ne peut pas s’afficher sur cet appareil. Choisissez un territoire dans la liste.
+            </p>
+          )}
+          <div className="as-tools" hidden={sansCanvas}>
             <button aria-label="Zoom avant" onClick={() => zoomer(1.2)}>
               +
             </button>
             <button aria-label="Zoom arrière" onClick={() => zoomer(1 / 1.2)}>
               −
             </button>
-            <button onClick={() => setVue(origine)}>Recentrer</button>
+            <button onClick={() => setVue(cameraOrigine)}>Recentrer</button>
           </div>
         </div>
         <aside>
           <h2>Territoires</h2>
+          {choisi && (
+            <div className="as-globe-choix" data-globe-choix="">
+              <p>{M.territoireChoisi} <strong translate="no">{choisi}</strong></p>
+              {territoire !== choisi && territoire.trim() !== "" && (
+                <p>{M.remplacera} <span translate="no">{territoire}</span></p>
+              )}
+              <button type="button" className="as-primary" onClick={() => reprendre(choisi)}>
+                <Icon name="arrow-right" size={16} />{M.reprendre}
+              </button>
+            </div>
+          )}
           <label>
             Rechercher un pays
             <input value={texte} onChange={(e) => setTexte(e.target.value)} />
@@ -329,11 +356,7 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
             <button
               key={p.code}
               aria-pressed={code === p.code}
-              onClick={() => {
-                setCode(p.code);
-                setMarqueur("");
-                choisir(p.nom);
-              }}
+              onClick={() => modifier({ code: p.code, marqueur: "" })}
             >
               {p.nom}
             </button>
@@ -362,7 +385,7 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
           )}
           {detail.data && <p>{detail.data.attribution}</p>}
           {detail.isError && <p>Contour indisponible.</p>}
-          <SourcesGlobe />
+          <SourcesGlobe etat={etat} modifier={modifier} />
         </aside>
       </div>
     </>

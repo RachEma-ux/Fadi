@@ -24,6 +24,8 @@ export async function transaction<T>(
   mode?: "lecture-coherente" | "ecriture-repetable",
 ): Promise<T> {
   const client = await pool.connect();
+  // Retour arrière refusé : la connexion est dans un état inconnu, elle est fermée au lieu de revenir au pool.
+  let perdue: Error | undefined;
   try {
     if (mode === "lecture-coherente") {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -38,10 +40,10 @@ export async function transaction<T>(
     await client.query("COMMIT");
     return r;
   } catch (e) {
-    await client.query("ROLLBACK").catch(() => undefined);
+    await client.query("ROLLBACK").catch((echec: unknown) => { perdue = echec instanceof Error ? echec : new Error(String(echec)); });
     throw e;
   } finally {
-    client.release();
+    client.release(perdue);
   }
 }
 

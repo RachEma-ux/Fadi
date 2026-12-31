@@ -13,7 +13,8 @@
   margin: 0;
 }
 
-.analyse-sites .as-criteres > :is(p, dl) {
+.analyse-sites .as-criteres > :is(p, dl),
+.analyse-sites .as-limite-emprise form > p {
   margin-block: 0 12px;
 }
 

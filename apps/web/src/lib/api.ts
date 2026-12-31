@@ -39,6 +39,8 @@ export class ApiError extends Error {
     public readonly serverMessage: string | null = null,
     /** Corps complet de la réponse d'erreur (ex. valeur courante lors d'un conflit 409). */
     public readonly body: unknown = null,
+    /** Délai demandé par le serveur avant un nouvel essai (`Retry-After`, en secondes), s'il en donne un. */
+    public readonly attendreSecondes: number | null = null,
   ) {
     super(serverMessage ?? code);
   }
@@ -57,6 +59,12 @@ export function ecouterSessionPerdue(f: (err: ApiError) => void): () => void {
 }
 export function estSessionPerdue(err: unknown): err is ApiError {
   return err instanceof ApiError && err.status === 401 && err.code === "authentication_required";
+}
+
+/** `Retry-After` en secondes ; une date ou un texte illisible ne donne pas de délai inventé. */
+export function delaiDemande(entete: string | null): number | null {
+  if (entete === null || !/^\d{1,5}$/.test(entete.trim())) return null;
+  return Number(entete);
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -85,7 +93,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const code = (body && typeof body === "object" && "error" in body ? String((body as { error: unknown }).error) : null) ?? `http_${res.status}`;
     const message = body && typeof body === "object" && "message" in body ? String((body as { message: unknown }).message) : null;
-    const err = new ApiError(res.status, code, message, body);
+    const err = new ApiError(res.status, code, message, body, delaiDemande(res.headers.get("retry-after")));
     if (estSessionPerdue(err)) for (const f of [...ecouteursSessionPerdue]) { try { f(err); } catch { /* un écouteur ne bloque pas l'erreur */ } }
     throw err;
   }

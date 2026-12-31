@@ -24,8 +24,18 @@ export interface ElementPortfolio {
    * Diagrammes GeoData cités par une publication Studio 05 (GDE-L12c), relus à chaque lecture. Absent sans diagramme :
    * l'élément et son empreinte restent alors ceux d'avant GDE-L12c.
    */
-  diagrammes?: readonly { readonly id: string; readonly zoneId: string; readonly revision: number; readonly zoneRevision: number }[];
+  diagrammes?: readonly DiagrammePortfolio[];
+  /** Zone d'étude d'une publication Studio 05 : nom figé et surface arrondie au m², jamais sa forme ni sa position. */
+  zoneEtude?: { readonly nom: string; readonly surfaceM2: number | null };
 }
+
+/**
+ * Diagramme cité tel que le lecteur le voit : identifiants pour l'auteur de la publication (adresse dans GeoData), et
+ * pour tout autre lecteur « réservé à l'auteur », sans titre ni identifiant (visa du coordinateur, 22.12.2026).
+ */
+export type DiagrammePortfolio =
+  | { readonly id: string; readonly zoneId: string; readonly revision: number; readonly zoneRevision: number }
+  | { readonly reserve: "auteur" };
 
 export type EtatFamillesPortfolio = Readonly<Record<FamillePortfolio, {
   readonly qualifiee: boolean;

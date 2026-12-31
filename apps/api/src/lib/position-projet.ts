@@ -515,11 +515,11 @@ const sansTexteSitue = <T>(v: T, connues: readonly Origine[], cle = ""): T => (t
 const REFERENCES_PUBLICATION = ["format", "etude", "etudeRevision", "projet", "empreinte"] as const;
 /** Rubriques d'un rapport de Studio 05 ou 06 servies sans le site, textes relus. Une rubrique ajoutée plus tard se déclare ici, ou reste chez l'auteur. */
 const RUBRIQUES_RAPPORT = [
-  "format", "etude", "etudeRevision", "projet", "sources", "limites", "conclusion", "statuts", "recit",
+  "format", "etude", "etudeRevision", "projet", "sources", "limites", "conclusion", "statuts", "recit", "resultats", "limiteEmprise",
   "question", "perimetre", "usage", "conventions", "methodes", "scenarios", "comparaison",
 ] as const satisfies readonly (keyof RapportSite | keyof RapportEconomique)[];
 /** Rubriques servies sous une autre forme, ou jamais. */
-type RubriqueReduite = "cadre" | "referenceSite" | "contexteSite";
+type RubriqueReduite = "cadre" | "referenceSite" | "contexteSite" | "zoneEtude";
 /** Une rubrique nouvelle d'un rapport doit être classée : ce type cesse sinon d'être `never`. */
 export type RubriqueNonClassee = Exclude<keyof RapportSite | keyof RapportEconomique, (typeof RUBRIQUES_RAPPORT)[number] | RubriqueReduite>;
 const CADRE_SERVI = ["nom", "question", "phase", "scenario"] as const satisfies readonly (keyof RapportSite["cadre"])[];

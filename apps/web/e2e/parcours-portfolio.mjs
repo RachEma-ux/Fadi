@@ -25,16 +25,26 @@ const etude = {
   ref: { famille: "k5", decision: "etude-validee", sha256: "b".repeat(64) },
   titre: "Étude historique de recette", revision: "R1", chemin: null, conclusions: ["Conclusion synthétique du témoin."],
 };
+// Publication Studio 05 avec zone d'étude (visa du 22.12.2026) : nom et surface figés ; pour ce lecteur, qui n'en est pas
+// l'auteur, chaque diagramme cité est « réservé à l'auteur », sans titre ni lien. Données synthétiques.
+const etudeZone = {
+  ref: { famille: "k5", decision: "etude-validee", sha256: "c".repeat(64) },
+  titre: "Étude avec zone de recette", revision: "R2", chemin: null, conclusions: ["Conclusion synthétique de la zone."],
+  zoneEtude: { nom: "Zone de recette", surfaceM2: 1230174 },
+  diagrammes: [{ reserve: "auteur" }, { reserve: "auteur" }],
+};
 const etiquettes = {
   fr: {
     nonEvalue: "Non évalué", indisponible: "Source indisponible", vide: "Aucun résultat validé disponible",
     version: "Version du Portfolio", ajouter: "Ajouter depuis les validations", enregistrer: "Enregistrer une version",
     source: "Voir la source autorisée",
+    zone: "Zone d’étude : Zone de recette, 1230174 m²", reserve: "Un diagramme réservé à l’auteur",
   },
   en: {
     nonEvalue: "Not evaluated", indisponible: "Source unavailable", vide: "No validated result available",
     version: "Portfolio version", ajouter: "Add from validations", enregistrer: "Save a version",
     source: "View the authorised source",
+    zone: "Study area: Zone de recette, 1230174 m²", reserve: "A diagram reserved for its author",
   },
 };
 const cheminProjet = (dossier) => `/projets/${dossier}?module=parcours`;
@@ -73,7 +83,8 @@ async function services(context, scenario) {
       const methode = r.request().method();
       const corps = methode === "POST" ? r.request().postDataJSON() : null;
       appels.push({ dossier, action, methode, corps });
-      const portee = config.scenario === "absence" || dossier === projetB ? "absence" : config.scenario;
+      const zone = config.scenario === "lecteur-zone";
+      const portee = config.scenario === "absence" || dossier === projetB ? "absence" : zone ? "lecteur" : config.scenario;
       const familles = { k4: famille(portee !== "absence" && !config.k4Retiree), k5: famille(portee !== "absence") };
 
       if (action === "" && methode === "GET") {
@@ -88,9 +99,9 @@ async function services(context, scenario) {
         return r.fulfill({ json: { etat: "disponible", elements: [modele, etude], familles } });
       }
       if (action === "/versions/1" && methode === "GET" && portee !== "absence") {
-        const expurge = portee === "lecteur";
+        const expurge = portee === "lecteur" && !zone;
         return r.fulfill({ json: {
-          version: versions[1], elements: [modele], familles: { ...familles, k5: famille(true, expurge) },
+          version: versions[1], elements: zone ? [modele, etudeZone] : [modele], familles: { ...familles, k5: famille(true, expurge) },
         } });
       }
       if (action === "/versions" && methode === "POST" && portee === "editeur") {
@@ -189,6 +200,32 @@ try {
       await autreVolet.getByText(mots.nonEvalue, { exact: true }).first().waitFor();
       assert.equal(await autreVolet.getByText(modele.titre, { exact: true }).count(), 0);
       assert.deepEqual(appels.filter(({ dossier }) => dossier === projetB).map(({ action }) => action), [""]);
+    });
+  }
+
+  // Zone d'étude publiée : ligne nom et surface, diagrammes réservés à l'auteur, à 1280 et 390 dans les deux langues.
+  for (const [langue, largeur] of [["fr", 1280], ["fr", 390], ["en", 1280], ["en", 390]]) {
+    await examiner(browser, langue, largeur, "lecteur-zone", async ({ page, volet, mots }) => {
+      await volet.getByLabel(mots.version, { exact: true }).selectOption("1");
+      await volet.getByText(etudeZone.titre, { exact: true }).waitFor();
+      const ligne = volet.locator("[data-portfolio-zone-etude]");
+      await ligne.waitFor();
+      assert.equal((await ligne.innerText()).replace(/[\s\u202f\u00a0]+/gu, " ").replace(/(\d)[ ,.'](?=\d{3}(?!\d))/gu, "$1").trim(), mots.zone);
+      const diagrammes = volet.locator("details.portfolio-diagrammes");
+      await diagrammes.locator("summary").click();
+      const reserves = volet.locator("[data-portfolio-diagramme-reserve]");
+      await reserves.first().waitFor();
+      assert.deepEqual((await reserves.allInnerTexts()).map((t) => t.trim()), [mots.reserve, mots.reserve]);
+      assert.equal(await diagrammes.locator("a").count(), 0, "Un diagramme réservé n'a ni lien ni titre.");
+      // Le motif est à l'écran et non recouvert (contrôle motifVisible).
+      await ligne.scrollIntoViewIfNeeded();
+      const visible = await ligne.evaluate((n) => {
+        const b = n.getBoundingClientRect();
+        const haut = document.elementFromPoint(b.left + Math.min(8, b.width / 2), b.top + b.height / 2);
+        return b.width > 0 && b.height > 0 && b.right <= innerWidth + 1 && (haut === n || n.contains(haut));
+      });
+      assert.ok(visible, "La ligne de zone est visible, non recouverte.");
+      if (process.env.CAPTURES) await page.screenshot({ path: `${process.env.CAPTURES}/portfolio-zone-${langue}-${largeur}.png`, fullPage: false });
     });
   }
 

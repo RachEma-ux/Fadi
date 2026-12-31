@@ -7,6 +7,7 @@ import {
 import type { Executeur } from "./acces.js";
 import { BUDGET_GDE, intersecter } from "./intersection-gde.js";
 import { exiger, perimetre } from "./perimetre-gde.js";
+import { contourDeRevisionSql } from "./zone-contour.js";
 
 export const METHODE_GDE = { id: "gde-intersection-laea", version: "2" } as const;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -40,7 +41,7 @@ async function resoudre(db: Executeur, portee: HoteGDE, d: DefinitionDiagramme, 
   const { rows: [carte] } = await db.query(`SELECT c.composition FROM geodata_cartes c
     JOIN geodata_espaces e ON e.id=c.espace_id JOIN geodata_zones z ON z.espace_id=e.id
     WHERE e.id=$1 AND e.type='personnel' AND e.etat='actif' AND e.proprietaire_id=$2 AND c.id=$3 AND c.revision=$4
-      AND c.etat='active' AND z.id=$5 AND z.revision=$6 AND z.etat='active' AND z.nature='zone'
+      AND c.etat='active' AND z.id=$5 AND ${contourDeRevisionSql("z","$6")} AND z.etat='active' AND z.nature='zone'
     FOR SHARE OF c,e,z`, [espaceId,cloisonId,composition.carteId,composition.revision,zone.zoneId,zone.revision]);
   exiger(carte);
   const versions = d.sources.map(s => s.versionId);

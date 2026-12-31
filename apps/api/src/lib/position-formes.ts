@@ -179,6 +179,14 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots("conclusions diagrammes familles k4 k5 parent peutEnregistrer qualifiee reserve sourceIndisponible surfaceM2 tete zoneEtude zoneRevision"),
   },
+  "etudes-recues.ts": {
+    routes: ["GET /projects/:projectId/etudes-recues/:studyId"],
+    champs: mots("auteur etude nom nommee question recueLe recues retireeLe revision revisionPubliee sansAcces suspendue variante"),
+  },
+  "limite-emprise.ts": {
+    routes: ["GET /projects/:projectId/limite-emprise"],
+    champs: mots("dateDocument documentNom etudeNom limite precedente publication publieLe reprenable valeurM2"),
+  },
   "project-planning.ts": {
     routes: [
       "GET /projects/:projectId/planning",
@@ -989,7 +997,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       absoluteExpiresAt accepted accountExists adminEnabled atelierRevision auditLog cancelled changed comments
-      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries exportedAt family geodataLastAdmin ip lastLoginAt
+      declined deletedAt deletionAt emailVerified emailVerifiedAt enabled entries expiree exportedAt family geodataLastAdmin ip lastLoginAt
       lastSeenAt locale memberships metadata mfaEnabled mfaRequired mfaVerified nextCursor notificationPreferences
       openObservations openTasks organizationJobTitle organizationName organizationRole otpauthUri passwordChangedAt
       payloadHash pendingWork platformRole projectsOwned qrSvg recoveryCodes recoveryCodesRemaining refusal required

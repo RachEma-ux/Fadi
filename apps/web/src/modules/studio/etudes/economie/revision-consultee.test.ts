@@ -133,7 +133,7 @@ describe("Studio 06 · révisions : textes de la révision consultée", () => {
     const a = c.scenarios[0]!;
     if (a.etat !== "compare") throw new Error("A comparé");
     const textes = a.comparaison.postes.map((p) => p.origines.map((o) => origineRevision(o, 4, "fr").texte));
-    expect(textes).toEqual([["Prix unitaire : de 420 à 465 XTS/m3"], ["Montant : de 310\u202f000 à 295\u202f000 XTS"], ["présent seulement dans la révision actuelle"]]);
+    expect(textes).toEqual([["Prix unitaire : de 420 à 465 XTS/m³"], ["Montant : de 310\u202f000 à 295\u202f000 XTS"], ["présent seulement dans la révision actuelle"]]);
     expect(origineRevision({ code: "present-reference-seulement" }, 4, "en")).toEqual({ texte: "present only in revision 4", traduire: false });
     expect(origineRevision({ code: "calendrier" }, 4, "en")).toEqual({ texte: "Calendrier différent", traduire: true });
     expect(textes.flat().join(" ")).not.toMatch(/[→←]/);

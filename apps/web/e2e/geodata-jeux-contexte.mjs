@@ -129,7 +129,7 @@ try {
   const nomEtude = `Étude de recette ${randomBytes(3).toString("hex")}`;
   await studio.getByLabel("Nom de l’étude", { exact: true }).fill(nomEtude);
   await studio.getByRole("button", { name: "Enregistrer le cadrage", exact: true }).click();
-  const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+  const panneau = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
   if ((await panneau.getAttribute("open")) === null) await panneau.locator("summary").click();
   const [etude] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/studio05/api/studies"),
@@ -144,7 +144,7 @@ try {
 
   await page.reload();
   await studio.waitFor();
-  const panneauRelu = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+  const panneauRelu = studio.locator("summary").filter({ hasText: /^Études/ }).locator("xpath=..");
   if ((await panneauRelu.getAttribute("open")) === null) await panneauRelu.locator("summary").click();
   const choix = panneauRelu.getByRole("combobox", { name: "Choisir une étude", exact: true });
   await choix.locator("option", { hasText: nomEtude }).waitFor({ state: "attached" });

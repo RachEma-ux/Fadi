@@ -7,6 +7,7 @@ import { dateEnregistrement, type IssueReprise } from "./CadrerEtude";
 import { motifSource, type SourceVue } from "./donnees-etude";
 import { ligneAffichee } from "./estimation";
 import { accorder, gabarit } from "./gabarit";
+import { uniteAffichee } from "@parcours/domain-model";
 import { MESSAGES_REVISION as M, TEXTES_REVISION_STUDIO06 } from "./messages";
 import {
   autresChangements, ecartRevision, formatsNombres, origineRevision, raisonNonComparable, resumeCadre, resumeComparaison, resumeScenarios, resumeSources,
@@ -51,7 +52,7 @@ function TexteInterface({ texte }: { texte: string }) {
 /** Montant d'un poste tel qu'il est enregistré : quantité × prix, ou forfait ; rien n'est calculé ici. */
 function valeurPoste(p: PosteEconomique): string {
   const v = p.valorisation;
-  const n = (x: ValeurEconomique) => ("valeur" in x ? `${nombre(x.valeur)} ${x.unite}` : T.nonEvalue);
+  const n = (x: ValeurEconomique) => ("valeur" in x ? `${nombre(x.valeur)} ${uniteAffichee(x.unite)}` : T.nonEvalue);
   return v.mode === "unitaire" ? gabarit(T.posteMontant, p.libelle, n(v.quantite), n(v.prixUnitaire)) : gabarit(T.posteForfait, p.libelle);
 }
 

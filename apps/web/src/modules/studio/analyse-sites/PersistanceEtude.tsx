@@ -1,19 +1,28 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   RevisionEtudeSchema,
   type IntentionComparaison,
   selectionDuContexteStudio05,
+  type SaisieLimiteEmprise,
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
+import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { lireComparaisonRevision, lireComparaisonServeur, type ComparaisonServeur } from "./comparaison-client";
+import { cadrageRetrouve } from "../../../lib/cadrage-studio05";
+import { adresseAnalyse, PARAMETRE_ETUDE } from "./navigation";
 import { MComparaison, MESSAGES_PERSISTANCE as M } from "./messages";
+import { ouvrirEtudes, statutEtudes } from "./etats-sections";
 import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
+import type { SaisieLimite } from "./limite-emprise";
+import { fondDe, FOND_VIERGE, signature } from "./travail-garde";
 import { ScenariosSite } from "./ScenariosSite";
-import { lancerMesures, type MesureDemandee, type MesureRefusee } from "./variantes-client";
+import type { RefusSignales } from "./demande-courante";
+import { lancerMesures, type MesureDemandee } from "./variantes-client";
 
 const API_ETUDES = "/studio05/api/studies";
 
@@ -34,6 +43,18 @@ interface EntreeListe extends Version {
 interface EtudeReprise extends Omit<VersionLiee, "historique"> {
   configuration: BrouillonEtude;
   contexteIndisponible?: boolean;
+  /** Noms du site et des zones du contexte, servis au seul propriétaire pour l'aperçu ; jamais enregistrés. */
+  nomsContexte?: Readonly<Record<string, string>>;
+}
+
+/** Noms lus tels quels, bornés ; une valeur illisible est ignorée (l'aperçu garde alors le seul libellé du rôle). */
+function lireNomsContexte(valeur: unknown): Record<string, string> | undefined {
+  if (!objet(valeur)) return undefined;
+  const noms: Record<string, string> = {};
+  for (const [id, nom] of Object.entries(valeur).slice(0, 10)) {
+    if (typeof nom === "string" && nom.trim() && nom.length <= 500 && id.length <= 200) noms[id] = nom;
+  }
+  return noms;
 }
 
 interface RevisionExportable extends EtudeReprise {
@@ -52,6 +73,16 @@ interface ActionEnCours {
 interface DemandeEcriture {
   signature: string;
   id: string;
+}
+
+/** Ce que le panneau doit retrouver quand Studio 05 est quitté puis rouvert avec un travail non enregistré. */
+export interface EtatPersistance {
+  etude: EtudeOuverte | null;
+  instantane: string | null;
+  fondEnregistre: string;
+  conflit: boolean;
+  /** Dernière demande sans réponse : la renvoyer telle quelle ne crée rien en double. */
+  demande: RefObject<DemandeEcriture | null>;
 }
 
 type Liste = { etat: "chargement" | "erreur" } | { etat: "prete"; etudes: EntreeListe[] };
@@ -80,6 +111,7 @@ function lireEtude(valeur: unknown): EtudeReprise {
   return {
     ...lireVersion(valeur), configuration, sources,
     ...(contexteIndisponible ? { contexteIndisponible: true } : {}),
+    ...(lireNomsContexte(valeur.nomsContexte) ? { nomsContexte: lireNomsContexte(valeur.nomsContexte) } : {}),
   };
 }
 
@@ -107,14 +139,6 @@ function lireListe(valeur: unknown): EntreeListe[] {
   });
 }
 
-// JSONB peut changer l'ordre des clés sans modifier le brouillon.
-function signature(valeur: unknown): string {
-  return JSON.stringify(valeur, (_cle, champ: unknown) => {
-    if (!objet(champ)) return champ;
-    return Object.fromEntries(Object.keys(champ).sort().map(cle => [cle, champ[cle]]));
-  });
-}
-
 function resumeCadrage(cadre: BrouillonEtude["cadre"]): string {
   return [cadre.nom, cadre.question, cadre.territoire, cadre.phase, cadre.scenario].filter(Boolean).join(" / ");
 }
@@ -126,9 +150,12 @@ export interface CriteresAEnregistrer {
   intention: IntentionComparaison | null | undefined;
 }
 
+/** Limite d'emprise modifiée dans Analyser ; `limite` : `null` la retire, `undefined` dit qu'un champ est à corriger. */
+export interface LimiteAEnregistrer { saisie: SaisieLimite; limite: SaisieLimiteEmprise | null | undefined }
+
 export function PersistanceEtude({
-  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres, mesures, signalerRefus,
-  lier, restaurer, confirmerContexte, confirmerCriteres, signaler, commande, visible,
+  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres, limite, mesures, signalerRefus,
+  lier, restaurer, confirmerContexte, confirmerCriteres, confirmerLimite, signaler, commande, visible, repris, etat,
 }: {
   configuration: BrouillonEtude;
   sources: RevisionEtude[];
@@ -137,35 +164,45 @@ export function PersistanceEtude({
   contexteIndisponible: boolean;
   /** `null` : critères inchangés, le serveur reprend ceux de la révision précédente. */
   criteres: CriteresAEnregistrer | null;
+  /** `null` : limite inchangée, le serveur garde celle de la révision précédente. */
+  limite: LimiteAEnregistrer | null;
   /** Mesures à lancer sur la révision courante avant de créer celle qui les scelle. */
   mesures: readonly MesureDemandee[];
-  signalerRefus: (refus: MesureRefusee[]) => void;
-  lier: (version: VersionLiee) => void;
-  restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean) => void;
+  /** Refus des mesures, rattachés à l'étude qui les a rendus (une étude quittée n'y passe jamais). */
+  signalerRefus: (signales: RefusSignales) => void;
+  /** `formulaire` : celui que l'étude enregistrée porte. Rend ce qu'il faut dire d'un cadrage retrouvé, sinon `null`. */
+  lier: (version: VersionLiee, formulaire: BrouillonEtude["cadre"], ouverture: boolean) => string | null;
+  restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean, nomsContexte?: Readonly<Record<string, string>>) => void;
   confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
   confirmerCriteres: (enregistree: SaisieCriteres) => void;
+  confirmerLimite: (enregistree: SaisieLimite) => void;
   signaler: (etat: EnregistrementEtude) => void;
   /** « Enregistrer » de l'onglet Comparer : la même action que celle du panneau. */
   commande: RefObject<(() => void) | null>;
   visible: boolean;
+  /** Travail non enregistré retrouvé à la réouverture de l'écran. */
+  repris: EtatPersistance | null;
+  etat: RefObject<EtatPersistance | null>;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [liste, setListe] = useState<Liste>({ etat: "chargement" });
   const [generationListe, setGenerationListe] = useState(0);
-  const [selection, setSelection] = useState("");
+  const [selection, setSelection] = useState(repris?.etude?.id ?? "");
   const [tetes, setTetes] = useState<Record<string, number>>({});
   const [revisionHistorique, setRevisionHistorique] = useState("");
-  const [etude, setEtude] = useState<EtudeOuverte | null>(null);
+  const [etude, setEtude] = useState<EtudeOuverte | null>(repris?.etude ?? null);
   const [apercu, setApercu] = useState<EtudeOuverte | null>(null);
-  const [instantane, setInstantane] = useState<string | null>(null);
+  const [instantane, setInstantane] = useState<string | null>(repris?.instantane ?? null);
+  const [fondEnregistre, setFondEnregistre] = useState(repris?.fondEnregistre ?? FOND_VIERGE);
   const [occupe, setOccupe] = useState(false);
-  const [conflit, setConflit] = useState(false);
+  const [conflit, setConflit] = useState(repris?.conflit ?? false);
   const [message, setMessage] = useState<string | null>(null);
   const panneau = useRef<HTMLDetailsElement>(null);
   const actionEnCours = useRef<ActionEnCours | null>(null);
-  const demande = useRef<DemandeEcriture | null>(null);
+  const demande = useRef<DemandeEcriture | null>(repris?.demande.current ?? null);
   const empreinteEtude = signature({ configuration, sources, selectionContexte, contexteIndisponible });
-  const empreinteBrouillon = criteres ? empreinteEtude + signature([criteres.saisie.lignes, criteres.saisie.variantes]) : empreinteEtude;
+  const fond = fondDe({ configuration, sources, selectionContexte, contexteIndisponible });
+  const empreinteBrouillon = empreinteEtude + (criteres ? signature([criteres.saisie.lignes, criteres.saisie.variantes]) : "") + (limite ? signature(limite.saisie) : "");
   const courant = useRef({ empreinteBrouillon, visible });
 
   const annulerLecture = useCallback(() => {
@@ -234,20 +271,19 @@ export function PersistanceEtude({
     const selectionContexte = reprise.schema === "studio05-brouillon/2" && reprise.contexteSite
       ? selectionDuContexteStudio05(reprise.contexteSite)
       : null;
-    restaurer(reprise, lecture.sources, contexteIndisponible);
+    restaurer(reprise, lecture.sources, contexteIndisponible, lecture.nomsContexte);
     setEtude(lecture);
-    lier({
+    const retrouve = lier({
       id: lecture.id, revision: lecture.revision, sources: lecture.sources,
       ...(lecture.historique ? { historique: true } : {}),
-    });
+    }, reprise.formulaire, true);
     setApercu(null);
-    setInstantane(signature({
-      configuration: configurationTravailEtude(reprise), sources: lecture.sources,
-      selectionContexte, contexteIndisponible,
-    }));
+    const contenu = { configuration: configurationTravailEtude(reprise), sources: lecture.sources, selectionContexte, contexteIndisponible };
+    setInstantane(signature(contenu));
+    setFondEnregistre(fondDe(contenu));
     setSelection(lecture.id);
     setConflit(false);
-    setMessage(null);
+    setMessage(retrouve);
     demande.current = null;
   }
 
@@ -277,9 +313,22 @@ export function PersistanceEtude({
       }
       reprendre(lecture);
     }, erreur => {
-      setMessage(erreur instanceof ApiError && (erreur.status === 404 || erreur.status === 422) ? M.etudeIndisponible : M.erreurLecture);
+      setMessage(erreur instanceof ApiError && (erreur.status === 404 || erreur.status === 422)
+        ? (cadrageRetrouve(id) ? M.etudeIndisponibleTexteGarde : M.etudeIndisponible) : M.erreurLecture);
     });
   }
+
+  // Adresse qui nomme une étude : elle s'ouvre comme par « Ouvrir », une seule fois.
+  const { search } = useLocation();
+  const naviguer = useNavigate();
+  const aOuvrir = new URLSearchParams(search).get(PARAMETRE_ETUDE);
+  useEffect(() => {
+    if (!visible || !aOuvrir || !panneau.current) return;
+    naviguer(adresseAnalyse("cadrer"), { replace: true });
+    panneau.current.open = true;
+    setSelection(aOuvrir);
+    ouvrir(aOuvrir);
+  }, [visible, aOuvrir]);
 
   function enregistrer(copie: boolean, depuisComparer = false) {
     if (!copie && (conflit || etude?.historique)) return;
@@ -295,6 +344,10 @@ export function PersistanceEtude({
       setMessage(MComparaison.criteres.corrigerDansComparer);
       return;
     }
+    if (!copie && limite && limite.limite === undefined) {
+      setMessage(M.corrigerLimite);
+      return;
+    }
     const cible = copie ? null : etude;
     const origine = copie && !criteres ? etude : null;
     const precedente = etude ? configurationTravailEtude(etude.configuration) : null;
@@ -303,6 +356,7 @@ export function PersistanceEtude({
       sources,
       selectionContexte: copie ? selectionContexte ?? undefined : contexteModifie ? selectionContexte : undefined,
       ...(criteres ? { comparaison: criteres.intention } : {}),
+      ...(cible && limite ? { limiteEmprise: limite.limite } : {}),
     };
     const cibleId = cible?.id;
     const chemin = cibleId === undefined ? API_ETUDES : cheminEtude(cibleId);
@@ -321,7 +375,7 @@ export function PersistanceEtude({
       if (cible && aLancer.length) {
         const refus = await lancerMesures(cible, aLancer, signal);
         if (signal.aborted) return;
-        signalerRefus(refus);
+        signalerRefus({ etude: cible.id, refus });
       }
       const comparaisonCopiee = lue?.etat === "scellee" ? { comparaison: lue.sceau.intention } : {};
       const precedente = demande.current;
@@ -342,16 +396,20 @@ export function PersistanceEtude({
       }
       demande.current = null;
       setEtude({ ...version, configuration: contenu.configuration, sources: contenu.sources, historique: false });
-      lier({ ...version, sources: contenu.sources });
+      lier({ ...version, sources: contenu.sources }, contenu.configuration.formulaire ?? contenu.configuration.cadre, false);
       confirmerContexte(selectionContexte);
       if (criteres) confirmerCriteres(criteres.saisie);
+      if (cible && limite) confirmerLimite(limite.saisie);
       setApercu(null);
       retenirTete(version);
       setInstantane(avant);
+      setFondEnregistre(fond);
       setConflit(false);
       setSelection(version.id);
       setRevisionHistorique("");
       setGenerationListe(generation => generation + 1);
+      // Les mesures appartiennent à l'étude qui les a faites : une copie garde ses critères et se mesure de nouveau.
+      if (copie && (criteres?.intention ?? (lue?.etat === "scellee" ? lue.sceau.intention : null))?.criteres.length) setMessage(M.copieAMesurer);
     }, erreur => {
       if (erreur instanceof ApiError && erreur.status === 409) {
         demande.current = null;
@@ -364,7 +422,7 @@ export function PersistanceEtude({
         setGenerationListe(generation => generation + 1);
       } else if (erreur instanceof ApiError && erreur.status >= 400 && erreur.status < 500) {
         demande.current = null;
-        setMessage(M.refusEnregistrement);
+        setMessage(erreur.code === "limit_document_unavailable" ? M.limiteDocumentIndisponible : M.refusEnregistrement);
       } else {
         setMessage(M.erreurEnregistrement);
       }
@@ -376,9 +434,14 @@ export function PersistanceEtude({
     commande.current = () => enregistrer(false, true);
     return () => { commande.current = null; };
   });
+  const revisionEnregistree = etude?.revision ?? null;
+  const modifiee = revisionEnregistree !== null && (conflit || instantane !== empreinteBrouillon);
+  const fondModifie = fond !== fondEnregistre;
   useEffect(() => {
-    signaler({ message, occupe, bloque: conflit || historique });
-  }, [signaler, message, occupe, conflit, historique]);
+    signaler({ message, occupe, bloque: conflit || historique, ancienne: historique, revision: revisionEnregistree, modifiee, fondModifie });
+  }, [signaler, message, occupe, conflit, historique, revisionEnregistree, modifiee, fondModifie]);
+  // Avant l'effet de la page, qui garde le travail entier.
+  useLayoutEffect(() => { etat.current = { etude, instantane, fondEnregistre, conflit, demande }; });
 
   const etudes = liste.etat === "prete" ? liste.etudes : [];
   const selectionnee = etudes.find(item => item.id === selection);
@@ -387,11 +450,16 @@ export function PersistanceEtude({
   const historiqueValide = revisionMax > 0 && /^[1-9]\d*$/.test(revisionHistorique)
     && Number.isSafeInteger(numeroLu) && numeroLu <= revisionMax;
   const statutBrouillon = conflit ? M.conflit : instantane === empreinteBrouillon ? M.enregistre : M.brouillon;
-  const statut = message ?? (occupe ? M.operation : statutBrouillon);
+  const statut = statutEtudes(message, occupe, statutBrouillon);
+  // Relecture du 22.12.2026 : un échec arrivé pendant que la section est repliée l'ouvre ; le résumé le dit aussi.
+  useEffect(() => {
+    if (ouvrirEtudes(message) && panneau.current) panneau.current.open = true;
+  }, [message]);
 
   return (
     <section hidden={!visible}>
-      <details ref={panneau} onToggle={event => {
+      {/* Même style que les autres sections pliées (22.12.2026) ; le résumé dit l'état du brouillon. */}
+      <details ref={panneau} className="as-section-pliee" data-etudes-section="" onToggle={event => {
         const ouvert = event.currentTarget.open;
         setOuvert(ouvert);
         if (!ouvert) {
@@ -399,7 +467,12 @@ export function PersistanceEtude({
           setApercu(null);
         }
       }}>
-        <summary>{M.etudes}</summary>
+        <summary>
+          <Icon name="chevron-right" size={16} />
+          <span className="as-section-titre">{M.etudes}</span>
+          {/* La suite d'une duplication se lit près d'« Enregistrer » ; le résumé garde l'état du brouillon. */}
+          <span className="as-section-ligne as-section-ligne-entiere">{message === M.copieAMesurer ? statutBrouillon : statut}</span>
+        </summary>
         <fieldset disabled={occupe}>
           <label>
             {M.choisir}
@@ -458,7 +531,7 @@ export function PersistanceEtude({
               </dl>
               <button type="button" onClick={() => enregistrer(true)}>{M.dupliquer}</button>
               <button type="button" onClick={() => reprendre(apercu)}>{M.abandonnerSaisie}</button>
-              <button type="button" onClick={() => setApercu(null)}>{M.annuler}</button>
+              <button type="button" data-contexte="formulaire" onClick={() => setApercu(null)}>{M.annuler}</button>
             </article>
           )}
           <div>
