@@ -92,9 +92,17 @@ function sectionSolid(c: IfcContexte, e: { section?: StudioSection; width: numbe
     : s.add(`IFCISHAPEPROFILEDEF(.AREA.,$,${place},${[e.width, hauteur, section.web, section.flange].map(studioStepReal).join(",")},$,$,$)`);
   return s.add(`IFCEXTRUDEDAREASOLID(${ref(profil)},$,${ref(c.zAxis)},${studioStepReal(longueur)})`);
 }
+/** Milieu de l'encombrement d'un contour, dans le repère de sa saisie. */
+function origineContour(points: readonly StudioPoint[]): { SectionOriginX: number; SectionOriginY: number } {
+  const x = points.map((q) => q.x), y = points.map((q) => q.y);
+  return { SectionOriginX: (Math.min(...x) + Math.max(...x)) / 2, SectionOriginY: (Math.min(...y) + Math.max(...y)) / 2 };
+}
 /** Propriétés d'une section saisie ; aucune pour un rectangle. */
 const propsSection = (section: StudioSection | undefined, p: IfcOutilsProprietes): number[] => !section ? [] : [
   p.prop("SectionType", p.label(section.type)),
+  // Le profil est écrit centré, en sens trigonométrique : de quoi retrouver les points tels qu'ils ont été saisis.
+  ...(section.type === "contour" ? [...Object.entries(origineContour(section.points)).map(([k, v]) => p.prop(k, p.length(v))), p.prop("SectionVertices", `IFCINTEGER(${section.points.length})`),
+    ...(studioSignedArea(section.points) < 0 ? [p.prop("SectionOrder", p.label("clockwise"))] : [])] : []),
   ...(section.type === "i" ? [p.prop("WebThickness", p.length(section.web)), p.prop("FlangeThickness", p.length(section.flange))] : []),
 ];
 

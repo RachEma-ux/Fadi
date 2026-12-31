@@ -8,7 +8,7 @@
  *
  * Règles :
  * - rien n'est inventé : une donnée absente de la Planche reste absente ; une donnée non reprise est **comptée** ;
- * - « repris » se prouve : le volume et l'encombrement de chaque mur, dalle et poteau sont recalculés par Studio et
+ * - « repris » se prouve : le volume et l'encombrement de chaque mur, dalle, poteau et poutre sont recalculés par Studio et
  *   comparés à ceux de la Planche ; un écart range l'objet dans « converti », avec l'écart mesuré ;
  * - la Planche raccourcit un mur dans ses raccords, Studio non : l'axe envoyé est celui du corps réellement construit ;
  * - un volume fermé sans équivalent devient un **ouvrage** (IP-4a) : volume exact, nom, classe et type déclarés, compté à
@@ -221,6 +221,69 @@ function sectionPoteau({ sommets }: Maillage): { position: StudioPoint; rotation
 }
 
 /**
+ * Prisme droit de direction horizontale ou verticale `u` : contour de son bout de départ (sens trigonométrique vu du bout
+ * d'arrivée, sommets alignés retirés) et cotes de ses deux bouts le long de `u` ; null si le corps est autre chose.
+ */
+function prismeDroit({ sommets, faces }: Maillage, u: Vec3): { contour: Vec3[]; t0: number; t1: number } | null {
+  const le = (p: Vec3) => p.x * u.x + p.y * u.y + p.z * u.z, ts = sommets.map(le), t0 = Math.min(...ts), t1 = Math.max(...ts), h = t1 - t0;
+  const depart = new Set(sommets.flatMap((_, i) => (ts[i]! - t0 < 1e-6 ? [i] : [])));
+  if (!(h > 1e-6) || depart.size * 2 !== sommets.length || ts.some((t) => t - t0 >= 1e-6 && t1 - t >= 1e-6)) return null;
+  const arrivee = sommets.filter((_, i) => !depart.has(i));
+  if ([...depart].some((i) => { const p = sommets[i]!; return !arrivee.some((q) => Math.hypot(q.x - p.x - u.x * h, q.y - p.y - u.y * h, q.z - p.z - u.z * h) < 2e-6); })) return null;
+  // Bord du bout de départ : un seul anneau, sans vide.
+  const aretes = new Set(faces.filter((f) => f.every((i) => depart.has(i))).flatMap((f) => f.map((a, k) => `${a}>${f[(k + 1) % 3]}`)));
+  const suite = new Map<number, number>();
+  for (const e of aretes) { const [a, b] = e.split(">").map(Number) as [number, number]; if (aretes.has(`${b}>${a}`)) continue; if (suite.has(b)) return null; suite.set(b, a); }
+  const premier = suite.keys().next().value;
+  if (premier === undefined) return null;
+  const tour = [premier];
+  for (let i = suite.get(premier); i !== premier; i = suite.get(i)) { if (i === undefined || tour.length > suite.size) return null; tour.push(i); }
+  if (tour.length !== suite.size || tour.length !== depart.size) return null;
+  const contour = tour.map((i) => sommets[i]!).filter((p, k, l) => {
+    const a = l[(k + l.length - 1) % l.length]!, b = l[(k + 1) % l.length]!, v = [p.x - a.x, p.y - a.y, p.z - a.z] as const, w = [b.x - p.x, b.y - p.y, b.z - p.z] as const;
+    return Math.hypot(v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]) > 1e-9 * Math.hypot(...v) * Math.hypot(...w);
+  });
+  return contour.length < 3 ? null : { contour, t0, t1 };
+}
+/** Contour ramené au milieu de son encombrement : section saisie, ses deux dimensions et ce milieu. */
+function sectionContour(points: readonly StudioPoint[]) {
+  const x = points.map((p) => p.x), y = points.map((p) => p.y), milieu = { x: (Math.min(...x) + Math.max(...x)) / 2, y: (Math.min(...y) + Math.max(...y)) / 2 };
+  const locaux = points.map((p) => plan({ x: p.x - milieu.x, y: p.y - milieu.y })), lx = locaux.map((p) => p.x), ly = locaux.map((p) => p.y);
+  return { section: { type: "contour" as const, points: locaux }, largeur: Math.max(...lx) - Math.min(...lx), hauteur: Math.max(...ly) - Math.min(...ly), milieu };
+}
+/**
+ * Poteau ou poutre dont le corps est un prisme droit à section non rectangulaire (X-419) : la section est le contour
+ * dessiné. Un rond y est un polygone ; il reste ce polygone, car rien dans le dessin ne dit que c'est un cercle.
+ */
+function poteauContour(corps: Maillage) {
+  const p = prismeDroit(corps, { x: 0, y: 0, z: 1 });
+  if (!p) return null;
+  const c = sectionContour(p.contour);
+  return { position: plan(c.milieu), rotation: 0, width: c.largeur, depth: c.hauteur, height: net(p.t1 - p.t0), base: net(p.t0), section: c.section };
+}
+function poutreContour(corps: Maillage) {
+  const vues = new Set<string>();
+  for (const f of corps.faces) {
+    const [a, b, c] = f.map((i) => corps.sommets[i]!) as [Vec3, Vec3, Vec3];
+    const nx = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y), ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z), nz = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x), l = Math.hypot(nx, ny, nz);
+    if (!l || Math.abs(nz) > 1e-6 * l) continue;
+    // Une seule fois par direction, d'un sens constant : la même Planche rend la même poutre.
+    const s = nx > 1e-9 * l || (Math.abs(nx) <= 1e-9 * l && ny > 0) ? 1 : -1, u = { x: (s * nx) / l, y: (s * ny) / l, z: 0 }, cle = `${u.x.toFixed(6)} ${u.y.toFixed(6)}`;
+    if (vues.has(cle)) continue;
+    vues.add(cle);
+    const p = prismeDroit(corps, u);
+    // Un pavé a trois directions possibles : aucune n'est choisie, il reste un ouvrage.
+    if (!p || p.contour.length === 4 && rectangleDroit(p.contour)) continue;
+    // Vue depuis le début de l'axe : x vers la droite, y vers le haut.
+    const d = sectionContour(p.contour.map((q) => ({ x: q.x * u.y - q.y * u.x, y: q.z })));
+    const bout = (t: number) => plan({ x: u.x * t + u.y * d.milieu.x, y: u.y * t - u.x * d.milieu.x });
+    return { start: bout(p.t0), end: bout(p.t1), width: d.largeur, height: d.hauteur, base: net(d.milieu.y - d.hauteur / 2), section: d.section };
+  }
+  return null;
+}
+const rectangleDroit = (c: readonly Vec3[]): boolean => c.every((p, i) => { const a = c[(i + 3) % 4]!, b = c[(i + 1) % 4]!; return Math.abs((p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y) + (p.z - a.z) * (b.z - p.z)) < 1e-9; });
+
+/**
  * **Liste blanche** des données attachées à un objet qui passe : les seules connues pour ne rien dire de la position.
  * Une donnée absente de cette liste, même future, laisse l'objet dans la Planche (`objets-inconnus`).
  * La donnée `ifc` ne suffit pas : la classe et les contenants lus dans le fichier décident (`motifOrigine`, `objets-ifc`).
@@ -320,8 +383,8 @@ export function sansSite(m: Modele): { modele: Modele; site: number; ifc: number
 
 /** Codes du bilan qui comptent des **objets** de la Planche ; chaque objet visible de la racine relève d'un seul, ou de `aVerifier`. */
 export const CODES_OBJETS = {
-  repris: ["murs", "dalles", "poteaux", "ouvrages"],
-  converti: ["angles-murs", "murs-ecart", "dalles-ecart", "poteaux-ecart", "ouvrages-dalles", "formes-escaliers", "formes-toitures", "formes-lineaires", "formes-plaques", "formes-revetements", "formes-dalles", "formes-autres"],
+  repris: ["murs", "dalles", "poteaux", "poutres", "ouvrages"],
+  converti: ["angles-murs", "murs-ecart", "dalles-ecart", "poteaux-ecart", "poutres-ecart", "ouvrages-dalles", "formes-escaliers", "formes-toitures", "formes-lineaires", "formes-plaques", "formes-revetements", "formes-dalles", "formes-autres"],
   absent: ["formes-refusees", "objets-traits", "objets-masques", "objets-site", "objets-ifc", "objets-ifc-anciens", "objets-inconnus"],
 } as const;
 
@@ -432,8 +495,12 @@ function convertir(lue: Modele, marque: string, ouvrirGroupes: boolean): Convers
     if (poses.has(occ) || !o) continue;
     const declaree = m.definitions[o.definition]?.classeIfc, classe = declaree && choixClasseIfc(declaree), lue = classe ? null : classeDuFichier(m, o), cible = id(occ), corps = souder(g);
     if (classe === "IfcColumn") {
-      const s = sectionPoteau(corps);
+      const s = sectionPoteau(corps) ?? poteauContour(corps);
       if (s && typer(occ, cible, [{ toolId: "studio.structure.element", params: { id: cible, type: "column", ...lieu(o), ...s } }], "poteaux")) continue;
+    }
+    if (classe === "IfcBeam") {
+      const s = poutreContour(corps);
+      if (s && typer(occ, cible, [{ toolId: "studio.structure.element", params: { id: cible, type: "beam", ...lieu(o), ...s } }], "poutres")) continue;
     }
     const forme = recoudre(corps), nom = nomDe(o), dalle = dallesEnForme.has(occ);
     const poser = (ouvrage: StudioOuvrage | null): StudioCommand | null => {

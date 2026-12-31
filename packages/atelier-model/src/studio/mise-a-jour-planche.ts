@@ -68,10 +68,30 @@ const declarationLocal = (studio: unknown, planche: unknown): StudioProprieteMaj
 const simple = (v: unknown): string | number | boolean | null | undefined => (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : undefined);
 
 /**
+ * Un objet qui change de famille sous le même identifiant (un ouvrage que la Planche classe poteau) : si Studio l'a
+ * modifié ou supprimé, sa version reste seule. La source reprend alors l'objet de la copie, sinon les deux familles
+ * porteraient le même identifiant.
+ */
+function garderFamilles(base: StudioDocument, source: StudioDocument, cible: StudioDocument): StudioDocument {
+  const familles = ["architecture", "subdivisions", "solides", "exacts", "objects"] as const, C = elements(cible);
+  const parId = (doc: StudioDocument) => new Map(familles.flatMap((f) => ((doc[f] ?? []) as { id: string }[]).map((x) => [x.id, { f, x }] as const)));
+  const avant = parId(base), retires = new Set<string>(), remis = new Map<string, unknown[]>();
+  for (const [id, { f }] of parId(source)) {
+    const b = avant.get(id);
+    if (!b || b.f === f || egal(C.get(`${b.f}:${id}`), b.x)) continue;
+    retires.add(id);
+    remis.set(b.f, [...(remis.get(b.f) ?? []), b.x]);
+  }
+  if (!retires.size) return source;
+  return { ...source, ...Object.fromEntries(familles.map((f) => [f, [...((source[f] ?? []) as { id: string }[]).filter((x) => !retires.has(x.id)), ...(remis.get(f) ?? [])]]).filter(([f, l]) => l!.length || source[f as (typeof familles)[number]])) } as StudioDocument;
+}
+
+/**
  * `noms` : noms connus des objets (identifiant Studio → nom), fournis par l'appelant ; `prendre` : conflits où la version
  * de la Planche est choisie (un identifiant inconnu est sans effet : l'empreinte du résultat fait foi).
  */
-export function studioMettreAJourDepuisPlanche(base: StudioDocument, source: StudioDocument, cible: StudioDocument, prendre: readonly string[] = [], noms: Readonly<Record<string, string>> = {}): StudioMiseAJour {
+export function studioMettreAJourDepuisPlanche(base: StudioDocument, planche: StudioDocument, cible: StudioDocument, prendre: readonly string[] = [], noms: Readonly<Record<string, string>> = {}): StudioMiseAJour {
+  const source = garderFamilles(base, planche, cible);
   const B = elements(base), S = elements(source), C = elements(cible), voulus = new Set(prendre);
   const resolutions: Record<string, StudioCoteFusion> = {}, caches = new Set<string>(), pris = new Set<string>();
   let a: StudioApercuFusion = studioFusionnerVariantes(base, source, cible);

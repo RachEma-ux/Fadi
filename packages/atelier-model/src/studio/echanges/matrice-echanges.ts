@@ -37,7 +37,7 @@ import { accord } from "../../accord.js";
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 23 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 24 as const;
 /** Date de l'audit qui a établi la révision courante. */
 export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-31" as const;
 
@@ -270,8 +270,8 @@ const ECRITURE_IFC: NonNullable<StudioEntreeEchange["ecritureIfc"]> = {
     { nom: "Fadi_StudioWall", detail: "Mur : identifiant, épaisseur, hauteur, base, justification, longueur d’axe." },
     { nom: "Fadi_StudioOpening", detail: "Ouverture : identifiant, mur hôte, position, largeur, hauteur, allège, type déclaré." },
     { nom: "Fadi_StudioLadder", detail: "Échelle d’accès : identifiant, entre-axe, hauteur, base, nombre et pas des échelons, section des montants." },
-    { nom: "Fadi_StudioColumn", detail: "Poteau : identifiant, section saisie (largeur, profondeur), hauteur, base, orientation, volume dérivé." },
-    { nom: "Fadi_StudioBeam", detail: "Poutre : identifiant, section saisie (largeur, hauteur), base, longueur d’axe, volume dérivé." },
+    { nom: "Fadi_StudioColumn", detail: "Poteau : identifiant, section saisie (largeur, profondeur ; forme, épaisseurs, origine et sens du contour si elle n’est pas rectangulaire), hauteur, base, orientation, volume dérivé." },
+    { nom: "Fadi_StudioBeam", detail: "Poutre : identifiant, section saisie (largeur, hauteur ; forme comme pour un poteau), base, longueur d’axe, volume dérivé." },
     { nom: "Fadi_StudioSlab", detail: "Dalle : identifiant, épaisseur (ou épaisseur de représentation et son statut, sans volume), base, sommets du contour, nombre de vides (profil percé), aire nette et volume dérivés." },
     { nom: "Fadi_StudioOuvrage", detail: "Ouvrage : identifiant, nom, classe et type écrits à la source, sans interprétation." },
     { nom: "Fadi_StudioLocal", detail: "Local : identifiant, usage déclaré, origine de la hauteur (déclarée ou mesurée dans la Planche), surface dans la Planche." },
@@ -583,14 +583,14 @@ const LIVREES: readonly StudioEntreeEchange[] = [
   {
     id: "maquette-ifc-import", format: "IFC (STEP physique, ISO 10303-21)", versionFormat: "IFC2X3, IFC4, IFC4X1 à IFC4X3 (FILE_SCHEMA lu ; plusieurs schémas déclarés : refus qui les nomme) ; ifcXML et ifcZIP refusés", sens: "import", famille: "maquette",
     objet: "Maquette d’un autre logiciel ajoutée au brouillon d’une variante, par commandes", taches: ["E.6-04"], statut: "livre",
-    limite: "5 Mo au plus ; lecteur STEP propre, sans web-ifc ; unité de longueur lue dans l’IfcUnitAssignment du projet (IfcSIUnit et son préfixe, ou IfcConversionBasedUnit dont le facteur est déclaré), absente : rien n’est importé, jamais supposée ; seules les extrusions verticales (IfcExtrudedAreaSolid d’un IfcRectangleProfileDef ou d’un IfcArbitraryClosedProfileDef droit) placées par IfcLocalPlacement tourné autour de z sont traduites, et l’extrusion horizontale d’une poutre écrite par Studio ; toute autre entité ou géométrie est conservée comme élément non natif, et chaque information non reprise est comptée dans le rapport de pertes.",
+    limite: "5 Mo au plus ; lecteur STEP propre, sans web-ifc ; unité de longueur lue dans l’IfcUnitAssignment du projet (IfcSIUnit et son préfixe, ou IfcConversionBasedUnit dont le facteur est déclaré), absente : rien n’est importé, jamais supposée ; seules les extrusions verticales (IfcExtrudedAreaSolid d’un IfcRectangleProfileDef ou d’un IfcArbitraryClosedProfileDef droit) placées par IfcLocalPlacement tourné autour de z sont traduites, et l’extrusion horizontale d’une poutre écrite par Studio, profils IfcCircleProfileDef et IfcIShapeProfileDef de ses poteaux et poutres compris ; toute autre entité ou géométrie est conservée comme élément non natif, et chaque information non reprise est comptée dans le rapport de pertes.",
     entites: [
       { entite: "IfcWall, IfcWallStandardCase", couverture: "partielle", detail: "Mur (axe, épaisseur, hauteur, cote de base lus ; justification déduite de l’axe Axis) si le corps est rectangulaire ; sinon prisme libre, perte comptée." },
       { entite: "IfcOpeningElement, IfcRelVoidsElement", couverture: "portee", detail: "Ouverture du mur importé : position, largeur, hauteur et allège lues de son corps." },
       { entite: "IfcDoor, IfcWindow, IfcRelFillsElement", couverture: "partielle", detail: "Type déclaré porte ou fenêtre de l’ouverture remplie ; géométrie propre du remplissage non reprise (perte comptée)." },
       { entite: "IfcSlab", couverture: "partielle", detail: "Dalle écrite par Studio (jeu Fadi_StudioSlab attesté et concordant avec le corps) : même identifiant, contour, vides, épaisseur et son statut ; preuve ambiguë ou discordante, non native avec son motif. Dalle d’un autre logiciel : prisme libre à sa cote ; sémantique de dalle non reprise (perte comptée)." },
       { entite: "IfcBuildingStorey", couverture: "partielle", detail: "Calque nommé d’après le niveau ; ses éléments y sont rangés ; l’élévation est portée par les placements." },
-      { entite: "IfcColumn, IfcBeam", couverture: "partielle", detail: "Poteau et poutre écrits par Studio (jeux Fadi_StudioColumn et Fadi_StudioBeam attestés et concordants avec le corps) : même identifiant, section, orientation, axe et cote ; l’extrémité d’une poutre oblique revient au milliardième de sa longueur près. Preuve ambiguë ou discordante, non native avec son motif. Sans jeu de propriétés Studio : conservés comme éléments non natifs." },
+      { entite: "IfcColumn, IfcBeam", couverture: "partielle", detail: "Poteau et poutre écrits par Studio (jeux Fadi_StudioColumn et Fadi_StudioBeam attestés et concordants avec le corps) : même identifiant, section (rectangulaire, ronde, en I ou à contour saisi), orientation, axe et cote ; l’extrémité d’une poutre oblique revient au milliardième de sa longueur près. Preuve ambiguë ou discordante, non native avec son motif. Sans jeu de propriétés Studio : conservés comme éléments non natifs." },
       { entite: "IfcBuildingElementProxy", couverture: "partielle", detail: "Volume libre écrit par Studio (jeu Fadi_StudioFreeSolid attesté et concordant avec le corps) : même boîte ou même prisme, placement, basculement et direction compris ; lien au tracé source non repris (perte comptée). Preuve ambiguë ou discordante, ou proxy sans ce jeu : conservé non natif." },
       { entite: "IfcSpace et autres produits", couverture: "absente", detail: "Conservés comme éléments non natifs : type, GlobalId, nom, raison, empreinte lue ; non éditables, exclus des métrés." },
       { entite: "IfcPropertySet, IfcRelAssociatesMaterial, IfcRelDefinesByType, IfcMapConversion, IfcSite, IfcBuilding…", couverture: "absente", detail: "Comptés par type dans le rapport de pertes." },

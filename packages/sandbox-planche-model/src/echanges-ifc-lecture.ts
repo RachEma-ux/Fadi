@@ -350,6 +350,15 @@ class Lecteur {
       for (let i = 0; i < SEGMENTS_CERCLE; i++) pts.push(appliquer(M, v3(r * Math.cos((2 * Math.PI * i) / SEGMENTS_CERCLE), r * Math.sin((2 * Math.PI * i) / SEGMENTS_CERCLE), 0)));
       return { exterieur: pts, trous: [], trousPerdus: 0, approche: true };
     }
+    // Section en I : congés et pente d'aile ne sont pas dessinés ; un profil qui en porte est annoncé approché.
+    if (p.type === "IFCISHAPEPROFILEDEF") {
+      const M = this.placement(p.args[2]);
+      const [l, h, ame, aile] = [3, 4, 5, 6].map((k) => (p.args[k] as number) * this.echelle) as [number, number, number, number];
+      if (!(ame > 0 && aile > 0 && ame < l && 2 * aile < h)) return null;
+      const x = l / 2, y = h / 2, a = ame / 2, i = y - aile;
+      const pts = [[-x, -y], [x, -y], [x, -i], [a, -i], [a, i], [x, i], [x, y], [-x, y], [-x, i], [-a, i], [-a, -i], [-x, -i]] as const;
+      return { exterieur: pts.map(([u, v]) => appliquer(M, v3(u, v, 0))), trous: [], trousPerdus: 0, approche: [7, 8, 9].some((k) => typeof p.args[k] === "number" && p.args[k] !== 0) };
+    }
     if (p.type === "IFCARBITRARYCLOSEDPROFILEDEF" || p.type === "IFCARBITRARYPROFILEDEFWITHVOIDS") {
       const ext = this.courbe(p.args[2]);
       if (!ext || ext.points.length < 3) return null;

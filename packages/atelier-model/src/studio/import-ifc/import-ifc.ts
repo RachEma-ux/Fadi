@@ -7,7 +7,8 @@ import { validateStudioDocument } from "../composition/document.js";
 import { lateraux } from "../architecture/geometrie.js";
 import { anomaliesContourDalle, type AnomaliesContourDalle } from "../architecture/contour-dalle.js";
 import { empriseStructurelle, metreStructurel, validerDalle, validerPoteau, validerPoutre } from "../architecture/structure.js";
-import type { StudioBeam, StudioColumn, StudioOpening, StudioOpeningKind, StudioSlab, StudioWall } from "../architecture/types.js";
+import type { StudioBeam, StudioColumn, StudioOpening, StudioOpeningKind, StudioSection, StudioSlab, StudioWall } from "../architecture/types.js";
+import { encombrementSection } from "../architecture/section.js";
 import { controlerArchitecture, validerMur, validerOuverture } from "../architecture/validation.js";
 import type { StudioProfilePrism, StudioSolid } from "../objets-3d/solides.js";
 import { studioIdsOperandes } from "../objets-3d/exacts.js";
@@ -39,7 +40,8 @@ import { lireStep, type StepEntite, type StepFichier, type StepValeur } from "./
  * - `IfcSlab` écrit par Studio (jeu `Fadi_StudioSlab` attesté et concordant avec le corps) → **dalle** : même
  *   identifiant, contour, vides, épaisseur et son statut ; preuve ambiguë ou discordante → non natif avec son motif ;
  * - `IfcColumn` et `IfcBeam` écrits par Studio (jeux `Fadi_StudioColumn`, `Fadi_StudioBeam` attestés et concordants avec le
- *   corps, extrusion verticale du poteau ou horizontale de la poutre) → **poteau**, **poutre** ; preuve ambiguë ou
+ *   corps, extrusion verticale du poteau ou horizontale de la poutre) → **poteau**, **poutre**, avec leur section :
+ *   rectangle, `IfcCircleProfileDef`, `IfcIShapeProfileDef` sans congé ou contour ; preuve ambiguë ou
  *   discordante → non natif avec son motif ;
  * - `IfcBuildingElementProxy` d'un volume libre écrit par Studio (jeu `Fadi_StudioFreeSolid` attesté et concordant avec le
  *   corps) → **boîte** ou **prisme** : même identifiant, placement, basculement, profil et direction ; preuve ambiguë ou
@@ -312,6 +314,61 @@ function poutreStudio(c: CorpsHorizontal, preuve: IdentiteIfcStudio, declaree: S
   return poutre;
 }
 
+/**
+ * Section saisie (STW-1097) et encombrement (m) d'un poteau ou d'une poutre Studio, dans le repère de la section
+ * (x largeur, y profondeur ou hauteur). Une poutre est écrite x vers le haut : ses deux axes sont échangés.
+ */
+function sectionStudio(b: Barre, preuve: IdentiteIfcStudio, poutre: boolean): { largeur: number; hauteur: number; section: StudioSection } {
+  const p = b.profil;
+  if (preuve.etiquettes.get("SectionType") !== p.type) throw new Refus("dimensions-non-interpretables", "Le type de section Studio ne concorde pas avec le profil IFC.");
+  if (p.type === "round") return { largeur: nano(p.diametre), hauteur: nano(p.diametre), section: { type: "round" } };
+  if (p.type === "contour") {
+    const ox = preuve.longueurs.get("SectionOriginX"), oy = preuve.longueurs.get("SectionOriginY"), ordre = preuve.etiquettes.get("SectionOrder");
+    if (ox === undefined || oy === undefined || (ordre !== undefined && ordre !== "clockwise")) throw new Refus("dimensions-non-interpretables", "Origine ou sens du contour de section Studio absent ou inconnu.");
+    if (preuve.comptes.get("SectionVertices") !== p.points.length) throw new Refus("dimensions-non-interpretables", "Le contour de la section Studio ne concorde pas avec le corps IFC.");
+    const points = p.points.map((q) => { const x = q.x - b.centre.x, y = q.y - b.centre.y; return { x: nano((poutre ? y : x) + ox), y: nano((poutre ? x : y) + oy) }; });
+    // Tout contour est écrit en sens trigonométrique ; celui d'une poutre, aux axes échangés, se relit retourné.
+    if (studioSignedArea(points) < 0) points.reverse();
+    if (ordre) points.reverse();
+    return { ...encombrementSection(points), section: { type: "contour", points } };
+  }
+  // Les ailes sont selon la largeur : profil droit pour un poteau, tourné pour une poutre.
+  if (p.tourne !== poutre) throw new Refus("placement-non-interpretable", "IfcAxis2Placement2D");
+  verifierLongueursStudio(preuve, { WebThickness: p.web, FlangeThickness: p.flange });
+  return { largeur: nano(p.largeur), hauteur: nano(p.hauteur), section: { type: "i", web: nano(p.web), flange: nano(p.flange) } };
+}
+/** Volume écrit par l'export : un point de contour déplacé sans changer l'encombrement y laisse sa trace. */
+function verifierVolumeSection(preuve: IdentiteIfcStudio, e: StudioColumn | StudioBeam, longueur: number, hauteur: number): void {
+  const volume = preuve.volumes.get("Volume"), lu = metreStructurel(e).volume;
+  if (volume === undefined || lu === null || Math.abs(volume - lu) > TOL_IDENTITE_IFC_M * (1 + e.width * hauteur + 2 * longueur * (e.width + hauteur)))
+    throw new Refus("dimensions-non-interpretables", "Le volume Studio ne concorde pas avec le corps IFC.");
+}
+
+/** Poteau Studio à section ronde, en I ou à contour : corps vertical centré sur son point de pose. */
+function poteauSection(b: Barre, preuve: IdentiteIfcStudio, declaree: StudioTransformationDeclaree | null): StudioColumn {
+  if (Math.abs(b.z[0]) >= EPS || Math.abs(b.z[1]) >= EPS || b.z[2] <= 0) throw new Refus("placement-non-interpretable", "Position");
+  if (Math.hypot(b.centre.x, b.centre.y) > TOL_IDENTITE_IFC_M) throw new Refus("placement-non-interpretable", "La section du poteau Studio n’est pas centrée sur son point de pose.");
+  const { largeur, hauteur, section } = sectionStudio(b, preuve, false), angle = preuve.angles.get("RotationZ");
+  if (angle === undefined) throw new Refus("dimensions-non-interpretables", "Orientation du poteau Studio absente.");
+  const rotation = declaree ? angleTour(angle + declaree.rotation) : angle;
+  if (Math.hypot(b.x[0] - Math.cos(rotation), b.x[1] - Math.sin(rotation)) > TOL_IDENTITE_IFC_M) throw new Refus("dimensions-non-interpretables", "La section ou l’orientation du poteau Studio ne concorde pas avec le corps IFC.");
+  const poteau = validerPoteau({ id: preuve.id, type: "column", position: { x: nano(b.o[0]), y: nano(b.o[1]) }, rotation, width: largeur, depth: hauteur, height: nano(b.longueur), base: nano(b.o[2]), section }, "ifc.poteau");
+  verifierLongueursStudio(preuve, { Width: poteau.width, Depth: poteau.depth, Height: poteau.height, Base: poteau.base }, declaree?.dz);
+  verifierVolumeSection(preuve, poteau, poteau.height, poteau.depth);
+  return poteau;
+}
+
+/** Poutre Studio à section ronde, en I ou à contour : corps horizontal le long de son axe, sous-face à la cote de base. */
+function poutreSection(b: Barre, preuve: IdentiteIfcStudio, declaree: StudioTransformationDeclaree | null): StudioBeam {
+  if (Math.abs(b.z[2]) >= EPS || Math.abs(b.x[0]) >= EPS || Math.abs(b.x[1]) >= EPS || b.x[2] <= 0) throw new Refus("placement-non-interpretable", "Position");
+  const { largeur, hauteur, section } = sectionStudio(b, preuve, true);
+  if (Math.abs(b.centre.y) > TOL_IDENTITE_IFC_M || Math.abs(b.centre.x - hauteur / 2) > TOL_IDENTITE_IFC_M) throw new Refus("placement-non-interpretable", "La section de la poutre Studio n’est pas centrée sur son axe.");
+  const poutre = validerPoutre({ id: preuve.id, type: "beam", start: { x: nano(b.o[0]), y: nano(b.o[1]) }, end: { x: nano(b.o[0] + b.z[0] * b.longueur), y: nano(b.o[1] + b.z[1] * b.longueur) }, width: largeur, height: hauteur, base: nano(b.o[2]), section }, "ifc.poutre");
+  verifierLongueursStudio(preuve, { Width: poutre.width, Height: poutre.height, Base: poutre.base, Length: b.longueur }, declaree?.dz);
+  verifierVolumeSection(preuve, poutre, b.longueur, poutre.height);
+  return poutre;
+}
+
 /** Angle ramené dans [0 ; 2π[ ; un angle nul à la précision d'écriture des directions est nul. */
 function angleTour(a: number): number {
   const tour = 2 * Math.PI, r = ((a % tour) + tour) % tour;
@@ -376,6 +433,16 @@ interface VolumeLu { origine: V3; x: V3; y: V3; z: V3; profil: StudioPoint[]; se
 
 /** Extrusion horizontale : sommets du profil de départ, direction unitaire et longueur (mètres, transformation déclarée appliquée). */
 interface CorpsHorizontal { profil: V3[]; direction: V3; longueur: number }
+
+/** Extrusion d'une section ronde, en I ou à contour : repère absolu (transformation déclarée appliquée) et profil dans ce repère. */
+interface Barre {
+  o: V3; x: V3; y: V3; z: V3;
+  longueur: number;
+  /** Milieu du profil. */
+  centre: StudioPoint;
+  profil: { type: "round"; diametre: number } | { type: "contour"; points: StudioPoint[] }
+    | { type: "i"; largeur: number; hauteur: number; tourne: boolean; web: number; flange: number };
+}
 
 class Lecture {
   /** Sommets répétés de la dernière courbe lue. */
@@ -545,6 +612,30 @@ class Lecture {
     if (depth === null || !(depth > 0)) throw new Refus("dimensions-non-interpretables", "Depth");
     const o = this.monde([0, 0, 0]), axe = (v: V3): V3 => { const q = this.monde(v); return [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; };
     return { origine: this.monde(pos.o), x: axe(pos.x), y: axe(pos.y), z: axe(pos.z), profil: this.profil(attr(item, 0)), sens: this.direction(attr(item, 2), [0, 0, 1]), longueur: nano(depth * this.facteur) };
+  }
+  /** Extrusion droite d'une section saisie dans Studio (poteau ou poutre), profil lu tel quel. */
+  barre(produit: Ent, placement: T3): Barre {
+    const { item, pos } = this.extrusion(produit, placement);
+    const dir = this.direction(attr(item, 2), [0, 0, 1]);
+    if (Math.abs(dir[0]) > EPS || Math.abs(dir[1]) > EPS || !(dir[2] > 0)) throw new Refus("representation-non-interpretable", "ExtrudedDirection");
+    const e = this.ent(attr(item, 0));
+    if (!e) throw new Refus("representation-non-interpretable", "SweptArea");
+    const mesure = (de: Ent, k: number, quoi: string) => { const v = nombreDe(attr(de, k)); if (v === null || !(v > 0)) throw new Refus("dimensions-non-interpretables", quoi); return v * this.facteur; };
+    const o = this.monde([0, 0, 0]), axe = (v: V3): V3 => { const q = this.monde(v); return [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; };
+    const commun = { o: this.monde(pos.o), x: axe(pos.x), y: axe(pos.y), z: axe(pos.z), longueur: mesure(item, 3, "Depth") };
+    if (e.type === "IFCARBITRARYCLOSEDPROFILEDEF") {
+      const points = this.courbe(attr(e, 2), nomIfc(e.type)), x = points.map((q) => q.x), y = points.map((q) => q.y);
+      return { ...commun, centre: { x: (Math.min(...x) + Math.max(...x)) / 2, y: (Math.min(...y) + Math.max(...y)) / 2 }, profil: { type: "contour", points } };
+    }
+    if (e.type !== "IFCCIRCLEPROFILEDEF" && e.type !== "IFCISHAPEPROFILEDEF") throw new Refus("representation-non-interpretable", nomIfc(e.type));
+    const t = this.axes(attr(e, 2)), centre = { x: t.o[0], y: t.o[1] }, cote = (k: number) => mesure(e, k, nomIfc(e.type));
+    if (e.type === "IFCCIRCLEPROFILEDEF") return { ...commun, centre, profil: { type: "round", diametre: 2 * cote(3) } };
+    // Le profil suit l'un des deux axes de l'extrusion : `tourne`, sa largeur est selon y.
+    const tourne = Math.abs(t.x[0]) < EPS;
+    if (!tourne && Math.abs(t.x[1]) >= EPS) throw new Refus("placement-non-interpretable", "IfcAxis2Placement2D");
+    // Congés et pentes d'aile : Studio n'en écrit pas ; un profil qui en porte n'est pas le sien.
+    if ([7, 8, 9].some((k) => (nombreDe(attr(e, k)) ?? 0) !== 0)) throw new Refus("representation-non-interpretable", nomIfc(e.type));
+    return { ...commun, centre, profil: { type: "i", largeur: cote(3), hauteur: cote(4), tourne, web: cote(5), flange: cote(6) } };
   }
   /** Représentation `Body` d'un produit : une extrusion verticale unique → contour en plan, base et hauteur. */
   corps(produit: Ent, placement: T3, percable = false): Corps {
@@ -955,7 +1046,11 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
     try {
       if (preuve.etat === "refus") throw new Refus("representation-non-interpretable", preuve.motif);
       const pl = L.placement(attr(e, 5));
-      structure.push({ element: poteau ? poteauStudio(L.corps(e, pl), preuve, declaree) : poutreStudio(L.corpsHorizontal(e, pl), preuve, declaree), niveau: niveau(e.n) });
+      // Une section saisie est nommée par l'export ; sans elle, l'élément est un rectangle.
+      const element = preuve.etiquettes.has("SectionType")
+        ? (poteau ? poteauSection : poutreSection)(L.barre(e, pl), preuve, declaree)
+        : poteau ? poteauStudio(L.corps(e, pl), preuve, declaree) : poutreStudio(L.corpsHorizontal(e, pl), preuve, declaree);
+      structure.push({ element, niveau: niveau(e.n) });
       consommes.add(e.n);
     } catch (err) {
       if (err instanceof Refus) conserver(e, err, empreinteDe(e));

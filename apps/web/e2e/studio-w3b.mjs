@@ -276,6 +276,34 @@ try {
   check("STW-1097 : appliquer sans rien changer rend l'ancien poteau à l'identique", JSON.stringify((await tete()).document.architecture.find((x) => x.id === ancien.id)) === JSON.stringify(ancien));
   const ifcSections = await (await context.request.get(`${BASE}${chemin}/export?format=ifc`)).text();
   check("STW-1097 : IFC — un cercle, un I et un contour, en profils exacts", [/IFCCIRCLEPROFILEDEF\(\.AREA\.,\$,#\d+,0\.2\)/, /IFCISHAPEPROFILEDEF\(\.AREA\.,\$,#\d+,0\.3,0\.4,0\.03,0\.05,/, /IFCARBITRARYCLOSEDPROFILEDEF/].every((r) => r.test(ifcSections)));
+
+  // ——— Aller-retour : le même fichier relu dans une étude neuve ———
+  const source = (await tete()).document.architecture.filter((x) => x.type === "column" || x.type === "beam");
+  const etudeRetour = await api("POST", `/projects/${projet.id}/studio/studies`, { name: "Étude relue d'un IFC" });
+  const cheminRetour = `/projects/${projet.id}/studio/studies/${etudeRetour.study.id}/variants/${etudeRetour.variant.id}`;
+  await page.goto(`${BASE}/studio/projets/${projet.id}/etudes/${etudeRetour.study.id}/variantes/${etudeRetour.variant.id}`);
+  await page.getByRole("toolbar", { name: "Outils de dessin" }).waitFor();
+  const importer = async (texte) => {
+    await flou(page);
+    await page.keyboard.press("Shift+F9");
+    const boite = page.getByRole("dialog", { name: "Importer IFC" });
+    await boite.waitFor();
+    await boite.locator("[data-studio-import-ifc-fichier]").setInputFiles({ name: "sections.ifc", mimeType: "application/x-step", buffer: Buffer.from(texte) });
+    await boite.locator("[data-studio-import-ifc-rapport]").waitFor();
+    return boite;
+  };
+  const boite = await importer(ifcSections);
+  check("import IFC de Studio : quatre poteaux et une poutre annoncés", /4 poteaux, 1 poutre\b/.test(await boite.locator("[data-studio-import-ifc-decompte]").innerText()), await boite.locator("[data-studio-import-ifc-decompte]").innerText());
+  await boite.screenshot({ path: `${OUT}/import-studio.png` });
+  await boite.locator("[data-studio-import-ifc-ajouter]").click();
+  await boite.waitFor({ state: "detached" });
+  await enregistrer(page);
+  // Le niveau du fichier devient un calque, comme pour les murs et les dalles.
+  // Longueurs comparées au micromètre : le fichier n'écrit pas la queue d'une addition (6,6000000000000005 devient 6,6).
+  const micron = (_cle, v) => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 : v);
+  const nus = (liste) => JSON.stringify(liste.map(({ layerId: _c, niveauId: _n, ...e }) => Object.fromEntries(Object.entries(e).sort(([a], [b]) => (a < b ? -1 : 1)))).sort((a, b) => (a.id < b.id ? -1 : 1)), micron);
+  const revenus = (await api("GET", cheminRetour)).revision.document.architecture.filter((x) => x.type === "column" || x.type === "beam");
+  check("aller-retour IFC : poteaux et poutre reviennent identiques, sections comprises", nus(revenus) === nus(source), `${nus(source)} | ${nus(revenus)}`);
 } catch (e) {
   console.error(e);
   echecs += 1;

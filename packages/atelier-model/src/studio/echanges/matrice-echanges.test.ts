@@ -144,6 +144,7 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       22: "397fa00cdc81985c90d43c393c92248817e83e187136cde2492d994a654d48b4",
       // Révision 23 (31.12.2026, G3-004, F7R-010) : volumes libres écrits par Studio relus en objets natifs ; en-tête ambigu refusé.
       23: "f9b2fc08fa861b6f3ba0fb616222a52d69c92bb685e9ef9905a9060a7a7fe93e",
+      24: "b69b4a6149d8ce71c311e64fbfaf25ab31d4984cddb46dc1a973151164f1778d",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};
