@@ -414,7 +414,8 @@ export class SuiviSession {
   private async traiterProposition(requete: RequeteOperation, reprise = false): Promise<boolean> {
     const r = await this.envoyer(requete, reprise);
     if (this.arrete) return r.genre === "ok";
-    this.propositionIncertaine = r.genre === "incertain" ? requete : null;
+    // Le transport peut couper avant les en-têtes, alors que la proposition est déjà enregistrée.
+    this.propositionIncertaine = r.genre === "incertain" || r.genre === "hors-ligne" ? requete : null;
     if (r.genre === "incertain") return false;
     if (r.genre === "ok") this.seqConfirmee = Math.max(this.seqConfirmee, r.valeur.seq);
     await this.relire();
