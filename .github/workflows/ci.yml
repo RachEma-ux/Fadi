@@ -2926,6 +2926,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la Planche changée sur un autre appareil (X-433) — inchangée ici, elle s'ouvre dans la version du compte sans question, même liste lente ; geste en cours, outil commencé ou dessin jamais envoyé, la question reste (apps/web/e2e/planche-changee-ailleurs.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-changee-ailleurs node apps/web/e2e/planche-changee-ailleurs.mjs 2>&1 | tee -a e2e.log
       - name: Recette de deux ouvertures rapprochées — une seconde Planche demandée avant que la première soit à l'écran, puis « Enregistrer sous », chaque dessin reste sous sa Planche, sur l'appareil et sur le compte (apps/web/e2e/planche-ouvertures-rapprochees.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

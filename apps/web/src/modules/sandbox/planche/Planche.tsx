@@ -897,12 +897,12 @@ import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, Dialog
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, repererHistorique, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
-import { chargerBrouillon, creerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre } from "./brouillon";
+import { changeeAilleursSeulement, chargerBrouillon, creerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
-import { creerSynchroServeur, type EtatServeur, type IssueReprise } from "./synchro-serveur";
+import { creerSynchroServeur, type EtatServeur, type IssueReprise, type RepriseCompte } from "./synchro-serveur";
 import { BandeauRefusServeur, DialogueConflitServeur, nomCopieNavigateur, type VersionConflit } from "./serveur-planche";
 import { changementEnAttente, creerSauvegardeBrouillon, etatPour, type AnnonceSauvegarde, type EtatSauvegarde } from "./sauvegarde-brouillon";
 import { OUTILS_BOOLEENS, OUTILS_CAMERA_TEMPORAIRES, afficherRaccourci, commenceSaisie, disponibilite, estOutilCamera, estRecherche, libelleOutil, lotPrevu, nomOutil, outilDuClavier, outilsDeBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, toucheEtat, type OutilCamera } from "./outils-planche";
@@ -2118,6 +2118,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const zeroNonLuRef = useRef<() => boolean>(() => false);
   zeroNonLuRef.current = () => plancheDe(indexRef.current).nonLues === true || (zeroEnLectureRef.current === indexRef.current.courante && jamaisLu(plancheDe(indexRef.current)));
   const reprendreViergeRef = useRef<(id: string) => Promise<IssueReprise>>(async () => ({ genre: "hors-ligne" }));
+  const prendreDuCompteRef = useRef<(id: string, modele: Modele, empreinte: string) => Promise<(RepriseCompte & { readonly range: boolean }) | null>>(async () => null);
   /** Planche neuve, jamais touchée ici : ni dessin, ni pas d'historique, ni nom, ni niveau, ni origine. */
   const plancheVierge = (id: string, modele: Modele): boolean => {
     const p = indexRef.current.planches.find((x) => x.id === id);
@@ -2162,6 +2163,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (deja) versionsCompteRef.current?.signaler(id);
         return deja;
       },
+      prendreDuCompte: (id, modele, empreinte) => prendreDuCompteRef.current(id, modele, empreinte),
     });
     synchroRef.current = s;
     return s;
@@ -2214,6 +2216,43 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.sb.ouverte-serveur", { nom: nomAffiche(plancheDe(idx, id)), version: String(s.version), ...(dateHeureServeur(s.modifieLe) ?? { date: "—", heure: "—" }) }));
     }
     return { genre: "reprise", nom: s.nom, modele: s.modele, version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) };
+  };
+  // (X-433) Planche rouverte, changée sur un autre appareil et inchangée ici : la version du compte se pose à l'écran d'un
+  // seul coup, sans question. Un geste, une saisie, un outil commencé, une session ou une autre Planche pendant la lecture :
+  // rien n'est pris, le dessin part et la question reste.
+  prendreDuCompteRef.current = async (id, modele, empreinte) => {
+    const intacte = () => {
+      const h = histRef.current;
+      return !readOnly && id === indexRef.current.courante && h.present.modele === modele && h.passe.length === 0 && h.futur.length === 0 &&
+        !consultationRef.current && !sessionUiRef.current && enResolutionRef.current === null && !remplacerRef.current &&
+        bascules.current.ecrite === bascules.current.demandee && !champSaisie(document.activeElement) &&
+        JSON.stringify(etatMachineRef.current ?? null) === JSON.stringify(machineParId(outilRef.current)?.initial() ?? null);
+    };
+    const local = await lireSuivi();
+    const accepte = local.acceptes?.[id];
+    // Avant toute lecture : le dessin d'ici est bien le dernier accepté, sinon il part tout de suite.
+    if (!accepte || !changeeAilleursSeulement(local, id, empreinte, { ...accepte, version: accepte.version + 1 }) || !intacte()) return null;
+    const s = await lirePlancheServeur(id);
+    if (!s || !changeeAilleursSeulement(await lireSuivi(), id, empreinte, s)) return null;
+    const nom = s.nom.slice(0, BORNES_PLANCHE_SERVEUR.nom);
+    const nouvelle = await empreinteDessin(s.modele, nom);
+    // Dernier contrôle et pose sans attente entre les deux ; le nom d'ici est relu, un renommage non envoyé compte aussi.
+    if (!intacte() || (await empreinteDessin(modele, nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom))) !== empreinte || !intacte()) return null;
+    sauvegarde.invalider();
+    poserHistorique(historiqueInitial(s.modele), { envoyer: false });
+    poserDans(undefined, undefined, { restaurer: true });
+    setSelection([]);
+    indexRef.current = avecInfo(indexRef.current, id, { nom: s.nom, modifieA: new Date().toISOString() });
+    setIndexPlanches(indexRef.current);
+    const message = { version: String(s.version), ...(dateHeureServeur(s.modifieLe) ?? { date: "—", heure: "—" }) };
+    setMessage(t("planche.sb.ouverte-serveur", { nom: nomAffiche(plancheDe(indexRef.current, id)), ...message }));
+    journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", message) });
+    await enregistrerJournal(id, journalRef.current).catch(() => undefined);
+    // Dessin, puis empreinte, puis version (synchro) : une page fermée entre deux reprend la même version, ou pose la question.
+    const range = await ecrireAdoptee(id, s.modele).then(() => true, () => false);
+    if (range) await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: nouvelle } }));
+    versionsCompteRef.current?.signaler(id);
+    return { genre: "reprise", nom, modele: s.modele, version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}), range };
   };
 
   const hoteRef = useRef<HTMLDivElement | null>(null);

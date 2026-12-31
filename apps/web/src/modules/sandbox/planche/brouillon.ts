@@ -102,6 +102,15 @@ export function dejaSurServeurSelonSuivi(
   if (!fiche || fiche.nom !== serveur.nom || fiche.version !== accepte.version || fiche.modifieLe !== accepte.modifieLe || (fiche.incarnation ?? null) !== (accepte.incarnation ?? null)) return null;
   return accepte;
 }
+/**
+ * (X-433) Planche changée ailleurs, inchangée ici : le dessin et le nom d'ici sont exactement ceux du dernier envoi accepté,
+ * et le compte a une version plus récente de la même Planche (même incarnation). Le moindre écart rend `false`.
+ */
+export function changeeAilleursSeulement(s: SuiviServeur, id: string, empreinte: string, serveur: { readonly version: number; readonly incarnation?: string }): boolean {
+  const version = s.versions[id] ?? 0;
+  const accepte = s.acceptes?.[id];
+  return version > 0 && accepte?.version === version && s.empreintes?.[id] === empreinte && serveur.version > version && (serveur.incarnation ?? null) === (accepte.incarnation ?? null);
+}
 export function lireSuiviServeur(texte: string | null): SuiviServeur {
   const versions: Record<string, number> = {};
   const envois: Record<string, string> = {};
