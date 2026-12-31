@@ -2,7 +2,8 @@ import { PLAFOND_POINTS_TERRAIN_SITE } from "@parcours/sandbox-planche-model";
 import { ErreurHote, HoteWorker, type CodeErreurHote, type OptionsHote } from "../calcul/hote-worker";
 import type { DemandeTuilageTerrain, TuileTerrainMaillee } from "../moteur-3d/terrain-multiechelle";
 import { lireContratK1, type ContratK1, type LectureK1, type PorteeK1 } from "./contrat-geodata-k1";
-import { NATURE_TUILAGE_K1, type ChargeTuilageK1, type RecuTerrainNumeriqueK1, type ResultatCalculTuilageK1 } from "./tuilage-k1-traitements";
+import { recuDuTerrainK1, type RecuTerrainNumeriqueK1 } from "./recu-terrain-k1";
+import { NATURE_TUILAGE_K1, type ChargeTuilageK1, type ResultatCalculTuilageK1 } from "./tuilage-k1-traitements";
 
 export interface DemandeTuilageK1 {
   /** Révision courante du document et de sa portée d'autorisation. */
@@ -84,9 +85,7 @@ export class HoteTuilageK1 {
     } catch {
       return nonEvalue("version-numerique-non-attestee");
     }
-    if (!recu || recu.empreinteSite !== site.empreinte || recu.versionId !== terrain.versionId
-      || recu.empreinteVersion !== terrain.empreinteVersion || recu.produit !== terrain.produit
-      || recu.systemeVertical !== terrain.systemeVertical) return nonEvalue("version-numerique-non-attestee");
+    if (!recu || !recuDuTerrainK1(recu, terrain, site.empreinte)) return nonEvalue("version-numerique-non-attestee");
     if (!Array.isArray(recu.profils) || recu.profils.length !== terrain.profils.length) return nonEvalue("recu-incompatible");
     let points = 0;
     for (const rang of recu.profils) {
