@@ -11,16 +11,18 @@ import { LecteurScene3D, type MesuresLecteur } from "../../../lib/moteur-3d/lect
 import { geometrieDuLot, regrouperEnLots } from "../../../lib/moteur-3d/lots";
 import { tablePicking, type TablePicking } from "../../../lib/moteur-3d/picking";
 import { libererObjet } from "../../../lib/moteur-3d/ressources-gpu";
+import { bordsDesObjets, materiauContour, seConfondAvecLeFond } from "../../../lib/moteur-3d/contour-clair";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { choisirImpactVisible } from "../etat/selection-axonometrie";
 import {
   DECLARATIONS_PLAN_FRAGMENT, DECLARATIONS_PLAN_SOMMET, EVALUER_PLAN_FRAGMENT, plansDesTriangles, TRANSFORMER_PLAN_SOMMET,
 } from "../etat/profondeur-axonometrie";
-import type { ObjetAxonometrie, VueAxonometrie } from "../etat/adaptateur-axonometrie";
+import type { ObjetAxonometrie, RepereAxonometrie, VueAxonometrie } from "../etat/adaptateur-axonometrie";
 import { animerEclatement, decalagesEclates } from "../etat/eclatement-diagramme";
 import { MESSAGES_AXONOMETRIE as texte } from "./diagramme/messages";
 import { PresentationEclatee, type PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
 import type { SectionsOuvertes } from "./diagramme/SectionPliable";
+import { ReperesAxonometrie, type ReperesVue, usePlacementReperes } from "./diagramme/ReperesAxonometrie";
 import { IconeTabler } from "./IconeTabler";
 
 type Scene = Extract<VueAxonometrie, { etat: "disponible" }>;
@@ -40,6 +42,7 @@ type Props = {
   replier(motif: MotifRendu): void;
   nomDe: NomDeCouche;
   sections: SectionsOuvertes;
+  reperes?: ReperesVue;
 } & (
   | { presentation?: undefined; modifierPresentation?: undefined }
   | { presentation: PresentationCalquesEclates; modifierPresentation(presentation: PresentationCalquesEclates): void }
@@ -93,6 +96,42 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
   let animation: ReturnType<typeof animerEclatement> | undefined;
   let surbrillance: THREE.Mesh | undefined;
   let pointer: { id: number; x: number; y: number } | undefined;
+  let reperes: { id: string; coucheId: string; point: THREE.Vector3 }[] = [];
+  let poserRepere: ((id: string, point: readonly [number, number] | null) => void) | undefined;
+  let voilerRepere: ((id: string, voile: boolean) => void) | undefined;
+  let attente: ReturnType<typeof setTimeout> | undefined;
+  let tolerance = 0;
+  const projete = new THREE.Vector3();
+
+  // Les repères gardent leur taille en pixels : ils sont posés au-dessus de l’image, à chaque rendu, d’après le
+  // calque qui les porte. Ils suivent donc son écartement et disparaissent avec lui.
+  function placer() {
+    for (const { id, coucheId, point } of reperes) {
+      const calque = groupes.find(g => g.id === coucheId)?.objet;
+      if (!calque?.visible) { poserRepere?.(id, null); continue; }
+      projete.copy(point).add(calque.position).applyMatrix4(lecteur.camera.matrixWorldInverse).applyMatrix4(lecteur.camera.projectionMatrix);
+      const dedans = Math.abs(projete.x) <= 1 && Math.abs(projete.y) <= 1;
+      poserRepere?.(id, dedans ? [(projete.x + 1) / 2 * canvas.clientWidth, (1 - projete.y) / 2 * canvas.clientHeight] : null);
+    }
+    // Savoir ce qui passe devant demande un lancer de rayon par repère : une seule fois, la vue arrêtée.
+    clearTimeout(attente);
+    if (reperes.length) attente = setTimeout(voiler, 120);
+  }
+  function voiler() {
+    if (!actif) return;
+    monde.updateMatrixWorld();
+    const versCamera = lecteur.camera.getWorldDirection(new THREE.Vector3()).negate();
+    for (const { id, coucheId, point } of reperes) {
+      const sien = groupes.find(g => g.id === coucheId);
+      if (!sien?.objet.visible) continue;
+      raycast.set(projete.copy(point).add(sien.objet.position).addScaledVector(versCamera, -tolerance), versCamera);
+      const autres = groupes.filter(g => g !== sien && g.objet.visible).flatMap(g => [...tables.keys()].filter(m => m.parent === g.objet));
+      // Au même niveau, le calque de rang supérieur est dessiné par-dessus ; sinon, seul compte ce qui est devant.
+      voilerRepere?.(id, raycast.intersectObjects(autres).some(({ distance, object }) => distance > 2 * tolerance
+        || (groupes.find(g => g.objet === object.parent)?.rang ?? -1) > sien.rang));
+    }
+  }
+  lecteur.onRendu = placer;
 
   // Le canvas reçoit la vue orthographique complète. Les dimensions ici
   // sont celles du tampon WebGL et prennent aussi en compte le pixel ratio.
@@ -163,6 +202,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     canvas.removeEventListener("pointermove", deplacement);
     canvas.removeEventListener("pointerup", fin);
     canvas.removeEventListener("pointercancel", annulerClic);
+    clearTimeout(attente);
     animation?.liberer();
     restaurerAvantLiberation?.();
     orbite?.dispose();
@@ -170,11 +210,17 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     libererObjet(monde);
     lecteur.liberer();
     if (window.fadiMesuresDiagramme === lecteur.mesures) delete window.fadiMesuresDiagramme;
+    // Un canevas retiré garde son contexte jusqu’au ramasse-miettes, et le navigateur n’en admet qu’une quinzaine.
+    // Un canevas encore affiché (changement de vue) réutilise le sien.
+    const rendu = moteur;
+    setTimeout(() => { if (rendu && !canvas.isConnected) rendu.forceContextLoss(); });
   }
 
   canvas.addEventListener("webglcontextlost", perdreContexte);
   try {
     moteur = creerMoteurWebGl2(canvas);
+    // WebGL efface en noir opaque : le fond de la scène est celui que la feuille de style donne au canevas.
+    lecteur.scene.background = new THREE.Color(getComputedStyle(canvas).backgroundColor);
   } catch {
     detruire();
     replier("webgl2");
@@ -187,6 +233,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     lecteur.parallele.up.set(0, 0, 1);
     lecteur.scene.add(monde);
     const origine = origineLocale(vue);
+    const { color: encre, backgroundColor: fond } = getComputedStyle(canvas);
     for (const calque of vue.calques) {
       const groupe = new THREE.Group();
       monde.add(groupe);
@@ -208,6 +255,13 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
         const mesh = new THREE.Mesh(geometrie, materiau);
         mesh.renderOrder = calque.rangVisible;
         groupe.add(mesh);
+        if (opacite > 0 && seConfondAvecLeFond(couleur, opacite, fond)) {
+          const contour = new THREE.LineSegments(bordsDesObjets(lot.maillages), materiauContour(encre));
+          // Juste après sa surface, donc avant le calque suivant ; une surface translucide se dessine en second.
+          contour.material.transparent = materiau.transparent;
+          contour.renderOrder = calque.rangVisible + 0.5;
+          groupe.add(contour);
+        }
         tables.set(mesh, tablePicking(vue.referenceVerdict,
           lot.maillages.map(objet => ({ id: objet.objetId, triangles: objet.indices.length / 3 }))));
       }
@@ -244,6 +298,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     function cadrer() {
       boite.setFromObject(monde).getCenter(centre);
       const rayon = Math.max(boite.getBoundingSphere(new THREE.Sphere()).radius, Number.EPSILON);
+      tolerance = rayon * 1e-6;
       controle.target.copy(centre);
       lecteur.parallele.position.copy(centre).addScaledVector(direction, rayon * 3);
       lecteur.parallele.zoom = 1;
@@ -354,7 +409,16 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     observation.observe(canvas);
     taille();
     cadrer();
-    return { raconter, cadrer, tourner, zoomer, choisir, espacer, selectionAuCentre: () => selectionAuPoint(0, 0), detruire };
+    function reperer(liste: readonly RepereAxonometrie[], poser: NonNullable<typeof poserRepere>,
+      voile: NonNullable<typeof voilerRepere>) {
+      reperes = liste.map(({ annotation, position: [x, y, z] }) => ({ id: annotation.id, coucheId: annotation.coucheId,
+        point: new THREE.Vector3(x - origine.x, y - origine.y, z - origine.z) }));
+      poserRepere = poser;
+      voilerRepere = voile;
+      camera.updateMatrixWorld();
+      placer();
+    }
+    return { reperer, raconter, cadrer, tourner, zoomer, choisir, espacer, selectionAuCentre: () => selectionAuPoint(0, 0), detruire };
   } catch {
     detruire();
     replier("rendu");
@@ -367,7 +431,7 @@ export function DiagrammeAxonometrie(props: Props) {
   return <VueAvecEclatement key={JSON.stringify([props.vue.diagrammeId, props.vue.revision])} {...props} />;
 }
 
-function VueAvecEclatement({ vue, nomDe, sections, selection, selectionner, replier, presentation, modifierPresentation }: Props) {
+function VueAvecEclatement({ vue, nomDe, sections, selection, selectionner, replier, reperes, presentation, modifierPresentation }: Props) {
   const canevas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof monterScene>>(null);
   const nouvelleScene = useRef(true);
@@ -402,6 +466,9 @@ function VueAvecEclatement({ vue, nomDe, sections, selection, selectionner, repl
     nouvelleScene.current = false;
   }, [cibleM, mouvementReduit, vue]);
   useLayoutEffect(() => { scene.current?.choisir(selection); }, [selection, vue]);
+  const placement = usePlacementReperes(vue, reperes);
+  useLayoutEffect(() => { scene.current?.reperer(placement.places, placement.poser, placement.voiler); },
+    [placement.places, placement.poser, placement.voiler, vue]);
   const [revisionManuelle, reprendre] = useState(0);
   const raconter = useCallback((instant: Instant | null) => {
     if (scene.current) signalerHorsCapacite(!scene.current.raconter(instant, cibleM));
@@ -433,7 +500,12 @@ function VueAvecEclatement({ vue, nomDe, sections, selection, selectionner, repl
           <IconeTabler nom="vector" /> {texte.selectionCentre}
         </button>
       </div>
-      <canvas ref={canevas} className="gd-diagramme-canevas" role="img" aria-label={texte.projection} />
+      <div className="gd-axonometrie-image">
+        <canvas ref={canevas} className="gd-diagramme-canevas" role="img" aria-label={texte.projection} />
+        {reperes && <ReperesAxonometrie placement={placement} reperes={reperes} />}
+      </div>
+      {!!placement.absents.length && <p role="status" data-gd-reperes-absents>
+        <span>{texte.reperesAbsents}</span> <span translate="no">{placement.absents.map(a => a.texte).join(", ")}</span></p>}
       {vue.calques.some(c => c.elevation.mode === "planimetrique" && c.objets.length > 0) && <p>{texte.altitude}</p>}
     </div>
     {vue.narration ? <RecitDiagramme key={revisionManuelle} auDebut={revisionManuelle === 0} narration={vue.narration} calques={vue.calques} nomDe={nomDe} sections={sections}

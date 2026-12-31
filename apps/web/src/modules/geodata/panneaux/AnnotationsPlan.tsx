@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { canonique, deplacerRepere, statutsReperes, type AnnotationPlan, type PreuveRepere } from "@parcours/geodata-model";
 import { appeler, ErreurGeoData } from "../client";
 import { basculerVisibilite } from "../composition-ops";
@@ -7,7 +7,7 @@ import type { Etat, Historique } from "../etat/revisions-diagramme";
 import { IconeTabler } from "./IconeTabler";
 
 type Option = { coucheId:string; versionId:string; preuve:PreuveRepere };
-type Catalogue = { options:Option[]; ancre:[number,number] };
+type Catalogue = { options:Option[]; ancre:[number,number]; suite?:string[] };
 type Point = [number,number];
 
 // Un retrait de preuve n'est pas une édition annulable. Ne jamais réinstaller
@@ -43,6 +43,12 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
   actualiser:(f:(h:Historique)=>Historique)=>void){
   const [lecture,recevoir]=useState<{lu:DiagrammeLu;catalogue:Catalogue|null}>();
   const [id,choisir]=useState<string>();
+  const [saisie,rechercher]=useState("");
+  const [recherche,lancer]=useState("");
+  useEffect(()=>{
+    const attente=setTimeout(()=>lancer(saisie.trim()),300);
+    return ()=>clearTimeout(attente);
+  },[saisie]);
   const selection=useRef<SVGGElement>(null);
   const {carte,annotations=[]}=etat;
   // Un changement d’onglet ou de preuve ne périme pas les autres repères.
@@ -53,7 +59,8 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
     const numero=++requete.current;
     const references=annotations.flatMap(({coucheId,repere:{preuve}})=>preuve && preuve.statut!=="illustratif"
       ? [{coucheId,indicateurId:preuve.indicateurId,code:preuve.code}] : []);
-    const body=JSON.stringify({carte,zoneId:lu.zone.id,revisionZone:lu.zone.revision,references});
+    const body=JSON.stringify({carte,zoneId:lu.zone.id,revisionZone:lu.zone.revision,references,
+      ...(recherche?{recherche}:{})});
     const appliquer=(catalogue:Catalogue|null)=>{
       if(numero!==requete.current)return;
       recevoir({lu,catalogue});
@@ -65,7 +72,7 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
         if(erreur instanceof ErreurGeoData && [403,404,409,410,422].includes(erreur.statut))appliquer(null);
         else recevoir({lu,catalogue:null}); // Une panne réseau ne confirme pas un retrait.
       });
-  },[lu,actif,carte]);
+  },[lu,actif,carte,recherche]);
   const catalogue=lu && lecture?.lu===lu?lecture.catalogue:undefined;
   const visibles=carte.couches.flatMap(c=>c.visible?annotations.filter(a=>a.coucheId===c.coucheId):[]);
   const cible=annotations.find(a=>a.id===id)??visibles[0];
@@ -96,7 +103,8 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
       ...(preuve && preuve.statut!=="illustratif"?{texte:preuve.titre,position:preuve.position}:{}),
       repere:{...note.repere,versionId:o?.versionId??note.repere.versionId,preuve}});
   }
-  return {note,selection,visibles,choisir,catalogue,options,associer,ajouter,changer,
+  return {note,selection,visibles,choisir,catalogue,options,saisie,rechercher,suite:!!catalogue?.suite?.length,
+    chercher:!!saisie||!!catalogue?.suite?.length,associer,ajouter,changer,
     plein:annotations.length>=100,lectureSeule:verrou||!actif,visible:couche?.visible,
     supprimer:()=>{remplacer(annotations.filter(a=>a!==note));choisir(undefined);},
     basculer:()=>{if(couche&&!verrou)modifier({...etat,carte:basculerVisibilite(carte,couche.coucheId)});},
@@ -104,7 +112,10 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
 }
 type Outils = ReturnType<typeof useAnnotations>;
 
-function Statut({p}:{p:PreuveRepere|null}){
+/** Symbole d’un repère, identique en plan et en 3D : 32 unités pour une taille de 32 pixels. */
+export const SYMBOLE_REPERE = "M0 -10L8 8L0 4L-8 8Z";
+
+export function Statut({p}:{p:PreuveRepere|null}){
   return p?<><span>{statutsReperes[p.statut]}</span>{p.statut!=="illustratif" && <span translate="no"> / {p.valeur} {p.unite}</span>}</>
     :<><span>Sans preuve</span> / <span>Non évaluée</span></>;
 }
@@ -118,6 +129,7 @@ export function LegendeAnnotations({outils:o}:{outils:Outils}){
 
 export function PanneauAnnotations({outils:o}:{outils:Outils}){
   const a=o.note,r=a?.repere,p=r?.preuve;
+  const liste=useId();
   const style=(v:Partial<AnnotationPlan["repere"]>)=>{if(a) o.changer({...a,repere:{...a.repere,...v}});};
   const numero=(cle:"epaisseur"|"taille"|"angle",min:number,max:number)=>
     <input type="number" min={min} max={max} value={r?.[cle]} onChange={e=>{
@@ -130,13 +142,17 @@ export function PanneauAnnotations({outils:o}:{outils:Outils}){
     {a&&r?<div className="gd-repere-champs">
       <label><IconeTabler nom="typography"/> Texte<input value={a.texte} maxLength={240} onChange={e=>
         o.changer({...a,texte:e.target.value,repere:{...r,preuve:null}})}/></label>
-      <label><IconeTabler nom="file-check"/> Preuve du statut
-      <select value={p?o.options.findIndex(x=>x.coucheId===a.coucheId&&canonique(x.preuve)===canonique(p)):-1}
+      <label htmlFor={liste}><IconeTabler nom="file-check"/> Preuve du statut</label>
+      {o.chercher&&<label><IconeTabler nom="search"/> Rechercher une valeur
+        <input type="search" value={o.saisie} maxLength={120} data-gd-recherche-preuve onChange={e=>o.rechercher(e.target.value)}/></label>}
+      {o.suite&&<p role="status" className="gd-information" data-gd-suite>
+        {o.saisie?"Plus de 100 valeurs correspondent par calque. Précisez la recherche.":"Seules les 100 premières valeurs de chaque calque sont listées. La recherche par titre ou par code atteint les suivantes."}</p>}
+      <select id={liste} value={p?o.options.findIndex(x=>x.coucheId===a.coucheId&&canonique(x.preuve)===canonique(p)):-1}
         onChange={e=>o.associer(o.options[Number(e.target.value)])}>
         <option value="-1">Sans preuve</option>
         {o.options.map(({preuve:v,coucheId},i)=><option key={i} value={i}>{statutsReperes[v.statut]} / {v.source} / {coucheId}
           {v.statut!=="illustratif"?" / "+v.titre+" / "+v.code:""}</option>)}
-      </select></label>
+      </select>
       <div className="gd-justification" aria-live="polite"><strong><Statut p={p??null}/></strong>
         {p?<p translate="no">{p.source} / {r.versionId}{p.statut!=="illustratif"?" / "+p.methode+" / "+p.versionMethode+" / "+p.indicateurId+" / "+p.code:""}</p>
           :<p>Preuve absente. Aucun statut attribué.</p>}</div>
@@ -204,7 +220,7 @@ export function ReperesSVG({outils:o,lu}:{outils:Outils;lu:DiagrammeLu}){
           onPointerUp={()=>{if(glisse?.id===a.id)deplacer(glisse.position);placer(undefined);}}
           onLostPointerCapture={()=>placer(undefined)}>
           <circle r="10" fill="transparent"/>
-          <path d="M0 -10L8 8L0 4L-8 8Z" transform={`rotate(${r.angle}) scale(${r.taille/32})`}
+          <path d={SYMBOLE_REPERE} transform={`rotate(${r.angle}) scale(${r.taille/32})`}
             fill={r.couleur} stroke="var(--gd-fond)" strokeWidth="1"/>
         </g>
       </g>;

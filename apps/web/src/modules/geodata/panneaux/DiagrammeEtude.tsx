@@ -226,6 +226,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     return preparer3D(definition, contexte, geometries, carte);
   }, [lu, lecture3D, preparer3D, carte]);
   const scene3D = axonometrie?.etat === "disponible" ? axonometrie : undefined;
+  const centre3D = lecture3D?.geometries?.centre;
+  const reperes3D = { centre: centre3D, annotations: notes.visibles, choisi: notes.note?.id, choisir: notes.choisir };
   const presentation = scene3D && (eclatement?.diagrammeId === scene3D.diagrammeId && eclatement.revision === scene3D.revision
     ? eclatement.presentation : { espacementM: scene3D.espacementM, actif: scene3D.espacementM > 0 });
   const afficher3D = demander3D && !echec3D && Vue3D && scene3D;
@@ -419,7 +421,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
             </div>
             {afficher3D && presentation && <Vue3D vue={scene3D} sections={sections} selection={selection?.objetId ?? null}
               nomDe={id => nomCouche(lu.couches.get(id)?.titre, id, true)}
-              presentation={presentation} modifierPresentation={reglage => reglerEclatement({
+              reperes={reperes3D} presentation={presentation} modifierPresentation={reglage => reglerEclatement({
                 diagrammeId: scene3D.diagrammeId, revision: scene3D.revision, presentation: reglage,
               })}
               selectionner={selectionner3D} replier={motif => {
@@ -430,7 +432,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
               <span>{axono.objet}</span> <span translate="no">{selection.sourceObjetId}</span>
             </p>}
             <div hidden={!valide && !afficher3D}>
-            {!afficher3D&&!!notes.visibles.length&&<LegendeAnnotations outils={notes}/>}
+            {!!notes.visibles.length&&<LegendeAnnotations outils={notes}/>}
             {vue !== "calques" && !!legendes?.length && <button type="button" onClick={() => {
               const cible = legendes.some(k => k.coucheId === derniereCouche.current) ? derniereCouche.current : legendes[0]!.coucheId;
               afficher("calques");

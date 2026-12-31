@@ -10,11 +10,11 @@ Préparation du lot GDE-L09 (catalogue thématique, spécification 8.7, exigence
 
 | État (liste fermée) | Sens | Familles |
 |---|---|---|
-| `producteur-raccorde` | Fonction testée sur main, appelée par une route ou un écran. Activable par L09 si la version est qualifiée et autorisée pour l'usage. | 11 : situation, localisation, topographie, courbes de niveau, pentes, ensoleillement, ombres, population, prix immobiliers, implantation, superposition |
-| `producteur-non-raccorde` | Fonction testée sur main, qu'aucune route ni aucun écran n'appelle. Le raccord est un préalable. | 3 : occupation du sol (G16), isochrones (G15, étalon interne), densité (G08) |
+| `producteur-raccorde` | Fonction testée sur main, appelée par une route ou un écran. Activable par L09 si la version est qualifiée et autorisée pour l'usage. | 13 : situation, localisation, topographie, courbes de niveau, pentes, ensoleillement, ombres, population, prix immobiliers, implantation, superposition, visibilité, densité (G08) |
+| `producteur-non-raccorde` | Fonction testée sur main, qu'aucune route ni aucun écran n'appelle. Le raccord est un préalable. | 2 : occupation du sol (G16), isochrones (G15, étalon interne) |
 | `blocage-qualifie` | Le code livré refuse explicitement, avec son motif. | 6 : transports (G15), végétation, bruit, risques naturels (G16), vent (G12), confort thermique (G13) |
 | `import-generique` | Seule la chaîne générique d'import et de composition GeoData existe, sans producteur thématique. | 8 : parcellaire, usages des bâtiments, voirie, hiérarchie routière, équipements, hydrographie, activités, contraintes |
-| `indisponible` | Ni producteur ni méthode sur main. | 8 : plein/vide, morphologie, hauteur, accessibilité, visibilité, demande immobilière, opportunités, synthèse multicritère |
+| `indisponible` | Ni producteur ni méthode sur main. | 7 : plein/vide, morphologie, hauteur, accessibilité, demande immobilière, opportunités, synthèse multicritère |
 
 ## Constats
 
@@ -30,4 +30,4 @@ Préparation du lot GDE-L09 (catalogue thématique, spécification 8.7, exigence
 
 Contrôles joués : garde 5/5. Deux mutations, un état hors liste et un intitulé de test faux, rendent chacune un échec.
 
-**English summary.** GDE-L09.0 maps the 36 diagram families from Dot's inventory to what `main@465f026c` can actually feed them: 11 wired producers, 3 tested but unwired, 6 qualified blocks, 8 generic imports only, 8 unavailable. Each producer cites an existing test. A `node --test` guard keeps the table aligned with the inventory and the code. It fills the GDE-07 gap recorded by the L00 audit.
+**English summary.** GDE-L09.0 maps the 36 diagram families from Dot's inventory to what `main@465f026c` can actually feed them: 13 wired producers, 2 tested but unwired, 6 qualified blocks, 8 generic imports only, 7 unavailable. Each producer cites an existing test. A `node --test` guard keeps the table aligned with the inventory and the code. It fills the GDE-07 gap recorded by the L00 audit.

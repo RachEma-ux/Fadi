@@ -91,6 +91,8 @@ export interface CoucheRecue {
   raster: DescriptionRaster | null;
   /** Niveau administratif de la couche (D-GD-42), lu dans la table des niveaux en base ; null hors découpage. */
   niveauAdministratif?: NiveauCoucheRecu | null;
+  /** Source du registre des prix : reprendre ses objets exige aussi le droit d'exporter les prix. */
+  sourcePrix?: boolean;
 }
 /** Niveau d'une couche de limites : rang (1 = le plus global) et noms, lus en base. */
 export interface NiveauCoucheRecu { readonly pays: string; readonly code: string; readonly rang: number; readonly singulier: string; readonly pluriel: string }
@@ -778,8 +780,8 @@ export async function lireAxonometrieDiagramme(id: string, revision: number, sig
   } };
 }
 export function lireCatalogueThematique(definition: import("@parcours/geodata-model").DefinitionDiagramme | null,
-  selection?: import("@parcours/geodata-model").SelectionCatalogue) {
-  return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
+  selection?: import("@parcours/geodata-model").SelectionCatalogue, signal?: AbortSignal) {
+  return appeler<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", { method: "POST", body: JSON.stringify({ definition, selection }), ...(signal && { signal }) });
 }
 
 /** T12 : jeu de contexte tel que rendu par l'API (centre `null` si le jeu est posé sous un site privé d'un autre compte). */

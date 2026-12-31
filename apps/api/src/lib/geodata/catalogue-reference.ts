@@ -6,10 +6,10 @@ import type { Executeur } from "./acces.js";
 
 // Référence L09.0 contrôlée par scripts/validation/gde-l09-0-sources.test.mjs.
 // Acquisition indépendante de l'inventaire des fichiers de référence courants.
-const empreinte = "afd92abf189c38eb7b3a3757dc4e481a13d4dc187954d0a78237fe9f441e84c3";
+const empreinte = "c56cce245836dea5cb8246e8ff2c68492d71c006663906bb0b91bcab9bdc3b78";
 const cheminDe = (e: string) => "acquisitions/gde/" + e + ".tsv";
 /** Éditions reconnues, de la plus récente à la plus ancienne. Une base qui n'a pas encore reçu la dernière garde la précédente. */
-const EDITIONS: readonly string[] = [empreinte];
+const EDITIONS: readonly string[] = [empreinte, "afd92abf189c38eb7b3a3757dc4e481a13d4dc187954d0a78237fe9f441e84c3"];
 export class ArchiveCatalogueInvalide extends Error {}
 class TableCatalogueAbsente extends Error {}
 

@@ -1,6 +1,6 @@
-import type { EtatDroit } from "@parcours/geodata-model";
+import type { Composition, EtatDroit } from "@parcours/geodata-model";
 import type { CarteRecue, CoucheRecue, ExportRecu, Fond } from "../client";
-import { qualifierSources } from "../etat/qualification-sorties";
+import { qualifierEchange, qualifierSources } from "../etat/qualification-sorties";
 import { IconeTabler } from "./IconeTabler";
 
 function Valeur({ texte }: { texte: string | null }) {
@@ -62,11 +62,44 @@ export function SourcesExportees({ sources }: Pick<ExportRecu, "sources">) {
   );
 }
 
-export function EchangeVectoriel() {
+/** Reprise des objets par Studio 05 et par la Planche (X-200) : ce qui part, ce qui ne part pas, et pourquoi. */
+const ETATS_ECHANGE = {
+  possible: { icone: "circle-check", texte: "Transmissible" },
+  refuse: { icone: "alert-triangle", texte: "Non transmissible" },
+  "non-evalue": { icone: "alert-circle", texte: "Non évalué" },
+} as const;
+
+export function EchangeVectoriel(p: { composition: Composition; couches: ReadonlyMap<string, CoucheRecue>; disponibilite?: CarteRecue["disponibilite"] | undefined }) {
+  const lignes = qualifierEchange(p.composition, p.couches, p.disponibilite);
   return (
-    <section className="gd-formulaire" data-gd-echange-vectoriel>
+    <section className="gd-formulaire gd-qualification" data-gd-echange-vectoriel>
       <h3 className="gd-case"><IconeTabler nom="vector" />Échange vectoriel</h3>
-      <p><strong>Indisponible</strong>{" "}<span>Contrat d'échange neutre non disponible.</span></p>
+      {lignes.length === 0 && <p>Aucune couche visible.</p>}
+      {lignes.map((l) => (
+        <details key={l.coucheId} data-gd-echange-couche={l.coucheId} data-gd-echange-etat={l.etat}>
+          <summary className="gd-echange-ligne">
+            <span className="gd-jeu-chevron"><IconeTabler nom="chevron-right" /></span>
+            <span className="gd-echange-nom">{l.etat === "non-evalue" ? <span>Fiche de la couche non lue</span> : <Valeur texte={l.titre ?? l.coucheId} />}</span>
+            <span className="gd-echange-etat"><IconeTabler nom={ETATS_ECHANGE[l.etat].icone} />{ETATS_ECHANGE[l.etat].texte}</span>
+          </summary>
+          {l.etat === "non-evalue" ? <p>La lecture de la fiche est en cours ou a échoué : rien n'est dit de cette couche.</p>
+            : l.motif ? <p className="gd-alerte">{l.motif}</p> : (
+            <dl>
+              <dt>Version enregistrée</dt><dd><Valeur texte={l.version} /></dd>
+              {l.prix && <><dt>Condition</dt><dd>Couche de prix : le droit d'exporter les prix est aussi exigé.</dd></>}
+              <dt>Dans Studio 05</dt><dd>Par un jeu de contexte, onglet « Mettre à disposition »</dd>
+              <dt>Dans la Planche</dt><dd>{l.planche === "voirie" ? "Voirie, autour de l'emplacement" : l.planche === "bati" ? "Bâti, autour de l'emplacement" : "Non reprise : seuls la voirie et le bâti qualifiés le sont"}</dd>
+            </dl>
+          )}
+        </details>
+      ))}
+      {lignes.some((l) => l.etat === "possible") && (
+        <dl>
+          <dt>Transmis</dt><dd>Géométrie exacte (WGS 84, longitude puis latitude), nom, propriétés publiées, source, licence, attribution</dd>
+          <dt>Non transmis</dt><dd>Couleurs et styles, propriétés non publiées</dd>
+        </dl>
+      )}
+      <p className="gd-discret">Le serveur vérifie de nouveau les droits à chaque lecture.</p>
     </section>
   );
 }

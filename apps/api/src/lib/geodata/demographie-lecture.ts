@@ -14,7 +14,7 @@ type Niveau = keyof typeof niveaux;
 
 /** Catalogue commun uniquement. Chaque lecture refait le contrôle des droits et des
  * fichiers de la version demandée, sans repli sur une autre édition. */
-const admissible = `
+export const admissible = `
   s.espace_id IS NULL AND v.espace_id IS NULL AND v.etat = 'publiee'
   AND v.qualification = 'qualifiee' AND NOT v.synthetique
   AND v.droits->>'consultation' = 'autorise' AND v.droits->>'calcul' = 'autorise'
