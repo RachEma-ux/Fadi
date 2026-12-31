@@ -1251,6 +1251,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-colorgram-renommer node apps/web/e2e/geodata-colorgram-renommer.mjs 2>&1 | tee -a e2e.log
+      # E34 : page GeoData réelle, lectures OpenStreetMap synthétiques ; carte, légende et vue 3D au même style, FR 1 280 et
+      # EN 390 px. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — Colorgram, voirie, bâti, végétation, eau et vue 3D (apps/web/e2e/geodata-colorgram-couches-3d.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-colorgram-couches-3d node apps/web/e2e/geodata-colorgram-couches-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-7 — onglet Source, carte existante et parcours FR/EN (apps/web/e2e/geodata-source.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
@@ -1317,12 +1324,12 @@ jobs:
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
       # GWS-552 : essais du Colorgram (modèle, portée, réponses), puis le vrai moteur de carte sur un Vite local, sans API ni
       # compte. La maquette d'origine (prototype.playwright.mjs) demande son fichier HTML, absent du dépôt : non jouée ici.
-      - name: Recette native du Colorgram — contours, sol et fond image protégé sur la carte GeoData (apps/web/e2e/colorgram/portee-carte-native.playwright.mjs)
+      - name: Recette native du Colorgram — contours, sol et fond image protégé sur la carte GeoData (apps/web/e2e/geodata-colorgram-carte-native.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node --experimental-strip-types --test apps/web/e2e/colorgram/modele.test.mjs apps/web/e2e/colorgram/scope.test.mjs apps/web/e2e/colorgram/reponses.playwright.mjs 2>&1 | tee -a e2e.log
-          node apps/web/e2e/colorgram/portee-carte-native.playwright.mjs 2>&1 | tee -a e2e.log
+          node apps/web/e2e/geodata-colorgram-carte-native.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
