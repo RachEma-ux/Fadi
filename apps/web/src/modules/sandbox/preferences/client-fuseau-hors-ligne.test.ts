@@ -62,4 +62,15 @@ describe("CPT-073 : heure légale sans réseau, dernière table reçue du serveu
     expect(await lireTable(zone, 2026)).toEqual({ table: neuve, copie: false });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it("serveur en panne au retour du réseau : la copie reste, à relire ; sa vraie réponse la remplace ensuite", async () => {
+    const { apresLecture } = await import("../planche/use-fuseau-solaire");
+    const copie = { zone, annee: 2026, table, copie: true };
+    expect(apresLecture(copie, zone, 2026, { table: null, copie: false })).toBe(copie);
+    expect(apresLecture(copie, zone, 2027, { table: null, copie: false })).toEqual({ zone, annee: 2027, table: null, copie: false });
+    const relue = apresLecture(copie, zone, 2026, { table: { ...table }, copie: false });
+    expect(relue.table).toBe(table);
+    expect(relue.copie).toBe(false);
+    const neuve = { ...table, tzdata: "2026d" };
+    expect(apresLecture(copie, zone, 2026, { table: neuve, copie: false }).table).toBe(neuve);
+  });
 });

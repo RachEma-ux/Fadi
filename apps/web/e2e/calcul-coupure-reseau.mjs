@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * Recette « Panne de réseau pendant un calcul » (CPT-073, B0f C40) : application construite servie par l'API (WEB_DIST),
- * vrai service worker, vrais Workers de calcul, coupure par `context.setOffline`. Rien n'est simulé.
+ * vrai service worker, vrais Workers de calcul, coupure par `context.setOffline`. Une seule réponse est posée : la panne 502 du point 2.
  * Témoin : les heures d'ensoleillement d'une boîte de 4 × 3 × 3 m, le 21 juin (Worker « fadi-planche-ensoleillement »).
  *
  * 1. coupure puis rechargement avant tout calcul : la Planche se rouvre avec son dessin, et le PREMIER calcul se fait sans
  *    réseau (le Worker vient du cache de ce build) ; aucune réponse de l'API n'est jamais dans ce cache ;
- * 2. retour du réseau : la table d'heure légale est relue au serveur, sans rechargement puis après rechargement, et le même
+ * 2. retour du réseau, le serveur répondant d'abord 502 (seule réponse posée par la recette) : la table d'heure légale est relue au serveur, sans rechargement puis après rechargement, et le même
  *    calcul rend les mêmes valeurs ;
  * 3. coupure pendant un calcul : il va à son terme, résultat entier, le dessin est inchangé ;
  * 4. rechargement pendant un calcul, sans réseau : aucun résultat partiel au retour, le calcul se refait à l'identique ;
@@ -173,6 +173,15 @@ try {
   await page.screenshot({ path: `${OUT}/1-calcul-sans-reseau.png` });
 
   // 2. Retour du réseau.
+  // Le serveur répond d'abord 502 : la copie et le résultat restent ; la reprise suivante lit la vraie table.
+  await context.route("**/sandbox/preferences/fuseau-solaire?**", (r) => r.fulfill({ status: 502, body: "" }));
+  const panne = page.waitForResponse((r) => r.url().includes("/sandbox/preferences/fuseau-solaire?") && r.status() === 502, { timeout: 30000 }).then(() => true, () => false);
+  await retablir();
+  const recue502 = await panne;
+  await page.waitForTimeout(500);
+  check("réseau revenu, serveur en panne : la copie et le résultat restent", recue502 && (await tableau.count()) === 1 && JSON.stringify(await valeurs()) === JSON.stringify(sansReseau));
+  await context.unroute("**/sandbox/preferences/fuseau-solaire?**");
+  await couper();
   const relue = tableRecue().then(() => true, () => false);
   await retablir();
   check("réseau revenu, page non rechargée : la table d'heure légale est relue au serveur", await relue);

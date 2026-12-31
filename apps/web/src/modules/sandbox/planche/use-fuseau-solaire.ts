@@ -40,6 +40,16 @@ export async function decalageServeur(zone: string, annee: number, mois: number,
   return instants ? (motifHeureCivile(instants) ?? instants[0]!.minutes) : "non-lue";
 }
 
+/**
+ * État après une lecture. Même table relue : le même objet reste, les calculs déjà faits aussi. Relecture sans réponse
+ * utilisable (serveur encore en panne au retour du réseau) : la copie déjà affichée reste, toujours à relire.
+ */
+export function apresLecture(e: Etat | null, zone: string, annee: number, lu: Lecture): Etat {
+  const avant = e?.zone === zone && e.annee === annee ? e : null;
+  if (!lu.table && avant?.table && avant.copie) return avant;
+  return { zone, annee, copie: lu.copie, table: avant?.table && lu.table && JSON.stringify(avant.table) === JSON.stringify(lu.table) ? avant.table : lu.table };
+}
+
 /** `lecture` : pas encore de réponse ; `echec` : lecture manquée, à refaire ; `lue` : table disponible, ou aucun fuseau à lire. */
 export type LectureFuseau = "lecture" | "echec" | "lue";
 export interface FuseauSolaireLu {
@@ -63,8 +73,7 @@ export function useFuseauSolaire(zone: string | null, annee: number, ouvert: boo
     const abort = new AbortController();
     void lireTable(zone, annee, abort.signal).then((lu) => {
       if (abort.signal.aborted) return;
-      // Même table relue : le même objet reste, les calculs déjà faits aussi.
-      setEtat((e) => ({ zone, annee, copie: lu.copie, table: e?.zone === zone && e.annee === annee && e.table && lu.table && JSON.stringify(e.table) === JSON.stringify(lu.table) ? e.table : lu.table }));
+      setEtat((e) => apresLecture(e, zone, annee, lu));
       setRepondu(essai);
     });
     return () => abort.abort();
