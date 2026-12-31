@@ -215,13 +215,13 @@ export function LegendeOsm(p: { voirie: boolean; bati: boolean; vegetation?: boo
     for (const b of barres()) { taille.observe(b); deplacement.observe(b, { attributes: true, attributeFilter: ["style"] }); }
     return () => { oublierCredits(); taille.disconnect(); deplacement.disconnect(); carte.style.removeProperty("--gd-legende-osm"); };
   }, [visible]);
-  const resume = [vu("voirie") && vu("bati") ? "Voirie et bâti" : vu("voirie") ? "Voirie" : vu("bati") ? "Bâti voisin" : null, vu("vegetation") ? "Végétation" : null, vu("eau") ? "Eau" : null].filter((x) => x !== null);
+  const resume = [p.voirie && p.bati ? "Voirie et bâti" : p.voirie ? "Voirie" : p.bati ? "Bâti voisin" : null, p.vegetation ? "Végétation" : null, p.eau ? "Eau" : null, !osm && p.bornage ? "Bornage du jeu" : null].filter((x) => x !== null);
   if (!visible) return null;
   return (
     <section ref={boite} className={`gd-legende-osm${pliee ? " gd-legende-pliee" : ""}`} style={droite === null ? undefined : { right: droite }} aria-label={osm ? "Légende du contexte OpenStreetMap" : p.bornage ? "Légende du bornage" : "Légende"} data-gd-legende-osm>
       <button type="button" className="gd-plier-legende" aria-expanded={!pliee} aria-controls="gd-legende-osm-liste" onClick={() => setPliee(!pliee)} data-gd-legende-plier>
         <span className={pliee ? "gd-chevron-osm gd-chevron-plie" : "gd-chevron-osm"} aria-hidden="true"><IconeTabler nom="chevron-down" /></span><strong>Légende</strong>
-        {pliee && <span className="gd-discret gd-legende-resume">{resume.length === 0 ? "Bornage du jeu" : resume.map((x, n) => <span key={x}>{n > 0 && ", "}<span>{x}</span></span>)}</span>}
+        {pliee && <span className="gd-discret gd-legende-resume">{resume.map((x, n) => <span key={x}>{n > 0 && ", "}<span>{x}</span></span>)}</span>}
       </button>
       <ul id="gd-legende-osm-liste" hidden={pliee}>
         {vu("voirie") && <>
