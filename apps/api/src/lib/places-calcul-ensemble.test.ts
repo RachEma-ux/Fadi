@@ -22,7 +22,7 @@ function emission() {
 it("métrés, émissions, contenus et triangulations ensemble : le budget est tenu, tout aboutit, toutes les places sont rendues", async () => {
   let pointe = 0;
   const releve = setInterval(() => { pointe = Math.max(pointe, occupationCalcul().enCours); }, 1);
-  const contenu = (compte: string, texte = modele, delai?: number) => lireIsole(compte, () => Promise.resolve({ genre: "planche", nom: "Villa", modele: texte }), false, delai);
+  const contenu = (compte: string, texte = modele, delai?: number) => lireIsole(compte, () => Promise.resolve({ genre: "planche", nom: "Villa", modele: texte, connus: [] }), false, delai);
   const e = emission();
   const [metres, emissions, contenus, tue, calque] = await Promise.all([
     Promise.all(["m1", "m2", "m3"].map((c) => lignesChiffrablesAPart(c, modele, "debit"))),
