@@ -51,7 +51,7 @@ const lireNombre = (s: string): number | null => {
   return s.trim() !== "" && Number.isFinite(n) ? n : null;
 };
 
-/** Emplacement lu d'une saisie (virgule ou point) ; le premier champ refusé est nommé, rien n'est corrigé en silence. */
+/** Emplacement lu d'une saisie (virgule ou point) ; le premier champ refusé est nommé, rien n'est corrigé en silence. Un nord laissé vide n'a pas de statut. */
 export function lireEmplacement(s: { readonly latitude: string; readonly longitude: string; readonly altitude: string; readonly nord: string; readonly lieu: string; readonly nordStatut?: string }): { readonly emplacement: Emplacement } | { readonly erreur: ChampEmplacement } {
   const latitude = lireNombre(s.latitude);
   if (latitude === null || latitude < -90 || latitude > 90) return { erreur: "latitude" };
@@ -62,7 +62,7 @@ export function lireEmplacement(s: { readonly latitude: string; readonly longitu
   const nord = s.nord.trim() === "" ? 0 : lireNombre(s.nord);
   if (nord === null) return { erreur: "nord" };
   const lieu = s.lieu.trim().slice(0, 120);
-  return { emplacement: { latitude, longitude, nord: normaliserNord(nord), ...(estStatutValeur(s.nordStatut) ? { nordStatut: s.nordStatut } : {}), ...(altitude !== undefined ? { altitude } : {}), ...(lieu ? { lieu } : {}) } };
+  return { emplacement: { latitude, longitude, nord: normaliserNord(nord), ...(s.nord.trim() !== "" && estStatutValeur(s.nordStatut) ? { nordStatut: s.nordStatut } : {}), ...(altitude !== undefined ? { altitude } : {}), ...(lieu ? { lieu } : {}) } };
 }
 
 export function estEmplacement(v: unknown): v is Emplacement {

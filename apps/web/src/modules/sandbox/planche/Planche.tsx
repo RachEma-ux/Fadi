@@ -1087,6 +1087,7 @@ import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportabl
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { chercherClassification } from "./classifications-client";
 import { lireEnsemblesExigences } from "./exigences-client";
+import { nordPourK1, zeroSaisiApres, type NordZeroSaisi, type SaisieNord } from "./nord-k1";
 import { empechementDuSite, georefDuSite, georefEnSession, nordEstEvalue, reprendreZeroIfc, texteGeorefIfc, texteHauteurIfc, type GeorefSite } from "./georef-ifc";
 import { type OptionsControleIfc, creerControleIfcGarde } from "./controle-ifc-garde";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
@@ -6659,10 +6660,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const emplacement: Emplacement | null = annotationsDe(hist.present.modele.annotations).reglages?.emplacement ?? null;
   // L'emplacement ne pilote les ombres que si son extension est active ; la réactiver réapplique latitude et nord.
   const emplacementActif = emplacement && !masquees.has("panneau:emplacement") ? emplacement : null;
-  const revisionK1 = useMemo(() => ({ chargeId, modele: hist.present.modele, sessionUi }),
-    [chargeId, hist.present.modele, sessionUi]);
+  // Le 0° posé pour les ombres quand le nord manque n'est pas transmis au relief : seul un nord attesté l'est (`nord-k1.ts`).
+  const dessinCourant = `${indexPlanches.courante}:${chargeId}`;
+  const [zeroSaisi, setZeroSaisi] = useState<NordZeroSaisi | null>(null);
+  const noterNord = (e: Emplacement | null, saisie: SaisieNord) => setZeroSaisi((avant) => zeroSaisiApres(avant, dessinCourant, e, saisie));
+  const [siteDuNord, setSiteDuNord] = useState<Parameters<typeof nordPourK1>[3]>(null);
+  const nordK1 = emplacement && nordPourK1(emplacement, dessinCourant, zeroSaisi, siteDuNord);
+  // Un nord déclaré ou retiré change la révision : une lecture en cours pour l'ancien nord ne se pose pas.
+  const revisionK1 = useMemo(() => ({ chargeId, modele: hist.present.modele, sessionUi, nordK1 }),
+    [chargeId, hist.present.modele, sessionUi, nordK1]);
   // Repère du dessin comparé à celui du document ouvert : même ±0,00 et même système vertical que le terrain GeoData.
-  const repereK1 = emplacement && { longitude: emplacement.longitude, latitude: emplacement.latitude, nord: emplacement.nord,
+  const repereK1 = emplacement && { longitude: emplacement.longitude, latitude: emplacement.latitude, nord: nordK1,
     zero: plancheDe(indexPlanches).altitudeRef ?? null,
     systemeVertical: systemeVerticalPlanche(plancheDe(indexPlanches).altitudeQualite, annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase) || null };
   const { scene: terrainScene, commande: commandeK1, documentOuvert: documentK1 } = useTerrainK1(revisionK1, repereK1, emplacement !== null, !readOnly, relireTerrainK1);
@@ -6950,6 +6958,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!emplacement) return;
     const { fuseau: _ancien, ...reste } = emplacement;
     nordSaisiRef.current = true;
+    noterNord(emplacement, "intact");
     poserEmplacement(fuseau ? { ...reste, fuseau } : reste, t("planche.emplacement.note.enregistre"));
   };
   // Écart 5 (maquette validée le 28 novembre 2026) : le nord vrai modifié dans Ombres est celui de l'Emplacement.
@@ -6958,6 +6967,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     nordSaisiRef.current = true;
     // Un autre nord n'hérite pas du statut de l'ancien.
     const { nordStatut: _ancien, ...reste } = emplacement;
+    noterNord({ ...reste, nord }, "saisi");
     poserEmplacement({ ...reste, nord }, t("planche.emplacement.note.enregistre"));
   };
   // Cas 2, lot 5 (n° 110) : course solaire depuis le point cliqué, masques formés par les objets de la Planche.
@@ -8010,6 +8020,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const { nordEvalue, lieu, ...reste } = e;
       if (readOnly) return;
       if (!nordEvalue) nordSaisiRef.current = false;
+      noterNord(reste, "vide");
       poserEmplacement({ ...reste, ...(lieu ? { lieu } : {}) }, t(nordEvalue ? "planche.sites.note.ouvert" : "planche.sites.note.nord-non-evalue", { nom: site.fiche.nom }));
       if (masquees.has("panneau:emplacement")) prefsSandbox.modifier({ ...prefsSandbox.preferences, extensions: basculerExtension(prefsSandbox.preferences.extensions, "emplacement", true) });
       setPanneau("emplacement");
@@ -8018,6 +8029,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   sitesProjetRef.current = sitesProjet;
   // Cas 2, lot 3 : pièces du permis et site avant émission (le site rattaché est lu dans la base dédiée par le menu Sites).
   const siteRattache = sitesProjet.site;
+  useEffect(() => setSiteDuNord(siteRattache), [siteRattache]);
   const etatSite: EtatSite | null = useMemo(
     () => (siteRattache ? { rattache: true, parcelle: siteRattache.parcelle !== null, nord: siteRattache.observations.nord !== undefined, altitude: siteRattache.observations.altitudeReference !== undefined } : null),
     [siteRattache],
@@ -8074,6 +8086,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const appliquerEmplacementGeoData = (g: EmplacementGeoDataLu) => {
     const pasAvant = histRef.current.present;
+    noterNord(g.emplacement, "vide");
     poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
     // Cas 2, lot 5 (n° 5) : un seul ±0,00. L'altitude reçue avec l'emplacement le déclare s'il ne l'est pas encore ;
     // un ±0,00 déjà déclaré n'est jamais remplacé en silence ; non lu du compte, il n'est pas pris pour absent.
@@ -8155,6 +8168,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (nord === null) return;
       // Aucune coordonnée n'est inventée : le nord ne s'enregistre que sur une position déjà saisie.
       if (!emplacement) return;
+      noterNord({ ...emplacement, nord }, "saisi");
       poserEmplacement({ ...emplacement, nord }, t("planche.emplacement.note.nord", { angle: nord.toLocaleString(NOMBRES, { maximumFractionDigits: 1 }) }));
       majOptions({ flecheNord: true });
     }
@@ -20855,7 +20869,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <PanneauPlanDecoupe decoupes={decoupes} lignes={lignesPanneaux} nomMatiere={nomMatiereDecoupe} reglages={reglagesDecoupe} onReglages={setReglagesDecoupe} portee={reglagesDebit.portee} onPortee={(p) => setReglagesDebit({ ...reglagesDebit, portee: p })} executer={executerDecoupe} disponibilite={disponibiliteCommandeDecoupe} />
             )}
             {panneau === "emplacement" && (
-              <PanneauEmplacement emplacement={emplacement} lecture={positionFigee} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
+              <PanneauEmplacement emplacement={emplacement} lecture={positionFigee} flecheNord={options.flecheNord} onEnregistrer={(e, saisieNord) => { nordSaisiRef.current = true; noterNord(e, saisieNord); poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
                 geodata={{ liste: geodataListe, chargement: geodataChargement, erreur: geodataErreur, onCharger: chargerEmplacementsGeoData, onAppliquer: appliquerEmplacementGeoData }}
                 zero={<SectionZeroProjet desaccord={desaccordVerticalZero} reference={referenceNiveaux} qualite={qualiteReference} lecture={readOnly || sessionUi !== null} session={sessionUi && t(cleZeroSession(sessionUi.zero, estInvite(sessionUi)))} nonLu={zeroNonLu} erreur={erreurZero} onReference={poserZero} onQualite={poserQualiteZero} />}
                 systemes={<SectionSystemes point={pointDeBase} vertical={systemeVerticalZero ?? ""} systemes={systemesConnus} lecture={positionFigee} onSysteme={poserSysteme} />} />
@@ -21128,7 +21142,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             {panneau === "terrain-site" && commandeC3 && (
               <PanneauC3 commande={commandeC3} modele={hist.present.modele} lecture={readOnly}
                 key={indexPlanches.courante} site={siteRattache}
-                emplacement={e => { nordSaisiRef.current = true; poserEmplacement(e, t("planche.terrain.commande.parcelle-fadi")); }}
+                emplacement={e => { nordSaisiRef.current = true; noterNord(e, "saisi"); poserEmplacement(e, t("planche.terrain.commande.parcelle-fadi")); }}
                 cible={emplacement && !nordSuppose(emplacement.nord) ? { origine:emplacement, zero:zeroTerrain(), systemeVertical:systemeVerticalTerrain ?? "" } : null}
                 choix={choixPlanche} ouvrir={ouvrirChoixPlanche} inserer={insererC3} erreur={erreurReference}
                 choisir={executerTerrain} appliquer={(avant, apres, titre) =>
