@@ -69,6 +69,13 @@ describe("GEO-OSM, carte d'une couche", () => {
     expect(doitLire("voirie", etat({ lecture: lecture([]) }), 14, [-7.32, 33.69, -7.29, 33.72])).toBe(false);
   });
 
+  it("une lecture qui vient d'échouer n'est pas redemandée sans fin : seul un autre bloc ou l'effacement de l'erreur la relance", () => {
+    const vue = [-7.32, 33.69, -7.29, 33.72], echec = etat({ erreur: "Réseau indisponible", blocEchoue: vue.join(",") });
+    expect(doitLire("voirie", echec, 14, vue)).toBe(false);
+    expect(doitLire("voirie", echec, 14, [-7.29, 33.69, -7.26, 33.72])).toBe(true);
+    expect(doitLire("voirie", { ...echec, erreur: null, blocEchoue: null }, 14, vue)).toBe(true);
+  });
+
   it("rubrique : deux couches, chacune avec sa propre icône", () => {
     const html = renderToStaticMarkup(createElement(RubriqueContexteOsm, { etats: { voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL }, zoom: 12, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, ouverte: true }));
     expect(html).toContain("Contexte OpenStreetMap (lu à l&#x27;emprise)");

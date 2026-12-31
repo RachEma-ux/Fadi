@@ -11,6 +11,8 @@ export interface EtatCoucheOsm {
   readonly lecture: LectureOsmRecue | null;
   readonly chargement: boolean;
   readonly erreur: string | null;
+  /** Bloc dont la lecture a échoué : il n'est pas redemandé seul (voir `doitLire`). */
+  readonly blocEchoue?: string | null;
 }
 export const ETAT_OSM_INITIAL: EtatCoucheOsm = Object.freeze({ active: false, lecture: null, chargement: false, erreur: null });
 
@@ -145,10 +147,16 @@ export function polygonesNonEvalues(l: LectureOsmRecue | null): { type: "Polygon
   });
 }
 
-/** Faut-il relire ? Couche active, zoom suffisant, et bloc de la vue différent du bloc lu. */
+/**
+ * Faut-il relire ? Couche active, zoom suffisant, et bloc de la vue différent du bloc lu. Un bloc qui vient d'échouer n'est
+ * pas redemandé tout de suite, sinon la page réessaierait sans fin pendant une coupure : il l'est au retour du réseau, sur
+ * un autre bloc, ou en retirant puis en remettant la couche.
+ */
 export function doitLire(couche: CoucheOsm, e: EtatCoucheOsm, zoom: number, blocVue: readonly number[]): boolean {
   if (!e.active || e.chargement || !zoomSuffisant(couche, zoom)) return false;
-  return !e.lecture || e.lecture.bloc.join(",") !== blocVue.join(",");
+  const bloc = blocVue.join(",");
+  if (e.erreur && e.blocEchoue === bloc) return false;
+  return !e.lecture || e.lecture.bloc.join(",") !== bloc;
 }
 
 /**

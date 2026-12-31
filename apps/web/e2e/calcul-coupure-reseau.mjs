@@ -7,7 +7,7 @@
  * 1. coupure puis rechargement avant tout calcul : la Planche se rouvre avec son dessin, et le PREMIER calcul se fait sans
  *    réseau (le Worker vient du cache de ce build) ; aucune réponse de l'API n'est jamais dans ce cache ;
  * 2. retour du réseau : le même calcul rend les mêmes valeurs ;
- * 3. coupure pendant un calcul : il va à son terme, résultat entier, le dessin est inchangé ;
+ * 3. coupure pendant un calcul : il va à son terme, avec les valeurs du même calcul fait en ligne, le dessin est inchangé ;
  * 4. rechargement pendant un calcul, sans réseau : aucun résultat partiel au retour, le calcul se refait à l'identique ;
  * 5. changement de compte sur le même navigateur : B ne voit ni dessin ni résultat de A, en ligne comme après un
  *    rechargement sans réseau ; A retrouve ensuite son dessin.
@@ -178,12 +178,17 @@ try {
   await pasGrille("0,2");
   await periode(...LONGUE);
   await lancer();
+  const enLigneLongue = await valeurs();
+  await section.locator("[data-planche-heures-effacer]").click();
+  await tableau.waitFor({ state: "detached" });
+  await lancer();
   await couper();
   const enCours = (await tableau.count()) === 0;
   const t0 = Date.now();
   const coupe = await valeurs();
   console.log(`i calcul fini ${Date.now() - t0} ms après la coupure`);
-  check("coupure pendant le calcul : résultat entier, dessin inchangé", enCours && coupe.length === 2 && (await dessin()) === reference, coupe.join(" ; "));
+  check("coupure pendant le calcul : mêmes valeurs que le même calcul en ligne, dessin inchangé",
+    enCours && enLigneLongue.length === 2 && JSON.stringify(coupe) === JSON.stringify(enLigneLongue) && (await dessin()) === reference, `${coupe.join(" ; ")} (en ligne : ${enLigneLongue.join(" ; ")})`);
 
   // 4. Rechargement pendant un calcul, toujours sans réseau.
   await section.locator("[data-planche-heures-effacer]").click();
