@@ -134,6 +134,36 @@ try {
     assert.deepEqual([f.disponible,f.motif,f.analyse],[false,"Aucun relief publié et autorisé ne couvre cette zone.",undefined]);
   }
 
+  // Le même calcul refait depuis une autre carte de même contenu (« Préparer la vue 3D » en crée une par diagramme) reste un seul
+  // résultat, le plus récent ; deux calculs qui diffèrent n'en désignent aucun ; un autre compte ne retrouve rien.
+  {
+    const jumelle = await zone({type:"Polygon",coordinates:[boite(-3,-3,3,3)]});
+    const parSelection = () => post("catalogue-thematique",{definition:null,selection:{zoneId:jumelle.zoneId,revision:jumelle.revision,carte:composition}});
+    const calculer = async (tolerance = 0) => {
+      const copie = await post("cartes",{nom:"T07 même contenu",composition},201);
+      const calcul = definition(jumelle, tolerance);
+      calcul.demande.composition = {carteId:copie.id,revision:copie.revision};
+      return post("decoupages",calcul);
+    };
+    const superposition = c => c.familles.find(f => f.famille === "superposition");
+    const premier = await calculer(), second = await calculer();
+    const contenu = ({composition: _c, ...reste}) => reste;
+    assert.deepEqual(contenu(second.resultat),contenu(premier.resultat),"témoin : même contenu, seule la carte diffère");
+    assert.notEqual(second.reference.id,premier.reference.id);
+    const retrouvee = superposition(await parSelection());
+    assert.equal(retrouvee.disponible,true,"même calcul fait deux fois : la famille reste ouverte");
+    assert.deepEqual(retrouvee.preuve.resultat,second.reference,"le plus récent des calculs identiques");
+    const ailleurs = await browser.newPage();
+    assert.equal((await inscrireAvecContexte(ailleurs.request,base,{email:"t07-"+randomUUID()+"@example.com",password:"gde-t07-"+randomUUID()})).status,201);
+    const autreCompte = await ailleurs.request.post(base+"/geodata/api/catalogue-thematique",{headers:{origin:base},
+      data:{definition:null,selection:{zoneId:jumelle.zoneId,revision:jumelle.revision,carte:composition}}});
+    assert.equal(superposition(await autreCompte.json()).disponible,false,"aucun résultat d'un autre compte");
+    await ailleurs.close();
+    await calculer(0.5);
+    const ambigue = superposition(await parSelection());
+    assert.deepEqual([ambigue.disponible,ambigue.motif],[false,"Aucun résultat qualifié pour cette sélection."],"deux résultats différents : aucun n'est choisi");
+  }
+
   const autreZone=await zone({type:"Polygon",coordinates:[boite(-4,-4,4,4)]});
   const autreCarte=await post("cartes",{nom:"T07 retrait",composition:{...composition,couches:composition.couches.slice(1)}},201);
   // Le panneau réel retrouve la référence L02 sans la recevoir du banc.
