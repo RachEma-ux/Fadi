@@ -8,16 +8,17 @@
  * le tampon est transféré, jamais copié. Ni React ni DOM. Aucune donnée : la rampe reste une couleur d'interface.
  */
 import type { Traitements } from "../../lib/calcul/protocole-worker";
-import { imageGrille, imageGrilleTypee, type GrilleTypee } from "./champs-ops";
+import { imageGrille, imageGrilleTypee, type GrilleTypee, type Rampe } from "./champs-ops";
 
 export const NATURE_CHAMP_IMAGE = "geodata.champ-image";
 /** Version de l'algorithme de l'image (rampe, sens des lignes, transparence) : à changer avec `imageGrille`. */
-export const VERSION_CHAMP_IMAGE = "1";
+export const VERSION_CHAMP_IMAGE = "2";
 
 /** Lot B8.1-c : la grille du pas arrive en tableaux typés (copie propre à la demande, tampons transférés). */
 export interface DemandeChampImage {
   readonly grille: GrilleTypee;
   readonly bornes: { readonly min: number; readonly max: number };
+  readonly rampe?: Rampe;
 }
 
 export type ImageChamp = NonNullable<ReturnType<typeof imageGrille>>;
@@ -46,6 +47,16 @@ export function motifDemandeChampImage(d: unknown): string | null {
   if (!objet(d) || !objet(d.bornes)) return "demande invalide";
   const { min, max } = d.bornes;
   if (typeof min !== "number" || typeof max !== "number" || !Number.isFinite(min) || !Number.isFinite(max) || min > max) return "bornes invalides";
+  const { rampe } = d;
+  if (rampe !== undefined) {
+    if (!Array.isArray(rampe) || rampe.length < 2 || rampe.length > 10) return "rampe invalide";
+    for (const couleur of rampe) {
+      if (!Array.isArray(couleur) || couleur.length !== 3) return "rampe invalide";
+      for (const canal of couleur) {
+        if (typeof canal !== "number" || !Number.isInteger(canal) || canal < 0 || canal > 255) return "rampe invalide";
+      }
+    }
+  }
   return motifGrille(d.grille);
 }
 
@@ -64,7 +75,7 @@ export const TRAITEMENTS_CHAMP_IMAGE: Traitements = {
       const motif = motifDemandeChampImage(d);
       if (motif) throw new Error(`Image du champ refusée : ${motif}.`);
       const t0 = performance.now();
-      const image = imageGrilleTypee(d.grille, d.bornes);
+      const image = imageGrilleTypee(d.grille, d.bornes, d.rampe);
       return { image, ms: Math.round(performance.now() - t0) };
     },
     transfert: (r: ReponseChampImage): Transferable[] => (r.image ? [r.image.rgba.buffer] : []),

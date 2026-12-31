@@ -3,7 +3,7 @@
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
 import { verifierRecuProfil, versionDuProfil, type RecuProfilTerrain } from "@parcours/geodata-model";
-import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
+import type { AbsenceRelief, ReponseVisibilite, CarteDeCollection, ContextePoint, CoucheOsm, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, FiltreCouche, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
@@ -664,7 +664,7 @@ export interface MailleOsmRecue {
 }
 /** GEO-OSM : lecture d'un bloc de 3 × 3 mailles d'une couche OpenStreetMap à l'emprise. */
 export interface LectureOsmRecue {
-  couche: "voirie" | "bati"; coucheId: string; bloc: [number, number, number, number]; mailles: MailleOsmRecue[];
+  couche: CoucheOsm; coucheId: string; bloc: [number, number, number, number]; mailles: MailleOsmRecue[];
   sitePriveActif: boolean; fournisseurConfigure: boolean; budget: { faites: number; parJour: number | null };
   /** Réglage du fournisseur : un refus (hôte hors fiche, adresse IP…) est rendu avec son motif, jamais pris pour une absence. */
   fournisseur?: { etat: "absent" | "refuse" | "configure"; motif: string | null };
@@ -675,7 +675,7 @@ export interface LectureOsmRecue {
 }
 export const apiOsm = {
   /** Lit le bloc de la vue : `bloc` = geste explicite « Lire par emprise anonymisée » (site privé actif). */
-  mailles: (couche: "voirie" | "bati", vue: readonly [number, number, number, number], mode: "vue" | "bloc", signal?: AbortSignal) =>
+  mailles: (couche: CoucheOsm, vue: readonly [number, number, number, number], mode: "vue" | "bloc", signal?: AbortSignal) =>
     appeler<LectureOsmRecue>(`/osm/${couche}/mailles?${new URLSearchParams({ bbox: vue.map((v) => v.toFixed(7)).join(","), mode })}`, signal ? { signal } : {}),
 };
 

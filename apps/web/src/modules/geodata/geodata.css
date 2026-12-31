@@ -628,8 +628,11 @@
 }
 .geodata-page .gd-colorgram-cards li{border:1px solid var(--gd-ligne);border-radius:8px;padding:5px;min-width:0}
 .geodata-page .gd-colorgram-load{width:100%;text-align:left;overflow-wrap:anywhere;margin-bottom:4px}
-.geodata-page .gd-colorgram-actions-privees{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.geodata-page .gd-colorgram-actions-privees{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.geodata-page .gd-colorgram-cards-privees{grid-template-columns:minmax(0,1fr)}
+.geodata-page .gd-colorgram .gd-colorgram-cadenas{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px}
 .geodata-page .gd-colorgram .gd-colorgram-actions-privees button{min-height:44px}
+.geodata-page .gd-colorgram .gd-colorgram-favori{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
 .geodata-page .gd-colorgram-renommer{display:grid;gap:4px;width:100%}
 .geodata-page .gd-colorgram-renommer input{width:100%;min-height:44px;box-sizing:border-box}
 @media(max-width:700px){
@@ -642,7 +645,9 @@
 }
 @media(max-width:700px){
   .geodata-page .gd-corps:has(> .gd-colorgram){padding-bottom:var(--gd-barre-bas,0px)}
-  .geodata-page .gd-corps:has(> .gd-colorgram) > .gd-carte{padding-bottom:0;--gd-barre-bas:0px}
+  /* Les barres flottantes de la carte restent sous le panneau, jamais par-dessus son en-tête. */
+  .geodata-page .gd-corps:has(> .gd-colorgram) > .gd-carte{padding-bottom:0;--gd-barre-bas:0px;isolation:isolate}
+  .geodata-page .gd-corps > .gd-colorgram{position:relative;z-index:1}
 }
 /* Onglet Source (SU-1, reprise de la PR 688) : carte à gauche, registre à droite ; en colonne sur téléphone. */
 
@@ -725,7 +730,7 @@
 .geodata-page .gd-champ-preuve ul{margin:0;padding-left:1rem}
 .geodata-page .gd-champ-pas,.geodata-page .gd-champ-point,.geodata-page .gd-recit-navigation{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.5rem 0}
 .geodata-page .gd-champ-point input{width:7rem}
-.geodata-page .gd-champ-rampe{display:inline-block;width:6rem;height:.6rem;vertical-align:middle;background:linear-gradient(90deg,rgb(247 244 214),rgb(94 168 160),rgb(32 64 120));border:1px solid var(--gd-ligne)}
+.geodata-page .gd-champ-rampe{display:inline-block;width:6rem;height:.6rem;vertical-align:middle;border:1px solid var(--gd-ligne)}
 .geodata-page .gd-recit{border-top:1px solid var(--gd-ligne);margin-top:.6rem;padding-top:.4rem}
 .geodata-page .gd-recit h4,.geodata-page .gd-recit h5{margin:.3rem 0}
 .geodata-page .gd-recit-motifs{color:var(--gd-alerte);font-size:.85rem}
@@ -800,6 +805,8 @@
 .geodata-page [data-gd-osm] .gd-alerte svg{vertical-align:-3px}
 .geodata-page .gd-osm-detail{margin:6px 0 0;padding-left:16px}
 .geodata-page .gd-legende-osm{position:absolute;right:12px;bottom:40px;z-index:3;background:var(--surface);border:1px solid var(--gd-ligne);border-radius:8px;padding:8px 12px;font-size:12px;max-width:260px}
+.geodata-page .gd-plier-legende{display:flex;align-items:center;gap:6px;min-height:28px;width:100%;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.geodata-page .gd-legende-osm ul[hidden]{display:none}
 .geodata-page .gd-legende-osm ul{list-style:none;margin:6px 0;padding:0}
 .geodata-page .gd-legende-osm li{display:flex;align-items:center;gap:8px;margin:3px 0}
 .geodata-page .gd-trait-osm{display:inline-block;width:36px;border-top:3px solid #577079}
@@ -807,10 +814,11 @@
 .geodata-page .gd-trait-desserte{border-top-width:1.6px}
 .geodata-page .gd-trait-non-evaluee{border-top-style:dashed;border-top-width:2px}
 .geodata-page .gd-aplat-osm,.geodata-page .gd-hachure-osm{display:inline-block;width:36px;height:14px;background:#e3ecee;border:1px solid #8aa3a8}
+.geodata-page .gd-trait-eau-intermittente{border-top-style:dashed}
 .geodata-page .gd-hachure-osm{background:repeating-linear-gradient(45deg,#e3ecee 0 4px,#8aa3a8 4px 6px)}
 .geodata-page .gd-trait-osm.gd-trait-bornage{border-top:3px dashed var(--gd-accent)}
 .geodata-page .gd-bornage-etiquette{background:#fff;border:1px solid var(--gd-ligne);border-radius:6px;padding:2px 8px;margin:0 0 4px 2px;font-size:12px;color:var(--gd-encre);white-space:nowrap;pointer-events:none}
-@media (max-width:720px){.geodata-page .gd-legende-osm{left:8px;right:8px;bottom:calc(34px + var(--gd-barre-bas, 0px));max-width:none}}
+@media (max-width:720px){.geodata-page .gd-legende-osm{left:8px;right:8px;bottom:calc(34px + var(--gd-barre-bas, 0px));max-width:none}.geodata-page .gd-plier-legende{min-height:44px}}
 
 /* T12-3 · onglet « Mettre à disposition » (jeu de contexte pour Studio 05), maquette v2 visée le 22.12.2026. */
 .geodata-page .gd-jeu-contexte h3{display:flex;align-items:center;gap:6px;margin:4px 0 8px}

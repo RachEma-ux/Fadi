@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MOTIFS_OSM } from "@parcours/geodata-model";
 import type { LectureOsmRecue, MailleOsmRecue } from "../client";
-import { doitLire, droiteLegendeOsm, ETAT_OSM_INITIAL, nonEvaluees, polygonesNonEvalues, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, TEXTE_CONFIDENTIALITE_OSM, type EtatCoucheOsm } from "../contexte-osm-ops";
+import { apresEchecOsm, batiEnVolume, constatOsm, delaiReprise, doitLire, ESSAIS_OSM_MAX, ROLES_OSM, rolesOsmPresents, droiteLegendeOsm, ETAT_OSM_INITIAL, nonEvaluees, polygonesNonEvalues, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, TEXTE_CONFIDENTIALITE_OSM, type EtatCoucheOsm } from "../contexte-osm-ops";
 import { CarteCoucheOsm, commandeCarteOsm, LegendeOsm, RACCOURCIS_CARTE_OSM, RubriqueContexteOsm } from "./ContexteOsm";
 
 const maille = (m: string, x: Partial<MailleOsmRecue> = {}): MailleOsmRecue => ({
@@ -23,6 +23,7 @@ const lecture = (mailles: MailleOsmRecue[], x: Partial<LectureOsmRecue> = {}): L
 });
 const etat = (x: Partial<EtatCoucheOsm> = {}): EtatCoucheOsm => ({ ...ETAT_OSM_INITIAL, active: true, ...x });
 /** Carte dépliée (le repli par défaut a ses propres témoins, plus bas). */
+const AUTRES = { vegetation: ETAT_OSM_INITIAL, eau: ETAT_OSM_INITIAL };
 const rendre = (p: Parameters<typeof CarteCoucheOsm>[0]) => renderToStaticMarkup(createElement(CarteCoucheOsm, { deplie: true, ...p }));
 const rien = () => undefined;
 
@@ -69,18 +70,40 @@ describe("GEO-OSM, carte d'une couche", () => {
     expect(doitLire("voirie", etat({ lecture: lecture([]) }), 14, [-7.32, 33.69, -7.29, 33.72])).toBe(false);
   });
 
-  it("une lecture qui vient d'échouer n'est pas redemandée sans fin : seul un autre bloc ou l'effacement de l'erreur la relance", () => {
-    const vue = [-7.32, 33.69, -7.29, 33.72], echec = etat({ erreur: "Réseau indisponible", blocEchoue: vue.join(",") });
-    expect(doitLire("voirie", echec, 14, vue)).toBe(false);
-    expect(doitLire("voirie", echec, 14, [-7.29, 33.69, -7.26, 33.72])).toBe(true);
-    expect(doitLire("voirie", { ...echec, erreur: null, blocEchoue: null }, 14, vue)).toBe(true);
+  it("lecture en échec : trois reprises à délai croissant, puis arrêt ; jamais relue seule sur le même bloc", () => {
+    const bloc = [-7.32, 33.69, -7.29, 33.72], ailleurs = [-7.29, 33.69, -7.26, 33.72];
+    const delais: (number | null)[] = [];
+    let e = etat();
+    for (let i = 0; i < 6; i++) {
+      e = apresEchecOsm(e, "503", bloc, "vue");
+      delais.push(delaiReprise("bati", e, 15));
+      expect(doitLire("bati", e, 15, bloc)).toBe(false);
+    }
+    expect(delais).toEqual([2000, 6000, 18000, null, null, null]);
+    expect(e.echec?.essais).toBe(ESSAIS_OSM_MAX);
+    // Un autre bloc de la vue est lu une fois ; couche masquée ou vue trop éloignée : aucune reprise.
+    expect(doitLire("bati", e, 15, ailleurs)).toBe(true);
+    const premier = apresEchecOsm(etat(), "503", bloc, "vue");
+    expect(delaiReprise("bati", { ...premier, active: false }, 15)).toBeNull();
+    expect(delaiReprise("bati", premier, 14)).toBeNull();
+    // Le geste explicite d'un site privé n'est jamais rejoué sans la personne.
+    expect(delaiReprise("bati", apresEchecOsm(etat(), "503", bloc, "bloc"), 15)).toBeNull();
+    const carte = { couche: "bati" as const, zoom: 15, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, onReessayer: rien };
+    expect(rendre({ ...carte, etat: premier })).toContain("Nouvel essai automatique dans quelques secondes.");
+    const arretee = rendre({ ...carte, etat: e });
+    expect(arretee).toContain("Aucun nouvel essai automatique ici.");
+    expect(arretee).toMatch(/aria-keyshortcuts="R" data-gd-osm-reessayer="bati"><svg[^]*Réessayer/);
+    expect(rendre({ ...carte, sitePriveActif: true, etat: e })).not.toContain("data-gd-osm-reessayer");
+    expect(rendre({ ...carte, etat: etat() })).not.toContain("data-gd-osm-echec");
   });
 
-  it("rubrique : deux couches, chacune avec sa propre icône", () => {
-    const html = renderToStaticMarkup(createElement(RubriqueContexteOsm, { etats: { voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL }, zoom: 12, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, ouverte: true }));
+  it("rubrique : quatre couches, chacune avec sa propre icône", () => {
+    const html = renderToStaticMarkup(createElement(RubriqueContexteOsm, { etats: { voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL, ...AUTRES }, zoom: 12, sitePriveActif: false, onBasculer: rien, onLireBloc: rien, ouverte: true }));
     expect(html).toContain("Contexte OpenStreetMap (lu à l&#x27;emprise)");
     expect(html).toContain('data-tabler="road"');
     expect(html).toContain('data-tabler="building"');
+    expect(html).toContain('data-tabler="tree"');
+    expect(html).toContain('data-tabler="droplet"');
     expect(html).toContain("data-gd-osm-resume-court");
   });
 });
@@ -150,7 +173,7 @@ describe("GEO-OSM, réglage du fournisseur refusé (revue E-27, P2-3)", () => {
 describe("GEO-OSM, règle d'or de la carte d'une couche (revue E-27, P2-5)", () => {
   const touche = (key: string, x: Partial<Parameters<typeof commandeCarteOsm>[0]> = {}) => commandeCarteOsm({ key, altKey: false, ctrlKey: false, metaKey: false, saisie: false, ...x });
   it("chaque commande a son icône et son raccourci déclaré (aria-keyshortcuts), lettres distinctes, sans Alt", () => {
-    expect(Object.values(RACCOURCIS_CARTE_OSM)).toEqual(["A", "L", "F"]);
+    expect(Object.values(RACCOURCIS_CARTE_OSM)).toEqual(["A", "L", "F", "R"]);
     const html = rendre({ couche: "voirie", etat: etat({ active: false }), zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien });
     expect(html).toMatch(/aria-keyshortcuts="A" data-gd-osm-basculer="voirie"><svg[^]*Ajouter à la carte/);
     expect(html).toMatch(/aria-keyshortcuts="F" data-gd-osm-detail="voirie"><svg[^]*Fiche de la couche/);
@@ -158,7 +181,7 @@ describe("GEO-OSM, règle d'or de la carte d'une couche (revue E-27, P2-5)", () 
     expect(actif).toMatch(/aria-keyshortcuts="A" data-gd-osm-basculer="voirie"><svg[^]*Retirer de la carte/);
     const prive = rendre({ couche: "voirie", etat: etat({ lecture: null }), zoom: 14, sitePriveActif: true, onBasculer: rien, onLireBloc: rien });
     expect(prive).toMatch(/aria-keyshortcuts="L" data-gd-osm-lire-bloc="voirie"><svg[^]*Lire par emprise anonymisée/);
-    expect(prive).toContain('aria-keyshortcuts="A L F"');
+    expect(prive).toContain('aria-keyshortcuts="A L F R"');
   });
   it("la touche répond sur la carte qui a le focus, jamais avec Alt, Ctrl, Cmd ni dans un champ", () => {
     expect(touche("a")).toBe("basculer");
@@ -182,16 +205,16 @@ describe("GEO-OSM, visa des captures du 22.12.2026 (repli, textes, titres, lége
     expect(html).toContain("Sur la carte, 54 objets.");
     expect(html).not.toContain("Retirer de la carte");
     expect(html).not.toContain("data-gd-osm-deplie");
-    expect(html).toContain('aria-keyshortcuts="A L F"');
+    expect(html).toContain('aria-keyshortcuts="A L F R"');
   });
 
   it("rubrique pliée par défaut, avec un résumé d'une ligne par couche affichée", () => {
-    const etats = { voirie: etat({ lecture: lues(9, 54) }), bati: etat({ lecture: lecture(MAILLES.map((m) => maille(m, { etat: "non-evaluee", motif: MOTIFS_OSM.budget, nbObjets: 0 }))) }) };
+    const etats = { voirie: etat({ lecture: lues(9, 54) }), bati: etat({ lecture: lecture(MAILLES.map((m) => maille(m, { etat: "non-evaluee", motif: MOTIFS_OSM.budget, nbObjets: 0 }))) }), ...AUTRES };
     const html = renderToStaticMarkup(createElement(RubriqueContexteOsm, { etats, zoom: 15, sitePriveActif: false, onBasculer: rien, onLireBloc: rien }));
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('id="gd-categorie-contexte-osm"');
     expect(html).toContain("Voirie : sur la carte, 54 objets · Bâti voisin : non évaluée");
-    const vide = renderToStaticMarkup(createElement(RubriqueContexteOsm, { etats: { voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL }, zoom: 15, sitePriveActif: false, onBasculer: rien, onLireBloc: rien }));
+    const vide = renderToStaticMarkup(createElement(RubriqueContexteOsm, { etats: { voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL, ...AUTRES }, zoom: 15, sitePriveActif: false, onBasculer: rien, onLireBloc: rien }));
     expect(vide).toContain("Aucune couche affichée.");
   });
 
@@ -219,7 +242,7 @@ describe("GEO-OSM, visa des captures du 22.12.2026 (repli, textes, titres, lége
     const html = rendre({ couche: "voirie", etat: etat({ lecture: lues(9, 54) }), zoom: 14, sitePriveActif: true, onBasculer: rien, onLireBloc: rien });
     expect(html).toContain("Site privé actif : aucune lecture automatique.");
     expect(html).not.toContain("rien n&#x27;est lu");
-    expect(resumeRubriqueOsm({ voirie: etat({ lecture: null }), bati: ETAT_OSM_INITIAL }, 14, true)).toBe("Voirie : site privé, aucune lecture automatique");
+    expect(resumeRubriqueOsm({ voirie: etat({ lecture: null }), bati: ETAT_OSM_INITIAL, ...AUTRES }, 14, true)).toBe("Voirie : site privé, aucune lecture automatique");
   });
 
   it("titre aligné à gauche contre son icône : pastille « Sur la carte » hors du bouton de repli", () => {
@@ -229,14 +252,14 @@ describe("GEO-OSM, visa des captures du 22.12.2026 (repli, textes, titres, lége
 
   it("attribution sous le titre de la rubrique dès qu'une couche affichée a été lue, même rubrique pliée", () => {
     const rubrique = (etats: Parameters<typeof RubriqueContexteOsm>[0]["etats"]) => renderToStaticMarkup(createElement(RubriqueContexteOsm, { etats, zoom: 14, sitePriveActif: false, onBasculer: rien, onLireBloc: rien }));
-    const pliee = rubrique({ voirie: etat({ lecture: lues(9, 54) }), bati: ETAT_OSM_INITIAL });
+    const pliee = rubrique({ voirie: etat({ lecture: lues(9, 54) }), bati: ETAT_OSM_INITIAL, ...AUTRES });
     expect(pliee).toContain('aria-expanded="false"');
     expect(pliee).toMatch(/data-gd-entete-categorie="contexte-osm">.*<\/button><div data-gd-osm-attribution-rubrique="true"><p[^>]*data-gd-attribution-osm/);
     expect(pliee).toContain("© contributeurs OpenStreetMap (ODbL)");
     expect(pliee).toContain('href="https://www.openstreetmap.org/copyright"');
     // Rien d'affiché, ou couche retirée de la carte : aucune donnée OSM montrée, aucune attribution.
-    expect(rubrique({ voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL })).not.toContain("data-gd-attribution-osm");
-    expect(rubrique({ voirie: etat({ active: false, lecture: lues(9, 54) }), bati: ETAT_OSM_INITIAL })).not.toContain("data-gd-attribution-osm");
+    expect(rubrique({ voirie: ETAT_OSM_INITIAL, bati: ETAT_OSM_INITIAL, ...AUTRES })).not.toContain("data-gd-attribution-osm");
+    expect(rubrique({ voirie: etat({ active: false, lecture: lues(9, 54) }), bati: ETAT_OSM_INITIAL, ...AUTRES })).not.toContain("data-gd-attribution-osm");
   });
 
   it("site privé : « Lire par emprise anonymisée » reste visible sur la carte pliée quand le geste est attendu", () => {
@@ -261,5 +284,51 @@ describe("GEO-OSM, visa des captures du 22.12.2026 (repli, textes, titres, lége
     // Une barre glissée dans la moitié gauche (sous le panneau) n'est pas un obstacle ; sans barre, marge de 12 px.
     expect(droiteLegendeOsm(carte, [{ left: 20, right: 60 }])).toBe(12);
     expect(droiteLegendeOsm(carte, [])).toBe(12);
+  });
+});
+
+describe("E34, couleurs, légende et volumes du contexte OpenStreetMap", () => {
+  const objets = (features: unknown[]) => ({ type: "FeatureCollection", features }) as LectureOsmRecue["objets"];
+  const lire = (l: LectureOsmRecue, features: unknown[]) => etat({ lecture: { ...l, objets: objets(features) } });
+  const toutes = lecture(MAILLES.map((m) => maille(m))), manquante = lecture(MAILLES.map((m, k) => maille(m, k ? {} : { etat: "non-evaluee", motif: MOTIFS_OSM.budget })));
+  const bat = (height?: string) => ({ type: "Feature", properties: { code: "w1", building: "yes", "building:levels": "3", ...(height ? { height } : {}) }, geometry: null });
+  const legende = (x: Partial<Parameters<typeof LegendeOsm>[0]>) => renderToStaticMarkup(createElement(LegendeOsm, { voirie: false, bati: false, nonEvaluees: false, ...x }));
+
+  it("« aucun objet lu » seulement si toutes les zones sont lues ; sinon « non lu », jamais une absence", () => {
+    expect(constatOsm(ETAT_OSM_INITIAL)).toBe("non-lu");
+    expect(constatOsm(etat())).toBe("non-lu");
+    expect(constatOsm(lire(manquante, []))).toBe("non-lu");
+    expect(constatOsm(lire(toutes, []))).toBe("aucun-objet");
+    expect(constatOsm(lire(manquante, [bat()]))).toBe("lu");
+    expect(legende({ eau: true, constats: { eau: "non-lu" } })).toContain("Eau : non lu");
+    expect(legende({ vegetation: true, constats: { vegetation: "aucun-objet" } })).toContain("Végétation, parcs et jardins : aucun objet lu");
+    expect(legende({ eau: true, constats: { eau: "non-lu" } })).not.toContain("data-gd-legende-eau");
+  });
+
+  it("seules les couches affichées et non vides donnent un rôle à peindre", () => {
+    const etats = { voirie: lire(toutes, [bat()]), bati: lire(toutes, []), vegetation: { ...lire(toutes, [bat()]), active: false }, eau: ETAT_OSM_INITIAL };
+    expect(rolesOsmPresents(etats)).toEqual(["roads"]);
+    expect(new Set(Object.values(ROLES_OSM)).size).toBe(4);
+  });
+
+  it("volumes : la hauteur de la source seule, jamais déduite des niveaux ; le reste est compté", () => {
+    const v = batiEnVolume(objets([bat("12"), bat("7.5 m"), bat("40'"), bat("12,5"), bat("0"), bat()]));
+    expect(v.objets!.features.map((f) => (f.properties as Record<string, unknown>)["hauteurM"])).toEqual([12, 7.5, undefined, undefined, undefined, undefined]);
+    expect([v.volumes, v.aPlat]).toEqual([2, 4]);
+    expect(legende({ bati: true, vue3D: v })).toContain("4 bâtiments à plat : hauteur non évaluée");
+    expect(legende({ bati: true, vue3D: { volumes: 2, aPlat: 1 } })).toContain("1 bâtiment à plat : hauteur non évaluée");
+    expect(legende({ vue3D: { volumes: 0, aPlat: 0 } })).toContain("Volumes : bâti voisin non lu");
+  });
+
+  it("la légende prend la couleur peinte de chaque rôle, zone d'étude comprise", () => {
+    const html = legende({ voirie: true, bati: true, vegetation: true, eau: true, couleurs: { roads: "#111111", buildings: "#222222", vegetation: "#333333", water: "#444444", studyBoundary: "#555555" } });
+    expect(html.match(/border-top-color:#111111/g)).toHaveLength(4);
+    expect(html).toMatch(/data-gd-legende-bati[^]*?background:#222222/);
+    expect(html).toMatch(/data-gd-legende-vegetation[^]*?background:#333333/);
+    expect(html.match(/#444444/g)).toHaveLength(3);
+    expect(html).toMatch(/data-gd-legende-zone-etude[^]*?border-top-color:#555555/);
+    // Seuls les signes présents sur la carte sont listés.
+    expect(legende({ voirie: true, eau: true, signes: new Set(["voirie:desserte", "eau:cours"]) }).match(/data-gd-legende-(voirie|eau)="[^"]*"/g)).toEqual(['data-gd-legende-voirie="desserte"', 'data-gd-legende-eau="cours"']);
+    expect(legende({ voirie: true })).not.toContain("style=");
   });
 });

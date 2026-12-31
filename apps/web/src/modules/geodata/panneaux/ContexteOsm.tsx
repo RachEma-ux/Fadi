@@ -9,17 +9,20 @@
  */
 import { ChevronPli } from "./ChevronPli";
 import { useLayoutEffect, useRef, useState } from "react";
-import { COUCHES_OSM, COUCHES_OSM_EMPRISE, type CoucheOsm } from "@parcours/geodata-model";
-import { detailOsm, droiteLegendeOsm, ficheInactive, ligneNonEvalueeOsm, mentionOsm, nonEvaluees, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type EtatCoucheOsm } from "../contexte-osm-ops";
+import { COUCHES_OSM, COUCHES_OSM_EMPRISE, originalColorgramPalette, resolvePalette, type CoucheOsm, type Role } from "@parcours/geodata-model";
+import { NOMS_COURTS_OSM, detailOsm, droiteLegendeOsm, ficheInactive, ligneNonEvalueeOsm, mentionOsm, nonEvaluees, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, suiteEchecOsm, TEXTE_CONFIDENTIALITE_OSM, zoomSuffisant, type ConstatOsm, type EtatCoucheOsm } from "../contexte-osm-ops";
 import { IconeTabler } from "./IconeTabler";
 
-const ICONES: Record<CoucheOsm, "road" | "building"> = { voirie: "road", bati: "building" };
+const ICONES: Record<CoucheOsm, "road" | "building" | "tree" | "droplet"> = { voirie: "road", bati: "building", vegetation: "tree", eau: "droplet" };
+
+/** Teintes de départ de la végétation et de l'eau, les mêmes que celles de la carte. */
+const NATIF = resolvePalette(originalColorgramPalette()).roles;
 
 /**
  * Règle d'or (revue E-27, P2-5) : chaque commande de la carte d'une couche a son icône et son raccourci. Les raccourcis
  * sont propres à la carte qui a le focus (lettre seule, sans Alt) : aucune lettre Alt de la page ni nouvelle porte.
  */
-export const RACCOURCIS_CARTE_OSM = Object.freeze({ basculer: "A", "lire-bloc": "L", fiche: "F" } as const);
+export const RACCOURCIS_CARTE_OSM = Object.freeze({ basculer: "A", "lire-bloc": "L", fiche: "F", reessayer: "R" } as const);
 export type CommandeCarteOsm = keyof typeof RACCOURCIS_CARTE_OSM;
 
 /** Commande d'une touche sur la carte d'une couche OSM qui a le focus, hors champ de saisie et sans modificateur. */
@@ -46,7 +49,7 @@ export function AttributionOsm(p: { attribution?: string | null; liens?: { copyr
 
 export function CarteCoucheOsm(p: {
   couche: CoucheOsm; etat: EtatCoucheOsm; zoom: number; sitePriveActif: boolean;
-  onBasculer(): void; onLireBloc(): void; detailOuvert?: boolean; deplie?: boolean;
+  onBasculer(): void; onLireBloc(): void; onReessayer?(): void; detailOuvert?: boolean; deplie?: boolean;
 }) {
   const decl = COUCHES_OSM_EMPRISE[p.couche];
   const [deplie, setDeplie] = useState(p.deplie ?? p.detailOuvert ?? false);
@@ -59,6 +62,15 @@ export function CarteCoucheOsm(p: {
   const mention = mentionOsm(p.etat.lecture);
   // Visa du 22.12.2026 : le geste attendu d'un site privé reste visible sur la carte pliée.
   const lireBloc = <button type="button" onClick={p.onLireBloc} disabled={p.etat.chargement} title={TEXTE_CONFIDENTIALITE_OSM} aria-keyshortcuts={RACCOURCIS_CARTE_OSM["lire-bloc"]} data-gd-osm-lire-bloc={p.couche}><IconeTabler nom="world" /> Lire par emprise anonymisée <kbd translate="no">{RACCOURCIS_CARTE_OSM["lire-bloc"]}</kbd></button>;
+  // Lecture en échec : la suite est dite et « Réessayer » reste visible, carte pliée ou non (site privé : le geste ci-dessus).
+  const suite = p.etat.active && zoomOk ? suiteEchecOsm(p.etat) : null;
+  const peutReessayer = suite !== null && !geste && !!p.onReessayer;
+  const reprise = suite !== null && (
+    <div className="gd-actions" data-gd-osm-echec={p.couche}>
+      {!geste && <p className="gd-alerte" role="status">{suite}</p>}
+      {peutReessayer && <button type="button" onClick={p.onReessayer} aria-keyshortcuts={RACCOURCIS_CARTE_OSM.reessayer} data-gd-osm-reessayer={p.couche}><IconeTabler nom="rotate-clockwise" /> Réessayer <kbd translate="no">{RACCOURCIS_CARTE_OSM.reessayer}</kbd></button>}
+    </div>
+  );
   const inactive = ficheInactive(p.etat.lecture);
   return (
     <li className={`gd-carte-couche${p.etat.active ? " gd-active" : ""}`} data-gd-osm={p.couche} tabIndex={0}
@@ -69,9 +81,11 @@ export function CarteCoucheOsm(p: {
         if (!c) return;
         if (c === "lire-bloc" && (!geste || p.etat.chargement)) return;
         if (c === "basculer" && geste) return;
+        if (c === "reessayer" && !peutReessayer) return;
         ev.preventDefault();
         if (c === "basculer") p.onBasculer();
         else if (c === "lire-bloc") p.onLireBloc();
+        else if (c === "reessayer") p.onReessayer?.();
         else { setDeplie(true); setOuvert(!ouvert); }
       }}>
       <div className="gd-ligne-titre gd-titre-osm">
@@ -83,6 +97,7 @@ export function CarteCoucheOsm(p: {
         {p.etat.active && <span className="gd-badge">Sur la carte</span>}
       </div>
       {!deplie && <p className="gd-discret" role="status" data-gd-osm-resume-court>{resumeCourtOsm(p.couche, p.etat, p.zoom, p.sitePriveActif)}</p>}
+      {reprise}
       {!deplie && geste && <div className="gd-actions">{lireBloc}</div>}
       {deplie && <div id={`gd-osm-carte-${p.couche}`} data-gd-osm-deplie>
       <AttributionOsm attribution={p.etat.lecture?.attribution} liens={p.etat.lecture?.liens} />
@@ -120,7 +135,7 @@ export function CarteCoucheOsm(p: {
 
 export function RubriqueContexteOsm(p: {
   etats: Readonly<Record<CoucheOsm, EtatCoucheOsm>>; zoom: number; sitePriveActif: boolean;
-  onBasculer(c: CoucheOsm): void; onLireBloc(c: CoucheOsm): void; ouverte?: boolean;
+  onBasculer(c: CoucheOsm): void; onLireBloc(c: CoucheOsm): void; onReessayer?(c: CoucheOsm): void; ouverte?: boolean;
 }) {
   const [ouverte, setOuverte] = useState(p.ouverte ?? false);
   const resume = resumeRubriqueOsm(p.etats, p.zoom, p.sitePriveActif);
@@ -133,7 +148,7 @@ export function RubriqueContexteOsm(p: {
       <button type="button" className="gd-entete-categorie" aria-expanded={ouverte} aria-controls="gd-categorie-contexte-osm" onClick={() => setOuverte(!ouverte)} data-gd-entete-categorie="contexte-osm">
         <ChevronPli ouvert={ouverte} />
         <span className="gd-nom-categorie">Contexte OpenStreetMap (lu à l'emprise)</span>
-        <span className={`gd-compte${actives ? " gd-compte-actif" : ""}`}>{actives ? `${actives}/2` : "2"}</span>
+        <span className={`gd-compte${actives ? " gd-compte-actif" : ""}`}>{actives ? `${actives}/${COUCHES_OSM.length}` : COUCHES_OSM.length}</span>
       </button>
       {lue && <div data-gd-osm-attribution-rubrique><AttributionOsm attribution={lue.attribution} liens={lue.liens} /></div>}
       {!ouverte && <p className="gd-discret gd-resume-rubrique-osm" role="status" data-gd-osm-resume-rubrique>{resume ?? "Aucune couche affichée."}</p>}
@@ -141,7 +156,7 @@ export function RubriqueContexteOsm(p: {
         <div id="gd-categorie-contexte-osm">
           <p className="gd-discret">Données collaboratives, exhaustivité non garantie.</p>
           <ul className="gd-liste">
-            {COUCHES_OSM.map((c) => <CarteCoucheOsm key={c} couche={c} etat={p.etats[c]} zoom={p.zoom} sitePriveActif={p.sitePriveActif} onBasculer={() => p.onBasculer(c)} onLireBloc={() => p.onLireBloc(c)} />)}
+            {COUCHES_OSM.map((c) => <CarteCoucheOsm key={c} couche={c} etat={p.etats[c]} zoom={p.zoom} sitePriveActif={p.sitePriveActif} onBasculer={() => p.onBasculer(c)} onLireBloc={() => p.onLireBloc(c)} onReessayer={p.onReessayer && (() => p.onReessayer!(c))} />)}
           </ul>
         </div>
       )}
@@ -155,10 +170,29 @@ export function RubriqueContexteOsm(p: {
  * OpenStreetMap n'y figure que si une couche OSM est affichée ou retenue dans le jeu, et seulement celle de la fiche de
  * source rendue par une lecture (GEO-OSM P3-1 : aucune valeur de repli dans le code). Visa du 22.12.2026 : la légende et
  * son attribution restent lisibles en entier, à gauche des barres d'outils de la carte, même déplacées.
+ * E34 : chaque signe prend la couleur que la carte donne à son rôle ; une couche affichée sans objet dit « non lu » ou
+ * « aucun objet lu », jamais une absence ; en 3D, les bâtiments sans hauteur dans la source restent à plat et sont comptés.
  */
-export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boolean; bornage?: { zonesNonLues: boolean; osm: boolean } | null;
+export interface ConstatsLegende { readonly voirie?: ConstatOsm | null; readonly bati?: ConstatOsm | null; readonly vegetation?: ConstatOsm | null; readonly eau?: ConstatOsm | null }
+export function LegendeOsm(p: { voirie: boolean; bati: boolean; vegetation?: boolean; eau?: boolean; nonEvaluees: boolean;
+  /** Constat de lecture des couches affichées ; absent : aucun avis. */
+  constats?: ConstatsLegende;
+  /** Couleurs peintes par la palette Colorgram appliquée ; la zone d'étude n'est légendée que si elle est peinte. */
+  couleurs?: Partial<Readonly<Record<Role, string>>>;
+  /** Signes présents sur la carte (`signesOsm`) : seuls ceux-là sont listés ; absent : tous. */
+  signes?: ReadonlySet<string>;
+  /** Vue 3D : bâtiments en volume, et bâtiments laissés à plat faute de hauteur. */
+  vue3D?: { readonly volumes: number; readonly aPlat: number } | null; bornage?: { zonesNonLues: boolean; osm: boolean } | null;
   attribution?: string | null; liens?: { copyright: string; correction: string } | null }) {
-  const visible = p.voirie || p.bati || !!p.bornage;
+  const osm = p.voirie || p.bati || !!p.vegetation || !!p.eau;
+  const k = p.couleurs ?? {};
+  const [pliee, setPliee] = useState(false);
+  const signe = (s: string) => !p.signes || p.signes.has(s);
+  const visible = osm || !!p.bornage || !!p.vue3D || !!k.studyBoundary;
+  const trait = (c?: string) => (c ? { borderTopColor: c } : undefined);
+  const aplat = (c?: string) => (c ? { background: c } : undefined);
+  const avis = (["voirie", "bati", "vegetation", "eau"] as const).flatMap((c) => (p[c] && (p.constats?.[c] ?? "lu") !== "lu" ? [{ c, constat: p.constats![c]! }] : []));
+  const vu = (c: "voirie" | "bati" | "vegetation" | "eau") => p[c] && (p.constats?.[c] ?? "lu") === "lu";
   const boite = useRef<HTMLElement | null>(null);
   const [droite, setDroite] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -175,21 +209,33 @@ export function LegendeOsm(p: { voirie: boolean; bati: boolean; nonEvaluees: boo
   }, [visible]);
   if (!visible) return null;
   return (
-    <section ref={boite} className="gd-legende-osm" style={droite === null ? undefined : { right: droite }} aria-label={p.voirie || p.bati ? "Légende du contexte OpenStreetMap" : "Légende du bornage"} data-gd-legende-osm>
-      <strong>Légende</strong>
-      <ul>
-        {p.voirie && <>
-          <li data-gd-legende-voirie="principale"><span className="gd-trait-osm gd-trait-principale" aria-hidden="true" />Voie principale</li>
-          <li data-gd-legende-voirie="secondaire"><span className="gd-trait-osm gd-trait-secondaire" aria-hidden="true" />Voie secondaire</li>
-          <li data-gd-legende-voirie="desserte"><span className="gd-trait-osm gd-trait-desserte" aria-hidden="true" />Desserte</li>
-          <li data-gd-legende-voirie="non-evaluee"><span className="gd-trait-osm gd-trait-non-evaluee" aria-hidden="true" />Classe non évaluée</li>
+    <section ref={boite} className="gd-legende-osm" style={droite === null ? undefined : { right: droite }} aria-label={osm ? "Légende du contexte OpenStreetMap" : p.bornage ? "Légende du bornage" : "Légende"} data-gd-legende-osm>
+      <button type="button" className="gd-plier-legende" aria-expanded={!pliee} aria-controls="gd-legende-osm-liste" onClick={() => setPliee(!pliee)} data-gd-legende-plier>
+        <span className={pliee ? "gd-chevron-osm gd-chevron-plie" : "gd-chevron-osm"} aria-hidden="true"><IconeTabler nom="chevron-down" /></span><strong>Légende</strong>
+      </button>
+      <ul id="gd-legende-osm-liste" hidden={pliee}>
+        {vu("voirie") && <>
+          {signe("voirie:principale") && <li data-gd-legende-voirie="principale"><span className="gd-trait-osm gd-trait-principale" style={trait(k.roads)} aria-hidden="true" />Voie principale</li>}
+          {signe("voirie:secondaire") && <li data-gd-legende-voirie="secondaire"><span className="gd-trait-osm gd-trait-secondaire" style={trait(k.roads)} aria-hidden="true" />Voie secondaire</li>}
+          {signe("voirie:desserte") && <li data-gd-legende-voirie="desserte"><span className="gd-trait-osm gd-trait-desserte" style={trait(k.roads)} aria-hidden="true" />Desserte</li>}
+          {signe("voirie:non-evaluee") && <li data-gd-legende-voirie="non-evaluee"><span className="gd-trait-osm gd-trait-non-evaluee" style={trait(k.roads)} aria-hidden="true" />Classe non évaluée</li>}
         </>}
-        {p.bati && <li data-gd-legende-bati><span className="gd-aplat-osm" aria-hidden="true" />Bâti voisin</li>}
+        {vu("bati") && <li data-gd-legende-bati><span className="gd-aplat-osm" style={aplat(k.buildings)} aria-hidden="true" />Bâti voisin</li>}
+        {vu("vegetation") && <li data-gd-legende-vegetation><span className="gd-aplat-osm" style={aplat(k.vegetation ?? NATIF.vegetation)} aria-hidden="true" />Végétation, parcs et jardins</li>}
+        {vu("eau") && <>
+          {signe("eau:surface") && <li data-gd-legende-eau="surface"><span className="gd-aplat-osm" style={aplat(k.water ?? NATIF.water)} aria-hidden="true" />Plan d'eau</li>}
+          {signe("eau:cours") && <li data-gd-legende-eau="cours"><span className="gd-trait-osm" style={trait(k.water ?? NATIF.water)} aria-hidden="true" />Cours d'eau</li>}
+          {signe("eau:cours-intermittent") && <li data-gd-legende-eau="cours-intermittent"><span className="gd-trait-osm gd-trait-eau-intermittente" style={trait(k.water ?? NATIF.water)} aria-hidden="true" />Cours d'eau intermittent ou couvert</li>}
+        </>}
+        {k.studyBoundary && <li data-gd-legende-zone-etude><span className="gd-trait-osm" style={trait(k.studyBoundary)} aria-hidden="true" />Zone d'étude</li>}
+        {avis.map(({ c, constat }) => <li key={c} data-gd-legende-constat={c} data-constat={constat}>{constat === "non-lu" ? `${NOMS_COURTS_OSM[c]} : non lu` : `${NOMS_COURTS_OSM[c]} : aucun objet lu`}</li>)}
+        {p.vue3D && <li data-gd-legende-3d>{!vu("bati") ? "Volumes : bâti voisin non lu" : p.vue3D.aPlat === 0 ? "Volumes : hauteur de la source"
+          : p.vue3D.aPlat > 1 ? `${p.vue3D.aPlat} bâtiments à plat : hauteur non évaluée` : `${p.vue3D.aPlat} bâtiment à plat : hauteur non évaluée`}</li>}
         {p.nonEvaluees && <li data-gd-legende-maille><span className="gd-hachure-osm" aria-hidden="true" />Zone non évaluée</li>}
         {p.bornage && <li data-gd-legende-bornage><span className="gd-trait-osm gd-trait-bornage" aria-hidden="true" />Bornage du jeu</li>}
         {p.bornage?.zonesNonLues && <li data-gd-legende-zone-non-lue><span className="gd-hachure-osm" aria-hidden="true" />Zone non lue · Non évalué</li>}
       </ul>
-      {(p.voirie || p.bati || p.bornage?.osm) && <AttributionOsm attribution={p.attribution} liens={p.liens} />}
+      {(osm || p.bornage?.osm) && <AttributionOsm attribution={p.attribution} liens={p.liens} />}
     </section>
   );
 }

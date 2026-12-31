@@ -7,8 +7,8 @@
  * remplacée par une valeur de repli.
  */
 import {
-  COLORGRAM_MOODS, COLORGRAM_ROLES, estPaletteOrigine, rolesIndisponibles2D, createColorgramSession, validateColorgramSession, validatePalette, resolvePalette,
-  type Mood, type MoodParameters, type PaletteV1, type Role, type SessionColorgram,
+  COLORGRAM_MOODS, COLORGRAM_ROLES, couleursPeintes2D, estPaletteOrigine, createColorgramSession, validateColorgramSession, validatePalette, resolvePalette,
+  type Mood, type MoodParameters, type PaletteV1, type Role, type RolesPresents2D, type SessionColorgram,
 } from "@parcours/geodata-model";
 import type { BrouillonColorgramRecu, CatalogueColorgramRecu, FavoriColorgramRecu, PaletteColorgramRecue } from "../../client";
 
@@ -112,9 +112,12 @@ export function adapterPersonnelles(palettes: readonly PaletteColorgramRecue[]):
   });
 }
 
-/** Favoris de démonstration (les seuls que le panneau propose d'étoiler). */
-export const favorisDemonstration = (favoris: readonly FavoriColorgramRecu[]): string[] =>
-  favoris.filter((f) => f.genre === "demonstration").map((f) => f.paletteId);
+/** Favoris du compte, séparés par genre : une palette privée et une palette de démonstration n'ont pas la même clé. */
+export interface FavorisParGenre { readonly demonstration: readonly string[]; readonly personnelle: readonly string[] }
+export const favorisParGenre = (favoris: readonly FavoriColorgramRecu[]): FavorisParGenre => ({
+  demonstration: favoris.filter((f) => f.genre === "demonstration").map((f) => f.paletteId),
+  personnelle: favoris.filter((f) => f.genre === "personnelle").map((f) => f.paletteId),
+});
 
 /**
  * GWS-533 : renommer une palette privée. Révision attendue = celle de la liste ; un nom déjà porté par une autre palette
@@ -156,15 +159,15 @@ export function provenancePalette(applique: PaletteV1, privees: readonly Palette
 }
 
 /**
- * Bloc Colorgram de l'image exportée : null pour les couleurs natives (rien n'est peint). Le contour de zone n'est légendé
- * que si une zone d'étude est affichée sur la carte exportée (`zoneAffichee`).
+ * Bloc Colorgram de l'image exportée : null pour les couleurs natives (rien n'est peint). Un rôle n'est légendé que si
+ * la carte exportée montre au moins un de ses objets (`presents`) : contour d'une zone active, par exemple.
  */
-export function colorgramExporte(applique: PaletteV1, fond: "neutre" | "image", libelles: Readonly<Record<Role, string>>, privees: readonly PaletteNommee[] | null, demonstrations: readonly PaletteNommee[] | null, zoneAffichee = true):
+export function colorgramExporte(applique: PaletteV1, fond: "neutre" | "image", libelles: Readonly<Record<Role, string>>, privees: readonly PaletteNommee[] | null, demonstrations: readonly PaletteNommee[] | null, presents: RolesPresents2D):
   { provenance: string; style: string; roles: { libelle: string; couleur: string }[] } | null {
   if (estPaletteOrigine(applique)) return null;
   const style = resolvePalette(applique);
-  const indisponibles = rolesIndisponibles2D(fond);
-  const roles = COLORGRAM_ROLES.filter((r) => applique.bindings[r] !== null && !indisponibles[r] && (zoneAffichee || r !== "studyBoundary")).map((r) => ({ libelle: libelles[r], couleur: style.roles[r] }));
+  const couleurs = couleursPeintes2D(applique, fond, presents);
+  const roles = COLORGRAM_ROLES.flatMap((r) => (couleurs[r] ? [{ libelle: libelles[r], couleur: couleurs[r] }] : []));
   if (!roles.length) return null;
   return { provenance: provenancePalette(applique, privees, demonstrations), style: style.styleRevision, roles };
 }
