@@ -15,9 +15,9 @@ Le plan (§4, voie C) demande, pour V01, que chaque exigence soit « recettée o
 | `LOT_NON_LIVRE` | Lot du plan non fusionné sur main : G11, G14, G18, G21, G22 | 28 |
 | `REEMPLOI_NON_RACCORDE` | Capacité présente hors GeoData (Planche, Studio, Atelier), raccord non livré | 11 |
 | `RECETTE_NAVIGATEUR_NON_JOUEE` | Preuve par recette Chromium (`apps/web/e2e/geodata*.mjs`), non jouée pour ce lot | 6 |
-| `RECETTE_BASE_NON_JOUEE` | Preuve par test API sur PostGIS jetable, refusé sans base (`TARGET_REQUIRED`) | 5 |
+| `RECETTE_BASE_NON_JOUEE` | Preuve par test API sur PostGIS jetable, refusé sans base (`TARGET_REQUIRED`) | 8 |
 | `TEST_PROPRE_ABSENT` | Fonction présente, aucun test n'asserte la recette entière | 3 |
-| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée, ou une partie manque (« Partiel » dans le constat) | 22 |
+| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée, ou une partie manque (« Partiel » dans le constat) | 19 |
 | **Recettées** | A02, A09, A11, A14, B07, B18, B24, C01, C02, D07, T02, T05, X10 | 13 |
 | **Total** | | **140** |
 
@@ -26,6 +26,8 @@ Les lignes recettées ne valent pas parité : elles disent seulement que la rece
 ## Reprise du 25 décembre 2026 : vingt-cinq lignes essayées
 
 Vingt-cinq lignes ont reçu un essai chacune, sur le critère écrit pour elles. Huit passent « recettée » (A09, A14, B07, B18, B24, C01, D07, X10). Dix-sept restent en « blocage qualifié », motif `FONCTION_ABSENTE` : leur constat commence par « Partiel », dit ce qui est prouvé et ce qui manque. L'essai d'une ligne partielle affirme l'absence ; il échoue le jour où la fonction arrive, et la ligne est alors à relire.
+
+À la réunion d’E65 et d’E60, les témoins A04 et A05 vérifient le nouveau contrat des formes et de la place des sites. Les deux lignes attendent le résultat sur la base de CI. L01 et L08 suivent aussi les strates et le 3DM d’E65. Le téléchargement reste à vérifier sur la composition, et SKP reste absent. Le bilan du 25 décembre conserve ses résultats historiques.
 
 Essais : `packages/geodata-model/src/archimap.test.ts`, `packages/sandbox-planche-model/src/archimap-fabrication.test.ts`, `apps/api/src/lib/geodata/archimap-glb.test.ts` et la recette `apps/web/e2e/geodata-archimap.mjs`, jouée en local sur un vrai serveur et une base jetable, puis en CI. Une recette ne vaut preuve que si la CI la lance. Les décomptes du tableau des motifs tiennent compte de cette reprise ; le reste de la note décrit toujours `cc22d74c`.
 

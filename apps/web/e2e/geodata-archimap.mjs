@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { cercleWgs84, COMPOSITION_INITIALE, longueurM, originalColorgramPalette } from "@parcours/geodata-model";
+import { COMPOSITION_INITIALE, longueurM, originalColorgramPalette } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
@@ -70,34 +70,45 @@ try {
   const couche = (k, style = { mode: "simple", couleur: "#2b8cbe" }) => ({ coucheId: k.coucheId, versionId: k.versionId, visible: true, opacite: 1, filtre: null, style });
   const composer = (couches, plus = {}) => ({ ...COMPOSITION_INITIALE, camera: { lon: LIEU[0], lat: LIEU[1], zoom: 16, cap: 0 }, couches, ...plus });
 
-  // A04 : un cercle et un rectangle créés, relus, comparés aux valeurs de référence.
+  // A04 : le cercle et le rectangle déclarés sont gardés, ainsi que les mesures du contour relu.
   {
-    const rayon = 100, anneau = cercleWgs84({ lon: LIEU[0], lat: LIEU[1] }, rayon);
-    const tour = (z) => longueurM(relire(z).geometrie.coordinates[0].map(([lon, lat]) => ({ repere: "geographic", lon, lat })));
-    const rond = await zone("Cercle témoin", { type: "Polygon", coordinates: [anneau] });
-    const droit = await zone("Rectangle témoin", boite(-60, -40, 60, 40));
+    const rayon = 100, centre = { lon: LIEU[0], lat: LIEU[1] };
+    const formeRonde = { type: "cercle", centre, rayonM: rayon };
+    const formeDroite = { type: "rectangle", centre, estOuestM: 120, nordSudM: 80 };
+    const rond = await c.post("zones", { nature: "zone", nom: "Cercle témoin", forme: formeRonde, provenance: "coordonnees" });
+    const droit = await c.post("zones", { nature: "zone", nom: "Rectangle témoin", forme: formeDroite, provenance: "coordonnees" });
+    const libre = await zone("Contour témoin", boite(-60, -40, 60, 40));
     const { zones } = await c.lire("zones");
     const relire = (z) => zones.find((x) => x.id === z.id);
+    const tour = (z) => longueurM(relire(z).geometrie.coordinates[0].map(([lon, lat]) => ({ repere: "geographic", lon, lat })));
+    assert.deepEqual(relire(rond).forme, formeRonde);
+    assert.deepEqual(relire(droit).forme, formeDroite);
+    assert.equal(relire(libre).forme, null, "un contour libre ne déclare aucune forme");
     proche(relire(rond).aireM2, Math.PI * rayon ** 2, 0.01, "aire du cercle");
     proche(tour(rond), 2 * Math.PI * rayon, 0.01, "périmètre du cercle");
     proche(relire(droit).aireM2, 120 * 80, 0.001, "aire du rectangle");
     proche(tour(droit), 400, 0.001, "périmètre du rectangle");
-    const cles = Object.keys(relire(rond));
-    assert.ok(!cles.some((k) => /perimetre|rayon|primitive|forme/i.test(k)), "la zone garderait maintenant sa forme : relire A04");
-    ligne("A04", "manque", "aire et périmètre justes à la relecture ; le cercle et le rectangle ne sont gardés que comme contours, sans leur forme");
+    ligne("A04", "constat", "cercle et rectangle relus avec leur forme saisie, aire et périmètre comparés aux valeurs attendues, contour libre sans forme");
   }
 
-  // A05 : site et zone enregistrés à part ; le site déplacé hors de la zone est accepté sans rien dire.
+  // A05 : le site se déplace librement, sa place est relue séparément et la zone reste intacte.
   {
-    const etude = await zone("Zone du site", boite(-200, -200, 200, 200));
+    const compte = await ouvrirCompte("archimap-sites");
+    const etude = await compte.post("zones", { nature: "zone", nom: "Zone du site", geometrie: boite(-200, -200, 200, 200), provenance: "dessin" });
     const forme = (g) => ({ repere: "geographic", ...g });
-    const site = await c.post("sites", { nom: "Site témoin", origine: "dessin", geometrie: forme(boite(-20, -20, 20, 20)) });
-    const deplace = await c.put(`sites/${site.id}`, { nom: "Site témoin", origine: "dessin", geometrie: forme(boite(980, -20, 1020, 20)), revisionAttendue: site.revision });
+    const site = await compte.post("sites", { nom: "Site témoin", origine: "dessin", geometrie: forme(boite(-20, -20, 20, 20)) });
+    const place = async () => (await compte.lire("sites-zones")).places[site.id];
+    assert.deepEqual(await place(), { etat: "dedans", zone: { id: etude.id, nom: etude.nom } });
+    const deplace = await compte.put(`sites/${site.id}`, { nom: "Site témoin", origine: "dessin", geometrie: forme(boite(980, -20, 1020, 20)), revisionAttendue: site.revision });
     assert.equal(deplace.revision, site.revision + 1);
-    const intacte = (await c.lire("zones")).zones.find((z) => z.id === etude.id);
+    const intacte = (await compte.lire("zones")).zones.find((z) => z.id === etude.id);
     assert.deepEqual([intacte.revision, intacte.geometrie], [etude.revision, etude.geometrie], "déplacer le site ne touche pas la zone");
-    assert.ok(!/zone|inclus|dehors|hors/i.test(JSON.stringify({ ...deplace, geometrie: null, nom: null })), "une règle d'inclusion serait dite : relire A05");
-    ligne("A05", "manque", "site et zone indépendants ; aucune règle d'inclusion n'est appliquée ni annoncée");
+    assert.ok(!/zone|inclus|dehors|hors/i.test(JSON.stringify({ ...deplace, geometrie: null, nom: null })), "la réponse d'écriture ne contient aucune qualification de place");
+    const hors = await place();
+    assert.equal(hors.etat, "hors");
+    assert.deepEqual(hors.zone, { id: etude.id, nom: etude.nom });
+    assert.ok(Number.isFinite(hors.distanceM) && hors.distanceM > 0, "distance hors de la zone");
+    ligne("A05", "constat", "site et zone indépendants, déplacement accepté et révision du site seule modifiée, place lue de dedans à hors avec distance");
   }
 
   // A09 : 16 km² mesurés, chronométrés, avec les octets reçus, la mémoire de la page et l'avertissement de lecture.
@@ -129,8 +140,11 @@ try {
     };
     c.page.on("response", peser);
     const ouverture = performance.now();
-    await c.page.goto(`${base}/geodata#carte=${carte.id}`);
-    await c.page.waitForResponse((r) => r.url().includes("/tuiles/") && r.ok());
+    const cheminTuile = `/geodata/api/tuiles/${encodeURIComponent(grille.coucheId)}/`;
+    await Promise.all([
+      c.page.waitForResponse((r) => r.ok() && new URL(r.url()).pathname.startsWith(cheminTuile)),
+      c.page.goto(`${base}/geodata#carte=${carte.id}`),
+    ]);
     await c.page.locator("canvas.maplibregl-canvas").waitFor();
     await c.page.waitForLoadState("networkidle");
     const ouvertureMs = Math.round(performance.now() - ouverture);

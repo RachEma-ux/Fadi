@@ -102,6 +102,8 @@ test('V01 [−] une étape éteinte, un échec avalé ou une simple mention ne v
   const etape = (garde, commande) => `      - name: Essai\n        if: ${garde}\n        run: |\n          ${commande}\n`;
   const tranche = "${{ matrix.shard == 'geodata' }}", node = 'node apps/web/e2e/geodata-archimap.mjs', journal = '2>&1 | tee -a e2e.log';
   assert.equal(recettesLancees(etape(tranche, `FADI_RECETTE_JETABLE=oui ${node} ${journal}`)).size, 1);
+  const echecAvale = readFileSync(join(racine, "scripts", "validation", "fixtures", "v01-recette-echec-avale.yml"), "utf8");
+  assert.equal(recettesLancees(echecAvale).size, 0, "une commande dont l’échec est avalé ne compte pas");
   for (const [garde, commande] of [['false', `${node} ${journal}`], [tranche, `${node} || :`], [tranche, `echo "${node}" ${journal}`], [tranche, `# ${node} ${journal}`]]) {
     assert.equal(recettesLancees(etape(garde, commande)).size, 0, `${garde} : ${commande}`);
   }
