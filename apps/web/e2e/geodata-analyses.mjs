@@ -86,11 +86,13 @@ try {
       // Liste des éditions du climat en échec une fois : alerte et nouvelle tentative.
       let echecs = 0;
       await p.route("**/analyses-territoire/climat/editions", route => (echecs++ === 0 ? route.fulfill({ status: 500, body: "{}" }) : route.continue()));
-      // Densité : la réponse du premier indicateur arrive en retard.
+      // Densité : la recette retient la réponse du premier indicateur jusqu'au changement de choix.
+      let liberer;
+      const retenue = new Promise(suite => { liberer = suite; });
       await p.route("**/analyses-territoire/statistiques", async route => {
         const corps = route.request().postDataJSON();
-        if (corps.operation === "densite-km2" && corps.zone.indicateurId !== temoinB) await new Promise(r => setTimeout(r, 1500));
-        await route.continue();
+        if (corps.operation === "densite-km2" && corps.zone.indicateurId !== temoinB) await retenue;
+        await route.continue().catch(() => {}); // demande déjà abandonnée par la page
       });
       await p.goto(base + "/geodata");
       await p.locator("[data-gd-loupe]").click();
@@ -156,9 +158,13 @@ try {
       const options = await choix.locator("option").evaluateAll(os => os.map(o => ({ v: o.value, t: o.textContent })).filter(o => o.v));
       const a = options.find(o => o.v !== temoinB), b = options.find(o => o.v === temoinB);
       await choix.selectOption(a.v);
+      const finie = r => r.url().endsWith("/analyses-territoire/statistiques") && r.postDataJSON().operation === "densite-km2";
+      const terminee = Promise.race(["requestfinished", "requestfailed"].map(e => p.waitForEvent(e, { predicate: finie })));
       await stats.locator("[data-gd-analyse-calculer]").click();
       await choix.selectOption(b.v);
-      await p.waitForTimeout(2000);
+      liberer();
+      await terminee;
+      await p.evaluate(() => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f))));
       assert.equal(await stats.locator("[data-gd-analyse-densite]").count(), 0, "réponse tardive affichée");
       await stats.locator("[data-gd-analyse-calculer]").click();
       await stats.locator(`[data-gd-analyse-densite='${b.v}'] [data-gd-analyse-rubrique]`).waitFor();
