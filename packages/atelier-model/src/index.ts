@@ -20,6 +20,7 @@ export * from "./studio/fusion-variantes.js";
 export * from "./studio/mise-a-jour-planche.js";
 export * from "./studio/import-dxf.js";
 export * from "./studio/import-ifc/import-ifc.js";
+export { schemasEntete } from "./studio/import-ifc/step.js";
 export * from "./studio/non-natifs/non-natifs.js";
 export * from "./studio/graphismes/graphismes.js";
 export * from "./studio/reperes.js";

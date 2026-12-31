@@ -10,7 +10,7 @@
  * - repère : `IfcMapConversion` (est, nord, hauteur, axe X, échelle) et nom du `IfcProjectedCRS`, lus tels quels.
  */
 import * as WebIFC from "web-ifc";
-import type { AnnotationIfcLue, EtageIfcLu, LectureIfc, MotifUniteIfc, ProduitIfcLu } from "@parcours/atelier-model";
+import { schemasEntete, type AnnotationIfcLue, type EtageIfcLu, type LectureIfc, type MotifUniteIfc, type ProduitIfcLu } from "@parcours/atelier-model";
 import { pointsCourbeIndexee, type SegmentIndexeIfc } from "@parcours/sandbox-planche-model/courbes-indexees-ifc";
 import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, type BornesIfcServeur } from "./ifc-bornes.js";
 
@@ -69,6 +69,9 @@ export class UniteIfcADemander extends Error {
 
 /** `metresChoisis` : unité choisie à l'écran ; elle ne sert que si le fichier ne donne pas la sienne. */
 export async function lireIfc(octets: Uint8Array, bornes: BornesIfcServeur = BORNES_IFC_SERVEUR, metresChoisis?: number): Promise<LectureIfc> {
+  // web-ifc lirait le premier schéma sans rien dire ; l'en-tête précède les données.
+  const schemas = schemasEntete(new TextDecoder("latin1").decode(octets.subarray(0, 65536)));
+  if (schemas.length > 1) throw new Error(`son en-tête déclare plusieurs schémas (${schemas.map((s) => s.slice(0, 64)).join(", ")}). Aucun n'est choisi à votre place.`);
   const api = await ifcApi();
   try {
     return lireModele(api, octets, bornes, metresChoisis);

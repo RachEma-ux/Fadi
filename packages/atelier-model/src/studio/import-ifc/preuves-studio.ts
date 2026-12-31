@@ -12,15 +12,15 @@ const guid = (e: Entite) => {
   return g && GUID.test(g) ? g : undefined;
 };
 const nomExport = "Fadi_StudioExport", nomMur = "Fadi_StudioWall", nomBaie = "Fadi_StudioOpening", nomDalle = "Fadi_StudioSlab";
-const nomPoteau = "Fadi_StudioColumn", nomPoutre = "Fadi_StudioBeam";
-const noms = new Set([nomExport, nomMur, nomBaie, nomDalle, nomPoteau, nomPoutre]);
+const nomPoteau = "Fadi_StudioColumn", nomPoutre = "Fadi_StudioBeam", nomVolume = "Fadi_StudioFreeSolid";
+const noms = new Set([nomExport, nomMur, nomBaie, nomDalle, nomPoteau, nomPoutre, nomVolume]);
 const murs = new Set(["IFCWALL", "IFCWALLSTANDARDCASE"]);
 const baies = new Set(["IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE"]);
 const dalles = new Set(["IFCSLAB", "IFCSLABSTANDARDCASE"]);
 const poteaux = new Set(["IFCCOLUMN", "IFCCOLUMNSTANDARDCASE"]);
 const poutres = new Set(["IFCBEAM", "IFCBEAMSTANDARDCASE"]);
 const nomPour = (type: string) => murs.has(type) ? nomMur : baies.has(type) ? nomBaie : dalles.has(type) ? nomDalle
-  : poteaux.has(type) ? nomPoteau : poutres.has(type) ? nomPoutre : undefined;
+  : poteaux.has(type) ? nomPoteau : poutres.has(type) ? nomPoutre : type === "IFCBUILDINGELEMENTPROXY" ? nomVolume : undefined;
 const ajout = <T>(m: Map<number, T[]>, k: number, v: T) => {
   const a = m.get(k);
   if (a) a.push(v);
@@ -36,6 +36,8 @@ export interface IdentiteIfcStudio {
   volumes: ReadonlyMap<string, number>;
   /** Angles écrits en radians. */
   angles: ReadonlyMap<string, number>;
+  /** Nombres sans unité (`IfcReal`). */
+  reels: ReadonlyMap<string, number>;
 }
 export type PreuveObjetStudio = { etat: "tiers" } | { etat: "refus"; motif: string } | ({ etat: "native" } & IdentiteIfcStudio);
 const tiers = { etat: "tiers" } as const;
@@ -48,11 +50,12 @@ interface Valeurs {
   aires: Map<string, number>;
   volumes: Map<string, number>;
   angles: Map<string, number>;
+  reels: Map<string, number>;
   uniteNonCompatible: boolean;
 }
 function valeurs(f: StepFichier, jeu: Entite): Valeurs | undefined {
   const etiquettes = new Map<string, string>(), longueurs = new Map<string, number>(), comptes = new Map<string, number>(), aires = new Map<string, number>();
-  const volumes = new Map<string, number>(), angles = new Map<string, number>();
+  const volumes = new Map<string, number>(), angles = new Map<string, number>(), reels = new Map<string, number>();
   const vus = new Set<string>();
   let uniteNonCompatible = false;
   for (const r of liste(attr(jeu, 4))) {
@@ -72,9 +75,10 @@ function valeurs(f: StepFichier, jeu: Entite): Valeurs | undefined {
     } else if (v.type === "IFCAREAMEASURE" && valeur?.t === "num" && Number.isFinite(valeur.v) && attr(e, 3)?.t === "null") aires.set(nom, valeur.v);
     else if (v.type === "IFCVOLUMEMEASURE" && valeur?.t === "num" && Number.isFinite(valeur.v) && attr(e, 3)?.t === "null") volumes.set(nom, valeur.v);
     else if (v.type === "IFCPLANEANGLEMEASURE" && valeur?.t === "num" && Number.isFinite(valeur.v) && attr(e, 3)?.t === "null") angles.set(nom, valeur.v);
+    else if (v.type === "IFCREAL" && valeur?.t === "num" && Number.isFinite(valeur.v) && attr(e, 3)?.t === "null") reels.set(nom, valeur.v);
     else if (v.type === "IFCINTEGER" && valeur?.t === "num" && Number.isSafeInteger(valeur.v) && valeur.v >= 0) comptes.set(nom, valeur.v);
   }
-  return { etiquettes, longueurs, comptes, aires, volumes, angles, uniteNonCompatible };
+  return { etiquettes, longueurs, comptes, aires, volumes, angles, reels, uniteNonCompatible };
 }
 
 /** Indexe les preuves déjà écrites par Studio, sans lire Name/Tag comme identité. */
@@ -112,16 +116,18 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
   const natif = [...f.entites.values()].some(e => e.type === "IFCPROPERTYSET" && noms.has(texte(attr(e, 2)) ?? ""));
   const p = projet.length === 1 && guidUnique(projet[0]!) && exporte.length === 1 && preuveUnique(exporte[0]!)
     ? valeurs(f, exporte[0]!.jeu) : undefined;
-  const exportQualifie = facteur === 1 && f.schemas.length === 1 && f.schemas[0] === "IFC4X3_ADD2" && p?.etiquettes.get("Schema") === "studio-document/1"
-    && idValide(p.etiquettes.get("DocumentId")) && p.etiquettes.get("Frame") === "local-2d (x, y) → local-3d (x, y, z), m"
-    && p.comptes.has("ArchitecturalWalls") && p.comptes.has("Openings");
+  const enteteQualifiee = facteur === 1 && f.schemas.length === 1 && f.schemas[0] === "IFC4X3_ADD2" && p?.etiquettes.get("Schema") === "studio-document/1"
+    && idValide(p.etiquettes.get("DocumentId")) && p.etiquettes.get("Frame") === "local-2d (x, y) → local-3d (x, y, z), m";
+  const exportQualifie = enteteQualifiee && p.comptes.has("ArchitecturalWalls") && p.comptes.has("Openings");
+  // Un document sans mur ni ouverture n'écrit que le compte de ses volumes libres.
+  const volumesQualifies = enteteQualifiee && p.comptes.has("FreeSolids");
   const objets = new Map<number, Valeurs | undefined>();
   const studioComptes = new Map<string, number>();
   // Comparaison des clés de génération, avant calcul des GUID. Un ID natif
   // peut être unique mais entrer en collision avec le rôle dérivé d'un autre.
   const cles = new Map<string, number>();
   const reservees = new Set(["project", "site", "building", "storey", "rel-project-site", "rel-site-building", "rel-building-storey", "rel-storey-elements", "pset|export", "rel-pset|export"]);
-  const clesArchitecture = (id: string, type: "wall" | "opening" | "structure", genre?: string) => [
+  const clesArchitecture = (id: string, type: "wall" | "opening" | "structure" | "solid", genre?: string) => [
     id, "pset|" + type + "|" + id, "rel-pset|" + type + "|" + id,
     ...(type === "opening" ? ["rel-voids|" + id] : []),
     ...(type === "opening" && (genre === "porte" || genre === "fenetre") ? [genre + "|" + id, "rel-fills|" + id] : []),
@@ -169,14 +175,14 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
       if (!axe) continue;
     }
     // Sans jeu de propriétés Studio, l'objet est tiers : une dalle reste convertie en prisme libre, un poteau ou une
-    // poutre reste conservé non natif.
-    const structure = nom === nomDalle || nom === nomPoteau || nom === nomPoutre;
+    // poutre reste conservé non natif, comme un proxy.
+    const structure = nom === nomDalle || nom === nomPoteau || nom === nomPoutre || nom === nomVolume;
     if (!j.length && structure) continue;
     const v = j.length === 1 && preuveUnique(j[0]!) ? valeurs(f, j[0]!.jeu) : undefined;
     objets.set(e.n, v);
     const propre = v?.etiquettes.get("StudioId");
     if (idValide(propre)) {
-      for (const k of clesArchitecture(propre, nom === nomMur ? "wall" : structure ? "structure" : "opening", v?.etiquettes.get("DeclaredKind"))) ajouterCle(k, e.n);
+      for (const k of clesArchitecture(propre, nom === nomMur ? "wall" : nom === nomVolume ? "solid" : structure ? "structure" : "opening", v?.etiquettes.get("DeclaredKind"))) ajouterCle(k, e.n);
     }
     for (const jeu of j) {
       const id = (v ?? valeurs(f, jeu.jeu))?.etiquettes.get("StudioId");
@@ -185,7 +191,7 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
   }
   const lire = (e: Entite): PreuveObjetStudio => {
     if (!objets.has(e.n)) return tiers;
-    if (!exportQualifie) return refus("Preuve de l’export natif Studio absente ou ambiguë.");
+    if (!(nomPour(e.type) === nomVolume ? volumesQualifies : exportQualifie)) return refus("Preuve de l’export natif Studio absente ou ambiguë.");
     const v = objets.get(e.n), id = v?.etiquettes.get("StudioId");
     if (!v || !idValide(id)) return refus("StudioId manquant ou jeu de propriétés ambigu.");
     if (!guidUnique(e)) return refus("GlobalId absent, invalide ou dupliqué.");
@@ -193,7 +199,7 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     if (v.uniteNonCompatible) return refus("Unité explicite de mesure non compatible avec le mètre Studio.");
     if (pris.has(id)) return refus("StudioId déjà pris dans le document.");
     if (collisions.has(e.n)) return refus("StudioId incompatible avec un GlobalId dérivé au réexport.");
-    return { etat: "native", id, etiquettes: v.etiquettes, longueurs: v.longueurs, comptes: v.comptes, aires: v.aires, volumes: v.volumes, angles: v.angles };
+    return { etat: "native", id, etiquettes: v.etiquettes, longueurs: v.longueurs, comptes: v.comptes, aires: v.aires, volumes: v.volumes, angles: v.angles, reels: v.reels };
   };
   function verifierBaie(e: Entite, mur: Entite | undefined, baie: IdentiteIfcStudio, remplissage: Entite | undefined): string | undefined {
     const v = qVoids.get(e.n);
@@ -214,5 +220,8 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     const v = lire(e);
     if (v.etat === "native") reserves.add(v.id);
   }
-  return { lire, verifierBaie, reserves };
+  // Le nombre d'ouvertures annoncé par l'export est comparé à celles du fichier : un écart est dit, jamais corrigé.
+  const annoncees = p?.etiquettes.get("Schema") === "studio-document/1" ? p.comptes.get("Openings") : undefined;
+  const lues = [...f.entites.values()].filter((e) => baies.has(e.type)).length;
+  return { lire, verifierBaie, reserves, ...(annoncees !== undefined && annoncees !== lues ? { ecartOuvertures: { annoncees, lues } } : {}) };
 }

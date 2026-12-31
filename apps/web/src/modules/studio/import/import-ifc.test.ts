@@ -69,6 +69,7 @@ describe("Boîte « Importer IFC » (TEST-028)", () => {
     expect(lireIfc("bonjour", doc)).toEqual({ erreur: MESSAGE_IFC_ILLISIBLE });
     expect(messageImportIfc(new StudioValidationError("ifc.schema", "schéma IFC non pris en charge : CIS2 (IFC2X3, IFC4, IFC4X3 lus)"))).toBe("Schéma IFC non pris en charge : CIS2. Schémas lus : IFC2X3, IFC4, IFC4X3.");
     expect(messageImportIfc(new Error("x"))).toBe(MESSAGE_IFC_ILLISIBLE);
+    expect(lireIfc(RECETTE.replace(/FILE_SCHEMA\(\('IFC2X3'\)\)/, "FILE_SCHEMA(('IFC2X3','IFC4'))"), doc)).toEqual({ erreur: "En-tête IFC ambigu : le fichier déclare plusieurs schémas (IFC2X3, IFC4). Rien n’est importé ; aucun n’est choisi à votre place." });
   });
 
   it("la boîte : « Ajouter au brouillon » désactivé sans fichier ; lecture seule annoncée", () => {
@@ -118,9 +119,10 @@ describe("Boîte « Modèles externes » (TR-EX-066)", () => {
 });
 
 it("décompte de l'aperçu : seulement les types présents, une phrase claire si rien n'est natif", () => {
-  const vide = { murs: 0, ouvertures: 0, portes: 0, fenetres: 0, dalles: 0, poteaux: 0, poutres: 0, prismes: 0, total: 0 };
+  const vide = { murs: 0, ouvertures: 0, portes: 0, fenetres: 0, dalles: 0, poteaux: 0, poutres: 0, prismes: 0, boites: 0, total: 0 };
   expect(decompteNatifs(vide)).toBe("Aucun objet natif à ajouter.");
   expect(decompteNatifs({ ...vide, poteaux: 2, poutres: 1, total: 3 })).toBe("3 objets natifs à ajouter : 2 poteaux, 1 poutre.");
+  expect(decompteNatifs({ ...vide, prismes: 1, boites: 2, total: 3 })).toBe("3 objets natifs à ajouter : 1 prisme libre, 2 boîtes.");
   expect(decompteNatifs({ ...vide, murs: 1, ouvertures: 2, fenetres: 1, total: 3 })).toBe("3 objets natifs à ajouter : 1 mur, 2 ouvertures dont 1 fenêtre.");
 });
 
@@ -128,7 +130,7 @@ describe("Traductions anglaises (import IFC, éléments non natifs, modèles ext
   it("chaque texte d'interface a sa traduction dans en.json", () => {
     const textes = [
       "Importer IFC", "Modèles externes", "Fichier IFC", "Schéma :", "Unité du fichier : {0} · 1 unité = {1} m", "Comparaison avec la révision", "Format", "Fichier", "Unité lue", "Schéma", "SHA-256", "Lecture de l’IFC en cours", "Rapport d’import et de pertes", "Aucun élément non natif.", "Aucune perte relevée.",
-      "IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles, poteaux et poutres Studio reconnus aussi ; les autres dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».",
+      "IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles, poteaux, poutres et volumes libres Studio reconnus aussi ; les autres dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».",
       "Unité de longueur non évaluée : le fichier n’en déclare pas (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.",
       "Unité de longueur non évaluée : celle du fichier est illisible (IfcUnitAssignment). Rien n’est importé ; elle n’est jamais supposée.",
       "Unité de longueur non évaluée : le fichier en déclare plusieurs qui se contredisent ({0}). Rien n’est importé ; aucune n’est choisie à votre place.",
@@ -136,6 +138,8 @@ describe("Traductions anglaises (import IFC, éléments non natifs, modèles ext
       "Éléments non natifs conservés : {0}, listés par type (non éditables, exclus des métrés).", "Pertes : {0} information(s) non reprise(s), par type.",
       "Transformation déclarée appliquée : translation ({0} ; {1} ; {2}) m, rotation {3}°.", "calque implicite",
       "Import IFC ajouté au brouillon : {0} objet(s) natif(s), {1} élément(s) non natif(s). Enregistrez pour l’envoyer au serveur.",
+      "Ouvertures : le fichier de Studio en annonce {0}, il en contient {1}. Il a changé depuis son export ; rien n’est corrigé.",
+      "En-tête IFC ambigu : le fichier déclare plusieurs schémas ({0}). Rien n’est importé ; aucun n’est choisi à votre place.",
       MESSAGE_IFC_ILLISIBLE, "Schéma IFC non pris en charge : {0}. Schémas lus : IFC2X3, IFC4, IFC4X3.",
       "L’import dépasserait la limite de {0} éléments non natifs du document : rien n’est ajouté.",
       "Éléments non natifs ({0})", "Importés sans équivalent natif : conservés tels quels, non éditables, exclus des métrés et des exports.", "non natif", "Identifiant d’origine", "Calque",

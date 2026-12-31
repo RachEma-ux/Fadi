@@ -39,7 +39,7 @@ export function decompteNatifs(e: StudioIfcResultat["rapport"]["entites"]): stri
   const types = [
     e.murs ? accord(e.murs, "mur") : "", e.ouvertures ? accord(e.ouvertures, "ouverture") + (remplies ? ` dont ${remplies}` : "") : "",
     e.dalles ? accord(e.dalles, "dalle") : "", e.poteaux ? accord(e.poteaux, "poteau", "poteaux") : "", e.poutres ? accord(e.poutres, "poutre") : "",
-    e.prismes ? accord(e.prismes, "prisme libre", "prismes libres") : "",
+    e.prismes ? accord(e.prismes, "prisme libre", "prismes libres") : "", e.boites ? accord(e.boites, "boîte") : "",
   ].filter(Boolean).join(", ");
   return `${accord(e.total, "objet natif", "objets natifs")} à ajouter : ${types}.`;
 }
@@ -90,7 +90,7 @@ export function DialogueImportIfc({ doc, modifiable, surAjouter, surFermer }: Di
   return (
     <Dialogue titre="Importer IFC" id="studio-import-ifc-titre" classe="studio-import-dxf" surFermer={surFermer}>
       <div data-studio-import-ifc aria-busy={enCours || undefined}>
-        <p className="studio-dialogue-aide">IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles, poteaux et poutres Studio reconnus aussi ; les autres dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».</p>
+        <p className="studio-dialogue-aide">IFC en texte (STEP physique : IFC2X3, IFC4, IFC4X3). Murs, ouvertures, portes et fenêtres deviennent des objets natifs ; dalles, poteaux, poutres et volumes libres Studio reconnus aussi ; les autres dalles, des prismes libres ; niveaux, des calques. Toute autre entité est conservée comme élément non natif (type, GlobalId, raison), jamais écartée en silence. L’unité est lue dans le fichier, jamais supposée. Rien n’est enregistré avant « Enregistrer ».</p>
         <label>Fichier IFC<input type="file" accept=".ifc,application/x-step,model/ifc" disabled={!modifiable} onChange={choisir} data-studio-import-ifc-fichier /></label>
         {erreurFichier && <p role="alert" data-studio-import-ifc-erreur>{erreurFichier}</p>}
         {enCours && <div className="studio-import-en-cours" role="status" data-studio-import-ifc-en-cours data-studio-import-etape={etape}>
@@ -162,6 +162,7 @@ export function RapportIfc({ nom, resultat, enCours = false }: { nom: string; re
           <ul className="studio-import-non-pris">{r.nonNatifs.map((x) => (
             <li key={x.type} data-studio-import-ifc-non-natif={x.type} data-nombre={x.nombre}><span translate="no">{x.type}</span> : <span translate="no">{x.nombre}</span></li>
           ))}</ul></>}
+      {r.ecartOuvertures && <p role="status" data-studio-import-ifc-ecart-ouvertures>{`Ouvertures : le fichier de Studio en annonce ${r.ecartOuvertures.annoncees}, il en contient ${r.ecartOuvertures.lues}. Il a changé depuis son export ; rien n’est corrigé.`}</p>}
       {r.contoursDalles && <><p>{`${accord(r.contoursDalles.length, "contour de dalle", "contours de dalle")} en anomalie dans le fichier. Rien n’est corrigé : l’accord du concepteur est attendu.`}</p>
         <ul className="studio-import-non-pris" data-studio-import-ifc-contours={r.contoursDalles.length}>{r.contoursDalles.slice(0, CONTOURS_AFFICHES).map((x, i) => (
           <li key={i}>{x.nom === null ? <span>Dalle sans nom</span> : <span translate="no">{x.nom}</span>} : <AnomaliesContour a={x} /></li>

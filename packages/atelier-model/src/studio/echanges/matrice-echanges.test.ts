@@ -142,6 +142,8 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       21: "517578b5404d77507dd1b659ba6b91304059f3c060667b1260b61e0a8ed8be70",
       // Révision 22 (25.12.2026, FA-099) : poteau et poutre écrits par Studio relus en objets natifs.
       22: "397fa00cdc81985c90d43c393c92248817e83e187136cde2492d994a654d48b4",
+      // Révision 23 (31.12.2026, G3-004, F7R-010) : volumes libres écrits par Studio relus en objets natifs ; en-tête ambigu refusé.
+      23: "f9b2fc08fa861b6f3ba0fb616222a52d69c92bb685e9ef9905a9060a7a7fe93e",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};

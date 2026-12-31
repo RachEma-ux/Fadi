@@ -28,7 +28,7 @@ export interface StepEntite {
 }
 
 export interface StepFichier {
-  /** Schémas déclarés par `FILE_SCHEMA`, en capitales. */
+  /** Schémas différents déclarés par `FILE_SCHEMA`, en capitales. */
   schemas: string[];
   entites: Map<number, StepEntite>;
 }
@@ -170,14 +170,37 @@ class Lecteur {
   }
 }
 
+/**
+ * Schémas différents déclarés par l'en-tête, en capitales, dans l'ordre du fichier. Seule une vraie instruction
+ * `FILE_SCHEMA` compte, jamais ce mot dans une chaîne ou un commentaire ; toutes les instructions répétées sont lues.
+ */
+export function schemasEntete(texte: string): string[] {
+  const jetons = /\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|[A-Za-z_][A-Za-z0-9_-]*|[^\s]/g, schemas = new Set<string>();
+  let avant = "", lecture = false, profondeur = 0;
+  for (let m = jetons.exec(texte); m; m = jetons.exec(texte)) {
+    const j = m[0], mot = j.toUpperCase();
+    if (j.startsWith("/*")) continue;
+    if (mot === "DATA" && avant === ";") break;
+    if (mot === "FILE_SCHEMA" && avant === ";") { lecture = true; profondeur = 0; }
+    else if (lecture) {
+      if (j === "(") profondeur++;
+      else if (j === ")") profondeur--;
+      else if (j === ";") lecture = false;
+      else if (j.startsWith("'") && j.length > 2 && profondeur > 0) schemas.add(j.slice(1, -1).replaceAll("''", "'").trim().toUpperCase());
+    }
+    avant = j;
+  }
+  schemas.delete("");
+  return [...schemas];
+}
+
 /** Section `HEADER` → schémas déclarés ; section `DATA` → instances (une seule section DATA lue, la première). */
 export function lireStep(texte: string): StepFichier {
   if (typeof texte !== "string") fail("texte attendu");
   if (texte.length > STUDIO_STEP_LIMITES.octets) fail(`fichier de ${STUDIO_STEP_LIMITES.octets / 1024 / 1024} Mo au plus`);
   const s = texte.charCodeAt(0) === 0xfeff ? texte.slice(1) : texte;
   if (!/^\s*ISO-10303-21\s*;/.test(s)) fail("fichier STEP attendu (ISO-10303-21) : seul l’IFC en texte (STEP physique) est lu");
-  const schemaMatch = /FILE_SCHEMA\s*\(\s*\(([^)]*)\)\s*\)/i.exec(s);
-  const schemas = schemaMatch ? [...schemaMatch[1]!.matchAll(/'([^']*)'/g)].map((m) => m[1]!.trim().toUpperCase()) : [];
+  const schemas = schemasEntete(s);
   const debut = /(^|;)\s*DATA\s*;/m.exec(s);
   if (!debut) fail("section DATA absente");
   const lecteur = new Lecteur(s);

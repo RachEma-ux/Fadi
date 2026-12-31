@@ -100,3 +100,11 @@ describe("unités de longueur d'un IFC de l'Atelier", () => {
     expect(l.produits[0]!.proprietes![0]).toMatchObject({ nom: "Epaisseur", valeur: 0.2 });
   });
 });
+
+describe("en-tête qui déclare plusieurs schémas", () => {
+  const avec = (entete: string) => new TextEncoder().encode(new TextDecoder().decode(fichier("#1")).replace("FILE_SCHEMA(('IFC4'));", entete));
+  it("refus qui les nomme ; un schéma répété se lit", async () => {
+    await expect(lireIfc(avec("FILE_SCHEMA(('IFC4','IFC2X3'));"))).rejects.toThrow("son en-tête déclare plusieurs schémas (IFC4, IFC2X3). Aucun n'est choisi à votre place.");
+    expect((await lireIfc(avec("FILE_SCHEMA(('IFC4','IFC4'));"))).schema).toBe("IFC4");
+  });
+});

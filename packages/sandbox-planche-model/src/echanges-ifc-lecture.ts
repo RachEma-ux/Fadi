@@ -19,7 +19,7 @@ import { add, cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./ve
 import { SuiviCouleurs, lireStylesIfc, reunirCouleursIfc, type CouleursIfc, type PeintureIfc } from "./couleurs-ifc.js";
 import { ErreurImport, erreurUnitesContradictoires, motifUniteIfc, retenirUniteIfc, type UniteNonLueIfc } from "./echanges-import.js";
 import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
-import type { ObjetEcarteIfc } from "./ifc-step.js";
+import { schemasAmbigusStep, type ObjetEcarteIfc } from "./ifc-step.js";
 import { decouperBooleenIfc, planDemiEspace, type DemiEspaceIfc } from "./booleens-ifc.js";
 import { pointsCourbeIndexee } from "./courbes-indexees-ifc.js";
 import { origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
@@ -735,6 +735,8 @@ function texteValeur(v: ValeurStep | undefined): string | null {
 /** Lecture complète d'un fichier IFC (texte) ; `booleens` : moteur qui perce les ouvertures (LOD-V), annoncées sans lui. */
 export function lireIfcComplet(texte: string, o: { readonly booleens?: MoteurDecoupe; readonly bornes?: BornesLectureIfc; readonly metresParUnite?: number } = {}): LectureIfc {
   const bornes = o.bornes ?? new BornesLectureIfc();
+  const ambigus = schemasAmbigusStep(texte);
+  if (ambigus) throw new ErreurImport("illisible", `En-tête IFC ambigu : le fichier déclare plusieurs schémas (${ambigus.map((s) => s.slice(0, 64)).join(", ")}). Rien n'est importé ; aucun n'est choisi à votre place.`);
   const { entites: e, repetees } = lireEntitesStep(texte);
   const L = new Lecteur(e);
   // L'unité choisie sert quand le fichier ne dit pas la sienne, la dit de façon illisible ou se contredit.

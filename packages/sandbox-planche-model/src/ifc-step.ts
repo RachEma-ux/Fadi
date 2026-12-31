@@ -190,18 +190,25 @@ function lireArguments(t: string, debut: number): { args: ArgStep[]; fin: number
   }
 }
 
-function lireSchemaStep(texte: string, debut: number): string | null {
-  if (texte[debut] !== "(") return null;
-  const liste = apresSeparateursStep(texte, debut + 1);
-  if (texte[liste] !== "(") return null;
-  const nom = apresSeparateursStep(texte, liste + 1);
-  if (texte[nom] !== "'") return null;
-  return texte.slice(nom + 1, apresLitteralStep(texte, nom) - 1).trim().toUpperCase();
+/** Noms de schéma d'une instruction FILE_SCHEMA, en capitales, dans l'ordre du fichier. */
+function lireSchemasStep(texte: string, debut: number): string[] {
+  const noms: string[] = [];
+  if (texte[debut] !== "(") return noms;
+  let i = apresSeparateursStep(texte, debut + 1);
+  if (texte[i] !== "(") return noms;
+  for (;;) {
+    i = apresSeparateursStep(texte, i + 1);
+    if (texte[i] !== "'") return noms;
+    const fin = apresLitteralStep(texte, i);
+    noms.push(texte.slice(i + 1, fin - 1).trim().toUpperCase());
+    i = apresSeparateursStep(texte, fin);
+    if (texte[i] !== ",") return noms;
+  }
 }
 
-function lireEnteteStep(texte: string): { schema: string | null; donnees: number } {
+function lireEnteteStep(texte: string): { schemas: string[]; donnees: number } {
   const mots = /[A-Za-z_][A-Za-z0-9_]*/y;
-  let schema: string | null = null;
+  const schemas = new Set<string>();
   let profondeur = 0;
   let i = 0;
   while (i < texte.length) {
@@ -223,16 +230,28 @@ function lireEnteteStep(texte: string): { schema: string | null; donnees: number
     if (profondeur !== 0) continue;
     const nom = mot[0].toUpperCase();
     const suivant = apresSeparateursStep(texte, i);
-    if (nom === "DATA" && texte[suivant] === ";") return { schema, donnees: suivant + 1 };
-    if (nom === "FILE_SCHEMA" && schema === null) schema = lireSchemaStep(texte, suivant);
+    if (nom === "DATA" && texte[suivant] === ";") return { schemas: [...schemas], donnees: suivant + 1 };
+    if (nom === "FILE_SCHEMA") for (const s of lireSchemasStep(texte, suivant)) if (s) schemas.add(s);
   }
   throw new ErreurStep("section DATA absente");
+}
+
+/** Schémas différents que l'en-tête déclare, quand il y en a plusieurs : rien ne dit lequel est le bon. */
+export function schemasAmbigusStep(texte: string): string[] | null {
+  try {
+    const { schemas } = lireEnteteStep(texte);
+    return schemas.length > 1 ? schemas : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Lecture du fichier : en-tête et entités. Les commentaires `/* … *\/` hors chaînes sont ignorés. */
 export function lireStep(texte: string): FichierStep {
   if (!/ISO-10303-21\s*;/.test(texte.slice(0, 2000))) throw new ErreurStep("ce fichier n'est pas un fichier STEP (ISO-10303-21)");
-  const { schema, donnees } = lireEnteteStep(texte);
+  const { schemas, donnees } = lireEnteteStep(texte);
+  if (schemas.length > 1) throw new ErreurStep(`en-tête ambigu, plusieurs schémas déclarés (${schemas.map((s) => s.slice(0, 64)).join(", ")}) ; aucun n'est choisi à votre place`);
+  const schema = schemas[0] ?? null;
   const entites = new Map<number, EntiteIfcStep>();
   const references = /#(\d+)/y;
   const types = /[A-Za-z0-9_]+/y;

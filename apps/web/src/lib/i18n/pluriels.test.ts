@@ -91,6 +91,7 @@ const CAS_STUDIO: [string, string][] = [
   [`Résultat exact : volume 2 m³, aire 3 m², ${accord(1, "face")}, ${accord(1, "solide")}.`, "Exact result: volume 2 m³, area 3 m², 1 face, 1 solid."],
   ["5 objets natifs à ajouter : 2 murs, 2 ouvertures dont 1 porte et 1 fenêtre, 1 prisme libre.", "5 native objects to add: 2 walls, 2 openings including 1 door and 1 window, 1 free prism."],
   ["3 objets natifs à ajouter : 2 poteaux, 1 poutre.", "3 native objects to add: 2 columns, 1 beam."],
+  ["3 objets natifs à ajouter : 1 prisme libre, 2 boîtes.", "3 native objects to add: 1 free prism, 2 boxes."],
   ["1 objet natif à ajouter : 1 dalle.", "1 native object to add: 1 slab."],
   ["9 objets natifs à ajouter : 2 murs, 2 ouvertures dont 1 porte, 1 dalle, 2 poteaux, 1 poutre, 1 prisme libre.", "9 native objects to add: 2 walls, 2 openings including 1 door, 1 slab, 2 columns, 1 beam, 1 free prism."],
   ["7 objets natifs à ajouter : 2 murs, 2 ouvertures, 1 dalle, 2 poteaux, 1 poutre.", "7 native objects to add: 2 walls, 2 openings, 1 slab, 2 columns, 1 beam."],
