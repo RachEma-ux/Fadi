@@ -4,7 +4,7 @@
  * - Léa agrandit une étagère × 3, puis l'hôte agrandit l'autre × 2, par l'outil Échelle : chacune est recalculée, à
  *   l'échelle 1, et l'autre ne bouge pas ; les deux navigateurs portent le même dessin ;
  * - chacun n'annule que la sienne ; Léa change ensuite une option pour « Celle-ci seulement » (DC-1) : la copie se sépare chez
- *   les deux, celle de l'hôte garde sa valeur, et son annulation les réunit ; aucune erreur JavaScript.
+ *   les deux, celle de l'hôte garde sa valeur, et son annulation, demandée pendant l'enregistrement, les réunit ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-dynamique-session node apps/web/e2e/planche-dynamique-session.mjs
  */
@@ -160,6 +160,15 @@ await lea.page.locator('[data-planche-panneau-icone="dynamique"]').click();
 await lea.page.locator('[data-planche-dynamique-portee="seule"]').check();
 await lea.page.locator('details[data-section-pliable="dynamique-options"] > summary').click();
 const repere = lea.page.locator('[data-planche-dynamique-option="Repere"]');
+// L'enregistrement de Léa est encore en cours quand Léa annule : sa relecture est retenue jusqu'à la touche.
+let relectures = 0;
+let laisserPasser;
+const annulationDemandee = new Promise((r) => { laisserPasser = r; });
+await lea.page.route(/\/sessions-dessin\/[^/?]+\?depuis=/, async (route) => {
+  relectures++;
+  await annulationDemandee;
+  await route.continue();
+});
 await repere.fill("B");
 await repere.press("Enter");
 const reperes = (q) => q.page.evaluate((ids) => {
@@ -178,6 +187,8 @@ check("« Celle-ci seulement » chez Léa : la copie se sépare chez les deux, c
 check("même dessin chez les deux après la séparation", await memeDessin());
 await lea.vue.focus();
 await lea.page.keyboard.press("Control+z");
+check("Annuler est demandé pendant l'enregistrement de l'option", relectures === 1, `${relectures} relecture retenue`);
+laisserPasser();
 r = await attendreReperes("A A");
 check("Annuler chez Léa réunit les deux copies, partout", r.every((x) => x === "A A") && (await hote.page.evaluate((i) => { const o = window.fadiPlanche.modele().racine.occurrences; return o[i].definition === o.o901.definition; }, g.id)), r.join(" | "));
 check("même dessin chez les deux après la réunion", await memeDessin());
