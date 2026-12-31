@@ -12,3 +12,4 @@ l'identique dans le navigateur et dans l'API : aucune dépendance, ni React, ni 
 | `geojson.ts` | Validation d'un GeoJSON importé : CRS, plages, structure, limites (taille, objets, sommets), attributs inertes. |
 | `droits.ts` | Rôles GeoData, capacités, droits d'une version par usage (`autorise` / `refuse` / `inconnu`). |
 | `valeurs.ts` | Motifs d'absence et lecture d'une valeur d'indicateur. |
+| `terrain/surface.ts`, `terrain/contexte-surface.ts` | Surface d'altitude attestée du mode 3D de Source (demande, reçu, contrôle, mètres locaux), lien d'une couche avec son relief et motif de fermeture, objets de contexte ; une cellule ou une cote absente reste absente. |

@@ -38,7 +38,7 @@ export function provenanceDe(v: VersionLue): Provenance {
 
 /** Motifs d'une rubrique non évaluée : les 7 motifs d'absence lus en base, et ceux de la lecture de site (liste fermée). */
 export type MotifNonEvalue = MotifAbsence
-  | "aucune-unite" | "hors-emprise" | "sans-donnee" | "couche-inaccessible" | "aucune-couche-services" | "aucune-source-prix" | "terrain-indisponible" | "relief-hors-emprise" | "relief-sans-donnee" | "relief-calcul-interdit"
+  | "aucune-unite" | "hors-emprise" | "sans-donnee" | "couche-inaccessible" | "aucune-couche-services" | "aucune-source-prix" | "terrain-indisponible" | "relief-hors-emprise" | "relief-sans-donnee" | "relief-calcul-interdit" | "calcul-interdit"
   | "lecture-impossible" | "source-a-qualifier" | "sans-unite" | "aucune-couche-raster";
 
 const LIBELLES_SITE: Readonly<Record<Exclude<MotifNonEvalue, MotifAbsence>, string>> = {
@@ -52,6 +52,7 @@ const LIBELLES_SITE: Readonly<Record<Exclude<MotifNonEvalue, MotifAbsence>, stri
   "relief-hors-emprise": "Non évaluée : lieu hors de l'emprise des reliefs publiés",
   "relief-sans-donnee": "Non évaluée : relief publié à cet endroit, mais sans donnée",
   "relief-calcul-interdit": "Non évaluée : relief publié à cet endroit, mais interdit de calcul par ses droits",
+  "calcul-interdit": "Non évaluée : les droits de cette couche n'autorisent pas la lecture d'une valeur au point",
   "lecture-impossible": "Non évalué : lecture impossible pour l'instant",
   "source-a-qualifier": "Non évalué, source à qualifier",
   "sans-unite": "Non évalué : aucune unité du découpage à cet endroit",
@@ -92,7 +93,7 @@ export interface ValeurGrilleLue {
   readonly valeur: number | null; readonly classe: string | null; readonly motif: MotifGrille | null;
 }
 /** Motif d'une grille sans valeur au point. */
-export type MotifGrille = "hors-emprise" | "sans-donnee";
+export type MotifGrille = "hors-emprise" | "sans-donnee" | "calcul-interdit";
 export interface AltitudeLue { readonly altitude: number; readonly produit: string; readonly titreSource: string }
 
 export interface LectureSite {
@@ -182,9 +183,10 @@ export function assemblerLectureSite(e: {
     const lues = g.valeur.flatMap((c) => (c.accessible ? [c] : []));
     const provenance = lues.map((c) => provenanceDe(c.version));
     const motif = (c: (typeof lues)[number]): MotifGrille | null => (c.valeur !== null ? null : c.motif ?? "sans-donnee");
-    // Aucune valeur : « hors emprise » seulement si chaque grille l'est ; une cellule sans donnée l'emporte.
+    // Aucune valeur : « hors emprise » seulement si chaque grille l'est ; une cellule sans donnée l'emporte, puis un droit qui manque.
+    const commun = (): MotifGrille => ((["sans-donnee", "calcul-interdit"] as const).find((m) => lues.some((c) => motif(c) === m)) ?? "hors-emprise");
     grilles = !g.valeur.length ? nonEvaluee("aucune-couche-raster") : !lues.length ? nonEvaluee("couche-inaccessible")
-      : lues.every((c) => c.valeur === null) ? nonEvaluee(lues.every((c) => motif(c) === "hors-emprise") ? "hors-emprise" : "sans-donnee", null, provenance)
+      : lues.every((c) => c.valeur === null) ? nonEvaluee(commun(), null, provenance)
       : { etat: "evaluee", nature: "source", provenance, ...lacunesDe(g.valeur), valeur: lues.map((c) => ({ coucheId: c.coucheId, titre: c.titre, grandeur: c.grandeur, unite: c.unite, valeur: c.valeur, classe: c.classe, motif: motif(c) })) };
   }
   return { entree: e.entree, lueLe: e.maintenant.toISOString(), unites, indicateurs, services, prix, grilles, terrain, parcelle: nonEvaluee("source-a-qualifier") };

@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fromFile } from "geotiff";
-import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
+import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, lireDroits, MOTIFS_ECHEC_EXPORT, validerDeclarationTerrain, validerGeoJSON, verifierRecuSurface } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -372,6 +372,12 @@ describe("services numériques du terrain (TER-04)", () => {
     const d = ((await u.get(`${API}/exports/${dxf.body.id}/fichier`).buffer(true).parse(binaire)).body as Buffer).toString("utf8");
     expect(d).toMatch(/Repere horizontal : EPSG:2056/);
     expect(d).toMatch(/Equidistance : 10 m/);
+    // Liste des siens, avec l'emprise ramenée au relief ; rien d'un autre compte.
+    const liste = await u.get(`${API}/exports`);
+    expect(liste.body.exports.map((e: { id: string }) => e.id).sort()).toEqual([demande.body.id, geojson.body.id, dxf.body.id].sort());
+    expect(liste.body.exports[0]).toMatchObject({ etat: "pret", motif: null, emprise: expect.any(Array), titre: expect.any(String) });
+    expect((await autre.get(`${API}/exports`)).body.exports).toEqual([]);
+    expect((await u.post(`${API}/exports`).send({ versionId: a, format: "geotiff", emprise: [0, 0, 1, 1] })).body.error).toBe("hors_relief");
     const b = await jeu("test-export-inconnu", { ...A, origine: [2663000, 1210500] }, { fiche: { droits: { ...ficheSynthetique()["droits"] as object, export: "inconnu" } } });
     expect((await u.post(`${API}/exports`).send({ versionId: b, format: "geotiff", emprise })).status).toBe(403);
   });
@@ -389,6 +395,8 @@ describe("services numériques du terrain (TER-04)", () => {
     try { while (await traiterUnExport(c, stockage)); } finally { c.release(); }
     const fichier = `${API}/exports/${demande.body.id}/fichier`;
     expect((await u.get(fichier)).status).toBe(200);
+    const enAttente = await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise });
+    expect(enAttente.status).toBe(202);
     // Version remplacée par une publication plus récente : version immuable, mêmes droits, toujours restituable.
     await pool.query("UPDATE geodata_terrain_versions SET etat = 'remplace' WHERE id = $1", [a]);
     expect((await u.get(fichier)).status).toBe(200);
@@ -396,6 +404,10 @@ describe("services numériques du terrain (TER-04)", () => {
     await pool.query("UPDATE geodata_terrain_versions SET etat = 'retire' WHERE id = $1", [a]);
     const retiree = await u.get(fichier);
     expect([retiree.status, retiree.body.error]).toEqual([403, "source_indisponible"]);
+    // Demandé avant le retrait, pris après : rien n'est fabriqué, et le motif dit quoi faire (GWS-409).
+    const c2 = await pool.connect();
+    try { while (await traiterUnExport(c2, stockage)); } finally { c2.release(); }
+    expect((await u.get(`${API}/exports/${enAttente.body.id}`)).body).toMatchObject({ etat: "echec", motif: MOTIFS_ECHEC_EXPORT["relief-retire"] });
     const { rows } = await pool.query<{ resultat: string; motif: string | null }>(
       "SELECT resultat, details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.export.telechargement' AND ressource = $1 ORDER BY id", [demande.body.id]);
     expect(rows.map((r) => [r.resultat, r.motif ?? null])).toEqual([["succes", null], ["succes", null], ["refus", "source_indisponible"]]);
@@ -707,7 +719,7 @@ describe("services numériques du terrain (TER-04)", () => {
     const point = await u.get(`${API}/point`).query({ lon, lat, produit: "MNT" });
     expect(point.status).toBe(200);
     expect(point.body).toMatchObject({ disponible: true, source: { versionId: id, niveau: "mondial", acces: "local" } });
-    const fiches = await analysesDeLaZone({ ex: pool, stockage, zone }, [topographie, pentes, courbes]);
+    const fiches = await analysesDeLaZone({ ex: pool, stockage, zone, osm: { lire: async () => [] } }, [topographie, pentes, courbes]);
     expect(fiches).toHaveLength(3);
     for (const fiche of fiches) {
       expect(fiche.rubriques).toMatchObject([{ etat: "non évalué", valeur: null, motif: MOTIFS_TERRAIN.relief }]);
@@ -722,7 +734,7 @@ describe("services numériques du terrain (TER-04)", () => {
       const x = e!.x + 30 + decalage, y = e!.y + 30;
       const coins = await Promise.all(([[x, y], [x + cote, y], [x + cote, y + cote], [x, y + cote]] as const).map(([a, b]) => lonLat(a, b)));
       const anneaux = [[...coins, coins[0]!]], zone = { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
-      const [t] = await analysesDeLaZone({ ex: pool, stockage, zone }, [topographie]);
+      const [t] = await analysesDeLaZone({ ex: pool, stockage, zone, osm: { lire: async () => [] } }, [topographie]);
       return t!.rubriques;
     };
     const part = async (decalage: number) => (await lue(decalage)).find((r) => r.id === "part-couverte")?.valeur;
@@ -777,6 +789,60 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(apres["pentes"]).toMatchObject({ disponible: false, motif: "Le relief publié n’a pas pu être relu." });
     expect(apres["topographie"]!.disponible).toBe(true);
   });
+
+  it("fiche « ensoleillement » : irradiation archivée et relief publié, chaque moitié se ferme seule", async () => {
+    await archiverCatalogue(pool, readFileSync(new URL("../../../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", import.meta.url)));
+    const u = await compte("soleil@example.test");
+    const espace = (await u.get("/geodata/api/espace")).body.espace.id as string;
+    // Relief synthétique en mer : 3 km de côté, mur de 400 m à 1 km à l'est du centre.
+    const plan: OptionsFixture = { largeur: 60, hauteur: 60, pas: 50, epsg: 32629, origine: [300000, 3503000], valeur: (c) => c >= 50 ? 500 : 100 };
+    const carre = async (id: string, x: number, y: number) => {
+      await pool.query(`INSERT INTO geodata_zones (id, espace_id, nature, nom, provenance, geom)
+        VALUES ($1, $2, 'zone', 'Zone', 'dessin', ST_Transform(ST_MakeEnvelope($3::float8 - 20, $4::float8 - 20, $3::float8 + 20, $4::float8 + 20, 32629), 4326))`, [id, espace, x, y]);
+    };
+    await carre("zon_soleil", 301500, 3501500);
+    await carre("zon_bord", 300300, 3501500);
+    const lire = async (zoneId = "zon_soleil") => {
+      const r = await u.post("/geodata/api/catalogue-thematique").send({ definition: null, selection: { zoneId, revision: 1, carte: null } });
+      expect(r.status).toBe(200);
+      const f = (r.body.familles as { famille: string; disponible: boolean; motif?: string; analyse?: { portee: unknown; rubriques: { id: string; valeur: number | string | null; motif: string | null; sources: { attribution: string }[] }[] } }[]).find((x) => x.famille === "ensoleillement")!;
+      return { ...f, r: (id: string) => f.analyse?.rubriques.find((x) => x.id === id) };
+    };
+    expect(await lire()).toMatchObject({ disponible: false, motif: "Aucune source d’irradiation publiée et autorisée." });
+
+    execFileSync("npx", ["tsx", "src/db/geodata-reference.ts", "--fiche", "nasa-power-mar-irradiation", "--livraison", "--archiver"], { env: process.env });
+    const seule = await lire();
+    expect(seule.disponible).toBe(true);
+    expect(seule.analyse!.portee).toMatchObject({ genre: "point" });
+    const mois = Array.from({ length: 12 }, (_, i) => seule.r(`irradiation-mois-${i + 1}`)!.valeur as number);
+    // Valeur annuelle de la même maille, bande 1 du fichier livré.
+    const image = await (await fromFile(join(dirname(new URL(import.meta.url).pathname), "../../../../docs/geodata/sources/donnees/nasa-power-mar-irradiation.tif"))).getImage();
+    const [x, y] = [(await pool.query<{ x: number; y: number }>("SELECT ST_X(ST_Centroid(geom)) AS x, ST_Y(ST_Centroid(geom)) AS y FROM geodata_zones WHERE id = 'zon_soleil'")).rows[0]!].map((p) => [Math.floor(p.x + 18), Math.floor(37 - p.y)])[0]!;
+    const [annuel] = (await image.readRasters({ window: [x!, y!, x! + 1, y! + 1], samples: [0], interleave: false })) as unknown as Float32Array[];
+    expect(seule.r("irradiation-annuelle")!.valeur).toBeCloseTo(annuel![0]!, 2);
+    expect(mois.reduce((a, b) => a + b, 0)).toBeCloseTo(annuel![0]!, 2);
+    expect(seule.r("relief")).toMatchObject({ valeur: null, motif: "Aucun relief publié et autorisé ne couvre cette zone." });
+    expect(seule.analyse!.rubriques.some((r) => r.id.startsWith("soleil-") || r.id === "irradiation-perdue-relief")).toBe(false);
+
+    await jeu("test-soleil", plan, { fiche: { synthetique: false, demonstration: false, etiquette: null, crsHorizontal: "EPSG:32629", pasNatif: { valeur: 50, unite: "m" }, precisionDeclaree: { texte: "1 m", verticaleM: 1, source: "test" } } });
+    const entiere = await lire();
+    expect(entiere.r("irradiation-perdue-relief")!.valeur).toBeGreaterThan(10);
+    expect(entiere.r("irradiation-perdue-relief")!.valeur).toBeLessThan(annuel![0]! / 4);
+    expect(entiere.r("irradiation-perdue-relief")!.sources).toHaveLength(2);
+    expect(entiere.r("relief-lu-min")!.valeur).toBeGreaterThan(1300);
+    // Mur à l'est : le matin commence tard, le soir finit à l'horizon, vers 18 h solaires à l'équinoxe.
+    expect(entiere.r("soleil-mars-debut-solaire")!.valeur).toBeGreaterThan(7 * 60);
+    expect(entiere.r("soleil-mars-fin-solaire")!.valeur).toBeGreaterThan(17.9 * 60);
+    // Relief lu sur moins de 1 km dans une direction : aucune heure de soleil.
+    expect((await lire("zon_bord")).r("relief")).toMatchObject({ valeur: null, motif: "Le relief publié s’arrête à moins de 1 km du site." });
+
+    // Fichier archivé altéré ou retiré : l'irradiation se ferme, le soleil du relief reste.
+    await pool.query("UPDATE geodata_versions v SET droits = jsonb_set(droits, '{calcul}', '\"refuse\"') FROM geodata_sources s WHERE s.id = v.source_id AND s.cle = 'nasa-power-mar-irradiation'");
+    const sansSource = await lire();
+    expect(sansSource.r("irradiation-annuelle")).toMatchObject({ valeur: null, motif: "Aucune source d’irradiation publiée et autorisée." });
+    expect(sansSource.r("irradiation-perdue-relief")).toBeUndefined();
+    expect(sansSource.r("soleil-mars")!.valeur).toEqual(entiere.r("soleil-mars")!.valeur);
+  }, 60_000);
 });
 
 it("G10-f : exige la fiche officielle unique du relevé avant et après la lecture MNT", async () => {
@@ -912,4 +978,92 @@ it("G10-f : exige la fiche officielle unique du relevé avant et après la lectu
     await db.query("ROLLBACK");
     db.release();
   }
+});
+
+describe("SRC-173 : lien entre une version de couche et un relief, surface attestée", () => {
+  const COUCHE = "gdcouche_lien_relief", VERSION = "gdver_lien_relief";
+  const REF = { type: "couche", coucheId: COUCHE, versionId: VERSION };
+  const MOTIF = "Relief contrôlé pour cette donnée";
+
+  async function couchePubliee(): Promise<void> {
+    await pool.query("INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture) VALUES ('gdsrc_lien', 'lien-temoin', 'Témoin', 'Producteur témoin', 'Témoin', 'Témoin')");
+    await pool.query(
+      `INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, synthetique)
+        VALUES ($1, 'gdsrc_lien', 'Témoin 1', $2, 'Témoin', 'Témoin', $3, 'EPSG:4326', true)`,
+      [VERSION, "c".repeat(64), JSON.stringify({ consultation: "autorise", tuiles: "autorise" })]);
+    await pool.query("INSERT INTO geodata_couches (id, version_id, titre, type_geometrie) VALUES ($1, $2, 'Test A', 'polygone')", [COUCHE, VERSION]);
+    await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = now() WHERE id = $1", [VERSION]);
+  }
+
+  it("rien n'est déduit ; le geste motivé relie, la surface se lit, et le lien se ferme seul au retrait du relief", async () => {
+    await couchePubliee();
+    // Même titre que la couche : aucun lien n'en est déduit.
+    const relief = await jeu("test-a", A, { fiche: { titre: "Test A" } });
+    const u = await compte("lecteur-lien@example.test");
+    const p = await compte("publication-lien@example.test", "responsable-publication");
+    const adresse = `/geodata/api/admin/versions/${VERSION}/relief`;
+    const lue = async () => (await u.get("/geodata/api/source/retenues")).body.retenues[0].relief;
+    expect((await u.put("/geodata/api/source/retenues").send({ revision: 0, selection: [REF] })).status).toBe(200);
+    expect(await lue()).toBeNull();
+
+    // Ni un autre compte, ni un geste sans motif, ni un relief absent.
+    expect((await u.put(adresse).send({ terrainVersionId: relief, motif: MOTIF })).status).toBe(403);
+    expect((await p.put(adresse).send({ terrainVersionId: relief })).status).toBe(400);
+    expect((await p.put(adresse).send({ terrainVersionId: "absent", motif: MOTIF })).status).toBe(404);
+    expect(await lue()).toBeNull();
+
+    expect((await p.put(adresse).send({ terrainVersionId: relief, motif: MOTIF })).body).toEqual({ remplace: null });
+    const lien = await lue();
+    expect(lien).toMatchObject({ etat: "ouvert", versionId: relief, produit: "MNT", titre: "Test A", empreinte: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect((await p.get("/geodata/api/admin/versions")).body.versions.find((v: { id: string }) => v.id === VERSION).relief).toEqual(lien);
+    expect((await p.get(`${API}/administration/versions`)).body.reliefs[0]).toMatchObject({ id: relief, reliable: true });
+
+    const demande = { versionId: lien.versionId, empreinte: lien.empreinte, produit: lien.produit, emprise: lien.emprise, facteur: 1 };
+    const surface = await u.post(`${API}/surface`).send(demande);
+    expect(surface.status).toBe(200);
+    expect(verifierRecuSurface(surface.body, demande)).toMatchObject({ ok: true });
+    expect(surface.body.grille).toMatchObject({ largeur: A.largeur, hauteur: A.hauteur, facteur: 1 });
+    expect(surface.body.valeurs[A.largeur! + 3]).toBeCloseTo(501.5, 4);
+    expect((await u.post(`${API}/surface`).send({ ...demande, facteur: 0 })).status).toBe(400);
+    expect((await u.post(`${API}/surface`).send({ ...demande, empreinte: "0".repeat(64) })).body.error).toBe("empreinte_divergente");
+    expect((await request(app).post(`${API}/surface`).send(demande)).status).toBe(401);
+
+    // PLA-110 : sans relevé indépendant archivé, aucun objet n'est posé ; un MNT inconnu ou une autre empreinte se refuse.
+    const contexte = { versionId: lien.versionId, empreinte: lien.empreinte, emprise: lien.emprise };
+    expect((await u.post(`${API}/contexte`).send(contexte)).body).toMatchObject({ versionId: relief, empreinte: lien.empreinte, objets: [], tronque: false });
+    expect((await u.post(`${API}/contexte`).send({ ...contexte, empreinte: "0".repeat(64) })).body.error).toBe("empreinte_divergente");
+    expect((await u.post(`${API}/contexte`).send({ ...contexte, volumes: [] })).status).toBe(400);
+
+    // Un relief plus récent du même jeu remplace le premier : le lien se ferme, il ne suit pas le nouveau.
+    const suivant = await jeu("test-a", { ...A, valeur: (c) => 700 + c });
+    expect(await lue()).toEqual({ etat: "ferme", motif: "relief-remplace", motifRetrait: null, titre: "Test A" });
+    expect((await p.put(adresse).send({ terrainVersionId: suivant, motif: MOTIF })).body).toEqual({ remplace: relief });
+    expect(await lue()).toMatchObject({ etat: "ouvert", versionId: suivant });
+    expect((await p.post(`${API}/versions/${suivant}/retirer`).send({ motif: "Relief retiré pour l'essai" })).status).toBe(200);
+    expect(await lue()).toMatchObject({ etat: "ferme", motif: "relief-retire", motifRetrait: "Relief retiré pour l'essai" });
+    expect((await u.post(`${API}/surface`).send({ ...demande, versionId: suivant })).status).toBe(404);
+
+    // Le retrait du lien garde sa trace ; un second retrait ne trouve plus rien.
+    expect((await p.delete(adresse).send({ motif: MOTIF })).status).toBe(200);
+    expect(await lue()).toMatchObject({ etat: "ferme", motif: "lien-retire", motifRetrait: MOTIF });
+    expect((await p.delete(adresse).send({ motif: MOTIF })).status).toBe(404);
+    expect((await pool.query("SELECT count(*)::int AS n, count(retire_le)::int AS retires FROM geodata_versions_reliefs")).rows[0]).toEqual({ n: 2, retires: 2 });
+    expect((await pool.query("SELECT action FROM geodata_journal WHERE action LIKE 'version.relief%' ORDER BY id")).rows.map((r) => r.action))
+      .toEqual(["version.relief_relie", "version.relief_relie", "version.relief_delie"]);
+  });
+
+  it("la couche retirée ferme le lien ; une ligne écrite ne se change pas et ne s'efface pas", async () => {
+    await couchePubliee();
+    const relief = await jeu("test-a", A);
+    const p = await compte("publication-lien@example.test", "responsable-publication");
+    const adresse = `/geodata/api/admin/versions/${VERSION}/relief`;
+    expect((await p.put("/geodata/api/source/retenues").send({ revision: 0, selection: [REF] })).status).toBe(200);
+    expect((await p.put(adresse).send({ terrainVersionId: relief, motif: MOTIF })).status).toBe(200);
+    for (const geste of ["UPDATE geodata_versions_reliefs SET motif = 'Autre motif écrit après coup'", "DELETE FROM geodata_versions_reliefs"]) {
+      await pool.query(`DO $$ BEGIN BEGIN ${geste.replaceAll("'", "''").replace(/^(.*)$/, "EXECUTE '$1'")}; RAISE EXCEPTION 'geste admis'; EXCEPTION WHEN check_violation THEN NULL; END; END $$`);
+    }
+    expect((await p.post(`/geodata/api/admin/versions/${VERSION}/retirer`).send({ motif: "Donnée retirée pour l'essai" })).status).toBe(200);
+    expect((await p.get("/geodata/api/source/retenues")).body.retenues[0].relief).toMatchObject({ etat: "ferme", motif: "couche-retiree", motifRetrait: "Donnée retirée pour l'essai" });
+    expect((await p.put(adresse).send({ terrainVersionId: relief, motif: MOTIF })).body.error).toBe("version_non_publiee");
+  });
 });

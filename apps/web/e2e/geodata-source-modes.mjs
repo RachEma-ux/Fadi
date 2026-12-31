@@ -285,6 +285,7 @@ try {
         }));
         return route.fulfill({ json: { page: 1, taille: 25, lignes, total: serie ? lignes.length : 26 } });
       }
+      if (chemin === "terrain/jeux") return route.fulfill({ json: { jeux: [] } });
       if (Object.hasOwn(basique, chemin)) return route.fulfill({ json: basique[chemin] });
       erreurs.push(`Appel inattendu ${chemin}`);
       return route.fulfill({ status: 404, body: "{}" });
@@ -615,7 +616,7 @@ try {
       const profil = panneau.locator('[data-gd-presentation-mode="profil"]');
       assert.equal(await profil.isDisabled(), true);
       const profilMotif = mobile ? panneau.locator(".gd-source-presentation-motifs") : profil;
-      await profilMotif.getByText(lang === "en" ? "The service does not guarantee native sampling." : "Lecture native non garantie par le service.", { exact: true }).waitFor();
+      await profilMotif.getByText(lang === "en" ? "No published relief." : "Aucun relief publié.", { exact: true }).waitFor();
       await bloc.getByText(lang === "en" ? "Synthetic dataset: demonstration values with no real-world meaning."
         : "Jeu synthétique : valeurs de démonstration, sans portée réelle.", { exact: true }).waitFor();
       assert.equal(await bloc.locator("[data-gd-source-synthetique]").count(), 1);

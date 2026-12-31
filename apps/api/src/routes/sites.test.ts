@@ -8,6 +8,7 @@ import request from "supertest";
 import { FORMAT_FICHIER_SITE, VERSION_FICHIER_SITE } from "@parcours/domain-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
+import { partagerEnBase } from "../test-helpers/partage.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
@@ -356,7 +357,7 @@ describe("Sites de projet — API /sites/api", () => {
   it("étape 01 : enregistre le site du projet, puis le met à jour sans perdre le nord déclaré", async () => {
     const a = await compte("site-g@example.com");
     const pid = (await a.post("/projects").send({ code: "P.S", name: "Projet Site" })).body.id as string;
-    expect((await a.get(`/projects/${pid}/steps/1/site/site-projet`)).body).toEqual({ site: null });
+    expect((await a.get(`/projects/${pid}/steps/1/site/site-projet`)).body).toEqual({ site: null, retour: null });
     const r = await a.post(`/projects/${pid}/steps/1/site/site-projet`).send({});
     expect(r.status).toBe(201);
     expect(r.body).toMatchObject({ cree: true, site: { nom: "Projet Site", revision: 1 } });
@@ -400,7 +401,7 @@ describe("Sites de projet — API /sites/api", () => {
       expect(refus.body, motif).toMatchObject({ error: "invalid_site", champs: ["parcelle"], motif });
     };
     for (const cas of unitesIncompatibles) await refuserReprise(cas);
-    expect((await a.get(adresse)).body).toEqual({ site: null });
+    expect((await a.get(adresse)).body).toEqual({ site: null, retour: null });
 
     await enregistrerParcelleNative("m");
     const enregistre = await a.post(adresse).send({});
@@ -490,5 +491,245 @@ describe("Sites de projet — API /sites/api", () => {
     const autres = await Promise.all(["Un", "Deux", "Trois", "Quatre"].map((nom) => a.post(`${API}/sites`).send({ fiche: { nom }, lien: { genre: "planche", cible: "planche-1" } })));
     expect(autres.map((r) => r.status)).toEqual([201, 201, 201, 201]);
     expect((await a.get(`${API}/sites?genre=planche&cible=planche-1`)).body.sites).toHaveLength(1);
+  });
+
+  const pointsEn = (x: number, y: number) => [[x, y], [x + 20, y], [x + 20, y + 20], [x, y + 20]] as const;
+  const siteDe = (nom: string, vertices: readonly (readonly [number, number])[] | null, suite: Record<string, unknown> = {}) => ({
+    fiche: { nom, lieu: "Lieu fictif" },
+    ...(vertices ? { parcelle: { crs: "EPSG:26191", units: "m", vertices, commune: "Commune fictive" } } : {}),
+    ...suite,
+  });
+
+  type Agent = Awaited<ReturnType<typeof compte>>;
+  interface Retour { ouvertLe: string; ouvertPar: string | null; parMoi: boolean; modifiees: string[]; permis: boolean; etat: string }
+  const retourLu = async (c: Agent, adresse: string) => (await c.get(adresse)).body.retour as Retour | null;
+  /** Le geste de l'écran : lire l'état, puis demander le retour sur cet état. */
+  const revenir = async (c: Agent, adresse: string, confirme = false) => c.post(`${adresse}/revenir`).send({ etat: (await retourLu(c, adresse))?.etat ?? "0".repeat(32), confirme });
+
+  it("F1-012 : ouvrir un site remplit l'étape 01, garde les parcelles d'avant et ne crée aucun double", async () => {
+    const a = await compte("site-ouvrir@example.com");
+    const { id: pid } = (await a.post("/projects").send({ code: "P.OUV", name: "Projet à remplir" })).body as { id: string };
+    const adresse = `/projects/${pid}/steps/1/site/site-projet`;
+    const observations = { frontageEdge: 1, approachStatus: "documented", frontContext: "open", source: "Visite du site", nord: { valeur: 12, source: "plan" } };
+    const un = (await a.post(`${API}/sites`).send(siteDe("Site un", pointsEn(400000, 300000), { observations, altimetrie: { at: "2026-12-01T10:00:00.000Z", points: [[-7, 33, 100], [-7, 33, 104]], min: 100, max: 104, range: 4, source: "Modèle de terrain" } }))).body as { id: string; revision: number };
+    const deux = (await a.post(`${API}/sites`).send(siteDe("Site deux", pointsEn(400500, 300500)))).body as { id: string; revision: number };
+
+    const r = await a.post(`${adresse}/ouvrir`).send({ siteId: un.id, revisionAttendue: un.revision });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ parcelle: "ajoutee", site: { id: un.id, nom: "Site un" } });
+    const etape = (await a.get(`/projects/${pid}/steps/1`)).body;
+    expect(etape.site.parcel).toMatchObject({ crs: "EPSG:26191", vertexCount: 4 });
+    expect(etape.site.observations).toMatchObject({ frontageEdge: 1, approachStatus: "documented", frontContext: "open", source: "Visite du site", elevation: { range: 4, points: [[-7, 33, 100], [-7, 33, 104]] } });
+    expect((await a.get(`/projects/${pid}/parcels`)).body).toMatchObject({ files: [{ id: r.body.parcelId, name: "Site un" }], transmission: { status: "linked", parcelId: r.body.parcelId } });
+    // Le site ouvert n'a pas changé, et c'est lui que le projet suit.
+    expect((await a.get(`${API}/sites/${un.id}`)).body).toMatchObject({ revision: 1, observations: { nord: { valeur: 12 } }, liens: [{ genre: "projet", cible: pid }] });
+
+    // Rouvert : rien à ajouter. Un autre site : ses données remplacent tout, l'ancienne parcelle reste dans la liste.
+    expect((await a.post(`${adresse}/ouvrir`).send({ siteId: un.id, revisionAttendue: 1 })).body).toMatchObject({ parcelle: "identique", parcelId: null });
+    expect((await a.post(`${adresse}/ouvrir`).send({ siteId: deux.id, revisionAttendue: 1 })).body).toMatchObject({ parcelle: "ajoutee" });
+    const apres = (await a.get(`/projects/${pid}/steps/1`)).body.site.observations;
+    expect(apres).toMatchObject({ frontageEdge: null, frontContext: "unknown", source: "", elevation: null });
+    expect((await a.get(`/projects/${pid}/parcels`)).body.files).toHaveLength(2);
+    expect((await a.post(`${adresse}/ouvrir`).send({ siteId: un.id, revisionAttendue: 1 })).body).toMatchObject({ parcelle: "ajoutee", parcelId: r.body.parcelId });
+    expect((await a.get(`/projects/${pid}/parcels`)).body.files).toHaveLength(2);
+    expect((await a.get(`${API}/sites?genre=projet&cible=${pid}`)).body.sites.map((s: { id: string }) => s.id)).toEqual([un.id]);
+
+    // Mettre à jour depuis l'étape 01 écrit dans le site ouvert : toujours deux sites, le nord déclaré est gardé.
+    const maj = await a.post(adresse).send({});
+    expect(maj.body).toMatchObject({ cree: false, site: { id: un.id, revision: 2 } });
+    expect((await a.get(`${API}/sites`)).body.sites).toHaveLength(2);
+    expect((await a.get(`${API}/sites/${un.id}`)).body).toMatchObject({ fiche: { nom: "Site un" }, observations: { nord: { valeur: 12 } }, parcelle: { crs: "EPSG:26191" } });
+  });
+
+  it("F1-012 : un site sans parcelle garde celle du projet et n'efface aucune donnée qu'il ne déclare pas", async () => {
+    const a = await compte("site-ouvrir-sans@example.com");
+    const { id: pid } = (await a.post("/projects").send({ code: "P.SANS", name: "Projet garde" })).body as { id: string };
+    const adresse = `/projects/${pid}/steps/1/site/site-projet`;
+    const un = (await a.post(`${API}/sites`).send(siteDe("Avec parcelle", pointsEn(400000, 300000), { observations: { note: "note du projet", backContext: "built" } }))).body as { id: string };
+    await a.post(`${adresse}/ouvrir`).send({ siteId: un.id, revisionAttendue: 1 });
+    const sans = (await a.post(`${API}/sites`).send(siteDe("Sans parcelle", null, { observations: { frontageEdge: 2, frontContext: "exposed" } }))).body as { id: string };
+    expect((await a.post(`${adresse}/ouvrir`).send({ siteId: sans.id, revisionAttendue: 1 })).body).toMatchObject({ parcelle: "absente", parcelId: null });
+    const site = (await a.get(`/projects/${pid}/steps/1`)).body.site;
+    expect(site.parcel.vertexCount).toBe(4);
+    expect(site.observations).toMatchObject({ note: "note du projet", backContext: "built", frontContext: "exposed", frontageEdge: null });
+  });
+
+  it("F1-012 : refus — site d'un autre compte, révision périmée, système non pris en charge, bâtiment déjà dessiné, projet d'un autre ; rien n'est écrit", async () => {
+    const [a, b] = [await compte("site-refus-a@example.com"), await compte("site-refus-b@example.com")];
+    const { id: pid } = (await a.post("/projects").send({ code: "P.REF", name: "Projet refus" })).body as { id: string };
+    const adresse = `/projects/${pid}/steps/1/site/site-projet`;
+    const mien = (await a.post(`${API}/sites`).send(siteDe("Mien", pointsEn(400000, 300000)))).body as { id: string };
+    const autre = (await b.post(`${API}/sites`).send(siteDe("Autre", pointsEn(400000, 300000)))).body as { id: string };
+    const lointain = (await a.post(`${API}/sites`).send({ fiche: { nom: "Lointain" }, parcelle: { crs: "EPSG:2056", units: "m", vertices: pointsEn(2600000, 1200000) } })).body as { id: string };
+    const etat = async () => (await pool.query("SELECT p.site_observations, p.parcel_transmission, p.updated_at, (SELECT count(*)::int FROM parcels WHERE project_id = p.id) AS fichiers, (SELECT count(*)::int FROM sites_liens WHERE cible = p.id) AS liens FROM projects p WHERE p.id = $1", [pid])).rows[0];
+    const avant = await etat();
+    const ouvrir = (siteId: string, revisionAttendue = 1) => a.post(`${adresse}/ouvrir`).send({ siteId, revisionAttendue });
+    expect((await ouvrir(autre.id)).status).toBe(404);
+    expect((await ouvrir(mien.id, 9)).status).toBe(409);
+    expect((await ouvrir(lointain.id)).body.error).toBe("crs_non_pris_en_charge");
+    expect((await a.post(`${adresse}/ouvrir`).send({ siteId: mien.id })).status).toBe(400);
+    expect((await b.post(`${adresse}/ouvrir`).send({ siteId: autre.id, revisionAttendue: 1 })).status).toBe(404);
+    expect(await etat()).toEqual(avant);
+
+    // Un bâtiment dessiné sur une parcelle : un autre contour est refusé, le même contour s'ouvre.
+    expect((await ouvrir(mien.id)).status).toBe(200);
+    await pool.query("INSERT INTO atelier_objets (project_id, id, classe, params, model_revision) VALUES ($1, 'mur-essai', 'mur', $2, 1)", [pid, JSON.stringify({ a: { x: 0, y: 0 }, b: { x: 3, y: 0 }, epaisseur: { value: 0.2 }, hauteur: { value: 2.8 } })]);
+    const ailleurs = (await a.post(`${API}/sites`).send(siteDe("Ailleurs", pointsEn(400900, 300900)))).body as { id: string };
+    const bati = await etat();
+    const refus = await ouvrir(ailleurs.id);
+    expect(refus.status).toBe(409);
+    expect(refus.body.error).toBe("batiment_dessine");
+    expect(await etat()).toEqual(bati);
+    expect((await ouvrir(mien.id)).body).toMatchObject({ parcelle: "identique" });
+  });
+
+  it("F1-012 : « Revenir à l'état d'avant » remet données, altimétrie, parcelle et site suivi, une seule fois", async () => {
+    const a = await compte("site-retour@example.com");
+    const { id: pid } = (await a.post("/projects").send({ code: "P.RET", name: "Projet retour" })).body as { id: string };
+    const adresse = `/projects/${pid}/steps/1/site/site-projet`;
+    const altimetrie = { at: "2026-12-01T10:00:00.000Z", points: [[-7, 33, 100], [-7, 33, 104]], range: 4, source: "Modèle de terrain" };
+    const un = (await a.post(`${API}/sites`).send(siteDe("Avant", pointsEn(400000, 300000), { observations: { note: "saisie à garder", frontContext: "open" }, altimetrie }))).body as { id: string };
+    const deux = (await a.post(`${API}/sites`).send(siteDe("Vide", pointsEn(400500, 300500)))).body as { id: string };
+    const etape = async () => { const { site } = (await a.get(`/projects/${pid}/steps/1`)).body; return { parcelle: site.parcel, observations: site.observations }; };
+    const suivi = async () => (await a.get(adresse)).body as { site: { id: string } | null; retour: Retour | null };
+    const vierge = await etape();
+    expect(await suivi()).toEqual({ site: null, retour: null });
+    expect((await revenir(a, adresse)).body.error).toBe("rien_a_reprendre");
+
+    // Projet vide, puis retour : plus de parcelle, plus de fichier, plus de site suivi ; le site reste dans la base.
+    await a.post(`${adresse}/ouvrir`).send({ siteId: un.id, revisionAttendue: 1 });
+    expect((await suivi()).retour).toBeTruthy();
+    expect((await revenir(a, adresse)).body).toEqual({ site: null, parcelId: null, parcelleChangee: true });
+    expect(await etape()).toEqual(vierge);
+    expect((await a.get(`/projects/${pid}/parcels`)).body).toMatchObject({ files: [], transmission: null });
+    expect((await a.get(`${API}/sites`)).body.sites).toHaveLength(2);
+
+    // Un site vide remplace tout ; le retour remet chaque valeur, et la parcelle d'avant redevient celle de l'outil.
+    const premier = (await a.post(`${adresse}/ouvrir`).send({ siteId: un.id, revisionAttendue: 1 })).body as { parcelId: string };
+    const avant = await etape();
+    await a.post(`${adresse}/ouvrir`).send({ siteId: deux.id, revisionAttendue: 1 });
+    expect((await etape()).observations).toMatchObject({ note: "", frontContext: "unknown", elevation: null });
+    const retour = await revenir(a, adresse);
+    expect(retour.body).toMatchObject({ site: { id: un.id }, parcelId: premier.parcelId, parcelleChangee: true });
+    expect(await etape()).toEqual(avant);
+    expect((await a.get(`/projects/${pid}/parcels`)).body).toMatchObject({ files: [{ id: premier.parcelId }], transmission: { parcelId: premier.parcelId, status: "linked" } });
+    expect((await revenir(a, adresse)).status).toBe(409);
+
+    // Un bâtiment dessiné depuis sur la nouvelle parcelle arrête le retour ; l'état d'avant reste gardé.
+    await a.post(`${adresse}/ouvrir`).send({ siteId: deux.id, revisionAttendue: 1 });
+    await pool.query("INSERT INTO atelier_objets (project_id, id, classe, params, model_revision) VALUES ($1, 'mur-retour', 'mur', $2, 1)", [pid, JSON.stringify({ a: { x: 0, y: 0 }, b: { x: 3, y: 0 }, epaisseur: { value: 0.2 }, hauteur: { value: 2.8 } })]);
+    expect((await revenir(a, adresse)).body.error).toBe("batiment_dessine");
+    expect((await suivi()).retour).toBeTruthy();
+    const b = await compte("site-retour-b@example.com");
+    expect((await b.post(`${adresse}/revenir`).send({ etat: "0".repeat(32), confirme: true })).status).toBe(404);
+  });
+
+  it("F1-012 : la parcelle d'un modèle importé, sans fichier, en reçoit un avant d'être remplacée", async () => {
+    const a = await compte("site-natif@example.com");
+    const { id: pid } = (await a.post("/projects").send({ code: "P.NAT", name: "Projet natif" })).body as { id: string };
+    const adresse = `/projects/${pid}/steps/1/site/site-projet`;
+    const un = (await a.post(`${API}/sites`).send(siteDe("Un", pointsEn(400000, 300000)))).body as { id: string };
+    const deux = (await a.post(`${API}/sites`).send(siteDe("Deux", pointsEn(400500, 300500)))).body as { id: string };
+    await a.post(`${adresse}/ouvrir`).send({ siteId: un.id, revisionAttendue: 1 });
+    await pool.query("DELETE FROM parcels WHERE project_id = $1", [pid]);
+    await a.post(`${adresse}/ouvrir`).send({ siteId: deux.id, revisionAttendue: 1 });
+    const fichiers = (await a.get(`/projects/${pid}/parcels`)).body.files as { id: string; name: string }[];
+    expect(fichiers.map((f) => f.name)[0]).toBe("Deux");
+    expect(fichiers).toHaveLength(2);
+    expect((await a.get(`/projects/${pid}/parcels/${fichiers[1]!.id}`)).body.file.data.points.map((q: { x: number; y: number }) => [q.x, q.y])).toEqual(pointsEn(400000, 300000));
+  });
+
+  /** Projet déjà rempli par « Départ » (note saisie), prêt à recevoir « Arrivée ». */
+  const projetRempli = async (a: Agent, code: string) => {
+    const { id: pid } = (await a.post("/projects").send({ code, name: "Projet rempli" })).body as { id: string };
+    const adresse = `/projects/${pid}/steps/1/site/site-projet`;
+    const depart = (await a.post(`${API}/sites`).send(siteDe("Départ", pointsEn(400000, 300000), { observations: { note: "saisie à garder" } }))).body as { id: string };
+    const arrivee = (await a.post(`${API}/sites`).send(siteDe("Arrivée", pointsEn(400500, 300500), { observations: { note: "note du site" } }))).body as { id: string };
+    expect((await a.post(`${adresse}/ouvrir`).send({ siteId: depart.id, revisionAttendue: 1 })).status).toBe(200);
+    const etape = async () => { const { site } = (await a.get(`/projects/${pid}/steps/1`)).body; return { parcelle: site.parcel, observations: site.observations }; };
+    const noter = async (c: Agent, note: string) => {
+      const { observedAt: _o, elevation: _e, ...o } = (await etape()).observations as Record<string, unknown>;
+      const r = await c.put(`/projects/${pid}/steps/1/site`).send({ ...o, note });
+      expect(r.status).toBe(200);
+    };
+    return { pid, adresse, depart, arrivee, etape, noter };
+  };
+
+  it("F1-012 : deux envois simultanés, puis un troisième, gardent le premier état d'avant", async () => {
+    const a = await compte("site-double@example.com");
+    const { adresse, depart, arrivee, etape } = await projetRempli(a, "P.DBL");
+    const avant = await etape();
+    const ouvrir = () => a.post(`${adresse}/ouvrir`).send({ siteId: arrivee.id, revisionAttendue: 1 });
+    const envois = await Promise.all([ouvrir(), ouvrir()]);
+    expect(envois.map((r) => r.status)).toEqual([200, 200]);
+    expect(envois.map((r) => r.body.parcelle).sort()).toEqual(["ajoutee", "identique"]);
+    const premier = await retourLu(a, adresse);
+    expect((await ouvrir()).body).toMatchObject({ parcelle: "identique", parcelId: null });
+    expect(await retourLu(a, adresse)).toEqual(premier);
+    expect((await revenir(a, adresse)).body).toMatchObject({ site: { id: depart.id }, parcelleChangee: true });
+    expect(await etape()).toEqual(avant);
+  });
+
+  it("F1-012 : ce qui a été saisi depuis l'ouverture est nommé, et le retour se confirme sur l'état lu", async () => {
+    const a = await compte("site-depuis@example.com");
+    const { pid, adresse, arrivee, etape, noter } = await projetRempli(a, "P.DEP");
+    const avant = await etape();
+    await a.post(`${adresse}/ouvrir`).send({ siteId: arrivee.id, revisionAttendue: 1 });
+    const lu = (await retourLu(a, adresse))!;
+    expect(lu).toMatchObject({ parMoi: true, modifiees: [], permis: true });
+
+    await noter(a, "saisie du jour");
+    expect(await retourLu(a, adresse)).toMatchObject({ ouvertLe: lu.ouvertLe, modifiees: ["note"], permis: true });
+    // L'écran lu avant la saisie, puis l'état à jour sans confirmation : rien n'est écrit.
+    const saisi = await etape();
+    expect((await a.post(`${adresse}/revenir`).send({ etat: lu.etat, confirme: true })).body.error).toBe("etat_change");
+    expect((await revenir(a, adresse)).body.error).toBe("a_confirmer");
+    expect((await a.post(`${adresse}/revenir`).send({})).status).toBe(400);
+    expect(await etape()).toEqual(saisi);
+    expect((await revenir(a, adresse, true)).status).toBe(200);
+    expect(await etape()).toEqual(avant);
+
+    // Une saisie redevenue celle d'avant n'est pas une perte ; une parcelle changée en est une.
+    await a.post(`${adresse}/ouvrir`).send({ siteId: arrivee.id, revisionAttendue: 1 });
+    await noter(a, "saisie à garder");
+    expect((await retourLu(a, adresse))!.modifiees).toEqual([]);
+    await pool.query("UPDATE atelier_site SET parcelle = jsonb_set(parcelle, '{commune}', '\"Autre commune fictive\"') WHERE project_id = $1", [pid]);
+    expect((await retourLu(a, adresse))!.modifiees).toEqual(["parcelle"]);
+
+    // Une nouvelle ouverture entre la lecture et le geste : le retour lu ne défait pas celle-là.
+    const ancien = (await retourLu(a, adresse))!;
+    const tiers = (await a.post(`${API}/sites`).send(siteDe("Tiers", pointsEn(400900, 300900)))).body as { id: string };
+    await a.post(`${adresse}/ouvrir`).send({ siteId: tiers.id, revisionAttendue: 1 });
+    expect((await a.post(`${adresse}/revenir`).send({ etat: ancien.etat, confirme: true })).body.error).toBe("etat_change");
+  });
+
+  it("F1-012 : un autre éditeur défait l'ouverture après confirmation ; le compte qui l'avait faite retrouve son site", async () => {
+    const [a, b] = [await compte("site-membre-a@example.com"), await compte("site-membre-b@example.com")];
+    const { pid, adresse, depart, arrivee, etape, noter } = await projetRempli(a, "P.MEM");
+    await partagerEnBase(pid, (await pool.query("SELECT id FROM users WHERE email = 'site-membre-b@example.com'")).rows[0].id as string, "editeur", { canExport: true });
+    await pool.query("UPDATE users SET display_name = 'Compte A' WHERE email = 'site-membre-a@example.com'");
+    const avant = await etape();
+    const ouvrir = () => a.post(`${adresse}/ouvrir`).send({ siteId: arrivee.id, revisionAttendue: 1 });
+    await ouvrir();
+    expect(await retourLu(b, adresse)).toMatchObject({ ouvertPar: "Compte A", parMoi: false, modifiees: [], permis: true });
+    expect((await revenir(b, adresse)).body.error).toBe("a_confirmer");
+    expect((await revenir(b, adresse, true)).body).toMatchObject({ site: null, parcelleChangee: true });
+    expect(await etape()).toEqual(avant);
+    expect((await a.get(adresse)).body.site.id).toBe(depart.id);
+
+    // « Mettre à jour le site de projet » écrit dans le site retrouvé : le site ouvert garde son contour et sa note.
+    expect((await a.post(adresse).send({})).body).toMatchObject({ cree: false, site: { id: depart.id } });
+    expect((await a.get(`${API}/sites/${arrivee.id}`)).body).toMatchObject({ revision: 1, observations: { note: "note du site" }, parcelle: { vertices: pointsEn(400500, 300500) } });
+
+    // L'étape 01 a changé depuis l'ouverture : seul le compte qui a ouvert le site peut revenir.
+    await ouvrir();
+    await noter(b, "saisie du second compte");
+    expect(await retourLu(b, adresse)).toMatchObject({ modifiees: ["note"], permis: false });
+    expect((await revenir(b, adresse, true)).body.error).toBe("modifie_depuis");
+    // Le compte qui a ouvert suit entre-temps un autre site : son choix reste.
+    await pool.query("DELETE FROM sites_liens WHERE genre = 'projet' AND cible = $1", [pid]);
+    const choisi = (await a.post(adresse).send({})).body.site as { id: string };
+    expect((await revenir(a, adresse, true)).body).toMatchObject({ site: { id: choisi.id } });
+    expect(await etape()).toEqual(avant);
   });
 });

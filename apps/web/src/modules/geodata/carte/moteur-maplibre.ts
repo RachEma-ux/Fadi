@@ -652,7 +652,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       const f = () => {
         if (carte.getLayer(CALQUE_BATI_3D)) carte.setLayoutProperty(CALQUE_BATI_3D, "visibility", active ? "visible" : "none");
         carte.easeTo({ pitch: active ? INCLINAISON_3D : 0, duration: 400 });
-        };
+        conteneur.setAttribute("data-gd-vue-3d", active ? "oui" : "non");
+      };
       if (pret) f(); else carte.once("load", f);
     },
     redimensionner() { carte.resize(); },

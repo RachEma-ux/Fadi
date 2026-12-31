@@ -194,7 +194,7 @@ TW_NETS="    networks:${NL}      - internal${NL}    mem_limit: 3g"
 TW_IMG="    image: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}-terrain"
 TW_DF="      dockerfile: deploy/preprod/terrain-worker.Dockerfile"
 TW_REST="    profiles: [\"terrain\"]${NL}    restart: \"no\"${NL}    depends_on:${NL}      db:${NL}        condition: service_healthy${NL}    environment:${NL}      DATABASE_URL: postgresql://fadi_app:"
-TW_ENV="      NODE_ENV: production${NL}      GEODATA_TERRAIN_DIR: /data/terrain${NL}      GEODATA_TERRAIN_QUOTA_GO: \${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-30}${NL}      GEODATA_TERRAIN_DEROGATION_TER_D26: \${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}${NL}    volumes:${NL}      - fadi-preprod-terrain:/data/terrain${NL}${TW_NETS}"
+TW_ENV="      NODE_ENV: production${NL}      GEODATA_TERRAIN_DIR: /data/terrain${NL}      GEODATA_TERRAIN_QUOTA_GO: \${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-30}${NL}      GEODATA_TERRAIN_DEROGATION_TER_D26: \${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}${NL}      # Export d'une zone du fond mondial (GWS-448) : cellules lues par le service terrain-distant, réseau internal seul.${NL}      GEODATA_TERRAIN_DISTANT_URL: http://fadi-preprod-terrain-distant:3002${NL}    volumes:${NL}      - fadi-preprod-terrain:/data/terrain${NL}${TW_NETS}"
 WORKER="  terrain-worker:${NL}${TW_IMG}${NL}    build:${NL}      context: \${FADI_SRC:?FADI_SRC manquant}${NL}${TW_DF}${NL}      args:${NL}        APP_IMAGE: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}${NL}${TW_REST}\${PREPROD_FADI_APP_DB_PASSWORD:?PREPROD_FADI_APP_DB_PASSWORD manquant (fadi-preprod init-env)}@db:5432/fadi${NL}${TW_ENV}${NL}    mem_limit: 3g${NL}    cpus: 2${NL}    logging: *logging${NL}${NL}${VOLS}"
 WORKER=${WORKER/${TW_NETS}${NL}    mem_limit: 3g/${TW_NETS}}
 # Depuis la fusion de la PR #387, compose.yml contient le bloc réel : il est alors contrôlé tel quel (aucune insertion).
@@ -275,6 +275,9 @@ distant_mut() {  # distant_mut <libellé> <motif de refus> <motif> <remplacement
   if muter "$@"; then attendu nz "garde refuse (terrain-distant) : $lib" "$motif" -- fp garde
   else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
 }
+B=$(dispo td-sans-copie)
+if muter "$TD_PORT" "$TD_PORT${NL}      GEODATA_TERRAIN_DISTANT_SANS_COPIE: gedtm30-v1-2-mondial"; then attendu 0 "garde : lecture sans copie d'une fiche distante admise" "terrain-distant borné" -- fp garde
+else ko=$((ko + 1)); echo "✗ mutation non appliquée : lecture sans copie"; fi
 distant_mut "montage de l'hôte" "service terrain-distant : volume '/mnt/data' interdit (fadi-preprod-terrain seul)" \
   "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - /mnt/data:/hote${NL}    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 768m"
 distant_mut "volume des sauvegardes" "service terrain-distant : volume 'fadi-preprod-backups' interdit" \
@@ -835,7 +838,7 @@ import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "geodata-source-diagramme-3d", "studio-preuves-e", "studio-exemple-p118", "studio-exemple-p118-dalles", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections", "gde-p118", "geodata-diagramme-p118", "geodata-pannes", "geodata-colorgram-couches-3d", "parcelle-cle-fournie", "k1-raccord", "v02-chaine-site", "planche-impression-relief", "planche-decoupe-laser", "planche-publication-interactive"}  # base jetable exigée (parcelle-cle-fournie : fiche MapTiler supprimée et promotion administrateur en base ; atelier-sous-sections : compte créé par le courriel de recette, projet et commandes sans nettoyage ; studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base ; gde-p118 : rôles GeoData, import de fiches et lecture SQL) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "geodata-source-diagramme-3d", "studio-preuves-e", "studio-exemple-p118", "studio-exemple-p118-dalles", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections", "gde-p118", "geodata-diagramme-p118", "geodata-pannes", "geodata-colorgram-couches-3d", "parcelle-cle-fournie", "k1-raccord", "v02-chaine-site", "planche-impression-relief", "planche-decoupe-laser", "planche-publication-interactive", "geodata-occupation-zone", "geodata-decoupage-ecran", "geodata-soleil-site", "geodata-population", "geodata-archimap", "geodata-synthese", "geodata-contexte-site"}
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]

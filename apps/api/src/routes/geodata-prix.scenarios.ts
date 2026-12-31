@@ -749,6 +749,24 @@ export async function referenceOfficielle(ctx: ContexteEssai) {
   const k5 = (await lecteur.client.get(`${API}/prix/comparaison?code=QZ-C1&type=appartement&transaction=vente`)).body;
   assert.deepEqual([k5.comparable, k5.mode, k5.position, k5.ecartPourcent], [true, "position", "dans", undefined]);
 
+  // Revue des droits passée (limite exclusive, heure suisse) : la source ne sert plus à la comparaison, qui dit laquelle
+  // manque et pourquoi ; revue à venir : même réponse qu'avant. Officielle, puis une source de l'instantané du marché.
+  const comparaison = async () => (await lecteur.client.get(`${API}/prix/comparaison?code=QZ-C1&type=appartement&transaction=vente`)).body;
+  const revue = (cle: string, jours: number) => ctx.pool.query(
+    "UPDATE geodata_prix_sources SET revue_avant = (now() AT TIME ZONE 'Europe/Zurich')::date + $2::int WHERE cle = $1", [cle, jours]);
+  for (const [cle, couche, motif, servie] of [
+    ["synthetique-officielle", "officielle", "aucune-reference-officielle", "marche"],
+    ["synthetique-b", "annonces", "aucune-valeur-marche", "reference"],
+  ] as const) {
+    await revue(cle, 0);
+    const echue = await comparaison();
+    assert.deepEqual([echue.comparable, echue.motif, echue.coucheEnCause.couche, echue.coucheEnCause.etat, echue.coucheEnCause.motif],
+      [false, motif, couche, "non-autorise", "source-droits-a-revoir"], cle);
+    assert.deepEqual([echue.reference, echue.marche], servie === "marche" ? [null, k5.marche] : [k5.reference, null], cle);
+    await revue(cle, 1);
+    assert.deepEqual(await comparaison(), k5, cle);
+  }
+
   // Zone officielle consultable : identifiant et forme d'origine, édition et validité, revue ; rien d'une source suspendue.
   const z = await lecteur.client.get(`${API}/prix/officielles/zones/${zoneId}`);
   assert.equal(z.status, 200);
@@ -867,7 +885,7 @@ export async function fichesDesCommunes(ctx: ContexteEssai) {
   const lire = async (ouest: number, est: number) => {
     const anneaux = [[[ouest, 33.02], [est, 33.02], [est, 33.05], [ouest, 33.05], [ouest, 33.02]]] as [number, number][][];
     const zone = { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
-    const lues = await analysesDeLaZone({ ex: ctx.pool, stockage: null, zone }, [population, densite, prix]);
+    const lues = await analysesDeLaZone({ ex: ctx.pool, stockage: null, zone, osm: { lire: async () => [] } }, [population, densite, prix]);
     return lues.map((a) => ({ portee: a.portee, methode: a.methode, r: a.rubriques }));
   };
   const motifs = async (ouest: number, est: number) => (await lire(ouest, est)).map((a) => (a.portee === null ? a.r[0]!.motif : "ouverte"));

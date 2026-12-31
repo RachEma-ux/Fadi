@@ -10,7 +10,8 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
-import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { inscrireAvecContexte, inscrireDansLaPage } from "./lib-inscription.mjs";
+import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -147,6 +148,116 @@ await bloc.screenshot({ path: `${OUT}/etape01-site-projet.png` }).catch(() => un
 liste = (await api("/sites")).sites;
 const duProjet = await api(`/sites/${liste[0].id}`);
 check("étape 01 : parcelle cadastrale, données du site et lien au projet ; position tirée du contour converti", duProjet.parcelle?.crs === "EPSG:26191" && duProjet.parcelle.vertices.length >= 3 && duProjet.position?.hypothese === false && duProjet.liens.some((l) => l.genre === "projet"), `${duProjet.parcelle?.crs} ${JSON.stringify(duProjet.position)}`);
+
+// --- Étape 01 : « Ouvrir un site… », puis revenir à l'état d'avant (F1-012) ------------------------------------------
+const poster = async (chemin, corps) => (await page.request.post(`${BASE}${chemin}`, { data: corps })).json();
+const contour = (x, y) => [[x, y], [x + 30, y], [x + 34, y + 22], [x, y + 25]];
+const projet = await poster("/projects", { code: "P.SITE", name: "Projet du site" });
+const etape01 = async () => (await (await page.request.get(`${BASE}/projects/${projet.id}/steps/1`)).json()).site;
+const fichiers = async () => (await (await page.request.get(`${BASE}/projects/${projet.id}/parcels`)).json()).files;
+const siteA = await poster("/sites/api/sites", { fiche: { nom: "Terrain des Oliviers", lieu: "Lieu fictif" }, parcelle: { crs: "EPSG:2154", units: "m", vertices: contour(100100, 6000100) }, observations: { note: "Saisie à garder", frontContext: "open" } });
+const siteB = await poster("/sites/api/sites", { fiche: { nom: "Colline nord", lieu: "Lieu fictif" }, parcelle: { crs: "EPSG:2154", units: "m", vertices: contour(100600, 6000900) } });
+await page.goto(`${BASE}/projets/${projet.id}?module=parcours&etape=1`);
+const blocSite = async () => {
+  await page.waitForFunction(() => !!document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("[data-site-projet-ouvrir]"), null, { timeout: 60000 });
+  const cadre = page.frameLocator(".parcelle-tool iframe");
+  await cadre.locator("details:has([data-site-projet])").evaluateAll((ds) => ds.forEach((d) => { if (!d.open) d.querySelector(":scope > summary")?.click(); }));
+  return cadre.locator("[data-site-projet]");
+};
+const choisir = async (id) => {
+  await (await blocSite()).locator("[data-site-projet-ouvrir]").click();
+  await page.locator(`[data-ouvrir-site="${id}"] input`).check();
+  await page.locator("[data-ouvrir-site-bilan], [data-ouvrir-site-deja]").waitFor();
+};
+const validerOuverture = async (nom) => {
+  await page.locator("[data-ouvrir-site-valider]").click();
+  await page.locator("[data-site-ouvert]", { hasText: nom }).waitFor({ timeout: 20000 });
+};
+await choisir(siteA.id);
+await validerOuverture("Terrain des Oliviers");
+let s01 = await etape01();
+check("étape 01 : le site ouvert remplit la parcelle et les données", s01.parcel.vertexCount === 4 && s01.parcel.crs === "EPSG:2154" && s01.observations.note === "Saisie à garder", JSON.stringify(s01.observations));
+await choisir(siteA.id);
+check("étape 01 : site déjà suivi, sans rien de nouveau : bouton inactif, raison écrite", (await page.locator("[data-ouvrir-site-valider]").isDisabled()) && (await page.locator("[data-ouvrir-site-deja]").isVisible()));
+await page.locator(`[data-ouvrir-site="${siteB.id}"] input`).check();
+await page.locator("[data-ouvrir-site-videes]").waitFor();
+const videes = await page.locator("[data-ouvrir-site-videes] ul").innerText();
+check("étape 01 : la fenêtre nomme les saisies qui deviendraient vides", videes.includes("Observation ou hypothèse de contexte") && videes.includes("Contexte côté approche"), videes.replace(/\n/g, " | "));
+await page.screenshot({ path: `${OUT}/etape01-ouvrir-site.png` });
+await validerOuverture("Colline nord");
+s01 = await etape01();
+check("étape 01 : un autre site remplace la parcelle et vide ce qu'il ne porte pas ; l'ancienne parcelle reste", s01.observations.note === "" && (await fichiers()).length === 2);
+// Rechargée, la page offre encore le retour : l'état d'avant est gardé par le serveur.
+await page.reload();
+await (await blocSite()).locator("[data-site-projet-revenir]").click();
+await page.locator("[data-site-ouvert]", { hasText: "État d'avant remis" }).waitFor({ timeout: 20000 });
+s01 = await etape01();
+check("étape 01 : revenir remet la saisie, la parcelle et le site suivi", s01.observations.note === "Saisie à garder" && s01.observations.frontContext === "open" && (await fichiers()).length === 1 && (await api(`/sites?genre=projet&cible=${projet.id}`)).sites[0]?.id === siteA.id);
+check("étape 01 : aucun site ajouté par ces ouvertures", (await api("/sites")).sites.length === liste.length + 2);
+await blocSite();
+await page.waitForFunction(() => !document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("[data-site-projet-revenir]"), null, { timeout: 15000 });
+
+// --- Saisie faite depuis l'ouverture : le retour la nomme et se confirme -----------------------------------------------
+const noter = async (requetes, note) => {
+  const { observedAt: _o, elevation: _e, ...o } = (await etape01()).observations;
+  return (await requetes.put(`${BASE}/projects/${projet.id}/steps/1/site`, { data: { ...o, note } })).status();
+};
+const fenetre = page.locator("[data-revenir-site-bilan]");
+await choisir(siteB.id);
+await validerOuverture("Colline nord");
+await noter(page.request, "Saisie du jour");
+// Le bouton de l'avis, au-dessus de l'outil : le panneau a été remonté depuis l'ouverture.
+await page.locator("[data-site-revenir]").click();
+await fenetre.waitFor({ timeout: 20000 });
+check("retour : la fenêtre nomme ce qui a été saisi depuis l'ouverture", (await page.locator("[data-revenir-site-modifiees] ul").innerText()).trim() === "Observation ou hypothèse de contexte");
+check("retour : la fenêtre s'ouvre sur « Annuler »", await page.locator("dialog [data-annuler]").evaluate((el) => el === document.activeElement));
+await page.screenshot({ path: `${OUT}/etape01-revenir-confirme.png` });
+await page.locator("dialog [data-annuler]").click();
+await fenetre.waitFor({ state: "detached" });
+check("retour : « Annuler » ne change rien", (await etape01()).observations.note === "Saisie du jour");
+await (await blocSite()).locator("[data-site-projet-revenir]").click();
+await fenetre.waitFor({ timeout: 20000 });
+// Une autre page change l'étape 01 pendant que la fenêtre est ouverte : refus, et la fenêtre se met à jour.
+await page.request.put(`${BASE}/projects/${projet.id}/steps/1/site`, { data: { ...(({ observedAt, elevation, ...o }) => o)((await etape01()).observations), source: "Relevé fictif" } });
+await page.locator("[data-revenir-site-valider]").click();
+await page.locator("[data-revenir-site-modifiees] li", { hasText: "Source / date / portée" }).waitFor({ timeout: 20000 });
+check("retour : l'étape changée entre-temps est refusée et relue", (await page.locator("dialog [role='alert']").innerText()).includes("changé entre-temps") && (await etape01()).observations.note === "Saisie du jour");
+await page.locator("[data-revenir-site-valider]").click();
+await page.locator("[data-site-ouvert]", { hasText: "État d'avant remis" }).waitFor({ timeout: 20000 });
+check("retour : confirmé, l'état d'avant est remis", (await etape01()).observations.note === "Saisie à garder");
+
+// --- Un autre éditeur du projet défait l'ouverture ----------------------------------------------------------------------
+const second = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+const adresse2 = `sites-second-${Date.now()}@example.com`;
+await inscrireAvecContexte(second.request, BASE, { email: adresse2, password: "sites-second-pass-123" });
+const partage = await inviterEtAccepter(appelPlaywright(page.request, BASE), appelPlaywright(second.request, BASE), projet.id, adresse2, "editeur");
+check("second compte : éditeur du projet", partage.ok, JSON.stringify(partage.invite.body));
+await choisir(siteB.id);
+await validerOuverture("Colline nord");
+const page2 = await second.newPage();
+page2.on("pageerror", (e) => erreurs.push(e.message));
+const bloc2 = async () => {
+  await page2.waitForFunction(() => !!document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("[data-site-projet-revenir]"), null, { timeout: 60000 });
+  const cadre = page2.frameLocator(".parcelle-tool iframe");
+  await cadre.locator("details:has([data-site-projet])").evaluateAll((ds) => ds.forEach((d) => { if (!d.open) d.querySelector(":scope > summary")?.click(); }));
+  return cadre.locator("[data-site-projet]");
+};
+await page2.goto(`${BASE}/projets/${projet.id}?module=parcours&etape=1`);
+await (await bloc2()).locator("[data-site-projet-revenir]").click();
+await page2.locator("[data-revenir-site-bilan]").waitFor({ timeout: 20000 });
+const dit = await page2.locator("[data-revenir-site-bilan]").innerText();
+check("second compte : la fenêtre dit qu'un autre compte a ouvert le site, et quand", dit.includes("Site ouvert par") && dit.includes("Ce site a été ouvert le"), dit.replace(/\n/g, " | "));
+await page2.screenshot({ path: `${OUT}/etape01-revenir-autre-compte.png` });
+await page2.locator("[data-revenir-site-valider]").click();
+await page2.locator("[data-site-ouvert]", { hasText: "État d'avant remis" }).waitFor({ timeout: 20000 });
+check("second compte : l'état d'avant est remis, et le premier compte suit de nouveau son site", (await etape01()).observations.note === "Saisie à garder" && (await api(`/sites?genre=projet&cible=${projet.id}`)).sites[0]?.id === siteA.id);
+await page.request.post(`${BASE}/projects/${projet.id}/steps/1/site/site-projet/ouvrir`, { data: { siteId: siteB.id, revisionAttendue: 1 } });
+await noter(second.request, "Saisie du second compte");
+await page2.reload();
+const refuse = await bloc2();
+check("second compte : étape changée depuis, bouton inactif et raison écrite", (await refuse.locator("[data-site-projet-revenir]").isDisabled()) && (await refuse.locator("[data-site-projet-retour-refuse]").isVisible()));
+await page2.screenshot({ path: `${OUT}/etape01-revenir-refuse.png` });
+await second.close();
 
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

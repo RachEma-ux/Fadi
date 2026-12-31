@@ -18,7 +18,7 @@ describe("GDE-L09", () => {
     const { familles } = composerCatalogue(archive,null,"Absence");
     expect(new Set(familles.map(f => f.famille)).size).toBe(36);
     expect(familles.every(f => !f.disponible && f.condition && f.motif)).toBe(true);
-    expect(familles.filter(f => f.etat === "producteur-raccorde")).toHaveLength(13);
+    expect(familles.filter(f => f.etat === "producteur-raccorde")).toHaveLength(16);
   });
   it("vérifie le contenu avant toute insertion et à la lecture", async () => {
     const query = vi.fn();

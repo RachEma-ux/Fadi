@@ -36,7 +36,7 @@ const source = (s: SourceTerrain, empreinte: string): SourceAnalyse =>
   ({ nom: s.titre, edition: s.edition, publieeLe: s.publieeLe, version: s.id, empreinte, periode: s.date, licence: s.licence.nom, attribution: s.attribution });
 
 /** Ce que le producteur n'a pas donné : dit sur la fiche, jamais comblé. */
-function manques(s: SourceTerrain): string[] {
+export function manques(s: SourceTerrain): string[] {
   return [
     ...(s.referenceVerticale.statut === "declaree" ? [] : ["Référence verticale non déclarée."]),
     ...(s.qualite.etat === "non-evaluee" ? ["Précision non contrôlée : aucun point de contrôle."] : []),
@@ -51,18 +51,24 @@ async function empreinteEnregistree(ex: Executeur, s: SourceTerrain, cle: string
   return rows.length === 1 ? rows[0]!.empreinte : null;
 }
 
-/** Statistiques d'un dérivé dont le fichier est celui de l'empreinte enregistrée, avant et après la lecture. */
-async function mesurer({ ex, stockage, zone }: Lecture, s: SourceTerrain, nature: "altitude" | "pente") {
+/** Lit un dérivé dont le fichier est celui de l'empreinte enregistrée, avant et après la lecture. */
+export async function deriveConforme<T>({ ex, stockage }: Pick<Lecture, "ex" | "stockage">, s: SourceTerrain, nature: "altitude" | "pente", lire: () => Promise<T>) {
   const cle = s[nature];
   if (!stockage || !cle) throw new ServiceRefuse(503, "terrain_indisponible", "Dérivé indisponible.");
   const enregistree = await empreinteEnregistree(ex, s, cle, nature);
   const chemin = stockage.chemin(cle);
   const conforme = async () => await empreinteDerive(chemin, await stat(chemin, { bigint: true }), empreinteFichier) === enregistree;
   if (!enregistree || !await conforme()) throw new ServiceRefuse(409, "empreinte_divergente", "Dérivé différent de son empreinte.");
-  const r = await statistiquesTerrain(ex, stockage, zone.anneaux, "MNT", s.id, { nature, budget: CELLULES_FICHE });
+  const lu = await lire();
   if (!await conforme()) throw new ServiceRefuse(409, "derive_modifie", "Dérivé changé pendant la lecture.");
-  if ("indisponible" in r) throw new ServiceRefuse(409, "indisponible", r.motif);
-  return { ...r, couverte: await partCouverte(ex, s, zone.geo) ?? r.couvertureValide, sources: [source(s, enregistree)] };
+  return { lu, sources: [source(s, enregistree)] };
+}
+
+/** Statistiques d'un dérivé sur le contour exact de la zone. */
+async function mesurer(l: Lecture, s: SourceTerrain, nature: "altitude" | "pente") {
+  const { lu, sources } = await deriveConforme(l, s, nature, () => statistiquesTerrain(l.ex, l.stockage, l.zone.anneaux, "MNT", s.id, { nature, budget: CELLULES_FICHE }));
+  if ("indisponible" in lu) throw new ServiceRefuse(409, "indisponible", lu.motif);
+  return { ...lu, couverte: await partCouverte(l.ex, s, l.zone.geo) ?? lu.couvertureValide, sources };
 }
 
 /**

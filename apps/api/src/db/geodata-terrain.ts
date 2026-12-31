@@ -30,6 +30,8 @@
  * `GEODATA_TERRAIN_DIR` ; quota `GEODATA_TERRAIN_QUOTA_GO` (60 par défaut ; 30 en préproduction, TER-D7 révisée). Base : `DATABASE_URL`.
  * Stockage hybride (SU-5) : `GEODATA_TERRAIN_DISTANT_TTL_S` = durée de vie d'un bloc du cache distant (secondes, 60 à
  * 30 jours) ; absente, aucune (et un plan hybride n'est pas exécuté). Même valeur pour le service et le travailleur.
+ * Lecture sans copie (GWS-517) : `GEODATA_TERRAIN_DISTANT_SANS_COPIE` = fiches distantes, séparées par des virgules, dont le
+ * service n'écrit aucun bloc. Le travailleur le demande au service (`GEODATA_TERRAIN_DISTANT_URL`) avant un plan distant.
  */
 import "dotenv/config";
 import { existsSync, readFileSync } from "node:fs";
@@ -42,7 +44,7 @@ import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain
 import { dossierFiches, fichesLivrees, lireFiche } from "../lib/geodata/terrain/fiches.js";
 import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain, importerTerrainDistant, leverQuarantaine } from "../lib/geodata/terrain/import.js";
-import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, QUOTA_CACHE_DEFAUT, ServiceDistant, sourcesDistantes } from "../lib/geodata/terrain/distant.js";
+import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, fichesSansCopieNonTenues, QUOTA_CACHE_DEFAUT, ServiceDistant, serviceLitSansCopie, sourcesDistantes } from "../lib/geodata/terrain/distant.js";
 import { rm } from "node:fs/promises";
 import { acquerir } from "../lib/geodata/terrain/acquisition.js";
 import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
@@ -129,6 +131,7 @@ async function principal(): Promise<void> {
         delaiMs: nombreEnv("GEODATA_TERRAIN_DISTANT_DELAI_MS", BUDGET_DISTANT_DEFAUT.delaiMs, 1000, 120_000),
       },
       horsCache: () => st.utilisationHorsCache(),
+      sansCopie: (process.env["GEODATA_TERRAIN_DISTANT_SANS_COPIE"] ?? "").split(",").map((c) => c.trim()).filter(Boolean),
       ttlMs: ((t) => (t === null ? null : t * 1000))(ttlCacheDistant()),
     });
     await st.preparer();
@@ -171,7 +174,7 @@ async function principal(): Promise<void> {
       const adaptateurs = [
         adaptateurFicheQualifiee({ lancer: lancerChaineImport(), service: serviceConnecteurs() }),
         ...(st ? [adaptateurTerrain({
-          stockage: st, quotaOctets: quotaOctets(), ttlServiceSecondes: ttlCacheDistant(),
+          stockage: st, quotaOctets: quotaOctets(), ttlServiceSecondes: ttlCacheDistant(), litSansCopie: (cle) => serviceLitSansCopie(cle),
           acquerir: (s, d, o) => acquerir(s, d, o),
           importer: (c, s, d, o) => importerTerrain(c, s, d, o),
           dejaImporte: (c, d) => dejaImporteDepuisFiche(c, d),
@@ -282,6 +285,7 @@ async function principal(): Promise<void> {
       const continu = process.argv.includes("--continu");
       const pauseMs = Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000;
       const battement = cheminBattement();
+      let derniereAlerte = "";
       // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
       // Sonde de vie (terrain-worker) : battement au début de chaque tour et de chaque pause.
       await boucleTravailleur({
@@ -295,6 +299,13 @@ async function principal(): Promise<void> {
               console.error(`Échec du traitement ${id} : ${(e as Error).message}`);
             }
           }
+          // « Aucune copie » se vérifie à chaque passage, pas seulement à l'exécution du plan. Un service muet est signalé
+          // de même, sans arrêter le tour.
+          const alerte = await fichesSansCopieNonTenues(client).then(
+            (f) => (f.length ? `Lecture sans copie non tenue par le service distant : ${f.join(", ")}. Rétablir GEODATA_TERRAIN_DISTANT_SANS_COPIE.` : ""),
+            (e: unknown) => { if (connexionPerdue(e)) throw e; return `Lecture sans copie non vérifiée : ${(e as Error).message}`; });
+          if (alerte && alerte !== derniereAlerte) console.error(alerte);
+          derniereAlerte = alerte;
           // Avant tout nouvel export : octets d'un tour interrompu relus contre l'état en base (COMMIT à l'issue inconnue).
           // Une erreur de la relecture autre qu'une perte de la base (volume, droits) est journalisée sans arrêter les
           // exports du tour (revue de Codex A sur #753).

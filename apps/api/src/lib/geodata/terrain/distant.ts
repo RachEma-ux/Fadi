@@ -134,6 +134,11 @@ export interface OptionsService {
    * expiré n'est plus servi (relu à l'origine, épinglage revérifié) et il est évincé en premier.
    */
   readonly ttlMs?: number | null;
+  /**
+   * Fiches lues sans copie (GWS-517) : leurs octets vont de l'origine à l'appelant, aucun bloc n'est écrit et ceux d'un
+   * réglage antérieur sont effacés au démarrage. L'épinglage (adresse, ETag, taille) reste : ce n'est pas une donnée.
+   */
+  readonly sansCopie?: readonly string[];
 }
 
 const hacher = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -153,22 +158,39 @@ export class ServiceDistant {
 
   constructor(readonly o: OptionsService) {
     if (!(o.quotaCache > 0) || o.quotaCache > o.quotaVolume) throw new Error("Quota du cache distant invalide : il doit tenir dans le quota du volume terrain.");
+    const inconnues = (o.sansCopie ?? []).filter((c) => !o.sources.some((s) => s.cle === c));
+    if (inconnues.length) throw new Error(`Lecture sans copie : source distante inconnue (${inconnues.join(", ")}).`);
     this.dossier = join(o.racine, "cache-distant");
     this.budget = new CompteurBudget(o.budget);
   }
 
+  private sansCopie(cle: string) { return this.o.sansCopie?.includes(cle) ?? false; }
+
   private maintenant() { return (this.o.maintenant ?? Date.now)(); }
+
+  /** Sous-dossiers réels du cache ; un lien symbolique n'est jamais suivi : le lien seul est retiré, pas ce qu'il désigne. */
+  private async sousDossiers(dossier: string): Promise<string[]> {
+    const noms: string[] = [];
+    for (const e of await readdir(dossier, { withFileTypes: true }).catch(() => [])) {
+      if (e.isSymbolicLink()) await rm(join(dossier, e.name), { force: true });
+      else if (e.isDirectory()) noms.push(e.name);
+    }
+    return noms;
+  }
 
   /** Inventaire du cache au démarrage (date de modification = dernier usage) ; mesure du volume hors cache. */
   async demarrer(): Promise<void> {
     await mkdir(this.dossier, { recursive: true });
-    for (const cle of await readdir(this.dossier).catch(() => [] as string[])) {
-      for (const h of await readdir(join(this.dossier, cle)).catch(() => [] as string[])) {
+    for (const cle of await this.sousDossiers(this.dossier)) {
+      for (const h of await this.sousDossiers(join(this.dossier, cle))) {
         const d = join(this.dossier, cle, h);
-        for (const f of await readdir(d).catch(() => [] as string[])) {
+        for (const e of await readdir(d, { withFileTypes: true }).catch(() => [])) {
+          const f = e.name;
           const p = join(d, f);
+          if (e.isSymbolicLink()) { await rm(p, { force: true }); continue; }
           if (f.endsWith(".part")) { await rm(p, { force: true }); continue; }
           if (!/^b\d+$/.test(f)) continue;
+          if (this.sansCopie(cle)) { await rm(p, { force: true }); continue; }
           const s = await stat(p);
           // Date d'écriture : celle de création du fichier ; inconnue (0), le bloc est tenu pour expiré si une durée de vie
           // est fixée (jamais servi au-delà de sa durée de vie faute de preuve de son âge).
@@ -239,6 +261,27 @@ export class ServiceDistant {
     }
   }
 
+  /** Plage lue à l'origine et rendue telle quelle : rien n'est écrit que l'épinglage. */
+  private async lireSansCopie(cle: string, url: string, dalle: string | null, debut: number, fin: number): Promise<{ octets: Buffer; meta: MetaSource; depuisCache: boolean }> {
+    let meta = await this.meta(cle, url);
+    const morceaux: Buffer[] = [];
+    for (let a = debut; !meta || a < meta.taille;) {
+      const z = Math.min(fin, a + this.o.budget.octetsParRequete - 1, meta ? meta.taille - 1 : Infinity);
+      if (z < a) break;
+      const r = await lirePlageOrigine(this.o.sources, url, a, z, { budget: this.budget, transport: this.o.transport, maintenant: this.o.maintenant }).catch((e) => {
+        if (e instanceof ErreurDistante && e.etat === "hors-couverture") this.absences.set(url, { depuis: this.maintenant(), motif: e.message });
+        throw e;
+      });
+      meta = await this.epingler(cle, url, dalle, r.epinglage);
+      this.compteurs.depuisOrigine++;
+      this.compteurs.octetsOrigine += r.octets.length;
+      morceaux.push(r.octets);
+      a += r.octets.length;
+      if (!r.octets.length || a > fin) break;
+    }
+    return { octets: Buffer.concat(morceaux), meta: meta!, depuisCache: false };
+  }
+
   /**
    * Plage [debut, fin] d'une source de la liste fermée (`dalle` null pour une adresse unique), depuis le cache, en allant
    * chercher à l'origine les blocs manquants. Renvoie les octets (bornés par la taille du fichier) et l'épinglage.
@@ -254,6 +297,7 @@ export class ServiceDistant {
     const absente = this.absences.get(url);
     if (absente && this.maintenant() - absente.depuis < 86_400_000) throw new ErreurDistante("hors-couverture", absente.motif);
     this.compteurs.lectures++;
+    if (this.sansCopie(cle)) return this.lireSansCopie(cle, url, dalle, debut, fin);
     const d = this.repertoire(cle, url);
     let meta = await this.meta(cle, url);
     const voulus = blocsDePlage(debut, fin, TAILLE_BLOC, meta?.taille ?? null);
@@ -320,7 +364,7 @@ export class ServiceDistant {
 
   etat() {
     return {
-      sources: this.o.sources.map((s) => s.cle), cache: { octets: this.total, blocs: this.index.size, quota: this.o.quotaCache, quotaVolume: this.o.quotaVolume, horsCache: this.horsCacheOctets },
+      sources: this.o.sources.map((s) => s.cle), sansCopie: [...(this.o.sansCopie ?? [])], cache: { octets: this.total, blocs: this.index.size, quota: this.o.quotaCache, quotaVolume: this.o.quotaVolume, horsCache: this.horsCacheOctets },
       budget: { ...this.o.budget, ...this.budget.etat(this.maintenant()) }, compteurs: { ...this.compteurs },
     };
   }
@@ -371,6 +415,28 @@ export function adresseServiceDistant(env: NodeJS.ProcessEnv = process.env): str
   return v;
 }
 
+const SQL_FICHES_SANS_COPIE = `SELECT DISTINCT v.cle FROM geodata_acquisitions_executions e
+  JOIN geodata_terrain_versions v ON v.id = e.ressource
+  WHERE e.etat = 'terminee' AND e.stockage = 'aucune-copie' AND v.etat <> 'retire' ORDER BY v.cle`;
+
+/**
+ * Fiches dont le plan exécuté promet « aucune copie » et que le service en marche ne lit pourtant plus ainsi (réglage
+ * retiré, service relancé sans lui). Relu à chaque passage du travailleur ; vide si aucune fiche n'est concernée.
+ */
+export async function fichesSansCopieNonTenues(ex: { query(texte: string): Promise<{ rows: { cle: string }[] }> }, lit: (cle: string) => Promise<boolean> = serviceLitSansCopie): Promise<string[]> {
+  const nonTenues: string[] = [];
+  for (const { cle } of (await ex.query(SQL_FICHES_SANS_COPIE)).rows) if (!(await lit(cle))) nonTenues.push(cle);
+  return nonTenues;
+}
+
+/** Le service en marche applique-t-il la lecture sans copie à cette fiche ? Lu sur sa sonde, jamais supposé d'un réglage. */
+export async function serviceLitSansCopie(cle: string, base: string | null = adresseServiceDistant()): Promise<boolean> {
+  if (!base) throw new Error("Service de lecture distante injoignable (GEODATA_TERRAIN_DISTANT_URL absent) : plan distant non exécuté.");
+  const r = await fetch(`${base}/sante`, { signal: AbortSignal.timeout(5000), redirect: "error" }).catch((e: Error) => { throw new Error(`Service de lecture distante injoignable (${e.message}) : plan distant non exécuté.`); });
+  const etat = r.ok ? ((await r.json().catch(() => null)) as { sansCopie?: unknown } | null) : null;
+  return Array.isArray(etat?.sansCopie) && etat.sansCopie.includes(cle);
+}
+
 class ReponseService extends BaseResponse {
   constructor(private readonly statut: number, private readonly entetes: Headers, private readonly donnees: ArrayBuffer) { super(); }
   override get status() { return this.statut; }
@@ -385,6 +451,8 @@ class ReponseService extends BaseResponse {
 export class ClientServiceDistant extends BaseClient {
   /** Dernier refus reçu (geotiff remplace l'erreur d'un bloc par une erreur générique : l'état est relu ici). */
   derniereErreur: ErreurDistante | null = null;
+  /** Nombre de refus reçus depuis l'ouverture. */
+  echecs = 0;
   constructor(base: string, readonly cle: string, readonly dalle: string | null, private readonly surEpinglage: (url: string, e: EpinglageDistant) => Promise<void>, private readonly delaiMs = 30_000) {
     super(`${base}/source/${cle}/${dalle ?? "-"}`);
   }
@@ -392,7 +460,7 @@ export class ClientServiceDistant extends BaseClient {
   override async request({ headers, signal }: { headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<BaseResponse> {
     let r: Response;
     const signaux = [AbortSignal.timeout(this.delaiMs), ...(signal ? [signal] : [])];
-    const echec = (e: ErreurDistante) => { this.derniereErreur = e; return e; };
+    const echec = (e: ErreurDistante) => { this.derniereErreur = e; this.echecs++; return e; };
     // Garde SU-3 : site privé actif dans l'espace du demandeur → aucune lecture distante, avant tout appel.
     const refus = sortieRefusee("terrain-distant");
     if (refus) throw echec(new ErreurDistante("refuse", refus));

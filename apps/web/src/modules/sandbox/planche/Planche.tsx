@@ -851,14 +851,14 @@ import {
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type QualiteAltitude, type ResultatCourseSolaire, desaccordVertical, qualiteChoisie, systemeVerticalPlanche } from "@parcours/sandbox-planche-model";
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
-import { AvisHoraire, ChangementsHeure, type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
+import { AvisHoraire, ChangementsHeure, type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
 import { ECART_LIEU_PROPOSE_KM, type FichierMeteo, type ModeleCiel, type PeriodeIrradiation, type ResultatIrradiation, csvIrradiation, distanceKm, lireEpw, preparerIrradiation } from "@parcours/sandbox-planche-model";
 import { type CalculIrradiation, calculerIrradiationHorsFil } from "./irradiation-hors-fil";
 import { albedoDepuisChamps, lireNombreChamp, texteArchivageRefuse, texteLectureEpw, texteRefusIrradiation } from "./irradiation-ui";
-import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, classeAnalyse, classesAnalyse, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
+import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
 import { type CalculEnsoleillement, type CalculOmbresCumulees, type CalculSerieOmbres, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, calculerSerieOmbresHorsFil, type CalculOmbreVoisins, calculerOmbreVoisinsHorsFil } from "./ensoleillement-hors-fil";
 import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieOmbres, type ResultatOmbresCumulees, type ResultatSerieOmbres, calculerOmbre, heuresSerieOmbres, maillagesOmbre, poserOmbres } from "@parcours/sandbox-planche-model";
-import { COULEUR_SANS_OMBRE, type DesignationVoisins, couleurPointVoisins, designationProjet, facesVoisinsDesignees, valeursCarteVoisins } from "./ombre-voisins-ui";
+import { type DesignationVoisins, designationProjet, facesVoisinsDesignees } from "./ombre-voisins-ui";
 import { type ResultatOmbreVoisins, comparerSeuilVoisins } from "@parcours/sandbox-planche-model";
 import type { Rayon } from "@parcours/sandbox-planche-model";
 import { v3 } from "@parcours/sandbox-planche-model";
@@ -1118,7 +1118,10 @@ import { enregistrerScript, nomPriseScript, scriptExemple, SCRIPT_NOUVEAU, type 
 import { commencerPrise, resultatPrise, suivrePrise, type PriseGestes, type SourceGeste } from "./enregistrement-gestes";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { decoupePourLaser, PanneauRelief, reliefPourImpression, useTerrainK1 } from "../../../components/terrain-a10/PanneauRelief";
+import { SuperpositionRetiree } from "../../../components/superpositions/LegendeSuperposition";
 import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
+import { composerSuperposition } from "../../../lib/moteur-3d/superpositions";
+import { entreeCumul, entreeHeures, entreeIrradiation, entreeVoisins, LegendeAnalyseCommune, PlaceLegende } from "./legende-analyse";
 import { controleProfilA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE, NOMBRES, suivreTraduction, ZONE_CATALOGUE_ANGLAIS } from "../../../lib/i18n";
 import { afficherOperation, nomOperation, type NomOperation } from "./operations-langue";
@@ -7195,9 +7198,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [pasHeures, setPasHeures] = useState(PAS_GRILLE_DEFAUT);
   const [periodeHeures, setPeriodeHeures] = useState<PeriodeAnalyse>({ du: { mois: 3, jour: 1 }, au: { mois: 9, jour: 30 }, pasJours: 7, de: 0, a: 24, pasMinutes: 15 });
   const [avancementHeures, setAvancementHeures] = useState<{ faits: number; total: number } | null>(null);
-  const [dernierResultatHeures, setResultatHeures] = useState<{ resultat: ResultatEnsoleillement; noms: readonly string[]; revision: object } | null>(null);
+  const [dernierResultatHeures, setResultatHeures] = useState<{ resultat: ResultatEnsoleillement; noms: readonly string[]; revision: object & { readonly planche: string } } | null>(null);
   const [noteHeures, setNoteHeures] = useState<string | null>(null);
   const [seuilHeures, setSeuilHeures] = useState({ seuil: "", source: "" });
+  // Carte retirée de la vue parce que ses entrées ont changé : la vue dit pourquoi et propose de recalculer (A11).
+  const [carteRetiree, setCarteRetiree] = useState<{ readonly analyse: "heures" | "irradiation" | "cumul" | "voisins"; readonly planche: string } | null>(null);
   const calculHeuresRef = useRef<{ calcul: CalculEnsoleillement; revision: object } | null>(null);
   // Lot 4 (F17, validation n° 105) : capturer l'ombre, série d'une journée, ombres cumulées (même grille, même période).
   const [resultatOmbre, setResultatOmbre] = useState<{ nom: string; aire: number; part: number; balise: string } | null>(null);
@@ -7209,7 +7214,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const calculSerieRef = useRef<CalculSerieOmbres | null>(null);
   const [serieEnCours, setSerieEnCours] = useState(false);
   const [avancementCumul, setAvancementCumul] = useState<{ faits: number; total: number } | null>(null);
-  const [resultatCumul, setResultatCumul] = useState<{ resultat: ResultatOmbresCumulees; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
+  const [resultatCumul, setResultatCumul] = useState<{ resultat: ResultatOmbresCumulees; noms: readonly string[]; faces: readonly FaceAnalyse[]; revision: object; planche: string } | null>(null);
   const [noteCumul, setNoteCumul] = useState<string | null>(null);
   const calculCumulRef = useRef<CalculOmbresCumulees | null>(null);
   // La sélection du contexte ouvert désigne les faces (Maj pour en ajouter) ; une sélection vide garde les faces choisies.
@@ -7243,7 +7248,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, { revision: revisionHeures, lectureAutorisee: lectureHeuresAutorisee }), [dernierResultatHeures, facesHeures, revisionHeures, lectureHeuresAutorisee]);
   const surcoucheHeures = lectureHeures.valeur;
   const resultatHeures = surcoucheHeures ? dernierResultatHeures : null;
-  const classesHeures = surcoucheHeures?.classes ?? null;
+  const superpositionHeures = useMemo(() => composerSuperposition(surcoucheHeures && entreeHeures(surcoucheHeures), revisionHeures).valeur, [surcoucheHeures, revisionHeures]);
   useEffect(() => {
     if (panneau !== "ombres" || resultatHeures || avancementHeures || resultatCumul || avancementCumul) return;
     if (designationSelection.cles.length + designationSelection.prefixes.length > 0) setDesignationHeures(designationSelection);
@@ -7348,6 +7353,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setResultatHeures(null);
       const perime = lectureHeures.motif === "revision-perimee" || lectureHeures.motif === "lecture-refusee";
       setNoteHeures(t(perime ? "planche.f17.heures.surcouche-retiree" : "planche.f17.heures.resultat-indisponible"));
+      if (perime) setCarteRetiree({ analyse: "heures", planche: dernierResultatHeures.revision.planche });
     }
   }, [revisionHeures, dernierResultatHeures, lectureHeures, lectureHeuresAutorisee]);
   useEffect(() => {
@@ -7359,6 +7365,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setNoteCumul(t("planche.f17.heures.perime"));
     }
     if (resultatCumul) {
+      setCarteRetiree({ analyse: "cumul", planche: resultatCumul.planche });
       setResultatCumul(null);
       setNoteCumul(t("planche.f17.heures.perime"));
     }
@@ -7368,7 +7375,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setResultatHeures(null);
     setNoteHeures(null);
   };
-  const classesCumul = useMemo(() => (resultatCumul ? classesAnalyse(resultatCumul.resultat.parts.flat().map((v) => v * 100)) : null), [resultatCumul]);
+  const superpositionCumul = useMemo(
+    () => composerSuperposition(resultatCumul && entreeCumul(resultatCumul.resultat, resultatCumul.faces, resultatCumul.revision), entreesHeures).valeur,
+    [resultatCumul, entreesHeures],
+  );
   const comparaisonHeures: { comparaison: ComparaisonSeuil | null; refus: string | null } = (() => {
     if (!resultatHeures || (!seuilHeures.seuil.trim() && !seuilHeures.source.trim())) return { comparaison: null, refus: null };
     const v = Number(seuilHeures.seuil.trim().replace(",", "."));
@@ -7401,6 +7411,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     dates: readonly DateEtude[];
     projet: string | null;
     contours: readonly { positions: readonly number[]; triangles: readonly number[] }[];
+    revision: object;
+    planche: string;
   } | null>(null);
   const [noteVoisins, setNoteVoisins] = useState<string | null>(null);
   const [ongletVoisins, setOngletVoisins] = useState(0);
@@ -7471,6 +7483,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     );
     calculVoisinsRef.current = calcul;
     const entrees = entreesHeures;
+    const planche = indexPlanches.courante;
     void calcul.issue.then((issue) => {
       if (calculVoisinsRef.current !== calcul) return;
       calculVoisinsRef.current = null;
@@ -7481,7 +7494,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (issue.genre === "refus") return setNoteVoisins(refusVoisinsTexte(issue));
       setOngletVoisins(0);
       setCarteVoisins("ajoutee");
-      setResultatVoisins({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces, dates, projet, contours });
+      setResultatVoisins({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces, dates, projet, contours, revision: entrees, planche });
     });
   };
   const annulerVoisins = () => {
@@ -7502,6 +7515,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setNoteVoisins(t("planche.f17.heures.perime"));
     }
     if (resultatVoisins) {
+      setCarteRetiree({ analyse: "voisins", planche: resultatVoisins.planche });
       setResultatVoisins(null);
       setNoteVoisins(t("planche.f17.heures.perime"));
     }
@@ -7520,7 +7534,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(passe % 2 ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(NOMBRES), t: a.total.toLocaleString(NOMBRES) });
   };
   const periodeVoisinsAffichee = resultatVoisins ? resultatVoisins.resultat.periodes[Math.min(ongletVoisins, resultatVoisins.resultat.periodes.length - 1)] ?? null : null;
-  const carteVoisinsCalc = useMemo(() => (periodeVoisinsAffichee ? valeursCarteVoisins(periodeVoisinsAffichee, carteVoisins) : null), [periodeVoisinsAffichee, carteVoisins]);
+  const superpositionVoisins = useMemo(
+    () => composerSuperposition(resultatVoisins && periodeVoisinsAffichee && entreeVoisins(resultatVoisins.resultat.grille, periodeVoisinsAffichee, carteVoisins, resultatVoisins.faces, resultatVoisins.revision), entreesHeures).valeur,
+    [resultatVoisins, periodeVoisinsAffichee, carteVoisins, entreesHeures],
+  );
   const comparaisonVoisins: { comparaison: ComparaisonSeuil | null; refus: string | null } = (() => {
     if (!periodeVoisinsAffichee || (!seuilVoisins.seuil.trim() && !seuilVoisins.source.trim())) return { comparaison: null, refus: null };
     const v = Number(seuilVoisins.seuil.trim().replace(",", "."));
@@ -7550,7 +7567,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [albedoIrr, setAlbedoIrr] = useState({ valeur: "", source: "" });
   const [avancementIrr, setAvancementIrr] = useState<{ faits: number; total: number } | null>(null);
   const [archivageIrr, setArchivageIrr] = useState(false);
-  const [resultatIrr, setResultatIrr] = useState<{ resultat: ResultatIrradiation; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
+  const [resultatIrr, setResultatIrr] = useState<{ resultat: ResultatIrradiation; noms: readonly string[]; faces: readonly FaceAnalyse[]; revision: object; planche: string } | null>(null);
   const [noteIrr, setNoteIrr] = useState<string | null>(null);
   const [archiveIrr, setArchiveIrr] = useState<{ readonly cle: string; readonly id: string } | null>(null);
   const calculIrrRef = useRef<CalculIrradiation | null>(null);
@@ -7618,6 +7635,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const calcul = calculerIrradiationHorsFil(demande, (faits, total) => setAvancementIrr({ faits, total }));
     calculIrrRef.current = calcul;
     const entrees = entreesHeures;
+    const planche = indexPlanches.courante;
     void calcul.issue.then((issue) => {
       if (calculIrrRef.current !== calcul) return;
       calculIrrRef.current = null;
@@ -7626,7 +7644,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (!issue) return setNoteIrr(t("planche.f17.heures.annule"));
       if (issue.genre === "erreur") return setNoteIrr(t("planche.f17.heures.erreur", { m: issue.message }));
       if (issue.genre === "refus") return setNoteIrr(texteRefusIrradiation(issue, ecartMaxIrr));
-      setResultatIrr({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces });
+      setResultatIrr({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces, revision: entrees, planche });
     });
   };
   const annulerIrradiation = () => {
@@ -7648,6 +7666,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setNoteIrr(t("planche.f17.heures.perime"));
     }
     if (resultatIrr) {
+      setCarteRetiree({ analyse: "irradiation", planche: resultatIrr.planche });
       setResultatIrr(null);
       setNoteIrr(t("planche.f17.heures.perime"));
     }
@@ -7658,7 +7677,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     if (resultatHeures || resultatCumul || resultatVoisins) setResultatIrr(null);
   }, [resultatHeures, resultatCumul, resultatVoisins]);
-  const classesIrr = useMemo(() => (resultatIrr ? classesAnalyse(resultatIrr.resultat.valeurs.flat()) : null), [resultatIrr]);
+  const superpositionIrr = useMemo(
+    () => composerSuperposition(resultatIrr && entreeIrradiation(resultatIrr.resultat, resultatIrr.faces, resultatIrr.revision), entreesHeures).valeur,
+    [resultatIrr, entreesHeures],
+  );
+  // Une seule carte à la fois dans la vue, avec sa légende.
+  const superpositionVue = superpositionIrr ?? superpositionCumul ?? superpositionHeures ?? superpositionVoisins;
+  useEffect(() => {
+    if (resultatIrr || resultatHeures || resultatCumul || resultatVoisins) setCarteRetiree(null);
+  }, [resultatIrr, resultatHeures, resultatCumul, resultatVoisins]);
   const exporterIrradiationCsv = () => {
     if (!resultatIrr) return;
     const r = resultatIrr.resultat;
@@ -7674,7 +7701,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   })();
   // Affichage dans la vue : la carte (résultat) ou la grille des faces choisies quand le panneau Ombres est ouvert.
   const cleAnalyseVue = JSON.stringify([
-    resultatIrr ? "irradiation" : resultatCumul ? "cumul" : resultatHeures ? "carte" : resultatVoisins ? `voisins-${ongletVoisins}-${carteVoisins}` : panneau === "ombres" && (grilleHeures?.ok || grilleVoisins?.ok || maillagesProjet.length > 0) ? "grille" : null,
+    panneau === "ombres" && (grilleHeures?.ok || grilleVoisins?.ok || maillagesProjet.length > 0) ? "grille" : null,
     resultatHeures ? resultatHeures.resultat.faces.length : grilleHeures?.ok ? grilleHeures.total : 0,
     grilleVoisins?.ok ? grilleVoisins.total : 0,
     pasHeures,
@@ -7682,64 +7709,30 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     designationVoisins,
     projetVoisins,
   ]);
-  const analyseQualifiee = Boolean(
-    (resultatIrr && classesIrr) || (resultatCumul && classesCumul) ||
-    (resultatHeures && classesHeures && surcoucheHeures) ||
-    (resultatVoisins && periodeVoisinsAffichee && carteVoisinsCalc),
-  );
+  const analyseQualifiee = superpositionVue !== null;
   useEffect(() => {
     // Le modèle redessiné passe devant la trame de sélection : la surcouche se redessine après lui.
     if (vueRef.current?.poserProfilRendu(profilsDisponibles ? profilRendu : "technique", analyseQualifiee)) rafraichirVueRef.current();
   }, [profilRendu, profilsDisponibles, analyseQualifiee, setTexte]);
 
   const derniereCarteRef = useRef<unknown>(null);
-  const carteHeuresPosee = useRef<typeof surcoucheHeures>(null);
+  // Une carte qui n'est plus celle de la révision affichée quitte la vue avant l'image suivante.
   useLayoutEffect(() => {
-    if (carteHeuresPosee.current && carteHeuresPosee.current !== surcoucheHeures) {
-      if (derniereCarteRef.current === carteHeuresPosee.current) {
-        vueRef.current?.poserAnalyseSolaire(null);
-        derniereCarteRef.current = null;
-      }
-      carteHeuresPosee.current = null;
+    if (derniereCarteRef.current && derniereCarteRef.current !== superpositionVue) {
+      vueRef.current?.poserAnalyseSolaire(null);
+      derniereCarteRef.current = null;
     }
-  }, [surcoucheHeures]);
+  }, [superpositionVue]);
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
-    // F17, lot 6 : la carte d'irradiation (kWh/m² sur la période), même dessin et même légende que celle des heures.
-    if (resultatIrr && classesIrr) {
-      if (derniereCarteRef.current === resultatIrr) return;
-      derniereCarteRef.current = resultatIrr;
-      const r = resultatIrr.resultat;
-      const points = r.grille.flatMap((pts, i) => pts.map((q, k) => ({ position: q.position, normale: resultatIrr.faces[i]!.normale, cote: Math.sqrt(q.aire), couleur: PALETTE_ANALYSE[classeAnalyse(r.valeurs[i]![k]!, classesIrr.min, classesIrr.pas)]! })));
-      v.poserAnalyseSolaire({ mode: "carte", points, poignee: null });
-      return;
-    }
-    if (resultatCumul && classesCumul) {
-      if (derniereCarteRef.current === resultatCumul) return;
-      derniereCarteRef.current = resultatCumul;
-      const r = resultatCumul.resultat;
-      const points = r.ensoleillement.grille.flatMap((pts, i) => pts.map((q, k) => ({ position: q.position, normale: resultatCumul.faces[i]!.normale, cote: Math.sqrt(q.aire), couleur: PALETTE_ANALYSE[classeAnalyse(r.parts[i]![k]! * 100, classesCumul.min, classesCumul.pas)]! })));
-      v.poserAnalyseSolaire({ mode: "carte", points, poignee: null });
-      return;
-    }
-    if (surcoucheHeures) {
-      if (derniereCarteRef.current === surcoucheHeures) return;
-      derniereCarteRef.current = surcoucheHeures;
-      carteHeuresPosee.current = surcoucheHeures;
-      const points = surcoucheHeures.faces.flatMap((f) => f.etat === "evalue" ? f.points.map((p) => ({
-        position: p.position, normale: f.normale, cote: Math.sqrt(p.aire), couleur: surcoucheHeures.palette[p.classe]!,
-      })) : []);
-      v.poserAnalyseSolaire({ mode: "carte", points, poignee: null });
+    if (superpositionVue) {
+      if (derniereCarteRef.current === superpositionVue) return;
+      derniereCarteRef.current = superpositionVue;
+      v.poserAnalyseSolaire({ mode: "carte", points: superpositionVue.points, poignee: null, ...(resultatVoisins && superpositionVue === superpositionVoisins ? { contours: resultatVoisins.contours } : {}) });
       return;
     }
     derniereCarteRef.current = null;
-    if (resultatVoisins && periodeVoisinsAffichee && carteVoisinsCalc) {
-      const { valeurs, classes } = carteVoisinsCalc;
-      const points = resultatVoisins.resultat.grille.flatMap((pts, i) => pts.map((q, k) => ({ position: q.position, normale: resultatVoisins.faces[i]!.normale, cote: Math.sqrt(q.aire), couleur: couleurPointVoisins(valeurs[i]?.[k] ?? null, classes) })));
-      v.poserAnalyseSolaire({ mode: "carte", points, poignee: null, contours: resultatVoisins.contours });
-      return;
-    }
     if (panneau === "ombres" && (grilleHeures?.ok || grilleVoisins?.ok || maillagesProjet.length > 0)) {
       const points = [
         ...(grilleHeures?.ok ? grilleHeures.points.flatMap((pts, i) => pts.map((q) => ({ position: q.position, normale: facesHeures[i]!.normale, cote: Math.sqrt(q.aire) }))) : []),
@@ -7756,7 +7749,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     v.poserAnalyseSolaire(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleAnalyseVue, surcoucheHeures, resultatIrr, resultatCumul, grilleHeures, panneau, resultatVoisins, carteVoisinsCalc, maillagesProjet]);
+  }, [cleAnalyseVue, superpositionVue, grilleHeures, panneau, maillagesProjet]);
   /** Bouton d'une commande du soleil (panneaux Ombres et Scènes) : libellé court et raccourci, motif au survol si refusée. */
   const boutonSoleil = (id: IdCommandeSoleil, actif: boolean, principal = false) => {
     const c = COMMANDES_SOLEIL.find((x) => x.id === id)!;
@@ -7869,6 +7862,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const calcul = calculerOmbresCumuleesHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => setAvancementCumul({ faits, total }));
     calculCumulRef.current = calcul;
     const entrees = entreesHeures;
+    const planche = indexPlanches.courante;
     void calcul.issue.then((issue) => {
       if (calculCumulRef.current !== calcul) return;
       calculCumulRef.current = null;
@@ -7878,7 +7872,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (issue.genre === "erreur") return setNoteCumul(t("planche.f17.heures.erreur", { m: issue.message }));
       if (issue.genre === "refus") return setNoteCumul(issue.refus === "nuit" ? t("planche.f17.cumul.refus.nuit") : issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
       setResultatHeures(null);
-      setResultatCumul({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces });
+      setResultatCumul({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces, revision: entrees, planche });
     });
   };
   const annulerCumul = () => {
@@ -19681,24 +19675,35 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             </p>
           );
         })()}
-        {resultatIrr && classesIrr ? (
-          <LegendeAnalyse classes={classesIrr} titre={
-            t(resultatIrr.resultat.annee ? "planche.f17.irradiation.legende-an" : "planche.f17.irradiation.legende-periode")
-            + (profilsDisponibles && profilRendu === "analytique" ? ` - ${t("planche.f17.irradiation.source")} ${resultatIrr.resultat.meteo.source}` : "")
-          } decimales={0} />
-        ) : resultatCumul && classesCumul ? (
-          <LegendeAnalyse classes={classesCumul} titre={t("planche.f17.cumul.legende")} classe={(de, a) => t("planche.f17.cumul.legende-classe", { de: nombreF17(de, 0), a: nombreF17(a, 0) })} />
-        ) : resultatHeures && classesHeures ? (
-          <LegendeAnalyse classes={classesHeures} titre={t("planche.f17.heures.legende")} />
-        ) : (
-          resultatVoisins && carteVoisinsCalc && (
-            <LegendeAnalyse
-              classes={carteVoisinsCalc.classes}
-              titre={t(carteVoisins === "ajoutee" ? "planche.f17.voisins.legende-ajoutee" : "planche.f17.heures.legende")}
-              {...(carteVoisins === "ajoutee" ? { zero: { couleur: COULEUR_SANS_OMBRE, texte: t("planche.f17.voisins.sans-ombre") } } : {})}
-            />
-          )
-        )}
+        {superpositionVue ? (
+          <PlaceLegende>
+            <LegendeAnalyseCommune superposition={superpositionVue} decimales={superpositionVue === superpositionIrr || superpositionVue === superpositionCumul ? 0 : 1} />
+          </PlaceLegende>
+        ) : carteRetiree?.planche === indexPlanches.courante && (() => {
+          const { titre, avancement, note, lancer } = ({
+            heures: { titre: "planche.f17.heures.section", avancement: avancementHeures, note: noteHeures, lancer: lancerHeures },
+            irradiation: { titre: "planche.f17.irradiation.section", avancement: avancementIrr, note: noteIrr, lancer: lancerIrradiation },
+            cumul: { titre: "planche.f17.cumul.section", avancement: avancementCumul, note: noteCumul, lancer: lancerCumul },
+            voisins: { titre: "planche.f17.voisins.section", avancement: avancementVoisins, note: noteVoisins, lancer: lancerVoisins },
+          } as const)[carteRetiree.analyse];
+          const occupe = avancement !== null || archivageIrr;
+          return (
+            <PlaceLegende>
+              <SuperpositionRetiree
+                titre={t(titre)}
+                motif={avancement ? t("planche.superposition.calcul", { f: String(avancement.faits), t: String(avancement.total) }) : note ?? t("planche.f17.heures.surcouche-retiree")}
+                actions={<>
+                  <button type="button" disabled={occupe} onClick={() => void lancer()} data-planche-superposition-recalculer>
+                    <Pictogramme picto={{ source: "tabler", nom: "refresh", teinte: "info" }} />{t("planche.superposition.recalculer")}
+                  </button>
+                  <button type="button" disabled={occupe} onClick={() => setCarteRetiree(null)} data-planche-superposition-fermer>
+                    <Pictogramme picto={{ source: "tabler", nom: "x", teinte: "info" }} />{t("planche.superposition.fermer")}
+                  </button>
+                </>}
+              />
+            </PlaceLegende>
+          );
+        })()}
         {panneau === "locaux" && sectionZones === "parois" && paroisLocal.some((p) => p.pied) && <LegendeParois />}
         {panneau === "locaux" && sectionZones === "constructions" && constructionsZT.length > 0 && (
           <CoupeConstruction construction={constructionsZT[Math.min(constructionChoisie, constructionsZT.length - 1)]!.construction} local={localChoisi ? numeroLocal(localChoisi) : ""} />
@@ -22407,6 +22412,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       resultat={resultatHeures?.resultat ?? null}
                       nomsResultat={resultatHeures?.noms ?? []}
                       surcouche={surcoucheHeures}
+                      superposition={superpositionHeures}
                       seuil={seuilHeures.seuil}
                       source={seuilHeures.source}
                       onSeuil={(seuil, source) => setSeuilHeures({ seuil, source })}
@@ -22460,7 +22466,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       refus={noteCumul ?? (facesHeures.length > 0 ? refusHeures : null)}
                       resultat={resultatCumul?.resultat ?? null}
                       nomsResultat={resultatCumul?.noms ?? []}
-                      classes={classesCumul}
+                      superposition={superpositionCumul}
                       onEffacer={() => {
                         setResultatCumul(null);
                         setNoteCumul(null);
@@ -22552,7 +22558,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       refus={noteIrr}
                       resultat={resultatIrr?.resultat ?? null}
                       nomsResultat={resultatIrr?.noms ?? []}
-                      classes={classesIrr}
+                      superposition={superpositionIrr}
                       exporter={boutonSoleil("exporter-irradiation-csv", false, true)}
                       onEffacer={() => {
                         setResultatIrr(null);

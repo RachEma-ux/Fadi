@@ -80,7 +80,7 @@ export const TABLES_DE_MIGRATION = Object.freeze(['schema_migrations', 'catalogu
  * (`apps/api/src/lib/geodata/catalogue-reference.ts`). Seule cette ligne, à cette empreinte et à ce rôle, est admise dans
  * `geodata_fichiers` d'une base neuve ; toute autre ligne, ou la même avec un autre contenu, fait refuser le jeu.
  */
-export const EMPREINTE_CATALOGUE_LIVRE = 'afd92abf189c38eb7b3a3757dc4e481a13d4dc187954d0a78237fe9f441e84c3';
+export const EMPREINTE_CATALOGUE_LIVRE = 'f0c2494fbf0b59579eb9af488e43e382fb97ef58f62eab34119937de9714ff8a';
 const HORS_LIVRAISON = Object.freeze({
   geodata_fichiers: ` WHERE (chemin = 'acquisitions/gde/${EMPREINTE_CATALOGUE_LIVRE}.tsv' AND role = 'reference' AND retire_le IS NULL
     AND encode(sha256(contenu), 'hex') = '${EMPREINTE_CATALOGUE_LIVRE}') IS NOT TRUE`,

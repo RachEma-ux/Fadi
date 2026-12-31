@@ -3,6 +3,7 @@ import {
   type Composition, type CoucheComposee, type DefinitionDiagramme, type SourceDiagramme,
 } from "@parcours/geodata-model";
 import { ErreurGeoData, type CarteRecue, type CoucheRecue, type ZoneRecue } from "../client";
+import { cercleDeZone } from "./zone-cercle";
 
 /**
  * Vue 3D préparée depuis l'écran (GDE-L06) : ce qui peut être découpé dans la zone, la carte de référence du calcul et la
@@ -14,7 +15,7 @@ export interface CalqueADecouper { readonly coucheId: string; readonly motif: Mo
 const CRS84: ReadonlySet<string> = new Set(["OGC:CRS84", "CRS84", "WGS 84 (CRS84)", "WGS 84 (CRS84, RFC 7946)"]);
 
 /** Repère déclaré par la source, ramené au plan local de la zone ; un autre système n'est pas découpé. */
-function spatial(crs: string): SourceDiagramme["spatial"] | null {
+export function spatial(crs: string): SourceDiagramme["spatial"] | null {
   const geographique = crs === "EPSG:4326";
   if (!geographique && !CRS84.has(crs)) return null;
   return {
@@ -96,7 +97,7 @@ export async function carteDeReference(api: AccesCartes, nom: string, compositio
 }
 
 /** Demande de découpage : `null` si un calque ne peut pas être découpé. */
-export function demandeDecoupage(zone: Pick<ZoneRecue, "id" | "revision">, carte: Composition,
+export function demandeDecoupage(zone: Pick<ZoneRecue, "id" | "revision" | "provenanceDetail">, carte: Composition,
   couches: ReadonlyMap<string, CoucheRecue>, reference: { id: string; revision: number }): DefinitionDiagramme | null {
   if (carte.couches.length < CALQUES_MINIMUM || calquesADecouper(carte, couches).some(c => c.motif)) return null;
   return lireDefinitionDiagramme({
@@ -107,7 +108,8 @@ export function demandeDecoupage(zone: Pick<ZoneRecue, "id" | "revision">, carte
       const { version } = couches.get(k.coucheId)!;
       return { coucheId: k.coucheId, versionId: k.versionId, empreinte: version.empreinte, analytique: true, spatial: spatial(version.crsSource) };
     }),
-    decoupage: { mode: "zone", tolerance: 0, unite: "m" }, disponibilite: { etat: "disponible" }, resultats: [],
+    // Un cercle se découpe à son écart déclaré : le serveur refuse un écart nul.
+    decoupage: { mode: "zone", tolerance: cercleDeZone(zone)?.toleranceM ?? 0, unite: "m" }, disponibilite: { etat: "disponible" }, resultats: [],
     presentation: { carte, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [] },
   });
 }

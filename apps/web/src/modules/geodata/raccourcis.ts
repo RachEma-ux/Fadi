@@ -10,6 +10,7 @@ import { LIBELLE_EMPLACEMENTS } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, RACCOURCI_SITE_PRIVE } from "./panneaux/SitePrive";
 import { LIBELLE_CHAMPS, RACCOURCI_CHAMPS } from "./panneaux/Champs";
 import { LIBELLE_EXPORT_DIAGRAMME, RACCOURCI_EXPORT_DIAGRAMME } from "./panneaux/ExportDiagramme";
+import { LIBELLE_DECOUPAGE, RACCOURCI_DECOUPAGE } from "./etat/decoupage-zone";
 import fichier3D from "@tabler/icons/outline/file-3d.svg";
 import { MESSAGES_EXPORT_GLB as texteGlb } from "./panneaux/diagramme/messages";
 
@@ -29,6 +30,8 @@ export type CommandeClavier =
   | "vue-3d"
   /** SU-6c : champs environnementaux et récits analytiques. */
   | "champs"
+  /** STU-012 : découpage analytique des couches dans la zone d'étude. */
+  | "decouper"
   /** GDE-L05 : export de la révision enregistrée du diagramme ouvert (Alt+N, seulement diagramme ouvert). */
   | "exporter-diagramme";
 
@@ -78,6 +81,7 @@ export const RACCOURCIS: readonly Raccourci[] = [
   // Alt+Y est réservé au découpage de la zone (STU-012).
   r("vue-3d", "Alt+A", "Vue 3D", "hors-saisie", true),
   r("champs", RACCOURCI_CHAMPS, LIBELLE_CHAMPS),
+  r("decouper", RACCOURCI_DECOUPAGE, LIBELLE_DECOUPAGE),
   r("exporter-diagramme", RACCOURCI_EXPORT_DIAGRAMME, LIBELLE_EXPORT_DIAGRAMME),
 ];
 

@@ -43,7 +43,7 @@ export function EpoqueDiagramme({ reference, revenir }: { reference: { id: strin
     <h3><IconeTabler nom="history" /> {M.titre}</h3>
     {epoque?.etat === "disponible" && <p><strong translate="no">{epoque.nom}</strong>{" · "}<span>{M.revision}</span> {epoque.revision}{" · "}
       <span>{M.zone}</span> {epoque.zone.revision}{" · "}
-      <span>{M.enregistree}</span> <time dateTime={epoque.creeLe}>{heureSuisse(epoque.creeLe)}</time></p>}
+      <span>{M.enregistree}</span> <time dateTime={epoque.creeLe}>{heureSuisse(epoque.creeLe)}</time> <span>(heure suisse)</span></p>}
     {!lu ? <p role="status">{M.lecture}</p> : motif ? <p role="alert">{motif}</p> : <p role="status">{M.lectureSeule}{epoque?.etat === "disponible" && epoque.nonRepris && <>{" "}{M.nonRepris}</>}</p>}
     <button type="button" ref={retour} onClick={revenir}><IconeTabler nom="arrow-left" /> {M.revenir}</button>
     {!motif && dessinable && <>

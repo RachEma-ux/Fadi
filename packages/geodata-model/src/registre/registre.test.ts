@@ -69,6 +69,19 @@ describe("registre universel des sources (SU-1)", () => {
     for (const s of r.sources) for (const p of s.politiqueCandidate) expect(correspondancePolitique(p), p).not.toBeNull();
   });
 
+  it("E58 : licence lue ou motif écrit pour chaque référence documentaire ; millésime cité ou non évalué, jamais déduit", () => {
+    const { sources } = JSON.parse(readFileSync(FICHIER, "utf8")) as { sources: Record<string, any>[] };
+    for (const s of sources) {
+      const e = s["revue_e58"], m = s["millesime"], id = s["id"] as string;
+      if ("DRC".includes(s["niveau_preuve"])) expect(Boolean(s["preuve_licence_url"] ?? e?.motif), id).toBe(true);
+      if (e?.licence === "lue") expect([e.url, Boolean(e.citation)], id).toEqual([s["preuve_licence_url"], true]);
+      else if (e) expect(new Set(Object.values(s["droits"])), id).toEqual(new Set(["inconnu"]));
+      expect(["affiche", "non_affiche", "non_evalue"], id).toContain(m?.etat);
+      expect("valeur" in m, id).toBe(m.etat === "affiche");
+      if (m.etat === "affiche") expect(Boolean(m.citation && m.url && m.lu_le), id).toBe(true);
+    }
+  });
+
   it("recherche normalisée et filtres contrôlés", () => {
     const r = lireRegistreSources(fixture());
     expect(texteRechercheSource(r.sources[0]!)).toContain("producteur ete");

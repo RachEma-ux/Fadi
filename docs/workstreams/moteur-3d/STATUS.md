@@ -34,6 +34,13 @@ La version de calcul entre dans les empreintes des vues, feuilles et maquettes I
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## A11, service commun de superpositions (25.12.2026)
+
+- **Écrit, non fusionné.** `lib/moteur-3d/superpositions.ts` reçoit le résultat d'une analyse (révision, unité, source, points)
+  et rend la plage, les classes, les points sans valeur et les couleurs, ou le motif d'un refus. Légende commune dans
+  `components/superpositions/`. Branchées : les quatre cartes solaires de la Planche (heures, irradiation, ombres cumulées,
+  ombre sur les voisins) ; `LegendeAnalyse` et les calculs de couleurs en double sont retirés. [Fiche](A11-SUPERPOSITIONS.md)
+
 ## GDE-L06, vue 3D préparée depuis l'écran (22.12.2026)
 
 - **Codé, non fusionné** : encadré de préparation, carte de référence unique et reprise, calques bloquants nommés, échec dit tel quel. Recette `gde-p118.mjs` sur base jetable locale : 15 vérifiés, 2 partiels (L08, L09), 0 échec ; la CI fait foi. [Fiche](GDE-L06-VUE-3D-ECRAN.md)

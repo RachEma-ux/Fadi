@@ -14,6 +14,7 @@ import {
   couleurContinue, courbesDeNiveau, dallesEmprise, empriseDalle, EQUIDISTANCES, espacementMetrique, LIMITES_FOND_MONDIAL, latitudeMercator, memeSource, nomDalle, ombrage,
   couleurOrientation, orientation, PALETTE_ALTITUDE, PALETTE_PENTE, pente, sansValeur, statistiquesZone, verifierEquidistance, zoomMinimalTuiles, type AcquisitionDistante, type EpinglageDistant, type StatistiquesZone,
 } from "@parcours/geodata-model";
+import { controlerAvantLecture, sortieRefusee } from "../confidentialite.js";
 import { adresseServiceDistant, ClientServiceDistant, ErreurDistante, TAILLE_BLOC } from "./distant.js";
 import { georef, lireFenetreTuilee, ServiceRefuse, valeursDansTiff, type Executeur, type SourceTerrain } from "./services.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
@@ -64,6 +65,20 @@ export function oublierDistants(): void {
   epingles.clear();
 }
 
+/**
+ * geotiff garde les promesses des blocs demandés par tous les lecteurs d'un même fichier. Chacune est écoutée dès son
+ * envoi, pour qu'un échec du service ne reste jamais sans destinataire ; le lecteur reçoit toujours son erreur.
+ */
+function ecouterLesBlocs(tiff: GeoTIFF): GeoTIFF {
+  const source = tiff.source as unknown as { blockRequests: Map<number, Promise<void>>; fetchBlocks(signal?: AbortSignal): void };
+  const envoyer = source.fetchBlocks.bind(source);
+  source.fetchBlocks = (signal) => {
+    envoyer(signal);
+    for (const p of source.blockRequests.values()) p.catch(() => undefined);
+  };
+  return tiff;
+}
+
 async function ouvrir(ex: Executeur, s: SourceTerrain, dalle: string | null): Promise<Ouvert> {
   const k = `${s.id}|${dalle ?? "-"}`;
   const deja = ouverts.get(k);
@@ -78,7 +93,7 @@ async function ouvrir(ex: Executeur, s: SourceTerrain, dalle: string | null): Pr
   const client = new ClientServiceDistant(base, s.cle, dalle, (url, e) => epingler(ex, s.id, url, dalle, e));
   const p = (async (): Promise<Ouvert> => {
     try {
-      return { tiff: await fromCustomClient(client, { blockSize: TAILLE_BLOC, cacheSize: 64 } as Parameters<typeof fromCustomClient>[1]), client, le: Date.now() };
+      return { tiff: ecouterLesBlocs(await fromCustomClient(client, { blockSize: TAILLE_BLOC, cacheSize: 64 } as Parameters<typeof fromCustomClient>[1])), client, le: Date.now() };
     } catch (e) {
       const err = client.derniereErreur ?? (e instanceof ErreurDistante ? e : null);
       if (err?.etat === "hors-couverture") return { tiff: null, client: null, le: Date.now() };
@@ -92,14 +107,19 @@ async function ouvrir(ex: Executeur, s: SourceTerrain, dalle: string | null): Pr
 
 /** Exécute une lecture geotiff sur un COG distant ; null hors couverture ; l'état réel du refus est relu sur le client. */
 async function surDalle<T>(ex: Executeur, s: SourceTerrain, dalle: string | null, f: (t: GeoTIFF) => Promise<T>): Promise<T | null> {
+  // Contrôles de la requête, faits avant toute ouverture et toute lecture par geotiff.
+  const refus = sortieRefusee("terrain-distant");
+  if (refus) throw new ErreurDistante("refuse", refus);
+  await controlerAvantLecture();
   const o = await ouvrir(ex, s, dalle);
   if (!o.tiff || !o.client) return null;
-  o.client.derniereErreur = null;
+  const echecsAvant = o.client.echecs;
   try {
     return await f(o.tiff);
   } catch (e) {
     if (e instanceof ServiceRefuse) throw e;
-    const err = o.client.derniereErreur as ErreurDistante | null;
+    // Seul un échec survenu pendant cette lecture l'explique ; une autre lecture du même fichier ne l'efface pas.
+    const err = o.client.echecs > echecsAvant ? o.client.derniereErreur : null;
     if (err?.etat === "hors-couverture") return null;
     throw err ?? (e instanceof ErreurDistante ? e : new ErreurDistante("indisponible", `Lecture distante en échec (${(e as Error).message}).`));
   }
@@ -274,14 +294,58 @@ export async function equidistanceDistante(ex: Executeur, s: SourceTerrain, dema
 /** Équidistances proposées pour une version distante (calculées à la demande), à partir du seuil exigé. */
 export const equidistancesDistantes = (exigee: number) => EQUIDISTANCES.filter((e) => e >= exigee);
 
+type Grille = Omit<FenetreDalle, "borne">;
+
+/** Cellules d'une grille réunie, au plus : au-delà, les dalles restent séparées. */
+const CELLULES_REUNIES = 16_000_000;
+
 /**
- * Courbes d'une tuile (lon, lat), calculées sur la grille numérique **native** de chaque dalle ; aucune sous le zoom
- * minimal des courbes. Une courbe s'interrompt aux limites de dalle et aux NoData (jamais raccordée sans marque).
+ * Réunit les fenêtres de dalles voisines qui partagent la même grille (même pas, cellules alignées) : les valeurs sont
+ * recopiées, jamais rééchantillonnées ; ce qu'aucune dalle ne donne reste sans valeur. Des dalles de pas différents
+ * (Copernicus élargit ses cellules vers les pôles) gardent chacune leur grille.
+ */
+export function reunirFenetres(liste: readonly Grille[]): Grille[] {
+  const groupes: Grille[][] = [];
+  const decalage = (a: Grille, b: Grille): [number, number] => [(b.ox - a.ox) / a.rx, (b.oy - a.oy) / a.ry];
+  const proche = (v: number, w: number) => Math.abs(v - w) < 1e-3;
+  for (const f of liste) {
+    const g = groupes.find(([a]) => {
+      const [dc, dl] = decalage(a!, f);
+      // Le pas se compare sur la fenêtre entière : son écart, cellule après cellule, doit rester négligeable.
+      return proche((f.rx / a!.rx) * (f.c0 + f.largeur), f.c0 + f.largeur) && proche((f.ry / a!.ry) * (f.l0 + f.hauteur), f.l0 + f.hauteur) && proche(dc, Math.round(dc)) && proche(dl, Math.round(dl));
+    });
+    if (g) g.push(f); else groupes.push([f]);
+  }
+  return groupes.flatMap((g) => {
+    const [a] = g as [Grille];
+    if (g.length === 1) return [a];
+    const places = g.map((f) => { const [dc, dl] = decalage(a, f); return { f, c: Math.round(dc) + f.c0, l: Math.round(dl) + f.l0 }; });
+    const c0 = Math.min(...places.map((p) => p.c)), l0 = Math.min(...places.map((p) => p.l));
+    const largeur = Math.max(...places.map((p) => p.c + p.f.largeur)) - c0, hauteur = Math.max(...places.map((p) => p.l + p.f.hauteur)) - l0;
+    if (largeur * hauteur > CELLULES_REUNIES) return g;
+    const valeurs = new Float32Array(largeur * hauteur).fill(NaN);
+    for (const { f, c, l } of places) for (let i = 0; i < f.hauteur; i++) for (let j = 0; j < f.largeur; j++) valeurs[(l - l0 + i) * largeur + (c - c0 + j)] = f.valeurs[i * f.largeur + j]!;
+    return [{ ox: a.ox, oy: a.oy, rx: a.rx, ry: a.ry, c0, l0, largeur, hauteur, valeurs }];
+  });
+}
+
+/**
+ * Courbes d'une tuile (lon, lat), calculées sur la grille numérique **native** ; aucune sous le zoom minimal des courbes.
+ * Les dalles voisines de même grille sont réunies avant le calcul : une courbe les traverse d'une seule ligne (GWS-449).
+ * Elle s'interrompt toujours aux NoData, à une dalle absente et entre deux dalles de pas différents.
  */
 export async function courbesDistantes(ex: Executeur, s: SourceTerrain, z: number, emprise: readonly [number, number, number, number], equidistance: number): Promise<{ altitude: number; maitresse: boolean; lignes: [number, number][][] }[]> {
-  if (z < LIMITES_FOND_MONDIAL.zoomMinCourbes) return [];
+  return z < LIMITES_FOND_MONDIAL.zoomMinCourbes ? [] : courbesEmprise(ex, s, emprise, equidistance, LIMITES_FOND_MONDIAL.dallesParRequete);
+}
+
+async function courbesEmprise(ex: Executeur, s: SourceTerrain, emprise: readonly [number, number, number, number], equidistance: number, max: number): Promise<{ altitude: number; maitresse: boolean; lignes: [number, number][][] }[]> {
   const sortie: { altitude: number; maitresse: boolean; lignes: [number, number][][] }[] = [];
-  for (const f of await fenetres(ex, s, emprise, null, 2, LIMITES_FOND_MONDIAL.dallesParRequete)) {
+  // Deux cellules de plus autour de la vue : une limite de dalle juste au bord appelle aussi la dalle voisine.
+  const { valeur, unite } = s.pasDeclare, a = acq(s).emprise;
+  const marge = 2 * (unite === "arcsec" ? valeur / 3600 : unite === "deg" ? valeur : valeur / 111_000);
+  const large = [Math.max(a.ouest, emprise[0] - marge), Math.max(a.sud, emprise[1] - marge), Math.min(a.est, emprise[2] + marge), Math.min(a.nord, emprise[3] + marge)] as const;
+  if (!(large[2] > large[0] && large[3] > large[1])) return [];
+  for (const f of reunirFenetres(await fenetres(ex, s, large, null, 2, max))) {
     for (const k of courbesDeNiveau({ largeur: f.largeur, hauteur: f.hauteur, valeurs: f.valeurs, nodata: s.nodata, pasX: 1, pasY: 1 }, equidistance, 5)) {
       sortie.push({ altitude: k.altitude, maitresse: k.maitresse, lignes: k.lignes.map((l) => l.map(([c, li]) => [f.ox + (f.c0 + c) * f.rx, f.oy + (f.l0 + li) * f.ry] as [number, number])) });
     }
@@ -300,4 +364,51 @@ export async function plageDistanteEmprise(ex: Executeur, s: SourceTerrain, e: r
     for (let i = 0; i < f.valeurs.length; i++) { const v = f.valeurs[i]!; if (sansValeur(v, s.nodata)) continue; if (v < min) min = v; if (v > max) max = v; }
   }
   return Number.isFinite(min) ? [min, max] : null;
+}
+
+// ——— Export d'une zone (GWS-448) ———
+
+/** Dalles lues par un export, au plus : autant que pour une tuile de carte. */
+const DALLES_EXPORT = 9;
+
+/** Refuse dès la demande une emprise qui toucherait trop de dalles. */
+export function verifierDallesExport(s: SourceTerrain, emprise: readonly [number, number, number, number]): void {
+  dalles(s, emprise, DALLES_EXPORT);
+}
+
+export interface GrilleExport { readonly ouest: number; readonly nord: number; readonly pasX: number; readonly pasY: number; readonly largeur: number; readonly hauteur: number; readonly valeurs: Float32Array; readonly nodata: number }
+
+/**
+ * Cellules natives d'une emprise, réunies en une seule grille. Une cellule que la source ne donne pas porte le NoData de la
+ * fiche, ou `NaN` si elle n'en déclare aucun : jamais zéro. `null` si aucune cellule n'a de valeur.
+ */
+export async function grilleExportDistante(ex: Executeur, s: SourceTerrain, emprise: readonly [number, number, number, number]): Promise<GrilleExport | null> {
+  const grilles = reunirFenetres(await fenetres(ex, s, emprise, null, 0, DALLES_EXPORT)).filter((g) => {
+    for (let i = 0; i < g.valeurs.length; i++) if (!sansValeur(g.valeurs[i]!, s.nodata)) return true;
+    return false;
+  });
+  const [g] = grilles;
+  if (!g) return null;
+  if (grilles.length > 1) throw new ServiceRefuse(422, "pas_differents", "Dalles de pas différents : une seule grille est impossible sans rééchantillonner.");
+  const nodata = s.nodata ?? NaN;
+  return {
+    ouest: g.ox + g.c0 * g.rx, nord: g.oy + g.l0 * g.ry, pasX: g.rx, pasY: -g.ry, largeur: g.largeur, hauteur: g.hauteur, nodata,
+    valeurs: Float32Array.from(g.valeurs, (v) => (sansValeur(v, s.nodata) ? nodata : v)),
+  };
+}
+
+/** Courbes d'une emprise, coupées à elle par PostGIS et données dans `srid` ; l'équidistance est déjà contrôlée. */
+export async function courbesExportDistantes(ex: Executeur, s: SourceTerrain, emprise: readonly [number, number, number, number], equidistance: number, srid: number): Promise<{ altitude: number; maitresse: boolean; lignes: [number, number][][] }[]> {
+  const courbes = await courbesEmprise(ex, s, emprise, equidistance, DALLES_EXPORT);
+  if (!courbes.length) return [];
+  const { rows } = await ex.query<{ altitude: number; maitresse: boolean; geom: string }>(
+    `SELECT altitude, maitresse, ST_AsGeoJSON(ST_Transform(g, $6::int), 9) AS geom FROM (
+       SELECT (f->>'a')::float8 AS altitude, (f->>'m')::boolean AS maitresse,
+              ST_CollectionExtract(ST_Intersection(ST_SetSRID(ST_GeomFromGeoJSON(f->>'g'), 4326), ST_MakeEnvelope($2, $3, $4, $5, 4326)), 2) AS g
+         FROM jsonb_array_elements($1::jsonb) f) x WHERE NOT ST_IsEmpty(g) ORDER BY altitude`,
+    [JSON.stringify(courbes.map((k) => ({ a: k.altitude, m: k.maitresse, g: { type: "MultiLineString", coordinates: k.lignes } }))), ...emprise, srid]);
+  return rows.map((l) => {
+    const g = JSON.parse(l.geom) as { type: string; coordinates: unknown };
+    return { altitude: l.altitude, maitresse: l.maitresse, lignes: (g.type === "LineString" ? [g.coordinates] : g.coordinates) as [number, number][][] };
+  });
 }

@@ -12,7 +12,7 @@
  * (conversion explicite du contour, sinon repère saisi), puis, à défaut, au centre de la zone indicative. Pur.
  */
 import { vertexCentroid, type Point2 } from "@parcours/core-geometry";
-import { DEFAULT_SITE_OBSERVATIONS, EMPTY_SITE_PARCEL, siteGeographic, type GeographicConverter, type SiteElevation, type SiteObservations, type SiteParcel } from "./site.js";
+import { DEFAULT_SITE_OBSERVATIONS, EMPTY_SITE_PARCEL, siteGeographic, validateSiteObservations, type GeographicConverter, type SiteElevation, type SiteObservations, type SiteParcel } from "./site.js";
 
 export type NatureTravaux = "construction" | "renovation";
 export const NATURES_TRAVAUX: readonly NatureTravaux[] = ["construction", "renovation"];
@@ -406,4 +406,25 @@ export function contenuDepuisEtape01(nom: string, parcelle: SiteParcel | null, o
     altimetrie: elevation ?? null,
     zone: null,
   };
+}
+
+/**
+ * Le chemin inverse (« Ouvrir un site… » à l'étape 01) : les données du site que le projet reçoit.
+ *
+ * `gardees` : les données actuelles du projet, quand sa parcelle ne change pas. Seules celles que le site déclare les
+ * remplacent alors. `null` : la parcelle change, les anciennes données décrivaient un autre terrain. Le nord et
+ * l'altitude de référence restent dans le site. Un côté d'approche qui ne désigne aucune borne du site est écarté, et une
+ * approche « documentée » sans côté ni source redevient une hypothèse, comme l'étape 01 l'exige à la saisie.
+ */
+export function etape01DepuisContenu(c: Pick<ContenuSite, "parcelle" | "observations" | "altimetrie">, gardees: SiteObservations | null): SiteObservations {
+  const { nord: _n, altitudeReference: _a, ...lues } = c.observations;
+  const sommets = c.parcelle?.vertices.length ?? 0;
+  const duSite: SiteObservations = { ...lues, frontageEdge: lues.frontageEdge !== null && lues.frontageEdge < sommets ? lues.frontageEdge : null, elevation: c.altimetrie };
+  const declarees = Object.fromEntries((Object.keys(duSite) as (keyof SiteObservations)[]).filter((k) => duSite[k] !== DEFAULT_SITE_OBSERVATIONS[k]).map((k) => [k, duSite[k]]));
+  const voulues: SiteObservations = gardees ? { ...gardees, ...declarees } : duSite;
+  try {
+    return validateSiteObservations(voulues, Math.max(sommets, (voulues.frontageEdge ?? -1) + 1));
+  } catch {
+    return { ...voulues, approachStatus: "hypothesis" };
+  }
 }

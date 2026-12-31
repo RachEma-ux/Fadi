@@ -9,6 +9,10 @@ Sur `1aeb0f7da1`, les 14 tests HTTP en mémoire et les 11 contrôles de position
 ## Troisième tête « 3D Engine » · 2026-12-25 (heure suisse 22:40)
 
 `IMPORT-PLANCHE.md` (limites connues) : un onglet resté sur une version antérieure qui efface un terrain ne perd plus la mémoire du site quand la version remplacée en avait une (`garderMemoireSite`) ; reste dit : un terrain importé puis effacé entre deux enregistrements par cet onglet ne laisse aucune trace. Aucun autre fichier du chantier touché.
+## Réunion GeoData (deuxième tête) · 2026-12-26 (heure suisse 00:10)
+
+- **Implémenté, non fusionné** : population de Studio 06, recette du rapport PDF de Studio 05, rôle Eau du Colorgram, posés sur la première tête `1a7dcd3bb`.
+- **Non vérifié localement** : suites DB-3, jouées par la CI seulement.
 
 ## Réunion GeoData (première tête) · 2026-12-25 (heure suisse 22:10)
 

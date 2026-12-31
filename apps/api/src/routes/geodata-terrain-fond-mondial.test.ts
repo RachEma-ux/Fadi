@@ -3,7 +3,7 @@
  * une version **distante** suit le cycle de toute version (import de l'en-tête à la source, traitement, revue, publication)
  * puis sert point, profil, statistiques, tuiles et courbes **hors Benslimane** (dalle synthétique des environs de Lucerne),
  * avec les mêmes métadonnées ; un levé local garde la priorité sur son emprise exacte (TER-D16) ; MNT et MNS jamais
- * mélangés ; source distante indisponible → « indisponible » ; dalle absente → hors couverture ; export refusé.
+ * mélangés ; source distante indisponible → « indisponible » ; dalle absente → hors couverture ; export d'une zone demandé dans son budget.
  * L'origine est simulée (transport de test, dalles « test seulement ») ; le service terrain-distant tourne en vrai (HTTP).
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -41,7 +41,7 @@ let service: ServiceDistant;
 let serveur: Server | null = null;
 
 async function demarrerService(): Promise<void> {
-  service = new ServiceDistant({ racine, sources: sourcesDistantes([ficheDistanteTest(), ficheDistanteTest({ cle: "test-fond-mondial-mns", produit: "MNS" })]), quotaCache: 1e9, quotaVolume: 2e9, budget: BUDGET_DISTANT_DEFAUT, transport: origine.transport });
+  service = new ServiceDistant({ racine, sources: sourcesDistantes([ficheDistanteTest(), ficheDistanteTest({ cle: "test-fond-mondial-mns", produit: "MNS" }), ficheDistanteTest({ cle: "test-fond-mondial-2" })]), quotaCache: 1e9, quotaVolume: 2e9, budget: BUDGET_DISTANT_DEFAUT, transport: origine.transport });
   await service.demarrer();
   serveur = service.serveur();
   await new Promise<void>((ok) => serveur!.listen(0, "127.0.0.1", ok));
@@ -178,7 +178,9 @@ describe("TER-09 : fond mondial à la demande", () => {
     expect(pl.body.plage[1]).toBeLessThanOrEqual(400 + 119 + 2 * 119);
     expect((await a.get(`${API}/plage?versionId=${id}&ouest=-31&sud=33&est=-30&nord=34`)).body.plage).toBeNull();
     // Export du fond mondial : refusé dans ce lot.
-    expect((await a.post(`${API}/exports`).send({ versionId: id, format: "geotiff", emprise: [8.2, 47.2, 8.3, 47.3] })).status).toBe(409);
+    // GWS-448 : une zone s'exporte si la fiche l'autorise ; au-delà de 4 millions de points, refus dès la demande.
+    expect((await a.post(`${API}/exports`).send({ versionId: id, format: "geotiff", emprise: [8.2, 47.2, 8.3, 47.3] })).status).toBe(202);
+    expect((await a.post(`${API}/exports`).send({ versionId: id, format: "geotiff", emprise: [-60, -40, 60, 60] })).status).toBe(413);
   });
 
   it("dalle absente : hors couverture (jamais 0) ; source distante indisponible : « indisponible », jamais une valeur", async () => {
@@ -203,6 +205,19 @@ describe("TER-09 : fond mondial à la demande", () => {
     invaliderCaches();
     const arret = await a.get(`${API}/point?lon=8.5&lat=47.5&produit=MNT`);
     expect(arret.body).toMatchObject({ disponible: false, etat: "indisponible" });
+  });
+
+  it("deux versions mondiales publiées en même temps : proposées toutes les deux et comparées sur la même grille (GWS-450, GWS-421)", async () => {
+    const un = await mondial(), deux = await mondial({ cle: "test-fond-mondial-2", titre: "Second fond mondial de test" });
+    const a = await compte("lecteur-versions@example.test");
+    const jeux = (await a.get(`${API}/jeux?produit=MNT`)).body.jeux as { versionId: string }[];
+    expect(jeux.map((j) => j.versionId)).toEqual(expect.arrayContaining([un, deux]));
+    const c = `${API}/comparaison/${un}/${deux}`;
+    expect((await a.get(`${c}/point?lon=8.5&lat=47.5`)).body).toMatchObject({ comparable: true, mode: "ecart", ecart: 0 });
+    const zone = (await a.get(`${c}?ouest=8.4&sud=47.4&est=8.5&nord=47.5`)).body;
+    expect(zone).toMatchObject({ mode: "ecart", sources: { depart: { versionId: un }, compare: { versionId: deux } }, bilan: { moyenne: 0, min: 0, max: 0 } });
+    expect(zone.bilan.comparees).toBe(zone.bilan.cellules);
+    expect((await a.get(`${API}/comparaison/${un}/${un}/point?lon=8.5&lat=47.5`)).status).toBe(400);
   });
 
   it("MNT et MNS jamais mélangés ; un levé local garde la priorité sur son emprise exacte (TER-D16)", async () => {
@@ -236,7 +251,7 @@ describe("TER-09 : fond mondial à la demande", () => {
       const anneaux = [[[o, sd], [e, sd], [e, n], [o, n], [o, sd]] as [number, number][]];
       return { id: "z", revision: 1, anneaux, geo: JSON.stringify({ type: "Polygon", coordinates: anneaux }) };
     };
-    const lire = async (z: ReturnType<typeof zone>) => analysesDeLaZone({ ex: pool, stockage, zone: z }, [topographie, pentes, courbes]);
+    const lire = async (z: ReturnType<typeof zone>) => analysesDeLaZone({ ex: pool, stockage, zone: z, osm: { lire: async () => [] } }, [topographie, pentes, courbes]);
     const [t, p, k] = await lire(zone(8.1, 47.1, 8.3, 47.3));
     const r = (id: string) => t!.rubriques.find((x) => x.id === id)!;
     // Plan z = 400 + colonne + 2 × ligne : colonnes 12 à 35, lignes 84 à 107 dans la zone.

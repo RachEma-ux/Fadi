@@ -9,6 +9,8 @@ import { DiagnosticEtude } from "./DiagnosticEtude";
 import {
   droitsAffiches, lireDonneesRetenues, motifSource, noteRetenue, sourceDeDonnee, sourcesDuDocument, type DonneeRetenueVue, type SourceVue,
 } from "./donnees-etude";
+import { reprendrePopulation } from "./population";
+import { PopulationEtude } from "./PopulationEtude";
 import { MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as M } from "./messages";
 import { LANGUE } from "../../../../lib/i18n";
 import { SectionPliee } from "../../analyse-sites/SectionPliee";
@@ -205,6 +207,10 @@ export function DonneesEtude({ version, sources, modifier, actif, diagnostic, mo
           </a>
           </SectionPliee>
         </section>
+        <PopulationEtude diagnostic={diagnostic} reprendre={(u, source) => {
+          modifier((c) => (c.some((s) => s.id === source.id) ? c : [...c, source]));
+          modifierDiagnostic((d) => reprendrePopulation(d, u, source));
+        }} />
       </aside>
     </div>
   );

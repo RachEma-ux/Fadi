@@ -257,6 +257,7 @@ try {
     const etudes = page.locator('[data-gd-volet="etudes"]');
     if (!(await etudes.isVisible())) await page.locator("[data-gd-menu-cartes]").click();
     await etudes.click();
+    await page.locator('[data-gd-section-etudes="zones"] > summary').click();
     const li = page.locator(`[data-gd-zone="${zone.id}"]`);
     await li.locator("[data-gd-diagramme]").click();
     const d = page.getByRole("dialog");

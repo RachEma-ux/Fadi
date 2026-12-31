@@ -44,8 +44,32 @@
 .gd-thematique dd { text-align: right; color: var(--muted); }
 .gd-thematique dd.gd-analyse-valeur { color: var(--gd-encre); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .gd-thematique dt.gd-analyse-groupe { grid-column: 1 / -1; font-weight: 600; }
+.gd-thematique dt.gd-analyse-groupe small { display: block; font-weight: 400; color: var(--muted); }
 .gd-thematique dd.gd-analyse-liste { text-transform: lowercase; }
 .gd-thematique dd small { display: block; color: var(--muted); font-weight: 400; }
+.gd-thematique .gd-soleil-titre { margin: 0; color: var(--gd-encre); font-weight: 600; }
+.gd-thematique .gd-soleil-maille { margin: 0 0 4px; font-size: 13px; }
+.gd-soleil-mois { display: block; width: 100%; margin-bottom: 12px; }
+.gd-soleil-mois rect { fill: var(--gd-accent); }
+.gd-soleil-mois text { font: 9px system-ui; text-anchor: middle; fill: var(--gd-encre); }
+.gd-soleil-mois .gd-soleil-nom { fill: var(--muted); }
+.gd-thematique .gd-soleil-jour { display: contents; }
+.gd-thematique .gd-soleil-jour :is(dt,dd):nth-of-type(n+2) { padding: 0 0 6px; border-top: 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gd-thematique .gd-ligne { display: contents; }
+.gd-thematique .gd-precision { padding: 0 0 8px; border-top: 0; font-size: 13px; color: var(--muted); }
+.gd-thematique dt.gd-precision { padding-left: 14px; }
+.gd-thematique :is(dt,dd) small { font-size: 12px; color: var(--muted); }
+.gd-fiche-categories { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.gd-fiche-categories li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; }
+.gd-fiche-categories b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.gd-thematique .gd-fiche-categories small { display: inline; margin-left: 4px; font-size: 12px; color: var(--muted); }
+.gd-fiche-categories i { grid-column: 1 / -1; height: 8px; min-width: 2px; border-radius: 3px; background: var(--gd-accent); }
+.gd-thematique .gd-reseau { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 10px 0 14px; }
+.gd-thematique .gd-reseau label { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; font-size: 14px; min-width: 0; }
+.gd-thematique .gd-reseau :is(label:first-child, button, p) { grid-column: 1 / -1; margin: 0; }
+.gd-thematique .gd-reseau :is(input,select) { width: 100%; min-width: 0; box-sizing: border-box; }
+.gd-perime { font-weight: 600; }
+.gd-resultat-perime { opacity: .7; }
 .gd-plan-plein-vide { margin: 0 0 12px; padding: 8px; background: #fff; border: 1px solid var(--gd-ligne); border-radius: 7px; }
 .gd-plan-plein-vide svg { display: block; width: 100%; max-height: 380px; }
 .gd-plan-plein-vide figcaption { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; color: #161616; font-size: 13px; }
@@ -57,3 +81,6 @@
   .gd-thematique-grille > aside { display: none; }
   .gd-thematique-grille div aside { display: block; position: static; background: var(--gd-fond); padding: 12px; }
 }
+/* E17 : barre d'une rubrique répétée par lieu (parts des classes, densité par commune), sous sa valeur écrite. */
+.gd-thematique .gd-analyse-barre { display: block; inline-size: 100%; block-size: 8px; margin-top: 4px; border-radius: 4px; background: var(--gd-ligne); overflow: hidden; }
+.gd-thematique .gd-analyse-barre > span { display: block; block-size: 100%; background: var(--gd-accent); }
