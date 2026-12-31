@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useAuth } from "../lib/auth-context";
 import { localStore, type QuarantaineEntry } from "../lib/local-store";
+import { enMo, type PlaceOccupee } from "../lib/place-locale";
 import { QUERY_CACHE_VERSION } from "../lib/query-persister";
 import { forgetMaptilerKey, maptilerKey, MAPTILER_KEY_STORAGE, useMaptilerKey } from "../lib/maptiler";
 import { lireFondsFournis } from "../lib/fonds-fournis";
@@ -189,7 +190,8 @@ function LocalDataSettings() {
   const [summary, setSummary] = useState<LocalSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [quarantaine, setQuarantaine] = useState<QuarantaineEntry[] | null>(null);
-  const refresh = () => { void readLocalSummary().then(setSummary); void localStore.quarantaineLister().then(setQuarantaine); };
+  const [place, setPlace] = useState<PlaceOccupee | null>(null);
+  const refresh = () => { void localStore.placeOccupee().then(setPlace); void readLocalSummary().then(setSummary); void localStore.quarantaineLister().then(setQuarantaine); };
   useEffect(refresh, []);
   return (
     <section className="panel settings-section" aria-labelledby="settings-local">
@@ -226,6 +228,20 @@ function LocalDataSettings() {
         <div>
           <dt>Écrans mis en cache</dt>
           <dd>{summary ? (summary.available ? accord(summary.cachedQueries, "lecture") : "stockage local indisponible (navigation privée ou quota)") : "…"}</dd>
+        </div>
+        <div data-place-locale>
+          <dt>Place occupée</dt>
+          <dd>
+            {place ? (
+              <ul className="settings-pending">
+                <li>{`Dessins de la Planche : ${enMo(place.dessins)} Mo`}</li>
+                <li>{`Travail pas encore envoyé : ${enMo(place.nonEnvoye)} Mo`}</li>
+                <li>{`Écrans et modèles déjà lus : ${enMo(place.lus)} Mo`}</li>
+                {place.application !== null && <li>{`Fichiers de l’application : ${enMo(place.application)} Mo`}</li>}
+                {place.autres > 0 && <li>{`Autres données : ${enMo(place.autres)} Mo`}</li>}
+              </ul>
+            ) : "non évaluée"}
+          </dd>
         </div>
         <div data-quarantaine-locale={quarantaine?.length ?? ""}>
           <dt>Données sans propriétaire en quarantaine</dt>

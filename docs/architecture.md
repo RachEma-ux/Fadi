@@ -400,12 +400,12 @@ devices before any threshold is set.
 
 ## Known geometry limits (packages/core-geometry)
 
-Unknown levels resolve to elevation zero; dimensions lack runtime validation; out-of-wall windows can produce
-inverted surfaces; column extrusion needs an injected resolver (profile catalogue not yet located); cuts are
+An unknown level is not elevation zero, and an opening outside its wall is not built: `buildModelGeometry` skips the
+element and says so in `warnings`. Dimensions lack runtime validation; column extrusion needs an injected resolver (profile catalogue not yet located); cuts are
 axis-aligned. Canvas rendering uses approximate depth sorting and mutates the face array. No slabs, arbitrary
-section planes or structural calculation are implemented. `inwardOffset` (parcel setback) has no
-self-intersection guard: a setback beyond half the polygon's width flips the polygon instead of failing —
-documented and tested, not fixed, because the source has the same behaviour.
+section planes or structural calculation are implemented. `inwardOffset` (parcel setback) is the intersection of the
+inner half-planes of a convex plot, as in the Parcelle tool: a setback that leaves no area returns `null`, and the
+transmission says why; it is never a flipped polygon.
 
 The authoritative HTML is not part of this repository. Do not invent its titles or claim feature parity.
 Confirm current structural load requirements from source data rather than assuming older values.

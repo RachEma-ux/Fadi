@@ -58,14 +58,14 @@ describe.skipIf(!ACTIF)("L19 — mesures de la famille d'extrusion (EX-PERF-01)"
     mesurer("extrusion face 100 sommets (candidat)", 30, () => {
       pousserTirer(m100, f100, 1);
     });
-    // 3. Révolutions (balayage) : 4 sommets × 48 segments (≈ 400 triangles) et ≈ 10 000 triangles (26 sommets × 192).
+    // 3. Révolutions (balayage) : 4 sommets × 48 segments (≈ 400 triangles), puis juste sous le plafond (26 × 38, 1 976 triangles).
     const r4 = profilRevolution(4);
     mesurer("révolution 4 sommets × 48 segments", 30, () => {
       revolution(r4.m, r4.face, { origine: v3(0, 0, 0), direction: v3(0, 0, 1) }, { segments: 48 });
     });
     const r26 = profilRevolution(26);
-    mesurer("révolution 26 sommets × 192 segments (≈ 10 000 triangles)", 5, () => {
-      revolution(r26.m, r26.face, { origine: v3(0, 0, 0), direction: v3(0, 0, 1) }, { segments: 192 });
+    mesurer("révolution 26 sommets × 38 segments (1 976 triangles, sous le plafond de 2 000)", 5, () => {
+      revolution(r26.m, r26.face, { origine: v3(0, 0, 0), direction: v3(0, 0, 1) }, { segments: 38 });
     });
     // 4. Application : opération + delta + empreinte (ce que la Planche fait avant d'envoyer `planche.operation`).
     mesurer("application extrusion 100 sommets (opération + delta + empreinte)", 30, () => {

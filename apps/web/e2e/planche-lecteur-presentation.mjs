@@ -6,6 +6,7 @@
  *   plan 1 = nom et chiffres calculés (1 local, 24,0 m²), « Défiler pour visiter », rendu Three.js non vide ;
  * - Suivant, flèche droite, molette, points des plans, Début / Fin : plan 2 « Séjour » avec son étiquette, plan 3
  *   « Vue d'ensemble » ; Échap rend la Planche sans rien y écrire ;
+ * - préparation longue : le plein écran est demandé dès la touche, et obtenu ;
  * - une maison importée au nord déclaré : « Façade sud, Porte d'entrée » à l'arrivée, la baie du séjour et ses dimensions
  *   dans le séjour, jamais l'une dans le plan de l'autre ; ordinateur et téléphone, français et anglais ;
  * - « Explorer » (E) : la caméra part d'où elle est, tourne à la souris et au clavier pendant que le récit attend ; Échap puis
@@ -34,6 +35,11 @@ const check = (nom, ok, detail = "") => {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+// Préparation longue simulée : une fois `__retard` posé, chaque demande part au Worker après ce délai.
+await context.addInitScript(() => {
+  const envoyer = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (...a) { if (window.__retard) setTimeout(() => envoyer.apply(this, a), window.__retard); else envoyer.apply(this, a); };
+});
 const page = await context.newPage();
 // Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
 page.on("filechooser", () => {});
@@ -101,7 +107,11 @@ const ouvrir = async () => {
   await page.locator("[data-planche-lecteur='pret']").waitFor();
 };
 const pas0 = await pas();
+// Le navigateur n'accorde le plein écran que quelques secondes après la touche : rien n'est évalué dans la page avant l'ouverture.
+await page.evaluate(() => { window.__retard = 6500; });
 await ouvrir();
+check("plein écran obtenu, même après une préparation de plus de 6 secondes", await page.evaluate(() => !!document.fullscreenElement));
+await page.evaluate(() => { window.__retard = 0; });
 const lecteur = page.locator("[data-planche-lecteur]");
 const fenetre = page.viewportSize();
 const cadre = await lecteur.boundingBox();

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { COMPOSITION_INITIALE, type ResolutionDiagrammeCE01 } from "@parcours/geodata-model";
 import { Ordonnanceur } from "./ordonnanceur";
-import { calculerDiagrammeSite, creerPiloteDiagrammeSite } from "./pilote-diagramme-ce04";
+import { validerValeurStudio } from "../workers/validation-messages";
+import { NATURE_DIAGRAMME_SITE, calculerDiagrammeSite, creerPiloteDiagrammeSite } from "./pilote-diagramme-ce04";
 
 const zone = { id: "zone-fixture", revision: 1, geometrie: { type: "Polygon", coordinates: [[[-7.6, 33.5], [-7.59, 33.5], [-7.59, 33.51], [-7.6, 33.5]]] } };
 const r: ResolutionDiagrammeCE01 = { genre: "pret", cleCalcul: "essai-stable", composition: COMPOSITION_INITIALE,
@@ -12,6 +13,12 @@ const ordonnanceur = (exec = vi.fn(async (e: Parameters<Ordonnanceur["soumettre"
   new Ordonnanceur({ executer: (e) => exec(e.charge), delaiMs: 3000 });
 
 describe("pilote de calcul CE-04", () => {
+  it("rend un résultat qu’un Worker peut renvoyer, tracé compris", () => {
+    const calcul = calculerDiagrammeSite({ zone, attendue: r.provenance.zone })!;
+    expect(structuredClone(calcul)).toEqual(calcul);
+    expect(validerValeurStudio(NATURE_DIAGRAMME_SITE, calcul)).toBeNull();
+  });
+
   it("réutilise l’ordonnanceur et le contour natif en conservant la provenance", async () => {
     const pilote = creerPiloteDiagrammeSite(ordonnanceur(), "carte-1");
     const resultat = await pilote.demander(r, zone, later);

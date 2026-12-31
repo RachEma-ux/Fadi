@@ -1,0 +1,13 @@
+repere;longueur_mm;largeur_mm;fil
+C1;720;560;bloque
+C2;720;560;bloque
+C3;720;560;bloque
+C4;720;560;bloque
+F1;716;597;libre
+F2;716;597;libre
+F3;716;397;libre
+B1;564;540;libre
+B2;564;540;libre
+T1;564;100;libre
+T2;564;100;libre
+E1;562;520;libre

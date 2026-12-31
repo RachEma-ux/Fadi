@@ -22,7 +22,7 @@ class FauxWorker {
 
 function hote(o: Partial<ConstructorParameters<typeof HoteWorker>[0]> = {}) {
   FauxWorker.instances = [];
-  return new HoteWorker({ creer: () => new FauxWorker() as unknown as Worker, delaiMs: 1000, workerDisponible: () => true, ...o });
+  return new HoteWorker({ creer: () => new FauxWorker() as unknown as Worker, delaiMs: 1000, workerDisponible: () => true, budget: null, ...o });
 }
 const dernier = () => FauxWorker.instances[FauxWorker.instances.length - 1]!;
 
@@ -44,6 +44,30 @@ describe("hôte des Workers de Studio", () => {
     // Réponse à un identifiant inconnu : ignorée.
     w.emettre("message", { id: 999, valeur: "?" });
     expect(h.enCours).toBe(0);
+  });
+
+  it("la charge est figée à la soumission : un renvoi après l'annulation d'une autre demande garde les réglages demandés", async () => {
+    const h = hote(), arret = new AbortController(), reglages = { epaisseur: 0.2 };
+    const a = h.demander("x", { epaisseur: 1 }, { signal: arret.signal }), b = h.demander("x", reglages);
+    reglages.epaisseur = 0.3;
+    arret.abort();
+    await expect(a).rejects.toMatchObject({ code: "annulee" });
+    expect(FauxWorker.instances).toHaveLength(2);
+    expect(dernier().envoyes.map((m) => m.charge)).toEqual([{ epaisseur: 0.2 }]);
+    dernier().repondre("fait");
+    await expect(b).resolves.toBe("fait");
+    // Charge déclarée immuable : pas de seconde copie.
+    const immuable = Object.freeze({ epaisseur: 0.4 });
+    void h.demander("x", immuable, { chargeImmuable: true }).catch(() => undefined);
+    expect(dernier().envoyes.at(-1)!.charge).toBe(immuable);
+    h.arreter();
+  });
+
+  it("en direct, une valeur refusée par le validateur n'est jamais rendue", async () => {
+    const h = hote({ workerDisponible: () => false, direct: (_n, c) => c, valider: (_n, v) => v === null ? "valeur nulle" : null });
+    await expect(h.demander("x", null)).rejects.toMatchObject({ code: "invalide" });
+    await expect(h.demander("x", 3)).resolves.toBe(3);
+    expect(h.refus).toEqual(["x : valeur nulle"]);
   });
 
   it("progression transmise à la seule demande concernée ; erreur de calcul rejetée sans arrêter le Worker", async () => {

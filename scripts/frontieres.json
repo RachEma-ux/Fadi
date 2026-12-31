@@ -37,6 +37,8 @@
       {
         "de": "lib/calcul",
         "interdits": ["modules", "routes", "lib/api", "lib/auth-context", "lib/access", "lib/moteur-3d"],
+        "paquetsInterdits": ["react", "react-dom", "react-dom/*", "react/*"],
+        "sansApiNavigateur": true,
         "motif": "les primitives neutres du Compute Engine (ADR-COMPUTE-01 : ordonnanceur, empreintes, transferts, cœur de l'hôte de Worker, du pool et du gestionnaire de ressources) n'importent aucun module, aucune route, ni le client d'API ou le contexte d'accès, ni le noyau 3D : le câblage métier (traitements, validateurs, moteurs, chargeurs) est injecté par l'hôte"
       }
     ],

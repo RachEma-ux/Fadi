@@ -1,7 +1,7 @@
 /**
  * Exports du terrain (plan v1.0, lot TER-04, Issue #381) : demandés par un compte (droits « export » et
  * « téléchargement » de la version, budget de pixels), **préparés en tâche de fond** par le travailleur terrain, puis
- * téléchargeables par le seul demandeur jusqu'à expiration (24 h).
+ * téléchargeables par le seul demandeur jusqu'à expiration (durée réglable).
  *
  *  - `geotiff` : fenêtre de l'**original numérique** (jamais d'un aperçu ni d'une tuile colorée), valeurs, repère et NoData
  *    conservés ; référence verticale ajoutée au repère (repère composé) quand elle est déclarée par un code, et écrite
@@ -68,11 +68,27 @@ export async function demanderExport(c: PoolClient, versionId: string, demandeur
   } else {
     eq = await equidistanceAdmise(c, versionId, equidistance === undefined || equidistance === null ? null : Number(equidistance));
   }
-  const id = newId("gdte");
-  await c.query("INSERT INTO geodata_terrain_exports (id, demandeur_id, terrain_version_id, format, emprise, equidistance) VALUES ($1, $2, $3, $4, $5, $6)",
-    [id, demandeur, versionId, format, JSON.stringify(emprise), eq]);
-  await c.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, 'terrain.export.demande', $2, 'succes', $3)", [demandeur, id, JSON.stringify({ versionId, format })]);
-  return { id, equidistance: eq };
+  // Demande répétée (réponse perdue, double envoi) : la tâche encore en attente de la même personne est rendue, au lieu
+  // d'en préparer une seconde identique. Le verrou, par personne, tient la lecture et l'écriture ensemble.
+  await c.query("BEGIN");
+  try {
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`terrain.export:${demandeur}`]);
+    const deja = (await c.query<{ id: string }>(
+      `SELECT id FROM geodata_terrain_exports WHERE demandeur_id = $1 AND terrain_version_id = $2 AND format = $3 AND emprise = $4::jsonb
+          AND equidistance IS NOT DISTINCT FROM $5::float8 AND etat = 'en_attente' AND expire_le > now() ORDER BY cree_le, id LIMIT 1`,
+      [demandeur, versionId, format, JSON.stringify(emprise), eq])).rows[0];
+    const id = deja?.id ?? newId("gdte");
+    if (!deja) {
+      await c.query("INSERT INTO geodata_terrain_exports (id, demandeur_id, terrain_version_id, format, emprise, equidistance) VALUES ($1, $2, $3, $4, $5, $6)",
+        [id, demandeur, versionId, format, JSON.stringify(emprise), eq]);
+      await c.query("INSERT INTO geodata_journal (acteur_id, action, ressource, resultat, details) VALUES ($1, 'terrain.export.demande', $2, 'succes', $3)", [demandeur, id, JSON.stringify({ versionId, format })]);
+    }
+    await c.query("COMMIT");
+    return { id, equidistance: eq };
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  }
 }
 
 function metaCourbes(s: SourceTerrain, eq: number, crs: string): MetadonneesCourbes {
@@ -106,8 +122,21 @@ export const TENTATIVES_EXPORT_MAX = 3;
 /** Bail d'une prise (comme les acquisitions, C43) ; renouvelé au tiers tant que l'instance travaille. */
 export const BAIL_EXPORT_MS = 30 * 60 * 1000;
 
+const DUREE_EXPORT_DEFAUT_HEURES = 24;
+
+/** Durée de disponibilité à compter de la publication du fichier. */
+export function lireDureeExportsTerrainHeures(valeur: string | undefined): number {
+  if (valeur === undefined) return DUREE_EXPORT_DEFAUT_HEURES;
+  const heures = Number(valeur);
+  if (!/^\d+$/.test(valeur) || heures < 1 || heures > 2_147_483_647) {
+    throw new Error("GEODATA_TERRAIN_EXPORT_DUREE_HEURES invalide : entier décimal de 1 à 2147483647 attendu.");
+  }
+  return heures;
+}
+
 export interface OptionsExport {
   readonly bailMs?: number;
+  readonly dureeHeures?: number;
   /** Connexion distincte qui renouvelle le bail pendant le travail ; absente : bail non renouvelé (tests). */
   readonly renouvellement?: Pick<Pool, "query">;
 }
@@ -171,6 +200,7 @@ async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris
  */
 export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain, o: OptionsExport = {}): Promise<boolean> {
   const bailMs = o.bailMs ?? BAIL_EXPORT_MS;
+  const dureeHeures = o.dureeHeures ?? DUREE_EXPORT_DEFAUT_HEURES;
   const jeton = randomUUID();
   const prise = await enTransaction(c, async () => {
     const [t] = (await c.query<ExportPris>(SQL_PRENDRE_EXPORT)).rows;
@@ -203,8 +233,8 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain, 
     await mkdir(stockage.chemin(dossier), { recursive: true });
     const nom = await fabriquer(c, stockage, t, dossier);
     const f = await empreinteFichier(stockage.chemin(`${dossier}/${nom}`));
-    const maj = await c.query("UPDATE geodata_terrain_exports SET etat = 'pret', cle_stockage = $3, nom_fichier = $4, taille = $5, empreinte = $6, pret_le = now(), expire_le = now() + interval '24 hours', bail_expire_le = NULL, bail_jeton = NULL WHERE id = $1 AND etat = 'en_attente' AND bail_jeton = $2",
-      [t.id, jeton, `${dossier}/${nom}`, nom, f.taille, f.empreinte]);
+    const maj = await c.query("UPDATE geodata_terrain_exports SET etat = 'pret', cle_stockage = $3, nom_fichier = $4, taille = $5, empreinte = $6, pret_le = now(), expire_le = now() + make_interval(hours => $7::integer), bail_expire_le = NULL, bail_jeton = NULL WHERE id = $1 AND etat = 'en_attente' AND bail_jeton = $2",
+      [t.id, jeton, `${dossier}/${nom}`, nom, f.taille, f.empreinte, dureeHeures]);
     // Bail repris par une autre instance (celle-ci jugée arrêtée) : elle seule écrit l'issue ; ces octets-là partent.
     if (!maj.rowCount) await rm(stockage.chemin(dossier), { recursive: true, force: true }).catch(() => undefined);
   } catch (e) {

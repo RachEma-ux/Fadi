@@ -5,7 +5,7 @@
  *   travail/    copies temporaires (écriture puis renommage atomique) ;
  *   originaux/  originaux adressés par leur empreinte SHA-256 (`originaux/<sha256>`), en lecture seule, jamais réécrits ;
  *   derives/    produits du traitement (TER-03) ;
- *   exports/    exports demandés (TER-04), effacés à expiration (24 h) ;
+ *   exports/    exports demandés (TER-04), effacés à expiration ;
  *   cache-distant/  blocs lus à la demande des sources distantes (fond mondial, TER-09), écrits par le seul service
  *               terrain-distant, bornés par un quota et évincés du moins récemment utilisé (jamais adressables ici).
  * La base garde l'empreinte, la taille et la clé de stockage ; chaque archivage relit l'empreinte. Aucune URL n'est lue ici.

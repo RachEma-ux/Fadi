@@ -87,3 +87,20 @@ test("hors des dossiers concernés, rien ne change (ProjectShell peut importer l
   const r = controler({ ...base, "apps/web/src/routes/ProjectShell.tsx": 'import { y } from "../modules/atelier/nouveau/interne";\n' });
   assert.equal(r.code, 0, r.sortie);
 });
+
+test("lib/calcul : ni React ni objet de la page ; les types Worker et les essais restent admis", () => {
+  const C = "apps/web/src/lib/calcul";
+  const react = controler({ ...base, [`${C}/pool.ts`]: 'import { useState } from "react";\nimport { createRoot } from "react-dom/client";\nexport const x = [useState, createRoot];\n' });
+  assert.equal(react.code, 1, react.sortie);
+  assert.match(react.sortie, /frontière lib\/calcul → paquet react interdite/);
+  assert.match(react.sortie, /frontière lib\/calcul → paquet react-dom interdite/);
+  const page = controler({ ...base, [`${C}/pool.ts`]: 'export const t = () => document.createElement("p");\nexport const l = () => window["location"];\n' });
+  assert.equal(page.code, 1, page.sortie);
+  assert.match(page.sortie, /BROWSER_API.*document/);
+  assert.match(page.sortie, /BROWSER_API.*window/);
+  const admis = controler({ ...base,
+    [`${C}/pool.ts`]: "export type Fabrique = () => Worker;\nexport const poster = (w: Worker, t: Transferable[]) => w.postMessage(1, t);\n",
+    [`${C}/pool.test.ts`]: 'export const t = () => document.createElement("p");\n',
+    [`${S}/Ecran.tsx`]: 'import { useState } from "react";\nexport const e = () => [useState, document.title];\n' });
+  assert.equal(admis.code, 0, admis.sortie);
+});
