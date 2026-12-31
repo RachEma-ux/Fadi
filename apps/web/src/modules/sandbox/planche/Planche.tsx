@@ -853,7 +853,8 @@ import { courseSolaire, dateDuRang, lireAltitude, type QualiteAltitude, type Res
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { AvisHoraire, ChangementsHeure, type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
 import { ECART_LIEU_PROPOSE_KM, type FichierMeteo, type ModeleCiel, type PeriodeIrradiation, type ResultatIrradiation, csvIrradiation, distanceKm, lireEpw, preparerIrradiation } from "@parcours/sandbox-planche-model";
-import { type CalculIrradiation, calculerIrradiationHorsFil } from "./irradiation-hors-fil";
+import { calculerIrradiationHorsFil } from "./irradiation-hors-fil";
+import { ExecutionIrradiation, type LectureMeteo } from "./irradiation-execution";
 import { albedoDepuisChamps, lireNombreChamp, texteArchivageRefuse, texteLectureEpw, texteRefusIrradiation } from "./irradiation-ui";
 import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, classeAnalyse, classesAnalyse, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
 import { type CalculEnsoleillement, type CalculOmbresCumulees, type CalculSerieOmbres, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, calculerSerieOmbresHorsFil, type CalculOmbreVoisins, calculerOmbreVoisinsHorsFil } from "./ensoleillement-hors-fil";
@@ -6928,7 +6929,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       lancerVoisins();
     } else if (id === "irradiation") {
       setPanneau("ombres");
-      void lancerIrradiation();
+      lancerIrradiation();
     } else if (id === "lire-fichier-meteo") {
       setPanneau("ombres");
       entreeMeteoRef.current?.click();
@@ -7353,20 +7354,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setNoteHeures(t(perime ? "planche.f17.heures.surcouche-retiree" : "planche.f17.heures.resultat-indisponible"));
     }
   }, [revisionHeures, dernierResultatHeures, lectureHeures, lectureHeuresAutorisee]);
+  // Ombres cumulées : mêmes entrées que les heures d'ensoleillement (période, pas de la grille et faces comprises) ; un
+  // pourcentage calculé pour une autre période ne reste jamais sous la période affichée.
   useEffect(() => {
     const cc = calculCumulRef.current;
     if (cc) {
       calculCumulRef.current = null;
       cc.annuler();
       setAvancementCumul(null);
-      setNoteCumul(t("planche.f17.heures.perime"));
     }
-    if (resultatCumul) {
-      setResultatCumul(null);
-      setNoteCumul(t("planche.f17.heures.perime"));
-    }
+    if (resultatCumul) setResultatCumul(null);
+    if (cc || resultatCumul) setNoteCumul(t("planche.f17.heures.surcouche-retiree"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entreesHeures]);
+  }, [revisionHeures]);
   const effacerHeures = () => {
     setResultatHeures(null);
     setNoteHeures(null);
@@ -7545,7 +7545,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Le fichier est archivé tel quel en base avec sa source avant tout calcul (règle « Interface ≠ base de données ») ; un
   // archivage refusé refuse le calcul. Carte et légende en affichage seul ; le modèle n'est pas modifié.
   const entreeMeteoRef = useRef<HTMLInputElement | null>(null);
-  const [meteoIrr, setMeteoIrr] = useState<{ readonly nom: string; readonly texte: string; readonly octets: Uint8Array; readonly meteo: FichierMeteo } | null>(null);
+  type LectureEpw = LectureMeteo & { readonly meteo: FichierMeteo };
+  const [meteoIrr, setMeteoIrr] = useState<LectureEpw | null>(null);
   const [sourceIrr, setSourceIrr] = useState("");
   const [ecartIrr, setEcartIrr] = useState(String(ECART_LIEU_PROPOSE_KM));
   const [periodeIrr, setPeriodeIrr] = useState<PeriodeIrradiation>({ du: { mois: 1, jour: 1 }, au: { mois: 12, jour: 31 } });
@@ -7553,33 +7554,45 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [albedoIrr, setAlbedoIrr] = useState({ valeur: "", source: "" });
   const [avancementIrr, setAvancementIrr] = useState<{ faits: number; total: number } | null>(null);
   const [archivageIrr, setArchivageIrr] = useState(false);
-  const [resultatIrr, setResultatIrr] = useState<{ resultat: ResultatIrradiation; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
+  const [resultatIrr, setResultatIrr] = useState<{ resultat: ResultatIrradiation; fichier: string; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
   const [noteIrr, setNoteIrr] = useState<string | null>(null);
-  const [archiveIrr, setArchiveIrr] = useState<{ readonly cle: string; readonly id: string } | null>(null);
-  const calculIrrRef = useRef<CalculIrradiation | null>(null);
+  // Refus du dernier fichier choisi : distinct de l'archivage, de l'avancement et de l'issue du calcul.
+  const [avisLectureIrr, setAvisLectureIrr] = useState<string | null>(null);
+  // Fichier et distance de la demande en cours : montrés jusqu'à son issue, même si un autre fichier est lu entre-temps.
+  const [demandeIrr, setDemandeIrr] = useState<{ readonly lecture: LectureEpw; readonly distance: number | null } | null>(null);
+  const executionIrrRef = useRef<ExecutionIrradiation<LectureEpw> | null>(null);
+  executionIrrRef.current ??= new ExecutionIrradiation<LectureEpw>({
+    archiver: (f, source) => archiverFichierExtension("planche-meteo", { nom: f.nom, texte: f.texte }, f.octets, source),
+    calculer: calculerIrradiationHorsFil,
+  });
+  const lectureIrrRef = useRef(0);
   const lireFichierMeteo = (f: File) => {
+    // Seule la dernière lecture demandée compte, quel que soit l'ordre d'arrivée des octets.
+    const rang = ++lectureIrrRef.current;
     // Octets d'origine gardés pour l'archivage tel quel (BOM et octets invalides compris) ; une copie décodée sert à la lecture.
     void f.arrayBuffer().then((tampon) => {
+      if (lectureIrrRef.current !== rang) return;
       const octets = new Uint8Array(tampon);
       const texte = new TextDecoder().decode(octets);
       const lu = lireEpw(texte);
-      if (!lu.ok) {
-        setNoteIrr(texteLectureEpw(lu));
-        return;
-      }
+      if (!lu.ok) return setAvisLectureIrr(texteLectureEpw(lu));
+      setAvisLectureIrr(null);
       setMeteoIrr({ nom: f.name.split(/[\\/]/).pop()!.slice(-80), texte, octets, meteo: lu.meteo });
-      // Chaque fichier lu est archivé de nouveau, même s'il porte le même nom et la même taille que le précédent.
-      setArchiveIrr(null);
       setResultatIrr(null);
       setNoteIrr(null);
       setMessage(t("planche.f17.irradiation.lu", { nom: f.name }));
+    }, () => {
+      if (lectureIrrRef.current === rang) setAvisLectureIrr(t("planche.f17.irradiation.lecture.illisible"));
     });
   };
-  const meteoAffichee: MeteoAffichee | null = meteoIrr ? { nom: meteoIrr.nom, lieu: meteoIrr.meteo.lieu, heures: meteoIrr.meteo.heures.length } : null;
-  const distanceIrr = meteoIrr && emplacementActif ? distanceKm(emplacementActif.latitude, emplacementActif.longitude, meteoIrr.meteo.lieu.latitude, meteoIrr.meteo.lieu.longitude) : null;
+  const lectureAfficheeIrr = demandeIrr?.lecture ?? meteoIrr;
+  const meteoAffichee: MeteoAffichee | null = lectureAfficheeIrr ? { nom: lectureAfficheeIrr.nom, lieu: lectureAfficheeIrr.meteo.lieu, heures: lectureAfficheeIrr.meteo.heures.length } : null;
+  const distanceMeteoIrr = meteoIrr && emplacementActif ? distanceKm(emplacementActif.latitude, emplacementActif.longitude, meteoIrr.meteo.lieu.latitude, meteoIrr.meteo.lieu.longitude) : null;
+  const distanceIrr = demandeIrr ? demandeIrr.distance : distanceMeteoIrr;
   const ecartMaxIrr = lireNombreChamp(ecartIrr) ?? Number.NaN;
-  const lancerIrradiation = async () => {
-    if (calculIrrRef.current || archivageIrr) return;
+  const lancerIrradiation = () => {
+    const execution = executionIrrRef.current!;
+    if (execution.enCours) return;
     let faces: readonly FaceAnalyse[] = facesHeures;
     if (faces.length === 0 && designationSelection.cles.length + designationSelection.prefixes.length > 0) {
       setDesignationHeures(designationSelection);
@@ -7603,53 +7616,50 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!prep.ok) return setNoteIrr(texteRefusIrradiation(prep, ecartMaxIrr));
     setNoteIrr(null);
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
-    // Archivage du fichier tel quel, avec sa source (une seule fois par fichier et par source).
-    const cle = `${meteoIrr!.nom}\u0000${sourceIrr.trim()}\u0000${meteoIrr!.octets.length}`;
-    if (archiveIrr?.cle !== cle) {
-      setArchivageIrr(true);
-      setNoteIrr(t("planche.f17.irradiation.archivage.en-cours"));
-      const issue = await archiverFichierExtension("planche-meteo", { nom: meteoIrr!.nom, texte: meteoIrr!.texte }, meteoIrr!.octets, sourceIrr.trim());
-      setArchivageIrr(false);
-      if (!issue.ok) return setNoteIrr(texteArchivageRefuse(issue.motif));
-      setArchiveIrr({ cle, id: issue.archive.id });
-      setNoteIrr(null);
-    }
-    setResultatHeures(null);
-    setResultatCumul(null);
-    setResultatVoisins(null);
-    setAvancementIrr({ faits: 0, total: prep.total });
-    const calcul = calculerIrradiationHorsFil(demande, (faits, total) => setAvancementIrr({ faits, total }));
-    calculIrrRef.current = calcul;
+    // Archivage du fichier tel quel, avec sa source (une seule fois par lecture et par source), puis calcul hors fil.
+    const lecture = meteoIrr!;
     const entrees = entreesHeures;
-    void calcul.issue.then((issue) => {
-      if (calculIrrRef.current !== calcul) return;
-      calculIrrRef.current = null;
-      setAvancementIrr(null);
-      if (entreesHeuresRef.current !== entrees) return setNoteIrr(t("planche.f17.heures.perime"));
-      if (!issue) return setNoteIrr(t("planche.f17.heures.annule"));
-      if (issue.genre === "erreur") return setNoteIrr(t("planche.f17.heures.erreur", { m: issue.message }));
-      if (issue.genre === "refus") return setNoteIrr(texteRefusIrradiation(issue, ecartMaxIrr));
-      setResultatIrr({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces });
+    const modele = histRef.current.present.modele;
+    const noms = nomsFacesHeures(faces);
+    execution.lancer({
+      lecture,
+      source: sourceIrr.trim(),
+      demande,
+      total: prep.total,
+      estActuelle: () => entreesHeuresRef.current === entrees && histRef.current.present.modele === modele,
+      onArchivage: setArchivageIrr,
+      onAvancement: (faits, total) => {
+        if (faits === 0) {
+          setResultatHeures(null);
+          setResultatCumul(null);
+          setResultatVoisins(null);
+        }
+        setAvancementIrr({ faits, total });
+      },
+      onIssue: (issue) => {
+        setDemandeIrr(null);
+        setArchivageIrr(false);
+        setAvancementIrr(null);
+        if (issue.genre === "archivage") return setNoteIrr(texteArchivageRefuse(issue.motif));
+        if (issue.genre === "perime") return setNoteIrr(t("planche.f17.heures.perime"));
+        if (issue.genre === "annule") return setNoteIrr(t("planche.f17.heures.annule"));
+        if (issue.genre === "erreur") return setNoteIrr(t("planche.f17.heures.erreur", { m: issue.message }));
+        if (issue.genre === "refus") return setNoteIrr(texteRefusIrradiation(issue, ecartMaxIrr));
+        setNoteIrr(null);
+        setResultatHeures(null);
+        setResultatCumul(null);
+        setResultatVoisins(null);
+        setResultatIrr({ resultat: issue.resultat, fichier: lecture.nom, noms, faces });
+      },
     });
+    setDemandeIrr({ lecture, distance: distanceMeteoIrr });
   };
-  const annulerIrradiation = () => {
-    const c = calculIrrRef.current;
-    if (!c) return;
-    calculIrrRef.current = null;
-    c.annuler();
-    setAvancementIrr(null);
-    setNoteIrr(t("planche.f17.heures.annule"));
-  };
-  useEffect(() => () => calculIrrRef.current?.annuler(), []);
-  // Entrées modifiées (modèle, Emplacement, nord, année) : calcul annulé ou résultat retiré, comme pour les heures.
+  const annulerIrradiation = () => executionIrrRef.current!.arreter("annule");
+  // Planche quittée : ni travailleur lancé par une réponse tardive, ni travailleur laissé en marche.
+  useEffect(() => () => executionIrrRef.current?.abandonner(), []);
+  // Entrées modifiées (modèle, Emplacement, nord, année) : demande arrêtée ou résultat retiré, comme pour les heures.
   useEffect(() => {
-    const c = calculIrrRef.current;
-    if (c) {
-      calculIrrRef.current = null;
-      c.annuler();
-      setAvancementIrr(null);
-      setNoteIrr(t("planche.f17.heures.perime"));
-    }
+    executionIrrRef.current!.arreter("perime");
     if (resultatIrr) {
       setResultatIrr(null);
       setNoteIrr(t("planche.f17.heures.perime"));
@@ -7869,14 +7879,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteCumul(null);
     setAvancementCumul({ faits: 0, total: grilleHeures?.ok ? grilleHeures.total : 0 });
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
-    const calcul = calculerOmbresCumuleesHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => setAvancementCumul({ faits, total }));
+    const calcul = calculerOmbresCumuleesHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => {
+      if (calculCumulRef.current === calcul) setAvancementCumul({ faits, total });
+    });
     calculCumulRef.current = calcul;
-    const entrees = entreesHeures;
+    const revision = revisionHeures;
     void calcul.issue.then((issue) => {
       if (calculCumulRef.current !== calcul) return;
       calculCumulRef.current = null;
       setAvancementCumul(null);
-      if (entreesHeuresRef.current !== entrees) return setNoteCumul(t("planche.f17.heures.perime"));
+      if (revisionHeuresRef.current !== revision) return setNoteCumul(t("planche.f17.heures.surcouche-retiree"));
       if (!issue) return setNoteCumul(t("planche.f17.heures.annule"));
       if (issue.genre === "erreur") return setNoteCumul(t("planche.f17.heures.erreur", { m: issue.message }));
       if (issue.genre === "refus") return setNoteCumul(issue.refus === "nuit" ? t("planche.f17.cumul.refus.nuit") : issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
@@ -22560,10 +22572,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                         setAlbedoIrr({ valeur, source });
                       }}
                       calculer={boutonSoleil("irradiation", false, true)}
-                      motifCalcul={noteIrr ? null : motifIrradiation}
+                      motifCalcul={noteIrr || avisLectureIrr || archivageIrr ? null : motifIrradiation}
+                      archivage={archivageIrr}
                       avancement={avancementIrr}
                       onAnnuler={annulerIrradiation}
+                      avisLecture={avisLectureIrr}
                       refus={noteIrr}
+                      fichierResultat={resultatIrr?.fichier ?? null}
                       resultat={resultatIrr?.resultat ?? null}
                       nomsResultat={resultatIrr?.noms ?? []}
                       classes={classesIrr}
