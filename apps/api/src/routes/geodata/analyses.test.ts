@@ -97,7 +97,7 @@ it("G15 : mobilité « non évalué » (réseau, horaires), chaque source candid
   expect(r.rubriques[1].manques).toHaveLength(3);
 });
 
-const raster = { version: "wc", empreinte: sha, periode: "2021", attribution: "Attribution lue", licence: "Licence lue", precision: "10 m",
+const raster = { version: "wc", couche: "couche-wc", empreinte: sha, periode: "2021", attribution: "Attribution lue", licence: "Licence lue", precision: "10 m",
   largeur: 2, hauteur: 1, ouest: 0, sud: 0, est: 2, nord: 1, nodata: -1, valeurs: compresser(Float32Array.of(1, -1)),
   classes: [{ valeur: 1, libelle: "Classe lue en base" }] };
 
@@ -107,6 +107,7 @@ const env = (corps: object) => request(app).post("/analyses-territoire/environne
 it("G16 : environnement toujours « non réglementaire », classe au point intérieur de l'objet désigné, lue dans la seule édition qualifiée", async () => {
   objet();
   db.query.mockResolvedValueOnce({ rows: [{ version: "wc", libelle: "WorldCover", periode: "2021" }] }).mockResolvedValueOnce({ rows: [raster] })
+    .mockResolvedValueOnce({ rows: [raster] }) // la grille figée, lue à part
     .mockResolvedValueOnce({ rows: [{ version: "wc", nom: "Titre lu", edition: "Édition lue", publiee_le: new Date("2026-12-01T00:00:00Z") }] });
   const r = (await env({ zone }).expect(200)).body;
   expect(r).toMatchObject({ analyse: "environnement", mention: "non réglementaire", methode: { id: "g16.classe-au-point", version: "1" },
@@ -118,6 +119,7 @@ it("G16 : environnement toujours « non réglementaire », classe au point inté
   expect(db.query.mock.calls[0]?.[1]).toEqual(["espace-test", "c1"]);
   expect(db.query.mock.calls[1]?.[1]).toEqual(["c1", "01"]);
   expect(db.query.mock.calls[3]?.[1]).toEqual(["wc"]);
+  expect(db.query.mock.calls[4]?.[1]).toEqual(["couche-wc"]);
 });
 
 it("G16 : sans édition, plusieurs éditions ou une édition hors liste, chaque cas a son motif et la mention reste", async () => {

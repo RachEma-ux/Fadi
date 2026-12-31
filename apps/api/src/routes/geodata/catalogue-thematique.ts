@@ -25,6 +25,8 @@ const selection = z.strictObject({
 
 /** Une sélection sans définition ne peut amorcer le catalogue que si un
  * résultat exact et unique existe pour la zone et la composition courantes.
+ * Le même calcul refait depuis une autre carte de même contenu (chaque « Préparer la vue 3D » crée la sienne) reste un seul
+ * résultat : le plus récent sert. Deux résultats qui diffèrent n'en désignent aucun.
  * Aucune géométrie de résultat n'est transmise au client. */
 async function retrouver(db: Executeur, espace: string, auteur: string, valeur: unknown) {
   const saisie = selection.safeParse(valeur);
@@ -32,7 +34,7 @@ async function retrouver(db: Executeur, espace: string, auteur: string, valeur: 
   const validation = validerComposition(saisie.data.carte);
   if (!validation.ok) return null;
   const carte = validation.composition;
-  const { rows } = await db.query(`SELECT d.reference, d.resultat->'zone' AS zone,
+  const { rows } = await db.query(`SELECT DISTINCT ON (md5((d.resultat - 'composition')::text)) d.reference, d.resultat->'zone' AS zone,
     d.resultat->'composition' AS composition, d.resultat->'methode' AS methode,
     d.resultat->'sources' AS sources, d.resultat->'toleranceM' AS tolerance
     FROM geodata_decoupages d JOIN geodata_cartes c ON c.espace_id=d.espace_id
@@ -40,7 +42,7 @@ async function retrouver(db: Executeur, espace: string, auteur: string, valeur: 
       AND c.revision::text=d.resultat->'composition'->>'revision'
     WHERE d.espace_id=$1 AND d.auteur_id=$2 AND d.revision=$3
       AND d.resultat->'zone'->>'zoneId'=$4 AND c.etat='active' AND c.composition=$5::jsonb
-    LIMIT 2`, [espace,auteur,saisie.data.revision,saisie.data.zoneId,JSON.stringify(carte)]);
+    ORDER BY md5((d.resultat - 'composition')::text), d.cree_le DESC, d.id LIMIT 2`, [espace,auteur,saisie.data.revision,saisie.data.zoneId,JSON.stringify(carte)]);
   const r = rows[0];
   if (rows.length !== 1 || !r || !Array.isArray(r.sources)) return null;
   // La définition initiale est adossée à la référence L02. La relecture

@@ -44,7 +44,6 @@ const ACCEPTE: Record<string, number> = {
   "lib/volumes-gc.ts": 1,
   // Bâti d'une zone (E19) : fragments constants du module (contour lié en $1, projection, tracé) et seuils fixes de
   // PARAMETRES_BATI ; toutes les valeurs de la demande sont liées.
-  "lib/geodata/producteurs/morphologie.ts": 4,
   // Pile Studio 05 (#896) : fragments fixes du module — SELECTION_ADMIN et taille de page constante PAGE_DECISIONS
   // (publications), SELECT_RESULTAT et verrou fixe
   // « FOR SHARE OF r » (resultats) ; identifiants et valeurs en paramètres liés.
