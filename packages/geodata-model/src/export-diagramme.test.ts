@@ -252,6 +252,16 @@ describe("Feuille L04 exportée (PLA-514)", () => {
     for (const format of ["svg", "pdf", "dxf"] as const) expect(encoderExportDiagramme(p, format).octets).toEqual(encoderExportDiagramme(plan({ feuille: feuille({ gabarit: "topographie", relief, reperes }) }), format).octets);
   });
 
+  it("encode en WinAnsi la marque du produit dans le crédit PDF du relief", () => {
+    const credit = "GLO-90-F / WorldDEM\u2122-90";
+    const p = plan({ feuille: feuille({ gabarit: "topographie", relief: { ...relief, credits: [credit] } }) });
+    const pdf = Array.from(pdfDiagramme(p), octet => String.fromCharCode(octet)).join("");
+    expect(pdf).toContain("GLO-90-F / WorldDEM\x99-90");
+    expect(pdf).not.toContain("WorldDEM?-90");
+    expect(svgDiagramme(p)).toContain(credit);
+    expect(dxfDiagramme(p)).toContain(credit);
+  });
+
   it.each([["lu", relief], ["non lu par l'hôte", null]] as const)("calque seul, relief %s : la feuille reste, sans le terrain ni les traces", (_, lu) => {
     const p = plan({ feuille: feuille({ gabarit: "topographie", relief: lu }), calqueSeul: "eau" });
     expect(p.groupes.map((g) => g.id)).toEqual(["calque-eau"]);

@@ -3,7 +3,6 @@
  * total. Une commune seulement mitoyenne n'est pas touchée.
  */
 import { MOTIFS_ABSENCE, estMotifAbsence, type PorteeAnalyse, type SourceAnalyse } from "@parcours/geodata-model";
-import { admissible } from "../demographie-lecture.js";
 import type { Lecture } from "./contrat.js";
 
 const COMMUNES = "hcp-rgph2024-population-communes";
@@ -23,11 +22,19 @@ export interface CommunesDeLaZone {
 }
 
 export async function communesDeLaZone({ ex, zone }: Lecture): Promise<CommunesDeLaZone | string> {
+  // Les mêmes conditions d'admission que demographie-lecture, avec des alias fixes.
   const { rows } = await ex.query<{ versionId: string; coucheId: string; indicateurId: string; code: string; commune: string; population: number | null;
     absence: string | null; nom: string; publieeLe: string; empreinte: string; periode: string | null; licence: string; attribution: string }>(`
     WITH edition AS (
       SELECT v.id, v.empreinte, v.licence, v.attribution, v.publiee_le, s.titre FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
-      WHERE ${admissible} AND s.cle = $1 ORDER BY v.publiee_le DESC, v.id DESC LIMIT 1),
+      WHERE s.espace_id IS NULL AND v.espace_id IS NULL AND v.etat = 'publiee'
+        AND v.qualification = 'qualifiee' AND NOT v.synthetique
+        AND v.droits->>'consultation' = 'autorise' AND v.droits->>'calcul' = 'autorise'
+        AND v.droits->>'stockage' = 'autorise' AND v.controles->>'ok' = 'true'
+        AND btrim(v.licence) <> '' AND btrim(v.attribution) <> ''
+        AND EXISTS (SELECT 1 FROM geodata_fichiers f WHERE f.retire_le IS NULL
+          AND f.empreinte = v.controles->'empreinte'->>'calculee' AND f.role = 'donnees')
+        AND s.cle = $1 ORDER BY v.publiee_le DESC, v.id DESC LIMIT 1),
     zone AS MATERIALIZED (SELECT ST_SetSRID(ST_GeomFromGeoJSON($2), 4326) AS geom)
     SELECT e.id AS "versionId", c.id AS "coucheId", i.id AS "indicateurId", o.code, coalesce(o.nom, o.code) AS commune, a.valeur AS population, a.motif_absence AS absence,
       e.titre AS nom, to_char(e.publiee_le AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "publieeLe", e.empreinte, i.periode, e.licence, e.attribution
@@ -37,7 +44,7 @@ export async function communesDeLaZone({ ex, zone }: Lecture): Promise<CommunesD
     JOIN zone z ON true
     JOIN geodata_objets o ON o.couche_id = c.id AND o.geom && z.geom AND ST_Relate(o.geom, z.geom, 'T********')
     LEFT JOIN geodata_valeurs a ON a.indicateur_id = i.id AND a.code = o.code
-    ORDER BY commune, o.code LIMIT ${COMMUNES_MAX + 1}`, [COMMUNES, zone.geo]);
+    ORDER BY commune, o.code LIMIT $3`, [COMMUNES, zone.geo, COMMUNES_MAX + 1]);
   const [r] = rows;
   if (!r) return MOTIFS_COMMUNES.aucune;
   if (rows.length > COMMUNES_MAX) return MOTIFS_COMMUNES.tropNombreuses;

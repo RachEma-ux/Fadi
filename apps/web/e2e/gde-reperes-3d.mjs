@@ -228,6 +228,30 @@ try {
     const retour = [await place(bas), await place(haut)];
     for (const i of [0, 1]) assert(Math.hypot(retour[i][0] - apresEclat[i][0], retour[i][1] - apresEclat[i][1]) < 2, "un tour complet ramène le repère");
     assert.equal(demandes.length, demandesAvant, "aucune lecture pour tourner, zoomer ou écarter");
+
+    // Dézoomé, le point du haut reste dans le rectangle projeté. Son calque traverse le plan proche de la caméra.
+    const rassembler = btn("Rassembler", "Restack"), cadrer = btn("Cadrer", "Fit");
+    await rassembler.click();
+    await immobiles();
+    await cadrer.click();
+    for (let i = 0; i < 7; i++) await btn("Zoom arrière", "Zoom out").click();
+    await immobiles();
+    assert.equal(await reperes.count(), 2);
+    await champ.fill("3500");
+    await champ.press("Enter");
+    if (await eclater.count() && await eclater.isEnabled()) await eclater.click();
+    await haut.waitFor({ state: "hidden" });
+    await immobiles();
+    assert.equal(await reperes.count(), 1, "le repère du calque coupé ne reste pas flottant au-dessus de la vue");
+    assert(await bas.isVisible());
+    await rassembler.click();
+    await haut.waitFor({ state: "visible" });
+    await immobiles();
+    await cadrer.click();
+    await champ.fill("500");
+    await champ.press("Enter");
+    if (await eclater.count() && await eclater.isEnabled()) await eclater.click();
+    await monte();
     await btn("Cadrer", "Fit").click();
     if (CAPTURES) { await immobiles(); await page.screenshot({ path: `${CAPTURES}/reperes-3d-${langue}-${largeur}.png` }); }
 

@@ -110,7 +110,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
       const calque = groupes.find(g => g.id === coucheId)?.objet;
       if (!calque?.visible) { poserRepere?.(id, null); continue; }
       projete.copy(point).add(calque.position).applyMatrix4(lecteur.camera.matrixWorldInverse).applyMatrix4(lecteur.camera.projectionMatrix);
-      const dedans = Math.abs(projete.x) <= 1 && Math.abs(projete.y) <= 1;
+      const dedans = Math.abs(projete.x) <= 1 && Math.abs(projete.y) <= 1 && Math.abs(projete.z) <= 1;
       poserRepere?.(id, dedans ? [(projete.x + 1) / 2 * canvas.clientWidth, (1 - projete.y) / 2 * canvas.clientHeight] : null);
     }
     // Savoir ce qui passe devant demande un lancer de rayon par repère : une seule fois, la vue arrêtée.
