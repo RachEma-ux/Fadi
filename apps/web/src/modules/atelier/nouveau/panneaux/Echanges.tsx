@@ -10,6 +10,7 @@ import { fermerMenus, sousMenuExclusif } from "./MenuPrincipal";
 import { commandesImportDxf, commandesProprietesCsv, modeleDepuisBibliotheque, planifierReprise, exporterIfc, ErreurCommande, type ModeleAtelier, type RapportEchange, type RapportImportDxf, type UniteDxf, accord } from "@parcours/atelier-model";
 import { api, ApiError } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
+import { fichierEtModele, synchroniser } from "./export-ifc";
 import { dimensionsSolide } from "./solide-exact-lecture";
 
 export type RapportAffiche = { titre: string; fichier: string | null; ifc?: RapportEchange; dxf?: RapportImportDxf };
@@ -39,24 +40,16 @@ function memoriser(r: RapportAffiche): RapportAffiche {
   return r;
 }
 
-/** Les lots locaux partent d'abord : l'échange porte sur la révision du serveur, qui doit être celle de l'écran. */
-async function synchroniser(client: AtelierClient): Promise<void> {
-  await client.demarrage;
-  await client.envoyer();
-  const reste = client.getSnapshot().lots.length;
-  if (reste) throw new Error(`${accord(reste, "modification pas encore enregistrée", "modifications pas encore enregistrées")} sur le serveur : synchronisez avant l'échange.`);
-}
-
-/** Export IFC : fichier produit par le serveur (même code que l'aperçu), rapport calculé ici sur le même modèle. */
+/** Export IFC : fichier produit par le serveur (même code que l'aperçu), rapport calculé ici sur la même révision. */
 export async function exporterMaquetteIfc(client: AtelierClient, contexte: { projectId: string; code: string; nomProjet: string }): Promise<RapportAffiche> {
-  await synchroniser(client);
-  const res = await fetch(`/projects/${contexte.projectId}/documents/atelier/modele.ifc`, { credentials: "include" });
-  if (!res.ok) throw new Error(`Maquette IFC non produite (${res.status}).`);
-  const blob = await res.blob();
-  const disposition = res.headers.get("Content-Disposition") ?? "";
-  const nom = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `${nomFichier(contexte.code)}.ifc`;
-  telecharger(blob, nom);
-  const { rapport } = exporterIfc(client.getSnapshot().etat, { projet: { id: contexte.projectId, nom: contexte.nomProjet, code: contexte.code }, revision: Number(res.headers.get("X-Model-Revision") ?? 0), horodatage: "" });
+  const { fichier, etat } = await fichierEtModele(client, async () => {
+    const res = await fetch(`/projects/${contexte.projectId}/documents/atelier/modele.ifc`, { credentials: "include" });
+    if (!res.ok) throw new Error(`Maquette IFC non produite (${res.status}).`);
+    return { blob: await res.blob(), disposition: res.headers.get("Content-Disposition") ?? "", revision: Number(res.headers.get("X-Model-Revision") ?? Number.NaN) };
+  });
+  const nom = /filename="([^"]+)"/.exec(fichier.disposition)?.[1] ?? `${nomFichier(contexte.code)}.ifc`;
+  telecharger(fichier.blob, nom);
+  const { rapport } = exporterIfc(etat, { projet: { id: contexte.projectId, nom: contexte.nomProjet, code: contexte.code }, revision: fichier.revision, horodatage: "" });
   return memoriser({ titre: "Export IFC 4.3", fichier: nom, ifc: rapport });
 }
 

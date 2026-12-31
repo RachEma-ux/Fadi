@@ -5593,6 +5593,7 @@
 "Maquette IFC 4.3 (IFC4X3_ADD2) du modèle": "IFC 4.3 model (IFC4X3_ADD2) of the model",
 "Maquette IFC 4.3 · rapport": "IFC 4.3 model · report",
 "Maquette IFC non produite ({0}).": "IFC model not produced ({0}).",
+"Le modèle change pendant l'export : aucun fichier n'a été enregistré. Relancez l'export.": "The model is changing during the export: no file was saved. Run the export again.",
 "Maquette IFC produite et inscrite au catalogue des documents : {0}": "IFC model produced and listed in the document catalogue: {0}",
 "Maquette IFC…": "IFC model…",
 "Marcher": "Walk",
