@@ -71,7 +71,7 @@ try {
       r.fulfill({ json: { couches: [], suivant: null } }),
     );
     const catalogueRecette = {
-      reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
+      reference: { catalogue: { id: "recette", revision: "1" }, dateInstantane: "2024-01-01", geometrieAffichage: null, attribution: "Attribution de recette" },
       pays: [{ id: "XX", nom: "Pays de recette" }],
       fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
       notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],
@@ -126,13 +126,13 @@ try {
   const module = page.locator(".analyse-sites");
   await module.getByRole("button", { name: "Territoire de recette" }).click();
   await module.getByLabel("Pays du catalogue").selectOption("XX");
-  await module.getByRole("button", { name: "Geography" }).click();
+  await module.getByRole("button", { name: "Géographie" }).click();
   await module.getByText("Producteur de recette · Pays de recette").click();
   await module.getByRole("link", { name: "Consulter la source" }).waitFor();
   assert.equal(await module.getByText("Dérivé", { exact: true }).isVisible(), true);
-  await module.getByRole("button", { name: "Environment" }).click();
+  await module.getByRole("button", { name: "Environnement" }).click();
   await module.getByText("Aucune notice pour cette sélection.").waitFor();
-  await module.getByRole("button", { name: "Buildings" }).click();
+  await module.getByRole("button", { name: "Bâtiments", exact: true }).click();
   assert.equal(await module.getByLabel("Pays du catalogue").inputValue(), "XX");
   await module.getByText("Producteur de recette · Pays de recette").waitFor();
   const tabs = module.getByRole("navigation");

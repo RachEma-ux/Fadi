@@ -68,7 +68,8 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/prix.ts": 8,
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
   // Le point WGS 84 reste un paramètre lié.
-  "routes/geodata/territoires.ts": 10,
+  // Recherche par le nom : normalisation COMPARE, noms de colonnes et plafond TROUVES écrits dans le code ; la saisie est `$1`.
+  "routes/geodata/territoires.ts": 14,
   // F11.6 (#821) : liste fixe de colonnes COLONNES (constante du module) dans RETURNING, aucune valeur interpolée.
   "routes/sandbox-chiffrage.ts": 1,
   // A17 : fragment fixe ACTIVE (constante du module) dans la relecture d'une publication ; jeton et compte en paramètres liés.

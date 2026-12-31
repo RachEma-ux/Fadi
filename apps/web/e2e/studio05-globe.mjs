@@ -26,11 +26,12 @@ const contours = {
   "X-2": { type: "Polygon", coordinates: [carre([-40.01, 21.99, -39.99, 22.01])] },
 };
 const catalogue = {
-  reference: { catalogue: { id: "catalogue-essai", revision: "1" }, attribution: "Attribution d’essai" },
+  reference: { format: "studio.globe-catalogue-reference/1", catalogue: { id: "catalogue-essai", revision: "1" }, geometrieAffichage: null, dateInstantane: "2026-01-02", attribution: "Attribution d’essai" },
   pays: [{ id: "XX", nom: "Contrée d’essai" }], fournisseurs: [{ id: "f1", nom: "Producteur d’essai" }],
   notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["geo"], anneeDeclaree: 2024, derive: false, licenceDeclaree: null, lien: null }],
 };
 
+const catalogueArchive = { ...catalogue, sha256Archive: "a".repeat(64) };
 /** Notices telles que GeoData les déclare : titre et thème, sans catégorie ; ce que la fiche ne dit pas reste absent. */
 const declare = {
   paysId: "XX", fournisseurId: "f1", categories: [], derive: null, anneeDeclaree: null, periodeDeclaree: null, licenceDeclaree: null, lien: null,
@@ -45,7 +46,7 @@ const catalogueDeclare = {
 };
 const rangement = { categories: [{ id: "r", libelle: "Altitude et relief", themes: ["relief"] }, { id: "t", libelle: "Tourisme et patrimoine", themes: ["tourisme", "patrimoine"] }], affectations: {} };
 
-async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, actif = { catalogue } }) {
+async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, actif = { catalogue }, paysEnEchec = false }) {
   const contexte = await browser.newContext({ viewport: { width: largeur, height: 900 }, hasTouch: tactile, serviceWorkers: "block", acceptDownloads: true });
   await contexte.addInitScript(({ langue: l, sansCanvas: sans }) => {
     localStorage.setItem("fadi.langue", l);
@@ -68,14 +69,20 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, ac
   const servir = (chemin, json, status = 200) => page.route(u => u.pathname === chemin, r => r.fulfill({ status, json }));
   await servir("/auth/me", { id: "essai-globe", email: "studio@example.invalid", displayName: "Studio", emailVerified: true });
   await servir("/notifications", { seenAt: null, items: [] });
-  await servir("/geodata/api/territoires", { pays });
+  await servir("/geodata/api/territoires", paysEnEchec ? { error: "indisponible" } : { pays }, paysEnEchec ? 503 : 200);
+  await page.route(u => u.pathname === "/geodata/api/territoires/recherche", r => r.fulfill({ json: trouver(new URL(r.request().url()).searchParams.get("q")) }));
+  // Contours fictifs : le centre du globe est dans l'emprise d'une unité, ou nulle part.
+  for (const code of ["XX", "YY"]) await page.route(u => u.pathname === `/geodata/api/territoires/${code}/point`, r => {
+    const q = new URL(r.request().url()).searchParams, lon = Number(q.get("lon")), lat = Number(q.get("lat"));
+    return r.fulfill({ json: { unites: code === "XX" ? unites.filter(({ emprise: [o, b, e, h] }) => lon >= o && lon <= e && lat >= b && lat <= h) : [] } });
+  });
   await servir("/geodata/api/territoires/XX/unites", { unites });
   await servir("/geodata/api/territoires/YY/unites", { unites: [] });
   for (const u of unites) await servir(`/geodata/api/territoires/XX/unites/${u.code}`,
     contours[u.code] ? { attribution: "Contour d’essai", contour: contours[u.code] } : { error: "not_found" }, contours[u.code] ? 200 : 404);
   await servir("/studio05/api/catalogues/actif", actif);
   await servir("/geodata/api/categories", rangement);
-  await servir("/studio05/api/catalogues/catalogue-essai/versions/1", catalogue);
+  await servir("/studio05/api/catalogues/catalogue-essai/versions/1", catalogueArchive);
   await servir("/studio05/api/studies", { studies: [] });
   await page.goto(BASE + "/studio/analyse-sites");
   const studio = page.locator(".analyse-sites");
@@ -100,8 +107,201 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, ac
   };
   return { contexte, page, studio, t, vers, bouton, canvas, globe, centre, erreurs, ecritures, lectures };
 }
+/** Réponses de la recherche : une ville et son homonyme, un lieu ; rien pour le reste. */
+function trouver(q) {
+  const ville = (code, region, emprise) => ({ pays: "XX", nomPays: "Contrée d’essai", code, nom: "Bourg-Témoin", rang: 3, niveau: "Commune", autreNom: null, ancetres: [region], emprise });
+  if (/^bourg/i.test(q)) return { unites: [ville("V1", "Province du Levant", [10, 20, 12, 22]), ville("V2", "Province du Couchant", [-32, 20, -30, 22])], lieux: [], suite: false };
+  if (/^gare/i.test(q)) return { unites: [], lieux: [{ nom: "Gare témoin", autreNom: null, source: "essai-ports", couche: "Gares d’essai", attribution: "Source d’essai", point: [11.5, 21.5], unite: ville("V1", "Province du Levant", [10, 20, 12, 22]) }], suite: false };
+  return { unites: [], lieux: [], suite: false };
+}
 const presse = async b => (await b.getAttribute("aria-pressed")) === "true";
 const proche = (a, b, ecart, quoi) => assert.ok(Math.abs(a - b) <= ecart, `${quoi} : ${a}, attendu ${b}`);
+
+/** Recherche d'une ville ou d'un lieu, à la souris et au clavier ; un nom absent de la base est dit, jamais deviné. */
+async function recherche(langue, largeur) {
+  const s = await ouvrir({ largeur, langue });
+  const { page, studio, t, globe } = s;
+  const champ = studio.getByLabel(t("Rechercher un pays, une ville ou un lieu"));
+  const resultats = studio.locator('[data-globe-recherche="resultats"]'), vide = studio.locator('[data-globe-recherche="vide"]');
+  const laMain = () => page.evaluate(() => document.activeElement?.textContent ?? "");
+  for (const code of ["V1", "V2"]) await page.route(u => u.pathname === `/geodata/api/territoires/XX/unites/${code}`,
+    r => r.fulfill({ json: { nom: "Bourg-Témoin", emprise: code === "V1" ? [10, 20, 12, 22] : [-32, 20, -30, 22], ancetres: [{ nom: code === "V1" ? "Province du Levant" : "Province du Couchant" }], attribution: "Contour d’essai", contour: null } }));
+  await champ.fill("bourg");
+  await resultats.waitFor();
+  assert.deepEqual(await resultats.getByRole("button").evaluateAll(b => b.map(x => x.textContent.includes("Levant") ? "Levant" : x.textContent.includes("Couchant") ? "Couchant" : "?")), ["Levant", "Couchant"], "homonymes distingués par leur territoire");
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-recherche-${largeur}-${langue}.png` });
+  // Flèches dans les résultats, retour au champ, Entrée sur le second.
+  await champ.press("ArrowDown");
+  assert.match(await laMain(), /Levant/);
+  await page.keyboard.press("ArrowDown");
+  assert.match(await laMain(), /Couchant/);
+  await page.keyboard.press("ArrowDown");
+  assert.match(await laMain(), /Couchant/, "la dernière ligne garde la main");
+  await page.keyboard.press("Enter");
+  await studio.locator("[data-globe-choix]").filter({ hasText: "Bourg-Témoin, Province du Couchant" }).waitFor();
+  let g = await globe();
+  assert.deepEqual([g.code, g.marqueur, g.camera.lon, g.camera.lat], ["XX", "V2", -31, 21]);
+  // Entrée dans le champ prend le premier ; Échap vide la recherche et rend la main au champ.
+  await champ.fill("gare");
+  await resultats.waitFor();
+  assert.match(await resultats.innerText(), /Gare témoin\s+Port · Bourg-Témoin, Province du Levant, Contrée d’essai · Gares d’essai/);
+  await champ.press("Enter");
+  await studio.locator("[data-globe-choix]").filter({ hasText: "Province du Levant" }).waitFor();
+  g = await globe();
+  assert.deepEqual([g.marqueur, g.camera.lon, g.camera.lat], ["V1", 11.5, 21.5], "la vue va au lieu, le territoire est l'unité qui le contient");
+  await champ.fill("bourg");
+  await resultats.waitFor();
+  await champ.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  assert.equal(await champ.inputValue(), "");
+  assert.ok(await champ.evaluate(e => e === document.activeElement), "le champ reprend la main");
+  assert.equal(await resultats.count(), 0);
+  for (const nom of ["Suisse", "Rio de Janeiro", "Australie", "Chicago"]) {
+    await champ.fill(nom);
+    await vide.filter({ hasText: langue === "en" ? `named “${nom}”` : `nommé «\u00a0${nom}\u00a0»` }).waitFor();
+    assert.match(await vide.innerText(), /Contrée d’essai/, "les pays chargés sont nommés");
+  }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "aucun débordement");
+  assert.deepEqual(s.ecritures, [], "chercher n'écrit rien");
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+}
+
+/** Entrée, puis un autre geste avant la réponse : la réponse tardive ne choisit rien. Liste des pays en échec : c'est dit. */
+async function viseeInterrompue() {
+  const s = await ouvrir({ largeur: 1280, langue: "fr", actif: { catalogue: catalogueDeclare, chargement: null } });
+  const { page, studio, canvas, bouton, globe, t } = s;
+  let demande;
+  await page.route(u => u.pathname === "/geodata/api/territoires/XX/point", async r => {
+    await new Promise(relacher => demande.resolve(relacher));
+    await r.fulfill({ json: { unites: [unites[0]] } }).catch(() => {});
+  });
+  /** Entrée ; rend de quoi relâcher la réponse du serveur, retenue jusque-là. */
+  const viser = async () => {
+    demande = Promise.withResolvers();
+    await canvas.focus();
+    await page.keyboard.press("Enter");
+    await studio.getByText(t("Recherche du territoire au centre du globe…"), { exact: true }).waitFor();
+    return demande.promise;
+  };
+  await bouton("Autre contrée", false).waitFor();
+  let relacher = await viser();
+  await bouton("Autre contrée", false).click();
+  assert.equal(await studio.getByText(t("Recherche du territoire au centre du globe…"), { exact: true }).count(), 0, "la recherche s'arrête au choix");
+  relacher();
+  assert.equal((await globe()).code, "YY", "le choix fait entre-temps reste");
+  await bouton("Toutes les sources").click();
+  relacher = await viser();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowUp");
+  relacher();
+  assert.equal((await globe()).code, "", "un territoire qui n'est plus au centre n'est pas choisi");
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+
+  const sans = await ouvrir({ largeur: 390, langue: "en", actif: { catalogue: catalogueDeclare, chargement: null }, paysEnEchec: true });
+  await sans.canvas.focus();
+  await sans.page.keyboard.press("Enter");
+  await sans.studio.getByText(sans.t("Le territoire au centre du globe n’a pas pu être lu."), { exact: true }).waitFor();
+  assert.deepEqual(sans.erreurs, []);
+  await sans.contexte.close();
+}
+
+/** Clavier au centre du globe, « Toutes les sources », fiche par volet, import en cours, versions gardées et export. */
+async function choixEtCatalogue(langue, largeur) {
+  const attributs = { batiments: { usage: "declare", hauteur: "derive" } };
+  const inconnu = { ...catalogueDeclare, notices: [
+    { ...catalogueDeclare.notices[0], attributs }, ...catalogueDeclare.notices.slice(1), { ...declare, id: "s4", titre: "Thème absent du rangement", theme: "cle-technique" },
+  ] };
+  const s = await ouvrir({ largeur, langue, actif: { catalogue: inconnu, chargement: { chargees: 4, total: 64 } } });
+  const { page, studio, canvas, bouton, globe, t } = s;
+  const attendre = texte => studio.getByText(texte, { exact: true }).waitFor();
+  await bouton("Contrée d’essai", false).waitFor();
+  // STU-139 : le pays sous le centre, puis son unité ; la vue ne bouge pas. Hors de tout contour, c'est dit.
+  await canvas.focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await bouton("Province centrale", false).waitFor();
+  assert.ok(await presse(bouton("Contrée d’essai", false)));
+  assert.equal(await presse(bouton("Province centrale", false)), false, "le pays d'abord");
+  await page.keyboard.press("Space");
+  await studio.getByText("Contour d’essai").waitFor();
+  assert.ok(await presse(bouton("Province centrale", false)));
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-clavier-${largeur}-${langue}.png` });
+  let g = await globe();
+  assert.deepEqual([g.code, g.marqueur, g.camera], ["XX", "X-1", { lon: -55, lat: 22, zoom: 1 }]);
+  await canvas.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Enter");
+  await attendre(t("Aucun territoire chargé au centre du globe."));
+  assert.equal((await globe()).marqueur, "X-1", "un centre vide ne change pas le choix");
+
+  // STU-141 : tout choix vidé, vue gardée, recherche prête.
+  const theme = studio.getByRole("combobox", { name: new RegExp("^" + t("Thème du catalogue")) });
+  await theme.selectOption({ label: t("Tourisme et patrimoine") });
+  const vue = (await globe()).camera;
+  assert.equal(vue.lat, 67);
+  await bouton("Toutes les sources").click();
+  assert.ok(await studio.getByLabel(t("Rechercher un pays, une ville ou un lieu")).evaluate(e => e === document.activeElement), "la recherche a la main");
+  assert.equal(await studio.locator("[data-globe-choix]").count(), 0);
+  g = await globe();
+  assert.deepEqual(g, { camera: vue, code: "", marqueur: "", pays: "", notice: "", catalogue: null });
+
+  // LIV-008 : liste partielle annoncée ; un thème absent du rangement ne montre pas sa clé.
+  await attendre(langue === "en" ? "Loading: 4 of 64 sources are here so far. The list fills in on its own." : "Chargement en cours : 4 sources sur 64 sont déjà là. La liste se complète d’elle-même.");
+  assert.equal((await studio.innerText()).includes("cle-technique"), false);
+  assert.deepEqual((await theme.locator("option").allInnerTexts()).slice(1).toSorted(), [t("Altitude et relief"), t("Tourisme et patrimoine")].toSorted());
+
+  // STU-143 : ce que la source écrit, calcule ou n'écrit pas ; les volets vides le disent.
+  await page.route(u => u.pathname === "/studio05/api/catalogues/catalogue-essai/versions/1", r => r.fulfill({ json: { ...inconnu, sha256Archive: "a".repeat(64), retirees: [] } }));
+  await studio.getByText("Relief d’essai").click();
+  const fiche = studio.locator("aside details[open]").filter({ hasText: "Relief d’essai" });
+  await fiche.getByRole("group", { name: t("Attributs déclarés par la source") }).waitFor();
+  const valeur = nom => fiche.locator("dt", { hasText: new RegExp("^" + t(nom) + "$") }).locator("+ dd").innerText();
+  assert.deepEqual([await valeur("Usage"), await valeur("Hauteur")], [t("Déclaré"), t("Dérivé")]);
+  assert.ok((await fiche.locator("dt", { hasText: new RegExp("^" + t("Non déclaré") + "$") }).locator("+ dd").innerText()).startsWith([t("Étages"), t("Année de construction")].join(", ")), "les absents sont nommés une seule fois");
+  await fiche.getByRole("group").scrollIntoViewIfNeeded();
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-fiche-${largeur}-${langue}.png` });
+  await fiche.getByRole("button", { name: t("Voirie"), exact: true }).click();
+  await fiche.getByText(t("Aucun attribut déclaré par cette source dans ce volet.")).waitFor();
+  await studio.getByText("Musées d’essai").click();
+  await studio.locator("aside details[open]").filter({ hasText: "Musées d’essai" }).getByText(t("Aucun attribut de bâtiment, de parcelle ou de voirie déclaré par cette source.")).waitFor();
+
+  // STU-142 et F5-007 : versions gardées ; l'ancienne se relit, la version affichée s'exporte entière avec sa provenance.
+  const ancien = { ...catalogueArchive, reference: { ...catalogue.reference, catalogue: { id: "catalogue-essai", revision: "0" }, dateInstantane: "2025-11-30", geometrieAffichage: { id: "fond-essai", revision: "3" } }, retirees: ["n1"] };
+  await page.route(u => u.pathname === "/studio05/api/catalogues/catalogue-essai/versions/0", r => r.fulfill({ json: ancien }));
+  await page.route(u => u.pathname === "/studio05/api/catalogues", r => r.fulfill({ json: { versions: [
+    { id: "catalogue-essai", revision: "1", instantaneDu: "2026-01-02", sources: 4 }, { id: "catalogue-essai", revision: "0", instantaneDu: "2025-11-30", sources: 1 },
+  ] } }));
+  const version = studio.locator("[data-globe-version]");
+  await version.locator("summary").click();
+  const liste = version.getByRole("combobox");
+  await liste.selectOption({ index: 1 });
+  await version.filter({ hasText: "30.11.2025" }).waitFor();
+  await studio.getByText(langue === "en" ? "1 source withdrawn from the catalogue since this choice" : "1 source retirée du catalogue depuis ce choix", { exact: true }).waitFor();
+  assert.deepEqual((await globe()).catalogue, { id: "catalogue-essai", revision: "0" });
+  await version.locator("summary").click();
+  await version.getByText("fond-essai 3").waitFor();
+  await version.scrollIntoViewIfNeeded();
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-version-${largeur}-${langue}.png` });
+  const [fichier] = await Promise.all([page.waitForEvent("download"), bouton("Exporter ce catalogue (JSON)").click()]);
+  assert.equal(fichier.suggestedFilename(), "catalogue-globe-0.json");
+  const { exporteLe, ...exporte } = JSON.parse(await readFile(await fichier.path(), "utf8"));
+  assert.ok(!Number.isNaN(Date.parse(exporteLe)));
+  assert.deepEqual(exporte, {
+    format: "studio05.catalogue-globe-export/1",
+    provenance: { catalogue: { id: "catalogue-essai", revision: "0" }, instantaneDu: "2025-11-30", attribution: "Attribution d’essai", geometrieAffichage: { id: "fond-essai", revision: "3" }, sha256Archive: "a".repeat(64) },
+    pays: catalogue.pays, fournisseurs: catalogue.fournisseurs, notices: catalogue.notices, retirees: ["n1"],
+  });
+  await liste.selectOption({ index: 0 });
+  await version.filter({ hasText: "02.01.2026" }).waitFor();
+  assert.equal((await globe()).catalogue, null, "la version actuelle n'est pas épinglée");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  assert.deepEqual(s.ecritures, []);
+  assert.deepEqual(s.erreurs, []);
+  await s.contexte.close();
+  console.log(`✓ ${largeur} ${langue} · clavier au centre, toutes les sources, fiche, import en cours, versions et export`);
+}
 
 async function souris() {
   const s = await ouvrir({ largeur: 1280, langue: "fr" });
@@ -138,7 +338,7 @@ async function souris() {
   assert.deepEqual((await globe()).camera, { lon: -55, lat: 22, zoom: 1 });
 
   // QA-05 : le pays par la recherche, sans accent ni majuscule ; le lieu par la carte.
-  await studio.getByLabel("Rechercher un pays").fill("contree d");
+  await studio.getByLabel("Rechercher un pays, une ville ou un lieu").fill("contree d");
   assert.equal(await bouton("Autre contrée").count(), 0);
   await bouton("Contrée d’essai").click();
   await bouton("Province centrale").waitFor();
@@ -193,14 +393,14 @@ async function souris() {
   await bouton("Recentrer").click();
   assert.ok(await presse(bouton("Province centrale")));
   await studio.getByLabel("Pays du catalogue").selectOption("XX");
-  await bouton("Geography", false).click();
+  await bouton("Géographie").click();
   await studio.locator("summary", { hasText: "Producteur d’essai" }).click();
   await studio.getByText("Année déclarée").waitFor();
   await bouton("Zoom avant").click();
   const attendu = { camera: { lon: -55, lat: 22, zoom: 1.2 }, code: "XX", marqueur: "X-1", categorie: "geo", pays: "XX", notice: "n1", catalogue: { id: "catalogue-essai", revision: "1" } };
   assert.deepEqual(await globe(), attendu);
   await studio.getByText("Année déclarée").waitFor();
-  assert.ok(await presse(bouton("Contrée d’essai")) && await presse(bouton("Province centrale")) && await presse(bouton("Geography", false)));
+  assert.ok(await presse(bouton("Contrée d’essai")) && await presse(bouton("Province centrale")) && await presse(bouton("Géographie")));
   assert.equal(await studio.getByLabel("Pays du catalogue").inputValue(), "XX");
   // Quitter l'onglet aussitôt après un geste ne le perd pas.
   await bouton("Zoom avant").click();
@@ -277,7 +477,7 @@ async function doigt() {
   assert.ok(await presse(bouton("Province centrale", false)), "le lieu se choisit au doigt");
 
   // La version épinglée a disparu : c'est dit, le globe reste là, et le catalogue actuel se reprend d'un geste.
-  await bouton("Geography", false).tap();
+  await bouton("Géographie").tap();
   await page.route(u => u.pathname === "/studio05/api/catalogues/catalogue-essai/versions/1", r => r.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.waitForTimeout(2100);
   g = await globe();
@@ -319,7 +519,7 @@ async function repli(largeur, langue) {
 async function sources(largeur, langue) {
   const s = await ouvrir({ largeur, langue, actif: { catalogue: catalogueDeclare } });
   const { page, studio, bouton, t } = s;
-  const titres = () => studio.locator("aside details > summary").allInnerTexts();
+  const titres = () => studio.locator("aside details:not([data-globe-version]) > summary").allInnerTexts();
   await studio.getByText(langue === "en" ? "1 country, 3 sources" : "1 pays, 3 sources", { exact: true }).waitFor();
   assert.equal(await studio.getByRole("group", { name: t("Catégories du catalogue") }).count(), 0, "aucune catégorie proposée quand aucune n'est déclarée");
   const theme = studio.getByRole("combobox", { name: new RegExp("^" + t("Thème du catalogue")) });
@@ -349,7 +549,7 @@ async function sources(largeur, langue) {
   await gardee.studio.getByRole("combobox", { name: new RegExp("^" + t("Pays du catalogue")) }).selectOption("XX");
   await gardee.studio.getByText(langue === "en" ? "1 source withdrawn from the catalogue since this choice" : "1 source retirée du catalogue depuis ce choix", { exact: true }).waitFor();
   await compte(2).waitFor();
-  const notices = await gardee.studio.locator("aside details > summary").allInnerTexts();
+  const notices = await gardee.studio.locator("aside details:not([data-globe-version]) > summary").allInnerTexts();
   assert.equal(notices.length, 3);
   assert.deepEqual(notices.filter(x => x.includes(t("Retirée du catalogue"))).map(x => x.split("\n")[0]), ["Relief d’essai"]);
   assert.deepEqual(gardee.erreurs, []);
@@ -420,6 +620,9 @@ async function vitesse(largeur, langue, budgetImage) {
 
 try {
   await Promise.all([souris(), doigt(), repli(390, "fr"), repli(1280, "en"), sources(1280, "fr"), sources(390, "en")]);
+  await Promise.all([recherche("fr", 1280), recherche("en", 390)]);
+  await Promise.all([choixEtCatalogue("fr", 1280), choixEtCatalogue("en", 390)]);
+  await viseeInterrompue();
   await vitesse(1280, "fr", 33);
   await vitesse(390, "en", 50);
   console.log("Studio 05 L16-2 et L16-3 : globe vérifié.");

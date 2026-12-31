@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { choixDeVariante, definitionDeCritere, type IntentionComparaison } from "@parcours/domain-model";
-import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, validerGeoJSON, type DroitsVersion, type Qualification } from "@parcours/geodata-model";
+import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, validerGeoJSON, type DroitsVersion, type Qualification, type RechercheTerritoriale } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { soclePourRejeu } from "../db/schema-migrations.js";
 import { pool } from "../db/client.js";
@@ -1925,6 +1925,33 @@ describe("découpage territorial en base (lot H, D-GD-28)", () => {
     expect(dec.niveaux.map((n: { code: string; rang: number }) => [n.code, n.rang])).toEqual([["region", 1], ["province", 2], ["commune", 3], ["groupe", 4], ["arrondissement", 5]]);
     expect(dec.entites).toContainEqual({ code: "11101", parent: "1110", niveau: "arrondissement" });
     expect((await alice.client.get(`${API}/territoires/XX/decoupage`)).body).toEqual({ pays: "XX", niveaux: [], entites: [] });
+  });
+
+  it("recherche par le nom : unités de tout niveau et lieux publiés, homonymes distingués par leur territoire, rien d'une version non publiée", async () => {
+    const alice = await compte("gd-recherche@example.com");
+    const chercher = async (q: string) => (await alice.client.get(`${API}/territoires/recherche?q=${encodeURIComponent(q)}`)).body as RechercheTerritoriale;
+    expect((await alice.client.get(`${API}/territoires/recherche?q=a`)).status).toBe(400);
+    expect(await chercher("Sidi")).toEqual({ unites: [], lieux: [], suite: false });
+    await importerZZ(ENTITES_ZZ);
+    const vr = await publierLimites("rech-regions", [{ code: "1", nom: "Région du Nord", x: -9, y: 30, d: 1 }, { code: "2", nom: "Région du Sud", x: -7, y: 30, d: 1 }]);
+    const vp = await publierLimites("rech-provinces", [{ code: "1001", nom: "Sidi-Éssai", x: -9, y: 30, d: 0.5 }, { code: "2001", nom: "Sidi Essai", x: -7, y: 30, d: 0.5 }]);
+    await chargerTerritoires(pool, vr, niveau(1));
+    await chargerTerritoires(pool, vp, niveau(2));
+    await publierLimites("rech-lieux", [{ code: "L1", nom: "Port de l'Essai", x: -8.9, y: 30.1, d: 0.01 }, { code: "L2", nom: "Port de l'Essai", x: -6.9, y: 30.1, d: 0.01 }, { code: "L3", nom: "Port du large", x: -20, y: 20, d: 0.01 }]);
+    await publierLimites("rech-attente", [{ code: "A1", nom: "Port en attente", x: -8.9, y: 30.1, d: 0.01 }], false);
+    // Accents, casse et tirets ne comptent pas ; le territoire distingue les homonymes.
+    const villes = await chercher("sidi essai");
+    expect(villes.unites.map((u) => [u.code, u.nom, u.niveau, u.ancetres]).sort()).toEqual([["1001", "Sidi-Éssai", "Province", ["Région du Nord"]], ["2001", "Sidi Essai", "Province", ["Région du Sud"]]]);
+    expect(villes.lieux).toEqual([]);
+    const ports = await chercher("port");
+    expect(ports.unites).toEqual([]);
+    expect(ports.lieux.map((l) => [l.nom, l.source, l.couche, l.attribution, l.unite?.code ?? null, l.unite?.ancetres ?? null]).sort()).toEqual([
+      ["Port de l'Essai", "rech-lieux", "rech-lieux", "Attribution rech-lieux", "1001", ["Région du Nord"]],
+      ["Port de l'Essai", "rech-lieux", "rech-lieux", "Attribution rech-lieux", "2001", ["Région du Sud"]],
+      ["Port du large", "rech-lieux", "rech-lieux", "Attribution rech-lieux", null, null]]);
+    // La saisie commence un mot, jamais au milieu ; ponctuation seule : rien.
+    expect((await chercher("ssai")).unites).toEqual([]);
+    expect(await chercher("%_'-")).toEqual({ unites: [], lieux: [], suite: false });
   });
 
   it("API : pays et niveaux de la base, unités d'un niveau, unité avec ancêtres, contour et attribution ; version non publiée refusée", async () => {

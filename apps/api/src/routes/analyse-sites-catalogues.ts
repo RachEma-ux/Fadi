@@ -1,14 +1,17 @@
 /**
  * Catalogue de sources du globe de Studio 05 (ASP-L16-1), en lecture seule :
  *
- *   GET /studio05/api/catalogues/actif                   → { catalogue } ; null avec son motif quand il n'y en a pas
+ *   GET /studio05/api/catalogues                         → { versions }, de la plus récente à la plus ancienne
+ *   GET /studio05/api/catalogues/actif                   → { catalogue } ; null avec son motif quand il n'y en a pas ;
+ *                                                          `chargement` tant que l'import livre encore ses sources
  *   GET /studio05/api/catalogues/:id/versions/:revision  → la révision gardée par une étude, avec `retirees`, les sources
  *                                                          qui ne sont plus au catalogue ; 404 si elle n'existe pas
  */
 import { Router } from "express";
-import type { CatalogueGlobe } from "@parcours/geodata-model";
+import type { CatalogueGlobe, VersionCatalogueGlobe } from "@parcours/geodata-model";
 import { espacePersonnel, introuvable, requete, VERSION_CONSULTABLE } from "../lib/geodata/acces.js";
 import { restreindreCatalogue } from "../lib/studio05-catalogues.js";
+import { etatImportAuto } from "../lib/geodata/import-auto.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 export const studio05CataloguesRouter = Router();
@@ -25,11 +28,22 @@ async function sourcesConsultables(utilisateur: string, catalogue: CatalogueGlob
   return new Set(lignes.map((s) => s.cle));
 }
 
+/** Versions gardées, sans leur contenu. */
+studio05CataloguesRouter.get("/", async (_req, res) => {
+  res.json({ versions: await requete<VersionCatalogueGlobe>(
+    `SELECT catalogue_id AS id, revision, catalogue #>> '{reference,dateInstantane}' AS "instantaneDu", jsonb_array_length(catalogue -> 'notices') AS sources
+       FROM studio05_catalogues ORDER BY import_ordre DESC LIMIT 100`) });
+});
+
 studio05CataloguesRouter.get("/actif", async (req, res) => {
   const [derniere] = await requete<{ catalogue: CatalogueGlobe }>("SELECT catalogue FROM studio05_catalogues ORDER BY import_ordre DESC LIMIT 1");
-  if (!derniere) return res.json({ catalogue: null, motif: "aucun_import" });
+  const enCours = etatImportAuto().etat === "en-cours";
+  if (!derniere) return res.json({ catalogue: null, motif: enCours ? "en_cours" : "aucun_import" });
   const catalogue = restreindreCatalogue(derniere.catalogue, await sourcesConsultables(req.user!.id, derniere.catalogue));
-  res.json(catalogue.notices.length > 0 ? { catalogue } : { catalogue: null, motif: "non_consultable" });
+  const chargees = catalogue.notices.length, total = derniere.catalogue.notices.length;
+  if (!chargees) return res.json({ catalogue: null, motif: enCours ? "en_cours" : "non_consultable" });
+  // Pendant l'import, le catalogue n'a encore qu'une partie de ses sources : l'écran le dit.
+  res.json(enCours && chargees < total ? { catalogue, chargement: { chargees, total } } : { catalogue });
 });
 
 /**
