@@ -653,6 +653,13 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const { lon, lat } = composition.camera;
     return vue3D ? [lon - 1e-4, lat - 1e-4, lon + 1e-4, lat + 1e-4] : moteur.current?.emprise() ?? null;
   }, [composition.camera, vue3D]);
+  // Le retour du réseau peut précéder le rejet. Comparer avec le départ de cette demande.
+  const [reconnexionsOsm, setReconnexionsOsm] = useState(0);
+  useEffect(() => {
+    const relancer = () => setReconnexionsOsm((n) => n + 1);
+    window.addEventListener("online", relancer);
+    return () => window.removeEventListener("online", relancer);
+  }, []);
   const lireOsm = useCallback((couche: CoucheOsm, mode: "vue" | "bloc") => {
     const vue = vueOsm();
     if (!vue) return;
@@ -660,8 +667,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: true, erreur: null } }));
     apiOsm.mailles(couche, vue, mode)
       .then((lecture) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], lecture, chargement: false, erreur: null, echec: null } })))
-      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: apresEchecOsm(o[couche], e instanceof Error ? e.message : String(e), bloc, mode) })));
-  }, [vueOsm]);
+      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: apresEchecOsm(o[couche], e instanceof Error ? e.message : String(e), bloc, mode, reconnexionsOsm) })));
+  }, [vueOsm, reconnexionsOsm]);
   useEffect(() => {
     const vue = vueOsm();
     if (!vue) return;
@@ -673,11 +680,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   useEffect(() => { lireOsmRef.current = lireOsm; }, [lireOsm]);
   useEffect(() => {
     const reprises = COUCHES_OSM.flatMap((c) => {
-      const delai = delaiReprise(c, osm[c], composition.camera.zoom);
+      const delai = delaiReprise(c, osm[c], composition.camera.zoom, reconnexionsOsm);
       return delai === null ? [] : [setTimeout(() => lireOsmRef.current(c, "vue"), delai)];
     });
     return () => reprises.forEach(clearTimeout);
-  }, [osm, composition.camera.zoom]);
+  }, [osm, composition.camera.zoom, reconnexionsOsm]);
   const reessayerOsm = (c: CoucheOsm) => {
     const mode = osm[c].echec?.mode ?? "vue";
     setOsm((o) => ({ ...o, [c]: { ...o[c], echec: null } }));

@@ -15,7 +15,7 @@ export interface EtatCoucheOsm {
   readonly echec?: EchecOsm | null;
 }
 export type ModeLectureOsm = "vue" | "bloc";
-export interface EchecOsm { readonly essais: number; readonly bloc: string; readonly mode: ModeLectureOsm }
+export interface EchecOsm { readonly essais: number; readonly bloc: string; readonly mode: ModeLectureOsm; readonly reconnexions: number }
 export const ETAT_OSM_INITIAL: EtatCoucheOsm = Object.freeze({ active: false, lecture: null, chargement: false, erreur: null });
 
 /** Ce qui sort vers le fournisseur quand un site privé est actif (texte arrêté avec la maquette). */
@@ -193,17 +193,20 @@ export const ESSAIS_OSM_MAX = 4;
 const DELAIS_OSM_MS = [2_000, 6_000, 18_000] as const;
 
 /** Couche après un échec. Le geste explicite (« Lire par emprise anonymisée ») n'est jamais rejoué sans la personne. */
-export function apresEchecOsm(e: EtatCoucheOsm, erreur: string, bloc: readonly number[], mode: ModeLectureOsm): EtatCoucheOsm {
+export function apresEchecOsm(e: EtatCoucheOsm, erreur: string, bloc: readonly number[], mode: ModeLectureOsm, reconnexions = 0): EtatCoucheOsm {
   const cleBloc = bloc.join(",");
   const essaisBloc = e.echec?.bloc === cleBloc ? e.echec.essais : 0;
   const essais = mode === "bloc" ? ESSAIS_OSM_MAX : Math.min(essaisBloc + 1, ESSAIS_OSM_MAX);
-  return { ...e, chargement: false, erreur, echec: { essais, bloc: cleBloc, mode } };
+  return { ...e, chargement: false, erreur, echec: { essais, bloc: cleBloc, mode, reconnexions } };
 }
 
 /** Délai avant la reprise automatique (ms) ; `null` : aucune reprise (pas d'échec, couche masquée, essais épuisés). */
-export function delaiReprise(couche: CoucheOsm, e: EtatCoucheOsm, zoom: number): number | null {
+export function delaiReprise(couche: CoucheOsm, e: EtatCoucheOsm, zoom: number, reconnexions = 0): number | null {
   if (!e.active || e.chargement || !e.erreur || !e.echec || !zoomSuffisant(couche, zoom)) return null;
-  return DELAIS_OSM_MS[e.echec.essais - 1] ?? null;
+  const delai = DELAIS_OSM_MS[e.echec.essais - 1];
+  if (delai === undefined || e.echec.mode === "bloc") return null;
+  // Une reconnexion avance l'essai prévu, sans reconstituer le nombre d'essais disponibles.
+  return reconnexions > e.echec.reconnexions ? 0 : delai;
 }
 
 /** Suite donnée à un échec, dite à l'écran ; `null` : pas d'échec. */

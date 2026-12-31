@@ -70,6 +70,34 @@ describe("GEO-OSM, carte d'une couche", () => {
     expect(doitLire("voirie", etat({ lecture: lecture([]) }), 14, [-7.32, 33.69, -7.29, 33.72])).toBe(false);
   });
 
+  it("après un échec, seule une nouvelle vue ou la levée de la garde autorise la lecture directe", () => {
+    const vue = [-7.32, 33.69, -7.29, 33.72];
+    const echec = apresEchecOsm(etat(), "Réseau indisponible", vue, "vue");
+    expect(doitLire("voirie", echec, 14, vue)).toBe(false);
+    expect(doitLire("voirie", echec, 14, [-7.29, 33.69, -7.26, 33.72])).toBe(true);
+    expect(doitLire("voirie", { ...echec, erreur: null, echec: null }, 14, vue)).toBe(true);
+  });
+
+  it.each(["avant", "après"])("retour du réseau %s le rejet : une seule reprise avancée, sans réinitialiser le bloc", (ordre) => {
+    const bloc = [-7.32, 33.69, -7.29, 33.72];
+    let reseau = 0;
+    const auDepart = reseau;
+    if (ordre === "avant") reseau++;
+    const premier = apresEchecOsm(etat(), "503", bloc, "vue", auDepart);
+    expect(delaiReprise("voirie", premier, 14, reseau)).toBe(ordre === "avant" ? 0 : 2000);
+    if (ordre === "après") reseau++;
+    expect(delaiReprise("voirie", premier, 14, reseau)).toBe(0);
+    expect(delaiReprise("voirie", { ...premier, chargement: true }, 14, reseau)).toBeNull();
+    const second = apresEchecOsm(premier, "503", bloc, "vue", reseau);
+    expect(delaiReprise("voirie", second, 14, reseau)).toBe(6000);
+    const troisieme = apresEchecOsm(second, "503", bloc, "vue", reseau);
+    expect(delaiReprise("voirie", troisieme, 14, reseau)).toBe(18000);
+    const dernier = apresEchecOsm(troisieme, "503", bloc, "vue", reseau);
+    expect(delaiReprise("voirie", dernier, 14, reseau + 1)).toBeNull();
+    const prive = apresEchecOsm(etat(), "503", bloc, "bloc", auDepart);
+    expect(delaiReprise("voirie", prive, 14, reseau)).toBeNull();
+  });
+
   it("lecture en échec : trois reprises à délai croissant, puis arrêt ; jamais relue seule sur le même bloc", () => {
     const bloc = [-7.32, 33.69, -7.29, 33.72], ailleurs = [-7.29, 33.69, -7.26, 33.72];
     const delais: (number | null)[] = [];
@@ -85,7 +113,7 @@ describe("GEO-OSM, carte d'une couche", () => {
     // Un autre bloc de la vue commence son propre cycle même après épuisement du premier.
     expect(doitLire("bati", e, 15, ailleurs)).toBe(true);
     const autreBloc = apresEchecOsm(e, "503", ailleurs, "vue");
-    expect(autreBloc.echec).toEqual({ essais: 1, bloc: ailleurs.join(","), mode: "vue" });
+    expect(autreBloc.echec).toEqual({ essais: 1, bloc: ailleurs.join(","), mode: "vue", reconnexions: 0 });
     expect(delaiReprise("bati", autreBloc, 15)).toBe(2000);
     expect(doitLire("bati", autreBloc, 15, ailleurs)).toBe(false);
     // Couche masquée ou vue trop éloignée : aucune reprise.
