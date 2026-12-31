@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ensoleillement, instantsPeriode, MAX_POINTS_ANALYSE, type DemandeEnsoleillement, type FaceAnalyse, type PeriodeAnalyse } from "@parcours/sandbox-planche-model";
+import { classesAnalyse, ensoleillement, instantsPeriode, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, type DemandeEnsoleillement, type FaceAnalyse, type PeriodeAnalyse } from "@parcours/sandbox-planche-model";
+import { entreeHeures } from "../../modules/sandbox/planche/legende-analyse";
+import { composerSuperposition } from "../moteur-3d/superpositions";
 import { lireSurcoucheF17 } from "./superpositions-a11";
 
 function temoin(horaires: Pick<PeriodeAnalyse, "de" | "a"> = { de: 0, a: 24 }) {
@@ -46,6 +48,12 @@ describe("A11 · lecture d'un résultat F17", () => {
     expect(toit.heuresParJour).toBeGreaterThan(0);
     expect(toit.normale).toEqual(lecture.faces[0]!.normale);
     expect(toit.points.map((p) => p.position)).toEqual(lecture.resultat.grille[0]!.map((p) => p.position));
+    // Classes et couleurs : celles du calcul natif, écrites par le service commun.
+    const superposition = composerSuperposition(entreeHeures(r.valeur), portee.revision).valeur!;
+    const natives = classesAnalyse(lecture.resultat.valeurs.flat().map((v) => v / lecture.resultat.jours))!;
+    expect(superposition.classes.map((c) => c.de)).toEqual(PALETTE_ANALYSE.map((_, i) => natives.min + i * natives.pas));
+    expect(superposition.classes.map((c) => c.couleur)).toEqual(PALETTE_ANALYSE);
+    expect(superposition.points.filter((p) => p.normale.z > 0).every((p) => p.couleur === PALETTE_ANALYSE[4])).toBe(true);
     expect(lecture.resultat).toEqual(copie);
   });
 
