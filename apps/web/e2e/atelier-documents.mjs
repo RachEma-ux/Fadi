@@ -302,6 +302,8 @@ await page.locator('[data-annoter="ok"]').click();
 await attendre("cote de façade dans la liste des annotations", page.waitForSelector('[data-annotation="cote"]', { timeout: 30000 }));
 await attendre("cote 3,00 dessinée sur la façade", page.waitForFunction(() => /3,00/.test(document.querySelector('[data-detail="vue"] .docs-svg svg')?.textContent ?? ""), null, { timeout: 60000 }));
 check("façade : cote propre à la vue ajoutée et dessinée (3,00)", (await page.locator('[data-annotation="cote"]').count()) === 1 && /3,00/.test((await page.locator('[data-detail="vue"] .docs-svg svg').textContent()) ?? ""));
+// La révision est écrite sous le dessin : sa confirmation, encore en route, changerait le dessin relevé comme référence.
+await enregistre();
 await essayerPanne("vue", "Cette vue n'a pas pu être générée.");
 await page.locator(".docs-contenu").evaluate((e) => e.scrollTo(0, 0));
 await page.screenshot({ path: `${OUT}/5-documents-facade.png` });
