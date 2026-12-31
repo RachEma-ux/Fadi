@@ -569,7 +569,9 @@ function projetAdmin({ code, nom }: IdentiteDeProjet) {
     : { projetCode: code, projetNom: nom, projetEtat: "present" as const };
 }
 
-function vueAdmin(d: LigneDecisionAdmin, admin: string, identite: IdentiteDeProjet) {
+/** Ligne lue sans le code ni le nom du projet : ces fonctions choisissent leurs champs un à un et ne peuvent pas les servir. */
+type DecisionSansNom = Omit<LigneDecisionAdmin, "projet_code" | "projet_nom">;
+function vueAdmin(d: DecisionSansNom, admin: string, identite: IdentiteDeProjet) {
   return {
     id: String(d.id), decision: decisionK5Id(String(d.id)), etat: d.etat, projet: d.projet_id, etude: String(d.etude_id),
     publication: String(d.publication_id), revision: d.revision, empreinte: d.empreinte, creeLe: d.cree_le,
@@ -591,14 +593,15 @@ studio05DecisionsRouter.get("/", async (req, res) => {
   const lignes = page.slice(0, PAGE_DECISIONS);
   const suite = page.length > PAGE_DECISIONS ? String(lignes[lignes.length - 1]!.id) : null;
   const identites = await identitesDeProjets(req.user!.id, lignes.map((d) => ({ id: d.projet_id, code: d.projet_code, nom: d.projet_nom })));
-  res.json({ suite, decisions: lignes.map((d) => vueAdmin(d, req.user!.id, identites.get(d.projet_id)!)) });
+  const vues: readonly DecisionSansNom[] = lignes;
+  res.json({ suite, decisions: vues.map((d) => vueAdmin(d, req.user!.id, identites.get(d.projet_id)!)) });
 });
 
 /**
  * X-229 : la limite et son document se lisent dans la demande même. Sans pouvoir ouvrir le document (droit d'export du
  * projet), l'administrateur n'en reçoit rien : son approbation n'atteste pas la limite.
  */
-async function limiteDeLaDemande(d: LigneDecisionAdmin, p: PublicationSite, lisible: boolean) {
+async function limiteDeLaDemande(d: DecisionSansNom, p: PublicationSite, lisible: boolean) {
   const limite = p.rapport.limiteEmprise;
   if (!limite) return null;
   const attestee = d.etat === "approuvee" && d.limite_document_lue === limite.document.empreinte;
@@ -616,8 +619,9 @@ async function limiteDeLaDemande(d: LigneDecisionAdmin, p: PublicationSite, lisi
 studio05DecisionsRouter.get("/:did", async (req, res) => {
   const { did } = req.params;
   if (!idValide(did)) return introuvable(res);
-  const [d] = await requete<LigneDecisionAdmin>(`${SELECTION_ADMIN} WHERE d.id = $1`, [did]);
-  if (!d) return introuvable(res);
+  const [ligne] = await requete<LigneDecisionAdmin>(`${SELECTION_ADMIN} WHERE d.id = $1`, [did]);
+  if (!ligne) return introuvable(res);
+  const d: DecisionSansNom = ligne;
   const lu = await lirePublication05(String(d.publication_id));
   if (!lu) return erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
   // Règle D-2 / UM-4 : le rôle plateforme seul ne donne jamais accès au contenu d'un projet. Sans accès au projet,
@@ -630,7 +634,7 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
   // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
   const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "transmettre");
-  const identite = await identiteDeProjet(req.user!.id, { id: d.projet_id, code: d.projet_code, nom: d.projet_nom });
+  const identite = await identiteDeProjet(req.user!.id, { id: ligne.projet_id, code: ligne.projet_code, nom: ligne.projet_nom });
   const limite = await limiteDeLaDemande(d, lu.publication, lisible !== null && await projetPermis05(d.projet_id, req.user!.id, "export"));
   res.json({ ...vueAdmin(d, req.user!.id, identite), etudes: d.etudes, conclusions, publicationFigee: lisible?.publication ?? null, limite, referencesCourantes: refus ?? "lisibles" });
 });

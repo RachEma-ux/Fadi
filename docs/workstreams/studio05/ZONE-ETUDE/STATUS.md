@@ -1,6 +1,6 @@
 # Studio 05 — publier une étude qui a une zone d'étude (22.12.2026)
 
-Plan visé par le coordinateur le 22.12.2026 à 12 h 03 (heure de Zurich) : trois commits A, B, C, migration 0136.
+Plan visé par le coordinateur le 22.12.2026 à 12 h 03 (heure de Zurich) : trois commits A, B, C, migration 0183.
 
 ## A — motif juste avant l'envoi
 
@@ -8,14 +8,14 @@ Une étude qui retient une zone GeoData était refusée à la publication comme 
 désormais refusée avec `zone_non_publiable` (« Publication impossible pour l'instant… »), motif lu avant l'envoi par
 `GET /studio05/api/studies/:id/apercu-publication/:revision` (auteur seul, lecture seule) et montré sous Publier.
 
-## B — seul un changement de contour retire une publication (migration 0136)
+## B — seul un changement de contour retire une publication (migration 0183)
 
 - `geodata_zones.revision_contour` : révision de la zone à laquelle son contour a changé pour la dernière fois
   (création, géométrie, réparation, état, repère), tenue par un déclencheur. Une référence à la révision R vaut pour la
   révision courante C si `revision_contour <= R <= C` (`lib/geodata/zone-contour.ts`).
 - Aucune copie de contour ni table d'historique : un entier par zone. Comparé au lot « conservation des contours »
   (0133, copie de la géométrie des révisions citées par une comparaison, pour les dessiner) : les deux ne se
-  recouvrent pas, 0136 ne garde aucune géométrie et ne dessine rien ; 0133 pourra s'en servir pour savoir si une copie
+  recouvrent pas, 0183 ne garde aucune géométrie et ne dessine rien ; 0133 pourra s'en servir pour savoir si une copie
   est nécessaire.
 - Effacement : la colonne vit sur la ligne de la zone ; elle part avec la zone (cascade de l'espace GeoData). Pour le
   compte, même sort que la zone elle-même (défaut connu, relevé dans le plan 0133 : l'anonymisation n'efface pas les
