@@ -345,3 +345,5 @@ export * from "./face-camera.js";
 export * from "./contours-decoupe.js";
 export * from "./abords-presentation.js";
 export * from "./scenes-abords.js";
+export * from "./strates-relief.js";
+export * from "./decoupe-strates.js";

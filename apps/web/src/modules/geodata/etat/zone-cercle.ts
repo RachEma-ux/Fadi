@@ -1,4 +1,4 @@
-import { libelleDistance } from "@parcours/geodata-model";
+import { formatNombre, libelleDistance } from "@parcours/geodata-model";
 import type { ZoneRecue } from "../client";
 import { lirePoint } from "./outils-ops";
 
@@ -16,7 +16,8 @@ export function cercleDeZone(z: Pick<ZoneRecue, "provenanceDetail">): FormeCercl
   } catch { return null; }
 }
 
-export const libelleCercle = (c: Pick<FormeCercle, "rayonM">) => `cercle de ${libelleDistance(c.rayonM)} de rayon`;
+/** Rayon saisi avec des décimales : au centimètre près, comme les autres formes, jamais arrondi au mètre. */
+export const libelleCercle = ({ rayonM: r }: Pick<FormeCercle, "rayonM">) => `cercle de ${Number.isInteger(r) ? libelleDistance(r) : `${formatNombre(r, 2)} m`} de rayon`;
 
 /** Bornes du serveur (GDE-L02) : latitude, rayon et nombre de segments du contour. */
 const LATITUDE_MAX = 85, RAYON_MAX_M = 50_000, QUADRANTS_MAX = 2048;

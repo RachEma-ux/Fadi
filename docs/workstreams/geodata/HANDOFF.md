@@ -72,6 +72,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   posée sur `-credit-reunion`. Migration 0164 (contour copié et référence de la zone). Essais du modèle, des routes et des
   écrans, recette `geodata-jeux-contexte`. Prochaine action : relecture, PR après `-credit-reunion`.
 
+- **Zone par forme, place d'un site et relief en strates, E65 (25 décembre 2026)** : migrations 0193 et 0195, route
+  `GET /geodata/api/sites-zones`, `packages/geodata-model/src/forme-zone.ts`, `packages/sandbox-planche-model/src/strates-relief.ts`
+  et `decoupe-strates.ts`. À la repose, 0193 ajoute la contrainte sans validation et 0195 la valide. Le cycle et DB-3 restent à jouer sur la nouvelle tête.
+  À la réunion d'E65 et E60, jouer les témoins ArchiMap A04 et A05 sur le nouveau contrat.
+
 - **Crédit entier d'un relief ancien, X-377 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-credit-reunion`, qui
   réunit `-comparaison` et `-suite-3`. Un relief posé avant son crédit entier invite à le recharger.
 

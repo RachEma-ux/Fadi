@@ -7,7 +7,7 @@
  * population ni aucun pourcentage n'en est déduit.
  */
 import { Router, type Request } from "express";
-import { lireDroits, validerGeoJSON, verifierUsage } from "@parcours/geodata-model";
+import { lireDroits, validerFormeZone, validerGeoJSON, verifierUsage } from "@parcours/geodata-model";
 import { calculBorne, sousDelai } from "../../lib/geodata/calcul-borne.js";
 import { couvertureZone, SQL_AIRE_INTERSECTION, SQL_AIRE_UNITE, SQL_AIRE_ZONE, SQL_COUVERTURE_ZONE, UNITES_RENDUES_MAX, VERSION_METHODE_ANALYSE } from "../../lib/geodata/superficie-zone.js";
 import { erreur, espacePersonnel, introuvable, journal, requete, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
@@ -32,18 +32,34 @@ function lireGeometrie(nature: NatureZone, geometrie: unknown) {
   return { ok: true as const, geometrie: v.objets[0]!.geometrie };
 }
 
-const COLONNES_ZONE = `id, nature, nom, texte, provenance, provenance_detail, crs, revision, etat, geometrie_reparee, cree_le, modifie_le, ST_AsGeoJSON(geom, 7) AS geometrie,
+const COLONNES_ZONE = `id, nature, nom, texte, provenance, provenance_detail, crs, revision, etat, geometrie_reparee, forme, cree_le, modifie_le, ST_AsGeoJSON(geom, 7) AS geometrie,
   CASE WHEN ST_Dimension(geom) = 2 THEN ST_Area(geom::geography) END AS aire_m2`;
 /** GEO 13 : création idempotente d'une zone ; conflit sans cible (clé primaire et UNIQUE (id, espace_id) arbitrent). */
 export const SQL_CREER_ZONE = `WITH g AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($8), 4326) AS g)
-     INSERT INTO geodata_zones (id, espace_id, auteur_id, nature, nom, texte, provenance, provenance_detail, geom, geometrie_reparee)
-     SELECT $1, $2, $3, $4, $5, $6, $7, $9, CASE WHEN ST_IsValid(g) THEN g ELSE ST_MakeValid(g) END, NOT ST_IsValid(g) FROM g ON CONFLICT DO NOTHING RETURNING ${COLONNES_ZONE}`;
+     INSERT INTO geodata_zones (id, espace_id, auteur_id, nature, nom, texte, provenance, provenance_detail, geom, geometrie_reparee, forme)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $9, CASE WHEN ST_IsValid(g) THEN g ELSE ST_MakeValid(g) END, NOT ST_IsValid(g), $10::jsonb FROM g ON CONFLICT DO NOTHING RETURNING ${COLONNES_ZONE}`;
 const vueZone = (z: Record<string, unknown>) => ({
   id: z["id"], nature: z["nature"], nom: z["nom"], texte: z["texte"], provenance: z["provenance"], provenanceDetail: z["provenance_detail"], crs: z["crs"],
   revision: z["revision"], etat: z["etat"], geometrieReparee: z["geometrie_reparee"], creeLe: z["cree_le"], modifieLe: z["modifie_le"],
-  geometrie: JSON.parse(z["geometrie"] as string), aireM2: z["aire_m2"] ?? null,
+  geometrie: JSON.parse(z["geometrie"] as string), forme: z["forme"] ?? null, aireM2: z["aire_m2"] ?? null,
   avertissement: "Zone indicative dessinée ou importée dans GeoData : elle n'a aucune valeur cadastrale ni réglementaire.",
 });
+
+/**
+ * Contour d'une zone écrite : reçu tel quel, ou tiré de la forme déclarée (A04). Les deux à la fois sont refusés : l'un
+ * pourrait contredire l'autre.
+ */
+function lireContour(nature: NatureZone, geometrie: unknown, forme: unknown) {
+  if (forme === undefined || forme === null) {
+    const g = lireGeometrie(nature, geometrie);
+    return g.ok ? { ok: true as const, geometrie: JSON.stringify(g.geometrie), forme: null } : { ok: false as const, message: "Géométrie refusée.", champ: "geometrie", diagnostics: g.diagnostics };
+  }
+  const refus = (message: string) => ({ ok: false as const, message, champ: "forme", diagnostics: [] });
+  if (nature !== "zone") return refus("Seule une zone d'étude a une forme.");
+  if (geometrie !== undefined) return refus("Envoyez la forme ou le contour, pas les deux.");
+  const f = validerFormeZone(forme);
+  return f.ok ? { ok: true as const, geometrie: JSON.stringify(f.geometrie), forme: JSON.stringify(f.forme) } : refus(f.motif);
+}
 
 /** Zones rendues en une lecture, les plus récentes d'abord ; au-delà, la réponse le dit (G7-023). */
 const LIMITE_ZONES = 500;
@@ -56,18 +72,18 @@ etudesRouter.get("/zones", async (req, res) => {
 
 etudesRouter.post("/zones", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const { nature, nom, texte, geometrie, provenance, provenanceDetail } = (req.body ?? {}) as Record<string, unknown>;
+  const { nature, nom, texte, geometrie, forme, provenance, provenanceDetail } = (req.body ?? {}) as Record<string, unknown>;
   if (nature !== "zone" && nature !== "annotation") return erreur(res, 400, "invalid_input", "Nature : zone ou annotation.", { champs: ["nature"] });
   if (typeof nom !== "string" || nom.trim().length < 1 || nom.trim().length > 120) return erreur(res, 400, "invalid_input", "Nom de 1 à 120 caractères.", { champs: ["nom"] });
   if (texte !== undefined && (typeof texte !== "string" || texte.length > 2000)) return erreur(res, 400, "invalid_input", "Texte de 2 000 caractères au plus.", { champs: ["texte"] });
   const prov = provenance ?? "dessin";
   if (prov !== "dessin" && prov !== "import" && prov !== "coordonnees") return erreur(res, 400, "invalid_input", "Provenance : dessin, import ou coordonnees.", { champs: ["provenance"] });
-  const g = lireGeometrie(nature, geometrie);
-  if (!g.ok) return erreur(res, 400, "geometrie_invalide", "Géométrie refusée.", { champs: ["geometrie"], diagnostics: g.diagnostics });
+  const g = lireContour(nature, geometrie, forme);
+  if (!g.ok) return erreur(res, 400, "geometrie_invalide", g.message, { champs: [g.champ], diagnostics: g.diagnostics });
   const id = idDeDemande("gdzone", espaceId, req.get("idempotency-key"));
   const [z] = await requete(
     SQL_CREER_ZONE,
-    [id, espaceId, req.user!.id, nature, nom.trim(), texte ?? "", prov, JSON.stringify(g.geometrie), typeof provenanceDetail === "string" ? provenanceDetail.slice(0, 200) : null],
+    [id, espaceId, req.user!.id, nature, nom.trim(), texte ?? "", prov, g.geometrie, typeof provenanceDetail === "string" ? provenanceDetail.slice(0, 200) : null, g.forme],
   );
   if (!z) {
     // Même demande renvoyée : la zone déjà créée est rendue, sans double ni seconde ligne au journal.
@@ -80,26 +96,27 @@ etudesRouter.post("/zones", async (req, res) => {
 
 etudesRouter.put("/zones/:id", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const { revisionAttendue, nom, texte, geometrie } = (req.body ?? {}) as Record<string, unknown>;
+  const { revisionAttendue, nom, texte, geometrie, forme } = (req.body ?? {}) as Record<string, unknown>;
   if (!Number.isInteger(revisionAttendue)) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
   const [actuelle] = await requete(`SELECT nature, revision FROM geodata_zones WHERE id = $1 AND espace_id = $2 AND etat = 'active'`, [req.params.id, espaceId]);
   if (!actuelle) return introuvable(res);
   if (nom !== undefined && (typeof nom !== "string" || nom.trim().length < 1 || nom.trim().length > 120)) return erreur(res, 400, "invalid_input", "Nom de 1 à 120 caractères.", { champs: ["nom"] });
   if (texte !== undefined && (typeof texte !== "string" || texte.length > 2000)) return erreur(res, 400, "invalid_input", "Texte de 2 000 caractères au plus.", { champs: ["texte"] });
-  let geo: string | null = null;
-  if (geometrie !== undefined) {
-    const g = lireGeometrie(actuelle["nature"] as NatureZone, geometrie);
-    if (!g.ok) return erreur(res, 400, "geometrie_invalide", "Géométrie refusée.", { champs: ["geometrie"], diagnostics: g.diagnostics });
-    geo = JSON.stringify(g.geometrie);
+  let geo: string | null = null, formeLue: string | null = null;
+  if (geometrie !== undefined || (forme !== undefined && forme !== null)) {
+    const g = lireContour(actuelle["nature"] as NatureZone, geometrie, forme);
+    if (!g.ok) return erreur(res, 400, "geometrie_invalide", g.message, { champs: [g.champ], diagnostics: g.diagnostics });
+    geo = g.geometrie; formeLue = g.forme;
   }
   const lignes = await requete(
     `WITH g AS (SELECT CASE WHEN $6::text IS NULL THEN NULL ELSE ST_SetSRID(ST_GeomFromGeoJSON($6::text), 4326) END AS g)
      UPDATE geodata_zones z SET nom = coalesce($4, z.nom), texte = coalesce($5, z.texte),
        geom = CASE WHEN g.g IS NULL THEN z.geom WHEN ST_IsValid(g.g) THEN g.g ELSE ST_MakeValid(g.g) END,
        geometrie_reparee = CASE WHEN g.g IS NULL THEN z.geometrie_reparee ELSE NOT ST_IsValid(g.g) END,
+       forme = CASE WHEN g.g IS NULL THEN z.forme ELSE $7::jsonb END,
        revision = z.revision + 1, modifie_le = now()
      FROM g WHERE z.id = $1 AND z.espace_id = $2 AND z.revision = $3 AND z.etat = 'active' RETURNING z.id`,
-    [req.params.id, espaceId, revisionAttendue, typeof nom === "string" ? nom.trim() : null, texte ?? null, geo],
+    [req.params.id, espaceId, revisionAttendue, typeof nom === "string" ? nom.trim() : null, texte ?? null, geo, formeLue],
   );
   if (!lignes.length) return erreur(res, 409, "revision_conflict", "La zone a été modifiée ailleurs : rechargez-la.", { revisionCourante: actuelle["revision"] });
   await journal(req.user!.id, "zone.revisee", req.params.id, "succes");

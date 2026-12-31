@@ -17,6 +17,9 @@ export function versPointCarte(p: PointSaisiParRepere, conversion?: ConversionDe
   return v?.repere === "geographic" ? pointGeographique(v.lon, v.lat) : null;
 }
 
+/** Nombre saisi au clavier, virgule ou point ; `NaN` pour tout autre texte, champ vide compris. */
+export const nombreSaisi = (v: string): number => /^[-+]?\d+(?:[.,]\d+)?$/.test(v.trim()) ? Number(v.trim().replace(",", ".")) : NaN;
+
 export interface TamponCarte {
   readonly centre: PointGeographique;
   readonly rayonM: number;

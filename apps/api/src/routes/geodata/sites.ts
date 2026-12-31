@@ -17,6 +17,7 @@ import express from "express";
 import { validerSitePrive, geojsonSite, MOTIF_SITE_PRIVE_ACTIF, type GeometrieSite } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
+import { calculBorne } from "../../lib/geodata/calcul-borne.js";
 import { dansContexteConfidentiel, sitePriveActifDuCompte } from "../../lib/geodata/confidentialite.js";
 
 export const sitesRouter = Router();
@@ -62,6 +63,68 @@ sitesRouter.get("/sites", async (req, res) => {
   const espaceId = await espaceDe(req);
   const lignes = await requete(`SELECT id, nom, origine, portee, ST_AsGeoJSON(geom, 9)::jsonb AS geometrie, perimetres, actif, revision, cree_le, modifie_le FROM geodata_sites WHERE espace_id = $1 ORDER BY actif DESC, modifie_le DESC, id LIMIT 200`, [espaceId]);
   res.json({ sites: lignes.map(vue), garde: { actif: lignes.some((l) => l["actif"] === true), motif: MOTIF_SITE_PRIVE_ACTIF } });
+});
+
+/**
+ * A05 : place de chaque site par rapport aux zones d'étude de l'espace. Une information, jamais un refus : un site hors
+ * de toute zone reste valable. Quatre cas : `sans-zone`, `dedans`, `partiel` (part du site hors de la zone nommée),
+ * `hors` (zone la plus proche et sa distance). La zone nommée est celle qui couvre le plus le site ; à égalité, la plus
+ * petite ; `autresZones` dit que le reste du site est dans les autres zones. Un écart sous `TOLERANCE_M` le long du contour n'est pas un débord : les contours sont repris à sept décimales.
+ */
+const TOLERANCE_M = 0.02;
+export const SQL_SITES_ZONES = `WITH s AS MATERIALIZED (
+    SELECT id, CASE WHEN ST_IsValid(geom) THEN geom ELSE ST_MakeValid(geom) END AS g FROM geodata_sites WHERE espace_id = $1 ORDER BY actif DESC, modifie_le DESC, id LIMIT 200),
+  z AS MATERIALIZED (SELECT id, nom, geom, ST_Area(geom::geography) AS aire FROM geodata_zones WHERE espace_id = $1 AND etat = 'active' AND nature = 'zone'),
+  m AS MATERIALIZED (SELECT id, g, ST_Dimension(g) = 0 AS point, ST_Area(g::geography) AS aire FROM s)
+  SELECT m.id, (SELECT count(*)::int FROM z) AS zones, m.aire, c.zone_id, c.zone_nom, c.dedans, c.hors,
+    c.autres_zones, p.zone_id AS proche_id, p.zone_nom AS proche_nom, p.distance
+    FROM m
+    LEFT JOIN LATERAL (
+      WITH intersections AS MATERIALIZED (
+        SELECT z.id, z.nom, z.geom, z.aire,
+          CASE WHEN m.point THEN 0 ELSE ST_Area(ST_CollectionExtract(ST_Intersection(z.geom, m.g), 3)::geography) END AS dans
+        FROM z WHERE ST_Intersects(z.geom, m.g)),
+      zone AS (
+        SELECT * FROM intersections WHERE m.point OR dans > 0 ORDER BY ST_Covers(geom, m.g) DESC, dans DESC, aire, id LIMIT 1),
+      place AS (
+        SELECT id AS zone_id, nom AS zone_nom,
+          CASE WHEN m.point OR ST_Covers(geom, m.g) THEN true ELSE ST_Covers((
+            SELECT ST_Union(ST_Buffer(piece.geom::geography, $2::float8)::geometry)
+            FROM ST_Dump(ST_CollectionExtract(zone.geom, 3)) AS piece), m.g) END AS dedans,
+          CASE WHEN NOT m.point THEN ST_Area(ST_CollectionExtract(ST_Difference(m.g, geom), 3)::geography) ELSE 0 END AS hors
+        FROM zone)
+      SELECT place.*, CASE WHEN NOT dedans THEN (
+        SELECT CASE WHEN ST_Covers(ST_Union(piece.geom), m.g) THEN true
+          ELSE ST_Covers(ST_Union(ST_Buffer(piece.geom::geography, $2::float8)::geometry), m.g) END
+        FROM intersections
+        CROSS JOIN LATERAL ST_Dump(ST_CollectionExtract(intersections.geom, 3)) AS piece
+        WHERE dans > 0)
+      ELSE false END AS autres_zones
+      FROM place) c ON true
+    LEFT JOIN LATERAL (
+      SELECT z.id AS zone_id, z.nom AS zone_nom, ST_Distance(z.geom::geography, m.g::geography) AS distance
+        FROM z ORDER BY 3, z.id LIMIT 1) p ON c.zone_id IS NULL`;
+
+export type PlaceSite =
+  | { readonly etat: "sans-zone" } | { readonly etat: "dedans"; readonly zone: { id: string; nom: string } }
+  | { readonly etat: "partiel"; readonly zone: { id: string; nom: string }; readonly partHors: number; readonly autresZones: boolean }
+  | { readonly etat: "hors"; readonly zone: { id: string; nom: string }; readonly distanceM: number };
+
+export function placeSite(l: Record<string, unknown>): PlaceSite {
+  if (!l["zones"]) return { etat: "sans-zone" };
+  if (l["proche_id"]) return { etat: "hors", zone: { id: l["proche_id"] as string, nom: l["proche_nom"] as string }, distanceM: Number(l["distance"]) };
+  const zone = { id: l["zone_id"] as string, nom: l["zone_nom"] as string };
+  return l["dedans"] === true ? { etat: "dedans", zone } :
+    { etat: "partiel", zone, partHors: Number(l["hors"]) / Number(l["aire"]), autresZones: l["autres_zones"] === true };
+}
+
+sitesRouter.get("/sites-zones", async (req, res) => {
+  const espaceId = await espaceDe(req);
+  const issue = await calculBorne(req.user!.id, res, async (client) => (await client.query(SQL_SITES_ZONES, [espaceId, TOLERANCE_M])).rows);
+  if (issue.etat === "abandonne") return;
+  if (issue.etat === "delai") return erreur(res, 422, "calcul_trop_long", "Non évaluée : le calcul dépasse le délai accordé.");
+  if (issue.etat !== "fait") return erreur(res, 429, "calcul_en_cours", "Un autre calcul est en cours. Réessayez dans quelques secondes.");
+  res.json({ places: Object.fromEntries(issue.valeur.map((l) => [l["id"], placeSite(l)])) });
 });
 
 sitesRouter.get("/sites/:id", async (req, res) => {

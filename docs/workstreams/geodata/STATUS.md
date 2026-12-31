@@ -99,6 +99,19 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
   découpe laser des contours d'une couche, en SVG et DXF avec attribution. Les droits d'export et de téléchargement sont
   relus au serveur. **Vérifié localement** : essais du modèle, de la Planche et des contrats. **Non joué ici** : DB-3 (CI).
 
+- **Zone par forme, place d'un site et relief en strates, E65 (25 décembre 2026)** — une zone d'étude saisie en cercle ou en
+  rectangle garde son rayon ou ses côtés (`geodata_zones.forme`, migrations 0193 et 0195) ; le contour se voit sur la carte avant la
+  création. Un contour changé sans sa forme efface la forme, y compris depuis une version antérieure du code. Chaque site du
+  compte dit sa place par rapport aux zones du compte : dedans, en partie hors avec sa part, hors avec la distance ; c'est
+  une information, un site hors zone reste utilisable. La Planche découpe le relief d'un document K1 en strates : épaisseur
+  de matière et trait laser saisis, sans valeur proposée ; traits décalés d'un demi-trait hors de la pièce, place de la
+  strate suivante gravée. Contours et strates s'exportent en SVG, DXF et 3DM (rhino3dm 9.2.0, licence MIT dans
+  `apps/web/public/licences/`, chargée seulement à l'export). **Vérifié localement** : modèles, raccord, recettes
+  `geodata-zone-forme`, `planche-decoupe-laser` et `planche-impression-relief`. **Non joué ici** : DB-3 (CI).
+  **Limites** : SKP reste absent, format fermé ; seules les pièces entièrement étroites sont comptées ; une pièce étroite
+  est dite, jamais refusée ni retirée. À la repose, le trait est refusé s'il modifie le nombre de pièces ou de trous.
+  Les exécutions ci-dessus datent du lot source. Les témoins de bord et la recette complète restent à jouer sur la nouvelle tête.
+
 - **« Publication des versions », rôles, sources, qualité déclarée et registre d'essai (25 décembre 2026)** — un seul écran
   publie et retire couches et reliefs, en sections pliées : contrôles manquants d'une couche, emprise déclarée, avis quand
   elle ne touche pas la couche, puis effet, motif écrit et confirmation ; la version est relue avant d'être publiée

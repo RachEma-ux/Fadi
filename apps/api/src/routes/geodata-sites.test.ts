@@ -75,4 +75,78 @@ describe("GeoData — sites privés (SU-3)", () => {
     expect((await b.get("/geodata/api/espace")).headers["x-geodata-site-prive"]).toBeUndefined();
     expect((await request(app).get(API)).status).toBe(401);
   });
+
+  it("(A05) place de chaque site : sans zone, dedans, en partie dehors, hors ; jamais les zones d'un autre compte", async () => {
+    const a = await compte("site-zone@example.com"), b = await compte("site-zone-b@example.com");
+    const site = async (nom: string, x: number) => (await a.post(API).send({ nom, origine: "dessin", geometrie: carre(x) }).expect(201)).body.id as string;
+    const places = async () => (await a.get("/geodata/api/sites-zones").expect(200)).body.places as Record<string, { etat: string; zone?: { nom: string }; partHors?: number; distanceM?: number }>;
+    const zone = (client: typeof a, nom: string, x0: number, x1: number) => client.post("/geodata/api/zones")
+      .send({ nature: "zone", nom, geometrie: { type: "Polygon", coordinates: [[[x0, 0], [x1, 0], [x1, 0.001], [x0, 0.001], [x0, 0]]] } }).expect(201);
+    const dedans = await site("A", 0), partiel = await site("B", 0.00950001), hors = await site("C", 0.02), contigu = await site("D", 0.01);
+    await zone(b, "Zone d'un autre compte", 0, 1);
+    expect(new Set(Object.values(await places()).map((p) => p.etat))).toEqual(new Set(["sans-zone"]));
+    await zone(a, "Grande", 0, 0.01);
+    await zone(a, "Juste", 0, 0.001);
+    const p = await places();
+    expect(p[dedans]).toMatchObject({ etat: "dedans", zone: { nom: "Juste" } });
+    expect(p[partiel]).toMatchObject({ etat: "partiel", zone: { nom: "Grande" } });
+    expect(p[partiel]!.partHors).toBeCloseTo(0.5, 3);
+    expect(p[hors]).toMatchObject({ etat: "hors", zone: { nom: "Grande" } });
+    expect(p[hors]!.distanceM).toBeCloseTo(1113.2, 0);
+    // Un bord commun ne met pas le site dans la zone.
+    expect(p[contigu]).toMatchObject({ etat: "hors", distanceM: 0 });
+    expect(p[partiel]).toMatchObject({ autresZones: false });
+    // Deux zones voisines couvrent ensemble le site : la part hors de la zone nommée est dans l'autre.
+    await zone(a, "Voisine", 0.01, 0.01050001);
+    expect((await places())[partiel]).toMatchObject({ etat: "partiel", zone: { nom: "Voisine" }, autresZones: true });
+  });
+
+  it("A05 : un îlot disjoint reste partiellement couvert, dans les deux sens, et les autres zones peuvent le couvrir", async () => {
+    const grand = carre(0).coordinates;
+    const ilot = [[[0.02, 0], [0.020018, 0], [0.020018, 0.000018], [0.02, 0.000018], [0.02, 0]]];
+    const geometrie = { repere: "geographic", type: "MultiPolygon", coordinates: [grand, ilot] };
+    for (const [premiere, autre] of [["Grand", "Îlot"], ["Îlot", "Grand"]] as const) {
+      const a = await compte(premiere === "Grand" ? "a05-grand@example.test" : "a05-ilot@example.test");
+      const ajouterZone = (nom: string) => a.post("/geodata/api/zones").send({ nature: "zone", nom,
+        geometrie: { type: "Polygon", coordinates: nom === "Grand" ? grand : ilot } }).expect(201);
+      const site = (await a.post(API).send({ nom: "Site en deux parties", origine: "kml", geometrie }).expect(201)).body;
+      await ajouterZone(premiere);
+      const partiel = (await a.get("/geodata/api/sites-zones").expect(200)).body.places[site.id];
+      expect(partiel).toMatchObject({ etat: "partiel", zone: { nom: premiere }, autresZones: false });
+      expect(partiel.partHors).toBeGreaterThan(0);
+      expect(partiel.partHors).toBeLessThan(1);
+      if (premiere === "Grand") expect(partiel.partHors).toBeLessThan(0.001);
+      else expect(partiel.partHors).toBeGreaterThan(0.999);
+      await ajouterZone(autre);
+      expect((await a.get("/geodata/api/sites-zones").expect(200)).body.places[site.id])
+        .toMatchObject({ etat: "partiel", zone: { nom: "Grand" }, autresZones: true });
+    }
+  });
+
+  it("A05 : la tolérance de bord de 2 cm suit le contour de la zone", async () => {
+    const a = await compte("a05-bord@example.test");
+    const { coordinates } = carre(0);
+    await a.post("/geodata/api/zones").send({ nature: "zone", nom: "Bord", geometrie: { type: "Polygon", coordinates } }).expect(201);
+    // À l'équateur, 10^-7 degré de longitude vaut environ 1,1 cm.
+    for (const [x, etat] of [[0.0000001, "dedans"], [0.0000003, "partiel"]] as const) {
+      const site = (await a.post(API).send({ nom: etat, origine: "kml", geometrie: carre(x) }).expect(201)).body;
+      expect((await a.get("/geodata/api/sites-zones").expect(200)).body.places[site.id]).toMatchObject({ etat, zone: { nom: "Bord" } });
+    }
+  });
+
+  it("A05 : une zone couvrant tout le site passe avant une zone moins couvrante de taille proche", async () => {
+    const a = await compte("a05-couverture@example.test");
+    const cote = 0.0001, coin = cote - 0.000001;
+    const pleine = [[[0, 0], [cote, 0], [cote, cote], [0, cote], [0, 0]]];
+    const coupee = [[[0, 0], [cote, 0], [cote, coin], [coin, cote], [0, cote], [0, 0]]];
+    const ajouter = (nom: string, coordinates: number[][][]) => a.post("/geodata/api/zones")
+      .send({ nature: "zone", nom, geometrie: { type: "Polygon", coordinates } }).expect(201);
+    const site = (await a.post(API).send({ nom: "Site carré", origine: "dessin",
+      geometrie: { repere: "geographic", type: "Polygon", coordinates: pleine } }).expect(201)).body;
+    const place = async () => (await a.get("/geodata/api/sites-zones").expect(200)).body.places[site.id];
+    await ajouter("Zone coupée", coupee);
+    expect(await place()).toMatchObject({ etat: "partiel", zone: { nom: "Zone coupée" } });
+    await ajouter("Zone couvrante", pleine);
+    expect(await place()).toMatchObject({ etat: "dedans", zone: { nom: "Zone couvrante" } });
+  });
 });

@@ -994,3 +994,6 @@
 /* E55 : l'exemple fictif reste sous le champ de la population, jamais à côté du bouton. */
 .geodata-page .gd-population-champ{display:grid;gap:4px;grid-column:1/-1;min-width:0}
 .geodata-page .gd-population-champ p{margin:0}
+/* E65 : place d'un site, icône d'information. */
+.geodata-page .gd-site-place{display:flex;align-items:flex-start;gap:6px}
+.geodata-page .gd-site-place svg{flex:none;margin-top:1px}
