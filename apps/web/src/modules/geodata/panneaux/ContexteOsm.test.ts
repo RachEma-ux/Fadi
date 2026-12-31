@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MOTIFS_OSM } from "@parcours/geodata-model";
 import type { LectureOsmRecue, MailleOsmRecue } from "../client";
-import { apresEchecOsm, batiEnVolume, constatOsm, delaiReprise, doitLire, ESSAIS_OSM_MAX, ROLES_OSM, rolesOsmPresents, droiteLegendeOsm, ETAT_OSM_INITIAL, nonEvaluees, polygonesNonEvalues, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, TEXTE_CONFIDENTIALITE_OSM, type EtatCoucheOsm } from "../contexte-osm-ops";
+import { apresEchecOsm, batiEnVolume, constatOsm, delaiReprise, doitLire, ESSAIS_OSM_MAX, ROLES_OSM, rolesOsmPresents, droiteLegendeOsm, ETAT_OSM_INITIAL, nonEvaluees, polygonesNonEvalues, resumeCourtOsm, resumeOsm, resumeRubriqueOsm, suiteEchecOsm, TEXTE_CONFIDENTIALITE_OSM, type EtatCoucheOsm } from "../contexte-osm-ops";
 import { CarteCoucheOsm, commandeCarteOsm, LegendeOsm, RACCOURCIS_CARTE_OSM, RubriqueContexteOsm } from "./ContexteOsm";
 
 const maille = (m: string, x: Partial<MailleOsmRecue> = {}): MailleOsmRecue => ({
@@ -81,8 +81,14 @@ describe("GEO-OSM, carte d'une couche", () => {
     }
     expect(delais).toEqual([2000, 6000, 18000, null, null, null]);
     expect(e.echec?.essais).toBe(ESSAIS_OSM_MAX);
-    // Un autre bloc de la vue est lu une fois ; couche masquée ou vue trop éloignée : aucune reprise.
+    expect(suiteEchecOsm(e)).toBe("Aucun nouvel essai automatique ici.");
+    // Un autre bloc de la vue commence son propre cycle même après épuisement du premier.
     expect(doitLire("bati", e, 15, ailleurs)).toBe(true);
+    const autreBloc = apresEchecOsm(e, "503", ailleurs, "vue");
+    expect(autreBloc.echec).toEqual({ essais: 1, bloc: ailleurs.join(","), mode: "vue" });
+    expect(delaiReprise("bati", autreBloc, 15)).toBe(2000);
+    expect(doitLire("bati", autreBloc, 15, ailleurs)).toBe(false);
+    // Couche masquée ou vue trop éloignée : aucune reprise.
     const premier = apresEchecOsm(etat(), "503", bloc, "vue");
     expect(delaiReprise("bati", { ...premier, active: false }, 15)).toBeNull();
     expect(delaiReprise("bati", premier, 14)).toBeNull();

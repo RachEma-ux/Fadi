@@ -67,20 +67,64 @@ export function bornesValeurs(pas: readonly PasServi[]): { min: number; max: num
 }
 
 /** Arrêts d'une rampe séquentielle, du clair au foncé. */
-export type Rampe = readonly (readonly [number, number, number])[];
+type CouleurRvb = readonly [number, number, number];
+export type Rampe = readonly CouleurRvb[];
 /** Rampe native (clair → foncé) : une couleur d'interface, pas une donnée. */
 export const RAMPE_NATIVE: Rampe = [[247, 244, 214], [94, 168, 160], [32, 64, 120]];
-export function couleurRampe(t: number, rampe: Rampe = RAMPE_NATIVE): readonly [number, number, number] {
-  const u = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0)) * (rampe.length - 1);
-  const i = Math.min(Math.floor(u), rampe.length - 2), f = u - i, a = rampe[i]!, b = rampe[i + 1]!;
-  return [0, 1, 2].map((k) => Math.round(a[k]! + (b[k]! - a[k]!) * f)) as unknown as readonly [number, number, number];
+const normaliser = (t: number): number => Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0));
+
+function interpolerNatif(t: number): CouleurRvb {
+  const u = normaliser(t) * (RAMPE_NATIVE.length - 1);
+  const i = Math.min(Math.floor(u), RAMPE_NATIVE.length - 2), f = u - i, a = RAMPE_NATIVE[i]!, b = RAMPE_NATIVE[i + 1]!;
+  return [0, 1, 2].map((k) => Math.round(a[k]! + (b[k]! - a[k]!) * f)) as unknown as CouleurRvb;
 }
 
-/** Clarté relative (WCAG) d'une couleur sRGB. */
-const clarte = (c: readonly [number, number, number]): number => {
-  const [r, v, b] = c.map((x) => { const s = x / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * v + 0.0722 * b;
+const srgbLineaire = (octet: number): number => {
+  const s = octet / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 };
+const octetSrgb = (s: number): number => Math.round(255 * (s <= 0.0031308 ? 12.92 * s : 1.055 * s ** (1 / 2.4) - 0.055));
+
+/** Clarté relative (WCAG) d'une couleur sRGB. */
+const clarte = ([r, v, b]: CouleurRvb): number => 0.2126 * srgbLineaire(r) + 0.7152 * srgbLineaire(v) + 0.0722 * srgbLineaire(b);
+
+/** Échantillons 8 bits partagés par la carte et la légende, aux arrêts exacts de la palette. Null pour la rampe native. */
+function echantillonsRampe(rampe: Rampe): Rampe | null {
+  // Le Worker reçoit une copie de la rampe et ne peut pas tester l'identité de l'objet.
+  if (rampe.length === RAMPE_NATIVE.length && rampe.every((c, i) => c.every((v, k) => v === RAMPE_NATIVE[i]![k]))) return null;
+  const couleurs: CouleurRvb[] = [];
+  const pasParSegment = Math.floor(255 / (rampe.length - 1));
+  for (let i = 0; i < rampe.length - 1; i++) {
+    const debut = rampe[i]!, fin = rampe[i + 1]!;
+    const a = debut.map(srgbLineaire), b = fin.map(srgbLineaire);
+    const clarteFin = clarte(fin);
+    let precedente = debut, clartePrecedente = clarte(debut);
+    couleurs.push(debut);
+    for (let j = 1; j < pasParSegment; j++) {
+      const t = j / pasParSegment;
+      const candidate = a.map((v, k) => octetSrgb(v * (1 - t) + b[k]! * t)) as unknown as CouleurRvb;
+      const luminance = clarte(candidate);
+      // Le mélange en lumière linéaire descend. Un arrondi RVB peut remonter ou dépasser la clarté de l'arrêt suivant.
+      if (luminance <= clartePrecedente && luminance >= clarteFin) {
+        precedente = candidate;
+        clartePrecedente = luminance;
+      }
+      couleurs.push(precedente);
+    }
+  }
+  couleurs.push(rampe[rampe.length - 1]!);
+  return couleurs;
+}
+
+function lectureRampe(rampe: Rampe): (t: number) => CouleurRvb {
+  const couleurs = echantillonsRampe(rampe);
+  return couleurs ? (t) => couleurs[Math.round(normaliser(t) * (couleurs.length - 1))]! : interpolerNatif;
+}
+
+export function couleurRampe(t: number, rampe: Rampe = RAMPE_NATIVE): CouleurRvb {
+  return lectureRampe(rampe)(t);
+}
+
 export type RampeChamp = { readonly rampe: Rampe; readonly origine: "native" | "colorgram" | "trop-proche" };
 /**
  * GWS-520 : rampe d'un champ, tirée de la palette Colorgram **appliquée** à la carte. Ses couleurs sont rangées du clair au
@@ -95,8 +139,19 @@ export function rampeDuChamp(applique: PaletteV1 | null): RampeChamp {
   if ((clarte(rampe[0]!) + 0.05) / (clarte(rampe[rampe.length - 1]!) + 0.05) < 3) return { rampe: RAMPE_NATIVE, origine: "trop-proche" };
   return { rampe, origine: "colorgram" };
 }
-/** Fond de la légende : exactement les arrêts de la rampe posée sur la carte. */
-export const fondRampe = (rampe: Rampe): string => `linear-gradient(90deg,${rampe.map((c) => `rgb(${c.join(" ")})`).join(",")})`;
+/** Fond de la légende : la même couleur 8 bits que la carte à chaque position normalisée. */
+export function fondRampe(rampe: Rampe): string {
+  const rgb = (c: CouleurRvb): string => `rgb(${c.join(" ")})`;
+  const couleurs = echantillonsRampe(rampe);
+  if (!couleurs) return `linear-gradient(90deg,${RAMPE_NATIVE.map(rgb).join(",")})`;
+  const dernier = couleurs.length - 1;
+  const arrets = couleurs.map((c, i) => {
+    const debut = Math.max(0, i - 0.5) * 100 / dernier;
+    const fin = Math.min(dernier, i + 0.5) * 100 / dernier;
+    return `${rgb(c)} ${debut}% ${fin}%`;
+  });
+  return `linear-gradient(90deg,${arrets.join(",")})`;
+}
 
 /**
  * Image RGBA de la grille, ligne 0 au nord (les lignes de la grille vont du sud au nord). Cellule sans valeur, masquée ou
@@ -105,13 +160,14 @@ export const fondRampe = (rampe: Rampe): string => `linear-gradient(90deg,${ramp
 export function imageGrille(g: GrilleServie, bornes: { min: number; max: number }, rampe: Rampe = RAMPE_NATIVE): { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null {
   if (g.values === null || g.values.length !== g.width * g.height) return null;
   const rgba = new Uint8ClampedArray(g.width * g.height * 4);
+  const couleur = lectureRampe(rampe);
   const etendue = bornes.max - bornes.min;
   for (let j = 0; j < g.height; j++) {
     const ligneImage = g.height - 1 - j;
     for (let i = 0; i < g.width; i++) {
       const k = j * g.width + i, z = g.values[k];
       if (z === null || z === undefined || !Number.isFinite(z) || (g.mask && g.mask[k] !== true)) continue;
-      const [r, v, b] = couleurRampe(etendue > 0 ? (z - bornes.min) / etendue : 0.5, rampe);
+      const [r, v, b] = couleur(etendue > 0 ? (z - bornes.min) / etendue : 0.5);
       const o = (ligneImage * g.width + i) * 4;
       rgba[o] = r; rgba[o + 1] = v; rgba[o + 2] = b; rgba[o + 3] = 200;
     }
@@ -142,13 +198,14 @@ export function grilleTypeeDuPas(p: PasServi): GrilleTypee {
 export function imageGrilleTypee(g: GrilleTypee, bornes: { min: number; max: number }, rampe: Rampe = RAMPE_NATIVE): { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null {
   if (g.values === null || g.values.length !== g.width * g.height) return null;
   const rgba = new Uint8ClampedArray(g.width * g.height * 4);
+  const couleur = lectureRampe(rampe);
   const etendue = bornes.max - bornes.min;
   for (let j = 0; j < g.height; j++) {
     const ligneImage = g.height - 1 - j;
     for (let i = 0; i < g.width; i++) {
       const k = j * g.width + i, z = g.values[k]!;
       if (!Number.isFinite(z) || (g.mask && g.mask[k] !== 1)) continue;
-      const [r, v, b] = couleurRampe(etendue > 0 ? (z - bornes.min) / etendue : 0.5, rampe);
+      const [r, v, b] = couleur(etendue > 0 ? (z - bornes.min) / etendue : 0.5);
       const o = (ligneImage * g.width + i) * 4;
       rgba[o] = r; rgba[o + 1] = v; rgba[o + 2] = b; rgba[o + 3] = 200;
     }

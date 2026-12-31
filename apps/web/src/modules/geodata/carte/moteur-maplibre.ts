@@ -181,7 +181,16 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     const cle = [...etats].map(([k, v]) => `${k}:${v}:${nombres.get(k) ?? ""}`).join(",");
     if (cle !== etatsSignales) { etatsSignales = cle; ev.surEtatsCouches?.(etats, nombres); }
   };
-  carte.on("idle", () => { releverEtats(false); signalerTerrain(false); });
+  carte.on("idle", () => {
+    releverEtats(false);
+    signalerTerrain(false);
+    const inclinaison = en3D ? INCLINAISON_3D : 0;
+    // Signaler la vue peinte, après la fin du mouvement et le rendu des tuiles.
+    const vue = en3D ? "oui" : "non";
+    if (Math.abs(carte.getPitch() - inclinaison) < 1e-6 && conteneur.getAttribute("data-gd-vue-3d") !== vue) {
+      conteneur.setAttribute("data-gd-vue-3d", vue);
+    }
+  });
   carte.on("dataloading", (e) => { releverEtats(true); if (String((e as { sourceId?: string }).sourceId ?? "").startsWith("gd-terrain-")) signalerTerrain(true); });
   carte.on("movestart", () => { indisponiblesTerrain = 0; essaisTerrain.clear(); });
   carte.on("moveend", (e) => {
@@ -643,8 +652,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       const f = () => {
         if (carte.getLayer(CALQUE_BATI_3D)) carte.setLayoutProperty(CALQUE_BATI_3D, "visibility", active ? "visible" : "none");
         carte.easeTo({ pitch: active ? INCLINAISON_3D : 0, duration: 400 });
-        conteneur.setAttribute("data-gd-vue-3d", active ? "oui" : "non");
-      };
+        };
       if (pret) f(); else carte.once("load", f);
     },
     redimensionner() { carte.resize(); },

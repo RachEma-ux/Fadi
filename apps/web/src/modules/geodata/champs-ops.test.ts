@@ -48,9 +48,36 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
     expect(Array.from(img.rgba.slice(8, 16))).toEqual([255, 240, 208, 200, 192, 96, 48, 200]);
     expect(Array.from(img.rgba.slice(4, 8))).toEqual([16, 16, 64, 200]);
     expect(img.rgba[3]).toBe(0);
-    expect(fondRampe(r.rampe)).toBe("linear-gradient(90deg,rgb(255 240 208),rgb(192 96 48),rgb(16 16 64))");
+    expect(fondRampe(RAMPE_NATIVE)).toBe("linear-gradient(90deg,rgb(247 244 214),rgb(94 168 160),rgb(32 64 120))");
     // E0 : aucune valeur, donc aucune couleur, quelle que soit la palette.
     expect(affichageChamp({ niveau: "E0", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g(null) }] }, 0, r.rampe)?.image).toBeNull();
+  });
+
+  it("GWS-520 : du vert au bleu, chaque pixel s'assombrit et reprend la couleur de la légende", () => {
+    const rampe = [[0, 255, 0], [0, 0, 255]] as const;
+    const valeurs = Array.from({ length: 1_001 }, (_, i) => i);
+    const image = imageGrille(g(valeurs, valeurs.length, 1), { min: 0, max: 1_000 }, rampe)!;
+    const bandes = [...fondRampe(rampe).matchAll(/rgb\((\d+) (\d+) (\d+)\) ([\d.]+)% ([\d.]+)%/g)].map((m) => ({
+      couleur: m.slice(1, 4).map(Number), debut: Number(m[4]), fin: Number(m[5]),
+    }));
+    expect(bandes.length).toBeGreaterThan(2);
+    expect(bandes[0]?.debut).toBe(0);
+    expect(bandes.at(-1)?.fin).toBe(100);
+    const luminance = (c: number[]): number => c.reduce((somme, v, i) => {
+      const s = v / 255;
+      return somme + [0.2126, 0.7152, 0.0722][i]! * (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    expect(Array.from(image.rgba.slice(0, 3))).toEqual([0, 255, 0]);
+    expect(Array.from(image.rgba.slice(-4, -1))).toEqual([0, 0, 255]);
+    let precedente = Infinity;
+    for (const i of valeurs) {
+      const rgb = Array.from(image.rgba.slice(i * 4, i * 4 + 3));
+      const p = i / 10;
+      expect(rgb).toEqual(bandes.find((b) => p >= b.debut && (p < b.fin || p === 100 && b.fin === 100))?.couleur);
+      const actuelle = luminance(rgb);
+      expect(actuelle).toBeLessThanOrEqual(precedente);
+      precedente = actuelle;
+    }
   });
 
   it("bornes communes à tous les pas ; aucune valeur → aucune légende", () => {

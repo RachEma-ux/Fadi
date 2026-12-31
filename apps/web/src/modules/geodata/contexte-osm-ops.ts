@@ -194,8 +194,10 @@ const DELAIS_OSM_MS = [2_000, 6_000, 18_000] as const;
 
 /** Couche après un échec. Le geste explicite (« Lire par emprise anonymisée ») n'est jamais rejoué sans la personne. */
 export function apresEchecOsm(e: EtatCoucheOsm, erreur: string, bloc: readonly number[], mode: ModeLectureOsm): EtatCoucheOsm {
-  const essais = mode === "bloc" ? ESSAIS_OSM_MAX : Math.min((e.echec?.essais ?? 0) + 1, ESSAIS_OSM_MAX);
-  return { ...e, chargement: false, erreur, echec: { essais, bloc: bloc.join(","), mode } };
+  const cleBloc = bloc.join(",");
+  const essaisBloc = e.echec?.bloc === cleBloc ? e.echec.essais : 0;
+  const essais = mode === "bloc" ? ESSAIS_OSM_MAX : Math.min(essaisBloc + 1, ESSAIS_OSM_MAX);
+  return { ...e, chargement: false, erreur, echec: { essais, bloc: cleBloc, mode } };
 }
 
 /** Délai avant la reprise automatique (ms) ; `null` : aucune reprise (pas d'échec, couche masquée, essais épuisés). */

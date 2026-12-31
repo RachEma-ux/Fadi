@@ -81,8 +81,9 @@ try {
     if (!en) {
       await voirie.press("a");
       const reessayer = page.locator("[data-gd-osm-reessayer='voirie']");
-      await page.getByText("Aucun nouvel essai automatique ici.").waitFor({ timeout: 40_000 });
-      await page.waitForTimeout(3000);
+      // L'état terminal est produit par la même limite d'essais que le délai, contrôlée dans ContexteOsm.test.ts.
+      await voirie.getByText("Aucun nouvel essai automatique ici.", { exact: true }).waitFor({ timeout: 40_000 });
+      assert.ok(await reessayer.isEnabled(), "la reprise est désormais manuelle");
       assert.equal(demandes.length, 4, "un essai et trois reprises, puis arrêt");
       const ecarts = demandes.slice(1).map((t, i) => t - demandes[i]);
       assert.ok(ecarts[0] >= 1900 && ecarts[1] >= 5900 && ecarts[2] >= 17_900, `délais croissants : ${ecarts}`);
@@ -101,19 +102,29 @@ try {
     assert.equal(await page.locator("[data-gd-legende-eau]").count(), 0);
     assert.match(await page.locator("[data-gd-legende-constat='eau']").innerText(), en ? /Water: not read/ : /Eau : non lu/);
 
-    // Couleur dominante d'un carré de 8 px autour d'un point de la carte (mètres locaux), à plat.
-    const centre = async () => page.locator("canvas.maplibregl-canvas").first().evaluate((c) => ({ l: c.clientWidth, h: c.clientHeight }));
-    const pixel = (x, y) => page.locator("canvas.maplibregl-canvas").first().evaluate((c, [px, py]) => {
-      const k = document.createElement("canvas"); k.width = c.width; k.height = c.height;
-      const g = k.getContext("2d"); g.drawImage(c, 0, 0);
-      const r = c.width / c.clientWidth;
-      return [...g.getImageData(Math.round(px * r), Math.round(py * r), 1, 1).data].slice(0, 3);
-    }, [x, y]);
+    // Contrôler les pixels effectivement peints, en coordonnées locales à plat.
     const metresParPixel = 156_543.034 / 2 ** (ZOOM + 1);
-    const aPlat = async (x, y) => { const { l, h } = await centre(); return pixel(l / 2 + x / metresParPixel, h / 2 - y / metresParPixel); };
-    const proche = (a, hex, tol = 3) => { const b = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return a.every((v, i) => Math.abs(v - b[i]) <= tol); };
-    const stable = () => page.waitForTimeout(900);
-    await stable();
+    const attendreCouleurs = async (lieux) => {
+      const echantillons = Object.entries(lieux).map(([role, [x, y]]) => ({
+        x: x / metresParPixel, y: -y / metresParPixel,
+        attendu: [1, 3, 5].map((i) => Number.parseInt(COULEURS[role].slice(i, i + 2), 16)),
+      }));
+      const valeurs = await page.waitForFunction((points) => {
+        const c = document.querySelector("canvas.maplibregl-canvas");
+        if (!c?.width || !c.clientWidth) return false;
+        const copie = document.createElement("canvas");
+        copie.width = c.width;
+        copie.height = c.height;
+        const g = copie.getContext("2d");
+        g.drawImage(c, 0, 0);
+        const r = c.width / c.clientWidth;
+        return points.every(({ x, y, attendu }) => {
+          const pixel = g.getImageData(Math.round((c.clientWidth / 2 + x) * r), Math.round((c.clientHeight / 2 + y) * r), 1, 1).data;
+          return attendu.every((couleur, i) => Math.abs(pixel[i] - couleur) <= 3);
+        });
+      }, echantillons, { timeout: 10_000 });
+      await valeurs.dispose();
+    };
 
     // Le brouillon d'une palette ne touche ni la carte ni la légende.
     const avant = await carte.getAttribute("data-gd-colorgram");
@@ -150,12 +161,10 @@ try {
     await page.locator("[data-gd-osm='eau']").press("a");
     await fermerPanneau();
     await page.waitForFunction((h) => document.querySelector("[data-gd-colorgram]")?.getAttribute("data-gd-colorgram")?.includes(`gd-osm-eau:fill-color=${h}`), COULEURS.water);
-    await stable();
-
     // Carte à plat et légende : une couleur par rôle.
     const lieux = { ground: [130, 140], vegetation: [-50, 90], water: [-50, -80], roads: [-60, -20], buildings: [70, 25] };
     if (largeur < 700) lieux.ground = [70, 90];
-    for (const [role, lieu] of Object.entries(lieux)) { const p = await aPlat(...lieu); assert.ok(proche(p, COULEURS[role]), `${role} à plat : ${p}`); }
+    await attendreCouleurs(lieux);
     const echantillon = (s, prop) => legende.locator(`${s} [aria-hidden]`).first().evaluate((e, k) => getComputedStyle(e)[k], prop);
     const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
     const verifierLegende = async () => {
@@ -173,7 +182,6 @@ try {
     await page.waitForFunction((h) => document.querySelector("[data-gd-colorgram]")?.getAttribute("data-gd-colorgram")?.includes(`gd-osm-bati-3d:fill-extrusion-color=${h}`), COULEURS.buildings);
     assert.match(await page.locator("[data-gd-legende-3d]").innerText(), en ? /1 flat building: height not evaluated/ : /1 bâtiment à plat : hauteur non évaluée/);
     assert.equal(await page.locator("[data-gd-barre-outil='vue-3d']").getAttribute("aria-pressed"), "true");
-    await stable();
     await verifierLegende();
     await page.screenshot({ path: `${OUT}/${langue}-${largeur}-3-vue-3d.png` });
 
@@ -187,8 +195,7 @@ try {
     // Retour à plat : la carte reprend exactement ses couleurs.
     await page.locator("[data-gd-barre-outil='vue-3d']").click();
     await page.locator("[data-gd-vue-3d='non']").waitFor({ state: "attached" });
-    await stable();
-    assert.ok(proche(await aPlat(70, 25), COULEURS.buildings), "retour à plat");
+    await attendreCouleurs({ buildings: lieux.buildings });
     assert.deepEqual(erreurs, []);
     console.log(largeur, langue, "E34 · carte, légende et 3D au même style OK");
     await page.close();
