@@ -633,18 +633,28 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // sinon fond mondial), tant qu'aucun jeu n'a été choisi à la main.
   useEffect(() => { terrainRef.current.suivreVue(moteur.current?.emprise() ?? null, composition.camera.zoom); }, [composition.camera, versionEmprise]);
   // GEO-OSM : lecture du bloc de la vue (cache, puis fournisseur ; site privé actif : cache seul, ou geste explicite).
+  const reconnexionsOsm = useRef(0);
   const lireOsm = useCallback((couche: CoucheOsm, mode: "vue" | "bloc") => {
     const vue = moteur.current?.emprise();
     if (!vue) return;
+    const reconnexionsAuDepart = reconnexionsOsm.current;
     setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: true, erreur: null } }));
     apiOsm.mailles(couche, vue, mode)
       .then((lecture) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], lecture, chargement: false, erreur: null } })))
-      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: false, erreur: e instanceof Error ? e.message : String(e), blocEchoue: blocAnonymise(vue).emprise.join(",") } })));
+      .catch((e: unknown) => {
+        const erreur = e instanceof Error ? e.message : String(e);
+        // Si le réseau est revenu pendant la demande, son rejet ne doit pas empêcher le nouvel essai.
+        const blocEchoue = reconnexionsAuDepart === reconnexionsOsm.current ? blocAnonymise(vue).emprise.join(",") : null;
+        setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: false, erreur, blocEchoue } }));
+      });
   }, []);
   // Réseau revenu : une lecture qui avait échoué repart seule, une fois.
   useEffect(() => {
-    const relancer = () => setOsm((o) => (COUCHES_OSM.some((c) => o[c].erreur)
-      ? Object.fromEntries(COUCHES_OSM.map((c) => [c, o[c].erreur ? { ...o[c], erreur: null, blocEchoue: null } : o[c]])) as typeof o : o));
+    const relancer = () => {
+      reconnexionsOsm.current++;
+      setOsm((o) => (COUCHES_OSM.some((c) => o[c].erreur)
+        ? Object.fromEntries(COUCHES_OSM.map((c) => [c, o[c].erreur ? { ...o[c], erreur: null, blocEchoue: null } : o[c]])) as typeof o : o));
+    };
     window.addEventListener("online", relancer);
     return () => window.removeEventListener("online", relancer);
   }, []);

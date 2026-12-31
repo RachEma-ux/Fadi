@@ -279,6 +279,33 @@ try {
   const relu = carteOsm(page).locator("[data-gd-osm-resume]").filter({ hasText: "9 zones lues sur 9, dont 0 en cache" });
   await relu.waitFor();
   check("quota relevé par l'exploitant : la zone se lit", fournisseur.recues.length === REQUETES + 9, (await relu.textContent()).trim());
+  // Reconnexion pendant la demande : le premier rejet est retenu jusqu'au signal « online ».
+  const maillesVoirie = (url) => url.origin === SITE && url.pathname === "/geodata/api/osm/voirie/mailles";
+  const estLectureVoirie = (r) => r.method() === "GET" && maillesVoirie(new URL(r.url()));
+  const premierRejet = Promise.withResolvers();
+  let lectures = 0;
+  const refuserLecture = async (route) => {
+    if (++lectures === 1) await premierRejet.promise;
+    await route.abort("failed");
+  };
+  await page.route(maillesVoirie, refuserLecture);
+  try {
+    await basculer(page);
+    await carteOsm(page).getByRole("button", { name: "Ajouter à la carte" }).waitFor();
+    const [premiere] = await Promise.all([page.waitForRequest(estLectureVoirie), basculer(page)]);
+    await Promise.all([
+      page.waitForEvent("requestfailed", { predicate: (r) => r !== premiere && r.url() === premiere.url() }),
+      page.evaluate(() => window.dispatchEvent(new Event("online"))).finally(premierRejet.resolve),
+    ]);
+    await carteOsm(page).locator("[data-gd-osm-resume]").filter({ hasText: "Lecture impossible" }).waitFor();
+    // Laisser les effets de la vue suivre le deuxième rejet, sans nouveau signal « online ».
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    check("réseau revenu pendant la première lecture : un nouvel essai, puis arrêt si le rejet persiste", lectures === 2, `${lectures} lecture(s)`);
+  } finally {
+    premierRejet.resolve();
+    await page.unroute(maillesVoirie, refuserLecture);
+  }
+
   check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {
   check("recette menée à son terme", false, `${e instanceof Error ? e.stack : e}\n${journalApi.slice(-1500)}`);
