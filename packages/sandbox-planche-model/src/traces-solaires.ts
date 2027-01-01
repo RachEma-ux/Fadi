@@ -6,6 +6,7 @@
 import { COULEUR_BALISE_ETUDE_SOLAIRE, NOM_BALISE_ETUDE_SOLAIRE, NOM_GROUPE_DIAGRAMME } from "./etude-solaire.js";
 import type { Contexte, Definition, Modele, Occurrence } from "./geometrie-libre.js";
 import { COULEUR_BALISE_OMBRES, NOM_BALISE_OMBRES } from "./ombres-capturees.js";
+import { NOM_BALISE_SOLAIRE } from "./panneaux-solaires.js";
 
 /** Ce qu'écrit `nomOmbre`, même entouré d'un autre texte. */
 const NOM_OMBRE = /Ombre \d{2}\.\d{2} \d{2} h \d{2}/;
@@ -30,10 +31,10 @@ export interface TracesSolaires { readonly ombre: (o: Occurrence) => boolean; re
 export function tracesSolairesDe(m: Modele): TracesSolaires {
   const balises = m.annotations?.balises ?? {};
   const nomBalise = (o: Occurrence) => (o.balise ? balises[o.balise]?.nom : undefined);
-  /** Groupe simple sous une balise à la couleur de Fadi, renommée ou non. */
+  /** Groupe simple sous une balise à la couleur de Fadi ; celle des panneaux solaires a la même et range des ouvrages. */
   const groupeColore = (o: Occurrence, couleur: string): Definition | null => {
     const d = m.definitions[o.definition];
-    return d?.genre === "groupe" && o.balise && balises[o.balise]?.couleur?.toLowerCase() === couleur && !Object.keys(d.contenu.occurrences).length ? d : null;
+    return d?.genre === "groupe" && nomBalise(o)?.trim().toLocaleLowerCase("fr") !== NOM_BALISE_SOLAIRE.toLocaleLowerCase("fr") && o.balise && balises[o.balise]?.couleur?.toLowerCase() === couleur && !Object.keys(d.contenu.occurrences).length ? d : null;
   };
   return {
     ombre: (o) => {

@@ -150,6 +150,16 @@ it("diagramme solaire, avec son nom ou sans", () => {
   for (const m of [p.modele, renomme]) expect(aretes(montree(m))).toBe(aretes(D.nu));
 });
 
+it("un groupe plat rangé sous la balise des panneaux solaires reste", () => {
+  const avant = new Set(Object.keys(D.nu.racine.faces)), m = ajouterRectangle(D.nu, v3(30, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+  const g = grouper(m, Object.keys(m.racine.faces).filter((f) => !avant.has(f)), { nom: "Champ" });
+  for (const nom of ["Solaire", "solaire"]) {
+    const b = modifierAnnotations(g.modele, (a, id) => { const k = id("b"); a.balises[k] = { id: k, nom, couleur: "#d97706", visible: true }; return k; });
+    const range = baliserOccurrences(b.modele, [g.occurrence], b.extra).modele;
+    expect(triangles(montree(range))).toBe(triangles(range));
+  }
+});
+
 it("un objet du projet sous une balise de la même couleur reste : volume, composant, nom voisin", () => {
   const avant = new Set(Object.keys(D.nu.racine.faces));
   let m = ajouterRectangle(D.nu, v3(30, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
