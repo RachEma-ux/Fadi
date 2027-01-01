@@ -31,9 +31,9 @@ try {
     const erreurs = [];
     page.on("pageerror", (e) => erreurs.push(e.message));
     const module = page.locator(".analyse-sites");
-    const etudes = module.locator("[data-etudes-enregistrees]");
+    const etudes = module.locator("[data-etudes-section]");
     const recit = module.locator("[data-section-dossier='recit']");
-    const etat = (fr, anglais) => module.locator("[data-outil-etude='etat']").getByText(t(fr, anglais), { exact: true }).waitFor();
+    const etat = (fr, anglais) => module.locator("[data-etat-etude]").filter({ hasText: t(fr, anglais) }).waitFor();
     const aller = (o) => module.locator(`nav a[href$='onglet=${o}']`).click();
     const ouvrir = async (revision) => {
       await page.goto(`${BASE}/studio/analyse-sites?onglet=cadrer`);
@@ -49,21 +49,21 @@ try {
       const reponse = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().startsWith(API));
       await etudes.getByRole("button", { name: t("Enregistrer", "Save"), exact: true }).click();
       assert.equal((await reponse).status(), 200);
-      await etat("Étude enregistrée", "Study saved");
+      await etat(/^Révision \d+ enregistrée$/, /^Revision \d+ saved$/);
     };
 
     await ouvrir();
-    await etat("Étude enregistrée", "Study saved");
+    await etat(/^Révision \d+ enregistrée$/, /^Revision \d+ saved$/);
     await aller("livrer");
     await module.getByText(t("Ce choix vaut pour l’aperçu et l’impression. La publication garde toute l’étude.", "This choice applies to the preview and to printing. The publication keeps the whole study."), { exact: true }).waitFor();
     await recit.uncheck();
-    await etat("Étude modifiée", "Study changed");
+    await etat("modifications non enregistrées", "unsaved changes");
     await enregistrer();
     assert.deepEqual(await sectionsAuServeur(), ["recit"]);
     // Remise dans la même séance.
     await aller("livrer");
     await recit.check();
-    await etat("Étude modifiée", "Study changed");
+    await etat("modifications non enregistrées", "unsaved changes");
     await enregistrer();
     assert.equal(await sectionsAuServeur(), undefined, "la section remise est enregistrée");
     // Retirée, rouverte, puis remise.
@@ -71,20 +71,20 @@ try {
     await recit.uncheck();
     await enregistrer();
     await ouvrir();
-    await etat("Étude enregistrée", "Study saved");
+    await etat(/^Révision \d+ enregistrée$/, /^Revision \d+ saved$/);
     await aller("livrer");
     assert.equal(await recit.isChecked(), false);
     await recit.check();
-    await etat("Étude modifiée", "Study changed");
+    await etat("modifications non enregistrées", "unsaved changes");
     await enregistrer();
     assert.equal(await sectionsAuServeur(), undefined);
     await ouvrir();
-    await etat("Étude enregistrée", "Study saved");
+    await etat(/^Révision \d+ enregistrée$/, /^Revision \d+ saved$/);
     await aller("livrer");
     assert.equal(await recit.isChecked(), true);
     // Révision ancienne, ouverte sans rien toucher : jamais « modifiée ».
     await ouvrir(1);
-    await etat("Révision ancienne", "Earlier revision");
+    await etat(", ancienne", ", superseded");
     await module.locator("[data-outil-etude='etat']").click();
     await module.locator("dialog[open]").getByText(t("Révision ancienne, lecture seule", "Earlier revision, read-only"), { exact: true }).waitFor();
     assert.deepEqual(erreurs, []);

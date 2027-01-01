@@ -98,12 +98,12 @@ try {
     await outil("etat").click();
     await fenetre.getByText(t("Brouillon, jamais enregistré", "Draft, never saved"), { exact: true }).waitFor();
     await fenetre.getByRole("button", { name: t("Enregistrer ou ouvrir une étude", "Save or open a study") }).click();
-    const etudes = module.locator("[data-etudes-enregistrees]");
-    await page.waitForFunction(() => document.activeElement?.closest("[data-etudes-enregistrees][open]"));
+    const etudes = module.locator("[data-etudes-section]");
+    await page.waitForFunction(() => document.activeElement?.closest("[data-etudes-section][open]"));
     await etudes.locator("select").first().selectOption("7");
     await etudes.getByRole("button", { name: t("Ouvrir", "Open"), exact: true }).first().click();
     await module.locator("header").getByText(cadre.nom, { exact: true }).waitFor();
-    await outil("etat").getByText(t("Étude enregistrée", "Study saved"), { exact: true }).waitFor();
+    await module.locator("[data-etat-etude]").filter({ hasText: t(/^Révision \d+ enregistrée$/, /^Revision \d+ saved$/) }).waitFor();
 
     // STU-151 : le compte vient des références liées et de leur rôle ; une référence sans rôle ne compte pas.
     await aller("donnees");
@@ -154,7 +154,7 @@ try {
     await papier.getByRole("heading", { name: t("Limites", "Limitations"), exact: true }).waitFor();
     await photo("10-dossier", true);
 
-    await outil("etat").getByText(t("Étude modifiée", "Study changed"), { exact: true }).waitFor();
+    await module.locator("[data-etat-etude]").filter({ hasText: t("modifications non enregistrées", "unsaved changes") }).waitFor();
     // STU-171 : la remise à zéro demande confirmation, propose l'export et n'écrit rien.
     await outil("etat").click();
     await fenetre.getByText(t("Modifiée depuis l’enregistrement", "Changed since last saved"), { exact: true }).waitFor();
