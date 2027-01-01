@@ -1,9 +1,10 @@
 /**
- * Recette « Étude occupée » : une écriture longue tient le verrou du projet (gros import, variante) — sans navigateur.
+ * Recette « Étude occupée » : une écriture longue tient le verrou du projet (gros import) — sans navigateur.
  * Le verrou est tenu pour de vrai par une connexion à part, dans la base **locale et jetable** de la recette.
  * - quatorze écritures simultanées sur ce projet, par des routes différentes : aucune erreur 500, chacune répond
  *   « étude occupée » (503, à refaire) et n'écrit rien ;
- * - pendant ce temps, un commentaire du même projet s'enregistre et un autre compte lit ses projets ;
+ * - pendant ce temps, un commentaire du même projet s'enregistre, une variante se copie (elle lit une photographie de
+ *   l'étude, sans prendre le verrou) et un autre compte lit ses projets ;
  * - le verrou rendu, les mêmes demandes passent.
  *
  *   BASE_URL=http://localhost:3001 DATABASE_URL=postgresql://… node apps/web/e2e/atelier-verrou-concurrence.mjs
@@ -41,11 +42,13 @@ try {
   const a = await compte("a"), b = await compte("b");
   const projet = (await a("POST", "/projects", { code: "P.V", name: "Verrou" })).body.id, p = `/projects/${projet}`;
   await b("POST", "/projects", { code: "P.B", name: "Ailleurs" });
+  const niveau = (requestId, baseRevision, id, elevation) => ({ requestId, baseRevision, contract: "atelier-commands/3", label: "Niveau", commands: [{ type: "niveau.creer", params: { id, nom: id.toUpperCase(), elevation, hauteur: 3 } }] });
+  const depart = await a("POST", `${p}/atelier/commands`, niveau("depart", 0, "rdc", 0));
+  check("l'étude a un niveau avant l'essai", depart.status === 200, String(depart.status));
 
   const ecritures = [
-    ["Atelier, commandes", "POST", `${p}/atelier/commands`, { requestId: "verrou-1", baseRevision: 0, contract: "atelier-commands/3", label: "Niveau", commands: [{ type: "niveau.creer", params: { id: "rdc", nom: "RDC", elevation: 0, hauteur: 3 } }] }],
+    ["Atelier, commandes", "POST", `${p}/atelier/commands`, niveau("verrou-1", 1, "etage", 3)],
     ["Atelier, version", "POST", `${p}/atelier/versions`, { nom: "Occupée" }],
-    ["Atelier, variante", "POST", `${p}/atelier/variantes`, { nom: "Occupée" }],
     ["Étape 1", "PATCH", `${p}/steps/1`, { fields: {} }],
     ["Verrou d'édition", "PUT", `${p}/lock`],
     ["Clôture du projet", "PUT", `${p}/participants/closure`, { closed: true }],
@@ -58,6 +61,8 @@ try {
   await base.query("SELECT 1 FROM projects WHERE id = $1 FOR NO KEY UPDATE", [projet]);
   const commentaire = await a("POST", `${p}/collaboration/comments`, { body: "Pendant l'import" });
   check("verrou tenu : un commentaire du projet s'enregistre sans attendre", commentaire.status === 201 && commentaire.ms < 2000, `${commentaire.status} en ${commentaire.ms} ms`);
+  const variante = await a("POST", `${p}/atelier/variantes`, { nom: "Pendant l'écriture" });
+  check("verrou tenu : une variante se copie sans attendre", variante.status === 201 && variante.ms < 5000, `${variante.status} en ${variante.ms} ms`);
   const envois = Promise.all(ecritures.map(async ([nom, ...e]) => ({ nom, ...(await a(...e)) })));
   await new Promise((f) => setTimeout(f, 500));
   const autre = await b("GET", "/projects");
@@ -71,9 +76,9 @@ try {
   await base.query("ROLLBACK");
 
   const etat = (await base.query("SELECT model_revision AS r, closed_at AS c, editing_lock AS l, (SELECT count(*)::int FROM atelier_versions v WHERE v.project_id = p.id) AS v FROM projects p WHERE id = $1", [projet])).rows[0];
-  check("rien n'a été écrit par les demandes refusées", etat.r === 0 && etat.c === null && etat.l === null && etat.v === 0, JSON.stringify(etat));
+  check("rien n'a été écrit par les demandes refusées", etat.r === 1 && etat.c === null && etat.l === null && etat.v === 0, JSON.stringify(etat));
   const suite = [];
-  for (const [nom, ...e] of ecritures.slice(0, 6)) suite.push(`${nom} ${(await a(...e)).status}`);
+  for (const [nom, ...e] of ecritures.slice(0, 5)) suite.push(`${nom} ${(await a(...e)).status}`);
   check("verrou rendu : les mêmes demandes passent", suite.every((s) => / 20\d$/.test(s)), suite.join(", "));
 } finally {
   await base.end();
