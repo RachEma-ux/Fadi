@@ -384,6 +384,8 @@ await page.waitForFunction(() => document.querySelector("[data-superposition-ret
 check("A11 : recalcul sans les faces, le refus se lit dans la vue", (await retiree.locator("[role=status]").innerText()).includes("face"));
 await vue.focus();
 check("A11 : dessin rétabli", await jusquA("Control+y", async () => JSON.stringify(await modele()) === avantModele));
+await section.locator("[data-planche-irradiation-albedo]").fill("0,2");
+await section.locator("[data-planche-irradiation-albedo-source]").fill("Valeur d'exemple de la recette");
 await recalculer.click();
 await legende.waitFor({ timeout: 60000 });
 check("A11 : recalcul depuis la vue, la légende revient et l'albédo saisi compte", (await retiree.count()) === 0
@@ -413,9 +415,8 @@ check("A11 : pliée, la légende garde sa plage et sa bande de couleurs", (await
 await page.screenshot({ path: `${OUT}/6-legende-pliee-390.png` });
 
 // 11. Planche quittée pendant l'archivage : la réponse tardive ne lance rien.
+await page.setViewportSize({ width: 1440, height: 900 });
 await vue.focus();
-await page.keyboard.press("Control+y");
-await page.waitForTimeout(300);
 await choisir([toit, sud]);
 await lireFichier("sortie-fictif.epw", epw({ diffus: 500 }));
 const avantSortie = await compteurs();
