@@ -1,6 +1,8 @@
 import type { StudioCommand } from "../composition/types.js";
+import { LIMITES_LOCAL_SOURCE, type StudioLocalSource } from "../architecture/locaux-source.js";
 import type { StudioPoteauSource } from "../architecture/poteaux-source.js";
 import type { StudioOpening, StudioOpeningKind, StudioSlab, StudioWall } from "../architecture/types.js";
+import { anomaliesContourDalle, distanceSegments, type AnomaliesContourDalle } from "../architecture/contour-dalle.js";
 import { aireNetteDalle, motifVidesDalle, validerDalle } from "../architecture/structure.js";
 import { studioRingSimple, studioSignedArea } from "../courbes.js";
 import { geometrieMur, ouverturesSeChevauchent, placerOuverture, type GeometrieMur } from "../architecture/geometrie.js";
@@ -10,6 +12,7 @@ import { validerNiveau } from "../batiment/niveaux.js";
 import type { StudioNiveau } from "../batiment/niveaux.js";
 import type { StudioPoint } from "../noyau/types.js";
 import { STUDIO_TEXT_MAX } from "../objets/texte.js";
+import { TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL } from "../../unites.js";
 import { accord } from "../../accord.js";
 
 /**
@@ -31,15 +34,17 @@ import { accord } from "../../accord.js";
  * Rapport EXHAUSTIF : pour chaque famille lue (`niveau`, `layers`, `walls`, `doors`, `windows`, `paths`, `paths · holes`,
  * `dims`, `texts`, `rooms`, `columns`, `stairs`), `CLES_CONSOMMEES_P118` liste les clés que le convertisseur lit ; toute
  * autre clé présente dans l'exemple devient une entrée `absents` (« famille · clé », nombre d'éléments qui la portent,
- * `origine`), avec sa raison propre quand elle est connue. Les familles sans représentation (`rooms`, `stairs`) sont
- * déclarées absentes en entier, avec la liste de leurs clés. Un test vérifie que l'union des clés du jeu
+ * `origine`), avec sa raison propre quand elle est connue. La famille sans représentation (`stairs`) est
+ * déclarée absente en entier, avec la liste de ses clés. Un test vérifie que l'union des clés du jeu
  * P.118, moins les clés consommées et déclarées, est vide. `kind` est contrôlé (nature attendue de la famille).
  *
  * Repères : les coordonnées des murs, baies, cotes, textes et tracés sont en mètres dans le repère LOCAL du plan de
  * l'exemple ; elles sont reprises telles quelles dans le `local-2d` de Studio. Le repère cadastral (`nativeParcel`,
  * EPSG:26191) n'est jamais lu. Les polygones des métadonnées `rooms` sont exprimés dans un AUTRE repère (aligné sur les
  * stations de la trame, non déclaré dans l'exemple) : ils ne sont pas convertis, pour ne pas mélanger deux repères ;
- * les locaux sont dessinés par leurs tracés `role = room`, qui sont dans le repère du plan.
+ * les locaux sont dessinés par leurs tracés `role = room`, qui sont dans le repère du plan. Le reste des métadonnées
+ * (étage, code, nom, aire déclarée, catégorie, notes) est repris en données de source (version 7), comme les poteaux ;
+ * le rapport nomme, pour chaque espace, les tracés du même niveau dont le nom commence par son code, ou dit qu'il n'y en a pas.
  *
  * Valeurs : uniquement les nombres de l'exemple. Les seules transformations sont déclarées dans le rapport :
  * position d'une ouverture (bord de début = t × longueur − largeur / 2 ; `t` est la fraction du CENTRE de la baie le long
@@ -61,7 +66,7 @@ import { accord } from "../../accord.js";
  */
 
 /** Version du convertisseur (à incrémenter dès que le résultat d'installation change). */
-export const VERSION_CONVERSION_P118 = 6;
+export const VERSION_CONVERSION_P118 = 7;
 
 /** Familles de l'exemple inventoriées par le rapport. */
 export const FAMILLES_P118 = ["niveau", "layers", "walls", "doors", "windows", "paths", "paths · floor-slab", "paths · holes", "dims", "texts", "rooms", "columns", "stairs"] as const;
@@ -81,7 +86,7 @@ export const CLES_CONSOMMEES_P118: Readonly<Record<FamilleP118, readonly string[
   "paths · holes": ["id", "kind", "poly"],
   dims: ["id", "kind", "a", "b", "offset", "layer"],
   texts: ["id", "kind", "x", "y", "text", "layer"],
-  rooms: [],
+  rooms: ["level", "code", "name", "area", "category", "notes"],
   columns: ["id", "kind", "p", "width", "depth", "height"],
   stairs: [],
 });
@@ -196,12 +201,15 @@ const RAISONS_CLES: Partial<Record<FamilleP118, Record<string, string>>> = {
     angle: "orientation de l'esquisse sans corps de poteau : non reprise",
     shapeId: "forme indicative de l'esquisse : aucune section de poteau reprise",
   },
+  rooms: {
+    polygons: "contour de l'espace déclaré dans un repère distinct du plan (non déclaré) : non repris pour ne pas mélanger les repères ; les locaux sont dessinés par leurs tracés role = room",
+    label: "position d'étiquette dans un repère distinct du plan (non déclaré) : non reprise",
+  },
 };
 const RAISON_GENERALE = "attribut de l'exemple sans équivalent dans studio-document/1 : non repris (aucune valeur simulée)";
 /** Familles sans représentation fidèle, déclarées absentes en entier (avec la liste de leurs clés). */
 const FAMILLES_ABSENTES: Partial<Record<FamilleP118, string>> = {
   stairs: "studio-document/1 n'a pas d'escalier (volées, contremarches, niveaux de départ et d'arrivée) ; seuls ses tracés d'accessoires (paths) sont dessinés",
-  rooms: "métadonnées de locaux (code, surface déclarée, catégorie, notes) dans un repère distinct du plan (non déclaré) : non converties pour ne pas mélanger les repères ; les locaux sont dessinés par leurs tracés role = room",
 };
 
 /** Hauteur d'affichage des textes (m) : convention graphique du convertisseur, l'exemple ne donne aucune taille. */
@@ -262,6 +270,28 @@ export interface ComptesConversion {
   /** Dalles reprises (LOD-S2). */
   dalles: number;
 }
+/** Espace déclaré par le programme, repris en donnée de source, et tracés du plan qui portent son code. */
+export interface LocalP118 {
+  id: string;
+  code: string;
+  nom: string;
+  /** Aire déclarée (m²), null si la source n'en donne pas. */
+  aireDeclaree: number | null;
+  /** Identifiants des tracés de locaux du même niveau dont le nom commence par le code ; vide : aucun tracé. */
+  traces: string[];
+  /** Aire nette en plan de ces tracés (m²), dérivée de leur géométrie ; null sans tracé, ou si un trou est illisible. */
+  aireTraces: number | null;
+}
+export interface RapportLocauxP118 {
+  source: number;
+  repris: number;
+  refuses: number;
+  airesDeclarees: number;
+  sansTrace: number;
+  /** Espaces dont l'aire déclarée et celle du plan diffèrent au-delà de la tolérance de l'Atelier (0,5 m² ou 2 %). */
+  airesEnEcart: number;
+  locaux: LocalP118[];
+}
 export interface RapportPoteauxP118 {
   source: number;
   convertis: number;
@@ -285,6 +315,8 @@ export interface DalleP118 {
   epaisseurRepresentation: number;
   /** Valeur `thickness` de l'exemple, non reprise (null si absente). */
   epaisseurDeclaree: number | null;
+  /** Contour en anomalie dans la source (FA-106) ; absent : aucune. */
+  anomalies?: AnomaliesContourDalle;
 }
 export interface RapportDallesP118 {
   source: number;
@@ -311,6 +343,7 @@ export interface ConversionNiveauP118 {
   elevation: number;
   commandes: StudioCommand[];
   poteauxSource: StudioPoteauSource[];
+  locauxSource: StudioLocalSource[];
   comptes: ComptesConversion;
   rapport: {
     convertis: LigneConversion[];
@@ -318,6 +351,8 @@ export interface ConversionNiveauP118 {
     refus: RefusConversion[];
     conventions: ConventionConversion[];
     poteaux?: RapportPoteauxP118;
+    /** Conversion 7 : espaces déclarés repris en données de source. */
+    locaux?: RapportLocauxP118;
     dalles?: RapportDallesP118;
     facade?: RapportFacadeP118;
   };
@@ -443,8 +478,8 @@ function point(v: unknown): StudioPoint | null {
   const x = nombre(v[0]), y = nombre(v[1]);
   return x === null || y === null ? null : { x, y };
 }
-/** Sommets d'un tracé, sommets consécutifs répétés (et fermeture répétée) retirés ; `retires` compte les retraits. */
-function sommets(v: unknown, ferme: boolean): { points: StudioPoint[]; retires: number } | null {
+/** Sommets d'un tracé, sommets consécutifs répétés (et fermeture répétée) retirés ; `retires` compte les retraits, `repetes` ceux-ci sans la fermeture. */
+function sommets(v: unknown, ferme: boolean): { points: StudioPoint[]; retires: number; repetes: number } | null {
   if (!Array.isArray(v)) return null;
   const pts: StudioPoint[] = [];
   let retires = 0;
@@ -455,8 +490,9 @@ function sommets(v: unknown, ferme: boolean): { points: StudioPoint[]; retires: 
     if (prec && prec.x === p.x && prec.y === p.y) { retires++; continue; }
     pts.push(p);
   }
+  const suite = retires;
   while (ferme && pts.length > 1 && pts[0]!.x === pts[pts.length - 1]!.x && pts[0]!.y === pts[pts.length - 1]!.y) { pts.pop(); retires++; }
-  return { points: pts, retires };
+  return { points: pts, retires, repetes: suite + Math.max(0, retires - suite - 1) };
 }
 /** Texte d'une ligne pour un contenu Studio (une seule ligne, sans caractère de contrôle, 500 caractères au plus). */
 function contenuTexte(v: unknown): string | null {
@@ -521,17 +557,6 @@ function rampeP118(fd: Brut | null): RampeP118 | { motif: MotifRampeNonEvalueeP1
   return tremie && tremie.retires === 0 && tremie.points.length >= 3 ? { id, niveauDepart, tremie: tremie.points } : { motif: "tremie-illisible" };
 }
 
-/** Distance entre deux segments du plan (0 s'ils se coupent). */
-function distanceSegments(p: StudioPoint, q: StudioPoint, r: StudioPoint, s: StudioPoint): number {
-  const orient = (a: StudioPoint, b: StudioPoint, c: StudioPoint) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-  if (orient(p, q, r) * orient(p, q, s) < 0 && orient(r, s, p) * orient(r, s, q) < 0) return 0;
-  const point = (m: StudioPoint, a: StudioPoint, b: StudioPoint) => {
-    const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
-    const t = l > 0 ? Math.max(0, Math.min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / l)) : 0;
-    return Math.hypot(m.x - a.x - t * dx, m.y - a.y - t * dy);
-  };
-  return Math.min(point(p, r, s), point(q, r, s), point(r, p, q), point(s, p, q));
-}
 
 /** Polygone découpé par le rectangle [u0, u1] × [v0, v1] (Sutherland-Hodgman, rectangle convexe) ; vide s'ils sont disjoints. */
 function decoupeRectangle(poly: readonly StudioPoint[], u0: number, u1: number, v0: number, v1: number): StudioPoint[] {
@@ -747,7 +772,7 @@ function convertirNiveauAvecPoteaux(
   const videsDalles = dallesSource.reduce((n, d) => n + (Array.isArray(d["holes"]) ? d["holes"].length : 0), 0);
   const FAMILLE_DALLE = "paths · floor-slab";
   /** Dalle reprise (true), ou false : le tracé suit le chemin des polylignes (plan seul, ou trace lisible d'un refus). */
-  const convertirDalle = (id: string, p: Brut, contour: StudioPoint[], ferme: boolean): boolean => {
+  const convertirDalle = (id: string, p: Brut, contour: StudioPoint[], ferme: boolean, repetes: number): boolean => {
     const holes = Array.isArray(p["holes"]) ? (p["holes"] as unknown[]).filter(estObjet) : [];
     const refuserDalle = (raison: string, code: CodeRefusDalleP118, vide?: string) => {
       dallesRefusees++;
@@ -790,14 +815,15 @@ function convertirNiveauAvecPoteaux(
       commandes.push({ toolId: "studio.propriete.definir", params: { cibleId: id, nom: "Nom", valeur: nomDalle, source: SOURCE_PROPRIETES_P118 } });
       comptes.proprietes++;
     }
-    const aireContour = Math.abs(studioSignedArea(contour));
+    const aireContour = Math.abs(studioSignedArea(contour)), anomalies = anomaliesContourDalle(contour, repetes);
     dalles.push({
       id, sommets: contour.length, vides: idsVides, aireContour, aireNette: aireNetteDalle(dalle),
       base: dalle.base, epaisseurRepresentation: height, epaisseurDeclaree: nombre(p["thickness"]),
+      ...(anomalies ? { anomalies } : {}),
     });
     return true;
   };
-  const locaux: { id: string; nom: string; contour: StudioPoint[]; trous: StudioPoint[][] }[] = [];
+  const locaux: { id: string; nom: string; contour: StudioPoint[]; trous: StudioPoint[][]; trouIllisible: boolean }[] = [];
   const roles = new Map<string, number>();
   const ajouterPolyligne = (id: string, pts: StudioPoint[], ferme: boolean, o: Brut, famille: string): boolean => {
     if (pts.length < (ferme ? 3 : 2)) { refuser(famille, id, `${accord(pts.length, "sommet distinct", "sommets distincts")} : contour non représentable`); return false; }
@@ -817,7 +843,7 @@ function convertirNiveauAvecPoteaux(
     const s = sommets(p["points"], ferme);
     if (!s) { if (dalle) dallesRefusees++; refuser(dalle ? FAMILLE_DALLE : "paths", id, "sommets absents ou non numériques"); continue; }
     const role = chaine(p["role"]) ?? "solid";
-    if (dalle && convertirDalle(id, p, s.points, ferme)) {
+    if (dalle && convertirDalle(id, p, s.points, ferme, s.repetes)) {
       retires += s.retires;
       continue;
     }
@@ -825,15 +851,15 @@ function convertirNiveauAvecPoteaux(
     roles.set(role, (roles.get(role) ?? 0) + 1);
     if (!ajouterPolyligne(id, s.points, ferme, p, "paths")) continue;
     if (chaine(p["name"]) && !(role === "room" && ferme)) nomsTraces++;
-    const local = role === "room" && ferme ? { id, nom: chaine(p["name"]) ?? "", contour: s.points, trous: [] as StudioPoint[][] } : null;
+    const local = role === "room" && ferme ? { id, nom: chaine(p["name"]) ?? "", contour: s.points, trous: [] as StudioPoint[][], trouIllisible: false } : null;
     if (local) locaux.push(local);
     const holes = Array.isArray(p["holes"]) ? (p["holes"] as unknown[]).filter(estObjet) : [];
     holes.forEach((h, i) => {
       trous++;
       const hid = chaine(h["id"]) ?? `${id}-H${i}`;
-      if (natureRefusee("paths · holes", hid, h)) return;
+      if (natureRefusee("paths · holes", hid, h)) { if (local) local.trouIllisible = true; return; }
       const hs = sommets(h["poly"], true);
-      if (!hs) { refuser("paths · holes", hid, "sommets du trou absents ou non numériques"); return; }
+      if (!hs) { if (local) local.trouIllisible = true; refuser("paths · holes", hid, "sommets du trou absents ou non numériques"); return; }
       retires += hs.retires;
       // Un trou exclut l'étiquette du local même s'il n'est pas représentable (aucune position dans un vide).
       if (local && hs.points.length >= 3) local.trous.push(hs.points);
@@ -937,6 +963,49 @@ function convertirNiveauAvecPoteaux(
     materiauxNonEvalues: poteauxSource.length,
   } : undefined;
 
+  // Espaces déclarés : données du programme, reprises sans leur contour (autre repère) ni aucune aire mesurée.
+  const locauxSource: StudioLocalSource[] = [];
+  const rooms: unknown[] | null = Array.isArray(niveau["rooms"]) ? niveau["rooms"] : null;
+  for (const [indice, brut] of (rooms ?? []).entries()) {
+    const emplacement = `rooms[${indice}]`;
+    if (!estObjet(brut)) { refuser("rooms", emplacement, "entrée d'espace non objet"); continue; }
+    const code = chaine(brut["code"])?.trim();
+    if (!code || code.length > LIMITES_LOCAL_SOURCE.code) { refuser("rooms", emplacement, "code de l'espace absent ou trop long : aucune identité"); continue; }
+    const id = identifiantPoteau(`${niveauId}-espace-${code}`);
+    if (!id || !niveauPoteauValide || (brut["level"] !== undefined && brut["level"] !== niveauId)) { refuser("rooms", code, "niveau de l'espace invalide ou divergent"); continue; }
+    const nomLocal = chaine(brut["name"]), categorie = chaine(brut["category"]), notes = chaine(brut["notes"]);
+    if (!nomLocal?.trim() || nomLocal.length > LIMITES_LOCAL_SOURCE.nom) { refuser("rooms", code, "nom de l'espace absent ou trop long"); continue; }
+    if ((categorie?.length ?? 0) > LIMITES_LOCAL_SOURCE.nom || (notes?.length ?? 0) > LIMITES_LOCAL_SOURCE.notes) { refuser("rooms", code, "catégorie ou notes de l'espace trop longues"); continue; }
+    if (!libre("rooms", id)) continue;
+    locauxSource.push({
+      id, niveauId, code, nom: nomLocal,
+      provenance: {
+        exampleId: "p118-exemple-complet", aireDeclaree: dimensionDeclaree(brut["area"]),
+        categorie: categorie?.trim() ? categorie : null, notes: notes?.trim() ? notes : null,
+      },
+    });
+  }
+  if (!rooms && niveau["rooms"] !== undefined) refuser("rooms", "rooms", "liste d'espaces invalide");
+  const rapportLocaux: RapportLocauxP118 | undefined = rooms?.length ? {
+    source: rooms.length, repris: locauxSource.length, refuses: rooms.length - locauxSource.length,
+    airesDeclarees: locauxSource.filter((l) => l.provenance.aireDeclaree !== null).length,
+    sansTrace: 0, airesEnEcart: 0,
+    locaux: locauxSource.map((l) => {
+      const traces = locaux.filter((t) => t.nom.split(" · ").length > 1 && t.nom.split(" · ")[0]!.trim() === l.code);
+      const lisible = traces.length > 0 && !traces.some((t) => t.trouIllisible);
+      const aire = (p: StudioPoint[]) => Math.abs(studioSignedArea(p));
+      return {
+        id: l.id, code: l.code, nom: l.nom, aireDeclaree: l.provenance.aireDeclaree, traces: traces.map((t) => t.id),
+        aireTraces: lisible ? traces.reduce((s, t) => s + aire(t.contour) - t.trous.reduce((n, h) => n + aire(h), 0), 0) : null,
+      };
+    }),
+  } : undefined;
+  if (rapportLocaux) {
+    rapportLocaux.sansTrace = rapportLocaux.locaux.filter((l) => !l.traces.length).length;
+    rapportLocaux.airesEnEcart = rapportLocaux.locaux.filter(({ aireDeclaree: d, aireTraces: t }) =>
+      d !== null && t !== null && Math.abs(t - d) > Math.max(TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL * Math.max(t, d))).length;
+  }
+
   // ——— Verrous des calques déclarés verrouillés, en dernier ———
   for (const v of verrouilles) commandes.push({ toolId: "studio.calque.modifier", params: { id: v.id, name: v.name, visible: v.visible, locked: true } });
 
@@ -1028,7 +1097,7 @@ function convertirNiveauAvecPoteaux(
     vides: videsDalles, videsConvertis: dalles.reduce((n, d) => n + d.vides.length, 0),
     epaisseursStructurellesNonEvaluees: dalles.length, materiauxNonEvalues: dalles.length, dalles,
   } : undefined;
-  return { niveauId, nom, elevation, commandes, poteauxSource, comptes, rapport: representable({ convertis, absents, refus, conventions, ...(poteaux ? { poteaux } : {}), ...(rapportDalles ? { dalles: rapportDalles } : {}), ...(facade ? { facade } : {}) }) };
+  return { niveauId, nom, elevation, commandes, poteauxSource, locauxSource, comptes, rapport: representable({ convertis, absents, refus, conventions, ...(poteaux ? { poteaux } : {}), ...(rapportLocaux ? { locaux: rapportLocaux } : {}), ...(rapportDalles ? { dalles: rapportDalles } : {}), ...(facade ? { facade } : {}) }) };
 }
 
 export interface ConversionExempleP118 {
@@ -1088,7 +1157,13 @@ function niveauRefuse(cle: string, niveau: unknown, raison: string): NiveauRefus
   const dalles: RapportDallesP118 | undefined = dallesSource.length
     ? { source: dallesSource.length, converties: 0, refusees: dallesSource.length, planSeul: 0, vides, videsConvertis: 0, epaisseursStructurellesNonEvaluees: 0, materiauxNonEvalues: 0, dalles: [] }
     : undefined;
-  return representable({ niveauId, nom: chaine(brut["name"]) ?? niveauId, rapport: { convertis: [], absents: [], refus, conventions: [], ...(poteaux ? { poteaux } : {}), ...(dalles ? { dalles } : {}) } });
+  // Espaces déclarés : refusés avec leur niveau, chacun par son code.
+  const rooms: unknown[] = Array.isArray(brut["rooms"]) ? brut["rooms"] : [];
+  for (const [i, r] of rooms.entries()) refus.push({ famille: "rooms", id: (estObjet(r) ? repereSource(r["code"]) : null) ?? `rooms[${i}]`, raison: "niveau de l'espace refusé" });
+  const locaux: RapportLocauxP118 | undefined = rooms.length
+    ? { source: rooms.length, repris: 0, refuses: rooms.length, airesDeclarees: 0, sansTrace: 0, airesEnEcart: 0, locaux: [] }
+    : undefined;
+  return representable({ niveauId, nom: chaine(brut["name"]) ?? niveauId, rapport: { convertis: [], absents: [], refus, conventions: [], ...(poteaux ? { poteaux } : {}), ...(locaux ? { locaux } : {}), ...(dalles ? { dalles } : {}) } });
 }
 
 /**

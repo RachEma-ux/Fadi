@@ -5,6 +5,7 @@
  * occurrences suivent), décomposée en objets indépendants. Les bibliothèques sont un regroupement nommé des
  * définitions (paramètre `bibliotheque`), sans commande propre.
  */
+import { aAltitudesSommets } from "../altitudes-sommets.js";
 import type { Definition, ModeleAtelier, Occurrence, OccurrenceQuelconque } from "../modele.js";
 import { ouverturesDuMur, referencesVers } from "../modele.js";
 import { pointCaracteristique } from "../references.js";
@@ -101,6 +102,8 @@ function contenuDepuis(etat: ModeleAtelier, cibles0: string[], base: Point2): Co
     if (!o) throw new ErreurCommande("precondition", `cibles[${i}]`, `objet inconnu : ${id}`);
     if (!(CLASSES_BLOC as readonly string[]).includes(o.classe)) throw new ErreurCommande("precondition", `cibles[${i}]`, `classe « ${o.classe} » refusée dans un bloc (esquisses, textes, solides, poteaux, dalles, murs avec leurs ouvertures et occurrences de blocs seulement)`);
     if ((o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture") && !cibles.includes(o.params.murHoteId)) throw new ErreurCommande("precondition", `cibles[${i}]`, `${o.id} : une ouverture entre dans un bloc avec son mur ${o.params.murHoteId}`);
+    // Le contenu d'un bloc ne garde pas les propriétés : une rampe y deviendrait plate. Refusée plutôt qu'aplatie (PL2-014).
+    if (aAltitudesSommets(o)) throw new ErreurCommande("precondition", `cibles[${i}]`, `${o.id} : solide en pente refusé dans un bloc, il y perdrait les altitudes de ses sommets`);
     let relatif = transformerOccurrence(o, { type: "translation", dx: -base.x, dy: -base.y });
     if (relatif.classe === "mur" && relatif.params.niveauHautId) {
       // Un bloc n'est lié à aucun niveau : le niveau haut devient la hauteur effective (non évaluée si incohérent).

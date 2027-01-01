@@ -104,7 +104,7 @@ check("terrasse : volume non évalué", (await attr("tr[data-planche-metres-lign
 check("total des faces 182,32 m²", Math.abs(Number(await attr("[data-planche-metres-total-faces]", "data-planche-metres-total-faces")) - 182.32) < 1e-6);
 check("total des volumes 121,92 m³ (partiel)", Math.abs(Number(await attr("[data-planche-metres-total-volume]", "data-planche-metres-total-volume")) - 121.92) < 1e-6);
 const motifs = await panneau.locator("[data-planche-metres-motifs]").innerText();
-check("motifs : terrasse non solide, 3 objets sur 4", motifs.includes("Terrasse : pas un solide fermé") && motifs.includes("3 objets sur 4"), motifs);
+check("motifs : terrasse non solide, 3 objets sur 4", motifs.includes("Terrasse : pas un solide fermé, ou forme reçue incomplète") && motifs.includes("3 objets sur 4"), motifs);
 check("encombrement 12,50 × 5,00 × 3,00 m", (await panneau.locator("[data-planche-metres-encombrement]").innerText()).includes("12,50 × 5,00 × 3,00 m"));
 await page.screenshot({ path: `${OUT}/1-selection.png` });
 

@@ -97,6 +97,8 @@ const ENTETE = new Set(["id", "schemaVersion", "units", "frame"]);
 const ATOMIQUES = new Set(["exacts", "nonNatifs", "sources", "systemeProjet"]);
 /** Propriétés couplées d'un même type : fusionnées ensemble (une polyligne : sommets, renflements, fermeture). */
 const GROUPES: Readonly<Record<string, readonly (readonly string[])[]>> = Object.freeze({ polyline: [["points", "bulges", "closed"]] });
+/** Section saisie (STW-1097) et dimensions qu'elle occupe : ensemble dès qu'un des trois côtés en porte une ; un rectangle se fusionne comme avant. */
+const GROUPES_SECTION: Readonly<Record<string, readonly string[]>> = Object.freeze({ column: ["section", "width", "depth"], beam: ["section", "width", "height"] });
 const DEFAUT_ITERATIONS = 8;
 
 function stable(v: unknown): string {
@@ -173,7 +175,8 @@ const resume = (v: unknown): unknown => {
 function proprietesDe(famille: string, type: string | null, valeurs: Record<string, unknown>[]): string[][] {
   const exclues = new Set(famille === "proprietes" ? ["cibleId", "nom"] : ["id"]);
   const cles = [...new Set(valeurs.flatMap((v) => Object.keys(v)))].filter((k) => !exclues.has(k)).sort();
-  const groupes = (type ? GROUPES[type] : undefined) ?? [];
+  const section = type && cles.includes("section") ? GROUPES_SECTION[type] : undefined;
+  const groupes = section ? [section] : (type ? GROUPES[type] : undefined) ?? [];
   const pris = new Set<string>();
   const out: string[][] = [];
   for (const g of groupes) {

@@ -88,13 +88,15 @@ try {
   proche(valeur(contraintes, "part-couverte", "Zonage réglementaire").valeur, 50, "part du zonage");
 
   const { reseaux } = await poster("catalogue-thematique/reseaux", { zoneId: zone.zoneId, revision: 1 }, 200);
-  assert.deepEqual(reseaux.map((r) => [r.durees, r.modes]), [[false, ["marche"]], [true, ["marche"]]]);
+  assert.deepEqual(reseaux.map((r) => [r.durees, r.modes]), [[false, ["marche"]], [true, ["marche"]], [false, ["marche"]]]);
   const demande = { analyse: "isochrones", zoneId: zone.zoneId, revision: 1, reseau: reseaux[0].id, mode: "marche", minutes: 10, vitesseKmh: 4 };
   const iso = (await poster("catalogue-thematique/reseau", demande, 200)).rubriques;
   proche(valeur(iso, "reseau-atteint").valeur, 4000 / 6, "réseau atteint");
   proche(valeur(iso, "noeud-loin").valeur, 600, "nœud le plus loin");
   assert.deepEqual([valeur(iso, "equipements-atteints").valeur, valeur(iso, "equipements-rattaches").valeur], [1, 2]);
   proche(valeur((await poster("catalogue-thematique/reseau", { ...demande, reseau: reseaux[1].id, vitesseKmh: null }, 200)).rubriques, "reseau-atteint").valeur, 600, "temps du réseau");
+  // Tronçon en morceaux séparés : ni omis ni raccordé, le calcul se ferme avec son motif.
+  assert.match((await poster("catalogue-thematique/reseau", { ...demande, reseau: reseaux[2].id }, 200)).rubriques[0].motif, /plusieurs morceaux séparés/);
   assert.match((await poster("catalogue-thematique/reseau", { ...demande, vitesseKmh: null }, 200)).rubriques[0].motif, /donnez une vitesse/);
   await poster("catalogue-thematique/reseau", { ...demande, minutes: undefined }, 422);
   await poster("catalogue-thematique/reseau", { ...demande, revision: 2 }, 409);

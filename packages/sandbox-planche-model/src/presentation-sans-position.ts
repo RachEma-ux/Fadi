@@ -27,6 +27,7 @@ import { decoderBase64 } from "./formats-3d.js";
 import type { PublicationPresentation } from "./publication-presentation.js";
 import { CLE_CIEL_UNIFORME } from "./lumiere-gltf.js";
 import { estPlacementImage } from "./surface-matiere.js";
+import { estNomTraceSolaire } from "./traces-solaires.js";
 import { decomposerGlb, FORMAT_SCENE_PRESENTATION, glbDeScene, TRANSFORMATION_TEXTURE, type GltfDecompose } from "./scene-presentation.js";
 
 export interface PresentationLue {
@@ -174,6 +175,8 @@ function filtrerScene(octets: Uint8Array): SceneFiltree {
       return null;
     }
     const extras = objet(n["extras"]);
+    // Ombres capturées et diagramme solaire : même règle que pour une Planche, lue sur le nom du nœud et du maillage.
+    if (estNomTraceSolaire(n["name"], maillagesSource[n["mesh"] as number]?.["name"])) return null;
     if (extras["situe"] === true) {
       facesRetirees += Number.isSafeInteger(extras["faces"]) ? Math.max(0, extras["faces"] as number) : 0;
       return null;

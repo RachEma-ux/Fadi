@@ -309,6 +309,27 @@ check(
   telechargement.suggestedFilename() === "nomenclature-electrique.csv" && csv.startsWith("\uFEFF") && lignesCsv[0].startsWith('"Section";"Local / circuit"') && lignesCsv.some((l) => l.startsWith('"Câbles";"C1";')) && lignesCsv[lignesCsv.length - 1].startsWith('"Total";;;;"3 appareils, 1 câble"'),
   lignesCsv.join(" | "),
 );
+
+// --- Export IFC (FAB-466) : appareils et câble comptés au panneau, écrits avec leur classe et sans corps --------------------
+await page.keyboard.press("Escape");
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.locator("[data-planche-deux-temps]").waitFor();
+await page.keyboard.press("u");
+const ligneIfc = page.locator("[data-planche-ifc-classes] > div").filter({ hasText: "IfcDistributionElement" });
+await ligneIfc.waitFor();
+check("panneau IFC : 3 appareils électriques et 1 câble, sans volume", /: 3, câbles\s: 1, sans volume$/.test(((await ligneIfc.textContent()) ?? "").trim()), await ligneIfc.textContent());
+await ligneIfc.scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/4-ifc-electricite.png` });
+const attenteIfc = page.waitForEvent("download");
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.locator("[data-planche-deux-temps]").waitFor();
+await page.keyboard.press("Shift+U");
+const ifcRecu = await attenteIfc;
+const ifc = (await import("node:fs")).readFileSync(await ifcRecu.path(), "utf8");
+const compte = (type) => (ifc.match(new RegExp(`=${type}\\(`, "g")) ?? []).length;
+check("fichier IFC relu : une prise, deux luminaires, un câble et son circuit", compte("IFCOUTLET") === 1 && compte("IFCLIGHTFIXTURE") === 2 && compte("IFCCABLESEGMENT") === 1 && compte("IFCDISTRIBUTIONCIRCUIT") === 1);
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

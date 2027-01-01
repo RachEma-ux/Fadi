@@ -49,7 +49,7 @@ import { sessionsDessinRouter } from "./sessions-dessin.js";
 import { sandboxChiffrageBordereauxRouter } from "./sandbox-chiffrage.js";
 import { sandboxChiffrageEstimatifsRouter } from "./sandbox-chiffrage-estimatifs.js";
 import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
-import { lockProject, type Tx } from "../lib/step-rows.js";
+import { lockProjectPourSupprimer, type Tx } from "../lib/step-rows.js";
 import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } from "../lib/studio-publications.js";
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";
 import { projectHasSharedReviewPackages, REVUES_PARTAGEES_MESSAGE } from "../lib/reviews-core.js";
@@ -339,7 +339,7 @@ projectsRouter.delete("/:projectId", async (req, res) => {
   if (!project) return;
   // Publications Studio diffusées ou retirées : jamais supprimées (E.4-06) ; vérifié sous le verrou du projet.
   const refused = await db.transaction(async (tx) => {
-    await lockProject(tx, project.id);
+    await lockProjectPourSupprimer(tx, project.id);
     if (await projectHasIssuedStudioPublications(tx, project.id)) return "publications_diffusees" as const;
     // Revue externe (phase 4) : un paquet partagé (clos ou remplacé compris) est une trace de revue conservée.
     if (await projectHasSharedReviewPackages(tx, project.id)) return "revues_partagees" as const;

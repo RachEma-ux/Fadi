@@ -12,6 +12,7 @@ import {
   type StudioBeam, type StudioBox, type StudioColumn, type StudioCommand, type StudioComposant, type StudioDocument, type StudioNiveau, type StudioOccurrence, type StudioPoint, type StudioSlab,
 } from "@parcours/atelier-model";
 import { radiansOrientation } from "../planche2d/architecture/architecture-ui";
+import { lireSection, SECTION_VIDE, type SaisieSection } from "../planche2d/architecture/section-ui";
 
 export type ResultatBatiment = { commandes: StudioCommand[] } | { erreur: string };
 export interface ContexteBatiment { nouvelId: () => string; layerId: string | undefined }
@@ -113,12 +114,11 @@ export type TypeStructure = "column" | "beam" | "slab";
 export const LIBELLES_TYPE_STRUCTURE: Readonly<Record<TypeStructure, string>> = { column: "Poteau", beam: "Poutre", slab: "Dalle" };
 
 /** Saisie d'un élément structurel : géométrie en texte « x y ; … », dimensions en mètres, cote relative au niveau choisi. */
-export interface SaisieStructure {
+export interface SaisieStructure extends SaisieSection {
   type: TypeStructure | "";
   niveauId: string;
   /** Poteau : un point (centre de la section) ; poutre : deux points (axe) ; dalle : trois points au moins (contour). */
   geometrie: string;
-  largeur: number;
   /** Poteau : profondeur de section. */
   profondeur: number;
   /** Poteau : hauteur ; poutre : hauteur de section ; dalle : épaisseur. */
@@ -127,25 +127,28 @@ export interface SaisieStructure {
   /** Poteau : orientation de la largeur (degrés). */
   orientation: number;
 }
-export const SAISIE_STRUCTURE_VIDE: SaisieStructure = Object.freeze({ type: "", niveauId: "", geometrie: "", largeur: Number.NaN, profondeur: Number.NaN, hauteur: Number.NaN, base: Number.NaN, orientation: Number.NaN });
+export const SAISIE_STRUCTURE_VIDE: SaisieStructure = Object.freeze({ type: "", niveauId: "", geometrie: "", ...SECTION_VIDE, largeur: Number.NaN, profondeur: Number.NaN, hauteur: Number.NaN, base: Number.NaN, orientation: Number.NaN });
 export const ERREUR_STRUCTURE = "Choisissez le type (poteau, poutre, dalle) et saisissez sa géométrie, sa section ou son épaisseur et sa cote (m) : aucune valeur n’est proposée.";
 
 export function commandeStructure(c: ContexteBatiment, doc: StudioDocument | null, s: SaisieStructure, lireSommets: (t: string) => StudioPoint[] | null): ResultatBatiment {
-  if (!s.type || !fini(s.hauteur) || !fini(s.base)) return { erreur: ERREUR_STRUCTURE };
+  if (!s.type || (s.type !== "beam" && !fini(s.hauteur)) || !fini(s.base)) return { erreur: ERREUR_STRUCTURE };
   const points = lireSommets(s.geometrie);
   const base = coteAbsolue(doc, s.niveauId, s.base);
   if (base === null) return { erreur: "Niveau introuvable." };
   const commun = { id: c.nouvelId(), ...(c.layerId ? { layerId: c.layerId } : {}), ...(s.niveauId ? { niveauId: s.niveauId } : {}), base };
   if (s.type === "column") {
     if (!points || points.length !== 1) return { erreur: "Poteau : saisissez le centre de la section, « x y », en mètres." };
-    if (![s.largeur, s.profondeur, s.orientation].every(fini)) return { erreur: ERREUR_STRUCTURE };
-    const params: StudioColumn = { ...commun, type: "column", position: points[0]!, rotation: radiansOrientation(s.orientation), width: s.largeur, depth: s.profondeur, height: s.hauteur };
+    if (!fini(s.orientation)) return { erreur: ERREUR_STRUCTURE };
+    const lue = lireSection(s, s.profondeur, lireSommets);
+    if ("erreur" in lue) return lue;
+    const params: StudioColumn = { ...commun, type: "column", position: points[0]!, rotation: radiansOrientation(s.orientation), width: lue.largeur, depth: lue.hauteur, height: s.hauteur, ...(lue.section ? { section: lue.section } : {}) };
     return { commandes: [{ toolId: "studio.structure.element", params }] };
   }
   if (s.type === "beam") {
     if (!points || points.length !== 2) return { erreur: "Poutre : saisissez les deux points de l’axe, « x y ; x y », en mètres." };
-    if (!fini(s.largeur)) return { erreur: ERREUR_STRUCTURE };
-    const params: StudioBeam = { ...commun, type: "beam", start: points[0]!, end: points[1]!, width: s.largeur, height: s.hauteur };
+    const lue = lireSection(s, s.hauteur, lireSommets);
+    if ("erreur" in lue) return lue;
+    const params: StudioBeam = { ...commun, type: "beam", start: points[0]!, end: points[1]!, width: lue.largeur, height: lue.hauteur, ...(lue.section ? { section: lue.section } : {}) };
     return { commandes: [{ toolId: "studio.structure.element", params }] };
   }
   if (!points || points.length < 3) return { erreur: "Dalle : saisissez trois points au moins du contour, « x y ; x y ; x y », en mètres." };

@@ -166,7 +166,7 @@ describe("noyau exact (P2-1, D-177) — opérations", () => {
       const r = M.executer({ type: "import-step", step });
       expect(r.volume).toBeCloseTo(6, 6);
       bornes(r).flat().forEach((v, i) => expect(v).toBeCloseTo([5, 8, 7, 9, 0, 1][i]!, 6));
-      const [lu, ...autres] = M.lireSolidesStep(step);
+      const [lu, ...autres] = M.lireSolidesStep(step).solides;
       expect(autres).toEqual([]);
       expect(lu).toEqual({ ...r, unite: libelle });
     });

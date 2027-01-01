@@ -48,6 +48,7 @@ export interface ApercuStepFabricant {
 const MOTIFS_STEP = {
   "sans-geometrie": "planche.fabricant.step.ignore.sans-geometrie",
   "sans-solide": "planche.fabricant.step.ignore.sans-solide",
+  "solide-non-lu": "planche.fabricant.step.ignore.solide-non-lu",
   "solide-invalide": "planche.fabricant.step.ignore.solide-invalide",
   "maillage-invalide": "planche.fabricant.step.ignore.maillage-invalide",
   "assemblage-invalide": "planche.fabricant.step.ignore.assemblage-invalide",
@@ -183,7 +184,7 @@ export function PanneauFabricant({
 }) {
   return (
     <div className="planche-controle planche-fonds planche-ifc" data-planche-fabricant={lu ? lu.objets : ""}>
-      <p className="inspecteur-aide" data-planche-fabricant-lu>{lu ? t("planche.fabricant.lu", { nom: lu.nom, format: lu.format, objets: String(lu.objets), triangles: lu.triangles.toLocaleString("fr-CH") }) : t("planche.fabricant.aucun")}</p>
+      <p className="inspecteur-aide" data-planche-fabricant-lu>{lu ? t(lu.objets === 1 ? "planche.fabricant.lu.un" : "planche.fabricant.lu", { nom: lu.nom, format: lu.format, objets: String(lu.objets), triangles: lu.triangles.toLocaleString("fr-CH") }) : t("planche.fabricant.aucun")}</p>
       <div className="planche-debit-barre">
         <button type="button" onClick={onChoisirFichier} data-planche-fabricant-choisir>
           {t("planche.fabricant.lot.choisir")}
@@ -192,7 +193,7 @@ export function PanneauFabricant({
       </div>
       <p className="inspecteur-aide">{t("planche.fabricant.formats")}</p>
       {lu?.gltf && <section data-planche-fabricant-lot>
-        {lu.gltf.compagnons.length > 0 && <><h4>{t("planche.fabricant.lot.compagnons")}</h4><ul>{lu.gltf.compagnons.map((nom) => <li key={nom}>{nom}</li>)}</ul></>}
+        {lu.gltf.compagnons.length > 0 && <><h4>{t("planche.fabricant.lot.compagnons")}</h4><ul>{lu.gltf.compagnons.map((nom) => <li key={nom} translate="no">{nom}</li>)}</ul></>}
         {lu.gltf.draco > 0 && <p data-planche-fabricant-draco>{t("planche.fabricant.lot.draco", {n: String(lu.gltf.draco)})}</p>}
         {lu.gltf.meshopt > 0 && <p data-planche-fabricant-meshopt>{t("planche.fabricant.lot.meshopt", {n: String(lu.gltf.meshopt)})}</p>}
         <p data-planche-fabricant-poids>{t("planche.fabricant.lot.poids", { poids: lu.gltf.poids, limite: lu.gltf.limite })}</p>

@@ -66,6 +66,31 @@ function modifierLigne(contenu: string, id: number, modifier: (ligne: string) =>
 }
 
 describe("Lecteur commun de qualification IFC Planche", () => {
+  /** Le poteau du témoin écrit en volée : l'étage ne contient que l'escalier qui l'agrège. */
+  function volee(schema: SchemaIfc) {
+    const { contenu, poteau } = temoin(schema);
+    const { entites } = lireStep(contenu);
+    const objet = trouverEntite(entites.values(), (e) => texteDe(e.args[0]) === poteau.globalId);
+    const contenance = trouverEntite(entites.values(), (e) => e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE" && refsDe(e.args[4]).includes(objet.id));
+    const escalier = Math.max(...entites.keys()) + 1;
+    let s = modifierLigne(contenu, objet.id, (l) => l.replace("=IFCCOLUMN(", "=IFCSTAIRFLIGHT(").replace(/\);$/, ",$,$,$,$);"));
+    s = modifierLigne(s, contenance.id, (l) => l.replace(new RegExp(`#${objet.id}(?=[,)])`), `#${escalier}`));
+    const lien = (n: number, parent: number) => `#${n}=IFCRELAGGREGATES('${guidIfc(`lien|${n}`)}',$,$,$,#${parent},(#${objet.id}));\n`;
+    const produit = `#${escalier}=IFCSTAIR('${guidIfc("escalier")}',$,'E',$,$,$,$,$,.NOTDEFINED.);\n`;
+    const fin = s.lastIndexOf("ENDSEC;");
+    return { demande: { ...poteau, classe: "IfcStairFlight" }, escalier, ecrire: (...lignes: string[]) => s.slice(0, fin) + lignes.join("") + s.slice(fin), produit, lien };
+  }
+  it.each(SCHEMAS_IFC)("une volée est dans l'étage de l'escalier qui l'agrège, et de lui seul, en %s", (schema) => {
+    const { demande, escalier, ecrire, produit, lien } = volee(schema);
+    const lire = (contenu: string) => creerLecteurQualificationIfc(contenu, lireIfcStructure).lireIdentite(demande);
+    expect(lire(ecrire(produit, lien(escalier + 1, escalier)))).toMatchObject({ ok: true, niveauId: demande.niveau?.id });
+    const refus = { ok: false, motif: "lien-ifc-non-concordant" };
+    expect(lire(ecrire(produit)), "sans agrégation").toMatchObject(refus);
+    expect(lire(ecrire(produit, lien(escalier + 1, escalier), lien(escalier + 2, escalier))), "agrégée deux fois").toMatchObject(refus);
+    expect(lire(ecrire(produit.replace("IFCSTAIR(", "IFCRAMP("), lien(escalier + 1, escalier))), "portée par une rampe").toMatchObject(refus);
+    expect(lire(ecrire(produit, lien(escalier + 1, escalier), lien(escalier + 1, escalier))), "relation répétée").toMatchObject({ ok: false, motif: "definition-step-dupliquee" });
+  });
+
   it.each(SCHEMAS_IFC)("relit un poteau et un mur dans leur niveau en %s", (schema) => {
     const { contenu, poteau, mur } = temoin(schema);
     const relire = vi.fn(lireIfcStructure);
