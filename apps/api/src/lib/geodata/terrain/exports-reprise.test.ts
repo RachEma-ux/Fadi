@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { PoolClient } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reconcilierExports, SQL_PRENDRE_EXPORT, TENTATIVES_EXPORT_MAX, traiterUnExport } from "./exports.js";
+import { ficheSynthetique } from "./fixtures-synthetiques.js";
 import { StockageTerrain } from "./stockage.js";
 
 let racine: string;
@@ -30,15 +31,59 @@ const perte = () => Object.assign(new Error("Connection terminated unexpectedly"
 /** Client simulé : `reponses` associe un motif de requête à ses lignes (ou à une erreur levée). */
 function client(reponses: [RegExp, unknown[] | Error][]) {
   const requetes: string[] = [];
-  const query = vi.fn(async (texte: string) => {
+  const query = vi.fn(async (texte: string, _parametres?: unknown[]) => {
     requetes.push(texte);
     for (const [motif, r] of reponses) if (motif.test(texte)) { if (r instanceof Error) throw r; return { rows: r, rowCount: r.length }; }
     return { rows: [], rowCount: 0 };
   });
-  return { c: { query } as unknown as PoolClient, requetes };
+  return { c: { query } as unknown as PoolClient, requetes, query };
 }
 
 const pris = (id: string, tentatives = 0) => ({ id, terrain_version_id: "v", format: "courbes-geojson", emprise: [0, 0, 1, 1], equidistance: 10, tentatives });
+
+describe("durée de disponibilité des exports terrain (B6d)", () => {
+  it.each([
+    ["par défaut", undefined, 24],
+    ["configurée", { dureeHeures: 6 }, 6],
+  ] as const)("lie la durée %s à la publication", async (_cas, options, heures) => {
+    const declaration = ficheSynthetique();
+    const source = {
+      id: "v", cle: declaration["cle"], produit: declaration["produit"], niveau: declaration["niveau"],
+      etat: "publie", declaration, entete: { geographique: false, pas: [0.25, 0.25] },
+      reference_verticale: declaration["referenceVerticale"], etat_le: new Date("2026-01-01T00:00:00Z"),
+      srid_natif: 2056,
+    };
+    const { c, query } = client([
+      [/FOR UPDATE SKIP LOCKED/, [pris("gdte_duree")]],
+      [/FROM geodata_terrain_versions v/, [source]],
+      [/SELECT DISTINCT equidistance/, [{ e: 10 }]],
+      [/SET etat = 'pret'/, [{}]],
+    ]);
+
+    expect(await traiterUnExport(c, stockage, options)).toBe(true);
+    const publication = query.mock.calls.find(([texte]) => texte.includes("SET etat = 'pret'"));
+    expect(publication).toBeDefined();
+    const [texte, valeurs] = publication!;
+    const parametre = /expire_le = now\(\) \+ make_interval\(hours\s*=>\s*\$(\d+)::(?:int|integer)\)/.exec(texte)?.[1];
+    expect(parametre, texte).toBeDefined();
+    expect(valeurs?.[Number(parametre) - 1]).toBe(heures);
+  });
+
+  it.each([
+    [undefined, 24],
+    ["1", 1],
+    ["6", 6],
+    ["2147483647", 2_147_483_647],
+  ] as const)("lit la durée d'export %s", async (valeur, heures) => {
+    const { lireDureeExportsTerrainHeures } = await import("./exports.js");
+    expect(lireDureeExportsTerrainHeures(valeur)).toBe(heures);
+  });
+
+  it.each(["", " ", "0", "-1", "1.5", "6h", "0x10", "2e1", "2147483648"])("refuse explicitement une durée invalide %j", async (valeur) => {
+    const { lireDureeExportsTerrainHeures } = await import("./exports.js");
+    expect(() => lireDureeExportsTerrainHeures(valeur)).toThrow(/GEODATA_TERRAIN_EXPORT_DUREE_HEURES/);
+  });
+});
 
 describe("reprise des exports après une perte de connexion (X1) et bail des prises (B5)", () => {
   it("prise en transaction courte : tentative comptée, bail et jeton posés, puis travail hors transaction", async () => {

@@ -138,7 +138,7 @@ export function creerCalculGeneration(o: { creer?: () => Worker; workerDisponibl
     // Même clé que le dernier résultat rendu sur ce canal : aucun recalcul.
     if (derniere?.cle === cleTexte) return derniere.valeur as T;
     calculs++;
-    const r = await hote.demander<never>(nature, charge, { ...(c.canal !== undefined ? { canal: c.canal } : {}), ...(c.signal ? { signal: c.signal } : {}) });
+    const r = await hote.demander<never>(nature, charge, { chargeImmuable: true, ...(c.canal !== undefined ? { canal: c.canal } : {}), ...(c.signal ? { signal: c.signal } : {}) });
     const valeur = gel ? figer(lire(r)) : lire(r);
     if (c.canal !== undefined) derniers.set(c.canal, { cle: cleTexte, valeur });
     return valeur;
@@ -146,7 +146,7 @@ export function creerCalculGeneration(o: { creer?: () => Worker; workerDisponibl
   return {
     empreintes: async (d, c) => {
       calculs++;
-      const r = await hote.demander<ReponseEmpreintes>(NATURE_EMPREINTES, d, { ...(c.canal !== undefined ? { canal: c.canal } : {}), ...(c.signal ? { signal: c.signal } : {}) });
+      const r = await hote.demander<ReponseEmpreintes>(NATURE_EMPREINTES, d, { chargeImmuable: true, ...(c.canal !== undefined ? { canal: c.canal } : {}), ...(c.signal ? { signal: c.signal } : {}) });
       const e: EmpreintesDocuments = { vues: r.vues, feuilles: r.feuilles };
       return gel ? figer(e) : e;
     },

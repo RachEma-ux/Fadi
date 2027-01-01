@@ -13,6 +13,8 @@
  *    affichée, aucune relance silencieuse, relance contrôlée, calcul de nouveau abouti, attente résolue ;
  *  - TR-EX-062 : taille transférée du .wasm, instance unique, CYCLES (50) ouvertures / fermetures de l'outil exact sans
  *    nouveau Worker, sans nouveau téléchargement et sans croissance du tas après ramasse-miettes ;
+ *  - deux onglets (CPT-078) : la même variante ouverte deux fois, deux calculs en même temps, chacun son Worker et son
+ *    résultat ; la coupure de l'un ne touche pas l'autre ;
  *  - TR-EX-096 : notice de licence et texte de la LGPL 2.1 servis ; binaire servi identique à la notice (SHA-256).
  *
  * BASE_URL=http://localhost:3001 OUT=atelier-captures/studio-exact node apps/web/e2e/studio-exact.mjs
@@ -235,6 +237,40 @@ try {
   await calculer("union", "C", "D");
   await etatPanneau("pret");
   check("TR-EX-062 : après les cycles, le noyau calcule toujours (même instance)", (await metriques()).suivi.instances === 1);
+
+  // ——— CPT-078 : même variante dans deux onglets, calculs simultanés ———
+  const volumeDe = async (p) => Number(await p.locator("[data-studio-booleen] [data-studio-exact-resultat]").getAttribute("data-studio-exact-volume"));
+  const attendreEtat = (p, e) => p.locator(`[data-studio-booleen][data-studio-exact-etat="${e}"]`).waitFor();
+  const metriquesDe = (p) => p.evaluate(() => globalThis.__fadiExact.metriques());
+  const onglet2 = await context.newPage();
+  onglet2.setDefaultTimeout(60000);
+  onglet2.on("pageerror", (e) => erreurs.push(`onglet 2 : ${e.message}`));
+  await onglet2.goto(page.url());
+  await onglet2.getByRole("toolbar", { name: "Outils de dessin" }).waitFor();
+  await onglet2.keyboard.press("Control+Shift+Y");
+  await onglet2.locator('[data-studio-booleen][data-studio-exact-noyau="pret"]').waitFor({ timeout: 120000 });
+  const choisirOnglet2 = async (operation) => {
+    const p2 = onglet2.locator("[data-studio-booleen]");
+    await p2.locator("[data-studio-booleen-operation]").selectOption(operation);
+    await p2.locator('[data-studio-booleen-operande="A"]').selectOption("C");
+    await p2.locator('[data-studio-booleen-operande="B"]').selectOption("D");
+  };
+  await choisir("union", "C", "D");
+  await choisirOnglet2("intersection");
+  // Les deux clics partent ensemble, sans attendre le résultat de l'autre onglet.
+  await Promise.all([page, onglet2].map((p) => p.evaluate(() => document.querySelector("[data-studio-booleen-calculer]").click())));
+  await Promise.all([attendreEtat(page, "pret"), attendreEtat(onglet2, "pret")]);
+  const [union, commun] = await Promise.all([volumeDe(page), volumeDe(onglet2)]);
+  check("CPT-078 : deux onglets calculent en même temps, chacun reçoit son résultat (union + partie commune = 16 m³, les deux boîtes)",
+    commun > 0 && union > commun && Math.abs(union + commun - 16) < 1e-9, JSON.stringify({ union, commun }));
+  const workers2 = await metriquesDe(onglet2);
+  check("CPT-078 : chaque onglet a son propre Worker, sans relance", workers2.workersCrees === 1 && workers2.workersVivants === 1 && (await metriques()).workersVivants === 1 && (await metriques()).workersCrees === apres.workersCrees);
+  await onglet2.evaluate(() => globalThis.__fadiExact.interrompre());
+  await onglet2.locator("[data-studio-exact-echec-noyau]").waitFor();
+  await calculer("intersection", "C", "D");
+  await page.waitForFunction((v) => Number(document.querySelector("[data-studio-exact-resultat]")?.getAttribute("data-studio-exact-volume")) === v, commun);
+  check("CPT-078 : le noyau coupé dans un onglet laisse l'autre calculer, même résultat dans les deux", (await metriques()).workersVivants === 1 && (await volumeDe(page)) === commun);
+  await onglet2.close();
 
   // ——— TR-EX-096 : licence et provenance servies ———
   const notice = await (await context.request.get(`${BASE}/licences/occt-wasm/NOTICE.json`)).json();

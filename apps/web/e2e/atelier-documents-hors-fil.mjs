@@ -17,7 +17,8 @@ const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_
 let ok = 0;
 const verifier = (nom, cond, detail = "") => { assert.ok(cond, `${nom} ${detail}`); ok++; console.log(`ok · ${nom}${detail ? ` (${detail})` : ""}`); };
 
-async function ouvrir({ bloquerWorker = false, version = null } = {}) {
+async function ouvrir({ bloquerWorker = false, version = null, autres = [] } = {}) {
+  const servies = version ? [version, ...autres] : autres;
   const page = await navigateur.newPage({ viewport: { width: 1440, height: 900 } });
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
@@ -28,9 +29,9 @@ async function ouvrir({ bloquerWorker = false, version = null } = {}) {
   await page.route("**/projects/**", (r) => {
     const chemin = new URL(r.request().url()).pathname;
     if (chemin.endsWith("/documents")) return r.fulfill({ json: { modelRevision: 12, nativeHash: "recette", computedAt: "2026-12-21T00:00:00Z", documents: [] } });
-    const { modele: _m, ...resume } = version ?? {};
-    if (chemin.endsWith("/atelier/versions")) return r.fulfill({ json: { revision: 12, versions: version ? [resume] : [] } });
-    if (version && chemin.endsWith(`/atelier/versions/${version.id}`)) return r.fulfill({ json: version });
+    if (chemin.endsWith("/atelier/versions")) return r.fulfill({ json: { revision: 12, versions: servies.map(({ modele: _m, ...resume }) => resume) } });
+    const servie = servies.find((v) => chemin.endsWith(`/atelier/versions/${v.id}`));
+    if (servie) return r.fulfill({ json: servie });
     return r.fulfill({ status: 404, json: {} });
   });
   if (bloquerWorker) await page.route("**/generation.worker.ts**", (r) => r.abort());
@@ -50,9 +51,11 @@ try {
     await page.close();
     return v;
   })();
+  // Seconde version, abîmée exprès : le calcul de sa vue échoue dans le Worker, sans l'arrêter.
+  const illisible = { ...version, id: "version-illisible", nom: "Version illisible", revision: version.revision + 1, modele: { ...version.modele, objets: null } };
   // ── Worker réel : vues et feuille identiques au rendu direct ──
   {
-    const { page, erreurs, workers } = await ouvrir({ version });
+    const { page, erreurs, workers } = await ouvrir({ version, autres: [illisible] });
     // Relevé de chaque aperçu de vue affiché (empreinte du dessin), pour prouver qu'une vue remplacée n'apparaît jamais.
     await page.evaluate(() => {
       window.__vus = [];
@@ -83,6 +86,14 @@ try {
     const resultat = await page.locator("[data-comparaison-resultat]").getAttribute("data-comparaison-resultat", { timeout: 60_000 });
     verifier("comparaison identique à la comparaison directe", resultat === (await page.evaluate(() => window.__outils.comparaison("v-plan"))), resultat);
     verifier("aperçu courant toujours affiché pendant et après la comparaison", (await affiche(page)) === (await normaliser(page, await direct("v-plan"))));
+    // E25 : une version dont la vue ne se génère pas ne montre jamais les traits de la version comparée juste avant.
+    const comparaison = page.locator(".docs-comparaison");
+    await page.locator("[data-comparer='version']").selectOption(illisible.id);
+    await comparaison.locator("[data-generation-erreur='comparaison']").waitFor();
+    verifier("échec de la version B : aucun trait de la version A sous son nom", (await comparaison.locator("[data-comparaison-resultat]").count()) === 0 && (await comparaison.locator(".docs-svg").count()) === 0, await comparaison.innerText());
+    await page.locator("[data-comparer='version']").selectOption(version.id);
+    await page.waitForFunction((r) => document.querySelector("[data-comparaison-resultat]")?.getAttribute("data-comparaison-resultat") === r, resultat);
+    verifier("retour à la version A : sa comparaison revient, l'erreur de B disparaît", (await comparaison.locator("[data-generation-erreur]").count()) === 0);
     // Feuille : composition par le même Worker, empreinte identique à la composition directe.
     await page.locator("[data-feuille='f-a3']").click();
     const empreinteFeuille = await page.evaluate(() => window.__outils.empreinteFeuille("f-a3"));

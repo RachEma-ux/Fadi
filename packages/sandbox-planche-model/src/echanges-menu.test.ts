@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { ajouterRectangle, grouper, modeleVide, pousserTirer } from "./geometrie-libre.js";
 import { exporterIfc, guidIfc, chaineIfc } from "./echanges-ifc.js";
 import { exporterObj, exporterStl } from "./echanges.js";
-import { ErreurImport, construireImport, importerMaillages, poserImport, lireIfc, lireMaillages, lireObj, lireStl } from "./echanges-import.js";
+import { ARETES_JONCTIONS_MAX, ErreurImport, construireImport, importerMaillages, jonctionsEnT, poserImport, lireIfc, lireMaillages, lireObj, lireStl } from "./echanges-import.js";
+import { rapportImportMaillages, texteRapport } from "./echanges-l6.js";
 import { maillagesPlanche } from "./representation.js";
 import { v3 } from "./vecteur.js";
 
@@ -145,4 +146,43 @@ describe("menu de la Planche — fusion des triangles coplanaires", () => {
     const mesh = maillagesPlanche(r.modele)[0]!;
     expect(mesh.triangles.length / 3).toBe(12);
   });
+});
+
+describe("jonctions en T à l'import (étalon E-FAB-10)", () => {
+  const maillage = (positions: number[], triangles: number[]) => [{ nom: "m", positions, triangles }];
+  // Grand triangle posé contre deux petits : leur sommet commun touche le milieu de sa base.
+  const T = maillage([0, 0, 0, 2, 0, 0, 1, 2, 0, 1, 0, 0, 1, -1, 0], [0, 1, 2, 0, 4, 3, 3, 4, 1]);
+
+  it("le sommet posé au milieu d'une arête voisine est compté, à toute échelle et loin de l'origine", () => {
+    expect(jonctionsEnT(T, 1)).toBe(1);
+    expect(jonctionsEnT(T, 0.001)).toBe(1);
+    expect(jonctionsEnT([{ ...T[0]!, positions: T[0]!.positions.map((v, i) => v + (i % 3 === 1 ? 6_600_000 : 700_000)) }], 1)).toBe(1);
+  });
+
+  it("rien à signaler si l'arête connaît le sommet, sur un bord simple, ou entre deux objets distincts", () => {
+    expect(jonctionsEnT(maillage(T[0]!.positions as number[], [0, 3, 2, 3, 1, 2, 0, 4, 3, 3, 4, 1]), 1)).toBe(0);
+    expect(jonctionsEnT(maillage([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2]), 1)).toBe(0);
+    expect(jonctionsEnT([...maillage(T[0]!.positions as number[], [0, 1, 2]), ...maillage(T[0]!.positions as number[], [0, 4, 3, 3, 4, 1])], 1)).toBe(0);
+  });
+
+  it("trop d'arêtes libres : non évalué, jamais zéro", () => {
+    const n = Math.ceil(ARETES_JONCTIONS_MAX / 3) + 1;
+    const positions = Array.from({ length: n }, (_, i) => [i * 2, 0, 0, i * 2 + 1, 0, 0, i * 2, 1, 0]).flat();
+    expect(jonctionsEnT(maillage(positions, positions.map((_, i) => i).slice(0, 3 * n)), 1)).toBeNull();
+  });
+
+  it("le rapport archivé le dit ; il se tait quand il n'y en a pas", () => {
+    const texte = (jonctions: number | null) => texteRapport(rapportImportMaillages("obj", "m.obj", { objets: 1, triangles: 3, ignores: 0, jonctions }, "d"));
+    expect(texte(2)).toContain("Jonctions en T dans le fichier : 2");
+    expect(texte(null)).toContain("Jonctions en T : non évaluées");
+    expect(texte(0)).not.toContain("Jonctions");
+  });
+
+  it("60 000 triangles séparés sont jugés en quelques secondes", () => {
+    const positions: number[] = [];
+    for (let i = 0; i < 60_000; i++) { const [x, y] = [i % 250, Math.floor(i / 250)]; positions.push(x, y, 0, x + 0.9, y, 0, x, y + 0.9, 0); }
+    const t0 = performance.now();
+    expect(jonctionsEnT(maillage(positions, positions.map((_, i) => i).slice(0, 180_000)), 1)).toBe(0);
+    expect(performance.now() - t0).toBeLessThan(15_000);
+  }, 30_000);
 });

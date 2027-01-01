@@ -3,6 +3,11 @@
 Mis à jour : 2026-12-26 (UTC).
 
 
+## Compute Engine, première tête · reprise (01.01.2027)
+
+- PR #969 (`claude/project-thread-1sgn9b-compute-a`) remplace #967 ; remise et avis dans `analyses/livraisons/compute-a/`.
+- Prochaine action : CI verte (DB-3 comprise), puis fusion ; la seconde tête Compute suit dans une PR à part. Lots écartés de cette tête : liste dans la remise.
+
 ## LIV-021 · Impact sur le relief et admission du semis (26.12.2026)
 
 La [mission LIV-021](../../../analyses/missions/voie-c-liv-021-mission.md) reprend Dot 10 sur la base `86129c8e13`. Rejouer la [recette de superposition](RECETTE-10-TERRAIN-SUPERPOSITION.md) après intégration des deux index. Pour un raccord ultérieur, capturer la référence au départ et comparer la réponse au modèle courant avant toute sélection. Vérifier le semis avant de créer un terrain paramétrique. Un refus conserve la référence source. Le pilotage des hôtes et leur interface restent hors du lot.
