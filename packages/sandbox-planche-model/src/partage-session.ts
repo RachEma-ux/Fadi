@@ -1,9 +1,12 @@
 import { ranger } from "./cles-reservees.js";
-import { REGLAGES_DEFAUT, type Annotations, type ReglagesPlanche } from "./annotations.js";
+import { REGLAGES_DEFAUT, type Annotations, type Local, type ReglagesPlanche } from "./annotations.js";
 import { serialisationStable, type DeltaAnnotations, type DeltaPlanche } from "./delta.js";
+import { fichesPerimees, TABLES_OUVRAGES } from "./fiches-ouvrages.js";
 import type { Fond } from "./fonds.js";
 import type { Contexte, Definition, DonneesExtensions, Id, JeuProprietesIfc, Modele, Occurrence } from "./geometrie-libre.js";
+import { solLocalIfc } from "./locaux.js";
 import { CLE_ORIGINE_OBJETS, CREDIT_A_DEMANDER, creditsDuGroupe, estRepereCredit, rendreCredits, repereDuGroupe, type OrigineSuivie } from "./origine-objets.js";
+import { empreinteFaces } from "./preuve-ouvrage.js";
 import { CLE_TERRAIN_SITE } from "./terrain-site.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import type { ChampFiche, FicheProjet } from "./versions-l7.js";
@@ -21,6 +24,10 @@ import type { ChampFiche, FicheProjet } from "./versions-l7.js";
  * - Les propriétés IFC, lues dans un fichier ou saisies, portent des noms et des valeurs libres (adresse, coordonnées) :
  *   seuls les oui ou non et les mesures d'un ouvrage partent (`proprietePart`), les autres sont comptés
  *   (`proprietesNonPartagees`) et annoncées à l'hôte.
+ *
+ * - La fiche d'un ouvrage modifié à la main (`fiches-ouvrages.ts`) décrit encore sa place d'avant : elle reste chez l'hôte,
+ *   l'invité voit l'ouvrage comme un groupe. Seul un dessin entier permet d'en juger : une opération seule ne le dit pas,
+ *   c'est l'auteur de l'opération qui la compose entre deux dessins déjà transmissibles.
  *
  * Même règle des deux côtés : le navigateur ne l'envoie pas, le serveur le retire de ce qu'il reçoit et de ce qu'il
  * rend. L'hôte garde ses valeurs (`rendreReserve`), l'invité ne les a jamais. Limite : un texte libre (note, nom, titre
@@ -130,17 +137,23 @@ const classeLue = (d: Pick<Definition, "donnees"> | undefined): string | null =>
   return classeSure(d?.donnees?.["ifc"]?.["classe"]);
 };
 /** Clés de `donnees.ifc` déclarées ; `proprietes` et `types` sont triés propriété par propriété. */
-const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites"]);
+const CLES_IFC = new Set(["globalId", "classe", "etage", "toiture", "refusToiture", "decoupesNonFaites", "enPartie"]);
 const JEUX_LUS = new Set(["proprietes", "types"]);
 /**
  * Origine d'un objet importé (`origine-ifc.ts`, `origine-objets.ts`) : elle dit seulement si l'objet vient du site ou d'un
  * bâtiment, et suit le dessin chez l'invité, sans quoi une copie perdrait cette mise en garde. Rien d'autre que des noms
- * de classe et des empreintes n'y part.
+ * de classe n'y part, et l'empreinte des faces quand elle est à jour (`empreinteAJour`).
  */
-const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "classe", "classes", "parents", "batiment", "faces", "repereCredit"]);
+const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "classe", "classes", "parents", "batiment", "repereCredit"]);
 const estOrigine = (v: unknown, champ = "", profondeur = 0): boolean =>
-  champ === "repereCredit" ? estRepereCredit(v) : v === true || v === false || (typeof v === "string" && (champ === "faces" ? /^\d+(?:-[0-9a-f]{1,8}){2}$/ : /^(?:Ifc[A-Za-z0-9]{1,60}|IFC[A-Z0-9]{1,60})?$/).test(v))
+  champ === "repereCredit" ? estRepereCredit(v) : v === true || v === false || (typeof v === "string" && /^(?:Ifc[A-Za-z0-9]{1,60}|IFC[A-Z0-9]{1,60})?$/.test(v))
   || (typeof v === "object" && v !== null && profondeur < 5 && (Array.isArray(v) ? v.every((x) => estOrigine(x, champ, profondeur + 1)) : Object.entries(v).every(([k, x]) => CHAMPS_ORIGINE.has(k) && estOrigine(x, k, profondeur + 1))));
+const empreintes = new WeakMap<Contexte, string>();
+/**
+ * L'empreinte des faces au moment d'un import ou d'un classement (`preuve-ouvrage.ts`) dépend de leur place. Égale à celle
+ * des faces transmises, elle n'apprend rien ; périmée, elle permettrait de vérifier où l'objet se trouvait avant que
+ * l'hôte ne le déplace : elle reste chez lui. L'invité lit le même résultat, « à vérifier », sans elle.
+ */
 const NEUTRES = JSON.stringify([CREDIT_A_DEMANDER]);
 /** Porte un crédit nommé ; la phrase qui le remplace chez un invité n'en est pas un. */
 const aCredits = (v: unknown): boolean => typeof v === "object" && v !== null && "credits" in v && JSON.stringify(v.credits) !== NEUTRES;
@@ -152,6 +165,13 @@ const phraseSeule = (d: DonneesExtensions): OrigineSuivie => {
   return { credits: [CREDIT_A_DEMANDER], ...(repereCredit ? { repereCredit } : {}) };
 };
 const uniques = (l: readonly unknown[]): readonly unknown[] => [...new Map(l.map((x) => [JSON.stringify(x), x])).values()];
+function empreinteAJour(faces: unknown, c: Contexte | undefined): boolean {
+  if (!c) return false;
+  let e = empreintes.get(c);
+  if (e === undefined) empreintes.set(c, (e = empreinteFaces(c)));
+  return faces === e;
+}
+const estObjet = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === "object" && v !== null && !Array.isArray(v);
 type JeuxLus = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 const estJeuxLus = (v: unknown): v is JeuxLus => typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((j) => typeof j === "object" && j !== null && !Array.isArray(j));
 
@@ -200,7 +220,7 @@ export function proprietesNonPartagees(m: Modele): number {
 }
 
 /** Sépare des données d'extension : ce qui part (`partage`) et ce qui reste chez l'hôte (`reserve`), clé par clé. */
-function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionAnnoncee): { partage?: DonneesExtensions; reserve?: DonneesExtensions } {
+function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionAnnoncee, contenu?: Contexte): { partage?: DonneesExtensions; reserve?: DonneesExtensions } {
   const partage: Record<string, Record<string, unknown>> = {}, reserve: Record<string, Record<string, unknown>> = {};
   const declarees = projet ? DONNEES_PROJET : DONNEES_OBJET;
   for (const [extension, entrees] of Object.entries(d ?? {})) for (const [cle, valeur] of Object.entries(entrees)) {
@@ -210,7 +230,15 @@ function separer(d: DonneesExtensions | undefined, projet: boolean, p: PositionA
         const s = separerJeux(classeSure(c), valeur, cle === "types" ? (estJeuxLus(lues) ? lues : {}) : null), retenues = Object.keys(s.reserve).length > 0;
         ranger(partage, extension, cle, retenues ? s.partage : valeur);
         if (retenues) ranger(reserve, extension, cle, s.reserve);
-      } else if (cle === "origine") ranger(estOrigine(valeur, cle) ? partage : reserve, extension, cle, valeur);
+      } else if (cle === "origine") {
+        const { faces, ...reste } = estObjet(valeur) ? valeur : { faces: undefined };
+        if (!estObjet(valeur) || !estOrigine(reste)) ranger(reserve, extension, cle, valeur);
+        else if (faces === undefined || empreinteAJour(faces, contenu)) ranger(partage, extension, cle, valeur);
+        else {
+          ranger(partage, extension, cle, reste);
+          ranger(reserve, extension, cle, { faces });
+        }
+      }
       else ranger(CLES_IFC.has(cle) && !situe({ [cle]: valeur }) ? partage : reserve, extension, cle, valeur);
       continue;
     }
@@ -243,6 +271,7 @@ const joindre = (partage: DonneesExtensions | undefined, reserve: DonneesExtensi
   Object.fromEntries([...new Set([...Object.keys(partage ?? {}), ...Object.keys(reserve)])].map((x) => {
     const p = partage?.[x], q = reserve[x], r: Record<string, unknown> = { ...p, ...q };
     if (x === "ifc") for (const cle of JEUX_LUS) if (estJeuxLus(p?.[cle]) && estJeuxLus(q?.[cle])) r[cle] = joindreJeux(p[cle], q[cle]);
+    if (x === "ifc" && estObjet(p?.["origine"]) && estObjet(q?.["origine"])) r["origine"] = { ...p["origine"], ...q["origine"] };
     if (x === CLE_ORIGINE_OBJETS) for (const cle of Object.keys(q ?? {})) if (Array.isArray(p?.[cle]) && Array.isArray(q![cle])) r[cle] = joindreOrigines(p[cle], q![cle]);
     // La phrase laissée à la place d'un terrain retenu s'efface devant lui.
     if (x === CLE_ORIGINE_OBJETS && reserve[CLE_TERRAIN_SITE] && Array.isArray(r["objet"])) {
@@ -253,8 +282,8 @@ const joindre = (partage: DonneesExtensions | undefined, reserve: DonneesExtensi
   }).filter(([x, r]) => x !== CLE_ORIGINE_OBJETS || Object.keys(r).length));
 
 type Porteur = { readonly donnees?: DonneesExtensions };
-const alleger = (p: PositionAnnoncee) => <T extends Porteur>(x: T): T => {
-  const s = separer(x.donnees, false, p);
+const alleger = (p: PositionAnnoncee) => <T extends Porteur>(x: T, contenu?: Contexte): T => {
+  const s = separer(x.donnees, false, p, contenu);
   if (!s.reserve) return x;
   const { donnees: _d, ...reste } = x;
   return { ...reste, ...(s.partage ? { donnees: s.partage } : {}) } as T;
@@ -265,11 +294,17 @@ const table = <T>(t: Readonly<Record<Id, T>>, f: (x: T) => T): Readonly<Record<I
   return change ? r : t;
 };
 const contextePartage = (c: Contexte, p: PositionAnnoncee): Contexte => {
-  const occurrences = table<Occurrence>(c.occurrences, alleger(p));
+  const occurrences = table<Occurrence>(c.occurrences, (o) => alleger(p)(o));
   return occurrences === c.occurrences ? c : { ...c, occurrences };
 };
+const classePerimee = (d: Definition): boolean => d.classeIfc?.faces !== undefined && !empreinteAJour(d.classeIfc.faces, d.contenu);
+const sansEmpreintePerimee = (d: Definition): Definition => {
+  if (!d.classeIfc || !classePerimee(d)) return d;
+  const { faces: _f, ...classeIfc } = d.classeIfc;
+  return { ...d, classeIfc };
+};
 const definitionPartagee = (p: PositionAnnoncee) => (d: Definition): Definition => {
-  const a = alleger(p)(d), contenu = contextePartage(a.contenu, p), jeux = a.proprietesIfc && jeuxPartages(classeLue(d), a.proprietesIfc);
+  const a = alleger(p)(sansEmpreintePerimee(d), d.contenu), contenu = contextePartage(a.contenu, p), jeux = a.proprietesIfc && jeuxPartages(classeLue(d), a.proprietesIfc);
   return contenu === a.contenu && jeux === a.proprietesIfc ? a : { ...a, contenu, ...(jeux ? { proprietesIfc: jeux } : {}) };
 };
 /** Entrées gardées d'un objet ; le même objet si tout passe. */
@@ -292,6 +327,22 @@ function reglagesPartages(r: ReglagesPlanche, p: PositionAnnoncee): ReglagesPlan
     ...(emplacement ? { emplacement: lieu as typeof emplacement } : {}), ...(s.partage ? { donneesExtensions: s.partage } : {}) };
 }
 
+/**
+ * Local lu dans un fichier IFC : l'invité reçoit de quoi le mesurer. Les libellés du fichier, la cote qu'il donnait, son
+ * empreinte et ses points d'origine restent chez l'hôte : ils diraient d'où vient le sol, ou où il était avant d'être
+ * déplacé. L'empreinte de la forme part tant qu'elle est celle du sol transmis ; sans elle, le local est « non évalué »
+ * des deux côtés.
+ */
+function localPartage(l: Local, m: Modele | null): Local {
+  if (!l.ifc) return l;
+  const { support } = l.ifc, ifc = l.ifc, mesure = (v: number | null, max: number) => (v !== null && v <= max ? v : null);
+  const partage: Local = { ...l, ifc: { classe: ifc.classe, reference: ifc.reference, globalId: ifc.globalId, etageGlobalId: ifc.etageGlobalId, referenceEtage: ifc.referenceEtage,
+    referenceRelation: ifc.referenceRelation, niveauId: ifc.niveauId, coteSource: null, coteImportee: null, name: null, longName: null, code: null, numero: null,
+    aireDeclaree: mesure(ifc.aireDeclaree, MESURE_MAX), aireNette: mesure(ifc.aireNette, MESURE_MAX), hauteur: mesure(ifc.hauteur, LONGUEUR_MAX),
+    ...(support ? { support: { occurrence: support.occurrence, definition: support.definition, ...(support.empreinte && (!m || solLocalIfc(m, l)) ? { empreinte: support.empreinte } : {}) } } : {}) } };
+  return serialisationStable(partage) === serialisationStable(l) ? l : partage;
+}
+
 /** Dessin transmis à la session : le modèle sans ce qui est réservé à l'hôte (le même objet s'il n'y a rien à retirer). */
 export function modelePartage(m: Modele, p: PositionAnnoncee): Modele {
   const racine = contextePartage(m.racine, p), definitions = table(m.definitions, definitionPartagee(p));
@@ -304,6 +355,16 @@ export function modelePartage(m: Modele, p: PositionAnnoncee): Modele {
     const reglages = reglagesPartages(annotations.reglages, p);
     if (reglages !== annotations.reglages) annotations = { ...annotations, reglages };
   }
+  const perimees = annotations && fichesPerimees(m);
+  if (annotations && perimees) {
+    const suite: Record<string, unknown> = { ...annotations };
+    for (const [t, ids] of perimees) suite[t] = garder(annotations[t]!, (id) => !ids.has(id));
+    annotations = suite as unknown as Annotations;
+  }
+  if (annotations?.locaux) {
+    const locaux = table(annotations.locaux, (l) => localPartage(l, m));
+    if (locaux !== annotations.locaux) annotations = { ...annotations, locaux };
+  }
   if (racine === m.racine && definitions === m.definitions && annotations === m.annotations) return m;
   return { ...m, racine, definitions, ...(annotations ? { annotations } : {}) };
 }
@@ -315,10 +376,11 @@ export function deltaPartage(d: DeltaPlanche, p: PositionAnnoncee): DeltaPlanche
   let annotations: DeltaAnnotations | undefined = d.annotations && garder(d.annotations, (k) => Object.hasOwn(SECTIONS, k));
   // Un fond que l'hôte cale pendant la session quitte le dessin transmis.
   if (annotations?.fonds) annotations = { ...annotations, fonds: table(annotations.fonds, (f) => (fondRetenu(f, p) ? null : f)) };
+  if (annotations?.locaux) annotations = { ...annotations, locaux: table(annotations.locaux, (l) => l && localPartage(l, null)) };
   if (annotations?.reglages) annotations = { ...annotations, reglages: reglagesPartages(annotations.reglages, p) };
   return {
     ...d,
-    ...(occurrences ? { racine: { ...d.racine, occurrences: table(occurrences, ou<Occurrence>(alleger(p))) } } : {}),
+    ...(occurrences ? { racine: { ...d.racine, occurrences: table(occurrences, ou<Occurrence>((o) => alleger(p)(o))) } } : {}),
     ...(d.definitions ? { definitions: table(d.definitions, ou(definitionPartagee(p))) } : {}),
     ...(annotations ? { annotations } : {}),
   };
@@ -331,6 +393,30 @@ export function poseHorsAnnonce(d: DeltaPlanche, p: PositionAnnoncee): boolean {
 }
 
 /**
+ * Fiches d'ouvrage que la session n'a pas pour la seule raison qu'elles y sont périmées : l'hôte les garde. Une fiche
+ * retirée par un participant, ou dont il a effacé l'ouvrage, reste retirée ; une fiche déjà périmée chez l'hôte n'a
+ * jamais été transmise, personne n'a donc pu la retirer.
+ */
+function rendreFiches(recu: Modele, local: Modele): Modele {
+  const absentes: Record<string, Record<Id, unknown>> = {};
+  for (const t of TABLES_OUVRAGES) for (const [id, f] of Object.entries(local.annotations?.[t] ?? {})) {
+    if (recu.annotations?.[t]?.[id]) continue;
+    const groupes: (Id | null)[] = "occurrence" in f ? [f.occurrence] : [f.occurrenceSol, f.occurrencePlinthe];
+    if (groupes.every((o) => o === null || recu.racine.occurrences[o] || !local.racine.occurrences[o])) (absentes[t] ??= {})[id] = f;
+  }
+  if (!Object.keys(absentes).length) return recu;
+  const avec = (tables: Readonly<Record<string, Record<Id, unknown>>>): Modele => {
+    const base = recu.annotations ?? { guides: {}, cotes: {}, textes: {}, plansDeCoupe: {}, materiaux: {}, balises: {} };
+    const suite: Record<string, unknown> = { ...base };
+    for (const [t, x] of Object.entries(tables)) suite[t] = { ...(base[t as keyof Annotations] as object | undefined), ...x };
+    return { ...recu, annotations: suite as unknown as Annotations };
+  };
+  const deja = fichesPerimees(local), perimees = fichesPerimees(avec(absentes)), rendues: Record<string, Record<Id, unknown>> = {};
+  for (const t of TABLES_OUVRAGES) for (const [id, f] of Object.entries(absentes[t] ?? {})) if (deja?.get(t)?.has(id) || perimees?.get(t)?.has(id)) (rendues[t] ??= {})[id] = f;
+  return Object.keys(rendues).length ? avec(rendues) : recu;
+}
+
+/**
  * Rend à un dessin reçu de la session ce que `local` garde pour lui ; un objet retiré par la session reste retiré. Un relief
  * copié, groupé ou éclaté par un invité revient sous un autre objet, avec la phrase neutre et le repère de ses crédits : ceux que
  * `local` garde sous ce repère la remplacent. Le relief d'un autre participant garde la phrase.
@@ -338,9 +424,10 @@ export function poseHorsAnnonce(d: DeltaPlanche, p: PositionAnnoncee): boolean {
 export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
   return rendreCredits(rendreParObjet(recu, local, p), local);
 }
-function rendreParObjet(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
-  const rendre = <T extends Porteur>(x: T, y: T | undefined): T => {
-    const s = y && separer(y.donnees, false, p);
+function rendreParObjet(recuSeul: Modele, local: Modele, p: PositionAnnoncee): Modele {
+  const recu = rendreFiches(recuSeul, local);
+  const rendre = <T extends Porteur>(x: T, y: T | undefined, contenu?: Contexte): T => {
+    const s = y && separer(y.donnees, false, p, contenu);
     return s?.reserve ? { ...x, donnees: joindre(x.donnees, s.reserve) } : x;
   };
   const contexte = (c: Contexte, l: Contexte | undefined): Contexte => {
@@ -349,7 +436,10 @@ function rendreParObjet(recu: Modele, local: Modele, p: PositionAnnoncee): Model
   };
   const racine = contexte(recu.racine, local.racine);
   const definitions = table(recu.definitions, (d) => {
-    const l = local.definitions[d.id], a = rendre(d, l), contenu = contexte(a.contenu, l?.contenu);
+    const l = local.definitions[d.id], rendue = rendre(d, l, l?.contenu);
+    // L'empreinte gardée ne vaut que pour la classe que l'hôte avait posée.
+    const memeClasse = l?.classeIfc && classePerimee(l) && d.classeIfc?.faces === undefined && d.classeIfc?.classe === l.classeIfc.classe && d.classeIfc.type === l.classeIfc.type;
+    const a = memeClasse ? { ...rendue, classeIfc: l.classeIfc! } : rendue, contenu = contexte(a.contenu, l?.contenu);
     // Un invité qui modifie une propriété pose les jeux sans celles qu'il ne voit pas : l'hôte les garde.
     const locaux = l && a.proprietesIfc ? jeuxProprietesDe(local, d.id) : [];
     const jeux = locaux.some((j) => j.proprietes.some((x) => !proprietePart(classeLue(l), j.nom, x.nom, x.valeur))) ? rendreJeux(classeLue(l), a.proprietesIfc!, locaux) : a.proprietesIfc;
@@ -369,12 +459,15 @@ function rendreParObjet(recu: Modele, local: Modele, p: PositionAnnoncee): Model
       ...(s.reserve ? { donneesExtensions: joindre(base.donneesExtensions, s.reserve) } : {}) };
     if (serialisationStable(suite) !== serialisationStable(base)) reglages = suite;
   }
+  // La provenance d'un local importé ne se modifie pas en session : celle de l'hôte est rendue entière.
+  const ll = local.annotations?.locaux, rl = recu.annotations?.locaux;
+  const locauxRendus = ll && rl && table(rl, (l) => { const h = ll[l.id]?.ifc; return h && l.ifc && h.globalId === l.ifc.globalId && serialisationStable(h) !== serialisationStable(l.ifc) ? { ...l, ifc: h } : l; });
   const fondsGardes = Object.entries(local.annotations?.fonds ?? {}).filter(([, f]) => fondRetenu(f, p));
   const sections = Object.entries(local.annotations ?? {}).filter(([k]) => !Object.hasOwn(SECTIONS, k));
-  if (racine === recu.racine && definitions === recu.definitions && reglages === r && !fondsGardes.length && !sections.length) return recu;
+  if (racine === recu.racine && definitions === recu.definitions && reglages === r && locauxRendus === rl && !fondsGardes.length && !sections.length) return recu;
   const vides = { guides: {}, cotes: {}, textes: {}, plansDeCoupe: {}, materiaux: {}, balises: {} };
   const annotations: Annotations | undefined = recu.annotations || reglages || fondsGardes.length || sections.length
-    ? { ...(recu.annotations ?? vides), ...Object.fromEntries(sections), ...(reglages ? { reglages } : {}), ...(fondsGardes.length ? { fonds: { ...recu.annotations?.fonds, ...Object.fromEntries(fondsGardes) } } : {}) }
+    ? { ...(recu.annotations ?? vides), ...Object.fromEntries(sections), ...(locauxRendus ? { locaux: locauxRendus } : {}), ...(reglages ? { reglages } : {}), ...(fondsGardes.length ? { fonds: { ...recu.annotations?.fonds, ...Object.fromEntries(fondsGardes) } } : {}) }
     : undefined;
   return { ...recu, racine, definitions, ...(annotations ? { annotations } : {}) };
 }

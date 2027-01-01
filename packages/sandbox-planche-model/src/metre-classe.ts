@@ -238,6 +238,9 @@ function quantite(o: MesureOccurrenceClassee, unite: UniteMetreClasse, chevauche
       : { chemin: o.chemin, unite, quantite: null, motif: unite === "m³" && o.nombreFaces > 0 && o.motifVolume ? "non-solide" : "grandeur-absente" };
 }
 
+/** Une occurrence seule, hors de tout classement : sa quantité, ou pourquoi elle n'est pas évaluée. */
+export const quantiteOccurrence = (o: MesureOccurrenceClassee, unite: UniteMetreClasse): QuantiteMetreClasse => quantite(o, unite, false);
+
 /** Addition décimale de la représentation canonique JS, sans arrondir chaque occurrence. */
 function sommeDecimale(qs: readonly number[]): string | null {
   if (!qs.length) return null;

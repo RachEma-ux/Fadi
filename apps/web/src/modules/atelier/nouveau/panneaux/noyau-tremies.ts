@@ -26,11 +26,11 @@ export function niveauSansTremie(etat: ModeleAtelier, niveauId: string, details:
   if (!dalles.length) return dit("Aucune dalle à ce niveau.");
   const lues = details.filter((d) => d.niveauId === niveauId);
   if (!lues.length) return dit("Les dalles de ce niveau n'ont aucun vide.");
-  // Un sommet répété d'abord : c'est le seul défaut qui se corrige d'ici.
+  // Un sommet répété d'abord : c'est le seul défaut qui se corrige d'ici. Lu une seule fois, il n'est plus la cause de rien.
   const defauts = lues.flatMap((l) => {
     const dalle = dalles.find((d) => d.id === l.dalleId);
     const defaut = dalle ? defautContourDalle(dalle.params.contour) : null;
-    return dalle && defaut ? [{ dalle, defaut }] : [];
+    return dalle && defaut && !(defaut === "sommet-repete" && l.aireBrute !== null) ? [{ dalle, defaut }] : [];
   }).sort((a, b) => Number(b.defaut === "sommet-repete") - Number(a.defaut === "sommet-repete"));
   if (defauts[0]) {
     const { dalle, defaut } = defauts[0];

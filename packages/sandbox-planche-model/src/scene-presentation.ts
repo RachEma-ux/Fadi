@@ -20,6 +20,7 @@
  * par Blender) ; une matière dont l'image manque garde sa couleur et est comptée. La compression de la géométrie
  * (meshopt) se fait côté application, sur le résultat de `glbDeScene`.
  */
+import { normalesParAngle } from "./lissage.js";
 import type { PlacementImage } from "./surface-matiere.js";
 import { IDENTITE, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterGltf, matiereTexturee } from "./echanges-gltf.js";
@@ -368,6 +369,31 @@ export function echellesMaillages(json: Json): number[] {
   return r.map((e) => (e > 0 ? e : 1));
 }
 
+/**
+ * Morceaux d'un maillage soudé (triangles reliés par un sommet) montrés lisses : une normale au moins s'y écarte de celle de
+ * son triangle. Rend, par sommet, si son morceau est lisse. Des objets de même matière partagent un maillage : chacun est jugé
+ * pour lui, un objet à facettes reste à facettes à côté d'un objet lisse.
+ */
+function sommetsLisses(P: readonly Vec3[], triangles: readonly (readonly [number, number, number])[], normales: Float32Array, indices: Uint32Array): readonly boolean[] {
+  const parent = P.map((_, i) => i);
+  const racine = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
+    return i;
+  };
+  for (const [a, b, c] of triangles) parent[racine(b)] = racine(a), parent[racine(c)] = racine(a);
+  const lisses = new Set<number>();
+  triangles.forEach(([a, b, c], t) => {
+    const r = racine(a);
+    if (lisses.has(r)) return;
+    const n = cross(sub(P[b]!, P[a]!), sub(P[c]!, P[a]!)), l = len(n);
+    if (l > 0 && [0, 1, 2].some((k) => {
+      const i = 3 * indices[3 * t + k]!;
+      return (n.x * normales[i]! + n.y * normales[i + 1]! + n.z * normales[i + 2]!) / l < 0.9999;
+    })) lisses.add(r);
+  });
+  return P.map((_, i) => lisses.has(racine(i)));
+}
+
 function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: number): Reduction {
   const total = trianglesPoses(json, tableaux);
   if (total <= budget) return { tableaux, triangles: total, ecart: 0, gardes: 0 };
@@ -425,7 +451,9 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
         continue;
       }
       ecart = Math.max(ecart, e);
-      // Sommets par face et normales nettes, comme l'export.
+      // Sommets par face, comme l'export : normales nettes, sauf pour un morceau qui était lisse.
+      const lisse = inn !== undefined ? sommetsLisses(positions, avant, tableaux[inn] as Float32Array, ind) : [];
+      const lisses = lisse.includes(true) ? normalesParAngle(positions, apres, ANGLE_VIF) : null;
       const np = new Float32Array(apres.length * 9);
       const nn = new Float32Array(apres.length * 9);
       const ni = new Uint32Array(apres.length * 3);
@@ -437,7 +465,8 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
         const l = len(no) || 1;
         [A, B, C].forEach((P, k) => {
           np.set([P.x, P.y, P.z], 9 * t + 3 * k);
-          nn.set([no.x / l, no.y / l, no.z / l], 9 * t + 3 * k);
+          const n = (lisse[a] ? lisses?.[t]![k] : undefined) ?? { x: no.x / l, y: no.y / l, z: no.z / l };
+          nn.set([n.x, n.y, n.z], 9 * t + 3 * k);
           ni[3 * t + k] = 3 * t + k;
         });
       });

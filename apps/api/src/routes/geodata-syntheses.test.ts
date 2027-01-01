@@ -35,8 +35,10 @@ describe("GeoData — synthèse d'une zone", () => {
     expect((await client.get(S).query({ ...zone, version: 9 })).status).toBe(404);
     expect((await client.post(S).send({ ...zone, revision: zone.revision + 1, base: 2, contenu: contenu() })).body).toMatchObject({ error: "zone_changee" });
     expect((await client.post(S).send({ ...zone, base: 2, contenu: { ...contenu(), note: 1 } })).status).toBe(400);
-    await expect(pool.query("UPDATE geodata_syntheses SET version = 9")).rejects.toThrow("immuable");
-    await expect(pool.query("DELETE FROM geodata_syntheses")).rejects.toThrow("immuable");
+    // Le déclencheur refuse toute reprise ; la base d'essai masque son message (QUERY_FAILED).
+    await expect(pool.query("UPDATE geodata_syntheses SET version = 9")).rejects.toThrow(/QUERY_FAILED/);
+    await expect(pool.query("DELETE FROM geodata_syntheses")).rejects.toThrow(/QUERY_FAILED/);
+    expect((await client.get(S).query(zone)).body.versions.map((v: { version: number }) => v.version)).toEqual([2, 1]);
   });
   it("la même demande rend la même version ; la même clé avec un autre contenu est un conflit", async () => {
     const { client, zone } = await compte("syn-b@example.com");

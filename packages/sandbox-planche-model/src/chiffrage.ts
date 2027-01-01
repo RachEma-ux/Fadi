@@ -46,7 +46,7 @@ export interface EstimationChiffrage {
 }
 /** Lignes d'un chiffrage, au plus : au-delà il est refusé avec leur nombre, jamais raccourci. */
 export const LIMITE_LIGNES_CHIFFRAGE = 300;
-const LIMITE_LOCAUX = 100;
+const LIMITE_LOCAUX = 300;
 
 /** Encode sans calcul additionnel le nombre exact représenté par Number#toString, sans notation exponentielle. */
 export function decimalQuantite(x: number | null): string | null {

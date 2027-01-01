@@ -18,8 +18,9 @@ export function revetementsDocumentaires(m: Modele, w: FenetreVue, cadre: { min:
   const locaux = Object.values(m.annotations?.locaux ?? {});
   if (locaux.length > 500) return [];
   for (const l of locaux) {
-    const f = m.racine.faces[l.face];
-    if (!f || (f.balise && (w.remplacements?.cachees?.includes(f.balise) || m.annotations?.balises[f.balise]?.visible === false))) continue;
+    // Un local importé a son sol dans un objet : c'est cet objet qui porte la balise et peut être masqué.
+    const porteur = l.ifc?.support ? m.racine.occurrences[l.ifc.support.occurrence] : m.racine.faces[l.face];
+    if (!porteur || porteur.masquee || (porteur.balise && (w.remplacements?.cachees?.includes(porteur.balise) || m.annotations?.balises[porteur.balise]?.visible === false))) continue;
     const mesure = mesurerLocal(m, l);
     const point = mesure.centre;
     if (!point || mesure.niveau?.id !== niveau ||

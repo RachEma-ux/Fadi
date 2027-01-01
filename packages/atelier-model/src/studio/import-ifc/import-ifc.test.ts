@@ -48,7 +48,7 @@ describe("lireIfcStudio — IFC2X3 en millimètres (fixture écrite à la main)"
     expect(r.statut).toBe("pret");
     expect(r.rapport.schema).toBe("IFC2X3");
     expect(r.rapport.unite).toEqual({ origine: "fichier", nom: "MILLI METRE", facteur: 0.001 });
-    expect(r.rapport.entites).toEqual({ murs: 2, ouvertures: 2, portes: 1, fenetres: 1, dalles: 0, prismes: 1, total: 5 });
+    expect(r.rapport.entites).toEqual({ murs: 2, ouvertures: 2, portes: 1, fenetres: 1, dalles: 0, poteaux: 0, poutres: 0, prismes: 1, boites: 0, total: 5 });
     expect(r.rapport.niveaux).toBe(2);
     expect(r.rapport.bornes).toEqual({ min: { x: 0, y: 0 }, max: { x: 5, y: 4 } });
     expect(r.rapport.transformation).toBeNull();
@@ -111,6 +111,36 @@ describe("lireIfcStudio — unités lues, jamais supposées", () => {
     const r = lireIfcStudio(sans);
     expect(r).toMatchObject({ statut: "unite-inconnue", commandes: [], rapport: { unite: { origine: "inconnue", nom: null, facteur: null } } });
     expect(lireIfcStudio(RECETTE.replace(",(#20),#10);", ",(#20),$);")).statut).toBe("unite-inconnue");
+    expect(r.rapport.unite.motif).toBe("absente");
+  });
+
+  /** La fixture en pieds, avec d'autres unités dans l'`IfcUnitAssignment` du projet. */
+  const avecUnites = (liste: string, ...lignes: string[]) => ENPIEDS.replace("IFCUNITASSIGNMENT((#13));", ["IFCUNITASSIGNMENT((", liste, "));", ...lignes.map((l) => "\n" + l)].join(""));
+
+  it("G3-002 : deux unités de longueur différentes : refus, les deux sont nommées, dans les deux ordres", () => {
+    const pied = { nom: "FOOT", facteur: 0.3048 }, metre = { nom: "METRE", facteur: 1 };
+    for (const [liste, contradictoires] of [["#13,#11", [pied, metre]], ["#11,#13", [metre, pied]]] as const) {
+      const r = lireIfcStudio(avecUnites(liste));
+      expect(r.statut).toBe("unite-inconnue");
+      expect(r.commandes).toEqual([]);
+      expect(r.rapport.unite).toEqual({ origine: "inconnue", nom: null, facteur: null, motif: "contradictoire", contradictoires });
+      expect(r.rapport.entites.total).toBe(0);
+    }
+  });
+
+  it("G3-002 : une déclaration illisible à côté d'une unité lue : refus, l'autre n'est pas choisie", () => {
+    const pouce = "#15=IFCSIUNIT(*,.LENGTHUNIT.,.INCONNU.,.METRE.);", contexte = "#15=IFCCONTEXTDEPENDENTUNIT(#14,.LENGTHUNIT.,'module');";
+    for (const ligne of [pouce, contexte]) for (const liste of ["#13,#15", "#15,#13"]) {
+      const r = lireIfcStudio(avecUnites(liste, ligne));
+      expect(r.commandes).toEqual([]);
+      expect(r.rapport.unite).toEqual({ origine: "inconnue", nom: null, facteur: null, motif: "illisible" });
+    }
+  });
+
+  it("G3-002 : la même unité répétée, ou une unité d'un autre genre, ne contredit rien", () => {
+    const r = lireIfcStudio(avecUnites("#13,#16,#17", "#16=IFCCONVERSIONBASEDUNIT(#14,.LENGTHUNIT.,'PIED',#12);", "#17=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);"));
+    expect(r.rapport.unite).toEqual({ origine: "fichier", nom: "FOOT", facteur: 0.3048 });
+    expect(r.commandes).toEqual(lireIfcStudio(ENPIEDS).commandes);
   });
 
   it("IfcConversionBasedUnit : facteur déclaré dans le fichier (pied = 0,3048 m) ; profil IfcIndexedPolyCurve", () => {
@@ -230,5 +260,27 @@ describe("Éléments non natifs dans le document", () => {
     // Un second import retrouve le calque et ne réutilise aucun identifiant.
     const encore = applyStudioCommands(d, lireDxfStudio(texte, { document: d, conserverNonNatifs: true }).commandes);
     expect(encore.nonNatifs?.map((n) => n.id)).toEqual(["dxf-nn-1", "dxf-nn-2", "dxf-nn-3", "dxf-nn-4"]);
+  });
+});
+
+describe("contour de dalle en anomalie dans le fichier (FA-106)", () => {
+  const dalle = (points: string) => ENPIEDS.replace("0.3048", "1.").replace("IFCWALL('" + G("W") + "',$,'Mur'", "IFCSLAB('" + G("W") + "',$,'Dalle haute'").replace(".NOTDEFINED.);", ".FLOOR.);")
+    .replace("IFCINDEXEDPOLYCURVE(#124,(IFCLINEINDEX((1,2,3,4,1))),$)", "IFCINDEXEDPOLYCURVE(#124,$,$)").replace("((0.,0.),(10.,0.),(10.,1.),(0.,1.))", points);
+  const signale = (points: string) => { const r = lireIfcStudio(dalle(points)); expect(r.rapport.entites.prismes).toBe(1); return r.rapport.contoursDalles; };
+
+  it("un sommet répété est signalé avec le nom de la dalle ; la fermeture répétée n'en est pas un", () => {
+    expect(signale("((0.,0.),(10.,0.),(10.,0.),(10.,1.),(0.,1.),(0.,0.))")).toEqual([{ nom: "Dalle haute", sommetsRepetes: 1, cotesCourts: 0, contacts: 0 }]);
+    expect(signale("((0.,0.),(10.,0.),(10.,1.),(0.,1.),(0.,0.))")).toBeUndefined();
+  });
+  it("un point commun à deux segments qui se suivent n'est pas un sommet répété", () => {
+    const ifcSegments = dalle("((0.,0.),(10.,0.),(10.,1.),(0.,1.))").replace("(#124,$,$)", "(#124,(IFCLINEINDEX((1,2,3)),IFCLINEINDEX((3,4,1))),$)");
+    const r = lireIfcStudio(ifcSegments);
+    expect([r.rapport.entites.prismes, r.rapport.contoursDalles]).toEqual([1, undefined]);
+  });
+  it("un côté de 1 mm au plus et un étranglement sont signalés, et gardés tels quels", () => {
+    const court = lireIfcStudio(dalle("((0.,0.),(10.,0.),(10.0005,0.),(10.,1.),(0.,1.))"));
+    expect(court.rapport.contoursDalles).toEqual([{ nom: "Dalle haute", sommetsRepetes: 0, cotesCourts: 1, contacts: 0 }]);
+    expect(court.commandes.find((c) => c.toolId === "studio.solide.prisme")).toMatchObject({ params: { profile: { length: 5 } } });
+    expect(signale("((0.,0.),(10.,0.),(10.,4.),(5.,0.0005),(0.,4.))")).toEqual([{ nom: "Dalle haute", sommetsRepetes: 0, cotesCourts: 0, contacts: 2 }]);
   });
 });

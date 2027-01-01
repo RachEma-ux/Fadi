@@ -6,7 +6,7 @@
 import { MOTIF_DEMANDE_RESEAU, nonEvalue, rubrique, type ResultatAnalyse, type RubriqueAnalyse, type SourceAnalyse } from "@parcours/geodata-model";
 import { isochroneNoeuds } from "../mobilite.js";
 import type { Executeur } from "../terrain/services.js";
-import { champsReseau, SQL_NOEUD_DEPART, type ModeAcces } from "../trajets-acces.js";
+import { champsReseau, type ModeAcces } from "../trajets-acces.js";
 import { ferme, surLaZone, type Lecture, type Producteur } from "./contrat.js";
 import { piecesAttendues } from "./sans-resultat.js";
 import { COLONNES_COUCHE, enCouche, SQL_COUCHES_MESURABLES, type LigneCouche } from "./couches-publiees.js";
@@ -20,6 +20,7 @@ export const MOTIFS_RESEAU = {
   mode: "Le réseau n’a aucun tronçon pour ce mode.",
   vitesse: "Ce réseau ne porte pas ses temps de parcours : donnez une vitesse.",
   incomplet: "Le réseau a des tronçons sans nœud ou sans temps de parcours.",
+  morceaux: "Le réseau a des tronçons en plusieurs morceaux séparés.",
   taille: "Le réseau est trop grand pour être parcouru à la demande.",
   equipements: "Aucune source d’équipements ne nomme ses accès sur ce réseau.",
 } as const;
@@ -71,15 +72,35 @@ export function parcourir(troncons: readonly Troncon[], depart: string, secondes
   return { noeuds: new Set(temps.keys()), metres, loin };
 }
 
+/**
+ * Tronçons d'un mode ($1 couche, $2 mode), chacun en une seule ligne orientée. Un tronçon en plusieurs parties (MultiLineString) est
+ * suivi dans l'ordre de ses parties quand chacune commence où finit la précédente. Sinon `ligne` est nulle : aucun raccord n'est supposé.
+ */
+const SQL_LIGNES = `SELECT proprietes, geom, CASE GeometryType(geom) WHEN 'LINESTRING' THEN CASE WHEN NOT ST_IsEmpty(geom) THEN geom END
+    WHEN 'MULTILINESTRING' THEN (SELECT CASE WHEN bool_and(suite) THEN ST_MakeLine(partie ORDER BY rang) END FROM (
+      SELECT d.geom AS partie, d.path[1] AS rang, coalesce(ST_Equals(lag(ST_EndPoint(d.geom)) OVER (ORDER BY d.path[1]), ST_StartPoint(d.geom)), true) AS suite
+      FROM ST_Dump(geodata_objets.geom) d) parties) END AS ligne
+  FROM geodata_objets WHERE couche_id = $1 AND proprietes->>'mode' = $2`;
+
+interface Depart { morceles: number; noeud: string | null; lon: number; lat: number; distance: number }
+/** Nœud du mode le plus proche de ($3, $4), et nombre de tronçons dont le tracé n'est pas continu. */
+async function lireDepart(ex: Executeur, d: DemandeReseau, lon: number, lat: number): Promise<Depart> {
+  const { rows: [r] } = await ex.query<Depart>(`WITH l AS MATERIALIZED (${SQL_LIGNES}),
+    e AS (SELECT proprietes->>'noeud_depart' AS noeud, ST_StartPoint(ligne) AS p FROM l UNION ALL SELECT proprietes->>'noeud_arrivee', ST_EndPoint(ligne) FROM l),
+    n AS (SELECT noeud, ST_X(p) AS lon, ST_Y(p) AS lat, ST_Distance(p::geography, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography) AS distance
+      FROM e WHERE noeud <> '' AND p IS NOT NULL ORDER BY distance, noeud LIMIT 1)
+    SELECT m.morceles, n.* FROM (SELECT count(*) FILTER (WHERE ligne IS NULL)::int AS morceles FROM l) m LEFT JOIN n ON true`, [d.reseau, d.mode, lon, lat]);
+  return r!;
+}
+
 async function lireTroncons(ex: Executeur, d: DemandeReseau, lon: number, lat: number, durees: boolean): Promise<Troncon[]> {
   // Avec une vitesse, aucun tronçon hors du rayon parcouru en ligne droite ne peut être atteint.
   const rayon = durees ? null : d.minutes * 60 * (d.vitesseKmh! / 3.6);
-  const { rows } = await ex.query<Troncon>(`WITH d AS (SELECT ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography AS p)
-    SELECT nullif(proprietes->>'noeud_depart', '') AS a, nullif(proprietes->>'noeud_arrivee', '') AS b, ST_Length(geom::geography) AS metres,
+  const { rows } = await ex.query<Troncon>(`WITH d AS (SELECT ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography AS p), l AS (${SQL_LIGNES})
+    SELECT nullif(proprietes->>'noeud_depart', '') AS a, nullif(proprietes->>'noeud_arrivee', '') AS b, ST_Length(ligne::geography) AS metres,
       CASE WHEN jsonb_typeof(proprietes->'duree_s') = 'number' THEN (proprietes->>'duree_s')::float8 END AS duree,
-      ST_Distance(ST_StartPoint(geom)::geography, d.p) AS "loinA", ST_Distance(ST_EndPoint(geom)::geography, d.p) AS "loinB"
-    FROM geodata_objets CROSS JOIN d WHERE couche_id = $1 AND proprietes->>'mode' = $2 AND GeometryType(geom) = 'LINESTRING'
-      AND ($5::float8 IS NULL OR ST_DWithin(geom::geography, d.p, $5)) LIMIT $6`, [d.reseau, d.mode, lon, lat, rayon, TRONCONS_MAX + 1]);
+      ST_Distance(ST_StartPoint(ligne)::geography, d.p) AS "loinA", ST_Distance(ST_EndPoint(ligne)::geography, d.p) AS "loinB"
+    FROM l CROSS JOIN d WHERE ($5::float8 IS NULL OR ST_DWithin(geom::geography, d.p, $5)) LIMIT $6`, [d.reseau, d.mode, lon, lat, rayon, TRONCONS_MAX + 1]);
   return rows;
 }
 
@@ -108,12 +129,10 @@ export async function calculerReseau(l: Lecture, analyse: AnalyseReseau, d: Dema
       ST_X(ST_PointOnSurface(z.geom)) AS lon, ST_Y(ST_PointOnSurface(z.geom)) AS lat
     ${SQL_COUCHES_MESURABLES} WHERE c.id = $2`, [l.zone.geo, d.reseau]);
   if (!c) return non(MOTIFS_RESEAU.choix);
-  const { rows: [depart] } = await l.ex.query<{ noeud: string; distance: number }>(SQL_NOEUD_DEPART, [d.reseau, d.mode, c.lon, c.lat, ""]);
-  if (!depart) return non(MOTIFS_RESEAU.incomplet);
-  const { rows: [pos] } = await l.ex.query<{ lon: number; lat: number }>(`SELECT ST_X(p) AS lon, ST_Y(p) AS lat FROM (
-    SELECT CASE WHEN proprietes->>'noeud_depart' = $3 THEN ST_StartPoint(geom) ELSE ST_EndPoint(geom) END AS p FROM geodata_objets
-    WHERE couche_id = $1 AND proprietes->>'mode' = $2 AND GeometryType(geom) = 'LINESTRING' AND $3 IN (proprietes->>'noeud_depart', proprietes->>'noeud_arrivee') LIMIT 1) t`, [d.reseau, d.mode, depart.noeud]);
-  const troncons = await lireTroncons(l.ex, d, pos!.lon, pos!.lat, reseau.durees);
+  const depart = await lireDepart(l.ex, d, c.lon, c.lat);
+  if (depart.morceles) return non(MOTIFS_RESEAU.morceaux);
+  if (!depart.noeud) return non(MOTIFS_RESEAU.incomplet);
+  const troncons = await lireTroncons(l.ex, d, depart.lon, depart.lat, reseau.durees);
   if (troncons.length > TRONCONS_MAX) return non(MOTIFS_RESEAU.taille);
   const atteint = parcourir(troncons, depart.noeud, d.minutes * 60, reseau.durees ? null : d.vitesseKmh);
   if (!atteint) return non(MOTIFS_RESEAU.incomplet);

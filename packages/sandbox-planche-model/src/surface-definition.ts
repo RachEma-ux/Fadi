@@ -10,7 +10,7 @@
  * faces existe toujours (`GrandeursMetre.faces`), sous son nom, sans lien avec un prix.
  */
 import { estRigide } from "./formats-3d.js";
-import { appliquer, positionsFace, type Contexte, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
+import { appliquer, importeEnPartieDe, positionsFace, videsNonPercesDe, type Contexte, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { baieDeMenuiserie, menuiserieDeOccurrence } from "./menuiseries-generees.js";
 import { empreintesTopologiquesDe, estMatrice, longueursConservees } from "./qualification-baies-ifc.js";
 import { surfaceRampante, toitureIntacte } from "./toitures.js";
@@ -133,9 +133,12 @@ export function lecteurSurfaces(m: Modele): (o: Occurrence, genre: string | unde
       return b && estRigide(W) ? definie(b.largeur * b.hauteur, "baie") : modifiee;
     }
     if (genre) return absente;
+    // Objet reçu avec un vide non percé, ou lu en partie seulement : sa surface se tait, comme son volume.
+    const recue = m.definitions[o.definition];
+    const incomplet = videsNonPercesDe(o, recue) > 0 || importeEnPartieDe(recue);
     if (o.ifc) {
       const { classe, baie } = o.ifc;
-      if (classe === "IfcSlab" || classe === "IfcRoof") return o.donnees?.["ifc"]?.["vides"] === VIDES_IFC_LUS ? plaque() : videsNonLus;
+      if (classe === "IfcSlab" || classe === "IfcRoof") return !incomplet && o.donnees?.["ifc"]?.["vides"] === VIDES_IFC_LUS ? plaque() : videsNonLus;
       if (classe !== "IfcDoor" && classe !== "IfcWindow") return absente;
       const { largeur, hauteur } = baie ?? {};
       if (!baie || baie.motif !== null || typeof largeur !== "number" || typeof hauteur !== "number" || !(largeur > 0) || !(hauteur > 0)) return absente;
@@ -144,6 +147,7 @@ export function lecteurSurfaces(m: Modele): (o: Occurrence, genre: string | unde
       return pose && estMatrice(pose.transformation) && longueursConservees(pose.transformation, W) && empreinte(o.definition) === pose.empreinte
         ? definie(largeur * hauteur, "baie") : modifiee;
     }
+    if (incomplet) return videsNonLus;
     const s = support && surfacePlane(support.contexte, support.monde);
     return s ? definie(s, "plane") : absente;
   };

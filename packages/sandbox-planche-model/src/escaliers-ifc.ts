@@ -1,5 +1,5 @@
 /** Décomposition d'un escalier natif. Les noms et l'ordre des sous-groupes ne sont jamais des preuves. */
-import { guidIfc } from "./echanges-ifc.js";
+import { globalIdsNiveaux, guidIfc } from "./echanges-ifc.js";
 import { niveauFini } from "./escaliers.js";
 import { isolerEscalier } from "./escaliers-f10.js";
 import { lireFouleeEscalier } from "./escaliers-foulee.js";
@@ -8,13 +8,14 @@ import type { Id, Modele } from "./geometrie-libre.js";
 import { enumDe, lireStep, refDe, refsDe, texteDe } from "./ifc-step.js";
 import type { LectureIfcStructure } from "./ifc-structure.js";
 import { maillageDuSolide, type Maillage } from "./maillage.js";
+import { matieresDuSolide, type MaillagePlanche } from "./representation.js";
 
 interface Partie {
   readonly classe: "IfcStairFlight" | "IfcSlab" | "IfcMember";
   readonly globalId: string;
   readonly nom: string;
   readonly occurrences: readonly Id[];
-  readonly maillages: readonly Maillage[];
+  readonly maillages: readonly (Maillage & Pick<MaillagePlanche, "matieres" | "versoOmis">)[];
   /** Valeurs propres d'une volée, avec ce qui n'a pas pu être écrit ; absent pour les autres pièces. */
   readonly mesure?: MesureFouleeIfc;
 }
@@ -23,6 +24,8 @@ export interface DecompositionEscalier {
   readonly globalId: string;
   readonly nom: string;
   readonly depart: Id;
+  /** GlobalId de l'étage de départ dans l'IFC exporté (Q15). */
+  readonly etage: string;
   readonly arrivee: Id;
   readonly parties: readonly Partie[];
   readonly limites: readonly string[];
@@ -46,7 +49,12 @@ export function decomposerEscalier(m: Modele, occurrence: Id, options: { readonl
   const restants = new Set(solides);
   function partie(classe: Partie["classe"], cle: string, nom: string, occurrences: Id[]) {
     if (!occurrences.length || !occurrences.every(id => restants.delete(id))) return false;
-    const maillages = occurrences.map(id => maillageDuSolide(isole,id));
+    // Matière d'une pièce : celle de la face, sinon de la pièce, sinon de l'escalier.
+    const maillages = occurrences.map(id => {
+      const t = maillageDuSolide(isole,id);
+      const piece = isole.definitions[o.definition]!.contenu.occurrences[id];
+      return { ...t, ...matieresDuSolide(isole,id,t,piece?.materiau ?? o.materiau ?? null) };
+    });
     if (maillages.some(t => !t.triangles.length || !t.positions.every(Number.isFinite))) return false;
     parties.push({ classe, globalId: guidIfc(JSON.stringify([globalId,classe,cle])), nom, occurrences, maillages });
     return true;
@@ -91,7 +99,8 @@ export function decomposerEscalier(m: Modele, occurrence: Id, options: { readonl
   for (const [i, p] of surfaces.entries()) if (p.classe === "IfcStairFlight") parties[parties.indexOf(p)] = { ...p, mesure: mesures[i]! };
   if (restants.size || new Set([globalId,...parties.map(p => p.globalId)]).size !== parties.length+1)
     return { ok: false, motif: "pièce non attribuée ou identité IFC ambiguë" };
-  return { ok: true, escalier: { occurrence, globalId, nom, depart, arrivee, parties, limites } };
+  const etage = globalIdsNiveaux(Object.values(m.annotations?.niveaux ?? {})).get(depart) ?? guidIfc("niveau|" + depart);
+  return { ok: true, escalier: { occurrence, globalId, nom, depart, etage, arrivee, parties, limites } };
 }
 
 /** Contrôler la relation, les classes et chaque triangle en coordonnées monde après relecture. */
@@ -110,7 +119,7 @@ export function verifierDecomposition(contenu: string, lu: LectureIfcStructure, 
     const e = enfants.find(x => x && texteDe(x.args[0]) === p.globalId);
     const objet = lu.objets.find(x => x.globalId === p.globalId);
     if (!e || !objet || e.type !== p.classe.toUpperCase() || objet.classe !== p.classe ||
-        objet.etage !== guidIfc("niveau|" + escalier.depart) ||
+        objet.etage !== escalier.etage ||
         (p.classe === "IfcSlab" && enumDe(e.args[8]) !== "LANDING")) return false;
     let i = 0;
     for (const t of p.maillages) for (const indice of t.triangles) {

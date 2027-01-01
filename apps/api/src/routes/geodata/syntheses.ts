@@ -83,7 +83,8 @@ export function synthesesRouter() {
       if (avant) return avant;
       if (etat === "changee") return { refus: "zone" } as const;
       const [derniere] = await requete<{ version: number }>("SELECT version FROM geodata_syntheses WHERE zone_id = $1 AND auteur_id = $2 ORDER BY version DESC LIMIT 1", [zone, auteur], db);
-      if ((derniere?.version ?? null) !== base) return { refus: "conflit" } as const;
+      // La même demande, enregistrée par un envoi simultané entre les deux lectures, n'est pas un conflit.
+      if ((derniere?.version ?? null) !== base) return await dejaServie() ?? { refus: "conflit" } as const;
       if ((base ?? 0) >= VERSIONS_MAX) return { refus: "quota" } as const;
       const [ligne] = await requete<Ligne>(`INSERT INTO geodata_syntheses (id, espace_id, auteur_id, zone_id, zone_revision, version, contenu, empreinte, cle)
         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9) ON CONFLICT DO NOTHING RETURNING ${COLONNES}`,

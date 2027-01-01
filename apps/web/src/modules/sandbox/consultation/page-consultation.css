@@ -331,3 +331,239 @@
 .consultation[data-consultation-en-visite] > :not(.consultation-vue) {
   display: none;
 }
+/* Ombres : date, heure et rejeu, à droite sur ordinateur, en bas au téléphone. */
+.consultation-ombres {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 12px;
+  width: 320px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 12px 16px 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1b4d42;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  font-size: 15px;
+  touch-action: pan-y;
+}
+.consultation-ombres.est-reduit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: visible;
+  padding: 8px;
+}
+.consultation-ombres header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.consultation-ombres h2 {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+}
+.consultation-ombres h3 {
+  margin: 14px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.consultation-ombres p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.consultation-ombres output {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.consultation-ombres button {
+  min-height: 44px;
+  font: inherit;
+  color: #1b4d42;
+  cursor: pointer;
+}
+.consultation-ombres button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.consultation-ombres :is(button, summary, input[type="range"]):focus-visible,
+.consultation-ombres-date:focus-within {
+  outline: 3px solid #1a5fd6;
+  outline-offset: 2px;
+}
+.consultation .consultation-ombres .sandbox-picto[data-teinte] {
+  flex: none;
+  color: inherit;
+}
+.consultation-ombres .est-icone {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+.consultation-ombres .est-principal {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: #1b4d42;
+  color: #ffffff;
+  font-weight: 600;
+}
+.consultation-ombres.est-reduit .est-principal {
+  width: 48px;
+}
+.consultation-ombres .est-lien {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+}
+.consultation-ombres input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  accent-color: #1b4d42;
+}
+.consultation-ombres-ligne {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.consultation-ombres-date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid rgba(27, 77, 66, 0.45);
+  border-radius: 8px;
+}
+.consultation-ombres-date input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.consultation-ombres-graduations {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #5c6f6b;
+}
+.consultation-ombres-pas,
+.consultation-ombres-figees > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.consultation-ombres-pas button {
+  flex: 1 1 0;
+}
+.consultation-ombres-pas button,
+.consultation-ombres-figees button {
+  padding: 0 11px;
+  border: 1px solid rgba(27, 77, 66, 0.45);
+  border-radius: 22px;
+  background: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+.consultation-ombres-figees p {
+  margin: 4px 0 6px;
+}
+.consultation-ombres-figees button[aria-pressed="true"] {
+  background: #1b4d42;
+  color: #ffffff;
+}
+.consultation-ombres details {
+  margin-top: 4px;
+  color: #5c6f6b;
+  font-size: 14px;
+}
+.consultation-ombres summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+.consultation-ombres details p {
+  margin-top: 4px;
+}
+@media (max-width: 700px) {
+  .consultation-ombres {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-height: 56%;
+    padding: 8px 16px 12px;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.18);
+  }
+  .consultation-ombres [data-consultation-ombres-commande="reduire"],
+  .consultation-ombres [data-consultation-ombres-commande="agrandir"] {
+    transform: rotate(180deg);
+  }
+  /* Date et heure sur une ligne, lecture à côté du curseur : le bâtiment garde la moitié de l'écran. */
+  .consultation-ombres-instant,
+  .consultation-ombres:not(.est-reduit) .consultation-ombres-course {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+  .consultation-ombres-instant > :first-child {
+    gap: 8px;
+  }
+  .consultation-ombres-instant > div > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .consultation-ombres-course > input {
+    flex: 1 1 0;
+    order: 2;
+  }
+  .consultation-ombres .consultation-ombres-course > .est-principal {
+    order: 1;
+    width: 48px;
+  }
+  .consultation-ombres-course > .est-principal > span:last-child:not(.sandbox-picto),
+  .consultation-ombres-graduations {
+    display: none;
+  }
+  .consultation-ombres-course > .consultation-ombres-pas {
+    order: 1;
+    flex: 1 1 100%;
+  }
+  .consultation-ombres h3 {
+    margin-top: 6px;
+  }
+}

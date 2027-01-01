@@ -180,10 +180,24 @@ const DESSINS: Record<string, Record<string, string>> = { "1": {
   facade: "ea783e727937e59338381d63b2f259bf",
   axonometrie: "8423bc72c0aff05efaf4ed0660fe47ee",
   isometrique: "154746ecef7a72d969af2a06c7185665",
+},
+// Les côtés des corps extrudés sont tournés vers l'extérieur : l'axonométrie change. Les autres vues ne changent que d'empreinte.
+"3": {
+  plan: "5e8aea1dffb97fc76a4184fb2a540248",
+  "plan-etage": "9e7d912966101676f24ba17044f7852f",
+  masse: "e14253f354f24f4bb3c444f7d0d1705d",
+  detail: "7abc626b91fae19c9385d777617c7f90",
+  coupe: "b86b39bbf5c79bfc603d7f63b9f11a95",
+  facade: "7114509b14aa1fcb428c126eb7e13304",
+  axonometrie: "b3cd1e2281396863ca8619568a8183b3",
+  isometrique: "59b64d21d7202922970a34ac14a94b3e",
 } };
-const IFC: Record<string, string> = { "1": "4e39692596825f9d93c15d8eca897af8" };
+// 2 : renvoi de plan omis, côtés tournés vers l'extérieur.
+const IFC: Record<string, string> = { "1": "4e39692596825f9d93c15d8eca897af8", "2": "faa07d595e181a4c8322d01ab806357f" };
 // L'empreinte couvre aussi les trous de dalle et les noyaux rendus par le rapport ; les octets du rapport n'ont pas changé.
-const QUANTITES: Record<string, { rapport: string; empreinte: string }> = { "1": { rapport: "c4b2afb94eb0942127f6557cf31c8874", empreinte: "707310aa77c7b8d3" } };
+const QUANTITES: Record<string, { rapport: string; empreinte: string }> = { "1": { rapport: "c4b2afb94eb0942127f6557cf31c8874", empreinte: "707310aa77c7b8d3" },
+  // Même modèle, mêmes lignes ; l'empreinte, écrite dans le rapport, nomme la version.
+  "2": { rapport: "d7c398685833d37b68d29f46b75012f3", empreinte: "bb33991a0323004f" } };
 
 describe("version du calcul des documents, second relevé : une occurrence de chaque classe", () => {
   afterEach(() => { vi.doUnmock("./version-calcul.js"); vi.resetModules(); });

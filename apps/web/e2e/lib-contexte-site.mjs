@@ -77,7 +77,15 @@ export async function preparerContexte({ courriel, centre: [lon, lat] }) {
         { geometrie: ligne([i * 100, 5], [(i + 1) * 100, 5]), proprietes: { noeud_depart: `N${i}`, noeud_arrivee: `N${i + 1}`, mode: "marche", ...(duree ? { duree_s: duree } : {}) } },
         { geometrie: ligne([(i + 1) * 100, 5], [i * 100, 5]), proprietes: { noeud_depart: `N${i + 1}`, noeud_arrivee: `N${i}`, mode: "marche", ...(duree ? { duree_s: duree } : {}) } }]).flat();
       const champs = ["noeud_depart", "noeud_arrivee", "mode"];
-      const reseau = await publier({ cle: `temoin-reseau-${s}`, titre: "Réseau piéton témoin", type: "ligne", exposees: champs, objets: arcs(null) });
+      // Arc N1 → N2 et son retour en deux parties qui se suivent : même longueur, même sens, rien n'est perdu.
+      const pietons = arcs(null), parties = (...l) => ({ type: "MultiLineString", coordinates: l.map((x) => x.coordinates) });
+      pietons[2].geometrie = parties(ligne([100, 5], [140, 5]), ligne([140, 5], [200, 5]));
+      pietons[3].geometrie = parties(ligne([200, 5], [140, 5]), ligne([140, 5], [100, 5]));
+      const reseau = await publier({ cle: `temoin-reseau-${s}`, titre: "Réseau piéton témoin", type: "ligne", exposees: champs, objets: pietons });
+      // Un arc en deux morceaux séparés de 10 m : le calcul entier est refusé avec son motif.
+      const morceles = arcs(null);
+      morceles[2].geometrie = parties(ligne([100, 5], [140, 5]), ligne([150, 5], [200, 5]));
+      await publier({ cle: `temoin-reseau-morcele-${s}`, titre: "Réseau témoin morcelé", type: "ligne", exposees: champs, objets: morceles });
       await publier({ cle: `temoin-reseau-temps-${s}`, titre: "Réseau témoin avec temps", type: "ligne", exposees: [...champs, "duree_s"], objets: arcs(100) });
       await publier({ cle: `temoin-acces-${s}`, titre: "Équipements reliés témoins", type: "point", exposees: ["categorie", "noeud_acces", "couche_reseau"], objets: [
         { nom: "École témoin", geometrie: point(300, 10), proprietes: { categorie: "école", noeud_acces: "N3", couche_reseau: reseau } },

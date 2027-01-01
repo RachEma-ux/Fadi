@@ -11,9 +11,9 @@ Légende : **C** conservé · **T** transformé (dit au rapport) · **O** omis (
 | Format | Sens | Où | Producteur | Contrôle |
 | --- | --- | --- | --- | --- |
 | IFC 4.3 (`IFC4X3_ADD2`, ISO 16739-1:2024) | export | Atelier « Exporter → Maquette IFC 4.3 », catalogue (`/documents/atelier/modele.ifc`) | écriture directe, `exporterIfc` (D-013) | IfcOpenShell 0.9.0 en CI : schéma, règles EXPRESS, effectifs, géométrie d'un échantillon (`apps/api/test-corpus/ifc/`) |
-| IFC (IFC2X3, IFC4, IFC4X3) | import | Atelier « Importer → Maquette IFC… », `POST /projects/:id/atelier/import-ifc` | lecture web-ifc 0.0.78 (MPL-2.0) côté serveur, `commandesImportIfc` | aller-retour P.118 en CI (relu, importé, réexporté, revalidé) ; test API |
+| IFC (IFC2X3, IFC4, IFC4X3) | import | Atelier « Importer → Maquette IFC… », `POST /projects/:id/atelier/import-ifc` | lecture web-ifc 0.0.78 (MPL-2.0) côté serveur, `commandesImportIfc` ; fin du fichier absente : refus ; entités de type inconnu et objets sans forme : comptés au rapport | aller-retour P.118 en CI (relu, importé, réexporté, revalidé) ; test API |
 | STEP AP214 (ISO 10303-21, écrit par OCCT via occt-wasm 5.6.1), millimètres déclarés et écrits (X-221) | export | fiche d'un `solide-exact` « Télécharger STEP », bouton « Exporter STEP » de la barre, `GET /projects/:id/atelier/solides-exacts/:objetId/export.step` (P2-1, D-182) | `MoteurExact.exporterStep` côté serveur (brep canonique + pose) | test API aller-retour (export relu par `importStep`, même volume à 1e-6 m³) ; recette `p2-noyau-exact.mjs` |
-| STEP (AP203 / AP214 / AP242 lus par OCCT) | import | Échanges « Importer → Pièce STEP… », `POST /projects/:id/atelier/import-step?niveauId=…` (P2-1) | lecture serveur, un `solide-exact` par solide du fichier, opération `import-step` tracée avec l'unité lue dans le fichier ; unité absente, ambiguë ou inconnue : refus (X-221). Un import antérieur n'est pas recalculé, sa fiche invite à contrôler ses dimensions | recette `p2-noyau-exact.mjs` (tube exporté puis réimporté, même volume) |
+| STEP (AP203 / AP214 / AP242 lus par OCCT) | import | Échanges « Importer → Pièce STEP… », `POST /projects/:id/atelier/import-step?niveauId=…` (P2-1) | lecture serveur, un `solide-exact` par solide du fichier, opération `import-step` tracée avec l'unité lue dans le fichier ; unité absente, ambiguë ou inconnue : refus (X-221) ; formes déclarées sans solide lu : comptées et dites (`nonReprises`, `step-formes.ts`). Un import antérieur n'est pas recalculé, sa fiche invite à contrôler ses dimensions | recette `p2-noyau-exact.mjs` (tube exporté puis réimporté, même volume) |
 | DXF R12 ASCII | export | vues et feuilles (lot 5), plan de niveau (lot 4) | `dxfVue`, `dxfFeuille`, `dxfNiveau` | tests unitaires, reproductibilité |
 | DXF ASCII (R12 à 2018) | import 2D | Atelier « Importer → Plan DXF (2D)… » | `commandesImportDxf` (navigateur, par commandes) | tests unitaires, recette e2e |
 | PDF, SVG | export | vues, feuilles (lot 5) | `pdfVue`, `pdfFeuille`, `svgVue`, `svgFeuille` | reproductibilité octet pour octet |
@@ -66,9 +66,9 @@ Légende : **C** conservé · **T** transformé (dit au rapport) · **O** omis (
 | porte, fenêtre, ouverture | C `IfcDoor` / `IfcWindow` + `IfcOpeningElement`, `IfcRelVoidsElement`, `IfcRelFillsElement` ; porte au sens renseigné : repère propre et `OperationType` `SINGLE_SWING_LEFT` / `RIGHT`, `DOUBLE_DOOR_SINGLE_SWING`, `SLIDING_TO_LEFT` / `RIGHT` (D-037, D-047) | T : représentation importée ; `IfcOpeningElement` O (vide déjà dans l'hôte) | T : symbole conventionnel ; battant selon le sens renseigné, sinon convention signalée (D-037) | — | C |
 | dalle | C `IfcSlab` `FLOOR`, plate : profil à trous ; en pente : `Tessellation` | T : représentation importée | T | — | C |
 | toiture | C `IfcRoof` agrégeant `IfcSlab` `ROOF` (plate : extrusion ; en pente : `Tessellation` ; bipente sans pente renseignée : écrite plate, signalé au rapport) | T : le pan importé ; `IfcRoof` sans corps O | T : contour, faîtage | — | C |
-| escalier | C `IfcStair` `Tessellation`, `Pset_StairCommon` | T : représentation importée ; escalier sans corps O | T : foulée, flèche | — | C |
+| escalier | C `IfcStair` `Tessellation`, `Pset_StairCommon` ; volées de mêmes départ, groupe et arrivée déclarés, qui se suivent jusqu'à l'arrivée : un `IfcStair` sans corps agrégeant ses `IfcStairFlight` ; renvoi de plan : O, nommé au rapport | T : représentation importée ; escalier sans corps O | T : foulée, flèche | — | C |
 | poteau | C `IfcColumn` extrudé | T : représentation importée | T : poché | — | C |
-| pièce, espace | C `IfcSpace` agrégé à l'étage, `Qto_SpaceBaseQuantities`, `Fadi_Piece` | T : représentation importée `IfcSpace` (ni coupée ni occultante dans les vues) | T : contour, code, nom, aire | — | C |
+| pièce, espace | C `IfcSpace` agrégé à l'étage, `Qto_SpaceBaseQuantities`, `Fadi_Piece` ; repère que la source ne relie pas au plan : `Fadi_Piece.RepereRelieAuPlan` à faux | T : représentation importée `IfcSpace` (ni coupée ni occultante dans les vues) | T : contour, code, nom, aire | — | C |
 | zone | T `IfcZone` sans géométrie, membres par `IfcRelAssignsToGroup` | O (pas de géométrie) | T : contour | — | C |
 | solide | C `IfcBuildingElementProxy`, rôle en `ObjectType` et `Fadi_Solide.Role` (jamais reclassé) | T : représentation importée | T | — | C |
 | garde-corps | C `IfcRailing` `GUARDRAIL`, `Fadi_GardeCorps` | T : représentation importée | T | — | C |
@@ -104,8 +104,7 @@ Légende : **C** conservé · **T** transformé (dit au rapport) · **O** omis (
 
 ## Hors périmètre (déclaré)
 
-`IfcStairFlight`, bibliothèques
-(`IfcProjectLibrary`), calques IFC (`IfcPresentationLayerWithStyle`), `XREF` DXF dont le fichier n'est pas joint
+Bibliothèques (`IfcProjectLibrary`), calques IFC (`IfcPresentationLayerWithStyle`), `XREF` DXF dont le fichier n'est pas joint
 (signalée au rapport), DWG. À l'import IFC, le type, les matériaux (couches et épaisseurs) et les propriétés simples sont
 repris en propriétés importées « déclarées » des représentations, jamais réinterprétés.
 Conformité IFC **testée**, jamais « certifiée » (D-006) ; l'ouverture dans un visualiseur tiers est un constat du

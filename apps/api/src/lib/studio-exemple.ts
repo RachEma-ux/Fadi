@@ -49,15 +49,15 @@ export function estProjetExempleP118(sourceExampleId: string | null | undefined)
   return sourceExampleId === STUDIO_EXEMPLE_P118.exampleId && exampleNativeModel(STUDIO_EXEMPLE_P118.exampleId) !== null;
 }
 
-/** Conversion des plans de l'exemple et sa signature (commandes et poteaux de source). */
+/** Conversion des plans de l'exemple et sa signature (commandes, poteaux et locaux de source). */
 export interface ConversionSignee { conversion: ConversionExempleP118; version: number; empreinte: string; prefixe: string }
 /**
- * Empreinte du résultat entier de la conversion : niveaux convertis (commandes, poteaux de source) ET niveaux refusés
+ * Empreinte du résultat entier de la conversion : niveaux convertis (commandes, poteaux et locaux de source) ET niveaux refusés
  * (identité et rapport de leurs motifs) ; un refus qui change donne une autre empreinte, donc d'autres identifiants.
  */
 export function empreinteConversionP118(conversion: Pick<ConversionExempleP118, "niveaux" | "niveauxRefuses">): string {
   const contenu = {
-    niveaux: conversion.niveaux.map((n) => [n.niveauId, n.nom, n.commandes, n.poteauxSource]),
+    niveaux: conversion.niveaux.map((n) => [n.niveauId, n.nom, n.commandes, n.poteauxSource, n.locauxSource]),
     niveauxRefuses: conversion.niveauxRefuses.map((n) => [n.niveauId, n.nom, n.rapport]),
   };
   return createHash("sha256").update(JSON.stringify(contenu)).digest("hex").slice(0, 12);
@@ -175,13 +175,13 @@ export async function installerExempleStudio(projectId: string, actorId: string)
   const rapportInitial = rapportDe(signee, new Map());
   const marquage: StudioExampleInstall = { exampleId: STUDIO_EXEMPLE_P118.exampleId, version: signee.version, empreinte: signee.empreinte, prefixe, complete: false, rapport: rapportInitial };
   const creation = await createStudioStudy(projectId, actorId, STUDIO_EXEMPLE_P118.nom, prefixe, {
-    ecriture, nomVarianteInitiale: premier.nom, exampleInstall: marquage, initialisationExemple: { poteauxSource: premier.poteauxSource },
+    ecriture, nomVarianteInitiale: premier.nom, exampleInstall: marquage, initialisationExemple: { poteauxSource: premier.poteauxSource, locauxSource: premier.locauxSource },
   });
   const studyId = creation.study.id;
   const tetes: { niveau: ConversionNiveauP118; variantId: string; base: string }[] = [{ niveau: premier, variantId: creation.variant.id, base: creation.variant.headRevisionId }];
   for (const niveau of conversion.niveaux.slice(1)) {
     const v = await createStudioVariant(projectId, studyId, actorId, niveau.nom, idVariante(prefixe, niveau.niveauId),
-      undefined, ecriture, { poteauxSource: niveau.poteauxSource });
+      undefined, ecriture, { poteauxSource: niveau.poteauxSource, locauxSource: niveau.locauxSource });
     tetes.push({ niveau, variantId: v.variant.id, base: v.variant.headRevisionId });
   }
   for (const t of tetes) {

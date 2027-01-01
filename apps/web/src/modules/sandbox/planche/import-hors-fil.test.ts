@@ -405,6 +405,13 @@ describe("PL2-069 — lecture des fichiers de référence", () => {
     expect(issue).toEqual({ genre: "erreur", code: "unite" });
   });
 
+  it("IFC à deux unités : la contradiction est dite, et l'échelle déjà choisie permet de le relire", async () => {
+    const texte = ifcReferenceEssai().replace(/#(\d+)=IFCSIUNIT\(\*,\.LENGTHUNIT\.,\$,\.METRE\.\);/, "$&\n#90001=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);").replace("IFCUNITASSIGNMENT((", "IFCUNITASSIGNMENT((#90001,");
+    const lire = (metresParUnite?: number) => avecPortWorker((env) => lireReferenceHorsFil({ format: "ifc", donnees: new Blob([texte]), archive: false, ...(metresParUnite ? { metresParUnite } : {}) }, new AbortController().signal, env));
+    expect(await lire()).toEqual({ genre: "erreur", code: "unite-contradictoire" });
+    expect(await lire(0.001)).toMatchObject({ genre: "fichier-reference-lu", echelleFichier: 0.001 });
+  });
+
   it("sans Worker, refuse sans lire le Blob ni créer de travailleur", async () => {
     const blob = new Blob([obj]);
     const lire = vi.spyOn(blob, "arrayBuffer");

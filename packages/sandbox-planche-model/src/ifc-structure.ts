@@ -5,8 +5,8 @@
  * - Lecture : étages (IfcBuildingStorey), trame (IfcGrid, axes en polylignes), géoréférencement (IfcMapConversion et
  *   IfcProjectedCRS, ou les jeux ePset_MapConversion / ePset_ProjectedCRS d'IFC2X3), objets avec leur classe, leur
  *   GlobalId, leur étage et leur géométrie (IfcTriangulatedFaceSet, IfcPolygonalFaceSet, faces à IfcPolyLoop,
- *   IfcExtrudedAreaSolid d'un profil rectangle ou polyligne, trous compris, IfcMappedItem, premier opérande d'un
- *   IfcBooleanResult). (LOD-V) Les ouvertures (IfcRelVoidsElement) percent leur hôte ; un vide non percé est annoncé.
+ *   IfcExtrudedAreaSolid d'un profil rectangle ou polyligne, arcs et trous compris, IfcMappedItem, IfcBooleanResult
+ *   en différence). (LOD-V) Les ouvertures (IfcRelVoidsElement) percent leur hôte ; un vide non percé est annoncé.
  *   Les autres géométries ne sont pas lues : comptées, jamais ignorées en silence.
  * - Export par classes : un IfcBuildingStorey par niveau, IfcWall pour les murs, IfcSpace pour les locaux, la classe et
  *   le GlobalId gardés pour un objet importé, IfcBuildingElementProxy sinon ; schéma IFC2X3, IFC4 ou IFC4X3_ADD2 ;
@@ -15,7 +15,7 @@
  * - Contrôle avant émission : constats, jamais de correction.
  */
 import { lireEscaliers, preparerEscaliersImportes, scellerEscaliers, typeEscalierIfc, typeVoleeIfc, type FouleeLueIfc, type MotifEscalierModifie, type PerteEscalierIfc, type PieceEscalierLue, type PieceEscalierPosee } from "./ifc-escalier-importe.js";
-import { estIfcRoot } from "./ifc-root.js";
+import { estIfcRoot, METHODE_METRE_FADI } from "./ifc-root.js";
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
 import { JEU_CREDITS_RELIEF, origineIfcDe, type OrigineIfc } from "./origine-ifc.js";
 import { empreinteFaces, scellerImportIfc } from "./preuve-ouvrage.js";
@@ -23,24 +23,32 @@ import { typeToitIfc, lireToitures, poserToitures, preparerToitures, type PerteT
 import type { MotifFouleeIfc } from "./escaliers-foulee-ifc.js";
 import { decomposerEscalier, verifierDecomposition, type DecompositionEscalier } from "./escaliers-ifc.js";
 import type { Maillage } from "./maillage.js";
-import { ajouterNiveau } from "./niveaux.js";
+import { ajouterNiveau, estGlobalIdIfc } from "./niveaux.js";
 import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
-import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, videsNonPercesDe, type Definition, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
-import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
-import { chaineIfc, ecrireCreditsRelief, guidIfc } from "./echanges-ifc.js";
-import { construireImport, poserImport, type MaillageLu } from "./echanges-import.js";
+import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, importeEnPartieDe, videsNonPercesDe, type Definition, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
+import { type ArgStep, type EntiteIfcStep, type ObjetEcarteIfc, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
+import { ajouterParentIfc, etagesAtteintsIfc, type EtageAmbiguIfc } from "./etages-objets-ifc.js";
+import { classeIfc, sansFormePropre } from "./echanges-ifc-lecture.js";
+import { chaineIfc, ecrireCreditsRelief, globalIdNiveau, globalIdsNiveaux, guidIfc } from "./echanges-ifc.js";
+import { construireImport, exigerUniteIfc, poserImport, retenirUniteIfc, type MaillageLu, type UniteNonLueIfc } from "./echanges-import.js";
 import type { ContenuImporte } from "./geometrie-libre.js";
-import { maillagesPlanche } from "./representation.js";
+import { maillagesPlanche, type MaillagePlanche } from "./representation.js";
+import { peintreIfc, separerParMatiere, type BilanMatieresIfc } from "./matieres-ifc.js";
 import { SYSTEME_VERTICAL_MAX, type QualiteAltitude, type StatutValeur, desaccordVertical, systemeVerticalPlanche } from "./altitude-zero.js";
 import { axesQuadrillage, type PointDeBase, estFacteurProjection } from "./point-de-base.js";
 import { nonEtanchesDe } from "./echanges.js";
 import { ecrireZipCompresse, estZip, lireZip } from "./zip.js";
-import { locauxTries, mesurerLocal } from "./locaux.js";
+import { locauxTries, mesurerLocal, solLocalIfc } from "./locaux.js";
 import { dimensionsMurConservees, mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { classificationsDe, cleTable } from "./classification.js";
 import { verifierExigences } from "./exigences-bim.js";
 import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
+import { bilanElectriciteIfc, ecrireElectriciteIfc, type BilanElectriciteIfc } from "./electricite-ifc.js";
+import { gardeCorpsDuModele } from "./garde-corps.js";
+import { rampeIntacte, rampesDuModele, tronconsEnPlan, type Rampe } from "./rampes.js";
+import { SuiviCouleurs, lireStylesIfc, poserMatieresIfc, reunirCouleursIfc, type CouleursIfc, type PeintureIfc } from "./couleurs-ifc.js";
+import { quantitesMetreIfc, type QuantitesMetreIfc } from "./quantites-ifc.js";
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
 import { releverBaiesIfc, baiesAReemettre, scellerBaies, type BaieLueIfc, type PerteBaieIfc } from "./qualification-baies-ifc.js";
 import { traceBaie } from "./baies.js";
@@ -49,7 +57,10 @@ import { dalleDeOccurrence, dalleIntacte, dallesDuModele } from "./dalles.js";
 import { toituresDuModele } from "./toitures.js";
 import { escaliersDuModele } from "./escaliers.js";
 import type { GenreBaie } from "./annotations.js";
-import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
+import { BornesLectureIfc, ELEMENTS_A_FACES, noterRefus, percerHoteIfc, repartirOuvertures, SOMMETS_FACE_IFC, trianglesFaceIfc, VIDE_DEJA_PERCE, type CorpsIfc, type DecoupeNonFaiteIfc, type FormeOuverture, type MotifDecoupeIfc, type MoteurDecoupe, type RefusDecoupes } from "./decoupes-ifc.js";
+import { decouperBooleenIfc, planDemiEspace, type DemiEspaceIfc } from "./booleens-ifc.js";
+import { sub, v3 } from "./vecteur.js";
+import { pointsCourbeIndexee, type SegmentIndexeIfc } from "./courbes-indexees-ifc.js";
 import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
 import { qualifierPoteauxIfc, type OptionsQualificationPoteaux, type PoteauIfcAQualifier, type PoteauIfcQualifie } from "./qualification-poteaux-ifc.js";
 import { descriptionVariante, modeleCompte, varianteComptee } from "./variantes-vue.js";
@@ -69,6 +80,16 @@ export interface EtageIfcStructure {
   readonly nom: string;
   /** Altitude (m) : Elevation, sinon la hauteur du placement de l'étage. */
   readonly altitude: number;
+}
+
+/** Étage dont l'altitude ne peut pas être établie : Elevation absente et position illisible. Il n'est pas créé. */
+export interface EtageNonEvalueIfc {
+  readonly globalId: string;
+  readonly nom: string;
+  readonly altitude: null;
+  readonly motif: "placement-illisible" | "definition-step-dupliquee";
+  /** Objets du fichier rangés à cet étage : ils sont importés sans niveau. */
+  readonly objets: number;
 }
 
 export interface AxeIfc {
@@ -97,13 +118,24 @@ export interface GeoreferencementIfc {
   readonly statutNord: StatutValeur | null;
 }
 
+/** `coordonnees-absentes` : Est ou Nord manque ; `repere-du-contexte` : le repère auquel ils se rapportent manque, est illisible ou n'est pas l'origine du projet. */
+export type MotifGeorefNonEvalue = "coordonnees-absentes" | "repere-du-contexte";
+
 /** Jeu de propriétés du site qui porte la qualité de la position, lisible sans Fadi. */
 const JEU_GEOREF = "Fadi_Georeferencement";
 const STATUTS_IFC = { declaree: "déclaré", estimee: "estimé" } as const;
 const statutEcrit = (x: StatutValeur | null): string => (x ? STATUTS_IFC[x] : "non précisé");
 const statutLu = (x: string | null): StatutValeur | null => (x === STATUTS_IFC.declaree ? "declaree" : x === STATUTS_IFC.estimee ? "estimee" : null);
 
+/** Nom de type d'un objet reçu, tel que lu ; `utilisateur` : son PredefinedType est USERDEFINED. */
+export interface TypeObjetIfc {
+  readonly nom: string;
+  readonly utilisateur: boolean;
+}
+
 export interface ObjetIfcStructure {
+  /** Une partie de sa géométrie n'a pas été lue : le volume de l'objet n'est pas évalué ; absent = lue en entier. */
+  readonly enPartie?: true;
   /** (LOD-V) Nombre de vides déclarés et non percés : le volume de l'objet n'est pas évalué ; absent = aucun. */
   readonly decoupesNonFaites?: number;
   /** Volée, palier ou support d'un escalier décomposé, avec le lien à son IfcStair. */
@@ -112,6 +144,8 @@ export interface ObjetIfcStructure {
   readonly globalId: string;
   readonly classe: string;
   readonly nom: string;
+  /** Nom de type écrit dans le fichier (ObjectType) ; absent = aucun. */
+  readonly typeObjet?: TypeObjetIfc;
   /** GlobalId de l'étage qui le contient ; `null` = aucun. */
   readonly etage: string | null;
   /** Classe et contenants lus dans le fichier. */
@@ -121,15 +155,29 @@ export interface ObjetIfcStructure {
   /** Coordonnées monde en mètres, 3 par sommet. */
   readonly positions: readonly number[];
   readonly triangles: readonly number[];
+  /** (X-402) Couleur lue, par rang dans `couleurs.matieres` ; absente = aucune. */
+  readonly peinture?: PeintureIfc;
 }
 
 export interface LectureIfcStructure extends ToituresLues {
   readonly schema: string | null;
-  /** Mètres par unité de longueur du fichier. */
+  /** Mètres par unité de longueur du fichier ; sans valeur tant que `uniteNonLue` est présent. */
   readonly echelle: number;
+  /** Le fichier ne donne pas son unité de longueur et aucune n'a été choisie : rien ne se pose. */
+  readonly uniteNonLue?: UniteNonLueIfc;
+  /** L'unité vient de l'utilisateur, pas du fichier. */
+  readonly uniteChoisie?: true;
   readonly etages: readonly EtageIfcStructure[];
+  /** Étages à l'altitude non évaluée, avec leur motif ; absent = aucun. */
+  readonly etagesNonEvalues?: readonly EtageNonEvalueIfc[];
+  /** Objets que le fichier rattache à plusieurs étages : `etage` y est `null`, aucun n'est choisi. */
+  readonly etagesAmbigus?: readonly EtageAmbiguIfc[];
+  /** Objets écartés parce que leur numéro est défini plusieurs fois dans le fichier. */
+  readonly ecartes?: readonly ObjetEcarteIfc[];
   readonly axes: readonly AxeIfc[];
   readonly georef: GeoreferencementIfc | null;
+  /** Le fichier annonce un géoréférencement qui ne se lit pas en entier : il n'est ni complété ni posé. */
+  readonly georefNonEvalue?: MotifGeorefNonEvalue;
   readonly objets: readonly ObjetIfcStructure[];
   /** Objets dont la géométrie n'a pas pu être lue (codage non pris en charge), par classe. */
   readonly nonLus: Readonly<Record<string, number>>;
@@ -157,6 +205,8 @@ export interface LectureIfcStructure extends ToituresLues {
   readonly globalIdsDoubles?: number;
   /** Escaliers décomposés dont l'agrégation n'est pas attestée par le fichier, avec leur motif ; absent = aucun. */
   readonly pertesEscaliers?: readonly PerteEscalierIfc[];
+  /** (X-402) Couleurs du fichier ; absent = il n'en porte pas. */
+  readonly couleurs?: CouleursIfc;
 }
 
 /** Classes IFC (en capitales STEP) d'éléments et leur casse d'origine. */
@@ -200,7 +250,7 @@ export function texteIfcDe(donnees: string | Uint8Array): string {
 const FACTEURS: Readonly<Record<string, number>> = { MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 };
 
 /** `booleens` : moteur qui perce les ouvertures ; sans lui, chaque ouverture est annoncée non percée. */
-export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly booleens?: MoteurDecoupe; readonly bornes?: BornesLectureIfc } = {}): LectureIfcStructure {
+export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly booleens?: MoteurDecoupe; readonly bornes?: BornesLectureIfc; readonly metresParUnite?: number } = {}): LectureIfcStructure {
   const bornes = o.bornes ?? new BornesLectureIfc();
   const contenu = texteIfcDe(donnees);
   const f = lireStep(contenu);
@@ -238,32 +288,34 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   };
 
   // Unité de longueur du projet : celle de IfcProject.UnitsInContext (les unités propres à un repère cartographique,
-  // IfcProjectedCRS.MapUnit, n'y entrent pas) ; à défaut d'affectation, la dernière unité de longueur du fichier ;
-  // mètre par défaut. SI (préfixe) ou unité convertie (pied, pouce).
-  const facteurUnite = (u: EntiteIfcStep): number | null => {
+  // IfcProjectedCRS.MapUnit, n'y entrent pas) ; à défaut d'affectation, celles du fichier.
+  // Sans unité lisible, ou si deux unités se contredisent, rien n'est supposé : l'unité est à choisir (`metresParUnite`). SI (préfixe) ou unité convertie (pied, pouce).
+  const facteurUnite = (u: EntiteIfcStep, vues: ReadonlySet<number> = new Set()): number | null => {
+    if (vues.has(u.id)) return null;
     if (u.type === "IFCSIUNIT") {
-      if (enumDe(u.args[1]) !== "LENGTHUNIT") return null;
+      if (enumDe(u.args[1]) !== "LENGTHUNIT" || enumDe(u.args[3]) !== "METRE") return null;
       const pre = enumDe(u.args[2]);
-      return pre ? (FACTEURS[pre] ?? 1) : 1;
+      return pre ? (FACTEURS[pre] ?? null) : 1;
     }
     if (u.type === "IFCCONVERSIONBASEDUNIT") {
       if (enumDe(u.args[1]) !== "LENGTHUNIT") return null;
       const mesure = get(refDe(u.args[3]));
       const v = nombreDe(mesure?.args[0]);
       const base = get(refDe(mesure?.args[1]));
-      const pre = base ? enumDe(base.args[2]) : null;
-      return v !== null ? v * (pre ? (FACTEURS[pre] ?? 1) : 1) : null;
+      const metres = base ? facteurUnite(base, new Set([...vues, u.id])) : null;
+      return v !== null && v > 0 && metres !== null ? v * metres : null;
     }
     return null;
   };
-  let echelle = 1;
   const affectation = get(refDe(parType("IFCPROJECT")[0]?.args[8]));
   const unitesProjet = affectation?.type === "IFCUNITASSIGNMENT" ? refsDe(affectation.args[0]).map((r) => get(r)).filter((u): u is EntiteIfcStep => !!u) : null;
-  const candidates = unitesProjet ?? [...parType("IFCSIUNIT"), ...parType("IFCCONVERSIONBASEDUNIT")];
-  for (const u of candidates) {
-    const k = facteurUnite(u);
-    if (k !== null) echelle = k;
-  }
+  const carteSeule = new Set(parType("IFCPROJECTEDCRS").map((c) => refDe(c.args[6])));
+  // L'unité de base d'une conversion n'est pas une unité du dessin.
+  const bases = new Set(parType("IFCMEASUREWITHUNIT").map((x) => refDe(x.args[1])));
+  const candidates = unitesProjet ?? [...parType("IFCSIUNIT"), ...parType("IFCCONVERSIONBASEDUNIT")].filter((u) => !carteSeule.has(u.id) && !bases.has(u.id));
+  const unite = o.metresParUnite !== undefined ? { metres: o.metresParUnite } : retenirUniteIfc(candidates.filter((u) => enumDe(u.args[1]) === "LENGTHUNIT").map((u) => facteurUnite(u)));
+  const uniteNonLue: UniteNonLueIfc | null = "motif" in unite ? unite.motif : null;
+  const echelle = "metres" in unite ? unite.metres : 1;
 
   const point = (id: number | null): number[] => {
     const p = get(id);
@@ -307,6 +359,9 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   const pts: number[] = [];
   const tris: number[] = [];
   let illisible = false;
+  const styles = lireStylesIfc(E);
+  let suivi = new SuiviCouleurs(styles);
+  let couleursPerdues = 0;
   // (LOD-V) Vides de l'objet en cours : percés, ou refusés avec leur motif.
   let percees = 0;
   let refus: RefusDecoupes = new Map();
@@ -326,7 +381,9 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     if (c?.type === "IFCPOLYLINE") return refsDe(c.args[0]).map((r) => point(r));
     if (c?.type === "IFCINDEXEDPOLYCURVE") {
       const liste = get(refDe(c.args[0]));
-      return listeDe(liste?.args[0]).map((p) => listeDe(p).map((x) => nombreDe(x) ?? 0)).map((p) => [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0]);
+      const points = listeDe(liste?.args[0]).map((p) => listeDe(p).map((x) => nombreDe(x) ?? 0)).map((p) => v3(p[0] ?? 0, p[1] ?? 0, p[2] ?? 0));
+      const segments = Array.isArray(c.args[1]) ? listeDe(c.args[1]).map((s): SegmentIndexeIfc => (s !== null && typeof s === "object" && "type" in s ? { type: s.type, rangs: listeDe(s.valeur).map((x) => nombreDe(x) ?? 0) } : { type: "", rangs: [] })) : null;
+      return (pointsCourbeIndexee(points, segments, echelle)?.points ?? []).map((p) => [p.x, p.y, p.z]);
     }
     if (c?.type === "IFCCOMPOSITECURVE") {
       // Une courbe composée peut en contenir d'autres, voire elle-même : au-delà des bornes, contour non lu.
@@ -344,6 +401,12 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       return r;
     }
     return [];
+  };
+  /** Contour fermé d'un plan (z = 0), sans son point de fermeture répété. */
+  const boucle2d = (id: number | null): number[][] => {
+    const c = polyligne(id).map((p) => [p[0]!, p[1]!, 0]);
+    if (c.length > 1 && Math.hypot(c[0]![0]! - c[c.length - 1]![0]!, c[0]![1]! - c[c.length - 1]![1]!) < 1e-9) c.pop();
+    return c;
   };
   /** Face dont les trous sont comptés, percés ou refusés. */
   const poserTrous = (poly: number[][], trous: number[][][], Mx: M) => {
@@ -397,12 +460,43 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
       }
       const avant = tris.length;
       item(it, Mx, profondeur);
+      suivi.forme(id, avant / 3, tris.length / 3, it.type === "IFCBOOLEANRESULT" || it.type === "IFCBOOLEANCLIPPINGRESULT");
       const faits = (tris.length - avant) / 3;
       if (partage) bornes.compterProfilPartage(faits);
       else if (deja && it.type !== "IFCMAPPEDITEM" && !ELEMENTS_A_FACES.has(it.type)) bornes.compterRepetition(faits, it.type === "IFCEXTRUDEDAREASOLID");
     }
     return true;
   };
+  /** Second opérande d'une découpe, en mètres : demi-espace ou solide ; `null` s'il n'est pas lu en entier. Rien n'en reste dans l'objet. */
+  const secondOperande = (a: ArgStep | undefined, Mx: M, profondeur: number): CorpsIfc | DemiEspaceIfc | null => {
+    const e = get(refDe(a));
+    if (!e) return null;
+    const metres = (p: readonly number[]) => v3(p[0]! * echelle, p[1]! * echelle, p[2]! * echelle);
+    if (e.type === "IFCHALFSPACESOLID" || e.type === "IFCBOXEDHALFSPACE" || e.type === "IFCPOLYGONALBOUNDEDHALFSPACE") {
+      const plan = get(refDe(e.args[0])), position = refDe(plan?.args[0]), accord = enumDe(e.args[1]);
+      if (plan?.type !== "IFCPLANE" || !get(position) || (accord !== "T" && accord !== "F")) return null;
+      const P = mul(Mx, placementAxes(position));
+      const d = planDemiEspace(metres(appliquer(P, 0, 0, 0)), metres(appliquer(P, 1, 0, 0)), metres(appliquer(P, 0, 1, 0)), metres(appliquer(P, 0, 0, 1)), accord === "T");
+      if (!d || e.type !== "IFCPOLYGONALBOUNDEDHALFSPACE") return d;
+      const cadre = refDe(e.args[2]), contour = boucle2d(refDe(e.args[3]));
+      if (!get(cadre) || contour.length < 3) return null;
+      const C = mul(Mx, placementAxes(cadre));
+      return { ...d, borne: { contour: contour.map((p) => metres(appliquer(C, p[0]!, p[1]!, 0))), axe: sub(metres(appliquer(C, 0, 0, 1)), metres(appliquer(C, 0, 0, 0))) } };
+    }
+    const avant = { illisible, percees, refus, points: pts.length, triangles: tris.length }, couleurs = suivi;
+    suivi = new SuiviCouleurs(null);
+    illisible = false;
+    refus = new Map();
+    items([a!], Mx, profondeur + 1);
+    const lu = !illisible && !refus.size && tris.length > avant.triangles ? corpsDepuis(avant.points, avant.triangles) : null;
+    ({ illisible, percees, refus } = avant);
+    suivi = couleurs;
+    pts.length = avant.points;
+    tris.length = avant.triangles;
+    return lu;
+  };
+  /** Géométrie lue depuis ces rangs, en mètres. */
+  const corpsDepuis = (point0: number, triangle0: number): CorpsIfc => ({ positions: pts.slice(point0).map((v) => v * echelle), triangles: tris.slice(triangle0).map((i) => i - point0 / 3) });
   const item = (it: EntiteIfcStep, Mx: M, profondeur: number): void => {
     switch (it.type) {
       case "IFCTRIANGULATEDFACESET":
@@ -418,7 +512,11 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
         const base = pts.length / 3;
         for (const c of coords) pts.push(...appliquer(Mx, c[0] ?? 0, c[1] ?? 0, c[2] ?? 0));
         const v = (i: number) => (pn.length ? (pn[i] ?? i) : i);
-        for (const t of idx) if (t.length === 3 && t.every((i) => v(i) >= 0 && v(i) < coords.length)) tris.push(base + v(t[0]!), base + v(t[1]!), base + v(t[2]!));
+        idx.forEach((t, rang) => {
+          if (t.length !== 3 || !t.every((i) => v(i) >= 0 && v(i) < coords.length)) return;
+          tris.push(base + v(t[0]!), base + v(t[1]!), base + v(t[2]!));
+          suivi.face(it.id, rang, tris.length / 3 - 1, tris.length / 3);
+        });
         return;
       }
       case "IFCPOLYGONALFACESET": {
@@ -428,11 +526,12 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
           illisible = true;
           return;
         }
-        for (const fr of refsDe(it.args[2])) {
-          const fa = get(fr);
+        for (const [rang, fr] of refsDe(it.args[2]).entries()) {
+          const fa = get(fr), avant = tris.length / 3;
           const idx = listeDe(fa?.args[0]).map((x) => (nombreDe(x) ?? 1) - 1);
           const boucles = fa?.type === "IFCINDEXEDPOLYGONALFACEWITHVOIDS" ? listeDe(fa.args[1]).map((b) => listeDe(b).map((x) => coords[(nombreDe(x) ?? 1) - 1] ?? [0, 0, 0])) : [];
           if (!face([fr], () => poserTrous(idx.map((i) => coords[i] ?? [0, 0, 0]), boucles, Mx))) return;
+          suivi.face(it.id, rang, avant, tris.length / 3);
         }
         return;
       }
@@ -453,11 +552,6 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
         const h = nombreDe(it.args[3]) ?? 0;
         let contour: number[][] = [];
         let vides: number[][][] = [];
-        const boucle2d = (id: number | null): number[][] => {
-          const c = polyligne(id).map((p) => [p[0]!, p[1]!, 0]);
-          if (c.length > 1 && Math.hypot(c[0]![0]! - c[c.length - 1]![0]!, c[0]![1]! - c[c.length - 1]![1]!) < 1e-9) c.pop();
-          return c;
-        };
         if (profil?.type === "IFCRECTANGLEPROFILEDEF") {
           const Mpr = placementAxes(refDe(profil.args[2]));
           const dx = (nombreDe(profil.args[3]) ?? 0) / 2;
@@ -527,38 +621,87 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
         return;
       }
       case "IFCBOOLEANRESULT":
-      case "IFCBOOLEANCLIPPINGRESULT":
-        // Premier opérande seulement : la découpe n'est pas calculée, elle est annoncée (LOD-V).
-        if (enumDe(it.args[0]) !== "UNION") refuser("operation-non-calculee");
-        else illisible = true;
+      case "IFCBOOLEANCLIPPINGRESULT": {
+        const operation = enumDe(it.args[0]);
+        const [point0, triangle0] = [pts.length, tris.length];
         items([it.args[1]!], Mx, profondeur + 1);
+        // Une réunion n'est lue que par son premier opérande : l'objet est importé en partie.
+        if (operation === "UNION") illisible = true;
+        if (operation === "UNION" || tris.length === triangle0) return;
+        const r = decouperBooleenIfc(operation, corpsDepuis(point0, triangle0), secondOperande(it.args[2], Mx, profondeur), o.booleens, bornes);
+        if (r.motif) return refuser(r.motif);
+        percees++;
+        const avant = tris.length / 3;
+        pts.length = point0;
+        tris.length = triangle0;
+        for (const v of r.corps.positions) pts.push(v / echelle);
+        for (const t of r.corps.triangles) tris.push(t + point0 / 3);
+        suivi.recouper(triangle0 / 3, avant, tris.length / 3);
         return;
+      }
       default:
         illisible = true;
     }
   };
 
   // Étages.
-  const etages: EtageIfcStructure[] = parType("IFCBUILDINGSTOREY").map((s) => {
-    const Mz = placementObjet(refDe(s.args[5]));
+  // Sans Elevation, la hauteur vient de la position : chaque maillon doit se lire, une position illisible ne vaut pas 0.
+  const refusPlacement = (depart: number | null): EtageNonEvalueIfc["motif"] | null => {
+    const vus = new Set<number>();
+    const lire = (id: number | null, type: string): EntiteIfcStep | EtageNonEvalueIfc["motif"] => {
+      if (id !== null && f.definitionsRepetees?.has(id)) return "definition-step-dupliquee";
+      const e = get(id);
+      return e?.type === type ? e : "placement-illisible";
+    };
+    const triplet = (e: EntiteIfcStep) => {
+      const c = listeDe(e.args[0]).map(nombreDe);
+      return c.length === 3 && c.every((v) => v !== null && Number.isFinite(v)) ? (c as number[]) : null;
+    };
+    for (let id = depart; ; ) {
+      const p = lire(id, "IFCLOCALPLACEMENT");
+      if (typeof p === "string") return p;
+      if (vus.has(p.id) || vus.size > 64) return "placement-illisible";
+      vus.add(p.id);
+      const axes = lire(refDe(p.args[1]), "IFCAXIS2PLACEMENT3D");
+      if (typeof axes === "string") return axes;
+      const origine = lire(refDe(axes.args[0]), "IFCCARTESIANPOINT");
+      if (typeof origine === "string") return origine;
+      if (!triplet(origine)) return "placement-illisible";
+      const directions: number[][] = [];
+      for (const a of [axes.args[1], axes.args[2]]) {
+        if (a === null || a === undefined) continue;
+        const d = lire(refDe(a), "IFCDIRECTION");
+        if (typeof d === "string") return d;
+        const v = triplet(d);
+        if (!v || !v.some((x) => x !== 0)) return "placement-illisible";
+        directions.push(norme(v));
+      }
+      if (directions.length === 2 && Math.hypot(...vect(directions[0]!, directions[1]!)) < 1e-9) return "placement-illisible";
+      if (p.args[0] === null) return null;
+      id = refDe(p.args[0]);
+    }
+  };
+  const etages: EtageIfcStructure[] = [];
+  const nonEvalues: { readonly step: number; readonly etage: Omit<EtageNonEvalueIfc, "objets"> }[] = [];
+  for (const s of parType("IFCBUILDINGSTOREY")) {
+    const placement = refDe(s.args[5]);
     const el = nombreDe(s.args[9]);
-    return { globalId: texteDe(s.args[0]) ?? "", nom: texteDe(s.args[2]) ?? texteDe(s.args[7]) ?? "Étage", altitude: (el ?? Mz[11]!) * echelle };
-  });
+    const identite = { globalId: texteDe(s.args[0]) ?? "", nom: texteDe(s.args[2]) ?? texteDe(s.args[7]) ?? "Étage" };
+    const motif = el === null ? refusPlacement(placement) : null;
+    if (motif) nonEvalues.push({ step: s.id, etage: { ...identite, altitude: null, motif } });
+    else etages.push({ ...identite, altitude: (el ?? placementObjet(placement)[11]!) * echelle });
+  }
   etages.sort((a, b) => a.altitude - b.altitude);
 
   // Contenance : élément → étage (IfcRelContainedInSpatialStructure, puis décomposition IfcRelAggregates).
-  const etageDe = new Map<number, string>();
-  const idEtage = new Map(parType("IFCBUILDINGSTOREY").map((s) => [s.id, texteDe(s.args[0]) ?? ""]));
-  for (const r of parType("IFCRELCONTAINEDINSPATIALSTRUCTURE")) {
-    const st = refDe(r.args[5]);
-    const g = st !== null ? idEtage.get(st) : undefined;
-    if (g) for (const e of refsDe(r.args[4])) etageDe.set(e, g);
+  const etagesParNumero = new Map(parType("IFCBUILDINGSTOREY").map((x) => [x.id, x]));
+  const parents = new Map<number, Set<number>>();
+  for (const [type, structure, membres] of [["IFCRELCONTAINEDINSPATIALSTRUCTURE", 5, 4], ["IFCRELAGGREGATES", 4, 5]] as const) for (const r of parType(type)) {
+    const parent = refDe(r.args[structure]);
+    if (parent !== null) for (const enfant of refsDe(r.args[membres])) ajouterParentIfc(parents, enfant, parent);
   }
-  for (const r of parType("IFCRELAGGREGATES")) {
-    const parent = refDe(r.args[4]);
-    const g = parent !== null ? (idEtage.get(parent) ?? etageDe.get(parent)) : undefined;
-    if (g) for (const e of refsDe(r.args[5])) if (!etageDe.has(e)) etageDe.set(e, g);
-  }
+  const liens = { estEtage: (id: number) => etagesParNumero.has(id), parents };
+  const etagesAmbigus: EtageAmbiguIfc[] = [];
 
   const ajouterA = (m: Map<number, number[]>, cle: number, id: number) => {
     const l = m.get(cle);
@@ -582,6 +725,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     illisible = false;
     percees = 0;
     refus = new Map();
+    suivi = new SuiviCouleurs(styles);
     const Mo = placementObjet(refDe(e.args[5]));
     for (const rr of refsDe(forme.args[2])) {
       const repr = get(rr);
@@ -606,6 +750,11 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   let decoupesFaites = 0;
   const videsPerces = new Set<number>();
 
+  const ecartes = (f.ambiguites?.produitsExclus ?? []).map(({ type, globalId, nom }): ObjetEcarteIfc => {
+    const classe = SANS_STANDARD(CASSE.get(type) ?? classeIfc(type));
+    return { globalId, classe, nom: nom ?? classe, motif: "numero-repete" };
+  });
+  const ecarter = (e: EntiteIfcStep, classe: string, motif: ObjetEcarteIfc["motif"]) => ecartes.push({ globalId: texteDe(e.args[0]) ?? "", classe, nom: texteDe(e.args[2]) || classe, motif });
   // Objets.
   const origineDe = origineIfcDe(E, (a) => { const r = refDe(a); return r === null ? refsDe(a) : [r]; });
   const baiesImportees = releverBaiesIfc(f);
@@ -616,38 +765,56 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   const sansForme: { globalId: string; classe: string }[] = [];
   for (const e of E.values()) {
     const classe = CASSE.get(e.type);
-    if (!classe || e.type === "IFCOPENINGELEMENT") continue;
-    const lu = corpsDe(e);
+    if (!classe) {
+      // Un produit a un placement (6e attribut) ou une forme (7e) : une classe que la Planche ne reprend pas est dite, jamais tue.
+      const place = get(refDe(e.args[5]))?.type === "IFCLOCALPLACEMENT", forme = get(refDe(e.args[6]))?.type === "IFCPRODUCTDEFINITIONSHAPE";
+      if ((place || forme) && !sansFormePropre(e.type) && !partiesDe.has(e.id)) ecarter(e, classeIfc(e.type), "classe-non-lue");
+      continue;
+    }
+    if (e.type === "IFCOPENINGELEMENT") continue;
+    const lu = corpsDe(e), couleurs = suivi;
     if (!lu) {
-      sansForme.push({ globalId: texteDe(e.args[0]) ?? "", classe: SANS_STANDARD(classe) });
+      // Un objet perdu est nommé ; une baie sans corps (nos exports les écrivent ainsi) ou une pièce d'assemblage reste comptée à part.
+      const lue = SANS_STANDARD(classe);
+      if (lue !== "IfcDoor" && lue !== "IfcWindow" && !partiesDe.has(e.id)) ecarter(e, lue, "sans-forme");
+      else sansForme.push({ globalId: texteDe(e.args[0]) ?? "", classe: lue });
       continue;
     }
     if (tris.length === 0) {
-      if (illisible) nonLus[classe] = (nonLus[classe] ?? 0) + 1;
+      nonLus[classe] = (nonLus[classe] ?? 0) + 1;
       continue;
     }
     // Lu en partie : l'objet est importé, la perte est comptée à part.
-    if (illisible) partiels[classe] = (partiels[classe] ?? 0) + 1;
+    const partiel = illisible;
+    if (partiel) partiels[classe] = (partiels[classe] ?? 0) + 1;
     const baie = baiesImportees.get(e.id);
     decoupesFaites += percees;
     const motifs = refus;
     const { corps, percees: perces, dejaPercees } = percerHoteIfc(lu, ouverturesDe(e.id), formeVide, o.booleens, motifs, bornes);
     decoupesFaites += perces.length;
+    const peinture = couleurs.peinture(e.id, lu.triangles.length / 3, perces.length > 0);
+    if (couleurs.perdues) couleursPerdues++;
     for (const id of [...perces, ...dejaPercees]) videsPerces.add(id);
     const nonFaites = [...motifs.values()].reduce((s, n) => s + n, 0);
     for (const [motif, nombre] of motifs) decoupes.push({ globalId: texteDe(e.args[0]) || `#${e.id}`, classe: SANS_STANDARD(classe), nom: texteDe(e.args[2]) ?? classe, motif, nombre });
     entitesLues.push(e.id);
+    const atteints = etagesAtteintsIfc(e.id, liens).map((id) => etagesParNumero.get(id)!);
+    const etage = atteints.length === 1 ? texteDe(atteints[0]!.args[0]) || null : null;
+    if (atteints.length > 1) etagesAmbigus.push({ globalId: texteDe(e.args[0]) ?? "", classe: SANS_STANDARD(classe), nom: texteDe(e.args[2]) ?? classe, etages: atteints.map((x) => texteDe(x.args[2]) ?? texteDe(x.args[7]) ?? `#${x.id}`) });
     objets.push({
       ...(baie ? { baie } : {}),
       ...(nonFaites ? { decoupesNonFaites: nonFaites } : {}),
+      ...(partiel ? { enPartie: true as const } : {}),
       globalId: texteDe(e.args[0]) ?? "",
       classe: SANS_STANDARD(classe),
       nom: texteDe(e.args[2]) ?? classe,
-      etage: etageDe.get(e.id) ?? null,
+      ...typeObjetLu(e, SANS_STANDARD(classe), f.schema?.toUpperCase().startsWith("IFC2X") ?? false),
+      etage,
       origine: origineDe(e.id),
       ...(creditsDe.get(e.id)?.length ? { credits: creditsLus(creditsDe.get(e.id)!) } : {}),
       positions: corps.positions,
       triangles: corps.triangles,
+      ...(peinture !== null ? { peinture } : {}),
     });
   }
 
@@ -695,8 +862,20 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   const statuts = { statutAltitude: statutLu(texteDe(qualite?.get("statutaltitude"))), statutNord: statutLu(texteDe(qualite?.get("statutnord"))) };
   const hauteurLue = (h: number | null, carte: number | null) =>
     h !== null && carte === null && echelle !== 1 ? { h: null, hSansUnite: h } : { h: h === null ? null : h * (carte ?? 1) };
+  // Est et Nord situent l'origine du contexte du modèle : un repère absent, illisible ou décalé ne vaut pas l'origine du projet.
+  const contexteALOrigine = (c: EntiteIfcStep | undefined): boolean => {
+    const parent = c?.type === "IFCGEOMETRICREPRESENTATIONSUBCONTEXT" ? get(refDe(c.args[6])) : c;
+    const wcs = parent?.type === "IFCGEOMETRICREPRESENTATIONCONTEXT" ? get(refDe(parent.args[4])) : undefined;
+    if (wcs?.type !== "IFCAXIS2PLACEMENT3D" && wcs?.type !== "IFCAXIS2PLACEMENT2D") return false;
+    const origine = get(refDe(wcs.args[0])), xyz = listeDe(origine?.args[0]).map(nombreDe);
+    if (origine?.type !== "IFCCARTESIANPOINT" || xyz.length < 2 || xyz.some((v) => v === null)) return false;
+    return wcs.args.slice(1).every((a) => a === null || get(refDe(a))?.type === "IFCDIRECTION") && placementAxes(wcs.id).every((v, i) => Math.abs(v - IDENT[i]!) < 1e-9);
+  };
+  let georefNonEvalue: MotifGeorefNonEvalue | null = null;
   const [est, nord] = [nombreDe(conv?.args[2]), nombreDe(conv?.args[3])];
-  if (conv && est !== null && nord !== null) {
+  if (conv && (est === null || nord === null)) georefNonEvalue = "coordonnees-absentes";
+  else if (conv && !contexteALOrigine(get(refDe(conv.args[0])))) georefNonEvalue = "repere-du-contexte";
+  else if (conv && est !== null && nord !== null) {
     const crs = get(refDe(conv.args[1]));
     // MapUnit absent : la norme dit « unité du projet », mais des fichiers en millimètres y écrivent des mètres. E, N et
     // Scale restent lus tels quels, comme jusqu'ici ; l'altitude, elle, n'est pas évaluée si le projet n'est pas en mètres.
@@ -717,7 +896,11 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   } else if (!conv) {
     const mc = jeu("ePset_MapConversion");
     const crs = jeu("ePset_ProjectedCRS");
-    if (mc && nombreDe(mc.get("eastings")) !== null && nombreDe(mc.get("northings")) !== null) {
+    // IFC2X3 : le jeu ne nomme pas de contexte, celui du projet s'applique.
+    const contexte = refsDe(parType("IFCPROJECT")[0]?.args[7]).map((id) => get(id)).find((c) => c?.type === "IFCGEOMETRICREPRESENTATIONCONTEXT") ?? parType("IFCGEOMETRICREPRESENTATIONCONTEXT")[0];
+    if (mc && (nombreDe(mc.get("eastings")) === null || nombreDe(mc.get("northings")) === null)) georefNonEvalue = "coordonnees-absentes";
+    else if (mc && !contexteALOrigine(contexte)) georefNonEvalue = "repere-du-contexte";
+    else if (mc) {
       georef = {
         systeme: texteDe(crs?.get("name")) ?? "",
         e: nombreDe(mc.get("eastings"))!,
@@ -733,7 +916,7 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
   }
 
   const nonRepris = creditsNonRepris(entitesLues.map((id) => creditsDe.get(id) ?? []));
-  return { ...lireToitures(contenu, f, objets), ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), ...(nonRepris ? { creditsNonRepris: nonRepris } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
+  return { ...lireToitures(contenu, f, objets),  ...(escaliersLus.pertes.length ? { pertesEscaliers: escaliersLus.pertes } : {}), schema: f.schema, echelle, ...(uniteNonLue ? { uniteNonLue } : {}), ...(o.metresParUnite !== undefined ? { uniteChoisie: true as const } : {}), etages, ...(nonEvalues.length ? { etagesNonEvalues: nonEvalues.map(({ etage }) => ({ ...etage, objets: objets.filter((o) => o.etage === etage.globalId).length })) } : {}), ...(etagesAmbigus.length ? { etagesAmbigus } : {}), ...(ecartes.length ? { ecartes } : {}), axes, georef, ...(georefNonEvalue ? { georefNonEvalue } : {}), ...reunirCouleursIfc(objets, styles, couleursPerdues), nonLus, partiels, ...(decoupesFaites ? { decoupesFaites } : {}), ...(decoupes.length ? { decoupesNonFaites: decoupes } : {}), ...(nonRepris ? { creditsNonRepris: nonRepris } : {}), espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches(), ...(f.ambiguites?.globalIds.size ? { globalIdsDoubles: f.ambiguites.globalIds.size } : {}) };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */
@@ -752,6 +935,8 @@ export function pointDeBaseDepuisIfc(g: GeoreferencementIfc): PointDeBase | null
 // ---------------------------------------------------------------------------------------------------------------
 
 export interface ChoixImportIfc {
+  /** (X-402) Reprendre les couleurs du fichier en matières ; absent = non. */
+  readonly couleurs?: boolean;
   readonly niveaux: boolean;
   readonly trame: boolean;
   /** Poser le point de base lu ; jamais quand un point de base existe déjà. */
@@ -769,6 +954,8 @@ export interface ResultatImportIfcStructure {
   readonly pointDeBase: boolean;
   readonly triangles: number;
   readonly ignores: number;
+  /** (X-402) Objets peints avec les couleurs du fichier ; absent = choix non fait ou aucune couleur. */
+  readonly peints?: number;
 }
 
 /** Objets en maillages (un groupe chacun) ; l'étage, la classe et le GlobalId suivent l'objet. */
@@ -776,18 +963,30 @@ export function maillagesDeLecture(l: LectureIfcStructure): MaillageLu[] {
   return l.objets.map((o) => ({ nom: o.nom, positions: o.positions, triangles: o.triangles }));
 }
 
-export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: ChoixImportIfc, fichier: string): ResultatImportIfcStructure {
+export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: ChoixImportIfc, fichier: string, niveauImporte?: (globalId: string, id: Id) => void): ResultatImportIfcStructure {
+  exigerUniteIfc(l);
   // Un contenu par objet, gardé avec son objet (les objets sans triangle utile ne sont pas posés).
   const paires: { objet: ObjetIfcStructure; contenu: ContenuImporte }[] = [];
   let ignores = 0;
+  // Une matière portée par des triangles va sur leurs faces ; celle de tout l'objet va sur l'objet, où elle se change d'un geste.
+  const peindre = choix.couleurs === true && l.objets.some((o) => o.peinture !== undefined);
+  const { modele: depart, ids: matieres } = peindre ? poserMatieresIfc(m, l.couleurs?.matieres ?? []) : { modele: m, ids: [] };
   for (const objet of l.objets) {
-    const c = construireImport([{ nom: objet.nom, positions: objet.positions, triangles: objet.triangles }], 1, "Import IFC");
+    const c = construireImport([{ nom: objet.nom, positions: objet.positions, triangles: objet.triangles, ...(peindre && typeof objet.peinture === "object" ? { matieres: objet.peinture.map((r) => matieres[r] ?? null) } : {}) }], 1, "Import IFC");
     ignores += c.ignores;
     const contenu = c.contenus[0];
     if (contenu && Object.keys(contenu.contenu.faces).length > 0) paires.push({ objet, contenu });
   }
-  const r = poserImport(m, paires.map((x) => x.contenu), ignores, 1, { format: "ifc", fichier, ...(l.objets.every((o) => o.origine) ? { origines: true as const } : {}) });
+  const r = poserImport(depart, paires.map((x) => x.contenu), ignores, 1, { format: "ifc", fichier, ...(l.objets.every((o) => o.origine) ? { origines: true as const } : {}) });
   let modele = r.modele;
+  if (peindre) {
+    const occurrences = { ...modele.racine.occurrences };
+    r.occurrences.forEach((id, i) => {
+      const p = paires[i]?.objet.peinture, materiau = typeof p === "number" ? matieres[p] : undefined;
+      if (materiau) occurrences[id] = { ...occurrences[id]!, materiau };
+    });
+    modele = { ...modele, racine: { ...modele.racine, occurrences } };
+  }
   const identites: Record<Id, IdentiteIfc> = {};
   const parEtage = new Map<string, Id[]>();
   const definitions = { ...modele.definitions };
@@ -802,25 +1001,49 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
     const cible = o.credits ? definitions[modele.racine.occurrences[id]?.definition ?? ""] : undefined;
     if (cible) definitions[cible.id] = { ...cible, donnees: avecOrigines(cible.donnees, "objet", [{ credits: o.credits! }])! };
   });
+  // Le nom de type se range sur le composant, comme une classe choisie ici : ses copies le gardent.
+  r.occurrences.forEach((id, i) => {
+    const type = paires[i]?.objet.typeObjet, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
+    if (type && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], typeObjet: type } } };
+  });
   // Vides non percés : dits aussi sur le composant, pour un objet sans GlobalId valide et pour les copies à venir.
   r.occurrences.forEach((id, i) => {
     const vides = paires[i]?.objet.decoupesNonFaites, d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
     if (vides && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], decoupesNonFaites: vides } } };
   });
+  // Géométrie lue en partie : dit sur le composant, comme les vides non percés.
+  r.occurrences.forEach((id, i) => {
+    const d = definitions[modele.racine.occurrences[id]?.definition ?? ""];
+    if (paires[i]?.objet.enPartie && d) definitions[d.id] = { ...d, donnees: { ...d.donnees, [CLE_DONNEES_IFC]: { ...d.donnees?.[CLE_DONNEES_IFC], enPartie: true } } };
+  });
   modele = identifierOccurrencesIfc(scellerImportIfc(m, { ...modele, definitions }), identites).modele;
   let niveaux = 0;
   if (choix.niveaux) {
     const pris = new Set(Object.values(modele.annotations?.niveaux ?? {}).map((n) => n.nom.toLocaleLowerCase("fr")));
+    // Q15 : GlobalId d'étage déjà portés par un niveau du document (un second import du même fichier ne rattache pas deux fois le même GlobalId ; le niveau dupliqué reste sans étage d'origine).
+    const globalIds = new Set(Object.values(modele.annotations?.niveaux ?? {}).map(globalIdNiveau));
     l.etages.forEach((e, k) => {
       let nom = e.nom.trim().slice(0, 60) || `Niveau ${k + 1}`;
       for (let j = 2; pris.has(nom.toLocaleLowerCase("fr")); j++) nom = `${e.nom.trim().slice(0, 55) || "Niveau"} (${j})`;
-      const suivant = l.etages[k + 1];
-      const hauteur = suivant && suivant.altitude > e.altitude ? Math.round((suivant.altitude - e.altitude) * 1e6) / 1e6 : 3;
+      // Le premier étage plus haut, au micromètre écrit : deux étages à la même altitude ont le même.
+      const suivant = l.etages.slice(k + 1).find((x) => Math.round((x.altitude - e.altitude) * 1e6) > 0);
+      const hauteur = suivant ? Math.round((suivant.altitude - e.altitude) * 1e6) / 1e6 : 3;
       const a = ajouterNiveau(modele, { nom, altitude: Math.round(e.altitude * 1e6) / 1e6, hauteur });
       if (!a.ok) return;
       pris.add(nom.toLocaleLowerCase("fr"));
       modele = a.modele;
+      // Q15 : l'étage source reste attaché au niveau par son GlobalId ; la hauteur est déduite de l'étage suivant, ou
+      // « non évaluée » pour le dernier (la valeur de 3 m n'est qu'une hauteur de dessin).
+      if (estGlobalIdIfc(e.globalId) && !globalIds.has(e.globalId)) {
+        globalIds.add(e.globalId);
+        const id = a.id;
+        modele = modifierAnnotations(modele, (an) => {
+          const n = an.niveaux[id]!;
+          an.niveaux[id] = { ...n, ifc: { globalId: e.globalId, hauteur: suivant ? "deduite" : "non-evaluee" } };
+        }).modele;
+      }
       niveaux++;
+      niveauImporte?.(e.globalId, a.id);
       const ids = parEtage.get(e.globalId) ?? [];
       if (ids.length > 0) modele = rattacherOccurrencesNiveau(modele, ids, a.id).modele;
     });
@@ -858,7 +1081,7 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
   modele = scellerBaies(modele, r.occurrences);
   const pertesEscaliers = [...(l.pertesEscaliers ?? [])];
   modele = scellerEscaliers(modele, r.occurrences, pertesEscaliers);
-  return { ...(pertesEscaliers.length ? { pertesEscaliers } : {}), ...(pertes.length ? { pertesToitures: pertes } : {}), modele, objets: r.objets, niveaux, axes, pointDeBase, triangles: r.triangles, ignores: r.ignores };
+  return { ...(pertesEscaliers.length ? { pertesEscaliers } : {}), ...(pertes.length ? { pertesToitures: pertes } : {}), modele, objets: r.objets, niveaux, axes, pointDeBase, triangles: r.triangles, ignores: r.ignores, ...(peindre ? { peints: paires.filter((x) => x.objet.peinture !== undefined).length } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -889,6 +1112,9 @@ export interface FouleeIncompleteIfc {
   readonly nom: string;
   readonly motifs: readonly MotifFouleeIfc[];
 }
+
+/** Quantités du métré dans l'export, en nombres d'objets. */
+export interface BilanQuantitesIfc { readonly objets: number; readonly nonEvalues: number; readonly recus: number }
 
 export interface ExportIfcStructure {
   readonly pertesToitures?: readonly PerteToitureIfc[];
@@ -924,6 +1150,12 @@ export interface ExportIfcStructure {
   readonly typesMurs: number;
   /** (F16, lot 2) Jeux de propriétés écrits (IfcPropertySet, IfcElementQuantity), données d'extension comprises. */
   readonly jeuxProprietes: number;
+  /** (FAA-512) Quantités du métré : objets mesurés, objets sans volume évalué (rien écrit), objets gardant leur jeu reçu. */
+  readonly quantites: BilanQuantitesIfc;
+  /** (FAB-466) Appareils et câbles électriques, sans corps : comptés à part des objets et des classes. */
+  readonly electricite?: BilanElectriciteIfc;
+  /** (PL1-231) Matières peintes écrites en couleur ; absent si rien n'est peint. */
+  readonly matieres?: BilanMatieresIfc;
   /** (F16, lot 4) Codes de classification écrits (paires objet, IfcClassificationReference). */
   readonly classifications: number;
   /** (F17, lot 7) Limites des espaces écrites (IfcRelSpaceBoundary), seulement si la Planche a des zones thermiques. */
@@ -937,7 +1169,9 @@ export interface ExportIfcStructure {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** D'où vient la classe IFC d'un objet : rien n'est deviné, un objet sans classe reste générique. */
-export type OrigineClasseIfc = "importee" | "mur" | "dalle" | "toiture" | "escalier" | "choisie" | "generique";
+export type OrigineClasseIfc = "importee" | "mur" | "dalle" | "toiture" | "escalier" | "garde-corps" | "rampe" | "choisie" | "generique";
+/** Classe donnée par défaut, qu'on peut changer dans la rubrique BIM : objet sans classe, garde-corps, rampe, classe choisie. */
+export const classeAuChoix = (o: OrigineClasseIfc): boolean => o === "generique" || o === "choisie" || o === "garde-corps" || o === "rampe";
 
 export interface ClasseObjetIfc {
   /** Classe écrite (casse IFC, sans « StandardCase ») ; IfcBuildingElementProxy pour un objet générique. */
@@ -945,10 +1179,14 @@ export interface ClasseObjetIfc {
   readonly origine: OrigineClasseIfc;
   /** Classe importée inconnue du schéma d'écriture, ramenée à IfcBuildingElementProxy. */
   readonly ramenee: boolean;
-  /** (F16, lot 1) Nom de type choisi avec la classe (ObjectType, PredefinedType USERDEFINED). */
+  /** (F16, lot 1) Nom de type (ObjectType) : choisi avec la classe, ou lu dans le fichier d'un objet importé. */
   readonly type?: string;
+  /** Type importé dont le PredefinedType n'était pas USERDEFINED : réécrit sans. */
+  readonly typeSansUtilisateur?: true;
   /** (IP-4c) Palier déclaré : IfcSlab de PredefinedType LANDING, gardé même avec un nom de type. */
   readonly predefini?: "LANDING";
+  /** (FAA-279) Type prédéfini que la fiche de l'ouvrage établit : garde-corps, forme en plan d'une rampe. */
+  readonly forme?: string;
 }
 
 /**
@@ -957,7 +1195,7 @@ export interface ClasseObjetIfc {
  * classification (lot 4). (IP-4c) Une volée, un palier ou une rampe déclarés restent des volumes : aucun IfcStair, aucune
  * agrégation, aucune contremarche ni aucun giron n'en est déduit.
  */
-export const CLASSES_IFC_CHOISIES = ["IfcBuildingElementProxy", "IfcColumn", "IfcBeam", "IfcCovering", "IfcRailing", "IfcPlate", "IfcMember", "IfcFooting",
+export const CLASSES_IFC_CHOISIES = ["IfcBuildingElementProxy", "IfcColumn", "IfcBeam", "IfcCovering", "IfcRailing", "IfcPlate", "IfcMember", "IfcFooting", "IfcFurnishingElement",
   "IfcStairFlight", "IfcSlab.LANDING", "IfcRamp", "IfcRampFlight"] as const;
 /** (IP-4c) Pièces d'escalier et de rampe déclarées à la main ; « IfcSlab.LANDING » est le palier. Montrées en un groupe. */
 export const CLASSES_IFC_CIRCULATION: readonly ClasseIfcChoisie[] = ["IfcStairFlight", "IfcSlab.LANDING", "IfcRamp", "IfcRampFlight"];
@@ -969,27 +1207,30 @@ const estClasseChoisie = (c: string): c is ClasseIfcChoisie => (CLASSES_IFC_CHOI
 /** Ce que la rubrique BIM permet sur un objet de la racine : classe fixe (objet d'architecture, objet importé) ou choisie. */
 export function classeModifiable(m: Modele, occurrence: Id): boolean {
   if (!m.racine.occurrences[occurrence]) return false;
-  const o = classeurIfc(m)(occurrence).origine;
-  return o === "generique" || o === "choisie";
+  return classeAuChoix(classeurIfc(m)(occurrence).origine);
 }
 
 /**
  * (F16, lot 1) Classe l'objet : la classe et le type se posent sur sa définition (toutes les occurrences d'un composant
- * changent ensemble). « Générique » sans type retire la classe choisie. Refusé pour un objet dont la classe est fixe.
+ * changent ensemble). « Générique » sans type retire la classe choisie, sauf pour un garde-corps ou une rampe, qui ont la
+ * leur sans rien choisir. Refusé pour un objet dont la classe est fixe.
  */
-export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type: string): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: "fixe" | "classe" | "type" } {
+export function classerObjetIfc(m: Modele, occurrence: Id, classe: string, type: string, longueurMax = 64): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: "fixe" | "classe" | "type" } {
   if (!classeModifiable(m, occurrence)) return { ok: false, erreur: "fixe" };
   if (!estClasseChoisie(classe)) return { ok: false, erreur: "classe" };
-  const t = type.trim();
-  if (t.length > 64) return { ok: false, erreur: "type" };
-  const id = m.racine.occurrences[occurrence]!.definition;
-  return { ok: true, modele: { ...m, definitions: { ...m.definitions, [id]: definitionClassee(m.definitions[id]!, classe, t) } } };
+  const t = type.trim(), id = m.racine.occurrences[occurrence]!.definition;
+  // Un type plus long que la saisie, recopié d'un fichier par le pinceau, se garde quand on le renvoie tel quel.
+  if (t.length > longueurMax && t !== m.definitions[id]!.classeIfc?.type?.trim()) return { ok: false, erreur: "type" };
+  return { ok: true, modele: { ...m, definitions: { ...m.definitions, [id]: definitionClassee(m.definitions[id]!, classe, t, definitionsAClasse(m).has(id)) } } };
 }
 
-function definitionClassee(d: Definition, classe: ClasseIfcChoisie, type: string): Definition {
+/** Définitions des garde-corps et des rampes : « Générique » y est un choix, et non le retour à une absence de classe. */
+const definitionsAClasse = (m: Modele): ReadonlySet<Id> => new Set([...gardeCorpsDuModele(m), ...rampesDuModele(m)].map((x) => m.racine.occurrences[x.occurrence]!.definition));
+
+function definitionClassee(d: Definition, classe: ClasseIfcChoisie, type: string, aClasse: boolean): Definition {
   const { classeIfc: _avant, ...reste } = d;
   // Retour au générique : la classe choisie est retirée de la définition.
-  if (classe === "IfcBuildingElementProxy" && !type) return reste;
+  if (classe === "IfcBuildingElementProxy" && !type && !aClasse) return reste;
   return { ...reste, classeIfc: { ...(classe === "IfcSlab.LANDING" ? { classe: "IfcSlab", predefini: "LANDING" as const } : { classe }), ...(type ? { type } : {}), faces: empreinteFaces(d.contenu) } };
 }
 
@@ -1001,8 +1242,8 @@ export function classerObjetsIfc(m: Modele, occurrences: readonly Id[], classe: 
   if (!estClasseChoisie(classe)) return { ok: false, erreur: "classe" };
   const { modifiables } = selectionAClasser(m, occurrences);
   if (!modifiables.length) return { ok: false, erreur: "fixe" };
-  const definitions = { ...m.definitions };
-  for (const id of new Set(modifiables.map((x) => m.racine.occurrences[x]!.definition))) definitions[id] = definitionClassee(definitions[id]!, classe, definitions[id]!.classeIfc?.type ?? "");
+  const definitions = { ...m.definitions }, aClasse = definitionsAClasse(m);
+  for (const id of new Set(modifiables.map((x) => m.racine.occurrences[x]!.definition))) definitions[id] = definitionClassee(definitions[id]!, classe, definitions[id]!.classeIfc?.type ?? "", aClasse.has(id));
   return { ok: true, modele: { ...m, definitions }, classes: modifiables.length };
 }
 
@@ -1026,7 +1267,7 @@ export function selectionAClasser(m: Modele, occurrences: readonly Id[]): { read
     const { classe, predefini, origine } = deja && deja.origine !== "importee" ? deja : c;
     parCode.set(code, { classe, ...(predefini ? { predefini } : {}), origine, nombre: (deja?.nombre ?? 0) + 1 });
   }
-  const lues = toutes.filter(([, c]) => c.origine === "generique" || c.origine === "choisie");
+  const lues = toutes.filter(([, c]) => classeAuChoix(c.origine));
   const choix = new Set(lues.map(([, c]) => choixClasseIfc(c)));
   const definitions = new Set(lues.map(([id]) => m.racine.occurrences[id]!.definition));
   const partagees = Object.values(m.racine.occurrences).filter((o) => definitions.has(o.definition)).length;
@@ -1036,7 +1277,8 @@ export function selectionAClasser(m: Modele, occurrences: readonly Id[]): { read
 /**
  * Seule lecture de la classe IFC d'un objet de la racine, pour l'export, l'aperçu du panneau et le contrôle : la classe
  * importée d'abord (classe et GlobalId gardés), puis l'objet d'architecture (mur → IfcWall, dalle → IfcSlab, toiture →
- * IfcRoof, escalier → IfcStair), sinon générique.
+ * IfcRoof, escalier → IfcStair) ; la classe choisie ensuite, puis celle d'un garde-corps (IfcRailing) ou d'une rampe (IfcRamp), que
+ * l'utilisateur peut donc remplacer ; sinon générique.
  */
 /** Occurrences des escaliers natifs V2 dont le groupe existe encore. */
 function escaliersV2Ecrits(m: Modele): Id[] {
@@ -1104,6 +1346,24 @@ function escaliersImportesAvantExport(m: Modele, ecrits: ReadonlySet<Id>) {
 /** Identité de l'agrégation d'un de nos escaliers décomposés. */
 const relationParties = (escalier: string): string => guidIfc("parties|" + escalier);
 
+/** Nom de type gardé à l'import, relu sans confiance : une donnée d'une autre forme n'est pas un type. */
+function typeObjetGarde(d: Pick<Modele["definitions"][Id], "donnees"> | undefined): TypeObjetIfc | null {
+  const v = d?.donnees?.[CLE_DONNEES_IFC]?.["typeObjet"] as Partial<TypeObjetIfc> | null | undefined;
+  return v && typeof v === "object" && typeof v.nom === "string" && v.nom.trim() ? { nom: v.nom, utilisateur: v.utilisateur === true } : null;
+}
+
+/**
+ * Forme en plan d'une rampe intacte, dans les mots d'IfcRampTypeEnum (les mêmes dans les trois schémas) : un ou deux
+ * tronçons droits, un quart tournant, deux quarts tournants du même côté. Toute autre forme reste sans type prédéfini.
+ */
+function formeRampe(m: Modele, r: Rampe): string | undefined {
+  const t = rampeIntacte(m, r) ? tronconsEnPlan(r.points, r) : null;
+  if (!t) return undefined;
+  // Virage entre deux tronçons : 0 tout droit, 1 à gauche, -1 à droite.
+  const virages = t.slice(1).map((x, i) => Math.round(t[i]!.u.x * x.u.y - t[i]!.u.y * x.u.x)).join();
+  return ({ "": "STRAIGHT_RUN_RAMP", "0": "TWO_STRAIGHT_RUN_RAMP", "1": "QUARTER_TURN_RAMP", "-1": "QUARTER_TURN_RAMP", "1,1": "TWO_QUARTER_TURN_RAMP", "-1,-1": "TWO_QUARTER_TURN_RAMP" } as Readonly<Record<string, string>>)[virages];
+}
+
 export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   const archi = new Map<Id, OrigineClasseIfc>();
   for (const w of mursDuModele(m)) archi.set(w.occurrence, "mur");
@@ -1113,18 +1373,29 @@ export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
   // Escaliers natifs V2 (F07.4, LOD-1) : la classe IfcStair est gardée à l'export général ; à volées déclarées et
   // décomposition vérifiée, ils y sont écrits avec leurs volées et paliers, sinon d'un seul tenant (escaliersSansVolees).
   for (const x of escaliersV2Ecrits(m)) archi.set(x, "escalier");
+  // Garde-corps et rampes (FAA-279) : leur outil dit ce qu'ils sont, mais une classe choisie à la main l'emporte.
+  const parFiche = new Map<Id, { readonly classe: string; readonly origine: "garde-corps" | "rampe"; readonly forme?: string }>();
+  for (const g of gardeCorpsDuModele(m)) parFiche.set(g.occurrence, { classe: "IfcRailing", origine: "garde-corps", forme: "GUARDRAIL" });
+  for (const r of rampesDuModele(m)) {
+    const forme = formeRampe(m, r);
+    parFiche.set(r.occurrence, { classe: "IfcRamp", origine: "rampe", ...(forme ? { forme } : {}) });
+  }
   const PAR_ORIGINE: Readonly<Record<string, string>> = { mur: "IfcWall", dalle: "IfcSlab", toiture: "IfcRoof", escalier: "IfcStair" };
   return (id) => {
     const occ = id === "racine" ? undefined : m.racine.occurrences[id];
     if (occ?.ifc) {
       const c = SANS_STANDARD(occ.ifc.classe);
-      return FINS[c] ? { classe: c, origine: "importee", ramenee: false } : { classe: "IfcBuildingElementProxy", origine: "importee", ramenee: true };
+      const lu = typeObjetGarde(m.definitions[occ.definition]);
+      const type = lu ? { type: lu.nom, ...(lu.utilisateur ? {} : { typeSansUtilisateur: true as const }) } : {};
+      return FINS[c] ? { classe: c, origine: "importee", ramenee: false, ...type } : { classe: "IfcBuildingElementProxy", origine: "importee", ramenee: true, ...type };
     }
     const o = archi.get(id);
     if (o) return { classe: PAR_ORIGINE[o]!, origine: o, ramenee: false };
     // (F16, lot 1) Classe choisie dans la rubrique BIM, posée sur la définition.
     const choisie = occ ? m.definitions[occ.definition]?.classeIfc : undefined;
-    if (choisie && FINS[choisie.classe]) return { classe: choisie.classe, origine: "choisie", ramenee: false, ...(choisie.type ? { type: choisie.type } : {}), ...(choisie.predefini ? { predefini: choisie.predefini } : {}) };
+    const fiche = parFiche.get(id);
+    if (choisie && FINS[choisie.classe]) return { classe: choisie.classe, origine: "choisie", ramenee: false, ...(choisie.type ? { type: choisie.type } : fiche?.forme && fiche.classe === choisie.classe ? { forme: fiche.forme } : {}), ...(choisie.predefini ? { predefini: choisie.predefini } : {}) };
+    if (fiche) return { ...fiche, ramenee: false };
     return { classe: "IfcBuildingElementProxy", origine: "generique", ramenee: false };
   };
 }
@@ -1223,6 +1494,8 @@ export interface RubriqueBim {
   readonly globalId: string;
   /** (LOD-V) Vides déclarés par le fichier reçu et non percés ; 0 = aucun. */
   readonly videsNonPerces: number;
+  /** Une partie de sa géométrie n'a pas été lue à l'import ; absent = lue en entier. */
+  readonly enPartie?: true;
   /** Occurrences de la définition (la classe choisie vaut pour toutes). */
   readonly occurrences: number;
   /** (F16, lot 2) Jeux de propriétés de la définition, saisis ou lus à l'import, dans leur ordre. */
@@ -1249,11 +1522,12 @@ export function rubriqueBim(m: Modele, occurrence: Id): RubriqueBim | null {
     classe: c.classe,
     ...(c.predefini || palierImporte ? { predefini: "LANDING" as const } : {}),
     origine: c.origine,
-    modifiable: c.origine === "generique" || c.origine === "choisie",
+    modifiable: classeAuChoix(c.origine),
     type: c.type ?? null,
     typeMur: typeMurId ? (m.annotations?.typesMurs?.[typeMurId]?.nom ?? null) : null,
     globalId: occ.ifc?.globalId ?? guidIfc(`objet|${occurrence}`),
     videsNonPerces: videsNonPercesDe(occ, m.definitions[occ.definition]),
+    ...(importeEnPartieDe(def) ? { enPartie: true as const } : {}),
     occurrences,
     proprietes,
     classifications: classificationsDe(m, occ.definition),
@@ -1273,14 +1547,30 @@ function typesDesMurs(m: Modele): Map<Id, Id> {
 }
 
 /**
- * Fin des arguments d'un objet ; avec un type choisi (F16, lot 1), le PredefinedType devient USERDEFINED. En IFC2X3,
- * l'argument après Tag d'IfcBuildingElementProxy est CompositionType : il reste tel quel.
+ * Rang, après `Tag`, de l'attribut qui dit le type prédéfini (PredefinedType, ShapeType) et admet USERDEFINED ; `null` si
+ * la classe n'en a pas dans ce schéma. En IFC2X3, l'argument d'IfcBuildingElementProxy est CompositionType et le
+ * ShapeType d'IfcRoof n'a pas de valeur USERDEFINED.
  */
+function rangTypePredefini(classe: string, ifc2x3: boolean): number | null {
+  if (ifc2x3) return ["IfcSlab", "IfcStair", "IfcRamp", "IfcRailing", "IfcCovering", "IfcFooting"].includes(classe) ? 0 : null;
+  if (classe === "IfcFurnishingElement") return null;
+  return classe === "IfcDoor" || classe === "IfcWindow" ? 2 : classe === "IfcStairFlight" ? 4 : 0;
+}
+
+/** Nom de type d'un objet lu (ObjectType), et si son type prédéfini est USERDEFINED. */
+function typeObjetLu(e: EntiteIfcStep, classe: string, ifc2x3: boolean): { readonly typeObjet?: TypeObjetIfc } {
+  const nom = texteDe(e.args[4]);
+  if (!nom?.trim()) return {};
+  const rang = rangTypePredefini(classe, ifc2x3);
+  return { typeObjet: { nom, utilisateur: rang !== null && enumDe(e.args[8 + rang]) === "USERDEFINED" } };
+}
+
+/** Fin des arguments d'un objet ; avec un type d'utilisateur (F16, lot 1), le type prédéfini devient USERDEFINED. */
 function finAvecType(classe: string, ifc2x3: boolean, type: boolean): string {
   const fin = ifc2x3 ? FINS[classe]!.ifc2x3 : FINS[classe]!.ifc4;
-  // IFC2X3 : IfcStairFlight finit par TreadLength (le giron), pas par un PredefinedType.
-  if (!type || !fin || (ifc2x3 && (classe === "IfcBuildingElementProxy" || classe === "IfcStairFlight"))) return fin;
-  return fin.replace(/(\$|\.NOTDEFINED\.)$/, ".USERDEFINED.");
+  const rang = rangTypePredefini(classe, ifc2x3);
+  if (!type || rang === null) return fin;
+  return fin.split(",").map((x, i) => (i === rang + 1 ? ".USERDEFINED." : x)).join(",");
 }
 
 /** Fin des arguments après `Tag`, par classe et par schéma (PredefinedType et attributs propres). */
@@ -1302,21 +1592,22 @@ const FINS: Readonly<Record<string, { readonly ifc2x3: string; readonly ifc4: st
   IfcMember: { ifc2x3: "", ifc4: ",.NOTDEFINED." },
   IfcFooting: { ifc2x3: ",.NOTDEFINED.", ifc4: ",.NOTDEFINED." },
   IfcBuildingElementProxy: { ifc2x3: ",$", ifc4: ",.NOTDEFINED." },
+  IfcFurnishingElement: { ifc2x3: "", ifc4: "" },
 };
 /** Attributs propres d'une pièce d'escalier importée encore intacte : tels que lus, absents s'ils l'étaient. */
-function finPieceEscalier(classe: string, ifc2x3: boolean, p: PieceEscalierPosee): string | null {
+function finPieceEscalier(classe: string, ifc2x3: boolean, p: PieceEscalierPosee, utilisateur: boolean): string | null {
   if (classe === "IfcSlab") return p.type === "LANDING" ? ",.LANDING." : null;
-  return classe === "IfcStairFlight" ? finVolee(ifc2x3, p.foulee, p.type) : null;
+  return classe === "IfcStairFlight" ? finVolee(ifc2x3, p.foulee, p.type, utilisateur) : null;
 }
 
 /**
  * Attributs propres d'IfcStairFlight, dans l'ordre du schéma : NumberOfRiser (IFC2X3) ou NumberOfRisers, NumberOfTreads,
  * RiserHeight, TreadLength, puis PredefinedType depuis IFC4. Longueurs en mètres, l'unité du projet écrit.
  */
-function finVolee(ifc2x3: boolean, f: FouleeLueIfc | null, type: string | null): string {
+function finVolee(ifc2x3: boolean, f: FouleeLueIfc | null, type: string | null, utilisateur = false): string {
   const compte = (x: number | null | undefined) => (Number.isSafeInteger(x) ? String(x) : "$");
   const longueur = (x: number | null | undefined) => (typeof x === "number" && x >= 0.000001 && x < 1e21 ? reel(x) : "$");
-  return `,${compte(f?.contremarches)},${compte(f?.marches)},${longueur(f?.hauteur)},${longueur(f?.giron)}${ifc2x3 ? "" : `,${typeVoleeIfc(type)}`}`;
+  return `,${compte(f?.contremarches)},${compte(f?.marches)},${longueur(f?.hauteur)},${longueur(f?.giron)}${ifc2x3 ? "" : `,${typeVoleeIfc(type, utilisateur)}`}`;
 }
 
 /** (F16, lot 5) Classes que l'écrivain sait écrire (objets et baies) : seules admises dans un fichier d'exigences. */
@@ -1329,10 +1620,15 @@ const reel = (x: number, decimales = 6): string => {
   return t.endsWith(".") ? t : t.includes(".") ? t : `${t}.`;
 }
 
-export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): ExportIfcStructure {
+function maillagesIfc(m: Modele) {
+  const supports = new Set(locauxTries(m).flatMap(l => l.ifc?.support && solLocalIfc(m,l) && mesurerLocal(m,l).niveau ? [l.ifc.support.occurrence] : []));
+  return maillagesPlanche(m, { matieres: true }).filter(x => !supports.has(x.id));
+}
+
+export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure, espacesEmis?: Map<Id, string>): ExportIfcStructure {
   const variante = varianteComptee(m);
   m = modeleCompte(m);
-  return ecrireStructure(m,o,[...decompositionsGenerales(m).values()],variante);
+  return ecrireStructure(m,o,[...decompositionsGenerales(m).values()],espacesEmis,variante);
 }
 
 /** Export isolé. Le parent, sans corps, n'est pas recompté dans les objets géométriques. */
@@ -1357,7 +1653,7 @@ export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
     const occurrences = Object.fromEntries(hotes.map(d => [d.occurrence,m.racine.occurrences[d.occurrence]!]));
     const dalles = Object.fromEntries(hotes.map(d => [d.id,d]));
     const source = { ...vide, definitions: m.definitions, racine: { ...vide.racine, occurrences },
-      annotations: { ...annotationsDe(undefined), niveaux, dalles } };
+      annotations: { ...annotationsDe(undefined), niveaux, dalles, materiaux: m.annotations?.materiaux ?? {} } };
     const x = ecrireStructure(source,{ ...options, reference: null, georef: false },[a]);
     const lu = lireIfcStructure(x.contenu);
     const attendus = hotes.reduce((n,d) => n + d.tremies.length,0);
@@ -1375,7 +1671,7 @@ export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
   }
 }
 
-function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: readonly DecompositionEscalier[] = [], variante?: ReturnType<typeof varianteComptee>): ExportIfcStructure {
+function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: readonly DecompositionEscalier[] = [], espacesEmis?: Map<Id, string>, variante?: ReturnType<typeof varianteComptee>): ExportIfcStructure {
   const ifc2x3 = o.schema === "IFC2X3";
   const l: string[] = [];
   let n = 0;
@@ -1474,12 +1770,14 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const niveaux = Object.values(m.annotations?.niveaux ?? {}).sort((a, b) => a.altitude - b.altitude || a.id.localeCompare(b.id));
   const etage = new Map<Id, number>();
   const placementEtage = new Map<Id, number>();
+  // Q15 : un niveau importé réutilise le GlobalId de son étage source ; les autres gardent un GlobalId dérivé.
+  const globalIdEtage = globalIdsNiveaux(niveaux);
   for (const nv of niveaux) {
     const pt = e(`IFCCARTESIANPOINT((0.,0.,${reel(nv.altitude)}))`);
     const ax = e(`IFCAXIS2PLACEMENT3D(#${pt},$,$)`);
     const pl = e(`IFCLOCALPLACEMENT(#${placementBat},#${ax})`);
     placementEtage.set(nv.id, pl);
-    etage.set(nv.id, e(`IFCBUILDINGSTOREY('${guidIfc(`niveau|${nv.id}`)}',${hist},${chaineIfc(nv.nom)},$,$,#${pl},$,$,.ELEMENT.,${reel(nv.altitude)})`));
+    etage.set(nv.id, e(`IFCBUILDINGSTOREY('${globalIdEtage.get(nv.id)}',${hist},${chaineIfc(nv.nom)},$,$,#${pl},$,$,.ELEMENT.,${reel(nv.altitude)})`));
   }
   if (etage.size > 0) e(`IFCRELAGGREGATES('${guidIfc("agrege-batiment")}',${hist},$,$,#${batiment},(${[...etage.values()].map((x) => `#${x}`).join(",")}))`);
 
@@ -1494,7 +1792,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   let renouveles = 0;
   // Un escalier décomposé est écrit par ses parties : son maillage d'un seul tenant n'est pas repris.
   const decomposes = new Map(escaliers.map((x) => [x.occurrence, x] as const));
-  const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0 && !decomposes.has(x.id));
+  const maillages = maillagesIfc(m).filter((x) => x.triangles.length > 0 && !decomposes.has(x.id));
   // (F16, lot 1) Murs d'un type (cas 4, #584) : rattachés à leur IfcWallType ; un mur qui n'a plus les couches de son type
   // n'est pas déclaré de ce type (rien n'est attribué à tort).
   const typeDeMur = typesDesMurs(m);
@@ -1509,6 +1807,8 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
   const identitesProduits = new Map<Id, string>();
   /** Objets de la racine et faces nues (`racine`) : ceux qui peuvent montrer un relief. */
   const credites = new Map<Id, number>();
+  /** Classe écrite de chaque occurrence qui a son propre corps. */
+  const classesProduits = new Map<Id, string>();
   const poteaux: PoteauIfcAQualifier[] = [];
   function corpsDe(mesh: Maillage): number {
     const nbPts = mesh.positions.length / 3;
@@ -1531,8 +1831,18 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       return e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
     }
   }
-  function formeDe(pieces: readonly Maillage[]): number {
-    const items = pieces.map(t => "#" + corpsDe(t)).join(",");
+  // PL1-231 : un corps par matière peinte, avec son style.
+  const peintre = peintreIfc(m, e, ifc2x3);
+  let versoOmis = 0;
+  function formeDe(pieces: readonly (Maillage & Pick<MaillagePlanche, "matieres" | "versoOmis">)[]): number {
+    const items = pieces.flatMap((t) => {
+      versoOmis += t.versoOmis ?? 0;
+      return separerParMatiere(t).map((x) => {
+        const forme = corpsDe(x);
+        peintre.peindre(forme, x.materiau);
+        return `#${forme}`;
+      });
+    }).join(",");
     const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','${ifc2x3 ? "SurfaceModel" : "Tessellation"}',(${items}))`);
     return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
   }
@@ -1575,15 +1885,16 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     const forme = formeDe([mesh]);
     // Géométrie en coordonnées monde : placement absolu (identité), contenance par l'étage.
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
-    // (F16, lot 1) Type choisi : ObjectType et PredefinedType USERDEFINED.
-    let fin = cl.predefini ? `,.${cl.predefini}.` : finAvecType(classe, ifc2x3, cl.type !== undefined);
+    // (F16, lot 1) Type choisi ou reçu : ObjectType, et PredefinedType USERDEFINED s'il est d'utilisateur.
+    const utilisateur = cl.type !== undefined && !cl.typeSansUtilisateur;
+    let fin = cl.predefini ?? cl.forme ? `,.${cl.predefini ?? cl.forme}.` : finAvecType(classe, ifc2x3, utilisateur);
     const importee = importees.get(mesh.id);
     if (importee?.cotes) {
       const cote = (x: number | null) => typeof x === "number" && Number.isFinite(x) && x >= 0.000001 && x < 1e21 ? reel(x) : "$";
       fin = ["", cote(importee.baie.hauteur), cote(importee.baie.largeur), ...fin.split(",").slice(3)].join(",");
     }
     const marche = escaliersImportes.intactes.get(mesh.id);
-    if (marche) fin = finPieceEscalier(classe, ifc2x3, marche) ?? fin;
+    if (marche) fin = finPieceEscalier(classe, ifc2x3, marche, utilisateur) ?? fin;
     const ligne = (guid: string) => {
       const roof = classe === "IfcSlab" && toitures.typesRoof.has(mesh.id) && guid === occ?.ifc?.globalId;
       return `${classe.toUpperCase()}('${guid}',${hist},${chaineIfc(mesh.nom)},$,${cl.type ? chaineIfc(cl.type) : "$"},#${pl},#${forme},$${roof ? ",.ROOF." : fin})`;
@@ -1592,7 +1903,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     if (toitures.pansLus.has(mesh.id)) pansEmis.set(produit, { id: mesh.id, index: globalIds.length - 1, ligne });
     classes[classe] = (classes[classe] ?? 0) + 1;
     credites.set(mesh.id, produit);
-    if (occ) { produits.set(mesh.id, produit); identitesProduits.set(mesh.id, gid); }
+    if (occ) { classesProduits.set(mesh.id, classe); produits.set(mesh.id, produit); identitesProduits.set(mesh.id, gid); }
     const dalle = classe === "IfcSlab" ? dalleDeOccurrence(m,mesh.id) : null;
     if (dalle && dalle.tremies.length && dalleIntacte(m,dalle) && topologieIntacte(m,dalle)) {
       // Le maillage de la dalle est déjà percé. L’extrusion décrit le vide,
@@ -1687,6 +1998,14 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     }
   }
   ecrireCreditsRelief(m, e, hist, site, credites);
+  // Quantités du métré (FAA-512) : un jeu par objet, jamais partagé, puisque deux occurrences peuvent différer d'échelle.
+  const metre = quantitesMetreIfc(m, classesProduits, ifc2x3);
+  for (const [id, j] of metre.jeux) {
+    const qs = j.quantites.map((q) => e(`${q.type}('${q.nom}',$,$,${reel(q.valeur, 9)}${ifc2x3 ? "" : ",$"})`));
+    const jeu = e(`IFCELEMENTQUANTITY('${guidIfc(`metre|${id}`)}',${hist},'${j.nom}',$,${chaineIfc(METHODE_METRE_FADI)},(${qs.map((x) => `#${x}`).join(",")}))`);
+    e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-metre|${id}`)}',${hist},$,$,(#${produits.get(id)}),#${jeu})`);
+    jeuxProprietes++;
+  }
   // Classification (F16, lot 4) : une IfcClassification par table (nom + édition), une IfcClassificationReference par
   // code et par définition, rattachée à ses occurrences ; tout vient de la Planche (aucun appel au serveur).
   let classifications = 0;
@@ -1704,29 +2023,90 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
       classifications += ps.length;
     }
   }
+  // Appareils et câbles électriques (FAB-466) : comptés à part des objets, puisqu'ils n'ont pas de corps.
+  const electricite = ecrireElectriciteIfc(m, {
+    schema: o.schema, e, hist, contexte, reel, pris: (gid) => racines.has(gid) || vus.has(gid),
+    ranger: (niveau, produit) => {
+      const s = (niveau === null ? undefined : etage.get(niveau)) ?? batiment;
+      contenus.set(s, [...(contenus.get(s) ?? []), produit]);
+    },
+  });
+  jeuxProprietes += electricite.jeux;
   function ecrireContenances() {
     for (const [s, ps] of contenus) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc(`contient|${s}`)}',${hist},$,$,(${ps.map((p) => `#${p}`).join(",")}),#${s})`);
   }
   const contenancesDifferees = pansEmis.size > 0 || escaliersImportes.groupes.length > 0;
   if (!contenancesDifferees) ecrireContenances();
 
-  // Locaux : IfcSpace sans géométrie (numéro, nom, usage), rattachés à l'étage mesuré, sinon au bâtiment.
+  // Le repère local hérite du Z de l’étage. Les vides nécessitent de vraies bornes de face.
+  function representationSol(pos: NonNullable<ReturnType<typeof solLocalIfc>>["pos"]) {
+    const points = pos.exterieur.map(p => e(`IFCCARTESIANPOINT((${reel(p.x,9)},${reel(p.y,9)}))`));
+    const refs = (ids: number[]) => ids.map(id => "#" + id).join(",");
+    const poly = e(`IFCPOLYLINE((${refs([...points,points[0]!])}))`);
+    const representations = [e(`IFCSHAPEREPRESENTATION(#${contexte},'FootPrint','Curve2D',(#${poly}))`)];
+    if (pos.trous.length) {
+      const bornes = [pos.exterieur,...pos.trous].map((boucle,i) => {
+        const pts = boucle.map(p => e(`IFCCARTESIANPOINT((${reel(p.x,9)},${reel(p.y,9)},0.))`));
+        const anneau = e(`IFCPOLYLOOP((${refs(pts)}))`);
+        return e(`${i ? "IFCFACEBOUND" : "IFCFACEOUTERBOUND"}(#${anneau},.T.)`);
+      });
+      const face = e(`IFCFACE((${refs(bornes)}))`);
+      const ensemble = e(`IFCCONNECTEDFACESET((#${face}))`);
+      const surface = e(`IFCFACEBASEDSURFACEMODEL((#${ensemble}))`);
+      representations.push(e(`IFCSHAPEREPRESENTATION(#${contexte},'Body','SurfaceModel',(#${surface}))`));
+    }
+    return "#" + e(`IFCPRODUCTDEFINITIONSHAPE($,$,(${refs(representations)}))`);
+  }
+
   const locaux = locauxTries(m);
   const parStructure = new Map<number, number[]>();
   const espaces = new Map<Id, { readonly entite: number; readonly z0: number }>();
+  const reservesLocaux = new Set([...gidsBaies, ...electricite.globalIds, ...l.flatMap(ligne => /^#\d+=IFC\w+\('([\w$]{22})'/.exec(ligne)?.[1] ?? [])]);
+  for (const s of [batiment, ...etage.values()]) reservesLocaux.add(guidIfc(`locaux|${s}`));
   for (const lc of locaux) {
     const mesure = mesurerLocal(m, lc);
     const nv = mesure.niveau ? niveaux.find((x) => x.id === mesure.niveau!.id) : undefined;
+    if (lc.ifc && !nv) continue;
     const pl = e(`IFCLOCALPLACEMENT(#${nv ? placementEtage.get(nv.id) : placementBat},#${axes})`);
-    const sp = ifc2x3
-      ? e(`IFCSPACE('${guidIfc(`local|${lc.id}`)}',${hist},${chaineIfc(lc.numero)},$,${lc.usage ? chaineIfc(lc.usage) : "$"},#${pl},$,${chaineIfc(lc.nom)},.ELEMENT.,.INTERNAL.,$)`)
-      : e(`IFCSPACE('${guidIfc(`local|${lc.id}`)}',${hist},${chaineIfc(lc.numero)},$,${lc.usage ? chaineIfc(lc.usage) : "$"},#${pl},$,${chaineIfc(lc.nom)},.ELEMENT.,.NOTDEFINED.,$)`);
+    let gid = lc.ifc?.globalId ?? guidIfc(`local|${lc.id}`);
+    if (reservesLocaux.has(gid)) {
+      renouveles++;
+      for (let k = 0; reservesLocaux.has(gid); k++) gid = guidIfc(`local|${lc.id}|${k}`);
+    }
+    reservesLocaux.add(gid);
+    const valeur = (v: string | null) => v === null ? "$" : chaineIfc(v);
+    const nom = lc.ifc && lc.nom === (lc.ifc.longName ?? "").trim() ? lc.ifc.longName : lc.nom;
+    const name = lc.ifc ? lc.ifc.name : lc.numero;
+    const sol = solLocalIfc(m,lc);
+    const forme = sol ? representationSol(sol.pos) : "$";
+    const sp = e(`IFCSPACE('${gid}',${hist},${valeur(name)},$,${lc.usage ? chaineIfc(lc.usage) : "$"},#${pl},${forme},${valeur(nom)},.ELEMENT.,${ifc2x3 ? ".INTERNAL." : ".NOTDEFINED."},$)`);
+    // Compté comme les autres jeux : la relecture d'avant téléchargement les retrouve tous.
+    const lier = (jeu: number, cle: string) => {
+      e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(cle+"|relation|"+lc.id)}',${hist},$,$,(#${sp}),#${jeu})`);
+      jeuxProprietes++;
+    };
+    // Le numéro courant s'écrit là où l'import le lit ; `Name` garde le texte du fichier reçu.
+    if (lc.ifc && lc.numero.trim()) {
+      const p = e(`IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER(${chaineIfc(lc.numero)}),$)`);
+      lier(e(`IFCPROPERTYSET('${guidIfc("numero|"+lc.id)}',${hist},'Pset_SpaceCommon',$,(#${p}))`),"numero");
+    }
+    if (lc.ifc && sol) {
+      if (lc.ifc.aireNette !== null) {
+        const q = e(`IFCQUANTITYAREA('NetFloorArea',$,$,${reel(lc.ifc.aireNette,9)}${ifc2x3 ? "" : ",$"})`);
+        lier(e(`IFCELEMENTQUANTITY('${guidIfc("net|"+lc.id)}',${hist},'${ifc2x3 ? "BaseQuantities" : "Qto_SpaceBaseQuantities"}',$,$,(#${q}))`),"net");
+      }
+      if (lc.ifc.aireDeclaree !== null) {
+        const p = e(`IFCPROPERTYSINGLEVALUE('AireDeclaree',$,IFCAREAMEASURE(${reel(lc.ifc.aireDeclaree,9)}),$)`);
+        lier(e(`IFCPROPERTYSET('${guidIfc("declare|"+lc.id)}',${hist},'Fadi_Piece',$,(#${p}))`),"declare");
+      }
+    }
     const s = nv ? etage.get(nv.id)! : batiment;
     parStructure.set(s, [...(parStructure.get(s) ?? []), sp]);
     espaces.set(lc.id, { entite: sp, z0: nv ? nv.altitude : 0 });
-    globalIds.push(guidIfc(`local|${lc.id}`));
+    espacesEmis?.set(lc.id, gid);
+    globalIds.push(gid);
   }
-  globalIds.push(...gidsBaies);
+  globalIds.push(...electricite.globalIds, ...gidsBaies);
   for (const [s, sps] of parStructure) e(`IFCRELAGGREGATES('${guidIfc(`locaux|${s}`)}',${hist},$,$,#${s},(${sps.map((x) => `#${x}`).join(",")}))`);
 
   // (F17, lot 7) Limites des espaces : une IfcRelSpaceBoundary par paroi retenue (genre en nom, « confirmée » ou
@@ -1864,9 +2244,12 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escaliers: rea
     ...(pertesBaies.length ? { pertesBaies } : {}), ...(liensBaies ? { liensBaies } : {}),
     ...(pertesEscaliers.length ? { pertesEscaliers } : {}), ...(escaliersReemis ? { escaliersReemis } : {}),
     ...(fouleesIncompletes.length ? { fouleesIncompletes } : {}),
-    contenu, nomFichier, etages: etage.size, objets: escaliers.reduce((n, x) => n + x.parties.length, 0) + maillages.length, locaux: locaux.length,
+    contenu, nomFichier, etages: etage.size, objets: escaliers.reduce((n, x) => n + x.parties.length, 0) + maillages.length, locaux: espaces.size,
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
+    quantites: bilanQuantites(metre),
+    ...(peintre.matieres() + versoOmis ? { matieres: { matieres: peintre.matieres(), versoOmis } } : {}),
+    ...(electricite.bilan.appareils + electricite.bilan.cables + electricite.bilan.ecartes ? { electricite: electricite.bilan } : {}),
     ...(limitesEspaces ? { limitesEspaces } : {}), ...(poteauxQualifies ? { poteauxQualifies } : {}),
   };
 }
@@ -1883,7 +2266,7 @@ export function ifczip(x: ExportIfcStructure, maintenant: Date): Promise<Uint8Ar
 export interface RelectureIfc {
   readonly identique: boolean;
   /** Écarts constatés, en clés de message et valeurs (vide si identique). */
-  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "baies" | "types" | "proprietes" | "classifications" | "limites" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
+  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "baies" | "types" | "proprietes" | "classifications" | "limites" | "electricite" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
   readonly etages: number;
   readonly objets: number;
   /** (F16, lot 0) Baies relues (IfcDoor, IfcWindow sans géométrie). */
@@ -1930,6 +2313,14 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   if ((x.classifications ?? 0) !== l.classifications) ecarts.push({ cle: "classifications", attendu: String(x.classifications ?? 0), lu: String(l.classifications) });
   // Limites des espaces (F17, lot 7).
   if ((x.limitesEspaces ?? 0) !== (l.limitesEspaces ?? 0)) ecarts.push({ cle: "limites", attendu: String(x.limitesEspaces ?? 0), lu: String(l.limitesEspaces ?? 0) });
+  // Appareils et câbles (FAB-466) : sans corps, l'import ne les reprend pas ; leurs identités sont cherchées dans le fichier.
+  const attendus = (x.electricite?.appareils ?? 0) + (x.electricite?.cables ?? 0);
+  if (attendus > 0) {
+    const presents = new Set(Array.from(texteIfcDe(donnees).matchAll(/^#\d+=IFC\w+\('([\w$]{22})'/gm), (r) => r[1]!));
+    const fin = x.globalIds.length - xb;
+    const lusElectricite = x.globalIds.slice(fin - attendus, fin).filter((id) => presents.has(id)).length;
+    if (lusElectricite !== attendus) ecarts.push({ cle: "electricite", attendu: String(attendus), lu: String(lusElectricite) });
+  }
   const g = x.georef;
   const ok = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
   if (g ? !(l.georef && l.georef.systeme === g.systeme && ok(l.georef.e, g.e) && ok(l.georef.n, g.n) && l.georef.h !== null && ok(l.georef.h, g.h!) && ok(l.georef.xAbscisse, g.xAbscisse) && ok(l.georef.xOrdonnee, g.xOrdonnee) && Math.abs(l.georef.echelle - g.echelle) < 1e-9
@@ -1939,7 +2330,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes, classifications: l.classifications };
 }
 
-export type CleControleIfc = "vides-non-perces" | "georef-declare" | "georef-site" | "georef-absent" | EmpechementSiteIfc | "reference-absente" | "vertical-absent" | "vertical-desaccord" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "escaliers-modifies" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
+export type CleControleIfc = "vides-non-perces" | "importes-en-partie" | "georef-declare" | "georef-site" | "georef-absent" | EmpechementSiteIfc | "reference-absente" | "vertical-absent" | "vertical-desaccord" | "valeurs-estimees" | "statuts-non-precises" | "baies-modifiees" | "escaliers-modifies" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -1974,7 +2365,7 @@ export type EmpechementSiteIfc = "georef-calcul" | "nord-non-evalue" | "projecti
 export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: SchemaIfc; readonly georef: boolean; readonly reference: number | null; readonly empechementSite?: EmpechementSiteIfc } & Pick<OptionsExportIfcStructure, "qualiteReference" | "pointDeBaseSite">): ConstatIfc[] {
   m = modeleCompte(m);
   const r: ConstatIfc[] = [];
-  const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0);
+  const maillages = maillagesIfc(m).filter((x) => x.triangles.length > 0);
   if (maillages.length === 0) return [{ cle: "vide", niveau: "bloquant" }];
   const pbPlanche = m.annotations?.reglages?.pointDeBase;
   const pb = pbPlanche ?? o.pointDeBaseSite?.point;
@@ -2009,6 +2400,8 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
   // (LOD-V) Objets reçus dont un vide n'a pas été percé : leur corps est plein à tort, il part tel quel mais on le dit.
   const pleins = maillages.filter((x) => { const o = m.racine.occurrences[x.id]; return !!o && videsNonPercesDe(o, m.definitions[o.definition]) > 0; });
   if (pleins.length > 0) r.push({ cle: "vides-non-perces", niveau: "attention", nombre: pleins.length, noms: nomsCourts(pleins.map((x) => x.nom)) });
+  const partiels = maillages.filter((x) => importeEnPartieDe(m.definitions[m.racine.occurrences[x.id]?.definition ?? ""]));
+  if (partiels.length > 0) r.push({ cle: "importes-en-partie", niveau: "attention", nombre: partiels.length, noms: nomsCourts(partiels.map((x) => x.nom)) });
   if (generiques.length > 0) r.push({ cle: "generiques", niveau: "attention", nombre: generiques.length, noms: nomsCourts(generiques.map((x) => x.nom)) });
   // Baies d'un mur incliné ou déformé hors du plan : non écrites, nommées par leur repère.
   const horsPlan = baiesHorsPlanIfc(m, new Set(maillages.map((x) => x.id)));
@@ -2042,7 +2435,7 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
 const nomsCourts = (noms: readonly string[]): string => (noms.length > 3 ? `${noms.slice(0, 3).join(", ")}, …` : noms.join(", "));
 
 /** Compte des classes qu'écrirait l'export (aperçu du panneau) : objets, baies (F16, lot 0) et objets génériques. */
-export function classesAExporter(m: Modele): {
+export interface ClassesAExporter {
   readonly classes: Readonly<Record<string, number>>;
   readonly importes: number;
   readonly etages: number;
@@ -2057,6 +2450,10 @@ export function classesAExporter(m: Modele): {
   readonly choisies: Readonly<Record<string, number>>;
   /** (F16, lot 2) Jeux de propriétés écrits : jeux, objets porteurs, propriétés, non évaluées. */
   readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number };
+  /** (FAA-512) Quantités du métré qui seront écrites. */
+  readonly quantites: BilanQuantitesIfc;
+  /** (FAB-466) Appareils et câbles électriques écrits, et ceux qui ne le seront pas, faute de place. */
+  readonly electricite: BilanElectriciteIfc;
   /** (F16, lot 4) Tables de classification écrites et objets codés. */
   readonly classifications: { readonly tables: number; readonly objets: number };
   /** Escaliers natifs V2 écrits en IfcStair d'un seul tenant, sans volées ni paliers (aucune décomposition vérifiée). */
@@ -2069,7 +2466,17 @@ export function classesAExporter(m: Modele): {
   readonly escaliersDecomposes: number;
   /** Volées écrites par ces escaliers. */
   readonly voleesDecomposees: number;
-} {
+}
+/** Le panneau relit ce relevé à chaque dessin de la Planche : un modèle, immuable, n'est relevé qu'une fois. */
+const releves = new WeakMap<Modele, ClassesAExporter>();
+export function classesAExporter(m: Modele): ClassesAExporter {
+  const deja = releves.get(m);
+  if (deja) return deja;
+  const releve = releverClasses(m);
+  releves.set(m, releve);
+  return releve;
+}
+function releverClasses(m: Modele): ClassesAExporter {
   m = modeleCompte(m);
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};
@@ -2077,12 +2484,14 @@ export function classesAExporter(m: Modele): {
   let importes = 0;
   const ecrits = new Set<Id>();
   const porteurs: { id: Id; nom: string }[] = [];
-  for (const mesh of maillagesPlanche(m)) {
+  const classesEcrites = new Map<Id, string>();
+  for (const mesh of maillagesIfc(m)) {
     if (mesh.triangles.length === 0) continue;
     ecrits.add(mesh.id);
     if (mesh.id !== "racine") porteurs.push({ id: mesh.id, nom: mesh.nom });
     const c = classeDe(mesh.id);
     if (c.origine === "importee") importes++;
+    classesEcrites.set(mesh.id, c.classe);
     if (c.origine === "choisie") choisies[c.classe] = (choisies[c.classe] ?? 0) + 1;
     classes[c.classe] = (classes[c.classe] ?? 0) + 1;
   }
@@ -2098,10 +2507,13 @@ export function classesAExporter(m: Modele): {
   if (reemis > 0) classes.IfcStair = (classes.IfcStair ?? 0) + reemis;
   const total = Object.values(classes).reduce((a, b) => a + b, 0);
   const rp = releveProprietesIfc(m, porteurs);
+  const metre = quantitesMetreIfc(m, classesEcrites, false);
   const types = new Set([...typesDesMurs(m)].filter(([occ]) => ecrits.has(occ)).map(([, t]) => t));
-  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, classifications: releveClassifications(m, porteurs.map((p) => p.id)),
+  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length }, quantites: bilanQuantites(metre), electricite: bilanElectriciteIfc(m), classifications: releveClassifications(m, porteurs.map((p) => p.id)),
     ...escaliersV2SansVolees(m, ecrits) };
 }
+
+const bilanQuantites = (q: QuantitesMetreIfc): BilanQuantitesIfc => ({ objets: q.jeux.size, nonEvalues: q.nonEvalues.length, recus: q.recus });
 
 /** (F16, lot 4) Tables écrites et objets portant au moins un code, parmi les objets écrits. */
 function releveClassifications(m: Modele, objets: readonly Id[]): { readonly tables: number; readonly objets: number } {

@@ -50,8 +50,21 @@ export interface AnnotationIfcLue {
   polylignes: { x: number; y: number; z: number }[][];
 }
 
+/** Pourquoi l'unité de longueur d'un fichier est demandée : aucune, illisible, ou plusieurs différentes. */
+export type MotifUniteIfc = "absente" | "illisible" | "contradictoire";
+/** Unités proposées quand le fichier ne dit pas la sienne ; aucune n'est choisie d'avance. */
+export const UNITES_IFC: readonly { readonly nom: string; readonly metres: number }[] = [
+  { nom: "mètre", metres: 1 },
+  { nom: "centimètre", metres: 0.01 },
+  { nom: "millimètre", metres: 0.001 },
+  { nom: "pouce", metres: 0.0254 },
+  { nom: "pied", metres: 0.3048 },
+];
+
 export interface LectureIfc {
   schema: string;
+  /** Unité choisie par l'utilisateur, quand le fichier ne donne pas la sienne ; absente si elle est lue dans le fichier. */
+  uniteChoisie?: { metres: number; motif: MotifUniteIfc };
   /** Nom de l'application qui a écrit le fichier (en-tête), s'il est lisible. */
   application: string | null;
   etages: EtageIfcLu[];
@@ -99,6 +112,28 @@ export function enveloppeConvexe(points: readonly { x: number; y: number }[]): {
   return [...bas.slice(0, -1), ...haut.slice(0, -1)];
 }
 
+/** Sommets pris à la fois : en dessous, l'empreinte se calcule d'un seul tenant. */
+const SOMMETS_PAR_ENVELOPPE = 5_000;
+
+/** Empreinte en plan d'un maillage : l'enveloppe des sommets déjà vus est reprise avec chaque paquet suivant. */
+function* etapesEmpreinte(positions: readonly number[]): Generator<void, { x: number; y: number }[]> {
+  let points: { x: number; y: number }[] = [];
+  let ajoutes = 0;
+  let seuil = SOMMETS_PAR_ENVELOPPE;
+  for (let i = 0; i < positions.length; i += 3) {
+    if (ajoutes === seuil) {
+      points = enveloppeConvexe(points);
+      // Un contour très découpé garde beaucoup de sommets : le paquet grandit avec lui.
+      seuil = Math.max(SOMMETS_PAR_ENVELOPPE, points.length);
+      ajoutes = 0;
+      yield;
+    }
+    points.push({ x: positions[i]!, y: positions[i + 1]! });
+    ajoutes++;
+  }
+  return enveloppeConvexe(points);
+}
+
 /** Fusionne les sommets confondus (au centième de millimètre) et retire les triangles dégénérés. */
 export function compacterMaillage(positions: readonly number[], indices: readonly number[]): { positions: number[]; indices: number[] } {
   const etapes = etapesCompacter(positions, indices);
@@ -108,33 +143,46 @@ export function compacterMaillage(positions: readonly number[], indices: readonl
   }
 }
 
-/** `compacterMaillage`, par étapes : un très grand maillage laisse la main en cours de route. */
+/** Nombres lus à la fois dans un maillage (multiple de 3). */
+const NOMBRES_PAR_TRANCHE = 15_000;
+
+/**
+ * `compacterMaillage`, par étapes : un très grand maillage laisse la main en cours de route. Les listes sont lues par
+ * copies courtes : relire en direct une liste de plusieurs millions de nombres après des milliers de petites peut
+ * amener le moteur JavaScript à la convertir en entier, d'un seul tenant (700 ms mesurées pour neuf millions).
+ */
 function* etapesCompacter(positions: readonly number[], indices: readonly number[]): Generator<void, { positions: number[]; indices: number[] }, void> {
   const cles = new Map<string, number>();
   const sortie: number[] = [];
   const remap: number[] = [];
-  for (let i = 0; i < positions.length; i += 3) {
-    if (i % 30_000 === 0) yield;
-    const x = r5(positions[i]!);
-    const y = r5(positions[i + 1]!);
-    const z = r5(positions[i + 2]!);
-    const k = `${x}|${y}|${z}`;
-    let j = cles.get(k);
-    if (j === undefined) {
-      j = sortie.length / 3;
-      cles.set(k, j);
-      sortie.push(x === 0 ? 0 : x, y === 0 ? 0 : y, z === 0 ? 0 : z);
+  for (let debut = 0; debut < positions.length; debut += NOMBRES_PAR_TRANCHE) {
+    yield;
+    const lus = positions.slice(debut, debut + NOMBRES_PAR_TRANCHE);
+    for (let i = 0; i < lus.length; i += 3) {
+      const x = r5(lus[i]!);
+      const y = r5(lus[i + 1]!);
+      const z = r5(lus[i + 2]!);
+      const k = `${x}|${y}|${z}`;
+      let j = cles.get(k);
+      if (j === undefined) {
+        j = sortie.length / 3;
+        cles.set(k, j);
+        sortie.push(x === 0 ? 0 : x, y === 0 ? 0 : y, z === 0 ? 0 : z);
+      }
+      remap.push(j);
     }
-    remap.push(j);
   }
   const tri: number[] = [];
-  for (let k = 0; k + 2 < indices.length; k += 3) {
-    if (k % 300_000 === 0) yield;
-    const a = remap[indices[k]!];
-    const b = remap[indices[k + 1]!];
-    const c = remap[indices[k + 2]!];
-    if (a === undefined || b === undefined || c === undefined || a === b || b === c || a === c) continue;
-    tri.push(a, b, c);
+  for (let debut = 0; debut < indices.length; debut += NOMBRES_PAR_TRANCHE) {
+    yield;
+    const lus = indices.slice(debut, debut + NOMBRES_PAR_TRANCHE);
+    for (let k = 0; k + 2 < lus.length; k += 3) {
+      const a = remap[lus[k]!];
+      const b = remap[lus[k + 1]!];
+      const c = remap[lus[k + 2]!];
+      if (a === undefined || b === undefined || c === undefined || a === b || b === c || a === c) continue;
+      tri.push(a, b, c);
+    }
   }
   return { positions: sortie, indices: tri };
 }
@@ -165,6 +213,11 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
   };
   if (lecture.schema.toUpperCase() !== "IFC4X3_ADD2" && lecture.schema.toUpperCase() !== "IFC4X3") remarques.push(`Schéma du fichier : ${lecture.schema} (le sous-ensemble est défini en IFC4X3_ADD2 ; lu sans garantie de fidélité).`);
   if (lecture.application) remarques.push(`Fichier écrit par : ${lecture.application}.`);
+
+  if (lecture.uniteChoisie) {
+    const { metres, motif } = lecture.uniteChoisie, nom = UNITES_IFC.find((u) => u.metres === metres)?.nom ?? `${metres} m`;
+    remarques.push(motif === "contradictoire" ? `Unité choisie : ${nom}. Le fichier en donne plusieurs, différentes.` : motif === "illisible" ? `Unité choisie : ${nom}, illisible dans le fichier.` : `Unité choisie : ${nom}, absente du fichier.`);
+  }
 
   // Repère : translation explicite seulement si le CRS est le même et sans rotation ni échelle.
   let dx = 0;
@@ -249,6 +302,7 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
       compter(p.classe, false, "géométrie dégénérée : non importé");
       continue;
     }
+    yield;
     let zmin = Infinity;
     for (let i = 2; i < m.positions.length; i += 3) zmin = Math.min(zmin, m.positions[i]!);
     let niveau = p.etageGlobalId ? niveauDeEtage.get(p.etageGlobalId) : undefined;
@@ -258,12 +312,11 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
     }
     const pos = m.positions.slice();
     for (let i = 0; i < pos.length; i += 3) {
+      if (i % 30_000 === 0) yield;
       pos[i] = r5(pos[i]! + dx);
       pos[i + 1] = r5(pos[i + 1]! + dy);
       pos[i + 2] = r5(pos[i + 2]! - niveau.elevation);
     }
-    const plan: { x: number; y: number }[] = [];
-    for (let i = 0; i < pos.length; i += 3) plan.push({ x: pos[i]!, y: pos[i + 1]! });
     const id = idImporte(prefixe, p.globalId);
     if (etat.objets[id]) {
       compter(p.classe, false, `identifiant ${id} déjà utilisé : non importé`);
@@ -278,7 +331,7 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
       nom: p.nom,
       type: p.type,
       maillage: { positions: pos, indices: m.indices },
-      empreinte: enveloppeConvexe(plan).map((q) => pt(q.x, q.y)),
+      empreinte: (yield* etapesEmpreinte(pos)).map((q) => pt(q.x, q.y)),
       source: options.source,
     };
     // Type, matériaux et propriétés : repris tels quels, en propriétés importées déclarées (rien n'est réinterprété).
@@ -298,16 +351,22 @@ export function* etapesImportIfc(etat: ModeleAtelier, lecture: LectureIfc, optio
       commandes.push({ cmd: { type: "groupe.creer", params: { id: groupeId, nom: `Import ${options.source}`.slice(0, 120), cibles: [id] } }, label: "objets" });
       groupeCree = true;
     }
-    compter(p.classe, true);
+    compter(p.classe, true, p.classe === "IfcSpace" ? "gardé comme objet importé : ni pièce ni espace n'est déduit du fichier" : undefined);
   }
   // Annotations 2D : textes et traits sur le niveau de leur étage, calque « annotations » ; comptées par classe.
   const annotations = lecture.annotations ?? [];
+  const annotationsVues = new Set<string>();
   if (annotations.length) {
     const calqueAnn = `${prefixe}-calque-annotations`;
     if (!etat.calques[calqueAnn]) commandes.push({ cmd: { type: "calque.creer", params: { id: calqueAnn, nom: `Import IFC · annotations · ${options.source}`.slice(0, 120) } }, label: "annotations" });
     for (const a of [...annotations].sort((x, y) => (x.globalId < y.globalId ? -1 : 1))) {
       yield;
       const base = idImporte(`${prefixe}-ann`, a.globalId);
+      if (annotationsVues.has(base)) {
+        compter("IfcAnnotation", false, "GlobalId en double dans le fichier : seconde occurrence ignorée");
+        continue;
+      }
+      annotationsVues.add(base);
       if (dejaImportes.has(a.globalId) || etat.objets[`${base}-0`]) {
         compter("IfcAnnotation", false, "déjà importée (même GlobalId) : non réimportée");
         continue;

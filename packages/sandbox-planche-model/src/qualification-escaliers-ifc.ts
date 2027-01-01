@@ -109,9 +109,9 @@ export interface LigneEscalierIfc {
   readonly altitudeEtage: number | null;
   /** Altitude de l'étage de contenance égale à celle du niveau source ; la cote de l'objet lui-même n'est pas contrôlée. */
   readonly zLocal: boolean;
-  /** Agrégation relue sous l'objet : volées et paliers ; `null` = non évaluée (aucune décomposition écrite, ou ambiguë). */
+  /** Agrégation relue sous l'objet, ou sous l'escalier qui porte la volée : volées et paliers ; `null` = non évaluée (aucune décomposition écrite, ou ambiguë). */
   readonly decomposition: { readonly volees: number; readonly paliers: number } | null;
-  /** GlobalId, classe, corps, contenance et décomposition retrouvés au réexport ; `null` sans réexport. */
+  /** GlobalId, classe, escalier porteur, corps, contenance et décomposition retrouvés au réexport ; `null` sans réexport. */
   readonly conserve: boolean | null;
   readonly statut: "qualifiée" | "non évaluée" | "hors décompte physique";
   readonly motifs: readonly MotifEscalierIfc[];
@@ -144,6 +144,8 @@ function lireExport(contenu: string, schema: SchemaIfc) {
   const agregats = new Map<number, number[]>();
   /** Nombre de fois où un objet est cité comme membre d'une agrégation : au-delà d'une, sa parenté est ambiguë. */
   const citations = new Map<number, number>();
+  /** Dernier objet qui agrège une pièce ; n'est lu que si la pièce est citée une seule fois. */
+  const parents = new Map<number, number>();
   for (const e of entites.values()) {
     const g = candidatGlobalIdStep(e);
     if (g !== null) parGuid.set(g, parGuid.has(g) ? null : e);
@@ -154,7 +156,10 @@ function lireExport(contenu: string, schema: SchemaIfc) {
     if (e.type === "IFCRELAGGREGATES") {
       const parent = refDe(e.args[4]);
       if (parent !== null) agregats.set(parent, [...(agregats.get(parent) ?? []), ...refsDe(e.args[5])]);
-      for (const id of refsDe(e.args[5])) citations.set(id, (citations.get(id) ?? 0) + 1);
+      for (const id of refsDe(e.args[5])) {
+        citations.set(id, (citations.get(id) ?? 0) + 1);
+        if (parent !== null) parents.set(id, parent);
+      }
     }
   }
   const suivre = (a: ArgStep | undefined, type: string) => {
@@ -178,22 +183,25 @@ function lireExport(contenu: string, schema: SchemaIfc) {
     // Un GlobalId répété est noté dans les ambiguïtés du fichier : il n'identifie plus rien.
     if (e === null || fichier.ambiguites?.globalIds.has(guid)) return { etat: "ambigu" as const };
     if (e === undefined) return { etat: "absent" as const };
-    const etages = contenus.get(e.id) ?? [];
+    // Une volée citée une seule fois sous un IfcStair est lue avec lui : c'est lui qui porte l'étage et la décomposition.
+    const parent = e.type === "IFCSTAIRFLIGHT" && citations.get(e.id) === 1 ? entites.get(parents.get(e.id)!) : undefined;
+    const porteur = parent?.type === "IFCSTAIR" ? parent : e;
+    const etages = [...new Set([...(contenus.get(porteur.id) ?? []), ...(contenus.get(e.id) ?? [])])];
     const etage = etages.length === 1 ? entites.get(etages[0]!) : undefined;
-    const ids = agregats.get(e.id) ?? [];
+    const ids = agregats.get(porteur.id) ?? [];
     const enfants = ids.map((id) => entites.get(id));
     const genre = (x: EntiteIfcStep | undefined) => (x?.type === "IFCSTAIRFLIGHT" ? "volee"
       : x?.type === "IFCSLAB" && enumDe(x.args[8]) === "LANDING" ? "palier" : x?.type === "IFCMEMBER" || x?.type === "IFCRAILING" ? "accessoire" : null);
     const volees = enfants.filter((x) => genre(x) === "volee").length;
     const paliers = enfants.filter((x) => genre(x) === "palier").length;
-    const ambigue = fichier.ambiguites?.parentsAgregations.has(e.id) === true || enfants.some((x, i) => {
+    const ambigue = fichier.ambiguites?.parentsAgregations.has(porteur.id) === true || enfants.some((x, i) => {
       const g = x && candidatGlobalIdStep(x);
       return !x || !g || parGuid.get(g) !== x || fichier.ambiguites?.globalIds.has(g) === true || citations.get(ids[i]!) !== 1;
     });
     // Un IfcStair décomposé par la Planche ne porte pas de corps : ses pièces le portent, toutes.
     const corpsDesParties = volees > 0 && !ambigue && enfants.every((x) => !!x && corps(x));
     return {
-      etat: "present" as const, classe: e.type, corps: corps(e) || corpsDesParties, landing: e.type === "IFCSLAB" && enumDe(e.args[8]) === "LANDING",
+      etat: "present" as const, classe: e.type, corps: corps(e) || (porteur === e && corpsDesParties), escalier: porteur === e ? null : candidatGlobalIdStep(porteur), landing: e.type === "IFCSLAB" && enumDe(e.args[8]) === "LANDING",
       etage: etage?.type === "IFCBUILDINGSTOREY" ? texteDe(etage.args[0]) : null,
       altitude: etage?.type === "IFCBUILDINGSTOREY" ? nombreDe(etage.args[9]) : null,
       decomposition: volees + paliers > 0 && !ambigue ? { volees, paliers } : null,
@@ -205,7 +213,7 @@ function lireExport(contenu: string, schema: SchemaIfc) {
 
 /**
  * Relit un export IFC de la Planche (et son réexport isolé) pour les volées et les paliers de P.118. Une volée est
- * qualifiée si elle est documentée au relevé et relue avec sa classe `IfcStair`, un corps, une contenance unique dans
+ * qualifiée si elle est documentée au relevé et relue en `IfcStair`, ou en `IfcStairFlight` d'un `IfcStair`, avec un corps, une contenance unique dans
  * l'étage de son niveau source (même altitude locale) et l'unité métrique ; sans réexport conservé, elle ne l'est pas.
  * Les références de plan sont hors décompte physique. Un palier est relu de même, mais sa classe et sa parenté ne sont
  * jamais supposées : un proxy n'est pas un `IfcSlab` `LANDING`.
@@ -235,8 +243,9 @@ export function qualifierEscaliersIfc(d: DemandeEscaliersIfc): RapportEscaliersI
     const present = p?.etat === "present" ? p : null;
     if (p?.etat === "absent") motifs.push("objet-absent-de-l-export");
     if (p?.etat === "ambigu") motifs.push("globalid-ambigu");
-    const classeAttendue = genre === "volee" ? "IFCSTAIR" : null;
-    if (present && classeAttendue && present.classe !== classeAttendue) motifs.push("classe-inattendue");
+    // Une volée est un IfcStair à elle seule, ou une IfcStairFlight agrégée par un IfcStair identifié.
+    const classeOk = genre !== "volee" || present?.classe === "IFCSTAIR" || (present?.classe === "IFCSTAIRFLIGHT" && present.escalier !== null);
+    if (present && !classeOk) motifs.push("classe-inattendue");
     if (present && genre === "palier" && !present.landing) motifs.push("palier-sans-classe-landing");
     if (present && !present.corps) motifs.push("corps-absent");
     if (present && present.etage === null) motifs.push("contenance-non-unique");
@@ -249,12 +258,12 @@ export function qualifierEscaliersIfc(d: DemandeEscaliersIfc): RapportEscaliersI
     let conserve: boolean | null = null;
     if (d.reexport) {
       const s = globalId && second ? second.produit(globalId) : null;
-      conserve = !!present && s?.etat === "present" && s.classe === present.classe && s.corps === present.corps
+      conserve = !!present && s?.etat === "present" && s.classe === present.classe && s.escalier === present.escalier && s.corps === present.corps
         && s.etage !== null && s.altitude === present.altitude
         && s.decomposition?.volees === present.decomposition?.volees && s.decomposition?.paliers === present.decomposition?.paliers;
       if (present && !conserve) motifs.push("identite-non-conservee");
     }
-    const ifcOk = !!present && unite && present.corps && present.etage !== null && zLocal && (genre !== "volee" || present.classe === "IFCSTAIR") && conserve !== false;
+    const ifcOk = !!present && unite && present.corps && present.etage !== null && zLocal && classeOk && conserve !== false;
     const statut = horsDecompte ? "hors décompte physique"
       // Un palier n'est jamais qualifié tant que la source ne déclare pas sa volée : sa parenté n'est pas supposée.
       : genre === "volee" && statutReleve.startsWith("documenté") && ifcOk ? "qualifiée" : "non évaluée";

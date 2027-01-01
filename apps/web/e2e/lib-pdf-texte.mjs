@@ -46,7 +46,8 @@ function police(lus, id) {
     const echelle = Number(/\/FontMatrix \[\s*(\S+)/.exec(dico)[1]) * 1000;
     return { chiffres: 2, texte: (g) => textes.get(g) ?? "", largeur: (g) => (chasses[g - premier] ?? 0) * echelle };
   }
-  const cid = lus.get(descendant).dico, w = /\/W (\d+) 0 R/.exec(cid), liste = w ? lus.get(Number(w[1])).dico : /\/W \[([\s\S]*?\])\s*\]/.exec(cid)?.[1] ?? "";
+  // Largeurs : tableaux « a [l l …] » et plages « a b l » mêlés ; la liste peut finir par une plage (polices sans Inter, comme en CI).
+  const cid = lus.get(descendant).dico, w = /\/W (\d+) 0 R/.exec(cid), liste = w ? lus.get(Number(w[1])).dico : /\/W \[((?:[^[\]]|\[[^\]]*\])*)\]/.exec(cid)?.[1] ?? "";
   for (const [, a, l] of liste.matchAll(/(\d+)\s*\[([^\]]*)\]/g)) l.trim().split(/\s+/).forEach((v, i) => largeurs.set(Number(a) + i, Number(v)));
   for (const [, a, b, v] of liste.replace(/\d+\s*\[[^\]]*\]/g, " ; ").matchAll(/(\d+)\s+(\d+)\s+([\d.]+)/g)) for (let g = Number(a); g <= Number(b); g++) largeurs.set(g, Number(v));
   const defaut = Number(/\/DW ([\d.]+)/.exec(cid)?.[1] ?? 1000);
