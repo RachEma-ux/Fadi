@@ -145,7 +145,7 @@ try {
       if (nom === "usages") {
         const fiche = await ouvrir(famille);
         await fiche.getByText(en ? "Technical references" : "Références techniques", { exact: true }).click();
-        assert.match(await saisir(fiche, "usages-references"), en ? /Exact value \d+\.\d{3,} m²/ : /Valeur exacte \d+\.\d{3,} m²/);
+        assert.match(await saisir(fiche, "usages-references"), en ? /Exact value \d+\.\d{3,} m²/ : /Valeur exacte \d+,\d{3,} m²/);
       }
       if (nom === "hierarchie") assert.match(texte, en ? /Residential street\s+200 m/ : /Rue résidentielle\s+200 m/);
       if (nom === "hierarchie") assert.match(texte, /valeur-hors-liste\s+20 m/);
