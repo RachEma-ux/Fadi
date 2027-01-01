@@ -26,6 +26,9 @@ const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_
 try {
   for (const langue of ["fr", "en"]) for (const largeur of [390, 1280]) {
     const p = await navigateur.newPage({ viewport: { width: largeur, height: largeur === 390 ? 844 : 900 }, deviceScaleFactor: 2 });
+    // Le premier dessin de la carte (WebGL logiciel, 1 280 px en densité 2) occupe la page 20 s et plus : aucune attente ne
+    // mesure ici une durée, elles laissent seulement ce dessin finir.
+    p.setDefaultTimeout(90_000);
     await p.goto(base + "/inscription");
     await p.locator("[data-choix-langue]").selectOption(langue);
     await p.waitForFunction(l => document.documentElement.lang === l, langue);
@@ -58,14 +61,14 @@ try {
     await p.screenshot({ path: join(sortie, `geodata-population-vues-${largeur}-${langue}.png`) });
     await p.locator("[data-gd-source-mode='population']").click();
     const vue = p.locator("[data-gd-population]");
-    await vue.locator("[data-gd-population-jeu]").first().waitFor({ timeout: 30_000 });
+    await vue.locator("[data-gd-population-jeu]").first().waitFor();
     const jeux = await vue.locator("[data-gd-population-jeu]").evaluateAll(ls => ls.map(l => ({ cle: l.dataset.gdPopulationJeu, etat: l.dataset.etat, texte: l.textContent })));
     for (const j of jeux) assert.ok(j.etat === "publie" ? /RGPH|WorldPop|HCP|Haut-Commissariat|Licence|Licence/i.test(j.texte) || j.texte.length > 20 : j.texte.length > 10, JSON.stringify(j));
     assert.ok(jeux.some(j => /ghsl/i.test(j.cle) && j.etat !== "publie"), "GHSL doit être refusé : " + JSON.stringify(jeux.map(j => [j.cle, j.etat])));
     if (fictive) assert.deepEqual([jeux.length, jeux.filter(j => j.etat === "publie").length], [6, 5], JSON.stringify(jeux.map(j => [j.cle, j.etat])));
     await vue.locator("[data-gd-population-saisie]").fill(nom);
     await vue.locator("[data-gd-population-lire]").click();
-    await vue.locator("[data-gd-population-unite]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+    await vue.locator("[data-gd-population-unite]").first().waitFor().catch(() => undefined);
     const unites = await vue.locator("[data-gd-population-unite]").count();
     // L'exemple fictif est sous le champ, pas à côté du bouton.
     const sous = await vue.evaluate(v => v.querySelector("[data-gd-population-exemple]").getBoundingClientRect().top
@@ -100,7 +103,7 @@ try {
     assert.equal(await bloc.locator("[data-studio-population-unite]").count(), 0);
     await bloc.locator("[data-studio-population-nom]").fill(nom);
     await bloc.locator("[data-studio-population-chercher]").click();
-    await bloc.locator("[data-studio-population-unite], [data-studio-population-vide]").first().waitFor({ timeout: 30_000 });
+    await bloc.locator("[data-studio-population-unite], [data-studio-population-vide]").first().waitFor();
     const reprises = await bloc.locator("[data-studio-population-reprendre]").count();
     // Champ et bouton séparés d'au moins 8 px.
     const ecart = await bloc.evaluate(b => b.querySelector("[data-studio-population-chercher]").getBoundingClientRect().top
