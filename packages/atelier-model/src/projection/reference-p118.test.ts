@@ -24,6 +24,6 @@ it("P.118 : objets et triangles de chaque classe, comme dans la référence", ()
   });
   const total = (liste: typeof maillages) => liste.reduce((t, m) => t + m.indices.length / 3, 0);
   expect(total(maillages)).toBe(65019);
-  // À l'écran, un objet translucide est dessiné deux fois (dos, puis face) : 67 624 triangles, comme le lit la recette.
-  expect(total(maillages) + total(maillages.filter((m) => m.opacite < 1))).toBe(67624);
+  // À l'écran, un objet translucide est dessiné deux fois (dos, puis face) : 67 312 triangles, comme le lit la recette.
+  expect(total(maillages) + total(maillages.filter((m) => m.opacite < 1))).toBe(67312);
 });

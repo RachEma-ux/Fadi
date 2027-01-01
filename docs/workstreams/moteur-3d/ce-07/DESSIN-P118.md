@@ -37,7 +37,7 @@ Médiane des trois tours. « Processeur » est le temps de calcul de la page par
 
 | Sur P.118 | Mesuré | Budget | Contrôle |
 |---|---:|---:|---|
-| Atelier, triangles et dessins | 67 624 et 303 | exactement ces valeurs | `moteur-3d-sans-gpu` |
+| Atelier, triangles et dessins | 67 312 et 303 depuis la rampe pleine (67 624 au relevé) | exactement ces valeurs | `moteur-3d-sans-gpu` |
 | Planche, dessins par image | 13 | 20 au plus | `gde-p118` |
 
 **Contrôlés au banc local : durées et mémoire.** Les machines de la CI varient trop : le même code y a pris de 512 à 611 secondes

@@ -11,7 +11,7 @@ Mis à jour : 2027-01-01 (UTC).
 
 ## Critères 4 et 10 · référence et mesures de P.118 (01.01.2027)
 
-- **Implémenté en local, posé sur `af69e913c`, non fusionné** : baisse de 69 088 à 67 624 triangles expliquée au triangle près, référence contrôlée par un essai et par `moteur-3d-sans-gpu`, comparaison avant et après ([DESSIN-P118](ce-07/DESSIN-P118.md)), imports du fil d'aperçu contrôlés après assemblage.
+- **Implémenté en local, posé sur `af69e913c`, non fusionné** : baisse de 69 088 à 67 624 triangles expliquée au triangle près, référence contrôlée par un essai et par `moteur-3d-sans-gpu`, comparaison avant et après ([DESSIN-P118](ce-07/DESSIN-P118.md)), imports du fil d'aperçu contrôlés après assemblage. Posé ensuite sur #972, 67 312 : les 26 ouvrages de la rampe y sont pleins, dessinés une fois.
 - **Budgets approuvés** par le coordinateur, dans la même fiche ; 20 dessins par image au plus dans la Planche, contrôlés par `gde-p118`.
 
 ## Compute Engine, première tête · PR #969 (01.01.2027)

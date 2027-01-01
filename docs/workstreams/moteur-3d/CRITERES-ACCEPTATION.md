@@ -52,7 +52,8 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
 
     Tous les autres objets ont le même nombre de triangles avant et après. Les appels de dessin n'ont pas bougé : 303.
   - **Référence contrôlée** : `reference-p118.test.ts` compte objets et triangles de chaque classe ; la recette
-    `moteur-3d-sans-gpu` exige 67 624 triangles en 303 dessins, avant et après repli. À cocher quand ce lot est sur main.
+    `moteur-3d-sans-gpu` exige 67 312 triangles en 303 dessins, avant et après repli : depuis les imports IFC, les
+    26 ouvrages de la rampe (312 triangles) sont dessinés pleins, donc une fois au lieu de deux ; le modèle garde ses 65 019. À cocher quand ce lot est sur main.
 - [x] **5. Géométrie** : ni le rendu ni la consultation ne changent le modèle.
   - `planche-lecteur-presentation` : quatre objets avant et après, Ctrl+Z et Suppr sans effet. `planche-designer-presentation` :
     rien n'est écrit avant « Accepter ». `gde-timeline` : aucune requête de calcul pendant la lecture.

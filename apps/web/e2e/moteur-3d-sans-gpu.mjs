@@ -11,10 +11,10 @@ import { inscrireDansLaPage } from "./lib-inscription.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 /**
  * Référence de P.118 dans la vue 3D, bâtiment entier sans ombres (critère 4 du moteur 3D) : 65 019 triangles du modèle
- * (`reference-p118.test.ts`), plus les 2 605 des vitrages et des volumes translucides, que three.js dessine deux fois.
+ * (`reference-p118.test.ts`), plus les 2 293 des vitrages et des volumes translucides, que three.js dessine deux fois.
  * Une valeur ne se corrige qu'avec son explication dans `docs/workstreams/moteur-3d/CRITERES-ACCEPTATION.md`.
  */
-const REFERENCE = { triangles: 67624, appels: 303 };
+const REFERENCE = { triangles: 67312, appels: 303 };
 let echecs = 0;
 const check = (nom, ok, detail = "") => {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
