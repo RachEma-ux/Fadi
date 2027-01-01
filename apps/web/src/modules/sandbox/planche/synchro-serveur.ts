@@ -59,6 +59,8 @@ export interface DessinServeur {
  */
 export interface EcritsOnglet {
   readonly empreinte: (nom: string, modele: Modele) => Promise<string>;
+  /** Empreinte du même dessin telle qu'une page d'avant la mise à jour a pu la garder ; `null` si elle n'a pas changé de forme. */
+  readonly ancienne?: (nom: string, modele: Modele) => Promise<string | null>;
   readonly lire: (id: string) => readonly string[];
   readonly ecrire: (id: string, empreintes: readonly string[]) => void;
   readonly lireServeur: (id: string) => Promise<DessinServeur | null>;
@@ -135,11 +137,18 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     return e;
   };
   const garderEcrits = (id: string, e: EcritsPlanche) => d.ecrits?.ecrire(id, [...e.avant, ...e.ici].slice(-ECRITS_MAX));
+  /** Un écrit d'avant le rechargement, gardé sous l'ancienne forme de son empreinte, prend la forme actuelle. */
+  const actualiserAvant = async (e: EcritsPlanche, nom: string, modele: Modele, empreinte: string) => {
+    if (!e.avant.length || e.avant.includes(empreinte)) return;
+    const ancienne = await d.ecrits?.ancienne?.(nom, modele);
+    if (ancienne) e.avant = e.avant.map((x) => (x === ancienne ? empreinte : x));
+  };
   const noterEcrit = async (id: string, nom: string, modele: Modele): Promise<string | null> => {
     if (!d.ecrits) return null;
     try {
       const empreinte = await d.ecrits.empreinte(nom, modele);
       const e = ecritsDe(id);
+      await actualiserAvant(e, nom, modele, empreinte);
       e.suite ??= e.avant.includes(empreinte);
       e.ici = [...e.ici.filter((x) => x !== empreinte), empreinte].slice(-ECRITS_MAX);
       garderEcrits(id, e);
@@ -170,6 +179,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     if (!s || s.version !== serveur.version) return null;
     const empreinte = await d.ecrits.empreinte(s.nom, s.modele).catch(() => null);
     const e = ecritsDe(id);
+    if (empreinte !== null) await actualiserAvant(e, s.nom, s.modele, empreinte).catch(() => undefined);
     if (empreinte === null || !(e.ici.includes(empreinte) || (e.suite === true && e.avant.includes(empreinte)))) return null;
     return { serveur: s, empreinte };
   };

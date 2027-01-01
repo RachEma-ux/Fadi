@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { dessinVierge, modeleVide, type Modele, type OperationDeclaree } from "@parcours/sandbox-planche-model";
 import { creerSynchroServeur, type EtatServeur, type IssueReprise } from "./synchro-serveur";
+import { empreinteAncienne, empreinteDessin } from "./empreinte-dessin";
 import type { IssueEnvoi } from "./planches-client";
 
 function banc(reponses: IssueEnvoi[], reprise?: () => Promise<IssueReprise>, dejaSurServeur?: (id: string, nom: string, m: Modele) => Promise<{ version: number; modifieLe: string; incarnation?: string } | null>) {
@@ -327,6 +328,66 @@ describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau cou
     expect([w.serveur.version, w.connues.v["p"], apres.acceptes]).toEqual([2, 2, ["3"]]);
     await apres.ecrire(4);
     expect([w.serveur.version, w.connues.v["p"]]).toEqual([3, 3]);
+  });
+
+  it("rechargée dans l'autre langue pendant l'envoi : le brouillon sans nom choisi est reconnu, une autre écriture non", async () => {
+    for (const ailleurs of [false, true]) {
+      const serveur = { version: 1, nom: "Brouillon Sandbox", modele: dessin(1) };
+      const onglet = new Map<string, readonly string[]>();
+      const genres: string[] = [];
+      const page = (perdre: boolean) => creerSynchroServeur({
+        envoyer: async (id, nom, modele, base) => {
+          if (base !== serveur.version) return { genre: "conflit", serveur: { id, nom: serveur.nom, version: serveur.version, modifieLe: "t" } };
+          Object.assign(serveur, { version: base + 1, nom, modele });
+          return perdre ? new Promise<IssueEnvoi>(() => undefined) : { genre: "enregistre", version: serveur.version, modifieLe: "t" };
+        },
+        lireVersions: async () => ({ p: 1 }),
+        ecrireVersions: async () => undefined,
+        annoncer: (_id, e) => genres.push(e.genre),
+        ecrits: {
+          empreinte: (nom, x) => empreinteDessin(x, nom),
+          lire: (id) => onglet.get(id) ?? [],
+          ecrire: (id, l) => void onglet.set(id, [...l]),
+          lireServeur: async () => ({ ...serveur, modifieLe: "t" }),
+        },
+      });
+      void page(true).enregistre("p", "Brouillon Sandbox", dessin(2));
+      await vi.waitFor(() => expect(serveur.version).toBe(2));
+      if (ailleurs) serveur.modele = dessin(9);
+      genres.length = 0;
+      await page(false).enregistre("p", "Sandbox draft", dessin(2));
+      expect(genres).toEqual(["envoi", ailleurs ? "conflit" : "enregistre"]);
+    }
+  });
+
+  it("envoi sans réponse parti d'une page en anglais d'avant la mise à jour : reconnu, même suivi d'un trait ; une autre écriture non", async () => {
+    for (const cas of ["le même", "un trait de plus", "ailleurs"] as const) {
+      const envoye = dessin(2), local = cas === "un trait de plus" ? dessin(3) : envoye;
+      const serveur = { version: 2, nom: "Sandbox draft", modele: cas === "ailleurs" ? dessin(9) : envoye };
+      const avant = [(await empreinteAncienne(envoye, "Sandbox draft"))!, ...(local === envoye ? [] : [(await empreinteAncienne(local, "Sandbox draft"))!])];
+      const onglet = new Map<string, readonly string[]>([["p", avant]]);
+      const genres: string[] = [];
+      const s = creerSynchroServeur({
+        envoyer: async (id, nom, modele, base) => {
+          if (base !== serveur.version) return { genre: "conflit", serveur: { id, nom: serveur.nom, version: serveur.version, modifieLe: "t" } };
+          Object.assign(serveur, { version: base + 1, nom, modele });
+          return { genre: "enregistre", version: serveur.version, modifieLe: "t" };
+        },
+        lireVersions: async () => ({ p: 1 }),
+        ecrireVersions: async () => undefined,
+        annoncer: (_id, e) => genres.push(e.genre),
+        ecrits: {
+          empreinte: (nom, x) => empreinteDessin(x, nom),
+          ancienne: (nom, x) => empreinteAncienne(x, nom),
+          lire: (id) => onglet.get(id) ?? [],
+          ecrire: (id, l) => void onglet.set(id, [...l]),
+          lireServeur: async () => ({ ...serveur, modifieLe: "t" }),
+        },
+      });
+      await s.enregistre("p", "Sandbox draft", local);
+      expect([cas, genres.at(-1), serveur.version]).toEqual([cas, cas === "ailleurs" ? "conflit" : "enregistre", cas === "un trait de plus" ? 3 : 2]);
+      if (cas !== "ailleurs") expect(onglet.get("p")).toEqual([]);
+    }
   });
 
   it("rechargée après la réponse, avant que la version soit rangée : la page reconnaît encore son dessin", async () => {
