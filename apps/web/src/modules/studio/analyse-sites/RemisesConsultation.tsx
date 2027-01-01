@@ -9,7 +9,7 @@ import { ConfirmDialog } from "../../../components/comptes/ComptesUI";
 import { Icon } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { cheminVarianteStudio } from "../routes-studio";
-import { instantEnvoi } from "./envoi-mesures";
+import { instantEnvoi } from "./instant-envoi";
 import { MESSAGES_ENVOI as E, MESSAGES_LIVRER as M, MESSAGES_REMISES as R } from "./messages";
 import { remplir } from "./messages-recit";
 import { lireRemises, nomDestinataire, situationRemise, type EtatRemise, type ProducteurRemise, type Remise, type RemisesLues } from "./remises";

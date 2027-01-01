@@ -27,11 +27,11 @@ function lireProfil(v: unknown): Profil | null {
 const cle = (nom: string) => nom.toLocaleLowerCase("fr").normalize("NFC");
 const profils = (ligne?: Ligne): Profil[] => Object.values(ligne?.profils ?? {}).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
 
-/** Le compte attendu évite une écriture si la session change entre l'affichage et l'envoi.
- * Il ne sélectionne jamais le propriétaire : les requêtes utilisent uniquement req.user. */
+/** Le compte attendu, lectures comprises, évite une réponse ou une écriture si la session change après l'affichage.
+ * En-tête distinct de `X-Fadi-Compte`, que la page pose sur toute écriture avec l'empreinte du compte. Il ne sélectionne jamais le propriétaire : les requêtes utilisent uniquement req.user. */
 function compteActif(req: Request): string | null {
   const actif = req.user?.id;
-  return actif && req.get("X-Fadi-Compte") === encodeURIComponent(actif) ? actif : null;
+  return actif && req.get("X-Fadi-Compte-Affiche") === encodeURIComponent(actif) ? actif : null;
 }
 
 export const sandboxProfilsImpressionRouter = Router();
