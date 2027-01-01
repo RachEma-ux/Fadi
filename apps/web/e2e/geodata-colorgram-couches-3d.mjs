@@ -109,6 +109,8 @@ try {
         x: x / metresParPixel, y: -y / metresParPixel,
         attendu: [1, 3, 5].map((i) => Number.parseInt(COULEURS[role].slice(i, i + 2), 16)),
       }));
+      // La première lecture attend que le rendu logiciel ait vidé sa file d'images (5 à 9 s mesurées avec Chromium 141
+      // après la vue 3D) : le délai couvre cette attente, la tolérance de couleur ne change pas.
       const valeurs = await page.waitForFunction((points) => {
         const c = document.querySelector("canvas.maplibregl-canvas");
         if (!c?.width || !c.clientWidth) return false;
@@ -122,7 +124,7 @@ try {
           const pixel = g.getImageData(Math.round((c.clientWidth / 2 + x) * r), Math.round((c.clientHeight / 2 + y) * r), 1, 1).data;
           return attendu.every((couleur, i) => Math.abs(pixel[i] - couleur) <= 3);
         });
-      }, echantillons, { timeout: 10_000 });
+      }, echantillons, { timeout: 60_000 });
       await valeurs.dispose();
     };
 
