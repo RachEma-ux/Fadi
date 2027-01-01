@@ -2,7 +2,8 @@
  * Recette « Ombre capturée dans une session de dessin » de la Planche, deux navigateurs, API avec `FADI_TEMPS_REEL=1` :
  * - l'hôte ouvre la session sans Emplacement, le déclare ensuite et capture une ombre : Léa reçoit un groupe vide ;
  * - Léa efface tout : l'hôte perd le reste, pas son ombre ; elle annule, le dessin revient ;
- * - l'hôte annule puis rétablit sa capture : l'ombre revient entière.
+ * - l'hôte annule puis rétablit sa capture : l'ombre revient entière ;
+ * - une opération refusée par le serveur est dite en entier, aussi à 390 px.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-ombres-session node apps/web/e2e/planche-ombres-session.mjs
  */
@@ -156,6 +157,26 @@ await hote.vue.focus();
 await page.keyboard.press("Control+y");
 const retablie = await attendre(hote, (e) => e.groupes.length === 1 && e.groupes[0].aretes > 0, "l'hôte rétablit sa capture");
 check("Rétablir : l'ombre revient entière", retablie.groupes[0]?.nom === OMBRE && retablie.groupes[0].aretes === capture.groupes[0].aretes, JSON.stringify(retablie.groupes));
+
+// --- Un refus du serveur se lit en entier, aussi sur un téléphone ---------------------------------------------------------
+await page.route("**/sessions-dessin/*/operations", (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "page_a_recharger", message: "Rechargez cette page de Fadi : elle date d’avant une mise à jour. Votre opération n’est pas enregistrée." }) }));
+await hote.vue.focus();
+await page.keyboard.press("Space");
+await page.keyboard.press("Control+a");
+await page.waitForFunction(() => window.fadiPlanche.selection().length > 5);
+await page.keyboard.press("Delete");
+await page.waitForFunction(() => document.querySelector("[data-planche-etat]")?.textContent.includes("Rechargez cette page"));
+check("refusé : le dessin de l'hôte ne change pas", (await attendre(hote, (e) => e.faces === depart.faces, "le dessin refusé revient")).groupes.length === 1);
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  await page.setViewportSize({ width, height });
+  await page.waitForTimeout(600);
+  const lu = await page.evaluate(() => {
+    const p = document.querySelector("[data-planche-etat]"), b = p.getBoundingClientRect();
+    return { entier: p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1, dansLaPage: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight };
+  });
+  check(`refus lu en entier à ${width} px`, lu.entier && lu.dansLaPage, JSON.stringify(lu));
+  await page.screenshot({ path: `${OUT}/3-refus-${width}.png` });
+}
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

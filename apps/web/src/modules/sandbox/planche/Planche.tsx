@@ -18044,6 +18044,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         // Le nom d'opération enregistré reste en français ; seul l'affichage suit la langue de l'interface.
         const libelle = afficherOperation(libelleEnregistre);
         const message = x.genre === "refus" && x.code === "reservee" && x.reservation ? t("planche.reservation.refus", { nom: nomReservation(x.reservation, suivi.dessin), auteur: x.reservation.auteur || x.reservation.auteurId, heure: heureReservation(x.reservation.depuis), operation: libelle }) : x.genre === "refus" && (x.code === "conflit" || x.code === "illisible") ? t("planche.session.refus.conflit", { operation: libelle }) : x.genre === "refus" && x.code === "lecture_seule" ? t("planche.session.lecture") : t("planche.session.refus.autre", { operation: libelle, motif: motifRefus(x) });
+        // Lu en entier, aussi sur un téléphone : la suite dit quoi faire.
+        setAvisEntier(message);
         setMessage(message);
         poserDessinSession(suivi.dessin, []);
         // F19, lot 2 : un rétablissement refusé dit qui a changé l'objet entre-temps (opérations relues).

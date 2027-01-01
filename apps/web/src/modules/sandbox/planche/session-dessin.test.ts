@@ -908,6 +908,32 @@ describe("dessiner à plusieurs — suivi de la session", () => {
       expect(differencePlanche(sv.rendre(sv.dessin, vu), vu)).toBeNull();
     });
 
+    it("geste fait avant la relecture du précédent, pendant que Léa dessine : l'ombre retrouve son tracé, le geste reste juste", async () => {
+      const base = json(modeleVide()), s = serveur(base);
+      let liberer = () => {}, lectures = 0;
+      const api = new ApiSessionsDessin(async (adresse, init) => {
+        if (init?.method !== "POST" && ++lectures === 1) await new Promise<void>((r) => { liberer = r; });
+        return s.appel(adresse, init);
+      });
+      let ecran = base;
+      const sv: SuiviSession = new SuiviSession(api, "p1", "sd_1", base, [], { dessin: (m) => { ecran = sv.rendre(m, ecran); }, refus: () => { throw new Error("refusé"); }, etat: () => {} }, null);
+      const geste = (libelle: string, apres: Modele) => { const avant = ecran; ecran = apres; sv.operer(libelle, avant, apres); };
+      const lea = (x: number) => { const m = s.ops.reduce((a, o) => appliquerDeltaPlanche(a, o.delta), base); s.autre(differencePlanche(m, rectangle(m, x))!); };
+      lea(20);
+      geste("Rectangle", rectangle(ecran, 0));
+      await attendre(() => lectures === 1);
+      // Le premier geste est enregistré sous d'autres numéros, pas encore relu.
+      geste("Capturer l'ombre", capturer(ecran));
+      lea(30);
+      liberer();
+      await attendre(() => sv.envoiTermine);
+      const [d] = Object.values(ecran.definitions);
+      expect(noms(ecran)).toEqual(["Ombre 21.06 14 h 00"]);
+      expect(Object.keys(d!.contenu.aretes)).toHaveLength(4);
+      expect(Object.keys(ecran.racine.faces)).toHaveLength(3);
+      expect(differencePlanche(modelePartage(ecran, null), sv.dessin)).toBeNull();
+    });
+
     it("la page annonce à chaque appel qu'elle sait remettre le tracé", async () => {
       const annonces: (string | null)[] = [];
       const api = new ApiSessionsDessin(async (_a, init) => { annonces.push(new Headers(init?.headers).get(EN_TETE_TRACES)); return new Response("{}"); });

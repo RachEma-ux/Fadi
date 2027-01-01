@@ -132,4 +132,51 @@ describe("ombres capturées et diagramme solaire dans une session sans Emplaceme
     const avec: Modele = { ...s, definitions: { ...s.definitions, d9000: copie }, racine: { ...s.racine, occurrences: { ...s.racine.occurrences, o9001: { ...poseDe(s, d.id)!, id: "o9001", definition: "d9000" } } } };
     expect(operation(avec, effacerEntites(avec, ["o9001"]).modele).racine.occurrences["o9001"]).toBeUndefined();
   });
+
+  it.each([1, 2, 3])("un invité efface le groupe qui contient l'ombre à %i niveau(x) : elle revient, sous un identifiant à elle", (niveaux) => {
+    let m = hote();
+    for (let i = 0; i < niveaux; i++) m = grouper(m, Object.keys(m.racine.occurrences)).modele;
+    const s = modelePartage(m, null), d = traces(m)[0]!, apres = operation(s, effacerEntites(s, Object.keys(s.racine.occurrences)).modele);
+    const h = rendreReserve(apres, m, null), ids = [h.racine, ...Object.values(h.definitions).map((x) => x.contenu)].flatMap((c) => Object.keys(c.occurrences));
+    expect(h.definitions[d.id]).toEqual(d);
+    expect(poseDe(h, d.id)).toBeDefined();
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(apres)))).not.toBeNull();
+  });
+
+  it("un invité remplace l'ombre par un autre objet, ou la rend unique : l'ombre garde sa place, l'objet posé reste ; annulé, rien ne double", () => {
+    const m = hote(), s = modelePartage(m, null), d = traces(m)[0]!, o = poseDe(s, d.id)!;
+    const autre = Object.values(s.racine.occurrences).find((x) => x.id !== o.id)!.definition;
+    const remplace: Modele = { ...s, racine: { ...s.racine, occurrences: { ...s.racine.occurrences, [o.id]: { ...o, definition: autre } } } };
+    const s1 = operation(s, remplace), h = rendreReserve(s1, m, null);
+    expect(h.definitions[d.id]).toEqual(d);
+    expect(poseDe(h, d.id)!.transformation).toEqual(o.transformation);
+    expect(s1.racine.occurrences[o.id]!.definition).toBe(autre);
+    expect(s1.prochainId).toBe(s.prochainId);
+    memes(operation(s1, appliquerDeltaPlanche(s1, differencePlanche(s1, s)!)), s);
+    // Remplacée une seconde fois : toujours là.
+    const p = poseDe(s1, d.id)!, encore: Modele = { ...s1, racine: { ...s1.racine, occurrences: { ...s1.racine.occurrences, [p.id]: { ...p, definition: autre } } } };
+    expect(poseDe(operation(s1, encore), d.id)).toBeDefined();
+  });
+
+  it("groupe posé deux fois avec son ombre : chaque pose effacée revient à sa place", () => {
+    const g = grouper(hote(), Object.keys(hote().racine.occurrences)).modele, a = Object.values(g.racine.occurrences)[0]!;
+    const t = deplacer(g, [a.id], v3(0, 9, 0)).modele.racine.occurrences[a.id]!.transformation;
+    const s = modelePartage({ ...g, racine: { ...g.racine, occurrences: { [a.id]: a, o900: { ...a, id: "o900", transformation: t } } }, prochainId: 901 }, null), d = Object.values(s.definitions).find(estTraceReservee)!;
+    const places = (m: Modele) => Object.values(m.racine.occurrences).filter((o) => o.definition === d.id).map((o) => o.transformation);
+    expect(places(operation(s, effacerEntites(s, ["o900"]).modele))).toHaveLength(1);
+    expect(new Set(places(operation(s, effacerEntites(s, [a.id, "o900"]).modele)).map((x) => JSON.stringify(x))).size).toBe(2);
+  });
+
+  it("sous-groupe fait par l'hôte dans son ombre : réservé avec elle, puis rendu ; posé aussi ailleurs, il reste au dessin", () => {
+    const m0 = hote(), d = traces(m0)[0]!, m = grouper(m0, Object.keys(d.contenu.aretes), { dans: poseDe(m0, d.id)!.id }).modele;
+    const sous = Object.values(Object.values(m.definitions).find((x) => x.id === d.id)!.contenu.occurrences)[0]!.definition;
+    const p = modelePartage(m, null);
+    expect(Object.keys(m.definitions[sous]!.contenu.aretes).length).toBeGreaterThan(0);
+    expect(p.definitions[sous]!.contenu.aretes).toEqual({});
+    memes(rendreReserve(p, m, null), m);
+    memes(rendreReserve(operation(p, effacerEntites(p, [poseDe(p, d.id)!.id]).modele), m, null, tracesDe(m)), m);
+    const ailleurs: Modele = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, o950: { ...poseDe(m, d.id)!, id: "o950", definition: sous } } } };
+    expect(modelePartage(ailleurs, null).definitions[sous]).toEqual(m.definitions[sous]);
+  });
 });

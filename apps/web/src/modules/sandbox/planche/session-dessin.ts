@@ -383,9 +383,14 @@ export class SuiviSession {
     this.retenir(avant);
     this.retenir(apres);
     // Seul le dessin transmis voyage : ce qui est réservé à l'hôte ne part pas (le serveur le retire aussi).
-    this.file.push({ libelle, requestId: nouvelIdRequete("op"), local: { avant: modelePartage(avant, this.position), apres: modelePartage(apres, this.position) } });
+    this.file.push({ libelle, requestId: nouvelIdRequete("op"), local: { avant: this.numerote(modelePartage(avant, this.position)), apres: this.numerote(modelePartage(apres, this.position)) } });
     this.rappels.etat();
     void this.vider();
+  }
+
+  /** Un dessin d'ici, dans les numéros du serveur : l'écran n'a pas encore suivi ceux reçus depuis son dernier affichage. */
+  private numerote(m: Modele): Modele {
+    return this.renumerotations.reduce((x, r) => renumeroterModele(x, r.de, r.decalage), m);
   }
 
   private retenir(m: Modele): void {

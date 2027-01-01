@@ -153,7 +153,7 @@ const departDe = (q: Pick<PoolClient, "query"> | typeof pool, s: Pick<LigneSessi
  * arrêtée avant, et le dit. Rien ne change dans son dessin.
  */
 const connaitTraces = (req: Request): boolean => req.headers[EN_TETE_TRACES] === "1";
-const pageARecharger = (suite: string) => new Refus(409, "page_a_recharger", `Cette page de Fadi date d’avant une mise à jour : rechargez-la pour continuer. ${suite}`);
+const pageARecharger = (suite: string) => new Refus(409, "page_a_recharger", `Rechargez cette page de Fadi : elle date d’avant une mise à jour. ${suite}`);
 
 /** Dessin enregistré de la session (départ et toutes ses opérations). */
 async function dessinEnregistre(c: Pick<PoolClient, "query">, s: LigneSession): Promise<Modele> {

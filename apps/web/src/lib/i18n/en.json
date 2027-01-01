@@ -26361,6 +26361,8 @@
 "Ce dessin est trop lourd pour être gardé sur le compte.": "This drawing is too large to be kept on the account.",
 "Ce dessin est trop lourd pour être partagé.": "This drawing is too large to be shared.",
 "Ce dessin est trop lourd pour une session de dessin.": "This drawing is too large for a drawing session.",
+"Rechargez cette page de Fadi : elle date d’avant une mise à jour. Votre dessin n’a pas changé.": "Reload this Fadi page: it predates an update. Your drawing has not changed.",
+"Rechargez cette page de Fadi : elle date d’avant une mise à jour. La session n’est pas ouverte, votre dessin n’a pas changé.": "Reload this Fadi page: it predates an update. The session is not open, your drawing has not changed.",
 "Ce projet a été supprimé pendant la copie. Rien n'a été copié.": "This project was deleted during the copy. Nothing was copied.",
 "{0} objets natifs à ajouter : {1}, {2}, {3}, {4}, {5}, {6}.": "{0} native objects to add: {1}, {2}, {3}, {4}, {5}, {6}.",
 "{0} objets natifs à ajouter : {1}, {2}, {3}, {4}, {5}.": "{0} native objects to add: {1}, {2}, {3}, {4}, {5}.",
