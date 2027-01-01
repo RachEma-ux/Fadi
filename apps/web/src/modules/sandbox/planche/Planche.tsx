@@ -18213,8 +18213,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const origine = retablir ? suivi.operations.find((x) => x.seq === o.annule)?.libelle ?? o.libelle : o.libelle;
       // Enregistré en français (journal partagé), affiché dans la langue de l'écran.
       const cleSession = retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee";
+      const libelle = t(cleSession, { operation: origine }, "fr");
       setMessage(t(cleSession, { operation: afficherOperation(origine) }));
-      return { operation: o, libelle: t(cleSession, { operation: origine }, "fr") };
+      return { operation: o, libelle };
     };
     // Un enregistrement est en cours : le geste attend son tour au lieu de se perdre.
     if (suivi.occupe) {
