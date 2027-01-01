@@ -41,7 +41,7 @@ mobiliteRouter.post("/studio05/mobilite", async (req, res) => {
   if (![props.categorie, props.portee_service].every(v => typeof v === "string" && v.trim())) {
     res.json({ motif: "offre-non-documentee" }); return;
   }
-  const expose = (k: string) => (equip.proprietes_exposees as string[]).includes(k) && typeof props[k] === "string" ? props[k] : null;
+  const expose = (k: string) => (equip.proprietes_exposees as string[]).includes(k) && typeof props[k] === "string" && props[k].trim() ? props[k].trim() : null;
   const offre = { nom: e.nom ?? p.code, categorie: props.categorie, portee: props.portee_service, horaires: expose("horaires"), accessibilite: expose("accessibilite") };
   const sources = [trace(equip)];
   const base = { methode: p.methode, versionMethode: 1, offre, sources };
