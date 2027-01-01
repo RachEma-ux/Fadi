@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-26 (UTC).
+Mis à jour : 2027-01-01 (UTC).
 
 
 ## Compute Engine, première tête · PR #969 (01.01.2027)

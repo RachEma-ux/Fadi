@@ -1,7 +1,15 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-26 (UTC).
+Mis à jour : 2027-01-01 (UTC).
 
+
+## Moteur 3D, PR unique · reprise (01.01.2027)
+
+- PR #971 (`claude/project-thread-1sgn9b-3d-unique`), posée sur #969 et réunie avec #966, migration 0162. Contenu : E98, K1, G21, baies de
+  l'Atelier, E04, E07, X-397, X-360, E93, PLA-511, PLA-512, et la tangence des arcs 2 et 3 points dans un groupe ouvert.
+- Les dessins de l'Atelier passent à la version de calcul 2 : vues et feuilles déjà produites sont dites « à mettre à jour » une fois.
+- Prochaine action : CI verte (DB-3 comprise), puis fusion. Ensuite, l'essai du travailleur d'aperçu (`calcul-agent.worker.ts`)
+  doit contrôler aussi ses imports, pas seulement son texte ; les imports IFC suivent dans une PR à part.
 
 ## Compute Engine, première tête · reprise (01.01.2027)
 
