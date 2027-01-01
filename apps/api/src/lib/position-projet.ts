@@ -205,6 +205,8 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
     if (estObjet(v["elevation"])) copie["elevation"] = null;
     // Données du site déclarées : la source et la note sont des phrases libres.
     if ("approachStatus" in v && "note" in v) Object.assign(copie, { source: "", note: "" });
+    // Espace repris du programme : sa note est une phrase libre, qui peut nommer le lieu.
+    if ("exampleId" in v && typeof v["notes"] === "string") copie["notes"] = PROPRIETE_MASQUEE;
     // Empreinte de la parcelle transmise : elle permettrait d'en vérifier une devinée.
     if (cle === "transmission" && "signature" in copie) copie["signature"] = null;
     // Empreinte du document entier d'une fusion, valeurs masquées comprises.

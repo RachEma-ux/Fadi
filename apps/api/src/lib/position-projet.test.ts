@@ -3,6 +3,7 @@ import express, { Router, type RequestHandler } from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 import { pool } from "../db/client.js";
+import { envoyerJson } from "./envoyer-json.js";
 import { FORMES } from "./position-formes.js";
 import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
 import { type Origine, type RubriqueNonClassee, documentSansPosition, identitesDeProjets, NOM_MASQUE, nomSansPosition, originesDuProjet, projetsTraces, EN_DEGRES, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, projetsAuSite, publicationSansSite, routeDeclaree, sansEmpreinte, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
@@ -102,6 +103,11 @@ describe("réponse sans la position du terrain", () => {
     expect(filtrer(corps, [], { champs })).toEqual({ elements: [{ titre: "Étude", zoneEtude: { nom: NOM_MASQUE, surfaceM2: 1200 }, perimetres: [null, { genre: "zone", surfaceM2: 9 }] }] });
   });
 
+  it("espace repris du programme : sa note, phrase libre, est masquée ; son nom et son aire restent", () => {
+    const champs = new Set("locauxSource nom provenance exampleId aireDeclaree notes".split(" ")), espace = (notes: string | null) => ({ locauxSource: [{ nom: "Hall", provenance: { exampleId: "e", aireDeclaree: 24.78, notes } }] });
+    expect(filtrer(espace("Face à la mairie"), [O], { champs })).toEqual(espace(PROPRIETE_MASQUEE));
+    expect(filtrer(espace(null), [O], { champs })).toEqual(espace(null));
+  });
   it("un champ non déclaré est retiré, même au fond d'une réponse connue", () => {
     expect(sansPosition({ name: "Villa", futur: "X", site: { anneau: [[-20.1, 30.7]], territoire: "Lieu", area: 12 } }, [])).toEqual({ name: "Villa", site: { area: 12 } });
   });
@@ -241,7 +247,8 @@ describe("garde de position", () => {
     projet.use("/:projectId/studio", sous);
     projet.get("/:projectId/com/pieces/:id", (_req, res) => { res.write("AB"); res.end("C"); });
     projet.get("/:projectId/documents/surfaces", (req, res) => { if (req.query["droit"]) res.locals["exportAccorde"] = true; res.type("html").send("C"); });
-    projet.get("/:projectId/atelier/model", (_req, res) => void res.json({ modele: { niveaux: {} }, adresse: "Lieu", futur: "C" }));
+    // Envoyé par morceaux, comme la route réelle : la garde le relit quand même en entier.
+    projet.get("/:projectId/atelier/model", (_req, res) => envoyerJson(res, { modele: { niveaux: {} }, adresse: "Lieu", futur: "C" }));
     projet.get("/:projectId/steps/2", (_req, res) => void res.status(204).end());
     const neuve = "/:projectId/route-nouvelle";
     projet.get(`${neuve}/json`, (_req, res) => void res.json({ nom: "C" }));

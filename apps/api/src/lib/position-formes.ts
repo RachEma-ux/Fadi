@@ -34,11 +34,12 @@ export const RETIRES = mots(`
 `);
 
 /**
- * Envois hors JSON. `compose` : texte composé par le serveur (SVG, HTML, CSV), relu avant l'envoi ; `image` : photo déposée,
+ * Envois hors JSON. `morceaux` : JSON écrit au fil de l'envoi (`envoyer-json.ts`) ; un compte sans la position le reçoit
+ * entier et relu, comme toute réponse JSON ; `compose` : texte composé par le serveur (SVG, HTML, CSV), relu avant l'envoi ; `image` : photo déposée,
  * servie sans ses métadonnées (JPEG, PNG) ou refusée ; `copie` : déjà composé sans position ; `export` : la route exige
  * elle-même le droit d'export ; `partage` : document remis par une diffusion à son destinataire ; `refuse` : format dont la position ne sait pas être retirée.
  */
-export type Document = "compose" | "image" | "copie" | "export" | "partage" | "refuse";
+export type Document = "morceaux" | "compose" | "image" | "copie" | "export" | "partage" | "refuse";
 export const DOCUMENTS: Readonly<Record<string, Document>> = {
   "GET /projects/:projectId/archive": "export",
   "GET /projects/:projectId/steps/harmonie/rapport": "export",
@@ -53,6 +54,7 @@ export const DOCUMENTS: Readonly<Record<string, Document>> = {
   "GET /projects/:projectId/studio/studies/:studyId/variants/:variantId/illustrations/:illustrationId/image": "image",
   "GET /projects/:projectId/sandbox/chiffrage/bordereaux/:revision/original": "export",
   "GET /projects/:projectId/sandbox/chiffrage/estimatifs/:id/csv": "export",
+  "GET /projects/:projectId/atelier/model": "morceaux",
   "GET /projects/:projectId/atelier/planches/:plancheId/export.ifc": "export",
   "GET /projects/:projectId/atelier/journal.csv": "compose",
   "GET /projects/:projectId/atelier/solides-exacts/:objetId/export.step": "export",
@@ -277,6 +279,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       verrouilles vides videsConvertis workflowPhase written xactId classe hauteur local origineClasse origineHauteur
       ouvrage surfaceSource choices etudeAnalyseId etudeId expectedRevision reprisLe reprisPar reprisParNom
       revisionAnalyse
+      aireDeclaree aireTraces airesDeclarees airesEnEcart anomalies contacts cotesCourts locaux locauxSource notes repris
+      sansTrace sommetsRepetes traces
     `),
     dictionnaires: mots("identites"),
     libres: mots("referenceGeoData"),
@@ -483,6 +487,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       parentRevisionId planche pointRetour retirees retourArriereLe revisionSortie revisions schemaVersion
       sourceRevisionId subdivisions surfaces systemeProjet transactionId valideLe validePar verdict xactId
       classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
+      aireDeclaree locauxSource notes
     `),
     dictionnaires: mots("identites"),
     libres: mots("document pointRetour result"),
@@ -501,6 +506,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       resolutionsInconnues retirees revisionAnnulee revisionRendue revisionSortie schemaVersion sourceRevisionId
       sourceVariantId subdivisions supprimeDans surfaces systemeProjet valeurs valide
       classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
+      aireDeclaree locauxSource notes
     `),
     dictionnaires: mots("identites resolutions"),
     libres: mots("base cible source"),
@@ -621,7 +627,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       za zb
     `),
     dictionnaires: mots("calques definitions groupes niveaux objets problemes proprietes references relations"),
-    libres: mots("commands details effets entrees valeur"),
+    libres: mots("commands details effets entrees valeur inverse"),
   },
   "atelier-versions.ts": {
     routes: [

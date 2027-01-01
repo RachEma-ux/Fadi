@@ -40,6 +40,8 @@ export function* morceauxJson(v: unknown): Generator<string, void, void> {
 }
 
 export async function envoyerJson(res: Response, corps: unknown): Promise<void> {
+  // La garde de position relit un corps entier, jamais des morceaux : ce compte reçoit la réponse par `res.json`.
+  if (res.locals["positionMasquee"] === true) return void res.json(corps);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   const pause = cadence();
   let tampon = "";
