@@ -15,6 +15,7 @@ import {
   couleurOrientation, orientation, PALETTE_ALTITUDE, PALETTE_PENTE, pente, sansValeur, statistiquesZone, verifierEquidistance, zoomMinimalTuiles, type AcquisitionDistante, type EpinglageDistant, type StatistiquesZone,
 } from "@parcours/geodata-model";
 import { controlerAvantLecture, sortieRefusee } from "../confidentialite.js";
+import { sqlIntersection } from "../intersection-sql.js";
 import { adresseServiceDistant, ClientServiceDistant, ErreurDistante, TAILLE_BLOC } from "./distant.js";
 import { georef, lireFenetreTuilee, ServiceRefuse, valeursDansTiff, type Executeur, type SourceTerrain } from "./services.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
@@ -404,8 +405,8 @@ export async function courbesExportDistantes(ex: Executeur, s: SourceTerrain, em
   const { rows } = await ex.query<{ altitude: number; maitresse: boolean; geom: string }>(
     `SELECT altitude, maitresse, ST_AsGeoJSON(ST_Transform(g, $6::int), 9) AS geom FROM (
        SELECT (f->>'a')::float8 AS altitude, (f->>'m')::boolean AS maitresse,
-              ST_CollectionExtract(ST_Intersection(ST_SetSRID(ST_GeomFromGeoJSON(f->>'g'), 4326), ST_MakeEnvelope($2, $3, $4, $5, 4326)), 2) AS g
-         FROM jsonb_array_elements($1::jsonb) f) x WHERE NOT ST_IsEmpty(g) ORDER BY altitude`,
+              ST_CollectionExtract(${sqlIntersection("c.geom", "ST_MakeEnvelope($2, $3, $4, $5, 4326)")}, 2) AS g
+         FROM jsonb_array_elements($1::jsonb) f CROSS JOIN LATERAL (SELECT ST_SetSRID(ST_GeomFromGeoJSON(f->>'g'), 4326) AS geom) c) x WHERE NOT ST_IsEmpty(g) ORDER BY altitude`,
     [JSON.stringify(courbes.map((k) => ({ a: k.altitude, m: k.maitresse, g: { type: "MultiLineString", coordinates: k.lignes } }))), ...emprise, srid]);
   return rows.map((l) => {
     const g = JSON.parse(l.geom) as { type: string; coordinates: unknown };

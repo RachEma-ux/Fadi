@@ -1,4 +1,5 @@
 import type { Executeur } from "./acces.js";
+import { sqlIntersection } from "./intersection-sql.js";
 import { exiger } from "./perimetre-gde.js";
 
 export const BUDGET_GDE = { dureeMs: 30000, objets: 20000, sommets: 500000, octets: 8000000 } as const;
@@ -62,7 +63,7 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
       SELECT count(*)::int AS nombre, bool_and(ST_IsValid(g)) AS ok FROM entrees
     ), coupes AS MATERIALIZED (
       SELECT couche_id, code, ST_Dimension(g) AS dimension,
-        ST_Normalize(ST_Intersection(g,$3::geometry)) AS partie
+        ST_Normalize(${sqlIntersection("g","$3::geometry")}) AS partie
       FROM entrees WHERE (SELECT ok FROM controle) AND ST_Intersects(g,$3::geometry)
     ), bilan AS (
       SELECT bool_and(ST_IsValid(partie)) AS valide, sum(ST_NPoints(partie)) AS sommets,

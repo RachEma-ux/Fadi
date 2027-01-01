@@ -23,6 +23,7 @@ import { type EmpriseExport, dxfCourbes, exportTropGrand, geojsonCourbes, LIMITE
 import { connexionPerdue } from "../../../db/pool-options.js";
 import { newId } from "../../ids.js";
 import { avecControleAvantLecture, sitePriveActifCourant, sitePriveActifDuCompte } from "../confidentialite.js";
+import { sqlIntersection } from "../intersection-sql.js";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
 import { courbesExportDistantes, equidistanceDistante, ErreurDistante, grilleExportDistante, verifierDallesExport, type GrilleExport } from "./fond-mondial.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
@@ -140,7 +141,7 @@ async function courbesExport(ex: Executeur, s: SourceTerrain, e: readonly [numbe
   const base = (await baseCourbes(ex, s.id, eq))!;
   const r = await ex.query<{ altitude: number; geom: string }>(
     `SELECT altitude, ST_AsGeoJSON(ST_Transform(g, $5::int), 9) AS geom FROM (
-       SELECT altitude, ST_CollectionExtract(ST_Intersection(geom, ST_MakeEnvelope($2, $3, $4, $6, 4326)), 2) AS g FROM geodata_terrain_courbes
+       SELECT altitude, ST_CollectionExtract(${sqlIntersection("geom", "ST_MakeEnvelope($2, $3, $4, $6, 4326)")}, 2) AS g FROM geodata_terrain_courbes
         WHERE terrain_version_id = $1 AND equidistance = $7 AND abs(altitude / $8 - round(altitude / $8)) < 1e-6
           AND geom && ST_MakeEnvelope($2, $3, $4, $6, 4326)) x WHERE NOT ST_IsEmpty(g) ORDER BY altitude`,
     [s.id, e[0], e[1], e[2], srid, e[3], base, eq]);
