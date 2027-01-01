@@ -86,6 +86,25 @@ function poser(doc: StudioDocument, etats: ReadonlyMap<string, ObjetFamille | nu
 }
 
 /**
+ * Un objet posé apporte le calque et le niveau qu'il cite, et sa couleur s'il est remis depuis la Planche ; un objet retiré
+ * emporte sa couleur et ses propriétés. Un ouvrage ne porte pas de propriété : celles d'un poteau déclassé partent avec lui.
+ */
+function completer(doc: StudioDocument, etats: ReadonlyMap<string, ObjetFamille | null>, docs: readonly StudioDocument[], remis: ReadonlySet<string>, source: StudioDocument): StudioDocument {
+  const poses = [...etats.values()].flatMap((e) => (e ? [e.x as { layerId?: string; niveauId?: string }] : [])), retire = (id: string) => etats.get(id) === null;
+  const couleurDe = (x: NonNullable<StudioDocument["scenes"]>[number]): string | null => (x.type === "appearance" && x.target.kind === "object" ? x.target.id : null);
+  const teints = new Set((doc.scenes ?? []).map(couleurDe)), couleurs = (source.scenes ?? []).filter((x) => { const c = couleurDe(x); return c !== null && remis.has(c) && !teints.has(c); });
+  const avec = <T extends { id: string }>(l: readonly T[] | undefined, cites: readonly (string | undefined)[], lire: (d: StudioDocument) => readonly T[] | undefined): T[] => {
+    const out = [...(l ?? [])];
+    for (const id of cites) if (id !== undefined && !out.some((x) => x.id === id)) { const x = docs.flatMap((d) => lire(d) ?? []).find((y) => y.id === id); if (x) out.push(x); }
+    return out;
+  };
+  const layers = avec(doc.layers, poses.map((x) => x.layerId), (d) => d.layers), niveaux = avec(doc.niveaux, poses.map((x) => x.niveauId), (d) => d.niveaux);
+  return { ...doc, ...(layers.length ? { layers } : {}), ...(niveaux.length ? { niveaux } : {}),
+    ...(doc.scenes || couleurs.length ? { scenes: [...(doc.scenes ?? []).filter((x) => { const c = couleurDe(x); return c === null || !retire(c); }), ...couleurs] } : {}),
+    ...(doc.proprietes ? { proprietes: doc.proprietes.filter((x) => { const e = etats.get(x.cibleId); return e === undefined || e?.f === "architecture"; }) } : {}) } as StudioDocument;
+}
+
+/**
  * Un objet qui change de famille sous le même identifiant (un ouvrage que la Planche classe poteau) ne se compare pas
  * propriété par propriété. Changé ou supprimé dans Studio, il se tranche en entier : Studio est gardé, sauf choix
  * explicite. Les trois documents rendus portent alors le même objet, ou aucun ; la fusion n'a plus rien à y décider.
@@ -97,12 +116,16 @@ function trancherFamilles(base: StudioDocument, source: StudioDocument, cible: S
   for (const [id, planche] of parId(source)) {
     const b = B.get(id), studio = C.get(id) ?? null;
     if (!b || (studio ? studio.f === planche.f : b.f === planche.f)) continue;
-    if (studio && studio.f === b.f && egal(studio.x, b.x)) continue;
+    // Une propriété saisie dans Studio est un changement : la perdre se choisit.
+    if (studio && studio.f === b.f && egal(studio.x, b.x) && (planche.f === "architecture" || !cible.proprietes?.some((x) => x.cibleId === id))) continue;
     const conflit = `famille:${id}`, pris = prendre.has(conflit);
     if (b.f !== planche.f || !egal(b.x, planche.x)) desaccords.push({ id, conflit, studio, planche, prendre: pris });
     etats.set(id, pris ? planche : studio);
   }
-  return etats.size ? { base: poser(base, etats), source: poser(source, etats), cible: poser(cible, etats), desaccords } : { base, source, cible, desaccords };
+  if (!etats.size) return { base, source, cible, desaccords };
+  const docs = [cible, source, base], remis = new Set(desaccords.filter((d) => d.prendre && !d.studio).map((d) => d.id));
+  const [b, s, c] = [base, source, cible].map((d) => completer(poser(d, etats), etats, docs, remis, source)) as [StudioDocument, StudioDocument, StudioDocument];
+  return { base: b, source: s, cible: c, desaccords };
 }
 
 /**

@@ -781,6 +781,34 @@ describe("poteaux et poutres à section ronde, en I ou à contour (X-419)", () =
     const prise = studioMettreAJourDepuisPlanche(apres, loin, bouge, suite.desaccords[0]!.ids).document;
     expect([prise.subdivisions ?? [], prise.architecture]).toEqual([[], loin.architecture]);
   });
+  it("changement de famille : calque, niveau, couleur et propriétés suivent ; aucun cas ne fait échouer la mise à jour", () => {
+    type D = Record<string, any>;
+    const doc = (classe: string | null, niveau: string | null, couleur: boolean, dx = 0): D => {
+      let m = prisme(equerre, (p, bout) => v3(5 + dx + p[0], 7 + p[1], bout ? 3.2 : 0.2), classe) as D;
+      const occ = Object.keys(m.racine.occurrences)[0]!, change = (x: D) => { m = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [occ]: { ...m.racine.occurrences[occ], ...x } } } }; };
+      if (niveau) { m = (ajouterNiveau(m as Modele, { nom: niveau, altitude: 0, hauteur: 3 } as never) as D).modele; change({ niveau: Object.keys(m.annotations.niveaux).at(-1) }); }
+      if (couleur) { m = { ...m, annotations: { ...(m.annotations ?? {}), materiaux: { mat: { id: "mat", nom: "Enduit", couleur: "#aabbcc" } } } }; change({ materiau: "mat" }); }
+      return ouvrir(convertirPlanche(m as Modele, "pl-a")) as D;
+    };
+    const nombreObjets = (d: D) => (d.subdivisions?.length ?? 0) + (d.architecture?.length ?? 0);
+    for (const couleur of [false, true]) for (const [n1, n2] of [[null, null], ["Rez", "Rez"], [null, "Rez"], ["Rez", null]] as const) for (const [c1, c2] of [[null, "IfcColumn"], ["IfcColumn", null]] as const) {
+      const avant = doc(c1, n1, couleur), apres = doc(c2, n2, couleur, 3), famille = avant.subdivisions?.length ? "subdivisions" : "architecture";
+      const sans = { ...avant, subdivisions: [], architecture: [], scenes: (avant.scenes ?? []).filter((x: D) => x.type !== "appearance") };
+      const change = (x: D): D => (famille === "subdivisions" ? { ...x, sommets: x.sommets.map((q: D) => ({ ...q, x: q.x + 1 })) } : { ...x, height: 4 });
+      const bouge = { ...avant, [famille]: avant[famille].map(change) };
+      const range = { ...bouge, niveaux: [...(avant.niveaux ?? []), { ...(avant.niveaux?.[0] ?? { cote: 1 }), id: "nv", nom: "Studio" }], [famille]: bouge[famille].map((x: D) => ({ ...x, niveauId: "nv" })) };
+      const cas: [string, D][] = [["supprimé", sans], ["supprimé avec son niveau", { ...sans, niveaux: [], layers: [] }], ["changé", bouge], ["rangé à un niveau de Studio", range]];
+      if (famille === "architecture") cas.push(["propriété saisie", { ...avant, proprietes: [{ cibleId: avant.architecture[0].id, nom: "Pset.Essai", valeur: "a", source: "saisie" }] }]);
+      for (const [nom, cible] of cas) {
+        const lire = (ids: readonly string[] = []) => studioMettreAJourDepuisPlanche(avant as never, apres as never, cible as never, ids), garde = lire(), ou = [couleur, n1, n2, c1, nom];
+        expect([...ou, garde.desaccords.length, nombreObjets(garde.document)]).toEqual([...ou, 1, nom.startsWith("supprimé") ? 0 : 1]);
+        if (nom === "propriété saisie") expect(garde.document.proprietes).toHaveLength(1);
+        const pris = lire(garde.desaccords[0]!.ids).document as D;
+        expect([...ou, pris.subdivisions ?? [], pris.architecture ?? []]).toEqual([...ou, apres.subdivisions ?? [], apres.architecture ?? []]);
+        expect([...ou, (pris.scenes ?? []).filter((x: D) => x.type === "appearance").length]).toEqual([...ou, couleur ? 1 : 0]);
+      }
+    }
+  });
   it("sans classe déclarée, penché ou en pavé sans axe certain : reste un ouvrage", () => {
     const penche = (p: P2, bout: 0 | 1) => v3(5 + p[0] + bout, 7 + p[1], bout ? 3.2 : 0.2);
     for (const m of [prisme(rond, vertical, null), prisme(equerre, vertical, null), prisme(equerre, penche, "IfcColumn"), prisme(rect, couche, "IfcBeam")]) {
