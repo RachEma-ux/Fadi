@@ -2229,6 +2229,8 @@ await p2.locator("[data-gd-table]").getByRole("button", { name: "Fermer la table
 await p2.locator("body").press("Alt+o");
 await attendu(p2.waitForFunction(() => document.activeElement?.hasAttribute("data-gd-saisie-lon"), null, { timeout: 5000 }), "avant « P7 · sans WebGL : Alt+O met le focus sur la longitude de la saisie »");
 check("P7 · sans WebGL : Alt+O met le focus sur la longitude de la saisie", await p2.evaluate(() => !!document.activeElement?.hasAttribute("data-gd-saisie-lon")));
+// Une liste de jeux vide qui arrive après la demande efface la lecture (règle G14, geodata-terrain.mjs) : l'attendre d'abord.
+await attendu(p2.locator("[data-gd-terrain-aucun], [data-gd-terrain-jeu]").first().waitFor({ state: "attached", timeout: 30_000 }), "avant « P7 · sans WebGL : l'altitude par coordonnées répond (valeur ou motif, jamais estimée) »");
 await p2.keyboard.type("-7.6");
 await p2.locator("[data-gd-saisie-lat]").fill("33.5");
 await p2.keyboard.press("Enter");
