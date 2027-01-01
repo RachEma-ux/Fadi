@@ -49,6 +49,18 @@ describe("objets des sources", () => {
     for (const r of [dite, muette]) expect(r.rubriques.find((x) => x.id === "plus-proche")).toMatchObject({ valeur: 640, unite: "m" });
   });
 
+  it("compte toutes les couches de la dernière version d'une source, sous une seule preuve", async () => {
+    const demandes: unknown[][] = [];
+    const r = await equipements.lire({
+      stockage: null, zone: { id: "z", revision: 1, anneaux: [], geo: "{}" },
+      ex: { query: async (sql: string, p: unknown[]) => { demandes.push(p);
+        return { rows: sql.includes("geodata_registre_sous_familles") ? [couche(true), { ...couche(true), id: "c2" }] : [{ id: "v1", n: 5, part: null }] }; } },
+    } as unknown as Lecture);
+    expect(demandes[1]![1]).toEqual(["c1", "c2"]);
+    expect(r.rubriques).toMatchObject([{ id: "objets-zone", valeur: 5, sources: [{ version: "v1" }] }]);
+    expect(r.rubriques[0]!.sources).toHaveLength(1);
+  });
+
   it("une sous-famille sans source garde sa ligne et son motif", async () => {
     const r = await lire({ code: "E04.01", sousFamille: "Santé", id: null });
     expect(r.rubriques).toMatchObject([{ id: "objets-zone", valeur: null, motif: MOTIFS_SOURCES.source, objet: "Santé" }]);

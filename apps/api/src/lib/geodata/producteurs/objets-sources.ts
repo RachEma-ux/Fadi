@@ -19,15 +19,16 @@ const NOTES = {
   regle: "Aucune règle d’urbanisme n’est contrôlée.",
 } as const;
 
+/** Par version de source : deux couches d'une même version s'ajoutent, et leurs surfaces s'unissent. */
 interface Comptes { readonly dedans: ReadonlyMap<string, number>; readonly parts: ReadonlyMap<string, number | null> }
 
-/** Objets de chaque couche qui touchent la zone, et part de la zone couverte par leurs surfaces. */
-async function compter(ex: Executeur, geo: string, couches: readonly string[]): Promise<Comptes> {
+/** Objets de chaque source qui touchent la zone, et part de la zone couverte par leurs surfaces. */
+async function compter(ex: Executeur, geo: string, sources: SousFamille["sources"]): Promise<Comptes> {
   const { rows } = await ex.query<{ id: string; n: number; part: number | null }>(`
-    SELECT o.couche_id AS id, count(*)::int AS n,
+    SELECT c.version_id AS id, count(*)::int AS n,
       (ST_Area(ST_Intersection(ST_Union(o.geom) FILTER (WHERE ST_Dimension(o.geom) = 2 AND ST_IsValid(o.geom)), z.geom)::geography) / ST_Area(z.geom::geography))::float8 AS part
     FROM (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS geom) z JOIN geodata_objets o ON o.couche_id = ANY($2::text[]) AND ST_Intersects(o.geom, z.geom)
-    GROUP BY o.couche_id, z.geom`, [geo, couches]);
+    JOIN geodata_couches c ON c.id = o.couche_id GROUP BY c.version_id, z.geom`, [geo, sources.flatMap((s) => s.couches)]);
   return { dedans: new Map(rows.map((r) => [r.id, r.n])), parts: new Map(rows.map((r) => [r.id, r.part])) };
 }
 
@@ -41,17 +42,17 @@ async function plusProche(ex: Executeur, geo: string, couches: readonly string[]
 
 /** Lignes d'une sous-famille : nombre dans la zone, sinon le plus proche. Seules les sources qui prouvent la ligne y sont citées. */
 async function lignes(l: Lecture, f: SousFamille, notes: readonly string[]): Promise<RubriqueAnalyse[]> {
-  const objet = f.nom, ids = f.couches.map((c) => c.id);
+  const objet = f.nom, ids = f.sources.flatMap((s) => s.couches);
   if (!ids.length) return [{ ...nonEvalue("objets-zone", MOTIFS_SOURCES.source), objet }];
   const evalue = (id: string, v: number | string, unite: string | null, sources: SourceAnalyse[]) => ({ ...rubrique(id, v, unite, sources, MOTIFS_SOURCES.source, notes), objet });
-  const { dedans } = await compter(l.ex, l.zone.geo, ids);
+  const { dedans } = await compter(l.ex, l.zone.geo, f.sources);
   const n = [...dedans.values()].reduce((a, b) => a + b, 0);
-  if (n) return [evalue("objets-zone", n, null, f.couches.filter((c) => dedans.has(c.id)).map((c) => c.source))];
-  const couvrent = f.couches.filter((c) => c.couverte).map((c) => c.source);
+  if (n) return [evalue("objets-zone", n, null, f.sources.filter((s) => dedans.has(s.source.version)).map((s) => s.source))];
+  const couvrent = f.sources.filter((s) => s.couverte).map((s) => s.source);
   const zero = couvrent.length ? evalue("objets-zone", 0, null, couvrent) : { ...nonEvalue("objets-zone", MOTIFS_SOURCES.couverture, notes), objet };
   const p = await plusProche(l.ex, l.zone.geo, ids);
   if (!p) return [zero];
-  const de = [f.couches.find((c) => c.id === p.id)!.source];
+  const de = [f.sources.find((s) => s.couches.includes(p.id))!.source];
   return [zero, evalue("plus-proche", p.distance, "m", de), ...(p.nom ? [evalue("plus-proche-nom", p.nom, null, de)] : [])];
 }
 
@@ -79,16 +80,16 @@ export const contraintes: Producteur = {
     const notes = [NOTES.recense, NOTES.regle];
     const rubriques: RubriqueAnalyse[] = [];
     for (const f of await couchesParSousFamille(l.ex, l.zone.geo, ["B02.02", "B02.04", "B02.05", "B02.06", "E05.01"], TYPES)) {
-      const objet = f.nom, { dedans, parts } = await compter(l.ex, l.zone.geo, f.couches.map((c) => c.id));
-      if (!f.couches.length) { rubriques.push({ ...nonEvalue("zonages-zone", MOTIFS_SOURCES.source), objet }); continue; }
-      const touchent = f.couches.filter((c) => dedans.has(c.id)), couvrent = f.couches.filter((c) => c.couverte);
+      const objet = f.nom, { dedans, parts } = await compter(l.ex, l.zone.geo, f.sources);
+      if (!f.sources.length) { rubriques.push({ ...nonEvalue("zonages-zone", MOTIFS_SOURCES.source), objet }); continue; }
+      const touchent = f.sources.filter((s) => dedans.has(s.source.version)), couvrent = f.sources.filter((s) => s.couverte);
       if (!touchent.length && !couvrent.length) { rubriques.push({ ...nonEvalue("zonages-zone", MOTIFS_SOURCES.couverture, notes), objet }); continue; }
       const n = [...dedans.values()].reduce((a, b) => a + b, 0);
-      rubriques.push({ ...rubrique("zonages-zone", n, null, (n ? touchent : couvrent).map((c) => c.source), MOTIFS_SOURCES.source, notes), objet });
+      rubriques.push({ ...rubrique("zonages-zone", n, null, (n ? touchent : couvrent).map((s) => s.source), MOTIFS_SOURCES.source, notes), objet });
       // Une part par source : deux zonages superposés ne s'additionnent pas.
-      for (const c of touchent) {
-        const part = parts.get(c.id);
-        if (part) rubriques.push({ ...rubrique("part-couverte", 100 * Math.min(1, part), "%", [c.source], MOTIFS_SOURCES.source, notes), objet });
+      for (const { source } of touchent) {
+        const part = parts.get(source.version);
+        if (part) rubriques.push({ ...rubrique("part-couverte", 100 * Math.min(1, part), "%", [source], MOTIFS_SOURCES.source, notes), objet });
       }
     }
     return { ...surLaZone(ZONAGES, l.zone, rubriques.length ? rubriques : [nonEvalue("zonages-zone", MOTIFS_SOURCES.source)]), mention: "non réglementaire" };
