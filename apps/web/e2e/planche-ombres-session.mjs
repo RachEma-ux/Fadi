@@ -172,9 +172,11 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   await page.waitForTimeout(600);
   const lu = await page.evaluate(() => {
     const p = document.querySelector("[data-planche-etat]"), b = p.getBoundingClientRect();
-    return { entier: p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1, dansLaPage: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight };
+    return { entier: p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1, dansLaPage: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight,
+      // Panneau « Ombres » encore ouvert : rien n'est posé sur le message, d'un bord à l'autre de chaque ligne.
+      couvert: [0.1, 0.3, 0.5, 0.7, 0.9].flatMap((y) => [0.02, 0.25, 0.5, 0.75, 0.98].map((x) => document.elementFromPoint(b.left + x * b.width, b.top + y * b.height))).filter((e) => !e || !p.contains(e)).map((e) => e?.className ?? "hors page") };
   });
-  check(`refus lu en entier à ${width} px`, lu.entier && lu.dansLaPage, JSON.stringify(lu));
+  check(`refus lu en entier à ${width} px, devant le panneau ouvert`, lu.entier && lu.dansLaPage && lu.couvert.length === 0, JSON.stringify(lu));
   await page.screenshot({ path: `${OUT}/3-refus-${width}.png` });
 }
 
