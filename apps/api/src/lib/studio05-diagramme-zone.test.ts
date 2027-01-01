@@ -4,7 +4,7 @@ import type { CarteRecit, ContexteSiteStudio05 } from "@parcours/domain-model";
 
 // Le pool réel exige une base de test attestée (DB-3) : il n'est jamais ouvert ici.
 vi.mock("../db/client.js", () => ({ pool: { query: () => { throw new Error("aucune base dans ce test"); } } }));
-import { diagrammesHorsZone } from "./studio05-recit-relecture.js";
+import { diagrammesHorsContour, diagrammesHorsZone } from "./studio05-recit-relecture.js";
 
 const carte = (id: string, reference: unknown) =>
   ({ format: "studio05-recit/2", id, titre: "", legende: "", mode: "Territorial / SIG", vue: "Plan 2D", reference }) as CarteRecit;
@@ -27,5 +27,31 @@ describe("Studio 05 · zone d'un diagramme cité (G7-020)", () => {
   it("ne compare rien sans zone GeoData retenue : contexte absent ou contour estimé du site", () => {
     for (const c of [null, undefined, contexte({ estimee: true }), { ...contexte(), perimetres: [] }])
       expect(diagrammesHorsZone([diagramme("c2", "z-9", 1)], c)).toEqual([]);
+  });
+});
+
+describe("Studio 05 · zone renommée après l'ajout d'un diagramme au récit", () => {
+  const lire = (ligne: { revision: number; revision_geometrie: number | null } | null) => {
+    const query = vi.fn(async (..._a: unknown[]) => ({ rows: ligne ? [ligne] : [] }));
+    return { query, ex: { query } as never };
+  };
+  // L'étude retient la révision 2 de la zone.
+  it("admet la révision d'avant et celle d'après un renommage : le contour est le même", async () => {
+    const { ex, query } = lire({ revision: 3, revision_geometrie: 1 });
+    expect(await diagrammesHorsContour(ex, "auteur", [diagramme("c1", "z-1", 1), diagramme("c2", "z-1", 2), diagramme("c3", "z-1", 3)], contexte())).toEqual([]);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]![1]).toEqual(["z-1", "auteur"]);
+  });
+  it("refuse un diagramme d'un contour antérieur, d'une autre zone, ou d'une zone qui n'est plus lisible", async () => {
+    const refus = { carte: "c1", genre: "diagramme", motif: "zone_divergente" };
+    expect(await diagrammesHorsContour(lire({ revision: 3, revision_geometrie: 2 }).ex, "auteur", [diagramme("c1", "z-1", 1), diagramme("c2", "z-9", 1), diagramme("c3", "z-1", 3)], contexte()))
+      .toEqual([refus, { carte: "c2", genre: "diagramme", motif: "autre_zone" }]);
+    for (const ligne of [null, { revision: 3, revision_geometrie: 3 }, { revision: 3, revision_geometrie: null }])
+      expect(await diagrammesHorsContour(lire(ligne).ex, "auteur", [diagramme("c1", "z-1", 1)], contexte())).toEqual([refus]);
+  });
+  it("ne lit pas la zone quand les révisions sont égales", async () => {
+    const { ex, query } = lire(null);
+    expect(await diagrammesHorsContour(ex, "auteur", [diagramme("c1", "z-1", 2)], contexte())).toEqual([]);
+    expect(query).not.toHaveBeenCalled();
   });
 });

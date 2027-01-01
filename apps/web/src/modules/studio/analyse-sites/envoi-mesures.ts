@@ -116,6 +116,3 @@ export function valeurMesure(m: MesureAEnvoyer): string {
     : remplir(E.valeur, emprise.toLocaleString(NOMBRES, { maximumFractionDigits: 0 }), part);
   return phrase.replace(/(\d) (?=m²|%)/g, "$1\u00a0");
 }
-
-export const instantEnvoi = (iso: string) => new Date(iso).toLocaleString("fr-CH", {
-  timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });

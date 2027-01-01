@@ -1,6 +1,6 @@
 # Base de données : fiabilité et performance — Statut
 
-Mis à jour : 2026-11-02 (UTC).
+Mis à jour : 2027-01-01 (UTC).
 
 ## État
 
