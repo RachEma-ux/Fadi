@@ -736,6 +736,11 @@
 .geodata-page .gd-recit{border-top:1px solid var(--gd-ligne);margin-top:.6rem;padding-top:.4rem}
 .geodata-page .gd-recit h4,.geodata-page .gd-recit h5{margin:.3rem 0}
 .geodata-page .gd-recit-motifs{color:var(--gd-alerte);font-size:.85rem}
+.geodata-page .gd-recit-formulaire fieldset{border:1px solid var(--gd-ligne);border-radius:6px;margin:.6rem 0;padding:.4rem .6rem;min-width:0}
+.geodata-page .gd-recit-formulaire textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit}
+.geodata-page .gd-recit-references{margin:.4rem 0;padding:0;list-style:none;overflow-wrap:anywhere}
+.geodata-page .gd-recit-references button{display:block;margin:.3rem 0}
+.geodata-page .gd-recit-perimee{display:block;color:var(--gd-alerte);font-size:.85rem}
 
 
 .geodata-page .gd-source-panel dl.gd-source-synthese{display:block}

@@ -205,6 +205,49 @@ check("SU-6c · Alt+F ouvre « Champs et récits » ; bouton de la mini-barre no
 const champsListes = await page.locator("[data-gd-champ]").count();
 check("SU-6c · sans champ en base : « Aucun champ chargé en base », aucun champ inventé ; récits : liste vide dite", champsListes > 0 || ((await page.locator("[data-gd-champs-vide]").count()) === 1 && (await page.locator("[data-gd-recits-vide], [data-gd-recit]").count()) >= 1), `${champsListes} champ(s)`);
 await page.screenshot({ path: join(OUT, "su6c-champs-recits-1440.png") });
+// GWS-521 : « Mes récits », sans couche en base — créer, réviser, relire l'ancienne révision, supprimer.
+{
+  const mes = page.locator("[data-gd-mes-recits]");
+  const enregistre = (n) => mes.locator("[data-gd-mes-recits-annonce]", { hasText: `révision ${n}` }).waitFor({ timeout: 10_000 });
+  // Dans la zone visible : ni sorti de la fenêtre, ni caché par le défilement du volet.
+  const visible = (sel) => mes.locator(sel).evaluate((e) => {
+    const r = e.getBoundingClientRect(), dessus = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && (dessus === e || e.contains(dessus));
+  });
+  check("GWS-521 · « Mes récits » est pliée à l'ouverture", !(await mes.evaluate((d) => d.open)));
+  await mes.locator(":scope > summary").click();
+  await mes.locator("[data-gd-mon-recit-nouveau]").click();
+  await mes.locator("[data-gd-mon-recit-titre]").fill("Récit de recette");
+  await mes.locator("[data-gd-mon-recit-enregistrer]").click();
+  check("GWS-521 · une étape sans titre est refusée et nommée ; la saisie reste", (await mes.locator("[data-gd-mes-recits-erreur]").innerText()).includes("étape 1") && (await mes.locator("[data-gd-mon-recit-titre]").inputValue()) === "Récit de recette");
+  check("GWS-521 · le refus se voit dans la zone visible, près du bouton", await visible("[data-gd-mes-recits-erreur]"));
+  await mes.locator("[data-gd-etape-titre]").fill("Première étape");
+  await mes.locator("[data-gd-etape-prendre-vue]").click();
+  await boutonChamps.click(); await boutonChamps.click();
+  check("GWS-521 · volet fermé puis rouvert : le récit commencé est retrouvé, vue de la carte comprise",
+    (await mes.locator("[data-gd-etape-titre]").inputValue()) === "Première étape" && (await mes.locator("[data-gd-etape-vue]").getAttribute("data-gd-etape-vue")) === "gardee");
+  await mes.locator("[data-gd-mon-recit-enregistrer]").click(); await enregistre(1);
+  check("GWS-521 · l'enregistrement est annoncé dans la zone visible", await visible("[data-gd-mes-recits-annonce]"));
+  // Supprimé depuis un autre onglet : la saisie reste et devient un nouveau récit.
+  const idRecit = await mes.locator("[data-gd-mon-recit]").getAttribute("data-gd-mon-recit");
+  await page.evaluate((id) => fetch(`/geodata/api/mes-recits/${id}`, { method: "DELETE" }), idRecit);
+  await mes.locator("[data-gd-mon-recit-titre]").fill("Récit de recette, repris");
+  await mes.locator("[data-gd-mon-recit-enregistrer]").click();
+  await attendu(mes.locator("[data-gd-mes-recits-erreur]", { hasText: "supprimé ailleurs" }).waitFor({ timeout: 10_000 }), "avant « GWS-521 · récit supprimé ailleurs »");
+  check("GWS-521 · récit supprimé ailleurs : dit dans la zone visible, saisie gardée", (await visible("[data-gd-mes-recits-erreur]").catch(() => false)) && (await mes.locator("[data-gd-mon-recit-titre]").inputValue()) === "Récit de recette, repris");
+  await mes.locator("[data-gd-mon-recit-titre]").fill("Récit de recette");
+  await mes.locator("[data-gd-mon-recit-enregistrer]").click(); await enregistre(1);
+  await mes.locator("[data-gd-mon-recit-titre]").fill("Récit révisé");
+  await mes.locator("[data-gd-mon-recit-enregistrer]").click(); await enregistre(2);
+  await page.locator("[data-gd-recit-revision]").selectOption("1");
+  await attendu(page.locator("[data-gd-recit-ouvert] h4", { hasText: "Récit de recette" }).waitFor({ timeout: 10_000 }), "avant « GWS-521 · récit révisé »");
+  check("GWS-521 · récit révisé : la révision 1 se relit telle quelle, la liste porte la révision 2", (await page.locator("[data-gd-recit-ouvert] h4").innerText()) === "Récit de recette" && (await mes.locator("[data-gd-mon-recit]").innerText()).includes("Récit révisé"));
+  await mes.locator("[data-gd-mon-recit-fermer]").click();
+  page.once("dialog", (d) => void d.accept());
+  await mes.locator("[data-gd-mon-recit-supprimer]").click();
+  await attendu(mes.locator("[data-gd-mes-recits-vide]").waitFor({ timeout: 10_000 }), "avant « GWS-521 · récit supprimé »");
+  check("GWS-521 · récit supprimé : liste vide, lecteur refermé", (await mes.locator("[data-gd-mon-recit]").count()) === 0 && (await page.locator("[data-gd-recit-ouvert]").count()) === 0);
+}
 await boutonChamps.click();
 check("SU-6c · le bouton referme le volet ; aucune couche de champ sur la carte", (await page.locator("[data-gd-volet-ouvert='champs']").count()) === 0 && !(await page.locator("[data-gd-moteur]").getAttribute("data-gd-champ-carte").catch(() => "")));
 // CG-D : Alt+W et Alt+B au clavier seul ; un seul volet ouvert à la fois, et le focus revient à la roue à la fermeture.

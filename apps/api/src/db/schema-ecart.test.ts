@@ -39,6 +39,8 @@ const TABLES_SQL_SEULEMENT = [
   // Tables SQL introduites sur main avant l’intégration des migrations versionnées.
   "admin.atelier_mesures_verrou",
   "public.geodata_emplacements",
+  // GWS-521 (migration 0181) : récits enregistrés par compte, en SQL brut comme le reste de GeoData.
+  "public.geodata_recits_compte", "public.geodata_recits_compte_revisions",
   // SU-3 (migration 0025) : sites privés de GeoData, en SQL brut comme le reste de GeoData.
   "public.geodata_sites",
   "public.geodata_terrain_courbes",

@@ -125,7 +125,7 @@ champsRouter.get("/recits/:id", async (req, res) => {
 });
 
 /** Couches courantes encore qualifiées : une couche dont la source est retirée compte comme inconnue dans un récit. */
-async function couchesCourantes(): Promise<CoucheChamp[]> {
+export async function couchesCourantes(): Promise<CoucheChamp[]> {
   const couches = (await requete<{ couche: CoucheChamp }>("SELECT couche FROM geodata_champs WHERE retire_le IS NULL")).map((l) => l.couche);
   const versions = await versionsCitees(pool, couches);
   return couches.filter((c) => !motifsQualification(c, versions).length);

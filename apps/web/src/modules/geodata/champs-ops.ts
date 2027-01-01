@@ -6,8 +6,9 @@
  * évaluée », jamais zéro. La carte n'affiche une grille que si son repère est géographique (EPSG:4326 / CRS84) : aucune
  * conversion implicite d'un repère projeté vers WGS 84 (repères tagués, jamais mélangés).
  */
-import { capacitesRendu, estPaletteOrigine, type LangueNombres, type MotifRecit, type NiveauScientifique, type PaletteV1 } from "@parcours/geodata-model";
-import type { EchantillonRecu, GrilleServie, PasServi } from "./client";
+import { capacitesRendu, estPaletteOrigine, type EtapeRecit, type LangueNombres, type MotifRecit, type NiveauScientifique, type PaletteV1, type RecitAnalytique, type ReferenceRecit } from "@parcours/geodata-model";
+import type { ContenuRecit, EchantillonRecu, GrilleServie, PasServi, ResumeChampRecu } from "./client";
+import { heureSuisse } from "./contexte-osm-ops";
 
 /** Libellés des niveaux (français source, traduits par le dictionnaire). */
 export const LIBELLES_NIVEAU: Readonly<Record<NiveauScientifique, string>> = {
@@ -254,6 +255,22 @@ export function libelleEchantillon(e: Pick<EchantillonRecu, "valeur" | "unite" |
   return `${nombre(e.valeur.vitesse)} ${e.unite} (est ${nombre(e.valeur.u)}, nord ${nombre(e.valeur.v)})`;
 }
 
+/**
+ * Instant d'une couche en heure suisse, décalage compris : au retour à l'heure d'hiver, deux instants d'une même nuit ont
+ * la même heure affichée. Illisible : rendu tel quel, jamais deviné.
+ */
+export function libelleInstant(iso: string): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return iso;
+  const decalage = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Zurich", timeZoneName: "shortOffset" })
+    .formatToParts(new Date(t)).find((x) => x.type === "timeZoneName")!.value.replace("GMT", "");
+  return `${heureSuisse(iso)} (heure suisse, UTC${decalage})`;
+}
+/** « r1 » se lit « révision 1 » ; toute autre écriture est rendue telle quelle. */
+export const libelleRevision = (revision: string): string => `révision ${revision.replace(/^r(?=\d+$)/i, "")}`;
+/** Couche citée et sa révision. Une couche de champ n'a pas d'autre nom que son identifiant. */
+export const libelleReference = (r: { id: string; revision: string }): string => `${r.id} · ${libelleRevision(r.revision)}`;
+
 /** Lit une coordonnée saisie (virgule décimale admise) ; null si elle n'est pas un nombre fini. */
 export function lireCoordonnee(texte: string): number | null {
   const t = texte.trim().replace(",", ".");
@@ -275,3 +292,53 @@ export function indexPasPourInstant(pas: readonly { instant: string }[], instant
 
 /** Étape suivante / précédente bornée. */
 export const etapeBornee = (i: number, nombre: number): number => (nombre <= 0 ? 0 : Math.min(nombre - 1, Math.max(0, i)));
+
+// ——— « Mes récits » (GWS-521) : brouillon d'un récit du compte ———
+
+/** Bornes de l'API (`lireRecit`), pour que la saisie s'arrête avant le refus. */
+export const TITRE_MAX = 200;
+export const TEXTE_ETAPE_MAX = 5000;
+export const ETAPES_MAX = 100;
+
+/** `undefined` explicite admis : un champ retiré (instant, vue) ne part pas dans l'envoi. */
+export interface BrouillonEtape { id: string; titre: string; texte: string; references: readonly ReferenceRecit[]; instant?: string | undefined; vue?: EtapeRecit["vue"] | undefined }
+export interface BrouillonRecit { titre: string; etapes: BrouillonEtape[] }
+
+export const etapeVide = (id: string = crypto.randomUUID()): BrouillonEtape => ({ id, titre: "", texte: "", references: [] });
+export const RECIT_VIDE = (): BrouillonRecit => ({ titre: "", etapes: [etapeVide()] });
+export const brouillonDepuis = (r: RecitAnalytique): BrouillonRecit => ({ titre: r.titre, etapes: r.etapes.map((e) => ({ ...e })) });
+
+/** Contenu envoyé : titres sans blancs autour, texte tel quel, aucun champ vide. */
+export const contenuRecit = (b: BrouillonRecit): ContenuRecit => ({
+  titre: b.titre.trim(),
+  etapes: b.etapes.map((e) => ({
+    id: e.id, titre: e.titre.trim(), texte: e.texte, references: e.references,
+    ...(e.instant === undefined ? {} : { instant: e.instant }), ...(e.vue === undefined ? {} : { vue: e.vue }),
+  })),
+});
+
+/** Première chose qui manque, ou null. Un texte vide ou une étape sans couche sont admis : le récit les signale. */
+export function erreurBrouillon(b: BrouillonRecit): string | null {
+  if (!b.titre.trim()) return "Donnez un titre au récit.";
+  const i = b.etapes.findIndex((e) => !e.titre.trim());
+  return i < 0 ? null : `Donnez un titre à l'étape ${i + 1}.`;
+}
+
+export function deplacerEtape<T>(etapes: readonly T[], i: number, sens: -1 | 1): T[] {
+  const j = i + sens;
+  if (i < 0 || i >= etapes.length || j < 0 || j >= etapes.length) return [...etapes];
+  const r = [...etapes];
+  [r[i], r[j]] = [r[j]!, r[i]!];
+  return r;
+}
+
+type Servie = Pick<ResumeChampRecu, "id" | "revision" | "instants">;
+const servie = (r: ReferenceRecit, champs: readonly Servie[]) => (r.sorte === "champ" ? champs.find((c) => c.id === r.id && c.revision === r.revision) : undefined);
+export const referencePerimee = (r: ReferenceRecit, champs: readonly Servie[]): boolean => !servie(r, champs);
+
+/** Instants des couches citées par l'étape ; l'instant déjà enregistré reste proposé même s'il tombe entre deux pas. */
+export function instantsPossibles(e: Pick<BrouillonEtape, "references" | "instant">, champs: readonly Servie[]): string[] {
+  const t = new Set(e.references.flatMap((r) => servie(r, champs)?.instants ?? []));
+  if (e.instant !== undefined) t.add(e.instant);
+  return [...t].sort();
+}

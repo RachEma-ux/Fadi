@@ -817,6 +817,20 @@ export const apiChamps = {
   recit: (id: string) => appeler<RecitRecu>(`/recits/${encodeURIComponent(id)}`),
 };
 
+/* Récits enregistrés par compte (GWS-521) : visibles du compte seul, une révision figée par enregistrement. */
+export interface ResumeMonRecitRecu { id: string; revision: number; titre: string; etapes: number; niveau: NiveauScientifique; modifieLe: string }
+export interface MonRecitRecu extends RecitRecu { revision: number; revisionCourante: number; creeLe: string; modifieLe: string }
+export type ContenuRecit = Pick<RecitAnalytique, "titre" | "etapes">;
+export const apiMesRecits = {
+  liste: () => appeler<{ recits: ResumeMonRecitRecu[] }>("/mes-recits"),
+  /** Révision courante, ou l'une des révisions gardées. */
+  lire: (id: string, revision?: number) => appeler<MonRecitRecu>(`/mes-recits/${encodeURIComponent(id)}${revision === undefined ? "" : `?revision=${revision}`}`),
+  creer: (contenu: ContenuRecit, cle: string) => creer<MonRecitRecu>("/mes-recits", contenu, cle),
+  /** 409 `revision_conflict` si le récit a été enregistré ailleurs entre-temps. */
+  modifier: (id: string, revisionAttendue: number, contenu: ContenuRecit) => envoyer<MonRecitRecu>(`/mes-recits/${encodeURIComponent(id)}`, "PUT", { ...contenu, revisionAttendue }),
+  supprimer: (id: string) => envoyer<void>(`/mes-recits/${encodeURIComponent(id)}`, "DELETE"),
+};
+
 /** GDE-L05 : verdict d'export d'une révision enregistrée de diagramme (SVG, PDF, DXF). */
 export interface RefusExportDiagramme { coucheId: string | null; titre: string; motif: string }
 export interface ExportDiagrammeRecu {

@@ -10,12 +10,13 @@
 import { capacitesRendu, type NiveauScientifique, type PaletteV1 } from "@parcours/geodata-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { langueNombres } from "../nombres-affiches";
-import { apiChamps, ErreurGeoData, type ChampRecu, type EchantillonRecu, type RecitRecu, type ResumeChampRecu, type ResumeRecitRecu } from "../client";
+import { apiChamps, apiMesRecits, ErreurGeoData, type ChampRecu, type EchantillonRecu, type MonRecitRecu, type RecitRecu, type ResumeChampRecu, type ResumeRecitRecu } from "../client";
 import {
-  animationPermise, indexPasPourInstant, bornesValeurs, etapeBornee, libelleEchantillon, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, lireCoordonnee, nombreAffiche, PORTEE_NIVEAU,
+  animationPermise, indexPasPourInstant, bornesValeurs, etapeBornee, libelleEchantillon, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, libelleInstant, libelleReference, libelleRevision, lireCoordonnee, nombreAffiche, PORTEE_NIVEAU,
   fondRampe, grilleTypeeDuPas, planAffichageChamp, projetableSurCarte, rampeDuChamp, type AffichageChamp, type GrilleTypee,
 } from "../champs-ops";
 import { cleImageChamp, creerCalculImageChamp, MESSAGE_IMAGE_INDISPONIBLE, type CalculImageChamp } from "../champ-image-hors-fil";
+import { MesRecits, type VueCarte } from "./MesRecits";
 
 /** Libellé du bouton et du volet. */
 export const LIBELLE_CHAMPS = "Champs et récits";
@@ -37,9 +38,11 @@ interface Proprietes {
   onAfficher(a: AffichageChamp | null): void;
   /** Vue de présentation d'une étape de récit (temporaire : ne change ni les sources ni les valeurs). */
   onVue(vue: { centre: readonly [number, number]; zoom: number; cap?: number }): void;
+  /** Vue actuelle de la carte (WGS 84), à garder dans une étape de récit ; null tant que la carte n'est pas prête. */
+  vue(): VueCarte | null;
 }
 
-export function PanneauChamps({ palette = null, onAfficher, onVue }: Proprietes) {
+export function PanneauChamps({ palette = null, onAfficher, onVue, vue }: Proprietes) {
   const choixRampe = useMemo(() => rampeDuChamp(palette), [palette]);
   const [rampeAffichee, setRampeAffichee] = useState(choixRampe);
   const { rampe, origine: origineRampe } = rampeAffichee;
@@ -51,7 +54,7 @@ export function PanneauChamps({ palette = null, onAfficher, onVue }: Proprietes)
   const [lecture, setLecture] = useState(false);
   const [saisie, setSaisie] = useState({ x: "", y: "" });
   const [echantillon, setEchantillon] = useState<{ e: EchantillonRecu | null; erreur: string | null } | null>(null);
-  const [recit, setRecit] = useState<RecitRecu | null>(null);
+  const [recit, setRecit] = useState<RecitRecu | MonRecitRecu | null>(null);
   const [etape, setEtape] = useState(0);
   /** Instant d'une étape de récit qui tombe entre deux pas : dit, jamais remplacé par un autre pas. */
   const [instantHorsPas, setInstantHorsPas] = useState<string | null>(null);
@@ -137,6 +140,11 @@ export function PanneauChamps({ palette = null, onAfficher, onVue }: Proprietes)
     try { setRecit(await apiChamps.recit(id)); setEtape(0); } catch (e) { setRecit(null); setErreur(message(e)); }
   };
 
+  const lireRevision = async (id: string, revision: number) => {
+    setErreur(null);
+    try { setRecit(await apiMesRecits.lire(id, revision)); setEtape(0); } catch (e) { setErreur(message(e)); }
+  };
+
   const montrerEtape = (i: number) => {
     if (!recit) return;
     const k = etapeBornee(i, recit.recit.etapes.length);
@@ -153,6 +161,9 @@ export function PanneauChamps({ palette = null, onAfficher, onVue }: Proprietes)
   const bornes = capacites?.legendeChiffree ? bornesCouche : null;
   const etapeCourante = recit?.recit.etapes[etape];
   const evaluationEtape = recit?.evaluation.etapes[etape];
+  // Une étape sans couche n'est pas une erreur : dite en texte neutre, à part des motifs.
+  const sansCouche = !!evaluationEtape?.motifs.includes("reference") && !etapeCourante?.references.length;
+  const motifsEtape = evaluationEtape?.motifs.filter((m) => m !== "reference" || !sansCouche) ?? [];
 
   return <div className="gd-champs" data-gd-champs>
     {erreur && <p className="gd-erreur" role="alert" data-gd-champs-erreur>{erreur}</p>}
@@ -168,7 +179,7 @@ export function PanneauChamps({ palette = null, onAfficher, onVue }: Proprietes)
     </section>
 
     {ouvert && capacites && <section className="gd-champ-ouvert" aria-label="Couche ouverte" data-gd-champ-ouvert={ouvert.id} data-gd-champ-niveau={ouvert.niveau}>
-      <h3><span translate="no">{ouvert.id}</span> <span className="gd-discret">{`révision ${ouvert.revision}`}</span></h3>
+      <h3><span translate="no">{ouvert.id}</span> <span className="gd-discret">{libelleRevision(ouvert.revision)}</span></h3>
       {!ouvert.courante && <p className="gd-discret" data-gd-champ-revision-remplacee>Révision remplacée depuis : affichée telle que citée par le récit, jamais remplacée par la révision courante.</p>}
       <p><Niveau niveau={ouvert.niveau} /> {PORTEE_NIVEAU[ouvert.niveau]}</p>
       {imageIndisponible && <p className="gd-discret" role="status" data-gd-champ-image-indisponible>{MESSAGE_IMAGE_INDISPONIBLE}</p>}
@@ -182,10 +193,10 @@ export function PanneauChamps({ palette = null, onAfficher, onVue }: Proprietes)
       </dl>
       {!projetableSurCarte(ouvert.crs) && <p className="gd-discret" data-gd-champ-hors-carte>Repère projeté : la couche n'est pas posée sur la carte (aucune conversion implicite) ; lisez une valeur au point dans son repère.</p>}
       {ouvert.couche.pas.length > 0 && <div className="gd-champ-pas">
-        {instantHorsPas !== null && <p className="gd-discret" data-gd-champ-instant-hors-pas>{`Instant de l'étape entre deux pas de la couche (${instantHorsPas}) : aucune grille affichée ; la lecture au point l'interpole.`}</p>}
+        {instantHorsPas !== null && <p className="gd-discret" data-gd-champ-instant-hors-pas>Instant de l'étape entre deux pas de la couche : aucune grille affichée ; la lecture au point l'interpole.</p>}
         <label>Instant <select value={instantHorsPas === null ? pas : ""} onChange={(e) => { setLecture(false); setInstantHorsPas(null); setPas(Number(e.target.value)); }} data-gd-champ-instant>
-          {instantHorsPas !== null && <option value="" disabled>{instantHorsPas}</option>}
-          {ouvert.couche.pas.map((p, i) => <option key={p.instant} value={i} translate="no">{p.instant}</option>)}
+          {instantHorsPas !== null && <option value="" disabled>{libelleInstant(instantHorsPas)}</option>}
+          {ouvert.couche.pas.map((p, i) => <option key={p.instant} value={i}>{libelleInstant(p.instant)}</option>)}
         </select></label>
         {animationPermise(ouvert.niveau, ouvert.couche.pas.length)
           ? <button type="button" aria-pressed={lecture} onClick={() => setLecture((l) => !l)} data-gd-champ-animation>{lecture ? "Arrêter" : "Animer"}</button>
@@ -204,7 +215,7 @@ export function PanneauChamps({ palette = null, onAfficher, onVue }: Proprietes)
         <button type="submit">Lire la valeur au point</button>
       </form>
       {echantillon && <p data-gd-champ-valeur>{echantillon.erreur ?? (echantillon.e ? libelleEchantillon(echantillon.e) : "")}</p>}
-      {echantillon?.e && <p className="gd-discret" translate="no">{`x ${echantillon.e.x} · y ${echantillon.e.y} · ${echantillon.e.instant} · ${echantillon.e.revision}`}</p>}
+      {echantillon?.e && <p className="gd-discret"><span translate="no">{`x ${echantillon.e.x} · y ${echantillon.e.y}`}</span> · <span>{libelleInstant(echantillon.e.instant)}</span> · <span>{libelleReference({ id: ouvert.id, revision: echantillon.e.revision })}</span></p>}
     </section>}
 
     <section aria-label="Récits" data-gd-recits>
@@ -216,20 +227,34 @@ export function PanneauChamps({ palette = null, onAfficher, onVue }: Proprietes)
             <span translate="no">{r.titre}</span> <Niveau niveau={r.niveau} />
           </button>
         </li>)}</ul>}
-      {recit && etapeCourante && evaluationEtape && <article className="gd-recit" data-gd-recit-ouvert={recit.recit.id} data-gd-recit-etape={etape}>
+    </section>
+
+    <MesRecits champs={champs} ouvert={recit && "revisionCourante" in recit ? recit.recit.id : null} vue={vue}
+      onOuvrir={(r) => { setRecit(r); setEtape(0); }} onSupprime={(id) => setRecit((r) => (r?.recit.id === id ? null : r))} />
+
+    {recit && <section aria-label="Lecture du récit">
+      {etapeCourante && evaluationEtape && <article className="gd-recit" data-gd-recit-ouvert={recit.recit.id} data-gd-recit-etape={etape}>
         <h4 translate="no">{recit.recit.titre}</h4>
-        <p className="gd-discret">{`Étape ${etape + 1} sur ${recit.recit.etapes.length}`} <Niveau niveau={recit.evaluation.niveau} /></p>
+        <p className="gd-discret">Niveau du récit : <Niveau niveau={recit.evaluation.niveau} /></p>
+        {"revisionCourante" in recit && recit.revisionCourante > 1 && <label className="gd-champ">Révision
+          <select value={recit.revision} onChange={(e) => void lireRevision(recit.recit.id, Number(e.target.value))} data-gd-recit-revision>
+            {Array.from({ length: recit.revisionCourante }, (_, k) => recit.revisionCourante - k).map((n) => <option key={n} value={n}>{n === recit.revisionCourante ? `${n} (actuelle)` : String(n)}</option>)}
+          </select>
+        </label>}
+        <p className="gd-discret">{`Étape ${etape + 1} sur ${recit.recit.etapes.length}`}</p>
         <h5 translate="no">{etapeCourante.titre}</h5>
-        <p><Niveau niveau={evaluationEtape.niveau} /></p>
+        <p className="gd-discret">Niveau de l'étape : <Niveau niveau={evaluationEtape.niveau} /></p>
         <p translate="no">{etapeCourante.texte}</p>
-        {evaluationEtape.motifs.length > 0 && <ul className="gd-recit-motifs" data-gd-recit-motifs>{evaluationEtape.motifs.map((m) => <li key={m}>{LIBELLES_MOTIF_RECIT[m]}</li>)}</ul>}
-        <p className="gd-discret">Références : {etapeCourante.references.map((r) => <span key={`${r.sorte}-${r.id}-${r.revision}`} translate="no">{`${r.id} (${r.revision}) `}</span>)}</p>
+        {motifsEtape.length > 0 && <ul className="gd-recit-motifs" data-gd-recit-motifs>{motifsEtape.map((m) => <li key={m}>{LIBELLES_MOTIF_RECIT[m]}</li>)}</ul>}
+        {sansCouche && <p className="gd-discret" data-gd-recit-sans-couche>Aucune couche citée par cette étape</p>}
+        {etapeCourante.references.length > 0 && <><p className="gd-discret">Références :</p>
+          <ul className="gd-recit-references">{etapeCourante.references.map((r) => <li key={`${r.sorte}-${r.id}-${r.revision}`}>{libelleReference(r)}</li>)}</ul></>}
         <div className="gd-recit-navigation">
           <button type="button" disabled={etape === 0} onClick={() => montrerEtape(etape - 1)} data-gd-recit-precedente>Étape précédente</button>
           <button type="button" disabled={etape >= recit.recit.etapes.length - 1} onClick={() => montrerEtape(etape + 1)} data-gd-recit-suivante>Étape suivante</button>
           <button type="button" onClick={() => montrerEtape(etape)} data-gd-recit-montrer>Montrer sur la carte</button>
         </div>
       </article>}
-    </section>
+    </section>}
   </div>;
 }

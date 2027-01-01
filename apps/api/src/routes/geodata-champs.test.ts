@@ -1,7 +1,7 @@
 /**
  * SU-6b (#687) — champs environnementaux et récits contre PostgreSQL (garde DB-3) : chargement réservé aux versions
  * citées publiées et qualifiées, révision immuable, retrait sans effacement, lecture sans valeur au niveau E0,
- * échantillonnage sans extrapolation ni zéro, récit évalué contre les révisions courantes.
+ * échantillonnage sans extrapolation ni zéro, récit évalué contre les révisions courantes ; récits enregistrés par compte.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -57,9 +57,9 @@ async function charger(...fichiers: { chemin: string; json: unknown }[]) {
     throw e;
   } finally { client.release(); }
 }
-async function compte() {
+async function compte(email = "champs@example.com") {
   const client = request.agent(app);
-  expect((await inscrire(client, "champs@example.com", "correct-horse-battery")).status).toBe(201);
+  expect((await inscrire(client, email, "correct-horse-battery")).status).toBe(201);
   return client;
 }
 
@@ -180,5 +180,88 @@ describe("SU-6b — API de lecture", () => {
 
   it("compte connecté exigé", async () => {
     expect((await request(app).get(`${API}/champs`)).status).toBe(401);
+  });
+});
+
+describe("GWS-521 — récits enregistrés par compte (migration 0181)", () => {
+  const MES = `${API}/mes-recits`;
+  const etape = (o: Record<string, unknown> = {}) => ({ id: "e1", titre: "Îlot", texte: "Lecture.", references: [{ sorte: "champ", id: "temp", revision: "r1" }], ...o });
+  const corps = (o: Record<string, unknown> = {}) => ({ titre: " Mon récit ", etapes: [etape()], ...o });
+  const servir = (revision: string) => charger({ chemin: "champs/essai.json", json: fichierChamps([couche("temp", revision, V.ok)]) });
+
+  it("crée, relit, révise et supprime ; l'ancienne révision reste lisible telle quelle et refuse toute réécriture", async () => {
+    await servir("r1");
+    const a = await compte();
+    const c = await a.post(MES).send(corps());
+    expect(c.status).toBe(201);
+    expect(c.body).toMatchObject({ revision: 1, revisionCourante: 1, courant: true, recit: { titre: "Mon récit", revision: "1" }, evaluation: { niveau: "E2", motifs: [] } });
+    const url = `${MES}/${c.body.recit.id}`;
+    expect((await a.put(url).send(corps())).body).toMatchObject({ error: "invalid_input", champs: ["revisionAttendue"] });
+    // Même contenu : aucune révision de plus.
+    expect((await a.put(url).send({ ...corps(), revisionAttendue: 1 })).body.revision).toBe(1);
+    const m = await a.put(url).send({ ...corps({ titre: "Suite" }), revisionAttendue: 1 });
+    expect(m.body).toMatchObject({ revision: 2, recit: { titre: "Suite", revision: "2" } });
+    const perimee = await a.put(url).send({ ...corps({ titre: "Autre" }), revisionAttendue: 1 });
+    expect(perimee.status).toBe(409);
+    expect(perimee.body).toMatchObject({ error: "revision_conflict", revisionCourante: 2 });
+    expect((await a.get(`${url}?revision=1`)).body).toMatchObject({ revision: 1, revisionCourante: 2, courant: false, recit: { titre: "Mon récit" } });
+    expect((await a.get(`${url}?revision=9`)).status).toBe(404);
+    expect((await a.get(`${url}?revision=0`)).status).toBe(400);
+    expect((await a.get(MES)).body.recits).toMatchObject([{ id: c.body.recit.id, revision: 2, titre: "Suite", etapes: 1, niveau: "E2" }]);
+    await expect(pool.query("UPDATE geodata_recits_compte_revisions SET recit = '{}'::jsonb WHERE recit_id = $1", [c.body.recit.id])).rejects.toMatchObject({ code: "23514" });
+    expect((await a.delete(url)).status).toBe(204);
+    expect((await a.get(url)).status).toBe(404);
+    expect((await pool.query("SELECT 1 FROM geodata_recits_compte_revisions WHERE recit_id = $1", [c.body.recit.id])).rowCount).toBe(0);
+  });
+
+  it("un récit reste à son compte : introuvable pour un autre, en lecture, en écriture et en suppression ; il part avec son espace", async () => {
+    await servir("r1");
+    const a = await compte(), b = await compte("champs-b@example.com");
+    const id = (await a.post(MES).set("Idempotency-Key", "demande-0001").send(corps())).body.recit.id as string;
+    expect((await b.get(MES)).body.recits).toEqual([]);
+    expect((await b.get(`${MES}/${id}`)).status).toBe(404);
+    expect((await b.get(`${MES}/${id}?revision=1`)).status).toBe(404);
+    expect((await b.put(`${MES}/${id}`).send({ ...corps({ titre: "Pris" }), revisionAttendue: 1 })).status).toBe(404);
+    expect((await b.delete(`${MES}/${id}`)).status).toBe(404);
+    // La clé d'une demande n'ouvre jamais le récit d'un autre compte.
+    const autre = await b.post(MES).set("Idempotency-Key", "demande-0001").send(corps());
+    expect(autre.status).toBe(201);
+    expect(autre.body.recit.id).not.toBe(id);
+    expect((await a.get(`${MES}/${id}`)).body.recit.titre).toBe("Mon récit");
+    expect((await request(app).get(MES)).status).toBe(401);
+    await pool.query("DELETE FROM geodata_espaces WHERE id = (SELECT espace_id FROM geodata_recits_compte WHERE id = $1)", [id]);
+    expect((await pool.query("SELECT 1 FROM geodata_recits_compte_revisions WHERE recit_id = $1", [id])).rowCount).toBe(0);
+  });
+
+  it("la même demande renvoyée rend le récit déjà créé, même envoyée deux fois à la fois", async () => {
+    await servir("r1");
+    const a = await compte();
+    const envoyer = () => a.post(MES).set("Idempotency-Key", "demande-0001").send(corps());
+    const [un, deux] = await Promise.all([envoyer(), envoyer()]);
+    expect([un.status, deux.status].sort()).toEqual([200, 201]);
+    expect(deux.body.recit.id).toBe(un.body.recit.id);
+    expect((await a.get(MES)).body.recits).toHaveLength(1);
+  });
+
+  it("refuse ce qui n'est pas servi ; une révision déjà citée puis remplacée est gardée et signalée, jamais corrigée", async () => {
+    await servir("r1");
+    const a = await compte();
+    const refus = async (o: Record<string, unknown>) => { const r = await a.post(MES).send(corps(o)); expect(r.status).toBe(400); return r.body.champs; };
+    expect(await refus({ titre: " " })).toEqual(["recit"]);
+    expect(await refus({ etapes: [] })).toEqual(["recit.etapes"]);
+    expect(await refus({ titre: "Avant\u0000après" })).toEqual(["titre"]);
+    expect(await refus({ etapes: [etape(), etape()] })).toEqual(["etapes[1]"]);
+    expect(await refus({ etapes: [etape({ references: [{ sorte: "champ", id: "temp", revision: "r9" }] })] })).toEqual(["etapes[0].references"]);
+    expect(await refus({ etapes: [etape({ references: [{ sorte: "resultat", id: "res-temp", revision: "r1" }] })] })).toEqual(["etapes[0].references"]);
+    expect(await refus({ etapes: [etape({ instant: "2030-01-01T00:00:00Z" })] })).toEqual(["etapes[0].instant"]);
+    expect(await refus({ etapes: [etape({ vue: { centre: [10, 95], zoom: 8 } })] })).toEqual(["etapes[0].vue"]);
+    const id = (await a.post(MES).send(corps())).body.recit.id as string;
+    await servir("r2");
+    expect((await a.get(`${MES}/${id}`)).body.evaluation).toMatchObject({ niveau: "E0", motifs: ["revision-perimee"] });
+    const m = await a.put(`${MES}/${id}`).send({ ...corps({ titre: "Gardé" }), revisionAttendue: 1 });
+    expect(m.status).toBe(200);
+    expect(m.body.recit.etapes[0].references).toEqual([{ sorte: "champ", id: "temp", revision: "r1" }]);
+    // La même révision remplacée ne peut pas être citée par un nouveau récit.
+    expect(await refus({})).toEqual(["etapes[0].references"]);
   });
 });

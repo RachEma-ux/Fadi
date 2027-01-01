@@ -17,6 +17,7 @@ import { categoriesRouter } from "./categories.js";
 import { catalogueThematiqueRouter } from "./catalogue-thematique.js";
 import { synthesesRouter } from "./syntheses.js";
 import { champsRouter } from "./champs.js";
+import { recitsCompteRouter } from "./recits-compte.js";
 import { contraintesSiteRouter } from "./contraintes-site.js";
 import { colorgramRouter } from "./colorgram.js";
 import { stylesRouter } from "./styles.js";
@@ -101,6 +102,8 @@ geodataRouter.use(disponibiliteRouter);
 geodataRouter.use(fournisseursRouter);
 // Champs environnementaux versionnés et récits analytiques (SU-6b) : lecture seule, niveau E0–E3 déduit.
 geodataRouter.use(champsRouter);
+// Récits enregistrés par compte (GWS-521) : privés, révision figée à chaque enregistrement.
+geodataRouter.use(recitsCompteRouter);
 geodataRouter.use(contraintesSiteRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(blocsRouter);

@@ -1,6 +1,7 @@
 import { originalColorgramPalette, type PaletteV1 } from "@parcours/geodata-model";
 import { describe, expect, it } from "vitest";
 import {
+  brouillonDepuis, contenuRecit, deplacerEtape, erreurBrouillon, etapeVide, instantsPossibles, libelleInstant, libelleReference, referencePerimee,
   fondRampe, RAMPE_NATIVE, rampeDuChamp, indexPasPourInstant, affichageChamp, animationPermise, bornesValeurs, coinsGrille, etapeBornee, grilleDuPas, imageGrille, libelleEchantillon, LIBELLES_MOTIF_RECIT,
   LIBELLES_NIVEAU, lireCoordonnee, projetableSurCarte,
 } from "./champs-ops";
@@ -127,5 +128,49 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
   it("libellés : chaque niveau et chaque motif de récit est nommé", () => {
     expect(Object.keys(LIBELLES_NIVEAU)).toEqual(["E0", "E1", "E2", "E3"]);
     expect(Object.values(LIBELLES_MOTIF_RECIT).every((x) => x.length > 0)).toBe(true);
+  });
+});
+
+describe("Mes récits — brouillon (GWS-521)", () => {
+  const champs = [{ id: "c1", revision: "2", instants: ["2026-07-01T13:00:00Z", "2026-07-01T12:00:00Z"] }];
+  const ref = (id: string, revision: string) => ({ sorte: "champ" as const, id, revision });
+
+  it("contenu envoyé : titres nettoyés, champs retirés absents ; un titre manquant est nommé", () => {
+    const b = { titre: " Récit ", etapes: [{ ...etapeVide("e1"), titre: " Un ", texte: " t ", instant: undefined, vue: undefined }] };
+    expect(contenuRecit(b)).toStrictEqual({ titre: "Récit", etapes: [{ id: "e1", titre: "Un", texte: " t ", references: [] }] });
+    expect(erreurBrouillon(b)).toBeNull();
+    expect(erreurBrouillon({ ...b, titre: " " })).toBe("Donnez un titre au récit.");
+    expect(erreurBrouillon({ ...b, etapes: [...b.etapes, etapeVide("e2")] })).toBe("Donnez un titre à l'étape 2.");
+  });
+
+  it("ouvrir puis renvoyer un récit sans y toucher rend le même contenu, vue et instant compris", () => {
+    const etapes = [{ id: "e1", titre: "A", texte: "", references: [ref("c1", "2")], instant: "2026-07-01T12:30:00Z", vue: { centre: [10, 10] as const, zoom: 9, cap: 5 } }];
+    expect(contenuRecit(brouillonDepuis({ id: "r", revision: "1", titre: "R", etapes }))).toStrictEqual({ titre: "R", etapes });
+  });
+
+  it("ordre des étapes : échange avec la voisine, sans effet au bord", () => {
+    expect(deplacerEtape(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
+    expect(deplacerEtape(["a", "b", "c"], 1, 1)).toEqual(["a", "c", "b"]);
+    expect(deplacerEtape(["a", "b"], 0, -1)).toEqual(["a", "b"]);
+    expect(deplacerEtape(["a", "b"], 1, 1)).toEqual(["a", "b"]);
+  });
+
+  it("instants : ceux des couches servies dans la révision citée ; l'instant gardé reste ; révision remplacée signalée", () => {
+    expect(instantsPossibles({ references: [ref("c1", "2")], instant: "2026-07-01T12:30:00Z" }, champs)).toEqual(["2026-07-01T12:00:00Z", "2026-07-01T12:30:00Z", "2026-07-01T13:00:00Z"]);
+    expect(instantsPossibles({ references: [ref("c1", "1")] }, champs)).toEqual([]);
+    expect(referencePerimee(ref("c1", "1"), champs)).toBe(true);
+    expect(referencePerimee(ref("c1", "2"), champs)).toBe(false);
+  });
+
+  it("instant en heure suisse, décalage compris : deux instants d'une nuit de changement d'heure restent distincts", () => {
+    expect(libelleInstant("2026-07-01T12:00:00Z")).toBe("01.07.2026 14:00 (heure suisse, UTC+2)");
+    expect(libelleInstant("2026-10-25T00:30:00Z")).toBe("25.10.2026 02:30 (heure suisse, UTC+2)");
+    expect(libelleInstant("2026-10-25T01:30:00Z")).toBe("25.10.2026 02:30 (heure suisse, UTC+1)");
+    expect(libelleInstant("illisible")).toBe("illisible");
+  });
+
+  it("couche citée : « r1 » se lit « révision 1 », une autre écriture reste telle quelle", () => {
+    expect(libelleReference({ id: "temperature", revision: "r1" })).toBe("temperature · révision 1");
+    expect(libelleReference({ id: "temperature", revision: "2026.07" })).toBe("temperature · révision 2026.07");
   });
 });
