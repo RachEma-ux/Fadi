@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newStudioDocument, type StudioCommand } from "@parcours/atelier-model";
 import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
@@ -76,4 +78,16 @@ describe("calculs d'un agent hors du processus de l'API", () => {
     for (let i = 0; i < finir.length || i < ATTENTE_COMPTE_MAX + 3; i++) { await vi.waitFor(() => expect(finir.length).toBeGreaterThan(i)); finir[i]!(); }
     await Promise.all(a);
   });
+  it("assemble un fil à part sans base, sans réseau ni fichier : tout ce qu'il embarque est relevé, pas seulement son texte", async () => {
+    const { metafile } = await build({
+      entryPoints: [fileURLToPath(new URL("./calcul-agent.worker.ts", import.meta.url))],
+      bundle: true, platform: "node", format: "esm", target: "node22", write: false, metafile: true, logLevel: "silent", 
+      external: ["occt-wasm"],
+      alias: Object.fromEntries(["domain-model", "core-geometry", "geometry-exact", "geodata-model"].map((p) => [`@parcours/${p}`, fileURLToPath(new URL(`../../../../packages/${p}/src/index.ts`, import.meta.url))])),
+    });
+    const [sortie] = Object.values(metafile.outputs);
+    // La compression de l'image PNG, rien d'autre.
+    expect([...new Set(sortie!.imports.filter((i) => i.external).map((i) => i.path))].sort()).toEqual(["node:zlib"]);
+    expect(Object.keys(metafile.inputs).filter((f) => /\/db\/|drizzle|[\\/]pg[\\/]/.test(f))).toEqual([]);
+  }, 30_000);
 });
