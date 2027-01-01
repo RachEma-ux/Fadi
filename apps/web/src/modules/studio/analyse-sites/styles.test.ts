@@ -27,7 +27,12 @@ describe("Styles de Studio 05 (PRJ-286)", () => {
   it("lit d'avance les styles de chaque onglet chargé à l'ouverture", () => {
     const atteints = [...stylesAtteints(join(ICI, "AnalyseSites.tsx"))];
     expect(atteints.length).toBeGreaterThan(15);
-    expect(atteints.filter((c) => !liste.includes(c))).toEqual([]);
+    // Styles de GeoData, lus par son entrée publique seulement : aucune règle commune avec Studio 05, l'ordre n'y change rien.
+    const deGeodata = atteints.filter((c) => c.startsWith("../../geodata/"));
+    expect(atteints.filter((c) => !liste.includes(c) && !deGeodata.includes(c))).toEqual([]);
+    const regles = (c: string) => readFileSync(join(ICI, c), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const c of deGeodata) for (const [, selecteur] of regles(c).matchAll(/(?:^|\})\s*([^@{}]+)\{/g)) for (const un of selecteur!.split(",")) expect(un, c).toContain(".gd-");
+    for (const c of liste) expect(regles(c), c).not.toMatch(/\.gd-(?:diagramme|feuille|credits|reperes)/);
   });
 
   it("garde le socle en dernier : ses règles l'emportent à force égale", () => {
