@@ -887,7 +887,7 @@
 .geodata-page .gd-emprise-apercu{margin:0;max-width:420px}
 .geodata-page .gd-emprise-apercu svg{display:block;width:100%;height:220px;border:1px solid var(--gd-ligne);border-radius:6px;background:#fff}
 .geodata-page .gd-emprise-apercu path{vector-effect:non-scaling-stroke;fill-rule:evenodd}
-.geodata-page .gd-emprise-contour{fill:#176b7133;stroke:#176b71;stroke-width:2}
+.geodata-page .gd-emprise-contour{fill:var(--gd-accent);fill-opacity:.2;stroke:var(--gd-accent);stroke-width:2}
 .geodata-page .gd-emprise-source{fill:none;stroke:#577079;stroke-width:1.5;stroke-dasharray:5 4}
 .geodata-page .gd-emprise-recherche{display:flex;flex-direction:column;gap:2px;margin:12px 0;font-size:13px;max-width:420px}
 
