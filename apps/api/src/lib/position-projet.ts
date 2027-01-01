@@ -16,6 +16,7 @@ import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite, PROGRAMME_BUCK
 import { coupleEcritPresDe, imageSansMetadonnees, normaliserNombres, photoSansMetadonnees, texteSitue, type Modele } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
+import { masquerValeursProposees } from "./position-phrases.js";
 import { nomDePropriete, nomSitue, PROPRIETE_MASQUEE, proprieteServie } from "./position-proprietes.js";
 import { degresDe } from "./position-degres.js";
 import { requeteDeProjet } from "./requete-projet.js";
@@ -188,6 +189,7 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
       else if (typeof x === "string" && phrases.has(k)) copie[k] = PROPRIETE_MASQUEE;
       else if (permis(k) || (libre && !situe(k))) copie[k] = quantite && estNombre(x) ? x : visiter(x, ici, k, ajout);
     }
+    if (phrases.size) masquerValeursProposees(v, copie);
     // Un point dit cadastral est toujours ramené au repère local, même sans origine connue.
     const x = nombre(v["x"]), y = nombre(v["y"]);
     if (Number.isFinite(x) && Number.isFinite(y)) {
