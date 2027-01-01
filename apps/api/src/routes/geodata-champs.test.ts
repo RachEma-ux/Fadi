@@ -241,6 +241,13 @@ describe("GWS-521 — récits enregistrés par compte (migration 0181)", () => {
     expect([un.status, deux.status].sort()).toEqual([200, 201]);
     expect(deux.body.recit.id).toBe(un.body.recit.id);
     expect((await a.get(MES)).body.recits).toHaveLength(1);
+    // Même clé, autre contenu : refusé, et rien n'est créé. Le récit modifié depuis reste rendu à la demande d'origine.
+    const autre = await a.post(MES).set("Idempotency-Key", "demande-0001").send(corps({ titre: "Autre récit" }));
+    expect([autre.status, autre.body.error]).toEqual([409, "demande_differente"]);
+    expect((await a.get(MES)).body.recits).toHaveLength(1);
+    await a.put(`${MES}/${un.body.recit.id}`).send({ ...corps({ titre: "Récit repris" }), revisionAttendue: 1 });
+    const reprise = await envoyer();
+    expect([reprise.status, reprise.body.revision]).toEqual([200, 2]);
   });
 
   it("refuse ce qui n'est pas servi ; une révision déjà citée puis remplacée est gardée et signalée, jamais corrigée", async () => {
