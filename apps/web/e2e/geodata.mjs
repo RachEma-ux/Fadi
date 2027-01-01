@@ -2577,7 +2577,7 @@ check("Guide Source anglais sur téléphone : retour du focus", await boutonGuid
   const boite = await p.locator("[data-gd-moteur]").boundingBox();
   const toucher = (x, y) => p.mouse.click(boite.x + boite.width * x, boite.y + boite.height * y);
   await toucher(0.5, 0.4);
-  await p.locator("[data-gd-champ-point-touche='valeur']").waitFor({ timeout: 5000 }).catch(() => undefined);
+  await attendu(p.locator("[data-gd-champ-point-touche='valeur']").waitFor({ timeout: 5000 }), "avant « E57 · toucher la carte lit la valeur du champ »");
   check("E57 · toucher la carte lit la valeur du champ", /At the touched point: [\d.]+ mm/.test(await carte.innerText()), await carte.innerText());
   await toucher(0.1, 0.35);
   check("E57 · hors couverture : « not evaluated », jamais zéro", (await p.locator("[data-gd-champ-point-touche='non-evalue']").count()) === 1);

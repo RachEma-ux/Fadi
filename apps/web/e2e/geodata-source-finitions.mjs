@@ -20,10 +20,10 @@ const bundle = await build({
 const ressource = (suffixe) => bundle.outputFiles.find((f) => f.path.endsWith(suffixe)).text;
 const base = "https://isolated.invalid/", api = base + "geodata/api/";
 const textes = {
-  fr: { sections: ["Registre des sources", "Couches publiées", "Réglages des fournisseurs"], lecture: "Fournisseurs\nListe en lecture seule", accord: /^1 référence · 1 fournisseur · \d+ sous-familles? — /, metier: "Domaines métier",
+  fr: { sections: ["Registre des sources", "Couches publiées", "Réglages des fournisseurs", "Population"], lecture: "Fournisseurs\nListe en lecture seule", accord: /^1 référence · 1 fournisseur · \d+ sous-familles? — /, metier: "Domaines métier",
     ajoutent: "Les choix s’ajoutent : une source est gardée si elle répond à l’un ou l’autre, famille ou domaine métier.",
     enCours: "La sélection a changé ailleurs. Relecture en cours.", avis: "La sélection a changé ailleurs. Elle a été relue" },
-  en: { sections: ["Source registry", "Published layers", "Provider settings"], lecture: "Providers\nRead-only list", accord: /^1 reference · 1 supplier · \d+ subfamil(y|ies) — /, metier: "Business domains",
+  en: { sections: ["Source registry", "Published layers", "Provider settings", "Population"], lecture: "Providers\nRead-only list", accord: /^1 reference · 1 supplier · \d+ subfamil(y|ies) — /, metier: "Business domains",
     ajoutent: null, enCours: null, avis: null },
 };
 const domaine = (code, nom, rang, sousFamille) => ({ code, nom, rang,
@@ -89,16 +89,16 @@ try {
     // 1. Compte sans gestion : la liste des fournisseurs reste lisible, sous son nom, et rien ne s'y règle.
     modifiable = false;
     await monter({});
-    assert.equal(await sections.count(), 3);
+    assert.equal(await sections.count(), 4);
     assert.equal((await sections.nth(2).locator("summary").first().innerText()).replace(/\s*\n\s*/g, "\n").trim(), m.lecture);
     await ouvrirVueSource(panneau, "fournisseurs");
     await panneau.getByText("Fournisseur témoin", { exact: true }).waitFor();
     assert.equal(await sections.nth(2).locator("input:enabled").count(), 0, "Réglage possible sans habilitation");
     await capture("0-lecture-seule", sections.nth(2));
     modifiable = true;
-    // 2. Compte gestionnaire : trois sections pliées en bas, une seule ouverte à la fois, les données restent affichées.
+    // 2. Compte gestionnaire : quatre sections pliées en bas, une seule ouverte à la fois, les données restent affichées.
     await monter({ reglerFournisseurs: true });
-    assert.equal(await sections.count(), 3);
+    assert.equal(await sections.count(), 4);
     assert.equal(await panneau.locator("button[data-gd-source-mode]").count(), 0, "La barre est encore là");
     assert.equal(await panneau.locator("details[data-gd-source-vue][open]").count(), 0, "Sections non pliées au départ");
     for (const [i, titre] of m.sections.entries()) {
