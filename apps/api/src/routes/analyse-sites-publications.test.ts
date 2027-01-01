@@ -973,7 +973,8 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
       if (canExport) await exportAccordeEnBase(pa, admin.id, true); else await partagerEnBase(pa, admin.id, "lecteur", { canExport });
       const lu = (await detail()).body.publicationFigee;
       expect(JSON.stringify(lu)).not.toContain(zoneId);
-      expect(lu.rapport.recit[0].reference.diagramme).not.toHaveProperty("zone");
+      expect(lu.rapport.recit[0].reference).toEqual({ genre: "diagramme", reserve: "auteur" });
+      expect(JSON.stringify(lu)).not.toContain(reference.id);
       const limite = { code: "zone-non-montree", texte: "Zone d’étude non montrée" };
       if (canExport) {
         expect(lu.rapport.zoneEtude).toMatchObject({ nom: expect.any(String) });

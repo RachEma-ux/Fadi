@@ -11,7 +11,9 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
 
 **Décision du 25.12.2026 (coordination) : ces 18 critères font foi.** PLA-513 se ferme quand les 18 sont prouvés, pas avant.
 
-**Bilan : 11 prouvés sur main, 7 prouvés en partie ou non prouvés.**
+**Bilan au 01.01.2027, sur `main@9c4879940` (#971) : 15 prouvés, 3 décochés.** Les critères 4 et 10 attendent ce lot sur main ; le
+7 attend E33 et E58. CI de main verte : [exécution 53170218830](https://github.com/RachEma-ux/Fadi/actions/runs/53170218830),
+dite « CI du 01.01.2027 » ci-dessous.
 
 ## Comment lire
 
@@ -39,21 +41,32 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
     doigt tourne, deux doigts zooment.
   - Limite : aucun vrai téléphone ni vrai trackpad.
 - [ ] **4. Rendu** : mesures `window.fadiMesures3D` et référence P.118 préservées.
-  - Prouvé : les mesures existent et sont lues par `atelier-nouveau` et `moteur-3d-sans-gpu` ; 303 appels de dessin, comme
-    au 6 décembre dans la même recette.
-  - **Manque** : les triangles de cette recette sont passés de 69 088 à 67 624 sans explication écrite, et la CI ne contrôle
-    qu'une borne (moins de 400 appels), pas la référence. **Lot E03**, qui mesure P.118 avant et après.
+  - Les mesures existent et sont lues par `atelier-nouveau` et `moteur-3d-sans-gpu`.
+  - **Écart de 69 088 à 67 624 triangles, expliqué** : il vient de l'exemple, pas du moteur. Le 22.12.2026, la façade du projet
+    retenu a remplacé l'ancienne (`181945f56`, puis `eec681430`). Ses fenêtres sont à toute hauteur, sans allège ; l'ancienne
+    en avait une de 0,80 m sous chacune.
+
+    | Ce qui change | Triangles à l'écran |
+    |---|---:|
+    | Morceaux de mur sous les fenêtres, en moins ; murs des deux portes 11 et 12, redécoupés | −1 488 |
+    | Une fenêtre de plus (127 au lieu de 126), vitrage dessiné deux fois | +24 |
+    | **Total** | **−1 464** |
+
+    Tous les autres objets ont le même nombre de triangles avant et après. Les appels de dessin n'ont pas bougé : 303.
+  - **Référence contrôlée** : `reference-p118.test.ts` compte objets et triangles de chaque classe ; la recette
+    `moteur-3d-sans-gpu` exige 67 312 triangles en 303 dessins, avant et après repli : depuis les imports IFC, les
+    26 ouvrages de la rampe (312 triangles) sont dessinés pleins, donc une fois au lieu de deux ; le modèle garde ses 65 019. À cocher quand ce lot est sur main.
 - [x] **5. Géométrie** : ni le rendu ni la consultation ne changent le modèle.
   - `planche-lecteur-presentation` : quatre objets avant et après, Ctrl+Z et Suppr sans effet. `planche-designer-presentation` :
     rien n'est écrit avant « Accepter ». `gde-timeline` : aucune requête de calcul pendant la lecture.
-- [ ] **6. Repères** : contrôles SIG et BIM sur coordonnées connues, unités explicites.
-  - Prouvé : conversions aller-retour, unités et refus (`repere-diagramme-site.test.ts`, `contrat-geodata-k1.test.ts`,
-    `studio/reperes.test.ts`, `crs-diagramme.test.ts`). Relief dessiné dans la Planche et dans l'Atelier sur P.118
-    (`a10-terrain-scenes`), avec un témoin de recette.
-  - **Manque 1** : l'écart entre parcelle et bâtiment sur des points de contrôle. **Lot E07**. Le levé lui-même est reporté
-    après la version 1 (décision Q04) : Fadi dit « non vérifié sur le terrain ».
-  - **Manque 2** : sur main, l'Atelier et la Planche ne reçoivent pas encore le relief du site (K1-M1 et K1-M2,
-    [K1-CLOTURE](K1-CLOTURE.md)). Pour l'Atelier : demande PLA-015, codée (`0c32fe80e`), en relecture.
+- [x] **6. Repères** : contrôles SIG et BIM sur coordonnées connues, unités explicites.
+  - Conversions aller-retour, unités et refus (`repere-diagramme-site.test.ts`, `contrat-geodata-k1.test.ts`,
+    `studio/reperes.test.ts`, `crs-diagramme.test.ts`).
+  - Écart entre parcelle et bâtiment sur des points de contrôle saisis (E07) : `controle-position.test.ts` et la recette
+    `planche-controle-position`. Le levé lui-même est reporté après la version 1 (décision Q04) : Fadi dit « non vérifié sur
+    le terrain ».
+  - Relief du site : la Planche le reçoit, après comparaison du site (K1-M1 et K1-M2 levés, [K1-CLOTURE](K1-CLOTURE.md)). Elle
+    est le seul hôte : l'Atelier ne déclare pas de position. `a10-terrain-scenes` verte, CI du 01.01.2027.
 - [ ] **7. Données** : source, millésime, licence, résolution et incertitudes documentés.
   - Prouvé pour les diagrammes : `gde-p118` lit des fiches qualifiées ; `geodata-gde11` rend huit verdicts de droit ; garde
     `gde-l09-0-sources` : 5 verts.
@@ -67,12 +80,12 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
   - `planche-lecteur-presentation` : retour au premier plan, flèches, boutons, préférence de mouvement réduit respectée.
     `gde-timeline` : deux lectures identiques, dont une en mouvement réduit.
 - [ ] **10. Performance** : comparaison avant et après reproductible, budgets approuvés.
-  - Prouvé : protocole et référence Studio P.118 ([B0D](ce-00/B0D-MESURES-REFERENCE.md)), sur une seule version ; seuil
-    d'orbite de 16 ms tenu par `atelier-nouveau` (2,3 ms de calcul par image au 95e centile). Le premier chargement
-    ne contient pas `three` : un seul fichier de 772 ko, `three` à part (756 ko).
-  - **Manque** : aucune comparaison sur deux versions et aucun budget approuvé. **Lot E03** pour le dessin, **lot E26** pour la
-    réactivité, l'image et la mémoire. La mesure sur vraie carte graphique est reportée après la version 1 (décision Q11).
-    Les budgets sont à proposer dans E26, puis à approuver par le coordinateur.
+  - Protocole et référence Studio P.118 ([B0D](ce-00/B0D-MESURES-REFERENCE.md)) ; réactivité, image et mémoire
+    ([E26](ce-07/MESURES-P118-E26.md)). Le premier chargement ne contient pas `three`.
+  - **Avant et après** : [DESSIN-P118](ce-07/DESSIN-P118.md), deux versions en alternance, banc `scripts/bench/dessin-p118.mjs`.
+  - **Budgets approuvés** le 01.01.2027, dans la même fiche : les comptes de dessins et de triangles bloquent la CI, durées et
+    mémoire se contrôlent au banc local. À cocher quand ce lot est sur main. Carte graphique et téléphone restent non
+    évalués (PLA-512, décision Q11).
 - [x] **11. Sécurité** : permissions, isolation des projets, publication sans fuite.
   - `sandbox-presentations.test.ts` (6, avec base) : privée par défaut, révocation, copie sans position. `planche-publier-presentation`
     et `planche-publication-interactive` : sans compte, autre compte et membre d'organisation. Contrôle des secrets vert en CI.
@@ -81,26 +94,23 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
     et `studio-agents.test.ts` (16), avec base. `agents-planche.test.ts` : hypothèse gardée avec son motif. Garde
     `a15-cartographie` : 4 verts.
   - Suite hors critère : emprises manquantes de certains objets Studio, dites « non évaluées ». **Lot E06**.
-- [ ] **13. Continuité** : Issue, PR, preuves, STATUS et HANDOFF à jour.
-  - Prouvé : `check-continuity` vert ; Issues #558 et #682 ouvertes.
-  - **Manque** : la matrice des vues 3D datait du 6 décembre et TASKS disait « à faire » des étapes livrées. Corrigé par **ce
-    lot, E08** ; à cocher quand il est sur main.
+- [x] **13. Continuité** : Issue, PR, preuves, STATUS et HANDOFF à jour.
+  - Contrôle de continuité vert sur main le 01.01.2027 ; matrice des vues 3D et TASKS corrigés par le lot E08, sur main.
 
 ### Calcul
 
-- [ ] **14. Réactivité** : les tâches lourdes n'immobilisent pas l'interface.
-  - Prouvé : répartition entre gestes et fond, exécution hors du fil principal et délais (`ordonnanceur.test.ts`,
-    `hote-worker.test.ts`).
-  - **Manque** : documents de l'Atelier et image d'un champ GeoData sont encore calculés dans le fil principal sur main. Leur
-    déplacement arrive avec la **PR #955**. Mesures de réactivité : **lot E26**.
+- [x] **14. Réactivité** : les tâches lourdes n'immobilisent pas l'interface.
+  - Répartition entre gestes et fond, exécution hors du fil principal et délais (`ordonnanceur.test.ts`, `hote-worker.test.ts`).
+  - Documents de l'Atelier et image d'un champ GeoData calculés hors du fil principal : `atelier-documents-hors-fil` et
+    `geodata-champ-hors-fil` vertes, CI du 01.01.2027. Mesures sur P.118 : [E26](ce-07/MESURES-P118-E26.md).
 - [x] **15. Cohérence** : résultat périmé ou annulé jamais engagé.
   - `ordonnanceur.test.ts` : résultat ancien arrivé après le nouveau, jamais remis ; nouvelle révision, tâche annulée.
     `cle-calcul.test.ts` : clé canonique des paramètres.
   - Suite hors critère : version du calcul dans toutes les clés du cache. **Lot E25**.
-- [ ] **16. Résilience** : panne, délai, annulation, reprise, quotas et concurrence.
-  - Prouvé : plantage, délai et annulation dans le navigateur ; reprise des exports de terrain (`exports-reprise.test.ts`, 13).
-  - **Manque** : travaux Studio et courriels repris après un arrêt, **PR #955** ; coupure du réseau et deux serveurs à la
-    fois, **lot E27**.
+- [x] **16. Résilience** : panne, délai, annulation, reprise, quotas et concurrence.
+  - Plantage, délai et annulation dans le navigateur ; reprise des exports de terrain (`exports-reprise.test.ts`, 13).
+  - Coupure du réseau pendant un calcul et deux serveurs à la fois (E27) : `calcul-coupure-reseau` et
+    `coupure-base.test.ts`, CI du 01.01.2027. Travaux Studio et courriels repris après un arrêt (PR #955).
 - [x] **17. Sécurité du calcul** : droits, purge, isolation et intégrité des fichiers produits.
   - `stockage-objet.test.ts` (20) : écart d'empreinte ou de taille refusé. `exports-reprise.test.ts` : export expiré effacé.
     `contraintes-site.test.ts` : rien n'est lu pour une zone d'un autre espace. `geodata-diagrammes-exports.test.ts`, avec base.
@@ -119,10 +129,10 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
 | Designers de présentation et de visite (A16a, A16b) | Prouvé | Fusionnés ; `planche-designer-presentation` et `planche-visite-immersive`. La fiche PLA-418 les disait encore hors de main |
 | IA traçable | Prouvé | Critère 12 |
 | J4, niveaux et inspection sur P.118 | Prouvé | `atelier-nouveau` : 7 niveaux en 3 présentations, dont l'éclaté, aucune vue vide ; un clic sur un mur ouvre sa fiche |
-| J5, visite de P.118 | **Non prouvé** | Le parcours de P.118 d'un bout à l'autre arrive avec la **PR #956** (avec la correction des fenêtres `0e3a41f6f`, demandée par la relecture). Aucune recette de CI ne le joue sur P.118 : lot E66, ci-dessous |
-| J6, diagrammes sur P.118 | **En partie** | `gde-p118` : 9 lots vérifiés, 6 partiels, 0 échec. Manques nommés dans la matrice de l'[audit](AUDIT-8-0.md) |
+| J5, visite de P.118 | Prouvé | `gde-p118`, « J5 visite de P.118 : vérifié », CI du 01.01.2027 |
+| J6, diagrammes sur P.118 | **En partie** | `gde-p118` : 18 vérifiés, 4 partiels, 0 échec, CI du 01.01.2027. Partiels : annotations (repères estimés, mesurés ou calculés), catalogue, export GLB, chaîne GeoData vers Portfolio |
 
-P4 reste donc ouverte pour J5 et J6.
+P4 reste donc ouverte pour J6.
 
 ## Lot E66 : « Recettes P.118 du moteur 3D »
 
@@ -145,16 +155,13 @@ Pris le 25.12.2026. Un seul lot, sans changement d'écran, écrit sur la PR #956
 - Restent partiels : repères estimés, mesurés ou calculés (lot E23) ; nombre de familles du catalogue, relu de l'archive ;
   l'approbation ci-dessus.
 
-J5 et J6 se cochent quand ce lot est sur main, CI verte.
+Ce lot est sur main depuis #971 : J5 est coché ; J6 garde quatre vérifications partielles.
 
 ## Ce qui n'est pas encore sur main
 
 | Où | Ce que cela change ici |
 |---|---|
-| PR #956 (`d0f6bb797`) | J5 : visite de P.118. GDE-04 et GDE-11 : feuille composée exportée en SVG, PDF et DXF (X-191, PLA-514) |
-| PR #955 (`ea776aafe`) | Critères 14 et 16 |
-| Troisième tête 3D, locale (`357085b3d`) | E03, grandes scènes : critères 4 et 10, en partie. Calques animés de la présentation : GDE-09. Mini-plan et points de la visite |
-| Lot E66, local | J5, J6 et T11, ci-dessus |
-| PLA-015, locale (`0c32fe80e`) | Critère 6, relief du site dans l'Atelier |
+| Ce lot, après #972 | Critères 4 et 10 ; témoin P.118 de bout en bout (E95) |
+| E33 et E58, moteur GeoData | Critère 7 |
 
 Aucune de ces lignes n'est comptée comme prouvée.

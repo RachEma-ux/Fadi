@@ -138,6 +138,13 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       19: "15140eabec285ab4a73d721049ce03880ff5a9d5b4d20ce39269c52bb72803ce",
       // Révision 20, IP-4b : locaux de la Planche écrits en IfcSpace, raisons « local-en-espace » et « local-sans-volume », jeu Fadi_StudioLocal.
       20: "1353cb36f68ff299ee2da13daaa7c6fd0c0202b4bf913c7798ad57889d7fcaa4",
+      // Révision 21 (25.12.2026) : espaces déclarés de P.118 conservés dans la révision, hors SVG, DXF et IFC.
+      21: "517578b5404d77507dd1b659ba6b91304059f3c060667b1260b61e0a8ed8be70",
+      // Révision 22 (25.12.2026, FA-099) : poteau et poutre écrits par Studio relus en objets natifs.
+      22: "397fa00cdc81985c90d43c393c92248817e83e187136cde2492d994a654d48b4",
+      // Révision 23 (31.12.2026, G3-004, F7R-010) : volumes libres écrits par Studio relus en objets natifs ; en-tête ambigu refusé.
+      23: "f9b2fc08fa861b6f3ba0fb616222a52d69c92bb685e9ef9905a9060a7a7fe93e",
+      24: "b69b4a6149d8ce71c311e64fbfaf25ab31d4984cddb46dc1a973151164f1778d",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};
@@ -362,6 +369,10 @@ const complet = (): StudioDocument => ({
   poteauxSource: [{
     id: "col-source", niveauId: "niveau-natif", position: { x: 0, y: 0 },
     provenance: { exampleId: "p118-exemple-complet", width: null, depth: null, height: 3.2 },
+  }],
+  locauxSource: [{
+    id: "ss-espace-S01", niveauId: "niveau-natif", code: "S01", nom: "Archives",
+    provenance: { exampleId: "p118-exemple-complet", aireDeclaree: null, categorie: null, notes: null },
   }],
   // Lot W3-A (X.1-01) : un bloc défini par l'utilisateur, une insertion, une contrainte (ligne l1 horizontale).
   blocs: [{ id: "bl1", type: "bloc", nom: "Repère", base: { x: 0, y: 0 }, elements: [{ id: "e1", type: "line", start: { x: 0, y: 0 }, end: { x: 1, y: 0 } }] }],

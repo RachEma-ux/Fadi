@@ -3,7 +3,9 @@
  * `/sandbox/consultations` (liens du compte : créer, lister, révoquer) et de `/consultation/api` (lecture publique d'une
  * copie figée, sans compte). Le dessin d'origine n'est jamais modifié par un lien.
  */
-import type { FormatDerive, Modele, NiveauDerive } from "@parcours/sandbox-planche-model";
+import { signalDuCompte } from "../../../lib/envois-du-compte";
+import { corpsJson } from "./corps-compresse";
+import { lireTableFuseauSolaire, type FormatDerive, type Modele, type NiveauDerive, type TableFuseauSolaire } from "@parcours/sandbox-planche-model";
 import { relireTexture, type TextureLue } from "./textures-client";
 
 export const ADRESSE_CONSULTATIONS = "/sandbox/consultations";
@@ -67,8 +69,11 @@ async function appeler<T>(adresse: string, init?: RequestInit, suivre?: (recu: n
 export const listerLiens = async (): Promise<readonly LienConsultation[]> => (await appeler<{ liens: LienConsultation[] }>(ADRESSE_CONSULTATIONS)).liens;
 
 /** `pointsRetenus` : noms des points de visite que l'auteur montrait et que le client ne reçoit pas. */
-export const creerLien = async (d: { nom: string; modele: Modele; echeance: string | null; mesure: boolean }): Promise<{ readonly lien: LienConsultation; readonly pointsRetenus?: readonly string[] }> =>
-  appeler(ADRESSE_CONSULTATIONS, { method: "POST", body: JSON.stringify(d) });
+export const creerLien = async (d: { nom: string; modele: Modele; echeance: string | null; mesure: boolean }): Promise<{ readonly lien: LienConsultation; readonly pointsRetenus?: readonly string[] }> => {
+  // Relevé avant la compression : le lien reste celui du compte qui l'a demandé.
+  const signal = signalDuCompte();
+  return appeler(ADRESSE_CONSULTATIONS, { method: "POST", ...(await corpsJson(JSON.stringify(d))), signal });
+};
 
 export const revoquerLien = async (jeton: string): Promise<LienConsultation> =>
   (await appeler<{ lien: LienConsultation }>(`${ADRESSE_CONSULTATIONS}/${encodeURIComponent(jeton)}/revoquer`, { method: "POST", body: "{}" })).lien;
@@ -90,6 +95,15 @@ export const lienActif = (l: LienConsultation, aujourdhui: string): boolean => l
 export async function lireTextureConsultation(jeton: string, empreinte: string): Promise<TextureLue | null> {
   try {
     return relireTexture((await appeler<{ texture?: unknown }>(`${ADRESSE_CONSULTATION_PUBLIQUE}/${encodeURIComponent(jeton)}/textures/${empreinte}`)).texture);
+  } catch {
+    return null;
+  }
+}
+
+/** Heures légales du lieu de la copie, pour l'étude d'ombres ; `null` si le serveur ne les donne pas. */
+export async function lireFuseauConsultation(jeton: string, zone: string, annee: number): Promise<TableFuseauSolaire | null> {
+  try {
+    return lireTableFuseauSolaire(await appeler<unknown>(`${ADRESSE_CONSULTATION_PUBLIQUE}/${encodeURIComponent(jeton)}/fuseau-solaire?annee=${annee}`), zone);
   } catch {
     return null;
   }

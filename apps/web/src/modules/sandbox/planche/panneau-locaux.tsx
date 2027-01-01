@@ -110,7 +110,7 @@ export function PanneauLocaux({
                 <td translate="no">{l.local.usage ?? ""}</td>
                 <td translate="no">{l.niveau?.nom ?? ""}</td>
                 {l.surface === null ? (
-                  <td className="planche-locaux-n" colSpan={4}>{t(l.etat === "non-horizontal" ? "planche.locaux.non-horizontal" : "planche.locaux.contour-ouvert")}</td>
+                  <td className="planche-locaux-n" colSpan={4}>{t(`planche.locaux.${l.etat === "non-horizontal" || l.etat === "contour-modifie" ? l.etat : "contour-ouvert"}`)}</td>
                 ) : (
                   <>
                     <td className="planche-locaux-n" data-planche-local-surface={l.surface}>{m2(l.surface)}</td>

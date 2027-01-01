@@ -1,7 +1,7 @@
 /** F11.5 : recherche transitoire de vides bornés entre murs natifs, sans créer de fermeture. */
 import { type AnneauPlan as Anneau, EPS_RACCORD_MURS as EPS, LIMITE_SOMMETS_MURS as LIMITE_SOMMETS, airePlan as aire, aireSigneePlan as aireSignee, empriseMur, mursVisibles, pointSurSegment as surSegment, recentrer, unirScelle, versPlan as xy, videsEntreMurs, videsSurs } from "./contour-murs.js";
-import { type Id, type Modele, modifierAnnotations, positionsFace, remplacerFaces } from "./geometrie-libre.js";
-import { creerLocal, locauxTries, numeroSuivant } from "./locaux.js";
+import { type Id, type Modele, modifierAnnotations, remplacerFaces } from "./geometrie-libre.js";
+import { creerLocal, locauxTries, numeroSuivant, solDuLocal } from "./locaux.js";
 import { geometrieMurIntacte } from "./murs.js";
 import type { AdaptateurPlans, PointPlan, PolygonePlan } from "./outils/machine.js";
 import { entitesCachees, varianteActive, varianteDe } from "./variantes.js";
@@ -67,9 +67,9 @@ export function rechercherLocaux(m: Modele, niveau: Id, plans: Pick<AdaptateurPl
   const { murs, vides, douteux } = empreintes.some(enBiais) ? reunirBiais(empreintes, plans) : reunirDroits(empreintes, plans);
 
   const poses = locauxTries(m).flatMap((l) => {
-    const f = m.racine.faces[l.face];
-    if (!f) return [];
-    const p = positionsFace(m.racine, f);
+    // Un local importé a son sol hors des faces dessinées : il compte comme les autres.
+    const p = solDuLocal(m, l);
+    if (!p) return [];
     if (!p.exterieur.every((v) => Math.abs(v.z - n.altitude) <= EPS_NIVEAU_LOCAL)) return [];
     return [{ exterieur: p.exterieur.map(xy), trous: p.trous.map((t) => t.map(xy)), face: l.face }];
   });

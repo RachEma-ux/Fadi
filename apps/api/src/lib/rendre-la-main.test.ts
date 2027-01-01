@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { appliquerLot, CONTRAT_COMMANDES, etapesLot, modeleVide, type Commande, type ModeleAtelier } from "@parcours/atelier-model";
-import { aTourDeRole, EtudeOccupee, parEtapes, verrouOccupe } from "./rendre-la-main.js";
+import { aTourDeRole, connexionsEpuisees, EtudeOccupee, parEtapes, verrouOccupe } from "./rendre-la-main.js";
 
 const occuper = (ms: number) => { const t = performance.now(); while (performance.now() - t < ms); };
+
+describe("connexions à la base épuisées", () => {
+  it("reconnaît l'attente dépassée, directe ou enveloppée, et rien d'autre", () => {
+    const attente = new Error("timeout exceeded when trying to connect");
+    expect(connexionsEpuisees(attente)).toBe(true);
+    expect(connexionsEpuisees(new Error("Failed query", { cause: attente }))).toBe(true);
+    expect(connexionsEpuisees(new Error("autre"))).toBe(false);
+    expect(connexionsEpuisees(null)).toBe(false);
+  });
+});
 
 describe("travail long du serveur", () => {
   it("rend la main entre deux étapes : une autre demande passe avant la fin", async () => {

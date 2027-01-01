@@ -155,7 +155,7 @@ const titre = (await rubrique.textContent()) ?? "";
 check("titre BIM et raccourci montré", titre.includes("BIM") && titre.includes("Maj+I"), titre);
 const choix = page.locator("[data-planche-info-bim-choix]");
 const options = await choix.locator("option").allTextContents();
-check("liste fermée : générique d'abord, 8 classes, 4 pièces d'escalier et de rampe, puis la mention des outils", options.length === 13 && options[0] === "Générique (IfcBuildingElementProxy)" && options.includes("Poteau (IfcColumn)") && !options.some((o) => o.includes("IfcWall")), options.join(" | "));
+check("liste fermée : générique d'abord, 8 autres classes, 4 pièces d'escalier et de rampe ; la mention des outils est en note", options.length === 13 && (await page.locator("[data-planche-info-bim-outils]").textContent()).includes("posés avec leur outil") && options[0] === "Générique (IfcBuildingElementProxy)" && options.includes("Poteau (IfcColumn)") && options.includes("Mobilier (IfcFurnishingElement)") && !options.some((o) => o.includes("IfcWall")), options.join(" | "));
 const gid = (await page.locator("[data-planche-info-bim-global-id]").textContent()) ?? "";
 check("GlobalId montré (22 caractères)", /^[0-9A-Za-z_$]{22}$/.test(gid), gid);
 const pas0 = await pas();
@@ -298,6 +298,8 @@ const colonnes = texte.match(/=IFCCOLUMN\('[^']{22}',(?:#\d+|\$),'Poteau',\$,'Po
 check("Maj+U : 2 IfcColumn avec le type en ObjectType et USERDEFINED", colonnes.length === 2, texte.split("\n").find((l) => l.includes("IFCCOLUMN")) ?? "");
 const relu = (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "";
 check("relu à l'identique, jeux de propriétés compris", relu.includes("Relu à l'identique") && relu.includes("1 jeu(x) de propriétés"), relu);
+// (FAA-512) Les quantités du métré, deux poteaux et un mur : annoncées avant l'export, écrites par objet, relues à part des propriétés.
+check("quantités du métré : annoncées, écrites et relues", /IfcElementQuantityQuantités du métré\s: 3, volume non évalué\s: 0/.test(classes) && /quantités du métré\s: 3/.test(relu) && /IFCQUANTITYVOLUME\('NetVolume',\$,\$,2\.676,\$\)/.test(texte), `${classes} · ${relu}`);
 const jeuEcrit = texte.match(/=IFCPROPERTYSET\('[^']{22}',(?:#\d+|\$),'Pset_ColumnCommon',\$,\(#\d+,#\d+\)\);/);
 check("Maj+U : IfcPropertySet Pset_ColumnCommon écrit", !!jeuEcrit, texte.split("\n").find((l) => l.includes("IFCPROPERTYSET")) ?? "");
 check("FireRating écrite sans valeur (NominalValue absente)", texte.includes("IFCPROPERTYSINGLEVALUE('FireRating',$,$,$)"));

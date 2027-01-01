@@ -90,7 +90,7 @@ const ESSAIS: Record<string, (d: StudioDocument) => StudioCommand[]> = {
     const def = ok(commandeComposant({ nouvelId: () => "kd", layerId: undefined }, { nom: "Gaine", boites: "0 0 0 0.2 0.2 3" }));
     return [...def, ...ok(commandeOccurrence(creation, d, { composantId: "kd", niveauId: "", x: 1, y: 2, z: 0, orientation: 90 }))];
   },
-  "studio.structure.element": (d) => ok(commandeStructure(creation, d, { ...SAISIE_STRUCTURE_VIDE, type: "column", geometrie: "1 1", largeur: 0.3, profondeur: 0.3, hauteur: 3, base: 0, orientation: 0 }, lireSommets)),
+  "studio.structure.element": (d) => ok(commandeStructure(creation, d, { ...SAISIE_STRUCTURE_VIDE, type: "column", section: "rectangle", geometrie: "1 1", largeur: 0.3, profondeur: 0.3, hauteur: 3, base: 0, orientation: 0 }, lireSommets)),
 };
 
 describe("TR-EX-036 — chaque geste a une alternative au clavier ou par saisie numérique (contrôle sur le manifeste)", () => {

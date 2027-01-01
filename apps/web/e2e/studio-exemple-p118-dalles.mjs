@@ -28,10 +28,13 @@ const attendues = new Map(corpus.domains.levels.map(({ id }) => {
   const n = corpus.domains.floorDesign.levels[id];
   return [id, n.paths.filter((p) => p.role === "floor-slab").map((p) => ({
     id: p.id, elevation: n.elevation, p, vides: (p.holes ?? []).map((h) => h.id),
+    repetes: p.points.filter((q, i) => i > 0 && q[0] === p.points[i - 1][0] && q[1] === p.points[i - 1][1]).length,
     nette: aire(p.points) - (p.holes ?? []).reduce((s, h) => s + aire(h.poly), 0),
   }))];
 }));
 const totalDalles = [...attendues.values()].flat().length;
+/** Sommets répétés à la suite dans la source : le contour est signalé, jamais corrigé (FA-106). */
+const totalAnormales = [...attendues.values()].flat().filter((d) => d.repetes > 0).length;
 const totalVides = [...attendues.values()].flat().reduce((s, d) => s + d.vides.length, 0);
 const nomRdc = corpus.domains.floorDesign.levels.rdc.name;
 const nomRdcStep = nomRdc.replace(/'/g, "''"); // nom ASCII dans le corpus ; un caractère non ASCII serait encodé \X2\
@@ -66,7 +69,7 @@ try {
   const sid = (await api("get", `${studio(pid)}/studies`)).body.studies[0].id;
   const installe = await api("post", `${studio(pid)}/exemple`);
   const rapport = installe.body?.rapport;
-  check("rapport de conversion version 6", rapport?.version === 6, String(rapport?.version));
+  check("rapport de conversion version 7", rapport?.version === 7, String(rapport?.version));
   check(`corpus : ${totalDalles} dalles et ${totalVides} vides attendus (dérivés)`, totalDalles > 0, `${totalDalles} / ${totalVides}`);
   let dallesLues = 0, videsLus = 0;
   for (const n of rapport.niveaux) {
@@ -135,13 +138,17 @@ try {
       && (await poteauxUi.locator("[data-studio-poteaux-resume]").textContent())?.trim() === `${totalPoteaux} poteaux · 0 refusé`);
     check(`${largeur} : « Dalles de source » et « Dalles par niveau » repliés par défaut`, !(await dallesUi.evaluate((d) => d.open)) && !(await parNiveau.evaluate((d) => d.open)));
     const resume = (await dallesUi.locator("[data-studio-dalles-resume]").textContent())?.trim();
-    check(`${largeur} : résumé d'une ligne « ${totalDalles} dalles · ${totalVides} vides · 0 refusée »`, resume === `${totalDalles} dalles · ${totalVides} vides · 0 refusée`, resume);
+    const resumeAttendu = `${totalDalles} dalles · ${totalVides} vides · 0 refusée · ${totalAnormales} contour en anomalie`;
+    check(`${largeur} : résumé d'une ligne « ${resumeAttendu} »`, resume === resumeAttendu, resume);
     await dallesUi.scrollIntoViewIfNeeded();
     await captureRapport(p, `lod-s2-rapport-plie-${largeur}`, dallesUi);
     await dallesUi.locator(":scope > summary").click();
     await parNiveau.locator(":scope > summary").click();
     check(`${largeur} : bilan ouvert, épaisseur structurelle, matériau et quantités « Non évalué »`,
       (await dallesUi.locator("dd").filter({ hasText: /^Non évalué$/ }).count()) === 3 && (await dallesUi.locator("[data-studio-dalles-converties]").textContent())?.trim() === String(totalDalles));
+    const anomalies = dallesUi.locator("[data-studio-dalles-anomalies]"), anomaliesTexte = await anomalies.innerText();
+    check(`${largeur} : contour en anomalie nommé, avec son sommet répété, sans correction`, (await anomalies.getAttribute("data-studio-dalles-anomalies")) === String(totalAnormales)
+      && [...attendues.values()].flat().filter((d) => d.repetes > 0).every((d) => anomaliesTexte.includes(d.id)) && anomaliesTexte.includes("sommet répété"), anomaliesTexte);
     check(`${largeur} : écart d'épaisseur montré (valeur non reprise et motif)`, await dallesUi.locator("[data-studio-dalles-epaisseur-declaree]").isVisible());
     check(`${largeur} : résumé « ${niveauxAvecDalle} niveaux » de « Dalles par niveau »`, (await parNiveau.locator("[data-studio-dalles-par-niveau-resume]").textContent())?.trim() === `${niveauxAvecDalle} niveaux`);
     check(`${largeur} : une ligne par dalle dans « Dalles par niveau »`, (await parNiveau.locator("[data-studio-dalle]").count()) === totalDalles);

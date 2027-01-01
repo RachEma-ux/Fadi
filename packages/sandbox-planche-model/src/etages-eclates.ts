@@ -94,12 +94,16 @@ export function analyserEtages(m: Modele): AnalyseEtages {
   const niveaux = [...niveauxTries(m)].sort((a, b) => a.altitude - b.altitude);
   const connus = new Set(niveaux.map((n) => n.id));
   const occs = Object.values(m.racine.occurrences);
+  const mesures = tableauLocaux(m).lignes;
+  // Le sol d'un local importé est un objet, sans niveau déclaré : il suit l'étage de son local.
+  const niveauxSupports = new Map(mesures.flatMap((l) => (l.local.ifc?.support && l.niveau ? [[l.local.ifc.support.occurrence, l.niveau.id] as const] : [])));
   const objets = new Map<Id, Id>();
   const traversants = new Set<Id>();
   let xmin = Infinity;
   let xmax = -Infinity;
   for (const o of occs) {
-    if (o.niveau !== undefined && connus.has(o.niveau)) objets.set(o.id, o.niveau);
+    const niveau = o.niveau ?? niveauxSupports.get(o.id);
+    if (niveau !== undefined && connus.has(niveau)) objets.set(o.id, niveau);
     const b = boiteMonde(m, o.id);
     if (!b) continue;
     xmin = Math.min(xmin, b.min.x);
@@ -111,7 +115,6 @@ export function analyserEtages(m: Modele): AnalyseEtages {
   // Sols des locaux : le morceau de géométrie nue qui les porte suit l'étage, s'il n'en porte qu'un.
   const de = morceaux(m.racine);
   const etagesDuMorceau = new Map<Id, Set<Id>>();
-  const mesures = tableauLocaux(m).lignes;
   for (const l of mesures) {
     const f = m.racine.faces[l.local.face];
     if (!f || !l.niveau) continue;
@@ -128,8 +131,9 @@ export function analyserEtages(m: Modele): AnalyseEtages {
   }
   const locaux = new Map<Id, Id>();
   for (const l of mesures) {
-    const f = m.racine.faces[l.local.face];
-    const e = f && sommets.get(f.exterieur[0]!);
+    const support = l.local.ifc?.support;
+    const f = support ? undefined : m.racine.faces[l.local.face];
+    const e = support ? objets.get(support.occurrence) : f && sommets.get(f.exterieur[0]!);
     if (e) locaux.set(l.local.id, e);
   }
   const cotes = new Map<Id, readonly PorteurDePoint[]>();

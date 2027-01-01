@@ -85,7 +85,17 @@ export interface StudioLadder {
  * par défaut ni de catalogue). `base` est la cote de la sous-face (m, repère `local-3d`) ; `niveauId` le rattachement
  * facultatif à un niveau.
  */
-/** Poteau : section rectangulaire `width` (selon la direction `rotation`) × `depth`, centrée sur `position`, de `base` à `base + height`. */
+/**
+ * Section non rectangulaire d'un poteau ou d'une poutre (STW-1097), inscrite dans l'encombrement porté par l'élément :
+ * ronde (les deux dimensions sont le diamètre), en I (épaisseur de l'âme et des ailes), ou contour saisi (m, repère de la
+ * section). Absente : rectangle.
+ */
+export type StudioSection =
+  | { type: "round" }
+  | { type: "i"; web: number; flange: number }
+  | { type: "contour"; points: StudioPoint[] };
+
+/** Poteau : section (rectangulaire sans `section`) `width` (selon la direction `rotation`) × `depth`, centrée sur `position`, de `base` à `base + height`. */
 export interface StudioColumn {
   id: string;
   type: "column";
@@ -98,6 +108,7 @@ export interface StudioColumn {
   depth: number;
   height: number;
   base: number;
+  section?: StudioSection;
 }
 /** Poutre horizontale : axe `start` → `end` (en plan), section `width` (horizontale, centrée sur l'axe) × `height` (verticale) au-dessus de `base`. */
 export interface StudioBeam {
@@ -110,6 +121,7 @@ export interface StudioBeam {
   width: number;
   height: number;
   base: number;
+  section?: StudioSection;
 }
 /** Dalle : contour fermé simple (en plan, trois sommets au moins), épaisseur `thickness` au-dessus de `base`. */
 export interface StudioSlab {

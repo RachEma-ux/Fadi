@@ -62,7 +62,7 @@ describe("Table des capacités : source unique, couvre chaque type du modèle", 
       const table = STUDIO_CAPACITES_EXPORT[categorie] as Record<string, Record<string, unknown>>;
       // Les propriétés déclarées (E.1-01) n'ont pas de discriminant `type` : un seul type, « propriete ».
       // Les contraintes (X.1-01) non plus (leur `type` est la nature de la contrainte) : un seul type, « contrainte ».
-      const types = cle === "poteauxSource" ? ["poteau-source"] : cle === "proprietes" ? ["propriete"] : cle === "contraintes" ? ["contrainte"] : cle === "niveaux" ? ["niveau"] : cle === "composants" ? ["composant"] : typesDuSchema((schema as { items: unknown }).items);
+      const types = cle === "poteauxSource" ? ["poteau-source"] : cle === "locauxSource" ? ["local-source"] : cle === "proprietes" ? ["propriete"] : cle === "contraintes" ? ["contrainte"] : cle === "niveaux" ? ["niveau"] : cle === "composants" ? ["composant"] : typesDuSchema((schema as { items: unknown }).items);
       expect(Object.keys(table).sort(), cle).toEqual([...types].sort());
       for (const t of types) for (const f of STUDIO_FORMATS_ECHANGE) expect(typeof table[t]![f], `${cle}.${t}.${f}`).toBe("function");
     }
@@ -88,6 +88,22 @@ describe("Rapport de fidélité par format", () => {
         nombre: 1, ids: ["col-source"],
       });
       expect(b.calques).toEqual(a.calques);
+      expect(b.totaux).toEqual({ ...a.totaux, elements: a.totaux.elements + 1, nonCouvert: a.totaux.nonCouvert + 1 });
+    }
+    const meta = { studyName: "Étude", variantName: "Variante", timestamp: "2026-10-19T00:00:00" };
+    expect(exportStudioSvg(document)).toBe(exportStudioSvg(avant));
+    expect(exportStudioDxf(document)).toBe(exportStudioDxf(avant));
+    expect(exportStudioIfc(document, meta)).toBe(exportStudioIfc(avant, meta));
+  });
+  it("signale l'espace déclaré par son identité et conserve les octets des trois exports", () => {
+    const avant = complet();
+    const document: StudioDocument = { ...avant, locauxSource: [{
+      id: "rdc-espace-R01", niveauId: "rdc", code: "R01", nom: "Accueil",
+      provenance: { exampleId: "p118-exemple-complet", aireDeclaree: 12.5, categorie: null, notes: null },
+    }] };
+    for (const format of STUDIO_FORMATS_ECHANGE) {
+      const a = studioRapportFidelite(avant, format), b = studioRapportFidelite(document, format);
+      expect(b.lignes).toContainEqual({ categorie: "locauxSource", type: "local-source", statut: "non-couvert", raison: "local-source-hors-export", nombre: 1, ids: ["rdc-espace-R01"] });
       expect(b.totaux).toEqual({ ...a.totaux, elements: a.totaux.elements + 1, nonCouvert: a.totaux.nonCouvert + 1 });
     }
     const meta = { studyName: "Étude", variantName: "Variante", timestamp: "2026-10-19T00:00:00" };

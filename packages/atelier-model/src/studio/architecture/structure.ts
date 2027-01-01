@@ -3,7 +3,8 @@ import { prism, prismeAvecVides, type Geometrie3d } from "../exporteurs/maillage
 import type { StudioPoint } from "../noyau/types.js";
 import { array, fail, finite, identifier, layerRef, point, record, same } from "../noyau/validation.js";
 import type { StudioTransformation } from "../transformations.js";
-import type { StudioBeam, StudioColumn, StudioSlab, StudioStructuralElement } from "./types.js";
+import { aireSection, contourSectionStructure, sectionRef, transformerSection } from "./section.js";
+import type { StudioBeam, StudioColumn, StudioSection, StudioSlab, StudioStructuralElement } from "./types.js";
 
 /**
  * Éléments structurels typés (lot W3-B, X.1-04 ; REF-02 §18.2 S4 « structure ») : **poteau**, **poutre** et **dalle**.
@@ -41,27 +42,29 @@ export function niveauRef(o: Record<string, unknown>, path: string): { niveauId?
 }
 
 export function validerPoteau(value: unknown, path: string): StudioColumn {
-  const o = record(value, ["id", "type", "position", "rotation", "width", "depth", "height", "base"], path, ["layerId", "niveauId"]);
+  const o = record(value, ["id", "type", "position", "rotation", "width", "depth", "height", "base"], path, ["layerId", "niveauId", "section"]);
   if (o.type !== "column") fail(`${path}.type`, "poteau attendu");
   const rotation = finite(o.rotation, `${path}.rotation`);
   if (rotation < 0 || rotation >= 2 * Math.PI) fail(`${path}.rotation`, "orientation dans [0 ; 2π[ attendue (radians)");
   const height = positif(o.height, `${path}.height`, "hauteur");
   const base = cote(o.base, `${path}.base`);
+  const width = positif(o.width, `${path}.width`, "largeur de section"), depth = positif(o.depth, `${path}.depth`, "profondeur de section");
   return {
     id: identifier(o.id, `${path}.id`), type: "column", ...layerRef(o, path), ...niveauRef(o, path), position: point(o.position, `${path}.position`),
-    rotation: Object.is(rotation, -0) ? 0 : rotation, width: positif(o.width, `${path}.width`, "largeur de section"), depth: positif(o.depth, `${path}.depth`, "profondeur de section"),
-    height, base,
+    rotation: Object.is(rotation, -0) ? 0 : rotation, width, depth,
+    height, base, ...sectionRef(o, width, depth, path),
   };
 }
 
 export function validerPoutre(value: unknown, path: string): StudioBeam {
-  const o = record(value, ["id", "type", "start", "end", "width", "height", "base"], path, ["layerId", "niveauId"]);
+  const o = record(value, ["id", "type", "start", "end", "width", "height", "base"], path, ["layerId", "niveauId", "section"]);
   if (o.type !== "beam") fail(`${path}.type`, "poutre attendue");
   const start = point(o.start, `${path}.start`), end = point(o.end, `${path}.end`);
   if (same(start, end)) fail(`${path}.end`, "axe de poutre de longueur nulle (deux points distincts attendus)");
+  const width = positif(o.width, `${path}.width`, "largeur de section"), height = positif(o.height, `${path}.height`, "hauteur de section");
   return {
     id: identifier(o.id, `${path}.id`), type: "beam", ...layerRef(o, path), ...niveauRef(o, path), start, end,
-    width: positif(o.width, `${path}.width`, "largeur de section"), height: positif(o.height, `${path}.height`, "hauteur de section"), base: cote(o.base, `${path}.base`),
+    width, height, base: cote(o.base, `${path}.base`), ...sectionRef(o, width, height, path),
   };
 }
 
@@ -189,6 +192,10 @@ export function axePoutre(b: StudioBeam): { u: StudioPoint; longueur: number } {
 
 /** Emprise en plan (contour fermé, sens trigonométrique pour un poteau et une poutre). */
 export function empriseStructurelle(e: StudioStructuralElement): StudioPoint[] {
+  if (e.type === "column" && e.section) {
+    const c = Math.cos(e.rotation), s = Math.sin(e.rotation);
+    return contourSectionStructure(e.section, e.width, e.depth).map((p) => pt(e.position.x + p.x * c - p.y * s, e.position.y + p.x * s + p.y * c));
+  }
   if (e.type === "column") return rectangle(e.position, { x: Math.cos(e.rotation), y: Math.sin(e.rotation) }, e.width / 2, e.depth / 2);
   if (e.type === "beam") {
     const { u, longueur } = axePoutre(e);
@@ -203,10 +210,28 @@ export function cotesStructurelles(e: StudioStructuralElement): { zMin: number; 
   return { zMin: e.base, zMax: e.base + h };
 }
 
-/** Volume dérivé : prisme droit sur l'emprise, repère `local-3d`. */
+/** Point de la section d'une poutre (x à droite, y vers le haut, vus depuis le début) porté à la distance `z` de ce début. */
+export function pointPoutre(b: StudioBeam, p: StudioPoint, z: number): { x: number; y: number; z: number } {
+  const { u } = axePoutre(b);
+  return { ...pt(b.start.x + z * u.x + p.x * u.y, b.start.y + z * u.y - p.x * u.x), z: net(b.base + b.height / 2 + p.y) };
+}
+
+/** Section balayée le long de l'axe d'une poutre. Le repère (droite, haut, axe) est indirect : faces retournées. */
+function volumePoutre(b: StudioBeam, s: StudioSection): Geometrie3d {
+  const g = prism(contourSectionStructure(s, b.width, b.height), 0, axePoutre(b).longueur, s.type === "round");
+  return { ...g, vertices: g.vertices.map((v) => pointPoutre(b, v, v.z)), triangles: g.triangles.map(([i, j, k]) => [i, k, j]) };
+}
+/** Un cylindre n'a pas d'arête le long de son axe : seuls ses deux cercles se dessinent. */
+const sansGeneratrices = (g: Geometrie3d): Geometrie3d => ({ ...g, edges: g.edges.filter(([a, b]) => b - a !== g.vertices.length / 2) });
+
+/** Volume dérivé : prisme droit sur l'emprise, repère `local-3d` ; section d'une poutre balayée le long de son axe. */
 export function volumeStructurel(e: StudioStructuralElement): Geometrie3d {
   const { zMin, zMax } = cotesStructurelles(e);
   if (e.type === "slab" && e.holes?.length) return prismeAvecVides(e.contour, e.holes, zMin, zMax);
+  if (e.type !== "slab" && e.section) {
+    const g = e.type === "beam" ? volumePoutre(e, e.section) : prism(empriseStructurelle(e), zMin, zMax, e.section.type === "round");
+    return e.section.type === "round" ? sansGeneratrices(g) : g;
+  }
   return prism(empriseStructurelle(e), zMin, zMax, e.type !== "slab");
 }
 
@@ -229,8 +254,8 @@ export interface MetreStructurel {
 }
 
 export function metreStructurel(e: StudioStructuralElement): MetreStructurel {
-  if (e.type === "column") { const section = e.width * e.depth; return { hauteur: e.height, section, volume: section * e.height }; }
-  if (e.type === "beam") { const { longueur } = axePoutre(e), section = e.width * e.height; return { hauteur: e.height, longueur, section, volume: section * longueur }; }
+  if (e.type === "column") { const section = aireSection(e.section, e.width, e.depth); return { hauteur: e.height, section, volume: section * e.height }; }
+  if (e.type === "beam") { const { longueur } = axePoutre(e), section = aireSection(e.section, e.width, e.height); return { hauteur: e.height, longueur, section, volume: section * longueur }; }
   const surface = aireNetteDalle(e);
   let perimetre = 0;
   for (let i = 0; i < e.contour.length; i++) { const a = e.contour[i]!, b = e.contour[(i + 1) % e.contour.length]!; perimetre += Math.hypot(b.x - a.x, b.y - a.y); }
@@ -253,10 +278,19 @@ function angleNormalise(a: number): number {
  * Image d'un élément structurel par une similitude : les points suivent la transformation ; les longueurs en plan
  * (section d'un poteau, largeur d'une poutre) sont multipliées par le facteur ; les grandeurs verticales (hauteur, base,
  * épaisseur) ne changent qu'avec l'échelle « volumes aussi », comme une extrusion. Une symétrie renverse l'ordre du
- * contour d'une dalle (orientation gardée). Non revalidé ici.
+ * contour d'une dalle (orientation gardée). Une section saisie suit les mêmes facteurs ; une poutre ronde garde son
+ * diamètre à l'échelle en plan seule. Non revalidé ici.
  */
 export function transformerStructurel<T extends StudioStructuralElement>(e: T, t: StudioTransformation, id: string = e.id): T {
   const k = t.volumes ? t.facteur : 1;
+  if (e.type === "column" && e.section) {
+    const s = transformerSection(e.section, e.width, e.depth, t.facteur, t.facteur, t.miroir ? "y" : null);
+    return { ...e, id, position: t.point(e.position), rotation: angleNormalise(t.angle(e.rotation)), width: s.largeur, depth: s.hauteur, height: e.height * k, base: pur(e.base * k), section: s.section } as T;
+  }
+  if (e.type === "beam" && e.section) {
+    const s = transformerSection(e.section, e.width, e.height, t.facteur, k, t.miroir ? "x" : null);
+    return { ...e, id, start: t.point(e.start), end: t.point(e.end), width: s.largeur, height: s.hauteur, base: pur(e.base * k), section: s.section } as T;
+  }
   if (e.type === "column") return { ...e, id, position: t.point(e.position), rotation: angleNormalise(t.angle(e.rotation)), width: e.width * t.facteur, depth: e.depth * t.facteur, height: e.height * k, base: pur(e.base * k) } as T;
   if (e.type === "beam") return { ...e, id, start: t.point(e.start), end: t.point(e.end), width: e.width * t.facteur, height: e.height * k, base: pur(e.base * k) } as T;
   const contour = e.contour.map(t.point);

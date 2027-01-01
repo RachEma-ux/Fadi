@@ -8,6 +8,7 @@ import {
   geometrieEchelle, geometrieMur, lateraux, type StudioArchitectureItem, type StudioCommand, type StudioDocument, type StudioLadder, type StudioOpening, type StudioOpeningKind,
   type StudioPoint, type StudioPolyline, type StudioWall, type StudioWallJustification,
 } from "@parcours/atelier-model";
+import { lireSection, saisieSection, type SaisieSection } from "./section-ui";
 
 export interface ParametresMur { epaisseur: number; hauteur: number; base: number; justification: StudioWallJustification | "" }
 export interface ParametresOuverture { largeur: number; hauteur: number; allege: number; type: StudioOpeningKind | "" }
@@ -130,8 +131,8 @@ export type EditionArchitecture =
   | { type: "opening"; position: number; largeur: number; hauteur: number; allege: number; genre: StudioOpeningKind | "" }
   | { type: "ladder"; pied: string; orientation: number; largeur: number; hauteur: number; base: number; echelons: number; section: number }
   // Lot W3-B : éléments structurels typés, modifiés comme les autres objets architecturaux (même identifiant).
-  | { type: "column"; position: string; orientation: number; largeur: number; profondeur: number; hauteur: number; base: number }
-  | { type: "beam"; axe: string; largeur: number; hauteur: number; base: number }
+  | ({ type: "column"; position: string; orientation: number; profondeur: number; hauteur: number; base: number } & SaisieSection)
+  | ({ type: "beam"; axe: string; hauteur: number; base: number } & SaisieSection)
   | { type: "slab"; contour: string; epaisseur: number; base: number };
 
 export const ecrireAxe = (points: readonly StudioPoint[]): string => points.map((p) => `${p.x} ${p.y}`).join("; ");
@@ -140,8 +141,8 @@ export function editionDe(it: StudioArchitectureItem): EditionArchitecture {
   if (it.type === "ladder") {
     return { type: "ladder", pied: ecrireAxe([it.position]), orientation: degresOrientation(it.rotation), largeur: it.width, hauteur: it.height, base: it.base, echelons: it.rungs, section: it.section };
   }
-  if (it.type === "column") return { type: "column", position: ecrireAxe([it.position]), orientation: degresOrientation(it.rotation), largeur: it.width, profondeur: it.depth, hauteur: it.height, base: it.base };
-  if (it.type === "beam") return { type: "beam", axe: ecrireAxe([it.start, it.end]), largeur: it.width, hauteur: it.height, base: it.base };
+  if (it.type === "column") return { type: "column", position: ecrireAxe([it.position]), orientation: degresOrientation(it.rotation), largeur: it.width, profondeur: it.depth, hauteur: it.height, base: it.base, ...saisieSection(it.section) };
+  if (it.type === "beam") return { type: "beam", axe: ecrireAxe([it.start, it.end]), largeur: it.width, hauteur: it.height, base: it.base, ...saisieSection(it.section) };
   if (it.type === "slab") return { type: "slab", contour: ecrireAxe(it.contour), epaisseur: it.thickness, base: it.base };
   return it.type === "wall"
     ? { type: "wall", axe: ecrireAxe(it.axis), epaisseur: it.thickness, hauteur: it.height, base: it.base, justification: it.justification }
@@ -172,14 +173,18 @@ export function commandeModifierArchitecture(it: StudioArchitectureItem, e: Edit
   if (it.type === "column" && e.type === "column") {
     const p = lireAxe(e.position);
     if (!p || p.length !== 1) return { erreur: "Position : saisissez un point « x y », en mètres." };
-    if (![e.orientation, e.largeur, e.profondeur, e.hauteur, e.base].every(fini)) return { erreur: ERREUR_PARAMETRES_STRUCTURE };
-    return { commandes: [{ toolId: "studio.architecture.modifier", params: { ...it, position: p[0]!, rotation: radiansOrientation(e.orientation), width: e.largeur, depth: e.profondeur, height: e.hauteur, base: e.base } }] };
+    if (![e.orientation, e.hauteur, e.base].every(fini)) return { erreur: ERREUR_PARAMETRES_STRUCTURE };
+    const lue = lireSection(e, e.profondeur, lireAxe), { section: _avant, ...reste } = it;
+    if ("erreur" in lue) return lue;
+    return { commandes: [{ toolId: "studio.architecture.modifier", params: { ...reste, position: p[0]!, rotation: radiansOrientation(e.orientation), width: lue.largeur, depth: lue.hauteur, height: e.hauteur, base: e.base, ...(lue.section ? { section: lue.section } : {}) } }] };
   }
   if (it.type === "beam" && e.type === "beam") {
     const axe = lireAxe(e.axe);
     if (!axe || axe.length !== 2) return { erreur: "Axe : saisissez deux points « x y ; x y », en mètres." };
-    if (![e.largeur, e.hauteur, e.base].every(fini)) return { erreur: ERREUR_PARAMETRES_STRUCTURE };
-    return { commandes: [{ toolId: "studio.architecture.modifier", params: { ...it, start: axe[0]!, end: axe[1]!, width: e.largeur, height: e.hauteur, base: e.base } }] };
+    if (!fini(e.base)) return { erreur: ERREUR_PARAMETRES_STRUCTURE };
+    const lue = lireSection(e, e.hauteur, lireAxe), { section: _avant, ...reste } = it;
+    if ("erreur" in lue) return lue;
+    return { commandes: [{ toolId: "studio.architecture.modifier", params: { ...reste, start: axe[0]!, end: axe[1]!, width: lue.largeur, height: lue.hauteur, base: e.base, ...(lue.section ? { section: lue.section } : {}) } }] };
   }
   if (it.type === "slab" && e.type === "slab") {
     const contour = lireAxe(e.contour);

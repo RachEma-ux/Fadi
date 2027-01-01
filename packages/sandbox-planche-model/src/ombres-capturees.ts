@@ -465,6 +465,9 @@ export function descriptionOmbre(o: OmbreCapturee, annee: number): string {
   ].join(" ");
 }
 
+/** Le texte ci-dessus, et lui seul : jour, mois, année, heures, minutes. */
+export const OMBRE_ECRITE = /^Ombre portée le (\d{2})\.(\d{2})\.(\d{4}) à (\d{2}) h (\d{2}) \(heure (?:légale|solaire)\) sur la face [A-Za-z0-9_:/|.-]{1,200}\. Aire : [\d,]+ m² sur [\d,]+ m²\. Soleil : azimut (?:non évalué|[\d,]+°), hauteur [\d,]+°\. Conformité : non évaluée\.$/;
+
 /**
  * Pose les ombres dans le modèle, en un seul pas : un groupe par ombre, à la racine, nommé « Ombre JJ.MM HH h MM », fait
  * des faces de l'ombre (les zones éclairées enfermées sont retirées, leurs arêtes restent), rangé sous la balise

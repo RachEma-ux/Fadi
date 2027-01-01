@@ -66,8 +66,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // A13 : les trois hôtes de la Planche et le sélecteur n'importent que le contrat pur des profils.
         if (c === "lib/moteur-3d/profils" && ["Planche.tsx", "vue-planche.ts", "lecteur-presentation.tsx", "selecteur-profils-rendu.tsx"]
           .some((nom) => f === join(RACINE, "planche", nom))) continue;
-        // BD-7.4 : les envois de la Planche s'arrêtent quand le compte de l'onglet change (un signal, aucun client HTTP).
-        if (f === join(RACINE, "planche", "Planche.tsx") && c === "lib/envois-du-compte") continue;
+        // BD-7.4 : les envois de la Planche s'arrêtent quand le compte de l'onglet change (un signal, aucun client HTTP) ; ceux qui attendent la compression relèvent le leur.
+        if (["Planche.tsx", "planches-client.ts", "consultations-client.ts", "session-dessin.ts", "envois-dessin-compte.test.ts"].some((nom) => f === join(RACINE, "planche", nom)) && c === "lib/envois-du-compte") continue;
         // G1-001 : saisie décimale commune (`lib/saisie-decimale`), champ pur (React et lireNombreSaisi du modèle de la Planche), aucun client HTTP ni lien Studio ou GeoData.
         // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).

@@ -31,8 +31,10 @@ vi.mock("dexie", () => ({
             delete: async (k: string) => { await pause(); m.delete(k); },
             clear: async () => { m.clear(); },
             bulkDelete: async (cles: string[]) => { await pause(); cles.forEach((k) => m.delete(k)); },
+            bulkGet: async (cles: string[]) => cles.map((k) => m.get(k)),
+            bulkPut: async (lignes: any[]) => { await pause(); lignes.forEach((e) => m.set(e.id ?? e.key, e)); },
             each: async (f: any) => { await pause(10); [...m.values()].forEach(f); },
-            where: () => ({ below: () => ({ primaryKeys: async () => [] }), equals: () => ({ sortBy: async () => [...m.values()], primaryKeys: async () => [], toArray: async () => [...m.values()] }) }),
+            where: () => ({ startsWith: (debut: string) => ({ toArray: async () => [...m.values()].filter((e) => String(e.key).startsWith(debut)) }), below: () => ({ primaryKeys: async () => [] }), equals: () => ({ sortBy: async () => [...m.values()], primaryKeys: async () => [], toArray: async () => [...m.values()] }) }),
             toArray: async () => [...m.values()],
           };
         }
@@ -42,7 +44,7 @@ vi.mock("dexie", () => ({
     }
   },
 }));
-const { localStore, placePleineStore } = await import("./local-store");
+const { localStore, placePleineStore, PREFIXE_MISE_DE_COTE } = await import("./local-store");
 const { ecrireBrouillonHorsLigne } = await import("../modules/studio/hors-ligne/stockage");
 
 beforeEach(async () => {
@@ -125,5 +127,41 @@ describe("place du navigateur : ordre des écritures (CPT-136)", () => {
     expect(await ecrireBrouillonHorsLigne("v", h, null)).toMatchObject({ type: "ecrit" });
     expect(dq.t.studioBrouillons!.size).toBe(1);
     expect([...dq.t.modelCache!.keys()]).toEqual(["neuf"]);
+  });
+});
+
+describe("mises de côté : ordre des écritures", () => {
+  const deCote = { key: `${PREFIXE_MISE_DE_COTE}compte`, value: "gardé", updatedAt: "" };
+
+  it("appareil effacé pendant une écriture : elle ne revient pas, la mise de côté et l'écriture suivante restent", async () => {
+    dq.t.keyValue!.set(deCote.key, deCote);
+    const avant = localStore.setValueChecked("avant", "ANCIEN").catch(() => undefined);
+    const efface = localStore.oublierTout((lignes) => lignes);
+    const apres = localStore.setValueChecked("apres", "NOUVEAU");
+    await Promise.all([avant, efface, apres]);
+    expect([...dq.t.keyValue!.keys()].sort()).toEqual(["apres", deCote.key].sort());
+  });
+
+  it("dessin rendu pendant une écriture plus ancienne de la même clé : le dessin rendu reste", async () => {
+    dq.t.keyValue!.set(deCote.key, deCote);
+    const ancienne = localStore.setValueChecked("dessin", "ANCIEN");
+    const rendu = localStore.miseDeCotePrendre(() => ({ contenu: "lu", reste: { ...deCote, value: "reste" }, planches: { dessin: "RENDU" }, lots: [], reunir: null }));
+    await Promise.all([ancienne, rendu]);
+    expect(await rendu).toBe("lu");
+    expect(dq.t.keyValue!.get("dessin").value).toBe("RENDU");
+  });
+
+  it("remplacement sous condition : à sa place entre deux écritures, jamais pour un autre compte", async () => {
+    localStore.setOwner("compte-a");
+    const lues: (string | null)[] = [];
+    const a = localStore.setValueChecked("k", "A");
+    const b = localStore.remplacerValeurSi("k", "compte-a", (present) => { lues.push(present); return present === "A"; }, "B");
+    const c = localStore.setValueChecked("k", "C");
+    expect((await Promise.all([a, b, c]))[1]).toBe(true);
+    expect(lues).toEqual(["A"]);
+    expect(dq.t.keyValue!.get("k").value).toBe("C");
+    expect(await localStore.remplacerValeurSi("k", "compte-b", () => true, "B")).toBe(false);
+    localStore.setOwner(null);
+    expect(dq.t.keyValue!.get("k").value).toBe("C");
   });
 });

@@ -33,8 +33,6 @@ import {
   libelleCleReservation,
   commandeRestaurerVers,
   comparerModeles,
-  etatARevision,
-  empreinteDe,
   modeleVide,
   planifierReprise,
   REFERENCE_EXTERNE,
@@ -48,7 +46,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
 import { chargerModele, chargerModeleEtRevision, creerModeleVide } from "../lib/atelier-modele.js";
 import { EchecLot, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
-import { cataloguesActuels, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies } from "../lib/atelier-versions.js";
+import { cataloguesActuels, commandesLues, creerVersion, effetsJournal, journalDepuis, modeleARevision, produireDocumentsPublies, remonterJournal } from "../lib/atelier-versions.js";
 import { accessAllows, EXPORT_DE_LA_SOURCE, loadProjectAccess, projectOr404, roleAllows, type AccessibleProject } from "../lib/owned-project.js";
 import { nomSansPosition } from "../lib/position-projet.js";
 import { copierAuTour, uneCopieParCompte } from "../lib/copies-projet.js";
@@ -183,7 +181,7 @@ async function etatDesigne(project: AccessibleProject, designation: string, inst
     const { charge, revision: courante } = await instantane();
     if (!charge) return { erreur: "aucun modèle" };
     const etat = revision === courante ? charge.etat
-      : etatARevision(charge.etat, courante, await journalDepuis(db, project.id, revision, courante), revision);
+      : await remonterJournal(db, project.id, charge.etat, courante, revision);
     return { etat, libelle: `révision ${revision}`, revision };
   }
   const v = /^v:(.+)$/.exec(designation);
@@ -247,20 +245,26 @@ atelierVersionsRouter.post("/variantes", uneCopieParCompte, async (req, res) => 
   const p = varianteSchema.safeParse(req.body ?? {});
   if (!p.success) return void invalide(res, "nom requis (80 caractères au plus)", "nom");
   const now = new Date().toISOString();
+  // Une photographie cohérente de l'étude suffit à la copier : aucun verrou n'est pris sur elle, sans quoi la copie d'une
+  // étude lourde refuserait pendant des dizaines de secondes l'enregistrement de tous ceux qui y travaillent.
   const faite = await copierAuTour(req, res, () => db.transaction(async (tx) => {
-    await lockProject(tx, project.id);
-    const charge = await chargerModele(tx, project.id);
-    if (!charge) return null;
-    const source = (await tx.select().from(projects).where(eq(projects.id, project.id)))[0]!;
+    const source = (await tx.select().from(projects).where(eq(projects.id, project.id)))[0];
+    if (!source) return "supprimee" as const;
     const archive = await exportProjectArchive(tx, source, now);
+    if (!archive.modele) return null;
     const copie = await importProjectArchive(tx, req.user!.id, { ...archive, project: { ...archive.project, name: `${source.name} · variante ${p.data.nom}`, exampleMode: source.exampleMode ? "editable" : null } }, now);
-    await tx.insert(atelierVariants).values({ projectId: copie.project.id, parentId: project.id, nom: p.data.nom, forkRevision: source.modelRevision, baseRevision: copie.project.modelRevision, forkEmpreinte: empreinteDe(charge.etat), statut: "ouverte", authorId: req.user!.id, createdAt: new Date() });
-    return copie.project;
+    await tx.insert(atelierVariants).values({ projectId: copie.project.id, parentId: project.id, nom: p.data.nom, forkRevision: source.modelRevision, baseRevision: copie.project.modelRevision, forkEmpreinte: archive.manifeste!.identites.empreinteModele!, statut: "ouverte", authorId: req.user!.id, createdAt: new Date() });
+    return { ...copie.project, forkRevision: source.modelRevision };
+  }, { isolationLevel: "repeatable read" }).catch(async (err: unknown) => {
+    // Étude supprimée pendant sa copie : la copie entière est annulée. Toute autre erreur garde son traitement.
+    if (await loadProjectAccess(project.id, req.user!.id)) throw err;
+    return "supprimee" as const;
   }));
   if (!faite) return;
   const created = faite.copie;
+  if (created === "supprimee") return void res.status(404).json({ error: "not_found", erreur: "projet-supprime", message: "Ce projet a été supprimé pendant la copie. Rien n'a été copié." });
   if (!created) return void res.status(404).json({ erreur: "aucun-modele", message: "Ce projet n'a pas encore de modèle typé." });
-  res.status(201).json({ id: created.id, name: created.name, nom: p.data.nom, forkRevision: project.modelRevision });
+  res.status(201).json({ id: created.id, name: created.name, nom: p.data.nom, forkRevision: created.forkRevision });
 });
 
 async function contexteFusion(req: Request, res: Response, need: "read" | "modify") {
@@ -310,7 +314,7 @@ atelierVersionsRouter.get("/variantes/:varianteId/fusion", async (req, res) => {
     let etat = charge.etat;
     for (const e of entreesVariante) {
       try {
-        etat = appliquerLot(etat, { requestId: e.requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: e.label, commands: e.commands }).etat;
+        etat = appliquerLot(etat, { requestId: e.requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: e.label, commands: await commandesLues(e) }).etat;
       } catch (err) {
         if (!(err instanceof ErreurCommande)) throw err;
         rejeu = { ok: false, lot: e.label, message: err.message };
@@ -355,7 +359,7 @@ atelierVersionsRouter.get("/variantes/:varianteId/mise-a-jour", async (req, res)
     let etat = charge.etat;
     for (const e of aRejouer) {
       try {
-        etat = appliquerLot(etat, { requestId: e.requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: e.label, commands: e.commands }).etat;
+        etat = appliquerLot(etat, { requestId: e.requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: e.label, commands: await commandesLues(e) }).etat;
       } catch (err) {
         if (!(err instanceof ErreurCommande)) throw err;
         rejeu = { ok: false, lot: e.label, message: err.message };
@@ -395,7 +399,7 @@ atelierVersionsRouter.post("/variantes/:varianteId/mise-a-jour", async (req, res
       for (const e of aRejouer) {
         const base = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, varianteId)))[0]!.r;
         const label = `Mise à jour depuis le tronc : ${e.label}`.slice(0, 200);
-        derniere = await validerDansTransaction(tx, varianteId, req.user!.id, { requestId: e.requestId, baseRevision: base, contract: CONTRAT_COMMANDES, label, commands: e.commands }, "commande", null, label);
+        derniere = await validerDansTransaction(tx, varianteId, req.user!.id, { requestId: e.requestId, baseRevision: base, contract: CONTRAT_COMMANDES, label, commands: await commandesLues(e) }, "commande", null, label);
         if (derniere.status !== 200) throw new EchecLot(derniere);
       }
       await tx.update(atelierVariants).set({ syncRevision: troncRevision }).where(eq(atelierVariants.projectId, varianteId));
@@ -424,7 +428,7 @@ atelierVersionsRouter.post("/variantes/:varianteId/fusion", async (req, res) => 
         const base = (await tx.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, ctx.tronc.id)))[0]!.r;
         const label = `Fusion « ${ctx.lien.nom} » : ${e.label}`.slice(0, 200);
         // Même `requestId` que dans la variante : les identifiants engendrés sont les mêmes, les lots suivants s'y retrouvent.
-        derniere = await validerDansTransaction(tx, ctx.tronc.id, req.user!.id, { requestId: e.requestId, baseRevision: base, contract: CONTRAT_COMMANDES, label, commands: e.commands }, "commande", null, label);
+        derniere = await validerDansTransaction(tx, ctx.tronc.id, req.user!.id, { requestId: e.requestId, baseRevision: base, contract: CONTRAT_COMMANDES, label, commands: await commandesLues(e) }, "commande", null, label);
         if (derniere.status !== 200) throw new EchecLot(derniere);
       }
       await tx.update(atelierVariants).set({ statut: "fusionnee", fusionRevision: derniere!.revision, fusionAt: new Date() }).where(eq(atelierVariants.projectId, ctx.lien.projectId));

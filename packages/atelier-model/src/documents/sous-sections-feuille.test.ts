@@ -199,24 +199,25 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
 });
 
 const TEMOIN_OMISE = {
-  svg: "ae142b3e8f6147161e432d535d4ef15f65fa197efa01fdfb368b79fc295b4c40",
-  pdf: "2c2aade4b3083461648ea9e3644f2c2238a50d2ca788a49f6e810a4e15e4a38e",
-  empreinte: "3bb3872d23175ce6",
+  svg: "c8e84b87dded58c64da9d2898d2ac2d14bf598f9dfb1e2cddd4ab59172d8b893",
+  pdf: "306838f94fbc2764558d296c8cbd2e659b31a2c48f6ccb6415ed3f5a77d2588d",
+  empreinte: "98c0e042a1f785a2",
   tableau: "044f444efba4fea1",
 };
 const TEMOIN_CARTOUCHE = {
-  svg: "d1c5d20b27b6a72f67268e275ee681ebfdafe80727e4a488b1792aef50b7790b",
-  pdf: "fa1a827053973b164b30c573a290b39182ce959db3c547d148aa8a9e43912233",
-  empreinte: "25c997a7741922eb",
+  svg: "9819a1b423931c787e8318ba72af8055f05f493a6d61ca6337aeba5b5892bdae",
+  pdf: "cfe8aa6039107a516104436f91068bffde29887a19c830900720dd2a48fef033",
+  empreinte: "2dc040f03d58aeaf",
 };
 const TEMOIN_SANS_TROUS = {
-  svg: "3b45adda19c909fc84b0c7f464382949af9633107764024fde6ab9d0a948d792",
-  pdf: "87cf36e8a50e5cec7a6fa74713af0c1174a9a12960d024e698d7f4517c15e840",
-  empreinte: "7f6e96030f4abb5d",
+  svg: "9bc92a6c7c9aeff091a7aba8cb1929abfb5d81f958dc449e6eda03e7911200c6",
+  pdf: "e1bde197cdc1d376b0e5630064932222a04b48f428fc244a7fcedb540f39f552",
+  empreinte: "801a162ad3fdc66e",
 };
 const TEMOIN_PORTES = {
-  svg: "d103008090b32ab0b8a34c45b6966403216e122c2324b40cd3381a266f78a5b3",
-  pdf: "9ae51c1ca1c8ade2c084860a3c005f55b0465c2657ab2938a65519e157b2762e",
-  empreinte: "a5d31bfec6f1405f",
+  svg: "90359e398861eca749828a3bd50cb9df25575f8091bd28e7a1b188b60826588a",
+  pdf: "cbea0032de24ee2c7c0b568829af2d6101d7aafd0103f5c1115f574ba499237f",
+  empreinte: "7d8873df908b3512",
 };
-const TEMOIN_RAPPORT = "7980e61bc8715138e22ba7f547dab13602f9cb6bf41951bbfd70660bf53480de";
+// 25.12.2026 : seules les cinq lignes de la dalle de la mezzanine changent, évaluée en lisant une seule fois son sommet répété.
+const TEMOIN_RAPPORT = "f1db10a20d669db01c2658507961d515810e00c07a9da48d2f2a3fd64fa0589c";
