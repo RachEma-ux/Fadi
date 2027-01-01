@@ -221,9 +221,16 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   }
 
   const lirePub = async (id: string) => {
-    const lu = lirePublication(await apiRequest<unknown>(chemin + "/publications/" + id, { cache: "no-store" }));
-    if (!lu) throw new Error(M.erreurLecture);
-    return lu;
+    try {
+      const lu = lirePublication(await apiRequest<unknown>(chemin + "/publications/" + id, { cache: "no-store" }));
+      if (!lu) throw new Error(M.erreurLecture);
+      return lu;
+    } catch (e) {
+      // Le serveur ne sert plus cette publication (source retirée, projet fermé) : l'aperçu lu avant ne reste pas à
+      // l'écran, où le navigateur pourrait encore l'imprimer. Une panne de réseau, elle, ne retire rien.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) setVue((v) => (v?.id === id ? null : v));
+      throw e;
+    }
   };
 
   if (!etude || !chemin) {
@@ -322,7 +329,9 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                 {r.lecture ? <strong translate="no">{projetTexte}</strong> : <span>{M.projetMasque}</span>}
               </p>
               <p className="as-aide">
-                {M.droits} : {[r.lecture && M.droitLecture, r.ecriture && M.droitEcriture, r.diffusion && M.droitDiffusion].filter(Boolean).join(", ")}
+                {/* Un texte par droit : la phrase entière n'aurait pas de traduction. */}
+                <span>{M.droits}</span> {[r.lecture && M.droitLecture, r.ecriture && M.droitEcriture, r.diffusion && M.droitDiffusion].filter(Boolean)
+                  .map((droit, i) => <Fragment key={i}>{i > 0 && ", "}<span>{droit}</span></Fragment>)}
               </p>
               <p className="as-aide">{M.rattachementFige}</p>
             </>

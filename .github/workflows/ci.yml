@@ -3289,6 +3289,21 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-estimation-relecture node apps/web/e2e/studio05-estimation-relecture.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05, droits au moment de l'export (QA-28) — vraie API et vraie base, service worker actif, fichier HTML et impression produits en PDF puis relus, couches retirées page ouverte, trois gestes refusés, aucune copie gardée par le navigateur, FR 1280 et EN 390 (apps/web/e2e/studio05-droits-export.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-droits-export node apps/web/e2e/studio05-droits-export.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05, ratios et variantes sur la vraie base (QA-16) — dénominateurs comparés à un calcul indépendant, zone percée, zone redessinée pendant le calcul, dix demandes simultanées, refus sans écriture (apps/web/e2e/studio05-ratios-base.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-ratios-base.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 en anglais (QA-33) — sept onglets et seize familles, sections ouvertes, sans étude, étude publiée, couches retirées, aucun texte français, 1280 et 390 (apps/web/e2e/studio05-anglais.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-anglais node apps/web/e2e/studio05-anglais.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

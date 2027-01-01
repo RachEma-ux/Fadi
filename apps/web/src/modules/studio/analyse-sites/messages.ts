@@ -241,7 +241,7 @@ export const MESSAGES_LIVRER = {
   confirmerRattachement: "Rattacher définitivement l’étude ?",
   rattachementDefinitif: "Ce rattachement est définitif : l’étude ne pourra plus être détachée ni changer de projet.",
   rattachementFige: "Une étude rattachée le reste : elle se publie pour ce projet seulement.",
-  droits: "Vos droits",
+  droits: "Vos droits :",
   droitLecture: "lecture",
   droitEcriture: "modification",
   droitDiffusion: "diffusion au Parcours",
