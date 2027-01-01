@@ -1,0 +1,10 @@
+{
+  "geodata-territoires.mjs": "E70 : relève huit communes dans une base GeoData déjà chargée des sources réelles (docs/workstreams/geodata/E70-TERRITOIRES.md) ; la base de la CI n'a ni ces fiches ni ce découpage.",
+  "mesurer-volume-recalcul.mjs": "Mesure locale reproductible (F04) : son en-tête interdit d'en faire un test de durée en CI.",
+  "planche-apercu-extrusion-perf.mjs": "PL2-077 : mesure manuelle comparant deux révisions sur la même machine ; une durée de la CI n'y serait pas un verdict.",
+  "planche-propositions.mjs": "F23 : recette manuelle sur application de test jetable ou montage local avec données fictives (F23_FIXTURE_ROUTE).",
+  "studio-facade-p118-captures.mjs": "Captures avant et après la reprise de la source « Façade P.118 », pour comparaison humaine ; rien n'y est un verdict de CI.",
+  "studio-mesures-p118.mjs": "Banc de mesure B0d / B7A (docs/workstreams/moteur-3d/ce-00/B0D-MESURES-REFERENCE.md) : séries chronométrées sur instance jetable, sorties hors dépôt ; pas un contrôle de CI.",
+  "temps-reel-redemarrage.mjs": "RTC-5 : redémarre l'API par une commande shell (REDEMARRER) ; hors CI par construction, jouée en local et en préproduction.",
+  "temps-reel-retour-arriere.mjs": "RTC-5 : relance l'API sans puis avec le drapeau temps réel (SANS_DRAPEAU / AVEC_DRAPEAU) ; hors CI par construction."
+}
