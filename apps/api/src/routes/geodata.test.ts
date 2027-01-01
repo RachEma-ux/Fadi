@@ -619,6 +619,8 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const revisee = await lire(etude, intention([ouest, est], []));
     expect(revisee.etat === "dessine" && revisee.variantes.map(z => z.etat)).toEqual(["non_conservee", "dessinee"]);
     await pool.query("UPDATE geodata_zones SET revision = revision + 1 WHERE id = $1", [etude.id]);
+    expect((await lire(etude, intention([est], []))).etat).toBe("dessine");
+    await pool.query("UPDATE geodata_zones SET geom = ST_Translate(geom, 0.0001, 0), revision = revision + 1 WHERE id = $1", [etude.id]);
     expect(await lire(etude, intention([est], []))).toEqual({ etat: "indisponible", motif: "zone_etude_non_conservee" });
   });
 

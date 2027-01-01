@@ -6,7 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { apiRequest } from "../../lib/api";
-import { instantEnvoi } from "./analyse-sites/envoi-mesures";
+import { instantEnvoi } from "./analyse-sites/instant-envoi";
 import { adresseAnalyse, PARAMETRE_ETUDE } from "./analyse-sites/navigation";
 
 interface EtudeRecue {

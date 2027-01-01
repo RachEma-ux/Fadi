@@ -297,7 +297,11 @@ export async function verifierRetours(): Promise<void> {
  * Les textes (Parcours, Studio 05) attendent encore sur l'appareil que le serveur les ait.
  */
 export async function rendreMiseDeCote(compte: string, maintenant = Date.now()): Promise<void> {
-  const c = await collecteurPlanches();
+  // Le module de la Planche n'est demandé que si des dessins attendent ce compte : il ne pèse sur aucune autre ouverture.
+  const cle = PREFIXE_MISE_DE_COTE + compte;
+  const value = await localStore.getValue(cle);
+  const attendent = value ? lire({ key: cle, value, updatedAt: "" }, maintenant)?.contenu.dessins : 0;
+  const c = attendent ? await collecteurPlanches() : null;
   retourMiseDeCote.oublier();
   const rendue = await localStore.miseDeCotePrendre((rangees) => {
     const r = rangees.map((l) => lire(l, maintenant)).find((x) => x?.compte === compte);
