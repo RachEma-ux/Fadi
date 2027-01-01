@@ -22,6 +22,11 @@ export interface PresentationPubliee {
   readonly audienceReprise: boolean;
   /** Montrée aux membres d'un projet (« Contenus du projet »), quelle que soit l'audience du lien. */
   readonly dansProjet: boolean;
+  /**
+   * X-360 : abords rangés (terrain, voisins) et accord de l'auteur ; absent sans abords. `montre` : le serveur montre le
+   * site aux autres comptes (absent = non) ; un accord seul ne dit pas que le site est montré.
+   */
+  readonly abords?: { readonly accord: boolean; readonly montre?: boolean } | null;
 }
 
 export interface LecturePresentation {
@@ -74,6 +79,10 @@ export const publierPresentation = async (publication: PublicationPresentation, 
 /** Restreindre ou ouvrir l'audience d'une publication active, sans la révoquer (lot A17). */
 export const changerAudiencePresentation = async (jeton: string, audience: AudiencePublication): Promise<PresentationPubliee> =>
   (await appeler<{ presentation: PresentationPubliee }>(`${ADRESSE_PRESENTATIONS}/${encodeURIComponent(jeton)}/audience`, { method: "POST", body: JSON.stringify({ audience }) })).presentation;
+
+/** X-360 : donner ou retirer l'accord de montrer le site autour du bâtiment sur un lien déjà envoyé. */
+export const changerAccordAbords = async (jeton: string, accord: boolean): Promise<PresentationPubliee> =>
+  (await appeler<{ presentation: PresentationPubliee }>(`${ADRESSE_PRESENTATIONS}/${encodeURIComponent(jeton)}/abords`, { method: "POST", body: JSON.stringify({ accord }) })).presentation;
 
 export const revoquerPresentation = async (jeton: string): Promise<PresentationPubliee> =>
   (await appeler<{ presentation: PresentationPubliee }>(`${ADRESSE_PRESENTATIONS}/${encodeURIComponent(jeton)}/revoquer`, { method: "POST", body: "{}" })).presentation;

@@ -341,3 +341,5 @@ export * from "./verticales-droites.js";
 export * from "./fuseau-solaire-utc.js";
 export * from "./face-camera.js";
 export * from "./contours-decoupe.js";
+export * from "./abords-presentation.js";
+export * from "./scenes-abords.js";

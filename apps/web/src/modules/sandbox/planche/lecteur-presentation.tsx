@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { mouvementDuPlan, add, optiqueRedressee, type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type Vec3, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerLeve, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { type CreditAbord, mouvementDuPlan, add, optiqueRedressee, type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type Vec3, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerLeve, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { brancherCalquesLecteur } from "./lecteur-calques";
 import { preparerDecouvert } from "./lecteur-decouvert";
 import { annonceFiche, ficheDe, FicheObjetVue } from "./fiche-objet";
@@ -22,6 +22,7 @@ import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { type ComposeurLiberable, libererComposeur } from "./liberer-effets";
+import { texteCreditsLecteur } from "./panneau-publication-abords";
 import { effetsAmbianceC2, profilRenduEffectif, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 
 type Version = "complete" | "allegee";
@@ -123,12 +124,14 @@ export interface AmbianceLecteur {
   readonly soleil: { readonly x: number; readonly y: number; readonly z: number } | null;
   /** Son de chaque plan, par clé stable du plan (`cleDuPlan`) : adresse data:. */
   readonly sons: Readonly<Record<string, string>>;
+  /** X-360 : crédits des abords servis avec la version « avec abords » (absents sinon). */
+  readonly credits?: readonly CreditAbord[];
 }
 const AMBIANCE_NEUTRE: AmbianceLecteur = { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: false, soleil: null, sons: {} };
 
 /** Ambiance d'une présentation publiée (étape 5) : interrupteurs, soleil et sons figés à la publication. */
-export function ambianceDePublication(p: Pick<PublicationPresentation, "ambiance" | "soleil" | "sons">): AmbianceLecteur {
-  return { ...p.ambiance, soleil: p.soleil, sons: Object.fromEntries(Object.entries(p.sons).map(([k, x]) => [k, x.donnees])) };
+export function ambianceDePublication(p: Pick<PublicationPresentation, "ambiance" | "soleil" | "sons" | "abords">): AmbianceLecteur {
+  return { ...p.ambiance, soleil: p.soleil, sons: Object.fromEntries(Object.entries(p.sons).map(([k, x]) => [k, x.donnees])), credits: p.abords?.credits ?? [] };
 }
 
 /** Luminance linéaire d'une couleur `0xRRGGBB`. */
@@ -983,6 +986,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const fiche = scene && touche !== null ? ficheDe(scene, touche) : null;
   const bouton = (rang: number) => ({ className: `planche-lecteur-etiquette${rang === touche ? " est-choisie" : ""}`, "aria-expanded": rang === touche, onClick: toucher(rang) });
   const versionTexte = t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee");
+  // La scène porte déjà les mentions du terrain : ses crédits ne sont pas répétés.
+  const credits = texteCreditsLecteur((ambiance.credits ?? []).filter((c) => !mentions || c.role !== "terrain"));
   return (
     <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}${effets.split(" ").some((x) => ["jour", "crepuscule", "uniforme"].includes(x)) ? " est-voile" : ""}`} role="dialog" aria-modal="true" data-planche-lecteur-libre={libre ?? undefined} aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
       <div ref={couche} className="planche-lecteur-etiquettes" role="group" aria-label={t("planche.lecteur.objets")}>
@@ -1090,7 +1095,12 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           </button>
         </div>
       )}
-      {scene && mentions && <p className="planche-lecteur-mentions" translate="no" data-planche-lecteur-mentions>{mentions}</p>}
+      {scene && (mentions || credits) && (
+        <p className="planche-lecteur-mentions" translate="no">
+          {mentions && <span data-planche-lecteur-mentions>{mentions}</span>}
+          {credits && <span data-planche-lecteur-credits>{credits}</span>}
+        </p>
+      )}
       <div className="planche-lecteur-progression" aria-hidden="true">
         <i ref={barre} />
       </div>
