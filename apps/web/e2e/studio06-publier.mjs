@@ -36,7 +36,7 @@ const L = {
     plusAnciennes: "Afficher les demandes plus anciennes",
     calculRefuse: "Calcul refusé depuis la publication pour cette source. La publication reste consultable ; une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
     suiteIndisponible: "Suite de la liste indisponible.",
-    suspendue: "Transmission suspendue : export non autorisé pour Prix de recette",
+    transmissionSuspendue: "Transmission suspendue : export non autorisé pour Prix de recette",
     refusExport: "Export non autorisé : le rapport ne peut pas être transmis. Retirez cette source de l’étude, enregistrez, puis publiez un nouveau rapport.",
   },
   en: {
@@ -65,7 +65,7 @@ const L = {
     plusAnciennes: "Show older requests",
     calculRefuse: "Calculation refused for this source since publication. The publication remains viewable; a new publication of the study will be refused until the source is replaced in the Data tab.",
     suiteIndisponible: "Rest of the list unavailable.",
-    suspendue: "Transmission suspended: export not allowed for Prix de recette",
+    transmissionSuspendue: "Transmission suspended: export not allowed for Prix de recette",
     refusExport: "Export not allowed: the report cannot be transmitted. Remove this source from the study, save, then publish a new report.",
   },
 };
@@ -445,7 +445,7 @@ async function verifier(page, appels, etat, langue) {
   // Transmission dont la couche n'autorise pas l'export : l'auteur en lit la raison, à la place d'une absence muette.
   etat.suspension = true;
   await panneau.locator('[data-studio-publication-ouvrir="11"]').click();
-  await panneau.locator("[data-studio-transmission-suspendue]").getByText(T.suspendue, { exact: true }).waitFor();
+  await panneau.locator("[data-studio-transmission-suspendue]").getByText(T.transmissionSuspendue, { exact: true }).waitFor();
   await capturer(page, `transmission-suspendue-${langue}-${largeur}`);
   etat.suspension = false;
   await panneau.locator("[data-studio-publication-retour]").click();
@@ -648,6 +648,7 @@ async function verifier(page, appels, etat, langue) {
   // La demande ouverte reste ouverte pendant la lecture de la suite.
   assert.equal(await admin.locator('[data-admin-t06-detail="2"]').count(), 1);
   // Retirer sans motif : aucune requête, la raison est dite et le champ reçoit le focus. Avec un motif, le retrait passe.
+  await admin.locator('[data-admin-t06-ouvrir="1"]').click();
   await detail.getByRole("button", { name: T.retirer, exact: true }).click();
   await detail.getByText(T.manquant, { exact: true }).waitFor();
   assert.equal(appels.filter((a) => a.methode === "POST" && a.pathname === "/studio06/api/decisions/1").length, 2);

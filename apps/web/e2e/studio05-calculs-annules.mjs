@@ -61,7 +61,7 @@ async function services(page, etat) {
     "/notifications": { seenAt: null, items: [] }, "/projects": [],
     "/geodata/api/territoires": { pays: [] }, "/geodata/api/registre-sources": { registre: null },
     "/studio05/api/catalogues/actif": { catalogue: null }, "/sites/api/sites": { sites: [] }, "/sites/api/sites/s-recette": SITE, "/geodata/api/zones": { zones: [{ id: ZONE.id, nom: "Zone de recette" }] },
-    "/geodata/api/colorgram/palettes": { palettes: [], limite: 200 }, "/geodata/api/catalogue": { couches: COUCHES, suivant: null },
+    "/geodata/api/terrain/jeux": { jeux: [] }, "/geodata/api/colorgram/palettes": { palettes: [], limite: 200 }, "/geodata/api/catalogue": { couches: COUCHES, suivant: null },
   };
   for (const [p, json] of Object.entries(lectures)) await page.route((u) => u.pathname === p, (r) => r.request().resourceType() === "document" ? r.fallback() : r.fulfill({ json }));
   await page.route((u) => u.pathname.startsWith("/studio05/api/scenarios"), (r) => r.fulfill({ status: 404, json: { error: "not_found" } }));

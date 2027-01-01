@@ -54,9 +54,9 @@ try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
     await j("/studio05/api/methodes-comparaison", { methodes: ["emprise-couche-sur-variante/1"] }); await j("/geodata/api/colorgram/palettes", { palettes: [], limite: 200 });
     await j("/geodata/api/diagrammes/publies", { publies: [], suite: false, indisponibles: { nombre: 1, motif: "preuve_alteree" } });
     await j("/studio05/api/scenarios/sources/00", { sources: [{ id: "p1", nom: "Planche d’exemple", revision: "3" }] }); await j("/studio05/api/scenarios/sources/01", { sources: [{ id: "vide", nom: "Dessin d’exemple", revision: "1" }, { id: "nommee", nom: "Dessin nommé", revision: "1" }] });
-    await j("/studio05/api/scenarios/sources/00/p1", { revision: "3", incarnation: "7c0f3a52-6a55-4d0a-9d0c-6f1d6a1b2c3d", segments: [{ id: "e1", repere: "local-3d", unite: "m" }], lisible: true, ecarts: [{ motif: "longueur_nulle", nombre: 1, exemples: [] }, { motif: "sommet_absent", nombre: 7, exemples: [] }] });
-    await j("/studio05/api/scenarios/sources/01/nommee", { revision: "1", incarnation: null, segments: [], lisible: true, ecarts: [{ motif: "type_non_pris_en_charge", nombre: 7, exemples: ["Façade", "Auvent", "Mur nord", "Mur sud", "Perron"] }] });
-    await j("/studio05/api/scenarios/sources/01/vide", { revision: "1", incarnation: null, segments: [], lisible: true, ecarts: [] });
+    await j("/studio05/api/scenarios/sources/00/p1", { revision: "3", incarnation: "7c0f3a52-6a55-4d0a-9d0c-6f1d6a1b2c3d", segments: [{ id: "e1", repere: "local-3d", unite: "m" }], ecartes: [{ motif: "longueur-nulle", nombre: 1, exemples: [] }, { motif: "extremite-absente", nombre: 7, exemples: [] }] });
+    await j("/studio05/api/scenarios/sources/01/nommee", { revision: "1", incarnation: null, segments: [], ecartes: [{ motif: "autre-geometrie", nombre: 7, exemples: ["Façade", "Auvent", "Mur nord"] }] });
+    await j("/studio05/api/scenarios/sources/01/vide", { revision: "1", incarnation: null, segments: [], ecartes: [] });
     let copie = null;
     await p.route(u => /^\/studio05\/api\/studies(\/|$)/.test(u.pathname), r => {
       const q = r.request(), [id, , rev, act] = new URL(q.url()).pathname.split("/").slice(4);
@@ -169,18 +169,18 @@ try { for (const l of ["fr", "en"]) for (const w of [1280, 390]) {
   const s = etudes(p).locator("details.as-scenarios");
   await s.locator(":scope > summary").click();
   await s.locator("select").nth(1).selectOption("p1");
-  await s.locator("[data-scenarios-ecarts] summary").click();
-  await voir(s, T("8 objets écartés de cette source", "8 objects left out of this source"));
+  await s.locator("details.as-scenarios-ecartes summary").click();
+  await voir(s, T("8 éléments non proposés", "8 items not offered"));
   // Les arêtes d'une Planche n'ont pas de nom : le motif et le nombre suffisent, aucun identifiant ne se lit.
-  assert.deepEqual((await s.locator("[data-scenarios-ecarts] li").allInnerTexts()).map(x => x.replace(/\s+/g, " ").trim()),
-    [T("Longueur nulle (1)", "Zero length (1)"), T("Sommet absent ou incohérent (7)", "Missing or inconsistent vertex (7)")]);
+  assert.deepEqual((await s.locator("details.as-scenarios-ecartes li").allInnerTexts()).map(x => x.replace(/\s+/g, " ").trim()),
+    [T("Les deux extrémités sont au même point · 1", "Both end points are at the same place · 1"), T("Une extrémité manque dans la source · 7", "An end point is missing from the source · 7")]);
   await cap(p, s, "6a-ecartes");
   await s.locator("select").nth(0).selectOption("01");
   await s.locator("select").nth(1).locator("option[value=vide]").waitFor({ state: "attached" });
   await s.locator("select").nth(1).selectOption("nommee");
-  await s.locator("[data-scenarios-ecarts] summary").click();
-  await voir(s, "Façade, Auvent, Mur nord, Mur sud, Perron");
-  await voir(s, T("et 2 autres", "and 2 others"));
+  await s.locator("details.as-scenarios-ecartes summary").click();
+  await voir(s, "Façade, Auvent, Mur nord");
+  await voir(s, T("7 éléments non proposés", "7 items not offered"));
   await s.locator("select").nth(1).selectOption("vide");
   await voir(s, T("Cette source ne contient aucun segment.", "This source contains no segments."));
   await cap(p, s, "6b-vide");

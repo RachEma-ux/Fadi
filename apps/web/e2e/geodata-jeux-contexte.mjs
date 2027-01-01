@@ -22,6 +22,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { ouvrirSection } from "./lib-sections-pliees.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata-jeux-contexte";
@@ -110,6 +111,7 @@ try {
   await onglet(/Données/);
   const contextes = studio.locator("section.as-contextes-geodata");
   const carteJeu = contextes.getByRole("article", { name: `Jeu de contexte « ${nomJeu} »`, exact: true });
+  await ouvrirSection(contextes.locator('details[data-donnees-section="contextes"]'));
   await carteJeu.locator("summary").click();
   await carteJeu.locator("li[data-etat='prete']").waitFor();
   const [importe] = await Promise.all([
@@ -153,6 +155,7 @@ try {
   await panneauRelu.getByRole("status").filter({ hasText: /^Enregistré$/ }).waitFor();
   await onglet(/Données/);
   const retenu = studio.locator("section[aria-labelledby='as-contextes-retenus'] li.as-contexte-retenu[data-cas='a-jour']");
+  await ouvrirSection(studio.locator('details[data-donnees-section="contextes"]'));
   await retenu.waitFor();
   assert.match(await retenu.innerText(), new RegExp(nomJeu));
   const [relu] = await Promise.all([
@@ -231,6 +234,7 @@ try {
   await page.goto(`${BASE}/studio/analyse-sites?onglet=cadrer`);
   await onglet(/Données/);
   const carteZone = contextes.getByRole("article", { name: `Jeu de contexte « ${nomJeuZone} »`, exact: true });
+  await ouvrirSection(contextes.locator('details[data-donnees-section="contextes"]'));
   assert.match(await carteZone.locator("summary").innerText(), /Zone de \d{3}\sm au plus|Zone de \d{3} m au plus/);
   await carteZone.locator("summary").click();
   await carteZone.locator("li[data-etat='prete']").waitFor();
