@@ -626,7 +626,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       rx ry rz s schemaVersion sectionLisse sectionMontant setback seuil sideLengths sommetsCadastraux sourceCrs
       sourceId sources specificationId state statutConception stries structure suspendu systeme taille tangentes
       tolerance trameId tremies tremiesDeclarees tremiesLiees trous uniformValue validation vantaux verrouille vitrage
-      za zb
+      za zb aretes boiteCoupe coupeHorizontale flux liaisonBcf positionCoupe presentation x0 x1 y0 y1
     `),
     dictionnaires: mots("calques definitions groupes niveaux objets problemes proprietes references relations"),
     libres: mots("commands details effets entrees valeur inverse"),
