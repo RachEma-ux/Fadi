@@ -192,6 +192,10 @@ export function designChecks(input: DesignReviewInput, r: DesignAnalysis): Trace
           if (r.facts.inside === null) {
             status = "non-evalue";
             detail = "Parcelle ou emprise absente : comparaison polygonale impossible.";
+          } else if (input.parcel?.setback && r.facts.insideSetback === null) {
+            // Un recul est déclaré sans enveloppe exploitable (recul trop grand, angle rentrant) : la moitié du contrôle manque.
+            status = "non-evalue";
+            detail = "Emprise dans le contour de la parcelle ; recul de travail non évalué, sans enveloppe.";
           } else
             detail = `Emprise ${fmtFr(r.facts.footprint)} m² dans le contour (${fmtFr(r.facts.parcelArea)} m²)${r.facts.insideSetback === null ? "" : r.facts.insideSetback ? " et dans le recul de travail" : ""} ; reculs ${r.facts.setbacks.map((d) => fmtFr(d)).join(" / ")} m.`;
           break;

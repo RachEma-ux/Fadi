@@ -53,3 +53,11 @@ export function valeursCarteVoisins(p: PeriodeOmbreVoisins, carte: CarteVoisins)
 
 /** Couleur d'un point de la carte. */
 export const couleurPointVoisins = (v: number | null, c: ClassesAnalyse | null): string => (v === null || !c ? COULEUR_SANS_OMBRE : PALETTE_ANALYSE[classeAnalyse(v, c.min, c.pas)]!);
+
+/** Date et passe (avant, puis après le projet) en cours, d'après les points faits et les dates de la demande elle-même. */
+export function phaseVoisins<D>(a: { readonly faits: number; readonly total: number; readonly dates: readonly D[] }): { readonly date: D | null; readonly apres: boolean } {
+  const n = Math.max(1, a.dates.length);
+  const points = a.total / (2 * n);
+  const passe = points > 0 ? Math.min(2 * n - 1, Math.floor(Math.max(0, a.faits - 1) / points)) : 0;
+  return { date: a.dates[Math.floor(passe / 2)] ?? null, apres: passe % 2 === 1 };
+}

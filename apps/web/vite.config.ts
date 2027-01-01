@@ -197,9 +197,12 @@ export default defineConfig({
   // Studio exécutait un morceau de plus pour le même code. Mesuré sur chargement.json : à 9 Ko, moins de morceaux à
   // l'ouverture de Studio, de la Planche et de GeoData, poids à moins de 0,1 % de main ; à 11 et 12 Ko, Studio gagne
   // 0,6 à 1,3 % de poids ; un morceau déclaré à la main tirait avec lui les modèles entiers (essais écartés).
+  // 1.1.2027 : 12 Ko. Le code du Compute Engine laissait à part trois morceaux de 7 à 9 Ko (étapes liées, navigation,
+  // protocole des Workers) : 14 fichiers à l'ouverture de la Planche contre 11. À 12 Ko comme à 14 Ko, le découpage est le
+  // même (12 fichiers) : il ne bascule plus pour quelques octets. Poids : Studio + 0,3 %, Planche inchangée.
   // Les petits modules d'adresse des décodeurs glTF (Draco) gardent leur propre morceau : fusionnés, ils donnaient leur
   // nom à un morceau chargé à l'ouverture de la Planche (planche-fabricants-gltf-compresse : aucun décodeur avant import).
-  build: { rollupOptions: { output: { experimentalMinChunkSize: 9_000, manualChunks: (id) => (/[\\/]three[\\/]examples[\\/]jsm[\\/]libs[\\/]draco[\\/].*\?url$/.test(id) ? "decodeurs-gltf-adresses" : undefined) } } },
+  build: { rollupOptions: { output: { experimentalMinChunkSize: 12_000, manualChunks: (id) => (/[\\/]three[\\/]examples[\\/]jsm[\\/]libs[\\/]draco[\\/].*\?url$/.test(id) ? "decodeurs-gltf-adresses" : undefined) } } },
   // Le même identifiant de build, lisible par l'application (page Paramètres : « Version »).
   define: { __FADI_BUILD__: JSON.stringify(buildId()) },
   server: {

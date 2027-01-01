@@ -96,3 +96,11 @@ BASE_URL=http://localhost:3001 API_LOG=<journal> CHROMIUM_PATH=<chromium> SHA=$(
 ```
 
 Résultats et limites : `docs/workstreams/moteur-3d/ce-07/MESURES-P118-E26.md`.
+
+## Banc E29 — calculs économiques de Studio 06
+
+```sh
+CHROMIUM_PATH=/chemin/chromium N=30 node scripts/bench/compute-economie.mjs > e29-economie.json
+```
+
+Études inventées, aucune donnée de projet ; ni serveur ni base. Décision : `docs/continuity/decisions/ADR-COMPUTE-01.md`.

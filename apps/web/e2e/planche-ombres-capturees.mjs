@@ -271,6 +271,14 @@ const legende = page.locator("[data-planche-legende-analyse]");
 check("Cumulées : légende commune à cinq classes en %", (await legende.locator("[data-planche-legende-classe]").count()) === 5 && (await legende.innerText()).includes("à l'ombre (%)"));
 check("Cumulées : affichage seul, le modèle n'est pas modifié", JSON.stringify(await modele()) === avant);
 await page.screenshot({ path: `${OUT}/4-ombres-cumulees.png` });
+// Période changée après le calcul : le pourcentage du 21 juin ne reste pas sous une autre période.
+await cumul.locator("[data-planche-cumul-au]").fill("2026-06-22");
+await page.waitForTimeout(300);
+check("Cumulées : période changée, résultat retiré et dit", (await cumul.locator("[data-planche-cumul-tableau]").count()) === 0 && (await legende.count()) === 0 && (await cumul.innerText()).includes("Résultat retiré"));
+await cumul.locator("[data-planche-cumul-au]").fill("2026-06-21");
+if (!(await cumul.locator("[data-planche-cumul-tableau]").count())) await cumul.locator('[data-planche-commande="ombres-cumulees"]').click();
+await cumul.locator("[data-planche-cumul-tableau]").waitFor({ timeout: 60000 });
+check("Cumulées : recalcul de la même période, même moyenne", nombre(await cumul.locator("[data-planche-cumul-moyenne]").innerText()) === moy);
 await cumul.locator("[data-planche-cumul-effacer]").click();
 check("Cumulées : carte effacée, légende retirée", (await legende.count()) === 0 && (await cumul.locator("[data-planche-cumul-tableau]").count()) === 0);
 

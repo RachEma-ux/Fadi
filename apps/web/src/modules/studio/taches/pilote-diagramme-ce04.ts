@@ -4,7 +4,7 @@ import type { Ordonnanceur } from "./ordonnanceur";
 
 export const NATURE_DIAGRAMME_SITE = "geodata.diagramme-contour-v1";
 type Zone = { readonly id: string; readonly revision: number; readonly geometrie: { readonly type: string; readonly coordinates: unknown } };
-/** Données seules : une fonction ne passe pas d'un fil à l'autre. */
+/** Données seules : `projeter` et `inverser` sont des fonctions, qu'un Worker ne peut pas renvoyer. */
 type Calcul = Pick<NonNullable<ReturnType<typeof diagrammeZone>>, "definition" | "barreMetres" | "chemins">;
 export type EntreeDiagrammeSite = { readonly zone: Zone; readonly attendue: RefZoneDiagramme };
 type Resolution = Extract<ResolutionDiagrammeCE01, { genre: "pret" }>;
@@ -16,8 +16,8 @@ export function calculerDiagrammeSite(e: EntreeDiagrammeSite): Calcul | null {
   if (!e?.zone || !e.attendue || e.zone.id !== e.attendue.zoneId || e.zone.revision !== e.attendue.revision ||
       e.attendue.crsSource !== "OGC:CRS84") return null;
   if (!e.zone.geometrie || (e.zone.geometrie.type !== "Polygon" && e.zone.geometrie.type !== "MultiPolygon")) return null;
-  const d = diagrammeZone(e.zone);
-  return d && { definition: d.definition, barreMetres: d.barreMetres, chemins: d.chemins };
+  const calcul = diagrammeZone(e.zone);
+  return calcul && { definition: calcul.definition, barreMetres: calcul.barreMetres, chemins: calcul.chemins };
 }
 
 /** Une instance par carte consommatrice. Ne crée ni pool ni ordonnanceur supplémentaire. */
@@ -44,9 +44,13 @@ export function creerPiloteDiagrammeSite(o: Ordonnanceur, cleCarte: string) {
         charge: { zone, attendue: entree.provenance.zone },
         // Identité déterministe complète proposée par CE-01, pas un hachage d'apparence.
         empreinte: { revision: String(zone.revision), parametres: entree.cleCalcul },
-        ...(signal ? { signal } : {}),
       });
+      // Deux demandes de même empreinte partagent une seule tâche : le signal reste ici, jamais dans l'ordonnanceur.
+      // Annuler une demande déjà remplacée ne coupe pas la tâche de la suivante ; annuler la dernière l'arrête tout de suite.
+      const arreter = () => { if (moi === generation) t.annuler(); };
+      signal?.addEventListener("abort", arreter, { once: true });
       const resultat = await t.issue;
+      signal?.removeEventListener("abort", arreter);
       if (moi !== generation || resultat.etat === "superseded") return { genre: "perime" };
       if (signal?.aborted || resultat.etat === "cancelled") return { genre: "annule" };
       if (resultat.etat !== "done" || !resultat.valeur) return { genre: "echec" };

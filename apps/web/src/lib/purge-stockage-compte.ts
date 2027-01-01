@@ -27,6 +27,8 @@ export const PREFIXES_DONNEES_COMPTE: readonly string[] = Object.freeze([
   "fadi.atelier.ensembles-sync",
   // Bac à sable : contexte de travail par planche.
   "fadi.sandbox.contexte-travail.",
+  // Tables d'heure légale gardées pour le calcul hors ligne : la clé dit le fuseau et l'année d'un projet.
+  "fadi-fuseau-solaire:",
   // Empreintes des dessins de la Planche écrits par cet onglet et pas encore acceptés par le serveur.
   "sandbox-planche-ecrits/",
   // Conflits d'écriture affichés (déjà vidés par `conflictsStore.clearAll`, repris ici par sûreté).

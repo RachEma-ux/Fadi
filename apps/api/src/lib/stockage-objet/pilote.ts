@@ -16,6 +16,8 @@ export interface ObjetDecrit {
 export interface PiloteObjet {
   /** Dépose (ou remplace) un objet ; la taille et l'empreinte MD5 sont contrôlées par le service à la réception. */
   deposer(cle: string, octets: Buffer, meta: { mime: string; sha256: string }): Promise<void>;
+  /** Dépose un fichier du disque en flux (jamais chargé en mémoire), empreintes déjà calculées par l'appelant. */
+  deposerFichier(cle: string, chemin: string, meta: { mime: string; sha256: string; md5: string; taille: number }): Promise<void>;
   /** Objet entier en mémoire (petits fichiers, vérifications). */
   lire(cle: string): Promise<Buffer>;
   /** Flux de l'objet, ouvert : erreurs « introuvable » ou d'accès levées avant le premier octet. */
@@ -25,6 +27,8 @@ export interface PiloteObjet {
   supprimer(cle: string): Promise<void>;
   /** Objets dont la clé commence par `prefixe`, page par page. */
   lister(prefixe: string): AsyncIterable<ObjetDecrit>;
+  /** Même stockage, dont chaque appel s'arrête (erreur) dès que `signal` est levé, même si le service répond au goutte à goutte. */
+  sousSignal(signal: AbortSignal): PiloteObjet;
   /** Accès au compartiment (droits, existence) ; lève une erreur explicite sinon. */
   verifierAcces(): Promise<void>;
 }

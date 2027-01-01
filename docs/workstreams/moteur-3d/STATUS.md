@@ -3,6 +3,11 @@
 Mis à jour : 2026-12-26 (UTC).
 
 
+## Compute Engine, première tête · PR #969 (01.01.2027)
+
+- **Implémenté, en PR #969, non fusionné** : tête remise `65a760092` (48 lots relus, E25, E27, étalon DXF ET-A-09), reportée sur main `17fc6a8a2` sans fichier commun ; aucune migration.
+- **Vérifié sur la remise** : types, constructions, essais écran, modèles, scripts, API sans base, 9 recettes, essais de préproduction (424). **Non vérifié localement** : DB-3, joué par la CI seulement.
+
 ## LIV-021 · Impact sur le relief et admission du semis (26.12.2026)
 
 Implémenté localement dans les modèles Planche et Atelier. Les [témoins de superposition](recette-10-terrain-superposition.mts) contrôlent la sélection, la stabilité du GlobalId IFC, le datum, les facettes et la lacune centrale. Les contrôles sont appelables par les hôtes. L’intégration à une interaction navigateur reste distincte.

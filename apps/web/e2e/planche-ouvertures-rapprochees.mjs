@@ -99,7 +99,8 @@ try {
   await enregistree();
   await menuFerme();
   const voisine = (await attendreChezFadi((l) => l.Voisine)).Voisine;
-  // Ordre imposé : l'écriture qui ouvre la voisine n'est annoncée qu'après la seconde ouverture.
+  // Ordre imposé : l'écriture qui ouvre la voisine n'est annoncée qu'une fois la seconde ouverture demandée. Celle-ci
+  // écrit la même clé, après la première (CPT-136) : elle ne peut pas être à l'écran avant cette annonce.
   await page.evaluate((id) => {
     const ecrire = IDBObjectStore.prototype.put;
     window.ouvertureRetenue = null;
@@ -115,8 +116,8 @@ try {
   await page.waitForFunction(() => !!window.ouvertureRetenue);
   await page.locator("[data-planche-brouillon-variante] button").first().waitFor({ state: "attached" });
   await actionner("[data-planche-brouillon-variante] button");
-  await attendreFaces(nbVariante);
   await page.evaluate(() => window.ouvertureRetenue());
+  await attendreFaces(nbVariante);
   await menuFerme();
   await enregistree();
   check("deux ouvertures rapprochées : la seconde Planche demandée est à l'écran, avec son dessin", (await nbFaces()) === nbVariante, `${await nbFaces()} faces pour ${nbVariante}`);

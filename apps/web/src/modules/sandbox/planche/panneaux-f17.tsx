@@ -291,12 +291,6 @@ function ChampsPeriode({ annee, periode: per, onPeriode, prefixe }: { annee: num
         <input type="date" value={valeurJour(annee, per.au)} onChange={(e) => { const d = lireJour(e.target.value); if (d) onPeriode({ ...per, au: d }); }} {...{ [`data-planche-${prefixe}-au`]: "" }} />
       </label>
       <label>
-        {t("planche.f17.heures.pas-periode")}
-        <select value={String(per.pasJours)} onChange={(e) => onPeriode({ ...per, pasJours: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-pas-jours`]: "" }}>
-          {PAS_JOURS_PROPOSES.map((n) => <option key={n} value={String(n)}>{t(n === 1 ? "planche.f17.heures.un-jour" : "planche.f17.heures.jours-n", { n: String(n) })}</option>)}
-        </select>
-      </label>
-      <label>
         {t("planche.f17.heures.de")}
         <select value={String(per.de)} onChange={(e) => onPeriode({ ...per, de: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-de`]: "" }}>
           {HEURES_PERIODE.slice(0, 24).map((h) => <option key={h} value={String(h)}>{`${h}:00`}</option>)}
@@ -309,7 +303,13 @@ function ChampsPeriode({ annee, periode: per, onPeriode, prefixe }: { annee: num
         </select>
       </label>
       <label>
-        {t("planche.f17.heures.pas-periode")}
+        {t("planche.f17.heures.pas-jours")}
+        <select value={String(per.pasJours)} onChange={(e) => onPeriode({ ...per, pasJours: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-pas-jours`]: "" }}>
+          {PAS_JOURS_PROPOSES.map((n) => <option key={n} value={String(n)}>{t(n === 1 ? "planche.f17.heures.un-jour" : "planche.f17.heures.jours-n", { n: String(n) })}</option>)}
+        </select>
+      </label>
+      <label>
+        {t("planche.f17.heures.pas-minutes")}
         <select value={String(per.pasMinutes)} onChange={(e) => onPeriode({ ...per, pasMinutes: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-pas-minutes`]: "" }}>
           {PAS_MINUTES_PROPOSES.map((n) => <option key={n} value={String(n)}>{t("planche.f17.heures.minutes-n", { n: String(n) })}</option>)}
         </select>
@@ -972,7 +972,13 @@ export function SectionIrradiation(p: {
   readonly motifCalcul: string | null;
   readonly avancement: { readonly faits: number; readonly total: number } | null;
   readonly onAnnuler: () => void;
+  /** Archivage du fichier en cours, avant le calcul. */
+  readonly archivage: boolean;
+  /** Refus du dernier fichier choisi ; le fichier et le résultat précédents restent. */
+  readonly avisLecture: string | null;
   readonly refus: string | null;
+  /** Nom du fichier météo dont vient le résultat affiché. */
+  readonly fichierResultat: string | null;
   readonly resultat: ResultatIrradiation | null;
   readonly nomsResultat: readonly string[];
   readonly classes: ClassesAnalyse | null;
@@ -981,10 +987,24 @@ export function SectionIrradiation(p: {
 }) {
   const r = p.resultat;
   const m = p.meteo;
+  const statuts = (
+    <>
+      {p.archivage && <p className="inspecteur-aide" role="status" data-planche-irradiation-archivage>{t("planche.f17.irradiation.archivage.en-cours")}</p>}
+      {p.avancement && (
+        <div className="planche-f17-avancement" role="status" data-planche-irradiation-avancement>
+          <progress max={p.avancement.total} value={p.avancement.faits} />
+          <span>{t("planche.f17.heures.avancement", { f: String(p.avancement.faits), t: String(p.avancement.total) })}</span>
+          <button type="button" onClick={p.onAnnuler} data-planche-irradiation-annuler>{t("planche.f17.heures.annuler")}</button>
+        </div>
+      )}
+      {p.avisLecture && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-irradiation-refus="lecture">{p.avisLecture}</p>}
+      {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-irradiation-refus="calcul">{p.refus}</p>}
+    </>
+  );
   const admis = Number(p.ecartMax.replace(",", "."));
   return (
-    <SectionF17 nom="irradiation" titre={t("planche.f17.irradiation.section")} position={p.position} refus={p.refus ? t("planche.section.irradiation.refusee") : null} resultat={r}
-      resume={t(p.avancement ? "planche.section.calcul-en-cours" : r ? "planche.section.irradiation.calculee" : m ? "planche.section.irradiation.fichier" : "planche.section.irradiation.sans-meteo")}>
+    <SectionF17 nom="irradiation" titre={t("planche.f17.irradiation.section")} position={p.position} refus={p.refus || (p.avisLecture && !r) ? t("planche.section.irradiation.refusee") : null} resultat={r}
+      resume={t(p.avancement || p.archivage ? "planche.section.calcul-en-cours" : r ? "planche.section.irradiation.calculee" : m ? "planche.section.irradiation.fichier" : "planche.section.irradiation.sans-meteo")}>
       <div className="planche-f17" data-planche-irradiation>
       {!r ? (
         <>
@@ -1047,19 +1067,13 @@ export function SectionIrradiation(p: {
           </label>
           {p.calculer}
           {p.motifCalcul && !p.avancement && <p className="inspecteur-aide" data-planche-irradiation-motif>{p.motifCalcul}</p>}
-          {p.avancement && (
-            <div className="planche-f17-avancement" role="status" data-planche-irradiation-avancement>
-              <progress max={p.avancement.total} value={p.avancement.faits} />
-              <span>{t("planche.f17.heures.avancement", { f: String(p.avancement.faits), t: String(p.avancement.total) })}</span>
-              <button type="button" onClick={p.onAnnuler} data-planche-irradiation-annuler>{t("planche.f17.heures.annuler")}</button>
-            </div>
-          )}
-          {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-irradiation-refus>{p.refus}</p>}
+          {statuts}
           <p className="inspecteur-aide">{t("planche.f17.irradiation.note")}</p>
         </>
       ) : (
         <>
-          <Ligne libelle={t("planche.f17.irradiation.fichier-meteo")} attribut="data-planche-irradiation-fichier">{t("planche.f17.irradiation.fichier-valeur", { nom: p.meteo?.nom ?? "" })}</Ligne>
+          <Ligne libelle={t("planche.f17.irradiation.fichier-meteo")} attribut="data-planche-irradiation-fichier">{t("planche.f17.irradiation.fichier-valeur", { nom: p.fichierResultat ?? "" })}</Ligne>
+          {statuts}
           <Ligne libelle={t("planche.f17.irradiation.periode")} attribut="data-planche-irradiation-periode">{t("planche.f17.irradiation.periode-valeur", { du: nomDateF17(r.periode.du.mois, r.periode.du.jour), au: nomDateF17(r.periode.au.mois, r.periode.au.jour), n: String(r.jours) })}</Ligne>
           <table className="planche-f17-tableau" data-planche-irradiation-tableau>
             <thead>

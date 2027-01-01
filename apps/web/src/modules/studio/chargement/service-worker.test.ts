@@ -164,4 +164,21 @@ describe("TR-EX-042 — caches différenciés : coquille, profil, modules facult
     await b.attendre("activate");
     expect([...b.caches.keys()].sort()).toEqual(["fadi-modules-b2", "fadi-profil-b2", "fadi-shell-b2"]);
   });
+
+  it("place du navigateur pleine : ce qui ne peut pas être gardé est quand même servi à la page (CPT-136)", async () => {
+    const b = bac("b2", CLASSES);
+    for (const n of ["fadi-shell-b2", "fadi-profil-b2", "fadi-modules-b2"]) {
+      const plein = new FauxCache();
+      plein.put = async () => { throw new DOMException("Quota exceeded.", "QuotaExceededError"); };
+      b.caches.set(n, plein);
+    }
+    const servir = async (chemin: string, mode?: string) => {
+      const request = { url: `https://fadi.test${chemin}`, method: "GET", mode: mode ?? "cors" };
+      return (await b.attendre("fetch", { request })) as Response;
+    };
+    expect((await servir("/assets/en-z.js")).status).toBe(200);
+    expect((await servir("/chargement.json")).status).toBe(200);
+    expect((await servir("/projets", "navigate")).status).toBe(200);
+    expect((await servir("/parcelle/index.html", "navigate")).status).toBe(200);
+  });
 });
