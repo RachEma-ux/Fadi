@@ -21,11 +21,24 @@ const { outputFiles } = await build({
     import SandboxPlanche from "./modules/sandbox/SandboxPlanche";
     import { PagePresentation } from "./modules/sandbox/presentation/PagePresentation";
     import "./modules/sandbox/sandbox.css";
+    import { enregistrerBrouillon } from "./modules/sandbox/planche/brouillon";
+    import { poserTerrainSite } from "@parcours/sandbox-planche-model";
     import { LANGUE } from "./lib/i18n";
     import { Traducteur } from "./lib/i18n/traduire";
     import { demarrerTraductionDom } from "./lib/i18n/dom";
     import en from "./lib/i18n/en.json";
     if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
+    // Planche au terrain seul (synthétique) : le dessin en cours sans son contexte, rangé comme brouillon puis relu.
+    window.essaiTerrainSeul = async () => {
+      const m = structuredClone(window.fadiPlanche.modele());
+      for (const [id, o] of Object.entries(m.racine.occurrences)) if (o.donnees?.["contexte-site"]) delete m.racine.occurrences[id];
+      const a = { x: -50, y: -50, z: -1 }, b = { x: 50, y: -50, z: -1 }, c = { x: 50, y: 50, z: -1 }, d = { x: -50, y: 50, z: -1 };
+      await enregistrerBrouillon(poserTerrainSite(m, [[[a, b, c]], [[a, c, d]]], {
+        produit: "MNT", largeur: 100, profondeur: 100, pas: 100, zero: 0, referenceVerticale: "Essai", systemeVertical: "Essai",
+        sources: [{ versionId: "t", titre: "MNT d'essai", licence: "CC BY 4.0", referenceVerticale: { statut: "declaree", libelle: "Essai" } }],
+        points: 4, lacunes: 0, triangles: 2, charge: "2026-12-25",
+      }, "Terrain").modele);
+    };
     const lien = location.pathname.startsWith("/presentation/");
     createRoot(document.querySelector("#root")).render(lien
       ? <MemoryRouter initialEntries={[location.pathname]}><Routes><Route path="/presentation/:jeton" element={<PagePresentation/>}/></Routes></MemoryRouter>
@@ -89,6 +102,7 @@ try {
       const fichier = outputFiles.find((f) => f.path.endsWith(path));
       if (fichier) return route.fulfill({ body: fichier.text, contentType: path.endsWith(".css") ? "text/css" : "application/javascript" });
       if (TRAVAILLEURS.has(path)) return route.fulfill({ body: TRAVAILLEURS.get(path), contentType: "application/javascript" });
+      if (path.startsWith("/hors-ligne/")) return route.fulfill({ body: "", contentType: path.endsWith(".css") ? "text/css" : "application/javascript" });
       if (path === "/sites/api/sites") return route.fulfill({ json: { sites: [] } });
       if (path === "/geodata/api/catalogue") return route.fulfill({ json: CATALOGUE });
       if (path === "/geodata/api/couches/c-voirie/objets-emprise") return route.fulfill({ json: { coucheId: "c-voirie", versionId: "v-voirie", titre: "Voirie d'essai", source: "Voirie d'essai", libelle: "Base d'essai", licence: "ODbL 1.0", attribution: "© contributeurs d'essai", emprise: [0, 0, 0, 0], objets: OBJETS } });
@@ -220,6 +234,46 @@ try {
     assert.equal(accordDemande, false);
     await pub.screenshot({ path: `${OUT}/X360-${langue}-${width}-publiee.png` });
     assert.deepEqual(erreurs, []);
+
+    // Terrain seul : décoché ou sans accord, le fichier part sous un ciel uniforme, sans le soleil du lieu. Panneau fermé, le
+    // raccourci publie la même chose que le panneau : les deux versions, sans accord.
+    if (width === 1280 && fr) {
+      const lien = publie;
+      await page.evaluate(() => window.essaiTerrainSeul());
+      await page.goto("http://localhost/");
+      await page.waitForFunction(() => Object.values(window.fadiPlanche?.modele().racine.occurrences ?? {}).some((x) => x.donnees?.["terrain-site"]));
+      publie = null;
+      await porte("Shift+M", "Shift+U");
+      await page.waitForFunction(() => document.querySelector("[data-planche-publication-item]"));
+      assert.equal(publie.abords.aucunSitue, false, "raccourci : le terrain part, avec sa version sans abords");
+      assert.equal(publie.abords.accord, false, "raccourci : aucun accord");
+      assert.ok(publie.soleil, "lien : soleil du lieu dans la version de l'auteur");
+
+      await section.waitFor();
+      await section.evaluate((d) => { d.open = true; });
+      const sortie = pub.locator("[data-section-pliable='publication-sortie']");
+      await sortie.evaluate((d) => { d.open = true; });
+      await pub.locator("[data-planche-publication-sortie='fichier']").click();
+      const fichier = async () => {
+        const [t] = await Promise.all([page.waitForEvent("download"), pub.locator("[data-planche-commande='envoyer-publication']").click()]);
+        const html = readFileSync(await t.path(), "utf8");
+        return JSON.parse(html.match(/<script type="application\/json" id="fadi-publication">(.*?)<\/script>/s)[1]);
+      };
+      const caseDe = (c) => pub.locator(`[data-planche-abords-case='${c}'] input`);
+      for (const coche of [true, false]) {
+        await caseDe("terrain").setChecked(coche);
+        const f = await fichier();
+        assert.equal(f.soleil, null, `terrain ${coche ? "coché" : "décoché"}, sans accord : aucun soleil du lieu dans le fichier`);
+        assert.equal(marques(f.scenes.complete), 0);
+        for (const v of ["complete", "allegee"]) assert.equal(lumieres(f.scenes[v]).lumiere?.cle, "ciel-uniforme", `${v} : ciel uniforme`);
+      }
+      await caseDe("terrain").setChecked(true);
+      await caseDe("accord").setChecked(true);
+      const f = await fichier();
+      assert.ok(f.soleil, "accord donné : le soleil du lieu part avec le terrain");
+      assert.ok(marques(f.scenes.complete) > 0);
+      publie = lien;
+    }
 
     // Lecteur du lien (version avec abords servie avec ses crédits) : crédits lisibles, dans l'écran.
     await page.goto(`http://localhost/presentation/${JETON}`);

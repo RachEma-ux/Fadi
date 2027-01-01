@@ -1020,7 +1020,7 @@ import { sceneHorsFil } from "./scene-presentation-hors-fil";
 import { messageCalcul } from "./message-calcul";
 import { imagesDeLaScene } from "./images-scene";
 import { SectionAbords, texteMotifAbords, type MesureAbords } from "./panneau-publication-abords";
-import { type ChoixAbords, type ScenesAbords, etatAbords, presentationSansObjetSitue, CIEL_UNIFORME } from "@parcours/sandbox-planche-model";
+import { type ChoixAbords, type ScenesAbords, etatAbords, porteDesAbords, presentationSansObjetSitue, CIEL_UNIFORME } from "@parcours/sandbox-planche-model";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, eclairageDePresentation, glbDeScene, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PlanDeVol, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation, modeleCompte, nomFichierVariante, planDeVolPresente, planHorsVariante, plansOrphelins, varianteComptee } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
@@ -15276,7 +15276,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (c && c.scenes && c.modele === m && c.choix.terrain === choix.terrain && c.choix.voisins === choix.voisins) return c.scenes;
     return sceneHorsFil.abords(m, choix, nomCourant || "Planche", await imagesDeLaScene(m));
   };
-  const avecAbordsPub = !!etatAbordsPub && (etatAbordsPub.terrain !== null || etatAbordsPub.voisins !== null);
+  const avecAbordsPub = porteDesAbords(etatAbordsPub);
   useEffect(() => {
     if (!avecAbordsPub) return;
     const m = hist.present.modele;
@@ -15332,13 +15332,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const [complete, allegee] = await Promise.all([sceneHorsFil.compresser(v.complete), sceneHorsFil.compresser(v.allegee)]);
       return { complete: versBase64(complete), allegee: versBase64(allegee) };
     };
-    const entiere = avecAbordsPub ? null : await scenePresentationDe(m);
-    const s = entiere && presentationSansObjetSitue(entiere) ? null : await scenesAbordsDe(m, avecAbordsPub ? choixAbordsPub : { terrain: false, voisins: false });
+    // Lu sur le dessin, pas sur le panneau : le raccourci publie la même chose quand le panneau est fermé.
+    const avecAbords = porteDesAbords(etatAbords(m));
+    // L'accord, lui, ne vaut que donné sous les yeux : panneau fermé, il n'est pas donné.
+    const accord = avecAbordsPub && accordAbordsPub;
+    const entiere = avecAbords ? null : await scenePresentationDe(m);
+    const s = entiere && presentationSansObjetSitue(entiere) ? null : await scenesAbordsDe(m, avecAbords ? choixAbordsPub : { terrain: false, voisins: false });
     if (!s || s.aucunSitue) {
       const scene = s?.avec ?? entiere!;
       // Terrain et voisins décochés par l'auteur : le fichier suit la même règle que sans accord, ciel uniforme et pas de
       // soleil du lieu. Une Planche qui n'a aucun objet situé garde le soleil réglé dans ses Ombres, comme avant.
-      const sansLieu = sortie === "fichier" && s !== null && !avecAbordsPub;
+      const sansLieu = sortie === "fichier" && s !== null && !accord;
       // En ligne, la copie lue sans la position du terrain a sa lumière, sous un ciel uniforme.
       const { versions, issue } = lumierePieces.voulue ? await lumierePieces.eclairer("publication", scene, sansLieu && eclairage ? CIEL_UNIFORME : eclairage, { copie: sortie === "lien" }) : { versions: scene, issue: null };
       // Annuler pendant le calcul arrête la publication : rien ne part.
@@ -15347,7 +15351,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return { ...base, soleil: sansLieu ? null : soleil, scenes: await compresser(versions), abords: { aucunSitue: true, sans: null, credits: [], accord: false } };
     }
     if (!s.sans.ok) throw new ErreurAbords(s.sans.motif);
-    const accord = avecAbordsPub && accordAbordsPub;
     // La version sans abords ne porte ni le soleil du lieu ni sa lumière : un ciel uniforme, comme la copie sans position.
     const sansSeule = sortie === "fichier" && !accord;
     const avec = lumierePieces.voulue && !sansSeule ? await lumierePieces.eclairer("publication", s.avec, eclairage, { etendue: [0, 0.5] }) : { versions: s.avec, issue: null };

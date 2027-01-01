@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ajouterRectangle, modeleVide, type Modele } from "./geometrie-libre.js";
 import { poserContexteSite, type ContexteLu } from "./contexte-site.js";
 import { depuisDessin, poserTerrainSite } from "./terrain-site.js";
-import { creditsChoisis, etatAbords, modeleAvecAbords } from "./abords-presentation.js";
+import { creditsChoisis, etatAbords, modeleAvecAbords, porteDesAbords } from "./abords-presentation.js";
 import { preparerScenesAbords, sceneSansObjetSitue } from "./scenes-abords.js";
 import { controlerPublication, FORMAT_PUBLICATION } from "./publication-presentation.js";
 
@@ -44,6 +44,7 @@ describe("X-360 · abords de la présentation", () => {
     ]);
     expect(creditsChoisis(e, { terrain: false, voisins: true }).map((c) => c.role)).toEqual(["bati"]);
     expect(etatAbords(batiment())).toEqual({ terrain: null, voisins: null, credits: [] });
+    expect([porteDesAbords(e), porteDesAbords(etatAbords(batiment())), porteDesAbords(null)]).toEqual([true, false, false]);
   });
 
   it("volumes composés dans une copie seulement : la Planche n'est pas modifiée ; terrain retiré sur demande", () => {

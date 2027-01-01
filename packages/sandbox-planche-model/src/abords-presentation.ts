@@ -75,6 +75,9 @@ export function etatAbords(m: Modele): EtatAbords {
   };
 }
 
+/** La Planche porte un terrain ou des voisins, choisis ou non. */
+export const porteDesAbords = (e: EtatAbords | null): boolean => e !== null && (e.terrain !== null || e.voisins !== null);
+
 /** Crédits des abords retenus par le choix (rien pour un abord non montré). */
 export function creditsChoisis(e: EtatAbords, choix: ChoixAbords): readonly CreditAbord[] {
   return e.credits.filter((c) => (c.role === "terrain" ? choix.terrain && e.terrain !== null : choix.voisins && (e.voisins?.enVolume ?? 0) + (e.voisins?.auSol ?? 0) > 0));
