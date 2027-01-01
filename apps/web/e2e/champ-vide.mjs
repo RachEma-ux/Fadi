@@ -156,7 +156,18 @@ async function passage(largeur, langue) {
           const menu = await outil.evaluate((e) => e.closest("[data-studio-menu-liste]")?.id ?? null);
           if (menu) await page.locator(`[aria-controls="${menu}"]`).first().click();
         }
-        await outil.click();
+        // Rouge de nuit du 30.12.2026 (1 280 en, outil jamais visible), non reproduit en local : à l'échec, l'état de la barre
+        // est relevé avec le message ; la capture « arret-Studio » de l'étape montre l'écran.
+        await outil.click().catch(async (e) => {
+          const releve = await outil.evaluate((el) => {
+            const liste = el.closest("[data-studio-menu-liste]"), barre = el.closest("[role=toolbar]");
+            const bouton = liste && document.querySelector(`[aria-controls="${liste.id}"]`);
+            return { menu: liste?.getAttribute("data-studio-menu-liste") ?? null, menuCache: liste?.hidden ?? null, boutonOuvert: bouton?.getAttribute("aria-expanded") ?? null,
+              menusOuverts: [...document.querySelectorAll("[data-studio-menu-liste]")].filter((m) => !m.hidden).map((m) => m.getAttribute("data-studio-menu-liste")),
+              largeurBarre: barre?.clientWidth ?? null, focus: document.activeElement?.outerHTML.slice(0, 120) ?? null };
+          }).catch((x) => ({ releveImpossible: String(x?.message ?? x).split("\n")[0] }));
+          throw new Error(`${String(e?.message ?? e).split("\n")[0]} · barre ${JSON.stringify(releve)}`);
+        });
         const f = page.locator(`[data-studio-formulaire="${id}"]`);
         await f.waitFor({ state: "attached" });
         if (!(await f.isVisible())) await f.evaluate((e) => { for (let d = e.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true; });
