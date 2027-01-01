@@ -90,6 +90,18 @@ for (passage of PASSAGES) {
   await page.screenshot({ path: `${OUT}/noyau-tremies-${passage}.png` });
   await axe("[data-noyau-ascenseur]");
   check("lire ne corrige rien : le contour de la dalle est intact", JSON.stringify((await modele(copie)).objets[MEZZANINE].params) === JSON.stringify(depart.objets[MEZZANINE].params));
+  // Un niveau vraiment sans trémie le dit toujours : la mezzanine de cette copie perd ses vides.
+  await commandes(copie, "sans-vide", [{ type: "dalle.modifier", params: { id: MEZZANINE, params: { trous: [] } } }]);
+  await page.reload();
+  await page.locator(".atelier-n").waitFor({ timeout: 30000 });
+  await inspecteur();
+  await page.getByRole("button", { name: T("Définir un noyau d’ascenseur", "Define a lift core") }).click();
+  await noyau.locator("select").first().selectOption("gaine-asc");
+  await sans.first().waitFor();
+  const texte = net(await sans.first().innerText());
+  check("un seul niveau traversé sans trémie, la mezzanine", (await sans.count()) === 1 && (await sans.first().getAttribute("data-noyau-sans-tremie")) === "mezz", String(await sans.count()));
+  check("la raison est dite, sans geste proposé", texte.includes(T("aucune trémie lisible", "no readable slab opening")) && texte.includes(T("Les dalles de ce niveau n'ont aucun vide.", "The slabs on this level have no opening.")) && (await sans.getByRole("button").count()) === 0, texte);
+  check("les trois autres trémies restent proposées", (await cases.count()) === 3, String(await cases.count()));
 
   // --- Miroir par un plan --------------------------------------------------------------------------------------------
   const pid = (await post("/projects", { name: `Miroir ${passage}`, code: "MIR" })).id;
