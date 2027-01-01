@@ -9,6 +9,12 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
+/**
+ * Référence de P.118 dans la vue 3D, bâtiment entier sans ombres (critère 4 du moteur 3D) : 65 019 triangles du modèle
+ * (`reference-p118.test.ts`), plus les 2 605 des vitrages et des volumes translucides, que three.js dessine deux fois.
+ * Une valeur ne se corrige qu'avec son explication dans `docs/workstreams/moteur-3d/CRITERES-ACCEPTATION.md`.
+ */
+const REFERENCE = { triangles: 67624, appels: 303 };
 let echecs = 0;
 const check = (nom, ok, detail = "") => {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
@@ -61,6 +67,9 @@ try {
   await page.locator('.barre-mode button:has-text("3D")').click({ timeout: 60000 });
   await page.waitForFunction(() => (window.fadiMesures3D?.rendus?.length ?? 0) > 0 && window.fadiMesures3D.triangles > 0, null, { timeout: 30000 });
   check("WebGL2 par défaut : P.118 dessiné", await page.evaluate(() => window.fadiMesures3D.moteur === "webgl2" && window.fadiMesures3D.triangles > 1000));
+  const conforme = ({ triangles, appels }) => triangles === REFERENCE.triangles && appels === REFERENCE.appels;
+  const lu = await page.evaluate(() => ({ triangles: window.fadiMesures3D.triangles, appels: window.fadiMesures3D.appels }));
+  check(`référence de P.118 : ${REFERENCE.triangles} triangles en ${REFERENCE.appels} dessins`, conforme(lu), JSON.stringify(lu));
 
   const caseWebGpu = page.getByRole("checkbox", { name: "WebGPU", exact: true });
   check("case WebGPU active (navigator.gpu exposé)", await caseWebGpu.isEnabled());
@@ -79,6 +88,7 @@ try {
   check("repli déclaré : moteur WebGL2 annoncé « repli »", etat.moteur === "webgl2" && /repli/.test(etat.texte) && !/indisponible :/.test(etat.texte), etat.texte);
   check("contexte WebGL2 vivant (isContextLost faux)", etat.contextePerdu === false, String(etat.contextePerdu));
   check("P.118 dessiné après repli (triangles et appels > 0)", etat.triangles > 1000 && etat.appels > 0, `${etat.triangles} triangles, ${etat.appels} appels`);
+  check("référence de P.118 tenue après repli", conforme(etat));
   // Une orbite après repli rend encore des images.
   const r0 = await page.evaluate(() => window.fadiMesures3D.rendus.length);
   const boite = await page.locator(".vue3d-canevas").boundingBox();

@@ -148,6 +148,29 @@ function verifierFranchissements() {
  * L'horloge des images avance d'un pas fixe (environ un demi-mètre de marche) : le trajet et ses contrôles sont ceux du
  * produit, et le relevé ne dépend pas de la vitesse de la machine.
  */
+/** Budget approuvé le 1er janvier 2027 (`docs/workstreams/moteur-3d/ce-07/DESSIN-P118.md`) : 13 mesurés, 20 au plus. */
+const DESSINS_MAX = 20;
+/** Dessins demandés à la carte graphique pour une image de P.118, bâtiment entier cadré. Un compte : aucune durée. */
+async function dessinsParImage(page) {
+  await page.locator("[data-planche-cadrer]").first().click();
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => {
+    const p = WebGL2RenderingContext.prototype, { drawElements, drawArrays, drawElementsInstanced, drawArraysInstanced } = p;
+    const images = window.__dessinsP118 = [], demander = window.requestAnimationFrame;
+    let image = null;
+    window.requestAnimationFrame = (f) => demander.call(window, (t) => { if (image?.t !== t) images.push(image = { t, n: 0 }); f(t); });
+    for (const [nom, origine] of Object.entries({ drawElements, drawArrays, drawElementsInstanced, drawArraysInstanced })) p[nom] = function (...a) { if (image) image.n++; return origine.apply(this, a); };
+    window.__finDessinsP118 = () => { window.requestAnimationFrame = demander; Object.assign(p, { drawElements, drawArrays, drawElementsInstanced, drawArraysInstanced }); return images.map((i) => i.n).filter(Boolean); };
+  });
+  const r = await page.locator("[data-planche-vue] canvas").first().boundingBox();
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await page.mouse.down({ button: "middle" });
+  for (let i = 1; i <= 10; i++) { await page.mouse.move(r.x + r.width / 2 + 4 * i, r.y + r.height / 2); await page.waitForTimeout(40); }
+  await page.mouse.up({ button: "middle" });
+  await page.waitForTimeout(300);
+  return page.evaluate(() => window.__finDessinsP118());
+}
+
 export async function visiterP118({ page, base, capturer, pasMs = 350 }) {
   verifierFranchissements();
   const debut = performance.now();
@@ -172,6 +195,9 @@ export async function visiterP118({ page, base, capturer, pasMs = 350 }) {
   await page.locator('[data-planche-menu-item="ouvrir"]').click();
   await page.locator(`[data-planche-ouvrir-compte="${id}"]`).click();
   await page.waitForFunction((l) => !!window.fadiPlanche?.modele().annotations?.locaux?.[l], arrivee);
+  const images = await dessinsParImage(page);
+  assert.ok(images.length > 0, "la vue est redessinée pendant le geste");
+  assert.ok(Math.max(...images) <= DESSINS_MAX, `P.118 : ${Math.max(...images)} dessins par image, ${DESSINS_MAX} au plus`);
   // L'extension « Visite virtuelle » s'active une fois par compte, puis se lance par le menu par familles.
   await page.locator("[data-planche-menu-ouvrir]").click();
   await page.locator('[data-planche-menu-item="extensions"]').click();

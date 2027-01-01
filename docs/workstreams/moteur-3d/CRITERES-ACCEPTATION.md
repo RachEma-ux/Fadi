@@ -39,10 +39,20 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
     doigt tourne, deux doigts zooment.
   - Limite : aucun vrai téléphone ni vrai trackpad.
 - [ ] **4. Rendu** : mesures `window.fadiMesures3D` et référence P.118 préservées.
-  - Prouvé : les mesures existent et sont lues par `atelier-nouveau` et `moteur-3d-sans-gpu` ; 303 appels de dessin, comme
-    au 6 décembre dans la même recette.
-  - **Manque** : les triangles de cette recette sont passés de 69 088 à 67 624 sans explication écrite, et la CI ne contrôle
-    qu'une borne (moins de 400 appels), pas la référence. **Lot E03**, qui mesure P.118 avant et après.
+  - Les mesures existent et sont lues par `atelier-nouveau` et `moteur-3d-sans-gpu`.
+  - **Écart de 69 088 à 67 624 triangles, expliqué** : il vient de l'exemple, pas du moteur. Le 22.12.2026, la façade du projet
+    retenu a remplacé l'ancienne (`181945f56`, puis `eec681430`). Ses fenêtres sont à toute hauteur, sans allège ; l'ancienne
+    en avait une de 0,80 m sous chacune.
+
+    | Ce qui change | Triangles à l'écran |
+    |---|---:|
+    | Morceaux de mur sous les fenêtres, en moins ; murs des deux portes 11 et 12, redécoupés | −1 488 |
+    | Une fenêtre de plus (127 au lieu de 126), vitrage dessiné deux fois | +24 |
+    | **Total** | **−1 464** |
+
+    Tous les autres objets ont le même nombre de triangles avant et après. Les appels de dessin n'ont pas bougé : 303.
+  - **Référence contrôlée** : `reference-p118.test.ts` compte objets et triangles de chaque classe ; la recette
+    `moteur-3d-sans-gpu` exige 67 624 triangles en 303 dessins, avant et après repli. À cocher quand ce lot est sur main.
 - [x] **5. Géométrie** : ni le rendu ni la consultation ne changent le modèle.
   - `planche-lecteur-presentation` : quatre objets avant et après, Ctrl+Z et Suppr sans effet. `planche-designer-presentation` :
     rien n'est écrit avant « Accepter ». `gde-timeline` : aucune requête de calcul pendant la lecture.
@@ -67,12 +77,12 @@ compte **18 critères**, relevés ci-dessous. Les deux autres ne sont pas invent
   - `planche-lecteur-presentation` : retour au premier plan, flèches, boutons, préférence de mouvement réduit respectée.
     `gde-timeline` : deux lectures identiques, dont une en mouvement réduit.
 - [ ] **10. Performance** : comparaison avant et après reproductible, budgets approuvés.
-  - Prouvé : protocole et référence Studio P.118 ([B0D](ce-00/B0D-MESURES-REFERENCE.md)), sur une seule version ; seuil
-    d'orbite de 16 ms tenu par `atelier-nouveau` (2,3 ms de calcul par image au 95e centile). Le premier chargement
-    ne contient pas `three` : un seul fichier de 772 ko, `three` à part (756 ko).
-  - **Manque** : aucune comparaison sur deux versions et aucun budget approuvé. **Lot E03** pour le dessin, **lot E26** pour la
-    réactivité, l'image et la mémoire. La mesure sur vraie carte graphique est reportée après la version 1 (décision Q11).
-    Les budgets sont à proposer dans E26, puis à approuver par le coordinateur.
+  - Protocole et référence Studio P.118 ([B0D](ce-00/B0D-MESURES-REFERENCE.md)) ; réactivité, image et mémoire
+    ([E26](ce-07/MESURES-P118-E26.md)). Le premier chargement ne contient pas `three`.
+  - **Avant et après** : [DESSIN-P118](ce-07/DESSIN-P118.md), deux versions en alternance, banc `scripts/bench/dessin-p118.mjs`.
+  - **Budgets approuvés** le 01.01.2027, dans la même fiche : les comptes de dessins et de triangles bloquent la CI, durées et
+    mémoire se contrôlent au banc local. À cocher quand ce lot est sur main. Carte graphique et téléphone restent non
+    évalués (PLA-512, décision Q11).
 - [x] **11. Sécurité** : permissions, isolation des projets, publication sans fuite.
   - `sandbox-presentations.test.ts` (6, avec base) : privée par défaut, révocation, copie sans position. `planche-publier-presentation`
     et `planche-publication-interactive` : sans compte, autre compte et membre d'organisation. Contrôle des secrets vert en CI.

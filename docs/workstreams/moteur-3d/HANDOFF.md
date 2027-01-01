@@ -2,14 +2,18 @@
 
 Mis à jour : 2027-01-01 (UTC).
 
+## Critères 4 et 10 · reprise (01.01.2027)
+
+- Lot local sur la tête de #971. Budgets approuvés ([DESSIN-P118](ce-07/DESSIN-P118.md)), comptes contrôlés en CI. Prochaine action :
+  relecture, puis fusion après #972. Cocher les critères 4, 6, 13, 14 et 16 une fois prouvés sur main.
+- L'essai du fil d'aperçu contrôle maintenant ses imports : `node:zlib` seulement.
 
 ## Moteur 3D, PR unique · reprise (01.01.2027)
 
 - PR #971 (`claude/project-thread-1sgn9b-3d-unique`), posée sur #969 et réunie avec #966, migration 0162. Contenu : E98, K1, G21, baies de
   l'Atelier, E04, E07, X-397, X-360, E93, PLA-511, PLA-512, et la tangence des arcs 2 et 3 points dans un groupe ouvert.
 - Les dessins de l'Atelier passent à la version de calcul 2 : vues et feuilles déjà produites sont dites « à mettre à jour » une fois.
-- Prochaine action : CI verte (DB-3 comprise), puis fusion. Ensuite, l'essai du travailleur d'aperçu (`calcul-agent.worker.ts`)
-  doit contrôler aussi ses imports, pas seulement son texte ; les imports IFC suivent dans une PR à part.
+- Prochaine action : CI verte (DB-3 comprise), puis fusion. Les imports IFC suivent dans une PR à part.
 
 ## Compute Engine, première tête · reprise (01.01.2027)
 

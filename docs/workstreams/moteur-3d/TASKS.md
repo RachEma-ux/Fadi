@@ -4,8 +4,8 @@
 
 Manques relevés le 25.12.2026 sur `main@fc211bfcc` ([relevé](CRITERES-ACCEPTATION.md)) ; lots du plan ENGINES-100.
 
-- [ ] Rendu et performance : triangles de P.118 expliqués, comparaison avant et après. (E03)
-- [ ] Réactivité, image et mémoire mesurées ; budgets proposés à l'approbation. (E26)
+- [x] Rendu et performance : triangles de P.118 expliqués, comparaison avant et après ([DESSIN-P118](ce-07/DESSIN-P118.md)). (E03)
+- [x] Budgets approuvés, dessins contrôlés en CI ; réactivité, image et mémoire mesurées ([DESSIN-P118](ce-07/DESSIN-P118.md)). (E26)
 - [ ] Repères : écart entre parcelle et bâtiment sur points de contrôle. (E07)
 - [ ] Repères : relief du site remis à l'Atelier (PLA-015, en relecture), puis à la Planche. (K1-M1, K1-M2)
 - [ ] Données : provenance des cartes d'ombre, registre des sources contrôlé en CI, licences et millésimes. (E04, E33, E58)
