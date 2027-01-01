@@ -5,6 +5,14 @@ Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche e
 État relevé après la fusion de la PR #339.
 Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
 
+## Groupe 6 · Reprise des lectures (26.12.2026)
+
+Vérifier les deux ordres de rejet et de reconnexion dans `ContexteOsm.test.ts`, puis la fin des trois reprises
+et le changement de bloc. La garde est dans `contexte-osm-ops.ts` et le signal réseau dans `PageGeoData.tsx`.
+Rejouer sur base jetable en CI `geodata-pannes`, `geodata-colorgram-couches-3d` et `geodata-source-diagramme-3d`.
+Les trois recettes sont exclues de la préproduction. La carte native se lance localement via
+`apps/web/e2e/geodata-colorgram-carte-native.mjs` avec Chromium et Vite.
+
 ## Point de reprise
 
 - SRC-4e (20.12.2026) : contrat surfacique du mode 3D de Source en blocage qualifié, voir `source-v4/SRC-4E-BLOCAGE.md`.

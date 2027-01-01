@@ -7,13 +7,13 @@ import { COLORGRAM_MOODS } from "@parcours/geodata-model";
 
 const defaults = {
   ground: "#F3F4F1", vegetation: "#D4DACE", roads: "#FFFFFF",
-  buildings: "#E6E6E6", studyBoundary: "#3A3F45",
+  buildings: "#E6E6E6", studyBoundary: "#3A3F45", water: "#B5D3D6",
 } as const;
 
 const palette: Palette<"Auto"> = {
   schemaVersion: 1,
   colors: [{ id: "sol", hex: "#112233", locked: true }, { id: "rue", hex: "#445566", locked: false }],
-  bindings: { ground: "sol", vegetation: null, roads: "rue", buildings: null, studyBoundary: null },
+  bindings: { ground: "sol", vegetation: null, roads: "rue", buildings: null, studyBoundary: null, water: null },
   mood: "Auto",
 };
 

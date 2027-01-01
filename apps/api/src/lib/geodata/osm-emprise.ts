@@ -6,8 +6,8 @@
  * overpass-api.de est refusé (sa règle d'usage exclut les applications qui ne font qu'afficher les données OSM, et
  * l'usage commercial : wiki OSM « Overpass API » et conditions FOSSGIS, relues le 22.12.2026). Budget de requêtes par jour
  * dans `OSM_OVERPASS_BUDGET_JOUR`, sans valeur par défaut : il se règle selon la règle du fournisseur choisi. Sans l'un
- * des deux, chaque maille est « non évaluée » (aucun fournisseur configuré). Deux connexions au plus ; un 429 ou une
- * erreur 5xx suspend les requêtes pendant `RECUL_MS`. User-Agent : le nom de l'application, et l'adresse publique du
+ * des deux, chaque maille est « non évaluée » (aucun fournisseur configuré). Deux connexions au plus ; un 429, une
+ * erreur 5xx ou une absence de réponse (`DELAI_MS`) suspend les requêtes pendant `RECUL_MS`. User-Agent : le nom de l'application, et l'adresse publique du
  * service si elle est réglée (`OSM_OVERPASS_CONTACT`) ; aucune donnée personnelle.
  *
  * Fiche de connecteur (règle du 22.12.2026) : sans fiche valide qui autorise consultation et stockage, aucune requête
@@ -252,6 +252,9 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
             lecture = corps.ok ? lireReponseOverpass(couche, corps.texte) : { etat: "non-evaluee", motif: MOTIFS_OSM.tropLourd };
           }
         } catch {
+          // Fournisseur muet ou injoignable : même recul qu'une erreur 5xx. Sans lui, les neuf mailles du bloc attendraient
+          // chacune `DELAI_MS`, l'une après l'autre.
+          reculJusqua = maintenant().getTime() + RECUL_MS;
           lecture = { etat: "non-evaluee", motif: MOTIFS_OSM.indisponible };
         } finally { rendre(); }
         try { await o.stockage.noterRequete(couche, statut, maintenant(), empreinte); } finally { reservees--; }

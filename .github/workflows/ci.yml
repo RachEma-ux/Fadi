@@ -1262,6 +1262,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-colorgram-renommer node apps/web/e2e/geodata-colorgram-renommer.mjs 2>&1 | tee -a e2e.log
+      # E34 : page GeoData réelle, lectures OpenStreetMap synthétiques ; carte, légende et vue 3D au même style, FR 1 280 et
+      # EN 390 px. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — Colorgram, voirie, bâti, végétation, eau et vue 3D (apps/web/e2e/geodata-colorgram-couches-3d.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-colorgram-couches-3d node apps/web/e2e/geodata-colorgram-couches-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData SRC-7 — onglet Source, carte existante et parcours FR/EN (apps/web/e2e/geodata-source.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
@@ -1328,12 +1335,12 @@ jobs:
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
       # GWS-552 : essais du Colorgram (modèle, portée, réponses), puis le vrai moteur de carte sur un Vite local, sans API ni
       # compte. La maquette d'origine (prototype.playwright.mjs) demande son fichier HTML, absent du dépôt : non jouée ici.
-      - name: Recette native du Colorgram — contours, sol et fond image protégé sur la carte GeoData (apps/web/e2e/colorgram/portee-carte-native.playwright.mjs)
+      - name: Recette native du Colorgram — contours, sol et fond image protégé sur la carte GeoData (apps/web/e2e/geodata-colorgram-carte-native.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
           set -o pipefail
           node --experimental-strip-types --test apps/web/e2e/colorgram/modele.test.mjs apps/web/e2e/colorgram/scope.test.mjs apps/web/e2e/colorgram/reponses.playwright.mjs 2>&1 | tee -a e2e.log
-          node apps/web/e2e/colorgram/portee-carte-native.playwright.mjs 2>&1 | tee -a e2e.log
+          node apps/web/e2e/geodata-colorgram-carte-native.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
@@ -1344,6 +1351,19 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
+      # STU-064 : repères 3D posés sur leur calque, éclaté puis rassemblé, vingt ouvertures sans objet WebGL restant.
+      - name: Recette GeoData — repères dans l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-reperes-3d.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-reperes-3d.mjs 2>&1 | tee -a e2e.log
+      # X-174 : mode Diagramme de Source, WebGL actif, API réelle sur PostGIS. Crée un compte et des sources : exclue de la
+      # préproduction (E2E_HORS).
+      - name: Recette GeoData — de Source à la vue 3D du diagramme, base jetable (apps/web/e2e/geodata-source-diagramme-3d.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-source-diagramme-3d node apps/web/e2e/geodata-source-diagramme-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L07 — éclaté et empilement des calques, FR 1 280 et EN 390 px (apps/web/e2e/gde-eclate.mjs)
         if: ${{ matrix.shard == 'geodata' }}
         run: |
@@ -1411,6 +1431,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
+      # GWS-300 : panne, délai, annulation, deux demandes et quota, dits à l'écran avec leur reprise. La recette lance sa
+      # propre API, branchée sur un fournisseur simulé, et tient des verrous en base : hors préproduction (E2E_HORS).
+      - name: Recette GeoData en panne, sur base jetable uniquement (apps/web/e2e/geodata-pannes.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-pannes node apps/web/e2e/geodata-pannes.mjs 2>&1 | tee -a e2e.log
       # Deux unités superposées ne comptent qu'une fois dans la couverture d'une analyse (données synthétiques, base jetable).
       - name: Recette Analyse d'une zone — couverture sans double compte (apps/web/e2e/geodata-couverture-analyse.mjs)
         if: ${{ matrix.shard == 'complements' }}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { LectureVisibilite, ReponseVisibilite } from "@parcours/geodata-model";
+import { MOTIFS_VISIBILITE as motifs, type LectureVisibilite, type ReponseVisibilite } from "@parcours/geodata-model";
 import oeil from "@tabler/icons/outline/eye.svg";
 import alerte from "@tabler/icons/outline/alert-triangle.svg";
 import fichier from "@tabler/icons/outline/file-description.svg";
@@ -10,19 +10,6 @@ import { api, ErreurGeoData, type AltitudeRecue } from "../client";
 import { SommairePliable } from "./SommairePliable";
 
 type Point = Extract<AltitudeRecue, { disponible: true }>;
-const motifs: Record<string, string> = {
-  inventaire: "Aucun inventaire unique et vérifié des obstacles à ce point.",
-  preuves: "Les archives, les hauteurs ou la couverture ne sont pas attestées.",
-  placement: "Position, référence verticale ou droits non vérifiés.",
-  couverture: "La couverture ne suffit pas pour la portée demandée.",
-  reference: "La référence du relevé ne correspond pas au point choisi.",
-  relief: "Le relief mesuré contredit les données de visibilité.",
-  revision: "Les preuves ont changé pendant la lecture.",
-  budget: "Le relevé dépasse le budget de calcul.",
-  annulation: "Lecture interrompue.",
-  debit: "Trop de demandes en une minute. Choisissez le point à nouveau dans un instant.",
-  indisponible: "Le service de visibilité est indisponible.",
-};
 const icone = (src: string) => <img alt="" width="19" height="19" src={src} />;
 // Nombre d'interface écrit à la française ; le traducteur le convertit en anglais.
 const arrondi = (v: number, decimales: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: decimales }).format(v);

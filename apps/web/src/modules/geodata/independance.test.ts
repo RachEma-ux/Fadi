@@ -21,7 +21,7 @@ const rel = (f: string) => relative(RACINE, f).split(sep).join("/");
 const sansCommentaires = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 const PROJET = /(?<![\wÀ-ÿ])(projets?|projects?|projectIds?|project_ids?|ProjectShell|useProject\w*)(?![\wÀ-ÿ])/i;
 const HOTE_AXONOMETRIE = "panneaux/DiagrammeAxonometrie.tsx";
-const NOYAU_AXONOMETRIE = new Set(["lecteur-scene", "lots", "picking", "ressources-gpu", "webgl2"]);
+const NOYAU_AXONOMETRIE = new Set(["contour-clair", "lecteur-scene", "lots", "picking", "ressources-gpu", "webgl2"]);
 
 describe("GeoData — module autonome (GEO 04)", () => {
   it("le module existe", () => expect(sources.length).toBeGreaterThanOrEqual(8));
@@ -37,7 +37,7 @@ describe("GeoData — module autonome (GEO 04)", () => {
         expect(NOYAU_AXONOMETRIE.has(chemin.slice(moteur.length)), i).toBe(true);
       } else {
         // Compute B8.1 (ADR-COMPUTE-01) : primitives neutres des calculs hors du fil principal, sans module ni projet.
-        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$|lib\/calcul\/(hote-worker|protocole-worker|cle-calcul)$|lib\/maptiler$)/);
+        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$|lib\/calcul\/(hote-worker|protocole-worker|cle-calcul)$|lib\/maptiler$|lib\/i18n$)/);
       }
     }
   });
@@ -46,6 +46,12 @@ describe("GeoData — module autonome (GEO 04)", () => {
   it("le mécanisme partagé de saisie n'importe ni projet, ni client d'API, ni module", () => {
     expect(imports(join(SRC, "lib/saisie-gardee.ts"))).toEqual([]);
     expect(new Set(imports(join(SRC, "lib/use-saisie-gardee.ts")))).toEqual(new Set(["react", "./saisie-gardee"]));
+  });
+
+  // Traduction de l'interface : admise parce qu'elle ne lit que son dictionnaire. Une recherche porte sur le texte affiché.
+  it("la traduction partagée n'importe que ses propres fichiers", () => {
+    expect(new Set(imports(join(SRC, "lib/i18n/index.ts")))).toEqual(new Set(["./traduire", "./en.json", "./dom"]));
+    for (const f of ["traduire.ts", "dom.ts"]) for (const i of imports(join(SRC, "lib/i18n", f))) expect(i, f).toMatch(/^\.\/[\w-]+$/);
   });
 
   it("aucune notion de projet dans le code du module", () => {

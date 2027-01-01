@@ -11,7 +11,8 @@ import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
 import { metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
 import { CalculCogRequis, controlerCog, preparerCog, type ControleCog } from "./cog-diagramme.js";
 import { decouperGDE, spatialGDE } from "../../lib/geodata/decoupage-gde.js";
-import { RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
+import { debitParCompte } from "../../lib/geodata/debit-compte.js";
+import { centreLocal, RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
 import { etatsDeVersions } from "./cartes.js";
 import { canonique, type DefinitionDiagramme } from "@parcours/geodata-model";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
@@ -225,13 +226,16 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
 // indicateur/code identifie le résultat immuable dans la version publiée.
 const clePreuve = z.strictObject({ coucheId:identifiant, indicateurId:identifiant, code:schemaCodeRepere });
 type ClePreuve = z.infer<typeof clePreuve>;
-async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition, demandes?:ClePreuve[]) {
+const PAGE_REPERES = 100;
+async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition, demandes?:ClePreuve[], recherche?:string) {
   const {rows:[zone]}=await db.query(`SELECT ST_X(pt) AS x,ST_Y(pt) AS y FROM
     (SELECT ST_PointOnSurface(geom) AS pt FROM geodata_zones WHERE id=$1 AND espace_id=$2
       AND NOT geometrie_reparee AND ST_YMax(geom)<85 AND ST_YMin(geom)>-85 AND ST_XMax(geom)-ST_XMin(geom)<180) z`,
     [zoneId,p.espaceId]);
   exiger(zone);
   const options:{coucheId:string;versionId:string;preuve:PreuveRepere}[]=[];
+  // Couches dont la liste est coupée : l'interface le dit et la recherche atteint la suite.
+  const suite:string[]=[];
   const {rows}=await db.query(`SELECT c.id,c.version_id,s.titre,v.qualification,
       v.espace_id IS NULL AS commune,v.controles->'annotations' AS declarations
     FROM geodata_couches c JOIN geodata_versions v ON v.id=c.version_id
@@ -260,9 +264,11 @@ async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Compos
         AND NOT o.geometrie_reparee AND GeometryType(o.geom)='POINT' AND ST_Covers(z.geom,o.geom)
         AND i.id=ANY($4::text[])
         AND ($5::text[] IS NULL OR (i.id,v.code) IN (SELECT * FROM unnest($5::text[],$6::text[])))
+        AND ($8::text IS NULL OR strpos(lower(i.titre),lower($8::text))>0 OR strpos(lower(v.code),lower($8::text))>0)
       ORDER BY i.id,v.code LIMIT $7`,[k.coucheId,zoneId,p.espaceId,Object.keys(c.declarations),
-        cibles?.map(d=>d.indicateurId)??null,cibles?.map(d=>d.code)??null,cibles ? null : 100]);
-    for(const r of candidats.rows){
+        cibles?.map(d=>d.indicateurId)??null,cibles?.map(d=>d.code)??null,cibles ? null : PAGE_REPERES+1,recherche??null]);
+    if(!cibles && candidats.rows.length>PAGE_REPERES)suite.push(k.coucheId);
+    for(const r of cibles ? candidats.rows : candidats.rows.slice(0,PAGE_REPERES)){
       const attestation=c.declarations[r.id];
       if(!attestation || attestation.statut==="illustratif" ||
         (r.nature==="calcule")!==(attestation.statut==="calcule"))continue;
@@ -271,7 +277,7 @@ async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Compos
         source:c.titre,methode:r.methode,position:[r.x,r.y]});
     }
   }
-  return {ancre:[zone.x,zone.y],options};
+  return {ancre:[zone.x,zone.y],options,suite};
 }
 
 async function verifierReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition,annotations:AnnotationPlan[]){
@@ -480,12 +486,13 @@ diagrammesRouter.get("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   return { revisions:rows, demande:rows.some(r=>r.id===cree)?cree:null };
 }));
 diagrammesRouter.post("/diagrammes/reperes",(req,res)=>traiter(req,res,async(db,p)=>{
-  const s=entree.pick({zoneId:true,revisionZone:true,carte:true}).extend({references:z.array(clePreuve).max(100).optional()}).parse(req.body);
+  const s=entree.pick({zoneId:true,revisionZone:true,carte:true}).extend({references:z.array(clePreuve).max(100).optional(),
+    recherche:z.string().trim().max(120).optional()}).parse(req.body);
   await zoneAttendue(db,p,s.zoneId,s.revisionZone);
   const v=validerComposition(s.carte);
   exiger(v.ok);
   await preuves(db,p.espaceId,v.composition);
-  const liste=await catalogueReperes(db,p,s.zoneId,v.composition);
+  const liste=await catalogueReperes(db,p,s.zoneId,v.composition,undefined,s.recherche||undefined);
   // Rouvrir un repère hors page sans confondre pagination et retrait de preuve.
   if(s.references?.length){
     const {options}=await catalogueReperes(db,p,s.zoneId,v.composition,s.references);
@@ -528,13 +535,18 @@ diagrammesRouter.get("/diagrammes/:id/:numero/epoque",(req,res)=>traiter(req,res
     nonRepris:r.feuille || def.presentation.annotations.length>0,
     zone:{id:r.zoneId,nature:"zone",nom:r.nomZone,revision:revisionZone,geometrie:forme.geometrie}};
 }));
-diagrammesRouter.get("/diagrammes/:id/:numero/axonometrie",(req,res)=>traiter(req,res,async(db,p):Promise<LectureAxonometrieTransmise>=>{
+// Une ouverture de la vue 3D = une lecture ; tourner, zoomer ou écarter les calques n'en demande aucune.
+// Vingt ouvertures par minute sont déjà un usage soutenu : la limite en laisse passer le triple.
+const debitAxonometrie = debitParCompte("gde-axonometrie", "GEODATA_AXONOMETRIE_RATE_LIMIT", 60,
+  "Trop d'ouvertures de la vue 3D : réessayez dans une minute.");
+diagrammesRouter.get("/diagrammes/:id/:numero/axonometrie",debitAxonometrie,(req,res)=>traiter(req,res,async(db,p):Promise<LectureAxonometrieTransmise>=>{
   const { diagramme, definition, contexte, resultatLocal, empreinteEntrees } = await chargerAvecContexte(
     db,p,identifiant.parse(req.params.id),revision.parse(Number(req.params.numero)));
   const lu = await lireGeometriesQualifiees(db, definition, contexte, resultatLocal, diagramme.nom, p.triangulations);
   if (lu.etat !== "disponible") return lu;
   const { empreinteEntrees: _empreinte, ...contexteTransmis } = contexte;
-  return { etat: "disponible", definition, contexte: contexteTransmis, empreinteEntrees, geometries: lu.geometries };
+  const centre = await centreLocal(db, p.espaceId, diagramme.zoneId);
+  return { etat: "disponible", definition, contexte: contexteTransmis, empreinteEntrees, geometries: { ...lu.geometries, centre } };
 }));
 diagrammesRouter.post("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   const saisie=entree.parse(req.body), cle=cleDemande(req);

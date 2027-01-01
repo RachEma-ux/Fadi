@@ -96,6 +96,9 @@ try {
     await page.setViewportSize({ width: largeur, height: largeur === 390 ? 844 : 860 });
     await ouvrir();
     const capture = async (nom) => {
+      // La carte, derrière l'écran, est réduite : agrandie avec la fenêtre, elle prenait plus d'une seconde par image sans carte
+      // graphique, et la capture attendait la stabilité de l'écran au-delà de son délai.
+      await page.addStyleTag({ content: ".geodata-page .gd-moteur{max-height:120px!important}" });
       const h = await ecran.evaluate((e) => e.scrollHeight);
       await page.setViewportSize({ width: largeur, height: Math.min(2400, h + 220) });
       await page.waitForTimeout(150);
