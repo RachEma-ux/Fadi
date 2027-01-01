@@ -184,7 +184,7 @@ describe("fiche « occupation du sol » à 10 m (E17)", () => {
     expect([part.lieu, part.valeur, valeur(r, "cellules-comptees"), valeur(r, "pas-de-la-grille-metres")]).toEqual(["Bâti", 100, 36, 9.28]);
     expect(part.sources[0]).toMatchObject({ nom: "Occupation du sol (essai)", edition: "Grille de 1,1 km", version: "gdv_1", empreinte: "a".repeat(64) });
     expect(part.manques).toEqual([motifRepli(9.28)]);
-    expect(motifRepli(1113.2)).toBe(`Lecture à 10 m indisponible : valeurs lues sur la grille publiée, plus grossière (cellules d’environ ${(1113).toLocaleString("fr-FR")} m).`);
+    expect(motifRepli(1113.2)).toBe(`Lecture à 10 m indisponible : valeurs lues sur la grille publiée, cellules d’environ ${(1113).toLocaleString("fr-FR")} m.`);
     const gardee = await lire(lecture(deja));
     expect([valeur(gardee, "cellules-comptees"), gardee.rubriques.flatMap((x) => x.manques)]).toEqual([28, []]);
     expect(origine.requetes).toBe(avant);

@@ -189,8 +189,8 @@ export const motifPetite = (pasSecondes: number, metres: number | null) => metre
   ? `La zone est plus petite que le pas de la grille (${fr.format(pasSecondes)}″) : aucune cellule n’a son centre dans la zone.`
   : `La zone est plus petite que le pas de la grille (${fr.format(pasSecondes)}″, environ ${metresLus(metres)} m) : aucune cellule n’a son centre dans la zone.`;
 export const motifRepli = (metres: number | null) => metres === null
-  ? "Lecture à 10 m indisponible : valeurs lues sur la grille publiée, plus grossière."
-  : `Lecture à 10 m indisponible : valeurs lues sur la grille publiée, plus grossière (cellules d’environ ${metresLus(metres)} m).`;
+  ? "Lecture à 10 m indisponible : valeurs lues sur la grille publiée."
+  : `Lecture à 10 m indisponible : valeurs lues sur la grille publiée, cellules d’environ ${metresLus(metres)} m.`;
 export const motifPeuDeCellules = (n: number) => n === 1
   ? `Trop peu de cellules pour une part : 1 cellule comptée, il en faut au moins ${CELLULES_MIN_PART}.`
   : `Trop peu de cellules pour une part : ${fr.format(n)} cellules comptées, il en faut au moins ${CELLULES_MIN_PART}.`;
@@ -229,7 +229,7 @@ export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promi
     const metres = await pasEnMetres(l, pasX, pasY);
     const v = MOTIFS_OCCUPATION.vide;
     // La grille publiée porte la classe majoritaire de chaque cellule (déclaré par sa fiche) ; la carte d'origine à 10 m, non.
-    // La grille publiée lue à la place du 10 m le dit en clair, avec son propre pas.
+    // La grille publiée lue à la place du 10 m le dit en clair, avec la taille de ses cellules, sans la comparer.
     const replis = sansService ? [motifRepli(metres)] : [];
     const manques = mesure.majoritaire ? [...replis, MANQUE_MAJORITAIRE] : replis;
     // Classes de la plus étendue à la moins étendue ; chacune nommée par la légende publiée (`lieu`). Le dénominateur est le
