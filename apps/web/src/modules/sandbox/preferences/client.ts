@@ -14,21 +14,29 @@ import { lireArchiveFichier, lireCatalogue, lireFichesPaquetsCompte, lirePaquets
 import { lireTableFuseauSolaire, type TableFuseauSolaire } from "../planche/fuseau-solaire-serveur";
 
 export const ADRESSE_FUSEAU_SOLAIRE = "/sandbox/preferences/fuseau-solaire";
-/** Copie, sur cet appareil, de la dernière table d'heure légale reçue du serveur pour une zone et une année. */
+/**
+ * Copie, sur cet appareil, de la dernière table d'heure légale reçue du serveur pour une zone et une année. Elle dit le
+ * fuseau et l'année d'un projet : son préfixe est effacé au départ du compte (`lib/purge-stockage-compte.ts`).
+ */
 const cleCopieFuseau = (zone: string, annee: number) => `fadi-fuseau-solaire:${zone}:${annee}`;
 
 /**
  * Table d'heure légale d'une zone pour une année, lue au serveur. Chaque réponse lisible est gardée telle quelle sur cet
  * appareil (CPT-073) : sans réseau, la dernière copie reçue est relue et contrôlée comme une réponse. Une réponse refusée
- * par le serveur n'est jamais remplacée par la copie ; rien n'est inventé quand aucune copie n'existe.
+ * par le serveur n'est jamais remplacée par la copie ; rien n'est inventé quand aucune copie n'existe. `surCopie` est appelé
+ * quand la table rendue est la copie : elle vaut le temps de la panne et se relit au serveur dès que possible. Une lecture
+ * abandonnée par l'appelant ne rend rien (un délai dépassé, lui, est une panne).
  */
-export async function lireFuseauSolaireServeur(zone: string, annee: number, signal?: AbortSignal): Promise<TableFuseauSolaire | null> {
+export async function lireFuseauSolaireServeur(zone: string, annee: number, signal?: AbortSignal, surCopie?: () => void): Promise<TableFuseauSolaire | null> {
   const query = new URLSearchParams({ zone, annee: String(annee) });
   let r: Response;
   try {
     r = await fetch(`${ADRESSE_FUSEAU_SOLAIRE}?${query}`, { credentials: "include", cache: "no-store", ...(signal ? { signal } : {}) });
   } catch {
-    return copieFuseau(zone, annee);
+    if (signal?.aborted && (signal.reason as { name?: unknown } | undefined)?.name !== "TimeoutError") return null;
+    const copie = copieFuseau(zone, annee);
+    if (copie) surCopie?.();
+    return copie;
   }
   if (!r.ok) return null;
   try {

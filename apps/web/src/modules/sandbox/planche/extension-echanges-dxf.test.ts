@@ -490,7 +490,7 @@ describe("extension « Échanges DXF » 1.1 — textes, cotes et hachures", () =
     const an = p.etat.modele.annotations!;
     const nomBalise = (id?: string) => (id ? an.balises[id]?.nom : undefined);
     const tx = Object.values(an.textes).filter((t) => t.genre === "repere");
-    expect(tx.map((t) => t.texte)).toEqual(["Poteau Ø30", "Chambre Nord"]);
+    expect(tx.map((t) => t.texte)).toEqual(["Poteau ⌀30", "Chambre Nord"]);
     expect(tx.every((t) => nomBalise(t.balise) === "TEXTES")).toBe(true);
     expect(tx[0]).toMatchObject({ ancre: { x: 2, y: 3, z: 0 }, position: { x: 2, y: 3, z: 0 } });
     const co = Object.values(an.cotes).filter((c) => c.genre === "lineaire");
@@ -635,7 +635,7 @@ describe("extension « Échanges DXF » 1.1 — textes, cotes et hachures", () =
     q.fichier(f.texte);
     await q.commande("importer", ANNOT);
     const an = q.etat.modele.annotations!;
-    expect(Object.values(an.textes).map((t) => t.texte).sort()).toEqual(["Chambre Nord", "Poteau Ø30"]);
+    expect(Object.values(an.textes).map((t) => t.texte).sort()).toEqual(["Chambre Nord", "Poteau ⌀30"]);
     expect(Object.values(an.cotes)).toHaveLength(2);
   });
 });

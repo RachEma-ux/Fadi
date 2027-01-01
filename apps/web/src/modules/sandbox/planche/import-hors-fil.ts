@@ -114,7 +114,7 @@ export interface MesureImport {
 }
 
 export type IssueImport =
-  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly triangles: number; readonly mesure?: MesureImport }
+  | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly jonctions: number | null; readonly echelle: number; readonly triangles: number; readonly mesure?: MesureImport }
   | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly triangles: number; readonly bilan?: BilanAllegement; readonly mesure?: MesureImport }
   | { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number }
   | { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number }
@@ -169,13 +169,14 @@ export function lancerImport(
       borne = borneImport(m.trianglesParSeconde);
     }
     suivre({ phase: "lecture", fait: 0, total: 0, borne, debit });
-    const o = { signal: arret.signal, surProgression };
+    // Le fichier lu n'est jamais modifié : pas de copie de plus.
+    const o = { signal: arret.signal, surProgression, chargeImmuable: true };
     if (!("genre" in demande)) {
       const m = await hote.demander<ReponseImporter>(NATURE_IMPORTER, { ...demande, borne }, o);
       if (m.genre !== "fini") return m.genre === "erreur" ? { genre: "erreur", message: m.message } : { genre: "trop-gros", triangles: m.triangles, borne: m.borne };
       // Débit réel de la construction (la pose en ajoute autant environ : compté par `noterPose`).
       const mesure = mesureDe(total, m.ms);
-      return { genre: "fini", contenus: m.contenus, ignores: m.ignores, echelle: m.echelle, triangles: total, ...(mesure ? { mesure } : {}) };
+      return { genre: "fini", contenus: m.contenus, ignores: m.ignores, jonctions: m.jonctions, echelle: m.echelle, triangles: total, ...(mesure ? { mesure } : {}) };
     }
     if (demande.genre === "scene") {
       const { genre: _g, ...scene } = demande;
@@ -260,7 +261,7 @@ export function lireFbxHorsFil(donnees: Uint8Array, env: EnvironnementImport = {
   if (!h) return { issue: Promise.resolve({ genre: "erreur", code: "illisible" }), annuler: () => {} };
   const arret = new AbortController();
   // Au-delà du budget d'un import, la fiche est jugée trop grande (contrat d'avant B8.3) ; ce n'est pas une panne.
-  const issue = h.hote.demander<ReponseLireFbx>(NATURE_LIRE_FBX, { donnees }, { signal: arret.signal, delaiMs: BUDGET_IMPORT_S * 1000, compterEchec: false })
+  const issue = h.hote.demander<ReponseLireFbx>(NATURE_LIRE_FBX, { donnees }, { signal: arret.signal, delaiMs: BUDGET_IMPORT_S * 1000, compterEchec: false, chargeImmuable: true })
     .then((m): IssueLectureFbx => (m.genre === "fbx-lu" ? m : { genre: "erreur", code: m.code }))
     .catch((e: unknown): IssueLectureFbx => e instanceof ErreurHote && e.code === "annulee" ? { genre: "annule" }
       : { genre: "erreur", code: e instanceof ErreurHote && e.code === "delai" ? "trop-grand" : "illisible" })

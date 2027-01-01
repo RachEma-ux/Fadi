@@ -173,16 +173,16 @@ interface Empreintes {
  * façade de P.118).
  */
 function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: string; code: string }, tentative: number): Empreintes {
-  const [e, setE] = useState<{ etat: ModeleAtelier; valeur: EmpreintesDocuments | null; erreur: string | null } | null>(null);
+  const [e, setE] = useState<{ etat: ModeleAtelier; projet: { nom: string; code: string }; valeur: EmpreintesDocuments | null; erreur: string | null } | null>(null);
   useEffect(() => {
     let annule = false;
     // Relance après un échec : l'échec n'est plus affiché, le calcul est « en cours » jusqu'à sa réponse.
-    setE((p) => (p?.etat === etat && p.erreur !== null ? null : p));
+    setE((p) => (p?.etat === etat && p.projet === projet && p.erreur !== null ? null : p));
     empreintesDocumentsHorsFil(etat, projet, { projetId: projectId }).then(
-      (valeur) => !annule && setE({ etat, valeur, erreur: null }),
+      (valeur) => !annule && setE({ etat, projet, valeur, erreur: null }),
       (err: unknown) => {
         const message = messageGeneration(err);
-        if (!annule && message !== null) setE({ etat, valeur: null, erreur: message });
+        if (!annule && message !== null) setE({ etat, projet, valeur: null, erreur: message });
       },
     );
     return () => {
@@ -191,7 +191,8 @@ function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: st
     // `tentative` (chaque choix d'un document, même identique) : après un échec, le choix suivant relance le calcul (un
     // échec n'est pas mémorisé) ; des empreintes déjà calculées pour ce modèle sont reprises sans nouvelle demande.
   }, [projectId, etat, projet, tentative]);
-  const aJour = e?.etat === etat;
+  // Le nom et le code du projet entrent dans l'empreinte d'une feuille : eux aussi périment les empreintes.
+  const aJour = e?.etat === etat && e.projet === projet;
   return { courantes: aJour ? e.valeur : null, enCours: !aJour, erreur: aJour ? e.erreur : null };
 }
 
@@ -498,12 +499,16 @@ function ComparaisonVue({ relance, onReessayer, projectId, p, defId, vue, revisi
   // le fil principal (l'empreinte revient avec la vue générée).
   const modeleVersion = version.data?.modele;
   const revisionVersion = version.data?.revision;
-  const { valeur: avant, enCours, erreur: erreurGeneration } = useGeneration<VueGeneree>(
-    modeleVersion && revisionVersion !== undefined ? `${defId}:${versionId}:${revisionVersion}:${cleParams}` : null,
+  const cleComparaison = modeleVersion && revisionVersion !== undefined ? `${defId}:${versionId}:${revisionVersion}:${cleParams}` : null;
+  const { valeur, cleValeur, enCours, erreur: erreurGeneration } = useGeneration<VueGeneree>(
+    cleComparaison,
     () => genererVueVersionHorsFil(modeleVersion!, JSON.parse(cleParams) as ParamsVue, defId, { id: versionId, revision: revisionVersion! }, { projetId: projectId, canal: CANAL_COMPARAISON }),
     false,
     relance,
   );
+  // E25 : après un échec, `useGeneration` garde la dernière vue réussie, celle d'une autre version ou d'autres réglages ;
+  // elle n'est jamais comparée sous le nom de la version choisie.
+  const avant = cleComparaison !== null && cleValeur === cleComparaison ? valeur : null;
   const cmp = useMemo(() => {
     if (!vue || !avant || !version.data) return null;
     return svgComparaisonVues(avant, vue, revision, `version « ${version.data.nom} » (r${version.data.revision})`);
@@ -631,7 +636,7 @@ function VueDetail({ empreintes, relance, onReessayer, sections, projectId, def,
         {enCours && <p role="status" className="docs-generation">Génération de la vue…</p>}
         {!enCours && svg !== null && <div className="docs-svg" dangerouslySetInnerHTML={{ __html: svg }} />}
       </div>
-      <ComparaisonVue relance={relance} onReessayer={onReessayer} projectId={projectId} p={p} defId={def.id} vue={vue} revision={revision} />
+      <ComparaisonVue relance={relance} onReessayer={onReessayer} projectId={projectId} p={p} defId={def.id} vue={enCours ? null : vue} revision={revision} />
       {vue && vue.avertissements.length > 0 && (
         <ul className="docs-avertissements" aria-label="Conventions et limites de la vue">
           {vue.avertissements.map((a) => <li key={a}>{a}</li>)}

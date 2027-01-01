@@ -94,11 +94,39 @@ describe("inwardOffset", () => {
     expect(inwardOffset(SQUARE, 5)).toBeNull();
   });
 
-  it("au-delà de la demi-largeur, les côtés opposés se croisent : le résultat n'est pas null mais s'inverse", () => {
-    // Comportement réel de l'algorithme source (pas d'anti-repliement) : à documenter, pas à masquer.
-    const result = inwardOffset(SQUARE, 10);
-    expect(result).not.toBeNull();
-    expect(polygonArea(result!)).toBeCloseTo(100);
+  it("au-delà de la demi-largeur, il ne reste rien : le recul est refusé, jamais retourné", () => {
+    // Le source rendait ici un carré retourné de 100 m² ; les deux sens de parcours sont tenus.
+    for (const distance of [5.001, 6, 10, 1000]) {
+      expect(inwardOffset(SQUARE, distance)).toBeNull();
+      expect(inwardOffset([...SQUARE].reverse(), distance)).toBeNull();
+    }
+  });
+
+  it("un rectangle étroit est refusé dès que ses longs côtés se croisent", () => {
+    const strip: Point2[] = [[0, 0], [30, 0], [30, 8], [0, 8]];
+    expect(polygonArea(inwardOffset(strip, 3.9)!)).toBeCloseTo((30 - 7.8) * (8 - 7.8));
+    expect(inwardOffset(strip, 4.5)).toBeNull();
+  });
+
+  it("un petit pan coupé disparaît sous le recul sans retourner le reste", () => {
+    // Coin coupé de 1 m : au-delà de 1 / (2 - √2) = 1,71 m il n'existe plus, l'enveloppe est le rectangle reculé.
+    const cut: Point2[] = [[0, 0], [20, 0], [20, 19], [19, 20], [0, 20]];
+    for (const p of [cut, [...cut].reverse()]) {
+      const small = inwardOffset(p, 1)!;
+      expect(small).toHaveLength(5);
+      const large = inwardOffset(p, 5)!;
+      expect(large).toHaveLength(4);
+      expect(polygonArea(large)).toBeCloseTo(100);
+      for (const [x, y] of large) {
+        expect(Math.min(x, y)).toBeGreaterThanOrEqual(5 - 1e-9);
+        expect(Math.max(x, y)).toBeLessThanOrEqual(15 + 1e-9);
+      }
+    }
+  });
+
+  it("une borne au milieu d'un côté droit n'empêche pas le calcul", () => {
+    const flat: Point2[] = [[0, 0], [5, 0], [10, 0], [10, 10], [0, 10]];
+    expect(polygonArea(inwardOffset(flat, 1)!)).toBeCloseTo(64);
   });
 });
 

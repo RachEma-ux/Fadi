@@ -23,6 +23,7 @@ import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { type ComposeurLiberable, libererComposeur } from "./liberer-effets";
 import { texteCreditsLecteur } from "./panneau-publication-abords";
+import { messageCalcul } from "./message-calcul";
 import { effetsAmbianceC2, profilRenduEffectif, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 
 type Version = "complete" | "allegee";
@@ -793,7 +794,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         };
         id = requestAnimationFrame(pas);
       } catch (e) {
-        if (!fini) setErreur(t("planche.lecteur.erreur", { erreur: e instanceof Error ? e.message : String(e) }));
+        if (!fini) setErreur(t("planche.lecteur.erreur", { erreur: messageCalcul(e) }));
       }
     })();
     return nettoyer;

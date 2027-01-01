@@ -9,6 +9,8 @@ import { Ordonnanceur, type DemandeTache } from "./ordonnanceur";
 import { executeurHotes, versErreurTache } from "./pool-studio";
 import { assurerPossede, ErreurTransfert, estTransfere, posterAvecTransfert, preparerTransfert } from "./transferts";
 import { ErreurHote } from "../workers/hote-worker";
+import { perfStudio } from "../chargement/perf";
+import { ressourcesStudio } from "../chargement/ressources-studio";
 
 class FauxWorker {
   static instances: FauxWorker[] = [];
@@ -65,6 +67,29 @@ describe("groupe de Workers sous l'ordonnanceur", () => {
     await expect(p.issue).resolves.toEqual({ etat: "done", valeur: "ok" });
     expect(remis).toEqual(["ok"]);
     expect(p.tache.tentatives).toBe(2);
+  });
+
+  it("abonné de la mesure PERF-08 qui lève : le moteur « calcul » est tout de même rendu", async () => {
+    const { hotes } = groupe(1);
+    const retirer = perfStudio.abonner(() => { throw new Error("abonné défaillant"); });
+    try {
+      const envoi = Promise.resolve(executeurHotes(hotes)({ nature: "feuille.composer", charge: 1, emplacement: 0, signal: new AbortController().signal } as never));
+      expect(ressourcesStudio.lire("calcul").usages).toHaveLength(1);
+      dernier().repondre("ok");
+      await envoi.catch(() => undefined);
+      await flush();
+      expect(ressourcesStudio.lire("calcul").usages).toEqual([]);
+    } finally { retirer(); }
+  });
+
+  it("document immuable de Studio : la charge part telle quelle, sans copie sur le fil principal", async () => {
+    const { ord } = groupe(1);
+    const document = { objets: ["a"] };
+    const p = ord.soumettre({ ...dem("m"), charge: document });
+    expect(dernier().envoyes[0]).toMatchObject({ charge: document });
+    expect((dernier().envoyes[0] as unknown as { charge: unknown }).charge).toBe(document);
+    dernier().repondre("ok");
+    await expect(p.issue).resolves.toEqual({ etat: "done", valeur: "ok" });
   });
 
   it("deux plantages : échec explicite ; la tâche suivante repart sur un Worker neuf", async () => {
