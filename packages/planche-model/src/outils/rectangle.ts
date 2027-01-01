@@ -34,7 +34,9 @@ import {
   viserLibre,
   viserSurPlan,
   vue,
+  lieuTrace,
 } from "./commun-formes.js";
+import { optionsTrace } from "./selection.js";
 import type { ContexteOutil, MachineOutil, Touche, Transition } from "./machine.js";
 
 export const ID_RECTANGLE = "rectangle";
@@ -121,7 +123,7 @@ function creer(etat: EtatRectangle, ctx: ContexteOutil, p: ParamsRectangle, text
   const base = remplace ? remplace.avant : ctx.modele;
   try {
     const g = geometrieRectangle(p);
-    const r = ajouterRectangle(base, g.coin, g.cote1, g.cote2);
+    const r = ajouterRectangle(base, g.coin, g.cote1, g.cote2, optionsTrace({ ...ctx, modele: base }));
     return {
       etat: {
         ...etat,
@@ -132,7 +134,7 @@ function creer(etat: EtatRectangle, ctx: ContexteOutil, p: ParamsRectangle, text
         contraint: false,
         texte,
         erreur: null,
-        derniere: { avant: base, apres: r.modele, params: p },
+        derniere: { avant: base, apres: r.modele, params: p, lieu: lieuTrace(ctx) },
       },
       modele: r.modele,
       operation: outil(ID_RECTANGLE).libelle,

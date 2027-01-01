@@ -3,7 +3,7 @@ import { comparerSiteK1, type RepereDessinK1 } from "./comparaison-k1";
 import { FORMAT_K1, lireContratK1, type ContratK1, type PorteeK1 } from "./contrat-geodata-k1";
 import { preparerTerrainSceneA10, type QualificationTerrainA10, type TerrainSceneA10 } from "./terrain-scene-a10";
 import { HoteTuilageK1 } from "./tuilage-k1";
-import type { RecuTerrainNumeriqueK1 } from "./tuilage-k1-traitements";
+import type { RecuTerrainNumeriqueK1 } from "./recu-terrain-k1";
 
 interface ReponseK1 {
   readonly contrat: unknown;

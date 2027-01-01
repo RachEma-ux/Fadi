@@ -22,6 +22,7 @@ import express from "express";
 import request from "supertest";
 import { STUDIO_CONTRACT, type StudioCommand } from "@parcours/atelier-model";
 import { studioAgentEvents, studioAgentProposals, studioAgentTokens, studioRevisions, studioVariants } from "../db/schema.js";
+import { lirePng } from "../lib/studio-png.js";
 import { studioMcpRouter } from "./mcp-studio.js";
 import { studioRouter } from "./studio.js";
 import { banc, initialiserProjet, MOT_DE_PASSE_ESSAI, type Acteur } from "../testing/studio-base-simulee.js";
@@ -209,6 +210,38 @@ describe("A15.2 — consultation spatiale : studio_emprises lit la révision enr
   });
 });
 
+describe("PLA-039 — aperçu en image d'une proposition, avant l'accord de la personne", () => {
+  const apercu = async (j: string, propositionId: string) => (await mcp(j, "tools/call", { name: "studio_apercu_proposition", arguments: { propositionId } })).body.result as { isError: boolean; structuredContent: Record<string, any>; content: { type: string; data?: string; mimeType?: string }[] };
+  const proposer = async (j: string, requestId: string) => (await outil(j, "studio_proposer_commandes", proposition(requestId))).structuredContent.proposition.id as string;
+
+  it("[+] l'agent voit la ligne qu'il propose ; rien n'est écrit, la proposition reste en attente, l'appel est journalisé", async () => {
+    const j = await jeton("editeur"), id = await proposer(j, "q-ap");
+    const avant = [nbRevisions(), tete(), structuredClone(banc.lignes.get(studioAgentProposals)), structuredClone(banc.lignes.get(studioRevisions))];
+    const r = await apercu(j, id);
+    expect(r).toMatchObject({ isError: false, structuredContent: { propositionId: id, baseRevisionId: "r1", etat: "evalue", vue: "plan", crees: ["agent-l"], modifies: [], supprimes: [], nombres: { crees: 1 } } });
+    expect(JSON.stringify(r.structuredContent)).not.toContain("base64");
+    const image = r.content.find((c) => c.type === "image")!;
+    expect(image.mimeType).toBe("image/png");
+    const png = lirePng(Buffer.from(image.data!, "base64"));
+    // Ligne de 1 m créée : verte, au milieu de l'image.
+    const k = (Math.floor(png.hauteur / 2) * png.largeur + png.largeur / 2) * 4;
+    expect([...png.rgba.slice(k, k + 3)]).toEqual([0, 120, 60]);
+    expect([nbRevisions(), tete(), banc.lignes.get(studioAgentProposals), banc.lignes.get(studioRevisions)]).toEqual(avant);
+    const journal = (await humain("editeur").get(`${S}/agents/journal`)).body.evenements as { outil: string | null }[];
+    expect(journal.some((e) => e.outil === "studio_apercu_proposition")).toBe(true);
+  });
+  it("[−] le jeton d'un autre compte ne reçoit rien ; une proposition refusée n'a plus d'aperçu", async () => {
+    const j = await jeton("editeur"), id = await proposer(j, "q-ap2");
+    const autre = await apercu(await jeton("lecteur"), id);
+    expect(autre).toMatchObject({ isError: true, structuredContent: { status: 404 } });
+    expect(autre.content.some((c) => c.type === "image")).toBe(false);
+    expect((await humain("editeur").post(`${S}/agents/propositions/${id}/refuser`)).status).toBe(200);
+    const r = await apercu(j, id);
+    expect(r).toMatchObject({ isError: true, structuredContent: { status: 409, error: "proposition_close", statut: "refusee" } });
+    expect(r.content.some((c) => c.type === "image")).toBe(false);
+  });
+});
+
 describe("TR-INV-010 — une action d'agent est distinguée d'une action humaine dans l'historique et le journal", () => {
   it("TR-INV-010 [+] historique des révisions : source « agent-mcp » pour la proposition confirmée, « authenticated-session » pour l'enregistrement humain ; journal : appels de l'agent (jeton) et décisions de la personne", async () => {
     const j = await jeton("editeur");
@@ -241,7 +274,7 @@ describe("TR-EX-031 / F.3-01 — l'adaptateur MCP est une extension déclarée ;
     const r = await humain("lecteur").get(`${S}/extensions`);
     expect(r.body.extensions[0]).toMatchObject({ declaration: { id: "fadi.studio.mcp", provenance: { source: "fadi:integre" }, misesAJour: { politique: "avec-fadi" } }, evaluation: { etat: "autorisee", chargement: "aucun" } });
     const j = await jeton("lecteur");
-    expect((await mcp(j, "tools/list")).body.result.tools).toHaveLength(6);
+    expect((await mcp(j, "tools/list")).body.result.tools).toHaveLength(7);
   });
   it("F.3-01 [−] adaptateur désactivé par l'administrateur : plus aucun outil n'agit ; déclaration avec script : refusée, rien n'est chargé ni écrit", async () => {
     vi.stubEnv("STUDIO_MCP_ACTIF", "0");

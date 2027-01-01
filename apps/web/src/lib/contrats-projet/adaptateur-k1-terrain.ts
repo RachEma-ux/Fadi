@@ -1,7 +1,7 @@
 import {
   pointGeographique, validerGeometrieSite, type EmpriseVue, type OrigineSite, type PointGeographique,
 } from "@parcours/geodata-model";
-import { versDessin, type Emplacement } from "@parcours/sandbox-planche-model";
+import { deuxDirections, ecartEnPlan, versDessin, type Emplacement } from "@parcours/sandbox-planche-model";
 import { lireContratK1, type ContratK1, type LectureK1, type PorteeK1, type VersionK1 } from "./contrat-geodata-k1";
 
 interface PointDessin {
@@ -125,16 +125,6 @@ function projeterParcelle(parcelle: ParcelleA10 | undefined, emprise: EmpriseVue
   });
 }
 
-function deuxDirections(points: readonly PointDessin[]): boolean {
-  const premier = points.find((p) => p.x !== 0 || p.y !== 0);
-  if (!premier) return false;
-  const longueur = Math.hypot(premier.x, premier.y);
-  return points.some((p) => {
-    const l = Math.hypot(p.x, p.y);
-    return l > 0 && (premier.x / longueur) * (p.y / l) !== (premier.y / longueur) * (p.x / l);
-  });
-}
-
 function controler(points: readonly PointControleA10[], emprise: EmpriseVue | null, emplacement: Emplacement, verifier: VerifierProvenance): RepereA10["controle"] {
   if (points.length < 2) return nonEvalue("points-controle-absents");
   if (points.some((p) => !verifier(p.provenance))) return nonEvalue("provenance-non-qualifiee");
@@ -154,8 +144,7 @@ function controler(points: readonly PointControleA10[], emprise: EmpriseVue | nu
     ids.add(p.id);
     positions.add(position);
     const projete = versDessin(emplacement, lon, lat);
-    const ecart = { x: projete.x - p.dessin.x, y: projete.y - p.dessin.y };
-    const distance = Math.hypot(ecart.x, ecart.y);
+    const { ecart, distance } = ecartEnPlan(projete, p.dessin);
     if (!Number.isFinite(distance)) return nonEvalue("point-controle-invalide");
     ecartMax = Math.max(ecartMax, distance);
     ecarts.push({ id: p.id, projete, ecart, distance, provenance: { ...p.provenance } });

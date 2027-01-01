@@ -550,6 +550,9 @@ faces lisses sur la face de base (25 faces). CA-PPT-9 : Alt puis ← et `1` sur 
 | Tampon | « Cliquez pour faire plusieurs copies. \| … » (`Ctrl = Déplacer.` pendant la pose) | Distance |
 | Déplacement d'un sommet | « Cliquez pour placer les éléments déplacés ou saisissez une distance. \| Alt = … \| Flèches = … » (**pas de Ctrl** : un sommet ne se copie pas) | Distance |
 
+- **Alt = pliage permis ou empêché** (PL1-178) : permis au départ et à chaque retour dans l'outil, la consigne et le bouton
+  Alt disent l'état. Empêché, un déplacement qui plierait une face voisine est refusé avec leur nombre ; le geste reste en
+  cours. Dans les deux états, un solide fermé qui s'ouvrirait, s'aplatirait, se retournerait ou se recouperait est refusé.
 - **Clic-clic, pas de glisser** : point de base (accroché de préférence), la sélection suit, clic de destination ou
   distance + Entrée. obs. `[x;y;z]` / `<dx;dy;dz>` : doc, nv.
 - **Verrouillage d'axe** pendant le déplacement : → rouge, ↑ bleu (obs), ← vert, ↓ parallèle (instr) ; mouvement =
@@ -626,6 +629,11 @@ faces lisses sur la face de base (25 faces). CA-PPT-9 : Alt puis ← et `1` sur 
 | --- | --- | --- | --- |
 | Ctrl | Échelle depuis le centre | bascule | obs |
 | Maj | Inverse uniforme / non uniforme de la poignée | maintenu | obs |
+| Alt | Repère Objet ↔ Monde, pour un seul groupe ou composant | bascule | choix Fadi (PL1-183) |
+
+- **Repère** (PL1-183) : pour un seul groupe ou composant, la boîte, les poignées et la mesure tapée suivent ses axes propres ;
+  « Objet » revient à chaque nouvelle sélection. Plusieurs objets ou une pièce de profilé : boîte du modèle, ou celle du groupe
+  ouvert, dont les axes portent l'échelle (repère « Groupe »).
 
 - Après : retour à « Cliquez sur une poignée… », sélection et poignées gardées. Échap au repos avec sélection : vide la
   sélection. obs. Composant à contour rouge verrouillé dans l'outil : instr.

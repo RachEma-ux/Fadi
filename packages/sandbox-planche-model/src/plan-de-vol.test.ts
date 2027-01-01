@@ -161,6 +161,34 @@ describe("plan de vol : progression et caméra", () => {
     expect(trajectoire(plan).length).toBe((plan.plans.length - 1) * 24 + 1);
   });
 
+  it("entre deux stations : jamais plus bas que la plus basse ni plus haut que la plus haute, à l'écran comme sur le tracé", () => {
+    const k = instantsDesStations(plan);
+    const pas = 40;
+    const trace = trajectoire(plan, pas);
+    plan.plans.slice(1).forEach((b, i) => {
+      const a = plan.plans[i]!;
+      for (let j = 0; j <= pas; j++)
+        for (const p of [cameraALaProgression(plan, k[i]! + ((k[i + 1]! - k[i]!) * j) / pas)!.position, trace[i * pas + j]!]) {
+          expect(p.z).toBeGreaterThanOrEqual(Math.min(a.position.z, b.position.z) - 1e-9);
+          expect(p.z).toBeLessThanOrEqual(Math.max(a.position.z, b.position.z) + 1e-9);
+        }
+    });
+  });
+
+  it("entre deux pièces d'un même étage, encadrées de vues lointaines : la caméra reste à hauteur des yeux, près du trajet", () => {
+    const loin = { nature: "niveau" as const, position: v3(4, -60, 90), cible: v3(4, 2, 0), duree: 1.5 };
+    const piece = (x: number) => ({ nature: "local" as const, position: v3(x, 2, 1.55), cible: v3(x, 4, 1.1), duree: 1 });
+    const vol = { champDeVision: 50, plans: [loin, piece(0), piece(8), loin] };
+    const k = instantsDesStations(vol);
+    for (let j = 0; j <= 60; j++) {
+      const p = cameraALaProgression(vol, k[1]! + ((k[2]! - k[1]!) * j) / 60)!.position;
+      expect(p.z).toBeCloseTo(1.55, 12); // aucune dalle traversée
+      expect(Math.abs(p.y - 2)).toBeLessThanOrEqual(8 / 4 + 1e-9);
+      expect(p.x).toBeGreaterThan(-8 / 4);
+      expect(p.x).toBeLessThan(8 + 8 / 4);
+    }
+  });
+
   it("précédent / suivant : d'une station à l'autre ; bornes 0 et 1", () => {
     const k = instantsDesStations(plan);
     expect(progressionVoisine(plan, 0, 1)).toBeCloseTo(k[1]!, 12);

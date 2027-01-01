@@ -6,7 +6,7 @@ import { comparerSiteK1, type RepereDessinK1 } from "./comparaison-k1";
 import { lireContratK1, type ContratK1, type PorteeK1, type VersionK1 } from "./contrat-geodata-k1";
 import { controlerFabricationG21, type RaccordG21, type ResultatG21 } from "./fabrication-geodata-g21";
 import { demandeK1, type RelireK1 } from "./lecture-k1";
-import type { RecuTerrainNumeriqueK1 } from "./tuilage-k1-traitements";
+import { grilleDuRecuK1, recuDuTerrainK1, type RecuTerrainNumeriqueK1 } from "./recu-terrain-k1";
 
 /**
  * G21-a (22.12.2026) : impression 3D du relief d'un site, raccord entre le contrôle G21 (contrat GeoData) et
@@ -27,22 +27,14 @@ export interface DemandeReliefG21 {
 export type ResultatReliefG21 = ResultatG21
   | { readonly ok: false; readonly motif: "socle" | "document" | "annule" };
 
-/** Grille du relief relu, en mètres du dessin ; une lacune reste `null`. */
+/**
+ * Grille du relief relu, en mètres du dessin ; une lacune reste `null`. `null` si le relevé n'est pas celui du document
+ * (site, version, produit, système vertical, positions) : ce que la vue 3D écarte ne se fabrique pas.
+ */
 export function grilleReliefK1(contrat: ContratK1, recu: RecuTerrainNumeriqueK1): GrilleRelief | null {
-  const { repere, terrain } = contrat;
-  if (!terrain || repere.zero === null || recu.profils.length !== terrain.profils.length) return null;
-  const emplacement = { longitude: repere.origine.lon, latitude: repere.origine.lat, nord: repere.nord };
-  const zero = repere.zero;
-  const grille: ({ x: number; y: number; z: number } | null)[][] = [];
-  for (let i = 0; i < terrain.profils.length; i++) {
-    const attendu = terrain.profils[i]!, lu = recu.profils[i];
-    if (!lu || lu.length !== attendu.length) return null;
-    grille.push(attendu.map((p, j) => {
-      const q = lu[j]!;
-      return q.altitude === null || !p.couverte ? null : { ...versDessin(emplacement, p.lon, p.lat), z: q.altitude - zero };
-    }));
-  }
-  return grille;
+  const { site, repere, terrain } = contrat;
+  if (!terrain || !recuDuTerrainK1(recu, terrain, site.empreinte)) return null;
+  return grilleDuRecuK1(repere, terrain, recu);
 }
 
 /** Raccord du mode impression : le solide fermé du relief, puis l'encombrement F22 sur le plateau. */

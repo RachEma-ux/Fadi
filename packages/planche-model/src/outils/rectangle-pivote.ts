@@ -37,6 +37,7 @@ import {
   viserSurPlan,
   vue,
 } from "./commun-formes.js";
+import { optionsTrace } from "./selection.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Touche, Transition, VueOutil } from "./machine.js";
 
 export const ID_RECTANGLE_PIVOTE = "rectangle-pivote";
@@ -111,7 +112,7 @@ function creer(etat: EtatRectanglePivote, ctx: ContexteOutil, cote2: Vec3, texte
   const cote1 = etat.cote1 as Vec3;
   if (len(cote2) < TOL) return { etat: { ...etat, texte, erreur: "La largeur doit être non nulle." } };
   try {
-    const r = ajouterRectangle(ctx.modele, p1, cote1, cote2);
+    const r = ajouterRectangle(ctx.modele, p1, cote1, cote2, optionsTrace(ctx));
     return {
       etat: { ...retour(etat), texte, erreur: null, dimensions: [len(cote1), len(cote2)] },
       modele: r.modele,

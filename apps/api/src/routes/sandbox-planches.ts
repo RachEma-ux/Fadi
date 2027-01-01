@@ -121,7 +121,7 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
     const texte = JSON.stringify(modele);
     // Même nom et même dessin que la version du serveur (réouverture de la Planche) : rien n'est écrit, la version reste.
     if (avant) {
-      const meme = (await client.query<{ meme: boolean }>("SELECT (nom = $3 AND modele = $4::jsonb) AS meme FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id, e.nom, texte])).rows[0]?.meme === true;
+      const meme = (await client.query<{ meme: boolean }>("SELECT (nom = $3 AND modele::text = ($4::jsonb)::text) AS meme FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id, e.nom, texte])).rows[0]?.meme === true;
       if (meme) {
         await client.query("ROLLBACK");
         return void res.json(fiche(avant));

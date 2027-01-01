@@ -811,6 +811,9 @@ export function objetsVue(etat: ModeleAtelier, params: ParamsVue): string[] {
     const ref = niveaux.filter((n) => n.elevation >= -1e-9).sort((a, b) => a.elevation - b.elevation)[0] ?? niveaux[0];
     for (const o of tous) if (((o.classe === "mur" && o.niveauId === ref?.id) || o.classe === "toiture") && retenu(etat, o, params)) ids.add(o.id);
   }
+  // Un mur dessiné porte le vide de ses baies, même quand la baie n'est pas dessinée (baie libre en façade, calque masqué).
+  // Le plan de masse ne dessine que l'emprise des murs : une baie ne le change pas.
+  if (params.type !== "masse") for (const o of tous) if ((o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture") && ids.has(o.params.murHoteId)) ids.add(o.id);
   return [...ids].filter((id) => etat.objets[id] || etat.definitions[id]).sort();
 }
 

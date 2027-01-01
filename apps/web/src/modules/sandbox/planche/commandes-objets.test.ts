@@ -25,7 +25,10 @@ describe("Commandes d'objet (Objets O-1, D-203)", () => {
     expect(disponibiliteObjet("diviser-courbe", { ...base, entites: 1, aretes: 1 }).motif).toBe("planche.objets.motif.courbe");
     expect(disponibiliteObjet("diviser-courbe", { ...base, entites: 1, aretes: 1, courbes: 1 }).disponible).toBe(true);
     // Les commandes d'arête et le filtre (F05) sont contextuels (barre d'actions), les commandes d'objet toujours présentes.
-    expect(COMMANDES_OBJETS.filter((c) => c.contextuelle).map((c) => c.id)).toEqual(["diviser-courbe", "filtrer-selection", "boucle-faces", "jeu-voisins", "reinitialiser-echelle", "reinitialiser-inclinaison"]);
+    expect(COMMANDES_OBJETS.filter((c) => c.contextuelle).map((c) => c.id)).toEqual(["diviser-courbe", "filtrer-selection", "boucle-faces", "jeu-voisins", "reinitialiser-echelle", "reinitialiser-inclinaison", "coller-meme-endroit"]);
+    expect(disponibiliteObjet("coller-meme-endroit", { ...base }).motif).toBe("planche.presse-papiers.vide");
+    expect(disponibiliteObjet("coller-meme-endroit", { ...base, copie: true }).disponible).toBe(true);
+    expect(disponibiliteObjet("coller-meme-endroit", { ...base, copie: true, lecture: true }).motif).toBe("planche.objets.motif.lecture");
     expect(COMMANDES_OBJETS.map((c) => c.id)).not.toContain("diviser");
     expect(disponibiliteObjet("boucle-faces", { ...base, lecture: true, faces: 1, entites: 1 }).disponible).toBe(true);
     expect(disponibiliteObjet("jeu-voisins", { ...base, lecture: true, objets: 1, entites: 1 }).disponible).toBe(true);

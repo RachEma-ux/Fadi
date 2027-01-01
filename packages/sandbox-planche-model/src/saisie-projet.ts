@@ -12,7 +12,8 @@
  * Aucune valeur réglementaire n'est fournie : le ressaut maximal est saisi avec sa source, sinon « non évalué ».
  */
 import { type ParametreProjet, type ReglagesPlanche, type UniteSaisie, REGLAGES_DEFAUT } from "./annotations.js";
-import { type Id, type Modele, type Resultat, copier, deplacer, mettreAEchelle, modifierAnnotations } from "./geometrie-libre.js";
+import { contexteDuChemin } from "./cotes.js";
+import { type Id, type Modele, type Resultat, appliquer, copier, deplacer, inverserMatrice, isolerGroupesEdition, mettreAEchelle, modifierAnnotations } from "./geometrie-libre.js";
 import type { UniteLongueur } from "./saisie-vcb.js";
 import { type Vec3, TOL, add, dist, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
 
@@ -210,30 +211,46 @@ export function repeterGuide(m: Modele, guide: Id, pas: Vec3, reseau: { copies: 
 
 // ————————————————————————————————————————————————————————————— Arête et sommets (n° 34)
 
-/** Sommets monde d'une arête de la racine. */
-function areteRacine(m: Modele, arete: Id): { a: Id; b: Id; pa: Vec3; pb: Vec3 } {
-  const x = m.racine.aretes[arete];
-  if (!x) throw new RangeError("Arête introuvable (seules les arêtes du contexte ouvert se modifient).");
-  const pa = m.racine.sommets[x.a]?.position;
-  const pb = m.racine.sommets[x.b]?.position;
-  if (!pa || !pb) throw new RangeError("Arête incomplète.");
-  return { a: x.a, b: x.b, pa, pb };
+/** Contexte ouvert par un chemin d'occurrences (racine si vide) : modèle prêt à l'édition, passages au dessin et retour. */
+function contexteOuvert(m: Modele, chemin: readonly Id[]) {
+  const dans = chemin[chemin.length - 1];
+  // Un groupe copié, ou rangé dans un groupe copié, devient unique : ses copies ne bougent pas. Un composant reste partagé.
+  const base = dans === undefined ? m : isolerGroupesEdition(m, dans, chemin);
+  const x = contexteDuChemin(base, chemin);
+  const inverse = x?.M ? inverserMatrice(x.M) : null;
+  if (!x || (x.M && !inverse)) throw new RangeError("Le groupe ouvert est introuvable ou aplati : rien n'est modifié.");
+  const { contexte, M } = x;
+  return {
+    base,
+    contexte,
+    monde: (p: Vec3): Vec3 => (M ? appliquer(M, p) : p),
+    /** Vecteur du dessin ramené dans le repère du contexte (rotation, échelle et miroir compris). */
+    vecteur: (v: Vec3): Vec3 => (inverse ? sub(appliquer(inverse, v), appliquer(inverse, v3(0, 0, 0))) : v),
+    options: dans === undefined ? {} : { dans },
+  };
 }
 
-/** Longueur d'une arête : le second sommet glisse le long de l'arête ; la géométrie connectée suit (une opération). */
-export function changerLongueurArete(m: Modele, arete: Id, longueur: number): Resultat {
+/** Longueur d'une arête du contexte ouvert, mesurée dans le dessin : le second sommet glisse le long de l'arête ; la géométrie connectée suit (une opération). */
+export function changerLongueurArete(m: Modele, arete: Id, longueur: number, chemin: readonly Id[] = []): Resultat {
   if (!Number.isFinite(longueur) || longueur <= TOL) throw new RangeError("Saisissez une longueur positive.");
-  const x = areteRacine(m, arete);
-  const L = dist(x.pa, x.pb);
+  const c = contexteOuvert(m, chemin);
+  const x = c.contexte.aretes[arete];
+  if (!x) throw new RangeError("Arête introuvable (seules les arêtes du contexte ouvert se modifient).");
+  const a = c.contexte.sommets[x.a]?.position;
+  const b = c.contexte.sommets[x.b]?.position;
+  if (!a || !b) throw new RangeError("Arête incomplète.");
+  const d = sub(c.monde(b), c.monde(a));
+  const L = len(d);
   if (L <= TOL) throw new RangeError("Arête de longueur nulle.");
-  return deplacer(m, [x.b], scale(normalize(sub(x.pb, x.pa)), longueur - L));
+  return deplacer(c.base, [x.b], c.vecteur(scale(normalize(d), longueur - L)), c.options);
 }
 
-/** Coordonnées d'un sommet : le sommet est déplacé à la position saisie ; la géométrie connectée suit. */
-export function placerSommet(m: Modele, sommet: Id, position: Vec3): Resultat {
-  const p = m.racine.sommets[sommet]?.position;
+/** Coordonnées d'un sommet du contexte ouvert, dans le repère du dessin : le sommet va à la position saisie ; la géométrie connectée suit. */
+export function placerSommet(m: Modele, sommet: Id, position: Vec3, chemin: readonly Id[] = []): Resultat {
+  const c = contexteOuvert(m, chemin);
+  const p = c.contexte.sommets[sommet]?.position;
   if (!p) throw new RangeError("Sommet introuvable.");
-  return deplacer(m, [sommet], sub(position, p));
+  return deplacer(c.base, [sommet], c.vecteur(sub(position, c.monde(p))), c.options);
 }
 
 // ————————————————————————————————————————————————————————————— Remise à l'échelle d'un import (n° 47)

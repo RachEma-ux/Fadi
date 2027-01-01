@@ -3,7 +3,7 @@
  *
  * Une maison de deux niveaux et un toit posés l'un sur l'autre, trois balises, un plan de vol accepté. Dans un plan, l'étage monte de 3 m et la
  * toiture est cachée. « Lire ce plan » joue le mouvement ; l'appareil qui réduit les animations montre la fin sans
- * mouvement. Balise non montrée : champs inactifs. Le dessin ne change pas.
+ * mouvement. Balise non visible : champs inactifs. Le dessin ne change pas.
  *
  *   BASE_URL=http://localhost:3001 API_LOG=api.log NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-calques-animes.mjs
  *   QUATRE_VUES=1 : 390 et 1280 px, en français et en anglais.

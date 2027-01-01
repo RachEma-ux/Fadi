@@ -168,6 +168,18 @@ const DESSINS: Record<string, Record<string, string>> = { "1": {
   facade: "33f7d9e034fce6a5b45cfc2ae47cab5d",
   axonometrie: "a7af4db19916b05c9e4073d2093dd3bc",
   isometrique: "85777013788a226ca9f6296e1ce7a284",
+},
+// Un mur dessiné porte le vide de toutes ses baies, même non dessinées : coupe, façade et axonométrie changent. Les autres
+// vues gardent leur dessin : seule change leur empreinte, écrite dans le document, qui nomme la version.
+"2": {
+  plan: "07794bf75a32e6e118c8b03808335e93",
+  "plan-etage": "86b253234f085f157df77fd40b26be01",
+  masse: "9a282b9f83cd41667387c39a93c1e911",
+  detail: "cd6cee75c4764c1d3dbc4eeed3e25409",
+  coupe: "be6adb6a489c1a4aace1d0979ea00b3f",
+  facade: "ea783e727937e59338381d63b2f259bf",
+  axonometrie: "8423bc72c0aff05efaf4ed0660fe47ee",
+  isometrique: "154746ecef7a72d969af2a06c7185665",
 } };
 const IFC: Record<string, string> = { "1": "4e39692596825f9d93c15d8eca897af8" };
 // L'empreinte couvre aussi les trous de dalle et les noyaux rendus par le rapport ; les octets du rapport n'ont pas changé.

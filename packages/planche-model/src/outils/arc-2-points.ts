@@ -45,7 +45,9 @@ import {
   viserLibre,
   viserSurPlan,
   vue,
+  lieuTrace,
 } from "./commun-formes.js";
+import { optionsTrace } from "./selection.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Transition, VueOutil } from "./machine.js";
 
 export const ID_ARC_2_POINTS = "arc-2-points";
@@ -146,9 +148,9 @@ function creer(
   const cotes = opts.cotes ?? etat.cotes;
   const base = remplace ? remplace.avant : ctx.modele;
   try {
-    const r = ajouterArc(base, pointsArc(a, cotes), { centre: a.centre, rayon: a.rayon, normale: a.normale });
+    const r = ajouterArc(base, pointsArc(a, cotes), { centre: a.centre, rayon: a.rayon, normale: a.normale }, optionsTrace({ ...ctx, modele: base }));
     const fleche = flecheDe(a);
-    const derniere = { avant: base, apres: r.modele, params: { arc: a, cotes, fleche } };
+    const derniere = { avant: base, apres: r.modele, params: { arc: a, cotes, fleche }, lieu: lieuTrace(ctx) };
     const fin = finArc(a);
     const suivant: EtatArc2Points = opts.enchainer
       ? { ...retour(etat), etape: 2, debut: fin, normale: a.normale, tangente: tangenteArc(a, fin) }

@@ -17,6 +17,7 @@ import { type Inference, geometrieVisible, inferer } from "../inference.js";
 import { geometrieDuTexte } from "../police-geometrique.js";
 import { type Vec3, add, cross, len, normalize, scale, v3 } from "../vecteur.js";
 import { contexteSaisie, mesures, messageErreur } from "./commun-formes.js";
+import { optionsTrace } from "./selection.js";
 import { consigneDe, vueModif } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, OptionOutil, Transition, VueOutil } from "./machine.js";
 
@@ -149,7 +150,7 @@ export const machineTexte3D: MachineOutil<EtatTexte3D> = {
         try {
           const { faces, ignores } = facesDuTexte3D(etat, i.point, planDePose(ctx, i), etat.alignement);
           if (faces.length === 0) return { etat: { ...etat, inference: i, erreur: ignores.length ? `Aucun caractère connu dans « ${etat.texte} » (ignorés : ${ignores.join(" ")}).` : "Texte vide." } };
-          const r = creerGroupeDepuisFaces(ctx.modele, faces, { nom: `Texte 3D « ${etat.texte.replace(/\s+/g, " ").trim()} »`, genre: "composant" });
+          const r = creerGroupeDepuisFaces(ctx.modele, faces, { nom: `Texte 3D « ${etat.texte.replace(/\s+/g, " ").trim()} »`, genre: "composant", ...optionsTrace(ctx) });
           return {
             etat: { ...initial(etat.alignement), inference: i, erreur: ignores.length ? `Caractères ignorés (hors police géométrique) : ${ignores.join(" ")}.` : null },
             modele: r.modele,

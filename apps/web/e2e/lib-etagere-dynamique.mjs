@@ -32,7 +32,8 @@ export const semer = async (page, g) => {
   }), g.texte);
   await page.reload();
   await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60_000 });
-  await page.waitForFunction((id) => !!window.fadiPlanche?.modele().racine.occurrences[id], g.id);
+  // Sans objet nommé, la graine se reconnaît à ses faces libres.
+  await page.waitForFunction((id) => { const r = window.fadiPlanche?.modele().racine; return !!r && (id ? !!r.occurrences[id] : Object.keys(r.faces).length > 0); }, g.id ?? null);
 };
 export const etat = (page, id) => page.evaluate((i) => {
   const m = window.fadiPlanche.modele();

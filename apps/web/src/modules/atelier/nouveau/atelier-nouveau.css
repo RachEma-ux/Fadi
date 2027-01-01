@@ -570,6 +570,25 @@
 .inspecteur-proprietes .champ {
   padding: 0;
 }
+/* Type : la liste prend toute la largeur, « Gérer le type » passe dessous. */
+.atelier-n .champ-type {
+  grid-template-columns: 1fr;
+  gap: 0.25rem;
+}
+.champ-type dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.champ-type select {
+  flex: 1;
+  width: auto;
+}
+.champ-type .inspecteur-gerer-type {
+  flex: 0 0 100%;
+  margin: 0;
+}
 .statut {
   font-size: 0.75em;
   color: var(--atelier-doux);
@@ -1041,12 +1060,6 @@
   }
   .vue3d-commandes > * {
     flex: none;
-  }
-  .vue3d-commandes select,
-  .vue3d-commandes button,
-  .vue3d-case,
-  .vue3d-curseur {
-    min-height: 40px;
   }
 }
 
@@ -2589,6 +2602,28 @@
   height: 1.5rem;
   padding: 0;
   border: 1px solid var(--atelier-ligne);
+}
+/* Au doigt : 44 px pour chaque commande de la vue 3D ; à la souris, 32 px, pour ne pas couvrir le modèle. */
+@media (pointer: coarse), (max-width: 760px) {
+  .vue3d-commandes select,
+  .vue3d-commandes button,
+  .vue3d-case,
+  .vue3d-curseur,
+  .vue3d-ligne input,
+  .vue3d-enregistrees > summary,
+  .vue3d-styles > summary,
+  .vue3d-annotation-saisie input,
+  .vue3d-annotation-saisie button {
+    min-height: 44px;
+  }
+  .vue3d-commandes button {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .vue3d-styles input[type="color"] {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 /* ---------------------------------------------------------------------------------------------------------------

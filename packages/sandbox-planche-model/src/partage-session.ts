@@ -52,8 +52,8 @@ const SECTIONS: Readonly<Record<Exclude<keyof Annotations, "visiteClient" | "poi
   planDeVol: true, parcoursVisite: true, presentation: true, exigencesBim: true, zonesThermiques: true,
   schemasParametriques: true, classementMetre: true,
 };
-type ReglageFiltre = "pointDeBase" | "emplacement" | "ficheProjet" | "donneesExtensions";
-/** Réglages sans position ; les quatre autres sont filtrés à part. */
+type ReglageFiltre = "pointDeBase" | "pointsControle" | "emplacement" | "ficheProjet" | "donneesExtensions";
+/** Réglages sans position ; les autres sont filtrés à part (les points de contrôle ne partent jamais : ils disent où est la parcelle). */
 const REGLAGES: Readonly<Record<Exclude<keyof ReglagesPlanche, ReglageFiltre>, true>> = {
   accrochageLongueur: true, accrochageAngle: true, extremitesTexte: true, alignerTexte: true, extremitesCote: true, alignerCote: true,
   formatCote: true, styleCote: true, stylesCote: true, uniteSaisie: true, parametres: true, ressautMax: true, controle: true,

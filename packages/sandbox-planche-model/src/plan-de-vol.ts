@@ -252,16 +252,35 @@ export function instantsDesStations(p: PlanDeVol): number[] {
 
 const adoucir = (u: number): number => u * u * (3 - 2 * u);
 
-/** Catmull-Rom uniforme entre p1 et p2. */
-function catmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, u: number): Vec3 {
+/**
+ * Courbe entre p1 et p2 (Hermite, tangentes de Catmull-Rom), dont l'élan est borné : une station voisine très éloignée, comme
+ * la vue du dessus d'un niveau, ne jette plus la caméra sous le sol ou hors du bâtiment entre deux pièces.
+ * - à l'horizontale, l'élan ne dépasse pas la distance entre les deux stations ;
+ * - en hauteur, la courbe ne sort jamais de l'intervalle entre les deux stations (élan dans le sens du trajet, au plus trois
+ *   fois l'écart) : à hauteur égale, elle y reste.
+ * La vitesse est nulle à chaque station (`adoucir`) : borner chaque tronçon à part ne crée pas d'à-coup.
+ */
+function courbeBornee(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, u: number): Vec3 {
+  const corde = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  const dz = p2.z - p1.z;
+  const elan = (a: Vec3, b: Vec3): Vec3 => {
+    const x = (b.x - a.x) / 2;
+    const y = (b.y - a.y) / 2;
+    const z = (b.z - a.z) / 2;
+    const k = Math.min(1, corde / Math.max(Math.hypot(x, y), 1e-12));
+    return v3(x * k, y * k, z * dz > 0 ? Math.sign(dz) * Math.min(Math.abs(z), 3 * Math.abs(dz)) : 0);
+  };
+  const m1 = elan(p0, p2);
+  const m2 = elan(p1, p3);
   const u2 = u * u;
   const u3 = u2 * u;
-  const k = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u2 + (-a + 3 * b - 3 * c + d) * u3);
-  return v3(k(p0.x, p1.x, p2.x, p3.x), k(p0.y, p1.y, p2.y, p3.y), k(p0.z, p1.z, p2.z, p3.z));
+  // Écrite depuis p1 : à hauteur égale, aucun arrondi ne fait bouger la hauteur.
+  const h = (a: number, b: number, da: number, db: number) => a + (b - a) * (3 * u2 - 2 * u3) + da * (u3 - 2 * u2 + u) + db * (u3 - u2);
+  return v3(h(p1.x, p2.x, m1.x, m2.x), h(p1.y, p2.y, m1.y, m2.y), h(p1.z, p2.z, m1.z, m2.z));
 }
 
 /**
- * Caméra à la progression `t` : la station suit une courbe qui passe par chaque station (Catmull-Rom), adoucie à chaque
+ * Caméra à la progression `t` : la station suit une courbe bornée qui passe par chaque station, adoucie à chaque
  * passage ; la visée glisse d'une visée à l'autre. `verticales` : part du redressement (0 à 1), absente sans lui.
  */
 export function cameraALaProgression(p: PlanDeVol, t: number): { readonly position: Vec3; readonly cible: Vec3; readonly plan: number; readonly verticales?: number } | null {
@@ -278,7 +297,7 @@ export function cameraALaProgression(p: PlanDeVol, t: number): { readonly positi
   const pos = (j: number) => p.plans[Math.min(n - 1, Math.max(0, j))]!.position;
   const a = p.plans[i]!;
   const b = p.plans[i + 1]!;
-  return { position: catmullRom(pos(i - 1), pos(i), pos(i + 1), pos(i + 2), s), cible: add(a.cible, scale(sub(b.cible, a.cible), s)), plan, ...(a.verticales || b.verticales ? { verticales: (a.verticales ? 1 - s : 0) + (b.verticales ? s : 0) } : {}) };
+  return { position: courbeBornee(pos(i - 1), pos(i), pos(i + 1), pos(i + 2), s), cible: add(a.cible, scale(sub(b.cible, a.cible), s)), plan, ...(a.verticales || b.verticales ? { verticales: (a.verticales ? 1 - s : 0) + (b.verticales ? s : 0) } : {}) };
 }
 
 /** Points de la trajectoire (pour la tracer dans la vue). */
@@ -287,7 +306,7 @@ export function trajectoire(p: PlanDeVol, pas = 24): Vec3[] {
   if (n < 2) return p.plans.map((x) => x.position);
   const r: Vec3[] = [];
   const pos = (j: number) => p.plans[Math.min(n - 1, Math.max(0, j))]!.position;
-  for (let i = 0; i < n - 1; i++) for (let k = 0; k < pas; k++) r.push(catmullRom(pos(i - 1), pos(i), pos(i + 1), pos(i + 2), k / pas));
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < pas; k++) r.push(courbeBornee(pos(i - 1), pos(i), pos(i + 1), pos(i + 2), k / pas));
   r.push(pos(n - 1));
   return r;
 }

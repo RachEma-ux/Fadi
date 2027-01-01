@@ -645,6 +645,9 @@ jobs:
   # recettes qui laissent un état visible de tous (extensions, F12 matières, bibliothèque, textures, coloris, exigences)
   # ni celles qui passaient avant un tel état (lot 5 de la Planche, avant planche-site-*) ; ni parcours, geodata,
   # complements et organisations.
+  # Onzième tranche `geodata-b` (1er janvier 2027) : geodata durait 29 à 33 min et a dépassé le délai de 40 min sur la tête
+  # de la PR 971. Les diagrammes (geodata-g17 à sites-projet) et geodata-pannes passent dans `geodata-b`, dans leur ordre
+  # relatif. Les recettes de relief restent dans complements : k1-raccord y installe GDAL et relance l'API avec son dossier.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
     needs: reprise
@@ -661,7 +664,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [parcours, complements, geodata, organisations, atelier, planche, planche-suite, p2, planche-b, p2-b]
+        shard: [parcours, complements, geodata, geodata-b, organisations, atelier, planche, planche-suite, p2, planche-b, p2-b]
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -1282,7 +1285,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/geodata-source-3d node apps/web/e2e/geodata-source-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData G17 — diagramme multicouche des Études, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-g17.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-g17.mjs 2>&1 | tee -a e2e.log
@@ -1292,43 +1295,43 @@ jobs:
           set -o pipefail
           GEODATA_CAPTURES=atelier-captures/geodata-site-plis node apps/web/e2e/geodata-site-plis.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L02 (T02) — découpage analytique par zone, références immuables, base jetable (apps/web/e2e/geodata-gde-decoupage.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-decoupage.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-11 — verdicts et export SVG du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde11.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData G22-c — rapport territorial privé, période de l'indicateur, refus 403 et impression (apps/web/e2e/geodata-g22-rapport.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-g22-rapport.mjs 2>&1 | tee -a e2e.log
       # GDE-b (T03, T07, axonométrie) : hôte Études avec témoins synthétiques, sans base ni source réelle ; le stockage
       # réel des instantanés est vérifié par la suite DB-3 geodata-diagrammes.test.ts. E2E_DEFAUT reprend ces appels.
       - name: Recette GeoData GDE-b — calques et révisions du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-calques.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-calques.mjs 2>&1 | tee -a e2e.log
       # GDE-L04b : Chromium sans WebGL, fond 2D du diagramme en repli SVG (GET /diagrammes/fond interceptée), MapLibre et
       # tuiles jamais demandés ; la route réelle est vérifiée par la suite DB-3 geodata-diagrammes.test.ts.
       - name: Recette GeoData GDE-L04b — fond du diagramme sans WebGL, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-sans-webgl.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-sans-webgl.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L08 — repères 2D, légende et preuves des valeurs, FR/EN à 1 280 et 390 px (apps/web/e2e/gde-annotations.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-annotations.mjs 2>&1 | tee -a e2e.log
       # GDE-L09 : archive du catalogue L09.0 (TSV, geodata_fichiers, idempotente) puis T07, catalogue thématique monté dans
       # DiagrammeEtude, relecture de preuve, verrou commun avec l'enregistrement. Crée des comptes : exclue de la préproduction.
       - name: Recette GeoData GDE-L09 — catalogue thématique des 36 familles, activation sur preuve, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-catalogue.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           DATABASE_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e node --import tsx apps/api/src/db/geodata-gde-catalogue.ts
@@ -1336,41 +1339,41 @@ jobs:
       # GWS-552 : essais du Colorgram (modèle, portée, réponses), puis le vrai moteur de carte sur un Vite local, sans API ni
       # compte. La maquette d'origine (prototype.playwright.mjs) demande son fichier HTML, absent du dépôt : non jouée ici.
       - name: Recette native du Colorgram — contours, sol et fond image protégé sur la carte GeoData (apps/web/e2e/geodata-colorgram-carte-native.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node --experimental-strip-types --test apps/web/e2e/colorgram/modele.test.mjs apps/web/e2e/colorgram/scope.test.mjs apps/web/e2e/colorgram/reponses.playwright.mjs 2>&1 | tee -a e2e.log
           node apps/web/e2e/geodata-colorgram-carte-native.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-gabarits.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — axonométrie des calques (apps/web/e2e/gde-axonometrie.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
       # STU-064 : repères 3D posés sur leur calque, éclaté puis rassemblé, vingt ouvertures sans objet WebGL restant.
       - name: Recette GeoData — repères dans l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-reperes-3d.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-reperes-3d.mjs 2>&1 | tee -a e2e.log
       # X-174 : mode Diagramme de Source, WebGL actif, API réelle sur PostGIS. Crée un compte et des sources : exclue de la
       # préproduction (E2E_HORS).
       - name: Recette GeoData — de Source à la vue 3D du diagramme, base jetable (apps/web/e2e/geodata-source-diagramme-3d.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-source-diagramme-3d node apps/web/e2e/geodata-source-diagramme-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L07 — éclaté et empilement des calques, FR 1 280 et EN 390 px (apps/web/e2e/gde-eclate.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-eclate.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-L10 — lecture narrative de l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-timeline.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-timeline.mjs 2>&1 | tee -a e2e.log
@@ -1382,7 +1385,7 @@ jobs:
       # GDE-L05 : exports SVG multicouche, PDF et DXF d'une révision enregistrée, sous verdict serveur (simulé ; le
       # verdict réel est couvert par la suite DB-3 geodata-diagrammes-exports.test.ts). Captures FR 1 280 et EN 390.
       - name: Recette GeoData GDE-L05 — exports SVG, PDF et DXF du diagramme, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-exports.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-gde-exports node apps/web/e2e/geodata-gde-exports.mjs 2>&1 | tee -a e2e.log
@@ -1405,7 +1408,7 @@ jobs:
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
       - name: Recette GeoData — SU-7, chaîne Source universelle sur un site de projet (apps/web/e2e/recette-p118.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/recette-su7 node apps/web/e2e/recette-p118.mjs 2>&1 | tee -a e2e.log
@@ -1427,14 +1430,14 @@ jobs:
       # Sites de projet (27 novembre 2026) : base dédiée `sites_*` servie à GeoData (bouton « Sites »), à la Planche (menu
       # « Sites » du bandeau) et à l'étape 01 (« Enregistrer comme site de projet »), import / export du fichier d'échange.
       - name: Recette Sites de projet — GeoData, Planche, étape 01 (apps/web/e2e/sites-projet.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/sites-projet node apps/web/e2e/sites-projet.mjs 2>&1 | tee -a e2e.log
       # GWS-300 : panne, délai, annulation, deux demandes et quota, dits à l'écran avec leur reprise. La recette lance sa
       # propre API, branchée sur un fournisseur simulé, et tient des verrous en base : hors préproduction (E2E_HORS).
       - name: Recette GeoData en panne, sur base jetable uniquement (apps/web/e2e/geodata-pannes.mjs)
-        if: ${{ matrix.shard == 'complements' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui OUT=atelier-captures/geodata-pannes node apps/web/e2e/geodata-pannes.mjs 2>&1 | tee -a e2e.log
@@ -1955,6 +1958,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-point-de-base node apps/web/e2e/planche-point-de-base.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'écart entre la parcelle et le bâtiment (D20, PLA-016) — points saisis, non évalué sans point, Annuler (apps/web/e2e/planche-controle-position.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-controle-position node apps/web/e2e/planche-controle-position.mjs 2>&1 | tee -a e2e.log
       - name: Recette des locaux (cas 4, étape 3) — local sur face de sol, surface qui suit la paroi, contour ouvert (apps/web/e2e/planche-locaux.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -2098,6 +2106,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-emplacement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette X-360 — autour du bâtiment dans la présentation publiée, section pliée, deux versions avec et sans abords, crédits non déclarés, accord retirable, crédits du lecteur, FR et EN, 1 280 px et 390 px (apps/web/e2e/planche-abords-presentation.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-abords-presentation node apps/web/e2e/planche-abords-presentation.mjs 2>&1 | tee -a e2e.log
       - name: Recette T12-6 — contexte depuis un jeu GeoData (Maj+T, Maj+W, mode Jeu de contexte), rôle déclaré ou à choisir, seules les couches prêtes lues, pose en un pas, état changé refusé, côté au format de la langue, FR 1 280 px et EN 390 px (apps/web/e2e/planche-contexte-jeu.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2751,6 +2764,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-emplacement-soleil node apps/web/e2e/planche-emplacement-soleil.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PLA-442, publication d'avant le portage du lecteur — fichier hors ligne et lien produits par le code du 19.12.2026, mêmes plans, textes, caméras et dessin, audience jamais élargie, téléphone (apps/web/e2e/planche-publication-ancienne.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-publication-ancienne node apps/web/e2e/planche-publication-ancienne.mjs 2>&1 | tee -a e2e.log
       - name: Recette PLA-302, grande scène — zones hors de l'image non dessinées, clic sur la bonne boîte, même image après perte du contexte de la carte graphique, téléphone et anglais (apps/web/e2e/planche-grande-scene.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
@@ -2959,6 +2977,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la Planche changée sur un autre appareil (X-433) — inchangée ici, elle s'ouvre dans la version du compte sans question, même liste lente ; geste en cours, outil commencé ou dessin jamais envoyé, la question reste (apps/web/e2e/planche-changee-ailleurs.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-changee-ailleurs node apps/web/e2e/planche-changee-ailleurs.mjs 2>&1 | tee -a e2e.log
       - name: Recette de deux ouvertures rapprochées — une seconde Planche demandée avant que la première soit à l'écran, puis « Enregistrer sous », chaque dessin reste sous sa Planche, sur l'appareil et sur le compte (apps/web/e2e/planche-ouvertures-rapprochees.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -3322,6 +3345,36 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-face-camera node apps/web/e2e/planche-face-camera.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-face-camera/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-face-camera.mjs 2>&1 | tee -a e2e.log
+      - name: Recette C01-145, arête dans un groupe ouvert — longueur et sommets lus et saisis dans le repère du dessin, groupe tourné et étiré, copie inchangée, téléphone et anglais (apps/web/e2e/planche-arete-groupe.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-arete-groupe node apps/web/e2e/planche-arete-groupe.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-arete-groupe/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-arete-groupe.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PL1-212, « Coller au même endroit » — mêmes coordonnées du dessin dans un groupe tourné et étiré, par-dessus l'original, après avoir coupé, un seul Annuler, téléphone et anglais (apps/web/e2e/planche-coller-meme-endroit.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-coller-meme-endroit node apps/web/e2e/planche-coller-meme-endroit.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-coller-meme-endroit/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-coller-meme-endroit.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PL1-178, touche Alt de Déplacer — pliage permis ou empêché dit par la consigne et le bouton, motif du refus lisible en entier, valeur reprise par Entrée, téléphone et anglais (apps/web/e2e/planche-deplacer-pliage.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-deplacer-pliage node apps/web/e2e/planche-deplacer-pliage.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-deplacer-pliage/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-deplacer-pliage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PL1-183, Échelle sur les axes d'un objet tourné — mesure tapée sur l'axe montré, copie en miroir, Alt et repère dits par la consigne, deux objets dans la boîte du modèle, téléphone et anglais (apps/web/e2e/planche-echelle-objet.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-echelle-objet node apps/web/e2e/planche-echelle-objet.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-echelle-objet/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-echelle-objet.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Retourner dans une copie ouverte — composant posé deux fois, les plans passent par le centre de la copie ouverte seule, un seul Annuler, téléphone et anglais (apps/web/e2e/planche-retourner-copie.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-retourner-copie node apps/web/e2e/planche-retourner-copie.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-retourner-copie/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-retourner-copie.mjs 2>&1 | tee -a e2e.log
       - name: Recette G1-007 et X-213, toiture supprimée et lucarne pointée — le mur reprend sa hauteur et se scinde, un mur verrouillé est nommé, un clic refusé retire l'aperçu, téléphone et anglais (apps/web/e2e/planche-toiture-supprimee.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

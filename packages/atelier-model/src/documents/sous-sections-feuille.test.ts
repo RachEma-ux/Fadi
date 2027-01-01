@@ -4,7 +4,8 @@
  * et son empreinte, telles qu'avant LOD-4c (empreintes SHA-256 relevées sur main 2ebbed33, relevées à nouveau après le
  * recalage des dalles P.118 sur l'emprise de 671,908 m², DALLES-P118, puis après la reprise des façades du projet
  * retenu « Peau flottante » révision 1, Façade P.118 : murs de façade plus courts, baies du retenu, hôte de deux portes, une
- * fenêtre de plus, enfin après X-054 : 27 escaliers au lieu de 32, les 5 références de plan n'étant plus comptées et dites à côté du titre). Il en va de même quand
+ * fenêtre de plus, enfin après X-054 : 27 escaliers au lieu de 32, les 5 références de plan n'étant plus comptées et dites à côté du titre).
+ * Relevées une dernière fois à la version 2 du calcul des dessins, que l'empreinte nomme : le dessin lui-même n'a pas changé. Il en va de même quand
  * aucune ligne de sous-section ne tient (omission complète, y compris au-dessus du cartouche).
  */
 import { accord } from "../accord.js";
@@ -19,6 +20,7 @@ import { CARTOUCHE, composerFeuille, composerFeuilleDefinition, empreinteFeuille
 import { pdfFeuille } from "./rendu-pdf.js";
 import { svgFeuille } from "./rendu-svg.js";
 import { csvTableau, empreinteAvecSousSections, genererTableau, rapportQuantitesHtml } from "./tableaux.js";
+import { entreesVersionnees, VERSION_CALCUL_DESSINS } from "./version-calcul.js";
 
 const lot = (commands: Commande[], requestId = "req"): Enveloppe => ({ requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: "test", commands });
 const JEU = JSON.parse(readFileSync(new URL("../../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url), "utf8")) as JeuNatif;
@@ -90,9 +92,9 @@ describe("LOD-4c · sous-section dessinée sous le tableau placé", () => {
     expect(empreinteAvecSousSections(t)).not.toBe(t.empreinte);
     const params = e.definitions["fq"]!.params as unknown as ParamsFeuille;
     expect(f.empreinte).toBe(empreinteFeuille(e, params, projet));
-    expect(f.empreinte).not.toBe(empreinteDe({ params, vues: [], projet, tableaux: [["synthese", t.empreinte]] }));
+    expect(f.empreinte).not.toBe(empreinteDe(entreesVersionnees({ params, vues: [], projet, tableaux: [["synthese", t.empreinte]] }, VERSION_CALCUL_DESSINS)));
     const sans = sansTrous(e);
-    expect(empreinteFeuille(sans, params, projet)).toBe(empreinteDe({ params, vues: [], projet, tableaux: [["synthese", genererTableau(sans, "synthese").empreinte]] }));
+    expect(empreinteFeuille(sans, params, projet)).toBe(empreinteDe(entreesVersionnees({ params, vues: [], projet, tableaux: [["synthese", genererTableau(sans, "synthese").empreinte]] }, VERSION_CALCUL_DESSINS)));
   });
 
   it("placée trop bas : lignes omises signalées, rien d'inventé", () => {
@@ -197,24 +199,24 @@ describe("LOD-4c · la sous-section ne recouvre jamais le cartouche", () => {
 });
 
 const TEMOIN_OMISE = {
-  svg: "915019e33238d24404b1f4456a09bde4bc2ae601f1bf9fafc8633ed9f8b2540d",
-  pdf: "22a799fb3e12933b5468d60978c7844b8afa5d14d90ca21b0da82c636f3a5770",
-  empreinte: "5ad9697d48ba18fe",
+  svg: "ae142b3e8f6147161e432d535d4ef15f65fa197efa01fdfb368b79fc295b4c40",
+  pdf: "2c2aade4b3083461648ea9e3644f2c2238a50d2ca788a49f6e810a4e15e4a38e",
+  empreinte: "3bb3872d23175ce6",
   tableau: "044f444efba4fea1",
 };
 const TEMOIN_CARTOUCHE = {
-  svg: "ec6b28bdc8ae1ace438c2789b593bdaf0c186cbae7641926e31a04e72864a8d0",
-  pdf: "61374693438b9c0007a21119c83161884ca1b0e87ce9056464123bc779a1b046",
-  empreinte: "d1c509b73958d853",
+  svg: "d1c5d20b27b6a72f67268e275ee681ebfdafe80727e4a488b1792aef50b7790b",
+  pdf: "fa1a827053973b164b30c573a290b39182ce959db3c547d148aa8a9e43912233",
+  empreinte: "25c997a7741922eb",
 };
 const TEMOIN_SANS_TROUS = {
-  svg: "5d8ddb7afbb629d7e04fd5302c8642b23073a2ce4fa3db4c83a4678eb9d69ea4",
-  pdf: "52adaceff6a97638db2a38bc4c278e34976f79d9f26912673f4a777ef5ba0ce9",
-  empreinte: "f40553d3ba618855",
+  svg: "3b45adda19c909fc84b0c7f464382949af9633107764024fde6ab9d0a948d792",
+  pdf: "87cf36e8a50e5cec7a6fa74713af0c1174a9a12960d024e698d7f4517c15e840",
+  empreinte: "7f6e96030f4abb5d",
 };
 const TEMOIN_PORTES = {
-  svg: "a01a9415b0921f5881dd5e788c6fe8930cbb2dc9d5d193f20eec87433798ed41",
-  pdf: "b5a15bbb28e898627fccca50c026bb12ea4ba443c05d469458b80990ec91cc3b",
-  empreinte: "3005018e91469d67",
+  svg: "d103008090b32ab0b8a34c45b6966403216e122c2324b40cd3381a266f78a5b3",
+  pdf: "9ae51c1ca1c8ade2c084860a3c005f55b0465c2657ab2938a65519e157b2762e",
+  empreinte: "a5d31bfec6f1405f",
 };
 const TEMOIN_RAPPORT = "7980e61bc8715138e22ba7f547dab13602f9cb6bf41951bbfd70660bf53480de";
