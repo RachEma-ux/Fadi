@@ -2271,7 +2271,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", message) });
     await enregistrerJournal(id, journalRef.current).catch(() => undefined);
     // Dessin, puis empreinte, puis version (synchro) : une page fermée entre deux reprend la même version, ou pose la question.
+    // Compte de l'onglet changé pendant ces attentes : plus rien ne s'écrit sur l'appareil.
+    if (arretDuCompte?.aborted) return null;
     const range = await ecrireAdoptee(id, s.modele).then(() => true, () => false);
+    if (arretDuCompte?.aborted) return null;
     if (range) await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: nouvelle } }));
     versionsCompteRef.current?.signaler(id);
     return { genre: "reprise", nom, modele: s.modele, version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}), range };
