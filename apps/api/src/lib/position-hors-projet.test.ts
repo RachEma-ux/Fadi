@@ -58,6 +58,7 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "POST /sandbox/consultations": "Planche du compte ; ses projets décident seulement si sa position peut être incluse, aucun n'est nommé",
   "PUT /sandbox/planches/:id": "les projets du site ne servent qu'à la trace des Planches ; aucun n'est nommé",
   "GET /consultation/api/:jeton": "copie d'une Planche ; ses projets décident seulement si sa position est servie, aucun n'est nommé",
+  "GET /consultation/api/:jeton/fuseau-solaire": "heures légales d'une année au lieu de la copie servie ; ses projets décident seulement si elles le sont, aucun n'est nommé",
   "GET /consultation/api/:jeton/textures/:empreinte": "image d'une matière de la copie servie, sans son nom de fichier",
   "GET /consultation/api/:jeton/textures/:empreinte/original": "image d'une matière de la copie servie, sans ses métadonnées",
   "GET /consultation/api/:jeton/textures/:empreinte/derives/:fichier": "image d'une matière de la copie servie, sans ses métadonnées",
