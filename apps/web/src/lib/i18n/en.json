@@ -25533,6 +25533,7 @@
   "Ce réseau n’est plus disponible pour cette zone.": "This network is no longer available for this area.",
   "Le réseau n’a aucun tronçon pour ce mode.": "The network has no segment for this mode.",
   "Ce réseau ne porte pas ses temps de parcours : donnez une vitesse.": "This network has no travel times: enter a speed.",
+  "Le réseau a des tronçons en plusieurs morceaux séparés.": "The network has segments split into separate pieces.",
   "Le réseau a des tronçons sans nœud ou sans temps de parcours.": "The network has segments without a node or a travel time.",
   "Le réseau est trop grand pour être parcouru à la demande.": "The network is too large to be travelled on demand.",
   "Aucune source d’équipements ne nomme ses accès sur ce réseau.": "No facility source names its access points on this network.",

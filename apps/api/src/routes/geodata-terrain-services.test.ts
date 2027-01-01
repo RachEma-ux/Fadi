@@ -935,7 +935,7 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(seule.r("relief")).toMatchObject({ valeur: null, motif: "Aucun relief publié et autorisé ne couvre cette zone." });
     expect(seule.analyse!.rubriques.some((r) => r.id.startsWith("soleil-") || r.id === "irradiation-perdue-relief")).toBe(false);
 
-    await jeu("test-soleil", plan, { fiche: { synthetique: false, demonstration: false, etiquette: null, crsHorizontal: "EPSG:32629", pasNatif: { valeur: 50, unite: "m" }, precisionDeclaree: { texte: "1 m", verticaleM: 1, source: "test" } } });
+    await jeu("test-soleil", plan, { fiche: { synthetique: false, demonstration: false, etiquette: null, crsHorizontal: "EPSG:32629", pasNatif: { valeur: 50, unite: "m" }, precisionDeclaree: { texte: "1 m", verticaleM: 1, source: "source de test" } } });
     const entiere = await lire();
     expect(entiere.r("irradiation-perdue-relief")!.valeur).toBeGreaterThan(10);
     expect(entiere.r("irradiation-perdue-relief")!.valeur).toBeLessThan(annuel![0]! / 4);
@@ -947,8 +947,9 @@ describe("services numériques du terrain (TER-04)", () => {
     // Relief lu sur moins de 1 km dans une direction : aucune heure de soleil.
     expect((await lire("zon_bord")).r("relief")).toMatchObject({ valeur: null, motif: "Le relief publié s’arrête à moins de 1 km du site." });
 
-    // Fichier archivé altéré ou retiré : l'irradiation se ferme, le soleil du relief reste.
-    await pool.query("UPDATE geodata_versions v SET droits = jsonb_set(droits, '{calcul}', '\"refuse\"') FROM geodata_sources s WHERE s.id = v.source_id AND s.cle = 'nasa-power-mar-irradiation'");
+    // Version retirée : l'irradiation se ferme, le soleil du relief reste.
+    // Une version publiée est immuable : elle se retire, ses droits ne se reprennent pas.
+    await pool.query("UPDATE geodata_versions v SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Fin du témoin' FROM geodata_sources s WHERE s.id = v.source_id AND s.cle = 'nasa-power-mar-irradiation'");
     const sansSource = await lire();
     expect(sansSource.r("irradiation-annuelle")).toMatchObject({ valeur: null, motif: "Aucune source d’irradiation publiée et autorisée." });
     expect(sansSource.r("irradiation-perdue-relief")).toBeUndefined();
