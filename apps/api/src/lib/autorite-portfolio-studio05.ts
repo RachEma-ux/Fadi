@@ -19,7 +19,7 @@ import { accessAllows, loadProjectAccess } from "./owned-project.js";
 import type { Tx } from "./step-rows.js";
 import type { AutoritePortfolio, ContextePortfolio, IdentitePortfolio } from "./transmission-studio-parcours.js";
 import {
-  contenuK5De, decisionK5De, droitsK5Studio05, lirePublication05, type LigneDecision05,
+  contenuK5De, decisionK5De, droitsK5Studio05, formeMontree05, lirePublication05, type LigneDecision05,
 } from "../routes/analyse-sites-publications.js";
 
 async function enEcriture(tx: Tx): Promise<boolean> {
@@ -72,7 +72,12 @@ export const autoritePortfolioStudio05: AutoritePortfolio = {
     if (!d) return null;
     const lu = await lirePublication05(String(d.publication_id), executeurDeTransaction(tx));
     if (!lu || lu.publication.projet !== d.projet_id) return null;
+    // Nom et surface de la zone d'étude, et sa forme (E90) : lus seulement par un compte qui peut exporter ce projet.
+    const acces = await loadProjectAccess(d.projet_id, c.utilisateur, tx);
+    const exporte = acces !== null && accessAllows(acces, "export");
+    const forme = exporte && lu.publication.rapport.zoneEtude ? await formeMontree05(String(d.publication_id), executeurDeTransaction(tx)) : null;
     // Contenu tel qu'enregistré à la proposition : il est relu, jamais recomposé.
-    return { famille: "k5", origine: "studio05", auteur: String(lu.ligne.auteur_id), publicationId: String(d.publication_id), publication: lu.publication, contenu: contenuK5De(d) };
+    return { famille: "k5", origine: "studio05", publicationId: String(d.publication_id), publication: lu.publication, contenu: contenuK5De(d),
+      auteur: String(lu.ligne.auteur_id), exporte, ...(forme ? { forme } : {}) };
   },
 };

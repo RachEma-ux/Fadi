@@ -14,6 +14,8 @@ export type RoleZone = typeof rolesZones[number];
 export interface ZoneGeoData {
   id: string;
   revision: number;
+  /** Révision du dernier changement de contour ; absente d'un serveur plus ancien. */
+  revisionContour?: number;
   nom: string;
   nature: "zone" | "annotation";
   etat: "active" | "archivee";

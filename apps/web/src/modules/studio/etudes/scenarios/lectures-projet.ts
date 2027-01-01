@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiRequest, type ProgrammeView, type SiteProjetResume } from "../../../../lib/api";
+import { lireLimiteProjet, type LimiteProjet } from "./limite-projet";
 import { provenanceProgramme, type ProvenanceProgramme } from "./comparaison-scenarios";
 
 export type LectureProjet<T> =
@@ -8,9 +9,10 @@ export type LectureProjet<T> =
 
 export type ResumeSite = Pick<SiteProjetResume, "nom" | "revision">;
 
-const enLecture: { programme: LectureProjet<ProvenanceProgramme>; site: LectureProjet<ResumeSite | null> } = {
+const enLecture: { programme: LectureProjet<ProvenanceProgramme>; site: LectureProjet<ResumeSite | null>; limite: LectureProjet<LimiteProjet> } = {
   programme: { type: "chargement" },
   site: { type: "chargement" },
+  limite: { type: "chargement" },
 };
 
 /** Le parent remonte cette lecture à chaque changement du couple compte/projet. */
@@ -25,7 +27,7 @@ export function useLecturesAnalyseProjet(projectId: string, retirerComparaison: 
     function rendreIndisponible() {
       enCours?.abort();
       retirerComparaison();
-      definirLectures({ programme: { type: "indisponible" }, site: { type: "indisponible" } });
+      definirLectures({ programme: { type: "indisponible" }, site: { type: "indisponible" }, limite: { type: "indisponible" } });
     }
 
     function charger() {
@@ -56,6 +58,11 @@ export function useLecturesAnalyseProjet(projectId: string, retirerComparaison: 
           type: "lu", valeur: site && { nom: site.nom, revision: site.revision },
         }))
         .catch(() => recevoir("site", { type: "indisponible" }));
+
+      void apiRequest<unknown>(chemin + "/limite-emprise", options)
+        .then(lireLimiteProjet)
+        .then(valeur => recevoir("limite", { type: "lu", valeur }))
+        .catch(() => recevoir("limite", { type: "indisponible" }));
     }
 
     function quandVisible() {

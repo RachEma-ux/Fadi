@@ -26,6 +26,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { ouvrirSection } from "./lib-sections-pliees.mjs";
 
 // La base range la configuration en jsonb, qui réordonne les clés : comparer le contenu, clés triées, pas l'ordre d'écriture.
 const canonique = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
@@ -118,6 +119,8 @@ try {
   await page.getByLabel("Importer une configuration").setInputFiles({ name: "reference-site.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(reference)) });
   await page.getByRole("button", { name: "Reprendre la référence de site" }).click();
   const repris = page.locator(".as-site-reference");
+  // Section pliée par défaut : ouverte comme le ferait la personne.
+  await ouvrirSection(page.locator("details[data-cadrer-section]").filter({ has: repris }));
   await repris.waitFor();
   const texteRepris = (await repris.textContent()) ?? "";
   check("Analyse de sites : référence reprise et affichée (format, longitude, latitude)", texteRepris.includes(reference.format) && texteRepris.includes(String(point.lon)) && texteRepris.includes(String(point.lat)), texteRepris.slice(0, 200));
@@ -125,7 +128,7 @@ try {
   await page.getByLabel("Nom de l’étude").fill(NOM);
   await page.getByRole("button", { name: "Enregistrer le cadrage" }).click();
   // Le panneau « Études » est replié par défaut : l'ouvrir avant d'enregistrer.
-  const sommaireEtudes = page.locator(".analyse-sites summary").filter({ hasText: /^Études$/ });
+  const sommaireEtudes = page.locator(".analyse-sites summary").filter({ hasText: /^Études/ });
   if (await sommaireEtudes.locator("xpath=..").getAttribute("open") === null) await sommaireEtudes.click();
   const ecriture = page.waitForResponse((r) => new URL(r.url()).pathname === "/studio05/api/studies" && r.request().method() === "POST");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();

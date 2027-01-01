@@ -41,6 +41,7 @@ mobiliteRouter.post("/studio05/mobilite", async (req, res) => {
   if (![props.categorie, props.portee_service].every(v => typeof v === "string" && v.trim())) {
     res.json({ motif: "offre-non-documentee" }); return;
   }
+  /** Un champ exposé mais vide, ou fait d'espaces, n'est pas documenté : il vaut absence. */
   const expose = (k: string) => (equip.proprietes_exposees as string[]).includes(k) && typeof props[k] === "string" && props[k].trim() ? props[k].trim() : null;
   const offre = { nom: e.nom ?? p.code, categorie: props.categorie, portee: props.portee_service, horaires: expose("horaires"), accessibilite: expose("accessibilite") };
   const sources = [trace(equip)];

@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import express, { Router, type RequestHandler } from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LimiteEmpriseSchema } from "@parcours/domain-model";
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 import { pool } from "../db/client.js";
 import { FORMES } from "./position-formes.js";
@@ -58,6 +59,16 @@ describe("réponse sans la position du terrain", () => {
     expect(toutesClassees).toBe(true);
     const lu = publicationSansSite({ rapport: { question: "Q", champFutur: "Libre", cadre: { nom: "N", territoire: "T", champFutur: 3 } } });
     expect(lu.rapport).toEqual({ question: "Q", cadre: { nom: "N", territoire: POSITION_MASQUEE } });
+  });
+
+  it("publication figée : le nom du document d'une limite d'emprise n'est jamais servi, le reste de la limite reste", () => {
+    const limite = { format: "studio05.limite-emprise/1", valeurM2: 320, document: { nom: "Plan-lot-8142-commune-fictive.pdf", empreinte: "a".repeat(64) }, reference: "page 4", dateDocument: "2026-05-02" };
+    const lu = publicationSansSite({ rapport: { question: "Q", limiteEmprise: limite } });
+    expect(JSON.stringify(lu)).not.toMatch(/8142|commune-fictive|\.pdf/);
+    expect(lu.rapport).toEqual({ question: "Q", limiteEmprise: { ...limite, document: { ...limite.document, nom: NOM_MASQUE } } });
+    expect(LimiteEmpriseSchema.safeParse((lu.rapport as { limiteEmprise: unknown }).limiteEmprise).success).toBe(true);
+    // Une limite illisible ne sort pas du tout.
+    expect(publicationSansSite({ rapport: { question: "Q", limiteEmprise: "Plan-lot-8142.pdf" } }).rapport).toEqual({ question: "Q" });
   });
 
   it("couple de degrés écrit court : masqué s'il tombe sur le terrain, laissé sinon", () => {

@@ -69,6 +69,7 @@ import { chargerChamps, ligneBilanChamps } from "../lib/geodata/champs.js";
 import { chargerRegroupements, ligneBilanRegroupements } from "../lib/geodata/registre-regroupements.js";
 import { chargerRegistreSources, ligneBilanRegistreSources } from "../lib/geodata/registre-sources.js";
 import { chargerCorrespondancesDisponibilite, ligneBilanDisponibilite } from "../lib/geodata/disponibilite.js";
+import { jouerChargementsAnnexes } from "../lib/geodata/chargements-annexes.js";
 import { DOSSIER_PROVISOIRES, sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 
 /** Sources provisoires admises sur cet environnement (D-GD-54, `GEODATA_SOURCES_PROVISOIRES=oui`). */
@@ -324,6 +325,7 @@ async function archiver() {
     // Registre universel des sources (SU-1) : même principe, tables `geodata_registre_*`.
     await registreSources(pool);
     await chargerFournisseurs(pool);
+    await jouerChargementsAnnexes(pool, dossierFiches());
     for (const chemin of fichesLivrees()) {
       try {
         const fiche = JSON.parse(readFileSync(chemin, "utf8")) as FicheSource;

@@ -1,0 +1,37 @@
+/* Administration : transmissions Studio 05. Reprend la mise en page des transmissions Studio 06 ; cibles de 44 px, sections pliées. */
+.admin-t05 .admin-t06-filtres button,
+.admin-t05 .admin-t06-ouvrir,
+.admin-t05 .admin-t06-actions button,
+.admin-t05 .button-secondary,
+.admin-t05 .admin-nav a { min-width: 44px; min-height: 44px; }
+.admin-t05 .admin-nav a { display: inline-flex; align-items: center; }
+.admin-t05 .admin-t06-filtres button { border-radius: 22px; }
+.admin-t05-projet { overflow-wrap: anywhere; }
+.admin-t05-suite { margin-top: 12px; }
+.admin-t05-section { border-top: 1px solid #d5e1e4; }
+.admin-t05-section > summary { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; min-height: 44px; padding: 6px 0; box-sizing: border-box; cursor: pointer; list-style: none; }
+.admin-t05-section > summary::-webkit-details-marker { display: none; }
+.admin-t05-section > summary > svg { flex: none; }
+.admin-t05-section[open] > summary > svg { transform: rotate(90deg); }
+.admin-t05-titre { font-weight: 600; }
+.admin-t05-resume { flex: 1 1 0; min-width: 0; overflow: hidden; color: #4f666d; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.admin-t05-corps { padding: 0 0 12px; overflow-wrap: anywhere; }
+.admin-t05-corps h3 { margin: 12px 0 4px; font-size: 1rem; }
+.admin-t05-corps ul, .admin-t05-corps ol { margin: 0; padding-left: 20px; }
+.admin-t05-corps .admin-t06-definitions { margin: 0; }
+.admin-t05-motif-lu { overflow-wrap: anywhere; }
+.admin-t05 .admin-t06-motif textarea { width: 100%; box-sizing: border-box; }
+.admin-t05-entete { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; min-height: 44px; }
+.admin-t05-entete h3 { margin: 0; font-size: 1rem; }
+.admin-t05-valeur { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.admin-t05-copier { display: inline-flex; gap: 8px; align-items: center; }
+.admin-t05-copier small { color: #4f666d; }
+.admin-t05 .admin-t05-retour { display: none; }
+@media (max-width: 720px) {
+  .admin-t05-grille { scroll-margin-top: 72px; }
+  /* Le détail se lit après le geste : la hauteur réservée permet de remonter tout de suite en haut. */
+  .admin-t05-grille[data-detail] { min-height: 100vh; }
+  .admin-t05-grille[data-detail] > .admin-t05-liste { display: none; }
+  .admin-t05 .admin-t05-retour { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .admin-t05-retour svg { transform: rotate(180deg); }
+}

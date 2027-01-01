@@ -29,6 +29,15 @@ it("X-014 : un horaire fait d'espaces n'est pas documenté", async () => {
   db.couche.mockResolvedValue({ ...equip, proprietes_exposees: [...equip.proprietes_exposees, "horaires", "accessibilite"] });
   db.query.mockResolvedValue([{ nom: "Lieu", distance: 155, proprietes: { categorie: "école", portee_service: "primaire", horaires: " \t ", accessibilite: " plain-pied " } }]);
   expect((await route(offre).expect(200)).body.offre).toMatchObject({ horaires: null, accessibilite: "plain-pied" });
+  });
+it.each(["", "   ", "\u00a0\t"])("rend « non documentés » des horaires et une accessibilité vides ou en espaces (%j)", async (vide) => {
+  db.couche.mockResolvedValue({ ...equip, proprietes_exposees: [...equip.proprietes_exposees, "horaires", "accessibilite"] });
+  const lire = async (horaires: string, accessibilite: string) => {
+    db.query.mockResolvedValue([{ nom: "Lieu", proprietes: { categorie: "école", portee_service: "primaire", horaires, accessibilite } }]);
+    return (await route(offre).expect(200)).body.offre;
+  };
+  expect(await lire(vide, vide)).toMatchObject({ horaires: null, accessibilite: null });
+  expect(await lire("8 h à 18 h", vide)).toMatchObject({ horaires: "8 h à 18 h", accessibilite: null });
 });
 it("calcule la distance directe sur la géographie WGS84 et refuse une latitude invalide", async () => {
   const p = { ...offre, methode: "directe", lon: 3, lat: 40 };

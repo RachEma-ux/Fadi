@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { adresseAnalyse } from "../../analyse-sites/navigation";
+import { NOMBRES } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   nouvelleSaisieEconomique, ScenarioEconomique, type SaisieEconomique,
@@ -8,7 +9,9 @@ import {
 import { ComparaisonScenarios } from "./ComparaisonScenarios";
 import { scenarioVide, type SaisieExploratoire } from "./comparaison-scenarios";
 import { useLecturesAnalyseProjet, type LectureProjet, type ResumeSite } from "./lectures-projet";
+import type { LimiteProjet } from "./limite-projet";
 import { MESSAGES_SCENARIOS as M } from "./messages";
+import { MotifDeLimite, PrecedenteDeLimite, SourceDeLimite } from "./SourceDeLimite";
 import { ProgrammeAnalyse } from "./ProgrammeAnalyse";
 import "./scenarios.css";
 
@@ -39,7 +42,7 @@ function OutilsDuProjet({ projectId, compteId, reprise, memoriserRetour, consomm
   const [scenarioB, modifierB] = useState(() => repriseAutorisee?.scenarioB ?? scenarioVide());
   const [comparer, afficherComparaison] = useState(false);
   const retirerComparaison = useCallback(() => afficherComparaison(false), []);
-  const { site, programme, relire } = useLecturesAnalyseProjet(projectId, retirerComparaison);
+  const { site, programme, limite, relire } = useLecturesAnalyseProjet(projectId, retirerComparaison);
   const voletEconomique = useRef<HTMLDetailsElement>(null);
   const titreEconomique = useRef<HTMLElement>(null);
   const ouvrirEconomie = useCallback(() => {
@@ -67,7 +70,7 @@ function OutilsDuProjet({ projectId, compteId, reprise, memoriserRetour, consomm
         <div className="studio-s03-corps">
           <SiteAnalyse lecture={site} relire={relire} />
           <dl className="studio-s03-site">
-            <div><dt>{M.limite}</dt><dd><strong>{M.nonEvaluee}</strong>{". "}<span>{M.limiteIndisponible}</span></dd></div>
+            <div><dt>{M.limite}</dt><dd data-studio-limite-projet><LimiteDuProjet lecture={limite} /></dd></div>
           </dl>
           <ProgrammeAnalyse lecture={programme} ouvrirEconomie={ouvrirEconomie} relire={relire} />
           <Link className="studio-s03-lien-site" to={adresseAnalyse("analyser")} onClick={allerVersSite} data-studio-voir-contraintes>
@@ -86,6 +89,7 @@ function OutilsDuProjet({ projectId, compteId, reprise, memoriserRetour, consomm
             scenarioB={scenarioB}
             changerA={saisie => { modifierA(saisie); retirerComparaison(); }}
             changerB={saisie => { modifierB(saisie); retirerComparaison(); }}
+            limite={limite}
             afficher={comparer}
             comparer={() => afficherComparaison(true)}
           />
@@ -93,6 +97,18 @@ function OutilsDuProjet({ projectId, compteId, reprise, memoriserRetour, consomm
       </details>
     </section>
   );
+}
+
+function LimiteDuProjet({ lecture }: { lecture: LectureProjet<LimiteProjet> }) {
+  if (lecture.type === "chargement") return <span role="status">{M.limiteChargement}</span>;
+  if (lecture.type !== "lu" || lecture.valeur.etat !== "attestee") {
+    const precedente = lecture.type === "lu" && lecture.valeur.etat !== "attestee" ? lecture.valeur.precedente : null;
+    return <><strong>{M.nonEvaluee}</strong>{". "}<MotifDeLimite lecture={lecture} />
+      {precedente && <><br /><PrecedenteDeLimite limite={precedente} /></>}</>;
+  }
+  const { maximum } = lecture.valeur;
+  return <><strong>{`${new Intl.NumberFormat(NOMBRES).format(maximum)} m²`}</strong>{" · "}<span>{M.limiteAttestee}</span><br />
+    <SourceDeLimite limite={lecture.valeur} /></>;
 }
 
 function SiteAnalyse({ lecture, relire }: { lecture: LectureProjet<ResumeSite | null>; relire: () => void }) {

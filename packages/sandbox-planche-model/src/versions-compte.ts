@@ -19,6 +19,8 @@ export interface InfosPlancheCompte {
   readonly altitudeQualite?: QualiteAltitude;
   readonly origine?: OrigineVariante;
   readonly brouillonDe?: string;
+  /** Cette Planche a affiché une session partagée (ou sa provenance n'a pas pu être relue) : jamais mise de côté sur un appareil. */
+  readonly session?: true;
 }
 
 const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -40,9 +42,10 @@ export function lireInfosPlancheCompte(v: unknown): InfosPlancheCompte | null {
   }
   const b = v["brouillonDe"];
   if (b !== undefined && (typeof b !== "string" || !IDENTIFIANT.test(b))) return null;
+  if (v["session"] !== undefined && v["session"] !== true) return null;
   if (v["altitudeQualite"] !== undefined && lireQualiteAltitude(v["altitudeQualite"]) === null) return null;
   const altitudeQualite = lireQualiteAltitude(v["altitudeQualite"]);
-  return { altitudeRef: a as number | null, ...(altitudeQualite ? { altitudeQualite } : {}), ...(origine ? { origine } : {}), ...(b !== undefined ? { brouillonDe: b as string } : {}) };
+  return { altitudeRef: a as number | null, ...(altitudeQualite ? { altitudeQualite } : {}), ...(origine ? { origine } : {}), ...(b !== undefined ? { brouillonDe: b as string } : {}), ...(v["session"] === true ? { session: true as const } : {}) };
 }
 
 /** Champs réunis séparément ; l'altitude et sa qualité (système vertical, statut) ne se séparent jamais. */
@@ -81,7 +84,8 @@ export function reunirInfosCompte(compte: InfosPlancheCompte | null, ici: InfosP
     if (c === "altitude" && ici.altitudeRef === compte.altitudeRef && !ici.altitudeQualite) return false;
     return !videInfos(ici, c);
   };
-  return Object.assign({ altitudeRef: null }, ...CHAMPS_INFOS.map((c) => partieInfos(prend(c) ? ici : compte, c))) as InfosPlancheCompte;
+  // La marque « session » ne se retire jamais : posée d'un côté, elle reste.
+  return Object.assign({ altitudeRef: null }, ...CHAMPS_INFOS.map((c) => partieInfos(prend(c) ? ici : compte, c)), compte.session || ici.session ? { session: true } : {}) as InfosPlancheCompte;
 }
 
 /** Trace d'une valeur connue remplacée ou effacée sur le compte. */

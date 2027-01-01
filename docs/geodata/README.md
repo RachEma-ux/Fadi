@@ -480,7 +480,9 @@ Arrondissement pour le Maroc) et Retour (Alt+↑). Elle ne dépend d'aucune couc
 (`geodata_pays`, `geodata_territoires`), chargé par la chaîne d'import depuis les fiches qui déclarent `territoire`
 (`pays`, `nomPays`, `rang` 1–4, `niveau` { `singulier`, `pluriel` }, `parent` : `codes-hcp` ou `inclusion`). API :
 `GET /geodata/api/territoires`, `…/territoires/:pays/unites?parent=`, `…/territoires/:pays/unites/:code?rang=`
-(ancêtres, nombre d'enfants, contour simplifié, attribution).
+(ancêtres, nombre d'enfants, contour simplifié, attribution), et
+`GET /geodata/api/territoires/recherche?q=` (unités de tous les niveaux et lieux nommés des couches communes publiées,
+chacun avec son territoire ; le globe de Studio 05 s'en sert).
 
 ## Une seule source par niveau administratif (D-GD-30)
 

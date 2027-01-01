@@ -22,6 +22,8 @@ const compte = request(app);
 const site = { id: "site-historique", revision: "5" };
 const zone = { id: "zone-independante", revision: "3" };
 const source = { id: "source-autorisee", revision: "empreinte" };
+/** Noms servis à côté de la configuration, à la seule consultation du propriétaire. */
+const nomsContexte = { [site.id]: "Site témoin", [zone.id]: "Zone témoin" };
 const qualification = { etat: "non évaluée", motif: "unite_absente", uniteRecue: null } as const;
 const geometrie = { id: site.id, revision: "1" };
 const parcelle = {
@@ -102,14 +104,18 @@ function chargerRevisions(unite: string | undefined, creationId?: string) {
       revisions.set("45", etude);
       return { rows: [] };
     }
-    if (creationId && sql.startsWith("SELECT revision FROM studio05_etudes WHERE")) {
+    if (creationId && sql.startsWith("SELECT revision, projet_id FROM studio05_etudes WHERE") && sql.endsWith("FOR UPDATE")) {
       expect(parametres).toEqual(["45", "proprietaire"]);
-      return { rows: [{ revision: revisions.get("45")?.size }] };
+      return { rows: [{ revision: revisions.get("45")?.size, projet_id: null }] };
     }
     if (creationId && sql.startsWith("SELECT revision FROM studio05_etudes_versions WHERE")) return { rows: [] };
     if (creationId && sql.startsWith("SELECT configuration FROM studio05_etudes_versions")) {
       const [id, revision] = parametres as [string, number];
       return { rows: [{ configuration: revisions.get(id)?.get(revision) }] };
+    }
+    if (creationId && sql.startsWith("SELECT configuration->'limiteEmprise' AS limite FROM studio05_etudes_versions")) {
+      const [id, revision] = parametres as [string, number];
+      return { rows: [{ limite: (revisions.get(id)?.get(revision) as { limiteEmprise?: unknown } | undefined)?.limiteEmprise ?? null }] };
     }
     if (creationId && sql.startsWith("UPDATE studio05_etudes SET revision")) {
       expect(parametres).toEqual(["45", 2]);
@@ -149,6 +155,15 @@ function chargerRevisions(unite: string | undefined, creationId?: string) {
       expect(parametres).toEqual(["proprietaire", [zone.id]]);
       return { rows: [{ id: zone.id, revision: 3, aire_m2: 253 }] };
     }
+    // Noms montrés à l'aperçu : lus pour le seul propriétaire, jamais stockés ni exportés.
+    if (sql === "SELECT nom FROM sites_projet WHERE id = $1 AND proprietaire_id = $2") {
+      expect(parametres).toEqual([site.id, "proprietaire"]);
+      return { rows: [{ nom: nomsContexte[site.id] }] };
+    }
+    if (sql.startsWith("SELECT z.id, z.nom FROM geodata_zones z") && sql.includes("e.proprietaire_id = $1")) {
+      expect(parametres).toEqual(["proprietaire", [zone.id]]);
+      return { rows: [{ id: zone.id, nom: nomsContexte[zone.id] }] };
+    }
     throw new Error(`Requête non prévue par le témoin : ${sql}`);
   });
 
@@ -183,7 +198,7 @@ it.each([
     const lecture = await compte.get(chemin);
     expect(lecture.status).toBe(200);
     expect(lecture.body).toEqual({
-      id: "41", revision: 2, configuration: { ...avecZone, contexteSite: contexteAttendu }, sources: [source],
+      id: "41", revision: 2, configuration: { ...avecZone, contexteSite: contexteAttendu }, sources: [source], nomsContexte,
     });
   }
 
@@ -259,7 +274,7 @@ it.each([
     const lu = await compte.get(chemin);
     expect(lu.status).toBe(200);
     expect(lu.body).toEqual({
-      id: "43", revision: 1, configuration: { ...brouillon, schema: "studio05-brouillon/2", contexteSite }, sources: [source],
+      id: "43", revision: 1, configuration: { ...brouillon, schema: "studio05-brouillon/2", contexteSite }, sources: [source], nomsContexte,
     });
   }
   const cheminExport = `${historique}/versions/1/export`;
@@ -317,9 +332,9 @@ it("rejoue les POST et PUT /1 historiques sans réécrire les révisions ni igno
       expect(parametres).toEqual(["proprietaire", creationId]);
       return { rows: [{ id }] };
     }
-    if (sql.startsWith("SELECT revision FROM studio05_etudes WHERE")) {
+    if (sql.startsWith("SELECT revision, projet_id FROM studio05_etudes WHERE") && sql.endsWith("FOR UPDATE")) {
       expect(parametres).toEqual([id, "proprietaire"]);
-      return { rows: [{ revision: 2 }] };
+      return { rows: [{ revision: 2, projet_id: null }] };
     }
     if (sql.startsWith("SELECT revision FROM studio05_etudes_versions WHERE")) {
       expect(parametres).toEqual([id, requestId]);
@@ -328,6 +343,11 @@ it("rejoue les POST et PUT /1 historiques sans réécrire les révisions ni igno
     if (sql.startsWith("SELECT configuration FROM studio05_etudes_versions")) {
       expect(parametres).toEqual([id, 1]);
       return { rows: [{ configuration: premiere }] };
+    }
+    if (sql.startsWith("SELECT configuration->'limiteEmprise' AS limite FROM studio05_etudes_versions")) {
+      // Un rejeu relit la limite de la révision qu'il rejoue, jamais celle de la tête.
+      expect(parametres).toEqual([id, 2]);
+      return { rows: [{ limite: null }] };
     }
     if (sql.startsWith("SELECT v.revision,")) {
       const [etudeId, requeteId, corps, sources] = parametres as [string, string, string, string];

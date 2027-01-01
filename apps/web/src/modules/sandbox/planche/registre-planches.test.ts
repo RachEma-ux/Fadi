@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLANCHES_MAX, ID_BROUILLON, altitudeSaisie, avecCourante, avecInfo, avecNouvelle, indexInitial, lireIndex, nomValide, nouvelId, planche, sansPlanche, serialiserIndex, type InfoPlanche } from "./registre-planches";
+import { PLANCHES_MAX, ID_BROUILLON, altitudeSaisie, avecCourante, avecInfo, avecNouvelle, avecSession, indexInitial, lireIndex, nomValide, nouvelId, planche, sansPlanche, serialiserIndex, type InfoPlanche } from "./registre-planches";
 
 const D = new Date("2026-10-21T10:00:00Z");
 const info = (id: string, nom = id): InfoPlanche => ({ id, nom, altitudeRef: null, creeA: D.toISOString(), modifieA: D.toISOString() });
@@ -20,6 +20,14 @@ describe("Planches nommées de Sandbox — index", () => {
     expect(lireIndex(JSON.stringify({ format: "sandbox-planches-index/1", courante: "x", planches: [] }))).toBeNull();
     expect(lireIndex(JSON.stringify({ format: "sandbox-planches-index/1", courante: "a", planches: [{ id: "a", nom: "A", altitudeRef: "3", creeA: "x", modifieA: "x" }] }))).toBeNull();
     expect(lireIndex(JSON.stringify({ format: "sandbox-planches-index/1", courante: "a", planches: [info("a"), info("a")] }))).toBeNull();
+  });
+  it("la marque d'une session partagée se garde, se relit et suit les copies ; une autre Planche ne la reçoit pas", () => {
+    const i = avecSession(avecNouvelle(indexInitial(D), info("p1", "Session")));
+    expect(lireIndex(serialiserIndex(i))).toEqual(i);
+    expect(planche(avecInfo(i, "p1", { nom: "Autre" })).session).toBe(true);
+    expect(planche(avecNouvelle(i, info("p2", "Copie"))).session).toBe(true);
+    expect(planche(i, ID_BROUILLON).session).toBeUndefined();
+    expect(planche(avecNouvelle(avecCourante(i, ID_BROUILLON), info("p3", "Neuve"))).session).toBeUndefined();
   });
   it("une courante inconnue retombe sur la première Planche", () => {
     const brut = JSON.stringify({ format: "sandbox-planches-index/1", courante: "fantome", planches: [info("a"), info("b")] });

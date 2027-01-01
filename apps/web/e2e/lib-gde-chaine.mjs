@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { partagerEnBase } from "./lib-partage-sql.mjs";
+import { listeFamilles, ouvrirAuPassage, ouvrirSection, SECTIONS_ETAPES } from "./lib-sections-pliees.mjs";
 
 /** Requêtes GeoData qui calculent ou écrivent ; la relecture d'une référence publiée n'en est pas une. */
 const calculeOuEcrit = (r) => {
@@ -61,11 +62,12 @@ export async function chaineJusquAuPortfolio({ page, navigateur, base, db, zone,
   const onglet = (nom) => studio.getByRole("navigation").getByRole("link", { name: nom }).click();
   page.on("request", relever);
   try {
+    await ouvrirAuPassage(page, `${SECTIONS_ETAPES}, details[data-livrer-section]`);
     await page.goto(`${base}/studio/analyse-sites?onglet=cadrer`);
     await studio.getByLabel("Nom de l’étude", { exact: true }).fill(nomEtude);
     await studio.getByRole("button", { name: "Enregistrer le cadrage", exact: true }).click();
     await onglet(/Analyser/);
-    await studio.locator("#as-liste-familles button").filter({ hasText: "Parcelles et repères" }).click();
+    await (await listeFamilles(studio)).locator("button").filter({ hasText: "Parcelles et repères" }).click();
     const parcelleJuridique = studio.getByRole("article", { name: "Parcelle juridique", exact: true });
     await parcelleJuridique.getByRole("combobox").selectOption({ label: `${nomSite} / 1` });
     await parcelleJuridique.getByRole("button", { name: "Retenir la référence", exact: true }).click();
@@ -74,8 +76,8 @@ export async function chaineJusquAuPortfolio({ page, navigateur, base, db, zone,
     await zoneEtude.getByRole("button", { name: "Retenir la référence", exact: true }).click();
     const enregistrer = async (methode) => {
       await onglet(/Cadrer/);
-      const etudes = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
-      if ((await etudes.getAttribute("open")) === null) await etudes.locator("summary").first().click();
+      const etudes = studio.locator("[data-etudes-section]");
+      await ouvrirSection(etudes);
       const r = await attendre(methode, /^\/studio05\/api\/studies(\/\d+)?$/, () => etudes.getByRole("button", { name: "Enregistrer", exact: true }).click());
       assert.ok(r.ok(), `enregistrement de l'étude : ${r.status()} ${(await r.text()).slice(0, 200)}`);
       await etudes.getByRole("status").filter({ hasText: /^Enregistré$/ }).waitFor();
@@ -112,16 +114,19 @@ export async function chaineJusquAuPortfolio({ page, navigateur, base, db, zone,
     await studio.getByRole("button", { name: "Rattacher à un projet", exact: true }).click();
     await studio.getByRole("combobox", { name: "Projet de rattachement" }).selectOption(projet.corps.id);
     await studio.getByRole("button", { name: "Rattacher au projet", exact: true }).click();
-    await studio.getByText("Rattachée", { exact: true }).waitFor();
+    await page.getByRole("dialog", { name: "Rattacher définitivement l’étude ?", exact: true }).locator("[data-confirm]").click();
+    await studio.locator(".as-badge").filter({ hasText: /^Rattachée$/ }).waitFor();
     await studio.locator("[data-livrer-zone]")
-      .filter({ hasText: "Leurs contours restent dans GeoData." })
-      .filter({ hasText: "Vous seul lisez ces références." }).waitFor();
+      .filter({ hasText: "vous seul lisez ces références" }).waitFor();
+    await studio.locator("[data-livrer-zone-etude]").filter({ hasText: "Ni sa forme ni sa position." }).waitFor();
     const publier = await attendre("POST", /\/publications$/, () => studio.getByRole("button", { name: "Publier", exact: true }).click());
     assert.equal(publier.status(), 201, (await publier.text()).slice(0, 300));
     const publication = await publier.json();
     // Le rapport figé garde les références de la zone pour son auteur, jamais un contour ; le texte affiché avant l'a dit.
     const figee = (await appel(page, "GET", `/studio05/api/studies/${etude.id}/publications/${publication.id}`)).corps.publication;
-    assert.deepEqual(figee.rapport.contexteSite.perimetres.find((p) => p.role === "zone-etude")?.geometrie, { id: zone.id, revision: String(zone.revision) });
+    assert.deepEqual(figee.rapport.contexteSite.perimetres.filter((p) => p.role === "zone-etude"), [], "la zone passe par son nom et sa surface");
+    assert.ok(figee.rapport.zoneEtude?.nom, "nom de la zone figé");
+    assert.deepEqual(figee.rapport.recit.map((c) => c.reference.diagramme?.zone), [{ id: zone.id, revision: zone.revision }]);
     assert.doesNotMatch(JSON.stringify(figee), /"(?:coordinates|vertices|geom|contour)"/);
     const proposer = await attendre("POST", /\/transmissions$/, () => studio.getByRole("button", { name: "Proposer au Parcours", exact: true }).click());
     assert.equal(proposer.status(), 201, (await proposer.text()).slice(0, 300));
@@ -152,7 +157,7 @@ export async function chaineJusquAuPortfolio({ page, navigateur, base, db, zone,
       const decision = await appel(admin, "POST", chemin, corps);
       assert.equal(decision.statut, 200, JSON.stringify(decision.corps));
 
-      // La zone n'est servie qu'à son auteur : par type de lecteur, une limite écrite la remplace.
+      // Numéros de zone pour son auteur seul ; nom et surface selon le droit d'export, sinon une limite écrite les remplace.
       const sansZone = (corps, qui) => assert.ok(!JSON.stringify(corps).includes(zone.id), `${qui} : la zone n'est pas servie`);
       const horsProjet = await appel(admin, "GET", chemin);
       assert.equal(horsProjet.corps.publicationFigee, null, "administrateur hors du projet : références seulement");
@@ -164,9 +169,11 @@ export async function chaineJusquAuPortfolio({ page, navigateur, base, db, zone,
         const qui = `membre ${exporte ? "avec" : "sans"} droit d'export`;
         const lu = await appel(admin, "GET", chemin);
         sansZone(lu.corps, qui);
-        assert.ok(lu.corps.publicationFigee.rapport.limites.obligatoires.some((l) => l.texte === "Zone d’étude non montrée"), `${qui} : la limite est écrite`);
+        const { limites, zoneEtude } = lu.corps.publicationFigee.rapport;
+        assert.equal(limites.obligatoires.some((l) => l.texte === "Zone d’étude non montrée"), !exporte, `${qui} : limite écrite`);
+        assert.equal(Boolean(zoneEtude), exporte, `${qui} : nom et surface`);
         const valides = await appel(admin, "GET", `/projects/${projet.corps.id}/portfolio/validations`);
-        assert.ok(JSON.stringify(valides.corps).includes(diagramme.id), `${qui} : le diagramme reste cité`);
+        assert.ok(JSON.stringify(valides.corps).includes('"reserve":"auteur"') && !JSON.stringify(valides.corps).includes(diagramme.id), `${qui} : un diagramme cité, réservé à l'auteur`);
         sansZone(valides.corps, `Portfolio, ${qui}`);
       }
     } finally { await contexteAdmin.close(); }
