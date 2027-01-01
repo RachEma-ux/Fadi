@@ -28,10 +28,11 @@ const revisionSource = createHash("sha256").update(fichier).digest("hex");
 const maintenant = new Date("2026-12-20T00:00:00Z");
 // Projections des six corps réémis par l’import Planche complet ; refaites avec LOD-V, dont les corps portent leurs trémies
 // (aires contrôlées plus bas sur les contours natifs), puis avec la triangulation exacte de main : mêmes aires, autre découpage en triangles.
+// 25.12.2026 : la mezzanine et ses quatre trous y entrent évalués (sommet répété lu une seule fois).
 const EMPREINTES_RETOUR_COMPLET = {
-  IFC2X3: "1626e35a957ed835573e97c25db2790efd35e1eb9c56e9aee10bc54780fabf51",
-  IFC4: "f474d22de99d0b241139f2fd1c59909ef161e23e35a033752e413066904e93b0",
-  IFC4X3_ADD2: "9b47ce1e2e312640997eadb2cef210055b32783e13effd8d4b5445b972b81936",
+  IFC2X3: "5c922161e88ff1064ac257d0e5b06de06aa4f4bef69e87ba9334e98846d0357b",
+  IFC4: "ccf61416f950adab2389c6bcafb10d00cab904b01eaa9c6afb6b63e961b93098",
+  IFC4X3_ADD2: "baac2156adb4a1aa22640f929aebbd62119fb207a491e6698b3d0d115c1e34dc",
 };
 const points = (contour: readonly Paire[]) => contour.map(([x, y]) => ({ x, y }));
 
@@ -92,7 +93,7 @@ function preparerP118() {
 }
 
 let stock: ReturnType<typeof preparerP118> | undefined;
-it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118, mesure ses dalles à trémies et refuse la mezzanine au contour invalide", schema => {
+it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118, mesure ses dalles à trémies, mezzanine comprise en lisant une seule fois son sommet répété", schema => {
   const { atelier, quantitesAvant, exportOrigine, initial, planche, instantane, demandes } = stock ??= preparerP118();
   const options = { schema, georef: false, reference: null, nom: "P.118 - dalles", maintenant };
   const ecrit = exporterIfcStructure(planche, options);
@@ -104,12 +105,15 @@ it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118, mesure ses
   });
   expect(releve.length).toBe(6);
   expect(releve.flatMap(r => r.trous).length).toBe(20);
-  const invalide = releve.find(r => r.source.dalleId === "EX118-mezz-SLAB-0");
-  assert(invalide);
-  expect(invalide).toMatchObject({ aireBruteM2: null, aireVidesM2: null, aireNetteM2: null, fonction: null,
-    motifsHote: ["segment-sous-tolerance", "contact-non-adjacent"], motifs: ["hote-invalide"] });
-  expect(invalide.trous.length).toBe(4);
-  for (const t of invalide.trous) expect(t).toMatchObject({ aireM2: null, fonction: null, motifs: ["hote-invalide"] });
+  // Sommet répété à la suite dans la source : lu une seule fois, sans écart d'aire ; la mention reste (décision du 25.12.2026).
+  expect(releve.flatMap(r => (r.sommetsRepetes ? [[r.source.dalleId, r.sommetsRepetes]] : []))).toEqual([["EX118-mezz-SLAB-0", 1]]);
+  const mezzanine = releve.find(r => r.source.dalleId === "EX118-mezz-SLAB-0");
+  assert(mezzanine);
+  expect(mezzanine.trous.length).toBe(4);
+  expect(mezzanine.aireBruteM2).toBeCloseTo(378.27, 2);
+  expect(mezzanine.aireNetteM2).toBeCloseTo(340.35, 2);
+  // Les quatre trous sont mesurés chacun : leur somme est l'aire des vides.
+  expect(mezzanine.trous.reduce((s, t) => s + (t.aireM2 ?? Number.NaN), 0)).toBeCloseTo(37.92, 2);
 
   const sansTrou = releve.find(r => r.source.dalleId === "EX118-ss-SLAB-0");
   assert(sansTrou);
@@ -119,8 +123,8 @@ it.each(SCHEMAS_IFC)("LOD-P3 · %s conserve les six identités P.118, mesure ses
   // (LOD-V) Les trémies sont relues dans le corps : aires égales à celles des contours natifs, calculées ici à part.
   const aire = (c: readonly Paire[]) => Math.abs(c.reduce((s, [x, y], i) => { const q = c[(i + 1) % c.length]!; return s + x * q[1] - q[0] * y; }, 0) / 2);
   const natives = Object.values(jeu.domains.floorDesign.levels).flatMap(n => n.paths);
-  const percees = releve.filter(r => r !== invalide && r !== sansTrou);
-  expect(percees.length).toBe(4);
+  const percees = releve.filter(r => r !== sansTrou);
+  expect(percees.length).toBe(5);
   for (const r of percees) {
     const native = natives.find(p => p.id === r.source.dalleId)!;
     const vides = native.holes.reduce((s, h) => s + aire(h.poly), 0);

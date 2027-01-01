@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { echelle, modeleVide, rattacherOccurrencesNiveau, transformer, translation } from "./geometrie-libre.js";
+import { echelle, modeleVide, modifierAnnotations, rattacherOccurrencesNiveau, transformer, translation } from "./geometrie-libre.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { poserBaie } from "./baies.js";
 import { poserMurs } from "./murs.js";
@@ -49,6 +49,17 @@ describe("LOD-P2 · mur Planche", () => {
     for (const p of [{ revision: 6 }, { niveau: "autre" }, { planche: "autre" }, { occurrence: "autre" },
       { globalId: "autre" }, { piece: " " }]) expect(lire(p).motifs).toEqual(["identite-NE"]);
     expect(qualifierMurRelu(identite, corps, [preuve, preuve]).volumeM3).toBeNull();
+  });
+  it.each(SCHEMAS_IFC)("%s : un niveau renommé à l'export par un étage reçu garde ses murs qualifiables", (schema) => {
+    const { modele, identite: id } = temoin();
+    const autre = ajouterNiveau(modele, { nom: "Reçu", altitude: 9, hauteur: 3 });
+    if (!autre.ok) throw new Error("niveau");
+    // L'étage reçu porte déjà l'identifiant dérivé du niveau du mur : l'export en donne un autre à ce niveau.
+    const m = modifierAnnotations(autre.modele, (a) => { a.niveaux[autre.id] = { ...a.niveaux[autre.id]!, ifc: { globalId: guidIfc(`niveau|${id.niveau}`) } }; }).modele;
+    const fichier = exporterIfcStructure(m, { schema, georef: false, reference: null, nom: "Témoin", maintenant: new Date("2026-12-20T00:00:00Z") });
+    const [ligne] = qualifierMursIfc(m, fichier, { planche: "test", revision: 7 }, []);
+    expect(ligne!.motifs).toEqual(["identite-NE"]);
+    expect(ligne!.globalId).not.toBeNull();
   });
   it("ne reporte pas la preuve sur une autre instance du même solide", () => {
     const copie = { ...identite, occurrence: "copie", globalId: "1".repeat(22) };

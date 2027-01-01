@@ -2539,6 +2539,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc node apps/web/e2e/planche-ifc.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-0 Q15 · Niveau Planche — six niveaux de P.118 prouvés par identifiant (étage, élévation, nom, objets) après import IFC, enregistrement, réouverture et export relu ; hauteurs déduites ou non évaluées (apps/web/e2e/q15-planche-niveaux-p118.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx OUT=atelier-captures/q15-planche-niveaux-p118 node apps/web/e2e/q15-planche-niveaux-p118.mjs 2>&1 | tee -a e2e.log
       - name: Recette des classes IFC des objets (F16 BIM, lot 0) — dalle, escalier, mur et baies classés, baies en IfcDoor / IfcWindow sans géométrie, génériques comptés et nommés, relu à l'identique (apps/web/e2e/planche-ifc-classes.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -3135,6 +3140,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-publier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Étude occupée » — verrou du projet tenu, quatorze écritures à la fois, aucune erreur 500, un autre compte sert toujours (apps/web/e2e/atelier-verrou-concurrence.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-verrou-concurrence.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 révisions — consulter une révision passée en lecture seule (sections pliées, comparaison avec la révision actuelle), repartir de cette révision (confirmation, Renoncer sans écriture, modifications non enregistrées refusées, révision créée et provenance affichée, refus du serveur sans révision, réponse perdue avant et après création relue au serveur, même demande rejouée), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-revisions.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

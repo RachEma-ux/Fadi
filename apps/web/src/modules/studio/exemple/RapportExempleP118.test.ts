@@ -56,6 +56,16 @@ describe("Rapport de conversion de l’exemple Studio P.118", () => {
     expect(render(3, niveau({ poteaux: poteaux(1, 2) }))).toContain('data-studio-poteaux-resume="true">1 poteau · 2 refusés</span>');
   });
 
+  it("espaces déclarés : pliés par défaut, résumé d’une ligne, aire déclarée et tracés nommés, absent dit « Aucun »", () => {
+    const local = (code: string, aireDeclaree: number | null, traces: string[]) => ({ id: `rdc-espace-${code}`, code, nom: `Local ${code} · 1,94 m`, aireDeclaree, traces, aireTraces: traces.length ? 140 : null });
+    const html = render(7, niveau({ locaux: { source: 3, repris: 2, refuses: 1, airesDeclarees: 1, sansTrace: 1, airesEnEcart: 1, locaux: [local("R01", 160.649, ["t1", "t2"]), local("R05", null, [])] } }));
+    expect(html).toContain('<details data-studio-locaux-source="true"><summary><span>Espaces déclarés</span> <span data-studio-locaux-resume="true">2 espaces · 1 sans tracé · 1 refusé</span> <span data-studio-locaux-ecarts="true">1 aire en écart avec le plan</span></summary>');
+    expect(html).toContain("Local R01 · 1,94\u00a0m</td>");
+    expect(html).toContain('data-studio-local-aire="true">160,649</td><td data-studio-local-traces="true">2</td>');
+    expect(html).toContain('data-studio-local-aire="true">Non évalué</td><td data-studio-local-traces="true">Aucun</td>');
+    expect(render(6, niveau())).not.toContain("data-studio-locaux-source");
+  });
+
   const dalle = (id: string, vides: string[], nette: number) => ({ id, sommets: 4, vides, aireContour: 673, aireNette: nette, base: -0.25, epaisseurRepresentation: 0.25, epaisseurDeclaree: 0.1 });
   const bilan = (dalles: ReturnType<typeof dalle>[], refusees = 0) => ({
     source: dalles.length + refusees, converties: dalles.length, refusees, planSeul: 0,

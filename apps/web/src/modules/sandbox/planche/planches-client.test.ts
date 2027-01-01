@@ -9,19 +9,28 @@ const reponse = (status: number, corps: unknown) => vi.fn(async () => new Respon
 afterEach(() => vi.unstubAllGlobals());
 
 describe("poids d'un enregistrement", () => {
+  const envois = (appel: ReturnType<typeof reponse>) => (appel.mock.calls as unknown as [string, RequestInit?][]).filter(([, i]) => i?.method === "PUT");
   it("au-delà de la limite : taille et limite rendues, aucun envoi", async () => {
-    const appel = reponse(200, {});
+    const appel = reponse(200, { planches: [] });
     vi.stubGlobal("fetch", appel);
     const r = await envoyerPlanche("p", "P", dessin(BORNES_PLANCHE_SERVEUR.octets), 0, []);
     expect(r).toMatchObject({ genre: "trop-lourd", limite: BORNES_PLANCHE_SERVEUR.octets });
     expect(r.genre === "trop-lourd" && r.octets).toBeGreaterThan(BORNES_PLANCHE_SERVEUR.octets);
-    expect(appel).not.toHaveBeenCalled();
+    expect(envois(appel)).toEqual([]);
   });
+  it("limite abaissée depuis : un dessin déjà gardé plus lourd garde sa taille pour limite", async () => {
+    const lourd = dessin(BORNES_PLANCHE_SERVEUR.octets), octets = JSON.stringify(lourd).length;
+    const serveur = (taille: number) => vi.fn(async (_a: string, i?: RequestInit) => new Response(JSON.stringify(i?.method === "PUT" ? { id: "p", nom: "P", version: 2, modifieLe: "2026-12-22T00:00:00Z" } : { planches: [{ id: "autre", taille: 9e9 }, { id: "p", taille }] }), { status: 200 }));
+    vi.stubGlobal("fetch", serveur(octets));
+    expect((await envoyerPlanche("p", "P", lourd, 1, [])).genre).toBe("enregistre");
+    vi.stubGlobal("fetch", serveur(octets - 1));
+    expect(await envoyerPlanche("p", "P", lourd, 1, [])).toMatchObject({ genre: "trop-lourd", octets, limite: octets - 1 });
+  }, 20_000);
   it("pesé en octets, pas en caractères : des lettres accentuées comptent double", async () => {
     const appel = reponse(200, {});
     vi.stubGlobal("fetch", appel);
     expect((await envoyerPlanche("p", "P", dessin(BORNES_PLANCHE_SERVEUR.octets / 2, "é"), 0, [])).genre).toBe("trop-lourd");
-    expect(appel).not.toHaveBeenCalled();
+    expect(envois(appel)).toEqual([]);
   });
   it("refus 413 d'un serveur dont la limite est plus basse : une taille, jamais une relecture échouée", async () => {
     vi.stubGlobal("fetch", reponse(413, { error: "payload_too_large" }));

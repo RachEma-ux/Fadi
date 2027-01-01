@@ -48,6 +48,7 @@ export interface ApercuStepFabricant {
 const MOTIFS_STEP = {
   "sans-geometrie": "planche.fabricant.step.ignore.sans-geometrie",
   "sans-solide": "planche.fabricant.step.ignore.sans-solide",
+  "solide-non-lu": "planche.fabricant.step.ignore.solide-non-lu",
   "solide-invalide": "planche.fabricant.step.ignore.solide-invalide",
   "maillage-invalide": "planche.fabricant.step.ignore.maillage-invalide",
   "assemblage-invalide": "planche.fabricant.step.ignore.assemblage-invalide",
@@ -183,7 +184,7 @@ export function PanneauFabricant({
 }) {
   return (
     <div className="planche-controle planche-fonds planche-ifc" data-planche-fabricant={lu ? lu.objets : ""}>
-      <p className="inspecteur-aide" data-planche-fabricant-lu>{lu ? t("planche.fabricant.lu", { nom: lu.nom, format: lu.format, objets: String(lu.objets), triangles: lu.triangles.toLocaleString("fr-CH") }) : t("planche.fabricant.aucun")}</p>
+      <p className="inspecteur-aide" data-planche-fabricant-lu>{lu ? t(lu.objets === 1 ? "planche.fabricant.lu.un" : "planche.fabricant.lu", { nom: lu.nom, format: lu.format, objets: String(lu.objets), triangles: lu.triangles.toLocaleString("fr-CH") }) : t("planche.fabricant.aucun")}</p>
       <div className="planche-debit-barre">
         <button type="button" onClick={onChoisirFichier} data-planche-fabricant-choisir>
           {t("planche.fabricant.lot.choisir")}

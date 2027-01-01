@@ -23,9 +23,17 @@ export const BORNES_PLANCHE_SERVEUR = {
   nomOperation: 200,
   /** Planches par compte : celui de l'index du navigateur (`PLANCHES_MAX`). */
   planches: 50,
-  /** Octets d'un enregistrement entier (dessin compris), tel qu'il est envoyé : 8 Mo. */
-  octets: 8 * 1024 * 1024,
+  /** Octets du dessin d'une Planche (son texte JSON, UTF-8) : 16 Mo. Voir `limiteDessin`. */
+  octets: 16 * 1024 * 1024,
+  /** Octets de ce qui accompagne le dessin dans un envoi (nom, version, opérations) : 512 Ko. */
+  enveloppe: 512 * 1024,
 } as const;
+
+/**
+ * Octets admis pour le dessin d'une Planche. Un dessin déjà gardé plus lourd (`taille`, limite abaissée depuis) garde sa
+ * propre taille pour limite : baisser la limite ne rend jamais un dessin non enregistrable.
+ */
+export const limiteDessin = (taille?: number): number => Math.max(BORNES_PLANCHE_SERVEUR.octets, taille ?? 0);
 
 export const IDENTIFIANT_PLANCHE = /^[A-Za-z0-9_-]{1,64}$/;
 

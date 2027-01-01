@@ -66,8 +66,8 @@ const TYPES_ESCALIER = new Set([
   "THREE_QUARTER_TURN_STAIR", "SPIRAL_STAIR", "DOUBLE_RETURN_STAIR", "CURVED_RUN_STAIR", "TWO_CURVED_RUN_STAIR", "NOTDEFINED",
 ]);
 const typePieceValide = (v: unknown): v is string => typeof v === "string" && (v === "LANDING" || TYPES_VOLEE.has(v));
-/** Type d'un IfcStairFlight : jamais une valeur libre du document ni du fichier. */
-export const typeVoleeIfc = (type: string | null): string => `.${type !== null && TYPES_VOLEE.has(type) ? type : "NOTDEFINED"}.`;
+/** Type d'un IfcStairFlight : jamais une valeur libre du document ni du fichier. `utilisateur` : son nom de type l'explique. */
+export const typeVoleeIfc = (type: string | null, utilisateur = false): string => `.${type !== null && TYPES_VOLEE.has(type) ? type : utilisateur ? "USERDEFINED" : "NOTDEFINED"}.`;
 /** Fin des arguments d'IfcStair : jamais une valeur libre du fichier. */
 export const typeEscalierIfc = (type: string | null): string => `.${type !== null && TYPES_ESCALIER.has(type) ? type : "NOTDEFINED"}.`;
 

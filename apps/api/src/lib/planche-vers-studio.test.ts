@@ -1,10 +1,10 @@
 /** Import de la Planche dans Studio (IP-1b) : conversion pure, bilan prouvé, aucune position, aucune perte muette. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, studioMettreAJourDepuisPlanche, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
+import { applyStudioCommands, newStudioDocument, STUDIO_ENVELOPPE_OCTETS_MAX, STUDIO_LIMITS, studioMesh3d, studioMettreAJourDepuisPlanche, studioQuantitesOuvrages, type StudioDocument } from "@parcours/atelier-model";
 import {
   aContenuSite, ecreterParEnveloppe, extraireObjets, lireModelePlanche, opererSolides, remplacerComposants, soustraireEnGardant, suivreSiteImporte, marquerSiteImporte, type Maillage,
-  ajouterNiveau, collerDepuisInstantane, contexte, deplacer, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, importerIfc, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
+  ajouterNiveau, collerDepuisInstantane, contexte, deplacer, deplacerVersContexte, effacerEntites, ajouterRectangle, ajouterScenes, ajouterSegments, creerGroupeDepuisFaces, creerLocal, definirDonneesOccurrence, grouper, grouperVide, guidIfc, importerIfc, importerIfcAvecLocaux, importerIfcStructure, classerObjetIfc, eclater, lireIfcComplet, lireIfcStructure, modeleVide, modifierDefinition, poserBaie, poserContexteSite,
   activerVariante, creerVariante, suivreVariante, poserDalle, poserMurs, poserTerrainSite, tracerLimite, v3, depuisDessin, type Id, type Modele,
 } from "@parcours/sandbox-planche-model";
 import { CODES_OBJETS, convertirPlanche, GENRES_COMMANDES, type ConversionPlanche } from "./planche-vers-studio.js";
@@ -28,6 +28,48 @@ function maison(): Modele {
   const carre = (x: number, y: number, l: number) => [v3(x, y, 0), v3(x + l, y, 0), v3(x + l, y + l, 0), v3(x, y + l, 0)];
   return oui(poserDalle(m, carre(0, 0, 10), [carre(1, 1, 1), carre(5, 5, 2)], { epaisseur: 0.25, usage: null, decalage: 0 }, null)).modele;
 }
+
+/** Un local « R12 Salle » de 8 m². */
+const IFC_LOCAL = `ISO-10303-21;
+HEADER; FILE_SCHEMA(('IFC4')); ENDSEC;
+DATA;
+#1=IFCPROJECT('${guidIfc("p")}',$,'P',$,$,$,$,(#40),#2);
+#2=IFCUNITASSIGNMENT((#3,#4));
+#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#4=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);
+#5=IFCBUILDINGSTOREY('${guidIfc("e")}',$,'N',$,$,#6,$,$,.ELEMENT.,3.);
+#28=IFCSITE('${guidIfc("site-test")}',$,'Site',$,$,#29,$,$,.ELEMENT.,$,$,$,$,$);
+#29=IFCLOCALPLACEMENT($,#10);
+#30=IFCBUILDING('${guidIfc("bat-test")}',$,'B',$,$,#31,$,$,.ELEMENT.,$,$,$);
+#31=IFCLOCALPLACEMENT(#29,#10);
+#32=IFCRELAGGREGATES('${guidIfc("ps")}',$,$,$,#1,(#28));
+#33=IFCRELAGGREGATES('${guidIfc("sb")}',$,$,$,#28,(#30));
+#34=IFCRELAGGREGATES('${guidIfc("be")}',$,$,$,#30,(#5));
+#6=IFCLOCALPLACEMENT(#31,#7);
+#7=IFCAXIS2PLACEMENT3D(#8,$,$);
+#8=IFCCARTESIANPOINT((0.,0.,3.));
+#9=IFCLOCALPLACEMENT(#6,#10);
+#10=IFCAXIS2PLACEMENT3D(#11,$,$);
+#11=IFCCARTESIANPOINT((0.,0.,0.));
+#12=IFCSPACE('${guidIfc("espace")}',$,'A',$,$,#9,#13,'Salle',.ELEMENT.,.SPACE.,$);
+#13=IFCPRODUCTDEFINITIONSHAPE($,$,(#14));
+#14=IFCSHAPEREPRESENTATION(#40,'FootPrint','Curve2D',(#15));
+#15=IFCPOLYLINE((#16,#17,#18,#19,#16));
+#16=IFCCARTESIANPOINT((0.,0.));
+#17=IFCCARTESIANPOINT((2.,0.));
+#18=IFCCARTESIANPOINT((2.,4.));
+#19=IFCCARTESIANPOINT((0.,4.));
+#20=IFCRELAGGREGATES('${guidIfc("a")}',$,$,$,#5,(#12));
+#21=IFCPROPERTYSET('${guidIfc("ref")}',$,'Pset_SpaceCommon',$,(#22));
+#22=IFCPROPERTYSINGLEVALUE('Reference',$,IFCIDENTIFIER('R12'),$);
+#23=IFCRELDEFINESBYPROPERTIES('${guidIfc("num")}',$,$,$,(#12),#21);
+#24=IFCELEMENTQUANTITY('${guidIfc("q")}',$,'Qto_SpaceBaseQuantities',$,$,(#25,#26));
+#25=IFCQUANTITYLENGTH('Height',$,$,2.75,$);
+#26=IFCQUANTITYAREA('NetFloorArea',$,$,7.9,$);
+#27=IFCRELDEFINESBYPROPERTIES('${guidIfc("mes")}',$,$,$,(#12),#24);
+#40=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#10,$);
+ENDSEC;
+END-ISO-10303-21;`;
 
 describe("convertirPlanche", () => {
   it("reprend niveaux, murs, baies et dalle percée au même volume, angles et raccords en T compris", () => {
@@ -124,6 +166,13 @@ describe("convertirPlanche", () => {
     expect(nombre(r.bilan.absent, "hauteurs-locaux")).toBe(1);
     expect([doc.annotations, doc.layers?.some((l) => l.name.startsWith("Locaux"))]).toEqual([undefined, undefined]);
     expect(doc.scenes).toHaveLength(1);
+  });
+
+  it("local importé d'un IFC : son contour part vers Studio, il n'est pas dit « ouvert »", () => {
+    const m = importerIfcAvecLocaux(modeleVide(), new TextEncoder().encode(IFC_LOCAL), { niveaux: true, trame: false, georef: false }, "a.ifc").modele;
+    const r = pret(convertirPlanche(m, "pl-a"));
+    expect([nombre(r.bilan.repris, "locaux"), nombre(r.bilan.converti, "locaux-surface"), nombre(r.bilan.absent, "locaux-ouverts")]).toEqual([1, 0, 0]);
+    expect(ouvrir(r).objects).toMatchObject([{ type: "polyline", closed: true, local: { numero: "R12", nom: "Salle" } }]);
   });
 
   it("une forme trop détaillée pour Studio reste dans la Planche, nommée ; le reste passe, en commandes plus légères qu'une enveloppe", () => {
@@ -662,5 +711,118 @@ describe("convertirPlanche", () => {
   it("refuse comme vide une Planche qui ne contient que le site", () => {
     const m = poserTerrainSite(modeleVide(), [[[v3(0, 0, 0), v3(5, 0, 0), v3(5, 5, 1)]]], { pas: 5 } as never, "Terrain").modele;
     expect(convertirPlanche(m, "pl-a")).toEqual({ statut: "refuse", motif: "vide" });
+  });
+});
+
+describe("poteaux et poutres à section ronde, en I ou à contour (X-419)", () => {
+  type P2 = readonly [number, number];
+  const rond: P2[] = Array.from({ length: 24 }, (_, i) => [0.2 * Math.cos((2 * Math.PI * i) / 24), 0.2 * Math.sin((2 * Math.PI * i) / 24)]);
+  const i: P2[] = [[-0.1, 0], [0.1, 0], [0.1, 0.02], [0.01, 0.02], [0.01, 0.28], [0.1, 0.28], [0.1, 0.3], [-0.1, 0.3], [-0.1, 0.28], [-0.01, 0.28], [-0.01, 0.02], [-0.1, 0.02]];
+  const equerre: P2[] = [[0, 0], [0.4, 0], [0.4, 0.1], [0.1, 0.1], [0.1, 0.3], [0, 0.3]];
+  const rect: P2[] = [[-0.1, 0], [0.1, 0], [0.1, 0.4], [-0.1, 0.4]];
+  /** Prisme fermé, contour placé par `pose` au bout 0 puis au bout 1, classé dans la Planche. */
+  const prisme = (contour: readonly P2[], pose: (p: P2, bout: 0 | 1) => ReturnType<typeof v3>, classe: string | null, retourne = pose === couche): Modele => {
+    const a = contour.map((p) => pose(p, 0)), b = contour.map((p) => pose(p, 1)), n = contour.length;
+    // Faces tournées vers l'extérieur, quel que soit le sens où `pose` retourne le contour.
+    const faces = [[...a].reverse(), b, ...a.map((_, k) => [a[k]!, a[(k + 1) % n]!, b[(k + 1) % n]!, b[k]!])];
+    const g = creerGroupeDepuisFaces(modeleVide(), faces.map((f) => [retourne ? [...f].reverse() : f]), { nom: "Élément", tolerance: 1e-6 });
+    return classe ? modifierDefinition(g.modele, g.modele.racine.occurrences[g.occurrence]!.definition, { classeIfc: { classe } } as never).modele : g.modele;
+  };
+  const prismeOriente = (contour: readonly P2[], pose: (p: P2, bout: 0 | 1) => ReturnType<typeof v3>) => prisme(contour, pose, "IfcBeam", true);
+  const vertical = (p: P2, bout: 0 | 1) => v3(5 + p[0], 7 + p[1], bout ? 3.2 : 0.2);
+  /** Axe oblique de (1, 2) à (4, 6), sous-face à 2,5 m ; vue depuis le début, x vers la droite. */
+  const couche = (p: P2, bout: 0 | 1) => v3(1 + 3 * bout + 0.8 * p[0], 2 + 4 * bout - 0.6 * p[0], 2.5 + p[1]);
+  const element = (m: Modele) => { const r = pret(convertirPlanche(m, "pl-a")); return { bilan: r.bilan, e: ouvrir(r).architecture?.[0] as unknown as Record<string, any> | undefined }; };
+
+  it.each([["rond", rond, 0.4, 0.4], ["en I", i, 0.2, 0.3], ["contour", equerre, 0.4, 0.3]] as const)("%s : poteau et poutre repris, même section et même volume", (_, contour, largeur, hauteur) => {
+    const p = element(prisme(contour, vertical, "IfcColumn"));
+    expect([nombre(p.bilan.repris, "poteaux"), nombre(p.bilan.repris, "ouvrages")]).toEqual([1, 0]);
+    expect(p.e).toMatchObject({ type: "column", width: expect.closeTo(largeur, 8), depth: expect.closeTo(hauteur, 8), height: 3, base: 0.2, section: { type: "contour" } });
+    expect(p.e!.section.points).toHaveLength(contour.length);
+    const b = element(prisme(contour, couche, "IfcBeam"));
+    expect([nombre(b.bilan.repris, "poutres"), nombre(b.bilan.repris, "ouvrages")]).toEqual([1, 0]);
+    expect(b.e).toMatchObject({ type: "beam", width: expect.closeTo(largeur, 8), height: expect.closeTo(hauteur, 8), base: expect.closeTo(2.5 + Math.min(...contour.map((q) => q[1])), 8) });
+    expect(Math.hypot(b.e!.end.x - b.e!.start.x, b.e!.end.y - b.e!.start.y)).toBeCloseTo(5, 5);
+    expect(convertirPlanche(prisme(contour, couche, "IfcBeam"), "pl-a")).toEqual(convertirPlanche(prisme(contour, couche, "IfcBeam"), "pl-a"));
+  });
+  it.each([["rond", rond], ["en I", i], ["contour", equerre]] as const)("%s : une poutre est reprise quel que soit son axe et sa longueur", (_, contour) => {
+    for (let n = 0; n < 60; n++) {
+      const t = 0.1 + n * 0.1047, l = [0.3, 3, 8, 25][n % 4]!, [x, y] = [Math.cos(t), Math.sin(t)], o = [n * 1.37 - 20, 11.3 - n * 0.71] as const;
+      const m = prismeOriente(contour, (p, bout) => v3(o[0] + x * l * bout + y * p[0], o[1] + y * l * bout - x * p[0], 2.5 + p[1]));
+      const r = element(m);
+      expect([n, nombre(r.bilan.repris, "poutres"), r.e?.section.points.length]).toEqual([n, 1, contour.length]);
+      expect(Math.hypot(r.e!.end.x - r.e!.start.x, r.e!.end.y - r.e!.start.y)).toBeCloseTo(l, 5);
+    }
+  });
+  it("une équerre dissymétrique garde son côté", () => {
+    const s = element(prisme(equerre, couche, "IfcBeam")).e!;
+    // Le montant de l'équerre (x de 0 à 0,1) est à gauche, vu depuis le début de l'axe.
+    const hauts = (s.section.points as { x: number; y: number }[]).filter((q) => q.y > 0.14).map((q) => q.x);
+    expect([Math.min(...hauts), Math.max(...hauts)].map((x) => Math.round(x * 1e6) / 1e6)).toEqual(s.end.x > s.start.x ? [-0.2, -0.1] : [0.1, 0.2]);
+    // Et Studio la redessine aux mêmes points que la Planche.
+    const dessin = studioMesh3d(ouvrir(convertirPlanche(prisme(equerre, couche, "IfcBeam"), "pl-a"))).architecture![0]!.vertices;
+    for (const q of equerre) for (const bout of [0, 1] as const) { const x = couche(q, bout); expect(Math.min(...dessin.map((d) => Math.hypot(d.x - x.x, d.y - x.y, d.z - x.z)))).toBeLessThan(2e-6); }
+  });
+  it("une copie antérieure, où l'élément était un ouvrage, devient un poteau à la mise à jour ; déplacé ou supprimé dans Studio, il y reste tel quel", () => {
+    // Même Planche sans classe : la copie d'avant ce lot, à la classe près.
+    const avant = ouvrir(convertirPlanche(prisme(equerre, vertical, null), "pl-a")), apres = ouvrir(convertirPlanche(prisme(equerre, vertical, "IfcColumn"), "pl-a"));
+    const r = studioMettreAJourDepuisPlanche(avant, apres, avant);
+    expect([r.document.subdivisions ?? [], r.document.architecture]).toEqual([[], apres.architecture]);
+    const bouge = { ...avant, subdivisions: avant.subdivisions!.map((x) => ({ ...x, sommets: x.sommets.map((q) => ({ ...q, x: q.x + 1 })) })) };
+    const garde = studioMettreAJourDepuisPlanche(avant, apres, bouge);
+    // Ce qui a été changé dans Studio n'est jamais perdu, ni doublé.
+    expect([garde.document.subdivisions, garde.document.architecture ?? []]).toEqual([bouge.subdivisions, []]);
+    // Le choix est dit, jamais fait en silence ; choisir la Planche pose son poteau, seul.
+    expect([garde.plancheChangee, garde.desaccords.map((d) => [d.genre, d.prendre, d.ids.length])]).toEqual([true, [["objet", false, 1]]]);
+    const pris = studioMettreAJourDepuisPlanche(avant, apres, bouge, garde.desaccords[0]!.ids);
+    expect([pris.document.subdivisions ?? [], pris.document.architecture, pris.desaccords[0]!.prendre]).toEqual([[], apres.architecture, true]);
+    const sans = { ...avant, subdivisions: [] };
+    const absent = studioMettreAJourDepuisPlanche(avant, apres, sans);
+    expect([absent.document.subdivisions ?? [], absent.document.architecture ?? [], absent.desaccords.map((d) => d.genre)]).toEqual([[], [], ["supprime-studio"]]);
+    expect(studioMettreAJourDepuisPlanche(avant, apres, sans, absent.desaccords[0]!.ids).document.architecture).toEqual(apres.architecture);
+    // Mise à jour suivante : la copie est déjà le poteau, Studio garde son ouvrage. Rien n'a changé, rien n'est demandé.
+    const calme = studioMettreAJourDepuisPlanche(apres, apres, bouge);
+    expect([calme.plancheChangee, calme.desaccords, calme.document.subdivisions, calme.document.architecture ?? []]).toEqual([false, [], bouge.subdivisions, []]);
+    // La Planche déplace son poteau : les deux choix aboutissent.
+    const loin = { ...apres, architecture: apres.architecture!.map((x) => ({ ...x, position: { x: 9, y: 9 } })) } as typeof apres;
+    const suite = studioMettreAJourDepuisPlanche(apres, loin, bouge);
+    expect([suite.desaccords.map((d) => d.genre), suite.document.subdivisions, suite.document.architecture ?? []]).toEqual([["objet"], bouge.subdivisions, []]);
+    const prise = studioMettreAJourDepuisPlanche(apres, loin, bouge, suite.desaccords[0]!.ids).document;
+    expect([prise.subdivisions ?? [], prise.architecture]).toEqual([[], loin.architecture]);
+  });
+  it("changement de famille : calque, niveau, couleur et propriétés suivent ; aucun cas ne fait échouer la mise à jour", () => {
+    type D = Record<string, any>;
+    const doc = (classe: string | null, niveau: string | null, couleur: boolean, dx = 0): D => {
+      let m = prisme(equerre, (p, bout) => v3(5 + dx + p[0], 7 + p[1], bout ? 3.2 : 0.2), classe) as D;
+      const occ = Object.keys(m.racine.occurrences)[0]!, change = (x: D) => { m = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [occ]: { ...m.racine.occurrences[occ], ...x } } } }; };
+      if (niveau) { m = (ajouterNiveau(m as Modele, { nom: niveau, altitude: 0, hauteur: 3 } as never) as D).modele; change({ niveau: Object.keys(m.annotations.niveaux).at(-1) }); }
+      if (couleur) { m = { ...m, annotations: { ...(m.annotations ?? {}), materiaux: { mat: { id: "mat", nom: "Enduit", couleur: "#aabbcc" } } } }; change({ materiau: "mat" }); }
+      return ouvrir(convertirPlanche(m as Modele, "pl-a")) as D;
+    };
+    const nombreObjets = (d: D) => (d.subdivisions?.length ?? 0) + (d.architecture?.length ?? 0);
+    for (const couleur of [false, true]) for (const [n1, n2] of [[null, null], ["Rez", "Rez"], [null, "Rez"], ["Rez", null]] as const) for (const [c1, c2] of [[null, "IfcColumn"], ["IfcColumn", null]] as const) {
+      const avant = doc(c1, n1, couleur), apres = doc(c2, n2, couleur, 3), famille = avant.subdivisions?.length ? "subdivisions" : "architecture";
+      const sans = { ...avant, subdivisions: [], architecture: [], scenes: (avant.scenes ?? []).filter((x: D) => x.type !== "appearance") };
+      const change = (x: D): D => (famille === "subdivisions" ? { ...x, sommets: x.sommets.map((q: D) => ({ ...q, x: q.x + 1 })) } : { ...x, height: 4 });
+      const bouge = { ...avant, [famille]: avant[famille].map(change) };
+      const range = { ...bouge, niveaux: [...(avant.niveaux ?? []), { ...(avant.niveaux?.[0] ?? { cote: 1 }), id: "nv", nom: "Studio" }], [famille]: bouge[famille].map((x: D) => ({ ...x, niveauId: "nv" })) };
+      const cas: [string, D][] = [["supprimé", sans], ["supprimé avec son niveau", { ...sans, niveaux: [], layers: [] }], ["changé", bouge], ["rangé à un niveau de Studio", range]];
+      if (famille === "architecture") cas.push(["propriété saisie", { ...avant, proprietes: [{ cibleId: avant.architecture[0].id, nom: "Pset.Essai", valeur: "a", source: "saisie" }] }]);
+      for (const [nom, cible] of cas) {
+        const lire = (ids: readonly string[] = []) => studioMettreAJourDepuisPlanche(avant as never, apres as never, cible as never, ids), garde = lire(), ou = [couleur, n1, n2, c1, nom];
+        expect([...ou, garde.desaccords.length, nombreObjets(garde.document)]).toEqual([...ou, 1, nom.startsWith("supprimé") ? 0 : 1]);
+        if (nom === "propriété saisie") expect(garde.document.proprietes).toHaveLength(1);
+        const pris = lire(garde.desaccords[0]!.ids).document as D;
+        expect([...ou, pris.subdivisions ?? [], pris.architecture ?? []]).toEqual([...ou, apres.subdivisions ?? [], apres.architecture ?? []]);
+        expect([...ou, (pris.scenes ?? []).filter((x: D) => x.type === "appearance").length]).toEqual([...ou, couleur ? 1 : 0]);
+      }
+    }
+  });
+  it("sans classe déclarée, penché ou en pavé sans axe certain : reste un ouvrage", () => {
+    const penche = (p: P2, bout: 0 | 1) => v3(5 + p[0] + bout, 7 + p[1], bout ? 3.2 : 0.2);
+    for (const m of [prisme(rond, vertical, null), prisme(equerre, vertical, null), prisme(equerre, penche, "IfcColumn"), prisme(rect, couche, "IfcBeam")]) {
+      const r = element(m);
+      expect([r.e, nombre(r.bilan.repris, "ouvrages")]).toEqual([undefined, 1]);
+    }
   });
 });

@@ -117,3 +117,9 @@ IFCZONE
 export function estIfcRoot(type: string): boolean {
   return typesIfcRoot.has(type);
 }
+
+/**
+ * MethodOfMeasurement de nos jeux. L'import s'y fie pour ne pas les reprendre comme des valeurs reçues : l'objet peut
+ * changer ensuite, et l'export suivant le mesure de nouveau.
+ */
+export const METHODE_METRE_FADI = "Fadi, mesure sur la géométrie écrite";

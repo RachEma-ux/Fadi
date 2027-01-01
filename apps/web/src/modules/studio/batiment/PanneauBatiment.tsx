@@ -12,6 +12,7 @@ import { NOMBRES } from "../../../lib/i18n";
 import { lireSommets } from "../planche2d/geometrie-2d";
 import type { StudioToolId } from "../planche2d/raccourcis";
 import { degresOrientation } from "../planche2d/architecture/architecture-ui";
+import { amenerAuMotifSection, ChampsSection } from "../planche2d/architecture/ChampsSection";
 import {
   commandeComposant, commandeNiveau, commandeOccurrence, commandeRendreUnique, commandeStructure, commandeSupprimerNiveau, composantsDu, ecrireBoites, LIBELLES_TYPE_STRUCTURE, niveauxDu,
   occurrencesDu, SAISIE_STRUCTURE_VIDE, VUE_SANS_NIVEAU, type ChoixVueNiveau, type ContexteBatiment, type ResultatBatiment, type SaisieOccurrence, type SaisieStructure, type TypeStructure,
@@ -75,7 +76,9 @@ export function PanneauBatiment({ doc, outil, modifiable, contexte, surCommandes
   }
   function creerStructure(e: FormEvent) {
     e.preventDefault();
-    envoyer(commandeStructure(contexte(), doc, structure, lireSommets));
+    const r = commandeStructure(contexte(), doc, structure, lireSommets);
+    envoyer(r);
+    if ("erreur" in r) amenerAuMotifSection(e.currentTarget as Element);
   }
   const editerOccurrence = (id: string) => {
     const o = occurrences.find((x) => x.id === id)!;
@@ -174,9 +177,10 @@ export function PanneauBatiment({ doc, outil, modifiable, contexte, surCommandes
         </select></label>
         <ChoixNiveau doc={doc} nom="structure-niveau" valeur={structure.niveauId} surValeur={(niveauId) => setStructure({ ...structure, niveauId })} />
         <label>{structure.type === "beam" ? "Axe (x y ; x y)" : structure.type === "slab" ? "Contour (x y ; …)" : "Centre de la section (x y)"}<input type="text" required value={structure.geometrie} onChange={(e) => setStructure({ ...structure, geometrie: e.target.value })} data-studio-champ-batiment="structure-geometrie" /></label>
-        {structure.type !== "slab" && <Nombre nom="structure-largeur" libelle="Largeur de section (m)" valeur={structure.largeur} surValeur={(largeur) => setStructure({ ...structure, largeur })} />}
-        {structure.type === "column" && <Nombre nom="structure-profondeur" libelle="Profondeur de section (m)" valeur={structure.profondeur} surValeur={(profondeur) => setStructure({ ...structure, profondeur })} />}
-        <Nombre nom="structure-hauteur" libelle={structure.type === "slab" ? "Épaisseur (m)" : structure.type === "beam" ? "Hauteur de section (m)" : "Hauteur (m)"} valeur={structure.hauteur} surValeur={(hauteur) => setStructure({ ...structure, hauteur })} />
+        {(structure.type === "column" || structure.type === "beam") && <ChampsSection nom="structure" attribut="data-studio-champ-batiment" poutre={structure.type === "beam"} valeur={structure}
+          hauteur={structure.type === "beam" ? structure.hauteur : structure.profondeur} surValeur={(v) => setStructure({ ...structure, ...v })}
+          surHauteur={(v) => setStructure({ ...structure, ...(structure.type === "beam" ? { hauteur: v } : { profondeur: v }) })} />}
+        {structure.type !== "beam" && <Nombre nom="structure-hauteur" libelle={structure.type === "slab" ? "Épaisseur (m)" : "Hauteur (m)"} valeur={structure.hauteur} surValeur={(hauteur) => setStructure({ ...structure, hauteur })} />}
         <Nombre nom="structure-base" libelle="Cote de base (m)" valeur={structure.base} surValeur={(base) => setStructure({ ...structure, base })} />
         {structure.type === "column" && <Nombre nom="structure-orientation" libelle="Orientation (degrés)" valeur={structure.orientation} surValeur={(orientation) => setStructure({ ...structure, orientation })} />}
         <button type="submit" data-studio-creer-structure><Icon name="studio-structure" size={18} /> Créer l’élément</button>
