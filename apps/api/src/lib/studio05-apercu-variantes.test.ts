@@ -24,12 +24,12 @@ const intention = (...ids: string[]): IntentionComparaison => ({
 
 const query = vi.fn();
 const ex = { query } as unknown as Executeur;
-function base({ actives = [{ id: "etude", revision: 2 }, { id: "va", revision: 1 }], lue = zones as object, dessin = {}, publiees = [] as string[] } = {}) {
+function base({ actives = [{ id: "etude", revision: 2 }, { id: "va", revision: 1 }] as { id: string; revision: number; revision_geometrie?: number }[], lue = zones as object, dessin = {}, publiees = [] as string[] } = {}) {
   query.mockImplementation(async (sql: string, valeurs: unknown[] = []) => ({
     rows: sql.includes("FROM geodata_espaces") ? [{ id: "espace" }]
       : sql === sqlApercuZones ? [lue]
       : sql === sqlApercuCouche ? [{ trop: false, refuses: false, traces: carre, entiere: true, ...dessin }]
-      : sql.startsWith("SELECT id, revision FROM geodata_zones") ? actives
+      : sql.startsWith("SELECT id, revision, revision_geometrie FROM geodata_zones") ? actives
       : sql.startsWith("SELECT 1 FROM geodata_couches") && publiees.includes(String(valeurs[0])) ? [{}] : [],
   }));
 }
@@ -89,6 +89,10 @@ it("dessine trois couches au plus et nomme les autres, sauf celles que le lecteu
 it("distingue une zone révisée d'une zone retirée, et n'ouvre rien sans zone d'étude", async () => {
   base({ actives: [{ id: "etude", revision: 3 }] });
   expect(await lire()).toEqual({ etat: "indisponible", motif: "zone_etude_non_conservee" });
+  // Renommée : même contour, dessinée à sa révision courante.
+  base({ actives: [{ id: "etude", revision: 3, revision_geometrie: 2 }, { id: "va", revision: 1 }] });
+  expect(await lire()).toMatchObject({ etat: "dessine" });
+  expect(query.mock.calls.findLast(([sql]) => sql === sqlApercuZones)?.[1]).toEqual(["espace", "etude", 3, ["va"], [1], "7"]);
   const sansVariante = { ...zones, variantes: null };
   base({ actives: [{ id: "etude", revision: 2 }, { id: "va", revision: 2 }], lue: sansVariante });
   expect(await lire()).toMatchObject({ variantes: [{ etat: "non_conservee" }] });

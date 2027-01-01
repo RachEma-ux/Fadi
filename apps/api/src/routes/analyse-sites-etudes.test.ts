@@ -663,8 +663,11 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
       expect((await client.post(`${routeZones}/${ouest.id}/archiver`).send({})).status).toBe(200);
       expect([await copies(ouest), await copies(est)]).toEqual([[], [1, 1]]);
       expect((await apercu(id)).variantes.map((v: { etat: string }) => v.etat)).toEqual(["indisponible", "dessinee"]);
-      // Zone d'étude révisée : règle antérieure, tout le contexte est indisponible, comparaison comprise.
-      await reviser(etude, { nom: "Zone d'étude renommée" });
+      // Zone d'étude renommée : même contour, même dessin. Redessinée : tout le contexte est indisponible, comparaison comprise.
+      const sansOuest = await apercu(id);
+      const etudeRenommee = await reviser(etude, { nom: "Zone d'étude renommée" });
+      expect(await apercu(id)).toEqual(sansOuest);
+      await reviser(etudeRenommee, { geometrie: carre(1, 2, 0.02) });
       expect(await apercu(id)).toEqual({ etat: "indisponible" });
     });
 
@@ -856,7 +859,9 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
       for (const suffixe of ["", "/export"]) {
         const lecture = await client.get(chemin + "/versions/" + version.revision + suffixe);
         expect(lecture.status).toBe(200);
-        expect(lecture.body).toEqual(version);
+        // Les noms du site et des zones sont lus pour l'écran du propriétaire : ils ne sont jamais exportés.
+        const { nomsContexte: _noms, ...exportee } = version;
+        expect(lecture.body).toEqual(suffixe ? exportee : version);
       }
     }
     const { rows: stockees } = await pool.query<{ configuration: unknown }>(
@@ -1071,16 +1076,24 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     const avant = await proprietaire.get(chemin);
     expect(avant.status).toBe(200);
     expect(avant.body.configuration.contexteSite).toBeDefined();
-    const modifiee = await proprietaire.put(routeZones + "/" + zone.id).send({
+    // Un renommage ne change pas le contour : le contexte reste lisible (migration 0183). Un nouveau contour le périme.
+    const renommee = await proprietaire.put(routeZones + "/" + zone.id).send({
       revisionAttendue: Number(zone.revision), nom: "Zone modifiée",
     });
-    expect(modifiee.status).toBe(200);
-    expect(modifiee.body.revision).toBe(Number(zone.revision) + 1);
+    expect([renommee.status, renommee.body.revision]).toEqual([200, Number(zone.revision) + 1]);
+    const apresNom = await proprietaire.get(chemin);
+    expect(apresNom.body.configuration).toEqual(avant.body.configuration);
+    expect(apresNom.body).not.toHaveProperty("contexteIndisponible");
+    const modifiee = await proprietaire.put(routeZones + "/" + zone.id).send({
+      revisionAttendue: renommee.body.revision,
+      geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.02, 2], [1.02, 2.01], [1, 2.01], [1, 2]]] },
+    });
+    expect([modifiee.status, modifiee.body.revision]).toEqual([200, Number(zone.revision) + 2]);
     for (const suffixe of ["", "/versions/1"]) {
       const lecture = await proprietaire.get(chemin + suffixe);
       expect(lecture.status).toBe(200);
       expect(lecture.body).toMatchObject({
-        revision: 1, contexteIndisponible: true,
+        revision: 1, contexteIndisponible: true, motifContexte: "zone_modifiee",
         configuration: { cadre: { nom: "Étude conservée" } },
       });
       expect(lecture.body.configuration).not.toHaveProperty("contexteSite");
@@ -1163,8 +1176,9 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     try {
       await transaction(async ex => {
         const { rows: [session] } = await ex.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+        // Le contour change : un simple renommage laisserait la sélection valable (migration 0183).
         await ex.query(
-          "UPDATE geodata_zones SET revision = revision + 1, modifie_le = now() WHERE id = $1", [zone.id],
+          "UPDATE geodata_zones SET geom = ST_Translate(geom, 0.001, 0), revision = revision + 1, modifie_le = now() WHERE id = $1", [zone.id],
         );
         requete.enCours = client.put(chemin).send({
           requestId: randomUUID(), expectedRevision: 1, configuration: configuration("Après la course"),
