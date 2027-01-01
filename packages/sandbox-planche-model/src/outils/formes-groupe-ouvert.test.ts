@@ -4,10 +4,12 @@ import {
   type Id,
   type Modele,
   ajouterRectangle,
+  ajouterSegment,
   appliquer,
   contexte,
   deplacer,
   grouper,
+  inverserMatrice,
   matriceChemin,
   mettreAEchelle,
   modeleVide,
@@ -15,12 +17,12 @@ import {
 } from "../geometrie-libre.js";
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche } from "../delta.js";
 import { rejouerGesteScript } from "../rejouer-geste-script.js";
-import { type Vec3, dist, v3 } from "../vecteur.js";
-import { clic, partie, saisie, survol } from "./essais-formes.js";
+import { type Vec3, dist, normalize, v3 } from "../vecteur.js";
+import { clic, partie, saisie, survol, touche } from "./essais-formes.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil } from "./machine.js";
 import { MACHINE_ARC } from "./arc.js";
 import { MACHINE_ARC_2_POINTS } from "./arc-2-points.js";
-import { MACHINE_ARC_3_POINTS } from "./arc-3-points.js";
+import { MACHINE_ARC_3_POINTS, MSG_SANS_TANGENTE } from "./arc-3-points.js";
 import { MACHINE_CERCLE } from "./cercle.js";
 import { MACHINE_POLYGONE } from "./polygone.js";
 import { MACHINE_RECTANGLE } from "./rectangle.js";
@@ -199,5 +201,73 @@ describe("X-430 : formes tracées dans un groupe ouvert", () => {
       return Object.values(m.definitions[o.definition]!.contenu.sommets).map((s) => appliquer(M, s.position));
     };
     memes(monde(dedans, l.chemin), monde(dehors, []));
+  });
+
+  describe("tangence au départ : lue dans le groupe ouvert, jamais à la racine", () => {
+    const DEPART = v3(3, 1, 0);
+    const arc2 = MACHINE_ARC_2_POINTS as unknown as MachineOutil<never>;
+    const arc3 = MACHINE_ARC_3_POINTS as unknown as MachineOutil<never>;
+    const tangente = (etat: unknown) => (etat as { tangente: Vec3 | null }).tangente;
+    const chez = (l: Lieu, ouvert: boolean) => {
+      const M = ouvert ? matriceChemin(l.modele, l.chemin)! : null;
+      const inv = M && inverserMatrice(M)!;
+      return { dans: ouvert ? l.chemin[l.chemin.length - 1] : undefined, vers: (p: Vec3) => (inv ? appliquer(inv, p) : p) };
+    };
+    /** Arête du monde (1;0) → (3;1), posée dans le groupe ou à la racine. */
+    const avecLigne = (l: Lieu, ouvert: boolean): Lieu => {
+      const { dans, vers } = chez(l, ouvert);
+      return { ...l, modele: ajouterSegment(l.modele, vers(v3(1, 0, 0)), vers(DEPART), dans ? { dans } : {}).modele };
+    };
+    /** Arête de la racine qui finit au même point du monde, à angle droit de l'autre. */
+    const avecLeurre = (l: Lieu): Lieu => ({ ...l, modele: ajouterSegment(l.modele, v3(4, -1, 0), DEPART).modele });
+    const gestes3 = [clic(3, 1), touche("Alt"), clic(5, 3), survol(4, 6), clic(4, 6)];
+
+    for (const [nomLieu, lieu] of LIEUX) {
+      it(`Arc 3 points sur une arête, ${nomLieu} : même arc qu'à la racine, malgré une arête de la racine au même point`, () => {
+        const a = avecLeurre(avecLigne(lieu(), true)), b = avecLigne(lieu(), false);
+        const dedans = jouer(arc3, a, true).jouer(...gestes3.slice(0, 2));
+        expect(dist(tangente(dedans.etat)!, normalize(v3(2, 1, 0)))).toBeLessThan(1e-9);
+        dedans.jouer(...gestes3.slice(2));
+        const dehors = jouer(arc3, b, false).jouer(...gestes3);
+        expect(dedans.modele.racine).toEqual(a.modele.racine);
+        memes(neuves(dedans.modele, a.modele, a.chemin), neuves(dehors.modele, b.modele, []));
+      });
+    }
+
+    for (const [nomLieu, lieu] of LIEUX) {
+      it(`Arcs 2 et 3 points au bout d'un arc, ${nomLieu} : même suite qu'à la racine`, () => {
+        const premier = [clic(1, 1), clic(2, 1.6), survol(3, 1), clic(3, 1)];
+        const pose = (ouvert: boolean) => {
+          const l = lieu();
+          return { ...l, modele: jouer(arc3, l, ouvert).jouer(...premier).modele };
+        };
+        const a = avecLeurre(pose(true)), b = pose(false);
+        for (const [machine, gestes] of [
+          [arc2, [clic(3, 1), survol(5, 2), clic(5, 2, true)]],
+          [arc3, gestes3],
+        ] as const) {
+          const dedans = jouer(machine, a, true).jouer(...gestes), dehors = jouer(machine, b, false).jouer(...gestes);
+          expect(dedans.historique).toHaveLength(2);
+          memes(neuves(dedans.modele, a.modele, a.chemin), neuves(dehors.modele, b.modele, []));
+        }
+      });
+    }
+
+    it("arc étiré avec son groupe : la suite prolonge la courbe telle qu'elle est vue", () => {
+      // Arc de rayon 1 qui finit en (0,6;0,8), puis étiré trois fois en x.
+      const arc = partie(MACHINE_ARC_3_POINTS).jouer(clic(0, -1), clic(1, 0), survol(0.6, 0.8), clic(0.6, 0.8)).modele;
+      const g = grouper(arc, Object.keys(arc.racine.aretes), { nom: "G" });
+      const m = mettreAEchelle(g.modele, [g.occurrence], v3(0, 0, 0), { x: 3, y: 1, z: 1 }).modele;
+      const attendue = normalize(v3(-0.8 * 3, 0.6, 0));
+      for (const [machine, gestes] of [[arc2, [clic(1.8, 0.8)]], [arc3, [clic(1.8, 0.8), touche("Alt")]]] as const) {
+        const p = jouer(machine, { modele: m, chemin: [g.occurrence] }, true).jouer(...gestes);
+        expect(dist(tangente(p.etat)!, attendue)).toBeLessThan(1e-9);
+      }
+    });
+
+    it("une arête de la racine seule ne donne pas de tangente dans le groupe ouvert", () => {
+      const p = jouer(arc3, avecLeurre(simple()), true).jouer(clic(3, 1), touche("Alt"));
+      expect([tangente(p.etat), p.vue().erreur]).toEqual([null, MSG_SANS_TANGENTE]);
+    });
   });
 });

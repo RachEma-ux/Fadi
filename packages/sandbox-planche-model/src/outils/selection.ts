@@ -359,6 +359,9 @@ export function cheminContexte(ctx: Pick<ContexteOutil, "modele" | "dans" | "che
   return cheminOccurrence(ctx.modele, ctx.dans);
 }
 
+/** Groupe ou composant ouvert, sans le reste du contexte d'outil. */
+export type LieuOuvert = Pick<ContexteOutil, "dans" | "chemin">;
+
 /** Conversion d'un point monde vers le repère du contexte d'édition (identité à la racine). */
 export function versContexteEdition(ctx: ContexteOutil): (p: Vec3) => Vec3 {
   if (ctx.dans === undefined) return (p) => p;
@@ -368,7 +371,7 @@ export function versContexteEdition(ctx: ContexteOutil): (p: Vec3) => Vec3 {
 }
 
 /** Conversion inverse : point du repère du contexte d'édition vers le monde (identité à la racine). */
-export function depuisContexteEdition(ctx: ContexteOutil): (p: Vec3) => Vec3 {
+export function depuisContexteEdition(ctx: LieuOuvert & Pick<ContexteOutil, "modele">): (p: Vec3) => Vec3 {
   if (ctx.dans === undefined) return (p) => p;
   const M = matriceChemin(ctx.modele, cheminContexte(ctx));
   return M ? (p) => appliquer(M, p) : (p) => p;
