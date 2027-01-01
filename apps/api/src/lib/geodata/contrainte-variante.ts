@@ -35,11 +35,11 @@ export const comparateurAdmis = (comparateur: string): boolean => comparateur ==
 
 // $1 espace, $2-$3 variante et révision, $4 couche. L'enveloppe est élargie pour voir les morceaux voisins sans contact.
 // `&&` compare des enveloppes arrondies vers l'extérieur : il sert l'index, et les quatre bornes exactes tranchent.
-// `variante` : lignes qui portent `geom`, comme pour la mesure.
+// `variante` : clause FROM dont les lignes portent `geom`, comme pour la mesure.
 export const composerBordVariante = (variante: string) => `
 WITH variante AS MATERIALIZED (
   SELECT ${polygoneGeographique("geom")} AS g
-  FROM ${variante}
+  ${variante}
 ), voisins AS MATERIALIZED (
   SELECT ${polygoneGeographique("o.geom")} AS g
   FROM geodata_objets o JOIN variante v ON o.geom && ST_Expand(v.g, ${VOISINAGE})
@@ -54,7 +54,7 @@ SELECT c.refuses, c.distance, coalesce(ST_Covers(c.g, v.g), false) AS contenue, 
 FROM variante v CROSS JOIN couche c WHERE v.g IS NOT NULL`;
 
 export const sqlBordVariante = composerBordVariante(
-  "geodata_zones WHERE id=$2 AND espace_id=$1 AND nature='zone' AND etat='active' AND revision=$3");
+  "FROM geodata_zones WHERE id=$2 AND espace_id=$1 AND nature='zone' AND etat='active' AND revision=$3");
 
 export interface BordVariante {
   refuses: number;

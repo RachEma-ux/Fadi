@@ -1,18 +1,16 @@
 -- Remises d'une publication Studio 05 à un dossier de conception du même projet (04), pour consultation. Mêmes règles que
 -- pour un dessin (0159) : rien n'est copié, le dossier et ses fichiers ne changent pas, une seule remise vivante par
 -- publication et par dossier, retrait par l'auteur une seule fois. Le reçu disparaît avec sa publication ou son dossier.
+-- Les deux règles sont posées NOT VALID et validées par la 0200 ; les index, dont l'unicité, sont dans la 0201.
 ALTER TABLE studio05_remises
   ADD COLUMN dossier_id text REFERENCES studio_dossiers(id) ON DELETE CASCADE,
   DROP CONSTRAINT studio05_remises_producteur_check,
-  ADD CONSTRAINT studio05_remises_producteur_check CHECK (producteur IN ('00', '01', '04')),
+  ADD CONSTRAINT studio05_remises_producteur_check CHECK (producteur IN ('00', '01', '04')) NOT VALID,
   DROP CONSTRAINT studio05_remises_destination,
   ADD CONSTRAINT studio05_remises_destination CHECK (CASE producteur
     WHEN '00' THEN proprietaire_id IS NOT NULL AND planche_id IS NOT NULL AND variante_id IS NULL AND dossier_id IS NULL AND retiree_le IS NULL
     WHEN '01' THEN proprietaire_id IS NULL AND planche_id IS NULL AND variante_id IS NOT NULL AND dossier_id IS NULL
-    ELSE proprietaire_id IS NULL AND planche_id IS NULL AND variante_id IS NULL AND dossier_id IS NOT NULL END);
-
-CREATE UNIQUE INDEX studio05_remises_dossier_uq ON studio05_remises(dossier_id, publication_id) WHERE producteur = '04' AND retiree_le IS NULL;
-CREATE INDEX studio05_remises_dossier_idx ON studio05_remises(dossier_id) WHERE producteur = '04';
+    ELSE proprietaire_id IS NULL AND planche_id IS NULL AND variante_id IS NULL AND dossier_id IS NOT NULL END) NOT VALID;
 
 CREATE OR REPLACE FUNCTION studio05_garder_remise() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN

@@ -32,7 +32,7 @@ export const provenanceContour = (revision: number, conserve: boolean) => conser
   : `contour de la variante : révision ${revision}, celle de la zone au moment de la mesure`;
 
 /** Contour à la révision demandée : celui de la zone, sinon sa copie dans l'étude. La zone reste active et au compte. */
-const contour = (zone: string, revision: string, etude: string) => `(
+const contour = (zone: string, revision: string, etude: string) => `FROM (
     SELECT CASE WHEN z.revision=${revision} THEN z.geom ELSE (SELECT k.geom FROM studio05_contours k
       WHERE k.etude_id=${etude}::bigint AND k.zone_id=z.id AND k.revision=${revision}) END AS geom
     FROM geodata_zones z WHERE z.id=${zone} AND z.espace_id=$1 AND z.nature='zone' AND z.etat='active'

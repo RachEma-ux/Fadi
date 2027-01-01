@@ -3,7 +3,7 @@
  *
  * Le centre n'est ni lu ni rendu : le jeu dit quoi prendre autour d'un lieu, jamais lequel. Une valeur de filtre peut
  * nommer un lieu (une rue, une commune) : elle n'est rendue que si elle appartient à la liste fermée de la balise d'une
- * couche OpenStreetMap ; ailleurs, seul leur nombre est donné. `building` n'a pas de liste dans Fadi : nombre seul. Une couche privée est seulement comptée.
+ * couche OpenStreetMap. Seule la voirie (`highway`) en a une dans Fadi : ailleurs, le nombre seul. Une couche privée est seulement comptée.
  */
 import { COUCHES_OSM_EMPRISE, coucheOsmDeId, ecrireAdresseVue, HIGHWAY_LUS } from "@parcours/geodata-model";
 import { EMPRISE_SIGNALEE_KM, etendueKm, type CarteMembre } from "./carte-membre.js";
@@ -23,7 +23,7 @@ export interface JeuMembre {
   readonly fragment: string | null;
 }
 
-const VALEURS_MONTREES: Readonly<Record<"highway" | "building", readonly string[]>> = { highway: HIGHWAY_LUS, building: [] };
+const VALEURS_MONTREES: ReadonlyMap<string, readonly string[]> = new Map([["highway", HIGHWAY_LUS]]);
 
 export function composerJeuMembre(couches: readonly CoucheDeJeu[], publiques: readonly CouchePublique[]): JeuMembre {
   const parCle = new Map(publiques.map((c) => [`${c.id}|${c.version}`, c]));
@@ -32,7 +32,8 @@ export function composerJeuMembre(couches: readonly CoucheDeJeu[], publiques: re
     const osm = coucheOsmDeId(c.couche), source = osm && COUCHES_OSM_EMPRISE[osm].versionId === c.version ? COUCHES_OSM_EMPRISE[osm] : null;
     const publique = parCle.get(`${c.couche}|${c.version}`);
     if (!source && !publique) continue;
-    const communes = !!source && c.filtre?.propriete === source.balise && c.filtre.valeurs.every((v) => VALEURS_MONTREES[source.balise].includes(v));
+    const liste = source && c.filtre && source.balises.includes(c.filtre.propriete) ? VALEURS_MONTREES.get(c.filtre.propriete) : undefined;
+    const communes = !!liste && !!c.filtre?.valeurs.every((v) => liste.includes(v));
     lues.push({ titre: source?.titre ?? publique!.titre, plafond: Number(c.plafond),
       filtre: c.filtre && { propriete: c.filtre.propriete, valeurs: communes ? c.filtre.valeurs : [], nombre: c.filtre.valeurs.length } });
     if (publique) catalogue.push({ couche: c, publique });
