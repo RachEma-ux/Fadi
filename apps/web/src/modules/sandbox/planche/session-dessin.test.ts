@@ -447,6 +447,21 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(sv.occupe).toBe(false);
   });
 
+  it("proposition acceptée, relecture en panne : Annuler vise la proposition, pas l'opération d'avant", async () => {
+    const base = json(modeleVide()), s = serveur(base), { sv } = suivi(base, s);
+    sv.operer("A", base, rectangle(base, 0));
+    await attendre(() => !sv.occupe);
+    const lire = s.api.lire;
+    s.api.lire = async () => ({ genre: "hors-ligne" });
+    expect(await sv.accepterProposition({ planche: "p", id: "x", empreinte: "e" }, sv.dessin, rectangle(sv.dessin, 5), "Proposition")).toBe(true);
+    expect(sv.occupe).toBe(true);
+    sv.differer(annulerLaMienne(sv));
+    await new Promise((r) => setTimeout(r, 20));
+    s.api.lire = lire;
+    await sv.reprendre();
+    expect(s.ops.map((o) => [o.libelle, o.annule])).toEqual([["A", null], ["Proposition", null], ["Annuler : Proposition", 2]]);
+  });
+
   it("rien à annuler : le geste différé ne bloque pas la file", async () => {
     const base = json(modeleVide()), s = serveur(base), { sv } = suivi(base, s);
     s.autre(differencePlanche(base, rectangle(base, 9))!);

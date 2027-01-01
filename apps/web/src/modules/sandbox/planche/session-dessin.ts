@@ -405,6 +405,7 @@ export class SuiviSession {
     this.enRoute=true;
     try{
       const r=await this.api.operation(this.projet,this.id,{baseSeq:this.seq,delta,libelle,requestId:nouvelIdRequete("agent"),propositionAgent});
+      if(r.genre==="ok")this.dernierEnregistre=Math.max(this.dernierEnregistre,r.valeur.seq);
       const nouvelles=await this.relire();
       if(!this.arrete&&!this.file.length&&nouvelles.length)this.rappels.dessin(this.dessin,nouvelles);
       return r.genre==="ok";
