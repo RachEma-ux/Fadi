@@ -53,6 +53,15 @@ const commande = (page, c) => page.locator(`[data-consultation-ombres-commande=$
 const etatOmbres = (page, e) => page.locator(`[data-consultation-ombres=${e}]`).waitFor();
 const heure = (page) => page.locator("[data-consultation-ombres-heure]").inputValue().then(Number);
 const image = (page) => page.locator("[data-planche-vue]").screenshot();
+/** Pixels du sol à l'ombre : sa couleur (#e4e3de), assombrie d'une part fixe. */
+const solALOmbre = async (page) => page.evaluate(async (png) => {
+  const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext("2d");
+  c.drawImage(i, 0, 0);
+  const d = c.getImageData(0, 0, i.width, i.height).data;
+  let n = 0;
+  for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - 174) < 4 && Math.abs(d[k + 1] - 173) < 4 && Math.abs(d[k + 2] - 169) < 4) n++;
+  return n;
+}, (await image(page)).toString("base64"));
 const deborde = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 
 try {
@@ -78,6 +87,7 @@ try {
     assert.equal(await page.locator("[data-consultation-ombres-figee][aria-pressed=true]").innerText(), "15:00");
     await page.waitForTimeout(400);
     assert.notDeepEqual(await image(page), matin, "L'ombre suit l'heure");
+    assert.ok(await solALOmbre(page) > 400, "Le bâtiment porte son ombre au sol");
     if (largeur === 1280) assert.equal(new Set(await page.locator("[data-consultation-ombres-figee]").evaluateAll((l) => l.map((b) => b.getBoundingClientRect().top))).size, 1, "Quatre heures sur une ligne");
     const [p, tr] = await Promise.all([panneau(page).boundingBox(), page.locator(".planche-triade").boundingBox()]);
     assert.ok(tr.x + tr.width <= p.x || tr.y + tr.height <= p.y, "Le repère des axes n'est pas sous le panneau");
