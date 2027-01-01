@@ -2,6 +2,12 @@
 
 Mis à jour : 2027-01-01 (UTC).
 
+## Témoin P.118 de bout en bout (E95) · reprise (01.01.2027)
+
+- Recette `apps/web/e2e/p118-transversal.mjs`, tranche `planche-b`, 70 s en local. Douze cases jugées : 2 acceptées, 10 refusées avec motifs
+  ([tableau](../../planche/analyses/LOD-2-backlog.md)). Prochaine action : relecture, puis fusion après #972 avec les critères 4 et 10 et les
+  surfaces lisses. Lever une case demande d'abord la donnée ou la reprise que son motif nomme, puis la mise à jour du verdict attendu.
+
 ## Critères 4 et 10 · reprise (01.01.2027)
 
 - Lot local sur la tête de #971. Budgets approuvés ([DESSIN-P118](ce-07/DESSIN-P118.md)), comptes contrôlés en CI. Prochaine action :

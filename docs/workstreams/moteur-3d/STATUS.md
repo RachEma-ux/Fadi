@@ -2,6 +2,13 @@
 
 Mis à jour : 2027-01-01 (UTC).
 
+## Témoin P.118 de bout en bout · E95 (01.01.2027)
+
+- **Implémenté en local, posé sur #972 (`fca2cb1de`), non fusionné** : une recette crée, modifie, annule, rétablit, rouvre, exporte et relit
+  P.118 dans l'Atelier, le Studio et la Planche ; plan, coupe, façade et IFC de la même révision concordent au micromètre ; identité d'un objet
+  suivie d'un module à l'autre.
+- **Cases acceptées** : P118-10 et P118-12. **Cases refusées, motifs mesurés** : les dix autres ([tableau](../../planche/analyses/LOD-2-backlog.md)).
+
 ## Critères 4 et 10 · référence et mesures de P.118 (01.01.2027)
 
 - **Implémenté en local, posé sur `af69e913c`, non fusionné** : baisse de 69 088 à 67 624 triangles expliquée au triangle près, référence contrôlée par un essai et par `moteur-3d-sans-gpu`, comparaison avant et après ([DESSIN-P118](ce-07/DESSIN-P118.md)), imports du fil d'aperçu contrôlés après assemblage.

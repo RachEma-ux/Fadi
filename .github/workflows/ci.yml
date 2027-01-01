@@ -2571,6 +2571,11 @@ jobs:
         run: |
           set -o pipefail
           NODE_OPTIONS=--import=tsx OUT=atelier-captures/q15-planche-niveaux-p118 node apps/web/e2e/q15-planche-niveaux-p118.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du témoin P.118 de bout en bout (E95) — créé, modifié, annulé, rétabli, rouvert et exporté dans l'Atelier, puis lu, enregistré et réexporté dans le Studio et la Planche ; plan, coupe, façade et IFC de la même révision ; douze cases acceptées ou refusées avec leurs motifs (apps/web/e2e/p118-transversal.mjs)
+        if: ${{ matrix.shard == 'planche-b' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx OUT=atelier-captures/p118-transversal node apps/web/e2e/p118-transversal.mjs 2>&1 | tee -a e2e.log
       - name: Recette des classes IFC des objets (F16 BIM, lot 0) — dalle, escalier, mur et baies classés, baies en IfcDoor / IfcWindow sans géométrie, génériques comptés et nommés, relu à l'identique (apps/web/e2e/planche-ifc-classes.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
