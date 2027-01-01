@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Id,
   type Modele,
+  ajouterArc,
   ajouterRectangle,
   ajouterSegment,
   appliquer,
@@ -21,7 +22,7 @@ import { type Vec3, dist, normalize, v3 } from "../vecteur.js";
 import { clic, partie, saisie, survol, touche } from "./essais-formes.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil } from "./machine.js";
 import { MACHINE_ARC } from "./arc.js";
-import { MACHINE_ARC_2_POINTS } from "./arc-2-points.js";
+import { MACHINE_ARC_2_POINTS, tangenteDepuisExtremite } from "./arc-2-points.js";
 import { MACHINE_ARC_3_POINTS, MSG_SANS_TANGENTE } from "./arc-3-points.js";
 import { MACHINE_CERCLE } from "./cercle.js";
 import { MACHINE_POLYGONE } from "./polygone.js";
@@ -264,6 +265,29 @@ describe("X-430 : formes tracées dans un groupe ouvert", () => {
         expect(dist(tangente(p.etat)!, attendue)).toBeLessThan(1e-9);
       }
     });
+
+    it("arc rond dans le monde, dernier côté symétrique par rapport à l'axe d'étirement : tangente du cercle", () => {
+      const l = simple((m, id) => mettreAEchelle(m, [id], v3(0, 0, 0), { x: 3, y: 1, z: 1 }).modele);
+      const p = (degres: number): readonly [number, number] => [2 * Math.cos((degres * Math.PI) / 180), 2 * Math.sin((degres * Math.PI) / 180)];
+      const points = Array.from({ length: 7 }, (_, i) => v3(...p(30 * i - 165), 0));
+      const inv = inverserMatrice(matriceChemin(l.modele, l.chemin)!)!;
+      const m = ajouterArc(l.modele, points, { centre: v3(0, 0, 0), rayon: 2, normale: v3(0, 0, 1) }, { dans: l.chemin[0]!, vers: inv }).modele;
+      const t = tangenteDepuisExtremite(m, points[6]!, { dans: l.chemin[0]!, chemin: l.chemin })!;
+      expect(dist(t.tangente, v3(-Math.sin(Math.PI / 12), Math.cos(Math.PI / 12), 0))).toBeLessThan(1e-9);
+    });
+
+    for (const [nomLieu, lieu] of LIEUX) {
+      it(`flèche tapée sans bouger après un arc, ${nomLieu} : du même côté qu'à la racine`, () => {
+        const premier = [clic(1, 1), clic(2, 1.6), survol(3, 1), clic(3, 1)], suite = [clic(3, 1), clic(5, 4), saisie("0.5")];
+        const pose = (ouvert: boolean) => {
+          const l = lieu();
+          return { ...l, modele: jouer(arc3, l, ouvert).jouer(...premier).modele };
+        };
+        const a = pose(true), b = pose(false);
+        const dedans = jouer(arc2, a, true).jouer(...suite), dehors = jouer(arc2, b, false).jouer(...suite);
+        memes(neuves(dedans.modele, a.modele, a.chemin), neuves(dehors.modele, b.modele, []));
+      });
+    }
 
     it("une arête de la racine seule ne donne pas de tangente dans le groupe ouvert", () => {
       const p = jouer(arc3, avecLeurre(simple()), true).jouer(clic(3, 1), touche("Alt"));

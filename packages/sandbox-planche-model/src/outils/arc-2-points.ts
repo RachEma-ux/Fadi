@@ -14,7 +14,7 @@
  * - Côtés : 12 par défaut (catalogue), Ctrl ±, « Ns ». Après une création, l'étape 1 affiche la dernière flèche.
  * - Inférence « Demi-cercle » et congé par double-clic sur un coin : documentation seule (nv), non implémentés.
  */
-import { type Modele, ajouterArc, contexte } from "../geometrie-libre.js";
+import { type Modele, ajouterArc, contexte, matriceChemin, transformerNormale } from "../geometrie-libre.js";
 import type { Inference } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type Vec3, AXE_Z, TOL, add, cross, dist, dot, egal, len, normalize, scale, sub } from "../vecteur.js";
@@ -48,7 +48,7 @@ import {
   vue,
   lieuTrace,
 } from "./commun-formes.js";
-import { type LieuOuvert, depuisContexteEdition, optionsTrace } from "./selection.js";
+import { type LieuOuvert, cheminContexte, depuisContexteEdition, optionsTrace } from "./selection.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Transition, VueOutil } from "./machine.js";
 
 export const ID_ARC_2_POINTS = "arc-2-points";
@@ -103,9 +103,12 @@ export function tangenteDepuisExtremite(m: Modele, p: Vec3, lieu: LieuOuvert = {
     // Dans un groupe étiré, un arc n'est un cercle que dans un des deux repères : celui du groupe s'il y était avant
     // l'étirement, celui du monde s'il a été tracé après. La tangente se lit là où il en est un.
     const S = monde(s.position), R = sub(S, monde(k.centre)), corde = sub(S, monde(autre.position));
-    const rond = Math.abs(len(rayon) - dist(autre.position, k.centre)) <= TOL;
+    // Tous les sommets de la courbe : deux sommets symétriques par rapport à l'axe d'étirement sont à égale distance du
+    // centre même sur une ellipse.
+    const r0 = len(rayon);
+    const rond = Object.values(c.aretes).every((b) => b.courbe !== k.id || [b.a, b.b].every((x) => Math.abs(dist(c.sommets[x]!.position, k.centre) - r0) <= TOL));
     const t = normalize(rond ? scale(sub(monde(add(s.position, normalize(direct))), S), sens) : sub(corde, scale(R, dot(corde, R) / dot(R, R))));
-    return { tangente: t, normale: scale(normalize(cross(R, t)), sens) };
+    return { tangente: t, normale: transformerNormale(matriceChemin(m, cheminContexte({ ...lieu, modele: m }))!, k.normale) };
   }
   return null;
 }
