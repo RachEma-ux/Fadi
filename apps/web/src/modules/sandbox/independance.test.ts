@@ -189,7 +189,9 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect([...terrain.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
     // G21-b : contours d'une couche du contexte K1 pour la découpe laser (lecture seule, six usages relus au serveur).
     expect([...terrain.matchAll(/appel\(`\$\{ADRESSE_TERRAIN_GEODATA\}\/([\w/]+)/g)].map((m) => m[1])).toEqual(["k1", "k1/contours", "profil", "jeux", "point"]);
-    expect(terrain.match(/method: "POST"/g)).toHaveLength(3);
+    // E79 : zone des jeux et point pointé partent dans le corps ; aucune position dans une adresse.
+    expect(terrain.match(/method: "POST"/g)).toHaveLength(5);
+    expect(terrain).not.toMatch(/URLSearchParams|\?(?:lon|lat|ouest)=/);
     expect(terrain).toContain("controleProfil.verifierRecuProfil(lecture, version, produit)");
     expect(terrain).toContain("controleProfil.versionDuProfil(jeu)");
     expect(terrain).not.toMatch(/https?:\/\//);
