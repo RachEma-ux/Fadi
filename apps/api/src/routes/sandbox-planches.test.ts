@@ -197,19 +197,44 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     expect((await a.get("/sandbox/planches/p1/versions")).body.jalons).toEqual(["j-1"]);
     // Un jalon porte le dessin entier : ni la limite générale des corps JSON, ni les guillemets doublés ne l'arrêtent.
     const releve = (n: number) => ({ ...modeleVide(), definitions: { releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: modeleVide().racine, description: '"'.repeat(n) } } }) as unknown as Modele;
-    for (const [id, n, statut] of [["j-3", 200_000, 201], ["j-4", 3_500_000, 201], ["j-5", 5_000_000, 413]] as const) {
+    for (const [id, n, statut] of [["j-3", 200_000, 201], ["j-4", 7_500_000, 201], ["j-5", 9_000_000, 413]] as const) {
       const j = poserJalon(registreVide(), releve(n), { nom: id, date: "2026-12-22T15:00:00.000Z", id });
       expect((await a.put("/sandbox/planches/p1/versions").send({ infos, registre: registreCompte(j.registre) })).status).toBe(200);
       expect([id, (await a.put(`/sandbox/planches/p1/jalons/${id}`).send({ contenu: j.contenu })).status]).toEqual([id, statut]);
       if (statut === 201) expect((await a.get(`/sandbox/planches/p1/jalons/${id}`)).body.contenu === j.contenu).toBe(true);
     }
+    // Dessin de 9 Mo gardé et relu ; 17 Mo refusés, sauf pour une Planche déjà gardée plus lourde (limite abaissée depuis).
+    const envoyer = (n: number, versionBase: number) => a.put("/sandbox/planches/lourde").send({ nom: "Lourde", modele: JSON.parse(JSON.stringify(releve(n))), versionBase, operations: [] });
+    expect((await envoyer(4_500_000, 0)).status).toBe(200);
+    expect((await a.get("/sandbox/planches/lourde")).body).toMatchObject({ id: "lourde", version: 1, modele: { definitions: { releve: { description: '"'.repeat(4_500_000) } } } });
+    expect((await envoyer(8_900_000, 1)).status).toBe(413);
+    await pool.query("UPDATE sandbox_planches SET taille = $1 WHERE id = 'lourde'", [18 * 1024 * 1024]);
+    expect((await envoyer(8_900_000, 1)).status).toBe(200);
+    expect((await a.delete("/sandbox/planches/lourde?version=2")).status).toBe(204);
+    // C'est le dessin écrit qui est pesé, pas l'envoi : sans guillemets à doubler, la limite est la même.
+    // Un dessin déjà gardé plus lourd peut rester ou diminuer.
+    const ecrire = (n: number, versionBase: number) => a.put("/sandbox/planches/pesee").send({ nom: "Pesée", modele: { ...releve(0), definitions: { releve: { ...releve(0).definitions["releve"], description: "x".repeat(n) } } }, versionBase, operations: [] });
+    const taille = async () => (await pool.query<{ taille: number }>("SELECT taille FROM sandbox_planches WHERE id = 'pesee'")).rows[0]?.taille;
+    const Mio = 1024 * 1024;
+    expect((await ecrire(16 * Mio + 1000, 0)).status).toBe(413);
+    expect(await taille()).toBeUndefined();
+    expect((await ecrire(16 * Mio - 5000, 0)).status).toBe(200);
+    expect((await ecrire(16 * Mio + 1000, 1)).status).toBe(413);
+    expect(await taille()).toBeLessThanOrEqual(16 * Mio);
+    await pool.query("UPDATE sandbox_planches SET taille = $1 WHERE id = 'pesee'", [17 * Mio]);
+    expect((await ecrire(17 * Mio + 1000, 1)).status).toBe(413);
+    expect((await ecrire(16 * Mio + 2000, 1)).status).toBe(200);
+    expect((await ecrire(16 * Mio + 5000, 2)).status).toBe(413);
+    expect((await ecrire(1000, 2)).status).toBe(200);
+    expect((await a.delete("/sandbox/planches/pesee?version=3")).status).toBe(204);
     // Un autre compte ne voit rien.
     expect((await b.get("/sandbox/planches/p1/versions")).status).toBe(404);
     expect((await b.get("/sandbox/planches/p1/jalons/j-1")).status).toBe(404);
     // Retirés avec la Planche.
     expect((await a.delete("/sandbox/planches/p1?version=1")).status).toBe(204);
     expect((await pool.query("SELECT 1 FROM sandbox_planches_jalons UNION ALL SELECT 1 FROM sandbox_planches_versions")).rowCount).toBe(0);
-  });
+    // Dessins de 9 à 30 Mo, chacun lu dans un processus neuf : plus long que les 20 s communes sur une machine chargée.
+  }, 90_000);
 
   it("±0,00 : « non lu » n'efface rien ; l'effacement voulu passe et laisse sa trace ; un contenu illisible n'est jamais écrasé", async () => {
     const a = await compte("planches-zero@example.com");

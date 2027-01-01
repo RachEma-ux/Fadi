@@ -453,6 +453,14 @@ export interface Niveau {
    * altitudes relatives au ±0,00), et altitude du niveau neuf plan qui s'y raccorde. Absente = niveau plan.
    */
   readonly arase?: AraseRelevee;
+  /**
+   * (LOD-0, Q15) Étage IFC d'origine d'un niveau importé : `globalId` de l'IfcBuildingStorey source, réutilisé à
+   * l'export (identité gardée par ID, jamais par nom ni par altitude). `hauteur` dit d'où vient la hauteur importée :
+   * « deduite » (écart jusqu'à l'étage suivant, un IfcBuildingStorey ne porte pas de hauteur) ou « non-evaluee »
+   * (dernier étage : la hauteur du document est une valeur de dessin, sans source). Absent = niveau créé dans la
+   * Planche ; `hauteur` absente = hauteur déclarée ou modifiée dans la Planche.
+   */
+  readonly ifc?: { readonly globalId: string; readonly hauteur?: "deduite" | "non-evaluee" };
 }
 
 /** Zone d'arase relevée : nom, source du relevé (texte libre, ex. « relevé du 12.11 »), points mesurés. */
@@ -469,12 +477,43 @@ export interface AraseRelevee {
   readonly raccord?: number;
 }
 
+/** Provenance vérifiée à l'import. Les libellés STEP restent distincts des champs éditables. */
+export interface SourceLocalIfc {
+  /** Absent sur les anciens sols en racine. Boucles brutes avant retrait des répétitions. */
+  readonly support?: {
+    readonly occurrence: Id;
+    readonly definition: Id;
+    /** Ces trois preuves restent chez l'hôte d'une session (`partage-session.ts`), sauf l'empreinte d'un sol inchangé. */
+    readonly fichier?: string;
+    readonly empreinte?: string;
+    readonly brutes?: readonly (readonly Vec3[])[];
+  };
+  readonly classe: "IFCSPACE";
+  readonly reference: number;
+  readonly globalId: string;
+  readonly etageGlobalId: string;
+  readonly referenceEtage: number;
+  readonly referenceRelation: number;
+  readonly coteSource: number | null;
+  readonly coteImportee: number | null;
+  readonly niveauId: Id;
+  readonly name: string | null;
+  readonly longName: string | null;
+  readonly code: string | null;
+  readonly numero: string | null;
+  readonly aireDeclaree: number | null;
+  readonly aireNette: number | null;
+  readonly hauteur: number | null;
+}
+
 /**
  * (Cas 4 du catalogue, étape 3 : locaux, D9-F10-016) Local (pièce) : numéro, nom, usage, appuyé sur une face de sol de
- * la racine (`face`). Surface, périmètre, niveau et hauteur sous plafond mesurée sont **calculés** depuis la géométrie
+ * la racine ou du groupe IFC identifié par `ifc.support` (`face`). Surface, périmètre, niveau et hauteur sous plafond mesurée sont **calculés** depuis la géométrie
  * (`locaux.ts`), jamais stockés ; seule une hauteur sous plafond **déclarée** peut l'être.
  */
 export interface Local {
+  /** Seule cette variante admet nom ou numéro vide (absence explicite à la source). */
+  readonly ifc?: SourceLocalIfc;
   readonly id: Id;
   readonly numero: string;
   readonly nom: string;

@@ -189,12 +189,12 @@ check("import IFC : le panneau « Import IFC · rapport d'échange » s'ouvre", 
 check("rapport : 4 écrits, 1 omis (ouverture), 1 approché (poteau rond), 1 refusé (surface courbe)", JSON.stringify(await ligne("data-planche-rapport-import", "objets")) === JSON.stringify(["4", "1", "1", "1"]), JSON.stringify(await ligne("data-planche-rapport-import", "objets")));
 check("représentations lues : 1 triangulation, 1 face polygonale, 2 extrusions, 1 brep ; 1 non lue",
   (await ligne("data-planche-rapport-import", "triangulation"))[0] === "1" && (await ligne("data-planche-rapport-import", "faces-polygonales"))[0] === "1" && (await ligne("data-planche-rapport-import", "extrusion"))[0] === "2" && (await ligne("data-planche-rapport-import", "brep"))[0] === "1" && (await ligne("data-planche-rapport-import", "non-lues"))[3] === "1");
-check("non lues nommées : IfcAdvancedBrep, Toiture", ((await racine.locator("[data-planche-echange-non-lues]").textContent()) ?? "").includes("IfcAdvancedBrep") && ((await racine.locator("[data-planche-echange-non-lues]").textContent()) ?? "").includes("Toiture"));
+check("forme non reconnue : objet nommé (Toiture), classe IfcAdvancedBrep en infobulle", (await racine.locator("[data-planche-echange-non-lues]").getAttribute("title")) === "IfcAdvancedBrep" && ((await racine.locator("[data-planche-echange-non-lues]").textContent()) ?? "").includes("Toiture"));
 await racine.locator("[data-planche-echange-arbre] button").first().waitFor();
 const etages = await racine.locator("[data-planche-echange-etage]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-echange-etage")));
 check("rangement par étage, dans l'ordre des altitudes", JSON.stringify(etages) === JSON.stringify(["Rez-de-chaussée", "Étage 1"]), JSON.stringify(etages));
 await racine.locator("[data-planche-echange-etage='Étage 1'] button").click();
-check("rangement par classe : IfcWall sous l'Étage 1", ((await racine.locator("[data-planche-echange-etage='Étage 1']").textContent()) ?? "").includes("IfcWall"));
+check("rangement par classe : murs sous l'Étage 1, IfcWall en infobulle", (await racine.locator("[data-planche-echange-etage='Étage 1'] [title='IfcWall']").count()) === 1 && !((await racine.locator("[data-planche-echange-etage='Étage 1']").textContent()) ?? "").includes("IfcWall"));
 const m1 = await modele();
 const racineIds = Object.values(m1.racine.occurrences);
 const ifcDefs = Object.values(m1.definitions).filter((d) => d.donnees?.ifc);
@@ -218,6 +218,10 @@ await racine.locator('[data-planche-exporter="obj"]').click();
 await panneau("echange-export").waitFor();
 check("Fichier > Exporter > OBJ ouvre « Exporter » (format OBJ)", (await racine.locator("[data-planche-echange-format]").inputValue()) === "obj");
 check("unité et repère écrits annoncés : mètre, repère de la Planche", (await racine.locator("[data-planche-echange-unite]").textContent()) === "mètre" && (await racine.locator("[data-planche-echange-repere]").textContent()) === "Repère de la Planche");
+await racine.locator("[data-planche-echange-format]").selectOption("ifc");
+check("IFC : position du site non saisie, dite avant l'export", (await racine.locator("[data-planche-echange-position]").getAttribute("data-planche-echange-position")) === "non-saisie");
+await racine.locator("[data-planche-echange-format]").selectOption("obj");
+check("OBJ : aucune ligne de position", (await racine.locator("[data-planche-echange-position]").count()) === 0);
 check("objet masqué déclaré : « Inclure 1 objet masqué « Immeuble » »", ((await racine.locator("[data-planche-echange-masques]").locator("xpath=..").textContent()) ?? "").includes("Immeuble"));
 check("rapport prévu sans l'objet masqué : 0 écrit, 1 omis", JSON.stringify((await ligne("data-planche-rapport-export", "objets")).slice(0, 2)) === JSON.stringify(["0", "1"]), JSON.stringify(await ligne("data-planche-rapport-export", "objets")));
 await racine.locator("[data-planche-echange-masques]").check();

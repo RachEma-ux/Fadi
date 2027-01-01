@@ -7,7 +7,8 @@
  *  - un champ : `champs` du même fichier, ou `RETIRES` s'il peut dire où est le terrain (lieu, adresse, commune, numéro
  *    de parcelle, coordonnées, altitude du site, système de coordonnées). En cas de doute : `RETIRES` ;
  *  - un champ dont les clés sont des identifiants (`Record<string, …>`) : aussi dans `dictionnaires` ;
- *  - un champ de type `unknown` : aussi dans `libres`. Son contenu suit la même règle, avec les champs du même fichier.
+ *  - un champ de type `unknown` : aussi dans `libres`. Son contenu suit la même règle, avec les champs du même fichier ;
+ *  - un champ de texte libre qui peut nommer le lieu : aussi dans `phrases`. Son texte est remplacé, le champ reste.
  */
 const mots = (t: string): ReadonlySet<string> => new Set(t.trim().split(/\s+/));
 
@@ -16,6 +17,7 @@ export interface Forme {
   readonly champs?: ReadonlySet<string>;
   readonly dictionnaires?: ReadonlySet<string>;
   readonly libres?: ReadonlySet<string>;
+  readonly phrases?: ReadonlySet<string>;
   /** Fichier dont les champs sont servis ici aussi (un modèle de l'Atelier dans une version, un script, un journal). */
   readonly avec?: string;
   /** Refusé en entier : ce que ces routes servent ne se sépare pas de la position. */
@@ -34,11 +36,12 @@ export const RETIRES = mots(`
 `);
 
 /**
- * Envois hors JSON. `compose` : texte composé par le serveur (SVG, HTML, CSV), relu avant l'envoi ; `image` : photo déposée,
+ * Envois hors JSON. `morceaux` : JSON écrit au fil de l'envoi (`envoyer-json.ts`) ; un compte sans la position le reçoit
+ * entier et relu, comme toute réponse JSON ; `compose` : texte composé par le serveur (SVG, HTML, CSV), relu avant l'envoi ; `image` : photo déposée,
  * servie sans ses métadonnées (JPEG, PNG) ou refusée ; `copie` : déjà composé sans position ; `export` : la route exige
  * elle-même le droit d'export ; `partage` : document remis par une diffusion à son destinataire ; `refuse` : format dont la position ne sait pas être retirée.
  */
-export type Document = "compose" | "image" | "copie" | "export" | "partage" | "refuse";
+export type Document = "morceaux" | "compose" | "image" | "copie" | "export" | "partage" | "refuse";
 export const DOCUMENTS: Readonly<Record<string, Document>> = {
   "GET /projects/:projectId/archive": "export",
   "GET /projects/:projectId/steps/harmonie/rapport": "export",
@@ -53,6 +56,7 @@ export const DOCUMENTS: Readonly<Record<string, Document>> = {
   "GET /projects/:projectId/studio/studies/:studyId/variants/:variantId/illustrations/:illustrationId/image": "image",
   "GET /projects/:projectId/sandbox/chiffrage/bordereaux/:revision/original": "export",
   "GET /projects/:projectId/sandbox/chiffrage/estimatifs/:id/csv": "export",
+  "GET /projects/:projectId/atelier/model": "morceaux",
   "GET /projects/:projectId/atelier/planches/:plancheId/export.ifc": "export",
   "GET /projects/:projectId/atelier/journal.csv": "compose",
   "GET /projects/:projectId/atelier/solides-exacts/:objetId/export.step": "export",
@@ -86,7 +90,7 @@ export const COMMUNS = mots(`
   decision degreU degreV depth description detail details direction displayMode displayName document documentHash
   documentId documents domaine dx dy dz echeance echelle elements elevation email empreinte empreinteSha256 end
   endAngle entite epaisseur erreur error espacement etat etude exampleId expiresAt extrusion faces facteur famille
-  fieldErrors fileName files finish first formErrors format fov frame freshness gravite group headRevisionId
+  fieldErrors fileName files finish first flange formErrors format fov frame freshness gravite group headRevisionId
   height holes hostId id identifiant importeLe indices inputHash invitation invitations invitedBy issueId journal
   justification kind label layerId le libelle liens lignes link links locked mail maillage mandateId message mime
   mine mode modelRevision modele modifies moteur motif name nativeHash nature niveau niveauId niveaux nom
@@ -102,7 +106,7 @@ export const COMMUNS = mots(`
   startAngle status statut statutEpaisseur stepNumber study studyId studyName subdivision support supprimes
   surface symbole symetrie tangence target targetId texte thickness title titre toResolve total transformation
   type unit unite uniteLue uniteRetenue units updatedAt usage userId valeur value variant variantId variantName
-  variante vers version versionFormat versionMoteur versions vertex visible visibleLayers volume vue width x y you
+  variante vers version versionFormat versionMoteur versions vertex visible visibleLayers volume vue web width x y you
   z
 `);
 
@@ -281,6 +285,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       verrouilles vides videsConvertis workflowPhase written xactId classe hauteur local origineClasse origineHauteur
       ouvrage surfaceSource choices etudeAnalyseId etudeId expectedRevision reprisLe reprisPar reprisParNom
       revisionAnalyse
+      aireDeclaree aireTraces airesDeclarees airesEnEcart anomalies contacts cotesCourts locaux locauxSource notes repris
+      sansTrace sommetsRepetes traces
     `),
     dictionnaires: mots("identites"),
     libres: mots("referenceGeoData"),
@@ -487,6 +493,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       parentRevisionId planche pointRetour retirees retourArriereLe revisionSortie revisions schemaVersion
       sourceRevisionId subdivisions surfaces systemeProjet transactionId valideLe validePar verdict xactId
       classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
+      aireDeclaree locauxSource notes
     `),
     dictionnaires: mots("identites"),
     libres: mots("document pointRetour result"),
@@ -505,6 +512,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       resolutionsInconnues retirees revisionAnnulee revisionRendue revisionSortie schemaVersion sourceRevisionId
       sourceVariantId subdivisions supprimeDans surfaces systemeProjet valeurs valide
       classe hauteur local origineClasse origineHauteur ouvrage surfaceSource vides
+      aireDeclaree locauxSource notes
     `),
     dictionnaires: mots("identites resolutions"),
     libres: mots("base cible source"),
@@ -612,7 +620,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       inclinaison intermittente inverse inverseOf issues largeur largeurProfil lecture lectureSeule liensIfcNoyaux
       local longueur lots marches masseLineique masseVolumique materiau materiauNom max menuiserie min miroir mode
       moins motifLignes motifs murHoteId murIds nativeId niveauArriveeId niveauDepartId niveauHautId niveauxTouches
-      nombrePoints notes noyauId noyaux nuance objetGlobalIds ontologies origineLocale ossatureId ouvrant pa panneaux
+      nombrePoints nonReprises notes noyauId noyaux nuance objetGlobalIds ontologies origineLocale ossatureId ouvrant pa panneaux
       parCommande parRangee parametre parcelle pas pb pente percage perimeter peripherique phase
       phaseChantier platine pliage plis plus polygones porteId ports pose poteaux pourId poutres prefabrique prefixe
       problemes procede profil profilVertical profondeur profondeurProfil propositions proprietaireId qualifies
@@ -622,10 +630,11 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       rx ry rz s schemaVersion sectionLisse sectionMontant setback seuil sideLengths sommetsCadastraux sourceCrs
       sourceId sources specificationId state statutConception stries structure suspendu systeme taille tangentes
       tolerance trameId tremies tremiesDeclarees tremiesLiees trous uniformValue validation vantaux verrouille vitrage
-      za zb
+      za zb aretes boiteCoupe coupeHorizontale flux liaisonBcf positionCoupe presentation x0 x1 y0 y1
     `),
     dictionnaires: mots("calques definitions groupes niveaux objets problemes proprietes references relations"),
-    libres: mots("commands details effets entrees valeur"),
+    libres: mots("commands details effets entrees valeur inverse"),
+    phrases: mots("notes"),
   },
   "atelier-versions.ts": {
     routes: [
@@ -1201,8 +1210,8 @@ export const CANAUX = mots(`
 /** Champs des réponses faites à l'agent d'un compte (`studio-agents.ts`), en plus de ceux des routes de Studio. */
 export const AGENTS = mots("approchee dimensions emprise ensemble famille legende max metresParPixel min nombres nonDessines objetsOmis supprimes vue");
 
-/** Champs et dictionnaires d'une forme, avec ceux du fichier qu'elle reprend. */
-export function champsServis(f: Pick<Forme, "champs" | "dictionnaires" | "avec">): { champs: ReadonlySet<string>; dictionnaires: ReadonlySet<string> } {
+/** Champs, dictionnaires et phrases libres d'une forme, avec ceux du fichier qu'elle reprend. */
+export function champsServis(f: Pick<Forme, "champs" | "dictionnaires" | "phrases" | "avec">): { champs: ReadonlySet<string>; dictionnaires: ReadonlySet<string>; phrases: ReadonlySet<string> } {
   const autre = f.avec ? FORMES[f.avec] : undefined, unir = (a?: ReadonlySet<string>, b?: ReadonlySet<string>) => new Set([...(a ?? []), ...(b ?? [])]);
-  return { champs: unir(f.champs, autre?.champs), dictionnaires: unir(f.dictionnaires, autre?.dictionnaires) };
+  return { champs: unir(f.champs, autre?.champs), dictionnaires: unir(f.dictionnaires, autre?.dictionnaires), phrases: unir(f.phrases, autre?.phrases) };
 }

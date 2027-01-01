@@ -19,6 +19,8 @@ export function messageImportIfc(e: unknown): string {
   if (m.includes("Mo au plus")) return "Fichier trop volumineux : 5 Mo au plus.";
   const schema = /schéma IFC non pris en charge : (\S+)/.exec(m);
   if (schema) return `Schéma IFC non pris en charge : ${schema[1]}. Schémas lus : IFC2X3, IFC4, IFC4X3.`;
+  const ambigu = /en-tête IFC ambigu, plusieurs schémas déclarés : (.+)$/.exec(m);
+  if (ambigu) return `En-tête IFC ambigu : le fichier déclare plusieurs schémas (${ambigu[1]}). Rien n’est importé ; aucun n’est choisi à votre place.`;
   if (m.includes("éléments non natifs au plus")) return `L’import dépasserait la limite de ${STUDIO_LIMITS.objects} éléments non natifs du document : rien n’est ajouté.`;
   if (m.includes("objets au plus")) return `L’import dépasserait la limite de ${STUDIO_LIMITS.objects} objets du document : rien n’est ajouté.`;
   if (m.includes("calques au plus")) return `L’import dépasserait la limite de ${STUDIO_LIMITS.layers} calques du document : rien n’est ajouté.`;
@@ -52,4 +54,5 @@ export const LIBELLES_MOTIF_PERTE: Readonly<Record<StudioMotifPerteIfc | "aucun"
   "axe-decale": "axe décalé du corps : axe central retenu",
   "remplissage-non-repris": "géométrie du remplissage non reprise",
   "instance-complexe": "instance complexe non lue",
+  "lien-source": "lien au tracé source non repris, géométrie gardée",
 });

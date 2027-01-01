@@ -8,7 +8,8 @@ import { studioMaillageSolide } from "./objets-3d/maillage.js";
 import { lireArchitecture } from "./architecture/validation.js";
 import { morceauxVolume } from "./architecture/geometrie.js";
 import { volumesEchelle } from "./architecture/echelle.js";
-import { cotesStructurelles, empriseStructurelle } from "./architecture/structure.js";
+import { contourSectionStructure, STUDIO_LIMITES_SECTION } from "./architecture/section.js";
+import { axePoutre, cotesStructurelles, empriseStructurelle, pointPoutre } from "./architecture/structure.js";
 import { surfaceNetteDalle } from "./noyau/vides-dalle.js";
 import { studioTrapezesPerces } from "./exporteurs/maillage.js";
 import { studioPointOccurrence } from "./batiment/composants.js";
@@ -298,6 +299,13 @@ export function studioPiecesStep(document: StudioDocument): { pieces: StudioPiec
       if (a.type === "ladder") {
         poser({ nom: studioNomEchange3d(a.id), categorie: "echelle", solides: volumesEchelle(a).map((g) => { const n = g.vertices.length / 2; return { extrusion: { profil: plan(g.vertices.slice(0, n)), z0: g.vertices[0]!.z, hauteur: g.vertices[n]!.z - g.vertices[0]!.z } }; }) }, a.layerId);
       } else if (a.type === "column" || a.type === "beam" || a.type === "slab") {
+        // Section saisie (STW-1097) : un rond s'écrit en prisme, dit en remarque ; la section d'une poutre se lisse d'un bout à l'autre.
+        if (a.type !== "slab" && a.section?.type === "round") remarques.push(`section ronde de ${studioNomEchange3d(a.id)} : ecrite en prisme a ${STUDIO_LIMITES_SECTION.cotesRond} cotes`.slice(0, 256));
+        if (a.type === "beam" && a.section) {
+          const profil = contourSectionStructure(a.section, a.width, a.height), { longueur } = axePoutre(a);
+          poser({ nom: studioNomEchange3d(a.id), categorie: "structure", solides: [{ lissage: [0, longueur].map((z) => profil.map((p) => pointPoutre(a, p, z))) as [StudioPoint3[], StudioPoint3[]] }] }, a.layerId);
+          continue;
+        }
         const { zMin, zMax } = cotesStructurelles(a);
         // Dalle percée (LOD-S2) : réunion de prismes sur la décomposition en trapèzes de sa surface nette (vides exclus).
         const nette = a.type === "slab" && a.holes?.length ? surfaceNetteDalle(a.contour, a.holes).anneaux : null;

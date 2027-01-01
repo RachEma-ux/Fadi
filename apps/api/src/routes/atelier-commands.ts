@@ -14,19 +14,17 @@
  *   GlobalId d'origine), en lots de 500 commandes dans une seule transaction (tout ou rien) ; réponse : rapport.
  */
 import { Router, json, type Request, type RequestHandler, type Response } from "express";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   etapesLot,
   collisions,
   etapesImportIfc,
-  etatARevision,
   CONTRAT_COMMANDES, exporterIfc, planches as planchesDe, CONTRATS_ACCEPTES,
   ErreurCommande,
   modeleVide,
   referencesAReparer,
   type Commande,
-  type ResultatImportIfc,
   type Enveloppe,
   controleClassesIfc,
 } from "@parcours/atelier-model";
@@ -34,20 +32,22 @@ import { db } from "../db/client.js";
 import { atelierCommands, projects, users, type JournalKind } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { traiterEvenements } from "../lib/atelier-events.js";
-import { chargerModele, chargerModeleEtRevision, creerModeleVide } from "../lib/atelier-modele.js";
+import { chargerModele, chargerModeleEtRevision, creerModeleVide, tailleModeleMo } from "../lib/atelier-modele.js";
 import { lireCatalogueProjet } from "../lib/documents.js";
-import { projectOr404, type AccessibleProject } from "../lib/owned-project.js";
+import { loadProjectAccess, projectAccessRefusal, projectOr404, type AccessibleProject } from "../lib/owned-project.js";
 import { parEtapes } from "../lib/rendre-la-main.js";
 import { sousVerrouProjet } from "../lib/atelier-mesures.js";
-import { EchecLot, RevisionDepassee, appliquerCommandesInternes, ecrireLotsPrets, preparerLots, validerDansTransaction, type ResultatValidation } from "../lib/atelier-validation.js";
-import { poidsLectureIfc, poidsLectureStep } from "../lib/lectures-poids.js";
-import { LECTURES_OCCUPEES, lireAPart } from "../lib/atelier-lectures.js";
+import { EchecLot, RevisionDepassee, appliquerCommandesInternes, ecrireLotsPrets, preparerLots, validerDansTransaction, type ResultatValidation, type Tx } from "../lib/atelier-validation.js";
+import { poidsLectureIfc, poidsLectureStep, refusEtudeLourde } from "../lib/lectures-poids.js";
+import { LECTURES_OCCUPEES, lireAPart, type UniteADemander } from "../lib/atelier-lectures.js";
 import { avecPlaceDeLecture, type TourDeLecture } from "../lib/lecture-a-part.js";
 import { recevoirFichier, signalDepart } from "../lib/reception-fichier.js";
-import { MAX_POINTS_ECHANTILLON } from "@parcours/atelier-model";
+import { MAX_POINTS_ECHANTILLON, UNITES_IFC } from "@parcours/atelier-model";
 import { moteurExact, retenirSolideCalcule, revaliderSolidesExacts, TYPE_CREER_EXACT } from "../lib/atelier-exact.js";
 import { surveillanceStudio } from "../lib/studio-surveillance.js";
-import { journalDepuis } from "../lib/atelier-versions.js";
+import { envoyerJson } from "../lib/envoyer-json.js";
+import { deballerCommande } from "../lib/journal-lourd.js";
+import { remonterJournal } from "../lib/atelier-versions.js";
 
 export const atelierCommandsRouter = Router({ mergeParams: true });
 atelierCommandsRouter.use(requireAuth);
@@ -127,8 +127,8 @@ atelierCommandsRouter.get("/model", async (req, res) => {
       return;
     }
     try {
-      const etat = etatARevision(charge.etat, revision, await journalDepuis(db, project.id, n, revision), n);
-      res.json({ revision: n, revisionCourante: revision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
+      const etat = await remonterJournal(db, project.id, charge.etat, revision, n);
+      await envoyerJson(res, { revision: n, revisionCourante: revision, lectureSeule: true, nativeId: charge.nativeId, modele: etat });
     } catch (err) {
       if (err instanceof ErreurCommande) {
         res.status(404).json({ erreur: "revision-inaccessible", message: err.message, revisionCourante: revision });
@@ -138,7 +138,7 @@ atelierCommandsRouter.get("/model", async (req, res) => {
     }
     return;
   }
-  res.json({ revision, nativeId: charge.nativeId, modele: charge.etat });
+  await envoyerJson(res, { revision: revision, nativeId: charge.nativeId, modele: charge.etat });
 });
 
 /** IFC d'une seule Planche (cahier-planche lot 7) : le modèle réduit à cette Planche (niveaux et site gardés, objets omis). */
@@ -178,13 +178,16 @@ atelierCommandsRouter.get("/model/niveaux/:niveauId", async (req, res) => {
   res.json({ revision, niveau, objets, relations, references });
 });
 
+/** Au journal lu par l'écran, une valeur de plus de 1 Mo ne part pas : il n'en lit que l'existence, le serveur annule seul. */
+const allege = (colonne: typeof atelierCommands.commands | typeof atelierCommands.inverse, vide: string) => sql<unknown>`CASE WHEN pg_column_size(${colonne}) > 1000000 THEN ${vide}::jsonb ELSE ${colonne} END`;
+
 atelierCommandsRouter.get("/journal", async (req, res) => {
   const project = await projectOr404(req, res, "read");
   if (!project) return;
   const apres = Number(req.query["apres"] ?? 0);
   const limite = Math.min(500, Math.max(1, Number(req.query["limite"] ?? 200)));
   const rows = await db
-    .select({ id: atelierCommands.id, kind: atelierCommands.kind, requestId: atelierCommands.requestId, label: atelierCommands.label, baseRevision: atelierCommands.baseRevision, resultRevision: atelierCommands.resultRevision, commands: atelierCommands.commands, effets: atelierCommands.effets, inverse: atelierCommands.inverse, inverseOf: atelierCommands.inverseOf, authorId: atelierCommands.authorId, createdAt: atelierCommands.createdAt })
+    .select({ id: atelierCommands.id, kind: atelierCommands.kind, requestId: atelierCommands.requestId, label: atelierCommands.label, baseRevision: atelierCommands.baseRevision, resultRevision: atelierCommands.resultRevision, commands: allege(atelierCommands.commands, "[]"), effets: atelierCommands.effets, inverse: allege(atelierCommands.inverse, '{"type":"interne.restaurer","params":{}}'), inverseOf: atelierCommands.inverseOf, authorId: atelierCommands.authorId, createdAt: atelierCommands.createdAt })
     .from(atelierCommands)
     .where(and(eq(atelierCommands.projectId, project.id), gt(atelierCommands.resultRevision, Number.isFinite(apres) ? apres : 0)))
     .orderBy(atelierCommands.resultRevision)
@@ -304,14 +307,21 @@ atelierCommandsRouter.post("/commands/essai", corps, async (req, res) => {
 
 const LIMITE_IFC = 64 * 1024 * 1024;
 const LOTS_IMPORT_MAX = 60;
-/** Calcul d'un import, en tout ; et reprises quand le projet a été modifié pendant ce calcul. */
+/** Calcul d'un import, à chaque essai. */
 const CALCUL_IMPORT_MAX_MS = 60_000;
-const ESSAIS_IMPORT = 4;
+/** Essais calculés sans verrou ; s'ils sont tous dépassés par d'autres écritures, le suivant se calcule sous le verrou. */
+const ESSAIS_SANS_VERROU = 2;
 /** Le client est parti pendant le calcul : rien n'est posé, personne n'attend de réponse. */
 class ClientParti extends Error {}
 /** Au-delà (Mo, `lectures-poids.ts`), une lecture garde son tour jusqu'à la fin de sa pose : une seule de ce poids en mémoire. */
 const LECTURE_LOURDE_MO = 40;
 const LIMITE_STEP = 64 * 1024 * 1024;
+
+/** Refuse un import que l'étude ne peut plus recevoir, avant de la charger. */
+async function controlerEtude(projectId: string, importMo: number, q: typeof db | Tx = db): Promise<void> {
+  const message = refusEtudeLourde(await tailleModeleMo(q, projectId), importMo);
+  if (message) throw new EchecLot({ status: 413, revision: -1, reponse: { erreur: "etude-trop-lourde", message } });
+}
 
 /** Un import en cours : le projet admis, le fichier reçu, et la lecture à son tour. */
 interface ImportRecu {
@@ -342,9 +352,10 @@ const importLu = (limite: number, traiter: (req: Request, res: Response, recu: I
 /** Avant la pose, après une lecture qui a pu durer : le client attend encore et garde ses droits. */
 const toujoursAdmis = async (req: Request, res: Response, { signal }: ImportRecu): Promise<boolean> => !signal.aborted && (await projectOr404(req, res, "modify")) !== null && !signal.aborted;
 /** Refus d'une lecture, avec sa phrase. */
-const lectureRefusee = (res: Response, r: { readonly statut: number; readonly message: string }) => {
+const lectureRefusee = (res: Response, r: { readonly statut: number; readonly message: string; readonly unite?: UniteADemander }) => {
   if (res.headersSent || res.destroyed) return; // le client est parti
   if (r.statut === 400) invalide(res, r.message, "fichier");
+  else if (r.unite) res.status(r.statut).json({ erreur: "unite-a-choisir", message: r.message, unite: r.unite });
   else res.status(r.statut).json({ erreur: r.statut === 413 ? "fichier-trop-lourd" : "lecture-indisponible", message: r.message });
 };
 
@@ -408,34 +419,56 @@ atelierCommandsRouter.post("/import-ifc", importLu(LIMITE_IFC, async (req, res, 
     invalide(res, "Fichier IFC attendu (STEP ISO-10303-21, texte).", "fichier");
     return;
   }
-  const lu = await tour(() => lireAPart<"ifc">(octets, { genre: "ifc" }, { signal }), (r) => r.statut === 200 && poidsLectureIfc(r.lecture) > LECTURE_LOURDE_MO);
+  // Unité choisie à l'écran (mètres par unité), pour un fichier qui ne donne pas la sienne ; elle ne remplace jamais une unité lue.
+  const choix = req.get("X-Ifc-Unite"), metres = choix === undefined ? undefined : UNITES_IFC.find((u) => u.metres === Number(choix))?.metres;
+  if (choix !== undefined && metres === undefined) return void invalide(res, "Unité de longueur inconnue.", "unite");
+  const lu = await tour(() => lireAPart<"ifc">(octets, { genre: "ifc", ...(metres === undefined ? {} : { metres }) }, { signal }), (r) => r.statut === 200 && poidsLectureIfc(r.lecture) > LECTURE_LOURDE_MO);
   if (lu.statut !== 200) return lectureRefusee(res, lu);
   if (!(await toujoursAdmis(req, res, recu))) return;
   const lecture = lu.lecture;
   try {
     // Le calcul se fait sans verrou, sur la révision lue ; le verrou n'est pris que pour écrire. Une écriture survenue
-    // entre les deux fait recalculer sur la nouvelle révision.
-    const limite = Date.now() + CALCUL_IMPORT_MAX_MS;
+    // entre les deux fait recalculer sur la nouvelle révision. Après deux essais perdus, le calcul se fait sous le verrou :
+    // les autres écritures attendent, et l'import aboutit quel que soit leur rythme.
+    let limite = 0;
     const verifier = () => {
       if (signal.aborted) throw new ClientParti();
       if (Date.now() > limite) throw new EchecLot({ status: 413, revision: project.modelRevision, reponse: { erreur: "trop-volumineux", message: "Cet import demande trop de calcul dans ce projet. Rien n'a été posé : importez le fichier en plusieurs parties." } });
     };
-    const poser = async (essai: number): Promise<{ rapport: ResultatImportIfc["rapport"]; lots: number; revision: number } | null> => {
-      const revision = (await db.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, project.id)).limit(1))[0]?.r ?? project.modelRevision;
-      const etat = (await chargerModele(db, project.id))?.etat ?? modeleVide();
+    const preparer = async (q: typeof db | Tx) => {
+      limite = Date.now() + CALCUL_IMPORT_MAX_MS;
+      const revision = (await q.select({ r: projects.modelRevision }).from(projects).where(eq(projects.id, project.id)).limit(1))[0]?.r ?? project.modelRevision;
+      await controlerEtude(project.id, poidsLectureIfc(lecture), q);
+      const etat = (await chargerModele(q, project.id))?.etat ?? modeleVide();
       const { lots, rapport } = await parEtapes(etapesImportIfc(etat, lecture, { source }), undefined, verifier);
       if (lots.length > LOTS_IMPORT_MAX) throw new EchecLot({ status: 413, revision, reponse: { erreur: "trop-volumineux", message: `Import trop volumineux (${lots.length} lots de 500 commandes ; ${LOTS_IMPORT_MAX} au plus).` } });
-      const prets = await preparerLots(etat, revision, lots, verifier);
-      if (!(await toujoursAdmis(req, res, recu))) return null;
-      try {
-        const derniere = await sousVerrouProjet(project.id, "import-ifc", 0, (tx) => ecrireLotsPrets(tx, project.id, req.user!.id, prets), (e) => e instanceof EchecLot);
-        return { rapport, lots: lots.length, revision: derniere?.revision ?? revision };
-      } catch (err) {
-        if (err instanceof RevisionDepassee && essai < ESSAIS_IMPORT) return poser(essai + 1);
-        throw err;
-      }
+      return { revision, rapport, prets: await preparerLots(etat, revision, lots, verifier) };
     };
-    const sortie = await poser(1);
+    type Prepare = Awaited<ReturnType<typeof preparer>>;
+    const ecrire = async (tx: Tx, p: Prepare) => {
+      const derniere = await ecrireLotsPrets(tx, project.id, req.user!.id, p.prets);
+      return { rapport: p.rapport, lots: p.prets.length, revision: derniere?.revision ?? p.revision };
+    };
+    const sousVerrou = (f: (tx: Tx) => ReturnType<typeof ecrire>) => sousVerrouProjet(project.id, "import-ifc", 0, f, (e) => e instanceof EchecLot);
+    const poser = async (): Promise<Awaited<ReturnType<typeof ecrire>> | null> => {
+      for (let essai = 1; essai <= ESSAIS_SANS_VERROU; essai++) {
+        const p = await preparer(db);
+        if (!(await toujoursAdmis(req, res, recu))) return null;
+        try {
+          return await sousVerrou((tx) => ecrire(tx, p));
+        } catch (err) {
+          if (!(err instanceof RevisionDepassee)) throw err;
+        }
+      }
+      return sousVerrou(async (tx) => {
+        // Les droits se relisent par la même connexion : celles qui restent peuvent toutes attendre ce verrou.
+        const refus = projectAccessRefusal(await loadProjectAccess(project.id, req.user!.id, tx), req.user!.id, "modify");
+        if (refus) throw new EchecLot({ status: refus.status, revision: -1, reponse: refus.body });
+        if (signal.aborted) throw new ClientParti();
+        return ecrire(tx, await preparer(tx));
+      });
+    };
+    const sortie = await poser();
     if (!sortie) return;
     if (sortie.lots) void traiterEvenements(project.id).catch(() => undefined);
     res.json({ source, revision: sortie.revision, lots: sortie.lots, rapport: sortie.rapport });
@@ -497,20 +530,22 @@ atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res
     // fichier sans solide est refusé nommément.
     // Lecture par le noyau exact, dans un processus à part : mesurée ici, avec les autres appels du noyau.
     const lire = () => surveillanceStudio.mesurerAsync("exact", "import-step", () => lireAPart<"step">(octets, { genre: "step" }, { signal }), (r) => (r.statut === 200 ? null : r.message));
-    const lu = await tour(lire, (r) => r.statut === 200 && poidsLectureStep(r.lecture, octets.length) > LECTURE_LOURDE_MO);
+    const lu = await tour(lire, (r) => r.statut === 200 && poidsLectureStep(r.lecture.solides, octets.length) > LECTURE_LOURDE_MO);
     if (lu.statut !== 200) return lectureRefusee(res, lu);
     if (!(await toujoursAdmis(req, res, recu))) return;
-    const nombre = lu.lecture.length;
+    const { solides, nonReprises } = lu.lecture;
+    const nombre = solides.length;
     const nom = source.replace(/\.(step|stp)$/i, "");
+    await controlerEtude(project.id, poidsLectureStep(solides, octets.length));
     const sortie = await sousVerrouProjet(project.id, "import-step", nombre, async (tx) => {
       // Les solides sont déjà calculés : la commande reprend ceux du serveur, sans relire le fichier.
-      const retenu = (i: number) => { const e = { type: "import-step", step, solide: i }; retenirSolideCalcule(e, lu.lecture[i]!); return e; };
-      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", unite: lu.lecture[i]!.unite, sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: retenu(i) } } }));
+      const retenu = (i: number) => { const e = { type: "import-step", step, solide: i }; retenirSolideCalcule(e, solides[i]!); return e; };
+      const commandes = Array.from({ length: nombre }, (_, i) => ({ type: TYPE_CREER_EXACT, params: { niveauId, nom: nombre === 1 ? nom : `${nom} (${i + 1}/${nombre})`, operation: { type: "import-step", unite: solides[i]!.unite, sources: [], libelle: `Import STEP ${source}${nombre === 1 ? "" : ` — solide ${i + 1}/${nombre}`}`, entrees: retenu(i) } } }));
       const r = await appliquerCommandesInternes(tx, project.id, req.user!.id, commandes, `Import STEP ${source}`);
       return { revision: r.revision, reponse: r.reponse };
     }, (e) => e instanceof EchecLot);
     void traiterEvenements(project.id).catch(() => undefined);
-    res.json({ source, solides: nombre, revision: sortie.revision, effets: (sortie.reponse as { effets?: unknown }).effets ?? null });
+    res.json({ source, solides: nombre, nonReprises, revision: sortie.revision, effets: (sortie.reponse as { effets?: unknown }).effets ?? null });
   } catch (err) {
     if (err instanceof EchecLot) {
       res.status(err.resultat.status).json(err.resultat.reponse);
@@ -520,9 +555,12 @@ atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res
   }
 }));
 
+/** Les 200 dernières entrées du journal, sans leur contenu : il peut peser plus de cent Mo. */
+const dernieresEntrees = (projectId: string) => db.select({ id: atelierCommands.id, kind: atelierCommands.kind, label: atelierCommands.label, inverseOf: atelierCommands.inverseOf, resultRevision: atelierCommands.resultRevision }).from(atelierCommands).where(eq(atelierCommands.projectId, projectId)).orderBy(desc(atelierCommands.resultRevision)).limit(200);
+
 /** Dernière entrée annulable : la plus récente parmi les commandes et rétablissements non encore annulés. */
 async function cibleAnnulation(projectId: string, journalId?: string) {
-  const entrees = await db.select().from(atelierCommands).where(eq(atelierCommands.projectId, projectId)).orderBy(desc(atelierCommands.resultRevision)).limit(200);
+  const entrees = await dernieresEntrees(projectId);
   const annulees = new Set(entrees.filter((e) => e.kind === "annulation").map((e) => e.inverseOf));
   if (journalId) return entrees.find((e) => e.id === journalId && e.kind !== "annulation" && !annulees.has(e.id)) ?? null;
   return entrees.find((e) => e.kind !== "annulation" && !annulees.has(e.id)) ?? null;
@@ -530,7 +568,7 @@ async function cibleAnnulation(projectId: string, journalId?: string) {
 
 /** Dernière annulation rétablissable : postérieure à la dernière commande, et pas encore rétablie. */
 async function cibleRetablissement(projectId: string, journalId?: string) {
-  const entrees = await db.select().from(atelierCommands).where(eq(atelierCommands.projectId, projectId)).orderBy(desc(atelierCommands.resultRevision)).limit(200);
+  const entrees = await dernieresEntrees(projectId);
   const retablies = new Set(entrees.filter((e) => e.kind === "retablissement").map((e) => e.inverseOf));
   const derniereCommande = entrees.find((e) => e.kind === "commande");
   const candidates = entrees.filter((e) => e.kind === "annulation" && !retablies.has(e.id) && (!derniereCommande || e.resultRevision > derniereCommande.resultRevision));
@@ -551,7 +589,9 @@ async function inverser(req: Request, res: Response, mode: "annuler" | "retablir
     res.status(409).json({ erreur: "conflit", motif: mode === "annuler" ? "rien-a-annuler" : "rien-a-retablir", baseRevision: parsed.data.baseRevision, revisionCourante: project.modelRevision, conflits: [] });
     return;
   }
-  const enveloppe: Enveloppe = { requestId: parsed.data.requestId, baseRevision: parsed.data.baseRevision, contract: CONTRAT_COMMANDES, label: `${mode === "annuler" ? "Annuler" : "Rétablir"} : ${cible.label}`, commands: [cible.inverse as unknown as Commande] };
+  const [entree] = await db.select({ inverse: atelierCommands.inverse }).from(atelierCommands).where(eq(atelierCommands.id, cible.id)).limit(1);
+  const inverse = await deballerCommande(entree!.inverse as unknown as Commande);
+  const enveloppe: Enveloppe = { requestId: parsed.data.requestId, baseRevision: parsed.data.baseRevision, contract: CONTRAT_COMMANDES, label: `${mode === "annuler" ? "Annuler" : "Rétablir"} : ${cible.label}`, commands: [inverse] };
   await repondre(res, project.id, await validerLot(project, req.user!.id, enveloppe, mode === "annuler" ? "annulation" : "retablissement", cible.id, enveloppe.label));
 }
 

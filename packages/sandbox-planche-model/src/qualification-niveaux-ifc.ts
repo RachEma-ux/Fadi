@@ -1,5 +1,5 @@
 /** LOD-P4. Relevé d'un export Planche, sans réparation de l'import ni attribution d'un datum. */
-import { guidIfc } from "./echanges-ifc.js";
+import { globalIdsNiveaux } from "./echanges-ifc.js";
 import type { Modele } from "./geometrie-libre.js";
 import {
   type ArgStep, type EntiteIfcStep, type FichierStep, candidatGlobalIdStep, dependDeDefinitionRepetee,
@@ -236,12 +236,13 @@ function verifierExport({ modele, contenu }: EtatIfc, schema: SchemaIfc, preuves
   const pans = lecteur ? verifierPans(modele, contenu, refuses, retour) : new Map<string, LienPan>();
   const systeme = modele.annotations?.reglages?.pointDeBase?.systemeVertical;
   const datum = exportLu?.datum;
+  const globalIds = globalIdsNiveaux(niveaux);
   const etages = preuves.map(p => {
     // Au retour, chercher le niveau réel par la contenance des objets, même si son id a changé.
     // Tous les témoins doivent converger vers ce même niveau et être relus dans le STEP.
     const niveauId = retour ? parObjet.get(p.temoins[0] ?? "")?.niveau : p.niveauId;
     const niveau = niveauId ? parId.get(niveauId) : undefined;
-    const globalId = niveau ? guidIfc(`niveau|${niveau.id}`) : null;
+    const globalId = niveau ? globalIds.get(niveau.id) ?? null : null;
     const etage = globalId && exportLu ? exportLu.etage(globalId) : null;
     const z = niveau && Number.isFinite(niveau.altitude) ? coordonneeIfcPlanche(niveau.altitude) : null;
     const elevation = z !== null && etage?.elevation === z;
@@ -276,7 +277,7 @@ function verifierExport({ modele, contenu }: EtatIfc, schema: SchemaIfc, preuves
       altitude: etage?.elevation, manqueDatum, datumConcordant, datumLu: datum?.nom ?? null,
     };
   });
-  const exclus = exportLu?.ambiguites ? niveaux.filter(n => exportLu.exclu(guidIfc(`niveau|${n.id}`))).length : 0;
+  const exclus = exportLu?.ambiguites ? niveaux.filter(n => exportLu.exclu(globalIds.get(n.id) ?? "")).length : 0;
   return { etages, pans, exhaustif: exportLu?.nombre === niveaux.length - exclus && niveaux.length === preuves.length };
 }
 

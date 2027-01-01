@@ -185,7 +185,7 @@ export function Rapport({ nom, resultat, unite, surUnite, enCours = false }: { n
             return <li key={x.type} data-studio-import-non-pris-type={x.type} data-studio-import-non-pris-nombre={x.nombre}><span translate="no">{t.base}</span>{t.precision && <> (<span>{t.precision}</span>)</>} : <span translate="no">{x.nombre}</span></li>;
           })}</ul></>}
       {r.calques.length > 0 && <><p>Calques</p><ul className="studio-import-calques">{r.calques.map((c) => (
-        <li key={c.nom} data-studio-import-calque={c.cible}><span translate="no">{c.nom}</span> → <span>{CIBLES_CALQUE[c.cible]}</span>{` (${accord(c.objets, "objet")})`}{c.nomRaccourci && <span> — nom raccourci</span>}</li>
+        <li key={c.nom} data-studio-import-calque={c.cible}><span translate="no">{c.nom}</span> : <span>{CIBLES_CALQUE[c.cible]}</span>{` (${accord(c.objets, "objet")})`}{c.nomRaccourci && <span> — nom raccourci</span>}</li>
       ))}</ul></>}
     </section>
   );

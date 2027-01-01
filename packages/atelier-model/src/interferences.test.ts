@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CONTRAT_COMMANDES, appliquerLot, type Commande } from "./commandes/index.js";
-import { aireCommune, interferences } from "./interferences.js";
+import { aireCommune, corpsDe, interferences, objetsEnPenteNonEvalues } from "./interferences.js";
 import { collisions } from "./versions.js";
 import { modeleVide } from "./modele.js";
 import { m, pt } from "./unites.js";
@@ -41,5 +41,27 @@ describe("contrôle d'interférence (D-124, DA-03-12)", () => {
     expect(v).toBeCloseTo(0.3 * 0.4 * 1, 9); // empreinte commune 0,3 × 0,4 sur 1 m de haut
     expect(collisions(e)).toEqual([]); // contrôle à la demande, hors des collisions permanentes
     expect(interferences(e, { niveauId: "autre" })).toEqual([]);
+  });
+
+  it("les objets en pente sont écartés et nommés, les objets droits ne le sont pas", () => {
+    const e = appliquerLot(modeleVide(), lot([
+      { type: "niveau.creer", params: { id: "n", nom: "R", elevation: 0, hauteur: 3 } },
+      { type: "objet.creer", params: { id: "droit", classe: "solide", niveauId: "n", params: { contour: carre(0, 0, 2), trous: [], ferme: true, hauteur: m(1) } } },
+      { type: "objet.creer", params: { id: "rampe", classe: "solide", niveauId: "n", params: { contour: carre(0, 0, 2), trous: [], ferme: true, hauteur: m(1) } } },
+      { type: "objet.creer", params: { id: "illisible", classe: "solide", niveauId: "n", params: { contour: carre(0, 0, 2), trous: [], ferme: true, hauteur: m(1) } } },
+      { type: "objet.creer", params: { id: "palier", classe: "solide", niveauId: "n", params: { contour: carre(0, 0, 2), trous: [], ferme: true, hauteur: m(1) } } },
+      { type: "poteau.creer", params: { id: "p", niveauId: "n", point: pt(1, 1), formeId: "rectangle", largeur: m(0.4), profondeur: m(0.4), hauteur: m(3) } },
+    ])).etat;
+    const altitudes = (id: string, valeur: unknown) => {
+      const o = e.objets[id]!;
+      return { ...o, proprietes: { ...o.proprietes, "natif:vertexOffsets": { valeur, provenance: "import" as const, statut: "declaree" as const } } } as typeof o;
+    };
+    const pente = { ...e, objets: { ...e.objets, rampe: altitudes("rampe", [0, 0, 1, 1]), illisible: altitudes("illisible", "?"), palier: altitudes("palier", [2, 2, 2, 2]) } } as typeof e;
+    expect(objetsEnPenteNonEvalues(e)).toEqual([]);
+    expect(objetsEnPenteNonEvalues(pente)).toEqual(["illisible", "rampe"]);
+    // Ce qui est nommé est exactement ce qui manque à la liste : le solide droit y reste, le palier aussi, à sa hauteur.
+    expect(interferences(pente).map((i) => i.objets.join("+"))).toEqual(["droit+p", "p+palier"]);
+    expect(corpsDe(pente, pente.objets["palier"]!).map((c) => [c.z0, c.z1])).toEqual([[2, 3]]);
+    for (const id of objetsEnPenteNonEvalues(pente)) expect(corpsDe(pente, pente.objets[id]!)).toEqual([]);
   });
 });

@@ -212,7 +212,7 @@ export function preparerReferenceFabricant(lecture: LectureScene, suivre: (e: Et
 
 export type IssueLectureReferenceFichier =
   | { readonly genre: "fichier-reference-lu"; readonly positions: Float32Array; readonly triangles: number; readonly echelleFichier: number | null }
-  | { readonly genre: "erreur"; readonly code: "travailleur-indisponible" | "unite" | "lecture" }
+  | { readonly genre: "erreur"; readonly code: "travailleur-indisponible" | "unite" | "unite-contradictoire" | "lecture" }
   | { readonly genre: "annule" };
 
 /** La lecture de référence exige un Worker. Un tampon d'archive lui est cédé, le Blob d'origine reste archivable. */
@@ -229,7 +229,7 @@ export async function lireReferenceHorsFil(
     const transfert = demande.donnees instanceof ArrayBuffer ? [demande.donnees] : [];
     const r = await h.hote.demander<ReponseLireReferenceFichier>(NATURE_LIRE_REFERENCE_FICHIER, demande, { signal, transfert });
     if (signal.aborted) return { genre: "annule" };
-    if (r.genre === "erreur") return { genre: "erreur", code: r.code === "unite" ? "unite" : "lecture" };
+    if (r.genre === "erreur") return { genre: "erreur", code: r.code === "unite" || r.code === "unite-contradictoire" ? r.code : "lecture" };
     const positions = recevoirPositionsReference(r);
     if (!positions) return { genre: "erreur", code: "lecture" };
     return { genre: r.genre, positions, triangles: r.triangles, echelleFichier: r.echelleFichier };

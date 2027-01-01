@@ -14,7 +14,7 @@ it("CSV français : unités séparées, quantité absente vide, distinction non 
   };
   const csv = csvMetreClasse(r);
   expect(csv.charCodeAt(0)).toBe(0xfeff);
-  expect(csv).toContain('"Catégorie";"\' =FORMULE";"\'-42";"Volume ""V""";"m³";"";"1";"0";"Non évaluée";"Volume : support non solide";""\r\n');
+  expect(csv).toContain('"Catégorie";"\' =FORMULE";"\'-42";"Volume ""V""";"m³";"";"1";"0";"Non évaluée";"Volume : support non solide ou forme reçue incomplète";""\r\n');
   expect(csv).toContain('"m²";"28,4";"3";"2";"Partielle";"1 exclus";""\r\n');
   expect(csv).toContain('"Non classés";"";"";"";"u";"2";"2";"";"Non classés";"";""\r\n');
   expect(csv).toContain('"Hors classement";"Sans identité d’occurrence";""\r\n');

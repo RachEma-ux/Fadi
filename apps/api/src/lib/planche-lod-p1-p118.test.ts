@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { exporterIfc, guidIfc as guidIfcAtelier, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
 import {
-  exporterIfcStructure, guidIfc as guidIfcPlanche, importerIfcStructure, inventorierOccurrencesMetrees,
+  exporterIfcStructure, importerIfcStructure, inventorierOccurrencesMetrees,
   lireIfcStructure, modeleVide, relireIfcStructure,
 } from "@parcours/sandbox-planche-model";
 import { expect, it } from "vitest";
@@ -78,7 +78,8 @@ it("relit les 120 IfcColumn P.118 à leur niveau sans attester leurs sections in
     const etageRelu = etagesRelus.get(objetRelu.etage);
     assert(etageAtelier && niveauPlanche && etageRelu, `Étage non résolu pour ${globalId}`);
     expect(objetRelu.classe, globalId).toBe("IfcColumn");
-    expect(objetRelu.etage, globalId).toBe(guidIfcPlanche(`niveau|${occurrence.niveau}`));
+    // Q15 : le niveau importé garde le GlobalId de son étage source à l'export de la Planche.
+    expect(objetRelu.etage, globalId).toBe(idEtageAtelier);
     expect(objetRelu.triangles.length, globalId).toBeGreaterThan(0);
     const etageAttendu = { nom: etageAtelier.nom, altitude: etageAtelier.altitude };
     expect(niveauPlanche, globalId).toMatchObject(etageAttendu);

@@ -23,3 +23,9 @@
 .studio-architecture-slab .studio-architecture-dalle-vide{fill:none;stroke:#a33a22;stroke-dasharray:.4 .25;stroke-width:1px}
 /* LOD-S2 : rattachement porté par la feuille quand le document ne définit aucun niveau. */
 [data-studio-rattachement-feuille]{margin:4px 0 8px;font-size:.92em;color:#577079}
+.studio-architecture-panneau textarea{border:1px solid #b9cbd0;border-radius:7px;padding:10px;font:inherit;width:100%;box-sizing:border-box;resize:vertical}
+.studio-section-apercu{display:flex;align-items:center;gap:.8rem;margin:0 0 1rem;font-size:12px;color:#587079}
+.studio-section-apercu svg{flex:none;width:96px;height:96px;border:1px solid #d5e1e4;border-radius:8px;background:#fff}
+.studio-section-apercu polygon{fill:#eaf4f1;stroke:#1a6b70;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.studio-section-apercu[data-studio-section-apercu=refuse] polygon{fill:none;stroke:#a33d18;stroke-dasharray:4 3}
+.studio-section-large{grid-column:1/-1}

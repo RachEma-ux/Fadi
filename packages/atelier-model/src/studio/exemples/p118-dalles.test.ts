@@ -33,7 +33,7 @@ describe("LOD-S2 · dalles P.118 reprises dans Studio", () => {
   const sources = Object.values(NIVEAUX).flatMap((n) => dallesSource(n).map((p) => ({ n, p })));
 
   it("une dalle par tracé floor-slab du corpus, avec ses vides, sans doublon ni polyligne", () => {
-    expect(conversion.version).toBe(6);
+    expect(conversion.version).toBe(7);
     const totalVides = sources.reduce((s, { p }) => s + (p.holes?.length ?? 0), 0);
     let dalles = 0, vides = 0;
     for (const c of conversion.niveaux) {
@@ -91,6 +91,14 @@ describe("LOD-S2 · dalles P.118 reprises dans Studio", () => {
       });
       expect(c.comptes.dalles).toBe(src.length);
     }
+  });
+
+  it("contour en anomalie dans la source : le sommet répété de la mezzanine est signalé, les autres dalles n'ont rien", () => {
+    const repetes = (pts: number[][]) => pts.filter((p, i) => i > 0 && p[0] === pts[i - 1]![0] && p[1] === pts[i - 1]![1]).length;
+    const attendus = sources.flatMap(({ p }) => (repetes(p.points) ? [{ id: p.id, sommetsRepetes: repetes(p.points) }] : []));
+    expect(attendus).toEqual([{ id: "EX118-mezz-SLAB-0", sommetsRepetes: 1 }]);
+    const signales = conversion.niveaux.flatMap((c) => c.rapport.dalles!.dalles.flatMap((d) => (d.anomalies ? [{ id: d.id, ...d.anomalies }] : [])));
+    expect(signales).toEqual(attendus.map((x) => ({ ...x, cotesCourts: 0, contacts: 0 })));
   });
 
   it("l'écart entre thickness et height n'est pas masqué : la valeur non reprise est rapportée avec son motif", () => {

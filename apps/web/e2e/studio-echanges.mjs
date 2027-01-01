@@ -25,6 +25,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
+const STRUCTURE_IFC = readFileSync(new URL("../../../packages/atelier-model/src/studio/import-ifc/fixtures/structure-studio.ifc", import.meta.url), "utf8");
 const RECETTE_IFC = readFileSync(new URL("../../../packages/atelier-model/src/studio/import-ifc/fixtures/recette-ifc2x3.ifc", import.meta.url), "utf8");
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -131,7 +132,9 @@ try {
   const boiteIfc = page.getByRole("dialog", { name: "Importer IFC" });
   await boiteIfc.waitFor();
   check("Importer IFC : « Ajouter au brouillon » indisponible avant le choix d'un fichier", await boiteIfc.locator("[data-studio-import-ifc-ajouter]").isDisabled());
-  await boiteIfc.locator("[data-studio-import-ifc-fichier]").setInputFiles({ name: "recette-ifc2x3.ifc", mimeType: "application/x-step", buffer: Buffer.from(RECETTE_IFC) });
+  // Un sommet de la dalle est répété dans ce fichier : lu une seule fois, et signalé (FA-106).
+  const recetteIfc = { name: "recette-ifc2x3.ifc", mimeType: "application/x-step", buffer: Buffer.from(RECETTE_IFC.replace("(#515,#516,", "(#515,#516,#516,")) };
+  await boiteIfc.locator("[data-studio-import-ifc-fichier]").setInputFiles(recetteIfc);
   const rapportIfc = boiteIfc.locator("[data-studio-import-ifc-rapport]");
   await rapportIfc.waitFor();
   const typesNonNatifs = await rapportIfc.locator("[data-studio-import-ifc-non-natif]").evaluateAll((els) => els.map((e) => e.getAttribute("data-studio-import-ifc-non-natif")));
@@ -141,6 +144,18 @@ try {
     && (await rapportIfc.getAttribute("data-studio-import-ifc-non-natifs")) === "3" && typesNonNatifs.join() === "IfcColumn,IfcDoor,IfcSpace"
     && typesPertes.includes("IfcPropertySet:aucun") && typesPertes.includes("IfcSlab:prisme-libre")
     && (await rapportIfc.locator("[data-studio-import-ifc-unite]").innerText()).includes("MILLI METRE"), `${typesNonNatifs.join()} | ${typesPertes.join()}`);
+  const contours = await rapportIfc.locator("[data-studio-import-ifc-contours]").innerText();
+  check("Importer IFC : le contour de dalle en anomalie dans le fichier est nommé, avec son motif", contours.trim() === "Dalle haute : 1 sommet répété, lu une seule fois", contours);
+  if (process.env.OUT) await boiteIfc.screenshot({ path: `${process.env.OUT}/import-ifc-contour.png` });
+  // FA-099 : poteaux et poutre écrits par Studio, annoncés natifs à l'aperçu ; le fichier d'origine est ensuite rechoisi.
+  const decompteIfc = rapportIfc.locator("[data-studio-import-ifc-decompte]");
+  await boiteIfc.locator("[data-studio-import-ifc-fichier]").setInputFiles({ name: "structure-studio.ifc", mimeType: "application/x-step", buffer: Buffer.from(STRUCTURE_IFC) });
+  await decompteIfc.filter({ hasText: "2 poteaux, 1 poutre" }).waitFor();
+  check("Importer IFC : poteaux et poutre de Studio annoncés natifs, aucun élément non natif", (await rapportIfc.getAttribute("data-studio-import-ifc-objets")) === "3"
+    && (await rapportIfc.getAttribute("data-studio-import-ifc-non-natifs")) === "0", await decompteIfc.innerText());
+  if (process.env.OUT) await boiteIfc.screenshot({ path: `${process.env.OUT}/import-ifc-structure.png` });
+  await boiteIfc.locator("[data-studio-import-ifc-fichier]").setInputFiles(recetteIfc);
+  await decompteIfc.filter({ hasText: "2 murs" }).waitFor();
   await boiteIfc.locator("[data-studio-import-ifc-ajouter]").click();
   await boiteIfc.waitFor({ state: "detached" });
   const listeNonNatifs = page.locator("[data-studio-non-natifs]");

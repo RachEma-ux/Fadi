@@ -8,6 +8,7 @@
  * solide montent de `decalageBase` sur leur épaisseur / hauteur. Une hauteur absente (« non évaluée ») ne
  * produit aucun volume : l'objet reste en plan, rien n'est inventé.
  */
+import { altitudesSommets } from "../altitudes-sommets.js";
 import { architectureBloc, contenuPlace, contoursArchitecture } from "../blocs-places.js";
 import { escalierEnVolume } from "../escaliers-volume.js";
 import { etendueEspace } from "../espaces-volume.js";
@@ -227,6 +228,22 @@ class Tampon {
   quad(a: number, b: number, c: number, d: number): void {
     this.indices.push(a, b, c, a, c, d);
   }
+  /**
+   * Côtés d'un corps extrudé, un quadrilatère par arête. `trianguler` remet le contour en sens direct et les trous en
+   * sens indirect ; les côtés suivent la même règle, sinon ils regardent vers l'intérieur et le corps n'est pas fermé.
+   */
+  private cotes(anneaux: readonly (readonly Vec[])[], bas: readonly number[], haut: readonly number[]): void {
+    let decal = 0;
+    anneaux.forEach((r, n) => {
+      const retourner = aireSignee(r) > 0 !== (n === 0);
+      for (let k = 0; k < r.length; k++) {
+        const [i, j] = [decal + k, decal + ((k + 1) % r.length)];
+        const [a, b] = retourner ? [j, i] : [i, j];
+        this.quad(bas[a]!, bas[b]!, haut[b]!, haut[a]!);
+      }
+      decal += r.length;
+    });
+  }
   /** Prisme droit d'un contour (avec trous) entre z0 et z1. */
   prisme(contour: readonly Vec[], trous: readonly (readonly Vec[])[], z0: number, z1: number, dz?: (p: Vec) => number): void {
     if (contour.length < 3 || !(z1 > z0)) return;
@@ -240,15 +257,19 @@ class Tampon {
       this.indices.push(haut[tri[k]!]!, haut[tri[k + 1]!]!, haut[tri[k + 2]!]!);
       this.indices.push(bas[tri[k]!]!, bas[tri[k + 2]!]!, bas[tri[k + 1]!]!);
     }
-    let decal = 0;
-    for (const r of anneaux) {
-      for (let k = 0; k < r.length; k++) {
-        const i = decal + k;
-        const j = decal + ((k + 1) % r.length);
-        this.quad(bas[i]!, bas[j]!, haut[j]!, haut[i]!);
-      }
-      decal += r.length;
+    this.cotes(anneaux, bas, haut);
+  }
+  /** Corps à côtés verticaux dont chaque sommet a ses propres altitudes basse et haute (rampe, main courante en pente). */
+  corpsParSommet(contour: readonly Vec[], bas: readonly number[], haut: readonly number[]): void {
+    if (contour.length < 3) return;
+    const tri = trianguler(contour, []);
+    const ib = contour.map((p, i) => this.sommet(p.x, p.y, bas[i]!));
+    const ih = contour.map((p, i) => this.sommet(p.x, p.y, haut[i]!));
+    for (let k = 0; k < tri.length; k += 3) {
+      this.indices.push(ih[tri[k]!]!, ih[tri[k + 1]!]!, ih[tri[k + 2]!]!);
+      this.indices.push(ib[tri[k]!]!, ib[tri[k + 2]!]!, ib[tri[k + 1]!]!);
     }
+    this.cotes([contour], ib, ih);
   }
   /**
    * Volume réglé entre deux faces horizontales de même topologie (D-148 : dépouille, extrusion oblique) : face
@@ -264,15 +285,7 @@ class Tampon {
     const ih = anneauxH.flat().map((p) => this.sommet(p.x, p.y, z1));
     for (let k = 0; k < triH.length; k += 3) this.indices.push(ih[triH[k]!]!, ih[triH[k + 1]!]!, ih[triH[k + 2]!]!);
     for (let k = 0; k < triB.length; k += 3) this.indices.push(ib[triB[k]!]!, ib[triB[k + 2]!]!, ib[triB[k + 1]!]!);
-    let decal = 0;
-    for (const r of anneauxB) {
-      for (let k = 0; k < r.length; k++) {
-        const i = decal + k;
-        const j = decal + ((k + 1) % r.length);
-        this.quad(ib[i]!, ib[j]!, ih[j]!, ih[i]!);
-      }
-      decal += r.length;
-    }
+    this.cotes(anneauxB, ib, ih);
   }
   /** Surface plane horizontale (pièce, espace). */
   surface(contour: readonly Vec[], trous: readonly (readonly Vec[])[], z: number): void {
@@ -598,7 +611,8 @@ function toitureEnPente(t: Tampon, g: GeometrieToiture, z0: number, ep: number):
       t.indices.push(bas[tri[k]!]!, bas[tri[k + 2]!]!, bas[tri[k + 1]!]!);
     }
   }
-  const c = g.contour;
+  // Les pans sont tournés vers l'extérieur : les côtés le sont aussi, quel que soit le sens du tracé.
+  const c = aireSignee(g.contour) < 0 ? [...g.contour].reverse() : g.contour;
   const bas = c.map((p) => t.sommet(p.x, p.y, z0 + g.hauteur(p)));
   const haut = c.map((p) => t.sommet(p.x, p.y, z0 + ep + g.hauteur(p)));
   for (let k = 0; k < c.length; k++) t.quad(bas[k]!, bas[(k + 1) % c.length]!, haut[(k + 1) % c.length]!, haut[k]!);
@@ -667,6 +681,9 @@ function blocMaillage(etat: ModeleAtelier, o: Occurrence<"bloc-occurrence">, z: 
     for (let i = 0; i < m.indices.length; i++) t.indices.push(decal + m.indices[i]!);
   }
 }
+
+/** Rôles de la source qui nomment un ouvrage construit de rampe : dessinés pleins, au contraire d'une zone ou d'un dégagement. */
+const OUVRAGES_RAMPE: ReadonlySet<string> = new Set(["basement-ramp", "ramp-retaining-wall", "ramp-guard", "ramp-drain"]);
 
 /** Maillage d'une occurrence, ou null si elle n'a pas de volume (annotations, hauteur non évaluée…). */
 export function maillageObjet(etat: ModeleAtelier, o: OccurrenceQuelconque): Maillage | null {
@@ -808,9 +825,13 @@ export function maillageObjet(etat: ModeleAtelier, o: OccurrenceQuelconque): Mai
     }
     case "solide": {
       const h = o.params.hauteur?.value;
-      if (!h) break;
+      const sommets = altitudesSommets(o);
+      if (!h && !sommets) break;
+      if (sommets === "non-evaluees") break; // Altitudes déclarées mais illisibles : aucun corps à plat à leur place.
       const z0 = z + o.params.decalageBase.value;
-      if (o.params.profilVertical) {
+      if (sommets) t.corpsParSommet(o.params.contour, sommets.bas.map((v) => z + v), sommets.haut.map((v) => z + v));
+      else if (!h) break;
+      else if (o.params.profilVertical) {
         // Profil vertical extrudé horizontalement (D-154) : le profil, épaissi de la profondeur du côté choisi.
         const pv = o.params.profilVertical;
         const { u, n, o0, o1 } = reperesProfil(pv);
@@ -833,7 +854,7 @@ export function maillageObjet(etat: ModeleAtelier, o: OccurrenceQuelconque): Mai
         }
       }
       if (o.params.couleur) couleur = o.params.couleur;
-      if (o.params.role !== "solid" && o.params.role !== "") opacite = 0.45;
+      if (o.params.role !== "solid" && o.params.role !== "" && !OUVRAGES_RAMPE.has(o.params.role)) opacite = 0.45;
       break;
     }
     case "poteau": {

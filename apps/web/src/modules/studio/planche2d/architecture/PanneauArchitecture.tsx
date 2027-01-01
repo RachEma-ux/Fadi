@@ -11,6 +11,7 @@ import { Icon } from "../../../../components/Icon";
 import { LOCALE } from "../../../../lib/i18n";
 import { nomsObjets } from "../../noms-objets";
 import { lireSommets } from "../geometrie-2d";
+import { amenerAuMotifSection, ChampsSection } from "./ChampsSection";
 import type { StudioToolId } from "../raccourcis";
 import {
   commandeEchelle, commandeModifierArchitecture, commandeRattacherNiveau, commandeMur, commandeOuverture, editionDe, elementArchitectural, LIBELLES_JUSTIFICATION, LIBELLES_STRUCTURE, LIBELLES_TYPE_OUVERTURE, mursDu,
@@ -104,7 +105,10 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
   }
   function modifier(e: FormEvent) {
     e.preventDefault();
-    if (choisi && edition) envoyer(commandeModifierArchitecture(choisi, edition, lireSommets));
+    if (!choisi || !edition) return;
+    const r = commandeModifierArchitecture(choisi, edition, lireSommets);
+    envoyer(r);
+    if ("erreur" in r) amenerAuMotifSection(e.currentTarget as Element);
   }
   const supprimer = (cascade: boolean) => {
     if (!choisi) return;
@@ -191,14 +195,12 @@ export function PanneauArchitecture({ doc, outil, selection, modifiable, paramet
         {edition.type === "column" ? <>
           <label>Position (x y)<input type="text" required value={edition.position} onChange={(e) => setEdition({ ...edition, position: e.target.value })} data-studio-champ-architecture="edition-position-poteau" /></label>
           <Nombre nom="edition-orientation" libelle="Orientation (degrés)" valeur={edition.orientation} surValeur={(orientation) => setEdition({ ...edition, orientation })} />
-          <Nombre nom="edition-largeur" libelle="Largeur de section (m)" valeur={edition.largeur} surValeur={(largeur) => setEdition({ ...edition, largeur })} />
-          <Nombre nom="edition-profondeur" libelle="Profondeur de section (m)" valeur={edition.profondeur} surValeur={(profondeur) => setEdition({ ...edition, profondeur })} />
+          <ChampsSection nom="edition" attribut="data-studio-champ-architecture" poutre={false} valeur={edition} hauteur={edition.profondeur} surValeur={(v) => setEdition({ ...edition, ...v })} surHauteur={(profondeur) => setEdition({ ...edition, profondeur })} />
           <Nombre nom="edition-hauteur" libelle="Hauteur (m)" valeur={edition.hauteur} surValeur={(hauteur) => setEdition({ ...edition, hauteur })} />
           <Nombre nom="edition-base" libelle="Cote de base z (m)" valeur={edition.base} surValeur={(base) => setEdition({ ...edition, base })} />
         </> : edition.type === "beam" ? <>
           <label>Axe (x y ; x y)<input type="text" required value={edition.axe} onChange={(e) => setEdition({ ...edition, axe: e.target.value })} data-studio-champ-architecture="edition-axe-poutre" /></label>
-          <Nombre nom="edition-largeur" libelle="Largeur de section (m)" valeur={edition.largeur} surValeur={(largeur) => setEdition({ ...edition, largeur })} />
-          <Nombre nom="edition-hauteur" libelle="Hauteur de section (m)" valeur={edition.hauteur} surValeur={(hauteur) => setEdition({ ...edition, hauteur })} />
+          <ChampsSection nom="edition" attribut="data-studio-champ-architecture" poutre valeur={edition} hauteur={edition.hauteur} surValeur={(v) => setEdition({ ...edition, ...v })} surHauteur={(hauteur) => setEdition({ ...edition, hauteur })} />
           <Nombre nom="edition-base" libelle="Cote de la sous-face z (m)" valeur={edition.base} surValeur={(base) => setEdition({ ...edition, base })} />
         </> : edition.type === "slab" ? <>
           <label>Contour (x y ; …)<input type="text" required value={edition.contour} onChange={(e) => setEdition({ ...edition, contour: e.target.value })} data-studio-champ-architecture="edition-contour" /></label>

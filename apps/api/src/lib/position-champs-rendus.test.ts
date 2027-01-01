@@ -16,6 +16,15 @@ const ENTREES = { projectsRouter: "/projects", authRouter: "/auth", adminRouter:
 const cles = (v: unknown) => Object.keys((v ?? {}) as object).sort();
 
 describe("champs rendus, avec et sans la position", () => {
+  it("vue 3D enregistrée : coupe, affichage et liaison BCF arrivent entiers à qui lit le modèle sans la position", () => {
+    const params = {
+      nom: "Observation", camera: { position: { x: 2, y: -3, z: 4 }, cible: { x: 0, y: 0, z: 1 } }, vue: "perspective", presentation: "batiment", aretes: true, niveauId: null,
+      coupeHorizontale: 1.2, positionCoupe: 0.5, boiteCoupe: { x0: 0, x1: 0.5, y0: 0, y1: 1 }, liaisonBcf: { source: { flux: "atelier", projet: "p", modele: "fadi-p", revision: 1 }, objets: ["noyau"] },
+    };
+    const corps = { revision: 2, modele: { definitions: { v: { id: "v", classe: "vue-3d", nom: "Observation", params, version: 1 } } } };
+    expect(sansPosition(corps, [], routeDeclaree("GET", "/projects/p/atelier/model")!.forme)).toEqual(corps);
+  });
+
   it("chaque champ d'une route arrive ; sans la position, seuls les champs réservés manquent", () => {
     const { routes } = releverReponses(RACINE, ENTREES, []);
     expect(routes.filter((r) => r.chemin.startsWith("/admin/")).length).toBeGreaterThan(40);

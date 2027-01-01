@@ -15,6 +15,8 @@
  *   GlobalId d'un export à l'autre ; l'identifiant Fadi est aussi écrit en propriété (`Fadi_Identite`) ;
  * - reproductibilité : l'horodatage du fichier est fourni par l'appelant (instant de la révision exportée).
  */
+import { altitudesSommets } from "../altitudes-sommets.js";
+import { rampesDeclarees } from "./rampes-declarees.js";
 import { referentielDu } from "../commandes/referentiels.js";
 import { altimetrieDu } from "../commandes/altimetrie.js";
 import { aireNette, facesMur, flecheCorde, hoteOuverture, intersectionSegments, normalise, perp, pointDansPolygone, projectionSurSegment, pointsPolyligne, pointsRenflement, sub, type Vec } from "../geometrie.js";
@@ -46,10 +48,13 @@ import { contoursArchitecture } from "../blocs-places.js";
 import { controleClassesIfc } from "../annexe-c.js";
 import { planches } from "../commandes/planches.js";
 import { maillagesPlanche } from "@parcours/planche-model";
+import { separerParMatiere, stylesDesMatieres } from "./matieres-planche-ifc.js";
 import { TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
 import { RANG_NATIF } from "../import/natif.js";
+import { repereRelieAuPlan } from "../import/repere-espace.js";
 import { PREUVE_MUR_Q02, signatureMurQ02 } from "../import/qualification-murs.js";
 
+import { escaliersDeclares } from "./escaliers-declares.js";
 import { relireLiensIfcAtelier, type DemandeLienIfc, type ObjetLienIfc, type RelectureLienIfc } from "./liens-ifc.js";
 import { accord } from "../accord.js";
 
@@ -353,6 +358,16 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
 
   const objets = (Object.values(etat.objets) as OccurrenceQuelconque[]).sort((a, b) => (a.id < b.id ? -1 : 1));
   const produits = new Map<string, number>();
+  const { escaliers, motifs: motifsEscaliers } = escaliersDeclares(etat);
+  /** Foulée déclarée d'un escalier, dans les propriétés communes du standard ; ce qui n'est pas renseigné n'est pas écrit. */
+  const foulee = ({ contremarches, marches, hauteurAFranchir }: Occurrence<"escalier">["params"]): (string | null)[] => [
+    contremarches ? `#${prop("NumberOfRiser", `IFCCOUNTMEASURE(${contremarches})`)}` : null,
+    marches ? `#${prop("NumberOfTreads", `IFCCOUNTMEASURE(${marches})`)}` : null,
+    contremarches ? `#${prop("RiserHeight", `IFCPOSITIVELENGTHMEASURE(${reelStep(hauteurAFranchir.value / contremarches)})`)}` : null,
+  ];
+  const rampes = rampesDeclarees(objets);
+  const partiesRampe = new Map(rampes.flatMap((r) => r.parties.map((p) => [p.id, p] as const)));
+  const voleesReunies = new Set(escaliers.flatMap((e) => e.volees.map((v) => v.id)));
   const ouverturesParMur = new Map<string, Occurrence<"porte" | "fenetre" | "ouverture">[]>();
   for (const o of objets) if (o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture") ouverturesParMur.set(o.params.murHoteId, [...(ouverturesParMur.get(o.params.murHoteId) ?? []), o]);
   const espacesParId = new Map<string, number>();
@@ -551,19 +566,43 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
           compter("bloc-occurrence", "—", "—", false, "bloc de dessin 2D : omis (le DXF des vues le porte)");
           break;
         }
+        if (o.classe === "escalier" && o.params.referencePlanSeulement) {
+          compter("escalier", "—", "—", false, `renvoi de plan ${o.id} : rappel d'une volée d'un autre étage, sans corps, non écrit`);
+          break;
+        }
         const rep = corpsMaille(o);
-        const classeIfc = o.classe === "escalier" ? "IFCSTAIR" : o.classe === "garde-corps" ? "IFCRAILING" : "IFCBUILDINGELEMENTPROXY";
-        const type = o.classe === "escalier" ? ".NOTDEFINED." : o.classe === "garde-corps" ? ".GUARDRAIL." : ".NOTDEFINED.";
+        const partie = o.classe === "solide" ? partiesRampe.get(o.id) : undefined;
+        if (o.classe === "solide" && partie) {
+          // Partie d'une rampe que la source déclare comme telle : portée par son IfcRamp (écrit plus bas).
+          const palier = partie.pente === 0;
+          const id = s.ajouter(`${palier ? "IFCSLAB" : "IFCRAMPFLIGHT"}(${gid(o.id)},$,${opt(nom ?? o.id)},$,${chaineStep(o.params.role)},${ref(placementDe(o.niveauId))},${rep ? ref(forme([rep])) : "$"},$,${palier ? ".LANDING." : ".STRAIGHT."})`);
+          produits.set(o.id, id);
+          identite(id, o);
+          pset(id, "Fadi_Solide", [`#${prop("Role", label(o.params.role))}`]);
+          if (!palier) pset(id, "Fadi_Rampe", [`#${prop("Pente", `IFCREAL(${reelStep(partie.pente)})`)}`]);
+          compter("rampe", palier ? "IfcSlab.LANDING" : "IfcRampFlight", rep ? "Tessellation" : "—", true, "rampe déclarée par la source : volées et paliers réunis sous un IfcRamp ; pente dérivée (%) en Fadi_Rampe, jamais comparée à une règle");
+          break;
+        }
+        const gardeRampe = o.classe === "solide" && o.params.role === "ramp-guard";
+        if (o.classe === "escalier" && voleesReunies.has(o.id)) {
+          // Volée d'un escalier déclaré : portée par son IfcStair (écrit plus bas), pas directement par l'étage.
+          const { contremarches, marches, hauteurAFranchir } = o.params;
+          const id = s.ajouter(`IFCSTAIRFLIGHT(${gid(o.id)},$,${opt(nom ?? o.id)},$,$,${ref(placementDe(o.niveauId))},${rep ? ref(forme([rep])) : "$"},$,${contremarches || "$"},${marches || "$"},${contremarches ? reelStep(hauteurAFranchir.value / contremarches) : "$"},$,.STRAIGHT.)`);
+          produits.set(o.id, id);
+          identite(id, o);
+          // Mêmes propriétés que pour une volée seule : le retour dans l'Atelier lit les jeux, pas les attributs de l'entité.
+          pset(id, "Pset_StairFlightCommon", foulee(o.params));
+          compter("escalier", "IfcStair + IfcStairFlight", rep ? "Tessellation" : "—", true, "volées d'un même escalier (départ, groupe et arrivée déclarés) réunies sous un IfcStair");
+          break;
+        }
+        const classeIfc = o.classe === "escalier" ? "IFCSTAIR" : o.classe === "garde-corps" || gardeRampe ? "IFCRAILING" : "IFCBUILDINGELEMENTPROXY";
+        const type = o.classe === "escalier" ? ".NOTDEFINED." : o.classe === "garde-corps" || gardeRampe ? ".GUARDRAIL." : ".NOTDEFINED.";
         const id = s.ajouter(`${classeIfc}(${gid(o.id)},$,${opt(nom ?? (def ? def.nom : o.id))},$,${o.classe === "solide" ? chaineStep(o.params.role) : "$"},${ref(placementDe(o.niveauId))},${rep ? ref(forme([rep])) : "$"},$,${type})`);
         produits.set(o.id, id);
         contenir(o.niveauId, id);
         identite(id, o);
         if (o.classe === "escalier")
-          pset(id, "Pset_StairCommon", [
-            o.params.contremarches ? `#${prop("NumberOfRiser", `IFCCOUNTMEASURE(${o.params.contremarches})`)}` : null,
-            o.params.marches ? `#${prop("NumberOfTreads", `IFCCOUNTMEASURE(${o.params.marches})`)}` : null,
-            o.params.contremarches ? `#${prop("RiserHeight", `IFCPOSITIVELENGTHMEASURE(${reelStep(o.params.hauteurAFranchir.value / o.params.contremarches)})`)}` : null,
-          ]);
+          pset(id, "Pset_StairCommon", foulee(o.params));
         if (o.classe === "solide") pset(id, "Fadi_Solide", [`#${prop("Role", label(o.params.role))}`]);
         if (o.classe === "garde-corps") pset(id, "Fadi_GardeCorps", [`#${prop("Hauteur", `IFCPOSITIVELENGTHMEASURE(${reelStep(o.params.hauteur.value)})`)}`, `#${prop("Remplissage", label(o.params.remplissage))}`]);
         if (def) {
@@ -575,8 +614,8 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
             ...Object.entries(pd.proprietes ?? {}).map(([k, v]) => `#${prop(k, typeof v.valeur === "number" ? `IFCREAL(${reelStep(v.valeur)})` : typeof v.valeur === "boolean" ? `IFCBOOLEAN(${v.valeur ? ".T." : ".F."})` : label(String(v.valeur)))}`),
           ]);
         }
-        const libelle = o.classe === "escalier" ? "IfcStair" : o.classe === "garde-corps" ? "IfcRailing" : "IfcBuildingElementProxy";
-        compter(o.classe, libelle, rep ? "Tessellation" : "—", true, rep ? (o.classe === "solide" ? "rôle porté par ObjectType et Fadi_Solide.Role (jamais reclassé)" : undefined) : "sans volume (hauteur non renseignée) : sans représentation");
+        const libelle = o.classe === "escalier" ? "IfcStair" : o.classe === "garde-corps" || gardeRampe ? "IfcRailing" : "IfcBuildingElementProxy";
+        compter(o.classe, libelle, rep ? "Tessellation" : "—", true, rep ? (gardeRampe ? "garde-corps de rampe déclaré par la source : IfcRailing .GUARDRAIL." : o.classe === "solide" ? "rôle porté par ObjectType et Fadi_Solide.Role (jamais reclassé)" : motifsEscaliers.get(o.id)) : o.classe === "solide" && altitudesSommets(o) === "non-evaluees" ? "sans volume (altitudes des sommets non évaluées) : sans représentation" : "sans volume (hauteur non renseignée) : sans représentation");
         break;
       }
       case "solide-exact": {
@@ -1024,7 +1063,9 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         const eq = s.ajouter(`IFCELEMENTQUANTITY(${gid(`qto|${o.id}`)},$,'Qto_SpaceBaseQuantities',$,$,${liste([q])})`);
         s.ajouter(`IFCRELDEFINESBYPROPERTIES(${gid(`rel-qto|${o.id}`)},$,$,$,${liste([id])},${ref(eq)})`);
         const declaree = o.params.aireDeclaree?.value;
-        pset(id, "Fadi_Piece", [declaree !== undefined ? `#${prop("AireDeclaree", `IFCAREAMEASURE(${reelStep(declaree)})`)}` : null, o.params.categorie ? `#${prop("Categorie", label(o.params.categorie))}` : null]);
+        pset(id, "Fadi_Piece", [declaree !== undefined ? `#${prop("AireDeclaree", `IFCAREAMEASURE(${reelStep(declaree)})`)}` : null, o.params.categorie ? `#${prop("Categorie", label(o.params.categorie))}` : null,
+          repereRelieAuPlan(o) !== null ? `#${prop("RepereRelieAuPlan", `IFCBOOLEAN(.${repereRelieAuPlan(o) ? "T" : "F"}.)`)}` : null,
+          repereRelieAuPlan(o) ? `#${prop("RepereDeclare", label("déclaré en place par une personne, non vérifié"))}` : null]);
         compter(o.classe, "IfcSpace", hauteur ? "SweptSolid + FootPrint" : "FootPrint", true, `${hauteur ? "" : "hauteur du niveau non renseignée : emprise seule ; "}aire calculée en Qto_SpaceBaseQuantities.NetFloorArea, aire déclarée en Fadi_Piece.AireDeclaree`);
         break;
       }
@@ -1143,18 +1184,30 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   // IfcBuildingElementProxy tessellé — solides (lot 6) orientés vers l'extérieur avec leur volume en propriété,
   // objets non solides et géométrie libre sans volume (« non évalué ») ; posé sous l'étage de référence de la Planche
   // (ses coordonnées sont relatives à l'altitude de ce niveau), sinon sous le bâtiment. Hors métrés par construction.
+  // Les matières peintes partent en styles nommés (X-401) ; une face sans matière part sans style.
+  const styleMatiere = stylesDesMatieres((ligne) => s.ajouter(ligne), { chaine: chaineStep, reel: reelStep });
   for (const pl of planches(etat)) {
     const niveauId = pl.params.niveauId && etages.has(pl.params.niveauId) ? pl.params.niveauId : null;
-    let n = 0;
-    for (const mesh of maillagesPlanche(pl.params.modele)) {
+    let n = 0, versoOmis = 0;
+    const illisibles = new Set<string>();
+    for (const mesh of maillagesPlanche(pl.params.modele, { matieres: true })) {
       if (!mesh.triangles.length) continue;
-      const coords: string[] = [];
-      for (let i = 0; i < mesh.positions.length; i += 3) coords.push(`(${reelStep(mesh.positions[i]!)},${reelStep(mesh.positions[i + 1]!)},${reelStep(mesh.positions[i + 2]!)})`);
-      const liste3 = s.ajouter(`IFCCARTESIANPOINTLIST3D((${coords.join(",")}),$)`);
-      const tri: string[] = [];
-      for (let k = 0; k < mesh.triangles.length; k += 3) tri.push(`(${mesh.triangles[k]! + 1},${mesh.triangles[k + 1]! + 1},${mesh.triangles[k + 2]! + 1})`);
-      const fs = s.ajouter(`IFCTRIANGULATEDFACESET(${ref(liste3)},$,${mesh.solide ? ".T." : "$"},(${tri.join(",")}),$)`);
-      const rep = s.ajouter(`IFCSHAPEREPRESENTATION(${ref(corps)},'Body','Tessellation',${liste([fs])})`);
+      versoOmis += mesh.versoOmis ?? 0;
+      // Un corps par matière : seul le corps entier d'un solide est fermé.
+      const parties = separerParMatiere(mesh);
+      const formes = parties.map((x) => {
+        const coords: string[] = [];
+        for (let i = 0; i < x.positions.length; i += 3) coords.push(`(${reelStep(x.positions[i]!)},${reelStep(x.positions[i + 1]!)},${reelStep(x.positions[i + 2]!)})`);
+        const liste3 = s.ajouter(`IFCCARTESIANPOINTLIST3D((${coords.join(",")}),$)`);
+        const tri: string[] = [];
+        for (let k = 0; k < x.triangles.length; k += 3) tri.push(`(${x.triangles[k]! + 1},${x.triangles[k + 1]! + 1},${x.triangles[k + 2]! + 1})`);
+        const fs = s.ajouter(`IFCTRIANGULATEDFACESET(${ref(liste3)},$,${mesh.solide ? (parties.length > 1 ? ".F." : ".T.") : "$"},(${tri.join(",")}),$)`);
+        const style = x.materiau === null ? null : styleMatiere(pl.params.modele, x.materiau);
+        if (style !== null) s.ajouter(`IFCSTYLEDITEM(${ref(fs)},(${ref(style)}),$)`);
+        else if (x.materiau !== null) illisibles.add(x.materiau);
+        return fs;
+      });
+      const rep = s.ajouter(`IFCSHAPEREPRESENTATION(${ref(corps)},'Body','Tessellation',${liste(formes)})`);
       const id = s.ajouter(`IFCBUILDINGELEMENTPROXY(${gid(`planche|${pl.id}|${mesh.id}`)},$,${chaineStep(`${pl.params.nom} — ${mesh.nom}`)},$,${chaineStep("Planche")},${ref(placementDe(niveauId))},${ref(forme([rep]))},$,.NOTDEFINED.)`);
       contenir(niveauId, id);
       pset(id, "Fadi_Planche", [
@@ -1167,6 +1220,8 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       n++;
     }
     compter("planche", "IfcBuildingElementProxy", n ? "Tessellation" : "—", n > 0, "Planche (géométrie libre, P-1) : un proxy tessellé par objet de la racine et un pour la géométrie libre ; volume des seuls solides ; hors métrés");
+    if (versoOmis) remarques.add(`Planche « ${pl.params.nom} » : ${accord(versoOmis, "face peinte d’une autre matière au verso", "faces peintes d’une autre matière au verso")}, matière du verso non écrite.`);
+    if (illisibles.size) remarques.add(`Planche « ${pl.params.nom} » : ${accord(illisibles.size, "matière sans nom ou de couleur illisible, non écrite", "matières sans nom ou de couleur illisible, non écrites")}.`);
     if (!n) remarques.add(`Planche « ${pl.params.nom} » vide : aucun proxy écrit.`);
   }
 
@@ -1179,6 +1234,19 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   }
 
   for (const [niveauId, ids] of espacesParEtage) s.ajouter(`IFCRELAGGREGATES(${gid(`rel-espaces|${niveauId}`)},$,$,$,${ref(etages.get(niveauId)!.id)},${liste(ids)})`);
+  // Escaliers déclarés : un IfcStair sans corps par escalier, qui agrège ses volées. Identifiants tirés de la déclaration.
+  for (const e of escaliers) {
+    const id = s.ajouter(`IFCSTAIR(${gid(`escalier|${e.cle}`)},$,${chaineStep(e.groupe)},$,$,${ref(placementDe(e.niveauId))},$,$,.NOTDEFINED.)`);
+    contenir(e.niveauId, id);
+    s.ajouter(`IFCRELAGGREGATES(${gid(`rel-escalier|${e.cle}`)},$,$,$,${ref(id)},${liste(e.volees.map((v) => produits.get(v.id)!))})`);
+    pset(id, "Pset_StairCommon", [e.contremarches ? `#${prop("NumberOfRiser", `IFCCOUNTMEASURE(${e.contremarches})`)}` : null]);
+  }
+  // Rampes déclarées par la source : un IfcRamp sans corps par rampe, qui agrège ses volées et ses paliers.
+  for (const r of rampes) {
+    const id = s.ajouter(`IFCRAMP(${gid(`rampe|${r.cle}`)},$,${chaineStep((r.calqueId && etat.calques[r.calqueId]?.nom) || "Rampe")},$,$,${ref(placementDe(r.niveauId))},$,$,.NOTDEFINED.)`);
+    contenir(r.niveauId, id);
+    s.ajouter(`IFCRELAGGREGATES(${gid(`rel-rampe|${r.cle}`)},$,$,$,${ref(id)},${liste(r.parties.map((p) => produits.get(p.id)!))})`);
+  }
   // Ossatures (P2-4) : IfcElementAssembly .USERDEFINED. agrégeant leurs pièces.
   for (const oss of objets.filter((o): o is Occurrence<"ossature"> => o.classe === "ossature")) {
     const membres = objets.filter((o): o is Occurrence<"element-bois"> => o.classe === "element-bois" && o.params.ossatureId === oss.id).map((o) => produits.get(o.id)).filter((x): x is number => x !== undefined);

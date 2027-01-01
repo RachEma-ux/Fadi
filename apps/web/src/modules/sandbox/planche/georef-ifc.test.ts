@@ -70,7 +70,7 @@ describe("IFC-GEO : géoréférencement montré avant l'export", () => {
   it("un nord déclaré donne le point, son échelle et l'origine de l'altitude", async () => {
     const g = await georefDuSite(lieu, true, systeme, projeter());
     expect(g).toMatchObject({ etat: "pret", point: { e: 295000, n: 335000, systeme }, echelle: expect.closeTo(110.018 / 110.92, 2) });
-    expect(texte(g)).toMatchObject({ possible: true, texte: expect.stringMatching(/H 42,84 m \(EGM2008, estimée\), nord du quadrillage [\d,]+° \(estimé\)$/) });
+    expect(texte(g)).toMatchObject({ possible: true, texte: expect.stringMatching(/H\u00a042,84\u00a0m \(EGM2008, estimée\), nord du quadrillage [\d,]+° \(estimé\)$/) });
     expect(texte(g, altitude({ source: "site" })).texte).toContain("(altitude reprise du site)");
     expect(texte(g, altitude({ h: null }))).toMatchObject({ possible: false, texte: expect.stringContaining("H non évaluée") });
     // Aucun statut choisi : dit non précisé, jamais déclaré.
@@ -101,7 +101,7 @@ describe("IFC-GEO : géoréférencement montré avant l'export", () => {
 
   it("le point de base déclaré dans la Planche prime sur l'état du site", () => {
     const declare = { e: 300000, n: 370000, systeme, rotation: 0 };
-    expect(texteGeorefIfc(declare, altitude({ h: 10 }), { nom: "Site A", systeme, georef: { etat: "nord-non-evalue" }, statutNord: null }, ",")).toMatchObject({ possible: true, texte: expect.stringContaining("H 10,00 m (EGM2008, estimée)") });
+    expect(texteGeorefIfc(declare, altitude({ h: 10 }), { nom: "Site A", systeme, georef: { etat: "nord-non-evalue" }, statutNord: null }, ",")).toMatchObject({ possible: true, texte: expect.stringContaining("H\u00a010,00\u00a0m (EGM2008, estimée)") });
     expect(texteGeorefIfc(declare, altitude({ h: null }), { nom: "", systeme: "", georef: { etat: "sans-site" }, statutNord: null }, ",").possible).toBe(false);
   });
 });

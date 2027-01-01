@@ -108,6 +108,29 @@ describe("surface d'un objet importé d'IFC", () => {
     expect(surface(videsLus(seule, d.occurrence), d.occurrence)).toEqual({ quantite: 22, surImport: true });
   });
 
+  it("dalle aux vides non percés ou lue en partie : sa surface se tait, même attestée, comme son volume", () => {
+    const { m, d } = dalle();
+    const { dalles: _native, ...annotations } = m.annotations!;
+    const lue = videsLus(importe("IfcSlab", { ...m, annotations: annotations as NonNullable<Modele["annotations"]> }, d.occurrence), d.occurrence);
+    const definition = lue.racine.occurrences[d.occurrence]!.definition;
+    for (const ifc of [{ decoupesNonFaites: 1 }, { enPartie: true }]) {
+      const recue = { ...lue, definitions: { ...lue.definitions, [definition]: { ...lue.definitions[definition]!, donnees: { ifc } } } } as Modele;
+      expect(surface(recue, d.occurrence)).toEqual({ quantite: null, motif: "vides-non-lus" });
+      expect(objet(recue, d.occurrence).volume).toBeNull();
+    }
+  });
+
+  it("objet plan lu en partie, sans classe : ni sa surface ni celle du groupe qui le contient", () => {
+    const f = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 1, 0)).modele;
+    const g = grouper(f, Object.keys(f.racine.faces), { nom: "Plan", genre: "composant" });
+    const h = grouper(g.modele, [g.occurrence], { nom: "Autour", genre: "composant" });
+    expect(surface(h.modele, h.occurrence)).toEqual({ quantite: 2 });
+    const definition = g.modele.racine.occurrences[g.occurrence]!.definition;
+    const recu = { ...h.modele, definitions: { ...h.modele.definitions, [definition]: { ...h.modele.definitions[definition]!, donnees: { ifc: { enPartie: true } } } } } as Modele;
+    expect(surface(recu, g.occurrence)).toEqual({ quantite: null, motif: "vides-non-lus" });
+    expect(surface(recu, h.occurrence).quantite).toBeNull();
+  });
+
   it("dalle à ressaut ou inclinée : non évaluée, jamais approchée", () => {
     const g = boite(modeleVide(), 4, 3, 0.2);
     const incline = transformer(videsLus(importe("IfcSlab", g.modele, g.occurrence), g.occurrence), [g.occurrence], [1, 0, 0, 0, 0, Math.cos(0.1), -Math.sin(0.1), 0, 0, Math.sin(0.1), Math.cos(0.1), 0, 0, 0, 0, 1]).modele;

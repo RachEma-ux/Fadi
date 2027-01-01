@@ -73,8 +73,17 @@ const DESSINS: Record<string, { rendus: Record<string, string>; empreintes: Reco
     },
     empreintes: { plan: "044be9a90d27b54b", feuille: "18500e639d6360ea" },
   },
+  "3": {
+    rendus: {
+      plan: "11727fce7d5ea0180c3d0aa67d3784c7",
+      facade: "ef8cd46ad369cc79b55b487150ff2b29",
+      coupe: "0d815f13f2ba44f5f8df502a169be5a8",
+      feuille: "c5c8a637ba97b6ea637211352b439ae3",
+    },
+    empreintes: { plan: "8df91576a4109ae3", feuille: "8d6552cbb1794c09" },
+  },
 };
-const IFC: Record<string, string> = { "1": "9abc0a6dfa5613087bdeb97457260f24" };
+const IFC: Record<string, string> = { "1": "9abc0a6dfa5613087bdeb97457260f24", "2": "9abc0a6dfa5613087bdeb97457260f24" };
 
 describe("version du calcul des documents", () => {
   afterEach(() => { vi.doUnmock("./version-calcul.js"); vi.resetModules(); });
