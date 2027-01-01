@@ -230,7 +230,8 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     // Retirés avec la Planche.
     expect((await a.delete("/sandbox/planches/p1?version=1")).status).toBe(204);
     expect((await pool.query("SELECT 1 FROM sandbox_planches_jalons UNION ALL SELECT 1 FROM sandbox_planches_versions")).rowCount).toBe(0);
-  });
+    // Dessins de 9 à 30 Mo, chacun lu dans un processus neuf : plus long que les 20 s communes sur une machine chargée.
+  }, 90_000);
 
   it("±0,00 : « non lu » n'efface rien ; l'effacement voulu passe et laisse sa trace ; un contenu illisible n'est jamais écrasé", async () => {
     const a = await compte("planches-zero@example.com");
