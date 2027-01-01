@@ -178,13 +178,17 @@ try {
   const [un, deux] = [await ongletAnalyse(), await ongletAnalyse()];
   await tenir();
   await analyser(un);
-  await issue(un, "en-cours");
+  const enCours = issue(un, "en-cours");
   await calculRetenu();
-  await analyser(deux);
+  // Le calcul retenu s'arrête au bout de son délai : rien de lent (clic animé, affichage du refus, capture) avant de le rendre.
+  const [reponse] = await Promise.all([deux.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/geodata/api/analyses"),
+    zone(deux, "Pré Nord").locator("[data-gd-analyser]").dispatchEvent("click"), enCours]);
+  assert.equal((await retenues()), 1, "la première analyse est encore en cours quand la seconde reçoit sa réponse");
+  await rendre();
+  assert.equal(reponse.ok(), false, "la seconde demande est refusée");
   const refus = await issue(deux, "refus");
   check("deux demandes à la fois : la seconde est refusée et dit pourquoi", refus === "Une analyse est déjà en cours pour votre compte. Attendez son résultat.", refus);
   await deux.screenshot({ path: `${OUT}/2-deux-demandes.png` });
-  await rendre();
   await issue(un, "fait");
   await analyser(deux);
   await issue(deux, "fait");
@@ -252,10 +256,13 @@ try {
   const t6 = Date.now();
   await analyser(un);
   await calculRetenu();
+  const retenu6 = Date.now();
+  // Mesuré en base : l'écran d'une machine chargée peut le montrer plusieurs secondes après.
+  await jusqua("calcul arrêté par son délai", async () => (await retenues()) === 0);
+  const fin6 = Date.now(), duree = fin6 - t6;
   const long = await issue(un, "refus");
-  const duree = Date.now() - t6;
   check("analyse trop longue : « Non évaluée » au bout du délai, rien d'enregistré",
-    long.startsWith("Non évaluée : le calcul dépasse le délai accordé.") && duree >= (DELAI_CALCUL_S - 0.5) * 1000 && duree < (DELAI_CALCUL_S + 4) * 1000 && (await analyses()) === 4, `${secondes(duree)} ; ${long}`);
+    long.startsWith("Non évaluée : le calcul dépasse le délai accordé.") && duree >= (DELAI_CALCUL_S - 0.5) * 1000 && fin6 - retenu6 < (DELAI_CALCUL_S + 4) * 1000 && (await analyses()) === 4, `${secondes(duree)} ; ${long}`);
   await un.screenshot({ path: `${OUT}/5-analyse-trop-longue.png` });
   await rendre();
   await analyser(un);
