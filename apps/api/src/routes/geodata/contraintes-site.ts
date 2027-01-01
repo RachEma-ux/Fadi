@@ -83,7 +83,9 @@ export async function lireContraintesDansInstantane(ex: Executeur, utilisateur: 
   ], ex);
   if (!lecture) return null;
   const { privee, geopackage, diagnostics, objets, ...sourceLue } = lecture;
-  return { ...sourceLue, objets: verifierIntegrite(privee, diagnostics, objets, geopackage) };
+  const empreintes = new Map(objets.map(({ code, empreinte }) => [code, empreinte]));
+  return { ...sourceLue, objets: verifierIntegrite(privee, diagnostics, objets, geopackage)
+    .map(objet => ({ ...objet, empreinte: empreintes.get(objet.code) ?? null })) };
 }
 
 async function lireContraintes(utilisateur: string, demande: Demande) {
