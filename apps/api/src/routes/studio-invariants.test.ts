@@ -356,6 +356,7 @@ describe("INV-010 — une requête IA ou extension passe par les mêmes validati
     expect(maj).not.toMatch(/\binsert\(|update\(studio|INSERT\s+INTO|UPDATE\s/);
     expect(maj).toMatch(/ecrireRevisionFusionStudio\(/);
     expect(readFileSync(`${racine}lib/planche-vers-studio.ts`, "utf8")).not.toMatch(/db\/client|insert\(|update\(|INSERT\s+INTO|UPDATE\s/);
+    expect(readFileSync(`${racine}lib/calcul-agent.worker.ts`, "utf8")).not.toMatch(/db\/client|insert\(|update\(|INSERT\s+INTO|UPDATE\s/);
     const agents = readFileSync(`${racine}lib/studio-agents.ts`, "utf8");
     expect(agents).not.toMatch(/insert\(studioRevisions\)|update\(studioVariants\)|INSERT\s+INTO\s+"?studio_revisions/i);
     expect(agents).toMatch(/submitStudioCommands\(scope, userId, structuredClone\(p\.envelope\), "modify", \{\s*source: "agent-mcp"/);
