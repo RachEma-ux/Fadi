@@ -14,10 +14,10 @@
  * - Côtés : 12 par défaut (catalogue), Ctrl ±, « Ns ». Après une création, l'étape 1 affiche la dernière flèche.
  * - Inférence « Demi-cercle » et congé par double-clic sur un coin : documentation seule (nv), non implémentés.
  */
-import { type Modele, ajouterArc } from "../geometrie-libre.js";
+import { type Modele, ajouterArc, contexte, matriceChemin, transformerNormale } from "../geometrie-libre.js";
 import type { Inference } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
-import { type Vec3, AXE_Z, TOL, add, cross, dist, dot, egal, normalize, scale, sub } from "../vecteur.js";
+import { type Vec3, AXE_Z, TOL, add, cross, dist, dot, egal, len, normalize, scale, sub } from "../vecteur.js";
 import {
   type ArcGeo,
   type Derniere,
@@ -48,7 +48,7 @@ import {
   vue,
   lieuTrace,
 } from "./commun-formes.js";
-import { optionsTrace } from "./selection.js";
+import { type LieuOuvert, cheminContexte, depuisContexteEdition, optionsTrace } from "./selection.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Transition, VueOutil } from "./machine.js";
 
 export const ID_ARC_2_POINTS = "arc-2-points";
@@ -82,10 +82,13 @@ export interface EtatArc2Points {
   readonly derniere: Derniere<ParamsArc2> | null;
 }
 
-/** Tangente de prolongement à l'extrémité libre d'une courbe d'arc de la racine, et normale de son plan. */
-export function tangenteDepuisExtremite(m: Modele, p: Vec3): { tangente: Vec3; normale: Vec3 } | null {
-  const c = m.racine;
-  const s = Object.values(c.sommets).find((x) => egal(x.position, p));
+/**
+ * Tangente de prolongement à l'extrémité libre d'une courbe d'arc, et normale de son plan. La courbe est cherchée dans le
+ * contexte ouvert (la racine sinon) ; le point donné et les directions rendues sont en coordonnées du monde.
+ */
+export function tangenteDepuisExtremite(m: Modele, p: Vec3, lieu: LieuOuvert = {}): { tangente: Vec3; normale: Vec3 } | null {
+  const c = contexte(m, lieu.dans), monde = depuisContexteEdition({ ...lieu, modele: m });
+  const s = Object.values(c.sommets).find((x) => egal(monde(x.position), p));
   if (!s) return null;
   const incidentes = Object.values(c.aretes).filter((a) => (a.a === s.id || a.b === s.id) && a.courbe !== undefined);
   for (const a of incidentes) {
@@ -94,9 +97,18 @@ export function tangenteDepuisExtremite(m: Modele, p: Vec3): { tangente: Vec3; n
     if (incidentes.filter((b) => b.courbe === k.id).length !== 1) continue; // sommet intérieur de la courbe
     const autre = c.sommets[a.a === s.id ? a.b : a.a];
     if (!autre) continue;
-    let t = normalize(cross(k.normale, sub(s.position, k.centre)));
-    if (dot(t, sub(s.position, autre.position)) < 0) t = scale(t, -1);
-    return { tangente: t, normale: normalize(k.normale) };
+    const rayon = sub(s.position, k.centre), direct = cross(k.normale, rayon);
+    const sens = dot(direct, sub(s.position, autre.position)) < 0 ? -1 : 1;
+    if (lieu.dans === undefined) return { tangente: scale(normalize(direct), sens), normale: normalize(k.normale) };
+    // Dans un groupe étiré, un arc n'est un cercle que dans un des deux repères : celui du groupe s'il y était avant
+    // l'étirement, celui du monde s'il a été tracé après. La tangente se lit là où il en est un.
+    const S = monde(s.position), R = sub(S, monde(k.centre)), corde = sub(S, monde(autre.position));
+    // Tous les sommets de la courbe : deux sommets symétriques par rapport à l'axe d'étirement sont à égale distance du
+    // centre même sur une ellipse.
+    const r0 = len(rayon);
+    const rond = Object.values(c.aretes).every((b) => b.courbe !== k.id || [b.a, b.b].every((x) => Math.abs(dist(c.sommets[x]!.position, k.centre) - r0) <= TOL));
+    const t = normalize(rond ? scale(sub(monde(add(s.position, normalize(direct))), S), sens) : sub(corde, scale(R, dot(corde, R) / dot(R, R))));
+    return { tangente: t, normale: transformerNormale(matriceChemin(m, cheminContexte({ ...lieu, modele: m }))!, k.normale) };
   }
   return null;
 }
@@ -187,7 +199,7 @@ function traiter(etat0: EtatArc2Points, ev: EvenementOutil, ctx: ContexteOutil):
       if (etat.etape === 1) {
         const { inference, normale } = viserLibre(ctx, ev);
         if (ev.genre === "survol") return { etat: { ...etat, inference, normaleSurvol: normale } };
-        const t = inference.type === "extremite" ? tangenteDepuisExtremite(ctx.modele, inference.point) : null;
+        const t = inference.type === "extremite" ? tangenteDepuisExtremite(ctx.modele, inference.point, ctx) : null;
         return {
           etat: {
             ...retour(etat),

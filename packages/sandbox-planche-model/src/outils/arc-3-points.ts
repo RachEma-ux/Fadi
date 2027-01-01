@@ -14,7 +14,7 @@
  *   curseur prolonge le mieux. Échap et une nouvelle figure effacent le verrou.
  *   Le refus reste affiché quand on relâche Alt et quand la souris bouge, jusqu'au geste suivant (clic, touche, saisie).
  */
-import { type Id, type Modele, ajouterArc } from "../geometrie-libre.js";
+import { type Id, type Modele, ajouterArc, contexte } from "../geometrie-libre.js";
 import type { Inference } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type Vec3, AXE_Z, TOL, add, cross, dist, dot, egal, len, normalize, scale, sub } from "../vecteur.js";
@@ -46,7 +46,7 @@ import {
 } from "./commun-formes.js";
 import { tangenteDepuisExtremite } from "./arc-2-points.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Transition, VueOutil } from "./machine.js";
-import { optionsTrace } from "./selection.js";
+import { type LieuOuvert, depuisContexteEdition, optionsTrace } from "./selection.js";
 
 export const ID_ARC_3_POINTS = "arc-3-points";
 export const MSG_ANGLE_3P = "L'angle doit être compris strictement entre 0 et 360 degrés.";
@@ -118,12 +118,14 @@ export function arcMilieu(A: Vec3, P: Vec3, n0: Vec3, theta: number): ArcGeo | n
 
 /**
  * Tangentes possibles au départ `p`, dans le sens qui prolonge : celle d'un arc (comme Arc 2 points), puis celle de chaque
- * arête ou bout de courbe qui finit là. Le milieu d'une courbe n'en donne pas.
+ * arête ou bout de courbe qui finit là. Le milieu d'une courbe n'en donne pas. Cherchées dans le contexte ouvert (la racine
+ * sinon), rendues en coordonnées du monde.
  */
-function tangentesAuDepart(m: Modele, p: Vec3): Vec3[] {
-  const c = m.racine, s = Object.values(c.sommets).find((x) => egal(x.position, p));
+function tangentesAuDepart(m: Modele, p: Vec3, lieu: LieuOuvert): Vec3[] {
+  const c = contexte(m, lieu.dans), monde = depuisContexteEdition({ ...lieu, modele: m });
+  const s = Object.values(c.sommets).find((x) => egal(monde(x.position), p));
   if (!s) return [];
-  const r: Vec3[] = [], arc = tangenteDepuisExtremite(m, p);
+  const r: Vec3[] = [], arc = tangenteDepuisExtremite(m, p, lieu);
   if (arc) r.push(arc.tangente);
   const incidentes = Object.values(c.aretes).filter((a) => a.a === s.id || a.b === s.id);
   const parCourbe = (k: Id): number => incidentes.filter((b) => b.courbe === k).length;
@@ -131,7 +133,7 @@ function tangentesAuDepart(m: Modele, p: Vec3): Vec3[] {
     // Un arc est déjà lu ci-dessus avec sa tangente exacte, pas celle de son dernier segment.
     if (a.courbe !== undefined && (parCourbe(a.courbe) !== 1 || c.courbes[a.courbe]?.genre === "arc")) continue;
     const autre = c.sommets[a.a === s.id ? a.b : a.a];
-    if (autre) r.push(normalize(sub(s.position, autre.position)));
+    if (autre) r.push(normalize(sub(monde(s.position), monde(autre.position))));
   }
   return r;
 }
@@ -166,7 +168,7 @@ function basculerTangence(etat: EtatArc3Points, ctx: ContexteOutil): EtatArc3Poi
     const libre = { ...etat, tangente: null, texte: null };
     return { ...libre, apercu: apercuDe(libre) };
   }
-  const possibles = etat.debut ? tangentesAuDepart(ctx.modele, etat.debut) : [];
+  const possibles = etat.debut ? tangentesAuDepart(ctx.modele, etat.debut, ctx) : [];
   if (!etat.debut || !possibles.length) return { ...etat, erreur: MSG_SANS_TANGENTE };
   const vise = etat.second ?? etat.curseur, d = vise ? sub(vise, etat.debut) : null;
   const tangente = d ? possibles.reduce((a, b) => (dot(b, d) > dot(a, d) + TOL ? b : a)) : possibles[0]!;

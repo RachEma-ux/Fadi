@@ -3,7 +3,8 @@
  * les feuilles. Projet d'essai créé ici (deux dalles trouées, deux feuilles A1 : synthèse, portes). FR et EN à 1280
  * et 390 px : titre, note, lignes de dalle et de contour, empreinte avec sous-sections ; un tableau sans sous-section
  * n'en montre aucune. Feuilles : sous-section dessinée, PDF et SVG servis égaux à la composition du paquet ; la feuille
- * sans sous-section garde l'empreinte d'avant LOD-4c (son octet pour octet face à main : sous-sections-feuille.test.ts).
+ * sans sous-section garde les entrées d'empreinte d'avant LOD-4c (octets
+ * face à main : sous-sections-feuille.test.ts).
  *
  *   BASE_URL=http://localhost:3001 node apps/web/e2e/atelier-sous-sections.mjs
  * (le modèle est chargé par tsImport : le lanceur E2E_DEFAUT appelle node sans --import=tsx).
@@ -15,7 +16,8 @@ import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const {
-  CONTRAT_COMMANDES, composerFeuilleDefinition, csvTableau, empreinteAvecSousSections, empreinteDe, entreesVersionnees, genererTableau, pdfFeuille, svgFeuille, VERSION_CALCUL_DESSINS,
+  CONTRAT_COMMANDES, composerFeuilleDefinition, csvTableau, empreinteAvecSousSections, empreinteDe, entreesVersionnees, genererTableau, pdfFeuille,
+  svgFeuille, VERSION_CALCUL_DESSINS,
 } = await tsImport("../../../packages/atelier-model/src/index.ts", import.meta.url);
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -139,7 +141,10 @@ try {
   }
   const fb = composerFeuilleDefinition(modele, "fb", revision, projet);
   const params = modele.definitions["fb"].params;
-  assert.equal(fb.empreinte, empreinteDe(entreesVersionnees({ params, vues: [], projet, tableaux: [["portes", genererTableau(modele, "portes").empreinte]] }, VERSION_CALCUL_DESSINS)), "feuille sans sous-section : empreinte d'avant LOD-4c");
+  // Entrées d'avant LOD-4c, sans rien des sous-sections. La version du calcul des dessins s'y ajoute comme à toute feuille.
+  const entrees = { params, vues: [], projet, tableaux: [["portes", genererTableau(modele, "portes").empreinte]] };
+  assert.equal(empreinteDe(entreesVersionnees(entrees, "1")), empreinteDe(entrees), "première version du calcul : empreinte d'avant LOD-4c");
+  assert.equal(fb.empreinte, empreinteDe(entreesVersionnees(entrees, VERSION_CALCUL_DESSINS)), "feuille sans sous-section : entrées d'avant LOD-4c");
   const csv = (await lire("tableaux/synthese.csv")).toString("utf8");
   assert.equal(csv, csvTableau(synthese));
   assert.ok(!csv.includes("Trous de dalle"), "CSV inchangé, sans sous-section");
