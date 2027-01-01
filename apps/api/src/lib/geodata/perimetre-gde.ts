@@ -82,6 +82,19 @@ export async function enregistrerZone(db: Executeur, id: string, espace: string,
   return { zoneId: id, revision: rows[0].revision as number, crsSource: "OGC:CRS84" };
 }
 
+/** Centre de la projection locale d'une zone : le centre déclaré d'un cercle, sinon le milieu de l'emprise. */
+const centreDeZone = (z: { provenance_detail: string | null; lon: number; lat: number }): [number, number] =>
+  lireCercle(z.provenance_detail)?.centre ?? [z.lon, z.lat];
+
+/** Le même centre que `perimetre`, pour poser un point dans le repère local d'un résultat déjà relu. */
+export async function centreLocal(db: Executeur, espace: string, id: string): Promise<[number, number]> {
+  const { rows: [z] } = await db.query(`SELECT provenance_detail,
+    (ST_XMin(geom)+ST_XMax(geom))/2 AS lon, (ST_YMin(geom)+ST_YMax(geom))/2 AS lat
+    FROM geodata_zones WHERE espace_id=$1 AND id=$2`, [espace, id]);
+  exiger(z);
+  return centreDeZone(z);
+}
+
 export async function perimetre(db: Executeur, espace: string, id: string, revision: number, toleranceM: number) {
   const { rows: [z] } = await db.query(`SELECT geom, provenance_detail, geometrie_reparee,
     (ST_XMin(geom)+ST_XMax(geom))/2 AS lon, (ST_YMin(geom)+ST_YMax(geom))/2 AS lat,
@@ -94,7 +107,7 @@ export async function perimetre(db: Executeur, espace: string, id: string, revis
   exiger(z);
   exiger(z.valide && !z.geometrie_reparee, "geometrie");
   const c = lireCercle(z.provenance_detail);
-  const projection = c ? projectionLocale(...c.centre) : projectionLocale(z.lon, z.lat);
+  const projection = projectionLocale(...centreDeZone(z));
   if (c) {
     // Le texte libre de V1 n'est pas une preuve. Comparer la géométrie complète avant toute utilisation.
     const { rows: [preuve] } = await db.query("SELECT ST_Equals($1::geometry,$2::geometry) AS ok",

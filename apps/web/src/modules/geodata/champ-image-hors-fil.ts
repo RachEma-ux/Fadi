@@ -13,7 +13,7 @@
 import { serialiserCleCalcul, type CleCalcul } from "../../lib/calcul/cle-calcul";
 import { estEcartee, HoteWorker } from "../../lib/calcul/hote-worker";
 import { executerDirectement } from "../../lib/calcul/protocole-worker";
-import { copieTransferable } from "./champs-ops";
+import { copieTransferable, RAMPE_NATIVE, type Rampe } from "./champs-ops";
 import {
   motifReponseChampImage, NATURE_CHAMP_IMAGE, TRAITEMENTS_CHAMP_IMAGE, VERSION_CHAMP_IMAGE,
   type DemandeChampImage, type ImageChamp, type ReponseChampImage,
@@ -32,12 +32,12 @@ export type IssueImageChamp =
   | { readonly genre: "ecartee" }
   | { readonly genre: "erreur"; readonly message: string };
 
-/** Clé de calcul d'une image : couche et révision, pas, bornes de la couche, repère, méthode et version. */
-export function cleImageChamp(c: { id: string; revision: string; crs: string; unite: string }, indexPas: number, bornes: { min: number; max: number }): CleCalcul {
+/** Clé de calcul d'une image : couche et révision, pas, bornes, rampe RVB, repère, méthode et version. */
+export function cleImageChamp(c: { id: string; revision: string; crs: string; unite: string }, indexPas: number, bornes: { min: number; max: number }, rampe: Rampe = RAMPE_NATIVE): CleCalcul {
   return {
     methode: NATURE_CHAMP_IMAGE,
     versionAlgorithme: VERSION_CHAMP_IMAGE,
-    parametres: { pas: indexPas, min: bornes.min, max: bornes.max },
+    parametres: { pas: indexPas, min: bornes.min, max: bornes.max, rampe },
     references: [{ id: c.id, revision: c.revision }],
     crs: c.crs,
     unite: c.unite,

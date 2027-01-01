@@ -14,7 +14,6 @@
  */
 import { createHash } from "node:crypto";
 import { Router, type Request } from "express";
-import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import {
   classer, composerPlanDiagramme, COULEUR_ABSENTE, couleurCategorie, encoderExportDiagramme, FORMATS_EXPORT_DIAGRAMME, legende,
@@ -22,6 +21,7 @@ import {
   type FeuillePlan, type GeometrieExport, type LectureAxonometrie, type ReliefExport, type RepereExport,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, journal, transaction, type Executeur } from "../../lib/geodata/acces.js";
+import { debitParCompte } from "../../lib/geodata/debit-compte.js";
 import { newId } from "../../lib/ids.js";
 import { exporterGlbDiagramme, preparerSceneGlb, SurfaceGlbInrepresentable, type SourceGlbDiagramme } from "../../lib/geodata/glb-diagramme.js";
 import { lireGeometriesQualifiees, MOTIFS_GEOMETRIE } from "../../lib/geodata/lecture-axonometrie.js";
@@ -120,7 +120,7 @@ export function reliefExport(s: Pick<SourceTerrain, "id" | "titre" | "produit" |
   return {
     versionId: s.id, equidistance, courbes, pas: s.pas, titre: `${s.produit} / ${s.niveau}`,
     credits: [
-      `${s.etiquette ? `${s.etiquette} / ` : ""}${s.titre} / ${s.id} / ${s.attribution} / ${s.licence.nom}`,
+      `${s.etiquette ? `${s.etiquette} / ` : ""}${s.titre} / ${s.id} / ${attributionAvecMentions(s.attribution)} / ${s.licence.nom}`,
     ],
     reference: s.referenceVerticale.statut === "declaree" ? s.referenceVerticale.libelle : null,
   };
@@ -164,7 +164,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, requet
     const d = verifierUsage(lireDroits(r.droits), "export");
     if (!d.ok) refus.push({ coucheId: k.coucheId, titre: r.titre, motif: d.motif });
   }
-  const attributions = [...new Set([...rows.map((r) => attributionAvecMentions(String(r.attribution))), ...(source ? [source.attribution] : [])])];
+  const attributions = [...new Set([...rows.map((r) => String(r.attribution)), ...(source ? [source.attribution] : [])].map(attributionAvecMentions))];
   if (refus.length) return { etat: "refuse", refus, attributions };
   if (requete.format === "glb") {
     if (!lectureGlb) return { etat: "indisponible" };
@@ -276,16 +276,8 @@ async function verdict(p: Portee, id: string, numero: number, requete: DemandeEx
 
 /** Débit par compte (GDE-L05-R3), en plus de la limite par adresse de l'API ; réglable par l'environnement. */
 const MESSAGE_DEBIT = "Trop d'exports demandés : réessayez dans une minute.";
-const debitParCompte = (nom: string, variable: string, parDefaut: number) => rateLimit({
-  windowMs: 60_000,
-  limit: Number(process.env[variable] ?? parDefaut),
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => `${nom}:${req.user?.id ?? ""}`,
-  handler: (_req, res) => erreur(res, 429, "trop_de_demandes", MESSAGE_DEBIT),
-});
-const debitDemandes = debitParCompte("gde-export", "GEODATA_EXPORT_DIAGRAMME_RATE_LIMIT", 20);
-const debitRemises = debitParCompte("gde-export-fichier", "GEODATA_EXPORT_DIAGRAMME_FICHIER_RATE_LIMIT", 60);
+const debitDemandes = debitParCompte("gde-export", "GEODATA_EXPORT_DIAGRAMME_RATE_LIMIT", 20, MESSAGE_DEBIT);
+const debitRemises = debitParCompte("gde-export-fichier", "GEODATA_EXPORT_DIAGRAMME_FICHIER_RATE_LIMIT", 60, MESSAGE_DEBIT);
 /** Exports expirés effacés au fil des demandes, par lots bornés (aucune tâche de fond). */
 const PURGE_PAR_DEMANDE = 100;
 

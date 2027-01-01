@@ -658,7 +658,7 @@ function rvb(c: string): string {
 }
 /** Helvetica WinAnsi : Latin-1 direct, quelques signes typographiques, le reste remplacé par « ? ». */
 function winAnsi(s: string): string {
-  const speciaux: Record<string, number> = { "’": 0x92, "‘": 0x91, "“": 0x93, "”": 0x94, "–": 0x96, "—": 0x97, "…": 0x85, "€": 0x80, "≈": 0x7e };
+  const speciaux: Record<string, number> = { "’": 0x92, "‘": 0x91, "“": 0x93, "”": 0x94, "–": 0x96, "—": 0x97, "…": 0x85, "€": 0x80, "≈": 0x7e, "\u2122": 0x99 };
   let r = "";
   for (const ch of s) {
     const code = speciaux[ch] ?? ch.codePointAt(0)!;

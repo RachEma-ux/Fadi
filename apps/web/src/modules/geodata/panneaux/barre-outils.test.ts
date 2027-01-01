@@ -108,6 +108,8 @@ describe("colonne à plat (28 novembre 2026, D3 et D4 du lot P5 retirées)", () 
     expect(m["LETTRES_GROUPES"]).toBeUndefined();
     expect(m["placementPanneauGroupe"]).toBeUndefined();
     expect(Object.values(RACCOURCIS_BARRE)).not.toContain("Alt+N");
-    expect(Object.values(RACCOURCIS_BARRE)).not.toContain("Alt+A");
+    const { "vue-3d": vue3D, ...autresOutils } = RACCOURCIS_BARRE;
+    expect(Object.values(autresOutils)).not.toContain("Alt+A");
+    expect(vue3D).toBe("Alt+A");
   });
 });

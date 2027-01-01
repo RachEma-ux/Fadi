@@ -36,6 +36,8 @@ type SourceK5 = {
 type SourceStudio05 = {
   readonly famille: "k5";
   readonly origine: "studio05";
+  /** Auteur de l'étude : seul compte à voir la zone GeoData des diagrammes cités (E66). */
+  readonly auteur: string;
   readonly publicationId: string;
   readonly publication: PublicationSite;
   readonly contenu: unknown;
@@ -198,7 +200,7 @@ function qualifierStudio05(source: SourceStudio05, decision: DecisionK5, droits:
   const { nom, question } = source.publication.rapport.cadre;
   const titre = nom.trim() ? nom : question;
   if (!texteContrat(titre, 500)) return null;
-  return elementStudio(source, contenu, reference, titre, diagrammesCitesSite(source.publication.rapport.recit));
+  return elementStudio(source, contenu, reference, titre, diagrammesCitesSite(source.publication.rapport.recit), droits.lecteur === source.auteur);
 }
 
 /**
@@ -220,7 +222,7 @@ function qualifierStudio06(source: SourceStudio06, decision: DecisionK5, droits:
 
 /** Élément reçu d'une publication figée de Studio 05 ou 06 : empreinte de la publication et des conclusions relues. */
 function elementStudio(source: SourceStudio05 | SourceStudio06, contenu: ContenuK5, reference: { readonly revision: string }, titre: string,
-  diagrammes: readonly DiagrammeCite[] = []): ElementPortfolio {
+  diagrammes: readonly DiagrammeCite[] = [], zoneVisible = false): ElementPortfolio {
   const conclusions = [...contenu.conclusions].sort((a, b) => ordre(a.id, b.id));
   const sha256 = empreintePortfolio([
     source.publication.format, source.publicationId, source.publication.etude, source.publication.etudeRevision,
@@ -234,7 +236,7 @@ function elementStudio(source: SourceStudio05 | SourceStudio06, contenu: Contenu
     titre, revision: reference.revision, chemin: null, conclusions: conclusions.map((c) => c.texte),
     // GDE-L12c-r1 : les diagrammes cités n'entrent pas dans l'empreinte de l'élément ; l'empreinte de la publication
     // figée les couvre déjà (récit compris), et un élément enregistré avant L12c garde ainsi la sienne.
-    ...(diagrammes.length ? { diagrammes: diagrammes.map((d) => ({ id: d.id, zoneId: d.zoneId, revision: d.revision, zoneRevision: d.zoneRevision })) } : {}),
+    ...(diagrammes.length ? { diagrammes: diagrammes.map((d) => ({ id: d.id, revision: d.revision, ...(zoneVisible ? { zoneId: d.zoneId, zoneRevision: d.zoneRevision } : {}) })) } : {}),
   };
 }
 

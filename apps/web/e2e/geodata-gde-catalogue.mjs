@@ -134,6 +134,36 @@ try {
     assert.deepEqual([f.disponible,f.motif,f.analyse],[false,"Aucun relief publié et autorisé ne couvre cette zone.",undefined]);
   }
 
+  // Le même calcul refait depuis une autre carte de même contenu (« Préparer la vue 3D » en crée une par diagramme) reste un seul
+  // résultat, le plus récent ; deux calculs qui diffèrent n'en désignent aucun ; un autre compte ne retrouve rien.
+  {
+    const jumelle = await zone({type:"Polygon",coordinates:[boite(-3,-3,3,3)]});
+    const parSelection = () => post("catalogue-thematique",{definition:null,selection:{zoneId:jumelle.zoneId,revision:jumelle.revision,carte:composition}});
+    const calculer = async (tolerance = 0) => {
+      const copie = await post("cartes",{nom:"T07 même contenu",composition},201);
+      const calcul = definition(jumelle, tolerance);
+      calcul.demande.composition = {carteId:copie.id,revision:copie.revision};
+      return post("decoupages",calcul);
+    };
+    const superposition = c => c.familles.find(f => f.famille === "superposition");
+    const premier = await calculer(), second = await calculer();
+    const contenu = ({composition: _c, ...reste}) => reste;
+    assert.deepEqual(contenu(second.resultat),contenu(premier.resultat),"témoin : même contenu, seule la carte diffère");
+    assert.notEqual(second.reference.id,premier.reference.id);
+    const retrouvee = superposition(await parSelection());
+    assert.equal(retrouvee.disponible,true,"même calcul fait deux fois : la famille reste ouverte");
+    assert.deepEqual(retrouvee.preuve.resultat,second.reference,"le plus récent des calculs identiques");
+    const ailleurs = await browser.newPage();
+    assert.equal((await inscrireAvecContexte(ailleurs.request,base,{email:"t07-"+randomUUID()+"@example.com",password:"gde-t07-"+randomUUID()})).status,201);
+    const autreCompte = await ailleurs.request.post(base+"/geodata/api/catalogue-thematique",{headers:{origin:base},
+      data:{definition:null,selection:{zoneId:jumelle.zoneId,revision:jumelle.revision,carte:composition}}});
+    assert.equal(superposition(await autreCompte.json()).disponible,false,"aucun résultat d'un autre compte");
+    await ailleurs.close();
+    await calculer(0.5);
+    const ambigue = superposition(await parSelection());
+    assert.deepEqual([ambigue.disponible,ambigue.motif],[false,"Aucun résultat qualifié pour cette sélection."],"deux résultats différents : aucun n'est choisi");
+  }
+
   const autreZone=await zone({type:"Polygon",coordinates:[boite(-4,-4,4,4)]});
   const autreCarte=await post("cartes",{nom:"T07 retrait",composition:{...composition,couches:composition.couches.slice(1)}},201);
   // Le panneau réel retrouve la référence L02 sans la recevoir du banc.
@@ -180,7 +210,9 @@ try {
       assert.equal(await action.isDisabled(),!famille.disponible);
       if (!famille.disponible) {
         const detail = await panneau.locator("aside:visible").innerText();
-        assert.equal(detail.includes(famille.condition),!en,famille.famille);
+        // Le panneau lit la zone affichée : son motif est celui des producteurs, pas la condition générale de la table.
+        assert.equal(detail.includes(ici.familles[i].motif),!en,famille.famille);
+        assert.equal(detail.includes(en?"Not evaluated":"Non évalué"),false,"un seul motif, sans liste de champs vides");
       }
     }
     await filtre.selectOption("Environnement");
@@ -322,8 +354,8 @@ try {
     await route.fulfill({response,json:corps});
   };
   await page.route(base+"/geodata/api/catalogue-thematique",poser);
-  for (const [lang,width,textes] of [["fr",1280,["Altitude minimale","1 502,5 m","99,99 %","Non évalué","Contour exact de la zone","Altitudes du relief dans la zone","Relief témoin, édition 2","1 décembre 2026","Référence verticale non déclarée."]],
-    ["en",390,["Lowest elevation","1,502.5 m","99.99 %","Not evaluated","Exact outline of the area","Terrain elevations within the area","Published on","1 December 2026","No vertical reference has been declared."]]]) {
+  for (const [lang,width,textes] of [["fr",1280,["Altitude minimale","1 502,5 m","99,99 %","Non évalué","Contour exact de la zone","Altitudes du relief dans la zone","Relief témoin, édition 2","Mise en ligne dans Fadi le 1 décembre 2026","Référence verticale non déclarée."]],
+    ["en",390,["Lowest elevation","1,502.5 m","99.99 %","Not evaluated","Exact outline of the area","Terrain elevations within the area","Posted online in Fadi on","1 December 2026","No vertical reference has been declared."]]]) {
     await page.setViewportSize({width,height:900});
     await monter(lang);
     await panneau.getByRole("searchbox").fill("topogra");
@@ -341,6 +373,35 @@ try {
     if(process.env.T07_CAPTURES) await page.screenshot({path:process.env.T07_CAPTURES+"/analyse-"+lang+".png"});
   }
   await page.unroute(base+"/geodata/api/catalogue-thematique",poser);
+  // Plein et vide sans couverture déclarée : la part inconnue est hachurée, et une seule ligne dit ce qui manque.
+  const motifCouverture = "La source ne déclare pas la partie qu’elle couvre : l’absence de bâtiment ne prouve pas un vide.";
+  const carre = "M 0 200 L 200 200 200 0 0 0 Z";
+  const plein = {...temoin,analyse:"plein/vide",methode:{id:"bati-plein-vide",version:"1"},
+    dessin:{forme:"plan-plein-vide/1",largeurM:200,hauteurM:200,zone:carre,plein:"M 20 20 L 80 20 80 80 20 80 Z",inconnu:carre,couverture:"non déclarée"},
+    rubriques:[{...temoin.rubriques[0],id:"emprise-batie",valeur:3600.4,unite:"m²",manques:[]},
+      ...["part-couverte","surface-vide","cours"].map(id=>({id,etat:"non évalué",valeur:null,unite:null,motif:motifCouverture,manques:[],sources:[]}))]};
+  const poserPlein = async route => {
+    const response = await route.fetch(), corps = await response.json();
+    corps.familles = corps.familles.map(({motif,...f}) => f.famille === "plein/vide" ? {...f,etat:"producteur-raccorde",disponible:true,analyse:plein} : {...f,...(motif !== undefined && {motif})});
+    await route.fulfill({response,json:corps});
+  };
+  await page.route(base+"/geodata/api/catalogue-thematique",poserPlein);
+  for (const [lang,recherche,textes,absent] of [["fr","plein/vide",["3 600 m²","Bâti","Couverture non déclarée",motifCouverture,"Cours intérieures"],"Sans bâtiment"],
+    ["en","figure",["3,600 m²","Buildings","Coverage not declared","Inner courtyards"],"No building"]]) {
+    await monter(lang);
+    await panneau.getByRole("searchbox").fill(recherche);
+    const fiche = panneau.locator('aside[data-gd-analyse="plein/vide"]:visible');
+    await fiche.waitFor();
+    const lu = (await fiche.innerText()).replace(/[\u00a0\u202f]/g," ");
+    for (const t of textes) assert.ok(lu.includes(t),lang+" : "+t+"\n"+lu);
+    assert.ok(!lu.split("\n").includes(absent),"aucun vide annoncé sans couverture");
+    assert.equal(lu.split(lang === "en" ? "Not evaluated" : "Non évalué").length-1,1,"une seule ligne non évaluée");
+    const parts = await fiche.locator("figure svg").evaluate(s=>["inconnu","plein"].map(p=>getComputedStyle(s.querySelector(`[data-gd-part=${p}]`)).fill));
+    assert.match(parts[0],/^url/); assert.equal(parts[1],"rgb(22, 22, 22)");
+    await fiche.locator("[data-gd-references-techniques] summary").click();
+    await fiche.getByText(/3600\.4\sm²/).waitFor();
+  }
+  await page.unroute(base+"/geodata/api/catalogue-thematique",poserPlein);
   await monter("en");
   await panneau.getByRole("searchbox").fill("overlay");
   const action = panneau.locator("aside:visible button");

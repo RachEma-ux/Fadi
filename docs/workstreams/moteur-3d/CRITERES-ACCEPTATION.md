@@ -133,6 +133,20 @@ Pris le 25.12.2026. Un seul lot, sans changement d'écran, écrit sur la PR #956
    enregistré puis relu ; refus d'un export GLB sans droit.
 3. T11 : la chaîne GeoData, diagramme, Studio, Portfolio jouée d'un bout à l'autre, après E11 et E59.
 
+**Écrit et joué en local le 25.12.2026** (tête locale sur la troisième tête 3D, rien sur main) : `gde-p118` passe de 9 à
+14 lots vérifiés, 3 partiels, 0 échec, en 105 à 115 secondes au lieu de 80.
+
+- J5 : P.118 est redessiné dans la Planche depuis l'exemple du dépôt, puis visité de l'accueil à la direction, cinq étages
+  dans l'ordre et six portes franchies, aucun mur ni fenêtre.
+- J6 : les manques du point 2 sont joués à l'écran, ainsi que le récit au clavier, au toucher et en mouvement réduit.
+- T11 : la chaîne passe, sauf un geste sans écran, l'approbation d'une remise Studio 05 par l'administration.
+- Défauts trouvés et corrigés : le récit d'un diagramme était effacé à l'enregistrement ; le catalogue thématique manquait
+  sur une installation neuve, la migration le charge maintenant.
+- Restent partiels : repères estimés, mesurés ou calculés (lot E23) ; nombre de familles du catalogue, relu de l'archive ;
+  l'approbation ci-dessus.
+
+J5 et J6 se cochent quand ce lot est sur main, CI verte.
+
 ## Ce qui n'est pas encore sur main
 
 | Où | Ce que cela change ici |
@@ -140,6 +154,7 @@ Pris le 25.12.2026. Un seul lot, sans changement d'écran, écrit sur la PR #956
 | PR #956 (`d0f6bb797`) | J5 : visite de P.118. GDE-04 et GDE-11 : feuille composée exportée en SVG, PDF et DXF (X-191, PLA-514) |
 | PR #955 (`ea776aafe`) | Critères 14 et 16 |
 | Troisième tête 3D, locale (`357085b3d`) | E03, grandes scènes : critères 4 et 10, en partie. Calques animés de la présentation : GDE-09. Mini-plan et points de la visite |
+| Lot E66, local | J5, J6 et T11, ci-dessus |
 | PLA-015, locale (`0c32fe80e`) | Critère 6, relief du site dans l'Atelier |
 
 Aucune de ces lignes n'est comptée comme prouvée.

@@ -1,7 +1,7 @@
 {
   "schema": "fadi-geodata/fiche-connecteur/1",
   "cle": "osm-contexte-emprise",
-  "titre": "Contexte OpenStreetMap lu à l'emprise (voirie et bâti voisin)",
+  "titre": "Contexte OpenStreetMap lu à l'emprise (voirie, bâti voisin, végétation et eau)",
   "producteur": "Contributeurs OpenStreetMap",
   "licence": "Open Data Commons Open Database License 1.0 (ODbL)",
   "attribution": "© contributeurs OpenStreetMap (ODbL)",
@@ -46,6 +46,6 @@
   "hotes": [
     "overpass.private.coffee"
   ],
-  "portee": "Qualifie la source (producteur, licence, attribution, droits par usage, conditions lues le 2026-12-22, hôtes autorisés). Ne qualifie ni l'exactitude ni l'exhaustivité des objets : données collaboratives, non vérifiées. Une zone non lue reste « non évaluée ». L'activation du fournisseur reste un réglage du serveur, vide par défaut.",
+  "portee": "Qualifie la source (producteur, licence, attribution, droits par usage, conditions lues le 2026-12-22, hôtes autorisés). Ne qualifie ni l'exactitude ni l'exhaustivité des objets : données collaboratives, non vérifiées. Arbres isolés, alignements d'arbres et mer (trait de côte) ne sont pas lus. Une zone non lue reste « non évaluée ». L'activation du fournisseur reste un réglage du serveur, vide par défaut.",
   "mention": "Contenu OpenStreetMap, non vérifié"
 }

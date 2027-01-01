@@ -16,10 +16,11 @@ import { join } from "node:path";
 import express from "express";
 import { fromFile } from "geotiff";
 import type { Pool } from "pg";
-import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, lireDroits, validerDeclarationTerrain, verifierUsage } from "@parcours/geodata-model";
+import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, lireDroits, projeterLaea, validerDeclarationTerrain, verifierUsage } from "@parcours/geodata-model";
 import { lireConteneurGlb } from "@parcours/sandbox-planche-model";
 import { transaction, VERSION_CONSULTABLE } from "../lib/geodata/acces.js";
 import { decouperGDE, METHODE_GDE, spatialGDE } from "../lib/geodata/decoupage-gde.js";
+import { projectionLocale } from "../lib/geodata/perimetre-gde.js";
 import { ecrireFixture, ETIQUETTE_TEST, ficheSynthetique } from "../lib/geodata/terrain/fixtures-synthetiques.js";
 import { importerTerrain } from "../lib/geodata/terrain/import.js";
 import { controlerQualite, deciderRevue, traiterVersion } from "../lib/geodata/terrain/traitement.js";
@@ -132,6 +133,11 @@ export const scenariosGabarits: Scenario[] = [
     assert.equal(lecture.etat, "disponible", JSON.stringify(lecture));
     assert.equal((await appel(chemin + "/axonometrie", undefined, true)).status, 404);
     assert.deepEqual(lecture.geometries.couches.map((c: Record<string, any>) => c.repere.axes), Array.from({ length: 3 }, () => ["E", "N", "Z"]));
+    // STU-064 : le centre transmis pose un repère au même endroit que la projection de PostGIS, au dixième de millimètre.
+    const point: [number, number] = [lecture.geometries.centre[0] + 0.003, lecture.geometries.centre[1] - 0.002];
+    const { rows: [attendu] } = await pool.query("SELECT ST_X(p) AS x,ST_Y(p) AS y FROM ST_Transform(ST_SetSRID(ST_MakePoint($1,$2),4326),$3::text) p",
+      [...point, projectionLocale(lecture.geometries.centre[0], lecture.geometries.centre[1])]);
+    projeterLaea(point, lecture.geometries.centre).forEach((v, i) => assert(Math.abs(v - [attendu.x, attendu.y][i]) < 1e-4));
     assert(lecture.geometries.couches.every((c: Record<string, any>) =>
       c.elevation.mode === "planimetrique" && c.resultatLocal.empreinte === reference.empreinte));
 
