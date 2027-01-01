@@ -169,6 +169,7 @@ export async function chaineJusquAuPortfolio({ page, navigateur, base, db, zone,
         const qui = `membre ${exporte ? "avec" : "sans"} droit d'export`;
         const lu = await appel(admin, "GET", chemin);
         sansZone(lu.corps, qui);
+        assert.ok(!JSON.stringify(lu.corps).includes(diagramme.id), `${qui} : numéro du diagramme réservé à l'auteur`);
         const { limites, zoneEtude } = lu.corps.publicationFigee.rapport;
         assert.equal(limites.obligatoires.some((l) => l.texte === "Zone d’étude non montrée"), !exporte, `${qui} : limite écrite`);
         assert.equal(Boolean(zoneEtude), exporte, `${qui} : nom et surface`);

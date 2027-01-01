@@ -488,17 +488,16 @@ export function designeZoneGeoData(r: Pick<RapportSite, "contexteSite" | "recit"
   return (r.contexteSite?.perimetres.some(deZoneGeoData) ?? false) || r.recit.some((c) => c.reference.genre !== "resultat");
 }
 
-/** Référence d'une carte sans la zone GeoData qu'elle désigne ; un diagramme garde son identité et son empreinte. */
+/** Référence d'une carte pour un autre lecteur que l'auteur : sans zone GeoData, et un diagramme cité lui est réservé. */
 function referenceSansZone(r: CarteRecit["reference"]) {
   if (r.genre === "situation") return { genre: r.genre };
   if (r.genre === "resultat") return r;
-  const { format, id, revision, empreinte } = r.diagramme;
-  return { genre: r.genre, diagramme: { format, id, revision, empreinte } };
+  return { genre: r.genre, reserve: "auteur" as const };
 }
 
 /**
  * E66 : publication lue par un autre compte que son auteur. Les zones GeoData sont dans l'espace personnel de l'auteur ;
- * leur identifiant, leur révision et leur surface sont retirés, et une limite écrite le dit. L'empreinte reste celle de
+ * leur identifiant, leur révision et leur surface sont retirés, comme le numéro d'un diagramme cité, et une limite écrite le dit. L'empreinte reste celle de
  * l'original, que le serveur a contrôlé avant. Une publication sans zone est rendue telle quelle.
  */
 export function publicationSiteSansZone(p: PublicationSite) {
