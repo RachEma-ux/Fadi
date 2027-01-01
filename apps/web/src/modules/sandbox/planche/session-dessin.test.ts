@@ -4,7 +4,7 @@
  * avec la même règle de report que la route (`reporterOperation`).
  */
 import { describe, expect, it } from "vitest";
-import { aContenuSite, ajouterRectangle, creerGroupeDepuisFaces, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
+import { aContenuSite, ajouterRectangle, creerGroupeDepuisFaces, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, effacerEntites, poserOmbres, rendreReserve, reporterOperation, tracesDe, type OmbreCapturee, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
 import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, reprendreSessionCourante, type Appel, type OperationSession } from "./session-dessin";
 
 const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
@@ -879,6 +879,54 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(s.ops.map((o) => o.libelle)).toEqual(["Fiche"]);
     expect(JSON.stringify(s.ops)).toContain("Autre");
     expect(JSON.stringify(s.ops)).not.toContain("ADRESSE");
+  });
+
+  describe("ombres capturées, sans Emplacement annoncé", () => {
+    const ombre = (): OmbreCapturee => {
+      const p = [v3(30, 0, 0), v3(32, 0, 0), v3(32, 1, 0), v3(30, 1, 0)];
+      return { nom: "Ombre 21.06 14 h 00", cle: "c", date: { mois: 6, jour: 21 }, heure: 14, legale: true, azimut: 200, hauteur: 60, direction: v3(0, 0, 1), segments: p.map((a, i) => [a, p[(i + 1) % 4]!] as const), aire: 2, aireFace: 10, hypotheses: [], conformite: "non-evaluee" };
+    };
+    const capturer = (m: Modele) => poserOmbres(m, [ombre()], 2026).modele;
+    const noms = (m: Modele) => Object.values(m.definitions).map((d) => d.nom);
+
+    it("capture faite pendant que Léa dessine : rien de l'ombre ne part, et l'hôte la retrouve sous son nouveau numéro", async () => {
+      const base = json(modeleVide()), s = serveur(base), { sv, refus } = suivi(base, s), liberer = s.retenir();
+      s.autre(differencePlanche(base, rectangle(base, 9))!);
+      const local = capturer(base);
+      sv.operer("Capturer l'ombre", base, local);
+      liberer();
+      await attendre(() => sv.envoiTermine);
+      expect(refus).toEqual([]);
+      expect(JSON.stringify(s.ops)).not.toMatch(/Ombre \d|14 h 00/);
+      const vu = sv.rendre(sv.dessin, local);
+      expect(noms(vu)).toEqual(["Ombre 21.06 14 h 00"]);
+      const [d] = Object.values(vu.definitions);
+      expect(Object.keys(vu.definitions)).not.toEqual(Object.keys(local.definitions));
+      expect(Object.keys(d!.contenu.aretes)).toHaveLength(4);
+      expect(Object.keys(vu.racine.faces)).toHaveLength(1);
+      // Relue une seconde fois, elle n'est pas renumérotée à nouveau.
+      expect(differencePlanche(sv.rendre(sv.dessin, vu), vu)).toBeNull();
+    });
+
+    it("l'hôte l'efface puis annule : elle revient entière ; ce qu'il y change seul reste chez lui", async () => {
+      const m = capturer(json(modeleVide())), depart = json(modelePartage(m, null)), s = serveur(depart), { sv } = suivi(depart, s);
+      expect(noms(depart)).toEqual(["Réservé à l'hôte"]);
+      const o = Object.keys(m.racine.occurrences)[0]!, sans = effacerEntites(m, [o]).modele;
+      sv.operer("Effacer", m, sans);
+      await attendre(() => sv.envoiTermine);
+      const efface = sv.rendre(sv.dessin, sans);
+      expect(efface.racine.occurrences).toEqual({});
+      expect(sv.annuler(s.ops[0]!, "Effacer (annulé)")).toBe(true);
+      await attendre(() => sv.envoiTermine);
+      const revenu = sv.rendre(sv.dessin, efface);
+      expect(differencePlanche(revenu, m)).toBeNull();
+      expect(differencePlanche(rendreReserve(sv.dessin, m, null, tracesDe(m)), m)).toBeNull();
+      const [d] = Object.values(m.definitions), renomme: Modele = { ...m, definitions: { [d!.id]: { ...d!, nom: "Mon étude" } } };
+      sv.operer("Renommer", m, renomme);
+      await attendre(() => sv.envoiTermine);
+      expect(s.ops).toHaveLength(2);
+      expect(noms(sv.rendre(sv.dessin, renomme))).toEqual(["Mon étude"]);
+    });
   });
 
   it("hôte muet : l'ouverture dit « position non partagée », et une position posée ensuite ne part pas ; annoncée, elle part", async () => {

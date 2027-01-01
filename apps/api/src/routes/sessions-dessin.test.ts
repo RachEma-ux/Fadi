@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, appliquerDeltaPlanche, deplacer, differencePlanche, grouper, modeleVide, modifierAnnotations, pousserTirer, REGLAGES_DEFAUT, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, appliquerDeltaPlanche, deplacer, differencePlanche, grouper, modeleVide, modifierAnnotations, poserOmbres, pousserTirer, REGLAGES_DEFAUT, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -116,6 +116,35 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
       expect([invite.status, invite.body.error]).toEqual([403, "position_hote"]);
     }
     expect((await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Autre", modele, requestId: "req-autre", position: "ailleurs" })).status).toBe(422);
+  });
+
+  it("ombre capturée sans Emplacement annoncé : ni enregistrée ni rendue ; un invité ne la retire pas, l'hôte, si", async () => {
+    const d = await decor(), adresse = `/projects/${d.projet}/sessions-dessin`, p = [v3(30, 0, 0), v3(32, 0, 0), v3(32, 1, 0), v3(30, 1, 0)];
+    const ombre = (heure: number) => ({ nom: `Ombre 21.06 ${heure} h 00`, cle: `c${heure}`, date: { mois: 6, jour: 21 }, heure, legale: true, azimut: 200, hauteur: 60, direction: v3(0, 0, 1),
+      segments: p.map((a, i) => [a, p[(i + 1) % 4]!] as const), aire: 2, aireFace: 10, hypotheses: [], conformite: "non-evaluee" as const });
+    const modele = json(poserOmbres(d.base, [ombre(14)], 2026).modele), occurrence = Object.keys(modele.racine.occurrences)[0]!;
+    const o = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Ombres", modele, requestId: "req-ombres" });
+    expect(o.status).toBe(201);
+    const s = `${adresse}/${o.body.session.id as string}`;
+    await d.hote.client.post(`${s}/participants`).send({ userId: d.editeur.id });
+    const depart = (await d.editeur.client.get(s)).body.modeleBase as Modele;
+    expect(Object.keys(depart.racine.occurrences)).toEqual([occurrence]);
+    // Une ombre de plus, sous un nom et sans description qui ne disent rien : sa balise la fait reconnaître.
+    const seconde = poserOmbres(modele, [ombre(16)], 2026).modele, id = Object.keys(seconde.definitions).find((x) => !modele.definitions[x])!, { description: _d, ...reste } = seconde.definitions[id]!;
+    const delta = differencePlanche(modele, { ...seconde, definitions: { ...seconde.definitions, [id]: { ...reste, nom: "Zone" } } });
+    const ajout = await d.hote.client.post(`${s}/operations`).send({ baseSeq: 0, delta, libelle: "Capturer l'ombre", requestId: "op-ombre" });
+    expect(ajout.status).toBe(201);
+    const effacer = (c: typeof d.hote.client, baseSeq: number, requestId: string) => c.post(`${s}/operations`).send({ baseSeq, delta: { racine: { occurrences: { [occurrence]: null } } }, libelle: "Effacer", requestId });
+    expect((await effacer(d.editeur.client, 1, "op-invite")).status).toBe(201);
+    const lire = async () => { const r = (await d.editeur.client.get(s)).body as { modeleBase: Modele; operations: { delta: Parameters<typeof appliquerDeltaPlanche>[1] }[] }; return { brut: JSON.stringify(r), dessin: r.operations.reduce((m, x) => appliquerDeltaPlanche(m, x.delta), r.modeleBase) }; };
+    const vu = await lire();
+    expect(vu.brut).not.toMatch(/Ombre \d|14 h 00|16 h 00|Zone|Ombre portée/);
+    expect(vu.dessin.racine.occurrences[occurrence]).toBeDefined();
+    expect(Object.values(vu.dessin.definitions).every((x) => Object.keys(x.contenu.aretes).length === 0)).toBe(true);
+    const enBase = await pool.query("SELECT s.modele_base, o.delta FROM sandbox_sessions_dessin s JOIN sandbox_sessions_dessin_operations o ON o.session_id = s.id WHERE s.nom = 'Ombres'");
+    expect(JSON.stringify(enBase.rows)).not.toMatch(/Ombre \d|Zone|Ombre portée/);
+    expect((await effacer(d.hote.client, 2, "op-hote")).status).toBe(201);
+    expect((await lire()).dessin.racine.occurrences[occurrence]).toBeUndefined();
   });
 
   it("un invité ne déclare, ne modifie ni ne retire le point de base ou l'Emplacement ; l'hôte, si", async () => {

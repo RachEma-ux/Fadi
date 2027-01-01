@@ -8,6 +8,7 @@ import { solLocalIfc } from "./locaux.js";
 import { CLE_ORIGINE_OBJETS, CREDIT_A_DEMANDER, creditsDuGroupe, estRepereCredit, rendreCredits, repereDuGroupe, type OrigineSuivie } from "./origine-objets.js";
 import { empreinteFaces } from "./preuve-ouvrage.js";
 import { CLE_TERRAIN_SITE } from "./terrain-site.js";
+import { CLE_TRACE_RESERVEE, definitionSansTrace, garderTraces, occurrenceSansTrace, rendreTraces, reserverTraces } from "./traces-reservees.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
 import type { ChampFiche, FicheProjet } from "./versions-l7.js";
 
@@ -17,7 +18,8 @@ import type { ChampFiche, FicheProjet } from "./versions-l7.js";
  * - Le point de base et l'Emplacement ne partent que s'ils ont été annoncés à l'hôte à l'ouverture (`PositionAnnoncee`,
  *   gardée avec la session). Une annonce absente (rien à annoncer, hôte d'une version antérieure, session ouverte avant
  *   cette règle) vaut « position non partagée » : même posés pendant la session, ils restent chez l'hôte. Les fonds calés
- *   sur des coordonnées suivent le point de base ; le terrain et le contexte du site suivent l'Emplacement.
+ *   sur des coordonnées suivent le point de base ; le terrain et le contexte du site suivent l'Emplacement. Les tracés de
+ *   l'étude solaire ont leur règle (`traces-reservees.ts`).
  * - Pour le reste, seuls partent les champs **déclarés ici sans position**. Un champ, une donnée d'extension ou une
  *   section que cette version ne connaît pas reste chez l'hôte, adresse, parcelle et lieu compris.
  *
@@ -72,7 +74,7 @@ const FICHE: ReadonlySet<ChampFiche> = new Set<ChampFiche>(["projet", "numero", 
 /** Données de Fadi posées sur les objets et les composants (fabrication, bois, coupes, IFC lu, outils livrés avec la Planche). */
 const DONNEES_OBJET = new Set([
   "bois", "bois-assemblages", "bois-percages", "fabrication", "ifc", "f10-faces-coupe", "f10-grille-niveaux", "controles", "coordination-structure",
-  "escaliers", "parois", "plans", "releve-exactitude", "securite-accessibilite", "surfaces-programme", "surfaces-reglementaires", "toitures", "trame-axes",
+  "escaliers", "parois", "plans", "releve-exactitude", "securite-accessibilite", "surfaces-programme", "surfaces-reglementaires", "toitures", "trame-axes", CLE_TRACE_RESERVEE,
 ]);
 /** Données qui situent le terrain, de même portée que l'Emplacement : elles partent avec lui. */
 const DONNEES_EMPLACEMENT = new Set(["contexte-site", "terrain-site", "c2-d7-diagramme-solaire"]);
@@ -344,7 +346,8 @@ function localPartage(l: Local, m: Modele | null): Local {
 }
 
 /** Dessin transmis à la session : le modèle sans ce qui est réservé à l'hôte (le même objet s'il n'y a rien à retirer). */
-export function modelePartage(m: Modele, p: PositionAnnoncee): Modele {
+export function modelePartage(entier: Modele, p: PositionAnnoncee): Modele {
+  const m = avecEmplacement(p) ? entier : reserverTraces(entier);
   const racine = contextePartage(m.racine, p), definitions = table(m.definitions, definitionPartagee(p));
   let annotations = m.annotations && garder(m.annotations, (k) => Object.hasOwn(SECTIONS, k));
   if (annotations?.fonds) {
@@ -371,7 +374,7 @@ export function modelePartage(m: Modele, p: PositionAnnoncee): Modele {
 
 /** Même règle sur une opération : appliquée au dessin transmis, elle rend un dessin transmis. */
 export function deltaPartage(d: DeltaPlanche, p: PositionAnnoncee): DeltaPlanche {
-  const occurrences = d.racine?.occurrences;
+  const occurrences = d.racine?.occurrences, entier = avecEmplacement(p);
   const ou = <T>(f: (x: T) => T) => (x: T | null) => (x === null ? x : f(x));
   let annotations: DeltaAnnotations | undefined = d.annotations && garder(d.annotations, (k) => Object.hasOwn(SECTIONS, k));
   // Un fond que l'hôte cale pendant la session quitte le dessin transmis.
@@ -380,10 +383,19 @@ export function deltaPartage(d: DeltaPlanche, p: PositionAnnoncee): DeltaPlanche
   if (annotations?.reglages) annotations = { ...annotations, reglages: reglagesPartages(annotations.reglages, p) };
   return {
     ...d,
-    ...(occurrences ? { racine: { ...d.racine, occurrences: table(occurrences, ou<Occurrence>((o) => alleger(p)(o))) } } : {}),
-    ...(d.definitions ? { definitions: table(d.definitions, ou(definitionPartagee(p))) } : {}),
+    ...(occurrences ? { racine: { ...d.racine, occurrences: table(occurrences, ou<Occurrence>((o) => alleger(p)(entier ? o : occurrenceSansTrace(o)))) } } : {}),
+    ...(d.definitions ? { definitions: table(d.definitions, ou<Definition>((x) => definitionPartagee(p)(entier ? x : definitionSansTrace(x)))) } : {}),
     ...(annotations ? { annotations } : {}),
   };
+}
+
+/**
+ * Dessin obtenu par une opération enregistrée, ramené à ce que la session partage. Une opération lue seule ne dit pas tout
+ * d'un tracé (le nom de sa balise, sa forme) : le dessin, si. Un participant n'en retire aucun ; l'hôte, oui.
+ */
+export function dessinOperation(avant: Modele, apres: Modele, p: PositionAnnoncee, hote: boolean): Modele {
+  if (avecEmplacement(p)) return apres;
+  return reserverTraces(hote ? apres : garderTraces(avant, apres));
 }
 
 /** L'opération pose-t-elle une position que l'annonce ne couvre pas ? Refusée à un invité, retenue chez l'hôte. */
@@ -420,9 +432,11 @@ function rendreFiches(recu: Modele, local: Modele): Modele {
  * Rend à un dessin reçu de la session ce que `local` garde pour lui ; un objet retiré par la session reste retiré. Un relief
  * copié, groupé ou éclaté par un invité revient sous un autre objet, avec la phrase neutre et le repère de ses crédits : ceux que
  * `local` garde sous ce repère la remplacent. Le relief d'un autre participant garde la phrase.
+ * `traces` : tracés solaires gardés depuis le début de la session, pour un objet effacé puis rétabli.
  */
-export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee): Modele {
-  return rendreCredits(rendreParObjet(recu, local, p), local);
+export function rendreReserve(recu: Modele, local: Modele, p: PositionAnnoncee, traces?: Readonly<Record<Id, Definition>>): Modele {
+  const rendu = rendreParObjet(recu, local, p);
+  return rendreCredits(avecEmplacement(p) ? rendu : rendreTraces(rendu, local, traces), local);
 }
 function rendreParObjet(recuSeul: Modele, local: Modele, p: PositionAnnoncee): Modele {
   const recu = rendreFiches(recuSeul, local);

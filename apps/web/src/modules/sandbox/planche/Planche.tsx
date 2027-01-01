@@ -17893,7 +17893,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Le dessin enregistré par la session devient le dessin affiché (un pas, au nom de chaque auteur dans le journal). */
   const poserDessinSession = (transmis: Modele, nouvelles: readonly OperationSession[]) => {
     // Adresse, parcelle, lieu et données qui situent le terrain ne passent pas par la session : elles restent d'ici.
-    const modele = rendreReserve(transmis, histRef.current.present.modele, suiviSessionRef.current?.position ?? null);
+    const present = histRef.current.present.modele;
+    const modele = suiviSessionRef.current?.rendre(transmis, present) ?? rendreReserve(transmis, present, null);
     const moi = sessionUiRef.current?.moi;
     for (const o of nouvelles) {
       if (o.auteurId === moi) continue;

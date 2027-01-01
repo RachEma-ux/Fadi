@@ -15,7 +15,7 @@
  */
 import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { corpsJson } from "./corps-compresse";
-import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, MAX_OPERATIONS_SESSION_DESSIN, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, MAX_OPERATIONS_SESSION_DESSIN, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, modeleVide, rendreReserve, tracesDe, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -341,6 +341,10 @@ export class SuiviSession {
   /** Les opérations relues après ce numéro attendent encore leur remise au journal. */
   private seqPubliee: number;
   private propositionIncertaine: RequeteOperation | null = null;
+  /** Ombres capturées et diagramme solaire non transmis, gardés ici : un objet effacé puis rétabli les retrouve. */
+  private traces: Modele = { ...modeleVide(), prochainId: 0 };
+  /** Renumérotations du serveur que le dessin à l'écran n'a pas encore suivies. */
+  private renumerotations: { readonly de: number; readonly decalage: number }[] = [];
 
   constructor(
     private readonly api: ApiSessionsDessin,
@@ -376,10 +380,32 @@ export class SuiviSession {
   /** Une opération faite ici (dessin avant → après) : part dès que les précédentes sont enregistrées. */
   operer(libelle: string, avant: Modele, apres: Modele): void {
     if (this.arrete || avant === apres) return;
+    this.retenir(avant);
+    this.retenir(apres);
     // Seul le dessin transmis voyage : ce qui est réservé à l'hôte ne part pas (le serveur le retire aussi).
     this.file.push({ libelle, requestId: nouvelIdRequete("op"), local: { avant: modelePartage(avant, this.position), apres: modelePartage(apres, this.position) } });
     this.rappels.etat();
     void this.vider();
+  }
+
+  private retenir(m: Modele): void {
+    if (this.position === "emplacement" || this.position === "les-deux") return;
+    const traces = tracesDe(m);
+    if (Object.keys(traces).length) this.traces = { ...this.traces, definitions: { ...this.traces.definitions, ...traces } };
+  }
+
+  /**
+   * Dessin à afficher pour un dessin reçu : ce que `local` n'a pas transmis lui est rendu. `local` suit d'abord les numéros
+   * que le serveur a donnés à ses créations, sans quoi un objet créé ici ne retrouverait pas ce qui lui est réservé.
+   */
+  rendre(transmis: Modele, local: Modele): Modele {
+    let ici = local;
+    for (const { de, decalage } of this.renumerotations.splice(0)) {
+      ici = renumeroterModele(ici, de, decalage);
+      this.traces = renumeroterModele(this.traces, de, decalage);
+    }
+    this.retenir(ici);
+    return rendreReserve(transmis, ici, this.position, this.traces.definitions);
   }
 
   /** Annule (ou rétablit, en annulant l'annulation) une de SES opérations enregistrées. */
@@ -568,6 +594,7 @@ export class SuiviSession {
           const decalage = (r.valeur.delta.prochainId ?? fin) - fin;
           if (decalage !== 0 && fin > e.local.avant.prochainId) {
             const de = e.local.avant.prochainId;
+            this.renumerotations.push({ de, decalage });
             for (let i = 0; i < this.file.length; i++) {
               const suite = this.file[i]!;
               if (suite.local) this.file[i] = { ...suite, local: { avant: renumeroterModele(suite.local.avant, de, decalage), apres: renumeroterModele(suite.local.apres, de, decalage) } };

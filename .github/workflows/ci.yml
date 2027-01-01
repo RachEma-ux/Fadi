@@ -2475,6 +2475,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-reservations node apps/web/e2e/planche-reservations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Ombre capturée dans une session de dessin » — deux navigateurs ; groupe vide chez l'invitée, rien ne se perd chez l'hôte, annuler et rétablir
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ombres-session node apps/web/e2e/planche-ombres-session.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Planche du compte en référence ; extraire en Planche liée » (F19, lot 3) — Maj+L, X (nom dans Mesures, une opération, Annuler remet les objets) ; Maj+L, I (Planches du compte, boucle refusée) ; nouvelle version et Recharger, placement gardé ; source retirée « introuvable » (apps/web/e2e/planche-reference-planche.mjs)
         if: ${{ matrix.shard == 'planche-b' }}
         run: |

@@ -29,7 +29,7 @@ import { Router, type Request, type Response } from "express";
 import express from "express";
 import { z } from "zod";
 import type { PoolClient } from "pg";
-import { deltaPartage, differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, limiteDessin, memePositionPartagee, modelePartage, operationsAnnulees, poseHorsAnnonce, POSITIONS_ANNONCEES, lirePositionAnnoncee, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { dessinOperation, deltaPartage, differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, limiteDessin, memePositionPartagee, modelePartage, operationsAnnulees, poseHorsAnnonce, POSITIONS_ANNONCEES, lirePositionAnnoncee, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { jusquAuBout, lireDessin } from "../lib/dessin-a-part.js";
 import { departSession, envoyerAvecDessin } from "../lib/dessin-garde.js";
@@ -367,25 +367,29 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
         report.motif === "conflit" ? "Quelqu’un a changé la même chose entre-temps : votre opération n’est pas enregistrée." : "Votre opération ne s’applique plus au dessin enregistré : elle n’est pas enregistrée.",
         { entrees: report.entrees, seq: s.seq });
     }
+    let enregistre = report.delta, avantOperation: Modele | null = null;
+    const avantOp = (): Modele => (avantOperation ??= ops.reduce((m, o) => (o.seq > corps.data.baseSeq ? appliquerDeltaPlanche(m, o.delta) : m), modeleBase));
+    const retenu = dessinOperation(userId === s.hote_id ? report.modele : avantOp(), report.modele, position, userId === s.hote_id);
+    // Le numéro suivant reste celui du report : le navigateur y lit la renumérotation de ses créations.
+    if (retenu !== report.modele) enregistre = { ...differencePlanche(avantOp(), retenu), ...(report.delta.prochainId === undefined ? {} : { prochainId: report.delta.prochainId }) };
     // (F19, lot 4) Une entrée réservée par un autre participant n'est changée par personne d'autre.
     const reservations = await reservationsDe(c, s.id);
-    let courant = modeleBase;
-    if (reservations.length || userId !== s.hote_id) for (const o of ops) if (o.seq > corps.data.baseSeq) courant = appliquerDeltaPlanche(courant, o.delta);
+    const courant = reservations.length || userId !== s.hote_id ? avantOp() : modeleBase;
     // Un invité ne déclare, ne modifie ni ne retire le point de base ou l'Emplacement, même en appelant la route.
     // Comparé aussi avant le retrait : une position posée sans annonce est refusée, pas seulement ignorée.
-    if (userId !== s.hote_id && (!memePositionPartagee(courant, appliquerDeltaPlanche(courant, report.delta)) || poseHorsAnnonce(delta, position))) {
+    if (userId !== s.hote_id && (!memePositionPartagee(courant, appliquerDeltaPlanche(courant, enregistre)) || poseHorsAnnonce(delta, position))) {
       throw new Refus(403, "position_hote", "Seul l’hôte de la session change le point de base et l’Emplacement : votre opération n’est pas enregistrée.", { seq: s.seq });
     }
     if (reservations.length) {
-      const r = reservationTouchee(courant, report.delta, reservations, userId) as (ReservationSession & { auteur: string }) | null;
+      const r = reservationTouchee(courant, enregistre, reservations, userId) as (ReservationSession & { auteur: string }) | null;
       if (r) throw new Refus(409, "reservee", "Objet réservé par un autre participant : votre opération n’est pas enregistrée.", { reservation: r, seq: s.seq });
     }
     const seq = s.seq + 1;
     await c.query(
       "INSERT INTO sandbox_sessions_dessin_operations (session_id, seq, auteur_id, libelle, delta, annule, request_id, proposition_agent_id) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)",
-      [s.id, seq, userId, libelle, JSON.stringify(report.delta), corps.data.annule ?? null, corps.data.requestId,propositionId]);
+      [s.id, seq, userId, libelle, JSON.stringify(enregistre), corps.data.annule ?? null, corps.data.requestId,propositionId]);
     await c.query("UPDATE sandbox_sessions_dessin SET seq = $2 WHERE id = $1", [s.id, seq]);
-    return { seq, delta: report.delta, rejoue: false };
+    return { seq, delta: enregistre, rejoue: false };
   });
   const agent=reservationAgent as ReturnType<typeof propositionsAgents.reserver>;
   agent?.fermer("appliquee");

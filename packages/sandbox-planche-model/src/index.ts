@@ -221,6 +221,7 @@ export * from "./analyse-solaire.js";
 export * from "./ensoleillement.js";
 export * from "./ombres-capturees.js";
 export { tracesSolairesDe } from "./traces-solaires.js";
+export { estTraceReservee, tracesDe } from "./traces-reservees.js";
 export * from "./ombres-lien.js";
 export * from "./ombre-voisins.js";
 export * from "./irradiation.js";

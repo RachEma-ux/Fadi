@@ -11,7 +11,7 @@ import { NOM_BALISE_SOLAIRE } from "./panneaux-solaires.js";
 /** Ce qu'écrit `nomOmbre`, même entouré d'un autre texte. */
 const NOM_OMBRE = /Ombre \d{2}\.\d{2} \d{2} h \d{2}/;
 /** Début de `descriptionOmbre`. */
-const DESCRIPTION_OMBRE = /Ombre portée le \d{2}\.\d{2}\.\d{4}/;
+export const DESCRIPTION_OMBRE = /Ombre portée le \d{2}\.\d{2}\.\d{4}/;
 const contient = (motif: RegExp, ...textes: readonly unknown[]): boolean => textes.some((t) => typeof t === "string" && motif.test(t));
 const nomDiagramme = (...textes: readonly unknown[]): boolean => textes.some((t) => typeof t === "string" && t.includes(NOM_GROUPE_DIAGRAMME));
 
