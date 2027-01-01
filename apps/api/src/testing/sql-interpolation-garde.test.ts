@@ -86,6 +86,9 @@ const ACCEPTE: Record<string, number> = {
   "lib/geodata/perimetre-gde.ts": 1,
   // Zone d'étude publiée : verrou « FOR SHARE » constant, présent ou non ; compte et zone en paramètres liés.
   "lib/studio05-contexte.ts": 1,
+  // Contenus d'un projet partagés avec un membre (0185) : conditions constantes PRESENT_DEPUIS et ACCES_VALABLE, appelées avec des noms
+  // de colonnes écrits dans le code ; comptes, projet et contenu en paramètres liés.
+  "lib/projet-contenus/depot.ts": 3,
   "testing/guarded-test-pool.ts": 1,
 };
 

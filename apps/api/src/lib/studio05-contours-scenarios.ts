@@ -144,7 +144,7 @@ const contexte = z.object({
   occurrences: z.record(z.string(), z.unknown()).optional(),
 });
 /** Lue à part : une copie illisible n'empêche pas de lire les autres. */
-const occurrence = z.object({ definition: texte, transformation: z.array(fini).length(16), nom: z.string().optional(), donnees, ifc: z.unknown(), ...vue });
+const occurrence = z.object({ definition: texte, transformation: z.array(fini).length(16), nom: z.string().optional(), donnees, ifc: z.unknown().optional(), ...vue });
 type Contexte = z.infer<typeof contexte>;
 type Occurrence = z.infer<typeof occurrence>;
 
