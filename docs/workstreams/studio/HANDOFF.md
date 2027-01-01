@@ -1,5 +1,14 @@
 # Reprise — Studio
 
+## Reprise Studio 06, mesures reçues de Studio 05 (QA-29) — 2027-01-01 (heure suisse 22:20)
+
+PR #975 : un poste de Studio 06 peut reprendre la quantité d'une mesure publiée par Studio 05. Lien, valeur et unité sont comparés à la publication ; une source retirée laisse au poste sa valeur, rien de neuf n'en est repris.
+
+- Transmettre au Parcours une publication qui cite une mesure demande que sa source se consulte et s'exporte encore ; le refus nomme le motif.
+- La matrice des échanges (révision 25) compte aussi l'export d'une version du catalogue du globe.
+- Preuves et limites : `docs/workstreams/studio05/STATUS.md`, section QA-29 ; détail des règles : `STATUS.md`.
+- Prochaine action : CI verte (DB-3 comprises, dont `analyse-sites-envois.test.ts`), puis fusion.
+
 ## Reprise X-435 · 2026-12-26
 
 Le test de revue G1-03 a régénéré la ligne `natif-archive-export` pour la signature de `exportStudioArchive` (6 tests réussis). Les témoins HTTP de `projects-instantane.test.ts` et `documents-dessins-acces.test.ts` vérifient les refus après admission, le changement d'audience et le conflit de révision sans écriture.

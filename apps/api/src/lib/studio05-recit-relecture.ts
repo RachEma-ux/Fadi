@@ -37,17 +37,36 @@ export interface CarteIndisponible {
   readonly couche?: string;
 }
 
+const zoneRetenue = (contexte: ContexteSiteStudio05 | null | undefined) =>
+  contexte?.perimetres.find((p) => p.role === "zone-etude" && p.estimee !== true)?.geometrie;
+
 /**
  * G7-020 : diagrammes cités qui portent sur une autre zone, ou une autre révision de zone, que la zone d'étude retenue.
  * Sans zone GeoData retenue (contexte absent, ou contour estimé du site, qui n'est pas une zone), rien n'est comparable.
  */
 export function diagrammesHorsZone(cartes: readonly CarteRecit[], contexte: ContexteSiteStudio05 | null | undefined): CarteIndisponible[] {
-  const zone = contexte?.perimetres.find((p) => p.role === "zone-etude" && p.estimee !== true)?.geometrie;
+  const zone = zoneRetenue(contexte);
   if (!zone) return [];
   return cartes.flatMap(({ id, reference: r }): CarteIndisponible[] => r.genre !== "diagramme" ? []
     : r.diagramme.zone.id !== zone.id ? [{ carte: id, genre: r.genre, motif: "autre_zone" }]
     // Même zone, autre révision : elle a changé, ce n'est pas « une autre zone ».
     : String(r.diagramme.zone.revision) !== zone.revision ? [{ carte: id, genre: r.genre, motif: "zone_divergente" }] : []);
+}
+
+/**
+ * Même contrôle, au regard de la zone courante (migration 0183) : l'étude et le diagramme peuvent citer deux révisions de la
+ * zone, avant et après un renommage, tant que toutes deux portent son contour actuel. La zone n'est lue que dans ce cas.
+ */
+export async function diagrammesHorsContour(ex: Executeur | undefined, auteur: string, cartes: readonly CarteRecit[], contexte: ContexteSiteStudio05 | null | undefined):
+  Promise<CarteIndisponible[]> {
+  const refus = diagrammesHorsZone(cartes, contexte), zone = zoneRetenue(contexte);
+  if (!zone || !refus.some(({ motif }) => motif === "zone_divergente")) return refus;
+  const [z] = await requete<{ revision: number; revision_geometrie: number | null }>(`SELECT z.revision, z.revision_geometrie
+    FROM geodata_zones z JOIN geodata_espaces e ON e.id = z.espace_id
+    WHERE z.id = $1 AND e.proprietaire_id = $2 AND e.type = 'personnel' AND z.nature = 'zone' AND z.etat = 'active'`, [zone.id, auteur], ex);
+  if (!z || !memeContour(z, Number(zone.revision))) return refus;
+  const citees = new Map(cartes.flatMap(({ id, reference: r }) => r.genre === "diagramme" ? [[id, r.diagramme.zone.revision] as const] : []));
+  return refus.filter(({ carte, motif }) => motif !== "zone_divergente" || !memeContour(z, citees.get(carte)!));
 }
 
 type ReferenceResultat = Extract<CarteRecit["reference"], { genre: "resultat" }>;
