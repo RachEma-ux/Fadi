@@ -11,7 +11,7 @@ import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type C
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { DiagrammeAuBesoin } from "./DiagrammeAuBesoin";
-import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
+import { MESSAGES_DIAGRAMME_ADRESSE as MA, cleDiagrammeAdresse, revenirDiagrammeAdresse, revisionAdresseAOuvrir, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
 import { MESSAGES_EPOQUE } from "./diagramme/messages";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
@@ -200,10 +200,13 @@ export function Etudes(p: {
   decoupage?: PropsDecoupage;
   /** R1-060 : lecture des zones en échec, et la relance. */
   zonesEchec?: boolean; onRelireZones?(): void;
+  /** R1-064 : adresse de diagramme déjà ouverte puis fermée (retenue par la page), et la notation. */
+  diagrammeConsomme?: string | null; onDiagrammeConsomme?(cle: string): void;
   /** Section ouverte par un lien. */
   demande?: Cle | null; onDemandeSuivie?(): void;
 }) {
   // GDE-L12d r1 : zone, puis diagramme relu par sa route avant tout dialogue (absent ou hors droits : même avis).
+  const echecZones = !p.zonesLues && !!p.zonesEchec;
   const situation = useSituationDiagrammeAdresse(p.diagrammeAdresse ?? null, p.zones, !!p.zonesLues, typeof p.zonesLimite === "number", !!p.zonesEchec);
   // PLA-517 : « Voir avec la zone de l'époque », demandé depuis l'avis de l'adresse.
   const [epoque, voirEpoque] = useState<{ zoneId: string; reference: { id: string; revision: number } } | null>(null);
@@ -301,7 +304,7 @@ export function Etudes(p: {
         </form>
       )}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
-      {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation} onReessayer={p.onRelireZones}
+      {p.diagrammeAdresse && situation && <DiagrammeAdresseAvis d={p.diagrammeAdresse} s={situation}
         voirEpoque={() => { basculer("zones", true); voirEpoque({ zoneId: p.diagrammeAdresse!.zoneId, reference: { id: p.diagrammeAdresse!.id, revision: p.diagrammeAdresse!.revision } }); }} />}
       <SectionEtudes cle="outil" icone="ruler-measure" titre="Outil de la carte" pliage={pliage}
         resume={<><span>{OUTILS.find(([o]) => o === p.outil)?.[1] ?? "Naviguer et sélectionner"}</span>{mesure && <> · {mesure}</>}</>}>
@@ -318,10 +321,15 @@ export function Etudes(p: {
         onPolygone={(g) => void enregistrer("zone", g, "coordonnees")} onCercle={(forme) => void creerCercle(forme)}
         onForme={async (forme) => { if (await creer({ nature: "zone", nom: nom.trim() || "Zone d'étude", forme, provenance: "coordonnees" })) { setNom(viderSiInchange(nom)); return true; } return false; }}
         onApercu={p.onApercuZone} onCentrer={p.onCentrer} />
+      {/* R1-060 : liste non lue, l'échec est dit ici avec « Réessayer », même section pliée ; « Aucune zone » seulement pour une liste lue. */}
+      {echecZones && <div className="gd-actions" data-gd-zones-echec>
+        <p role="alert" className="gd-alerte"><IconeTabler nom="alert-triangle" /> La liste des zones n'a pas pu être lue.</p>
+        {p.onRelireZones && <button type="button" onClick={p.onRelireZones} data-gd-relire-zones><IconeTabler nom="rotate-clockwise" /> {MA.reessayer}</button>}
+      </div>}
       <SectionEtudes cle="zones" icone="map-2" titre="Zones et annotations" pliage={pliage}
-        resume={p.zones.length === 0 ? "Aucune zone ni annotation." : <>{nbZones > 0 && <span>{accord(nbZones, "zone d'étude", "zones d'étude")}</span>}{nbZones > 0 && nbZones < p.zones.length && " · "}
+        resume={p.zones.length === 0 ? (echecZones ? "Liste non lue." : "Aucune zone ni annotation.") : <>{nbZones > 0 && <span>{accord(nbZones, "zone d'étude", "zones d'étude")}</span>}{nbZones > 0 && nbZones < p.zones.length && " · "}
           {nbZones < p.zones.length && <span>{accord(p.zones.length - nbZones, "annotation", "annotations")}</span>}</>}>
-        {p.zones.length === 0 && <p className="gd-discret">Tracez une zone sur la carte, ou saisissez ses coordonnées.</p>}
+        {!echecZones && p.zones.length === 0 && <p className="gd-discret">Tracez une zone sur la carte, ou saisissez ses coordonnées.</p>}
         {typeof p.zonesLimite === "number" && <p className="gd-etat" role="status" data-gd-zones-limite="">{`Seules les ${p.zonesLimite} zones et annotations les plus récentes sont affichées.`}</p>}
         <ul className="gd-liste">
           {p.zones.map((z) => (
@@ -332,8 +340,8 @@ export function Etudes(p: {
               {z.nature === "zone" && <>
                 <PlanZone zone={z} />
                 <DiagrammeAuBesoin zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
-                  revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
-                    ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
+                  revisionInitiale={revisionAdresseAOuvrir(p.diagrammeAdresse ?? null, situation ?? null, z.id, p.diagrammeConsomme ?? null)}
+                  onConsommer={p.diagrammeAdresse ? () => p.onDiagrammeConsomme?.(cleDiagrammeAdresse(p.diagrammeAdresse!)) : undefined}
                   epoqueInitiale={epoque?.zoneId === z.id ? epoque.reference : undefined} surFermeture={() => voirEpoque(null)}
                   retour={p.diagrammeAdresse?.retour && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                     ? retourDe(p.diagrammeAdresse) : undefined} />
@@ -391,14 +399,11 @@ const retourDe = (d: DiagrammeOuvert) => ({ libelle: d.retour === "portfolio" ? 
   revenir: () => revenirDiagrammeAdresse(d.retour) });
 
 /** GDE-L12d : état du diagramme de l'adresse, et retour à la page d'origine (étude ou Portfolio). */
-function DiagrammeAdresseAvis({ d, s, onReessayer, voirEpoque }: { d: DiagrammeOuvert; s: SituationDiagrammeAdresse; onReessayer?: () => void; voirEpoque(): void }) {
+function DiagrammeAdresseAvis({ d, s, voirEpoque }: { d: DiagrammeOuvert; s: SituationDiagrammeAdresse; voirEpoque(): void }) {
   const r = retourDe(d);
   return <div className="gd-diagramme-adresse" data-gd-diagramme-adresse={s.etat === "indisponible" ? s.motif : s.etat}>
     {(s.etat === "lecture" || s.etat === "verifier") && <p role="status">{MA.lecture}</p>}
     {s.etat === "indisponible" && <p role="alert" className="gd-alerte"><IconeTabler nom="alert-triangle" /> {MA[s.motif]}</p>}
-    {s.etat === "indisponible" && s.motif === "zones" && onReessayer && <button type="button" onClick={onReessayer} data-gd-relire-zones>
-      <IconeTabler nom="rotate-clockwise" /> {MA.reessayer}
-    </button>}
     {s.etat === "indisponible" && s.motif === "zone" && <button type="button" onClick={voirEpoque} data-gd-voir-epoque>
       <IconeTabler nom="history" /> {MESSAGES_EPOQUE.voir}
     </button>}

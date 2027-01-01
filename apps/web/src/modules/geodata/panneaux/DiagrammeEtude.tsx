@@ -34,6 +34,8 @@ type Reference = { id: string; revision: number };
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
   /** GDE-L12d : révision publiée ouverte dès le montage (adresse directe), relue avec les droits du lecteur. */
   revisionInitiale?: { id: string; revision: number } | undefined;
+  /** R1-064 : la fermeture consomme la révision de l'adresse ; la page le retient (le composant peut être démonté). */
+  onConsommer?: (() => void) | undefined;
   /** PLA-517 : révision de l'adresse refusée parce que la zone a changé, ouverte avec sa zone d'époque. */
   epoqueInitiale?: Reference | undefined; surFermeture?(): void;
   /** GDE-L12d r1 : retour à la page d'origine, sous le titre du dialogue (diagramme ouvert depuis son adresse). */
@@ -47,7 +49,7 @@ import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour, epoqueInitiale, surFermeture, ouvrirAuMontage }: Props) {
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour, epoqueInitiale, surFermeture, ouvrirAuMontage, onConsommer }: Props) {
   const [ouvert, ouvrir] = useState(!!revisionInitiale);
   // Le bouton reçoit la main avant l'ouverture : la fermeture du dialogue la lui rendra.
   const bouton = useRef<HTMLButtonElement>(null);
@@ -56,8 +58,8 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
   useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   // R1-064 : la révision de l'adresse ne s'ouvre qu'une fois ; refermé puis rouvert, le dialogue part à neuf.
   const cleInitiale = revisionInitiale ? `${revisionInitiale.id}~${revisionInitiale.revision}` : null;
-  const consommee = useRef<string | null>(null);
-  const initiale = revisionInitiale && consommee.current !== cleInitiale ? revisionInitiale : undefined;
+  const [consommeeIci, consommer] = useState<string | null>(null);
+  const initiale = revisionInitiale && consommeeIci !== cleInitiale ? revisionInitiale : undefined;
   useEffect(() => { if (epoqueInitiale) ouvrir(true); }, [epoqueInitiale]);
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
@@ -72,7 +74,7 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser} recitGarde={recitGarde} brouillonSynthese={brouillonSynthese}
       zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={initiale ?? epoqueInitiale} epoqueInitiale={epoqueInitiale} retour={retour}
-      fermer={() => {consommee.current = cleInitiale;memoriser(undefined);recitGarde.current=undefined;brouillonSynthese.current=undefined;ouvrir(false);surFermeture?.();}} />, document.body)}
+      fermer={() => {if (initiale) { consommer(cleInitiale); onConsommer?.(); }memoriser(undefined);recitGarde.current=undefined;brouillonSynthese.current=undefined;ouvrir(false);surFermeture?.();}} />, document.body)}
   </>;
 }
 

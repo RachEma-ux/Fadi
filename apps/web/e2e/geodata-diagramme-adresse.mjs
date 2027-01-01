@@ -111,6 +111,20 @@ try {
     await dialogue(a.page).waitFor({ state: "hidden" });
     await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
 
+    // R1-064 : autre volet, puis retour dans Études : le volet est remonté, le dialogue ne se rouvre pas. Son bouton est
+    // là, donc la zone et son diagramme sont lus : une réouverture aurait déjà eu lieu.
+    const voletParMenu = async (v) => {
+      await toucher(a.page.locator("[data-gd-menu]"));
+      if (!(await a.page.locator(`[data-gd-volet="${v}"]`).isVisible())) await toucher(a.page.locator("[data-gd-menu-cartes]"));
+      await toucher(a.page.locator(`[data-gd-volet="${v}"]`));
+      await a.page.locator(`[data-gd-volet-ouvert='${v}']`).waitFor();
+    };
+    await voletParMenu("import");
+    await voletParMenu("etudes");
+    await avis(a.page).getByRole("button", { name: T.retourEtude }).waitFor();
+    await a.page.locator("[data-gd-diagramme]").first().waitFor({ state: "attached" });
+    assert.equal(await dialogue(a.page).isVisible(), false, "R1-064 : le dialogue ne se rouvre pas au retour dans Études");
+
     // 2. Arrivée depuis l'étude : navigation interne avec l'état que pose le lien (react-router le range dans
     //    history.state.usr ; le lien réel est vérifié par studio-gde.mjs). Page rechargée : diagramme et état gardés ;
     //    le retour de l'en-tête du dialogue revient par l'historique, à l'étude.
