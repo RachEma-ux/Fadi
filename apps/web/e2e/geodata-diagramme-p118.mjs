@@ -28,6 +28,7 @@ try {
  const etudes=page.locator('[data-gd-volet="etudes"]');
  if (!await etudes.isVisible()) await page.locator('[data-gd-menu-cartes]').click();
  await etudes.click();
+ await page.locator('[data-gd-section-etudes="zones"] > summary').click();
  const li=page.locator('[data-gd-zone]').filter({hasText:'P.118 · El Mansouria'});
  await li.locator('summary').focus();
  await page.keyboard.press('Enter');

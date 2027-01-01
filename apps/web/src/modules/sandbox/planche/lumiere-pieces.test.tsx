@@ -1,12 +1,18 @@
 /** Lumière des pièces (X-357) : calcul réparti sur plusieurs fils, annulation, échec dit, panneaux. */
-import { type ReglagesLumiere, type ScenePresentation, type SurfaceLumiere, ajouterRectangle, calculerLumiere, eclairageDePresentation, modeleVide, preparerScenePresentation, v3 } from "@parcours/sandbox-planche-model";
+import { CIEL_UNIFORME, type ReglagesLumiere, type ScenePresentation, type SurfaceLumiere, ajouterRectangle, calculerLumiere, eclairageDePresentation, modeleVide, preparerScenePresentation, v3 } from "@parcours/sandbox-planche-model";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PorteeWorker, brancher } from "../../../lib/calcul/protocole-worker";
+import { budgetNavigateur } from "../../../lib/calcul/budget";
 import type { DemandeWorker } from "../../../lib/calcul/hote-worker";
-import { calculerCarte } from "./lumiere-client";
-import { AvanceeLumiere, ReglageLumiere, eclairerCopie, eclairerOuGarder } from "./lumiere-pieces";
+import { calculerCarte, eclairerScene } from "./lumiere-client";
+import { AvanceeLumiere, type LumierePieces, ReglageLumiere, eclairerCopie, eclairerOuGarder, useLumierePieces } from "./lumiere-pieces";
 import { traitementsLumiere } from "./lumiere-traitements";
+
+vi.mock("./lumiere-client", async (original) => {
+  const vrai = await original<typeof import("./lumiere-client")>();
+  return { ...vrai, eclairerScene: vi.fn(vrai.eclairerScene) };
+});
 
 /** Fil d'essai : les vrais traitements, sur le fil courant, avec copie des messages. */
 class FilEssai extends EventTarget {
@@ -50,6 +56,20 @@ describe("calcul réparti", () => {
     }
   });
 
+  it("pas plus de fils que de places de calcul", async () => {
+    const places = budgetNavigateur.places;
+    try {
+      for (const n of [1, 3]) {
+        budgetNavigateur.regler(n);
+        let crees = 0;
+        await calculerCarte([sol(0)], REGLAGES, { creer: () => { crees++; return creer(); } });
+        expect(crees).toBe(n);
+      }
+    } finally {
+      budgetNavigateur.regler(places);
+    }
+  });
+
   it("annulée pendant le calcul : refusée, fils arrêtés", async () => {
     const arret = new AbortController();
     const p = calculerCarte([sol(0)], REGLAGES, { fils: 2, creer: () => new FilEssai(true) as unknown as Worker, signal: arret.signal });
@@ -89,6 +109,30 @@ describe("la présentation ne dépend jamais du calcul", () => {
     expect((await eclairerCopie(scene, faite, { signal: arret.signal }, echec("annulee"))).issue).toBe("annulee");
     // De nuit, ou sans la lumière de l'auteur : rien à ajouter.
     expect(await eclairerCopie(scene, { versions, issue: "nuit" }, {}, echec("jamais appelé"))).toEqual({ versions, issue: "nuit" });
+  });
+});
+
+describe("la lumière gardée va à la place demandée", () => {
+  const crochet = () => {
+    let l: LumierePieces | null = null;
+    renderToStaticMarkup(<Lecteur sur={(x) => void (l = x)} />);
+    return l as unknown as LumierePieces;
+  };
+  function Lecteur({ sur }: { sur: (l: LumierePieces) => void }) {
+    sur(useLumierePieces());
+    return null;
+  }
+
+  it("même scène sous le même ciel, lien puis fichier et l'inverse : jamais la version de l'autre ; une redemande est reprise", async () => {
+    const scene = preparerScenePresentation(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele);
+    const pour = { auteur: { complete: { ...scene.complete }, allegee: scene.allegee }, copie: { complete: { ...scene.complete }, allegee: scene.allegee } };
+    const calcul = vi.mocked(eclairerScene).mockImplementation(async (_s, _e, _o, destination = "auteur") => pour[destination]);
+    for (const ordre of [["copie", "auteur"], ["auteur", "copie"]] as const) {
+      const l = crochet();
+      calcul.mockClear();
+      for (const destination of [...ordre, ...ordre]) expect((await l.eclairer("publication", scene, CIEL_UNIFORME, { destination })).versions).toBe(pour[destination]);
+      expect(calcul).toHaveBeenCalledTimes(2);
+    }
   });
 });
 

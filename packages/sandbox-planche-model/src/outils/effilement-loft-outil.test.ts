@@ -105,7 +105,7 @@ describe("Revue de #135 : effilement dans un contexte transformé, capuchons du 
       if (t.operation) operations.push(t.operation);
     }
     const hauteur = () => {
-      const zs = pointsDe(modele, [g.occurrence]).map((p: Vec3) => p.z);
+      const zs = pointsDe({ modele: modele }, [g.occurrence]).map((p: Vec3) => p.z);
       return Math.max(...zs) - Math.min(...zs);
     };
     return { etat, modele, operations, hauteur, occ: g.occurrence as Id };

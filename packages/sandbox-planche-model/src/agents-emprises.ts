@@ -8,7 +8,7 @@
  * rien n'est évalué. Pur : ni réseau, ni base, ni horloge.
  */
 import { boiteOccurrence, type Modele } from "./geometrie-libre.js";
-import { metrePourAgent } from "./metres.js";
+import { BUDGET_METRE_AGENT, metrePourAgent } from "./metres.js";
 import { v3, type Vec3 } from "./vecteur.js";
 
 /** Objets rendus au plus par appel (liste demandée, ou objets de la racine dans l'ordre des identifiants). */
@@ -42,8 +42,8 @@ const emprise = (b: { readonly min: Vec3; readonly max: Vec3 }): EmpriseAgent =>
  * Emprises pour l'agent. `objets` absent : les objets de la racine, au plus `MAX_OBJETS_EMPRISES`, le reste compté dans
  * `objetsOmis`. `objets` donné : ces identifiants seulement, dans l'ordre reçu, doublons retirés.
  */
-export function emprisesPourAgent(m: Modele, objets?: readonly string[]): EmprisesAgent {
-  const budget = metrePourAgent(m);
+export function emprisesPourAgent(m: Modele, objets?: readonly string[], limite: number = BUDGET_METRE_AGENT): EmprisesAgent {
+  const budget = metrePourAgent(m, limite);
   if (!budget.ok) return { etat: "non_evalue", motif: budget.motif };
   const racine = m.racine.occurrences;
   const tous = objets ? [...new Set(objets)] : Object.keys(racine).sort();

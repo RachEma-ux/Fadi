@@ -78,6 +78,6 @@ export const autoritePortfolioStudio05: AutoritePortfolio = {
     const forme = exporte && lu.publication.rapport.zoneEtude ? await formeMontree05(String(d.publication_id), executeurDeTransaction(tx)) : null;
     // Contenu tel qu'enregistré à la proposition : il est relu, jamais recomposé.
     return { famille: "k5", origine: "studio05", publicationId: String(d.publication_id), publication: lu.publication, contenu: contenuK5De(d),
-      auteur: lu.ligne.auteur_id, exporte, ...(forme ? { forme } : {}) };
+      auteur: String(lu.ligne.auteur_id), exporte, ...(forme ? { forme } : {}) };
   },
 };

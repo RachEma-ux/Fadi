@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Pool } from "pg";
-import { configRetention, DUREE_RETENTION_JOURS, PURGES, retentionActive, runRetentionTechnique } from "./retention-technique.js";
+import { configRetention, DUREE_RETENTION_JOURS, JOURS_MAX, PURGES, retentionActive, runRetentionTechnique } from "./retention-technique.js";
 
 describe("BD-6.1 — purge des données techniques", () => {
   it("30 jours par défaut (D-BD-11) ; « desactive » coupe une catégorie, toutes coupées = aucune connexion", async () => {
@@ -45,11 +45,10 @@ describe("BD-6.1 — purge des données techniques", () => {
       .resolves.toMatchObject({ ignore: "verrou-occupe", sessions: 0 });
   });
 
-  it("accepte la limite technique integer de PostgreSQL pour la rétention Studio et refuse son dépassement", () => {
-    expect(configRetention({ FADI_RETENTION_STUDIO_JOBS_JOURS: "2147483647" }).studioJobsJours).toBe(2_147_483_647);
-    expect(() => configRetention({ FADI_RETENTION_STUDIO_JOBS_JOURS: "2147483648" })).toThrow(
-      /FADI_RETENTION_STUDIO_JOBS_JOURS.*integer de PostgreSQL/,
-    );
+  it.each(["SESSIONS", "JETONS", "COURRIELS", "STUDIO_JOBS"])("%s : une durée qui sortirait des dates de PostgreSQL est refusée au réglage", (categorie) => {
+    const nom = `FADI_RETENTION_${categorie}_JOURS`;
+    expect(Object.values(configRetention({ [nom]: "1000000" }))).toContain(JOURS_MAX);
+    for (const trop of ["1000001", "2500000", "2147483647", "2147483648"]) expect(() => configRetention({ [nom]: trop })).toThrow(`${nom} dépasse 1000000 jours`);
   });
 
   it("Studio est désactivé à l'installation et utilise les lots et le verrou de rétention une fois activé", async () => {

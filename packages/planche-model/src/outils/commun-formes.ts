@@ -309,13 +309,18 @@ export interface Derniere<P> {
   readonly avant: Modele;
   readonly apres: Modele;
   readonly params: P;
+  /** (X-430) Groupe où la forme a été posée : une correction n'a lieu que dans ce même groupe. Absent : non contrôlé. */
+  readonly lieu?: string;
 }
+
+/** Groupe ouvert, avec ses parents ; vide à la racine du dessin. */
+export const lieuTrace = (ctx: Pick<ContexteOutil, "dans" | "chemin">): string => (ctx.dans === undefined ? "" : (ctx.chemin?.length ? ctx.chemin : [ctx.dans]).join("/"));
 
 /**
  * La correction n'est possible que si le modèle courant EST celui produit par la dernière opération
- * (identité de l'objet immuable) : toute autre action intercalée l'interdit (§5.3, [DOC §2.3]).
+ * (identité de l'objet immuable), dans le même groupe ouvert : toute autre action intercalée l'interdit (§5.3, [DOC §2.3]).
  */
-export const corrigeable = <P>(d: Derniere<P> | null, ctx: ContexteOutil): d is Derniere<P> => d !== null && d.apres === ctx.modele;
+export const corrigeable = <P>(d: Derniere<P> | null, ctx: ContexteOutil): d is Derniere<P> => d !== null && d.apres === ctx.modele && (d.lieu === undefined || d.lieu === lieuTrace(ctx));
 
 export function messageErreur(e: unknown): string {
   if (e instanceof RangeError && !codeDe(e) && /segments/i.test(e.message)) return MSG_SEGMENTS;

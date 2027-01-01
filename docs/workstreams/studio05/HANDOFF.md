@@ -57,3 +57,7 @@ Zone d'étude (22.12.2026) : branche `claude/project-thread-jhk8tw-zone-etude`, 
 lecteur sans export et garde le périmètre « parcelle juridique » réservé (déclarations :
 `analyses/livraisons/position-declarations/zone-etude.txt`, dossier de projet). Nombres d'interface écrits à la française,
 convertis par le traducteur ; `translate="no"` sur le seul nom saisi.
+
+## Reprise STU-274 (1.1.2027)
+
+Rapport publié en PDF relu par `apps/web/e2e/studio05-rapport-pdf.mjs` (lecteur `lib-pdf-texte.mjs`), tranche `geodata-b` ; consigné dans STATUS.md. Prochaine action : CI de la PR des Diagrammes, puis fusion.

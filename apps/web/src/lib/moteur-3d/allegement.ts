@@ -106,8 +106,6 @@ export function rangVersion(ecarts: readonly number[], pixels: number, courante:
 interface Suivi {
   readonly maillage: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   readonly exacte: THREE.BufferGeometry;
-  /** Sphère de la forme, dans son repère : le maillage peut se déplacer. */
-  readonly sphere: THREE.Sphere;
   courante: number;
 }
 
@@ -119,7 +117,7 @@ export interface Allegement {
   liberer(): void;
 }
 
-/** Suit les maillages denses d'une scène, matrices monde à jour ; `null` si elle n'est pas dense. */
+/** Suit les maillages denses d'une scène, là où l'hôte les déplace ; `null` si elle n'est pas dense. */
 export async function suivreAllegement(racine: THREE.Object3D): Promise<Allegement | null> {
   const denses: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] = [];
   racine.traverse((o) => {
@@ -139,9 +137,9 @@ export async function suivreAllegement(racine: THREE.Object3D): Promise<Allegeme
       THREE.Mesh.prototype.raycast.call(this, lanceur, impacts);
       this.geometry = dessinee;
     };
-    return { maillage, exacte, sphere: exacte.boundingSphere!.clone(), courante: 0 };
+    return { maillage, exacte, courante: 0 };
   });
-  const oeil = new THREE.Vector3(), place = new THREE.Sphere();
+  const oeil = new THREE.Vector3(), sphere = new THREE.Sphere();
   return {
     ajuster(camera, hauteur) {
       camera.updateMatrixWorld();
@@ -150,8 +148,9 @@ export async function suivreAllegement(racine: THREE.Object3D): Promise<Allegeme
       // Une forme préparée par image : la première approche d'une grande scène ne saccade pas.
       let prepare = false;
       for (const s of suivis) {
-        place.copy(s.sphere).applyMatrix4(s.maillage.matrixWorld);
-        const distance = camera instanceof THREE.OrthographicCamera ? 1 : Math.max(camera.near, oeil.distanceTo(place.center) - place.radius);
+        s.maillage.updateWorldMatrix(true, false);
+        sphere.copy(s.exacte.boundingSphere!).applyMatrix4(s.maillage.matrixWorld);
+        const distance = camera instanceof THREE.OrthographicCamera ? 1 : Math.max(camera.near, oeil.distanceTo(sphere.center) - sphere.radius);
         const pixels = (base / distance) * s.maillage.matrixWorld.getMaxScaleOnAxis();
         let v = versions.get(s.exacte);
         if (!v) {

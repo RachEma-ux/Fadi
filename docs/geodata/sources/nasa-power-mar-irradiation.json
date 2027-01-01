@@ -1,0 +1,48 @@
+{
+  "cle": "nasa-power-mar-irradiation",
+  "titre": "Irradiation solaire au Maroc (NASA POWER)",
+  "description": "NASA POWER v10, climatologie SYN1deg en heure solaire : rayonnement au sol sous tout ciel, sur la maille d'origine de 1°. La carte montre l'irradiation globale annuelle reçue par un sol horizontal ; le fichier porte aussi les moyennes par mois et par heure solaire, global et diffus. Valeur régionale, pas une mesure du lieu.",
+  "producteur": "NASA Langley Research Center, projet POWER (Prediction Of Worldwide Energy Resources)",
+  "theme": "climat",
+  "couverture": "Maroc (mailles de 1° entre 18° O et 0°, 20° N et 37° N, pays voisins et mer compris)",
+  "version": {
+    "libelle": "v10.0.0 du 2024-09-30",
+    "url": null,
+    "fichier": "donnees/nasa-power-mar-irradiation.tif",
+    "empreinte": "06627e8f91b9e849cd28d1951b2a41cd61a799ba19af5b6aea91ac2dab156563",
+    "periode": "Moyenne 2001–2020",
+    "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "attribution": "NASA POWER v10, NASA Langley Research Center",
+    "droits": {
+      "consultation": "autorise",
+      "stockage": "autorise",
+      "calcul": "autorise",
+      "tuiles": "autorise",
+      "commercial": "autorise",
+      "partage": "autorise",
+      "telechargement": "autorise",
+      "export": "autorise"
+    },
+    "precision": "Maille d'origine de 1° (environ 100 km), sans rééchantillonnage ; estimation par satellite et modèle",
+    "synthetique": false,
+    "conditions": "CC BY 4.0 : réutilisation libre, y compris commerciale, avec attribution de la source."
+  },
+  "couche": {
+    "titre": "Irradiation solaire au Maroc (NASA POWER)",
+    "description": "Irradiation globale annuelle, sol horizontal",
+    "niveau": null,
+    "champCode": "code",
+    "champNom": null,
+    "proprietesExposees": [],
+    "styleDefaut": {
+      "mode": "raster"
+    },
+    "raster": {
+      "unite": "kWh/m²/an",
+      "grandeur": "Irradiation globale annuelle, sol horizontal",
+      "palette": "energie"
+    }
+  },
+  "indicateurs": [],
+  "superficie": false
+}

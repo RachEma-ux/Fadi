@@ -9,6 +9,7 @@
  * - Suivi (EX-062, PERF-07) : durée de chargement et de chaque calcul, taille transférée du `.wasm`, instances
  *   compilées, mémoire du tas après chaque calcul (`perf.ts`) ; exposé à la recette par `globalThis.__fadiExact`.
  */
+import { budgetNavigateur, declarerNoyau, noyauDemarre } from "../../../lib/calcul/budget";
 import { echantillonMemoire, perfStudio } from "../chargement/perf";
 import { ressourcesStudio } from "../chargement/ressources-studio";
 import { ErreurTache, Ordonnanceur, type EvenementTache } from "../taches/ordonnanceur";
@@ -20,10 +21,15 @@ function wasmRemplace(): string | undefined {
 
 export const noyauExactStudio = new NoyauExactStudio({
   creerWorker: () => {
+    noyauDemarre("studio");
     const w = new Worker(new URL("./noyau-exact.worker.ts", import.meta.url), { type: "module", name: "fadi-studio-noyau-exact" });
     return w as unknown as import("./client-exact").WorkerExact;
   },
   wasm: wasmRemplace,
+});
+declarerNoyau("studio", () => {
+  const m = noyauExactStudio.metriques();
+  if (m.etat === "pret" && m.enAttente === 0) noyauExactStudio.arreter();
 });
 
 const TAILLE_JOURNAL = 200;
@@ -33,7 +39,7 @@ let ordonnanceur: Ordonnanceur | null = null;
 /** Ordonnanceur des tâches exactes : un emplacement, aucune reprise automatique (TEST-015 : relance explicite). */
 export function ordonnanceurExact(): Ordonnanceur {
   return (ordonnanceur ??= new Ordonnanceur({
-    concurrence: 1, reprisesMax: 0, delaiMs: DELAI_OPERATION_EXACT_MS,
+    concurrence: 1, reprisesMax: 0, delaiMs: DELAI_OPERATION_EXACT_MS, budget: budgetNavigateur,
     surEvenement: (e) => { journalExact.push(e); if (journalExact.length > TAILLE_JOURNAL) journalExact.splice(0, journalExact.length - TAILLE_JOURNAL); },
     // IF-007 : tant que le noyau n'est pas prêt, la tâche est d'abord `loading` (téléchargement et compilation du .wasm).
     aCharger: () => noyauExactStudio.metriques().etat !== "pret",

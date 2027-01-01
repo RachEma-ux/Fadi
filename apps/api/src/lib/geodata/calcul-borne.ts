@@ -21,6 +21,8 @@ export interface ClientCalcul {
   query<R extends QueryResultRow = any>(sql: string, valeurs?: unknown[]): Promise<QueryResult<R>>;
   /** Point de reprise d'une partie facultative, posé, gardé ou annulé sans toucher au délai. */
   partie(geste: "" | "RELEASE" | "ROLLBACK TO"): Promise<unknown>;
+  /** Délai épuisé ou navigateur parti : une partie facultative ne commence plus. */
+  fini(): boolean;
 }
 
 export type IssueCalcul<T> = { readonly etat: "fait"; readonly valeur: T } | { readonly etat: "occupe" } | { readonly etat: "sature" } | { readonly etat: "delai" } | { readonly etat: "abandonne" };
@@ -48,6 +50,7 @@ async function calculer<T>(compte: string, reponse: Parameters<typeof calculBorn
       return client.query(sql, valeurs);
     },
     partie: (geste) => client.query(GESTES_PARTIE[geste]),
+    fini: () => parti || Date.now() >= fin,
   };
   let parti = reponse.destroyed;
   let annulation: Promise<unknown> | undefined;

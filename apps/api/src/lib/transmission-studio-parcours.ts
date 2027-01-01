@@ -40,7 +40,7 @@ type SourceStudio05 = {
   readonly publication: PublicationSite;
   readonly contenu: unknown;
   /** Auteur de la publication : lui seul lit l'adresse des diagrammes cités ; tout autre lecteur lit « réservé ». */
-  readonly auteur?: string;
+  readonly auteur: string;
   /** Ce lecteur peut-il exporter le projet ? Absent : non, la zone d'étude est alors dite non montrée. */
   readonly exporte?: boolean;
   /** E90 : contour montré par l'auteur, lu seulement si ce lecteur peut exporter le projet ; hors de toute empreinte. */
@@ -207,7 +207,7 @@ function qualifierStudio05(source: SourceStudio05, decision: DecisionK5, droits:
   // Visa du 22.12.2026 : un lecteur autre que l'auteur lit « un diagramme réservé à l'auteur », sans titre ni
   // identifiant. Zone d'étude (`lectureZoneSite`) : nom et surface figés pour qui peut exporter, et forme si l'auteur la montre (E90).
   const cites = diagrammesCitesSite(source.publication.rapport.recit);
-  const auteur = source.auteur !== undefined && source.auteur === droits.lecteur;
+  const auteur = source.auteur === droits.lecteur;
   const diagrammes: DiagrammePortfolio[] = auteur
     ? cites : cites.map(() => ({ reserve: "auteur" as const }));
   const lecture = lectureZoneSite(source.publication.rapport, { auteur, exporte: source.exporte === true });

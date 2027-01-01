@@ -24,7 +24,8 @@ export interface ElementPortfolio {
   conclusions?: readonly string[];
   /**
    * Diagrammes GeoData cités par une publication Studio 05 (GDE-L12c), relus à chaque lecture. Absent sans diagramme :
-   * l'élément et son empreinte restent alors ceux d'avant GDE-L12c.
+   * l'élément et son empreinte restent alors ceux d'avant GDE-L12c. La zone n'est servie qu'à l'auteur de l'étude, seul
+   * à la voir dans GeoData (E66).
    */
   diagrammes?: readonly DiagrammePortfolio[];
   /**

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite } from "@parcours/geodata-model";
+import { PLAFOND_POINTS_SURFACE } from "@parcours/geodata-model";
 import { depuisDessin, PLAFOND_POINTS_TERRAIN_SITE } from "@parcours/sandbox-planche-model";
 import type { DemandeWorker, ReponseWorker } from "../calcul/hote-worker";
 import { brancher, type PorteeWorker } from "../calcul/protocole-worker";
 import { FORMAT_K1, UNITES_K1, type ContratK1 } from "./contrat-geodata-k1";
 import { HoteTuilageK1, type DemandeTuilageK1, type OptionsTuilageK1 } from "./tuilage-k1";
 import { preparerTerrainSceneA10, terrainSceneSansRecu } from "./terrain-scene-a10";
-import { TRAITEMENTS_TUILAGE_K1, type RecuTerrainNumeriqueK1 } from "./tuilage-k1-traitements";
+import type { RecuTerrainNumeriqueK1 } from "./recu-terrain-k1";
+import { TRAITEMENTS_TUILAGE_K1 } from "./tuilage-k1-traitements";
 
 class FilTemoin {
   private readonly events = new EventTarget();
@@ -253,4 +255,8 @@ describe("A10 · entrée de relief commune", () => {
       hote.arreter();
     }
   });
+});
+
+it("SRC-4e : la surface lue par Source tient le même plafond de points que le relief de la Planche (SD-7)", () => {
+  expect(PLAFOND_POINTS_SURFACE).toBe(PLAFOND_POINTS_TERRAIN_SITE);
 });

@@ -91,13 +91,16 @@ export function lireCouche(r: Record<string, unknown>, indicateurs: unknown[]) {
     emprise: r["emprise"] ? JSON.parse(r["emprise"] as string) : null, indicateurs, version: lireVersion(r), raster: r["raster"] ?? null,
     // Niveau administratif de la couche (D-GD-42) : lu dans la table des niveaux en base (fiche de la couche), jamais du titre.
     niveauAdministratif: r["niveau_administratif"] ?? null,
+    // Source du registre des prix : la reprise de ses objets exige aussi `prix-exporter` (même test qu'`objets-emprise.ts`).
+    sourcePrix: r["source_prix"] === true,
   };
 }
 
 const COLONNES_COUCHE = `c.id AS couche_id, c.titre AS couche_titre, c.description AS couche_description, c.type_geometrie, c.niveau, c.proprietes_exposees,
   c.style_defaut, c.nombre_objets, ST_AsGeoJSON(c.emprise, 6) AS emprise, (SELECT ra.description FROM geodata_rasters ra WHERE ra.couche_id = c.id) AS raster,
   (SELECT json_build_object('pays', na.pays, 'code', na.code, 'rang', na.rang, 'singulier', na.singulier, 'pluriel', na.pluriel)
-     FROM geodata_niveaux_administratifs na WHERE na.fiche_cle = s.cle AND v.espace_id IS NULL ORDER BY na.pays LIMIT 1) AS niveau_administratif, ${COLONNES_VERSION}`;
+     FROM geodata_niveaux_administratifs na WHERE na.fiche_cle = s.cle AND v.espace_id IS NULL ORDER BY na.pays LIMIT 1) AS niveau_administratif,
+  EXISTS (SELECT 1 FROM geodata_prix_sources ps WHERE ps.fiche_geodata = s.cle AND s.espace_id IS NULL) AS source_prix, ${COLONNES_VERSION}`;
 
 /** Couche consultable par l'espace, sinon `null` (absente, privée d'un tiers, retirée : même réponse). */
 export async function coucheConsultable(espaceId: string, coucheId: string, ex?: Executeur) {
@@ -339,7 +342,8 @@ consultationRouter.get("/raster/:coucheId/:z/:x/:y", async (req, res) => {
 
 /**
  * Valeur d'une couche raster au point (lon, lat WGS 84) ; hors emprise ou nodata : `null` (« non évaluée »), avec son
- * motif (champ additif) : « hors-emprise » ou « sans-donnee ».
+ * motif (champ additif) : « hors-emprise », « sans-donnee », ou « calcul-interdit » si les droits de la version
+ * n'autorisent pas le calcul (TER-D15, GWS-439) : la couche reste affichée, sa valeur n'est pas lue.
  */
 consultationRouter.get("/raster/:coucheId/valeur", async (req, res) => {
   const lon = nombreDemande(req.query["lon"]);
@@ -349,10 +353,11 @@ consultationRouter.get("/raster/:coucheId/valeur", async (req, res) => {
   if (!couche) return introuvable(res);
   const g = await grilleLue(pool, req.params.coucheId);
   if (!g) return introuvable(res);
-  const v = valeurAuPoint(g.grille, lon, lat);
+  const lisible = verifierUsage(lireDroits(couche["droits"]), "calcul").ok;
+  const v = lisible ? valeurAuPoint(g.grille, lon, lat) : null;
   const classe = v !== null && g.description.classes ? g.description.classes.find((c) => c.valeur === v) ?? null : null;
   // Version lue (P8, champ additif) : la valeur au point se rattache à sa version publiée, comme la fiche.
-  res.json({ lon, lat, valeur: v, motif: motifAuPoint(g.grille, lon, lat), classe: classe?.libelle ?? null, unite: g.description.unite, grandeur: g.description.grandeur, version: lireVersion(couche) });
+  res.json({ lon, lat, valeur: v, motif: lisible ? motifAuPoint(g.grille, lon, lat) : "calcul-interdit", classe: classe?.libelle ?? null, unite: g.description.unite, grandeur: g.description.grandeur, version: lireVersion(couche) });
 });
 
 /** Table paginée des objets d'une couche (sans géométrie), filtre et tri sur liste autorisée. */

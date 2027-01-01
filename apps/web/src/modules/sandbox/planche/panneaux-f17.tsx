@@ -12,10 +12,11 @@
  * l'Emplacement, période, modèle du diffus, albédo sourcé, calcul annulable, statistiques par face, hypothèses, CSV).
  * Aucun calcul ici : tout vient du modèle pur (`etude-solaire.ts`, `soleil-l5.ts`, `analyse-solaire.ts`, `ensoleillement.ts`).
  */
-import { type ChangementHeureCivile, resumerChangementsHeure, classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
+import { type ChangementHeureCivile, resumerChangementsHeure, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import type { SurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
+import { couleurSuperposition, type Superposition } from "../../../lib/moteur-3d/superpositions";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { NOMBRES } from "../../../lib/i18n";
@@ -291,12 +292,6 @@ function ChampsPeriode({ annee, periode: per, onPeriode, prefixe }: { annee: num
         <input type="date" value={valeurJour(annee, per.au)} onChange={(e) => { const d = lireJour(e.target.value); if (d) onPeriode({ ...per, au: d }); }} {...{ [`data-planche-${prefixe}-au`]: "" }} />
       </label>
       <label>
-        {t("planche.f17.heures.pas-periode")}
-        <select value={String(per.pasJours)} onChange={(e) => onPeriode({ ...per, pasJours: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-pas-jours`]: "" }}>
-          {PAS_JOURS_PROPOSES.map((n) => <option key={n} value={String(n)}>{t(n === 1 ? "planche.f17.heures.un-jour" : "planche.f17.heures.jours-n", { n: String(n) })}</option>)}
-        </select>
-      </label>
-      <label>
         {t("planche.f17.heures.de")}
         <select value={String(per.de)} onChange={(e) => onPeriode({ ...per, de: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-de`]: "" }}>
           {HEURES_PERIODE.slice(0, 24).map((h) => <option key={h} value={String(h)}>{`${h}:00`}</option>)}
@@ -309,7 +304,13 @@ function ChampsPeriode({ annee, periode: per, onPeriode, prefixe }: { annee: num
         </select>
       </label>
       <label>
-        {t("planche.f17.heures.pas-periode")}
+        {t("planche.f17.heures.pas-jours")}
+        <select value={String(per.pasJours)} onChange={(e) => onPeriode({ ...per, pasJours: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-pas-jours`]: "" }}>
+          {PAS_JOURS_PROPOSES.map((n) => <option key={n} value={String(n)}>{t(n === 1 ? "planche.f17.heures.un-jour" : "planche.f17.heures.jours-n", { n: String(n) })}</option>)}
+        </select>
+      </label>
+      <label>
+        {t("planche.f17.heures.pas-minutes")}
         <select value={String(per.pasMinutes)} onChange={(e) => onPeriode({ ...per, pasMinutes: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-pas-minutes`]: "" }}>
           {PAS_MINUTES_PROPOSES.map((n) => <option key={n} value={String(n)}>{t("planche.f17.heures.minutes-n", { n: String(n) })}</option>)}
         </select>
@@ -342,6 +343,7 @@ export function SectionHeuresEnsoleillement(p: {
   readonly resultat: ResultatEnsoleillement | null;
   readonly nomsResultat: readonly string[];
   readonly surcouche: SurcoucheF17 | null;
+  readonly superposition: Superposition | null;
   readonly seuil: string;
   readonly source: string;
   readonly onSeuil: (seuil: string, source: string) => void;
@@ -429,11 +431,10 @@ export function SectionHeuresEnsoleillement(p: {
             <tbody>
               {r.faces.map((f, i) => {
                 const moyenne = surcouche?.faces[i]?.heuresParJour ?? null;
-                const classe = moyenne === null || !surcouche ? null : classeAnalyse(moyenne, surcouche.classes.min, surcouche.classes.pas);
                 const sansEchantillon = t("planche.f17.heures.conformite-valeur");
                 return (
                   <tr key={f.cle} data-planche-heures-face={f.cle}>
-                    <td>{classe !== null && <span className="planche-f17-pastille" style={{ background: surcouche?.palette[classe] }} />}{p.nomsResultat[i] ?? f.cle}</td>
+                    <td>{moyenne !== null && p.superposition && <span className="planche-f17-pastille" style={{ background: couleurSuperposition(p.superposition, moyenne) }} />}{p.nomsResultat[i] ?? f.cle}</td>
                     <td>{f.orientation === null
                       ? t("planche.f17.heures.orientation-horizontale")
                       : t("planche.f17.heures.orientation-degres", { n: nombreF17(f.orientation) })}</td>
@@ -476,28 +477,6 @@ export function SectionHeuresEnsoleillement(p: {
       )}
       </div>
     </SectionF17>
-  );
-}
-
-/** Légende commune des cartes d'analyse (socle 0), en surcouche de la vue : cinq classes d'égale étendue. */
-export function LegendeAnalyse({ classes, titre, classe, zero, decimales = 1 }: { classes: ClassesAnalyse | null; titre: string; classe?: (de: number, a: number) => string; zero?: { readonly couleur: string; readonly texte: string }; decimales?: number }) {
-  return (
-    <div className="planche-f17-legende" data-planche-legende-analyse>
-      <b>{titre}</b>
-      {classes && [...PALETTE_ANALYSE.keys()].reverse().map((i) => (
-        <div key={i} className="planche-f17-legende-classe" data-planche-legende-classe={i}>
-          <span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[i] }} />
-          {classe ? classe(classes.bornes[i] ?? 0, classes.bornes[i + 1] ?? classes.max) : t("planche.f17.heures.legende-classe", { de: nombreF17(classes.bornes[i] ?? 0, decimales), a: nombreF17(classes.bornes[i + 1] ?? classes.max, decimales) })}
-        </div>
-      ))}
-      {zero && (
-        <div className="planche-f17-legende-classe" data-planche-legende-zero>
-          <span className="planche-f17-pastille" style={{ background: zero.couleur }} />
-          {zero.texte}
-        </div>
-      )}
-      <small>{t("planche.f17.heures.legende-note")}</small>
-    </div>
   );
 }
 
@@ -641,7 +620,7 @@ export function SectionOmbresCumulees(p: {
   readonly refus: string | null;
   readonly resultat: ResultatOmbresCumulees | null;
   readonly nomsResultat: readonly string[];
-  readonly classes: ClassesAnalyse | null;
+  readonly superposition: Superposition | null;
   readonly onEffacer: () => void;
 }) {
   const r = p.resultat;
@@ -690,19 +669,16 @@ export function SectionOmbresCumulees(p: {
               </tr>
             </thead>
             <tbody>
-              {r.faces.map((f, i) => {
-                const k = p.classes ? classeAnalyse(f.moyenne * 100, p.classes.min, p.classes.pas) : 0;
-                return (
-                  <tr key={f.cle} data-planche-cumul-face={f.cle}>
-                    <td><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[k] }} />{p.nomsResultat[i] ?? f.cle}</td>
-                    <td>{t("planche.f17.heures.m2", { n: nombreF17(f.aire, f.aire < 10 ? 1 : 0) })}</td>
-                    <td><b data-planche-cumul-moyenne>{pourcentF17(f.moyenne, 0)}</b></td>
-                    <td data-planche-cumul-min>{pourcentF17(f.min, 0)}</td>
-                    <td data-planche-cumul-max>{pourcentF17(f.max, 0)}</td>
-                    <td>{t("planche.f17.cumul.hj", { n: nombreF17(jours > 0 ? f.heuresOmbre / jours : 0, 1) })}</td>
-                  </tr>
-                );
-              })}
+              {r.faces.map((f, i) => (
+                <tr key={f.cle} data-planche-cumul-face={f.cle}>
+                  <td>{p.superposition && <span className="planche-f17-pastille" style={{ background: couleurSuperposition(p.superposition, f.moyenne * 100) }} />}{p.nomsResultat[i] ?? f.cle}</td>
+                  <td>{t("planche.f17.heures.m2", { n: nombreF17(f.aire, f.aire < 10 ? 1 : 0) })}</td>
+                  <td><b data-planche-cumul-moyenne>{pourcentF17(f.moyenne, 0)}</b></td>
+                  <td data-planche-cumul-min>{pourcentF17(f.min, 0)}</td>
+                  <td data-planche-cumul-max>{pourcentF17(f.max, 0)}</td>
+                  <td>{t("planche.f17.cumul.hj", { n: nombreF17(jours > 0 ? f.heuresOmbre / jours : 0, 1) })}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
           <p className="inspecteur-aide" data-planche-cumul-definition>{t("planche.f17.cumul.definition", { h: nombreF17(jours > 0 ? r.heuresSoleilLeve / jours : 0, 1) })}</p>
@@ -972,19 +948,39 @@ export function SectionIrradiation(p: {
   readonly motifCalcul: string | null;
   readonly avancement: { readonly faits: number; readonly total: number } | null;
   readonly onAnnuler: () => void;
+  /** Archivage du fichier en cours, avant le calcul. */
+  readonly archivage: boolean;
+  /** Refus du dernier fichier choisi ; le fichier et le résultat précédents restent. */
+  readonly avisLecture: string | null;
   readonly refus: string | null;
+  /** Nom du fichier météo dont vient le résultat affiché. */
+  readonly fichierResultat: string | null;
   readonly resultat: ResultatIrradiation | null;
   readonly nomsResultat: readonly string[];
-  readonly classes: ClassesAnalyse | null;
+  readonly superposition: Superposition | null;
   readonly exporter: ReactNode;
   readonly onEffacer: () => void;
 }) {
   const r = p.resultat;
   const m = p.meteo;
+  const statuts = (
+    <>
+      {p.archivage && <p className="inspecteur-aide" role="status" data-planche-irradiation-archivage>{t("planche.f17.irradiation.archivage.en-cours")}</p>}
+      {p.avancement && (
+        <div className="planche-f17-avancement" role="status" data-planche-irradiation-avancement>
+          <progress max={p.avancement.total} value={p.avancement.faits} />
+          <span>{t("planche.f17.heures.avancement", { f: String(p.avancement.faits), t: String(p.avancement.total) })}</span>
+          <button type="button" onClick={p.onAnnuler} data-planche-irradiation-annuler>{t("planche.f17.heures.annuler")}</button>
+        </div>
+      )}
+      {p.avisLecture && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-irradiation-refus="lecture">{p.avisLecture}</p>}
+      {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-irradiation-refus="calcul">{p.refus}</p>}
+    </>
+  );
   const admis = Number(p.ecartMax.replace(",", "."));
   return (
-    <SectionF17 nom="irradiation" titre={t("planche.f17.irradiation.section")} position={p.position} refus={p.refus ? t("planche.section.irradiation.refusee") : null} resultat={r}
-      resume={t(p.avancement ? "planche.section.calcul-en-cours" : r ? "planche.section.irradiation.calculee" : m ? "planche.section.irradiation.fichier" : "planche.section.irradiation.sans-meteo")}>
+    <SectionF17 nom="irradiation" titre={t("planche.f17.irradiation.section")} position={p.position} refus={p.refus || (p.avisLecture && !r) ? t("planche.section.irradiation.refusee") : null} resultat={r}
+      resume={t(p.avancement || p.archivage ? "planche.section.calcul-en-cours" : r ? "planche.section.irradiation.calculee" : m ? "planche.section.irradiation.fichier" : "planche.section.irradiation.sans-meteo")}>
       <div className="planche-f17" data-planche-irradiation>
       {!r ? (
         <>
@@ -1047,19 +1043,13 @@ export function SectionIrradiation(p: {
           </label>
           {p.calculer}
           {p.motifCalcul && !p.avancement && <p className="inspecteur-aide" data-planche-irradiation-motif>{p.motifCalcul}</p>}
-          {p.avancement && (
-            <div className="planche-f17-avancement" role="status" data-planche-irradiation-avancement>
-              <progress max={p.avancement.total} value={p.avancement.faits} />
-              <span>{t("planche.f17.heures.avancement", { f: String(p.avancement.faits), t: String(p.avancement.total) })}</span>
-              <button type="button" onClick={p.onAnnuler} data-planche-irradiation-annuler>{t("planche.f17.heures.annuler")}</button>
-            </div>
-          )}
-          {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-irradiation-refus>{p.refus}</p>}
+          {statuts}
           <p className="inspecteur-aide">{t("planche.f17.irradiation.note")}</p>
         </>
       ) : (
         <>
-          <Ligne libelle={t("planche.f17.irradiation.fichier-meteo")} attribut="data-planche-irradiation-fichier">{t("planche.f17.irradiation.fichier-valeur", { nom: p.meteo?.nom ?? "" })}</Ligne>
+          <Ligne libelle={t("planche.f17.irradiation.fichier-meteo")} attribut="data-planche-irradiation-fichier">{t("planche.f17.irradiation.fichier-valeur", { nom: p.fichierResultat ?? "" })}</Ligne>
+          {statuts}
           <Ligne libelle={t("planche.f17.irradiation.periode")} attribut="data-planche-irradiation-periode">{t("planche.f17.irradiation.periode-valeur", { du: nomDateF17(r.periode.du.mois, r.periode.du.jour), au: nomDateF17(r.periode.au.mois, r.periode.au.jour), n: String(r.jours) })}</Ligne>
           <table className="planche-f17-tableau" data-planche-irradiation-tableau>
             <thead>
@@ -1074,10 +1064,9 @@ export function SectionIrradiation(p: {
             </thead>
             <tbody>
               {r.faces.map((f, i) => {
-                const k = p.classes ? classeAnalyse(f.moyenne, p.classes.min, p.classes.pas) : 0;
                 return (
                   <tr key={f.cle} data-planche-irradiation-face={f.cle}>
-                    <td><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[k] }} />{p.nomsResultat[i] ?? f.cle}</td>
+                    <td><span className="planche-f17-pastille" style={{ background: p.superposition ? couleurSuperposition(p.superposition, f.moyenne) : undefined }} />{p.nomsResultat[i] ?? f.cle}</td>
                     <td>{t("planche.f17.heures.m2", { n: nombreF17(f.aire, f.aire < 10 ? 1 : 0) })}</td>
                     <td><b data-planche-irradiation-moyenne>{kilo(f.moyenne)}</b></td>
                     <td>{kilo(f.min)}</td>

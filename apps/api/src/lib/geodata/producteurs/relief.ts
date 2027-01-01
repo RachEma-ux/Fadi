@@ -22,6 +22,7 @@ export const MOTIFS_TERRAIN = {
   traversee: "Aucune courbe de niveau ne traverse la zone.",
   pente: "Le relief de cette zone n’a pas de pente calculée.",
   valeur: "Le relief n’a aucune valeur dans cette zone.",
+  petite: "La zone est plus petite que le pas du relief : aucune cellule n’a son centre dans la zone.",
   taille: "La zone est trop grande pour être mesurée à la demande.",
   lecture: "Le relief publié n’a pas pu être relu.",
   mondial: "Seul le terrain mondial lu à la demande couvre cette zone : aucun relief haute résolution publié.",
@@ -35,7 +36,7 @@ const source = (s: SourceTerrain, empreinte: string): SourceAnalyse =>
   ({ nom: s.titre, edition: s.edition, publieeLe: s.publieeLe, version: s.id, empreinte, periode: s.date, licence: s.licence.nom, attribution: s.attribution });
 
 /** Ce que le producteur n'a pas donné : dit sur la fiche, jamais comblé. */
-function manques(s: SourceTerrain): string[] {
+export function manques(s: SourceTerrain): string[] {
   return [
     ...(s.referenceVerticale.statut === "declaree" ? [] : ["Référence verticale non déclarée."]),
     ...(s.qualite.etat === "non-evaluee" ? ["Précision non contrôlée : aucun point de contrôle."] : []),
@@ -50,18 +51,24 @@ async function empreinteEnregistree(ex: Executeur, s: SourceTerrain, cle: string
   return rows.length === 1 ? rows[0]!.empreinte : null;
 }
 
-/** Statistiques d'un dérivé dont le fichier est celui de l'empreinte enregistrée, avant et après la lecture. */
-async function mesurer({ ex, stockage, zone }: Lecture, s: SourceTerrain, nature: "altitude" | "pente") {
+/** Lit un dérivé dont le fichier est celui de l'empreinte enregistrée, avant et après la lecture. */
+export async function deriveConforme<T>({ ex, stockage }: Pick<Lecture, "ex" | "stockage">, s: SourceTerrain, nature: "altitude" | "pente", lire: () => Promise<T>) {
   const cle = s[nature];
   if (!stockage || !cle) throw new ServiceRefuse(503, "terrain_indisponible", "Dérivé indisponible.");
   const enregistree = await empreinteEnregistree(ex, s, cle, nature);
   const chemin = stockage.chemin(cle);
   const conforme = async () => await empreinteDerive(chemin, await stat(chemin, { bigint: true }), empreinteFichier) === enregistree;
   if (!enregistree || !await conforme()) throw new ServiceRefuse(409, "empreinte_divergente", "Dérivé différent de son empreinte.");
-  const r = await statistiquesTerrain(ex, stockage, zone.anneaux, "MNT", s.id, { nature, budget: CELLULES_FICHE });
+  const lu = await lire();
   if (!await conforme()) throw new ServiceRefuse(409, "derive_modifie", "Dérivé changé pendant la lecture.");
-  if ("indisponible" in r) throw new ServiceRefuse(409, "indisponible", r.motif);
-  return { ...r, couverte: await partCouverte(ex, s, zone.geo) ?? r.couvertureValide, sources: [source(s, enregistree)] };
+  return { lu, sources: [source(s, enregistree)] };
+}
+
+/** Statistiques d'un dérivé sur le contour exact de la zone. */
+async function mesurer(l: Lecture, s: SourceTerrain, nature: "altitude" | "pente") {
+  const { lu, sources } = await deriveConforme(l, s, nature, () => statistiquesTerrain(l.ex, l.stockage, l.zone.anneaux, "MNT", s.id, { nature, budget: CELLULES_FICHE }));
+  if ("indisponible" in lu) throw new ServiceRefuse(409, "indisponible", lu.motif);
+  return { ...lu, couverte: await partCouverte(l.ex, s, l.zone.geo) ?? lu.couvertureValide, sources };
 }
 
 /**
@@ -135,7 +142,7 @@ const lireTopographie = (l: Lecture) => avecMotif(TOPOGRAPHIE, async () => {
     return m ? topographieMondiale(l, m) : ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.relief);
   }
   const { statistiques: x, couverte, sources } = await mesurer(l, s, "altitude");
-  if (!x.cellulesValides) return ferme(TOPOGRAPHIE.analyse, MOTIFS_TERRAIN.valeur);
+  if (!x.cellulesValides) return ferme(TOPOGRAPHIE.analyse, x.cellulesZone ? MOTIFS_TERRAIN.valeur : MOTIFS_TERRAIN.petite);
   const lacunes = manques(s), v = MOTIFS_TERRAIN.valeur;
   return surLaZone(TOPOGRAPHIE, l.zone, [
     rubrique("altitude-minimale", x.min, "m", sources, v, lacunes),
@@ -153,7 +160,7 @@ const lirePentes = (l: Lecture) => avecMotif(PENTES, async () => {
   if (!s) return ferme(PENTES.analyse, await reliefMondial(l.ex, l.zone.geo, PENTES.droits) ? MOTIFS_TERRAIN.mondialPente : MOTIFS_TERRAIN.relief);
   if (!s.pente) return ferme(PENTES.analyse, MOTIFS_TERRAIN.pente);
   const { statistiques: x, couverte, sources } = await mesurer(l, s, "pente");
-  if (!x.cellulesValides) return ferme(PENTES.analyse, MOTIFS_TERRAIN.valeur);
+  if (!x.cellulesValides) return ferme(PENTES.analyse, x.cellulesZone ? MOTIFS_TERRAIN.valeur : MOTIFS_TERRAIN.petite);
   const v = MOTIFS_TERRAIN.valeur;
   return surLaZone(PENTES, l.zone, [
     rubrique("pente-moyenne", x.moyenne, "°", sources, v, manques(s).filter((m) => !m.startsWith("Référence"))),

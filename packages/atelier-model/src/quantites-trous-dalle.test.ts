@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONTRAT_COMMANDES, appliquerLot, type Commande } from "./commandes/index.js";
-import { csvTableau, genererTableau, rapportQuantitesHtml } from "./documents/tableaux.js";
+import { csvTableau, empreinteQuantites, genererTableau, rapportQuantitesHtml, tableauxDisponibles } from "./documents/tableaux.js";
+import { empreinte } from "./documents/empreinte.js";
 import { csvQuantites } from "./echanges/plan.js";
 import { importerModeleNatif, type JeuNatif } from "./import/natif.js";
 import { modeleVide, objetsDeClasse, type ModeleAtelier } from "./modele.js";
@@ -46,6 +47,20 @@ describe("LOD-4, projection des trous de dalle", () => {
     const retrait = appliquer(etat, "retrait", { type: "objet.modifier", params: { id: "d", params: { trous: [] } } });
     expect(detailsTrousDalles(retrait.etat)).toEqual([]);
     expect(quantites(retrait.etat).totaux.aireDalles).toBe(20);
+  });
+
+  it("un trou déplacé à aire égale change le rapport : son empreinte au catalogue change aussi, et revient avec lui", () => {
+    const etat = dalle(a, b);
+    const deplace = dalle(a, c);
+    const rapport = (e: ModeleAtelier) => rapportQuantitesHtml(e, { nom: "Essai", code: "E" }, 1);
+    expect(rapport(deplace)).not.toBe(rapport(etat));
+    expect(empreinteQuantites(deplace)).not.toBe(empreinteQuantites(etat));
+    expect(empreinteQuantites(dalle(a, b))).toBe(empreinteQuantites(etat));
+  });
+
+  it("sans trou ni noyau, l'empreinte d'un rapport déjà produit ne change pas", () => {
+    const etat = dalle();
+    expect(empreinteQuantites(etat)).toBe(empreinte(tableauxDisponibles().map((t) => genererTableau(etat, t).empreinte).join("")));
   });
 
   it("la sous-section ne modifie ni le total de la synthèse ni les deux CSV historiques", () => {

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { IDENTITE, type Modele, ajouterRectangle, construireMaillageImporte, modeleVide, modifierAnnotations, peindreFacesCote, poserObjetsImportes } from "./geometrie-libre.js";
 import { decomposerGlb, lireAccesseurs, matieresTextureesDeLaScene, preparerScenePresentation } from "./scene-presentation.js";
 import { exporterGltf } from "./echanges-gltf.js";
-import { TRIANGLES_MAX, joindreAretes, retirerContacts } from "./scene-surfaces.js";
+import { TRIANGLES_MAX, joindreAretes, retirerContacts, travailSurfaces } from "./scene-surfaces.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
 type Pave = readonly [number, number, number, number, number, number];
@@ -147,20 +147,20 @@ describe("bords entre surfaces voisines", () => {
       return { json, tableaux: [Float32Array.from(p), Uint32Array.from(idx)] };
     };
 
-    it("45 000 triangles se joignent sans figer la page", () => {
+    it("45 000 triangles se joignent sans figer la page", { timeout: 60_000 }, () => {
       const { json, tableaux } = boule(45_000);
       expect(tableaux[1]!.length / 3).toBeLessThan(TRIANGLES_MAX);
-      const debut = performance.now();
+      const avant = travailSurfaces.lectures;
       joindreAretes(json, tableaux);
-      // Environ 0,6 s sur un poste ordinaire ; 4 s avec des cases de taille fixe.
-      expect(performance.now() - debut).toBeLessThan(2500);
+      // Le travail est compté, pas chronométré : 49 lectures par triangle, 4 300 avec des cases de taille fixe.
+      expect((travailSurfaces.lectures - avant) / 45_000).toBeLessThan(150);
     });
 
     it("au-delà de la limite, ses faces restent telles quelles", () => {
       const { json, tableaux } = boule(2 * TRIANGLES_MAX);
-      const debut = performance.now();
+      const avant = travailSurfaces.lectures;
       const r = joindreAretes(json, retirerContacts(json, tableaux).tableaux).tableaux;
-      expect(performance.now() - debut).toBeLessThan(1000);
+      expect(travailSurfaces.lectures - avant).toBe(0);
       r.forEach((x, i) => expect(x).toBe(tableaux[i]));
     });
   });

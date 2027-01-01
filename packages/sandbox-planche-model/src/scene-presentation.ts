@@ -26,6 +26,7 @@ import { exporterGltf, matiereTexturee } from "./echanges-gltf.js";
 import type { TypeImageTexture } from "./textures.js";
 import { MARQUE_SITUES } from "./copie-sans-position.js";
 import { calquesDuModele, lireAnimationCalquesC2, LOCAUX_PAR_CALQUE_MAX, type AnimationCalquesC2 } from "./presentation-calques.js";
+import { type ChoixAbords, modeleAvecAbords } from "./abords-presentation.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { aireFaceMonde } from "./metres.js";
 import { niveauxTries } from "./niveaux.js";
@@ -528,8 +529,10 @@ function materiauNeutre(json: Json): void {
  * Prépare la scène de présentation de la Planche : versions complète et allégée, avec caméras, étiquettes et plan de vol.
  * Rien n'est écrit dans le modèle. Même modèle et mêmes images, mêmes octets. `images` : par matière texturée.
  */
-export function preparerScenePresentation(m: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number; readonly images?: ReadonlyMap<Id, ImagesMatiere>;
+export function preparerScenePresentation(mBrut: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number; readonly images?: ReadonlyMap<Id, ImagesMatiere>;
+  /** X-360 : abords montrés ; absent = la Planche telle quelle. */ readonly abords?: ChoixAbords;
   readonly calquesC2?: { readonly animation: AnimationCalquesC2; readonly occurrences: ReadonlyMap<Id, string> } } = {}): ScenePresentation {
+  const m = o.abords ? modeleAvecAbords(mBrut, o.abords) : mBrut;
   const budget = o.budget ?? BUDGET_TRIANGLES_ALLEGEE;
   const ecartMax = o.ecartMax ?? ECART_ALLEGEE;
   const images = o.images ?? new Map<Id, ImagesMatiere>();

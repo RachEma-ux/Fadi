@@ -312,7 +312,7 @@ describe("E66 · zone d'étude lue par un autre compte que l'auteur", () => {
 
   it("nom et surface figés : lus par qui peut exporter, sans identifiant de zone", () => {
     const lue = publicationSitePourLecteur(avecZoneFigee(), { auteur: false, exporte: true });
-    expect(lue.rapport.zoneEtude).toEqual({ nom: "Zone nord", surfaceM2: 1235 });
+    expect(lue.rapport).toHaveProperty("zoneEtude", { nom: "Zone nord", surfaceM2: 1235 });
     expect(JSON.stringify(lue)).not.toContain("zone-privee");
     expect(lue.rapport.resultats).toEqual(avecZoneFigee().rapport.resultats);
     expect(LIMITES_LUES(lue)).toEqual([LIMITE_RESULTATS_SITE.code]);

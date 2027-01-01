@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { libelleSurface, pointGeographique, type PointGeographique } from "@parcours/geodata-model";
+import { SectionEtudes, type Pliage } from "./SectionEtudes";
 import { tamponAuPoint, type TamponCarte } from "../etat/selection-mesures";
 
 const nombre = (v: string): number => /^[-+]?\d+(?:[.,]\d+)?$/.test(v.trim()) ? Number(v.trim().replace(",", ".")) : NaN;
@@ -8,14 +9,15 @@ export function TamponPonctuel(p: {
   readonly centreCarte?: PointGeographique | null | undefined;
   readonly tampon: TamponCarte | null;
   onTampon(tampon: TamponCarte | null): void;
+  readonly pliage: Pliage;
 }) {
   const [lon, definirLon] = useState("");
   const [lat, definirLat] = useState("");
   const [rayon, definirRayon] = useState("");
   const [refus, definirRefus] = useState(false);
   return (
-    <details className="gd-formulaire" data-gd-tampon>
-      <summary>Tampon ponctuel</summary>
+    <SectionEtudes cle="tampon" marque="data-gd-tampon" icone="circle-dashed" titre="Tampon ponctuel" pliage={p.pliage}
+      resume={p.tampon ? <><span>Surface indicative</span>{": "}{libelleSurface(p.tampon.surfaceM2)}</> : "Aucun aperçu"}>
       <form onSubmit={(e) => {
         e.preventDefault();
         const centre = pointGeographique(nombre(lon), nombre(lat));
@@ -38,6 +40,6 @@ export function TamponPonctuel(p: {
         {refus && <p className="gd-alerte" role="alert">Tampon non évalué : vérifiez le centre et le rayon.</p>}
         {p.tampon && <p className="gd-mesure" role="status" data-gd-tampon-resultat><span>Surface indicative</span>{": "}{libelleSurface(p.tampon.surfaceM2)}</p>}
       </form>
-    </details>
+    </SectionEtudes>
   );
 }

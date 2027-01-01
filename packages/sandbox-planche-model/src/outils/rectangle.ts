@@ -38,7 +38,9 @@ import {
   viserLibre,
   viserSurPlan,
   vue,
+  lieuTrace,
 } from "./commun-formes.js";
+import { optionsTrace, versContexteEdition } from "./selection.js";
 import type { ContexteOutil, MachineOutil, Touche, Transition } from "./machine.js";
 
 export const ID_RECTANGLE = "rectangle";
@@ -125,7 +127,11 @@ function creer(etat: EtatRectangle, ctx: ContexteOutil, p: ParamsRectangle, text
   const base = remplace ? remplace.avant : ctx.modele;
   try {
     const g = geometrieRectangle(p);
-    const r = ajouterRectangle(base, g.coin, g.cote1, g.cote2);
+    const r = ajouterRectangle(base, g.coin, g.cote1, g.cote2, optionsTrace({ ...ctx, modele: base }));
+    // Geste rejouable : dans le repère du groupe ouvert, comme la Ligne.
+    const avant = { ...ctx, modele: base };
+    const L = versContexteEdition(avant);
+    const coin = L(g.coin);
     return {
       etat: {
         ...etat,
@@ -136,12 +142,12 @@ function creer(etat: EtatRectangle, ctx: ContexteOutil, p: ParamsRectangle, text
         contraint: false,
         texte,
         erreur: null,
-        derniere: { avant: base, apres: r.modele, params: p },
+        derniere: { avant: base, apres: r.modele, params: p, lieu: lieuTrace(ctx) },
       },
       modele: r.modele,
       operation: outil(ID_RECTANGLE).libelle,
-      operationRejouable: operationRejouable({ genre: "rectangle", cote1: g.cote1, cote2: g.cote2,
-        ancrage: ancrageTrace(g.coin, centreSelectionRejouable({ modele: base, selection: ctx.selection, separateurDecimal: ctx.separateurDecimal }, ctx.selection)) }),
+      operationRejouable: operationRejouable({ genre: "rectangle", cote1: sub(L(add(g.coin, g.cote1)), coin), cote2: sub(L(add(g.coin, g.cote2)), coin),
+        ancrage: ancrageTrace(coin, centreSelectionRejouable(avant, ctx.selection)) }),
       ...(remplace ? { remplaceDernier: true } : {}),
     };
   } catch (e) {

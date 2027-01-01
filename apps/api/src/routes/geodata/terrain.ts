@@ -8,9 +8,10 @@
  * (404). Réponses privées (`private`), jamais un cache public. `GEODATA_TERRAIN_ENABLED=false` ferme tout (404).
  * Chaque résultat numérique porte sa source : version, pas, référence verticale, état de qualité, étiquette, attribution.
  */
+import { existsSync } from "node:fs";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
-import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
+import { LIMITES_FOND_MONDIAL, lireDemandeSurface, motifEchecExport, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
 import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, espacePersonnel, journal, porteEncore, rolesDe } from "../../lib/geodata/acces.js";
@@ -27,8 +28,12 @@ import {
   tuileCourbesDistante, tuileTerrain, type SourceTerrain, type StyleTuile,
   type Autorisation,
 } from "../../lib/geodata/terrain/services.js";
+import { surfaceTerrain } from "../../lib/geodata/terrain/surface.js";
+import { contexteRelief } from "../../lib/geodata/contexte-relief.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
-import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur } from "../../lib/geodata/terrain/exports.js";
+import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur, exportsDuDemandeur } from "../../lib/geodata/terrain/exports.js";
+import { cleObjetTerrain, lireConfigDerives, lireEtatCopie, OUVERTURE_COPIE_MAX_MS } from "../../lib/geodata/terrain/stockage-derives.js";
+import { envoyerFichier } from "../../lib/stockage-objet/index.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 
 export const terrainRouter = Router();
@@ -48,7 +53,7 @@ const service = (f: (req: Request, res: Response) => Promise<unknown>) => async 
   try {
     await f(req, res);
   } catch (e) {
-    if (e instanceof ServiceRefuse) return erreur(res, e.statut, e.code, e.message);
+    if (e instanceof ServiceRefuse) return erreur(res, e.statut, e.code, e.message, e.details);
     next(e);
   }
 };
@@ -177,6 +182,45 @@ terrainRouter.post("/terrain/visibilite", calculsVisibilite, service(async (req,
   res.once("close", () => controle.abort());
   const lecture = await lireVisibilite(pool, stockageSiConfigure(), req.body, controle.signal);
   if (!controle.signal.aborted) res.json(lecture);
+}));
+
+/** Lecture de surface bornée par compte : chaque appel relit le fichier d'altitude et les droits. */
+const lecturesSurface = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `terrain-surface:${req.user?.id ?? ""}`,
+  message: { error: "too_many_requests", message: "Trop de lectures de relief : réessayez dans une minute." },
+});
+
+/** SRC-4e : surface de la version imposée, cellules natives, reçu attesté (contrat `geodata-model/terrain/surface.ts`). */
+terrainRouter.post("/terrain/surface", lecturesSurface, service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const demande = lireDemandeSurface(req.body);
+  if (!demande.ok) throw new ServiceRefuse(400, "invalid_input", demande.motif);
+  res.json(await surfaceTerrain(pool, stockageSiConfigure(), demande.valeur));
+}));
+
+const lecturesContexte = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `terrain-contexte:${req.user?.id ?? ""}`,
+  message: { error: "too_many_requests", message: "Trop de lectures de contexte : réessayez dans une minute." },
+});
+
+/** PLA-110 : objets dont un relevé archivé atteste la place sur ce MNT ; aucune preuve ne vient de la demande. */
+terrainRouter.post("/terrain/contexte", lecturesContexte, service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const demande = lireDemandeSurface({ ...(req.body as object), produit: "MNT", facteur: 1 });
+  if (!demande.ok) throw new ServiceRefuse(400, "invalid_input", demande.motif);
+  const { versionId, empreinte, emprise } = demande.valeur;
+  const controle = new AbortController();
+  res.once("close", () => controle.abort());
+  const recu = await contexteRelief(pool, stockageSiConfigure(), { versionId, empreinte, emprise }, controle.signal);
+  if (!controle.signal.aborted) res.json(recu);
 }));
 
 terrainRouter.post("/terrain/profil", service(async (req, res) => {
@@ -312,15 +356,20 @@ terrainRouter.post("/terrain/exports", service(async (req, res) => {
   const c = await pool.connect();
   try {
     const r = await demanderExport(c, b.versionId, req.user!.id, b.format, b.emprise, b.equidistance);
-    res.status(202).json({ id: r.id, etat: "en_attente", equidistance: r.equidistance, message: "Export préparé en tâche de fond par le travailleur terrain ; disponible 24 h pour vous seul." });
+    res.status(202).json({ id: r.id, etat: "en_attente", equidistance: r.equidistance, message: "Export préparé en tâche de fond par le travailleur terrain pour vous seul." });
   } finally {
     c.release();
   }
 }));
 
+terrainRouter.get("/terrain/exports", service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ exports: await exportsDuDemandeur(pool, req.user!.id) });
+}));
+
 terrainRouter.get("/terrain/exports/:id", service(async (req, res) => {
   const e = await exportDuDemandeur(pool, String(req.params["id"]), req.user!.id);
-  res.json({ id: e.id, etat: e.etat, format: e.format, nomFichier: e.nom_fichier, taille: e.taille, empreinte: e.empreinte, motif: e.motif_echec, expireLe: e.expire_le, versionId: e.terrain_version_id });
+  res.json({ id: e.id, etat: e.etat, format: e.format, nomFichier: e.nom_fichier, taille: e.taille, empreinte: e.empreinte, motif: motifEchecExport(e.motif_echec), expireLe: e.expire_le, versionId: e.terrain_version_id });
 }));
 
 terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {
@@ -339,7 +388,31 @@ terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {
   }
   await journal(req.user!.id, "terrain.export.telechargement", e.id, "succes", { versionId: e.terrain_version_id });
   res.setHeader("Cache-Control", "private, no-store");
-  res.download(stockage().chemin(e.cle_stockage), e.nom_fichier ?? "export");
+  const chemin = stockage().chemin(e.cle_stockage);
+  // Fichier perdu sur le volume et copie activée (E28) : mêmes contrôles ci-dessus, octets vérifiés contre la base.
+  if (e.empreinte && e.taille !== null && !existsSync(chemin) && lireConfigDerives()) {
+    res.attachment(e.nom_fichier ?? "export");
+    try {
+      await envoyerFichier(res, { content: null, objetCle: cleObjetTerrain(e.cle_stockage) }, { sha256: e.empreinte, taille: e.taille }, undefined, OUVERTURE_COPIE_MAX_MS);
+    } catch (e2) {
+      // La personne lit « momentanément indisponible » ; l'exploitant doit savoir quel fichier, et si la copie est altérée.
+      console.error(`Export absent du volume, copie illisible : ${e.cle_stockage} (${(e2 as Error).message}).`);
+      res.removeHeader("Content-Disposition");
+      throw new ServiceRefuse(503, "fichier_indisponible", "Le fichier de cet export est momentanément indisponible : réessayer plus tard ou le demander de nouveau.");
+    }
+    return;
+  }
+  res.download(chemin, e.nom_fichier ?? "export");
+}));
+
+/** État de la copie des dérivés (E28) : fichiers en défaut nommés, tels que le travailleur les a consignés en dernier. */
+terrainRouter.get("/terrain/administration/copie", service(async (req, res) => {
+  if (!(await capacites(req.user!.id)).has("publier-version")) {
+    await journal(req.user!.id, "admin.refuse", req.path, "refus", { capacites: ["publier-version"] });
+    throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+  }
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ active: lireConfigDerives() !== null, etat: await lireEtatCopie(pool) });
 }));
 
 /** Publication d'une version acceptée, ou retour arrière vers une version remplacée (responsable de publication). */

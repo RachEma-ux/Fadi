@@ -37,6 +37,8 @@ export interface GeometrieCoucheDiagramme {
 
 export interface LectureGeometrieDiagramme {
   readonly referenceVerdict: string;
+  /** Centre de la projection locale (longitude, latitude), pour poser les repères de la composition courante. */
+  readonly centre?: readonly [number, number];
   readonly couches: readonly GeometrieCoucheDiagramme[];
 }
 

@@ -29,13 +29,15 @@ export function creerControleurEnveloppe(rendre: (r: ResultatControleEnveloppe |
   const hote = new HoteWorker({
     creer,
     delaiMs: SANS_DELAI_MS,
+    // Contrôle lancé par l'application pendant le dessin : il passe après les calculs demandés.
+    fond: true,
     // Comme avant : toujours le travailleur fourni par `creer` (jamais de calcul direct sur le fil principal).
     workerDisponible: () => true,
   });
   return {
     demander(m) {
       const demande: DemandeControleEnveloppe = { modele: m };
-      hote.demander<ReponseControleEnveloppe>(NATURE_ENVELOPPE, demande, { canal: CANAL }).then(
+      hote.demander<ReponseControleEnveloppe>(NATURE_ENVELOPPE, demande, { canal: CANAL, chargeImmuable: true }).then(
         (r) => rendre(r.resultat, null),
         (e: unknown) => { if (!estEcartee(e)) rendre(null, messageCalcul(e)); },
       );

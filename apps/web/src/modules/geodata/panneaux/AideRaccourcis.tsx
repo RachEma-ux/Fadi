@@ -12,6 +12,7 @@ const LIBELLES_CARTE_OSM: Record<CommandeCarteOsm, string> = {
   basculer: "Carte d'une couche OpenStreetMap : ajouter à la carte ou retirer de la carte",
   "lire-bloc": "Carte d'une couche OpenStreetMap : lire par emprise anonymisée",
   fiche: "Carte d'une couche OpenStreetMap : fiche de la couche",
+  reessayer: "Carte d'une couche OpenStreetMap : réessayer une lecture en échec",
 };
 
 const affiche = (t: string) => t.replace("ArrowUp", "↑").replace("ArrowDown", "↓");

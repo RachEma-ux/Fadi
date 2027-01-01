@@ -146,16 +146,20 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "POST /projects/:projectId/steps/:stepNumber/harmonie/:proposalId",
       "GET /projects/:projectId/steps/:stepNumber/site/site-projet",
       "POST /projects/:projectId/steps/:stepNumber/site/site-projet",
+      "POST /projects/:projectId/steps/:stepNumber/site/site-projet/ouvrir",
+      "POST /projects/:projectId/steps/:stepNumber/site/site-projet/revenir",
     ],
     champs: mots(`
-      acceptedHash adaptedText alternatives approachStatus backContext baseline benefit choice columns conditions cree
-      currentVersion decisionVersion decor deliverable donnee edge edgeAssumed expectedVersion fields floors form
-      frontContext frontage frontageEdge generatedAt generatedHash geo goal gross harmonie harmonieOptions headline
-      history hypothese hypothesis incoming inputs intro key local method model modifieLe notes number observedAt
-      officialArea originLabel originStale originalText orphaned parcel phase polys proof proposal proposals range raw
-      recommendation recommended retained retainedCount roomId rooms slabNet snapshot sourceStatus sourceType
-      spaceCount stage stairs stale staleRetainedCount stateLabel targets text topic tradeoff transmitsTo validation
-      vertexCount vertexIds voidArea why zones zoning
+      acceptedHash adaptedText alternatives approachStatus backContext baseline benefit choice columns
+      conditions confirme cree currentVersion decisionVersion decor deliverable donnee edge edgeAssumed etat
+      expectedVersion fields floors form frontContext frontage frontageEdge generatedAt generatedHash geo goal
+      gross harmonie harmonieOptions headline history hypothese hypothesis incoming inputs intro key local
+      method model modifieLe modifiees notes number observedAt officialArea originLabel originStale originalText
+      orphaned ouvertLe ouvertPar parMoi parcel parcelId parcelle parcelleChangee permis phase polys proof
+      proposal proposals range raw recommendation recommended retained retainedCount retour revisionAttendue
+      roomId rooms siteId slabNet snapshot sourceStatus sourceType spaceCount stage stairs stale
+      staleRetainedCount stateLabel targets text topic tradeoff transmitsTo validation vertexCount vertexIds
+      voidArea why zones zoning
     `),
     dictionnaires: mots("current fields proposals"),
     libres: mots("points"),
@@ -543,8 +547,8 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     ],
     champs: mots(`
       bordereau calcul classement coefficient devise empreinteApercu empreinteBordereau estimatifs estimation evalues
-      genre grandeurs horsQuantite lot lots montant motifsQuantite partageLe peutRetirer postes prixUnitaire quantite
-      refus sourcePrix sousTotal
+      genre grandeurs horsBordereau horsQuantite lecteurs limite lot lots montant motifsQuantite partageLe partageOuvert peutRetirer postes prixUnitaire quantite
+      refus regleSurface sourcePrix sousTotal
     `),
   },
   "temps-reel.ts": {
@@ -1203,7 +1207,7 @@ export const CANAUX = mots(`
 `);
 
 /** Champs des réponses faites à l'agent d'un compte (`studio-agents.ts`), en plus de ceux des routes de Studio. */
-export const AGENTS = mots("dimensions emprise ensemble famille max min objetsOmis");
+export const AGENTS = mots("approchee dimensions emprise ensemble famille legende max metresParPixel min nombres nonDessines objetsOmis supprimes vue");
 
 /** Champs et dictionnaires d'une forme, avec ceux du fichier qu'elle reprend. */
 export function champsServis(f: Pick<Forme, "champs" | "dictionnaires" | "avec">): { champs: ReadonlySet<string>; dictionnaires: ReadonlySet<string> } {

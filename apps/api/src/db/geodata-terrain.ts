@@ -15,6 +15,9 @@
  *   npm run geodata:terrain -- --exports                                  prépare les exports en attente, efface les expirés
  *   npm run geodata:terrain -- --continu [secondes]                       travailleur : traitements et exports en boucle
  *                                                                         (battement pour la sonde de vie, dist/terrain-sonde-vie.js)
+ *   npm run geodata:terrain -- --derives-objet [--rapatrier]              copie des dérivés et exports dans le stockage objet (E28,
+ *                                                                         FADI_TERRAIN_DERIVES=miroir) : une passe et son bilan ;
+ *                                                                         --rapatrier remet les dérivés perdus sur le volume
  *   npm run geodata:terrain -- --essai-gdal                              essai du travailleur sur une fixture « test seulement »
  *   npm run geodata:terrain -- --distant-serveur                         service terrain-distant (fond mondial à la demande, TER-09)
  *   npm run geodata:terrain -- --distant-etat                            état du service terrain-distant (cache, budget)
@@ -30,6 +33,8 @@
  * `GEODATA_TERRAIN_DIR` ; quota `GEODATA_TERRAIN_QUOTA_GO` (60 par défaut ; 30 en préproduction, TER-D7 révisée). Base : `DATABASE_URL`.
  * Stockage hybride (SU-5) : `GEODATA_TERRAIN_DISTANT_TTL_S` = durée de vie d'un bloc du cache distant (secondes, 60 à
  * 30 jours) ; absente, aucune (et un plan hybride n'est pas exécuté). Même valeur pour le service et le travailleur.
+ * Lecture sans copie (GWS-517) : `GEODATA_TERRAIN_DISTANT_SANS_COPIE` = fiches distantes, séparées par des virgules, dont le
+ * service n'écrit aucun bloc. Le travailleur le demande au service (`GEODATA_TERRAIN_DISTANT_URL`) avant un plan distant.
  */
 import "dotenv/config";
 import { existsSync, readFileSync } from "node:fs";
@@ -38,11 +43,11 @@ import { Pool } from "pg";
 import { connexionPerdue, optionsPoolTravailleur, surveillerPool } from "./pool-options.js";
 import { avecConnexion, boucleTravailleur } from "../lib/boucle-travailleur.js";
 import { cheminBattement, ecrireBattement } from "../lib/battement-travailleur.js";
-import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain, accord } from "@parcours/geodata-model";
+import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, OCCUPATION_DISTANTE, type EtatTerrain, accord } from "@parcours/geodata-model";
 import { dossierFiches, fichesLivrees, lireFiche } from "../lib/geodata/terrain/fiches.js";
 import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain, importerTerrainDistant, leverQuarantaine } from "../lib/geodata/terrain/import.js";
-import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, QUOTA_CACHE_DEFAUT, ServiceDistant, sourcesDistantes } from "../lib/geodata/terrain/distant.js";
+import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, fichesSansCopieNonTenues, QUOTA_CACHE_DEFAUT, ServiceDistant, serviceLitSansCopie, sourcesDistantes } from "../lib/geodata/terrain/distant.js";
 import { rm } from "node:fs/promises";
 import { acquerir } from "../lib/geodata/terrain/acquisition.js";
 import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
@@ -50,7 +55,8 @@ import { serviceConnecteurs } from "../lib/geodata/acquisitions/connecteur-servi
 import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
 import { adaptateurFicheQualifiee, adaptateurTerrain, lancerChaineImport, rendreBail, traiterUneExecution, type PriseEnCours } from "../lib/geodata/acquisitions/execution.js";
 import { controlerQualite, deciderRevue, traiterVersion, versionsATraiter } from "../lib/geodata/terrain/traitement.js";
-import { expirerExports, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
+import { expirerExports, lireDureeExportsTerrainHeures, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
+import { bilanEnDefaut, decrireBilanDerives, DUREE_PASSE_MANUELLE_MS, PASSE_DERIVES_MS, piloteDerives, consignerCopie, rapatrierDerives, suivreDefauts, synchroniserDerives, type DefautDerive } from "../lib/geodata/terrain/stockage-derives.js";
 import { publierVersion } from "../lib/geodata/terrain/services.js";
 import { calculerDerives } from "../lib/geodata/terrain/derives.js";
 import { ecrireFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
@@ -109,7 +115,8 @@ async function principal(): Promise<void> {
   if (process.argv.includes("--distant-serveur")) {
     // Service terrain-distant (TER-09) : seul à sortir vers Internet, vers les seules adresses des fiches livrées ; aucune base.
     const st = stockage();
-    const sources = sourcesDistantes(fichesLivrees().map((n) => lireFiche(n, true)));
+    // L'occupation du sol à 10 m passe par le même service : même liste fermée, même budget, même cache.
+    const sources = [...sourcesDistantes(fichesLivrees().map((n) => lireFiche(n, true))), OCCUPATION_DISTANTE];
     const nombreEnv = (nom: string, defaut: number, min: number, max: number) => {
       const v = process.env[nom];
       if (v === undefined || v === "") return defaut;
@@ -129,6 +136,7 @@ async function principal(): Promise<void> {
         delaiMs: nombreEnv("GEODATA_TERRAIN_DISTANT_DELAI_MS", BUDGET_DISTANT_DEFAUT.delaiMs, 1000, 120_000),
       },
       horsCache: () => st.utilisationHorsCache(),
+      sansCopie: (process.env["GEODATA_TERRAIN_DISTANT_SANS_COPIE"] ?? "").split(",").map((c) => c.trim()).filter(Boolean),
       ttlMs: ((t) => (t === null ? null : t * 1000))(ttlCacheDistant()),
     });
     await st.preparer();
@@ -161,6 +169,10 @@ async function principal(): Promise<void> {
     console.log(`Déposé : depot/${d.fichier.nom} (${r.taille} octets, SHA-256 ${r.empreinte}).`);
     return;
   }
+  const continu = process.argv.includes("--continu");
+  const optionsExports = continu || process.argv.includes("--exports")
+    ? { dureeHeures: lireDureeExportsTerrainHeures(process.env["GEODATA_TERRAIN_EXPORT_DUREE_HEURES"]) }
+    : null;
   // Pool réglé et surveillé (B0e) : une coupure de la base n'arrête plus le processus sur un « error » non écouté.
   const pool = surveillerPool(new Pool(optionsPoolTravailleur(process.env["DATABASE_URL"], "fadi-terrain")), "fadi-terrain");
   try {
@@ -171,7 +183,7 @@ async function principal(): Promise<void> {
       const adaptateurs = [
         adaptateurFicheQualifiee({ lancer: lancerChaineImport(), service: serviceConnecteurs() }),
         ...(st ? [adaptateurTerrain({
-          stockage: st, quotaOctets: quotaOctets(), ttlServiceSecondes: ttlCacheDistant(),
+          stockage: st, quotaOctets: quotaOctets(), ttlServiceSecondes: ttlCacheDistant(), litSansCopie: (cle) => serviceLitSansCopie(cle),
           acquerir: (s, d, o) => acquerir(s, d, o),
           importer: (c, s, d, o) => importerTerrain(c, s, d, o),
           dejaImporte: (c, d) => dejaImporteDepuisFiche(c, d),
@@ -277,11 +289,18 @@ async function principal(): Promise<void> {
       }
       return;
     }
-    if (process.argv.includes("--exports") || process.argv.includes("--continu")) {
+    if (optionsExports) {
       const pause = Number(argument("continu") ?? 30);
-      const continu = process.argv.includes("--continu");
       const pauseMs = Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000;
       const battement = cheminBattement();
+      let derniereAlerte = "";
+      // Copie dans le stockage objet (E28) : null sans FADI_TERRAIN_DERIVES=miroir, et rien ne change.
+      const copie = piloteDerives();
+      let prochainePasse = 0;
+      let defautPrecedent = false;
+      let suiteCopie: string | null = null;
+      let defautsCopie: DefautDerive[] = [];
+      let etatConsigne: string | null = null;
       // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
       // Sonde de vie (terrain-worker) : battement au début de chaque tour et de chaque pause.
       await boucleTravailleur({
@@ -289,12 +308,19 @@ async function principal(): Promise<void> {
         tour: () => avecConnexion(pool, async (client) => {
           let n = 0;
           if (continu) for (const id of await versionsATraiter(client)) {
-            try { await traiterVersion(client, stockage(), id, null); console.log(`Traitée : ${id}`); } catch (e) {
+            try { await traiterVersion(client, stockage(), id, null); prochainePasse = 0; console.log(`Traitée : ${id}`); } catch (e) {
               // La perte de la base interrompt le tour (repris) au lieu d'être comptée comme un échec du traitement.
               if (connexionPerdue(e)) throw e;
               console.error(`Échec du traitement ${id} : ${(e as Error).message}`);
             }
           }
+          // « Aucune copie » se vérifie à chaque passage, pas seulement à l'exécution du plan. Un service muet est signalé
+          // de même, sans arrêter le tour.
+          const alerte = await fichesSansCopieNonTenues(client).then(
+            (f) => (f.length ? `Lecture sans copie non tenue par le service distant : ${f.join(", ")}. Rétablir GEODATA_TERRAIN_DISTANT_SANS_COPIE.` : ""),
+            (e: unknown) => { if (connexionPerdue(e)) throw e; return `Lecture sans copie non vérifiée : ${(e as Error).message}`; });
+          if (alerte && alerte !== derniereAlerte) console.error(alerte);
+          derniereAlerte = alerte;
           // Avant tout nouvel export : octets d'un tour interrompu relus contre l'état en base (COMMIT à l'issue inconnue).
           // Une erreur de la relecture autre qu'une perte de la base (volume, droits) est journalisée sans arrêter les
           // exports du tour (revue de Codex A sur #753).
@@ -306,11 +332,44 @@ async function principal(): Promise<void> {
             console.error(`Relecture des exports interrompue : ${(e as Error).message}`);
           }
           // Bail renouvelé sur une autre connexion du pool pendant la préparation (B5).
-          while (await traiterUnExport(client, stockage(), { renouvellement: pool })) n++;
+          while (await traiterUnExport(client, stockage(), { ...optionsExports, renouvellement: pool })) n++;
           const expires = await expirerExports(client, stockage());
           if (n || expires) console.log(`Exports préparés : ${n} ; expirés effacés : ${expires}.`);
+          if (copie && (n || expires || Date.now() >= prochainePasse)) {
+            prochainePasse = Date.now() + PASSE_DERIVES_MS;
+            try {
+              const b = await synchroniserDerives(client, stockage(), copie, { depuis: suiteCopie });
+              suiteCopie = b.suite;
+              defautsCopie = suivreDefauts(defautsCopie, b);
+              const defaut = bilanEnDefaut(b);
+              // Suite des copies au tour suivant ; de simples contrôles restants attendent la passe ordinaire (service lent).
+              if (b.copies && b.enRetard && !b.panne) prochainePasse = 0;
+              if (defaut) console.error(`Copie des dérivés : ${decrireBilanDerives(b)}.`);
+              else if (b.copies || b.purges || defautPrecedent) console.log(`Copie des dérivés : ${decrireBilanDerives(b)}.`);
+              if (continu) etatConsigne = await consignerCopie(client, etatConsigne, b, defautsCopie); // lu par l'administration GeoData
+              defautPrecedent = defaut;
+            } catch (e) {
+              if (connexionPerdue(e)) throw e;
+              console.error(`Copie des dérivés interrompue : ${(e as Error).message}`);
+            }
+          }
         }),
       });
+      return;
+    }
+    if (process.argv.includes("--derives-objet")) {
+      const copie = piloteDerives();
+      if (!copie) throw new Error("Copie des dérivés non activée : régler FADI_TERRAIN_DERIVES=miroir et les variables FADI_S3_*.");
+      const passe = () => synchroniserDerives(pool, stockage(), copie, { dureeMaxMs: DUREE_PASSE_MANUELLE_MS });
+      let b = await passe();
+      if (process.argv.includes("--rapatrier") && !b.panne) {
+        const { remis, nonRemis } = await rapatrierDerives(stockage(), copie, b.aRapatrier.filter((r) => r.cle.startsWith("derives/")));
+        console.log(`Dérivés remis sur le volume : ${remis.length ? remis.join(", ") : "aucun"}.`);
+        if (nonRemis.length) console.error(`Dérivés non remis : ${nonRemis.join(", ")}.`);
+        if (remis.length) b = await passe();
+      }
+      console.log(`Copie des dérivés : ${decrireBilanDerives(b)}.`);
+      if (bilanEnDefaut(b)) process.exitCode = 1;
       return;
     }
     if (argument("decider")) {
@@ -334,7 +393,7 @@ async function principal(): Promise<void> {
       return;
     }
     const fiches = existsSync(dossierFiches()) ? fichesLivrees() : [];
-    console.log("Usage : --telecharger <fiche> | --importer <fiche> --par <courriel> | --lever <id> --par <courriel> --motif … | --traiter [<id>] | --controler <id> --points <csv> --methode … --par <courriel> | --decider <id> --decision … --motif … --par <courriel> | --etat | --essai-gdal | --distant-serveur | --distant-etat | --distant-vider | --acquisitions [--continu-acquisitions <s>]");
+    console.log("Usage : --telecharger <fiche> | --importer <fiche> --par <courriel> | --lever <id> --par <courriel> --motif … | --traiter [<id>] | --controler <id> --points <csv> --methode … --par <courriel> | --decider <id> --decision … --motif … --par <courriel> | --etat | --derives-objet [--rapatrier] | --essai-gdal | --distant-serveur | --distant-etat | --distant-vider | --acquisitions [--continu-acquisitions <s>]");
     console.log(`Fiches livrées : ${fiches.join(", ") || "aucune"}`);
   } finally {
     await pool.end();

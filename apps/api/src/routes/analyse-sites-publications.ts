@@ -27,7 +27,7 @@
  *
  * L14b, publication figée (migration 0117). Publier une révision, c'est l'exporter vers le projet : le propriétaire de
  * l'étude rattachée, avec le droit d'écriture sur le projet, publie une révision que la route d'export servirait
- * telle quelle (déclarations résolues, sources et contexte autorisés pour l'export, relus dans la transaction). Le
+ * telle quelle (déclarations résolues, sources autorisées pour l'export, site et zones relus dans la transaction). Le
  * rapport est composé par le modèle depuis la révision scellée seulement (`composerRapportSite`), puis enregistré avec
  * l'empreinte SHA-256 de son contenu canonique. La même demande est rejouée en 200 ; une demande réutilisée pour autre
  * chose est refusée (409). À chaque lecture, l'empreinte est revérifiée et les droits courants relus (QA-28) : le

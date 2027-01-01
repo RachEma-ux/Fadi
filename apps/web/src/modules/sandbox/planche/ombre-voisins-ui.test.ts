@@ -1,9 +1,11 @@
-import { type Id, type Modele, PALETTE_ANALYSE, ajouterRectangle, facesAnalyse, grouper, maillagesPlanche, modeleVide, pousserTirer, v3 } from "@parcours/sandbox-planche-model";
+import { type Id, type Modele, PALETTE_ANALYSE, classeAnalyse, classesAnalyse, ajouterRectangle, facesAnalyse, grouper, maillagesPlanche, modeleVide, pousserTirer, v3 } from "@parcours/sandbox-planche-model";
 import { describe, expect, it } from "vitest";
 import { disponibiliteSoleil } from "./commandes-objets";
 import { calculerOmbreVoisinsHorsFil } from "./ensoleillement-hors-fil";
 import { designationFaces } from "./heures-ensoleillement-ui";
-import { COULEUR_SANS_OMBRE, couleurPointVoisins, designationProjet, facesVoisinsDesignees, valeursCarteVoisins } from "./ombre-voisins-ui";
+import { composerSuperposition } from "../../../lib/moteur-3d/superpositions";
+import { entreeVoisins } from "./legende-analyse";
+import { type CarteVoisins, COULEUR_SANS_OMBRE, designationProjet, facesVoisinsDesignees, phaseVoisins, valeursCarteVoisins } from "./ombre-voisins-ui";
 
 /** Boîte groupée (x0, y0, largeur, profondeur, hauteur) : modèle et occurrence. */
 function boite(m: Modele, x0: number, y0: number, a: number, b: number, h: number, nom: string): { modele: Modele; objet: Id } {
@@ -35,13 +37,16 @@ describe("ombre sur les voisins : désignation, carte, commande (F17, lot 5)", (
     expect(issue?.genre).toBe("fini");
     if (issue?.genre !== "fini") return;
     const per = issue.resultat.periodes[0]!;
-    const { valeurs, classes } = valeursCarteVoisins(per, "ajoutee");
-    expect(valeurs.flat().some((x) => x === null)).toBe(true);
-    expect(valeurs.flat().some((x) => x !== null && x > 0)).toBe(true);
-    expect(couleurPointVoisins(null, classes)).toBe(COULEUR_SANS_OMBRE);
-    expect(PALETTE_ANALYSE).toContain(couleurPointVoisins(classes!.max, classes));
-    // Avant et après : une seule légende pour les deux états.
-    expect(valeursCarteVoisins(per, "avant").classes).toEqual(valeursCarteVoisins(per, "apres").classes);
+    const revision = {};
+    const carte = (c: CarteVoisins) => composerSuperposition(entreeVoisins(issue.resultat.grille, per, c, voisins, revision), revision).valeur!;
+    // Ombre ajoutée : les mêmes couleurs que les classes natives, le gris neutre où rien ne change.
+    const ajoutee = per.ajoutee.flat(), classes = classesAnalyse(ajoutee.filter((x) => x > 1e-9))!;
+    expect(ajoutee.some((x) => x <= 1e-9) && ajoutee.some((x) => x > 0)).toBe(true);
+    expect(carte("ajoutee").points.map((q) => q.couleur)).toEqual(ajoutee.map((x) => (x > 1e-9 ? PALETTE_ANALYSE[classeAnalyse(x, classes.min, classes.pas)] : COULEUR_SANS_OMBRE)));
+    expect(carte("ajoutee").points[ajoutee.indexOf(classes.max)]!.couleur).toBe(PALETTE_ANALYSE.at(-1));
+    // Avant et après : une seule légende pour les deux états, dont la plage couvre les deux.
+    expect(carte("avant").classes).toEqual(carte("apres").classes);
+    expect(valeursCarteVoisins(per, "avant").plage).toEqual({ min: Math.min(...per.apres.valeurs.flat()), max: Math.max(...per.avant.valeurs.flat()) });
     const refus = await calculerOmbreVoisinsHorsFil({ voisins, projet: new Set(), maillages: maillagesPlanche(m), pas: 2, periodes: [], lieu: { annee: 2026, latitude: 46.2 } }).issue;
     expect(refus).toEqual({ genre: "refus", refus: "projet" });
   });
@@ -52,5 +57,15 @@ describe("ombre sur les voisins : désignation, carte, commande (F17, lot 5)", (
     expect(disponibiliteSoleil("ombre-voisins", { emplacement: true, voisins: 1 }).motif).toBe("planche.f17.voisins.refus.projet");
     expect(disponibiliteSoleil("ombre-voisins", { emplacement: true, voisins: 1, projet: 1, calculEnCours: true }).disponible).toBe(false);
     expect(disponibiliteSoleil("ombre-voisins", { emplacement: true, voisins: 1, projet: 1, lecture: true }).disponible).toBe(true);
+  });
+});
+
+describe("avancement de l'ombre sur les voisins", () => {
+  it("nomme la date et la passe de la demande, jamais au-delà de la dernière", () => {
+    const dates = ["mars", "juin", "décembre"];
+    const lu = (faits: number) => { const p = phaseVoisins({ faits, total: 600, dates }); return `${p.date} ${p.apres ? "après" : "avant"}`; };
+    expect([0, 100, 101, 200, 201, 301, 401, 501, 600, 900].map(lu)).toEqual([
+      "mars avant", "mars avant", "mars après", "mars après", "juin avant", "juin après", "décembre avant", "décembre après", "décembre après", "décembre après"]);
+    expect(phaseVoisins({ faits: 5, total: 0, dates: [] })).toEqual({ date: null, apres: false });
   });
 });

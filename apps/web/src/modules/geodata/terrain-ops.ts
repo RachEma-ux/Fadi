@@ -47,6 +47,25 @@ export function formaterHauteur(h: number | null, mnt: Pick<SourceTerrainRecue, 
   return `${nombreFr(h, Math.min(...[mnt, mns].map((s) => decimalesPour(precisionSupportee(s).valeur))), langue)} m`;
 }
 
+/** Écart entre deux jeux, signe toujours écrit : « +2 m », « −1 m » ; nul une fois arrondi, il n'a pas de signe. */
+export function formaterEcart(e: number | null, a: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">, b: Pick<SourceTerrainRecue, "qualite" | "precisionDeclaree">, langue: LangueNombres = "fr"): string {
+  if (e === null || !Number.isFinite(e)) return "non évalué";
+  const n = nombreFr(e, Math.min(...[a, b].map((s) => decimalesPour(precisionSupportee(s).valeur))), langue);
+  return /[1-9]/.test(n) ? `${e > 0 ? "+" : ""}${n} m` : `${n.replace("−", "")} m`;
+}
+
+/** Jeux publiés qui couvrent le centre de la vue, hors le jeu affiché, une seule fois chacun : ceux qu'on peut lui comparer. */
+export function jeuxComparables<T extends Pick<JeuTerrainRecu, "versionId" | "couverture">>(jeux: readonly T[], vue: readonly [number, number, number, number] | null, affiche: string): T[] {
+  if (!vue) return [];
+  const [lon, lat] = [(vue[0] + vue[2]) / 2, (vue[1] + vue[3]) / 2], vus = new Set([affiche]);
+  return jeux.filter((j) => {
+    const e = empriseGeometrie(j.couverture);
+    if (vus.has(j.versionId) || !e || lon < e[0] || lon > e[2] || lat < e[1] || lat > e[3]) return false;
+    vus.add(j.versionId);
+    return true;
+  });
+}
+
 /** Part d'une zone en pour cent ; une part non nulle ne se lit jamais « 0 % », ni une part incomplète « 100 % ». */
 export function partFr(n: number, total: number): string {
   if (!(total > 0)) return "non évaluée";
@@ -214,19 +233,23 @@ export interface TraceProfil {
   y(altitude: number): number;
 }
 
+/** Altitudes la plus basse et la plus haute d'une coupe ; vide quand aucune n'est mesurée. */
+export function bornesAltitude(points: ProfilRecu["points"]): number[] {
+  const valeurs = points.filter((p) => p.altitude !== null).map((p) => p.altitude!);
+  return valeurs.length ? [Math.min(...valeurs), Math.max(...valeurs)] : [];
+}
+
 /**
  * Tracé SVG d'un profil dans un cadre (marges comprises) : une lacune (altitude absente) coupe le trait, jamais comblée ;
  * un changement d'interpolation commence un nouveau segment.
  */
-export function traceProfil(points: ProfilRecu["points"], cadre: { largeur: number; hauteur: number; marge: number }): TraceProfil {
-  const valeurs = points.filter((p) => p.altitude !== null).map((p) => p.altitude!);
+export function traceProfil(points: ProfilRecu["points"], cadre: { largeur: number; hauteur: number; marge: number; gauche?: number }): TraceProfil {
+  const [min = null, max = null] = bornesAltitude(points);
   const longueur = points.length ? points[points.length - 1]!.chainage : 0;
-  const min = valeurs.length ? Math.min(...valeurs) : null;
-  const max = valeurs.length ? Math.max(...valeurs) : null;
-  const { largeur, hauteur, marge } = cadre;
+  const { largeur, hauteur, marge, gauche = marge } = cadre;
   const etendue = min !== null && max !== null && max > min ? max - min : 1;
   const bas = min !== null && max !== null && max > min ? min : (min ?? 0) - 0.5;
-  const x = (c: number) => marge + (longueur > 0 ? (c / longueur) * (largeur - 2 * marge) : 0);
+  const x = (c: number) => gauche + (longueur > 0 ? (c / longueur) * (largeur - gauche - marge) : 0);
   const y = (a: number) => hauteur - marge - ((a - bas) / etendue) * (hauteur - 2 * marge);
   const segments: { d: string; interpolee: boolean }[] = [];
   let courant: { pts: string[]; interpolee: boolean } | null = null;

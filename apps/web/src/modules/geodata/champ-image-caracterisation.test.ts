@@ -22,6 +22,16 @@ const OCTETS: Record<string, { scalaire: string; vectoriel: string }> = {
     scalaire: "29623cef0a39e5f3ebaecea95615498f26a8ffd05cd1f45b8dc4423ee2e9f57d",
     vectoriel: "3b3bb4f321b86ac713b286eb184698a63fa2bded001d6f5a21b3cee6d7d69ac5",
   },
+  // La personnalisation de la rampe (2) et son interpolation en lumière linéaire (3)
+  // conservent la rampe native, y compris les valeurs masquées des deux grilles.
+  "2": {
+    scalaire: "29623cef0a39e5f3ebaecea95615498f26a8ffd05cd1f45b8dc4423ee2e9f57d",
+    vectoriel: "3b3bb4f321b86ac713b286eb184698a63fa2bded001d6f5a21b3cee6d7d69ac5",
+  },
+  "3": {
+    scalaire: "29623cef0a39e5f3ebaecea95615498f26a8ffd05cd1f45b8dc4423ee2e9f57d",
+    vectoriel: "3b3bb4f321b86ac713b286eb184698a63fa2bded001d6f5a21b3cee6d7d69ac5",
+  },
 };
 
 describe("B8.1 — image d'un champ, caractérisation", () => {

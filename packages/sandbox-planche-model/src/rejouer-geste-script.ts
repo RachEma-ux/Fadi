@@ -4,7 +4,7 @@ import { ajouterRectangle, ajouterSegment, baliserEntites, contexte, copier, dep
   etirerFace, instancesEditees, peindreFaces, peindreOccurrences, pousserTirer, pousserTirerFaces, tourner, tuberFace,
   type Id, type Modele, type Reseau } from "./geometrie-libre.js";
 import { operationRejouable, type AncrageTrace, type OperationRejouable } from "./operations-rejouables.js";
-import { centreSelectionRejouable } from "./outils/commun-modif.js";
+import { centreSelectionRejouable, repereObjet } from "./outils/commun-modif.js";
 import { add, v3, type Vec3 } from "./vecteur.js";
 
 const record = (v: unknown): Record<string, unknown> | null => v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null;
@@ -51,7 +51,7 @@ export function lireGesteScript(v: unknown, maximumCopies: number): OperationRej
     case "echelle": {
       const ancreRelative = vecteur(o.ancreRelative), facteurs = vecteur(o.facteurs);
       if (!ancreRelative || !facteurs || ![facteurs.x, facteurs.y, facteurs.z].every(f => Math.abs(f) >= 0.001 && Math.abs(f) <= 1000)
-          || (o.axes !== "contexte" && o.axes !== "piece")) return null;
+          || (o.axes !== "contexte" && o.axes !== "piece" && o.axes !== "objet")) return null;
       return operationRejouable({ genre, ancreRelative, facteurs, axes: o.axes });
     }
     case "pousser-tirer":
@@ -123,6 +123,10 @@ export function rejouerGesteScript(m: Modele, g: OperationRejouable, selection: 
     case "copier": return accepte("quelconque") ? termine(copier(m, ids, g.delta, g.reseau, o), "copies") : refus("geste-selection");
     case "tourner":
     case "echelle": {
+      if (g.genre === "echelle" && g.axes === "objet") {
+        const r = accepte("objet", 1) ? repereObjet(m, dans, ids[0]!) : null;
+        return r ? termine(mettreAEchelleDynamique(m, ids, r.versContexte(g.ancreRelative), g.facteurs, { ...o, axesObjet: true })) : refus("geste-selection");
+      }
       const p = accepte("quelconque") ? centre() : null;
       if (!p) return refus("geste-selection");
       if (g.genre === "echelle") return termine(mettreAEchelleDynamique(m, ids, add(p, g.ancreRelative), g.facteurs, { ...o, axePiece: g.axes === "piece" }));

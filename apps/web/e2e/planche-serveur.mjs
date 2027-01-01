@@ -354,12 +354,17 @@ try {
   const facesP3 = () => p3.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
   const duCompteP3 = () => p3.evaluate(async () => (await fetch("/sandbox/planches/brouillon", { credentials: "include" })).json());
   const conflitP3 = p3.locator("[data-planche-serveur-conflit]");
-  /** Un rectangle dont l'envoi est écrit par le serveur mais dont la réponse est retenue ; rend la version écrite. */
+  const etatP3 = () => p3.locator("[data-planche-brouillon][data-sauvegarde]").getAttribute("data-serveur");
+  /**
+   * Un rectangle dont l'envoi est écrit par le serveur mais dont la réponse est retenue jusqu'au rechargement ; rend la
+   * version écrite. L'interception reste posée : la lever rendrait l'envoi retenu à la page, qui apprendrait sa version.
+   */
   const tracerSansReponse = async (fx, fy) => {
-    let ecrite;
+    let ecrite, retenu = false;
     const envoi = new Promise((ok) => { ecrite = ok; });
     await p3.route("**/sandbox/planches/brouillon", async (route) => {
-      if (route.request().method() !== "PUT") return route.continue();
+      if (retenu || route.request().method() !== "PUT") return route.fallback();
+      retenu = true;
       const r = await route.fetch();
       ecrite((await r.json()).version);
     });
@@ -371,16 +376,14 @@ try {
     await p3.mouse.move(c.x + c.width * fx + 40, c.y + c.height * fy + 20, { steps: 4 });
     await p3.keyboard.type("2;1");
     await p3.keyboard.press("Enter");
-    const version = await envoi;
-    await p3.unroute("**/sandbox/planches/brouillon");
-    return version;
+    return envoi;
   };
   await p3.goto(`${BASE}/sandbox`);
   await p3.waitForFunction(() => !!window.fadiPlanche);
   await ouverte(Object.keys((await duCompteP3()).modele.racine.faces).length);
   const versionAvant = (await duCompteP3()).version;
   const versionEcrite = await tracerSansReponse(0.3, 0.3);
-  check("rechargement pendant l'envoi : le serveur a écrit la version suivante, la page ne le sait pas", versionEcrite === versionAvant + 1 && (await p3.locator("[data-planche-brouillon][data-sauvegarde]").getAttribute("data-serveur")) === "envoi", `${versionAvant} → ${versionEcrite}`);
+  check("rechargement pendant l'envoi : le serveur a écrit la version suivante, la page ne le sait pas", versionEcrite === versionAvant + 1 && (await etatP3()) === "envoi", `${versionAvant} → ${versionEcrite}`);
   const facesEcrites = Object.keys((await duCompteP3()).modele.racine.faces).length;
   await p3.reload();
   await ouverte(facesEcrites);
@@ -391,6 +394,7 @@ try {
     const g = await (await fetch("/sandbox/planches/brouillon", { credentials: "include" })).json();
     return (await fetch("/sandbox/planches/brouillon", { method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nom: g.nom, modele: m, versionBase: g.version, operations: [] }) })).status;
   }, VIDE);
+  check("rechargement pendant l'envoi : la réponse est toujours retenue quand l'autre appareil écrit", (await etatP3()) === "envoi", (await etatP3()) ?? "");
   await p3.reload();
   await conflitP3.waitFor();
   check("rechargement pendant l'envoi, puis écriture d'un autre appareil : le dialogue s'ouvre, rien n'est remplacé", autre === 200 && Object.keys((await duCompteP3()).modele.racine.faces).length === 0);

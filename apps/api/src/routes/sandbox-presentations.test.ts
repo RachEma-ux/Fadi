@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { FORMAT_PUBLICATION, ajouterRectangle, ambiancePubliee, decomposerGlb, glbDeScene, modeleVide, preparerScenePresentation, taillePublication, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { FORMAT_PUBLICATION, ajouterRectangle, ambiancePubliee, decomposerGlb, glbDeScene, modeleVide, preparerScenePresentation, sceneSansSitues, taillePublication, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -36,18 +36,25 @@ const SCENES = (() => {
     definitions: { dm: { id: "dm", nom: "Mur", genre: "groupe", contenu: carre(1) }, dt: { id: "dt", nom: "Relief", genre: "groupe", contenu: carre(TERRAIN) } },
   } as unknown as Modele;
   const x = preparerScenePresentation(m, { nom: "Maison exemple" });
-  return { complete: enB64(glbDeScene(x.complete)), allegee: enB64(glbDeScene(x.allegee)) };
+  const sans = (s: typeof x.complete) => { const r = sceneSansSitues(glbDeScene(s)); if (!r.ok) throw new Error(r.motif); return enB64(glbDeScene(r.scene)); };
+  return { complete: enB64(glbDeScene(x.complete)), allegee: enB64(glbDeScene(x.allegee)), sans: { complete: sans(x.complete), allegee: sans(x.allegee) } };
 })();
-const flottants = (scene: string) => { const { bin } = decomposerGlb(Buffer.from(scene, "base64")); return [...new Float32Array(bin.slice().buffer)]; };
+/** X-360 : version sans abords rangée à côté ; aucun crédit par défaut. */
+const ABORDS = { aucunSitue: false, sans: SCENES.sans, credits: [], accord: false };
+const flottants = (scene: string) => { const { bin } = decomposerGlb(Buffer.from(scene, "base64")); return [...new Float32Array(new Uint8Array(bin).buffer)]; };
 const publication = (o: Record<string, unknown> = {}) => ({
   format: FORMAT_PUBLICATION,
   nom: " Maison exemple ",
-  scenes: SCENES,
+  scenes: { complete: SCENES.complete, allegee: SCENES.allegee },
+  abords: ABORDS,
   ambiance: ambiancePubliee({ halo: false }),
   sons: { arrivee: { nom: "vent.wav", type: "audio/wav", donnees: `data:audio/wav;base64,${b64(30)}`, taille: 30, origine: "fichiers" } },
   soleil: { x: 0.3, y: -0.5, z: 0.8 },
   ...o,
 });
+
+/** Copie du propriétaire : telle que publiée, sans la version sans abords (servie seulement hors du compte). */
+const attendue = () => { const { abords: _, ...p } = publication(); return { ...p, nom: "Maison exemple" }; };
 
 /** Rend `id` membre actif de l'organisation `org` (sans passer par l'invitation). */
 async function adherer(org: string, id: string) {
@@ -76,7 +83,7 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     const lu = await a.client.get(`/presentation/api/${jeton}`);
     expect(lu.status).toBe(200);
     expect(lu.headers["cache-control"]).toContain("no-store");
-    expect(lu.body.publication).toEqual({ ...publication(), nom: "Maison exemple" });
+    expect(lu.body.publication).toEqual(attendue());
     // Un compte connecté hors de ses organisations : indisponible.
     expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
     const situee = (await a.client.post("/sandbox/presentations").send({ publication: publication({ scenes: scenesAvecTerrain(), sons: {} }), echeance: null })).body.presentation.jeton as string;
@@ -205,7 +212,7 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     const jeton = (await envoyer({}, "organisations")).body.presentation.jeton as string;
     const lue = async (c: typeof a) => (await c.client.get(`/presentation/api/${jeton}`)).body.publication as ReturnType<typeof publication>;
     const [sienne, montree] = [await lue(a), await lue(b)];
-    expect(sienne).toEqual({ ...publication(), nom: "Maison exemple" });
+    expect(sienne).toEqual(attendue());
     expect(flottants(sienne.scenes.complete)).toContain(TERRAIN);
     // Ni emplacement (terrain), ni nord (direction du soleil) ; le bâtiment reste.
     expect(montree.soleil).toBeNull();
@@ -215,7 +222,7 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
       expect(flottants(scene)).not.toContain(TERRAIN);
     }
     // Copie impossible : refusée à la publication pour les organisations comme à l'ouverture, publiable pour soi.
-    const illisible = { scenes: { complete: b64(120, 1), allegee: b64(60, 2) } };
+    const illisible = { scenes: { complete: b64(120, 1), allegee: b64(60, 2) }, abords: undefined };
     const refus = await envoyer(illisible, "organisations");
     expect([refus.status, refus.body.error]).toEqual([409, "non_montrable"]);
     const pourSoi = (await envoyer(illisible, "moi")).body.presentation.jeton as string;
@@ -226,6 +233,52 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     const reprise = await b.client.get(`/presentation/api/${pourSoi}`);
     expect([reprise.status, reprise.body.error, reprise.body.publication]).toEqual([409, "non_montrable", undefined]);
     expect((await a.client.get(`/presentation/api/${pourSoi}`)).status).toBe(200);
+  });
+
+  it("X-360 : sans accord, le fichier servi hors du compte n'a ni terrain ni crédits ; l'accord se retire d'un lien envoyé", async () => {
+    const a = await compte("pres-x@example.com");
+    const b = await compte("pres-y@example.com");
+    const org = (await a.client.post("/organizations").send({ name: "Atelier X" })).body.organization.id as string;
+    await adherer(org, b.id);
+    const credits = [{ role: "terrain", titre: "MNT d'essai", licence: null, attribution: null }];
+    const envoyer = (abords: unknown) => a.client.post("/sandbox/presentations").send({ publication: publication({ abords }), echeance: null, audience: "organisations" });
+    const p = await envoyer({ ...ABORDS, credits });
+    expect(p.status).toBe(201);
+    const jeton = p.body.presentation.jeton as string;
+    expect(p.body.presentation.abords).toEqual({ accord: false });
+    // Propriétaire : version avec abords et crédits tels que déclarés (absent = null).
+    const sienne = (await a.client.get(`/presentation/api/${jeton}`)).body.publication;
+    expect(flottants(sienne.scenes.complete)).toContain(TERRAIN);
+    expect(sienne.abords.credits).toEqual(credits);
+    const lireMembre = async () => {
+      const r = await b.client.get(`/presentation/api/${jeton}`);
+      expect(r.status).toBe(200);
+      for (const scene of [r.body.publication.scenes.complete, r.body.publication.scenes.allegee]) expect(flottants(scene)).not.toContain(TERRAIN);
+      expect(JSON.stringify(r.body)).not.toContain("MNT d'essai");
+      expect(r.body.publication.abords).toBeUndefined();
+    };
+    await lireMembre();
+    // Accord donné puis retiré sur le lien déjà envoyé : aucun droit sur la position relevé, le membre lit toujours sans.
+    expect((await b.client.post(`/sandbox/presentations/${jeton}/abords`).send({ accord: true })).status).toBe(404);
+    expect((await a.client.post(`/sandbox/presentations/${jeton}/abords`).send({ accord: "oui" })).status).toBe(400);
+    expect((await a.client.post(`/sandbox/presentations/${jeton}/abords`).send({ accord: true })).body.presentation.abords).toEqual({ accord: true });
+    await lireMembre();
+    expect((await a.client.post(`/sandbox/presentations/${jeton}/abords`).send({ accord: false })).body.presentation.abords).toEqual({ accord: false });
+    await lireMembre();
+    // Seconde sûreté : « aucun contenu situé » faux, ou version sans abords qui en garde, refusés.
+    expect((await envoyer({ ...ABORDS, aucunSitue: true, sans: null })).body.champs).toEqual(["publication.abords"]);
+    expect((await envoyer({ ...ABORDS, sans: { complete: SCENES.complete, allegee: SCENES.allegee } })).body.champs).toEqual(["publication.abords"]);
+    // Publication sans abords (comme avant X-360) : toujours lue hors du compte par le filtre sans position.
+    const ancienne = (await envoyer(undefined)).body.presentation.jeton as string;
+    expect((await a.client.get(`/presentation/api/${ancienne}`)).status).toBe(200);
+    const lue = await b.client.get(`/presentation/api/${ancienne}`);
+    expect(lue.status).toBe(200);
+    for (const scene of [lue.body.publication.scenes.complete, lue.body.publication.scenes.allegee]) expect(flottants(scene)).not.toContain(TERRAIN);
+    // Sans champ « abords », une scène qui porte une racine d'abords est refusée.
+    const marquee = decomposerGlb(Buffer.from(SCENES.complete, "base64"));
+    (marquee.json["nodes"] as { extras?: object }[])[0]!.extras = { fadi: { abords: true } };
+    const refusee = await a.client.post("/sandbox/presentations").send({ publication: publication({ abords: undefined, scenes: { complete: enB64(glbDeScene(marquee as never)), allegee: SCENES.allegee } }), echeance: null });
+    expect(refusee.body.champs).toEqual(["publication.abords"]);
   });
 
   it("champ fautif nommé, échéance, plafond des publications actives", async () => {

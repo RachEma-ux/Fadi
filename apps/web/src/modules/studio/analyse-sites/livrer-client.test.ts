@@ -207,7 +207,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
   it("a une traduction anglaise pour chaque texte de l'onglet et chaque limite posée par le serveur", () => {
     const en = dico as Record<string, string>;
     const textes = [...Object.values(MESSAGES_LIVRER), ...Object.values(MESSAGES_MESURES_PUBLIEES).flatMap((m) => typeof m === "string" ? [m] : Object.values(m)),
-      LIMITE_RECIT_ABSENT.texte, LIMITE_CARTES_IMPORTEES.texte, LIMITE_RESULTATS_SITE.texte]
+      LIMITE_RECIT_ABSENT.texte, LIMITE_CARTES_IMPORTEES.texte, LIMITE_RESULTATS_SITE.texte, LIMITE_ZONE_NON_MONTREE.texte]
       .filter((t) => /[a-zà-ÿ]{2}/i.test(t));
     expect(textes.filter((t) => !en[t])).toEqual([]);
   });

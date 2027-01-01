@@ -15,8 +15,9 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import express from "express";
 import { validerSitePrive, geojsonSite, MOTIF_SITE_PRIVE_ACTIF, type GeometrieSite } from "@parcours/geodata-model";
+import { pool } from "../../db/client.js";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
-import { dansContexteConfidentiel } from "../../lib/geodata/confidentialite.js";
+import { dansContexteConfidentiel, sitePriveActifDuCompte } from "../../lib/geodata/confidentialite.js";
 
 export const sitesRouter = Router();
 const corps = express.json({ limit: "2mb" });
@@ -40,10 +41,10 @@ const oublier = (userId: string) => cache.delete(userId);
 export async function sitePriveActif(userId: string, maintenant = Date.now()): Promise<boolean> {
   const c = cache.get(userId);
   if (c && maintenant - c.le < DUREE_CACHE_MS) return c.actif;
-  const [l] = await requete(`SELECT 1 FROM geodata_sites s JOIN geodata_espaces e ON e.id = s.espace_id WHERE e.proprietaire_id = $1 AND e.type = 'personnel' AND s.actif LIMIT 1`, [userId]);
+  const actif = await sitePriveActifDuCompte(pool, userId);
   if (cache.size > 10_000) cache.clear();
-  cache.set(userId, { actif: !!l, le: maintenant });
-  return !!l;
+  cache.set(userId, { actif, le: maintenant });
+  return actif;
 }
 
 /** Intergiciel monté sur toute l'API GeoData (après l'authentification) : ouvre le contexte de la requête. */

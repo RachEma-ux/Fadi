@@ -45,7 +45,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         if (f === join(RACINE, "planche", "Planche.tsx")
           && (c === "lib/contrats-projet/terrain-scene-a10" || c === "components/terrain-a10/PanneauRelief")) continue;
         // A11 : lecture F17 des surcouches du moteur partagé, contrat pur (aucun client HTTP).
-        if ((f === join(RACINE, "planche", "Planche.tsx") || f === join(RACINE, "planche", "panneaux-f17.tsx")) && c === "lib/contrats-projet/superpositions-a11") continue;
+        if ((f === join(RACINE, "planche", "Planche.tsx") || f === join(RACINE, "planche", "panneaux-f17.tsx") || f === join(RACINE, "planche", "legende-analyse.tsx")) && c === "lib/contrats-projet/superpositions-a11") continue;
+        // A11 : service commun des superpositions et sa légende, purs eux aussi.
+        if (["Planche.tsx", "panneaux-f17.tsx", "legende-analyse.tsx", "ombre-voisins-ui.test.ts"].some((nom) => f === join(RACINE, "planche", nom))
+          && (c === "lib/moteur-3d/superpositions" || c === "components/superpositions/LegendeSuperposition")) continue;
         if (f === join(RACINE, "planche", "vue-planche.ts")
           && (c === "lib/moteur-3d/calque-relief" || c === "lib/moteur-3d/terrain-multiechelle")) continue;
         // Menu « Sites » (27 novembre 2026) : le module partagé des sites de projet, seul autre client admis (`/sites/api`).
@@ -68,9 +71,17 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // G1-001 : saisie décimale commune (`lib/saisie-decimale`), champ pur (React et lireNombreSaisi du modèle de la Planche), aucun client HTTP ni lien Studio ou GeoData.
         // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).
+        // PLA-391 : les calculs de la Planche et ceux des autres modules prennent leur tour dans le même compte de places.
+        if (c === "lib/calcul/budget") continue;
         if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|saisie-decimale|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire|worker-module))|components\/ChoixLangue)$/);
       }
     }
+  });
+
+  it("le compte commun des places de calcul n'importe rien et n'appelle aucun serveur", () => {
+    const budget = join(SRC, "lib/calcul/budget.ts");
+    expect(imports(budget)).toEqual([]);
+    expect(code(budget)).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource|\bimport\b/);
   });
 
   it("serveur : seul le client des préférences (lot 5) l'appelle, et seulement à /sandbox/preferences (préférences, extensions installées, fichiers archivés)", () => {

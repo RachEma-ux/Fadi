@@ -19,6 +19,12 @@ const COS_PARALLELE = 0.9999;
 const AIRE_MIN = 1e-4;
 const FINESSE_MIN = 1e-3;
 
+/**
+ * Travail fait depuis le chargement : surfaces, morceaux, arêtes, cases et sommets lus. Les essais y lisent si le travail suit
+ * la taille du dessin ; un temps dépendrait de la charge de la machine.
+ */
+export const travailSurfaces = { lectures: 0 };
+
 export const NOM_GEOMETRIE_LIBRE = "Géométrie libre";
 
 interface Triangle {
@@ -190,6 +196,7 @@ class SurfacesParPlan {
       const boite = boiteDe(t.s.map((q) => [q[p.axes[0]]!, q[p.axes[1]]!] as const));
       const { pas, cases: g, grandes } = (p.grille ??= grilleDe(p.entrees));
       const voir = (l: readonly Couvrante[]) => {
+        travailSurfaces.lectures += l.length;
         for (const x of l) if (x.rang < rang && seTouchent(x.boite, boite)) vues.add(x);
       };
       voir(grandes);
@@ -248,6 +255,7 @@ const MORCEAUX_MAX = 2000;
 /** Parts de `p` hors de tous les masques ; `null` si rien ne la recouvre ; `"morcelee"` au-delà de la limite. */
 function horsDesMasques(p: readonly P2[], masques: readonly Masque[]): P2[][] | null | "morcelee" {
   if (masques.length > MASQUES_MAX) {
+    travailSurfaces.lectures += 2 * masques.length;
     const [x0, y0, x1, y1] = boiteDe(p);
     const [a, b]: [P2, P2] = x1 - x0 > y1 - y0 ? [[(x0 + x1) / 2, y0], [(x0 + x1) / 2, y1]] : [[x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2]];
     const moities = couper(p, a, b).filter(compte).map((m) => ({ m, l: masques.filter((x) => seTouchent(x.boite, boiteDe(m))) }));
@@ -266,6 +274,7 @@ function horsDesMasques(p: readonly P2[], masques: readonly Masque[]): P2[][] | 
   let morceaux: { readonly p: P2[]; readonly boite: Boite }[] = [{ p: [...p], boite: boiteDe(p) }];
   let touche = false;
   for (const x of masques) {
+    travailSurfaces.lectures += morceaux.length;
     morceaux = morceaux.flatMap((m) => {
       const r = seTouchent(m.boite, x.boite) ? retrancher(m.p, x.t) : null;
       if (!r) return [m];
@@ -759,6 +768,7 @@ export function joindreAretes(json: Json, tableaux: readonly Tableau[]): { reado
             if (vues.has(cle)) continue;
             vues.add(cle);
             const c = g.get(cle);
+            travailSurfaces.lectures += 1 + (c?.sommets.length ?? 0);
             if (!c) continue;
             if (!c.fines) {
               c.sommets.forEach(voir);
@@ -791,6 +801,7 @@ export function joindreAretes(json: Json, tableaux: readonly Tableau[]): { reado
       ranger(grille, CASE, s);
     }
     const u: P = [vers[0] / l, vers[1] / l, vers[2] / l];
+    travailSurfaces.lectures += s.aretes.length;
     if (!s.aretes.some((d) => Math.abs(scalaire(d.u, u)) > 1 - 1e-7 && Math.abs(scalaire(d.n, n)) >= COS_PARALLELE)) s.aretes.push({ u, n });
   };
   for (const p of poses.filter((x) => !x.situe))

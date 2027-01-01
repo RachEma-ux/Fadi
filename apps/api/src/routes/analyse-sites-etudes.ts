@@ -212,18 +212,18 @@ async function relireRequete(
   // Le rejeu compare les déclarations d'origine, sans recalculer la preuve déjà scellée.
   const [relecture] = await requete<{ revision: number; identique: boolean }>(`
     SELECT v.revision,
-      CASE WHEN v.configuration->>'schema' = $6
+      (CASE WHEN v.configuration->>'schema' = $6
            THEN (v.configuration - 'comparaison' - 'schemaBrouillon')
                  || jsonb_build_object('schema', v.configuration->'schemaBrouillon')
            WHEN v.configuration->>'schema' = 'studio05-brouillon/1' THEN v.configuration - 'contexteSite' - 'comparaison' - 'schemaBrouillon'
-           ELSE v.configuration - 'comparaison' - 'schemaBrouillon' END = $3::jsonb
-      AND COALESCE((
+           ELSE v.configuration - 'comparaison' - 'schemaBrouillon' END)::text = ($3::jsonb)::text
+      AND (COALESCE((
         SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
           FROM studio05_etudes_sources s WHERE s.etude_id = v.etude_id AND s.revision = v.revision
-      ), '[]'::jsonb) = $4::jsonb
-      AND CASE WHEN v.configuration->>'schema' = $6
+      ), '[]'::jsonb))::text = ($4::jsonb)::text
+      AND (CASE WHEN v.configuration->>'schema' = $6
                THEN v.configuration->'comparaison'->'intention'
-               ELSE 'null'::jsonb END = $5::jsonb AS identique
+               ELSE 'null'::jsonb END)::text = ($5::jsonb)::text AS identique
       FROM studio05_etudes_versions v WHERE v.etude_id = $1 AND v.requete_id = $2`,
   [
     id, requestId, JSON.stringify(contenu.configuration), JSON.stringify(contenu.sources),

@@ -45,6 +45,7 @@ export const MESSAGES_PORTFOLIO = {
   // X-277 : à plusieurs, chaque diagramme porte son rang dans le récit de l'étude.
   diagrammeRang: "Diagramme {0} :",
   diagrammesOrdre: "Numérotés dans l’ordre du récit de l’étude.",
+  // E66 : la zone est dans l'espace personnel de l'auteur ; un autre lecteur lit la limite, sans lien vers GeoData.
   ouvrirDiagramme: "Ouvrir dans GeoData",
   diagrammesLecture: "Lecture seule. Révision, zone et droits des couches vérifiés à chaque ouverture du Portfolio.",
   // Zone d'étude d'une publication Studio 05 et diagramme réservé (visa du coordinateur, 22.12.2026).

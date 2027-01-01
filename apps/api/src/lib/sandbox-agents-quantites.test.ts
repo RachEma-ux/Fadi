@@ -29,22 +29,30 @@ describe("F23.2 · quantités du modèle enregistré", () => {
       erreur:false,contenu:{version:4,etat:"non_evalue",quantites:null},
     });
   });
-  it("annonce le dépassement en unités partagées et ne livre ni total ni lignes tronqués",async()=>{
+  const repete=(n:number)=>{
     const ids=[...Object.keys(modele.racine.faces),...Object.keys(modele.racine.aretes)];
     const t=grouper(modele,ids,{nom:"Panneau répété",genre:"composant"});
     const o=t.modele.racine.occurrences[t.occurrence]!;
-    const trop={...t.modele,racine:{...t.modele.racine,
-      occurrences:Object.fromEntries(Array.from({length:10_000},(_,i)=>{
+    return {...t.modele,racine:{...t.modele.racine,
+      occurrences:Object.fromEntries(Array.from({length:n},(_,i)=>{
         const id="o-"+i; return [id,{...o,id}];
       })),
     }};
-    query.mockResolvedValueOnce({rows:[{...fiche,modele:trop}]}).mockResolvedValueOnce({rows:[]});
+  };
+  it("au-delà de la garde de l'API, mesure un grand dessin dans le processus séparé",async()=>{
+    query.mockResolvedValueOnce({rows:[{...fiche,modele:repete(10_000)}]}).mockResolvedValueOnce({rows:[]});
+    const r=await a.appelerOutil("planche_quantites",{plancheId:"a4"});
+    expect(r).toMatchObject({erreur:false,contenu:{version:4,source:"version_enregistree",etat:"evalue",total:{aretes:140_000,faces:120_000,volume:null,volumeEtat:"non_evalue"},lignesOmises:0}});
+    expect(r.contenu).not.toHaveProperty("quantites");
+  },60_000);
+  it("annonce le dépassement en unités partagées et ne livre ni total ni lignes tronqués",async()=>{
+    query.mockResolvedValueOnce({rows:[{...fiche,modele:repete(100_000)}]}).mockResolvedValueOnce({rows:[]});
     const r=await a.appelerOutil("planche_quantites",{plancheId:"a4"});
     expect(r).toMatchObject({erreur:false,contenu:{version:4,etat:"non_evalue",motif:"budget_metres_depasse",quantites:null}});
     expect(r.contenu).not.toHaveProperty("total");
     expect(r.contenu).not.toHaveProperty("lignes");
     expect(r.contenu).not.toHaveProperty("encombrement");
-  });
+  },60_000);
   it("hors portée : journal anonyme sans lire de Planche",async()=>{
     query.mockResolvedValueOnce({rows:[]});
     expect(await a.appelerOutil("planche_quantites",{plancheId:"b1"})).toMatchObject({erreur:true,contenu:{error:"not_found"}});

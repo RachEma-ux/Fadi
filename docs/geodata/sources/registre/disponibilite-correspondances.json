@@ -325,6 +325,13 @@
       "justification": "Titre : villes (localités) du Maroc ; indicateurs de la fiche : population légale (E01.01), ménages (E02.01)."
     },
     {
+      "fiche": "nasa-power-mar-irradiation",
+      "sous_familles": [
+        "D01.05"
+      ],
+      "justification": "Titre : irradiation solaire (NASA POWER) ; global et diffus, kWh/m² et W/m²."
+    },
+    {
       "fiche": "osm-mar-agences-de-voyages",
       "sous_familles": [
         "E04.05"
@@ -670,8 +677,8 @@
     }
   ],
   "comptages": {
-    "fiches": 63,
-    "liens": 141,
+    "fiches": 64,
+    "liens": 142,
     "territoires_declares": 21
   }
 }

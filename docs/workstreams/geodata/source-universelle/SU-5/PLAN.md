@@ -7,7 +7,7 @@
 | Machine d'états | `ETATS_PLAN` (brouillon, refuse, autorise, en-cours, termine, echoue, annule), `transitionPlan(etat, action, admissible)` ; évaluer / autoriser / lancer / reprendre **réévaluent** la porte : une condition qui ne tient plus mène à « refusé » ; terminé et annulé sont terminaux |
 | Demande | `lireDemandePlan` strict : tout champ inconnu refusé ; `url`, `adresse`, `geometrie`, `emprise`, `bbox`… refusés en clair ; la cible est `{ type: terrain \| fiche-qualifiee, fiche: <nom> }` (nom de fiche du dépôt, jamais un chemin ni une adresse) |
 | Porte | `evaluerPlan` = porte de SU-1 (`evaluerAcquisition`) avec **usage commercial toujours exigé**, stockage commun, aucune divulgation ; + fiche approuvée trouvée, fiche inchangée depuis l'activation (`version`), adaptateur disponible (`adaptateur`), durée de cache ≤ 30 jours ; tous les motifs rendus |
-| Adaptateurs | `modalitesAdaptateur` : terrain téléchargement / fenêtre → permanent ; terrain distant → hybride ; fiche qualifiée livrée → permanent ; fiche qualifiée à adresse et dépôt manuel → aucune |
+| Adaptateurs | `modalitesAdaptateur` : terrain téléchargement / fenêtre → permanent ; terrain distant → hybride ou distant ; fiche qualifiée livrée → permanent ; fiche qualifiée à adresse et dépôt manuel → aucune |
 | Stockage sélectif | `stockagePour` : permanent → `versions-publiees` ; hybride → `cache-borne` ; distant → `aucune-copie` |
 | Activation | `lireSaisieActivation` (cible, preuve de couverture, preuve de qualité ou null, motif ; **droits jamais saisis**) ; `motifsActivation` (fiche approuvée trouvée, `commercial` et `consultation` autorisés **par la fiche**) ; `conditionsActivees` (registre seul = inactif ; activation = conditions vérifiées) |
 | Cache hybride | `planEvictionHybride` : blocs expirés d'abord (âge depuis l'écriture ≥ durée de vie), puis LRU jusqu'à la cible ; protégés jamais |
@@ -61,8 +61,9 @@ dans ce lot.
    « quatre yeux » (auteur ≠ autorisant) n'est pas imposé (comptes uniques de déploiement) : à décider si souhaité.
 3. **Durée de cache** : bornée à 30 jours par plan ; le service distant applique une durée unique
    (`GEODATA_TERRAIN_DISTANT_TTL_S`) ; un plan hybride n'est exécuté que si elle est fixée et ≤ celle du plan.
-4. **Accès distant sans copie** : aucun adaptateur dans ce lot (le service distant garde toujours un cache) : motif
-   `adaptateur`.
+4. **Accès distant sans copie** : aucun adaptateur dans le premier lot. Depuis le 25 décembre 2026 (GWS-517), une fiche
+   distante l'admet ; à l'exécution, le travailleur demande au service en marche s'il lit cette fiche sans copie
+   (`GEODATA_TERRAIN_DISTANT_SANS_COPIE`, rendu par `/sante`). Un service injoignable ou réglé autrement : plan refusé.
 5. **Fiche qualifiée à adresse** : refusée (la chaîne d'import télécharge sans borne d'octets : budget non tenable) ; seule
    la fiche à fichiers livrés est exécutée.
 6. **Portée privée** : refusée par la porte (portée + confidentialité) et par la garde de sortie ; un plan ne porte aucune

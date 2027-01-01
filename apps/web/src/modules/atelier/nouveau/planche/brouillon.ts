@@ -37,6 +37,7 @@ export async function chargerBrouillon(projectId: string): Promise<Modele | null
   return lireBrouillon(await localStore.getValue(cleBrouillon(projectId)));
 }
 
+/** Un refus du navigateur (place pleine) remonte à l'appelant : le dessin n'est jamais dit gardé à tort. */
 export async function enregistrerBrouillon(projectId: string, modele: Modele): Promise<void> {
-  await localStore.setValue(cleBrouillon(projectId), serialiserBrouillon(modele));
+  await localStore.setValueChecked(cleBrouillon(projectId), serialiserBrouillon(modele));
 }

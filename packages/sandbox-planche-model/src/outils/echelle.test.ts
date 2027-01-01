@@ -11,6 +11,9 @@ const sel = (a: number, b: number, h: number) => {
   return { m, ids: toutSelectionner(m) };
 };
 
+/** Consigne du catalogue sans l'état d'Alt, qui ne s'affiche que pour un seul groupe ou composant. */
+const sansAlt = (i: number) => etape("echelle", i).consigne?.replace(" | Alt = Repère : objet.", "");
+
 describe("Échelle (§4.18)", () => {
   it("CA-ECH-4 : exactement 26 poignées (8 coins, 12 arêtes, 6 faces) sur la boîte englobante", () => {
     const { m } = sel(4, 3, 2.7);
@@ -30,16 +33,16 @@ describe("Échelle (§4.18)", () => {
 
   it("consignes : sans sélection, avec sélection, coin, face, depuis le centre", () => {
     const { m, ids } = sel(4, 3, 2.7);
-    expect(partie(machineEchelle, m).vue().consigne).toBe(etape("echelle", 0).consigne);
+    expect(partie(machineEchelle, m).vue().consigne).toBe(sansAlt(0));
     const p = partie(machineEchelle, m, ids);
-    expect(p.vue().consigne).toBe(etape("echelle", 1).consigne);
+    expect(p.vue().consigne).toBe(sansAlt(1));
     p.jouer(clicVers(v3(4, 3, 2.7), DEPUIS));
-    expect(p.vue().consigne).toBe(etape("echelle", 2).consigne);
+    expect(p.vue().consigne).toBe(sansAlt(2));
     expect(p.vue().mesures?.libelle).toBe("Échelle");
     const q = partie(machineEchelle, m, ids).jouer(clicVers(v3(2, 1.5, 2.7), DEPUIS));
-    expect(q.vue().consigne).toBe(etape("echelle", 3).consigne);
+    expect(q.vue().consigne).toBe(sansAlt(3));
     q.jouer(touche("Ctrl"));
-    expect(q.vue().consigne).toBe(etape("echelle", 4).consigne);
+    expect(q.vue().consigne).toBe(sansAlt(4));
   });
 
   it("CA-ECH-1 : boîte 4 × 3 × 2,7, coin, 2 → 8 × 6 × 5,4, coin opposé fixe", () => {

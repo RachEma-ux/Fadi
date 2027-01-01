@@ -68,7 +68,12 @@ reference altitude, collected elevation, imported files kept as is, links), serv
 (`apps/api/src/routes/sites.ts`, owner-scoped, expected revision on save). One shared client and menu
 (`apps/web/src/lib/sites/menu-sites.tsx`) gives the Sandbox Planche (bandeau menu « Sites ») and GeoData (« Sites » button next
 to « Thèmes ») the same six items; Parcours step 01 saves its parcel, site data and elevation into a site linked to the project
-through its own project route (`POST /projects/:id/steps/1/site/site-projet`). GeoData stays free of projects: the module
+through its own project route (`POST /projects/:id/steps/1/site/site-projet`), and opens an existing one the other way round
+(`…/site-projet/ouvrir`: parcel, site data and elevation are copied into step 01, the previous parcel stays in the project's
+files, and the last previous state is kept in `projets_site_avant` so that `…/site-projet/revenir` can restore it once: opening the followed
+site again leaves that state untouched, the return names what was entered since and is confirmed on the state the screen has read, another
+editor may ask for it as long as step 01 has not changed since, and the account that opened the site follows its earlier one again; this
+previous state is not part of the project archive). GeoData stays free of projects: the module
 reaches sites only through that shared file. Pure rules (validation, computed position, exchange file) are in
 `packages/domain-model/src/site-projet.ts`.
 
@@ -400,12 +405,12 @@ devices before any threshold is set.
 
 ## Known geometry limits (packages/core-geometry)
 
-Unknown levels resolve to elevation zero; dimensions lack runtime validation; out-of-wall windows can produce
-inverted surfaces; column extrusion needs an injected resolver (profile catalogue not yet located); cuts are
+An unknown level is not elevation zero, and an opening outside its wall is not built: `buildModelGeometry` skips the
+element and says so in `warnings`. Dimensions lack runtime validation; column extrusion needs an injected resolver (profile catalogue not yet located); cuts are
 axis-aligned. Canvas rendering uses approximate depth sorting and mutates the face array. No slabs, arbitrary
-section planes or structural calculation are implemented. `inwardOffset` (parcel setback) has no
-self-intersection guard: a setback beyond half the polygon's width flips the polygon instead of failing —
-documented and tested, not fixed, because the source has the same behaviour.
+section planes or structural calculation are implemented. `inwardOffset` (parcel setback) is the intersection of the
+inner half-planes of a convex plot, as in the Parcelle tool: a setback that leaves no area returns `null`, and the
+transmission says why; it is never a flipped polygon.
 
 The authoritative HTML is not part of this repository. Do not invent its titles or claim feature parity.
 Confirm current structural load requirements from source data rather than assuming older values.

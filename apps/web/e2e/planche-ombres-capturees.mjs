@@ -267,10 +267,28 @@ const soleilLeve = nombre(definition.match(/\(([\d,]+) h/)?.[1] ?? "");
 const dureeJour = (2 * Math.acos(-Math.tan(46.2 * RAD) * Math.tan(23.44 * RAD))) / RAD / 15;
 check("Cumulées : soleil levé ce jour-là = durée du jour à un pas de 10 min près (dénominateur écrit)", Math.abs(soleilLeve - dureeJour) <= 10 / 60 + 0.05, `${soleilLeve} h ; durée du jour ${dureeJour.toFixed(2)} h`);
 check("Cumulées : hypothèses et conformité non évaluée", (await cumul.locator("[data-planche-cumul-hypotheses]").innerText()).includes("non évalués") && (await cumul.locator("[data-planche-cumul-conformite] b").innerText()).trim() === "non évaluée");
-const legende = page.locator("[data-planche-legende-analyse]");
-check("Cumulées : légende commune à cinq classes en %", (await legende.locator("[data-planche-legende-classe]").count()) === 5 && (await legende.innerText()).includes("à l'ombre (%)"));
+const legende = page.locator("[data-superposition]");
+check("Cumulées : légende commune à cinq classes en %", (await legende.locator("[data-superposition-classe]").count()) === 5 && (await legende.innerText()).includes("Part du temps à l'ombre") && /^\d+ à \d+ %$/.test(await legende.locator("[data-superposition-plage]").innerText()));
 check("Cumulées : affichage seul, le modèle n'est pas modifié", JSON.stringify(await modele()) === avant);
 await page.screenshot({ path: `${OUT}/4-ombres-cumulees.png` });
+// Dessin modifié (annuler, rétablir) : la carte quitte la vue, qui dit pourquoi ; « Recalculer » la refait.
+await vue.focus();
+await page.keyboard.press("Control+z");
+const retiree = page.locator("[data-superposition-retiree]");
+await retiree.waitFor();
+await page.keyboard.press("Control+y");
+check("Cumulées : carte périmée retirée, avec son motif", (await legende.count()) === 0 && (await retiree.innerText()).includes("Ombres cumulées") && (await retiree.locator('[role="status"]').innerText()).length > 10, await retiree.innerText());
+await retiree.locator("[data-planche-superposition-recalculer]").click();
+await legende.waitFor({ timeout: 60000 });
+check("Cumulées : carte recalculée", (await retiree.count()) === 0 && (await legende.locator("[data-superposition-classe]").count()) === 5);
+// Période changée après le calcul : le pourcentage du 21 juin ne reste pas sous une autre période.
+await cumul.locator("[data-planche-cumul-au]").fill("2026-06-22");
+await page.waitForTimeout(300);
+check("Cumulées : période changée, résultat retiré et dit", (await cumul.locator("[data-planche-cumul-tableau]").count()) === 0 && (await legende.count()) === 0 && (await cumul.innerText()).includes("Résultat retiré"));
+await cumul.locator("[data-planche-cumul-au]").fill("2026-06-21");
+if (!(await cumul.locator("[data-planche-cumul-tableau]").count())) await cumul.locator('[data-planche-commande="ombres-cumulees"]').click();
+await cumul.locator("[data-planche-cumul-tableau]").waitFor({ timeout: 60000 });
+check("Cumulées : recalcul de la même période, même moyenne", nombre(await cumul.locator("[data-planche-cumul-moyenne]").innerText()) === moy);
 await cumul.locator("[data-planche-cumul-effacer]").click();
 check("Cumulées : carte effacée, légende retirée", (await legende.count()) === 0 && (await cumul.locator("[data-planche-cumul-tableau]").count()) === 0);
 

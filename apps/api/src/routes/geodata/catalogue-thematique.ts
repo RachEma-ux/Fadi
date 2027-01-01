@@ -1,11 +1,14 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { composerCatalogue, diagrammeZone, lireDefinitionDiagramme, composerPlan, validerComposition, FORMAT_DIAGRAMME,
   type DefinitionDiagramme, type PreuveCatalogue } from "@parcours/geodata-model";
+import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
 import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { ArchiveCatalogueInvalide, lireArchiveCatalogue } from "../../lib/geodata/catalogue-reference.js";
 import { decouperGDE } from "../../lib/geodata/decoupage-gde.js";
 import { RefusDecoupage } from "../../lib/geodata/perimetre-gde.js";
-import { analysesDeLaZone } from "../../lib/geodata/producteurs/index.js";
+import { analysesBornees } from "../../lib/geodata/producteurs/bornees.js";
+import { analyser as analyserUne } from "../../lib/geodata/producteurs/index.js";
+import { accessibilite, calculerReseau, isochrones, reseauxDeLaZone } from "../../lib/geodata/producteurs/reseau.js";
 import { lireZoneAnalyse } from "../../lib/geodata/producteurs/zone.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import { pool } from "../../db/client.js";
@@ -22,6 +25,8 @@ const selection = z.strictObject({
 
 /** Une sélection sans définition ne peut amorcer le catalogue que si un
  * résultat exact et unique existe pour la zone et la composition courantes.
+ * Le même calcul refait depuis une autre carte de même contenu (chaque « Préparer la vue 3D » crée la sienne) reste un seul
+ * résultat : le plus récent sert. Deux résultats qui diffèrent n'en désignent aucun.
  * Aucune géométrie de résultat n'est transmise au client. */
 async function retrouver(db: Executeur, espace: string, auteur: string, valeur: unknown) {
   const saisie = selection.safeParse(valeur);
@@ -29,7 +34,7 @@ async function retrouver(db: Executeur, espace: string, auteur: string, valeur: 
   const validation = validerComposition(saisie.data.carte);
   if (!validation.ok) return null;
   const carte = validation.composition;
-  const { rows } = await db.query(`SELECT d.reference, d.resultat->'zone' AS zone,
+  const { rows } = await db.query(`SELECT DISTINCT ON (md5((d.resultat - 'composition')::text)) d.reference, d.resultat->'zone' AS zone,
     d.resultat->'composition' AS composition, d.resultat->'methode' AS methode,
     d.resultat->'sources' AS sources, d.resultat->'toleranceM' AS tolerance
     FROM geodata_decoupages d JOIN geodata_cartes c ON c.espace_id=d.espace_id
@@ -37,7 +42,7 @@ async function retrouver(db: Executeur, espace: string, auteur: string, valeur: 
       AND c.revision::text=d.resultat->'composition'->>'revision'
     WHERE d.espace_id=$1 AND d.auteur_id=$2 AND d.revision=$3
       AND d.resultat->'zone'->>'zoneId'=$4 AND c.etat='active' AND c.composition=$5::jsonb
-    LIMIT 2`, [espace,auteur,saisie.data.revision,saisie.data.zoneId,JSON.stringify(carte)]);
+    ORDER BY md5((d.resultat - 'composition')::text), d.cree_le DESC, d.id LIMIT 2`, [espace,auteur,saisie.data.revision,saisie.data.zoneId,JSON.stringify(carte)]);
   const r = rows[0];
   if (rows.length !== 1 || !r || !Array.isArray(r.sources)) return null;
   // La définition initiale est adossée à la référence L02. La relecture
@@ -92,15 +97,46 @@ async function superposition(db: Executeur, espaceId: string, auteur: string, d:
   return { gabarit: d.gabarit, methode: d.demande.methode, resultat: reference, unite: resultat.uniteAire, sources };
 }
 
-/** Analyses de la zone affichée par l'hôte, lues hors de la transaction du découpage : chacune échoue seule. */
-async function analyser(espaceId: string, valeur: unknown) {
+/** Analyses de la zone affichée par l'hôte, lues hors de la transaction du découpage. */
+async function analyser(espaceId: string, auteur: string, valeur: unknown, res: Response) {
   const saisie = selection.safeParse(valeur);
   const zone = saisie.success ? await lireZoneAnalyse(pool, espaceId, saisie.data.zoneId, saisie.data.revision) : null;
-  return zone ? analysesDeLaZone({ ex: pool, stockage: StockageTerrain.depuisEnvironnement(), zone }) : [];
+  return zone ? analysesBornees(auteur, res, { stockage: StockageTerrain.depuisEnvironnement(), zone, osm: stockagePg(espaceId) }) : [];
 }
+
+const zoneDemandee = selection.omit({ carte: true });
+/** Saisie d'un calcul sur un réseau : aucune valeur par défaut, un champ absent est refusé. */
+const demandeReseau = zoneDemandee.extend({
+  analyse: z.enum(["isochrones", "accessibilité"]),
+  reseau: z.string().min(1).max(200),
+  mode: z.enum(["marche", "velo", "voiture", "pmr"]),
+  minutes: z.number().min(1).max(120),
+  vitesseKmh: z.number().min(0.5).max(150).nullable(),
+});
 
 export function catalogueThematiqueRouter() {
   const router = Router();
+  const zoneDe = async (auteur: string, d: z.infer<typeof zoneDemandee>) => {
+    const { id: espace } = await espacePersonnel(auteur);
+    const zone = await lireZoneAnalyse(pool, espace, d.zoneId, d.revision);
+    return zone && { ex: pool, stockage: null, zone, osm: stockagePg(espace) };
+  };
+  router.post("/catalogue-thematique/reseaux", async (req, res) => {
+    const d = zoneDemandee.safeParse(req.body);
+    if (!d.success) return erreur(res, 422, "zone", "Zone invalide.");
+    const lecture = await zoneDe(req.user!.id, d.data);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ reseaux: lecture ? await reseauxDeLaZone(pool, lecture.zone.geo) : [] });
+  });
+  router.post("/catalogue-thematique/reseau", async (req, res) => {
+    const d = demandeReseau.safeParse(req.body);
+    if (!d.success) return erreur(res, 422, "saisie", "Réseau, mode, durée ou vitesse invalide.");
+    const lecture = await zoneDe(req.user!.id, d.data);
+    if (!lecture) return erreur(res, 409, "zone", "Cette zone a changé : rouvrez-la.");
+    res.setHeader("Cache-Control", "private, no-store");
+    const p = d.data.analyse === "isochrones" ? isochrones : accessibilite;
+    res.json(await analyserUne(lecture, p, (l) => calculerReseau(l, d.data.analyse, d.data)));
+  });
   router.post("/catalogue-thematique", async (req,res) => {
     const auteur = req.user!.id;
     const { id } = await espacePersonnel(auteur);
@@ -108,7 +144,8 @@ export function catalogueThematiqueRouter() {
     if (req.body?.definition !== null && !d) return erreur(res,422,"definition","Définition de diagramme invalide.");
     res.setHeader("Cache-Control","private, no-store");
     try {
-      const analyses = await analyser(id, req.body?.selection);
+      const analyses = await analyser(id, auteur, req.body?.selection, res);
+      if (res.destroyed) return;
       const catalogue = await transaction(async db => {
         await db.query("SET LOCAL statement_timeout = '10s'");
         const archive = await lireArchiveCatalogue(db);

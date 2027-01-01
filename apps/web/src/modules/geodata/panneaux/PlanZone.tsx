@@ -1,3 +1,4 @@
+import { IconeTabler } from "./IconeTabler";
 import { useId, useMemo, useState } from "react";
 import { CADRES_DIAGRAMME, cadreDiagramme, diagrammeZone, libelleDistance, lireModeCadreDiagramme, type CadreDiagramme, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import type { ZoneRecue } from "../client";
@@ -36,7 +37,7 @@ export function PlanZone({ zone }: { zone: ZoneRecue }) {
   // Le changement de cadre est de la présentation : pas de nouvelle extraction ni de nouveau calcul de plan.
   const plan = useMemo(() => ouvert ? diagrammeZone(zone) : null, [ouvert, zone]);
   return <details onToggle={e => ouvrir(e.currentTarget.open)}>
-    <summary>{LIBELLES.titre}</summary>
+    <summary className="gd-jeu-sommaire"><span className="gd-jeu-chevron"><IconeTabler nom="chevron-right" /></span>{LIBELLES.titre}</summary>
     {ouvert && (plan ? <>
       <label>{LIBELLES.cadre} <select value={mode} onChange={e=>{
         const cadre=lireModeCadreDiagramme(e.currentTarget.value);if(cadre)setMode(cadre);

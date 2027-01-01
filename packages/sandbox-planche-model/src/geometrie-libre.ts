@@ -79,6 +79,7 @@ import {
 } from "./profiles.js";
 import type { MetadonneesPanneau } from "./panneaux-bois.js";
 import type { MetadonneesCalepinage } from "./calepinage.js";
+import { indexBoucles, indexPolygones } from "./recherche-faces.js";
 
 // ————————————————————————————————————————————————————————————— Types publics
 
@@ -223,8 +224,8 @@ export type DonneesExtensions = Readonly<Record<string, Readonly<Record<string, 
 
 export interface MetadonneesDefinition {
   readonly description?: string;
-  /** Provenance native du support : ces faces ne constituent pas une surface contractuelle de mur. */
-  readonly provenanceMetre?: "mur";
+  /** Origine enregistrée à la création. Ne jamais compléter un ancien groupe par défaut. */
+  readonly provenanceMetre?: "mur" | "groupement";
   /** (Protocole des extensions, lot 5) Données attachées au composant par les extensions. */
   readonly donnees?: DonneesExtensions;
   readonly collerA?: "aucun" | "tout" | "horizontal" | "vertical" | "incline";
@@ -1124,6 +1125,73 @@ class Travail {
     }
   }
 
+  /** Un ID réattribué ne ressuscite ni le genre supprimé ni son classement.
+   * Une mise en groupe conserve l’occurrence annotée, même loin de la racine. */
+  private suivreMetre(apres: Modele): Modele {
+    const avant = this.modele;
+    const a = apres.annotations;
+    if (!a) return apres;
+    let annotations = a;
+    const tables = ["murs", "dalles", "toitures", "escaliers", "escaliersV2", "gardeCorps", "rampes", "menuiseriesGenerees"] as const;
+    if (tables.some(cle => a[cle]) || a.classementMetre?.affectations.length) {
+      // Un même ID peut rester vivant dans un autre contexte après déplacement.
+      const presents = (m: Modele) => {
+        let ids: Set<Id> | undefined;
+        return (id: Id) => {
+          if (m.racine.occurrences[id]) return true;
+          if (!ids) {
+            ids = new Set<Id>();
+            const visites = new Set<Id>();
+            const file = [m.racine];
+            for (const contexte of file) for (const o of Object.values(contexte.occurrences)) {
+              ids.add(o.id);
+              const d = m.definitions[o.definition];
+              if (d && !visites.has(d.id)) {
+                visites.add(d.id);
+                file.push(d.contenu);
+              }
+            }
+          }
+          return ids.has(id);
+        };
+      };
+      const vivant = presents(apres);
+      const precedent = presents(avant);
+      // Même critère de rupture pour les huit genres du métré. Conserver
+      // les références orphelines avec un support vide quand le format le permet.
+      for (const cle of tables) {
+        const table = a[cle];
+        const ancienne = avant.annotations?.[cle];
+        if (!table || !ancienne) continue;
+        type Objet = (typeof table)[Id];
+        let copie: Record<Id, Objet> | undefined;
+        for (const objet of Object.values(table)) {
+          const id = objet.occurrence;
+          if (!id || ancienne[objet.id]?.occurrence !== id || vivant(id) === precedent(id)) continue;
+          copie ??= { ...table };
+          // Le format V2 exige un ID non vide, comme lors de l’effacement à la racine.
+          if (cle === "escaliersV2") delete copie[objet.id];
+          else copie[objet.id] = Object.freeze({ ...objet, occurrence: "" });
+        }
+        if (copie) annotations = { ...annotations, [cle]: Object.freeze(copie) };
+      }
+
+      const d = a.classementMetre;
+      if (d?.affectations.length && d === avant.annotations?.classementMetre) {
+        // Le rapport signale déjà les chemins absents. Seule la disparition ou
+        // la réapparition d’un ID rend la rupture définitive, même hors du chemin.
+        const affectations = d.affectations.map(lien => {
+          if (lien.orpheline || !lien.chemin.some(id => precedent(id) !== vivant(id))) return lien;
+          return Object.freeze({ ...lien, orpheline: true as const });
+        });
+        if (affectations.some((x, i) => x !== d.affectations[i])) {
+          annotations = { ...annotations, classementMetre: Object.freeze({ ...d, affectations: Object.freeze(affectations) }) };
+        }
+      }
+    }
+    return annotations === a ? apres : Object.freeze({ ...apres, annotations: Object.freeze(annotations) });
+  }
+
   fermer(): Modele {
     this.suivreOrigines();
     const definitions: Record<Id, Definition> = {};
@@ -1141,7 +1209,7 @@ class Travail {
           : Object.freeze({ id: d.id, nom: d.nom, genre: d.genre, contenu, ...metaDe(d) });
     }
     const base = { racine: this.figer(this.racine), definitions: Object.freeze(definitions), prochainId: this.prochain };
-    if (!this.annotationsSales) return suivreAnnotations(this.modele, Object.freeze(this.modele.annotations ? { ...base, annotations: this.modele.annotations } : base));
+    if (!this.annotationsSales) return suivreAnnotations(this.modele, this.suivreMetre(Object.freeze(this.modele.annotations ? { ...base, annotations: this.modele.annotations } : base)));
     const a = this.annotations;
     const annotations: Annotations = Object.freeze({
       guides: Object.freeze({ ...a.guides }),
@@ -1190,7 +1258,7 @@ class Travail {
       ...(a.schemasParametriques ? { schemasParametriques: a.schemasParametriques } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}),
       ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}),
     });
-    return suivreAnnotations(this.modele, Object.freeze({ ...base, annotations }));
+    return suivreAnnotations(this.modele, this.suivreMetre(Object.freeze({ ...base, annotations })));
   }
 
   /** Efface les annotations dont l'identifiant est donné (ids géométriques ignorés). */
@@ -1805,11 +1873,13 @@ function reconstruirePlan(
   const positifs = info.filter((x) => x.aire > 1e-12);
   const negatifs = info.filter((x) => x.aire < -1e-12);
   const regions = positifs.map((x) => ({ ext: x.cy, extP: x.pts, aireExt: x.aire, trous: [] as Id[][], trousP: [] as P2[][] }));
+  const regionsAutour = indexPolygones(regions.map((r) => r.extP));
   for (const n of negatifs) {
     const pt = n.pts[0] as P2;
     const cn = comp.get(n.cy[0] as Id);
     let meilleure: (typeof regions)[number] | undefined;
-    for (const r of regions) {
+    for (const ri of regionsAutour(pt)) {
+      const r = regions[ri] as (typeof regions)[number];
       if (comp.get(r.ext[0] as Id) === cn) continue;
       if (!dansPolygone2(pt, r.extP)) continue;
       if (!meilleure || r.aireExt < meilleure.aireExt) meilleure = r;
@@ -1854,8 +1924,9 @@ function reconstruirePlan(
     faites.add(ri);
   };
   // 1) boucles identiques à une ancienne face : objet conservé tel quel
+  const anciennesDe = indexBoucles(anc, (a) => a.f.exterieur);
   regions.forEach((r, ri) => {
-    for (const a of anc) {
+    for (const a of anciennesDe(r.ext)) {
       if (prises.has(a.f.id)) continue;
       if (!egalBoucle(r.ext, a.f.exterieur) || r.trous.length !== a.f.trous.length) continue;
       if (!r.trous.every((tr) => a.f.trous.some((ta) => egalBoucle(tr, ta)))) continue;
@@ -2093,10 +2164,10 @@ export function ajouterSegments(m: Modele, segments: readonly (readonly [Vec3, V
 }
 
 /** Rectangle (outil Rectangle) de coins coin, coin+cote1, coin+cote1+cote2, coin+cote2. */
-export function ajouterRectangle(m: Modele, coin: Vec3, cote1: Vec3, cote2: Vec3, o: OptionsContexte = {}): Resultat {
+export function ajouterRectangle(m: Modele, coin: Vec3, cote1: Vec3, cote2: Vec3, o: OptionsTrace = {}): Resultat {
   const p = [coin, add(coin, cote1), add(add(coin, cote1), cote2), add(coin, cote2)];
   return operer(m, o.dans, (t, c) => {
-    insererGeometrie(t, c, p.map((a, i) => ({ a, b: p[(i + 1) % 4] as Vec3 })), [], true);
+    insererGeometrie(t, c, segmentsDuTrace(p.map((a, i) => ({ a, b: p[(i + 1) % 4] as Vec3 })), o.vers), [], true);
   });
 }
 
@@ -2537,7 +2608,29 @@ export function remplacerContenuDefinition(m: Modele, occurrence: Id, contenu: C
   });
 }
 
-export interface OptionsPolygone extends OptionsContexte {
+/**
+ * (X-430) Tracé d'une forme donnée en coordonnées du monde dans un groupe ouvert : `vers` ramène les points dans le
+ * repère du contexte `dans`. Les points restent exacts dans le monde, quelle que soit la pose du groupe ; le rayon de
+ * la courbe suit la même règle que « Éclater » (échelle moyenne). Absent : les points sont déjà dans ce repère.
+ */
+export interface OptionsTrace extends OptionsContexte {
+  readonly vers?: Matrice4;
+}
+
+function segmentsDuTrace(segments: readonly SegmentSource[], M: Matrice4 | undefined): readonly SegmentSource[] {
+  if (!M) return segments;
+  const facteur = Math.cbrt(Math.abs(determinant3(M)));
+  return segments.map((s) => ({
+    ...s,
+    a: appliquer(M, s.a),
+    b: appliquer(M, s.b),
+    ...(s.courbe
+      ? { courbe: { ...s.courbe, centre: appliquer(M, s.courbe.centre), rayon: s.courbe.rayon * facteur, normale: transformerNormale(M, s.courbe.normale) } }
+      : {}),
+  }));
+}
+
+export interface OptionsPolygone extends OptionsTrace {
   /** 'cercle' (outil Cercle) ou 'polygone' (outil Polygone) ; dans les deux cas une seule courbe. */
   readonly genre?: "cercle" | "polygone";
   /** Direction du premier sommet (relevé : le 1er sommet est placé vers le curseur). */
@@ -2567,7 +2660,7 @@ export function ajouterPolygone(
   }
   const courbe = { cle: "k", genre: o.genre ?? "cercle", centre, rayon, normale: n } as const;
   return operer(m, o.dans, (t, c) => {
-    insererGeometrie(t, c, pts.map((a, i) => ({ a, b: pts[(i + 1) % cotes] as Vec3, courbe })), [], true);
+    insererGeometrie(t, c, segmentsDuTrace(pts.map((a, i) => ({ a, b: pts[(i + 1) % cotes] as Vec3, courbe })), o.vers), [], true);
   });
 }
 
@@ -2961,10 +3054,18 @@ function plisDeFace(c: Ctx, g: Face, nouvelle: (s: Id) => Vec3): Id[][][] {
     if (len(nt) <= 1e-12 * echelle * echelle) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_PLI_ANNULE);
     if (dot(nt, g.normale) <= 0) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_PLI_RETOURNE);
   });
-  // Pas de recoupement entre triangles qui ne partagent aucun sommet.
+  // Pas de recoupement entre triangles qui ne partagent aucun sommet. Leurs boîtes sont comparées d'abord : une plaque très
+  // percée compte des milliers de triangles, presque tous éloignés les uns des autres.
+  const boites = orientes.map((T) => {
+    const [a, b, d] = T.map(P) as [Vec3, Vec3, Vec3];
+    return [Math.min(a.x, b.x, d.x), Math.min(a.y, b.y, d.y), Math.min(a.z, b.z, d.z), Math.max(a.x, b.x, d.x), Math.max(a.y, b.y, d.y), Math.max(a.z, b.z, d.z)] as const;
+  });
   for (let i = 0; i < orientes.length; i++) {
     const A = orientes[i] as [Id, Id, Id];
+    const a = boites[i]!;
     for (let j = i + 1; j < orientes.length; j++) {
+      const b = boites[j]!;
+      if (a[3] < b[0] || b[3] < a[0] || a[4] < b[1] || b[4] < a[1] || a[5] < b[2] || b[5] < a[2]) continue;
       const B = orientes[j] as [Id, Id, Id];
       if (A.some((s) => B.includes(s))) continue;
       const [a0, a1, a2] = A.map(P) as [Vec3, Vec3, Vec3];
@@ -2986,7 +3087,7 @@ function plisDeFace(c: Ctx, g: Face, nouvelle: (s: Id) => Vec3): Id[][][] {
       const kk = cle(T[k] as Id, T[(k + 1) % 3] as Id);
       const j = parArete.get(kk);
       if (j === undefined) parArete.set(kk, i);
-      else if (memePlan(plans[i] as Plan, plans[j] as Plan)) parent[racine(i)] = racine(j);
+      else if (memePlan(plans[i] as Plan, plans[j] as Plan) && T.every((s) => surPlan(plans[j] as Plan, P(s))) && (orientes[j] as Id[]).every((s) => surPlan(plans[i] as Plan, P(s)))) parent[racine(i)] = racine(j);
     }
   });
   const groupes = new Map<number, number[]>();
@@ -3033,9 +3134,32 @@ function plisDeFace(c: Ctx, g: Face, nouvelle: (s: Id) => Vec3): Id[][][] {
     loops.sort((a, b) => Math.abs(aire(b)) - Math.abs(aire(a)));
     const [ext, ...trous] = loops;
     if (!ext) throw erreurPlanche("EX_PROFILE_INVALID", ERREUR_PLI_TRIANGULATION);
-    resultat.push([ext, ...trous]);
+    // Contour pincé sur lui-même ou sur un trou (un sommet y revient) : les triangles sont gardés, sans ambiguïté.
+    const sommets = loops.flat();
+    if (new Set(sommets).size !== sommets.length) resultat.push(...membres.map((i) => [[...(orientes[i] as [Id, Id, Id])]]));
+    else resultat.push([ext, ...trous]);
   }
   return resultat;
+}
+
+/** Remplace une face par ses plis (`plisDeFace`) ; les arêtes de pli sont créées. */
+function poserPlis(t: Travail, c: Ctx, g: Face, groupes: readonly Id[][][]): void {
+  c.faces.delete(g.id);
+  groupes.forEach(([exterieur, ...trous], i) => {
+    for (const b of [exterieur as Id[], ...trous]) {
+      for (let k = 0; k < b.length; k++) {
+        const x = b[k] as Id;
+        const y = b[(k + 1) % b.length] as Id;
+        if (!areteEntre(c, x, y)) {
+          const id = t.id("a");
+          c.aretes.set(id, { id, a: x, b: y });
+        }
+      }
+    }
+    const id = i === 0 ? g.id : t.id("f");
+    const nf = normalize(newell((exterieur as Id[]).map((s) => pos(c, s))));
+    c.faces.set(id, { ...g, id, exterieur: exterieur as Id[], trous, normale: nf });
+  });
 }
 
 export function etirerFace(m: Modele, face: Id, distance: number, o: OptionsContexte = {}): Resultat {
@@ -3073,24 +3197,7 @@ export function etirerFace(m: Modele, face: Id, distance: number, o: OptionsCont
       const g = c.faces.get(id) as Face;
       c.faces.set(id, { ...g, normale: n });
     }
-    for (const { face: g, groupes } of pliees) {
-      c.faces.delete(g.id);
-      groupes.forEach(([exterieur, ...trous], i) => {
-        for (const b of [exterieur as Id[], ...trous]) {
-          for (let k = 0; k < b.length; k++) {
-            const x = b[k] as Id;
-            const y = b[(k + 1) % b.length] as Id;
-            if (!areteEntre(c, x, y)) {
-              const id = t.id("a");
-              c.aretes.set(id, { id, a: x, b: y });
-            }
-          }
-        }
-        const id = i === 0 ? g.id : t.id("f");
-        const nf = normalize(newell((exterieur as Id[]).map((s) => pos(c, s))));
-        c.faces.set(id, { ...g, id, exterieur: exterieur as Id[], trous, normale: nf });
-      });
-    }
+    for (const { face: g, groupes } of pliees) poserPlis(t, c, g, groupes);
     for (const k of [...c.courbes.values()]) {
       const tous = k.aretes.every((aid) => {
         const a = c.aretes.get(aid);
@@ -3170,7 +3277,7 @@ export const ERREUR_SOMMETS_AUCUN = "Aucun sommet à déplacer : rien n'est modi
 export const ERREUR_FACE_RECOUPEE = "Une face déplacée se recouperait (deux de ses bords se croiseraient) : rien n'est modifié.";
 
 /** Contours plans (extérieur puis trous) dont deux segments se croisent : dans un même bord ou d'un bord à l'autre. */
-function contoursSeCroisent(bords: readonly (readonly Vec3[])[], n: Vec3): boolean {
+export function contoursSeCroisent(bords: readonly (readonly Vec3[])[], n: Vec3): boolean {
   if (bords.some((b) => recoupementContour(b, n) !== null)) return true;
   for (let i = 0; i < bords.length; i++) {
     for (let j = i + 1; j < bords.length; j++) {
@@ -3217,24 +3324,7 @@ export function deplacerSommets(m: Modele, positions: ReadonlyMap<Id, Vec3>, o: 
       const g = c.faces.get(id) as Face;
       c.faces.set(id, { ...g, normale: n });
     }
-    for (const { face: g, groupes } of pliees) {
-      c.faces.delete(g.id);
-      groupes.forEach(([exterieur, ...trous], i) => {
-        for (const b of [exterieur as Id[], ...trous]) {
-          for (let k = 0; k < b.length; k++) {
-            const x = b[k] as Id;
-            const y = b[(k + 1) % b.length] as Id;
-            if (!areteEntre(c, x, y)) {
-              const id = t.id("a");
-              c.aretes.set(id, { id, a: x, b: y });
-            }
-          }
-        }
-        const id = i === 0 ? g.id : t.id("f");
-        const nf = normalize(newell((exterieur as Id[]).map((s) => pos(c, s))));
-        c.faces.set(id, { ...g, id, exterieur: exterieur as Id[], trous, normale: nf });
-      });
-    }
+    for (const { face: g, groupes } of pliees) poserPlis(t, c, g, groupes);
     for (const k of [...c.courbes.values()]) {
       const sommetsK = new Set<Id>();
       for (const aid of k.aretes) {
@@ -3637,6 +3727,11 @@ export function decaler(m: Modele, face: Id, distance: number, o: OptionsContext
 
 // ————————————————————————————————————————————————————————————— Transformations
 
+/** Sommets que portent des entités libres (faces, arêtes, sommets, courbes) ; un objet n'en a aucun dans ce contexte. */
+export function sommetsDesEntites(c: Contexte, entites: readonly Id[]): Set<Id> {
+  return sommetsDe(versCtx(c), entites);
+}
+
 function sommetsDe(c: Ctx, entites: readonly Id[]): Set<Id> {
   const s = new Set<Id>();
   for (const id of entites) {
@@ -3682,6 +3777,12 @@ function replanifier(t: Travail, c: Ctx, f: Face): void {
   let polys: Id[][] = [];
   const v0 = f.exterieur[0] as Id;
   for (let i = 1; i + 1 < f.exterieur.length; i++) polys.push([v0, f.exterieur[i] as Id, f.exterieur[i + 1] as Id]);
+  // Contour rentrant : l'éventail sortirait de la face (triangle à l'envers) ; découpe en oreilles, qui y reste.
+  if (polys.some((p) => dot(newell(p.map((s) => pos(c, s))), n) <= 0)) {
+    const tri = triangulerFace(ext, [], n);
+    polys = [];
+    for (let k = 0; k + 2 < tri.length; k += 3) polys.push([tri[k]!, tri[k + 1]!, tri[k + 2]!].map((i) => f.exterieur[i] as Id));
+  }
   const planP = (p: readonly Id[]): Plan => {
     const q = p.map((s) => pos(c, s));
     return planCanonique(newell(q), q[0] as Vec3);
@@ -3699,7 +3800,11 @@ function replanifier(t: Travail, c: Ctx, f: Face): void {
           const iy = B.indexOf(y);
           if (iy < 0 || B[(iy + 1) % B.length] !== x) continue;
           if (!memePlan(planP(A), planP(B))) continue;
-          polys[i] = fusionnerBoucles(A, B, x, y);
+          // Deux plans presque parallèles s'écartent loin de leur arête commune : la face réunie doit rester plane.
+          const reunie = fusionnerBoucles(A, B, x, y);
+          const plan = planP(reunie);
+          if (!reunie.every((s) => surPlan(plan, pos(c, s)))) continue;
+          polys[i] = reunie;
           polys = polys.filter((_, q) => q !== j);
           change = true;
           break boucle;
@@ -3781,10 +3886,39 @@ function refuserVerrouilles(c: Ctx, entites: readonly Id[], t?: Travail): void {
   }
 }
 
+/**
+ * Faces percées étirées en partie qui ne restent pas planes : leurs plis, trous gardés. Une face dont un pli se
+ * retournerait ou se recouperait n'y figure pas ; elle est laissée telle quelle. Une face d'une surface liée non plus :
+ * la liaison la recalcule après l'opération, ou refuse la modification (EX-LINK-03).
+ */
+function plisDesFacesPercees(t: Travail, c: Ctx, bouges: ReadonlySet<Id>, nouvelle: (s: Id) => Vec3): ReadonlyMap<Id, Id[][][]> {
+  const plis = new Map<Id, Id[][][]>();
+  // Les liaisons ne portent que sur la racine : ailleurs, le même identifiant désigne un autre sommet.
+  const lies = new Set(c === t.racine ? Object.values(t.annotations.extrusions).flatMap((l) => Object.keys(l.sommetsCrees ?? {})) : []);
+  for (const f of c.faces.values()) {
+    if (f.trous.length === 0) continue;
+    const ids = [f.exterieur, ...f.trous].flat();
+    if (!ids.some((s) => bouges.has(s)) || ids.every((s) => bouges.has(s))) continue;
+    const ext = f.exterieur.map(nouvelle);
+    const n = newell(ext);
+    if (len(n) < EPS) continue;
+    const plan = planCanonique(n, ext[0] as Vec3);
+    if (ids.every((s) => surPlan(plan, nouvelle(s))) || ids.some((s) => lies.has(s))) continue;
+    try {
+      plis.set(f.id, plisDeFace(c, f, nouvelle));
+    } catch {
+      continue;
+    }
+  }
+  return plis;
+}
+
 function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matrice4): void {
   refuserVerrouilles(c, entites, t);
   const S = sommetsDe(c, entites);
-  for (const s of S) c.sommets.set(s, { id: s, position: appliquer(M, pos(c, s)) });
+  const nouvelle = (s: Id): Vec3 => (S.has(s) ? appliquer(M, pos(c, s)) : pos(c, s));
+  const percees = plisDesFacesPercees(t, c, S, nouvelle);
+  for (const s of S) c.sommets.set(s, { id: s, position: nouvelle(s) });
   const det = determinant3(M);
   for (const f of [...c.faces.values()]) {
     const vs = [f.exterieur, ...f.trous].flat();
@@ -3798,7 +3932,8 @@ function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matr
           ? { ...f, exterieur: [...f.exterieur].reverse(), trous: f.trous.map((b) => [...b].reverse()), normale: n }
           : { ...f, normale: n },
       );
-    } else replanifier(t, c, f);
+    } else if (percees.has(f.id)) poserPlis(t, c, f, percees.get(f.id) as Id[][][]);
+    else replanifier(t, c, f);
   }
   for (const id of entites) {
     const occ = c.occurrences.get(id);
@@ -3914,10 +4049,11 @@ export function copier(
  * Après la coupe, l'instantané fournit les entités sources uniquement. Les
  * créations sont posées sur la géométrie courante, sans rejouer une ancienne
  * définition. Une collision qui modifierait une entité existante refuse la pose.
+ * `depuis` : les entités ont été copiées dans un autre groupe, `matrice` les amène dans le contexte ouvert.
  */
-export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte = {}): Resultat & { selection: readonly Id[] } {
+export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte = {}, depuis: { readonly dans?: Id | undefined; readonly matrice: Matrice4 } = { dans: o.dans, matrice: translation(vecteur) }): Resultat & { selection: readonly Id[] } {
   const inchange = { modele: m, rapport: { crees: [], supprimes: [], modifies: [] }, selection: [] };
-  const lecture = contexte(instantane, o.dans);
+  const lecture = contexte(instantane, depuis.dans);
   const avant = contexte(m, o.dans);
   const contexteActif = o.dans === undefined ? undefined : trouverOccurrence(m, o.dans)?.definition;
   // Ne pas changer les définitions des autres instances pour ouvrir ce groupe.
@@ -3938,9 +4074,9 @@ export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: r
     const occurrence = lecture.occurrences[id];
     if (occurrence) ajouterDefinition(occurrence.definition);
   }
-  copierTransforme(t, c, entites, [translation(vecteur)], versCtx(lecture));
+  copierTransforme(t, c, entites, [depuis.matrice], versCtx(lecture));
   // Faces et arêtes coupées puis collées : leur origine est restée dans l'instantané.
-  const libres = originesLibres(instantane, o.dans === undefined ? null : instantane.definitions[trouverOccurrence(instantane, o.dans)?.definition ?? ""]);
+  const libres = originesLibres(instantane, depuis.dans === undefined ? null : instantane.definitions[trouverOccurrence(instantane, depuis.dans)?.definition ?? ""]);
   if (libres.length && entites.some((id) => lecture.faces[id] || lecture.aretes[id] || lecture.courbes[id])) t.poserOriginesLibres(c, unirOrigines(libres, originesLibres(m, contexteActif ? m.definitions[contexteActif] : null)));
   const apres = versContexte(c);
   const contient = <T>(a: Readonly<Record<Id, T>>, b: Readonly<Record<Id, T>>) =>
@@ -4074,10 +4210,16 @@ export function tourner(
   });
 }
 
-/** Options de l'échelle : `axePiece` (repère de la pièce) étire une pièce de profilé le long de son propre axe. */
+/**
+ * Options de l'échelle : `axePiece` (repère de la pièce) étire une pièce de profilé le long de son propre axe ; `axesObjet`
+ * (PL1-183) applique les trois facteurs sur les axes propres d'un seul groupe ou composant, sans le rendre oblique.
+ */
 export interface OptionsEchelle extends OptionsContexte {
   readonly axePiece?: boolean;
+  readonly axesObjet?: boolean;
 }
+
+export const ERREUR_AXES_OBJET = "Axes de l'objet : sélectionnez un seul groupe ou composant.";
 
 /** Échelle autour d'une origine ; facteur négatif = miroir. */
 export function mettreAEchelle(
@@ -4090,6 +4232,14 @@ export function mettreAEchelle(
   const f = typeof facteurs === "number" ? v3(facteurs, facteurs, facteurs) : facteurs;
   if (Math.abs(f.x * f.y * f.z) < EPS) throw new RangeError("Facteur d'échelle nul");
   if (o.axePiece) return operer(m, o.dans, (t, c) => echellePieceSurAxe(t, c, entites, origine, f));
+  if (o.axesObjet) {
+    return operer(m, o.dans, (t, c) => {
+      const occ = entites.length === 1 ? c.occurrences.get(entites[0] as Id) : undefined;
+      const T = occ?.transformation, I = T ? inverserMatrice(T) : null;
+      if (!T || !I) throw new RangeError(ERREUR_AXES_OBJET);
+      transformerSurPlace(t, c, entites, composer(T, composer(echelle(appliquer(I, origine), f), I)));
+    });
+  }
   return operer(m, o.dans, (t, c) => {
     // Lot L17 : une pièce de profilé ne se met à l'échelle que le long de son axe — sa section est une donnée sourcée.
     const pieces = entites.filter((id) => {
@@ -4256,7 +4406,7 @@ export function grouper(
     for (const s of [...c.sommets.keys()]) if (!sommetsDehors.has(s)) c.sommets.delete(s);
     const genre = o.genre ?? "groupe";
     const def = t.id("d");
-    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu: g, ...metaDe(o) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu: g, ...(genre === "groupe" ? { provenanceMetre: "groupement" as const } : {}), ...metaDe(o) });
     const occ = t.id("o");
     // Objets O-6 : origine au coin minimal de la boîte englobante — contenu ramené à l'origine, occurrence translatée d'autant.
     const coin = o.origine === "coin" ? coinMinimal(t, g) : null;
@@ -4593,7 +4743,7 @@ export interface InfosArc {
  * comme UNE courbe de genre « arc » (la gomme l'efface d'un coup). L'arc ne crée pas de face par lui-même ;
  * s'il ferme une boucle coplanaire avec la géométrie existante, la face automatique est créée (§5.4).
  */
-export function ajouterArc(m: Modele, points: readonly Vec3[], infos: InfosArc, o: OptionsContexte = {}): Resultat {
+export function ajouterArc(m: Modele, points: readonly Vec3[], infos: InfosArc, o: OptionsTrace = {}): Resultat {
   if (points.length < 2) throw new RangeError("Un arc demande au moins deux points.");
   if (points.length - 1 > 999) {
     throw new RangeError("Curve segments must be in the range from 3 to 999 (segments de courbe : de 3 à 999)");
@@ -4602,7 +4752,7 @@ export function ajouterArc(m: Modele, points: readonly Vec3[], infos: InfosArc, 
   return operer(m, o.dans, (t, c) => {
     const segs: SegmentSource[] = [];
     for (let i = 0; i + 1 < points.length; i++) segs.push({ a: points[i] as Vec3, b: points[i + 1] as Vec3, courbe });
-    insererGeometrie(t, c, segs, [], true);
+    insererGeometrie(t, c, segmentsDuTrace(segs, o.vers), [], true);
   });
 }
 
@@ -4615,7 +4765,7 @@ export function ajouterSecteur(
   centre: Vec3,
   points: readonly Vec3[],
   infos: InfosArc,
-  o: OptionsContexte = {},
+  o: OptionsTrace = {},
 ): Resultat {
   if (points.length < 2) throw new RangeError("Un secteur demande au moins deux points d'arc.");
   if (points.length - 1 > 999) {
@@ -4626,7 +4776,7 @@ export function ajouterSecteur(
     const segs: SegmentSource[] = [{ a: centre, b: points[0] as Vec3 }];
     for (let i = 0; i + 1 < points.length; i++) segs.push({ a: points[i] as Vec3, b: points[i + 1] as Vec3, courbe });
     segs.push({ a: points[points.length - 1] as Vec3, b: centre });
-    insererGeometrie(t, c, segs, [], true);
+    insererGeometrie(t, c, segmentsDuTrace(segs, o.vers), [], true);
   });
 }
 
@@ -4956,17 +5106,17 @@ export function redimensionner(m: Modele, facteur: number): Resultat {
 export type FacesPolygonales = readonly (readonly (readonly Vec3[])[])[];
 
 /**
- * Crée un groupe (ou composant) à la racine à partir de faces planes polygonales déjà cohérentes (arêtes partagées
+ * Crée un groupe (ou composant) à la racine — ou dans le groupe ouvert, avec `dans` et `vers` — à partir de faces planes polygonales déjà cohérentes (arêtes partagées
  * par deux faces, aucun croisement) : construction directe, sans la logique de collage. Les sommets à moins de
  * `tolerance` sont confondus.
  */
 export function creerGroupeDepuisFaces(
   m: Modele,
   faces: FacesPolygonales,
-  o: { readonly nom?: string; readonly genre?: GenreDefinition; readonly tolerance?: number; readonly materiau?: string; readonly materiauxFaces?: readonly (string | undefined)[] } = {},
+  o: { readonly nom?: string; readonly genre?: GenreDefinition; readonly tolerance?: number; readonly materiau?: string; readonly materiauxFaces?: readonly (string | undefined)[] } & OptionsTrace = {},
 ): ResultatGroupe {
   const tol = o.tolerance ?? 1e-7;
-  const r = operer(m, undefined, (t, c) => {
+  const r = operer(m, o.dans, (t, c) => {
     const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
     const cellule = (p: Vec3): string => `${Math.round(p.x / tol)}|${Math.round(p.y / tol)}|${Math.round(p.z / tol)}`;
     const index = new Map<string, Id>();
@@ -5008,8 +5158,9 @@ export function creerGroupeDepuisFaces(
     });
     const def = t.id("d");
     const occ = t.id("o");
-    t.definitions.set(def, { id: def, nom: o.nom ?? "Groupe", genre: o.genre ?? "groupe", contenu: t.salir(contenu) });
-    c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE, ...(o.materiau ? { materiau: o.materiau } : {}) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? "Groupe", genre: o.genre ?? "groupe", contenu: t.salir(contenu),
+      ...(o.genre !== "composant" ? { provenanceMetre: "groupement" as const } : {}) });
+    c.occurrences.set(occ, { id: occ, definition: def, transformation: o.vers ?? IDENTITE, ...(o.materiau ? { materiau: o.materiau } : {}) });
     return { occurrence: occ, definition: def };
   });
   return { modele: r.modele, rapport: r.rapport, occurrence: r.extra.occurrence, definition: r.extra.definition };
@@ -5285,7 +5436,7 @@ export function grouperVide(m: Modele, o: OptionsContexte & { readonly genre?: G
     const genre = o.genre ?? "groupe";
     const def = t.id("d");
     const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
-    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu, ...(o.description ? { description: o.description } : {}), ...(o.provenanceMetre === "mur" ? { provenanceMetre: o.provenanceMetre } : {}) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu, ...(o.description ? { description: o.description } : {}), ...(o.provenanceMetre === "mur" ? { provenanceMetre: o.provenanceMetre } : genre === "groupe" ? { provenanceMetre: "groupement" as const } : {}) });
     const occ = t.id("o");
     c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE });
     return { occ, def };

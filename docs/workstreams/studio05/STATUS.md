@@ -42,6 +42,9 @@ Diagramme GeoData publié dans Présenter › Vues (L12b), transmis au Portfolio
 
 - a : rattachement immuable d'une étude à un projet (migration 0116), purge avec le projet. Confirmé avant le geste, dit définitif (25.12.2026).
 - b : publication figée `studio05.rapport-site/1` depuis la révision scellée, droits courants relus (0117).
+- b4 (STU-274) : le rapport publié est produit en PDF puis relu par `studio05-rapport-pdf.mjs` (lecteur sans dépendance
+  `lib-pdf-texte.mjs`), par « Imprimer » et par l'export HTML imprimé : chaque texte présent en entier, rien de coupé, rien
+  de réduit, pages A4. Défaut corrigé : un long identifiant sans espace faisait réduire tout le rapport d'environ 30 %.
 - c : proposition K5 et décision de l'administrateur de Fadi, quatre yeux (0118).
 - d : autorité Portfolio de Studio 05, écrite et testée, non montée (montage composite avec Studio 06 après L08c).
 - Tests DB-3 écrits dans `analyse-sites-publications.test.ts`, à confirmer en CI DB-3.
@@ -227,3 +230,10 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
 - Le nom du document d'une limite d'emprise suit le même droit dans chaque lecture (`limiteServie`).
 - Essais : `studio05-publication.test.ts`, `transmission-studio-parcours.test.ts`, suite DB-3 des publications ; recettes `parcours-portfolio`,
   `studio05-zone-etude`, `studio05-limite-emprise`.
+
+### Réunion avec les Diagrammes (1.01.2027)
+
+Réuni avec la tête de la PR des Diagrammes. Un diagramme cité est « réservé à l'auteur » pour tout autre lecteur ; l'écran
+Livrer dit qui lit quoi avant la publication. Les écritures locales des mises de côté passent par la file des écritures
+(`file-ecritures.ts`), et la reprise d'une Planche du compte s'arrête avec ce compte. Recettes `studio05-rapport-pdf` et
+`lib-gde-chaine` adaptées aux sections pliées et à la confirmation du rattachement. DB-3 : en CI seulement.

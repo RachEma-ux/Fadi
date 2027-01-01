@@ -6,8 +6,9 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { chapeauxDeCoupe, englobant, maillageObjet, niveauxOrdonnes, raccordMur, type Maillage, type ModeleAtelier, type Occurrence, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { chapeauxDeCoupe, englobant, maillageObjet, niveauxOrdonnes, type Maillage, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
 import { CHAMP_DE_VISION_DEG } from "./camera";
+import { cleMaillage } from "./cle-maillage";
 import type { ReglagesNavigation } from "../etat-ui";
 import { interpreterMolette, reglagesOrbite } from "../../../../lib/moteur-3d/navigation";
 import { CalqueRelief } from "../../../../lib/moteur-3d/calque-relief";
@@ -254,15 +255,7 @@ export class Scene3D {
 
   /** Maillage d'un objet, recalculé seulement si l'objet (ou ce dont il dépend) a changé. */
   private maillage(etat: ModeleAtelier, o: OccurrenceQuelconque, cleNiveaux: string): Maillage | null {
-    let cle = cleNiveaux;
-    if (o.classe === "mur") {
-      const r = raccordMur(etat, o as Occurrence<"mur">);
-      if (r) cle += `|r:${r.gauche.join(",")};${r.droite.join(",")}`;
-      for (const x of Object.values(etat.objets)) if ((x.classe === "porte" || x.classe === "fenetre" || x.classe === "ouverture") && x.params.murHoteId === o.id) cle += `|${x.id}:${x.params.position}:${x.params.largeur.value}:${x.params.hauteur.value}:${x.params.allege?.value ?? ""}`;
-    } else if (o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture") {
-      const h = etat.objets[o.params.murHoteId];
-      if (h) cle += `|${JSON.stringify(h.params)}`;
-    }
+    const cle = cleMaillage(etat, o, cleNiveaux);
     const c = this.cache.get(o);
     if (c && c.cle === cle) return c.m;
     const m = maillageObjet(etat, o);

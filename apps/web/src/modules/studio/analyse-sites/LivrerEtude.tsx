@@ -395,6 +395,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               <p className="as-aide" data-livrer-zone-etude>
                 <span>{M.apercuZoneEtude}</span> <NomEtSurface zone={apercuPublication.zoneEtude} />. <span>{montrerForme ? M.apercuZoneEtudeForme : M.apercuZoneEtudeLimite}</span>
               </p>
+              <p className="as-aide" data-livrer-zone="">{M.zoneGardee}</p>
               {contourPropose && (
                 <label className="as-case">
                   <input type="checkbox" checked={montrerForme} disabled={attente} onChange={(e) => setFormePour(e.target.checked ? revisionForme : null)} />

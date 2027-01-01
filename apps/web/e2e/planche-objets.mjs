@@ -614,6 +614,98 @@ const message = (page) => page.locator("[data-planche-etat]").first().textConten
   await ctx.close();
 }
 
+// ————————————————————————————————————————————————————————————— X-430 : tracer dans un groupe ouvert (Planche de l'Atelier et Planche ; français, anglais)
+for (const [lieu, langue] of [["atelier", "fr"], ["atelier", "en"], ["planche", "fr"], ["planche", "en"]]) {
+  const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, locale: "fr-FR" });
+  const s = await preparer(ctx);
+  const { page } = s;
+  const { cliquer, survoler, saisir, ecran } = aides(page);
+  await ctx.addInitScript((l) => localStorage.setItem("fadi.langue", l), langue);
+  if (lieu === "atelier") await s.ouvrirPlanche();
+  else {
+    await page.goto(`${BASE}/sandbox`);
+    await page.waitForSelector("[data-planche-vue] canvas", { timeout: 30000 });
+    await page.waitForFunction(() => !!window.fadiPlanche, null, { timeout: 30000 });
+  }
+  const vue = page.locator("[data-planche-vue]");
+  await vue.focus();
+  const compte = () =>
+    page.evaluate(() => {
+      const m = window.fadiPlanche.modele();
+      const n = (c) => ({ aretes: Object.keys(c.aretes).length, courbes: Object.keys(c.courbes).length, objets: Object.keys(c.occurrences).length });
+      return { dans: window.fadiPlanche.dans() ?? null, racine: n(m.racine), groupe: n(Object.values(m.definitions)[0].contenu) };
+    });
+  // Un trait groupé puis tourné : le repère du groupe n'est plus celui du dessin.
+  await page.keyboard.press("l");
+  await cliquer({ x: -2, y: -4, z: 0 });
+  await cliquer({ x: 0, y: -4, z: 0 });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press(" ");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+g");
+  await page.waitForTimeout(80);
+  await page.keyboard.press("q");
+  await cliquer({ x: -2, y: -4, z: 0 });
+  await cliquer({ x: 0, y: -4, z: 0 });
+  await survoler({ x: -1, y: -3, z: 0 });
+  await saisir("30");
+  await page.keyboard.press(" ");
+  await vue.focus();
+  const milieu = await ecran({ x: -2 + Math.cos(Math.PI / 6), y: -4 + Math.sin(Math.PI / 6), z: 0 });
+  await page.waitForTimeout(700); // sinon le navigateur compte un triple-clic
+  await page.mouse.dblclick(milieu.x, milieu.y);
+  await page.waitForTimeout(120);
+  const depart = await compte();
+  check(`[X-430 ${lieu} ${langue}] groupe tourné, ouvert`, depart.dans !== null && depart.racine.aretes === 0, JSON.stringify(depart));
+  // Rectangle : dans le groupe, au point tracé.
+  await page.keyboard.press("r");
+  await cliquer({ x: 1, y: -3, z: 0 });
+  await cliquer({ x: 2, y: -2, z: 0 });
+  const rect = await compte();
+  check(`[X-430 ${lieu} ${langue}] Rectangle : dans le groupe ouvert`, rect.racine.aretes === 0 && rect.groupe.aretes === depart.groupe.aretes + 4, JSON.stringify(rect));
+  const coins = await page.evaluate(() => {
+    const m = window.fadiPlanche.modele();
+    const o = m.racine.occurrences[window.fadiPlanche.dans()];
+    const t = o.transformation;
+    return Object.values(m.definitions[o.definition].contenu.sommets).map(({ position: p }) => [0, 4].map((k) => +(t[k] * p.x + t[k + 1] * p.y + t[k + 2] * p.z + t[k + 3]).toFixed(1)).join(";"));
+  });
+  check(`[X-430 ${lieu} ${langue}] Rectangle : au point tracé malgré la rotation du groupe`, ["1;-3", "2;-3", "2;-2", "1;-2"].every((c) => coins.includes(c)), coins.join(" "));
+  await page.keyboard.press("Escape");
+  // Cercle et arc.
+  await page.keyboard.press("c");
+  await cliquer({ x: 3.5, y: -2.5, z: 0 });
+  await cliquer({ x: 4, y: -2.5, z: 0 });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("a");
+  await cliquer({ x: 1, y: -1, z: 0 });
+  await cliquer({ x: 2, y: -1, z: 0 });
+  await cliquer({ x: 1.5, y: -0.6, z: 0 });
+  await page.keyboard.press("Escape");
+  const courbes = await compte();
+  check(`[X-430 ${lieu} ${langue}] Cercle et arc : dans le groupe ouvert`, courbes.racine.courbes === 0 && courbes.racine.aretes === 0 && courbes.groupe.courbes === 2, JSON.stringify(courbes));
+  await page.screenshot({ path: `${OUT}/5-formes-groupe-ouvert-${lieu}-${langue}.png` });
+  if (lieu === "planche") {
+    // Un fichier importé garde ses coordonnées : hors du groupe, et l'écran le dit.
+    await page.locator("[data-planche-menu-ouvrir]").click();
+    await page.locator('[data-planche-menu-item="importer"]').click();
+    const [choix] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-planche-importer="obj"]').click()]);
+    await choix.setFiles({ name: "cube.obj", mimeType: "text/plain", buffer: Buffer.from("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n") });
+    const attendu = langue === "fr" ? /hors du groupe ouvert/ : /outside the open group/;
+    const dit = await page.waitForFunction((x) => new RegExp(x).test(document.body.innerText), attendu.source, { timeout: 15000 }).then(() => true, () => false);
+    check(`[X-430 ${lieu} ${langue}] import : l'écran dit qu'il est posé hors du groupe ouvert`, dit && (await compte()).racine.objets === 2, `${await message(page)} ${JSON.stringify(await compte())}`);
+    await page.screenshot({ path: `${OUT}/6-import-groupe-ouvert-${lieu}-${langue}.png` });
+  }
+  // Une seule annulation retire la dernière forme (l'import, posé à la racine, d'abord).
+  await vue.focus();
+  if (lieu === "planche") await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(80);
+  const annule = await compte();
+  check(`[X-430 ${lieu} ${langue}] une seule annulation retire l'arc du groupe`, annule.groupe.courbes === 1 && annule.racine.objets === 1, JSON.stringify(annule));
+  check(`[X-430 ${lieu} ${langue}] aucune erreur JavaScript`, s.erreurs.length === 0, s.erreurs.join(" | "));
+  await ctx.close();
+}
+
 await browser.close();
 console.log(echecs === 0 ? "\nRecette des objets (O-1) : tout est vert." : `\nRecette des objets (O-1) : ${echecs} échec(s).`);
 process.exit(echecs === 0 ? 0 : 1);

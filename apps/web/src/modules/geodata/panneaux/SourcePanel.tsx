@@ -18,6 +18,7 @@ import { FournisseursSource } from "./FournisseursSource";
 import { GuideSource } from "./GuideSource";
 import { PlansAcquisition } from "./PlansAcquisition";
 import { Disponibilite, useDisponibilite, type ZoneDisponibilite } from "./Disponibilite";
+import { PopulationSource } from "./PopulationSource";
 import { QualificationSource } from "./source/QualificationSource";
 import { BlocSource, type ChoixAxe } from "./source/BlocSource";
 import { FILTRES_AXES_VIDES, rangNatureSelectionnee, type FiltresAxesSource } from "./source/filtres-source";
@@ -29,12 +30,16 @@ import { BoutonRetenir } from "./source/BoutonRetenir";
 import { AvisTableauIndisponible, ModeTableau } from "./source/ModeTableau";
 import { ModeDiagramme, preparerDiagrammesSource, useLecturesModesSource } from "./source/ModeDiagramme";
 import { ModeSerie, preparerSeriesSource } from "./source/ModeSerie";
-import { motifsModesNatifs, presentationNative } from "./source/messages";
+import { motifsModesNatifs, presentationNative, profilSource } from "./source/messages";
 import type { EtatModeNatif } from "./source/modes-natifs";
 import { modesPresentationSource } from "./source/modes-presentation";
 import { cleCoucheRetenue, couchesRetenuesPourPresentation, type ReferenceCoucheRetenue } from "./source/presentation-retenues";
 import { couchesEnContoursSeuls, couchesRetenuesRenduesCarte } from "./source/ModeCarte";
 import { couchesRetenuesLisibles, croiserDroitsRetenues, ligneRetenue, MOTIFS_RETENUE, sourcesRetenues, versionsRetenues } from "./source/retenues-source";
+import { ModeProfil, ReliefsEcartes, type LigneTracee } from "./source/ModeProfil";
+import { motifSansRelief, useReliefsProfil } from "./source/reliefs-profil";
+import { ModeTroisD } from "./source/ModeTroisD";
+import { liensDesRetenues, surfacesSource } from "./source/surfaces-source";
 import { useRetenuesSource } from "./source/use-retenues-source";
 import "./source/source-panel.css";
 
@@ -60,7 +65,7 @@ export interface PresentationCarteSource {
   readonly couches: readonly CoucheRecue[];
 }
 
-export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte }: {
+export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte, onLigneProfil }: {
   zoneEtude?: ZoneRecue | null;
   contexte?: ReactNode;
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
@@ -72,6 +77,8 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   /** Couches de la composition native du canevas : une version retenue que la carte ne rendrait pas grise le mode Carte. */
   couchesNatives?: readonly Pick<CoucheComposee, "coucheId" | "versionId" | "visible">[];
   onPresentationCarte?: (p: PresentationCarteSource | null) => void;
+  /** Ligne du profil ouvert, montrée sur la carte de Source. */
+  onLigneProfil?: (ligne: LigneTracee | null) => void;
 }) {
   // Bloc 3 : sélection versionnée lue et écrite par l'API, réévaluée à chaque lecture.
   const selection = useRetenuesSource();
@@ -155,15 +162,17 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   // Sélection mixte : les retenues que la carte ne rendra pas sont signalées, jamais omises en silence.
   const omisesCarte = refsCouches.length - couchesRetenuesRenduesCarte(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
   const enContours = couchesEnContoursSeuls(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
+  const liens = useMemo(() => liensDesRetenues(listeRetenues), [listeRetenues]);
   const modesExistants = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives, {
     etatSelection: selection.relectureEnCours ? "chargement" : selection.lecture.etat,
     revisionSelection,
     revisionRelue: relues.revision,
     ecriture: selection.ecriture,
     echecCatalogue: relectureEchouee,
-  });
+  }, liens);
   const couchesConsultables = useMemo(() => couchesRetenuesPourPresentation(refsCouches, couchesRetenuesRelues, "tableau"),
     [refsCouches, couchesRetenuesRelues]);
+  const surfaces = useMemo(() => surfacesSource(couchesConsultables, liens), [couchesConsultables, liens]);
   const lecturesNatives = useLecturesModesSource(couchesConsultables, zone?.code ?? null, zone?.rang ?? null, zone?.pays ?? null, signalerRetraitCouche);
   const diagrammes = preparerDiagrammesSource(lecturesNatives.lectures);
   // Une retenue devenue indisponible bloque la série entière, sans déclencher de lecture supplémentaire.
@@ -178,11 +187,17 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
     }
     return etat.disponible ? { disponible: true, aide } : { disponible: false, motif: motifsModesNatifs[etat.motif] };
   };
+  const profil = useReliefsProfil(surfaces, zoneEtude ?? null);
+  const etatProfil: EtatModePresentationSource = profil.lecture.etat === "chargement" ? { disponible: false, motif: profilSource.chargement }
+    : profil.lecture.etat === "erreur" ? { disponible: false, motif: profilSource.erreurReliefs }
+    : profil.lecture.reliefs.admis.length ? { disponible: true, aide: profilSource.aide }
+    : { disponible: false, motif: motifSansRelief(profil.lecture.reliefs, !!zoneEtude) };
   const modesPresentation = {
     ...modesExistants,
     diagramme: presenterMode(diagrammes.etat, presentationNative.comparer),
     serie: presenterMode(series.etat, presentationNative.lirePeriodes, true),
-    profil: { disponible: false as const, motif: motifsModesNatifs["lecture-native-non-garantie"] },
+    // Relief relié à une donnée retenue (SRC-166) ou relief publié qui couvre la zone d'étude (C05-220).
+    profil: etatProfil,
   };
   const [modeChoisi, choisirMode] = useState<ModePresentationSource | null>(null);
   const territoireChoix = JSON.stringify(zone ? [zone.pays, zone.rang, zone.code] : [territoire]);
@@ -214,7 +229,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
   const [registre, setRegistre] = useState<RegistreSourcesRecu | null>(null);
   const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">("chargement");
   const [reessai, setReessai] = useState(0);
-  const [mode, setMode] = useState<"registre" | "disponibilite" | "publie" | "fournisseurs">("disponibilite");
+  const [mode, setMode] = useState<"registre" | "disponibilite" | "publie" | "fournisseurs" | "population">("disponibilite");
   const [guideOuvert, setGuideOuvert] = useState(false);
   const boutonGuide = useRef<HTMLButtonElement>(null);
   const fermetureGuide = useRef<HTMLButtonElement>(null);
@@ -478,11 +493,13 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
       <button type="button" aria-pressed={mode === "registre"} onClick={() => setMode("registre")} data-gd-source-mode="registre">Sources (registre)</button>
       <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")} data-gd-source-mode="publie">Couches publiées</button>
       <button type="button" aria-pressed={mode === "fournisseurs"} onClick={() => setMode("fournisseurs")} data-gd-source-mode="fournisseurs">Fournisseurs</button>
+      <button type="button" aria-pressed={mode === "population"} onClick={() => setMode("population")} data-gd-source-mode="population">Population</button>
     </div>
     {guideOuvert && <div className="gd-source-guide-support"><GuideSource key={mode}
       contexte={mode} fermeture={fermetureGuide} onFermer={fermerGuide} /></div>}
     {mode === "fournisseurs" && <FournisseursSource key={JSON.stringify(zone)} pays={zone?.pays ?? null} code={zone?.code ?? null} rang={zone?.rang ?? null} />}
-    {mode !== "fournisseurs" && <div className="gd-source-filtres" data-gd-filtres-donnees={mode === "disponibilite" ? "" : undefined}>
+    {mode === "population" && <PopulationSource />}
+    {mode !== "fournisseurs" && mode !== "population" && <div className="gd-source-filtres" data-gd-filtres-donnees={mode === "disponibilite" ? "" : undefined}>
       <label>{mode === "disponibilite" ? "Que cherchez-vous ?" : "Rechercher une source"}<input type="search" value={mode === "publie" ? qPublie : q} maxLength={120} onChange={(e) => mode === "publie" ? setQPublie(e.target.value) : setQ(e.target.value)} data-gd-source-recherche /></label>
       {mode === "disponibilite" && <div className="gd-source-regroupements" role="group" aria-label="Regrouper par">
         <span>Regrouper par</span>
@@ -642,6 +659,7 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
     <div className="gd-source-bloc" data-gd-source-bloc="presentation">
       {relectureEchouee && <p role="alert" data-gd-source-retenues-relecture>Les données retenues n’ont pas pu être relues. <button type="button" onClick={() => relireRetenues((n) => n + 1)}>Relire</button></p>}
       {lecturesNatives.erreur && <p role="alert">{presentationNative.erreur} <button type="button" onClick={lecturesNatives.relire}>{presentationNative.relire}</button></p>}
+      {profil.lecture.etat === "erreur" && !profil.relecture && <p role="alert" data-gd-source-profil-liste><span>{profilSource.erreurReliefs}</span>{" "}<button type="button" onClick={profil.relire}>{profilSource.relire}</button></p>}
       <BlocPresentation modeActif={modeActif} modes={modesPresentation} choisirMode={choisirMode}
         note="Seules les données retenues consultables sont présentées.">
         {modeActif === "carte" && <p role="status" data-gd-source-presentation-carte>{omisesCarte === 0
@@ -657,7 +675,10 @@ export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, ter
           selection={choixCourants?.diagramme ?? null} onSelection={(cle) => choisirDansMode("diagramme", cle)} />}
         {modeActif === "serie" && <ModeSerie series={series.series}
           selection={choixCourants?.serie ?? null} onSelection={(cle) => choisirDansMode("serie", cle)} />}
+        {modeActif === "profil" && <ModeProfil etat={profil} zone={zoneEtude ?? null} onLigne={onLigneProfil} />}
+        {modeActif === "3d" && <ModeTroisD surfaces={surfaces} />}
       </BlocPresentation>
+      {!etatProfil.disponible && profil.lecture.etat === "pret" && <ReliefsEcartes ecartes={profil.lecture.reliefs.ecartes} />}
       {modeChoisi === "tableau" && !modeActif && refsCouches.some((r) => couplesRetires.has(cleReferenceCouche(r))) && <AvisTableauIndisponible />}
     </div>
   </aside>;

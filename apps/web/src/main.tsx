@@ -8,6 +8,7 @@ import { AuthProvider } from "./lib/auth-context";
 import { registerMutationDefaults } from "./lib/mutations";
 import { persistOptions } from "./lib/query-persister";
 import { installProjectCacheGuard } from "./lib/project-cache-guard";
+import { budgetNavigateur, placesNavigateur } from "./lib/calcul/budget";
 import { demarrerLangue } from "./lib/i18n/demarrer";
 import { installerEnvoisDuCompte } from "./lib/envois-du-compte";
 import { reachability } from "./lib/reachability";
@@ -18,6 +19,7 @@ import "./modules/accueil/accueil.css";
 
 // Avant toute requête : un envoi commencé sous un compte ne part jamais sous un autre.
 installerEnvoisDuCompte();
+budgetNavigateur.regler(placesNavigateur(navigator.hardwareConcurrency));
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1,6 +1,6 @@
 /** Réouverture d'une Planche que le serveur a déjà : ni envoi, ni date qui avance, ni incarnation perdue. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { creerSuiviServeur, dejaSurServeurSelonSuivi, lireSuiviServeur, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
+import { changeeAilleursSeulement, creerSuiviServeur, dejaSurServeurSelonSuivi, lireSuiviServeur, suiviApresEnregistre, type SuiviServeur } from "./brouillon";
 import { creerSynchroServeur } from "./synchro-serveur";
 import { modeleVide } from "@parcours/sandbox-planche-model";
 
@@ -162,5 +162,26 @@ describe("suivi du serveur tenu en mémoire", () => {
       await synchro.enregistre("p", "P", { ...modeleVide(), prochainId });
       expect(range.versions).toEqual({ p: version });
     }
+  });
+});
+
+describe("changée ailleurs seulement (X-433) : au moindre doute, non", () => {
+  const s = apresEnvoi(vide, "2026-12-22T10:00:05Z", { version: 3, modifieLe: "2026-12-22T10:00:04Z", incarnation: "inc" });
+  const ailleurs = { version: 5, incarnation: "inc" };
+  it("dessin et nom du dernier envoi accepté, version plus récente de la même Planche : oui", () => {
+    expect(changeeAilleursSeulement(s, "p", E, ailleurs)).toBe(true);
+  });
+  it.each([
+    ["dessin ou nom changé ici", s, "b".repeat(64), ailleurs],
+    ["même version au compte", s, E, { version: 3, incarnation: "inc" }],
+    ["version plus ancienne au compte", s, E, { version: 2, incarnation: "inc" }],
+    ["Planche supprimée puis recréée", s, E, { version: 5, incarnation: "autre" }],
+    ["incarnation non lue", s, E, { version: 5 }],
+    ["aucune réponse gardée", { ...s, acceptes: {} }, E, ailleurs],
+    ["réponse gardée d'une autre version", { ...s, versions: { p: 4 } }, E, ailleurs],
+    ["empreinte inconnue", { ...s, empreintes: {} }, E, ailleurs],
+    ["jamais envoyée", vide, E, ailleurs],
+  ] as const)("%s : non", (_cas, suivi, empreinte, serveur) => {
+    expect(changeeAilleursSeulement(suivi, "p", empreinte, serveur)).toBe(false);
   });
 });

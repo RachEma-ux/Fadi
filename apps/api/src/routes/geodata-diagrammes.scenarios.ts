@@ -4,15 +4,16 @@
  * la suppression de l'auteur emporte ses révisions en cascade).
  */
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import type { Pool } from "pg";
 import {
-  COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, FORMAT_DIAGRAMME, type Composition, type CoucheComposee, type DefinitionDiagramme,
+  COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, FORMAT_DIAGRAMME, type Composition, type CoucheComposee, type DefinitionDiagramme, validerGeoJSON,
 } from "@parcours/geodata-model";
 import { METHODE_GDE, spatialGDE } from "../lib/geodata/decoupage-gde.js";
+import { ecrireVersion } from "../lib/geodata/versions.js";
 import { decoupageGdeRouter } from "./geodata/decoupage-gde.js";
 import { ReferenceDiagrammeEtudeSchema, type CarteRecit } from "@parcours/domain-model";
 import { diagrammesCitesLisibles } from "../lib/studio05-recit-relecture.js";
@@ -553,6 +554,14 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal(catalogue.status,200,JSON.stringify(catalogue));
     assert.equal(catalogue.options.length,100); // illustratif et 99 propositions conformes sur 100 lignes
     assert.ok(!catalogue.options.some((o:any)=>o.preuve.code==="T08-200"));
+    // X-172 : la coupe est dite, la recherche (titre ou code, sans joker) atteint la suite.
+    assert.deepEqual(catalogue.suite,[coucheId]);
+    const trouve=await appel("/reperes",{...demandePreuves,recherche:"t08-200"});
+    assert.deepEqual(trouve.options.filter((o:any)=>o.preuve.code).map((o:any)=>o.preuve.code),["T08-200"]);
+    assert.deepEqual(trouve.suite,[]);
+    assert.deepEqual((await appel("/reperes",{...demandePreuves,recherche:"T08%"})).options.filter((o:any)=>o.preuve.code),[]);
+    assert.deepEqual((await appel("/reperes",{...demandePreuves,recherche:"LONGUE"})).suite,[coucheId]);
+    assert.equal((await appel("/reperes",{...demandePreuves,recherche:"x".repeat(121)})).status,400);
     const serie=catalogue.options.find((o:any)=>o.preuve.code==="T08-100").preuve;
     assert.equal(serie.valeur,100);
     assert.equal(catalogue.options.filter((o:any)=>o.preuve.code==="T08-100").length,1);
@@ -583,6 +592,34 @@ export const scenariosDiagrammes: Scenario[] = [
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T08' WHERE id=$1", [versionId]);
     assert.equal((await appel("/"+note.id+"/2")).status,404);
   }, false, true) },
+  { nom: "X-171 — la fiche de source déclare le statut, le chargement l'inscrit, la vue le propose", executer: pool => contexte(pool, async (appel, { zoneId, carte }) => {
+    const cle="x171-"+randomUUID();
+    const lu=validerGeoJSON({type:"FeatureCollection",features:[{type:"Feature",properties:{code:"P1",h:12.5,n:3},geometry:{type:"Point",coordinates:[0.004,0.004]}}]});
+    assert.ok(lu.ok);
+    const client=await pool.connect();
+    const indicateur=(titre:string,propriete:string,suite:object={})=>({propriete,titre,unite:"m",periode:null,denominateur:null,description:"",motifSiAbsente:"non-evaluee" as const,...suite});
+    const ecrire=(indicateurs:any[])=>ecrireVersion(client,{
+      source:{cle,titre:"Relevé synthétique",producteur:"T",theme:"T",couverture:"T",description:""},espaceId:null,
+      version:{libelle:"v1",empreinte:createHash("sha256").update(cle).digest("hex"),fichierNom:"t.geojson",fichierTaille:1,urlSource:null,recupereLe:null,periode:null,
+        licence:"T",attribution:"T",droits:DROITS_IMPORT_PERSONNEL,crsSource:"CRS84",precision:null,transformations:[],controles:{ok:true},synthetique:true},
+      couche:{titre:"Points",description:"",niveau:"T",champCode:"code",champNom:null,proprietesExposees:[],styleDefaut:{mode:"simple",couleur:"#123456"}},
+      objets:lu.objets,indicateurs,superficie:false,preparePar:null});
+    let e:Awaited<ReturnType<typeof ecrireVersion>>;
+    try{
+      await client.query("BEGIN");
+      await assert.rejects(()=>ecrire([indicateur("Faux","h",{annotation:{statut:"calcule",versionMethode:"v1"}})]),/Statut de l'indicateur/);
+      assert.equal((await client.query("SELECT 1 FROM geodata_sources WHERE cle=$1",[cle])).rows.length,0);
+      e=await ecrire([indicateur("Sans statut","n"),indicateur("Hauteur","h",{annotation:{statut:"mesure",versionMethode:"releve-1"}})]);
+      await client.query("UPDATE geodata_versions SET etat='publiee',publiee_le=clock_timestamp() WHERE id=$1",[e.versionId]);
+      await client.query("COMMIT");
+    }catch(err){await client.query("ROLLBACK");throw err;}
+    finally{client.release();}
+    const {rows:[v]}=await pool.query("SELECT controles FROM geodata_versions WHERE id=$1",[e.versionId]);
+    assert.deepEqual(v.controles,{ok:true,annotations:{[e.indicateurs[1]!]:{statut:"mesure",versionMethode:"releve-1"}}});
+    const r=await appel("/reperes",{zoneId,revisionZone:1,carte:{...carte,couches:[{coucheId:e.coucheId,versionId:e.versionId,visible:true,opacite:1,filtre:null,style:{mode:"simple",couleur:"#123456"}}]}});
+    assert.equal(r.status,200,JSON.stringify(r));
+    assert.deepEqual(r.options.map((o:any)=>[o.preuve.statut,o.preuve.titre,o.preuve.valeur]),[["illustratif",undefined,undefined],["mesure","Hauteur",12.5]]);
+  }) },
   { nom: "référence d'étude GDE-L12b-0 : publiée relue, brouillon, empreinte, zone, autre auteur, preuve illisible, feuille, droit retiré", executer: pool => contexte(pool, async (appel, { auteur, espace, zoneId, saisie, carte, versionId }) => {
     const brouillon = await appel("", saisie);
     assert.equal(brouillon.status, 200, JSON.stringify(brouillon));

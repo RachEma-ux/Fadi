@@ -9,11 +9,13 @@ import { capacitesDe } from "@parcours/geodata-model";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { espacePersonnel, fondsConfigures, geodataActive, journal, rolesDe } from "../../lib/geodata/acces.js";
 import { acquisitionsRouter } from "./acquisitions.js";
+import { analysesRouter } from "./analyses.js";
 import { adminRouter } from "./admin.js";
 import { blocsRouter } from "./blocs.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
 import { catalogueThematiqueRouter } from "./catalogue-thematique.js";
+import { synthesesRouter } from "./syntheses.js";
 import { champsRouter } from "./champs.js";
 import { contraintesSiteRouter } from "./contraintes-site.js";
 import { colorgramRouter } from "./colorgram.js";
@@ -23,6 +25,7 @@ import { disponibiliteRouter } from "./disponibilite.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { decoupageGdeRouter } from "./decoupage-gde.js";
+import { demographieRouter } from "./demographie.js";
 import { diagrammesRouter } from "./diagrammes.js";
 import { exportsDiagrammeRouter } from "./exports-diagramme.js";
 import { fondDiagrammeRouter } from "./fond-diagramme.js";
@@ -101,8 +104,11 @@ geodataRouter.use(contraintesSiteRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(blocsRouter);
 geodataRouter.use(tableauDeBordRouter);
+// Population (PLA-130) : jeux qualifiés avec leur source, ou refusés avec leur motif.
+geodataRouter.use(demographieRouter);
 geodataRouter.use(categoriesRouter);
 geodataRouter.use(catalogueThematiqueRouter());
+geodataRouter.use(synthesesRouter());
 geodataRouter.use(cartesRouter);
 // Colorgram (CG-C) : brouillon par compte × carte, palettes et favoris privés, catalogue lu en base.
 geodataRouter.use(colorgramRouter);
@@ -132,4 +138,6 @@ geodataRouter.use(terrainRouter);
 geodataRouter.use(contextePointRouter);
 // Studio 05, ASP-L08 : offre d’un équipement, distance directe ou trajet sur réseau orienté qualifié — /studio05/mobilite.
 geodataRouter.use(mobiliteRouter);
+// X-228 : analyses du territoire (G08, G13, G12, G15, G16, G24) dans la forme commune geodata.analyse/1 — /analyses-territoire/….
+geodataRouter.use(analysesRouter);
 geodataRouter.use(adminRouter);

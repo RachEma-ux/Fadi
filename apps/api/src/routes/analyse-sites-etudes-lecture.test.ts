@@ -359,9 +359,9 @@ it("rejoue les POST et PUT /1 historiques sans réécrire les révisions ni igno
       const contexteIgnore = sql.includes("v.configuration - 'contexteSite'");
       if (contexteIgnore) {
         expect(sql).toContain("WHEN v.configuration->>'schema' = 'studio05-brouillon/1' THEN v.configuration - 'contexteSite'");
-        expect(sql).toContain("ELSE v.configuration - 'comparaison' - 'schemaBrouillon' END = $3::jsonb");
+        expect(sql).toContain("ELSE v.configuration - 'comparaison' - 'schemaBrouillon' END)::text = ($3::jsonb)::text");
       }
-      expect(sql).toContain("= $4::jsonb AND CASE");
+      expect(sql).toContain("= ($4::jsonb)::text AND (CASE");
       const { contexteSite: _contexte, ...sansContexte } = archive.configuration;
       const comparee = contexteIgnore ? sansContexte : archive.configuration;
       const identique = isDeepStrictEqual(comparee, JSON.parse(corps))

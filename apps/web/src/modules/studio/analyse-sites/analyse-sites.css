@@ -271,6 +271,10 @@
 .as-paper p {
   color: #333;
 }
+/* Un identifiant de source sans espace passe à la ligne : plus large que la page, il réduisait tout le rapport imprimé. */
+.analyse-sites .as-paper {
+  overflow-wrap: anywhere;
+}
 .as-guide-tactile {
   display: none;
 }

@@ -1,7 +1,7 @@
 import { citer } from "../../../lib/i18n";
 import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
 import { ChampDecimal, nombreIllisible } from "../../../lib/saisie-decimale";
-import type { ChoixRangement } from "@parcours/sandbox-planche-model";
+import { appliquer, type ChoixRangement, contexteDuChemin } from "@parcours/sandbox-planche-model";
 /**
  * Lot 5 — interface des objets (cahier-planche §5.6, §5.8, §6) : menu contextuel de Sélection, boîte « Créer un
  * composant », panneaux Info entité, Composants, Styles, Ombres, Scènes, Affichage, Adoucir / lisser, Info modèle et
@@ -218,7 +218,7 @@ export function DialogueComposant({ nomDefaut, onCreer, onAnnuler }: { nomDefaut
 
 export interface ActionsInfoEntite extends ActionsInfoCote {
   poserPositionObjet?(id: Id, repere: RepereObjet, position: Vec3): boolean;
-  /** (Cas 2, lot 2, n° 34) Longueur d'une arête de la racine ; coordonnées d'un sommet. */
+  /** (Cas 2, lot 2, n° 34) Longueur d'une arête du contexte ouvert ; coordonnées d'un sommet, dans le repère du dessin. */
   longueurArete?(id: Id, longueur: number): void;
   placerSommet?(id: Id, position: Vec3): void;
   /** (Cas 2, lot 2, n° 49) Objet ou balise exclu de l'accrochage, sans être masqué. */
@@ -1589,16 +1589,20 @@ function CorpsInfoEntite({ modele, selection, dans, chemin = [], lecture, separa
   }
   const a = c.aretes[id];
   if (a) {
+    // Dans un groupe ouvert, l'arête se lit et s'écrit dans le repère du dessin : rotation et échelle du groupe comprises.
+    const M = dans === undefined ? null : contexteDuChemin(modele, chemin)?.M ?? null;
+    const place = (s: Id) => (M ? appliquer(M, c.sommets[s]!.position) : c.sommets[s]!.position);
+    const lisible = dans === undefined || M !== null;
     return (
       <dl className="planche-info" data-planche-info="arete">
         <dt>{t("planche.info.arete")}</dt>
         <dd>{a.masquee ? t("planche.info.masque") : a.adoucie ? t("planche.menu.adoucir") : ""}</dd>
-        {dans === undefined && actions.longueurArete && actions.placerSommet ? (
-          <SectionAreteSommets debut={{ id: a.a, position: c.sommets[a.a]!.position }} fin={{ id: a.b, position: c.sommets[a.b]!.position }} lecture={lecture} separateur={separateur} unite={modele.annotations?.reglages?.uniteSaisie} onLongueur={(l) => actions.longueurArete!(id, l)} onSommet={(s, p) => actions.placerSommet!(s, p)} />
+        {lisible && actions.longueurArete && actions.placerSommet ? (
+          <SectionAreteSommets debut={{ id: a.a, position: place(a.a) }} fin={{ id: a.b, position: place(a.b) }} lecture={lecture} separateur={separateur} unite={modele.annotations?.reglages?.uniteSaisie} onLongueur={(l) => actions.longueurArete!(id, l)} onSommet={(s, p) => actions.placerSommet!(s, p)} />
         ) : (
           <>
             <dt>{t("planche.info.longueur")}</dt>
-            <dd>{fmtL(dist(c.sommets[a.a]!.position, c.sommets[a.b]!.position))}</dd>
+            <dd>{fmtL(dist(place(a.a), place(a.b)))}</dd>
           </>
         )}
         {provenanceArete(c, id) && (

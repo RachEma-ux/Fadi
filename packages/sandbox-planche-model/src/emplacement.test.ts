@@ -8,6 +8,9 @@ const SAISIE = { latitude: "46,2", longitude: "6.15", altitude: "", nord: "", li
 describe("Emplacement", () => {
   it("saisie à virgule ou à point ; altitude et nord facultatifs ; lieu nettoyé", () => {
     expect(lireEmplacement(SAISIE)).toEqual({ emplacement: { latitude: 46.2, longitude: 6.15, nord: 0, lieu: "Atelier" } });
+    // Un nord laissé vide reste sans statut : le 0° des ombres n'est pas une déclaration.
+    expect(lireEmplacement({ ...SAISIE, nord: " ", nordStatut: "declaree" })).toEqual({ emplacement: { latitude: 46.2, longitude: 6.15, nord: 0, lieu: "Atelier" } });
+    expect(lireEmplacement({ ...SAISIE, nord: "0", nordStatut: "declaree" })).toMatchObject({ emplacement: { nord: 0, nordStatut: "declaree" } });
     expect(lireEmplacement({ ...SAISIE, altitude: "375", nord: "-20" })).toEqual({ emplacement: { latitude: 46.2, longitude: 6.15, altitude: 375, nord: 340, lieu: "Atelier" } });
   });
 

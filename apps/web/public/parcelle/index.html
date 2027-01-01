@@ -2975,6 +2975,9 @@ root.AtelierExport={build,filename,roads};
   let rows=F.blank('','EPSG:26191').points, parcelName='', selected=0, result=null, sourceExample=false;
   let roadsView,widthView,frontageView,dossierView,designView;
   let map, parcelLayer, roadAxisLayer, activeTile=null, activeKey='', connectionSeq=0, timer, toastTimer;
+  // Recette de nuit du 1.1.2027 : la clé peut arriver après l'ouverture de la parcelle. La localisation lancée à
+  // l'ouverture s'arrête alors faute de clé ; elle est relancée une fois la clé acceptée (voir refreshSiteInfo).
+  let apresConnexionCle=()=>{};
   let earthCandidates=null, earthData=null, importSeq=0, earthOrigin=false, earth=null, importSourceName='', importSaving=false;
   let currentParcelNumber='';
   let provenance={kind:'manual',filename:'',entry:'',feature:'',edited:false};
@@ -3330,7 +3333,7 @@ root.AtelierExport={build,filename,roads};
         if(loaded>0&&failed===0){setSatelliteStatus('Connectée',true);$('map-notice').textContent='Images MapTiler · position indicative';$('map-notice').classList.remove('problem');$('connect-prompt').hidden=true;}
         else if(failed>0){setSatelliteStatus('Images incomplètes');$('map-notice').textContent='Images manquantes : vérifiez le réseau, la clé et le quota.';$('map-notice').classList.add('problem');$('connect-prompt').hidden=false;}
       });
-      if(activeTile)map.removeLayer(activeTile);activeTile=layer;activeKey=key;cleFournie=!!fournie;layer.addTo(map);syncRoads();setSatelliteStatus('Chargement…');
+      if(activeTile)map.removeLayer(activeTile);activeTile=layer;activeKey=key;cleFournie=!!fournie;layer.addTo(map);syncRoads();apresConnexionCle();setSatelliteStatus('Chargement…');
       $('disconnect').hidden=false;$('maptiler-logo').hidden=false;$('connect-prompt').hidden=true;$('key-message').textContent='Clé acceptée. Chargement des images…';$('map-notice').textContent='Chargement des images MapTiler…';$('map-notice').classList.remove('problem');
       // La clé fournie n'est jamais écrite sur l'appareil et ne remplace pas une clé personnelle mémorisée.
       if(!fournie&&!lectureSeule){try{if(remember)localStorage.setItem(KEY_STORAGE,key);else localStorage.removeItem(KEY_STORAGE);}catch{toast('Connexion active. La mémorisation sur cet appareil est indisponible.');}
@@ -3387,6 +3390,10 @@ root.AtelierExport={build,filename,roads};
       $('site-info-status').textContent='Recherche MapTiler…';const oubliGeo=oubliCompte,signalGeo=compteAnnulation.signal;
       try{await verifierCompte();const u='https://api.maptiler.com/geocoding/'+encodeURIComponent(c.lng+','+c.lat)+'.json?key='+encodeURIComponent(activeKey)+'&language=fr';const r=await fetch(u,{referrerPolicy:'strict-origin-when-cross-origin',signal:signalGeo});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();await verifierCompte();if(oubliGeo!==oubliCompte)throw new DOMException('Compte changé','AbortError');const info=maptilerProps(j.features?.[0]),ici=parcelCenterWgs84();if(ici?.lng!==c.lng||ici?.lat!==c.lat){if(ici)$('site-info-status').textContent='Parcelle modifiée pendant la recherche : relancez-la.';return;}siteInfoSet(info);$('site-info-status').textContent=info.address?'Informations MapTiler chargées.':'Centre calculé ; aucune adresse MapTiler trouvée.';if(geste&&info.commune&&!$('design-commune').value){$('design-commune').value=info.commune;$('design-commune').dispatchEvent(new Event('change',{bubbles:true}));}}catch(e){if(oubliGeo!==oubliCompte){$('site-info-status').textContent='Recherche abandonnée : le compte a changé. Rien n’est appliqué.';return;}$('site-info-status').textContent='Centre calculé ; informations MapTiler indisponibles : '+e.message;}
     }
+    // Une clé acceptée après l'ouverture : la localisation restée sans clé est relancée, sans rien réécrire de déjà trouvé.
+    // Une clé acceptée plusieurs fois pendant une recherche n'en lance pas une seconde.
+    let localisationApresCle=null;
+    apresConnexionCle=()=>{const info=window.__parcelSiteInfo;if(localisationApresCle||!parcelCenterWgs84()||info?.address||info?.commune)return;localisationApresCle=refreshSiteInfo().finally(()=>{localisationApresCle=null;});};
     let siteCollectController=null,siteCollectSerial=0;
     function siteCollectProgress(step,total,label){const box=$('site-collect-progress'),bar=$('site-collect-bar'),txt=$('site-collect-step');box.hidden=false;bar.style.width=Math.round(step/total*100)+'%';txt.textContent=label;}
     function siteCollectKey(){return activeKey||$('api-key')?.value?.trim()||'';}

@@ -42,6 +42,8 @@ const ACCEPTE: Record<string, number> = {
   // texte constant ETUDES_REPRENABLES suivi d'un tri ou d'une condition écrits dans le code ; valeurs en $1…$3.
   "lib/studio05-reference.ts": 3,
   "lib/volumes-gc.ts": 1,
+  // Bâti d'une zone (E19) : fragments constants du module (contour lié en $1, projection, tracé) et seuils fixes de
+  // PARAMETRES_BATI ; toutes les valeurs de la demande sont liées.
   // Pile Studio 05 (#896) : fragments fixes du module — SELECTION_ADMIN et taille de page constante PAGE_DECISIONS
   // (publications), SELECT_RESULTAT et verrou fixe
   // « FOR SHARE OF r » (resultats) ; identifiants et valeurs en paramètres liés.
@@ -66,6 +68,8 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/objets-emprise.ts": 1,
   // Condition de service d'une source de prix : fragment constant SOURCE_PRIX_SERVIE, seul l'alias de table (littéral du code) change.
   "routes/geodata/prix.ts": 8,
+  // Versions de synthèse : liste fixe COLONNES et taille de liste constante LISTE du module ; toutes les valeurs sont liées.
+  "routes/geodata/syntheses.ts": 3,
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
   // Le point WGS 84 reste un paramètre lié.
   // Recherche par le nom : normalisation COMPARE, noms de colonnes et plafond TROUVES écrits dans le code ; la saisie est `$1`.

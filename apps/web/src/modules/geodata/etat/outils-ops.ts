@@ -34,7 +34,7 @@ export const SOMMETS_OUTIL: Readonly<Record<Exclude<OutilCarte, "navigation">, {
 };
 
 /** Un point saisi : « longitude latitude » (espace), « longitude, latitude » (virgule suivie d'un espace ou point décimal). */
-function lirePoint(texte: string): [number, number] | null {
+export function lirePoint(texte: string): [number, number] | null {
   const t = texte.trim();
   let morceaux = t.split(/\s*[,\s]\s*/).filter(Boolean);
   // Virgule décimale (« -7,6 33,5 ») : deux morceaux séparés par une espace, chacun avec au plus une virgule.

@@ -65,8 +65,6 @@ const ACTIONS = [
   { cle: "supprimes", titre: "Supprimé", un: "suppression", plusieurs: "suppressions" },
 ] as const;
 
-/** En anglais, les deux-points suivent le mot sans espace. */
-
 /** Lignes ajoutées par clic : une comparaison peut nommer des milliers d'objets, les poser d'un coup figerait l'écran. */
 const TRANCHE = 500;
 /** Vingt entrées, puis le nombre restant et un bouton pour voir la suite, par tranches. */

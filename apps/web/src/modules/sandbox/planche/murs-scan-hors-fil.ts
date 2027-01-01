@@ -64,7 +64,7 @@ export function calculerMursScan(image: ImageGrise, echelle: number, reglages: R
   const arret = new AbortController();
   // L'image est copiée (elle reste lisible ici pour une nouvelle détection) : l'hôte ne transfère jamais une charge.
   const demande: DemandeScan = { image, echelle, reglages };
-  const issue = hote.demander<ReponseScan>(NATURE_SCAN, demande, { signal: arret.signal })
+  const issue = hote.demander<ReponseScan>(NATURE_SCAN, demande, { signal: arret.signal, chargeImmuable: true })
     .then((r): IssueScan => ({ genre: "fini", resultat: r.resultat, ms: r.ms }), (e): IssueScan | null => issueDepuisErreur(e) as Exclude<IssueScan, { readonly genre: "fini" }> | null)
     .finally(() => hote.arreter());
   return { issue, annuler: () => arret.abort() };

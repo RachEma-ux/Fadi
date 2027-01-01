@@ -13,6 +13,12 @@ Suite de B6 sur la branche de travail locale `codex/voie-b-lot-6d`, à partir de
 
 Le bail, la génération et les réponses de restitution réutilisent les contrats B5 et GeoData en place. La preuve d’intégrité de la restauration appartient au témoin qui compare les fichiers. Ce scénario vise la restauration du volume actuel. La fiche B6e demeure le document de décision du support. [B5, #753](https://github.com/RachEma-ux/Fadi/pull/753) · [Restitution terrain](../../apps/api/src/routes/geodata/terrain.ts) · [Rapport B6e](../../docs/workstreams/moteur-3d/ce-06/B6E-ARTEFACTS-OBJET.md)
 
+## Reprise sur `bf7e4ca3` (21.12.2026)
+
+`GEODATA_TERRAIN_EXPORT_DUREE_HEURES` est validée au démarrage du travailleur des exports. Seule son absence donne 24 h. Une configuration invalide arrête le démarrage. La date calculée lors du passage à `pret` est conservée en base et exposée par `expireLe`. Le test pur vérifie le paramètre SQL du défaut et d’une surcharge.
+
+Les suites DB-3 existantes couvrent la réconciliation d’un volume après redémarrage avec export prêt, baux actif et expiré, et répertoire orphelin. Le témoin du fond mondial redémarre le service sur des blocs existants, puis relit la même version avec une origine simulée indisponible. Le témoin Dexie vérifie la portée de la transaction d’oubli et l’effacement du brouillon Planche du seul projet visé. Ces scénarios complètent les témoins historiques ci-dessus. [Visa de reprise](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7901040432)
+
 ## Cycle de validation
 
 Rejouer les tests purs du cache, de la préparation des exports et du stockage terrain. Exercer le témoin opérationnel sur PostgreSQL et volume jetables au moyen de données synthétiques. Pour la route sur base attestée, consigner l’attente du job DB-3. Vérifier build, typecheck, tests locaux, continuité et fusion d’essai avec main. Documenter le SHA, les cibles et les cas effectivement joués.

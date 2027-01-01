@@ -194,7 +194,7 @@ TW_NETS="    networks:${NL}      - internal${NL}    mem_limit: 3g"
 TW_IMG="    image: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}-terrain"
 TW_DF="      dockerfile: deploy/preprod/terrain-worker.Dockerfile"
 TW_REST="    profiles: [\"terrain\"]${NL}    restart: \"no\"${NL}    depends_on:${NL}      db:${NL}        condition: service_healthy${NL}    environment:${NL}      DATABASE_URL: postgresql://fadi_app:"
-TW_ENV="      NODE_ENV: production${NL}      GEODATA_TERRAIN_DIR: /data/terrain${NL}      GEODATA_TERRAIN_QUOTA_GO: \${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-30}${NL}      GEODATA_TERRAIN_DEROGATION_TER_D26: \${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}${NL}    volumes:${NL}      - fadi-preprod-terrain:/data/terrain${NL}${TW_NETS}"
+TW_ENV="      NODE_ENV: production${NL}      GEODATA_TERRAIN_DIR: /data/terrain${NL}      GEODATA_TERRAIN_QUOTA_GO: \${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-30}${NL}      GEODATA_TERRAIN_DEROGATION_TER_D26: \${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}${NL}      # Export d'une zone du fond mondial (GWS-448) : cellules lues par le service terrain-distant, réseau internal seul.${NL}      GEODATA_TERRAIN_DISTANT_URL: http://fadi-preprod-terrain-distant:3002${NL}      GEODATA_TERRAIN_EXPORT_DUREE_HEURES: \${PREPROD_GEODATA_TERRAIN_EXPORT_DUREE_HEURES-24}${NL}    volumes:${NL}      - fadi-preprod-terrain:/data/terrain${NL}${TW_NETS}"
 WORKER="  terrain-worker:${NL}${TW_IMG}${NL}    build:${NL}      context: \${FADI_SRC:?FADI_SRC manquant}${NL}${TW_DF}${NL}      args:${NL}        APP_IMAGE: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}${NL}${TW_REST}\${PREPROD_FADI_APP_DB_PASSWORD:?PREPROD_FADI_APP_DB_PASSWORD manquant (fadi-preprod init-env)}@db:5432/fadi${NL}${TW_ENV}${NL}    mem_limit: 3g${NL}    cpus: 2${NL}    logging: *logging${NL}${NL}${VOLS}"
 WORKER=${WORKER/${TW_NETS}${NL}    mem_limit: 3g/${TW_NETS}}
 # Depuis la fusion de la PR #387, compose.yml contient le bloc réel : il est alors contrôlé tel quel (aucune insertion).
@@ -275,6 +275,9 @@ distant_mut() {  # distant_mut <libellé> <motif de refus> <motif> <remplacement
   if muter "$@"; then attendu nz "garde refuse (terrain-distant) : $lib" "$motif" -- fp garde
   else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
 }
+B=$(dispo td-sans-copie)
+if muter "$TD_PORT" "$TD_PORT${NL}      GEODATA_TERRAIN_DISTANT_SANS_COPIE: gedtm30-v1-2-mondial"; then attendu 0 "garde : lecture sans copie d'une fiche distante admise" "terrain-distant borné" -- fp garde
+else ko=$((ko + 1)); echo "✗ mutation non appliquée : lecture sans copie"; fi
 distant_mut "montage de l'hôte" "service terrain-distant : volume '/mnt/data' interdit (fadi-preprod-terrain seul)" \
   "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - /mnt/data:/hote${NL}    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 768m"
 distant_mut "volume des sauvegardes" "service terrain-distant : volume 'fadi-preprod-backups' interdit" \
@@ -364,12 +367,12 @@ echo "== Nettoyage des images"
 C12=$(git -C "$B/src" rev-parse HEAD | cut -c1-12)
 PREC=1111111111111111111111111111111111111111
 : > "$T/trace-net"
-attendu 0 "nettoyer : anciens commits supprimés" "nettoyage : 4 image(s) supprimée(s)" -- \
-  fpe "MOCK_IMAGES=$C12 111111111111 222222222222 333333333333 latest" MOCK_TRACE="$T/trace-net" nettoyer $PREC
+attendu 0 "nettoyer : anciens commits supprimés" "nettoyage : 6 image(s) supprimée(s)" -- \
+  fpe "MOCK_IMAGES=$C12 $C12-terrain 111111111111 111111111111-terrain 222222222222 222222222222-terrain 333333333333 latest" MOCK_TRACE="$T/trace-net" nettoyer $PREC
 python3 -I - "$T/trace-net" "$C12" <<'PY' && { ok=$((ok + 1)); echo "✓ nettoyer : commit approuvé et retour arrière gardés, dépôts fadi-preprod seuls, étiquette non-commit ignorée"; } || { ko=$((ko + 1)); echo "✗ nettoyer : suppressions inattendues"; cat "$T/trace-net"; }
 import sys
 rm = sorted(l.split()[-1] for l in open(sys.argv[1]) if " image rm " in l)
-att = sorted(f"{d}:{t}" for d in ("fadi-preprod-app", "fadi-preprod-recette") for t in ("222222222222", "333333333333"))
+att = sorted(f"{d}:{t}" for d in ("fadi-preprod-app", "fadi-preprod-recette") for t in ("222222222222", "222222222222-terrain", "333333333333"))
 sys.exit(0 if rm == att else 1)
 PY
 grep -qE ' builder prune -f --max-used-space 3gb$' "$T/trace-net" && ! grep -qE ' (image|system|volume|container) prune' "$T/trace-net" \
@@ -622,6 +625,33 @@ attendu 0 "administrateur : terrain worker --arreter" "travailleur continu arrê
 grep -q ' stop fadi-preprod-terrain-continu$' "$T/trace-arret" && ! grep -q ' compose ' "$T/trace-arret" \
   && { ok=$((ok + 1)); echo "✓ terrain worker --arreter : docker stop du seul conteneur continu, aucune action compose"; } \
   || { ko=$((ko + 1)); echo "✗ terrain worker --arreter : $(cat "$T/trace-arret")"; }
+# Changement d'image : le travailleur continu est arrêté avant la migration, puis relancé sur la nouvelle image.
+verifie_ordre() {  # $1 = libellé, $2 = trace, puis les motifs attendus dans cet ordre
+  local lib=$1 trace=$2 n=0 l; shift 2
+  for m in "$@"; do
+    l=$(grep -nE -- "$m" "$trace" | cut -d: -f1 | awk -v n="$n" '$1 > n { print; exit }')
+    [ -n "$l" ] || { ko=$((ko + 1)); echo "✗ $lib : « $m » absent ou mal placé"; sed 's/^/    /' "$trace"; return; }
+    n=$l
+  done
+  ok=$((ok + 1)); echo "✓ $lib"
+}
+ARRET=' stop fadi-preprod-terrain-continu$' MIGRER=' run --rm --no-deps -T migrate$'
+RELANCE='run -d --rm --no-deps -T --name fadi-preprod-terrain-continu terrain-worker --continu 45$'
+touch "$T/continu"; : > "$T/trace-image"
+attendu 0 "migrate : travailleur continu relancé" "travailleur continu relancé sur la nouvelle image (fadi-preprod-terrain-continu, pause 45 s)" -- fpe MOCK_CONTINU="$T/continu" MOCK_TRACE="$T/trace-image" migrate
+verifie_ordre "migrate : arrêt du travailleur, migration, application, relance avec la même pause" "$T/trace-image" "$ARRET" "$MIGRER" ' up -d --no-deps --force-recreate app$' "$RELANCE"
+touch "$T/continu"; : > "$T/trace-echec"
+attendu nz "migrate en échec : travailleur continu arrêté" "travailleur continu arrêté avant le changement d'image" -- fpe MOCK_CONTINU="$T/continu" MOCK_FAIL=run-migrate MOCK_TRACE="$T/trace-echec" migrate
+! grep -qE -- "$RELANCE" "$T/trace-echec" && { ok=$((ok + 1)); echo "✓ migrate en échec : pas de relance sur un schéma incertain"; } || { ko=$((ko + 1)); echo "✗ migrate en échec : relance"; }
+attendu 0 "retour arrière après cet échec : travailleur continu relancé" "travailleur continu relancé" -- fpe MOCK_CONTINU="$T/continu" migrate
+attendu 0 "migrate suivant : rien à relancer" "fadi_app peut créer : false" -- fpe MOCK_TRACE="$T/trace-rien" migrate
+! grep -qE -- "$RELANCE|$ARRET" "$T/trace-rien" && { ok=$((ok + 1)); echo "✓ sans travailleur continu : aucun lancement"; } || { ko=$((ko + 1)); echo "✗ sans travailleur continu : lancement inattendu"; sed 's/^/    /' "$T/trace-rien"; }
+touch "$T/continu"; : > "$T/trace-meme"
+attendu 0 "up : même image, travailleur continu laissé en marche" -- fpe MOCK_CONTINU="$T/continu" MOCK_CONTINU_IMAGE="fadi-preprod-app:$(git -C "$B/src" rev-parse --short=12 HEAD)-terrain" MOCK_TRACE="$T/trace-meme" up
+! grep -qE -- "$ARRET" "$T/trace-meme" && { ok=$((ok + 1)); echo "✓ même image : aucun arrêt"; } || { ko=$((ko + 1)); echo "✗ même image : arrêt inattendu"; }
+touch "$T/continu"
+attendu 0 "relance impossible : déploiement gardé, commande à passer écrite" "travailleur continu NON relancé" -- fpe MOCK_CONTINU="$T/continu" MOCK_FAIL=run-terrain migrate
+rm -f -- "$T/continu"
 attendu 0 "terrain worker --arreter sans conteneur en marche" "aucun travailleur continu en marche" -- fpa terrain worker --arreter
 attendu nz "opérateur : terrain worker --continu refusé" "« terrain worker » est réservée à l'administrateur" -- fp terrain worker --continu 30
 attendu nz "opérateur : terrain worker --arreter refusé" "« terrain worker » est réservée à l'administrateur" -- fp terrain worker --arreter
@@ -835,7 +865,7 @@ import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "studio-exemple-p118", "studio-exemple-p118-dalles", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections", "gde-p118", "geodata-diagramme-p118", "parcelle-cle-fournie", "k1-raccord", "v02-chaine-site", "planche-impression-relief", "planche-decoupe-laser", "planche-publication-interactive"}  # base jetable exigée (parcelle-cle-fournie : fiche MapTiler supprimée et promotion administrateur en base ; atelier-sous-sections : compte créé par le courriel de recette, projet et commandes sans nettoyage ; studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base ; gde-p118 : rôles GeoData, import de fiches et lecture SQL) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "geodata-source-diagramme-3d", "studio-preuves-e", "studio-exemple-p118", "studio-exemple-p118-dalles", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion", "atelier-sous-sections", "gde-p118", "geodata-diagramme-p118", "geodata-pannes", "geodata-colorgram-couches-3d", "parcelle-cle-fournie", "k1-raccord", "v02-chaine-site", "planche-impression-relief", "planche-decoupe-laser", "planche-publication-interactive", "geodata-occupation-zone", "geodata-decoupage-ecran", "geodata-soleil-site", "geodata-population", "geodata-archimap", "geodata-synthese", "geodata-contexte-site"}
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]

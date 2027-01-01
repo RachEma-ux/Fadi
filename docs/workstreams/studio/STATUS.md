@@ -1,5 +1,10 @@
 # État — Studio
 
+## Compute Engine, première tête · PR #969 · 2027-01-01
+
+- **Implémenté, en PR, non fusionné** : côté Studio, calculs de fond non relancés pour une couleur ou une scène, résultats tardifs sans double calcul, noyau exact dans deux onglets (CPT-078), charge des tâches Studio sans copie.
+- **Non vérifié localement** : suites DB-3, jouées par la CI seulement.
+
 ## X-435 · archive, copie et dessins · 2026-12-26
 
 L'archive et la copie relisent le projet et le droit d'export dans le même instantané. Le rôle relu détermine l'accès aux fils d'équipe de l'archive. L'enregistrement d'un dessin revérifie l'écriture après le verrou. Le conflit de révision indique la révision envoyée.
@@ -9,6 +14,10 @@ Sur `1aeb0f7da1`, les 14 tests HTTP en mémoire et les 11 contrôles de position
 ## Troisième tête « 3D Engine » · 2026-12-25 (heure suisse 22:40)
 
 `IMPORT-PLANCHE.md` (limites connues) : un onglet resté sur une version antérieure qui efface un terrain ne perd plus la mémoire du site quand la version remplacée en avait une (`garderMemoireSite`) ; reste dit : un terrain importé puis effacé entre deux enregistrements par cet onglet ne laisse aucune trace. Aucun autre fichier du chantier touché.
+## Réunion GeoData (deuxième tête) · 2026-12-26 (heure suisse 00:10)
+
+- **Implémenté, non fusionné** : population de Studio 06, recette du rapport PDF de Studio 05, rôle Eau du Colorgram, posés sur la première tête `1a7dcd3bb`.
+- **Non vérifié localement** : suites DB-3, jouées par la CI seulement.
 
 ## Réunion GeoData (première tête) · 2026-12-25 (heure suisse 22:10)
 

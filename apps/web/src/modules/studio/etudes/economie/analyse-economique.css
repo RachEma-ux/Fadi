@@ -314,3 +314,5 @@
 @media (max-width: 540px) {
   .studio-economie-grandeurs > div { margin-bottom: 8px; border: 1px solid #d5e1e4; border-radius: 8px; }
 }
+/* E55 : espace entre le champ de recherche de la population et « Chercher la population ». */
+.studio-population-recherche .studio-economie-champs { margin-bottom: 12px; }

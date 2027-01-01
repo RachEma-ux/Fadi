@@ -156,6 +156,26 @@ describe("Déplacer (§4.16)", () => {
     expect(p.vue().consigne).toBe(etape("deplacer", 1).consigne);
   });
 
+  it("PL1-178, Alt : pliage permis au départ ; empêché, le geste reste en cours, le motif survit au survol, Alt le permet", () => {
+    const m = boite(4, 3, 2), coin = v3(4, 3, 2), haut = v3(1, 1, 1), p = partie(machineDeplacer, m);
+    expect(p.vue().consigne).toContain("Alt = Pliage : permis.");
+    p.jouer(touche("Alt"));
+    expect(p.vue().consigne).toContain("Alt = Pliage : empêché.");
+    expect(p.vue().bascule).toEqual({ active: true, texte: "Pliage : empêché." });
+    p.jouer(clicVers(coin, haut), touche("FlecheHaut"), saisie("0.8"));
+    expect(p.modele).toBe(m);
+    expect(p.vue().erreur).toBe("Ce déplacement plierait 1 face voisine. Alt permet le pliage.");
+    p.jouer(survolVers(v3(4, 3, 2.5), haut));
+    expect(p.vue().erreur).toBe("Ce déplacement plierait 1 face voisine. Alt permet le pliage.");
+    p.jouer(touche("Alt"));
+    expect(p.vue().erreur).toBeNull();
+    expect(p.vue().consigne).toContain("Alt = Pliage : permis.");
+    p.jouer(touche("Alt"), saisie("0.8"), touche("Alt"), touche("Entree")); // la valeur tapée est reprise, sans la retaper
+    expect(contientPoint(sommets(p.modele), v3(4, 3, 2.8))).toBe(true);
+    // Quitter l'outil remet le pliage à « permis » : la machine repart de son état initial.
+    expect(machineDeplacer.initial().pliage).toBe(true);
+  });
+
   it("saisie sans direction ni verrou : message ; réseau avant une copie : message", () => {
     const m = boite(1, 1, 1);
     const p = partie(machineDeplacer, m, toutSelectionner(m)).jouer(clicVers(ORIGINE, DEPUIS_ORIGINE), saisie("5"));

@@ -34,7 +34,7 @@ export const estCite = (s: string) => /^(«[^«»]*»|“[^“”]*”|"[^"]*"|�
 const valeursCitees = (fr: string) => new Set([...fr.matchAll(/(?:«[\s\u00a0\u202f]*|“|"|‘)\{(\d+)\}(?:!(?:\{\d+\})?)?(?:[\s\u00a0\u202f]*»|”|"|’)|<\/?\{(\d+)\}>/g)].map((m) => (m[1] ?? m[2])!));
 
 /** Séparateurs d'énumération de l'interface, du plus large au plus fin (« ; » avant « : », comme dans « tapez la valeur ; Entrée : appliquer ») : un texte composé se traduit morceau par morceau. */
-const SEPARATEURS = [" · ", " — ", " ; ", " : ", " – "];
+const SEPARATEURS = [" | ", " · ", " — ", " ; ", " : ", " – "];
 
 const echapper = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**

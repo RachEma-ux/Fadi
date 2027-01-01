@@ -10,16 +10,16 @@ Préparation du lot GDE-L09 (catalogue thématique, spécification 8.7, exigence
 
 | État (liste fermée) | Sens | Familles |
 |---|---|---|
-| `producteur-raccorde` | Fonction testée sur main, appelée par une route ou un écran. Activable par L09 si la version est qualifiée et autorisée pour l'usage. | 11 : situation, localisation, topographie, courbes de niveau, pentes, ensoleillement, ombres, population, prix immobiliers, implantation, superposition |
-| `producteur-non-raccorde` | Fonction testée sur main, qu'aucune route ni aucun écran n'appelle. Le raccord est un préalable. | 3 : occupation du sol (G16), isochrones (G15, étalon interne), densité (G08) |
+| `producteur-raccorde` | Fonction testée sur main, appelée par une route ou un écran. Activable par L09 si la version est qualifiée et autorisée pour l'usage. | 16 : situation, localisation, topographie, courbes de niveau, pentes, ensoleillement, ombres, population, prix immobiliers, implantation, superposition, visibilité, densité (G08), demande immobilière, opportunités, synthèse multicritère |
+| `producteur-non-raccorde` | Fonction testée sur main, qu'aucune route ni aucun écran n'appelle. Le raccord est un préalable. | 2 : occupation du sol (G16), isochrones (G15, étalon interne) |
 | `blocage-qualifie` | Le code livré refuse explicitement, avec son motif. | 6 : transports (G15), végétation, bruit, risques naturels (G16), vent (G12), confort thermique (G13) |
 | `import-generique` | Seule la chaîne générique d'import et de composition GeoData existe, sans producteur thématique. | 8 : parcellaire, usages des bâtiments, voirie, hiérarchie routière, équipements, hydrographie, activités, contraintes |
-| `indisponible` | Ni producteur ni méthode sur main. | 8 : plein/vide, morphologie, hauteur, accessibilité, visibilité, demande immobilière, opportunités, synthèse multicritère |
+| `indisponible` | Ni producteur ni méthode sur main. | 4 : plein/vide, morphologie, hauteur, accessibilité |
 
 ## Constats
 
 - Aucune famille n'est « livrée » au sens du plan. Même un producteur raccordé attend sa porte Q : la version, les droits par usage et l'unité sont vérifiés à l'exécution, sur la version choisie.
-- Les modules de la voie G1 (#841 : G08, G12, G13, G15, G16, G23, G24) sont tous testés, mais aucune route ni aucun écran ne les appelle sur main. Pour la population et les prix, la consultation des valeurs HCP et les routes Prix restent raccordées. G23 (`demographie.ts`) et G24 (`prix/barometre.ts`) les complètent sans être appelés.
+- Les modules de la voie G1 (#841 : G08, G12, G13, G15, G16, G24) sont tous testés, mais aucune route ni aucun écran ne les appelle sur main. Pour la population et les prix, la consultation des valeurs HCP et les routes Prix restent raccordées. G23 (`demographie.ts`) est appelé par `/geodata/api/demographie`, l'onglet Source et l'étude économique. G24 (`prix/barometre.ts`) complète les prix sans être appelé.
 - L'ensoleillement, les ombres et l'implantation sont calculés dans la Planche (F17, A11, C3) et ne sont pas des résultats GeoData versionnés. L09 devra les référencer par la révision de la Planche, ou attendre un résultat publié.
 - Les suites de la population, des prix, des emplacements et du terrain par l'API réelle sont des suites DB-3 (PostGIS attesté). Les intitulés cités prouvent l'existence du test, pas son exécution ici.
 - Ordre recommandé pour L09, d'après la qualification de Dot : situation, topographie, ensoleillement et ombres, superposition. Ce sont les familles déjà raccordées.
@@ -30,4 +30,4 @@ Préparation du lot GDE-L09 (catalogue thématique, spécification 8.7, exigence
 
 Contrôles joués : garde 5/5. Deux mutations, un état hors liste et un intitulé de test faux, rendent chacune un échec.
 
-**English summary.** GDE-L09.0 maps the 36 diagram families from Dot's inventory to what `main@465f026c` can actually feed them: 11 wired producers, 3 tested but unwired, 6 qualified blocks, 8 generic imports only, 8 unavailable. Each producer cites an existing test. A `node --test` guard keeps the table aligned with the inventory and the code. It fills the GDE-07 gap recorded by the L00 audit.
+**English summary.** GDE-L09.0 maps the 36 diagram families from Dot's inventory to what `main@465f026c` can actually feed them: 16 wired producers, 2 tested but unwired, 6 qualified blocks, 8 generic imports only, 4 unavailable. Each producer cites an existing test. A `node --test` guard keeps the table aligned with the inventory and the code. It fills the GDE-07 gap recorded by the L00 audit.

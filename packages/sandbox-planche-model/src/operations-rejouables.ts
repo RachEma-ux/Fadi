@@ -13,7 +13,7 @@ export type OperationRejouable =
   | { readonly genre: "deplacer"; readonly delta: Vec3 }
   | { readonly genre: "copier"; readonly delta: Vec3; readonly reseau: Reseau }
   | { readonly genre: "tourner"; readonly pivotRelatif: Vec3; readonly axe: Vec3; readonly angle: number; readonly copie: boolean; readonly reseau?: Reseau }
-  | { readonly genre: "echelle"; readonly ancreRelative: Vec3; readonly facteurs: Vec3; readonly axes: "contexte" | "piece" }
+  | { readonly genre: "echelle"; readonly ancreRelative: Vec3; readonly facteurs: Vec3; /** `objet` : facteurs et ancrage lus sur les axes propres de l'objet, l'ancrage depuis le centre de sa boîte. */ readonly axes: "contexte" | "piece" | "objet" }
   | { readonly genre: "pousser-tirer"; readonly distance: number; readonly mode: "normal" | "sans-fond" | "etirer"; readonly nouvelleFace: boolean; readonly lier: boolean; readonly faces: "une" | "selection" }
   | { readonly genre: "peindre"; readonly materiau: string | null; readonly cible: "face" | "objet" | "faces-connectees" }
   | { readonly genre: "baliser"; readonly balise: string }

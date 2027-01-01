@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { presentationNative as m } from "./messages";
+import { IconeTabler } from "../IconeTabler";
 import "./BlocPresentation.css";
 
 export type ModePresentationSource = "carte" | "tableau" | "diagramme" | "serie" | "profil" | "3d";
@@ -12,15 +13,16 @@ interface Commande {
   mode: ModePresentationSource;
   libelle: string;
   libelleCourt?: string;
+  icone: Parameters<typeof IconeTabler>[0]["nom"];
 }
 
 const COMMANDES: readonly Commande[] = [
-  { mode: "carte", libelle: "Carte" },
-  { mode: "tableau", libelle: "Tableau" },
-  { mode: "diagramme", libelle: "Diagramme" },
-  { mode: "serie", libelle: "Série temporelle", libelleCourt: "Série temp." },
-  { mode: "profil", libelle: "Profil / Coupe", libelleCourt: "Profil" },
-  { mode: "3d", libelle: "3D" },
+  { mode: "carte", libelle: "Carte", icone: "map-2" },
+  { mode: "tableau", libelle: "Tableau", icone: "table" },
+  { mode: "diagramme", libelle: "Diagramme", icone: "chart-bar" },
+  { mode: "serie", libelle: "Série temporelle", libelleCourt: "Série temp.", icone: "chart-line" },
+  { mode: "profil", libelle: "Profil / Coupe", libelleCourt: "Profil", icone: "chart-area-line" },
+  { mode: "3d", libelle: "3D", icone: "cube" },
 ];
 
 interface BlocPresentationProps {
@@ -44,22 +46,24 @@ export function BlocPresentation({ modeActif, modes, choisirMode, note, children
       {note && <p>{note}</p>}
     </header>
     <div className="gd-source-presentation-grille">
-      {COMMANDES.map(({ mode, libelle, libelleCourt }) => {
+      {COMMANDES.map(({ mode, libelle, libelleCourt, icone }) => {
         const etat = modes[mode];
         const actif = etat.disponible && mode === modeActif;
         const idLibelle = `${id}-${mode}-libelle`;
         const idDetail = `${id}-${mode}-detail`;
+        const idEtat = `${id}-${mode}-etat`;
         return <button key={mode} type="button" className="gd-source-presentation-mode"
-          data-gd-presentation-mode={mode} aria-labelledby={idLibelle} aria-describedby={idDetail}
+          data-gd-presentation-mode={mode} aria-labelledby={idLibelle} aria-describedby={etat.disponible ? `${idEtat} ${idDetail}` : idDetail}
           aria-pressed={etat.disponible ? actif : undefined} disabled={!etat.disponible}
           onClick={etat.disponible && !actif ? () => choisirMode(mode) : undefined}>
+          <IconeTabler nom={icone} />
           <strong id={idLibelle}>
             {libelleCourt ? <>
               <span className="gd-source-presentation-libelle-complet">{libelle}</span>
               <span className="gd-source-presentation-libelle-court">{libelleCourt}</span>
             </> : libelle}
           </strong>
-          {etat.disponible && <span className="gd-source-presentation-etat" aria-hidden="true">{actif ? m.actif : m.disponible}</span>}
+          {etat.disponible && <span id={idEtat} className="gd-source-presentation-etat">{actif ? m.actif : m.disponible}</span>}
           <span id={etat.disponible ? idDetail : undefined} aria-hidden={etat.disponible ? undefined : true}
             className="gd-source-presentation-detail">{etat.disponible ? etat.aide : etat.motif}</span>
         </button>;

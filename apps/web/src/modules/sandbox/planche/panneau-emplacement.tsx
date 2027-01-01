@@ -7,13 +7,14 @@
  * Projets » de la carte) se choisissent dans une liste et deviennent l'Emplacement de la Planche (un pas d'historique).
  */
 import { type ChampEmplacement, type Emplacement, lireEmplacement, qualiteAltitudeGardee, type StatutValeur } from "@parcours/sandbox-planche-model";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { altitudeSaisieTexte, ChoixStatut } from "./panneaux-l5";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_EMPLACEMENT, type Disponibilite, type IdCommandeEmplacement } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import type { EmplacementGeoDataLu } from "./emplacements-geodata";
+import type { SaisieNord } from "./nord-k1";
 
 /** Emplacements de GeoData proposés à la Planche : liste lue à la demande, état de lecture, application. */
 export interface EmplacementsGeoDataPanneau {
@@ -46,7 +47,8 @@ export function PanneauEmplacement({
   emplacement: Emplacement | null;
   lecture: boolean;
   flecheNord: boolean;
-  onEnregistrer: (e: Emplacement | null) => void;
+  /** `saisieNord` : le champ « Nord vrai » a-t-il été rempli par la personne, laissé vide ou laissé intact ? */
+  onEnregistrer: (e: Emplacement | null, saisieNord: SaisieNord) => void;
   executer: (id: IdCommandeEmplacement) => void;
   disponibilite: (id: IdCommandeEmplacement) => Disponibilite;
   note: string | null;
@@ -59,10 +61,13 @@ export function PanneauEmplacement({
   const choisi = geodata.liste?.find((g) => g.id === choixGeoData) ?? geodata.liste?.[0] ?? null;
   const [saisie, setSaisie] = useState(() => saisieDe(emplacement));
   const [erreur, setErreur] = useState<ChampEmplacement | null>(null);
+  // Un 0° retapé à l'identique compte comme une saisie : `onInput` le voit, `onChange` non.
+  const nordTouche = useRef(false);
   // L'emplacement a changé ailleurs (Annuler, nord aligné sur une arête) : la saisie le suit.
   useEffect(() => {
     setSaisie(saisieDe(emplacement));
     setErreur(null);
+    nordTouche.current = false;
   }, [emplacement]);
   const enregistrer = () => {
     const r = lireEmplacement(saisie);
@@ -72,7 +77,8 @@ export function PanneauEmplacement({
     }
     setErreur(null);
     // Le fuseau (lot 5, n° 105) se règle dans Ombres : l'enregistrement de la position le garde. L'altitude inchangée garde sa source et son statut.
-    onEnregistrer({ ...r.emplacement, ...qualiteAltitudeGardee(emplacement, r.emplacement.altitude), ...(emplacement?.fuseau ? { fuseau: emplacement.fuseau } : {}) });
+    onEnregistrer({ ...r.emplacement, ...qualiteAltitudeGardee(emplacement, r.emplacement.altitude), ...(emplacement?.fuseau ? { fuseau: emplacement.fuseau } : {}) }, saisie.nord.trim() === "" ? "vide" : nordTouche.current ? "saisi" : "intact");
+    nordTouche.current = false;
   };
   return (
     <div className="planche-controle" data-planche-lieu={emplacement ? "renseigne" : "absent"}>
@@ -93,7 +99,7 @@ export function PanneauEmplacement({
           <Fragment key={c}>
           <label className="planche-debit-champ">
             <span>{t(`planche.emplacement.${c}`)}</span>
-            <input value={saisie[c]} disabled={lecture} inputMode={c === "lieu" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onChange={(e) => setSaisie({ ...saisie, [c]: e.target.value, ...(c === "nord" ? { nordStatut: "" } : {}) })} data-planche-lieu-champ={c} />
+            <input value={saisie[c]} disabled={lecture} inputMode={c === "lieu" ? "text" : "decimal"} aria-invalid={erreur === c} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onInput={c === "nord" ? () => { nordTouche.current = true; } : undefined} onChange={(e) => setSaisie({ ...saisie, [c]: e.target.value, ...(c === "nord" ? { nordStatut: "" } : {}) })} data-planche-lieu-champ={c} />
           </label>
           {c === "nord" && (
             <label className="planche-debit-champ">
@@ -107,7 +113,7 @@ export function PanneauEmplacement({
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-lieu-erreur={erreur}>{t(`planche.emplacement.erreur.${erreur}`)}</p>}
       <div className="planche-debit-barre">
         <button type="button" disabled={lecture} onClick={enregistrer} data-planche-lieu-enregistrer>{t("planche.emplacement.enregistrer")}</button>
-        <button type="button" disabled={lecture || !emplacement} onClick={() => onEnregistrer(null)} data-planche-lieu-retirer>{t("planche.emplacement.retirer")}</button>
+        <button type="button" disabled={lecture || !emplacement} onClick={() => onEnregistrer(null, "vide")} data-planche-lieu-retirer>{t("planche.emplacement.retirer")}</button>
       </div>
       {emplacement?.altitude !== undefined && <p className="inspecteur-aide" data-planche-lieu-altitude={emplacement.altitudeStatut ?? "non-precise"}>
         {t("planche.emplacement.altitude-recue", { alt: altitudeSaisieTexte(emplacement.altitude) })}{" "}

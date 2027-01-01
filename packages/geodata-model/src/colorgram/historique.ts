@@ -1,5 +1,5 @@
 import { COLORGRAM_ROLES, type ColorgramEdit, type ColorgramHistoryEntry, type Hex, type SessionColorgram, type PaletteV1, type ValidationColorgram } from "./types.js";
-import { COLORGRAM_DEFAULT_PROFILE, resolvePalette, rolesFrom } from "./resolveur.js";
+import { avecRoleEau, COLORGRAM_DEFAULT_PROFILE, resolvePalette, rolesFrom } from "./resolveur.js";
 import { editColorgramPalette, invalid, isHex, isId, originalColorgramPalette, record, valid, validatePalette } from "./palette.js";
 
 export const COLORGRAM_HISTORY_LIMIT = 80;
@@ -77,8 +77,10 @@ export function validateColorgramSession(value: unknown): ValidationColorgram<Se
   if (!applied.ok) return invalid(`applied.${applied.path}`);
   const style = value["appliedStyle"];
   if (!record(style) || style["schemaVersion"] !== 1 || !isId(style["defaultProfileId"]) || !isId(style["defaultProfileVersion"])
-      || !record(style["roles"]) || Object.keys(style["roles"]).length !== COLORGRAM_ROLES.length) return invalid("appliedStyle");
-  const storedRoles = style["roles"];
+      || !record(style["roles"])) return invalid("appliedStyle");
+  // Session d'avant le rôle Eau : son style applique la couleur native de l'eau.
+  const storedRoles = avecRoleEau(style["roles"], COLORGRAM_DEFAULT_PROFILE.roles.water);
+  if (Object.keys(storedRoles).length !== COLORGRAM_ROLES.length) return invalid("appliedStyle");
   if (!COLORGRAM_ROLES.every(role => Object.hasOwn(storedRoles, role) && isHex(storedRoles[role]))) return invalid("appliedStyle.roles");
   const profile = { id: style["defaultProfileId"], version: style["defaultProfileVersion"], roles: rolesFrom(role => storedRoles[role] as Hex) };
   const known = profile.id === COLORGRAM_DEFAULT_PROFILE.id && profile.version === COLORGRAM_DEFAULT_PROFILE.version;

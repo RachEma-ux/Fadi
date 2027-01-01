@@ -135,6 +135,12 @@ describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", 
     for (const l of liens) expect(l).not.toMatch(/[#&](c|i|carte|v)=/);
   });
 
+  it("E66 · un lecteur autre que l'auteur lit « réservé à l'auteur », sans lien vers GeoData", () => {
+    const html = lecture([{ ...publication, diagrammes: [{ reserve: "auteur" }] }]);
+    expect(html).toContain("data-portfolio-diagramme-reserve");
+    expect(html).not.toContain("portfolio-lien-diagramme");
+  });
+
   it("GDE-L12d · une citation sans identifiant (relue d'avant L12d) reste une ligne sans lien", () => {
     const ancienne = { revision: 3, zoneRevision: 2 } as unknown as NonNullable<ElementPortfolio["diagrammes"]>[number];
     expect(lecture([{ ...publication, diagrammes: [ancienne] }])).not.toContain("portfolio-lien-diagramme");

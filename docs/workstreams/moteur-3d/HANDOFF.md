@@ -1,7 +1,24 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-26 (UTC).
+Mis à jour : 2027-01-01 (UTC).
 
+
+## Moteur 3D, PR unique · reprise (01.01.2027)
+
+- PR #971 (`claude/project-thread-1sgn9b-3d-unique`), posée sur #969 et réunie avec #966, migration 0162. Contenu : E98, K1, G21, baies de
+  l'Atelier, E04, E07, X-397, X-360, E93, PLA-511, PLA-512, et la tangence des arcs 2 et 3 points dans un groupe ouvert.
+- Les dessins de l'Atelier passent à la version de calcul 2 : vues et feuilles déjà produites sont dites « à mettre à jour » une fois.
+- Prochaine action : CI verte (DB-3 comprise), puis fusion. Ensuite, l'essai du travailleur d'aperçu (`calcul-agent.worker.ts`)
+  doit contrôler aussi ses imports, pas seulement son texte ; les imports IFC suivent dans une PR à part.
+
+## Compute Engine, première tête · reprise (01.01.2027)
+
+- PR #969 (`claude/project-thread-1sgn9b-compute-a`) remplace #967 ; remise et avis dans `analyses/livraisons/compute-a/`.
+- Prochaine action : CI verte (DB-3 comprise), puis fusion ; la seconde tête Compute suit dans une PR à part. Lots écartés de cette tête : liste dans la remise.
+
+## E19–E23 · Feuilles, catalogue et diagrammes GeoData
+
+Repose de `6600743d1..5ce6aeedc` sur `4e17ee9b3`, avec la coupure réseau E30. Rejouer les tests de morphologie et de repères, les exports et les recettes du catalogue et du diagramme. Le scénario des producteurs de bâti se joue sur la cible DB-3 en CI. [Mandat](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-8087862717)
 
 ## LIV-021 · Impact sur le relief et admission du semis (26.12.2026)
 
@@ -36,6 +53,13 @@ Avant de changer le calcul, rejouer [les témoins des documents](../../../packag
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
+
+## Lot E08 · critères relevés un à un (25.12.2026)
+
+- Commencer par le [relevé](CRITERES-ACCEPTATION.md) (11 critères prouvés, 7 incomplets sur `main@fc211bfcc`), puis la matrice de
+  convergence de [STATUS](STATUS.md) et la matrice GDE de l'[audit](AUDIT-8-0.md).
+- Prochaine action : après la fusion des PR #955 et #956 puis de la troisième tête 3D, rejouer les lignes qu'elles touchent et ne
+  cocher qu'avec la recette verte.
 
 ## Checkpoint stock A7, A8, A13, A16a et A17 (22.12.2026)
 
@@ -279,3 +303,5 @@ Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui 
 
 - 7.12.2026 : F17 fuseau serveur, changements d'heure signalés avec leur motif (diagramme, course, période, ombre, étude) ; témoin Chromium dans planche-etude-solaire.mjs. Détail : F17-FUSEAU-SERVEUR.md.
 - 22.12.2026 : lot reposé sur ccf1c558f + DC-0, avec O47 (fuseaux ambigus) et O48 (azimut à un pôle). Chromium joué en local : heure légale, étude solaire, moteur 3D, emplacement, ensoleillement, irradiation, ombres, scènes et Studio 05, tous verts ; CI non jouée.
+
+- 1.1.2027 : la PR des Diagrammes GeoData (réunie avec #971) apporte la fiche A11, service commun de superpositions (`lib/moteur-3d/superpositions.ts`, légende `components/superpositions/`), consignée dans STATUS.md. Reprise : CI de cette PR, puis fusion.

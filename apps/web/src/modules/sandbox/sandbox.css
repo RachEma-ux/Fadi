@@ -290,6 +290,15 @@
   border-radius: 8px;
   box-shadow: var(--flottant-ombre);
 }
+/* Place du navigateur pleine : ce qui l'occupe passe sous le message, sur toute la largeur. */
+.sandbox-planche .planche-sauvegarde-erreur [data-place-pleine] {
+  order: 1;
+  flex-basis: 100%;
+}
+.sandbox-planche .planche-sauvegarde-erreur:has([data-place-pleine]) {
+  flex-wrap: wrap;
+  width: 34rem;
+}
 .sandbox-planche .planche-sauvegarde-erreur button {
   min-height: 36px;
   padding: 0 0.6rem;
@@ -681,6 +690,10 @@
     -webkit-line-clamp: 2;
     line-height: 1.25;
     white-space: normal;
+  }
+  /* Un avis à lire en entier prend les lignes qu'il lui faut. */
+  .sandbox-planche .planche-bas[data-planche-avis] .planche-etat {
+    -webkit-line-clamp: none;
   }
 }
 .sandbox-planche .planche-message {
@@ -2139,6 +2152,7 @@
     left: calc(var(--colonne-l) + 1.25rem);
     right: 0.5rem;
     bottom: calc(var(--volet-h, 10rem) + 0.5rem);
+    margin-bottom: var(--avis-h, 0px);
     z-index: 7;
     max-height: 40vh;
     overflow-y: auto;
@@ -7476,6 +7490,17 @@
   text-transform: uppercase;
   color: var(--atelier-texte-faible, #556);
 }
+/* Rapport d'import : titre et croix sur une ligne, comme les panneaux à raccourci. */
+.sandbox-planche .planche-panneau[data-planche-panneau="echange-import"] .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.4rem 0.35rem 0.8rem;
+}
+.sandbox-planche .planche-panneau[data-planche-panneau="echange-import"] .canevas-panneau-tete h3 {
+  margin: 0;
+  text-align: left;
+}
 .sandbox-planche .planche-rapport-echange {
   width: 100%;
   border-collapse: collapse;
@@ -7506,6 +7531,16 @@
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+}
+/* Panneau étroit (téléphone) : les cinq colonnes tiennent dans la largeur, en français comme en anglais. */
+@media (max-width: 760px) {
+  .sandbox-planche .planche-rapport-echange {
+    font-size: 0.8125rem;
+  }
+  .sandbox-planche .planche-rapport-echange th,
+  .sandbox-planche .planche-rapport-echange td {
+    padding-inline: 1px;
+  }
 }
 .sandbox-planche .planche-echange-avertissement {
   margin: 6px 0;
@@ -8037,6 +8072,15 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
+}
+/* Une date ne se coupe jamais : ses champs passent à la ligne quand le panneau est étroit ; deux colonnes au plus, pour lire par paires. */
+.sandbox-planche .planche-f17-heures:has(> label > input[type="date"]) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7rem, 34%)), 1fr));
+}
+.sandbox-planche .planche-f17-heures input[type="date"] {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0.3rem;
 }
 .sandbox-planche .planche-f17-heures label {
   display: flex;
@@ -10525,10 +10569,10 @@
   padding: 7px 14px;
   opacity: 0.75;
 }
-.sandbox-planche .planche-lecteur button,
-.sandbox-planche .planche-lecteur button:hover,
-.sandbox-planche .planche-lecteur button:focus,
-.sandbox-planche .planche-lecteur button:active {
+.sandbox-planche .planche-lecteur button:where(:not(.planche-lecteur-etiquette)),
+.sandbox-planche .planche-lecteur button:where(:not(.planche-lecteur-etiquette)):hover,
+.sandbox-planche .planche-lecteur button:where(:not(.planche-lecteur-etiquette)):focus,
+.sandbox-planche .planche-lecteur button:where(:not(.planche-lecteur-etiquette)):active {
   color: inherit;
   font-family: inherit;
   background: none;
@@ -10702,6 +10746,10 @@
   height: 100%;
   background: #fffaf0;
 }
+/* X-360 : crédits des abords (terrain, bâti) en pied du lecteur, lisibles à 390 ; la navigation monte au-dessus. */
+.sandbox-planche .planche-lecteur-mentions > span {
+  display: block;
+}
 /* P.118 bis : de jour et au crépuscule, la scène de fond change (ciel clair, murs éclairés ou à l'ombre). Les textes
    posés sur la scène, les étiquettes et les boutons passent sur un voile sombre, texte clair : contraste d'au moins
    4,5 pour 1 quel que soit le fond (mesuré sur les captures). La nuit garde le lecteur sans voile. */
@@ -10784,6 +10832,95 @@
 .sandbox-planche .planche-lecteur.est-telephone:has(.planche-lecteur-mentions) .planche-lecteur-scene,
 .sandbox-planche .planche-lecteur.est-telephone:has(.planche-lecteur-mentions) .planche-lecteur-nav {
   translate: 0 -72px;
+}
+
+/* Objets touchables (PLA-366) : les étiquettes sont des boutons, la fiche prend la place du titre du plan. */
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette {
+  min-height: 0;
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  outline: 1px solid rgba(243, 239, 230, 0.5);
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette.est-a-gauche {
+  text-align: right;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette.est-choisie {
+  background: #fffaf0;
+  color: #2c2c2c;
+  outline: 2px solid #fffaf0;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette.est-choisie::before {
+  background: #2c2c2c;
+  border-color: #fffaf0;
+  box-shadow: 0 0 0 3px #fffaf0;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-etiquette:focus-visible {
+  outline: 3px solid rgba(246, 201, 47, 1);
+  outline-offset: 2px;
+}
+/* Le nom du plan en cours, sorti de la liste repliée, s'efface devant une étiquette. */
+.sandbox-planche .planche-lecteur-points[data-planche-lecteur-cede].est-repliee .est-courant > span:first-child {
+  visibility: hidden;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-scene:has(.planche-lecteur-fiche) {
+  box-sizing: border-box;
+  min-width: 340px;
+  padding: 14px 18px 16px;
+  border-radius: 14px;
+  background: rgba(24, 20, 16, 0.88);
+  text-shadow: none;
+}
+.sandbox-planche .planche-lecteur-fiche-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sandbox-planche .planche-lecteur-fiche-tete .planche-lecteur-numero {
+  opacity: 0.8;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-fiche-tete button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  border: 1px solid rgba(243, 239, 230, 0.5);
+  border-radius: 50%;
+}
+.sandbox-planche .planche-lecteur .planche-lecteur-scene .planche-lecteur-fiche h2 {
+  margin: 14px 0 10px;
+  font-size: 30px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-lecteur-fiche dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 22px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.sandbox-planche .planche-lecteur-fiche dl > div {
+  display: contents;
+}
+.sandbox-planche .planche-lecteur-fiche dt {
+  opacity: 0.75;
+}
+.sandbox-planche .planche-lecteur-fiche dd {
+  margin: 0;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-scene .planche-lecteur-fiche h2 {
+  font-size: 24px;
+}
+.sandbox-planche .planche-lecteur.est-telephone:has(.planche-lecteur-fiche) .planche-lecteur-points {
+  display: none;
 }
 
 /* Visite virtuelle A12, posée sur le canevas natif de la Planche. */
@@ -11369,6 +11506,34 @@
   background: none;
   color: inherit;
 }
+/* X-360 (maquette x360-maquette, visée le 25.12.2026) : « Autour du bâtiment » ; cases de 44 px. */
+.sandbox-planche .planche-publication-case {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.25rem 0;
+  cursor: pointer;
+}
+.sandbox-planche .planche-publication-case input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+}
+.sandbox-planche .planche-publication-abords-titre {
+  margin: 0.4rem 0 0.15rem;
+}
+.sandbox-planche .planche-publication-abords-credits {
+  margin: 0 0 0.3rem 1.1rem;
+  padding: 0;
+  font-size: 0.9em;
+}
+.sandbox-planche .planche-publication-abords-accord {
+  margin-top: 0.35rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--atelier-ligne);
+}
 /* Lot A17 (maquette A17-maquette.html) : « Qui peut ouvrir le lien », audience de chaque publication. */
 .sandbox-planche .planche-publication-audience {
   margin: 0 0 0.25rem 1.6rem;
@@ -11402,12 +11567,13 @@
 .sandbox-planche .planche-publication-actions button:disabled {
   opacity: 0.5;
 }
-/* Au téléphone, les commandes d'une publication passent sous son texte et gardent leur libellé. */
+/* Les commandes d'une publication passent sous son texte (X-360 : aussi à 1 280 px, le texte garde la largeur) ; au
+   téléphone, elles gardent leur libellé sur toute la largeur. */
+.sandbox-planche .planche-publication-liste li {
+  flex-direction: column;
+  align-items: stretch;
+}
 @media (max-width: 760px) {
-  .sandbox-planche .planche-publication-liste li {
-    flex-direction: column;
-    align-items: stretch;
-  }
   .sandbox-planche .planche-publication-actions button {
     flex: 1 1 100%;
     min-height: 44px;

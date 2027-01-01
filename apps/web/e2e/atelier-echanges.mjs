@@ -97,6 +97,28 @@ await fermerRapport();
 const entree = (await catalogue(pid)).find((d) => d.kind === "atelier-ifc");
 check("catalogue : maquette IFC inscrite, à jour à la révision courante", entree?.freshness === "a-jour" && entree?.produced?.modelRevision === entree?.current?.modelRevision);
 
+// Un autre membre enregistre un mur pendant l'export : le fichier et son rapport décrivent la même révision.
+let ajoute = null;
+await page.route("**/documents/atelier/modele.ifc", async (route) => {
+  if (ajoute === null) {
+    const { modele: lu, revision } = await (await page.request.get(`${BASE}/projects/${pid}/atelier/model`)).json();
+    const niveauId = Object.values(lu.objets).find((o) => o.classe === "mur").niveauId;
+    const commands = [{ type: "mur.tracer", params: { niveauId, a: { x: -20, y: -20, frame: "local", unit: "m" }, b: { x: -15, y: -20, frame: "local", unit: "m" }, epaisseur: { value: 0.2, unit: "m" }, hauteur: { value: 3, unit: "m" } } }];
+    ajoute = (await page.request.post(`${BASE}/projects/${pid}/atelier/commands`, { data: { requestId: `autre-${Date.now()}`, baseRevision: revision, contract: "atelier-commands/1", label: "Mur d'un autre membre", commands } })).status();
+  }
+  await route.continue();
+});
+await ouvrirExports(page);
+const [dl2] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.locator('[data-export="ifc"]').click()]);
+const cheminIfc2 = join(TMP, "pendant.ifc");
+await dl2.saveAs(cheminIfc2);
+await page.locator(".echanges-rapport").waitFor({ timeout: 15000 });
+const mursEcrits = (readFileSync(cheminIfc2, "utf8").match(/=IFCWALL\(/g) ?? []).length;
+const mursRapport = await page.locator('.echanges-rapport tbody tr:has(th:text-is("mur")) td').first().textContent();
+check("modèle modifié pendant l'export : le rapport compte les murs du fichier téléchargé, le mur neuf compris", ajoute === 200 && mursEcrits === murs + 1 && mursRapport === String(mursEcrits), `${ajoute} · fichier ${mursEcrits} · rapport ${mursRapport} · avant ${murs}`);
+await page.unroute("**/documents/atelier/modele.ifc");
+await fermerRapport();
+
 // Import IFC dans un autre projet.
 const cree = await page.request.post(`${BASE}/projects`, { data: { code: "ECH6", name: "Réimport IFC" } });
 const cible = (await cree.json()).id;
