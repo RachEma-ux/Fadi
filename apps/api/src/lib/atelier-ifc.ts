@@ -12,7 +12,7 @@
 import * as WebIFC from "web-ifc";
 import { schemasEntete, type AnnotationIfcLue, type EtageIfcLu, type LectureIfc, type MotifUniteIfc, type ProduitIfcLu } from "@parcours/atelier-model";
 import { pointsCourbeIndexee, type SegmentIndexeIfc } from "@parcours/sandbox-planche-model/courbes-indexees-ifc";
-import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, type BornesIfcServeur } from "./ifc-bornes.js";
+import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, verifierInstructionsIfc, type BornesIfcServeur } from "./ifc-bornes.js";
 
 let instance: Promise<WebIFC.IfcAPI> | null = null;
 function ifcApi(): Promise<WebIFC.IfcAPI> {
@@ -29,7 +29,7 @@ const CASSE: Record<string, string> = Object.fromEntries(
   [
     "IfcWall", "IfcWallStandardCase", "IfcSlab", "IfcRoof", "IfcDoor", "IfcWindow", "IfcStair", "IfcStairFlight", "IfcColumn", "IfcBeam",
     "IfcRailing", "IfcSpace", "IfcBuildingElementProxy", "IfcCovering", "IfcFurnishingElement", "IfcFurniture", "IfcMember", "IfcPlate",
-    "IfcFooting", "IfcRamp", "IfcRampFlight", "IfcCurtainWall", "IfcFlowTerminal", "IfcFlowSegment", "IfcFlowFitting", "IfcOpeningElement",
+    "IfcFooting", "IfcRamp", "IfcRampFlight", "IfcCurtainWall", "IfcFlowTerminal", "IfcFlowSegment", "IfcFlowFitting", "IfcOpeningElement", "IfcOpeningStandardCase",
     "IfcAnnotation", "IfcSite", "IfcBuilding", "IfcBuildingStorey", "IfcPile", "IfcChimney", "IfcShadingDevice", "IfcSanitaryTerminal",
     "IfcGeographicElement", "IfcTransportElement", "IfcDistributionElement", "IfcElementAssembly", "IfcVirtualElement", "IfcSlabStandardCase",
     "IfcMaterial", "IfcMaterialLayerSetUsage", "IfcMaterialLayerSet", "IfcMaterialList", "IfcMaterialConstituentSet", "IfcMaterialProfileSetUsage",
@@ -60,12 +60,6 @@ function ids(api: WebIFC.IfcAPI, modele: number, type: number, heritees = false)
   const out: number[] = [];
   for (let i = 0; i < v.size(); i++) out.push(v.get(i));
   return out;
-}
-
-/** web-ifc lit sans rien dire le début d'un fichier coupé : la fin des données doit être là. */
-function verifierFin(octets: Uint8Array): void {
-  const fin = new TextDecoder("latin1").decode(octets.subarray(-8192)).replace(/\/\*[\s\S]*?\*\//g, " ");
-  if (!/ENDSEC\s*;\s*(?:END-ISO-10303-21\s*;|\0*$)/i.test(fin)) throw new LectureIfcRefusee("sa fin manque. Exportez-le ou téléchargez-le de nouveau.");
 }
 
 /** Le fichier ne dit pas son unité de longueur : elle se demande. `taille` : celle de l'ensemble, dans l'unité du fichier. */
@@ -163,7 +157,7 @@ function tailleEnsemble(produits: Iterable<ProduitIfcLu>): [number, number, numb
 }
 
 function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcServeur, metresChoisis?: number): LectureIfc {
-  verifierFin(octets);
+  verifierInstructionsIfc(octets);
   const verifierDuree = minuterieIfc(bornes.duree);
   const modele = api.OpenModel(octets, { COORDINATE_TO_ORIGIN: false });
   if (modele < 0) throw new Error("Fichier IFC illisible par web-ifc.");
@@ -288,7 +282,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
     const lignes = api.GetAllLines(modele);
     for (let i = 0; i < lignes.size(); i++) if (api.GetNameFromTypeCode(api.GetLineType(modele, lignes.get(i))) === TYPE_INCONNU) inconnues.add(lignes.get(i));
     if (inconnues.size) ignores.push({ classe: "Type inconnu", nombre: inconnues.size, raison: "entité d'un type que le lecteur ne connaît pas : non lue, ce qu'elle décrit peut manquer" });
-    const exclus = new Set(["IfcOpeningElement", "IfcAnnotation", "IfcBuildingStorey", "IfcBuilding", "IfcSite", "IfcProject"]);
+    const exclus = new Set(["IfcOpeningElement", "IfcOpeningStandardCase", "IfcVirtualElement", "IfcAnnotation", "IfcBuildingStorey", "IfcBuilding", "IfcSite", "IfcProject"]);
     // Les produits hors de toute structure comptent aussi.
     for (const id of new Set([...parent.keys(), ...ids(api, modele, WebIFC.IFCELEMENT, true)])) {
       if (produits.has(id) || inconnues.has(id)) continue;

@@ -67,6 +67,87 @@ const FACES: Readonly<Record<string, readonly [type: number, liste: string, rang
   IFCCONNECTEDFACESET: [WebIFC.IFCCONNECTEDFACESET, "CfsFaces", 0],
 };
 
+/** Fin du texte entre apostrophes ou du commentaire qui commence en `i` ; `i` s'il n'y en a pas. */
+function apresTexte(octets: Uint8Array, i: number): number {
+  const c = octets[i], n = octets.length;
+  if (c === 39) {
+    const fin = octets.indexOf(39, i + 1);
+    return fin < 0 ? n : fin + 1;
+  }
+  if (c !== 47 || octets[i + 1] !== 42) return i;
+  for (i += 2; i < n && !(octets[i] === 42 && octets[i + 1] === 47);) i++;
+  return i + 2;
+}
+
+/**
+ * web-ifc lit sans rien dire le début d'un fichier coupé, et saute une ligne abîmée : un objet change alors de place sans un
+ * mot. Dans les données, chaque instruction doit donc s'écrire `#n = …( … );`, jusqu'à leur fin.
+ */
+export function verifierInstructionsIfc(octets: Uint8Array): void {
+  const n = octets.length;
+  let i = 0, dansDonnees = false, lues = false;
+  const blancs = () => {
+    while (i < n) {
+      if (octets[i]! <= 32) i++;
+      else if (octets[i] === 47 && octets[i + 1] === 42) i = apresTexte(octets, i);
+      else return;
+    }
+  };
+  const mot = (): string => {
+    const debut = i;
+    while (i < n && i - debut < 80 && /[\w-]/.test(String.fromCharCode(octets[i]!))) i++;
+    return String.fromCharCode(...octets.subarray(debut, i)).toUpperCase();
+  };
+  for (blancs(); i < n; blancs()) {
+    if (octets[i] === 59) {
+      i++;
+      continue;
+    }
+    const entite = octets[i] === 35;
+    let juste = true;
+    if (dansDonnees && entite) {
+      const debut = ++i;
+      while (octets[i]! >= 48 && octets[i]! <= 57) i++;
+      juste = i > debut;
+      blancs();
+      juste &&= octets[i++] === 61;
+      blancs();
+      mot();
+      blancs();
+      juste &&= octets[i] === 40;
+    } else {
+      const m = mot();
+      if (dansDonnees) {
+        blancs();
+        if (i >= n) break;
+        juste = m === "ENDSEC" && octets[i] === 59;
+        dansDonnees = false;
+        lues = true;
+      } else if (m === "DATA") {
+        dansDonnees = true;
+        lues = false;
+      }
+    }
+    // Jusqu'au « ; » : rien ne suit la dernière parenthèse, et aucune ne reste ouverte.
+    let profondeur = 0, fermee = false;
+    while (i < n && octets[i] !== 59) {
+      const suite = apresTexte(octets, i);
+      if (fermee && octets[i] !== 47 && octets[i]! > 32) juste = false;
+      if (suite > i) {
+        i = suite;
+        continue;
+      }
+      const c = octets[i++];
+      if (c === 40) profondeur++;
+      else if (c === 41 && --profondeur === 0) fermee = true;
+    }
+    if (i >= n && (dansDonnees || !lues)) break;
+    if ((entite && dansDonnees && !fermee) || !juste) throw new LectureIfcRefusee("une de ses lignes est abîmée. Exportez-le ou téléchargez-le de nouveau.");
+    i++;
+  }
+  if (!lues) throw new LectureIfcRefusee("sa fin manque. Exportez-le ou téléchargez-le de nouveau.");
+}
+
 /**
  * Faces de chaque élément qui en porte, comptées dans le texte du fichier. Les demander au moteur créerait un objet par
  * sommet de face : un seul maillage d'un million de triangles épuisait à lui seul la mémoire du lecteur.
@@ -76,19 +157,9 @@ export function compterFacesIfc(octets: Uint8Array): Map<number, number> {
   let i = 0;
   /** Passe un texte entre apostrophes ou un commentaire commençant en `i`. */
   const passer = (): boolean => {
-    const c = octets[i];
-    if (c === 39) {
-      const fin = octets.indexOf(39, i + 1);
-      i = fin < 0 ? n : fin + 1;
-      return true;
-    }
-    if (c === 47 && octets[i + 1] === 42) {
-      i += 2;
-      while (i < n && !(octets[i] === 42 && octets[i + 1] === 47)) i++;
-      i += 2;
-      return true;
-    }
-    return false;
+    const debut = i;
+    i = apresTexte(octets, i);
+    return i > debut;
   };
   const blancs = () => { while (i < n && (octets[i]! <= 32 || (octets[i] === 47 && passer()))) if (octets[i]! <= 32) i++; };
   const finInstruction = () => { while (i < n && octets[i] !== 59) if (!passer()) i++; i++; };

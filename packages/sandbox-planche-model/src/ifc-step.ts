@@ -314,14 +314,13 @@ export function lireStep(texte: string): FichierStep {
       complet = true;
       break;
     }
-    if (texte[i] === "'" || texte[i] === "\"") {
-      i = apresLitteralStep(texte, i);
-      continue;
-    }
-    if (texte[i] !== "#") {
+    if (texte[i] === ";") {
       i++;
       continue;
     }
+    if (i >= texte.length) break;
+    // Hors d'une entité, rien d'autre ne s'écrit : une ligne qui a perdu son « # » laisserait un objet mal placé, sans un mot.
+    if (texte[i] !== "#") throw new ErreurStep(`ligne abîmée près de « ${texte.slice(i, i + 30)} »`);
     references.lastIndex = i;
     const reference = references.exec(texte);
     const egal = apresSeparateursStep(texte, references.lastIndex);

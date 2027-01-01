@@ -774,8 +774,9 @@ export function lireIfcStructure(donnees: string | Uint8Array, o: { readonly boo
     if (e.type === "IFCOPENINGELEMENT") continue;
     const lu = corpsDe(e), couleurs = suivi;
     if (!lu) {
-      if (!partiesDe.has(e.id)) ecarter(e, SANS_STANDARD(classe), "sans-forme");
-      sansForme.push({ globalId: texteDe(e.args[0]) ?? "", classe: SANS_STANDARD(classe) });
+      // Un objet perdu est nommé ; une baie sans corps (nos exports les écrivent ainsi) ou une pièce d'assemblage reste comptée à part.
+      if (e.type !== "IFCDOOR" && e.type !== "IFCWINDOW" && !partiesDe.has(e.id)) ecarter(e, SANS_STANDARD(classe), "sans-forme");
+      else sansForme.push({ globalId: texteDe(e.args[0]) ?? "", classe: SANS_STANDARD(classe) });
       continue;
     }
     if (tris.length === 0) {

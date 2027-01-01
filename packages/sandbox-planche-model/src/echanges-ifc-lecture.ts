@@ -130,6 +130,7 @@ function lireEntitesStep(texte: string): { readonly entites: Map<number, EntiteS
   const entites = new Map<number, EntiteStep>();
   const repetees: EntiteStep[] = [];
   const numerosRepetes = new Set<number>();
+  const abimee = () => new ErreurImport("illisible", "Ligne IFC illisible : le fichier est abîmé, rien n'est importé.");
   let i = debut + 5;
   let instr = "";
   let dansChaine = false;
@@ -147,6 +148,7 @@ function lireEntitesStep(texte: string): { readonly entites: Map<number, EntiteS
       const m = /^\s*#(\d+)\s*=\s*([A-Za-z0-9_]+)\s*\(/.exec(instr);
       if (m) {
         const r = lireArgs(instr, m[0].length);
+        if (instr.slice(r.fin).trim()) throw abimee();
         const id = Number(m[1]);
         const entite: EntiteStep = { id, type: (m[2] as string).toUpperCase(), args: r.valeurs };
         const precedente = entites.get(id);
@@ -156,8 +158,8 @@ function lireEntitesStep(texte: string): { readonly entites: Map<number, EntiteS
           numerosRepetes.add(id);
           entites.delete(id);
         } else entites.set(id, entite);
-      } else if (/^\s*ENDSEC\s*$/.test(instr)) return { entites, repetees };
-      else if (instr.trim() && !/^\s*#\d+\s*=\s*\(/.test(instr)) throw new ErreurImport("illisible", "Ligne IFC illisible : le fichier est abîmé, rien n'est importé.");
+      } else if (/^\s*ENDSEC\s*$/i.test(instr)) return { entites, repetees };
+      else if (instr.trim() && !/^\s*#\d+\s*=\s*\(/.test(instr)) throw abimee();
       instr = "";
       continue;
     }

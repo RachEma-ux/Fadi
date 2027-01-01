@@ -30,6 +30,26 @@ describe("IFC reçu par l'Atelier", () => {
     expect((await lire(IFC.replace("END-ISO-10303-21;", "/* fin */ END-ISO-10303-21 ;\n"))).produits).toHaveLength(produits);
   });
 
+  it("ligne abîmée, quel que soit son type : refusé, aucun objet déplacé en silence", async () => {
+    for (const type of ["IFCCARTESIANPOINT", "IFCDIRECTION", "IFCAXIS2PLACEMENT3D", "IFCLOCALPLACEMENT", "IFCEXTRUDEDAREASOLID", "IFCWALL"]) {
+      const ligne = new RegExp(`\\n#\\d+=${type}\\(.*;`).exec(IFC)![0];
+      for (const abimee of [ligne.replace("#", ""), ligne.replace("=", ""), ligne.slice(0, -1), ligne.replace(/\);$/, ";"), ligne.replace(/;$/, "x;")])
+        await expect(lire(IFC.replace(ligne, () => abimee)), abimee).rejects.toThrow("une de ses lignes est abîmée");
+    }
+  });
+
+  it("commentaires, blancs et zéros après la fin, minuscules : lu", async () => {
+    const produits = (await lire(IFC)).produits.length, sansFin = IFC.slice(0, IFC.lastIndexOf("END-ISO"));
+    for (const t of [IFC + " ".repeat(10000), `${IFC}${"\0".repeat(10000)}\n`, `${IFC}/*${"x".repeat(10000)}*/`, `${sansFin}\0\0\n`, sansFin.replace(/ENDSEC;\s*$/, "endsec ;"), IFC.replace("DATA;", "DATA;\n/* d'août ; #1=RIEN( */;")])
+      expect((await lire(t)).produits).toHaveLength(produits);
+  });
+
+  it("élément virtuel et ouverture IFC4 : sans forme par nature, jamais comptés manquants", async () => {
+    const fin = IFC.lastIndexOf("ENDSEC;");
+    const lu = await lire(`${IFC.slice(0, fin)}#990001=IFCVIRTUALELEMENT('0V00000000000000000001',$,'V',$,$,$,$,$);\n#990002=IFCOPENINGSTANDARDCASE('0V00000000000000000002',$,'O',$,$,$,$,$,$);\n${IFC.slice(fin)}`.replace("IFC4X3_ADD2", "IFC4"));
+    expect(lu.ignores.map((i) => i.classe).filter((c) => /Virtual|StandardCase/i.test(c))).toEqual([]);
+  });
+
   it("entité d'un type inconnu : comptée au rapport", async () => {
     const lu = await lire(IFC.replace("=IFCWALL(", "=IFCOBJETINCONNU("));
     expect(lu.ignores).toContainEqual({ classe: "Type inconnu", nombre: 1, raison: expect.stringContaining("ne connaît pas") });

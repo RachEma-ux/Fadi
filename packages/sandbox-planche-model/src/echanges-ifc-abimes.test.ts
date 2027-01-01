@@ -49,6 +49,17 @@ describe("IFC coupé ou abîmé", () => {
     expect(refus(IFC.replace(/#(\d+)=IFCCARTESIANPOINTLIST3D/, "$1=IFCCARTESIANPOINTLIST3D"))).toMatchObject({ code: "illisible", message: expect.stringContaining("abîmé") });
   });
 
+  it("chaque ligne qui perd son « # » ou son « ; » : refusé ; fin des données en minuscules : lu", () => {
+    const debut = IFC.indexOf("DATA;");
+    for (const m of IFC.slice(debut).matchAll(/^#\d+=.*;$/gm)) {
+      const i = debut + m.index;
+      expect(refus(IFC.slice(0, i) + IFC.slice(i + 1)).code, m[0]).toBe("illisible");
+      const fin = i + m[0].length - 1;
+      expect(refus(IFC.slice(0, fin) + IFC.slice(fin + 1)).code, m[0]).toBe("illisible");
+    }
+    expect(lireIfcComplet(IFC.replace("ENDSEC;\nEND-ISO", "endsec;\nEND-ISO")).objets).toHaveLength(1);
+  });
+
   it("commentaire avec apostrophe ou point-virgule : sans effet", () => {
     const lu = lireIfcComplet(IFC.replace("DATA;", "DATA;\n/* relevé d'août ; #1=RIEN(); */"));
     expect(lu.objets).toEqual(lireIfcComplet(IFC).objets);
@@ -106,6 +117,18 @@ describe("import IFC structuré : mêmes pannes", () => {
   it("coupé : refusé avec son motif", () => {
     const fin = base.lastIndexOf("ENDSEC;");
     for (const part of [0.5, 0.9, 1]) expect(() => lireIfcStructure(base.slice(0, base.lastIndexOf(";", fin * part - 1) + 1))).toThrow("sa fin manque");
+  });
+
+  it("chaque ligne qui perd son « # » : refusé, aucun objet déplacé en silence", () => {
+    const lignes = [...base.matchAll(/^#\d+=/gm)];
+    expect(lignes.length).toBeGreaterThan(20);
+    for (const m of lignes) expect(() => lireIfcStructure(base.slice(0, m.index) + base.slice(m.index + 1)), m[0]).toThrow("ligne abîmée");
+    expect(lireIfcStructure(base.replace("DATA;", "DATA;\n;/* relevé d'août ; #1=RIEN(); */;")).objets).toEqual(lireIfcStructure(base).objets);
+  });
+
+  it("porte sans corps, comme dans nos exports : comptée à part, pas annoncée perdue", () => {
+    const lu = lireIfcStructure(avant("#990001=IFCDOOR('0V00000000000000000001',$,'P1',$,$,$,$,$,$,$,$,$,$);"));
+    expect([lu.ecartes, lu.sansForme]).toEqual([undefined, [{ globalId: "0V00000000000000000001", classe: "IfcDoor" }]]);
   });
 
   it("classe non prise en charge ou objet sans forme : nommé avec son motif ; un contenant ne l'est pas", () => {

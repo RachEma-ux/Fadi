@@ -24998,6 +24998,8 @@
 "IfcBuildingElementProxy": "IfcBuildingElementProxy",
 "Fichier IFC incomplet : sa fin manque. Rien n'est importé ; exportez-le ou téléchargez-le de nouveau.": "Incomplete IFC file: its end is missing. Nothing is imported; export or download it again.",
 "Ligne IFC illisible : le fichier est abîmé, rien n'est importé.": "Unreadable IFC line: the file is damaged, nothing is imported.",
+"ligne abîmée près de « {0} »": "damaged line near “{0}”",
+"Fichier IFC illisible : une de ses lignes est abîmée. Exportez-le ou téléchargez-le de nouveau.": "Unreadable IFC file: one of its lines is damaged. Export or download it again.",
 "fichier incomplet, sa fin manque ; exportez-le ou téléchargez-le de nouveau": "incomplete file, its end is missing; export or download it again",
 "Fichier IFC illisible : sa fin manque. Exportez-le ou téléchargez-le de nouveau.": "Unreadable IFC file: its end is missing. Export or download it again.",
 "Type inconnu": "Unknown type",
