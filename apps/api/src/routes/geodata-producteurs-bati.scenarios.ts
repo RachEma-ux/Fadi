@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { Pool } from "pg";
 import { DROITS_IMPORT_PERSONNEL, type ResultatAnalyse } from "@parcours/geodata-model";
-import { analysesDeLaZone } from "../lib/geodata/producteurs/index.js";
+import { ferme } from "../lib/geodata/producteurs/contrat.js";
+import { analysesDeLaZone, MOTIF_LECTURE } from "../lib/geodata/producteurs/index.js";
 import { morphologie, MOTIFS_BATI, pleinVide } from "../lib/geodata/producteurs/morphologie.js";
 import { lireZoneAnalyse } from "../lib/geodata/producteurs/zone.js";
 
@@ -197,12 +198,14 @@ export const scenariosBati: Scenario[] = [
     const { pv, mo, zone } = await mesurer();
     const { calculBorne } = await import("../lib/geodata/calcul-borne.js");
     const reponse = Object.assign(new EventEmitter(), { destroyed: false });
-    const enPanne = { ...pleinVide, lire: async (l: Parameters<typeof pleinVide.lire>[0]) => { await l.ex.query("SELECT 1/0"); throw new Error("inattendu"); } };
+    // La panne suit une lecture réussie : DB-3 détruit la session dès qu'une requête est refusée. Le retour au point de
+    // reprise après une requête refusée est tenu par producteurs.test.ts (« calcul borné : une fiche en échec… »).
+    const enPanne = { ...pleinVide, lire: async (l: Parameters<typeof pleinVide.lire>[0]): Promise<ResultatAnalyse> => { await l.ex.query("SELECT 1"); throw new Error("panne voulue"); } };
     const lire = () => calculBorne(randomUUID(), reponse, (client) =>
       analysesDeLaZone({ ex: client as unknown as Pool, stockage: null, zone, osm: { lire: async () => [] } }, [enPanne, pleinVide, morphologie], client));
     const issue = await lire();
-    assert.equal(issue.etat, "fait");
-    assert.deepEqual(issue.etat === "fait" && issue.valeur.slice(1), [pv, mo]);
+    assert.ok(issue.etat === "fait", issue.etat);
+    assert.deepEqual(issue.valeur, [ferme(pleinVide.analyse, MOTIF_LECTURE), pv, mo]);
     reponse.destroyed = true;
     assert.deepEqual(await lire(), { etat: "abandonne" });
   } },
