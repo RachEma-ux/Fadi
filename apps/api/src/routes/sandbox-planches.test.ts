@@ -108,6 +108,9 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     const r = await a.put("/sandbox/planches/brouillon").send({ nom: "Maison", modele: d5, versionBase: 2, operations: [] });
     expect(r.status).toBe(200);
     expect(r.body.version).toBe(2);
+    // L'ordre des champs ne compte pas : c'est encore le même dessin.
+    const autreOrdre = Object.fromEntries(Object.entries(d5 as object).reverse());
+    expect((await a.put("/sandbox/planches/brouillon").send({ nom: "Maison", modele: autreOrdre, versionBase: 2, operations: [] })).body.version).toBe(2);
     // Un autre onglet resté sur la version 1 : refusé, la version du serveur est rendue.
     const k = await a.put("/sandbox/planches/brouillon").send({ nom: "Maison", modele: dessin(9), versionBase: 1, operations: [] });
     expect(k.status).toBe(409);
