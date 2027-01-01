@@ -521,7 +521,7 @@ async function passage(largeur, langue) {
       // a relu le dessin à l'écran, c'est-à-dire à sa première lecture sur l'appareil après l'expiration.
       const lire = IDBObjectStore.prototype.get;
       IDBObjectStore.prototype.get = function (cle, ...suite) {
-        if (window.sessionExpiree && cle === "sandbox-planche-brouillon:serveur") window.indexFini?.();
+        if (window.sessionExpiree && cle === "sandbox-planche-brouillon:serveur") { window.indexLibre = true; window.indexFini?.(); }
         return lire.call(this, cle, ...suite);
       };
       IDBObjectStore.prototype.put = function (ligne, ...suite) {
@@ -529,7 +529,10 @@ async function passage(largeur, langue) {
         if (ligne?.key === "sandbox-planches-index" && JSON.parse(ligne.value).courante === id) {
           window.indexRetenu = true;
           Object.defineProperty(demande, "onsuccess", { set(annoncer) {
-            demande.addEventListener("success", (e) => { window.indexFini = () => { window.indexFini = null; setTimeout(() => annoncer?.call(demande, e)); }; });
+            demande.addEventListener("success", (e) => {
+              window.indexFini = () => { window.indexFini = null; setTimeout(() => annoncer?.call(demande, e)); };
+              if (window.indexLibre) window.indexFini();
+            });
           } });
         }
         return demande;
