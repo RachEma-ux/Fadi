@@ -610,14 +610,17 @@ lienZone.set("z", "zone-lien");
 lienZone.set("i", JSON.stringify({ theme: null, famille: "essai", modalite: null, milieu: "ensemble", sexe: "ensemble" }));
 lienZone.set("v", cameraVue);
 await pageLien.evaluate((h) => { window.location.hash = h; }, lienZone.toString());
+// Le lien est lu quand Fadi a retiré la position de l'adresse en gardant la zone et l'indicateur ; la carte va à sa vue.
+const lienLu = await pageLien.waitForFunction(() => { const p = new URLSearchParams(location.hash.slice(1)); return !p.has("v") && p.has("z") && p.has("i"); }, null, { timeout: 15_000 }).then(() => true, () => false);
 await zoomLien(zoomVue);
-await pageLien.waitForTimeout(600);
 const filtresDe = () => { const p = new URLSearchParams(new URL(pageLien.url()).hash.slice(1)); return [p.has("z"), p.has("i")].join(); };
 const filtresLien = filtresDe();
 await pageLien.goBack();
-await zoomLien(zoomVue - 1);
-await pageLien.waitForTimeout(600);
-check("emprise : « Précédent » retire la zone et l'indicateur du lien quitté", filtresLien === "true,true" && filtresDe() === "false,false", `${filtresLien} / ${filtresDe()}`);
+// « Précédent » : attendre que l'adresse retrouvée ne porte plus ni zone ni indicateur (aucune attente fixe).
+const t0Precedent = Date.now();
+const filtresRetires = await pageLien.waitForFunction(() => { const p = new URLSearchParams(location.hash.slice(1)); return !p.has("z") && !p.has("i"); }, null, { timeout: 10_000 }).then(() => true, () => false);
+check("emprise : « Précédent » retire la zone et l'indicateur du lien quitté", lienLu && filtresLien === "true,true" && filtresRetires && filtresDe() === "false,false",
+  `${filtresLien} / ${filtresDe()} · lien lu ${lienLu} · ${filtresRetires ? `retirés en ${Date.now() - t0Precedent} ms` : "toujours là après 10 s"} · zoom ${await pageLien.locator("main.gd-carte").getAttribute("data-gd-zoom")}`);
 await pageLien.close();
 await page.locator("body").press("Alt+v");
 check("emprise : Alt+V referme la synthèse", (await page.locator("[data-gd-synthese]").count()) === 0 && (await boutonSynthese.getAttribute("aria-pressed")) === "false");

@@ -75,7 +75,7 @@ import { VoletSite, type EtatSite } from "./panneaux/VoletSite";
 import type { TraceSaisi } from "./etat/outils-ops";
 import { usePanneaux } from "./etat/usePanneaux";
 import { AideRaccourcis } from "./panneaux/AideRaccourcis";
-import { garderVuePage, lireVuePage, pageGardee } from "./vue-session";
+import { changementDePageEnAttente, garderVuePage, lireVuePage, numeroPageCourante, pageGardee } from "./vue-session";
 import { CopierAdresse } from "./panneaux/CopierAdresse";
 import { basculerOnglet, basculerVolet, carteSeule, cibleEchap, ouvrirOnglet as ouvrirOngletPur, type EtatPanneaux, type OngletPanneau, type VoletPage } from "./etat/panneaux-ops";
 import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, transitionMoteur, type AvisCouches } from "./carte/etat-moteur";
@@ -857,13 +857,18 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const [diagrammeAdresse, setDiagrammeAdresse] = useState<DiagrammeOuvert | null>(null);
   const zoneDiagrammeIllisible = !!diagrammeAdresse && zonesLues && !zones.some((z) => z.id === diagrammeAdresse.zoneId && z.nature === "zone");
   const adresseLue = useRef(false);
+  /** Page d'historique dont la vue est à l'écran : rien n'est écrit sur une autre avant que son `popstate` soit traité. */
+  const pageAffichee = useRef<string | null>(null);
   useEffect(() => {
     if (ongletPage !== "cartes") return;
     if (!adresseLue.current) { adresseLue.current = true; if (window.location.hash && composition === COMPOSITION_INITIALE) return; }
+    // « Précédent » ou « Suivant » en cours : la page retrouvée garde son adresse et sa caméra jusqu'à son `popstate`.
+    if (changementDePageEnAttente(pageAffichee.current)) return;
     const fragment = ecrireAdresseVue(etatAdresse(null));
     const adresse = `${window.location.pathname}${window.location.search}${fragment && `#${fragment}`}`;
     // Tant que l'adresse d'arrivée s'ouvre, la caméra gardée n'est pas remplacée par celle du départ.
     garderVuePage(adresse, composition === COMPOSITION_INITIALE ? null : { carteId: carte?.id ?? null, camera: composition.camera });
+    pageAffichee.current = numeroPageCourante();
   }, [ongletPage, composition, carte?.id, indicateurActif, zoneFiltre, diagrammeAdresse, zoneDiagrammeIllisible]);
 
   /** Ce que l'adresse dit de la vue ; `camera` seulement pour une adresse copiée « avec la position ». */
@@ -885,6 +890,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (adresse?.camera) {
       const fragment = sansPosition(window.location.hash);
       garderVuePage(`${window.location.pathname}${window.location.search}${fragment && `#${fragment}`}`, { carteId: adresse.carteId, camera: adresse.camera });
+      pageAffichee.current = numeroPageCourante();
       return adresse;
     }
     // Un diagramme s'ouvre sans position, y compris celle de la session.
@@ -911,6 +917,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // autre. Le retour depuis un autre onglet de GeoData ne touche à rien : la carte y est restée ouverte.
   const revenirAVue = useRef(() => {});
   revenirAVue.current = () => {
+    // La page retrouvée devient celle de l'écran, même quand la vue n'en change pas (retour depuis un autre onglet).
+    pageAffichee.current = numeroPageCourante();
     if (ongletPage !== "cartes" || ongletDeChemin(window.location.pathname) !== "cartes" || !pageGardee()) return;
     const vue = lireVueArrivee();
     if (!vue) return;
