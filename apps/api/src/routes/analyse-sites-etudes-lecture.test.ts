@@ -138,6 +138,13 @@ function chargerRevisions(unite: string | undefined, creationId?: string) {
         consultation: "autorise", stockage: "autorise", export: exportAutorise ? "autorise" : "refuse",
       } }] };
     }
+    // Estimation du site (STU-671) : ces études n'en portent ni n'en ont retiré aucune.
+    if (sql.startsWith("SELECT configuration->'contexteSite' AS contexte, enregistre_le FROM studio05_etudes_versions")) {
+      const [id, revision] = parametres as [string, number];
+      const stockee = revisions.get(id)?.get(revision) as { contexteSite?: unknown } | undefined;
+      return { rows: stockee ? [{ contexte: stockee.contexteSite ?? null, enregistre_le: new Date("2026-12-01T09:00:00Z") }] : [] };
+    }
+    if (sql.startsWith("SELECT revision, enregistre_le FROM studio05_etudes_versions WHERE") && sql.includes('"estimee": true')) return { rows: [] };
     if (/^SELECT revision, ST_Area\(zone::geography\) AS zone_aire_m2 FROM sites_projet/.test(sql) || sql.startsWith("SELECT id, nom, nature, lieu, revision")) {
       expect(parametres).toEqual([site.id, "proprietaire"]);
       return { rows: [{ ...site, revision: 5, nom: "Site témoin", zone: null, zone_aire_m2: null }] };
