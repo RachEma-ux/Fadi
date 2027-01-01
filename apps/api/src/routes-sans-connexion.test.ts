@@ -21,6 +21,7 @@ vi.mock("./db/client.js", () => {
 /** Rend le contenu d'un compte à une personne sans compte : chaque lecture vérifie l'état du compte. */
 const CONTENU_PARTAGE = [
   "GET /consultation/api/:jeton",
+  "GET /consultation/api/:jeton/fuseau-solaire",
   "GET /consultation/api/:jeton/textures/:empreinte",
   "GET /consultation/api/:jeton/textures/:empreinte/derives/:fichier",
   "GET /consultation/api/:jeton/textures/:empreinte/original",
@@ -120,7 +121,7 @@ describe("Routes sans connexion", () => {
   }, 60_000);
 
   it.each(CONTENU_PARTAGE)("%s vérifie d'abord l'état du compte", async (route) => {
-    const adresse = route.slice(4).replace(":jeton", "x".repeat(32)).replace(":empreinte", "a".repeat(64)).replace(":fichier", "1k.webp");
+    const adresse = route.slice(4).replace(":jeton", "x".repeat(32)).replace(":empreinte", "a".repeat(64)).replace(":fichier", "1k.webp").replace(/fuseau-solaire$/, "$&?annee=2026");
     requetes.length = 0;
     await fetch(racine + adresse).then((r) => r.arrayBuffer());
     expect(requetes).toHaveLength(1);

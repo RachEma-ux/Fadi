@@ -1,4 +1,6 @@
 {
+ "Import arrêté : l’exemple modifié reste affiché.": "Import stopped: the modified example stays displayed.",
+ "L’exemple modifié n’est pas enregistré dans le projet. Continuer et perdre vos modifications ?": "The modified example is not saved in the project. Continue and lose your changes?",
  ", la transformation vers WGS84 utilise la translation 31 / 146 / 47 m ; sa précision publiée est de l’ordre de 7 m. La position doit être vérifiée avant tout usage nécessitant une précision cadastrale.": ", the transformation to WGS84 uses the translation 31 / 146 / 47 m; its published accuracy is about 7 m. The position must be checked before any use that needs cadastral accuracy.",
  ", ou un tableau CSV, TSV ou JSON. Chaque import crée une nouvelle ligne dans « Mes parcelles », avec ses mesures calculées automatiquement.": ", or a CSV, TSV or JSON table. Each import creates a new row in “My plots”, with its measurements computed automatically.",
  ". Aucune contenance cadastrale : non évaluée.": ". No cadastral area: not assessed.",

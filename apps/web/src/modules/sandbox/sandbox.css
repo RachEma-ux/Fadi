@@ -5278,7 +5278,9 @@
   .sandbox-planche .planche-niveaux-table tbody tr {
     height: 44px;
   }
-  .sandbox-planche .planche-niveaux :is(input, select, .planche-debit-barre button) {
+  .sandbox-planche .planche-niveaux input,
+  .sandbox-planche .planche-niveaux select,
+  .sandbox-planche .planche-niveaux .planche-debit-barre button {
     min-height: 44px;
   }
 }
