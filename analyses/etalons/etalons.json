@@ -1,0 +1,572 @@
+{
+ "source": "Étalons décrits par le nœud « normes et précision » du catalogue des extensions (N095, demande X-109).",
+ "etalons": [
+  {
+   "id": "ET-A-01",
+   "titre": "Maison à étage de 120 m²",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Plan au 1:50, repérage, surfaces et baies représentées selon l'échelle.",
+   "reste": "Modèle complet à dessiner dans la Planche ; aucun fichier d'échange ne le remplace."
+  },
+  {
+   "id": "ET-A-02",
+   "titre": "Mire d'échelle",
+   "etat": "controle",
+   "fichiers": [
+    "precision/ET-A-02-mire.csv"
+   ],
+   "attendu": "100,0 mm et 200,0 mm à 0,1 mm près dans le PDF, aucune image tramée."
+  },
+  {
+   "id": "ET-A-03",
+   "titre": "Mire de saisie, cinquante valeurs",
+   "etat": "partiel",
+   "fichiers": [
+    "precision/ET-A-03-saisies.csv"
+   ],
+   "attendu": "Écart d'au plus 1e-9 m dans six unités.",
+   "reste": "Les tracés au pointeur ne sont pas joués."
+  },
+  {
+   "id": "ET-A-04",
+   "titre": "Mire de cotation, façade de douze baies",
+   "etat": "partiel",
+   "fichiers": [
+    "precision/ET-A-04-cotes.csv",
+    "precision/ET-A-04-facade.csv"
+   ],
+   "attendu": "Signe ≈ sur une valeur arrondie ; chaîne de cotes dont la somme diffère du total signalée.",
+   "reste": "Tolérance, cote forcée et cote dans un composant ne sont pas jouées."
+  },
+  {
+   "id": "ET-A-05",
+   "titre": "Mur à trois couches",
+   "etat": "partiel",
+   "fichiers": [
+    "precision/ET-A-05-mur-multicouche.obj"
+   ],
+   "attendu": "Trois sections fermées, aux aires justes.",
+   "reste": "Les motifs et leur pas sur le papier ne sont pas contrôlés."
+  },
+  {
+   "id": "ET-A-06",
+   "titre": "Maillage ouvert",
+   "etat": "controle",
+   "fichiers": [
+    "precision/ET-A-06-maillage-ouvert.obj"
+   ],
+   "attendu": "Section signalée ouverte, aucun remplissage."
+  },
+  {
+   "id": "ET-A-07",
+   "titre": "Vingt noms de calques",
+   "etat": "partiel",
+   "fichiers": [
+    "echange/ET-A-07-calques.csv",
+    "echange/ET-A-07-calques.dxf"
+   ],
+   "attendu": "Dix noms conformes à l'ISO 13567 et dix hors gabarit reconnus ; aucun calque renommé après un aller-retour DXF.",
+   "reste": "Les calques du PDF et les états par vue ne sont pas contrôlés."
+  },
+  {
+   "id": "ET-A-08",
+   "titre": "Fond de géomètre loin de l'origine",
+   "etat": "partiel",
+   "fichiers": [
+    "echange/ET-A-08-fond-geometre.dxf",
+    "echange/ET-A-08-sans-unite.dxf"
+   ],
+   "attendu": "Longueurs justes à 0,1 mm, unité demandée si le fichier n'en déclare pas, 50 000 entités lues en moins de 10 s.",
+   "reste": "Studio garde sa limite de 20 000 objets par document : il refuse les 50 000 entités et le dit. L'Atelier les lit."
+  },
+  {
+   "id": "ET-A-09",
+   "titre": "Textes accentués et signes",
+   "etat": "partiel",
+   "fichiers": [
+    "echange/ET-A-09-textes.csv",
+    "echange/ET-A-09-textes.dxf"
+   ],
+   "attendu": "Aucun caractère perdu à l'import, à l'export et au réimport.",
+   "reste": "Les hauteurs de texte sur le papier ne sont pas contrôlées."
+  },
+  {
+   "id": "ET-A-10",
+   "titre": "Mire de traits",
+   "etat": "partiel",
+   "fichiers": [
+    "precision/ET-A-10-traits.csv"
+   ],
+   "attendu": "Épaisseurs de la série à 0,02 mm près dans le PDF, code 370 juste.",
+   "reste": "Les types de trait ne sont pas contrôlés."
+  },
+  {
+   "id": "ET-A-11",
+   "titre": "Quasi-coïncidences",
+   "etat": "controle",
+   "fichiers": [
+    "precision/ET-A-11-quasi-coincidences.json"
+   ],
+   "attendu": "Quinze défauts signalés, aucun faux positif."
+  },
+  {
+   "id": "ET-A-12",
+   "titre": "Réhabilitation : existant, démoli, neuf",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Une phase par objet, deux plans tirés du même modèle.",
+   "reste": "Modèle à dessiner dans la Planche, avec ses phases."
+  },
+  {
+   "id": "ET-A-13",
+   "titre": "Bâtiment en L, auvent et poutre",
+   "etat": "controle",
+   "fichiers": [
+    "precision/ET-A-13-batiment-en-l.csv",
+    "precision/ET-A-13-batiment-en-l.obj"
+   ],
+   "attendu": "Aucune arête cachée tracée comme vue, aucun trait superposé."
+  },
+  {
+   "id": "ET-A-14",
+   "titre": "Formats de planche",
+   "etat": "partiel",
+   "fichiers": [
+    "precision/ET-A-14-formats.csv"
+   ],
+   "attendu": "Format de page du PDF juste à 0,01 point.",
+   "reste": "Cartouche, indices, nuage et noms de fichiers ne sont pas contrôlés."
+  },
+  {
+   "id": "ET-A-15",
+   "titre": "Tableau de huit surfaces",
+   "etat": "partiel",
+   "fichiers": [
+    "precision/ET-A-15-surfaces.csv"
+   ],
+   "attendu": "Total calculé sur les valeurs internes.",
+   "reste": "La nomenclature des baies et le réimport du CSV ne sont pas joués."
+  },
+  {
+   "id": "ET-A-16",
+   "titre": "Image d'une vue de dessus",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "L'image n'est jamais appelée « plan ».",
+   "reste": "À contrôler à l'écran : l'export d'image demande un navigateur."
+  },
+  {
+   "id": "ER-01",
+   "titre": "Surface de plancher, maison à étage",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-surfaces.json"
+   ],
+   "attendu": "136,12 m².",
+   "reste": "La règle qui choisit les surfaces à compter ou à déduire n'est pas contrôlée : seul le calcul des surfaces l'est."
+  },
+  {
+   "id": "ER-02",
+   "titre": "Surface de plancher, garage déduit",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-surfaces.json"
+   ],
+   "attendu": "118,12 m².",
+   "reste": "La règle qui choisit les surfaces à compter ou à déduire n'est pas contrôlée : seul le calcul des surfaces l'est."
+  },
+  {
+   "id": "ER-03",
+   "titre": "Surface de plancher, comble",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-surfaces.json"
+   ],
+   "attendu": "113,56 m².",
+   "reste": "La règle qui choisit les surfaces à compter ou à déduire n'est pas contrôlée : seul le calcul des surfaces l'est."
+  },
+  {
+   "id": "ER-04",
+   "titre": "Emprise au sol",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-surfaces.json"
+   ],
+   "attendu": "89,60 m².",
+   "reste": "La règle qui choisit les surfaces à compter ou à déduire n'est pas contrôlée : seul le calcul des surfaces l'est."
+  },
+  {
+   "id": "ER-05",
+   "titre": "Surface habitable",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-surfaces.json"
+   ],
+   "attendu": "130,14 m².",
+   "reste": "La règle qui choisit les surfaces à compter ou à déduire n'est pas contrôlée : seul le calcul des surfaces l'est."
+  },
+  {
+   "id": "ER-06",
+   "titre": "Surface d'un lot en comble",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-surfaces.json"
+   ],
+   "attendu": "28,30 m².",
+   "reste": "La règle qui choisit les surfaces à compter ou à déduire n'est pas contrôlée : seul le calcul des surfaces l'est."
+  },
+  {
+   "id": "ER-07",
+   "titre": "Quatre escaliers droits",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-07-escaliers.csv"
+   ],
+   "attendu": "Hauteur de marche, giron et 2 h + g justes.",
+   "reste": "Le verdict réglementaire n'est pas contrôlé."
+  },
+  {
+   "id": "ER-08",
+   "titre": "Échappée sous trémie",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "1,601 m pour une trémie de 3,00 m, 1,905 m pour 3,50 m.",
+   "reste": "Fichier à écrire avec une trémie et un escalier ; règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-09",
+   "titre": "Rampes",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-09-rampes.csv"
+   ],
+   "attendu": "Longueur en plan au centimètre à la pente donnée.",
+   "reste": "Paliers, dévers et verdict ne sont pas contrôlés."
+  },
+  {
+   "id": "ER-10",
+   "titre": "Ressauts",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Trois ressauts classés.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-11",
+   "titre": "Sanitaire accessible",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Cercle de giration et espace d'usage trouvés, largeur manquante de 0,05 m.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-12",
+   "titre": "Passage utile des portes",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "0,83, 0,77 et 0,73 m.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-13",
+   "titre": "Porte au bout d'un couloir",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Longueur manquante de 0,20 m.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-14",
+   "titre": "Couloir à rétrécissements",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Trois largeurs classées.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-15",
+   "titre": "Garde-corps",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Hauteurs et vides classés au centimètre.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-16",
+   "titre": "Distance à une sortie",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "42,0 m suivant l'axe, 30,0 m à vol d'oiseau.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-17",
+   "titre": "Unités de passage",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "1, 2, 2, 3 et 4 unités.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-18",
+   "titre": "Effectif d'un plateau",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "31 personnes, arrondi supérieur.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-19",
+   "titre": "Gabarit et reculs",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Emprise de 180,00 m², manque de 0,25 m à l'égout.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-20",
+   "titre": "Hauteur sur terrain en pente",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "7,20 m et 5,70 m.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-21",
+   "titre": "Pleine terre et stationnement",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Manque de 4,50 m², trois places.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-22",
+   "titre": "Baies par orientation",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "15,00 m², soit 11,53 % de la surface habitable.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "ER-23",
+   "titre": "Emprise et surface de plancher, Maroc",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-surfaces.json"
+   ],
+   "attendu": "360 m².",
+   "reste": "La règle qui choisit les surfaces à compter ou à déduire n'est pas contrôlée : seul le calcul des surfaces l'est."
+  },
+  {
+   "id": "ER-24",
+   "titre": "Plan en L, partie rentrante",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-surfaces.json"
+   ],
+   "attendu": "Surface du plan en L.",
+   "reste": "L'élancement et la partie rentrante ne sont pas contrôlés."
+  },
+  {
+   "id": "ER-25",
+   "titre": "Arrondis de surface",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-25-arrondis.csv"
+   ],
+   "attendu": "Somme exacte des valeurs internes.",
+   "reste": "Le signe ≈ d'une surface arrondie à l'écran n'est pas contrôlé."
+  },
+  {
+   "id": "ER-26",
+   "titre": "Aller-retour IFC, IDS et BCF",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Surfaces et altitudes identiques après réimport.",
+   "reste": "Fichiers IFC, IDS et BCF à écrire."
+  },
+  {
+   "id": "E-FAB-01",
+   "titre": "Pas de 0,1 mm au pointeur",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Cinquante points sur le pas.",
+   "reste": "À jouer au pointeur, dans un navigateur."
+  },
+  {
+   "id": "E-FAB-02",
+   "titre": "Bibliothèque paramétrique",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Montants, étagères et débit suivent la hauteur.",
+   "reste": "Meuble paramétrique à dessiner dans la Planche."
+  },
+  {
+   "id": "E-FAB-03",
+   "titre": "Table à tenons",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Traverses débitées à 760,0 mm.",
+   "reste": "Table et assemblages à dessiner dans la Planche."
+  },
+  {
+   "id": "E-FAB-04",
+   "titre": "Débit de barres",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Nombre de barres au moins égal au minimum, plan identique d'un calcul à l'autre.",
+   "reste": "Liste de quarante pièces à écrire."
+  },
+  {
+   "id": "E-FAB-05",
+   "titre": "Cuisine en L, douze panneaux",
+   "etat": "controle",
+   "fichiers": [
+    "fabrication/E-FAB-05-cuisine.csv"
+   ],
+   "attendu": "Aucun chevauchement, trait de scie respecté, fil bloqué jamais tourné."
+  },
+  {
+   "id": "E-FAB-06",
+   "titre": "Trame de perçage de 32 mm",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Positions à 0,05 mm, étagère décalée signalée.",
+   "reste": "Côté de caisson à dessiner dans la Planche."
+  },
+  {
+   "id": "E-FAB-07",
+   "titre": "Charnières d'un catalogue d'essai",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Cotes reprises du catalogue, source affichée.",
+   "reste": "Catalogue d'essai à écrire."
+  },
+  {
+   "id": "E-FAB-08",
+   "titre": "Panneau percé et rainuré",
+   "etat": "partiel",
+   "fichiers": [
+    "fabrication/E-FAB-08-panneau.dxf"
+   ],
+   "attendu": "Calques, contours et perçages relus.",
+   "reste": "Diamètre et position ne sont pas contrôlés après réimport."
+  },
+  {
+   "id": "E-FAB-09",
+   "titre": "Cube et cylindre en STL",
+   "etat": "partiel",
+   "fichiers": [
+    "fabrication/E-FAB-09-cube-20mm.stl",
+    "fabrication/E-FAB-09-cylindre-24-cotes.stl"
+   ],
+   "attendu": "Cube de 20 mm et de 8 000 mm³, volume du prisme à 24 côtés.",
+   "reste": "La flèche de 0,043 mm du cylindre n'est pas signalée par Fadi."
+  },
+  {
+   "id": "E-FAB-10",
+   "titre": "Cube piégé",
+   "etat": "controle",
+   "fichiers": [
+    "fabrication/E-FAB-10-bord-libre.obj",
+    "fabrication/E-FAB-10-face-retournee.obj",
+    "fabrication/E-FAB-10-jonction-en-t.obj"
+   ],
+   "attendu": "Face retournée, trou et jonction en T signalés."
+  },
+  {
+   "id": "E-FAB-11",
+   "titre": "Maquette au 1:100",
+   "etat": "controle",
+   "fichiers": [
+    "fabrication/E-FAB-11-maquette.obj"
+   ],
+   "attendu": "Mur de 2,0 mm accepté, garde-corps de 0,5 mm en alerte."
+  },
+  {
+   "id": "E-FAB-12",
+   "titre": "Caisson loin de l'origine",
+   "etat": "partiel",
+   "fichiers": [
+    "fabrication/E-FAB-12-caisson-loin.obj",
+    "fabrication/E-FAB-12-caisson-origine.obj"
+   ],
+   "attendu": "Sommets à 1 µm près.",
+   "reste": "La coupe par un profil n'est pas jouée."
+  },
+  {
+   "id": "E-FAB-13",
+   "titre": "Semis de cent points",
+   "etat": "partiel",
+   "fichiers": [
+    "fabrication/E-FAB-13-semis.xyz"
+   ],
+   "attendu": "Points lus, plan à 2 % retrouvé à 0,1 mm près.",
+   "reste": "Le volume de terrassement n'est pas contrôlé."
+  },
+  {
+   "id": "E-FAB-14",
+   "titre": "Terrain en LandXML",
+   "etat": "fichier",
+   "fichiers": [
+    "fabrication/E-FAB-14-terrain.landxml"
+   ],
+   "attendu": "Même nombre de points et de triangles, altitudes à 1 mm.",
+   "reste": "Fadi ne lit pas encore le LandXML."
+  },
+  {
+   "id": "E-FAB-15",
+   "titre": "Escaliers extérieurs",
+   "etat": "controle",
+   "fichiers": [
+    "reglementaire/ER-07-escaliers.csv"
+   ],
+   "attendu": "0,62 et 0,63 m pour 2 h + g."
+  },
+  {
+   "id": "E-FAB-16",
+   "titre": "Cheminement en pente",
+   "etat": "partiel",
+   "fichiers": [
+    "reglementaire/ER-09-rampes.csv"
+   ],
+   "attendu": "Longueur en plan au centimètre à la pente donnée.",
+   "reste": "Le dévers n'est pas contrôlé."
+  },
+  {
+   "id": "E-FAB-17",
+   "titre": "Calepinage d'une salle de bains",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Aucune coupe sous 200 mm.",
+   "reste": "Local et calepinage à dessiner dans la Planche."
+  },
+  {
+   "id": "E-FAB-18",
+   "titre": "Terrasse en bois",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Longueur des lames et des lambourdes.",
+   "reste": "Terrasse à dessiner dans la Planche."
+  },
+  {
+   "id": "E-FAB-19",
+   "titre": "Plan de travail accessible",
+   "etat": "a-faire",
+   "fichiers": [],
+   "attendu": "Contrôle avec la règle citée.",
+   "reste": "Règle à vérifier à la source avant tout contrôle ; aucune valeur réglementaire n'est fournie par Fadi."
+  },
+  {
+   "id": "E-FAB-20",
+   "titre": "Deux traverses proches",
+   "etat": "partiel",
+   "fichiers": [
+    "fabrication/E-FAB-20-traverses.csv"
+   ],
+   "attendu": "600,4 et 599,6 mm distinguées.",
+   "reste": "Le CSV distingue les deux longueurs ; la liste à l'écran arrondit encore au millimètre."
+  }
+ ]
+}

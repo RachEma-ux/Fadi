@@ -13,6 +13,7 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { setPriority } from "node:os";
 import { fileURLToPath } from "node:url";
 import { accord } from "@parcours/geodata-model";
 
@@ -76,6 +77,8 @@ function executer(script: string, args: string[], env: Record<string, string | u
   let erreurs = "";
   const enfant = spawn(process.execPath, [script, ...args], { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   enfantCourant = enfant;
+  // Travail de fond de plusieurs minutes : il passe après les demandes de l'API et les calculs des membres.
+  if (enfant.pid !== undefined) try { setPriority(enfant.pid, 10); } catch { /* sans effet sur l'import */ }
   enfant.stdout.on("data", (b: Buffer) => { sortie += b.toString(); if (sortie.length > 2_000_000) sortie = sortie.slice(-1_000_000); });
   enfant.stderr.on("data", (b: Buffer) => { erreurs = (erreurs + b.toString()).slice(-4000); });
   enfant.on("close", (code) => {

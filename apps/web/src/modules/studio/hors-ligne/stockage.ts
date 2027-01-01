@@ -73,11 +73,17 @@ export async function ecrireBrouillonHorsLigne(cle: string, h: BrouillonHorsLign
   } catch (e) {
     if (!estErreurQuota(e)) throw e;
     // EX-044 : quota atteint — seules les versions lues en cache (régénérables) sont évincées, jamais un brouillon ;
-    // la variante ouverte garde la sienne. Un seul nouvel essai ; sinon l'appelant l'annonce (rien n'est purgé).
+    // la variante ouverte garde la sienne. Si la place manque encore, les modèles lus de l'Atelier (CPT-136) ; sinon
+    // l'appelant l'annonce (rien n'est purgé).
     const cles = planEviction(await localStore.studioContextesDe(h.userId), new Set([cle]));
     for (const c of cles) if (await localStore.studioSupprimerContexte(c)) evinces += 1;
     try { ok = await localStore.studioEcrireBrouillonSi(entree, attendu); }
-    catch (e2) { if (estErreurQuota(e2)) return { type: "quota", evinces }; throw e2; }
+    catch (e2) {
+      if (!estErreurQuota(e2)) throw e2;
+      if (!(await localStore.libererModelesLus())) return { type: "quota", evinces };
+      try { ok = await localStore.studioEcrireBrouillonSi(entree, attendu); }
+      catch (e3) { if (estErreurQuota(e3)) return { type: "quota", evinces }; throw e3; }
+    }
   }
   if (ok && attendu === null) void protegerFileLocale(h.userId).catch(() => undefined);
   return ok ? { type: "ecrit", stamp, ...(evinces ? { evinces } : {}) } : { type: "autre-onglet" };

@@ -158,6 +158,14 @@ self.addEventListener("activate", (event) =>
   ),
 );
 
+/**
+ * Garde une copie pour plus tard, sans jamais retenir la réponse : place du navigateur pleine, la page reçoit quand même
+ * le fichier demandé (sinon un morceau non gardé, le dictionnaire anglais par exemple, ne se chargerait plus).
+ */
+async function garder(cache, cle, response) {
+  try { await (await cache).put(cle, response); } catch { /* copie refusée : le fichier sera redemandé au serveur */ }
+}
+
 async function cacheFirst(request, url) {
   const hit = await dansCeBuild(request);
   if (hit) return hit;
@@ -170,7 +178,7 @@ async function cacheFirst(request, url) {
   const response = await fetch(request);
   // Après l'installation, n'entrent dans le cache de ce build qu'un fichier empreint ou un fichier non empreint de sa
   // liste anticipée (réparation d'une mise en cache manquée à l'installation, ex. Parcelle) ; aucun autre fichier.
-  if (response.ok && admis(url)) await (await cacheDe(url.pathname)).put(url.search ? request : url.pathname, response.clone());
+  if (response.ok && admis(url)) await garder(cacheDe(url.pathname), url.search ? request : url.pathname, response.clone());
   return response;
 }
 
@@ -180,7 +188,7 @@ async function shell(request) {
     const response = await fetch(request);
     // Seule la page de l'application de CE build devient la coquille hors ligne (jamais un export SVG / DXF ouvert
     // en navigation, ni la page d'un déploiement plus récent).
-    if (await coquilleDeCeBuild(response)) await cache.put(SHELL, response.clone());
+    if (await coquilleDeCeBuild(response)) await garder(cache, SHELL, response.clone());
     return response;
   } catch (err) {
     const cached = await cache.match(SHELL);
@@ -194,7 +202,7 @@ async function staticPage(request, url) {
   try {
     const response = await fetch(request);
     // Page de la liste anticipée reçue du réseau : elle répare une mise en cache manquée à l'installation.
-    if (response.ok && admis(url)) await (await cacheDe(url.pathname)).put(url.pathname, response.clone());
+    if (response.ok && admis(url)) await garder(cacheDe(url.pathname), url.pathname, response.clone());
     return response;
   } catch (err) {
     const cached = await (await cacheDe(url.pathname)).match(request, { ignoreSearch: true });
@@ -208,7 +216,7 @@ async function carte(request) {
   const cache = await caches.open(CACHES_BUILD.profil);
   try {
     const response = await fetch(request);
-    if (await carteDeCeBuild(response)) await cache.put(CARTE, response.clone());
+    if (await carteDeCeBuild(response)) await garder(cache, CARTE, response.clone());
     return response;
   } catch (err) {
     const cached = await cache.match(CARTE);

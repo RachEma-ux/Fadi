@@ -277,3 +277,52 @@ describe("empreinte d'entrée et messages", () => {
     for (const m of Object.values(MESSAGES_TACHE)) expect(en[m], m).toBeTruthy();
   });
 });
+
+describe("résultat tardif : deux onglets, compte déconnecté (CPT-039)", () => {
+  const lire = (r: string[]) => (v: unknown) => { r.push(String(v)); };
+
+  it("deux onglets sur la même variante : celui qui relit l'enregistrement de l'autre écarte son calcul en cours", async () => {
+    const a = banc(), b = banc(), affichesA: string[] = [], affichesB: string[] = [];
+    // Chaque onglet a sa file et reçoit du serveur son propre objet document, même pour une même révision enregistrée.
+    const recuA = { id: "variante", texte: "r1" }, recuB = { id: "variante", texte: "r1" };
+    const avant = a.ord.soumettre(dem("studio.quantites", "fond", "", { empreinte: empreinteDe(recuA), surResultat: lire(affichesA) }));
+    b.ord.soumettre(dem("studio.quantites", "fond", "", { empreinte: empreinteDe(recuB), surResultat: lire(affichesB) }));
+    // L'onglet B enregistre r2 et calcule ; l'onglet A relit r2 pendant son calcul de r1.
+    const apres = { id: "variante", texte: "r2" };
+    a.ord.soumettre(dem("studio.quantites", "fond", "", { empreinte: empreinteDe(apres), surResultat: lire(affichesA) }));
+    b.appels[0]!.resoudre("B r1"); a.appels[0]!.resoudre("A r1");
+    await flush();
+    expect(avant.tache.etat).toBe("stale");
+    expect(affichesA).toEqual([]);
+    expect(affichesB).toEqual(["B r1"]);
+    a.appels[1]!.resoudre("A r2");
+    await flush();
+    expect(affichesA).toEqual(["A r2"]);
+  });
+
+  it("compte déconnecté pendant le calcul : rien n'est remis, et le compte suivant ne reprend pas ce calcul", async () => {
+    const { ord, appels } = banc(), premier: string[] = [], second: string[] = [];
+    const docDuPremier = { id: "variante" };
+    const p = ord.soumettre(dem("studio.maillage-3d", "fond", "", { empreinte: empreinteDe(docDuPremier), surResultat: lire(premier) }));
+    // La déconnexion ferme l'écran : sa tâche est abandonnée, son Worker finit quand même.
+    p.abandonner();
+    const q = ord.soumettre(dem("studio.maillage-3d", "fond", "", { empreinte: empreinteDe({ id: "variante" }), surResultat: lire(second) }));
+    expect(q).not.toBe(p);
+    appels[0]!.resoudre("du premier compte");
+    await flush();
+    expect(await p.issue).toEqual({ etat: "cancelled" });
+    expect([premier, second]).toEqual([[], []]);
+    appels[1]!.resoudre("du second compte");
+    await flush();
+    expect(second).toEqual(["du second compte"]);
+  });
+
+  it("même demande pendant que le Worker charge : aucun second calcul", () => {
+    const appels: ExecutionDemandee[] = [];
+    const ord = new Ordonnanceur({ executer: (e) => new Promise(() => { appels.push(e); }), delaiMs: 1000, aCharger: () => true });
+    const p = ord.soumettre(dem("a", "fond"));
+    expect(p.tache.etat).toBe("loading");
+    expect(ord.soumettre(dem("a", "fond"))).toBe(p);
+    expect(appels).toHaveLength(1);
+  });
+});

@@ -18,6 +18,19 @@ export function garderVuePage(adresse: string, vue: { carteId: string | null; ca
   if (etat !== history.state || `${location.pathname}${location.search}${location.hash}` !== adresse) history.replaceState(etat, "", adresse);
 }
 
+/** Numéro de la page d'historique courante, null tant que Fadi ne lui a gardé aucune vue. */
+export const numeroPageCourante = (): string | null => numeroVue(window.history.state);
+
+/**
+ * « Précédent » ou « Suivant » pas encore traité : le navigateur a déjà changé de page d'historique (adresse et état), mais
+ * l'évènement `popstate` n'est pas encore arrivé. La vue à l'écran est encore celle de la page quittée : l'écrire maintenant
+ * remplacerait l'adresse et la caméra gardée de la page retrouvée (zone et indicateur du lien quitté gardés, 31.12.2026).
+ */
+export function changementDePageEnAttente(pageAffichee: string | null): boolean {
+  const courante = numeroPageCourante();
+  return pageAffichee !== null && courante !== null && courante !== pageAffichee;
+}
+
 /** Fadi a-t-il déjà gardé une vue pour cette page d'historique ? Non pour un lien qui vient d'être collé. */
 export const pageGardee = () => numeroVue(window.history.state) !== null;
 

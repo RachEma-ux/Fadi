@@ -59,10 +59,11 @@ export function intersectLines(a: Point2, b: Point2, c: Point2, d: Point2): Poin
 }
 
 /**
- * Décale un polygone CONVEXE de `d` vers l'intérieur (recul/retrait de parcelle) —
- * identique à `inwardOffset`. Retourne `null` si le polygone n'est pas convexe,
- * si deux côtés consécutifs sont parallèles au décalage demandé, ou si le
- * résultat est dégénéré (aire quasi nulle).
+ * Décale un polygone CONVEXE de `d` vers l'intérieur (recul/retrait de parcelle).
+ * Retourne `null` si le polygone n'est pas convexe ou si le recul ne laisse aucune
+ * surface. Le résultat est l'intersection des demi-plans intérieurs, comme dans
+ * l'outil Parcelle : le source, lui, rendait un polygone retourné au-delà de la
+ * demi-largeur, donc une surface constructible qui n'existe pas.
  */
 export function inwardOffset(poly: readonly Point2[], distance: number): Point2[] | null {
   if (!distance || distance <= 0) return poly.map((p) => [p[0], p[1]] as Point2);
@@ -84,15 +85,53 @@ export function inwardOffset(poly: readonly Point2[], distance: number): Point2[
     ]);
   }
 
+  // Cas courant : chaque côté garde son sens, les sommets sont les croisements des côtés voisins.
   const out: Point2[] = [];
+  let direct = true;
   for (let i = 0; i < offsetLines.length; i++) {
     const prev = offsetLines[(i - 1 + offsetLines.length) % offsetLines.length]!;
     const curr = offsetLines[i]!;
     const x = intersectLines(prev[0], prev[1], curr[0], curr[1]);
-    if (!x) return null;
+    if (!x) {
+      direct = false;
+      break;
+    }
     out.push(x);
   }
+  direct &&= out.every((p, i) => {
+    const q = out[(i + 1) % out.length]!;
+    const [a, b] = offsetLines[i]!;
+    return (q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1]) > 0;
+  });
+  if (!direct) return clipToHalfPlanes(poly, offsetLines, ccw);
   return polygonArea(out) > 1e-6 ? out : null;
+}
+
+/**
+ * Un petit côté disparaît sous le recul, ou un sommet est plat : le polygone est découpé par chaque demi-plan
+ * intérieur. `null` s'il ne reste aucune surface.
+ */
+function clipToHalfPlanes(poly: readonly Point2[], lines: ReadonlyArray<readonly [Point2, Point2]>, ccw: boolean): Point2[] | null {
+  let kept: Point2[] = poly.map((p) => [p[0], p[1]] as Point2);
+  for (const [a, b] of lines) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const side = (p: Point2) => (((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / length) * (ccw ? 1 : -1);
+    const next: Point2[] = [];
+    for (let i = 0; i < kept.length; i++) {
+      const p = kept[i]!;
+      const q = kept[(i + 1) % kept.length]!;
+      const dp = side(p);
+      const dq = side(q);
+      if (dp >= 0) next.push(p);
+      if ((dp > 0 && dq < 0) || (dp < 0 && dq > 0)) {
+        const t = dp / (dp - dq);
+        next.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+      }
+    }
+    kept = next;
+    if (kept.length < 3) return null;
+  }
+  return polygonArea(kept) > 1e-6 ? kept : null;
 }
 
 /** Centre local d'un parcelle (son centroïde) — identique à `localCenter`, mais le parcelle est un paramètre explicite. */

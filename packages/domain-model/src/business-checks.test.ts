@@ -82,6 +82,11 @@ describe("Analyses métier — contrôles traçables", () => {
     // Une emprise hors contour est un écart constaté, pas une réserve.
     const outside = input({ footprint: [[0, 0], [10, 0], [10, 10], [0, 10]] });
     expect(Object.fromEntries(designChecks(outside, designAnalysis(outside)).map((c) => [c.id, c.status]))["design:IMPLANTATION"]).toBe("non-conforme");
+    // Recul déclaré sans enveloppe : le contrôle n'est pas « conforme », il lui manque le recul.
+    const sansEnveloppe = input();
+    const recul = { ...sansEnveloppe, parcel: { ...sansEnveloppe.parcel!, setback: { envelope: [] } } };
+    expect(designChecks(recul, designAnalysis(recul)).find((c) => c.id === "design:IMPLANTATION")).toMatchObject({ status: "non-evalue", detail: "Emprise dans le contour de la parcelle ; recul de travail non évalué, sans enveloppe." });
+    expect(designAnalysis(recul).facts).toMatchObject({ setbackArea: null, insideSetback: null });
   });
 
   it("relit l'audit des transmissions, le chiffrage de l'étape 14 et le dossier de structure déclaré", () => {

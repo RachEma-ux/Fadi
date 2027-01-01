@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { COMPOSITION_INITIALE, type ResolutionDiagrammeCE01 } from "@parcours/geodata-model";
 import { Ordonnanceur } from "./ordonnanceur";
-import { calculerDiagrammeSite, creerPiloteDiagrammeSite } from "./pilote-diagramme-ce04";
+import { validerValeurStudio } from "../workers/validation-messages";
+import { NATURE_DIAGRAMME_SITE, calculerDiagrammeSite, creerPiloteDiagrammeSite } from "./pilote-diagramme-ce04";
 
 const zone = { id: "zone-fixture", revision: 1, geometrie: { type: "Polygon", coordinates: [[[-7.6, 33.5], [-7.59, 33.5], [-7.59, 33.51], [-7.6, 33.5]]] } };
 const r: ResolutionDiagrammeCE01 = { genre: "pret", cleCalcul: "essai-stable", composition: COMPOSITION_INITIALE,
@@ -12,6 +13,12 @@ const ordonnanceur = (exec = vi.fn(async (e: Parameters<Ordonnanceur["soumettre"
   new Ordonnanceur({ executer: (e) => exec(e.charge), delaiMs: 3000 });
 
 describe("pilote de calcul CE-04", () => {
+  it("rend un résultat qu’un Worker peut renvoyer, tracé compris", () => {
+    const calcul = calculerDiagrammeSite({ zone, attendue: r.provenance.zone })!;
+    expect(structuredClone(calcul)).toEqual(calcul);
+    expect(validerValeurStudio(NATURE_DIAGRAMME_SITE, calcul)).toBeNull();
+  });
+
   it("réutilise l’ordonnanceur et le contour natif en conservant la provenance", async () => {
     const pilote = creerPiloteDiagrammeSite(ordonnanceur(), "carte-1");
     const resultat = await pilote.demander(r, zone, later);
@@ -47,5 +54,56 @@ describe("pilote de calcul CE-04", () => {
     const ctrl = new AbortController();
     ctrl.abort();
     expect(await pilote.demander(r, zone, later, ctrl.signal)).toEqual({ genre: "annule" });
+  });
+
+  it("même empreinte : annuler l'ancienne demande laisse finir la nouvelle", async () => {
+    let finir!: (v: unknown) => void;
+    const exec = vi.fn(() => new Promise<never>((ok) => { finir = ok as (v: unknown) => void; }));
+    const pilote = creerPiloteDiagrammeSite(ordonnanceur(exec as never), "carte-1");
+    const ancien = new AbortController();
+    const a = pilote.demander(r, zone, later, ancien.signal);
+    await vi.waitFor(() => expect(exec).toHaveBeenCalledTimes(1));
+    const b = pilote.demander(r, zone, later, new AbortController().signal);
+    await later(); await later();
+    ancien.abort();
+    finir(calculerDiagrammeSite({ zone, attendue: r.provenance.zone }));
+    expect(await a).toEqual({ genre: "perime" });
+    expect(await b).toMatchObject({ genre: "pret" });
+    expect(exec).toHaveBeenCalledTimes(1);
+  });
+
+  it("même empreinte : annuler la nouvelle demande arrête la tâche partagée sans attendre le calcul", async () => {
+    const exec = vi.fn(() => new Promise<never>(() => {}));
+    const pilote = creerPiloteDiagrammeSite(ordonnanceur(exec as never), "carte-1");
+    const a = pilote.demander(r, zone, later, new AbortController().signal);
+    await vi.waitFor(() => expect(exec).toHaveBeenCalledTimes(1));
+    const recent = new AbortController();
+    const b = pilote.demander(r, zone, later, recent.signal);
+    await new Promise((ok) => setTimeout(ok, 0));
+    recent.abort();
+    expect(await b).toEqual({ genre: "annule" });
+    expect(await a).toEqual({ genre: "perime" });
+  });
+});
+
+describe("bornes du tracé de site", () => {
+  const avec = (chemins: string[]) => validerValeurStudio(NATURE_DIAGRAMME_SITE, { ...calculerDiagrammeSite({ zone, attendue: r.provenance.zone })!, chemins });
+  const triangles = (n: number) => ({ id: zone.id, revision: 1, geometrie: { type: "MultiPolygon", coordinates: Array.from({ length: n }, (_, i) => {
+    const x = (i % 20) * 0.001, y = Math.floor(i / 20) * 0.001;
+    return [[[x, y], [x + 0.0005, y], [x + 0.0005, y + 0.0005], [x, y]]];
+  }) } });
+
+  it("256 triangles donnent 256 chemins admis, un de plus est refusé en entier, jamais tronqué", () => {
+    for (const [n, admis] of [[256, true], [257, false]] as const) {
+      const d = calculerDiagrammeSite({ zone: triangles(n), attendue: r.provenance.zone })!;
+      expect(d.chemins).toHaveLength(n);
+      expect(validerValeurStudio(NATURE_DIAGRAMME_SITE, d) === null).toBe(admis);
+    }
+  });
+
+  it("2 000 000 de caractères au plus, tous les chemins comptés", () => {
+    const chemin = (n: number) => `M${"0".repeat(n - 2)}Z`;
+    expect(avec([chemin(1_000_000), chemin(1_000_000)])).toBeNull();
+    expect(avec([chemin(1_000_000), chemin(1_000_001)])).toBe("tracé du diagramme invalide");
   });
 });

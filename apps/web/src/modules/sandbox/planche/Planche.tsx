@@ -853,12 +853,13 @@ import { courseSolaire, dateDuRang, lireAltitude, type QualiteAltitude, type Res
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { AvisHoraire, ChangementsHeure, type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
 import { ECART_LIEU_PROPOSE_KM, type FichierMeteo, type ModeleCiel, type PeriodeIrradiation, type ResultatIrradiation, csvIrradiation, distanceKm, lireEpw, preparerIrradiation } from "@parcours/sandbox-planche-model";
-import { type CalculIrradiation, calculerIrradiationHorsFil } from "./irradiation-hors-fil";
+import { calculerIrradiationHorsFil } from "./irradiation-hors-fil";
+import { ExecutionIrradiation, type LectureMeteo } from "./irradiation-execution";
 import { albedoDepuisChamps, lireNombreChamp, texteArchivageRefuse, texteLectureEpw, texteRefusIrradiation } from "./irradiation-ui";
 import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, classeAnalyse, classesAnalyse, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
 import { type CalculEnsoleillement, type CalculOmbresCumulees, type CalculSerieOmbres, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, calculerSerieOmbresHorsFil, type CalculOmbreVoisins, calculerOmbreVoisinsHorsFil } from "./ensoleillement-hors-fil";
 import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieOmbres, type ResultatOmbresCumulees, type ResultatSerieOmbres, calculerOmbre, heuresSerieOmbres, maillagesOmbre, poserOmbres } from "@parcours/sandbox-planche-model";
-import { COULEUR_SANS_OMBRE, type DesignationVoisins, couleurPointVoisins, designationProjet, facesVoisinsDesignees, valeursCarteVoisins } from "./ombre-voisins-ui";
+import { COULEUR_SANS_OMBRE, type DesignationVoisins, couleurPointVoisins, designationProjet, facesVoisinsDesignees, phaseVoisins, valeursCarteVoisins } from "./ombre-voisins-ui";
 import { type ResultatOmbreVoisins, comparerSeuilVoisins } from "@parcours/sandbox-planche-model";
 import type { Rayon } from "@parcours/sandbox-planche-model";
 import { v3 } from "@parcours/sandbox-planche-model";
@@ -894,6 +895,7 @@ import { ChoixPeripherique, ReglagesNavigationPanneau } from "../panneaux/Naviga
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
 import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
+import { AvisPlacePleine } from "./AvisPlacePleine";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, memeZero, operationAAnnuler, operationARetablir, repererHistorique, retablir, suivreSiteHistorique, type EtatZero, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, creerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre } from "./brouillon";
@@ -1010,9 +1012,10 @@ import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresenta
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { SectionCalquesAnimes } from "./calques-animes";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom, auPole, estFuseauLieu } from "@parcours/sandbox-planche-model";
-import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
+import { sceneHorsFil } from "./scene-presentation-hors-fil";
+import { messageCalcul } from "./message-calcul";
 import { imagesDeLaScene } from "./images-scene";
-import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, eclairageDePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
+import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, eclairageDePresentation, glbDeScene, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PlanDeVol, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation, modeleCompte, nomFichierVariante, planDeVolPresente, planHorsVariante, plansOrphelins, varianteComptee } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
@@ -1090,6 +1093,7 @@ import { empechementDuSite, georefDuSite, georefEnSession, nordEstEvalue, repren
 import { type OptionsControleIfc, creerControleIfcGarde } from "./controle-ifc-garde";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
+import { FileRelectures } from "./file-relectures";
 import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, erreurStepTemporaire, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
 import { ErreurArchiveFond, archiverOriginalFond, archiverPieceCalage } from "./fonds-client";
 import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, revoquerLien, type LienConsultation } from "./consultations-client";
@@ -1201,7 +1205,7 @@ import { historiqueObjet, type LigneHistorique } from "./historique-objet";
 import { SectionHistoriqueObjet, dateHistorique } from "./section-historique-objet";
 import { creerSuiviVersionsCompte, type SuiviVersionsCompte } from "./versions-compte";
 import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type GabaritDisponible } from "./panneaux-l4";
-import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
+import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, texteJonctions, type EcritExport, type PoserSur } from "./panneaux-l6";
 import { noteCreditsNonRepris, pourFichier } from "./credits-hors-fichier";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { booleensPourIfc, chargerBooleens } from "./booleens-manifold";
@@ -5302,9 +5306,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           rafraichir();
           const echelle = issue.echelle;
           const u = echelle === 1 ? "m" : echelle === 0.01 ? "cm" : echelle === 0.001 ? "mm" : `×${echelle}`;
-          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}`);
+          setMessage(`${t("planche.sb.import.ok", { format: format.toUpperCase(), objets: String(r.objets), triangles: String(r.triangles), unite: u })}${r.ignores > 0 ? ` ${t("planche.sb.import.ignores", { n: String(r.ignores) })}` : ""}${issue.jonctions === 0 ? "" : ` ${texteJonctions(issue.jonctions)}`}`);
           // Cas 2, lot 6 (n° 6) : rapport chiffré de l'import OBJ / STL aussi, archivé avec le fichier tel quel.
-          const rapport = rapportImportMaillages(format, fichier.name, r, date);
+          const rapport = rapportImportMaillages(format, fichier.name, { ...r, jonctions: issue.jonctions }, date);
           setRapportImport({ rapport, arbre: [] });
           setArchiveImport(null);
           setPanneau("echange-import");
@@ -6925,7 +6929,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       lancerVoisins();
     } else if (id === "irradiation") {
       setPanneau("ombres");
-      void lancerIrradiation();
+      lancerIrradiation();
     } else if (id === "lire-fichier-meteo") {
       setPanneau("ombres");
       entreeMeteoRef.current?.click();
@@ -7219,7 +7223,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const entreesHeures = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hist.present.modele, emplacementActif?.latitude, emplacementActif?.longitude, emplacementActif?.fuseau, options.nord, options.annee],
+    [hist.present.modele, emplacementActif?.latitude, emplacementActif?.longitude, emplacementActif?.fuseau, tableHoraireSolaire, options.nord, options.annee],
   );
   const entreesHeuresRef = useRef(entreesHeures);
   entreesHeuresRef.current = entreesHeures;
@@ -7350,20 +7354,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setNoteHeures(t(perime ? "planche.f17.heures.surcouche-retiree" : "planche.f17.heures.resultat-indisponible"));
     }
   }, [revisionHeures, dernierResultatHeures, lectureHeures, lectureHeuresAutorisee]);
+  // Ombres cumulées : mêmes entrées que les heures d'ensoleillement (période, pas de la grille et faces comprises) ; un
+  // pourcentage calculé pour une autre période ne reste jamais sous la période affichée.
   useEffect(() => {
     const cc = calculCumulRef.current;
     if (cc) {
       calculCumulRef.current = null;
       cc.annuler();
       setAvancementCumul(null);
-      setNoteCumul(t("planche.f17.heures.perime"));
     }
-    if (resultatCumul) {
-      setResultatCumul(null);
-      setNoteCumul(t("planche.f17.heures.perime"));
-    }
+    if (resultatCumul) setResultatCumul(null);
+    if (cc || resultatCumul) setNoteCumul(t("planche.f17.heures.surcouche-retiree"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entreesHeures]);
+  }, [revisionHeures]);
   const effacerHeures = () => {
     setResultatHeures(null);
     setNoteHeures(null);
@@ -7393,7 +7396,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [projetVoisins, setProjetVoisins] = useState<readonly string[]>([]);
   const [datesVoisins, setDatesVoisins] = useState<readonly DateEtude[]>([{ mois: 3, jour: 20 }, { mois: 6, jour: 21 }, { mois: 12, jour: 21 }]);
   const [heuresVoisins, setHeuresVoisins] = useState({ de: 0, a: 24, pasMinutes: 10 });
-  const [avancementVoisins, setAvancementVoisins] = useState<{ faits: number; total: number } | null>(null);
+  // Dates de la demande en cours : l'avancement les nomme, même si la liste affichée change pendant le calcul.
+  const [avancementVoisins, setAvancementVoisins] = useState<{ faits: number; total: number; dates: readonly DateEtude[] } | null>(null);
   const [resultatVoisins, setResultatVoisins] = useState<{
     resultat: ResultatOmbreVoisins;
     noms: readonly string[];
@@ -7460,14 +7464,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (faces.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.voisins"));
     if (maillagesProjet.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.projet"));
     setNoteVoisins(null);
-    setAvancementVoisins({ faits: 0, total: grilleVoisins?.ok ? grilleVoisins.total * 2 * periodesVoisins.length : 0 });
-    if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
     const dates = datesVoisins;
+    setAvancementVoisins({ faits: 0, total: grilleVoisins?.ok ? grilleVoisins.total * 2 * periodesVoisins.length : 0, dates });
+    if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
     const projet = texteProjet;
     const contours = maillagesProjet.map((x) => ({ positions: x.positions, triangles: x.triangles }));
     const calcul = calculerOmbreVoisinsHorsFil(
       { voisins: faces, projet: new Set(projetVoisins), maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periodes: periodesVoisins, lieu: lieuHeures },
-      (faits, total) => setAvancementVoisins({ faits, total }),
+      (faits, total) => {
+        // Une progression reçue après l'arrêt ou le retrait de la demande ne rouvre pas l'avancement.
+        if (calculVoisinsRef.current === calcul) setAvancementVoisins({ faits, total, dates });
+      },
     );
     calculVoisinsRef.current = calcul;
     const entrees = entreesHeures;
@@ -7512,12 +7519,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteVoisins(null);
   };
   /** « 21 juin, après : 728 / 1 248 » : date et passe en cours d'après les points faits. */
-  const texteAvancementVoisins = (a: { faits: number; total: number }): string => {
-    const n = Math.max(1, datesVoisins.length);
-    const pts = a.total / (2 * n);
-    const passe = pts > 0 ? Math.min(2 * n - 1, Math.floor(Math.max(0, a.faits - 1) / pts)) : 0;
-    const d = datesVoisins[Math.floor(passe / 2)];
-    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(passe % 2 ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(NOMBRES), t: a.total.toLocaleString(NOMBRES) });
+  const texteAvancementVoisins = (a: { faits: number; total: number; dates: readonly DateEtude[] }): string => {
+    const { date: d, apres } = phaseVoisins(a);
+    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(apres ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(NOMBRES), t: a.total.toLocaleString(NOMBRES) });
   };
   const periodeVoisinsAffichee = resultatVoisins ? resultatVoisins.resultat.periodes[Math.min(ongletVoisins, resultatVoisins.resultat.periodes.length - 1)] ?? null : null;
   const carteVoisinsCalc = useMemo(() => (periodeVoisinsAffichee ? valeursCarteVoisins(periodeVoisinsAffichee, carteVoisins) : null), [periodeVoisinsAffichee, carteVoisins]);
@@ -7542,7 +7546,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Le fichier est archivé tel quel en base avec sa source avant tout calcul (règle « Interface ≠ base de données ») ; un
   // archivage refusé refuse le calcul. Carte et légende en affichage seul ; le modèle n'est pas modifié.
   const entreeMeteoRef = useRef<HTMLInputElement | null>(null);
-  const [meteoIrr, setMeteoIrr] = useState<{ readonly nom: string; readonly texte: string; readonly octets: Uint8Array; readonly meteo: FichierMeteo } | null>(null);
+  type LectureEpw = LectureMeteo & { readonly meteo: FichierMeteo };
+  const [meteoIrr, setMeteoIrr] = useState<LectureEpw | null>(null);
   const [sourceIrr, setSourceIrr] = useState("");
   const [ecartIrr, setEcartIrr] = useState(String(ECART_LIEU_PROPOSE_KM));
   const [periodeIrr, setPeriodeIrr] = useState<PeriodeIrradiation>({ du: { mois: 1, jour: 1 }, au: { mois: 12, jour: 31 } });
@@ -7550,33 +7555,45 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [albedoIrr, setAlbedoIrr] = useState({ valeur: "", source: "" });
   const [avancementIrr, setAvancementIrr] = useState<{ faits: number; total: number } | null>(null);
   const [archivageIrr, setArchivageIrr] = useState(false);
-  const [resultatIrr, setResultatIrr] = useState<{ resultat: ResultatIrradiation; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
+  const [resultatIrr, setResultatIrr] = useState<{ resultat: ResultatIrradiation; fichier: string; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
   const [noteIrr, setNoteIrr] = useState<string | null>(null);
-  const [archiveIrr, setArchiveIrr] = useState<{ readonly cle: string; readonly id: string } | null>(null);
-  const calculIrrRef = useRef<CalculIrradiation | null>(null);
+  // Refus du dernier fichier choisi : distinct de l'archivage, de l'avancement et de l'issue du calcul.
+  const [avisLectureIrr, setAvisLectureIrr] = useState<string | null>(null);
+  // Fichier et distance de la demande en cours : montrés jusqu'à son issue, même si un autre fichier est lu entre-temps.
+  const [demandeIrr, setDemandeIrr] = useState<{ readonly lecture: LectureEpw; readonly distance: number | null } | null>(null);
+  const executionIrrRef = useRef<ExecutionIrradiation<LectureEpw> | null>(null);
+  executionIrrRef.current ??= new ExecutionIrradiation<LectureEpw>({
+    archiver: (f, source) => archiverFichierExtension("planche-meteo", { nom: f.nom, texte: f.texte }, f.octets, source),
+    calculer: calculerIrradiationHorsFil,
+  });
+  const lectureIrrRef = useRef(0);
   const lireFichierMeteo = (f: File) => {
+    // Seule la dernière lecture demandée compte, quel que soit l'ordre d'arrivée des octets.
+    const rang = ++lectureIrrRef.current;
     // Octets d'origine gardés pour l'archivage tel quel (BOM et octets invalides compris) ; une copie décodée sert à la lecture.
     void f.arrayBuffer().then((tampon) => {
+      if (lectureIrrRef.current !== rang) return;
       const octets = new Uint8Array(tampon);
       const texte = new TextDecoder().decode(octets);
       const lu = lireEpw(texte);
-      if (!lu.ok) {
-        setNoteIrr(texteLectureEpw(lu));
-        return;
-      }
+      if (!lu.ok) return setAvisLectureIrr(texteLectureEpw(lu));
+      setAvisLectureIrr(null);
       setMeteoIrr({ nom: f.name.split(/[\\/]/).pop()!.slice(-80), texte, octets, meteo: lu.meteo });
-      // Chaque fichier lu est archivé de nouveau, même s'il porte le même nom et la même taille que le précédent.
-      setArchiveIrr(null);
       setResultatIrr(null);
       setNoteIrr(null);
       setMessage(t("planche.f17.irradiation.lu", { nom: f.name }));
+    }, () => {
+      if (lectureIrrRef.current === rang) setAvisLectureIrr(t("planche.f17.irradiation.lecture.illisible"));
     });
   };
-  const meteoAffichee: MeteoAffichee | null = meteoIrr ? { nom: meteoIrr.nom, lieu: meteoIrr.meteo.lieu, heures: meteoIrr.meteo.heures.length } : null;
-  const distanceIrr = meteoIrr && emplacementActif ? distanceKm(emplacementActif.latitude, emplacementActif.longitude, meteoIrr.meteo.lieu.latitude, meteoIrr.meteo.lieu.longitude) : null;
+  const lectureAfficheeIrr = demandeIrr?.lecture ?? meteoIrr;
+  const meteoAffichee: MeteoAffichee | null = lectureAfficheeIrr ? { nom: lectureAfficheeIrr.nom, lieu: lectureAfficheeIrr.meteo.lieu, heures: lectureAfficheeIrr.meteo.heures.length } : null;
+  const distanceMeteoIrr = meteoIrr && emplacementActif ? distanceKm(emplacementActif.latitude, emplacementActif.longitude, meteoIrr.meteo.lieu.latitude, meteoIrr.meteo.lieu.longitude) : null;
+  const distanceIrr = demandeIrr ? demandeIrr.distance : distanceMeteoIrr;
   const ecartMaxIrr = lireNombreChamp(ecartIrr) ?? Number.NaN;
-  const lancerIrradiation = async () => {
-    if (calculIrrRef.current || archivageIrr) return;
+  const lancerIrradiation = () => {
+    const execution = executionIrrRef.current!;
+    if (execution.enCours) return;
     let faces: readonly FaceAnalyse[] = facesHeures;
     if (faces.length === 0 && designationSelection.cles.length + designationSelection.prefixes.length > 0) {
       setDesignationHeures(designationSelection);
@@ -7600,53 +7617,51 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!prep.ok) return setNoteIrr(texteRefusIrradiation(prep, ecartMaxIrr));
     setNoteIrr(null);
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
-    // Archivage du fichier tel quel, avec sa source (une seule fois par fichier et par source).
-    const cle = `${meteoIrr!.nom}\u0000${sourceIrr.trim()}\u0000${meteoIrr!.octets.length}`;
-    if (archiveIrr?.cle !== cle) {
-      setArchivageIrr(true);
-      setNoteIrr(t("planche.f17.irradiation.archivage.en-cours"));
-      const issue = await archiverFichierExtension("planche-meteo", { nom: meteoIrr!.nom, texte: meteoIrr!.texte }, meteoIrr!.octets, sourceIrr.trim());
-      setArchivageIrr(false);
-      if (!issue.ok) return setNoteIrr(texteArchivageRefuse(issue.motif));
-      setArchiveIrr({ cle, id: issue.archive.id });
-      setNoteIrr(null);
-    }
-    setResultatHeures(null);
-    setResultatCumul(null);
-    setResultatVoisins(null);
-    setAvancementIrr({ faits: 0, total: prep.total });
-    const calcul = calculerIrradiationHorsFil(demande, (faits, total) => setAvancementIrr({ faits, total }));
-    calculIrrRef.current = calcul;
+    // Archivage du fichier tel quel, avec sa source (une seule fois par lecture et par source), puis calcul hors fil.
+    const lecture = meteoIrr!;
     const entrees = entreesHeures;
-    void calcul.issue.then((issue) => {
-      if (calculIrrRef.current !== calcul) return;
-      calculIrrRef.current = null;
-      setAvancementIrr(null);
-      if (entreesHeuresRef.current !== entrees) return setNoteIrr(t("planche.f17.heures.perime"));
-      if (!issue) return setNoteIrr(t("planche.f17.heures.annule"));
-      if (issue.genre === "erreur") return setNoteIrr(t("planche.f17.heures.erreur", { m: issue.message }));
-      if (issue.genre === "refus") return setNoteIrr(texteRefusIrradiation(issue, ecartMaxIrr));
-      setResultatIrr({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces });
+    const modele = histRef.current.present.modele;
+    const noms = nomsFacesHeures(faces);
+    // Posée avant le lancement : une issue immédiate la retire toujours après.
+    setDemandeIrr({ lecture, distance: distanceMeteoIrr });
+    execution.lancer({
+      lecture,
+      source: sourceIrr.trim(),
+      demande,
+      total: prep.total,
+      estActuelle: () => entreesHeuresRef.current === entrees && histRef.current.present.modele === modele,
+      onArchivage: setArchivageIrr,
+      onAvancement: (faits, total) => {
+        if (faits === 0) {
+          setResultatHeures(null);
+          setResultatCumul(null);
+          setResultatVoisins(null);
+        }
+        setAvancementIrr({ faits, total });
+      },
+      onIssue: (issue) => {
+        setDemandeIrr(null);
+        setArchivageIrr(false);
+        setAvancementIrr(null);
+        if (issue.genre === "archivage") return setNoteIrr(texteArchivageRefuse(issue.motif));
+        if (issue.genre === "perime") return setNoteIrr(t("planche.f17.heures.perime"));
+        if (issue.genre === "annule") return setNoteIrr(t("planche.f17.heures.annule"));
+        if (issue.genre === "erreur") return setNoteIrr(t("planche.f17.heures.erreur", { m: issue.message }));
+        if (issue.genre === "refus") return setNoteIrr(texteRefusIrradiation(issue, ecartMaxIrr));
+        setNoteIrr(null);
+        setResultatHeures(null);
+        setResultatCumul(null);
+        setResultatVoisins(null);
+        setResultatIrr({ resultat: issue.resultat, fichier: lecture.nom, noms, faces });
+      },
     });
   };
-  const annulerIrradiation = () => {
-    const c = calculIrrRef.current;
-    if (!c) return;
-    calculIrrRef.current = null;
-    c.annuler();
-    setAvancementIrr(null);
-    setNoteIrr(t("planche.f17.heures.annule"));
-  };
-  useEffect(() => () => calculIrrRef.current?.annuler(), []);
-  // Entrées modifiées (modèle, Emplacement, nord, année) : calcul annulé ou résultat retiré, comme pour les heures.
+  const annulerIrradiation = () => executionIrrRef.current!.arreter("annule");
+  // Planche quittée : ni travailleur lancé par une réponse tardive, ni travailleur laissé en marche.
+  useEffect(() => () => executionIrrRef.current?.abandonner(), []);
+  // Entrées modifiées (modèle, Emplacement, nord, année) : demande arrêtée ou résultat retiré, comme pour les heures.
   useEffect(() => {
-    const c = calculIrrRef.current;
-    if (c) {
-      calculIrrRef.current = null;
-      c.annuler();
-      setAvancementIrr(null);
-      setNoteIrr(t("planche.f17.heures.perime"));
-    }
+    executionIrrRef.current!.arreter("perime");
     if (resultatIrr) {
       setResultatIrr(null);
       setNoteIrr(t("planche.f17.heures.perime"));
@@ -7866,14 +7881,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteCumul(null);
     setAvancementCumul({ faits: 0, total: grilleHeures?.ok ? grilleHeures.total : 0 });
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
-    const calcul = calculerOmbresCumuleesHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => setAvancementCumul({ faits, total }));
+    const calcul = calculerOmbresCumuleesHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => {
+      if (calculCumulRef.current === calcul) setAvancementCumul({ faits, total });
+    });
     calculCumulRef.current = calcul;
-    const entrees = entreesHeures;
+    const revision = revisionHeures;
     void calcul.issue.then((issue) => {
       if (calculCumulRef.current !== calcul) return;
       calculCumulRef.current = null;
       setAvancementCumul(null);
-      if (entreesHeuresRef.current !== entrees) return setNoteCumul(t("planche.f17.heures.perime"));
+      if (revisionHeuresRef.current !== revision) return setNoteCumul(t("planche.f17.heures.surcouche-retiree"));
       if (!issue) return setNoteCumul(t("planche.f17.heures.annule"));
       if (issue.genre === "erreur") return setNoteCumul(t("planche.f17.heures.erreur", { m: issue.message }));
       if (issue.genre === "refus") return setNoteCumul(issue.refus === "nuit" ? t("planche.f17.cumul.refus.nuit") : issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
@@ -9390,17 +9407,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // fichier posé deux fois avec deux axes garde ses deux orientations).
   const cleFichierReference = (r: { readonly fichier: { readonly empreinte: string }; readonly axe?: string | undefined; readonly format?: string }) =>
     `${r.fichier.empreinte}|${r.axe ?? "z"}${r.format === "step" ? "|step" : ""}`;
-  type EtatFichierReference = { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "travailleur-indisponible";
+  type EtatFichierReference = { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "travailleur-indisponible" | "delai";
   const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, EtatFichierReference>>>({});
   const controleLecturesReferences = useRef<AbortController | null>(null);
+  // B20 (G1-008) : relectures des fichiers de référence bornées (`MAX_RELECTURES` à la fois), toutes arrêtées quand on
+  // quitte la Planche ou qu'on en change.
+  const fileRelectures = useRef(new FileRelectures());
   useEffect(() => {
     const controle = new AbortController();
     controleLecturesReferences.current = controle;
-    const aRelire = (etat: EtatFichierReference) => etat === "step-occupe" || etat === "step-indisponible" || etat === "travailleur-indisponible";
+    const file = fileRelectures.current;
+    const aRelire = (etat: EtatFichierReference) => etat === "step-occupe" || etat === "step-indisponible" || etat === "travailleur-indisponible" || etat === "delai";
     setFichiersReferences((courants) => Object.values(courants).some(aRelire)
       ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => !aRelire(etat)))
       : courants);
-    return () => controle.abort();
+    return () => { controle.abort(); file.arreter(); };
   }, [indexPlanches.courante]);
   /** (Cas 4, lot C4, étape 7f) Nuages relus du fichier archivé, par empreinte. */
   const [fichiersNuages, setFichiersNuages] = useState<Readonly<Record<string, NuagePointsLu | "lecture" | "introuvable">>>({});
@@ -9437,9 +9458,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteReference(message);
     operer(libelle, () => ({ modele: r.modele, ...(message ? { message } : {}) }));
   };
-  // Relecture des fichiers absents (ouverture d'un dessin, annulation d'une suppression) : une fois par empreinte.
-  const enLecture = useRef(new Map<string, AbortSignal | undefined>());
+  // Relecture des fichiers absents (ouverture d'un dessin, annulation d'une suppression) : une fois par empreinte, par la
+  // file bornée (B20) ; chaque lecture reçoit le signal de la file et n'écrit rien quand on a quitté la Planche.
   useEffect(() => {
+    // Changement de Planche en cours (la nouvelle n'est pas encore relue) : le dessin affiché est encore celui de la
+    // Planche quittée, dont les relectures viennent d'être arrêtées ; rien n'est relancé pour lui.
+    if (relue !== null && relue.id !== indexPlanches.courante) return;
     for (const r of referencesListe) {
       if (estNuage(r) || !formatReferencePrisEnCharge(r)) continue;
       const formatFichier = r.format === "obj" || r.format === "stl" || r.format === "ifc" ? r.format : null;
@@ -9447,22 +9471,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const planche = indexPlanches.courante;
       const cle = cleFichierReference(r);
       const cleLecture = parPlanche ? `${planche}|${cle}` : cle;
-      const signal = parPlanche ? controleLecturesReferences.current?.signal : undefined;
-      if (fichiersReferences[cle] !== undefined || (enLecture.current.has(cleLecture) && enLecture.current.get(cleLecture) === signal)) continue;
-      enLecture.current.set(cleLecture, signal);
-      const courante = () => !signal?.aborted && (!parPlanche || indexRef.current.courante === planche);
-      void (async () => {
+      if (fichiersReferences[cle] !== undefined || fileRelectures.current.contient(cleLecture)) continue;
+      const signalPlanche = parPlanche ? controleLecturesReferences.current?.signal : undefined;
+      fileRelectures.current.ajouter(cleLecture, async (signalFile) => {
+        const signal = signalPlanche ? AbortSignal.any([signalPlanche, signalFile]) : signalFile;
+        const courante = () => !signal.aborted && (!parPlanche || indexRef.current.courante === planche);
         let etat: Exclude<EtatFichierReference, "lecture">;
         try {
           if (r.format === "step") {
             const step = await relireStepReference(r.fichier.id, signal);
-            if (signal?.aborted) return;
+            if (signal.aborted) return;
             const preparation = preparerReferenceFabricant(step.lecture, () => {});
-            signal?.addEventListener("abort", preparation.annuler, { once: true });
-            const issue = await preparation.issue.finally(() => signal?.removeEventListener("abort", preparation.annuler));
+            signal.addEventListener("abort", preparation.annuler, { once: true });
+            const issue = await preparation.issue.finally(() => signal.removeEventListener("abort", preparation.annuler));
             etat = issue.genre === "fini-reference" ? { positions: issue.positions } : "introuvable";
           } else if (formatFichier) {
-            if (!signal || !courante()) return;
+            if (!courante()) return;
             const donnees = await lireFichierReference(r.fichier.id, signal);
             if (!courante()) return;
             const issue = await lireReferenceHorsFil({ format: formatFichier, donnees, archive: true }, signal);
@@ -9470,9 +9494,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             if (issue.genre === "fichier-reference-lu") etat = { positions: issue.positions };
             else etat = issue.code === "travailleur-indisponible" ? "travailleur-indisponible" : "introuvable";
           } else {
-            const octets = new Uint8Array(await lireFichierReference(r.fichier.id));
+            const octets = new Uint8Array(await lireFichierReference(r.fichier.id, signal));
+            if (signal.aborted) return;
             if (r.format === "fbx") {
-              const lu = await lireFbxHorsFil(octets).issue;
+              const lecture = lireFbxHorsFil(octets);
+              signal.addEventListener("abort", lecture.annuler, { once: true });
+              const lu = await lecture.issue.finally(() => signal.removeEventListener("abort", lecture.annuler));
+              if (signal.aborted) return;
               if (lu.genre !== "fbx-lu") throw new Error("FBX");
               etat = { positions: positionsReference(maillagesDeScene(lu.lecture, r.axe ?? "z")).positions };
             } else if (r.format === "gltf" || r.format === "glb") {
@@ -9485,12 +9513,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }
           }
         } catch (e) {
+          if (signal.aborted) return;
           etat = erreurStepTemporaire(e) ?? "introuvable";
-        } finally {
-          if (enLecture.current.get(cleLecture) === signal) enLecture.current.delete(cleLecture);
         }
         if (courante()) setFichiersReferences((a) => courante() ? { ...a, [cle]: etat } : a);
-      })();
+      }, () => setFichiersReferences((a) => ({ ...a, [cle]: "delai" })));
     }
   });
   // Vue mise à jour seulement quand les références, leurs fichiers relus, le récolement ou la vue elle-même changent.
@@ -14978,7 +15005,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const scenePresentationDe = async (m: Modele) => {
     if (scenePresValide?.modele === m) return scenePresValide.scene;
     if (derniereSceneRef.current?.modele === m && derniereSceneRef.current.nom === nomScenePres) return derniereSceneRef.current.scene;
-    const scene = preparerScenePresentation(m, { nom: nomScenePres, images: await imagesDeLaScene(m) });
+    const scene = await sceneHorsFil.scene(m, nomScenePres, await imagesDeLaScene(m));
     derniereSceneRef.current = { modele: m, nom: nomScenePres, scene };
     return scene;
   };
@@ -15001,7 +15028,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const scene = await scenePresentationDe(m);
       const { versions, issue } = lumiere ? await lumierePieces.eclairer("scene", scene, eclairageDeLaVue(m)) : { versions: scene, issue: null };
       if (jeton !== jetonSceneRef.current) return;
-      const taille = async (s: ScenePresentation["complete"]) => (compresser ? (await compresserSceneMeshopt(s)).byteLength : glbDeScene(s).byteLength);
+      const taille = async (s: ScenePresentation["complete"]) => (compresser ? (await sceneHorsFil.compresser(s)).byteLength : glbDeScene(s).byteLength);
       const tailles = { complete: await taille(versions.complete), allegee: await taille(versions.allegee) };
       if (jeton !== jetonSceneRef.current) return;
       setIssueLumiere(issue);
@@ -15010,7 +15037,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.presentation.message.prete", { complete: r.trianglesComplete.toLocaleString(NOMBRES), allegee: r.trianglesAllegee.toLocaleString(NOMBRES) }));
     } catch (e) {
       if (jeton !== jetonSceneRef.current) return;
-      setErreurScene(t("planche.presentation.message.erreur", { erreur: e instanceof Error ? e.message : String(e) }));
+      setErreurScene(t("planche.presentation.message.erreur", { erreur: messageCalcul(e) }));
     } finally {
       if (jeton === jetonSceneRef.current) setCalculScene(false);
     }
@@ -15045,7 +15072,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const s = await (scene ??= scenePresentationDe(m));
       // Déjà calculée pour ce soleil : lue avec sa lumière. Sinon la lecture s'ouvre sans l'attendre.
       const lues = (lumierePieces.voulue && lumierePieces.pretes(s, eclairageDePresentation(ambiance.environnement, ambiance.soleil))) || s;
-      return compresserSceneMeshopt(v === "allegee" ? lues.allegee : lues.complete);
+      return sceneHorsFil.compresser(v === "allegee" ? lues.allegee : lues.complete);
     };
     const tactile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const telephone = window.innerWidth < LARGEUR_TELEPHONE;
@@ -15152,7 +15179,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     // Annuler pendant le calcul arrête la publication : rien ne part.
     if (issue === "annulee") return null;
     setIssueLumierePub(issue);
-    const [complete, allegee] = await Promise.all([compresserSceneMeshopt(versions.complete), compresserSceneMeshopt(versions.allegee)]);
+    const [complete, allegee] = await Promise.all([sceneHorsFil.compresser(versions.complete), sceneHorsFil.compresser(versions.allegee)]);
     return { format: FORMAT_PUBLICATION, nom: (nomPub ?? nomCourant).trim() || "Planche", scenes: { complete: versBase64(complete), allegee: versBase64(allegee) }, ambiance, sons: ambiance.son ? (r.sons ?? {}) : {}, soleil };
   };
   const copierLienPub = (jeton: string) => {
@@ -18199,22 +18226,35 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!s || s.droit !== "dessine") return;
     suiviSessionRef.current?.operer(libelle, avant, apres);
   };
-  // Annuler / Rétablir en session : ses propres opérations seulement, une fois enregistrées.
+  // Annuler / Rétablir en session : ses propres opérations seulement ; pendant un enregistrement, le geste attend son tour.
   annulerSessionRef.current = (retablir) => {
     const s = sessionUiRef.current;
     const suivi = suiviSessionRef.current;
     if (!s || !suivi) return false;
     if (lectureSession) { setMessage(s.droit !== "dessine" ? t("planche.session.lecture") : t("planche.session.hors-connexion")); return true; }
-    if (!s.moi || suivi.enAttente) { setMessage(t("planche.session.attente")); return true; }
-    const o = retablir ? operationARetablirSession(suivi.operations, s.moi) : operationAAnnulerSession(suivi.operations, s.moi);
-    if (!o) { setMessage(t(retablir ? "planche.session.retablir.rien" : "planche.session.annuler.rien")); return true; }
-    const origine = retablir ? suivi.operations.find((x) => x.seq === o.annule)?.libelle ?? o.libelle : o.libelle;
-    // Enregistré en français (journal partagé), affiché dans la langue de l'écran.
-    const cleSession = retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee";
-    const libelle = t(cleSession, { operation: origine }, "fr");
-    if (!suivi.annuler(o, libelle)) { setMessage(t("planche.session.attente")); return true; }
+    const moi = s.moi;
+    if (!moi) { setMessage(t("planche.session.attente")); return true; }
+    const geste = () => {
+      const o = retablir ? operationARetablirSession(suivi.operations, moi) : operationAAnnulerSession(suivi.operations, moi);
+      if (!o) { setMessage(t(retablir ? "planche.session.retablir.rien" : "planche.session.annuler.rien")); return null; }
+      const origine = retablir ? suivi.operations.find((x) => x.seq === o.annule)?.libelle ?? o.libelle : o.libelle;
+      // Enregistré en français (journal partagé), affiché dans la langue de l'écran.
+      const cleSession = retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee";
+      const libelle = t(cleSession, { operation: origine }, "fr");
+      setMessage(t(cleSession, { operation: afficherOperation(origine) }));
+      return { operation: o, libelle };
+    };
+    // Un enregistrement est en cours : le geste attend son tour au lieu de se perdre.
+    if (suivi.occupe) {
+      abandonnerOperation();
+      setMessage(t("planche.session.attente"));
+      suivi.differer(geste);
+      return true;
+    }
+    const g = geste();
+    if (!g) return true;
+    if (!suivi.annuler(g.operation, g.libelle)) { setMessage(t("planche.session.attente")); return true; }
     abandonnerOperation();
-    setMessage(t(cleSession, { operation: afficherOperation(origine) }));
     return true;
   };
   // Vue de l'outil : curseur, inférence visée, saisie de Mesures et tracé en cours partent par le canal.
@@ -18723,7 +18763,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     else if (c.famille === "telemetre") executerTelemetre();
     else if (c.famille === "plan-de-vol") executerVol(c.id as IdCommandePlanDeVol);
     else if (c.famille === "scene-presentation") executerScenePres(c.id as IdCommandeScenePresentation);
-    else if (c.famille === "lecteur") executerLecteur();
+    else if (c.famille === "lecteur") void executerLecteur();
     else if (c.famille === "publication") executerPub(c.id as IdCommandePublication);
     else if (c.famille === "bibliotheque") executerBibliotheque();
     else if (c.famille === "elevation") executerElevations();
@@ -18981,7 +19021,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }),
         ...COMMANDES_LECTEUR.map((c) => {
           const d = disponibiliteCommandeLecteur();
-          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.lecteur.motif.vide"), executer: () => executerLecteur() };
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.lecteur.motif.vide"), executer: () => void executerLecteur() };
         }),
         ...COMMANDES_PUBLICATION.map((c) => {
           const d = disponibiliteCommandePub(c.id);
@@ -19924,6 +19964,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       {etatSauvegarde === "erreur" && (
         <p className="planche-sauvegarde-erreur" role="alert" data-planche-sauvegarde-erreur>
           <span>{t(etatServeur.genre === "refus" ? "planche.sauvegarde.erreur.refusee" : "planche.sauvegarde.erreur")}</span>
+          <AvisPlacePleine />
           <button type="button" onClick={() => (brouillonCharge ? setEssaiSauvegarde((n) => n + 1) : setEssaiLecture((n) => n + 1))}>{t("planche.sauvegarde.reessayer")}</button>
         </p>
       )}
@@ -21554,7 +21595,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 choisie={referenceChoisie}
                 etats={etatsReferences}
                 onReessayerStep={(id) => {
-                  // Erreur passagère (429, 503, réseau) : on retire l'état du cache, la relecture repart sur place.
+                  // Erreur passagère (429, 503, réseau) ou délai dépassé : on retire l'état du cache, la relecture repart sur place.
                   const r = referencesListe.find((x) => x.id === id);
                   if (r) setFichiersReferences((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== cleFichierReference(r))));
                 }}
@@ -21858,7 +21899,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               </>
             )}
             {panneau === "chiffrage" && (
-              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} lecture={readOnly || sessionUi !== null}
+              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} classe={(hist.present.modele.annotations?.classementMetre?.categories.length ?? 0) > 0} lecture={readOnly || sessionUi !== null}
                 source={!readOnly && sessionUi === null ? sourceChiffrageRef.current : null} />
             )}
             {panneau === "metre-classe" && (
@@ -22546,10 +22587,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                         setAlbedoIrr({ valeur, source });
                       }}
                       calculer={boutonSoleil("irradiation", false, true)}
-                      motifCalcul={noteIrr ? null : motifIrradiation}
+                      motifCalcul={noteIrr || avisLectureIrr || archivageIrr ? null : motifIrradiation}
+                      archivage={archivageIrr}
                       avancement={avancementIrr}
                       onAnnuler={annulerIrradiation}
+                      avisLecture={avisLectureIrr}
                       refus={noteIrr}
+                      fichierResultat={resultatIrr?.fichier ?? null}
                       resultat={resultatIrr?.resultat ?? null}
                       nomsResultat={resultatIrr?.noms ?? []}
                       classes={classesIrr}

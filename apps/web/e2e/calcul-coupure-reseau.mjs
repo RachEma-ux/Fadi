@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 /**
  * Recette « Panne de réseau pendant un calcul » (CPT-073, B0f C40) : application construite servie par l'API (WEB_DIST),
- * vrai service worker, vrais Workers de calcul, coupure par `context.setOffline`. Rien n'est simulé.
+ * vrai service worker, vrais Workers de calcul, coupure par `context.setOffline`. Une seule réponse est posée : la panne 502 du point 2.
  * Témoin : les heures d'ensoleillement d'une boîte de 4 × 3 × 3 m, le 21 juin (Worker « fadi-planche-ensoleillement »).
  *
  * 1. coupure puis rechargement avant tout calcul : la Planche se rouvre avec son dessin, et le PREMIER calcul se fait sans
  *    réseau (le Worker vient du cache de ce build) ; aucune réponse de l'API n'est jamais dans ce cache ;
- * 2. retour du réseau : le même calcul rend les mêmes valeurs ;
+ * 2. retour du réseau, le serveur répondant d'abord 502 (seule réponse posée par la recette) : la table d'heure légale est relue au serveur, sans rechargement puis après rechargement, et le même
+ *    calcul rend les mêmes valeurs ;
  * 3. coupure pendant un calcul : il va à son terme, avec les valeurs du même calcul fait en ligne, le dessin est inchangé ;
  * 4. rechargement pendant un calcul, sans réseau : aucun résultat partiel au retour, le calcul se refait à l'identique ;
  * 5. changement de compte sur le même navigateur : B ne voit ni dessin ni résultat de A, en ligne comme après un
- *    rechargement sans réseau ; A retrouve ensuite son dessin.
+ *    rechargement sans réseau, et l'appareil ne garde pas le fuseau du projet de A ; A retrouve ensuite son dessin.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/calcul-coupure-reseau node apps/web/e2e/calcul-coupure-reseau.mjs
  */
@@ -105,6 +106,9 @@ const trier = (v) => (Array.isArray(v) ? v.map(trier) : v && typeof v === "objec
 const dessin = async () => { const { racine: c } = await modele(); return JSON.stringify(trier([c.sommets, c.faces])); };
 const vide = async () => { const { racine: c } = await modele(); return Object.keys(c.faces).length === 0; };
 
+/** Réponse du serveur à la lecture de la table d'heure légale. */
+const tableRecue = () => page.waitForResponse((r) => r.url().includes("/sandbox/preferences/fuseau-solaire?") && r.status() === 200, { timeout: 30000 });
+
 /** Ce que gardent les caches du service worker. */
 const caches_ = () => page.evaluate(async () => {
   const chemins = [];
@@ -145,7 +149,9 @@ try {
   for (const [champ, valeur] of [["lieu", "Lieu d'essai"], ["latitude", "46,2"], ["longitude", "6,15"], ["nord", "0"]]) await lieu.locator(`[data-planche-lieu-champ="${champ}"]`).fill(valeur);
   await lieu.locator("[data-planche-lieu-enregistrer]").click();
   await ombres();
-  await racine.locator("[data-planche-ombres-fuseau]").selectOption("Europe/Zurich");
+  // La coupure attend la table d'heure légale du fuseau choisi, reçue du serveur et gardée sur l'appareil.
+  await Promise.all([tableRecue(), racine.locator("[data-planche-ombres-fuseau]").selectOption("Europe/Zurich")]);
+  await page.waitForFunction(() => Object.keys(localStorage).some((c) => c.startsWith("fadi-fuseau-solaire:Europe/Zurich:")));
   const reference = await dessin();
   // Dessin reçu par le serveur avant la coupure : A doit le retrouver après le passage de B.
   await attendreDansLaPage(page, async () => {
@@ -167,11 +173,31 @@ try {
   await page.screenshot({ path: `${OUT}/1-calcul-sans-reseau.png` });
 
   // 2. Retour du réseau.
+  // Le serveur répond d'abord 502 : la copie et le résultat restent ; la reprise suivante lit la vraie table.
+  await context.route("**/sandbox/preferences/fuseau-solaire?**", (r) => r.fulfill({ status: 502, body: "" }));
+  const panne = page.waitForResponse((r) => r.url().includes("/sandbox/preferences/fuseau-solaire?") && r.status() === 502, { timeout: 30000 }).then(() => true, () => false);
   await retablir();
+  const recue502 = await panne;
+  await page.waitForTimeout(500);
+  check("réseau revenu, serveur en panne : la copie et le résultat restent", recue502 && (await tableau.count()) === 1 && JSON.stringify(await valeurs()) === JSON.stringify(sansReseau));
+  await context.unroute("**/sandbox/preferences/fuseau-solaire?**");
+  await couper();
+  const relue = tableRecue().then(() => true, () => false);
+  await retablir();
+  check("réseau revenu, page non rechargée : la table d'heure légale est relue au serveur", await relue);
+  check("même table relue : le résultat reste affiché", (await tableau.count()) === 1);
   await section.locator("[data-planche-heures-effacer]").click();
   await lancer();
   const enLigne = await valeurs();
   check("réseau revenu : mêmes valeurs", JSON.stringify(enLigne) === JSON.stringify(sansReseau), enLigne.join(" ; "));
+
+  const rechargee = tableRecue().then(() => true, () => false);
+  await page.reload();
+  await planchePrete();
+  await ombres();
+  check("page rechargée en ligne : la table vient d'une nouvelle réponse du serveur", await rechargee);
+  const apresRechargement = await calculerJuin();
+  check("page rechargée en ligne : mêmes valeurs", JSON.stringify(apresRechargement) === JSON.stringify(sansReseau), apresRechargement.join(" ; "));
 
   // 3. Coupure pendant un calcul.
   await section.locator("[data-planche-heures-effacer]").click();
@@ -222,6 +248,7 @@ try {
   const rienDeA = async () => (await vide()) && (await tableau.count()) === 0 && (await page.locator("[data-planche-legende-analyse]").count()) === 0;
   await entrer(emailB);
   check("autre compte : ni dessin ni résultat du premier", await rienDeA());
+  check("autre compte : le fuseau du projet du premier n'est plus sur l'appareil", await page.evaluate(() => !Object.keys(localStorage).some((c) => c.startsWith("fadi-fuseau-solaire:"))));
   await couper();
   await page.reload();
   await planchePrete();
