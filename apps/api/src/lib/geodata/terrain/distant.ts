@@ -46,8 +46,16 @@ export class ErreurDistante extends Error {
  * écrit ces mêmes mots : ils font partie du contrat entre l'API et lui, ne pas les changer.
  */
 const SOURCE_INCONNUE = "Source distante inconnue";
-/** Le service a répondu, mais sa liste livrée ne contient pas la source : il date d'avant elle et n'a pas été relancé. */
-export const sourceInconnueDuService = (e: unknown): boolean => e instanceof ErreurDistante && e.etat === "refuse" && e.message.startsWith(`${SOURCE_INCONNUE} :`);
+/** Le service de lecture distante n'écoute pas (arrêté, jamais lancé) : autre chose qu'une source ou un service en panne. */
+export class ServiceArrete extends ErreurDistante {}
+/** Connexion refusée, ou nom du service absent du réseau interne : personne n'écoute. Un délai dépassé n'en est pas un. */
+const PERSONNE_N_ECOUTE: ReadonlySet<unknown> = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH"]);
+/**
+ * La source ne peut pas être lue ici tant que le service n'est pas (re)lancé : il est arrêté, ou sa liste livrée ne contient
+ * pas la source (il date d'avant elle).
+ */
+export const serviceSansLaSource = (e: unknown): boolean => e instanceof ServiceArrete
+  || (e instanceof ErreurDistante && e.etat === "refuse" && e.message.startsWith(`${SOURCE_INCONNUE} :`));
 
 export interface SourceDistanteLivree { readonly cle: string; readonly acquisition: AcquisitionDistante }
 
@@ -478,7 +486,8 @@ export class ClientServiceDistant extends BaseClient {
     try {
       r = await fetch(this.url, { headers: headers ?? {}, signal: AbortSignal.any(signaux), redirect: "error" });
     } catch (e) {
-      throw echec(new ErreurDistante("indisponible", `Service de lecture distante injoignable (${(e as Error).message}).`));
+      const Genre = PERSONNE_N_ECOUTE.has(((e as Error).cause as { code?: unknown } | undefined)?.code) ? ServiceArrete : ErreurDistante;
+      throw echec(new Genre("indisponible", `Service de lecture distante injoignable (${(e as Error).message}).`));
     }
     if (r.status !== 206) {
       const corps = (await r.json().catch(() => ({}))) as { error?: EtatDistant; message?: string };

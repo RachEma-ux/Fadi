@@ -59,7 +59,7 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   Aucune migration, aucun service nouveau. `geodata-model/src/occupation-distante.ts` (source fermée, fenêtre),
   `lib/geodata/occupation-distante.ts` (lecture), `producteurs/territoire.ts` (choix de la grille). Aucun geste à la
   mise en ligne : tant que `terrain-distant` tourne sur une version antérieure, il refuse cette source et la grille publiée
-  sert, avec son pas et son édition ; relancé (`--arreter` puis `--demarrer`), la lecture à 10 m s'ouvre d'elle-même. Prochaine action : relecture.
+  sert, avec son pas et son édition ; de même s'il est arrêté. La fiche écrit alors que la lecture à 10 m est indisponible ; relancé (`--arreter` puis `--demarrer`), la lecture à 10 m s'ouvre d'elle-même. Prochaine action : relecture.
 
 - **Droit « calcul » sur la valeur d'une grille, GWS-439 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-droit-calcul`,
   posée sur `-export-terrain`. Aucune migration. Prochaine action : relecture.

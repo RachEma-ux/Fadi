@@ -13,7 +13,7 @@ import { sortieRefusee } from "../confidentialite.js";
 import { grilleLue } from "../grilles-lues.js";
 import { lireOccupation, occupationLisible, type Emprise } from "../occupation-distante.js";
 import type { GrilleRaster } from "../raster.js";
-import { ErreurDistante, sourceInconnueDuService } from "../terrain/distant.js";
+import { ErreurDistante, serviceSansLaSource } from "../terrain/distant.js";
 import { avecDelai } from "../terrain/fond-mondial.js";
 import { ferme, surLaZone, type Declaration, type Lecture, type Producteur } from "./contrat.js";
 import type { ZoneAnalyse } from "./zone.js";
@@ -138,14 +138,15 @@ const source = (ed: EditionOccupation): SourceAnalyse => ({ nom: ed.nom ?? "", e
  */
 const gardes = new Map<string, Pick<Mesure, "compte"> & { readonly tuiles: readonly string[]; readonly empreinte: string }>();
 const COMPTAGES_GARDES = 200;
+const SANS_SERVICE = Symbol("lecture à 10 m sans service");
 export const oublierComptages = () => gardes.clear();
 
 /**
- * La zone à 10 m : `null` si la grille publiée doit servir (service absent ou resté sur une version qui ne connaît pas cette
- * source, autre millésime, zone trop grande), ou un motif. Rien n'est retenu d'un tel refus : dès que le service est relancé,
- * la zone se lit à 10 m.
+ * La zone à 10 m : `null` si la grille publiée doit servir (aucun service configuré, autre millésime, zone trop grande),
+ * `SANS_SERVICE` si elle sert faute d'un service en marche qui connaisse la source (arrêté, ou resté sur une version
+ * antérieure), ou un motif. Rien n'est retenu de ce cas : dès que le service est relancé, la zone se lit à 10 m.
  */
-async function mesurerALaSource({ zone }: Lecture, ed: EditionOccupation): Promise<Mesure | string | null> {
+async function mesurerALaSource({ zone }: Lecture, ed: EditionOccupation): Promise<Mesure | typeof SANS_SERVICE | string | null> {
   const lons = zone.anneaux.flat().map((p) => p[0]), lats = zone.anneaux.flat().map((p) => p[1]);
   const emprise: Emprise = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
   if (ed.periode?.trim() !== OCCUPATION_DISTANTE.periode || !occupationLisible(emprise)) return null;
@@ -156,7 +157,7 @@ async function mesurerALaSource({ zone }: Lecture, ed: EditionOccupation): Promi
       const { grille, tuiles, empreinte } = await avecDelai(lireOccupation(emprise), DELAI_SOURCE_MS);
       garde = { compte: compterClasses(grille, zone.anneaux)!, tuiles, empreinte };
     } catch (e) {
-      if (sourceInconnueDuService(e)) return null;
+      if (serviceSansLaSource(e)) return SANS_SERVICE;
       return e instanceof ErreurDistante && e.etat === "source-modifiee" ? MOTIFS_OCCUPATION.modifiee : MOTIFS_OCCUPATION.muette;
     }
     if (gardes.size >= COMPTAGES_GARDES) gardes.delete(gardes.keys().next().value!);
@@ -187,6 +188,9 @@ const metresLus = (m: number) => fr.format(Math.round(m));
 export const motifPetite = (pasSecondes: number, metres: number | null) => metres === null
   ? `La zone est plus petite que le pas de la grille (${fr.format(pasSecondes)}″) : aucune cellule n’a son centre dans la zone.`
   : `La zone est plus petite que le pas de la grille (${fr.format(pasSecondes)}″, environ ${metresLus(metres)} m) : aucune cellule n’a son centre dans la zone.`;
+export const motifRepli = (metres: number | null) => metres === null
+  ? "Lecture à 10 m indisponible : valeurs lues sur la grille publiée, plus grossière."
+  : `Lecture à 10 m indisponible : valeurs lues sur la grille publiée, plus grossière (cellules d’environ ${metresLus(metres)} m).`;
 export const motifPeuDeCellules = (n: number) => n === 1
   ? `Trop peu de cellules pour une part : 1 cellule comptée, il en faut au moins ${CELLULES_MIN_PART}.`
   : `Trop peu de cellules pour une part : ${fr.format(n)} cellules comptées, il en faut au moins ${CELLULES_MIN_PART}.`;
@@ -202,7 +206,8 @@ export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promi
     if (candidates.length > 1) return fermee(MOTIFS_OCCUPATION.plusieurs);
     const ed = candidates[0]!;
     let mesure = await mesurerALaSource(l, ed);
-    if (mesure === null) mesure = await mesurerPubliee(l, ed);
+    const sansService = mesure === SANS_SERVICE;
+    if (mesure === null || mesure === SANS_SERVICE) mesure = await mesurerPubliee(l, ed);
     else if (mesure === MOTIFS_OCCUPATION.privee) {
       // Rien ne sort pour un site privé : la grille publiée, lue ici, sert si elle a des cellules dans la zone.
       const publiee = await mesurerPubliee(l, ed);
@@ -224,7 +229,9 @@ export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promi
     const metres = await pasEnMetres(l, pasX, pasY);
     const v = MOTIFS_OCCUPATION.vide;
     // La grille publiée porte la classe majoritaire de chaque cellule (déclaré par sa fiche) ; la carte d'origine à 10 m, non.
-    const manques = mesure.majoritaire ? [MANQUE_MAJORITAIRE] : [];
+    // La grille publiée lue à la place du 10 m le dit en clair, avec son propre pas.
+    const replis = sansService ? [motifRepli(metres)] : [];
+    const manques = mesure.majoritaire ? [...replis, MANQUE_MAJORITAIRE] : replis;
     // Classes de la plus étendue à la moins étendue ; chacune nommée par la légende publiée (`lieu`). Le dénominateur est le
     // nombre de cellules avec une valeur (les cellules sans valeur sont hors du calcul) ; en dessous du seuil, aucune part.
     const classes: RubriqueAnalyse[] = valides < CELLULES_MIN_PART
@@ -234,7 +241,7 @@ export const occupationSol: Producteur = { ...OCCUPATION, lire: async (l): Promi
     const couverte = (dansEmprise ?? 1) * (valides / compte.cellulesZone);
     return { ...surLaZone(OCCUPATION, l.zone, [
       ...classes,
-      rubrique("cellules-comptees", valides, null, sources, v),
+      rubrique("cellules-comptees", valides, null, sources, v, replis),
       rubrique("part-couverte", pourCent(couverte), "%", sources, v),
       rubrique("pas-de-la-grille", pasSecondes, "″", sources, v),
       // Son équivalent au point de la zone, écrit « environ » à côté du pas.

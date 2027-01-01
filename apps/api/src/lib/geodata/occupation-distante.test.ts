@@ -12,7 +12,7 @@ import { tuileOccupationSynthetique } from "./fixture-occupation.js";
 import { lireOccupation } from "./occupation-distante.js";
 import type { Lecture } from "./producteurs/contrat.js";
 import { analysesDeLaZone } from "./producteurs/index.js";
-import { MOTIFS_OCCUPATION, occupationSol, oublierComptages } from "./producteurs/territoire.js";
+import { motifRepli, MOTIFS_OCCUPATION, occupationSol, oublierComptages } from "./producteurs/territoire.js";
 import { BUDGET_DISTANT_DEFAUT, ServiceDistant, type Transport } from "./terrain/distant.js";
 import { oublierTuilesDecodees } from "./terrain/services.js";
 
@@ -140,6 +140,7 @@ describe("fiche « occupation du sol » à 10 m (E17)", () => {
       const avant = await lire(lecture(z));
       expect(valeur(avant, "cellules-comptees")).toBe(4);
       expect(avant.rubriques.find((x) => x.id === "cellules-comptees")!.sources[0]).toMatchObject({ edition: "Grille de 1,1 km", version: "gdv_1" });
+      expect(avant.rubriques.find((x) => x.id === "cellules-comptees")!.manques).toEqual([motifRepli(9.28)]);
       expect(origine.requetes).toBe(0);
     } finally {
       process.env["GEODATA_TERRAIN_DISTANT_URL"] = actuel;
@@ -147,7 +148,9 @@ describe("fiche « occupation du sol » à 10 m (E17)", () => {
       await new Promise<void>((ok) => ecoute.close(() => ok()));
       rmSync(dossier, { recursive: true, force: true });
     }
-    expect(valeur(await lire(lecture(z)), "cellules-comptees")).toBe(28);
+    const apres = await lire(lecture(z));
+    expect(valeur(apres, "cellules-comptees")).toBe(28);
+    expect(apres.rubriques.flatMap((x) => x.manques)).toEqual([]);
   });
 
   it("un autre refus du service (redirection de la source) reste « non évalué » : la grille publiée ne le masque pas", async () => {
@@ -160,15 +163,31 @@ describe("fiche « occupation du sol » à 10 m (E17)", () => {
   });
 
   it("source muette : non évalué avec son motif, sans passer à la grille publiée ; une zone déjà comptée reste lisible", async () => {
-    const deja = emprise(100, 100, 7, 4), autre = emprise(9000, 9000, 7, 4);
+    // L'autre zone est dans une tuile voisine, jamais demandée : rien du cache du service ne peut y répondre.
+    const deja = emprise(100, 100, 7, 4), autre = emprise(36_100, 100, 7, 4);
     publiee(autre);
     await lire(lecture(deja));
     origine.panne = true;
-    await new Promise<void>((ok) => { serveur.closeAllConnections(); serveur.close(() => ok()); });
     expect(valeur(await lire(lecture(deja)), "cellules-comptees")).toBe(28);
     const r = await lire(lecture(autre));
     expect(r).toMatchObject({ methode: null, portee: null, rubriques: [{ etat: "non évalué", valeur: null, motif: MOTIFS_OCCUPATION.muette }] });
     expect(grilles.lue).not.toHaveBeenCalled();
+  });
+
+  it("service arrêté : la grille publiée sert et le dit, avec son pas, son édition et sa source ; une zone déjà comptée reste à 10 m", async () => {
+    const deja = emprise(100, 100, 7, 4), z = emprise(9000, 9000, 7, 4);
+    await lire(lecture(deja));
+    const avant = origine.requetes;
+    await new Promise<void>((ok) => { serveur.closeAllConnections(); serveur.close(() => ok()); });
+    grilles.lue.mockResolvedValue({ grille: { largeur: 6, hauteur: 6, emprise: z, nodata: -1, valeurs: new Float32Array(36).fill(50) }, description: {} });
+    const r = await lire(lecture(z)), part = r.rubriques.find((x) => x.id === "part-classe")!;
+    expect([part.lieu, part.valeur, valeur(r, "cellules-comptees"), valeur(r, "pas-de-la-grille-metres")]).toEqual(["Bâti", 100, 36, 9.28]);
+    expect(part.sources[0]).toMatchObject({ nom: "Occupation du sol (essai)", edition: "Grille de 1,1 km", version: "gdv_1", empreinte: "a".repeat(64) });
+    expect(part.manques).toEqual([motifRepli(9.28)]);
+    expect(motifRepli(1113.2)).toBe(`Lecture à 10 m indisponible : valeurs lues sur la grille publiée, plus grossière (cellules d’environ ${(1113).toLocaleString("fr-FR")} m).`);
+    const gardee = await lire(lecture(deja));
+    expect([valeur(gardee, "cellules-comptees"), gardee.rubriques.flatMap((x) => x.manques)]).toEqual([28, []]);
+    expect(origine.requetes).toBe(avant);
   });
 
   it("l'édition publiée commande : retirée, rien n'est lu, même pour une zone déjà comptée", async () => {
