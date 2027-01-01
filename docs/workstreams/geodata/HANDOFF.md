@@ -57,8 +57,9 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   `geodata-source-relief`. Prochaine action : relecture.
 - **Occupation du sol à 10 m autour d'une zone (25 décembre 2026)** : posée sur E17 (`claude/project-thread-y76nij-e17`).
   Aucune migration, aucun service nouveau. `geodata-model/src/occupation-distante.ts` (source fermée, fenêtre),
-  `lib/geodata/occupation-distante.ts` (lecture), `producteurs/territoire.ts` (choix de la grille). À la mise en ligne,
-  relancer `terrain-distant` pour qu'il connaisse la source. Prochaine action : relecture.
+  `lib/geodata/occupation-distante.ts` (lecture), `producteurs/territoire.ts` (choix de la grille). Aucun geste à la
+  mise en ligne : tant que `terrain-distant` tourne sur une version antérieure, il refuse cette source et la grille publiée
+  sert, avec son pas et son édition ; relancé (`--arreter` puis `--demarrer`), la lecture à 10 m s'ouvre d'elle-même. Prochaine action : relecture.
 
 - **Droit « calcul » sur la valeur d'une grille, GWS-439 (25 décembre 2026)** : branche `claude/project-thread-mubwy4-droit-calcul`,
   posée sur `-export-terrain`. Aucune migration. Prochaine action : relecture.

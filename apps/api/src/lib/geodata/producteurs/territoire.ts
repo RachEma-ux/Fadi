@@ -13,7 +13,7 @@ import { sortieRefusee } from "../confidentialite.js";
 import { grilleLue } from "../grilles-lues.js";
 import { lireOccupation, occupationLisible, type Emprise } from "../occupation-distante.js";
 import type { GrilleRaster } from "../raster.js";
-import { ErreurDistante } from "../terrain/distant.js";
+import { ErreurDistante, sourceInconnueDuService } from "../terrain/distant.js";
 import { avecDelai } from "../terrain/fond-mondial.js";
 import { ferme, surLaZone, type Declaration, type Lecture, type Producteur } from "./contrat.js";
 import type { ZoneAnalyse } from "./zone.js";
@@ -140,7 +140,11 @@ const gardes = new Map<string, Pick<Mesure, "compte"> & { readonly tuiles: reado
 const COMPTAGES_GARDES = 200;
 export const oublierComptages = () => gardes.clear();
 
-/** La zone à 10 m : `null` si la grille publiée doit servir (service absent, autre millésime, zone trop grande), ou un motif. */
+/**
+ * La zone à 10 m : `null` si la grille publiée doit servir (service absent ou resté sur une version qui ne connaît pas cette
+ * source, autre millésime, zone trop grande), ou un motif. Rien n'est retenu d'un tel refus : dès que le service est relancé,
+ * la zone se lit à 10 m.
+ */
 async function mesurerALaSource({ zone }: Lecture, ed: EditionOccupation): Promise<Mesure | string | null> {
   const lons = zone.anneaux.flat().map((p) => p[0]), lats = zone.anneaux.flat().map((p) => p[1]);
   const emprise: Emprise = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
@@ -152,6 +156,7 @@ async function mesurerALaSource({ zone }: Lecture, ed: EditionOccupation): Promi
       const { grille, tuiles, empreinte } = await avecDelai(lireOccupation(emprise), DELAI_SOURCE_MS);
       garde = { compte: compterClasses(grille, zone.anneaux)!, tuiles, empreinte };
     } catch (e) {
+      if (sourceInconnueDuService(e)) return null;
       return e instanceof ErreurDistante && e.etat === "source-modifiee" ? MOTIFS_OCCUPATION.modifiee : MOTIFS_OCCUPATION.muette;
     }
     if (gardes.size >= COMPTAGES_GARDES) gardes.delete(gardes.keys().next().value!);

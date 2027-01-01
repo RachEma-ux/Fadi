@@ -41,6 +41,14 @@ export class ErreurDistante extends Error {
   constructor(readonly etat: EtatDistant, message: string) { super(message); }
 }
 
+/**
+ * Début du refus d'une source absente de la liste du service. Le service en marche peut dater d'une version antérieure, qui
+ * écrit ces mêmes mots : ils font partie du contrat entre l'API et lui, ne pas les changer.
+ */
+const SOURCE_INCONNUE = "Source distante inconnue";
+/** Le service a répondu, mais sa liste livrée ne contient pas la source : il date d'avant elle et n'a pas été relancé. */
+export const sourceInconnueDuService = (e: unknown): boolean => e instanceof ErreurDistante && e.etat === "refuse" && e.message.startsWith(`${SOURCE_INCONNUE} :`);
+
 export interface SourceDistanteLivree { readonly cle: string; readonly acquisition: AcquisitionDistante }
 
 /** Sources distantes d'une liste de fiches livrées (la liste fermée des hôtes et des modèles d'adresse). */
@@ -291,7 +299,7 @@ export class ServiceDistant {
    */
   async lire(cle: string, dalle: string | null, debut: number, fin: number): Promise<{ octets: Buffer; meta: MetaSource; depuisCache: boolean }> {
     const source = this.o.sources.find((s) => s.cle === cle);
-    if (!source) throw new ErreurDistante("refuse", `Source distante inconnue : ${cle} (liste fermée des fiches livrées).`);
+    if (!source) throw new ErreurDistante("refuse", `${SOURCE_INCONNUE} : ${cle} (liste fermée des fiches livrées).`);
     if (dalle !== null && !DALLE.test(dalle)) throw new ErreurDistante("refuse", "Dalle invalide.");
     const url = adresseDistante(source.acquisition, dalle);
     if (!url) throw new ErreurDistante("hors-couverture", "Hors de l'emprise déclarée de la source.");

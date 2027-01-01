@@ -23,10 +23,11 @@ vi.mock("./grilles-lues.js", () => ({ grilleLue: grilles.lue }));
 const N = OCCUPATION_DISTANTE.cellulesParDegre;
 const adresse = (dalle: string) => adresseDistante(OCCUPATION_DISTANTE.acquisition, dalle)!;
 const tuile = tuileOccupationSynthetique(-9, 36);
-const origine = { requetes: 0, panne: false, refus: false, fichiers: new Map<string, Buffer>() };
+const origine = { requetes: 0, panne: false, refus: false, redirige: false, fichiers: new Map<string, Buffer>() };
 const transport: Transport = async (url, init) => {
   origine.requetes++;
   if (origine.refus) return new Response("AccessDenied", { status: 403 });
+  if (origine.redirige) return new Response(null, { status: 302, headers: { location: "https://exemple.test/" } });
   if (origine.panne) return new Response("erreur", { status: 500 });
   const f = origine.fichiers.get(url);
   if (!f) return new Response("NoSuchKey", { status: 404 });
@@ -38,7 +39,7 @@ const transport: Transport = async (url, init) => {
 let racine: string, serveur: Server;
 beforeEach(async () => {
   racine = mkdtempSync(join(tmpdir(), "fadi-occupation-"));
-  Object.assign(origine, { requetes: 0, panne: false, refus: false, fichiers: new Map([[adresse("N33W009"), tuile]]) });
+  Object.assign(origine, { requetes: 0, panne: false, refus: false, redirige: false, fichiers: new Map([[adresse("N33W009"), tuile]]) });
   oublierTuilesDecodees();
   oublierComptages();
   const service = new ServiceDistant({ racine, sources: [OCCUPATION_DISTANTE], quotaCache: 1e8, quotaVolume: 1e9, budget: BUDGET_DISTANT_DEFAUT, transport });
@@ -121,6 +122,40 @@ describe("fiche « occupation du sol » à 10 m (E17)", () => {
     origine.refus = false;
     const apres = await lire(lecture(z));
     expect(valeur(apres, "cellules-comptees")).toBe(28);
+    expect(grilles.lue).not.toHaveBeenCalled();
+  });
+
+  it("service resté sur l'ancienne version après un déploiement : la grille publiée sert ; relancé, la zone se lit à 10 m", async () => {
+    const z = emprise(100, 100, 7, 4), actuel = process.env["GEODATA_TERRAIN_DISTANT_URL"];
+    publiee(z);
+    const dossier = mkdtempSync(join(tmpdir(), "fadi-occupation-ancien-"));
+    const ancien = new ServiceDistant({ racine: dossier, sources: [], quotaCache: 1e8, quotaVolume: 1e9, budget: BUDGET_DISTANT_DEFAUT, transport });
+    await ancien.demarrer();
+    const ecoute = ancien.serveur();
+    await new Promise<void>((ok) => ecoute.listen(0, "127.0.0.1", ok));
+    try {
+      process.env["GEODATA_TERRAIN_DISTANT_URL"] = `http://127.0.0.1:${(ecoute.address() as AddressInfo).port}`;
+      // Mots exacts du service déjà en ligne : le reconnaître dépend d'eux.
+      await expect(lireOccupation(z)).rejects.toMatchObject({ etat: "refuse", message: `Source distante inconnue : ${OCCUPATION_DISTANTE.cle} (liste fermée des fiches livrées).` });
+      const avant = await lire(lecture(z));
+      expect(valeur(avant, "cellules-comptees")).toBe(4);
+      expect(avant.rubriques.find((x) => x.id === "cellules-comptees")!.sources[0]).toMatchObject({ edition: "Grille de 1,1 km", version: "gdv_1" });
+      expect(origine.requetes).toBe(0);
+    } finally {
+      process.env["GEODATA_TERRAIN_DISTANT_URL"] = actuel;
+      ecoute.closeAllConnections();
+      await new Promise<void>((ok) => ecoute.close(() => ok()));
+      rmSync(dossier, { recursive: true, force: true });
+    }
+    expect(valeur(await lire(lecture(z)), "cellules-comptees")).toBe(28);
+  });
+
+  it("un autre refus du service (redirection de la source) reste « non évalué » : la grille publiée ne le masque pas", async () => {
+    const z = emprise(100, 100, 7, 4);
+    publiee(z);
+    origine.redirige = true;
+    await expect(lireOccupation(z)).rejects.toMatchObject({ etat: "refuse" });
+    expect((await lire(lecture(z))).rubriques[0]!.motif).toBe(MOTIFS_OCCUPATION.muette);
     expect(grilles.lue).not.toHaveBeenCalled();
   });
 
