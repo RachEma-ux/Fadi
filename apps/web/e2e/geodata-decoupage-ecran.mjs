@@ -60,7 +60,8 @@ try {
     }
     // Les sections sont pliées à l'ouverture : les zones se lisent section ouverte.
     const zones = page.locator('[data-gd-section-etudes="zones"]');
-    if (await zones.count() && !(await zones.evaluate((e) => e.open))) await zones.locator("summary").first().click();
+    await zones.waitFor();
+    if (!(await zones.evaluate((e) => e.open))) await zones.locator("summary").first().click();
   };
   await ouvrirEtudes();
   const saisie = page.locator("[data-gd-zone-par-coordonnees]");

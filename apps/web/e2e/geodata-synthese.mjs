@@ -46,9 +46,9 @@ try {
   assert.equal((await lire({}, autre.page)).status(), 404, "synthèse d’un autre compte");
   assert.equal((await autre.appel("syntheses", { ...zone, base: null, contenu: contenu("x") })).statut, 404);
   const zone2 = autre.zone, cle = randomUUID();
-  const deux = await Promise.all([1, 2].map(() => autre.appel("syntheses", { ...zone2, base: null, contenu: contenu("un") }, cle)));
-  assert.deepEqual(deux.map((r) => r.statut).sort(), [200, 201], "même demande, même version");
-  assert.deepEqual(deux[0].corps, deux[1].corps);
+  const envois = await Promise.all(Array.from({ length: 8 }, () => autre.appel("syntheses", { ...zone2, base: null, contenu: contenu("un") }, cle)));
+  assert.deepEqual(envois.map((r) => r.statut).sort(), [...Array(7).fill(200), 201], "même demande, même version");
+  for (const e of envois) assert.deepEqual(e.corps, envois[0].corps);
   assert.equal((await autre.appel("syntheses", { ...zone2, base: null, contenu: contenu("autre") }, cle)).corps.error, "cle_reutilisee");
   assert.equal((await autre.appel("syntheses", { ...zone2, base: null, contenu: contenu("deux") })).corps.error, "conflit");
   assert.equal((await autre.appel("syntheses", { ...zone2, revision: zone2.revision + 1, base: 1, contenu: contenu("deux") })).corps.error, "zone_changee");

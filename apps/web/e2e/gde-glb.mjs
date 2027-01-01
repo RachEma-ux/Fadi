@@ -144,8 +144,9 @@ try {
 
       await page.goto(origine + "gde-glb");
       // Les sections d'Études sont pliées à l'ouverture : le diagramme se lance depuis les zones.
-      const zonesPliees = page.locator('[data-gd-section-etudes="zones"]:not([open]) > summary');
-      if (await zonesPliees.count()) await zonesPliees.click();
+      const zones = page.locator('[data-gd-section-etudes="zones"]');
+      await zones.waitFor();
+      if (!(await zones.evaluate((e) => e.open))) await zones.locator(":scope > summary").click();
       await page.locator("[data-gd-diagramme]").click();
       const dialogue = page.getByRole("dialog");
       const commande = dialogue.locator("[data-gd-commande-glb]");
