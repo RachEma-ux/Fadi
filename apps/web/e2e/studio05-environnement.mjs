@@ -232,11 +232,13 @@ async function recette(navigateur, langue, viewport) {
       const [reponse] = await Promise.all([
         page.waitForResponse((r) => {
           const url = new URL(r.url());
-          return r.request().method() === "GET"
+          // Une lecture à une position passe par le corps d'un POST ; les autres restent des GET.
+          const lus = url.pathname === `${api}/${id}${suffixe}` ? parametresLus(r.request()) : url.searchParams;
+          return r.request().method() === (operation === "echantillon" ? "POST" : "GET")
             && url.origin === origine.origin
             && url.pathname === `${api}/${id}${suffixe}`
-            && url.searchParams.get("revision") === revision
-            && (instantAttendu === null || url.searchParams.get("instant") === instantAttendu);
+            && lus.get("revision") === revision
+            && (instantAttendu === null || lus.get("instant") === instantAttendu);
         }),
         action(),
       ]);
