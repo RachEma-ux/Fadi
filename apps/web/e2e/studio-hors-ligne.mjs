@@ -29,12 +29,13 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { inscrireAvecContexte, inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-hors-ligne";
 mkdirSync(OUT, { recursive: true });
 const erreurs = [];
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 
 function check(nom, ok, detail = "") {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);

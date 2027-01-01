@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import pg from "pg";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const racine = fileURLToPath(new URL("../../../", import.meta.url));
 const base = process.env.BASE_URL ?? "http://localhost:3001";
@@ -46,7 +47,7 @@ async function fichier(nom, contenu, role, edition) {
 }
 let temoinB = "";
 const ANALYSES = ["statistiques", "climat", "vent", "mobilite", "environnement", "barometre"];
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }));
 try {
   await db.connect();
   const page = await navigateur.newPage();

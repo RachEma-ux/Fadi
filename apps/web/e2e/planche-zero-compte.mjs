@@ -17,6 +17,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-zero-compte";
@@ -26,7 +27,7 @@ const check = (nom, ok, detail = "") => {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
   if (!ok) echecs++;
 };
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const erreurs = [];
 const ADRESSE = "/sandbox/planches/brouillon/versions";
 

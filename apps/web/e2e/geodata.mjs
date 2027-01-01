@@ -29,6 +29,7 @@ import { adresseSansPosition, cameraGeoData, LIRE_CAMERA } from "./lib-camera-ge
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata";
@@ -2218,7 +2219,7 @@ check("GEO 08 · un tiers : carte, couche privée et fiche d'export refusées (4
 }
 
 // --- GEO 11 : sans WebGL ---
-const sansGl = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-webgl", "--disable-3d-apis"] });
+const sansGl = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-webgl", "--disable-3d-apis"] }));
 const p2 = await (await sansGl.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
 await connecter(p2, alice);
 await p2.goto(`${BASE}/geodata`);

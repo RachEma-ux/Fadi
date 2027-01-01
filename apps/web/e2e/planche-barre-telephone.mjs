@@ -8,6 +8,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
@@ -121,7 +122,7 @@ async function verifierClavier(page, racine, { la, largeur, hauteur, visible, la
   }
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--enable-unsafe-swiftshader"] });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--enable-unsafe-swiftshader"] }));
 async function ouvrir(langue, largeur, hauteur, tel) {
   const ctx = await browser.newContext({ viewport: { width: largeur, height: hauteur }, ...(tel ? { hasTouch: true, isMobile: true } : {}) });
   const page = await ctx.newPage();
