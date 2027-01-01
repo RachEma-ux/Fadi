@@ -107,6 +107,7 @@ export type AuditAction =
   // publication, décision), empreinte et états avant / après — jamais de texte de rapport.
   | "studio05.study.attached"
   | "studio05.publication.created"
+  | "studio05.publication.shape_withdrawn"
   | "studio05.measures.sent"
   | "studio05.study.sent"
   | "studio05.study.withdrawn"

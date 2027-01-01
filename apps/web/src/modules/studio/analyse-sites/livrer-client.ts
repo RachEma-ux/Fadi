@@ -5,6 +5,8 @@
  * Rien n'est inventé : une réponse mal formée est ignorée (liste) ou refusée (`null`), jamais complétée. Le rapport
  * affiché est celui que le serveur a relu sur son empreinte ; l'écran n'en recalcule rien.
  */
+import { dessinForme, lireContourForme, longueurEchelle, type ContourForme, type EtatForme } from "@parcours/domain-model";
+import { FLECHE_NORD, LIBELLES_FORME } from "../../../components/FormeZoneEtude";
 import { MESSAGES_ENVOI, MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
 import { MESSAGES_RECIT } from "./messages-recit";
 
@@ -21,7 +23,7 @@ export interface Rattachement {
 
 export interface ProjetModifiable { readonly id: string; readonly code: string; readonly nom: string }
 
-export interface PublicationListee { readonly id: string; readonly revision: number; readonly empreinte: string; readonly publieLe: string }
+export interface PublicationListee { readonly id: string; readonly revision: number; readonly empreinte: string; readonly publieLe: string; readonly forme: EtatForme | null }
 
 export type GenreCarte = keyof typeof MESSAGES_RECIT.titresDefaut;
 /** Carte citée par le rapport ; un titre vide reste vide (ASP-L13c) et s'affiche par le libellé par défaut du genre. */
@@ -78,6 +80,8 @@ export interface PublicationLue {
   readonly publieLe: string;
   readonly situation: "a-jour" | "revision-posterieure";
   readonly rapport: RapportLu;
+  /** E90 : contour montré par l'auteur, rangé à part du rapport figé ; `null` s'il ne l'est pas ou s'il est retiré. */
+  readonly forme: ContourForme | null;
 }
 
 export type EtatTransmission = "non-validee" | "approuvee" | "retiree";
@@ -122,7 +126,7 @@ export function lirePublications(v: unknown): { revisionCourante: number | null;
   return {
     revisionCourante: entier(v.revisionCourante) ? v.revisionCourante : null,
     publications: liste.flatMap((p: unknown) => objet(p) && identifiant(p.id) && entier(p.revision) && empreinte(p.empreinte) && texte(p.publieLe)
-      ? [{ id: p.id, revision: p.revision, empreinte: p.empreinte, publieLe: p.publieLe }] : []),
+      ? [{ id: p.id, revision: p.revision, empreinte: p.empreinte, publieLe: p.publieLe, forme: lireEtatForme(p.forme) }] : []),
   };
 }
 
@@ -203,8 +207,13 @@ export function lireRapport(p: unknown): RapportLu | null {
 export function lirePublication(v: unknown): PublicationLue | null {
   if (!objet(v) || !identifiant(v.id) || !texte(v.publieLe) || (v.situation !== "a-jour" && v.situation !== "revision-posterieure")) return null;
   const rapport = lireRapport(v.publication);
-  return rapport ? { id: v.id, publieLe: v.publieLe, situation: v.situation, rapport } : null;
+  return rapport ? { id: v.id, publieLe: v.publieLe, situation: v.situation, rapport, forme: lireContourForme(v.forme) } : null;
 }
+
+/** E90 : état de la forme d'une publication ; `null` si l'auteur ne l'a pas montrée, ou si l'état ne se lit pas. */
+const lireEtatForme = (v: unknown): EtatForme | null => !objet(v) ? null : v.etat === "montree" ? { etat: "montree" }
+  : v.etat === "retiree" && texte(v.retireeLe) ? { etat: "retiree", retireeLe: v.retireeLe } : null;
+export const dateForme = (iso: string) => new Date(iso).toLocaleDateString("fr-CH", { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric" });
 
 const ETATS: readonly EtatTransmission[] = ["non-validee", "approuvee", "retiree"];
 export function lireTransmissions(v: unknown): Transmission[] {
@@ -228,11 +237,11 @@ export const LIMITE_TEXTE = 2000;
 export const LIMITES_MAX = 20;
 
 /** Corps de POST /publications ; `null` si la rédaction dépasse ce que le serveur accepte. */
-export function corpsPublication(revision: number, conclusion: string, limites: readonly string[], requestId: string) {
+export function corpsPublication(revision: number, conclusion: string, limites: readonly string[], requestId: string, forme = false) {
   const c = conclusion.trim();
   const l = limites.map((x) => x.trim()).filter(Boolean);
   if (c.length > LIMITE_TEXTE || l.length > LIMITES_MAX || l.some((x) => x.length > LIMITE_TEXTE)) return null;
-  return { requestId, revision, conclusion: c === "" ? null : c, limites: l };
+  return { requestId, revision, conclusion: c === "" ? null : c, limites: l, forme };
 }
 
 /** Message d'un refus du serveur (code de l'API) ; un code inconnu reste générique, sans rien supposer. */
@@ -244,6 +253,7 @@ export function messageRefus(code: string): string {
     source_reference_unavailable: M.refusSource,
     recit_reference_unavailable: M.refusRecit,
     zone_non_publiable: M.refusZone,
+    forme_indisponible: M.refusForme,
     invalid_stored_configuration: M.refusConfiguration,
     publish_not_allowed: M.refusDiffusion,
     transmission_pending: M.refusRemiseVivante,
@@ -258,13 +268,13 @@ export function messageRefus(code: string): string {
 }
 
 /** Aperçu de publication d'une révision (lu avant l'envoi) ; `null` si la réponse est mal formée. */
-export type ApercuPublication = { readonly publiable: true; readonly zoneEtude: ZoneEtudeLue | null }
+export type ApercuPublication = { readonly publiable: true; readonly zoneEtude: ZoneEtudeLue | null; readonly forme: ContourForme | null }
   | { readonly publiable: false; readonly motif: string };
 export function lireApercuPublication(v: unknown): ApercuPublication | null {
   if (!objet(v) || typeof v.publiable !== "boolean") return null;
   if (v.publiable) {
     const zoneEtude = lireZoneEtude(v.zoneEtude);
-    return zoneEtude === undefined ? null : { publiable: true, zoneEtude };
+    return zoneEtude === undefined ? null : { publiable: true, zoneEtude, forme: lireContourForme(v.forme) };
   }
   return texte(v.motif) ? { publiable: false, motif: v.motif } : null;
 }
@@ -291,6 +301,15 @@ function mesureHtml(m: MesurePubliee | undefined): string {
     m ? ligne(P.perimetre, P.zoneEtude) + ligne(P.periode, m.periode ?? P.periodeNonEvaluee) + ligne(P.methode, m.methode) + ligne(P.date, dateMesure(m.mesureLe)) : ""}</dl>`;
 }
 
+/** Forme de la zone d'étude dans le document exporté (E90) : le même dessin qu'à l'écran, sans ressource externe. */
+function formeHtml(contour: ContourForme | null): string {
+  const d = contour && dessinForme(contour);
+  if (!d) return "";
+  const echelle = d.echelle ? `<span style="inline-size:${d.echelle.part * 100}%"><i></i>${echapper(longueurEchelle(d.echelle.metres))}</span>` : "";
+  return `<figure><svg viewBox="0 0 ${d.largeur} ${d.hauteur}" role="img" aria-label="${echapper(LIBELLES_FORME.forme)}"><path d="${d.trace}" fill="currentColor" fill-opacity=".1" fill-rule="evenodd" stroke="currentColor" stroke-width="2.5"/></svg>
+<figcaption>${echelle}<b><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true"><path d="${FLECHE_NORD}" fill="currentColor"/></svg> ${echapper(LIBELLES_FORME.nord)}</b></figcaption></figure>`;
+}
+
 /**
  * Export HTML autonome d'une publication figée : aucune ressource externe, aucun script. Le texte est échappé ; le
  * fichier reste sur l'appareil et n'est pas une remise (la mention le dit).
@@ -304,13 +323,13 @@ export function htmlPublication(p: PublicationLue, projet: string): string {
     items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : `<p>${e(vide)}</p>`;
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>${e(r.cadre.nom || M.sansTitre)}</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}dl{display:grid;grid-template-columns:auto 1fr;gap:.1rem .8rem;margin:.3rem 0 .6rem}dd{margin:0}@media(max-width:540px){dl{grid-template-columns:1fr}dd{margin-bottom:.4rem}}</style>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a}h2{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-top:1.6rem}code{font-size:.85em}small{color:#555}dl{display:grid;grid-template-columns:auto 1fr;gap:.1rem .8rem;margin:.3rem 0 .6rem}dd{margin:0}figure{margin:.5rem 0 .75rem;border:1px solid;border-radius:8px;padding:.75rem;max-width:26rem;break-inside:avoid}figure>svg{display:block;width:100%}figcaption{display:flex;justify-content:space-between;align-items:end;font-size:.85rem}figcaption span{white-space:nowrap}figcaption i{display:block;border:solid;border-width:0 1px 1px;height:6px;margin-bottom:2px}figcaption b{font-weight:400;margin-left:auto}@media(max-width:540px){dl{grid-template-columns:1fr}dd{margin-bottom:.4rem}}</style>
 </head><body>
 <p><small>STUDIO 05 · ${e(M.publicationRevision)} ${r.etudeRevision} · ${e(M.figee)}</small></p>
 <h1>${e(r.cadre.nom || M.sansTitre)}</h1>
 <p>${e(r.cadre.question)}</p>
 <p>${e([r.cadre.territoire, r.cadre.phase, r.cadre.scenario].filter(Boolean).join(" · "))}</p>
-${r.zoneEtude ? `<p>${e(texteZoneEtude(r.zoneEtude, "fr-FR"))}</p>` : ""}
+${r.zoneEtude ? `<p>${e(texteZoneEtude(r.zoneEtude, "fr-FR"))}</p>${formeHtml(p.forme)}` : ""}
 <p><small>${e(M.projet)} ${e(projet)} · ${e(M.empreinte)} <code>${e(r.empreinte)}</code></small></p>
 <h2>${e(M.sources)}</h2>
 ${liste(r.sources.map((s) => `${s.titre ? e(s.titre) + " · " : ""}<code>${e(s.id)} / ${e(s.empreinte)}</code>`), M.aucuneSourceRetenue)}

@@ -5,6 +5,7 @@ import type {
   ElementPortfolio, EtatFamillesPortfolio, FamillePortfolio, LectureVersionPortfolio, PropositionPortfolio,
   ValidationsPortfolio, VersionPortfolio, VuePortfolio,
 } from "@parcours/domain-model";
+import { FormeZoneEtude } from "../../components/FormeZoneEtude";
 import { Icon } from "../../components/Icon";
 import { ApiError, apiRequest } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
@@ -91,6 +92,7 @@ function SourcePortfolio({ element }: { element: ElementPortfolio }) {
       ) : null}
       {element.zoneEtude ? <p className="portfolio-zone-etude" data-portfolio-zone-etude><Icon name="map" />
         <span><span>{M.zoneEtudeLibelle}</span> <span translate={translateNomSaisi(element.zoneEtude.nom)}>{element.zoneEtude.nom}</span>, <span>{surfaceZoneEtude(element.zoneEtude)}</span></span></p> : null}
+      {element.zoneEtude?.forme ? <FormeZoneEtude contour={element.zoneEtude.forme} /> : null}
       {element.diagrammes?.length ? <DiagrammesCites diagrammes={element.diagrammes} /> : null}
       {element.chemin && (
         <Link className="portfolio-lien-source" to={element.chemin}>
@@ -105,7 +107,7 @@ const remplir = (gabarit: string, ...valeurs: (string | number)[]) =>
   gabarit.replace(/\{(\d+)\}/g, (_m, i: string) => String(valeurs[Number(i)] ?? ""));
 
 /**
- * Zone d'étude publiée : nom figé (saisi, jamais traduit) et surface arrondie au m², jamais sa forme ni sa position.
+ * Zone d'étude publiée : nom figé (saisi, jamais traduit) et surface arrondie au m², jamais sa position ; sa forme si l'auteur la montre (E90).
  * Règle des nombres d'interface (coordinateur, 22.12.2026) : écrits à la française, le traducteur les convertit.
  */
 export const surfaceZoneEtude = (z: NonNullable<ElementPortfolio["zoneEtude"]>) => z.surfaceM2 === null

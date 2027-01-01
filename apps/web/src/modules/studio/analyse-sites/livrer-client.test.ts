@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } from "@parcours/domain-model";
 import dico from "../../../lib/i18n/en.json";
 import {
-  cartesRefusees, corpsPublication, htmlPublication, limitesDesMesures, lirePublication, lirePublications, lireRattachement, lireSuspension, lireTransmissions,
+  cartesRefusees, corpsPublication, dateForme, htmlPublication, limitesDesMesures, lirePublication, lirePublications, lireRattachement, lireSuspension, lireTransmissions,
   lireApercuPublication, messageRefus, surfaceZoneEtude, texteZoneEtude, projetAffiche, projetsModifiables, remiseCourante, titreAffiche,
 } from "./livrer-client";
 import { MESSAGES_RECIT } from "./messages-recit";
@@ -62,7 +62,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
       { id: "12", revision: 3, empreinte: E, publieLe: "2026-12-21T14:42:00Z" },
       { id: "x", revision: 3, empreinte: E, publieLe: "2026-12-21" },
       { id: "13", revision: 0, empreinte: E, publieLe: "2026-12-21" },
-    ] })).toEqual({ revisionCourante: 4, publications: [{ id: "12", revision: 3, empreinte: E, publieLe: "2026-12-21T14:42:00Z" }] });
+    ] })).toEqual({ revisionCourante: 4, publications: [{ id: "12", revision: 3, empreinte: E, publieLe: "2026-12-21T14:42:00Z", forme: null }] });
     const t = lireTransmissions({ transmissions: [
       { id: "5", decision: "s05-5", etat: "approuvee", creeLe: "2026-12-21", decideLe: "2026-12-21", motif: "Relu." },
       { id: "4", decision: "s05-4", etat: "inconnu", creeLe: "2026-12-21" },
@@ -89,7 +89,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
   });
 
   it("borne la rédaction comme le serveur, et ne transmet jamais une conclusion vide", () => {
-    expect(corpsPublication(3, "  ", [" a ", ""], "u")).toEqual({ requestId: "u", revision: 3, conclusion: null, limites: ["a"] });
+    expect(corpsPublication(3, "  ", [" a ", ""], "u")).toEqual({ requestId: "u", revision: 3, conclusion: null, limites: ["a"], forme: false });
     expect(corpsPublication(3, "x".repeat(2001), [], "u")).toBeNull();
     expect(corpsPublication(3, "", Array(21).fill("l"), "u")).toBeNull();
   });
@@ -118,6 +118,24 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(html).toContain(MESSAGES_LIVRER.exportPasRemise);
     expect(html).toContain(LIMITE_RESULTATS_SITE.texte);
     expect(html).not.toContain("Zone d’étude");
+  });
+
+  it("E90 : lit l'état de la forme de chaque publication, et n'exporte le dessin que si elle est montrée", () => {
+    const contour = [[[[-50, -25], [50, -25], [50, 25], [-50, 25], [-50, -25]]]];
+    const lue = (forme: unknown) => lirePublication({ ...(publication({ zoneEtude: { nom: "Zone nord", surfaceM2: 5000 } }) as object), forme })!;
+    const html = htmlPublication(lue(contour), "P.118");
+    expect(html).toContain('<path d="M10 180L310 180L310 30L10 30Z"');
+    expect(html).toContain("20\u00a0m");
+    expect(html).not.toMatch(/<script|https?:\/\/|src=/);
+    for (const forme of [undefined, null, [[[[0, 0], [1, 1], [0, 0]]]]]) expect(htmlPublication(lue(forme), "P.118")).not.toContain("<figure");
+    const liste = (forme: unknown) => lirePublications({ publications: [{ id: "1", revision: 1, empreinte: E, publieLe: "2026-12-21", forme }] }).publications[0]?.forme;
+    expect(liste({ etat: "montree" })).toEqual({ etat: "montree" });
+    expect(liste({ etat: "retiree", retireeLe: "2026-12-31T23:30:00Z" })).toEqual({ etat: "retiree", retireeLe: "2026-12-31T23:30:00Z" });
+    expect(liste({ etat: "retiree" })).toBeNull();
+    // Date lue à l'heure suisse : 23 h 30 UTC est déjà le lendemain.
+    expect(dateForme("2026-12-31T23:30:00Z")).toBe("01.01.2027");
+    expect(corpsPublication(3, "", [], "u", true)).toMatchObject({ forme: true });
+    expect(messageRefus("forme_indisponible")).toBe(MESSAGES_LIVRER.refusForme);
   });
 
   it("lit et exporte la zone d'étude d'une publication par son nom et sa surface seulement", () => {
@@ -192,13 +210,13 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
 
 describe("aperçu de publication (zone d'étude)", () => {
   it("lit un motif avant l'envoi, et ignore une réponse mal formée", () => {
-    expect(lireApercuPublication({ publiable: true })).toEqual({ publiable: true, zoneEtude: null });
+    expect(lireApercuPublication({ publiable: true })).toEqual({ publiable: true, zoneEtude: null, forme: null });
     expect(lireApercuPublication({ publiable: true, zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } }))
-      .toEqual({ publiable: true, zoneEtude: { nom: "Zone nord", surfaceM2: 1235 } });
+      .toEqual({ publiable: true, zoneEtude: { nom: "Zone nord", surfaceM2: 1235 }, forme: null });
     expect(lireApercuPublication({ publiable: true, zoneEtude: { nom: "Zone nord", surfaceM2: 1.5 } })).toBeNull();
     expect(texteZoneEtude({ nom: "Zone nord", surfaceM2: 1235 }, "fr-FR")).toBe("Zone d’étude : Zone nord, 1\u202f235 m²");
     // À l'écran, la surface s'écrit à la française, quelle que soit la langue : le traducteur la convertit.
-    expect(surfaceZoneEtude({ nom: "Zone nord", surfaceM2: 1235 })).toBe("1\u202f235 m²");
+    expect(surfaceZoneEtude({ nom: "Zone nord", surfaceM2: 1235 })).toBe("1\u202f235\u00a0m²");
     expect(surfaceZoneEtude({ nom: "Zone nord", surfaceM2: null })).toBe(MESSAGES_LIVRER.surfaceNonEvaluee);
     expect(texteZoneEtude({ nom: "Zone nord", surfaceM2: null }, "fr-FR")).toBe(MESSAGES_LIVRER.zoneEtudeNonEvaluee.replace("{0}", "Zone nord"));
     expect(lireApercuPublication({ publiable: false, motif: "zone_non_publiable", message: "x" })).toEqual({ publiable: false, motif: "zone_non_publiable" });

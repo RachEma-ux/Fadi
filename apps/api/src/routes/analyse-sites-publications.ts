@@ -8,9 +8,10 @@
  *
  *   GET /studio05/api/studies/:id/rattachement   → { projet, lecture, ecriture, diffusion }
  *   PUT /studio05/api/studies/:id/rattachement   { projectId } → 200 { projet }
- *   POST /studio05/api/studies/:id/publications  { requestId, revision, conclusion, limites } → 201 { id, empreinte }
+ *   POST /studio05/api/studies/:id/publications  { requestId, revision, conclusion, limites, forme } → 201 { id, empreinte }
  *   GET  /studio05/api/studies/:id/publications  → { publications }
  *   GET  /studio05/api/studies/:id/publications/:pid → publication figée, relue sous les droits courants
+ *   DELETE /studio05/api/studies/:id/publications/:pid/forme → 200 { retireeLe } (E90, auteur seul, définitif)
  *   POST /studio05/api/studies/:id/publications/:pid/transmissions { requestId, conclusion } → 201 { id, decision, etat }
  *   GET  /studio05/api/studies/:id/publications/:pid/transmissions → { suspendue, transmissions }
  *   GET  /studio05/api/studies/:id/publications/:pid/transmissions/:did/k5 → { contenu } relu par `lireContenuK5`
@@ -32,6 +33,11 @@
  * chose est refusée (409). À chaque lecture, l'empreinte est revérifiée et les droits courants relus (QA-28) : le
  * lecteur doit encore lire le projet, et chaque source doit encore être autorisée à l'export pour le compte de
  * l'auteur ; sinon la publication n'est plus servie (422 source_reference_unavailable), sans être modifiée.
+ *
+ * E90, forme de la zone d'étude (migration 0199). L'auteur choisit, à chaque publication, de montrer le contour de la
+ * zone d'étude : en mètres depuis son propre centre, sans coordonnée. Il est rangé à part du rapport figé, dont
+ * l'empreinte ne le contient pas. Il n'est servi qu'avec le droit d'export sur le projet, relu à chaque lecture ;
+ * l'auteur peut le retirer, ce qui l'efface de la base.
  *
  * L14b2, récit (ASP-L13a). Le rapport cite les cartes à référence enregistrée de la révision (`recitCitable`), dans
  * l'ordre de l'auteur. Chaque référence est relue avant le gel : relecture complète hors transaction (un diagramme
@@ -57,14 +63,14 @@ import { z } from "zod";
 import {
   cleReferenceRecit, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireContenuK5, PREFIXE_STUDIO05,
   publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
-  type RevisionEtude, type SelectionContexteStudio05,
+  type RevisionEtude, type SelectionContexteStudio05, lireContourForme, type ContourForme, type EtatForme,
 } from "@parcours/domain-model";
 import { texteSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import * as schemaDb from "../db/schema.js";
 import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
-import { resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-contexte.js";
+import { contourZoneEtude, resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-contexte.js";
 import {
   confirmerRecit05, diagrammesCitesLisibles, diagrammesHorsZone, relireRecit05, resultatsCites05, type CarteIndisponible,
 } from "../lib/studio05-recit-relecture.js";
@@ -209,6 +215,8 @@ const publication = z.strictObject({
   revision: z.int().positive().max(2147483647),
   conclusion: z.string().max(2000).nullable(),
   limites: z.array(z.string().max(2000)).max(20).default([]),
+  // E90 : montrer la forme de la zone d'étude ; jamais repris d'une publication à l'autre.
+  forme: z.boolean().default(false),
 });
 
 type LigneRevision = { configuration: unknown; sources: RevisionEtude[] };
@@ -220,6 +228,7 @@ const MESSAGES_PUBLICATION = {
   invalid_stored_configuration: "Configuration d’étude enregistrée invalide.",
   recit_reference_unavailable: "Une carte du récit cite une référence qui ne se relit plus : retirez-la ou actualisez-la dans une nouvelle révision.",
   "reference-site-illisible": "La référence du site enregistrée ne se relit plus : reprenez-la dans une nouvelle révision.",
+  forme_indisponible: "La forme de la zone d’étude ne peut pas être montrée : décochez-la pour publier.",
   zone_non_publiable: "Publication impossible pour l’instant : une zone de contexte ou de comparaison ne se publie pas encore.",
 } as const;
 
@@ -253,7 +262,9 @@ studio05PublicationsRouter.get("/:id/apercu-publication/:revision", async (req, 
   if (zoneEtude === null) {
     return res.json({ publiable: false, motif: "source_reference_unavailable", message: MESSAGES_PUBLICATION.source_reference_unavailable });
   }
-  res.json(zoneEtude ? { publiable: true, zoneEtude } : { publiable: true });
+  // E90 : le contour qui serait montré, pour que l'auteur le voie avant de choisir.
+  const forme = zoneEtude ? await contourZoneEtude(undefined, req.user!.id, selection) : null;
+  res.json(zoneEtude ? { publiable: true, zoneEtude, forme } : { publiable: true });
 });
 
 studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
@@ -326,6 +337,9 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     // Zone d'étude : nom et surface lus sous verrou partagé, figés dans le rapport (jamais sa forme ni sa position).
     const zoneEtude = await zoneEtudePubliee(ex, utilisateur, selection, true);
     if (zoneEtude === null) return { statut: 422 as const, code: "source_reference_unavailable" as const };
+    // E90 : la forme lue sous le même verrou que le nom et la surface.
+    const forme = saisie.forme ? await contourZoneEtude(ex, utilisateur, selection) : null;
+    if (saisie.forme && !forme) return { statut: 422 as const, code: "forme_indisponible" };
     // Récit : ce que la relecture complète a lu n'a pas changé (verrou partagé, sans calcul).
     const horsZone = diagrammesHorsZone(cartes, configuration.contexteSite);
     const changees = horsZone.length > 0 ? horsZone : await confirmerRecit05(ex, utilisateur, id, cartes);
@@ -343,14 +357,17 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
       VALUES ($1, $2, $3, $4, $5, $6::jsonb) ON CONFLICT (etude_id, requete_id) DO NOTHING RETURNING id`,
     [id, saisie.revision, e.projet_id, saisie.requestId, empreinte, JSON.stringify(compose.rapport)], ex);
     if (!n) {
-      const [rejeu] = await requete<{ id: string; revision: number; empreinte: string }>(
-        "SELECT id, revision, empreinte FROM studio05_publications WHERE etude_id = $1 AND requete_id = $2", [id, saisie.requestId], ex);
-      return rejeu && rejeu.revision === saisie.revision && rejeu.empreinte === empreinte
+      const [rejeu] = await requete<{ id: string; revision: number; empreinte: string; forme: boolean }>(`
+        SELECT p.id, p.revision, p.empreinte, f.publication_id IS NOT NULL AS forme
+          FROM studio05_publications p LEFT JOIN studio05_publications_formes f ON f.publication_id = p.id
+         WHERE p.etude_id = $1 AND p.requete_id = $2`, [id, saisie.requestId], ex);
+      return rejeu && rejeu.revision === saisie.revision && rejeu.empreinte === empreinte && rejeu.forme === saisie.forme
         ? { statut: 200 as const, id: String(rejeu.id), empreinte } : { statut: 409 as const };
     }
+    if (forme) await ex.query("INSERT INTO studio05_publications_formes (publication_id, contour) VALUES ($1, $2::jsonb)", [n.id, JSON.stringify(forme)]);
     await tracer05(ex, {
       actorId: utilisateur, action: "studio05.publication.created", target: { type: "project", id: e.projet_id },
-      metadata: { etude: id, revision: saisie.revision, publication: String(n.id), empreinte }, ip: clientIp(req),
+      metadata: { etude: id, revision: saisie.revision, publication: String(n.id), empreinte, forme: saisie.forme }, ip: clientIp(req),
     });
     return { statut: 201 as const, id: String(n.id), empreinte };
   });
@@ -372,14 +389,30 @@ async function etudeLisible(id: string, utilisateur: string): Promise<{ projet: 
   return { projet: e.projet_id, revision: e.revision };
 }
 
+type LigneForme = { montree_le: string | null; retiree_le: string | null };
+const etatForme = (l: LigneForme): EtatForme | null => l.montree_le === null ? null
+  : l.retiree_le === null ? { etat: "montree" } : { etat: "retiree", retireeLe: l.retiree_le };
+
+/**
+ * E90 : contour montré avec une publication ; `null` s'il ne l'est pas, ou s'il a été retiré. L'appelant a déjà relu le
+ * droit d'export du lecteur sur le projet de la publication.
+ */
+export async function formeMontree05(publication: string, ex?: Executeur): Promise<ContourForme | null> {
+  const [l] = await requete<{ contour: unknown }>(
+    "SELECT contour FROM studio05_publications_formes WHERE publication_id = $1 AND retiree_le IS NULL", [publication], ex);
+  return l ? lireContourForme(l.contour) : null;
+}
+
 studio05PublicationsRouter.get("/:id/publications", async (req, res) => {
   const etude = await etudeLisible(req.params.id, req.user!.id);
   if (!etude) return introuvable(res);
-  const lignes = await requete<{ id: string; revision: number; empreinte: string; publie_le: string }>(
-    "SELECT id, revision, empreinte, publie_le FROM studio05_publications WHERE etude_id = $1 ORDER BY id DESC", [req.params.id]);
+  const lignes = await requete<{ id: string; revision: number; empreinte: string; publie_le: string } & LigneForme>(`
+    SELECT p.id, p.revision, p.empreinte, p.publie_le, f.montree_le, f.retiree_le
+      FROM studio05_publications p LEFT JOIN studio05_publications_formes f ON f.publication_id = p.id
+     WHERE p.etude_id = $1 ORDER BY p.id DESC`, [req.params.id]);
   res.json({
     revisionCourante: etude.revision,
-    publications: lignes.map((l) => ({ id: String(l.id), revision: l.revision, empreinte: l.empreinte, publieLe: l.publie_le })),
+    publications: lignes.map((l) => ({ id: String(l.id), revision: l.revision, empreinte: l.empreinte, publieLe: l.publie_le, forme: etatForme(l) })),
   });
 });
 
@@ -397,10 +430,38 @@ studio05PublicationsRouter.get("/:id/publications/:pid", async (req, res) => {
   // diagramme cité qui ne se relit plus (zone changée, version retirée) rend la publication illisible (422).
   const droits = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "relire");
   if (droits) return erreur(res, 422, droits, MESSAGES_PUBLICATION[droits]);
+  const forme = await projetPermis05(etude.projet, utilisateur, "export") ? await formeMontree05(pid) : null;
   res.json({
-    id: pid, publieLe: lu.ligne.publie_le, publication: lu.publication,
+    id: pid, publieLe: lu.ligne.publie_le, publication: lu.publication, forme,
     situation: etude.revision === lu.publication.etudeRevision ? "a-jour" : "revision-posterieure",
   });
+});
+
+/**
+ * E90 : retrait de la forme par l'auteur de l'étude. Il ne dépend pas des droits du moment sur le projet : l'auteur
+ * retire ce qu'il a montré. Un second retrait rend la date du premier.
+ */
+studio05PublicationsRouter.delete("/:id/publications/:pid/forme", async (req, res) => {
+  const { id, pid } = req.params;
+  if (!idValide(id) || !idValide(pid)) return introuvable(res);
+  const utilisateur = req.user!.id;
+  const retireeLe = await transaction(async (ex) => {
+    const [f] = await requete<{ retiree_le: string | null; projet_id: string }>(`
+      SELECT f.retiree_le, p.projet_id FROM studio05_publications_formes f
+        JOIN studio05_publications p ON p.id = f.publication_id JOIN studio05_etudes e ON e.id = p.etude_id
+       WHERE f.publication_id = $1 AND e.id = $2 AND e.utilisateur_id = $3 FOR UPDATE OF f`, [pid, id, utilisateur], ex);
+    if (!f) return null;
+    if (f.retiree_le !== null) return f.retiree_le;
+    const [r] = await requete<{ retiree_le: string }>(
+      "UPDATE studio05_publications_formes SET contour = NULL, retiree_le = now() WHERE publication_id = $1 RETURNING retiree_le", [pid], ex);
+    await tracer05(ex, {
+      actorId: utilisateur, action: "studio05.publication.shape_withdrawn", target: { type: "project", id: f.projet_id },
+      metadata: { etude: id, publication: pid }, ip: clientIp(req),
+    });
+    return r!.retiree_le;
+  });
+  if (retireeLe === null) return introuvable(res);
+  res.json({ retireeLe });
 });
 
 // L14c : remise K5 au Parcours.

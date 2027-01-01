@@ -30,7 +30,7 @@ const etude = {
 const etudeZone = {
   ref: { famille: "k5", decision: "etude-validee", sha256: "c".repeat(64) },
   titre: "Étude avec zone de recette", revision: "R2", chemin: null, conclusions: ["Conclusion synthétique de la zone."],
-  zoneEtude: { nom: "Zone de recette", surfaceM2: 1230174 },
+  zoneEtude: { nom: "Zone de recette", surfaceM2: 1230174, forme: [[[[-600, -450], [500, -520], [620, 480], [-200, 560], [-600, -450]]]] },
   diagrammes: [{ reserve: "auteur" }, { reserve: "auteur" }],
 };
 const etiquettes = {
@@ -211,6 +211,12 @@ try {
       const ligne = volet.locator("[data-portfolio-zone-etude]");
       await ligne.waitFor();
       assert.equal((await ligne.innerText()).replace(/[\s\u202f\u00a0]+/gu, " ").replace(/(\d)[ ,.'](?=\d{3}(?!\d))/gu, "$1").trim(), mots.zone);
+      // E90 : forme montrée par l'auteur, avec son échelle et le nord, dans la largeur de l'écran.
+      const figure = volet.locator("[data-forme-zone-etude]");
+      await figure.scrollIntoViewIfNeeded();
+      assert.match((await figure.innerText()).replace(/\s+/gu, " ").trim(), langue === "fr" ? /^500 m Nord$/ : /^500 m North$/);
+      assert.ok(await figure.evaluate((n) => { const b = n.getBoundingClientRect(); return b.width > 200 && b.left >= 0 && b.right <= innerWidth; }), "Le dessin tient dans l'écran.");
+      if (process.env.CAPTURES) await volet.screenshot({ path: `${process.env.CAPTURES}/forme-portfolio-${langue}-${largeur}.png` });
       const diagrammes = volet.locator("details.portfolio-diagrammes");
       await diagrammes.locator("summary").click();
       const reserves = volet.locator("[data-portfolio-diagramme-reserve]");

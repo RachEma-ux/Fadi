@@ -195,6 +195,20 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
   lui seul relit encore le nom et la question. Il peut la renvoyer : un second reçu s'ajoute.
 - Preuves : `remises.test.ts`, `studio05-remises.mjs` (vrai serveur). DB-3 : `analyse-sites-remises.test.ts`, CI seulement.
 
+## Forme de la zone d'étude publiée (E90, 1.01.2027)
+
+- À chaque publication, l'auteur peut cocher « Montrer aussi la forme de la zone d'étude ». La case est décochée par défaut,
+  et le choix ne passe pas à la publication suivante. Il voit le dessin avant de publier.
+- Ce qui est montré : le contour, une échelle et le nord, en mètres depuis le centre du contour. Ni longitude ni latitude ne
+  sont enregistrées avec la publication, servies ou exportées. L'écran dit qu'un contour reconnaissable peut faire retrouver
+  le lieu. Les détails plus fins qu'un deux millième de l'étendue sont omis.
+- Rangement : table `studio05_publications_formes` (migration 0199), à part du rapport figé, dont l'empreinte ne change pas.
+- Qui le voit : les comptes qui peuvent exporter le projet, droit relu à chaque lecture, dans Livrer et dans le Portfolio.
+  Jamais dans les remises, les envois vers Studio 06, les notifications ni les journaux.
+- Retrait par l'auteur seul, définitif : le contour est effacé de la base, les dates restent. Un document déjà exporté le garde.
+- Preuves : `studio05-forme.test.ts`, `studio05-contexte.test.ts`, `livrer-client.test.ts`, `studio05-zone-etude.mjs` et
+  `parcours-portfolio.mjs`. DB-3 : `analyse-sites-publications.test.ts`, CI seulement.
+
 ## Recherche d'une ville ou d'un lieu sur le globe (25.12.2026)
 
 - `GET /geodata/api/territoires/recherche?q=` cherche par le nom dans ce qui est en base : unités de tous les niveaux et

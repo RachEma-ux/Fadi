@@ -1,3 +1,5 @@
+import type { ContourForme } from "./studio05-forme.js";
+
 export type FamillePortfolio = "k4" | "k5";
 
 /** Le client propose des références relues. Le serveur décide à nouveau si elles sont utilisables. */
@@ -25,8 +27,11 @@ export interface ElementPortfolio {
    * l'élément et son empreinte restent alors ceux d'avant GDE-L12c.
    */
   diagrammes?: readonly DiagrammePortfolio[];
-  /** Zone d'étude d'une publication Studio 05 : nom figé et surface arrondie au m², jamais sa forme ni sa position. */
-  zoneEtude?: { readonly nom: string; readonly surfaceM2: number | null };
+  /**
+   * Zone d'étude d'une publication Studio 05 : nom figé et surface arrondie au m², jamais sa position. `forme` (E90) :
+   * son contour en mètres depuis son propre centre, si l'auteur la montre et si le lecteur peut exporter.
+   */
+  zoneEtude?: { readonly nom: string; readonly surfaceM2: number | null; readonly forme?: ContourForme };
 }
 
 /**

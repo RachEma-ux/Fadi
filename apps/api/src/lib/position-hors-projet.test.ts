@@ -32,6 +32,7 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "POST /studio05/api/studies/:id/publications": "étude du compte, composée de ses propres données GeoData",
   "GET /studio05/api/studies/:id/publications": "étude du compte",
   "GET /studio05/api/studies/:id/publications/:pid": "étude du compte",
+  "DELETE /studio05/api/studies/:id/publications/:pid/forme": "étude du compte : rend la seule date du retrait",
   "POST /studio05/api/studies/:id/publications/:pid/transmissions": "étude du compte",
   "GET /studio05/api/studies/:id/publications/:pid/transmissions": "étude du compte",
   "GET /studio05/api/studies/:id/publications/:pid/transmissions/:did/k5": "étude du compte",

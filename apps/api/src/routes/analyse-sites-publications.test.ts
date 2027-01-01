@@ -308,7 +308,7 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect(liste.body).toMatchObject({ revisionCourante: 2, publications: [{ id: pub.body.id, revision: 1, empreinte: pub.body.empreinte }] });
 
     const trace = await pool.query("SELECT actor_id, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.publication.created' AND actor_id = $1", [a.id]);
-    expect(trace.rows).toEqual([{ actor_id: a.id, target_id: pa, metadata: { etude: id, revision: 1, publication: pub.body.id, empreinte: pub.body.empreinte } }]);
+    expect(trace.rows).toEqual([{ actor_id: a.id, target_id: pa, metadata: { etude: id, revision: 1, publication: pub.body.id, empreinte: pub.body.empreinte, forme: false } }]);
   });
 
   it("publie une révision scellée par une comparaison (ASP-L12), et celle qui en hérite l'intention", async () => {
@@ -739,6 +739,74 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     (tx) => validationsPortfolio(tx, autoritePortfolioStudio05, { dossier, projetStudio: dossier, utilisateur }),
     ecriture ? { isolationLevel: "read committed" } : { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+
+  it("E90 : montre la forme de la zone d'étude au choix de l'auteur, sans coordonnée, aux seuls comptes qui exportent ; le retrait l'efface", async () => {
+    const a = await compte("e90-auteur");
+    const pa = await projet(a.client, "P.190");
+    const { site, zone } = await siteEtZone(a.client, "Zone à forme");
+    const cree = await a.client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Étude à forme"), selectionContexte: { site, zones: [{ role: "zone-etude", zone }] },
+    });
+    const id = String(cree.body.id);
+    const base = `${etudes}/${id}/publications`;
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const { forme } = (await a.client.get(`${etudes}/${id}/apercu-publication/1`)).body;
+    // 0,01 degré de côté : environ 1,1 km, en mètres depuis le centre ; aucune coordonnée.
+    const points = (forme as [number, number][][][]).flat(2);
+    expect(points.length).toBeGreaterThanOrEqual(5);
+    for (const [x, y] of points) { expect(Math.abs(Math.abs(x) - 556)).toBeLessThan(3); expect(Math.abs(Math.abs(y) - 553)).toBeLessThan(3); }
+
+    // Décochée, puis cochée : même rapport, même empreinte ; la forme est à part.
+    const sans = await a.client.post(base).send(demande(1));
+    const envoi = { ...demande(1), forme: true };
+    const pub = await a.client.post(base).send(envoi);
+    expect([sans.status, pub.status]).toEqual([201, 201]);
+    expect(pub.body.empreinte).toBe(sans.body.empreinte);
+    expect((await a.client.post(base).send(envoi)).status).toBe(200);
+    expect((await a.client.post(base).send({ ...envoi, forme: false })).status).toBe(409);
+    const pid = String(pub.body.id);
+    const etats = async () => (await a.client.get(base)).body.publications.map((p: { forme: unknown }) => p.forme);
+    expect(await etats()).toEqual([{ etat: "montree" }, null]);
+    expect((await a.client.get(`${base}/${sans.body.id}`)).body.forme).toBeNull();
+    const lue = (await a.client.get(`${base}/${pid}`)).body;
+    expect(lue.forme).toEqual(forme);
+    expect(JSON.stringify(lue.publication)).not.toContain("forme");
+
+    // Portfolio du projet : la forme suit le droit d'export, relu à chaque lecture.
+    const t = await a.client.post(`${base}/${pid}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect(t.status).toBe(201);
+    const admin = await administrateur("e90-admin");
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
+    await partagerEnBase(pa, admin.id, "lecteur", { canExport: false });
+    const recue = async () => (await recevoir(pa, admin.id))[0];
+    const sansDroit = await recue();
+    expect(sansDroit?.zoneEtude?.nom).toBe("Zone à forme");
+    expect(sansDroit?.zoneEtude).not.toHaveProperty("forme");
+    expect(JSON.stringify((await admin.session.get(`/projects/${pa}/portfolio/validations`)).body)).not.toContain("forme");
+    await exportAccordeEnBase(pa, admin.id, true);
+    const avecDroit = await recue();
+    expect(avecDroit?.zoneEtude?.forme).toEqual(forme);
+    expect(avecDroit?.ref.sha256).toBe(sansDroit?.ref.sha256);
+
+    // Le contour ne se change pas ; seul l'auteur le retire, une fois, et il disparaît de la base.
+    await expect(pool.query("UPDATE studio05_publications_formes SET contour = '[]' WHERE publication_id = $1", [pid])).rejects.toThrow();
+    await expect(pool.query("DELETE FROM studio05_publications_formes WHERE publication_id = $1", [pid])).rejects.toThrow();
+    expect((await admin.session.delete(`${base}/${pid}/forme`)).status).toBe(404);
+    expect((await a.client.delete(`${base}/${sans.body.id}/forme`)).status).toBe(404);
+    const retrait = await a.client.delete(`${base}/${pid}/forme`);
+    expect(retrait.status).toBe(200);
+    expect((await a.client.delete(`${base}/${pid}/forme`)).body).toEqual(retrait.body);
+    expect((await pool.query("SELECT contour FROM studio05_publications_formes WHERE publication_id = $1", [pid])).rows).toEqual([{ contour: null }]);
+    expect(await etats()).toEqual([{ etat: "retiree", retireeLe: retrait.body.retireeLe }, null]);
+    const apres = (await a.client.get(`${base}/${pid}`)).body;
+    expect(apres.forme).toBeNull();
+    expect(apres.publication).toEqual(lue.publication);
+    expect((await recue())?.zoneEtude).not.toHaveProperty("forme");
+    // Le journal dit le geste, jamais le contour.
+    const traces = await pool.query("SELECT action, metadata FROM admin.audit_log WHERE actor_id = $1 AND action IN ('studio05.publication.created', 'studio05.publication.shape_withdrawn') ORDER BY id", [a.id]);
+    expect(traces.rows).toHaveLength(3);
+    expect(traces.rows[2]).toEqual({ action: "studio05.publication.shape_withdrawn", metadata: { etude: id, publication: pid } });
+  });
 
   it("fait recevoir par le Portfolio la seule publication approuvée, sous les droits courants, jusqu'au retrait (ASP-L14d)", async () => {
     const a = await compte("asp-l14d-auteur");

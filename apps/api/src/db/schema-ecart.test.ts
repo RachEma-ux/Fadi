@@ -135,6 +135,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.studio05_envois",
   // Migration 0159 : remises pour consultation vers Sandbox et Dessin.
   "public.studio05_remises",
+  // E90 (migration 0199) : forme de la zone d’étude montrée avec une publication, au choix de son auteur.
+  "public.studio05_publications_formes",
   // ASP-L11 (migration 0125) : reçus figés des scénarios Sandbox et Dessin rattachés à une révision d’étude.
   "public.studio05_scenarios",
   // ECO-L01 (migration 0103) : études économiques autonomes Studio 06 et leurs révisions immuables ; ECO-L08b (0113) : publications figées ; ECO-L08b-2 (0114) : décisions K5.

@@ -9,10 +9,11 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "../../../components/comptes/ComptesUI";
+import { FormeZoneEtude } from "../../../components/FormeZoneEtude";
 import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
-  cartesRefusees, corpsPublication, dateMesure, htmlPublication, limitesDesMesures, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireSuspension, lireTransmissions,
+  cartesRefusees, corpsPublication, dateForme, dateMesure, htmlPublication, limitesDesMesures, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireSuspension, lireTransmissions,
   mesureNonEvaluee, messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
   type ApercuPublication, type CarteRefusee, type MesurePubliee, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Suspension, type Transmission,
 } from "./livrer-client";
@@ -84,6 +85,9 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   const [limites, setLimites] = useState<string[]>([]);
   const [limite, setLimite] = useState("");
   const [avecConclusion, setAvecConclusion] = useState(false);
+  /** E90 : case décochée à chaque publication ; le choix vaut pour la révision où il est fait. */
+  const [formePour, setFormePour] = useState<string | null>(null);
+  const [retrait, setRetrait] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   /** Relecture après un geste : ce qui est affiché reste en place, les gestes attendent. */
   const [relit, setRelit] = useState(false);
@@ -239,6 +243,18 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   }
 
   const { rattachement: r, publications, transmissions, suspension, envois, apercu: apercuPublication } = lecture;
+  const revisionForme = etude.id + "/" + etude.revision;
+  const contourPropose = apercuPublication?.publiable ? apercuPublication.forme : null;
+  const montrerForme = contourPropose !== null && formePour === revisionForme;
+  const retirerForme = (publication: string) => {
+    setRetrait(null);
+    void geste("publications", async () => {
+      await apiRequest(chemin + "/publications/" + publication + "/forme", { method: "DELETE" });
+      // La publication ouverte ne garde pas à l'écran une forme retirée.
+      setVue((v) => (v?.id === publication ? { ...v, forme: null } : v));
+      recharger();
+    });
+  };
   const motifPublication = apercuPublication && !apercuPublication.publiable ? messageRefus(apercuPublication.motif) : null;
   // Retour d'un geste, affiché dans le panneau où il a été fait.
   const retour = (zone: Zone) => (
@@ -374,25 +390,41 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
           </label>
           <Bouton icone="plus" disabled={!limite.trim() || limites.length >= 20} onClick={() => { setLimites([...limites, limite.trim()]); setLimite(""); }}>{M.ajouter}</Bouton>
           </SectionPliee>
+          {apercuPublication?.publiable && apercuPublication.zoneEtude && (
+            <>
+              <p className="as-aide" data-livrer-zone-etude>
+                <span>{M.apercuZoneEtude}</span> <NomEtSurface zone={apercuPublication.zoneEtude} />. <span>{montrerForme ? M.apercuZoneEtudeForme : M.apercuZoneEtudeLimite}</span>
+              </p>
+              {contourPropose && (
+                <label className="as-case">
+                  <input type="checkbox" checked={montrerForme} disabled={attente} onChange={(e) => setFormePour(e.target.checked ? revisionForme : null)} />
+                  <strong>{M.montrerForme}</strong>
+                </label>
+              )}
+              {montrerForme && (
+                <div data-livrer-forme="">
+                  <p className="as-aide">{M.formeApercu}</p>
+                  <FormeZoneEtude contour={contourPropose} />
+                  <p className="as-aide">{M.formeRetrait}</p>
+                </div>
+              )}
+            </>
+          )}
           <div className="as-livrer-actions">
             <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || attente || motifPublication !== null || limiteEnAttente(limite)} onClick={() => void geste("publier", async () => {
-              const corps = corpsPublication(etude.revision, conclusion, limites, crypto.randomUUID());
+              const corps = corpsPublication(etude.revision, conclusion, limites, crypto.randomUUID(), montrerForme);
               if (!corps) {
                 setRefus({ zone: "publier", code: "redaction", message: M.refusRedaction, cartes: [] });
                 return;
               }
               await apiRequest(chemin + "/publications", { method: "POST", body: JSON.stringify(corps) });
               setStatut(M.publie);
+              setFormePour(null);
               recharger();
             })}>{M.publier}</Bouton>
           </div>
           {motifPublication && <p className="as-refus" role="status" data-livrer-motif-publication>{motifPublication}</p>}
           {limiteEnAttente(limite) && <p className="as-refus" role="status" data-livrer-motif-limite="">{M.motifLimiteNonAjoutee}</p>}
-          {apercuPublication?.publiable && apercuPublication.zoneEtude && (
-            <p className="as-aide" data-livrer-zone-etude>
-              <span>{M.apercuZoneEtude}</span> <LigneZoneEtude zone={apercuPublication.zoneEtude} />. <span>{M.apercuZoneEtudeLimite}</span>
-            </p>
-          )}
           {retour("publier")}
         </section>
 
@@ -415,6 +447,9 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                   {/* Règle du 22.12.2026 : l'empreinte, identifiant technique, se lit dans « Références techniques », entière. */}
                   <ReferencesTechniques titre={M.referencesTechniques} libelle={M.empreinte} data-livrer-publication-empreinte=""
                     lignes={[{ cle: p.id, texte: p.empreinte }]} />
+                  {p.forme && <p className="as-aide" data-livrer-etat-forme={p.forme.etat}>
+                    {p.forme.etat === "montree" ? M.formeMontree : remplir(M.formeRetiree, dateForme(p.forme.retireeLe))}
+                  </p>}
                   <div className="as-livrer-actions">
                     <Bouton icone="review" disabled={attente} onClick={() => void geste("publications", async () => setVue(await lirePub(p.id)))}>{M.voir}</Bouton>
                     <Bouton icone="studio-print" disabled={attente || impression} onClick={() => void geste("publications", async () => {
@@ -425,12 +460,18 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                       const lu = await lirePub(p.id);
                       telecharger("studio-05-publication-" + p.id + ".html", htmlPublication(lu, projetTexte));
                     })}>{M.exporterHtml}</Bouton>
+                    {p.forme?.etat === "montree" && <Bouton icone="studio-delete" disabled={attente} onClick={() => setRetrait(p.id)}>{M.retirerForme}</Bouton>}
                   </div>
                 </li>
               ))}
             </ul>
           )}
           <p className="as-aide">{M.exportPasRemise}</p>
+          {retrait !== null && createPortal(
+            <ConfirmDialog title={M.confirmerRetraitForme} confirmLabel={M.retirerForme} annulerDabord onClose={() => setRetrait(null)} onConfirm={() => retirerForme(retrait)}>
+              <p>{M.retraitFormeEffet}</p>
+              <p>{M.retraitFormeDefinitif}</p>
+            </ConfirmDialog>, document.body)}
           {retour("publications")}
         </SectionPliee>
 
@@ -492,7 +533,8 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               <h2>{vue.rapport.cadre.nom ? <span translate="no">{vue.rapport.cadre.nom}</span> : M.sansTitre}</h2>
               <p translate="no">{vue.rapport.cadre.question}</p>
               <p translate="no">{[vue.rapport.cadre.territoire, vue.rapport.cadre.phase, vue.rapport.cadre.scenario].filter(Boolean).join(" · ")}</p>
-              {vue.rapport.zoneEtude && <p data-livrer-vue-zone-etude><LigneZoneEtude zone={vue.rapport.zoneEtude} /></p>}
+              {vue.rapport.zoneEtude && <p data-livrer-vue-zone-etude><span>{M.zoneEtudeLibelle}</span> <NomEtSurface zone={vue.rapport.zoneEtude} /></p>}
+              {vue.rapport.zoneEtude && vue.forme && <FormeZoneEtude contour={vue.forme} />}
               <h3>{M.sources}</h3>
               {vue.rapport.sources.length === 0 ? <p>{M.aucuneSourceRetenue}</p> : <ul>{vue.rapport.sources.map((s) => (
                 <li key={s.id}>{s.titre ? <span translate="no">{s.titre}</span> : <span>{M.sourceSansTitre}</span>}</li>
@@ -543,7 +585,7 @@ function Mesure({ mesure }: { mesure: MesurePubliee | undefined }) {
   );
 }
 
-/** Zone d'étude à l'écran : libellé traduit, nom saisi jamais traduit, surface écrite à la française. */
-function LigneZoneEtude({ zone }: { zone: ZoneEtudeLue }) {
-  return <><span>{M.zoneEtudeLibelle}</span> <span translate={translateNomSaisi(zone.nom)}>{zone.nom}</span>, <span>{surfaceZoneEtude(zone)}</span></>;
+/** Zone d'étude à l'écran : nom saisi jamais traduit, surface écrite à la française. */
+function NomEtSurface({ zone }: { zone: ZoneEtudeLue }) {
+  return <><span translate={translateNomSaisi(zone.nom)}>{zone.nom}</span>, <span>{surfaceZoneEtude(zone)}</span></>;
 }

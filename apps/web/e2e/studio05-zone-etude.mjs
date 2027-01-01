@@ -2,7 +2,8 @@
 // Un compte inscrit par le lien du courriel prépare par l'API un projet, une zone GeoData synthétique (carré construit
 // par une fonction, aucune coordonnée réelle) et deux études rattachées : l'une retient la zone comme zone d'étude,
 // l'autre comme zone de contexte. Dans Livrer, avant l'envoi, l'auteur lit exactement ce que les membres liront de la
-// zone (nom et surface, ni forme ni position, nom réservé aux membres qui peuvent exporter) ; l'étude à zone de contexte
+// zone (nom et surface, ni forme ni position, nom réservé aux membres qui peuvent exporter), puis choisit ou non de montrer
+// la forme (E90 : case décochée à chaque fois, aperçu, retrait définitif confirmé) ; l'étude à zone de contexte
 // montre son motif, visible et non recouvert, et Publier reste inactif. La publication garde le nom et la surface figés.
 // Le rattachement à un projet, définitif, se confirme : la fenêtre le dit et nomme le projet.
 // Passages : FR 1280, FR 390, EN 1280, EN 390. CAPTURES=<dossier> enregistre les vues.
@@ -19,19 +20,29 @@ const NOM_ZONE = "Zone de recette";
 const TEXTES = {
   fr: {
     etudes: "Études", choisir: "Choisir une étude", ouvrir: "Ouvrir", publier: "Publier", voir: "Voir",
-    apercu: (s) => `Ce que les membres du projet liront de la zone d’étude : Zone d’étude : ${NOM_ZONE}, ${s} m². Ni sa forme ni sa position ; le nom n’est lu que par les membres qui peuvent exporter.`,
+    apercu: (s) => `Ce que les membres du projet liront de la zone d’étude : ${NOM_ZONE}, ${s} m². Ni sa forme ni sa position ; le nom n’est lu que par les membres qui peuvent exporter.`,
     vue: (s) => `Zone d’étude : ${NOM_ZONE}, ${s} m²`,
     lireProjets: "Rattacher à un projet", projet: "Projet de rattachement", rattacher: "Rattacher au projet", rattachee: "Rattachée",
     confirmer: "Rattacher définitivement l’étude ?", definitif: "Ce rattachement est définitif : l’étude ne pourra plus être détachée ni changer de projet.",
     motif: "Publication impossible pour l’instant : une zone de contexte ou de comparaison ne se publie pas encore.",
+    limiteForme: "Sa position n’est pas montrée ; le nom et la forme ne sont lus que par les membres qui peuvent exporter.",
+    montrerForme: "Montrer aussi la forme de la zone d’étude", forme: "Forme de la zone d’étude", nord: "Nord",
+    lieu: "Un contour reconnaissable peut quand même faire retrouver le lieu.", garde: "Un document déjà exporté la garde.",
+    montree: "Forme montrée aux membres du projet qui peuvent exporter.", retirer: "Retirer la forme", question: "Retirer la forme de cette publication ?",
+    definitifForme: "C’est définitif : pour la montrer de nouveau, publiez une nouvelle révision. Un document déjà exporté la garde.", retiree: /^Forme retirée par l’auteur le \d{2}\.\d{2}\.\d{4}\.$/,
   },
   en: {
     etudes: "Studies", choisir: "Choose a study", ouvrir: "Open", publier: "Publish", voir: "View",
-    apercu: (s) => `What project members will read of the study area: Study area: ${NOM_ZONE}, ${s} m². Neither its shape nor its position; the name is read only by members who can export.`,
+    apercu: (s) => `What project members will read of the study area: ${NOM_ZONE}, ${s} m². Neither its shape nor its position; the name is read only by members who can export.`,
     vue: (s) => `Study area: ${NOM_ZONE}, ${s} m²`,
     lireProjets: "Attach to a project", projet: "Project to attach to", rattacher: "Attach to the project", rattachee: "Attached",
     confirmer: "Attach the study permanently?", definitif: "This attachment is permanent: the study can no longer be detached or moved to another project.",
     motif: "Publication not possible yet: a context or comparison area cannot be published yet.",
+    limiteForme: "Its position is not shown; the name and shape are read only by members who can export.",
+    montrerForme: "Also show the shape of the study area", forme: "Shape of the study area", nord: "North",
+    lieu: "A recognisable outline may still reveal the place.", garde: "A document already exported keeps it.",
+    montree: "Shape shown to project members who can export.", retirer: "Withdraw the shape", question: "Withdraw the shape from this publication?",
+    definitifForme: "This is permanent: to show it again, publish a new revision. A document already exported keeps it.", retiree: /^Shape withdrawn by the author on \d{2}\.\d{2}\.\d{4}\.$/,
   },
 };
 // Séparateur de milliers ôté : le nombre s'écrit à la française et le traducteur le convertit (règle du 22.12.2026).
@@ -66,7 +77,7 @@ try {
   const site = await api("POST", "/sites/api/sites", { fiche: { nom: "Site de recette" },
     parcelle: { vertices: carre(1000, 1000, 20).slice(0, 4), crs: "EPSG:26191", units: "m", officialArea: 400 } });
   const zone = await api("POST", "/geodata/api/zones", { nature: "zone", nom: NOM_ZONE, provenance: "dessin",
-    geometrie: { type: "Polygon", coordinates: [carre(1, 2, 0.01)] } });
+    geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.012, 2.0015], [1.0135, 2.007], [1.0065, 2.0062], [1.0055, 2.0105], [0.9988, 2.009], [1, 2]]] } });
   const surface = Math.round(zone.aireM2);
   const configuration = (nom) => ({
     schema: "studio05-brouillon/1", cadre: { nom, territoire: "Territoire de recette", question: "Question de recette", scenario: "A", phase: "Opportunité" },
@@ -189,6 +200,74 @@ try {
     const publications = module.locator('details[data-livrer-section="publications"]');
     await publications.waitFor();
     if (!await publications.evaluate((d) => d.open)) await publications.locator(":scope > summary").click();
+
+    // E90 : la forme, au choix de l'auteur.
+    const caseForme = module.getByRole("checkbox", { name: t.montrerForme, exact: true });
+    const figure = module.locator('[data-livrer-section="publier"] [data-forme-zone-etude]');
+    assert.equal(await caseForme.isChecked(), false, "La case est décochée à chaque publication.");
+    assert.equal(await figure.count(), 0);
+    if (CAPTURES) await module.locator('[data-livrer-section="publier"]').screenshot({ path: `${CAPTURES}/forme-1-decochee-${langue}-${largeur}.png` });
+    await caseForme.check();
+    await figure.waitFor();
+    const annonce = espaces(await module.locator('[data-livrer-section="publier"]').innerText());
+    for (const phrase of [t.limiteForme, t.lieu, t.garde, t.nord]) assert.ok(annonce.includes(phrase), phrase);
+    assert.ok(/(^|\s)500 m(\s|$)/u.test(annonce), "La barre d'échelle est ronde.");
+    assert.equal(await figure.getByRole("img", { name: t.forme, exact: true }).count(), 1);
+    // Amené au bas de l'écran (tabulation, défilement), le bouton ne passe pas sous la barre du téléphone.
+    assert.ok(await publier.evaluate((n) => {
+      n.scrollIntoView({ block: "end", behavior: "instant" });
+      const b = n.getBoundingClientRect();
+      return n.contains(document.elementFromPoint(b.left + b.width / 2, b.bottom - 2));
+    }), "La barre du bas ne recouvre pas Publier.");
+    await motifVisible(publier, "Publier reste visible et atteignable sous le dessin.");
+    if (CAPTURES) await page.screenshot({ path: `${CAPTURES}/forme-2-cochee-${langue}-${largeur}.png` });
+    const chemin = `/studio05/api/studies/${avecZone}/publications`;
+    const [envoi] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === chemin && r.status() === 201),
+      publier.click(),
+    ]);
+    assert.equal(envoi.request().postDataJSON().forme, true);
+    const derniere = publications.locator(".as-publications > li").first();
+    await derniere.getByText(t.montree, { exact: true }).waitFor();
+    assert.equal(await caseForme.isChecked(), false, "Le choix ne passe pas à la publication suivante.");
+    const [lecture] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "GET" && new RegExp(`^${chemin}/\\d+$`).test(new URL(r.url()).pathname)),
+      derniere.getByRole("button", { name: t.voir, exact: true }).click(),
+    ]);
+    const servie = await lecture.json();
+    assert.ok(Math.max(...servie.forme.flat(3).map(Math.abs)) > 500, "Le contour est en mètres.");
+    assert.ok(!JSON.stringify(servie.publication).includes("forme"), "Le rapport figé ne porte pas la forme.");
+    const dessin = module.locator(".as-livrer-apercu [data-forme-zone-etude]");
+    await motifVisible(dessin.locator("figcaption"), "Le dessin de la publication est visible, échelle et nord compris.");
+    if (CAPTURES) await module.locator(".as-livrer-apercu article.as-paper").screenshot({ path: `${CAPTURES}/forme-3-lue-${langue}-${largeur}.png` });
+    if (CAPTURES) await publications.screenshot({ path: `${CAPTURES}/forme-3-liste-${langue}-${largeur}.png` });
+    const exporter = async () => {
+      const [f] = await Promise.all([page.waitForEvent("download"),
+        derniere.getByRole("button", { name: langue === "fr" ? "Exporter en HTML" : "Export HTML", exact: true }).click()]);
+      let contenu = "";
+      for await (const morceau of await f.createReadStream()) contenu += morceau.toString();
+      return contenu;
+    };
+    assert.ok((await exporter()).includes("<figure>"), "Le document exporté porte le dessin.");
+    const retraits = [];
+    page.on("request", (r) => { if (r.method() === "DELETE") retraits.push(new URL(r.url()).pathname); });
+    const fenetre = page.getByRole("dialog", { name: t.question, exact: true });
+    await derniere.getByRole("button", { name: t.retirer, exact: true }).click();
+    await motifVisible(fenetre.getByText(t.definitifForme, { exact: true }), "Le retrait est dit définitif avant le geste.");
+    if (CAPTURES) await page.screenshot({ path: `${CAPTURES}/forme-4-confirmation-${langue}-${largeur}.png` });
+    await page.keyboard.press("Enter");
+    await fenetre.waitFor({ state: "detached" });
+    assert.deepEqual(retraits, [], "renoncer n'envoie rien");
+    await derniere.getByRole("button", { name: t.retirer, exact: true }).click();
+    await fenetre.locator("[data-confirm]").click();
+    const etatForme = derniere.locator('[data-livrer-etat-forme="retiree"]');
+    await etatForme.waitFor();
+    assert.match(espaces(await etatForme.innerText()), t.retiree);
+    assert.equal(retraits.length, 1);
+    await dessin.waitFor({ state: "detached" });
+    assert.equal(await derniere.getByRole("button", { name: t.retirer, exact: true }).count(), 0);
+    assert.ok(!(await exporter()).includes("<figure>"), "Une forme retirée ne s'exporte plus.");
+    if (CAPTURES) await publications.screenshot({ path: `${CAPTURES}/forme-5-retiree-${langue}-${largeur}.png` });
     await module.getByRole("button", { name: t.voir, exact: true }).first().click();
     const vue = module.locator("[data-livrer-vue-zone-etude]");
     await vue.waitFor();

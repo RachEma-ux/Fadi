@@ -167,6 +167,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   // Studio 05, publication et remise (ASP-L14).
   "studio05.study.attached": "Étude de site rattachée au projet",
   "studio05.publication.created": "Révision d’une étude de site publiée pour le projet",
+  "studio05.publication.shape_withdrawn": "Forme de la zone d’étude retirée d’une publication par son auteur",
   "studio05.measures.sent": "Mesures d’une étude de site envoyées à une étude économique",
   "studio05.study.sent": "Étude de site envoyée pour consultation à une Planche ou à un dessin",
   "studio05.study.withdrawn": "Étude de site retirée d’un dessin du projet par son auteur",

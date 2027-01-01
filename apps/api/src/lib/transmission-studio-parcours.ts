@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   cleEtudeStudio, cleReferenceModele, diagrammesCitesSite, idDecisionK5Studio05, lireContenuK5, lireContratK4, lireHandoffK5, memePublication,
   memePublicationSite, referenceK5Publication, referenceK5PublicationSite, texteContrat,
-  type AutoriteHandoffK5, type ContenuK5, type ContexteHandoffK5, type ContratK4,
+  type AutoriteHandoffK5, type ContenuK5, type ContexteHandoffK5, type ContratK4, type ContourForme,
   type DecisionHandoffK5, type DecisionK4, type DecisionK5, type DiagrammePortfolio, type DroitsReferencesContrat, type ElementPortfolio,
   type FamillePortfolio, type PorteeK5, type PublicationEconomique, type PublicationHandoffK5, type PublicationSite,
   type ReferenceK4, type ReferenceK5, type ReferencePortfolio,
@@ -41,6 +41,8 @@ type SourceStudio05 = {
   readonly contenu: unknown;
   /** Auteur de la publication : lui seul lit l'adresse des diagrammes cités ; tout autre lecteur lit « réservé ». */
   readonly auteur?: string;
+  /** E90 : contour montré par l'auteur, lu seulement si ce lecteur peut exporter le projet ; hors de toute empreinte. */
+  readonly forme?: ContourForme;
 };
 /** Publication figée de Studio 06 (ECO-L08b-3) : relue telle qu'enregistrée, avec le contenu K5 proposé. */
 type SourceStudio06 = {
@@ -201,12 +203,12 @@ function qualifierStudio05(source: SourceStudio05, decision: DecisionK5, droits:
   const titre = nom.trim() ? nom : question;
   if (!texteContrat(titre, 500)) return null;
   // Visa du 22.12.2026 : un lecteur autre que l'auteur lit « un diagramme réservé à l'auteur », sans titre ni
-  // identifiant ; la zone d'étude n'est lue que par son nom et sa surface figés.
+  // identifiant ; la zone d'étude est lue par son nom et sa surface figés, et par sa forme si l'auteur la montre (E90).
   const cites = diagrammesCitesSite(source.publication.rapport.recit);
   const diagrammes: DiagrammePortfolio[] = source.auteur !== undefined && source.auteur === droits.lecteur
     ? cites : cites.map(() => ({ reserve: "auteur" as const }));
   const zone = source.publication.rapport.zoneEtude;
-  return elementStudio(source, contenu, reference, titre, diagrammes, zone ? { nom: zone.nom, surfaceM2: zone.surfaceM2 } : undefined);
+  return elementStudio(source, contenu, reference, titre, diagrammes, zone ? { nom: zone.nom, surfaceM2: zone.surfaceM2, ...(source.forme ? { forme: source.forme } : {}) } : undefined);
 }
 
 /**

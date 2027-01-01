@@ -6,7 +6,7 @@ import type { Executeur } from "./geodata/acces.js";
 
 // Le pool réel exige une base de test attestée (DB-3) : il n'est jamais ouvert ici.
 vi.mock("../db/client.js", () => ({ pool: { query: () => { throw new Error("aucune base dans ce test"); } } }));
-import { contexteSansOriginePrivee, motifContexteStudio05, resoudreContexteStudio05, zoneEtudePubliee } from "./studio05-contexte.js";
+import { contexteSansOriginePrivee, contourZoneEtude, motifContexteStudio05, resoudreContexteStudio05, zoneEtudePubliee } from "./studio05-contexte.js";
 
 const ANNEAU = [[6.6301, 46.5201], [6.6309, 46.5201], [6.6309, 46.5206], [6.6301, 46.5206], [6.6301, 46.5201]];
 
@@ -136,6 +136,17 @@ describe("Studio 05 — zone d'étude estimée tirée du contour du site", () =>
     expect(await zoneEtudePubliee(ex(), "u1", selection(), true)).toBeUndefined();
     const sansAire = executeur({ zone: false, aire: null, zonesGeoData: [{ ...zone, aire_m2: null }] }).ex;
     expect(await zoneEtudePubliee(sansAire, "u1", citee("4"), false)).toEqual({ nom: "Zone nord", surfaceM2: null });
+  });
+
+  it("E90 : le contour de la zone d'étude se lit à la même révision, et ne se complète jamais", async () => {
+    const carre = [[[-5, -5], [5, -5], [5, 5], [-5, 5], [-5, -5]]];
+    const lire = (forme: unknown, revision = "4") => contourZoneEtude(
+      executeur({ zone: false, aire: null, zonesGeoData: [{ id: "z1", revision: 4, revision_geometrie: 4, aire_m2: 1, forme } as never] }).ex, "u1",
+      { ...selection(), zones: [{ role: "zone-etude", zone: { id: "z1", revision } }] });
+    expect(await lire({ type: "Polygon", coordinates: carre })).toEqual([carre]);
+    expect(await lire({ type: "MultiPolygon", coordinates: [carre, carre] })).toEqual([carre, carre]);
+    expect(await lire({ type: "Polygon", coordinates: carre }, "3")).toBeNull();
+    for (const forme of [null, { type: "Point", coordinates: [0, 0] }, { type: "Polygon", coordinates: [] }]) expect(await lire(forme)).toBeNull();
   });
 
   it("dit pourquoi un contexte ne se relit plus : site modifié, contour modifié, zone retirée ; sinon rien", async () => {

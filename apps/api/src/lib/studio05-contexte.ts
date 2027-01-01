@@ -1,7 +1,9 @@
 import { polygonArea, type Point2 } from "@parcours/core-geometry";
 import {
+  lireContourForme,
   SiteContextSchema,
   type ContexteSiteStudio05,
+  type ContourForme,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { requete, type Executeur } from "./geodata/acces.js";
@@ -199,4 +201,30 @@ export async function nomsContexteStudio05(ex: Executeur | undefined, utilisateu
     for (const z of zones) if (z.nom?.trim()) noms[z.id] = z.nom;
   }
   return noms;
+}
+
+/**
+ * E90 : contour de la zone d'étude d'une sélection, en mètres depuis son propre centre (x vers l'est, y vers le nord),
+ * pour le dessin d'une publication. Même portée que `zoneEtudePubliee`. Les détails plus fins que le dessin (un deux
+ * millième de l'étendue) sont omis. `null` si la zone ne se relit plus, ou si son contour n'est pas une surface.
+ */
+export async function contourZoneEtude(ex: Executeur | undefined, utilisateur: string, selection: SelectionContexteStudio05 | null): Promise<ContourForme | null> {
+  const reference = selection?.zones.find(({ role }) => role === "zone-etude")?.zone;
+  if (!reference) return null;
+  const [z] = await requete<{ revision: number; revision_geometrie: number | null; forme: { type?: unknown; coordinates?: unknown } | null }>(`
+    WITH zone AS (
+      SELECT z.revision, z.revision_geometrie, z.geom, ST_Centroid(z.geom) AS centre
+        FROM geodata_zones z JOIN geodata_espaces e ON e.id = z.espace_id
+       WHERE e.proprietaire_id = $1 AND e.type = 'personnel' AND e.etat = 'actif'
+         AND z.id = $2 AND z.nature = 'zone' AND z.etat = 'active'
+    ), plane AS (
+      SELECT zone.*, ST_Transform(geom, '+proj=aeqd +datum=WGS84 +units=m +no_defs +lat_0=' || ST_Y(centre) || ' +lon_0=' || ST_X(centre)) AS plan FROM zone
+    ), centree AS (
+      SELECT plane.*, ST_Translate(plan, -(ST_XMin(plan) + ST_XMax(plan)) / 2, -(ST_YMin(plan) + ST_YMax(plan)) / 2) AS locale,
+             GREATEST(ST_XMax(plan) - ST_XMin(plan), ST_YMax(plan) - ST_YMin(plan)) / 2000 AS pas FROM plane
+    )
+    SELECT revision, revision_geometrie, ST_AsGeoJSON(ST_Force2D(ST_SimplifyPreserveTopology(locale, pas)), 2)::jsonb AS forme FROM centree`,
+  [utilisateur, reference.id], ex);
+  if (!z || !memeContour(z, Number(reference.revision))) return null;
+  return lireContourForme(z.forme?.type === "Polygon" ? [z.forme.coordinates] : z.forme?.type === "MultiPolygon" ? z.forme.coordinates : null);
 }

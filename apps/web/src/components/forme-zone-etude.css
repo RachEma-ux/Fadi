@@ -1,0 +1,43 @@
+/* E90 : forme d'une zone d'étude, à la couleur du texte qui l'entoure. */
+.forme-zone-etude {
+  margin: 8px 0 12px;
+  padding: 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  max-inline-size: 26rem;
+  box-sizing: border-box;
+  break-inside: avoid;
+}
+.forme-zone-etude > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+.forme-zone-etude > svg path {
+  fill: currentColor;
+  fill-opacity: 0.1;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.forme-zone-etude figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  font-size: 13px;
+}
+.forme-zone-etude-echelle { white-space: nowrap; }
+.forme-zone-etude-echelle i {
+  display: block;
+  block-size: 6px;
+  margin-block-end: 2px;
+  border: solid currentColor;
+  border-width: 0 1px 1px;
+}
+.forme-zone-etude-nord {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.forme-zone-etude-nord svg { fill: currentColor; }

@@ -50,6 +50,6 @@ export const MESSAGES_PORTFOLIO = {
   // Zone d'étude d'une publication Studio 05 et diagramme réservé (visa du coordinateur, 22.12.2026).
   diagrammeReserve: "Un diagramme réservé à l’auteur",
   zoneEtudeLibelle: "Zone d’étude :",
-  surfaceM2: "{0} m²",
+  surfaceM2: "{0} m²",
   surfaceNonEvaluee: "surface non évaluée",
 } as const;
