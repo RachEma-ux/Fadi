@@ -27,7 +27,7 @@ export interface Forme {
  * la zone dans GeoData.
  */
 export const RETIRES = mots(`
-  address adresse altitude altitudeZero bbox bounds commune coordinates declination declinationSource emplacement
+  address adresse altitude altitudeZero bbox bounds commune contourMontre coordinates declination declinationSource emplacement
   empreinteGeoData empriseCouverte
   fuseau geographic georeference georeferencement lat latitude lieu localisation lon longitude parcelNumber
   parcoursPresentation referenceGeoData sourceFile sourceFilename zoneId zoningGeographic

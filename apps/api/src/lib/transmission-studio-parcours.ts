@@ -208,7 +208,7 @@ function qualifierStudio05(source: SourceStudio05, decision: DecisionK5, droits:
   const diagrammes: DiagrammePortfolio[] = source.auteur !== undefined && source.auteur === droits.lecteur
     ? cites : cites.map(() => ({ reserve: "auteur" as const }));
   const zone = source.publication.rapport.zoneEtude;
-  return elementStudio(source, contenu, reference, titre, diagrammes, zone ? { nom: zone.nom, surfaceM2: zone.surfaceM2, ...(source.forme ? { forme: source.forme } : {}) } : undefined);
+  return elementStudio(source, contenu, reference, titre, diagrammes, zone ? { nom: zone.nom, surfaceM2: zone.surfaceM2, ...(source.forme ? { contourMontre: source.forme } : {}) } : undefined);
 }
 
 /**

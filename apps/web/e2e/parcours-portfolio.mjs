@@ -30,7 +30,7 @@ const etude = {
 const etudeZone = {
   ref: { famille: "k5", decision: "etude-validee", sha256: "c".repeat(64) },
   titre: "Étude avec zone de recette", revision: "R2", chemin: null, conclusions: ["Conclusion synthétique de la zone."],
-  zoneEtude: { nom: "Zone de recette", surfaceM2: 1230174, forme: [[[[-600, -450], [500, -520], [620, 480], [-200, 560], [-600, -450]]]] },
+  zoneEtude: { nom: "Zone de recette", surfaceM2: 1230174, contourMontre: [[[[-600, -450], [500, -520], [620, 480], [-200, 560], [-600, -450]]]] },
   diagrammes: [{ reserve: "auteur" }, { reserve: "auteur" }],
 };
 const etiquettes = {

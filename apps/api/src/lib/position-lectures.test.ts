@@ -18,6 +18,7 @@ const LECTURES: Readonly<Record<string, string>> = {
   "lib/atelier-refexterne.ts controlerRattachements": EXPORT,
   "lib/atelier-refexterne.ts etatReferences": EXPORT,
   "lib/atelier-refexterne.ts modelesPourMiseAJour": EXPORT,
+  "lib/autorite-portfolio-studio05.ts autoritePortfolioStudio05": EXPORT,
   "lib/autorite-portfolio-studio05.ts peutLire": "projet de l'adresse, reçu en paramètre",
   "lib/autorite-portfolio-studio06.ts peutLire": "projet de l'adresse, reçu en paramètre",
   "lib/dessin-sessions.ts droitDansSession": EXPORT,

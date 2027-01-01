@@ -781,11 +781,11 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const recue = async () => (await recevoir(pa, admin.id))[0];
     const sansDroit = await recue();
     expect(sansDroit?.zoneEtude?.nom).toBe("Zone à forme");
-    expect(sansDroit?.zoneEtude).not.toHaveProperty("forme");
-    expect(JSON.stringify((await admin.session.get(`/projects/${pa}/portfolio/validations`)).body)).not.toContain("forme");
+    expect(sansDroit?.zoneEtude).not.toHaveProperty("contourMontre");
+    expect(JSON.stringify((await admin.session.get(`/projects/${pa}/portfolio/validations`)).body)).not.toContain("contourMontre");
     await exportAccordeEnBase(pa, admin.id, true);
     const avecDroit = await recue();
-    expect(avecDroit?.zoneEtude?.forme).toEqual(forme);
+    expect(avecDroit?.zoneEtude?.contourMontre).toEqual(forme);
     expect(avecDroit?.ref.sha256).toBe(sansDroit?.ref.sha256);
 
     // Le contour ne se change pas ; seul l'auteur le retire, une fois, et il disparaît de la base.
@@ -801,7 +801,7 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const apres = (await a.client.get(`${base}/${pid}`)).body;
     expect(apres.forme).toBeNull();
     expect(apres.publication).toEqual(lue.publication);
-    expect((await recue())?.zoneEtude).not.toHaveProperty("forme");
+    expect((await recue())?.zoneEtude).not.toHaveProperty("contourMontre");
     // Le journal dit le geste, jamais le contour.
     const traces = await pool.query("SELECT action, metadata FROM admin.audit_log WHERE actor_id = $1 AND action IN ('studio05.publication.created', 'studio05.publication.shape_withdrawn') ORDER BY id", [a.id]);
     expect(traces.rows).toHaveLength(3);

@@ -28,10 +28,10 @@ export interface ElementPortfolio {
    */
   diagrammes?: readonly DiagrammePortfolio[];
   /**
-   * Zone d'étude d'une publication Studio 05 : nom figé et surface arrondie au m², jamais sa position. `forme` (E90) :
+   * Zone d'étude d'une publication Studio 05 : nom figé et surface arrondie au m², jamais sa position. `contourMontre` (E90) :
    * son contour en mètres depuis son propre centre, si l'auteur la montre et si le lecteur peut exporter.
    */
-  zoneEtude?: { readonly nom: string; readonly surfaceM2: number | null; readonly forme?: ContourForme };
+  zoneEtude?: { readonly nom: string; readonly surfaceM2: number | null; readonly contourMontre?: ContourForme };
 }
 
 /**
