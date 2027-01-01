@@ -193,7 +193,7 @@ Avant de changer le calcul, rejouer [les témoins des documents](../../../packag
 ## Checkpoint CE-06, Voie B — B6e (7.12.2026)
 
 - La [fiche de décision B6e](ce-06/B6E-ARTEFACTS-OBJET.md) a été intégrée par [#805](https://github.com/RachEma-ux/Fadi/pull/805) avec la version initiale de B6c. [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928) · [Regroupement](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481937437)
-- Reprendre le workflow manuel B0e de `1ed54181` et la preuve sur volume B6d de `358043cd`. Qualifier B0e et la restauration conjointe PostgreSQL/S3 sur des cibles isolées autorisées. Faire viser dans #825 le support retenu pour chaque famille et ses règles de droits et de purge. [Protocole B0e](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879711334) · [Remise intégrée B6d](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880865444) · [Coordination](https://github.com/RachEma-ux/Fadi/issues/825)
+- B0e est joué en préproduction : [série du 1.1.2027](ce-00/B0E-PREPROD-2027-01-01.md), avec ce qui reste à mesurer. Reprendre la preuve sur volume B6d de `358043cd`. Qualifier la restauration conjointe PostgreSQL/S3 sur des cibles isolées autorisées. Faire viser dans #825 le support retenu pour chaque famille et ses règles de droits et de purge. [Protocole B0e](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879711334) · [Remise intégrée B6d](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880865444) · [Coordination](https://github.com/RachEma-ux/Fadi/issues/825)
 
 ## Checkpoint CE-00 / CE-07, Voie B · Report B7a (20.12.2026)
 

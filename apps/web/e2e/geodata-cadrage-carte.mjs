@@ -123,7 +123,8 @@ await scenario("A (geste avant le site)", { avecSite: true, retenir: true }, asy
   const apresGeste = await attendreCamera(page, (c) => !proche(c, depart, 1e-4));
   check("A : le geste déplace la carte", !proche(apresGeste, depart, 1e-4), `${depart} → ${apresGeste}`);
   relacher();
-  await page.locator("[data-gd-moteur][data-gd-site-prive-carte]:not([data-gd-site-prive-carte=''])").waitFor({ timeout: 15000 }).catch(() => {});
+  const arrive = await page.locator("[data-gd-moteur][data-gd-site-prive-carte]:not([data-gd-site-prive-carte=''])").waitFor({ timeout: 15000 }).then(() => true, () => false);
+  check("A : le site est bien arrivé après le geste", arrive);
   await page.waitForTimeout(2500);
   const fin = await camera(page);
   check("A : le site arrive ensuite, la carte garde la vue de la personne (X-263)", proche(fin, apresGeste, 1e-4), `${apresGeste} → ${fin}`);

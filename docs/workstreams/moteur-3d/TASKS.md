@@ -51,7 +51,7 @@ P.118 : vérification du contour S01 effectuée par la recette geodata-diagramme
 
 - [ ] Mission Dot : compléter la caractérisation CE-00 et qualifier les contrats après l’audit initial du [volet de pilotage](MISSION-DOT-FADI.md).
 - [x] Voie B, CE-00 : B0a [inventaire C01–C48](ce-00/B0A-INVENTAIRE.md), B0b [graphe](ce-00/B0B-GRAPHE-DEPENDANCES.md), B0c [algorithmes](ce-00/B0C-ALGORITHMES.md) (PR #748, fusionnée).
-- [x] Voie B, B0e local ([rapport non qualifiant](ce-00/B0E-SERVEUR-LOCAL.md)) et B1 ([ADR-COMPUTE-01](../../continuity/decisions/ADR-COMPUTE-01.md) accepté, règle de frontière) : PR #752 fusionnée ; restent B0e qualifié (préprod) et B0f (couverture, Dot).
+- [x] Voie B, B0e local ([rapport non qualifiant](ce-00/B0E-SERVEUR-LOCAL.md)) et B1 ([ADR-COMPUTE-01](../../continuity/decisions/ADR-COMPUTE-01.md) accepté, règle de frontière) : PR #752 fusionnée ; B0e joué en préproduction : [série du 1.1.2027](ce-00/B0E-PREPROD-2027-01-01.md), en partie pour le processeur, les entrées-sorties et les quotas.
 - [x] Voie B, B2 + B3 (primitives neutres dans `lib/calcul`, pilote Sandbox) : PR #756 fusionnée.
 - [x] Voie B, B4 (gestionnaire de ressources C05 neutre, Manifold partagé) : [#770 fusionnée](https://github.com/RachEma-ux/Fadi/pull/770).
 - [x] Voie B, B4 OCCT navigateur, tranche 1. Worker commun intégré sur la branche Claude en `4f73913b`. Base de la tranche 2 après report de main en `94b483c0`. [Quittance d’intégration](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877498590)

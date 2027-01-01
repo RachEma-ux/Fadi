@@ -13,6 +13,8 @@ const ancre=[0.004,0.006];
 const options=["illustratif","estime","mesure","calcule"].map((statut,i)=>({coucheId,versionId,
   preuve:!i?{statut,source}:{statut,source,methode:"T08",versionMethode:"v1",titre:"T08",indicateurId:"i"+i,
     code:"t08",unite:"m",valeur:i===2?0:i,position:ancre}}));
+// Preuves de remplacement, une par essai : jamais vues avant, donc absentes de l'historique relu.
+for(const i of [4,5])options.push({...options[3],preuve:{...options[3].preuve,indicateurId:"i"+i,valeur:i}});
 const serveur=await createServer({root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
   esbuild:{jsx:"automatic"},server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]}});
 await serveur.listen();
@@ -136,8 +138,26 @@ try{
       assert.equal(versions.length,avant+1);
       assert.equal(versions.at(-1).annotations[0].repere.preuve,null);
     }
+    // L08 : un repère supprimé avant le retrait de sa pièce ne reprend pas sa mesure quand Annuler le ramène.
+    catalogue="complet";
+    await btn("Calques","Layers").click();
+    await btn("Annotations","Annotations").click();
+    await choix.selectOption("2");
+    await preuve.getByText(t("Mesuré","Measured"),{exact:true}).waitFor();
+    await btn("Supprimer","Delete").click();
+    await marque.waitFor({state:"detached"});
+    await btn("Calques","Layers").click();
+    catalogue="vide";
+    const relecture=page.waitForResponse("**/diagrammes/reperes");
+    await btn("Annotations","Annotations").click();
+    assert.ok((await relecture).request().postDataJSON().references.some(x=>x.indicateurId==="i2"));
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await btn("Annuler","Undo").click();
+    await marque.waitFor();
+    assert.match(await marque.locator(".gd-repere-texte").innerText(),/Non évaluée|Not evaluated/);
     if((lang==="fr"&&width===1280)||(lang==="en"&&width===390)){
       const legende=d.locator(".gd-reperes button");
+      let rang=2;
       for(const [status,remplacer,duo] of [
         [404,false,false],[200,false,false],[404,true,false],
         [404,true,true],[200,true,true],[404,false,true],[200,false,true],
@@ -164,10 +184,15 @@ try{
         await btn("Annotations","Annotations").click();
         const requete=await depart;
         assert.equal(requete.method(),"POST");
-        assert.deepEqual(requete.postDataJSON().references,
-          (duo?["i2","i1"]:["i2"]).map(indicateurId=>({coucheId,indicateurId,code:"t08"})));
+        // Les preuves affichées d'abord, puis celles que seuls Annuler et Rétablir remontreraient (L08), chacune une fois.
+        const affichees=duo?["i2","i1"]:["i2"],references=requete.postDataJSON().references;
+        assert.deepEqual(references.slice(0,affichees.length),affichees.map(indicateurId=>({coucheId,indicateurId,code:"t08"})));
+        assert.equal(new Set(references.map(x=>x.indicateurId)).size,references.length);
+        if(remplacer)rang++;
+        const nouvelle=options[rang].preuve;
+        if(remplacer)assert.ok(!references.some(x=>x.indicateurId===nouvelle.indicateurId));
         // Témoin inverse : une nouvelle référence rend le retrait précédent caduc.
-        if(remplacer)await choix.selectOption("3");
+        if(remplacer)await choix.selectOption(String(rang));
         if(duo)await legende.last().click(); // La légende présente le dernier repère ajouté en premier.
         await btn("Calques","Layers").click();
         const retour=page.waitForResponse(r=>r.request()===requete);
@@ -183,13 +208,13 @@ try{
         const envoyee=preuves[0];
         if(duo){
           assert.equal(preuves.length,2);
-          assert.deepEqual(preuves[1],remplacer?options[3].preuve:null);
-          if(remplacer)assert.match(await legende.first().innerText(),/3 m/);
+          assert.deepEqual(preuves[1],remplacer?nouvelle:null);
+          if(remplacer)assert.ok((await legende.first().innerText()).includes(nouvelle.valeur+" m"));
           else assert.ok((await legende.first().innerText()).includes(t("Non évaluée","Not evaluated")));
         }
         if(remplacer&&!duo){
-          assert.deepEqual(envoyee,options[3].preuve);
-          for(const texte of textes)assert.match(texte,/3 m/);
+          assert.deepEqual(envoyee,nouvelle);
+          for(const texte of textes)assert.ok(texte.includes(nouvelle.valeur+" m"));
         }else if(envoyee!==null||textes.some(texte=>!texte.includes(t("Non évaluée","Not evaluated"))||
           !texte.includes(t("Sans preuve","No evidence"))||/Mesuré|Measured|0 m/.test(texte))){
           ecarts.push({lang,width,status,duo,remplacer,textes,valeurs:preuves.map(p=>p?.valeur??null)});

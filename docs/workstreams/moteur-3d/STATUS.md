@@ -211,7 +211,7 @@ La version de calcul entre dans les empreintes des vues, feuilles et maquettes I
 ## CE-06, Voie B — B6e, artefacts terrain et stockage objet (7.12.2026)
 
 - **Fiche acceptée, support à décider** — La [fiche B6e](ce-06/B6E-ARTEFACTS-OBJET.md) compare volume seul, objet seul et miroir pour les exports et dérivés terrain et décrit le comportement des exports après B5 [#753](https://github.com/RachEma-ux/Fadi/pull/753). [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
-- Le protocole manuel B0e est intégré sur la branche dédiée à `1ed54181`. Les témoins B6d sur volume sont intégrés sur la branche Compute à `358043cd`. L’exécution qualifiante B0e, la restauration conjointe PostgreSQL/S3 et le choix du support restent à établir. Préproduction non évaluée pour B6e. [B0e](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879711334) · [Témoins B6d](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880865444) · [Mandat documentaire](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880785502)
+- Le protocole manuel B0e est intégré sur la branche dédiée à `1ed54181`. Les témoins B6d sur volume sont intégrés sur la branche Compute à `358043cd`. B0e est joué en préproduction ([série du 1.1.2027](ce-00/B0E-PREPROD-2027-01-01.md)) ; la restauration conjointe PostgreSQL/S3 et le choix du support restent à établir. Préproduction non évaluée pour B6e. [B0e](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879711334) · [Témoins B6d](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880865444) · [Mandat documentaire](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880785502)
 
 ## CE-00 / CE-07, Voie B · Référence B0d et protocole B7a (20.12.2026)
 

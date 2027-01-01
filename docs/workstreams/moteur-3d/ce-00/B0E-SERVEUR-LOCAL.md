@@ -70,6 +70,8 @@ Trois défauts de `traiterUnExport`, hors de la PR de robustesse (#751) :
 
 ## 5. Ce qui reste pour B0e qualifié (préprod)
 
+Série jouée le 1er janvier 2027 : [B0E-PREPROD-2027-01-01.md](B0E-PREPROD-2027-01-01.md) dit ce qui est prouvé et ce qui manque encore.
+
 - Rejouer E1 à E5 et l'essai du §3 dans les conteneurs (limites 2 Gio / 2 CPU et 3 Gio / 2 CPU), PostgreSQL 17 + PostGIS, avec la base distante d'un autre conteneur.
 - Mesurer la durée d'indisponibilité de l'API relancée par Docker après une coupure de la base.
 - Vérifier le nombre réel de connexions (API, travailleur, import) contre `max_connections`.
