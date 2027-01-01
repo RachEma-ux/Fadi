@@ -782,7 +782,8 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre, li
       ...(s.mm && s.mm !== "absente-ou-mixte" && Object.hasOwn(m.annotations?.materiaux ?? {}, s.mm.id) ? { matiere: s.mm.id } : {}),
       ...(g ? { genreMetier: g } : {}),
     });
-    return s;
+    // Un corps reçu incomplet ne donne pas non plus sa surface au groupe qui le contient.
+    return videsNonPercesDe(o, d) || importeEnPartieDe(d) ? { ...s, support: null } : s;
   }
   try {
     genre("mur", m.annotations?.murs);
