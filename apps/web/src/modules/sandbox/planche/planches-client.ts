@@ -5,6 +5,7 @@
  * les règles de ce navigateur (`lireEnregistrementPlanche`, `jugerOperationsDeclarees`) : elles sont d'abord appliquées
  * ici, pour ne pas envoyer ce qu'il refuserait.
  */
+import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { corpsJson } from "./corps-compresse";
 import { limiteDessin, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, type InfosPlancheCompte, type Modele, type OperationDeclaree, type OperationRefusee, type RegistreVersions } from "@parcours/sandbox-planche-model";
 
@@ -91,9 +92,9 @@ export async function lirePlancheServeur(id: string): Promise<(PlancheServeur & 
 }
 
 /** Limite du dessin d'une Planche ; la taille gardée sur le compte n'est demandée que pour un dessin au-delà de la limite commune. */
-async function limitePour(id: string, octets: number): Promise<number> {
+async function limitePour(id: string, octets: number, signal: AbortSignal): Promise<number> {
   if (octets <= limiteDessin()) return limiteDessin();
-  const r = await appeler(ADRESSE_PLANCHES);
+  const r = await appeler(ADRESSE_PLANCHES, { signal });
   const corps: unknown = r?.ok ? await r.json().catch(() => null) : null;
   const gardee: unknown = estObjet(corps) && Array.isArray(corps["planches"]) ? corps["planches"].find((p: unknown) => estObjet(p) && p["id"] === id) : null;
   return limiteDessin(estObjet(gardee) && typeof gardee["taille"] === "number" ? gardee["taille"] : undefined);
@@ -101,15 +102,17 @@ async function limitePour(id: string, octets: number): Promise<number> {
 
 /** Envoie un enregistrement fait sur `versionBase` (0 = absente du serveur). */
 export async function envoyerPlanche(id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]): Promise<IssueEnvoi> {
+  // Relevé avant toute attente : peser et compresser prennent du temps, et l'envoi reste celui du compte qui l'a demandé.
+  const signal = signalDuCompte();
   const dessin = JSON.stringify(modele);
   const local = lireEnregistrementPlanche({ nom, modele: JSON.parse(dessin), versionBase, operations });
   if (!local.ok) return { genre: "refus", champ: local.champ, operation: null };
   // Pesé avant l'envoi : un dessin que le serveur refusera pour sa taille ne monte pas à chaque enregistrement.
-  const octets = new Blob([dessin]).size, limite = await limitePour(id, octets);
+  const octets = new Blob([dessin]).size, limite = await limitePour(id, octets, signal);
   const tropLourd: IssueEnvoi = { genre: "trop-lourd", octets, limite };
   if (octets > limite) return tropLourd;
   const envoi = await corpsJson(JSON.stringify({ nom, versionBase, operations }).slice(0, -1), ',"modele":', dessin, "}");
-  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", ...envoi });
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", ...envoi, signal });
   if (!r) return { genre: "hors-ligne" };
   const rep: unknown = await r.json().catch(() => null);
   const b = estObjet(rep) ? rep : {};
@@ -178,9 +181,10 @@ export type SortJalon = "range" | "taille" | "refus" | "attente" | "ailleurs";
 
 /** Range le contenu figé d'un jalon ; pesé avant l'envoi, un contenu trop lourd ne monte pas à chaque enregistrement. */
 export async function envoyerJalonServeur(id: string, jalon: string, contenu: string): Promise<Exclude<SortJalon, "ailleurs">> {
+  const signal = signalDuCompte();
   const octets = new Blob([contenu]).size;
-  if (octets > (await limitePour(id, octets))) return "taille";
-  const r = await appeler(adresseJalon(id, jalon), { method: "PUT", ...(await corpsJson(JSON.stringify({ contenu }))) });
+  if (octets > (await limitePour(id, octets, signal))) return "taille";
+  const r = await appeler(adresseJalon(id, jalon), { method: "PUT", ...(await corpsJson(JSON.stringify({ contenu }))), signal });
   if (!r) return "attente";
   if (r.status === 200 || r.status === 201) return "range";
   return r.status === 413 ? "taille" : r.status === 400 ? "refus" : "attente";
