@@ -23,8 +23,8 @@ export type EtatReferences = "lisibles" | "source_reference_unavailable" | "reci
 export interface DetailDecision extends LigneDecision {
   readonly empreinte: string; readonly decideLe: string | null; readonly motif: string | null;
   readonly etudeArchivee: boolean; readonly propre: boolean;
-  readonly conclusions: readonly { readonly id: string; readonly texte: string | null; readonly empreinte: string }[];
-  /** `null` : le compte ne lit pas le projet (règle D-2 / UM-4), ou l'étude est archivée. */
+  readonly conclusions: readonly { readonly id: string; readonly texte: string | null; readonly empreinte: string | null }[];
+  /** `null` : le compte ne lit pas le projet (règle D-2 / UM-4), l'étude est archivée, ou une référence ne se relit plus. */
   readonly rapport: RapportLu | null;
   readonly references: EtatReferences;
   /** Limite d'emprise au sol que porte la publication ; `null` : aucune. */
@@ -75,8 +75,8 @@ function lireLimite(v: unknown): LimiteDemandee | null {
 export function lireDecision(v: unknown): DetailDecision | null {
   const ligne = lireLigne(v);
   if (!ligne || !objet(v) || !texte(v.empreinte) || !Array.isArray(v.conclusions)) return null;
-  const conclusions = v.conclusions.map((c: unknown) => objet(c) && texte(c.id) && texte(c.empreinte)
-    ? { id: c.id, texte: texte(c.texte) ? c.texte : null, empreinte: c.empreinte } : null);
+  const conclusions = v.conclusions.map((c: unknown) => objet(c) && texte(c.id)
+    ? { id: c.id, texte: texte(c.texte) ? c.texte : null, empreinte: texte(c.empreinte) ? c.empreinte : null } : null);
   if (conclusions.some((c) => c === null)) return null;
   const r = v.referencesCourantes;
   return {

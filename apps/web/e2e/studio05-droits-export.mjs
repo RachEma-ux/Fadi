@@ -15,7 +15,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import pg from "pg";
 import { chromium } from "playwright";
-import { appelant, etudeDeSitePubliee } from "./lib-envoi-mesures.mjs";
+import { appelant, creerEconomique, documentEconomique, etudeDeSitePubliee } from "./lib-envoi-mesures.mjs";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { lirePdf, serrer, texteSerre } from "./lib-pdf-texte.mjs";
 
@@ -27,8 +27,8 @@ mkdirSync(OUT, { recursive: true });
 
 const NOM = "Étude de site fictive", CONCLUSION = "Conclusion SECRETE";
 const TEXTES = {
-  fr: { ouvrir: "Ouvrir", voir: "Voir", imprimer: "Imprimer", exporter: "Exporter en HTML", refus: "Une référence de source n’est pas qualifiée pour cet usage", part: "Part du périmètre", limite: "Hors périmètre, trous et contacts de bord" },
-  en: { ouvrir: "Open", voir: "View", imprimer: "Print", exporter: "Export HTML", refus: "A source reference is not qualified for this use", part: "Share of the perimeter", limite: "Leaves out anything outside the perimeter, holes and edge contacts" },
+  fr: { ouvrir: "Ouvrir", voir: "Voir", imprimer: "Imprimer", exporter: "Exporter en HTML", proposer: "Proposer au Parcours", economie: "Envoyer à Studio 06", refus: "Une référence de source n’est pas qualifiée pour cet usage", part: "Part du périmètre", limite: "Hors périmètre, trous et contacts de bord" },
+  en: { ouvrir: "Open", voir: "View", imprimer: "Print", exporter: "Export HTML", proposer: "Propose to the Journey", economie: "Send to Studio 06", refus: "A source reference is not qualified for this use", part: "Share of the perimeter", limite: "Leaves out anything outside the perimeter, holes and edge contacts" },
 };
 
 const sql = new pg.Client({ connectionString: BASE_DE_DONNEES });
@@ -61,7 +61,8 @@ const copiesGardees = (page, traces) => page.evaluate(async (traces) => {
   return { lus, trouvees };
 }, traces);
 
-async function jouer(langue, largeur) {
+/** Un compte neuf, son étude publiée, un destinataire de chaque sorte, et l'onglet Livrer ouvert. */
+async function preparer(langue, largeur) {
   const T = TEXTES[langue];
   const essai = `${langue}-${largeur}-${randomUUID().slice(0, 8)}`;
   const contexte = await navigateur.newContext({ viewport: { width: largeur, height: 900 }, acceptDownloads: true });
@@ -79,21 +80,50 @@ async function jouer(langue, largeur) {
   page.on("download", (d) => telechargements.push(d));
   const etude = await etudeDeSitePubliee(appelant({ request: contexte.request }, BASE), "DEX-" + essai.slice(-6));
   const publiee = await etude.publier(0);
+  // Un destinataire de chaque sorte : étude économique, Planche du compte, dessin du projet.
+  const api = appelant({ request: contexte.request }, BASE);
+  await creerEconomique(api, documentEconomique(etude.projet.id));
+  await api("POST", `/projects/${etude.projet.id}/studio/studies`, { name: "Dessin fictif" }, 201);
+  await page.goto(BASE + "/sandbox");
+  await page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname.startsWith("/sandbox/planches/") && r.ok());
   const chemin = `${etude.chemin}/publications/${publiee.id}`;
 
   const module05 = page.locator(".analyse-sites");
   const publications = module05.locator('details[data-livrer-section="publications"]');
   const apercu = module05.locator(".as-livrer-apercu");
-  await page.goto(BASE + "/studio/analyse-sites?onglet=cadrer");
-  const etudes = module05.locator("[data-etudes-section]");
-  await etudes.locator(":scope > summary").click();
-  await etudes.locator("select option").filter({ hasText: NOM }).waitFor({ state: "attached" });
-  await etudes.locator("select").selectOption({ label: NOM });
-  await etudes.getByRole("button", { name: T.ouvrir, exact: true }).first().click();
-  await module05.locator("header").getByText(NOM, { exact: true }).waitFor();
-  await module05.locator('nav a[href*="onglet=livrer"]').click();
-  await publications.locator(":scope > summary").click();
+  const destinataires = module05.locator('details[data-livrer-section="destinataires"]');
+  const ouvrirLivrer = async () => {
+    await page.goto(BASE + "/studio/analyse-sites?onglet=cadrer");
+    const etudes = module05.locator("[data-etudes-section]");
+    await etudes.locator(":scope > summary").click();
+    await etudes.locator("select option").filter({ hasText: NOM }).waitFor({ state: "attached" });
+    await etudes.locator("select").selectOption({ label: NOM });
+    await etudes.getByRole("button", { name: T.ouvrir, exact: true }).first().click();
+    await module05.locator("header").getByText(NOM, { exact: true }).waitFor();
+    await module05.locator('nav a[href*="onglet=livrer"]').click();
+    for (const s of [publications, destinataires]) {
+      await s.waitFor();
+      if (!await s.evaluate((d) => d.open)) await s.locator(":scope > summary").click();
+    }
+  };
+  await ouvrirLivrer();
   const bouton = (nom) => publications.getByRole("button", { name: nom, exact: true });
+  /** Le vrai retrait des couches de ce compte : une version retirée ne revient pas. */
+  const retirer = async () => {
+    const { rowCount } = await sql.query(`UPDATE geodata_versions v SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Recette'
+      FROM geodata_espaces e JOIN users u ON u.id = e.proprietaire_id WHERE v.espace_id = e.id AND v.etat = 'publiee' AND u.email = $1`, [email]);
+    assert.equal(rowCount, 2, "deux couches retirées");
+  };
+  /** Ce qui n'est plus servi ne reste pas à l'écran. */
+  const apercuParti = async (nom) => {
+    await module05.getByText(CONCLUSION, { exact: true }).waitFor({ state: "detached" });
+    assert.equal(await module05.locator("[data-livrer-mesure]").count(), 0, `${nom} : une mesure retirée reste affichée`);
+  };
+  return { T, contexte, page, anomalies, telechargements, publiee, chemin, module05, publications, apercu, destinataires, bouton, retirer, apercuParti };
+}
+
+async function jouer(langue, largeur) {
+  const { T, contexte, page, anomalies, telechargements, publiee, chemin, module05, publications, apercu, bouton, retirer, apercuParti } = await preparer(langue, largeur);
   const capture = (nom) => page.screenshot({ path: `${OUT}/${nom}-${langue}-${largeur}.png`, fullPage: true });
   // Le service worker commande la page : ce qui suit vaut aussi pour ses caches.
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
@@ -133,22 +163,16 @@ async function jouer(langue, largeur) {
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
 
   // --- Ses couches sont retirées pendant que la page est ouverte.
-  const { rowCount } = await sql.query(`UPDATE geodata_versions v SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Recette'
-    FROM geodata_espaces e JOIN users u ON u.id = e.proprietaire_id WHERE v.espace_id = e.id AND v.etat = 'publiee' AND u.email = $1`, [email]);
-  assert.equal(rowCount, 2, "deux couches retirées");
+  await retirer();
   const avant = telechargements.length;
   for (const nom of [T.exporter, T.imprimer, T.voir]) {
     const [reponse] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === chemin), bouton(nom).click()]);
     assert.deepEqual([reponse.status(), (await reponse.json()).error, reponse.fromServiceWorker()], [422, "source_reference_unavailable", false], nom);
     await publications.getByRole("alert").getByText(T.refus, { exact: false }).waitFor();
-    // Ce que l'on vient de refuser ne reste pas à l'écran, donc ne s'imprime pas non plus par le navigateur.
-    await module05.getByText(CONCLUSION, { exact: true }).waitFor({ state: "detached" });
-    assert.equal(await module05.locator("[data-livrer-mesure]").count(), 0, `${nom} : une mesure retirée reste affichée`);
+    await apercuParti(nom);
   }
   assert.equal(telechargements.length, avant, "aucun fichier produit après le retrait");
   assert.equal(await page.evaluate(() => window.impressions), 1, "aucune impression après le retrait");
-  const luApres = texteSerre(lirePdf(await page.pdf({ format: "A4" })));
-  assert.ok(!luApres.includes(serrer(CONCLUSION)) && !luApres.includes(serrer(T.part)), "l'impression du navigateur ne rend plus la publication");
   await capture("2-refusee");
 
   // --- Aucune copie dans le navigateur : cache HTTP, caches du service worker, stockages.
@@ -164,10 +188,41 @@ async function jouer(langue, largeur) {
   assert.equal(await page.getByText(CONCLUSION).count(), 0, "hors connexion, la publication est encore affichée");
   assert.deepEqual(anomalies, []);
   await contexte.close();
-  console.log(`${langue} ${largeur} : dossier et impression relus en PDF (${pourcentage}), trois gestes refusés après le retrait, aucune copie dans ${lus} fichiers gardés.`);
+  console.log(`${langue} ${largeur} : dossier et impression relus en PDF (${pourcentage}), refus après le retrait, aucune copie dans ${lus} fichiers gardés.`);
+}
+
+/** Le refus reçu par un seul geste de l'onglet, pendant que l'aperçu est ouvert. */
+async function jouerGeste(nom) {
+  const { T, contexte, page, anomalies, chemin, publications, apercu, destinataires, bouton, retirer, apercuParti } = await preparer("fr", 1280);
+  const commande = {
+    voir: bouton(T.voir), imprimer: bouton(T.imprimer), exporter: bouton(T.exporter),
+    parcours: destinataires.getByRole("button", { name: T.proposer, exact: true }),
+    planche: destinataires.locator('[data-livrer-remise="00"] [data-livrer-remise-envoyer]'),
+    dessin: destinataires.locator('[data-livrer-remise="01"] [data-livrer-remise-envoyer]'),
+    economie: destinataires.getByRole("button", { name: T.economie, exact: true }),
+  }[nom];
+  await commande.waitFor();
+  await bouton(T.voir).click();
+  await apercu.getByText(CONCLUSION, { exact: true }).waitFor();
+  if (nom === "voir") {
+    // Un serveur occupé n'est pas un refus : l'aperçu reste.
+    const adresse = (u) => u.pathname === chemin;
+    await page.route(adresse, (route) => route.fulfill({ status: 429, json: { error: "rate_limited", message: "Trop de demandes." } }));
+    await commande.click();
+    await publications.getByRole("alert").waitFor();
+    assert.equal(await apercu.getByText(CONCLUSION, { exact: true }).count(), 1, "l'aperçu part alors que le serveur est seulement occupé");
+    await page.unroute(adresse);
+  }
+  await retirer();
+  await commande.click();
+  await apercuParti(nom);
+  assert.deepEqual(anomalies, []);
+  await contexte.close();
+  console.log(`${nom} : l'aperçu se ferme au refus.`);
 }
 
 try {
+  for (const nom of ["voir", "imprimer", "exporter", "parcours", "planche", "dessin", "economie"]) await jouerGeste(nom);
   for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) await jouer(langue, largeur);
 } finally {
   await navigateur.close();

@@ -714,9 +714,13 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   const d: DecisionSansNom = ligne;
   const lu = await lirePublication05(String(d.publication_id));
   if (!lu) return erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
+  // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
+  // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
+  const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "transmettre");
   // Règle D-2 / UM-4 : le rôle plateforme seul ne donne jamais accès au contenu d'un projet. Sans accès au projet,
-  // l'administrateur décide sur les références et les empreintes ; le rapport ne lui est servi que s'il lit le projet.
-  const lisible = !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read")
+  // l'administrateur décide sur les références et les empreintes ; le rapport ne lui est servi que s'il lit le projet,
+  // et tant que ces références se relisent, comme à l'auteur.
+  const lisible = refus === null && !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read")
     // La zone d'étude suit le droit d'export du lecteur ; ses identifiants ne vont qu'à l'auteur.
     ? await publicationPour(d.projet_id, req.user!.id, publicationSitePourLecteur(lu.publication, {
       auteur: String(lu.ligne.auteur_id) === req.user!.id, exporte: await projetPermis05(d.projet_id, req.user!.id, "export"),
@@ -724,9 +728,6 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   // Revue P1 (7920224172) : le texte des conclusions est celui du rapport de l'auteur ; sans lecture du projet,
   // l'administrateur n'en reçoit que la référence (comme Studio 06) ; l'empreinte de la publication la couvre.
   const conclusions = lisible ? lisible.conclusions : d.conclusions.map(({ id, source }) => ({ id, source }));
-  // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
-  // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
-  const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "transmettre");
   const identite = await identiteDeProjet(req.user!.id, { id: ligne.projet_id, code: ligne.projet_code, nom: ligne.projet_nom });
   const limite = await limiteDeLaDemande(d, lu.publication, lisible !== null && await projetPermis05(d.projet_id, req.user!.id, "export"));
   res.json({ ...vueAdmin(d, req.user!.id, identite), etudes: d.etudes, conclusions, publicationFigee: lisible?.publication ?? null, limite, referencesCourantes: refus ?? "lisibles" });

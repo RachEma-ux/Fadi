@@ -56,6 +56,8 @@ describe("Administration des transmissions Studio 05", () => {
     expect(d.rapport).toBeNull();
     expect(d.conclusions).toEqual([{ id: "c1", texte: null, empreinte: EMPREINTE }]);
     expect(lireDecision({ ...detail, publicationFigee: rapport })!.rapport?.cadre.nom).toBe("Étude de recette");
+    // Sans le rapport, le serveur ne donne que la référence de la conclusion : la demande reste lisible.
+    expect(lireDecision({ ...detail, conclusions: [{ id: "c1", source: {} }] })!.conclusions).toEqual([{ id: "c1", texte: null, empreinte: null }]);
     expect(lireDecision({ ...detail, conclusions: [{}] })).toBeNull();
     expect(lireDecision({ ...detail, referencesCourantes: undefined })!.references).toBe("inconnu");
   });

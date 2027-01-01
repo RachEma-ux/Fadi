@@ -14,7 +14,7 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
   cartesRefusees, corpsPublication, dateForme, dateMesure, htmlPublication, limitesDesMesures, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireSuspension, lireTransmissions,
-  mesureNonEvaluee, messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
+  mesureNonEvaluee, messageRefus, plusServie, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
   type ApercuPublication, type CarteRefusee, type MesurePubliee, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Suspension, type Transmission,
 } from "./livrer-client";
 import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
@@ -203,6 +203,26 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     else panneaux.current?.querySelector<HTMLElement>(`[data-livrer-section="${zone}"] > :is(summary, h2)`)?.focus();
   }, [attente]);
 
+  /**
+   * L'aperçu ouvert est redemandé au serveur après un refus, d'où qu'il vienne, et après chaque relecture de l'onglet : s'il
+   * n'est plus servi, il quitte l'écran. Une panne de réseau ou un serveur occupé ne retire rien.
+   */
+  const idVue = vue?.id ?? null;
+  const relireVue = useCallback(async () => {
+    if (!chemin || idVue === null) return;
+    try {
+      await apiRequest<unknown>(chemin + "/publications/" + idVue, { cache: "no-store" });
+    } catch (e) {
+      if (plusServie(e)) setVue((v) => (v?.id === idVue ? null : v));
+    }
+  }, [chemin, idVue]);
+  const generationVue = useRef(generation);
+  useEffect(() => {
+    if (generationVue.current === generation) return;
+    generationVue.current = generation;
+    void relireVue();
+  }, [generation, relireVue]);
+
   async function geste(zone: Zone, action: () => Promise<void>) {
     if (attente) return;
     depart.current = { element: document.activeElement, zone };
@@ -213,6 +233,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     try {
       await action();
     } catch (e) {
+      if (e instanceof ApiError) await relireVue();
       const code = e instanceof ApiError ? e.code : "";
       setRefus({ zone, code, message: messageRefus(code), cartes: e instanceof ApiError ? cartesRefusees(e.body) : [] });
     } finally {
@@ -221,16 +242,9 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   }
 
   const lirePub = async (id: string) => {
-    try {
-      const lu = lirePublication(await apiRequest<unknown>(chemin + "/publications/" + id, { cache: "no-store" }));
-      if (!lu) throw new Error(M.erreurLecture);
-      return lu;
-    } catch (e) {
-      // Le serveur ne sert plus cette publication (source retirée, projet fermé) : l'aperçu lu avant ne reste pas à
-      // l'écran, où le navigateur pourrait encore l'imprimer. Une panne de réseau, elle, ne retire rien.
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500) setVue((v) => (v?.id === id ? null : v));
-      throw e;
-    }
+    const lu = lirePublication(await apiRequest<unknown>(chemin + "/publications/" + id, { cache: "no-store" }));
+    if (!lu) throw new Error(M.erreurLecture);
+    return lu;
   };
 
   if (!etude || !chemin) {
@@ -294,6 +308,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   // Seuls les envois sont relus : la section garde son ouverture et le focus reste où il est.
   const relireEnvois = async (publication: string) => {
     const lus = await apiRequest<unknown>(chemin + "/publications/" + publication + "/envois", { cache: "no-store" }).then(lireEnvois, () => null);
+    void relireVue();
     setLecture((l) => (l.etat === "pret" && l.publications[0]?.id === publication ? { ...l, envois: lus } : l));
   };
   const envoyerMesures = (publication: string, etude06: string) => geste("destinataires", async () => {
@@ -522,7 +537,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               </p>
             )}
           </div>
-          {cible && r.projet && <RemisesConsultation etude={chemin} publication={cible} projet={r.projet} />}
+          {cible && r.projet && <RemisesConsultation etude={chemin} publication={cible} projet={r.projet} refusee={relireVue} />}
           <div className="as-destinataire">
             <p><strong>{M.studio04}</strong> <span className="as-badge neutre">{M.pasEncoreDisponible}</span></p>
             <p className="as-aide">{M.studio04Motif}</p>

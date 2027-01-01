@@ -7,6 +7,7 @@
  */
 import { designeZoneGeoData, dessinForme, LIMITE_ZONE_NON_MONTREE, lireContourForme, SiteContextSchema, type CarteRecit, longueurEchelle, type ContourForme, type EtatForme } from "@parcours/domain-model";
 import { FLECHE_NORD, LIBELLES_FORME } from "../../../components/FormeZoneEtude";
+import { ApiError } from "../../../lib/api";
 import { MESSAGES_ENVOI, MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
 import { MESSAGES_RECIT } from "./messages-recit";
 
@@ -233,6 +234,9 @@ export function lireSuspension(v: unknown): Suspension | null {
   const s = objet(v) ? v.suspendue : null;
   return s === "source_reference_unavailable" || s === "recit_reference_unavailable" ? s : null;
 }
+
+/** Refus de servir une publication (source retirée, projet fermé, session close). « Trop de demandes » n'en est pas un. */
+export const plusServie = (e: unknown): boolean => e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
 
 /** La remise qui compte : la plus récente (le serveur les sert de la plus récente à la plus ancienne). */
 export const remiseCourante = (t: readonly Transmission[]): Transmission | null => t[0] ?? null;
