@@ -1,6 +1,6 @@
 # Dessin de P.118, avant et après (critère 10)
 
-Relevé du 1er janvier 2027, 17 h 05 à 17 h 20 (Zurich), exemple public du dépôt. Relevé brut : [dessin-p118.json](dessin-p118.json).
+Relevé du 1er janvier 2027, 17 h 05 à 17 h 24 (Zurich), exemple public du dépôt. Relevé brut : [dessin-p118.json](dessin-p118.json).
 
 | | |
 |---|---|

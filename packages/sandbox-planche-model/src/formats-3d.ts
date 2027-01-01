@@ -202,7 +202,6 @@ export function lireGltf(texte: string): LectureScene {
   return lireGltfJson(lireConteneurGltf(texte), null, "gltf");
 }
 
-/** Lit les primitives au moyen du lecteur natif, avec les octets du lot déjà résolus et éventuellement décodés. */
 /** Normales du fichier, unitaires ; illisibles, nulles ou en nombre faux, elles sont ignorées sans refuser l'objet. */
 function normalesLues(sommets: number, lire: () => readonly number[] | undefined): number[] | undefined {
   let n: readonly number[] | undefined;
@@ -222,6 +221,7 @@ function normalesLues(sommets: number, lire: () => readonly number[] | undefined
   return sortie;
 }
 
+/** Lit les primitives au moyen du lecteur natif, avec les octets du lot déjà résolus et éventuellement décodés. */
 export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb", preparer?: { readonly tampons: readonly Uint8Array[]; readonly primitives?: ReadonlyMap<string, { readonly positions: readonly number[]; readonly indices: readonly number[]; readonly uv?: readonly number[]; readonly normales?: readonly number[] }> }): LectureScene {
   const version = estObj(g["asset"]) ? String(g["asset"]["version"] ?? "") : "";
   if (!version.startsWith("2")) throw new ErreurImport("illisible", `glTF version « ${version || "absente"} » : seule la version 2.0 est lue.`);

@@ -142,12 +142,6 @@ function verifierFranchissements() {
   assert.deepEqual(nature([p(-1, 1), p(3, 5)]), ["porte"], "la hauteur est interpolée au passage, pas au milieu du pas");
 }
 
-/**
- * J5 à l'écran : visite guidée de l'accueil (RDC) à la direction (R+3), par l'escalier A. La position de l'œil est relevée à
- * chaque image ; aucun mur ni aucune fenêtre n'est franchi, seulement des portes, et chaque étage est traversé dans l'ordre.
- * L'horloge des images avance d'un pas fixe (environ un demi-mètre de marche) : le trajet et ses contrôles sont ceux du
- * produit, et le relevé ne dépend pas de la vitesse de la machine.
- */
 /** Budget approuvé le 1er janvier 2027 (`docs/workstreams/moteur-3d/ce-07/DESSIN-P118.md`) : 13 mesurés, 20 au plus. */
 const DESSINS_MAX = 20;
 /** Dessins demandés à la carte graphique pour une image de P.118, bâtiment entier cadré. Un compte : aucune durée. */
@@ -171,6 +165,12 @@ async function dessinsParImage(page) {
   return page.evaluate(() => window.__finDessinsP118());
 }
 
+/**
+ * J5 à l'écran : visite guidée de l'accueil (RDC) à la direction (R+3), par l'escalier A. La position de l'œil est relevée à
+ * chaque image ; aucun mur ni aucune fenêtre n'est franchi, seulement des portes, et chaque étage est traversé dans l'ordre.
+ * L'horloge des images avance d'un pas fixe (environ un demi-mètre de marche) : le trajet et ses contrôles sont ceux du
+ * produit, et le relevé ne dépend pas de la vitesse de la machine.
+ */
 export async function visiterP118({ page, base, capturer, pasMs = 350 }) {
   verifierFranchissements();
   const debut = performance.now();
