@@ -26,6 +26,16 @@ function tableau(m: Modele) {
   return t;
 }
 
+/**
+ * Le moteur réserve désormais les numéros cités par le classement : il ne les redonne plus. Un dessin écrit avant cette
+ * réserve peut porter un numéro recyclé ; il est refait ici en retirant le classement le temps de la création.
+ */
+function grouperRecycle(m: Modele, prochainId: number, options: Parameters<typeof grouperVide>[1] = {}) {
+  const { classementMetre, ...annotations } = m.annotations!;
+  const g = grouperVide({ ...m, prochainId, annotations }, options);
+  return { ...g, modele: { ...g.modele, annotations: { ...g.modele.annotations!, classementMetre: classementMetre! } } };
+}
+
 it.each([false, true])("F11.4-R5 : supprimer puis recycler les ID du mur et de sa définition (groupe=%s)", imbrique => {
   const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe" });
   if (!r.ok) throw Error(r.erreur);
@@ -44,7 +54,7 @@ it.each([false, true])("F11.4-R5 : supprimer puis recycler les ID du mur et de s
   expect(retire.definitions[def]).toBeUndefined();
   expect(tableau(retire).orphelins).toEqual([chemin]);
   // Forcer le générateur à réutiliser les deux identifiants libérés.
-  const nouveau = grouperVide({ ...retire, prochainId: Number(def.slice(1)) }, options);
+  const nouveau = grouperRecycle(retire, Number(def.slice(1)), options);
   expect([nouveau.definition, nouveau.occurrence]).toEqual([def, mur]);
   const apres = { ...nouveau.modele, prochainId: retire.prochainId };
   for (const m of [apres, reouvrir(apres), rejouer(retire, apres), rejouer(classe, apres),
@@ -67,17 +77,24 @@ it.each([false, true])("F11.4-R5 : supprimer puis recycler les ID du mur et de s
 
   // Une ancienne sauvegarde peut encore porter le lien du mur déjà supprimé.
   const ancien = reouvrir({ ...retire, annotations: classe.annotations! });
-  const recupere = grouperVide({ ...ancien, prochainId: Number(def.slice(1)) }, { ...options, nom: "Neuf" }).modele;
+  // Même compteur ramené en arrière : le numéro cité par le classement n'est pas redonné à l'objet neuf.
+  const cree = grouperVide({ ...ancien, prochainId: Number(def.slice(1)) }, { ...options, nom: "Neuf" });
+  const recupere = cree.modele;
+  const cheminNeuf = [...chemin.slice(0, -1), cree.occurrence];
+  expect(cheminNeuf).not.toEqual(chemin);
   expect(tableau(recupere).orphelins).toEqual([chemin]);
-  expect(tableau(recupere).nonClasses.chemins).toContainEqual(chemin);
-  expect(recupere.annotations!.murs![r.ids[0]!]!.occurrence).not.toBe(mur);
+  expect(tableau(recupere).nonClasses.chemins).toContainEqual(cheminNeuf);
+  // La fiche du mur disparu cite toujours son ancien numéro ; aucun objet ne le porte, donc elle ne qualifie rien.
+  expect(contexte(recupere, parent?.occurrence).occurrences[mur]).toBeUndefined();
+  expect(contexte(recupere, parent?.occurrence).occurrences[cree.occurrence]).toBeDefined();
   const avecRegle = ecrireClassementMetre(recupere, { ...recupere.annotations!.classementMetre!,
     regles: [{ id: "r", critere: "nom-egal", valeur: "Neuf", categorieId: "c", active: true }],
   })!;
   const apercu = preparerReglesMetre(avecRegle, { portee: "tout" });
   expect(tableau(avecRegle).orphelins).toEqual([chemin]);
   const confirme = confirmerReglesMetre(avecRegle, apercu)!;
-  expect(tableau(confirme).orphelins).toEqual([]);
+  // Le mur disparu reste signalé : rien n'a repris son chemin.
+  expect(tableau(confirme).orphelins).toEqual([chemin]);
   expect(tableau(confirme).lots[0]!.lignes[0]!.objets).toHaveLength(1);
 });
 

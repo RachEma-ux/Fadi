@@ -103,15 +103,21 @@ export function ecrireClassementMetre(m: Modele, valeur: unknown): Modele | null
   return { ...m, annotations: { ...(m.annotations ?? ANNOTATIONS_VIDES), classementMetre: classement } };
 }
 
-/** Reporte le chemin racine d'une occurrence native remplacée dans la même opération. */
-export function reporterClassementOccurrence(annotations: AnnotationsMutables, ancienne: Id, nouvelle: Id): void {
+/**
+ * Reporte le chemin racine d'une occurrence native remplacée dans la même opération. `avant` : le dessin d'avant
+ * l'opération. Retirer l'ancienne occurrence marque son lien orphelin ; cette marque-là tombe avec le report. Un lien
+ * déjà orphelin avant l'opération le reste : il ne désignait pas l'ouvrage remplacé.
+ */
+export function reporterClassementOccurrence(annotations: AnnotationsMutables, avant: Modele, ancienne: Id, nouvelle: Id): void {
   const classement = annotations.classementMetre;
   if (!classement || ancienne === nouvelle) return;
   const correspond = ({ chemin }: AffectationMetreClasse, id: Id) => chemin.length === 1 && chemin[0] === id;
   const rang = classement.affectations.findIndex(affectation => correspond(affectation, ancienne));
   if (rang < 0 || classement.affectations.some(affectation => correspond(affectation, nouvelle))) return;
+  if (classementMetre(avant).affectations.some(affectation => affectation.orpheline && correspond(affectation, ancienne))) return;
   const affectations = [...classement.affectations];
-  affectations[rang] = Object.freeze({ ...affectations[rang]!, chemin: Object.freeze([nouvelle]) });
+  const { orpheline: _marque, ...lien } = affectations[rang]!;
+  affectations[rang] = Object.freeze({ ...lien, chemin: Object.freeze([nouvelle]) });
   annotations.classementMetre = Object.freeze({ ...classement, affectations: Object.freeze(affectations) });
 }
 

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { affectationsMetreClasse, chiffrer, lignesChiffrables } from "./chiffrage.js";
-import { poserDalle } from "./dalles.js";
+import { modifierDalle, poserDalle } from "./dalles.js";
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
 import {
   ajouterRectangle, collerDepuisInstantane, contexte, creerGroupeDepuisFaces, deplacerVersContexte,
@@ -40,16 +40,36 @@ function reprises(avant: Modele, apres: Modele) {
 function rectangle(m: Modele, dans?: string) {
   return ajouterRectangle(m, v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0), dans ? { dans } : {}).modele;
 }
+/**
+ * Le moteur réserve désormais les numéros cités par le classement : il ne les redonne plus. Un dessin écrit avant cette
+ * réserve peut porter un numéro recyclé ; il est refait ici en retirant le classement le temps de la création.
+ */
+function grouperRecycle(m: Modele, prochainId: number, options: Parameters<typeof grouperVide>[1] = {}) {
+  const { classementMetre, ...annotations } = m.annotations!;
+  const g = grouperVide({ ...m, prochainId, annotations }, options);
+  return { ...g, modele: { ...g.modele, annotations: { ...g.modele.annotations!, classementMetre: classementMetre! } } };
+}
+
 it.each([false, true])("R6 : après suppression de dalle, aucune proposition périmée (ID recyclé=%s)", recycle => {
   const { modele, id } = dalle();
   const retire = effacerEntites(classer(modele, [id]), [id]).modele;
-  const g = grouperVide(recycle ? { ...retire, prochainId: 1 } : retire);
+  const g = recycle ? grouperRecycle(retire, 1) : grouperVide(retire);
   expect(g.occurrence === id).toBe(recycle);
   for (const m of reprises(retire, rectangle(g.modele, g.occurrence))) {
     const regles = preparerReglesMetre(m, { portee: "tout" });
     expect(regles).toMatchObject({ ok: true, propositions: [] });
     expect(m.annotations?.classementMetre?.affectations[0]?.orpheline).toBe(true);
   }
+});
+
+it("R6 : modifier une dalle qui porte un numéro recyclé ne reprend pas le classement de l'objet disparu", () => {
+  const { modele, id } = dalle();
+  const perdu = classer(modele, [id]);
+  const d = perdu.annotations!.classementMetre!;
+  const avant = { ...perdu, annotations: { ...perdu.annotations!, classementMetre: { ...d, affectations: [{ ...d.affectations[0]!, orpheline: true as const }] } } };
+  const r = modifierDalle(avant, Object.keys(avant.annotations!.dalles!)[0]!, { epaisseur: 0.5 });
+  if (!r.ok) throw Error(r.erreur);
+  expect(r.modele.annotations!.classementMetre!.affectations).toEqual([{ chemin: [id], categorieId: "c", orpheline: true }]);
 });
 
 it.each(["vide", "faces", "rectangle"])("R6 : plateau neuf de 1 m² par %s", voie => {
@@ -91,7 +111,7 @@ it("limite connue : deux anciens deltas sans invalidation réactivent le mur et 
   const avant = classer(modele, [id]);
   // Les anciennes écritures ne touchaient ni l’annotation du mur ni l’affectation.
   const retire = { ...effacerEntites(avant, [id]).modele, annotations: avant.annotations! };
-  const groupe = grouperVide({ ...retire, prochainId: 1 });
+  const groupe = grouperRecycle(retire, 1);
   expect(groupe.occurrence).toBe(id);
   const apres = { ...groupe.modele, annotations: avant.annotations!, prochainId: avant.prochainId };
   const sans = reprises(avant, retire)[2]!;
