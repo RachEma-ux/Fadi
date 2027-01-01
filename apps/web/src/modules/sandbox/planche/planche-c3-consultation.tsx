@@ -37,7 +37,8 @@ export function ChoisirDossier({choix,changer}:PartageDossier) {
     {(Object.keys(titres) as RubriqueConsultation[]).map(r=><Fragment key={r}><label className="c3-case">
       <input type="checkbox" checked={choix.rubriques.includes(r) && (r!=="ombres" || choix.position)} disabled={r==="ombres" && !choix.position} data-planche-consultation-rubrique={r} onChange={e=>changer({...choix,
         rubriques:e.target.checked?[...choix.rubriques,r]:choix.rubriques.filter(x=>x!==r)})}/><span>{titres[r]}</span>
-    </label>{r==="visite" && <p data-planche-consultation-visite>Ajoute les sols, les passages et les noms des niveaux et des locaux. Le client verra ces noms, et les matières du dessin.</p>}</Fragment>)}
+    </label>{r==="visite" && <p data-planche-consultation-visite>Ajoute les sols, les passages et les noms des niveaux et des locaux. Le client verra ces noms, et les matières du dessin.</p>}
+      {r==="ombres" && choix.position && choix.rubriques.includes(r) && <p data-planche-consultation-heures>Les dates et heures des ombres de vos vues partent avec ce lien.</p>}</Fragment>)}
     <label className="c3-case"><input type="checkbox" checked={choix.position} data-planche-consultation-position onChange={e=>changer({...choix,position:e.target.checked,
       rubriques:e.target.checked?choix.rubriques:choix.rubriques.filter(r=>r!=="ombres")})}/><span>Inclure la position du site</span></label>
     <p>Montre à toute personne qui a le lien l’emplacement et le nord du projet, le terrain, la parcelle et les coordonnées écrites. L’étude d’ombres en dépend. Demande le droit d’export sur chaque projet où la Planche a été rattachée ; ce droit est relu à chaque ouverture du lien.</p>
