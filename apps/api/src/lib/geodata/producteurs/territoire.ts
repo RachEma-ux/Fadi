@@ -47,6 +47,18 @@ export interface ComptageClasses {
   readonly parClasse: ReadonlyMap<number, number>;
 }
 
+/** Boîte d'un contour, sans limite de sommets : déplier la liste en arguments échoue au-delà d'environ 100 000. */
+function empriseDe(anneaux: ZoneAnalyse["anneaux"]): Emprise {
+  let ouest = Infinity, sud = Infinity, est = -Infinity, nord = -Infinity;
+  for (const anneau of anneaux) for (const [x, y] of anneau) {
+    if (x < ouest) ouest = x;
+    if (x > est) est = x;
+    if (y < sud) sud = y;
+    if (y > nord) nord = y;
+  }
+  return [ouest, sud, est, nord];
+}
+
 /**
  * Compte, ligne par ligne, les cellules de la grille dont le centre est dans le contour (anneau extérieur puis trous, règle
  * pair-impair). `null` quand la boîte de la zone dépasse le budget de cellules. Pur.
@@ -54,10 +66,9 @@ export interface ComptageClasses {
 export function compterClasses(g: GrilleRaster, anneaux: ZoneAnalyse["anneaux"], budget = CELLULES_OCCUPATION): ComptageClasses | null {
   const [ouest, sud, est, nord] = g.emprise;
   const pasX = (est - ouest) / g.largeur, pasY = (nord - sud) / g.hauteur;
-  const points = anneaux.flat();
-  const lons = points.map((p) => p[0]), lats = points.map((p) => p[1]);
-  const col0 = Math.max(0, Math.floor((Math.min(...lons) - ouest) / pasX)), col1 = Math.min(g.largeur - 1, Math.ceil((Math.max(...lons) - ouest) / pasX));
-  const lig0 = Math.max(0, Math.floor((nord - Math.max(...lats)) / pasY)), lig1 = Math.min(g.hauteur - 1, Math.ceil((nord - Math.min(...lats)) / pasY));
+  const [zoneOuest, zoneSud, zoneEst, zoneNord] = empriseDe(anneaux);
+  const col0 = Math.max(0, Math.floor((zoneOuest - ouest) / pasX)), col1 = Math.min(g.largeur - 1, Math.ceil((zoneEst - ouest) / pasX));
+  const lig0 = Math.max(0, Math.floor((nord - zoneNord) / pasY)), lig1 = Math.min(g.hauteur - 1, Math.ceil((nord - zoneSud) / pasY));
   if (col1 < col0 || lig1 < lig0) return { cellulesZone: 0, parClasse: new Map() };
   if ((col1 - col0 + 1) * (lig1 - lig0 + 1) > budget) return null;
   const parClasse = new Map<number, number>();
@@ -147,8 +158,7 @@ export const oublierComptages = () => gardes.clear();
  * antérieure), ou un motif. Rien n'est retenu de ce cas : dès que le service est relancé, la zone se lit à 10 m.
  */
 async function mesurerALaSource({ zone }: Lecture, ed: EditionOccupation): Promise<Mesure | typeof SANS_SERVICE | string | null> {
-  const lons = zone.anneaux.flat().map((p) => p[0]), lats = zone.anneaux.flat().map((p) => p[1]);
-  const emprise: Emprise = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  const emprise = empriseDe(zone.anneaux);
   if (ed.periode?.trim() !== OCCUPATION_DISTANTE.periode || !occupationLisible(emprise)) return null;
   let garde = gardes.get(zone.geo);
   if (!garde) {
