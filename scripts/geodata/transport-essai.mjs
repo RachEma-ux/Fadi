@@ -36,9 +36,10 @@ function ipNormalisee(ip) {
   if (famille === 4) return { address: ip, family: 4 };
   if (famille !== 6 || ip.includes("%")) return null;
   const canonique = new URL(`http://[${ip}]`).hostname.slice(1, -1);
-  const mappee = canonique.match(/^::ffff:([0-9a-f]+):([0-9a-f]+)$/);
-  if (!mappee) return { address: canonique, family: 6 };
-  const haut = Number.parseInt(mappee[1], 16), bas = Number.parseInt(mappee[2], 16);
+  // IPv4 écrite en IPv6 (::ffff:0:0/96) ou traduite (64:ff9b::/96) : jugée comme l'IPv4 qu'elle désigne.
+  const portee = canonique.match(/^(?:::ffff|64:ff9b:):(?:([0-9a-f]{1,4}):)?([0-9a-f]{1,4})?$/);
+  if (!portee) return { address: canonique, family: 6 };
+  const haut = Number.parseInt(portee[1] ?? "0", 16), bas = Number.parseInt(portee[2] ?? "0", 16);
   return { address: [haut >>> 8, haut & 255, bas >>> 8, bas & 255].join("."), family: 4 };
 }
 
