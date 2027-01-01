@@ -69,7 +69,7 @@ await page.waitForFunction((id) => window.fadiPlanche.dans() === id, groupe);
 for (const t of [0.5, 0.35, 0.65, 0.25, 0.75]) {
   const e = await ecran({ x: a0.x + (b0.x - a0.x) * t, y: a0.y + (b0.y - a0.y) * t, z: 0 });
   await page.mouse.click(e.x, e.y);
-  // Le clic choisit quelque chose, ou rien à cet endroit : la boucle essaie alors le point suivant.
+  // facultatif : le clic peut ne rien choisir à cet endroit, la boucle essaie alors le point suivant ; le contrôle juge après.
   await page.waitForFunction(() => window.fadiPlanche.selection().length > 0, undefined, { timeout: 2000 }).catch(() => {});
   if (await page.evaluate((id) => window.fadiPlanche.selection().includes(id), arete.id)) break;
 }

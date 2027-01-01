@@ -12,6 +12,7 @@
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 
@@ -84,7 +85,7 @@ for (const T of CAS) {
   const bouton = (id) => page.locator(`[data-planche-option-valeur='mesure:${id}']`);
   const etiquette = page.locator(".planche-etiquette-cote").first();
   const ditEtiquette = async (quoi, texte) => {
-    await page.waitForFunction((x) => document.querySelector(".planche-etiquette-cote")?.textContent?.trim() === x, texte, { timeout: 5000 }).catch(() => {});
+    await attendu(page.waitForFunction((x) => document.querySelector(".planche-etiquette-cote")?.textContent?.trim() === x, texte, { timeout: 5000 }), quoi);
     const lu = ((await etiquette.textContent()) ?? "").trim();
     dit(quoi, lu === texte, lu);
   };

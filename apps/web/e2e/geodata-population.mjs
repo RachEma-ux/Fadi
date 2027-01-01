@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { publierPopulationFictive } from "./lib-population-fictive.mjs";
 
@@ -68,7 +69,7 @@ try {
     if (fictive) assert.deepEqual([jeux.length, jeux.filter(j => j.etat === "publie").length], [6, 5], JSON.stringify(jeux.map(j => [j.cle, j.etat])));
     await vue.locator("[data-gd-population-saisie]").fill(nom);
     await vue.locator("[data-gd-population-lire]").click();
-    await vue.locator("[data-gd-population-unite]").first().waitFor().catch(() => undefined);
+    await attendu(vue.locator("[data-gd-population-unite]").first().waitFor(), "population : unité lue");
     const unites = await vue.locator("[data-gd-population-unite]").count();
     // L'exemple fictif est sous le champ, pas à côté du bouton.
     const sous = await vue.evaluate(v => v.querySelector("[data-gd-population-exemple]").getBoundingClientRect().top

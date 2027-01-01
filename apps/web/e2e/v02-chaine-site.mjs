@@ -25,6 +25,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { ouvrirSection } from "./lib-sections-pliees.mjs";
 
@@ -89,7 +90,7 @@ try {
 
   // ── Segment 1 · GeoData → Analyse de sites ─────────────────────────────────────────────────────────────────────
   await page.goto(`${BASE}/geodata`);
-  await page.locator("[data-gd-moteur]").waitFor({ state: "attached" }).catch(() => undefined);
+  await attendu(page.locator("[data-gd-moteur]").waitFor({ state: "attached" }), "carte GeoData présente");
   await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").press("Alt+q");
   await page.locator("[data-gd-volet-ouvert='site']").waitFor();

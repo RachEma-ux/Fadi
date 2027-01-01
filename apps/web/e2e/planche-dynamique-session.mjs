@@ -11,6 +11,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { agrandir, etat, graine, semer } from "./lib-etagere-dynamique.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
@@ -102,10 +103,10 @@ const lu = async (q, id) => {
 };
 /** Attend que l'étagère ait cette longueur chez les deux. */
 const chezLesDeux = async (id, longueur) => {
-  for (const q of [hote, lea]) await q.page.waitForFunction(([i, l]) => {
+  for (const q of [hote, lea]) await attendu(q.page.waitForFunction(([i, l]) => {
     const m = window.fadiPlanche.modele();
     return m.definitions[m.racine.occurrences[i].definition].dynamique.parametres[0].valeur === l;
-  }, [id, longueur], { timeout: 15000 }).catch(() => {});
+  }, [id, longueur], { timeout: 15000 }), `étagère à ${longueur} chez ${q === hote ? "l'hôte" : "l'invitée"}`);
   return [await lu(hote, id), await lu(lea, id)];
 };
 const memeDessin = async () => {
@@ -175,10 +176,10 @@ const reperes = (q) => q.page.evaluate((ids) => {
   return ids.map((i) => m.definitions[m.racine.occurrences[i].definition].dynamique.parametres[1].valeur).join(" ");
 }, [g.id, "o901"]);
 const attendreReperes = async (v) => {
-  for (const q of [hote, lea]) await q.page.waitForFunction(([ids, attendu]) => {
+  for (const q of [hote, lea]) await attendu(q.page.waitForFunction(([ids, voulu]) => {
     const m = window.fadiPlanche.modele();
-    return ids.map((i) => m.definitions[m.racine.occurrences[i].definition].dynamique.parametres[1].valeur).join(" ") === attendu;
-  }, [[g.id, "o901"], v], { timeout: 15000 }).catch(() => {});
+    return ids.map((i) => m.definitions[m.racine.occurrences[i].definition].dynamique.parametres[1].valeur).join(" ") === voulu;
+  }, [[g.id, "o901"], v], { timeout: 15000 }), `repères ${v} chez ${q === hote ? "l'hôte" : "l'invitée"}`);
   return [await reperes(hote), await reperes(lea)];
 };
 r = await attendreReperes("A B");

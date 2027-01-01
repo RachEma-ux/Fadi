@@ -13,6 +13,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
@@ -340,7 +341,7 @@ check("Date ordinaire (15 août) : aucun changement d'heure signalé, soleil du 
   const liste = racine.locator('[data-planche-f17-changements-heure="periode"]');
   check("Heures d'ensoleillement : sans face choisie, aucun avis de changement d'heure", (await liste.count()) === 0);
   await choisir([await faceA(3)]);
-  await liste.waitFor({ timeout: 5_000 }).catch(() => {});
+  await attendu(liste.waitFor({ timeout: 5_000 }), "avis de changement d'heure");
   const texte = (await liste.count()) ? await liste.innerText() : "";
   check("Heures d'ensoleillement : heure absente du 29 mars signalée avec son motif, pas de calcul exclus",
     texte.includes("29 mars") && texte.includes("pas de calcul exclus") && (await liste.locator('[data-planche-f17-changement-heure="sautee"]').count()) === 1, texte.replace(/\n/g, " / "));

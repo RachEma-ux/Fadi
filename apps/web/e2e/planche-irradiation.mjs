@@ -16,6 +16,7 @@
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
@@ -333,7 +334,7 @@ await envoi(3);
 await rendreLecture();
 check("Refus de lecture tardif : l'archivage en cours reste dit", /Archivage du fichier météo.*8 759 heures trouvées/.test((await section.innerText()).replace(/\s+/g, " ")));
 envois[2].suivre({ status: 413, contentType: "application/json", body: "{}" });
-await section.locator('[data-planche-irradiation-refus="calcul"]').waitFor({ timeout: 10000 }).catch(() => {});
+await attendu(section.locator('[data-planche-irradiation-refus="calcul"]').waitFor({ timeout: 10000 }), "refus du calcul affiché");
 check("Archivage refusé : les deux refus sont dits, aucun travailleur", (await section.locator('[data-planche-irradiation-refus="lecture"]').count()) === 1 && (await section.locator('[data-planche-irradiation-refus="calcul"]').count()) === 1 && (await compteurs()).lancees === avant413, await section.locator("[data-planche-irradiation-refus]").allInnerTexts().then((x) => x.join(" | ")));
 await section.screenshot({ path: `${OUT}/5-refus-lecture-et-archivage.png` });
 await calculer.click();
