@@ -367,13 +367,12 @@ await page.keyboard.press("Control+z");
 await page.waitForTimeout(300);
 check("Modèle modifié : résultat retiré, légende enlevée", (await section.locator("[data-planche-irradiation-tableau]").count()) === 0 && (await legende.count()) === 0 && (await section.innerText()).includes("résultat retiré"));
 
-
 // 9. A11 : la vue dit pourquoi la carte n'est plus là et propose de recalculer.
-await section.locator("[data-planche-irradiation-albedo]").fill("0,2");
-await section.locator("[data-planche-irradiation-albedo-source]").fill("Valeur d'exemple de la recette");
 const retiree = page.locator("[data-superposition-retiree]");
 const recalculer = retiree.locator("[data-planche-superposition-recalculer]");
 check("A11 : carte périmée, motif dans la vue", (await retiree.innerText()).includes("Modèle, emplacement ou nord modifié : résultat retiré"));
+await section.locator("[data-planche-irradiation-albedo]").fill("0,2");
+await section.locator("[data-planche-irradiation-albedo-source]").fill("Valeur d'exemple de la recette");
 await vue.focus();
 // Annuler, puis rétablir, jusqu'à l'état voulu (dessin et Emplacement sont dans la même histoire).
 const jusquA = async (touche, atteint) => {
