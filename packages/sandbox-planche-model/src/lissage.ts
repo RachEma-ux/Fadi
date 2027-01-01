@@ -21,56 +21,82 @@ export function normalesLisses(c: Contexte): ReadonlyMap<Id, readonly Vec3[]> {
   return normales;
 }
 
+/** Sommets, coins (face, sommet) et arêtes y portent un numéro : un fichier importé compte des centaines de milliers de coins. */
 function calculer(c: Contexte): ReadonlyMap<Id, readonly Vec3[]> {
-  const douces = new Map<string, { readonly f: Id; readonly u: Id }[]>();
-  for (const a of Object.values(c.aretes)) if (a.adoucie && !a.masquee) douces.set(cleArete(a.a, a.b), []);
   const sortie = new Map<Id, readonly Vec3[]>();
-  if (!douces.size) return sortie;
-  const boucles = (f: Face) => [f.exterieur, ...f.trous];
-  const faces = Object.values(c.faces).filter((f) => !f.masquee);
-  for (const f of faces) for (const b of boucles(f)) b.forEach((u, i) => douces.get(cleArete(u, b[(i + 1) % b.length]!))?.push({ f: f.id, u }));
-  // Coins (face, sommet) réunis de part et d'autre d'une arête adoucie.
-  const parent = new Map<string, string>();
-  const racine = (k: string): string => {
-    let r = k;
-    for (let p = parent.get(r); p !== undefined && p !== r; p = parent.get(r)) r = p;
-    for (let x = k; x !== r; ) {
-      const p = parent.get(x)!;
-      parent.set(x, r);
-      x = p;
-    }
-    return r;
+  const numeros = new Map<Id, number>(), positions: Vec3[] = [];
+  const numero = (s: Id): number => {
+    let n = numeros.get(s);
+    if (n === undefined) numeros.set(s, n = positions.length), positions.push(c.sommets[s]!.position);
+    return n;
   };
-  for (const [k, l] of douces) {
+  const nombre = Object.keys(c.sommets).length;
+  const cle = (a: number, b: number): number => (a < b ? a * nombre + b : b * nombre + a);
+  const douces = new Map<number, number>();
+  for (const a of Object.values(c.aretes)) if (a.adoucie && !a.masquee) {
+    const k = cle(numero(a.a), numero(a.b));
+    if (!douces.has(k)) douces.set(k, douces.size);
+  }
+  if (!douces.size) return sortie;
+  const faces = Object.values(c.faces).filter((f) => !f.masquee).map((f) => ({ f, boucles: [f.exterieur, ...f.trous].map((b) => b.map(numero)), coins: [] as number[] }));
+  // Un coin par sommet de chaque face, même s'il y passe deux fois.
+  const derniereFace: number[] = [], dernierCoin: number[] = [], parent: number[] = [];
+  // Par arête adoucie : ses passages, puis pour les deux premiers la face, le départ et les coins de ses deux bouts.
+  const passages = new Uint32Array(douces.size), bords = new Int32Array(8 * douces.size);
+  faces.forEach(({ boucles, coins }, f) => {
+    for (const b of boucles) for (const s of b) {
+      if (derniereFace[s] !== f) derniereFace[s] = f, dernierCoin[s] = parent.length, parent.push(-1);
+      coins.push(dernierCoin[s]!);
+    }
+    for (const b of boucles) b.forEach((u, i) => {
+      const w = b[(i + 1) % b.length]!, d = douces.get(cle(u, w));
+      if (d === undefined) return;
+      const n = passages[d]!++;
+      if (n < 2) bords.set([f, u, dernierCoin[Math.min(u, w)]!, dernierCoin[Math.max(u, w)]!], 8 * d + 4 * n);
+    });
+  });
+  // Coins réunis de part et d'autre d'une arête adoucie ; -1 = touché par aucune.
+  const racine = (k: number): number => {
+    while (parent[k] !== k) k = parent[k] = parent[parent[k]!]!;
+    return k;
+  };
+  for (let d = 0; d < passages.length; d++) {
+    const o = 8 * d;
     // Deux faces de sens opposés (l'une retournée) n'ont pas de côté commun : rien à mélanger.
-    if (l.length !== 2 || l[0]!.f === l[1]!.f || l[0]!.u === l[1]!.u) continue;
-    for (const s of k.split("|")) {
-      const [x, y] = l.map(({ f }) => `${f}|${s}`) as [string, string];
-      if (!parent.has(x)) parent.set(x, x);
-      if (!parent.has(y)) parent.set(y, y);
-      parent.set(racine(x), racine(y));
+    if (passages[d] !== 2 || bords[o] === bords[o + 4] || bords[o + 1] === bords[o + 5]) continue;
+    for (const k of [2, 3]) {
+      const x = bords[o + k]!, y = bords[o + 4 + k]!;
+      if (parent[x] === -1) parent[x] = x;
+      if (parent[y] === -1) parent[y] = y;
+      parent[racine(x)] = racine(y);
     }
   }
-  const sommes = new Map<string, Vec3>();
-  const pos = (s: Id): Vec3 => c.sommets[s]!.position;
-  const touchees = new Set<Id>();
-  for (const f of faces) for (const b of boucles(f)) b.forEach((s, i) => {
-    const k = `${f.id}|${s}`;
-    if (!parent.has(k)) return;
-    touchees.add(f.id);
-    const d = sub(pos(b[(i + 1) % b.length]!), pos(s)), e = sub(pos(b[(i + b.length - 1) % b.length]!), pos(s));
-    const angle = Math.atan2(len(cross(d, e)), dot(d, e)), r = racine(k);
-    sommes.set(r, add(sommes.get(r) ?? v3(0, 0, 0), scale(normalize(f.normale), angle)));
-  });
-  for (const f of faces) {
-    if (!touchees.has(f.id)) continue;
+  const sommes = new Float64Array(3 * parent.length);
+  const propres = faces.map(({ f, boucles, coins }) => {
+    if (!coins.some((k) => parent[k] !== -1)) return null;
     const propre = normalize(f.normale);
-    sortie.set(f.id, boucles(f).flat().map((s) => {
-      const n = parent.has(`${f.id}|${s}`) ? sommes.get(racine(`${f.id}|${s}`)) : undefined;
+    let rang = 0;
+    for (const b of boucles) b.forEach((s, i) => {
+      const k = coins[rang++]!;
+      if (parent[k] === -1) return;
+      const p = positions[s]!, d = sub(positions[b[(i + 1) % b.length]!]!, p), e = sub(positions[b[(i + b.length - 1) % b.length]!]!, p);
+      const angle = Math.atan2(len(cross(d, e)), dot(d, e)), r = 3 * racine(k);
+      sommes[r]! += propre.x * angle;
+      sommes[r + 1]! += propre.y * angle;
+      sommes[r + 2]! += propre.z * angle;
+    });
+    return propre;
+  });
+  faces.forEach(({ f, coins }, i) => {
+    const propre = propres[i];
+    if (!propre) return;
+    sortie.set(f.id, coins.map((k) => {
+      if (parent[k] === -1) return propre;
+      const r = 3 * racine(k), n = v3(sommes[r]!, sommes[r + 1]!, sommes[r + 2]!);
       // Une moyenne nulle, ou tournée vers l'autre côté de la face, ne dit rien.
-      return n && dot(n, propre) > 1e-9 ? normalize(n) : propre;
+      return dot(n, propre) > 1e-9 ? normalize(n) : propre;
     }));
-  }
+  });
   return sortie;
 }
 
