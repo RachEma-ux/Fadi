@@ -7,7 +7,7 @@ import { adoucirAretes, modeleVide, type Modele } from "./geometrie-libre.js";
 import { geometrieVisible } from "./inference.js";
 import { normalesLisses, normalesParAngle } from "./lissage.js";
 import { decomposerGlb, preparerScenePresentation, type GltfDecompose } from "./scene-presentation.js";
-import { v3 } from "./vecteur.js";
+import { cross, normalize, sub, v3 } from "./vecteur.js";
 
 const N = 24;
 /** Cylindre debout (rayon 1, hauteur 1, axe Z) de `N` pans et deux couvercles ; normales du fichier lisses ou par pan. */
@@ -132,4 +132,36 @@ it("maillage nu : deux triangles se mélangent sous l'angle donné, pas au-dessu
   expect(plat![0]).toEqual(v3(0, 0, 1));
   expect(doux![0].z).toBeLessThan(0.999);
   expect(doux![2]).toEqual(v3(0, 0, 1));
+});
+
+it("présentation allégée : un objet à facettes le reste quand il partage sa matière avec un objet lisse", () => {
+  const P: number[] = [], M: number[] = [], T: number[] = [], R = 20;
+  const angle = (k: number, n: number) => (2 * Math.PI * k) / n;
+  const quad = (coins: readonly (readonly number[])[], normales: readonly (readonly number[])[]) => {
+    const d = P.length / 3;
+    P.push(...coins.flat()), M.push(...normales.flat()), T.push(d, d + 1, d + 2, d, d + 2, d + 3);
+  };
+  // Dôme lisse, très découpé, et flanc de `N` pans nets posé à côté (axe en x = 4).
+  const dome = (i: number, j: number) => { const a = angle(i, 2 * R), b = (1.5 * j) / R; return [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)]; };
+  for (let i = 0; i < 2 * R; i++) for (let j = 0; j < R; j++) {
+    const coins = [dome(i, j), dome(i + 1, j), dome(i + 1, j + 1), dome(i, j + 1)];
+    quad(coins, coins);
+  }
+  for (let i = 0; i < N; i++) {
+    const [a, b, m] = [angle(i, N), angle(i + 1, N), angle(i + 0.5, N)], n = [Math.cos(m), Math.sin(m), 0];
+    quad([[4 + Math.cos(a), Math.sin(a), 0], [4 + Math.cos(b), Math.sin(b), 0], [4 + Math.cos(b), Math.sin(b), 1], [4 + Math.cos(a), Math.sin(a), 1]], [n, n, n, n]);
+  }
+  const { json, bin } = fichier(P, M, T);
+  const r = preparerScenePresentation(poserScene(modeleVide(), construireScene(lireGltfJson(json, bin, "glb"), 1, "z"), 1).modele, { budget: 600, ecartMax: 0.05 });
+  expect(r.rapport.budgetAtteint).toBe(true);
+  const points = pointsGlb(r.allegee);
+  const net = points.filter(({ p }) => p[0]! > 2), rond = points.filter(({ p }) => p[0]! < 2);
+  // Chaque normale du flanc net est celle de son triangle ; le flanc rond garde les siennes, hors de son triangle.
+  const penche = (l: typeof points) => l.filter((_, i) => i % 3 === 0).map((_, t) => {
+    const [x, y, z] = [l[3 * t]!, l[3 * t + 1]!, l[3 * t + 2]!].map(({ p }) => v3(p[0]!, p[1]!, p[2]!)) as [ReturnType<typeof v3>, ReturnType<typeof v3>, ReturnType<typeof v3>];
+    const n = normalize(cross(sub(y, x), sub(z, x)));
+    return Math.min(...[0, 1, 2].map((k) => { const m = l[3 * t + k]!.n; return m[0]! * n.x + m[1]! * n.y + m[2]! * n.z; }));
+  });
+  expect(Math.min(...penche(net))).toBeGreaterThan(0.9999);
+  expect(Math.min(...penche(rond))).toBeLessThan(0.999);
 });
