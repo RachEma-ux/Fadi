@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const CAPTURES = process.env.CAPTURES ?? process.env.OUT ?? "";
@@ -45,7 +46,7 @@ const copies = (page) => page.evaluate(() => new Promise((ok, ko) => {
 /** L'écran sait sa copie écrite : quitter la page ne demanderait rien. */
 const sansPerte = (page) => page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
 
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }));
 try {
   for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) {
     let t = TEXTES[langue];
