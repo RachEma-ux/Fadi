@@ -104,6 +104,8 @@ const ongletAnalyse = async () => {
 const analyser = (p) => zone(p, "Pré Nord").locator("[data-gd-analyser]").click();
 const issue = async (p, etat, delai = 30_000) => { const l = zone(p, "Pré Nord").locator(`[data-gd-calcul='${etat}']`); await l.waitFor({ timeout: delai }); return (await l.textContent()).trim(); };
 
+const maillesVoirie = (url) => url.origin === SITE && url.pathname === "/geodata/api/osm/voirie/mailles";
+const estLectureVoirie = (r) => r.method() === "GET" && maillesVoirie(new URL(r.url()));
 const carteOsm = (p) => p.locator("[data-gd-osm='voirie']");
 const basculer = (p) => p.locator("[data-gd-osm-basculer='voirie']").click();
 /** Lecture finie : résumé, motifs affichés et nombre d'objets. */
@@ -234,11 +236,13 @@ try {
   fournisseur.mode = "muet";
   await centrer(page, "Pré Est");
   await attendreMotif(page);
-  const attente = Date.now() - fournisseur.recues.at(-1).t;
+  // Mesuré chez le fournisseur, quand l'API renonce : sur une machine chargée, l'écran peut le montrer plusieurs secondes après.
+  // L'API compte depuis l'envoi, le fournisseur depuis la réception : il lit un peu moins que le délai réglé.
+  const attente = fournisseur.recues.at(-1).abandon - fournisseur.recues.at(-1).t;
   const muet = await lectureOsm(page);
   check("fournisseur muet : un seul délai pour tout le bloc, motif affiché, aucun objet",
-    muet.resume === "Non évaluée sur le bloc de la vue." && muet.motifs[0].includes("Fournisseur Overpass indisponible.") && fournisseur.recues.length === 20 && attente >= DELAI_SIMULE_MS && attente < 2 * DELAI_SIMULE_MS,
-    `${secondes(attente)} pour un délai de ${secondes(DELAI_SIMULE_MS)}`);
+    muet.resume === "Non évaluée sur le bloc de la vue." && muet.motifs[0].includes("Fournisseur Overpass indisponible.") && fournisseur.recues.length === 20 && attente >= 0.75 * DELAI_SIMULE_MS && attente < 2 * DELAI_SIMULE_MS,
+    `${attente} ms pour un délai de ${DELAI_SIMULE_MS} ms`);
   await page.screenshot({ path: `${OUT}/4-fournisseur-muet.png` });
   const finSilence = fournisseur.recues.at(-1).t + DELAI_SIMULE_MS;
   fournisseur.mode = "repond";
@@ -281,14 +285,13 @@ try {
   await relu.waitFor();
   check("quota relevé par l'exploitant : la zone se lit", fournisseur.recues.length === REQUETES + 9, (await relu.textContent()).trim());
   // Garder la première réponse en vol jusqu'au retour du réseau, puis jouer les reprises avec l'horloge de la page.
-  const maillesVoirie = (url) => url.origin === SITE && url.pathname === "/geodata/api/osm/voirie/mailles";
-  const estLectureVoirie = (r) => r.method() === "GET" && maillesVoirie(new URL(r.url()));
   const rejets = Array.from({ length: 4 }, () => Promise.withResolvers());
-  let lectures = 0;
+  let lectures = 0, fini = false;
   const refuserLecture = async (route) => {
     const rejet = rejets[lectures++];
     if (rejet) await rejet.promise;
-    await route.abort("failed");
+    // À la fin du bloc, `unroute` rend lui-même les demandes restées en vol ; avant, un refus manqué reste une erreur.
+    await route.abort("failed").catch((e) => { if (!fini) throw e; });
   };
   const resume = carteOsm(page).locator("[data-gd-osm-resume]");
   const suite = carteOsm(page).locator("[data-gd-osm-echec='voirie']");
@@ -305,7 +308,11 @@ try {
     await basculer(page);
     await carteOsm(page).getByRole("button", { name: "Ajouter à la carte" }).waitFor();
     const [premiere] = await Promise.all([page.waitForRequest(estLectureVoirie), basculer(page)]);
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+    // L'heure visée peut passer avant que l'arrêt n'arrive à la page (machine chargée) : viser de nouveau, rien d'autre.
+    await jusqua("arrêt de l'horloge", async () => {
+      const heure = await page.evaluate(() => Date.now() + 1_000);
+      return page.clock.pauseAt(heure).then(() => true, (e) => { if (/to the past/.test(e.message)) return null; throw e; });
+    });
     const jouerReprise = async (precedente, delai) => {
       const demande = page.waitForRequest((r) => r !== precedente && r.url() === premiere.url());
       const [, suivante] = await Promise.all([page.clock.runFor(delai), demande]);
@@ -331,6 +338,7 @@ try {
     await page.clock.fastForward(18_001);
     check("le retour du réseau avance une reprise du même bloc et ne permet pas un cinquième essai", lectures === 4, `${lectures} lecture(s)`);
   } finally {
+    fini = true;
     for (const rejet of rejets) rejet.resolve();
     await page.unroute(maillesVoirie, refuserLecture);
   }
