@@ -271,7 +271,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     // Grappe de points (D-GD-40) touchée en premier : la carte se rapproche d'elle, aucune sélection.
     if (Number(touches[0]?.properties["nombre"] ?? 1) > 1) {
       serieClics = null;
-      carte.easeTo({ center: e.lngLat, zoom: zoomSurGrappe(carte.getZoom()), duration: 400 });
+      carte.easeTo({ center: e.lngLat, zoom: zoomSurGrappe(carte.getZoom()), duration: 400 }, { originalEvent: e.originalEvent });
       return;
     }
     serieClics = compterClic(serieClics, { t: e.originalEvent.timeStamp, x: e.point.x, y: e.point.y });
@@ -824,7 +824,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       });
       // Clic sur la mini-carte : la carte principale se recentre sur le point touché (même zoom).
       m.getCanvas().style.cursor = "pointer";
-      m.on("click", (e) => carte.easeTo({ center: e.lngLat, duration: 400 }));
+      m.on("click", (e) => carte.easeTo({ center: e.lngLat, duration: 400 }, { originalEvent: e.originalEvent }));
       mini = { carte: m, conteneur: conteneurMini, coucheId };
       m.on("load", synchroniserMini);
     },

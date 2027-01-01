@@ -216,6 +216,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const cadrageInitialFait = useRef(siteDeLAdresse() !== null);
   // X-263 : un geste de la personne sur la carte (déplacer, zoomer, tourner) garde sa vue contre tout cadrage automatique.
   const deplaceeParPersonne = useRef(false);
+  /**
+   * Déplacement demandé par la personne (résultat de recherche, position, « Centrer », niveau territorial, vue reprise) :
+   * fait par programme, sans événement d'origine, il garde la vue choisie comme un geste à la souris.
+   */
+  const allerParPersonne = useCallback((cible: Parameters<MoteurCarte["allerA"]>[0]) => { deplaceeParPersonne.current = true; moteur.current?.allerA(cible); }, []);
   const lectureSite = useRef(0);
   const [siteCadre, setSiteCadre] = useState<SitePriveRecu | null>(null);
   const [apercuPrive, setApercuPrive] = useState(false);
@@ -1162,9 +1167,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
 
   function choisirResultat(r: ResultatRecherche) {
     setResultats(null);
-    if (r.type === "coordonnees") { moteur.current?.allerA({ lon: r.point.lon, lat: r.point.lat, zoom: Math.max(composition.camera.zoom, ZOOM_POINT) }); setAnnonce(`Carte centrée sur ${r.libelle}.`); return; }
+    if (r.type === "coordonnees") { allerParPersonne({ lon: r.point.lon, lat: r.point.lat, zoom: Math.max(composition.camera.zoom, ZOOM_POINT) }); setAnnonce(`Carte centrée sur ${r.libelle}.`); return; }
     const e = empriseDe(r.emprise.coordinates);
-    if (e) moteur.current?.allerA({ emprise: e });
+    if (e) allerParPersonne({ emprise: e });
     const c = couchesConnues.get(r.coucheId);
     if (c && !composition.couches.some((k) => k.coucheId === c.id)) setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut));
     setSelection({ coucheId: r.coucheId, code: r.code });
@@ -1185,7 +1190,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       if (u.pays !== paysCourant) { setPaysCourant(u.pays); ecrireLocal("geodata.pays", u.pays); }
       setChemin([...u.ancetres, u].map((e) => ({ coucheId: "", rang: e.rang, code: e.code, nom: e.nom })));
       setContourTerritoire(u);
-      moteur.current?.allerA({ emprise: u.emprise as [number, number, number, number] });
+      allerParPersonne({ emprise: u.emprise as [number, number, number, number] });
       setAnnonce(`Niveau : ${u.nom}`);
       return true;
     } catch (e) {
@@ -1206,7 +1211,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       const { unites } = await api.unitesTerritoriales(paysCourant, null);
       if (navigation !== navigationTerritoriale.current || !unites.length) return;
       const e = unites.reduce<[number, number, number, number]>((m, u) => [Math.min(m[0], u.emprise[0]), Math.min(m[1], u.emprise[1]), Math.max(m[2], u.emprise[2]), Math.max(m[3], u.emprise[3])], [...unites[0]!.emprise] as [number, number, number, number]);
-      moteur.current?.allerA({ emprise: e });
+      allerParPersonne({ emprise: e });
     } catch { /* cadrage seulement */ }
   }
   /**
@@ -1222,7 +1227,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     setContourTerritoire(null);
     setAnnonce(`Niveau : ${cible.nom}`);
     if (cible.coucheId) {
-      try { const f = await api.fiche(cible.coucheId, cible.code); const em = empriseDe(f.emprise.coordinates); if (em) moteur.current?.allerA({ emprise: em }); } catch { /* cadrage seulement */ }
+      try { const f = await api.fiche(cible.coucheId, cible.code); const em = empriseDe(f.emprise.coordinates); if (em) allerParPersonne({ emprise: em }); } catch { /* cadrage seulement */ }
     }
   }
   /** Choix dans la barre : `index` = niveau (0 = premier) ; code null = revenir au niveau au-dessus de ce rang. */
@@ -1294,7 +1299,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       const e: EtapeNiveau = { coucheId: f.couche.id, rang: r, code: f.code, nom: f.nom ?? f.code };
       setChemin(cheminVers(e));
       const em = empriseDe(f.emprise.coordinates);
-      if (em) moteur.current?.allerA({ emprise: em });
+      if (em) allerParPersonne({ emprise: em });
       setAnnonce(`Niveau : ${e.nom}`);
     });
   }
@@ -1566,12 +1571,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const surAffichageChamp = useCallback((a: AffichageChamp | null) => moteur.current?.afficherChamp(a), []);
   const champCarte = useChampCarte(surAffichageChamp, (sessionColorgram?.applied as PaletteV1 | undefined) ?? null);
   champTouche.current = champCarte.lisible ? champCarte.setPoint : null;
-  const surVueRecit = useCallback((v: { centre: readonly [number, number]; zoom: number; cap?: number }) => moteur.current?.allerA({ lon: v.centre[0], lat: v.centre[1], zoom: v.zoom, ...(v.cap === undefined ? {} : { cap: v.cap }) }), []);
+  const surVueRecit = useCallback((v: { centre: readonly [number, number]; zoom: number; cap?: number }) => allerParPersonne({ lon: v.centre[0], lat: v.centre[1], zoom: v.zoom, ...(v.cap === undefined ? {} : { cap: v.cap }) }), [allerParPersonne]);
   const basculerEmplacements = () => { if (volet === "emplacements") setVolet(null); else afficherVolet("emplacements"); };
   const basculerOutilTerrain = (o: "altitude" | "profil") => choisirOutil(outil === o ? "navigation" : o);
   const localiser = () => {
     if (!navigator.geolocation) return setAnnonce("Localisation indisponible dans ce navigateur.");
-    navigator.geolocation.getCurrentPosition((pos) => moteur.current?.allerA({ lon: pos.coords.longitude, lat: pos.coords.latitude, zoom: 13 }), () => setAnnonce("Localisation refusée ou indisponible."), { timeout: 10_000 });
+    navigator.geolocation.getCurrentPosition((pos) => allerParPersonne({ lon: pos.coords.longitude, lat: pos.coords.latitude, zoom: 13 }), () => setAnnonce("Localisation refusée ou indisponible."), { timeout: 10_000 });
   };
   const basculerPleinEcran = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
@@ -1948,7 +1953,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const versionRapport = fiche ? (catalogue?.find(c => c.id === fiche.couche.id) ?? couchesConnues.get(fiche.couche.id))?.version : null;
   const ficheCourante = !!fiche && zoneRapport?.code === fiche.code && zoneRapport.coucheId === fiche.couche.id
     && (!versionRapport || (versionRapport.id === fiche.couche.version.id && versionRapport.empreinte === fiche.couche.version.empreinte));
-  const ficheObjet = <FicheObjet lecture={ficheEtat.lecture} courante={ficheCourante} indicateurActif={indicateurActif} proximite={composition.couches.filter((k) => k.visible && couchesPoints.has(k.coucheId)).map((k) => ({ id: k.coucheId, titre: couchesConnues.get(k.coucheId)?.titre ?? k.coucheId }))} subdivisions={fiche ? subdivisionsDe(fiche) : null} onFiche={(id, code) => { setSelection({ coucheId: id, code }); void ouvrirFiche(id, code); }} descendre={(() => { const r = descentePossible(fiche); if (!r || !fiche) return null; const n = nomNiveauEnfant(fiche); return { libelle: n ? `Voir ses ${n}` : "Voir le niveau inférieur", onDescendre: () => descendre(fiche) }; })()} fiche={fiche} chargement={ficheEtat.chargement} erreur={ficheEtat.erreur} onFermer={() => { setVolet(null); effacerSelection(); }} onCentrer={(f) => { const e = empriseDe(f.emprise.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />;
+  const ficheObjet = <FicheObjet lecture={ficheEtat.lecture} courante={ficheCourante} indicateurActif={indicateurActif} proximite={composition.couches.filter((k) => k.visible && couchesPoints.has(k.coucheId)).map((k) => ({ id: k.coucheId, titre: couchesConnues.get(k.coucheId)?.titre ?? k.coucheId }))} subdivisions={fiche ? subdivisionsDe(fiche) : null} onFiche={(id, code) => { setSelection({ coucheId: id, code }); void ouvrirFiche(id, code); }} descendre={(() => { const r = descentePossible(fiche); if (!r || !fiche) return null; const n = nomNiveauEnfant(fiche); return { libelle: n ? `Voir ses ${n}` : "Voir le niveau inférieur", onDescendre: () => descendre(fiche) }; })()} fiche={fiche} chargement={ficheEtat.chargement} erreur={ficheEtat.erreur} onFermer={() => { setVolet(null); effacerSelection(); }} onCentrer={(f) => { const e = empriseDe(f.emprise.coordinates); if (e) allerParPersonne({ emprise: e }); }} />;
 
   return (
     <div ref={racine} className="geodata-page" style={{ height: `calc(100dvh - ${hauteurHaut}px)` }} onKeyDown={clavier} data-geodata-page data-gd-valeurs-affichees={[...valeursAffichees.keys()].join(" ")} data-gd-selection={entite ? `${entite.rang}:${entite.code}` : ""} data-gd-onglet-actif={ongletPage} data-gd-etats-couches={[...etatsCouches].map(([k, v]) => `${k}:${v}`).join(" ")}>
@@ -2025,7 +2030,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             <button type="button" className="gd-replier" onClick={() => setPanneauOuvert(false)} data-gd-fermer-panneau>Fermer</button>
           </div>
           <div id="gd-panneau-contenu" role="tabpanel" aria-labelledby={`gd-onglet-${onglet}`} className="gd-contenu">
-              {onglet === "catalogue" && <PanneauCatalogue contexteOsm={<RubriqueContexteOsm etats={osm} zoom={composition.camera.zoom} sitePriveActif={sitePriveActif} onBasculer={basculerOsm} onLireBloc={(c) => lireOsm(c, "bloc")} onReessayer={reessayerOsm} />} rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseAjoutCouche({ emprise: empriseDe(c.emprise?.coordinates), premiereCouche: !composition.couches.length, siteActif: sitePriveActif, vueTenue: deplaceeParPersonne.current || vueInitiale === "adresse" }); if (e) moteur.current?.allerA({ emprise: e }); }} />}
+              {onglet === "catalogue" && <PanneauCatalogue contexteOsm={<RubriqueContexteOsm etats={osm} zoom={composition.camera.zoom} sitePriveActif={sitePriveActif} onBasculer={basculerOsm} onLireBloc={(c) => lireOsm(c, "bloc")} onReessayer={reessayerOsm} />} rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseAjoutCouche({ emprise: empriseDe(c.emprise?.coordinates), premiereCouche: !composition.couches.length, siteActif: sitePriveActif, vueTenue: deplaceeParPersonne.current || vueInitiale === "adresse" }); if (e) allerParPersonne({ emprise: e }); }} />}
               {onglet === "couches" && <PanneauCouches
                 palette={sessionColorgram?.applied.colors ?? []}
                 onPalette={id => { originePalette.current = id; if (!colorgramOuvert) basculerColorgram(); }}
@@ -2072,7 +2077,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
               label: "Colorgram", buttonRef: roueColorgram,
               onClick: basculerColorgram,
             } : undefined}
-            onZoom={(d) => moteur.current?.zoomer(d)} onNord={() => moteur.current?.orienterNord()} onPosition={localiser} onPleinEcran={basculerPleinEcran} onOutil={choisirOutil} onLegende={basculerLegende}
+            onZoom={(d) => { deplaceeParPersonne.current = true; moteur.current?.zoomer(d); }} onNord={() => { deplaceeParPersonne.current = true; moteur.current?.orienterNord(); }} onPosition={localiser} onPleinEcran={basculerPleinEcran} onOutil={choisirOutil} onLegende={basculerLegende}
             onPlacement={(r) => setPlacementOutils((a) => (a && a.droite === r.droite && a.haut === r.haut && a.largeur === r.largeur && a.hauteur === r.hauteur ? a : r))} />
           <BarreRecherche outils={placementOutils} ouverte={rechercheOuverte} onBasculer={basculerRecherche} texte={recherche} onTexte={setRecherche} onLancer={() => void lancerRecherche()}
             resultats={resultats} avis={avisRecherche} onChoisir={choisirResultat} onFermerResultats={() => { setResultats(null); setAvisRecherche(null); }}
@@ -2087,7 +2092,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           {miniCarte && !erreurCarte && <div ref={conteneurMini} className={`gd-mini-carte${panneauOuvert ? " gd-mini-decalee" : ""}`} title="Carte de situation : touchez pour recentrer la carte" aria-label="Carte de situation" role="img" data-gd-mini-carte />}
           {syntheseOuverte && !erreurCarte && <SyntheseVue lignes={lignesSynthese} zoom={composition.camera.zoom} zone={zoneActive?.nom ?? null} decalee={panneauOuvert} haute={miniCarte} onFermer={basculerSynthese} />}
           {!erreurCarte && <PastillesThemes pastilles={pastilles} ouverte={pastillesOuvertes} decalee={panneauOuvert} onBasculer={basculerPastilles} onTheme={basculerThemeCarte}
-            apres={<BoutonSites sitePrive={() => (sitePriveActif ? siteSource : null)} centre={() => { const e = moteur.current?.emprise(); return e ? { lon: (e[0] + e[2]) / 2, lat: (e[1] + e[3]) / 2 } : null; }} allerA={(c) => moteur.current?.allerA(c)} onAnnonce={setAnnonce} pret={vueInitiale !== "attente" && etatMoteur.cas === "pret"} />} />}
+            apres={<BoutonSites sitePrive={() => (sitePriveActif ? siteSource : null)} centre={() => { const e = moteur.current?.emprise(); return e ? { lon: (e[0] + e[2]) / 2, lat: (e[1] + e[3]) / 2 } : null; }} allerA={(c) => allerParPersonne(c)} onAnnonce={setAnnonce} pret={vueInitiale !== "attente" && etatMoteur.cas === "pret"} />} />}
           {sitePriveActif && <div className="gd-puce-site-prive" role="status" title="Aucune requête du serveur vers un fournisseur externe tant que le site reste actif. Les tuiles du fond de carte révèlent la zone affichée." data-gd-puce-site-prive>
             <span>Site privé actif</span>{fond.type !== "neutre" && <span> — fond de carte externe</span>}
           </div>}
@@ -2132,9 +2137,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             neutreDisponible={fondsDisponibles.some(f => f.id === "neutre" && f.type === "neutre")}
             neutreApplique={neutreApplique} onFondNeutre={() => choisirFond("neutre")}
             onNavigation={() => basculerPanneauMini("navigation", true)}
-            onCadrer={emprise => { setRotationSource(false); moteur.current?.allerA({ emprise }); }} />}
+            onCadrer={emprise => { setRotationSource(false); allerParPersonne({ emprise }); }} />}
           couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue}
-          carteDisponible={etatMoteur.cas === "pret"} couchesNatives={composition.couches} onPresentationCarte={setPresentationSource} onLigneProfil={montrerLigneProfil} reglerFournisseurs={espace?.capacites.includes("regler-fournisseurs") ?? false} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
+          carteDisponible={etatMoteur.cas === "pret"} couchesNatives={composition.couches} onPresentationCarte={setPresentationSource} onLigneProfil={montrerLigneProfil} reglerFournisseurs={espace?.capacites.includes("regler-fournisseurs") ?? false} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); allerParPersonne({ emprise: e }); } }} />}
         <BarreBas carteSeule={!panneauOuvert && !volet && !colorgramOuvert} rechercheOuverte={rechercheOuverte} couchesOuvertes={panneauOuvert && onglet === "couches"}
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />
@@ -2149,7 +2154,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
               proteger={etat.etat !== "enregistree"}
               onReprendre={camera => {
                 setComposition(active => reprendreCadrage(active, camera));
-                moteur.current?.allerA(camera);
+                allerParPersonne(camera);
                 setAnnonce("Cadrage repris. Les couches et le fond sont conservés.");
                 if (estTelephone()) setVolet(null);
               }}
@@ -2163,12 +2168,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                 onDemandeLue: () => setDecoupageDemande(null), onCouchesLues: connaitre, onEnregistrer: () => { if (!enregistrementImpossible) void enregistrer(); } }}
               diagrammeAdresse={diagrammeAdresse} zonesLues={zonesLues} zonesLimite={zonesLimite} zonesEchec={zonesEchec} onRelireZones={chargerZones} diagrammeConsomme={diagrammeConsomme} onDiagrammeConsomme={setDiagrammeConsomme} demande={demandeEtudes} onDemandeSuivie={() => setDemandeEtudes(null)}
               centreCarte={erreurCarte ? null : { repere: "geographic", lon: composition.camera.lon, lat: composition.camera.lat }}
-              onCentrer={(g) => { const e = empriseGeometrie(g); if (e) moteur.current?.allerA({ emprise: e }); }} />}
-            {volet === "import" && <Import onCoucheImportee={async (id) => { const c = await api.couche(id); connaitre([c]); chargerCatalogue(); setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); const e = empriseDe(c.emprise?.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />}
-            {volet === "terrain" && <PanneauTerrain onImageAltitude={imageAltitude} t={terrain} outil={outil} onOutil={choisirOutil} onCentrer={(e) => moteur.current?.allerA({ emprise: e })}
+              onCentrer={(g) => { const e = empriseGeometrie(g); if (e) allerParPersonne({ emprise: e }); }} />}
+            {volet === "import" && <Import onCoucheImportee={async (id) => { const c = await api.couche(id); connaitre([c]); chargerCatalogue(); setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); const e = empriseDe(c.emprise?.coordinates); if (e) allerParPersonne({ emprise: e }); }} />}
+            {volet === "terrain" && <PanneauTerrain onImageAltitude={imageAltitude} t={terrain} outil={outil} onOutil={choisirOutil} onCentrer={(e) => allerParPersonne({ emprise: e })}
               vue={versionEmprise >= 0 ? moteur.current?.emprise() ?? null : null} zoneEtude={zoneActive ? { nom: zoneActive.nom, geometrie: zoneActive.geometrie } : null} zoom={composition.camera.zoom} onTraceCoordonnees={tracerParCoordonnees} />}
             {volet === "emplacements" && <PanneauEmplacements centre={() => (erreurCarte ? null : { lon: composition.camera.lon, lat: composition.camera.lat })}
-              onCentrer={(c) => moteur.current?.allerA({ lon: c.lon, lat: c.lat, zoom: Math.max(composition.camera.zoom, 15) })} onAnnonce={setAnnonce} />}
+              onCentrer={(c) => allerParPersonne({ lon: c.lon, lat: c.lat, zoom: Math.max(composition.camera.zoom, 15) })} onAnnonce={setAnnonce} />}
             {volet === "site-prive" && <PanneauSitePrive zones={zones} trace={traceSite} dessinEnCours={dessinSite} onDessiner={dessinerSite} onAnnulerDessin={annulerDessinSite}
               fondExterne={ongletPage === "source" ? !neutreApplique : fond.type !== "neutre"} onFondNeutre={() => choisirFond("neutre")}
               onCentrer={e => {
@@ -2177,7 +2182,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                   setApercuPrive(true);
                   setRotationSource(false);
                 }
-                moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE,
+                allerParPersonne({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE,
                   masqueBas: hauteurMasquee(conteneurCarte.current?.getBoundingClientRect(), document.querySelector("[data-gd-volet-ouvert]")?.getBoundingClientRect()) });
               }}
               onAffichage={surAffichageSite} onGarde={surGardeSite} onAnnonce={setAnnonce} />}
