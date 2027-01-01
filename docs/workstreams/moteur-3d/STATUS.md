@@ -2,6 +2,10 @@
 
 Mis à jour : 2027-01-01 (UTC).
 
+## Critères d'acceptation (01.01.2027)
+
+- **Critères relus sur `main@9c4879940` (#971), CI verte : 15 sur 18 prouvés, dont 6, 13, 14 et 16 ; J5 prouvé, J6 en partie** ([fiche](CRITERES-ACCEPTATION.md)). Restent 4 et 10 (lot local posé sur #972), puis 7 (E33, E58).
+
 ## Témoin P.118 de bout en bout · E95 (01.01.2027)
 
 - **Implémenté en local, posé sur #972 (`fca2cb1de`), non fusionné** : une recette crée, modifie, annule, rétablit, rouvre, exporte et relit

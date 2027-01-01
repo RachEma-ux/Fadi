@@ -11,7 +11,7 @@ Mis à jour : 2027-01-01 (UTC).
 ## Critères 4 et 10 · reprise (01.01.2027)
 
 - Lot local sur la tête de #971. Budgets approuvés ([DESSIN-P118](ce-07/DESSIN-P118.md)), comptes contrôlés en CI. Prochaine action :
-  relecture, puis fusion après #972. Cocher les critères 4, 6, 13, 14 et 16 une fois prouvés sur main.
+  relecture, puis fusion après #972. Cocher 4 et 10 une fois ce lot sur main ; 6, 13, 14 et 16 sont cochés depuis #971.
 - L'essai du fil d'aperçu contrôle maintenant ses imports : `node:zlib` seulement.
 
 ## Moteur 3D, PR unique · reprise (01.01.2027)
