@@ -10,7 +10,7 @@
 import { Router, type Request } from "express";
 import { evaluerRecit, type CoucheChamp, type RecitAnalytique } from "@parcours/geodata-model";
 import type { PoolClient } from "pg";
-import { erreur, espacePersonnel, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
+import { demandeReprise, erreur, espacePersonnel, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
 import { empreinteContenu, lireRecit } from "../../lib/geodata/champs.js";
 import { newUuidV7 } from "../../lib/ids.js";
 import { couchesCourantes } from "./champs.js";
@@ -94,7 +94,12 @@ recitsCompteRouter.post("/mes-recits", async (req, res) => {
     await client.query("SELECT 1 FROM geodata_espaces WHERE id = $1 FOR UPDATE", [espaceId]);
     if (demande) {
       const [deja] = await requete<{ id: string }>("SELECT id FROM geodata_recits_compte WHERE espace_id = $1 AND demande = $2", [espaceId, demande], client);
-      if (deja) return { statut: 200 as const, ligne: (await lire(deja.id, espaceId, undefined, client))! };
+      if (deja) {
+        // Même demande, autre contenu : rien n'est créé et l'ancien récit n'est pas rendu à sa place. Seule la création se compare.
+        const premiere = (await lire(deja.id, espaceId, 1, client))!;
+        if (empreinteContenu({ ...lu.recit, id: premiere.recit.id }) !== premiere.empreinte) return { statut: "reprise" as const };
+        return { statut: 200 as const, ligne: (await lire(deja.id, espaceId, undefined, client))! };
+      }
     }
     const [n] = await requete<{ n: number }>("SELECT count(*)::int AS n FROM geodata_recits_compte WHERE espace_id = $1", [espaceId], client);
     if (n!.n >= RECITS_PAR_COMPTE) return { statut: 409 as const };
@@ -103,6 +108,7 @@ recitsCompteRouter.post("/mes-recits", async (req, res) => {
     await journal(req.user!.id, "recit.cree", id, "succes", {}, client);
     return { statut: 201 as const, ligne: (await lire(id, espaceId, undefined, client))! };
   });
+  if (r.statut === "reprise") return demandeReprise(res);
   if (r.statut === 409) return erreur(res, 409, "limite_atteinte", `${RECITS_PAR_COMPTE} récits au plus par compte : supprimez-en un avant d'en créer un autre.`);
   res.status(r.statut).json(vue(r.ligne, champs));
 });

@@ -13,10 +13,10 @@ export const MESSAGES_PLACE_SITE = {
   echec: "Place des sites par rapport à vos zones d'étude : non évaluée.",
   reessayer: "Réessayer",
   sansZone: "Aucune zone d'étude à laquelle comparer ce site.",
-  dedans: (nom: string) => `Dans la zone « ${nom} ».`,
-  hors: (nom: string, distance: string) => `Hors de vos zones d'étude ; la plus proche est « ${nom} », à ${distance}.`,
+  dedans: (nom: string) => `Dans la zone «\u00a0${nom}\u00a0».`,
+  hors: (nom: string, distance: string) => `Hors de vos zones d'étude ; la plus proche est «\u00a0${nom}\u00a0», à ${distance}.`,
   partiel: (nom: string, part: string, autresZones: boolean) =>
-    `En partie hors de la zone « ${nom} » : ${part} % de sa surface en dehors${autresZones ? ", mais dans vos autres zones" : ""}.`,
+    `En partie hors de la zone «\u00a0${nom}\u00a0» : ${part} % de sa surface en dehors${autresZones ? ", mais dans vos autres zones" : ""}.`,
   distanceSousMetre: "moins de 1 m",
   partSousUn: "moins de 1",
   partSuperieure: "plus de 99",

@@ -127,8 +127,8 @@ describe("Site de projet — opérations pures (SU-3)", () => {
 
   it("(A05) place du site : quatre phrases, l'écart n'est jamais arrondi à rien, et le nom de la zone reste tel quel en anglais", () => {
     const zone = { id: "z", nom: "Îlot Nord" }, t = new Traducteur(dico as Record<string, string>), dite = (p: Parameters<typeof phrasePlaceSite>[0]) => t.traduire(phrasePlaceSite(p));
-    expect(phrasePlaceSite({ etat: "partiel", zone, partHors: 0.316, autresZones: false })).toBe("En partie hors de la zone « Îlot Nord » : 32 % de sa surface en dehors.");
-    expect(phrasePlaceSite({ etat: "partiel", zone, partHors: 0.5, autresZones: true })).toBe("En partie hors de la zone « Îlot Nord » : 50 % de sa surface en dehors, mais dans vos autres zones.");
+    expect(phrasePlaceSite({ etat: "partiel", zone, partHors: 0.316, autresZones: false })).toBe("En partie hors de la zone «\u00a0Îlot Nord\u00a0» : 32 % de sa surface en dehors.");
+    expect(phrasePlaceSite({ etat: "partiel", zone, partHors: 0.5, autresZones: true })).toBe("En partie hors de la zone «\u00a0Îlot Nord\u00a0» : 50 % de sa surface en dehors, mais dans vos autres zones.");
     expect(dite({ etat: "sans-zone" })).toBe("No study zone to compare this site with.");
     expect(dite({ etat: "dedans", zone })).toBe("Inside the zone “Îlot Nord”.");
     expect(dite({ etat: "partiel", zone, partHors: 0.316, autresZones: false })).toBe("Partly outside the zone “Îlot Nord”: 32% of its area outside.");
