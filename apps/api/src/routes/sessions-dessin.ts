@@ -29,7 +29,7 @@ import { Router, type Request, type Response } from "express";
 import express from "express";
 import { z } from "zod";
 import type { PoolClient } from "pg";
-import { dessinOperation, deltaPartage, differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, limiteDessin, memePositionPartagee, modelePartage, operationsAnnulees, poseHorsAnnonce, POSITIONS_ANNONCEES, lirePositionAnnoncee, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { dessinOperation, EN_TETE_TRACES, porteTraceReservee, deltaPartage, differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, limiteDessin, memePositionPartagee, modelePartage, operationsAnnulees, poseHorsAnnonce, POSITIONS_ANNONCEES, lirePositionAnnoncee, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { jusquAuBout, lireDessin } from "../lib/dessin-a-part.js";
 import { departSession, envoyerAvecDessin } from "../lib/dessin-garde.js";
@@ -148,6 +148,13 @@ async function reservationsDe(q: Pick<PoolClient, "query"> | typeof pool, sessio
 const departDe = (q: Pick<PoolClient, "query"> | typeof pool, s: Pick<LigneSession, "id" | "position">) =>
   departSession(s.id, s.position, async () => (await q.query<{ texte: string }>("SELECT modele_base::text AS texte FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]?.texte);
 
+/**
+ * Une page ouverte avant la mise en ligne des groupes réservés ne saurait pas y remettre le tracé de l'hôte : elle est
+ * arrêtée avant, et le dit. Rien ne change dans son dessin.
+ */
+const connaitTraces = (req: Request): boolean => req.headers[EN_TETE_TRACES] === "1";
+const pageARecharger = (suite: string) => new Refus(409, "page_a_recharger", `Cette page de Fadi date d’avant une mise à jour : rechargez-la pour continuer. ${suite}`);
+
 /** Dessin enregistré de la session (départ et toutes ses opérations). */
 async function dessinEnregistre(c: Pick<PoolClient, "query">, s: LigneSession): Promise<Modele> {
   let m = (await departDe(c, s)).modele();
@@ -171,6 +178,7 @@ sessionsDessinRouter.post("/", jusquAuBout(route(async (req, res, projectId, use
   if (!(await peutEcrire(projectId, userId))) throw new Refus(403, "forbidden", "Ouvrir une session de dessin demande le droit de modifier ce projet.");
   if (!dessin) throw new Refus(400, "invalid_input", "Dessin illisible.", { champs: ["modele"] });
   if (dessin.octets > limiteDessin()) throw new Refus(413, "payload_too_large", "Ce dessin est trop lourd pour une session de dessin.");
+  if (!connaitTraces(req) && porteTraceReservee(dessin.texte)) throw pageARecharger("La session n’est pas ouverte, votre dessin n’a pas changé.");
   const position = lirePositionAnnoncee(corps.data.position);
   const s = await enTransaction(async (c) => {
     const deja = (await c.query<LigneSession>(`SELECT ${COLONNES} FROM sandbox_sessions_dessin WHERE hote_id = $1 AND request_id = $2`, [userId, corps.data.requestId])).rows[0];
@@ -201,6 +209,9 @@ sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
   const zero = depart ? (await pool.query<{ zero: unknown }>("SELECT zero FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]!.zero : null;
   const connectes = new Set(hubDessin()?.connectes(s.id) ?? []);
   const position = lirePositionAnnoncee(s.position);
+  const operations = ops.rows.map((o) => ({ ...o, delta: deltaPartage(o.delta, position) }));
+  // Seul l'hôte a un tracé à perdre ; un participant ne reçoit que le groupe vide.
+  if (userId === s.hote_id && !connaitTraces(req) && ((depart && porteTraceReservee(depart.octets)) || operations.some((o) => porteTraceReservee(JSON.stringify(o.delta))))) throw pageARecharger("Votre dessin n’a pas changé.");
   const reponse = {
     session: fiche(s),
     participants: (await participantsDe(s.id)).map((p) => ({ ...p, connecte: connectes.has(p.userId) })),
@@ -210,7 +221,7 @@ sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
     // `modelePartage` (`departSession`) et `deltaPartage` à la lecture aussi : une session ouverte avant cette règle la suit.
     ...(depart ? { zero, position } : {}),
     reservations: await reservationsDe(pool, s.id),
-    operations: ops.rows.map((o) => ({ seq: o.seq, auteurId: o.auteur_id, auteur: o.proposition_agent_id ? "Agent" : (noms.get(o.auteur_id) ?? ""), libelle: o.libelle, delta: deltaPartage(o.delta, position), annule: o.annule, creeLe: o.cree_le.toISOString() })),
+    operations: operations.map((o) => ({ seq: o.seq, auteurId: o.auteur_id, auteur: o.proposition_agent_id ? "Agent" : (noms.get(o.auteur_id) ?? ""), libelle: o.libelle, delta: o.delta, annule: o.annule, creeLe: o.cree_le.toISOString() })),
   };
   if (depart) envoyerAvecDessin(res, reponse, "modeleBase", depart.octets);
   else res.json(reponse);
@@ -372,6 +383,7 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
     const retenu = dessinOperation(userId === s.hote_id ? report.modele : avantOp(), report.modele, position, userId === s.hote_id);
     // Le numéro suivant reste celui du report : le navigateur y lit la renumérotation de ses créations.
     if (retenu !== report.modele) enregistre = { ...differencePlanche(avantOp(), retenu), ...(report.delta.prochainId === undefined ? {} : { prochainId: report.delta.prochainId }) };
+    if (!connaitTraces(req) && porteTraceReservee(JSON.stringify(enregistre))) throw pageARecharger("Votre opération n’est pas enregistrée.");
     // (F19, lot 4) Une entrée réservée par un autre participant n'est changée par personne d'autre.
     const reservations = await reservationsDe(c, s.id);
     const courant = reservations.length || userId !== s.hote_id ? avantOp() : modeleBase;

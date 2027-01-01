@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, appliquerDeltaPlanche, deplacer, differencePlanche, grouper, modeleVide, modifierAnnotations, poserOmbres, pousserTirer, REGLAGES_DEFAUT, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, appliquerDeltaPlanche, EN_TETE_TRACES, deplacer, differencePlanche, grouper, modeleVide, modifierAnnotations, poserOmbres, pousserTirer, REGLAGES_DEFAUT, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -123,7 +123,10 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     const ombre = (heure: number) => ({ nom: `Ombre 21.06 ${heure} h 00`, cle: `c${heure}`, date: { mois: 6, jour: 21 }, heure, legale: true, azimut: 200, hauteur: 60, direction: v3(0, 0, 1),
       segments: p.map((a, i) => [a, p[(i + 1) % 4]!] as const), aire: 2, aireFace: 10, hypotheses: [], conformite: "non-evaluee" as const });
     const modele = json(poserOmbres(d.base, [ombre(14)], 2026).modele), occurrence = Object.keys(modele.racine.occurrences)[0]!;
-    const o = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Ombres", modele, requestId: "req-ombres" });
+    // Page de l'hôte ouverte avant la mise en ligne : arrêtée, rien n'est enregistré.
+    const ancienne = await d.hote.client.post(adresse).send({ plancheId: "brouillon", nom: "Ombres", modele, requestId: "req-ombres" });
+    expect([ancienne.status, ancienne.body.error]).toEqual([409, "page_a_recharger"]);
+    const o = await d.hote.client.post(adresse).set(EN_TETE_TRACES, "1").send({ plancheId: "brouillon", nom: "Ombres", modele, requestId: "req-ombres" });
     expect(o.status).toBe(201);
     const s = `${adresse}/${o.body.session.id as string}`;
     await d.hote.client.post(`${s}/participants`).send({ userId: d.editeur.id });
@@ -132,7 +135,10 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     // Une ombre de plus, sous un nom et sans description qui ne disent rien : sa balise la fait reconnaître.
     const seconde = poserOmbres(modele, [ombre(16)], 2026).modele, id = Object.keys(seconde.definitions).find((x) => !modele.definitions[x])!, { description: _d, ...reste } = seconde.definitions[id]!;
     const delta = differencePlanche(modele, { ...seconde, definitions: { ...seconde.definitions, [id]: { ...reste, nom: "Zone" } } });
-    const ajout = await d.hote.client.post(`${s}/operations`).send({ baseSeq: 0, delta, libelle: "Capturer l'ombre", requestId: "op-ombre" });
+    const refus = await d.hote.client.post(`${s}/operations`).send({ baseSeq: 0, delta, libelle: "Capturer l'ombre", requestId: "op-ancienne" });
+    expect([refus.status, refus.body.error]).toEqual([409, "page_a_recharger"]);
+    expect([(await d.hote.client.get(s)).status, (await d.hote.client.get(s).set(EN_TETE_TRACES, "1")).status]).toEqual([409, 200]);
+    const ajout = await d.hote.client.post(`${s}/operations`).set(EN_TETE_TRACES, "1").send({ baseSeq: 0, delta, libelle: "Capturer l'ombre", requestId: "op-ombre" });
     expect(ajout.status).toBe(201);
     const effacer = (c: typeof d.hote.client, baseSeq: number, requestId: string) => c.post(`${s}/operations`).send({ baseSeq, delta: { racine: { occurrences: { [occurrence]: null } } }, libelle: "Effacer", requestId });
     expect((await effacer(d.editeur.client, 1, "op-invite")).status).toBe(201);

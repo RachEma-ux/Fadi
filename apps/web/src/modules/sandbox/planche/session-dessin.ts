@@ -15,7 +15,7 @@
  */
 import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { corpsJson } from "./corps-compresse";
-import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, MAX_OPERATIONS_SESSION_DESSIN, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, modeleVide, rendreReserve, tracesDe, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, MAX_OPERATIONS_SESSION_DESSIN, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, modeleVide, rendreReserve, tracesDe, EN_TETE_TRACES, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -196,7 +196,7 @@ export const lireReservations = (v: unknown): ReservationVue[] => (Array.isArray
 async function json<T>(appel: Appel, adresse: string, init?: RequestInit): Promise<Issue<T>> {
   let r: Response;
   try {
-    r = await appel(adresse, init?.body !== undefined ? { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}) } } : init);
+    r = await appel(adresse, { ...init, headers: { ...(init?.body !== undefined ? { "Content-Type": "application/json" } : {}), [EN_TETE_TRACES]: "1", ...(init?.headers ?? {}) } });
   } catch {
     return { genre: "hors-ligne" };
   }

@@ -4,7 +4,7 @@
  * avec la même règle de report que la route (`reporterOperation`).
  */
 import { describe, expect, it } from "vitest";
-import { aContenuSite, ajouterRectangle, creerGroupeDepuisFaces, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, effacerEntites, poserOmbres, rendreReserve, reporterOperation, tracesDe, type OmbreCapturee, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
+import { aContenuSite, ajouterRectangle, creerGroupeDepuisFaces, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, EN_TETE_TRACES, effacerEntites, poserOmbres, rendreReserve, reporterOperation, tracesDe, type OmbreCapturee, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
 import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, reprendreSessionCourante, type Appel, type OperationSession } from "./session-dessin";
 
 const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
@@ -906,6 +906,15 @@ describe("dessiner à plusieurs — suivi de la session", () => {
       expect(Object.keys(vu.racine.faces)).toHaveLength(1);
       // Relue une seconde fois, elle n'est pas renumérotée à nouveau.
       expect(differencePlanche(sv.rendre(sv.dessin, vu), vu)).toBeNull();
+    });
+
+    it("la page annonce à chaque appel qu'elle sait remettre le tracé", async () => {
+      const annonces: (string | null)[] = [];
+      const api = new ApiSessionsDessin(async (_a, init) => { annonces.push(new Headers(init?.headers).get(EN_TETE_TRACES)); return new Response("{}"); });
+      await api.lire("p", "s");
+      await api.ouvrir("p", { plancheId: "b", nom: "n", modele: modeleVide(), requestId: "r", zero: null as never });
+      await api.operation("p", "s", { baseSeq: 0, delta: {}, libelle: "x", requestId: "r" });
+      expect(annonces).toEqual(["1", "1", "1"]);
     });
 
     it("l'hôte l'efface puis annule : elle revient entière ; ce qu'il y change seul reste chez lui", async () => {

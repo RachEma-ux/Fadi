@@ -8,6 +8,10 @@ import { composer, type Contexte, type Definition, type Id, type Matrice4, type 
 import { DESCRIPTION_OMBRE, estNomTraceSolaire, tracesSolairesDe } from "./traces-solaires.js";
 
 export const CLE_TRACE_RESERVEE = "trace-reservee";
+/** En-tête d'une page qui sait remettre à l'hôte le tracé d'un groupe réservé. Une page d'avant cette règle ne l'envoie pas. */
+export const EN_TETE_TRACES = "x-fadi-traces-reservees";
+/** Un dessin ou une opération, en texte JSON, porte-t-il un groupe réservé ? Dans un texte saisi, les guillemets sont échappés. */
+export const porteTraceReservee = (texte: { readonly includes: (x: string) => boolean }): boolean => texte.includes(`"${CLE_TRACE_RESERVEE}":{`);
 export const NOM_TRACE_RESERVEE = "Réservé à l'hôte";
 const VIDE: Contexte = { sommets: {}, aretes: {}, faces: {}, courbes: {}, occurrences: {} };
 
