@@ -73,6 +73,10 @@ Section pliée « Exporter ou imprimer » du panneau Collection (`panneaux/Dossi
 
 - Une carte permise apporte ses couches, versions, périodes, licences et attributions. Une carte refusée, archivée ou non
   lue reste dans le dossier avec son motif, sans ses sources.
-- Imprimer (Alt+P) et Télécharger (page `.html` autonome, sans script). Le dossier ne contient aucune image des cartes ; il le dit.
+- Imprimer (Alt+P) et Télécharger (page `.html` autonome, sans script).
+- « Ajouter l'image des cartes » (X-427) : chaque carte permise s'affiche à son tour telle qu'elle est enregistrée, sans
+  l'indicateur, le filtre de zone ni la sélection du moment, et son image est celle de l'export (`imageAutorisee`, même
+  verdict du serveur, calques privés masqués). Une image non prise dit son motif ; sans image, le dossier le dit. La carte
+  d'avant revient à la fin. Une carte modifiée et non enregistrée bloque la prise : rien n'est perdu.
 - Une collection modifiée n'a plus de dossier : elle s'enregistre d'abord.
 - Recette : `apps/web/e2e/geodata-collection-telephone.mjs` (base jetable).

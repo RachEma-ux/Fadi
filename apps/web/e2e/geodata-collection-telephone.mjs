@@ -113,8 +113,30 @@ try {
     const html = await readFile(await fichier.path(), "utf8");
     for (const attendu of ["Atlas d’exemple", "Îlots d’exemple", "Repères d’exemple", "Fond réservé", "Ancienne version", `lang="${langue}"`]) assert.ok(html.includes(attendu), attendu);
     assert.ok(!/<(script|button)\b/i.test(html) && (html.match(/<details(?=[^>]*\bopen\b)/g) ?? []).length === 3);
+    // Image de chaque carte autorisée (X-427) : même image que l'export, dans la page et dans le fichier ; la carte d'avant revient.
+    assert.ok(!html.includes("<img"));
+    const nomOuvert = () => page.evaluate(() => localStorage.getItem("geodata.derniere-carte"));
+    const avantImages = await nomOuvert();
+    await dossier.locator("[data-gd-dossier-images]").click();
+    await page.waitForFunction(() => document.querySelector("[data-gd-dossier-image], [data-gd-dossier-image-absente]") && document.querySelector("[data-gd-dossier-images]"), null, { timeout: 60_000 });
+    assert.deepEqual(await pret.locator("[data-gd-dossier-image-absente]").allInnerTexts(), []);
+    const vue = await pret.locator(`[data-gd-dossier-carte='${carte.id}'] [data-gd-dossier-image]`).evaluate((i) => {
+      const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight;
+      const g = c.getContext("2d"); g.drawImage(i, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data; let bleus = 0;
+      for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - 0x2b) < 30 && Math.abs(d[k + 1] - 0x8c) < 30 && Math.abs(d[k + 2] - 0xbe) < 30) bleus++;
+      return { l: c.width, h: c.height, bleus, data: i.src.startsWith("data:image/png") };
+    });
+    assert.ok(vue.data && vue.l > 300 && vue.h > 100 && vue.bleus > 1000, `couche absente de l'image : ${JSON.stringify(vue)}`);
+    assert.equal(await pret.locator("[data-gd-dossier-image]").count(), 1, "une carte refusée ou archivée n'a pas d'image");
+    assert.equal(await nomOuvert(), avantImages);
+    await pret.locator(`[data-gd-dossier-carte='${carte.id}']`).scrollIntoViewIfNeeded();
+    await photo("dossier-image");
+    const [avecImages] = await Promise.all([page.waitForEvent("download"), dossier.locator("[data-gd-dossier-telecharger]").click()]);
+    assert.equal(((await readFile(await avecImages.path(), "utf8")).match(/<img [^>]*src="data:image\/png/g) ?? []).length, 1);
     const [fenetre] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Alt+p")]);
     assert.ok(fenetre);
+    etape("images : une par carte autorisée, dans la page et dans le fichier, la carte d'avant revient");
     etape("dossier : ordre, deux sources, refus et archive dits, fichier et impression Alt+P");
 
     // Une collection modifiée n'a plus de dossier.

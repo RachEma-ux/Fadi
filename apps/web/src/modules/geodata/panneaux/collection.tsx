@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ajouterCarte, deplacerCarte, retirerCarte, titreCollectionValide, type CarteDeCollection, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type CarteRecue, type CollectionDetail, type CollectionRecue } from "../client";
-import { DossierCollection } from "./DossierCollection";
+import { DossierCollection, type ImagesDossier } from "./DossierCollection";
 import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -64,7 +64,7 @@ export function useCollection() {
 }
 export type EtatCollection = ReturnType<typeof useCollection>;
 
-export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollection; onMode(m: ModeCollection): void; carte: CarteRecue | null; onOuvrirCarte(id: string): void; onAnnonce(m: string): void }) {
+export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollection; onMode(m: ModeCollection): void; carte: CarteRecue | null; onOuvrirCarte(id: string): void; /** Prise de l'image de chaque carte du dossier (X-427) ; absente : dossier sans image. */ images?: ImagesDossier; onAnnonce(m: string): void }) {
   const { etat } = p;
   const c = etat.ouverte;
   const [erreur, setErreur] = useState<string | null>(null);
@@ -176,7 +176,7 @@ export function PanneauCollection(p: { etat: EtatCollection; mode: ModeCollectio
             <button type="button" disabled={!titreCollectionValide(c.nom)} onClick={() => void agir(etat.enregistrer, "Collection enregistrée.")} data-gd-collection-enregistrer>Enregistrer</button>
             <button type="button" onClick={() => p.onMode("enregistrer-sous")} data-gd-collection-sous>Enregistrer sous</button>
           </div>
-          <DossierCollection key={c.id} collection={c} ouvert={p.mode === "dossier"} onAnnonce={p.onAnnonce} />
+          <DossierCollection key={c.id} collection={c} ouvert={p.mode === "dossier"} images={p.images} onAnnonce={p.onAnnonce} />
           {!confirmer ? <button type="button" onClick={() => setConfirmer(true)} data-gd-collection-supprimer>Supprimer la collection</button> : (
             <div className="gd-actions" role="group" aria-label="Confirmer la suppression">
               <p className="gd-discret">La collection est supprimée ; ses cartes restent dans Mes cartes.</p>

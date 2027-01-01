@@ -26397,7 +26397,6 @@
 "1 sans ses sources": "1 without its sources",
 "Préparé le": "Prepared on",
 "Attributions à citer": "Attributions to cite",
-"Ce dossier ne contient pas l'image des cartes : ouvrez une carte pour l'imprimer.": "This file does not include images of the maps: open a map to print it.",
 "Carte archivée : ses sources ne sont pas lues": "Archived map: its sources are not read",
 "Carte non lue": "Map not read",
 "Export refusé par une source": "Export refused by a source",
@@ -26408,5 +26407,18 @@
 "Changer la hauteur de la fiche (glisser, toucher ou flèches)": "Change the record height (drag, tap or arrow keys)",
 "Impression bloquée par le navigateur : autorisez les fenêtres de ce site, puis réessayez.": "Printing blocked by the browser: allow pop-ups for this site, then try again.",
 "Voirie et bâti": "Roads and buildings",
-"Précision du jeu de données": "Dataset precision"
+"Précision du jeu de données": "Dataset precision",
+"Ajouter l'image des cartes": "Add the map images",
+"Reprendre l'image des cartes": "Take the map images again",
+"Images prises : {0} sur {1}": "Images taken: {0} of {1}",
+"Image non prise": "Image not taken",
+"Images des cartes ajoutées au dossier.": "Map images added to the file.",
+"Ce dossier ne contient pas l'image des cartes.": "This file does not include images of the maps.",
+"Image de la carte illisible.": "Unreadable map image.",
+"La carte n'est pas affichée (WebGL indisponible) : aucune image possible.": "The map is not displayed (WebGL unavailable): no image can be taken.",
+"Enregistrez d'abord la carte ouverte : ses changements seraient perdus.": "Save the open map first: its changes would be lost.",
+"Une autre carte a été ouverte.": "Another map was opened.",
+"Une couche de la carte n'a pas été lue à temps.": "A layer of the map was not read in time.",
+"La carte a changé depuis la préparation du dossier.": "The map has changed since the file was prepared.",
+"Export non autorisé.": "Export not allowed."
 }

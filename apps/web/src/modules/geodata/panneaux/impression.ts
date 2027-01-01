@@ -40,11 +40,13 @@ export function imprimerCopie(copie: HTMLElement, titre: string, style = ""): bo
   w.document.open();
   w.document.write(`${entete(titre, style)}</body></html>`);
   w.document.close();
-  w.document.body.appendChild(w.document.importNode(copie, true));
-  w.focus();
-  w.print();
-  w.close();
-  actif?.focus();
+  const page = w.document.importNode(copie, true);
+  w.document.body.appendChild(page);
+  const imprimer = () => { w.focus(); w.print(); w.close(); actif?.focus(); };
+  // Une image pas encore décodée s'imprimerait vide.
+  const images = [...page.querySelectorAll("img")];
+  if (images.length) void Promise.allSettled(images.map((i) => i.decode())).then(imprimer);
+  else imprimer();
   return true;
 }
 
