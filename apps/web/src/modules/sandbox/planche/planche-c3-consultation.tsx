@@ -3,7 +3,7 @@ import { CapacitesC3 } from "./planche-c3-urbanisme";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   controlerEnveloppe, exporterAvisSurfaces, lireAvisSurfaces, lireDossierConsultation, lireModelePlanche,
-  NOM_BALISE_OMBRES, rattacherAvisSurfaces, releverSurfaces, verifierAvisSurfaces,
+  rattacherAvisSurfaces, releverSurfaces, tracesSolairesDe, verifierAvisSurfaces,
   type Modele, type RubriqueConsultation,
 } from "@parcours/sandbox-planche-model";
 import { NOMBRES } from "../../../lib/i18n";
@@ -71,8 +71,7 @@ function GabaritLu({modele}:{modele:Modele}) {
 }
 
 function OmbresLues({modele}:{modele:Modele}) {
-  const ids = new Set(Object.values(modele.annotations?.balises ?? {}).filter(b=>b.nom===NOM_BALISE_OMBRES).map(b=>b.id));
-  const ombres = Object.values(modele.racine.occurrences).filter(o=>o.balise && ids.has(o.balise));
+  const ombres = Object.values(modele.racine.occurrences).filter(tracesSolairesDe(modele).ombre);
   return ombres.length ? <>{ombres.map(o=>{
     const d = modele.definitions[o.definition];
     return <article key={o.id}><strong translate="no">{o.nom ?? d?.nom}</strong>

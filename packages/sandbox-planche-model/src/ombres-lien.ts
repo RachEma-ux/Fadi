@@ -4,9 +4,10 @@
  */
 import { type Emplacement, nordEstEvalue } from "./emplacement.js";
 import type { Modele } from "./geometrie-libre.js";
-import { NOM_BALISE_OMBRES, OMBRE_ECRITE } from "./ombres-capturees.js";
+import { OMBRE_ECRITE } from "./ombres-capturees.js";
 import { lireDossierConsultation } from "./planche-c3-consultation.js";
 import { auPole, estFuseauLieu, positionSoleil, rangDuJour } from "./soleil-l5.js";
+import { tracesSolairesDe } from "./traces-solaires.js";
 
 export interface InstantOmbres {
   readonly annee: number;
@@ -21,11 +22,11 @@ export type OmbresDuLien =
 
 /** Heures des ombres capturées et des scènes, sans doublon, dans l'ordre du temps. */
 export function heuresFigees(m: Modele): InstantOmbres[] {
-  const balises = new Set(Object.values(m.annotations?.balises ?? {}).filter((b) => b.nom === NOM_BALISE_OMBRES).map((b) => b.id));
+  const { ombre } = tracesSolairesDe(m);
   const lues = new Map<string, InstantOmbres>();
   const ajouter = (i: InstantOmbres) => void lues.set(`${i.annee}:${i.jour}:${Math.round(i.heure * 60)}`, i);
   for (const o of Object.values(m.racine.occurrences)) {
-    const e = o.balise && balises.has(o.balise) ? OMBRE_ECRITE.exec(m.definitions[o.definition]?.description ?? "") : null;
+    const e = ombre(o) ? OMBRE_ECRITE.exec(m.definitions[o.definition]?.description ?? "") : null;
     if (!e) continue;
     const [jour, mois, annee, h, mn] = e.slice(1).map(Number) as [number, number, number, number, number];
     ajouter({ annee, jour: rangDuJour(annee, mois, jour), heure: h + mn / 60 });
