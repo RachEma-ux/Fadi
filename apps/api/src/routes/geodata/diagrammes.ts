@@ -8,7 +8,7 @@ import {
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
-import { metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
+import { equidistanceExigeeSource, metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
 import { CalculCogRequis, controlerCog, preparerCog, type ControleCog } from "./cog-diagramme.js";
 import { decouperGDE, spatialGDE } from "../../lib/geodata/decoupage-gde.js";
 import { debitParCompte } from "../../lib/geodata/debit-compte.js";
@@ -16,7 +16,6 @@ import { centreLocal, RefusDecoupage } from "../../lib/geodata/perimetre-gde.js"
 import { etatsDeVersions } from "./cartes.js";
 import { canonique, type DefinitionDiagramme } from "@parcours/geodata-model";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
-import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 import { droitsCouchePlan } from "../../lib/geodata/controle-couche-plan.js";
 import { idDeDemande } from "../../lib/ids.js";
 import { referenceDe, referenceDiagramme, type MotifRelecture, type ReferenceDiagramme } from "../../lib/geodata/reference-diagramme.js";
@@ -146,7 +145,7 @@ async function terrains(db: Executeur, p: Portee, zoneId: string, versionDemande
     const controle=await controlerCog(stockage,fichier,versionDemandee===undefined,p.cog);
     if(controle==="empreinte" && s.id===versionDemandee)throw new FeuilleIndisponible("empreinte");
     if(controle!==true)continue;
-    const minimum = await equidistanceExigeeVersion(db as import("pg").PoolClient,s.id);
+    const minimum = equidistanceExigeeSource(s);
     const intervals = await db.query(`SELECT DISTINCT c.equidistance FROM geodata_terrain_courbes c
       JOIN geodata_zones z ON z.id=$1 AND z.espace_id=$2
       WHERE c.terrain_version_id=$3 AND c.equidistance BETWEEN $4 AND 10000
@@ -452,6 +451,17 @@ async function dejaEnregistree(db: Executeur,p: Portee,d: {id:string;numero:numb
   return !!r && r.etat==="brouillon" && contenu(r.nom,r.definition,r.traces,r.feuille)===contenu(d.nom,d.definition,d.traces,d.feuille);
 }
 
+/** Champs fautifs d'une demande (F5-013) : leur nom seulement, jamais la valeur reçue. */
+const champsInvalides=(e: z.ZodError)=>[...new Set(e.issues.flatMap(i=>i.code==="unrecognized_keys"&&!i.path.length?i.keys:i.path.length?[String(i.path[0])]:[]))];
+const MESSAGES_INVALIDES: Readonly<Record<string,string>>={
+  nom:"Diagramme invalide : le nom compte de 1 à 120 caractères.",
+  zoneId:"Diagramme invalide : la zone est illisible.", revisionZone:"Diagramme invalide : la révision de la zone est illisible.",
+  mode:"Diagramme invalide : le cadre est inconnu.", traces:"Diagramme invalide : les tracés sont illisibles.",
+  feuille:"Diagramme invalide : la feuille est illisible.", annotations:"Diagramme invalide : une annotation est illisible.",
+  precedent:"Diagramme invalide : la révision précédente est illisible.", attendue:"Diagramme invalide : la révision à publier est illisible.",
+};
+const messageInvalide=(e: z.ZodError)=>{const [c]=champsInvalides(e);return (c!==undefined&&Object.hasOwn(MESSAGES_INVALIDES,c)&&MESSAGES_INVALIDES[c])||"Diagramme invalide.";};
+
 async function traiter(req: Request,res: Response,action:(db: Executeur,p: Portee)=>Promise<unknown>) {
   const auteur=req.user!.id;
   const espace=await espacePersonnel(auteur);
@@ -459,7 +469,7 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
     const resultat=await transactionDiagramme({espaceId:espace.id,auteur},action);
     res.json(resultat);
   } catch(e) {
-    if (e instanceof z.ZodError) return erreur(res,400,"invalid_input","Diagramme invalide.");
+    if (e instanceof z.ZodError) return erreur(res,400,"invalid_input",messageInvalide(e),{champs:champsInvalides(e)});
     if(e instanceof PreuveInvalide) return erreur(res,422,"resultat_indisponible",MESSAGE_PREUVE_ALTEREE,{motif:e.motif});
     if (e instanceof FeuilleIndisponible) return erreur(res,422,"feuille_indisponible",e.message,{motif:e.motif});
     if (!(e instanceof Refus)) throw e;

@@ -11,6 +11,7 @@ import { lireDroits, validerFormeZone, validerGeoJSON, verifierUsage } from "@pa
 import { calculBorne, sousDelai } from "../../lib/geodata/calcul-borne.js";
 import { couvertureZone, SQL_AIRE_INTERSECTION, SQL_AIRE_UNITE, SQL_AIRE_ZONE, SQL_COUVERTURE_ZONE, UNITES_RENDUES_MAX, VERSION_METHODE_ANALYSE } from "../../lib/geodata/superficie-zone.js";
 import { demandeReprise, erreur, espacePersonnel, introuvable, journal, requete, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
+import { corpsContour } from "../../lib/geodata/corps-contour.js";
 import { demandeDifferente, empreinteDeDemande, idDeDemande, newId } from "../../lib/ids.js";
 import { coucheConsultable } from "./consultation.js";
 
@@ -70,7 +71,7 @@ etudesRouter.get("/zones", async (req, res) => {
   res.json({ zones: lignes.slice(0, LIMITE_ZONES).map(vueZone), limite: LIMITE_ZONES, tronque: lignes.length > LIMITE_ZONES });
 });
 
-etudesRouter.post("/zones", async (req, res) => {
+etudesRouter.post("/zones", corpsContour, async (req, res) => {
   const espaceId = await espaceDe(req);
   const { nature, nom, texte, geometrie, forme, provenance, provenanceDetail } = (req.body ?? {}) as Record<string, unknown>;
   if (nature !== "zone" && nature !== "annotation") return erreur(res, 400, "invalid_input", "Nature : zone ou annotation.", { champs: ["nature"] });
@@ -97,7 +98,7 @@ etudesRouter.post("/zones", async (req, res) => {
   res.status(201).json(vueZone(z));
 });
 
-etudesRouter.put("/zones/:id", async (req, res) => {
+etudesRouter.put("/zones/:id", corpsContour, async (req, res) => {
   const espaceId = await espaceDe(req);
   const { revisionAttendue, nom, texte, geometrie, forme } = (req.body ?? {}) as Record<string, unknown>;
   if (!Number.isInteger(revisionAttendue)) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });

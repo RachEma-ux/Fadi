@@ -13,7 +13,7 @@
 import type { PoolClient } from "pg";
 import { fromFile, type GeoTIFF } from "geotiff";
 import {
-  motifEcrit,
+  equidistanceMinimale, motifEcrit,
   azimutPositif, couleurBande, couleurContinue, couleurOrientation, ecrireBandes, type BandesAltitude, dateDeDonnees, LIMITES_FOND_MONDIAL, zoomMinimalTuiles, espacementMetrique, lonLatTuile, ordonnerSources, PALETTE_ALTITUDE, PALETTE_PENTE, pasPixelTuile, pointsLigne,
   orientation, pente, profil, SANS_ORIENTATION, sansValeur, statistiquesZone, valeurBilineaire, valeurCellule,
   type AbsenceRelief, type AcquisitionDistante, type DeclarationTerrain, type DroitsVersion, type EnTeteRaster, type EtatQualite, type ProduitTerrain, type Profil, type RapportQualite,
@@ -138,6 +138,13 @@ export async function sourceRestituable(ex: Executeur, id: string): Promise<Sour
   if (!l) throw new ServiceRefuse(403, "source_indisponible", "La source de cet export n'est plus servie : téléchargement refusé.");
   return versSource(l);
 }
+
+/**
+ * Équidistance exigée (TER-D17) d'après la source déjà lue : l'état de qualité et l'erreur mesurée viennent du même
+ * rapport. Relire le dernier rapport à part pourrait en rencontrer un autre, arrivé entre les deux lectures (X-248).
+ */
+export const equidistanceExigeeSource = (s: SourceTerrain): number =>
+  equidistanceMinimale({ niveau: s.niveau, rmsezMesuree: s.precisionMesuree, verticaleDeclaree: s.precisionDeclaree?.verticaleM ?? null });
 
 /** Usage autorisé par les droits de la version, sinon 403 motivé (un droit inconnu bloque). */
 export function exigerUsage(s: SourceTerrain, usage: keyof DroitsVersion): void {

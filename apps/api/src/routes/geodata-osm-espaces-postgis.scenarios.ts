@@ -89,10 +89,14 @@ async function temoin(pool: Pool) {
   } finally {
     serveur.close();
     // Les mailles partent avec l'espace (clé étrangère) ; le journal reste (ajout seul, 30 jours).
+    // Identifiants relevés avant : relus après l'effacement par une jointure, ils ne trouvaient plus rien (X-267).
+    const ids = (await pool.query<{ id: string }>("SELECT id FROM geodata_espaces WHERE proprietaire_id = ANY($1)", [[a, b, c]])).rows.map((e) => e.id);
+    const mailles = async () => Number((await pool.query<{ n: string }>("SELECT count(*) AS n FROM geodata_osm_mailles WHERE espace_id = ANY($1)", [ids])).rows[0]!.n);
+    const avant = await mailles();
     for (const id of [a, b, c]) await pool.query("DELETE FROM geodata_espaces WHERE proprietaire_id = $1", [id]);
-    const [{ n }] = (await pool.query<{ n: string }>("SELECT count(*) AS n FROM geodata_osm_mailles m JOIN geodata_espaces e ON e.id = m.espace_id WHERE e.proprietaire_id = ANY($1)", [[a, b, c]])).rows as [{ n: string }];
-    assert.equal(Number(n), 0);
+    const apres = await mailles();
     await pool.query("DELETE FROM users WHERE id = ANY($1)", [[a, b, c]]);
+    assert.deepEqual([ids.length, avant > 0, apres], [3, true, 0], "les mailles partent avec leur espace");
   }
 }
 

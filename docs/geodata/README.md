@@ -680,6 +680,12 @@ date d'exécution).
 - Les tables `geodata_*` sont dans le schéma `public` : couvertes par les sauvegardes et la restauration existantes de la
   base (`scripts/backup.sh`, `scripts/verify-restore.sh`) ; les fichiers de référence ne sont pas stockés (adresse et
   empreinte conservées : retéléchargement vérifiable). Les fiches d'export (HTML) sont en base, expirées après 30 jours.
+- Le contenu d'une version publiée ou retirée ne s'efface pas non plus, même par une commande SQL directe (migration 0189) :
+  couches, objets, indicateurs, valeurs, grilles, douars, fiches de concepts, tableaux de bord et agrégats de prix. Une
+  version en préparation s'efface ; une version privée part avec son espace.
+- Un contour va jusqu'à 10 000 points sur toutes les routes qui en reçoivent un (corps de 1 Mo, `lib/geodata/corps-contour.ts`).
+- L'emprise couverte publiée se relit par `GET /geodata/api/admin/versions/:id/emprise` (préparation ou publication
+  seulement) ; publier un contour avec altitudes répond par un avertissement, elles sont retirées.
 - **Volume de terrain (GWS-425).** `sudo fadi-preprod terrain-backup` : dump de la base, puis copie de `originaux/` et
   `derives/` dans `fadi-preprod-backups` (`terrain/objets/<sha256>`, `terrain-<horodatage du dump>.sha256`) ; un contenu
   déjà copié ne l'est pas deux fois. `sudo fadi-preprod terrain-restore-check` restaure ce dump dans une base jetable, les

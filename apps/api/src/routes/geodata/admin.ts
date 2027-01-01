@@ -9,6 +9,7 @@ import type { PoolClient } from "pg";
 import { estRoleGeoData, motifEcrit, type Capacite } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, introuvable, journal, porteEncore, requete, transaction } from "../../lib/geodata/acces.js";
+import { corpsContour } from "../../lib/geodata/corps-contour.js";
 import { lireDemandePublication, motifEmpriseInvalide } from "../../lib/geodata/emprise-couverte.js";
 import { donnerRole, retirerRole } from "../../lib/geodata/roles-geodata.js";
 import { utilisationsDesVersions } from "../../lib/geodata/utilisation-versions.js";
@@ -58,14 +59,25 @@ adminRouter.get("/admin/versions/:id/verdict", exiger("preparer-version", "publi
   });
 });
 
-adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async (req, res) => {
+/**
+ * Emprise couverte telle que figée à la publication (X-272) : l'administrateur relit ce qu'il a déclaré. La consultation
+ * n'en donne que la base : le contour peut venir d'une zone privée.
+ */
+adminRouter.get("/admin/versions/:id/emprise", exiger("preparer-version", "publier-version"), async (req, res) => {
+  const [e] = await requete(`SELECT emprise_couverte_base AS base, ST_AsGeoJSON(emprise_couverte, 15) AS geometrie, ST_NPoints(emprise_couverte) AS sommets
+    FROM geodata_versions WHERE id = $1 AND espace_id IS NULL AND emprise_couverte IS NOT NULL`, [String(req.params["id"])]);
+  if (!e) return introuvable(res);
+  res.json({ base: e["base"], geometrie: JSON.parse(e["geometrie"] as string) as unknown, sommets: Number(e["sommets"]) });
+});
+
+adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), corpsContour, async (req, res) => {
   // Le motif est une trace du geste, distincte de la déclaration d'emprise : lu à part, obligatoire, puis journalisé.
   const { motif: motifLu, ...declaration } = (req.body ?? {}) as Record<string, unknown>;
   const motifPublication = motifEcrit(motifLu);
   if (!motifPublication) return erreur(res, 400, "invalid_input", "Motif de publication obligatoire (10 à 500 caractères).", { champs: ["motif"] });
   const demande = lireDemandePublication(declaration);
   if (!demande.ok) return erreur(res, 400, "invalid_input", demande.message, { champs: demande.champs });
-  const { emprise, empreinte } = demande;
+  const { emprise, empreinte, avertissements } = demande;
   const id = String(req.params["id"]);
   const acteur = req.user!.id;
   const resultat = await transaction(async (c) => {
@@ -89,7 +101,7 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
     await requete(`UPDATE geodata_versions SET etat = 'publiee', publiee_par = $2, publiee_le = now(),
         emprise_couverte = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($3::text), 4326)), emprise_couverte_base = $4
       WHERE id = $1 AND etat = 'preparation'`, [id, acteur, emprise?.geojson ?? null, emprise?.base ?? null], c);
-    await journal(acteur, "version.publiee", id, "succes", { ...(emprise ? { empriseCouverte: emprise.base } : {}), motif: motifPublication }, c);
+    await journal(acteur, "version.publiee", id, "succes", { ...(emprise ? { empriseCouverte: emprise.base } : {}), ...(avertissements ? { avertissements } : {}), motif: motifPublication }, c);
     return { genre: "publiee" } as const;
   });
   if (resultat.genre === "sans_role") return sansRole(res);
@@ -99,7 +111,7 @@ adminRouter.post("/admin/versions/:id/publier", exiger("publier-version"), async
   if (resultat.genre === "modifiee") return erreur(res, 409, "version_modifiee", "La version a changé depuis son affichage.");
   if (resultat.genre === "refusee") return erreur(res, 409, "publication_bloquee", "Publication bloquée.", { motifs: resultat.motifs });
   if (resultat.genre === "emprise_invalide") return erreur(res, 400, "invalid_input", resultat.motif, { champs: ["empriseCouverte.geometrie"] });
-  res.json({ id, etat: "publiee" });
+  res.json({ id, etat: "publiee", ...(avertissements ? { avertissements } : {}) });
 });
 
 adminRouter.post("/admin/versions/:id/retirer", exiger("publier-version"), async (req, res) => {

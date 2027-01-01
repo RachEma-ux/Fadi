@@ -19,11 +19,17 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
 
 ## Faits vérifiés
 
+- **Garde-fous de la base et des limites, E35 (25 décembre 2026)** — le contenu d'une version publiée ou retirée ne
+  s'efface plus par une commande directe (migration 0189) ; projet, compte, version privée et préparation se suppriment
+  comme avant. Un contour de 10 000 points passe par toutes les routes. L'emprise publiée se relit. Un diagramme refusé
+  nomme le champ fautif. **Vérifié** sur base PostGIS jetable. **Non joué ici** : DB-3 (CI).
 - **Premiers champs réels, E57 (25 décembre 2026)** — trois champs se posent sur la carte avec leur unité, leur période,
   leur niveau et une légende commune à Studio 05 ; toucher lit la valeur, hors couverture : « non évalué ». Une estimation
   datée s'anime mois par mois, sans image calculée entre deux mois ; le vent, une seule moyenne, ne s'anime pas. Recettes
-  `geodata` et `studio05-environnement` vertes en local ; suite `geodata-champs` verte sur base jetable. **Non joué ici** :
-  DB-3 (CI).
+  `geodata` (un seul contrôle rouge le 1er janvier 2027, le libellé attendu du bilan, corrigé depuis ; les autres verts) et
+  `studio05-environnement` vertes en local ; suite `geodata-champs` verte sur base jetable. Un champ se charge seulement
+  quand la version citée de sa source est publiée : sur la base d'essai, deux se posent et la pluie annuelle est refusée
+  avec son motif. **Non joué ici** : DB-3 (CI).
 
 - **E70 et GWS-510 (26 décembre 2026), en PR, non fusionnés** : relief publié et catalogue vérifié (E70, GWS-308 : recette des huit
   territoires, hors CI, terrain haute résolution et repli mondial encore à jouer sur une base peuplée), connecteurs

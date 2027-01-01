@@ -131,6 +131,8 @@ check("chaîne administrative : grille raster synthétique (GeoTIFF) préparée 
 // Prix immobiliers (lot P8) : données RÉELLES qualifiées, jamais fabriquées — registre des sources de prix
 // (`prix/prix-sources.json`, 9 sources) puis relevé FeenWay de Casablanca (fiche livrée avec sa couche, son tableau
 // d'indicateurs et son annexe `prixPublies` : 66 lignes publiées, 16 rattachées à la commune, 50 quartiers commerciaux).
+// CPT-329 : les correspondances de FeenWay se lisent en base ; comme au déploiement, les tables livrées y entrent d'abord.
+npmApi("geodata:import-reference", ["--archiver"]);
 const sortieRegistre = npmApi("geodata:import-reference", ["--prix-sources"]);
 check("chaîne administrative : registre des sources de prix chargé (9 sources), ou inchangé", /Registre des sources de prix : (inchangé \(9 sources\)|9 sources, )/.test(sortieRegistre), sortieRegistre.split("\n").filter((l) => /Registre/.test(l)).join(" | "));
 // Les contrôles qui suivent se jouent sur le registre d'essai : même registre, échéance de revue repoussée, pour qu'ils ne
@@ -2547,7 +2549,7 @@ check("Guide Source anglais sur téléphone : retour du focus", await boutonGuid
 {
   for (const fiche of ["chirps-mar-precipitations-mensuelles-2025", "gwa-mar-vent-100m"]) npmApi("geodata:import-reference", ["--fiche", fiche, "--livraison"]);
   const bilan = npmApi("geodata:import-reference", ["--archiver"]).split("\n").find((l) => l.startsWith("Champs (SU-6b)")) ?? "";
-  check("E57 · la chaîne charge les champs dont la source a une version publiée", /couches 2 chargée\(s\)|2 inchangée\(s\)|3 inchangée\(s\)/.test(bilan), bilan);
+  check("E57 · la chaîne charge les champs dont la source a une version publiée", /couches 2 chargées|\b[23] inchangées/.test(bilan), bilan);
   const p = await en.context().newPage();
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.setViewportSize({ width: 390, height: 844 });
