@@ -1,0 +1,14 @@
+✔ ne remplace pas une métrique absente par zéro (1.937892ms)
+✔ n'attribue pas un CPU, un autre profil ou une autre collecte à la même référence (0.346021ms)
+✔ capteur CPU : snapshots bornés, sans navigateur ni GPU revendiqué (2.38698ms)
+✔ GPU : résultat lu uniquement quand il est prêt, après fin du chronomètre CPU (2.232046ms)
+✔ GPU : requête disjointe, expirée ou contexte perdu ne devient jamais une mesure (3.759419ms)
+✔ le pilote refuse une instance non locale ou sans autorisation de jeu jetable avant Chromium (201.407238ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 335.075036

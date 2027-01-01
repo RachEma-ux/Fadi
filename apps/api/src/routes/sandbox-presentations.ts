@@ -32,7 +32,7 @@
  */
 import { randomBytes } from "node:crypto";
 import express, { Router, type Response } from "express";
-import { AUDIENCE_PAR_DEFAUT, FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, audienceValide, controlerPublication, type AudiencePublication, echeanceValide, taillePublication, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
+import { AUDIENCE_PAR_DEFAUT, FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, audienceValide, controlerPublication, type AudiencePublication, type CreditAbord, decomposerGlb, echeanceValide, sceneSansObjetSitue, taillePublication, type PresentationLue, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { presentationsMontrees } from "../lib/projet-contenus/depot.js";
 import { lireIsole } from "../lib/projet-contenus/lecture-isolee.js";
@@ -58,9 +58,46 @@ interface LignePresentation {
   taille: number;
   audience: AudiencePublication;
   audience_reprise: boolean;
+  /** X-360 : accord de montrer les abords ; `null` sans abords rangés (aucun contenu situé, ou publication d'avant). */
+  abords_accord: boolean | null;
 }
-const presentation = (l: LignePresentation, montrees: ReadonlySet<string> = new Set()) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null, taille: l.taille, audience: l.audience, audienceReprise: l.audience_reprise, dansProjet: montrees.has(l.jeton) });
-const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, revoque_le, taille, audience, audience_choisie_le IS NULL AS audience_reprise";
+const presentation = (l: LignePresentation, montrees: ReadonlySet<string> = new Set()) => ({ jeton: l.jeton, nom: l.nom, creeLe: l.cree_le.toISOString(), echeance: l.echeance, revoqueLe: l.revoque_le ? l.revoque_le.toISOString() : null, taille: l.taille, audience: l.audience, audienceReprise: l.audience_reprise, dansProjet: montrees.has(l.jeton), abords: l.abords_accord === null ? null : { accord: l.abords_accord } });
+const COLONNES = "jeton, nom, cree_le, to_char(echeance, 'YYYY-MM-DD') AS echeance, revoque_le, taille, audience, audience_choisie_le IS NULL AS audience_reprise, CASE WHEN scene_complete_sans_abords IS NULL THEN NULL ELSE COALESCE((abords ->> 'accord')::boolean, false) END AS abords_accord";
+
+/** X-360 : abords rangés avec la publication (crédits servis seulement avec la version « avec abords »). */
+interface AbordsRanges { readonly aucunSitue: boolean; readonly credits: readonly CreditAbord[]; readonly accord: boolean }
+
+/**
+ * La scène ne porte aucune racine d'abords (`extras.fadi.abords`). Une scène illisible n'en porte pas de lisible : son
+ * propriétaire la garde pour lui, et le filtre sans position la refuse à tout autre compte (409 non_montrable).
+ */
+function sansRacineAbords(base64: string): boolean {
+  try {
+    const noeuds = (decomposerGlb(Buffer.from(base64, "base64")).json["nodes"] ?? []) as { extras?: { fadi?: { abords?: unknown } } }[];
+    return !noeuds.some((n) => n.extras?.fadi?.abords === true);
+  } catch {
+    return true;
+  }
+}
+
+/** Seconde sûreté : la scène reçue ne porte aucun objet situé ni racine d'abords (octets illisibles : non). */
+function sansSitue(base64: string): boolean {
+  try {
+    return sceneSansObjetSitue(decomposerGlb(Buffer.from(base64, "base64")));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * L'accord du propriétaire suffit-il à montrer les abords à un autre compte ? Le droit sur la position est relu à chaque
+ * ouverture par le contrôle unique des copies qui sortent du compte (`positionAccordee`) ; tant qu'aucun droit n'est
+ * relevé à la publication, jamais.
+ */
+async function abordsAccordes(_proprietaire: string, abords: AbordsRanges | null): Promise<boolean> {
+  if (!abords?.accord) return false;
+  return false;
+}
 
 /** Organisations actives où le compte est membre actif. */
 const MEMBRE_ACTIF = `SELECT m.organization_id FROM organization_memberships m
@@ -105,17 +142,23 @@ sandboxPresentationsRouter.post("/", async (req, res) => {
   if (motif === "taille") return void res.status(413).json({ error: "trop_grand", message: `Publication de plus de ${LIMITE_PUBLICATION / (1024 * 1024)} Mo.` });
   if (motif) return invalide(`publication.${motif}`, "Publication illisible.");
   const p = b["publication"] as PublicationPresentation;
+  // X-360 : « aucun contenu situé » se vérifie sur les scènes reçues, la version sans abords aussi ; sinon refus.
+  const a = p.abords;
+  // Sans champ « abords », la scène n'en porte aucun : elle se lit hors du compte par le seul filtre sans position.
+  if (!a && (!sansRacineAbords(p.scenes.complete) || !sansRacineAbords(p.scenes.allegee))) return invalide("publication.abords", "Publication illisible.");
+  if (a && (a.aucunSitue ? !sansSitue(p.scenes.complete) || !sansSitue(p.scenes.allegee) : !a.sans || !sansSitue(a.sans.complete) || !sansSitue(a.sans.allegee))) return invalide("publication.abords", "Publication illisible.");
   const actives = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_presentations WHERE proprietaire_id = $1 AND ${ACTIVE}`, [req.user!.id]);
   if ((actives.rows[0]?.n ?? 0) >= PUBLICATIONS_ACTIVES_MAX) return void res.status(409).json({ error: "limite", message: `${PUBLICATIONS_ACTIVES_MAX} publications actives au plus : révoquez-en une.` });
   if (audience === "organisations") {
     if ((await organisationsDe(req.user!.id)) === 0) return void res.status(409).json(SANS_ORGANISATION);
-    if (!(await montrable(req.user!.id, res, async () => ({ nom: p.nom.trim(), scenes: { complete: Buffer.from(p.scenes.complete, "base64"), allegee: Buffer.from(p.scenes.allegee, "base64") }, ambiance: p.ambiance, sons: p.sons })))) return;
+    if (!(await montrable(req.user!.id, res, async () => ({ nom: p.nom.trim(), scenes: scenesMontrees(p), ambiance: p.ambiance, sons: p.sons })))) return;
   }
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LignePresentation>(
-    `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille, echeance, audience, audience_choisie_le)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now()) RETURNING ${COLONNES}`,
-    [jeton, req.user!.id, p.nom.trim(), Buffer.from(p.scenes.complete, "base64"), Buffer.from(p.scenes.allegee, "base64"), JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }), taillePublication(p), echeance, audience],
+    `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille, echeance, audience, audience_choisie_le, scene_complete_sans_abords, scene_allegee_sans_abords, abords)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10, $11, $12) RETURNING ${COLONNES}`,
+    [jeton, req.user!.id, p.nom.trim(), Buffer.from(p.scenes.complete, "base64"), Buffer.from(p.scenes.allegee, "base64"), JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }), taillePublication(p), echeance, audience,
+      a?.sans ? Buffer.from(a.sans.complete, "base64") : null, a?.sans ? Buffer.from(a.sans.allegee, "base64") : null, a ? JSON.stringify({ aucunSitue: a.aucunSitue, credits: a.credits, accord: a.accord } satisfies AbordsRanges) : null],
   );
   res.status(201).json({ presentation: presentation(r.rows[0]!) });
 });
@@ -153,7 +196,21 @@ sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
   res.json({ presentation: presentation(r.rows[0]) });
 });
 
-interface LigneCopie { proprietaire_id: string; nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes"> }
+/** X-360 : donner ou retirer l'accord de montrer les abords ; relu à chaque ouverture du lien, même déjà envoyé. */
+sandboxPresentationsRouter.post("/:jeton/abords", async (req, res) => {
+  const accord = (req.body as Record<string, unknown> | undefined)?.["accord"];
+  if (typeof accord !== "boolean") return void res.status(400).json({ error: "invalid_input", message: "Accord : vrai ou faux.", champs: ["accord"] });
+  const r = await pool.query<LignePresentation>(
+    `UPDATE sandbox_presentations SET abords = jsonb_set(abords, '{accord}', to_jsonb($3::boolean))
+      WHERE jeton = $1 AND proprietaire_id = $2 AND ${ACTIVE} AND scene_complete_sans_abords IS NOT NULL AND abords IS NOT NULL RETURNING ${COLONNES}`,
+    [String(req.params["jeton"]), req.user!.id, accord],
+  );
+  if (!r.rows[0]) return void res.status(404).json({ error: "not_found", message: "Présentation introuvable." });
+  res.json({ presentation: presentation(r.rows[0], await presentationsMontrees(req.user!.id)) });
+});
+
+interface LigneCopie { proprietaire_id: string; nom: string; cree_le: Date; scene_complete: Buffer; scene_allegee: Buffer; scene_complete_sans_abords: Buffer | null; scene_allegee_sans_abords: Buffer | null; abords: AbordsRanges | null; reglages: Omit<PublicationPresentation, "format" | "nom" | "scenes" | "abords"> }
+/** Copie du propriétaire : la version avec abords, et leurs crédits. */
 const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: PublicationPresentation } => ({
   nom: l.nom,
   creeLe: l.cree_le.toISOString(),
@@ -164,10 +221,29 @@ const copieLue = (l: LigneCopie): { nom: string; creeLe: string; publication: Pu
     ambiance: l.reglages.ambiance,
     sons: l.reglages.sons,
     soleil: l.reglages.soleil,
+    ...(l.abords && l.abords.credits.length ? { abords: { aucunSitue: l.abords.aucunSitue, sans: null, credits: l.abords.credits, accord: l.abords.accord } } : {}),
   },
 });
 
-const publicationLue = (l: Omit<LigneCopie, "proprietaire_id">): PresentationLue => ({ nom: l.nom, scenes: { complete: l.scene_complete, allegee: l.scene_allegee }, ambiance: l.reglages.ambiance, sons: l.reglages.sons });
+/** Scènes montrables hors du compte : la version sans abords quand elle est rangée. */
+const scenesMontrees = (p: PublicationPresentation): PresentationLue["scenes"] =>
+  p.abords?.sans ? { complete: Buffer.from(p.abords.sans.complete, "base64"), allegee: Buffer.from(p.abords.sans.allegee, "base64") } : { complete: Buffer.from(p.scenes.complete, "base64"), allegee: Buffer.from(p.scenes.allegee, "base64") };
+
+/**
+ * Copie lue pour un autre compte que le propriétaire (`sansAbords`) : la version sans abords quand elle est rangée ;
+ * sinon la scène elle-même. Le filtre de la copie sans position passe toujours ensuite (seconde sûreté).
+ */
+const publicationLue = (l: Omit<LigneCopie, "proprietaire_id">, sansAbords = true): PresentationLue => ({
+  nom: l.nom,
+  scenes: sansAbords && l.scene_complete_sans_abords && l.scene_allegee_sans_abords ? { complete: l.scene_complete_sans_abords, allegee: l.scene_allegee_sans_abords } : { complete: l.scene_complete, allegee: l.scene_allegee },
+  ambiance: l.reglages.ambiance,
+  sons: l.reglages.sons,
+});
+/**
+ * Une publication sans abords (`abords` nul : d'avant X-360, ou publiée sans eux, sans aucune racine d'abords) se lit par
+ * le seul filtre sans position, comme avant ; avec des abords, seulement si sa version sans abords est rangée.
+ */
+const montrableHorsCompte = (l: LigneCopie): boolean => l.abords === null || l.abords.aucunSitue || (l.scene_complete_sans_abords !== null && l.scene_allegee_sans_abords !== null);
 
 const NON_MONTRABLE = { error: "non_montrable", message: "Cette présentation ne peut pas être montrée à d'autres comptes : son auteur doit la publier de nouveau." };
 const OCCUPE = { error: "occupe", message: "Lecture en attente : réessayez dans un instant." };
@@ -189,7 +265,7 @@ async function montrable(compte: string, res: Response, charger: () => Promise<P
  */
 export async function lirePublicationActive(auteur: string, jeton: string): Promise<(PresentationLue & { creeLe: string }) | null> {
   const r = await pool.query<Omit<LigneCopie, "proprietaire_id">>(
-    `SELECT nom, cree_le, scene_complete, scene_allegee, reglages FROM sandbox_presentations
+    `SELECT nom, cree_le, scene_complete, scene_allegee, scene_complete_sans_abords, scene_allegee_sans_abords, abords, reglages FROM sandbox_presentations
       WHERE jeton = $1 AND proprietaire_id = $2 AND revoque_le IS NULL
         AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)`,
     [jeton, auteur],
@@ -198,14 +274,14 @@ export async function lirePublicationActive(auteur: string, jeton: string): Prom
   return l ? { ...publicationLue(l), creeLe: l.cree_le.toISOString() } : null;
 }
 
-const COLONNES_COPIE = ", s.nom, s.cree_le, s.scene_complete, s.scene_allegee, s.reglages";
+const COLONNES_COPIE = ", s.nom, s.cree_le, s.scene_complete, s.scene_allegee, s.scene_complete_sans_abords, s.scene_allegee_sans_abords, s.abords, s.proprietaire_id, s.reglages";
 const LECTURE_PAR_LIEN = `SELECT (s.proprietaire_id = $2) AS mienne${COLONNES_COPIE} FROM sandbox_presentations s
       WHERE s.jeton = $1 AND ${ACTIVE}
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)
         AND (s.proprietaire_id = $2 OR (s.audience = 'organisations' AND EXISTS (
           SELECT 1 FROM (${MEMBRE_ACTIF.replace("$1", () => "s.proprietaire_id")}) proprio
           JOIN (${MEMBRE_ACTIF.replace("$1", () => "$2")}) lecteur ON lecteur.organization_id = proprio.organization_id)))`;
-const lireParLien = async (jeton: string, compte: string) => (await pool.query<LigneCopie & { mienne: boolean }>(LECTURE_PAR_LIEN, [jeton, compte])).rows[0] ?? null;
+const lireParLien = async (jeton: string, compte: string) => (await pool.query<LigneCopie & { mienne: boolean; proprietaire_id: string }>(LECTURE_PAR_LIEN, [jeton, compte])).rows[0] ?? null;
 
 /**
  * Lecture par le lien : compte connecté, puis propriétaire, ou membre d'une organisation du propriétaire si l'audience
@@ -229,15 +305,26 @@ presentationLectureRouter.get("/:jeton", async (req, res) => {
   }
   // Accès relu quand le tour de lecture vient : une révocation ou une restriction entre-temps ferme le lien.
   let creeLe = "";
+  let refusee = false;
+  let credits: readonly CreditAbord[] = [];
+  let avecAbords = false;
   const issue = await lireIsole(compte, async () => {
     const l = await lireParLien(jeton, compte);
     if (!l) return null;
     creeLe = l.cree_le.toISOString();
-    return { genre: "presentation", publication: publicationLue(l) };
+    // X-360 : des abords sans leur version sans abords ne sortent jamais du compte.
+    if (!montrableHorsCompte(l)) {
+      refusee = true;
+      return null;
+    }
+    avecAbords = l.abords !== null && !l.abords.aucunSitue && (await abordsAccordes(l.proprietaire_id, l.abords));
+    credits = avecAbords ? l.abords!.credits : [];
+    return { genre: "presentation", publication: publicationLue(l, !avecAbords) };
   }, true);
+  if (refusee) return void res.status(409).json(NON_MONTRABLE);
   if (!issue) return indisponible();
   if (issue.etat === "indisponible") return void res.status(503).json(OCCUPE);
   if (issue.etat !== "lu" || !issue.reponse.ok) return void res.status(409).json(NON_MONTRABLE);
   const publication = JSON.parse(issue.reponse.copie) as PublicationPresentation;
-  res.json({ nom: publication.nom, creeLe, publication });
+  res.json({ nom: publication.nom, creeLe, publication: credits.length ? { ...publication, abords: { aucunSitue: false, sans: null, credits, accord: true } } : publication });
 });

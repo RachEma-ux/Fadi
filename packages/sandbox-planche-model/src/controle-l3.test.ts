@@ -6,6 +6,7 @@ import {
   constaterCritere,
   controlerSite,
   corrigerDefaut,
+  etatDuSite,
   evaluerPieces,
   facesInterieures,
   fusionnerVolumes,
@@ -20,7 +21,8 @@ import {
   reglagesControle,
   supprimerFacesInterieures,
 } from "./controle-l3.js";
-import { type Modele, ajouterSegments, estSolide, grouper, modeleVide, peindreFaces } from "./geometrie-libre.js";
+import { REGLAGES_DEFAUT } from "./annotations.js";
+import { type Modele, ajouterSegments, estSolide, grouper, modeleVide, modifierAnnotations, peindreFaces } from "./geometrie-libre.js";
 import { activerVariante, creerVariante, recopierDansVariante, suivreVariante } from "./variantes.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
@@ -306,8 +308,41 @@ describe("Cas 2, lot 3 : pièces du permis et site", () => {
     expect(lignes.find((l) => l.ligne === "rattache")!.etat).toBe("absent");
     expect(lignes.find((l) => l.ligne === "parcelle")!.etat).toBe("non-evaluable");
     const avec = controlerSite(modeleVide(), { rattache: true, parcelle: true, nord: true, altitude: false });
-    expect(avec.map((l) => l.etat)).toEqual(["present", "present", "present", "absent", "absent"]);
+    expect(avec.map((l) => l.etat)).toEqual(["present", "present", "present", "non-evaluable", "absent"]);
     expect(constaterCritere(modeleVide(), "parcelle", null)).toBe("non-evaluable");
+  });
+
+  describe("nord et altitude non saisis (F1-013)", () => {
+    const site = (nord: number | null, altitude: number | null) => ({ parcelle: null, observations: { nord: nord === null ? null : { valeur: nord }, altitudeReference: altitude === null ? null : { valeur: altitude } } });
+    const etats = (m: Modele, s: ReturnType<typeof etatDuSite>) => Object.fromEntries(controlerSite(m, s).map((l) => [l.ligne, l.etat]));
+    const situe = (e: { nord: number; nordStatut?: "declaree"; altitude?: number }): Modele => modifierAnnotations(modeleVide(), (a) => { a.reglages = { ...REGLAGES_DEFAUT, emplacement: { latitude: 33.5, longitude: -7.6, ...e } }; }).modele;
+
+    it("un site rattaché sans nord ni altitude est « non évalué » ; 0 est une valeur", () => {
+      expect(etats(modeleVide(), etatDuSite(site(null, null), null))).toMatchObject({ rattache: "present", parcelle: "absent", nord: "non-evaluable", altitude: "non-evaluable" });
+      expect(etats(modeleVide(), etatDuSite(site(0, 0), null))).toMatchObject({ nord: "present", altitude: "present" });
+    });
+
+    it("le 0° laissé par l'ouverture d'un site sans nord n'est pas un nord ; un 0° déclaré l'est", () => {
+      const sans = etatDuSite(site(null, null), null);
+      expect(etats(situe({ nord: 0 }), sans)["nord"]).toBe("non-evaluable");
+      expect(etats(situe({ nord: 0, nordStatut: "declaree" }), sans)["nord"]).toBe("present");
+      expect(etats(situe({ nord: 0 }), etatDuSite(site(0, null), null))["nord"]).toBe("present");
+      expect(etats(situe({ nord: 12, altitude: 0 }), null)).toMatchObject({ nord: "present", altitude: "present" });
+    });
+
+    it("le ±0,00 du projet vaut altitude, avec ou sans site ; sans lui ni site, rien n'est lu", () => {
+      expect(etatDuSite(null, null)).toBeNull();
+      expect(etats(modeleVide(), etatDuSite(null, 0))).toMatchObject({ rattache: "absent", parcelle: "non-evaluable", nord: "non-evaluable", altitude: "present" });
+      expect(etats(modeleVide(), etatDuSite(site(null, null), 42.84))["altitude"]).toBe("present");
+      expect(constaterCritere(modeleVide(), "parcelle", etatDuSite(null, 0))).toBe("non-evaluable");
+    });
+
+    it("une valeur non saisie manque à la pièce : elle ne la rend pas complète", () => {
+      const lu = lireReglesPieces(fichier, "regles.json");
+      if (!("regles" in lu)) throw new Error(lu.erreur);
+      const [pc1] = evaluerPieces(poserReglesPieces(modeleVide(), lu.regles).modele, etatDuSite(site(null, null), null))!;
+      expect([pc1!.presents, pc1!.evaluables, pc1!.attendus[0]!.etat]).toEqual([0, 2, "non-evalue"]);
+    });
   });
 });
 

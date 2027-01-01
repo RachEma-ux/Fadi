@@ -78,6 +78,13 @@ export function qualiteAltitudeGardee(avant: Emplacement | null | undefined, alt
   return { ...(avant.altitudeSource ? { altitudeSource: avant.altitudeSource } : {}), ...(avant.altitudeStatut ? { altitudeStatut: avant.altitudeStatut } : {}) };
 }
 
+/**
+ * Nord réellement évalué : différent du 0° par défaut, ou accompagné d'un statut, ou déclaré à 0° par le site rattaché.
+ * Un 0° sans statut ne se distingue pas du défaut : il reste « non évalué ».
+ */
+export const nordEstEvalue = (e: Emplacement | null, nordDuSite: { readonly valeur: number } | null | undefined): boolean =>
+  e !== null && (e.nord !== 0 || e.nordStatut !== undefined || nordDuSite?.valeur === 0);
+
 /** Direction horizontale du nord vrai dans le repère du dessin (unitaire). */
 export const directionNord = (nord: number): Vec3 => ({ x: Math.sin(nord * RAD), y: Math.cos(nord * RAD), z: 0 });
 

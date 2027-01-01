@@ -10737,6 +10737,10 @@
   height: 100%;
   background: #fffaf0;
 }
+/* X-360 : crédits des abords (terrain, bâti) en pied du lecteur, lisibles à 390 ; la navigation monte au-dessus. */
+.sandbox-planche .planche-lecteur-mentions > span {
+  display: block;
+}
 /* P.118 bis : de jour et au crépuscule, la scène de fond change (ciel clair, murs éclairés ou à l'ombre). Les textes
    posés sur la scène, les étiquettes et les boutons passent sur un voile sombre, texte clair : contraste d'au moins
    4,5 pour 1 quel que soit le fond (mesuré sur les captures). La nuit garde le lecteur sans voile. */
@@ -11493,6 +11497,34 @@
   background: none;
   color: inherit;
 }
+/* X-360 (maquette x360-maquette, visée le 25.12.2026) : « Autour du bâtiment » ; cases de 44 px. */
+.sandbox-planche .planche-publication-case {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.25rem 0;
+  cursor: pointer;
+}
+.sandbox-planche .planche-publication-case input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+}
+.sandbox-planche .planche-publication-abords-titre {
+  margin: 0.4rem 0 0.15rem;
+}
+.sandbox-planche .planche-publication-abords-credits {
+  margin: 0 0 0.3rem 1.1rem;
+  padding: 0;
+  font-size: 0.9em;
+}
+.sandbox-planche .planche-publication-abords-accord {
+  margin-top: 0.35rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--atelier-ligne);
+}
 /* Lot A17 (maquette A17-maquette.html) : « Qui peut ouvrir le lien », audience de chaque publication. */
 .sandbox-planche .planche-publication-audience {
   margin: 0 0 0.25rem 1.6rem;
@@ -11526,12 +11558,13 @@
 .sandbox-planche .planche-publication-actions button:disabled {
   opacity: 0.5;
 }
-/* Au téléphone, les commandes d'une publication passent sous son texte et gardent leur libellé. */
+/* Les commandes d'une publication passent sous son texte (X-360 : aussi à 1 280 px, le texte garde la largeur) ; au
+   téléphone, elles gardent leur libellé sur toute la largeur. */
+.sandbox-planche .planche-publication-liste li {
+  flex-direction: column;
+  align-items: stretch;
+}
 @media (max-width: 760px) {
-  .sandbox-planche .planche-publication-liste li {
-    flex-direction: column;
-    align-items: stretch;
-  }
   .sandbox-planche .planche-publication-actions button {
     flex: 1 1 100%;
     min-height: 44px;

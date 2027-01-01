@@ -55,15 +55,38 @@ export interface LumierePieces {
   readonly annuler: (qui: DemandeurLumiere) => void;
   /** Versions déjà éclairées de cette scène, pour cet éclairage-là seulement. */
   readonly pretes: (scene: ScenePresentation | null, eclairage: EclairageCalcul | null) => VersionsScene | null;
-  /** `copie` : calcule aussi la lumière de la copie sans la position du terrain (publication en ligne). */
-  readonly eclairer: (qui: DemandeurLumiere, scene: ScenePresentation, eclairage: EclairageCalcul | null, copie?: boolean) => Promise<SceneEclairee>;
+  readonly eclairer: (
+    qui: DemandeurLumiere,
+    scene: ScenePresentation,
+    eclairage: EclairageCalcul | null,
+    o?: {
+      /** Calcule aussi la lumière de la copie sans la position du terrain (publication en ligne). */
+      readonly copie?: boolean;
+      /** Part de la progression que ce calcul occupe, quand la demande en enchaîne deux. */
+      readonly etendue?: readonly [number, number];
+      /** `copie` : scène déjà sans objet situé, que le serveur relit par le filtre sans position. */
+      readonly destination?: DestinationLumiere;
+    },
+  ) => Promise<SceneEclairee>;
+}
+
+interface SceneFaite {
+  readonly scene: ScenePresentation;
+  readonly cle: string;
+  /** Place où la lumière est rangée : une scène gardée pour l'auteur ne vaut pas pour la copie, ni l'inverse. */
+  readonly destination: DestinationLumiere;
+  readonly versions: VersionsScene;
+  /** Les mêmes, lumière de la copie comprise. */
+  readonly avecCopie?: VersionsScene;
 }
 
 export function useLumierePieces(): LumierePieces {
   const [voulue, regler] = useState(true);
   const [avancee, setAvancee] = useState<LumierePieces["avancee"]>(AUCUNE);
   const encours = useRef<Partial<Record<DemandeurLumiere, AbortController>>>({});
-  const derniere = useRef<{ readonly scene: ScenePresentation; readonly cle: string; readonly versions: VersionsScene; /** Les mêmes, lumière de la copie comprise. */ readonly avecCopie?: VersionsScene } | null>(null);
+  /** Dernières scènes éclairées : celle de l'auteur, celle avec ses abords, et la version sans abords pour le lien et pour le fichier. */
+  const faites = useRef<readonly SceneFaite[]>([]);
+  const garder = (f: SceneFaite) => void (faites.current = [f, ...faites.current.filter((x) => x.scene !== f.scene || x.destination !== f.destination)].slice(0, 4));
   const annuler = useCallback((qui: DemandeurLumiere) => encours.current[qui]?.abort(), []);
   useEffect(
     () => () => {
@@ -72,22 +95,24 @@ export function useLumierePieces(): LumierePieces {
     },
     [annuler],
   );
-  const pretes: LumierePieces["pretes"] = (scene, eclairage) => (derniere.current && scene === derniere.current.scene && eclairage?.cle === derniere.current.cle ? derniere.current.versions : null);
-  const eclairer: LumierePieces["eclairer"] = async (qui, scene, eclairage, copie = false) => {
-    const faite = pretes(scene, eclairage), complete = copie ? faite && derniere.current?.avecCopie : faite;
+  const trouver = (scene: ScenePresentation | null, eclairage: EclairageCalcul | null, destination: DestinationLumiere = "auteur") =>
+    faites.current.find((x) => x.scene === scene && x.cle === eclairage?.cle && x.destination === destination);
+  const pretes: LumierePieces["pretes"] = (scene, eclairage) => trouver(scene, eclairage)?.versions ?? null;
+  const eclairer: LumierePieces["eclairer"] = async (qui, scene, eclairage, { copie = false, etendue = [0, 1], destination = "auteur" } = {}) => {
+    const deja = trouver(scene, eclairage, destination), faite = deja?.versions, complete = copie ? deja?.avecCopie : faite;
     if (complete) return { versions: complete, issue: "faite" };
     // Le nouveau calcul remplace celui qui tournait pour la même demande.
     annuler(qui);
     const arret = (encours.current[qui] = new AbortController());
-    const suivre = (part: number | null) => encours.current[qui] === arret && setAvancee((a) => ({ ...a, [qui]: part }));
+    const suivre = (part: number | null) => encours.current[qui] === arret && setAvancee((a) => ({ ...a, [qui]: part === null ? null : etendue[0] + part * (etendue[1] - etendue[0]) }));
     if (eclairage) suivre(0);
     // Deux calculs, une seule progression : la première moitié pour l'auteur, la seconde pour la copie.
     const debut = copie && !faite ? 0.5 : 0;
-    const a: SceneEclairee = faite ? { versions: faite, issue: "faite" } : await eclairerOuGarder(scene, eclairage, { signal: arret.signal, avancer: (p) => suivre(copie ? p / 2 : p) });
-    if (a.issue === "faite" && eclairage) derniere.current = { scene, cle: eclairage.cle, versions: a.versions };
+    const a: SceneEclairee = faite ? { versions: faite, issue: "faite" } : await eclairerOuGarder(scene, eclairage, { signal: arret.signal, avancer: (p) => suivre(copie ? p / 2 : p) }, (s, e, o) => eclairerScene(s, e, o, destination));
+    if (a.issue === "faite" && eclairage) garder({ scene, cle: eclairage.cle, destination, versions: a.versions });
     const r = copie ? await eclairerCopie(scene, a, { signal: arret.signal, avancer: (p) => suivre(debut + p * (1 - debut)) }) : a;
     suivre(null);
-    if (copie && r.issue === "faite" && eclairage) derniere.current = { scene, cle: eclairage.cle, versions: a.versions, avecCopie: r.versions };
+    if (copie && r.issue === "faite" && eclairage) garder({ scene, cle: eclairage.cle, destination, versions: a.versions, avecCopie: r.versions });
     return r;
   };
   return { voulue, regler, avancee, annuler, pretes, eclairer };
