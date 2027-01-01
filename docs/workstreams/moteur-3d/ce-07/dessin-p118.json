@@ -1,0 +1,214 @@
+{
+ "releveLe": "2027-01-01T16:23:54.115Z",
+ "machine": {
+  "processeur": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "coeurs": 4,
+  "carteGraphique": "aucune, rendu logiciel"
+ },
+ "tours": 3,
+ "gestes": 10,
+ "releves": {
+  "avant": [
+   {
+    "atelier": {
+     "scene": {
+      "appels": 303,
+      "triangles": 67624
+     },
+     "images": 300,
+     "appels": 303,
+     "appelsMax": 303,
+     "triangles": 67624,
+     "trianglesMax": 67624,
+     "processeurMsP50": 2.4,
+     "processeurMsP95": 3.3
+    },
+    "plancheEnsemble": {
+     "images": 310,
+     "appels": 438,
+     "appelsMax": 438,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 3.6,
+     "processeurMsP95": 5.5
+    },
+    "planchePres": {
+     "images": 310,
+     "appels": 264,
+     "appelsMax": 268,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 2.3,
+     "processeurMsP95": 3.5
+    }
+   },
+   {
+    "atelier": {
+     "scene": {
+      "appels": 303,
+      "triangles": 67624
+     },
+     "images": 300,
+     "appels": 303,
+     "appelsMax": 303,
+     "triangles": 67624,
+     "trianglesMax": 67624,
+     "processeurMsP50": 1.9,
+     "processeurMsP95": 2.8
+    },
+    "plancheEnsemble": {
+     "images": 310,
+     "appels": 438,
+     "appelsMax": 438,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 3.6,
+     "processeurMsP95": 5
+    },
+    "planchePres": {
+     "images": 310,
+     "appels": 264,
+     "appelsMax": 268,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 2.4,
+     "processeurMsP95": 3.6
+    }
+   },
+   {
+    "atelier": {
+     "scene": {
+      "appels": 303,
+      "triangles": 67624
+     },
+     "images": 300,
+     "appels": 303,
+     "appelsMax": 303,
+     "triangles": 67624,
+     "trianglesMax": 67624,
+     "processeurMsP50": 2.2,
+     "processeurMsP95": 3.1
+    },
+    "plancheEnsemble": {
+     "images": 310,
+     "appels": 438,
+     "appelsMax": 438,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 3.3,
+     "processeurMsP95": 4.6
+    },
+    "planchePres": {
+     "images": 310,
+     "appels": 264,
+     "appelsMax": 268,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 2.5,
+     "processeurMsP95": 4.2
+    }
+   }
+  ],
+  "apres": [
+   {
+    "atelier": {
+     "scene": {
+      "appels": 303,
+      "triangles": 67624
+     },
+     "images": 300,
+     "appels": 303,
+     "appelsMax": 303,
+     "triangles": 67624,
+     "trianglesMax": 67624,
+     "processeurMsP50": 2.5,
+     "processeurMsP95": 3.5
+    },
+    "plancheEnsemble": {
+     "images": 310,
+     "appels": 13,
+     "appelsMax": 13,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 1.5,
+     "processeurMsP95": 2.6
+    },
+    "planchePres": {
+     "images": 310,
+     "appels": 13,
+     "appelsMax": 13,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 1.1,
+     "processeurMsP95": 1.8
+    }
+   },
+   {
+    "atelier": {
+     "scene": {
+      "appels": 303,
+      "triangles": 67624
+     },
+     "images": 300,
+     "appels": 303,
+     "appelsMax": 303,
+     "triangles": 67624,
+     "trianglesMax": 67624,
+     "processeurMsP50": 2.1,
+     "processeurMsP95": 3
+    },
+    "plancheEnsemble": {
+     "images": 310,
+     "appels": 13,
+     "appelsMax": 13,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 1.5,
+     "processeurMsP95": 4.8
+    },
+    "planchePres": {
+     "images": 310,
+     "appels": 13,
+     "appelsMax": 13,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 1.1,
+     "processeurMsP95": 1.9
+    }
+   },
+   {
+    "atelier": {
+     "scene": {
+      "appels": 303,
+      "triangles": 67624
+     },
+     "images": 300,
+     "appels": 303,
+     "appelsMax": 303,
+     "triangles": 67624,
+     "trianglesMax": 67624,
+     "processeurMsP50": 2.4,
+     "processeurMsP95": 3.6
+    },
+    "plancheEnsemble": {
+     "images": 310,
+     "appels": 13,
+     "appelsMax": 13,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 1.9,
+     "processeurMsP95": 3.5
+    },
+    "planchePres": {
+     "images": 310,
+     "appels": 13,
+     "appelsMax": 13,
+     "triangles": 15454,
+     "trianglesMax": 15454,
+     "processeurMsP50": 1.2,
+     "processeurMsP95": 2.2
+    }
+   }
+  ]
+ }
+}

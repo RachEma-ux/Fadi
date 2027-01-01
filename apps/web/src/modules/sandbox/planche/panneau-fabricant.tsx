@@ -193,7 +193,7 @@ export function PanneauFabricant({
       </div>
       <p className="inspecteur-aide">{t("planche.fabricant.formats")}</p>
       {lu?.gltf && <section data-planche-fabricant-lot>
-        {lu.gltf.compagnons.length > 0 && <><h4>{t("planche.fabricant.lot.compagnons")}</h4><ul>{lu.gltf.compagnons.map((nom) => <li key={nom}>{nom}</li>)}</ul></>}
+        {lu.gltf.compagnons.length > 0 && <><h4>{t("planche.fabricant.lot.compagnons")}</h4><ul>{lu.gltf.compagnons.map((nom) => <li key={nom} translate="no">{nom}</li>)}</ul></>}
         {lu.gltf.draco > 0 && <p data-planche-fabricant-draco>{t("planche.fabricant.lot.draco", {n: String(lu.gltf.draco)})}</p>}
         {lu.gltf.meshopt > 0 && <p data-planche-fabricant-meshopt>{t("planche.fabricant.lot.meshopt", {n: String(lu.gltf.meshopt)})}</p>}
         <p data-planche-fabricant-poids>{t("planche.fabricant.lot.poids", { poids: lu.gltf.poids, limite: lu.gltf.limite })}</p>

@@ -14,7 +14,7 @@ import { construireMaillageImporte, modifierAnnotations, poserObjetsImportes, ty
 import { calageDesSommets, tailleDuPlacement, type CalageFichier } from "./calage-texture.js";
 import { appliquerUv, attributUv, lireMatiereGltf, type ImagesMatiereLue, type OmisImage } from "./matieres-gltf.js";
 import { TEXTE_TEXTURE_MAX } from "./textures.js";
-import { cross, len, sub } from "./vecteur.js";
+import { cross, len, sub, v3, type Vec3 } from "./vecteur.js";
 import { ErreurImport, lireMaillages, trianglesDuMaillage, type MaillageLu } from "./echanges-import.js";
 import { lireZip } from "./zip.js";
 import { chemin, descendants, enfant, enfants, lireXml, nombresXml, type NoeudXml } from "./xml-mini.js";
@@ -45,6 +45,8 @@ export interface ObjetScene {
   readonly triangles: readonly number[];
   /** (X-398) Place des images, 2 par sommet, v vers le bas ; absente = matière sans image. */
   readonly uv?: readonly number[];
+  /** Normales du fichier, 3 par sommet, repère du maillage ; absentes = non portées. */
+  readonly normales?: readonly number[];
   /** Pose dans la scène (lignes, unité et axes du fichier). */
   readonly pose: Matrice4;
   /** Clé de `LectureScene.matieres`. */
@@ -200,8 +202,27 @@ export function lireGltf(texte: string): LectureScene {
   return lireGltfJson(lireConteneurGltf(texte), null, "gltf");
 }
 
+/** Normales du fichier, unitaires ; illisibles, nulles ou en nombre faux, elles sont ignorées sans refuser l'objet. */
+function normalesLues(sommets: number, lire: () => readonly number[] | undefined): number[] | undefined {
+  let n: readonly number[] | undefined;
+  try {
+    n = lire();
+  } catch (e) {
+    if (e instanceof ErreurImport) return undefined;
+    throw e;
+  }
+  if (!n || n.length !== sommets * 3) return undefined;
+  const sortie: number[] = [];
+  for (let k = 0; k < n.length; k += 3) {
+    const l = Math.hypot(n[k]!, n[k + 1]!, n[k + 2]!);
+    if (!(l > 0) || !Number.isFinite(l)) return undefined;
+    sortie.push(n[k]! / l, n[k + 1]! / l, n[k + 2]! / l);
+  }
+  return sortie;
+}
+
 /** Lit les primitives au moyen du lecteur natif, avec les octets du lot déjà résolus et éventuellement décodés. */
-export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb", preparer?: { readonly tampons: readonly Uint8Array[]; readonly primitives?: ReadonlyMap<string, { readonly positions: readonly number[]; readonly indices: readonly number[]; readonly uv?: readonly number[] }> }): LectureScene {
+export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb", preparer?: { readonly tampons: readonly Uint8Array[]; readonly primitives?: ReadonlyMap<string, { readonly positions: readonly number[]; readonly indices: readonly number[]; readonly uv?: readonly number[]; readonly normales?: readonly number[] }> }): LectureScene {
   const version = estObj(g["asset"]) ? String(g["asset"]["version"] ?? "") : "";
   if (!version.startsWith("2")) throw new ErreurImport("illisible", `glTF version « ${version || "absente"} » : seule la version 2.0 est lue.`);
   for (const e of tableau(g["extensionsRequired"])) {
@@ -320,9 +341,10 @@ export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "
           }
         }
         if (place && !uv) omis.add("images-placement");
+        const normales = normalesLues(nb, () => (decodee ? decodee.normales : attr["NORMAL"] !== undefined ? lireAccesseur(attr["NORMAL"], "VEC3") : undefined));
         const base = (typeof n["name"] === "string" && n["name"].trim()) || (typeof mesh["name"] === "string" && mesh["name"].trim()) || `Objet ${objets.length + 1}`;
         const nom = prims.length > 1 ? `${base} / ${mat ? (matieres[mat] as MatiereLue).nom : ip + 1}` : base;
-        objets.push({ nom, positions, triangles, ...(uv ? { uv } : {}), pose, cle: `m${im}p${ip}`, ...(mat ? { matiere: mat } : {}) });
+        objets.push({ nom, positions, triangles, ...(uv ? { uv } : {}), ...(normales ? { normales } : {}), pose, cle: `m${im}p${ip}`, ...(mat ? { matiere: mat } : {}) });
       });
     }
     for (const c of tableau(n["children"])) if (typeof c === "number") parcourir(c, pose, profondeur + 1);
@@ -915,9 +937,14 @@ export function construireScene(l: LectureScene, echelle: number, axe: AxeHaut, 
         if (calage) l.push({ calage, aire: len(cross(sub(b, a), sub(c, a))) / 2 });
       });
     }
+    const nf = o.normales;
+    const normales = nf && lu.rangs.map((rang) => [0, 1, 2].map((c) => {
+      const s = ordre[rang * 3 + c] as number;
+      return v3(nf[3 * s] as number, nf[3 * s + 1] as number, nf[3 * s + 2] as number);
+    }) as [Vec3, Vec3, Vec3]);
     const n = o.triangles.length / 3;
     const avant = fait;
-    const c = lu.triangles.length > 0 ? construireMaillageImporte(o.nom, lu.triangles, progression ? (f) => progression(avant + f, total) : undefined, placements) : null;
+    const c = lu.triangles.length > 0 ? construireMaillageImporte(o.nom, lu.triangles, progression ? (f) => progression(avant + f, total) : undefined, placements, undefined, normales) : null;
     fait += n;
     progression?.(fait, total);
     return c;

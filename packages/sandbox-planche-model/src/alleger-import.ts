@@ -9,6 +9,7 @@
  * l'objet est posé tel quel. Un composant est réduit une fois pour toutes ses poses. Seul le maillage allégé est posé
  * (point 46) : pour garder l'original, importer sans alléger puis réduire l'objet posé (Maj+I, R).
  */
+import { adoucirSous } from "./lissage.js";
 import type { SceneConstruite } from "./formats-3d.js";
 import { apercuReductionContenu, trianglesIncompressibles, type ResultatApercuReduction } from "./maillage-reduction.js";
 
@@ -93,7 +94,7 @@ export function allegerScene(s: SceneConstruite, o: OptionsAllegement, progressi
     ecart = Math.max(ecart, r.ecart);
     if (limite) limites++;
     else alleges++;
-    return { ...x, contenu: { ...x.contenu, contenu: r.contenu, triangles: r.trianglesApres } };
+    return { ...x, contenu: { ...x.contenu, contenu: r.adoucir ? adoucirSous(r.contenu, o.angleVif) : r.contenu, triangles: r.trianglesApres } };
   });
   progression?.(s.objets.length, s.objets.length);
   const scene: SceneConstruite = { ...s, objets };

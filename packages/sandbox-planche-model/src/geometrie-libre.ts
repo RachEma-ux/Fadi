@@ -2217,6 +2217,9 @@ export interface ContenuImporte {
   readonly triangles: number;
 }
 
+/** Deux normales du fichier à moins de 2,6° sont la même, à l'arrondi des fichiers compressés près. */
+const COS_NORMALES_EGALES = 0.999;
+
 /** Triangle d'un maillage importé : sommets fusionnés, normale, placement des images du fichier. */
 interface TriangleIndexe {
   readonly s: [Id, Id, Id];
@@ -2235,8 +2238,10 @@ interface TriangleIndexe {
  * Les sommets de degré 2 alignés sont retirés (comme `cicatriser`). `progression(fait, total)` est appelée par paquets.
  * (X-398) `placements` : par triangle, celui des images du fichier ; deux triangles ne fusionnent que s'il est le même.
  * `matieres` peint le recto de chaque triangle : deux triangles de matières différentes ne fusionnent pas.
+ * `normales` : par triangle, celles du fichier à ses trois sommets ; une arête où elles se rejoignent des deux côtés est lisse
+ * dans le fichier, elle est adoucie.
  */
-export function construireMaillageImporte(nom: string, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], progression?: (fait: number, total: number) => void, placements?: readonly (CalageFichier | null)[], matieres?: readonly (Id | null)[]): ContenuImporte {
+export function construireMaillageImporte(nom: string, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], progression?: (fait: number, total: number) => void, placements?: readonly (CalageFichier | null)[], matieres?: readonly (Id | null)[], normales?: readonly (readonly [Vec3, Vec3, Vec3])[]): ContenuImporte {
   let compteur = 1;
   const nouvelId = (p: string): Id => `${p}${compteur++}`;
   const sommets = new Map<Id, Sommet>();
@@ -2262,6 +2267,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
   };
   // Triangles indexés (sommets fusionnés) ; un triangle dégénéré après fusion est ignoré.
   const tris: TriangleIndexe[] = [];
+  const bords = new Map<string, { n: number; lisse: boolean; readonly bouts: Readonly<Record<Id, Vec3>> }>();
   const total = triangles.length;
   for (let i = 0; i < total; i++) {
     const [p, q, r] = triangles[i] as readonly [Vec3, Vec3, Vec3];
@@ -2271,6 +2277,15 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     if (s[0] === s[1] || s[1] === s[2] || s[0] === s[2]) continue;
     const calage = placements?.[i];
     tris.push({ s, n: normalize(n), ...(calage ? { calage } : {}), ...(matieres ? { matiere: matieres[i] ?? null } : {}) });
+    const nf = normales?.[i];
+    if (nf) for (let k = 0; k < 3; k++) {
+      const u = s[k] as Id, w = s[(k + 1) % 3] as Id, nu = nf[k] as Vec3, nw = nf[(k + 1) % 3] as Vec3, kA = cle(u, w), b = bords.get(kA);
+      if (!b) bords.set(kA, { n: 1, lisse: true, bouts: { [u]: nu, [w]: nw } });
+      else {
+        b.n++;
+        b.lisse &&= dot(b.bouts[u] as Vec3, nu) > COS_NORMALES_EGALES && dot(b.bouts[w] as Vec3, nw) > COS_NORMALES_EGALES;
+      }
+    }
     if (progression && (i + 1) % 2000 === 0) progression(i + 1, total);
   }
   // Jonctions en T : une arête bordée d'un seul triangle sur laquelle tombent des sommets d'autres arêtes libres est
@@ -2326,7 +2341,8 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     const k = cle(u, w);
     if (!aretes.has(k)) {
       const id = nouvelId("a");
-      aretes.set(k, { id, a: u, b: w });
+      const b = bords.get(k);
+      aretes.set(k, { id, a: u, b: w, ...(b?.n === 2 && b.lisse ? { adoucie: true } : {}) });
     }
   };
   const poserFace = (exterieur: Id[], trous: Id[][], { n, calage, matiere }: TriangleIndexe): void => {
@@ -2414,7 +2430,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     aretes.delete(cle(s, o1));
     aretes.delete(cle(s, o2));
     const id = e1.id;
-    aretes.set(cle(o1, o2), { id, a: o1, b: o2 });
+    aretes.set(cle(o1, o2), { id, a: o1, b: o2, ...(e1.adoucie && e2.adoucie ? { adoucie: true } : {}) });
     for (const x of [degre.get(o1), degre.get(o2)]) if (x) for (let k = 0; k < x.length; k++) if (x[k] === e1 || x[k] === e2) x[k] = aretes.get(cle(o1, o2)) as Arete;
   }
   if (retires.size > 0) {
