@@ -25,8 +25,10 @@ export async function ouvrirFournisseur() {
     let corps = "";
     for await (const m of req) corps += m;
     const requete = new URLSearchParams(corps).get("data") ?? "";
-    f.recues.push({ couche: requete.includes("highway") ? "voirie" : "bati", mode: f.mode, t: Date.now() });
-    if (f.mode === "muet") return;
+    const recue = { couche: requete.includes("highway") ? "voirie" : "bati", mode: f.mode, t: Date.now() };
+    f.recues.push(recue);
+    // Muet : l'heure où l'API renonce est celle où elle ferme la connexion.
+    if (f.mode === "muet") { res.on("close", () => { recue.abandon = Date.now(); }); return; }
     if (f.mode === "panne") { res.writeHead(503).end(); return; }
     const [s, o, n, e] = /\((-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\)/.exec(requete).slice(1).map(Number);
     const x = (o + e) / 2, y = (s + n) / 2, id = Math.round((x + 180) * 1e4) * 1e7 + Math.round((y + 90) * 1e4);
