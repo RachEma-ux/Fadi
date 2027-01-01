@@ -4,7 +4,7 @@ import { CONTACT_BATI_SITE, batiDuSite, chargerContexteSite, emprisesSeCoupent, 
 import { etatAbords, modeleAvecAbords } from "./abords-presentation.js";
 import { type ContexteLu, axesDuContexte, contexteSiteDe, estPont } from "./contexte-site.js";
 import { type Modele, contexte, modeleVide, transformer, verrouillerOccurrences } from "./geometrie-libre.js";
-import { tracerLimite } from "./planche-c3-parcelle.js";
+import { contourCadastralLocal, examinerLimite, tracerLimite } from "./planche-c3-parcelle.js";
 import { depuisDessin } from "./terrain-site.js";
 import { activerVariante, apercuRetenir, creerVariante, entitesCachees, modeleDeVariante, retenirVariante, suivreVariante, supprimerVariante, variantesDuModele } from "./variantes.js";
 
@@ -37,6 +37,30 @@ describe("GEO-007 · emprises", () => {
       expect([r, emprisesSeCoupent([r], site), emprisesSeCoupent(site, [r])]).toEqual([r, attendu, attendu]);
     }
   });
+  it("détecte la composante d’un MultiPolygon qui coïncide avec le site, dans les deux ordres", () => {
+    const site = [rect(0, 0, 20, 20)];
+    const bati = [rect(-60, -40, 10, 12), site[0]!];
+    expect([emprisesSeCoupent(bati, site), emprisesSeCoupent(site, bati)]).toEqual([true, true]);
+  });
+
+  it("la même parcelle garde sa surface commune avec ou sans un sommet collinéaire", () => {
+    const sans = rect(1000, 2000, 2, 0.06);
+    const avec: [number, number][] = [sans[0]!, sans[1]!, [1002, 2000.03], sans[2]!, sans[3]!];
+    const local = (vertices: [number, number][], rotation: number) => {
+      const limite = examinerLimite({ parcelNumber: "Essai", crs: BASE.systeme, units: "m", vertices, officialArea: null });
+      if (!limite) throw new Error("Contour cadastral témoin refusé.");
+      expect(limite.contour).toHaveLength(vertices.length);
+      const anneau = contourCadastralLocal(limite.contour, { ...BASE, rotation }).map(({ x, y }) => [x, y] as const);
+      return [anneau];
+    };
+    for (const rotation of [0, 30]) {
+      const bati = local(avec, rotation);
+      for (const parcelle of [local(sans, rotation), local(avec, rotation)]) {
+        expect([emprisesSeCoupent(bati, parcelle), emprisesSeCoupent(parcelle, bati)]).toEqual([true, true]);
+      }
+    }
+  });
+
   it("un site entouré par une cour n'est pas sous le bâtiment", () => {
     expect(emprisesSeCoupent([rect(-20, -20, 60, 60), rect(-1, -1, 22, 22)], [rect(0, 0, 20, 20)])).toBe(false);
     expect(emprisesSeCoupent([rect(-20, -20, 60, 60), rect(5, 5, 3, 3)], [rect(0, 0, 20, 20)])).toBe(true);

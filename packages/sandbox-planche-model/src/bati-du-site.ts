@@ -10,6 +10,7 @@ import { type Id, type Matrice4, type Modele, ajouterSegments, appliquer, defini
 import { contourCadastralLocal } from "./planche-c3-parcelle.js";
 import { estPointDeBase } from "./point-de-base.js";
 import { entitesHorsVariante, varianteActive } from "./variantes.js";
+import { TOL } from "./vecteur.js";
 
 type Point = readonly [number, number];
 type Anneaux = readonly (readonly Point[])[];
@@ -57,26 +58,37 @@ function bordDans(a: Anneaux, b: Anneaux): boolean {
   });
 }
 
-/** Un point franchement à l'intérieur, pris sur une ligne horizontale entre deux sommets ; `null` pour une emprise trop fine. */
-function pointInterieur(a: Anneaux): Point | null {
-  const ys = [...new Set(a.flat().map((p) => p[1]))].sort((m, n) => m - n);
+/** Un sommet intermédiaire aligné ne doit pas créer une coupure dans les tranches d'échantillonnage. */
+function sommetDeTranche(p: Point, s: Point, q: Point): boolean {
+  const dx = q[0] - p[0], dy = q[1] - p[1];
+  const x = s[0] - p[0], y = s[1] - p[1];
+  const longueur = Math.hypot(dx, dy);
+  if (longueur === 0) return true;
+  const entreLesBouts = x * (s[0] - q[0]) + y * (s[1] - q[1]) < 0;
+  return !entreLesBouts || Math.abs(dx * y - dy * x) > TOL * longueur;
+}
+
+/** Vérifie les intervalles intérieurs de chaque composante, y compris ceux dont les bords coïncident. */
+function interieurDans(a: Anneaux, b: Anneaux): boolean {
+  const segments = segmentsDe(a);
+  // Les bords d'origine restent ceux du calcul de distance et des croisements.
+  const ordonnees = a.flatMap((r) => r.flatMap((s, i) =>
+    sommetDeTranche(r[(i + r.length - 1) % r.length]!, s, r[(i + 1) % r.length]!) ? [s[1]] : []));
+  const ys = [...new Set(ordonnees)].sort((m, n) => m - n);
   for (let i = 1; i < ys.length; i++) {
     const y = (ys[i - 1]! + ys[i]!) / 2;
-    const xs = segmentsDe(a).flatMap(([p, q]) => (p[1] > y !== q[1] > y ? [p[0] + ((y - p[1]) * (q[0] - p[0])) / (q[1] - p[1])] : [])).sort((m, n) => m - n);
+    const xs = segments.flatMap(([p, q]) => (p[1] > y !== q[1] > y ? [p[0] + ((y - p[1]) * (q[0] - p[0])) / (q[1] - p[1])] : [])).sort((m, n) => m - n);
     for (let k = 1; k < xs.length; k += 2) {
       const c: Point = [(xs[k - 1]! + xs[k]!) / 2, y];
-      if (dedans(c, a)) return c;
+      if (dedans(c, a) && dedans(c, b)) return true;
     }
   }
-  return null;
+  return false;
 }
 
 /** Les deux emprises ont une surface commune ; se toucher par un bord ou un angle ne suffit pas. Pur, testé. */
 export function emprisesSeCoupent(a: Anneaux, b: Anneaux): boolean {
-  if (bordDans(a, b) || bordDans(b, a)) return true;
-  // Emprises confondues : aucun bord ne passe dans l'autre, l'intérieur si.
-  const p = pointInterieur(a);
-  return p !== null && dedans(p, b);
+  return bordDans(a, b) || bordDans(b, a) || interieurDans(a, b) || interieurDans(b, a);
 }
 
 const plan = (M: Matrice4, points: readonly Point[]): Point[] => points.map(([x, y]) => { const p = appliquer(M, { x, y, z: 0 }); return [p.x, p.y]; });
