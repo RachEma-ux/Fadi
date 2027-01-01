@@ -1,7 +1,8 @@
-import type { ContexteSiteStudio05 } from "@parcours/domain-model";
+import type { ContexteSiteStudio05, EstimationEtude } from "@parcours/domain-model";
 import { NOM_NON_IMPRIME } from "../../../lib/i18n/nom-saisi";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 import { Icon } from "../../../components/Icon";
+import { PhraseEstimation } from "./EstimationEtude";
 import { useOuvertALImpression } from "./ReferencesTechniques";
 
 const titres = {
@@ -21,7 +22,9 @@ const surface = (s: { m2: number } | null | undefined) => (s ? Math.round(s.m2).
  * À l'impression (contre-revue du 22.12.2026, P2) : les noms restent hors du papier, remplacés par « Nom non imprimé »
  * (jamais un libellé seul), et les références techniques sont ouvertes pour que la feuille dise de quoi elle parle.
  */
-export function ContexteRepris({ contexte, noms, impression = false }: {
+export function ContexteRepris({ contexte, noms, impression = false, estimation = null, reprendre }: {
+  /** Ce qu'il est advenu de la zone d'étude estimée ; `reprendre` : seulement là où la personne peut enregistrer. */
+  estimation?: EstimationEtude | null; reprendre?: (() => void) | undefined;
   contexte: ContexteSiteStudio05; noms?: Readonly<Record<string, string>> | undefined; impression?: boolean;
 }) {
   const references = useOuvertALImpression<HTMLDetailsElement>();
@@ -62,6 +65,7 @@ export function ContexteRepris({ contexte, noms, impression = false }: {
           })}
         </ul>
       )}
+      {estimation && <PhraseEstimation estimation={estimation} reprendre={reprendre} />}
       <details ref={references} className="as-references-techniques" open={impression || undefined} data-contexte-references>
         <summary><Icon name="chevron-right" size={16} />{M.referencesTechniques}</summary>
         <ul>
@@ -74,6 +78,18 @@ export function ContexteRepris({ contexte, noms, impression = false }: {
           ))}
         </ul>
       </details>
+    </section>
+  );
+}
+
+/** Révision passée dont le site a changé : son contexte ne se relit plus, l'estimation qu'elle avait retenue se lit encore. */
+export function ContexteConserve({ estimation }: { estimation: EstimationEtude }) {
+  const nomSite = estimation.etat === "conservee" ? estimation.nomSite : null;
+  return (
+    <section aria-label={M.contexte}>
+      <h3>{M.contexte}</h3>
+      {nomSite && <p><strong>{M.site}</strong>{" "}<span translate="no">{nomSite}</span></p>}
+      <PhraseEstimation estimation={estimation} />
     </section>
   );
 }

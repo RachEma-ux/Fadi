@@ -20,7 +20,7 @@ import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtud
 import type { SaisieCriteres } from "./saisie-criteres";
 import type { SaisieLimite } from "./limite-emprise";
 import type { SaisieOmbres } from "./ombres";
-import { fondDe, FOND_VIERGE, signature } from "./travail-garde";
+import { fondDe, FOND_VIERGE, sansReprise, signature } from "./travail-garde";
 import { ScenariosSite } from "./ScenariosSite";
 import type { RefusSignales } from "./demande-courante";
 import { lancerMesures, type MesureDemandee } from "./variantes-client";
@@ -369,7 +369,8 @@ export function PersistanceEtude({
     const cibleId = cible?.id;
     const chemin = cibleId === undefined ? API_ETUDES : cheminEtude(cibleId);
     const cle = signature({ chemin, revision: cible?.revision, contenu });
-    const avant = empreinteEtude;
+    // Ce que l'étude porte une fois enregistrée : la reprise de l'estimation est faite, elle n'est plus demandée.
+    const avant = signature({ configuration, sources, selectionContexte: sansReprise(selectionContexte), contexteIndisponible });
     // Une mesure porte sur la zone d'étude enregistrée : une zone modifiée attend d'abord sa révision.
     const aLancer = cible && !contexteModifie && (criteres || depuisComparer) ? mesures : [];
     void executer("ecriture", async signal => {

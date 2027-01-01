@@ -1,9 +1,13 @@
 import { polygonArea, type Point2 } from "@parcours/core-geometry";
 import {
+  aDonneeReelle,
   lireContourForme,
+  sansEstimationRemplacee,
+  selectionDuContexteStudio05,
   SiteContextSchema,
   type ContexteSiteStudio05,
   type ContourForme,
+  type EstimationEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { requete, type Executeur } from "./geodata/acces.js";
@@ -137,7 +141,7 @@ export async function resoudreContexteStudio05(
     perimetres,
     transformations: [],
   });
-  return contexte.success ? contexte.data : null;
+  return contexte.success ? sansEstimationRemplacee(contexte.data) : null;
 }
 
 export type MotifContexteStudio05 = "site_modifie" | "zone_modifiee" | "zone_indisponible";
@@ -161,6 +165,55 @@ export async function motifContexteStudio05(
        AND z.id = $2 AND z.nature = 'zone' AND z.etat = 'active'`, [utilisateur, reference.id], ex);
   if (!zone) return "zone_indisponible";
   return memeContour(zone, Number(reference.revision)) ? null : "zone_modifiee";
+}
+
+/** Périmètre réel d'un contexte enregistré, comme `aDonneeReelle` : sert à chercher dans l'historique d'une étude. */
+const REELLE = `jsonb_path_exists(configuration->'contexteSite', '$.perimetres[*] ? ((@.role == "zone-etude" && !exists(@.estimee))
+  || (@.role == "parcelle-juridique" && (@.surfaceDeclaree != null || @.surfaceMesuree != null)))')`;
+const ESTIMEE = `configuration->'contexteSite'->'perimetres' @> '[{"estimee": true}]'`;
+
+/**
+ * STU-671 : l'étude a retiré l'estimation de ce site pour la donnée réelle, et ne l'a pas reprise depuis. Elle ne revient
+ * alors que sur demande, même si la donnée réelle est effacée ensuite.
+ */
+export async function estimationRetiree05(ex: Executeur, etude: string, revision: number, site: string): Promise<boolean> {
+  const [l] = await requete<{ retiree: boolean }>(`
+    SELECT COALESCE(bool_or(${REELLE}), false) AND NOT COALESCE(bool_or(revision = $2 AND ${ESTIMEE} AND NOT ${REELLE}), false) AS retiree
+      FROM studio05_etudes_versions
+     WHERE etude_id = $1 AND revision <= $2 AND configuration->'contexteSite'->'site'->>'id' = $3`, [etude, revision, site], ex);
+  return l?.retiree === true;
+}
+
+/** Contexte sans son contour estimé, que la personne n'a pas demandé à reprendre. */
+export const sansEstimation = (contexte: ContexteSiteStudio05): ContexteSiteStudio05 =>
+  ({ ...contexte, perimetres: contexte.perimetres.filter(p => !p.estimee) });
+
+/** Situation de la zone d'étude estimée d'une révision. L'appelant a vérifié que l'étude est bien à ce compte. */
+export async function estimationRevision05(ex: Executeur, utilisateur: string, etude: string, revision: number): Promise<EstimationEtude | null> {
+  const [ligne] = await requete<{ contexte: unknown; enregistre_le: Date }>(
+    "SELECT configuration->'contexteSite' AS contexte, enregistre_le FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = $2", [etude, revision], ex);
+  const lu = SiteContextSchema.safeParse(ligne?.contexte);
+  if (!ligne || !lu.success) return null;
+  const contexte = sansEstimationRemplacee(lu.data);
+  const selection = selectionDuContexteStudio05(contexte);
+  const estimee = contexte.perimetres.find(p => p.estimee);
+  if (estimee) {
+    if (await motifContexteStudio05(ex, utilisateur, selection) !== "site_modifie") return null;
+    const noms = await nomsContexteStudio05(ex, utilisateur, contexte);
+    return { etat: "conservee", m2: estimee.surfaceMesuree?.m2 ?? null, enregistreeLe: ligne.enregistre_le.toISOString(), nomSite: noms[contexte.site.id] ?? null };
+  }
+  if (aDonneeReelle(contexte)) {
+    const [avant] = await requete<{ revision: number; enregistre_le: Date }>(`
+      SELECT revision, enregistre_le FROM studio05_etudes_versions
+       WHERE etude_id = $1 AND revision < $2 AND configuration->'contexteSite'->'site'->>'id' = $3 AND ${ESTIMEE} AND NOT ${REELLE}
+       ORDER BY revision DESC LIMIT 1`, [etude, revision, contexte.site.id], ex);
+    if (avant) return { etat: "retiree", revision: avant.revision, enregistreeLe: avant.enregistre_le.toISOString() };
+    return contexte === lu.data ? null : { etat: "retiree", revision: null, enregistreeLe: null };
+  }
+  // Rien n'est « à reprendre » sans donnée réelle enregistrée avant : l'estimation viendra seule au prochain enregistrement.
+  if (!await estimationRetiree05(ex, etude, revision, contexte.site.id)) return null;
+  const possible = await resoudreContexteStudio05(ex, utilisateur, selection, "consultation");
+  return possible?.perimetres.some(p => p.estimee) ? { etat: "a_reprendre" } : null;
 }
 
 /**

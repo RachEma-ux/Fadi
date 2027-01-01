@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from "react";
-import { SITE_OBSERVATION_LABELS, type SelectionContexteStudio05 } from "@parcours/domain-model";
+import { SITE_OBSERVATION_LABELS, type EstimationEtude, type SelectionContexteStudio05 } from "@parcours/domain-model";
 import { apiRequest } from "../../../lib/api";
 import { listerSites, lireSite, type ResumeSite, type SiteOuvert } from "../../../lib/sites/client";
 import { lireZone, rolesZones, surfacesParcelle, type RoleZone, type ZoneGeoData } from "./contexte-terrain";
+import { PhraseEstimation } from "./EstimationEtude";
 import { NomSite, NomZone } from "./NomsContexte";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
@@ -17,6 +18,9 @@ interface ContexteTerrainProps {
   selectionContexte: SelectionContexteStudio05 | null;
   contexteIndisponible: boolean;
   modifierContexte: (selection: SelectionContexteStudio05 | null) => void;
+  estimation: EstimationEtude | null;
+  /** Absent dans une révision passée : elle ne s'enregistre pas. */
+  reprendreEstimation?: (() => void) | undefined;
 }
 
 const titresZone = {
@@ -39,7 +43,7 @@ function coupleContexte(identite: { id: string; revision: number }): SelectionCo
   return { id: identite.id, revision: String(identite.revision) };
 }
 
-function ResumeContexte({ selectionContexte, contexteIndisponible, modifierContexte }: ContexteTerrainProps) {
+function ResumeContexte({ selectionContexte, contexteIndisponible, modifierContexte, estimation, reprendreEstimation }: ContexteTerrainProps) {
   const resumeId = useId();
   if (!selectionContexte && !contexteIndisponible) return null;
 
@@ -47,6 +51,8 @@ function ResumeContexte({ selectionContexte, contexteIndisponible, modifierConte
     <section aria-label={M.contexte}>
       <h3>{M.contexte}</h3>
       {contexteIndisponible && <p role="status">{P.referenceIndisponible}</p>}
+      {estimation && <PhraseEstimation estimation={estimation} reprendre={reprendreEstimation} />}
+      {selectionContexte?.reprendreEstimation && <p role="status">{M.estimationReprise}</p>}
       {selectionContexte && (
         <ul>
           <li>

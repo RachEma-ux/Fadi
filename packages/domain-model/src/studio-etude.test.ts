@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { DefinitionEtudeSchema, HandoffEtudeSchema, ouvrirTransfertPrive, ReferenceDiagrammeEtudeSchema, RepresentationEtudeSchema, ResultatEtudeSchema, SiteContextSchema } from "./studio-etude.js";
+import { aDonneeReelle, DefinitionEtudeSchema, HandoffEtudeSchema, ouvrirTransfertPrive, ReferenceDiagrammeEtudeSchema, RepresentationEtudeSchema, ResultatEtudeSchema, sansEstimationRemplacee, SelectionContexteStudio05Schema, SiteContextSchema } from "./studio-etude.js";
 
 const ref = { id: "r", revision: "v1" };
 const transfert = { format: "fadi.private-transfer/1", requeteId: "t1", ressource: ref, espaceSource: "a", destinataireId: "b", usage: "partage" };
@@ -74,4 +74,23 @@ it("borne la révision d'une référence de diagramme à la colonne integer (GDE
     expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, revision: n }).success, String(n)).toBe(false);
     expect(ReferenceDiagrammeEtudeSchema.safeParse({ ...diagramme, zone: { id: "z1", revision: n } }).success, String(n)).toBe(false);
   }
+});
+it("retire l'estimation dès que la donnée réelle est là : les deux surfaces ne se lisent jamais ensemble (STU-671)", () => {
+  const perimetre = (role: string, surfaceDeclaree: number | null, estimee?: true) => ({
+    role, geometrie: ref, repere: { type: "geographic", crs: "OGC:CRS84" },
+    surfaceDeclaree: surfaceDeclaree === null ? null : { m2: surfaceDeclaree, source: ref }, surfaceMesuree: null, ...(estimee ? { estimee } : {}),
+  });
+  const contexte = (...perimetres: unknown[]) => SiteContextSchema.parse({ format: "fadi.site-context/1", site: ref, transformations: [], perimetres });
+  const roles = (c: ReturnType<typeof contexte>) => sansEstimationRemplacee(c).perimetres.map(p => [p.role, p.estimee ?? false]);
+  const estimee = perimetre("zone-etude", 100, true);
+  expect(roles(contexte(perimetre("parcelle-juridique", 400), estimee))).toEqual([["parcelle-juridique", false]]);
+  // Une parcelle sans surface connue ne remplace rien ; sans donnée réelle, l'objet reste le même.
+  expect(roles(contexte(perimetre("parcelle-juridique", null), estimee))).toHaveLength(2);
+  const seule = contexte(estimee);
+  expect(sansEstimationRemplacee(seule)).toBe(seule);
+  expect([aDonneeReelle(seule), aDonneeReelle(contexte(perimetre("zone-etude", null)))]).toEqual([false, true]);
+  // La reprise est une demande explicite, jamais un « non » enregistré.
+  const selection = { site: ref, zones: [] };
+  expect(SelectionContexteStudio05Schema.safeParse({ ...selection, reprendreEstimation: true }).success).toBe(true);
+  expect(SelectionContexteStudio05Schema.safeParse({ ...selection, reprendreEstimation: false }).success).toBe(false);
 });

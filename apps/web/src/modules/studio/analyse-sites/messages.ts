@@ -679,15 +679,23 @@ export const MComparaison = {
   },
   harmonie: {
     titre: "Explications Harmonie",
-    preuvesTitre: "Preuves",
-    preuvesAbsentes: "Aucun résultat qualifié à lier à une variante.",
-    arbitragesTitre: "Arbitrages",
-    arbitragesAbsents: "Les avantages et compromis restent à évaluer sur une même base.",
-    limitesTitre: "Limites",
     resumeNonEvalue: "Classement non évalué",
     resume: "Classement, pas conformité",
-    limitesAbsentes: "Le classement reste non évalué. Une note de comparaison ne suffit pas à conclure à la conformité.",
-    limite: "Une note de comparaison ne suffit pas à conclure à la conformité."
+    aucun: "Aucun résultat à expliquer. Enregistrez au moins deux variantes mesurées sur une même base.",
+    rang: "Rang 1 avec le premier jeu de poids, score {0}.",
+    rangEgalite: "À égalité au rang 1 avec le premier jeu de poids.",
+    critereAvant: "Le critère qui les sépare le plus :",
+    critereEcart: "Écart au premier jeu : {0}",
+    changements: {
+      stable: "Ordre inchangé avec le second jeu de poids.",
+      bascule: "Ordre inversé avec le second jeu de poids.",
+      egalite_atteinte: "À égalité avec le second jeu de poids.",
+      egalite_quittee: "Départagées par le second jeu de poids."
+    },
+    ecartee: "Écartée du classement : une contrainte obligatoire n’est pas respectée.",
+    nonClassee: "Non classée.",
+    liens: { scores: "Voir les scores", preuves: "Voir les preuves", contraintes: "Voir les contraintes", sensibilite: "Voir la sensibilité" },
+    limites: "Harmonie reprend les résultats affichés et ne calcule rien. Une note de comparaison ne suffit pas à conclure à la conformité."
   },
   variante: "Variante {0}",
   revisionLue: "Révision lue {0}",

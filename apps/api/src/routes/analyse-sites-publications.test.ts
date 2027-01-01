@@ -261,6 +261,28 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect((await b.client.get(`${etudes}/${id}/apercu-publication/1`)).status).toBe(404);
   });
 
+  it("relit les références du récit à l'impression, sans rien écrire ; l'étude d'un autre compte reste introuvable (STU-674)", async () => {
+    const a = await compte("asp-relecture");
+    const { site, zone } = await siteEtZone(a.client);
+    const cree = await a.client.post(etudes).send({
+      creationId: randomUUID(), selectionContexte: { site, zones: [] },
+      configuration: { ...configuration("Récit relu"), recit: [{
+        format: "studio05-recit/2", id: "c-1", titre: "", legende: "", mode: "Territorial / SIG", vue: "Plan 2D",
+        reference: { genre: "situation", zone: { id: zone.id, revision: Number(zone.revision) } },
+      }] },
+    });
+    expect(cree.status).toBe(201);
+    const chemin = `${etudes}/${cree.body.id}/relecture-impression/`;
+    expect((await a.client.post(chemin + "1").send({})).body).toMatchObject({ cartes: 1, perimees: [] });
+    expect((await a.client.put(`/geodata/api/zones/${zone.id}`).send({ revisionAttendue: Number(zone.revision),
+      geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.02, 2], [1.02, 2.01], [1, 2.01], [1, 2]]] } })).status).toBe(200);
+    const relue = await a.client.post(chemin + "1").send({});
+    expect([relue.status, relue.body.perimees]).toEqual([200, [expect.objectContaining({ carte: "c-1", genre: "situation" })]]);
+    expect((await a.client.get(`${etudes}/${cree.body.id}`)).body.revision).toBe(1);
+    expect((await a.client.post(chemin + "2").send({})).status).toBe(404);
+    expect((await (await compte("asp-relecture-autre")).client.post(chemin + "1").send({})).status).toBe(404);
+  });
+
   it("publie une révision exportable d'une étude rattachée, la rejoue, et ne la modifie jamais", async () => {
     const a = await compte("asp-l14b-auteur");
     const pa = await projet(a.client, "P.146");

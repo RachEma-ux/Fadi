@@ -3284,6 +3284,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-remises node apps/web/e2e/studio05-remises.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Estimation, relecture, Harmonie » (STU-671, STU-674, STU-218) — vraie API et vraie base, estimation retirée par la surface de la parcelle puis reprise sur demande, carte périmée dite au dossier imprimé, explications citées et liées à leur résultat, FR 1280 et EN 390 (apps/web/e2e/studio05-estimation-relecture.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-estimation-relecture node apps/web/e2e/studio05-estimation-relecture.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

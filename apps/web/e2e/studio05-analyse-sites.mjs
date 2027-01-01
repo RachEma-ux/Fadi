@@ -37,6 +37,11 @@ try {
   // ASP-L11 : le panneau Études lit les reçus de scénarios de l'étude enregistrée. Aucun ici ; `studio05-scenarios.mjs` les couvre.
   const sansScenario = async (route) => {
     const requete = route.request();
+    // STU-674 : l'impression relit d'abord les références du récit ; aucune ici.
+    if (requete.method() === "POST" && /\/relecture-impression\/\d+$/.test(new URL(requete.url()).pathname)) {
+      await route.fulfill({ json: { relueLe: "2026-12-25T10:00:00.000Z", cartes: 0, perimees: [] } });
+      return true;
+    }
     if (requete.method() !== "GET" || !/^\/studio05\/api\/studies\/[^/]+\/scenarios$/.test(new URL(requete.url()).pathname)) return false;
     await route.fulfill({ json: { scenarios: [] } });
     return true;

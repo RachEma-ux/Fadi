@@ -84,7 +84,8 @@ const ACCEPTE: Record<string, number> = {
   "lib/geodata/decoupage-gde.ts": 1,
   "lib/geodata/perimetre-gde.ts": 1,
   // Zone d'étude publiée : verrou « FOR SHARE » constant, présent ou non ; compte et zone en paramètres liés.
-  "lib/studio05-contexte.ts": 1,
+  // Estimation retirée (STU-671) : deux conditions JSON constantes, REELLE et ESTIMEE ; étude, révision et site en paramètres liés.
+  "lib/studio05-contexte.ts": 3,
   "testing/guarded-test-pool.ts": 1,
 };
 

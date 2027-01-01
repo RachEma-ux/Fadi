@@ -3,7 +3,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ContexteRepris } from "./ContexteRepris";
+import type { EstimationEtude } from "@parcours/domain-model";
+import dico from "../../../lib/i18n/en.json";
+import { ContexteConserve, ContexteRepris } from "./ContexteRepris";
+import { lireEstimation } from "./EstimationEtude";
+import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 
 const geometrie = { id: "s1", revision: "3" };
 
@@ -56,5 +60,34 @@ describe("ContexteRepris — zone d'étude estimée", () => {
     expect(html).toContain('<details class="as-references-techniques" open="" data-contexte-references="true">');
     expect(html).toContain("site_abc / 1");
     expect(html).toContain("gdzone_def / 2");
+  });
+});
+
+describe("STU-671 : estimation retirée", () => {
+  const contexte = { format: "fadi.site-context/1" as const, site: geometrie, transformations: [], perimetres: [] };
+  const html = (estimation: EstimationEtude, reprendre?: () => void) => renderToStaticMarkup(createElement(ContexteRepris, { contexte, estimation, reprendre }));
+
+  it("dit où la relire, avec sa date suisse ; sans révision qui la portait, seule la première phrase", () => {
+    expect(html({ etat: "retiree", revision: 2, enregistreeLe: "2026-12-24T23:30:00.000Z" }))
+      .toContain("Estimation retirée : la zone d’étude estimée est remplacée par la donnée réelle. Elle reste lisible dans la révision 2, enregistrée le 25.12.2026.");
+    expect(html({ etat: "retiree", revision: null, enregistreeLe: null })).toContain(`${M.estimationRetiree}</p>`);
+  });
+
+  it("propose de la reprendre sans le faire ; aucun bouton là où rien ne s'enregistre", () => {
+    expect(html({ etat: "a_reprendre" }, () => undefined)).toContain(`<button type="button">${M.reprendreEstimation}</button>`);
+    expect(html({ etat: "a_reprendre" })).not.toContain("<button");
+  });
+
+  it("une révision passée dont le site a changé garde son estimation, datée", () => {
+    const conservee = (m2: number | null) => renderToStaticMarkup(createElement(ContexteConserve, { estimation:
+      { etat: "conservee", m2, enregistreeLe: "2026-12-20T10:00:00.000Z", nomSite: "Site de recette" } }));
+    expect(conservee(3712.4)).toContain("enregistrée le 20.12.2026 : 3\u202f712 m². Le site a changé depuis.");
+    expect(conservee(3712.4)).toContain('<span translate="no">Site de recette</span>');
+    expect(conservee(null)).toContain("surface non évaluée");
+  });
+
+  it("une réponse sans estimation, ou illisible, ne dit rien ; chaque texte a sa traduction", () => {
+    expect([lireEstimation(null), lireEstimation({}), lireEstimation({ estimation: { etat: "autre" } })]).toEqual([null, null, null]);
+    for (const [nom, cle] of Object.entries(M)) if (/estimation/i.test(nom)) expect((dico as Record<string, string>)[cle as string], nom).toBeTruthy();
   });
 });

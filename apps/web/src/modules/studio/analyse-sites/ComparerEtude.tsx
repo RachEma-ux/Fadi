@@ -9,6 +9,7 @@ import { ApercuVariante, LegendeApercu } from "./ApercuVariante";
 import type { EtatLectureComparaison } from "./comparaison-client";
 import { CriteresEtPoids, pourcentage, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
+import { expliquerComparaison, type Explication } from "./explications-harmonie";
 import { ContraintesDures, type LectureContrainte } from "./ContraintesDures";
 import { contrainteDe, contraintesValides, criteresValides, ouvrirSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
 import { controlerVariantes, coucheDe, type CoucheMesurable, type LectureSources, type MesureRefusee, type ZoneChoisissable, type ZoneEtude, variantesActuelles } from "./variantes-client";
@@ -295,7 +296,7 @@ function Cartes({ colonnes, profil, choisies, zones, reprise, contraintesSaisies
   return <>
   {enAttente && <p>{enAttente}</p>}
   {apercu?.etat === "dessine" && apercu.variantes.some(({ etat }) => etat === "dessinee") && <LegendeApercu apercu={apercu} />}
-  <div className="as-comparaison-cartes" aria-label={M.variantes} role="group" data-testid="studio05-comparer-scores">
+  <div id="scores-comparaison" tabIndex={-1} className="as-comparaison-cartes" aria-label={M.variantes} role="group" data-testid="studio05-comparer-scores">
     {colonnes.map(colonne => {
       const { analyse, emplacement, scenario } = colonne;
       const score = profil?.scores.find(ligne => memesReferences(ligne.scenario, scenario));
@@ -356,6 +357,34 @@ function Sensibilite({ sensibilite, colonnes, criteres }: {
       </li>
     ))}
   </ul>;
+}
+
+/** STU-218 : chaque phrase reprend un résultat affiché et mène à lui ; sans résultat, la section le dit. */
+function Harmonie({ explications, colonnes, criteres }: {
+  explications: readonly Explication[]; colonnes: Colonne[]; criteres: readonly Critere[];
+}) {
+  if (!explications.length) return <p>{M.harmonie.aucun}</p>;
+  return <>
+    <ul className="as-comparaison-harmonie">
+      {explications.map((e, i) => {
+        const index = e.genre === "critere" ? criteres.findIndex(c => c.id === e.critereId) : -1;
+        return <li key={i} data-explication={e.genre}>
+          <strong>{e.scenarios.map((scenario, n) => {
+            const colonne = colonnes.find(c => memesReferences(c.scenario, scenario));
+            return colonne && <Fragment key={cleReference(scenario)}>{n > 0 && " · "}<NomVariante colonne={colonne} /></Fragment>;
+          })}</strong>
+          <p>{e.genre === "rang" ? e.score === null ? M.harmonie.rangEgalite : texte(M.harmonie.rang, pourcentage(e.score))
+            : e.genre === "critere" ? <><span>{M.harmonie.critereAvant}</span>{" "}<b>{criteres[index] && <NomCritere critere={criteres[index]} index={index} />}</b>.{" "}
+              <span>{texte(M.harmonie.critereEcart, pourcentage(e.ecart))}</span></>
+            : e.genre === "sensibilite" ? M.harmonie.changements[e.changement]
+            : e.genre === "ecartee" ? M.harmonie.ecartee
+            : <><span>{M.harmonie.nonClassee}</span>{" "}<span>{raison(e.motif)}</span></>}</p>
+          <a href={`#${e.source}-comparaison`} onClick={() => allerA(`${e.source}-comparaison`)}>{M.harmonie.liens[e.source]}</a>
+        </li>;
+      })}
+    </ul>
+    <p>{M.harmonie.limites}</p>
+  </>;
 }
 
 /** Pour chaque critère de la révision lue : évalué partout ou non, et les valeurs qualifiées de ses variantes. */
@@ -438,7 +467,6 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
   const [profilPrincipal] = sceau?.intention.profils ?? [];
   const resultats = evaluation?.variantes.some(v => v.criteres.some(c => "base" in c));
   const classe = evaluation?.profils.some(profil => profil.classement.length) ?? false;
-  const limites = classe ? M.harmonie.limite : M.harmonie.limitesAbsentes;
   const courante = saisie ?? ouvrirSaisie(sceau?.intention ?? null, SEPARATEUR);
   const modifiee = saisieModifiee(courante);
   // Une contrainte en cours de saisie ne change rien aux critères déjà lus.
@@ -525,9 +553,9 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
               {criteres.length > 0 && colonnes.length > 0 && <Matrice colonnes={colonnes} criteres={criteres} />}
             </SectionPliee>
             <BaseCommune colonnes={colonnes} criteres={criteres} zones={zones} zonesLimitees={zonesLimitees} couches={couches} />
-            <ContraintesDures saisie={courante} lectures={lireContraintes(colonnes, inchangees, refus)} lectureSeule={historique}
+            <div id="contraintes-comparaison" tabIndex={-1}><ContraintesDures saisie={courante} lectures={lireContraintes(colonnes, inchangees, refus)} lectureSeule={historique}
               sources={sources} relire={relireSources} modifier={modifierCriteres} ouverte={enregistre === "contraintes"}
-              pied={(modifiee || courante.contraintes.length > 0) && pied("contraintes")} />
+              pied={(modifiee || courante.contraintes.length > 0) && pied("contraintes")} /></div>
           </section>
           <div id="sensibilite-comparaison" tabIndex={-1}>
             <SectionPliee titre={M.sensibilite.titre} resume={resumeSensibilite(evaluation?.sensibilite)}>
@@ -536,18 +564,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
             </SectionPliee>
           </div>
           <SectionPliee titre={M.harmonie.titre} resume={classe ? M.harmonie.resume : M.harmonie.resumeNonEvalue}>
-            <dl className="as-comparaison-harmonie">
-              <dt>{M.harmonie.preuvesTitre}</dt>
-              <dd>{resultats
-                ? <a href="#preuves-comparaison" onClick={() => allerA("preuves-comparaison")}>{M.lienPreuves}</a>
-                : M.harmonie.preuvesAbsentes}</dd>
-              <dt>{M.harmonie.arbitragesTitre}</dt>
-              <dd>{evaluation?.sensibilite.etat === "evaluee"
-                ? <a href="#sensibilite-comparaison" onClick={() => allerA("sensibilite-comparaison")}>{M.sensibilite.titre}</a>
-                : M.harmonie.arbitragesAbsents}</dd>
-              <dt>{M.harmonie.limitesTitre}</dt>
-              <dd>{limites}</dd>
-            </dl>
+            <Harmonie explications={expliquerComparaison(evaluation, profilPrincipal?.id)} colonnes={colonnes} criteres={criteres} />
           </SectionPliee>
         </div>
       </>}

@@ -59,6 +59,12 @@ export const MESSAGES_RECIT = {
   dossierVide: "Aucune carte dans le récit.",
   dossierImporteeUne: "{0} carte importée, sans référence enregistrée, ne figure pas au dossier.",
   dossierImporteesPlusieurs: "{0} cartes importées, sans référence enregistrée, ne figurent pas au dossier.",
+  // STU-674 : références relues à l'instant de l'impression.
+  dossierPerimee: "Référence périmée.",
+  dossierRelu: "Références relues à l’impression, le {0} à {1}. Toutes se relisent.",
+  dossierReluUne: "Références relues à l’impression, le {0} à {1}. {2} sur {3} ne se relit plus.",
+  dossierReluPlusieurs: "Références relues à l’impression, le {0} à {1}. {2} sur {3} ne se relisent plus.",
+  dossierNonRelu: "Les références du récit n’ont pas pu être relues. Rien n’est imprimé. Réessayez.",
   refus: {
     invalide: "Cette vue ne peut pas devenir une carte du récit.",
     sans_reference: "La vue courante n’est adossée à aucune révision enregistrée.",
@@ -88,6 +94,20 @@ export const MOTIFS_RECIT: Record<MotifRecit, string> = {
   zone_hors_liste: "Cette zone n’est pas dans la liste lue, limitée aux plus récentes.",
   autre_zone: "Ce diagramme porte sur une autre zone que celle de l’étude. Retirez la carte, ou retenez de nouveau sa zone.",
 };
+
+/** Les mêmes motifs pour un lecteur du dossier imprimé : aucun geste à faire, aucun compte cité. */
+export const MOTIFS_DOSSIER = {
+  absent: "Le diagramme n’est plus accessible.",
+  non_publie: "Le diagramme n’est plus publié.",
+  diagramme_divergent: MOTIFS_RECIT.empreinte_divergente,
+  mesure_divergente: MOTIFS_RECIT.mesure_divergente,
+  zone_divergente: "La zone a changé depuis l’enregistrement de cette carte.",
+  actualisation_requise: "La zone a changé depuis l’enregistrement de cette carte.",
+  zone_absente: "La zone n’est plus disponible.",
+  feuille_indisponible: MOTIFS_RECIT.feuille_indisponible,
+  resultat_non_enregistre: "La mesure n’est plus disponible.",
+  autre: MOTIFS_RECIT.indisponible,
+} as const;
 
 /** Remplit un gabarit {0}, {1}. */
 export const remplir = (gabarit: string, ...valeurs: (string | number)[]) =>

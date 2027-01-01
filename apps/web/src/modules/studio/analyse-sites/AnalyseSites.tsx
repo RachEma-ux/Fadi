@@ -38,7 +38,7 @@ import {
   cadrageEnregistre, cadrageRepris, cadrageRetrouve, cadragesACopier, COPIE_CADRAGE, declarerCadrage, lireCopieCadrages, memeCadrage, rendreCadrages, type FormulaireCadrage,
 } from "../../../lib/cadrage-studio05";
 import { CopieSurAppareil } from "../../../lib/saisie-sur-appareil";
-import { cadrageGarde, poidsBrouillonHistorique, travailGarde, type ContexteEtude } from "./travail-garde";
+import { cadrageGarde, poidsBrouillonHistorique, travailGarde, sansReprise, type ContexteEtude } from "./travail-garde";
 import { adresseAnalyse, onglets, PARAMETRE_ETUDE, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
@@ -51,7 +51,11 @@ import { SAISIE_OMBRES_VIDE, lireOmbres, saisieDepuisOmbres, type SaisieOmbres }
 import { MOTIFS_VUE } from "./messages-ombres";
 import { motifVueFamille, type VueEtude } from "./vues-resultat";
 import { MobiliteServices } from "./MobiliteServices";
-import { ContexteRepris } from "./ContexteRepris";
+import { ContexteConserve, ContexteRepris } from "./ContexteRepris";
+import { useContexteRevision } from "./EstimationEtude";
+import { relireImpression, type RelectureImpression } from "./relecture-impression";
+import { MESSAGES_RECIT } from "./messages-recit";
+import { MESSAGES_TERRAIN } from "./messages-terrain";
 import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SectionPliee } from "./SectionPliee";
 import { ChampEnvironnement } from "./ChampEnvironnement";
@@ -268,6 +272,11 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   useEffect(() => { if (famille !== 5) setDerniereMesure(null); }, [famille]);
   useEffect(() => { setDerniereMesure(null); }, [idEtude]);
   const lectureComparaison = useComparaisonRevision(versionLiee, onglet === "comparer");
+  const contexteRevision = useContexteRevision(versionLiee, (contexte.selection !== null || contexte.indisponible)
+    && (onglet === "livrer" || (onglet === "analyser" && famille === 1)));
+  // Un contexte en cours de changement n'est plus celui de la révision lue.
+  const revisionLue = contexte.modifie ? null : contexteRevision;
+  const estimation = revisionLue?.estimation ?? null;
   const apercuVariantes = useApercuVariantes(versionLiee,
     lectureComparaison.etat === "scellee" && lectureComparaison.sceau.intention.variantes.length > 0);
   const [saisieCriteres, setSaisieCriteres] = useState<SaisieCriteres | null>(repris?.saisieCriteres ?? null);
@@ -318,7 +327,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   }, [limiteEnvoyee, saisieLimite]);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
-  const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
+  const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> & { relecture: RelectureImpression } | null>(null);
   const requeteExport = useRef<AbortController | null>(null);
   const presenterRecit = useCallback((carte: CarteRecit | null) => {
     if (carte) {
@@ -360,7 +369,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const sourcesDossier = impression?.sources ?? liaisons.sources;
   const contexteImpression = impression?.configuration.schema === "studio05-brouillon/2"
     ? impression.configuration.contexteSite : undefined;
-  const contexteDossier = impression ? contexteImpression : contexte.lu;
+  const contexteDossier = impression ? contexteImpression : contexte.lu ?? revisionLue?.contexte ?? null;
   // Le choix à l'écran vaut pour l'aperçu et l'impression : la révision enregistrée garde ses sections.
   const retirees = new Set(sectionsRetirees);
   const declarationsLiees = new Map(dossier.references
@@ -434,10 +443,15 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     definirExportEnCours(true);
     setErreurExport("");
     try {
+      // STU-674 : les références du récit se relisent à l'instant de l'impression ; sans cette relecture, rien ne s'imprime.
+      const relecture = action === "imprimer"
+        ? await relireImpression(versionLiee, controleur.signal).catch(() => null) : undefined;
+      if (controleur.signal.aborted) return;
+      if (relecture === null) { setErreurExport(MESSAGES_RECIT.dossierNonRelu); return; }
       const revision = await lireRevisionExportable(versionLiee, controleur.signal);
       if (controleur.signal.aborted) return;
-      if (action === "imprimer") {
-        setImpression(revision);
+      if (relecture) {
+        setImpression({ ...revision, relecture });
       } else {
         exporter("studio-05-revision-" + revision.revision + ".json", revision);
       }
@@ -469,11 +483,18 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   }
 
   function modifierContexte(selection: SelectionContexteStudio05 | null) {
-    setContexte({ selection, lu: null, modifie: true, indisponible: false });
+    // « Reprendre l'estimation » ne vaut que pour ce geste : un autre changement du contexte ne l'emporte pas.
+    setContexte({ selection: sansReprise(selection), lu: null, modifie: true, indisponible: false });
+  }
+
+  function reprendreEstimation() {
+    setContexte(actuel => actuel.selection
+      ? { selection: { ...actuel.selection, reprendreEstimation: true }, lu: null, modifie: true, indisponible: false } : actuel);
   }
 
   function confirmerContexte(selection: SelectionContexteStudio05 | null) {
-    setContexte(actuel => actuel.selection === selection && actuel.modifie ? { ...actuel, modifie: false } : actuel);
+    // La reprise de l'estimation est faite : elle ne s'annonce plus, et le prochain enregistrement ne la redemande pas.
+    setContexte(actuel => actuel.selection === selection && actuel.modifie ? { ...actuel, selection: sansReprise(selection), modifie: false } : actuel);
   }
 
   function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false, nomsContexte?: Readonly<Record<string, string>>) {
@@ -846,6 +867,8 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
                   selectionContexte={contexte.selection}
                   contexteIndisponible={contexte.indisponible}
                   modifierContexte={modifierContexte}
+                  estimation={estimation}
+                  reprendreEstimation={versionLiee?.historique ? undefined : reprendreEstimation}
                 />
               )}
               {famille === 5 && (
@@ -983,7 +1006,11 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
                   ? <SiteRepris reference={dossier.referenceSite} />
                   : <p>{M.referenceSiteAQualifier}</p>
               )}
-              {!retirees.has("contexte") && contexteDossier && <ContexteRepris contexte={contexteDossier} impression={impression !== null} noms={impression ? undefined : contexte.noms} />}
+              {!retirees.has("contexte") && contexteDossier && <ContexteRepris contexte={contexteDossier} impression={impression !== null} noms={impression ? undefined : contexte.noms}
+                estimation={impression ? impression.relecture.estimation ?? null : estimation}
+                reprendre={versionLiee?.historique ? undefined : reprendreEstimation} />}
+              {!retirees.has("contexte") && !contexteDossier && !impression && estimation && <ContexteConserve estimation={estimation} />}
+              {!retirees.has("contexte") && !impression && contexte.selection?.reprendreEstimation && <p role="status">{MESSAGES_TERRAIN.estimationReprise}</p>}
               {!retirees.has("sources") && <>
               <h3>{M.sourcesRetenues}</h3>
               {sourcesDossier.length === 0 && <p>{M.aucuneSourceRetenue}</p>}
@@ -1002,7 +1029,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
               <ReferencesTechniques titre={M.referencesTechniques} libelle={M.referencesSources} data-references-sources="" impression={impression !== null}
                 lignes={sourcesDossier.map(source => ({ cle: source.id, texte: `${source.id} / ${source.revision}` }))} />
               </>}
-              {!retirees.has("recit") && <RecitDossier recit={dossier.recit} />}
+              {!retirees.has("recit") && <RecitDossier recit={dossier.recit} relecture={impression?.relecture ?? null} />}
               <SectionsRetirees retirees={[...retirees]} />
               <h3>Limites</h3>
               <p>Aucun calcul qualifié pour cette étude.</p>

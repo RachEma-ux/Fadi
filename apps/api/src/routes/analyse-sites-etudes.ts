@@ -9,6 +9,7 @@ import {
   etatLimiteEtude,
   lireConfigurationStudio05,
   RevisionEtudeSchema,
+  sansEstimationRemplacee,
   SaisieLimiteEmpriseSchema,
   selectionDuContexteStudio05,
   SelectionContexteStudio05Schema,
@@ -33,7 +34,10 @@ import { couplesReferenceSite, verifierSources } from "../lib/studio05-reference
 import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
 import { conserverContours } from "../lib/studio05-contours.js";
 import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-autorite-variantes.js";
-import { contexteSansOriginePrivee, motifContexteStudio05, nomsContexteStudio05, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
+import {
+  contexteSansOriginePrivee, estimationRetiree05, estimationRevision05, motifContexteStudio05,
+  nomsContexteStudio05, resoudreContexteStudio05, sansEstimation,
+} from "../lib/studio05-contexte.js";
 import { composerLimite, decisionsLimiteEtude, fichierDuDocument, limiteDe, limiteServie, projetPermis05 } from "../lib/studio05-limite-emprise.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -138,6 +142,8 @@ async function contenuAvecContexte(
   selection: SelectionContexteStudio05 | null,
   retrait: boolean,
   usage: "consultation" | "stockage",
+  /** Étude et révision que celle-ci remplace ; absente à la création. */
+  base?: { etude: string; revision: number },
 ): Promise<ContenuRevision | null> {
   if (!selection) {
     return retrait || contenu.configuration.schema === "studio05-brouillon/2" || contexteHorsContrat(contenu.configuration)
@@ -145,8 +151,10 @@ async function contenuAvecContexte(
       : contenu;
   }
 
-  const contexteSite = await resoudreContexteStudio05(ex, utilisateur, selection, usage);
-  if (!contexteSite) return null;
+  const resolu = await resoudreContexteStudio05(ex, utilisateur, selection, usage);
+  if (!resolu) return null;
+  const contexteSite = base && !selection.reprendreEstimation && resolu.perimetres.some(p => p.estimee)
+    && await estimationRetiree05(ex, base.etude, base.revision, resolu.site.id) ? sansEstimation(resolu) : resolu;
 
   return {
     configuration: { ...contenu.configuration, schema: "studio05-brouillon/2", contexteSite },
@@ -367,6 +375,7 @@ async function lireRevision(
     ex, utilisateur, exportAvecZones ? { ...selection, zones: [] } : selection, usage,
   );
   const qualificationParcelle = contexteCourant?.qualificationParcelle;
+  const estimation = usage === "consultation" && selection ? await estimationRevision05(ex, utilisateur, ligne.id, ligne.revision) : null;
   if (horsContrat) {
     // Le /1 n'a pas scellé de contexte vérifié. Seule la relecture du site peut qualifier sa restitution.
     if (usage === "export") {
@@ -388,6 +397,7 @@ async function lireRevision(
         configuration: configurationSansContexte(configuration),
         contexteIndisponible: true,
         ...(motifContexte ? { motifContexte } : {}),
+        ...(estimation ? { estimation } : {}),
         ...(stockee.comparaison !== null
           ? { comparaison: { etat: "non_evaluee", motif: "droit_indisponible" } }
           : {}),
@@ -417,14 +427,16 @@ async function lireRevision(
     ? {}
     : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes) };
   // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
-  const configurationLue = usage === "export" && configuration.contexteSite
-    ? { ...configuration, contexteSite: contexteSansOriginePrivee(configuration.contexteSite) }
+  // STU-671 : une révision d'avant la règle peut porter l'estimation à côté de la donnée réelle ; elle n'est plus lue.
+  const contexteLu = configuration.contexteSite && sansEstimationRemplacee(configuration.contexteSite);
+  const configurationLue = contexteLu
+    ? { ...configuration, contexteSite: usage === "export" ? contexteSansOriginePrivee(contexteLu) : contexteLu }
     : configuration;
   // Consultation par le propriétaire : noms du site et des zones pour l'aperçu, hors configuration (jamais stockés).
   const nomsContexte = usage === "consultation" && configuration.contexteSite
     ? { nomsContexte: await nomsContexteStudio05(ex, utilisateur, SiteContextSchema.parse(configuration.contexteSite)) }
     : {};
-  return { statut: 200 as const, ligne: { ...ligne, configuration: configurationLue, ...projectionComparaison, ...nomsContexte } };
+  return { statut: 200 as const, ligne: { ...ligne, configuration: configurationLue, ...projectionComparaison, ...nomsContexte, ...(estimation ? { estimation } : {}) } };
 }
 
 async function lireEtude(
@@ -572,6 +584,7 @@ studio05Router.put("/:id", async (req, res) => {
     const usage = rejeu ? "consultation" : "stockage";
     const contenu = await contenuAvecContexte(
       ex, utilisateur, { ...saisie, configuration: avecLimiteEmprise(saisie.configuration, limite) }, selection, saisie.selectionContexte === null, usage,
+      { etude: id, revision: saisie.expectedRevision },
     );
     if (!contenu) return { statut: 422 };
 

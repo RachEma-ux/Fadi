@@ -25,6 +25,10 @@ export interface ContexteEtude {
   noms?: Readonly<Record<string, string>>;
 }
 
+/** Sélection sans la demande « Reprendre l'estimation », qui ne vaut que pour un enregistrement. */
+export const sansReprise = (selection: SelectionContexteStudio05 | null): SelectionContexteStudio05 | null =>
+  selection && { site: selection.site, zones: selection.zones };
+
 export interface TravailEtude {
   cadre: BrouillonEtude["cadre"];
   formulaire: BrouillonEtude["cadre"];
