@@ -905,7 +905,7 @@ import { annuler, enregistrer, enregistrerZero, historiqueInitial, joindreZero, 
 import { changeeAilleursSeulement, chargerBrouillon, creerSuiviServeur, dejaSurServeurSelonSuivi, ecrireEcritsOnglet, enregistrerBrouillon, lireBrouillon, lireEcritsOnglet, serialiserBrouillon, suiviApresEnregistre } from "./brouillon";
 import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur, type SortJalon } from "./planches-client";
 import { choixOuverture, PARAMETRE_PLANCHE, reunirPlanches, type ListePlanches } from "./planches-du-compte";
-import { empreinteDessin } from "./empreinte-dessin";
+import { empreinteAncienne, empreinteDessin, empreinteGardee } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
 import { creerSynchroServeur, type EtatServeur, type IssueReprise, type RepriseCompte } from "./synchro-serveur";
 import { BandeauRefusServeur, DialogueConflitServeur, nomCopieNavigateur, type VersionConflit } from "./serveur-planche";
@@ -2149,7 +2149,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       envoyer: envoyerPlanche,
       vierge: plancheVierge,
       reprendreVierge: (id) => reprendreViergeRef.current(id),
-      ecrits: { empreinte: (nom, modele) => empreinteDessin(modele, nom), lire: lireEcritsOnglet, ecrire: ecrireEcritsOnglet, lireServeur: lirePlancheServeur },
+      ecrits: { empreinte: (nom, modele) => empreinteDessin(modele, nom), ancienne: (nom, modele) => empreinteAncienne(modele, nom), lire: lireEcritsOnglet, ecrire: ecrireEcritsOnglet, lireServeur: lirePlancheServeur },
       lireVersions: async () => (await lireSuivi()).versions,
       ecrireVersions: (versions) => ecrireSuivi((x) => ({ ...x, versions })),
       annoncer: (id, e) => {
@@ -2169,10 +2169,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         versionsCompteRef.current?.signaler(id);
       },
       // Ouverture : le dessin repris tel que le serveur l'a déjà (empreinte et version connues ici) ne repart pas.
-      dejaSurServeur: async (id, nom, _modele, empreinte) => {
+      dejaSurServeur: async (id, nom, modele, empreinte) => {
         await empreinteEnCoursRef.current.get(id);
+        if (empreinte === null) return null;
+        // Gardée par une page en anglais d'avant la mise à jour : la même copie, réécrite sous la forme actuelle.
+        const gardee = (await lireSuivi()).empreintes?.[id];
+        if (await empreinteGardee(gardee, modele, nom, empreinte) !== gardee)
+          await ecrireSuivi((x) => (x.empreintes?.[id] === gardee ? { ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } } : x));
         const suivi = await lireSuivi();
-        if (empreinte === null || !(suivi.versions[id] ?? 0) || !suivi.acceptes?.[id]) return null;
+        if (!(suivi.versions[id] ?? 0) || !suivi.acceptes?.[id]) return null;
         // Liste légère des Planches du compte (version, date, incarnation, sans dessin) : le moindre écart, ou pas de
         // réponse, et le dessin part comme avant (le serveur ouvre le conflit d'une version plus récente ailleurs).
         const deja = dejaSurServeurSelonSuivi(suivi, id, empreinte, { nom, liste: await listerPlanchesServeur() });
@@ -5130,7 +5135,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             if (s && local) {
               // Le nom compte aussi (revue Codex de #630) : un renommage non envoyé ouvre le conflit, il n'est jamais perdu.
               const nomLocal = nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
-              const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local, nomLocal), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
+              const empreinteLocale = await empreinteDessin(local, nomLocal);
+              const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale, empreinteEnvoyee: await empreinteGardee(suivi.empreintes?.[id], local, nomLocal, empreinteLocale) ?? null });
               // Planche déjà à l'écran : sa version est posée d'un seul coup, seulement si aucun geste n'est arrivé pendant la
               // lecture. Sinon rien n'est remplacé : ce dessin part, le conflit s'ouvre et la personne choisit.
               const surPlace = choix === "serveur" && comparerDAbord && !consultationRef.current;

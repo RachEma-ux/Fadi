@@ -18,8 +18,19 @@ export function nomCompare(nom: string): string {
   return NOMS_PAR_DEFAUT.includes(n) ? CATALOGUE.fr["planche.sb.defaut"] : n;
 }
 
-export async function empreinteDessin(m: Modele, nom?: string): Promise<string> {
-  const texte = nom === undefined ? texteCanonique(m) : texteCanonique({ nom: nomCompare(nom), modele: m });
+export const empreinteDessin = (m: Modele, nom?: string): Promise<string> =>
+  hacher(nom === undefined ? texteCanonique(m) : texteCanonique({ nom: nomCompare(nom), modele: m }));
+
+/** Empreinte du brouillon sans nom choisi telle qu'une page en anglais la gardait avant la mise à jour ; `null` pour tout autre nom. */
+export const empreinteAncienne = async (m: Modele, nom: string): Promise<string | null> =>
+  nomCompare(nom) === CATALOGUE.fr["planche.sb.defaut"] ? hacher(texteCanonique({ nom: CATALOGUE.en["planche.sb.defaut"], modele: m })) : null;
+
+/** L'empreinte gardée, ramenée à `actuelle` (celle de `m` et `nom`) quand elle désigne le même dessin sous sa forme d'avant la mise à jour. */
+export async function empreinteGardee(gardee: string | undefined, m: Modele, nom: string, actuelle: string): Promise<string | undefined> {
+  return gardee === undefined || gardee === actuelle || gardee !== await empreinteAncienne(m, nom) ? gardee : actuelle;
+}
+
+async function hacher(texte: string): Promise<string> {
   const subtil = globalThis.crypto?.subtle;
   if (subtil) {
     try {
