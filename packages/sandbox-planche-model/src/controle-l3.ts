@@ -13,6 +13,7 @@
  * La liste des éléments attendus par pièce n'est pas dans Fadi : elle vient du fichier de règles, archivé avec le modèle.
  */
 import { REGLAGES_DEFAUT, type ReglagesPlanche, annotationsDe } from "./annotations.js";
+import { nordEstEvalue, type Emplacement } from "./emplacement.js";
 import {
   type Contexte,
   type Face,
@@ -672,6 +673,22 @@ export interface EtatSite {
   readonly altitude: boolean;
 }
 
+/** Ce qui se lit d'un site de projet ; une valeur non saisie y est `null`, jamais absente. */
+interface SiteLu {
+  readonly parcelle: object | null;
+  readonly observations: { readonly nord: { readonly valeur: number } | null; readonly altitudeReference: { readonly valeur: number } | null };
+}
+
+/**
+ * État lu du site rattaché et du ±0,00 de la Planche. Un nord ou une altitude de 0 est une valeur ; `null` n'en est pas
+ * une. Le ±0,00 du projet, saisi sans site, vaut altitude déclarée.
+ */
+export function etatDuSite(site: SiteLu | null, altitudeZero: number | null | undefined): EtatSite | null {
+  const zero = (altitudeZero ?? null) !== null;
+  if (!site) return zero ? { rattache: false, parcelle: false, nord: false, altitude: true } : null;
+  return { rattache: true, parcelle: site.parcelle !== null, nord: (site.observations.nord ?? null) !== null, altitude: zero || (site.observations.altitudeReference ?? null) !== null };
+}
+
 const texte = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /** Lit un fichier de règles JSON : `{ source, pieces: [{ code, libelle, attendus: [{ libelle, critere }] }] }`. */
@@ -706,7 +723,15 @@ export function poserReglesPieces(m: Modele, regles: ReglesPieces | null): Resul
   });
 }
 
-export type EtatCritere = "present" | "absent" | "non-evaluable";
+/**
+ * `non-evalue` : le critère est connu, sa valeur n'a pas été saisie (nord, altitude) ; il manque à la pièce.
+ * `non-evaluable` : rien ne permet de juger (critère inconnu, aucun site lu) ; il ne compte pas.
+ */
+export type EtatCritere = "present" | "absent" | "non-evalue" | "non-evaluable";
+
+/** Même règle que l'export IFC : le 0° laissé par défaut n'est pas un nord déclaré. */
+const nordDeclare = (e: Emplacement | undefined, site: EtatSite | null) => site?.nord === true || nordEstEvalue(e ?? null, null);
+const altitudeDeclaree = (e: Emplacement | undefined, site: EtatSite | null) => site?.altitude === true || e?.altitude !== undefined;
 
 /** Constate un critère dans le modèle (et le site lu par l'interface). */
 export function constaterCritere(m: Modele, critere: string, site: EtatSite | null): EtatCritere {
@@ -717,15 +742,15 @@ export function constaterCritere(m: Modele, critere: string, site: EtatSite | nu
     case "emplacement":
       return oui(r.emplacement !== undefined);
     case "nord":
-      return oui(r.emplacement !== undefined || site?.nord === true);
+      return nordDeclare(r.emplacement, site) ? "present" : "non-evalue";
     case "altitude":
-      return oui(r.emplacement?.altitude !== undefined || site?.altitude === true);
+      return altitudeDeclaree(r.emplacement, site) ? "present" : "non-evalue";
     case "point-de-base":
       return oui(r.pointDeBase !== undefined);
     case "systeme-vertical":
       return oui(r.pointDeBase?.systemeVertical !== undefined);
     case "parcelle":
-      return site ? oui(site.parcelle) : "non-evaluable";
+      return site?.rattache ? oui(site.parcelle) : "non-evaluable";
     case "cotes":
       return oui(Object.keys(a.cotes).length > 0);
     case "niveaux":
@@ -758,15 +783,16 @@ export function evaluerPieces(m: Modele, site: EtatSite | null): readonly BilanP
 }
 
 export type LigneSite = "rattache" | "parcelle" | "nord" | "altitude" | "point-de-base";
-/** Site avant émission (PC1, PC2, PC6) : chaque ligne présente, absente, ou non évaluée (aucun site lu). */
-export function controlerSite(m: Modele, site: EtatSite | null): readonly { readonly ligne: LigneSite; readonly etat: EtatCritere }[] {
+export type EtatLigneSite = Exclude<EtatCritere, "non-evalue">;
+/** Site avant émission (PC1, PC2, PC6) : chaque ligne présente, absente, ou non évaluée (aucun site lu, valeur non saisie). */
+export function controlerSite(m: Modele, site: EtatSite | null): readonly { readonly ligne: LigneSite; readonly etat: EtatLigneSite }[] {
   const r = reglages(m);
-  const s = (b: boolean | undefined): EtatCritere => (b === undefined ? "non-evaluable" : b ? "present" : "absent");
+  const s = (b: boolean | undefined): EtatLigneSite => (b === undefined ? "non-evaluable" : b ? "present" : "absent");
   return [
     { ligne: "rattache", etat: s(site ? site.rattache : false) },
     { ligne: "parcelle", etat: site?.rattache ? s(site.parcelle) : "non-evaluable" },
-    { ligne: "nord", etat: s(r.emplacement !== undefined || site?.nord === true) },
-    { ligne: "altitude", etat: s(r.emplacement?.altitude !== undefined || site?.altitude === true) },
+    { ligne: "nord", etat: nordDeclare(r.emplacement, site) ? "present" : "non-evaluable" },
+    { ligne: "altitude", etat: altitudeDeclaree(r.emplacement, site) ? "present" : "non-evaluable" },
     { ligne: "point-de-base", etat: s(r.pointDeBase !== undefined) },
   ];
 }

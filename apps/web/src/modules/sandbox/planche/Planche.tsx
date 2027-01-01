@@ -344,6 +344,8 @@ import {
   poserReglesPieces,
   evaluerPieces,
   controlerSite,
+  etatDuSite,
+  nordEstEvalue,
   type OptionsFondDao,
   type ReglagesControle,
   type EtatSite,
@@ -1092,7 +1094,7 @@ import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client"
 import { chercherClassification } from "./classifications-client";
 import { lireEnsemblesExigences } from "./exigences-client";
 import { nordPourK1, zeroSaisiApres, type NordZeroSaisi, type SaisieNord } from "./nord-k1";
-import { empechementDuSite, georefDuSite, georefEnSession, nordEstEvalue, reprendreZeroIfc, texteGeorefIfc, texteHauteurIfc, type GeorefSite } from "./georef-ifc";
+import { empechementDuSite, georefDuSite, georefEnSession, reprendreZeroIfc, texteGeorefIfc, texteHauteurIfc, type GeorefSite } from "./georef-ifc";
 import { type OptionsControleIfc, creerControleIfcGarde } from "./controle-ifc-garde";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
@@ -8045,8 +8047,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const siteRattache = sitesProjet.site;
   useEffect(() => setSiteDuNord(siteRattache), [siteRattache]);
   const etatSite: EtatSite | null = useMemo(
-    () => (siteRattache ? { rattache: true, parcelle: siteRattache.parcelle !== null, nord: siteRattache.observations.nord !== undefined, altitude: siteRattache.observations.altitudeReference !== undefined } : null),
-    [siteRattache],
+    () => etatDuSite(siteRattache, plancheDe(indexPlanches).altitudeRef),
+    [siteRattache, indexPlanches],
   );
   const reglesPieces = annotationsDe(hist.present.modele.annotations).reglages?.reglesPieces ?? null;
   const bilanPieces = useMemo(() => (panneau === "controle" && vueControle === "pieces" ? evaluerPieces(hist.present.modele, etatSite) : null), [panneau, vueControle, hist.present.modele, etatSite]);

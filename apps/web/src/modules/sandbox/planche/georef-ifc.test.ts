@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { REGLAGES_DEFAUT, altitudeZeroIfc, modeleVide, modifierAnnotations, type AltitudeZero, type GeoreferencementIfc, type Emplacement, type StatutValeur } from "@parcours/sandbox-planche-model";
-import { empechementDuSite, georefDuSite, georefEnSession, nordEstEvalue, reprendreZeroIfc, texteGeorefIfc, texteHauteurIfc, type GeorefSite } from "./georef-ifc";
+import { REGLAGES_DEFAUT, altitudeZeroIfc, modeleVide, modifierAnnotations, nordEstEvalue, type AltitudeZero, type GeoreferencementIfc, type Emplacement, type StatutValeur } from "@parcours/sandbox-planche-model";
+import { empechementDuSite, georefDuSite, georefEnSession, reprendreZeroIfc, texteGeorefIfc, texteHauteurIfc, type GeorefSite } from "./georef-ifc";
 import { ErreurProjection } from "./projections-client";
 
 const lieu: Emplacement = { latitude: 33.5899, longitude: -7.6039, nord: 0 };

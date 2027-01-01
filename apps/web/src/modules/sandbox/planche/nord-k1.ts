@@ -1,5 +1,4 @@
-import type { Emplacement } from "@parcours/sandbox-planche-model";
-import { nordEstEvalue } from "./georef-ifc";
+import { nordEstEvalue, type Emplacement } from "@parcours/sandbox-planche-model";
 
 /**
  * Nord transmis au contrôle d'un relief GeoData (affichage 3D, impression, découpe).
