@@ -455,6 +455,71 @@ describe("dessiner à plusieurs — suivi de la session", () => {
   });
 
   it.each([
+    { enregistre: true, situation: "proposition enregistrée, réponse perdue" },
+    { enregistre: false, situation: "POST non reçu" },
+  ])("garde la proposition en attente après deux GET en échec — $situation", async ({ enregistre }) => {
+    const base = json(modeleVide()), premier = rectangle(base, 0), second = rectangle(premier, 6);
+    const s = serveur(base);
+    const appels: string[] = [], requetes: string[] = [], journal: number[][] = [], refus: string[] = [];
+    const acquittements: { statut: number; rejoue: boolean }[] = [];
+    let signalerFin!: () => void;
+    const finEdition = new Promise<void>(resoudre => { signalerFin = resoudre; });
+    let lectures = 0;
+    const api = new ApiSessionsDessin(async (adresse, init) => {
+      if (init?.method === "POST") {
+        const corps = String(init.body);
+        requetes.push(corps);
+        appels.push(`POST ${JSON.parse(corps).baseSeq}`);
+        if (requetes.length === 1 && !enregistre) throw new TypeError("POST non reçu");
+        const reponse = await s.appel(adresse, init);
+        acquittements.push({ statut: reponse.status, rejoue: (await reponse.clone().json()).rejoue });
+        if (requetes.length === 1) throw new TypeError("Réponse perdue avant les en-têtes");
+        return reponse;
+      }
+      appels.push(`GET ${new URL(adresse, "http://x").searchParams.get("depuis")}`);
+      if (++lectures === 1) throw new TypeError("Lecture indisponible");
+      if (lectures === 2) return new Response("{}", { status: 503 });
+      return s.appel(adresse, init);
+    });
+    const sv = new SuiviSession(api, "p1", "sd_1", base, [], {
+      dessin: (_, nouvelles) => {
+        journal.push(nouvelles.map(o => o.seq));
+        if (nouvelles.some(o => o.seq === 2)) signalerFin();
+      },
+      refus: r => refus.push(r.genre === "refus" ? r.code : r.genre),
+      etat: () => {},
+    }, null);
+
+    expect(await sv.accepterProposition({ planche: "pl1", id: "p1", empreinte: "essai" }, base, premier, "Proposition")).toBe(false);
+    expect(appels).toEqual(["POST 0", "GET 0", "GET 0"]);
+    expect(acquittements).toEqual(enregistre ? [{ statut: 201, rejoue: false }] : []);
+    expect(s.ops.map(o => o.seq)).toEqual(enregistre ? [1] : []);
+    expect(sv.seq).toBe(0);
+    expect(sv.envoiTermine).toBe(false);
+    expect(journal).toEqual([]);
+    expect(refus).toEqual([]);
+
+    await sv.reprendre();
+    expect(appels).toEqual(["POST 0", "GET 0", "GET 0", "GET 0", "POST 0", enregistre ? "GET 1" : "GET 0"]);
+    expect(requetes).toEqual([requetes[0], requetes[0]]);
+    expect(acquittements.at(-1)).toEqual(enregistre ? { statut: 200, rejoue: true } : { statut: 201, rejoue: false });
+    expect(s.ops.map(o => [o.seq, o.libelle])).toEqual([[1, "Proposition"]]);
+    expect(sv.envoiTermine).toBe(true);
+    expect(journal).toEqual([[1]]);
+    expect(differencePlanche(sv.dessin, premier)).toBeNull();
+
+    sv.operer("Édition", premier, second);
+    await finEdition;
+    expect(appels).toEqual(["POST 0", "GET 0", "GET 0", "GET 0", "POST 0", enregistre ? "GET 1" : "GET 0", "POST 1", "GET 1"]);
+    expect(s.ops.map(o => [o.seq, o.libelle])).toEqual([[1, "Proposition"], [2, "Édition"]]);
+    expect(sv.enAttente).toBe(0);
+    expect(sv.envoiTermine).toBe(true);
+    expect(journal).toEqual([[1], [2]]);
+    expect(refus).toEqual([]);
+    expect(differencePlanche(sv.dessin, second)).toBeNull();
+  });
+
+  it.each([
     { seq: 0, rejoue: false }, { seq: -1, rejoue: false }, { seq: 0.5, rejoue: false },
     { seq: Number.MAX_SAFE_INTEGER + 1, rejoue: false }, { seq: 4, rejoue: false }, { seq: 4, rejoue: true },
   ])("écarte une séquence d’acquittement impossible : $seq (rejeu $rejoue)", async ({ seq, rejoue }) => {

@@ -5,6 +5,7 @@
  * Rien n'est inventé : une réponse mal formée est ignorée (liste) ou refusée (`null`), jamais complétée. Le rapport
  * affiché est celui que le serveur a relu sur son empreinte ; l'écran n'en recalcule rien.
  */
+import { designeZoneGeoData, LIMITE_ZONE_NON_MONTREE, SiteContextSchema, type CarteRecit } from "@parcours/domain-model";
 import { MESSAGES_LIVRER as M } from "./messages";
 import { MESSAGES_RECIT } from "./messages-recit";
 
@@ -117,6 +118,11 @@ export function lirePublication(v: unknown): PublicationLue | null {
   const recit = lireRecit(r.recit);
   if (sources.some((s) => s === null) || obligatoires.some((l) => l === null) || declarees.length !== r.limites.declarees.length
     || recit === null || !(r.conclusion === null || texte(r.conclusion))) return null;
+  // E66 : ni l'aperçu, ni l'impression, ni le fichier HTML ne portent la zone d'étude ; la limite écrite le dit.
+  const contexte = SiteContextSchema.safeParse(r.contexteSite);
+  if (designeZoneGeoData({ contexteSite: contexte.success ? contexte.data : null, recit: r.recit as CarteRecit[] })) {
+    obligatoires.push({ ...LIMITE_ZONE_NON_MONTREE });
+  }
   return {
     id: v.id, publieLe: v.publieLe, situation: v.situation,
     rapport: {

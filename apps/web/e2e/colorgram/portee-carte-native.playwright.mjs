@@ -54,7 +54,7 @@ try {
     const [a, b] = orig.colors;
     const palette = {
       ...orig, colors: orig.colors.map((c) => c.id === a.id ? { ...c, hex: "#FF0000" } : c.id === b.id ? { ...c, hex: "#00FFFF" } : c),
-      bindings: { ground: b.id, vegetation: null, roads: null, buildings: null, studyBoundary: a.id },
+      bindings: { ground: b.id, vegetation: null, water: null, roads: null, buildings: null, studyBoundary: a.id },
     };
     const natif = { id: "neutre", type: "neutre" };
     const image = { id: "image-recette", type: "raster", tuiles: [location.origin + "/__tuile-cgd/{z}/{x}/{y}.png"], attribution: "", zoomMax: 9 };
@@ -79,7 +79,7 @@ try {
       };
     };
     const pose = async (p, zone, f = natif) => {
-      moteur.appliquer(composition, f, { ...donnees, zoneColorgram: zone, colorgram: renduColorgram2D(p, f.type === "raster" ? "image" : "neutre").peintures });
+      moteur.appliquer(composition, f, { ...donnees, zoneColorgram: zone, colorgram: renduColorgram2D(p, f.type === "raster" ? "image" : "neutre", new Set(["studyBoundary"])).peintures });
       if (!await moteur.attendreChargement(12_000)) throw new Error("MapLibre non stabilisé");
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       return pixels();

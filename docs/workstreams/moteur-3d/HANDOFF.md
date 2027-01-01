@@ -8,6 +8,10 @@ Mis à jour : 2026-12-26 (UTC).
 - PR #969 (`claude/project-thread-1sgn9b-compute-a`) remplace #967 ; remise et avis dans `analyses/livraisons/compute-a/`.
 - Prochaine action : CI verte (DB-3 comprise), puis fusion ; la seconde tête Compute suit dans une PR à part. Lots écartés de cette tête : liste dans la remise.
 
+## E19–E23 · Feuilles, catalogue et diagrammes GeoData
+
+Repose de `6600743d1..5ce6aeedc` sur `4e17ee9b3`, avec la coupure réseau E30. Rejouer les tests de morphologie et de repères, les exports et les recettes du catalogue et du diagramme. Le scénario des producteurs de bâti se joue sur la cible DB-3 en CI. [Mandat](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-8087862717)
+
 ## LIV-021 · Impact sur le relief et admission du semis (26.12.2026)
 
 La [mission LIV-021](../../../analyses/missions/voie-c-liv-021-mission.md) reprend Dot 10 sur la base `86129c8e13`. Rejouer la [recette de superposition](RECETTE-10-TERRAIN-SUPERPOSITION.md) après intégration des deux index. Pour un raccord ultérieur, capturer la référence au départ et comparer la réponse au modèle courant avant toute sélection. Vérifier le semis avant de créer un terrain paramétrique. Un refus conserve la référence source. Le pilotage des hôtes et leur interface restent hors du lot.
@@ -41,6 +45,13 @@ Avant de changer le calcul, rejouer [les témoins des documents](../../../packag
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
+
+## Lot E08 · critères relevés un à un (25.12.2026)
+
+- Commencer par le [relevé](CRITERES-ACCEPTATION.md) (11 critères prouvés, 7 incomplets sur `main@fc211bfcc`), puis la matrice de
+  convergence de [STATUS](STATUS.md) et la matrice GDE de l'[audit](AUDIT-8-0.md).
+- Prochaine action : après la fusion des PR #955 et #956 puis de la troisième tête 3D, rejouer les lignes qu'elles touchent et ne
+  cocher qu'avec la recette verte.
 
 ## Checkpoint stock A7, A8, A13, A16a et A17 (22.12.2026)
 

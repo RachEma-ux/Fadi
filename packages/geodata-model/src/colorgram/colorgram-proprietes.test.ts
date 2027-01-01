@@ -107,7 +107,9 @@ describe("Colorgram — propriétés", () => {
   });
 
   it("annuler jusqu'au début puis rétablir jusqu'au bout restitue chaque instantané, verrous compris", () => {
-    const session = simulate(99, 60);
+    // La séquence tirée peut finir sur une annulation : l'aller-retour part du dernier instantané.
+    let session = simulate(99, 60);
+    while (session.cursor < session.history.length - 1) session = retablir(session);
     let back = session;
     const seen: PaletteV1[] = [session.draft];
     while (back.cursor > 0) { back = annuler(back); seen.unshift(back.draft); }
@@ -164,7 +166,7 @@ describe("Colorgram — bornes 2 à 10 et résolution par ID", () => {
   it("chaque taille de 2 à 10 se valide, se résout et se réhydrate ; 1 et 11 sont refusées", () => {
     let palette = originalColorgramPalette();
     const sizes = new Map<number, PaletteV1>();
-    for (const id of ["c-studyBoundary", "c-buildings", "c-roads"]) palette = ok(editColorgramPalette(palette, { type: "supprimer", id }));
+    for (const id of ["c-water", "c-studyBoundary", "c-buildings", "c-roads"]) palette = ok(editColorgramPalette(palette, { type: "supprimer", id }));
     sizes.set(2, palette);
     for (let size = 3; size <= 10; size++) {
       palette = ok(editColorgramPalette(palette, { type: "ajouter", id: `x-${size}`, parameters, random: seeded(size) }));
@@ -282,10 +284,10 @@ describe("Colorgram — commandes invalides à l'exécution (régressions)", () 
   const session = createColorgramSession("carte", "1", meta(0));
   const refused: [ColorgramEdit, string][] = [
     [{ type: "choisirAmbiance", mood: "Bogus" } as unknown as ColorgramEdit, "mood"],
-    [{ type: "origine", couleursOrigine: { water: "#00AACC" } } as unknown as ColorgramEdit, "couleursOrigine"],
+    [{ type: "origine", couleursOrigine: { neige: "#00AACC" } } as unknown as ColorgramEdit, "couleursOrigine"],
     [{ type: "origine", couleursOrigine: { buildings: "#ZZZZZZ" } }, "couleursOrigine"],
     [{ type: "verrouiller", id: "c-ground", locked: "oui" } as unknown as ColorgramEdit, "colors[0]"],
-    [{ type: "affecter", role: "water", id: "c-ground" } as unknown as ColorgramEdit, "bindings"],
+    [{ type: "affecter", role: "neige", id: "c-ground" } as unknown as ColorgramEdit, "bindings"],
     [{ type: "affecter", role: "roads", id: "absent" }, "bindings.roads"],
     [{ type: "modifier", id: "c-ground", hex: "#12345" }, "hex"],
     [{ type: "modifier", id: "c-ground", hex: 42 } as unknown as ColorgramEdit, "hex"],
@@ -294,7 +296,7 @@ describe("Colorgram — commandes invalides à l'exécution (régressions)", () 
     [{ type: "generer", parameters, random: () => Number.NaN }, "random"],
     [{ type: "melanger", id: "c-roads", parameters, random: () => Number.POSITIVE_INFINITY }, "random"],
     [{ type: "ajouter", id: "n", parameters, random: "x" } as unknown as ColorgramEdit, "random"],
-    [{ type: "ajouter", id: " ", parameters, random: () => 0.5 }, "colors[5]"],
+    [{ type: "ajouter", id: " ", parameters, random: () => 0.5 }, "colors[6]"],
     [{ type: "charger", palette: { schemaVersion: 1 } as unknown as PaletteV1, newId: () => "n" }, "palette.mood"],
     [{ type: "inconnue" } as unknown as ColorgramEdit, "edit.type"],
     [null as unknown as ColorgramEdit, "edit"],
@@ -354,7 +356,7 @@ describe("Colorgram — réhydratation d'entrées hostiles", () => {
       [{ ...base, draft: { ...(base["draft"] as object), colors: "x" } }, "draft.colors"],
       [{ ...base, applied: undefined }, "applied.schemaVersion"],
       [{ ...base, appliedStyle: { ...(base["appliedStyle"] as object), roles: { ...((base["appliedStyle"] as Record<string, object>)["roles"]), ground: "#FFFFFF" } } }, "appliedStyle"],
-      [{ ...base, appliedStyle: { ...(base["appliedStyle"] as object), roles: { ...((base["appliedStyle"] as Record<string, object>)["roles"]), water: "#FFFFFF" } } }, "appliedStyle"],
+      [{ ...base, appliedStyle: { ...(base["appliedStyle"] as object), roles: { ...((base["appliedStyle"] as Record<string, object>)["roles"]), neige: "#FFFFFF" } } }, "appliedStyle"],
       [{ ...base, appliedStyle: { ...(base["appliedStyle"] as object), roles: { ...((base["appliedStyle"] as Record<string, object>)["roles"]), ground: "#fff" } } }, "appliedStyle.roles"],
       [{ ...base, history: [] }, "history"],
       [{ ...base, history: Array(COLORGRAM_HISTORY_LIMIT + 1).fill(history[0]) }, "history"],

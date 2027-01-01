@@ -1,5 +1,5 @@
 import { COLORGRAM_MOODS, COLORGRAM_ROLES, type ColorEntry, type ColorgramEdit, type ColorId, type Hex, type Mood, type MoodParameters, type PaletteV1, type ValidationColorgram } from "./types.js";
-import { COLORGRAM_DEFAULT_PROFILE, rolesFrom } from "./resolveur.js";
+import { avecRoleEau, COLORGRAM_DEFAULT_PROFILE, rolesFrom } from "./resolveur.js";
 import { generateColorgramHex } from "./ambiances.js";
 
 export const invalid = (path: string): ValidationColorgram<never> => ({ ok: false, path });
@@ -47,8 +47,10 @@ export function validatePalette(value: unknown): ValidationColorgram<PaletteV1> 
     ids.add(color["id"]);
     colors.push({ id: color["id"], hex: color["hex"], locked: color["locked"] });
   }
-  const bindings = value["bindings"];
-  if (!record(bindings) || Object.keys(bindings).length !== COLORGRAM_ROLES.length) return invalid("bindings");
+  if (!record(value["bindings"])) return invalid("bindings");
+  // Palette d'avant le rôle Eau : le rôle est non affecté (défaut natif).
+  const bindings = avecRoleEau(value["bindings"], null);
+  if (Object.keys(bindings).length !== COLORGRAM_ROLES.length) return invalid("bindings");
   for (const role of COLORGRAM_ROLES) {
     const id = bindings[role];
     if (!Object.hasOwn(bindings, role) || (id !== null && (!isId(id) || !ids.has(id)))) return invalid(`bindings.${role}`);

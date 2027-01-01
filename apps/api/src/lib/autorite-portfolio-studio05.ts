@@ -73,6 +73,6 @@ export const autoritePortfolioStudio05: AutoritePortfolio = {
     const lu = await lirePublication05(String(d.publication_id), executeurDeTransaction(tx));
     if (!lu || lu.publication.projet !== d.projet_id) return null;
     // Contenu tel qu'enregistré à la proposition : il est relu, jamais recomposé.
-    return { famille: "k5", origine: "studio05", publicationId: String(d.publication_id), publication: lu.publication, contenu: contenuK5De(d) };
+    return { famille: "k5", origine: "studio05", auteur: String(lu.ligne.auteur_id), publicationId: String(d.publication_id), publication: lu.publication, contenu: contenuK5De(d) };
   },
 };

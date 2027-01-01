@@ -70,6 +70,7 @@ export * from "./annotations-plan.js";
 
 export * from "./presentation-diagramme.js";
 export * from "./axonometrie-diagramme.js";
+export * from "./reperes-axonometrie.js";
 export * from "./gltf-ecriture.js";
 export * from "./timeline-diagramme.js";
 export * from "./filtre-classe.js";
@@ -78,3 +79,4 @@ export * from "./fiche-connecteur.js";
 export * from "./jeu-contexte.js";
 export { accord } from "./accord.js";
 export * from "./visibilite.js";
+export * from "./morphologie.js";

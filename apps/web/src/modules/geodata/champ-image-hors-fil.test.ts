@@ -90,6 +90,23 @@ describe("B8.1 — image d'un champ hors du fil principal", () => {
     calcul.arreter();
   });
 
+  it.each([false, true])("GWS-520 : la rampe RVB compte pour le cache et les pixels (Worker : %s)", async (parWorker) => {
+    const calcul = parWorker ? avecFaux("reel").calcul : creerCalculImageChamp({ workerDisponible: () => false });
+    const rampe = [[255, 255, 255], [17, 34, 51]] as const;
+    const demande = { grille: grilleTypeeDuPas(PAS_SCALAIRE), bornes: BORNES };
+    const source = grilleDuPas(PAS_SCALAIRE);
+    const native = await calcul.demander(cleImageChamp(couche, 0, BORNES), demande);
+    const coloree = await calcul.demander(cleImageChamp(couche, 0, BORNES, rampe), { ...demande, rampe });
+    const relue = await calcul.demander(cleImageChamp(couche, 0, BORNES, rampe), { ...demande, rampe });
+    const pixels = empreinte(imageGrille(source, BORNES, rampe));
+    expect(native.genre === "image" ? empreinte(native.image) : native).toBe(empreinte(imageGrille(source, BORNES)));
+    expect(coloree.genre === "image" ? empreinte(coloree.image) : coloree).toBe(pixels);
+    expect(pixels).not.toBe(empreinte(imageGrille(source, BORNES)));
+    expect(relue.genre === "image" ? empreinte(relue.image) : relue).toBe(pixels);
+    expect(calcul.diagnostic.calculs).toBe(2);
+    calcul.arreter();
+  });
+
   it("version du calcul : même version, image relue ; version changée, recalcul", async () => {
     const calcul = creerCalculImageChamp({ workerDisponible: () => false });
     const cle = cleImageChamp(couche, 0, BORNES);
@@ -134,6 +151,7 @@ describe("B8.1 — image d'un champ hors du fil principal", () => {
 
   it("entrées et réponses validées : grille hors de ses dimensions refusée, image incohérente refusée", () => {
     expect(motifDemandeChampImage({ grille: grilleTypeeDuPas(PAS_SCALAIRE), bornes: BORNES })).toBeNull();
+    expect(motifDemandeChampImage({ grille: grilleTypeeDuPas(PAS_SCALAIRE), bornes: BORNES, rampe: [[0, 128, 256], [0, 0, 0]] })).toBe("rampe invalide");
     expect(motifDemandeChampImage({ grille: { width: 4, height: 3, values: new Float64Array(2), mask: null }, bornes: BORNES })).toBe("valeurs hors de la grille");
     expect(motifDemandeChampImage({ grille: { width: 4, height: 3, values: [1, 2], mask: null }, bornes: BORNES })).toBe("valeurs hors de la grille");
     expect(motifDemandeChampImage({ grille: { width: 4, height: 3, values: null, mask: new Uint8Array(3) }, bornes: BORNES })).toBe("masque hors de la grille");

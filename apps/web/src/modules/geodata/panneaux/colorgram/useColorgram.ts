@@ -13,9 +13,9 @@ import { appliquer, colorgramShades, retirerApplique, COLORGRAM_DEFAULT_PROFILE,
 import { apiColorgram, type CarteAvecStyleColorgram, type CarteRecue, type PaletteColorgramRecue } from "../../client";
 import type { ColorgramProps } from "./Colorgram";
 import {
-  adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, choixRenommagePalette, SESSION_LOCALE, ErreurColorgram, estConflit, favorisDemonstration,
+  adapterCatalogue, adapterPersonnelles, allerA, choixEnregistrementPalette, choixRenommagePalette, SESSION_LOCALE, ErreurColorgram, estConflit, favorisParGenre,
   horlogeNavigateur, MESSAGES, messageErreur, paletteDeCarte, sessionDuBrouillon, sessionNeuve, SynchroBrouillon,
-  type EtatCharge, type PaletteNommee,
+  type EtatCharge, type FavorisParGenre, type PaletteNommee,
 } from "./colorgram-hote";
 
 export type NoticeColorgram = { texte: string; erreur: boolean } | null;
@@ -46,7 +46,7 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
   const [etats, setEtats] = useState<{ ambiances: EtatCharge; palettes: EtatCharge }>({ ambiances: "chargement", palettes: "chargement" });
   const [catalogue, setCatalogue] = useState<ReturnType<typeof adapterCatalogue> | null>(null);
   const [privees, setPrivees] = useState<PaletteColorgramRecue[]>([]);
-  const [favoris, setFavoris] = useState<string[]>([]);
+  const [favoris, setFavoris] = useState<FavorisParGenre>({ demonstration: [], personnelle: [] });
   const synchro = useRef<SynchroBrouillon | null>(null);
   const chargee = useRef<string | null>(null);
   const catalogueLu = useRef(false);
@@ -68,7 +68,7 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
   const relirePalettes = useCallback(async () => {
     try {
       const [p, f] = await Promise.all([apiColorgram.palettes(), apiColorgram.favoris()]);
-      setPrivees(p.palettes); setFavoris(favorisDemonstration(f.favoris)); priveesLues.current = true;
+      setPrivees(p.palettes); setFavoris(favorisParGenre(f.favoris)); priveesLues.current = true;
     } catch (e) { setNotice({ texte: `${MESSAGES.palettesIndisponibles} ${messageErreur(e)}`, erreur: true }); }
   }, []);
 
@@ -145,7 +145,8 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
       random: Math.random,
       catalog: catalogue?.demonstrations ?? [],
       personal: personnelles,
-      favorites: favoris,
+      favorites: favoris.demonstration,
+      personalFavorites: favoris.personnelle,
       defaults: COLORGRAM_DEFAULT_PROFILE.roles,
       shades: colorgramShades,
       notice,
@@ -183,11 +184,12 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
         try { await apiColorgram.supprimerPalette(id); } catch (e) { throw new ErreurColorgram(messageErreur(e)); }
         await relirePalettes();
       },
-      onFavorite: async (id, favori) => {
+      onFavorite: async (id, favori, privee) => {
+        const genre = privee ? "personnelle" : "demonstration";
         try {
-          if (favori) await apiColorgram.ajouterFavori("demonstration", id); else await apiColorgram.retirerFavori("demonstration", id);
+          if (favori) await apiColorgram.ajouterFavori(genre, id); else await apiColorgram.retirerFavori(genre, id);
         } catch (e) { throw new ErreurColorgram(messageErreur(e)); }
-        setFavoris((f) => (favori ? [...new Set([...f, id])] : f.filter((x) => x !== id)));
+        setFavoris((f) => ({ ...f, [genre]: favori ? [...new Set([...f[genre], id])] : f[genre].filter((x) => x !== id) }));
       },
       mapStyle: carteEnregistree ? {
         saved: paletteDeCarte(carte) !== null,

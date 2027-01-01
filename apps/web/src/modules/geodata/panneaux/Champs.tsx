@@ -7,13 +7,13 @@
  * chiffrée ; animation en E2 / E3 seulement. Une valeur absente reste « non évaluée ». La carte ne reçoit une grille que si
  * son repère est géographique (aucune conversion implicite) ; sinon la lecture au point se fait dans le repère de la couche.
  */
-import { capacitesRendu, type NiveauScientifique } from "@parcours/geodata-model";
+import { capacitesRendu, type NiveauScientifique, type PaletteV1 } from "@parcours/geodata-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { langueNombres } from "../nombres-affiches";
 import { apiChamps, ErreurGeoData, type ChampRecu, type EchantillonRecu, type RecitRecu, type ResumeChampRecu, type ResumeRecitRecu } from "../client";
 import {
   animationPermise, indexPasPourInstant, bornesValeurs, etapeBornee, libelleEchantillon, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, lireCoordonnee, nombreAffiche, PORTEE_NIVEAU,
-  grilleTypeeDuPas, planAffichageChamp, projetableSurCarte, type AffichageChamp, type GrilleTypee,
+  fondRampe, grilleTypeeDuPas, planAffichageChamp, projetableSurCarte, rampeDuChamp, type AffichageChamp, type GrilleTypee,
 } from "../champs-ops";
 import { cleImageChamp, creerCalculImageChamp, MESSAGE_IMAGE_INDISPONIBLE, type CalculImageChamp } from "../champ-image-hors-fil";
 
@@ -31,13 +31,18 @@ function Niveau({ niveau }: { niveau: NiveauScientifique }) {
 }
 
 interface Proprietes {
+  /** Palette Colorgram appliquée à la carte (GWS-520) : la grille et sa légende en prennent les couleurs. */
+  palette?: PaletteV1 | null;
   /** Ce que la carte montre de la couche ouverte (null : rien). */
   onAfficher(a: AffichageChamp | null): void;
   /** Vue de présentation d'une étape de récit (temporaire : ne change ni les sources ni les valeurs). */
   onVue(vue: { centre: readonly [number, number]; zoom: number; cap?: number }): void;
 }
 
-export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
+export function PanneauChamps({ palette = null, onAfficher, onVue }: Proprietes) {
+  const choixRampe = useMemo(() => rampeDuChamp(palette), [palette]);
+  const [rampeAffichee, setRampeAffichee] = useState(choixRampe);
+  const { rampe, origine: origineRampe } = rampeAffichee;
   const [champs, setChamps] = useState<ResumeChampRecu[] | null>(null);
   const [recits, setRecits] = useState<ResumeRecitRecu[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -87,20 +92,27 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
   // Carte : la couche ouverte au pas choisi ; retirée à la fermeture du volet.
   // Un instant hors des pas n'affiche aucune grille (aucune interpolation d'image) ; la lecture au point l'interpole.
   // L'image se calcule hors du fil principal ; la carte garde l'affichage précédent jusqu'à la nouvelle image (aucun clignement
-  // pendant l'animation). Une réponse pour un pas ou une couche déjà quittés n'est jamais affichée.
+  // pendant l'animation). La légende conserve sa rampe jusqu'à cette même réponse. Une réponse périmée est ignorée.
   useEffect(() => {
     const plan = ouvert && instantHorsPas === null ? planAffichageChamp({ niveau: ouvert.niveau, crs: ouvert.crs, pas: ouvert.couche.pas }, pas, bornesCouche) : null;
-    if (!ouvert || !plan || !plan.bornes) { setImageIndisponible(false); onAfficher(plan ? { coins: plan.coins, image: null } : null); return; }
+    if (!ouvert || !plan || !plan.bornes) {
+      setRampeAffichee(choixRampe);
+      setImageIndisponible(false);
+      onAfficher(plan ? { coins: plan.coins, image: null } : null);
+      return;
+    }
     calculImage.current ??= creerCalculImageChamp();
     let actuelle = true;
     const grille = (grillesTypees[pas] ??= grilleTypeeDuPas(plan.pas));
-    void calculImage.current.demander(cleImageChamp(ouvert, pas, plan.bornes), { grille, bornes: plan.bornes }).then((r) => {
+    const rampeDemandee = choixRampe.rampe;
+    void calculImage.current.demander(cleImageChamp(ouvert, pas, plan.bornes, rampeDemandee), { grille, bornes: plan.bornes, rampe: rampeDemandee }).then((r) => {
       if (!actuelle || r.genre === "ecartee") return;
+      setRampeAffichee(choixRampe);
       setImageIndisponible(r.genre === "erreur");
       onAfficher({ coins: plan.coins, image: r.genre === "image" ? r.image : null });
     });
     return () => { actuelle = false; };
-  }, [ouvert, pas, instantHorsPas, bornesCouche, grillesTypees, onAfficher]);
+  }, [ouvert, pas, instantHorsPas, bornesCouche, grillesTypees, choixRampe, onAfficher]);
   useEffect(() => () => { onAfficher(null); calculImage.current?.arreter(); calculImage.current = null; }, [onAfficher]);
 
   // Animation : E2 / E3 seulement, un pas par seconde.
@@ -180,7 +192,10 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
           : <span className="gd-discret" data-gd-champ-sans-animation>Animation réservée aux niveaux E2 et E3.</span>}
       </div>}
       {capacites.legendeChiffree
-        ? (bornes ? <p className="gd-champ-legende" data-gd-champ-legende><span className="gd-champ-rampe" aria-hidden="true" /> <span translate="no">{`${nombreAffiche(bornes.min, langueNombres())} — ${nombreAffiche(bornes.max, langueNombres())} ${ouvert.unite}`}</span></p>
+        ? (bornes ? <><p className="gd-champ-legende" data-gd-champ-legende><span className="gd-champ-rampe" aria-hidden="true" style={{ background: fondRampe(rampe) }} /> <span translate="no">{`${nombreAffiche(bornes.min, langueNombres())} — ${nombreAffiche(bornes.max, langueNombres())} ${ouvert.unite}`}</span></p>
+          {origineRampe !== "native" && <p className="gd-discret" data-gd-champ-couleurs={origineRampe}>{origineRampe === "colorgram"
+            ? "Couleurs de la palette Colorgram appliquée, du clair au foncé."
+            : "Palette Colorgram trop peu contrastée pour un champ : couleurs natives."}</p>}</>
           : <p className="gd-discret">Aucune valeur présente dans la grille : légende non évaluée.</p>)
         : <p className="gd-discret" data-gd-champ-sans-legende>Niveau illustratif : ni valeur ni légende chiffrée.</p>}
       <form className="gd-champ-point" onSubmit={(e) => { e.preventDefault(); void lire(); }} data-gd-champ-point>

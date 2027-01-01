@@ -254,7 +254,7 @@ describe("publication Studio 05 reçue par le Portfolio", () => {
     } as unknown as PublicationSite;
     const element = await qualifierElementPortfolio(tx, {
       ...autoriteDeRecette(
-        { famille: "k5", origine: "studio05", publicationId: "40", publication: publication05, contenu: c },
+        { famille: "k5", origine: "studio05", auteur: "auteur", publicationId: "40", publication: publication05, contenu: c },
         { famille: "k5", origine: "studio05", decision: { id: "s05-7", etat: "approuvee", dossier: "A", projetStudio: "A", etudes: c.etudes, conclusions: c.conclusions } },
         { famille: "k5", origine: "studio05", contexte: { dossier: "A", projetStudio: "A" }, lecteur: "destinataire", droitsK5: relectures },
       ), familles: ["k5"],
@@ -348,8 +348,9 @@ const decision05 = {
 const droits05 = {
   famille: "k5", origine: "studio05", contexte: { dossier: "A", projetStudio: "A" }, lecteur: "destinataire", droitsK5: relectures,
 } satisfies DroitsPortfolio;
-const lire05 = (recit: unknown[]) => qualifierElementPortfolio(tx, {
-  ...autoriteDeRecette({ famille: "k5", origine: "studio05", publicationId: "40", publication: pub05(recit), contenu: contenu05 }, decision05, droits05),
+/** `auteur` : le lecteur est l'auteur de l'étude, sauf mention contraire. */
+const lire05 = (recit: unknown[], auteur = "destinataire") => qualifierElementPortfolio(tx, {
+  ...autoriteDeRecette({ famille: "k5", origine: "studio05", auteur, publicationId: "40", publication: pub05(recit), contenu: contenu05 }, decision05, droits05),
   familles: ["k5"],
 }, contexte, id05);
 
@@ -374,6 +375,10 @@ describe("GDE-L12c : diagrammes cités par une publication Studio 05, reçus par
     // GDE-L12d : identifiants du diagramme et de sa zone, pour l'adresse directe vers GeoData (aucune position).
     expect(element?.diagrammes).toEqual([
       { id: "d-a", zoneId: "z-1", revision: 3, zoneRevision: 2 }, { id: "d-b", zoneId: "z-1", revision: 1, zoneRevision: 2 }]);
+    // E66 : un autre lecteur du Portfolio ne reçoit ni l'identifiant ni la révision de la zone, qu'il ne voit pas dans GeoData.
+    const autrui = await lire05([carte("c-1", { genre: "diagramme", diagramme: d1 })], "autre-compte");
+    expect(autrui?.diagrammes).toEqual([{ id: "d-a", revision: 3 }]);
+    expect(autrui?.ref).toEqual(element?.ref);
     // Élément ancien (enregistré avant L12c) dont la publication cite un diagramme : son empreinte est celle de
     // l'ancienne formule, recopiée ; la publication figée (empreinte h("1")) couvre déjà le récit.
     const avant = empreintePortfolio([

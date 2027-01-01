@@ -127,6 +127,10 @@ const versions = async (b: Banc) => (await b.pool.query<{ id: string; etat: stri
 const publications = async (b: Banc, id: string) => (await b.pool.query<{ n: number }>(
   "SELECT count(*)::int AS n FROM geodata_journal WHERE action = 'version.publiee' AND ressource = $1", [id])).rows[0]!.n;
 
+/** Verrou à clé entière (`pg_advisory_lock(bigint)`) reconnu par ses 64 bits : haut dans `classid`, bas dans `objid`, `objsubid` 1. */
+const VERROU = `locktype = 'advisory' AND objsubid = 1 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+          AND classid = ((hashtext($1)::bigint >> 32) & 4294967295)::oid AND objid = (hashtext($1)::bigint & 4294967295)::oid`;
+
 /** Tient le verrou de la fiche pendant `faire` : l'import s'y arrête, en plein travail, son verrou d'exclusivité pris. */
 async function enRetenant(b: Banc, faire: (retenu: () => Promise<boolean>) => Promise<void>): Promise<void> {
   const client: PoolClient = await b.pool.connect();
@@ -134,9 +138,7 @@ async function enRetenant(b: Banc, faire: (retenu: () => Promise<boolean>) => Pr
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`geodata_import:${b.cle}`]);
     await faire(async () => (await client.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
-          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-          AND objid = (hashtext($1)::bigint & 4294967295)::oid`, [`geodata_import:${b.cle}`])).rows[0]!.n > 0);
+      `SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND ${VERROU}`, [`geodata_import:${b.cle}`])).rows[0]!.n > 0);
   } finally {
     await client.query("ROLLBACK").catch(() => undefined);
     client.release();
@@ -147,9 +149,7 @@ async function enRetenant(b: Banc, faire: (retenu: () => Promise<boolean>) => Pr
 async function rienNeReste(b: Banc) {
   assert.deepEqual(await versions(b), []);
   await attendre("verrou d'exclusivité rendu", async () => (await b.pool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND granted
-        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-        AND objid = (hashtext('geodata_import_auto')::bigint & 4294967295)::oid`)).rows[0]!.n === 0);
+    `SELECT count(*)::int AS n FROM pg_locks WHERE granted AND ${VERROU}`, ["geodata_import_auto"])).rows[0]!.n === 0);
 }
 
 /** Les scénarios se suivent sur la même base : l'import n'aboutit qu'au dernier. */

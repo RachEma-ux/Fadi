@@ -11,6 +11,7 @@
 import "dotenv/config";
 import { Pool } from "pg";
 import { chargerCatalogues, ligneBilanCatalogues } from "./catalogues-chargement.js";
+import { bilanCatalogueLivre } from "../lib/geodata/catalogue-reference.js";
 
 const connectionString = process.env["DATABASE_MIGRATION_URL"] || process.env["DATABASE_URL"];
 if (!connectionString) throw new Error("DATABASE_MIGRATION_URL (ou DATABASE_URL) is not set.");
@@ -20,6 +21,8 @@ async function main() {
   try {
     // eslint-disable-next-line no-console
     console.log(ligneBilanCatalogues(await chargerCatalogues(pool)));
+    // eslint-disable-next-line no-console
+    console.log(await bilanCatalogueLivre(pool));
   } finally {
     await pool.end();
   }

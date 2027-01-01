@@ -1,6 +1,6 @@
 import { formeGraphiqueFiche, libelleAbsence, lireValeur, maximumColonnes, type MotifAbsence, type ValeurIndicateur, type Sexe, type TableauGraphiable } from "@parcours/geodata-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ErreurGeoData, type CoucheRecue, type IndicateurRecu, type LigneTable, type ZoneRecue, type VersionRecue } from "../../client";
+import { api, ErreurGeoData, lireAxonometrieDiagramme, type CoucheRecue, type IndicateurRecu, type LigneTable, type ZoneRecue, type VersionRecue } from "../../client";
 import { DiagrammeEtude } from "../DiagrammeEtude";
 import { IconeTabler } from "../IconeTabler";
 import { entreeSpatiale, refusSpatial, type EntreeSpatiale } from "./diagramme-gde";
@@ -280,7 +280,7 @@ function AccesSpatial({ diagramme, zone }: { diagramme: DiagrammeNatif; zone: Zo
       ? <><IconeTabler nom="map-2" /><span>{m.zoneEtude}</span> <strong translate="no">{zone.nom}</strong></>
       : <><IconeTabler nom="alert-circle" /><span>{m.sansZone}</span></>}</p>
     {zone && composition
-      ? <DiagrammeEtude zone={zone} composition={composition} />
+      ? <DiagrammeEtude zone={zone} composition={composition} chargerAxonometrie={lireAxonometrieDiagramme} />
       : <button type="button" disabled><IconeTabler nom="stack-2" /> {m.multicouche}</button>}
     <p className="gd-discret" role="status">{composition
       ? diagramme.type === "pyramide" ? m.stylePublie : m.aideSpatiale

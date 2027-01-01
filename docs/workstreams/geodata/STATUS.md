@@ -5,6 +5,14 @@ Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche e
 État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
 
+## Groupe 6 · Colorgram et lectures OpenStreetMap (26.12.2026)
+
+Intégration locale sur la tête de #965. E34 ajoute la végétation et l’eau à la carte et à la légende.
+La migration 0188 élargit les deux contraintes de couche. E76 et E34 utilisent une seule garde par bloc.
+Une reconnexion peut avancer un essai, sans dépasser quatre lectures. Un autre bloc a son propre compteur.
+La lecture explicite du bloc privé exige toujours un geste. Les tests ciblés et les six cas du banc Chromium
+avec transport simulé passent. La recette complète avec base jetable reste à vérifier en CI.
+
 ## État
 
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.

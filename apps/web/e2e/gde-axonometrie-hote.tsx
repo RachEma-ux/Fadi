@@ -19,7 +19,9 @@ if (document.documentElement.lang === "en") demarrerTraductionDom(new Traducteur
 const { zones: [zone] } = await api.zones();
 if (!zone) throw new Error("Zone synthétique absente.");
 const avecRecit = location.pathname === "/gde-timeline";
-const avecEclate = avecRecit || location.pathname === "/gde-eclate";
+// Repères : trois calques de 1 km à la même échelle que la zone, avec le centre de projection transmis par le serveur.
+const avecReperes = location.pathname === "/gde-reperes";
+const avecEclate = avecRecit || avecReperes || location.pathname === "/gde-eclate";
 const parametres = new URLSearchParams(location.search);
 const ordre = parametres.get("ordre") === "BA" ? ["B", "A"] as const : ["A", "B"] as const;
 const intercalaires = parametres.get("masques") === "oui"
@@ -91,7 +93,7 @@ function positions(coucheId: string) {
 }
 const lecture: LectureAxonometrie = {
   definition, contexte,
-  geometries: { referenceVerdict, couches: sources.map(source => ({
+  geometries: { referenceVerdict, ...(avecReperes && !parametres.has("sanscentre") ? { centre: [0, 0] as const } : {}), couches: sources.map(source => ({
     coucheId: source.coucheId, versionId: source.versionId, empreinteSource: source.empreinte, repere,
     elevation: { mode: "vertical", reference: vertical },
     objets: [{
@@ -105,7 +107,7 @@ const lecture: LectureAxonometrie = {
 function Temoin() {
   const [autorise, autoriser] = useState(true);
   return <div className="geodata-page">
-    <p translate="no" data-gd-synthetique>{avecRecit ? "Témoin synthétique T06" : avecEclate ? "Témoin synthétique GDE-L07" : "Témoin synthétique GDE-L06"}</p>
+    <p translate="no" data-gd-synthetique>{avecRecit ? "Témoin synthétique T06" : avecReperes ? "Témoin synthétique des repères" : avecEclate ? "Témoin synthétique GDE-L07" : "Témoin synthétique GDE-L06"}</p>
     <button data-gd-revoquer onClick={() => autoriser(false)} type="button">Retirer le verdict du témoin</button>
     <DiagrammeEtude zone={zone!} composition={composition}
       lectureAxonometrie={autorise ? lecture : { ...lecture, contexte: { ...contexte, verdict: null } }} />
