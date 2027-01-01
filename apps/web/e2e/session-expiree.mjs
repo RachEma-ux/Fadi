@@ -517,11 +517,20 @@ async function passage(largeur, langue) {
       window.setTimeout = (f, ms, ...r) => plusTard(f, ms === 300 ? 600_000 : ms, ...r);
       const ecrire = IDBObjectStore.prototype.put;
       window.indexRetenu = false;
+      // L'effacement de l'appareil attend les écritures déjà demandées : l'index finit de s'écrire dès que la mise de côté
+      // a relu le dessin à l'écran, c'est-à-dire à sa première lecture sur l'appareil après l'expiration.
+      const lire = IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get = function (cle, ...suite) {
+        if (window.sessionExpiree && cle === "sandbox-planche-brouillon:serveur") window.indexFini?.();
+        return lire.call(this, cle, ...suite);
+      };
       IDBObjectStore.prototype.put = function (ligne, ...suite) {
         const demande = ecrire.call(this, ligne, ...suite);
         if (ligne?.key === "sandbox-planches-index" && JSON.parse(ligne.value).courante === id) {
           window.indexRetenu = true;
-          Object.defineProperty(demande, "onsuccess", { set() { /* jamais annoncée : l'écriture dure */ } });
+          Object.defineProperty(demande, "onsuccess", { set(annoncer) {
+            demande.addEventListener("success", (e) => { window.indexFini = () => { window.indexFini = null; setTimeout(() => annoncer?.call(demande, e)); }; });
+          } });
         }
         return demande;
       };
@@ -534,7 +543,7 @@ async function passage(largeur, langue) {
     await tracer();
     const dessine = await faces();
     await expirer(a.id);
-    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await page.evaluate(() => { window.sessionExpiree = true; document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); });
     await enConnexion();
     await devient(async () => (await deCote(page)).length, 1);
     const lignes = JSON.parse((await deCote(page))[0]?.value ?? "{}").contenu?.planches ?? {};
