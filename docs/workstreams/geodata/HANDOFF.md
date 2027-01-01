@@ -1,9 +1,14 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-25 (UTC).
+Mis à jour : 2027-01-01 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #339.
 Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
+
+## Collections, emprises et saisies gardées (1.01.2027)
+
+Migrations 0179, 0180, 0185 et 0186 ; 0200 valide les règles posées par 0179 et 0180, 0201 pose leurs index.
+**Prochaine action** : CI (DB-3 comprises), puis fusion. Ne pas poser 0179, 0185 et 0186 une seconde fois depuis une autre pile.
 
 ## Groupe 6 · Reprise des lectures (26.12.2026)
 
