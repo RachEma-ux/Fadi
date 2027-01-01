@@ -225,7 +225,7 @@ export function modifierDalle(m: Modele, id: Id, changement: Partial<ParametresD
     id,
     modele: modifierAnnotations(repris, (a) => {
       delete a.dalles[r.id];
-      reporterClassementOccurrence(a, d.occurrence, nouvelle.occurrence);
+      reporterClassementOccurrence(a, m, d.occurrence, nouvelle.occurrence);
       // Ne conserver une attribution que pour le même contour en plan.
       const escaliersTremies = nouvelle.tremies.map(t => {
         const i = d.tremies.findIndex(b => b.length === t.length && b.every((p,j) => p.x === t[j]!.x && p.y === t[j]!.y));

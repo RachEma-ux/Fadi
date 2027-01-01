@@ -7,6 +7,7 @@
 import {
   composerFeuille,
   empreinte,
+  empreinteQuantites,
   exporterIfc,
   csvTableau,
   dxfFeuille,
@@ -128,7 +129,7 @@ export function atelierDocumentDescriptors(project: OwnedProject, etat: ModeleAt
     fileName: `${code}_quantites.html`,
     href: `${base}/quantites.html`,
     stepNumber: 10,
-    current: { modelRevision: rev, inputHash: empreinte((Object.keys(TABLEAUX) as TypeTableau[]).map((t) => genererTableau(etat, t).empreinte).join("")) },
+    current: { modelRevision: rev, inputHash: empreinteQuantites(etat) },
   });
   return out;
 }

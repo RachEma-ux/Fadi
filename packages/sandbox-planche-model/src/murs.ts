@@ -745,7 +745,7 @@ function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Mod
   const signature = signatureGroupe(modele, occurrence) ?? "";
   return sansRapport(() => modifierAnnotations(modele, (a) => {
     a.murs[id] = { ...w, occurrence, signature };
-    if (ancienne) reporterClassementOccurrence(a, w.occurrence, occurrence);
+    if (ancienne) reporterClassementOccurrence(a, m, w.occurrence, occurrence);
   })).modele;
 }
 

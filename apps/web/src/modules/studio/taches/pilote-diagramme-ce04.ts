@@ -44,9 +44,13 @@ export function creerPiloteDiagrammeSite(o: Ordonnanceur, cleCarte: string) {
         charge: { zone, attendue: entree.provenance.zone },
         // Identité déterministe complète proposée par CE-01, pas un hachage d'apparence.
         empreinte: { revision: String(zone.revision), parametres: entree.cleCalcul },
-        ...(signal ? { signal } : {}),
       });
+      // Deux demandes de même empreinte partagent une seule tâche : le signal reste ici, jamais dans l'ordonnanceur.
+      // Annuler une demande déjà remplacée ne coupe pas la tâche de la suivante ; annuler la dernière l'arrête tout de suite.
+      const arreter = () => { if (moi === generation) t.annuler(); };
+      signal?.addEventListener("abort", arreter, { once: true });
       const resultat = await t.issue;
+      signal?.removeEventListener("abort", arreter);
       if (moi !== generation || resultat.etat === "superseded") return { genre: "perime" };
       if (signal?.aborted || resultat.etat === "cancelled") return { genre: "annule" };
       if (resultat.etat !== "done" || !resultat.valeur) return { genre: "echec" };

@@ -15,11 +15,12 @@ import {
   catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
   presentationPourAgent,simulerPresentationAgent,ESSAIS_MAX,type DemandePresentationAgent,
   type ClePropositionAgent,
-  dansPorteeJeton, emprisesPourAgent, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
+  dansPorteeJeton, emprisesPourAgent, lireModelePlanche, quantitesPourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { newId } from "./ids.js";
+import { pourAgentAPart } from "./quantites-a-part.js";
 import { pontAgents, reponsePontSchema, type ClePont, type TypePont } from "./sandbox-agents-pont.js";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -178,15 +179,10 @@ async function lirePlanche(ctx: ContexteAgentPlanche, plancheId: string, quantit
   if (!quantites) return { contenu: { ...fiche(l), unite: "m", modele: l.modele }, erreur: false };
   const modele = lireModelePlanche(l.modele);
   if (!modele) return { contenu: { ...fiche(l), source: "version_enregistree", etat: "non_evalue", motif: "modele_non_lisible", quantites: null }, erreur: false };
-  const borne = metrePourAgent(modele);
-  if (!borne.ok) return { contenu: { ...fiche(l), source: "version_enregistree", etat: "non_evalue",
-    motif: borne.motif, quantites: null }, erreur: false };
-  const mesures = borne.mesures;
-  const volumeEtat = mesures.total.volume === null ? "non_evalue" : mesures.total.volumesEvalues < mesures.total.nombre ? "partiel" : "evalue";
-  return { contenu: { ...fiche(l), source: "version_enregistree", etat: "evalue",
-    unites: { aretes: "m", faces: "m²", volume: "m³" }, total: { ...mesures.total, volumeEtat }, encombrement: mesures.encombrement,
-    lignes: mesures.lignes.slice(0, 200), lignesOmises: Math.max(0, mesures.lignes.length - 200),
-  }, erreur: false };
+  // Au-delà de la garde tenue dans l'API, le calcul se refait dans un processus à part, avec la garde de l'écran.
+  const court = quantitesPourAgent(modele);
+  const mesures = court.etat === "non_evalue" && court.motif === "budget_metres_depasse" ? await pourAgentAPart(ctx.proprietaireId, modele, { tache: "quantites" }) : court;
+  return { contenu: { ...fiche(l), source: "version_enregistree", ...mesures, ...(mesures.etat === "non_evalue" ? { quantites: null } : {}) }, erreur: false };
 }
 
 /**
@@ -201,8 +197,10 @@ async function lireEmprises(ctx: ContexteAgentPlanche, plancheId: string, objets
   if (!l) return introuvable;
   const modele = lireModelePlanche(l.modele);
   if (!modele) return { contenu: { ...fiche(l), source: "version_enregistree", etat: "non_evalue", motif: "modele_non_lisible" }, erreur: false };
+  const court = emprisesPourAgent(modele, objets);
+  const emprises = court.etat === "non_evalue" && court.motif === "budget_metres_depasse" ? await pourAgentAPart(ctx.proprietaireId, modele, { tache: "emprises", objets }) : court;
   return { contenu: { ...fiche(l), source: "version_enregistree", empreinte: empreintePlanche(modele), unite: "m",
-    coordonnees: "locales_planche", ...emprisesPourAgent(modele, objets) }, erreur: false };
+    coordonnees: "locales_planche", ...emprises }, erreur: false };
 }
 
 async function versionJetonPont(cle:Omit<ClePont,"version"|"incarnation">):Promise<{version:number;incarnation:string;nom_jeton:string}|null>{

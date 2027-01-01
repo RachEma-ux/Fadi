@@ -9,6 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setPriority } from "node:os";
 import { fileURLToPath } from "node:url";
 import { etapesDeballer, type SuiteReponse } from "./listes-a-part.js";
+import { avecPlaceDeCalcul } from "./places-calcul.js";
 import { parEtapes } from "./rendre-la-main.js";
 
 export const DELAI_LECTURE_A_PART_MS = 15_000;
@@ -37,7 +38,7 @@ const lecteurs = new Set<ChildProcess>();
 process.once("exit", () => { for (const l of lecteurs) l.kill("SIGKILL"); });
 
 /** Mémoire résidente d'un processus (Mo) ; `null` hors de Linux. */
-function memoireDe(pid: number): number | null {
+export function memoireDe(pid: number): number | null {
   try {
     return Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "latin1"))?.[1] ?? 0) / 1024;
   } catch {
@@ -94,9 +95,12 @@ export function surveillerMemoire(lecteur: ChildProcess, borneMo: number, trop: 
   };
 }
 
-/** Lance un processus de lecture, attend sa réponse et l'arrête toujours. Ne lève jamais. */
-export function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
-  if (t.signal?.aborted) return Promise.resolve({ etat: "indisponible" });
+/** Attend une place de calcul, lance un processus de lecture, attend sa réponse et l'arrête toujours. Le délai ne compte pas l'attente. Ne lève jamais. */
+export async function executerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
+  return await avecPlaceDeCalcul(() => lancerAPart<T>(t), { signal: t.signal }) ?? { etat: "indisponible" };
+}
+
+function lancerAPart<T>(t: TravailAPart): Promise<IssueAPart<T>> {
   const memoire = t.memoireMo ?? MEMOIRE_LECTURE_MO;
   return new Promise((resolve) => {
     let lecteur: ChildProcess;
@@ -155,8 +159,11 @@ export const DEMANDES_MAX = 6;
 export const RECEPTIONS_MAX = 100;
 export const OCTETS_RECUS_MAX = 256 * 1024 * 1024;
 
-let enCours = 0;
-const attente: (() => void)[] = [];
+/** Une suite de travaux servis un par un, dans l'ordre d'arrivée. */
+interface FileDeTravaux { enCours: number; readonly attente: (() => void)[] }
+const fileLectures: FileDeTravaux = { enCours: 0, attente: [] };
+/** Émissions de documents : jusqu'à 60 s chacune, elles attendent entre elles et ne retiennent pas une lecture de fichier. */
+export const fileEmissions: FileDeTravaux = { enCours: 0, attente: [] };
 const comptes = new Set<string>();
 let admises = 0, octetsRecus = 0;
 
@@ -165,13 +172,17 @@ export class LecturesOccupees extends Error {}
 /** Réception d'une demande : compte ce qu'elle garde en mémoire, `false` quand il n'y a plus de place. */
 export type CompterOctets = (octets: number) => boolean;
 
+/** Ce compte lit déjà un fichier, ou fait déjà un calcul à part : sa demande suivante sera refusée jusque-là. */
+export const compteEnLecture = (compte: string): boolean => comptes.has(compte);
+
 /**
  * Donne une place à la lecture d'un compte, puis la rend. `null` : la demande est à refaire, parce que ce compte lit
  * déjà un fichier ou que trop de fichiers attendent. Un envoi lent ne prend pas la place d'une lecture : elle se prend
  * une fois le fichier reçu (`tour`), et seule la lecture elle-même attend son tour. La pose qui la suit ne retient aucune autre lecture, sauf si la réponse est
- * lourde : l'API n'en garde alors qu'une en mémoire à la fois.
+ * lourde : l'API n'en garde alors qu'une en mémoire à la fois. `file` : celle des lectures, sauf pour un travail plus long
+ * qui a la sienne ; les places de calcul (`places-calcul.ts`) bornent toutes les files ensemble.
  */
-export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDeLecture, compter: CompterOctets) => Promise<T>): Promise<T | null> {
+export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDeLecture, compter: CompterOctets) => Promise<T>, file: FileDeTravaux = fileLectures): Promise<T | null> {
   if (comptes.has(compte) || comptes.size >= RECEPTIONS_MAX || admises >= DEMANDES_MAX) return null;
   comptes.add(compte);
   let gardees = 0, admise = false, gardes = 0, finie = false;
@@ -183,10 +194,10 @@ export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDe
     return true;
   };
   const rendre = () => {
-    const suivant = attente.shift();
+    const suivant = file.attente.shift();
     // La place passe directement au suivant.
     if (suivant) suivant();
-    else enCours -= 1;
+    else file.enCours -= 1;
   };
   try {
     return await faire(async (lire, lourde) => {
@@ -195,8 +206,8 @@ export async function avecPlaceDeLecture<T>(compte: string, faire: (tour: TourDe
         admise = true;
         admises += 1;
       }
-      if (enCours >= LECTURES_SIMULTANEES) await new Promise<void>((r) => attente.push(r));
-      else enCours += 1;
+      if (file.enCours >= LECTURES_SIMULTANEES) await new Promise<void>((r) => file.attente.push(r));
+      else file.enCours += 1;
       let garder = false;
       try {
         const lue = await lire();
