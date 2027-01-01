@@ -42,6 +42,16 @@ describe("Un envoi commencé sous un compte ne part jamais sous un autre", () =>
     expect(compteDit()).toBe("aucun");
   });
 
+  it("les réglages du compte connecté portent l'en-tête ; sa lecture n'est ni marquée ni interrompue", async () => {
+    poserCompteDesEnvois("a");
+    await cible.fetch("/auth/me", { method: "PATCH" });
+    await cible.fetch("/auth/me/sessions", { method: "DELETE" });
+    await cible.fetch("/auth/me");
+    expect(compteDit(0)).not.toBeNull();
+    expect(compteDit(1)).toBe(compteDit(0));
+    expect(compteDit(2)).toBeNull();
+  });
+
   it("ni la connexion, ni une autre origine, ni une page sans compte ne reçoivent l'en-tête", async () => {
     await cible.fetch("/projects", { method: "POST" });
     poserCompteDesEnvois("a");

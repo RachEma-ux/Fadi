@@ -14,6 +14,8 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, ROLE_LABEL, type BusinessRole, type InvitationCreated, type InvitationInput, type InvitationPreview, type MandateInvitationInput, type ProjectMember } from "../../lib/api";
 import { apiMessage } from "../../components/comptes/ComptesUI";
+import { cleBrouillonGarde } from "../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../lib/use-saisie-gardee";
 import { LOCALE } from "../../lib/i18n";
 import { declenche, propsRaccourci } from "./commandes-collaboration";
 import { IconeCollaboration, RaccourciCollaboration } from "./IconeCollaboration";
@@ -31,14 +33,13 @@ const TARGET_LABEL: Record<InvitationPreview["target"]["kind"], string> = {
 /** Représentant mandaté à inviter (reliquat de la phase 5) : mandat, nom d'affichage, organisation représentée. */
 export interface RepresentantAInviter { mandateId: string; name: string | null; organizationName: string }
 
+interface InvitationSaisie { email: string; base: "lecteur" | "concepteur"; extras: BusinessRole[]; participationId: string; displayName: string; days: number; accessUntil: string }
+const NOUVELLE_INVITATION: InvitationSaisie = { email: "", base: "lecteur", extras: [], participationId: "", displayName: "", days: 7, accessUntil: "" };
+const cleInvitation = (projectId: string, r: RepresentantAInviter | undefined) => cleBrouillonGarde(projectId, "invitation", r?.mandateId ?? null);
+
 export function InvitationProjet({ projectId, onSent, representative }: { projectId: string; onSent: (r: ProjectMember | InvitationCreated) => void; representative?: RepresentantAInviter }) {
-  const [email, setEmail] = useState("");
-  const [base, setBase] = useState<"lecteur" | "concepteur">("lecteur");
-  const [extras, setExtras] = useState<BusinessRole[]>([]);
-  const [participationId, setParticipationId] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [days, setDays] = useState(7);
-  const [accessUntil, setAccessUntil] = useState("");
+  const [{ email, base, extras, participationId, displayName, days, accessUntil }, setSaisie] = useBrouillonGarde(cleInvitation(projectId, representative), NOUVELLE_INVITATION);
+  const poser = (suite: Partial<InvitationSaisie>) => setSaisie((s) => ({ ...s, ...suite }));
   const [preview, setPreview] = useState<{ key: string; value: InvitationPreview } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Contacts de l'annuaire (participations `contact` de personnes) proposables comme fiche visée.
@@ -66,7 +67,7 @@ export function InvitationProjet({ projectId, onSent, representative }: { projec
   const send = useMutation({
     mutationFn: () => (representative ? api.inviteRepresentative(projectId, representative.mandateId, mandateInput) : api.inviteMember(projectId, input)),
     onSuccess: (r) => {
-      setError(null); setPreview(null); setEmail(""); setDisplayName(""); setParticipationId(""); setExtras([]); setAccessUntil("");
+      setError(null); setPreview(null); poser({ email: "", displayName: "", participationId: "", extras: [], accessUntil: "" });
       onSent(r);
     },
     onError: (err) => setError(apiMessage(err, "L’invitation n’a pas pu être enregistrée.")),
@@ -95,12 +96,12 @@ export function InvitationProjet({ projectId, onSent, representative }: { projec
       ) : (
         <label>
           Adresse à inviter
-          <input type="email" value={email} required maxLength={254} placeholder="prenom.nom@exemple.fr" autoComplete="off" onChange={(e) => setEmail(e.target.value)} />
+          <input type="email" value={email} required maxLength={254} placeholder="prenom.nom@exemple.fr" autoComplete="off" onChange={(e) => poser({ email: e.target.value })} />
         </label>
       )}
       <label>
         Rôle au projet
-        <select value={base} onChange={(e) => setBase(e.target.value as "lecteur" | "concepteur")}>
+        <select value={base} onChange={(e) => poser({ base: e.target.value as "lecteur" | "concepteur" })}>
           <option value="lecteur">Lecteur — lire et commenter</option>
           <option value="concepteur">Concepteur — modifier le projet et exporter</option>
         </select>
@@ -109,7 +110,7 @@ export function InvitationProjet({ projectId, onSent, representative }: { projec
         <legend>Rôles complémentaires (portée projet)</legend>
         {EXTRA_ROLES.map((r) => (
           <label key={r} className="h7-checkbox">
-            <input type="checkbox" checked={extras.includes(r)} onChange={(e) => setExtras((xs) => (e.target.checked ? [...xs, r] : xs.filter((x) => x !== r)))} />
+            <input type="checkbox" checked={extras.includes(r)} onChange={(e) => poser({ extras: e.target.checked ? [...extras, r] : extras.filter((x) => x !== r) })} />
             {BUSINESS_ROLE_LABEL[r]}
           </label>
         ))}
@@ -117,7 +118,7 @@ export function InvitationProjet({ projectId, onSent, representative }: { projec
       {!representative && contacts.length > 0 && (
         <label>
           Fiche de l’annuaire (facultatif)
-          <select value={participationId} onChange={(e) => setParticipationId(e.target.value)}>
+          <select value={participationId} onChange={(e) => poser({ participationId: e.target.value })}>
             <option value="">Trouver par l’adresse, ou créer la fiche</option>
             {contacts.map((c) => <option key={c.id} value={c.id}>{c.person?.displayName ?? c.person?.account?.email ?? c.id}</option>)}
           </select>
@@ -126,16 +127,16 @@ export function InvitationProjet({ projectId, onSent, representative }: { projec
       {!representative && (
         <label>
           Nom de la personne (fiche nouvelle, facultatif)
-          <input type="text" value={displayName} maxLength={200} autoComplete="off" onChange={(e) => setDisplayName(e.target.value)} />
+          <input type="text" value={displayName} maxLength={200} autoComplete="off" onChange={(e) => poser({ displayName: e.target.value })} />
         </label>
       )}
       <label>
         Invitation valable (jours)
-        <input type="number" min={1} max={30} value={days} onChange={(e) => setDays(Math.min(30, Math.max(1, Number(e.target.value) || 7)))} />
+        <input type="number" min={1} max={30} value={days} onChange={(e) => poser({ days: Math.min(30, Math.max(1, Number(e.target.value) || 7)) })} />
       </label>
       <label>
         Accès jusqu’au (facultatif)
-        <input type="date" value={accessUntil} onChange={(e) => setAccessUntil(e.target.value)} />
+        <input type="date" value={accessUntil} onChange={(e) => poser({ accessUntil: e.target.value })} />
       </label>
       <div className="h7-actions">
         <button type="button" className="button-secondary" disabled={!canPreview} {...propsRaccourci("apercu-invitation")} onClick={() => look.mutate()}>

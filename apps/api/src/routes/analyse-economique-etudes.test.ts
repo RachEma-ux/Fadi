@@ -291,6 +291,11 @@ describe("Studio 06 · révisions : repartir d'une révision passée (DB-3)", ()
     // Les révisions 1 et 2 sont intactes.
     expect((await pool.query("SELECT revision, document FROM studio06_etudes_versions WHERE etude_id = $1 AND revision < 3 ORDER BY revision", [cree.body.id])).rows).toEqual(avant);
 
+    // Réessais simultanés de la même demande (réponse perdue) : une seule révision, même réponse partout.
+    const essais = await Promise.all(Array.from({ length: 4 }, () => a.post(chemin + "/versions/1/repartir").send(demande)));
+    expect(essais.map((e) => [e.status, e.body.revision])).toEqual(Array(4).fill([200, 3]));
+    expect((await pool.query("SELECT count(*)::int AS n FROM studio06_etudes_versions WHERE etude_id = $1", [cree.body.id])).rows[0].n).toBe(3);
+
     // Rejeu : même réponse ; même identifiant pour une autre révision, ou tête dépassée : conflit.
     expect((await a.post(chemin + "/versions/1/repartir").send(demande)).body).toEqual({ id: cree.body.id, revision: 3, repriseDe: 1 });
     expect((await a.post(chemin + "/versions/2/repartir").send(demande)).status).toBe(409);

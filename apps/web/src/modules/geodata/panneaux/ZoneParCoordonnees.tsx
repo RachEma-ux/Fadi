@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { pointGeographique, type PointGeographique } from "@parcours/geodata-model";
+import { cleReglageGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 import { traceDepuisCoordonnees } from "../etat/outils-ops";
 import { lireCercleSaisi, type FormeCercle } from "../etat/zone-cercle";
 import { IconeTabler } from "./IconeTabler";
@@ -8,6 +10,9 @@ import { SectionEtudes, type Pliage } from "./SectionEtudes";
 const FORMES = [["rectangle", "rectangle", "Rectangle"], ["cercle", "circle", "Cercle"], ["polygone", "pentagon", "Polygone"]] as const;
 type Forme = (typeof FORMES)[number][0];
 const BORNES = [["lonMin", "Longitude minimale"], ["latMin", "Latitude minimale"], ["lonMax", "Longitude maximale"], ["latMax", "Latitude maximale"]] as const;
+
+const BORNES_VIDES = { lonMin: "", latMin: "", lonMax: "", latMax: "" };
+const CERCLE_VIDE = { lon: "", lat: "", rayon: "", ecart: "" };
 
 /** Zone d'étude saisie au clavier : rectangle, cercle ou polygone. Toute valeur vient de la personne, aucune n'est proposée. */
 export function ZoneParCoordonnees(p: {
@@ -18,9 +23,10 @@ export function ZoneParCoordonnees(p: {
   pliage: Pliage;
 }) {
   const [forme, choisir] = useState<Forme>("rectangle");
-  const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
-  const [cercle, setCercle] = useState({ lon: "", lat: "", rayon: "", ecart: "" });
-  const [points, setPoints] = useState("");
+  // Les coordonnées tapées reviennent quand on rouvre le panneau.
+  const [bbox, setBbox] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "bornes"), BORNES_VIDES);
+  const [cercle, setCercle] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "cercle"), CERCLE_VIDE);
+  const [points, setPoints] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "points"), "");
   const envoyer = () => {
     if (forme === "cercle") {
       const lu = lireCercleSaisi(cercle);

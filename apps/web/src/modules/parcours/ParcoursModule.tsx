@@ -288,7 +288,7 @@ function StepDetail({
             allSteps={allSteps}
             pending={pending}
             errors={harmonieErrors}
-            onDecide={(proposalId, input) => decide.mutate({ projectId, stepNumber: step.number, proposalId, input })}
+            onDecide={(proposalId, input) => decide.mutateAsync({ projectId, stepNumber: step.number, proposalId, input })}
             onGenerate={() => generate.mutate()}
             onGoto={onOpen}
             onSaveSite={step.number === 1 ? (input, lues, voulues) => saveSite.mutateAsync({ input, lues, voulues }) : null}
@@ -313,7 +313,7 @@ function StepDetail({
 
       {(step.number === 10 || step.number === 11) && (
         <Suspense fallback={<p role="status">Chargement de l’Atelier…</p>}>
-          <AtelierNouveau projectId={projectId} readOnly={!access.canWrite} protectedReference={reference} code={project?.code ?? ""} nomProjet={project?.name ?? ""} harmonie={step.number === 10} />
+          <AtelierNouveau projectId={projectId} readOnly={!access.canWrite} proprietaire={project?.role === "proprietaire"} protectedReference={reference} code={project?.code ?? ""} nomProjet={project?.name ?? ""} harmonie={step.number === 10} />
         </Suspense>
       )}
       {step.number === 10 && !harmonyPage && (

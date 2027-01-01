@@ -2848,7 +2848,8 @@ button.h7-chip.h7-goto:hover {
   border-color: #bd873d;
   background: #fff7e8;
 }
-.h7-form .h7-callout {
+.h7-form .h7-callout,
+.h7-editor .h7-form > .avis-champ {
   grid-column: 1 / -1;
 }
 .h7-form select {

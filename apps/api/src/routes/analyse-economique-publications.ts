@@ -3,7 +3,8 @@
  *
  *   POST /:id/publications             { requestId, revision, scenarios, comparaison, conclusion, limites }
  *                                      → 201 { id, revision, empreinte } (rejeu identique : 200, sinon 409)
- *   GET  /:id/publications             → { publications } : liste, de la plus récente à la plus ancienne
+ *   GET  /:id/publications             → { publications } : liste, de la plus récente à la plus ancienne ; `refus` dit
+ *                                        pourquoi une publication à situation non évaluée ne s'ouvre pas
  *   GET  /:id/publications/:pid        → { id, publieLe, publication, situation, sources }
  *
  * Le serveur compose le rapport depuis la révision demandée (`composerRapport`), calcule l'empreinte SHA-256 de son
@@ -17,8 +18,8 @@ import { createHash } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import {
-  composerRapport, contenuCanonique, lireEtudeEconomique, publierRapport, situationPublication,
-  canonique, ConventionsEconomiquesSchema, ScenarioEconomiqueSchema, type EtudeEconomique, type RapportEconomique,
+  composerRapport, contenuCanonique, lireEtudeEconomique, publierRapport, situationAffichee, type SituationAffichee,
+  canonique, ConventionsEconomiquesSchema, ScenarioEconomiqueSchema, type EtudeEconomique, type PublicationEconomique, type RapportEconomique,
 } from "@parcours/domain-model";
 import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
@@ -139,47 +140,83 @@ const entreesCalcul = z.strictObject({
   methode: z.strictObject({ id: z.string().min(1), version: z.string().min(1) }),
   scenario: ScenarioEconomiqueSchema,
 });
+type LigneFigee = {
+  revision: number; tete: number; empreinte: string; rapport: RapportEconomique; publie_le: string; etude_publiee: unknown; etude_tete: unknown;
+};
+
+/** Publication relue avec l'étude publiée et l'étude actuelle ; absente si l'étude n'est plus celle du compte. */
+async function lireLigneFigee(id: string, pid: string, utilisateur: string): Promise<LigneFigee | undefined> {
+  const [ligne] = await requete<LigneFigee>(`
+    SELECT p.revision, e.revision AS tete, p.empreinte, p.rapport, p.publie_le, vp.document AS etude_publiee, vt.document AS etude_tete
+      FROM studio06_publications p
+      JOIN studio06_etudes e ON e.id = p.etude_id
+      JOIN studio06_etudes_versions vp ON vp.etude_id = p.etude_id AND vp.revision = p.revision
+      JOIN studio06_etudes_versions vt ON vt.etude_id = e.id AND vt.revision = e.revision
+     WHERE p.id = $1 AND p.etude_id = $2 AND e.utilisateur_id = $3 AND NOT e.archivee`, [pid, id, utilisateur]);
+  return ligne;
+}
+
+type RefusOuverture = "etude-publiee-illisible" | "rapport-illisible";
+/** Relecture de l'empreinte : un rapport stocké qui ne correspond plus à son empreinte n'est pas servi. */
+function relireFigee(id: string, ligne: LigneFigee): { publication: PublicationEconomique } | { refus: RefusOuverture } {
+  const publiee = lireEtudeEconomique(ligne.etude_publiee);
+  if (!publiee.ok) return { refus: "etude-publiee-illisible" };
+  const fige = publierRapport(publiee.etude, ligne.rapport, id, ligne.empreinte, empreinteSha256);
+  return fige.ok ? { publication: fige.publication } : { refus: "rapport-illisible" };
+}
 
 studio06PublicationsRouter.get("/:id/publications", async (req, res) => {
   const { id } = req.params;
   if (!idValide(id)) return introuvable(res);
-  if (!(await etudeDuCompte(id, req.user!.id, "read"))) return introuvable(res);
+  const utilisateur = req.user!.id;
+  if (!(await etudeDuCompte(id, utilisateur, "read"))) return introuvable(res);
   const publications = await requete<{ id: string; revision: number; empreinte: string; scenarios: string[]; publie_le: string; cles: unknown }>(
     "SELECT id, revision, empreinte, scenarios, publie_le, cles FROM studio06_publications WHERE etude_id = $1 ORDER BY id DESC", [id]);
   // L08c : situation de chaque publication face à la tête (ECO-A18), calculée sur ses clés figées, sans relire le rapport.
   const [tete] = await requete<{ revision: number; document: unknown }>(`
     SELECT e.revision, v.document FROM studio06_etudes e
       JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = e.revision WHERE e.id = $1`, [id]);
-  const etudeTete = tete ? lireEtudeEconomique(tete.document) : null;
-  // Garde par ligne (relecture L08c, P3) : des clés illisibles ne rendent que la situation de cette ligne inconnue (null),
-  // jamais toute la liste en erreur.
-  const situation = (p: (typeof publications)[number]) => {
-    if (!tete || !etudeTete?.ok) return null;
+  const lue = tete ? lireEtudeEconomique(tete.document) : null;
+  const etudeTete = lue?.ok ? lue.etude : null;
+  // STU-365 : chaque ligne se juge seule. Des clés illisibles ou qui ne sont pas celles de la sélection publiée laissent
+  // la situation de cette ligne « non évaluée », jamais « modifiée » à tort, et jamais toute la liste en erreur.
+  const situationDe = (p: (typeof publications)[number]): SituationAffichee => {
+    const affichee = situationAffichee({ cles: p.cles, etudeRevision: p.revision }, etudeTete, tete?.revision ?? p.revision);
+    if (affichee.etat === "non-evaluee") return affichee;
+    const illisible = { etat: "non-evaluee", motif: "publication-illisible" } as const;
     try {
       const cles = clesFigees.parse(p.cles);
       // L'ordre est celui de la sélection publiée, même si des scénarios ont disparu de la tête.
       if (cles.length !== p.scenarios.length || new Set(p.scenarios).size !== cles.length
-        || cles.some((c, i) => c.scenario !== p.scenarios[i])) return null;
-      const resultat = situationPublication({ cles, etudeRevision: p.revision }, etudeTete.etude, tete.revision);
-      if (resultat.etat === "revision-posterieure") {
+        || cles.some((c, i) => c.scenario !== p.scenarios[i])) return illisible;
+      if (affichee.etat === "revision-posterieure") {
         // Les clés identiques à celles recalculées sont déjà canoniques. Une différence peut aussi
         // provenir d'une clé illisible, sans modification ni retrait réel du scénario.
-        const differentes = new Set([...resultat.scenariosModifies, ...resultat.scenariosRetires]);
+        const differentes = new Set([...affichee.scenariosModifies, ...affichee.scenariosRetires]);
         for (const { scenario, cle } of cles) {
           if (!differentes.has(scenario)) continue;
           const entrees = entreesCalcul.parse(JSON.parse(cle));
-          if (entrees.scenario.id !== scenario || canonique(entrees) !== cle) return null;
+          if (entrees.scenario.id !== scenario || canonique(entrees) !== cle) return illisible;
         }
       }
-      return resultat;
+      return affichee;
     } catch {
-      return null;
+      return illisible;
     }
   };
-  res.json({ publications: publications.map((p) => ({
-    id: String(p.id), revision: p.revision, empreinte: p.empreinte, scenarios: p.scenarios, publieLe: p.publie_le,
-    situation: situation(p),
-  })) });
+  const lignes = [];
+  for (const p of publications) {
+    const pid = String(p.id);
+    // Seule une situation non évaluée fait relire le rapport, pour dire s'il s'ouvre.
+    const situation = situationDe(p);
+    const ligne = situation.etat === "non-evaluee" ? await lireLigneFigee(id, pid, utilisateur) : undefined;
+    const relue = ligne && relireFigee(id, ligne);
+    lignes.push({
+      id: pid, revision: p.revision, empreinte: p.empreinte, scenarios: p.scenarios, publieLe: p.publie_le, situation,
+      refus: relue && "refus" in relue ? relue.refus : null,
+    });
+  }
+  res.json({ publications: lignes });
 });
 
 studio06PublicationsRouter.get("/:id/publications/:pid", async (req, res) => {
@@ -187,32 +224,26 @@ studio06PublicationsRouter.get("/:id/publications/:pid", async (req, res) => {
   if (!idValide(id) || !idValide(pid)) return introuvable(res);
   const utilisateur = req.user!.id;
   if (!(await etudeDuCompte(id, utilisateur, "read"))) return introuvable(res);
-  const [ligne] = await requete<{ revision: number; tete: number; empreinte: string; rapport: RapportEconomique; publie_le: string; etude_publiee: unknown; etude_tete: unknown }>(`
-    SELECT p.revision, e.revision AS tete, p.empreinte, p.rapport, p.publie_le, vp.document AS etude_publiee, vt.document AS etude_tete
-      FROM studio06_publications p
-      JOIN studio06_etudes e ON e.id = p.etude_id
-      JOIN studio06_etudes_versions vp ON vp.etude_id = p.etude_id AND vp.revision = p.revision
-      JOIN studio06_etudes_versions vt ON vt.etude_id = e.id AND vt.revision = e.revision
-     WHERE p.id = $1 AND p.etude_id = $2 AND e.utilisateur_id = $3 AND NOT e.archivee`, [pid, id, utilisateur]);
+  const ligne = await lireLigneFigee(id, pid, utilisateur);
   if (!ligne) return introuvable(res);
-  const publiee = lireEtudeEconomique(ligne.etude_publiee);
+  const relue = relireFigee(id, ligne);
+  if ("refus" in relue) return relue.refus === "etude-publiee-illisible"
+    ? erreur(res, 422, "invalid_stored_study", "Étude économique enregistrée invalide.")
+    : erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
+  // Une étude actuelle illisible n'empêche pas de relire une publication figée : sa situation est non évaluée.
   const tete = lireEtudeEconomique(ligne.etude_tete);
-  if (!publiee.ok || !tete.ok) return erreur(res, 422, "invalid_stored_study", "Étude économique enregistrée invalide.");
-  // Relecture de l'empreinte : un rapport stocké qui ne correspond plus à son empreinte n'est pas servi.
-  const fige = publierRapport(publiee.etude, ligne.rapport, id, ligne.empreinte, empreinteSha256);
-  if (!fige.ok) return erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
   // Droits relus à la lecture : une source devenue indisponible reste listée avec son motif.
   const sources = await transaction((ex) => lireSourcesEtude(ex, utilisateur, ligne.rapport.sources, "consultation"));
   // Revue D #881 (concept §9) : le rapport reste figé en base, mais sa lecture est requalifiée. Si une source n'est plus
   // disponible, seules les références de la publication sont servies (empreinte, clés, révision), avec le motif.
   const retirees = sources.filter((x) => !x.disponible).map((x) => x.id);
   // Projection explicite (2e lecture de D) : ni rapport ni clés de calcul (elles sérialisent scénarios et valeurs).
-  const pub = fige.publication;
+  const pub = relue.publication;
   const references = { format: pub.format, etude: pub.etude, etudeRevision: pub.etudeRevision, rattachement: pub.rattachement, empreinte: pub.empreinte };
   res.json({
     id: pid, publieLe: ligne.publie_le,
     publication: retirees.length ? references : pub,
     usage: retirees.length ? { etat: "suspendu", motif: "source_indisponible", sources: retirees } : { etat: "permis" },
-    situation: situationPublication(fige.publication, tete.etude, ligne.tete), sources,
+    situation: situationAffichee({ cles: pub.cles, etudeRevision: pub.etudeRevision }, tete.ok ? tete.etude : null, ligne.tete), sources,
   });
 });

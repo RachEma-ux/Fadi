@@ -249,8 +249,8 @@ describe("Studio 06 · révisions : repartir d'une révision passée", () => {
     expect(texteRefusReprise(new ApiError(422, "source_reference_unavailable"))).toBe(M.refusSource);
     expect(texteRefusReprise(new ApiError(422, "project_not_accessible"))).toBe(M.refusProjet);
     expect(texteRefusReprise(new ApiError(422, "invalid_study"))).toBe(M.refusRegles);
-    for (const t of [M.refusSource, M.refusProjet, M.refusRegles, M.echecReprise, M.modifications, M.nonCreee, M.resultatInconnu]) expect(t).toMatch(/révision/);
-    for (const t of [M.echecReprise, M.repriseEnCours, M.repartir, M.confirmer, M.renoncer, M.modifications, M.nonCreee, M.resultatInconnu]) {
+    for (const t of [M.refusSource, M.refusProjet, M.refusRegles, M.echecReprise, M.modifications, M.nonVisible, M.resultatInconnu]) expect(t).toMatch(/révision/);
+    for (const t of [M.echecReprise, M.repriseEnCours, M.repartir, M.confirmer, M.renoncer, M.modifications, M.nonVisible, M.resultatInconnu, M.reessayer, M.relire, M.relectureEnCours]) {
       expect(new Traducteur(dico as Record<string, string>).traduire(t)).not.toBe(t);
     }
   });
@@ -264,9 +264,10 @@ describe("Studio 06 · révisions : repartir d'une révision passée", () => {
     expect(texteRefusReprise(new ApiError(0, "network_error"))).toBeNull();
     expect(texteRefusReprise(new ApiError(502, "bad_gateway"))).toBeNull();
     expect(M.resultatInconnu).not.toMatch(/aucune révision/);
-    // Étude relue : tête inchangée, rien n'a été créé ; une révision de plus qui reprend la 1, créée ; sinon une autre.
+    expect(M.nonVisible).toMatch(/^Résultat inconnu .*peut encore arriver/);
+    // Étude relue : tête inchangée, rien n'est visible pour l'instant ; une révision de plus qui reprend la 1, créée ; sinon une autre.
     const liste = (...r: [number, number | null][]) => r.map(([revision, reprise_de]) => ({ revision, enregistre_le: "2026-12-22T10:00:00Z", reprise_de }));
-    expect(issueRelue(3, 1, { revision: 3, revisions: liste([3, null], [2, null], [1, null]) })).toBe("non-creee");
+    expect(issueRelue(3, 1, { revision: 3, revisions: liste([3, null], [2, null], [1, null]) })).toBe("non-visible");
     expect(issueRelue(3, 1, { revision: 4, revisions: liste([4, 1], [3, null], [2, null], [1, null]) })).toBe("creee");
     expect(issueRelue(3, 1, { revision: 4, revisions: liste([4, null], [3, null]) })).toBe("autre");
     expect(issueRelue(3, 1, { revision: 4, revisions: liste([4, 2], [3, null]) })).toBe("autre");

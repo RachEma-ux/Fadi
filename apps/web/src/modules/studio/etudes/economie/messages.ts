@@ -99,6 +99,7 @@ export const MESSAGES_CADRE = {
   envoiNonConfirme: "L’enregistrement précédent n’a pas été confirmé. S’il a abouti, l’étude figure dans « Mes études ».",
   creationArchivee: "Cette étude a été archivée entre-temps. Votre saisie est gardée : enregistrez de nouveau pour créer une nouvelle étude.",
   relectureImpossible: "Relecture impossible. Votre saisie est gardée.",
+  saisieRetrouvee: "Votre saisie est retrouvée. Elle n’est pas encore enregistrée.",
   enregistreSaisieEnCours: "Étude enregistrée. Votre saisie a des changements non enregistrés.",
   repriseARelire: "Relisez d’abord l’étude : la reprise créée n’est pas encore relue.",
   relireEtude: "Relire l’étude",
@@ -671,6 +672,13 @@ export const MESSAGES_PUBLIER = {
   listeIndisponible: "Liste des publications indisponible.",
   aJour: "À jour",
   posterieure: "Révision postérieure",
+  nonEvaluee: "Situation non évaluée",
+  publicationIllisible: "Les repères de comparaison de cette publication sont illisibles.",
+  etudeIllisible: "L’étude actuelle est illisible : la situation des publications ne peut pas être évaluée.",
+  refus: {
+    "etude-publiee-illisible": "Cette publication ne s’ouvre pas : la révision publiée de l’étude est illisible.",
+    "rapport-illisible": "Cette publication ne s’ouvre pas : le rapport enregistré ne correspond plus à son empreinte.",
+  },
   modifies: "Scénarios modifiés depuis :",
   retires: "Scénarios retirés depuis :",
   ouvrir: "Ouvrir",
@@ -723,7 +731,11 @@ export const MESSAGES_REVISION = {
   refusProjet: "Vous pouvez lire le projet de cette étude, mais pas le modifier : aucune révision n’a été créée.",
   echecReprise: "Ouvrez l’étude pour repartir d’une de ses révisions.",
   resultatInconnu: "Le serveur n’a pas répondu : la révision a peut-être été créée. Réessayer ne la crée pas deux fois.",
-  nonCreee: "Le serveur n’a pas créé de révision. Vous pouvez réessayer.",
+  /** Relecture sans nouvelle révision : la demande peut encore aboutir, rien n'affirme qu'elle a échoué. */
+  nonVisible: "Résultat inconnu : aucune nouvelle révision n’est visible pour l’instant, mais elle peut encore arriver. Réessayer ne la crée pas deux fois.",
+  reessayer: "Réessayer",
+  relire: "Relire les révisions",
+  relectureEnCours: "Lecture des révisions…",
   repriseEnCours: "Création de la révision…",
 } as const;
 

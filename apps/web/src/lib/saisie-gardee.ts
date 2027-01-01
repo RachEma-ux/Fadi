@@ -92,6 +92,22 @@ export function refuser<T>(e: EtatSaisie<T>, id: number, actuel: T, consigne: bo
   return { ...e, envois: e.envois.filter((x) => x.id !== id), autre: dejaPrise ? e.autre : { valeur: actuel }, echec: false };
 }
 
+/**
+ * Formulaire à champs indépendants : une valeur changée ailleurs dans un champ que la personne n'a pas touché y est
+ * reprise ; seuls les champs changés des deux côtés restent un écart. Valider n'efface donc pas ce qu'elle n'a pas écrit.
+ * Pendant un envoi, rien ne bouge : sa réponse dira ce que porte le serveur. `lue` : la valeur montrée avant celle-ci.
+ */
+export function fusionnerChamps<T extends object>(e: EtatSaisie<T>, lue: T | null): EtatSaisie<T> {
+  if (!e.autre || e.envois.length > 0) return e;
+  const { valeur } = e.autre;
+  const saisie = { ...e.saisie };
+  for (const k of Object.keys(valeur) as (keyof T)[]) {
+    if (memeContenu(saisie[k], e.base[k]) || (lue && memeContenu(saisie[k], lue[k]))) saisie[k] = valeur[k];
+  }
+  const ecart = (Object.keys(valeur) as (keyof T)[]).some((k) => !memeContenu(valeur[k], e.base[k]) && !memeContenu(valeur[k], saisie[k]));
+  return ecart ? { ...e, saisie } : { ...e, saisie, base: valeur, autre: null };
+}
+
 /** À lever par une fonction d'envoi quand le serveur porte autre chose que la valeur lue. */
 export class EcartServeur<T> extends Error {
   constructor(readonly actuel: T, readonly consigne = false) {
@@ -107,9 +123,20 @@ export function exigerValeurLue<T>(lue: T, actuelle: T, voulue: T, egal: Egal<T>
   if (!egal(lue, actuelle) && !egal(voulue, actuelle)) throw new EcartServeur(actuelle);
 }
 
-/** Ce que l'écran dit quand le serveur porte autre chose que la valeur lue. */
-export const avisEcart = (libelle: string, actuelle: string): string =>
-  `${libelle} : modifié entre-temps, le serveur porte « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; validez de nouveau pour la remplacer.`;
+/** Ce que l'écran dit quand le serveur porte autre chose que la valeur lue ; `saisie` : ce que le champ montre. */
+export const avisEcart = (libelle: string, actuelle: string, saisie: string): string =>
+  saisie.trim() === "" && actuelle !== ""
+    ? `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle} ». Vous l’aviez laissé vide ; enregistrez pour effacer cette valeur.`
+    : `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; enregistrez pour la remplacer.`;
+
+/** Le même avis pour un champ sans bouton, enregistré quand on le quitte. */
+export const avisEcartChamp = (libelle: string, actuelle: string, saisie: string): string =>
+  saisie.trim() === "" && actuelle !== ""
+    ? `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle} ». Vous l’aviez laissé vide ; pour effacer cette valeur, revenez dans le champ, puis quittez-le.`
+    : `${libelle} : modifié entre-temps. La fiche contient maintenant « ${actuelle === "" ? "vide" : actuelle} ». Votre saisie est gardée ; pour remplacer cette valeur, revenez dans le champ, puis quittez-le.`;
+
+/** Le même avis pour ce qui ne s'écrit pas en une valeur (liste, cases à cocher). */
+export const avisEcartSansValeur = (libelle: string): string => `${libelle} : modifié entre-temps. Votre saisie est gardée ; enregistrez pour la remplacer.`;
 
 export interface OptionsEnvoi {
   /**
@@ -130,10 +157,12 @@ export class SaisieGardee<T> {
   private readonly durables = new Set<number>();
   /** Saisie dont l'appareil garde une copie (`saisie-sur-appareil.ts`). */
   private copiee: { readonly saisie: T } | null = null;
+  private confiee: { saisie: T } | null = null;
   private chaine: Promise<void> = Promise.resolve();
   private readonly ecouteurs = new Set<() => void>();
 
-  constructor(valeur: T, private readonly egal: Egal<T> = Object.is) {
+  /** `champs` : formulaire dont chaque champ se reprend séparément (`fusionnerChamps`). */
+  constructor(valeur: T, private readonly egal: Egal<T> = Object.is, private readonly champs = false) {
     this.courant = ouvrirSaisie(valeur);
     this.vue = valeur;
   }
@@ -143,8 +172,9 @@ export class SaisieGardee<T> {
 
   private poser(e: EtatSaisie<T>) {
     if (e === this.courant) return;
-    this.courant = e;
-    for (const f of [...this.ecouteurs]) f();
+    const lue = this.courant.autre?.valeur ?? null;
+    this.courant = this.champs && e.autre && e.autre !== this.courant.autre ? fusionnerChamps(e as EtatSaisie<T & object>, lue as (T & object) | null) : e;
+    for (const f of [...this.ecouteurs, ...suivis]) f();
   }
 
   /** Rien à garder : ni envoi, ni texte différent du serveur. */
@@ -154,6 +184,7 @@ export class SaisieGardee<T> {
 
   /** Recharger ou fermer la page perdrait quelque chose : texte pas encore envoyé, ou envoi que rien ne reprendrait. */
   enDanger(): boolean {
+    if (this.confiee && this.egal(this.courant.saisie, this.confiee.saisie)) return false;
     const dernier = this.courant.envois.at(-1);
     const surAppareil = this.copiee !== null && this.egal(this.courant.saisie, this.copiee.saisie);
     return (!surAppareil && !this.egal(this.courant.saisie, dernier ? dernier.saisie : this.courant.base)) || this.courant.envois.some((x) => !this.durables.has(x.id));
@@ -161,10 +192,22 @@ export class SaisieGardee<T> {
 
   /** L'appareil garde cette saisie : recharger la rendra. Une frappe de plus la remet en danger jusqu'à sa propre copie. */
   noterCopie(saisie: T) { this.copiee = { saisie }; }
+  /** Le texte tel qu'il est maintenant est dans une file qui survit au rechargement ; `false` : elle l'a rendu. */
+  confier(oui: boolean) { this.confiee = oui ? { saisie: this.courant.saisie } : null; }
 
   affichee(): boolean { return this.ecouteurs.size > 0; }
   /** Repart de la valeur donnée, sans rien garder. */
   reprendre(valeur: T) { this.vue = valeur; this.poser(ouvrirSaisie(valeur)); }
+  /**
+   * Fiche enregistrée par l'écran lui-même, sans `soumettre` : `recue` devient la valeur du serveur, et ce qui a changé
+   * depuis l'envoi reste à enregistrer. La valeur affichée peut retarder : elle a déjà été vue (`recevoir`).
+   */
+  enregistree(envoyee: T, recue: T) {
+    const { saisie } = this.courant;
+    const suite = this.egal(saisie, envoyee) ? recue
+      : this.champs ? { ...recue, ...Object.fromEntries(Object.entries(saisie as object).filter(([k, v]) => !memeContenu(v, envoyee[k as keyof T]))) } : saisie;
+    this.poser({ ...ouvrirSaisie(recue), saisie: suite });
+  }
   /** Oublie le texte pas encore envoyé ; un envoi en cours va jusqu'au bout. */
   abandonnerTexte() { this.taper(this.courant.envois.at(-1)?.saisie ?? this.courant.base); }
   /** Déconnexion ou changement de compte : les envois encore en attente derrière un autre ne partent pas sous le compte suivant. */
@@ -217,7 +260,7 @@ export class SaisieGardee<T> {
 
 /** Saisies non enregistrées gardées quand l'écran est quitté puis rouvert (même clé), jusqu'à la déconnexion. */
 const gardees = new Map<string, SaisieGardee<unknown>>();
-export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>): SaisieGardee<T> {
+export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>, champs = false): SaisieGardee<T> {
   const connue = gardees.get(cle) as SaisieGardee<T> | undefined;
   if (connue) {
     // Rien à garder et plus aucun écran dessus : elle repart de la valeur du serveur. Jamais remplacée par une autre :
@@ -225,7 +268,7 @@ export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>): SaisieGar
     if (connue.propre() && !connue.affichee()) connue.reprendre(valeur);
     return connue;
   }
-  const s = new SaisieGardee(valeur, egal);
+  const s = new SaisieGardee(valeur, egal, champs);
   gardees.set(cle, s as SaisieGardee<unknown>);
   return s;
 }
@@ -233,7 +276,7 @@ export function saisiePour<T>(cle: string, valeur: T, egal?: Egal<T>): SaisieGar
  * Une saisie que l'application retrouverait encore serait perdue par un rechargement. Un écran qui ne la retrouve pas à
  * son retour l'abandonne en se fermant (`abandonnerTexte`) : la question ne porte que sur ce qui peut encore être sauvé.
  */
-export const saisieEnDanger = (): boolean => [...gardees.values()].some((s) => s.enDanger());
+export const saisieEnDanger = (): boolean => [...gardees].some(([cle, s]) => !estReglage(cle) && s.enDanger());
 /**
  * Recharger, fermer l'onglet, quitter le site ou changer de langue : le navigateur demande confirmation tant qu'une saisie
  * serait perdue. Une fois pour toute l'application (`main.tsx`) ; changer d'écran dans Fadi garde la saisie et ne demande rien.
@@ -248,7 +291,47 @@ export function prevenirAvantDePerdre(fenetre: Pick<Window, "addEventListener">)
 
 /** Saisies que le serveur n'a pas encore (texte pas envoyé, ou envoi sans réponse), avec la valeur du serveur dont elles partent. */
 export const saisiesNonEnvoyees = (): { cle: string; saisie: unknown; base: unknown }[] =>
-  [...gardees].filter(([, s]) => !s.propre()).map(([cle, s]) => ({ cle, saisie: s.etat().saisie, base: s.etat().base }));
+  [...gardees].filter(([cle, s]) => !estReglage(cle) && !s.propre()).map(([cle, s]) => ({ cle, saisie: s.etat().saisie, base: s.etat().base }));
+
+/**
+ * Brouillon d'un texte que le serveur ne connaît pas encore (commentaire, réponse, message, invitation, revue) : gardé
+ * sous sa clé quand l'écran est quitté puis rouvert, comme toute saisie, et effacé une fois envoyé. Le premier élément
+ * de la clé est toujours l'objet dont l'accès commande le brouillon (projet, paquet de revue).
+ */
+export const cleBrouillonGarde = (objet: string, ...suite: readonly (string | number | null)[]): string => ["brouillon", objet, ...suite.map((x) => x ?? "")].join(":");
+/**
+ * Réglage d'un panneau que rien n'envoie (cartouche d'une feuille à télécharger, coordonnées à tracer) : retrouvé quand le
+ * panneau est rouvert et oublié comme les autres, mais ni compté comme une saisie à reprendre, ni défendu au rechargement.
+ */
+export const cleReglageGarde = (objet: string, ...suite: readonly (string | number | null)[]): string => ["reglage", objet, ...suite.map((x) => x ?? "")].join(":");
+const estReglage = (cle: string): boolean => cle.startsWith("reglage:");
+/** Un texte commencé attend sous cette clé : l'écran rouvre le formulaire où il a été écrit. */
+export const brouillonGarde = (cle: string): boolean => { const s = gardees.get(cle); return !!s && !s.propre(); };
+/**
+ * Après un envoi accepté, l'écran affiché ou non : le brouillon est effacé s'il est encore ce qui a été envoyé. Rend
+ * `false` s'il a changé depuis (le texte suivant reste).
+ */
+export function viderBrouillonGarde<T>(cle: string, envoye: (courant: T) => boolean): boolean {
+  const s = gardees.get(cle) as SaisieGardee<T> | undefined;
+  s?.confier(false);
+  if (!s || s.propre()) return true;
+  if (!envoye(s.etat().saisie)) return false;
+  s.abandonnerTexte();
+  return true;
+}
+/** Brouillon confié à la file des envois (il reste à l'écran jusqu'à l'accord du serveur), ou rendu par elle. */
+export const confierBrouillonGarde = (cle: string, oui: boolean): void => gardees.get(cle)?.confier(oui);
+
+/** La clé nomme cet objet (projet) : `etape:<projet>:<étape>:<champ>`, `brouillon:<projet>:…`. */
+export const cleDe = (cle: string, objet: string): boolean => cle.split(":").includes(objet);
+/** Projet devenu inaccessible : ses saisies ne peuvent plus partir. */
+export function oublierSaisiesDe(objet: string): void {
+  for (const [cle, s] of [...gardees]) if (cleDe(cle, objet)) { s.fermer(); s.abandonnerTexte(); gardees.delete(cle); }
+}
+
+/** Prévenu quand une saisie gardée change (compte des saisies à reprendre). */
+const suivis = new Set<() => void>();
+export const suivreSaisies = (f: () => void): (() => void) => { suivis.add(f); return () => { suivis.delete(f); }; };
 
 /** Demande de création restée sans réponse : son contenu et sa clé. */
 export interface MemoireDemande { demande: { contenu: string; cle: string } | null }
@@ -258,6 +341,15 @@ export function demandePour(bouton: string): MemoireDemande {
   let m = demandes.get(bouton);
   if (!m) demandes.set(bouton, m = { demande: null });
   return m;
+}
+/**
+ * Clé à joindre à une demande de création : la même tant que le même contenu n'a pas été accepté, écran quitté ou non, pour
+ * que le serveur la reconnaisse. À oublier une fois la demande acceptée (`demandePour(bouton).demande = null`).
+ */
+export function cleDeDemande(bouton: string, contenu: unknown, nouvelleCle: () => string = () => crypto.randomUUID()): string {
+  const m = demandePour(bouton), texte = empreinte(contenu);
+  if (m.demande?.contenu !== texte) m.demande = { contenu: texte, cle: nouvelleCle() };
+  return m.demande.cle;
 }
 /** À la déconnexion et au changement de compte. */
 export function oublierSaisies() {

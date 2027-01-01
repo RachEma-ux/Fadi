@@ -141,6 +141,20 @@ try {
   const nbCopie = await nbFaces();
   const suite = await attendreChezFadi((l) => l["Copie de travail"]?.faces === nbCopie);
   check("enregistrer sous : la suite du dessin va dans la copie, l'original reste tel quel", suite["Copie de travail"]?.faces === nbCopie && Object.values(suite).find((p) => p.id === "brouillon")?.faces === nbQuittee, JSON.stringify(suite));
+  // Relues après rechargement : la copie, ouverte en dernier, puis l'original.
+  await page.reload();
+  await page.waitForFunction((n) => window.fadiPlanche && Object.keys(window.fadiPlanche.modele().racine.faces).length === n, nbCopie);
+  await enregistree();
+  await ouvrirPlanche("brouillon");
+  await attendreFaces(nbQuittee);
+  check("enregistrer sous, puis recharger : la copie et l'original se rouvrent chacun avec leur dessin", (await nbFaces()) === nbQuittee && nbCopie > nbQuittee, `copie ${nbCopie}, original ${nbQuittee}`);
+  const copieId = suite["Copie de travail"].id;
+  await menuFerme();
+  await ouvrirPlanche(copieId);
+  await attendreFaces(nbCopie);
+  await menuFerme();
+  for (const k of ["Control+Shift+Space", "Shift+V"]) await page.locator("[data-planche-vue]").focus().then(() => page.keyboard.press(k));
+  await page.locator("[data-planche-panneau='brouillon']").waitFor();
   // Un geste fait pendant qu'une Planche s'ouvre encore : l'écran tient le dessin d'une autre, rien n'en est pris.
   const retenirLecture = (cle) => page.evaluate((k) => {
     const lire = IDBObjectStore.prototype.get;

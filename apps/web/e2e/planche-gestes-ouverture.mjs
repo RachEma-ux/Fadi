@@ -1,6 +1,6 @@
 /**
  * Recette « Gestes pendant une ouverture » de la Planche : l'écran tient encore le dessin de la Planche quittée. Un jalon,
- * une présentation, un envoi à Blender, le choix d'un conflit et une session de dessin ne prennent pas ce dessin sous le nom
+ * une présentation, une image, un envoi à Blender, le choix d'un conflit et une session de dessin ne prennent pas ce dessin sous le nom
  * de la Planche qui s'ouvre. Une session ouverte ou rejointe pendant un changement de Planche n'écrit rien dans l'autre.
  * Aucune erreur JavaScript. Captures dans OUT.
  *
@@ -134,7 +134,9 @@ try {
   await hote.ouvrirPlanche("brouillon");
   await hote.attendreFaces(nbA);
   await hote.enregistree();
+  const nomA = (await hote.planches()).brouillon.nom;
   const jalonsDe = async (id) => (await hote.appel("GET", `/sandbox/planches/${id}/versions`)).body?.registre?.jalons ?? [];
+  const emissionsDe = async (id) => (await hote.appel("GET", `/sandbox/planches/${id}/versions`)).body?.registre?.emissions ?? [];
   const jusqua = async (lire, bon) => {
     let v = await lire();
     for (const fin = Date.now() + 20000; Date.now() < fin && !bon(v); await hote.page.waitForTimeout(250)) v = await lire();
@@ -166,6 +168,21 @@ try {
   const contenu = await jusqua(async () => (await hote.appel("GET", `/sandbox/planches/${voisine}/jalons/${jalons.find((j) => j.nom === "À temps")?.id}`)).body, (c) => !!c?.contenu);
   const nbJalon = contenu?.contenu ? Object.keys((typeof contenu.contenu === "string" ? JSON.parse(contenu.contenu) : contenu.contenu).racine.faces).length : -1;
   check("jalon posé une fois la Planche ouverte : il fige le dessin de cette Planche", nbJalon === nbB && (await jalonsDe("brouillon")).length === 0, `${nbJalon} faces pour ${nbB}`);
+
+  // --- Fichier tiré de l'écran : nom et registre du dessin affiché ---------------------------------------------------------
+  await hote.retenir("sandbox-planche-brouillon");
+  await hote.ouvrirPlanche("brouillon");
+  await hote.retenue();
+  await hote.menuFerme();
+  const [fichier] = await Promise.all([hote.page.waitForEvent("download"), (async () => {
+    await hote.actionner("[data-planche-menu-ouvrir]");
+    await hote.page.locator("[data-planche-menu-item='png']").waitFor({ state: "attached" });
+    await hote.actionner("[data-planche-menu-item='png']");
+  })()]);
+  await hote.rendre();
+  await hote.attendreFaces(nbA);
+  const emises = await jusqua(() => emissionsDe(voisine), (l) => l.length > 0);
+  check("image tirée pendant une ouverture : elle porte le nom de son dessin et se note dans son registre", fichier.suggestedFilename() === "Voisine.png" && emises.some((e) => e.fichier === "Voisine.png") && (await emissionsDe("brouillon")).length === 0, `${fichier.suggestedFilename()} · ${JSON.stringify(emises)}`);
 
   // --- Présentation publiée -----------------------------------------------------------------------------------------------
   const publiees = async () => (await hote.appel("GET", "/sandbox/presentations")).body.presentations.length;
@@ -382,8 +399,8 @@ try {
   await lea.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
   await lea.attendreFaces(nbSession).catch(() => undefined);
   await lea.enregistree();
-  const chezLea = await lea.planches();
-  check("rejoindre une session pendant que sa Planche s'ouvre : le dessin de Léa ne reçoit rien de la session", avantRendre === nbLea + 1 && [nbLea, avantRendre].includes(chezLea.brouillon.faces), `${nbLea} puis ${avantRendre} · ${JSON.stringify(chezLea)}`);
+  const chezLea = await jusqua(lea.planches, (l) => l.brouillon.faces === avantRendre);
+  check("rejoindre une session pendant que sa Planche s'ouvre : le dessin de Léa garde son dernier trait et ne reçoit rien de la session", avantRendre === nbLea + 1 && chezLea.brouillon.faces === avantRendre, `${nbLea} puis ${avantRendre} · ${JSON.stringify(chezLea)}`);
   check("rejoindre une session pendant que sa Planche s'ouvre : la session ne reçoit rien du dessin de Léa", (await lea.nbFaces()) === nbSession && (await hote.nbFaces()) === nbSession, `hôte ${await hote.nbFaces()}, Léa ${await lea.nbFaces()}, attendu ${nbSession}`);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {

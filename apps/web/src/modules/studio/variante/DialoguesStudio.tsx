@@ -85,7 +85,7 @@ export function DialoguesStudio({ dialogue, surFermer, disponible, raison, surEx
     {dialogue === "maj-planche" && majPlanche?.id && <DialogueMajPlanche portee={portee} plancheId={majPlanche.id} interrompu={majPlanche.planches.some((p) => p.id === majPlanche.id && p.interrompu)} brouillonNonEnregistre={brouillonNonEnregistre} surEcrite={majPlanche.surEcrite} surFermer={surFermer} />}
     {dialogue === "modeles-externes" && <PanneauModelesExternes {...portee} brouillon={drawing} modifiable={modifiable} ecriture={ecritureServeur} brouillonNonEnregistre={brouillonNonEnregistre}
       surFermer={surFermer} surAjouter={surImporterIfc ?? (() => false)} />}
-    {dialogue === "feuille" && <PanneauFeuille doc={revision} revisionId={portee.revisionId} brouillonNonEnregistre={brouillonNonEnregistre} surFermer={surFermer} cartouche={cartouche()} />}
+    {dialogue === "feuille" && <PanneauFeuille doc={revision} projectId={portee.projectId} studyId={portee.studyId} revisionId={portee.revisionId} brouillonNonEnregistre={brouillonNonEnregistre} surFermer={surFermer} cartouche={cartouche()} />}
     {dialogue === "dossier" && <PanneauDossier {...portee} revision={revision} brouillonNonEnregistre={brouillonNonEnregistre} surFermer={surFermer} />}
     {dialogue === "echanges" && <PanneauEchanges surFermer={surFermer} />}
     {dialogue === "approbation" && <DialogueApprobation projectId={portee.projectId} studyId={portee.studyId} surFermer={surFermer} />}

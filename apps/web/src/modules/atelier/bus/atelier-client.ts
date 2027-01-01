@@ -61,13 +61,15 @@ type Ecouteur = () => void;
 
 const nouvelId = (): string => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
-function versEntree(projectId: string, lot: LotEnAttente, ordre: number): LotEntry {
-  return { id: `${projectId}|${lot.enveloppe.requestId}`, projectId, requestId: lot.enveloppe.requestId, enveloppe: JSON.stringify(lot.enveloppe), label: lot.enveloppe.label, etat: lot.etat, detail: lot.detail ? JSON.stringify(lot.detail) : null, creeA: lot.creeA, ordre, ...(lot.lus ? { lus: JSON.stringify(lot.lus) } : {}) };
+function versEntree(projectId: string, lot: LotEnAttente, ordre: number, proprietaire: boolean): LotEntry {
+  return { id: `${projectId}|${lot.enveloppe.requestId}`, projectId, requestId: lot.enveloppe.requestId, enveloppe: JSON.stringify(lot.enveloppe), label: lot.enveloppe.label, etat: lot.etat, detail: lot.detail ? JSON.stringify(lot.detail) : null, creeA: lot.creeA, ordre, ...(lot.lus ? { lus: JSON.stringify(lot.lus) } : {}), ...(proprietaire ? { proprietaire } : {}) };
 }
 
 function depuisEntree(e: LotEntry): LotEnAttente {
   return { enveloppe: JSON.parse(e.enveloppe) as Enveloppe, etat: e.etat, creeA: e.creeA, detail: e.detail ? (JSON.parse(e.detail) as Record<string, unknown>) : null, ...(e.lus ? { lus: JSON.parse(e.lus) as Record<string, string> } : {}) };
 }
+
+interface OptionsClient { readOnly?: boolean; proprietaire?: boolean }
 
 export class AtelierClient {
   private instantane: InstantaneClient;
@@ -93,11 +95,15 @@ export class AtelierClient {
 
   constructor(
     public readonly projectId: string,
-    options: { readOnly?: boolean } = {},
+    options: OptionsClient = {},
   ) {
+    this.proprietaire = options.proprietaire ?? false;
     this.instantane = { etat: modeleVide(), revision: 0, revisionServeur: 0, nativeId: "", chargement: "initial", erreur: null, lots: [], journal: [], dernierEffets: null, envoiEnCours: false, readOnly: options.readOnly ?? false, horsLigne: false };
     this.compte.addEventListener("abort", () => this.arreter(), { once: true });
   }
+
+  /** Rôle du compte dans ce projet, noté sur chaque lot en file (mise de côté après une expiration). */
+  proprietaire: boolean;
 
   get termine(): boolean { return this.compte.aborted; }
 
@@ -188,7 +194,7 @@ export class AtelierClient {
     const lot: LotEnAttente = { enveloppe, etat: "local", creeA: new Date().toISOString(), detail: null, ...(options.lus ? { lus: Object.fromEntries(options.lus.map((id) => [id, empreinteObjet(this.instantane.etat, id)])) } : {}) };
     this.emettre({ etat: r.etat, revision: this.instantane.revision + 1, lots: [...this.instantane.lots, lot], dernierEffets: r.effets });
     if (this.termine) return { effets: r.effets, requestId: enveloppe.requestId };
-    try { await localStore.putLot(versEntree(this.projectId, lot, this.ordre++)); }
+    try { await localStore.putLot(versEntree(this.projectId, lot, this.ordre++, this.proprietaire)); }
     catch { /* Le lot et l'aperçu restent en mémoire ; queuePersistenceStore expose l'échec et bloque l'envoi. */ }
     void this.envoyer();
     return { effets: r.effets, requestId: enveloppe.requestId };
@@ -407,7 +413,7 @@ export class AtelierClient {
   private async persisterLots(): Promise<void> {
     if (this.termine) return;
     const lots = this.instantane.lots;
-    await Promise.allSettled(lots.map((l, i) => localStore.putLot(versEntree(this.projectId, l, i))));
+    await Promise.allSettled(lots.map((l, i) => localStore.putLot(versEntree(this.projectId, l, i, this.proprietaire))));
     this.ordre = lots.length;
   }
 
@@ -583,12 +589,13 @@ if (typeof window !== "undefined") window.addEventListener(EVENEMENT_POSITION_MA
 export { atelierClientExistant };
 
 /** Un client par projet et par onglet (la file locale est partagée par Dexie). */
-export function atelierClient(projectId: string, options: { readOnly?: boolean } = {}): AtelierClient {
+export function atelierClient(projectId: string, options: OptionsClient = {}): AtelierClient {
   let c = atelierClientExistant(projectId);
   if (!c) {
     c = new AtelierClient(projectId, options);
     inscrireClientOuvert(projectId, c);
     c.demarrage = c.demarrer();
   } else if (options.readOnly !== undefined) c.setReadOnly(options.readOnly);
+  if (options.proprietaire !== undefined) c.proprietaire = options.proprietaire;
   return c;
 }

@@ -10,8 +10,8 @@ import { lireSaisieEmplacementGeoData, SOURCE_ALTITUDE_MAX, type ChampEmplacemen
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ErreurGeoData, type EmplacementRecu } from "../client";
 import { derniereLecture } from "../etat/derniere-lecture";
-import { reprendreSiInchange } from "../../../lib/saisie-gardee";
-import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
+import { cleBrouillonGarde, memeContenu, reprendreSiInchange } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde, useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 /** Libellé du bouton et du panneau, tel que demandé par le maître d'ouvrage. */
 export const LIBELLE_EMPLACEMENTS = "Emplacements Projets";
@@ -47,6 +47,10 @@ const VIDE: Saisie = { lieu: "", latitude: "", longitude: "", altitude: "", alti
 const texte = (n: number | null | undefined, decimales = 6): string => (n === null || n === undefined ? "" : String(Number(n.toFixed(decimales))).replace(".", ","));
 const saisieDe = (e: EmplacementGeoData): Saisie => ({ lieu: e.lieu, latitude: texte(e.latitude), longitude: texte(e.longitude), altitude: texte(e.altitude, 2),
   altitudeSource: e.altitudeSource ?? "", altitudeStatut: e.altitudeStatut ?? "", nord: texte(e.nord, 2) });
+/** Formulaire en cours : la saisie et l'emplacement qu'elle modifie ; gardé quand le panneau est fermé. */
+interface Redaction { saisie: Saisie; edite: EmplacementRecu | null }
+const REDACTION_VIDE: Redaction = { saisie: VIDE, edite: null };
+const redactionUtile = (r: Redaction) => !memeContenu(r.saisie, r.edite ? saisieDe(r.edite) : VIDE);
 const message = (e: unknown) => (e instanceof ErreurGeoData ? e.message : "Opération impossible.");
 const coordonnees = (e: EmplacementGeoData) => `${texte(e.latitude)}° N, ${texte(e.longitude)}° E`;
 
@@ -62,8 +66,8 @@ export function PanneauEmplacements(p: {
 }) {
   const [liste, setListe] = useState<EmplacementRecu[] | null>(null);
   const [erreurListe, setErreurListe] = useState<string | null>(null);
-  const [saisie, setSaisie] = useState<Saisie>(VIDE);
-  const [edite, setEdite] = useState<EmplacementRecu | null>(null);
+  const [{ saisie, edite }, setRedaction] = useBrouillonGarde<Redaction>(cleBrouillonGarde("geodata", "emplacement"), REDACTION_VIDE, redactionUtile);
+  const setSaisie = (f: (s: Saisie) => Saisie) => setRedaction((r) => ({ ...r, saisie: f(r.saisie) }));
   const [champFaux, setChampFaux] = useState<ChampEmplacementGeoData | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const { enCours, lancer } = useUnSeulEnvoi("geodata.emplacement");
@@ -76,7 +80,7 @@ export function PanneauEmplacements(p: {
   useEffect(() => { void charger(); }, [charger]);
 
   const altitudeSaisie = saisie.altitude.trim() !== "";
-  const nouveau = () => { formulaire.current += 1; setEdite(null); setSaisie(VIDE); setChampFaux(null); setErreur(null); };
+  const nouveau = () => { formulaire.current += 1; setRedaction(REDACTION_VIDE); setChampFaux(null); setErreur(null); };
   const remplirCentre = () => {
     const c = p.centre();
     if (!c) return;
@@ -91,9 +95,8 @@ export function PanneauEmplacements(p: {
       const e = await lancer({ id: edite?.id ?? null, revision: edite?.revision ?? null, ...r.emplacement }, (cle) => (edite ? api.modifierEmplacement(edite.id, edite.revision, r.emplacement) : api.creerEmplacement(r.emplacement, cle)));
       if (!e) return;
       if (formulaire.current === ouvert) {
-        setEdite(e);
         // Ce qui a été tapé pendant l'envoi reste dans le formulaire, à enregistrer ensuite.
-        setSaisie(reprendreSiInchange(saisie, saisieDe(e)));
+        setRedaction((r) => ({ saisie: reprendreSiInchange(saisie, saisieDe(e))(r.saisie), edite: e }));
       }
       p.onAnnonce(`Emplacement « ${e.lieu} » enregistré.`);
       await charger();
@@ -117,16 +120,16 @@ export function PanneauEmplacements(p: {
         {CHAMPS.map((c) => (<Fragment key={c.cle}>
           <label className="gd-champ">{c.libelle}
             <input value={saisie[c.cle]} inputMode={c.decimal ? "decimal" : "text"} maxLength={c.cle === "lieu" ? 120 : 32} aria-invalid={champFaux === c.cle}
-              onChange={(e) => setSaisie(saisirChamp(saisie, c.cle, e.target.value))} data-gd-emplacement-champ={c.cle} />
+              onChange={(e) => { const v = e.target.value; setSaisie((s) => saisirChamp(s, c.cle, v)); }} data-gd-emplacement-champ={c.cle} />
           </label>
           {c.cle === "altitude" && altitudeSaisie && <>
             <label className="gd-champ">Source de l'altitude (facultative)
               <input value={saisie.altitudeSource} maxLength={SOURCE_ALTITUDE_MAX} aria-invalid={champFaux === "altitudeSource"}
-                onChange={(e) => setSaisie({ ...saisie, altitudeSource: e.target.value })} data-gd-emplacement-champ="altitudeSource" />
+                onChange={(e) => { const v = e.target.value; setSaisie((s) => ({ ...s, altitudeSource: v })); }} data-gd-emplacement-champ="altitudeSource" />
             </label>
             <label className="gd-champ">Statut de l'altitude
               <select value={saisie.altitudeStatut} aria-invalid={champFaux === "altitudeStatut"}
-                onChange={(e) => setSaisie({ ...saisie, altitudeStatut: e.target.value })} data-gd-emplacement-champ="altitudeStatut">
+                onChange={(e) => { const v = e.target.value; setSaisie((s) => ({ ...s, altitudeStatut: v })); }} data-gd-emplacement-champ="altitudeStatut">
                 {STATUTS_ALTITUDE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </label>
@@ -155,7 +158,7 @@ export function PanneauEmplacements(p: {
             <div className="gd-actions">
               <a className="gd-bouton-lien" href={adressePlanche(e.id)} data-gd-emplacement-planche={e.id}>Ouvrir dans Planche</a>
               <button type="button" onClick={() => p.onCentrer({ lon: e.longitude, lat: e.latitude })}>Centrer</button>
-              <button type="button" onClick={() => { formulaire.current += 1; setEdite(e); setSaisie(saisieDe(e)); setChampFaux(null); setErreur(null); }} data-gd-emplacement-modifier={e.id}>Modifier</button>
+              <button type="button" onClick={() => { formulaire.current += 1; setRedaction({ saisie: saisieDe(e), edite: e }); setChampFaux(null); setErreur(null); }} data-gd-emplacement-modifier={e.id}>Modifier</button>
               <button type="button" onClick={() => void retirer(e)} data-gd-emplacement-retirer={e.id}>Retirer</button>
             </div>
           </li>
