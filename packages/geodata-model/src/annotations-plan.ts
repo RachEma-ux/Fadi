@@ -34,8 +34,18 @@ export const statutsReperes = {
 } as const;
 
 /** Statut d'une valeur, déclaré par la fiche de source avec la version de sa méthode. */
-export interface DeclarationStatut { readonly statut: "mesure" | "estime" | "calcule"; readonly versionMethode: string }
-const schemaDeclarationStatut = z.strictObject({ statut:z.enum(["mesure","estime","calcule"]), versionMethode:id });
+export interface DeclarationStatut {
+  readonly statut: "mesure" | "estime" | "calcule"; readonly versionMethode: string;
+  /** Rôle, dans l'inventaire `archives` de la fiche, de la pièce justificative. Retirée de l'archive, elle emporte la preuve. */
+  readonly piece?: string | undefined;
+}
+const schemaDeclarationStatut = z.strictObject({ statut:z.enum(["mesure","estime","calcule"]), versionMethode:id, piece:id.optional() });
+
+/** Déclaration relue d'une version enregistrée ; illisible, elle ne vaut rien. */
+export function lireDeclarationEnregistree(valeur: unknown): DeclarationStatut | null {
+  const lu = schemaDeclarationStatut.safeParse(valeur);
+  return lu.success ? lu.data : null;
+}
 
 /**
  * Lit la déclaration d'un indicateur. Absente : aucun statut, jamais déduit du titre ni de l'unité.
@@ -45,7 +55,7 @@ export function lireDeclarationStatut(valeur: unknown, calcule: boolean):
   { readonly ok: true; readonly declaration: DeclarationStatut | null } | { readonly ok: false; readonly motif: string } {
   if (valeur === undefined || valeur === null) return { ok:true, declaration:null };
   const lu = schemaDeclarationStatut.safeParse(valeur);
-  if (!lu.success) return { ok:false, motif:"statut mesure, estime ou calcule et version de méthode attendus" };
+  if (!lu.success) return { ok:false, motif:"statut mesure, estime ou calcule et version de méthode attendus, avec au plus le rôle de la pièce justificative" };
   if ((lu.data.statut === "calcule") !== calcule) return { ok:false,
     motif: calcule ? "un indicateur calculé ne se déclare que calcule" : "calcule est réservé à un indicateur calculé par la préparation" };
   return { ok:true, declaration:lu.data };

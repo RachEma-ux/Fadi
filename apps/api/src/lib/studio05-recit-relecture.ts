@@ -19,6 +19,7 @@
 import type { CarteRecit, ContexteSiteStudio05, ResultatReluSite, RevisionEtude } from "@parcours/domain-model";
 import { lireDefinitionDiagramme, lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { droitsCouchePlan } from "./geodata/controle-couche-plan.js";
+import { declarationsOpposables } from "./geodata/pieces-reperes.js";
 import { sourcesProvisoiresAdmises } from "./geodata/provisoires.js";
 import { espacePersonnel, requete, transaction, type Executeur } from "./geodata/acces.js";
 import { referenceDe, type MotifRelecture } from "./geodata/reference-diagramme.js";
@@ -215,7 +216,7 @@ async function motifDiagrammeConfirme(ex: Executeur, espaceId: string, auteur: s
     : lue.empreinte !== ref.empreinte ? "empreinte_divergente"
     : lue.zone.id !== ref.zone.id || lue.zone.revision !== ref.zone.revision ? "zone_divergente"
     : await motifZone(ex, espaceId, ref.zone, verrou) !== null ? "actualisation_requise"
-    : await couchesDiagrammeLisibles(ex, espaceId, d.definition) ? null : "indisponible";
+    : await couchesDiagrammeLisibles(ex, espaceId, d.definition) && await reperesOpposables(ex, d.definition, verrou) ? null : "indisponible";
 }
 
 /**
@@ -241,6 +242,22 @@ async function couchesDiagrammeLisibles(ex: Executeur, espaceId: string, definit
   return carte.couches.every((k) => {
     const r = lignes.find((l) => l.id === k.coucheId && l.version_id === k.versionId);
     return !!r && !!r.attribution?.trim() && !!r.licence?.trim() && droitsCouchePlan(k, r) !== null;
+  });
+}
+
+/**
+ * Repères du diagramme (GDE-L08) : chaque preuve chiffrée est encore déclarée par sa version, avec le même statut et la même
+ * méthode, et sa pièce justificative n'est pas retirée. Simple lecture ; `verrou` retient les pièces pendant le gel, pour
+ * qu'un retrait survenu depuis la relecture complète soit vu ou attende la fin du gel.
+ */
+async function reperesOpposables(ex: Executeur, definition: unknown, verrou: boolean): Promise<boolean> {
+  const reperes = (lireDefinitionDiagramme(definition)?.presentation.annotations ?? []).flatMap((a) =>
+    "repere" in a && a.repere.preuve && a.repere.preuve.statut !== "illustratif" ? [{ version: a.repere.versionId, preuve: a.repere.preuve }] : []);
+  if (reperes.length === 0) return true;
+  const opposables = await declarationsOpposables(ex, reperes.map((r) => r.version), verrou);
+  return reperes.every(({ version, preuve }) => {
+    const d = opposables.get(version)?.get(preuve.indicateurId);
+    return d?.statut === preuve.statut && d.versionMethode === preuve.versionMethode;
   });
 }
 

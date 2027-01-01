@@ -16,7 +16,7 @@ import { METHODE_GDE, spatialGDE } from "../lib/geodata/decoupage-gde.js";
 import { ecrireVersion } from "../lib/geodata/versions.js";
 import { decoupageGdeRouter } from "./geodata/decoupage-gde.js";
 import { ReferenceDiagrammeEtudeSchema, type CarteRecit } from "@parcours/domain-model";
-import { diagrammesCitesLisibles } from "../lib/studio05-recit-relecture.js";
+import { confirmerRecit05, diagrammesCitesLisibles } from "../lib/studio05-recit-relecture.js";
 import { diagrammesRouter, MAX_PUBLIES } from "./geodata/diagrammes.js";
 import { empreinteDiagramme } from "../lib/geodata/reference-diagramme.js";
 import { fondDiagrammeRouter, OBJETS_MAX_FOND } from "./geodata/fond-diagramme.js";
@@ -80,10 +80,13 @@ const FEUILLE_NON_OBJET = `DO $$ DECLARE contrainte text; BEGIN
 END $$;`;
 type Reponse = { status: number } & Record<string, any>;
 const EMPREINTE_SOURCE = "a".repeat(64);
+const EMPREINTE_PIECE = createHash("sha256").update("L08").digest("hex");
 
 export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, corps?: unknown, autre?: boolean, cle?: string) => Promise<Reponse>,
-  jeu: { auteur: string; espace: string; zoneId: string; saisie: Record<string, any>; carte: Composition; versionId: string }) => Promise<void>,
-  avecSuperposition = false, avecReperes = false) {
+  jeu: { auteur: string; espace: string; zoneId: string; saisie: Record<string, any>; carte: Composition; versionId: string; piece: string }) => Promise<void>,
+  avecSuperposition = false, avecReperes: boolean | "piece" = false) {
+  // Pièce justificative citée par la seule déclaration « mesure » (GDE-L08).
+  const piece = `donnees/temoin-l08-${randomUUID()}.txt`;
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
   const serveur = express().use(express.json()).use((req, _res, next) => {
     (req as unknown as { user: { id: string } }).user = { id: req.get("X-Temoin") === "b" ? b : a }; next();
@@ -128,7 +131,7 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
       const declarations: Record<string, unknown> = {};
       for (const [statut,valeur] of [["mesure",0],["estime",5],["calcule",12],["absent",null]] as const) {
         const indicateur=randomUUID();
-        declarations[indicateur]={statut,versionMethode:"v1"};
+        declarations[indicateur]={statut,versionMethode:"v1",...(avecReperes==="piece"&&statut==="mesure"?{piece:"releve"}:{})};
         await pool.query(`INSERT INTO geodata_indicateurs(id,couche_id,titre,unite,nature,methode)
           VALUES($1,$2,$3,'m',$4,'T08 synthétique uniquement')`,[indicateur,coucheId,statut,statut==="calcule"?"calcule":"source"]);
         await pool.query("INSERT INTO geodata_valeurs(indicateur_id,code,valeur,motif_absence) VALUES($1,'T03',$2,$3)",
@@ -147,15 +150,19 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
       await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,' T08-100 ',ST_Point(0,0,4326))",[coucheId]);
       await pool.query("INSERT INTO geodata_valeurs(indicateur_id,code,valeur) VALUES($1,' T08-100 ',201)",[dernier]);
       await pool.query("UPDATE geodata_couches SET nombre_objets=103 WHERE id=$1",[coucheId]);
-      await pool.query("UPDATE geodata_versions SET controles=$2,synthetique=true WHERE id=$1",[versionId,{ok:true,annotations:declarations}]);
+      await pool.query("UPDATE geodata_versions SET controles=$2,synthetique=true WHERE id=$1",[versionId,{ok:true,annotations:declarations,
+        ...(avecReperes==="piece"?{archives:{releve:{fichier:piece,empreinte:EMPREINTE_PIECE}}}:{})}]);
+      if(avecReperes==="piece")await pool.query(`INSERT INTO geodata_fichiers(chemin,role,type_media,taille,empreinte,contenu)
+        VALUES($1,'donnees','text/plain',3,$2,convert_to('L08','UTF8'))`,[piece,EMPREINTE_PIECE]);
     }
     await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [versionId]);
     const carte = { ...COMPOSITION_INITIALE, couches };
     const saisie = { zoneId, revisionZone: 1, nom: "Témoin synthétique", mode: "cercle", carte,
       traces: ["contour", "sommets"].map(type => ({ type, visible: true, opacite: 1 })) };
-    await verifier(appel, { auteur: a, espace, zoneId, saisie, carte, versionId });
+    await verifier(appel, { auteur: a, espace, zoneId, saisie, carte, versionId, piece });
   } finally {
     serveur.close();
+    await pool.query("DELETE FROM geodata_fichiers WHERE chemin=$1", [piece]);
     await pool.query("DELETE FROM users WHERE id=ANY($1::text[])", [[a, b]]);
   }
 }
@@ -592,6 +599,77 @@ export const scenariosDiagrammes: Scenario[] = [
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T08' WHERE id=$1", [versionId]);
     assert.equal((await appel("/"+note.id+"/2")).status,404);
   }, false, true) },
+  { nom: "L08 — pièce justificative retirée : sa preuve n'est plus proposée, relue, publiée, exportée ni citée ; les autres restent", executer: pool => contexte(pool, async (appel, { auteur, zoneId, saisie, carte, versionId, piece }) => {
+    const coucheId=carte.couches[0]!.coucheId;
+    const demande={zoneId,revisionZone:1,carte};
+    const lire=async(references?:unknown[])=>{
+      const r=await appel("/reperes",{...demande,...(references?{references}:{})});
+      assert.equal(r.status,200,JSON.stringify(r));
+      return r.options as any[];
+    };
+    const statuts=(options:any[])=>options.filter(o=>o.preuve.titre!=="Longue série").map(o=>o.preuve.statut).sort();
+    const avant=await lire();
+    assert.deepEqual(statuts(avant),["calcule","estime","illustratif","mesure"]);
+    const option=(statut:string)=>avant.find(o=>o.preuve.statut===statut&&o.preuve.titre!=="Longue série");
+    const annotation=(statut:string)=>({id:randomUUID(),coucheId,texte:statut,position:option(statut).preuve.position??[0.005,0.005],
+      repere:{format:"repere/1",crs:"OGC:CRS84",versionId,couleur:"#123456",trait:"continu",taille:20,epaisseur:2,angle:0,preuve:option(statut).preuve}});
+    const publier=async(...lesquels:string[])=>{
+      const r=await appel("",{...saisie,annotations:lesquels.map(annotation)});
+      assert.equal(r.status,200,JSON.stringify(r));
+      assert.equal((await appel(`/${r.id}/publier`,{attendue:1})).status,200);
+      return r.id as string;
+    };
+    const touche=await publier("mesure","estime"),voisin=await publier("estime","calcule");
+    const brouillon=await appel("",{...saisie,annotations:[annotation("mesure")]});
+    assert.equal(brouillon.status,200,JSON.stringify(brouillon));
+    const {publies}=await appel(`/publies?zoneId=${zoneId}`);
+    const citer=(id:string)=>[{format:"studio05-recit/2",id:"c-"+randomUUID(),titre:"",legende:"",mode:"Territorial / SIG",vue:"Plan 2D",
+      reference:{genre:"diagramme",diagramme:ReferenceDiagrammeEtudeSchema.parse(publies.find((x:any)=>x.reference.id===id).reference)}}] as CarteRecit[];
+    const figer=async(id:string)=>{
+      const c=await pool.connect();
+      try{await c.query("BEGIN");return (await confirmerRecit05(c,auteur,randomUUID(),citer(id))).map(r=>r.motif);}
+      finally{await c.query("ROLLBACK");c.release();}
+    };
+    const etat=async(id:string)=>[(await appel(`/${id}/2`)).status,await diagrammesCitesLisibles(pool,auteur,citer(id)),await figer(id)];
+    const reference={coucheId,indicateurId:option("mesure").preuve.indicateurId,code:option("mesure").preuve.code};
+    const intacts=async()=>{
+      assert.deepEqual(await etat(touche),[200,true,[]]);
+      assert.deepEqual(statuts(await lire([reference])),["calcule","estime","illustratif","mesure"]);
+    };
+    const refuses=async()=>{
+      assert.deepEqual(statuts(await lire()),["calcule","estime","illustratif"]);
+      assert.deepEqual(statuts(await lire([reference])),["calcule","estime","illustratif"]);
+      assert.equal((await appel("",{...saisie,annotations:[annotation("mesure")]})).status,404);
+      assert.equal((await appel(`/${brouillon.id}/1`)).status,404);
+      assert.equal((await appel(`/${brouillon.id}/publier`,{attendue:1})).status,404);
+      assert.deepEqual(await etat(touche),[404,false,["indisponible"]]);
+      // Un autre repère de la même version, sans cette pièce, reste disponible partout.
+      assert.deepEqual(await etat(voisin),[200,true,[]]);
+      assert.equal((await appel("",{...saisie,annotations:[annotation("estime"),annotation("illustratif")]})).status,200);
+    };
+    await intacts();
+    // La version reste publiée, ses droits et la zone ne changent pas : seule la pièce est retirée.
+    await pool.query("UPDATE geodata_fichiers SET retire_le=now() WHERE chemin=$1",[piece]);
+    await refuses();
+    await pool.query("UPDATE geodata_fichiers SET retire_le=NULL WHERE chemin=$1",[piece]);
+    await intacts();
+    // D'autres octets au même chemin ne sont pas la pièce déclarée.
+    await pool.query("UPDATE geodata_fichiers SET empreinte=$2 WHERE chemin=$1",[piece,"b".repeat(64)]);
+    await refuses();
+    await pool.query("UPDATE geodata_fichiers SET empreinte=$2 WHERE chemin=$1",[piece,EMPREINTE_PIECE]);
+    // Le gel retient la pièce jusqu'à la fin de sa transaction ; la simple lecture ne la retient pas.
+    const gel=await pool.connect();
+    try{
+      await gel.query("BEGIN");
+      assert.deepEqual(await confirmerRecit05(gel,auteur,randomUUID(),citer(touche)),[]);
+      const libres=async()=>(await pool.query("SELECT chemin FROM geodata_fichiers WHERE chemin=$1 FOR UPDATE SKIP LOCKED",[piece])).rowCount;
+      assert.equal(await libres(),0);
+      await gel.query("ROLLBACK");
+      await gel.query("BEGIN");
+      assert.equal(await diagrammesCitesLisibles(gel,auteur,citer(touche)),true);
+      assert.equal(await libres(),1);
+    }finally{await gel.query("ROLLBACK");gel.release();}
+  }, false, "piece") },
   { nom: "X-171 — la fiche de source déclare le statut, le chargement l'inscrit, la vue le propose", executer: pool => contexte(pool, async (appel, { zoneId, carte }) => {
     const cle="x171-"+randomUUID();
     const lu=validerGeoJSON({type:"FeatureCollection",features:[{type:"Feature",properties:{code:"P1",h:12.5,n:3},geometry:{type:"Point",coordinates:[0.004,0.004]}}]});

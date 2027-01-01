@@ -54,7 +54,7 @@ import { Client, Pool, type PoolClient } from "pg";
 import { validerDefinitionTableauDeBord, type DefinitionTableauDeBord, validerDeclarationTerritoire, bornesRobustes, estMotifAbsence, lireDroits, type MotifAbsence, MAX_PIXELS_RASTER, OBJETS_PAR_COUCHE, validerDeclarationRaster, validerGeoJSON, verifierUsage, validerQualification, lireQualification, qualificationAdmise, type Qualification, type ClasseRaster, type DescriptionRaster, type ObjetImporte, type PaletteRaster, type StyleCouche, accord } from "@parcours/geodata-model";
 import { lireGeoTiff, type GrilleRaster } from "../lib/geodata/raster.js";
 import { lireGeoPackage } from "../lib/geodata/geopackage.js";
-import { empreinteAttendue, suiteAnnexes } from "../lib/geodata/empreinte-fiche.js";
+import { avecStatutsDeclares, empreinteAttendue, suiteAnnexes } from "../lib/geodata/empreinte-fiche.js";
 import { lireConcepts } from "../lib/geodata/annexes.js";
 import { codesDesObjets, ecrireVersion, type IndicateurDeclare, type LigneDouar } from "../lib/geodata/versions.js";
 import { chargerTerritoires, NiveauAbsent } from "../lib/geodata/territoires.js";
@@ -584,7 +584,7 @@ async function importer(chemin: string, preparateur: string | null) {
     definitionBord = d.definition;
   }
   const lues = { douars: douars ?? undefined, concepts: concepts ?? undefined, tableau: tableauBord ?? undefined, prixPublies: prix ?? undefined };
-  const empreinte = tableau ? createHash("sha256").update(`${empreinteFichier}:${tableau.empreinte}${suiteAnnexes(lues, (x) => x.empreinte)}`).digest("hex") : empreinteFichier;
+  const empreinte = avecStatutsDeclares(tableau ? createHash("sha256").update(`${empreinteFichier}:${tableau.empreinte}${suiteAnnexes(lues, (x) => x.empreinte)}`).digest("hex") : empreinteFichier, fiche);
   let crsSource = "WGS 84 (CRS84)";
   let objets: ObjetImporte[] = [];
   let controles: Record<string, unknown> & { ok: boolean };

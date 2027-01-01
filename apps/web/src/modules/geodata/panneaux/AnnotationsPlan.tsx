@@ -10,20 +10,45 @@ type Option = { coucheId:string; versionId:string; preuve:PreuveRepere };
 type Catalogue = { options:Option[]; ancre:[number,number]; suite?:string[] };
 type Point = [number,number];
 
+const cleRelue=(a:AnnotationPlan)=>canonique([a.id,a.coucheId,a.repere.versionId,a.repere.preuve]);
+const REFERENCES_PAR_DEMANDE=100; // borne du serveur
+
+/**
+ * Preuves à relire pour cette carte, dans tout l'historique : Annuler et Rétablir remontrent une preuve absente de l'écran,
+ * elle doit donc avoir été relue elle aussi. Lots bornés ; le premier porte aussi les repères illustratifs.
+ */
+export function preuvesARelire(h:Historique,carte:Etat["carte"]):AnnotationPlan[][]{
+  const vues=new Map<string,AnnotationPlan>();
+  for(const e of [h.present,...h.passe,...h.futur])for(const a of e.annotations??[]){
+    if(a.repere.preuve && carte.couches.some(k=>k.coucheId===a.coucheId&&k.versionId===a.repere.versionId))vues.set(cleRelue(a),a);
+  }
+  const lots:AnnotationPlan[][]=[[]];
+  let references=new Set<string>();
+  for(const a of vues.values()){
+    const p=a.repere.preuve!;
+    if(p.statut==="illustratif"){lots[0]!.push(a);continue;}
+    const reference=canonique([a.coucheId,p.indicateurId,p.code]);
+    if(!references.has(reference)&&references.size===REFERENCES_PAR_DEMANDE){lots.push([]);references=new Set();}
+    references.add(reference);
+    lots.at(-1)!.push(a);
+  }
+  return lots;
+}
+
 // Un retrait de preuve n'est pas une édition annulable. Ne jamais réinstaller
 // la mesure révoquée lors d'un retour arrière ou d'une copie du brouillon.
 export function revaliderAnnotations(h:Historique,carte:Etat["carte"],options:Option[],
   demandees:readonly AnnotationPlan[]):Historique{
   if(h.present.carte!==carte)return h;
   // Seules les preuves présentes au départ de cette requête sont concernées.
-  // Le même repère peut avoir changé de preuve dans une autre révision.
-  const relues=new Map(demandees.map(a=>[a.id,canonique([a.coucheId,a.repere.versionId,a.repere.preuve])]));
+  // Le même repère peut porter une autre preuve dans une autre révision : chacune est relue pour elle-même.
+  const relues=new Set(demandees.map(cleRelue));
   const valides=new Set(options.map(o=>canonique([o.coucheId,o.versionId,o.preuve])));
   const verifier=(a:AnnotationPlan)=>{
     const {versionId,preuve}=a.repere;
     if(!preuve)return a;
     const cle=canonique([a.coucheId,versionId,preuve]);
-    if(relues.get(a.id)!==cle||valides.has(cle))return a;
+    if(!relues.has(cleRelue(a))||valides.has(cle))return a;
     if(!carte.couches.some(k=>k.coucheId===a.coucheId&&k.versionId===versionId))return a;
     return {...a,repere:{...a.repere,preuve:null}};
   };
@@ -40,7 +65,7 @@ export function revaliderAnnotations(h:Historique,carte:Etat["carte"],options:Op
 }
 
 export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,verrou:boolean,modifier:(e:Etat)=>void,
-  actualiser:(f:(h:Historique)=>Historique)=>void){
+  actualiser:(f:(h:Historique)=>Historique)=>void,historique?:Historique){
   const [lecture,recevoir]=useState<{lu:DiagrammeLu;catalogue:Catalogue|null}>();
   const [id,choisir]=useState<string>();
   const [saisie,rechercher]=useState("");
@@ -57,21 +82,24 @@ export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,
   useEffect(()=>{
     if(!actif||!lu)return;
     const numero=++requete.current;
-    const references=annotations.flatMap(({coucheId,repere:{preuve}})=>preuve && preuve.statut!=="illustratif"
-      ? [{coucheId,indicateurId:preuve.indicateurId,code:preuve.code}] : []);
-    const body=JSON.stringify({carte,zoneId:lu.zone.id,revisionZone:lu.zone.revision,references,
-      ...(recherche?{recherche}:{})});
-    const appliquer=(catalogue:Catalogue|null)=>{
-      if(numero!==requete.current)return;
-      recevoir({lu,catalogue});
-      actualiser(h=>revaliderAnnotations(h,carte,catalogue?.options??[],annotations));
-    };
-    void appeler<Catalogue>("/diagrammes/reperes",{method:"POST",body})
-      .then(appliquer,erreur=>{
+    const lots=preuvesARelire(historique??{present:etat,passe:[],futur:[]},carte);
+    lots.forEach((lot,rang)=>{
+      const references=[...new Map(lot.flatMap(({coucheId,repere:{preuve}})=>preuve && preuve.statut!=="illustratif"
+        ? [[canonique([coucheId,preuve.indicateurId,preuve.code]),{coucheId,indicateurId:preuve.indicateurId,code:preuve.code}] as const] : [])).values()];
+      const body=JSON.stringify({carte,zoneId:lu.zone.id,revisionZone:lu.zone.revision,references,
+        ...(recherche?{recherche}:{})});
+      const appliquer=(catalogue:Catalogue|null)=>{
         if(numero!==requete.current)return;
-        if(erreur instanceof ErreurGeoData && [403,404,409,410,422].includes(erreur.statut))appliquer(null);
-        else recevoir({lu,catalogue:null}); // Une panne réseau ne confirme pas un retrait.
-      });
+        if(rang===0)recevoir({lu,catalogue});
+        actualiser(h=>revaliderAnnotations(h,carte,catalogue?.options??[],lot));
+      };
+      void appeler<Catalogue>("/diagrammes/reperes",{method:"POST",body})
+        .then(appliquer,erreur=>{
+          if(numero!==requete.current)return;
+          if(erreur instanceof ErreurGeoData && [403,404,409,410,422].includes(erreur.statut))appliquer(null);
+          else if(rang===0)recevoir({lu,catalogue:null}); // Une panne réseau ne confirme pas un retrait.
+        });
+    });
   },[lu,actif,carte,recherche]);
   const catalogue=lu && lecture?.lu===lu?lecture.catalogue:undefined;
   const visibles=carte.couches.flatMap(c=>c.visible?annotations.filter(a=>a.coucheId===c.coucheId):[]);

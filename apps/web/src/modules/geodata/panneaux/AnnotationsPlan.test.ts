@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COMPOSITION_INITIALE, type AnnotationPlan, type Composition, type PreuveRepere } from "@parcours/geodata-model";
 import { initial, transition } from "../etat/revisions-diagramme";
-import { revaliderAnnotations } from "./AnnotationsPlan";
+import { preuvesARelire, revaliderAnnotations } from "./AnnotationsPlan";
 
 describe("T08 · relecture des repères",()=>{
   const coucheId="temoin",versionId="v1";
@@ -37,6 +37,25 @@ describe("T08 · relecture des repères",()=>{
     }
     expect(transition(h,"annuler").present.annotations?.map(x=>x.repere.preuve)).toEqual([null,null]);
     expect(avant.annotations[0]?.repere.preuve).toBe(preuve);
+  });
+  it("L08 : relit aussi les preuves que seuls Annuler ou Rétablir remontrent",()=>{
+    const nue={...present,annotations:[]};
+    const h={present:nue,passe:[present],futur:[{...present,annotations:[{...a,repere:{...a.repere,preuve:{...preuve,versionMethode:"v2"}}}]}]};
+    const lots=preuvesARelire(h,carte);
+    expect(lots.map(l=>l.map(x=>x.repere.preuve))).toEqual([[h.passe[0]!.annotations[0]!.repere.preuve,h.futur[0]!.annotations[0]!.repere.preuve]]);
+    const relu=revaliderAnnotations(h,carte,[],lots[0]!);
+    for(const sens of ["annuler","retablir"] as const)expect(transition(relu,sens).present.annotations?.[0]?.repere.preuve).toBeNull();
+    // Un repère déjà sans preuve, ou d'une autre version, n'est pas demandé.
+    expect(preuvesARelire({...h,passe:[],futur:[{...present,annotations:[{...a,repere:{...a.repere,preuve:null}},
+      {...a,repere:{...a.repere,versionId:"v0"}}]}]},carte)).toEqual([[]]);
+  });
+  it("L08 : au-delà de cent références, des lots dont chacun ne juge que les siennes",()=>{
+    const beaucoup=Array.from({length:101},(_,i)=>({...a,id:"r"+i,repere:{...a.repere,preuve:{...preuve,code:"c"+i}}}));
+    const plein={...present,annotations:beaucoup};
+    const lots=preuvesARelire({present:plein,passe:[plein],futur:[]},carte);
+    expect(lots.map(l=>l.length)).toEqual([100,1]);
+    const h=revaliderAnnotations({present:plein,passe:[],futur:[]},carte,[],lots[1]!);
+    expect(h.present.annotations?.map(x=>x.repere.preuve===null)).toEqual([...Array(100).fill(false),true]);
   });
   it("ignore une réponse liée à une carte remplacée",()=>{
     expect(revaliderAnnotations(historique,{...carte},[],[a])).toBe(historique);
