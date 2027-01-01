@@ -669,6 +669,10 @@ await page.setViewportSize({ width: 1440, height: 900 });
 await page.locator("[data-planche-reference-fichier]").setInputFiles(`${OUT}/deux-unites.ifc`);
 await page.waitForFunction(() => window.fadiPlanche.panneau() === "references" && document.querySelector("[data-planche-ifc-unite]"));
 check("deux unités, référence : même demande", await dite());
+await choixUnite.selectOption("0.001");
+await importerUnite.click();
+await page.waitForFunction(() => document.querySelectorAll("[data-planche-reference]").length === 1);
+check("deux unités, référence : chargée à l'unité choisie", Object.values((await modele()).annotations?.references ?? {}).map((r) => r.echelle).join() === "0.001");
 await page.locator("[data-planche-menu-ouvrir]").click();
 await page.locator('[data-planche-menu-item="importer"]').click();
 const [choixDeux] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-planche-importer="ifc"]').click()]);
@@ -704,6 +708,14 @@ await imp.locator("[data-planche-import-ifc-etages-ambigus]").waitFor();
 check("import structuré : mêmes avertissements avant d'importer", await avertissements(imp));
 for (const d of await imp.locator("[data-planche-import-ifc-etages-ambigus] summary, [data-planche-import-ifc-ecartes] summary").all()) await d.click();
 await page.locator('[data-planche-panneau="import-ifc"]').screenshot({ path: `${OUT}/ambigu.png` });
+
+// Référence à deux unités, après rechargement : relue à l'échelle déjà choisie, sans nouvelle demande.
+await page.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({ state: "attached" });
+await page.reload({ waitUntil: "load" });
+await page.waitForFunction(() => Object.keys(window.fadiPlanche?.modele().annotations?.references ?? {}).length === 1);
+await deuxTemps("r");
+await page.locator('[data-planche-reference]:not([data-etat="lecture"])').waitFor();
+check("deux unités, référence rechargée : relue sans redemander l'unité", (await page.locator("[data-planche-reference]").getAttribute("data-etat")) === "chargee" && (await demande.count()) === 0);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

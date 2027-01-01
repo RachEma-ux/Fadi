@@ -9599,7 +9599,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             if (!courante()) return;
             const donnees = await lireFichierReference(r.fichier.id, signal);
             if (!courante()) return;
-            const issue = await lireReferenceHorsFil({ format: formatFichier, donnees, archive: true }, signal);
+            // L'échelle retenue au chargement suit la référence : sans elle, un IFC aux unités contradictoires serait refusé à la relecture.
+            const issue = await lireReferenceHorsFil({ format: formatFichier, donnees, archive: true, ...(formatFichier === "ifc" ? { metresParUnite: r.echelle } : {}) }, signal);
             if (issue.genre === "annule") return;
             if (issue.genre === "fichier-reference-lu") etat = { positions: issue.positions };
             else etat = issue.code === "travailleur-indisponible" ? "travailleur-indisponible" : "introuvable";
