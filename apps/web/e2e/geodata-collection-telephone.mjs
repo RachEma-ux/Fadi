@@ -190,16 +190,17 @@ try {
       await page.locator("[data-gd-barre-bas='carte']").click();
       const legende = page.locator("[data-gd-legende-osm]");
       await legende.waitFor();
-      assert.equal(await legende.locator("[data-gd-legende-voirie='principale']").isVisible(), false);
+      assert.equal(await legende.locator("ul").isVisible(), false);
       const bords = await page.evaluate(() => [document.querySelector("[data-gd-legende-osm]").getBoundingClientRect().right, document.querySelector("[data-gd-barre-recherche]").getBoundingClientRect().left]);
       assert.ok(bords[0] <= bords[1], `légende sous la mini-barre : ${bords}`);
       const credits = await page.locator(".maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib").boundingBox(), cadre = await legende.boundingBox();
       assert.ok(credits.height > 0 && cadre.y + cadre.height <= credits.y + 1, `légende sur les crédits de la carte : ${JSON.stringify({ credits, cadre })}`);
-      const bascule = await legende.locator("[data-gd-legende-bascule]").boundingBox();
+      const bascule = await legende.locator("[data-gd-legende-plier]").boundingBox();
       assert.ok(bascule.height >= 44, `légende repliée : ${bascule.height} px à toucher`);
       await photo("legende-pliee");
       await legende.locator("[data-gd-legende-plier]").click();
-      assert.equal(await legende.locator("[data-gd-legende-voirie='principale']").isVisible(), true);
+      // Hors ligne, la voirie est dite « non lue » : la liste s'ouvre, avec son avis ou ses signes.
+      assert.ok(await legende.locator("ul").isVisible() && await legende.locator("li").count() > 0);
       assert.equal(await legende.locator("[data-gd-legende-plier]").getAttribute("aria-expanded"), "true");
       await photo("legende-depliee");
       etape("légende repliée, dépliée au toucher");
