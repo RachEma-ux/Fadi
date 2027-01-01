@@ -2,7 +2,7 @@
  * Ombres d'un lien de consultation (EXT-287) : la personne choisit la date et l'heure, ou rejoue la journée, dans sa seule
  * vue. Rien n'est enregistré ; ni la latitude, ni le nord, ni la place du soleil ne sont écrits à l'écran.
  */
-import { dateDuRang, heuresSoleilLeve, instantSolaireCivil, positionSoleil, rangDuJour, type InstantOmbres, type OmbresDuLien, type TableFuseauSolaire } from "@parcours/sandbox-planche-model";
+import { anneesProposees, dateDuRang, heuresSoleilLeve, instantSolaireCivil, positionSoleil, rangDuJour, type InstantOmbres, type OmbresDuLien, type TableFuseauSolaire } from "@parcours/sandbox-planche-model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
@@ -68,6 +68,7 @@ function Reglages({ ombres, vue, lireFuseau, onTaille, onFermer }: ProprietesPan
   const { annee, jour, heure } = instant, date = useMemo(() => dateDuRang(annee, jour), [annee, jour]);
   const zone = emplacement.fuseau ?? null;
   const pasAPas = useMemo(mouvementReduit, []);
+  const bornes = useMemo(() => anneesProposees(heures, new Date().getFullYear()), [heures]);
 
   useEffect(() => {
     if (!zone) return;
@@ -149,13 +150,13 @@ function Reglages({ ombres, vue, lireFuseau, onTaille, onFermer }: ProprietesPan
             ref={champ}
             type="date"
             required
-            min="1970-01-01"
-            max="2100-12-31"
+            min={`${bornes.min}-01-01`}
+            max={`${bornes.max}-12-31`}
             value={`${annee}-${deux(date.mois)}-${deux(date.jour)}`}
             onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* le champ garde sa saisie au clavier */ } }}
             onChange={(e) => {
               const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value), a = Number(m?.[1]);
-              if (m && a >= 1970 && a <= 2100) choisir({ annee: a, jour: rangDuJour(a, Number(m[2]), Number(m[3])) });
+              if (m && a >= bornes.min && a <= bornes.max) choisir({ annee: a, jour: rangDuJour(a, Number(m[2]), Number(m[3])) });
             }}
             data-consultation-ombres-date
           />

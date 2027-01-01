@@ -46,6 +46,13 @@ export function ombresDuLien(m: Modele): OmbresDuLien | null {
   return { etat: "pret", emplacement: e, heures: heuresFigees(m) };
 }
 
+/** Années proposées autour de l'année en cours ; celles des heures choisies par l'auteur y sont toujours. */
+const ANNEES_AUTOUR = 20;
+export function anneesProposees(heures: readonly InstantOmbres[], courante: number): { readonly min: number; readonly max: number } {
+  const annees = heures.map((h) => h.annee);
+  return { min: Math.max(1970, Math.min(courante - ANNEES_AUTOUR, ...annees)), max: Math.min(2100, Math.max(courante + ANNEES_AUTOUR, ...annees)) };
+}
+
 /** Pas du rejeu d'une journée (heures). */
 export const PAS_REJEU = 0.25;
 /**

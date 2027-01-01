@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Modele } from "./geometrie-libre.js";
 import { ajouterRectangle, modeleVide } from "./geometrie-libre.js";
 import { calculerOmbre, maillagesOmbre, poserOmbres } from "./ombres-capturees.js";
-import { heuresFigees, heuresSoleilLeve, ombresDuLien } from "./ombres-lien.js";
+import { anneesProposees, heuresFigees, heuresSoleilLeve, ombresDuLien } from "./ombres-lien.js";
 import { copieDeConsultation } from "./planche-c3-copie-servie.js";
 import { figerDossierConsultation, type RubriqueConsultation } from "./planche-c3-consultation.js";
 import { v3 } from "./vecteur.js";
@@ -67,4 +67,11 @@ describe("ombres d'un lien de consultation", () => {
     expect(ete.every((h, i) => i === 0 || h - ete[i - 1]! === 0.25)).toBe(true);
     expect(heuresSoleilLeve(e, 2027, { mois: 6, jour: 21 }, (h) => (h >= 12 && h < 13 ? null : 0)).some((h) => h >= 12 && h < 13)).toBe(false);
   });
+});
+
+it("années proposées : vingt ans autour de l'année en cours, et celles que l'auteur a choisies", () => {
+  const h = (annee: number) => ({ annee, jour: 1, heure: 12 });
+  expect(anneesProposees([], 2027)).toEqual({ min: 2007, max: 2047 });
+  expect(anneesProposees([h(1999), h(2027)], 2027)).toEqual({ min: 1999, max: 2047 });
+  expect(anneesProposees([h(2060)], 2095)).toEqual({ min: 2060, max: 2100 });
 });
