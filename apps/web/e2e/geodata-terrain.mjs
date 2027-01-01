@@ -203,7 +203,7 @@ async function verifierArriveeCatalogue(contexte, langue, cas) {
   const initial = lectures();
   attenteCatalogueG14 = new Promise(resolve => { liberer = resolve; });
   try {
-    const demande = page.waitForRequest(/\/terrain\/jeux\?/);
+    const demande = page.waitForRequest(/\/terrain\/jeux(?:\?|$)/);
     await page.goto(`${BASE}/geodata#v=7,47,14,0`);
     const carte = page.locator(".maplibregl-canvas");
     await carte.waitFor();
@@ -211,7 +211,7 @@ async function verifierArriveeCatalogue(contexte, langue, cas) {
     await demande;
     await page.locator("[data-gd-terrain-outil='altitude']").click();
     if (cas.endsWith(" en cours")) attentePointG14 = new Promise(resolve => { rendrePoint = resolve; });
-    const demandePoint = page.waitForRequest(/\/terrain\/point\?/);
+    const demandePoint = page.waitForRequest(/\/terrain\/point(?:\?|$)/);
     await carte.click();
     const requete = await demandePoint;
     const ciel = page.locator("[data-gd-visibilite] [data-gd-ciel]");
@@ -282,7 +282,7 @@ async function verifierArriveeCatalogue(contexte, langue, cas) {
       await motif.filter({ hasText: langue === "fr" ? "Visibilité non évaluée. Le calcul n’est pas autorisé pour cette source." : "Visibility not evaluated. Calculation is not permitted for this source." }).waitFor();
       check("G14 " + langue + " consultation sans calcul", await point.isVisible() && await point.textContent() === altitude
         && !await page.locator("[data-gd-visibilite]").count() && lectures() === initial);
-      const suivant = page.waitForResponse(/\/terrain\/point\?/);
+      const suivant = page.waitForResponse(/\/terrain\/point(?:\?|$)/);
       await carte.click();
       await (await suivant).finished();
       await motif.waitFor();
@@ -373,7 +373,7 @@ async function verifierG14(page, libelle, canevas) {
   for (const action of ["effacer", "changer de fond"]) {
     const posts = () => appels.filter(a => a.startsWith("POST ") && a.includes("/terrain/visibilite")).length;
     const avant = posts();
-    const point = /\/terrain\/point\?/;
+    const point = /\/terrain\/point(?:\?|$)/;
     let liberer;
     attentePointG14 = new Promise(resolve => { liberer = resolve; });
     const demande = page.waitForRequest(point);
