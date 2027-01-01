@@ -92,7 +92,7 @@ it("distingue une zone révisée d'une zone retirée, et n'ouvre rien sans zone 
   // Renommée : même contour, dessinée à sa révision courante.
   base({ actives: [{ id: "etude", revision: 3, revision_geometrie: 2 }, { id: "va", revision: 1 }] });
   expect(await lire()).toMatchObject({ etat: "dessine" });
-  expect(query.mock.calls.findLast(([sql]) => sql === sqlApercuZones)?.[1]).toEqual(["espace", "etude", 3, ["va"], [1], "7"]);
+  expect(query.mock.calls.filter(([sql]) => sql === sqlApercuZones).at(-1)?.[1]).toEqual(["espace", "etude", 3, ["va"], [1], "7"]);
   const sansVariante = { ...zones, variantes: null };
   base({ actives: [{ id: "etude", revision: 2 }, { id: "va", revision: 2 }], lue: sansVariante });
   expect(await lire()).toMatchObject({ variantes: [{ etat: "non_conservee" }] });

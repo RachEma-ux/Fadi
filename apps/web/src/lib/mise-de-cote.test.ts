@@ -153,6 +153,32 @@ describe("mise de côté après une expiration simple", () => {
     poser.mockRestore();
   });
 
+  it("le compte change dans un autre onglet pendant la lecture : cet onglet n'oublie plus rien, le nouveau compte garde le sien", async () => {
+    let encore = true;
+    declarerCollecteurPlanches(async () => ({ ...(await import("../modules/sandbox/planche/mise-de-cote-planches")), collecter: async () => { encore = false; connecter("compte-b"); return { lignes: {}, dessins: 0 }; } }));
+    const avant = valeurs().size;
+    await forgetDevice(qc, { expiree: await empreinteCompte(A), encore: () => encore });
+    expect(JSON.parse(localStorage.getItem("fadi.lastUser")!)).toMatchObject({ id: "compte-b" });
+    expect(valeurs().size).toBe(avant);
+  });
+
+  it("le module de la Planche n'est demandé au retour que si des dessins attendent ce compte", async () => {
+    let demandes = 0;
+    const compter = () => declarerCollecteurPlanches(() => { demandes += 1; return import("../modules/sandbox/planche/mise-de-cote-planches"); });
+    compter();
+    await rendreMiseDeCote(A);
+    expect(demandes).toBe(0);
+    await expirer();
+    demandes = 0;
+    connecter(A);
+    await rendreMiseDeCote(A);
+    expect(demandes).toBe(1);
+    expect(retourMiseDeCote.get()?.lignes.filter((l) => l.genre === "dessin").map((l) => l.nom)).toEqual(["Villa", "Esquisse"]);
+    // Seuls des textes attendent encore : rien à demander à la Planche.
+    await rendreMiseDeCote(A);
+    expect(demandes).toBe(1);
+  });
+
   it("3. rien n'est signalé avant la reconnexion ; un autre compte efface sans rien montrer", async () => {
     await expirer();
     expect(retourMiseDeCote.get()).toBeNull();
