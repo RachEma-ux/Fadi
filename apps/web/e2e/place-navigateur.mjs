@@ -4,6 +4,9 @@
  * - un ancien modèle relisible au serveur est retiré et le dessin s'enregistre ;
  * - quand cela ne suffit plus, la Planche et Paramètres disent ce qui prend la place, et rien de non envoyé n'a disparu ;
  * - la place revenue, « Réessayer » enregistre.
+ * Chromium ne rend la place d'une valeur effacée que depuis son nouveau moteur de stockage ; avant (141, celui de la CI),
+ * rien ne la rend, pas même la suppression de la base. La recette le mesure d'abord. Sur un tel navigateur, le refus levé
+ * par le retrait est imposé à l'écriture, et la place revient par un quota plus grand ; les contrôles sont les mêmes.
  * CAPTURES=1 : images à 390 et 1280 px, en français et en anglais.
  */
 import { mkdirSync } from "node:fs";
@@ -37,9 +40,26 @@ try {
   const occupe = () => page.evaluate(async () => (await navigator.storage.estimate()).usage ?? 0);
   await page.evaluate(() => navigator.serviceWorker?.ready);
   for (let avant = -1, ici = await occupe(); ici !== avant;) { avant = ici; await page.waitForTimeout(1500); ici = await occupe(); }
-  await cdp.send("Storage.overrideQuotaForOrigin", { origin: new URL(BASE).origin, quotaSize: (await occupe()) + 14_000_000 });
-  // Chromium garde sa mesure de la place une trentaine de secondes : le quota posé ne vaut qu'ensuite.
-  await page.waitForTimeout(31000);
+  const rendLaPlace = await page.evaluate(async () => {
+    const nom = "recette-place-rendue", usage = async () => (await navigator.storage.estimate()).usage ?? 0;
+    const db = await new Promise((r, e) => { const o = indexedDB.open(nom); o.onupgradeneeded = () => o.result.createObjectStore("a"); o.onsuccess = () => r(o.result); o.onerror = () => e(o.error); });
+    const faire = (f) => new Promise((r, e) => { const t = db.transaction("a", "readwrite"); f(t.objectStore("a")); t.oncomplete = () => r(); t.onabort = () => e(t.error); });
+    let texte = ""; while (texte.length < 3_000_000) texte += Math.random().toString(36).slice(2);
+    await faire((s) => s.put(texte, 1));
+    const pleine = await usage();
+    await faire((s) => s.delete(1));
+    await new Promise((r) => setTimeout(r, 1000));
+    const rendue = pleine - (await usage()) > 2_000_000;
+    db.close(); indexedDB.deleteDatabase(nom);
+    return rendue;
+  });
+  console.log(`Chromium ${browser.version()} ${rendLaPlace ? "rend" : "ne rend pas"} la place d'une valeur effacée.`);
+  const poserQuota = async (marge) => {
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin: new URL(BASE).origin, quotaSize: (await occupe()) + marge });
+    // Chromium garde sa mesure de la place une trentaine de secondes : le quota posé ne vaut qu'ensuite.
+    await page.waitForTimeout(31000);
+  };
+  await poserQuota(14_000_000);
   /** Écrit ou lit directement la base locale de l'application, comme l'aurait laissée une session précédente. */
   const base = (f, arg) => page.evaluate(async ([source, a]) => {
     const db = await new Promise((r, e) => { const o = indexedDB.open("fadi-local"); o.onsuccess = () => r(o.result); o.onerror = () => e(o.error); });
@@ -67,10 +87,13 @@ try {
     }
     return ecrits;
   });
-  const vider = () => base(async (db, attendre) => {
-    const t = db.transaction("keyValue", "readwrite").objectStore("keyValue");
-    for (const c of await attendre(t.getAllKeys())) if (String(c).startsWith("sandbox-planche-remplissage-")) await attendre(t.delete(c));
-  });
+  const vider = async () => {
+    await base(async (db, attendre) => {
+      const t = db.transaction("keyValue", "readwrite").objectStore("keyValue");
+      for (const c of await attendre(t.getAllKeys())) if (String(c).startsWith("sandbox-planche-remplissage-")) await attendre(t.delete(c));
+    });
+    if (!rendLaPlace) await poserQuota(10_000_000);
+  };
   const cles = () => base(async (db, attendre) => {
     const t = db.transaction(["modelCache", "comPhotos", "keyValue"]);
     return { modeles: await attendre(t.objectStore("modelCache").getAllKeys()), photos: await attendre(t.objectStore("comPhotos").getAllKeys()), dessins: (await attendre(t.objectStore("keyValue").getAllKeys())).filter((c) => c.startsWith("sandbox-planche")).length };
@@ -91,9 +114,23 @@ try {
   await rectangle(0.4, 0.4);
   check("dessin enregistré, place libre", await attendre("enregistre"), await etat.getAttribute("data-sauvegarde"));
 
-  await remplir();
+  if (rendLaPlace) await remplir();
+  else await page.evaluate(() => {
+    // Même refus que Chromium pour les dessins, levé par l'effacement réel de l'ancien modèle.
+    const { put, delete: effacer } = IDBObjectStore.prototype;
+    window.refusImposes = 0;
+    IDBObjectStore.prototype.put = function (...a) {
+      if (this.name === "keyValue" && String(a[0]?.key).startsWith("sandbox-planche")) { window.refusImposes++; throw new DOMException("Quota exceeded.", "QuotaExceededError"); }
+      return put.apply(this, a);
+    };
+    IDBObjectStore.prototype.delete = function (cle) {
+      if (this.name === "modelCache" && cle === "ancien") Object.assign(IDBObjectStore.prototype, { put, delete: effacer });
+      return effacer.call(this, cle);
+    };
+  });
   await rectangle(0.55, 0.45);
   const apresRetrait = await attendre("enregistre");
+  if (!rendLaPlace) check("place juste dépassée : l'écriture a d'abord été refusée", (await page.evaluate(() => window.refusImposes)) > 0);
   const k1 = await cles();
   check("place juste dépassée : l'ancien modèle relisible est retiré et le dessin s'enregistre", apresRetrait && !k1.modeles.includes("ancien") && k1.modeles.includes("recent"), JSON.stringify(k1));
 
