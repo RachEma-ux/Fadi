@@ -2,6 +2,11 @@
 
 Mis à jour : 2027-01-01 (UTC).
 
+## Ombres d'un lien de consultation (EXT-287) · reprise (01.01.2027)
+
+- Deux commits après E95 : l'écran du lien (`consultation/PanneauOmbresLien.tsx`, règles dans `ombres-lien.ts`), puis le sol
+  (`materiauSolOmbre`, `vue-planche.ts`). Prochaine action : relecture, puis petite PR après celle d'E95. Essai serveur avec base : CI.
+
 ## Témoin P.118 de bout en bout (E95) · reprise (01.01.2027)
 
 - Recette `apps/web/e2e/p118-transversal.mjs`, tranche `planche-b`, 70 s en local. Douze cases jugées : 2 acceptées, 10 refusées avec motifs

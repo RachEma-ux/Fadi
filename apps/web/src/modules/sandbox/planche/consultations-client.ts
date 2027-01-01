@@ -4,7 +4,7 @@
  * copie figée, sans compte). Le dessin d'origine n'est jamais modifié par un lien.
  */
 import { corpsJson } from "./corps-compresse";
-import type { FormatDerive, Modele, NiveauDerive } from "@parcours/sandbox-planche-model";
+import { lireTableFuseauSolaire, type FormatDerive, type Modele, type NiveauDerive, type TableFuseauSolaire } from "@parcours/sandbox-planche-model";
 import { relireTexture, type TextureLue } from "./textures-client";
 
 export const ADRESSE_CONSULTATIONS = "/sandbox/consultations";
@@ -91,6 +91,15 @@ export const lienActif = (l: LienConsultation, aujourdhui: string): boolean => l
 export async function lireTextureConsultation(jeton: string, empreinte: string): Promise<TextureLue | null> {
   try {
     return relireTexture((await appeler<{ texture?: unknown }>(`${ADRESSE_CONSULTATION_PUBLIQUE}/${encodeURIComponent(jeton)}/textures/${empreinte}`)).texture);
+  } catch {
+    return null;
+  }
+}
+
+/** Heures légales du lieu de la copie, pour l'étude d'ombres ; `null` si le serveur ne les donne pas. */
+export async function lireFuseauConsultation(jeton: string, zone: string, annee: number): Promise<TableFuseauSolaire | null> {
+  try {
+    return lireTableFuseauSolaire(await appeler<unknown>(`${ADRESSE_CONSULTATION_PUBLIQUE}/${encodeURIComponent(jeton)}/fuseau-solaire?annee=${annee}`), zone);
   } catch {
     return null;
   }

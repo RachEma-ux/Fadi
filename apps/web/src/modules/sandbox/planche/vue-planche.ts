@@ -4833,6 +4833,12 @@ export class VuePlanche {
     else this.rendre();
   }
 
+  /** Soleil déplacé, ombres déjà montrées : rien du modèle n'est refait (rejeu d'une journée). */
+  deplacerSoleil(instant: Pick<OptionsAffichage, "annee" | "jour" | "heure" | "decalage">): void {
+    this.poserOptions(instant);
+    this.rendre();
+  }
+
   /** Pose les options sans redessiner le modèle : une capture enchaîne options et modèle, et ne le dessine qu'une fois. */
   private poserOptions(options: Partial<OptionsAffichage>): void {
     this.options = { ...this.options, ...options };

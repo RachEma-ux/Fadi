@@ -24,6 +24,8 @@
  *                            lecture, liens antérieurs compris ; trop de lectures à la fois → 503 ; révoqué, échu (la veille de l'échéance passée, heure
  *                            suisse), inconnu ou d'un compte qui n'est pas actif → 404 { error: "indisponible" }, sans
  *                            dire lequel.
+ *   GET  /:jeton/fuseau-solaire?annee=AAAA         → table des heures légales du lieu, pour la rubrique « Étude d'ombres » ; le
+ *                            fuseau est celui de la copie, jamais un paramètre. Sinon 404, sans dire pourquoi ;
  *   GET  /:jeton/textures/:empreinte                → { texture } (F12, lot 5c) : état d'une texture servie par le
  *                            serveur, seulement si une matière du dessin figé l'emploie ;
  *   GET  /:jeton/textures/:empreinte/original       → l'original ; GET /:jeton/textures/:empreinte/derives/:niveau.:format
@@ -34,7 +36,7 @@
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { Router, type Response } from "express";
-import { finVisiteRecevable, limiteDessin, lireDossierConsultation, photoSansMetadonnees, VISITE_JOURS_MAX, webpSansMetadonnees, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
+import { finVisiteRecevable, limiteDessin, lireDossierConsultation, ombresDuLien, photoSansMetadonnees, VISITE_JOURS_MAX, webpSansMetadonnees, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { degresDuDessin, pointsDuDessin, projetsTraces, tracerProjets } from "../lib/position-projet.js";
 import { refusDuDessin, positionAccordee, projetsParPoint, tousOuverts } from "../lib/position-accordee.js";
@@ -44,6 +46,7 @@ import { corpsPlanche } from "../lib/corps-planche.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireIsole, type Issue } from "../lib/projet-contenus/lecture-isolee.js";
 import { contenuFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
+import { tableFuseauSolaire } from "../lib/fuseau-solaire.js";
 import { ligneDerive, ligneOriginal, lireTextureRangee, EMPREINTE_TEXTURE } from "../lib/sandbox-textures.js";
 import { DERIVE_TEXTURE } from "./sandbox-textures.js";
 
@@ -228,6 +231,25 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   res.setHeader("X-Robots-Tag", "noindex");
   // Un relais qui comprime la réponse retire `Content-Length` : la taille est annoncée à part, pour l'écran d'attente.
   envoyerAvecDessin(res, { nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure }, "modele", Buffer.from(issue.reponse.copie), "X-Taille-Copie");
+});
+
+/** Heures légales du lieu d'une copie (EXT-287) : mêmes conditions que la rubrique « Étude d'ombres », relues à chaque appel. */
+consultationPubliqueRouter.get("/:jeton/fuseau-solaire", async (req, res) => {
+  const jeton = String(req.params["jeton"]), annee = req.query["annee"];
+  const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Lien indisponible." });
+  if (!/^[A-Za-z0-9_-]{32}$/.test(jeton) || typeof annee !== "string" || !/^\d{4}$/.test(annee)) return indisponible();
+  const r = await pool.query<LigneLien>(
+    `SELECT jeton, proprietaire_id, nom, modele, modele_sans_position FROM sandbox_consultations
+      WHERE jeton = $1
+        AND revoque_le IS NULL AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)
+        AND EXISTS (SELECT 1 FROM users u WHERE u.id = proprietaire_id AND u.status = 'active' AND u.deletion_requested_at IS NULL)`,
+    [jeton],
+  );
+  const l = r.rows[0];
+  const ombres = l && ombresDuLien(l.modele as Modele), fuseau = ombres?.etat === "pret" ? ombres.emplacement.fuseau : undefined;
+  if (!l || !fuseau || !(await positionServie(l))) return indisponible();
+  res.setHeader("X-Robots-Tag", "noindex");
+  res.json(tableFuseauSolaire(fuseau, Number(annee)));
 });
 
 /**

@@ -2,6 +2,13 @@
 
 Mis à jour : 2027-01-01 (UTC).
 
+## Ombres d'un lien de consultation · EXT-287 (01.01.2027)
+
+- **Implémenté en local, non fusionné** : dans un lien qui comprend l'étude d'ombres, le lecteur choisit la date et l'heure, rejoue la
+  journée et reprend les heures de l'auteur, sans rien enregistrer ; site sans nord « non évalué ». Recette `planche-ombres-lien`.
+- **Sol de la Planche** : il reçoit maintenant les ombres quand « Au sol » est coché, sans dessin de plus (41 avant et après sur P.118) ;
+  image identique au pixel sans ombres, ou « Au sol » décoché.
+
 ## Critères d'acceptation (01.01.2027)
 
 - **Critères relus sur `main@9c4879940` (#971), CI verte : 15 sur 18 prouvés, dont 6, 13, 14 et 16 ; J5 prouvé, J6 en partie** ([fiche](CRITERES-ACCEPTATION.md)). Restent 4 et 10 (lot local posé sur #972), puis 7 (E33, E58).

@@ -20,7 +20,7 @@ import { lireModelePlanche } from "./delta.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
 import { jpegSansMetadonnees, pngSansMetadonnees } from "./images-sans-metadonnees.js";
-import { NOM_BALISE_OMBRES } from "./ombres-capturees.js";
+import { NOM_BALISE_OMBRES, OMBRE_ECRITE } from "./ombres-capturees.js";
 import { cotesDuGroupe, estCoteDuTerrain, motifOrigine, objetsDuSiteDesignes, originesLibres, originesObjet, type OrigineSuivie } from "./origine-objets.js";
 import type { ImageTexture } from "./textures.js";
 
@@ -427,6 +427,11 @@ function copier(brut: unknown, nom: string, { position = false, ombres = false, 
   const situes: Situes = position ? { objet: (o) => sansOmbres && !!o.balise && ombre.has(o.balise), libre: () => false } : situesDe(source);
   const racine = copierContexte(source.racine, situes, situes.libre(null));
   const definitions = definitionsPosees(racine, source.definitions, situes);
+  // Étude d'ombres incluse : le texte que Fadi écrit sur chaque ombre capturée, jamais un texte de l'auteur.
+  if (!sansOmbres) for (const o of Object.values(racine.occurrences)) {
+    const d = definitions[o.definition], texte = source.definitions[o.definition]?.description;
+    if (d && o.balise && ombre.has(o.balise) && texte && OMBRE_ECRITE.test(texte)) definitions[d.id] = { ...d, description: texte };
+  }
   const matieres = matieresPosees([racine, ...Object.values(definitions).map((d) => d.contenu)]);
   const materiauxSource = Object.values(a?.materiaux ?? {}).filter((m) => matieres.has(m.id));
   const images: Record<Id, ImageTexture> = {};
@@ -447,7 +452,8 @@ function copier(brut: unknown, nom: string, { position = false, ombres = false, 
     plansDeCoupe: parId(a?.plansDeCoupe, (p) => garder(p, ["id", "origine", "normale", "u", "w", "demiU", "demiW", "actif", "inverse", "nom", "profondeur", "balise"])),
     materiaux: parId(a?.materiaux, (m) => (matieres.has(m.id) ? copierMatiere(m, images, texturesServies) : null)),
     balises: parId(a?.balises, (b) => (sansOmbres && ombre.has(b.id) ? null : garder(b, ["id", "nom", "couleur", "visible", "epaisseur", "trait"]))),
-    scenes: parId(a?.scenes, copierScene),
+    // Date et heure choisies par l'auteur : elles suivent l'étude d'ombres, et n'ajoutent rien au lieu déjà montré.
+    scenes: parId(a?.scenes, (s) => (sansOmbres ? copierScene(s) : { ...copierScene(s), ...garder(s, ["soleil"]) })),
     textures: images,
     ...(a?.reglages
       ? { reglages: garder(a.reglages, ["accrochageLongueur", "accrochageAngle", "extremitesTexte", "alignerTexte", "extremitesCote", "alignerCote", "formatCote", "styleCote", "stylesCote", "uniteSaisie", ...(position ? (["emplacement", "pointDeBase"] as const) : [])]) }
