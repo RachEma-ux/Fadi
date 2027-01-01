@@ -897,6 +897,8 @@ export interface SyntheseRecue { version: number; revisionZone: number; creeLe: 
 export interface SynthesesRecues {
   courante: SyntheseRecue | null; versions: Omit<SyntheseRecue, "contenu">[];
   catalogue: import("@parcours/geodata-model").ValeurCatalogue[];
+  /** Rubriques lues, mais tirées de plusieurs sources : elles ne servent pas de critère. */
+  plusieursSources: { analyse: string; rubrique: string }[];
 }
 export const lireSyntheses = (zoneId: string, revision: number, version?: number) =>
   appeler<SynthesesRecues>("/syntheses?" + new URLSearchParams({ zoneId, revision: String(revision), ...(version === undefined ? {} : { version: String(version) }) }));

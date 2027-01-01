@@ -93,13 +93,17 @@ export interface ValeurLue { readonly valeur: number; readonly unite: string }
 export const FAMILLES_SYNTHESE = ["synthèse multicritère", "opportunités", "demande immobilière"] as const satisfies readonly NomAnalyse[];
 export const estFamilleSynthese = (famille: string) => (FAMILLES_SYNTHESE as readonly string[]).includes(famille);
 
+const rubriquesDeLaZone = (a: ResultatAnalyse) => estFamilleSynthese(a.analyse) ? [] : rubriquesProuvees(a).filter((r) => r.lieu === undefined && r.objet === undefined && typeof r.valeur === "number");
 /** Rubriques chiffrées et prouvées du catalogue, les seules qu'un critère puisse reprendre ; une mesure répétée par lieu ou par catégorie n'en désigne aucune. */
 export function valeursDuCatalogue(analyses: readonly ResultatAnalyse[], revisionZone: number) {
-  return analyses.filter((a) => !estFamilleSynthese(a.analyse)).flatMap((a) => rubriquesProuvees(a).flatMap((r) => r.lieu === undefined && r.objet === undefined && typeof r.valeur === "number" && r.sources.length === 1
+  return analyses.flatMap((a) => rubriquesDeLaZone(a).flatMap((r) => typeof r.valeur === "number" && r.sources.length === 1
     ? [{ analyse: a.analyse, rubrique: r.id, valeur: r.valeur, unite: r.unite ?? "", lecture: { version: r.sources[0]!.version, empreinte: r.sources[0]!.empreinte,
       methode: `${a.methode!.id} ${a.methode!.version}`, revisionZone } }] : []));
 }
 export type ValeurCatalogue = ReturnType<typeof valeursDuCatalogue>[number];
+/** Rubriques chiffrées tirées de plusieurs sources à la fois : un critère n'en suit qu'une, l'écran dit donc qu'elles manquent. */
+export const rubriquesPlusieursSources = (analyses: readonly ResultatAnalyse[]) =>
+  analyses.flatMap((a) => rubriquesDeLaZone(a).filter((r) => r.sources.length > 1).map((r) => ({ analyse: a.analyse, rubrique: r.id })));
 
 export function lireValeurCritere(v: ValeurCritere, catalogue: readonly ValeurCatalogue[]): Lu<ValeurLue> {
   if (v.mode === "saisie") {

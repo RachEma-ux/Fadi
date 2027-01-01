@@ -4,7 +4,7 @@ import { CLES_SCENARIOS, evaluerSynthese, lireSynthese, LIMITES_SYNTHESE, NOMS_R
 import { enregistrerSynthese, ErreurGeoData, lireSyntheses, type SynthesesRecues } from "../../client";
 import { IconeTabler } from "../IconeTabler";
 import { SectionPliable, useSections } from "./SectionPliable";
-import { Valeur } from "./Valeur";
+import { Valeur, valeurExacte } from "./Valeur";
 import "./multicritere.css";
 
 /** Saisie non enregistrée, gardée hors de l'écran ; absente quand tout est enregistré. */
@@ -18,7 +18,7 @@ const instant = (iso: string) => new Date(iso).toLocaleString(enAnglais() ? "en-
 const SAISIE_VIDE: ValeurCritere = { mode: "saisie", valeur: null, unite: "", origine: "" };
 const pareil = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-const ecrit = (n: number | null) => n === null ? "" : enAnglais() ? String(n) : String(n).replace(".", ",");
+const ecrit = (n: number | null) => n === null ? "" : valeurExacte(n);
 /** `null` pour un champ vide, `undefined` pour un texte qui n'est pas un nombre admis. */
 export function lireNombre(s: string, min = -1e12, max = 1e12): number | null | undefined {
   const t = s.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
@@ -130,6 +130,10 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
   const [ouverte, designer] = useState<number | null>(null);
   const [message, dire] = useState<{ texte: string; alerte?: true }>();
   const [occupe, attendre] = useState(false);
+  // Dernière version écrite ailleurs pendant la saisie : la personne choisit d'enregistrer après elle, ou d'abandonner.
+  const [conflit, opposer] = useState<number | null>(null);
+  const choix = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (conflit !== null) choix.current?.focus(); }, [conflit]);
   const [refuses, compterRefus] = useState<ReadonlySet<string>>(() => new Set());
   // Une version rouverte recrée les champs : leur écriture repart de son contenu.
   const [edition, renouveler] = useState(0);
@@ -151,6 +155,7 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
       const contenu = r.courante ? lireSynthese(r.courante.contenu) : depart();
       if (!contenu) { dire({ texte: "Cette version n’a pas pu être relue.", alerte: true }); return; }
       recevoir(r);
+      if (!garder) opposer(null);
       // Une version ancienne se rouvre comme point de départ : l'enregistrer en ajoute une nouvelle au bout de la liste.
       if (!garder) { poser(contenu); designer(r.courante?.version ?? null); fixer(r.versions[0]?.version ?? null); }
     } catch (e) {
@@ -169,28 +174,37 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
   const enTete = <div className="gd-multicritere-tete">
     <button type="button" onClick={fermer} disabled={occupe} data-gd-retour-catalogue><IconeTabler nom="arrow-left" /><span>Catalogue</span></button>
     <h2 ref={titre} tabIndex={-1}>Synthèse de la zone</h2>
-    {s && lu && <button type="button" className="gd-multicritere-principal" disabled={occupe || (!modifie && !ancienne && !aRelire) || refuses.size > 0} onClick={() => void enregistrer()} data-gd-enregistrer-synthese>
+    {s && lu && <button type="button" className="gd-multicritere-principal" disabled={occupe || conflit !== null || (!modifie && !ancienne && !aRelire) || refuses.size > 0} onClick={() => void enregistrer()} data-gd-enregistrer-synthese>
       <IconeTabler nom="device-floppy" /><span>Enregistrer une version</span></button>}
   </div>;
   const avis = message && <p role={message.alerte ? "alert" : "status"}>{message.texte}</p>;
   if (!s || !lu) return <section className="gd-thematique gd-multicritere" aria-label="Synthèse de la zone">{enTete}{avis ?? <p role="status">Lecture de la synthèse…</p>}</section>;
 
-  async function enregistrer() {
+  async function enregistrer(sur = base) {
     const contenu = s && lireSynthese(s);
     if (!contenu) { dire({ texte: "Une saisie n’est pas admise : corrigez-la avant d’enregistrer.", alerte: true }); return; }
     // La même saisie renvoyée après une réponse perdue garde sa clé : le serveur rend la version déjà écrite.
-    const envoi = JSON.stringify([zoneId, revision, base, contenu]);
+    const envoi = JSON.stringify([zoneId, revision, sur, contenu]);
     if (cle.current?.envoi !== envoi) cle.current = { envoi, cle: crypto.randomUUID() };
     attendre(true);
     dire(undefined);
     try {
-      const v = await enregistrerSynthese({ zoneId, revision, base, contenu }, cle.current.cle);
+      const v = await enregistrerSynthese({ zoneId, revision, base: sur, contenu }, cle.current.cle);
       noter(contenu);
       fixer(v.version);
       designer(v.version);
       recevoir(avant => avant && { ...avant, versions: [v, ...avant.versions.filter(x => x.version !== v.version)] });
+      opposer(null);
       dire({ texte: "Version enregistrée." });
     } catch (e) {
+      if (e instanceof ErreurGeoData && e.code === "conflit") {
+        try {
+          const r = await lireSyntheses(zoneId, revision);
+          recevoir(r);
+          opposer(r.versions[0]?.version ?? null);
+        } catch { dire({ texte: "Une autre version a été enregistrée, mais elle n’a pas pu être lue. Votre saisie est gardée : réessayez.", alerte: true }); }
+        return;
+      }
       dire({ texte: e instanceof ErreurGeoData ? e.message : "La version n’a pas pu être enregistrée.", alerte: true });
     } finally { attendre(false); }
   }
@@ -200,6 +214,8 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
   const contrainte = (id: string, plus: Partial<Contrainte>) => saisir({ ...s, contraintes: s.contraintes.map(c => c.id === id ? { ...c, ...plus } : c) });
   const demande = (plus: Partial<Synthese["demande"]>) => saisir({ ...s, demande: { ...s.demande, ...plus } });
   const scenario = (k: CleScenario, plus: Partial<ScenarioDemande>) => demande({ scenarios: { ...s.demande.scenarios, [k]: { ...s.demande.scenarios[k], ...plus } } });
+  const ecartees = lu.plusieursSources.length > 0 && <p data-gd-plusieurs-sources><span>Non proposées, car chacune vient de plusieurs sources à la fois :</span>{" "}
+    {lu.plusieursSources.map((x, i) => <span key={cleValeur(x)}>{i > 0 && ", "}<span>{NOMS_RUBRIQUES[x.rubrique] ?? "Valeur du catalogue"}</span>{" ("}<span>{x.analyse}</span>{")"}</span>)}</p>;
   const nouveau = (nom: string) => { const id = crypto.randomUUID(); sections.basculer(nom + id, true); return id; };
   const absents = r.criteres.filter(c => c.note.etat === "non évalué").length;
   const atteintes = r.opportunites.filter(o => o.atteinte).length;
@@ -209,6 +225,13 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
     {enTete}
     <p>Les critères, les poids et les seuils sont les vôtres. Fadi n’en propose aucun et ne recommande rien.</p>
     {avis}
+    {conflit !== null && <div ref={choix} tabIndex={-1} role="alert" data-gd-conflit={conflit}>
+      <p><span>Une autre version a été enregistrée pendant votre saisie :</span> <span translate="no">{conflit}</span>. <span>Votre saisie est gardée, rien n’est écrasé.</span></p>
+      <div className="gd-multicritere-tete">
+        <button type="button" disabled={occupe || refuses.size > 0} data-gd-enregistrer-apres onClick={() => void enregistrer(conflit)}><IconeTabler nom="device-floppy" /><span>Enregistrer ma saisie après elle</span></button>
+        <button type="button" disabled={occupe} data-gd-abandonner onClick={() => void lire()}><IconeTabler nom="trash" /><span>Abandonner ma saisie et ouvrir la dernière version</span></button>
+      </div>
+    </div>}
     {modifie && <p role="status" data-gd-non-enregistre>Modifications non enregistrées.</p>}
     {aRelire && !ancienne && !modifie && <p role="status" data-gd-a-relire>La zone a été modifiée depuis cette version : vérifiez la synthèse, puis enregistrez-la.</p>}
     {ancienne && !modifie && <p role="status"><span>Version rouverte :</span> <span translate="no">{ouverte}</span>. <span>Enregistrez-la pour la reprendre dans une nouvelle version.</span></p>}
@@ -218,6 +241,7 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
         <SectionPliable nom="criteres" sections={sections} titre={<><IconeTabler nom="adjustments-horizontal" /><span>Critères et poids</span></>}
           resume={<><Compte n={s.criteres.length} un="critère" des="critères" /> · <span>poids</span> <Valeur v={somme} unite="%" />{absents > 0 && <> · <Compte n={absents} un="non évalué" des="non évalués" /></>}</>}>
           {s.criteres.length > 0 && Math.abs(somme - 100) > 1e-6 && <p role="alert" data-gd-somme><span>Les poids font</span> <Valeur v={somme} unite="%" />. <span>Aucun total n’est donné tant qu’ils ne font pas 100 %.</span></p>}
+          {ecartees}
           {r.criteres.map(({ critere: c, valeur, note }) => <SectionPliable key={c.id} nom={"critere" + c.id} sections={sections}
             titre={<Nomme nom={c.nom} defaut="Critère sans nom" />}
             resume={<>{valeur.etat === "évalué" ? <Valeur v={valeur.valeur} unite={valeur.unite || null} /> : <span>Non évalué</span>} · {c.poids === null ? <span>Poids non saisi</span> : <><span>poids</span> <Valeur v={c.poids} unite="%" /></>}</>}>
@@ -240,6 +264,7 @@ export function Multicritere({ zoneId, revision, brouillon, fermer }: { zoneId: 
 
         <SectionPliable nom="contraintes" sections={sections} titre={<><IconeTabler nom="alert-triangle" /><span>Contraintes éliminatoires</span></>}
           resume={<Compte n={s.contraintes.length} un="contrainte" des="contraintes" />}>
+          {ecartees}
           {r.contraintes.map(({ contrainte: c, valeur, etat, motif }) => <SectionPliable key={c.id} nom={"contrainte" + c.id} sections={sections}
             titre={<Nomme nom={c.nom} defaut="Contrainte sans nom" />} resume={<span data-gd-contrainte-etat={etat}>{{ "respectée": "Respectée", "non respectée": "Non respectée", "non évaluée": "Non évaluée" }[etat]}</span>}>
             <div className="gd-multicritere-champs" data-gd-contrainte>

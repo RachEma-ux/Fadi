@@ -27387,5 +27387,13 @@
 "{0} forme du fichier n'a pas été reprise : aucun solide lisible.": "{0} shape in the file was not imported: no readable solid.",
 "{0} formes du fichier n'ont pas été reprises : aucun solide lisible.": "{0} shapes in the file were not imported: no readable solid.",
 "Fichier STEP illisible : fichier STEP abîmé, ou sans aucune forme lisible": "Unreadable STEP file: the file is damaged, or has no readable shape",
-  "Écart entre le Royaume et la somme des communes : non évalué.": "Difference between the Kingdom and the sum of the communes: not evaluated."
+  "Écart entre le Royaume et la somme des communes : non évalué.": "Difference between the Kingdom and the sum of the communes: not evaluated.",
+  "Aucun prix de vente publié et autorisé pour cette commune.": "No sale price published and authorised for this municipality.",
+  "Aucun prix de location publié et autorisé pour cette commune.": "No rental price published and authorised for this municipality.",
+  "Une autre version a été enregistrée pendant votre saisie :": "Another version was saved while you were editing:",
+  "Votre saisie est gardée, rien n’est écrasé.": "Your entries are kept, nothing is overwritten.",
+  "Enregistrer ma saisie après elle": "Save my entries after it",
+  "Abandonner ma saisie et ouvrir la dernière version": "Discard my entries and open the latest version",
+  "Une autre version a été enregistrée, mais elle n’a pas pu être lue. Votre saisie est gardée : réessayez.": "Another version was saved but could not be read. Your entries are kept: try again.",
+  "Non proposées, car chacune vient de plusieurs sources à la fois :": "Not offered, because each comes from several sources at once:"
 }

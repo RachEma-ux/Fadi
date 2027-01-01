@@ -1,5 +1,6 @@
 import { NOMS_CATEGORIES, NOMS_RUBRIQUES, type EntreeCatalogue, type ResultatAnalyse, type RubriqueAnalyse } from "@parcours/geodata-model";
 import { PreuveAnalyse, ReferencesAnalyse, sourcesAnalyse } from "./PreuveAnalyse";
+import { valeurExacte } from "./diagramme/Valeur";
 
 /** Nombre écrit en français : la traduction de l'affichage le convertit. */
 const nombre = (v: number, decimales = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
@@ -86,7 +87,7 @@ export function CorpsContexte({ analyse }: { analyse: ResultatAnalyse }) {
     <ReferencesAnalyse analyse={analyse} sources={sources}>
       {analyse.rubriques.map((r, i) => typeof r.valeur === "number" && r.unite && !Number.isInteger(r.valeur) && <p key={i}>
         <span>{NOMS_RUBRIQUES[r.id]}</span>{r.objet && <>{", "}{r.objet.includes("=") ? <Categorie objet={r.objet} /> : <span>{r.objet}</span>}</>}<br />
-        <span>Valeur exacte</span> <span translate="no">{String(r.valeur)} {r.unite}</span></p>)}
+        <span>Valeur exacte</span> <span translate="no">{typeof r.valeur === "number" ? valeurExacte(r.valeur) : String(r.valeur)} {r.unite}</span></p>)}
     </ReferencesAnalyse>
   </>;
 }

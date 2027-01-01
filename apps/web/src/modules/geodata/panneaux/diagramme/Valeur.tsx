@@ -2,6 +2,8 @@
 const nombres = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 /** Surfaces en m² et densités : lues à l'unité près, sauf si elles s'afficheraient zéro ; la valeur exacte est dans les références. */
 export const arrondie = (v: number, unite: string | null) => unite !== null && /^m²$|\/(km²|ha)$/.test(unite) && Math.abs(v) >= 0.5 ? Math.round(v) : v;
+/** Toutes les décimales, avec la virgule en français et le point en anglais ; à écrire sous `translate="no"`. */
+export const valeurExacte = (v: number) => document.documentElement.lang === "en" ? String(v) : String(v).replace(".", ",");
 /** Au plus deux décimales, sans jamais annoncer 100 % ni 0 % pour une part qui ne l'atteint pas. Un nom reste tel quel. */
 export function Valeur({ v, unite, decimales }: { v: number | string; unite: string | null; decimales?: number | undefined }) {
   if (typeof v === "string") return <span translate="no">{v}</span>;

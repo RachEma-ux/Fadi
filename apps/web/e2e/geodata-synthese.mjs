@@ -176,8 +176,19 @@ try {
   await deplier("opportunites");
   await champ(ecran.locator("[data-gd-opportunite]"), "nom").fill("Angle");
   await sauver.click();
-  await ecran.getByText("Une autre version a été enregistrée : rouvrez la synthèse.").waitFor();
-  await contient(ecran, "Modifications non enregistrées.");
+  const conflit = ecran.locator("[data-gd-conflit]");
+  await conflit.waitFor();
+  await contient(conflit, "Une autre version a été enregistrée pendant votre saisie : 2", "Votre saisie est gardée");
+  await contient(ecran, "Modifications non enregistrées.", "Écartée par vos contraintes");
+  assert.ok(await sauver.isDisabled(), "un seul choix à la fois");
+  assert.ok(await conflit.evaluate((e) => e === document.activeElement), "focus sur le choix");
+  await page.screenshot({ path: OUT + "/conflit-1280-fr.png" });
+  // Abandon explicite : la dernière version s'ouvre, sans la contrainte ni la saisie.
+  await conflit.locator("[data-gd-abandonner]").click();
+  await conflit.waitFor({ state: "detached" });
+  assert.equal(await ecran.locator("[data-gd-non-enregistre]").count(), 0);
+  assert.equal(await resultat.locator("[data-gd-verdict=ecartee]").count(), 0);
+  assert.equal((await (await lire()).json()).versions.length, 2, "abandon : rien d’écrit");
 
   // Reprise d’une ancienne version, en anglais et sur téléphone.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -193,6 +204,20 @@ try {
   await sauver.click();
   await ecran.getByText("Version saved.").waitFor();
   assert.equal((await (await lire()).json()).courante.version, 3);
+  // Saisie gardée après un conflit : enregistrée après la dernière version, celle-ci reste dans la liste.
+  const { courante } = await (await lire()).json();
+  assert.equal((await appel("syntheses", { ...zone, base: 3, contenu: { ...courante.contenu, contraintes: [] } })).statut, 201);
+  await deplier("opportunites");
+  await champ(ecran.locator("[data-gd-opportunite]"), "nom").fill("Corner plot");
+  await sauver.click();
+  await contient(conflit, "Another version was saved while you were editing: 4", "Your entries are kept");
+  await sansDebord();
+  await page.screenshot({ path: OUT + "/conflit-390-en.png" });
+  await conflit.locator("[data-gd-enregistrer-apres]").click();
+  await ecran.getByText("Version saved.").waitFor();
+  assert.equal(await conflit.count(), 0);
+  const apres = (await (await lire()).json());
+  assert.deepEqual([apres.versions.map((v) => v.version), apres.courante.contenu.opportunites[0].nom, apres.courante.contenu.contraintes.length], [[5, 4, 3, 2, 1], "Corner plot", 1]);
   for (const nom of ["criteres", "contraintes", "opportunites", "demande", "stabilite"]) await deplier(nom);
   await sansDebord();
   const francais = lisible(await ecran.innerText()).match(/\b(critère|poids|contrainte|évalué|hypothèse|besoin|seuil|enregistr)\w*/gi);
@@ -207,12 +232,14 @@ try {
   const lecture = (version) => ({ analyse: "pentes", rubrique: "pente-moyenne", valeur: version === "v1" ? 5 : 8, unite: "°",
     lecture: { version, empreinte: "a".repeat(64), methode: "terrain-pente-horn-zone 1", revisionZone: zone.revision } });
   let catalogue = [lecture("v1")];
-  await page.route(base + "/geodata/api/syntheses?**", async (route) => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), catalogue } }); });
+  await page.route(base + "/geodata/api/syntheses?**", async (route) => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), catalogue, plusieursSources: [{ analyse: "densité", rubrique: "densite-population" }] } }); });
   await page.setViewportSize({ width: 1280, height: 900 });
   await ouvrir("fr");
   await deplier("criteres");
   const premier = ecran.locator('[data-gd-section^="critere"]:not([data-gd-section=criteres])').first();
   await premier.locator(":scope > summary").click();
+  await contient(criteres, "Non proposées, car chacune vient de plusieurs sources à la fois : Densité de population (densité)");
+  assert.equal(await champ(premier, "mode").locator('option[value="densité/densite-population"]').count(), 0);
   await champ(premier, "mode").selectOption("pentes/pente-moyenne");
   await champ(premier, "zero").fill("10");
   await champ(premier, "cent").fill("0");
