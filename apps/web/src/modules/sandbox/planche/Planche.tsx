@@ -15323,12 +15323,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const s = entiere && presentationSansObjetSitue(entiere) ? null : await scenesAbordsDe(m, avecAbordsPub ? choixAbordsPub : { terrain: false, voisins: false });
     if (!s || s.aucunSitue) {
       const scene = s?.avec ?? entiere!;
+      // Terrain et voisins décochés par l'auteur : le fichier suit la même règle que sans accord, ciel uniforme et pas de
+      // soleil du lieu. Une Planche qui n'a aucun objet situé garde le soleil réglé dans ses Ombres, comme avant.
+      const sansLieu = sortie === "fichier" && s !== null && !avecAbordsPub;
       // En ligne, la copie lue sans la position du terrain a sa lumière, sous un ciel uniforme.
-      const { versions, issue } = lumierePieces.voulue ? await lumierePieces.eclairer("publication", scene, eclairage, { copie: sortie === "lien" }) : { versions: scene, issue: null };
+      const { versions, issue } = lumierePieces.voulue ? await lumierePieces.eclairer("publication", scene, sansLieu && eclairage ? CIEL_UNIFORME : eclairage, { copie: sortie === "lien" }) : { versions: scene, issue: null };
       // Annuler pendant le calcul arrête la publication : rien ne part.
       if (issue === "annulee") return null;
       setIssueLumierePub(issue);
-      return { ...base, soleil, scenes: await compresser(versions), abords: { aucunSitue: true, sans: null, credits: [], accord: false } };
+      return { ...base, soleil: sansLieu ? null : soleil, scenes: await compresser(versions), abords: { aucunSitue: true, sans: null, credits: [], accord: false } };
     }
     if (!s.sans.ok) throw new ErreurAbords(s.sans.motif);
     const accord = avecAbordsPub && accordAbordsPub;
@@ -15336,7 +15339,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const sansSeule = sortie === "fichier" && !accord;
     const avec = lumierePieces.voulue && !sansSeule ? await lumierePieces.eclairer("publication", s.avec, eclairage, { etendue: [0, 0.5] }) : { versions: s.avec, issue: null };
     if (avec.issue === "annulee") return null;
-    const sans = lumierePieces.voulue && eclairage ? await lumierePieces.eclairer("publication", s.sans.scene, CIEL_UNIFORME, sansSeule ? {} : { etendue: [0.5, 1], destination: "copie" }) : { versions: s.sans.scene, issue: null };
+    const sans = lumierePieces.voulue ? await lumierePieces.eclairer("publication", s.sans.scene, eclairage ? CIEL_UNIFORME : null, sansSeule ? {} : { etendue: [0.5, 1], destination: "copie" }) : { versions: s.sans.scene, issue: null };
     if (sans.issue === "annulee") return null;
     setIssueLumierePub(avec.issue && avec.issue !== "faite" ? avec.issue : sans.issue && sans.issue !== "faite" ? (sansSeule ? sans.issue : "copie") : sans.issue);
     if (sansSeule) return { ...base, soleil: null, scenes: await compresser(sans.versions), abords: { aucunSitue: true, sans: null, credits: [], accord: false } };
