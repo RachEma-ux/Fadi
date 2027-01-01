@@ -115,7 +115,7 @@ try {
     // STU-153
     await module.getByRole("button", { name: t("Voir les échanges", "View exchanges") }).click();
     await fenetre.getByText(t("Rien ne part sans un geste de votre part.", "Nothing is sent without an action from you."), { exact: true }).waitFor();
-    await fenetre.getByText(t("Studio 06 ne reçoit pas encore les quantités d’une étude de site.", "Studio 06 does not receive the quantities of a site study yet.")).waitFor();
+    await fenetre.getByText(t("Les mesures d’une publication, envoyées depuis Livrer.", "The measurements of a publication, sent from Deliver.")).waitFor();
     await photo("05-echanges");
     await fermer();
 
