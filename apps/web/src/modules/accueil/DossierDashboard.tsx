@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon, type IconName } from "../../components/Icon";
 import { ConflictPanel } from "../../components/ConflictPanel";
-import { accord } from "@parcours/atelier-model";
+import { accord } from "../../lib/i18n/accord";
 import { NON_EVALUE } from "@parcours/domain-model";
 import { ApiError } from "../../lib/api";
 import { ouNonEvalue } from "../../lib/non-evalue";
