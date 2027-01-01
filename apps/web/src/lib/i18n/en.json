@@ -20003,6 +20003,8 @@
 "À vérifier : ils peuvent venir du terrain importé.": "To check: they may come from the imported terrain.",
 "et {0} autres": "and {0} others",
 "et {0} autre": "and {0} more",
+"Nombre maximal de versions atteint pour cette zone.": "Maximum number of versions reached for this area.",
+"Reprendre la valeur actuelle": "Use the current value",
 "et 1 autre": "and 1 other",
 "{0} volume sans classe, non coché : il peut venir du terrain importé": "{0} volume with no class, not ticked: it may come from the imported terrain",
 "{0} élément sans classe, non coché : il peut venir du terrain importé": "{0} element with no class, not ticked: it may come from the imported terrain",
