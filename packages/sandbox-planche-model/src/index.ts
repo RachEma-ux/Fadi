@@ -357,3 +357,5 @@ export * from "./abords-presentation.js";
 export * from "./scenes-abords.js";
 export * from "./strates-relief.js";
 export * from "./decoupe-strates.js";
+export * from "./maquette-voies.js";
+export * from "./maquette-plateau.js";
