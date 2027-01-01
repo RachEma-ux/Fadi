@@ -51,8 +51,10 @@
 
 .geodata-page .gd-source-presentation button.gd-source-presentation-mode {
   display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-content: center;
-  gap: 2px;
+  align-items: center;
+  gap: 2px 8px;
   min-width: 0;
   min-height: 48px;
   padding: 7px 9px;
@@ -86,6 +88,11 @@
   color: color-mix(in srgb, var(--muted) 85%, var(--ink));
 }
 
+.geodata-page .gd-source-presentation button.gd-source-presentation-mode > svg {
+  grid-row: span 2;
+  align-self: center;
+}
+
 .geodata-page .gd-source-presentation .gd-source-presentation-etat {
   color: inherit;
   font-weight: 600;
@@ -94,6 +101,10 @@
 
 .geodata-page .gd-source-presentation .gd-source-presentation-detail {
   font-size: 11px;
+}
+
+.geodata-page .gd-source-presentation .gd-source-presentation-detail {
+  grid-column: 1 / -1;
 }
 
 .geodata-page .gd-source-presentation .gd-source-graphique[data-gd-source-graphique-debordement] {
@@ -131,7 +142,7 @@
     min-height: 44px;
     padding: 5px;
     font-size: 12px;
-    text-align: center;
+    gap: 2px 6px;
   }
 
   .geodata-page .gd-source-presentation .gd-source-presentation-libelle-complet,

@@ -2,6 +2,10 @@
 
 **Base / Baseline** : `main@465f026c` (20 décembre 2026). Fiche seule : aucun code, aucune donnée.
 
+**État au 25 décembre 2026** : E1 levé ([spécification v1.0](SRC-4E-SPECIFICATION.md)) et E2 levé (`POST /terrain/surface`,
+reçu attesté, refus d'une version ou d'une empreinte substituée). E3 reste ouvert : aucun témoin réel n'est admis par la
+porte Q, la recette se joue sur un relief synthétique qui le dit. La suite de cette fiche garde l'état du 20 décembre.
+
 ## Origine du lot
 
 SRC-4e n'a pas de ligne dans le plan Design Source (`analyses/concepts/Fadi-Mission-Design-Source-Plan-Implementation-V1.md`). Il naît d'une décision du coordinateur dans l'issue #825, le 20 décembre 2026 à 20 h 25 UTC ([commentaire 7893931142](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7893931142)), pour SRC-4d (mode 3D de Source) :

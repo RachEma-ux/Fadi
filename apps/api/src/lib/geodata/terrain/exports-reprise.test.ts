@@ -57,6 +57,7 @@ describe("durée de disponibilité des exports terrain (B6d)", () => {
       [/FOR UPDATE SKIP LOCKED/, [pris("gdte_duree")]],
       [/FROM geodata_terrain_versions v/, [source]],
       [/SELECT DISTINCT equidistance/, [{ e: 10 }]],
+      [/ST_AsGeoJSON\(ST_Transform/, [{ altitude: 10, geom: '{"type":"LineString","coordinates":[[6,46],[7,47]]}' }]],
       [/SET etat = 'pret'/, [{}]],
     ]);
 

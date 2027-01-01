@@ -3,7 +3,8 @@
  * se publie ou se retire en deux temps, avec un motif écrit ; l'effet est dit avant le geste. Le serveur refait tous les
  * contrôles. Un nombre non connu est « Non évalué », jamais zéro.
  */
-import { motifEcrit } from "@parcours/geodata-model";
+import { motifEcrit, type LienRelief } from "@parcours/geodata-model";
+import { PHRASES_LIEN_FERME } from "./liens-reliefs";
 import { ErreurGeoData } from "./client";
 import { accord, nombreFr } from "./jeu-contexte-ops";
 
@@ -22,22 +23,45 @@ export interface VersionAdministree {
   readonly remplacera: boolean;
   /** Couche à publier : ce que l'écran montre avant le geste, et l'empreinte que la publication relit. */
   readonly preparation: { readonly empreinte: string; readonly couches: number; readonly controlesReussis: boolean } | null;
+  /** Couche : relief relié, évalué par le serveur (SRC-173). */
+  readonly lien?: LienReliefAdministre | null;
+  /** Relief publié, local et autorisé au calcul : il peut être relié à une couche. */
+  readonly reliable?: boolean;
+}
+
+export type LienReliefAdministre = LienRelief;
+export type ReliefReliable = Pick<VersionAdministree, "id" | "titre" | "libelle">;
+export const reliefsReliables = (versions: readonly VersionAdministree[]): readonly ReliefReliable[] =>
+  versions.filter((v) => v.famille === "relief" && v.etat === "publiee" && v.reliable === true);
+
+/** Ce que l'écran dit du lien : jamais un lien supposé, toujours la raison d'un lien fermé. */
+export function phraseLien(l: LienReliefAdministre | null): readonly string[] {
+  if (!l) return ["Aucun relief n’est relié : la 3D de cette donnée reste fermée."];
+  return [l.etat === "ferme" ? PHRASES_LIEN_FERME[l.motif] : "Ce relief ouvre la 3D de cette donnée dans l’onglet Source."];
+}
+export function effetDuLien(geste: "relier" | "delier", enVigueur: boolean): readonly string[] {
+  if (geste === "delier") return ["La 3D de cette donnée se ferme pour tous les comptes.", "Le lien reste dans l’historique, avec votre motif."];
+  return [
+    "La 3D de cette donnée s’ouvre pour tous les comptes, sur ce relief.",
+    ...(enVigueur ? ["Le lien actuel est retiré, avec le même motif."] : []),
+    "Le lien se ferme seul si l’une des deux versions est retirée, remplacée ou perd son droit.",
+  ];
 }
 
 /** Refus qui dit que la version n'est plus dans l'état affiché : la liste est à relire. */
 export const versionPerimee = (e: unknown): boolean =>
-  e instanceof ErreurGeoData && (e.statut === 404 || ["deja_publiee", "version_modifiee", "version_retiree", "etat_incompatible"].includes(e.code));
+  e instanceof ErreurGeoData && (e.statut === 404 || ["deja_publiee", "version_modifiee", "version_retiree", "version_non_publiee", "etat_incompatible"].includes(e.code));
 
 export interface VersionCoucheRecue {
   readonly id: string; readonly libelle: string; readonly etat: string; readonly licence: string | null; readonly attribution: string | null;
   readonly prepareeLe: string | null; readonly publieeLe: string | null; readonly motifRetrait: string | null; readonly couches: number;
   readonly empreinte: string; readonly controles: { readonly ok?: unknown } | null;
-  readonly source: { readonly titre: string }; readonly utilisation?: UtilisationRecue;
+  readonly source: { readonly titre: string }; readonly utilisation?: UtilisationRecue; readonly relief?: LienRelief | null;
 }
 export interface ReliefRecu {
   readonly id: string; readonly remplacera: boolean; readonly titre: string; readonly produit: string; readonly etat: string; readonly etatLe: string;
   readonly date: string | null; readonly attribution: string; readonly licence: string; readonly etiquette: string | null; readonly motifRetrait: string | null;
-  readonly utilisation: UtilisationRecue;
+  readonly utilisation: UtilisationRecue; readonly reliable?: boolean;
 }
 
 const ETATS_COUCHE: Readonly<Record<string, EtatVersion>> = { preparation: "a-publier", publiee: "publiee", retiree: "retiree" };
@@ -51,6 +75,7 @@ export function versionsDeCouches(recues: readonly VersionCoucheRecue[]): Versio
       id: v.id, famille: "couche" as const, etat, titre: v.source.titre, libelle: v.libelle, licence: v.licence, attribution: v.attribution,
       le: etat === "a-publier" ? v.prepareeLe : v.publieeLe, motifRetrait: v.motifRetrait, utilisation: v.utilisation ?? null, remplacera: false,
       preparation: etat === "a-publier" ? { empreinte: v.empreinte, couches: v.couches, controlesReussis: v.controles?.ok === true } : null,
+      lien: v.relief ?? null,
     }] : [];
   });
 }
@@ -60,7 +85,7 @@ export function versionsDeReliefs(recus: readonly ReliefRecu[]): VersionAdminist
     return etat ? [{
       id: r.id, famille: "relief" as const, etat, titre: r.titre, libelle: [r.produit, r.date, r.etiquette].filter(Boolean).join(" · "), licence: r.licence,
       attribution: r.attribution, le: r.etatLe, motifRetrait: r.motifRetrait, utilisation: r.utilisation,
-      remplacera: r.remplacera, preparation: null,
+      remplacera: r.remplacera, preparation: null, reliable: r.reliable === true,
     }] : [];
   });
 }

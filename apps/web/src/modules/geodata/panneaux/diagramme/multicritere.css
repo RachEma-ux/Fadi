@@ -1,0 +1,49 @@
+/* Synthèse de la zone : mêmes boîtes et mêmes champs que le catalogue thématique (.gd-thematique). */
+.gd-diagramme .gd-multicritere-tete { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.gd-diagramme .gd-multicritere .gd-multicritere-tete h2 { flex: 1 1 220px; margin: 0; outline-offset: 2px; }
+.gd-diagramme .gd-multicritere .gd-multicritere-tete button { width: auto; }
+.gd-diagramme .gd-multicritere .gd-multicritere-principal:not(:disabled) { background: var(--gd-accent); border-color: var(--gd-accent); color: #fff; }
+.gd-diagramme .gd-multicritere-grille { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(0,1fr); gap: 20px; align-items: start; }
+/* Le résultat vient d'abord pour la lecture et sur téléphone ; à côté des saisies sur un écran large. */
+.gd-diagramme .gd-multicritere-grille > div { order: -1; }
+.gd-diagramme .gd-multicritere-grille > div > details, .gd-diagramme .gd-multicritere aside.gd-multicritere-resultat { border: 1px solid var(--gd-ligne); border-radius: 10px; background: var(--surface); padding: 10px 14px; margin-bottom: 12px; }
+.gd-diagramme .gd-multicritere details details { border-top: 1px solid var(--gd-ligne); padding: 8px 0; }
+.gd-diagramme .gd-multicritere aside details { border-top: 1px solid var(--gd-ligne); padding-top: 8px; }
+.gd-diagramme .gd-multicritere summary { min-height: 44px; }
+.gd-diagramme .gd-multicritere details { margin-block: 0; }
+.gd-diagramme .gd-multicritere-grille > div > details { margin-bottom: 12px; }
+.gd-diagramme .gd-multicritere [role=alert] { display: block; }
+.gd-diagramme .gd-multicritere small { margin: 0; color: inherit; }
+.gd-diagramme .gd-multicritere h4 { background: none; padding: 12px 0 4px; }
+.gd-diagramme .gd-multicritere-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 10px 0; align-items: end; }
+.gd-diagramme .gd-multicritere label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; margin: 0; text-align: left; font-size: 13px; color: var(--muted); }
+.gd-diagramme .gd-multicritere label :is(input,select) { flex: none; width: 100%; color: var(--gd-encre); }
+.gd-diagramme .gd-multicritere [aria-invalid="true"] { border-color: var(--gd-alerte); }
+.gd-diagramme .gd-multicritere :is(label small, .gd-multicritere-absent, [data-gd-contrainte-etat="non respectée"], [data-gd-contrainte-etat="non évaluée"]) { color: var(--gd-alerte); }
+.gd-diagramme .gd-multicritere-pastilles { display: flex; flex-wrap: wrap; gap: 6px; }
+.gd-diagramme .gd-multicritere .gd-multicritere-pastille { padding: 2px 10px; border-radius: 12px; font-size: 13px; background: #fcf0eb; color: var(--gd-alerte); }
+.gd-diagramme .gd-multicritere [data-gd-verdict="ecartee"] { background: var(--gd-alerte); color: #fff; font-size: 16px; padding: 6px 14px; }
+.gd-diagramme .gd-multicritere .gd-multicritere-points { margin: 10px 0 0; color: var(--gd-encre); }
+.gd-diagramme .gd-multicritere-points strong { font-size: 26px; color: var(--gd-encre); }
+.gd-diagramme .gd-multicritere-second { margin-top: 10px; }
+.gd-diagramme .gd-multicritere-second .gd-multicritere-points strong { font-size: 16px; }
+.gd-diagramme .gd-multicritere-jauge { display: flex; height: 12px; margin: 10px 0 4px; overflow: hidden; border-radius: 6px; background: #eef3f3; }
+.gd-diagramme .gd-multicritere-jauge i { background: var(--gd-accent); }
+.gd-diagramme .gd-multicritere-jauge u { background: repeating-linear-gradient(45deg, #c9d8db 0 5px, #eef3f3 5px 10px); }
+.gd-diagramme .gd-multicritere dl > div { display: contents; }
+.gd-diagramme .gd-multicritere-scenarios { margin: 10px 0; }
+.gd-diagramme .gd-multicritere-ligne { display: grid; grid-template-columns: minmax(0,1.5fr) repeat(3, minmax(0,1fr)); gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--gd-ligne); font-size: 14px; }
+.gd-diagramme .gd-multicritere-ligne > :not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.gd-diagramme .gd-multicritere-ligne input { text-align: right; padding-inline: 8px; }
+.gd-diagramme .gd-multicritere-ligne[data-resultat] { background: #f1f6f5; font-weight: 600; }
+.gd-diagramme .gd-multicritere-ligne small { font-weight: 400; }
+/* Le nom de la ligne est déjà écrit à gauche : celui de chaque champ reste aux lecteurs d'écran. */
+.gd-diagramme .gd-multicritere-ligne label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gd-diagramme .gd-multicritere-ligne label { position: relative; }
+@container (max-width: 680px) {
+  .gd-diagramme .gd-multicritere-grille { display: block; }
+  .gd-diagramme .gd-multicritere aside.gd-multicritere-resultat { position: static; }
+  .gd-diagramme .gd-multicritere-ligne { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .gd-diagramme .gd-multicritere-ligne > :first-child { grid-column: 1 / -1; }
+  .gd-diagramme .gd-multicritere-tete button { flex: 1 1 auto; }
+}

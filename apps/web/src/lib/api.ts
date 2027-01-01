@@ -1720,9 +1720,15 @@ export const api = {
   copyProject: (projectId: string, name?: string) =>
     request<{ id: string; code: string; name: string; warnings: string[] }>(`/projects/${projectId}/copies`, { method: "POST", body: JSON.stringify(name ? { name } : {}) }),
   /** Site de projet (base dédiée `sites_*`) rattaché au projet pour le compte connecté, ou `null`. */
-  getSiteProjet: (projectId: string) => request<{ site: SiteProjetResume | null }>(`/projects/${projectId}/steps/1/site/site-projet`),
+  getSiteProjet: (projectId: string) => request<{ site: SiteProjetResume | null; retour?: RetourSite | null }>(`/projects/${projectId}/steps/1/site/site-projet`),
   /** « Enregistrer comme site de projet » : parcelle, données du site et altimétrie de l'étape 01 rangées dans la base des sites. */
   enregistrerSiteProjet: (projectId: string) => request<{ site: SiteProjetResume | null; cree: boolean }>(`/projects/${projectId}/steps/1/site/site-projet`, { method: "POST", body: "{}" }),
+  /** « Ouvrir un site… » : la parcelle, les données et l'altimétrie d'un site du compte remplissent l'étape 01. */
+  ouvrirSiteProjet: (projectId: string, demande: { siteId: string; revisionAttendue: number }) =>
+    request<OuvertureSite>(`/projects/${projectId}/steps/1/site/site-projet/ouvrir`, { method: "POST", body: JSON.stringify(demande) }),
+  /** « Revenir à l'état d'avant » : défait la dernière ouverture d'un site, sur l'état que l'écran a lu. */
+  revenirAvantSite: (projectId: string, demande: { etat: string; confirme: boolean }) =>
+    request<RetourSiteFait>(`/projects/${projectId}/steps/1/site/site-projet/revenir`, { method: "POST", body: JSON.stringify(demande) }),
   putSiteObservations: (projectId: string, input: SiteObservationsInput) =>
     request<ParcoursStep>(`/projects/${projectId}/steps/1/site`, { method: "PUT", body: JSON.stringify(input) }),
   /** « Collecter centre + sommets » : les altitudes reçues du service (contrôlées par le navigateur) deviennent l'altimétrie du site. */
@@ -2253,6 +2259,15 @@ export const comApi = {
 };
 
 /** Résumé d'un site de projet (base dédiée `sites_*`, 27 novembre 2026). */
+/** Retour possible sur la dernière ouverture d'un site : par qui, quand, et ce qui a changé depuis à l'étape 01. */
+export interface RetourSite { ouvertLe: string; ouvertPar: string | null; parMoi: boolean; modifiees: readonly string[]; permis: boolean; etat: string }
+export interface RetourSiteFait { site: SiteProjetResume | null; parcelId: string | null; parcelleChangee: boolean }
+export interface OuvertureSite {
+  site: SiteProjetResume;
+  parcelle: "ajoutee" | "identique" | "absente";
+  /** Fichier de « Mes parcelles » à montrer ; `null` quand la parcelle du projet n'a pas changé. */
+  parcelId: string | null;
+}
 export interface SiteProjetResume {
   id: string;
   nom: string;

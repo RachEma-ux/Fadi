@@ -46,3 +46,22 @@ test("un statut incohérent avec le niveau de preuve est refusé", () => {
   c.statut = "candidate";
   assert.ok(verifierRegistre(r).ecarts.some((m) => m.includes("incohérent")));
 });
+
+test("une référence sans page de licence ni motif est refusée", () => {
+  const r = charger();
+  delete r.sources.find((s) => s.revue_e58?.licence === "non_lue").revue_e58;
+  assert.ok(verifierRegistre(r).ecarts.some((m) => m.includes("ni page de licence, ni motif")));
+});
+
+test("une licence non lue ne peut pas ouvrir un droit", () => {
+  const r = charger();
+  r.sources.find((s) => s.revue_e58?.licence === "non_lue").droits.stockage = "autorise";
+  assert.ok(verifierRegistre(r).ecarts.some((m) => m.includes("droit qualifié sans licence lue")));
+});
+
+test("un millésime sans citation, ou donné sans être affiché, est refusé", () => {
+  const r = charger();
+  delete r.sources.find((s) => s.millesime.etat === "affiche").millesime.citation;
+  r.sources.find((s) => s.millesime.etat === "non_evalue").millesime.valeur = "2024";
+  assert.equal(verifierRegistre(r).ecarts.filter((m) => m.includes("millésime")).length, 2);
+});

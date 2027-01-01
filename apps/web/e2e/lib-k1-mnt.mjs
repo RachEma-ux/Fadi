@@ -23,7 +23,7 @@ function anneau(x, y, largeur, hauteur) {
   return [[x, y], [x + largeur, y], [x + largeur, y - hauteur], [x, y - hauteur], [x, y]];
 }
 
-async function preparerVersion(auteur) {
+async function preparerVersion(auteur, reglage) {
   const { pool } = await import("../../api/src/db/client.ts");
   try {
     const { StockageTerrain } = await import("../../api/src/lib/geodata/terrain/stockage.ts");
@@ -42,7 +42,7 @@ async function preparerVersion(auteur) {
     assert.ok(taille / 2 >= rayon);
     const surfaces = [anneau(ouest, nord, 96 * pas, taille),
       anneau(ouest + 100 * pas, nord, (cote - 100) * pas, taille)];
-    ecrireFixture(volume.cheminDepot(nom), {
+    ecrireFixture(volume.cheminDepot(nom), reglage?.relief ?? {
       largeur: cote, hauteur: cote, pas, origine: [ouest, nord], nodata,
       valeur(colonne) {
         const x = ouest + (colonne + 0.5) * pas;
@@ -51,7 +51,7 @@ async function preparerVersion(auteur) {
     });
     const fiche = validerDeclarationTerrain(ficheSynthetique({
       cle, synthetique: true, etiquette: ETIQUETTE_TEST, fichier: { nom, format: "GeoTIFF" },
-      pasNatif: { valeur: pas, unite: "m" }, nodata,
+      pasNatif: { valeur: pas, unite: "m" }, nodata, ...reglage?.fiche,
     }));
     if (!fiche.ok) throw new Error(fiche.erreurs.join(", "));
     const db = await pool.connect();
@@ -61,13 +61,14 @@ async function preparerVersion(auteur) {
       assert.equal(etat, "traitement");
       await traiterVersion(db, volume, id, auteur);
       await deciderRevue(db, id, "accepte", ETIQUETTE_TEST, auteur);
-      const [[lon, lat]] = await transformer(db, [centre], 2056, 4326);
-      return { lieu: { lon, lat, id }, etiquette: ETIQUETTE_TEST };
+      const [[lon, lat]] = await transformer(db, [reglage?.centre ?? centre], reglage?.relief.epsg ?? 2056, 4326);
+      return { lieu: { lon, lat, id }, etiquette: fiche.declaration.etiquette };
     } finally { db.release(); }
-  } finally { await pool.end(); }
+  } finally { if (!reglage?.suite) await pool.end(); }
 }
 
-export async function preparerMntK1(base) {
+/** `reglage` remplace le relief par défaut : fixture, centre dans son repère et champs de la fiche ; `suite` : un autre relief suivra. */
+export async function preparerMntK1(base, reglage) {
   assert.equal(process.env.FADI_RECETTE_JETABLE, "oui");
   assert.notEqual(process.env.NODE_ENV, "production");
   const cible = new URL(process.env.DATABASE_URL);
@@ -86,9 +87,9 @@ export async function preparerMntK1(base) {
       // Les étapes amont sont les services de l'API utilisés par la commande terrain.
       // La publication passe obligatoirement par la route et sa garde de rôle.
       const desinscrire = register();
-      const { lieu, etiquette } = await preparerVersion(compte.body.id).finally(desinscrire);
+      const { lieu, etiquette } = await preparerVersion(compte.body.id, reglage).finally(desinscrire);
       const racine = "/geodata/api/terrain";
-      const r = await client.post(racine + "/versions/" + lieu.id + "/publier", { data: { motif: etiquette } });
+      const r = await client.post(racine + "/versions/" + lieu.id + "/publier", { data: { motif: "Données synthétiques — test seulement" } });
       assert.equal(r.status(), 200);
       assert.equal((await r.json()).publiee, lieu.id);
       const catalogue = await client.get(racine + "/jeux?produit=MNT");
@@ -97,7 +98,7 @@ export async function preparerMntK1(base) {
       assert.equal(source?.etiquette, etiquette);
       assert.equal(source.acces, "local");
       assert.match(source.empreinte, /^[a-f0-9]{64}$/);
-      assert.equal(source.couverture.coordinates.length, 2);
+      if (!reglage) assert.equal(source.couverture.coordinates.length, 2);
       process.env.K1_LIEU = JSON.stringify(lieu);
       console.log("MNT K1 publié par API", etiquette, lieu.id);
     } finally { publication(email, true); }

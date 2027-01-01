@@ -7,8 +7,9 @@
  * version plus récente reste affichée avec son motif, jamais remplacée par une autre (INV-07). Retenir ou retirer ne
  * publie rien et ne lance aucune acquisition (SU-5 reste un geste distinct).
  */
-import { lireDroits, type DroitsVersion } from "@parcours/geodata-model";
+import { lireDroits, type DroitsVersion, type LienRelief } from "@parcours/geodata-model";
 import { espacePersonnel, requete, VERSION_CONSULTABLE, type Executeur } from "./acces.js";
+import { liensReliefs } from "./versions-reliefs.js";
 import { ecrireRetenuesSource, lireRetenuesSource } from "./source-retenues-stockage.js";
 
 export type ReferenceRetenue =
@@ -40,6 +41,8 @@ export interface RetenueLue {
   readonly periode: string | null;
   readonly droits: DroitsVersion | null;
   readonly limites: string | null;
+  /** Relief relié par un geste de publication (SRC-173), évalué à cette lecture ; `null` : aucun lien, rien n'est déduit. */
+  readonly relief: LienRelief | null;
 }
 
 export const MAX_RETENUES = 50;
@@ -98,8 +101,8 @@ const sqlCouchesRetenues = () => `SELECT c.id AS couche_id, c.version_id, c.titr
 
 const texte = (x: unknown) => (typeof x === "string" && x.trim() ? x : null);
 
-/** Réévalue chaque référence dans la portée de l'espace : état, motif et informations reçues de la base. */
-export async function resoudreRetenues(espaceId: string, refs: readonly ReferenceRetenue[], ex?: Executeur): Promise<RetenueLue[]> {
+/** Réévalue chaque référence dans la portée de l'espace : état, motif et informations reçues de la base (le relief relié se lit à part). */
+export async function resoudreRetenues(espaceId: string, refs: readonly ReferenceRetenue[], ex?: Executeur): Promise<Omit<RetenueLue, "relief">[]> {
   const idsSources = refs.flatMap((r) => (r.type === "source" ? [r.sourceId] : []));
   const idsCouches = refs.flatMap((r) => (r.type === "couche" ? [r.coucheId] : []));
   const sources = new Map((idsSources.length ? await requete(
@@ -110,7 +113,7 @@ export async function resoudreRetenues(espaceId: string, refs: readonly Referenc
     .map((c) => [String(c["couche_id"]), c]));
 
   const vide = { motifRetrait: null, titre: null, fournisseur: null, version: null, territoire: null, periode: null, droits: null, limites: null };
-  return refs.map((reference): RetenueLue => {
+  return refs.map((reference): Omit<RetenueLue, "relief"> => {
     const cle = cleReference(reference);
     if (reference.type === "source") {
       const s = sources.get(reference.sourceId);
@@ -137,10 +140,18 @@ export async function resoudreRetenues(espaceId: string, refs: readonly Referenc
   });
 }
 
+/** Retenues de Source avec le relief relié à chaque version de couche ; rien n'est dit d'une référence introuvable. */
+async function resoudreAvecReliefs(espaceId: string, refs: readonly ReferenceRetenue[], ex?: Executeur): Promise<RetenueLue[]> {
+  const lues = await resoudreRetenues(espaceId, refs, ex);
+  const versionLue = (r: (typeof lues)[number]) => (r.reference.type === "couche" && r.motif !== "reference_introuvable" ? r.reference.versionId : null);
+  const reliefs = await liensReliefs(lues.flatMap((r) => versionLue(r) ?? []), espaceId, ex);
+  return lues.map((r) => ({ ...r, relief: reliefs.get(versionLue(r) ?? "") ?? null }));
+}
+
 export async function lireRetenues(utilisateurId: string, ex?: Executeur): Promise<{ revision: number; retenues: RetenueLue[] }> {
   const espace = await espacePersonnel(utilisateurId, ex);
   const stockee = await lireRetenuesSource(utilisateurId, ex);
-  return { revision: stockee.revision, retenues: await resoudreRetenues(espace.id, selectionStockee(stockee.selection), ex) };
+  return { revision: stockee.revision, retenues: await resoudreAvecReliefs(espace.id, selectionStockee(stockee.selection), ex) };
 }
 
 export type ResultatEcriture =
@@ -164,5 +175,5 @@ export async function ecrireRetenues(utilisateurId: string, revision: number, se
   if (refusees.length) return { etat: "refusee", cles: refusees };
   const ecrite = await ecrireRetenuesSource(utilisateurId, revision, selection, ex);
   if (!ecrite) return { etat: "conflit", revision: (await lireRetenuesSource(utilisateurId, ex)).revision };
-  return { etat: "ecrite", revision: ecrite.revision, retenues: await resoudreRetenues(espace.id, selectionStockee(ecrite.selection), ex) };
+  return { etat: "ecrite", revision: ecrite.revision, retenues: await resoudreAvecReliefs(espace.id, selectionStockee(ecrite.selection), ex) };
 }

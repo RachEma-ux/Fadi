@@ -17,6 +17,7 @@ import {
 } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { erreur, journal, requete, rolesDe, SOURCE_PRIX_SERVIE, transaction } from "../../lib/geodata/acces.js";
+import { AGREGATS_CONSULTABLES } from "../../lib/geodata/prix-servie.js";
 import { capacitesPrixDe, type CapacitePrix } from "../../lib/geodata/prix/droits.js";
 import {
   analyserImport, changerStatutSource, construireInstantane, deciderDoublon, ErreurPrix, exigerSource, importerObservations, LIMITES_IMPORT_PRIX,
@@ -84,19 +85,6 @@ interface LigneSource extends Record<string, unknown> {
 const lireSources = async (): Promise<LigneSource[]> =>
   (await requete<LigneSource & { servie: boolean }>(`SELECT p.*, ${SOURCE_PRIX_SERVIE("p")} AS servie FROM geodata_prix_sources p ORDER BY p.couche DESC, p.produit, p.cle`))
     .map(({ servie, ...s }) => sourceAutorisee(s["statut"] as string) && !servie ? { ...s, statut: "droits-a-revoir", motif: s["motif"] ?? "revue des droits échue ou incomplète" } as LigneSource : s as LigneSource);
-
-/**
- * Agrégats publiés consultables, **fail closed** : version commune publiée, consultation autorisée, et fiche déclarée
- * par une source du registre des prix au produit `agregat-publie` qui peut être servie (`SOURCE_PRIX_SERVIE` : statut,
- * licence, preuve et revue des droits) ; aucune source du registre liée à cette fiche n'est suspendue ni à revoir. Une version dont la fiche n'est pas au registre n'est jamais servie comme agrégat.
- */
-const AGREGATS_CONSULTABLES = `
-  FROM geodata_prix_agregats_publies a
-  JOIN geodata_versions v ON v.id = a.version_id
-  JOIN geodata_sources s ON s.id = v.source_id
-  JOIN geodata_prix_sources ps ON ps.fiche_geodata = s.cle AND ps.produit = 'agregat-publie' AND ${SOURCE_PRIX_SERVIE("ps")}
- WHERE v.etat = 'publiee' AND v.espace_id IS NULL AND s.espace_id IS NULL AND v.droits->>'consultation' = 'autorise'
-   AND NOT EXISTS (SELECT 1 FROM geodata_prix_sources px WHERE px.fiche_geodata = s.cle AND NOT ${SOURCE_PRIX_SERVIE("px")})`;
 
 /** État dérivé (deriverEtatCouche) d'une source et de ce qu'elle a en base ; un statut « bloquee » reste non autorisé. */
 async function etatSource(s: LigneSource, dateReference: string): Promise<EtatCouche> {

@@ -89,7 +89,7 @@ describe("SU-5 — adaptateur terrain (doubles, aucun réseau)", () => {
   afterEach(() => rmSync(racine, { recursive: true, force: true }));
 
   const deps = (o: Partial<DependancesTerrain> = {}): DependancesTerrain => ({
-    stockage, quotaOctets: 1e9, ttlServiceSecondes: 3600,
+    stockage, quotaOctets: 1e9, ttlServiceSecondes: 3600, litSansCopie: vi.fn(async () => true),
     acquerir: vi.fn(async () => ({ empreinte: "c".repeat(64), taille: 1234 })),
     importer: vi.fn(async () => ({ versionId: "gdtv_essai", etat: "traitement", empreinte: "c".repeat(64), deja: false })),
     dejaImporte: vi.fn(async () => null),
@@ -141,6 +141,19 @@ describe("SU-5 — adaptateur terrain (doubles, aucun réseau)", () => {
     await expect(adaptateurTerrain(deps({ ttlServiceSecondes: null })).executer(ctx(h, f))).rejects.toThrow(/durée de vie/);
     await expect(adaptateurTerrain(deps({ ttlServiceSecondes: 9000 })).executer(ctx(h, f))).rejects.toThrow(/supérieure/);
     await expect(adaptateurTerrain(deps()).executer(ctx(plan({ modalite: "hybride", duree_cache_s: 7200 }), ficheTerrain(declaration({ methode: "telechargement", url: "https://exemple.test/a.tif", empreinte: "c".repeat(64) }))))).rejects.toThrow(/distante attendue/);
+  });
+  it("distant sans copie (GWS-517) : en-tête seulement, aucune copie ; refusé si le service ne l'applique pas ou ne répond pas", async () => {
+    const d = ficheDistanteTest(), f = { ...ficheTerrain(d), methode: "distant" as const }, p = plan({ modalite: "distant" });
+    const dep = deps({ ttlServiceSecondes: null });
+    expect(await adaptateurTerrain(dep).executer(ctx(p, f))).toMatchObject({ stockage: "aucune-copie", ressource: "gdtv_distant", octets: null, requetes: null });
+    expect(dep.litSansCopie).toHaveBeenCalledWith(d.cle);
+    expect(dep.acquerir).not.toHaveBeenCalled();
+    for (const litSansCopie of [vi.fn(async () => false), vi.fn(async () => { throw new Error("Service de lecture distante injoignable"); })]) {
+      const refus = deps({ litSansCopie });
+      await expect(adaptateurTerrain(refus).executer(ctx(p, f))).rejects.toThrow(/sans copie|injoignable/);
+      expect(refus.importerDistant).not.toHaveBeenCalled();
+    }
+    await expect(adaptateurTerrain(deps()).executer(ctx(p, ficheTerrain(declaration({ methode: "telechargement", url: "https://exemple.test/a.tif", empreinte: "c".repeat(64) }))))).rejects.toThrow(/distante attendue/);
   });
 });
 

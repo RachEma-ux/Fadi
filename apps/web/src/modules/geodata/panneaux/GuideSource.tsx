@@ -11,7 +11,7 @@ const lireSections = (markdown: string) => markdown.trim().split(/\n(?=## )/).sl
 });
 
 export function GuideSource({ contexte, fermeture, onFermer }: {
-  contexte: "disponibilite" | "registre" | "publie" | "fournisseurs";
+  contexte: "disponibilite" | "registre" | "publie" | "fournisseurs" | "population";
   fermeture: RefObject<HTMLButtonElement | null>;
   onFermer: () => void;
 }) {

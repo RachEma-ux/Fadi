@@ -31,7 +31,8 @@ const dossier = z.object({
     bas: nombre.nullable(), haut: nombre.nullable() }).strict()).max(64),
 }).strict();
 const piece = z.object({ chemin: texte, empreinte: sha });
-const archive = z.object({
+/** Relevé indépendant archivé, avec son dossier facultatif : sert la visibilité (G14) et le contexte du relief (PLA-110). */
+export const archive = z.object({
   etatTerrain: sha, chemin: texte, empreinte: sha, fiche: piece, version: texte, fichierTerrain: piece,
   controles: z.array(z.object({ reference: texte, point: geo, cible: local })).min(2).max(256),
   visibilite: dossier,
@@ -41,7 +42,7 @@ const signature = (valeur: unknown) => createHash("sha256").update(JSON.stringif
 
 // G10-f contrôle les deux éditions, les empreintes des pièces et les droits.
 // Ici, lier aussi l'archive MNT et l'unique fiche de l'objet à la sélection.
-const SQL_INVENTAIRE = `
+export const sqlInventaire = (ancre: string, limite: number) => `
     SELECT r.chemin, CASE WHEN altitude.empreinte = visibilite->'terrain'->>'empreinte'
       THEN encode(sha256(convert_to(jsonb_build_array(t, altitude.cle_stockage,
       altitude.empreinte, m.droits)::text, 'UTF8')), 'hex') END AS "etatTerrain",
@@ -65,10 +66,12 @@ const SQL_INVENTAIRE = `
     CROSS JOIN selection
     WHERE t.id = selection.mnt AND t.etat = 'publie' AND t.produit = 'MNT' AND NOT t.synthetique AND NOT t.demonstration
       AND visibilite->'terrain'->>'versionId' = t.id
-      AND visibilite->'objet'->'ancre' = jsonb_build_object('repere','geographic','lon',selection.lon,'lat',selection.lat)
+      AND ${ancre}
       AND (SELECT count(*) FROM geodata_fichiers o WHERE o.role = 'fiche' AND o.retire_le IS NULL
         AND o.chemin !~ '/' AND o.source_cle = visibilite->'objet'->>'source') = 1
-    LIMIT 2`;
+    ORDER BY r.chemin
+    LIMIT ${limite}`;
+const SQL_INVENTAIRE = sqlInventaire("visibilite->'objet'->'ancre' = jsonb_build_object('repere','geographic','lon',selection.lon,'lat',selection.lat)", 2);
 
 // Deux requêtes fixes. Les paramètres $7, $8 et $12 de G10 désignent l’ancre et le MNT.
 const SQL_LECTURE = `WITH selection AS (SELECT $1::text AS mnt, $2::float8 AS lon, $3::float8 AS lat)

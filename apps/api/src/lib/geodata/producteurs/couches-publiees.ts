@@ -1,0 +1,53 @@
+/** Couches publiées qu'une fiche peut mesurer : qualifiées, réelles, autorisées au calcul, lisibles par tous. */
+import type { SourceAnalyse } from "@parcours/geodata-model";
+import type { Executeur } from "../terrain/services.js";
+
+export interface CoucheMesurable { readonly id: string; readonly couverte: boolean; readonly source: SourceAnalyse }
+
+export interface LigneCouche { id: string; couverte: boolean; nom: string; edition: string | null; publieeLe: Date; version: string; empreinte: string; periode: string | null; licence: string; attribution: string }
+export const enCouche = ({ id, couverte, publieeLe, ...preuve }: LigneCouche): CoucheMesurable =>
+  ({ id, couverte, source: { ...preuve, publieeLe: publieeLe.toISOString() } });
+
+/** `couverte` : l'emprise couverte, déclarée à la publication, contient toute la zone. Sans déclaration, un vide ne prouve rien. */
+export const COLONNES_COUCHE = `c.id, s.titre AS nom, v.libelle AS edition, v.publiee_le AS "publieeLe", v.id AS version, v.empreinte, v.periode, v.licence, v.attribution,
+  coalesce(ST_Covers(v.emprise_couverte, z.geom), false) AS couverte`;
+const MESURABLE = `v.etat = 'publiee' AND v.publiee_le IS NOT NULL AND v.espace_id IS NULL AND s.espace_id IS NULL AND v.qualification = 'qualifiee' AND NOT v.synthetique
+  AND v.droits->>'consultation' = 'autorise' AND v.droits->>'calcul' = 'autorise'`;
+const ZONE = "(SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS geom) z";
+/** Couches mesurables (`c`, leur version `v`, leur source `s`) devant la zone `z` (`$1`). */
+export const SQL_COUCHES_MESURABLES = `FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id AND ${MESURABLE}
+  CROSS JOIN ${ZONE}`;
+
+export interface SousFamille { readonly code: string; readonly nom: string; readonly couches: readonly CoucheMesurable[] }
+
+/**
+ * Sous-familles demandées du registre, dans son ordre, avec la dernière version mesurable de chaque source rattachée. Une source qui
+ * ne touche la zone ni par son emprise ni par celle qu'elle déclare n'en dit rien : son objet le plus proche serait celui d'un autre pays.
+ */
+export async function couchesParSousFamille(ex: Executeur, geo: string, codes: readonly string[], types: readonly string[]): Promise<SousFamille[]> {
+  const { rows } = await ex.query<LigneCouche & { code: string; sousFamille: string; touche: boolean }>(`
+    SELECT sf.code, sf.nom AS "sousFamille", l.* FROM geodata_registre_sous_familles sf CROSS JOIN ${ZONE}
+    LEFT JOIN LATERAL (
+      SELECT DISTINCT ON (s.id) ${COLONNES_COUCHE}, coalesce(ST_Intersects(c.emprise, z.geom), false) OR coalesce(ST_Intersects(v.emprise_couverte, z.geom), false) AS touche
+        FROM geodata_disponibilite_fiches f JOIN geodata_sources s ON s.cle = f.fiche_cle JOIN geodata_versions v ON v.source_id = s.id
+        JOIN geodata_couches c ON c.version_id = v.id
+       WHERE f.sous_famille = sf.code AND f.retire_le IS NULL AND ${MESURABLE} AND c.type_geometrie = ANY($3::text[])
+         AND NOT EXISTS (SELECT 1 FROM geodata_indicateurs i WHERE i.couche_id = c.id)
+       ORDER BY s.id, v.publiee_le DESC, c.id) l ON l.touche
+    WHERE sf.code = ANY($2::text[]) AND sf.retire_le IS NULL ORDER BY sf.ordre, sf.code, l.nom`, [geo, codes, types]);
+  const familles = new Map<string, { code: string; nom: string; couches: CoucheMesurable[] }>();
+  for (const { code, sousFamille, touche, ...l } of rows) {
+    const f = familles.get(code) ?? { code, nom: sousFamille, couches: [] };
+    if (touche) f.couches.push(enCouche(l));
+    familles.set(code, f);
+  }
+  return [...familles.values()];
+}
+
+/** Dernière couche publiée qui expose une propriété et dont l'emprise couverte déclarée contient la zone. */
+export async function coucheExposant(ex: Executeur, geo: string, propriete: string, type: string): Promise<CoucheMesurable | null> {
+  const { rows: [l] } = await ex.query<LigneCouche>(`SELECT ${COLONNES_COUCHE} ${SQL_COUCHES_MESURABLES}
+    WHERE c.type_geometrie = $3 AND c.proprietes_exposees::jsonb ? $2 AND ST_Covers(v.emprise_couverte, z.geom)
+    ORDER BY v.publiee_le DESC, c.id LIMIT 1`, [geo, propriete, type]);
+  return l ? enCouche(l) : null;
+}

@@ -40,6 +40,8 @@ async function run(lang, mobile) {
             return route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>#app{width:min(100%,1347.826px);margin:0 auto}#app>main{height:100dvh}</style></head><body><div id="app"></div></body></html>' });
         const suffixe = url.startsWith(origineAPI) ? url.slice(origineAPI.length) : url;
         r.requetes.push(req.method() + " " + suffixe);
+        // Le mode Profil lit les reliefs publiés : cette recette n'en publie aucun.
+        if (req.method() === "GET" && /^terrain\/jeux\?produit=(MNT|MNS)$/.test(suffixe)) return route.fulfill({ json: { jeux: [] } });
         if (!Object.hasOwn(fixtures, suffixe) || req.method() !== "GET") {
             r.erreurs.push(["Requête inattendue", req.method() + " " + url]);
             return route.abort();

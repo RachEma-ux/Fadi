@@ -17,6 +17,7 @@
  * une source de l'étude ; un programme n'est pas encore lisible et reste refusé.
  *
  *   GET  /donnees-retenues → { donnees } : données retenues dans GeoData, avec leur référence versionnée.
+ *   GET  /population?q= → { jeux, unites, tronque } : population légale des unités nommées, à reprendre dans une étude (PLA-151).
  */
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Router, type Response } from "express";
@@ -24,6 +25,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique } from "@parcours/domain-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
+import { chercherPopulation, jeuxPopulation } from "../lib/geodata/demographie-publication.js";
 import { donneesRetenues, lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { identiteDeProjet } from "../lib/position-projet.js";
@@ -179,6 +181,16 @@ studio06Router.get("/", async (req, res) => {
 
 studio06Router.get("/donnees-retenues", async (req, res) => {
   res.json({ donnees: await donneesRetenues(req.user!.id) });
+});
+
+// PLA-151 : mêmes jeux et mêmes refus que GeoData ; rien n'est repris dans une étude sans un geste de son auteur.
+studio06Router.get("/population", async (req, res) => {
+  const texte = typeof req.query["q"] === "string" ? req.query["q"].trim() : "";
+  if (texte.length < 2 || texte.length > 80) return erreur(res, 400, "invalid_input", "Recherche de 2 à 80 caractères attendue.");
+  res.json(await transaction(async (ex) => {
+    const jeux = await jeuxPopulation(ex);
+    return { jeux, ...(await chercherPopulation(ex, jeux, texte)) };
+  }, "lecture-coherente"));
 });
 
 /** Écrit les lignes de sources d'une révision, au rang du document (scellement vérifié au COMMIT). */

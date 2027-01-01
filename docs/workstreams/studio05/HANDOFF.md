@@ -51,3 +51,7 @@ Après le correctif L07+L08 du 22.12.2026 : appliquer le même motif plié (`Sec
 ## Reprise ASP-L12 (22.12.2026)
 
 Comparer lit la comparaison scellée avec la révision : voir [ASP-L12/HANDOFF.md](ASP-L12/HANDOFF.md).
+
+## Reprise STU-274 (1.1.2027)
+
+Rapport publié en PDF relu par `apps/web/e2e/studio05-rapport-pdf.mjs` (lecteur `lib-pdf-texte.mjs`), tranche `geodata-b` ; consigné dans STATUS.md. Prochaine action : CI de la PR des Diagrammes, puis fusion.

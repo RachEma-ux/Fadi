@@ -130,6 +130,15 @@ affichée seulement, par le seul service `terrain-distant` (réseaux `front` + `
 `PREPROD_GEODATA_TERRAIN_DISTANT_*`). Liste fermée des services de la garde : `db`, `migrate`, `app`, `recette`,
 `terrain-import`, `terrain-worker`, `terrain-distant`.
 
+Occupation du sol à 10 m : la fiche « occupation du sol » du catalogue thématique lit par le même service les tuiles
+d'origine ESA WorldCover 2021 (`esa-worldcover.s3.eu-central-1.amazonaws.com`), autour de la zone seulement et jusqu'à
+4 millions de cellules (environ 17 km de côté au Maroc). L'édition publiée `esa-worldcover-mar-occupation-sol` commande :
+droits, légende, millésime ; la retirer ferme aussi cette lecture. Au-delà du plafond, sur un serveur sans
+`GEODATA_TERRAIN_DISTANT_URL` ou pour un site privé actif, la grille publiée de 1,1 km sert. Elle sert aussi quand le service
+est arrêté ou date d'une version qui ne connaît pas cette source ; la fiche dit alors que la lecture à 10 m est indisponible.
+Source muette : « non évalué ». La liste fermée des sources est dans l'image du service : le relancer (`--arreter` puis
+`--demarrer`) après une mise à jour de l'application ouvre la lecture à 10 m.
+
 ```sh
 sudo fadi-preprod terrain distant --demarrer | --arreter | --vider   # administrateur (conteneur fadi-preprod-terrain-distant)
 sudo fadi-preprod terrain distant --etat                             # opérateur admis : cache, budget, compteurs
@@ -639,3 +648,13 @@ date d'exécution).
 ## Journal
 
 `geodata_journal` : acteur, action, ressource, résultat — jamais de coordonnée, de contenu de fichier ni de secret.
+
+## Sections du volet Études et présentation de Source (25.12.2026)
+
+Le volet **Études** range son contenu en six sections pliées à l'ouverture, chacune avec son résumé : outil de la carte,
+tampon ponctuel, zone par coordonnées, zones et annotations, couche analysée, analyses. `?etudes=<section>` (`outil`,
+`tampon`, `coordonnees`, `zones`, `couche`, `analyses`) ouvre la section nommée ; un tracé en cours, un diagramme à ouvrir
+ou une zone créée ouvre la sienne. Une section pliée garde la saisie en cours et le dit dans son résumé.
+
+Dans **Source**, chaque mode de présentation porte une icône et son état écrit : « actif » ou « disponible ». Une
+disponibilité inconnue porte une icône, jamais un caractère.

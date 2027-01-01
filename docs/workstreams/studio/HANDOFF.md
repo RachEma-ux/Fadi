@@ -16,6 +16,10 @@ Tracer, glisser ou zoomer dans une grande étude ne redessine plus le tableau de
 ## Reprise troisième tête 3D — 2026-12-25 (heure suisse 22:40)
 
 Rien à reprendre pour Studio : seule la limite connue de `IMPORT-PLANCHE.md` sur l'onglet d'une version antérieure est précisée.
+## Reprise deuxième tête GeoData — 2026-12-26 (heure suisse 00:10)
+
+- Côté Studio : Studio 06, le choix de la population suit la règle de la page et reste actif pendant un enregistrement ; Studio 05, le rapport produit en PDF est relu par sa recette ; Colorgram, rôle Eau commun à GeoData et Studio 05.
+- Prochaine action : CI verte (DB-3 comprises) et relecture de l'écart avec la première tête, puis fusion.
 
 ## Reprise réunion GeoData — 2026-12-25 (heure suisse 22:10)
 
