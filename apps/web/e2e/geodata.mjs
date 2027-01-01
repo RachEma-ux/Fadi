@@ -131,6 +131,8 @@ check("chaîne administrative : grille raster synthétique (GeoTIFF) préparée 
 // Prix immobiliers (lot P8) : données RÉELLES qualifiées, jamais fabriquées — registre des sources de prix
 // (`prix/prix-sources.json`, 9 sources) puis relevé FeenWay de Casablanca (fiche livrée avec sa couche, son tableau
 // d'indicateurs et son annexe `prixPublies` : 66 lignes publiées, 16 rattachées à la commune, 50 quartiers commerciaux).
+// CPT-329 : les correspondances de FeenWay se lisent en base ; comme au déploiement, les tables livrées y entrent d'abord.
+npmApi("geodata:import-reference", ["--archiver"]);
 const sortieRegistre = npmApi("geodata:import-reference", ["--prix-sources"]);
 check("chaîne administrative : registre des sources de prix chargé (9 sources), ou inchangé", /Registre des sources de prix : (inchangé \(9 sources\)|9 sources, )/.test(sortieRegistre), sortieRegistre.split("\n").filter((l) => /Registre/.test(l)).join(" | "));
 // Les contrôles qui suivent se jouent sur le registre d'essai : même registre, échéance de revue repoussée, pour qu'ils ne
