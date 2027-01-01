@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
+import { attendu } from "./lib-attente.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -38,7 +39,7 @@ const ref = (await api("post", "/examples/p118-exemple-complet/import")).body.id
 const pid = (await api("post", `/projects/${ref}/copies`, { name: "P.118-A" })).body.id;
 const modele = async () => (await api("get", `/projects/${pid}/atelier/model`)).body;
 const enregistre = () => attendreRevisionSuivante(page);
-const message = async () => { await page.waitForSelector(".automatisation .ver-info, .automatisation .ver-erreur", { timeout: 30000 }).catch(() => {}); return (await page.locator(".automatisation .ver-info, .automatisation .ver-erreur").first().textContent().catch(() => "")) ?? ""; };
+const message = async () => { await attendu(page.waitForSelector(".automatisation .ver-info, .automatisation .ver-erreur", { timeout: 30000 }), "message de l'automatisation"); return (await page.locator(".automatisation .ver-info, .automatisation .ver-erreur").first().textContent().catch(() => "")) ?? ""; };
 const classe = (mod, c) => Object.values(mod.objets).filter((o) => o.classe === c);
 
 // 1. P.118-A : panneau d'automatisation ouvert, graphes présents.
@@ -85,7 +86,7 @@ check("rien n'est écrit avant l'accord", (await modele()).revision === r0);
 await page.locator(".auto-proposition").scrollIntoViewIfNeeded();
 await page.screenshot({ path: `${OUT}/p2-automatisation-proposition.png` });
 await page.locator('.auto-proposition button:has-text("Accepter et exécuter")').click();
-await page.waitForFunction(() => /Proposition exécutée/.test(document.querySelector(".automatisation .ver-info")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Proposition exécutée/.test(document.querySelector(".automatisation .ver-info")?.textContent ?? ""), null, { timeout: 30000 }), "« Proposition exécutée »");
 let mod = (await modele()).modele;
 const poteaux = classe(mod, "poteau").filter((o) => o.params.point.x >= 300);
 check("accord → exécution validée : 4 poteaux posés par les commandes ordinaires, hauteur saisie 3 m, noms de la trame", poteaux.length === 4 && poteaux.every((o) => o.params.hauteur.value === 3 && /^Poteau \d-\d$/.test(o.params.nom ?? "")), `${poteaux.length} poteaux`);
@@ -110,7 +111,7 @@ check("sans lien, le graphe est refusé nommément : la variable « nb » n'est 
 const relier = async (de, a) => { await page.locator('[data-gediteur="lien-de"]').selectOption(de); await page.locator('[data-gediteur="lien-a"]').selectOption(a); await page.locator('[data-gediteur="relier"]').click(); };
 await relier("parametre-1", "serie-2");
 await relier("serie-2", "commande-3");
-await page.waitForSelector('[data-gediteur-verdict="valide"]', { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForSelector('[data-gediteur-verdict="valide"]', { timeout: 10000 }), "graphe valide dans l'éditeur");
 const verdict = (await page.locator("[data-gediteur-verdict]").textContent()) ?? "";
 check("éditeur visuel : graphe valide à mesure (3 nœuds, 2 liens, 3 commandes avec les valeurs par défaut)", /Graphe valide : 3 nœuds, 2 liens ; 3 commandes/.test(verdict), verdict);
 check("le graphe composé est dessiné dans l'éditeur (3 nœuds, 2 liens)", (await page.locator(".graphe-editeur .graphe-vue [data-graphe-noeud]").count()) === 3 && (await page.locator(".graphe-editeur .graphe-vue [data-graphe-lien]").count()) === 2);
@@ -122,7 +123,7 @@ check("graphe déposé dans le projet : définition « graphe » versionnée ave
 await page.locator('[data-graphe="choix"]').selectOption("reperes-ligne");
 await page.locator('[data-graphe-parametre="nb"]').fill("2");
 await page.locator('[data-graphe="proposer"]').click();
-await page.waitForFunction(() => /Repères en ligne/.test(document.querySelector(".auto-proposition")?.textContent ?? "") && document.querySelector(".auto-proposition")?.getAttribute("data-statut") === "proposee", null, { timeout: 60000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Repères en ligne/.test(document.querySelector(".auto-proposition")?.textContent ?? "") && document.querySelector(".auto-proposition")?.getAttribute("data-statut") === "proposee", null, { timeout: 60000 }), "proposition « Repères en ligne »");
 check("graphe du projet proposé par la même boucle : 2 commandes texte.creer", /2 commandes/.test((await page.locator(".auto-proposition").textContent()) ?? "") && (await page.locator('.auto-proposition[data-statut="proposee"]').count()) === 1);
 
 // 5. Règle par ontologie sur les murs : problèmes rattachés, levés quand un mur change, rien corrigé.

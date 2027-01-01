@@ -31,6 +31,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrire } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const require = createRequire(import.meta.url);
@@ -372,7 +373,7 @@ try {
   await ui.goto(`${BASE}/revues`);
   await ui.waitForSelector("[data-revues] h1");
   // La liste se charge après le titre : attente bornée de l'élément avant de compter.
-  await ui.locator(`[data-revue-item="${p2}"]`).first().waitFor({ timeout: 15000 }).catch(() => {});
+  await attendu(ui.locator(`[data-revue-item="${p2}"]`).first().waitFor({ timeout: 15000 }), "revues reçues : le paquet est dans la liste");
   check("espace de revue : liste des paquets", await ui.locator(`[data-revue-item="${p2}"]`).count() === 1);
   await axe(ui, "liste des revues (bureau)");
   await ui.goto(`${BASE}/revues/${p2}`);
@@ -424,8 +425,8 @@ try {
   await ap.goto(`${BASE}/projets/${pid}?module=collaboration`);
   await ap.waitForSelector("[data-revues-externes]", { timeout: 30000 });
   // Le panneau se monte avant ses données : attente bornée des paquets et du suivi des retards avant de compter.
-  await ap.locator(`[data-revue-equipe="${p2}"]`).first().waitFor({ timeout: 15000 }).catch(() => {});
-  await ap.locator("[data-revue-retards]").first().waitFor({ timeout: 15000 }).catch(() => {});
+  await attendu(ap.locator(`[data-revue-equipe="${p2}"]`).first().waitFor({ timeout: 15000 }), "collaboration : le paquet est dans les revues externes");
+  await attendu(ap.locator("[data-revue-retards]").first().waitFor({ timeout: 15000 }), "avant « panneau « Revues externes » : paquets et suivi »");
   check("panneau « Revues externes » : paquets et suivi", await ap.locator(`[data-revue-equipe="${p2}"]`).count() === 1 && await ap.locator("[data-revue-retards]").count() >= 1);
   await ap.locator(`[data-revue-equipe="${p2}"] [data-ouvrir-revue]`).click();
   await ap.waitForSelector("[data-revue-detail]");

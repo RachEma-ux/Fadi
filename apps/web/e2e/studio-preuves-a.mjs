@@ -49,7 +49,8 @@ async function atteindre(barre, selecteur) {
       const bouton = barre.locator(`[aria-controls="${menu}"]`);
       if ((await bouton.getAttribute("aria-expanded")) !== "true") await bouton.click();
     }
-    await el.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    // facultatif : trois essais au plus, puis l'attente stricte après la boucle
+    await el.waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
   }
   await el.waitFor({ state: "visible" });
   return el;

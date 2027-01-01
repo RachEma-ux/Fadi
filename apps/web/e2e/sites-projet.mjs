@@ -11,6 +11,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "atelier-captures/sites-projet";
@@ -31,7 +32,7 @@ const api = async (chemin) => (await page.request.get(`${BASE}/sites/api${chemin
 await page.goto(`${BASE}/geodata`);
 const bouton = page.locator("[data-gd-sites]");
 await bouton.waitFor({ timeout: 60000 });
-await page.locator("[data-gd-carte], .gd-carte, canvas").first().waitFor({ timeout: 60000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-carte], .gd-carte, canvas").first().waitFor({ timeout: 60000 }), "avant « GeoData : six articles dans l'ordre de la maquette »");
 await page.waitForTimeout(1500);
 await bouton.click();
 const articles = await page.locator("[data-gd-sites-menu] [role='menuitem']").allTextContents();
@@ -129,7 +130,7 @@ const copie = await page.evaluate(async (id) => (await fetch(`/projects/${id}/co
 await page.goto(`${exemple.replace(idExemple, copie.id)}?module=parcours&etape=1`);
 // Le panneau Harmonie est d'abord rendu sous l'outil, puis déplacé dans la colonne gauche de l'outil Parcelle (iframe)
 // dès qu'elle est prête : on attend cette place définitive, sinon le bloc disparaît sous le clic.
-await page.waitForFunction(() => !!document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("[data-site-projet]"), null, { timeout: 60000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => !!document.querySelector(".parcelle-tool iframe")?.contentDocument?.querySelector("[data-site-projet]"), null, { timeout: 60000 }), "avant « étape 01 : site de projet créé depuis le projet »");
 const dansCadre = await page.evaluate(() => !document.querySelector("[data-site-projet]"));
 const slot = dansCadre ? page.frameLocator(".parcelle-tool iframe").locator("body") : page.locator("body");
 const pli = slot.locator("details.h7-fold:has(> summary:has-text('Données du site, hypothèses'))").first();
@@ -139,7 +140,7 @@ const bloc = slot.locator("[data-site-projet]");
 await bloc.waitFor({ timeout: 20000 });
 await bloc.locator("[data-site-projet-enregistrer]").scrollIntoViewIfNeeded();
 await bloc.locator("[data-site-projet-enregistrer]").click();
-await bloc.locator("[role='status'], [role='alert']").first().waitFor({ timeout: 20000 }).catch(() => undefined);
+await attendu(bloc.locator("[role='status'], [role='alert']").first().waitFor({ timeout: 20000 }), "avant « étape 01 : site de projet créé depuis le projet »");
 const texteBloc = (await bloc.textContent()) ?? "";
 check("étape 01 : site de projet créé depuis le projet", texteBloc.includes("Site de projet créé"), texteBloc);
 await bloc.screenshot({ path: `${OUT}/etape01-site-projet.png` }).catch(() => undefined);

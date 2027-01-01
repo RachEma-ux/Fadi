@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-25T19:32:31.401Z",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz × 4",
+  "chromium": "158.0.8127.88",
+  "n": 30,
+  "calculs": [
+    {
+      "contour": "P.118",
+      "sommets": 4,
+      "rendu": true,
+      "erreur": null,
+      "principal": {
+        "p50Ms": 0.02,
+        "p95Ms": 0.14,
+        "maxMs": 0.79
+      },
+      "parWorker": {
+        "p50Ms": 0.095,
+        "p95Ms": 0.57,
+        "maxMs": 51.55
+      },
+      "bloque": {
+        "p50Ms": 0.02,
+        "p95Ms": 0.045,
+        "maxMs": 0.07
+      }
+    },
+    {
+      "contour": "1 000 sommets",
+      "sommets": 1000,
+      "rendu": true,
+      "erreur": null,
+      "principal": {
+        "p50Ms": 0.635,
+        "p95Ms": 2.425,
+        "maxMs": 3.605
+      },
+      "parWorker": {
+        "p50Ms": 1.24,
+        "p95Ms": 3.95,
+        "maxMs": 4.275
+      },
+      "bloque": {
+        "p50Ms": 0.175,
+        "p95Ms": 0.23,
+        "maxMs": 0.265
+      }
+    },
+    {
+      "contour": "20 000 sommets",
+      "sommets": 20000,
+      "rendu": true,
+      "erreur": null,
+      "principal": {
+        "p50Ms": 9.085,
+        "p95Ms": 25.06,
+        "maxMs": 30.295
+      },
+      "parWorker": {
+        "p50Ms": 14.885,
+        "p95Ms": 26.05,
+        "maxMs": 26.575
+      },
+      "bloque": {
+        "p50Ms": 2.35,
+        "p95Ms": 3.625,
+        "maxMs": 5.405
+      }
+    }
+  ]
+}

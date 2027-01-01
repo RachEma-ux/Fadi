@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
+import { attendu } from "./lib-attente.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -98,7 +99,7 @@ const coudes = Object.values(mod.objets).filter((o) => o.classe === "raccord-res
 const connexions = () => Object.values(mod.relations).filter((x) => x.kind === "connecte");
 check(`routage : deux tronçons et un coude créés en une révision (${segments.length} segments, ${coudes.length} coude), tronçons raccourcis des bras (3,9 m et 2,9 m), deux connexions`, segments.length === 2 && coudes.length === 1 && Math.abs(Math.hypot(segments[0].params.sommets[1].x - segments[0].params.sommets[0].x, segments[0].params.sommets[1].y - segments[0].params.sommets[0].y) - 3.9) < 1e-6 && connexions().length === 2, JSON.stringify(segments.map((s) => s.params.sommets)));
 check("spécification pilotée : section « Tube 60,3 x 2,9 (DN 50) » du catalogue sourcé, fluide et matériau hérités de la spécification", segments.every((s) => s.params.profil?.diametreNominal === "DN 50" && s.params.fluide === "eau froide" && s.params.materiau === "acier" && s.params.specificationId === "spec-ef"), JSON.stringify(segments[0]?.params).slice(0, 200));
-await page.waitForFunction(() => document.querySelectorAll(".plan2d .obj-segment-reseau").length >= 2, null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelectorAll(".plan2d .obj-segment-reseau").length >= 2, null, { timeout: 15000 }), "avant « plan : les tronçons et le coude se dessinent dans le même plan que le bâtiment »");
 check("plan : les tronçons et le coude se dessinent dans le même plan que le bâtiment", (await page.locator(".plan2d .obj-segment-reseau").count()) === 2 && (await page.locator(".plan2d .obj-raccord-reseau").count()) === 1);
 await page.screenshot({ path: `${OUT}/p2-reseaux-routage.png` });
 
@@ -148,7 +149,7 @@ await page.locator('.nav-objets button:has-text("Pompe P1")').first().click();
 await page.keyboard.up("Shift");
 await page.locator(".nav-filtre").fill("");
 await outil("connecter", "[data-outil-connexion-reseau]", true);
-await page.waitForFunction(() => !!document.querySelector("[data-connexion-pret]"), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => !!document.querySelector("[data-connexion-pret]"), null, { timeout: 15000 }), "avant « après correction, l'outil annonce « Ports compatibles » (même section, entrée ← sortie, … »");
 check("après correction, l'outil annonce « Ports compatibles » (même section, entrée ← sortie, ports coïncidents)", (await page.locator("[data-connexion-pret]").count()) === 1, await page.locator("[data-outil-connexion-reseau]").textContent());
 await page.locator("[data-connexion-creer]").click();
 await enregistre();

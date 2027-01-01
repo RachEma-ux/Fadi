@@ -22,6 +22,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu as exiger } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-memoire";
@@ -98,10 +99,10 @@ try {
       return v?.getAttribute("data-studio-maillage") === "done" && v.getAttribute("data-studio-maillage-revision") === v.getAttribute("data-studio-revision-courante");
     });
     if (attendu) {
-      await page.waitForFunction((a) => {
+      await exiger(page.waitForFunction((a) => {
         const c = document.querySelector("canvas[data-studio-vue3d-canvas]");
         return c?.getAttribute("data-studio-gpu-geometries") === a.geometries && c.getAttribute("data-studio-gpu-textures") === a.textures;
-      }, attendu, { timeout: 5000 }).catch(() => {});
+      }, attendu, { timeout: 5000 }), "mémoire de la carte graphique revenue à celle de la première ouverture");
     } else {
       // Première ouverture : compteurs stables sur une demi-seconde.
       let avant = null;

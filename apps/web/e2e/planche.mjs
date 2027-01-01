@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { allerEnPlan, ecarterBarreActions } from "./lib-barre.mjs";
 import { revelerPointPlanche } from "./lib-canvas-targets.mjs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -203,13 +204,13 @@ check("recherche « cercle » puis Entrée : outil Cercle, boîte fermée", (awa
 // La boîte précédente (« cercle ») doit être démontée avant de rouvrir : sinon Maj + - tombe pendant la fermeture (course
 // relevée en CI : la frappe allait à l'ancienne boîte, puis Entrée au champ Mesures).
 await page.waitForSelector("[data-planche-recherche-dialogue]", { state: "detached", timeout: 5000 });
-await page.waitForFunction(() => document.activeElement?.hasAttribute("data-planche-vue"), null, { timeout: 5000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.activeElement?.hasAttribute("data-planche-vue"), null, { timeout: 5000 }), "focus revenu à la vue");
 await page.keyboard.press("Shift+Minus");
 await page.waitForSelector("[data-planche-recherche-dialogue]", { timeout: 5000 });
 await page.locator("#planche-recherche-champ").fill("zoom");
 // La liste se recalcule après la frappe : Entrée seulement quand « Zoom » est en tête (sinon Entrée tombait sur une liste
 // pas encore rafraîchie — échec intermittent relevé à l'audit, D-169).
-await page.waitForFunction(() => document.querySelector("#planche-recherche-liste [role=option]")?.id === "planche-recherche-zoom", null, { timeout: 5000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector("#planche-recherche-liste [role=option]")?.id === "planche-recherche-zoom", null, { timeout: 5000 }), "« zoom » en tête de la recherche");
 await page.keyboard.press("Enter");
 check("recherche « zoom » : outil Zoom", (await etat()).outil === "zoom");
 await page.keyboard.type("60");
@@ -262,7 +263,7 @@ await page.waitForTimeout(800);
 enPlanche = false;
 await ouvrir(pid);
 await ouvrirPlanche();
-await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length > 0, null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length > 0, null, { timeout: 10000 }), "brouillon relu après rechargement");
 check("brouillon local relu après rechargement : mêmes faces et arêtes (Pousser/Tirer et Diviser compris)", (await etat()).faces === divise.faces && (await etat()).aretes === divise.aretes, JSON.stringify(await etat()));
 enPlanche = false;
 await allerEnPlan(page);

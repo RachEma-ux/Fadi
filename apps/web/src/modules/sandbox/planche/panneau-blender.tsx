@@ -256,7 +256,10 @@ export function PanneauBlender(p: Props) {
     {etat && <p>{texte("moteur")} {etat.moteur ?? "—"} · {texte("objets")} {etat.objets}</p>}
     <div style={{display:"flex", flexWrap:"wrap", gap:6}}>
       <button type="button" disabled={commandes} onClick={() => void action(async s => {
-        const v = props.current.exporter();
+        let v: Uint8Array | null;
+        // Refus de la Planche elle-même (elle s'ouvre encore) : il se dit. `diagnostic` ne tait que les réponses périmées du pont.
+        try { v = props.current.exporter(); }
+        catch (e) { notifier(e instanceof ErreurBlender ? e.code : "operation-refusee"); return; }
         if (!v) throw new ErreurBlender("format");
         await client.deposer(v, s);
         if (!s.aborted) { setProposition(null); setImage(null); }

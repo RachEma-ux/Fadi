@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -181,7 +182,7 @@ try {
   check("B : le jalon « Variante 1 » est là, même empreinte qu'en A", JSON.stringify(jalonsB) === JSON.stringify(jalonsA), JSON.stringify(jalonsB));
   await B.choisirJalon("Variante 1");
   await B.deuxTemps("g");
-  await B.racine.locator("[data-planche-consultation]").waitFor({ timeout: 10000 }).catch(() => undefined);
+  await attendu(B.racine.locator("[data-planche-consultation]").waitFor({ timeout: 10000 }), "bandeau de consultation affiché");
   const bandeauB = (await B.racine.locator("[data-planche-consultation]").textContent().catch(() => "")) ?? "";
   check("B : consulter « Variante 1 » relit son contenu du compte", bandeauB.includes("« Variante 1 »") && (await B.definitions()) >= 1, bandeauB);
   await pageB.screenshot({ path: `${OUT}/b-consultation.png` });
@@ -197,7 +198,7 @@ try {
   await A.ouvrir("brouillon");
   await A.ouvrir(varianteId);
   await A.versions();
-  await pageA.waitForFunction(() => document.querySelectorAll("[data-planche-versions-jalon]").length === 2, null, { timeout: 10000 }).catch(() => undefined);
+  await attendu(pageA.waitForFunction(() => document.querySelectorAll("[data-planche-versions-jalon]").length === 2, null, { timeout: 10000 }), "deux jalons dans la liste");
   const jalonsA2 = await A.jalons();
   check("A : les deux jalons (« Retour B » et « Variante 1 »), rien perdu", JSON.stringify(jalonsA2) === JSON.stringify(jalonsB2), JSON.stringify(jalonsA2));
   await pageA.screenshot({ path: `${OUT}/a-jalons-reunis.png` });

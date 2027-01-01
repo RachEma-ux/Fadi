@@ -90,6 +90,17 @@ describe("B8.1 — image d'un champ hors du fil principal", () => {
     calcul.arreter();
   });
 
+  it("version du calcul : même version, image relue ; version changée, recalcul", async () => {
+    const calcul = creerCalculImageChamp({ workerDisponible: () => false });
+    const cle = cleImageChamp(couche, 0, BORNES);
+    const demande = { grille: grilleTypeeDuPas(PAS_SCALAIRE), bornes: BORNES };
+    await calcul.demander(cle, demande);
+    await calcul.demander({ ...cle }, demande);
+    expect(calcul.diagnostic.calculs).toBe(1);
+    await calcul.demander({ ...cle, versionAlgorithme: `${cle.versionAlgorithme}-suivante` }, demande);
+    expect(calcul.diagnostic.calculs).toBe(2);
+  });
+
   it("B8.1-c : avec un Worker, une copie typée est transférée ; la grille de la couche reste lisible", async () => {
     const { calcul } = avecFaux("reel");
     const { estTransfere } = await import("../../lib/calcul/transferts");

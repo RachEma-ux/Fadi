@@ -14,6 +14,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -163,7 +164,7 @@ check("message final : Export GLB, 2 objets écrits", message.includes("Export G
 await racine.locator("[data-planche-echange-annuler]").click();
 await page.waitForTimeout(100);
 await temps("Shift+I", "b");
-await panneau("echange-export").waitFor({ timeout: 5000 }).catch(() => undefined);
+await attendu(panneau("echange-export").waitFor({ timeout: 5000 }), "panneau d'export ouvert");
 check("Ctrl+Maj+Espace, Maj+I, B ouvre Exporter au format glTF", (await panneau("echange-export").count()) === 1 && (await racine.locator("[data-planche-echange-format]").inputValue()) === "glb");
 await racine.locator("[data-planche-echange-annuler]").click();
 

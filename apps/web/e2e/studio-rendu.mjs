@@ -27,6 +27,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-rendu";
@@ -101,7 +102,7 @@ try {
   const designer = async (id) => {
     const p = await page.evaluate((x) => globalThis.__fadiVue3d.ecran(x), id);
     await page.mouse.click(p.x, p.y);
-    await page.locator("[data-studio-solide-choisi]").waitFor({ timeout: 5000 }).catch(() => {});
+    await attendu(page.locator("[data-studio-solide-choisi]").waitFor({ timeout: 5000 }), "avant « TR-EX-057 : au repos, qualité complète — palier 0, rapport de pixels de l'appareil, … »");
     return page.locator("[data-studio-solide-choisi]").evaluateAll((els) => els.map((e) => e.getAttribute("data-studio-solide-choisi"))[0] ?? null);
   };
   await rendre(2);

@@ -23,6 +23,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { deplierObjet } from "./lib-architecture.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-preuves-b";
@@ -50,7 +51,7 @@ async function atteindre(barre, selecteur) {
       const bouton = barre.locator(`[aria-controls="${menu}"]`);
       if ((await bouton.getAttribute("aria-expanded")) !== "true") await bouton.click();
     }
-    await el.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    await attendu(el.waitFor({ state: "visible", timeout: 5000 }), "avant « étape suivante »");
   }
   await el.waitFor({ state: "visible" });
   return el;
@@ -123,7 +124,7 @@ try {
   const telechargement = page.waitForEvent("download");
   await (await atteindre(outils, 'a[data-studio-commande="exporter-svg"]')).click();
   const svg = readFileSync(await (await telechargement).path(), "utf8");
-  await page.locator("[data-studio-rapport-export]").waitFor().catch(() => {});
+  await attendu(page.locator("[data-studio-rapport-export]").waitFor(), "avant « TR-EX-020 : dessin 2D exporté en SVG (rectangle relu) sans charger three.js ni la vue 3D, … »");
   const apresExport = await scriptsDemandes(page);
   const e0 = await etats(page);
   check("TR-EX-020 : dessin 2D exporté en SVG (rectangle relu) sans charger three.js ni la vue 3D, rendu 3D non initialisé",
@@ -176,11 +177,11 @@ try {
     await g.waitFor({ state: "detached" });
     return r;
   };
-  const attendu = (r) => r.n === 1 && r.chargeur === "vue-3d" && r.prerequis === "studio.solide.boite studio.solide.prisme" && r.contextes === "vue-3d" && r.manifeste === "studio-tool-manifest/1";
+  const conforme = (r) => r.n === 1 && r.chargeur === "vue-3d" && r.prerequis === "studio.solide.boite studio.solide.prisme" && r.contextes === "vue-3d" && r.manifeste === "studio-tool-manifest/1";
   const rFroid = await chercher(pf, "studio.solide.deplacer");
   const sFroid = await scriptsDemandes(pf);
   check("TR-EX-026 : cache froid (aucun service worker ni cache) — « studio.solide.deplacer » trouvé par son toolId, chargeur vue-3d et prérequis boîte / prisme lus dans le manifeste",
-    !cacheFroid.controle && cacheFroid.caches === 0 && attendu(rFroid), JSON.stringify({ cacheFroid, rFroid }));
+    !cacheFroid.controle && cacheFroid.caches === 0 && conforme(rFroid), JSON.stringify({ cacheFroid, rFroid }));
   check("TR-EX-026 / TR-EX-029 : la recherche ne charge ni n'initialise aucun moteur (three.js, vue 3D, noyau exact non demandés ; rendu 3D non initialisé)",
     !Object.values(LOURDS).some((m) => contient(sFroid, m)) && !(await etats(pf))["rendu-3d"].initialise);
   await froid.close();
@@ -201,7 +202,7 @@ try {
   const rHors = await chercher(pf, "studio.solide.deplacer");
   const rHors2 = await chercher(pf, "studio.dessin.cote");
   check("TR-EX-026 : hors connexion — même résultat depuis le manifeste léger (toolId, chargeur, prérequis), sans réseau",
-    attendu(rHors) && rHors2.chargeur === "planche-2d" && rHors2.prerequis === "" && (await pf.evaluate(() => navigator.onLine)) === false, JSON.stringify({ rHors, rHors2 }));
+    conforme(rHors) && rHors2.chargeur === "planche-2d" && rHors2.prerequis === "" && (await pf.evaluate(() => navigator.onLine)) === false, JSON.stringify({ rHors, rHors2 }));
   const sHors = await scriptsDemandes(pf);
   check("TR-EX-026 : hors connexion, la recherche ne lance toujours aucun moteur lourd", !Object.values(LOURDS).some((m) => contient(sHors, m)) && !(await etats(pf))["rendu-3d"].initialise);
   await horsLigne.close();
@@ -281,7 +282,7 @@ try {
   };
   await recharger();
   await outils.waitFor();
-  await page.locator('[data-studio-hors-ligne="en-attente"]').waitFor({ timeout: 40000 }).catch(() => {});
+  await attendu(page.locator('[data-studio-hors-ligne="en-attente"]').waitFor({ timeout: 40000 }), "avant « B.3-10 : rechargement après la mise à jour (page servie par le service worker) — … »");
   const apresRechargement = await brouillonLocal(page, cle);
   check("B.3-10 : rechargement après la mise à jour (page servie par le service worker) — enveloppe toujours en attente, même requestId, mêmes pas",
     apresRechargement?.plan?.requestIds?.[0] === requestId && JSON.stringify(apresRechargement?.pas) === JSON.stringify(fileAvant.pas)

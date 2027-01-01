@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const OUT = process.env.OUT ?? "atelier-captures/studio-espace";
 mkdirSync(OUT, { recursive: true });
@@ -175,7 +176,7 @@ try {
   await reprendre.waitFor();
   // La liste des variantes archivées arrive après le bouton de reprise : attendre l'état observable (#567).
   const repriseArchivee = page.locator("[data-studio-reprise-archivee] [data-studio-reprise-lecture-seule]");
-  await repriseArchivee.first().waitFor({ timeout: 15000 }).catch(() => {});
+  await attendu(repriseArchivee.first().waitFor({ timeout: 15000 }), "avant « accueil : une variante archivée reste proposée, marquée « Archivée — lecture seule » »");
   check("accueil : une variante archivée reste proposée, marquée « Archivée — lecture seule »", (await repriseArchivee.count()) === 1);
   await api("post", `/projects/${projet.id}/studio/studies/${studyId}/unarchive`);
   // Archive de projet : la phase déclarée fait l'aller-retour ; une archive antérieure (sans la colonne) se restaure à NULL.

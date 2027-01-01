@@ -27,6 +27,7 @@ import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { deplierObjet } from "./lib-architecture.mjs";
 import { nommeRevision } from "./lib-nom-revision.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-g1";
@@ -84,7 +85,7 @@ try {
     for (let essai = 0; essai < 3 && !(await el.isVisible()); essai++) {
       const menu = await el.evaluate((n) => n.closest("[data-studio-menu-liste]")?.id ?? null);
       if (menu) { const b = barre.locator(`[aria-controls="${menu}"]`); if ((await b.getAttribute("aria-expanded")) !== "true") await b.click(); }
-      await el.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+      await attendu(el.waitFor({ state: "visible", timeout: 5000 }), "avant « étape suivante »");
     }
     return el;
   };
@@ -337,7 +338,7 @@ try {
   await page.goto(`${BASE}/studio/projets/${projet.id}/etudes/${studyId}`);
   const etatPub2 = page.locator(`li[data-studio-publication="${pubId}"] [data-studio-etat-contenu="publication"]`);
   await etatPub2.waitFor();
-  await page.waitForFunction((id) => document.querySelector(`li[data-studio-publication="${id}"] [data-studio-etat-contenu="publication"]`)?.getAttribute("data-etat") === "a-recalculer", pubId).catch(() => {});
+  await attendu(page.waitForFunction((id) => document.querySelector(`li[data-studio-publication="${id}"] [data-studio-etat-contenu="publication"]`)?.getAttribute("data-etat") === "a-recalculer", pubId), "avant « TR-EX-016 : publication de R3, variante passée à R4 — « À recalculer », image R3 (jamais … »");
   check("TR-EX-016 : publication de R3, variante passée à R4 — « À recalculer », image R3 (jamais « à jour »)", (await etatPub2.getAttribute("data-etat")) === "a-recalculer" && (await etatPub2.getAttribute("data-image")) === r3.id && (await etatPub2.textContent()) === "À recalculer", `${await etatPub2.getAttribute("data-etat")} ${await etatPub2.getAttribute("data-image")} r3=${r3.id} r4=${r4.id} ${court((await api("GET", pubs)).publications.map((p) => [p.revisionId, p.headRevisionId, p.freshness]))}`);
   await page.goto(`${urlVariante}?domaine=documentation`);
   await page.waitForFunction(() => document.querySelector('[data-studio-etat-contenu="metre"]')?.getAttribute("data-etat") === "a-jour");
@@ -346,7 +347,7 @@ try {
   await page.keyboard.press("Control+Shift+D");
   await boite.waitFor();
   await carteF.waitFor();
-  await page.waitForFunction(() => document.querySelector('[data-studio-feuille][data-numero="F-01"] [data-studio-etat-contenu="feuille"]')?.getAttribute("data-etat") === "a-recalculer").catch(() => {});
+  await attendu(page.waitForFunction(() => document.querySelector('[data-studio-feuille][data-numero="F-01"] [data-studio-etat-contenu="feuille"]')?.getAttribute("data-etat") === "a-recalculer"), "avant « TR-EX-016 : feuille épinglée sur R3, tête R4 — « À recalculer » à côté de « Révision plus … »");
   check("TR-EX-016 : feuille épinglée sur R3, tête R4 — « À recalculer » à côté de « Révision plus récente disponible »",
     (await etatFeuille.getAttribute("data-etat")) === "a-recalculer" && (await etatFeuille.textContent()) === "À recalculer" && (await carteF.getAttribute("data-actualite")) === "perimee", await etatFeuille.textContent());
   await carteF.locator("[data-studio-feuille-actualiser]").click();

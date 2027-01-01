@@ -9,6 +9,10 @@ Implémenté localement dans les modèles Planche et Atelier. Les [témoins de s
 
 [Complément demandé en contre-revue](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-8080675038) · Même clé XY au micromètre en admission et dans `terrain.creer`. Le témoin rejoue le refus et la création native. La clé de révision de la Planche inclut l’identité du dessin.
 
+## E25 · Version du calcul des documents (26.12.2026)
+
+La version de calcul entre dans les empreintes des vues, feuilles et maquettes IFC au-delà de la version initiale. La version 1 conserve les empreintes existantes. Les aperçus de l’Atelier et les images des champs GeoData sont décrits dans le [registre des caches](ce-06/REGISTRE-CACHES.md). Les cinq suites ciblées passent en local (44 tests).
+
 ## Deuxième tête « 3D Engine et Diagrammes » (25.12.2026)
 
 - **Implémenté, en PR #956, non fusionné** : `06a944420` sur #954 (`babb1b256`), sans migration ; cinq lots relus favorables : mur courbe et quantités de l'Atelier (`a85cc4d1c`), feuille composée GeoData (`45de92ee5`), X-191 complément de la feuille (`3ef9ede47`), visite, sols et fenêtres (`0e3a41f6f`), X-221 unité des fichiers STEP (`c4585147e`, écart de réunion relu : `lireSolidesStep` lit l'unité, refuse un fichier sans unité et rend des mètres).

@@ -12,6 +12,7 @@
  */
 import { chromium } from "playwright";
 import { allerEnPlan, fermerMenus, ouvrirFichier, ouvrirReglages } from "./lib-barre.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -65,7 +66,7 @@ await page.waitForSelector("[data-planche-vue] canvas", { timeout: 30000 });
 await page.locator("[data-planche-detacher]").click();
 await page.waitForSelector("[data-fenetre-detachee]");
 const fenetre = page.frameLocator("[data-fenetre-detachee]");
-await fenetre.locator(".planche-outils").waitFor({ timeout: 10000 }).catch(() => {});
+await attendu(fenetre.locator(".planche-outils").waitFor({ timeout: 10000 }), "barre d'outils dans la fenêtre détachée");
 const compte = async (sel) => fenetre.locator(sel).count();
 check(
   "détachée : la fenêtre porte le dessin, la barre d'outils, la colonne de panneaux, la barre d'état et Mesures",
@@ -88,7 +89,7 @@ check("détachée : la frappe dans un champ du panneau reste dans le champ (aucu
 await page.screenshot({ path: `${OUT}/planche-detachee.png` });
 await fenetre.locator('[data-planche-panneau="materiaux"] .canevas-fermer').click();
 await fenetre.locator("[data-planche-detacher]").click();
-await page.waitForSelector("[data-planche] .planche-outils", { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForSelector("[data-planche] .planche-outils", { timeout: 10000 }), "barre d'outils revenue dans l'Atelier");
 check(
   "rattachée : la Planche revient dans la page avec son dessin et ses outils, même outil actif",
   (await page.locator("[data-fenetre-detachee]").count()) === 0 && (await page.locator("[data-planche-vue] canvas").count()) === 1 && (await page.locator("[data-planche-outil]").count()) > 3 && (await page.locator("[data-planche]").getAttribute("data-outil-actif")) === outil,

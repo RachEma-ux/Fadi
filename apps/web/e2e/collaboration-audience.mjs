@@ -24,7 +24,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrire } from "./lib-inscription.mjs";
-import { attendreDansLaPage } from "./lib-attente.mjs";
+import { attendreDansLaPage, attendu } from "./lib-attente.mjs";
 
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 
@@ -129,7 +129,7 @@ const formulaire = pOwner.locator("section[aria-labelledby='collab-comments'] fo
 check("interface propriétaire : « Visible par les lecteurs » au formulaire, décoché", await formulaire.locator("[data-comment-audience]").count() === 1 && !(await formulaire.locator("[data-comment-audience]").isChecked()));
 // Les fils et la liste des membres arrivent après le formulaire (requêtes distinctes) : on attend que les trois commandes
 // soient affichées avant de les contrôler, sans quoi le contrôle dépend de l'ordre d'arrivée des réponses.
-await pOwner.waitForFunction(() => ["visible-lecteurs", "rendre-visible", "export-lecteur"].every((c) => document.querySelector(`[data-commande-collaboration="${c}"]`)), null, { timeout: 15000 }).catch(() => {});
+await attendu(pOwner.waitForFunction(() => ["visible-lecteurs", "rendre-visible", "export-lecteur"].every((c) => document.querySelector(`[data-commande-collaboration="${c}"]`)), null, { timeout: 15000 }), "avant « règle d'or : chaque commande du propriétaire porte son icône, son raccourci affiché et … »");
 check("règle d'or : chaque commande du propriétaire porte son icône, son raccourci affiché et déclaré",
   await pOwner.evaluate(() => ["visible-lecteurs", "rendre-visible", "export-lecteur"].every((c) => {
     const el = document.querySelector(`[data-commande-collaboration="${c}"]`);

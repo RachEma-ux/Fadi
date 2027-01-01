@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
+import { attendu } from "./lib-attente.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -99,7 +100,7 @@ r = await commandes("Assemblage CTA", [
 let m1 = (await modele()).modele;
 await recharger();
 check("CTA : assemblage de 4 pièces et 2 liaisons posé dans le local, solveur « bien contraint », pièces numérotées CTA-01…04", r.status === 200 && m1.objets["cta"]?.params.diagnostic === "bien contraint" && (m1.objets["p-vent"]?.params.reference ?? "").startsWith("CTA-"), JSON.stringify({ diag: m1.objets["cta"]?.params.diagnostic, ref: m1.objets["p-vent"]?.params.reference }));
-await page.waitForFunction((id) => !!document.querySelector(`.plan2d [data-objet="${id}"]`), "p-caisson", { timeout: 30000 }).catch(() => {});
+await attendu(page.waitForFunction((id) => !!document.querySelector(`.plan2d [data-objet="${id}"]`), "p-caisson", { timeout: 30000 }), "avant « plan : la machine se dessine dans le même plan que le bâtiment (emprises des pièces, … »");
 check("plan : la machine se dessine dans le même plan que le bâtiment (emprises des pièces, repère de l'assemblage)", (await page.locator('.plan2d [data-objet="cta"]').count()) === 1 && (await page.locator(".plan2d .obj-piece-mecanique").count()) === 4, `${await page.locator(".plan2d .obj-piece-mecanique").count()} pièces`);
 await page.screenshot({ path: `${OUT}/p2-porte-machine.png` });
 
@@ -180,7 +181,7 @@ const pb = await api("get", `/projects/${pid}/atelier/problemes`);
 const collision = (pb.body?.collisions ?? []).find((c) => c.type === "piece-batiment" && c.objets.includes("p-g1"));
 check("coordination : la gaine G1 traverse un mur sans réservation → collision signalée (objet, volume), jamais corrigée", r.status === 200 && !!collision, JSON.stringify((pb.body?.collisions ?? []).slice(0, 3)));
 await recharger();
-await page.waitForFunction(() => document.querySelectorAll('.mod-collisions [data-collision="piece-batiment"]').length >= 1, null, { timeout: 30000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelectorAll('.mod-collisions [data-collision="piece-batiment"]').length >= 1, null, { timeout: 30000 }), "avant « panneau des modifications : la collision pièce / bâtiment est listée avec un lien vers … »");
 check("panneau des modifications : la collision pièce / bâtiment est listée avec un lien vers l'objet", (await page.locator('.mod-collisions [data-collision="piece-batiment"]').count()) >= 1);
 
 // 9. Un seul écran, un seul journal, aucune erreur ; téléphone ; axe-core.

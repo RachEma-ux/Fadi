@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
+import { attendu } from "./lib-attente.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -169,7 +170,7 @@ check("fiche du nuage : source, origine déclarée, bornes, tranche z 1,20 m", /
 await page.locator("[data-nuage-coupe-fiche]").fill("2,6");
 await page.locator("[data-nuage-trancher]").click();
 await enregistre();
-await page.waitForFunction((avant) => Number(document.querySelector(".plan2d .obj-nuage-de-points")?.getAttribute("data-points")) !== avant, pointsTranche, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction((avant) => Number(document.querySelector(".plan2d .obj-nuage-de-points")?.getAttribute("data-points")) !== avant, pointsTranche, { timeout: 15000 }), "avant « tranche changée depuis la fiche (z 2,60 m) : les points dessinés changent (relevé de … »");
 const pointsTranche2 = Number(await page.locator(".plan2d .obj-nuage-de-points").getAttribute("data-points"));
 check("tranche changée depuis la fiche (z 2,60 m) : les points dessinés changent (relevé de plans, aucune surface déduite)", pointsTranche2 !== pointsTranche && pointsTranche2 > 0 && pointsTranche > 0, `${pointsTranche} → ${pointsTranche2}`);
 await page.screenshot({ path: `${OUT}/p2-documentation-nuage.png` });

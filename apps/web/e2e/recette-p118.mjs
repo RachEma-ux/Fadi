@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const DEPOT = resolve(new URL("../../..", import.meta.url).pathname);
@@ -74,7 +75,7 @@ await inscrireDansLaPage(page, `su7-${Date.now()}@example.test`, "recette-su7-pa
 await page.waitForURL(/\/(projets|accueil)/);
 await page.goto(`${BASE}/geodata`);
 await page.locator("[data-geodata-page]").waitFor();
-await page.waitForFunction(() => document.querySelector("[data-gd-moteur]")?.getAttribute("data-gd-etat-moteur") !== "chargement", null, { timeout: 30_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-gd-moteur]")?.getAttribute("data-gd-etat-moteur") !== "chargement", null, { timeout: 30_000 }), "moteur de carte sorti de « chargement »");
 // « pret » : carte WebGL disponible ; sinon les contrôles qui en dépendent sont dits sans objet.
 const carte = (await page.locator("[data-gd-moteur]").getAttribute("data-gd-etat-moteur").catch(() => null)) === "pret" ? "pret" : "erreur";
 
@@ -84,7 +85,7 @@ await page.keyboard.press("Alt+b");
 await page.locator("[data-gd-site-prive]").waitFor();
 await page.locator("[data-gd-site-fichier]").setInputFiles(fichierSite);
 const lecture = page.locator("[data-gd-site-lecture]");
-await lecture.waitFor({ timeout: 15_000 }).catch(() => undefined);
+await attendu(lecture.waitFor({ timeout: 15_000 }), "fichier du site lu");
 const polygones = Number((await lecture.getAttribute("data-gd-site-lecture").catch(() => "0")) ?? "0");
 check("site : fichier lu dans le navigateur, polygones listés", polygones > 0, `${polygones} polygone(s)`);
 // Choix explicite : seul le contour retenu est coché, jamais « tous les contours » (un KMZ à plusieurs parties
@@ -108,7 +109,7 @@ for (const [e, v] of Object.entries(rayons)) await page.locator(`[data-gd-site-r
 check("site : géométrie retenue, un seul polygone (WGS 84)", (await page.locator("[data-gd-site-geometrie]").getAttribute("data-gd-site-geometrie")) === "Polygon");
 await page.locator("[data-gd-site-enregistrer]").click();
 const ligneSite = page.locator("[data-gd-site]").first();
-await ligneSite.waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(ligneSite.waitFor({ timeout: 10_000 }), "site enregistré dans la liste");
 const idSite = await ligneSite.getAttribute("data-gd-site").catch(() => null);
 check("site : enregistré dans l'espace privé", !!idSite && (await page.locator("[data-gd-site-erreur]").count()) === 0, (await page.locator("[data-gd-site-erreur]").textContent().catch(() => "")) ?? "");
 
@@ -129,12 +130,12 @@ check("confidentialité : la géométrie envoyée est le seul contour retenu (Po
 // 2. Garde de confidentialité : fond neutre choisi AVANT l'activation, puis activation, puce visible ; aucune requête
 // externe ensuite (le relevé court depuis la création de la page).
 if (await page.locator("[data-gd-site-fond-neutre]").count()) await page.locator("[data-gd-site-fond-neutre]").click();
-await page.waitForFunction(() => document.querySelector("[data-gd-mini-fond]")?.getAttribute("data-gd-fond-actif") === "neutre", null, { timeout: 10_000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-gd-mini-fond]")?.getAttribute("data-gd-fond-actif") === "neutre", null, { timeout: 10_000 }), "fond neutre actif");
 check("garde : fond neutre choisi avant l'activation", (await page.locator("[data-gd-mini-fond]").getAttribute("data-gd-fond-actif").catch(() => null)) === "neutre" && (await page.locator("[data-gd-site-fond-neutre]").count()) === 0);
 if (idSite) {
   phase = "actif";
   await page.locator(`[data-gd-site-activer='${idSite}']`).click();
-  await page.locator("[data-gd-site-garde='actif']").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await attendu(page.locator("[data-gd-site-garde='actif']").waitFor({ timeout: 10_000 }), "garde du site privé active");
 }
 check("garde : site actif, avertissement et puce « site privé » affichés", (await page.locator("[data-gd-site-garde='actif']").count()) === 1 && (await page.locator("[data-gd-puce-site-prive]").count()) === 1);
 const perimetresCarte = await page.locator("[data-gd-moteur]").getAttribute("data-gd-site-prive-carte").catch(() => null);
@@ -142,16 +143,16 @@ check("carte : contour et périmètres définis posés (ou carte indisponible, d
 
 // 3. Onglet Source : registre et matrice de disponibilité lus par l'API (aucune copie dans l'interface).
 await page.locator("[data-gd-onglet-page='source']").click();
-await page.locator("[data-gd-source-panel]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-source-panel]").waitFor({ timeout: 15_000 }), "panneau Source");
 check("Source : le site privé conserve sa carte sans commande de rotation", (await page.locator(".gd-rotation-source").count()) === 0);
 await page.locator("[data-gd-source-mode=registre]").click();
 // Le panneau s'affiche avant la réponse du registre : attendre le compte ou l'état vide avant de compter.
-await page.locator("[data-gd-source-compte], [data-gd-source-vide]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-source-compte], [data-gd-source-vide]").first().waitFor({ timeout: 15_000 }), "compte du registre, ou registre vide");
 const sources = await page.locator("[data-gd-source-id]").count();
 const registreVide = await page.locator("[data-gd-source-vide]").count();
 check("Source : registre servi par la base (ou absence dite)", sources > 0 || registreVide > 0, `${sources} source(s)`);
 await page.locator("[data-gd-source-mode='disponibilite']").click().catch(() => undefined);
-await page.locator("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]").first().waitFor({ timeout: 15_000 }), "matrice de disponibilité, ou son motif");
 const dispo = await page.locator("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]").count();
 check("Source : matrice de disponibilité calculée, ou motif dit (territoire, registre)", dispo > 0);
 await page.screenshot({ path: join(OUT, "su7-source.png") });
@@ -161,7 +162,7 @@ await page.locator("[data-gd-moteur]").waitFor();
 // 4. Champs et récits : niveaux affichés ; sans champ chargé, l'absence est dite.
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Alt+f");
-await page.locator("[data-gd-champs]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+await attendu(page.locator("[data-gd-champs]").waitFor({ timeout: 10_000 }), "panneau des champs");
 const champs = await page.locator("[data-gd-champ]").count();
 const niveauxAffiches = await page.locator("[data-gd-champ] [data-gd-niveau]").count();
 check("champs : chaque couche porte son niveau E0–E3, ou « Aucun champ chargé en base »", champs > 0 ? niveauxAffiches === champs : (await page.locator("[data-gd-champs-vide]").count()) === 1, `${champs} champ(s)`);
@@ -170,7 +171,7 @@ await page.keyboard.press("Alt+f");
 // 5. Colorgram : le panneau s'ouvre sur la carte (WebGL présent).
 if (carte !== "erreur") {
   await page.keyboard.press("Alt+w");
-  await page.locator("#gd-colorgram").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await attendu(page.locator("#gd-colorgram").waitFor({ timeout: 10_000 }), "panneau Colorgram");
   check("Colorgram : panneau ouvert sur la carte du site", (await page.locator("#gd-colorgram").count()) === 1);
   await page.keyboard.press("Escape");
 }

@@ -13,6 +13,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -128,7 +129,7 @@ check("coupe horizontale à +1,10 m au-dessus de R+1 (+3,95 m)", Math.abs((await
 const ctx = await page.evaluate(() => window.fadiPlanche.contexteTravail().contexte);
 check("R+1 devient le niveau de travail (plan de travail à +2,85 m)", Math.abs(ctx.repere?.origine.z - 2.85) < 1e-9 && ctx.plan === "xy" && (await panneau.locator(`[data-planche-niveau-travail]`).getAttribute("data-planche-niveau")) === r1.id);
 // État observable : le champ reçoit la hauteur de l'étage choisi au rendu suivant (jamais lu avant).
-await page.waitForFunction(() => document.querySelector("[data-planche-etage-coupe]")?.value === "1,10", null, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector("[data-planche-etage-coupe]")?.value === "1,10", null, { timeout: 10000 }), "hauteur de coupe 1,10 affichée");
 check("hauteur de plan affichée : 1,10", (await sel.locator("[data-planche-etage-coupe]").inputValue()) === "1,10");
 await page.screenshot({ path: `${OUT}/1-etage-isole.png` });
 
@@ -162,7 +163,7 @@ m = await modele();
 check("hauteur de plan 1,50 m enregistrée sur R+1, en un pas", m.annotations.niveaux[r1.id].coupe === 1.5 && Math.abs((await coupe()) - 4.35) < 1e-9, String(await coupe()));
 // État observable : la cellule du tableau reprend la valeur du modèle au rendu qui suit l'enregistrement (useEffect),
 // pas dans le même instant ; sous charge, la lire aussitôt donnait encore 1,10 (main 7b101bd).
-await page.waitForFunction((id) => document.querySelector(`[data-planche-niveau-coupe='${id}']`)?.value === "1,50", r1.id, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction((id) => document.querySelector(`[data-planche-niveau-coupe='${id}']`)?.value === "1,50", r1.id, { timeout: 10000 }), "hauteur de coupe 1,50 dans le panneau Niveaux");
 check("colonne Coupe du panneau Niveaux : 1,50", (await panneau.locator(`[data-planche-niveau-coupe='${r1.id}']`).inputValue()) === "1,50");
 await panneau.locator(`[data-planche-niveau-coupe='${rdc.id}']`).fill("3");
 await panneau.locator(`[data-planche-niveau-coupe='${rdc.id}']`).press("Enter");

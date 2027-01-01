@@ -20,6 +20,7 @@ import { deflateSync } from "node:zlib";
 import { chromium, devices } from "playwright";
 import { cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata-terrain";
@@ -599,7 +600,7 @@ await page.mouse.click(canevas.x + 420, canevas.y + 300);
 await page.waitForTimeout(800);
 const indispo = page.locator("[data-gd-terrain-point] [data-gd-terrain-indisponible]");
 // La réponse du serveur, pas un délai : poste chargé, la lecture peut dépasser la seconde.
-await indispo.or(page.locator("[data-gd-terrain-altitude]")).first().waitFor({ timeout: 15000 }).catch(() => {});
+await attendu(indispo.or(page.locator("[data-gd-terrain-altitude]")).first().waitFor({ timeout: 15000 }), "réponse d’altitude hors couverture");
 if (await indispo.count()) check("point hors couverture : « indisponible », aucune valeur", /indisponible/.test(await indispo.textContent()) && (await page.locator("[data-gd-terrain-altitude]").count()) === 0);
 else check("point hors couverture : « indisponible », aucune valeur", false, appels.filter((a) => a.includes("/point")).join(" | "));
 
@@ -708,7 +709,7 @@ await pm.goto(`${BASE}/geodata#v=2.35,48.85,12,0`);
 await pm.locator(".maplibregl-canvas").waitFor({ timeout: 20_000 });
 await pm.locator("[data-gd-terrain-bouton]").click();
 await pm.locator("[data-gd-terrain-jeu='ter-test-mondial']").waitFor({ state: "attached" });
-await pm.locator("[data-gd-terrain-tuiles-indisponibles]").waitFor({ timeout: 40_000 }).catch(() => undefined);
+await attendu(pm.locator("[data-gd-terrain-tuiles-indisponibles]").waitFor({ timeout: 40_000 }), "avant « source distante indisponible (Paris) : nouveaux essais puis « indisponible » dit, aucune … »");
 check("source distante indisponible (Paris) : nouveaux essais puis « indisponible » dit, aucune valeur estimée", (await pm.locator("[data-gd-terrain-tuiles-indisponibles]").count()) === 1 && appels.some((a) => /\/tuiles\/ter-test-mondial\/altitude\/1[23]\/.*essai=3/.test(a)), `${appels.filter((a) => a.includes("essai")).length} essais ; ${appels.slice(-4).join(" ")} ; choisi ${await pm.locator("[data-gd-terrain-jeu] input:checked").evaluate((i) => i.closest("[data-gd-terrain-jeu]").dataset.gdTerrainJeu).catch(() => "?")}`);
 tuilesMondialEnPanne = false;
 await pm.close();

@@ -16,6 +16,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
@@ -174,7 +175,7 @@ await page.waitForTimeout(120);
 await page.locator(`[data-planche-scene-dossier-basculer='${d.id}']`).click();
 await troisTemps("r");
 const champReplie = page.locator("[data-planche-scene-champ-nom]");
-await champReplie.waitFor({ timeout: 5000 }).catch(() => {});
+await attendu(champReplie.waitFor({ timeout: 5000 }), "champ de renommage visible");
 check("Maj+M, R dans un dossier replié : dossier rouvert, champ visible", (await champReplie.count()) === 1 && (await page.locator(`[data-planche-scene='${b}']`).count()) === 1);
 if (await champReplie.count()) await champReplie.press("Escape");
 

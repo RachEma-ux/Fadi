@@ -19,6 +19,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const { REGLAGES_DEFAUT, accepterPlanDeVol, ajouterNiveau, ajouterRectangle, creerLocal, modeleVide, modifierAnnotations, poserBaie, poserMurs, proposerPlanDeVol } = await tsImport("../../../packages/sandbox-planche-model/src/index.ts", import.meta.url);
 
@@ -297,11 +298,11 @@ const armerSaut = () => page.evaluate(() => {
   window.__sautLecteur = r;
 });
 const lireSaut = async (plan) => {
-  await page.waitForFunction((p) => {
+  await attendu(page.waitForFunction((p) => {
     const r = window.__sautLecteur;
     return document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-plan") === p
       && r.vues.length > 1 && performance.now() - r.dernier > 600;
-  }, plan, { timeout: 20000, polling: 50 }).catch(() => {}); // délai dépassé : le contrôle suivant le dit, relevé à l'appui
+  }, plan, { timeout: 20000, polling: 50 }), `plan ${plan} atteint`);
   return page.evaluate(() => { const r = window.__sautLecteur; r.o.takeRecords(); r.o.disconnect(); return r.vues; });
 };
 await page.keyboard.press("Home");

@@ -28,6 +28,7 @@ import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { inscrireAvecContexte, inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-hors-ligne";
@@ -89,7 +90,8 @@ async function atteindre(barre, selecteur) {
       const bouton = barre.locator(`[aria-controls="${menu}"]`);
       if ((await bouton.getAttribute("aria-expanded")) !== "true") await bouton.click();
     }
-    await el.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    // facultatif : trois essais au plus, puis l'attente stricte après la boucle
+    await el.waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
   }
   await el.waitFor({ state: "visible" });
   return el;
@@ -532,7 +534,7 @@ try {
   check("EX-049 : rien n'est écrit au serveur pour l'enveloppe rejetée", (await revisions()).length === revisions8);
   envois.length = 0;
   await page.reload();
-  await outils.waitFor().catch(() => {});
+  await attendu(outils.waitFor(), "avant « EX-049 : après rechargement, l'enveloppe reste « Rejetée » avec le même requestId ; rien … »");
   await attendreEtat("rejetee");
   await page.waitForTimeout(1500);
   check("EX-049 : après rechargement, l'enveloppe reste « Rejetée » avec le même requestId ; rien n'est renvoyé d'office",

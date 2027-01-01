@@ -11,6 +11,7 @@ import { allerEnPlan, choisirAffichage, ouvrirExports, ouvrirImports, ouvrirRegl
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -94,6 +95,7 @@ const choisirOutil = async (requete, libelle, id = null) => {
       if (!(await page.locator(".palette-champ").waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false))) continue;
     }
     await page.locator(".palette-champ").fill(requete);
+    // facultatif : plusieurs essais, et la fonction rend « false » si aucun n’aboutit, ce que l’appelant contrôle
     await page.waitForFunction((l) => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes(l), libelle, { timeout: 5000 }).catch(() => {});
     await page.keyboard.press("Enter");
     // Outil actif : bouton de la barre, ou (outil rangé dans un menu) le plan qui annonce l'outil courant.
@@ -134,7 +136,7 @@ check("modification d'un mur (épaisseur)", (await lot(pid, `h-${Date.now()}`, d
 await ouvrir(pid);
 await selectionner(murA.id);
 await page.locator(".inspecteur-historique summary").click();
-await page.waitForSelector('.inspecteur-historique [data-historique="modifie"]', { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForSelector('.inspecteur-historique [data-historique="modifie"]', { timeout: 15000 }), "avant « historique de l'objet : la modification est listée avec son auteur et sa révision »");
 const histo = (await page.locator(".inspecteur-historique").textContent()) ?? "";
 check("historique de l'objet : la modification est listée avec son auteur et sa révision", (await page.locator('.inspecteur-historique [data-historique="modifie"]').count()) >= 1 && histo.includes(email), histo.slice(0, 200));
 await axe("historique d'un objet", ".inspecteur-historique");
@@ -148,9 +150,9 @@ await page.locator('[data-couche-epaisseur="0"]').fill("200");
 await page.locator('[data-couche-materiau="1"]').fill("Isolant");
 await page.locator('[data-couche-epaisseur="1"]').fill("170");
 await page.locator("[data-couche-enregistrer]").click();
-await page.waitForSelector('.inspecteur-composition[data-composition="coherente"]', { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForSelector('.inspecteur-composition[data-composition="coherente"]', { timeout: 15000 }), "avant « composition du type : couches enregistrées, cohérentes avec l'épaisseur, dessinées dans … »");
 await attendreEnregistre();
-await page.waitForSelector(`.plan2d [data-objet="${murA.id}"] .mur-couche`, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForSelector(`.plan2d [data-objet="${murA.id}"] .mur-couche`, { timeout: 15000 }), "avant « composition du type : couches enregistrées, cohérentes avec l'épaisseur, dessinées dans … »");
 const typeMur = (await modele(pid)).modele.definitions[murA.definitionId];
 check("composition du type : couches enregistrées, cohérentes avec l'épaisseur, dessinées dans le mur", typeMur?.params?.couches?.length === 2 && (await page.locator('.inspecteur-composition[data-composition="coherente"]').count()) === 1 && (await page.locator(`.plan2d [data-objet="${murA.id}"] .mur-couche`).count()) >= 1, `${JSON.stringify(typeMur?.params?.couches ?? null).slice(0, 160)} · ${murA.definitionId} · ${await page.locator(".inspecteur-composition").getAttribute("data-composition").catch(() => "?")} · ${((await page.locator(".inspecteur-composition").textContent().catch(() => "")) ?? "").slice(0, 200)} · ${((await page.locator(".etat-aide, .etat-erreur").first().textContent().catch(() => "")) ?? "").slice(0, 150)}`);
 
@@ -160,7 +162,7 @@ await page.locator(".mod-journal summary").click();
 const bouton = page.locator("[data-consulter-revision]").first();
 const revPassee = Number(await bouton.getAttribute("data-consulter-revision").catch(() => "NaN"));
 await bouton.click().catch(() => {});
-await page.waitForSelector(".barre-consultation", { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForSelector(".barre-consultation", { timeout: 15000 }), "avant « consultation d'une révision passée : bandeau « lecture seule », barre d'enregistrement … »");
 check("consultation d'une révision passée : bandeau « lecture seule », barre d'enregistrement masquée", (await page.locator(".barre-consultation").count()) === 1 && (await page.locator(".barre-sync").isHidden()), `révision ${revPassee}`);
 await selectionner(murA.id);
 const champEpaisseur = page.locator(".inspecteur input:enabled");
@@ -180,7 +182,7 @@ check("retour à l'état courant", (await page.locator(".barre-consultation").co
     fil = (await api("get", `/projects/${pid}/collaboration/comments?revision=${rev}`)).body ?? [];
     if (!fil.length) await page.waitForTimeout(500);
   }
-  await page.waitForSelector(`[data-fil-revision="${rev}"] li`, { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForSelector(`[data-fil-revision="${rev}"] li`, { timeout: 10000 }), "avant « commentaire attaché à une entrée du journal, relu par révision et affiché dans son fil »");
   check("commentaire attaché à une entrée du journal, relu par révision et affiché dans son fil", fil.length === 1 && fil[0].atelierRevision === rev && (await page.locator(`[data-fil-revision="${rev}"] li`).count()) === 1, `r${rev} · ${JSON.stringify(fil).slice(0, 120)}`);
 }
 
@@ -208,16 +210,16 @@ await ouvrir(cible, false);
 await page.locator("details.reprise summary").click();
 await page.locator('[data-reprise="source"]').selectOption(pid);
 await page.locator('details.reprise button:has-text("Aperçu")').click();
-await page.waitForSelector("[data-reprise-apercu]", { timeout: 30000 }).catch(() => {});
+await attendu(page.waitForSelector("[data-reprise-apercu]", { timeout: 30000 }), "avant « aperçu de reprise : objets comptés, rien écrit »");
 const nApercu = Number((await page.locator("[data-reprise-apercu]").getAttribute("data-reprise-apercu").catch(() => "0")) ?? 0);
 check("aperçu de reprise : objets comptés, rien écrit", nApercu > 0 && (await modele(cible)).revision === 1, `${nApercu} objet(s)`);
 await axe("réutilisation de modèle", "details.reprise");
 await page.locator('details.reprise button:has-text("Reprendre")').click();
-await page.waitForFunction(() => /Reprise effectuée/.test(document.querySelector("details.reprise")?.textContent ?? ""), null, { timeout: 60000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Reprise effectuée/.test(document.querySelector("details.reprise")?.textContent ?? ""), null, { timeout: 60000 }), "avant « reprise : une révision, objets nouveaux avec leur provenance, aucune donnée de site … »");
 const repris = await modele(cible);
 const objetsRepris = Object.values(repris.modele.objets);
 check("reprise : une révision, objets nouveaux avec leur provenance, aucune donnée de site reprise", repris.revision === 2 && objetsRepris.length === nApercu && objetsRepris.every((o) => o.proprietes["reprise:origine"]?.provenance === "import") && repris.modele.site.parcelle === null, `${objetsRepris.length} objet(s), r${repris.revision}`);
-await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 15000 }), "avant « reprise : les objets repris sont dessinés »");
 check("reprise : les objets repris sont dessinés", (await page.locator(".plan2d .plan-objets [data-objet]").count()) > 0);
 await page.screenshot({ path: `${OUT}/10-reprise.png` });
 // Bibliothèque partagée (D-031) : la famille « définitions » propose le filtre par bibliothèque, l'aperçu compte les définitions.
@@ -225,7 +227,7 @@ await page.locator('[data-famille="architecture"]').uncheck().catch(() => {});
 await page.locator('[data-famille="definitions"]').check();
 const champBib = await page.locator('[data-reprise="bibliotheque"]').isVisible().catch(() => false);
 await page.locator('details.reprise button:has-text("Aperçu")').click();
-await page.waitForFunction(() => /\d+ définitions?/.test(document.querySelector("[data-reprise-apercu]")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /\d+ définitions?/.test(document.querySelector("[data-reprise-apercu]")?.textContent ?? ""), null, { timeout: 30000 }), "avant « bibliothèque de définitions : filtre proposé, aperçu sans écriture »");
 check("bibliothèque de définitions : filtre proposé, aperçu sans écriture", champBib && /\d+ définitions?/.test((await page.locator("[data-reprise-apercu]").textContent().catch(() => "")) ?? "") && (await modele(cible)).revision === 2);
 
 // 4. Référence externe : la publication du voisin, superposée en gris sur le RDC du projet.
@@ -244,8 +246,8 @@ await page.locator('[data-refext="position"]').fill("25;0");
 await page.locator('[data-refext="angle"]').fill("0");
 await axe("références externes", "details.refext");
 await page.locator('[data-refext="rattacher"]').click();
-await page.waitForFunction(() => /Référence rattachée|refus|inconnu/i.test(document.querySelector("details.refext")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
-await page.waitForSelector(".plan2d .plan-externes path", { timeout: 20000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /Référence rattachée|refus|inconnu/i.test(document.querySelector("details.refext")?.textContent ?? ""), null, { timeout: 30000 }), "avant « référence : état « à jour » »");
+await attendu(page.waitForSelector(".plan2d .plan-externes path", { timeout: 20000 }), "avant « référence : état « à jour » »");
 const apresRef = await modele(pid);
 check(
   "référence rattachée : superposition grise dessinée, rien copié dans le modèle",
@@ -273,13 +275,13 @@ const murVoisin = Object.values(v.modele.objets).find((o) => o.classe === "mur")
 check("le voisin modifie puis publie « Voisin v2 »", (await lot(voisin, `v-${Date.now()}`, v.revision, [{ type: "objet.modifier", params: { id: murVoisin.id, params: { epaisseur: m(0.5) } } }])).status === 200 && (await api("post", `/projects/${voisin}/atelier/publications`, { nom: "Voisin v2" })).status === 201);
 await ouvrir(pid);
 await page.locator("details.refext summary").click();
-await page.waitForSelector('.refext-liste [data-etat="plus-recente"]', { timeout: 20000 }).catch(() => {});
+await attendu(page.waitForSelector('.refext-liste [data-etat="plus-recente"]', { timeout: 20000 }), "avant « publication plus récente signalée »");
 check("publication plus récente signalée", (await page.locator('.refext-liste [data-etat="plus-recente"]').count()) === 1);
 await page.locator('.refext-liste button:has-text("Différences")').click();
-await page.waitForFunction(() => /1 modifié/.test(document.querySelector(".refext-liste")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /1 modifié/.test(document.querySelector(".refext-liste")?.textContent ?? ""), null, { timeout: 15000 }), "avant « différences avant d'épingler : 1 objet modifié »");
 check("différences avant d'épingler : 1 objet modifié", /1 modifié(?![a-zé])/.test((await page.locator(".refext-liste").textContent()) ?? ""));
 await page.locator("[data-epingler]").click();
-await page.waitForSelector('.refext-liste [data-etat="a-jour"]', { timeout: 20000 }).catch(() => {});
+await attendu(page.waitForSelector('.refext-liste [data-etat="a-jour"]', { timeout: 20000 }), "avant « dernière publication épinglée : de nouveau « à jour » »");
 check("dernière publication épinglée : de nouveau « à jour »", (await page.locator('.refext-liste [data-etat="a-jour"]').count()) === 1);
 
 // Coupes remplies en 3D et murs raccordés (lot 3b, limites levées) ; manipulateur à poignées.
@@ -287,7 +289,7 @@ await selectionner(murA.id);
 const avantGlisse = (await modele(pid)).modele.objets[murA.id].params.a;
 await page.locator('.barre-mode button:has-text("3D")').click();
 await page.waitForSelector(".vue3d canvas", { timeout: 30000 });
-await page.waitForFunction(() => (window.fadiMesures3D?.poignees ?? 0) === 3, null, { timeout: 20000 }).catch(() => {});
+await attendu(page.waitForFunction(() => (window.fadiMesures3D?.poignees ?? 0) === 3, null, { timeout: 20000 }), "avant « manipulateur 3D : la flèche X glissée déplace la sélection en X seulement, un lot … »");
 await page.waitForTimeout(500);
 const fleche = await page.evaluate(() => window.fadiMesures3D?.localiserPoignee?.("x") ?? null);
 const cadre3d = await page.locator(".vue3d-canevas").boundingBox();
@@ -301,7 +303,7 @@ await attendreEnregistre().catch(() => {});
 const apresGlisse = (await modele(pid)).modele.objets[murA.id].params.a;
 check("manipulateur 3D : la flèche X glissée déplace la sélection en X seulement, un lot enregistré", !!fleche && Math.abs(apresGlisse.x - avantGlisse.x) > 0.01 && Math.abs(apresGlisse.y - avantGlisse.y) < 1e-9, `${JSON.stringify(fleche)} · ${avantGlisse.x} → ${apresGlisse.x}`);
 // Anneau : rotation autour de la verticale du centre de la sélection (un lot « transformer.tourner »).
-await page.waitForFunction(() => (window.fadiMesures3D?.poignees ?? 0) === 3, null, { timeout: 20000 }).catch(() => {});
+await attendu(page.waitForFunction(() => (window.fadiMesures3D?.poignees ?? 0) === 3, null, { timeout: 20000 }), "avant « manipulateur 3D : l'anneau tourne la sélection autour de son centre, un lot enregistré »");
 await page.waitForTimeout(400);
 const anneau = await page.evaluate(() => window.fadiMesures3D?.localiserPoignee?.("r") ?? null);
 const centreG = await page.evaluate(() => window.fadiMesures3D?.localiserPoignee?.("c") ?? null);
@@ -336,7 +338,7 @@ let elevation = null;
 let journalZ = "";
 if (dalle) {
   await selectionner(dalle.id);
-  await page.waitForFunction(() => (window.fadiMesures3D?.poignees ?? 0) === 4, null, { timeout: 20000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => (window.fadiMesures3D?.poignees ?? 0) === 4, null, { timeout: 20000 }), "avant « manipulateur 3D : flèche Z pour une dalle (décalage de base modifié, un lot), absente … »");
   await page.waitForTimeout(400);
   const fz = await page.evaluate(() => window.fadiMesures3D?.localiserPoignee?.("z") ?? null);
   const cz = await page.evaluate(() => window.fadiMesures3D?.localiserPoignee?.("c") ?? null);
@@ -374,7 +376,7 @@ await page.keyboard.press("Escape");
 const chapeaux = {};
 for (const vue of ["Coupe nord–sud", "Plan (dessus)"]) {
   await page.locator('.vue3d-commandes select[aria-label="Vue"]').selectOption({ label: vue });
-  await page.waitForFunction(() => (window.fadiMesures3D?.chapeaux ?? 0) > 0, null, { timeout: 15000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => (window.fadiMesures3D?.chapeaux ?? 0) > 0, null, { timeout: 15000 }), "avant « référence externe dessinée aussi en 3D (traits gris au niveau de rattachement) »");
   chapeaux[vue] = await page.evaluate(() => window.fadiMesures3D?.chapeaux ?? 0);
   if (vue === "Coupe nord–sud") await page.screenshot({ path: `${OUT}/10-coupe-remplie.png` });
 }
@@ -412,7 +414,7 @@ await page.waitForSelector(".atelier-docs");
 await page.locator(".docs-nouvelle > summary").click();
 await page.locator('[data-nouvelle="plan"]').click();
 await page.waitForSelector('[data-detail="vue"] .docs-svg svg', { timeout: 60000 });
-await page.waitForFunction(() => /dessinée en trait fin/.test(document.querySelector(".docs-avertissements")?.textContent ?? ""), null, { timeout: 45000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /dessinée en trait fin/.test(document.querySelector(".docs-avertissements")?.textContent ?? ""), null, { timeout: 45000 }), "avant « plan en document : la référence externe est dessinée en trait fin, avec sa révision … »");
 check("plan en document : la référence externe est dessinée en trait fin, avec sa révision publiée", /Référence externe « .* » dessinée en trait fin/.test((await page.locator(".docs-avertissements").textContent().catch(() => "")) ?? ""));
 // Calques masqués dans cette vue seulement (D-057).
 {
@@ -436,8 +438,8 @@ check("plan en document : la référence externe est dessinée en trait fin, ave
 // Axonométrie (D-048) : vue créée et dessinée.
 await page.locator(".docs-nouvelle > summary").click();
 await page.locator('[data-nouvelle="axonometrie"]').click();
-await page.waitForSelector('[data-detail="vue"] .docs-svg svg', { timeout: 60000 }).catch(() => {});
-await page.waitForFunction(() => (document.querySelector('[data-detail="vue"] .docs-svg svg')?.querySelectorAll("line, path, polyline").length ?? 0) > 10, null, { timeout: 60000 }).catch(() => {});
+await attendu(page.waitForSelector('[data-detail="vue"] .docs-svg svg', { timeout: 60000 }), "avant « axonométrie : vue créée et dessinée (projection parallèle) »");
+await attendu(page.waitForFunction(() => (document.querySelector('[data-detail="vue"] .docs-svg svg')?.querySelectorAll("line, path, polyline").length ?? 0) > 10, null, { timeout: 60000 }), "avant « axonométrie : vue créée et dessinée (projection parallèle) »");
 check("axonométrie : vue créée et dessinée (projection parallèle)", (await page.locator('[data-detail="vue"] .docs-svg svg').locator("line, path, polyline").count()) > 10 && /projection parallèle/.test((await page.locator(".docs-avertissements").textContent().catch(() => "")) ?? ""));
 await allerEnPlan(page);
 await page.waitForSelector(".plan2d");
@@ -448,7 +450,7 @@ await page.waitForSelector(".plan2d");
   const ouvrirPlan = async () => {
     await attendreEnregistre().catch(() => {}); // rien en attente d'envoi avant de quitter la page
     await page.goto(`${BASE}/projets/${pid}?module=atelier`);
-    await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 }).catch(() => {});
+    await attendu(page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 }), "avant « croisement de murs : zone commune peinte d'un seul tenant dans le plan »");
     await attendreEnregistre().catch(() => {});
   };
   await ouvrirPlan();
@@ -462,7 +464,7 @@ await page.waitForSelector(".plan2d");
     { type: "mur.tracer", params: { id: "croix-v", niveauId: nv, a: P(302, -2), b: P(302, 2), epaisseur: { value: 0.2, unit: "m" }, hauteur: { value: 3, unit: "m" } } },
   ]);
   await ouvrirPlan();
-  await page.waitForSelector('[data-croisement*="croix-h"]', { state: "attached", timeout: 20000 }).catch(() => {});
+  await attendu(page.waitForSelector('[data-croisement*="croix-h"]', { state: "attached", timeout: 20000 }), "avant « croisement de murs : zone commune peinte d'un seul tenant dans le plan »");
   const n = await page.locator('[data-croisement*="croix-h"]').count();
   check("croisement de murs : zone commune peinte d'un seul tenant dans le plan", r.status === 200 && n === 1, `lot ${r.status} · niveau ${nv} · ${n} zone(s) · ${await page.locator("[data-croisement]").count()} au total · ${(await page.locator(".barre-sync").textContent().catch(() => ""))?.slice(0, 60)}`);
   // Sens d'ouverture d'une porte (D-037) : choisi dans l'inspecteur, suivi par le plan.
@@ -717,9 +719,9 @@ await page.waitForSelector(".plan2d");
   await selectionner("banc-e2e");
   await page.evaluate(() => document.activeElement?.blur?.());
   await page.keyboard.press("Control+k");
-  await page.locator(".palette-champ").waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+  await attendu(page.locator(".palette-champ").waitFor({ state: "visible", timeout: 5000 }), "avant « réseau sur trajectoire : trois copies posées le long de l'allée (outil de la palette) »");
   await page.locator(".palette-champ").fill("trajectoire");
-  await page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Réseau sur trajectoire"), null, { timeout: 5000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Réseau sur trajectoire"), null, { timeout: 5000 }), "avant « réseau sur trajectoire : trois copies posées le long de l'allée (outil de la palette) »");
   await page.keyboard.press("Enter");
   const ok = await page.waitForFunction(() => (document.querySelector(".atelier-n-outils .outil.est-actif")?.textContent ?? "").includes("Réseau sur trajectoire"), null, { timeout: 5000 }).then(() => true, () => false);
   if (!ok) await page.keyboard.press("Escape");
@@ -887,7 +889,7 @@ await page.waitForSelector(".plan2d");
   await page.locator('[data-altimetrie-champ="systeme"]').fill("NGF-IGN69");
   await page.locator('[data-altimetrie-champ="source"]').fill("plan du géomètre (e2e)");
   await page.locator('.nav-altimetrie button[type="submit"]').click();
-  await page.waitForSelector('.nav-altimetrie[data-altimetrie="declaree"]', { timeout: 30000 }).catch(() => {});
+  await attendu(page.waitForSelector('.nav-altimetrie[data-altimetrie="declaree"]', { timeout: 30000 }), "avant « main levée : un tracé glissé devient une polyligne simplifiée ; repère altimétrique … »");
   const niveauTxt = (await page.locator(".nav-niveaux").textContent()) ?? "";
   check("main levée : un tracé glissé devient une polyligne simplifiée ; repère altimétrique déclaré, altitudes absolues des niveaux affichées", ok && apres === avant + 1 && /NGF-IGN69/.test(niveauTxt), `outil ${ok} · ${avant} → ${apres} · ${niveauTxt.slice(0, 80)}`);
 }
@@ -971,9 +973,9 @@ await page.waitForSelector(".plan2d");
   await page.locator('.nav-objets button[data-objet="jonc-b"]').click({ modifiers: ["Shift"] });
   await page.evaluate(() => document.activeElement?.blur?.());
   await page.keyboard.press("Control+k");
-  await page.locator(".palette-champ").waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+  await attendu(page.locator(".palette-champ").waitFor({ state: "visible", timeout: 5000 }), "avant « joindre deux murs : chacun prolongé jusqu'à l'axe de l'autre (angle) »");
   await page.locator(".palette-champ").fill("joindre");
-  await page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Joindre"), null, { timeout: 5000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Joindre"), null, { timeout: 5000 }), "avant « joindre deux murs : chacun prolongé jusqu'à l'axe de l'autre (angle) »");
   await page.keyboard.press("Enter");
   let joints = null;
   for (let k = 0; k < 30 && !joints; k++) {
@@ -1047,14 +1049,14 @@ await page.waitForSelector(".plan2d");
   {
     await ouvrirExports(page);
     const [dlBcf] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.locator('[data-export="bcf"]').click()]);
-    const bcfCatalogue = await page.waitForFunction(() => window.__fadiExports?.some((e) => e.kind === "bcf"), null, { timeout: 15000 }).then(() => true).catch(() => false);
+    const bcfCatalogue = await attendu(page.waitForFunction(() => window.__fadiExports?.some((e) => e.kind === "bcf"), null, { timeout: 15000 }).then(() => true), "avant « BCF : vues 3D exportées (.bcfzip, catalogue) puis réimportées sans doublon — sujets … »");
     const chemin = await dlBcf.path();
     const octets = chemin ? readFileSync(chemin) : Buffer.alloc(0);
     const nAvant = Object.values((await modele(pid)).modele.definitions).filter((d) => d.classe === "vue-3d").length;
     await page.locator("[data-vues-3d] > summary").click().catch(() => {});
     if (!(await page.locator("[data-import-bcf]").isVisible().catch(() => false))) await page.locator("[data-vues-3d] > summary").click().catch(() => {});
     await page.locator("[data-import-bcf]").setInputFiles({ name: dlBcf.suggestedFilename(), mimeType: "application/octet-stream", buffer: octets });
-    const aucunRepris = await page.getByText("BCF : aucun sujet repris", { exact: false }).first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
+    const aucunRepris = await attendu(page.getByText("BCF : aucun sujet repris", { exact: false }).first().waitFor({ timeout: 15000 }).then(() => true), "avant « BCF : vues 3D exportées (.bcfzip, catalogue) puis réimportées sans doublon — sujets … »");
     const defs = Object.values((await modele(pid)).modele.definitions).filter((d) => d.classe === "vue-3d");
     const nApres = defs.length;
     const doublon = defs.some((d) => d.nom === "Coupe annotée e2e (2)");
@@ -1094,7 +1096,7 @@ await page.waitForSelector(".plan2d");
   const ok = await choisirOutil("plancher", "Plancher");
   await page.locator("[data-plancher-rive]").selectOption("exterieur");
   await page.locator("#outil-epaisseurPlancher").fill("0.25");
-  await page.waitForSelector("[data-propositions-plancher]", { state: "attached", timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForSelector("[data-propositions-plancher]", { state: "attached", timeout: 10000 }), "avant « outil Plancher : aperçu chiffré au survol d'une proposition »");
   // La vue se recentre sur la sélection : attendre qu'elle soit stable avant de viser.
   let b1 = null;
   let b3 = null;
@@ -1133,7 +1135,7 @@ await page.waitForSelector(".plan2d");
   await page.keyboard.press("Escape");
   await attendreEnregistre().catch(() => {});
   await selectionner("pl-w2");
-  await page.waitForSelector("[data-manipulateur]", { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForSelector("[data-manipulateur]", { timeout: 10000 }), "avant « manipulateur 2D : poignées d'au moins 44 px ; flèche X glissée = un lot, déplacement en x … »");
   const fx = await page.locator('[data-poignee="x"]').boundingBox();
   const avant = await modele(pid);
   const a0 = avant.modele.objets["pl-w2"].params.a;
@@ -1182,7 +1184,7 @@ await page.waitForSelector(".plan2d");
   await page.keyboard.press("Escape");
   await selectionner("piece-e2e");
   await page.locator("[data-espace-programme] > summary").click();
-  await page.waitForFunction(() => /programme appliqué|Pièce liée|liée à/.test(document.querySelector("[data-espace-programme]")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => /programme appliqué|Pièce liée|liée à/.test(document.querySelector("[data-espace-programme]")?.textContent ?? ""), null, { timeout: 15000 }), "avant « espace programmé : la pièce liée depuis son inspecteur à un espace du programme appliqué »");
   const txt = (await page.locator("[data-espace-programme]").textContent()) ?? "";
   let lie = "sans programme";
   if ((await page.locator("[data-espace-choix] option").count()) > 1) {
@@ -1206,7 +1208,7 @@ await page.waitForSelector(".plan2d");
   await ouvrir(pid);
   await selectionner("hach-e2e");
   await page.locator('select[data-champ="motif"]').selectOption("croisee");
-  await page.waitForSelector('.plan2d [data-motif="croisee"]', { state: "attached", timeout: 15000 }).catch(() => {});
+  await attendu(page.waitForSelector('.plan2d [data-motif="croisee"]', { state: "attached", timeout: 15000 }), "avant « hachure : motif « croisée » choisi dans l'inspecteur, enregistré et dessiné »");
   let motif = null;
   for (let k = 0; k < 30 && motif !== "croisee"; k++) {
     motif = (await modele(pid)).modele.objets["hach-e2e"]?.params.motif ?? null;
@@ -1271,7 +1273,7 @@ await page.waitForSelector(".plan2d");
   await page.keyboard.press("Escape");
   await attendreEnregistre().catch(() => {});
   await selectionner("pl-w3");
-  await page.waitForSelector("[data-manipulateur]", { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForSelector("[data-manipulateur]", { timeout: 10000 }), "avant « manipulateur 2D : « 2 » tapé pendant le glissement de la flèche X = déplacement de 2 m … »");
   const a0 = (await modele(pid)).modele.objets["pl-w3"].params.a;
   const fx = await page.locator('[data-poignee="x"]').boundingBox();
   if (fx) {
@@ -1626,7 +1628,7 @@ await page.waitForSelector(".plan2d");
   await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
   await attendreEnregistre().catch(() => {});
   await selectionner("sp-e2e");
-  await page.waitForSelector('[data-tangente-poignee="1"]', { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForSelector('[data-tangente-poignee="1"]', { timeout: 10000 }), "poignée de tangente de la courbe");
   const nb = await page.locator("[data-tangente-poignee]").count();
   // Zoom à la molette sur la courbe jusqu'à ce que les poignées soient bien séparées.
   for (let k = 0; k < 12; k++) {
@@ -1692,9 +1694,9 @@ await page.waitForSelector(".plan2d");
   }
   await page.evaluate(() => document.activeElement?.blur?.());
   await page.keyboard.press("Control+k");
-  await page.locator(".palette-champ").waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+  await attendu(page.locator(".palette-champ").waitFor({ state: "visible", timeout: 5000 }), "avant « raccord multiple : quatre lignes jointives, quatre arcs créés en un seul lot »");
   await page.locator(".palette-champ").fill("raccorder");
-  await page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Raccorder"), null, { timeout: 5000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Raccorder"), null, { timeout: 5000 }), "avant « raccord multiple : quatre lignes jointives, quatre arcs créés en un seul lot »");
   await page.keyboard.press("Enter");
   let arcs = arcsAvant;
   let rev = avant.revision;
@@ -1726,11 +1728,11 @@ await page.waitForSelector(".plan2d");
     gele = (await modele(pid)).modele.calques["gel-e2e"]?.gele === true;
     if (!gele) await page.waitForTimeout(500);
   }
-  await page.waitForFunction(() => !document.querySelector('.plan2d [data-objet="trait-gel"]'), null, { timeout: 5000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => !document.querySelector('.plan2d [data-objet="trait-gel"]'), null, { timeout: 5000 }), "avant « calque gelé : ses objets quittent le plan, dégelé ils reviennent »");
   const pendant = await page.locator('.plan2d [data-objet="trait-gel"]').count();
   await attendreEnregistre().catch(() => {});
   await page.locator('[data-calque-geler="gel-e2e"]').click();
-  await page.waitForSelector('.plan2d [data-objet="trait-gel"]', { state: "attached", timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForSelector('.plan2d [data-objet="trait-gel"]', { state: "attached", timeout: 10000 }), "avant « calque gelé : ses objets quittent le plan, dégelé ils reviennent »");
   const apres = await page.locator('.plan2d [data-objet="trait-gel"]').count();
   check("calque gelé : ses objets quittent le plan, dégelé ils reviennent", rg.status === 200 && avant === 1 && gele && pendant === 0 && apres === 1, `${rg.status} · ${avant} → ${pendant} → ${apres} · ${gele}`);
 }
@@ -1840,7 +1842,7 @@ await page.waitForSelector(".plan2d");
     await page.mouse.up();
     const fenetre = await page.locator("[data-fenetre-etirer]").count();
     await page.mouse.click(xr, yc);
-    await page.waitForFunction(() => /destination/.test(document.querySelector(".etat-aide")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => {});
+    await attendu(page.waitForFunction(() => /destination/.test(document.querySelector(".etat-aide")?.textContent ?? ""), null, { timeout: 5000 }), "avant « étirer par fenêtre : lasso libre, extrémité entourée étirée, l'autre fixe »");
     await page.mouse.click(xr, yc - 80);
     for (let k = 0; k < 30 && !fini; k++) {
       const o = (await modele(pid)).modele.objets["ligne-fen"];
@@ -1873,7 +1875,7 @@ await page.waitForSelector(".plan2d");
   await page.evaluate(() => document.activeElement?.blur?.());
   await page.keyboard.press("Control+k");
   await page.locator(".palette-champ").fill("ajuster");
-  await page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Ajuster"), null, { timeout: 5000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Ajuster"), null, { timeout: 5000 }), "palette : outil Ajuster proposé");
   await page.keyboard.press("Enter");
   const outilOk = await page.waitForFunction(() => (document.querySelector(".plan2d")?.getAttribute("aria-label") ?? "").endsWith("outil ajuster"), null, { timeout: 5000 }).then(() => true, () => false);
   let contour = null;
@@ -2053,7 +2055,7 @@ await page.waitForSelector(".plan2d");
   await ouvrir(pid);
   await selectionner("pot-face");
   await page.locator('.barre-mode button:has-text("3D")').click();
-  await page.waitForFunction(() => !!window.fadiMesures3D?.versEcran, null, { timeout: 30000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => !!window.fadiMesures3D?.versEcran, null, { timeout: 30000 }), "vue 3D prête (face)");
   await page.locator('[data-isolement="isoler"]').click();
   await page.waitForTimeout(500);
   await page.locator('.vue3d-commandes button:has-text("Cadrer"), button:has-text("Cadrer")').last().click();
@@ -2103,7 +2105,7 @@ await page.waitForSelector(".plan2d");
   await ouvrir(pid);
   await selectionner("pot-mes");
   await page.locator('.barre-mode button:has-text("3D")').click();
-  await page.waitForFunction(() => !!window.fadiMesures3D?.versEcran, null, { timeout: 30000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => !!window.fadiMesures3D?.versEcran, null, { timeout: 30000 }), "vue 3D prête (mesure)");
   await page.locator('[data-isolement="isoler"]').click();
   await page.waitForTimeout(500);
   await page.locator('button:has-text("Cadrer")').last().click();
@@ -2242,7 +2244,7 @@ await page.waitForSelector(".plan2d");
 {
   await page.keyboard.press("Escape");
   await page.locator('.barre-mode button:has-text("3D")').click();
-  await page.waitForFunction(() => !!window.fadiMesures3D?.versEcran, null, { timeout: 30000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => !!window.fadiMesures3D?.versEcran, null, { timeout: 30000 }), "avant « vue 3D filaire : activée puis retirée (arêtes cachées en tirets) »");
   await page.locator("[data-filaire]").check();
   const actif = await page.waitForFunction(() => window.fadiMesures3D?.filaire === true, null, { timeout: 5000 }).then(() => true, () => false);
   await page.screenshot({ path: `${OUT}/3d-filaire.png` });
@@ -2268,7 +2270,7 @@ await page.waitForSelector(".plan2d");
 {
   await page.keyboard.press("Escape");
   await page.locator('.barre-mode button:has-text("3D")').click();
-  await page.waitForFunction(() => !!window.fadiMesures3D?.versEcran, null, { timeout: 30000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => !!window.fadiMesures3D?.versEcran, null, { timeout: 30000 }), "avant « styles par classe en 3D : couleur des murs appliquée puis rétablie »");
   await page.locator("[data-styles-classes] > summary").click();
   await page.locator('[data-style-couleur="mur"]').fill("#cc3300");
   const applique = await page.waitForFunction(() => window.fadiMesures3D?.styles === 1, null, { timeout: 5000 }).then(() => true, () => false);
@@ -2535,7 +2537,7 @@ await page.waitForSelector(".plan2d");
     angle = (await modele(pid)).modele.objets["texte-oriente-e2e"]?.params.angle?.value ?? null;
     if (angle === null) await page.waitForTimeout(500);
   }
-  await page.waitForFunction(() => (document.querySelector('.plan2d text[data-objet="texte-oriente-e2e"]')?.getAttribute("transform") ?? "").startsWith("rotate(-45"), null, { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => (document.querySelector('.plan2d text[data-objet="texte-oriente-e2e"]')?.getAttribute("transform") ?? "").startsWith("rotate(-45"), null, { timeout: 10000 }), "texte tourné au plan");
   const transform = await page.locator('.plan2d text[data-objet="texte-oriente-e2e"]').getAttribute("transform").catch(() => null);
   check("texte orienté à 45° depuis l'inspecteur, tourné au plan", r0.status === 200 && angle === 45 && (transform ?? "").startsWith("rotate(-45"), `${r0.status} · ${angle} · ${transform}`);
 }
@@ -2557,7 +2559,7 @@ await page.waitForSelector(".plan2d");
   await page.keyboard.press("Control+k");
   await page.locator(".palette-champ").waitFor({ state: "visible", timeout: 5000 });
   await page.locator(".palette-champ").fill("échelle");
-  await page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Échelle"), null, { timeout: 5000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => (document.querySelector(".palette-resultats li")?.textContent ?? "").includes("Échelle"), null, { timeout: 5000 }), "avant « échelle non uniforme : « 2;1 » double la largeur, garde la hauteur »");
   await page.keyboard.press("Enter");
   const outilOk = await page.waitForFunction(() => (document.querySelector(".plan2d")?.getAttribute("aria-label") ?? "").endsWith("outil echelle") || (document.querySelector(".atelier-n-outils .outil.est-actif")?.textContent ?? "").includes("Échelle"), null, { timeout: 5000 }).then(() => true, () => false);
   const cadre = await page.locator(".plan2d").boundingBox();
@@ -2598,7 +2600,7 @@ await page.waitForSelector(".plan2d");
     p = (await modele(pid)).modele.objets["dalle-retombee-e2e"]?.params ?? null;
     if (!p?.retombee) await page.waitForTimeout(500);
   }
-  await page.waitForSelector('[data-objet="dalle-retombee-e2e"] [data-retombee]', { state: "attached", timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForSelector('[data-objet="dalle-retombee-e2e"] [data-retombee]', { state: "attached", timeout: 10000 }), "avant « dalle : épaisseur vers le bas et retombée de rive 0,25 × 0,30 m enregistrées, rive cachée … »");
   const trace = await page.locator('[data-objet="dalle-retombee-e2e"] [data-retombee]').count();
   check("dalle : épaisseur vers le bas et retombée de rive 0,25 × 0,30 m enregistrées, rive cachée au plan", r0.status === 200 && p?.sens === "bas" && p?.retombee?.largeur?.value === 0.25 && p?.retombee?.hauteur?.value === 0.3 && trace === 1, `${r0.status} · ${JSON.stringify({ sens: p?.sens, retombee: p?.retombee })} · ${trace}`);
 }

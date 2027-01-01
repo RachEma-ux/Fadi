@@ -28,6 +28,7 @@ import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreAutoControle } from "./lib-publication.mjs";
 import { randomUUID } from "node:crypto";
 import { deplierObjet } from "./lib-architecture.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -226,7 +227,7 @@ try {
       revisionTexte: document.querySelector("[data-studio-fil-revision]")?.textContent ?? "",
     }));
     const tete0 = (await A.api("GET", chemin)).revision.id;
-    await page.waitForFunction((r) => document.querySelector("[data-studio-fil-revision]")?.getAttribute("data-studio-fil-revision") === r, tete0).catch(() => {});
+    await attendu(page.waitForFunction((r) => document.querySelector("[data-studio-fil-revision]")?.getAttribute("data-studio-fil-revision") === r, tete0), "avant « I.3-02 : bandeau — le bon projet (en-tête), l'étude, la variante et la révision de tête … »");
     const b0 = await bandeau();
     check("I.3-02 : bandeau — le bon projet (en-tête), l'étude, la variante et la révision de tête affichée (identifiant et texte)",
       b0.projet.includes(projet.code) && b0.fil.includes("Parcours A — détail 2D") && b0.fil.includes(variante.name) && b0.revision === tete0 && /Révision \d+ · /.test(b0.revisionTexte) && !b0.revisionTexte.includes("historique"), court(b0));
@@ -240,7 +241,7 @@ try {
     await page.mouse.click(q.x, q.y);
     const lignes = page.locator('svg [role="button"][aria-label^="Ligne "]');
     check("E2E-01 : tracé — deux clics posent une ligne", (await lignes.count()) === 1);
-    await page.waitForFunction(() => (globalThis.__fadiPerf?.mesures("PERF-03").length ?? 0) > 0).catch(() => {});
+    await attendu(page.waitForFunction(() => (globalThis.__fadiPerf?.mesures("PERF-03").length ?? 0) > 0), "avant « X.1-09 : PERF-03 (pointeur → aperçu) émis pendant le tracé, en ms »");
     const p3 = await perf(page, "PERF-03"), p4 = await perf(page, "PERF-04");
     check("X.1-09 : PERF-03 (pointeur → aperçu) émis pendant le tracé, en ms", p3.length > 0 && p3.every((m) => m.unite === "ms" && m.valeur >= 0), court(p3.slice(0, 2)));
     check("X.1-09 : PERF-04 (accrochage) émis au point posé ou survolé, en ms", p4.length > 0 && p4.every((m) => m.unite === "ms" && m.valeur >= 0 && typeof m.etiquettes.objets === "number"), court(p4.slice(0, 2)));
@@ -287,7 +288,7 @@ try {
     check("E2E-01 : enregistré — une ligne modifiée (≈ 2 ; 8) → (7 ; 8), une cote, un texte ; aucun solide, aucune extrusion, aucun objet d'architecture",
       doc.document.objects.length === 1 && ligne?.type === "line" && ligne.end.x === 7 && ligne.end.y === 8 && Math.hypot(ligne.start.x - 2, ligne.start.y - 8) < 0.05 && (doc.document.dimensions ?? []).length === 1
       && (doc.document.annotations ?? []).filter((a) => a.type === "text" && a.content === "Repère A").length === 1 && !(doc.document.solides ?? []).length && !(doc.document.architecture ?? []).length && !ligne.extrusion, court(doc.document));
-    await page.waitForFunction((r) => document.querySelector("[data-studio-fil-revision]")?.getAttribute("data-studio-fil-revision") === r, doc.id).catch(() => {});
+    await attendu(page.waitForFunction((r) => document.querySelector("[data-studio-fil-revision]")?.getAttribute("data-studio-fil-revision") === r, doc.id), "avant « I.3-02 : après l'enregistrement, le bandeau affiche la nouvelle révision de tête »");
     const b1 = await bandeau();
     check("I.3-02 : après l'enregistrement, le bandeau affiche la nouvelle révision de tête", b1.revision === doc.id && /Révision \d+ · /.test(b1.revisionTexte) && b1.revisionTexte !== b0.revisionTexte, court(b1));
     // Fermeture, réouverture dans une nouvelle session (nouvelle connexion).
@@ -318,7 +319,7 @@ try {
     // Boîte « Feuille » (Maj+P) : composition hors du fil principal (Worker), relevée en PERF-08.
     await flou(page);
     await page.keyboard.press("Shift+P");
-    await page.waitForFunction(() => (globalThis.__fadiPerf?.mesures("PERF-08").length ?? 0) > 0, null, { timeout: 15000 }).catch(() => {});
+    await attendu(page.waitForFunction(() => (globalThis.__fadiPerf?.mesures("PERF-08").length ?? 0) > 0, null, { timeout: 15000 }), "avant « X.1-09 : PERF-08 (génération documentaire) émis à la composition de la feuille (boîte … »");
     const p8 = await perf(page, "PERF-08");
     check("X.1-09 : PERF-08 (génération documentaire) émis à la composition de la feuille (boîte Feuille, Maj+P)", p8.length > 0 && p8.every((m) => m.unite === "ms" && m.valeur >= 0), court(p8));
     await page.keyboard.press("Escape");
@@ -369,7 +370,7 @@ try {
     await entree.click();
     await page.waitForFunction(() => document.fullscreenElement !== null);
     // La sortie se rend au changement d'état « fullscreenchange » (React) : on attend son rendu, borné, sans le supposer.
-    await page.waitForFunction(() => !!document.fullscreenElement?.querySelector("[data-studio-quitter-plein-ecran]"), null, { timeout: 5000 }).catch(() => {});
+    await attendu(page.waitForFunction(() => !!document.fullscreenElement?.querySelector("[data-studio-quitter-plein-ecran]"), null, { timeout: 5000 }), "avant « I.5-03 : plein écran — l'espace de la variante passe en plein écran ; la commande de … »");
     const etat = await page.evaluate(() => {
       const fs = document.fullscreenElement;
       const sortie = [...(fs?.querySelectorAll("[data-studio-quitter-plein-ecran]") ?? [])].find((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== "hidden"; });
@@ -380,8 +381,8 @@ try {
     check("I.5-03 : la sortie visible porte son nom accessible, son icône et ses raccourcis (Ctrl+Maj+F, Échap)", (await sortie.getAttribute("aria-label")) === "Quitter le plein écran" && (await sortie.locator("svg").count()) === 1 && (await sortie.getAttribute("aria-keyshortcuts")) === "Control+Shift+F Escape");
     await sortie.click();
     await page.waitForFunction(() => document.fullscreenElement === null);
-    await sortie.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
-    await page.locator(".app-sidebar").waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    await attendu(sortie.waitFor({ state: "detached", timeout: 5000 }), "avant « I.5-03 : la commande visible quitte le plein écran ; la navigation de Fadi revient, la … »");
+    await attendu(page.locator(".app-sidebar").waitFor({ state: "visible", timeout: 5000 }), "avant « I.5-03 : la commande visible quitte le plein écran ; la navigation de Fadi revient, la … »");
     check("I.5-03 : la commande visible quitte le plein écran ; la navigation de Fadi revient, la sortie disparaît", await page.evaluate(() => document.fullscreenElement === null) && await page.locator(".app-sidebar").isVisible() && (await sortie.count()) === 0);
     await flou(page);
     await page.keyboard.press("Control+Shift+F");
