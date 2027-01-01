@@ -102,6 +102,13 @@
   .geodata-page button{min-height:44px}
 }
 
+/* Tablette : au doigt, une commande de la carte fait 44 px, comme au téléphone. À la souris, rien ne change. */
+@media(min-width:761px) and (pointer:coarse){
+  .geodata-page button,.geodata-page .gd-barre-outils .gd-poignee{min-height:44px}
+  .geodata-page .gd-barre-outils .gd-poignee,.geodata-page .gd-barre-outils .gd-outil,.geodata-page .gd-barre-recherche .gd-outil{width:44px;height:44px;min-height:44px}
+  .geodata-page button,.geodata-page .gd-accueil .gd-accueil-fermer{min-width:44px}
+}
+
 /* Couches raster (D-GD-13) : dégradé de la palette et bornes. */
 .geodata-page .gd-degrade-bloc { margin: 6px 0; }
 .geodata-page .gd-degrade { height: 12px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.2); }

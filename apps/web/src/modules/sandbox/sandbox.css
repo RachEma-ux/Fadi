@@ -5270,6 +5270,15 @@
 .sandbox-planche .planche-niveaux-table tbody tr.est-travail td:first-child {
   font-weight: 700;
 }
+/* Au doigt : une ligne de niveau se choisit, et ses champs se touchent. */
+@media (pointer: coarse) {
+  .sandbox-planche .planche-niveaux-table tbody tr {
+    height: 44px;
+  }
+  .sandbox-planche .planche-niveaux :is(input, select, .planche-debit-barre button) {
+    min-height: 44px;
+  }
+}
 .sandbox-planche .planche-niveaux-point {
   display: inline-block;
   width: 0.55rem;
