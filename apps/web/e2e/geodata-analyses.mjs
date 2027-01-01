@@ -128,7 +128,10 @@ try {
       await climat.locator(".gd-badge-neutre", { hasText: ne }).nth(2).waitFor();
       assert.equal(await climat.locator(".gd-badge-neutre", { hasText: ne }).count(), 3);
       await climat.locator("[data-gd-analyse-editions-erreur]").waitFor();
+      // L'avis s'efface dès le début de la relecture : la réponse, et non sa disparition, prouve le second appel.
+      const relue = p.waitForResponse(r => r.url().includes("/analyses-territoire/climat/editions") && r.status() === 200);
       await climat.locator("[data-gd-analyse-editions-reessayer]").click();
+      await relue;
       await climat.locator("[data-gd-analyse-editions-erreur]").waitFor({ state: "detached" });
       assert.equal(echecs, 2);
       const manques = climat.locator("[data-gd-analyse-manques]").first();
