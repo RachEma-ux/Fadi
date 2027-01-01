@@ -199,6 +199,8 @@ await scenario("G (résultat de recherche, puis couche)", { avecSite: false, ret
 });
 
 await scenario("H (région choisie dans la barre territoriale, puis couche)", { avecSite: false, retenir: false, avecDecoupage: true }, async (page) => {
+  // La barre territoriale est dans le fil, replié par défaut.
+  await page.locator("[data-gd-mini-navigation]").click();
   await page.locator("[data-gd-territoires] select").first().selectOption("R1");
   const surRegion = await attendreCamera(page, (c) => Math.abs(c[0] + 50) < 0.5 && Math.abs(c[1] - 41) < 0.5);
   check("H : la carte va sur la région choisie", !!surRegion && Math.abs(surRegion[0] + 50) < 0.5, String(surRegion));
