@@ -65,3 +65,19 @@ it("identifie avant lecture seulement les compagnons référencés, avec leurs c
   const mauvais={...json,octets:oct({...info,images:[{uri:"../HorsDuLot.png"}]})};
   expect(()=>compagnonsGltfAttendus(mauvais)).toThrow("non locale");
 });
+
+it("Draco : près de la limite, les normales ne sont pas lues et le fichier reste accepté",async()=>{
+  const essai=async(sommets:number)=>{
+    const d={...info,extensionsRequired:["KHR_draco_mesh_compression"],
+      accessors:[{componentType:5126,count:sommets,type:"VEC3"},{componentType:5125,count:3,type:"SCALAR"},{componentType:5126,count:sommets,type:"VEC3"}],
+      meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:2},indices:1,extensions:{KHR_draco_mesh_compression:{bufferView:0,attributes:{POSITION:7,NORMAL:8}}}}]}]};
+    // Seul l'appel compte ici : rien n'est décodé.
+    const decoder=vi.fn(async(..._:unknown[])=>{throw Error("arrêt")});
+    await expect(lireLotGltfAvecCompression([{...json,octets:oct(d)},bin,image],{meshopt:async()=>{throw Error("meshopt non requis")},draco:async()=>({decoder})})).rejects.toThrow();
+    return decoder.mock.calls.map((x)=>x.slice(1));
+  };
+  const plein=64*1024*1024/12;
+  expect(await essai(3)).toEqual([[7,undefined,8]]);
+  expect(await essai(Math.floor(plein*0.75))).toEqual([[7]]);
+  expect(await essai(Math.ceil(plein)+1)).toEqual([]);
+});
