@@ -91,14 +91,14 @@ describe("exemple fictif de l'outil Parcelle", () => {
   });
 
   it("garde la voie que la personne a saisie sur une parcelle importée", () => {
-    const voie = { id: "voie-saisie", name: "Voie saisie", edge: [S01[2][0], S01[3][0]], anchor: null, regulatory: { axis: 7, alignment: null },
+    const voie = { id: "voie-saisie", name: "Voie saisie", edge: [S01[2]![0], S01[3]![0]], anchor: null, regulatory: { axis: 7, alignment: null },
       profile: { sidewalk: 1.5, parking: 0, separator: 0, cycle: 0, carriageway: 6 } };
     expect(relire({ ...importee, points: poser(S01), frontage: { version: 4, roads: [voie], customDistances: [] } }).frontage.roads)
       .toMatchObject([{ id: "voie-saisie", regulatory: { axis: 7 } }]);
   });
 
   it("une voie déjà enregistrée que l'outil avait ajoutée seul est gardée, à confirmer par la personne", () => {
-    const voie = { name: "Voie enregistrée", edge: [S01[2][0], S01[3][0]], anchor: null, regulatory: { axis: 10, alignment: null },
+    const voie = { name: "Voie enregistrée", edge: [S01[2]![0], S01[3]![0]], anchor: null, regulatory: { axis: 10, alignment: null },
       profile: { sidewalk: 2.5, parking: 2, separator: 0.5, cycle: 1.5, carriageway: 7 } };
     const lue = (extra: object) => relire({ ...importee, points: poser(S01), frontage: { version: 4, roads: [{ ...voie, ...extra }], customDistances: [] } });
     const resume = (p: Parcelle) => resumesParcelle({ parcelle: p, mesures: null, site: undefined, nombreParcelles: 1, exemple: false })["fold-frontage"];
