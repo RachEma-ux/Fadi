@@ -1,5 +1,5 @@
 import { aireSignee } from "./dalles.js";
-import { guidIfc } from "./echanges-ifc.js";
+import { guidIfc, niveauEcrit } from "./echanges-ifc.js";
 import { plusProchesSegments, projeterSurSegment, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterIfcStructure, lireIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
 import {
@@ -64,6 +64,8 @@ export interface QualificationDalleIfc {
   readonly aireVidesM2: number | null;
   readonly aireNetteM2: number | null;
   readonly motifsHote: readonly MotifContourDalle[];
+  /** Sommets du contour répétés à la suite dans l'attestation, lus une seule fois ; absent : aucun. */
+  readonly sommetsRepetes?: number;
   readonly motifs: readonly MotifQualificationDalleIfc[];
   readonly trous: readonly TrouDalleIfc[];
 }
@@ -95,6 +97,18 @@ function contact([p, q]: Cote, [r, s]: Cote): boolean {
 
 function croisement([a, b]: Cote, [c, d]: Cote): boolean {
   return orientation(a, b, c) * orientation(a, b, d) < 0 && orientation(c, d, a) * orientation(c, d, b) < 0;
+}
+
+/**
+ * Contour lu : un sommet répété à la suite n'y figure qu'une fois (décision du 25.12.2026). Seulement si l'aire reste
+ * exactement la même ; tout autre défaut, un côté court compris, reste un motif de `motifsContour`.
+ */
+function lireContour(anneau: Anneau): { contour: Anneau; sommetsRepetes: number } {
+  const brut = anneau.points;
+  const points = brut.filter((p, i) => { const q = brut[(i + 1) % brut.length]!; return p.x !== q.x || p.y !== q.y; });
+  const sommetsRepetes = brut.length - points.length;
+  if (!sommetsRepetes || points.length < 3 || aire(points) !== aire(brut)) return { contour: anneau, sommetsRepetes: 0 };
+  return { contour: { ferme: anneau.ferme, points }, sommetsRepetes };
 }
 
 function motifsContour(anneau: Anneau): MotifContourDalle[] {
@@ -255,8 +269,10 @@ function relireFaces(corps: ObjetIfcQualificationRelu, bas: number, haut: number
 
 /** Qualifie une dalle à partir de son attestation et de l'IFC Planche effectivement exporté. */
 export function qualifierDalleIfc(lecteur: ReturnType<typeof creerLecteurQualificationIfc>, demande: DemandeDalleIfc,
-  preuve: AttestationDalleIfc | null): QualificationDalleIfc {
+  attestation: AttestationDalleIfc | null): QualificationDalleIfc {
   const { source, occurrenceId } = demande;
+  const lu = attestation && lireContour(attestation.contour);
+  const preuve = attestation && { ...attestation, contour: lu!.contour };
   const requete = { ...demande, classe: "IfcSlab" };
   const identite = lecteur.lireIdentite(requete);
   const base = { source, occurrenceId, globalId: identite.globalId, niveauId: identite.niveauId,
@@ -268,6 +284,7 @@ export function qualifierDalleIfc(lecteur: ReturnType<typeof creerLecteurQualifi
     preuve.occurrenceId !== occurrenceId || preuve.niveauId !== demande.niveau?.id) {
     return { ...base, motifsHote: [], motifs: [...motifs, "preuve-non-concordante"], trous: [] };
   }
+  const repetes = lu!.sommetsRepetes ? { sommetsRepetes: lu!.sommetsRepetes } : {};
   const motifsHote = motifsContour(preuve.contour);
   const hoteValide = preuve.contour.ferme && motifsHote.length === 0;
   if (!hoteValide) motifs.push("hote-invalide");
@@ -276,15 +293,15 @@ export function qualifierDalleIfc(lecteur: ReturnType<typeof creerLecteurQualifi
   const { altitudeBaseM: bas, epaisseurM } = preuve;
   if (bas === null || epaisseurM === null || !Number.isFinite(bas) || !Number.isFinite(epaisseurM) || epaisseurM <= 0) {
     motifs.push("epaisseur-non-attestee");
-    return { ...base, motifsHote, motifs, trous };
+    return { ...base, ...repetes, motifsHote, motifs, trous };
   }
-  if (motifs.length) return { ...base, motifsHote, motifs, trous };
+  if (motifs.length) return { ...base, ...repetes, motifsHote, motifs, trous };
   const relu = lecteur.lire(requete);
-  if (!relu.ok) return { ...base, motifsHote, motifs: [relu.motif], trous };
+  if (!relu.ok) return { ...base, ...repetes, motifsHote, motifs: [relu.motif], trous };
   const faces = relireFaces(relu.corps, bas, bas + epaisseurM);
-  if (!faces) return { ...base, motifsHote, motifs: ["corps-ifc-non-concordant"], trous };
+  if (!faces) return { ...base, ...repetes, motifsHote, motifs: ["corps-ifc-non-concordant"], trous };
   if (!flancsVerticaux(relu.corps, bas, faces[0].bords, faces[1].bords)) {
-    return { ...base, motifsHote, motifs: ["flancs-non-verticaux"], trous };
+    return { ...base, ...repetes, motifsHote, motifs: ["flancs-non-verticaux"], trous };
   }
   const aireBruteM2 = aire(preuve.contour.points);
   const aires = preuve.trous.map(t => aire(t.points));
@@ -295,9 +312,9 @@ export function qualifierDalleIfc(lecteur: ReturnType<typeof creerLecteurQualifi
   const conforme = faces.every(face => Math.abs(face.aireM2 - aireNetteM2) <= toleranceAire &&
     bords.every(c => couvre(c, face.bords)) && face.bords.every(c => couvre(c, bords)));
   if (aireNetteM2 <= 0 || !conforme) {
-    return { ...base, epaisseurM, motifsHote, motifs: ["corps-ifc-non-concordant"], trous };
+    return { ...base, ...repetes, epaisseurM, motifsHote, motifs: ["corps-ifc-non-concordant"], trous };
   }
-  return { ...base, epaisseurM, aireBruteM2, aireVidesM2, aireNetteM2, motifsHote, motifs,
+  return { ...base, ...repetes, epaisseurM, aireBruteM2, aireVidesM2, aireNetteM2, motifsHote, motifs,
     trous: trous.map((t, i) => ({ ...t, aireM2: aires[i]! })) };
 }
 
@@ -310,9 +327,8 @@ export function creerReleveDallesIfc(modele: Modele, options: OptionsExportIfcSt
   const parGlobalId = new Map<string, { occurrenceId: Id; niveau: DemandeQualificationIfc["niveau"] } | null>();
   for (const occ of Object.values(modele.racine.occurrences)) {
     const globalId = occ.ifc?.globalId ?? guidIfc(`objet|${occ.id}`);
-    const niveau = occ.niveau ? modele.annotations?.niveaux?.[occ.niveau] : undefined;
     parGlobalId.set(globalId, parGlobalId.has(globalId) ? null : {
-      occurrenceId: occ.id, niveau: niveau ? { id: niveau.id, altitude: niveau.altitude } : null,
+      occurrenceId: occ.id, niveau: niveauEcrit(modele.annotations?.niveaux, occ.niveau),
     });
   }
 
@@ -326,7 +342,7 @@ export function creerReleveDallesIfc(modele: Modele, options: OptionsExportIfcSt
         aireBruteM2: null, aireVidesM2: null, aireNetteM2: null, motifsHote: [],
         motifs: ["lien-ifc-non-concordant"], trous: [], schemaIfc };
     }
-    return { ...qualifierDalleIfc(lecteur, demande, preuve), schemaIfc };
+    return { ...qualifierDalleIfc(lecteur, { ...demande, niveau: ecriture.niveau }, preuve), schemaIfc };
   }
 
   return { contenu: ecrit.contenu, globalIds: ecrit.globalIds, qualifier };

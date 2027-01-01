@@ -302,8 +302,8 @@ try {
     await tabs.getByRole("link", { name: /Globe-Map/ }).click();
     const canvas = await module.locator("canvas").boundingBox();
     assert.equal(canvas.height, canvasHeight);
-    // Repères CSS de la maquette gelée (coordonnées du document), remontés de 21 px : la ligne technique du titre est retirée (ASP-L16-4).
-    const reference = { 1920: [277, 449.3, 801.5], 390: [17, 459.4, 356], 360: [17, 459.4, 326] }[width];
+    // Repères CSS de la maquette gelée (coordonnées du document), remontés de 21 px : la ligne technique du titre est retirée (ASP-L16-4), puis descendus par les outils de l'étude (E44).
+    const reference = { 1920: [277, 474.8, 801.3], 390: [17, 517.4, 356], 360: [17, 549.9, 326] }[width];
     if (reference) {
       const y = canvas.y + await page.evaluate(() => window.scrollY);
       for (const [i, value] of [canvas.x, y, canvas.width].entries()) {

@@ -72,6 +72,14 @@ describe("un membre sans la position écrit dans Studio", () => {
     });
   });
 
+  it("dans l'Atelier, un objet renvoyé entier garde sa note ; une note réécrite passe", () => {
+    const modele = { objets: { p1: { id: "p1", classe: "piece", params: { nom: "Salle", notes: "Face à la mairie" } } } };
+    const servi = (sansPosition({ modele }, [], FORMES["atelier-commands.ts"]) as { modele: unknown }).modele;
+    const modifier = (params: object) => rendreCommandes([{ type: "objet.modifier", params: { id: "p1", params } }], modele, servi)[0]!.params.params;
+    expect(modifier({ nom: "Bureau", notes: PROPRIETE_MASQUEE })).toEqual({ nom: "Bureau", notes: "Face à la mairie" });
+    expect(modifier({ nom: "Salle", notes: "Au nord" })).toEqual({ nom: "Salle", notes: "Au nord" });
+  });
+
   it("une propriété dont la valeur est refusée garde la sienne, avec son unité et sa source", () => {
     const propriete = { cibleId: "s2", nom: "Teinte", valeur: 7.5, unite: "m", source: "Fiche" }, garde = { proprietes: [propriete] };
     const servi = sansPosition(garde, [], { champs: new Set("proprietes cibleId nom valeur unite source".split(" ")) });

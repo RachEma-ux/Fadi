@@ -30,7 +30,7 @@ import type { Camera, Composition, PointGeographique } from "@parcours/geodata-m
 import type { TamponCarte } from "../etat/selection-mesures";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import type { TraceSaisi } from "../etat/outils-ops";
-import { cleBrouillonGarde, cleReglageGarde, viderSiInchange } from "../../../lib/saisie-gardee";
+import { cleBrouillonGarde, viderSiInchange } from "../../../lib/saisie-gardee";
 import { useBrouillonGarde, useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

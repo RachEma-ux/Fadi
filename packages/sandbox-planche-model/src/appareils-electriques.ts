@@ -16,8 +16,8 @@
  * élément de bibliothèque sourcé (dimensions de la plaque seulement). Chaque pose est un pas d'historique.
  */
 import type { Local, Mur } from "./annotations.js";
-import { type Id, type Modele, modifierAnnotations, positionsFace } from "./geometrie-libre.js";
-import { locauxTries, mesurerLocal } from "./locaux.js";
+import { type Id, type Modele, modifierAnnotations } from "./geometrie-libre.js";
+import { locauxTries, mesurerLocal, solDuLocal } from "./locaux.js";
 import { baseDesBaies, decalages, empreinteMur, longueurAxe, mursDuModele } from "./murs.js";
 import { altitudeFinie } from "./niveaux.js";
 import { type AppareilElectrique, type ElementAppareil, type GenreAppareil, GENRES_APPAREIL, TEXTE_CIRCUIT_MAX, assurerBaliseElectricite, estAppareilElectrique } from "./reseaux-electriques.js";
@@ -196,9 +196,8 @@ function dansPolygone(x: number, y: number, p: readonly Vec3[]): boolean {
 export function localSous(m: Modele, point: Vec3): Local | null {
   let r: { l: Local; z: number } | null = null;
   for (const l of locauxTries(m)) {
-    const f = m.racine.faces[l.face];
-    if (!f) continue;
-    const pos = positionsFace(m.racine, f);
+    const pos = solDuLocal(m, l);
+    if (!pos) continue;
     const z = pos.exterieur[0]?.z;
     if (z === undefined || z > point.z + 1e-3) continue;
     if (!dansPolygone(point.x, point.y, pos.exterieur) || pos.trous.some((t) => dansPolygone(point.x, point.y, t))) continue;
@@ -349,7 +348,8 @@ export function apercuTrame(m: Modele, s: SaisieTrame): ApercuTrame | ErreurAppa
   const plafond = mes.altitude + H;
   const z = plafond - s.retombee;
   if (z <= mes.altitude + EPS) return "retombee";
-  const pos = positionsFace(m.racine, m.racine.faces[l.face]!);
+  const pos = solDuLocal(m, l);
+  if (!pos) return "local";
   const xs = pos.exterieur.map((p) => p.x);
   const ys = pos.exterieur.map((p) => p.y);
   const lx = rangee(Math.min(...xs), Math.max(...xs), r, s.calage, r.genre === "nombre" ? r.nx : 0);

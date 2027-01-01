@@ -23,6 +23,7 @@ import { niveauxOrdonnes, objetsDeClasse, ouverturesDuMur, type OccurrenceQuelco
 import { libelleProvenance, numerosAssemblages } from "../ontologies/mechanical/references-pieces.js";
 import { CLASSES } from "../ontologie.js";
 import { lireNoyauAscenseur } from "../noyaux-ascenseur.js";
+import { accord } from "../accord.js";
 import { detailsTrousDalles, quantites, type AnomalieTrouDalle } from "../quantites.js";
 import { echapperXml } from "./rendu-svg.js";
 import { empreinte, empreinteDe } from "./empreinte.js";
@@ -425,7 +426,7 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
         lignes: details.flatMap((d): Cellule[][] => {
           const dalle = d.dalleNom === d.dalleId ? d.dalleId : `${d.dalleNom} (${d.dalleId})`;
           return [
-            [d.niveauNom, dalle, "", d.aireBrute, d.aireVides, d.aireNette, "", "", ""],
+            [d.niveauNom, dalle, "", d.aireBrute, d.aireVides, d.aireNette, "", "", d.sommetsRepetes ? accord(d.sommetsRepetes, "sommet répété, lu une seule fois", "sommets répétés, lus une seule fois") : ""],
             ...d.trous.map((t): Cellule[] => [d.niveauNom, dalle, `${t.rang} · ${t.empreinteContour}`, "", "", "", t.aireProjetee, t.fonction ? `Trémie d'escalier ${t.fonction.escalierId}` : null, t.anomalies.map((a) => ANOMALIES_TROUS_DALLE[a]).join(" ; ")]),
           ];
         }),

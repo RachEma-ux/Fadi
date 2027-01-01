@@ -2,6 +2,28 @@
 
 Mis à jour : 2027-01-01 (UTC).
 
+## Ombres d'un lien de consultation · EXT-287 (01.01.2027)
+
+- **Implémenté en local, non fusionné** : dans un lien qui comprend l'étude d'ombres, le lecteur choisit la date et l'heure, rejoue la
+  journée et reprend les heures de l'auteur, sans rien enregistrer ; site sans nord « non évalué ». Recette `planche-ombres-lien`.
+- **Sol de la Planche** : il reçoit maintenant les ombres quand « Au sol » est coché, sans dessin de plus (41 avant et après sur P.118) ;
+  image identique au pixel sans ombres, ou « Au sol » décoché.
+
+## Critères d'acceptation (01.01.2027)
+
+- **Critères relus sur `main@9c4879940` (#971), CI verte : 15 sur 18 prouvés, dont 6, 13, 14 et 16 ; J5 prouvé, J6 en partie** ([fiche](CRITERES-ACCEPTATION.md)). Restent 4 et 10 (lot local posé sur #972), puis 7 (E33, E58).
+
+## Témoin P.118 de bout en bout · E95 (01.01.2027)
+
+- **Implémenté en local, posé sur #972 (`fca2cb1de`), non fusionné** : une recette crée, modifie, annule, rétablit, rouvre, exporte et relit
+  P.118 dans l'Atelier, le Studio et la Planche ; plan, coupe, façade et IFC de la même révision concordent au micromètre ; identité d'un objet
+  suivie d'un module à l'autre.
+- **Cases acceptées** : P118-10 et P118-12. **Cases refusées, motifs mesurés** : les dix autres ([tableau](../../planche/analyses/LOD-2-backlog.md)).
+
+## Critères 4 et 10 · référence et mesures de P.118 (01.01.2027)
+
+- **Implémenté en local, posé sur `af69e913c`, non fusionné** : baisse de 69 088 à 67 624 triangles expliquée au triangle près, référence contrôlée par un essai et par `moteur-3d-sans-gpu`, comparaison avant et après ([DESSIN-P118](ce-07/DESSIN-P118.md)), imports du fil d'aperçu contrôlés après assemblage. Posé ensuite sur #972, 67 312 : les 26 ouvrages de la rampe y sont pleins, dessinés une fois.
+- **Budgets approuvés** par le coordinateur, dans la même fiche ; 20 dessins par image au plus dans la Planche, contrôlés par `gde-p118`.
 
 ## Compute Engine, première tête · PR #969 (01.01.2027)
 

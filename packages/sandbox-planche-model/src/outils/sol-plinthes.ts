@@ -39,7 +39,8 @@ export interface EtatSolPlinthes {
 function viser(ctx: ContexteOutil, r: Rayon, tolerance: number): { readonly inference: Inference; readonly cible: string | null } {
   const geometrie = geometrieVisible(ctx.modele, etatOutil(ctx));
   const inference = inferer({ rayon: r, tolerance, geometrie });
-  const visibles = new Set(geometrie.faces.filter((f) => !f.dansObjet).map((f) => f.id));
+  // Le sol d'un local importé est la face d'un objet.
+  const visibles = new Set(geometrie.faces.map((f) => f.id));
   return { inference, cible: localSousRayon(ctx.modele, r, inference.point, undefined, visibles) };
 }
 

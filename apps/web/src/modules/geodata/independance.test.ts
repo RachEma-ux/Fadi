@@ -57,7 +57,7 @@ describe("GeoData — module autonome (GEO 04)", () => {
 
   // Traduction de l'interface : admise parce qu'elle ne lit que son dictionnaire. Une recherche porte sur le texte affiché.
   it("la traduction partagée n'importe que ses propres fichiers", () => {
-    expect(new Set(imports(join(SRC, "lib/i18n/index.ts")))).toEqual(new Set(["./traduire", "./en.json", "./dom"]));
+    expect(new Set(imports(join(SRC, "lib/i18n/index.ts")))).toEqual(new Set(["./traduire", "./en.json", "./parcelle-en.json", "./dom"]));
     for (const f of ["traduire.ts", "dom.ts"]) for (const i of imports(join(SRC, "lib/i18n", f))) expect(i, f).toMatch(/^\.\/[\w-]+$/);
   });
   // Chargement à l'ouverture (PRJ-286) : admis parce qu'il ne connaît que React.

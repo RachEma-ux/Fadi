@@ -27,7 +27,7 @@ export async function chargerDraco(): Promise<DecodeurDraco> {
   const decoderGltf = (chargeur as typeof chargeur & { decodeDracoFile?: DecodeGltf }).decodeDracoFile;
   if (typeof decoderGltf !== "function") throw new Error("Adaptateur Draco indisponible.");
   return {
-    decoder(octets, idPosition, idUv) {
+    decoder(octets, idPosition, idUv, idNormale) {
       return new Promise<PrimitiveDraco>((tenir, refuser) => {
         const horloge = setTimeout(() => refuser(new Error("Temps de décodage Draco dépassé.")), 10_000);
         const echec = (e: unknown) => { clearTimeout(horloge); refuser(e); };
@@ -43,12 +43,14 @@ export async function chargerDraco(): Promise<DecodeurDraco> {
               const indices: number[] = [];
               const uv: number[] = [], t = idUv === undefined ? undefined : g.getAttribute("uv");
               for (let k = 0; t && k < t.count; k++) uv.push(t.getX(k), t.getY(k));
+              const normales: number[] = [], n = idNormale === undefined ? undefined : g.getAttribute("normal");
+              for (let k = 0; n && k < n.count; k++) normales.push(n.getX(k), n.getY(k), n.getZ(k));
               for (let k = 0; k < p.count; k++) positions.push(p.getX(k), p.getY(k), p.getZ(k));
               for (let k = 0; k < i.count; k++) indices.push(i.getX(k));
-              tenir({ positions, indices, ...(t ? { uv } : {}) });
+              tenir({ positions, indices, ...(t ? { uv } : {}), ...(n ? { normales } : {}) });
             } catch (e) { echec(e); }
             finally { g.dispose(); }
-          }, idUv === undefined ? { position: idPosition } : { position: idPosition, uv: idUv }, { position: "Float32Array", uv: "Float32Array" }, LinearSRGBColorSpace, echec);
+          }, { position: idPosition, ...(idUv === undefined ? {} : { uv: idUv }), ...(idNormale === undefined ? {} : { normal: idNormale }) }, { position: "Float32Array", uv: "Float32Array", normal: "Float32Array" }, LinearSRGBColorSpace, echec);
         } catch (e) { echec(e); }
       });
     },

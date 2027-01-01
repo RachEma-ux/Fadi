@@ -26,6 +26,8 @@ vi.mock("../db/client.js", async () => {
   };
   const tx = {
     lectures: 0,
+    // `set_config` (attente bornée du verrou) : sans effet ici.
+    async execute() { return undefined; },
     select() {
       return {
         from: (table: unknown) => ({

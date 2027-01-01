@@ -128,8 +128,12 @@ try {
     await page.goto("http://localhost/essai");
     const ombres=page.locator("[data-planche-consultation-rubrique=ombres]");
     assert.ok(await ombres.isDisabled(),"L’étude d’ombres dépend de la position");
+    const heures=page.locator("[data-planche-consultation-heures]");
     await page.locator("[data-planche-consultation-position]").check();
+    assert.equal(await heures.count(),0,"Dates et heures : dites seulement avec l’étude d’ombres");
     for (const c of await page.locator("input[type=checkbox]").all()) await c.check();
+    await heures.getByText(langue==="en"?"The dates and times of the shadows in your views are sent with this link.":"Les dates et heures des ombres de vos vues partent avec ce lien.").waitFor();
+    if (process.env.OUT) await page.screenshot({path:`${process.env.OUT}-heures-${width}-${langue}.png`,fullPage:true});
     await page.locator("#figer").click();
     copie=await page.evaluate(()=>window.copie);
     ecritures.length=0;

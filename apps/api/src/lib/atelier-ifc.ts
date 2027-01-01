@@ -10,8 +10,9 @@
  * - repère : `IfcMapConversion` (est, nord, hauteur, axe X, échelle) et nom du `IfcProjectedCRS`, lus tels quels.
  */
 import * as WebIFC from "web-ifc";
-import type { AnnotationIfcLue, EtageIfcLu, LectureIfc, ProduitIfcLu } from "@parcours/atelier-model";
-import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, type BornesIfcServeur } from "./ifc-bornes.js";
+import { schemasEntete, type AnnotationIfcLue, type EtageIfcLu, type LectureIfc, type MotifUniteIfc, type ProduitIfcLu } from "@parcours/atelier-model";
+import { pointsCourbeIndexee, type SegmentIndexeIfc } from "@parcours/sandbox-planche-model/courbes-indexees-ifc";
+import { BORNES_IFC_SERVEUR, compteurGeometrie, controlerImbricationsIfc, LectureIfcRefusee, minuterieIfc, verifierInstructionsIfc, type BornesIfcServeur } from "./ifc-bornes.js";
 
 let instance: Promise<WebIFC.IfcAPI> | null = null;
 function ifcApi(): Promise<WebIFC.IfcAPI> {
@@ -28,7 +29,7 @@ const CASSE: Record<string, string> = Object.fromEntries(
   [
     "IfcWall", "IfcWallStandardCase", "IfcSlab", "IfcRoof", "IfcDoor", "IfcWindow", "IfcStair", "IfcStairFlight", "IfcColumn", "IfcBeam",
     "IfcRailing", "IfcSpace", "IfcBuildingElementProxy", "IfcCovering", "IfcFurnishingElement", "IfcFurniture", "IfcMember", "IfcPlate",
-    "IfcFooting", "IfcRamp", "IfcRampFlight", "IfcCurtainWall", "IfcFlowTerminal", "IfcFlowSegment", "IfcFlowFitting", "IfcOpeningElement",
+    "IfcFooting", "IfcRamp", "IfcRampFlight", "IfcCurtainWall", "IfcFlowTerminal", "IfcFlowSegment", "IfcFlowFitting", "IfcOpeningElement", "IfcOpeningStandardCase",
     "IfcAnnotation", "IfcSite", "IfcBuilding", "IfcBuildingStorey", "IfcPile", "IfcChimney", "IfcShadingDevice", "IfcSanitaryTerminal",
     "IfcGeographicElement", "IfcTransportElement", "IfcDistributionElement", "IfcElementAssembly", "IfcVirtualElement", "IfcSlabStandardCase",
     "IfcMaterial", "IfcMaterialLayerSetUsage", "IfcMaterialLayerSet", "IfcMaterialList", "IfcMaterialConstituentSet", "IfcMaterialProfileSetUsage",
@@ -37,9 +38,12 @@ const CASSE: Record<string, string> = Object.fromEntries(
     "IfcAreaMeasure", "IfcVolumeMeasure", "IfcPlaneAngleMeasure", "IfcThermalTransmittanceMeasure", "IfcMassMeasure", "IfcCountMeasure",
   ].map((c) => [c.toUpperCase(), c]),
 );
+/** Nom que web-ifc donne à une entité absente de ses schémas. */
+const TYPE_INCONNU = "<web-ifc-type-unknown>";
 const casse = (majuscules: string) => CASSE[majuscules] ?? majuscules;
 
 type Ligne = Record<string, unknown>;
+const TYPES_SEGMENT = new Map<number, string>([[WebIFC.IFCLINEINDEX, "IFCLINEINDEX"], [WebIFC.IFCARCINDEX, "IFCARCINDEX"]]);
 const val = (x: unknown): unknown => (x && typeof x === "object" && "value" in (x as Ligne) ? (x as Ligne)["value"] : x);
 const texte = (x: unknown): string | null => {
   const v = val(x);
@@ -51,31 +55,120 @@ const nombre = (x: unknown): number | null => {
 };
 const refs = (x: unknown): number[] => (Array.isArray(x) ? x.map((r) => Number(val(r))).filter((n) => Number.isInteger(n)) : []);
 
-function ids(api: WebIFC.IfcAPI, modele: number, type: number): number[] {
-  const v = api.GetLineIDsWithType(modele, type);
+function ids(api: WebIFC.IfcAPI, modele: number, type: number, heritees = false): number[] {
+  const v = api.GetLineIDsWithType(modele, type, heritees);
   const out: number[] = [];
   for (let i = 0; i < v.size(); i++) out.push(v.get(i));
   return out;
 }
 
-export async function lireIfc(octets: Uint8Array, bornes: BornesIfcServeur = BORNES_IFC_SERVEUR): Promise<LectureIfc> {
+/** Le fichier ne dit pas son unité de longueur : elle se demande. `taille` : celle de l'ensemble, dans l'unité du fichier. */
+export class UniteIfcADemander extends Error {
+  constructor(readonly motif: MotifUniteIfc, readonly taille: [number, number, number] | null) {
+    super("Ce fichier IFC ne dit pas son unité de longueur : choisissez-la avant de l'importer.");
+  }
+}
+
+/** `metresChoisis` : unité choisie à l'écran ; elle ne sert que si le fichier ne donne pas la sienne. */
+export async function lireIfc(octets: Uint8Array, bornes: BornesIfcServeur = BORNES_IFC_SERVEUR, metresChoisis?: number): Promise<LectureIfc> {
+  // web-ifc lirait le premier schéma sans rien dire ; l'en-tête précède les données.
+  const schemas = schemasEntete(new TextDecoder("latin1").decode(octets.subarray(0, 65536)));
+  if (schemas.length > 1) throw new Error(`son en-tête déclare plusieurs schémas (${schemas.map((s) => s.slice(0, 64)).join(", ")}). Aucun n'est choisi à votre place.`);
   const api = await ifcApi();
   try {
-    return lireModele(api, octets, bornes);
+    return lireModele(api, octets, bornes, metresChoisis);
   } catch (err) {
-    if (err instanceof LectureIfcRefusee) throw err;
+    if (err instanceof LectureIfcRefusee || err instanceof UniteIfcADemander) throw err;
     // Une erreur du moteur peut laisser sa mémoire abîmée ou pleine : la lecture suivante repart d'un moteur neuf.
     instance = null;
     throw err instanceof Error && err.name !== "RuntimeError" ? err : new Error("sa géométrie n'a pas pu être calculée.");
   }
 }
 
-function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcServeur): LectureIfc {
+/** Lecteur des unités de longueur : mètres par unité d'une unité du fichier, `null` si elle est illisible ou d'un autre genre. */
+function facteurLongueur(api: WebIFC.IfcAPI, modele: number): (id: number) => number | null {
+  const PREFIXES: Record<string, number> = { MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 };
+  const ligne = (id: number): Ligne | null => {
+    try {
+      return Number.isInteger(id) && id > 0 ? (api.GetLine(modele, id) as Ligne) : null;
+    } catch {
+      return null;
+    }
+  };
+  const facteur = (l: Ligne | null, profondeur = 0): number | null => {
+    if (!l || profondeur > 8 || String(val(l["UnitType"])) !== "LENGTHUNIT") return null;
+    if (l["ConversionFactor"] === undefined) {
+      const prefixe = val(l["Prefix"]);
+      return String(val(l["Name"])) !== "METRE" ? null : prefixe === null || prefixe === undefined ? 1 : (PREFIXES[String(prefixe)] ?? null);
+    }
+    const mesure = ligne(Number(val(l["ConversionFactor"])));
+    const v = Number(val(mesure?.["ValueComponent"])), base = mesure ? facteur(ligne(Number(val(mesure["UnitComponent"]))), profondeur + 1) : null;
+    return v > 0 && base !== null ? v * base : null;
+  };
+  return (id) => facteur(ligne(id));
+}
+
+/** Unité de longueur du projet (IfcProject.UnitsInContext) : mètres par unité, ou pourquoi aucune n'est retenue. */
+function uniteProjet(api: WebIFC.IfcAPI, modele: number): { readonly metres: number } | { readonly motif: MotifUniteIfc } {
+  const facteur = facteurLongueur(api, modele);
+  const lues = refs(affectationProjet(api, modele)?.["Units"]).filter((id) => estLongueur(api, modele, id)).map(facteur);
+  const premiere = lues[0];
+  if (premiere === undefined) return { motif: "absente" };
+  if (premiere === null || lues.includes(null)) return { motif: "illisible" };
+  return lues.some((x) => Math.abs(x! - premiere) > 1e-9 * premiere) ? { motif: "contradictoire" } : { metres: premiere };
+}
+function affectationProjet(api: WebIFC.IfcAPI, modele: number): Ligne | null {
+  const projet = ids(api, modele, WebIFC.IFCPROJECT)[0];
+  const id = projet === undefined ? NaN : Number(val((api.GetLine(modele, projet) as Ligne)["UnitsInContext"]));
+  if (!Number.isInteger(id) || id <= 0) return null;
+  try {
+    return api.GetLine(modele, id) as Ligne;
+  } catch {
+    return null;
+  }
+}
+function estLongueur(api: WebIFC.IfcAPI, modele: number, id: number): boolean {
+  try {
+    return String(val((api.GetLine(modele, id) as Ligne)["UnitType"])) === "LENGTHUNIT";
+  } catch {
+    return false;
+  }
+}
+/** Retire les unités de longueur du projet : web-ifc rend alors les maillages dans l'unité du fichier, sans en choisir une. */
+function retirerUnitesLongueur(api: WebIFC.IfcAPI, modele: number): void {
+  const affectation = affectationProjet(api, modele);
+  if (!affectation) return;
+  const brute = api.GetRawLineData(modele, Number(affectation["expressID"])) as { arguments: unknown[] };
+  if (!Array.isArray(brute.arguments[0])) return;
+  brute.arguments[0] = (brute.arguments[0] as unknown[]).filter((u) => !estLongueur(api, modele, Number(val(u))));
+  api.WriteRawLineData(modele, brute as unknown as Parameters<WebIFC.IfcAPI["WriteRawLineData"]>[1]);
+}
+
+/** Dimensions de la boîte qui contient tous les maillages, dans leur unité. */
+function tailleEnsemble(produits: Iterable<ProduitIfcLu>): [number, number, number] | null {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const { maillage } of produits)
+    for (let i = 0; i < maillage.positions.length; i++) {
+      const v = maillage.positions[i]!, k = i % 3;
+      if (v < min[k]!) min[k] = v;
+      if (v > max[k]!) max[k] = v;
+    }
+  return min.every((v) => Number.isFinite(v)) ? [max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!] : null;
+}
+
+function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcServeur, metresChoisis?: number): LectureIfc {
+  verifierInstructionsIfc(octets);
   const verifierDuree = minuterieIfc(bornes.duree);
   const modele = api.OpenModel(octets, { COORDINATE_TO_ORIGIN: false });
   if (modele < 0) throw new Error("Fichier IFC illisible par web-ifc.");
   try {
-    controlerImbricationsIfc(api, modele, bornes);
+    controlerImbricationsIfc(api, modele, octets, bornes);
+    const lue = uniteProjet(api, modele);
+    const aDemander = "motif" in lue ? lue.motif : null;
+    retirerUnitesLongueur(api, modele);
+    // Mètres par unité du fichier : maillages, étages et mesures s'y ramènent tous ici. web-ifc ne convertit rien, car il ne
+    // comprend pas toutes les écritures (unité répétée, unité définie par une autre) et contredirait les étages.
+    const unite = "metres" in lue ? lue.metres : (metresChoisis ?? 1);
     const schema = api.GetModelSchema(modele) ?? "inconnu";
     let application: string | null = null;
     try {
@@ -113,13 +206,16 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
     const etagesIds = new Set(ids(api, modele, WebIFC.IFCBUILDINGSTOREY));
     const guid = new Map<number, string>();
     const etages: EtageIfcLu[] = [];
+    /** Étages sans `Elevation` : leur altitude se lit sur leur placement. */
+    const etagesSansAltitude: { globalId: string; nom: string | null; placement: number }[] = [];
     for (const id of etagesIds) {
       const l = api.GetLine(modele, id) as Ligne;
       const g = texte(l["GlobalId"]) ?? `etage-${id}`;
       guid.set(id, g);
-      etages.push({ globalId: g, nom: texte(l["Name"]), elevation: nombre(l["Elevation"]) ?? 0 });
+      const elevation = nombre(l["Elevation"]);
+      if (elevation === null) etagesSansAltitude.push({ globalId: g, nom: texte(l["Name"]), placement: Number(val(l["ObjectPlacement"])) });
+      else etages.push({ globalId: g, nom: texte(l["Name"]), elevation: elevation * unite });
     }
-    // L'altitude d'un étage est relue sur son placement quand il en a un (plus sûr que l'attribut, facultatif).
     const etageDe = (id: number): string | null => {
       let c: number | undefined = id;
       for (let k = 0; k < 64 && c !== undefined; k++) {
@@ -164,7 +260,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
           const xp = t[0]! * x + t[4]! * y + t[8]! * z + t[12]!;
           const yp = t[1]! * x + t[5]! * y + t[9]! * z + t[13]!;
           const zp = t[2]! * x + t[6]! * y + t[10]! * z + t[14]!;
-          p.maillage.positions.push(xp, -zp, yp);
+          p.maillage.positions.push(xp * unite, -zp * unite, yp * unite);
         }
         for (let k = 0; k < ix.length; k++) p.maillage.indices.push(base + ix[k]!);
         geo.delete();
@@ -173,6 +269,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
     api.StreamAllMeshes(modele, ajouterMaillage);
     const espaces = ids(api, modele, WebIFC.IFCSPACE);
     if (espaces.length) api.StreamMeshes(modele, espaces, ajouterMaillage);
+    if (aDemander && metresChoisis === undefined) throw new UniteIfcADemander(aDemander, tailleEnsemble(produits.values()));
 
     const ignores: LectureIfc["ignores"] = [];
     const ouvertures = ids(api, modele, WebIFC.IFCOPENINGELEMENT).length;
@@ -180,28 +277,20 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
     // Produits rattachés à la structure mais sans maillage (conteneurs comme IfcRoof, objets sans volume) : comptés,
     // jamais passés sous silence.
     const sansMaillage = new Map<string, number>();
-    const exclus = new Set(["IfcOpeningElement", "IfcAnnotation", "IfcBuildingStorey", "IfcBuilding", "IfcSite", "IfcProject"]);
-    for (const id of parent.keys()) {
-      if (produits.has(id)) continue;
+    const inconnues = new Set<number>();
+    const lignes = api.GetAllLines(modele);
+    for (let i = 0; i < lignes.size(); i++) if (api.GetNameFromTypeCode(api.GetLineType(modele, lignes.get(i))) === TYPE_INCONNU) inconnues.add(lignes.get(i));
+    if (inconnues.size) ignores.push({ classe: "Type inconnu", nombre: inconnues.size, raison: "entité d'un type que le lecteur ne connaît pas : non lue, ce qu'elle décrit peut manquer" });
+    const exclus = new Set(["IfcOpeningElement", "IfcOpeningStandardCase", "IfcVirtualElement", "IfcAnnotation", "IfcBuildingStorey", "IfcBuilding", "IfcSite", "IfcProject"]);
+    // Les produits hors de toute structure comptent aussi.
+    for (const id of new Set([...parent.keys(), ...ids(api, modele, WebIFC.IFCELEMENT, true)])) {
+      if (produits.has(id) || inconnues.has(id)) continue;
       const classe = casse(api.GetNameFromTypeCode(api.GetLineType(modele, id)));
       if (exclus.has(classe)) continue;
       sansMaillage.set(classe, (sansMaillage.get(classe) ?? 0) + 1);
     }
     for (const [classe, nombre] of [...sansMaillage].sort()) ignores.push({ classe, nombre, raison: "sans représentation 3D lisible (conteneur ou objet sans volume) : non importé" });
 
-    // Unité de longueur du fichier (préfixe SI) : les coordonnées lues ici directement (annotations, épaisseurs) en mètres.
-    let unite = 1;
-    const PREFIXES: Record<string, number> = { MILLI: 0.001, CENTI: 0.01, DECI: 0.1, KILO: 1000 };
-    for (const id of ids(api, modele, WebIFC.IFCSIUNIT)) {
-      const l = api.GetLine(modele, id) as Ligne;
-      if (String(val(l["UnitType"])) === "LENGTHUNIT") unite = PREFIXES[String(val(l["Prefix"]) ?? "")] ?? 1;
-    }
-    for (const id of ids(api, modele, WebIFC.IFCCONVERSIONBASEDUNIT)) {
-      const l = api.GetLine(modele, id) as Ligne;
-      if (String(val(l["UnitType"])) !== "LENGTHUNIT") continue;
-      const nom = (texte(l["Name"]) ?? "").toUpperCase();
-      unite = nom.includes("FOOT") ? 0.3048 : nom.includes("INCH") ? 0.0254 : unite;
-    }
     const ligne = (id: number): Ligne | null => {
       try {
         return Number.isInteger(id) && id > 0 ? (api.GetLine(modele, id) as Ligne) : null;
@@ -209,6 +298,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
         return null;
       }
     };
+    const facteurDe = facteurLongueur(api, modele);
     const typeDe = (id: number) => casse(api.GetNameFromTypeCode(api.GetLineType(modele, id)));
     const nombres = (x: unknown): number[] => (Array.isArray(x) ? x.map((v) => Number(val(v))).filter((n) => Number.isFinite(n)) : []);
 
@@ -296,7 +386,12 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
         const nom = texte(q["Name"]);
         if (!nom || (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean")) continue;
         const mesure = nv && typeof nv["name"] === "string" ? String(nv["name"]) : nv && typeof nv["label"] === "string" ? String(nv["label"]) : null;
-        valeurs.push({ ensemble, nom, valeur: v, mesure: mesure && /MEASURE$/i.test(mesure) ? casse(mesure) : null });
+        const type = mesure && /MEASURE$/i.test(mesure) ? casse(mesure) : null;
+        // Une longueur se garde en mètres, comme la géométrie ; dans une unité illisible, elle reste la valeur du fichier, sans unité.
+        const longueur = type !== null && typeof v === "number" && /LENGTHMEASURE$/i.test(type);
+        const propre = val(q["Unit"]);
+        const facteur = !longueur ? 1 : propre === null || propre === undefined ? unite : facteurDe(Number(propre));
+        valeurs.push({ ensemble, nom, valeur: longueur ? Math.round((v as number) * (facteur ?? 1) * 1e9) / 1e9 : v, mesure: facteur === null ? null : type });
       }
       for (const e of refs(l["RelatedObjects"])) proprietes.set(e, [...(proprietes.get(e) ?? []), ...valeurs]);
     }
@@ -344,8 +439,26 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
       const local = axe(Number(val(l["RelativePlacement"])));
       return Number.isInteger(rel) && rel > 0 ? mult(placement(rel, profondeur + 1), local) : local;
     };
+    /** Chaque maillon du placement se lit : une position illisible ne vaut pas l'origine. */
+    const placementLisible = (id: number, profondeur = 0): boolean => {
+      const l = ligne(id);
+      if (!l || profondeur > 32 || typeDe(id) !== "IfcLocalPlacement") return false;
+      const a = Number(val(l["RelativePlacement"])), axes = ligne(a);
+      if (!axes || typeDe(a) !== "IfcAxis2Placement3D" || nombres(ligne(Number(val(axes["Location"])))?.["Coordinates"]).length !== 3) return false;
+      const rel = val(l["PlacementRelTo"]);
+      return rel === null || rel === undefined || placementLisible(Number(rel), profondeur + 1);
+    };
+    for (const e of etagesSansAltitude) if (placementLisible(e.placement)) etages.push({ globalId: e.globalId, nom: e.nom, elevation: placement(e.placement)[11]! });
+    const sansAltitude = etagesSansAltitude.length - etages.filter((e) => etagesSansAltitude.some((x) => x.globalId === e.globalId)).length;
+    if (sansAltitude) ignores.push({ classe: "IfcBuildingStorey", nombre: sansAltitude, raison: "altitude non évaluée (ni Elevation, ni placement lisible) : étage non créé" });
     const appliquer = (m: M4, p: { x: number; y: number; z: number }) => ({ x: m[0]! * p.x + m[1]! * p.y + m[2]! * p.z + m[3]!, y: m[4]! * p.x + m[5]! * p.y + m[6]! * p.z + m[7]!, z: m[8]! * p.x + m[9]! * p.y + m[10]! * p.z + m[11]! });
     const annotations: AnnotationIfcLue[] = [];
+    let courbesNonLues = 0;
+    /** Segments déclarés d'une courbe indexée : `GetLine` perd leur type (droite ou arc), la ligne brute le garde. */
+    const segmentsDe = (id: number): SegmentIndexeIfc[] | null => {
+      const brut = (api.GetRawLineData(modele, id) as { arguments?: unknown[] }).arguments?.[1];
+      return Array.isArray(brut) ? brut.map((s) => ({ type: TYPES_SEGMENT.get((s as { typecode?: number } | null)?.typecode ?? 0) ?? "", rangs: nombres(val(s)) })) : null;
+    };
     for (const id of ids(api, modele, WebIFC.IFCANNOTATION)) {
       const l = api.GetLine(modele, id) as Ligne;
       const M = placement(Number(val(l["ObjectPlacement"])));
@@ -372,7 +485,9 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
         } else if (t === "IfcIndexedPolyCurve") {
           const liste = ligne(Number(val(x["Points"])));
           const coords = liste && Array.isArray(liste["CoordList"]) ? (liste["CoordList"] as unknown[]).map((c) => nombres(c)) : [];
-          a.polylignes.push(coords.map((c) => appliquer(M, { x: (c[0] ?? 0) * unite, y: (c[1] ?? 0) * unite, z: (c[2] ?? 0) * unite })));
+          const lue = pointsCourbeIndexee(coords.map((c) => ({ x: (c[0] ?? 0) * unite, y: (c[1] ?? 0) * unite, z: (c[2] ?? 0) * unite })), segmentsDe(item));
+          if (lue) a.polylignes.push(lue.points.map((p) => appliquer(M, p)));
+          else courbesNonLues++;
         } else if (t === "IfcGeometricCurveSet" || t === "IfcGeometricSet") {
           for (const e of refs(x["Elements"])) visiter(e, profondeur + 1);
         }
@@ -380,6 +495,8 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
       for (const it of items) visiter(it, 0);
       annotations.push(a);
     }
+    // L'annotation est déjà comptée à l'import : seule la remarque s'ajoute.
+    if (courbesNonLues) ignores.push({ classe: "IfcAnnotation", nombre: 0, raison: "une courbe aux segments illisibles n'est pas reprise" });
 
     let conversion: LectureIfc["conversion"] = null;
     const mc = ids(api, modele, WebIFC.IFCMAPCONVERSION)[0];
@@ -387,16 +504,21 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
       const l = api.GetLine(modele, mc) as Ligne;
       const crsId = Number(val(l["TargetCRS"]));
       const crs = Number.isInteger(crsId) ? (api.GetLine(modele, crsId) as Ligne) : null;
+      // Est, Nord et hauteur sont dans l'unité de la carte ; absente, ils restent lus tels quels. L'échelle passe de
+      // l'unité du projet à celle de la carte : 0,001 d'un projet en millimètres vaut 1, une fois tout en mètres. Des
+      // logiciels écrivent 1 sans tenir compte de l'unité : c'est aussi l'absence d'échelle.
+      const carte = crs && val(crs["MapUnit"]) != null ? facteurDe(Number(val(crs["MapUnit"]))) : null;
+      const ecrite = nombre(l["Scale"]) ?? 1, enMetres = ecrite * (carte === null ? 1 : carte / unite);
       conversion = {
         crs: crs ? texte(crs["Name"]) : null,
-        est: nombre(l["Eastings"]) ?? 0,
-        nord: nombre(l["Northings"]) ?? 0,
-        hauteur: nombre(l["OrthogonalHeight"]) ?? 0,
+        est: (nombre(l["Eastings"]) ?? 0) * (carte ?? 1),
+        nord: (nombre(l["Northings"]) ?? 0) * (carte ?? 1),
+        hauteur: (nombre(l["OrthogonalHeight"]) ?? 0) * (carte ?? 1),
         axeX: [nombre(l["XAxisAbscissa"]) ?? 1, nombre(l["XAxisOrdinate"]) ?? 0],
-        echelle: nombre(l["Scale"]) ?? 1,
+        echelle: [ecrite, enMetres].some((e) => Math.abs(e - 1) < 1e-9) ? 1 : enMetres,
       };
     }
-    return { schema, application, etages, produits: [...produits.values()], conversion, ignores, annotations };
+    return { schema, ...(aDemander ? { uniteChoisie: { metres: unite, motif: aDemander } } : {}), application, etages, produits: [...produits.values()], conversion, ignores, annotations };
   } finally {
     try {
       api.CloseModel(modele);

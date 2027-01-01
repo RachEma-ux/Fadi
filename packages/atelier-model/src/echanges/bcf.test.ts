@@ -4,6 +4,7 @@ import { CONTRAT_COMMANDES, appliquerLot, type Commande } from "../commandes/ind
 import { vues3D } from "../commandes/vues3d.js";
 import { m, pt } from "../unites.js";
 import { atelierIfcProduitsBcf, exporterIfc } from "./ifc.js";
+import { empreinteDe } from "../documents/empreinte.js";
 import { modeleVide } from "../modele.js";
 import { bcfComposantsAvecRecus, crc32, exporterBcf, guidStable, importerBcf, lireZip, zipStocke } from "./bcf.js";
 
@@ -123,6 +124,28 @@ describe("LOD-5 Atelier · produit IFC, sujet et révision sauvegardée", () => 
     const relu = importerBcf(exporterBcf(r, { ...options, preuves }).fichiers, 10, preuves).vues[0]!;
     expect(relu.liaisonBcf).toEqual(repris.vues[0]!.liaisonBcf);
     expect(relu.camera.cible).toEqual(cible);
+  });
+  it("sujet rattaché au noyau d'ascenseur : le GUID est celui de son IfcElementAssembly, relu sur la même révision seulement", async () => {
+    const gaine = [pt(1, 1), pt(3, 1), pt(3, 2.5), pt(1, 2.5)];
+    const murs = appliquerLot(base(), lot([
+      { type: "niveau.creer", params: { id: "milieu", nom: "R+1", elevation: 3, hauteur: 3 } },
+      { type: "niveau.creer", params: { id: "haut", nom: "R+2", elevation: 6, hauteur: 3 } },
+      { type: "dalle.creer", params: { id: "dalle", nom: "Dalle", niveauId: "milieu", contour: [pt(0, 0), pt(6, 0), pt(6, 5), pt(0, 5)], trous: [gaine], epaisseur: m(0.25) } },
+      { type: "objet.creer", params: { id: "gaine", classe: "espace", niveauId: "n", params: { polygones: [{ contour: gaine, trous: [] }], nom: "Gaine", niveauHautId: "haut" } } },
+      { type: "noyau.ascenseur.enregistrer", params: { nom: "Noyau", gaineId: "gaine", murIds: ["mur"], tremies: [{ dalleId: "dalle", empreinteContour: empreinteDe(gaine) }] } },
+    ], "r-noyau")).etat;
+    const noyau = Object.values(murs.objets).find((o) => o.classe === "noyau:ascenseur")!.id;
+    const e = appliquerLot(murs, lot([
+      { type: "vue3d.enregistrer", params: { id: "v1", nom: "Vue noyau", camera: { position: pos, cible }, liaisonBcf: { source, objets: [noyau] } } },
+    ], "r-vue")).etat;
+    const opt = { projet: { id: "p1", nom: "Projet", code: "P" }, revision: 12, horodatage: options.horodatage };
+    const produits = atelierIfcProduitsBcf(e, opt);
+    const g = /IFCELEMENTASSEMBLY\('([^']+)'/.exec(exporterIfc(e, opt).contenu)?.[1];
+    expect(g).toBeDefined();
+    expect(produits.get(noyau)).toBe(g);
+    const f = await lireZip(zipStocke(exporterBcf(e, { ...options, preuves: [{ source, produits }] }).fichiers));
+    expect(importerBcf(f, 10, [{ source, produits }])).toMatchObject({ avertissements: [], vues: [{ liaisonBcf: { objets: [noyau], source, importee: { vue: { composants: [g] } } } }] });
+    expect(importerBcf(f, 10, [{ source: { ...source, revision: 13 }, produits }]).vues[0]!.liaisonBcf?.objets).toEqual([]);
   });
   it("révision absente, différente ou incarnation différente : garde la vue et ne rattache rien", () => {
     const e = base();

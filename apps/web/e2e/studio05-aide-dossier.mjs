@@ -146,10 +146,10 @@ try {
     // STU-163 : une section retirée est dite dans le dossier ; les limites restent.
     await aller("livrer");
     const papier = module.locator(".as-paper");
-    await papier.getByText("Relief d’exemple /").waitFor();
+    await papier.locator("li").getByText("Relief d’exemple", { exact: true }).waitFor();
     assert.equal(await module.locator("[data-section-dossier='limites']").isDisabled(), true);
     await module.locator("[data-section-dossier='sources']").uncheck();
-    assert.equal(await papier.getByText("Relief d’exemple /").count(), 0);
+    assert.equal(await papier.locator("li").getByText("Relief d’exemple", { exact: true }).count(), 0);
     await papier.locator("[data-sections-retirees]").getByText(t("Sources retenues", "Retained sources"), { exact: true }).waitFor();
     await papier.getByRole("heading", { name: t("Limites", "Limitations"), exact: true }).waitFor();
     await photo("10-dossier", true);

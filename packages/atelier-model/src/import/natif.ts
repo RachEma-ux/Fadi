@@ -10,6 +10,7 @@ import { modeleVide } from "../modele.js";
 import { aireNette } from "../geometrie.js";
 import { pt, TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL, type Point2, type SommetParcelle } from "../unites.js";
 
+import { repereNonRelie } from "./repere-espace.js";
 import { evaluerMursNatifs, lireLignesMursEtBaies, PREUVE_MUR_Q02, signatureMurQ02 } from "./qualification-murs.js";
 import { accord } from "../accord.js";
 
@@ -289,7 +290,7 @@ export function importerModeleNatif(jeu: JeuNatif): { modele: ModeleAtelier; rap
           notes: chaine(r["notes"]),
           etiquette: estPaire(r["label"]) ? point(r["label"], `${id}.label`) : null,
         },
-        proprietes: restes(r, ["level", "code", "name", "area", "category", "notes", "polygons", "label"]),
+        proprietes: { ...restes(r, ["level", "code", "name", "area", "category", "notes", "polygons", "label"]), ...(polys.length ? repereNonRelie() : {}) },
       };
       objets[id] = o;
       cibles.espace++;

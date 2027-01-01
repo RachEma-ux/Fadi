@@ -293,7 +293,7 @@ describe("E66 · zone d'étude lue par un autre compte que l'auteur", () => {
     expect(lue).toMatchObject({ zoneRetiree: true, empreinteControlee: true, empreinte: "a".repeat(64), rapport: { contexteSite: { perimetres: [parcelle, estime] } } });
     expect(JSON.stringify(lue)).not.toContain("zone-privee");
     expect(lue.rapport.recit.map((c) => c.reference)).toEqual([
-      { genre: "diagramme", diagramme: { format: "geospatial-diagram/1", id: "d-1", revision: 3, empreinte: "b".repeat(64) } }, { genre: "situation" }]);
+      { genre: "diagramme", reserve: "auteur" }, { genre: "situation" }]);
     expect(lue.rapport.limites).toEqual({ obligatoires: [LIMITE_RESULTATS_SITE, LIMITE_ZONE_NON_MONTREE], declarees: ["Limite déclarée."] });
   });
 

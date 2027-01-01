@@ -71,6 +71,8 @@ export interface DetailTrousDalle {
   aireBrute: number | null;
   aireVides: number | null;
   aireNette: number | null;
+  /** Sommets du contour répétés à la suite dans la source, lus une seule fois ; absent : aucun. */
+  sommetsRepetes?: number;
   trous: {
     /** Rang à la lecture, pas identité persistante. À lire avec la dalle et l’empreinte du contour. */
     rang: number;
@@ -137,8 +139,11 @@ export function detailsTrousDalles(etat: ModeleAtelier): DetailTrousDalle[] {
   return niveauxOrdonnes(etat).flatMap((niveau) => objetsDeClasse(etat, "dalle", niveau.id).sort(parId).flatMap((dalle) => {
     const { contour, trous } = dalle.params;
     if (!trous.length) return [];
-    const exterieur = cotes(contour);
-    const hoteValide = contourSimple(contour, exterieur);
+    // Un sommet répété à la suite se lit une seule fois (décision du 25.12.2026), si l'aire reste exactement la même.
+    const sansRepete = contour.filter((p, i) => { const q = contour[(i + 1) % contour.length]!; return p.x !== q.x || p.y !== q.y; });
+    const lu = sansRepete.length >= 3 && aire(sansRepete) === aire(contour) ? sansRepete : contour;
+    const exterieur = cotes(lu), sommetsRepetes = contour.length - lu.length;
+    const hoteValide = contourSimple(lu, exterieur);
     const candidats = trous.map((trou) => {
       const segments = cotes(trou);
       const valide = contourSimple(trou, segments);
@@ -179,6 +184,7 @@ export function detailsTrousDalles(etat: ModeleAtelier): DetailTrousDalle[] {
       aireBrute: hoteValide ? aire(contour) : null,
       aireVides: decompositionValide ? details.reduce((somme, trou) => somme + (trou.aireProjetee ?? 0), 0) : null,
       aireNette: decompositionValide ? aireNette(contour, trous) : null,
+      ...(sommetsRepetes ? { sommetsRepetes } : {}),
       trous: details,
     }];
   }));

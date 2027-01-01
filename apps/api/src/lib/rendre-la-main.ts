@@ -22,6 +22,16 @@ export async function parEtapes<R>(etapes: Iterator<void, R, void>, instantMs = 
   }
 }
 
+/** Pour un travail déjà asynchrone : à appeler entre deux morceaux, rend la main quand l'instant est passé. */
+export function cadence(instantMs = INSTANT_MS): () => Promise<void> {
+  let debut = performance.now();
+  return async () => {
+    if (performance.now() - debut < instantMs) return;
+    await tourSuivant();
+    debut = performance.now();
+  };
+}
+
 /** L'étude est occupée par une autre écriture : la demande est à refaire, rien n'a été écrit. */
 export class EtudeOccupee extends Error {}
 export const ATTENTE_MAX_MS = 30_000;
@@ -29,6 +39,12 @@ export const ATTENTE_MAX_MS = 30_000;
 export const verrouOccupe = (err: unknown): boolean => {
   const e = err as { code?: unknown; cause?: { code?: unknown } } | null;
   return e?.code === "55P03" || e?.cause?.code === "55P03";
+};
+
+/** Aucune connexion à la base ne s'est libérée à temps (`connectionTimeoutMillis`) : pg ne donne pas de code, seulement ce texte. */
+export const connexionsEpuisees = (err: unknown): boolean => {
+  const e = err as { message?: unknown; cause?: { message?: unknown } } | null;
+  return [e?.message, e?.cause?.message].includes("timeout exceeded when trying to connect");
 };
 
 const enCours = new Map<string, Promise<void>>();

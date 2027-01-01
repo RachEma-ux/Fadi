@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { champsEnConflit, interferences, nomSaisi, reprendreChamps, type ChampEnConflit, type Commande, type Enveloppe, type Interference, type LotEnAttente, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
+import { champsEnConflit, interferences, nomSaisi, objetsEnPenteNonEvalues, reprendreChamps, type ChampEnConflit, type Commande, type Enveloppe, type Interference, type LotEnAttente, type ModeleAtelier, type TypeProbleme, accord } from "@parcours/atelier-model";
 import { libelleChamp, uniteDe, valeurLisible, volumeEcrit } from "./libelles-champs";
 import { api, type ProjectComment } from "../../../../lib/api";
 import { useProjectAccess } from "../../../../lib/access";
@@ -246,15 +246,42 @@ function FilEntree({ projectId, revision, commentaires }: { projectId: string; r
  * même volume — un solide contre tout corps, deux poteaux. Le résultat vaut pour l'état contrôlé ; rien n'est corrigé.
  */
 function ControleInterferences({ etat, onAller }: { etat: ModeleAtelier; onAller: (objetId: string) => void }) {
-  const [resultat, setResultat] = useState<Interference[] | null>(null);
+  const [controle, setControle] = useState<{ liste: Interference[]; enPente: string[] } | null>(null);
+  const resultat = controle?.liste ?? null;
+  const enPente = controle?.enPente ?? [];
+  // Un nom porté par plusieurs objets s'écrit une fois, avec leur nombre ; chacun reste atteignable sous ce nom.
+  const enPenteParNom = new Map<string, string[]>();
+  for (const id of enPente) {
+    const o = etat.objets[id];
+    const nom = o && "nom" in o.params && o.params.nom ? o.params.nom : id;
+    enPenteParNom.set(nom, [...(enPenteParNom.get(nom) ?? []), id]);
+  }
+  const lienVers = (id: string, texte: string) => (etat.objets[id] ? <button type="button" className="lien" onClick={() => onAller(id)}>{texte}</button> : texte);
   return (
     <details className="mod-problemes" data-interferences>
       <summary>
         Interférences entre corps {resultat && <span className="nav-detail">{resultat.length}</span>}
       </summary>
-      <button type="button" className="lien" data-interferences-controler onClick={() => setResultat(interferences(etat))}>
+      <button type="button" className="lien" data-interferences-controler onClick={() => setControle({ liste: interferences(etat), enPente: objetsEnPenteNonEvalues(etat) })}>
         {resultat ? "Contrôler à nouveau" : "Contrôler les interférences"}
       </button>
+      {enPente.length > 0 && (
+        <details data-interferences-en-pente>
+          <summary className="mod-alerte">{accord(enPente.length, "objet en pente n'est pas évalué", "objets en pente ne sont pas évalués")}</summary>
+          <ul>
+            {[...enPenteParNom].map(([nom, ids]) => (
+              <li key={nom} translate="no">
+                {ids.length === 1 ? lienVers(ids[0]!, nom) : (
+                  <details>
+                    <summary>{`${nom}, ${ids.length}`}</summary>
+                    <ul>{ids.map((id) => <li key={id}>{lienVers(id, id)}</li>)}</ul>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {resultat && resultat.length === 0 && <p className="nav-detail" data-interferences-aucune>Aucun volume commun entre corps contrôlés.</p>}
       {resultat && resultat.length > 0 && (
         <ul>

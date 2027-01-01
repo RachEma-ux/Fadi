@@ -48,17 +48,18 @@ const commandes = (etat: ModeleAtelier, n: (typeof NOYAUX)[number]): Commande[] 
     } },
   ];
 };
-const avecNoyaux = () => NOYAUX.reduce((e, n) => lot(e, n.id, ...commandes(e, n)), sansSommetRepete(P118));
+const avecNoyaux = () => NOYAUX.reduce((e, n) => lot(e, n.id, ...commandes(e, n)), P118);
 
 describe("noyaux d'ascenseur de P.118", () => {
-  it("tel quel, le projet ne permet pas d'attester un noyau : la dalle de la mezzanine répète un sommet", () => {
-    for (const n of NOYAUX) expect(() => lot(P118, n.id, ...commandes(P118, n))).toThrow(/attestés et non ambigus/);
-    expect(detailsTrousDalles(P118).filter((d) => d.trous.some((t) => t.anomalies.length)).map((d) => d.dalleId)).toEqual([MEZZANINE]);
+  it("le sommet répété de la mezzanine est lu une seule fois : ses trémies sont attestées, comme s'il était retiré", () => {
+    const tremies = (e: ModeleAtelier) => detailsTrousDalles(e).find((d) => d.dalleId === MEZZANINE)!.trous.map((t) => [t.empreinteContour, t.anomalies]);
+    expect(tremies(P118)).toEqual(tremies(sansSommetRepete(P118)));
+    expect(detailsTrousDalles(P118).flatMap((d) => d.trous.flatMap((t) => t.anomalies))).toEqual([]);
   });
 
-  it("sommet répété retiré : la dalle garde son aire, les deux noyaux se créent et se relisent évalués", () => {
+  it("la dalle garde son aire, les deux noyaux se créent et se relisent évalués", () => {
     const etat = avecNoyaux();
-    expect(quantites(etat).totaux.aireDalles).toBe(quantites(P118).totaux.aireDalles);
+    expect(quantites(etat).totaux.aireDalles).toBe(quantites(sansSommetRepete(P118)).totaux.aireDalles);
     const verifie = verifierModele(JSON.parse(JSON.stringify(etat)));
     if (!verifie.ok) throw new Error("modèle refusé à la relecture");
     const relu = verifie.modele;

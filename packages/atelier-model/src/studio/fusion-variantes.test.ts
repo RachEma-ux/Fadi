@@ -14,6 +14,23 @@ const BASE = appliquer(newStudioDocument("doc-fusion"), ligne("l1", 0), ligne("l
 const cles = (r: ReturnType<typeof studioFusionnerVariantes>) => r.appliques.map((a) => `${a.etat}:${a.cle}`);
 const objet = (d: StudioDocument | null, id: string) => d?.objects.find((o) => o.id === id) as { start: { x: number; y: number }; end: { x: number; y: number }; layerId?: string } | undefined;
 
+describe("Fusion de variantes — section saisie d'un poteau (STW-1097)", () => {
+  const poteau = (p: object): StudioCommand => ({ toolId: "studio.structure.element", params: { id: "p1", type: "column", position: { x: 9, y: 9 }, rotation: 0, width: 0.3, depth: 0.4, height: 3, base: 0, ...p } }) as StudioCommand;
+  const doc = (p: object = {}) => appliquer(BASE, poteau(p));
+  it("rectangle : largeur et profondeur se fusionnent à part, comme avant", () => {
+    const r = studioFusionnerVariantes(doc(), doc({ width: 0.5 }), doc({ depth: 0.6 }));
+    expect(r.conflits).toEqual([]);
+    expect(r.document!.architecture!.find((x) => x.id === "p1")).toMatchObject({ width: 0.5, depth: 0.6 });
+  });
+  it("section d'un côté, dimension de l'autre : un seul choix, jamais un mélange invalide ; le reste suit", () => {
+    const r = studioFusionnerVariantes(doc(), doc({ width: 0.5, height: 4 }), doc({ width: 0.4, section: { type: "round" } }));
+    expect(r.conflits.map((c) => [c.type, c.propriete])).toEqual([["modification-concurrente", "section+width+depth"]]);
+    const id = r.conflits[0]!.id, lire = (cote: StudioCoteFusion) => studioFusionnerVariantes(doc(), doc({ width: 0.5, height: 4 }), doc({ width: 0.4, section: { type: "round" } }), { [id]: cote }).document!.architecture!.find((x) => x.id === "p1");
+    expect(lire("cible")).toMatchObject({ width: 0.4, depth: 0.4, height: 4, section: { type: "round" } });
+    expect(lire("source")).toEqual({ id: "p1", type: "column", position: { x: 9, y: 9 }, rotation: 0, width: 0.5, depth: 0.4, height: 4, base: 0 });
+  });
+});
+
 describe("Fusion de variantes — trois voies par objet et par propriété", () => {
   it("fusion sans conflit : changements de la source repris, ceux de la cible conservés, ancêtre respecté", () => {
     const source = appliquer(BASE, ligne("s1", 5), { toolId: "studio.dessin.supprimer", params: { ids: ["l2"] } });
