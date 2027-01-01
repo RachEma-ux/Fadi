@@ -36,6 +36,11 @@ export const REMPLACEMENTS_EXEMPLE_FICTIF = [
   [/<h3>Exemple Lot 118<\/h3>[\s\S]*?La transformation/, EXPLICATION],
   [/ Pour P\.118 : 10 m selon votre indication\./, ""],
 
+  // Les phrases de l'outil ne nomment aucun lot.
+  [/Voie riveraine du Lot \d+/g, "Voie riveraine de la parcelle"],
+  [/Pour le Lot \d+ : zone Nord/g, "Pour cette parcelle : zone Nord"],
+  [/à confirmer pour le Lot \d+\./g, "à confirmer pour cette parcelle."],
+
   // Aucune voie ni distance réglementaire déduite de la forme d'une parcelle : sans saisie, elle reste non évaluée.
   [/ {4}\/\/ Recognize this exact source geometry[\s\S]*? {4}let linkedFrontage=/, "    const linkedFrontage="],
   [/ {4}if\(source==='google-earth'&&matchesS01[\s\S]*?(?= {4}const p=input\.provenance)/, ""],
