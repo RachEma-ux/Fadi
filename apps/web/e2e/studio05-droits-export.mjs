@@ -28,7 +28,7 @@ mkdirSync(OUT, { recursive: true });
 const NOM = "Étude de site fictive", CONCLUSION = "Conclusion SECRETE";
 const TEXTES = {
   fr: { ouvrir: "Ouvrir", voir: "Voir", imprimer: "Imprimer", exporter: "Exporter en HTML", proposer: "Proposer au Parcours", economie: "Envoyer à Studio 06", refus: "Une référence de source n’est pas qualifiée pour cet usage", part: "Part du périmètre", limite: "Hors périmètre, trous et contacts de bord" },
-  en: { ouvrir: "Open", voir: "View", imprimer: "Print", exporter: "Export HTML", proposer: "Propose to the Journey", economie: "Send to Studio 06", refus: "A source reference is not qualified for this use", part: "Share of the perimeter", limite: "Leaves out anything outside the perimeter, holes and edge contacts" },
+  en: { ouvrir: "Open", voir: "View", imprimer: "Print", exporter: "Export HTML", proposer: "Propose to the Journey", economie: "Send to Studio 06", refus: "A source reference is not qualified for this use", part: "Share of the perimeter", limite: "Excluding outside the perimeter, holes and edge contacts" },
 };
 
 const sql = new pg.Client({ connectionString: BASE_DE_DONNEES });
