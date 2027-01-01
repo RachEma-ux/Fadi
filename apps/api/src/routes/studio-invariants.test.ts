@@ -348,7 +348,9 @@ describe("INV-010 — une requête IA ou extension passe par les mêmes validati
     // passe par `submitStudioCommands`.
     // Exception déclarée (IP-1b) : `lib/planche-vers-studio.ts` essaie **à blanc**, sur un document neuf, les commandes
     // qu'il propose à l'import ; il ne lit aucune variante et n'écrit rien : l'envoi passe par `submitStudioCommands`.
-    expect(ecrivains).toEqual(["lib/planche-vers-studio.ts", "lib/studio-agents.ts", "lib/studio-archive.ts", "lib/studio-commands.ts", "lib/studio-planche-maj.ts"]);
+    // Exception déclarée (PLA-040) : `lib/calcul-agent.worker.ts` applique **à blanc**, dans un fil à part sans accès à la
+    // base, les commandes d'une proposition d'agent pour en dessiner l'aperçu ; il ne rend qu'une image.
+    expect(ecrivains).toEqual(["lib/calcul-agent.worker.ts", "lib/planche-vers-studio.ts", "lib/studio-agents.ts", "lib/studio-archive.ts", "lib/studio-commands.ts", "lib/studio-planche-maj.ts"]);
     // IP-2 : la mise à jour depuis la Planche recompose deux copies **en mémoire** pour les comparer ; sa révision passe par `ecrireRevisionFusionStudio` (`lib/studio-commands.ts`).
     const maj = readFileSync(`${racine}lib/studio-planche-maj.ts`, "utf8");
     expect(maj).not.toMatch(/\binsert\(|update\(studio|INSERT\s+INTO|UPDATE\s/);
