@@ -40,7 +40,9 @@ import {
   viserLibre,
   viserSurPlan,
   vue,
+  lieuTrace,
 } from "./commun-formes.js";
+import { optionsTrace } from "./selection.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Touche, Transition, VueOutil } from "./machine.js";
 
 interface ParamsArc {
@@ -115,9 +117,10 @@ export function creerMachineArcCentre(o: OptionsArcCentre): MachineOutil<EtatArc
     try {
       const pts = pointsArc(p.arc, p.cotes);
       const infos = { centre: p.arc.centre, rayon: p.arc.rayon, normale: p.arc.normale };
-      const r = o.secteur ? ajouterSecteur(base, p.arc.centre, pts, infos) : ajouterArc(base, pts, infos);
+      const dans = optionsTrace({ ...ctx, modele: base });
+      const r = o.secteur ? ajouterSecteur(base, p.arc.centre, pts, infos, dans) : ajouterArc(base, pts, infos, dans);
       return {
-        etat: { ...retour(etat), cotes: p.cotes, texte, erreur: null, derniere: { avant: base, apres: r.modele, params: p } },
+        etat: { ...retour(etat), cotes: p.cotes, texte, erreur: null, derniere: { avant: base, apres: r.modele, params: p, lieu: lieuTrace(ctx) } },
         modele: r.modele,
         operation: libelleOperation,
         ...(remplace ? { remplaceDernier: true } : {}),

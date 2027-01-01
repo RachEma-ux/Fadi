@@ -148,6 +148,9 @@ try {
   check("MCP : tools/list expose la proposition (seule écriture) et les lectures", liste2.corps.result.tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name).join() === "studio_proposer_commandes");
   const prop = await mcp("tools/call", { name: "studio_proposer_commandes", arguments: { studyId, variantId, requestId: "agent-recette-1", baseRevisionId: modele.id, commands: [{ toolId: "studio.dessin.ligne", params: { id: "agent-l", type: "line", start: { x: 0, y: 2 }, end: { x: 4, y: 2 } } }] } });
   check("MCP : proposition en attente de confirmation, rien n'est écrit", prop.corps.result.structuredContent.etat === "confirmation-requise" && (await revisions()).length === avant.length);
+  const vue = await mcp("tools/call", { name: "studio_apercu_proposition", arguments: { propositionId: prop.corps.result.structuredContent.proposition.id } });
+  const apercu = vue.corps.result.content.find((c) => c.type === "image");
+  check("PLA-039 : l'agent reçoit une image de sa proposition avant l'accord, rien n'est écrit", vue.corps.result.structuredContent.crees.join() === "agent-l" && Buffer.from(apercu.data, "base64").subarray(1, 4).toString() === "PNG" && (await revisions()).length === avant.length);
   const sansJeton = await fetch(`${BASE}/mcp/studio`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) });
   check("MCP : sans jeton d'agent, 401", sansJeton.status === 401);
 
@@ -160,7 +163,7 @@ try {
     p.stdin.end(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } })}\n${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" })}\n`);
   });
   const lignes = sortie.trim().split("\n").map((l) => JSON.parse(l));
-  check("MCP (stdio) : initialize et tools/list relayés, aucune réponse à la notification", lignes.map((l) => l.id).join() === "1,2" && lignes[1].result.tools.length === 6 && lignes[1].result.tools.some((t) => t.name === "studio_emprises"));
+  check("MCP (stdio) : initialize et tools/list relayés, aucune réponse à la notification", lignes.map((l) => l.id).join() === "1,2" && lignes[1].result.tools.length === 7 && lignes[1].result.tools.some((t) => t.name === "studio_emprises"));
 
   // Confirmation par la personne dans Studio.
   await page.keyboard.press("Escape");

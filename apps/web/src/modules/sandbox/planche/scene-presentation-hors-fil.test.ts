@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, glbDeScene, modeleVide, modifierAnnotations, peindreFacesCote, preparerScenePresentation, v3, type ScenePresentation } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, glbDeScene, modeleVide, modifierAnnotations, peindreFacesCote, preparerScenePresentation, preparerScenesAbords, v3, type ScenePresentation } from "@parcours/sandbox-planche-model";
 import { brancher, executerDirectement, type PorteeWorker } from "../../../lib/calcul/protocole-worker";
 import { HoteWorker } from "../../../lib/calcul/hote-worker";
 import { compresserScene } from "./scene-compression";
@@ -35,6 +35,20 @@ describe("scène de présentation hors du fil principal (CPT-027)", () => {
       expect(await p.compresser(s.complete)).toEqual(await compresserScene(avant.complete));
       expect(await p.compresser(s.allegee)).toEqual(await compresserScene(avant.allegee));
       comparer(s, avant);
+    }
+  });
+
+  it("les deux versions d'une publication (X-360) : mêmes octets dans le travailleur et en direct ; gardées pour le même choix", async () => {
+    const m = dessin(), choix = { terrain: true, voisins: true }, avant = preparerScenesAbords(m, choix, { nom: "Maison" });
+    for (const disponible of [true, false]) {
+      const p = creerPreparateurScene(new HoteWorker({ creer: travailleur, delaiMs: 10_000, workerDisponible: () => disponible, direct: executerDirectement(TRAITEMENTS_SCENE) }));
+      const s = await p.abords(m, choix, "Maison");
+      comparer(s.avec, avant.avec);
+      if (!s.sans.ok || !avant.sans.ok) throw new Error("version sans abords refusée");
+      comparer(s.sans.scene, avant.sans.scene);
+      expect({ ...s, avec: null, sans: null }).toEqual({ ...avant, avec: null, sans: null });
+      expect(await p.abords(m, { ...choix }, "Maison")).toBe(s);
+      expect(await p.abords(m, { terrain: false, voisins: true }, "Maison")).not.toBe(s);
     }
   });
 

@@ -5,7 +5,8 @@ import { pointsDe } from "./commun-modif.js";
 import { ERREUR_BRANCHE_AXE, machinePivoter } from "./faire-pivoter.js";
 import { machineDecalage } from "./decalage.js";
 import { machineDeplacer, poigneesRotation, poigneeVisee } from "./deplacer.js";
-import { ERREUR_AXES_OBJET, machineRetourner } from "./retourner.js";
+import { ERREUR_AXES_OBJET } from "../geometrie-libre.js";
+import { machineRetourner } from "./retourner.js";
 import { appuiVers, boite, clicVers, contientPoint, emprise, glisserVers, partie, relacheVers, saisie, sommets, survolVers, toutSelectionner, touche } from "./essais-modification.js";
 
 const O = v3(0, 0, 0);
@@ -108,18 +109,18 @@ describe("Lot L18 — Retourner : Alt = axes de l'objet", () => {
     const g = grouper(m, toutSelectionner(m));
     const o = g.occurrence as Id;
     m = tourner(g.modele, [o], O, v3(0, 0, 1), Math.PI / 6).modele;
-    const avant = pointsDe(m, [o]);
+    const avant = pointsDe({ modele: m }, [o]);
     const p = partie(machineRetourner, m, [o]);
     p.seule("Alt");
     expect(p.vue().options?.[0]).toMatchObject({ id: "axes", valeur: "objet" });
     // Flèche droite : retournement selon le plan rouge de l'objet → l'ensemble des points est inchangé (boîte symétrique).
     p.jouer(touche("FlecheDroite"));
     expect(p.operations).toEqual(["Retourner"]);
-    const apres = pointsDe(p.modele, [o]);
+    const apres = pointsDe({ modele: p.modele }, [o]);
     for (const q of avant) expect(contientPoint(apres, q, 1e-9)).toBe(true);
     // Axes du contexte : la même flèche ne laisse pas la boîte tournée en place.
     const c = partie(machineRetourner, m, [o]).jouer(touche("FlecheDroite"));
-    const apresContexte = pointsDe(c.modele, [o]);
+    const apresContexte = pointsDe({ modele: c.modele }, [o]);
     expect(avant.every((q) => contientPoint(apresContexte, q, 1e-9))).toBe(false);
   });
 
@@ -154,7 +155,7 @@ describe("Lot L18 — Déplacer : poignées de rotation de la boîte", () => {
     expect(p.vue().mesures?.libelle).toBe("Angle");
     p.jouer(survolVers(v3(1, 1.5, 1), v3(0, 0, 1)), saisie("90"));
     expect(p.operations).toEqual(["Rotation"]);
-    const pts = pointsDe(p.modele, [o]);
+    const pts = pointsDe({ modele: p.modele }, [o]);
     // Rotation de 90° autour de (1 ; 0,5) : x ∈ [0,5 ; 1,5], y ∈ [−0,5 ; 1,5].
     const xs = pts.map((q) => q.x);
     const ys = pts.map((q) => q.y);

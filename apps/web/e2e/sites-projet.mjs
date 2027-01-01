@@ -81,6 +81,28 @@ const statut = (await page.locator("body").textContent()) ?? "";
 check("Planche : le nord non évalué est dit, pas supposé en silence", statut.includes("nord vrai non évalué"));
 await page.screenshot({ path: `${OUT}/planche-site-ouvert.png` });
 
+// E93 : le contrôle avant émission ne tient pas le 0° laissé par l'ouverture pour un nord déclaré.
+const etatsDuSite = async () => {
+  await page.locator("[data-planche-vue]").focus();
+  await page.keyboard.press("Control+Shift+F12");
+  const pieces = page.locator("[data-planche-controle-vue='pieces']");
+  await pieces.waitFor();
+  const etats = {};
+  for (const l of ["rattache", "nord", "altitude"]) etats[l] = ((await pieces.locator(`[data-planche-site='${l}']`).textContent()) ?? "").trim();
+  await pieces.screenshot({ path: `${OUT}/planche-controle-site-${etats.nord === "déclaré" ? "nord" : "sans-nord"}.png` });
+  await page.locator('[data-planche-panneau-icone="emplacement"]').click();
+  await page.locator("[data-planche-lieu]").waitFor();
+  return etats;
+};
+await page.locator("[data-planche-menu-ouvrir]").first().click();
+await page.locator('[data-planche-menu-item="extensions"]').click();
+await page.locator('[data-planche-extension-interrupteur="controle"]').click();
+await page.locator('[data-planche-extension-interrupteur="controle"][aria-checked="true"]').waitFor({ state: "attached" });
+await page.keyboard.press("Escape");
+await page.keyboard.press("Escape");
+const avantNord = await etatsDuSite();
+check("contrôle avant émission : site rattaché, nord et altitude « non évalués »", avantNord.rattache === "oui" && avantNord.nord === "non évalué" && avantNord.altitude === "non évaluée", JSON.stringify(avantNord));
+
 const lieSite = (await api(`/sites?genre=planche&cible=brouillon`)).sites;
 check("Planche : ouvrir un site le rattache en base à la Planche", lieSite.length === 1 && lieSite[0].id === cree.id, JSON.stringify(lieSite));
 // Sauvegarder sans toucher au nord : le 0° des ombres n'est pas écrit comme un nord déclaré.
@@ -98,6 +120,9 @@ await page.locator(".planche-bandeau-menu-liste [role^='menuitem']", { hasText: 
 await page.waitForTimeout(1200);
 const sauve = await api(`/sites/${cree.id}`);
 check("Planche : Sauvegarder écrit l'Emplacement dans le site, nord saisi compris", sauve.revision === 3 && sauve.observations.nord?.valeur === 12 && sauve.observations.geographic?.source === "Emplacement de la Planche" && sauve.liens.some((l) => l.genre === "planche"), `révision ${sauve.revision}, nord ${JSON.stringify(sauve.observations.nord)}`);
+
+const apresNord = await etatsDuSite();
+check("contrôle avant émission : le nord saisi est « déclaré », l'altitude reste « non évaluée »", apresNord.nord === "déclaré" && apresNord.altitude === "non évaluée", JSON.stringify(apresNord));
 
 // Sauvegarder sous… : copie sous un autre nom.
 await ouvrirMenu();

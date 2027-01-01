@@ -110,7 +110,7 @@ function jouerDans(m: Modele, dans: Id, evs: readonly EvenementOutil[]) {
 const pousserDans = (m: Modele, dans: Id, centre: Vec3, normale: Vec3, texte: string) => jouerDans(m, dans, [clicVers(centre, normale), saisie(texte)]);
 
 const epaisseur = (m: Modele, occ: Id, n: Vec3): number => {
-  const pts = pointsDe(m, [occ]).map((p) => dot(p, n));
+  const pts = pointsDe({ modele: m }, [occ]).map((p) => dot(p, n));
   return Math.max(...pts) - Math.min(...pts);
 };
 
@@ -153,7 +153,7 @@ describe("L19 — extrusion dans un contexte transformé (EX-MODEL-02, I-01, I-0
   });
 
   const DEUX: Matrice4 = [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1];
-  const etendueX = (m: Modele, occ: Id): number => Math.max(...pointsDe(m, [occ]).map((p) => p.x));
+  const etendueX = (m: Modele, occ: Id): number => Math.max(...pointsDe({ modele: m }, [occ]).map((p) => p.x));
 
   it("couronne dans un groupe × 2 : la distance tapée puis sa correction restent des mètres monde (revue de #132)", () => {
     // 24-gone de rayon 1 (sommet en (1 ; 0 ; 0)) groupé puis mis à l'échelle × 2 : rayon monde 2.
@@ -182,7 +182,7 @@ describe("L19 — extrusion dans un contexte transformé (EX-MODEL-02, I-01, I-0
     const o = g.modele.racine.occurrences[g.occurrence]!;
     const m: Modele = { ...g.modele, racine: { ...g.modele.racine, occurrences: { ...g.modele.racine.occurrences, [g.occurrence]: { ...o, transformation: M } } } };
     const occ = g.occurrence;
-    const etendueY = (x: Modele): number => Math.max(...pointsDe(x, [occ]).map((q) => q.y));
+    const etendueY = (x: Modele): number => Math.max(...pointsDe({ modele: x }, [occ]).map((q) => q.y));
     const r = jouerDans(m, occ, [clicVers(v3(0, 1.8, 0)), touche("FlecheBas"), survolVers(v3(0, 3, 0)), saisie("1")]);
     expect(r.etat.erreur).toBeNull();
     expect(etendueY(r.modele)).toBeCloseTo(3, 9);

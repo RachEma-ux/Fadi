@@ -7,7 +7,8 @@ import { brancher, type PorteeWorker } from "../calcul/protocole-worker";
 import { FORMAT_K1, UNITES_K1, type ContratK1 } from "./contrat-geodata-k1";
 import { HoteTuilageK1, type DemandeTuilageK1, type OptionsTuilageK1 } from "./tuilage-k1";
 import { preparerTerrainSceneA10, terrainSceneSansRecu } from "./terrain-scene-a10";
-import { TRAITEMENTS_TUILAGE_K1, type RecuTerrainNumeriqueK1 } from "./tuilage-k1-traitements";
+import type { RecuTerrainNumeriqueK1 } from "./recu-terrain-k1";
+import { TRAITEMENTS_TUILAGE_K1 } from "./tuilage-k1-traitements";
 
 class FilTemoin {
   private readonly events = new EventTarget();

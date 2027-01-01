@@ -14,8 +14,8 @@
 /** Première version : les empreintes déjà enregistrées ne la nomment pas, et restent valables telles quelles. */
 export const VERSION_INITIALE = "1";
 
-/** Vues et feuilles : génération, composition, sorties SVG, PDF et DXF. */
-export const VERSION_CALCUL_DESSINS = "1";
+/** Vues et feuilles : génération, composition, sorties SVG, PDF et DXF. 2 : un mur dessiné porte le vide de toutes ses baies. */
+export const VERSION_CALCUL_DESSINS: string = "2";
 /** Maquette IFC. */
 export const VERSION_CALCUL_IFC: string = "1";
 /** Rapport HTML des quantités. */

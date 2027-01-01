@@ -7,19 +7,22 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { mouvementDuPlan, add, optiqueRedressee, type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type Vec3, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerLeve, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { type CreditAbord, mouvementDuPlan, add, optiqueRedressee, type VueLecteur, dureeRetour, facteurEnsemble, vueDuRetour, type Exploration, approcherExploration, cameraExploration, deplacerExploration, ouvrirExploration, toucheExploration, tournerExploration, CLE_CIEL_UNIFORME, eclairageUniforme, directionSoleilLecteur, eclairageDuCalcul, eclairementDuPixel, echelleDeLumiere, etapeLecteur, expositionEntre, lumiereDeLaScene, cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type ObjetEtiquete, type RectangleEcran, dansOuverture, objetDuPlan, seTouchent, type PublicationPresentation, type PlanScene, type Vec3, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, FORMAT_REFERENCE_LECTEUR, pointsExtremes, cadrageLecteur, cadrerLeve, cadrerVolume, amortirCadrage, type CadrageLecteur, reculerCamera, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { brancherCalquesLecteur } from "./lecteur-calques";
+import { preparerDecouvert } from "./lecteur-decouvert";
+import { annonceFiche, ficheDe, FicheObjetVue } from "./fiche-objet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { creerCiel, creerReflets, preparerReflet, type Reflets } from "./ciel-reflets";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
 import { suivreAllegement, type Allegement } from "../../../lib/moteur-3d/allegement";
-import { libererZonesLointaines, OCTETS_ZONES_MAX, ordonnerZones, regrouperObjets, zonerEnfants } from "../../../lib/moteur-3d/niveaux-de-detail";
+import { libererZonesLointaines, OCTETS_ZONES_MAX, ordonnerZones, regrouperObjets, zonerScene } from "../../../lib/moteur-3d/niveaux-de-detail";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { type ComposeurLiberable, libererComposeur } from "./liberer-effets";
+import { texteCreditsLecteur } from "./panneau-publication-abords";
 import { messageCalcul } from "./message-calcul";
 import { effetsAmbianceC2, profilRenduEffectif, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 
@@ -122,12 +125,14 @@ export interface AmbianceLecteur {
   readonly soleil: { readonly x: number; readonly y: number; readonly z: number } | null;
   /** Son de chaque plan, par clé stable du plan (`cleDuPlan`) : adresse data:. */
   readonly sons: Readonly<Record<string, string>>;
+  /** X-360 : crédits des abords servis avec la version « avec abords » (absents sinon). */
+  readonly credits?: readonly CreditAbord[];
 }
 const AMBIANCE_NEUTRE: AmbianceLecteur = { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: false, soleil: null, sons: {} };
 
 /** Ambiance d'une présentation publiée (étape 5) : interrupteurs, soleil et sons figés à la publication. */
-export function ambianceDePublication(p: Pick<PublicationPresentation, "ambiance" | "soleil" | "sons">): AmbianceLecteur {
-  return { ...p.ambiance, soleil: p.soleil, sons: Object.fromEntries(Object.entries(p.sons).map(([k, x]) => [k, x.donnees])) };
+export function ambianceDePublication(p: Pick<PublicationPresentation, "ambiance" | "soleil" | "sons" | "abords">): AmbianceLecteur {
+  return { ...p.ambiance, soleil: p.soleil, sons: Object.fromEntries(Object.entries(p.sons).map(([k, x]) => [k, x.donnees])), credits: p.abords?.credits ?? [] };
 }
 
 /** Luminance linéaire d'une couleur `0xRRGGBB`. */
@@ -197,10 +202,20 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     return () => media.removeEventListener("change", actualiser);
   }, []);
   const [version, setVersion] = useState<Version>(versionInitiale);
+  // Le système reprend parfois la carte graphique, page en arrière-plan sur un téléphone. Au retour, la scène se refait au
+  // même endroit : les ombres et les cartes dessinées une seule fois étaient perdues.
+  const [reprise, reprendreScene] = useState(0);
   const [scene, setScene] = useState<SceneLecteur | null>(null);
   const [profil, setProfil] = useState<ProfilRendu>(profilInitial);
   // Repliée, la liste ne montre que les points et le nom du plan en cours : le bâtiment reste visible.
   const [listeOuverte, ouvrirListe] = useState(false);
+  // Fiche ouverte : rang de l'étiquette touchée, locaux puis objets (PLA-366).
+  const [touche, setTouche] = useState<number | null>(null);
+  const toucheRef = useRef(touche);
+  toucheRef.current = touche;
+  const croix = useRef<HTMLButtonElement | null>(null);
+  /** Début du geste sur une étiquette : au-delà de quelques pixels, il fait défiler ou tourner et n'ouvre rien. */
+  const appui = useRef<{ x: number; y: number; ecart: number } | null>(null);
   const [profilsOuverts, setProfilsOuverts] = useState(false);
   const planDeVol = (scene?.plans.length ?? 0) > 0;
   const profilRef = useRef<ProfilRendu>("technique");
@@ -239,6 +254,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const camera = lecteur.perspective;
     let composer: (ComposeurLiberable & { render(): void; setSize(w: number, h: number): void }) | null = null;
     let reflets: Reflets | null = null;
+    let decouvert: ReturnType<typeof preparerDecouvert> = null;
     let allegement: Allegement | null = null;
     let passeHalo: { threshold: number } | null = null;
     let passeGrain: { uniforms: { t: { value: number }; clarte: { value: number } } } | null = null;
@@ -282,6 +298,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       if (composer) libererComposeur(composer);
       composer = null;
       reflets?.liberer();
+      decouvert?.liberer();
       allegement?.liberer();
       lecteur.liberer();
       libererMaillages(scene3);
@@ -294,6 +311,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         ordonnerZones(renderer);
         lecteur.installerMoteur(renderer, "webgl2");
         el.prepend(canvas);
+        canvas.addEventListener("webglcontextlost", () => { dessinee = false; });
+        canvas.addEventListener("webglcontextrestored", () => { if (!fini) reprendreScene((n) => n + 1); });
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.localClippingEnabled = true;
@@ -378,15 +397,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           }
         });
         scene3.add(gltf.scene);
+        const calqueDe = (o: THREE.Object3D | null): string | undefined => (o ? ((o.userData as { fadi?: { calquePresentation?: string } }).fadi?.calquePresentation ?? calqueDe(o.parent)) : undefined);
         gltf.scene.updateMatrixWorld(true);
-        const porteCalque = (o: THREE.Object3D): string | undefined => (o.userData as { fadi?: { calquePresentation?: string } }).fadi?.calquePresentation;
-        const noeudDuCalque = (o: THREE.Object3D | null): THREE.Object3D | null => (!o || porteCalque(o) !== undefined ? o : noeudDuCalque(o.parent));
-        const calqueDe = (o: THREE.Object3D): string | undefined => {
-          const n = noeudDuCalque(o);
-          return n ? porteCalque(n) : undefined;
-        };
-        // Un calque animé se déplace en entier : ses objets ne se réunissent qu'entre eux.
-        regrouperObjets(gltf.scene, s.animationCalquesC2 ? noeudDuCalque : undefined);
+        // Un calque animé garde ses objets : ils se lèvent ou se cachent avec lui.
+        const anime = (o: THREE.Object3D) => (o.userData as { fadi?: { calquePresentation?: string } }).fadi?.calquePresentation !== undefined;
+        regrouperObjets(gltf.scene, anime);
         // Lumière des pièces (X-357), calculée à la préparation pour cet éclairage-ci : elle remplace la lumière d'ambiance.
         // Un autre ciel ou un autre soleil que ceux du calcul : la scène garde l'éclairage ordinaire.
         const lumiere = portee && (uniforme || portee.lumiere.cle === eclairageDuCalcul(ecl, vers)?.cle) ? portee.lumiere : null;
@@ -403,6 +418,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (!m.isMesh) return;
             for (const mat of Array.isArray(m.material) ? m.material : [m.material]) (mat as THREE.MeshStandardMaterial).lightMap = carte;
           });
+          if (s.animationCalquesC2) decouvert = preparerDecouvert(renderer, gltf.scene, s.animationCalquesC2.calques.map((c) => c.id), calqueDe, ecl, avecEffets ? 15 : 8);
           // Le soleil direct n'est pas dans la carte. La scène et le soleil ne bougent pas : l'ombre ne se redessine que si la
           // coupe d'étage change, ce qu'un téléphone peut suivre. Un ciel uniforme n'a ni soleil ni ombre portée.
           if (!uniforme) {
@@ -493,6 +509,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const tailles: { l: number; h: number }[] = [];
         let occupes: RectangleEcran[] = [];
         let occupesLus = -Infinity;
+        /** Nom du plan en cours, sorti de la liste repliée : il s'efface devant une étiquette. */
+        let nomDuPlan: RectangleEcran | null = null;
         const lampes = new Map<string, THREE.PointLight>();
         for (const x of eclairees) {
           const l = new THREE.PointLight(0xffc07a, ecl.lampes.intensite, 9, 1.6);
@@ -556,7 +574,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const ensembles = new Map<string, number | null>();
         const distanceEnsemble = (r: { width: number; height: number }) => (x: PlanScene): number | null => {
           const cle = `${s.plans.indexOf(x)}:${r.width}:${r.height}`;
-          if (!ensembles.has(cle)) ensembles.set(cle, facteurEnsemble({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremesLeves(x) ?? extremes));
+          if (!ensembles.has(cle)) ensembles.set(cle, facteurEnsemble({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height, verticales: x.verticales === true }, extremesLeves(x) ?? extremes));
           return ensembles.get(cle)!;
         };
         // Un écran large garde dans l'image ce qui se lève et ce qui reste ; le téléphone recule déjà la vue d'ensemble.
@@ -565,15 +583,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const points = extremesLeves(x);
           if (!points || (r.height > r.width && x.nature === "ensemble")) return null;
           const cle = `${s.plans.indexOf(x)}:${r.width}:${r.height}`;
-          if (!cadresLeves.has(cle)) cadresLeves.set(cle, cadrerLeve({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, points));
+          if (!cadresLeves.has(cle)) cadresLeves.set(cle, cadrerLeve({ position: x.position, cible: x.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height, verticales: x.verticales === true }, points));
           return cadresLeves.get(cle)!;
         };
         // Une fois la scène entière lue (étiquettes, cadrage) : elle ne se dessine plus que par zones visibles (PLA-302).
-        // Un calque animé garde son nœud, celui qui se déplace ; ce sont ses propres enfants qui se découpent.
-        const noeudsAnimes: THREE.Object3D[] = [];
-        if (calquesAnimables) gltf.scene.traverse((o) => void (porteCalque(o) && noeudsAnimes.push(o)));
-        zonerEnfants(gltf.scene, (o) => noeudsAnimes.includes(o));
-        for (const n of noeudsAnimes) zonerEnfants(n);
+        zonerScene(gltf.scene, anime);
         gltf.scene.updateMatrixWorld(true);
         // Sans simplificateur, la scène reste exacte.
         void suivreAllegement(gltf.scene).then((x) => (fini ? x?.liberer() : (allegement = x)), () => undefined);
@@ -595,12 +609,18 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const rang = planCourantLecteur(s, courante);
           // Textes et boutons de l'écran : relus quatre fois par seconde, ils ne bougent qu'au changement de plan ou de taille.
           if (maintenant - occupesLus > 250) {
-            occupes = [...el.querySelectorAll(OCCUPES)].map((x) => x.getBoundingClientRect()).map((b) => ({ x0: b.left - r.left - AIR, y0: b.top - r.top - AIR, x1: b.right - r.left + AIR, y1: b.bottom - r.top + AIR }));
+            const place = (x: Element): RectangleEcran => {
+              const b = x.getBoundingClientRect();
+              return { x0: b.left - r.left - AIR, y0: b.top - r.top - AIR, x1: b.right - r.left + AIR, y1: b.bottom - r.top + AIR };
+            };
+            occupes = [...el.querySelectorAll(OCCUPES)].map(place);
+            const nom = el.querySelector(".planche-lecteur-points.est-repliee .est-courant > span");
+            nomDuPlan = nom && place(nom);
             // Le cadrage attend que le titre de ce plan-ci soit à l'écran.
             const pose = el.querySelector("[data-planche-lecteur-rang]")?.getAttribute("data-planche-lecteur-rang") === String(rang);
             if (pose) {
               occupesLus = maintenant;
-              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height }, extremesLeves(s.plans[0]!) ?? extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
+              if (rang === 0 && premier && !exploration.current) cadreVoulu = cadrerVolume({ position: premier.position, cible: premier.cible, champ: s.vol.champDeVision, largeur: r.width, hauteur: r.height, verticales: !!premier.verticales }, extremesLeves(s.plans[0]!) ?? extremes, occupes, r.width / r.height < FORMAT_REFERENCE_LECTEUR);
             }
           }
           if (cadreVoulu) cadreMontre = cadreMontre && !reduit ? amortirCadrage(cadreMontre, cadreVoulu, dt) : cadreVoulu;
@@ -668,6 +688,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             if (coupe.constant !== (c ?? 1e9)) renderer.shadowMap.needsUpdate = true;
             const e = etapeLecteur(s, courante);
             renderer.toneMappingExposure = ecl.exposition * expositionEntre(lumiere.expositions, e.plan, e.part);
+            if (calquesAnimables) decouvert?.suivre(calquesAnimables.pose, renderer.toneMappingExposure / ecl.exposition);
             // Le ciel garde sa couleur : seules les pièces changent d'exposition. Sans effets, Three.js le fait déjà pour le dégradé.
             scene3.backgroundIntensity = cielCalcule || (postTraitement && composer) ? ecl.exposition / renderer.toneMappingExposure : 1;
           }
@@ -742,14 +763,19 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
                 d.style.display = "none";
                 return [];
               }
-              return [{ d, t, priorite: x.priorite, gauche: aGauche ? gauche : droite, y }];
+              return [{ d, t, priorite: k === toucheRef.current ? Infinity : x.priorite, gauche: aGauche ? gauche : droite, y }];
             });
             const large = (q: { l: number; h: number }) => ({ l: q.l + AIR, h: q.h + AIR });
             const formes = rangerEtiquettes(vues.map((x) => ({ x: x.gauche + x.t.l / 2, y: x.y, priorite: x.priorite, entier: large(x.t), court: large(x.t) })));
+            let cede = false;
             for (const [k, x] of vues.entries()) {
               if (formes[k] === "aucune") x.d.style.display = "none";
-              else x.d.style.transform = `translate(${x.gauche}px, ${x.y}px) translate(0, -50%)`;
+              else {
+                x.d.style.transform = `translate(${x.gauche}px, ${x.y}px) translate(0, -50%)`;
+                cede ||= nomDuPlan !== null && seTouchent(nomDuPlan, { x0: x.gauche, x1: x.gauche + x.t.l, y0: x.y - x.t.h / 2, y1: x.y + x.t.h / 2 });
+              }
             }
+            el.querySelector(".planche-lecteur-points")?.toggleAttribute("data-planche-lecteur-cede", cede);
           }
           // Fluidité : mesurée sur les deux premières secondes de la version complète.
           if (mesure) {
@@ -772,7 +798,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       }
     })();
     return nettoyer;
-  }, [charger, version]);
+  }, [charger, version, reprise]);
 
   const explorer = () => {
     const vue = posee.current;
@@ -793,8 +819,26 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     setLibre(null);
     hote.current?.focus({ preventScroll: true });
   };
-  const gestes = useRef({ explorer, reprendre });
-  gestes.current = { explorer, reprendre };
+  const fermerFiche = () => {
+    const d = touche === null ? null : (couche.current?.children[touche] as HTMLElement | undefined);
+    setTouche(null);
+    // Le clavier revient à l'étiquette d'où il vient ; disparue, au lecteur.
+    (d && d.style.display !== "none" ? d : hote.current)?.focus({ preventScroll: true });
+  };
+  const toucher = (rang: number) => (e: { detail: number }) => {
+    // Un geste qui s'est éloigné puis revient reste un geste.
+    if (e.detail > 0 && appui.current && appui.current.ecart > 8) return;
+    if (touche === rang) return fermerFiche();
+    setTouche(rang);
+    ouvrirListe(false);
+  };
+  const gestes = useRef({ explorer, reprendre, fermerFiche });
+  gestes.current = { explorer, reprendre, fermerFiche };
+  // Un autre plan : la fiche ne le concerne plus.
+  useEffect(() => {
+    if (croix.current && croix.current === document.activeElement) hote.current?.focus({ preventScroll: true });
+    setTouche(null);
+  }, [plan]);
 
   // Molette, doigt, clavier.
   useEffect(() => {
@@ -831,13 +875,17 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     };
     const sansMenu = (e: Event) => { if (exploration.current) e.preventDefault(); };
     const surAppui = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest("button, [data-planche-profils]")) return;
+      // Une étiquette se touche, mais laisse passer le geste qui commence sur elle.
+      if ((e.target as HTMLElement).closest("button:not(.planche-lecteur-etiquette), [data-planche-profils]")) return;
+      appui.current = { x: e.clientX, y: e.clientY, ecart: 0 };
       doigt = e.clientY;
       pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     };
     const surGlisse = (e: PointerEvent) => {
       // Relâchement jamais reçu (fenêtre quittée) : une souris sans bouton appuyé ne tient plus rien.
       if (e.pointerType === "mouse" && e.buttons === 0) return surLache(e);
+      const a = appui.current;
+      if (a) a.ecart = Math.max(a.ecart, Math.hypot(e.clientX - a.x, e.clientY - a.y));
       if (exploration.current) return void (exploration.current = explorerDuDoigt(e, exploration.current));
       if (pointeurs.has(e.pointerId)) pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (doigt === null) return;
@@ -853,6 +901,13 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       if ((e.target as HTMLElement | null)?.closest?.("[data-planche-profils]")) return;
       // Avec Ctrl, Cmd ou Alt : au navigateur (agrandir la page), jamais à la Planche dessous.
       if (e.ctrlKey || e.metaKey || e.altKey) return void e.stopPropagation();
+      // Entrée et Espace sont au bouton atteint au clavier.
+      if ((e.key === "Enter" || e.key === " ") && (e.target as HTMLElement | null)?.closest?.(".planche-lecteur-etiquette, [data-planche-lecteur-fiche]")) return void e.stopPropagation();
+      if (e.key === "Escape" && toucheRef.current !== null) {
+        gestes.current.fermerFiche();
+        e.preventDefault();
+        return void e.stopPropagation();
+      }
       const x = exploration.current;
       const suite = x && toucheExploration(x, e.key);
       if (e.key.toLowerCase() === "e") {
@@ -929,26 +984,31 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const p = scene?.plans[plan];
   const aller = (v: number) => void (visee.current = v);
   const chiffres = scene ? chiffresLecteur(scene) : null;
+  const fiche = scene && touche !== null ? ficheDe(scene, touche) : null;
+  const bouton = (rang: number) => ({ className: `planche-lecteur-etiquette${rang === touche ? " est-choisie" : ""}`, "aria-expanded": rang === touche, onClick: toucher(rang) });
   const versionTexte = t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee");
+  // La scène porte déjà les mentions du terrain : ses crédits ne sont pas répétés.
+  const credits = texteCreditsLecteur((ambiance.credits ?? []).filter((c) => !mentions || c.role !== "terrain"));
   return (
     <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}${effets.split(" ").some((x) => ["jour", "crepuscule", "uniforme"].includes(x)) ? " est-voile" : ""}`} role="dialog" aria-modal="true" data-planche-lecteur-libre={libre ?? undefined} aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
-      <div ref={couche} className="planche-lecteur-etiquettes" aria-hidden="true">
-        {scene?.etiquettes.map((e) => (
-          <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-etiquette={e.numero}>
+      <div ref={couche} className="planche-lecteur-etiquettes" role="group" aria-label={t("planche.lecteur.objets")}>
+        {scene?.etiquettes.map((e, i) => (
+          <button key={e.local} type="button" {...bouton(i)} style={{ display: "none" }} translate="no" data-planche-lecteur-etiquette={e.numero}>
             <b>{e.niveau ? t("planche.lecteur.etiquette.local", { niveau: e.niveau, numero: e.numero }) : t("planche.lecteur.etiquette.local-sans-niveau", { numero: e.numero })}</b>
             {e.surface === null ? t("planche.lecteur.etiquette.non-evaluee", { nom: e.nom }) : t("planche.lecteur.etiquette.surface", { nom: e.nom, surface: nombreEcran(deux(e.surface)) })}
-          </div>
+          </button>
         ))}
         {scene?.objets.map((o, i) => {
           const tete = o.nature === "baie" ? t("planche.lecteur.etiquette.baie") : o.facade ? t(`planche.lecteur.etiquette.facade.${o.facade}`) : o.niveau;
           return (
-            <div key={`${o.nature}-${o.repere}-${i}`} className="planche-lecteur-etiquette" style={{ display: "none" }} translate="no" data-planche-lecteur-objet={`${o.nature}:${o.repere}`}>
+            <button key={`${o.nature}-${o.repere}-${i}`} type="button" {...bouton(scene.etiquettes.length + i)} style={{ display: "none" }} translate="no" data-planche-lecteur-objet={`${o.nature}:${o.repere}`}>
               {tete && <b>{tete}</b>}
               {o.nature === "entree" ? t("planche.lecteur.etiquette.entree") : t("planche.lecteur.etiquette.dimensions", { largeur: nombreEcran(metres(o.largeur)), hauteur: nombreEcran(metres(o.hauteur)) })}
-            </div>
+            </button>
           );
         })}
       </div>
+      <p className="sr-only" role="status" data-planche-lecteur-annonce>{fiche ? annonceFiche(fiche) : ""}</p>
       <div className="planche-lecteur-marque" translate="no">{scene?.nom}</div>
       <div className="planche-lecteur-haut">
         {avecSon && (
@@ -960,7 +1020,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         {!telephone && <span className="planche-lecteur-pastille">{versionTexte}</span>}
         <button type="button" onClick={() => quitter.current()} aria-label={t("planche.lecteur.quitter")} data-planche-lecteur-quitter>
           <IconeSandbox nom="lecteurQuitter" />
-          {!telephone && <> {t("planche.lecteur.quitter")}{!libre && <> <kbd>{t("planche.lecteur.echap")}</kbd></>}</>}
+          {!telephone && <> {t("planche.lecteur.quitter")}{!libre && !fiche && <> <kbd>{t("planche.lecteur.echap")}</kbd></>}</>}
         </button>
       </div>
       {scene && afficherProfils?.({
@@ -985,7 +1045,9 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       )}
       {scene && p && (
         <div className="planche-lecteur-scene" data-planche-lecteur-scene={p.nature} data-planche-lecteur-rang={plan}>
-          {libre ? (
+          {fiche ? (
+            <FicheObjetVue fiche={fiche} croix={croix} onFermer={fermerFiche} />
+          ) : libre ? (
             <>
               <div className="planche-lecteur-numero">{t("planche.lecteur.explorer.etat")}</div>
               <h2>{titrePlanLecteur(p)}</h2>
@@ -1014,7 +1076,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           <button type="button" onClick={reprendre} data-planche-lecteur-reprendre>
             <IconeSandbox nom="lecteurReprendre" />
             {t("planche.lecteur.reprendre")}
-            {!telephone && <kbd>{t("planche.lecteur.echap")}</kbd>}
+            {!telephone && !fiche && <kbd>{t("planche.lecteur.echap")}</kbd>}
           </button>
         </div>
       )}
@@ -1034,7 +1096,12 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           </button>
         </div>
       )}
-      {scene && mentions && <p className="planche-lecteur-mentions" translate="no" data-planche-lecteur-mentions>{mentions}</p>}
+      {scene && (mentions || credits) && (
+        <p className="planche-lecteur-mentions" translate="no">
+          {mentions && <span data-planche-lecteur-mentions>{mentions}</span>}
+          {credits && <span data-planche-lecteur-credits>{credits}</span>}
+        </p>
+      )}
       <div className="planche-lecteur-progression" aria-hidden="true">
         <i ref={barre} />
       </div>

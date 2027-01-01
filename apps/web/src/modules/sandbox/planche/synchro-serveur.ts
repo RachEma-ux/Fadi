@@ -10,6 +10,8 @@
  *    acceptées (une opération annulée n'y est plus) ; `accepte` est rappelé quand le serveur les a acceptées ;
  *  - un dessin vide jamais modifié, pas encore connu du serveur, n'écrit rien par-dessus celui du compte : la version du
  *    serveur est prise d'office (`reprendreVierge`), sans envoi ni dialogue ;
+ *  - une Planche changée ailleurs et exactement inchangée ici depuis le dernier envoi accepté prend la version du compte à
+ *    son ouverture, sans envoi ni dialogue (`prendreDuCompte`) ; au moindre doute, le dessin part et le conflit s'ouvre ;
  *  - un envoi parti sans que sa réponse soit lue (page rechargée, réseau coupé) a pu être écrit : la version suivante du
  *    serveur, si elle porte exactement un dessin écrit par cet onglet et pas encore accepté, est reconnue comme la sienne
  *    et l'envoi reprend dessus, sans dialogue ; toute autre version reste un conflit (`ecrits`) ;
@@ -28,8 +30,16 @@ export type EtatServeur =
   | { readonly genre: "limite" };
 
 /** Issue de la reprise d'une Planche vierge : `absente` du serveur, dessinée entre-temps (`modifiee`) ou serveur injoignable. */
+export interface RepriseCompte {
+  readonly genre: "reprise";
+  readonly nom: string;
+  readonly modele: Modele;
+  readonly version: number;
+  readonly modifieLe: string;
+  readonly incarnation?: string;
+}
 export type IssueReprise =
-  | { readonly genre: "reprise"; readonly nom: string; readonly modele: Modele; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }
+  | RepriseCompte
   | { readonly genre: "absente" }
   | { readonly genre: "modifiee" }
   | { readonly genre: "hors-ligne" };
@@ -73,6 +83,12 @@ export interface DependancesSynchro {
    * exactement celui qu'il a déjà, sinon `null`. Un tel dessin ne repart pas (ouverture de la Planche).
    */
   readonly dejaSurServeur?: (id: string, nom: string, modele: Modele, empreinte: string | null) => Promise<{ readonly version: number; readonly modifieLe: string; readonly incarnation?: string } | null>;
+  /**
+   * (X-433) Premier envoi de la page, que le serveur n'a pas tel quel : si `modele` est exactement le dernier dessin accepté
+   * et que le compte en a une version plus récente, la pose ici d'un seul coup et la rend. `null` au moindre doute : le
+   * dessin part et le serveur tranche. `range: false` : posée, mais pas écrite dans ce navigateur.
+   */
+  readonly prendreDuCompte?: (id: string, modele: Modele, empreinte: string) => Promise<(RepriseCompte & { readonly range: boolean }) | null>;
   readonly ecrits?: EcritsOnglet;
 }
 
@@ -158,6 +174,21 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     return { serveur: s, empreinte };
   };
 
+  /** La version du compte vient d'être posée ici : elle devient la version connue. Un dessin d'avant (`depasse`) ne part plus. */
+  const adopterReprise = async (id: string, r: RepriseCompte, depasse: (suivante: Demande) => boolean, ranger = true) => {
+    const v = await lesVersions();
+    v[id] = r.version;
+    oublierEcrits(id);
+    const suivante = enAttente.get(id);
+    if (suivante && depasse(suivante)) enAttente.delete(id);
+    derniers.delete(id);
+    const etat: EtatServeur = { genre: "enregistre", version: r.version, modifieLe: r.modifieLe, ...(r.incarnation ? { incarnation: r.incarnation } : {}) };
+    repris.set(id, { texte: texteDe(r.nom, r.modele), etat });
+    if (ranger) await d.ecrireVersions({ ...v }).catch(() => undefined);
+    d.annoncer(id, etat);
+    if (enAttente.has(id)) await envoyerUne(id);
+  };
+
   const envoyerUne = async (id: string) => {
     const demande = enAttente.get(id);
     if (!demande || bloquees.has(id) || oubliees.has(id)) return;
@@ -186,24 +217,17 @@ export function creerSynchroServeur(d: DependancesSynchro) {
         else d.annoncer(id, { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) });
         return;
       }
+      if (empreinte !== null && d.prendreDuCompte && !enAttente.has(id) && !oubliees.has(id)) {
+        const r = await d.prendreDuCompte(id, demande.modele, empreinte).catch(() => null);
+        if (oubliees.has(id)) return;
+        if (r) return adopterReprise(id, r, (x) => x.modele === demande.modele, r.range);
+      }
     }
     d.annoncer(id, { genre: "envoi" });
     if (base === 0 && d.reprendreVierge && d.vierge?.(id, demande.modele)) {
       const r = await d.reprendreVierge(id).catch((): IssueReprise => ({ genre: "hors-ligne" }));
-      if (r.genre === "reprise") {
-        v[id] = r.version;
-        oublierEcrits(id);
-        // Un second envoi du même dessin vide a pu arriver pendant la lecture : il ne doit jamais partir sur cette version.
-        const suivante = enAttente.get(id);
-        if (suivante && d.vierge(id, suivante.modele)) enAttente.delete(id);
-        derniers.delete(id);
-        await d.ecrireVersions({ ...v }).catch(() => undefined);
-        const etat: EtatServeur = { genre: "enregistre", version: r.version, modifieLe: r.modifieLe, ...(r.incarnation ? { incarnation: r.incarnation } : {}) };
-        repris.set(id, { texte: texteDe(r.nom, r.modele), etat });
-        d.annoncer(id, etat);
-        if (enAttente.has(id)) await envoyerUne(id);
-        return;
-      }
+      // Un second envoi du même dessin vide a pu arriver pendant la lecture : il ne doit jamais partir sur cette version.
+      if (r.genre === "reprise") return adopterReprise(id, r, (x) => !!d.vierge?.(id, x.modele));
       if (r.genre === "hors-ligne") {
         if (!enAttente.has(id)) enAttente.set(id, demande);
         return d.annoncer(id, { genre: "attente" });

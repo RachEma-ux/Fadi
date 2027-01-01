@@ -227,7 +227,7 @@ function traiterRevolution(etat: EtatSuivezMoi, ev: Parameters<MachineOutil<Etat
         let axeClique = etat.axeClique;
         const areteAxe = etat.axeClique ? undefined : selectionValide(ctx).find((id) => contexte(ctx.modele, ctx.dans).aretes[id]);
         if (areteAxe && !contexte(r.modele, ctx.dans).aretes[areteAxe]) {
-          const [a, b] = pointsDe(ctx.modele, [areteAxe]);
+          const [a, b] = pointsDe(ctx, [areteAxe]);
           if (a && b) axeClique = { a, b };
         }
         return {

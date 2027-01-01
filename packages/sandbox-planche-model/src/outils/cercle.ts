@@ -36,7 +36,9 @@ import {
   viserLibre,
   viserSurPlan,
   vue,
+  lieuTrace,
 } from "./commun-formes.js";
+import { optionsTrace } from "./selection.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Touche, Transition, VueOutil } from "./machine.js";
 
 export type ModeRayon = "inscrit" | "circonscrit";
@@ -123,7 +125,7 @@ export function creerMachineCirculaire(o: OptionsCirculaire): MachineOutil<EtatC
     const base = remplace ? remplace.avant : ctx.modele;
     try {
       const { rayon, depart } = sommetPolygone(p);
-      const r = ajouterPolygone(base, p.centre, p.normale, rayon, p.cotes, { genre: o.id, depart });
+      const r = ajouterPolygone(base, p.centre, p.normale, rayon, p.cotes, { ...optionsTrace({ ...ctx, modele: base }), genre: o.id, depart });
       return {
         etat: {
           ...etat,
@@ -135,7 +137,7 @@ export function creerMachineCirculaire(o: OptionsCirculaire): MachineOutil<EtatC
           contraint: false,
           texte,
           erreur: null,
-          derniere: { avant: base, apres: r.modele, params: p },
+          derniere: { avant: base, apres: r.modele, params: p, lieu: lieuTrace(ctx) },
         },
         modele: r.modele,
         operation: libelleOperation,

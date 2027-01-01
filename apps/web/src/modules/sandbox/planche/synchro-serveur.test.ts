@@ -474,4 +474,81 @@ describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau cou
     expect(envois).toEqual([1]);
     expect(await s.version("p")).toBe(2);
   });
+
+  // (X-433) Planche changée sur un autre appareil et inchangée ici : elle s'ouvre dans la version du compte.
+  const compte = { ...modeleVide(), prochainId: 9 };
+  const reprise = (range = true) => ({ genre: "reprise" as const, nom: "P", modele: compte, version: 4, modifieLe: "t4", incarnation: "i", range });
+  const ouvrirAilleurs = (prendre: (modele: Modele) => Promise<ReturnType<typeof reprise> | null>) => {
+    const envois: { base: number; modele: Modele }[] = [];
+    const annonces: EtatServeur[] = [];
+    const rangees: Record<string, number>[] = [];
+    const s = creerSynchroServeur({
+      envoyer: async (_id, _nom, modele, base) => {
+        envois.push({ base, modele });
+        return base === 4 ? { genre: "enregistre", version: 5, modifieLe: "t5" } : { genre: "conflit", serveur: { id: "p", nom: "P", version: 4, modifieLe: "t4" } };
+      },
+      lireVersions: async () => ({ p: 3 }),
+      ecrireVersions: async (v) => { rangees.push(v); },
+      annoncer: (_id, e) => { annonces.push(e); },
+      ecrits: { empreinte: async (nom, modele) => `${nom}${modele.prochainId}`, lire: () => [], ecrire: () => undefined, lireServeur: async () => null },
+      dejaSurServeur: async () => null,
+      prendreDuCompte: (_id, modele) => prendre(modele),
+    });
+    return { s, envois, annonces, rangees };
+  };
+
+  it("changée ailleurs, inchangée ici : la version du compte est prise, rien ne part, puis le geste suivant part sur elle", async () => {
+    const b = ouvrirAilleurs(async () => reprise());
+    await b.s.enregistre("p", "P", m);
+    expect(b.envois).toEqual([]);
+    expect(b.annonces).toEqual([{ genre: "enregistre", version: 4, modifieLe: "t4", incarnation: "i" }]);
+    expect(b.rangees).toEqual([{ p: 4 }]);
+    // Le dessin posé s'enregistre ici : il ne repart pas.
+    await b.s.enregistre("p", "P", compte);
+    expect(b.envois).toEqual([]);
+    const suite = { ...compte, prochainId: 10 };
+    await b.s.enregistre("p", "P", suite);
+    expect(b.envois).toEqual([{ base: 4, modele: suite }]);
+  });
+
+  it("doute : rien n'est pris, le dessin d'ici part et la question s'ouvre ; une lecture qui échoue aussi", async () => {
+    for (const prendre of [async () => null, async () => { throw new Error("réseau"); }]) {
+      const b = ouvrirAilleurs(prendre);
+      await b.s.enregistre("p", "P", m);
+      expect(b.envois).toEqual([{ base: 3, modele: m }]);
+      expect(b.annonces.at(-1)?.genre).toBe("conflit");
+    }
+  });
+
+  it("geste arrivé pendant une lecture lente : il n'est jamais retiré, il part et la question s'ouvre", async () => {
+    let finir: (x: null) => void = () => undefined;
+    const b = ouvrirAilleurs(() => new Promise((f) => { finir = f; }));
+    const premier = b.s.enregistre("p", "P", m);
+    await new Promise((f) => setTimeout(f, 0));
+    const geste = { ...m, prochainId: 7 };
+    const second = b.s.enregistre("p", "P", geste);
+    finir(null);
+    await Promise.all([premier, second]);
+    expect(b.envois[0]?.base).toBe(3);
+    expect(b.annonces.at(-1)?.genre).toBe("conflit");
+    // « Garder la mienne » renvoie bien le dernier geste.
+    await b.s.resoudre("p", { genre: "garderLaMienne", version: 4 });
+    expect(b.envois.at(-1)).toEqual({ base: 4, modele: geste });
+  });
+
+  it("geste posé juste après la prise : il part sur la version prise, seul l'ancien dessin tombe", async () => {
+    const geste = { ...compte, prochainId: 11 };
+    let suite: Promise<unknown> = Promise.resolve();
+    const b = ouvrirAilleurs(async () => { suite = b.s.enregistre("p", "P", geste); return reprise(); });
+    await b.s.enregistre("p", "P", m);
+    await suite;
+    expect(b.envois).toEqual([{ base: 4, modele: geste }]);
+  });
+
+  it("version posée mais non rangée dans ce navigateur : sa version n'est pas écrite non plus", async () => {
+    const b = ouvrirAilleurs(async () => reprise(false));
+    await b.s.enregistre("p", "P", m);
+    expect(b.rangees).toEqual([]);
+    expect(await b.s.version("p")).toBe(4);
+  });
 });

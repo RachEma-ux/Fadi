@@ -13,6 +13,7 @@ const { montreLeLieu, scenesAvecTerrain } = await import("../test-helpers/scene-
 const JETON = "a".repeat(32), scenes = scenesAvecTerrain();
 const ligne = (o = {}) => ({
   proprietaire_id: "auteur", nom: "Maison", cree_le: new Date("2026-12-01T10:00:00Z"), scene_complete: Buffer.from(scenes.complete, "base64"), scene_allegee: Buffer.from(scenes.allegee, "base64"),
+  scene_complete_sans_abords: null, scene_allegee_sans_abords: null, abords: null,
   reglages: { ambiance: ambiancePubliee(undefined), sons: {}, soleil: { x: 0.3, y: -0.5, z: 0.8 } }, ...o,
 });
 const lire = async (compte: string) => {

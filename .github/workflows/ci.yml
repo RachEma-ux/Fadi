@@ -2018,6 +2018,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-point-de-base node apps/web/e2e/planche-point-de-base.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'écart entre la parcelle et le bâtiment (D20, PLA-016) — points saisis, non évalué sans point, Annuler (apps/web/e2e/planche-controle-position.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-controle-position node apps/web/e2e/planche-controle-position.mjs 2>&1 | tee -a e2e.log
       - name: Recette des locaux (cas 4, étape 3) — local sur face de sol, surface qui suit la paroi, contour ouvert (apps/web/e2e/planche-locaux.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -2161,6 +2166,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-contexte-emplacement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette X-360 — autour du bâtiment dans la présentation publiée, section pliée, deux versions avec et sans abords, crédits non déclarés, accord retirable, crédits du lecteur, FR et EN, 1 280 px et 390 px (apps/web/e2e/planche-abords-presentation.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-abords-presentation node apps/web/e2e/planche-abords-presentation.mjs 2>&1 | tee -a e2e.log
       - name: Recette T12-6 — contexte depuis un jeu GeoData (Maj+T, Maj+W, mode Jeu de contexte), rôle déclaré ou à choisir, seules les couches prêtes lues, pose en un pas, état changé refusé, côté au format de la langue, FR 1 280 px et EN 390 px (apps/web/e2e/planche-contexte-jeu.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2814,6 +2824,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-emplacement-soleil node apps/web/e2e/planche-emplacement-soleil.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PLA-442, publication d'avant le portage du lecteur — fichier hors ligne et lien produits par le code du 19.12.2026, mêmes plans, textes, caméras et dessin, audience jamais élargie, téléphone (apps/web/e2e/planche-publication-ancienne.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-publication-ancienne node apps/web/e2e/planche-publication-ancienne.mjs 2>&1 | tee -a e2e.log
       - name: Recette PLA-302, grande scène — zones hors de l'image non dessinées, clic sur la bonne boîte, même image après perte du contexte de la carte graphique, téléphone et anglais (apps/web/e2e/planche-grande-scene.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
@@ -3022,6 +3037,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la Planche changée sur un autre appareil (X-433) — inchangée ici, elle s'ouvre dans la version du compte sans question, même liste lente ; geste en cours, outil commencé ou dessin jamais envoyé, la question reste (apps/web/e2e/planche-changee-ailleurs.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-changee-ailleurs node apps/web/e2e/planche-changee-ailleurs.mjs 2>&1 | tee -a e2e.log
       - name: Recette de deux ouvertures rapprochées — une seconde Planche demandée avant que la première soit à l'écran, puis « Enregistrer sous », chaque dessin reste sous sa Planche, sur l'appareil et sur le compte (apps/web/e2e/planche-ouvertures-rapprochees.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -3397,6 +3417,36 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-face-camera node apps/web/e2e/planche-face-camera.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-face-camera/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-face-camera.mjs 2>&1 | tee -a e2e.log
+      - name: Recette C01-145, arête dans un groupe ouvert — longueur et sommets lus et saisis dans le repère du dessin, groupe tourné et étiré, copie inchangée, téléphone et anglais (apps/web/e2e/planche-arete-groupe.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-arete-groupe node apps/web/e2e/planche-arete-groupe.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-arete-groupe/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-arete-groupe.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PL1-212, « Coller au même endroit » — mêmes coordonnées du dessin dans un groupe tourné et étiré, par-dessus l'original, après avoir coupé, un seul Annuler, téléphone et anglais (apps/web/e2e/planche-coller-meme-endroit.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-coller-meme-endroit node apps/web/e2e/planche-coller-meme-endroit.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-coller-meme-endroit/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-coller-meme-endroit.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PL1-178, touche Alt de Déplacer — pliage permis ou empêché dit par la consigne et le bouton, motif du refus lisible en entier, valeur reprise par Entrée, téléphone et anglais (apps/web/e2e/planche-deplacer-pliage.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-deplacer-pliage node apps/web/e2e/planche-deplacer-pliage.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-deplacer-pliage/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-deplacer-pliage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette PL1-183, Échelle sur les axes d'un objet tourné — mesure tapée sur l'axe montré, copie en miroir, Alt et repère dits par la consigne, deux objets dans la boîte du modèle, téléphone et anglais (apps/web/e2e/planche-echelle-objet.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-echelle-objet node apps/web/e2e/planche-echelle-objet.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-echelle-objet/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-echelle-objet.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Retourner dans une copie ouverte — composant posé deux fois, les plans passent par le centre de la copie ouverte seule, un seul Annuler, téléphone et anglais (apps/web/e2e/planche-retourner-copie.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-retourner-copie node apps/web/e2e/planche-retourner-copie.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-retourner-copie/telephone LARGEUR=390 LANGUE=en-GB node apps/web/e2e/planche-retourner-copie.mjs 2>&1 | tee -a e2e.log
       - name: Recette G1-007 et X-213, toiture supprimée et lucarne pointée — le mur reprend sa hauteur et se scinde, un mur verrouillé est nommé, un clic refusé retire l'aperçu, téléphone et anglais (apps/web/e2e/planche-toiture-supprimee.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

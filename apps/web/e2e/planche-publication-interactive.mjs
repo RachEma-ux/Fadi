@@ -262,7 +262,7 @@ try {
   await page.waitForFunction(() => window.listeRetenue);
   await troisTemps("Shift+l", "copier-lien-presentation");
   check("Maj+L pendant la lecture : aucun lien issu de l’ancienne liste", await page.evaluate(() => navigator.clipboard.copies.length === 0));
-  const avecSoleil = await appel(page, "POST", "/sandbox/presentations", { publication: { ...(await lue(page, jetonPub)), soleil }, echeance: null, audience: "organisations" });
+  const avecSoleil = await appel(page, "POST", "/sandbox/presentations", { publication: { ...(await lue(page, jetonPub)), soleil, abords: { aucunSitue: true, sans: null, credits: [], accord: false } }, echeance: null, audience: "organisations" });
   const jetonSoleil = avecSoleil.body?.presentation?.jeton;
   const cibleChoisie = panneau.locator(`[data-planche-publication-item='${jetonPub}'][aria-current='true']`);
   const autre = panneau.locator(`[data-planche-publication-item='${jetonSoleil}']`);

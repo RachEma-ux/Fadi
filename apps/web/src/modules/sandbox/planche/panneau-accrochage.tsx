@@ -41,6 +41,14 @@ export const lirePoint = (s: string): Vec3 | null => {
   const p = s.split(";").map((x) => lireNombre(x));
   return p.length === 3 && p.every((x) => x !== null) ? { x: p[0]!, y: p[1]!, z: p[2]! } : null;
 };
+/** Point saisi : une coordonnée laissée telle qu'affichée garde sa valeur exacte, l'arrondi de l'écran n'entre jamais dans le dessin. */
+export const lirePointGarde = (s: string, actuel: Vec3, affiche: string): Vec3 | null => {
+  const p = lirePoint(s);
+  const montre = lirePoint(affiche);
+  if (!p || !montre) return p;
+  const garder = (k: "x" | "y" | "z") => (p[k] === montre[k] ? actuel[k] : p[k]);
+  return { x: garder("x"), y: garder("y"), z: garder("z") };
+};
 /** Longueur saisie dans l'unité du projet (« 240 cm », « 7' 10 1/2" », nombre nu dans l'unité choisie), en mètres. */
 export const lireLongueurUnite = (s: string, unite: UniteSaisie | undefined, sep: "." | ","): number | null => {
   const r = analyserSaisie(s, { attendu: "longueur", separateurDecimal: sep, uniteModele: uniteDeSaisie(unite) });
@@ -339,11 +347,11 @@ export function SectionAreteSommets({ debut, fin, lecture, separateur, unite, on
       <SectionInfo nom="sommets" titre={t("planche.arete.sommets")} resume={<><span>{`${textePoint(a, affiche)} – `}</span><span>{textePoint(b, affiche)}</span></>}>
       <dt>{t("planche.arete.debut")}</dt>
       <dd>
-        <ChampValide valeur={textePoint(a, affiche)} lecture={lecture} nom={t("planche.arete.debut")} donnee="sommet-debut" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(debut.id, p); }} />
+        <ChampValide valeur={textePoint(a, affiche)} lecture={lecture} nom={t("planche.arete.debut")} donnee="sommet-debut" onValider={(s) => { const p = lirePointGarde(s, a, textePoint(a, affiche)); if (p) onSommet(debut.id, p); }} />
       </dd>
       <dt>{t("planche.arete.fin")}</dt>
       <dd>
-        <ChampValide valeur={textePoint(b, affiche)} lecture={lecture} nom={t("planche.arete.fin")} donnee="sommet-fin" onValider={(s) => { const p = lirePoint(s); if (p) onSommet(fin.id, p); }} />
+        <ChampValide valeur={textePoint(b, affiche)} lecture={lecture} nom={t("planche.arete.fin")} donnee="sommet-fin" onValider={(s) => { const p = lirePointGarde(s, b, textePoint(b, affiche)); if (p) onSommet(fin.id, p); }} />
       </dd>
       </SectionInfo>
     </>

@@ -161,7 +161,17 @@ async function controler(page, { chemin, preuve }, nom) {
     await refuser(page, chemin, n, "site-non-compare", en ? /Not evaluated: no location/ : /Non évalué : aucun emplacement/, nom + "-sans-emplacement");
     await declarerSite(page, { premier: true, latitude: (lat + 0.01).toFixed(6), nord: 10 });
     await refuser(page, chemin, n, "site-different", en ? /Location difference[\s\S]*1,11[0-9.]* m[\s\S]*10°/ : /Écart d’emplacement[\s\S]*1\s11[0-9,]* m[\s\S]*10°/, nom + "-autre-site");
-    await declarerSite(page, { premier: false, latitude: lat.toFixed(6), nord: 0 });
+    // Nord laissé vide : le 0° posé pour les ombres n'est pas une déclaration, rien ne se pose et le motif nomme le nord.
+    await declarerSite(page, { premier: false, latitude: lat.toFixed(6), nord: "" });
+    await refuser(page, chemin, n, "site-non-compare", en ? /Not evaluated: true north not declared/ : /Non évalué : nord vrai non déclaré/, nom + "-sans-nord");
+    // Le même 0° tapé au clavier est une déclaration.
+    await page.locator('[data-sandbox-planche] [data-planche-panneau-icone="emplacement"]').click();
+    const nord = page.locator('[data-planche-lieu-champ="nord"]');
+    assert.equal(await nord.inputValue(), "0");
+    await nord.press("Control+a");
+    await nord.press("0");
+    await page.locator("[data-planche-lieu-enregistrer]").click();
+    await page.locator('[data-sandbox-planche] [data-planche-panneau-icone="affichage"]').click();
   }
   await deplier(panneau);
   const choisir = page.waitForEvent("filechooser");

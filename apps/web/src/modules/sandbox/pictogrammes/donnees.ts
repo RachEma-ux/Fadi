@@ -13,6 +13,7 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "fadi:boite-en-caisson": {"trait":[["path",{"d":"M3 7l6-3l6 3v7l-6 3l-6-3z"}],["path",{"d":"M3 7l6 3l6-3M9 10v7"}],["path",{"d":"M13 19h8m-3-3l3 3l-3 3"}]]},
   "fadi:caisson": {"trait":[["path",{"d":"M4 4h16v16H4z"}],["path",{"d":"M7 7h10v10H7z"}],["path",{"d":"M7 12h10"}],["path",{"d":"M12 12v5"}]]},
   "fadi:charpente-bois": {"trait":[["path",{"d":"M3 16l9-10l9 10M4 17h16M8 17l4-5l4 5M12 6v6"}]]},
+  "fadi:coller-meme-endroit": {"trait":[["path",{"d":"M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"}],["path",{"d":"M9 3h6v4h-6z"}],["path",{"d":"M12 10v8"}],["path",{"d":"M8 14h8"}]]},
   "fadi:copier-chemin": {"trait":[["path",{"d":"M3 19c4 0 5-4 9-6s5-6 9-8"}],["path",{"d":"M2 16h4v4h-4z"}],["path",{"d":"M10 11h4v4h-4z"}],["path",{"d":"M17 3h4v4h-4z"}]]},
   "fadi:cote-diametre": {"trait":[["circle",{"cx":"12","cy":"12","r":"8"}],["path",{"d":"M4 20l16 -16"}]]},
   "fadi:cote-rayon": {"trait":[["path",{"d":"M4 20a16 16 0 0 1 16 -16"}],["path",{"d":"M20 20l-11.3 -11.3"}],["path",{"d":"M8.7 13.7v-5h5"}]]},

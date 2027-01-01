@@ -245,7 +245,7 @@ try {
     await page.goto(`${BASE}/sandbox`);
     await planchePrete();
   };
-  const rienDeA = async () => (await vide()) && (await tableau.count()) === 0 && (await page.locator("[data-planche-legende-analyse]").count()) === 0;
+  const rienDeA = async () => (await vide()) && (await tableau.count()) === 0 && (await page.locator("[data-superposition]").count()) === 0;
   await entrer(emailB);
   check("autre compte : ni dessin ni résultat du premier", await rienDeA());
   check("autre compte : le fuseau du projet du premier n'est plus sur l'appareil", await page.evaluate(() => !Object.keys(localStorage).some((c) => c.startsWith("fadi-fuseau-solaire:"))));

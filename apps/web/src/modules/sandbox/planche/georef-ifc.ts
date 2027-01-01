@@ -11,13 +11,6 @@ export type GeorefSite =
   | { readonly etat: "sans-site" | "calcul" | "nord-non-evalue" | "projection-impossible" | "position-non-transmise" }
   | { readonly etat: "pret"; readonly point: PointDeBase; readonly echelle: number };
 
-/**
- * Nord réellement évalué : différent du 0° par défaut, ou accompagné d'un statut, ou déclaré à 0° par le site rattaché.
- * Un 0° sans statut ne se distingue pas du défaut : il reste « non évalué ».
- */
-export const nordEstEvalue = (e: Emplacement | null, nordDuSite: { readonly valeur: number } | null | undefined): boolean =>
-  e !== null && (e.nord !== 0 || e.nordStatut !== undefined || nordDuSite?.valeur === 0);
-
 /** Invité d'une session : sans point de base dans le dessin partagé, la position n'est pas transmise ; l'export le dit. */
 export const georefEnSession = (g: GeorefSite, invite: boolean): GeorefSite => (invite && g.etat === "sans-site" ? { etat: "position-non-transmise" } : g);
 

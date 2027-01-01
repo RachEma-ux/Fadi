@@ -43,6 +43,7 @@ describe("ombre sur les voisins : désignation, carte, commande (F17, lot 5)", (
     const ajoutee = per.ajoutee.flat(), classes = classesAnalyse(ajoutee.filter((x) => x > 1e-9))!;
     expect(ajoutee.some((x) => x <= 1e-9) && ajoutee.some((x) => x > 0)).toBe(true);
     expect(carte("ajoutee").points.map((q) => q.couleur)).toEqual(ajoutee.map((x) => (x > 1e-9 ? PALETTE_ANALYSE[classeAnalyse(x, classes.min, classes.pas)] : COULEUR_SANS_OMBRE)));
+    expect(carte("ajoutee").points[ajoutee.indexOf(classes.max)]!.couleur).toBe(PALETTE_ANALYSE.at(-1));
     // Avant et après : une seule légende pour les deux états, dont la plage couvre les deux.
     expect(carte("avant").classes).toEqual(carte("apres").classes);
     expect(valeursCarteVoisins(per, "avant").plage).toEqual({ min: Math.min(...per.apres.valeurs.flat()), max: Math.max(...per.avant.valeurs.flat()) });

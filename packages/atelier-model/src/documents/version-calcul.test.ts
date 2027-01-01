@@ -63,6 +63,16 @@ const DESSINS: Record<string, { rendus: Record<string, string>; empreintes: Reco
     },
     empreintes: { plan: "aef5c75963e06ae3", feuille: "6550c42db0a9c964" },
   },
+  // Même dessin pour ce modèle ; seules changent les empreintes, écrites dans les documents, qui nomment la version.
+  "2": {
+    rendus: {
+      plan: "773624d45cfb4471117ff8338ffd0e43",
+      facade: "0e118cfd238f82adda4ce6227e818c7c",
+      coupe: "c347fab932ee93cfade26bee9ce59d62",
+      feuille: "dfc2257c5d6e27aefae86022262b3204",
+    },
+    empreintes: { plan: "044be9a90d27b54b", feuille: "18500e639d6360ea" },
+  },
 };
 const IFC: Record<string, string> = { "1": "9abc0a6dfa5613087bdeb97457260f24" };
 

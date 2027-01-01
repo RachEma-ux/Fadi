@@ -62,6 +62,20 @@ describe("controlerReliefG21", () => {
     expect((await controler({ relire })).resultat).toEqual({ ok: false, motif: "couverture", manquants: 1, total: 4 });
   });
 
+  // Mêmes refus que le relief affiché en 3D (`tuilage-k1.ts`) : un relief que la vue écarte ne se fabrique pas.
+  it.each<[string, (r: ReturnType<typeof recu>) => ReturnType<typeof recu>]>([
+    ["un autre site", (r) => ({ ...r, empreinteSite: "0".repeat(64) })],
+    ["une autre version", (r) => ({ ...r, versionId: "autre-version" })],
+    ["une autre empreinte de version", (r) => ({ ...r, empreinteVersion: "0".repeat(64) })],
+    ["un autre produit", (r) => ({ ...r, produit: r.produit === "MNT" ? "MNS" : "MNT" })],
+    ["un autre système vertical", (r) => ({ ...r, systemeVertical: "AUTRE" })],
+    ["un point décalé", (r) => ({ ...r, profils: r.profils.map((rang, i) => rang.map((p, j) => (i + j ? p : { ...p, lon: p.lon + 0.001 }))) })],
+    ["deux rangs inversés", (r) => ({ ...r, profils: [...r.profils].reverse() })],
+    ["une altitude illisible", (r) => ({ ...r, profils: r.profils.map((rang, i) => rang.map((p, j) => (i + j ? p : { ...p, altitude: Number.NaN }))) })],
+  ])("relief relu pour %s : refus « document », sans grille", async (_cas, changer) => {
+    expect(await controler({ relire: relireAvec(changer(recu())) })).toEqual({ resultat: { ok: false, motif: "document" }, grille: null });
+  });
+
   it("paroi : largeur ou longueur imprimée sous la paroi minimale = refus, même avec un socle épais", async () => {
     // Au 1:1 000 000, l'emprise imprimée est d'environ 0,9 × 1,1 mm : plus mince qu'une paroi de 1,2 mm.
     expect((await controler({ dem: { echelle: 1_000_000, socleMm: 5, seuilMm: 1.2 } })).resultat).toMatchObject({ ok: false, motif: "epaisseurs" });

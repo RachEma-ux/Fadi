@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   echelleProposeeRelief, exporterStlImpression, solideDuRelief, tailleImprimeeRelief, type GrilleRelief, type Triplet,
 } from "@parcours/sandbox-planche-model";
-import { t, type CleMessage } from "../messages";
+import { t, tn, type CleMessage } from "../messages";
 import { SectionPliable } from "./section-pliable";
 import "./vue-impression-relief.css";
 
@@ -82,7 +82,7 @@ export function VueImpressionRelief({ relief, champs, champSaisi }: {
     ? echelleProposeeRelief(solide.empriseM, solide.hauteurReliefM, [x, y, z], socleMm) : null;
   const r = courant?.resultat;
   const lacunesBilan = r && !r.ok && r.motif === "couverture" && r.manquants !== undefined && r.total !== undefined ? { manquants: r.manquants, total: r.total } : null;
-  const resumeLacunes = (l: { manquants: number; total: number }) => t("planche.impression.relief.lacunes", { manquants: nb(l.manquants, 0), total: nb(l.total, 0) });
+  const resumeLacunes = (l: { manquants: number; total: number }) => tn("planche.impression.relief.lacunes", l.manquants, { manquants: nb(l.manquants, 0), total: nb(l.total, 0) });
   const resumeBilan = enCours ? t("planche.impression.bilan.encours") : !r ? t("planche.impression.bilan.non-controle")
     : r.ok ? t("planche.impression.bilan.ok")
     : lacunesBilan ? resumeLacunes(lacunesBilan)

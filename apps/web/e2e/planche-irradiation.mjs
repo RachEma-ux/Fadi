@@ -367,11 +367,12 @@ await page.keyboard.press("Control+z");
 await page.waitForTimeout(300);
 check("Modèle modifié : résultat retiré, légende enlevée", (await section.locator("[data-planche-irradiation-tableau]").count()) === 0 && (await legende.count()) === 0 && (await section.innerText()).includes("résultat retiré"));
 
-
 // 9. A11 : la vue dit pourquoi la carte n'est plus là et propose de recalculer.
 const retiree = page.locator("[data-superposition-retiree]");
 const recalculer = retiree.locator("[data-planche-superposition-recalculer]");
 check("A11 : carte périmée, motif dans la vue", (await retiree.innerText()).includes("Modèle, emplacement ou nord modifié : résultat retiré"));
+await section.locator("[data-planche-irradiation-albedo]").fill("0,2");
+await section.locator("[data-planche-irradiation-albedo-source]").fill("Valeur d'exemple de la recette");
 await vue.focus();
 // Annuler, puis rétablir, jusqu'à l'état voulu (dessin et Emplacement sont dans la même histoire).
 const jusquA = async (touche, atteint) => {
@@ -384,8 +385,6 @@ await page.waitForFunction(() => document.querySelector("[data-superposition-ret
 check("A11 : recalcul sans les faces, le refus se lit dans la vue", (await retiree.locator("[role=status]").innerText()).includes("face"));
 await vue.focus();
 check("A11 : dessin rétabli", await jusquA("Control+y", async () => JSON.stringify(await modele()) === avantModele));
-await section.locator("[data-planche-irradiation-albedo]").fill("0,2");
-await section.locator("[data-planche-irradiation-albedo-source]").fill("Valeur d'exemple de la recette");
 await recalculer.click();
 await legende.waitFor({ timeout: 60000 });
 check("A11 : recalcul depuis la vue, la légende revient et l'albédo saisi compte", (await retiree.count()) === 0
@@ -415,7 +414,9 @@ check("A11 : pliée, la légende garde sa plage et sa bande de couleurs", (await
 await page.screenshot({ path: `${OUT}/6-legende-pliee-390.png` });
 
 // 11. Planche quittée pendant l'archivage : la réponse tardive ne lance rien.
-await page.setViewportSize({ width: 1440, height: 900 });
+await page.setViewportSize({ width: 1280, height: 844 });
+await icone("ombres");
+await section.waitFor();
 await vue.focus();
 await choisir([toit, sud]);
 await lireFichier("sortie-fictif.epw", epw({ diffus: 500 }));
