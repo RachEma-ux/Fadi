@@ -14404,7 +14404,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (!l.lecture.objets.some((o) => o.triangles.length > 0)) return setErreurFabricant(t("planche.fabricant.lot.sans-geometrie"));
         const archive = seul ? f : archivableGltf(pieces, l.fichier.entree);
         setLuFabricant({ nom: l.fichier.entree, format: l.fichier.format, fichier: archive, formatArchive: !seul || /\.glb$/i.test(f.name) ? "glb" : "gltf", octets, lecture: l.lecture,
-          gltf: { compagnons: l.fichier.compagnons, images: l.fichier.images, normales: l.fichier.normales, draco: l.primitivesDraco, meshopt: l.vuesMeshopt, gardees: compterImages(l.lecture), poids: archive.size, lireImage: l.fichier.lireImage } });
+          gltf: { compagnons: l.fichier.compagnons, images: l.fichier.images, normales: l.lecture.objets.some((o) => o.normales), draco: l.primitivesDraco, meshopt: l.vuesMeshopt, gardees: compterImages(l.lecture), poids: archive.size, lireImage: l.fichier.lireImage } });
         setUniteFabricant(l.lecture.uniteFichier ?? 1);
         setAxeFabricant(l.lecture.axeFichier ?? "y");
         confirmerUniteFbx(true);

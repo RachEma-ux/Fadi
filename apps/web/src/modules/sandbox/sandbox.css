@@ -13051,3 +13051,8 @@
 .sandbox-planche .planche-debit-barre .est-principal .sandbox-picto[data-teinte] {
   color: inherit;
 }
+
+/* Nom de fichier long : il passe à la ligne au lieu de sortir du panneau. */
+.sandbox-planche [data-planche-fabricant-lot] li {
+  overflow-wrap: anywhere;
+}

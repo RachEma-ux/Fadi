@@ -139,6 +139,18 @@ const COULEUR_POINT_CHOISI = "#e8a33d";
 const boiteDe = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ xmin: Math.min(a.x, b.x), ymin: Math.min(a.y, b.y), xmax: Math.max(a.x, b.x), ymax: Math.max(a.y, b.y) });
 const COULEUR_FOND = "#f4f6f8";
 const COULEUR_SOL = "#e4e3de";
+/** Part de la couleur du sol perdue à l'ombre. */
+const PART_OMBRE_SOL = 0.45;
+/** Matière du sol qui reçoit les ombres : opaque, coupée par les plans de coupe comme l'autre, sans dessin de plus. */
+function materiauSolOmbre(couleur: string): THREE.ShadowMaterial {
+  const m = new THREE.ShadowMaterial({ color: couleur, opacity: PART_OMBRE_SOL, transparent: false, depthWrite: false });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\n#include <clipping_planes_pars_vertex>").replace("#include <project_vertex>", "#include <project_vertex>\n#include <clipping_planes_vertex>");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n#include <clipping_planes_pars_fragment>").replace("#include <logdepthbuf_fragment>", "#include <clipping_planes_fragment>\n#include <logdepthbuf_fragment>")
+      .replace("vec4( color, opacity * ( 1.0 - getShadowMask() ) )", "vec4( color * ( 1.0 - opacity * ( 1.0 - getShadowMask() ) ), 1.0 )");
+  };
+  return m;
+}
 /** Trajectoire du plan de vol (cas 4, lot C2, étape P1 ; maquette `c2-p1a-plan-de-vol.png`) : l'or du jeton `--gold`. */
 const COULEUR_PLAN_DE_VOL = "#b3872f";
 /** Aperçu noir hors inférence ; couleur de l'axe ou de la direction quand une inférence linéaire est active (§5.1). */
@@ -377,6 +389,13 @@ export function trianglesFace(f: FaceVisible): Vec3[] {
   return sortie;
 }
 
+/** Normale d'un point de `trianglesFace` : celle de son sommet sur une surface lisse, sinon celle de la face. */
+function normaleAuPoint(f: FaceVisible): (p: Vec3) => Vec3 {
+  if (!f.normales) return () => f.normale;
+  const l = f.normales, parPoint = new Map([...f.exterieur, ...f.trous.flat()].map((p, i) => [p, l[i] ?? f.normale]));
+  return (p) => parPoint.get(p) ?? f.normale;
+}
+
 function geometrieFaces(faces: readonly FaceVisible[], couleurDe?: (f: FaceVisible) => string): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -387,9 +406,11 @@ function geometrieFaces(faces: readonly FaceVisible[], couleurDe?: (f: FaceVisib
     if (couleurDe) c.set(couleurDe(f));
     const tri = trianglesFace(f);
     if (groupesSuivis || pivotsSuivis) noterPlage(plages, f, tri.length);
+    const normale = normaleAuPoint(f);
     for (const p of tri) {
+      const n = normale(p);
       pos.push(p.x, p.y, p.z);
-      nor.push(f.normale.x, f.normale.y, f.normale.z);
+      nor.push(n.x, n.y, n.z);
       if (couleurDe) col.push(c.r, c.g, c.b);
     }
   }
@@ -416,9 +437,11 @@ export function geometrieFacesTexturees(faces: readonly FaceVisible[], t: Pick<T
     if (groupesSuivis || pivotsSuivis) noterPlage(plages, f, tri.length);
     // (F12, lot 5b) Calage de la face (plan, boîte, cylindre), sinon plaquage par défaut.
     const c = coordonneesCalees(f.exterieur, f.normale, t, f.calage, tri) ?? tri.flatMap(() => [0, 0]);
+    const normale = normaleAuPoint(f);
     for (const p of tri) {
+      const n = normale(p);
       pos.push(p.x, p.y, p.z);
-      nor.push(f.normale.x, f.normale.y, f.normale.z);
+      nor.push(n.x, n.y, n.z);
     }
     uv.push(...c);
   }
@@ -674,6 +697,10 @@ export class VuePlanche {
   private ecouteurRendu: (() => void) | null = null;
   private cleSelection = "";
   private readonly sol: THREE.Mesh;
+  private readonly solNu = new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false });
+  private readonly solOmbre = materiauSolOmbre(COULEUR_SOL);
+  /** Sous l'horizon, aucune ombre ne se porte au sol. */
+  private soleilLeve = false;
   private readonly soleil: THREE.DirectionalLight;
   private options: OptionsAffichage = OPTIONS_AFFICHAGE_DEFAUT;
   private apparenceProfil: ReturnType<typeof apparenceProfilPlanche> = null;
@@ -796,7 +823,7 @@ export class VuePlanche {
     this.moteur.shadowMap.enabled = false;
     this.moteur.shadowMap.type = THREE.PCFSoftShadowMap;
     // Sol neutre : sous les faces posées à z = 0 (dessiné d'abord, sans écrire la profondeur).
-    this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
+    this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), this.solNu);
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
     this.scene.add(this.groupeTraceEclate);
@@ -1940,7 +1967,7 @@ export class VuePlanche {
       }
     }
     this.sol.visible = o.sol;
-    this.sol.receiveShadow = o.ombres && o.ombresSol;
+    this.majSol();
     this.groupeAxes.visible = o.axes && !this.visiteActive;
     this.majAxes(modele);
     this.majAnnotations(modele, this.cleSelection ? this.cleSelection.split("|") : []);
@@ -4822,6 +4849,12 @@ export class VuePlanche {
     else this.rendre();
   }
 
+  /** Soleil déplacé, ombres déjà montrées : rien du modèle n'est refait (rejeu d'une journée). */
+  deplacerSoleil(instant: Pick<OptionsAffichage, "annee" | "jour" | "heure" | "decalage">): void {
+    this.poserOptions(instant);
+    this.rendre();
+  }
+
   /** Pose les options sans redessiner le modèle : une capture enchaîne options et modèle, et ne le dessine qu'une fois. */
   private poserOptions(options: Partial<OptionsAffichage>): void {
     this.options = { ...this.options, ...options };
@@ -4829,6 +4862,7 @@ export class VuePlanche {
     this.moteur.shadowMap.enabled = ombresSolaires;
     this.soleil.castShadow = ombresSolaires;
     this.majSoleil();
+    this.majSol();
     this.majFlecheNord();
   }
 
@@ -4847,10 +4881,18 @@ export class VuePlanche {
     }
     const annee = Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
     const s = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
+    this.soleilLeve = s.z > 0;
     const d = 120;
     this.soleil.position.set(s.x * d, s.y * d, Math.max(0.05, s.z) * d);
     this.soleil.target.position.set(0, 0, 0);
     this.soleil.intensity = intensiteLumiere(this.options.ombres);
+  }
+
+  /** Sol éclairé : la couleur unie. Sol qui reçoit les ombres : la même, assombrie là seulement ; un seul dessin dans les deux cas. */
+  private majSol(): void {
+    const recoit = this.options.ombres && this.options.ombresSol && !this.sansSoleil && this.soleilLeve;
+    this.sol.receiveShadow = recoit;
+    this.sol.material = recoit ? this.solOmbre : this.solNu;
   }
 
   /** Aucun soleil à placer : heure légale non évaluée, ou pôle (azimut non défini). */

@@ -24,6 +24,8 @@
  *                            lecture, liens antérieurs compris ; trop de lectures à la fois → 503 ; révoqué, échu (la veille de l'échéance passée, heure
  *                            suisse), inconnu ou d'un compte qui n'est pas actif → 404 { error: "indisponible" }, sans
  *                            dire lequel.
+ *   GET  /:jeton/fuseau-solaire?annee=AAAA         → table des heures légales du lieu, pour la rubrique « Étude d'ombres » ; le
+ *                            fuseau est celui de la copie, jamais un paramètre. Sinon 404, sans dire pourquoi ;
  *   GET  /:jeton/textures/:empreinte                → { texture } (F12, lot 5c) : état d'une texture servie par le
  *                            serveur, seulement si une matière du dessin figé l'emploie ;
  *   GET  /:jeton/textures/:empreinte/original       → l'original ; GET /:jeton/textures/:empreinte/derives/:niveau.:format
@@ -44,6 +46,7 @@ import { corpsPlanche } from "../lib/corps-planche.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireIsole, type Issue } from "../lib/projet-contenus/lecture-isolee.js";
 import { contenuFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
+import { heuresDuLien } from "../lib/heures-du-lien.js";
 import { ligneDerive, ligneOriginal, lireTextureRangee, EMPREINTE_TEXTURE } from "../lib/sandbox-textures.js";
 import { DERIVE_TEXTURE } from "./sandbox-textures.js";
 
@@ -228,6 +231,17 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   res.setHeader("X-Robots-Tag", "noindex");
   // Un relais qui comprime la réponse retire `Content-Length` : la taille est annoncée à part, pour l'écran d'attente.
   envoyerAvecDessin(res, { nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure }, "modele", Buffer.from(issue.reponse.copie), "X-Taille-Copie");
+});
+
+/** Heures légales du lieu d'une copie (EXT-287) : mêmes conditions que la rubrique « Étude d'ombres » (`heures-du-lien.ts`). */
+consultationPubliqueRouter.get("/:jeton/fuseau-solaire", async (req, res) => {
+  const jeton = String(req.params["jeton"]), annee = req.query["annee"];
+  const indisponible = () => void res.status(404).json({ error: "indisponible", message: "Lien indisponible." });
+  if (!/^[A-Za-z0-9_-]{32}$/.test(jeton) || typeof annee !== "string" || !/^\d{4}$/.test(annee)) return indisponible();
+  const table = await heuresDuLien(jeton, Number(annee));
+  if (!table) return indisponible();
+  res.setHeader("X-Robots-Tag", "noindex");
+  res.json(table);
 });
 
 /**

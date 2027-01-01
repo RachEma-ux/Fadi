@@ -220,6 +220,8 @@ export * from "./etude-solaire.js";
 export * from "./analyse-solaire.js";
 export * from "./ensoleillement.js";
 export * from "./ombres-capturees.js";
+export { tracesSolairesDe } from "./traces-solaires.js";
+export * from "./ombres-lien.js";
 export * from "./ombre-voisins.js";
 export * from "./irradiation.js";
 export * from "./altitudes-l5.js";
