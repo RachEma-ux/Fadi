@@ -15,7 +15,7 @@ import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const {
-  CONTRAT_COMMANDES, composerFeuilleDefinition, csvTableau, empreinteAvecSousSections, empreinteDe, genererTableau, pdfFeuille, svgFeuille,
+  CONTRAT_COMMANDES, composerFeuilleDefinition, csvTableau, empreinteAvecSousSections, empreinteDe, entreesVersionnees, genererTableau, pdfFeuille, svgFeuille, VERSION_CALCUL_DESSINS,
 } = await tsImport("../../../packages/atelier-model/src/index.ts", import.meta.url);
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -139,7 +139,7 @@ try {
   }
   const fb = composerFeuilleDefinition(modele, "fb", revision, projet);
   const params = modele.definitions["fb"].params;
-  assert.equal(fb.empreinte, empreinteDe({ params, vues: [], projet, tableaux: [["portes", genererTableau(modele, "portes").empreinte]] }), "feuille sans sous-section : empreinte d'avant LOD-4c");
+  assert.equal(fb.empreinte, empreinteDe(entreesVersionnees({ params, vues: [], projet, tableaux: [["portes", genererTableau(modele, "portes").empreinte]] }, VERSION_CALCUL_DESSINS)), "feuille sans sous-section : empreinte d'avant LOD-4c");
   const csv = (await lire("tableaux/synthese.csv")).toString("utf8");
   assert.equal(csv, csvTableau(synthese));
   assert.ok(!csv.includes("Trous de dalle"), "CSV inchangé, sans sous-section");

@@ -199,8 +199,9 @@ try {
   };
   const lourd = JSON.parse(leger.modele);
   const m = lourd.modele;
-  const vide = Object.fromEntries(Object.keys(m.racine).map((k) => [k, {}]));
-  m.definitions = { ...m.definitions, releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: vide, description: "x".repeat(9 * 1024 * 1024) } };
+  // Le composant lourd est posé : un lien de consultation sert la forme d'un composant employé, jamais sa description.
+  m.definitions = { ...m.definitions, releve: { id: "releve", nom: "Relevé", genre: "composant", contenu: { ...m.racine, occurrences: {} }, description: "x".repeat(9 * 1024 * 1024) } };
+  m.racine = { ...m.racine, occurrences: { ...m.racine.occurrences, "o-releve": { id: "o-releve", definition: "releve", transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } } };
   const montees = [];
   const peser = async (r) => { if (r.method() === "PUT" && /\/sandbox\/planches\/[^/]+$/.test(r.url())) montees.push([r.url(), (await r.allHeaders())["content-encoding"]]); };
   page.on("requestfinished", peser);
@@ -213,13 +214,13 @@ try {
     const jeton = (await lien.json()).lien?.jeton, lu = jeton ? await (await fetch(`/consultation/api/${jeton}`)).json() : null;
     const projet = (await (await poster("/projects", { code: "P.9M", name: "Relevé lourd" })).json()).id;
     const session = await poster(`/projects/${projet}/sessions-dessin`, { plancheId: id, nom: "Relevé", modele, requestId: "lourd-1" });
-    return { identique: modele.definitions.releve.description.length === attendu, lien: lien.status, lu: lu?.modele?.definitions?.releve?.description?.length === attendu, session: session.status };
+    return { identique: modele.definitions.releve.description.length === attendu, lien: lien.status, lu: Object.keys(lu?.modele?.definitions?.releve?.contenu?.faces ?? {}).length, prive: "description" in (lu?.modele?.definitions?.releve ?? {}), session: session.status };
   }, { id: neufMo.id, attendu: 9 * 1024 * 1024 });
   page.off("requestfinished", peser);
   const montee = montees.find(([url]) => url.endsWith(`/${neufMo.id}`));
   check("dessin de 9 Mo : envoyé compressé", montee?.[1] === "gzip", JSON.stringify(montee));
   check("dessin de 9 Mo : gardé sur le compte et relu en entier, sans bandeau", neufMo.taille > 9 * 1024 * 1024 && suites.identique && (await page.locator("[data-planche-serveur-refus]").count()) === 0, `${(neufMo.taille / 1048576).toFixed(2)} Mo`);
-  check("dessin de 9 Mo : lien de consultation ouvert et relu, session de dessin ouverte", suites.lien === 201 && suites.lu && [201, 404].includes(suites.session), JSON.stringify(suites));
+  check("dessin de 9 Mo : lien de consultation ouvert et relu, session de dessin ouverte", suites.lien === 201 && suites.lu === Object.keys(m.racine.faces).length && suites.lu > 0 && !suites.prive && [201, 404].includes(suites.session), JSON.stringify(suites));
   await panneauNatif();
   m.definitions.releve.description = "x".repeat(17 * 1024 * 1024);
   const texteLourd = JSON.stringify(lourd);
