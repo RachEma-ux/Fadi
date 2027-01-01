@@ -208,7 +208,8 @@ try {
       const [bt, bf] = [await tete.boundingBox(), await tete.locator(".canevas-fermer").boundingBox()];
       check(`en-tête ${langue} ${largeur} : croix au bord droit, titre décollé du bord gauche`, Math.abs(bt.x + bt.width - (bf.x + bf.width)) < 2
         && (await tete.locator("h3").boundingBox()).x - bt.x >= 6);
-      await note.scrollIntoViewIfNeeded();
+      // La note se récrit à chaque paquet de lignes : défiler en une seule étape, sans attendre une note immobile.
+      await note.evaluate((n) => n.scrollIntoView({ block: "nearest" }));
       await p.screenshot({ path: `${sortie}/b21-${largeur}-${langue}-progression.png` });
       await p.close();
     }
