@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SiteOuvert } from "../../../lib/sites/client";
+import { SAISIE_OMBRES_VIDE } from "./ombres";
 import { lectureSite, SoleilSite } from "./SoleilSite";
 import * as affichage from "./course-affichage";
 
@@ -10,6 +11,7 @@ vi.mock("./course-affichage", async (original) => {
   return { ...reel, fuseauValide: vi.fn(reel.fuseauValide), lectureAnimee: vi.fn(reel.lectureAnimee) };
 });
 
+const vueEtOmbres = { vue: "Perspective" as const, ombres: SAISIE_OMBRES_VIDE, modifierOmbres: () => {} };
 const site = { id: "site-1", revision: 2 } as SiteOuvert;
 
 describe("SoleilSite", () => {
@@ -20,7 +22,7 @@ describe("SoleilSite", () => {
   });
 
   it("propose la saisie libre sans contexte et lit le site du contexte sinon", () => {
-    const libre = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} />);
+    const libre = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} {...vueEtOmbres} />);
     expect(libre).toContain("Coordonnées saisies, sans site de l’étude.");
     // Maquette validée : sections pliées par défaut, résumé d'une ligne, contrôles désactivés et non évalués sans emplacement.
     expect(libre.match(/<details class="as-section-pliee">/g)).toHaveLength(4);
@@ -37,15 +39,15 @@ describe("SoleilSite", () => {
     expect(libre).toContain("fuseau non évalué");
     expect(libre).not.toContain("readonly");
     expect(libre).not.toContain("Durée d’exposition");
-    const contexte = renderToStaticMarkup(<SoleilSite selectionContexte={{ site: { id: "site-1", revision: "2" }, zones: [] }} exposition={false} />);
+    const contexte = renderToStaticMarkup(<SoleilSite selectionContexte={{ site: { id: "site-1", revision: "2" }, zones: [] }} exposition={false} {...vueEtOmbres} />);
     expect(contexte).toContain('role="status"');
     expect(contexte).not.toContain("as-soleil-curseurs");
   });
 
   it("déclare non évaluées la durée d’exposition et l’irradiation", () => {
-    const html = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition />);
+    const html = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition {...vueEtOmbres} />);
     expect(html).toContain("Durée d’exposition");
-    expect(html.match(/<details class="as-section-pliee">/g)).toHaveLength(5);
+    expect(html.match(/<details class="as-section-pliee">/g)).toHaveLength(7);
     expect(html).toContain("Non évalué : aucun obstacle ni récepteur référencé.");
     expect(html).toContain("Non évalué : aucune méthode énergétique.");
   });
@@ -55,10 +57,10 @@ describe("SoleilSite", () => {
     it("le curseur atteint le 31 décembre d’une année bissextile", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2024-12-31T12:00:00Z"));
-      const html = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} />);
+      const html = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} {...vueEtOmbres} />);
       expect(html).toMatch(/<input type="range" min="1" max="366" value="366"/);
       vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
-      expect(renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} />)).toMatch(/<input type="range" min="1" max="365" value="365"/);
+      expect(renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} {...vueEtOmbres} />)).toMatch(/<input type="range" min="1" max="365" value="365"/);
     });
   });
 
@@ -68,7 +70,7 @@ describe("SoleilSite", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 5, 21, 12, 0));
     try {
-      const html = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} />);
+      const html = renderToStaticMarkup(<SoleilSite selectionContexte={null} exposition={false} {...vueEtOmbres} />);
       // Saisie libre : fuseau vide, date du jour locale ; la lecture n'est pas demandée, pas d'emplacement.
       expect(affichage.fuseauValide).toHaveBeenCalledWith("", "2026-06-21");
       expect(affichage.lectureAnimee).toHaveBeenCalledWith(false, false, false);

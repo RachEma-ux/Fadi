@@ -1,5 +1,6 @@
 import type { RevisionEtude } from "@parcours/domain-model";
 import type { diagrammeZone } from "@parcours/geodata-model";
+import { motifVueContour, type VueEtude } from "./vues-resultat";
 import fiches from "./registre-gde.json";
 
 /** Entrée documentaire de la matrice d'audit, indépendante de la capacité de rendu. */
@@ -46,7 +47,7 @@ export function disponibiliteGde(
   { vue, zone, plan }: { vue: string; zone: RevisionEtude | null; plan: PlanZoneGde | null },
 ): DisponibiliteGde {
   if (!estSituationGde(fiche)) return { etat: "indisponible", motif: "gabarit-non-atteste" };
-  if (vue !== "Plan 2D") return { etat: "indisponible", motif: "vue-non-prise-en-charge" };
+  if (motifVueContour(vue as VueEtude)) return { etat: "indisponible", motif: "vue-non-prise-en-charge" };
   if (!zone) return { etat: "indisponible", motif: "zone-non-retenue" };
   if (!plan) return { etat: "indisponible", motif: "plan-indisponible" };
 

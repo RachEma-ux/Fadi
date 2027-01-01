@@ -1,0 +1,185 @@
+/* Vue d'une scène solaire : les mêmes traits dans les neuf vues. */
+.analyse-sites .as-scene {
+  --as-obstacle: #7fa3b8;
+  margin: 0;
+  border: 1px solid var(--line);
+}
+
+.analyse-sites .as-scene svg {
+  display: block;
+  width: 100%;
+  max-height: min(56vh, 30rem);
+}
+
+.analyse-sites .as-scene :is(polyline, polygon, circle) {
+  fill: none;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+
+.analyse-sites .as-scene .as-trait-sol {
+  fill: rgba(255, 255, 255, .03);
+  stroke: var(--line);
+}
+
+.analyse-sites .as-scene .as-trait-ombre {
+  fill: #000;
+  fill-opacity: .6;
+  stroke: #b4bab4;
+}
+
+.analyse-sites .as-scene :is(.as-trait-mur, .as-trait-toit) {
+  fill: #2f4450;
+  stroke: var(--as-obstacle);
+}
+
+.analyse-sites .as-scene .as-trait-toit {
+  fill: #446070;
+}
+
+.analyse-sites .as-scene .as-trait-transparent {
+  fill: var(--as-obstacle);
+  fill-opacity: .1;
+  stroke: var(--as-obstacle);
+}
+
+.analyse-sites .as-scene .as-trait-coupe {
+  fill: var(--as-obstacle);
+  stroke: #e9ebe6;
+  stroke-width: 2.5;
+}
+
+.analyse-sites .as-scene .as-trait-course {
+  stroke: var(--acc);
+  stroke-width: 2.5;
+}
+
+.analyse-sites .as-scene .as-trait-cachee {
+  stroke: #9aa09a;
+  stroke-dasharray: 4 5;
+}
+
+.analyse-sites .as-scene .as-trait-rayon {
+  stroke: #f1c21b;
+  stroke-dasharray: 2 4;
+}
+
+.analyse-sites .as-scene :is(.as-trait-guide, .as-trait-horizon) {
+  stroke: #6f7670;
+  stroke-dasharray: 2 4;
+}
+
+.analyse-sites .as-scene .as-trait-horizon {
+  stroke-dasharray: none;
+}
+
+.analyse-sites .as-scene .as-trait-recepteur {
+  fill: #e9ebe6;
+  stroke: #161616;
+}
+
+.analyse-sites .as-scene .as-trait-soleil {
+  fill: #f1c21b;
+  stroke: #161616;
+}
+
+.analyse-sites .as-scene figcaption {
+  display: grid;
+  gap: .5rem;
+  padding: .75rem;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.analyse-sites .as-scene figcaption p {
+  margin: 0;
+}
+
+.analyse-sites .as-scene-echelle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.analyse-sites .as-scene-barre {
+  height: 7px;
+  border: 1px solid currentColor;
+  border-top: 0;
+}
+
+.analyse-sites .as-scene-legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analyse-sites .as-scene-legende li {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+}
+
+.analyse-sites .as-cle {
+  flex: none;
+  width: 18px;
+  height: 0;
+  border-top: 2.5px solid var(--acc);
+}
+
+.analyse-sites .as-cle-cachee {
+  border-top: 2px dashed #9aa09a;
+}
+
+.analyse-sites :is(.as-cle-mur, .as-cle-transparent, .as-cle-coupe, .as-cle-ombre) {
+  height: 12px;
+  border: 1px solid var(--as-obstacle);
+  background: #446070;
+}
+
+.analyse-sites .as-cle-transparent {
+  background: rgba(127, 163, 184, .1);
+}
+
+.analyse-sites .as-cle-coupe {
+  background: var(--as-obstacle);
+}
+
+.analyse-sites .as-cle-ombre {
+  border-color: #b4bab4;
+  background: #000;
+}
+
+.analyse-sites :is(.as-cle-soleil, .as-cle-recepteur) {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: #f1c21b;
+}
+
+.analyse-sites .as-cle-recepteur {
+  background: #e9ebe6;
+}
+
+.analyse-sites .as-scene-orientation {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .25rem;
+}
+
+.analyse-sites .as-scene-orientation input {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--acc);
+}
+
+.analyse-sites .as-scene-motif {
+  margin: 0;
+  padding: 1rem .75rem;
+  border: 1px dashed var(--line);
+}

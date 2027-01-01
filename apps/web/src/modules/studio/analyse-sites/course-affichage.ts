@@ -89,3 +89,17 @@ const ETIQUETTES_AZIMUT: Readonly<Record<Langue, readonly string[]>> = { fr: ["N
 export function etiquettesAzimut(langue: Langue): readonly string[] {
   return ETIQUETTES_AZIMUT[langue];
 }
+
+/** Tous les jours civils d'une année dans le fuseau, ou `null` si le début d'un seul ne se lit pas. */
+export function joursCivils(annee: number, fuseau: string): { mois: number; debut: number; fin: number }[] | null {
+  const jours: { mois: number; debut: number; fin: number }[] = [];
+  let debut = debutJour(`${annee}-01-01`, fuseau);
+  for (let rang = 1; rang <= joursDansAnnee(annee); rang++) {
+    const date = new Date(Date.UTC(annee, 0, rang)).toISOString().slice(0, 10);
+    const fin = debutJour(lendemain(date), fuseau);
+    if (debut === undefined || fin === undefined || fin <= debut) return null;
+    jours.push({ mois: Number(date.slice(5, 7)), debut, fin });
+    debut = fin;
+  }
+  return jours;
+}

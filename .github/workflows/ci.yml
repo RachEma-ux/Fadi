@@ -3331,6 +3331,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-soleil.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Ombres et exposition » (E45) — récepteur et obstacles saisis, instant, journée et année, neuf vues sans calcul relancé, motif d'une vue impossible, saisie incomplète retenue, enregistrée puis retirée, en français à 1 280 px et en anglais à 390 px (apps/web/e2e/studio05-ombres.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-ombres.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mobilité et services » (ASP-L08 / J3) — catalogue lu en entier et filtré (qualifié, daté, non synthétique), distance directe, temps sur réseau en mode PMR sans chemin puis en marche, départ au site retenu, offre avec champ non documenté, capacité et isochrones non évaluées, droit de calcul refusé, seule écriture la route mobilité, 1 280 px et 390 px (apps/web/e2e/studio05-mobilite.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

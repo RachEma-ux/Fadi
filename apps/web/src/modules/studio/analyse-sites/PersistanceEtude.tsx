@@ -19,6 +19,7 @@ import { ouvrirEtudes, statutEtudes } from "./etats-sections";
 import { configurationAEnregistrer, configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
 import type { SaisieLimite } from "./limite-emprise";
+import type { SaisieOmbres } from "./ombres";
 import { fondDe, FOND_VIERGE, signature } from "./travail-garde";
 import { ScenariosSite } from "./ScenariosSite";
 import type { RefusSignales } from "./demande-courante";
@@ -154,7 +155,7 @@ export interface CriteresAEnregistrer {
 export interface LimiteAEnregistrer { saisie: SaisieLimite; limite: SaisieLimiteEmprise | null | undefined }
 
 export function PersistanceEtude({
-  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres, limite, mesures, signalerRefus,
+  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible, criteres, limite, ombresACompleter, mesures, signalerRefus,
   lier, restaurer, confirmerContexte, confirmerCriteres, confirmerLimite, signaler, commande, visible, repris, etat,
 }: {
   configuration: BrouillonEtude;
@@ -166,6 +167,8 @@ export function PersistanceEtude({
   criteres: CriteresAEnregistrer | null;
   /** `null` : limite inchangée, le serveur garde celle de la révision précédente. */
   limite: LimiteAEnregistrer | null;
+  /** Récepteur ou obstacle à compléter dans Analyser : rien ne s'enregistre sans lui. `null` : rien à compléter. */
+  ombresACompleter: SaisieOmbres | null;
   /** Mesures à lancer sur la révision courante avant de créer celle qui les scelle. */
   mesures: readonly MesureDemandee[];
   /** Refus des mesures, rattachés à l'étude qui les a rendus (une étude quittée n'y passe jamais). */
@@ -202,7 +205,8 @@ export function PersistanceEtude({
   const demande = useRef<DemandeEcriture | null>(repris?.demande.current ?? null);
   const empreinteEtude = signature({ configuration, sources, selectionContexte, contexteIndisponible });
   const fond = fondDe({ configuration, sources, selectionContexte, contexteIndisponible });
-  const empreinteBrouillon = empreinteEtude + (criteres ? signature([criteres.saisie.lignes, criteres.saisie.variantes]) : "") + (limite ? signature(limite.saisie) : "");
+  const empreinteBrouillon = empreinteEtude + (criteres ? signature([criteres.saisie.lignes, criteres.saisie.variantes]) : "") + (limite ? signature(limite.saisie) : "")
+    + (ombresACompleter ? signature(ombresACompleter) : "");
   const courant = useRef({ empreinteBrouillon, visible });
 
   const annulerLecture = useCallback(() => {
@@ -346,6 +350,10 @@ export function PersistanceEtude({
     }
     if (!copie && limite && limite.limite === undefined) {
       setMessage(M.corrigerLimite);
+      return;
+    }
+    if (ombresACompleter) {
+      setMessage(M.completerObstacles);
       return;
     }
     const cible = copie ? null : etude;

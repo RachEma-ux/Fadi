@@ -47,6 +47,9 @@ import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContextesGeoData } from "./ContextesGeoData";
 import { SoleilSite } from "./SoleilSite";
+import { SAISIE_OMBRES_VIDE, lireOmbres, saisieDepuisOmbres, type SaisieOmbres } from "./ombres";
+import { MOTIFS_VUE } from "./messages-ombres";
+import { motifVueFamille, type VueEtude } from "./vues-resultat";
 import { MobiliteServices } from "./MobiliteServices";
 import { ContexteRepris } from "./ContexteRepris";
 import { ReferencesTechniques } from "./ReferencesTechniques";
@@ -219,6 +222,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const famille = familleChoisie ?? 8;
   const [mode, setMode] = useState<string>(repris?.mode ?? "Environnemental"),
     [vue, setVue] = useState<string>(repris?.vue ?? "Perspective");
+  const motifVue = motifVueFamille(famille, vue as VueEtude);
   const [liaisons, setLiaisons] = useState<ReferencesEtude>(repris?.liaisons ?? { references: [], sources: [] });
   const [reprise, setReprise] = useState<BrouillonEtude | null>(repris?.reprise ?? null);
   const [globe, setGlobe] = useState<BrouillonEtude["globe"]>(repris?.globe);
@@ -227,6 +231,9 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const naviguer = useNavigate();
   const [referenceSite, setReferenceSite] = useState<ReferenceSiteEtude | undefined>(repris?.referenceSite);
   const [jeuxRetenus, setJeuxRetenus] = useState<ContexteGeoDataStudio05[]>(repris?.jeuxRetenus ?? []);
+  const [saisieOmbres, setSaisieOmbres] = useState<SaisieOmbres>(repris?.saisieOmbres ?? SAISIE_OMBRES_VIDE);
+  const lectureOmbres = useMemo(() => lireOmbres(saisieOmbres), [saisieOmbres]);
+  const ombresACompleter = lectureOmbres.etat === "refusee" ? saisieOmbres : null;
   const [contexte, setContexte] = useState<ContexteEtude>(repris?.contexte ?? { selection: null, lu: null, modifie: false, indisponible: false });
   const [recit, setRecit] = useState<EntreeRecit[]>(repris?.recit ?? []);
   // E44 : fenêtres communes, rôle de la prochaine référence, schéma plié ou non, sections retirées du dossier.
@@ -347,6 +354,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     referenceSite,
     ...(diagramme ? { diagramme } : {}),
     ...(sectionsRetirees.length ? { sectionsRetirees } : {}),
+    ...(lectureOmbres.etat === "lue" ? { ombres: lectureOmbres.ombres } : {}),
   }, jeuxRetenus);
   const dossier = impression?.configuration ?? brouillon;
   const sourcesDossier = impression?.sources ?? liaisons.sources;
@@ -366,7 +374,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
   const setPalette = (session: PaletteEtude["session"]) => setPaletteRetenue({ etude: idEtude, session });
 
   useLayoutEffect(() => {
-    const autreContenu = enregistrement.fondModifie || criteresAEnregistrer !== null || limiteModifiee !== null || paletteAAppliquer(palette, couleurs);
+    const autreContenu = enregistrement.fondModifie || criteresAEnregistrer !== null || limiteModifiee !== null || ombresACompleter !== null || paletteAAppliquer(palette, couleurs);
     const cadrageModifie = !memeCadrage(form, formEnregistre);
     const aGarder = cadrageModifie || autreContenu || (versionLiee ? enregistrement.modifiee : !memeCadrage(cadre, initial));
     const travail = aGarder ? {
@@ -374,7 +382,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
       // Le Récit montre un temps le mode et la vue de ses cartes : ceux de l'étude sont gardés.
       mode: vueAvantRecit.current?.mode ?? mode, vue: vueAvantRecit.current?.vue ?? vue, vueAvantDiagramme: vueAvantDiagramme.current,
       liaisons, reprise, globe, referenceSite, jeuxRetenus, contexte, recit, diagramme, sectionsRetirees, couleurs, palette: paletteRetenue,
-      versionLiee, saisieCriteres, saisieLimite, importe: texteImporte.current, persistance: persistance.current, copie,
+      versionLiee, saisieCriteres, saisieLimite, saisieOmbres, importe: texteImporte.current, persistance: persistance.current, copie,
     } : null;
     garde.taper(travail);
     if (!copie) return;
@@ -481,7 +489,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     });
     // Le diagramme et les sections retirées vivent dans leur propre état : rendus, ils ne reviennent pas par la reprise.
     const {
-      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, limiteEmprise: _limite, diagramme: diagrammeLu, sectionsRetirees: sectionsLues, ...travail
+      comparaison: _comparaison, schemaBrouillon: _schemaBrouillon, limiteEmprise: _limite, diagramme: diagrammeLu, sectionsRetirees: sectionsLues, ombres: ombresLues, ...travail
     } = configurationTravailEtude(c) as BrouillonEtude & { comparaison?: unknown; schemaBrouillon?: unknown };
     setReprise({ ...travail, references });
     setDiagramme(diagrammeLu);
@@ -493,6 +501,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
     setGlobe(c.globe);
     setReferenceSite(c.referenceSite);
     setJeuxRetenus(c.contextesGeoData ?? []);
+    setSaisieOmbres(saisieDepuisOmbres(ombresLues, LANGUE === "en" ? "." : ","));
     setRevision(c.revision);
     setLiaisons({ references, sources: sources ?? [] });
     setMode(c.mode);
@@ -827,6 +836,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
               <SceneFamille key={"schema-" + famille} rang={famille} ouverte={schemaOuvert} basculer={setSchemaOuvert} />
+              {motifVue && <p role="status" className="as-scene-motif">{MOTIFS_VUE[motifVue]}</p>}
               {famille === 0 && (
                 <SituationEtude selection={contexte.selection} contexteIndisponible={contexte.indisponible} vue={vue} />
               )}
@@ -869,7 +879,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
                 <MobiliteServices key={famille} selectionContexte={contexte.selection} offreSeule={famille === 7} />
               )}
               {(famille === 8 || famille === 9) && (
-                <SoleilSite key={famille} selectionContexte={contexte.selection} exposition={famille === 9} />
+                <SoleilSite key={famille} selectionContexte={contexte.selection} exposition={famille === 9} vue={vue as VueEtude} ombres={saisieOmbres} modifierOmbres={setSaisieOmbres} />
               )}
               {famille > 12 && <RenvoiFamille famille={famille} />}
             </section>
@@ -1017,6 +1027,7 @@ function EtudeAutonome({ compte, copie, onglet, retourAnalyseEconomique }: {
           signalerRefus={setRefusSignales}
           confirmerCriteres={enregistree => setSaisieCriteres(actuelle => actuelle === enregistree ? null : actuelle)}
           limite={limiteModifiee}
+          ombresACompleter={ombresACompleter}
           confirmerLimite={enregistree => setSaisieLimite(actuelle => actuelle === enregistree ? null : actuelle)}
           signaler={setEnregistrement}
           repris={clePersistance === 0 ? repris?.persistance ?? null : null}

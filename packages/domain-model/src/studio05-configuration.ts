@@ -1,6 +1,7 @@
 import { familles, modes, vues } from "./studio05-choix.js";
 import { ReferenceDiagrammeEtudeSchema, SiteContextSchema, type ContexteSiteStudio05, type ReferenceDiagrammeEtude } from "./studio-etude.js";
 import { LimiteEmpriseSchema, type LimiteEmprise } from "./studio05-limite-emprise.js";
+import { OmbresEtudeSchema, type OmbresEtude } from "./studio05-ombres.js";
 import { lireRecit, type EntreeRecit } from "./studio05-recit.js";
 import { z } from "zod";
 
@@ -102,6 +103,8 @@ export interface ConfigurationStudio05 {
   limiteEmprise?: LimiteEmprise;
   /** E44 : sections retirées du dossier ; absent quand il est complet, pour que l'empreinte d'une étude ne change pas. */
   sectionsRetirees?: SectionDossierStudio05[];
+  /** Point récepteur et obstacles saisis dans Analyser ; absent sans saisie. */
+  ombres?: OmbresEtude;
 }
 
 const objet = (v: unknown): v is Record<string, unknown> =>
@@ -229,6 +232,9 @@ export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
   if (retirees !== undefined && (!Array.isArray(retirees) || new Set(retirees).size !== retirees.length
       || !retirees.every((s) => contient(SECTIONS_DOSSIER_STUDIO05, s)))) {
     throw new Error("Sections du dossier invalides.");
+  }
+  if (raw.ombres !== undefined && !OmbresEtudeSchema.safeParse(raw.ombres).success) {
+    throw new Error("Obstacles invalides.");
   }
   return raw as unknown as ConfigurationStudio05;
 }

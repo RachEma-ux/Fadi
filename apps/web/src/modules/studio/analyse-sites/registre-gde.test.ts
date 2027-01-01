@@ -29,8 +29,10 @@ it("rend disponible uniquement le plan réel de Situation pour le couple retenu"
 });
 
 it("explique une vue non prise en charge, une zone absente ou un contour non disponible", () => {
-  expect(disponibiliteGde(situation, { vue: "Axonométrie", zone, plan }))
+  expect(disponibiliteGde(situation, { vue: "Coupe", zone, plan }))
     .toEqual({ etat: "indisponible", motif: "vue-non-prise-en-charge" });
+  // L'axonométrie dessine le même contour, vu de biais.
+  expect(disponibiliteGde(situation, { vue: "Axonométrie", zone, plan })).toEqual({ etat: "disponible", plan });
   expect(disponibiliteGde(situation, { vue: "Plan 2D", zone: null, plan }))
     .toEqual({ etat: "indisponible", motif: "zone-non-retenue" });
   expect(disponibiliteGde(situation, { vue: "Plan 2D", zone, plan: null }))

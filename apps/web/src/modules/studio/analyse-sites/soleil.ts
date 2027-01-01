@@ -130,3 +130,32 @@ export function courseSite(site: SiteSolaire, debut: number, fin: number, pasMin
     },
   };
 }
+
+export interface MoisSolaire {
+  /** 1 à 12. */
+  readonly mois: number;
+  readonly minutesSoleil: number;
+  readonly minutesExposees: number | null;
+}
+export interface AnneeSite { readonly mois: readonly MoisSolaire[]; readonly minutesSoleil: number; readonly minutesExposees: number | null }
+
+/** Durée où le centre du soleil est au-dessus de l'horizon plat, au pas de la course. */
+export const dureeSoleil = ({ points, provenance }: CourseSite) => points.reduce((somme, { hauteur }, i) => hauteur > 0
+  ? somme + (Math.min(provenance.debut + (i + 1) * provenance.pasMinutes * MINUTE, provenance.fin) - provenance.debut - i * provenance.pasMinutes * MINUTE) / MINUTE
+  : somme, 0);
+
+/** Somme des journées civiles, mois par mois. Les jours viennent de `joursCivils`. */
+export function anneeSite(site: SiteSolaire, jours: readonly { mois: number; debut: number; fin: number }[], pasMinutes: number, masque?: MasqueRecepteur): AnneeSite {
+  // À un pôle, l'azimut n'existe pas : l'exposition de l'année reste non évaluée, comme celle de la journée.
+  const evalue = !!masque && !auPole(site.latitude);
+  const mois = Array.from({ length: 12 }, (_, i) => ({ mois: i + 1, minutesSoleil: 0, minutesExposees: evalue ? 0 : null as number | null }));
+  for (const jour of jours) {
+    const course = courseSite(site, jour.debut, jour.fin, pasMinutes, masque), ligne = mois[jour.mois - 1]!;
+    ligne.minutesSoleil += dureeSoleil(course);
+    if (ligne.minutesExposees !== null) ligne.minutesExposees += course.minutesExposees ?? 0;
+  }
+  return {
+    mois, minutesSoleil: mois.reduce((s, m) => s + m.minutesSoleil, 0),
+    minutesExposees: evalue ? mois.reduce((s, m) => s + (m.minutesExposees ?? 0), 0) : null,
+  };
+}

@@ -2488,8 +2488,13 @@ try {
     await capacites.first().getByText("Plan 2D disponible.", { exact: true }).waitFor();
     assert.equal(await capacites.count(), 36);
 
+    // Vue de biais : le même contour, sans barre d'échelle. Une vue qui n'apporterait rien dit pourquoi.
     await vueSituation.selectOption("Axonométrie");
-    await etatSituation.filter({ hasText: /^Vue indisponible pour ce contour\.$/ }).waitFor();
+    await imageSituation.waitFor({ state: "visible" });
+    assert.deepEqual(await tracesSituation(), tracesRetenues);
+    assert.equal(await imageSituation.locator("text").count(), 0);
+    await vueSituation.selectOption("Coupe");
+    await etatSituation.filter({ hasText: /^Ce contour est plat : cette vue ne montrerait rien de plus\.$/ }).waitFor();
     assert.equal(await imageSituation.count(), 0);
     await vueSituation.selectOption("Plan 2D");
     await imageSituation.waitFor({ state: "visible" });

@@ -35,6 +35,7 @@ export const MESSAGES_PERSISTANCE = {
   erreurListe: "Erreur de chargement",
   erreurEnregistrement: "Enregistrement impossible.",
   refusEnregistrement: "Enregistrement refusé. Le brouillon reste non enregistré.",
+  completerObstacles: "Le point récepteur ou un obstacle est à compléter dans Analyser avant l’enregistrement.",
   corrigerLimite: "La limite d’emprise au sol est à corriger dans Analyser avant l’enregistrement.",
   limiteDocumentIndisponible: "Le document de la limite n’est plus dans les sources du projet, ou votre accès ne permet pas de l’ouvrir. Rien n’est enregistré.",
   erreurLecture: "Lecture impossible.",

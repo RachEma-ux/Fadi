@@ -58,12 +58,12 @@ export function configurationTravailEtude(configuration: BrouillonEtude): Brouil
 /**
  * Configuration à enregistrer : la précédente complétée par le brouillon. Les jeux GeoData retenus sont toujours ceux du
  * brouillon (aucun jeu : clé absente), jamais repris de la précédente : sinon retirer le dernier jeu ne s'enregistre
- * pas et il revient au rechargement (revue E-27 de T12-5b, P1). De même pour le diagramme et les sections retirées du
- * dossier : absents du brouillon, ils ont été rendus par la personne.
+ * pas et il revient au rechargement (revue E-27 de T12-5b, P1). Le diagramme choisi, le récepteur et les
+ * obstacles, et les sections retirées du dossier suivent la même règle.
  */
 export function configurationAEnregistrer(precedente: BrouillonEtude | null, configuration: BrouillonEtude): BrouillonEtude {
-  const { diagramme: _diagramme, sectionsRetirees: _sections, ...reste } = precedente ?? ({} as Partial<BrouillonEtude>);
-  return avecContextesGeoData({ ...reste, ...configuration }, configuration.contextesGeoData ?? []);
+  const { diagramme: _diagramme, ombres: _ombres, sectionsRetirees: _sections, ...anciens } = precedente ?? {};
+  return avecContextesGeoData({ ...anciens, ...configuration }, configuration.contextesGeoData ?? []);
 }
 
 export type ImportEtude =

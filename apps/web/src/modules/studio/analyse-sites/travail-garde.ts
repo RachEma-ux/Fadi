@@ -14,6 +14,7 @@ import { couleursInitialesPresentation, type CouleursPresentation, type PaletteE
 import type { BrouillonEtude, ReferenceSiteEtude, ReferencesEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
 import type { SaisieLimite } from "./limite-emprise";
+import type { SaisieOmbres } from "./ombres";
 
 export interface ContexteEtude {
   selection: SelectionContexteStudio05 | null;
@@ -47,6 +48,8 @@ export interface TravailEtude {
   versionLiee: VersionLiee | null;
   saisieCriteres: SaisieCriteres | null;
   saisieLimite: SaisieLimite | null;
+  /** Récepteur et obstacles tels qu'écrits, complets ou non. */
+  saisieOmbres: SaisieOmbres;
   /** Textes repris d'un fichier : son auteur peut être un autre compte, l'appareil n'en garde pas de copie. */
   importe: boolean;
   persistance: EtatPersistance | null;
