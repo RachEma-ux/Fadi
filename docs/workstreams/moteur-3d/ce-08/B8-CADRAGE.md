@@ -473,6 +473,20 @@ Numérotation commune aux branches de B8 : §6 = B8.1 (GeoData), §7 = B8.2c à 
   (mémoire gardée par modèle, donc aussi utile hors de la visite). Un seul mécanisme reste : le plus récent. Pour
   mémoire, B8.4b mesurait 20,8 ms au p95 à 148 locaux, au lieu de 130,4 ms. Tant que l'autre lot n'est pas fusionné,
   ce gain n'est **pas** livré ; après sa fusion, rejouer le banc avant de décider d'un Worker (B8.4c).
+- **Banc rejoué le 1er janvier 2027**, `lectureDalles` étant dans main (CPT-184). Même machine, même script, `f6601cbc` puis
+  la tête du jour ([`b84-banc-visite-2027-01-01.json`](b84-banc-visite-2027-01-01.json)) ; 21 passages chacun, p95 :
+
+  | Locaux | Avant (`f6601cbc`) | Aujourd'hui | Seuil de 50 ms |
+  |---|---|---|---|
+  | 4 | 0,94 ms | 3,58 ms | non franchi |
+  | 38 | 10,17 ms | 23,67 ms | non franchi |
+  | 148 | 112,21 ms | **90,43 ms** | franchi |
+  | 326 | 918,47 ms | **205,93 ms** | franchi |
+
+  Le gain est net sur le plus grand modèle (4,5 fois), faible à 148 locaux, et les petits modèles coûtent plus qu'avant tout
+  en restant sous le seuil. Les 20,8 ms que mesurait B8.4b à 148 locaux ne sont donc **pas** atteintes. Entre les deux versions,
+  le calcul a aussi changé : l'écart ne mesure pas `lectureDalles` seule. Un passage précédent, machine plus chargée, donnait
+  120,9 et 296,0 ms. Le seuil restant franchi à 148 locaux, B8.4c est à décider ; rien n'est engagé.
 - **Pour un éventuel B8.4c** : le graphe porte des fonctions (`contient`, `segmentPraticable`,
   `trajetLocal`, `obstacle`) qui ne passent pas par `postMessage`. Le Worker rendrait donc les données (locaux,
   liaisons, indisponibilités, appuis, faces avec leurs bornes), et le fil principal reconstruirait les fonctions sans
