@@ -15267,6 +15267,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // de les montrer sur le lien n'est jamais donné par défaut. Deux versions composées à la publication (avec, sans).
   const [choixAbordsPub, setChoixAbordsPub] = useState<ChoixAbords>({ terrain: true, voisins: true });
   const [accordAbordsPub, setAccordAbordsPub] = useState(false);
+  useEffect(() => setAccordAbordsPub(false), [indexPlanches.courante]);
   const etatAbordsPub = useMemo(() => (panneau === "publication" ? etatAbords(hist.present.modele) : null), [panneau, hist.present.modele]);
   const [scenesAbordsPub, setScenesAbordsPub] = useState<{ modele: unknown; choix: ChoixAbords; scenes: ScenesAbords; mesure: MesureAbords } | { modele: unknown; choix: ChoixAbords; scenes: null; mesure: MesureAbords } | null>(null);
   const jetonAbordsRef = useRef(0);
@@ -15433,9 +15434,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (motif) return setErreurPub(motif === "taille" ? t(abordsEnvoyes ? "planche.publication.abords.trop-grand" : "planche.publication.erreur.trop_grand") : t("planche.publication.erreur.autre", { code: motif }));
           const fichier = `${nomFichierPlanche()}-presentation.html`;
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
+          setAccordAbordsPub(false);
           return setMessage(t("planche.publication.message.fichier", { fichier }));
         }
         const publiee = await publierPresentation(p, echeancePub || null, audiencePub);
+        // L'accord ne vaut que pour la publication qui vient de partir : la suivante le redemande.
+        setAccordAbordsPub(false);
         copierLienPub(publiee.jeton);
         setChoisiePub(publiee.jeton);
         setMessage(t(publiee.audience === "organisations" ? "planche.publication.message.publiee" : "planche.publication.message.publiee.moi"));

@@ -272,6 +272,21 @@ try {
       const f = await fichier();
       assert.ok(f.soleil, "accord donné : le soleil du lieu part avec le terrain");
       assert.ok(marques(f.scenes.complete) > 0);
+      // L'accord ne vaut que pour ce fichier : la case se décoche, le fichier puis le lien suivants partent sans lui.
+      await pub.locator("[data-planche-abords-case='accord'] input:not(:checked)").waitFor();
+      const suivant = await fichier();
+      assert.equal(suivant.soleil, null, "fichier suivant : accord à redonner");
+      assert.equal(marques(suivant.scenes.complete), 0);
+      await pub.locator("[data-planche-publication-sortie='lien']").click();
+      for (const accord of [true, false]) {
+        publie = null;
+        if (accord) await caseDe("accord").setChecked(true);
+        const envoi = page.waitForResponse((x) => x.url().endsWith("/sandbox/presentations") && x.request().method() === "POST");
+        await pub.locator("[data-planche-commande='envoyer-publication']:not([disabled]):not([aria-disabled='true'])").click();
+        await envoi;
+        assert.equal(publie.abords.accord, accord, accord ? "lien : accord donné" : "lien suivant : accord à redonner");
+        await pub.locator("[data-planche-abords-case='accord'] input:not(:checked)").waitFor();
+      }
       publie = lien;
     }
 
