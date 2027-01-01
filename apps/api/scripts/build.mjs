@@ -43,7 +43,7 @@ await build({
   // résout vers leur fichier d'entrée pour qu'esbuild les compile.
   alias: {
     "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts"),
-    "@parcours/core-geometry/police-pdf": join(root, "../../packages/core-geometry/src/police-pdf.ts"), "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"),
+    "@parcours/core-geometry/police-pdf": join(root, "../../packages/core-geometry/src/police-pdf.ts"), "@parcours/core-geometry/soleil": join(root, "../../packages/core-geometry/src/soleil.ts"), "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"),
     "@parcours/geometry-exact": join(root, "../../packages/geometry-exact/src/index.ts"),
     "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"),
   },
@@ -66,7 +66,7 @@ await build({
   target: "node22",
   sourcemap: true,
   external,
-  alias: { "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"), "@parcours/core-geometry/police-pdf": join(root, "../../packages/core-geometry/src/police-pdf.ts"), "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"), "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts") },
+  alias: { "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"), "@parcours/core-geometry/police-pdf": join(root, "../../packages/core-geometry/src/police-pdf.ts"), "@parcours/core-geometry/soleil": join(root, "../../packages/core-geometry/src/soleil.ts"), "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"), "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts") },
   logLevel: "info",
 });
 
