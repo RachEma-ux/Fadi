@@ -884,6 +884,7 @@
 /* T12-4 · écran « Gabarits de contexte » de l'administrateur GeoData : par-dessus la carte, couleurs existantes. */
 .geodata-page .gd-ecran-gabarits{position:absolute;inset:0;z-index:12;overflow:auto;background:var(--gd-fond);padding:16px max(16px,calc((100% - 960px)/2))}
 .geodata-page .gd-gabarits-entete{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.geodata-page .gd-ecran-gabarits button>svg,.geodata-page [data-gd-osm] button>svg,.geodata-page [data-gd-osm-echec] button>svg{vertical-align:-3px}
 .geodata-page .gd-gabarits-entete h2{display:flex;align-items:center;gap:6px;margin:0;font-size:18px}
 .geodata-page .gd-gabarit-formulaire{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .geodata-page .gd-gabarit-formulaire label{display:flex;flex-direction:column;gap:2px;font-size:13px}
