@@ -113,6 +113,8 @@
 .studio-economie-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .studio-shell .studio-economie-actions button, .studio-shell .studio-economie-liste button { display: inline-flex; align-items: center; gap: 6px; }
 .studio-economie-message { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid #b5d1ce; background: #eaf4f1; }
+.studio-economie-suspension { margin: 0; overflow-wrap: anywhere; }
+.studio-economie-refus { list-style: none; overflow-wrap: anywhere; }
 .studio-economie-message[data-ton="erreur"] { border-color: #e6bc87; background: #fff3e5; }
 .studio-economie-onglets { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid #d5e1e4; overflow-x: auto; }
 /* Cinq onglets (ECO-L06, L08c) : un libellé ne se coupe jamais ; l'espacement se resserre à 640 px, puis à 480 px l'espacement et le corps (14 px) pour tenir à 390 px. */
@@ -211,10 +213,13 @@
 .studio-economie-cases label, .studio-economie-case { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 /* Dans la grille des champs, une case reste sur la ligne de son libellé (la règle des champs empile sinon). */
 .studio-shell .studio-economie-champs .studio-economie-cases label { flex-direction: row; }
+.studio-shell .studio-economie-case { flex-direction: row; gap: 10px; margin-bottom: 0; }
 .studio-economie-cases input, .studio-economie-case input { width: 20px; height: 20px; }
+.studio-shell .studio-economie-case input { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; }
 .studio-shell .studio-economie-limites input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px; border: 1px solid #b9cbd0; border-radius: 7px; font: inherit; background: #fff; }
 .studio-economie-limites button { justify-self: start; }
-.studio-economie-citation { margin: 0 0 8px 30px; }
+/* Sous le texte de la case : 20 px de case et 10 px d’espace. */
+.studio-shell .studio-economie-citation { margin: 0 0 8px 30px; }
 .studio-economie-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .studio-economie-pastille[data-etat="neutre"] { border-color: #b9cbd0; background: #eef3f3; }
 
@@ -292,5 +297,22 @@
 .studio-economie-conflit p { margin: 0 0 6px; }
 .studio-economie-conflit .studio-economie-actions { margin: 10px 0 0; flex-wrap: wrap; }
 
+/* QA-29 : quantités reçues de Studio 05 (maquette visée le 22.12.2026). Un nombre ne se sépare jamais de son unité. */
+.studio-economie-mesure > div > h3 { margin: 16px 0 2px; font-size: 14px; }
+.studio-economie-mesure p { margin: 0 0 8px; }
+.studio-economie-grandeurs { margin: 8px 0 14px; font-size: 13px; }
+.studio-economie-grandeurs > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px; border-bottom: 1px solid #d5e1e4; }
+.studio-economie-grandeurs dt { min-width: 0; overflow-wrap: anywhere; }
+.studio-economie-grandeurs dt small { display: block; color: #4f666d; }
+.studio-economie-grandeurs dd { flex: 0 0 auto; margin: 0; font-weight: 600; white-space: nowrap; }
+.studio-economie-reprise { margin: 10px 0; padding: 12px; border: 1px solid #d5e1e4; border-radius: 8px; }
+.studio-economie-reprise p { margin: 0; }
+.studio-economie-message .studio-economie-actions { margin: 14px 0 0; }
+.studio-economie-avis + .studio-economie-actions { margin-top: 14px; }
+.studio-economie-message > p { margin: 0 0 8px; }
+.studio-economie-message > p:last-child { margin-bottom: 0; }
+@media (max-width: 540px) {
+  .studio-economie-grandeurs > div { margin-bottom: 8px; border: 1px solid #d5e1e4; border-radius: 8px; }
+}
 /* E55 : espace entre le champ de recherche de la population et « Chercher la population ». */
 .studio-population-recherche .studio-economie-champs { margin-bottom: 12px; }

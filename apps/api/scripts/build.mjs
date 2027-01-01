@@ -26,7 +26,7 @@ const external = [...Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }
 
 mkdirSync(join(root, "dist"), { recursive: true });
 await build({
-  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "atelier-lectures.worker": join(root, "src/lib/atelier-lectures.worker.ts"), "noyau-exact.worker": join(root, "src/lib/noyau-exact.worker.ts"), "quantites-a-part.worker": join(root, "src/lib/quantites-a-part.worker.ts"), "planche-c5-emission.worker": join(root, "src/lib/planche-c5-emission.worker.ts"), "geodata-triangulation.worker": join(root, "src/lib/geodata/triangulation.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts"), "calcul-agent.worker": join(root, "src/lib/calcul-agent.worker.ts") },
+  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"), "dessin-a-part.worker": join(root, "src/lib/dessin-a-part.worker.ts"), "atelier-lectures.worker": join(root, "src/lib/atelier-lectures.worker.ts"), "noyau-exact.worker": join(root, "src/lib/noyau-exact.worker.ts"), "quantites-a-part.worker": join(root, "src/lib/quantites-a-part.worker.ts"), "planche-c5-emission.worker": join(root, "src/lib/planche-c5-emission.worker.ts"), "geodata-triangulation.worker": join(root, "src/lib/geodata/triangulation.worker.ts"), "projet-contenus-lecture.worker": join(root, "src/lib/projet-contenus/lecture-isolee.worker.ts"), "calcul-agent.worker": join(root, "src/lib/calcul-agent.worker.ts") },
   outdir: join(root, "dist"),
   bundle: true,
   platform: "node",
@@ -53,7 +53,7 @@ await build({
   // BD-9.1 : reprise des fichiers vers le stockage objet (`node apps/api/dist/fichiers-vers-objet.js`), @aws-sdk externe.
   // BD-9.6 : chargement des catalogues de données (`node apps/api/dist/catalogues-charger.js`).
   // Sonde de vie du travailleur terrain continu (`node apps/api/dist/terrain-sonde-vie.js`, sonde du service terrain-worker).
-  entryPoints: { "geodata-role": join(root, "src/db/geodata-role.ts"), "geodata-reference": join(root, "src/db/geodata-reference.ts"), "geodata-terrain": join(root, "src/db/geodata-terrain.ts"), "verifier-contraintes": join(root, "src/db/verifier-contraintes.ts"), "fichiers-vers-objet": join(root, "src/db/fichiers-vers-objet.ts"), "catalogues-charger": join(root, "src/db/catalogues-charger.ts"), "atelier-mesures": join(root, "src/db/atelier-mesures.ts"), "contenus-montres-controle": join(root, "src/db/contenus-montres-controle.ts"), "terrain-sonde-vie": join(root, "src/db/terrain-sonde-vie.ts"), "unites-site-controle": join(root, "src/db/unites-site-controle.ts") },
+  entryPoints: { "geodata-role": join(root, "src/db/geodata-role.ts"), "geodata-reference": join(root, "src/db/import-reference.ts"), "geodata-terrain": join(root, "src/db/geodata-terrain.ts"), "verifier-contraintes": join(root, "src/db/verifier-contraintes.ts"), "fichiers-vers-objet": join(root, "src/db/fichiers-vers-objet.ts"), "catalogues-charger": join(root, "src/db/catalogues-charger.ts"), "atelier-mesures": join(root, "src/db/atelier-mesures.ts"), "contenus-montres-controle": join(root, "src/db/contenus-montres-controle.ts"), "terrain-sonde-vie": join(root, "src/db/terrain-sonde-vie.ts"), "unites-site-controle": join(root, "src/db/unites-site-controle.ts") },
   outdir: join(root, "dist"),
   bundle: true,
   platform: "node",

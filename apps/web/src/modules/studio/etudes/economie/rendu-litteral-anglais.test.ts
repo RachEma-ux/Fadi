@@ -76,8 +76,8 @@ describe("revue G1 : la valeur saisie échappe au traducteur de la page", () => 
   it("Comparer : le refus d'unité porte les unités saisies telles quelles et se rend hors traduction", () => {
     const m = motifRefus({ code: "unite-differente", declaree: "Dalle 1,2", actuelle: "m2" } as never, "en", String);
     expect(m.chiffre).toBe(true);
-    expect(m.texte).toContain("from Dalle 1,2 to m2");
+    expect(m.texte).toContain("from Dalle 1,2 to m²");
     const html = renderToStaticMarkup(createElement("p", { translate: m.chiffre ? "no" : undefined }, m.texte));
-    expect(apresTraductionDeLaPage(html, new Traducteur(dico))).toContain("from Dalle 1,2 to m2");
+    expect(apresTraductionDeLaPage(html, new Traducteur(dico))).toContain("from Dalle 1,2 to m²");
   });
 });

@@ -216,7 +216,7 @@ function DeleteAccount() {
   const [cancelLink, setCancelLink] = useState<string | null>(null);
   // Lu à l'ouverture de la confirmation : l'avertissement précède le geste et ne l'empêche pas.
   const effets = useQuery({ queryKey: ["account", "deletion-effects"], queryFn: accountApi.deletionEffects, enabled: open, retry: false, staleTime: 0, gcTime: 0 });
-  const leave = async () => { await logout(); navigate("/connexion", { replace: true }); };
+  const leave = async () => { await logout(true); navigate("/connexion", { replace: true }); };
   const m = useMutation({
     mutationFn: () => accountApi.deleteAccount(password, effets.data?.geodataLastAdmin === true),
     onSuccess: async (r) => {

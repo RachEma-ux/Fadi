@@ -11,6 +11,8 @@ import { LANGUE } from "../../lib/i18n";
 import { dateDuJour as dateDuJourLangue } from "../../modules/studio/etudes/economie/publication";
 import { AdminNav } from "./AdminNav";
 import { MfaRequired, MfaSessionRequired } from "./AdminUsersPage";
+import { useRetourClavier } from "./retour-clavier";
+import { corpsDecision } from "./transmissions-studio05";
 import "../../components/comptes/comptes.css";
 import "./admin-transmissions-studio06.css";
 import { API_DECISIONS_STUDIO06 as API, ajouterPage, cheminDecisions, lirePageDecisions } from "./transmissions-studio06-pages";
@@ -32,20 +34,22 @@ const M = {
   empreinte: "Empreinte de la publication",
   conclusion: "Conclusion transmise",
   sansConclusion: "Aucune conclusion transmise.",
-  sourceIndisponible: "Une source du rapport n’est plus disponible : son contenu n’est plus servi.",
+  sourceIndisponible: "Une source du rapport n’est plus disponible ou n’autorise pas l’export : son contenu n’est plus servi.",
   info: "Approuver transmet au Parcours la référence et la conclusion, jamais un montant. Une décision approuvée peut ensuite être retirée.",
-  motif: "Motif (facultatif)",
+  motif: "Motif (obligatoire pour refuser ou retirer)",
   motifAide: "Motif communiqué au demandeur",
+  motifManquant: "Écrivez le motif avant de refuser ou de retirer.",
   motifEnregistre: "Motif :",
   approuver: "Approuver",
   enregistree: "Décision enregistrée.",
   impossible: "Décision impossible.",
   // Revue B #881 : refus rendus dans la langue de l'interface (le message du serveur reste en français).
   refus: {
-    source_reference_unavailable: "Une source du rapport n’est plus disponible : la transmission ne peut pas être approuvée.",
+    source_reference_unavailable: "Une source du rapport n’est plus disponible ou n’autorise pas l’export : la transmission ne peut pas être approuvée.",
     four_eyes: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
     study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",
     decision_transition: "Cette décision ne peut plus passer à cet état.",
+    reason_required: "Écrivez le motif avant de refuser ou de retirer.",
   } as Record<string, string>,
   plusAnciennes: "Afficher les demandes plus anciennes",
   chargementSuite: "Chargement des demandes plus anciennes",
@@ -89,23 +93,34 @@ function Pastille({ etat }: { etat: Etat }) {
 function Decision({ id, relire }: { id: string; relire: () => void }) {
   const [lecture, setLecture] = useState<Lecture<Detail>>({ etat: "attente" });
   const [motif, setMotif] = useState("");
+  const [motifManquant, setMotifManquant] = useState(false);
   const [occupe, setOccupe] = useState(false);
   const [avis, setAvis] = useState<{ ton: "info" | "erreur"; texte: string } | null>(null);
   const [generation, setGeneration] = useState(0);
+  const champ = useRef<HTMLTextAreaElement>(null);
+  const annonce = useRetourClavier(avis);
 
+  // Une relecture garde le détail affiché : l'avis et le focus restent en place.
   useEffect(() => {
     const c = new AbortController();
-    setLecture({ etat: "attente" });
     void apiRequest<Detail>(`${API}/${encodeURIComponent(id)}`, { cache: "no-store", signal: c.signal })
       .then((d) => { if (!c.signal.aborted) setLecture({ etat: "charge", donnees: d }); }, (e) => { if (!c.signal.aborted) setLecture(echec(e)); });
     return () => c.abort();
   }, [id, generation]);
 
   const decider = async (etat: "approuvee" | "retiree") => {
+    const corps = corpsDecision(etat, motif);
+    setAvis(null);
+    if (!corps) {
+      setMotifManquant(true);
+      champ.current?.focus();
+      return;
+    }
+    setMotifManquant(false);
     setOccupe(true);
     try {
       await apiRequest(`${API}/${encodeURIComponent(id)}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ etat, motif: motif.trim() === "" ? null : motif.trim() }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps),
       });
       setAvis({ ton: "info", texte: M.enregistree });
       setMotif("");
@@ -149,8 +164,11 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
         <>
           <p className="admin-t06-info"><Icon name="lock" size={18} /><span>{M.info}</span></p>
           <label className="admin-t06-motif">{M.motif}
-            <textarea value={motif} maxLength={2000} placeholder={M.motifAide} disabled={occupe} onChange={(e) => setMotif(e.target.value)} data-admin-t06-motif />
+            <textarea ref={champ} value={motif} maxLength={2000} placeholder={M.motifAide} disabled={occupe}
+              aria-invalid={motifManquant || undefined} aria-describedby={motifManquant ? "admin-t06-motif-manquant" : undefined}
+              onChange={(e) => { setMotif(e.target.value); setMotifManquant(false); }} data-admin-t06-motif />
           </label>
+          {motifManquant && <p role="alert" id="admin-t06-motif-manquant" className="admin-t06-alerte" data-admin-t06-motif-manquant>{M.motifManquant}</p>}
           <div className="admin-t06-actions">
             {d.etat === "non-validee" && (
               <button type="button" className="button-primary" disabled={occupe || suspendue}
@@ -164,7 +182,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
           </div>
         </>
       )}
-      {avis && <p role={avis.ton === "erreur" ? "alert" : "status"} data-admin-t06-avis>{avis.texte}</p>}
+      {avis && <p ref={annonce} tabIndex={-1} role={avis.ton === "erreur" ? "alert" : "status"} data-admin-t06-avis>{avis.texte}</p>}
     </section>
   );
 }

@@ -11,6 +11,7 @@ import { definitionRatioSpatial } from "../lib/geodata/ratio-spatial.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { coucheConsultable } from "./geodata/consultation.js";
 import { calculerRatioSpatial } from "./geodata/ratio-spatial.js";
+import { memeContour } from "../lib/geodata/zone-contour.js";
 
 /**
  * ASP-L15b : résultats Studio 05 versionnés. Le client désigne des entrées (révision de zone, version
@@ -38,7 +39,7 @@ const demandeEnregistrement = z.strictObject({
 const SERIALISATION_IMPOSSIBLE = "40001";
 
 /** Limites déclarées par la définition L05, recopiées sans ajout. */
-const LIMITES_RATIO = [
+export const LIMITES_RATIO = [
   definitionRatioSpatial.usage, definitionRatioSpatial.exclusions,
   definitionRatioSpatial.territoire, definitionRatioSpatial.periode,
 ];
@@ -261,11 +262,12 @@ export async function relireResultat05(
   if (!ligne || !representation) return { etat: "indisponible", motif: "absent" };
   if (!espace) return { etat: "indisponible", motif: "indisponible" };
 
-  const [zone] = await requete<{ revision: number }>(
-    "SELECT revision FROM geodata_zones WHERE id = $1 AND espace_id = $2 AND nature = 'zone' AND etat = 'active'",
+  const [zone] = await requete<{ revision: number; revision_geometrie: number | null }>(
+    "SELECT revision, revision_geometrie FROM geodata_zones WHERE id = $1 AND espace_id = $2 AND nature = 'zone' AND etat = 'active'",
     [ligne.zone_id, espace], ex);
   if (!zone) return { etat: "indisponible", motif: "indisponible" };
-  if (zone.revision !== ligne.zone_revision) return { etat: "indisponible", motif: "zone_divergente" };
+  // Migration 0183 : une zone seulement renommée garde le contour mesuré.
+  if (!memeContour(zone, ligne.zone_revision)) return { etat: "indisponible", motif: "zone_divergente" };
 
   const couche = await coucheConsultable(espace, ligne.couche_id, ex);
   if (!couche) return { etat: "indisponible", motif: "indisponible" };
@@ -280,7 +282,7 @@ export async function relireResultat05(
   if (forte) {
     const enregistree = mesureDuResultat(ligne.resultat);
     const calcul = await calculerRatioSpatial(ex, utilisateur, {
-      zoneId: ligne.zone_id, revisionZone: ligne.zone_revision, coucheId: ligne.couche_id,
+      zoneId: ligne.zone_id, revisionZone: zone.revision, coucheId: ligne.couche_id,
       versionId: ligne.version_id, empreinte: ligne.empreinte,
     });
     if (calcul.statut !== 200) return { etat: "indisponible", motif: "indisponible" };

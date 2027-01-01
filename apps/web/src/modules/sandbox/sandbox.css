@@ -1541,6 +1541,9 @@
 .sandbox-planche .planche-info dd {
   margin: 0;
 }
+.sandbox-planche .planche-info dd[data-planche-info-bim-type-lu] {
+  overflow-wrap: anywhere;
+}
 .sandbox-planche .planche-bascule {
   display: flex;
   align-items: center;
@@ -5803,6 +5806,27 @@
   display: flex;
   align-items: center;
 }
+/* IFC sans unité : liste et bouton au doigt, taille obtenue mise en avant. */
+.sandbox-planche .planche-ifc-unite-choix {
+  display: grid;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-ifc-unite-choix select {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: var(--flottant-fond);
+  color: inherit;
+}
+.sandbox-planche .planche-ifc-unite-taille {
+  margin: 0.6rem 0;
+  font-weight: 600;
+}
+.sandbox-planche .planche-ifc-unite button {
+  min-height: 44px;
+}
 /* Une ligne amenée à l'écran ne se cache pas sous l'en-tête, qui reste en haut du panneau. */
 .sandbox-planche .planche-panneau {
   scroll-padding-top: 4.5rem;
@@ -7308,6 +7332,26 @@
   margin: 0 0 4px 22px;
   color: rgba(29, 42, 37, 0.7);
 }
+.sandbox-planche .planche-ifc-coches small[data-planche-import-ifc-couleurs] > span {
+  display: block;
+}
+.sandbox-planche .planche-ifc-coches small[data-planche-import-ifc-couleurs] > .planche-ifc-matieres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 2px 0;
+}
+.sandbox-planche .planche-ifc-matieres > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-ifc-matieres .planche-pastille {
+  width: 11px;
+  height: 11px;
+}
 .sandbox-planche .planche-ifc-constats {
   list-style: none;
   margin: 0 0 6px;
@@ -7366,7 +7410,7 @@
 }
 /* (LOD-V) Objets reçus dont un vide n'est pas percé : un par ligne, liste bornée en hauteur. */
 .sandbox-planche .planche-ifc-vides ul {
-  max-height: 12em;
+  max-height: 18em;
   margin: 4px 0 8px;
   padding: 0;
   overflow-y: auto;
@@ -7378,6 +7422,43 @@
 }
 .sandbox-planche .planche-ifc-vides small {
   display: block;
+}
+.sandbox-planche .planche-ifc-vides summary {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 10px 0;
+  box-sizing: border-box;
+  cursor: pointer;
+  list-style: none;
+}
+.sandbox-planche .planche-ifc-vides summary::-webkit-details-marker {
+  display: none;
+}
+.sandbox-planche .planche-ifc-vides summary > svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+.sandbox-planche .planche-ifc-vides[open] summary > svg:first-child {
+  transform: rotate(90deg);
+}
+/* Import : noms lisibles à gauche, nombres alignés à droite dans la marge du cadre. */
+.sandbox-planche .planche-ifc-import .planche-dxf-calques {
+  font-family: inherit;
+}
+.sandbox-planche .planche-ifc.planche-ifc-import .planche-dxf-calques div {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.sandbox-planche .planche-ifc-import .planche-dxf-calques dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-ifc-import .planche-dxf-calques .est-total {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(27, 77, 66, 0.2);
+  font-weight: 600;
 }
 /* Cas 2, lot 3 : relevé du Contrôle (tolérances, parcours, correction), fond DAO, pièces du permis. */
 .sandbox-planche .planche-controle-releve {
@@ -7532,14 +7613,27 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
-/* Panneau étroit (téléphone) : les cinq colonnes tiennent dans la largeur, en français comme en anglais. */
-@media (max-width: 760px) {
-  .sandbox-planche .planche-rapport-echange {
-    font-size: 0.8125rem;
+/* Téléphone : le nom de la ligne passe au-dessus de ses quatre nombres, qui tiennent alors dans le panneau. */
+@media (max-width: 640px) {
+  .sandbox-planche .planche-rapport-echange tr {
+    display: grid;
+    grid-template-columns: 3fr 3fr 5fr 3fr;
+    border-bottom: 1px solid var(--atelier-ligne, #dce5df);
   }
   .sandbox-planche .planche-rapport-echange th,
   .sandbox-planche .planche-rapport-echange td {
-    padding-inline: 1px;
+    min-width: 0;
+    border-bottom: 0;
+  }
+  .sandbox-planche .planche-rapport-echange thead th {
+    font-size: 0.6875rem;
+  }
+  .sandbox-planche .planche-rapport-echange tbody th {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+  .sandbox-planche .planche-rapport-echange thead th:first-child {
+    display: none;
   }
 }
 .sandbox-planche .planche-echange-avertissement {
@@ -7577,16 +7671,12 @@
   text-align: left;
   cursor: pointer;
 }
-.sandbox-planche .planche-echange-arbre button::before {
-  content: "";
-  display: inline-block;
-  margin-right: 6px;
-  border: 4px solid transparent;
-  border-left: 6px solid currentColor;
-  vertical-align: 1px;
+.sandbox-planche .planche-echange-arbre button > svg {
+  margin-right: 4px;
+  vertical-align: -3px;
 }
-.sandbox-planche .planche-echange-arbre button[aria-expanded="true"]::before {
-  transform: rotate(90deg) translateX(2px);
+.sandbox-planche .planche-echange-arbre button[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
 }
 .sandbox-planche .planche-echange-arbre small,
 .sandbox-planche .planche-echange-pset summary {
@@ -8417,6 +8507,17 @@
   margin: 4px 0 0;
   font-size: 0.75rem;
   color: var(--atelier-doux);
+}
+/* Avis d'un objet reçu en partie ou plein à tort : même icône et même couleur que le contrôle avant émission. */
+.sandbox-planche .planche-info-avis {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+}
+.sandbox-planche .planche-info-avis svg {
+  flex: none;
+  color: rgba(178, 106, 0, 1);
 }
 /* Cas 4, lot C1, étape 5 : variantes nommées (sélecteur dans la vue, panneau, comparatif ; maquettes c1-etape-5a et 5b). */
 .sandbox-planche .planche-variante {
@@ -12949,4 +13050,9 @@
 /* Bouton principal sur fond foncé : son icône prend la couleur du texte, comme lui. */
 .sandbox-planche .planche-debit-barre .est-principal .sandbox-picto[data-teinte] {
   color: inherit;
+}
+
+/* Nom de fichier long : il passe à la ligne au lieu de sortir du panneau. */
+.sandbox-planche [data-planche-fabricant-lot] li {
+  overflow-wrap: anywhere;
 }

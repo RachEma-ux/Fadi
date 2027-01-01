@@ -1,5 +1,5 @@
 /** Relecture de l’identité, du niveau et du corps d’un objet écrit par la Planche. */
-import { guidIfc } from "./echanges-ifc.js";
+import { globalIdNiveau } from "./echanges-ifc.js";
 import type { Id } from "./geometrie-libre.js";
 import {
   type EntiteIfcStep, type FichierStep, candidatGlobalIdStep, dependDeDefinitionRepetee, enumDe, identiteAmbigue, lireStep, nombreDe, refDe, refsDe, texteDe,
@@ -14,7 +14,7 @@ export interface DemandeQualificationIfc {
   readonly occurrenceId: Id;
   readonly globalId: string;
   readonly classe: string;
-  readonly niveau: { readonly id: Id; readonly altitude: number } | null;
+  readonly niveau: { readonly id: Id; readonly altitude: number; readonly ifc?: { readonly globalId: string } | undefined } | null;
 }
 
 export interface ObjetIfcQualificationRelu {
@@ -69,9 +69,13 @@ function indexerStep(contenu: string) {
   }
   const parGuid = new Map<string, EntiteIfcStep | null>();
   const contenances = new Map<number, (number | null)[]>();
+  const agregations = new Map<number, (number | null)[]>();
   for (const entite of fichier.entites.values()) {
     const guid = candidatGlobalIdStep(entite);
     if (guid !== null) parGuid.set(guid, parGuid.has(guid) ? null : entite);
+    if (entite.type === "IFCRELAGGREGATES") {
+      for (const enfant of refsDe(entite.args[5])) agregations.set(enfant, [...(agregations.get(enfant) ?? []), refDe(entite.args[4])]);
+    }
     if (entite.type !== "IFCRELCONTAINEDINSPATIALSTRUCTURE") continue;
     const parent = refDe(entite.args[5]);
     for (const enfant of refsDe(entite.args[4])) {
@@ -80,7 +84,7 @@ function indexerStep(contenu: string) {
       else contenances.set(enfant, [parent]);
     }
   }
-  return { fichier, parGuid, contenances };
+  return { fichier, parGuid, contenances, agregations };
 }
 
 function verifierMetre(fichier: FichierStep): boolean | "definition-step-dupliquee" {
@@ -195,11 +199,21 @@ export function creerLecteurQualificationIfc(contenu: string, relire: RelireQual
       return { ...etat, ok: false, motif: "niveau-non-resolu" };
     }
 
-    const niveauGlobalId = guidIfc(`niveau|${niveau.id}`);
+    const niveauGlobalId = globalIdNiveau(niveau);
     const etage = step?.parGuid.get(niveauGlobalId);
-    const parents = objetConcordant ? step?.contenances.get(objetConcordant.id) : undefined;
+    // Une volée sans étage propre est dans celui de l'escalier qui l'agrège, à condition qu'il soit seul à le faire.
+    let porteur: EntiteIfcStep | null | undefined = objetConcordant;
+    if (step && objetConcordant?.type === "IFCSTAIRFLIGHT" && !step.contenances.has(objetConcordant.id)) {
+      const agregeants = step.agregations.get(objetConcordant.id) ?? [];
+      const escalier = agregeants.length === 1 && agregeants[0] != null ? step.fichier.entites.get(agregeants[0]) : undefined;
+      if (step.fichier.ambiguites?.agregations.has(objetConcordant.id) || (escalier && identiteAmbigue(step.fichier, escalier))) {
+        return { ...etat, ok: false, motif: "definition-step-dupliquee" };
+      }
+      porteur = escalier?.type === "IFCSTAIR" ? escalier : null;
+    }
+    const parents = porteur ? step?.contenances.get(porteur.id) : undefined;
     if (step && (step.fichier.ambiguites?.globalIds.has(niveauGlobalId)
-      || (objetConcordant && step.fichier.ambiguites?.contenances.has(objetConcordant.id))
+      || (porteur && step.fichier.ambiguites?.contenances.has(porteur.id))
       || parents?.some(id => id !== null && step.fichier.definitionsRepetees?.has(id)))) {
       return { ...etat, ok: false, motif: "definition-step-dupliquee" };
     }

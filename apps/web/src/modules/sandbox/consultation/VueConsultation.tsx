@@ -3,13 +3,14 @@
  * Cadrer. Servie par la page d'un lien de consultation (`PageConsultation`, cas 4, étape 7d) et par la Planche montrée aux
  * membres d'un projet. Rien n'est écrit ; ce composant n'appelle aucun serveur lui-même.
  */
-import { geometrieVisible, inferer, type Modele, type PointClient, type Scene, type Vec3, type VueOutil, definitionsFaceCamera } from "@parcours/sandbox-planche-model";
+import { geometrieVisible, ombresDuLien, inferer, type Modele, type PointClient, type Scene, type Vec3, type TableFuseauSolaire, type VueOutil, definitionsFaceCamera } from "@parcours/sandbox-planche-model";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NOMBRES } from "../../../lib/i18n";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { TRIADE_DEFAUT } from "../planche/triade";
+import { PanneauOmbresLien } from "./PanneauOmbresLien";
 import { VisiteClient } from "./VisiteClient";
 import { VuePlanche, type RappelsVuePlanche } from "../planche/vue-planche";
 import "../sandbox.css";
@@ -46,13 +47,15 @@ export interface ProprietesVueConsultation {
   readonly textures?: RappelsVuePlanche["resoudreTexture"];
   /** Page d'un client : ni axes ni plans de niveau ; les noms des niveaux restent. */
   readonly client?: boolean;
+  /** Heures légales du lieu, lues par le lien ; absent : pas d'étude d'ombres. Identité stable attendue. */
+  readonly lireFuseau?: (zone: string, annee: number) => Promise<TableFuseauSolaire | null>;
   readonly dossier?: ReactNode;
   readonly retour?: ReactNode;
 }
 
 const AUCUN_POINT: readonly PointClient[] = [];
 
-export function VueConsultation({ nom, mention, mesure, modele, textures, client = false, dossier, retour }: ProprietesVueConsultation) {
+export function VueConsultation({ nom, mention, mesure, modele, textures, lireFuseau, client = false, dossier, retour }: ProprietesVueConsultation) {
   const [mode, setMode] = useState<Mode>("orbiter");
   const [sceneActive, setSceneActive] = useState<string | null>(null);
   const [points, setPoints] = useState<readonly Vec3[]>([]);
@@ -61,6 +64,9 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, client
   const [aide, setAide] = useState(true);
   const boutonVisite = useRef<HTMLButtonElement | null>(null);
   const donneesVisite = client ? modele.annotations?.visiteClient : undefined;
+  const ombres = useMemo(() => (lireFuseau ? ombresDuLien(modele) : null), [lireFuseau, modele]);
+  const [vueOmbres, setVueOmbres] = useState<VuePlanche | null>(null);
+  const boutonOmbres = useRef<HTMLButtonElement | null>(null);
   const hoteRef = useRef<HTMLDivElement | null>(null);
   const vueRef = useRef<VuePlanche | null>(null);
   const modeRef = useRef<Mode>("orbiter");
@@ -100,6 +106,7 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, client
     v.rendre();
     return () => {
       setVisite(null);
+      setVueOmbres(null);
       v.detruire();
       vueRef.current = null;
       delete fenetreRecette().fadiConsultation;
@@ -110,6 +117,7 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, client
     if (!vueRef.current || !hoteRef.current) return;
     setMode("orbiter");
     setPoints([]);
+    setVueOmbres(null);
     vueRef.current.majSurcouche(null, []);
     vueRef.current.poserTriade({ ...TRIADE_DEFAUT, visible: false }, "");
     setVisite({ vue: vueRef.current, zone: hoteRef.current });
@@ -120,6 +128,42 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, client
     setAide(false);
     requestAnimationFrame(() => boutonVisite.current?.focus({ preventScroll: true }));
   }, []);
+  const basculerOmbres = useCallback(() => setVueOmbres((v) => (v ? null : vueRef.current)), []);
+  const fermerOmbres = useCallback(() => {
+    setVueOmbres(null);
+    boutonOmbres.current?.focus({ preventScroll: true });
+  }, []);
+  // Sur ordinateur, le panneau prend le coin du repère des axes, qui en change. La vue d'ensemble se cadre dans la place qui
+  // reste, tant que la personne n'a pas bougé la vue elle-même.
+  const cadrage = useRef<string | null>(null);
+  const degager = useCallback(() => {
+    const v = vueRef.current, p = hoteRef.current?.parentElement?.querySelector<HTMLElement>("[data-consultation-ombres]"), e = v?.emprise();
+    if (!v || !p || !e || (cadrage.current !== null && cadrage.current !== JSON.stringify(v.etatCamera()))) return;
+    const large = window.innerWidth > 700;
+    v.cadrer(e, { gauche: 0, droite: large ? p.offsetWidth + 24 : 0, haut: 0, bas: large ? 0 : p.offsetHeight });
+    cadrage.current = JSON.stringify(v.etatCamera());
+  }, []);
+  const sceneRef = useRef(sceneActive);
+  sceneRef.current = sceneActive;
+  useEffect(() => {
+    if (!vueOmbres) return;
+    if (window.innerWidth > 700) vueOmbres.poserTriade({ ...TRIADE_DEFAUT, coin: "haut-gauche" }, "");
+    cadrage.current = sceneRef.current === null ? null : "scène";
+    degager();
+    return () => { if (vueRef.current === vueOmbres) vueOmbres.poserTriade(TRIADE_DEFAUT, ""); };
+  }, [vueOmbres, degager]);
+  useEffect(() => {
+    if (!ombres || visite) return;
+    const touche = (e: globalThis.KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.("input, select, textarea")) return;
+      if (e.key.toLowerCase() === "o") basculerOmbres();
+      else if (e.key === "Escape" && vueOmbres) fermerOmbres();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", touche);
+    return () => window.removeEventListener("keydown", touche);
+  }, [ombres, visite, vueOmbres, basculerOmbres, fermerOmbres]);
   useEffect(() => {
     if (!donneesVisite || visite) return;
     const touche = (e: globalThis.KeyboardEvent) => {
@@ -173,17 +217,19 @@ export function VueConsultation({ nom, mention, mesure, modele, textures, client
             {longueur ? <strong data-consultation-longueur>{longueur}</strong> : t(points.length === 1 ? "consultation.mesure.second" : "consultation.mesure.consigne")} <small>{t("consultation.mesure.aide")}</small>
           </p>
         )}
-        {donneesVisite && !visite && (
+        {donneesVisite && !visite && !vueOmbres && (
           <button ref={boutonVisite} type="button" className="consultation-visiter" onClick={visiter} aria-keyshortcuts="v" title={`${t("consultation.visiter")} (V)`} data-consultation-visiter>
             <Pictogramme picto={{ nom: "walk", source: "tabler", teinte: "camera" }} />{t("consultation.visiter")}
           </button>
         )}
+        {ombres && lireFuseau && vueOmbres && <PanneauOmbresLien ombres={ombres} vue={vueOmbres} lireFuseau={lireFuseau} onTaille={degager} onFermer={fermerOmbres} />}
         {donneesVisite && visite && <VisiteClient donnees={donneesVisite} points={modele.annotations?.pointsClient ?? AUCUN_POINT} vue={visite.vue} zone={visite.zone} aide={aide} onAide={setAide} onQuitter={quitter} />}
       </div>
       {dossier}
       <footer className="consultation-barre" role="toolbar">
         <button type="button" aria-pressed={mode === "orbiter"} onClick={() => choisirMode("orbiter")} data-consultation-mode="orbiter">{t("consultation.orbiter")}</button>
         {(mesure || !client) && <button type="button" aria-pressed={mode === "mesurer"} disabled={!mesure} title={mesure ? undefined : t("consultation.mesure.interdite")} onClick={() => choisirMode("mesurer")} data-consultation-mode="mesurer">{t("consultation.mesurer")}</button>}
+        {ombres && <button ref={boutonOmbres} type="button" aria-pressed={vueOmbres !== null} aria-keyshortcuts="o" title={`${t("consultation.ombres")} (O)`} onClick={basculerOmbres} data-consultation-ombres-ouvrir>{t("consultation.ombres")}</button>}
         <button type="button" onClick={cadrer} data-consultation-cadrer>{t("consultation.cadrer")}</button>
       </footer>
     </main>

@@ -16,6 +16,7 @@ import { FORMAT_MANIFESTE_REFERENCE_SITE, manifesteReferenceSite, PROGRAMME_BUCK
 import { coupleEcritPresDe, imageSansMetadonnees, normaliserNombres, photoSansMetadonnees, texteSitue, type Modele } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { AGENTS, champsServis, COMMUNS, DOCUMENTS, FORMES, RETIRES, type Document, type Forme } from "./position-formes.js";
+import { masquerValeursProposees } from "./position-phrases.js";
 import { nomDePropriete, nomSitue, PROPRIETE_MASQUEE, proprieteServie } from "./position-proprietes.js";
 import { degresDe } from "./position-degres.js";
 import { requeteDeProjet } from "./requete-projet.js";
@@ -115,8 +116,8 @@ const TUILE = /\/\d{1,2}\/\d+\/\d+(?:@\dx)?(?:\.\w+)?(?:[?#]|$)|[?&](?:bbox|cent
  * Copie de `corps` réduite aux champs déclarés, sans la position. `origines` : origines connues du projet, la première
  * étant celle du modèle.
  */
-export function sansPosition(corps: unknown, origines: readonly Origine[], forme: Pick<Forme, "champs" | "dictionnaires" | "avec"> = {}): unknown {
-  const { champs, dictionnaires } = champsServis(forme);
+export function sansPosition(corps: unknown, origines: readonly Origine[], forme: Pick<Forme, "champs" | "dictionnaires" | "phrases" | "avec"> = {}): unknown {
+  const { champs, dictionnaires, phrases } = champsServis(forme);
   const permis = (k: string) => COMMUNS.has(k) || champs.has(k);
   const proche = (x: number, y: number, connues: readonly Origine[]): Origine | undefined =>
     connues.find(([ox, oy]) => Math.abs(x - ox) < PORTEE && Math.abs(y - oy) < PORTEE && Math.hypot(ox, oy) > 2 * PORTEE);
@@ -185,8 +186,10 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
     for (const [k, x] of Object.entries(v)) {
       if (RETIRES.has(k)) copie[k] = VIDEES.has(k) ? "" : null;
       else if (SYSTEMES.has(k)) copie[k] = typeof x === "string" && x ? REPERE_LOCAL : null;
+      else if (typeof x === "string" && phrases.has(k)) copie[k] = PROPRIETE_MASQUEE;
       else if (permis(k) || (libre && !situe(k))) copie[k] = quantite && estNombre(x) ? x : visiter(x, ici, k, ajout);
     }
+    if (phrases.size) masquerValeursProposees(v, copie);
     // Un point dit cadastral est toujours ramené au repère local, même sans origine connue.
     const x = nombre(v["x"]), y = nombre(v["y"]);
     if (Number.isFinite(x) && Number.isFinite(y)) {
@@ -205,6 +208,8 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
     if (estObjet(v["elevation"])) copie["elevation"] = null;
     // Données du site déclarées : la source et la note sont des phrases libres.
     if ("approachStatus" in v && "note" in v) Object.assign(copie, { source: "", note: "" });
+    // Espace repris du programme : sa note est une phrase libre, qui peut nommer le lieu.
+    if ("exampleId" in v && typeof v["notes"] === "string") copie["notes"] = PROPRIETE_MASQUEE;
     // Empreinte de la parcelle transmise : elle permettrait d'en vérifier une devinée.
     if (cle === "transmission" && "signature" in copie) copie["signature"] = null;
     // Empreinte du document entier d'une fusion, valeurs masquées comprises.
@@ -520,15 +525,22 @@ const sansTexteSitue = <T>(v: T, connues: readonly Origine[], cle = ""): T => (t
 const REFERENCES_PUBLICATION = ["format", "etude", "etudeRevision", "projet", "empreinte"] as const;
 /** Rubriques d'un rapport de Studio 05 ou 06 servies sans le site, textes relus. Une rubrique ajoutée plus tard se déclare ici, ou reste chez l'auteur. */
 const RUBRIQUES_RAPPORT = [
-  "format", "etude", "etudeRevision", "projet", "sources", "limites", "conclusion", "statuts", "recit",
+  "format", "etude", "etudeRevision", "projet", "sources", "limites", "conclusion", "statuts", "recit", "resultats",
   "question", "perimetre", "usage", "conventions", "methodes", "scenarios", "comparaison",
 ] as const satisfies readonly (keyof RapportSite | keyof RapportEconomique)[];
 /** Rubriques servies sous une autre forme, ou jamais. */
-type RubriqueReduite = "cadre" | "referenceSite" | "contexteSite";
+type RubriqueReduite = "cadre" | "referenceSite" | "contexteSite" | "zoneEtude" | "limiteEmprise";
 /** Une rubrique nouvelle d'un rapport doit être classée : ce type cesse sinon d'être `never`. */
 export type RubriqueNonClassee = Exclude<keyof RapportSite | keyof RapportEconomique, (typeof RUBRIQUES_RAPPORT)[number] | RubriqueReduite>;
 const CADRE_SERVI = ["nom", "question", "phase", "scenario"] as const satisfies readonly (keyof RapportSite["cadre"])[];
 const prendre = (o: Json, champs: readonly string[]): Json => Object.fromEntries(champs.flatMap((c) => (c in o ? [[c, o[c]]] : [])));
+
+/** Limite d'emprise sans le nom de son document, libre et souvent parlant ; son empreinte suffit à le reconnaître. */
+function limiteSansNom(limite: unknown): Json {
+  if (!estObjet(limite) || !estObjet(limite["document"])) return {};
+  const document = { nom: NOM_MASQUE, ...prendre(limite["document"], ["empreinte"]) };
+  return { limiteEmprise: { ...prendre(limite, ["format", "valeurM2", "reference", "dateDocument"]), document } };
+}
 
 /**
  * Publication figée d'une étude, sans le site : de sa référence ne reste que le manifeste des lectures (celui des rapports
@@ -544,6 +556,7 @@ export function publicationSansSite<T extends { readonly rapport: object }>(publ
       ...prendre(rapport, RUBRIQUES_RAPPORT),
       ...("referenceSite" in rapport ? { referenceSite: manifesteDe(rapport["referenceSite"]) } : {}), ...("contexteSite" in rapport ? { contexteSite: null } : {}),
       ...(estObjet(rapport["zoneEtude"]) ? { zoneEtude: { nom: NOM_MASQUE, surfaceM2: rapport["zoneEtude"]["surfaceM2"] ?? null } } : {}),
+      ...limiteSansNom(rapport["limiteEmprise"]),
       ...(estObjet(rapport["cadre"]) ? { cadre: { ...prendre(rapport["cadre"], CADRE_SERVI), territoire: POSITION_MASQUEE } } : {}),
     },
   };

@@ -1,10 +1,11 @@
+import { CONTRAINTES_MAX } from "@parcours/domain-model";
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
-import { ChoixCouche } from "./CriteresEtPoids";
+import { ChoixCouche, phraseMaximum } from "./CriteresEtPoids";
 import { MComparaison } from "./messages";
 import {
-  CONTROLE_SEUIL, contrainteVide, controlerContrainte, lireNombre, METHODE_PART_COUVERTE, seuilExtreme,
+  CONTROLE_SEUIL, contrainteVide, controlerContrainte, lireNombre, METHODE_PART_COUVERTE, placeRestante, seuilExtreme,
   type LigneContrainte, type SaisieCriteres,
 } from "./saisie-criteres";
 import { SectionPliee } from "./SectionPliee";
@@ -120,6 +121,9 @@ export function ContraintesDures({ saisie, lectures, lectureSeule, sources, reli
 }) {
   const [nouvelle, setNouvelle] = useState<string | null>(null);
   const { contraintes } = saisie;
+  const id = useId();
+  const place = placeRestante(contraintes, CONTRAINTES_MAX);
+  const pleine = place <= 0;
   const lues = sources.etat === "prete" ? sources.sources : null;
   const admise = [METHODE_PART_COUVERTE, CONTROLE_SEUIL].every(methode => lues?.methodes.includes(methode));
   const changer = (ligne: LigneContrainte) =>
@@ -153,18 +157,19 @@ export function ContraintesDures({ saisie, lectures, lectureSeule, sources, reli
                     <span>{MComparaison.mesure.lancement}</span>{" "}<span>{MComparaison.criteres.valeurNonSaisie}</span></p>}
               </div>
             </fieldset>}
-            {!lectureSeule && <button type="button" onClick={() => changer({ ...ligne, retire: !ligne.retire })}>
+            {!lectureSeule && <button type="button" disabled={ligne.retire && pleine} onClick={() => changer({ ...ligne, retire: !ligne.retire })}>
               {ligne.retire ? M.retablir : M.retirer}
             </button>}
           </SectionPliee>;
         })}
       </div>}
       {!lectureSeule && <>
-        <button type="button" className="as-critere-ajout" disabled={!admise} onClick={() => {
+        <button type="button" className="as-critere-ajout" disabled={!admise || pleine} aria-describedby={id} onClick={() => {
           const id = crypto.randomUUID();
           setNouvelle(id);
           modifier({ ...saisie, contraintes: [...contraintes, contrainteVide(id)] });
         }}><Icon name="plus" size={16} />{M.ajouter}</button>
+        <p role="status" id={id}>{phraseMaximum(M, CONTRAINTES_MAX, place)}</p>
         {pied}
       </>}
     </div>

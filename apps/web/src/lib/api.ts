@@ -1,7 +1,8 @@
 import type {
   StudioDifferenceDocuments, StudioDocument, StudioDossierConception, StudioEnvelope, StudioFeuilleComposeeDefinition, StudioPhaseWorkflow, StudioSheetTitleBlock, StudioVueDocumentaire,
 } from "@parcours/atelier-model";
-import type { AbsentConversion, CodeRefusDalleP118, CodeRefusPoteauP118, RapportDallesP118, RapportFacadeP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
+import type { AbsentConversion, CodeRefusDalleP118, CodeRefusPoteauP118, RapportDallesP118, RapportFacadeP118, RapportLocauxP118, RapportPoteauxP118 } from "@parcours/atelier-model/studio-exemples";
+import { signalDuCompte } from "./envois-du-compte";
 /**
  * Client HTTP minimal vers `apps/api`. Toujours `credentials: "include"`
  * (cookie de session httpOnly) ; jamais de jeton stocké en `localStorage`
@@ -39,6 +40,8 @@ export class ApiError extends Error {
     public readonly serverMessage: string | null = null,
     /** Corps complet de la réponse d'erreur (ex. valeur courante lors d'un conflit 409). */
     public readonly body: unknown = null,
+    /** Délai demandé par le serveur avant un nouvel essai (`Retry-After`, en secondes), s'il en donne un. */
+    public readonly attendreSecondes: number | null = null,
   ) {
     super(serverMessage ?? code);
   }
@@ -59,7 +62,36 @@ export function estSessionPerdue(err: unknown): err is ApiError {
   return err instanceof ApiError && err.status === 401 && err.code === "authentication_required";
 }
 
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/** `Retry-After` en secondes ; une date ou un texte illisible ne donne pas de délai inventé. */
+export function delaiDemande(entete: string | null): number | null {
+  if (entete === null || !/^\d{1,5}$/.test(entete.trim())) return null;
+  return Number(entete);
+}
+
+/**
+ * L'étude est occupée par une autre écriture (503 `etude_occupee`) : le serveur répond et n'a rien écrit. Ce n'est pas une
+ * panne : les écritures ne passent pas en pause, la demande se refait telle quelle.
+ */
+export const estEtudeOccupee = (err: unknown): err is ApiError => err instanceof ApiError && err.code === "etude_occupee";
+/** Demandes refaites d'office quand l'étude est occupée, et attente entre deux ; ensuite le message du serveur s'affiche. */
+const REPRISES_OCCUPEE = 2;
+const PAUSE_OCCUPEE_MS = 5_000;
+
+/** `reprises` : à zéro quand l'appelant a sa propre file (Atelier). Une demande ne se refait jamais sous un autre compte. */
+export async function request<T>(path: string, init?: RequestInit, reprises = REPRISES_OCCUPEE): Promise<T> {
+  const compte = signalDuCompte();
+  for (let reste = reprises; ; reste--) {
+    try {
+      return await demander<T>(path, init);
+    } catch (err) {
+      if (!estEtudeOccupee(err) || reste <= 0 || init?.signal?.aborted) throw err;
+      await new Promise((r) => setTimeout(r, PAUSE_OCCUPEE_MS));
+      if (compte.aborted) throw err;
+    }
+  }
+}
+
+async function demander<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -71,6 +103,11 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     // Pas de réponse du tout : le serveur est déclaré injoignable (les écritures passent en attente, une sonde relit /health).
     if (isNetworkError(err)) reachability.markUnreachable();
     throw err;
+  }
+  const occupee = res.status === 503 ? await lireEtudeOccupee(res) : null;
+  if (occupee) {
+    reachability.markReachable();
+    throw occupee;
   }
   if (GATEWAY_STATUSES.has(res.status)) {
     // Un relais répond à la place du serveur (tunnel fermé, API arrêtée) : même traitement qu'une absence de réponse.
@@ -85,11 +122,15 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const code = (body && typeof body === "object" && "error" in body ? String((body as { error: unknown }).error) : null) ?? `http_${res.status}`;
     const message = body && typeof body === "object" && "message" in body ? String((body as { message: unknown }).message) : null;
-    const err = new ApiError(res.status, code, message, body);
+    const err = new ApiError(res.status, code, message, body, delaiDemande(res.headers.get("retry-after")));
     if (estSessionPerdue(err)) for (const f of [...ecouteursSessionPerdue]) { try { f(err); } catch { /* un écouteur ne bloque pas l'erreur */ } }
     throw err;
   }
   return body as T;
+}
+async function lireEtudeOccupee(res: Response): Promise<ApiError | null> {
+  const corps = (await res.json().catch(() => null)) as { error?: unknown; message?: unknown } | null;
+  return corps?.error === "etude_occupee" ? new ApiError(res.status, "etude_occupee", typeof corps.message === "string" ? corps.message : null, corps) : null;
 }
 /** Même appel, pour les modules d'API voisins (journal d'activité, `lib/journal-activite.ts`). */
 export { request as apiRequest };
@@ -1154,6 +1195,8 @@ export interface StudioExempleRapport {
       absents: AbsentConversion[];
       refus: { famille: string; id: string; raison: string; code?: CodeRefusPoteauP118 | CodeRefusDalleP118; sourceId?: string; repere?: string }[];
       poteaux?: RapportPoteauxP118;
+      /** Conversion 7 : espaces déclarés repris en données de source. */
+      locaux?: RapportLocauxP118;
       /** Conversion 4 (LOD-S2) : dalles reprises, vides, aires en plan dérivées. */
       dalles?: RapportDallesP118;
       /** Conversion 6 : baies du projet retenu, motifs écrits, croisements signalés, éléments non représentés. */
@@ -1667,8 +1710,8 @@ export const api = {
     return body as DrawingExportRecord;
   },
   /** Import IFC (lot 6) : le fichier brut est lu par le serveur (web-ifc), les produits deviennent des représentations importées. */
-  importAtelierIfc: async (projectId: string, file: Blob, fileName: string): Promise<{ source: string; revision: number; lots: number; rapport: import("@parcours/atelier-model").RapportEchange }> => {
-    const res = await fetch(`/projects/${projectId}/atelier/import-ifc`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(fileName) }, body: file });
+  importAtelierIfc: async (projectId: string, file: Blob, fileName: string, metresParUnite?: number): Promise<{ source: string; revision: number; lots: number; rapport: import("@parcours/atelier-model").RapportEchange }> => {
+    const res = await fetch(`/projects/${projectId}/atelier/import-ifc`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(fileName), ...(metresParUnite === undefined ? {} : { "X-Ifc-Unite": String(metresParUnite) }) }, body: file });
     const body: unknown = await res.json().catch(() => null);
     if (!res.ok) {
       const b = body as { erreur?: string; error?: string; message?: string; details?: { message?: string }[] } | null;
@@ -1890,14 +1933,14 @@ export const api = {
     return { blob: await res.blob(), nom: m ? decodeURIComponent(m[1]!) : "solide.step" };
   },
   /** Import d'un fichier STEP (P2-1) : un solide exact sur le niveau, calculé par le serveur. */
-  importStep: async (projectId: string, niveauId: string, fichier: File): Promise<{ source: string; revision: number }> => {
+  importStep: async (projectId: string, niveauId: string, fichier: File): Promise<{ source: string; revision: number; nonReprises: number }> => {
     const res = await fetch(`/projects/${projectId}/atelier/import-step?niveauId=${encodeURIComponent(niveauId)}`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(fichier.name) }, body: await fichier.arrayBuffer() });
-    const corps = (await res.json().catch(() => null)) as { source?: string; revision?: number; message?: string; details?: { message: string }[]; conflits?: { motif: string }[] } | null;
+    const corps = (await res.json().catch(() => null)) as { source?: string; revision?: number; nonReprises?: number; message?: string; details?: { message: string }[]; conflits?: { motif: string }[] } | null;
     if (!res.ok) throw new ApiError(res.status, `http_${res.status}`, corps?.message ?? corps?.details?.[0]?.message ?? corps?.conflits?.[0]?.motif ?? null, null);
-    return { source: corps?.source ?? fichier.name, revision: corps?.revision ?? 0 };
+    return { source: corps?.source ?? fichier.name, revision: corps?.revision ?? 0, nonReprises: corps?.nonReprises ?? 0 };
   },
   postAtelierCommands: (projectId: string, enveloppe: AtelierEnveloppe) =>
-    request<AtelierCommandsResponse>(`/projects/${projectId}/atelier/commands`, { method: "POST", body: JSON.stringify(enveloppe) }),
+    request<AtelierCommandsResponse>(`/projects/${projectId}/atelier/commands`, { method: "POST", body: JSON.stringify(enveloppe) }, 0),
   postAtelierEssai: (projectId: string, enveloppe: AtelierEnveloppe) =>
     request<AtelierEssaiResponse>(`/projects/${projectId}/atelier/commands/essai`, { method: "POST", body: JSON.stringify(enveloppe) }),
   postAtelierAnnuler: (projectId: string, body: { requestId: string; baseRevision: number; journalId?: string }) =>

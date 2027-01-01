@@ -68,8 +68,8 @@ describe("X-435 : dessin et révision du même instant", () => {
     expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
     const r1 = (await client.get(`/projects/${pid}/atelier/model`)).body.modele;
     expect((await commande(client, pid, 1, [mur("m2")])).status).toBe(200);
-    const original = versionsAtelier.journalDepuis;
-    const journal = vi.spyOn(versionsAtelier, "journalDepuis").mockImplementationOnce(async (...args) => {
+    const original = versionsAtelier.remonterJournal;
+    const journal = vi.spyOn(versionsAtelier, "remonterJournal").mockImplementationOnce(async (...args) => {
       expect((await commande(client, pid, 2, [mur("m3")])).status).toBe(200);
       return original(...args);
     });
@@ -82,6 +82,20 @@ describe("X-435 : dessin et révision du même instant", () => {
     } finally {
       journal.mockRestore();
     }
+  });
+
+  it("une entrée lourde, petite en base, est pesée à sa taille lue : refusée avant la lecture, et reconstituée si elle tient", async () => {
+    const client = await registerAndLogin("instant-poids@example.com");
+    const pid = await projetVide(client);
+    expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
+    expect((await commande(client, pid, 1, [mur("m2")])).status).toBe(200);
+    const poser = (mo: number) => pool.query("UPDATE atelier_commands SET inverse = jsonb_set(inverse, '{params,diff}', COALESCE(inverse #> '{params,diff}', '{}') || jsonb_build_object('mo', $2::float)) WHERE project_id = $1 AND result_revision = 2", [pid, mo]);
+    await poser(1e6);
+    const refus = await client.get(`/projects/${pid}/atelier/model?revision=1`);
+    expect(refus.status).not.toBe(200);
+    expect(JSON.stringify(refus.body)).toContain("Relire cette révision demande environ");
+    await poser(1);
+    expect((await client.get(`/projects/${pid}/atelier/model?revision=1`)).status).toBe(200);
   });
 
   it("rapporte les révisions réellement lues par les routes secondaires et refuse un essai périmé", async () => {
@@ -1436,6 +1450,45 @@ describe("LOD-5 · réouverture native BCF en DB-3", () => {
     expect((await auteur.get(`${base}/model?revision=1`)).body.modele).toEqual(modele);
     expect((await auteur.get(original)).body).toEqual(originalAvant);
   }, 120_000);
+
+  it("PL2-038 : observation rattachée au noyau d'ascenseur, relue sur la même révision et refusée au lecteur", async () => {
+    const { atelierIfcAncragesBcf, empreinteDe, exporterBcf, importerBcf, vues3D } = await import("@parcours/atelier-model");
+    const auteur = await registerAndLogin("pl2038-auteur@example.com");
+    const lecteur = await registerAndLogin("pl2038-lecteur@example.com");
+    const pid = await projetVide(auteur);
+    expect((await partager(auteur, pid, "pl2038-lecteur@example.com", "lecteur")).status).toBe(201);
+    const base = `/projects/${pid}/atelier`;
+    // La gaine touche la face du mur m1 (0,1 m de son axe) : sans contact, le noyau serait refusé.
+    const gaine = [pt(1, 0.1), pt(3, 0.1), pt(3, 2.5), pt(1, 2.5)];
+    expect((await auteur.post(`${base}/commands`).send(enveloppe("pl2038-noyau", 0, [
+      niveau,
+      { type: "niveau.creer", params: { id: "r1", nom: "R+1", elevation: 3.2, hauteur: 3.2 } },
+      { type: "niveau.creer", params: { id: "r2", nom: "R+2", elevation: 6.4, hauteur: 3.2 } },
+      mur("m1"),
+      { type: "dalle.creer", params: { id: "dalle", nom: "Dalle", niveauId: "r1", contour: [pt(0, 0), pt(6, 0), pt(6, 5), pt(0, 5)], trous: [gaine], epaisseur: m(0.25) } },
+      { type: "objet.creer", params: { id: "gaine", classe: "espace", niveauId: "rdc", params: { polygones: [{ contour: gaine, trous: [] }], nom: "Gaine", niveauHautId: "r2" } } },
+      { type: "noyau.ascenseur.enregistrer", params: { nom: "Noyau", gaineId: "gaine", murIds: ["m1"], tremies: [{ dalleId: "dalle", empreinteContour: empreinteDe(gaine) }] } },
+    ]))).status).toBe(200);
+    const { modele, nativeId } = (await auteur.get(`${base}/model?revision=1`)).body;
+    const noyau = (Object.values(modele.objets) as { id: string; classe: string }[]).find((o) => o.classe === "noyau:ascenseur")!.id;
+    const source = { flux: "atelier" as const, projet: pid, modele: nativeId, revision: 1 };
+    const projet = { id: pid, nom: "Atelier test", code: "P.1" };
+    const horodatage = "2026-12-25T00:00:00.000Z";
+    const preuve = { source, ...atelierIfcAncragesBcf(modele, { projet, revision: 1, horodatage }) };
+    expect(preuve.produits.get(noyau)).toMatch(/^[0-3][0-9A-Za-z_$]{21}$/);
+    const camera = { position: { x: 2, y: -3, z: 4 }, cible: { x: 0, y: 0, z: 1 } };
+    const observation = enveloppe("pl2038-vue", 1, [{ type: "vue3d.enregistrer", params: { id: "v-noyau", nom: "Observation", camera, liaisonBcf: { source, objets: [noyau] } } }]);
+    expect((await lecteur.post(`${base}/commands`).send(observation)).status).toBe(403);
+    expect((await auteur.get(`${base}/model`)).body.revision).toBe(1);
+    expect((await auteur.post(`${base}/commands`).send(observation)).status).toBe(200);
+    // Le lecteur relit l'observation et son noyau, sans pouvoir la modifier.
+    const relu = await lecteur.get(`${base}/model`);
+    expect(relu.body.revision).toBe(2);
+    expect(vues3D(relu.body.modele).find((v) => v.id === "v-noyau")?.params.liaisonBcf).toMatchObject({ source, objets: [noyau] });
+    const fichiers = exporterBcf(relu.body.modele, { projet, preuves: [preuve], horodatage, auteur: "recette", champDeVision: 45 }).fichiers;
+    expect(importerBcf(fichiers, 10, [preuve]).vues[0]).toMatchObject({ liaisonBcf: { source, objets: [noyau] } });
+    expect(importerBcf(fichiers, 10, [{ ...preuve, source: { ...source, revision: 2 } }]).vues[0]?.liaisonBcf?.objets).toEqual([]);
+  });
 
   it("Studio : le sujet BCF ancre object_ids et revision_id sur le produit exact, jamais après changement de tête", async () => {
     const { STUDIO_CONTRACT, studioExporterBcf, studioGuidBcf, studioLireBcf, studioSujetsBcf } = await import("@parcours/atelier-model");

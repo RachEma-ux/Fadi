@@ -57,6 +57,20 @@ describe("F16 lot 3 : pinceau de propriétés", () => {
     expect(resumeModelePinceau(m, p1)).toEqual({ nom: "P1", classe: "IfcColumn", type: "Poteau 30×30", jeux: 1, proprietes: 2, codes: [] });
   });
 
+  it("un nom de type lu dans un fichier est recopié entier, même plus long que la saisie", () => {
+    const { m, p1, p2 } = scene();
+    const nom = "Poteau préfabriqué ".repeat(6).trim(), occ = m.racine.occurrences[p1]!, def = m.definitions[occ.definition]!;
+    const recu: Modele = { ...m, definitions: { ...m.definitions, [def.id]: { ...def, donnees: { ifc: { typeObjet: { nom, utilisateur: true } } } } }, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [p1]: { ...occ, ifc: { classe: "IfcColumn", globalId: "0".repeat(22) } } } } };
+    const r = ok(peindreProprietesIfc(recu, p1, p2, OPTIONS_PINCEAU_DEFAUT));
+    expect([nom.length > 64, r.classe, r.type, classeurIfc(r.modele)(p2).type]).toEqual([true, "IfcColumn", nom, nom]);
+    // Un nom fait d'espaces n'est pas un type.
+    const vide: Modele = { ...recu, definitions: { ...recu.definitions, [def.id]: { ...def, donnees: { ifc: { typeObjet: { nom: "   ", utilisateur: true } } } } } };
+    expect(classeurIfc(vide)(p1).type).toBeUndefined();
+    // Renvoyé tel quel, avec une autre classe, il reste ; un autre texte trop long est refusé comme à la saisie.
+    expect(classerObjetIfc(r.modele, p2, "IfcBeam", nom).ok).toBe(true);
+    expect(classerObjetIfc(r.modele, p2, "IfcBeam", `${nom} bis`)).toEqual({ ok: false, erreur: "type" });
+  });
+
   it("refus motivés, rien ne change : classe fixe, classe d'outil, même composant, aucune case", () => {
     const { m, p1, p2, mur } = scene();
     expect(peindreProprietesIfc(m, p1, mur, OPTIONS_PINCEAU_DEFAUT)).toEqual({ ok: false, erreur: "fixe", classe: "IfcWall" });

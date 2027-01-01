@@ -6,13 +6,13 @@
  * arrondie. Rien n'est écrit : aucune commande d'édition, aucun appel autre que la lecture du lien.
  */
 import { lireModelePlanche, type Modele } from "@parcours/sandbox-planche-model";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { NOMBRES } from "../../../lib/i18n";
 import { t } from "../messages";
 import { DossierPublic } from "../planche/planche-c3-consultation";
 import { versionFigee } from "../planche/panneau-consultations";
-import { adressesTexturesConsultation, lireConsultation, lireTextureConsultation } from "../planche/consultations-client";
+import { adressesTexturesConsultation, lireConsultation, lireFuseauConsultation, lireTextureConsultation } from "../planche/consultations-client";
 import { creerResolveurTextures } from "../planche/textures-servies";
 import { VueConsultation } from "./VueConsultation";
 import "../sandbox.css";
@@ -41,6 +41,8 @@ export function PageConsultation() {
   // (F12, lot 5c) Textures trop grandes pour voyager dans le dessin : servies par le lien, sans compte.
   const textures = useMemo(() => creerResolveurTextures({ lire: (e) => lireTextureConsultation(jeton, e), maintenant: () => Date.now(), adresses: adressesTexturesConsultation(jeton) }), [jeton]);
 
+  const lireFuseau = useCallback((zone: string, annee: number) => lireFuseauConsultation(jeton, zone, annee), [jeton]);
+
   if (etat.genre === "chargement") return (
     <main className="consultation consultation-attente" data-consultation="chargement">
       <h1>{t("consultation.chargement")}</h1>
@@ -63,6 +65,7 @@ export function PageConsultation() {
       mesure={etat.mesure}
       modele={etat.modele}
       textures={textures}
+      lireFuseau={lireFuseau}
       client
       dossier={<DossierPublic key={jeton} modele={etat.modele} creeLe={etat.creeLe} />}
     />

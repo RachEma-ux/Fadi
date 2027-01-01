@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, creerPointVisite, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, grouper, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, modifierAnnotations, REGLAGES_DEFAUT, creerPointVisite, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, grouper, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { LIENS_ACTIFS_MAX } from "./sandbox-consultations.js";
 import { pool } from "../db/client.js";
@@ -201,6 +201,45 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     await pool.query("UPDATE sandbox_consultations SET modele_sans_position = NULL WHERE jeton = $1", [jeton]);
     await proprietaire(lui);
     await request(app).get(`/consultation/api/${jeton}`).expect(404);
+  });
+
+  it("étude d'ombres : les heures légales du lieu suivent la position, la rubrique et le droit d'export", async () => {
+    // Valeurs fictives : aucun lieu réel.
+    const lieu = { latitude: 1.234567, longitude: 2.345678, altitude: 77.125, nord: 1.054, adresse: "TEMOIN-LIEU", fuseau: "Europe/Zurich" };
+    const base = dessin() as Modele;
+    const scenes = { s1: { id: "s1", nom: "Vue", position: v3(9, 9, 9), cible: v3(0, 0, 0), champDeVision: 35, projection: "perspective", soleil: { jour: 172, heure: 9.5, annee: 2027 } } };
+    const modele = modifierAnnotations(base, (x) => { Object.assign(x, { scenes, reglages: { ...REGLAGES_DEFAUT, emplacement: lieu } }); }).modele;
+    const a = await compte("consult-ombres@example.com");
+    await compte("consult-ombres-autre@example.com");
+    const id = async (email: string) => (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email])).rows[0]!.id;
+    const moi = await id("consult-ombres@example.com"), lui = await id("consult-ombres-autre@example.com");
+    const projet = (await a.post("/projects").send({ code: "P.921", name: "Fictif" })).body.id as string;
+    await pool.query("UPDATE projects SET site_observations = $1 WHERE id = $2", [JSON.stringify({ geographic: { latitude: lieu.latitude, longitude: lieu.longitude } }), projet]);
+    await a.put("/sandbox/planches/p1").send({ nom: "Plan", modele, versionBase: 0, operations: [] }).expect(200);
+    await pool.query("INSERT INTO projets_contenus (id, projet_id, auteur_id, genre, cible) VALUES ('pc-ombres', $1, $2, 'planche', 'p1')", [projet, moi]);
+    const creer = async (rubriques: RubriqueConsultation[], position: boolean) => {
+      const fige = figerDossierConsultation(modele, { revision: "r1", rubriques, ...(position ? { position: true as const, planche: "p1" } : {}) })!;
+      return (await a.post("/sandbox/consultations").send({ nom: "Maison", modele: fige, mesure: true, echeance: null }).expect(201)).body.lien.jeton as string;
+    };
+    const heures = (jeton: string, annee = "2027") => request(app).get(`/consultation/api/${jeton}/fuseau-solaire`).query({ annee });
+    const copie = async (jeton: string) => (await request(app).get(`/consultation/api/${jeton}`).expect(200)).text;
+    const dit = ["1.234567", "2.345678", "77.125", "TEMOIN-LIEU", "Europe/Zurich", "soleil"];
+    const avec = await creer(["ombres"], true);
+    expect((await heures(avec).expect(200)).body).toMatchObject({ format: "fuseau-solaire/1", zone: "Europe/Zurich" });
+    await heures(avec, "27").expect(404);
+    for (const x of dit) expect(await copie(avec)).toContain(x);
+    const refus = (await heures("A".repeat(32)).expect(404)).body;
+    // Sans position, ou sans la rubrique : même réponse qu'un lien inconnu ; et sans position, rien du lieu dans la copie.
+    const sansPosition = await creer(["ombres"], false), sansRubrique = await creer(["surfaces"], true);
+    expect((await heures(sansPosition).expect(404)).body).toEqual(refus);
+    expect((await heures(sansRubrique).expect(404)).body).toEqual(refus);
+    for (const x of dit) expect(await copie(sansPosition)).not.toContain(x);
+    // Droit d'export retiré : l'étude et la copie se ferment ensemble, sur un lien déjà créé.
+    await pool.query("UPDATE projects SET owner_id = $1 WHERE id = $2", [lui, projet]);
+    expect((await heures(avec).expect(404)).body).toEqual(refus);
+    for (const x of dit) expect(await copie(avec)).not.toContain(x);
+    await a.post(`/sandbox/consultations/${sansRubrique}/revoquer`).expect(200);
+    expect((await heures(sansRubrique).expect(404)).body).toEqual(refus);
   });
 
   it("échéance passée : indisponible ; échéance future : lisible ; champ fautif nommé", async () => {

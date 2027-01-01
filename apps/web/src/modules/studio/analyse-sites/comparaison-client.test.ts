@@ -94,6 +94,17 @@ it("ignore une comparaison présente dans la configuration et respecte l’occul
   await expect(lireComparaisonRevision(cible, signal)).resolves.toEqual({ etat: "occultee", motif: "droit_indisponible" });
 });
 
+it("dit ce qui a changé dans le contexte quand le serveur le sait, sans jamais rejeter une réponse pour un motif inconnu", async () => {
+  const signal = new AbortController().signal;
+  const reponse = { ...cible, comparaison: opaque, contexteIndisponible: true };
+  apiRequest.mockResolvedValueOnce({ ...reponse, motifContexte: "zone_modifiee" })
+    .mockResolvedValueOnce({ ...reponse, motifContexte: "autre" })
+    .mockResolvedValueOnce({ ...cible, comparaison: opaque, motifContexte: "zone_modifiee" });
+  await expect(lireComparaisonRevision(cible, signal)).resolves.toEqual({ etat: "occultee", motif: "zone_modifiee" });
+  await expect(lireComparaisonRevision(cible, signal)).resolves.toEqual({ etat: "occultee", motif: "droit_indisponible" });
+  await expect(lireComparaisonRevision(cible, signal)).resolves.toEqual({ etat: "occultee", motif: "droit_indisponible" });
+});
+
 it.each([{ id: "73", revision: 5 }, { id: "72", revision: 6 }])("refuse une autre étude ou révision même munie d’un sceau", async version => {
   apiRequest.mockResolvedValue({ ...version, comparaison: sceau });
   await expect(lireComparaisonRevision(cible, new AbortController().signal)).rejects.toThrow("studio05_revision_incompatible");

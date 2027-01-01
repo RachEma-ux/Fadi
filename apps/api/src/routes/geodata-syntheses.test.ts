@@ -36,7 +36,7 @@ describe("GeoData — synthèse d'une zone", () => {
     expect((await client.post(S).send({ ...zone, revision: zone.revision + 1, base: 2, contenu: contenu() })).body).toMatchObject({ error: "zone_changee" });
     expect((await client.post(S).send({ ...zone, base: 2, contenu: { ...contenu(), note: 1 } })).status).toBe(400);
     // Le déclencheur refuse toute reprise ; la base d'essai masque son message (QUERY_FAILED).
-    await expect(pool.query("UPDATE geodata_syntheses SET version = 9")).rejects.toThrow(/QUERY_FAILED/);
+    await expect(pool.query("UPDATE geodata_syntheses SET version = 9 WHERE version = 1")).rejects.toThrow(/QUERY_FAILED/);
     await expect(pool.query("DELETE FROM geodata_syntheses")).rejects.toThrow(/QUERY_FAILED/);
     expect((await client.get(S).query(zone)).body.versions.map((v: { version: number }) => v.version)).toEqual([2, 1]);
   });

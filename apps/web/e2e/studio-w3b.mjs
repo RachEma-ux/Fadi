@@ -110,6 +110,7 @@ try {
   const creerStructure = async (type, champs) => {
     await choisir(formStructure, "structure-type", type);
     await choisir(formStructure, "structure-niveau", etage);
+    if (type !== "slab") await choisir(formStructure, "structure-section", "rectangle");
     await remplir(formStructure, champs);
     await formStructure.locator("[data-studio-creer-structure]").click();
   };
@@ -228,6 +229,81 @@ try {
   check("X.1-04 : rapport de fidélité IFC — niveaux en étages, définitions en type partagé, occurrences en représentation partagée, structure extrudée exacte",
     ["niveaux.niveau:niveau-en-etage", "composants.composant:type-partage", "occurrences.occurrence:occurrence-partagee", "architecture.column:extrusion-exacte"].every((r) => raisons.has(r)));
   await page.screenshot({ path: `${OUT}/batiment.png`, fullPage: false });
+
+  // ——— Sections ronde, en I et à contour saisi (STW-1097) ———
+  await flou(page);
+  await page.keyboard.press("Shift+D");
+  await page.locator("[data-studio-architecture]").first().waitFor();
+  await page.keyboard.press("Control+F7");
+  await formStructure.waitFor();
+  const forme = (nom) => formStructure.locator(`[data-studio-champ-batiment="structure-${nom}"]`);
+  const nombreObjets = () => page.locator("[data-studio-architecture]").count();
+  await choisir(formStructure, "structure-type", "column");
+  await choisir(formStructure, "structure-niveau", "");
+  const avantSections = await nombreObjets();
+  const poserSection = async (section, champs) => {
+    await choisir(formStructure, "structure-section", section);
+    await remplir(formStructure, champs);
+    await formStructure.locator("[data-studio-creer-structure]").click();
+  };
+  await poserSection("round", [["structure-geometrie", "12 1"], ["structure-largeur", "0.4"], ["structure-hauteur", "3"], ["structure-base", "0"], ["structure-orientation", "0"]]);
+  await poserSection("i", [["structure-geometrie", "14 1"], ["structure-largeur", "0.3"], ["structure-profondeur", "0.4"], ["structure-ame", "0.03"], ["structure-aile", "0.05"]]);
+  await poserSection("contour", [["structure-geometrie", "16 1"], ["structure-contour-section", "0 0; 0.4 0; 0.4 0.1; 0.1 0.1; 0.1 0.3; 0 0.3"]]);
+  await page.waitForFunction((n) => document.querySelectorAll("[data-studio-architecture]").length === n, avantSections + 3);
+  check("STW-1097 : poteaux rond, en I et à contour saisi créés", true);
+  for (const [cas, saisie, motif] of [["croisé", "0 0; 0.4 0.4; 0.4 0; 0 0.3", /se croisent ou se touchent/], ["trop fin", "0 0; 0.4 0; 0.4 0.00005; 0 0.00005", /trop fin/]]) {
+    await forme("contour-section").fill(saisie);
+    await formStructure.locator("[data-studio-creer-structure]").click();
+    const m = formStructure.locator("[data-studio-section-motif]");
+    const vu = await m.evaluate((e) => { const r = e.getBoundingClientRect(); return document.activeElement === e && r.top >= 0 && r.bottom <= innerHeight; });
+    check(`STW-1097 [−] : contour ${cas} — « Créer l’élément » ne crée rien, garde la saisie et amène au motif`,
+      vu && motif.test(await m.innerText()) && (await forme("contour-section").inputValue()) === saisie && (await forme("geometrie").inputValue()) === "16 1" && (await nombreObjets()) === avantSections + 3);
+  }
+  await enregistrer(page);
+  const relu = (await tete()).document.architecture;
+  const ancien = relu.find((x) => x.type === "column" && x.width === 0.3 && !x.section);
+  check("STW-1097 : sections enregistrées et relues du serveur ; le poteau rectangulaire n'en porte pas", relu.filter((x) => x.section).map((x) => x.section.type).join() === "round,i,contour" && !!ancien);
+  const choix = page.locator(`[data-studio-architecture-choisir="${ancien.id}"]`);
+  for (const d of ["[data-studio-architecture-liste]", '[data-studio-architecture-groupe="column"]']) await page.locator(d).evaluate((e) => { e.open = true; });
+  await choix.click();
+  const fiche = page.locator(`[data-studio-architecture-choisi="${ancien.id}"]`);
+  await fiche.waitFor();
+  check("STW-1097 : la fiche d'un ancien poteau dit « Rectangulaire » et ses deux dimensions",
+    (await fiche.locator('[data-studio-champ-architecture="edition-section"]').inputValue()) === "rectangle" && (await fiche.locator('[data-studio-champ-architecture="edition-largeur"]').inputValue()) === "0.3" && (await fiche.locator('[data-studio-champ-architecture="edition-profondeur"]').inputValue()) === "0.3");
+  await fiche.screenshot({ path: `${OUT}/fiche-ancien-poteau.png` });
+  await fiche.locator("[data-studio-modifier-architecture]").click();
+  await enregistrer(page).catch(() => {});
+  check("STW-1097 : appliquer sans rien changer rend l'ancien poteau à l'identique", JSON.stringify((await tete()).document.architecture.find((x) => x.id === ancien.id)) === JSON.stringify(ancien));
+  const ifcSections = await (await context.request.get(`${BASE}${chemin}/export?format=ifc`)).text();
+  check("STW-1097 : IFC — un cercle, un I et un contour, en profils exacts", [/IFCCIRCLEPROFILEDEF\(\.AREA\.,\$,#\d+,0\.2\)/, /IFCISHAPEPROFILEDEF\(\.AREA\.,\$,#\d+,0\.3,0\.4,0\.03,0\.05,/, /IFCARBITRARYCLOSEDPROFILEDEF/].every((r) => r.test(ifcSections)));
+
+  // ——— Aller-retour : le même fichier relu dans une étude neuve ———
+  const source = (await tete()).document.architecture.filter((x) => x.type === "column" || x.type === "beam");
+  const etudeRetour = await api("POST", `/projects/${projet.id}/studio/studies`, { name: "Étude relue d'un IFC" });
+  const cheminRetour = `/projects/${projet.id}/studio/studies/${etudeRetour.study.id}/variants/${etudeRetour.variant.id}`;
+  await page.goto(`${BASE}/studio/projets/${projet.id}/etudes/${etudeRetour.study.id}/variantes/${etudeRetour.variant.id}`);
+  await page.getByRole("toolbar", { name: "Outils de dessin" }).waitFor();
+  const importer = async (texte) => {
+    await flou(page);
+    await page.keyboard.press("Shift+F9");
+    const boite = page.getByRole("dialog", { name: "Importer IFC" });
+    await boite.waitFor();
+    await boite.locator("[data-studio-import-ifc-fichier]").setInputFiles({ name: "sections.ifc", mimeType: "application/x-step", buffer: Buffer.from(texte) });
+    await boite.locator("[data-studio-import-ifc-rapport]").waitFor();
+    return boite;
+  };
+  const boite = await importer(ifcSections);
+  check("import IFC de Studio : quatre poteaux et une poutre annoncés", /4 poteaux, 1 poutre\b/.test(await boite.locator("[data-studio-import-ifc-decompte]").innerText()), await boite.locator("[data-studio-import-ifc-decompte]").innerText());
+  await boite.screenshot({ path: `${OUT}/import-studio.png` });
+  await boite.locator("[data-studio-import-ifc-ajouter]").click();
+  await boite.waitFor({ state: "detached" });
+  await enregistrer(page);
+  // Le niveau du fichier devient un calque, comme pour les murs et les dalles.
+  // Longueurs comparées au micromètre : le fichier n'écrit pas la queue d'une addition (6,6000000000000005 devient 6,6).
+  const micron = (_cle, v) => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 : v);
+  const nus = (liste) => JSON.stringify(liste.map(({ layerId: _c, niveauId: _n, ...e }) => Object.fromEntries(Object.entries(e).sort(([a], [b]) => (a < b ? -1 : 1)))).sort((a, b) => (a.id < b.id ? -1 : 1)), micron);
+  const revenus = (await api("GET", cheminRetour)).revision.document.architecture.filter((x) => x.type === "column" || x.type === "beam");
+  check("aller-retour IFC : poteaux et poutre reviennent identiques, sections comprises", nus(revenus) === nus(source), `${nus(source)} | ${nus(revenus)}`);
 } catch (e) {
   console.error(e);
   echecs += 1;

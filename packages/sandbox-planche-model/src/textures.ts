@@ -18,7 +18,7 @@ import { cross, dot, len, lerp, normalize, scale, sub, type Vec3 } from "./vecte
 
 /**
  * Bornes d'une image de texture : 4 096 px de côté (comme les fonds calés) et 4 Mio. L'image voyage en base 64 dans le
- * document de la Planche, que le serveur borne à 8 Mo par enregistrement (`LIMITE_PLANCHE`) : une texture seule doit y
+ * document de la Planche, que le serveur borne à 16 Mo (`limiteDessin`) : une texture seule doit y
  * tenir avec la géométrie, et l'ensemble des images d'une Planche reste sous `IMAGES_TEXTURES_MAX_PLANCHE`.
  */
 export const COTE_TEXTURE_MAX_PX = COTE_FOND_MAX_PX;

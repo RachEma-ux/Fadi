@@ -74,6 +74,20 @@ Branche groupée `claude/project-thread-2ex99e-lod-s2` : DALLES-P118 (580f2486),
 - **Vérifié localement.** La suite Atelier Model passe 1 553 tests sur le miroir avec les documents d’échange générés. Les 7 tests API simulés couvrent la reprise, la relecture et l’archivage. Les 2 témoins du volet vérifient l’affichage historique et les données non évaluées. [Point de validation](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7931901468)
 - **À vérifier sur le banc intégral.** Produire les builds, exécuter le garde de dépendances sur une arborescence complète et jouer la recette P.118 avec une base jetable. Le fragment anglais est remis séparément pour une union à l’intégration. [Décision](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-7932972284)
 
+## Checkpoint 2026-12-22 — Studio 06, mesures reçues de Studio 05 (QA-29, lots 1 et 2)
+
+- Un poste peut porter la quantité d'une mesure publiée par Studio 05 : état « calculée », méthode, et origine exacte
+  (`mesure` dans `PosteEconomique`). `GET /studio06/api/etudes/:id/mesures-recues` relit la publication et ses droits à chaque fois.
+- À l'enregistrement, toute reprise nouvelle est comparée à la publication : lien, valeur, unité. Un forfait ou une autre unité
+  est refusé, rien n'est converti. L'unité se contrôle à chaque enregistrement ; une reprise ne vaut que pour son poste. Une source retirée laisse au poste sa valeur ; rien de neuf n'en est repris.
+- Règle des couches personnelles : « export autorisé, partage refusé » se transmet, parce que l'auteur l'envoie lui-même et que
+  seules des mesures partent, jamais la couche. « Export refusé » ou droit illisible est un refus partout : à la réception, à la
+  reprise, et pour transmettre au Parcours une publication de Studio 06 qui cite la mesure.
+- Analyser, « Quantités reçues de Studio 05 » : reprise poste par poste, nouvelle valeur adoptée ou non, valeur d'avant rendue
+  d'un geste ou par l'historique. L'écran nomme les postes d'une autre unité, et le formulaire refuse un prix au m³ sur une
+  mesure en m². Publier : bouton inactif avec son motif quand une source n'est plus transmissible ; une demande faite reste datée.
+- Preuves et limites : `docs/workstreams/studio05/STATUS.md`, section QA-29.
+
 ## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c et fin de ECO-L09
 
 Branche `claude/project-thread-3as8t1` (pile : …ECO-L08d, ECO-L08c de la session serveur et son intégration 38d44329, ce lot).
@@ -722,3 +736,5 @@ Vérifier la CI au SHA exact, faire constater le parcours au propriétaire et re
 MOTEUR_3D-03 : les preuves de picking C.2-03, RISQ-06, TEST-023 et TR-EX-050 suivent le test partagé dans le registre. Les champs historiques de méthode conservent leurs chemins au SHA d’origine.
 
 - 2026-12-22 (pile Studio 05, PR #896) : matrice d’échanges révision 16 — export HTML d’une publication Studio 05 depuis Livrer (`natif-studio05-publication-html`, export seul) ; routes des résultats Studio 05 renommées `routes/analyse-sites-resultats.ts` (montées sous `/studio05/api`, hors de la revue G1-03 des routes `/projects/:projectId/studio`) ; `REVUE-G1-03.md` et `MATRICE-ECHANGES.md` régénérés. Aucun autre changement Studio.
+
+- 2026-12-25 (espaces déclarés de P.118) : `studio-document/1` reçoit la liste optionnelle `locauxSource` (étage, code, nom, aire déclarée, catégorie, notes), écrite à l'installation de l'exemple, comme `poteauxSource`. Conversion version 7 : les 45 espaces de la source, sans leur contour (repère distinct, non déclaré) ; le rapport nomme les tracés du plan qui portent leur code, 7 espaces n'en ont aucun, et 14 aires déclarées s'écartent de celles du plan (tolérance de l'Atelier). Une étude déjà installée n'est pas modifiée. Matrice d'échanges révision 19 : non couvert en SVG, DXF et IFC.

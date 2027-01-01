@@ -1,10 +1,10 @@
 /**
  * ASP-L14 (Studio 05) : rattachement, publication figée, décision K5 et réception Portfolio (DB-3).
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ReferenceDiagrammeEtudeSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
+import { contenuCanoniqueSite, ReferenceDiagrammeEtudeSchema, type ConfigurationStudio05, type RapportSite } from "@parcours/domain-model";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { db, pool } from "../db/client.js";
@@ -34,6 +34,20 @@ async function versionDeRecette(exportable: boolean): Promise<{ id: string; revi
     `INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, etat, qualification)
      VALUES ($1, $2, 'Essai', $3, 'Essai', 'Essai', $4::jsonb, 'EPSG:4326', 'publiee', 'qualifiee')`,
     [id, source, empreinte, JSON.stringify({ consultation: "autorise", stockage: "autorise", export: exportable ? "autorise" : "refuse" })]);
+  return { id, revision: empreinte };
+}
+
+/** Version publiée de l'espace personnel d'un compte, avec les droits que son auteur a déclarés. */
+async function versionPersonnelle(compteId: string, droits: { consultation: string; export: string }): Promise<{ id: string; revision: string }> {
+  const espace = await espacePersonnel(compteId);
+  const source = "asp-l14-perso-" + randomUUID(), id = source + "-v1", empreinte = "f".repeat(64);
+  sourcesDeRecette.add(source);
+  await pool.query(
+    `INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture, espace_id) VALUES ($1, $1, 'Essai', 'Essai', 'climat', 'Essai', $2)`, [source, espace.id]);
+  await pool.query(
+    `INSERT INTO geodata_versions (id, source_id, espace_id, libelle, empreinte, licence, attribution, droits, crs_source, etat, qualification)
+     VALUES ($1, $2, $3, 'Essai', $4, 'Essai', 'Essai', $5::jsonb, 'EPSG:4326', 'publiee', 'qualifiee')`,
+    [id, source, espace.id, empreinte, JSON.stringify({ stockage: "autorise", ...droits })]);
   return { id, revision: empreinte };
 }
 
@@ -179,7 +193,74 @@ describe("Studio 05 · rattachement d'une étude à un projet (ASP-L14a, DB-3)",
 const demande = (revision: number, conclusion: string | null = "Conclusion de recette.") =>
   ({ requestId: randomUUID(), revision, conclusion, limites: ["Limite déclarée."] });
 
+/** Site de recette (parcelle cadastrale) et zone GeoData de l'auteur, retenue comme zone d'étude. */
+async function siteEtZone(client: Client, nomZone = "Zone d'étude de recette") {
+  const site = await client.post("/sites/api/sites").send({
+    fiche: { nom: "Site de recette" },
+    parcelle: { vertices: [[400000, 300000], [400020, 300000], [400020, 300010], [400000, 300010]], crs: "EPSG:26191", units: "m", officialArea: 180 },
+  });
+  expect(site.status).toBe(201);
+  const zone = await client.post("/geodata/api/zones").send({
+    nature: "zone", nom: nomZone, provenance: "dessin",
+    geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.01, 2], [1.01, 2.01], [1, 2.01], [1, 2]]] },
+  });
+  expect(zone.status).toBe(201);
+  return {
+    site: { id: String(site.body.id), revision: String(site.body.revision) },
+    zone: { id: String(zone.body.id), revision: String(zone.body.revision) },
+    aireM2: zone.body.aireM2 as number,
+  };
+}
+
 describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
+  it("publie la zone d'étude par son nom et sa surface seulement, montrés avant l'envoi ; une zone de contexte reste refusée avec son motif", async () => {
+    const a = await compte("asp-zone-etude");
+    const pa = await projet(a.client, "P.151");
+    const { site, zone } = await siteEtZone(a.client, "Zone nord");
+    const cree = await a.client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Étude avec zone"), selectionContexte: { site, zones: [{ role: "zone-etude", zone }] },
+    });
+    expect(cree.status).toBe(201);
+    const id = String(cree.body.id);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    // Renommée après l'enregistrement (migration 0183) : la révision enregistrée se publie, nom courant figé.
+    expect((await a.client.put(`/geodata/api/zones/${zone.id}`).send({ revisionAttendue: Number(zone.revision), nom: "Zone nord renommée" })).status).toBe(200);
+    const apercu = await a.client.get(`${etudes}/${id}/apercu-publication/1`);
+    expect(apercu.status).toBe(200);
+    expect(apercu.body).toMatchObject({ publiable: true, zoneEtude: { nom: "Zone nord renommée" } });
+    expect(Number.isSafeInteger(apercu.body.zoneEtude.surfaceM2)).toBe(true);
+    const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(1));
+    expect(pub.status).toBe(201);
+    const rapport = (await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).body.publication.rapport;
+    expect(rapport.zoneEtude).toEqual(apercu.body.zoneEtude);
+    const texte = JSON.stringify(rapport);
+    for (const interdit of [zone.id, "1.01", "2.01", "400020", '"coordinates"']) expect(texte).not.toContain(interdit);
+    // Contour changé : plus publiable (dit avant l'envoi) ; la publication figée ne change pas.
+    expect((await a.client.put(`/geodata/api/zones/${zone.id}`).send({ revisionAttendue: Number(zone.revision) + 1,
+      geometrie: { type: "Polygon", coordinates: [[[1, 2], [1.02, 2], [1.02, 2.01], [1, 2.01], [1, 2]]] } })).status).toBe(200);
+    expect((await a.client.get(`${etudes}/${id}/apercu-publication/1`)).body.publiable).toBe(false);
+    expect((await a.client.post(`${etudes}/${id}/publications`).send(demande(1))).status).toBe(422);
+    expect((await a.client.get(`${etudes}/${id}/publications/${pub.body.id}`)).body.publication.rapport).toEqual(rapport);
+
+    // Zone de contexte : motif juste, le même avant et à l'envoi.
+    const autre = await siteEtZone(a.client, "Zone de contexte");
+    const ctx = await a.client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Contexte"), selectionContexte: { site: autre.site, zones: [{ role: "contexte", zone: autre.zone }] },
+    });
+    expect(ctx.status).toBe(201);
+    expect((await a.client.put(`${etudes}/${ctx.body.id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const motif = await a.client.get(`${etudes}/${ctx.body.id}/apercu-publication/1`);
+    expect(motif.body).toMatchObject({ publiable: false, motif: "zone_non_publiable" });
+    const refus = await a.client.post(`${etudes}/${ctx.body.id}/publications`).send(demande(1));
+    expect([refus.status, refus.body.error, refus.body.message]).toEqual([422, "zone_non_publiable", motif.body.message]);
+    // Sans zone : publiable ; une révision absente ou une étude d'un autre compte reste introuvable.
+    const sans = await etude(a.client, "Étude sans zone");
+    expect((await a.client.get(`${etudes}/${sans}/apercu-publication/1`)).body).toEqual({ publiable: true });
+    expect((await a.client.get(`${etudes}/${sans}/apercu-publication/2`)).status).toBe(404);
+    const b = await compte("asp-zone-etude-autre");
+    expect((await b.client.get(`${etudes}/${id}/apercu-publication/1`)).status).toBe(404);
+  });
+
   it("publie une révision exportable d'une étude rattachée, la rejoue, et ne la modifie jamais", async () => {
     const a = await compte("asp-l14b-auteur");
     const pa = await projet(a.client, "P.146");
@@ -227,7 +308,7 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect(liste.body).toMatchObject({ revisionCourante: 2, publications: [{ id: pub.body.id, revision: 1, empreinte: pub.body.empreinte }] });
 
     const trace = await pool.query("SELECT actor_id, target_id, metadata FROM admin.audit_log WHERE action = 'studio05.publication.created' AND actor_id = $1", [a.id]);
-    expect(trace.rows).toEqual([{ actor_id: a.id, target_id: pa, metadata: { etude: id, revision: 1, publication: pub.body.id, empreinte: pub.body.empreinte } }]);
+    expect(trace.rows).toEqual([{ actor_id: a.id, target_id: pa, metadata: { etude: id, revision: 1, publication: pub.body.id, empreinte: pub.body.empreinte, forme: false } }]);
   });
 
   it("publie une révision scellée par une comparaison (ASP-L12), et celle qui en hérite l'intention", async () => {
@@ -352,8 +433,11 @@ describe("Studio 05 · récit cité dans la publication (ASP-L14b2, DB-3)", () =
     expect(rapport.limites.obligatoires.map((l: { code: string }) => l.code)).toEqual(["recit-cartes-importees", "resultats-non-cites"]);
     expect(JSON.stringify(rapport)).not.toContain("Sources et qualité");
 
-    // La zone a changé depuis : la même révision ne se publie plus, la publication figée reste lisible telle quelle.
-    await pool.query("UPDATE geodata_zones SET revision = 3 WHERE id = 'z-l14b2'");
+    // Renommée seulement : la même révision se publie encore (migration 0183).
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1, nom = 'Zone renommée' WHERE id = 'z-l14b2'");
+    expect((await a.client.post(base).send(demande(2))).status).toBe(201);
+    // Son contour a changé depuis : la même révision ne se publie plus, la publication figée reste lisible telle quelle.
+    await pool.query("UPDATE geodata_zones SET revision = revision + 1, geom = ST_Translate(geom, 0.0001, 0) WHERE id = 'z-l14b2'");
     const perimee = await a.client.post(base).send(demande(2));
     expect([perimee.status, perimee.body.cartes]).toEqual([422, [{ carte: "c1", genre: "situation", motif: "zone_divergente" }]]);
     expect((await a.client.get(`${base}/${pub.body.id}`)).body.publication.rapport.recit).toEqual([situation]);
@@ -455,7 +539,14 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect((await a.client.get("/studio05/api/decisions")).status).not.toBe(200);
     const admin = await administrateur("asp-l14c-admin");
     const liste = await admin.session.get("/studio05/api/decisions?etat=non-validee");
-    expect(liste.body).toMatchObject({ suite: null, decisions: [{ id: t.body.id, decision: "s05-" + t.body.id, projet: pa, publication: pid, propre: false }] });
+    expect(liste.body).toMatchObject({ suite: null, decisions: [{ id: t.body.id, decision: "s05-" + t.body.id, projet: pa, publication: pid, propre: false, projetEtat: "present", dejaApprouvee: null }] });
+    // Le nom du projet est servi seul ; un nom qui porte une position ne l'est pas ; un projet supprimé est dit supprimé.
+    const nomme = async () => { const d = (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body; return [d.projetNom, d.projetEtat]; };
+    const [{ name: nomProjet }] = (await pool.query<{ name: string }>("SELECT name FROM projects WHERE id = $1", [pa])).rows as [{ name: string }];
+    expect(await nomme()).toEqual([nomProjet, "present"]);
+    await pool.query("UPDATE projects SET name = 'Essai 12.34567, 23.45678' WHERE id = $1", [pa]);
+    expect(await nomme()).toEqual([null, "nom-masque"]);
+    await pool.query("UPDATE projects SET name = $2 WHERE id = $1", [pa, nomProjet]);
     // Sans accès au projet, l'administrateur décide sur les références et les empreintes seulement.
     const detail = await admin.session.get(`/studio05/api/decisions/${t.body.id}`);
     expect(detail.body).toMatchObject({ id: t.body.id, publicationFigee: null });
@@ -492,13 +583,23 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const archive = await a.client.post(`${etudes}/${id}/archive`).send({ expectedRevision: 1 });
     expect([archive.status, archive.body.error]).toEqual([422, "transmission_approved"]);
 
-    // Une source retirée après l'approbation : le K5 n'est plus servi.
+    // Une source retirée après l'approbation : le K5 n'est plus servi. La décision reste approuvée, et l'auteur en lit la
+    // raison ; rien n'est retiré en silence, et tout revient avec la source.
     await droits(false);
     expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
+    expect((await a.client.get(base)).body).toMatchObject({ suspendue: "source_reference_unavailable", transmissions: [{ id: t.body.id, etat: "approuvee" }] });
+    expect((await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body).toMatchObject({ etat: "approuvee", referencesCourantes: "source_reference_unavailable" });
     await droits(true);
+    expect((await a.client.get(base)).body).toMatchObject({ suspendue: null, transmissions: [{ id: t.body.id, etat: "approuvee" }] });
 
+    // Un retrait sans motif est refusé par le serveur, et rien ne change.
+    const muet = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: null });
+    expect([muet.status, muet.body.error]).toEqual([422, "reason_required"]);
+    expect((await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.etat).toBe("approuvee");
     const retrait = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." });
     expect(retrait.status).toBe(200);
+    // Le journal dit qu'elle avait été approuvée : c'est un retrait, pas un refus.
+    expect((await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body).toMatchObject({ etat: "retiree", dejaApprouvee: true });
     expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
     // Retirée : l'étude s'archive.
     expect((await a.client.post(`${etudes}/${id}/archive`).send({ expectedRevision: 1 })).status).toBe(204);
@@ -508,10 +609,237 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect(traces.rows).toEqual([{ actor_id: admin.id, apres: "approuvee" }, { actor_id: admin.id, apres: "retiree" }]);
   });
 
+  it("atteste la limite d'emprise quand l'approbateur peut lire son document, et la fait tomber si elle, lui ou l'approbation change", async () => {
+    const a = await compte("x229-auteur");
+    const pa = await projet(a.client, "P.229");
+    const deposer = async (nom: string, texte: string) => {
+      const r = await a.client.post(`/projects/${pa}/steps/1/files`).set("X-File-Name", encodeURIComponent(nom)).set("Content-Type", "application/octet-stream").send(Buffer.from(texte));
+      expect(r.status).toBe(201);
+      return String(r.body.file.id);
+    };
+    const id = await etude(a.client, "Étude avec limite");
+    const saisie = (fichier: string, valeurM2 = 450) => ({ valeurM2, fichier, reference: "Article 7", dateDocument: "2026-03-01" });
+    let revision = 1;
+    const enregistrer = async (corps: object, statut = 200) => {
+      const r = await a.client.put(`${etudes}/${id}`).send({ requestId: randomUUID(), expectedRevision: revision, configuration: configuration("Étude avec limite"), sources: [], ...corps });
+      expect(r.status, JSON.stringify(r.body)).toBe(statut);
+      if (statut === 200) revision = r.body.revision;
+      return r.body;
+    };
+    const lue = async () => (await a.client.get(`${etudes}/${id}/versions/${revision}/limite-emprise`)).body;
+    const duProjet = async (client = a.client) => (await client.get(`/projects/${pa}/limite-emprise`)).body;
+
+    // Sans projet, aucun document : refus, et aucune limite prise dans la configuration reçue.
+    const fichier = await deposer("Règlement fictif.pdf", "contenu fictif 1");
+    expect((await enregistrer({ limiteEmprise: saisie(fichier) }, 422)).error).toBe("limit_document_unavailable");
+    expect(await lue()).toMatchObject({ rattachee: false, etat: "vide" });
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    expect((await enregistrer({ limiteEmprise: saisie(randomUUID()) }, 422)).error).toBe("limit_document_unavailable");
+    const glissee = { ...configuration("Étude avec limite"), limiteEmprise: { format: "studio05.limite-emprise/1", valeurM2: 9, document: { nom: "x", empreinte: "a".repeat(64) }, reference: "x", dateDocument: null } };
+    await enregistrer({ configuration: glissee });
+    expect((await lue()).etat).toBe("vide");
+
+    await enregistrer({ limiteEmprise: saisie(fichier) });
+    expect(await lue()).toMatchObject({ lisible: true, etat: "declaree", motif: null, limite: { valeurM2: 450, fichier, documentNom: "Règlement fictif.pdf", reference: "Article 7", dateDocument: "2026-03-01" } });
+    // Un enregistrement qui n'en parle pas la garde ; le projet n'en sait rien tant qu'elle n'est pas proposée.
+    await enregistrer({});
+    expect((await lue()).limite.valeurM2).toBe(450);
+    expect(await duProjet()).toEqual({ etat: "aucune", limite: null, precedente: null });
+
+    const proposer = async () => {
+      const pub = await a.client.post(`${etudes}/${id}/publications`).send(demande(revision));
+      expect(pub.status).toBe(201);
+      const t = await a.client.post(`${etudes}/${id}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+      expect(t.status).toBe(201);
+      return { publication: String(pub.body.id), demande: String(t.body.id) };
+    };
+    const admin = await administrateur("x229-admin");
+    const detail = async (d: string) => (await admin.session.get(`/studio05/api/decisions/${d}`)).body.limite;
+    const trancher = async (d: string, etat: string) =>
+      expect((await admin.session.post(`/studio05/api/decisions/${d}`).send({ etat, motif: etat === "retiree" ? "Motif de recette." : null })).status).toBe(200);
+
+    // Approbateur qui ne peut pas ouvrir le document : ni limite ni document servis, l'approbation passe sans attester.
+    const p1 = await proposer();
+    expect(await duProjet()).toEqual({ etat: "declaree", limite: null, precedente: null });
+    expect(await detail(p1.demande)).toEqual({ etat: "masquee", attestee: false, reprenable: false, detail: null });
+    await partagerEnBase(pa, admin.id, "lecteur", { canExport: false });
+    expect(await detail(p1.demande)).toEqual({ etat: "masquee", attestee: false, reprenable: false, detail: null });
+    await trancher(p1.demande, "approuvee");
+    expect([(await lue()).etat, (await duProjet()).etat]).toEqual(["declaree", "declaree"]);
+    // L'attestation ne s'ajoute pas après coup.
+    await expect(pool.query("UPDATE studio05_decisions_k5 SET limite_document_lue = $2 WHERE id = $1", [p1.demande, "a".repeat(64)])).rejects.toThrow();
+
+    // Limite et document lisibles dans la même demande : l'approbation atteste.
+    await exportAccordeEnBase(pa, admin.id, true);
+    const p2 = await proposer();
+    expect(await detail(p2.demande)).toMatchObject({ etat: "document-present", attestee: false, detail: { valeurM2: 450, documentNom: "Règlement fictif.pdf", reference: "Article 7", fichier: { id: fichier, etape: 1 } } });
+    await trancher(p2.demande, "approuvee");
+    expect((await detail(p2.demande)).attestee).toBe(true);
+    expect((await lue()).etat).toBe("attestee");
+    const retenue = { etat: "attestee", limite: { valeurM2: 450, documentNom: "Règlement fictif.pdf", reference: "Article 7", etudeNom: "Étude avec limite", publication: p2.publication } };
+    expect(await duProjet()).toMatchObject(retenue);
+    expect(await duProjet(admin.session)).toMatchObject(retenue);
+    // Sans le droit d'export, le document n'est pas nommé ; la valeur, la page et la date restent.
+    await exportAccordeEnBase(pa, admin.id, false);
+    expect(await duProjet(admin.session)).toMatchObject({ ...retenue, limite: { ...retenue.limite, documentNom: "Nom non montré", dateDocument: "2026-03-01" } });
+    await exportAccordeEnBase(pa, admin.id, true);
+    expect(await duProjet(admin.session)).toMatchObject(retenue);
+
+    // La limite change dans l'étude, puis revient.
+    await enregistrer({ limiteEmprise: saisie(fichier, 500) });
+    expect([await lue(), await duProjet()]).toMatchObject([{ etat: "tombee", motif: "limite" }, { etat: "modifiee", limite: null }]);
+    await enregistrer({ limiteEmprise: saisie(fichier) });
+    expect((await duProjet()).etat).toBe("attestee");
+
+    // Le document quitte le projet ; le même contenu, déposé de nouveau, est reconnu ; un autre contenu ne l'est pas.
+    expect((await a.client.delete(`/projects/${pa}/steps/1/files/${fichier}`)).status).toBe(204);
+    await deposer("Règlement fictif.pdf", "contenu fictif 2");
+    expect([await lue(), await duProjet()]).toMatchObject([{ etat: "tombee", motif: "document", limite: { fichier: null } }, { etat: "modifiee", limite: null }]);
+    await deposer("Même règlement.pdf", "contenu fictif 1");
+    expect([(await lue()).etat, (await duProjet()).etat]).toEqual(["attestee", "attestee"]);
+
+    // Une étude plus récente, approuvée sans limite, ne l'efface pas.
+    const sans = await etude(a.client, "Étude sans limite");
+    expect((await a.client.put(`${etudes}/${sans}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const pub = await a.client.post(`${etudes}/${sans}/publications`).send(demande(1));
+    const t = await a.client.post(`${etudes}/${sans}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect(await detail(String(t.body.id))).toBeNull();
+    await trancher(String(t.body.id), "approuvee");
+    expect(await duProjet()).toMatchObject(retenue);
+
+    // Une approbation plus récente la remplace. Retirée, elle ne laisse rien : la précédente est nommée, jamais reprise d'elle-même.
+    const p3 = await proposer();
+    await trancher(p3.demande, "approuvee");
+    expect((await duProjet()).limite.publication).toBe(p3.publication);
+    const reprendre = (d: string) => admin.session.post(`/studio05/api/decisions/${d}/limite`).send({});
+    expect((await reprendre(p2.demande)).body.error).toBe("limit_not_renewable");
+    await trancher(p3.demande, "retiree");
+    expect(await duProjet()).toMatchObject({ etat: "retiree", limite: null, precedente: { etudeNom: "Étude avec limite", publication: p2.publication, reprenable: true } });
+    expect((await detail(p2.demande)).reprenable).toBe(true);
+    // La date ne recule pas et ne se pose pas sans approbation ; le document lu ne change pas.
+    await expect(pool.query("UPDATE studio05_decisions_k5 SET limite_attestee_le = limite_attestee_le - interval '1 day' WHERE id = $1", [p2.demande])).rejects.toThrow();
+    expect((await reprendre(p3.demande)).status).toBe(409);
+    expect((await reprendre(p2.demande)).status).toBe(200);
+    expect(await duProjet()).toMatchObject(retenue);
+    expect((await reprendre(p2.demande)).status).toBe(409);
+
+    // L'approbation est retirée : l'attestation tombe, avec sa raison.
+    await trancher(p2.demande, "retiree");
+    await trancher(p1.demande, "retiree");
+    expect([await lue(), await duProjet()]).toMatchObject([{ etat: "tombee", motif: "approbation" }, { etat: "retiree", limite: null }]);
+  });
+
+  it("exige la consultation et l'export de chaque source, version de l'espace personnel comprise, comme Studio 06", async () => {
+    const a = await compte("asp-l14c-personnel");
+    const source = await versionPersonnelle(a.id, { consultation: "inconnu", export: "autorise" });
+    const { id, pid, base } = await publicationRattachee(a, "P.156", [source]);
+    // L'auteur relit sa publication (export seul) ; il ne la transmet pas à d'autres.
+    expect((await a.client.get(`${etudes}/${id}/publications/${pid}`)).status).toBe(200);
+    const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: true });
+    expect([t.status, t.body.error]).toEqual([422, "source_reference_unavailable"]);
+    expect((await a.client.get(base)).body).toEqual({ suspendue: null, transmissions: [] });
+  });
+
   const recevoir = (dossier: string, utilisateur: string, ecriture = false) => db.transaction(
     (tx) => validationsPortfolio(tx, autoritePortfolioStudio05, { dossier, projetStudio: dossier, utilisateur }),
     ecriture ? { isolationLevel: "read committed" } : { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+
+  it("E90 : montre la forme de la zone d'étude au choix de l'auteur, sans coordonnée, aux seuls comptes qui exportent ; le retrait l'efface", async () => {
+    const a = await compte("e90-auteur");
+    const pa = await projet(a.client, "P.190");
+    const { site, zone } = await siteEtZone(a.client, "Zone à forme");
+    const cree = await a.client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Étude à forme"), selectionContexte: { site, zones: [{ role: "zone-etude", zone }] },
+    });
+    const id = String(cree.body.id);
+    const base = `${etudes}/${id}/publications`;
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const { forme } = (await a.client.get(`${etudes}/${id}/apercu-publication/1`)).body;
+    // 0,01 degré de côté : environ 1,1 km, en mètres depuis le centre ; aucune coordonnée.
+    const points = (forme as [number, number][][][]).flat(2);
+    expect(points.length).toBeGreaterThanOrEqual(5);
+    for (const [x, y] of points) { expect(Math.abs(Math.abs(x) - 556)).toBeLessThan(3); expect(Math.abs(Math.abs(y) - 553)).toBeLessThan(3); }
+
+    // Décochée, puis cochée : même rapport, même empreinte ; la forme est à part.
+    const sans = await a.client.post(base).send(demande(1));
+    const envoi = { ...demande(1), forme: true };
+    const pub = await a.client.post(base).send(envoi);
+    expect([sans.status, pub.status]).toEqual([201, 201]);
+    expect(pub.body.empreinte).toBe(sans.body.empreinte);
+    expect((await a.client.post(base).send(envoi)).status).toBe(200);
+    expect((await a.client.post(base).send({ ...envoi, forme: false })).status).toBe(409);
+    const pid = String(pub.body.id);
+    const etats = async () => (await a.client.get(base)).body.publications.map((p: { forme: unknown }) => p.forme);
+    expect(await etats()).toEqual([{ etat: "montree" }, null]);
+    expect((await a.client.get(`${base}/${sans.body.id}`)).body.forme).toBeNull();
+    const lue = (await a.client.get(`${base}/${pid}`)).body;
+    expect(lue.forme).toEqual(forme);
+    expect(JSON.stringify(lue.publication)).not.toContain("forme");
+
+    // Portfolio du projet : la forme suit le droit d'export, relu à chaque lecture.
+    const t = await a.client.post(`${base}/${pid}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect(t.status).toBe(201);
+    const admin = await administrateur("e90-admin");
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
+    await partagerEnBase(pa, admin.id, "lecteur", { canExport: false });
+    const recue = async () => (await recevoir(pa, admin.id))[0];
+    const sansDroit = await recue();
+    expect(sansDroit).not.toHaveProperty("zoneEtude");
+    expect(sansDroit?.zoneNonMontree).toBe(true);
+    const rapportLu = async () => (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.publicationFigee.rapport;
+    const masque = await rapportLu();
+    expect(JSON.stringify(masque)).not.toContain("Zone à forme");
+    expect(masque.limites.obligatoires).toContainEqual({ code: "zone-non-montree", texte: "Zone d’étude non montrée" });
+    expect(JSON.stringify((await admin.session.get(`/projects/${pa}/portfolio/validations`)).body)).not.toContain("contourMontre");
+    await exportAccordeEnBase(pa, admin.id, true);
+    const avecDroit = await recue();
+    expect(avecDroit?.zoneEtude?.nom).toBe("Zone à forme");
+    expect(avecDroit).not.toHaveProperty("zoneNonMontree");
+    expect(avecDroit?.zoneEtude?.contourMontre).toEqual(forme);
+    expect((await rapportLu()).zoneEtude).toEqual(lue.publication.rapport.zoneEtude);
+    expect(avecDroit?.ref.sha256).toBe(sansDroit?.ref.sha256);
+
+    // Le contour ne se change pas ; seul l'auteur le retire, une fois, et il disparaît de la base.
+    await expect(pool.query("UPDATE studio05_publications_formes SET contour = '[]' WHERE publication_id = $1", [pid])).rejects.toThrow();
+    await expect(pool.query("DELETE FROM studio05_publications_formes WHERE publication_id = $1", [pid])).rejects.toThrow();
+    expect((await admin.session.delete(`${base}/${pid}/forme`)).status).toBe(404);
+    expect((await a.client.delete(`${base}/${sans.body.id}/forme`)).status).toBe(404);
+    const retrait = await a.client.delete(`${base}/${pid}/forme`);
+    expect(retrait.status).toBe(200);
+    expect((await a.client.delete(`${base}/${pid}/forme`)).body).toEqual(retrait.body);
+    expect((await pool.query("SELECT contour FROM studio05_publications_formes WHERE publication_id = $1", [pid])).rows).toEqual([{ contour: null }]);
+    expect(await etats()).toEqual([{ etat: "retiree", retireeLe: retrait.body.retireeLe }, null]);
+    const apres = (await a.client.get(`${base}/${pid}`)).body;
+    expect(apres.forme).toBeNull();
+    expect(apres.publication).toEqual(lue.publication);
+    expect((await recue())?.zoneEtude).not.toHaveProperty("contourMontre");
+
+    // Publication qui désigne une zone sans figer son nom ni sa surface : non montrée, même avec le droit d'export.
+    const { zoneEtude: _figee, ...reste } = lue.publication.rapport;
+    const ancien = { ...reste, contexteSite: { format: "fadi.site-context/1", site, transformations: [], perimetres: [{ role: "zone-etude", geometrie: zone,
+      repere: { type: "geographic", crs: "OGC:CRS84" }, surfaceDeclaree: null, surfaceMesuree: { m2: 1234.5, source: zone } }] } } as unknown as RapportSite;
+    const { rows: [inseree] } = await pool.query<{ id: string }>(
+      "INSERT INTO studio05_publications (etude_id, revision, projet_id, requete_id, empreinte, rapport) VALUES ($1, 1, $2, $3, $4, $5::jsonb) RETURNING id",
+      [id, pa, randomUUID(), createHash("sha256").update(contenuCanoniqueSite(ancien)).digest("hex"), JSON.stringify(ancien)]);
+    const ta = await a.client.post(`${base}/${inseree!.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect(ta.status).toBe(201);
+    expect((await admin.session.post(`/studio05/api/decisions/${ta.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
+    for (const canExport of [true, false]) {
+      await exportAccordeEnBase(pa, admin.id, canExport);
+      const lus = [(await recevoir(pa, admin.id)).find((e) => e.ref.decision === `s05-${ta.body.id}`),
+        (await admin.session.get(`/studio05/api/decisions/${ta.body.id}`)).body.publicationFigee];
+      expect(lus[0]).toMatchObject({ zoneNonMontree: true });
+      expect(lus[1].rapport.limites.obligatoires).toContainEqual({ code: "zone-non-montree", texte: "Zone d’étude non montrée" });
+      expect(JSON.stringify(lus)).not.toMatch(/"zoneEtude"|1234|"surfaceMesuree"/);
+      expect(JSON.stringify(lus)).not.toContain(JSON.stringify(zone));
+    }
+    expect((await a.client.get(`${base}/${inseree!.id}`)).body.publication.rapport.contexteSite).toEqual(ancien.contexteSite);
+    // Le journal dit le geste, jamais le contour.
+    const traces = await pool.query("SELECT action, metadata FROM admin.audit_log WHERE actor_id = $1 AND action IN ('studio05.publication.created', 'studio05.publication.shape_withdrawn') ORDER BY id", [a.id]);
+    expect(traces.rows).toHaveLength(3);
+    expect(traces.rows[2]).toEqual({ action: "studio05.publication.shape_withdrawn", metadata: { etude: id, publication: pid } });
+  });
 
   it("fait recevoir par le Portfolio la seule publication approuvée, sous les droits courants, jusqu'au retrait (ASP-L14d)", async () => {
     const a = await compte("asp-l14d-auteur");
@@ -640,13 +968,21 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     await prix(false);
     expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
 
-    // E66 : la zone est dans l'espace personnel de l'auteur. Un membre, avec ou sans droit d'export, lit la limite.
+    // E66 : la zone est dans l'espace personnel de l'auteur : aucun membre ne lit son identifiant ; sans droit d'export, il lit la limite.
     for (const canExport of [false, true]) {
       if (canExport) await exportAccordeEnBase(pa, admin.id, true); else await partagerEnBase(pa, admin.id, "lecteur", { canExport });
       const lu = (await detail()).body.publicationFigee;
       expect(JSON.stringify(lu)).not.toContain(zoneId);
-      expect(lu.rapport.recit[0].reference.diagramme).not.toHaveProperty("zone");
-      expect(lu.rapport.limites.obligatoires).toContainEqual({ code: "zone-non-montree", texte: "Zone d’étude non montrée" });
+      expect(lu.rapport.recit[0].reference).toEqual({ genre: "diagramme", reserve: "auteur" });
+      expect(JSON.stringify(lu)).not.toContain(reference.id);
+      const limite = { code: "zone-non-montree", texte: "Zone d’étude non montrée" };
+      if (canExport) {
+        expect(lu.rapport.zoneEtude).toMatchObject({ nom: expect.any(String) });
+        expect(lu.rapport.limites.obligatoires).not.toContainEqual(limite);
+      } else {
+        expect(lu.rapport).not.toHaveProperty("zoneEtude");
+        expect(lu.rapport.limites.obligatoires).toContainEqual(limite);
+      }
     }
     expect((await lirePublication()).body.publication.rapport.recit[0].reference.diagramme.zone).toEqual(reference.zone);
 
@@ -655,8 +991,8 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect((await k5()).status).toBe(200);
     const recus = await recevoir(pa, a.id);
     expect(recus).toMatchObject([{ titre: "Étude P.156", diagrammes: [{ id: reference.id, zoneId: reference.zone.id, revision: reference.revision, zoneRevision: 1 }] }]);
-    // E66 : le même élément, sans la zone, pour un autre membre du projet.
-    expect((await recevoir(pa, admin.id)).map((e) => e.diagrammes)).toEqual([[{ id: reference.id, revision: reference.revision }]]);
+    // E66 : le même élément, sans identifiant, pour un autre membre du projet.
+    expect((await recevoir(pa, admin.id)).map((e) => e.diagrammes)).toEqual([[{ reserve: "auteur" }]]);
     const refuse = async () => {
       expect((await k5()).status).toBe(409);
       expect(await recevoir(pa, a.id)).toEqual([]);

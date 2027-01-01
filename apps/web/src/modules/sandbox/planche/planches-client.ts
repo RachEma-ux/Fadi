@@ -5,7 +5,9 @@
  * les règles de ce navigateur (`lireEnregistrementPlanche`, `jugerOperationsDeclarees`) : elles sont d'abord appliquées
  * ici, pour ne pas envoyer ce qu'il refuserait.
  */
-import { BORNES_PLANCHE_SERVEUR, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, type InfosPlancheCompte, type Modele, type OperationDeclaree, type OperationRefusee, type RegistreVersions } from "@parcours/sandbox-planche-model";
+import { signalDuCompte } from "../../../lib/envois-du-compte";
+import { corpsJson } from "./corps-compresse";
+import { limiteDessin, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, type InfosPlancheCompte, type Modele, type OperationDeclaree, type OperationRefusee, type RegistreVersions } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_PLANCHES = "/sandbox/planches";
 
@@ -56,6 +58,29 @@ export async function listerPlanchesServeur(): Promise<readonly PlancheServeur[]
   return corps.planches.map(lireFichePlanche).filter((p): p is PlancheServeur => p !== null);
 }
 
+/** Étude de site reçue par une Planche, à consulter ; `etude` : à ouvrir, `null` si le lien est fermé. */
+export interface EtudeRecue {
+  readonly id: string; readonly revision: number; readonly recueLe: string; readonly nom: string | null; readonly question: string | null;
+  readonly suspendue: boolean; readonly sansAcces: boolean; readonly etude: string | null; readonly revisionPubliee: number | null;
+}
+const texteOuNul = (v: unknown): v is string | null => v === null || typeof v === "string";
+
+function lireEtudeRecue(v: unknown): EtudeRecue | null {
+  if (!estObjet(v)) return null;
+  const { id, revision, recueLe, nom, question, suspendue, sansAcces, etude, revisionPubliee } = v;
+  return typeof id === "string" && typeof revision === "number" && typeof recueLe === "string" && texteOuNul(nom) && texteOuNul(question)
+    && typeof suspendue === "boolean" && typeof sansAcces === "boolean" && texteOuNul(etude) && (revisionPubliee === null || typeof revisionPubliee === "number")
+    ? { id, revision, recueLe, nom, question, suspendue, sansAcces, etude, revisionPubliee } : null;
+}
+
+/** Études de site reçues par une Planche ; vide si aucune, ou si la lecture a échoué (rien n'est affiché à tort). */
+export async function lireEtudesRecues(id: string): Promise<readonly EtudeRecue[] | null> {
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/etudes-recues`, { cache: "no-store" });
+  if (!r?.ok) return null;
+  const corps: unknown = await r.json().catch(() => null);
+  return estObjet(corps) && Array.isArray(corps["recues"]) ? corps["recues"].map(lireEtudeRecue).filter((x): x is EtudeRecue => x !== null) : null;
+}
+
 /** Dessin d'une Planche du serveur, relu comme une Planche locale ; `null` si absent ou illisible. */
 export async function lirePlancheServeur(id: string): Promise<(PlancheServeur & { readonly modele: Modele }) | null> {
   const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`);
@@ -66,17 +91,28 @@ export async function lirePlancheServeur(id: string): Promise<(PlancheServeur & 
   return fiche && modele ? { ...fiche, modele } : null;
 }
 
+/** Limite du dessin d'une Planche ; la taille gardée sur le compte n'est demandée que pour un dessin au-delà de la limite commune. */
+async function limitePour(id: string, octets: number, signal: AbortSignal): Promise<number> {
+  if (octets <= limiteDessin()) return limiteDessin();
+  const r = await appeler(ADRESSE_PLANCHES, { signal });
+  const corps: unknown = r?.ok ? await r.json().catch(() => null) : null;
+  const gardee: unknown = estObjet(corps) && Array.isArray(corps["planches"]) ? corps["planches"].find((p: unknown) => estObjet(p) && p["id"] === id) : null;
+  return limiteDessin(estObjet(gardee) && typeof gardee["taille"] === "number" ? gardee["taille"] : undefined);
+}
+
 /** Envoie un enregistrement fait sur `versionBase` (0 = absente du serveur). */
 export async function envoyerPlanche(id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]): Promise<IssueEnvoi> {
-  // Un seul texte : contrôlé tel que le serveur le relira, puis envoyé tel quel (le dessin n'est sérialisé qu'une fois).
-  const texte = JSON.stringify({ nom, modele, versionBase, operations });
-  const local = lireEnregistrementPlanche(JSON.parse(texte));
+  // Relevé avant toute attente : peser et compresser prennent du temps, et l'envoi reste celui du compte qui l'a demandé.
+  const signal = signalDuCompte();
+  const dessin = JSON.stringify(modele);
+  const local = lireEnregistrementPlanche({ nom, modele: JSON.parse(dessin), versionBase, operations });
   if (!local.ok) return { genre: "refus", champ: local.champ, operation: null };
   // Pesé avant l'envoi : un dessin que le serveur refusera pour sa taille ne monte pas à chaque enregistrement.
-  const envoi = new Blob([texte], { type: "application/json" });
-  const tropLourd: IssueEnvoi = { genre: "trop-lourd", octets: envoi.size, limite: BORNES_PLANCHE_SERVEUR.octets };
-  if (envoi.size > BORNES_PLANCHE_SERVEUR.octets) return tropLourd;
-  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: envoi });
+  const octets = new Blob([dessin]).size, limite = await limitePour(id, octets, signal);
+  const tropLourd: IssueEnvoi = { genre: "trop-lourd", octets, limite };
+  if (octets > limite) return tropLourd;
+  const envoi = await corpsJson(JSON.stringify({ nom, versionBase, operations }).slice(0, -1), ',"modele":', dessin, "}");
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}`, { method: "PUT", ...envoi, signal });
   if (!r) return { genre: "hors-ligne" };
   const rep: unknown = await r.json().catch(() => null);
   const b = estObjet(rep) ? rep : {};
@@ -145,8 +181,10 @@ export type SortJalon = "range" | "taille" | "refus" | "attente" | "ailleurs";
 
 /** Range le contenu figé d'un jalon ; pesé avant l'envoi, un contenu trop lourd ne monte pas à chaque enregistrement. */
 export async function envoyerJalonServeur(id: string, jalon: string, contenu: string): Promise<Exclude<SortJalon, "ailleurs">> {
-  if (new Blob([contenu]).size > BORNES_PLANCHE_SERVEUR.octets) return "taille";
-  const r = await appeler(adresseJalon(id, jalon), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contenu }) });
+  const signal = signalDuCompte();
+  const octets = new Blob([contenu]).size;
+  if (octets > (await limitePour(id, octets, signal))) return "taille";
+  const r = await appeler(adresseJalon(id, jalon), { method: "PUT", ...(await corpsJson(JSON.stringify({ contenu }))), signal });
   if (!r) return "attente";
   if (r.status === 200 || r.status === 201) return "range";
   return r.status === 413 ? "taille" : r.status === 400 ? "refus" : "attente";

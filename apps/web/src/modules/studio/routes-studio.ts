@@ -19,6 +19,7 @@
  * répétée ou une planche hors de `dessin` donne l'adresse non reconnue. Ils se combinent avec `revision` et
  * `commentaires` ; le contexte projet → étude → variante reste dans le chemin. Ils ne transmettent aucun droit.
  *
+ * Analyse de sites (`/studio/analyse-sites`) : `onglet`, et avec `onglet=cadrer`, `etude=<id>` ouvre cette étude du compte.
  * Analyse économique (`/studio/analyse-economique`) : `etude=<id>` (une seule fois, facultatif) ouvre cette étude du compte.
  *
  * Console (`/studio/console…`, demande du maître d'ouvrage du 20 octobre 2026) : `/studio/console` est la page des cartes ;
@@ -34,7 +35,7 @@
  */
 import { estDomaineStudio, estModePlanche, type DomaineStudio, type ModePlanche } from "./domaines/definitions";
 
-import { estOnglet, type Onglet } from "./analyse-sites/navigation";
+import { estOnglet, PARAMETRE_ETUDE, type Onglet } from "./analyse-sites/navigation";
 
 export const RACINE_STUDIO = "/studio";
 export const CHEMIN_ANALYSE_ECONOMIQUE_STUDIO = `${RACINE_STUDIO}/analyse-economique`;
@@ -86,6 +87,9 @@ export function lireRouteStudio(pathname: string, search = ""): RouteStudio {
   if (reste === "/analyse-sites") {
     if (cles.length === 0) return { vue: "analyse-sites", onglet: "globe-map" };
     const onglet = params.get("onglet");
+    // Étude à ouvrir à l'arrivée : lue par « Cadrer » seulement, qui la retire de l'adresse.
+    const etude = params.get(PARAMETRE_ETUDE);
+    if (etude !== null) return cles.length === 2 && onglet === "cadrer" && ID.test(etude) ? { vue: "analyse-sites", onglet } : inconnue;
     return cles.length === 1 && onglet && estOnglet(onglet) ? { vue: "analyse-sites", onglet } : inconnue;
   }
   if (reste === "/analyse-economique") {

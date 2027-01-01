@@ -62,11 +62,14 @@ export async function refusDuDessin(auteur: string, nom: string, dessin: Modele,
  * rattacher ailleurs, ne le rend pas. `null`, ou un relevé vide : jamais.
  */
 export async function positionAccordee(auteur: string, droit: DroitDePosition | null): Promise<boolean> {
-  if (!droit?.projets.length) return false;
+  return droit !== null && await droitsOuverts(auteur, { ...droit, points: droit.projets.length ? pointsDuDessin(droit.dessin) : [] }) && await refusDuDessin(auteur, droit.nom, droit.dessin) === null;
+}
+/** La part de ce contrôle qui ne lit pas le dessin, seulement les points qu'il déclare. */
+export async function droitsOuverts(auteur: string, droit: Pick<DroitDePosition, "planche" | "projets"> & { readonly points: readonly PointDuProjet[] }): Promise<boolean> {
+  const { points } = droit;
+  if (!droit.projets.length) return false;
   if ((await pool.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [auteur, droit.planche])).rowCount !== 1) return false;
-  const points = pointsDuDessin(droit.dessin);
   if (!points.length || !(await projetsParPoint(auteur, points)).every((p) => p.length)) return false;
   const supprimes = await projetsSupprimesPar(auteur, droit.projets);
-  return await tousOuverts(auteur, [...new Set([...droit.projets.filter((p) => !supprimes.has(p)), ...await projetsTraces(auteur, droit.planche, points)])])
-    && await refusDuDessin(auteur, droit.nom, droit.dessin) === null;
+  return tousOuverts(auteur, [...new Set([...droit.projets.filter((p) => !supprimes.has(p)), ...await projetsTraces(auteur, droit.planche, points)])]);
 }

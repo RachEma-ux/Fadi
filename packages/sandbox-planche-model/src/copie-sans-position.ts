@@ -20,7 +20,8 @@ import { lireModelePlanche } from "./delta.js";
 import { decoderBase64 } from "./formats-3d.js";
 import type { Contexte, Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
 import { jpegSansMetadonnees, pngSansMetadonnees } from "./images-sans-metadonnees.js";
-import { NOM_BALISE_OMBRES } from "./ombres-capturees.js";
+import { NOM_BALISE_OMBRES, OMBRE_ECRITE } from "./ombres-capturees.js";
+import { tracesSolairesDe } from "./traces-solaires.js";
 import { cotesDuGroupe, estCoteDuTerrain, motifOrigine, objetsDuSiteDesignes, originesLibres, originesObjet, type OrigineSuivie } from "./origine-objets.js";
 import type { ImageTexture } from "./textures.js";
 
@@ -84,13 +85,13 @@ const duSite = (origines: readonly OrigineSuivie[]): boolean => origines.some((o
 const balisesOmbres = (m: Modele): ReadonlySet<Id> => new Set(Object.values(m.annotations?.balises ?? {}).filter((b) => b.nom === NOM_BALISE_OMBRES).map((b) => b.id));
 /**
  * Objet lu d'une source géographique (terrain, parcelle, limite, IfcSite), ou qui en garde l'origine : éclaté, regroupé, rangé
- * ailleurs ; ombre capturée, tant qu'elle garde sa balise.
+ * ailleurs ; ombre capturée et diagramme solaire (`tracesSolairesDe`).
  */
 export function situesDe(m: Modele): Situes {
-  const designes = objetsDuSiteDesignes(m), ombres = balisesOmbres(m);
+  const designes = objetsDuSiteDesignes(m), traces = tracesSolairesDe(m);
   return {
     objet: (o) => {
-      if (o.balise && ombres.has(o.balise)) return true;
+      if (traces.ombre(o) || traces.diagramme(o)) return true;
       const d = m.definitions[o.definition];
       return [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})].some((k) => OBJET_SITUE.test(k)) || o.ifc?.classe.toLowerCase() === "ifcsite" || duSite(originesObjet(o, d, designes));
     },
@@ -423,10 +424,15 @@ function copier(brut: unknown, nom: string, { position = false, ombres = false, 
   const source = lireModelePlanche(brut);
   if (!source) return { ok: false, motif: "illisible" };
   const a = source.annotations;
-  const ombre = balisesOmbres(source), sansOmbres = !position || !ombres;
-  const situes: Situes = position ? { objet: (o) => sansOmbres && !!o.balise && ombre.has(o.balise), libre: () => false } : situesDe(source);
+  const balisesRetirees = balisesOmbres(source), { ombre } = tracesSolairesDe(source), sansOmbres = !position || !ombres;
+  const situes: Situes = position ? { objet: (o) => sansOmbres && ombre(o), libre: () => false } : situesDe(source);
   const racine = copierContexte(source.racine, situes, situes.libre(null));
   const definitions = definitionsPosees(racine, source.definitions, situes);
+  // Étude d'ombres incluse : le texte que Fadi écrit sur chaque ombre capturée, jamais un texte de l'auteur.
+  if (!sansOmbres) for (const o of Object.values(racine.occurrences)) {
+    const d = definitions[o.definition], texte = source.definitions[o.definition]?.description;
+    if (d && ombre(o) && texte && OMBRE_ECRITE.test(texte)) definitions[d.id] = { ...d, description: texte };
+  }
   const matieres = matieresPosees([racine, ...Object.values(definitions).map((d) => d.contenu)]);
   const materiauxSource = Object.values(a?.materiaux ?? {}).filter((m) => matieres.has(m.id));
   const images: Record<Id, ImageTexture> = {};
@@ -446,8 +452,9 @@ function copier(brut: unknown, nom: string, { position = false, ombres = false, 
     textes: parId(a?.textes, copierTexte),
     plansDeCoupe: parId(a?.plansDeCoupe, (p) => garder(p, ["id", "origine", "normale", "u", "w", "demiU", "demiW", "actif", "inverse", "nom", "profondeur", "balise"])),
     materiaux: parId(a?.materiaux, (m) => (matieres.has(m.id) ? copierMatiere(m, images, texturesServies) : null)),
-    balises: parId(a?.balises, (b) => (sansOmbres && ombre.has(b.id) ? null : garder(b, ["id", "nom", "couleur", "visible", "epaisseur", "trait"]))),
-    scenes: parId(a?.scenes, copierScene),
+    balises: parId(a?.balises, (b) => (sansOmbres && balisesRetirees.has(b.id) ? null : garder(b, ["id", "nom", "couleur", "visible", "epaisseur", "trait"]))),
+    // Date et heure choisies par l'auteur : elles suivent l'étude d'ombres, et n'ajoutent rien au lieu déjà montré.
+    scenes: parId(a?.scenes, (s) => (sansOmbres || !s.soleil ? copierScene(s) : { ...copierScene(s), soleil: garder(s.soleil, ["jour", "heure", "annee"]) })),
     textures: images,
     ...(a?.reglages
       ? { reglages: garder(a.reglages, ["accrochageLongueur", "accrochageAngle", "extremitesTexte", "alignerTexte", "extremitesCote", "alignerCote", "formatCote", "styleCote", "stylesCote", "uniteSaisie", ...(position ? (["emplacement", "pointDeBase"] as const) : [])]) }

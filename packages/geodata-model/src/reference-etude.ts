@@ -92,19 +92,34 @@ export function reduireReferenceSite(value: unknown): ReferenceSiteGeoData {
 
 export const ReferenceCatalogueGlobeSchema = z.strictObject({
   format: z.literal("studio.globe-catalogue-reference/1"), catalogue: revision,
-  geometrieAffichage: revision, dateInstantane: z.iso.date(), attribution: texte,
+  geometrieAffichage: revision.nullable(), dateInstantane: z.iso.date(), attribution: texte,
 });
+/** Attributs qu'une source du globe peut déclarer sur les bâtiments, les parcelles et la voirie. */
+export const ATTRIBUTS_GLOBE = {
+  batiments: ["usage", "etages", "annee-construction", "hauteur", "emprise", "logements", "cos", "ces"],
+  parcelles: ["identifiant", "surface", "categorie-fonciere", "zonage", "valeur", "transactions"],
+  voirie: ["surface-relevee", "largeur", "donnees-propres"],
+} as const;
+export type VoletGlobe = keyof typeof ATTRIBUTS_GLOBE;
+/** « declare » : écrit par la source ; « derive » : calculé. Un attribut absent n'est pas déclaré, jamais nul ni déduit. */
+const volet = <T extends readonly [string, ...string[]]>(noms: T) => z.partialRecord(z.enum(noms), z.enum(["declare", "derive"])).optional();
 const identifiantsUniques = (items: readonly { id: string }[]) => new Set(items.map(i => i.id)).size === items.length;
-export const CatalogueGlobeSchema = z.strictObject({
-  reference: ReferenceCatalogueGlobeSchema, sha256Archive: z.string().regex(/^[a-f0-9]{64}$/),
+/** Fichier de catalogue relu ; « null » se lit « non renseigné », une notice sans catégorie garde un tableau vide. */
+const contenuCatalogueGlobe = z.strictObject({
+  reference: ReferenceCatalogueGlobeSchema,
   pays: z.array(z.strictObject({ id: texte, nom: texte, marqueur: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]).nullable() })).refine(identifiantsUniques),
   fournisseurs: z.array(z.strictObject({ id: texte, nom: texte })).refine(identifiantsUniques),
   notices: z.array(z.strictObject({
     id: texte, paysId: texte, fournisseurId: texte, categories: z.array(texte),
+    titre: texte.optional(), theme: texte.optional(), periodeDeclaree: texte.nullable().optional(),
     lien: z.url({ protocol: /^https?$/ }).nullable(), anneeDeclaree: z.number().int().nullable(),
-    derive: z.boolean(), licenceDeclaree: texte.nullable(),
+    derive: z.boolean().nullable(), licenceDeclaree: texte.nullable(),
+    attributs: z.strictObject({
+      batiments: volet(ATTRIBUTS_GLOBE.batiments), parcelles: volet(ATTRIBUTS_GLOBE.parcelles), voirie: volet(ATTRIBUTS_GLOBE.voirie),
+    }).optional(),
   })).refine(identifiantsUniques),
-}).superRefine((catalogue, ctx) => {
+});
+function referencesPresentes(catalogue: z.infer<typeof contenuCatalogueGlobe>, ctx: z.RefinementCtx) {
   const pays = new Set(catalogue.pays.map(p => p.id));
   const fournisseurs = new Set(catalogue.fournisseurs.map(f => f.id));
   catalogue.notices.forEach((notice, i) => {
@@ -112,4 +127,9 @@ export const CatalogueGlobeSchema = z.strictObject({
       ctx.addIssue({ code: "custom", path: ["notices", i], message: "Pays ou fournisseur absent du catalogue." });
     }
   });
-});
+}
+export const ContenuCatalogueGlobeSchema = contenuCatalogueGlobe.superRefine(referencesPresentes);
+export const CatalogueGlobeSchema = contenuCatalogueGlobe.extend({ sha256Archive: z.string().regex(/^[a-f0-9]{64}$/) }).superRefine(referencesPresentes);
+export type CatalogueGlobe = z.infer<typeof CatalogueGlobeSchema>;
+/** Version gardée du catalogue, telle que listée. */
+export interface VersionCatalogueGlobe { readonly id: string; readonly revision: string; readonly instantaneDu: string; readonly sources: number }

@@ -4,10 +4,12 @@ import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { estCatalogueNonCharge } from "./lib/catalogues.js";
-import { EtudeOccupee, verrouOccupe } from "./lib/rendre-la-main.js";
+import { DessinOccupe } from "./lib/dessin-a-part.js";
+import { connexionsEpuisees, EtudeOccupee, verrouOccupe } from "./lib/rendre-la-main.js";
 import { CalculTropLourd, NoyauExactIndisponible } from "./lib/noyau-exact.js";
 import { politiqueContenuStatique } from "./lib/sandbox-scripts-csp.js";
 import rateLimit from "express-rate-limit";
+import { refuserEnvoiAutreCompte } from "./middleware/compte-des-envois.js";
 import { attachUser } from "./middleware/require-auth.js";
 import { pool } from "./db/client.js";
 import { authRouter } from "./routes/auth.js";
@@ -24,10 +26,14 @@ import { recoitUnContour } from "./lib/geodata/corps-contour.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
 import { planchesStudioRouter } from "./routes/planches-studio.js";
+import { studio05CataloguesRouter } from "./routes/analyse-sites-catalogues.js";
 import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { studio05MesuresVariantesRouter, studio05MethodesComparaisonRouter } from "./routes/analyse-sites-mesures-variantes.js";
 import { studio05ResultatsRouter } from "./routes/analyse-sites-resultats.js";
 import { studio05DecisionsRouter, studio05PublicationsRouter } from "./routes/analyse-sites-publications.js";
+import { studio05EnvoisRouter } from "./routes/analyse-sites-envois.js";
+import { studio05RemisesRouter } from "./routes/analyse-sites-remises.js";
+import { etudesRecuesPlancheRouter } from "./routes/etudes-recues.js";
 import { sourcesScenariosStudio05 } from "./routes/analyse-sites-scenarios.js";
 import { studio06Router } from "./routes/analyse-economique-etudes.js";
 import { studio06PublicationsRouter } from "./routes/analyse-economique-publications.js";
@@ -79,9 +85,9 @@ export function createApp() {
   // Limite générale de 256 ko ; les lots de commandes de l'Atelier (1 Mo, routes/atelier-commands.ts), les pièces
   // jointes des étapes, les exports de l'Atelier, l'import IFC, l'import d'archive et la réception d'un modèle externe Studio
   // (6 Mo, routes/studio.ts), l'import d'un paquet d'extension (1,3 Mo, routes/admin/addons.ts), l'import de la bibliothèque de matières avec ses images (56 Mo, routes/admin/bibliotheque-matieres.ts), l'archivage d'un fichier d'extension (1,2 Mo,
-  // routes/sandbox-preferences.ts) le lien de consultation de la Planche (8 Mo, routes/sandbox-consultations.ts), la présentation publiée (60 Mo, routes/sandbox-presentations.ts) et l'original d'un fond calé (25 Mo, brut,
+  // routes/sandbox-preferences.ts) le lien de consultation de la Planche (16 Mo, routes/sandbox-consultations.ts), la présentation publiée (60 Mo, routes/sandbox-presentations.ts) et l'original d'un fond calé (25 Mo, brut,
   // routes/sandbox-fonds.ts), l'archive d'une référence et la lecture STEP (60 Mo, brut, routes/sandbox-references.ts), les sessions de dessin
-  // de la Planche (8 Mo, après authentification, routes/sessions-dessin.ts), les contours de GeoData (1 Mo, lib/geodata/corps-contour.ts) ont leur propre
+  // de la Planche (16 Mo, après authentification, routes/sessions-dessin.ts), les contours de GeoData (1 Mo, lib/geodata/corps-contour.ts) ont leur propre
   // lecture de corps (limite dédiée).
   const jsonBody = express.json({ limit: "256kb" });
   app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/sites(?:\/[^/]+)?$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/admin\/addons\/bibliotheque-matieres$|^\/admin\/addons\/classifications$|^\/admin\/addons\/exigences$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/planches\/[^/]+\/(?:versions|jalons\/[^/]+)\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references(?:\/lire-step)?\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) || recoitUnContour(req.path) ? next() : jsonBody(req, res, next)));
@@ -108,6 +114,8 @@ export function createApp() {
   // CSRF (gestion des comptes, phase 2) : toute requête qui modifie avec un cookie doit venir de l'application.
   app.use(csrfGuard(webOrigin.split(",")));
   app.use(attachUser);
+  // Une écriture commencée sous un compte n'est jamais faite sous un autre (cookie commun aux onglets).
+  app.use(refuserEnvoiAutreCompte);
   // Hors d'un projet aussi, un compte sans droit d'export ne lit pas la position d'un terrain (nom, fichier, libellé).
   app.use(["/auth", "/admin", "/notifications", "/reviews", "/com", "/organizations", "/projects/history"], positionReserveeAilleurs);
 
@@ -156,7 +164,7 @@ export function createApp() {
   app.use("/sandbox/presentations", apiLimiter, sandboxPresentationsRouter);
   app.use("/presentation/api", apiLimiter, presentationLectureRouter);
   // Planches du Sandbox enregistrées sur le serveur (écart 7) : privées au compte, versionnées, relues avant d'écrire.
-  app.use("/sandbox/planches", apiLimiter, sandboxPlanchesRouter);
+  app.use("/sandbox/planches", apiLimiter, etudesRecuesPlancheRouter, sandboxPlanchesRouter);
   // Agents de la Planche (F23, lot 1) : jetons d'agent de la personne et journal de ce que ses agents ont lu.
   app.use("/sandbox/agents", apiLimiter, sandboxAgentsRouter);
   // Originaux des fonds calés de la Planche (cas 4, lot C4) : l'image reçue archivée telle quelle.
@@ -177,8 +185,9 @@ export function createApp() {
   app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : req.path.startsWith("/fonds-relais/") ? relaisLimiter : apiLimiter)(req, res, next), geodataRouter);
   // Sites de projet (27 novembre 2026) : base dédiée `sites_*`, servie à la Planche, à GeoData et à l'étape 01.
   app.use("/sites/api", apiLimiter, sitesRouter);
+  app.use("/studio05/api/catalogues", apiLimiter, studio05CataloguesRouter);
   app.use("/studio05/api/methodes-comparaison", apiLimiter, studio05MethodesComparaisonRouter);
-  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter);
+  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter, studio05EnvoisRouter, studio05RemisesRouter);
   app.use("/studio05/api/decisions", apiLimiter, studio05DecisionsRouter);
   app.use("/studio05/api/scenarios", apiLimiter, sourcesScenariosStudio05);
   app.use("/studio06/api/etudes", apiLimiter, studio06Router);
@@ -226,6 +235,11 @@ export function createApp() {
       res.status(413).json({ error: "payload_too_large", message: "Le corps de la requête dépasse la taille admise." });
       return;
     }
+    // Compression non prise en charge : la demande n'a pas été lue, elle est à refaire autrement.
+    if ((err as { type?: string } | null)?.type === "encoding.unsupported") {
+      res.status(415).json({ error: "unsupported_media_type", message: "La compression de cette demande n'est pas prise en charge." });
+      return;
+    }
     // Corps JSON illisible : 400 générique. Le message natif du lecteur peut reprendre un extrait de la saisie (une clé,
     // par exemple) : ni le message, ni la pile, ni l'erreur brute ne sont journalisés ou transmis à la surveillance
     // (revue de A sur T11, P2).
@@ -239,6 +253,21 @@ export function createApp() {
     if (err instanceof EtudeOccupee || verrouOccupe(err)) {
       res.setHeader("Retry-After", "5");
       res.status(503).json({ error: "etude_occupee", erreur: "etude-occupee", message: "Une autre écriture est en cours sur ce projet. Rien n'a été enregistré : réessayez dans un instant." });
+      return;
+    }
+    // Trop de dessins lourds de Planche à la fois : attente bornée, rien n'est écrit.
+    if (err instanceof DessinOccupe) {
+      res.setHeader("Retry-After", "5");
+      res.status(503).json({ error: "serveur_occupe", message: "Le serveur est très sollicité. Réessayez dans un instant." });
+      return;
+    }
+    // Toutes les connexions à la base sont prises : serveur momentanément indisponible, pas une panne de l'application.
+    // Une demande peut avoir écrit dans une transaction antérieure : le message ne promet rien sur ce point.
+    if (connexionsEpuisees(err)) {
+      // eslint-disable-next-line no-console
+      console.error(JSON.stringify({ level: "warn", code: "connexions_epuisees" }));
+      res.setHeader("Retry-After", "5");
+      res.status(503).json({ error: "serveur_occupe", message: "Le serveur est très sollicité. Réessayez dans un instant." });
       return;
     }
     // BD-9.6 (D-GD-29) : catalogue de données absent de la base — état explicite, jamais de repli sur une copie embarquée.

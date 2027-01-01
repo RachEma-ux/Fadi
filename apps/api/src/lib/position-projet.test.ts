@@ -1,8 +1,10 @@
 import type { AddressInfo } from "node:net";
 import express, { Router, type RequestHandler } from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LimiteEmpriseSchema } from "@parcours/domain-model";
 vi.mock("../db/client.js", () => ({ pool: { query: vi.fn() } }));
 import { pool } from "../db/client.js";
+import { envoyerJson } from "./envoyer-json.js";
 import { FORMES } from "./position-formes.js";
 import { PROPRIETE_MASQUEE } from "./position-proprietes.js";
 import { type Origine, type RubriqueNonClassee, documentSansPosition, identitesDeProjets, NOM_MASQUE, nomSansPosition, originesDuProjet, projetsTraces, EN_DEGRES, POSITION_MASQUEE, positionReservee, positionReserveeAilleurs, projetsAuSite, publicationSansSite, routeDeclaree, sansEmpreinte, sansPosition as filtrer, sansPositionDesProjets } from "./position-projet.js";
@@ -60,6 +62,16 @@ describe("réponse sans la position du terrain", () => {
     expect(lu.rapport).toEqual({ question: "Q", cadre: { nom: "N", territoire: POSITION_MASQUEE } });
   });
 
+  it("publication figée : le nom du document d'une limite d'emprise n'est jamais servi, le reste de la limite reste", () => {
+    const limite = { format: "studio05.limite-emprise/1", valeurM2: 320, document: { nom: "Plan-lot-8142-commune-fictive.pdf", empreinte: "a".repeat(64) }, reference: "page 4", dateDocument: "2026-05-02" };
+    const lu = publicationSansSite({ rapport: { question: "Q", limiteEmprise: limite } });
+    expect(JSON.stringify(lu)).not.toMatch(/8142|commune-fictive|\.pdf/);
+    expect(lu.rapport).toEqual({ question: "Q", limiteEmprise: { ...limite, document: { ...limite.document, nom: NOM_MASQUE } } });
+    expect(LimiteEmpriseSchema.safeParse((lu.rapport as { limiteEmprise: unknown }).limiteEmprise).success).toBe(true);
+    // Une limite illisible ne sort pas du tout.
+    expect(publicationSansSite({ rapport: { question: "Q", limiteEmprise: "Plan-lot-8142.pdf" } }).rapport).toEqual({ question: "Q" });
+  });
+
   it("couple de degrés écrit court : masqué s'il tombe sur le terrain, laissé sinon", () => {
     const connues: Origine[] = [[111111, 222222], [-20.1234, 30.7654]];
     const lu = (declaree: string) => (publicationSansSite({ rapport: { limites: { declarees: [declaree] } } }, connues).rapport as { limites: { declarees: string[] } }).limites.declarees[0];
@@ -102,6 +114,21 @@ describe("réponse sans la position du terrain", () => {
     expect(filtrer(corps, [], { champs })).toEqual({ elements: [{ titre: "Étude", zoneEtude: { nom: NOM_MASQUE, surfaceM2: 1200 }, perimetres: [null, { genre: "zone", surfaceM2: 9 }] }] });
   });
 
+  it("espace repris du programme : sa note, phrase libre, est masquée ; son nom et son aire restent", () => {
+    const champs = new Set("locauxSource nom provenance exampleId aireDeclaree notes".split(" ")), espace = (notes: string | null) => ({ locauxSource: [{ nom: "Hall", provenance: { exampleId: "e", aireDeclaree: 24.78, notes } }] });
+    expect(filtrer(espace("Face à la mairie"), [O], { champs })).toEqual(espace(PROPRIETE_MASQUEE));
+    expect(filtrer(espace(null), [O], { champs })).toEqual(espace(null));
+  });
+  it("Atelier : les phrases libres suivent la déclaration dans le modèle, le journal, son inverse et une version ; un nom, une note absente ne changent pas", () => {
+    const piece = (notes: string | null) => ({ id: "p1", classe: "piece", params: { nom: "Salle", notes } });
+    const corps = (notes: string | null) => ({ modele: { objets: { p1: piece(notes) } }, entrees: [{ commands: [{ type: "piece.creer", params: { nom: "Salle", notes } }, { type: "objet.modifier", params: { id: "p1", params: { notes } } }], inverse: [{ type: "interne", params: { objets: { p1: piece(notes) } } }] }] });
+    for (const fichier of ["atelier-commands.ts", "atelier-versions.ts", "atelier-automatisation.ts"]) {
+      expect(filtrer(corps("Face à la mairie"), [O], FORMES[fichier])).toEqual(filtrer(corps(PROPRIETE_MASQUEE), [], FORMES[fichier]));
+      expect(JSON.stringify(filtrer(corps("Face à la mairie"), [O], FORMES[fichier]))).not.toContain("mairie");
+    }
+    expect(filtrer({ modele: { objets: { p1: piece("Face à la mairie") } } }, [O], FORMES["atelier-commands.ts"])).toEqual({ modele: { objets: { p1: piece(PROPRIETE_MASQUEE) } } });
+    expect(filtrer({ modele: { objets: { p1: piece(null) } } }, [O], FORMES["atelier-commands.ts"])).toEqual({ modele: { objets: { p1: piece(null) } } });
+  });
   it("un champ non déclaré est retiré, même au fond d'une réponse connue", () => {
     expect(sansPosition({ name: "Villa", futur: "X", site: { anneau: [[-20.1, 30.7]], territoire: "Lieu", area: 12 } }, [])).toEqual({ name: "Villa", site: { area: 12 } });
   });
@@ -241,7 +268,8 @@ describe("garde de position", () => {
     projet.use("/:projectId/studio", sous);
     projet.get("/:projectId/com/pieces/:id", (_req, res) => { res.write("AB"); res.end("C"); });
     projet.get("/:projectId/documents/surfaces", (req, res) => { if (req.query["droit"]) res.locals["exportAccorde"] = true; res.type("html").send("C"); });
-    projet.get("/:projectId/atelier/model", (_req, res) => void res.json({ modele: { niveaux: {} }, adresse: "Lieu", futur: "C" }));
+    // Envoyé par morceaux, comme la route réelle : la garde le relit quand même en entier.
+    projet.get("/:projectId/atelier/model", (_req, res) => envoyerJson(res, { modele: { niveaux: {} }, adresse: "Lieu", futur: "C" }));
     projet.get("/:projectId/steps/2", (_req, res) => void res.status(204).end());
     const neuve = "/:projectId/route-nouvelle";
     projet.get(`${neuve}/json`, (_req, res) => void res.json({ nom: "C" }));

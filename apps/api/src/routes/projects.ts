@@ -26,6 +26,8 @@ import { atelierVersionsRouter } from "./atelier-versions.js";
 import { atelierAutomatisationRouter } from "./atelier-automatisation.js";
 import { parcelsRouter } from "./parcels.js";
 import { projectFilesRouter } from "./step-files.js";
+import { limiteEmpriseRouter } from "./limite-emprise.js";
+import { etudesRecuesProjetRouter } from "./etudes-recues.js";
 import { designReviewRouter } from "./design-review.js";
 import { analysesRouter } from "./analyses.js";
 import { documentsRouter } from "./documents.js";
@@ -47,7 +49,7 @@ import { sessionsDessinRouter } from "./sessions-dessin.js";
 import { sandboxChiffrageBordereauxRouter } from "./sandbox-chiffrage.js";
 import { sandboxChiffrageEstimatifsRouter } from "./sandbox-chiffrage-estimatifs.js";
 import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
-import { lockProject, type Tx } from "../lib/step-rows.js";
+import { lockProjectPourSupprimer, type Tx } from "../lib/step-rows.js";
 import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } from "../lib/studio-publications.js";
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";
 import { projectHasSharedReviewPackages, REVUES_PARTAGEES_MESSAGE } from "../lib/reviews-core.js";
@@ -300,6 +302,8 @@ projectsRouter.use("/:projectId/atelier", atelierVersionsRouter);
 projectsRouter.use("/:projectId/atelier", atelierAutomatisationRouter);
 projectsRouter.use("/:projectId/parcels", parcelsRouter);
 projectsRouter.use("/:projectId/files", projectFilesRouter);
+projectsRouter.use("/:projectId/limite-emprise", limiteEmpriseRouter);
+projectsRouter.use("/:projectId/etudes-recues", etudesRecuesProjetRouter);
 projectsRouter.use("/:projectId/design-review", designReviewRouter);
 projectsRouter.use("/:projectId/analyses", analysesRouter);
 projectsRouter.use("/:projectId/documents", documentsRouter);
@@ -335,7 +339,7 @@ projectsRouter.delete("/:projectId", async (req, res) => {
   if (!project) return;
   // Publications Studio diffusées ou retirées : jamais supprimées (E.4-06) ; vérifié sous le verrou du projet.
   const refused = await db.transaction(async (tx) => {
-    await lockProject(tx, project.id);
+    await lockProjectPourSupprimer(tx, project.id);
     if (await projectHasIssuedStudioPublications(tx, project.id)) return "publications_diffusees" as const;
     // Revue externe (phase 4) : un paquet partagé (clos ou remplacé compris) est une trace de revue conservée.
     if (await projectHasSharedReviewPackages(tx, project.id)) return "revues_partagees" as const;

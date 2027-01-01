@@ -22,6 +22,7 @@
  * Mode Alt (relevé : cycle au relâchement) : tout actif → tout coupé → parallèle/perpendiculaire seulement.
  * « Tout coupé » supprime les inférences linéaires ; les accrochages de points, d'arêtes et de faces restent.
  */
+import { normalesLisses } from "./lissage.js";
 import {
   type Contexte,
   type Id,
@@ -249,6 +250,8 @@ export interface FaceVisible {
   readonly tournant?: AxeTournant;
   /** (Cas 2, lot 4) Portée par une balise verrouillée. */
   readonly verrouillee?: boolean;
+  /** Normales monde à chaque sommet (contour, puis trous) d'une face de surface lisse ; absentes = la seule normale de la face. */
+  readonly normales?: readonly Vec3[];
   /** (F12, lot 5b) Calage de la texture, en coordonnées monde. */
   readonly calage?: CalageTexture;
 }
@@ -1283,6 +1286,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     }
     // (F12, lot 4) Une face sous un calepinage plat visible n'est pas dessinée : le revêtement la couvre.
     const couvertes = facesSousCalepinage(m, c, (oc) => occurrenceMontree(oc, pile, statut));
+    const lisses = rendre ? normalesLisses(c) : undefined;
     for (const f of Object.values(c.faces)) {
       if (f.masquee || !rendre || !montrer(f.id) || cachee(f.balise) || variante(pile, f.id)) continue;
       if (couvertes.has(f.id)) {
@@ -1291,6 +1295,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
       }
       const mat = f.materiauRecto ?? materiau;
       const balF = f.balise ?? balise;
+      const lisse = lisses?.get(f.id);
       faces.push({
         id: f.id,
         exterieur: f.exterieur.map(p),
@@ -1300,6 +1305,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
         ...(mat ? { materiau: mat } : {}),
         ...(balF ? { balise: balF } : {}),
         ...(verrouille || verrou(f.balise) ? { verrouillee: true } : {}),
+        ...(lisse ? { normales: lisse.map((n) => transformerNormale(M, n)) } : {}),
         ...(f.calage ? { calage: calageMonde(M, f.calage) } : {}),
       });
     }

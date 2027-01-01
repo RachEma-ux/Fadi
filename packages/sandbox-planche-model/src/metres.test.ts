@@ -275,7 +275,7 @@ describe("métré Agents borné", () => {
     const t = boite(modeleVide(), { x: 0, y: 0 }, 1, 1, 1, "Composant répété", "composant");
     const occ = t.modele.racine.occurrences[t.occurrence]!;
     const grand: Modele = { ...t.modele, racine: { ...t.modele.racine,
-      occurrences: Object.fromEntries(Array.from({ length: 3000 }, (_, i) => {
+      occurrences: Object.fromEntries(Array.from({ length: 9000 }, (_, i) => {
         const id = "o-" + i;
         return [id, { ...occ, id }];
       })),

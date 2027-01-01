@@ -169,9 +169,11 @@ export interface PrimitiveDraco {
   readonly indices: readonly number[];
   /** (X-398) Place des images, 2 par sommet, si elle est demandée. */
   readonly uv?: readonly number[];
+  /** Normales, 3 par sommet, si elles sont demandées. */
+  readonly normales?: readonly number[];
 }
 export interface DecodeurDraco {
-  decoder(octets: Uint8Array, idPosition: number, idUv?: number): Promise<PrimitiveDraco>;
+  decoder(octets: Uint8Array, idPosition: number, idUv?: number, idNormale?: number): Promise<PrimitiveDraco>;
   fermer?(): void;
 }
 
@@ -186,8 +188,9 @@ export async function lireLotGltfAvecCompression(pieces: readonly PieceGltf[], o
   const prepare = await decomprimerMeshopt(fichier, options.meshopt);
   const code = "KHR_draco_mesh_compression";
   const mailles = liste(prepare.json["meshes"]), vues = liste(prepare.json["bufferViews"]), accesseurs = liste(prepare.json["accessors"]);
-  const taches: { cle: string; position: number; uv?: number; octets: Uint8Array; sommets: number; indices: number | null }[] = [];
+  const taches: { cle: string; position: number; uv?: number; normale?: number; octets: Uint8Array; sommets: number; indices: number | null }[] = [];
   let limite = 0;
+  let octetsNormales = 0;
   for (const [im, maille] of mailles.entries()) {
     if (!obj(maille)) continue;
     for (const [ip, p] of liste(maille["primitives"]).entries()) {
@@ -217,19 +220,23 @@ export async function lireLotGltfAvecCompression(pieces: readonly PieceGltf[], o
       const auv = nomUv ? accesseurs[Number(p["attributes"][nomUv])] : undefined;
       const uvLu = entier(idUv) && obj(auv) && auv["type"] === "VEC2" && auv["componentType"] === 5126;
       if (uvLu) limite += position["count"] * 8;
-      taches.push({ cle, position: ext["attributes"]["POSITION"], ...(uvLu ? { uv: idUv } : {}), octets: b.subarray(debut, debut + vue["byteLength"]), sommets: position["count"], indices });
+      const normale = p["attributes"]["NORMAL"] !== undefined && entier(ext["attributes"]["NORMAL"]) ? ext["attributes"]["NORMAL"] : undefined;
+      if (normale !== undefined) octetsNormales += position["count"] * 12;
+      taches.push({ cle, position: ext["attributes"]["POSITION"], ...(uvLu ? { uv: idUv } : {}), ...(normale !== undefined ? { normale } : {}), octets: b.subarray(debut, debut + vue["byteLength"]), sommets: position["count"], indices });
     }
   }
   const primitives = new Map<string, PrimitiveDraco>();
+  // Les normales ne font jamais refuser un fichier que la limite accepte sans elles : il est alors lu à facettes.
+  const avecNormales = limite + octetsNormales <= limiteOctets;
   if (taches.length) {
     const d = await options.draco();
     try {
       let total = 0;
       for (const t of taches) {
         let p: PrimitiveDraco;
-        try { p = await (t.uv === undefined ? d.decoder(t.octets, t.position) : d.decoder(t.octets, t.position, t.uv)); }
+        try { p = await (avecNormales && t.normale !== undefined ? d.decoder(t.octets, t.position, t.uv, t.normale) : t.uv === undefined ? d.decoder(t.octets, t.position) : d.decoder(t.octets, t.position, t.uv)); }
         catch { return refuse(`Décodage Draco impossible (${t.cle}).`); }
-        total += 4 * (p.positions.length + p.indices.length + (p.uv?.length ?? 0));
+        total += 4 * (p.positions.length + p.indices.length + (p.uv?.length ?? 0) + (p.normales?.length ?? 0));
         if (total > limiteOctets || p.positions.length !== t.sommets * 3 || !p.positions.every(Number.isFinite) ||
             p.indices.length === 0 || p.indices.length % 3 !== 0 || (t.indices !== null && p.indices.length !== t.indices) ||
             p.indices.some((i) => !entier(i) || i >= t.sommets)) return refuse(`Taille ou contenu Draco incohérent (${t.cle}).`);

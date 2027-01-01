@@ -4,7 +4,7 @@ export interface UniteSourceStep {
   readonly metresParUnite: number;
 }
 
-interface PartieEntite {
+export interface PartieEntite {
   readonly type: string;
   readonly arguments: readonly string[];
 }
@@ -19,7 +19,7 @@ const PREFIXES_SI = new Map<string, UniteSourceStep>([
 ]);
 
 /** Le seul découpage nécessaire ici est celui des instructions Part 21, hors chaînes et commentaires. */
-function* instructionsStep(texte: string): Generator<string> {
+export function* instructionsStep(texte: string): Generator<string> {
   let debut = 0;
   for (let i = 0; i < texte.length; i++) {
     const c = texte[i];
@@ -40,7 +40,7 @@ function* instructionsStep(texte: string): Generator<string> {
 }
 
 /** Décompose une instance simple ou complexe, en laissant intacts les arguments imbriqués. */
-function partiesEntite(texte: string): PartieEntite[] {
+export function partiesEntite(texte: string): PartieEntite[] {
   const tokens = (texte.match(/\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"[^"]*"|#\d+|\.[a-z_][a-z_0-9]*\.|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[a-z_][a-z_0-9]*|[^\s]/gi) ?? [])
     .filter((token) => !token.startsWith("/*"))
     .map((token) => token.startsWith("'") || token.startsWith('"') ? token : token.toUpperCase());
@@ -65,7 +65,7 @@ function partiesEntite(texte: string): PartieEntite[] {
 }
 
 const estReference = (token: string | undefined): token is string => typeof token === "string" && /^#\d+$/.test(token);
-const estRepresentation = (type: string): boolean => type !== "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION"
+export const estRepresentation = (type: string): boolean => type !== "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION"
   && (type === "SHAPE_REPRESENTATION" || type.endsWith("_SHAPE_REPRESENTATION"));
 
 function lireUnite(

@@ -12,8 +12,10 @@ const sceau = z.strictObject({
 });
 const occultee = z.strictObject({ etat: z.literal("non_evaluee"), motif: z.literal("droit_indisponible") });
 const comparaisonLue = z.union([sceau, occultee]).optional();
+const motifContexte = z.enum(["zone_modifiee", "zone_indisponible", "site_modifie"]);
 const cible = z.object({ id: z.string().regex(/^[1-9]\d{0,17}$/), revision: z.int().positive().max(2147483647) });
-const reponseRevision = cible.extend({ comparaison: z.unknown().optional(), contexteIndisponible: z.boolean().optional() });
+const reponseRevision = cible.extend({ comparaison: z.unknown().optional(), contexteIndisponible: z.boolean().optional(),
+  motifContexte: motifContexte.optional().catch(undefined) });
 const API_ETUDES = "/studio05/api/studies";
 
 export type SceauComparaisonClient = z.infer<typeof sceau>;
@@ -24,7 +26,9 @@ export type EtatLectureComparaison =
   | { etat: "chargement" }
   | { etat: "erreur" }
   | { etat: "scellee"; sceau: SceauComparaisonClient }
-  | { etat: "occultee"; motif: "droit_indisponible" };
+  | { etat: "occultee"; motif: "droit_indisponible" | MotifContexte };
+/** Ce qui a changé dans le contexte de la révision, quand le serveur le sait. */
+export type MotifContexte = z.infer<typeof motifContexte>;
 
 const memeReference = (a: RevisionEtude, b: RevisionEtude) => a.id === b.id && a.revision === b.revision;
 type VarianteDeclaree = SceauComparaisonClient["intention"]["variantes"][number];
@@ -69,7 +73,7 @@ export async function lireComparaisonRevision(revisionLiee: CibleComparaison, si
   const comparaison = lireComparaisonServeur(reponse.comparaison, reponse.contexteIndisponible);
   if (comparaison === undefined) return { etat: "absente" };
   if ("format" in comparaison) return { etat: "scellee", sceau: comparaison };
-  return { etat: "occultee", motif: comparaison.motif };
+  return { etat: "occultee", motif: (reponse.contexteIndisponible && reponse.motifContexte) || comparaison.motif };
 }
 
 export function useComparaisonRevision(revisionLiee: CibleComparaison | null, visible: boolean): EtatLectureComparaison {

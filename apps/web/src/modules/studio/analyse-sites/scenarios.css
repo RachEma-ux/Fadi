@@ -36,9 +36,7 @@
   opacity: .75;
   font-size: 13px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .analyse-sites .as-scenarios > :not(summary) {
@@ -52,7 +50,7 @@
   min-width: 0;
 }
 
-.analyse-sites .as-scenarios fieldset > :is(p, button, legend) {
+.analyse-sites .as-scenarios fieldset > :is(p, button, legend, details) {
   grid-column: 1 / -1;
 }
 
@@ -114,4 +112,40 @@
 
 .analyse-sites .as-scenarios td {
   white-space: nowrap;
+}
+
+.analyse-sites .as-recus-titre {
+  display: none;
+}
+
+/* Au téléphone, une fiche par segment : chaque valeur sous son titre, sans défilement de côté. */
+@media (max-width: 540px) {
+  .analyse-sites .as-recus :is(caption, tbody, tr, td) {
+    display: block;
+    text-align: start;
+  }
+
+  .analyse-sites .as-recus thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .analyse-sites .as-recus tr {
+    padding-block: 12px;
+    border-block-start: 1px solid var(--line);
+  }
+
+  .analyse-sites .as-recus td {
+    padding: 4px 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .analyse-sites .as-recus-titre {
+    display: block;
+    font-size: 14px;
+  }
 }

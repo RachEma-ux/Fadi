@@ -9,6 +9,7 @@
  * image des matières texturées (seule la scène de présentation la demande : `textures`), matière du verso (une face glTF n'a qu'une matière : celle du recto est écrite, la face est double face). Reproductible :
  * même modèle, mêmes octets.
  */
+import { normalesLisses } from "./lissage.js";
 import type { Contexte, Face, Id, Matrice4, Modele } from "./geometrie-libre.js";
 import { positionsFace } from "./geometrie-libre.js";
 import { coordonneesCalees, decalerCalage } from "./calage-texture.js";
@@ -106,10 +107,13 @@ function ajouterFace(c: Contexte, f: Face, p: Primitive, t: TextureMatiere | nul
   if (tri.length === 0) return exacte;
   const base = p.positions.length / 3;
   const l = Math.hypot(f.normale.x, f.normale.y, f.normale.z) || 1;
-  for (const q of [...exterieur, ...trous.flat()]) {
+  const lisses = normalesLisses(c).get(f.id);
+  [...exterieur, ...trous.flat()].forEach((q, i) => {
+    const n = lisses?.[i];
     p.positions.push(q.x, q.y, q.z);
-    p.normales.push(f.normale.x / l, f.normale.y / l, f.normale.z / l);
-  }
+    if (n) p.normales.push(n.x, n.y, n.z);
+    else p.normales.push(f.normale.x / l, f.normale.y / l, f.normale.z / l);
+  });
   if (t) {
     // Le calage est écrit dans le contexte d'origine ; les sommets ont été ramenés près de l'origine.
     const calage = f.calage && decalerCalage(f.calage, { x: d[0], y: d[1], z: d[2] });

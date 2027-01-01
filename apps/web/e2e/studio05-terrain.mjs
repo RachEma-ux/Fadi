@@ -1,6 +1,7 @@
 // Parcours J1 dans le shell Studio 05, avec les lectures HTTP de recette.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
@@ -81,8 +82,7 @@ try {
 
   await page.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=analyser");
   const studio = page.locator(".analyse-sites");
-  const rail = studio.locator("#as-liste-familles");
-  const ouvrir = (nom) => rail.getByRole("button", { name: nom }).click();
+  const ouvrir = async (nom) => (await listeFamilles(studio)).getByRole("button", { name: nom }).click();
   const valeur = (racine, nom) => racine.locator("dt").filter({ hasText: new RegExp("^" + nom + "$") })
     .locator("xpath=following-sibling::dd[1]");
   const siteSelecteur = studio.getByRole("combobox", { name: "Site", exact: true });
@@ -149,15 +149,35 @@ try {
   await studio.getByText("Source de recette", { exact: true }).waitFor();
   assert.ok((await lignes.nth(0).locator("td").nth(3).textContent()).includes("Datum de recette"));
   assert.equal(await lignes.nth(0).locator("td").nth(4).textContent(), "mnt-v1");
+  // Une coordonnée changée retire le profil ; un tracé refusé n'en laisse aucun, et rien ne part.
+  const profils = () => requetes.filter(({ chemin }) => chemin === "/geodata/api/terrain/profil").length;
+  const lus = profils();
+  await studio.getByLabel("Longitude d’arrivée", { exact: true }).fill("2");
+  await studio.getByRole("table").waitFor({ state: "detached" });
+  await studio.getByRole("button", { name: "Lire le profil", exact: true }).click();
+  await studio.getByRole("alert").filter({ hasText: /^Transect ou pas invalide\.$/ }).waitFor();
+  assert.equal(await studio.getByRole("table").count(), 0);
+  assert.equal(profils(), lus);
+  await studio.getByLabel("Longitude d’arrivée", { exact: true }).fill("2.001");
   refuserProfil = true;
   await studio.getByRole("button", { name: "Lire le profil", exact: true }).click();
   await studio.getByRole("alert").filter({ hasText: /^Profil indisponible\.$/ }).waitFor();
   assert.equal(await studio.getByLabel("Longitude d’arrivée", { exact: true }).inputValue(), "2.001");
   assert.equal(await studio.getByRole("table").count(), 0);
 
-  // Une famille encore sans producteur le dit (Mobilité a le sien depuis ASP-L08).
-  await ouvrir(/Synthèse et rapport/);
-  await studio.getByRole("heading", { name: "Résultat indisponible", exact: true }).waitFor();
+  // Les familles 14 à 16 conduisent à l'onglet qui fait leur travail, sans rien calculer ici.
+  const renvoi = studio.locator("[data-analyser-renvoi]");
+  for (const [famille, liens] of [
+    [/Implantation et Harmonie/, { "Ouvrir Comparer": "comparer" }],
+    [/Scénarios et comparaison/, { "Ouvrir Comparer": "comparer" }],
+    [/Synthèse et rapport/, { "Ouvrir Présenter": "presenter", "Ouvrir Livrer": "livrer" }],
+  ]) {
+    await ouvrir(famille);
+    for (const [nom, onglet] of Object.entries(liens)) {
+      assert.equal(await renvoi.getByRole("link", { name: nom, exact: true }).getAttribute("href"), "/studio/analyse-sites?onglet=" + onglet);
+    }
+    assert.equal(await renvoi.getByRole("link").count(), Object.keys(liens).length);
+  }
   assert.ok(!requetes.some(({ chemin }) => /^\/projects(?:\/|$)|^\/studio05\/api\/studies(?:\/|$)/.test(chemin)));
   assert.deepEqual(requetes.filter(({ chemin, methode }) =>
     /^\/(?:sites|geodata|studio05)\/api\//.test(chemin) && methode !== "GET" && methode !== "HEAD"

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CONTRAT_COMMANDES, appliquerLot, type Commande } from "./commandes/index.js";
 import { csvTableau, empreinteQuantites, genererTableau, rapportQuantitesHtml, tableauxDisponibles } from "./documents/tableaux.js";
 import { empreinte } from "./documents/empreinte.js";
+import { VERSION_CALCUL_QUANTITES, VERSION_INITIALE } from "./documents/version-calcul.js";
 import { csvQuantites } from "./echanges/plan.js";
 import { importerModeleNatif, type JeuNatif } from "./import/natif.js";
 import { modeleVide, objetsDeClasse, type ModeleAtelier } from "./modele.js";
@@ -58,9 +59,9 @@ describe("LOD-4, projection des trous de dalle", () => {
     expect(empreinteQuantites(dalle(a, b))).toBe(empreinteQuantites(etat));
   });
 
-  it("sans trou ni noyau, l'empreinte d'un rapport déjà produit ne change pas", () => {
+  it("sans trou ni noyau, l'empreinte ne dépend que des tableaux et de la version du calcul", () => {
     const etat = dalle();
-    expect(empreinteQuantites(etat)).toBe(empreinte(tableauxDisponibles().map((t) => genererTableau(etat, t).empreinte).join("")));
+    expect(empreinteQuantites(etat)).toBe(empreinte(tableauxDisponibles().map((t) => genererTableau(etat, t).empreinte).join("") + (VERSION_CALCUL_QUANTITES === VERSION_INITIALE ? "" : `|calcul:${VERSION_CALCUL_QUANTITES}`)));
   });
 
   it("la sous-section ne modifie ni le total de la synthèse ni les deux CSV historiques", () => {
@@ -86,6 +87,18 @@ describe("LOD-4, projection des trous de dalle", () => {
     expect(rapportQuantitesHtml(etat, { nom: "Témoin", code: "T" }, 1))
       .toMatch(/Dalles \(aire nette\)[\s\S]+Trous de dalle[\s\S]+non évaluée/);
     expect(genererTableau(dalle(), "synthese")).not.toHaveProperty("sousSections");
+  });
+
+  it("un sommet répété n'excuse aucun autre défaut : côté de 0,5 mm ou étranglement, la dalle reste non évaluée", () => {
+    const deux = (contour: typeof a) => detailsTrousDalles(appliquer(modeleVide(), "dalle-sommet-repete",
+      { type: "niveau.creer", params: { id: "n", nom: "Rez", elevation: 0, hauteur: 3 } },
+      { type: "dalle.creer", params: { id: "d", niveauId: "n", contour, epaisseur: m(.2), usage: "plancher", trous: [rect(.5, 1, 1, 1)] } }).etat)[0]!;
+    const [p, q, r, s] = [pt(0, 0), pt(4, 0), pt(4, 4), pt(0, 4)];
+    expect(deux([p, p, q, r, s])).toMatchObject({ aireBrute: 16, aireVides: 1, aireNette: 15, sommetsRepetes: 1, trous: [{ aireProjetee: 1, anomalies: [] }] });
+    expect(deux([p, q, r, s])).not.toHaveProperty("sommetsRepetes");
+    for (const contour of [[p, p, q, pt(4, .0005), r, s], [p, p, q, r, pt(3, .0005), s]]) {
+      expect(deux(contour)).toMatchObject({ aireBrute: null, aireVides: null, aireNette: null, sommetsRepetes: 1, trous: [{ aireProjetee: null, anomalies: ["hote-invalide"] }] });
+    }
   });
 
   it("hors dalle et recouvrement : signalés sans aire fiable, net historique 10 m² intact", () => {
@@ -129,8 +142,10 @@ describe("LOD-4, projection des trous de dalle", () => {
     const trous = r.flatMap(dalle => dalle.trous);
     expect(trous.every(trou => trou.fonction === null)).toBe(true);
     const nonEvalues = trous.filter(trou => trou.aireProjetee === null);
-    expect(nonEvalues).toHaveLength(4);
-    expect(nonEvalues.every(trou => trou.anomalies.includes("hote-invalide"))).toBe(true);
+    // La mezzanine répète un sommet : lu une seule fois, la dalle et ses quatre trous sont évalués, et la mention reste.
+    expect(nonEvalues).toEqual([]);
+    expect(r.flatMap(d => (d.sommetsRepetes ? [[d.dalleId, d.sommetsRepetes]] : []))).toEqual([["EX118-mezz-SLAB-0", 1]]);
+    expect(genererTableau(etat, "synthese").sousSections![0]!.lignes.filter(l => l[8] !== "").map(l => [l[5], l[8]])).toEqual([[r[1]!.aireNette, "1 sommet répété, lu une seule fois"]]);
     expect(genererTableau(etat, "synthese").sousSections?.[0]?.lignes).toHaveLength(25);
     expect(quantites(etat).niveaux.map(n => n.dalles.aireNette)).toEqual([671.907823, 633.992171, 340.349954, 635.582995, 635.582995, 635.582995]);
     expect(quantites(etat).totaux.aireDalles).toBe(3552.998933);
