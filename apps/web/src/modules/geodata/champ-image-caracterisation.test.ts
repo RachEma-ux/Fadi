@@ -32,15 +32,20 @@ const OCTETS: Record<string, { scalaire: string; vectoriel: string }> = {
     scalaire: "29623cef0a39e5f3ebaecea95615498f26a8ffd05cd1f45b8dc4423ee2e9f57d",
     vectoriel: "3b3bb4f321b86ac713b286eb184698a63fa2bded001d6f5a21b3cee6d7d69ac5",
   },
+  // Lignes régulières en Web Mercator et deux pixels par intervalle : l'image suit la projection de la carte.
+  "4": {
+    scalaire: "541a31bc207928eb6ee339080b533f0e9643e4efb8f5bd5b34b9a0adbe37a9a9",
+    vectoriel: "a7a02fc96ab7b4a0d0cb86332f5e0e28ba3304de90b2a71f67bacb505623d84d",
+  },
 };
 
 describe("B8.1 — image d'un champ, caractérisation", () => {
   it("octets figés d'imageGrille pour la version annoncée (VERSION_CHAMP_IMAGE) : valeur absente, non finie ou masquée transparente, nord en haut", () => {
     const s = imageGrille(grilleDuPas(PAS_SCALAIRE), BORNES)!;
-    expect([s.largeur, s.hauteur]).toEqual([4, 3]);
-    // Ligne 0 de l'image = dernière ligne de la grille (nord) ; cellule (0,0) de la grille = début de la ligne 2.
-    expect([...s.rgba.slice(32, 36)]).toEqual([247, 244, 214, 200]);
-    for (const k of [4, 6, 7]) expect(s.rgba[((2 - Math.floor(k / 4)) * 4 + (k % 4)) * 4 + 3]).toBe(0);
+    // Deux pixels par intervalle entre deux nœuds. Ligne 0 de l'image = nord ; nœud (0,0) de la grille = début de la dernière.
+    expect([s.largeur, s.hauteur]).toEqual([6, 4]);
+    expect([...s.rgba.slice(3 * 6 * 4, 3 * 6 * 4 + 4)]).toEqual([247, 244, 214, 200]);
+    for (const c of [0, 3, 4, 5]) expect(s.rgba[(1 * 6 + c) * 4 + 3]).toBe(0);
     expect(empreinte(s)).toBe(OCTETS[VERSION_CHAMP_IMAGE]?.scalaire);
     const v = imageGrille(grilleDuPas(PAS_VECTORIEL), BORNES)!;
     expect(empreinte(v)).toBe(OCTETS[VERSION_CHAMP_IMAGE]?.vectoriel);

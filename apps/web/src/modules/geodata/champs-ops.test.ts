@@ -57,7 +57,7 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
   it("GWS-520 : du vert au bleu, chaque pixel s'assombrit et reprend la couleur de la légende", () => {
     const rampe = [[0, 255, 0], [0, 0, 255]] as const;
     const valeurs = Array.from({ length: 1_001 }, (_, i) => i);
-    const image = imageGrille(g(valeurs, valeurs.length, 1), { min: 0, max: 1_000 }, rampe)!;
+    const image = imageGrille(g([...valeurs, ...valeurs], valeurs.length, 2), { min: 0, max: 1_000 }, rampe)!;
     const bandes = [...fondRampe(rampe).matchAll(/rgb\((\d+) (\d+) (\d+)\) ([\d.]+)% ([\d.]+)%/g)].map((m) => ({
       couleur: m.slice(1, 4).map(Number), debut: Number(m[4]), fin: Number(m[5]),
     }));
@@ -72,13 +72,27 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
     expect(Array.from(image.rgba.slice(-4, -1))).toEqual([0, 0, 255]);
     let precedente = Infinity;
     for (const i of valeurs) {
-      const rgb = Array.from(image.rgba.slice(i * 4, i * 4 + 3));
+      const pixel = i === 0 ? 0 : 2 * i - 1; // premier pixel du nœud i
+      const rgb = Array.from(image.rgba.slice(pixel * 4, pixel * 4 + 3));
       const p = i / 10;
       expect(rgb).toEqual(bandes.find((b) => p >= b.debut && (p < b.fin || p === 100 && b.fin === 100))?.couleur);
       const actuelle = luminance(rgb);
       expect(actuelle).toBeLessThanOrEqual(precedente);
       precedente = actuelle;
     }
+  });
+
+  it("projection de la carte : une ligne de l'image tombe à sa latitude, sans glisser au milieu d'un pays", () => {
+    // 21 lignes de 20° à 40° N, seule celle de 30° porte une valeur ; la carte étire l'image en Web Mercator.
+    const values = Array.from({ length: 42 }, (_, k) => (Math.floor(k / 2) === 10 ? 1 : null));
+    const img = imageGrille({ width: 2, height: 21, x0: 0, y0: 20, dx: 1, dy: 1, values }, { min: 0, max: 1 })!;
+    const lignes = Array.from({ length: img.hauteur }, (_, r) => r).filter((r) => img.rgba[r * img.largeur * 4 + 3]! > 0);
+    const m = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+    const attendu = ((m(40) - m(30)) / (m(40) - m(20))) * img.hauteur;
+    expect(lignes.length).toBeGreaterThan(0);
+    for (const r of lignes) expect(Math.abs(r + 0.5 - attendu)).toBeLessThanOrEqual(1.1);
+    // Étirée sans projection, la ligne serait au milieu exact de l'image : plus d'une demi-maille plus haut ou plus bas.
+    expect(Math.abs(attendu - img.hauteur / 2)).toBeGreaterThan(1);
   });
 
   it("bornes communes à tous les pas ; aucune valeur → aucune légende", () => {

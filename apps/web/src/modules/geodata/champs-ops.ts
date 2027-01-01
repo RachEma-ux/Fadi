@@ -154,26 +154,40 @@ export function fondRampe(rampe: Rampe): string {
   return `linear-gradient(90deg,${arrets.join(",")})`;
 }
 
+const mercator = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+const latitude = (m: number) => (Math.atan(Math.exp(m)) * 360) / Math.PI - 90;
+
 /**
- * Image RGBA de la grille, ligne 0 au nord (les lignes de la grille vont du sud au nord). Cellule sans valeur, masquée ou
- * non finie : transparente, jamais colorée comme un zéro. Null si la grille ne porte aucune valeur (niveau E0).
+ * Image RGBA de la grille, ligne 0 au nord, posée entre le premier et le dernier nœud. Chaque pixel prend la valeur du
+ * nœud le plus proche (aucune couleur intermédiaire) : deux pixels par intervalle, soit une demi-maille au bord. Les lignes
+ * sont régulières en Web Mercator, comme la carte qui étire l'image : sans cela, le milieu d'un pays glisse de plusieurs
+ * dizaines de kilomètres. Cellule sans valeur, masquée ou non finie : transparente, jamais colorée comme un zéro. Null si
+ * la grille ne porte aucune valeur (niveau E0).
  */
 export function imageGrille(g: GrilleServie, bornes: { min: number; max: number }, rampe: Rampe = RAMPE_NATIVE): { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null {
   if (g.values === null || g.values.length !== g.width * g.height) return null;
-  const rgba = new Uint8ClampedArray(g.width * g.height * 4);
+  const valeurs = g.values;
+  return colorierGrille(g, (k) => { const z = valeurs[k]; return z === null || z === undefined || (g.mask && g.mask[k] !== true) ? Number.NaN : z; }, bornes, rampe);
+}
+/** Boucle commune aux deux lectures d'une grille ; `valeur` rend `NaN` pour une cellule sans valeur ou masquée. */
+function colorierGrille(g: Pick<GrilleServie, "width" | "height" | "y0" | "dy">, valeur: (k: number) => number, bornes: { min: number; max: number }, rampe: Rampe) {
+  if (!Number.isFinite(g.y0) || !Number.isFinite(g.dy) || g.dy <= 0 || g.width < 2 || g.height < 2) return null;
+  const largeur = 2 * (g.width - 1), hauteur = 2 * (g.height - 1), etendue = bornes.max - bornes.min;
+  const rgba = new Uint8ClampedArray(largeur * hauteur * 4);
   const couleur = lectureRampe(rampe);
-  const etendue = bornes.max - bornes.min;
-  for (let j = 0; j < g.height; j++) {
-    const ligneImage = g.height - 1 - j;
-    for (let i = 0; i < g.width; i++) {
-      const k = j * g.width + i, z = g.values[k];
-      if (z === null || z === undefined || !Number.isFinite(z) || (g.mask && g.mask[k] !== true)) continue;
+  const nord = mercator(g.y0 + (g.height - 1) * g.dy), sud = mercator(g.y0);
+  for (let ligne = 0; ligne < hauteur; ligne++) {
+    const lat = latitude(nord + ((ligne + 0.5) / hauteur) * (sud - nord));
+    const j = Math.min(g.height - 1, Math.max(0, Math.round((lat - g.y0) / g.dy)));
+    for (let c = 0; c < largeur; c++) {
+      const z = valeur(j * g.width + Math.floor((c + 1.5) / 2));
+      if (!Number.isFinite(z)) continue;
       const [r, v, b] = couleur(etendue > 0 ? (z - bornes.min) / etendue : 0.5);
-      const o = (ligneImage * g.width + i) * 4;
+      const o = (ligne * largeur + c) * 4;
       rgba[o] = r; rgba[o + 1] = v; rgba[o + 2] = b; rgba[o + 3] = 200;
     }
   }
-  return { largeur: g.width, hauteur: g.height, rgba };
+  return { largeur, hauteur, rgba };
 }
 
 /**
@@ -184,39 +198,30 @@ export function imageGrille(g: GrilleServie, bornes: { min: number; max: number 
 export interface GrilleTypee {
   readonly width: number;
   readonly height: number;
+  /** Latitude de la première ligne et pas : les lignes de l'image sont régulières en Web Mercator. */
+  readonly y0: number;
+  readonly dy: number;
   readonly values: Float64Array | null;
   readonly mask: Uint8Array | null;
 }
 export function grilleTypeeDuPas(p: PasServi): GrilleTypee {
   const g = grilleDuPas(p);
-  if (g.values === null) return { width: g.width, height: g.height, values: null, mask: null };
+  if (g.values === null) return { width: g.width, height: g.height, y0: g.y0, dy: g.dy, values: null, mask: null };
   const values = new Float64Array(g.values.length);
   for (let k = 0; k < values.length; k++) { const z = g.values[k]; values[k] = z === null || z === undefined ? Number.NaN : z; }
   const mask = g.mask ? Uint8Array.from(g.mask, (m) => (m === true ? 1 : 0)) : null;
-  return { width: g.width, height: g.height, values, mask };
+  return { width: g.width, height: g.height, y0: g.y0, dy: g.dy, values, mask };
 }
 /** Image RGBA d'une grille typée : mêmes octets qu'`imageGrille` sur la grille servie (essais de caractérisation). */
 export function imageGrilleTypee(g: GrilleTypee, bornes: { min: number; max: number }, rampe: Rampe = RAMPE_NATIVE): { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null {
   if (g.values === null || g.values.length !== g.width * g.height) return null;
-  const rgba = new Uint8ClampedArray(g.width * g.height * 4);
-  const couleur = lectureRampe(rampe);
-  const etendue = bornes.max - bornes.min;
-  for (let j = 0; j < g.height; j++) {
-    const ligneImage = g.height - 1 - j;
-    for (let i = 0; i < g.width; i++) {
-      const k = j * g.width + i, z = g.values[k]!;
-      if (!Number.isFinite(z) || (g.mask && g.mask[k] !== 1)) continue;
-      const [r, v, b] = couleur(etendue > 0 ? (z - bornes.min) / etendue : 0.5);
-      const o = (ligneImage * g.width + i) * 4;
-      rgba[o] = r; rgba[o + 1] = v; rgba[o + 2] = b; rgba[o + 3] = 200;
-    }
-  }
-  return { largeur: g.width, hauteur: g.height, rgba };
+  const { values, mask } = g;
+  return colorierGrille(g, (k) => (mask && mask[k] !== 1 ? Number.NaN : values[k]!), bornes, rampe);
 }
 /** Copie d'une grille typée dont les tampons peuvent être transférés (la grille de la couche reste intacte). */
 export function copieTransferable(g: GrilleTypee): { grille: GrilleTypee; tampons: ArrayBuffer[] } {
   const values = g.values ? g.values.slice() : null, mask = g.mask ? g.mask.slice() : null;
-  return { grille: { width: g.width, height: g.height, values, mask }, tampons: [values?.buffer, mask?.buffer].filter((b): b is ArrayBuffer => b instanceof ArrayBuffer) };
+  return { grille: { width: g.width, height: g.height, y0: g.y0, dy: g.dy, values, mask }, tampons: [values?.buffer, mask?.buffer].filter((b): b is ArrayBuffer => b instanceof ArrayBuffer) };
 }
 
 /** Ce que la carte montre d'une couche à un pas : rien hors repère géographique, l'emprise seule en E0. */

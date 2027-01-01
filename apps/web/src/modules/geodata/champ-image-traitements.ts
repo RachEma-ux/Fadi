@@ -11,8 +11,8 @@ import type { Traitements } from "../../lib/calcul/protocole-worker";
 import { imageGrille, imageGrilleTypee, type GrilleTypee, type Rampe } from "./champs-ops";
 
 export const NATURE_CHAMP_IMAGE = "geodata.champ-image";
-/** Version de l'algorithme de l'image (rampe, sens des lignes, transparence) : à changer avec `imageGrille`. */
-export const VERSION_CHAMP_IMAGE = "3";
+/** Version de l'algorithme de l'image (rampe, sens des lignes, projection, transparence) : à changer avec `imageGrille`. */
+export const VERSION_CHAMP_IMAGE = "4";
 
 /** Lot B8.1-c : la grille du pas arrive en tableaux typés (copie propre à la demande, tampons transférés). */
 export interface DemandeChampImage {
@@ -39,6 +39,7 @@ function motifGrille(g: unknown): string | null {
   const n = g.width * g.height;
   if (g.values !== null && (!(g.values instanceof Float64Array) || g.values.length !== n)) return "valeurs hors de la grille";
   if (g.mask !== null && (!(g.mask instanceof Uint8Array) || g.mask.length !== n)) return "masque hors de la grille";
+  if (!Number.isFinite(g.y0) || !Number.isFinite(g.dy) || (g.dy as number) <= 0) return "latitudes invalides";
   return null;
 }
 

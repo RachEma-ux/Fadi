@@ -46,7 +46,7 @@ try {
   await page.locator(`[data-gd-champ="${resume.id}"]`).click();
   const derniere = () => page.evaluate(() => { const a = window.__affichages.at(-1); return a ? { image: a.image ? [a.image.largeur, a.image.hauteur] : null } : null; });
   await page.waitForFunction(() => window.__affichages.at(-1)?.image);
-  verifier("image du pas 1 transmise à la carte", JSON.stringify(await derniere()) === JSON.stringify({ image: [L, H] }));
+  verifier("image du pas 1 transmise à la carte", JSON.stringify(await derniere()) === JSON.stringify({ image: [2 * (L - 1), 2 * (H - 1)] }));
   verifier("calculée par le Worker du champ", workers.some((u) => u.includes("champ-image")), workers.join(" "));
   // Égalité octet pour octet avec l'image directe du même pas (bornes de toute la couche).
   const egale = (k) => page.evaluate(({ k, champ }) => {
