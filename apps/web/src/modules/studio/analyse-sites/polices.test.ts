@@ -21,7 +21,7 @@ describe("polices de Studio 05", () => {
       expect(bloc).toContain(`url("./polices/${p.fichier}") format("woff2")`);
       expect(bloc).toMatch(/unicode-range: U\+0020-007E/);
     }
-    expect(readFileSync(ici("./AnalyseSites.tsx"), "utf8")).toMatch(/import "\.\/polices\.css";\nimport "\.\/analyse-sites\.css";/);
+    expect(readFileSync(ici("./styles.ts"), "utf8")).toMatch(/import "\.\/polices\.css";\nimport "\.\/analyse-sites\.css";/);
   });
 
   it("le fichier servi est celui que la notice décrit, avec sa licence OFL jointe", () => {

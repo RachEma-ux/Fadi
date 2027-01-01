@@ -22,8 +22,12 @@ try {
   const page = await browser.newPage({ hasTouch: true });
   const projets = [];
   const calculsPresentation = [];
+  // PRJ-286 : morceaux de l'application réellement demandés, par nom de partie.
+  const parties = [];
+  const partieLue = (nom) => parties.some((chemin) => chemin.includes("/" + nom));
   page.on("request", (r) => {
     const chemin = new URL(r.url()).pathname;
+    if (/\.(?:js|css|tsx)$/.test(chemin)) parties.push(chemin);
     if (
       r.resourceType() === "fetch" &&
       /^\/projects\//.test(chemin)
@@ -168,6 +172,8 @@ try {
   await module
     .getByRole("heading", { name: "Trajectoires solaires" })
     .waitFor();
+  // PRJ-286 : chaque onglet se charge à son ouverture ; le dessin de diagramme attend une vue.
+  for (const nom of ["ComparerEtude", "PresenterEtude", "DiagrammeEtude"]) assert.equal(partieLue(nom), false, nom);
   await tabs.getByRole("link", { name: /Comparer/ }).click();
   const comparer = module.getByTestId("studio05-comparer");
   await comparer.getByRole("region", { name: "Les preuves avant le classement", exact: true }).waitFor();
@@ -176,6 +182,9 @@ try {
   assert.equal(await comparer.locator("input, select, textarea").count(), 0);
   await tabs.getByRole("link", { name: /Présenter/ }).click();
   const presenter = module.getByRole("tablist", { name: "Présenter", exact: true });
+  await presenter.waitFor();
+  assert.equal(partieLue("PresenterEtude"), true);
+  assert.equal(partieLue("DiagrammeEtude"), false);
   const panneauModes = module.getByRole("tabpanel", { name: "Modes", exact: true });
   // Représentation est pliée par défaut ; son résumé dit l'état (règle du 22.12.2026), le corps se lit une fois ouvert.
   const representationModes = panneauModes.locator('details[data-presenter-section="representation"]');

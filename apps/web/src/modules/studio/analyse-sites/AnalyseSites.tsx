@@ -13,15 +13,12 @@ import {
   type ReferenceDiagrammeEtude,
 } from "@parcours/domain-model";
 import { useAuth } from "../../../lib/auth-context";
+import { auBesoin } from "../../../lib/au-besoin";
 import { Icon } from "../../../components/Icon";
-import { ColorgramEtude } from "./ColorgramEtude";
-import Globe from "./Globe";
 import { globeInitial } from "./etat-globe";
-import { LivrerEtude } from "./LivrerEtude";
 import { MESSAGES_GLOBE as MGlobe } from "./messages-globe";
 import { RenvoiFamille } from "./RenvoiFamille";
 import { lireRevisionExportable, PersistanceEtude, type EtatPersistance, type VersionLiee } from "./PersistanceEtude";
-import { ComparerEtude } from "./ComparerEtude";
 import { remplir } from "./messages-recit";
 import type { EnregistrementEtude } from "./CriteresEtPoids";
 import { intentionDeSaisie, saisieModifiee, saisieValide, type SaisieCriteres } from "./saisie-criteres";
@@ -33,7 +30,6 @@ import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
 import {
   couleursInitialesPresentation, creerPalettePresentation, paletteAAppliquer, paletteDeLEtude, type CouleursPresentation, type PaletteEtude,
 } from "./palette-presentation";
-import { PresenterEtude } from "./PresenterEtude";
 import {
   cadrageEnregistre, cadrageRepris, cadrageRetrouve, cadragesACopier, COPIE_CADRAGE, declarerCadrage, lireCopieCadrages, memeCadrage, rendreCadrages, type FormulaireCadrage,
 } from "../../../lib/cadrage-studio05";
@@ -42,15 +38,10 @@ import { cadrageGarde, poidsBrouillonHistorique, travailGarde, sansReprise, type
 import { adresseAnalyse, onglets, PARAMETRE_ETUDE, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
-import RatiosSpatiaux from "./RatiosSpatiaux";
 import { SiteRepris } from "./SiteRepris";
-import { TerrainEtContexte } from "./TerrainEtContexte";
-import { ContextesGeoData } from "./ContextesGeoData";
-import { SoleilSite } from "./SoleilSite";
 import { SAISIE_OMBRES_VIDE, lireOmbres, saisieDepuisOmbres, type SaisieOmbres } from "./ombres";
 import { MOTIFS_VUE } from "./messages-ombres";
 import { motifVueFamille, type VueEtude } from "./vues-resultat";
-import { MobiliteServices } from "./MobiliteServices";
 import { ContexteConserve, ContexteRepris } from "./ContexteRepris";
 import { useContexteRevision } from "./EstimationEtude";
 import { relireImpression, type RelectureImpression } from "./relecture-impression";
@@ -58,13 +49,9 @@ import { MESSAGES_RECIT } from "./messages-recit";
 import { MESSAGES_TERRAIN } from "./messages-terrain";
 import { ReferencesTechniques } from "./ReferencesTechniques";
 import { SectionPliee } from "./SectionPliee";
-import { ChampEnvironnement } from "./ChampEnvironnement";
-import { ContraintesSite } from "./ContraintesSite";
 import { LANGUE } from "../../../lib/i18n";
 import { LimiteEmprise } from "./LimiteEmprise";
 import { limiteAEnregistrer, type SaisieLimite } from "./limite-emprise";
-import { SituationEtude } from "./SituationEtude";
-import { RecitEtude } from "./RecitEtude";
 import { RecitDossier } from "./RecitDossier";
 import { AideEtude, BarreOutilsEtude, CahierUi, EtatEtude, RaccourcisGuides, type AvancementEtude, type OutilEtude } from "./aide-etude";
 import { IllustrationsEtude, SceneFamille } from "./illustrations-etude";
@@ -87,8 +74,23 @@ import {
   type ReferenceSiteEtude,
   type ReferencesEtude,
 } from "./references-etude";
-import "./polices.css";
-import "./analyse-sites.css";
+import "./styles";
+
+// Chaque onglet et chaque famille arrive à sa première ouverture (PRJ-286).
+const ColorgramEtude = auBesoin(() => import("./ColorgramEtude").then((m) => m.ColorgramEtude));
+const LivrerEtude = auBesoin(() => import("./LivrerEtude").then((m) => m.LivrerEtude));
+const ComparerEtude = auBesoin(() => import("./ComparerEtude").then((m) => m.ComparerEtude));
+const PresenterEtude = auBesoin(() => import("./PresenterEtude").then((m) => m.PresenterEtude));
+const RatiosSpatiaux = auBesoin(() => import("./RatiosSpatiaux").then((m) => m.default));
+const TerrainEtContexte = auBesoin(() => import("./TerrainEtContexte").then((m) => m.TerrainEtContexte));
+const ContextesGeoData = auBesoin(() => import("./ContextesGeoData").then((m) => m.ContextesGeoData));
+const SoleilSite = auBesoin(() => import("./SoleilSite").then((m) => m.SoleilSite));
+const MobiliteServices = auBesoin(() => import("./MobiliteServices").then((m) => m.MobiliteServices));
+const ChampEnvironnement = auBesoin(() => import("./ChampEnvironnement").then((m) => m.ChampEnvironnement));
+const ContraintesSite = auBesoin(() => import("./ContraintesSite").then((m) => m.ContraintesSite));
+const SituationEtude = auBesoin(() => import("./SituationEtude").then((m) => m.SituationEtude));
+const RecitEtude = auBesoin(() => import("./RecitEtude").then((m) => m.RecitEtude));
+const Globe = auBesoin(() => import("./Globe").then((m) => m.default));
 
 const initial = {
   nom: "",
