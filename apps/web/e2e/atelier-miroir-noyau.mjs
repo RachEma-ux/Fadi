@@ -1,6 +1,6 @@
 /**
- * Deux panneaux de l'Atelier. Noyau d'ascenseur (PL2-013) : un niveau traversé sans trémie dit pourquoi, et un sommet répété se
- * retire d'un geste, la trémie apparaissant aussitôt. Miroir par un plan (X-071) : altitude saisie ou prise sur une face, trois
+ * Deux panneaux de l'Atelier. Noyau d'ascenseur (PL2-013) : les trémies de tous les niveaux traversés se lisent,
+ * aussi celle d'une dalle dont le contour répète un sommet. Miroir par un plan (X-071) : altitude saisie ou prise sur une face, trois
  * points cliqués, objets qui ne peuvent pas suivre nommés, copie ou déplacement, borne des coordonnées. 390 / 1280, français et
  * anglais, axe-core. L'exemple P.118 livré n'est pas modifié : la recette travaille sur des copies.
  *
@@ -79,29 +79,17 @@ for (passage of PASSAGES) {
   const noyau = page.locator("[data-noyau-ascenseur]");
   await noyau.locator("select").first().selectOption("gaine-asc");
   const sans = noyau.locator("[data-noyau-sans-tremie]");
-  await sans.first().waitFor();
   const cases = noyau.locator("fieldset").nth(2).locator("input[type=checkbox]");
-  const texte = net(await sans.first().innerText());
-  check("un seul niveau traversé sans trémie, la mezzanine", (await sans.count()) === 1 && (await sans.first().getAttribute("data-noyau-sans-tremie")) === "mezz", String(await sans.count()));
-  check("la raison et l'effet du geste sont dits", texte.includes(T("aucune trémie lisible", "no readable slab opening")) && texte.includes(T("Le contour de la dalle répète un sommet.", "The slab outline repeats a vertex.")) && texte.includes(T("La forme et la surface de la dalle ne changent pas.", "The shape and area of the slab do not change.")), texte);
-  check("trois trémies proposées avant le geste", (await cases.count()) === 3, String(await cases.count()));
-  await sans.first().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `${OUT}/noyau-sans-tremie-${passage}.png` });
+  await cases.first().waitFor();
+  // Le contour de la mezzanine répète un sommet : il se lit une seule fois (décision du 25.12.2026), sans geste à faire.
+  const contour = depart.objets[MEZZANINE].params.contour;
+  check("la dalle de la mezzanine répète bien un sommet", contour.some((p, i) => { const q = contour[(i + 1) % contour.length]; return p.x === q.x && p.y === q.y; }));
+  check("quatre trémies proposées, celle de la mezzanine comprise", (await cases.count()) === 4, String(await cases.count()));
+  check("aucun niveau traversé n'est dit sans trémie", (await sans.count()) === 0, (await sans.allInnerTexts()).join(" | "));
+  await cases.last().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/noyau-tremies-${passage}.png` });
   await axe("[data-noyau-ascenseur]");
-  const retirer = sans.getByRole("button", { name: T("Retirer le sommet répété", "Remove the repeated vertex") });
-  check("bouton de 32 px au moins", (await retirer.boundingBox()).height >= 32);
-  await retirer.click();
-  await sans.first().waitFor({ state: "detached" });
-  check("la trémie de la mezzanine apparaît aussitôt, sans rouvrir le panneau", (await cases.count()) === 4 && (await noyau.locator("select").first().inputValue()) === "gaine-asc", String(await cases.count()));
-  await page.screenshot({ path: `${OUT}/noyau-tremie-lisible-${passage}.png` });
-  const avantN = depart.objets[MEZZANINE].params.contour.length;
-  const corrige = await attendre(copie, (e) => e.objets[MEZZANINE].params.contour.length === avantN - 1);
-  check("un seul sommet retiré, trous inchangés", corrige.objets[MEZZANINE].params.contour.length === avantN - 1 && JSON.stringify(corrige.objets[MEZZANINE].params.trous) === JSON.stringify(depart.objets[MEZZANINE].params.trous));
-  await page.evaluate(() => document.activeElement?.blur());
-  await page.keyboard.press("Control+z");
-  await sans.first().waitFor();
-  const rendu = await attendre(copie, (e) => e.objets[MEZZANINE].params.contour.length === avantN);
-  check("annuler une fois rétablit le contour", JSON.stringify(rendu.objets[MEZZANINE].params.contour) === JSON.stringify(depart.objets[MEZZANINE].params.contour));
+  check("lire ne corrige rien : le contour de la dalle est intact", JSON.stringify((await modele(copie)).objets[MEZZANINE].params) === JSON.stringify(depart.objets[MEZZANINE].params));
 
   // --- Miroir par un plan --------------------------------------------------------------------------------------------
   const pid = (await post("/projects", { name: `Miroir ${passage}`, code: "MIR" })).id;

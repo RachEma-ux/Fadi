@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CONTRAT_COMMANDES, appliquerLot, type Commande } from "./commandes/index.js";
 import { csvTableau, empreinteQuantites, genererTableau, rapportQuantitesHtml, tableauxDisponibles } from "./documents/tableaux.js";
 import { empreinte } from "./documents/empreinte.js";
+import { VERSION_CALCUL_QUANTITES, VERSION_INITIALE } from "./documents/version-calcul.js";
 import { csvQuantites } from "./echanges/plan.js";
 import { importerModeleNatif, type JeuNatif } from "./import/natif.js";
 import { modeleVide, objetsDeClasse, type ModeleAtelier } from "./modele.js";
@@ -58,9 +59,9 @@ describe("LOD-4, projection des trous de dalle", () => {
     expect(empreinteQuantites(dalle(a, b))).toBe(empreinteQuantites(etat));
   });
 
-  it("sans trou ni noyau, l'empreinte d'un rapport déjà produit ne change pas", () => {
+  it("sans trou ni noyau, l'empreinte ne dépend que des tableaux et de la version du calcul", () => {
     const etat = dalle();
-    expect(empreinteQuantites(etat)).toBe(empreinte(tableauxDisponibles().map((t) => genererTableau(etat, t).empreinte).join("")));
+    expect(empreinteQuantites(etat)).toBe(empreinte(tableauxDisponibles().map((t) => genererTableau(etat, t).empreinte).join("") + (VERSION_CALCUL_QUANTITES === VERSION_INITIALE ? "" : `|calcul:${VERSION_CALCUL_QUANTITES}`)));
   });
 
   it("la sous-section ne modifie ni le total de la synthèse ni les deux CSV historiques", () => {
