@@ -115,8 +115,8 @@ const TUILE = /\/\d{1,2}\/\d+\/\d+(?:@\dx)?(?:\.\w+)?(?:[?#]|$)|[?&](?:bbox|cent
  * Copie de `corps` réduite aux champs déclarés, sans la position. `origines` : origines connues du projet, la première
  * étant celle du modèle.
  */
-export function sansPosition(corps: unknown, origines: readonly Origine[], forme: Pick<Forme, "champs" | "dictionnaires" | "avec"> = {}): unknown {
-  const { champs, dictionnaires } = champsServis(forme);
+export function sansPosition(corps: unknown, origines: readonly Origine[], forme: Pick<Forme, "champs" | "dictionnaires" | "phrases" | "avec"> = {}): unknown {
+  const { champs, dictionnaires, phrases } = champsServis(forme);
   const permis = (k: string) => COMMUNS.has(k) || champs.has(k);
   const proche = (x: number, y: number, connues: readonly Origine[]): Origine | undefined =>
     connues.find(([ox, oy]) => Math.abs(x - ox) < PORTEE && Math.abs(y - oy) < PORTEE && Math.hypot(ox, oy) > 2 * PORTEE);
@@ -185,6 +185,7 @@ export function sansPosition(corps: unknown, origines: readonly Origine[], forme
     for (const [k, x] of Object.entries(v)) {
       if (RETIRES.has(k)) copie[k] = VIDEES.has(k) ? "" : null;
       else if (SYSTEMES.has(k)) copie[k] = typeof x === "string" && x ? REPERE_LOCAL : null;
+      else if (typeof x === "string" && phrases.has(k)) copie[k] = PROPRIETE_MASQUEE;
       else if (permis(k) || (libre && !situe(k))) copie[k] = quantite && estNombre(x) ? x : visiter(x, ici, k, ajout);
     }
     // Un point dit cadastral est toujours ramené au repère local, même sans origine connue.

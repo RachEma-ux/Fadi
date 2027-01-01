@@ -7,7 +7,8 @@
  *  - un champ : `champs` du même fichier, ou `RETIRES` s'il peut dire où est le terrain (lieu, adresse, commune, numéro
  *    de parcelle, coordonnées, altitude du site, système de coordonnées). En cas de doute : `RETIRES` ;
  *  - un champ dont les clés sont des identifiants (`Record<string, …>`) : aussi dans `dictionnaires` ;
- *  - un champ de type `unknown` : aussi dans `libres`. Son contenu suit la même règle, avec les champs du même fichier.
+ *  - un champ de type `unknown` : aussi dans `libres`. Son contenu suit la même règle, avec les champs du même fichier ;
+ *  - un champ de texte libre qui peut nommer le lieu : aussi dans `phrases`. Son texte est remplacé, le champ reste.
  */
 const mots = (t: string): ReadonlySet<string> => new Set(t.trim().split(/\s+/));
 
@@ -16,6 +17,7 @@ export interface Forme {
   readonly champs?: ReadonlySet<string>;
   readonly dictionnaires?: ReadonlySet<string>;
   readonly libres?: ReadonlySet<string>;
+  readonly phrases?: ReadonlySet<string>;
   /** Fichier dont les champs sont servis ici aussi (un modèle de l'Atelier dans une version, un script, un journal). */
   readonly avec?: string;
   /** Refusé en entier : ce que ces routes servent ne se sépare pas de la position. */
@@ -628,6 +630,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
     `),
     dictionnaires: mots("calques definitions groupes niveaux objets problemes proprietes references relations"),
     libres: mots("commands details effets entrees valeur inverse"),
+    phrases: mots("notes"),
   },
   "atelier-versions.ts": {
     routes: [
@@ -1203,8 +1206,8 @@ export const CANAUX = mots(`
 /** Champs des réponses faites à l'agent d'un compte (`studio-agents.ts`), en plus de ceux des routes de Studio. */
 export const AGENTS = mots("approchee dimensions emprise ensemble famille legende max metresParPixel min nombres nonDessines objetsOmis supprimes vue");
 
-/** Champs et dictionnaires d'une forme, avec ceux du fichier qu'elle reprend. */
-export function champsServis(f: Pick<Forme, "champs" | "dictionnaires" | "avec">): { champs: ReadonlySet<string>; dictionnaires: ReadonlySet<string> } {
+/** Champs, dictionnaires et phrases libres d'une forme, avec ceux du fichier qu'elle reprend. */
+export function champsServis(f: Pick<Forme, "champs" | "dictionnaires" | "phrases" | "avec">): { champs: ReadonlySet<string>; dictionnaires: ReadonlySet<string>; phrases: ReadonlySet<string> } {
   const autre = f.avec ? FORMES[f.avec] : undefined, unir = (a?: ReadonlySet<string>, b?: ReadonlySet<string>) => new Set([...(a ?? []), ...(b ?? [])]);
-  return { champs: unir(f.champs, autre?.champs), dictionnaires: unir(f.dictionnaires, autre?.dictionnaires) };
+  return { champs: unir(f.champs, autre?.champs), dictionnaires: unir(f.dictionnaires, autre?.dictionnaires), phrases: unir(f.phrases, autre?.phrases) };
 }

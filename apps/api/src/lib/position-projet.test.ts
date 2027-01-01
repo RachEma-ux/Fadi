@@ -108,6 +108,16 @@ describe("réponse sans la position du terrain", () => {
     expect(filtrer(espace("Face à la mairie"), [O], { champs })).toEqual(espace(PROPRIETE_MASQUEE));
     expect(filtrer(espace(null), [O], { champs })).toEqual(espace(null));
   });
+  it("Atelier : les phrases libres suivent la déclaration dans le modèle, le journal, son inverse et une version ; un nom, une note absente ne changent pas", () => {
+    const piece = (notes: string | null) => ({ id: "p1", classe: "piece", params: { nom: "Salle", notes } });
+    const corps = (notes: string | null) => ({ modele: { objets: { p1: piece(notes) } }, entrees: [{ commands: [{ type: "piece.creer", params: { nom: "Salle", notes } }, { type: "objet.modifier", params: { id: "p1", params: { notes } } }], inverse: [{ type: "interne", params: { objets: { p1: piece(notes) } } }] }] });
+    for (const fichier of ["atelier-commands.ts", "atelier-versions.ts", "atelier-automatisation.ts"]) {
+      expect(filtrer(corps("Face à la mairie"), [O], FORMES[fichier])).toEqual(filtrer(corps(PROPRIETE_MASQUEE), [], FORMES[fichier]));
+      expect(JSON.stringify(filtrer(corps("Face à la mairie"), [O], FORMES[fichier]))).not.toContain("mairie");
+    }
+    expect(filtrer({ modele: { objets: { p1: piece("Face à la mairie") } } }, [O], FORMES["atelier-commands.ts"])).toEqual({ modele: { objets: { p1: piece(PROPRIETE_MASQUEE) } } });
+    expect(filtrer({ modele: { objets: { p1: piece(null) } } }, [O], FORMES["atelier-commands.ts"])).toEqual({ modele: { objets: { p1: piece(null) } } });
+  });
   it("un champ non déclaré est retiré, même au fond d'une réponse connue", () => {
     expect(sansPosition({ name: "Villa", futur: "X", site: { anneau: [[-20.1, 30.7]], territoire: "Lieu", area: 12 } }, [])).toEqual({ name: "Villa", site: { area: 12 } });
   });
