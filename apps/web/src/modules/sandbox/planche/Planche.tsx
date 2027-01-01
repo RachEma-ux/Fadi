@@ -7621,6 +7621,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const entrees = entreesHeures;
     const modele = histRef.current.present.modele;
     const noms = nomsFacesHeures(faces);
+    // Posée avant le lancement : une issue immédiate la retire toujours après.
+    setDemandeIrr({ lecture, distance: distanceMeteoIrr });
     execution.lancer({
       lecture,
       source: sourceIrr.trim(),
@@ -7652,7 +7654,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setResultatIrr({ resultat: issue.resultat, fichier: lecture.nom, noms, faces });
       },
     });
-    setDemandeIrr({ lecture, distance: distanceMeteoIrr });
   };
   const annulerIrradiation = () => executionIrrRef.current!.arreter("annule");
   // Planche quittée : ni travailleur lancé par une réponse tardive, ni travailleur laissé en marche.
