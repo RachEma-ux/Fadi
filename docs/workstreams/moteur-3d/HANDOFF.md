@@ -3,6 +3,11 @@
 Mis à jour : 2026-12-26 (UTC).
 
 
+## Compute Engine, première tête · reprise (01.01.2027)
+
+- PR #969 (`claude/project-thread-1sgn9b-compute-a`) remplace #967 ; remise et avis dans `analyses/livraisons/compute-a/`.
+- Prochaine action : CI verte (DB-3 comprise), puis fusion ; la seconde tête Compute suit dans une PR à part. Lots écartés de cette tête : liste dans la remise.
+
 ## E19–E23 · Feuilles, catalogue et diagrammes GeoData
 
 Repose de `6600743d1..5ce6aeedc` sur `4e17ee9b3`, avec la coupure réseau E30. Rejouer les tests de morphologie et de repères, les exports et les recettes du catalogue et du diagramme. Le scénario des producteurs de bâti se joue sur la cible DB-3 en CI. [Mandat](https://github.com/RachEma-ux/Fadi/issues/884#issuecomment-8087862717)

@@ -310,7 +310,12 @@ interface Envoi {
   readonly calcule?: { readonly baseSeq: number; readonly delta: DeltaPlanche; readonly annule: number };
   /** Identité et corps du premier POST, identiques sur une reprise. */
   tentative?: { readonly requete: RequeteOperation; readonly incertaine: boolean };
+  /** Annulation ou rétablissement demandé pendant un enregistrement : l'opération visée se choisit à son tour. */
+  readonly geste?: GesteSession;
 }
+
+/** Opération à inverser, choisie parmi celles enregistrées au moment où le geste s'exécute ; `null` s'il n'y en a pas. */
+export type GesteSession = () => { readonly operation: OperationSession; readonly libelle: string } | null;
 
 let compteurRequetes = 0;
 export const nouvelIdRequete = (prefixe: string) => `${prefixe}-${Date.now().toString(36)}-${(compteurRequetes++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -354,6 +359,8 @@ export class SuiviSession {
   get etats(): readonly Modele[] { return this.modeles; }
   get dessin(): Modele { return this.modeles[this.modeles.length - 1]!; }
   get enAttente(): number { return this.file.length; }
+  /** Une opération est en route, ou enregistrée mais pas encore relue : la dernière à annuler n'est pas encore connue ici. */
+  get occupe(): boolean { return this.file.length > 0 || this.enRoute || this.propositionIncertaine !== null || this.seq < this.seqConfirmee; }
   get envoiTermine(): boolean { return !this.arrete && !this.enRoute && this.file.length === 0 && !this.propositionIncertaine && this.seq >= this.seqConfirmee; }
 
   arreter(): void {
@@ -374,22 +381,41 @@ export class SuiviSession {
   /** Annule (ou rétablit, en annulant l'annulation) une de SES opérations enregistrées. */
   annuler(o: OperationSession, libelle: string): boolean {
     if (!this.envoiTermine) return false;
+    const calcule = this.inverse(o);
+    if (!calcule) return false;
+    this.file.push({ libelle, requestId: nouvelIdRequete("annule"), calcule });
+    this.rappels.etat();
+    void this.vider();
+    return true;
+  }
+
+  /**
+   * Annuler ou rétablir demandé pendant un enregistrement (le sien, ou celui d'un autre en cours de relecture) : le geste
+   * prend son rang dans la file, après les opérations déjà faites et avant les suivantes. Il ne se perd pas ; si une
+   * opération qui le précède est refusée, il tombe avec elle.
+   */
+  differer(geste: GesteSession): void {
+    if (this.arrete) return;
+    this.file.push({ libelle: "", requestId: "", geste });
+    this.rappels.etat();
+    void this.vider();
+  }
+
+  /** Envoi qui inverse une opération enregistrée ; `null` si elle n'a rien laissé à inverser. */
+  private inverse(o: OperationSession): Envoi["calcule"] | null {
     const apres = this.modeles[o.seq];
     const avant = this.modeles[o.seq - 1];
-    if (!apres || !avant) return false;
+    if (!apres || !avant) return null;
     // Annuler l'import d'un site n'en efface pas la mémoire.
     const delta = differencePlanche(apres, suivreSiteImporte(apres, avant));
-    if (!delta) return false;
+    if (!delta) return null;
     // Si les entrées que l'inverse remet sont aujourd'hui telles que l'opération les a laissées (rien depuis, ou une
     // annulation suivie d'un rétablissement), l'inverse vaut sur le dessin courant : il part sur le dernier numéro, sans
     // report sur des opérations qui s'annulent entre elles (Annuler → Rétablir → Annuler, codex PR #578).
     const depuis = differencePlanche(apres, this.dessin);
     const touchees = entreesTouchees(delta);
     const intactes = !depuis || ![...entreesTouchees(depuis)].some((e) => touchees.has(e));
-    this.file.push({ libelle, requestId: nouvelIdRequete("annule"), calcule: { baseSeq: intactes ? this.seq : o.seq, delta, annule: o.seq } });
-    this.rappels.etat();
-    void this.vider();
-    return true;
+    return { baseSeq: intactes ? this.seq : o.seq, delta, annule: o.seq };
   }
 
   /** Même circuit F19 et aucun rebase pour une proposition examinée à un numéro précis. */
@@ -500,6 +526,14 @@ export class SuiviSession {
         }
         editionTraitee = true;
         const e = this.file[0]!;
+        if (e.geste) {
+          // La boucle ne tourne qu'une fois sa propre dernière opération relue (seq >= seqConfirmee) : le geste vise la bonne.
+          const g = e.geste();
+          const calcule = g && this.inverse(g.operation);
+          if (g && calcule) this.file[0] = { libelle: g.libelle, requestId: nouvelIdRequete("annule"), calcule };
+          else this.file.shift();
+          continue;
+        }
         let corps: Pick<RequeteOperation, "baseSeq" | "delta" | "annule"> | undefined = e.tentative?.requete ?? e.calcule;
         if (!corps) {
           const { avant, apres } = e.local!;

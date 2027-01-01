@@ -3,6 +3,11 @@
 Mis à jour : 2026-12-26 (UTC).
 
 
+## Compute Engine, première tête · PR #969 (01.01.2027)
+
+- **Implémenté, en PR #969, non fusionné** : tête remise `65a760092` (48 lots relus, E25, E27, étalon DXF ET-A-09), reportée sur main `17fc6a8a2` sans fichier commun ; aucune migration.
+- **Vérifié sur la remise** : types, constructions, essais écran, modèles, scripts, API sans base, 9 recettes, essais de préproduction (424). **Non vérifié localement** : DB-3, joué par la CI seulement.
+
 ## E19–E23 · Feuilles, catalogue et diagrammes GeoData
 
 La reprise sur la tête d’E30 couvre les feuilles exportées, le catalogue thématique, les analyses du bâti, l’échange vectoriel et la vue 3D du diagramme. Les éléments déjà livrés sont conservés. L’anglais est livré dans un fragment distinct après les trois clés E66. Relecture et cycle d’intégration en cours.

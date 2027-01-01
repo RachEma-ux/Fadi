@@ -59,8 +59,12 @@ export const lienCsvExportable = (lien: string | null, aJour: boolean): string |
 
 /** Nombre arrondi à l'affichage seulement (au plus 3 décimales), selon le paramètre régional. */
 export function formaterQuantite(v: number, locale: string): string {
-  return v.toLocaleString(locale, { maximumFractionDigits: 3 });
+  let format = FORMATS.get(locale);
+  if (!format) FORMATS.set(locale, format = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }));
+  return format.format(v);
 }
+/** Un formateur par langue, gardé : en créer un par cellule coûtait l'essentiel de l'affichage d'un grand tableau. */
+const FORMATS = new Map<string, Intl.NumberFormat>();
 
 /** Saisie d'un nombre décimal, virgule ou point ; null si illisible. */
 export function lireNombre(saisie: string): number | null {

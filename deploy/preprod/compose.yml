@@ -299,6 +299,7 @@ services:
       GEODATA_TERRAIN_DEROGATION_TER_D26: ${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}
       # Export d'une zone du fond mondial (GWS-448) : cellules lues par le service terrain-distant, réseau internal seul.
       GEODATA_TERRAIN_DISTANT_URL: http://fadi-preprod-terrain-distant:3002
+      GEODATA_TERRAIN_EXPORT_DUREE_HEURES: ${PREPROD_GEODATA_TERRAIN_EXPORT_DUREE_HEURES-24}
     volumes:
       - fadi-preprod-terrain:/data/terrain
     networks:

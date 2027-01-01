@@ -1,5 +1,10 @@
 # État — Studio
 
+## Compute Engine, première tête · PR #969 · 2027-01-01
+
+- **Implémenté, en PR, non fusionné** : côté Studio, calculs de fond non relancés pour une couleur ou une scène, résultats tardifs sans double calcul, noyau exact dans deux onglets (CPT-078), charge des tâches Studio sans copie.
+- **Non vérifié localement** : suites DB-3, jouées par la CI seulement.
+
 ## X-435 · archive, copie et dessins · 2026-12-26
 
 L'archive et la copie relisent le projet et le droit d'export dans le même instantané. Le rôle relu détermine l'accès aux fils d'équipe de l'archive. L'enregistrement d'un dessin revérifie l'écriture après le verrou. Le conflit de révision indique la révision envoyée.

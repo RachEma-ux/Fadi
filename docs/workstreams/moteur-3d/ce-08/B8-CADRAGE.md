@@ -29,6 +29,7 @@ classé. « Protocole commun » signifie que le Worker se branche par `brancher(
 | `apps/web/src/modules/geodata/champ-image.worker.ts` | GeoData (SIG) | oui | B8.1, image d'un champ |
 | `apps/web/src/modules/sandbox/planche/murs-scan.worker.ts` | Sandbox | oui | B3-b |
 | `apps/web/src/modules/sandbox/planche/enveloppe-planche.worker.ts` | Sandbox | oui | B3-b |
+| `apps/web/src/modules/sandbox/planche/scene-presentation.worker.ts` | Sandbox | oui | scène de présentation et compression meshopt (CPT-027) |
 | `apps/web/src/modules/sandbox/planche/ensoleillement.worker.ts` | Sandbox | non | soleil, B9 |
 | `apps/web/src/modules/sandbox/planche/extension-planche.worker.ts` | Sandbox | non | extensions |
 | `apps/web/src/modules/sandbox/planche/scripts-planche.worker.ts` | Sandbox | non | scripts, isolement propre |

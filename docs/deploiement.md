@@ -119,7 +119,7 @@ commit sur la base remplie par le scénario (projets, étapes, modèle de l'Atel
 | `NODE_ENV` | `production` : cookie de session `secure` (HTTPS obligatoire). |
 | `PORT` | 3001 par défaut. |
 | `CONTACT_RETENTION_ENABLED` | Effacement des contacts sans compte 2 ans après la clôture de leurs projets (OP-2). Activé en production par `docker-compose.yml` (D-BD-4) ; `0` le coupe. |
-| `FADI_RETENTION_SESSIONS_JOURS`, `FADI_RETENTION_JETONS_JOURS`, `FADI_RETENTION_COURRIELS_JOURS` | Purge horaire des sessions expirées ou révoquées, des jetons de compte expirés ou utilisés et des courriels traités (BD-6.1). Vide : 30 jours (D-BD-11) ; un entier change la durée (2 jours au moins pour les courriels) ; `desactive` coupe la catégorie. |
+| `FADI_RETENTION_SESSIONS_JOURS`, `FADI_RETENTION_JETONS_JOURS`, `FADI_RETENTION_COURRIELS_JOURS` | Purge horaire des sessions expirées ou révoquées, des jetons de compte expirés ou utilisés et des courriels traités (BD-6.1). Vide : 30 jours (D-BD-11) ; un entier change la durée (2 jours au moins pour les courriels, 1 000 000 au plus) ; `desactive` coupe la catégorie. |
 | `FADI_STOCKAGE` | Où sont écrits les nouveaux fichiers (pièces des étapes, exports de l'Atelier, volumes figés, photos de la messagerie) : `base` (défaut, colonne bytea) ou `s3` (stockage objet). Toute autre valeur : refus de démarrer. |
 | `FADI_S3_ENDPOINT`, `FADI_S3_REGION`, `FADI_S3_BUCKET`, `FADI_S3_ACCESS_KEY_ID`, `FADI_S3_SECRET_ACCESS_KEY` | Service compatible S3 (BD-9.1, D-BD-8 : hébergé en Suisse ; hébergeur non choisi, aucune valeur dans le dépôt). Tout ou rien : obligatoires avec `FADI_STOCKAGE=s3`, et à garder renseignées tant que des fichiers sont dans le compartiment, même revenu à `base`. `https://` exigé en production. |
 | `FADI_S3_FORCE_PATH_STYLE` | `1` (défaut) : adressage `https://hote/compartiment/cle` ; `0` : sous-domaine du compartiment, si l'hébergeur l'exige. |
@@ -165,6 +165,33 @@ Retour arrière :
   (`SELECT count(*) FROM step_files WHERE objet_cle IS NOT NULL`, idem pour les trois autres tables) : l'ancien code
   attend `content` partout. Il n'existe pas encore d'outil de rapatriement (objet → bytea) : à écrire avant d'en avoir
   besoin si ce retour doit rester possible.
+
+### Copie des dérivés de terrain (E28)
+
+Éteinte par défaut, et indépendante de `FADI_STOCKAGE` : `FADI_STOCKAGE=s3` seul ne change rien au terrain.
+
+| Variable | Rôle |
+|---|---|
+| `FADI_TERRAIN_DERIVES` | `volume` (défaut) : rien ne change. `miroir` : le volume terrain reste écrit et lu comme avant, et le travailleur terrain copie en plus dans le compartiment (`geodata_terrain/derives/…`, `geodata_terrain/exports/…`) les dérivés des versions et les exports prêts. Exige `FADI_S3_*` complet ; toute autre valeur : refus de démarrer. À poser sur l'API **et** sur le travailleur terrain, qui doit pouvoir joindre le service. |
+
+- **Identité** : même clé que sur le volume, même taille, même SHA-256 que la base. Un fichier altéré n'est jamais copié.
+- **Droits** : le compartiment reste privé. Si le fichier d'un export manque sur le volume, l'API le rend depuis la copie, après
+  les mêmes contrôles (demandeur, échéance, source encore servie, droits `export` et `telechargement`).
+- **Purge** : un export expiré, en échec ou remplacé part des deux endroits au même tour. Un dérivé n'est jamais effacé, comme
+  sur le volume. Sur un compartiment avec versions, une règle de cycle de vie doit aussi retirer les anciennes versions.
+- **Un compartiment par installation** : deux installations qui partageraient le même effaceraient chacune les exports de l'autre.
+- **Durée** : cinq minutes au plus par passe, appel en cours compris ; la suivante reprend au fichier où elle s'est arrêtée. Un
+  fichier qu'une passe entière ne suffit pas à copier est nommé : le copier à la main (`--derives-objet`, deux heures au plus).
+- **Refus** : un fichier refusé par le service est nommé et les autres continuent ; trois refus de suite valent une panne.
+- **Fichier illisible** sur le volume (disque, droits) : nommé avec son code, sauté, relu à la passe suivante ; les autres sont
+  copiés. L'état de la copie et les fichiers en défaut sont consignés à chaque changement dans le journal GeoData.
+- **Panne** : le terrain continue sur le volume ; la passe s'arrête, le travailleur l'écrit dans son journal et dans le journal
+  GeoData (`terrain.derives.copie`), puis reprend dix minutes plus tard ou dès qu'un fichier change.
+- **À la main** (travailleur terrain) : `npm run geodata:terrain -- --derives-objet` fait une passe et affiche le bilan (code 1
+  s'il y a un défaut) ; `--rapatrier` remet sur le volume les dérivés perdus, vérifiés, sans jamais remplacer un fichier présent.
+- **Hors de la copie** : les originaux et le dépôt (couverts par la sauvegarde du volume), le cache distant. Un fichier de plus de
+  5 Gio est signalé, non copié.
+- **Retour arrière** : retirer le réglage. Aucune donnée ne dépend de la copie ; les objets déjà déposés restent à effacer.
 
 Limites connues : l'export d'archive d'un projet (pièces des étapes, volumes Studio) relit les objets et les intègre à
 l'archive (format inchangé, toujours en mémoire, constat Q6 non traité ici) ; à l'import, ces fichiers sont écrits selon

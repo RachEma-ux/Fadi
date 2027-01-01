@@ -386,7 +386,7 @@ class Etabli {
     const retires = [...this.retires].filter((id) => occurrence(this.m, id));
     // Les fiches d'abord : un ouvrage reconstruit garde la sienne quand son ancien groupe est effacé.
     const ecrit = modifierAnnotations(this.m, (a) => {
-      for (const [ancien, nouveau] of this.mursReplaces) reporterClassementOccurrence(a, ancien, nouveau);
+      for (const [ancien, nouveau] of this.mursReplaces) reporterClassementOccurrence(a, this.m, ancien, nouveau);
       for (const [famille, id, x] of this.fiches) {
         const t = a[famille] as unknown as Record<Id, object>;
         if (x) t[id] = x; else delete t[id];

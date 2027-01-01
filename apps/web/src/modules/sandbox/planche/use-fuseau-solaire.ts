@@ -4,23 +4,26 @@ import type { CleMessage } from "../messages";
 import { lireFuseauSolaireServeur } from "../preferences/client";
 import { instantsSolairesCivils, motifHeureCivile, type TableFuseauSolaire } from "./fuseau-solaire-serveur";
 
-type Etat = { zone: string; annee: number; table: TableFuseauSolaire | null };
-/** Tables déjà lues, gardées le temps de la page ; un échec n'est jamais gardé. */
+/** `copie` : table relue sur l'appareil faute de réseau, à relire au serveur. */
+type Lecture = { table: TableFuseauSolaire | null; copie: boolean };
+type Etat = Lecture & { zone: string; annee: number };
+/** Tables reçues du serveur, gardées le temps de la page ; ni un échec ni une copie de l'appareil n'y entrent. */
 const lues = new Map<string, TableFuseauSolaire>();
 const TABLES_MAX = 24;
 /** Au-delà, une lecture sans réponse est dite manquée : la personne peut réessayer. */
 const DELAI_LECTURE = 20_000;
 
-async function lireTable(zone: string, annee: number, signal?: AbortSignal): Promise<TableFuseauSolaire | null> {
+export async function lireTable(zone: string, annee: number, signal?: AbortSignal): Promise<Lecture> {
   const cle = `${zone}:${annee}`;
   const connue = lues.get(cle);
-  if (connue) return connue;
-  const table = await lireFuseauSolaireServeur(zone, annee, AbortSignal.any([AbortSignal.timeout(DELAI_LECTURE), ...(signal ? [signal] : [])]));
-  if (table) {
+  if (connue) return { table: connue, copie: false };
+  let copie = false;
+  const table = await lireFuseauSolaireServeur(zone, annee, AbortSignal.any([AbortSignal.timeout(DELAI_LECTURE), ...(signal ? [signal] : [])]), () => (copie = true));
+  if (table && !copie) {
     if (lues.size >= TABLES_MAX) lues.delete(lues.keys().next().value!);
     lues.set(cle, table);
   }
-  return table;
+  return { table, copie };
 }
 
 /** Pourquoi une heure légale n'a pas de décalage : fuseau à préciser, table non lue, heure sautée, heure répétée. */
@@ -32,9 +35,19 @@ export const texteMotifDecalage = (motif: MotifDecalage): CleMessage =>
 /** Décalage (minutes) d'une heure légale d'après le serveur, ou le motif. Un fuseau ambigu n'est pas demandé au serveur. */
 export async function decalageServeur(zone: string, annee: number, mois: number, jour: number, heure: number): Promise<number | MotifDecalage> {
   if (!estFuseauLieu(zone)) return "ambigu";
-  const table = await lireTable(zone, annee);
+  const { table } = await lireTable(zone, annee);
   const instants = table && instantsSolairesCivils(table, annee, mois, jour, heure);
   return instants ? (motifHeureCivile(instants) ?? instants[0]!.minutes) : "non-lue";
+}
+
+/**
+ * État après une lecture. Même table relue : le même objet reste, les calculs déjà faits aussi. Relecture sans réponse
+ * utilisable (serveur encore en panne au retour du réseau) : la copie déjà affichée reste, toujours à relire.
+ */
+export function apresLecture(e: Etat | null, zone: string, annee: number, lu: Lecture): Etat {
+  const avant = e?.zone === zone && e.annee === annee ? e : null;
+  if (!lu.table && avant?.table && avant.copie) return avant;
+  return { zone, annee, copie: lu.copie, table: avant?.table && lu.table && JSON.stringify(avant.table) === JSON.stringify(lu.table) ? avant.table : lu.table };
 }
 
 /** `lecture` : pas encore de réponse ; `echec` : lecture manquée, à refaire ; `lue` : table disponible, ou aucun fuseau à lire. */
@@ -49,7 +62,7 @@ export interface FuseauSolaireLu {
 
 /**
  * Le résultat reste attaché au couple zone et année demandé ; un changement d'Emplacement invalide le retour en vol. Une
- * lecture manquée est refaite au retour du réseau, à chaque ouverture du panneau qui montre l'heure (`ouvert`), et à la demande.
+ * lecture manquée, ou servie par la copie de l'appareil, est refaite au retour du réseau, à chaque ouverture du panneau qui montre l'heure (`ouvert`), et à la demande.
  */
 export function useFuseauSolaire(zone: string | null, annee: number, ouvert: boolean): FuseauSolaireLu {
   const [etat, setEtat] = useState<Etat | null>(null);
@@ -58,9 +71,9 @@ export function useFuseauSolaire(zone: string | null, annee: number, ouvert: boo
   useEffect(() => {
     if (!zone) return;
     const abort = new AbortController();
-    void lireTable(zone, annee, abort.signal).then((table) => {
+    void lireTable(zone, annee, abort.signal).then((lu) => {
       if (abort.signal.aborted) return;
-      setEtat({ zone, annee, table });
+      setEtat((e) => apresLecture(e, zone, annee, lu));
       setRepondu(essai);
     });
     return () => abort.abort();
@@ -69,14 +82,15 @@ export function useFuseauSolaire(zone: string | null, annee: number, ouvert: boo
   const courant = etat?.zone === zone && etat?.annee === annee ? etat : null;
   const table = courant?.table ?? (zone ? (lues.get(`${zone}:${annee}`) ?? null) : null);
   const manquee = !!courant && !table;
+  const aRelire = manquee || !!courant?.copie;
   useEffect(() => {
-    if (!manquee) return;
+    if (!aRelire) return;
     window.addEventListener("online", reessayer);
     return () => window.removeEventListener("online", reessayer);
-  }, [manquee, reessayer]);
-  // Seule l'ouverture relance : `manquee` hors des dépendances, sinon chaque échec en appellerait un autre.
+  }, [aRelire, reessayer]);
+  // Seule l'ouverture relance : `aRelire` hors des dépendances, sinon chaque échec en appellerait un autre.
   useEffect(() => {
-    if (ouvert && manquee) reessayer();
+    if (ouvert && aRelire) reessayer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ouvert]);
   return { table, lecture: !zone || table ? "lue" : manquee ? "echec" : "lecture", relecture: manquee && repondu !== essai, reessayer };

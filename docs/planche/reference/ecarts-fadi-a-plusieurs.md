@@ -38,7 +38,8 @@ membres du projet rattaché rejoignent, chacun n'annule que ses propres opérati
 5. **Annuler / Rétablir** (Ctrl+Z, Ctrl+Y) : en session, ils ne visent que ses propres opérations enregistrées ; Annuler
    enregistre l'opération inverse (reportée comme une autre, refusée si un autre a changé la même chose depuis) ; Rétablir
    annule cette annulation. Une opération nouvelle efface ce qu'on pouvait rétablir. Pendant qu'une opération est en route,
-   Annuler attend.
+   Annuler et Rétablir prennent leur rang : ils s'exécutent après elle, sans nouvelle touche ; si elle est refusée, le geste
+   tombe avec elle.
 6. **Hors connexion** : la Planche passe en lecture seule (bandeau « reconnexion… ») jusqu'au retour du canal ; les
    opérations manquées sont alors relues. Une opération restée en route est renvoyée au retour du réseau.
 7. **Lecteur du projet** : il suit la session en lecture ; l'hôte ne peut pas lui donner le droit de dessiner. L'hôte n'obtient

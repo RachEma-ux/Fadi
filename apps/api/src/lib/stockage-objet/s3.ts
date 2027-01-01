@@ -7,6 +7,7 @@
  * - Le client est injecté (`EnvoyeurS3`) pour que les tests simulent le service sans réseau.
  */
 import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import type { Readable } from "node:stream";
 import {
   DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client,
@@ -16,10 +17,14 @@ import type { ObjetDecrit, PiloteObjet } from "./pilote.js";
 
 /** Ce que le pilote utilise du client du SDK (`S3Client.send`). */
 export interface EnvoyeurS3 {
-  send(commande: unknown): Promise<unknown>;
+  send(commande: unknown, options?: { abortSignal?: AbortSignal }): Promise<unknown>;
 }
 
-export function creerClientS3(c: ConfigS3): S3Client {
+/** Limite d'un dépôt en une fois (`PutObject`) : 5 Gio. */
+export const DEPOT_UNIQUE_MAX_OCTETS = 5 * 1024 ** 3;
+
+/** `delais` : borne la connexion et l'inactivité, un seul essai (un travailleur reprend à sa passe suivante) ; absent, réglages d'origine. */
+export function creerClientS3(c: ConfigS3, delais?: { connexionMs: number; inactiviteMs: number }): S3Client {
   return new S3Client({
     endpoint: c.endpoint,
     region: c.region,
@@ -27,7 +32,8 @@ export function creerClientS3(c: ConfigS3): S3Client {
     credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
-    maxAttempts: 3,
+    maxAttempts: delais ? 1 : 3,
+    ...(delais ? { requestHandler: { connectionTimeout: delais.connexionMs, socketTimeout: delais.inactiviteMs } } : {}),
   });
 }
 
@@ -52,10 +58,24 @@ export class ErreurStockageObjet extends Error {
   }
 }
 
-export function piloteS3(client: EnvoyeurS3, bucket: string): PiloteObjet {
+/**
+ * L'appel, ou l'erreur du signal si elle vient avant. Le client reçoit aussi le signal, mais il ne le regarde plus une fois
+ * les en-têtes reçus : sans cette course, un corps de réponse au goutte à goutte ne rendrait jamais la main.
+ */
+function jusquAuSignal<T>(appel: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resoudre, rejeter) => {
+    const arreter = () => rejeter(signal.reason as Error);
+    signal.addEventListener("abort", arreter, { once: true });
+    appel.then(resoudre, rejeter).finally(() => signal.removeEventListener("abort", arreter));
+    if (signal.aborted) arreter();
+  });
+}
+
+export function piloteS3(client: EnvoyeurS3, bucket: string, signal?: AbortSignal): PiloteObjet {
   const envoyer = async <T>(commande: unknown, quoi: string): Promise<T> => {
     try {
-      return (await client.send(commande)) as T;
+      signal?.throwIfAborted();
+      return (await (signal ? jusquAuSignal(client.send(commande, { abortSignal: signal }), signal) : client.send(commande))) as T;
     } catch (e) {
       if (introuvable(e)) throw e;
       const nom = (e as { name?: string })?.name ?? "erreur";
@@ -63,11 +83,23 @@ export function piloteS3(client: EnvoyeurS3, bucket: string): PiloteObjet {
     }
   };
   return {
+    sousSignal: (s) => piloteS3(client, bucket, s),
     async deposer(cle, octets, meta) {
       await envoyer(new PutObjectCommand({
         Bucket: bucket, Key: cle, Body: octets, ContentLength: octets.length, ContentType: meta.mime,
         ContentMD5: createHash("md5").update(octets).digest("base64"), Metadata: { sha256: meta.sha256 },
       }), `dépôt de ${cle}`);
+    },
+    async deposerFichier(cle, chemin, meta) {
+      const flux = createReadStream(chemin);
+      try {
+        await envoyer(new PutObjectCommand({
+          Bucket: bucket, Key: cle, Body: flux, ContentLength: meta.taille, ContentType: meta.mime,
+          ContentMD5: meta.md5, Metadata: { sha256: meta.sha256 },
+        }), `dépôt de ${cle}`);
+      } finally {
+        flux.destroy();
+      }
     },
     async lire(cle) {
       const r = await envoyer<{ Body?: CorpsS3 }>(new GetObjectCommand({ Bucket: bucket, Key: cle }), `lecture de ${cle}`);

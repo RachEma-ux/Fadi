@@ -748,6 +748,103 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(0);
   });
 
+  const annulerLaMienne = (sv: SuiviSession) => () => {
+    const o = operationAAnnulerSession(sv.operations, "moi");
+    return o && { operation: o, libelle: `Annuler : ${o.libelle}` };
+  };
+
+  it("Annuler demandé pendant la relecture de sa propre opération : il attend son tour et vise la bonne", async () => {
+    const base = json(modeleVide()), s = serveur(base), { sv, refus } = suivi(base, s);
+    const premier = rectangle(base, 0);
+    sv.operer("Premier", base, premier);
+    await attendre(() => !sv.occupe && sv.seq === 1);
+    const lire = s.api.lire.bind(s.api);
+    let relu!: () => void;
+    const retenue = new Promise<void>((r) => { relu = r; });
+    s.api.lire = async (...a) => { await retenue; return lire(...a); };
+    sv.operer("Second", premier, rectangle(premier, 5));
+    await attendre(() => s.ops.length === 2 && sv.enAttente === 0);
+    // Enregistrée, pas encore relue : la file est vide, mais la dernière opération n'est pas connue ici.
+    expect([sv.seq, sv.occupe]).toEqual([1, true]);
+    sv.differer(annulerLaMienne(sv));
+    relu();
+    await attendre(() => !sv.occupe);
+    expect(s.ops.map((o) => [o.libelle, o.annule])).toEqual([["Premier", null], ["Second", null], ["Annuler : Second", 2]]);
+    expect(refus).toEqual([]);
+    expect(Object.keys(sv.dessin.racine.faces)).toEqual(Object.keys(premier.racine.faces));
+  });
+
+  it("deux Annuler puis un nouveau tracé pendant l'envoi : exécutés dans l'ordre des gestes", async () => {
+    const base = json(modeleVide()), s = serveur(base), { sv, refus } = suivi(base, s);
+    const a = rectangle(base, 0), b = rectangle(a, 5), c = rectangle(b, 9);
+    const liberer = s.retenir();
+    sv.operer("A", base, a);
+    sv.operer("B", a, b);
+    sv.differer(annulerLaMienne(sv));
+    sv.differer(annulerLaMienne(sv));
+    sv.operer("C", b, c);
+    liberer();
+    await attendre(() => !sv.occupe);
+    expect(refus).toEqual([]);
+    expect(s.ops.map((o) => o.libelle)).toEqual(["A", "B", "Annuler : B", "Annuler : A", "C"]);
+    expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(1);
+  });
+
+  it("l'opération que l'on annulait est refusée : l'annulation tombe avec elle, la précédente reste", async () => {
+    const base = json(modeleVide()), s = serveur(base), { sv, refus } = suivi(base, s);
+    const a = rectangle(base, 0);
+    sv.operer("A", base, a);
+    await attendre(() => !sv.occupe);
+    s.api.operation = async () => ({ genre: "refus", status: 409, code: "conflit", message: "" });
+    sv.operer("B", a, rectangle(a, 5));
+    sv.differer(annulerLaMienne(sv));
+    await attendre(() => !sv.occupe);
+    expect(refus).toHaveLength(1);
+    expect(s.ops.map((o) => o.libelle)).toEqual(["A"]);
+  });
+
+  it("relecture en panne : rien n'est annulé à tort, l'annulation part au retour de la connexion", async () => {
+    const base = json(modeleVide()), s = serveur(base), { sv } = suivi(base, s);
+    const a = rectangle(base, 0);
+    sv.operer("A", base, a);
+    await attendre(() => !sv.occupe);
+    const lire = s.api.lire;
+    s.api.lire = async () => ({ genre: "hors-ligne" });
+    sv.operer("B", a, rectangle(a, 5));
+    await attendre(() => s.ops.length === 2 && sv.enAttente === 0 && sv.occupe);
+    sv.differer(annulerLaMienne(sv));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.ops).toHaveLength(2);
+    s.api.lire = lire;
+    await sv.reprendre();
+    expect(s.ops.map((o) => o.libelle)).toEqual(["A", "B", "Annuler : B"]);
+    expect(sv.occupe).toBe(false);
+  });
+
+  it("proposition acceptée, relecture en panne : Annuler vise la proposition, pas l'opération d'avant", async () => {
+    const base = json(modeleVide()), s = serveur(base), { sv } = suivi(base, s);
+    sv.operer("A", base, rectangle(base, 0));
+    await attendre(() => !sv.occupe);
+    const lire = s.api.lire;
+    s.api.lire = async () => ({ genre: "hors-ligne" });
+    expect(await sv.accepterProposition({ planche: "p", id: "x", empreinte: "e" }, sv.dessin, rectangle(sv.dessin, 5), "Proposition")).toBe(true);
+    expect(sv.occupe).toBe(true);
+    sv.differer(annulerLaMienne(sv));
+    await new Promise((r) => setTimeout(r, 20));
+    s.api.lire = lire;
+    await sv.reprendre();
+    expect(s.ops.map((o) => [o.libelle, o.annule])).toEqual([["A", null], ["Proposition", null], ["Annuler : Proposition", 2]]);
+  });
+
+  it("rien à annuler : le geste différé ne bloque pas la file", async () => {
+    const base = json(modeleVide()), s = serveur(base), { sv } = suivi(base, s);
+    s.autre(differencePlanche(base, rectangle(base, 9))!);
+    sv.annonce(1);
+    sv.differer(annulerLaMienne(sv));
+    await attendre(() => !sv.occupe);
+    expect([s.ops.length, sv.seq]).toEqual([1, 1]);
+  });
+
   it("annuler et rétablir ne visent que ses propres opérations", () => {
     const o = (seq: number, auteurId: string, annule: number | null = null): OperationSession => ({ seq, auteurId, auteur: auteurId, libelle: `op${seq}`, delta: {}, annule });
     const ops = [o(1, "moi"), o(2, "lea"), o(3, "moi"), o(4, "lea")];

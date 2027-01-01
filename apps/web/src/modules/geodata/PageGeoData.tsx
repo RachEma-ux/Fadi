@@ -42,6 +42,7 @@ import { AVIS_IMPRESSION_BLOQUEE, FicheObjet, imprimerFiche, refusImpressionFich
 import { GestionDonnees, rangementDepuis } from "./panneaux/donnees";
 import { MiseADisposition, type BrouillonJeu, type LegendeBornage } from "./panneaux/MiseADisposition";
 import { AdministrationRoles } from "./panneaux/AdministrationRoles";
+import { AdministrationCopie } from "./panneaux/AdministrationCopie";
 import { AdministrationSources } from "./panneaux/AdministrationSources";
 import { AdministrationVersions } from "./panneaux/AdministrationVersions";
 import { GabaritsContexte } from "./panneaux/GabaritsContexte";
@@ -78,7 +79,7 @@ import { VoletSite, type EtatSite } from "./panneaux/VoletSite";
 import type { TraceSaisi } from "./etat/outils-ops";
 import { usePanneaux } from "./etat/usePanneaux";
 import { AideRaccourcis } from "./panneaux/AideRaccourcis";
-import { garderVuePage, lireVuePage, pageGardee } from "./vue-session";
+import { changementDePageEnAttente, garderVuePage, lireVuePage, numeroPageCourante, pageGardee } from "./vue-session";
 import { CopierAdresse } from "./panneaux/CopierAdresse";
 import { basculerOnglet, basculerVolet, carteSeule, cibleEchap, ouvrirOnglet as ouvrirOngletPur, type EtatPanneaux, type OngletPanneau, type VoletPage } from "./etat/panneaux-ops";
 import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, transitionMoteur, type AvisCouches } from "./carte/etat-moteur";
@@ -154,7 +155,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // T12-3 r1 : légende du bornage du jeu de contexte en préparation (onglet « Mettre à disposition »).
   const [legendeBornage, setLegendeBornage] = useState<LegendeBornage | null>(null);
   // Écran de « Administration GeoData » ouvert depuis ☰, un seul à la fois : gabarits (T12-4), versions (B7-1), rôles (B7-2), sources (B7-3).
-  const [administration, setAdministration] = useState<"gabarits" | "versions" | "roles" | "sources" | null>(null);
+  const [administration, setAdministration] = useState<"gabarits" | "versions" | "roles" | "sources" | "copie" | null>(null);
   const conteneurCarte = useRef<HTMLDivElement>(null);
   const moteur = useRef<MoteurCarte | null>(null);
   // Composition courante lue par le moteur à sa création (chargé de façon asynchrone, après une éventuelle réouverture).
@@ -946,13 +947,18 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const [diagrammeAdresse, setDiagrammeAdresse] = useState<DiagrammeOuvert | null>(null);
   const zoneDiagrammeIllisible = !!diagrammeAdresse && zonesLues && !zones.some((z) => z.id === diagrammeAdresse.zoneId && z.nature === "zone");
   const adresseLue = useRef(false);
+  /** Page d'historique dont la vue est à l'écran : rien n'est écrit sur une autre avant que son `popstate` soit traité. */
+  const pageAffichee = useRef<string | null>(null);
   useEffect(() => {
     if (ongletPage !== "cartes") return;
     if (!adresseLue.current) { adresseLue.current = true; if (window.location.hash && composition === COMPOSITION_INITIALE) return; }
+    // « Précédent » ou « Suivant » en cours : la page retrouvée garde son adresse et sa caméra jusqu'à son `popstate`.
+    if (changementDePageEnAttente(pageAffichee.current)) return;
     const fragment = ecrireAdresseVue(etatAdresse(null));
     const adresse = `${window.location.pathname}${window.location.search}${fragment && `#${fragment}`}`;
     // Tant que l'adresse d'arrivée s'ouvre, la caméra gardée n'est pas remplacée par celle du départ.
     garderVuePage(adresse, composition === COMPOSITION_INITIALE ? null : { carteId: carte?.id ?? null, camera: composition.camera });
+    pageAffichee.current = numeroPageCourante();
   }, [ongletPage, composition, carte?.id, indicateurActif, zoneFiltre, diagrammeAdresse, zoneDiagrammeIllisible]);
 
   /** Ce que l'adresse dit de la vue ; `camera` seulement pour une adresse copiée « avec la position ». */
@@ -974,6 +980,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (adresse?.camera) {
       const fragment = sansPosition(window.location.hash);
       garderVuePage(`${window.location.pathname}${window.location.search}${fragment && `#${fragment}`}`, { carteId: adresse.carteId, camera: adresse.camera });
+      pageAffichee.current = numeroPageCourante();
       return adresse;
     }
     // Un diagramme s'ouvre sans position, y compris celle de la session.
@@ -1000,6 +1007,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // autre. Le retour depuis un autre onglet de GeoData ne touche à rien : la carte y est restée ouverte.
   const revenirAVue = useRef(() => {});
   revenirAVue.current = () => {
+    // La page retrouvée devient celle de l'écran, même quand la vue n'en change pas (retour depuis un autre onglet).
+    pageAffichee.current = numeroPageCourante();
     if (ongletPage !== "cartes" || ongletDeChemin(window.location.pathname) !== "cartes" || !pageGardee()) return;
     const vue = lireVueArrivee();
     if (!vue) return;
@@ -1565,6 +1574,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       ...(gereRoles ? [{ cle: "roles", libelle: "Rôles GeoData", action: () => setAdministration("roles") }] : []),
       ...(responsablePublication ? [{ cle: "versions", libelle: "Publication des versions", action: () => setAdministration("versions") }] : []),
       ...(activeSources ? [{ cle: "sources", libelle: "Sources d'acquisition", action: () => setAdministration("sources") }] : []),
+      ...(responsablePublication ? [{ cle: "copie", libelle: "Copie du terrain", action: () => setAdministration("copie") }] : []),
     ] }] : []),
   ];
   const coucheDeTable = coucheTable ? couchesConnues.get(coucheTable) : undefined;
@@ -1932,6 +1942,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         {administration === "gabarits" && administrateurGeoData && <GabaritsContexte onFermer={() => setAdministration(null)} />}
         {administration === "roles" && gereRoles && <AdministrationRoles onFermer={() => setAdministration(null)} />}
         {administration === "sources" && activeSources && <AdministrationSources onFermer={() => setAdministration(null)} />}
+        {administration === "copie" && responsablePublication && <AdministrationCopie onFermer={() => setAdministration(null)} />}
         {administration === "versions" && responsablePublication && <AdministrationVersions zones={zones} onChange={chargerCatalogue}
           onOuvrirZones={() => { setAdministration(null); ouvrirEtudes("zones"); }} onFermer={() => setAdministration(null)} />}
         {bordVisite && <TableauDeBord onglet={ongletPage === "cartes" || ongletPage === "fiche" || ongletPage === "source" ? "chiffres-cles" : ongletPage} visible={ongletPage !== "cartes" && ongletPage !== "fiche" && ongletPage !== "source"} paysCourant={paysCourant} paysPret={paysListe !== null || erreurTerritoires !== null} zoneCarte={zoneCarte} zoneEtude={zoneActive?.nom ?? null} />}

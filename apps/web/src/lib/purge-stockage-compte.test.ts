@@ -21,6 +21,7 @@ describe("BD-1.7 — purge des données du compte dans le stockage local", () =>
       "geodata.derniere-carte": "c1",
       "geodata.barre-outils": "{}",
       "fadi.sandbox.contexte-travail.p1": "{}",
+      "fadi-fuseau-solaire:Europe/Zurich:2026": "{}",
       "fadi.conflicts.proj": "[]",
       "parcelle-maptiler-key-v1": "secret",
       "fadi.langue": "fr",
@@ -29,7 +30,7 @@ describe("BD-1.7 — purge des données du compte dans le stockage local", () =>
     });
     const effacees = purgerStockageCompte(s);
     expect(effacees.sort()).toEqual([
-      "fadi-atelier-presse-papiers", "fadi.atelier.ensembles-sync", "fadi.atelier.prefs", "fadi.conflicts.proj",
+      "fadi-atelier-presse-papiers", "fadi-fuseau-solaire:Europe/Zurich:2026", "fadi.atelier.ensembles-sync", "fadi.atelier.prefs", "fadi.conflicts.proj",
       "fadi.sandbox.contexte-travail.p1", "parcelle-maptiler-key-v1",
     ]);
     expect(s.restantes()).toEqual(["fadi.langue", "fadi.occt.wasm", "fadi.planche.precision", "geodata.barre-outils", "geodata.derniere-carte"]);

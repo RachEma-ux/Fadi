@@ -1,7 +1,7 @@
 /**
  * Noyau exact côté serveur pour Studio (lot F2, IF-003, R9) : chaque commande `studio.solide.booleen` d'un lot est
  * **recalculée** ici par le même `@parcours/geometry-exact` que le navigateur (OCCT en WebAssembly, chargé à la demande
- * dans le processus par `atelier-exact.ts`, jamais au démarrage), depuis les opérandes du document du serveur tel qu'il
+ * dans son propre processus, `noyau-exact.ts`, jamais au démarrage), depuis les opérandes du document du serveur tel qu'il
  * est juste avant la commande — jamais depuis une géométrie fournie par le client. L'empreinte annoncée par le
  * navigateur doit être celle du serveur, sinon le lot est refusé (400 `invalid_commands`, code `exact-mismatch`) ; le
  * serveur écrit ensuite **son** résultat dans la commande (brep, maillage, mesures) : il fait autorité.
@@ -13,6 +13,7 @@
 import { studioCaptureBooleen, studioCaptureEpaississement, studioCaptureSolidification, studioPiecesStep, type StudioCommand, type StudioDocument } from "@parcours/atelier-model";
 import { ErreurExacte, type SolideExact } from "@parcours/geometry-exact";
 import { moteurExact } from "./atelier-exact.js";
+import { NoyauExactIndisponible } from "./noyau-exact.js";
 import { surveillanceStudio } from "./studio-surveillance.js";
 
 export const TYPE_BOOLEEN_STUDIO = "studio.solide.booleen";
@@ -78,8 +79,10 @@ export async function revaliderBooleensStudio(document: StudioDocument, commands
     let r: SolideExact;
     try {
       const moteur = M;
-      r = surveillanceStudio.mesurer("exact", c.toolId, () => moteur.executer(entrees));
+      r = await surveillanceStudio.mesurerAsync("exact", c.toolId, async () => moteur.executer(entrees));
     } catch (err) {
+      // Le noyau n'a pas pu calculer : rien n'est refusé, l'enregistrement est à refaire.
+      if (err instanceof NoyauExactIndisponible) throw err;
       const message = err instanceof ErreurExacte || err instanceof Error ? err.message : String(err);
       return refus(`commands[${i}].params`, "exact-echec", `noyau exact : ${message}`);
     }

@@ -30,7 +30,7 @@ const check = (nom, ok, detail = "") => {
 
 /** Fichier EPW synthétique : en-tête LOCATION fictif, 8 760 heures ; diffus et global horizontaux de 100 Wh/m², aucun direct. */
 const JOURS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-function epw({ lat = 46.2, lon = 6.15, heures = 8760, manquante = false } = {}) {
+function epw({ lat = 46.2, lon = 6.15, heures = 8760, manquante = false, diffus = 100 } = {}) {
   const l = [
     `LOCATION,Lieu fictif,XX,Pays fictif,Jeu synthétique de la recette,000000,${lat},${lon},1,400`,
     "DESIGN CONDITIONS,0",
@@ -43,12 +43,35 @@ function epw({ lat = 46.2, lon = 6.15, heures = 8760, manquante = false } = {}) 
   ];
   for (let m = 1; m <= 12; m++)
     for (let j = 1; j <= JOURS[m - 1]; j++)
-      for (let h = 1; h <= 24; h++) l.push([2001, m, j, h, 60, "?9", 10, 5, 70, 96000, 0, 0, 300, manquante && m === 2 && j === 21 && h === 9 ? 9999 : 100, 0, 100, 0, 0, 0, 0, 180, 2, 5, 5, 20, 77777, 9, "999999999", 0, 0.1, 0, 88, 0.2, 0, 0].join(","));
+      for (let h = 1; h <= 24; h++) l.push([2001, m, j, h, 60, "?9", 10, 5, 70, 96000, 0, 0, 300, manquante && m === 2 && j === 21 && h === 9 ? 9999 : diffus, 0, diffus, 0, 0, 0, 0, 180, 2, 5, 5, 20, 77777, 9, "999999999", 0, 0.1, 0, 88, 0.2, 0, 0].join(","));
   return Buffer.from([...l.slice(0, 8 + heures)].join("\r\n"), "utf8");
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich", acceptDownloads: true }));
+// Travailleurs d'irradiation démarrés et arrêtés ; lecture d'un fichier retenue à la demande (lecture lente d'un vrai disque).
+await context.addInitScript(() => {
+  const Natif = window.Worker;
+  window.fadiIrradiations = { lancees: 0, arretees: 0 };
+  window.Worker = class extends Natif {
+    constructor(url, options) {
+      super(url, options);
+      this.irradiation = options?.name === "fadi-planche-irradiation";
+      if (this.irradiation) window.fadiIrradiations.lancees++;
+    }
+    terminate() {
+      if (this.irradiation) window.fadiIrradiations.arretees++;
+      super.terminate();
+    }
+  };
+  const lire = File.prototype.arrayBuffer;
+  window.fadiLectureRetenue = null;
+  File.prototype.arrayBuffer = async function () {
+    const octets = await lire.call(this);
+    await window.fadiLectureRetenue;
+    return octets;
+  };
+});
 const page = await context.newPage();
 // Sélecteur de fichier intercepté dès la création de la page (consigne E-16 #606 : jamais posé juste avant le clic).
 page.on("filechooser", () => {});
@@ -251,7 +274,94 @@ const reflechis = (await section.locator("[data-planche-irradiation-reflechi]").
 check("Réfléchi avec albédo sourcé : toit 0, façade 88 (87,6)", reflechis[0] === 0 && reflechis[1] === 88, reflechis.join(" ; "));
 check("Toujours une seule archive pour ce fichier", (await page.evaluate(async () => (await (await fetch("/sandbox/preferences/fichiers?extension=planche-meteo", { credentials: "include" })).json()).archives.length)) === 1);
 
-// 8. Modèle modifié : résultat retiré.
+// 8. Demande en cours : fichier, source et réglages du lancement gardés ; archivage, lecture et calcul dits séparément.
+const calculer = section.locator('[data-planche-commande="irradiation"]');
+const effacer = section.locator("[data-planche-irradiation-effacer]");
+const tableau = section.locator("[data-planche-irradiation-tableau]");
+const compteurs = () => page.evaluate(() => ({ ...window.fadiIrradiations }));
+const rangees = () => page.evaluate(async () => (await (await fetch("/sandbox/preferences/fichiers?extension=planche-meteo", { credentials: "include" })).json()).archives);
+const toitFacade = async () => (await section.locator("[data-planche-irradiation-moyenne]").allTextContents()).map(nombre).sort((a, b) => a - b).join(" ; ");
+const retenirLecture = () => page.evaluate(() => { window.fadiLectureRetenue = new Promise((r) => (window.fadiRendreLecture = r)); });
+const rendreLecture = async () => { await page.evaluate(() => { window.fadiRendreLecture(); window.fadiLectureRetenue = null; }); await page.waitForTimeout(300); };
+/** Envois du fichier météo : chacun attend `suivre(reponse)`, avec une réponse posée ici ou celle du vrai serveur. */
+const envois = [];
+await page.route("**/sandbox/preferences/fichiers", async (route) => {
+  const demande = route.request();
+  if (demande.method() !== "POST") return route.continue();
+  const corps = demande.postDataJSON();
+  await new Promise((suivre) => envois.push({ corps, suivre: (reponse) => { void (reponse ? route.fulfill(reponse) : route.continue()).catch(() => {}); suivre(); } }));
+});
+const envoi = async (n) => { for (let i = 0; i < 100 && envois.length < n; i++) await page.waitForTimeout(50); if (envois.length < n) { check(`envoi ${n} parti`, false); envois.push({ corps: { contenu: "" }, suivre: () => {} }); } return envois[n - 1]; };
+await effacer.click();
+await section.locator("[data-planche-irradiation-albedo]").fill("");
+await section.locator("[data-planche-irradiation-albedo-source]").fill("");
+
+// 8a. Un fichier de même nom et de même taille arrive pendant l'archivage du premier.
+const jumeau = epw({ diffus: 200 });
+check("Homonymes : même taille, contenus différents", jumeau.length === epw().length && !jumeau.equals(epw()));
+await lireFichier("jumeau-fictif.epw", epw());
+await retenirLecture();
+await lireFichier("jumeau-fictif.epw", jumeau);
+await calculer.click();
+await envoi(1);
+check("Archivage : dit sous son propre statut", (await texte("[data-planche-irradiation-archivage]")).startsWith("Archivage du fichier météo"), await texte("[data-planche-irradiation-archivage]"));
+await section.locator("[data-planche-irradiation-source]").fill("Autre source fictive");
+check("Archivage : son statut reste pendant la saisie d'une source", (await section.innerText()).includes("Archivage du fichier météo"));
+await rendreLecture();
+envois[0].suivre();
+await tableau.waitFor({ timeout: 120000 });
+check("Homonymes : le premier calcul garde son fichier et sa source", (await toitFacade()) === "438 ; 876" && envois[0].corps.source === "Jeu synthétique de la recette (fictif)" && (await legende.count()) === 1, await toitFacade());
+await effacer.click();
+await section.locator("[data-planche-irradiation-source]").fill("Jeu synthétique de la recette (fictif)");
+await calculer.click();
+(await envoi(2)).suivre();
+await tableau.waitFor({ timeout: 120000 });
+// Les octets du premier sont déjà rangés sous son ancien nom : le serveur n'en garde qu'une copie.
+const jumelles = await rangees();
+check("Homonymes : le second est archivé à son tour, puis calculé", (await toitFacade()) === "876 ; 1752" && Buffer.from(envois[1].corps.contenu, "base64").equals(jumeau) && jumelles.length === 2 && jumelles[0].empreinte !== jumelles[1].empreinte, `${await toitFacade()} ; ${jumelles.length} archive(s)`);
+
+// 8b. Remplacement invalide : dit, sans retirer le résultat ni couvrir le refus de l'archivage.
+await lireFichier("invalide-fictif.epw", epw({ heures: 8759 }));
+check("Remplacement invalide : dit à côté du résultat, qui reste", (await tableau.count()) === 1 && (await texte('[data-planche-irradiation-refus="lecture"]')) === "Heures : 8 759 heures trouvées, 8 760 attendues.", await texte("[data-planche-irradiation-refus]"));
+await effacer.click();
+await lireFichier("reprise-fictif.epw", epw({ diffus: 300 }));
+await retenirLecture();
+await lireFichier("invalide-fictif.epw", epw({ heures: 8759 }));
+const avant413 = (await compteurs()).lancees;
+await calculer.click();
+await envoi(3);
+await rendreLecture();
+check("Refus de lecture tardif : l'archivage en cours reste dit", /Archivage du fichier météo.*8 759 heures trouvées/.test((await section.innerText()).replace(/\s+/g, " ")));
+envois[2].suivre({ status: 413, contentType: "application/json", body: "{}" });
+await section.locator('[data-planche-irradiation-refus="calcul"]').waitFor({ timeout: 10000 }).catch(() => {});
+check("Archivage refusé : les deux refus sont dits, aucun travailleur", (await section.locator('[data-planche-irradiation-refus="lecture"]').count()) === 1 && (await section.locator('[data-planche-irradiation-refus="calcul"]').count()) === 1 && (await compteurs()).lancees === avant413, await section.locator("[data-planche-irradiation-refus]").allInnerTexts().then((x) => x.join(" | ")));
+await section.screenshot({ path: `${OUT}/5-refus-lecture-et-archivage.png` });
+await calculer.click();
+(await envoi(4)).suivre();
+await tableau.waitFor({ timeout: 120000 });
+check("Reprise : mêmes octets renvoyés, calcul abouti", envois[3].corps.contenu === envois[2].corps.contenu && (await toitFacade()).split(" ; ").at(-1) === "2628", await toitFacade());
+await effacer.click();
+
+// 8c. Dessin modifié pendant l'archivage : aucun calcul sur l'ancien dessin.
+await lireFichier("perime-fictif.epw", epw({ diffus: 400 }));
+const avantPerime = (await compteurs()).lancees;
+await calculer.click();
+await envoi(5);
+await vue.focus();
+await page.keyboard.press("Control+z");
+await page.waitForTimeout(300);
+envois[4].suivre();
+await page.waitForTimeout(1500);
+check("Dessin modifié pendant l'archivage : aucun travailleur, demande retirée", (await compteurs()).lancees === avantPerime && (await section.innerText()).includes("résultat retiré"), JSON.stringify(await compteurs()));
+await vue.focus();
+await page.keyboard.press("Control+y");
+await page.waitForTimeout(300);
+await choisir([toit, sud]);
+await calculer.click();
+await tableau.waitFor({ timeout: 120000 });
+check("Dessin rétabli : le reçu sert, sans nouvel envoi", envois.length === 5 && (await toitFacade()).split(" ; ").at(-1) === "3504", `${envois.length} envois ; ${await toitFacade()}`);
+
+// 9. Modèle modifié : résultat retiré.
 await vue.focus();
 await page.keyboard.press("Control+z");
 await page.waitForTimeout(300);
@@ -301,6 +411,21 @@ await legende.locator(".superposition-bande").waitFor();
 check("A11 : pliée, la légende garde sa plage et sa bande de couleurs", (await legende.getAttribute("open")) === null
   && (await legende.locator("[data-superposition-plage]").isVisible()));
 await page.screenshot({ path: `${OUT}/6-legende-pliee-390.png` });
+
+// 11. Planche quittée pendant l'archivage : la réponse tardive ne lance rien.
+await vue.focus();
+await page.keyboard.press("Control+y");
+await page.waitForTimeout(300);
+await choisir([toit, sud]);
+await lireFichier("sortie-fictif.epw", epw({ diffus: 500 }));
+const avantSortie = await compteurs();
+await calculer.click();
+await envoi(6);
+await page.locator('[data-sandbox-fil-console]').click();
+await racine.waitFor({ state: "detached" });
+envois[5].suivre();
+await page.waitForTimeout(1500);
+check("Planche quittée pendant l'archivage : aucun travailleur lancé", (await compteurs()).lancees === avantSortie.lancees, JSON.stringify([avantSortie, await compteurs()]));
 
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

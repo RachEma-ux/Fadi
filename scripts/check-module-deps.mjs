@@ -142,12 +142,23 @@ export function checkModuleDependencies(root = DEFAULT_ROOT, { frontieres = lire
       fail(file, 'STUDIO_LAYER', `couche ${regle.de} → ${interdit} interdite (${spec}${typeOnly ? ', type' : ''}) — ${regle.motif}`);
     }
   }
+  /** Règles web qui visent ce fichier de `apps/web/src`. */
+  function regleWeb(file) {
+    const webSrc = path.join(root, 'apps', 'web', 'src');
+    if (!inside(webSrc, file)) return [];
+    const depuis = path.relative(webSrc, file).split(path.sep).join('/');
+    return FRONTIERES_WEB.filter((f) => sous(depuis, f.de));
+  }
   function examine(spec, file, unit, test, typeOnly = false) {
     importsChecked++;
     if (/^(?:https?:|data:|file:)/i.test(spec)) { fail(file, 'REMOTE_IMPORT', spec); return; }
     if (!local(spec)) {
       const pur = unit.kind === 'packages' && PUR ? paquetVise(spec, PUR.paquetsInterdits) : null;
       if (pur) fail(file, 'PURE_MODEL', `${spec} — ${PUR.motif}`);
+      for (const regle of regleWeb(file)) {
+        const vise = paquetVise(spec, regle.paquetsInterdits ?? []);
+        if (vise) fail(file, 'STUDIO_BOUNDARY', `frontière ${regle.de} → paquet ${vise} interdite (${spec}) — ${regle.motif}`);
+      }
       const api = apiStudio(file) ? paquetVise(spec, API_STUDIO.paquetsInterdits) : null;
       if (api) fail(file, 'API_STUDIO_BOUNDARY', `${spec} — ${API_STUDIO.motif}`);
     }
@@ -196,6 +207,8 @@ export function checkModuleDependencies(root = DEFAULT_ROOT, { frontieres = lire
     filesChecked++;
     const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
     const test = TEST.test(file);
+    // Les types de l'API Worker restent admis : seuls les objets de la page sont refusés.
+    const sansNavigateur = regleWeb(file).some((f) => f.sansApiNavigateur);
     for (const d of sf.parseDiagnostics) fail(file, 'PARSE_ERROR', ts.flattenDiagnosticMessageText(d.messageText, ' '));
     function typeSeulement(n) {
       if (ts.isImportTypeNode(n)) return true;
@@ -224,7 +237,7 @@ export function checkModuleDependencies(root = DEFAULT_ROOT, { frontieres = lire
       else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument)) importNode(n, n.argument.literal);
       else if (ts.isCallExpression(n) && (n.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(n.expression) && n.expression.text === 'require'))) importNode(n, n.arguments[0]);
       else if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.expression.getText(sf) === 'import.meta' && /^glob/.test(n.expression.name.text)) fail(file, 'NON_LITERAL_IMPORT', 'import.meta.glob doit être remplacé par des imports explicites ou audité séparément');
-      if (unit.kind === 'packages' && !test && (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n) || ts.isCallExpression(n))) {
+      if ((unit.kind === 'packages' || sansNavigateur) && !test && (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n) || ts.isCallExpression(n))) {
         const receiver = n.expression;
         if (ts.isIdentifier(receiver) && /^(document|window|navigator|localStorage|HTMLElement)$/.test(receiver.text)) fail(file, 'BROWSER_API', receiver.text);
       }

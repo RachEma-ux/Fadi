@@ -129,6 +129,28 @@ const MOTIFS_SANS_ACTIVATION = [
   "Couverture effective non vérifiée", "Qualité non évaluée",
 ];
 
+/** Relevé d'une page bloquée : chaque lecture est bornée à 5 s, pour qu'une page qui ne répond plus ne bloque pas le relevé. */
+async function releverBlocage(page, sortie, nom) {
+  const borne = (promesse) => Promise.race([promesse, new Promise((fin) => setTimeout(() => fin("sans réponse en 5 s"), 5000))]);
+  const contextes = page.context().browser()?.contexts() ?? [page.context()];
+  const pages = [];
+  for (const [c, contexte] of contextes.entries()) {
+    for (const autre of contexte.pages()) {
+      pages.push({
+        contexte: c, courante: autre === page, url: new URL(autre.url()).pathname,
+        cartes: await borne(autre.evaluate(() => document.querySelectorAll(".maplibregl-canvas, canvas.maplibregl-canvas").length).catch((r) => r.message)),
+      });
+    }
+  }
+  const images = await borne(page.evaluate(() => new Promise((fin) => {
+    const t = [];
+    const pas = (h) => { t.push(h); if (t.length < 11) requestAnimationFrame(pas); else fin(t.slice(1).map((v, i) => Math.round(v - t[i]))); };
+    requestAnimationFrame(pas);
+  })).catch((r) => r.message));
+  const capture = await borne(page.screenshot({ path: join(sortie, `${nom}.png`), timeout: 5000 }).then(() => `${nom}.png`).catch((r) => r.message));
+  return { contextes: contextes.length, pages, msEntreImages: images, capture };
+}
+
 /**
  * Parcours complet d'un plan d'acquisition, sans rien simuler : refus motivé avant activation, activation, brouillon
  * admissible, autorisation, lancement, exécution par le travailleur, puis annulation d'un second plan et refus après
@@ -149,7 +171,12 @@ export async function verifierParcoursPlan({ preparation, autorisation, base, so
   };
   /** Ouvre la source dans le registre, puis ses plans relus en base. Passer par une autre vue referme la source sans recharger la carte. */
   const ouvrirPlans = async (page) => {
-    const mode = (nom) => page.locator(`[data-gd-source-panel] [data-gd-source-mode=${nom}]`).click();
+    // Diagnostic seulement (nuits des 30.12, 31.12 et 1.1 : clic bloqué 30 s après « scrolling into view ») : au blocage,
+    // capture, contextes, pages et cartes ouvertes, et temps entre deux images ; l'erreur d'origine est relancée.
+    const mode = (nom) => page.locator(`[data-gd-source-panel] [data-gd-source-mode=${nom}]`).click().catch(async (e) => {
+      const releve = await releverBlocage(page, sortie, `source-plan-blocage-${nom}`).catch((r) => ({ releve: `impossible : ${r.message}` }));
+      throw new Error(`${e.message}\n· relevé au blocage ${JSON.stringify(releve)}`, { cause: e });
+    });
     if (new URL(page.url()).pathname === "/geodata/source") {
       await mode("fournisseurs");
       await page.locator(`[data-gd-source-id="${source}"]`).waitFor({ state: "detached" });

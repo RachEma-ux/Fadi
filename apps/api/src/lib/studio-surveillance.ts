@@ -1,6 +1,6 @@
 /**
  * Surveillance d'exploitation (R.5-03, OPS-08) : règles d'alerte des jobs et des workers du serveur, mesure de la
- * consommation des noyaux (exact : OCCT en WebAssembly dans le processus ; rendu : production des illustrations depuis
+ * consommation des noyaux (exact : OCCT en WebAssembly dans son propre processus ; rendu : production des illustrations depuis
  * le rendu d'une vue) et exposition — route d'administration `GET /admin/surveillance` (routes/admin/surveillance.ts)
  * et journal structuré (une ligne JSON `studio_alerte` à l'entrée en alerte, `studio_alerte_levee` à la sortie).
  *
@@ -28,7 +28,7 @@ export interface MesuresOperation { executions: number; erreurs: number; dureeTo
 
 export interface MesuresNoyau {
   noyau: NoyauSurveille;
-  /** Chargements aboutis (le noyau exact se charge une fois par processus, à la première demande). */
+  /** Chargements aboutis (le noyau exact se charge à la première demande, puis après chaque repos). */
   chargements: number;
   echecsChargement: number;
   dureeDernierChargementMs: number | null;
@@ -173,7 +173,7 @@ export const REGLES_ALERTE_STUDIO: readonly RegleAlerte[] = Object.freeze([
   },
   {
     id: "noyau.chargement-echec", portee: "noyau",
-    description: "Échec du chargement d'un noyau dans le processus du serveur.",
+    description: "Échec du chargement d'un noyau du serveur.",
     mesure: "chargements échoués depuis le démarrage",
     seuil: { valeur: 1, unite: "échec", source: "R9 / IF-003 (studio-exact.ts, atelier-exact.ts) : sans noyau chargé, le serveur refuse tout booléen et tout solide exact — jamais un résultat approché ; un échec de chargement est une indisponibilité, dès le premier" },
     observer: parNoyau((m) => m.echecsChargement),
@@ -276,14 +276,16 @@ export class SurveillanceStudio {
   private chrono = () => (this.o.chrono ?? (() => performance.now()))();
   memoire = (): MemoireProcessus => (this.o.memoire ?? memoireDe)();
 
-  /** Chargement d'un noyau : durée, mémoire avant / après, échec compté (l'erreur est relancée telle quelle). */
-  async mesurerChargement<T>(n: NoyauSurveille, f: () => Promise<T>): Promise<T> {
+  /** Chargement d'un noyau : durée, mémoire avant / après, échec compté (l'erreur est relancée telle quelle). `memoireDuNoyau` : relevée par le noyau chargé dans son propre processus. */
+  async mesurerChargement<T>(n: NoyauSurveille, f: () => Promise<T>, memoireDuNoyau?: (r: T) => { readonly avant: MemoireProcessus; readonly apres: MemoireProcessus }): Promise<T> {
     const m = this.noyaux.get(n)!;
     const avant = this.memoire();
     const t0 = this.chrono();
     try {
       const r = await f();
-      m.chargements += 1; m.dureeDernierChargementMs = this.chrono() - t0; m.memoireAvantChargement = avant; m.memoireApresChargement = this.memoire();
+      m.chargements += 1; m.dureeDernierChargementMs = this.chrono() - t0; 
+      const releve = memoireDuNoyau?.(r);
+      m.memoireAvantChargement = releve?.avant ?? avant; m.memoireApresChargement = releve?.apres ?? this.memoire();
       return r;
     } catch (e) {
       m.echecsChargement += 1; m.derniereErreur = { instant: this.maintenant().toISOString(), operation: "chargement", message: messageDe(e) };

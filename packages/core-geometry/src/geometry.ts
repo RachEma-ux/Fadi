@@ -11,6 +11,8 @@
  * Ce module porte fidèlement la logique vérifiée dans le code source — pas une
  * réécriture ni une amélioration. Les noms de fonctions et la logique interne
  * sont conservés ; seuls le typage, le formatage et les commentaires sont ajoutés.
+ * Deux écarts voulus : un niveau inconnu n'est pas l'altitude zéro, et une ouverture
+ * hors de son mur n'est pas construite ; `ModelGeometryResult.warnings` le dit.
  *
  * LIMITE CONNUE ET ASSUMÉE (à ne pas combler par supposition) :
  * `shapeData` dans le source dépend de `originalShapeData`, `columnShapeMeta`
@@ -166,9 +168,10 @@ export function rotateLocal(p: Point2, angleRad: number): Point2 {
   return [p[0] * co - p[1] * si, p[0] * si + p[1] * co];
 }
 
-/** Altitude d'un niveau par son id — identique à `elevationOf`. */
-export function elevationOf(levelId: string, levels: readonly Level[]): number {
-  return Number(levels.find((level) => level.id === levelId)?.elevation) || 0;
+/** Altitude d'un niveau par son id. `null` si le niveau est inconnu ou sans altitude : le source rendait zéro. */
+export function elevationOf(levelId: string, levels: readonly Level[]): number | null {
+  const elevation = levels.find((level) => level.id === levelId)?.elevation;
+  return typeof elevation === "number" && Number.isFinite(elevation) ? elevation : null;
 }
 
 export interface VerticalExtentInput {
@@ -179,15 +182,18 @@ export interface VerticalExtentInput {
   height?: number;
 }
 
-/** Plage verticale [z0, z1] d'un élément porté par un niveau de base / niveau sommet — identique à `vertical`. */
+/** Plage verticale [z0, z1] d'un élément porté par un niveau de base / niveau sommet. `null` si l'un des deux est inconnu. */
 export function verticalExtent(
   element: VerticalExtentInput,
   level: Level,
   levels: readonly Level[],
-): [number, number] {
-  const z0 = elevationOf(element.baseLevel || level.id, levels) + (Number(element.baseOffset) || 0);
-  const z1 = element.topLevel
-    ? elevationOf(element.topLevel, levels) + (Number(element.topOffset) || 0)
+): [number, number] | null {
+  const base = elevationOf(element.baseLevel || level.id, levels);
+  const top = element.topLevel ? elevationOf(element.topLevel, levels) : undefined;
+  if (base === null || top === null) return null;
+  const z0 = base + (Number(element.baseOffset) || 0);
+  const z1 = top !== undefined
+    ? top + (Number(element.topOffset) || 0)
     : z0 + (Number(element.height) || Number(level.height) || 0);
   return [z0, Math.max(z0, z1)];
 }
@@ -429,7 +435,12 @@ export function buildModelGeometry(
     const w = deepClone(w0);
     const L = segmentLength(w.a, w.b);
     if (L < 1e-7) continue;
-    const [z0, z1] = verticalExtent(w, level, levels);
+    const extent = verticalExtent(w, level, levels);
+    if (!extent) {
+      warnings.push(`Mur ${w.id} non construit : niveau inconnu ou sans altitude.`);
+      continue;
+    }
+    const [z0, z1] = extent;
     const ops = [...(model.doors ?? []), ...(model.windows ?? [])]
       .filter((o) => o.hostWallId === w.id)
       .map((o) => {
@@ -439,6 +450,13 @@ export function buildModelGeometry(
         const bottom = z0 + (o.kind === "door" ? 0 : Number(o.sill ?? 0.9));
         const top = Math.min(z1, bottom + Number(o.height || 2.1));
         return { ...o, a, b, bottom, top };
+      })
+      .filter((o) => {
+        // Une ouverture hors du mur donnait une surface retournée, ou se posait en silence au bord du mur.
+        const t = Number(o.t) || 0;
+        const inside = t >= 0 && t <= 1 && o.b - o.a > 1e-8 && o.top - o.bottom > 1e-8 && o.bottom >= z0 - 1e-8;
+        if (!inside) warnings.push(`Ouverture ${o.id} non construite : elle sort du mur ${w.id}.`);
+        return inside;
       });
     const xs = [0, L, ...ops.flatMap((o) => [o.a, o.b])]
       .sort((a, b) => a - b)
@@ -486,7 +504,12 @@ export function buildModelGeometry(
     for (const c0 of model.columns ?? []) {
       const col = deepClone({ ...c0, baseLevel: c0.baseLevel || level.id });
       const shape = columnShapeResolver(col);
-      const [z0, z1] = verticalExtent(col, level, levels);
+      const extent = verticalExtent(col, level, levels);
+      if (!extent) {
+        warnings.push(`Poteau ${col.id} non construit : niveau inconnu ou sans altitude.`);
+        continue;
+      }
+      const [z0, z1] = extent;
       for (const poly of shape.solids) {
         put(
           columnWorldPolygon(col, poly),

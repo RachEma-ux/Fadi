@@ -939,6 +939,7 @@ export const apiAdministration = {
   relierRelief: (id: string, terrainVersionId: string, motif: string) =>
     envoyer<{ remplace: string | null }>(`/admin/versions/${encodeURIComponent(id)}/relief`, "PUT", { terrainVersionId, motif }),
   delierRelief: (id: string, motif: string) => envoyer<unknown>(`/admin/versions/${encodeURIComponent(id)}/relief`, "DELETE", { motif }),
+  copie: () => appeler<import("./administration-copie-ops").EtatCopieRecu>("/terrain/administration/copie"),
   roles: () => appeler<{ roles: import("./administration-roles-ops").AttributionRecue[] }>("/admin/roles"),
   /** Compte désigné par son adresse exacte ; aucune recherche de compte n'existe. */
   donnerRole: (email: string, role: string, motif: string) => envoyer<{ resultat: "donne" | "deja" }>("/admin/roles", "POST", { email, role, motif }),
