@@ -303,3 +303,5 @@ Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui 
 
 - 7.12.2026 : F17 fuseau serveur, changements d'heure signalés avec leur motif (diagramme, course, période, ombre, étude) ; témoin Chromium dans planche-etude-solaire.mjs. Détail : F17-FUSEAU-SERVEUR.md.
 - 22.12.2026 : lot reposé sur ccf1c558f + DC-0, avec O47 (fuseaux ambigus) et O48 (azimut à un pôle). Chromium joué en local : heure légale, étude solaire, moteur 3D, emplacement, ensoleillement, irradiation, ombres, scènes et Studio 05, tous verts ; CI non jouée.
+
+- 1.1.2027 : la PR des Diagrammes GeoData (réunie avec #971) apporte la fiche A11, service commun de superpositions (`lib/moteur-3d/superpositions.ts`, légende `components/superpositions/`), consignée dans STATUS.md. Reprise : CI de cette PR, puis fusion.
