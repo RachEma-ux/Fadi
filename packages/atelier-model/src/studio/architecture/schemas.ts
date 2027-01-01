@@ -39,13 +39,21 @@ export const SCHEMA_ECHELLE = {
  * contour de dalle sont contrôlées par le modèle.
  */
 const angle = { type: "number", minimum: 0, exclusiveMaximum: 2 * Math.PI } as const;
+/** Section non rectangulaire (STW-1097) ; absente : rectangle. Accord avec les dimensions et contour simple : contrôlés par le modèle. */
+const section = {
+  oneOf: [
+    { type: "object", additionalProperties: false, required: ["type"], properties: { type: { const: "round" } } },
+    { type: "object", additionalProperties: false, required: ["type", "web", "flange"], properties: { type: { const: "i" }, web: positive, flange: positive } },
+    { type: "object", additionalProperties: false, required: ["type", "points"], properties: { type: { const: "contour" }, points: { type: "array", minItems: 3, maxItems: 256, items: point } } },
+  ],
+} as const;
 export const SCHEMA_POTEAU = {
   type: "object", additionalProperties: false, required: ["id", "type", "position", "rotation", "width", "depth", "height", "base"],
-  properties: { id, type: { const: "column" }, layerId, niveauId: id, position: point, rotation: angle, width: positive, depth: positive, height: positive, base: number },
+  properties: { id, type: { const: "column" }, layerId, niveauId: id, position: point, rotation: angle, width: positive, depth: positive, height: positive, base: number, section },
 } as const;
 export const SCHEMA_POUTRE = {
   type: "object", additionalProperties: false, required: ["id", "type", "start", "end", "width", "height", "base"],
-  properties: { id, type: { const: "beam" }, layerId, niveauId: id, start: point, end: point, width: positive, height: positive, base: number },
+  properties: { id, type: { const: "beam" }, layerId, niveauId: id, start: point, end: point, width: positive, height: positive, base: number, section },
 } as const;
 export const SCHEMA_DALLE = {
   type: "object", additionalProperties: false, required: ["id", "type", "contour", "thickness", "base"],

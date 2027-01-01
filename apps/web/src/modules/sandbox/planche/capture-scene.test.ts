@@ -17,7 +17,7 @@ function vueEssai() {
     modeleSource: modele, eclate, glisseEclate: glisse, options: OPTIONS_AFFICHAGE_DEFAUT, denominateurPoche: 50,
     camera: { far: 100, updateProjectionMatrix: vi.fn() },
     moteur: { shadowMap: { enabled: false } }, soleil: { castShadow: false },
-    majSoleil: vi.fn(), majFlecheNord: vi.fn(), poserEchellePoche: vi.fn(), etatCamera: () => camera, appliquerScene: vi.fn(),
+    majSoleil: vi.fn(), majSol: vi.fn(), majFlecheNord: vi.fn(), poserEchellePoche: vi.fn(), etatCamera: () => camera, appliquerScene: vi.fn(),
     majModele: vi.fn(() => { vus.push([v["eclate"], v.lireOptions().ombres]); v["glisseEclate"] = new Map(); }),
     glisserEtages: vi.fn(), captureDefinition: vi.fn(() => Promise.resolve(null)),
   });

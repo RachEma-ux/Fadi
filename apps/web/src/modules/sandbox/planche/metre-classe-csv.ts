@@ -3,7 +3,7 @@ import { celluleTexteCsvChiffrage as texte, type RapportMetreClasse } from "@par
 // Les textes saisis ne doivent jamais devenir des formules de tableur.
 const citer = (v: string) => `"${v.replace(/"/g, '""')}"`;
 const quantite = (v: string | null) => v?.replace(".", ",") ?? "";
-const motif = { "non-solide": "Volume : support non solide", chevauchement: "Chevauchement parent-enfant", "grandeur-absente": "Grandeur absente",
+const motif = { "non-solide": "Volume : support non solide ou forme reçue incomplète", chevauchement: "Chevauchement parent-enfant", "grandeur-absente": "Grandeur absente",
   "provenance-non-prouvee": "Surface non évaluée : provenance non prouvée",
   "definition-absente": "Surface non évaluée : aucune surface définie pour ce genre d'objet",
   "geometrie-modifiee": "Surface non évaluée : la forme ne suit plus sa définition",

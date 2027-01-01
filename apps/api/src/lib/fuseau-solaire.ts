@@ -7,7 +7,8 @@ const JOUR = 86_400_000;
 const MIN = 60_000;
 /** Pas de sonde d'une heure : deux transitions espacées de plus d'une heure sont toutes deux relevées (table mise en cache). */
 const SONDE = 60 * MIN;
-const MAX_CACHE = 24;
+/** Une table tient en quelques centaines d'octets : toutes les années d'une trentaine de fuseaux restent lues. */
+const MAX_CACHE = 4_096;
 const CASABLANCA = "Africa/Casablanca";
 export type TableSolaire = {
   readonly format: typeof FORMAT; readonly etat: "qualifie"; readonly zone: string; readonly tzdata: string;

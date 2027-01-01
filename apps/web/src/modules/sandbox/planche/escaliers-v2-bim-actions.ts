@@ -322,7 +322,7 @@ export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: (
         try {
           const l = lireIfcStructure(i.export.contenu);
           const s = l.objets[0];
-          if (l.objets.length !== 1 || l.sansForme.length !== 0 || !s || s.classe !== "IfcStair" || s.globalId !== i.preuve.globalId ||
+          if (l.objets.length !== 1 || l.sansForme.length !== 0 || l.ecartes?.length || !s || s.classe !== "IfcStair" || s.globalId !== i.preuve.globalId ||
             s.triangles.length / 3 !== i.preuve.triangles) return refus("echec");
         } catch { return refus("echec"); }
         fichier = { nom: i.export.nomFichier, contenu: i.export.contenu };

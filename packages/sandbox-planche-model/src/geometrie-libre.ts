@@ -194,6 +194,9 @@ export function videsNonPercesDe(o: Pick<Occurrence, "ifc">, d: Pick<Definition,
   return o.ifc?.decoupesNonFaites ?? (typeof lu === "number" ? lu : 0);
 }
 
+/** Une partie de la géométrie de l'objet reçu n'a pas été lue : dit sur son composant, que ses copies partagent. */
+export const importeEnPartieDe = (d: Pick<Definition, "donnees"> | undefined): boolean => d?.donnees?.["ifc"]?.["enPartie"] === true;
+
 /** Identité IFC reçue (document, delta) : jamais crue sur parole. */
 export const estIdentiteIfc = (v: unknown): v is IdentiteIfc =>
   typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as Record<string, unknown>)["classe"] === "string" && /^Ifc[A-Za-z0-9]{1,60}$/.test((v as Record<string, string>)["classe"]!) && typeof (v as Record<string, unknown>)["globalId"] === "string" && /^[0-9A-Za-z_$]{22}$/.test((v as Record<string, string>)["globalId"]!)
@@ -2214,11 +2217,16 @@ export interface ContenuImporte {
   readonly triangles: number;
 }
 
+/** Deux normales du fichier à moins de 2,6° sont la même, à l'arrondi des fichiers compressés près. */
+const COS_NORMALES_EGALES = 0.999;
+
 /** Triangle d'un maillage importé : sommets fusionnés, normale, placement des images du fichier. */
 interface TriangleIndexe {
   readonly s: [Id, Id, Id];
   readonly n: Vec3;
   readonly calage?: CalageFichier;
+  /** Matière du recto lue dans le fichier ; absente : fichier sans matières. */
+  readonly matiere?: Id | null;
 }
 
 /**
@@ -2229,8 +2237,11 @@ interface TriangleIndexe {
  * Une région dont le bord n'est pas une suite simple de boucles (sommet singulier) garde ses triangles séparés.
  * Les sommets de degré 2 alignés sont retirés (comme `cicatriser`). `progression(fait, total)` est appelée par paquets.
  * (X-398) `placements` : par triangle, celui des images du fichier ; deux triangles ne fusionnent que s'il est le même.
+ * `matieres` peint le recto de chaque triangle : deux triangles de matières différentes ne fusionnent pas.
+ * `normales` : par triangle, celles du fichier à ses trois sommets ; une arête où elles se rejoignent des deux côtés est lisse
+ * dans le fichier, elle est adoucie.
  */
-export function construireMaillageImporte(nom: string, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], progression?: (fait: number, total: number) => void, placements?: readonly (CalageFichier | null)[]): ContenuImporte {
+export function construireMaillageImporte(nom: string, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], progression?: (fait: number, total: number) => void, placements?: readonly (CalageFichier | null)[], matieres?: readonly (Id | null)[], normales?: readonly (readonly [Vec3, Vec3, Vec3])[]): ContenuImporte {
   let compteur = 1;
   const nouvelId = (p: string): Id => `${p}${compteur++}`;
   const sommets = new Map<Id, Sommet>();
@@ -2256,6 +2267,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
   };
   // Triangles indexés (sommets fusionnés) ; un triangle dégénéré après fusion est ignoré.
   const tris: TriangleIndexe[] = [];
+  const bords = new Map<string, { n: number; lisse: boolean; readonly bouts: Readonly<Record<Id, Vec3>> }>();
   const total = triangles.length;
   for (let i = 0; i < total; i++) {
     const [p, q, r] = triangles[i] as readonly [Vec3, Vec3, Vec3];
@@ -2264,7 +2276,16 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     const s: [Id, Id, Id] = [sommetEnGrille(p), sommetEnGrille(q), sommetEnGrille(r)];
     if (s[0] === s[1] || s[1] === s[2] || s[0] === s[2]) continue;
     const calage = placements?.[i];
-    tris.push({ s, n: normalize(n), ...(calage ? { calage } : {}) });
+    tris.push({ s, n: normalize(n), ...(calage ? { calage } : {}), ...(matieres ? { matiere: matieres[i] ?? null } : {}) });
+    const nf = normales?.[i];
+    if (nf) for (let k = 0; k < 3; k++) {
+      const u = s[k] as Id, w = s[(k + 1) % 3] as Id, nu = nf[k] as Vec3, nw = nf[(k + 1) % 3] as Vec3, kA = cle(u, w), b = bords.get(kA);
+      if (!b) bords.set(kA, { n: 1, lisse: true, bouts: { [u]: nu, [w]: nw } });
+      else {
+        b.n++;
+        b.lisse &&= dot(b.bouts[u] as Vec3, nu) > COS_NORMALES_EGALES && dot(b.bouts[w] as Vec3, nw) > COS_NORMALES_EGALES;
+      }
+    }
     if (progression && (i + 1) % 2000 === 0) progression(i + 1, total);
   }
   // Jonctions en T : une arête bordée d'un seul triangle sur laquelle tombent des sommets d'autres arêtes libres est
@@ -2289,14 +2310,22 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     }
     return i;
   };
+  const memeSens = (i: number, j: number) => dot(tris[i]!.n, tris[j]!.n) > 1 - 1e-9;
+  const memesImages = (A: TriangleIndexe, B: TriangleIndexe) => (A.calage && B.calage ? memePlacement(A.calage, B.calage, [...A.s, ...B.s].map((s) => (sommets.get(s) as Sommet).position)) : A.calage === B.calage);
+  const reunir = ([i, j]: readonly [number, number]) => {
+    if (!memeSens(i, j) || tris[i]!.matiere !== tris[j]!.matiere || !memesImages(tris[i]!, tris[j]!)) return;
+    const a = racineDe(i);
+    const b = racineDe(j);
+    if (a !== b) parent[a] = b;
+  };
   for (const l of parArete.values()) {
-    if (l.length !== 2) continue;
-    const [i, j] = l as [number, number];
-    const A = tris[i] as TriangleIndexe, B = tris[j] as TriangleIndexe;
-    if (dot(A.n, B.n) > 1 - 1e-9 && (A.calage && B.calage ? memePlacement(A.calage, B.calage, [...A.s, ...B.s].map((s) => (sommets.get(s) as Sommet).position)) : A.calage === B.calage)) {
-      const a = racineDe(i);
-      const b = racineDe(j);
-      if (a !== b) parent[a] = b;
+    if (l.length === 2) reunir(l as [number, number]);
+    // Deux corps accolés : la diagonale de leur face commune porte deux triangles de chaque côté, chaque face se réunit.
+    else if (l.length === 4) {
+      const [p, q, r, s] = l as [number, number, number, number];
+      const dos = (i: number, j: number) => dot(tris[i]!.n, tris[j]!.n) < -1 + 1e-9;
+      const paires = ([[[p, q], [r, s]], [[p, r], [q, s]], [[p, s], [q, r]]] as const).find(([[a, b], [c, d]]) => memeSens(a, b) && memeSens(c, d) && dos(a, c));
+      paires?.forEach(reunir);
     }
   }
   const regions = new Map<number, number[]>();
@@ -2312,12 +2341,13 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     const k = cle(u, w);
     if (!aretes.has(k)) {
       const id = nouvelId("a");
-      aretes.set(k, { id, a: u, b: w });
+      const b = bords.get(k);
+      aretes.set(k, { id, a: u, b: w, ...(b?.n === 2 && b.lisse ? { adoucie: true } : {}) });
     }
   };
-  const poserFace = (exterieur: Id[], trous: Id[][], { n, calage }: TriangleIndexe): void => {
+  const poserFace = (exterieur: Id[], trous: Id[][], { n, calage, matiere }: TriangleIndexe): void => {
     const id = nouvelId("f");
-    faces.set(id, { id, exterieur, trous, normale: n, ...(calage ? { calage } : {}) });
+    faces.set(id, { id, exterieur, trous, normale: n, ...(calage ? { calage } : {}), ...(matiere ? { materiauRecto: matiere } : {}) });
     for (const b of [exterieur, ...trous]) for (let k = 0; k < b.length; k++) areteDe(b[k] as Id, b[(k + 1) % b.length] as Id);
   };
   const position = (s: Id): Vec3 => (sommets.get(s) as Sommet).position;
@@ -2400,7 +2430,7 @@ export function construireMaillageImporte(nom: string, triangles: readonly (read
     aretes.delete(cle(s, o1));
     aretes.delete(cle(s, o2));
     const id = e1.id;
-    aretes.set(cle(o1, o2), { id, a: o1, b: o2 });
+    aretes.set(cle(o1, o2), { id, a: o1, b: o2, ...(e1.adoucie && e2.adoucie ? { adoucie: true } : {}) });
     for (const x of [degre.get(o1), degre.get(o2)]) if (x) for (let k = 0; k < x.length; k++) if (x[k] === e1 || x[k] === e2) x[k] = aretes.get(cle(o1, o2)) as Arete;
   }
   if (retires.size > 0) {

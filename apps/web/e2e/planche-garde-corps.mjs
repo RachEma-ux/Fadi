@@ -14,7 +14,7 @@
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-garde-corps node apps/web/e2e/planche-garde-corps.mjs
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
@@ -245,6 +245,42 @@ check(
 );
 await vue.focus();
 await page.keyboard.press("Escape");
+
+// --- Export IFC : la matière posée part en couleur, et la note dit qu'un garde-corps n'a pas de volume du métré (PL1-231) ------
+const deuxTemps = async (touche) => {
+  await vue.focus();
+  await page.keyboard.press("Control+Shift+Space");
+  await page.locator("[data-planche-deux-temps]").waitFor();
+  await page.keyboard.press(touche);
+};
+await deuxTemps("Shift+M");
+await page.locator("[data-planche-deux-temps-commande='materiaux']").waitFor();
+await page.keyboard.press("m");
+await page.locator("[data-planche-materiau-nom]").fill("Laiton de recette");
+await page.locator("[data-planche-materiau-couleur]").fill("#cc9933");
+await page.locator("[data-planche-materiau-creer]").click();
+await vue.focus();
+await page.keyboard.press("Escape");
+await page.keyboard.press(" ");
+await page.waitForFunction(() => window.fadiPlanche.outil() === "selection");
+await cliquer({ x: (railMilieu[0].x + railMilieu[1].x) / 2, y: (railMilieu[0].y + railMilieu[1].y) / 2, z: 2.85 + 1.1 - 0.02 });
+await page.locator("[data-planche-panneau-icone='info-entite']").click();
+const fiche = page.locator("[data-planche-panneau='info-entite']");
+await fiche.waitFor();
+await fiche.locator("select").filter({ hasText: "Laiton de recette" }).first().selectOption({ label: "Laiton de recette" });
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().racine.occurrences).some((o) => o.materiau));
+await deuxTemps("u");
+await page.locator("[data-planche-ifc-classes]").waitFor();
+const attenteIfc = page.waitForEvent("download");
+await deuxTemps("Shift+U");
+const ifc = readFileSync(await (await attenteIfc).path(), "utf8");
+check("fichier IFC : la matière posée, avec son nom et sa couleur, sur le garde-corps", /=IFCSURFACESTYLE\('Laiton de recette',/.test(ifc) && ifc.includes("IFCCOLOURRGB($,0.8,0.6,0.2)") && /=IFCSTYLEDITEM\(/.test(ifc));
+const noteIfc = page.locator("[data-planche-ifc-note]");
+await noteIfc.waitFor();
+const texteNote = (await noteIfc.textContent()) ?? "";
+check("note de relecture : matière peinte comptée, garde-corps sans volume du métré", /matières peintes\s: 1\b/.test(texteNote) && /Garde-corps et rampes, sans volume du métré\s: 2\./.test(texteNote), texteNote);
+await noteIfc.scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/4-ifc-matieres.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

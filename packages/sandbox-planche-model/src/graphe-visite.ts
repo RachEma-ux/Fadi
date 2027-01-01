@@ -4,9 +4,9 @@
  */
 import { mursVisibles, traceBaie } from "./baies.js";
 import { calculEscalier, dalleDArrivee, escalierIntact, escaliersDuModele, longueurVolee, niveauFini, profilVolee, tremiePercee } from "./escaliers.js";
-import { positionsFace, type Id, type Modele } from "./geometrie-libre.js";
+import { type Id, type Modele } from "./geometrie-libre.js";
 import { geometrieVisible, type FaceVisible, type OptionsGeometrieVisible } from "./inference.js";
-import { locauxTries, mesurerLocal } from "./locaux.js";
+import { locauxTries, mesurerLocal, solDuLocal } from "./locaux.js";
 import { dalleIntacte, dallesDuModele } from "./dalles.js";
 import { triangulerFace } from "./maillage.js";
 import { murIntact, mursDuModele } from "./murs.js";
@@ -266,7 +266,7 @@ function solsDesNiveaux(m: Modele, locaux: readonly LocalVisite[], liaisons: rea
     const surfaces = [
       ...siennes.map((d) => ({ local: null, boucles: [d.contour, ...d.tremies] })),
       ...locaux.filter((l) => memeAltitude(l.triangles[0]![0].z, z)).map((l) => {
-        const { exterieur, trous } = positionsFace(m.racine, m.racine.faces[l.face]!);
+        const { exterieur, trous } = solDuLocal(m, m.annotations!.locaux![l.id]!)!;
         return { local: l.id, boucles: [exterieur, ...trous] };
       }),
     ];
@@ -316,6 +316,7 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
   const geo = geometrieVisible(m, { ...options, avecCheminsOccurrences: true });
   const hauteurOeil = options?.hauteurOeil ?? HAUTEUR_YEUX;
   const facesRacine = new Set(geo.faces.filter((f) => !f.dansObjet).map((f) => f.id));
+  const facesObjets = new Set(geo.faces.filter((f) => f.dansObjet).map((f) => f.id));
   const indisponibilites: IndisponibiliteVisite[] = [];
   const refuser = (source: Id, genre: IndisponibiliteVisite["genre"], motif: MotifVisite): void => {
     indisponibilites.push({ source, genre, motif });
@@ -364,8 +365,9 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
 
   for (const local of locauxTries(m)) {
     const mesure = mesurerLocal(m, local);
-    const face = m.racine.faces[local.face];
-    if (mesure.etat !== "ferme" || !face || !facesRacine.has(face.id) || mesure.centre === null) {
+    const sol = solDuLocal(m, local);
+    const visible = local.ifc?.support ? facesObjets.has(local.face) : facesRacine.has(local.face);
+    if (mesure.etat !== "ferme" || !sol || !visible || mesure.centre === null) {
       refuser(local.id, "local", "contour-indisponible");
       continue;
     }
@@ -378,7 +380,7 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
       refuser(local.id, "local", "hauteur-absente");
       continue;
     }
-    const { exterieur, trous } = positionsFace(m.racine, face);
+    const { exterieur, trous } = sol;
     const altitude = niveauFini(mesure.niveau) ?? mesure.centre.z;
     const projeter = (boucle: readonly Vec3[]) => boucle.map((p) => planter(p, altitude));
     const triangles = triangulerSol(projeter(exterieur), trous.map(projeter));
@@ -390,7 +392,7 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
     const centreMesure = planter(mesure.centre, altitude);
     const centre = contient(triangles, centreMesure)
       ? centreMesure : scale(add(add(premier[0], premier[1]), premier[2]), 1 / 3);
-    locaux.push({ id: local.id, niveau: mesure.niveau.id, face: face.id, centre, hauteur, triangles });
+    locaux.push({ id: local.id, niveau: mesure.niveau.id, face: local.face, centre, hauteur, triangles });
     appuis.set(local.id, triangles);
   }
 

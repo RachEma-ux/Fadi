@@ -43,6 +43,8 @@ export interface DemandeLireReferenceFichier {
   readonly format: FormatImport;
   readonly donnees: Blob | ArrayBuffer;
   readonly archive: boolean;
+  /** Mètres par unité choisis à l'écran, pour un IFC qui ne dit pas la sienne. */
+  readonly metresParUnite?: number;
 }
 
 export type ErreurImport = { readonly genre: "erreur"; readonly code: string; readonly message: string };
@@ -140,7 +142,7 @@ async function scene(d: (DemandeScene & { readonly reference?: false }) | (Deman
 async function lireReferenceFichier(d: DemandeLireReferenceFichier): Promise<ReponseLireReferenceFichier> {
   try {
     const octets = new Uint8Array(d.donnees instanceof ArrayBuffer ? d.donnees : await d.donnees.arrayBuffer());
-    const lu = lireMaillages(d.format, d.archive ? await deplierSiZip(octets) : octets);
+    const lu = lireMaillages(d.format, d.archive ? await deplierSiZip(octets) : octets, d.metresParUnite);
     const { positions, triangles } = positionsReference(lu.maillages);
     if (triangles === 0) return { genre: "erreur", code: "vide", message: "Aucun triangle dans ce fichier." };
     return { genre: "fichier-reference-lu", positions, triangles, echelleFichier: lu.echelleFichier, ...precisionReference(positions) };

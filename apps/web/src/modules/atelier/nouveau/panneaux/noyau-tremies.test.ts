@@ -13,17 +13,24 @@ function modele(contour: ReturnType<typeof carre> | null, trous: ReturnType<type
 const lire = (etat: ModeleAtelier, reliees = new Set<string>()) => niveauSansTremie(etat, "n", detailsTrousDalles(etat), reliees);
 
 describe("niveau traversé sans trémie", () => {
-  it("un sommet répété se retire, et la trémie devient lisible", () => {
+  it("un sommet répété qui empêche la lecture se retire", () => {
     const [a, b, c, d] = carre(0, 10);
     const etat = modele([a!, b!, { ...b! }, c!, d!]);
-    const s = lire(etat);
+    const illisible = (e: ModeleAtelier) => niveauSansTremie(e, "n", detailsTrousDalles(e).map((l) => ({ ...l, aireBrute: null })), new Set());
+    const s = illisible(etat);
     expect([s.niveauNom, s.raison, s.correction?.verrou]).toEqual(["Mezzanine", "Le contour de la dalle répète un sommet.", false]);
     expect(s.correction?.retombee).toBe(false);
     const avec = { ...etat, objets: { d: { ...etat.objets["d"]!, params: { ...etat.objets["d"]!.params, retombee: { largeur: m(0.2), hauteur: m(0.3) } } } } } as ModeleAtelier;
-    expect(lire(avec).correction?.retombee).toBe(true);
+    expect(illisible(avec).correction?.retombee).toBe(true);
     const r = appliquerLot(etat, { requestId: "e", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "essai", commands: [s.correction!.commande] });
     expect((r.etat.objets["d"]!.params as { contour: unknown[] }).contour).toHaveLength(4);
     expect(detailsTrousDalles(r.etat).flatMap((l) => l.trous).every((t) => !t.anomalies.length)).toBe(true);
+  });
+  it("un sommet répété mais lu une seule fois n'est pas donné pour cause", () => {
+    const [a, b, c, d] = carre(0, 10);
+    const etat = modele([a!, b!, { ...b! }, c!, d!]);
+    expect(detailsTrousDalles(etat)[0]!.sommetsRepetes).toBe(1);
+    expect([lire(etat).raison, lire(etat).correction]).toEqual(["Aucun vide de la dalle n'est dans la gaine.", null]);
   });
   it("tout autre défaut est nommé, sans correction", () => {
     const [a, b, c, d] = carre(0, 10);

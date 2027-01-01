@@ -36,6 +36,8 @@ vi.mock("../db/client.js", async () => {
     return Object.fromEntries(Object.entries(selection).map(([k, col]) => [k, structuredClone(ligne[colonnes.find(([, c]) => c === col)![0]])]));
   };
   const requetes = (lire: () => Map<unknown, Ligne[]>) => ({
+    // `set_config` (attente bornée du verrou) : sans effet ici.
+    async execute() { return undefined; },
     select(selection?: Record<string, unknown>) {
       return {
         from: (table: unknown) => ({

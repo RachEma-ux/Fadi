@@ -5,12 +5,14 @@ import type { StudioLayer, StudioPoint } from "../noyau/types.js";
 import type { StudioCommand, StudioDocument } from "../composition/types.js";
 import { validateStudioDocument } from "../composition/document.js";
 import { lateraux } from "../architecture/geometrie.js";
-import { metreStructurel, validerDalle } from "../architecture/structure.js";
-import type { StudioOpening, StudioOpeningKind, StudioSlab, StudioWall } from "../architecture/types.js";
+import { anomaliesContourDalle, type AnomaliesContourDalle } from "../architecture/contour-dalle.js";
+import { empriseStructurelle, metreStructurel, validerDalle, validerPoteau, validerPoutre } from "../architecture/structure.js";
+import type { StudioBeam, StudioColumn, StudioOpening, StudioOpeningKind, StudioSection, StudioSlab, StudioWall } from "../architecture/types.js";
+import { encombrementSection } from "../architecture/section.js";
 import { controlerArchitecture, validerMur, validerOuverture } from "../architecture/validation.js";
-import type { StudioProfilePrism } from "../objets-3d/solides.js";
+import type { StudioProfilePrism, StudioSolid } from "../objets-3d/solides.js";
 import { studioIdsOperandes } from "../objets-3d/exacts.js";
-import { validerSolide } from "../objets-3d/solides.js";
+import { directionUnitaire, empriseSolide, profilLocal, studioVecteurSolide, validerSolide } from "../objets-3d/solides.js";
 import { validerNonNatif, type StudioNonNatif, type StudioRaisonNonNatif } from "../non-natifs/non-natifs.js";
 import { lirePreuvesIfcStudio, type IdentiteIfcStudio } from "./preuves-studio.js";
 import { lireStep, type StepEntite, type StepFichier, type StepValeur } from "./step.js";
@@ -23,7 +25,7 @@ import { lireStep, type StepEntite, type StepFichier, type StepValeur } from "./
  *
  * Unités : l'unité de longueur est **lue** dans l'`IfcUnitAssignment` du projet (`IfcSIUnit` LENGTHUNIT avec son
  * préfixe, ou `IfcConversionBasedUnit` dont le facteur vers une unité SI de longueur est déclaré dans le fichier) ;
- * absente ou illisible, elle reste **non évaluée** : aucune commande n'est produite (statut `unite-inconnue`), elle n'est
+ * absente, illisible ou contradictoire (deux facteurs différents), elle reste **non évaluée** : aucune commande n'est produite (statut `unite-inconnue`), elle n'est
  * jamais supposée. Repère : les coordonnées du fichier, converties en mètres, deviennent celles du repère `local-3d`
  * (x, y du `local-2d`, z vertical) ; une **transformation déclarée** (translation, rotation autour de z, en mètres et
  * radians) s'applique seulement si l'appelant la fournit (modèle partenaire), jamais devinée ; aucun géoréférencement
@@ -37,11 +39,18 @@ import { lireStep, type StepEntite, type StepFichier, type StepValeur } from "./
  *   rectangulaire → **prisme libre** (la sémantique « mur » est comptée parmi les pertes) ;
  * - `IfcSlab` écrit par Studio (jeu `Fadi_StudioSlab` attesté et concordant avec le corps) → **dalle** : même
  *   identifiant, contour, vides, épaisseur et son statut ; preuve ambiguë ou discordante → non natif avec son motif ;
+ * - `IfcColumn` et `IfcBeam` écrits par Studio (jeux `Fadi_StudioColumn`, `Fadi_StudioBeam` attestés et concordants avec le
+ *   corps, extrusion verticale du poteau ou horizontale de la poutre) → **poteau**, **poutre**, avec leur section :
+ *   rectangle, `IfcCircleProfileDef`, `IfcIShapeProfileDef` sans congé ou contour ; preuve ambiguë ou
+ *   discordante → non natif avec son motif ;
+ * - `IfcBuildingElementProxy` d'un volume libre écrit par Studio (jeu `Fadi_StudioFreeSolid` attesté et concordant avec le
+ *   corps) → **boîte** ou **prisme** : même identifiant, placement, basculement, profil et direction ; preuve ambiguë ou
+ *   discordante → non natif avec son motif ;
  * - autre `IfcSlab` → **prisme libre** (la sémantique « dalle » est comptée parmi les pertes) ;
  * - `IfcOpeningElement` d'un mur importé (`IfcRelVoidsElement`) → **ouverture** de ce mur ; remplie d'un `IfcDoor` ou
  *   d'un `IfcWindow` (`IfcRelFillsElement`), son type déclaré est `porte` ou `fenetre` ;
  * - `IfcBuildingStorey` → **calque** (nom du niveau) qui reçoit les éléments qu'il contient ;
- * - tout autre produit (`IfcSpace`, `IfcColumn`, `IfcBeam`, `IfcBuildingElementProxy`…), et toute entité ci-dessus que
+ * - tout autre produit (`IfcSpace`, poteau ou poutre d'un autre logiciel, `IfcBuildingElementProxy`…), et toute entité ci-dessus que
  *   la géométrie ou le placement ne permettent pas de traduire, est **conservé non natif** (`studio.nonnatif.conserver`)
  *   avec son type, son GlobalId, son nom, la raison et, si la géométrie est lisible, son empreinte en plan.
  * Les informations sans équivalent (jeux de propriétés, matériaux, types, styles, classifications, géoréférencement,
@@ -76,20 +85,27 @@ export interface StudioIfcCalque {
   objets: number;
 }
 
+export type { AnomaliesContourDalle };
+
 /**
  * Motif d'une perte : `prisme-libre` (mur au corps non rectangulaire, dalle : géométrie gardée, sémantique perdue),
  * `axe-decale` (axe du fichier ni au milieu ni sur une face : axe central retenu), `remplissage-non-repris` (géométrie
- * propre d'une porte ou d'une fenêtre), `instance-complexe` (instance STEP complexe non lue).
+ * propre d'une porte ou d'une fenêtre), `instance-complexe` (instance STEP complexe non lue), `lien-source` (prisme de
+ * Studio lié à un tracé : la géométrie est gardée, le lien ne l'est pas).
  */
-export type StudioMotifPerteIfc = "prisme-libre" | "axe-decale" | "remplissage-non-repris" | "instance-complexe";
+export type StudioMotifPerteIfc = "prisme-libre" | "axe-decale" | "remplissage-non-repris" | "instance-complexe" | "lien-source";
 export interface StudioIfcPerte { type: string; motif?: StudioMotifPerteIfc; nombre: number }
+
+/** Pourquoi l'unité de longueur d'un fichier reste non évaluée. */
+export type StudioMotifUniteIfc = "absente" | "illisible" | "contradictoire";
 
 export interface StudioIfcRapport {
   /** Schéma déclaré (`FILE_SCHEMA`). */
   schema: string;
-  unite: { origine: "fichier" | "inconnue"; nom: string | null; facteur: number | null };
+  /** `motif` : pourquoi l'unité est inconnue ; `contradictoires` : les unités de longueur différentes que le projet déclare. */
+  unite: { origine: "fichier" | "inconnue"; nom: string | null; facteur: number | null; motif?: StudioMotifUniteIfc; contradictoires?: { nom: string; facteur: number }[] };
   transformation: StudioTransformationDeclaree | null;
-  entites: { murs: number; ouvertures: number; portes: number; fenetres: number; dalles: number; prismes: number; total: number };
+  entites: { murs: number; ouvertures: number; portes: number; fenetres: number; dalles: number; poteaux: number; poutres: number; prismes: number; boites: number; total: number };
   niveaux: number;
   /** Éléments conservés non natifs, par type d'entité (ordre alphabétique). */
   nonNatifs: { type: string; nombre: number }[];
@@ -100,6 +116,10 @@ export interface StudioIfcRapport {
    * ordre alphabétique.
    */
   pertes: StudioIfcPerte[];
+  /** Dalles lues dont le contour est en anomalie dans le fichier (FA-106), nom du fichier ou `null` ; absent : aucune. */
+  contoursDalles?: ({ nom: string | null } & AnomaliesContourDalle)[];
+  /** Export de Studio dont le nombre d'ouvertures annoncé n'est pas celui du fichier ; absent : aucun écart. */
+  ecartOuvertures?: { annoncees: number; lues: number };
   calques: StudioIfcCalque[];
   /** Bornes en plan des objets natifs, en mètres (`local-2d`) ; null si rien n'est importé ou l'unité est inconnue. */
   bornes: { min: StudioPoint; max: StudioPoint } | null;
@@ -245,6 +265,155 @@ function dalleStudio(c: Corps, preuve: IdentiteIfcStudio, zDeclare: number | und
   return dalle;
 }
 
+/** Volume écrit par l'export (dérivé des dimensions) : il doit concorder avec elles. */
+function verifierVolumeStudio(preuve: IdentiteIfcStudio, a: number, b: number, c: number): void {
+  const volume = preuve.volumes.get("Volume");
+  if (volume === undefined || Math.abs(volume - a * b * c) > TOL_IDENTITE_IFC_M * Math.max(1, 2 * (a * b + b * c + a * c)))
+    throw new Refus("dimensions-non-interpretables", "Le volume Studio ne concorde pas avec le corps IFC.");
+}
+/** Longueur écrite par l'export ; absente, la preuve est incomplète. */
+function longueurStudio(preuve: IdentiteIfcStudio, nom: string): number {
+  const v = preuve.longueurs.get(nom);
+  if (v === undefined) throw new Refus("dimensions-non-interpretables", "La mesure native Studio ne concorde pas avec le corps IFC : " + nom + ".");
+  return v;
+}
+/** Sommets du profil lu, pris dans l'ordre où l'export les écrit : l'orientation est contrôlée, pas seulement la forme. */
+const memesSommets = (lus: readonly V3[], attendus: readonly V3[]) => lus.length === attendus.length
+  && lus.every((p, i) => p.every((v, k) => Math.abs(v - attendus[i]![k]!) <= TOL_IDENTITE_IFC_M));
+
+/** Poteau Studio (FA-099) : section, orientation, hauteur et cote écrites par l'export, contrôlées contre le corps lu. */
+function poteauStudio(c: Corps, preuve: IdentiteIfcStudio, declaree: StudioTransformationDeclaree | null): StudioColumn {
+  const width = longueurStudio(preuve, "Width"), depth = longueurStudio(preuve, "Depth"), angle = preuve.angles.get("RotationZ");
+  if (angle === undefined) throw new Refus("dimensions-non-interpretables", "Orientation du poteau Studio absente.");
+  if (c.anneau.length !== 4) throw new Refus("dimensions-non-interpretables", "Le profil IFC n’est pas la section rectangulaire de Studio.");
+  const tour = 2 * Math.PI, rotation = declaree ? (((angle + declaree.rotation) % tour) + tour) % tour : angle;
+  const milieu = (k: "x" | "y") => nano(c.anneau.reduce((n, p) => n + p[k], 0) / 4);
+  const poteau = validerPoteau({ id: preuve.id, type: "column", position: { x: milieu("x"), y: milieu("y") }, rotation, width, depth, height: c.hauteur, base: c.base }, "ifc.poteau");
+  verifierLongueursStudio(preuve, { Height: poteau.height, Base: poteau.base }, declaree?.dz);
+  if (!memesSommets(c.anneau.map((p): V3 => [p.x, p.y, 0]), empriseStructurelle(poteau).map((p): V3 => [p.x, p.y, 0])))
+    throw new Refus("dimensions-non-interpretables", "La section ou l’orientation du poteau Studio ne concorde pas avec le corps IFC.");
+  verifierVolumeStudio(preuve, width, depth, poteau.height);
+  return poteau;
+}
+
+/** Poutre Studio (FA-099) : profil vertical extrudé le long de l'axe horizontal ; mêmes contrôles contre le corps lu.
+ * La direction de l'axe est écrite au milliardième : l'extrémité d'une poutre oblique revient au milliardième de sa longueur près. */
+function poutreStudio(c: CorpsHorizontal, preuve: IdentiteIfcStudio, declaree: StudioTransformationDeclaree | null): StudioBeam {
+  const width = longueurStudio(preuve, "Width"), height = longueurStudio(preuve, "Height");
+  if (c.profil.length !== 4) throw new Refus("dimensions-non-interpretables", "Le profil IFC n’est pas la section rectangulaire de Studio.");
+  const milieu = (k: number) => c.profil.reduce((n, p) => n + p[k]!, 0) / 4;
+  const x = milieu(0), y = milieu(1), base = nano(milieu(2) - height / 2), [ux, uy] = c.direction;
+  const poutre = validerPoutre({ id: preuve.id, type: "beam", start: { x: nano(x), y: nano(y) }, end: { x: nano(x + ux * c.longueur), y: nano(y + uy * c.longueur) }, width, height, base }, "ifc.poutre");
+  verifierLongueursStudio(preuve, { Length: c.longueur, Base: base }, declaree?.dz);
+  // Ordre de l'export : x local du profil vers le haut, y local vers la droite de l'axe.
+  const attendus = ([[0, -1], [1, -1], [1, 1], [0, 1]] as const)
+    .map(([h, d]): V3 => [x + (d * uy * width) / 2, y - (d * ux * width) / 2, base + h * height]);
+  if (!memesSommets(c.profil, attendus))
+    throw new Refus("dimensions-non-interpretables", "La section de la poutre Studio ne concorde pas avec le corps IFC.");
+  verifierVolumeStudio(preuve, width, height, c.longueur);
+  return poutre;
+}
+
+/**
+ * Section saisie (STW-1097) et encombrement (m) d'un poteau ou d'une poutre Studio, dans le repère de la section
+ * (x largeur, y profondeur ou hauteur). Une poutre est écrite x vers le haut : ses deux axes sont échangés.
+ */
+function sectionStudio(b: Barre, preuve: IdentiteIfcStudio, poutre: boolean): { largeur: number; hauteur: number; section: StudioSection } {
+  const p = b.profil;
+  if (preuve.etiquettes.get("SectionType") !== p.type) throw new Refus("dimensions-non-interpretables", "Le type de section Studio ne concorde pas avec le profil IFC.");
+  if (p.type === "round") return { largeur: nano(p.diametre), hauteur: nano(p.diametre), section: { type: "round" } };
+  if (p.type === "contour") {
+    const ox = preuve.longueurs.get("SectionOriginX"), oy = preuve.longueurs.get("SectionOriginY"), ordre = preuve.etiquettes.get("SectionOrder");
+    if (ox === undefined || oy === undefined || (ordre !== undefined && ordre !== "clockwise")) throw new Refus("dimensions-non-interpretables", "Origine ou sens du contour de section Studio absent ou inconnu.");
+    if (preuve.comptes.get("SectionVertices") !== p.points.length) throw new Refus("dimensions-non-interpretables", "Le contour de la section Studio ne concorde pas avec le corps IFC.");
+    const points = p.points.map((q) => { const x = q.x - b.centre.x, y = q.y - b.centre.y; return { x: nano((poutre ? y : x) + ox), y: nano((poutre ? x : y) + oy) }; });
+    // Tout contour est écrit en sens trigonométrique ; celui d'une poutre, aux axes échangés, se relit retourné.
+    if (studioSignedArea(points) < 0) points.reverse();
+    if (ordre) points.reverse();
+    return { ...encombrementSection(points), section: { type: "contour", points } };
+  }
+  // Les ailes sont selon la largeur : profil droit pour un poteau, tourné pour une poutre.
+  if (p.tourne !== poutre) throw new Refus("placement-non-interpretable", "IfcAxis2Placement2D");
+  verifierLongueursStudio(preuve, { WebThickness: p.web, FlangeThickness: p.flange });
+  return { largeur: nano(p.largeur), hauteur: nano(p.hauteur), section: { type: "i", web: nano(p.web), flange: nano(p.flange) } };
+}
+/** Volume écrit par l'export : un point de contour déplacé sans changer l'encombrement y laisse sa trace. */
+function verifierVolumeSection(preuve: IdentiteIfcStudio, e: StudioColumn | StudioBeam, longueur: number, hauteur: number): void {
+  const volume = preuve.volumes.get("Volume"), lu = metreStructurel(e).volume;
+  if (volume === undefined || lu === null || Math.abs(volume - lu) > TOL_IDENTITE_IFC_M * (1 + e.width * hauteur + 2 * longueur * (e.width + hauteur)))
+    throw new Refus("dimensions-non-interpretables", "Le volume Studio ne concorde pas avec le corps IFC.");
+}
+
+/** Poteau Studio à section ronde, en I ou à contour : corps vertical centré sur son point de pose. */
+function poteauSection(b: Barre, preuve: IdentiteIfcStudio, declaree: StudioTransformationDeclaree | null): StudioColumn {
+  if (Math.abs(b.z[0]) >= EPS || Math.abs(b.z[1]) >= EPS || b.z[2] <= 0) throw new Refus("placement-non-interpretable", "Position");
+  if (Math.hypot(b.centre.x, b.centre.y) > TOL_IDENTITE_IFC_M) throw new Refus("placement-non-interpretable", "La section du poteau Studio n’est pas centrée sur son point de pose.");
+  const { largeur, hauteur, section } = sectionStudio(b, preuve, false), angle = preuve.angles.get("RotationZ");
+  if (angle === undefined) throw new Refus("dimensions-non-interpretables", "Orientation du poteau Studio absente.");
+  const rotation = declaree ? angleTour(angle + declaree.rotation) : angle;
+  if (Math.hypot(b.x[0] - Math.cos(rotation), b.x[1] - Math.sin(rotation)) > TOL_IDENTITE_IFC_M) throw new Refus("dimensions-non-interpretables", "La section ou l’orientation du poteau Studio ne concorde pas avec le corps IFC.");
+  const poteau = validerPoteau({ id: preuve.id, type: "column", position: { x: nano(b.o[0]), y: nano(b.o[1]) }, rotation, width: largeur, depth: hauteur, height: nano(b.longueur), base: nano(b.o[2]), section }, "ifc.poteau");
+  verifierLongueursStudio(preuve, { Width: poteau.width, Depth: poteau.depth, Height: poteau.height, Base: poteau.base }, declaree?.dz);
+  verifierVolumeSection(preuve, poteau, poteau.height, poteau.depth);
+  return poteau;
+}
+
+/** Poutre Studio à section ronde, en I ou à contour : corps horizontal le long de son axe, sous-face à la cote de base. */
+function poutreSection(b: Barre, preuve: IdentiteIfcStudio, declaree: StudioTransformationDeclaree | null): StudioBeam {
+  if (Math.abs(b.z[2]) >= EPS || Math.abs(b.x[0]) >= EPS || Math.abs(b.x[1]) >= EPS || b.x[2] <= 0) throw new Refus("placement-non-interpretable", "Position");
+  const { largeur, hauteur, section } = sectionStudio(b, preuve, true);
+  if (Math.abs(b.centre.y) > TOL_IDENTITE_IFC_M || Math.abs(b.centre.x - hauteur / 2) > TOL_IDENTITE_IFC_M) throw new Refus("placement-non-interpretable", "La section de la poutre Studio n’est pas centrée sur son axe.");
+  const poutre = validerPoutre({ id: preuve.id, type: "beam", start: { x: nano(b.o[0]), y: nano(b.o[1]) }, end: { x: nano(b.o[0] + b.z[0] * b.longueur), y: nano(b.o[1] + b.z[1] * b.longueur) }, width: largeur, height: hauteur, base: nano(b.o[2]), section }, "ifc.poutre");
+  verifierLongueursStudio(preuve, { Width: poutre.width, Height: poutre.height, Base: poutre.base, Length: b.longueur }, declaree?.dz);
+  verifierVolumeSection(preuve, poutre, b.longueur, poutre.height);
+  return poutre;
+}
+
+/** Angle ramené dans [0 ; 2π[ ; un angle nul à la précision d'écriture des directions est nul. */
+function angleTour(a: number): number {
+  const tour = 2 * Math.PI, r = ((a % tour) + tour) % tour;
+  return r < EPS || tour - r < EPS ? 0 : r;
+}
+
+/**
+ * Volume libre de Studio (boîte ou prisme) : identifiant, dimensions et placement écrits par l'export, contrôlés contre le
+ * corps lu. Le basculement n'est écrit que par les axes du placement : il en est relu. Limite : la preuve compte les
+ * sommets du profil et ne porte pas leurs coordonnées ; un sommet déplacé revient tel que le fichier le donne.
+ */
+function volumeStudio(v: VolumeLu, preuve: IdentiteIfcStudio, declaree: StudioTransformationDeclaree | null): StudioSolid {
+  const angle = preuve.angles.get("RotationZ"), forme = preuve.etiquettes.get("Shape");
+  if (angle === undefined || (forme !== "box" && forme !== "prism")) throw new Refus("dimensions-non-interpretables", "Forme ou orientation du volume Studio absente ou inconnue.");
+  const rotation = declaree ? angleTour(angle + declaree.rotation) : angle;
+  // Placement écrit : Rz(rotation) · Ry(y) · Rx(x). La rotation retirée, les axes donnent les deux basculements.
+  const c = Math.cos(rotation), s = Math.sin(rotation), redresser = ([a, b, z]: V3): V3 => [c * a + s * b, c * b - s * a, z];
+  const x = redresser(v.x), y = redresser(v.y), z = redresser(v.z);
+  const bascule = { x: angleTour(Math.atan2(-z[1], y[1])), y: angleTour(Math.atan2(-x[2], x[0])) };
+  const placement = { origin: { x: nano(v.origine[0]), y: nano(v.origine[1]), z: nano(v.origine[2]) }, rotation, ...(bascule.x || bascule.y ? { basculement: bascule } : {}) };
+  const height = longueurStudio(preuve, "Height");
+  let solide: StudioSolid, profil: StudioPoint[];
+  if (forme === "box") {
+    const width = longueurStudio(preuve, "Width"), depth = longueurStudio(preuve, "Depth");
+    solide = validerSolide({ id: preuve.id, type: "box", placement, width, depth, height }, "ifc.volume");
+    profil = profilLocal(solide);
+  } else {
+    if (preuve.comptes.get("ProfileVertices") !== v.profil.length) throw new Refus("dimensions-non-interpretables", "Le profil du volume Studio ne concorde pas avec le corps IFC.");
+    const d = ["DirectionX", "DirectionY", "DirectionZ"].map((k) => preuve.reels.get(k));
+    if (d.some((k) => k === undefined) && d.some((k) => k !== undefined)) throw new Refus("dimensions-non-interpretables", "Direction du volume Studio incomplète.");
+    profil = v.profil.map((p) => ({ x: nano(p.x), y: nano(p.y) }));
+    solide = validerSolide({ id: preuve.id, type: "prism", placement, profile: profil, height, ...(d[0] !== undefined ? { direction: { x: d[0], y: d[1], z: d[2] } } : {}) }, "ifc.volume");
+  }
+  const ecart = (a: readonly number[], b: readonly number[]) => a.some((n, i) => Math.abs(n - b[i]!) > TOL_IDENTITE_IFC_M);
+  const vecteur = (a: V3) => { const q = studioVecteurSolide(solide.placement, { x: a[0], y: a[1], z: a[2] }); return [q.x, q.y, q.z]; };
+  const attendue = new Lecture({ schemas: [], entites: new Map() }, 1, declaree).monde([longueurStudio(preuve, "OriginX"), longueurStudio(preuve, "OriginY"), longueurStudio(preuve, "OriginZ")]);
+  if (ecart(v.origine, attendue) || ecart(v.x, vecteur([1, 0, 0])) || ecart(v.y, vecteur([0, 1, 0])) || ecart(v.z, vecteur([0, 0, 1])))
+    throw new Refus("placement-non-interpretable", "Le placement du volume Studio ne concorde pas avec le corps IFC.");
+  const sens = solide.type === "prism" ? directionUnitaire(solide) : { x: 0, y: 0, z: 1 };
+  if (Math.abs(v.longueur - height) > TOL_IDENTITE_IFC_M || ecart(v.sens, [sens.x, sens.y, sens.z])
+      || v.profil.length !== profil.length || v.profil.some((p, i) => ecart([p.x, p.y], [profil[i]!.x, profil[i]!.y])))
+    throw new Refus("dimensions-non-interpretables", "Les dimensions du volume Studio ne concordent pas avec le corps IFC.");
+  return solide;
+}
+
 // ——— Interprétation ———
 
 interface Corps {
@@ -252,12 +421,32 @@ interface Corps {
   anneau: StudioPoint[];
   /** Vides du profil, même repère ; seulement quand l'appelant les a demandés. */
   vides?: StudioPoint[][];
+  /** Sommets répétés à la suite dans le contour du fichier, lus une seule fois. */
+  repetes: number;
   /** Le profil est un rectangle (`IfcRectangleProfileDef` ou contour de 4 sommets à angles droits). */
   base: number;
   hauteur: number;
 }
 
+/** Volume libre : origine et axes absolus (transformation déclarée appliquée), profil et sens dans ce repère, longueur (m). */
+interface VolumeLu { origine: V3; x: V3; y: V3; z: V3; profil: StudioPoint[]; sens: V3; longueur: number }
+
+/** Extrusion horizontale : sommets du profil de départ, direction unitaire et longueur (mètres, transformation déclarée appliquée). */
+interface CorpsHorizontal { profil: V3[]; direction: V3; longueur: number }
+
+/** Extrusion d'une section ronde, en I ou à contour : repère absolu (transformation déclarée appliquée) et profil dans ce repère. */
+interface Barre {
+  o: V3; x: V3; y: V3; z: V3;
+  longueur: number;
+  /** Milieu du profil. */
+  centre: StudioPoint;
+  profil: { type: "round"; diametre: number } | { type: "contour"; points: StudioPoint[] }
+    | { type: "i"; largeur: number; hauteur: number; tourne: boolean; web: number; flange: number };
+}
+
 class Lecture {
+  /** Sommets répétés de la dernière courbe lue. */
+  private repetes = 0;
   readonly f: StepFichier;
   readonly facteur: number;
   readonly declaree: StudioTransformationDeclaree | null;
@@ -367,20 +556,22 @@ class Lecture {
       else {
         // Segments droits seulement (`IfcLineIndex`) ; un arc (`IfcArcIndex`) n'est pas lu.
         pts = [];
+        let rang: number | null = null;
         for (const sgt of listeDe(segments) ?? []) {
           if (sgt.t !== "typed" || sgt.type !== "IFCLINEINDEX") throw new Refus("representation-non-interpretable", sgt.t === "typed" ? sgt.type : "IfcIndexedPolyCurve");
           const idx = (listeDe(sgt.v[0] ?? { t: "null" }) ?? sgt.v).map(nombreDe);
           for (const k of idx) {
             const p = k === null ? undefined : tous[k - 1];
             if (!p) throw new Refus("representation-non-interpretable", "IfcLineIndex");
-            const der = pts[pts.length - 1];
-            if (!der || der.x !== p.x || der.y !== p.y) pts.push(p);
+            // Deux segments qui se suivent citent le même point : il n'est pas répété pour autant.
+            if (k !== rang) pts.push(p);
+            rang = k;
           }
         }
       }
     } else throw new Refus("representation-non-interpretable", nomIfc(c.type));
     const sans: StudioPoint[] = [];
-    for (const p of pts) { const d = sans[sans.length - 1]; if (!d || Math.hypot(d.x - p.x, d.y - p.y) > EPS) sans.push(p); }
+    for (const p of pts) { const d = sans[sans.length - 1]; if (!d || Math.hypot(d.x - p.x, d.y - p.y) > EPS) sans.push(p); else this.repetes++; }
     if (sans.length > 1 && Math.hypot(sans[0]!.x - sans[sans.length - 1]!.x, sans[0]!.y - sans[sans.length - 1]!.y) <= EPS) sans.pop();
     if (sans.length < 3) throw new Refus("dimensions-non-interpretables", "OuterCurve");
     return sans;
@@ -390,8 +581,8 @@ class Lecture {
     const e = this.ent(v);
     return e?.type === "IFCARBITRARYPROFILEDEFWITHVOIDS" ? (listeDe(attr(e, 3)) ?? []).map((x) => this.courbe(x, nomIfc(e.type))) : [];
   }
-  /** Représentation `Body` d'un produit : une extrusion verticale unique → contour en plan, base et hauteur. */
-  corps(produit: Ent, placement: T3, percable = false): Corps {
+  /** Extrusion unique de la représentation `Body` d'un produit, avec son repère absolu. */
+  private extrusion(produit: Ent, placement: T3): { item: Ent; pos: T3 } {
     const forme = this.ent(attr(produit, 6));
     if (!forme) throw new Refus("representation-non-interpretable", "Representation");
     const reps = (listeDe(attr(forme, 2)) ?? []).map((r) => this.ent(r)).filter((r): r is Ent => r?.type === "IFCSHAPEREPRESENTATION");
@@ -401,7 +592,54 @@ class Lecture {
     if (items.length !== 1 || !items[0]) throw new Refus("representation-non-interpretable", "Items");
     const item = items[0];
     if (item.type !== "IFCEXTRUDEDAREASOLID") throw new Refus("representation-non-interpretable", nomIfc(item.type));
-    const pos = composer(placement, this.axes(attr(item, 1)));
+    return { item, pos: composer(placement, this.axes(attr(item, 1))) };
+  }
+  /** Extrusion horizontale d'un profil sans vide (poutre) ; toute autre direction est refusée. */
+  corpsHorizontal(produit: Ent, placement: T3): CorpsHorizontal {
+    const { item, pos } = this.extrusion(produit, placement);
+    const dir = tourner(pos, this.direction(attr(item, 2), [0, 0, 1]));
+    if (Math.abs(dir[2]) > EPS) throw new Refus("representation-non-interpretable", "ExtrudedDirection");
+    const depth = nombreDe(attr(item, 3));
+    if (depth === null || !(depth > 0)) throw new Refus("dimensions-non-interpretables", "Depth");
+    const o = this.monde([0, 0, 0]), d = this.monde(dir);
+    return { profil: this.profil(attr(item, 0)).map((p) => this.monde(appliquer(pos, [p.x, p.y, 0]))),
+      direction: [d[0] - o[0], d[1] - o[1], 0], longueur: nano(depth * this.facteur) };
+  }
+  /** Extrusion d'un volume libre de Studio, dans son propre repère : placement quelconque, profil local, sens et longueur. */
+  volume(produit: Ent, placement: T3): VolumeLu {
+    const { item, pos } = this.extrusion(produit, placement);
+    const depth = nombreDe(attr(item, 3));
+    if (depth === null || !(depth > 0)) throw new Refus("dimensions-non-interpretables", "Depth");
+    const o = this.monde([0, 0, 0]), axe = (v: V3): V3 => { const q = this.monde(v); return [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; };
+    return { origine: this.monde(pos.o), x: axe(pos.x), y: axe(pos.y), z: axe(pos.z), profil: this.profil(attr(item, 0)), sens: this.direction(attr(item, 2), [0, 0, 1]), longueur: nano(depth * this.facteur) };
+  }
+  /** Extrusion droite d'une section saisie dans Studio (poteau ou poutre), profil lu tel quel. */
+  barre(produit: Ent, placement: T3): Barre {
+    const { item, pos } = this.extrusion(produit, placement);
+    const dir = this.direction(attr(item, 2), [0, 0, 1]);
+    if (Math.abs(dir[0]) > EPS || Math.abs(dir[1]) > EPS || !(dir[2] > 0)) throw new Refus("representation-non-interpretable", "ExtrudedDirection");
+    const e = this.ent(attr(item, 0));
+    if (!e) throw new Refus("representation-non-interpretable", "SweptArea");
+    const mesure = (de: Ent, k: number, quoi: string) => { const v = nombreDe(attr(de, k)); if (v === null || !(v > 0)) throw new Refus("dimensions-non-interpretables", quoi); return v * this.facteur; };
+    const o = this.monde([0, 0, 0]), axe = (v: V3): V3 => { const q = this.monde(v); return [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; };
+    const commun = { o: this.monde(pos.o), x: axe(pos.x), y: axe(pos.y), z: axe(pos.z), longueur: mesure(item, 3, "Depth") };
+    if (e.type === "IFCARBITRARYCLOSEDPROFILEDEF") {
+      const points = this.courbe(attr(e, 2), nomIfc(e.type)), x = points.map((q) => q.x), y = points.map((q) => q.y);
+      return { ...commun, centre: { x: (Math.min(...x) + Math.max(...x)) / 2, y: (Math.min(...y) + Math.max(...y)) / 2 }, profil: { type: "contour", points } };
+    }
+    if (e.type !== "IFCCIRCLEPROFILEDEF" && e.type !== "IFCISHAPEPROFILEDEF") throw new Refus("representation-non-interpretable", nomIfc(e.type));
+    const t = this.axes(attr(e, 2)), centre = { x: t.o[0], y: t.o[1] }, cote = (k: number) => mesure(e, k, nomIfc(e.type));
+    if (e.type === "IFCCIRCLEPROFILEDEF") return { ...commun, centre, profil: { type: "round", diametre: 2 * cote(3) } };
+    // Le profil suit l'un des deux axes de l'extrusion : `tourne`, sa largeur est selon y.
+    const tourne = Math.abs(t.x[0]) < EPS;
+    if (!tourne && Math.abs(t.x[1]) >= EPS) throw new Refus("placement-non-interpretable", "IfcAxis2Placement2D");
+    // Congés et pentes d'aile : Studio n'en écrit pas ; un profil qui en porte n'est pas le sien.
+    if ([7, 8, 9].some((k) => (nombreDe(attr(e, k)) ?? 0) !== 0)) throw new Refus("representation-non-interpretable", nomIfc(e.type));
+    return { ...commun, centre, profil: { type: "i", largeur: cote(3), hauteur: cote(4), tourne, web: cote(5), flange: cote(6) } };
+  }
+  /** Représentation `Body` d'un produit : une extrusion verticale unique → contour en plan, base et hauteur. */
+  corps(produit: Ent, placement: T3, percable = false): Corps {
+    const { item, pos } = this.extrusion(produit, placement);
     const sens = vertical(pos);
     if (sens === 0) throw new Refus("placement-non-interpretable", "Position");
     const dir = tourner(pos, this.direction(attr(item, 2), [0, 0, 1]));
@@ -409,13 +647,14 @@ class Lecture {
     const depth = nombreDe(attr(item, 3));
     if (depth === null || !(depth > 0)) throw new Refus("dimensions-non-interpretables", "Depth");
     const h = depth * this.facteur;
-    const profil = this.profil(attr(item, 0), percable);
+    this.repetes = 0;
+    const profil = this.profil(attr(item, 0), percable), repetes = this.repetes;
     const enMonde = (anneau: readonly StudioPoint[]) => anneau.map((p) => this.monde(appliquer(pos, [p.x, p.y, 0])));
     const enPlan = (points: readonly V3[]) => points.map((q) => ({ x: nano(q[0]), y: nano(q[1]) }));
     const pts = enMonde(profil);
     const vides = percable ? this.vides(attr(item, 0)).map((a) => enPlan(enMonde(a))) : [];
     const z = pts[0]![2];
-    return { anneau: enPlan(pts), ...(vides.length ? { vides } : {}), base: nano(dir[2] > 0 ? z : z - h), hauteur: nano(h) };
+    return { anneau: enPlan(pts), ...(vides.length ? { vides } : {}), repetes, base: nano(dir[2] > 0 ? z : z - h), hauteur: nano(h) };
   }
   /** Axe `Axis` (IfcPolyline de deux points) du produit, en plan, s'il existe. */
   axe(produit: Ent, placement: T3): [StudioPoint, StudioPoint] | null {
@@ -438,37 +677,49 @@ class Lecture {
   }
 }
 
-/** Unité de longueur du projet : nom lu et facteur vers le mètre ; null si absente ou illisible. */
-function uniteLongueur(f: StepFichier): { nom: string; facteur: number } | null {
+type UniteLue = { nom: string; facteur: number };
+
+/**
+ * Unité de longueur du projet : **toutes** celles de l'`IfcUnitAssignment` sont lues. Une déclaration illisible, ou deux
+ * unités de facteurs différents, laissent la longueur non évaluée : aucune n'est choisie à la place de l'auteur. La même
+ * unité répétée est acceptée.
+ */
+function uniteLongueur(f: StepFichier): { unite: UniteLue } | { motif: StudioMotifUniteIfc; contradictoires?: UniteLue[] } {
   const projet = [...f.entites.values()].find((e) => e.type === "IFCPROJECT");
-  if (!projet) return null;
-  const ua = attr(projet, 8);
-  const assign = ua.t === "ref" ? f.entites.get(ua.n) : undefined;
-  if (!assign || assign.type !== "IFCUNITASSIGNMENT") return null;
+  const ua = projet && attr(projet, 8);
+  const assign = ua?.t === "ref" ? f.entites.get(ua.n) : undefined;
+  if (!assign || assign.type !== "IFCUNITASSIGNMENT") return { motif: "absente" };
   const PREFIXES: Record<string, number> = { EXA: 1e18, PETA: 1e15, TERA: 1e12, GIGA: 1e9, MEGA: 1e6, KILO: 1e3, HECTO: 1e2, DECA: 1e1, DECI: 1e-1, CENTI: 1e-2, MILLI: 1e-3, MICRO: 1e-6, NANO: 1e-9, PICO: 1e-12, FEMTO: 1e-15, ATTO: 1e-18 };
-  const si = (e: StepEntite | undefined): { nom: string; facteur: number } | null => {
-    if (!e || e.type !== "IFCSIUNIT") return null;
-    const type = attr(e, 1), prefixe = attr(e, 2), nom = attr(e, 3);
-    if (type.t !== "enum" || type.v !== "LENGTHUNIT" || nom.t !== "enum" || nom.v !== "METRE") return null;
+  const estLongueur = (e: StepEntite) => { const type = attr(e, 1); return type.t === "enum" && type.v === "LENGTHUNIT"; };
+  const si = (e: StepEntite | undefined): UniteLue | null => {
+    if (!e || e.type !== "IFCSIUNIT" || !estLongueur(e)) return null;
+    const prefixe = attr(e, 2), nom = attr(e, 3);
+    if (nom.t !== "enum" || nom.v !== "METRE") return null;
     if (prefixe.t === "null") return { nom: "METRE", facteur: 1 };
     if (prefixe.t !== "enum" || !(prefixe.v in PREFIXES)) return null;
     return { nom: `${prefixe.v} METRE`, facteur: PREFIXES[prefixe.v]! };
   };
+  const convertie = (e: StepEntite): UniteLue | null => {
+    if (e.type !== "IFCCONVERSIONBASEDUNIT") return null;
+    const ref = attr(e, 3), mesure = ref.t === "ref" ? f.entites.get(ref.n) : undefined;
+    if (!mesure || mesure.type !== "IFCMEASUREWITHUNIT") return null;
+    const valeur = nombreDe(attr(mesure, 0)), refBase = attr(mesure, 1);
+    const base = refBase.t === "ref" ? si(f.entites.get(refBase.n)) : null;
+    if (valeur === null || !(valeur > 0) || !base) return null;
+    return { nom: texteDe(attr(e, 2)) ?? "IfcConversionBasedUnit", facteur: valeur * base.facteur };
+  };
+  const lues: UniteLue[] = [];
   for (const u of listeDe(attr(assign, 0)) ?? []) {
     const e = u.t === "ref" ? f.entites.get(u.n) : undefined;
-    if (!e) continue;
-    const direct = si(e);
-    if (direct) return direct;
-    if (e.type === "IFCCONVERSIONBASEDUNIT" && attr(e, 1).t === "enum" && (attr(e, 1) as { v: string }).v === "LENGTHUNIT") {
-      const mesure = attr(e, 3).t === "ref" ? f.entites.get((attr(e, 3) as { n: number }).n) : undefined;
-      if (!mesure || mesure.type !== "IFCMEASUREWITHUNIT") return null;
-      const valeur = nombreDe(attr(mesure, 0));
-      const base = attr(mesure, 1).t === "ref" ? si(f.entites.get((attr(mesure, 1) as { n: number }).n)) : null;
-      if (valeur === null || !(valeur > 0) || !base) return null;
-      return { nom: texteDe(attr(e, 2)) ?? "IfcConversionBasedUnit", facteur: valeur * base.facteur };
-    }
+    if (!e || !estLongueur(e)) continue;
+    const lue = si(e) ?? convertie(e);
+    if (!lue) return { motif: "illisible" };
+    // Écart relatif de l'arrondi d'écriture, pas une valeur métier : le pied et le pied d'arpentage restent distincts.
+    if (!lues.some((x) => Math.abs(x.facteur - lue.facteur) <= 1e-9 * x.facteur)) lues.push(lue);
   }
-  return null;
+  const [unite] = lues;
+  if (!unite) return { motif: "absente" };
+  return lues.length > 1 ? { motif: "contradictoire", contradictoires: lues } : { unite };
 }
 
 /** Produits : entités à GlobalId, placement (ou `$`) et représentation (ou `$`) — tout sauf le projet et les relations. */
@@ -505,9 +756,11 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   const doc = options.document ? validateStudioDocument(options.document) : null;
   const declaree = options.transformation ? validerTransformation(options.transformation) : null;
   const f = lireStep(texte);
+  if (f.schemas.length > 1) fail("ifc.schema", `en-tête IFC ambigu, plusieurs schémas déclarés : ${f.schemas.map((x) => x.slice(0, 64)).join(", ")}`);
   const schema = f.schemas[0] ?? "";
   if (!STUDIO_IFC_SCHEMAS_LUS.includes(schema)) fail("ifc.schema", `schéma IFC non pris en charge : ${schema || "absent"} (IFC2X3, IFC4, IFC4X3 lus)`);
-  const unite = uniteLongueur(f);
+  const longueur = uniteLongueur(f);
+  const unite = "unite" in longueur ? longueur.unite : null;
   const pertes = new Map<string, StudioIfcPerte>();
   const perte = (type: string, motif?: StudioMotifPerteIfc, n = 1) => {
     const cle = `${type}|${motif ?? ""}`;
@@ -519,8 +772,8 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   const complexes = [...f.entites.values()].filter((e) => e.type === "(COMPLEXE)").length;
   if (complexes) perte("STEP", "instance-complexe", complexes);
   const rapport: StudioIfcRapport = {
-    schema, unite: unite ? { origine: "fichier", nom: unite.nom, facteur: unite.facteur } : { origine: "inconnue", nom: null, facteur: null },
-    transformation: declaree, entites: { murs: 0, ouvertures: 0, portes: 0, fenetres: 0, dalles: 0, prismes: 0, total: 0 }, niveaux: 0,
+    schema, unite: "unite" in longueur ? { origine: "fichier", nom: longueur.unite.nom, facteur: longueur.unite.facteur } : { origine: "inconnue", nom: null, facteur: null, ...longueur },
+    transformation: declaree, entites: { murs: 0, ouvertures: 0, portes: 0, fenetres: 0, dalles: 0, poteaux: 0, poutres: 0, prismes: 0, boites: 0, total: 0 }, niveaux: 0,
     nonNatifs: [], nonNatifsTotal: 0, pertes: [], calques: [], bornes: null,
   };
   const trier = (m: Map<string, number>) => [...m].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([type, nombre]) => ({ type, nombre }));
@@ -616,6 +869,8 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   const murDe = new Map<number, StudioWall>();
   const ouvertures: { mur: StudioWall; o: StudioOpening; niveau: number | null }[] = [];
   const dalles: { dalle: StudioSlab; niveau: number | null }[] = [];
+  const structure: { element: StudioColumn | StudioBeam; niveau: number | null }[] = [];
+  const volumes: { s: StudioSolid; niveau: number | null }[] = [];
   const prismes: { s: StudioProfilePrism; niveau: number | null }[] = [];
   const nonNatifs: { n: Omit<StudioNonNatif, "layerId">; niveau: number | null }[] = [];
   const consommes = new Set<number>();
@@ -751,6 +1006,13 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
     }
   }
 
+  // Contour en anomalie dans le fichier : signalé, jamais corrigé (FA-106).
+  const contoursDalles: NonNullable<StudioIfcRapport["contoursDalles"]> = [];
+  const controlerContour = (e: Ent, c: Corps) => {
+    const a = anomaliesContourDalle(c.anneau, c.repetes);
+    if (a) contoursDalles.push({ nom: texteDe(attr(e, 2)), ...a });
+  };
+
   // 3. Dalles : attestées par Studio → dalles ; tierces → prismes libres.
   for (const e of produits.filter((x) => x.type === "IFCSLAB" || x.type === "IFCSLABSTANDARDCASE")) {
     try {
@@ -759,10 +1021,12 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       const c = L.corps(e, L.placement(attr(e, 5)), preuve.etat === "native");
       if (preuve.etat === "native") {
         dalles.push({ dalle: dalleStudio(c, preuve, declaree?.dz), niveau: niveau(e.n) });
+        controlerContour(e, c);
         consommes.add(e.n);
         continue;
       }
       prismes.push({ s: prisme(idPour(e, "prisme"), c), niveau: niveau(e.n) });
+      controlerContour(e, c);
       perte(nomIfc(e.type), "prisme-libre");
       consommes.add(e.n);
     } catch (err) {
@@ -771,8 +1035,47 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       else throw err;
     }
   }
+  if (contoursDalles.length) rapport.contoursDalles = contoursDalles;
 
-  // 4. Tout autre produit (hors structure spatiale) : conservé non natif.
+  // 4. Poteaux et poutres attestés par Studio (FA-099) ; ceux d'un autre logiciel suivent le sort des autres produits.
+  for (const e of produits) {
+    const poteau = e.type === "IFCCOLUMN" || e.type === "IFCCOLUMNSTANDARDCASE";
+    if (!poteau && e.type !== "IFCBEAM" && e.type !== "IFCBEAMSTANDARDCASE") continue;
+    const preuve = preuves.lire(e);
+    if (preuve.etat === "tiers") continue;
+    try {
+      if (preuve.etat === "refus") throw new Refus("representation-non-interpretable", preuve.motif);
+      const pl = L.placement(attr(e, 5));
+      // Une section saisie est nommée par l'export ; sans elle, l'élément est un rectangle.
+      const element = preuve.etiquettes.has("SectionType")
+        ? (poteau ? poteauSection : poutreSection)(L.barre(e, pl), preuve, declaree)
+        : poteau ? poteauStudio(L.corps(e, pl), preuve, declaree) : poutreStudio(L.corpsHorizontal(e, pl), preuve, declaree);
+      structure.push({ element, niveau: niveau(e.n) });
+      consommes.add(e.n);
+    } catch (err) {
+      if (err instanceof Refus) conserver(e, err, empreinteDe(e));
+      else if (err instanceof StudioValidationError) conserver(e, new Refus("dimensions-non-interpretables"), empreinteDe(e));
+      else throw err;
+    }
+  }
+
+  // 5. Volumes libres attestés par Studio ; tout autre proxy reste conservé non natif.
+  for (const e of produits.filter((x) => x.type === "IFCBUILDINGELEMENTPROXY")) {
+    const preuve = preuves.lire(e);
+    if (preuve.etat === "tiers") continue;
+    try {
+      if (preuve.etat === "refus") throw new Refus("representation-non-interpretable", preuve.motif);
+      volumes.push({ s: volumeStudio(L.volume(e, L.placement(attr(e, 5))), preuve, declaree), niveau: niveau(e.n) });
+      if (preuve.etiquettes.has("SourceRelation")) perte(nomIfc(e.type), "lien-source");
+      consommes.add(e.n);
+    } catch (err) {
+      if (err instanceof Refus) conserver(e, err, empreinteDe(e));
+      else if (err instanceof StudioValidationError) conserver(e, new Refus("dimensions-non-interpretables"), empreinteDe(e));
+      else throw err;
+    }
+  }
+
+  // 6. Tout autre produit (hors structure spatiale) : conservé non natif.
   const SPATIAL = new Set(["IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY"]);
   for (const e of produits) {
     if (consommes.has(e.n) || SPATIAL.has(e.type)) continue;
@@ -790,7 +1093,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   // Calques : un par niveau qui reçoit au moins un élément ; nom du niveau (donnée), repris s'il existe déjà.
   const existants = doc?.layers ?? [];
   const objetsParNiveau = new Map<number | null, number>();
-  for (const x of [...murs.map((m) => niveau(m.e.n)), ...ouvertures.map((o) => o.niveau), ...dalles.map((d) => d.niveau), ...prismes.map((p) => p.niveau), ...nonNatifs.map((n) => n.niveau)]) {
+  for (const x of [...murs.map((m) => niveau(m.e.n)), ...ouvertures.map((o) => o.niveau), ...dalles.map((d) => d.niveau), ...structure.map((x) => x.niveau), ...volumes.map((v) => v.niveau), ...prismes.map((p) => p.niveau), ...nonNatifs.map((n) => n.niveau)]) {
     objetsParNiveau.set(x, (objetsParNiveau.get(x) ?? 0) + 1);
   }
   const calqueDe = new Map<number | null, string | undefined>();
@@ -827,7 +1130,11 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   }
   const avecCalque = <T extends object>(o: T, s: number | null): T => { const id = calqueDe.get(s); return id === undefined ? o : { ...o, layerId: id }; };
 
-  rapport.entites = { ...rapport.entites, murs: murs.length, ouvertures: ouvertures.length, dalles: dalles.length, prismes: prismes.length, total: murs.length + ouvertures.length + dalles.length + prismes.length };
+  const poteaux = structure.filter((x) => x.element.type === "column").length;
+  const boites = volumes.filter((x) => x.s.type === "box").length;
+  rapport.entites = { ...rapport.entites, murs: murs.length, ouvertures: ouvertures.length, dalles: dalles.length, poteaux, poutres: structure.length - poteaux, prismes: prismes.length + volumes.length - boites, boites,
+    total: murs.length + ouvertures.length + dalles.length + structure.length + volumes.length + prismes.length };
+  if (preuves.ecartOuvertures) rapport.ecartOuvertures = preuves.ecartOuvertures;
   const parTypeNN = new Map<string, number>();
   for (const { n } of nonNatifs) parTypeNN.set(n.origine.entite, (parTypeNN.get(n.origine.entite) ?? 0) + 1);
   rapport.nonNatifs = trier(parTypeNN);
@@ -844,6 +1151,11 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   for (const { e, mur } of murs) { commandes.push({ toolId: "studio.architecture.mur", params: avecCalque(mur, niveau(e.n)) }); pts.push(...mur.axis); }
   for (const { o } of ouvertures) commandes.push({ toolId: "studio.architecture.ouverture", params: o });
   for (const { dalle, niveau: n } of dalles) { commandes.push({ toolId: "studio.structure.element", params: avecCalque(dalle, n) }); pts.push(...dalle.contour); }
+  for (const { element, niveau: n } of structure) { commandes.push({ toolId: "studio.structure.element", params: avecCalque(element, n) }); pts.push(...empriseStructurelle(element)); }
+  for (const { s, niveau: n } of volumes) {
+    commandes.push(s.type === "box" ? { toolId: "studio.solide.boite", params: avecCalque(s, n) } : { toolId: "studio.solide.prisme", params: avecCalque(s, n) });
+    pts.push(...empriseSolide(s));
+  }
   for (const { s, niveau: n } of prismes) {
     commandes.push({ toolId: "studio.solide.prisme", params: avecCalque(s, n) });
     pts.push(...s.profile.map((p) => ({ x: p.x + s.placement.origin.x, y: p.y + s.placement.origin.y })));

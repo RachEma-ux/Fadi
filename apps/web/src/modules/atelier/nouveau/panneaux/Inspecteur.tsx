@@ -26,6 +26,7 @@ import { FicheAnnotationFabrication, FicheCotationMecanique, FicheEtiquetteIntel
 import { LOCALE } from "../../../../lib/i18n";
 import { MiroirPlan } from "./MiroirPlan";
 import { NoyauAscenseur } from "./NoyauAscenseur";
+import { RepereEspaces } from "./RepereEspaces";
 import { MODIFICATIONS } from "./modification";
 import { ModifierObjet, SaisiesEnAttente, type Envoyer, type RelireModele } from "./modification/ModifierObjet";
 import { IconeAtelier, IconeOutil } from "../../icones/Icone";
@@ -128,6 +129,7 @@ function FicheObjet({ o, etat, readOnly, onCommandes, projectId, onRelireModele,
       {verrouObjet && <p className="inspecteur-alerte" role="note" data-verrou-objet>{verrouObjet === "objet verrouillé" ? "Objet verrouillé" : `Objet ${verrouObjet}`} : déverrouillez-le pour le modifier, le déplacer ou le supprimer.</p>}
       <ReparerReferences key={`ref-${o.id}`} o={o} etat={etat} desactive={desactive} onCommandes={onCommandes} onRelireModele={onRelireModele} />
       {fiche && ((CLASSES_RESEAU as readonly string[]).includes(o.classe) ? <FicheReseau o={o} etat={etat} readOnly={desactive} onCommandes={onCommandes}>{fiche}</FicheReseau> : fiche)}
+      <RepereEspaces sel={[o]} readOnly={desactive} onCommandes={onCommandes} />
       <dl className="inspecteur-champs">
         <div className="champ">
           <dt><label htmlFor={`calque-${o.id}`}>Calque</label></dt>
@@ -597,6 +599,7 @@ function SelectionMultiple({ sel, etat, readOnly, onCommandes }: { sel: Occurren
         </p>
       )}
       {sel.length === 2 && sel.every((o) => o.classe === "mur") && !readOnly && <OuvertureAngle key={`angle|${sel.map((o) => o.id).join("|")}`} murs={sel as Occurrence<"mur">[]} onCommandes={onCommandes} />}
+      <RepereEspaces sel={sel} readOnly={readOnly} onCommandes={onCommandes} />
       <TableauProprietes key={`props|${sel.map((o) => o.id).join("|")}`} sel={sel} readOnly={readOnly} onCommandes={onCommandes} />
       <Contraintes sel={sel} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />
       <CreerBloc sel={sel} etat={etat} readOnly={readOnly} onCommandes={onCommandes} />
