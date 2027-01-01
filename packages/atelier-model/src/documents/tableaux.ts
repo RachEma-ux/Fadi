@@ -435,7 +435,7 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
     }
   }
   const details = sousSections ? { sousSections } : {};
-  // Empreinte historique du tableau seul (CSV, catalogue) ; ce qui rend aussi les sous-sections lit `empreinteAvecSousSections`.
+  // Empreinte historique du tableau seul (CSV, tableaux au catalogue) ; ce qui rend aussi les sous-sections lit `empreinteAvecSousSections`.
   return { type, titre: TABLEAUX[type], colonnes, unites, lignes, total, ...(phrases.length ? { phrases } : {}), ...details, empreinte: empreinteDe({ type, colonnes, lignes, total }) };
 }
 
@@ -455,18 +455,8 @@ export function csvTableau(t: Tableau): string {
 
 const fmt = (v: Cellule) => (v === null ? `<span class="ne">${NON_EVALUEE}</span>` : typeof v === "number" ? String(v).replace(".", ",") : echapperXml(v));
 
-/**
- * Empreinte du rapport des quantités au catalogue : celles de tous les tableaux, et la version du calcul au-delà de la
- * première (PLA-064) ; les rapports déjà produits gardent la leur.
- */
-export const empreinteQuantites = (etat: ModeleAtelier): string =>
-  empreinte(`${tableauxDisponibles().map((t) => genererTableau(etat, t).empreinte).join("")}${VERSION_CALCUL_QUANTITES === VERSION_INITIALE ? "" : `|calcul:${VERSION_CALCUL_QUANTITES}`}`);
-
-/** Rapport HTML des quantités (synthèse puis tableaux), daté par la révision du modèle et son empreinte. */
-export function rapportQuantitesHtml(etat: ModeleAtelier, projet: { nom: string; code: string }, revision: number): string {
-  const types: TypeTableau[] = ["synthese", "pieces", "murs", "portes", "fenetres", "composants"];
-  const tableaux = types.map((t) => genererTableau(etat, t));
-  // Seul le rapport rend les sous-sections ; seules ses preuves reflètent leurs contours et signalements.
+/** Noyaux d'ascenseur tels que le rapport les rend, et leur preuve ; `null` sans noyau. */
+function noyauxDuRapport(etat: ModeleAtelier): { noyaux: SectionTableau; preuve: string | null } {
   const occurrencesNoyaux = objetsDeClasse(etat, "noyau:ascenseur")
     .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const noyaux: SectionTableau = {
@@ -481,8 +471,24 @@ export function rapportQuantitesHtml(etat: ModeleAtelier, projet: { nom: string;
     }),
     total: null,
   };
+  return { noyaux, preuve: noyaux.lignes.length ? empreinteDe({ noyaux, references: occurrencesNoyaux.map((n) => ({ id: n.id, params: n.params })) }) : null };
+}
+
+/**
+ * Empreinte du rapport des quantités au catalogue : celles de tous les tableaux, avec les sous-sections et les noyaux que le
+ * rapport rend (un trou de dalle déplacé à aire égale change le rapport), et la version du calcul au-delà de la première
+ * (PLA-064). Sans trou ni noyau, les rapports déjà produits gardent la leur.
+ */
+export const empreinteQuantites = (etat: ModeleAtelier): string =>
+  empreinte(`${tableauxDisponibles().map((t) => empreinteAvecSousSections(genererTableau(etat, t))).join("")}${noyauxDuRapport(etat).preuve ?? ""}${VERSION_CALCUL_QUANTITES === VERSION_INITIALE ? "" : `|calcul:${VERSION_CALCUL_QUANTITES}`}`);
+
+/** Rapport HTML des quantités (synthèse puis tableaux), daté par la révision du modèle et son empreinte. */
+export function rapportQuantitesHtml(etat: ModeleAtelier, projet: { nom: string; code: string }, revision: number): string {
+  const types: TypeTableau[] = ["synthese", "pieces", "murs", "portes", "fenetres", "composants"];
+  const tableaux = types.map((t) => genererTableau(etat, t));
+  const { noyaux, preuve } = noyauxDuRapport(etat);
   const preuves = tableaux.map(empreinteAvecSousSections);
-  if (noyaux.lignes.length) preuves.push(empreinteDe({ noyaux, references: occurrencesNoyaux.map((n) => ({ id: n.id, params: n.params })) }));
+  if (preuve) preuves.push(preuve);
   const empreinte = empreinteDe(VERSION_CALCUL_QUANTITES === VERSION_INITIALE ? preuves : { preuves, calcul: VERSION_CALCUL_QUANTITES });
   const table = (t: SectionTableau, format = fmt) =>
     `${t.lignes.length ? `<table><thead><tr>${t.colonnes.map((c, i) => `<th>${echapperXml(c)}${t.unites[i] ? ` <small>(${t.unites[i]})</small>` : ""}</th>`).join("")}</tr></thead><tbody>${t.lignes.map((l) => `<tr>${l.map((v) => `<td>${format(v)}</td>`).join("")}</tr>`).join("")}</tbody>${t.total ? `<tfoot><tr>${t.total.map((v) => `<td>${v === null ? "" : fmt(v)}</td>`).join("")}</tr></tfoot>` : ""}</table>` : "<p>Aucun élément.</p>"}`;

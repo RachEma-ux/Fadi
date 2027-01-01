@@ -170,7 +170,8 @@ const DESSINS: Record<string, Record<string, string>> = { "1": {
   isometrique: "85777013788a226ca9f6296e1ce7a284",
 } };
 const IFC: Record<string, string> = { "1": "4e39692596825f9d93c15d8eca897af8" };
-const QUANTITES: Record<string, { rapport: string; empreinte: string }> = { "1": { rapport: "c4b2afb94eb0942127f6557cf31c8874", empreinte: "52359ce44ee82815" } };
+// L'empreinte couvre aussi les trous de dalle et les noyaux rendus par le rapport ; les octets du rapport n'ont pas changé.
+const QUANTITES: Record<string, { rapport: string; empreinte: string }> = { "1": { rapport: "c4b2afb94eb0942127f6557cf31c8874", empreinte: "707310aa77c7b8d3" } };
 
 describe("version du calcul des documents, second relevé : une occurrence de chaque classe", () => {
   afterEach(() => { vi.doUnmock("./version-calcul.js"); vi.resetModules(); });
