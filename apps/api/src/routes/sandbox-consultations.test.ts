@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, creerPointVisite, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, grouper, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, creerLocal, saisirSurface, figerDossierConsultation, modifierAnnotations, REGLAGES_DEFAUT, creerPointVisite, type RubriqueConsultation, ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, grouper, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { LIENS_ACTIFS_MAX } from "./sandbox-consultations.js";
 import { pool } from "../db/client.js";
@@ -208,7 +208,7 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const lieu = { latitude: 1.234567, longitude: 2.345678, altitude: 77.125, nord: 1.054, adresse: "TEMOIN-LIEU", fuseau: "Europe/Zurich" };
     const base = dessin() as Modele;
     const scenes = { s1: { id: "s1", nom: "Vue", position: v3(9, 9, 9), cible: v3(0, 0, 0), champDeVision: 35, projection: "perspective", soleil: { jour: 172, heure: 9.5, annee: 2027 } } };
-    const modele = { ...base, annotations: { ...base.annotations, scenes, reglages: { ...base.annotations?.reglages, emplacement: lieu } } } as unknown as Modele;
+    const modele = modifierAnnotations(base, (x) => { Object.assign(x, { scenes, reglages: { ...REGLAGES_DEFAUT, emplacement: lieu } }); }).modele;
     const a = await compte("consult-ombres@example.com");
     await compte("consult-ombres-autre@example.com");
     const id = async (email: string) => (await pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email])).rows[0]!.id;

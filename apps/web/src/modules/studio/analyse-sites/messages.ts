@@ -692,7 +692,7 @@ export const MComparaison = {
       egalite_atteinte: "À égalité avec le second jeu de poids.",
       egalite_quittee: "Départagées par le second jeu de poids."
     },
-    ecartee: "Écartée du classement : une contrainte obligatoire n’est pas respectée.",
+    ecartee: "Écartée du classement : une contrainte dure n’est pas respectée.",
     nonClassee: "Non classée.",
     liens: { scores: "Voir les scores", preuves: "Voir les preuves", contraintes: "Voir les contraintes", sensibilite: "Voir la sensibilité" },
     limites: "Harmonie reprend les résultats affichés et ne calcule rien. Une note de comparaison ne suffit pas à conclure à la conformité."
