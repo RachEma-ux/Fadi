@@ -8073,6 +8073,15 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
 }
+/* Une date ne se coupe jamais : ses champs passent à la ligne quand le panneau est étroit ; deux colonnes au plus, pour lire par paires. */
+.sandbox-planche .planche-f17-heures:has(> label > input[type="date"]) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7rem, 34%)), 1fr));
+}
+.sandbox-planche .planche-f17-heures input[type="date"] {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0.3rem;
+}
 .sandbox-planche .planche-f17-heures label {
   display: flex;
   flex-direction: column;

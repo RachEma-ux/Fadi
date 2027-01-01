@@ -7,6 +7,8 @@
  *
  * Quand changer une version : dès que `version-calcul.test.ts` ou `version-calcul-classes.test.ts` rougit, c'est-à-dire dès que le même modèle ne donne plus
  * les mêmes octets. Les documents produits avant sont alors dits périmés, jamais refaits d'office.
+ * Exception : si seule l'empreinte au catalogue change (elle couvre une entrée oubliée) et que les octets restent les mêmes, la
+ * version ne change pas ; on relève la valeur figée de l'essai.
  */
 
 /** Première version : les empreintes déjà enregistrées ne la nomment pas, et restent valables telles quelles. */
