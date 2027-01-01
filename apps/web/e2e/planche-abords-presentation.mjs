@@ -37,6 +37,11 @@ const { outputFiles } = await build({
   jsx: "automatic", outfile: "recette.js", format: "esm", bundle: true, write: false,
   define: { "process.env.NODE_ENV": '"production"' },
 });
+// Les calculs hors du fil de l'écran (scènes, lumière des pièces) tournent pour de vrai, chacun dans son travailleur.
+const TRAVAILLEURS = new Map(await Promise.all(["scene-presentation.worker.ts", "lumiere-scene.worker.ts"].map(async (nom) => {
+  const r = await build({ entryPoints: [fileURLToPath(new URL(`../src/modules/sandbox/planche/${nom}`, import.meta.url))], external: ["node:module"], format: "esm", bundle: true, write: false, define: { "process.env.NODE_ENV": '"production"' } });
+  return [`/${nom}`, r.outputFiles[0].text];
+})));
 
 const LAT = 0.1052, LON = 0.1052;
 const empriseCouche = JSON.stringify({ type: "Polygon", coordinates: [[[0.1, 0.1], [0.11, 0.1], [0.11, 0.11], [0.1, 0.11], [0.1, 0.1]]] });
@@ -56,12 +61,14 @@ const OBJETS_BATI = [
 ];
 const JETON = "x".repeat(32);
 
-/** Nœuds d'une scène .glb (base64) : chunk JSON lu sans bibliothèque. */
-function noeuds(b64) {
+/** Chunk JSON d'une scène .glb (base64), lu sans bibliothèque. */
+function jsonGlb(b64) {
   const o = Buffer.from(b64, "base64");
   const longueur = o.readUInt32LE(12);
-  return JSON.parse(o.subarray(20, 20 + longueur).toString("utf8")).nodes ?? [];
+  return JSON.parse(o.subarray(20, 20 + longueur).toString("utf8"));
 }
+const noeuds = (b64) => jsonGlb(b64).nodes ?? [];
+const lumieres = (b64) => jsonGlb(b64).scenes?.[0]?.extras?.fadi ?? {};
 const marques = (b64) => noeuds(b64).filter((n) => n.extras?.fadi?.abords === true || n.extras?.situe === true).length;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--enable-unsafe-swiftshader"] });
@@ -81,6 +88,7 @@ try {
       if (path === "/" || path.startsWith("/presentation/x")) return route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0;font:14px Arial}</style><link rel="stylesheet" href="/recette.css"><div id="root"></div><script type="module" src="/recette.js"></script>' });
       const fichier = outputFiles.find((f) => f.path.endsWith(path));
       if (fichier) return route.fulfill({ body: fichier.text, contentType: path.endsWith(".css") ? "text/css" : "application/javascript" });
+      if (TRAVAILLEURS.has(path)) return route.fulfill({ body: TRAVAILLEURS.get(path), contentType: "application/javascript" });
       if (path === "/sites/api/sites") return route.fulfill({ json: { sites: [] } });
       if (path === "/geodata/api/catalogue") return route.fulfill({ json: CATALOGUE });
       if (path === "/geodata/api/couches/c-voirie/objets-emprise") return route.fulfill({ json: { coucheId: "c-voirie", versionId: "v-voirie", titre: "Voirie d'essai", source: "Voirie d'essai", libelle: "Base d'essai", licence: "ODbL 1.0", attribution: "© contributeurs d'essai", emprise: [0, 0, 0, 0], objets: OBJETS } });
@@ -189,6 +197,13 @@ try {
     assert.ok(marques(publie.scenes.complete) > 0, "racine des abords marquée");
     assert.equal(marques(publie.abords.sans.complete), 0);
     assert.equal(marques(publie.abords.sans.allegee), 0);
+    // Lumière des pièces : celle du jour avec les abords ; sans eux, un ciel uniforme, à la place que le serveur relit.
+    for (const v of ["complete", "allegee"]) {
+      const avec = lumieres(publie.scenes[v]), sans = lumieres(publie.abords.sans[v]);
+      assert.ok(avec.lumiere && avec.lumiere.cle !== "ciel-uniforme", `${v} : lumière du jour avec les abords`);
+      assert.equal(sans.lumiere, undefined, `${v} : aucune lumière du lieu dans la version sans abords`);
+      assert.ok(sans.lumiereSansPosition, `${v} : ciel uniforme dans la version sans abords`);
+    }
     assert.equal(await page.evaluate(() => JSON.stringify(window.fadiPlanche.modele())), modeleAvant, "la Planche n'est pas modifiée");
 
     // Lien envoyé : l'accord se donne puis se retire depuis la ligne.
