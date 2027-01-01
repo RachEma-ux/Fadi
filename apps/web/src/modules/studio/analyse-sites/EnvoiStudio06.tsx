@@ -6,7 +6,8 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { Icon } from "../../../components/Icon";
 import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
-import { destinationProposee, instantEnvoi, revisionsDifferentes, situationEnvoi, valeurMesure, type EnvoiLu, type EnvoisLus } from "./envoi-mesures";
+import { destinationProposee, revisionsDifferentes, situationEnvoi, valeurMesure, type EnvoiLu, type EnvoisLus } from "./envoi-mesures";
+import { instantEnvoi } from "./instant-envoi";
 import { MESSAGES_ENVOI as E, MESSAGES_LIVRER as M } from "./messages";
 import { remplir } from "./messages-recit";
 

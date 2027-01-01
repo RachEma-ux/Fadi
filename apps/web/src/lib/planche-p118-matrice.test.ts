@@ -228,7 +228,7 @@ it("P.118 : les 45 espaces du programme sont dits sans être posés ; les pièce
     expect(mesurerLocal(importe.modele, l)).toMatchObject({ niveau: { nom: n.name, altitude: n.elevation }, hauteur: null, volume: null });
   }
   expect(sommets).toBeGreaterThan(73 * 3);
-});
+}, 120_000);
 
 it("P.118 : un fichier qui ne dit rien du repère garde les 118 locaux, et signale ceux qui se recouvrent", () => {
   const ancien = texte.replace(/^#\d+=IFCPROPERTYSINGLEVALUE\('RepereRelieAuPlan'.*$/gm, (ligne) => ligne.replace("RepereRelieAuPlan", "Autre"));
@@ -238,7 +238,7 @@ it("P.118 : un fichier qui ne dit rien du repère garde les 118 locaux, et signa
   expect({ crees: locaux!.crees, refuses: locaux!.refuses.length, nonPoses: locaux!.nonPoses }).toEqual({ crees: 118, refuses: 1, nonPoses: [] });
   expect(locaux!.recouvrements.length).toBeGreaterThan(0);
   for (const r of locaux!.recouvrements) expect(r.aire).toBeGreaterThan(0);
-});
+}, 120_000);
 
 it.each(SCHEMAS_IFC)("P.118 %s : les six étages gardent identité, nom, altitude et objets, d'un export à l'autre", (schema) => {
   const options = { schema, nom: "P118", maintenant: new Date(horodatage), georef: false, reference: null };

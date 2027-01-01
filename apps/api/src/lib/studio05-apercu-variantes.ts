@@ -5,6 +5,7 @@ import {
 import { lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { coucheConsultable } from "../routes/geodata/consultation.js";
 import { requete, type Executeur } from "./geodata/acces.js";
+import { memeContour } from "./geodata/zone-contour.js";
 import { definitionRatioVariante, polygoneGeographique } from "./geodata/ratio-variante.js";
 import { revisionDeZone, type ZoneCitee as Zone } from "./studio05-contours.js";
 
@@ -151,13 +152,15 @@ export async function lireApercuVariantes(
 
   const choix = intention.variantes.map(({ scenario }) => ({ scenario, id: scenario.id, revision: Number(scenario.revision) }));
   if (!choix.every(({ revision }) => revisionDeZone(revision))) return { etat: "indisponible" };
-  const actives = await requete<{ id: string; revision: number }>(
-    "SELECT id, revision FROM geodata_zones WHERE id = ANY($1) AND espace_id = $2 AND nature = 'zone' AND etat = 'active'",
+  const actives = await requete<{ id: string; revision: number; revision_geometrie: number | null }>(
+    "SELECT id, revision, revision_geometrie FROM geodata_zones WHERE id = ANY($1) AND espace_id = $2 AND nature = 'zone' AND etat = 'active'",
     [[zoneEtude.id, ...choix.map(({ id }) => id)], espace.id], ex);
   const revisee = ({ id, revision }: Zone) => actives.some(zone => zone.id === id && zone.revision !== revision);
-  if (revisee(zoneEtude)) return { etat: "indisponible", motif: "zone_etude_non_conservee" };
+  // Zone d'étude : un renommage ne change pas son contour (migration 0183), elle se dessine à sa révision courante.
+  const etude = actives.find(({ id }) => id === zoneEtude.id);
+  if (etude && !memeContour(etude, zoneEtude.revision)) return { etat: "indisponible", motif: "zone_etude_non_conservee" };
 
-  const entrees = [espace.id, zoneEtude.id, zoneEtude.revision, choix.map(({ id }) => id), choix.map(({ revision }) => revision), etudeId];
+  const entrees = [espace.id, zoneEtude.id, etude?.revision ?? zoneEtude.revision, choix.map(({ id }) => id), choix.map(({ revision }) => revision), etudeId];
   const zones = await lireGeometrie<LigneZones>(ex, sqlApercuZones, entrees);
   if (!zones?.etude_lue || !zones.largeur) return { etat: "indisponible" };
   if (zones.trop_etendue) return { etat: "indisponible", motif: "trop_etendue" };

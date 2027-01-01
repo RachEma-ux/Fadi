@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("passe par le client Planche avec la session, pas le stockage local", async () => {
   const appeler = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ compte: "mon compte", profils: [p] })));
   vi.stubGlobal("fetch", appeler);
-  const options = { signal, credentials: "include", cache: "no-store", headers: { Accept: "application/json", "X-Fadi-Compte": "mon%20compte" } };
+  const options = { signal, credentials: "include", cache: "no-store", headers: { Accept: "application/json", "X-Fadi-Compte-Affiche": "mon%20compte" } };
   expect(await lireProfilsImpression("mon compte", signal)).toEqual([p]);
   expect(appeler).toHaveBeenNthCalledWith(1, "/sandbox/preferences/profils-impression", { ...options, method: "GET" });
   await enregistrerProfilImpression("mon compte", p, signal);
