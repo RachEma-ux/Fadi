@@ -187,6 +187,13 @@ async function verifierCatalogueInitial(contexte, langue) {
   }
 }
 
+/** Fin réelle d'une lecture : « recue », « refusee », ou « arretee » quand l'écran l'a abandonnée (GWS-299). */
+const finDeLecture = async (requete) => {
+  const reponse = await requete.response();
+  if (!reponse) return requete.failure() ? "arretee" : "inconnue";
+  await reponse.finished();
+  return reponse.ok() ? "recue" : "refusee";
+};
 async function verifierArriveeCatalogue(contexte, langue, cas) {
   const page = await contexte.newPage();
   page.on("pageerror", e => erreurs.push(e.message));
@@ -214,7 +221,8 @@ async function verifierArriveeCatalogue(contexte, langue, cas) {
       await motif.filter({ hasText: langue === "fr" ? "Aucun jeu publié" : "No published dataset" }).waitFor();
       if (rendrePoint) {
         rendrePoint();
-        await (await requete.response()).finished();
+        // GWS-299 : le catalogue vide arrête la lecture en cours ; aucune réponse ne peut plus arriver.
+        check("G14 " + langue + " catalogue " + cas + " : lecture en cours arrêtée", (await finDeLecture(requete)) === "arretee");
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       }
       check("G14 " + langue + " catalogue " + cas, !await page.locator("[data-gd-terrain-point], [data-gd-visibilite]").count()
@@ -244,18 +252,17 @@ async function verifierArriveeCatalogue(contexte, langue, cas) {
         await jeu("a").check(); // Revenir à A ne doit pas réactiver la demande initiale.
       }
       rendrePoint();
-      const reponse = await requete.response();
-      await reponse.finished();
+      const fin = await finDeLecture(requete);
       if (autre || manuel) {
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        check("G14 " + langue + " " + cas, reponse.ok() && lectures() === initial
+        check("G14 " + langue + " " + cas, fin === (manuel ? "arretee" : "recue") && lectures() === initial
           && !await page.locator("[data-gd-terrain-point], [data-gd-visibilite], [data-gd-visibilite-droits]").count());
       } else {
         const motif = page.locator("[data-gd-visibilite-droits]").filter({ hasText: langue === "fr"
           ? "Le calcul n’est pas autorisé pour cette source." : "Calculation is not permitted for this source." });
         if (!refuse) await deplierVisibilite(page);
         await (refuse ? motif : ciel).waitFor();
-        check("G14 " + langue + " " + cas, reponse.ok() && await jeu("a").isChecked()
+        check("G14 " + langue + " " + cas, fin === "recue" && await jeu("a").isChecked()
           && await page.locator("[data-gd-terrain-altitude='512.3456']").isVisible()
           && lectures() === initial + (refuse ? 0 : 1)
           && (refuse ? !await page.locator("[data-gd-visibilite]").count()
@@ -372,10 +379,9 @@ async function verifierG14(page, libelle, canevas) {
     }
     liberer();
     attentePointG14 = undefined;
-    const reponse = await requete.response();
-    await reponse.finished();
+    const fin = await finDeLecture(requete);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    check("G14 " + libelle + " réponse tardive après " + action, reponse.ok() && posts() === avant
+    check("G14 " + libelle + " réponse tardive après " + action, fin === "arretee" && posts() === avant
       && !await page.locator("[data-gd-terrain-point], [data-gd-visibilite]").count());
     if (action !== "effacer") {
       await jeu("a").check();
@@ -564,6 +570,33 @@ check("altitude au point : arrondie à la précision mesurée (RMSEz 0,08 m → 
 check("altitude au point : bulle à l'endroit touché avec la valeur (« 512,3 m »)", ((await page.locator("[data-gd-terrain-bulle]").textContent()) ?? "").trim() === "512,3 m");
 check("altitude au point : source, référence verticale et étiquette jointes", (await page.locator("[data-gd-terrain-point] [data-gd-terrain-sources]").count()) === 1 && /test seulement/.test(await page.locator("[data-gd-terrain-point] [data-gd-terrain-etiquette]").textContent()));
 await page.screenshot({ path: join(OUT, "02-altitude-point.png") });
+
+// ——— GWS-299 : une lecture remplacée est arrêtée, sa réponse tardive ne s'affiche jamais ———
+{
+  const motif = (url) => url.pathname === "/geodata/api/terrain/point";
+  const demandes = [], arretees = [];
+  let liberer; const retenue = new Promise((resolve) => { liberer = resolve; });
+  const suivreArret = (r) => { if (motif(new URL(r.url()))) arretees.push(r.url()); };
+  page.on("requestfailed", suivreArret);
+  const lecture = async (route) => {
+    const u = new URL(route.request().url()), rang = demandes.push(u.href);
+    if (rang === 1) await retenue;
+    await route.fulfill({ json: { disponible: true, lon: Number(u.searchParams.get("lon")), lat: Number(u.searchParams.get("lat")), altitude: rang === 1 ? 599.9 : 501.2, echantillonnage: "bilineaire", source: source("ter-test-a", "Jeu synthétique A", 0.5) } }).catch(() => {});
+  };
+  await page.route(motif, lecture);
+  const attendreDemandes = async (n) => { for (let i = 0; i < 100 && demandes.length < n; i++) await page.waitForTimeout(50); };
+  await page.mouse.click(canevas.x + canevas.width / 2 + 9, canevas.y + canevas.height / 2);
+  await attendreDemandes(1);
+  await page.waitForTimeout(500); // deux clics distincts, jamais un double-clic
+  await page.mouse.click(canevas.x + canevas.width / 2 - 9, canevas.y + canevas.height / 2);
+  await page.locator("[data-gd-terrain-altitude]").getByText("501,2 m").waitFor();
+  check("lecture remplacée : la première requête est arrêtée dans le navigateur", demandes.length === 2 && arretees.length === 1 && arretees[0] === demandes[0], `${demandes.length} demandes, ${arretees.length} arrêtées`);
+  liberer();
+  await page.waitForTimeout(500);
+  check("réponse tardive : le dernier résultat reste affiché", (await page.locator("[data-gd-terrain-altitude]").textContent()).trim() === "501,2 m");
+  await page.unroute(motif, lecture);
+  page.off("requestfailed", suivreArret);
+}
 
 await verifierG14(page, "Portée horizontale", canevas);
 

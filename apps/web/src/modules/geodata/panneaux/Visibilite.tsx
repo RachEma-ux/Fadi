@@ -6,6 +6,7 @@ import fichier from "@tabler/icons/outline/file-description.svg";
 import ligne from "@tabler/icons/outline/line.svg";
 import contour from "@tabler/icons/outline/polygon.svg";
 import nuage from "@tabler/icons/outline/cloud.svg";
+import { calculs } from "../calculs";
 import { api, ErreurGeoData, type AltitudeRecue } from "../client";
 import { SommairePliable } from "./SommairePliable";
 
@@ -69,20 +70,18 @@ function Resume({ lecture }: { lecture: ReponseVisibilite | null }) {
 export function Visibilite({ point, ouvert, onOuvert }: { point: Point; ouvert: boolean; onOuvert: (ouvert: boolean) => void }) {
   const [lecture, afficher] = useState<ReponseVisibilite | null>(null);
   useEffect(() => {
-    const controle = new AbortController();
-    const delai = setTimeout(() => {
-      controle.abort();
-      afficher({ etat: "non évalué", valeur: null, motif: "annulation" });
-    }, 15000);
     afficher(null);
     const { lon, lat, source } = point;
-    void api.terrainVisibilite({ lon, lat, versionId: source.versionId }, controle.signal).then(r => {
-      if (!controle.signal.aborted) afficher(r.valeur === null || coherente(r.valeur, point)
-        ? r : { etat: "non évalué", valeur: null, motif: "revision" });
-    }).catch(e => {
-      if (!controle.signal.aborted) afficher({ etat: "non évalué", valeur: null, motif: e instanceof ErreurGeoData && e.statut === 429 ? "debit" : "indisponible" });
-    }).finally(() => clearTimeout(delai));
-    return () => { clearTimeout(delai); controle.abort(); };
+    const calcul = calculs.lancer("terrain.visibilite", signal => api.terrainVisibilite({ lon, lat, versionId: source.versionId }, signal), { delaiMs: 15000 });
+    void calcul.issue.then(i => {
+      if (i.etat === "ok") afficher(i.valeur.valeur === null || coherente(i.valeur.valeur, point)
+        ? i.valeur : { etat: "non évalué", valeur: null, motif: "revision" });
+      else if (i.etat === "erreur") {
+        const e = i.erreur instanceof ErreurGeoData ? i.erreur : null;
+        afficher({ etat: "non évalué", valeur: null, motif: e?.statut === 429 ? "debit" : e?.code === "delai" ? "annulation" : "indisponible" });
+      }
+    });
+    return calcul.annuler;
   }, [point]);
   const v = lecture?.valeur;
   const p = v?.provenance;

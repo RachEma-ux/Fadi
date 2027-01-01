@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { canonique, cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, sansPosition, type Camera, type EtatAdresse, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse, contoursPerimetres, geojsonSite, accord } from "@parcours/geodata-model";
+import { calculs } from "./calculs";
 import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type CarteRecue, type RangementRecu, type Fond, type CoucheRecue, type EspaceRecu, type FicheRecue, type ResultatRecherche, type ExportRecu } from "./client";
 import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematique, ajouterCouche, basculerRegroupement, basculerTousRegroupements, regroupementsTousActifs, basculerEtiquettes, basculerToutesEtiquettes, basculerVisibilite, etiquettesToutesAffichees, definirFiltre, definirOpacite, definirStyle, deplacerCouche, etatDepuis, LIBELLES_ENREGISTREMENT, retirerCouche, type Categorie, type EtatEnregistrement, appliquerStyleGarde, definirDessin } from "./composition-ops";
 import { webglDisponible, type AffichageTerrain, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
@@ -166,7 +167,6 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const [espace, setEspace] = useState<EspaceRecu | null>(null);
   // Analyse de site (P13) : dernière lecture du volet « Site ».
   const [site, setSite] = useState<EtatSite | null>(null);
-  const jetonSite = useRef(0);
   const [erreurEspace, setErreurEspace] = useState<string | null>(null);
   const [catalogue, setCatalogue] = useState<CoucheRecue[] | null>(null);
   const [erreurCatalogue, setErreurCatalogue] = useState<string | null>(null);
@@ -659,9 +659,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       setVues((m) => vuesEnLecture(m, couchesSynthese, new Map(relire.map((k) => [k.coucheId, cle(k)]))));
       for (const k of relire) {
         const c = cle(k);
-        api.vue(k.coucheId, emprise)
-          .then((r) => setVues((m) => vuesAvecReponse(m, k.coucheId, { cle: c, etat: "ok", codes: r.codes, total: r.total, tronque: r.tronque }) as Map<string, VueCouche>))
-          .catch((e: unknown) => setVues((m) => vuesAvecReponse(m, k.coucheId, { cle: c, etat: "erreur", codes: [], total: 0, tronque: false, erreur: message(e) }) as Map<string, VueCouche>));
+        void calculs.lancer(`vue.${k.coucheId}`, (signal) => api.vue(k.coucheId, emprise, signal), { classe: "fond" }).issue.then((i) => {
+          if (i.etat === "ecartee") return;
+          const lue = i.etat === "ok" ? { cle: c, etat: "ok" as const, codes: i.valeur.codes, total: i.valeur.total, tronque: i.valeur.tronque }
+            : { cle: c, etat: "erreur" as const, codes: [], total: 0, tronque: false, erreur: message(i.erreur) };
+          setVues((m) => vuesAvecReponse(m, k.coucheId, lue) as Map<string, VueCouche>);
+        });
       }
     }, 250);
     return () => window.clearTimeout(minuterie);
@@ -691,10 +694,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (blocAttendu !== undefined && bloc.join(",") !== blocAttendu) return;
     lecturesOsm.current.add(couche);
     setOsm((o) => ({ ...o, [couche]: { ...o[couche], chargement: true, erreur: null } }));
-    apiOsm.mailles(couche, vue, mode)
-      .then((lecture) => setOsm((o) => ({ ...o, [couche]: { ...o[couche], lecture, chargement: false, erreur: null, echec: null } })))
-      .catch((e: unknown) => setOsm((o) => ({ ...o, [couche]: apresEchecOsm(o[couche], e instanceof Error ? e.message : String(e), bloc, mode, reconnexionsOsm) })))
-      .finally(() => { lecturesOsm.current.delete(couche); });
+    void calculs.lancer(`osm.${couche}`, (signal) => apiOsm.mailles(couche, vue, mode, signal), { classe: "fond" }).issue.then((i) => {
+      lecturesOsm.current.delete(couche);
+      if (i.etat === "ecartee") return;
+      setOsm((o) => ({ ...o, [couche]: i.etat === "ok" ? { ...o[couche], lecture: i.valeur, chargement: false, erreur: null, echec: null }
+        : apresEchecOsm(o[couche], message(i.erreur), bloc, mode, reconnexionsOsm) }));
+    });
   }, [vueOsm, reconnexionsOsm]);
   useEffect(() => {
     const vue = vueOsm();
@@ -739,7 +744,10 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, [osm, batiVolume, generation]);
   useEffect(() => { moteur.current?.vue3D(vue3D); }, [vue3D, generation]);
   const basculerVue3D = () => setVue3D((v) => !v);
-  const basculerOsm = (c: CoucheOsm) => setOsm((o) => ({ ...o, [c]: o[c].active ? ETAT_OSM_INITIAL : { ...o[c], active: true } }));
+  const basculerOsm = (c: CoucheOsm) => {
+    if (osm[c].active) calculs.annuler(`osm.${c}`);
+    setOsm((o) => ({ ...o, [c]: o[c].active ? ETAT_OSM_INITIAL : { ...o[c], active: true } }));
+  };
   const lignesSynthese = useMemo<LigneSynthese[]>(() => couchesSynthese.map((k) => {
     const titre = couchesConnues.get(k.coucheId)?.titre ?? k.coucheId;
     const v = vues.get(k.coucheId);
@@ -1453,40 +1461,46 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Analyse de site (P13, UX-6) : « Que sait-on d'ici ? » — lieu = fiche ouverte, sinon centre de la carte, sinon
   // coordonnées saisies dans le volet. Cinq lectures au plus, toutes en base ; rien n'est écrit, rien n'est estimé.
   const lireSite = (lieu: { lon: number; lat: number; libelle: string }) => {
-    const jeton = ++jetonSite.current;
     setSite({ etat: "chargement", lieu });
+    void calculs.lancer("site", (signal) => lectureDuSite(lieu, signal)).issue.then((i) => {
+      if (i.etat === "ecartee") return;
+      if (i.etat === "erreur") {
+        setSite(null);
+        setAnnonce(message(i.erreur));
+        return;
+      }
+      setSite({ etat: "ok", lieu, lecture: i.valeur });
+      setAnnonce("Lecture du site terminée.");
+    });
+  };
+  const lectureDuSite = async (lieu: { lon: number; lat: number; libelle: string }, signal: AbortSignal) => {
     const rep = <T,>(x: Promise<T>): Promise<Reponse<T>> => x.then((valeur) => ({ ok: true as const, valeur }), (e: unknown) => ({ ok: false as const, erreur: message(e) }));
     const points = composition.couches.filter((k) => k.visible && couchesPoints.has(k.coucheId)).map((k) => k.coucheId).slice(0, 20);
-    const unitesP = paysCourant ? rep(api.unitesAuPoint(paysCourant, lieu.lon, lieu.lat).then((r) => r.unites.map((u) => ({ code: u.code, nom: u.nom, rang: u.rang, coucheId: u.coucheId, versionId: u.versionId })))) : Promise.resolve(null);
-    const servicesP = points.length ? rep(api.proximitePoint(lieu.lon, lieu.lat, RAYON_SITE_M, points).then((r) => r.couches.map((c) => (c.accessible && c.version ? { ...c, version: c.version } : { coucheId: c.coucheId, accessible: false as const, titre: couchesConnues.get(c.coucheId)?.titre ?? c.coucheId })))) : Promise.resolve({ ok: true as const, valeur: [] });
+    const unitesP = paysCourant ? rep(api.unitesAuPoint(paysCourant, lieu.lon, lieu.lat, signal).then((r) => r.unites.map((u) => ({ code: u.code, nom: u.nom, rang: u.rang, coucheId: u.coucheId, versionId: u.versionId })))) : Promise.resolve(null);
+    const servicesP = points.length ? rep(api.proximitePoint(lieu.lon, lieu.lat, RAYON_SITE_M, points, signal).then((r) => r.couches.map((c) => (c.accessible && c.version ? { ...c, version: c.version } : { coucheId: c.coucheId, accessible: false as const, titre: couchesConnues.get(c.coucheId)?.titre ?? c.coucheId })))) : Promise.resolve({ ok: true as const, valeur: [] });
     // Grilles affichées (I3 / I6) : valeur au point, chacune rattachée à sa version ; une couche refusée n'est jamais 0.
     const grillesAffichees = composition.couches.filter((k) => k.visible && rasters.has(k.coucheId)).map((k) => k.coucheId).slice(0, 10);
-    const grillesP = grillesAffichees.length ? rep(Promise.all(grillesAffichees.map((id) => api.valeurRaster(id, Number(lieu.lon.toFixed(6)), Number(lieu.lat.toFixed(6))).then(
+    const grillesP = grillesAffichees.length ? rep(Promise.all(grillesAffichees.map((id) => api.valeurRaster(id, Number(lieu.lon.toFixed(6)), Number(lieu.lat.toFixed(6)), signal).then(
       (v) => (v.version ? { coucheId: id, accessible: true as const, titre: couchesConnues.get(id)?.titre ?? id, grandeur: v.grandeur, unite: v.unite, valeur: v.valeur, motif: v.motif ?? null, classe: v.classe, version: v.version } : { coucheId: id, accessible: false as const, titre: couchesConnues.get(id)?.titre ?? id }),
       (e: unknown) => { if (e instanceof ErreurGeoData && (e.statut === 404 || e.statut === 403)) return { coucheId: id, accessible: false as const, titre: couchesConnues.get(id)?.titre ?? id }; throw e; })))) : Promise.resolve({ ok: true as const, valeur: [] });
-    const terrainP = rep(api.terrainPoint(lieu.lon, lieu.lat, "MNT").then((t) => (t.disponible ? { disponible: true as const, altitude: t.altitude, produit: "MNT", source: { versionId: t.source.versionId, titre: t.source.titre, attribution: t.source.attribution, licence: t.source.licence.nom, date: t.source.date } } : { disponible: false as const, motif: t.motif, ...(t.absence && { absence: t.absence }) })));
-    void (async () => {
-      const unites = await unitesP;
-      const fine = unites?.ok ? [...unites.valeur].sort((a, b) => b.rang - a.rang)[0] : undefined;
-      const [fiche, prix, services, terrainLu, grilles] = await Promise.all([
-        fine ? rep(api.fiche(fine.coucheId, fine.code).then((f) => ({ indicateurs: f.indicateurs.map((i) => ({ titre: i.titre, unite: i.unite || null, periode: i.periode, valeur: lireValeur(i.valeur, i.motifAbsence) })), version: f.couche.version }))) : Promise.resolve(null),
-        // Prix : une route absente (module non activé) vaut « aucune source de prix publiée », jamais une valeur. Les
-        // territoires qui contiennent le lieu sont lus du plus fin au plus global : la première édition trouvée garde son
-        // périmètre réel (une édition de la commune n'est jamais attribuée à l'arrondissement).
-        fine && unites?.ok ? (async () => {
-          for (const u of [...unites.valeur].sort((a, b) => b.rang - a.rang)) {
-            const r = await api.prixAgregats(u.code);
-            if (r.editions.length) return { ok: true as const, valeur: r.editions.map((x) => ({ versionId: x.versionId, libelle: x.libelle, editeur: x.editeur, periode: typeof x.periode === "string" ? x.periode : x.periode ? `${x.periode.debut} – ${x.periode.fin}` : null, attribution: x.attribution, licence: x.licence, perimetre: { code: u.code, nom: u.nom } })) };
-          }
-          return { ok: true as const, valeur: [] };
-        })().catch((e: unknown) => (e instanceof ErreurGeoData && e.statut === 404 ? { ok: true as const, valeur: [] } : { ok: false as const, erreur: message(e) })) : Promise.resolve(null),
-        servicesP, terrainP, grillesP,
-      ]);
-      if (jetonSite.current !== jeton) return;
-      const lecture = assemblerLectureSite({ entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: lieu.lon, lat: lieu.lat }, rayonM: RAYON_SITE_M }, maintenant: new Date(), unites, fiche, services, prix, grilles, terrain: terrainLu });
-      setSite({ etat: "ok", lieu, lecture });
-      setAnnonce("Lecture du site terminée.");
-    })();
+    const terrainP = rep(api.terrainPoint(lieu.lon, lieu.lat, "MNT", signal).then((t) => (t.disponible ? { disponible: true as const, altitude: t.altitude, produit: "MNT", source: { versionId: t.source.versionId, titre: t.source.titre, attribution: t.source.attribution, licence: t.source.licence.nom, date: t.source.date } } : { disponible: false as const, motif: t.motif, ...(t.absence && { absence: t.absence }) })));
+    const unites = await unitesP;
+    const fine = unites?.ok ? [...unites.valeur].sort((a, b) => b.rang - a.rang)[0] : undefined;
+    const [fiche, prix, services, terrainLu, grilles] = await Promise.all([
+      fine ? rep(api.fiche(fine.coucheId, fine.code, signal).then((f) => ({ indicateurs: f.indicateurs.map((i) => ({ titre: i.titre, unite: i.unite || null, periode: i.periode, valeur: lireValeur(i.valeur, i.motifAbsence) })), version: f.couche.version }))) : Promise.resolve(null),
+      // Prix : une route absente (module non activé) vaut « aucune source de prix publiée », jamais une valeur. Les
+      // territoires qui contiennent le lieu sont lus du plus fin au plus global : la première édition trouvée garde son
+      // périmètre réel (une édition de la commune n'est jamais attribuée à l'arrondissement).
+      fine && unites?.ok ? (async () => {
+        for (const u of [...unites.valeur].sort((a, b) => b.rang - a.rang)) {
+          const r = await api.prixAgregats(u.code, signal);
+          if (r.editions.length) return { ok: true as const, valeur: r.editions.map((x) => ({ versionId: x.versionId, libelle: x.libelle, editeur: x.editeur, periode: typeof x.periode === "string" ? x.periode : x.periode ? `${x.periode.debut} – ${x.periode.fin}` : null, attribution: x.attribution, licence: x.licence, perimetre: { code: u.code, nom: u.nom } })) };
+        }
+        return { ok: true as const, valeur: [] };
+      })().catch((e: unknown) => (e instanceof ErreurGeoData && e.statut === 404 ? { ok: true as const, valeur: [] } : { ok: false as const, erreur: message(e) })) : Promise.resolve(null),
+      servicesP, terrainP, grillesP,
+    ]);
+    return assemblerLectureSite({ entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: lieu.lon, lat: lieu.lat }, rayonM: RAYON_SITE_M }, maintenant: new Date(), unites, fiche, services, prix, grilles, terrain: terrainLu });
   };
   const lieuParDefaut = (): { lon: number; lat: number; libelle: string } | null => {
     if (volet === "fiche" && fiche) return { lon: fiche.centre.coordinates[0], lat: fiche.centre.coordinates[1], libelle: fiche.nom ?? fiche.code };

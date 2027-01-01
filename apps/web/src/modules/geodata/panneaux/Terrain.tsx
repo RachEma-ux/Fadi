@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { COULEUR_SANS_ORIENTATION, PALETTE_ALTITUDE, PALETTE_ORIENTATION, PALETTE_PENTE, type BandesAltitude, type ProduitTerrain } from "@parcours/geodata-model";
+import { calculs } from "../calculs";
 import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type ProfilRecu, type SourceTerrainRecue } from "../client";
 import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/moteur";
 import type { TraceSaisi } from "../etat/outils-ops";
@@ -108,6 +109,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
 
   const invaliderPoint = useCallback(() => {
     generation.current.point += 1;
+    calculs.annuler("terrain.point");
     setPoint(null);
     setPointDemande(null);
   }, []);
@@ -162,6 +164,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
   const changerProduit = (p: ProduitTerrain) => {
     // Le MNT et le MNS ne se remplacent jamais : changer de produit efface les résultats de l'autre.
     generation.current.produit += 1;
+    for (const cle of ["terrain.point", "terrain.profil", "terrain.plage"]) calculs.annuler(cle);
     choixManuel.current = false;
     setProduit(p); setJeux(null); setVersionId(null); setPoint(null); setProfil(null); setSurvol(null); setPlageVue(null); setAdaptation(null); setModeLegende("adaptee");
     actif.current = true;
@@ -196,8 +199,10 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
       if (!zone) { setPlageVue(null); setAdaptation({ etat: "erreur", message: "La vue ne recoupe pas la couverture de ce jeu." }); return; }
       setAdaptation({ etat: "chargement" });
       try {
-        const r = await api.terrainPlage(jeu.versionId, zone);
-        if (!courant()) return;
+        const i = await calculs.lancer("terrain.plage", (signal) => api.terrainPlage(jeu.versionId, zone, signal)).issue;
+        if (i.etat === "ecartee" || !courant()) return;
+        if (i.etat === "erreur") throw i.erreur;
+        const r = i.valeur;
         if (!r.plage || !(r.plage[1] > r.plage[0])) { setPlageVue(null); setAdaptation({ etat: "erreur", message: "Altitudes non évaluées dans cette portée : légende verrouillée sur la version." }); return; }
         setPlageVue({ versionId: jeu.versionId, plage: r.plage, zone: null });
         setAdaptation(null);
@@ -206,8 +211,10 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     }
     setAdaptation({ etat: "chargement" });
     try {
-      const r = await api.terrainStatistiques(polygone!, jeu.produit, jeu.versionId);
-      if (!courant()) return;
+      const i = await calculs.lancer("terrain.plage", (signal) => api.terrainStatistiques(polygone!, jeu.produit, jeu.versionId, signal)).issue;
+      if (i.etat === "ecartee" || !courant()) return;
+      if (i.etat === "erreur") throw i.erreur;
+      const r = i.valeur;
       if ("indisponible" in r) { setAdaptation({ etat: "erreur", message: r.motif }); return; }
       const { min, max } = r.statistiques;
       if (min === null || max === null || !(max > min)) { setAdaptation({ etat: "erreur", message: "Altitudes non évaluées dans cette portée : légende verrouillée sur la version." }); return; }
@@ -229,13 +236,16 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     try {
       // Fond mondial (TER-09) : une lecture distante plus longue que le délai répond « chargement » ; le cache se remplit
       // pendant ce temps, la demande est refaite (trois fois au plus), jamais remplacée par une valeur estimée.
-      let recu = await api.terrainPoint(lon, lat, produit);
-      for (let essai = 1; !recu.disponible && recu.etat === "chargement" && essai <= 3 && courant(); essai++) {
+      const lire = () => calculs.lancer("terrain.point", (signal) => api.terrainPoint(lon, lat, produit, signal)).issue;
+      let i = await lire();
+      for (let essai = 1; i.etat === "ok" && !i.valeur.disponible && i.valeur.etat === "chargement" && essai <= 3 && courant(); essai++) {
         await new Promise((r) => setTimeout(r, 2000 * essai));
         if (!courant()) return;
-        recu = await api.terrainPoint(lon, lat, produit);
+        i = await lire();
       }
-      if (!courant()) return;
+      if (i.etat === "ecartee" || !courant()) return;
+      if (i.etat === "erreur") throw i.erreur;
+      const recu = i.valeur;
       // Demande lancée sans catalogue : comparer au fond choisi depuis, avant tout affichage ou calcul.
       const fond = fondCourant.current;
       if (jeux === null && fond !== null && recu.disponible && recu.source.versionId !== fond) {
@@ -245,25 +255,22 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
       setPoint({ etat: "ok", recu, avantCatalogue: jeux === null });
     } catch (e) { if (courant()) setPoint({ etat: "erreur", message: message(e) }); }
   };
-  const lectureProfil = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
     setProfil(null);
     setSurvol(null);
     return () => {
       generation.current.profil += 1;
-      lectureProfil.current?.abort();
+      calculs.annuler("terrain.profil");
     };
   }, [versionId, jeu?.empreinte, produit]);
   const tracerProfil = async (ligne: [number, number][]) => {
     const courant = jeton("profil");
-    lectureProfil.current?.abort();
-    const controle = new AbortController();
-    lectureProfil.current = controle;
     setProfil({ etat: "chargement", ligne });
     setSurvol(null);
     const fins = (jeux ?? []).map((j) => j.pas.metres);
     const pas = pasProfil(longueurApprochee(ligne), fins.length ? Math.min(...fins) : null);
-    try { const recu = await api.terrainProfil(ligne, pas, produit, jeu, controle.signal); if (courant()) setProfil({ etat: "ok", recu, ligne }); } catch (e) { if (courant()) setProfil({ etat: "erreur", message: message(e), ligne }); }
+    const i = await calculs.lancer("terrain.profil", (signal) => api.terrainProfil(ligne, pas, produit, jeu, signal)).issue;
+    if (i.etat !== "ecartee" && courant()) setProfil(i.etat === "ok" ? { etat: "ok", recu: i.valeur, ligne } : { etat: "erreur", message: message(i.erreur), ligne });
   };
   /** Clic ou tracé terminé avec un outil du terrain (moteur). */
   const surTrace = (o: OutilCarte, sommets: readonly [number, number][]) => {

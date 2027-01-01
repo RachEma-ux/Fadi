@@ -3,6 +3,7 @@ import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometr
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
+import { calculs } from "../calculs";
 import type { LectureAxonometrieRecue, ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche, retirerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
@@ -206,12 +207,11 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     if (!cle3D || !chargerAxonometrie || !diagrammeId || !revision3D) return;
     // Même révision, même tentative, déjà lue : le retour en 3D reprend cette lecture, sans nouvel appel (GDE-L13).
     if (lectureServeur?.cle === cle3D && lectureServeur.resultat.etat === "disponible") return;
-    const controle = new AbortController();
-    chargerAxonometrie(diagrammeId, revision3D, controle.signal).then(
-      resultat => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat }); },
-      erreur => { if (!controle.signal.aborted) recevoirServeur({ cle: cle3D, resultat: echecAxonometrie(erreur) }); },
-    );
-    return () => controle.abort();
+    const calcul = calculs.lancer("diagramme.axonometrie", signal => chargerAxonometrie(diagrammeId, revision3D, signal));
+    void calcul.issue.then(i => {
+      if (i.etat !== "ecartee") recevoirServeur({ cle: cle3D, resultat: i.etat === "ok" ? i.valeur : echecAxonometrie(i.erreur) });
+    });
+    return calcul.annuler;
   }, [cle3D, chargerAxonometrie, diagrammeId, revision3D]);
   const resultat3D = cleLecture && lectureServeur?.cle === cleLecture ? lectureServeur.resultat : undefined;
   const refus3D = resultat3D?.etat === "indisponible" ? resultat3D.refus[0] : undefined;

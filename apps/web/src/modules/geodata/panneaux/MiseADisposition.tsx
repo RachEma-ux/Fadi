@@ -11,6 +11,7 @@ import {
   validerJeu, type CentreContexte, type CompteObjets, type CoucheJeu, type EmpriseContexte, type EtatCoucheJeu, type GabaritContexte, type GesteDepassement,
   type GeometrieSite, type OrigineCentre,
 } from "@parcours/geodata-model";
+import { calculs, type Calcul } from "../calculs";
 import { apiContexte, apiOsm, ErreurGeoData, type AttributionFicheRecue, type JeuContexteRecu, type ResumeJeuContexteRecu, type ZoneCompte, type ZoneJeuRecue, type ZoneRecue } from "../client";
 import { AttributionOsm } from "./ContexteOsm";
 import type { HabillageBornage } from "../carte/moteur";
@@ -205,31 +206,31 @@ export function MiseADisposition(p: {
   // rien ; seules les requêtes devenues inutiles (bornage, filtre ou couche changés) sont annulées.
   const comptesLus = useRef(comptes);
   comptesLus.current = comptes;
-  const enVol = useRef(new Map<string, AbortController>());
+  const enVol = useRef(new Map<string, Calcul<Awaited<ReturnType<typeof apiContexte.compte>>>>());
   const [relance, setRelance] = useState(0);
   const cleCouches = JSON.stringify(couches.map((c) => [c.coucheId, c.versionId, c.filtre]));
   useEffect(() => {
     const voulues = new Map<string, CoucheJeu>(emprise ? couches.map((c) => [cleCompte(c, emprise, cleContour), c]) : []);
     const plan = planComptes(voulues, (k) => comptesLus.current.has(k), new Set(enVol.current.keys()));
-    for (const k of plan.annuler) { enVol.current.get(k)?.abort(); enVol.current.delete(k); }
+    for (const k of plan.annuler) { enVol.current.get(k)?.annuler(); enVol.current.delete(k); }
     if (!emprise || !plan.lancer.length) return;
     const minuterie = window.setTimeout(() => {
       for (const [k, c] of plan.lancer) {
         if (enVol.current.has(k) || comptesLus.current.has(k)) continue;
-        const arret = new AbortController();
-        enVol.current.set(k, arret);
-        apiContexte.compte(c.coucheId, c.versionId, emprise, c.filtre, arret.signal, zoneCompte)
-          .then((compte) => { if (compte.attributionOsm) setAttributionOsm(compte.attributionOsm); return compteDeReponse({ ok: true, compte }); })
-          .catch((e: unknown) => (arret.signal.aborted ? null : compteDeReponse({ ok: false, statut: e instanceof ErreurGeoData ? e.statut : 0 })))
-          .then((compte) => {
-            if (enVol.current.get(k) === arret) enVol.current.delete(k);
-            if (compte) setComptes((m) => new Map(m).set(k, compte));
-          });
+        const calcul = calculs.lancer(`compte.${k}`, (signal) => apiContexte.compte(c.coucheId, c.versionId, emprise, c.filtre, signal, zoneCompte), { classe: "fond" });
+        enVol.current.set(k, calcul);
+        void calcul.issue.then((i) => {
+          if (enVol.current.get(k) === calcul) enVol.current.delete(k);
+          if (i.etat === "ecartee") return;
+          if (i.etat === "ok" && i.valeur.attributionOsm) setAttributionOsm(i.valeur.attributionOsm);
+          const compte = compteDeReponse(i.etat === "ok" ? { ok: true, compte: i.valeur } : { ok: false, statut: i.erreur instanceof ErreurGeoData ? i.erreur.statut : 0 });
+          setComptes((m) => new Map(m).set(k, compte));
+        });
       }
     }, 400);
     return () => window.clearTimeout(minuterie);
   }, [cleEmprise, cleContour, cleCouches, relance]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { for (const a of enVol.current.values()) a.abort(); enVol.current.clear(); }, []);
+  useEffect(() => () => { for (const c of enVol.current.values()) c.annuler(); enVol.current.clear(); }, []);
 
   const etatDe = (c: CoucheJeu): EtatCoucheJeu | null => {
     const compte = emprise ? comptes.get(cleCompte(c, emprise, cleContour)) : undefined;

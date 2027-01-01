@@ -14,6 +14,7 @@
  */
 import { useEffect, useId, useMemo, useState } from "react";
 import { LIBELLE_ECART_REFERENCE } from "@parcours/geodata-model";
+import { calculs } from "../calculs";
 import { adresseExportPrix, api, type CellulesPrixRecues, type ComparaisonPrixRecue, type CouchePrixRecue, type CoucheRecue, type EditionPrixRecue, type FicheRecue, type LignePrixRecue, type PrixPubliesRecus, type SourcePrixRecue } from "../client";
 import {
   choixComparaison, filtrerLignesPrix, formaterDatePrix, formaterEcartPrix, formaterMontantPrix, formaterNombrePrix, formaterPeriodePrix, formaterTendancePrix, formaterUnitePrix,
@@ -376,12 +377,10 @@ function CarteComparaison(p: { code: string; lignes: readonly LignePrixRecue[] }
   const cle = courant ? `${p.code}|${courant.type}|${courant.transaction}` : "";
   useEffect(() => {
     if (!courant) return;
-    let vivant = true;
     setEtat({ cle });
-    api.prixComparaison(p.code, courant.type, courant.transaction)
-      .then((r) => vivant && setEtat({ cle, r }))
-      .catch((e: unknown) => vivant && setEtat({ cle, erreur: message(e) }));
-    return () => { vivant = false; };
+    const calcul = calculs.lancer("prix.comparaison", (signal) => api.prixComparaison(p.code, courant.type, courant.transaction, signal));
+    void calcul.issue.then((i) => { if (i.etat !== "ecartee") setEtat(i.etat === "ok" ? { cle, r: i.valeur } : { cle, erreur: message(i.erreur) }); });
+    return calcul.annuler;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
   if (!courant) return null;

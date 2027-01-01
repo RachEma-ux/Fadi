@@ -8,6 +8,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
 import { langueNombres } from "../nombres-affiches";
+import { calculs } from "../calculs";
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
 import { VentilationAvecGraphique } from "./GraphiqueFiche";
@@ -410,12 +411,10 @@ function Proximite(p: { fiche: FicheRecue; couches: readonly { id: string; titre
   const cle = `${p.fiche.couche.id}|${p.fiche.code}|${rayon}|${ids.join(",")}`;
   useEffect(() => {
     if (!ids.length) return;
-    let vivant = true;
     setEtat({ cle });
-    api.proximite(p.fiche.couche.id, p.fiche.code, rayon, ids)
-      .then((r) => vivant && setEtat({ cle, couches: r.couches }))
-      .catch((e: Error) => vivant && setEtat({ cle, erreur: e.message }));
-    return () => { vivant = false; };
+    const calcul = calculs.lancer("fiche.proximite", (signal) => api.proximite(p.fiche.couche.id, p.fiche.code, rayon, ids, signal));
+    void calcul.issue.then((i) => { if (i.etat !== "ecartee") setEtat(i.etat === "ok" ? { cle, couches: i.valeur.couches } : { cle, erreur: (i.erreur as Error).message }); });
+    return calcul.annuler;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
   return (

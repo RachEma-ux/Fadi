@@ -488,7 +488,7 @@ export const api = {
   uniteTerritoriale: (pays: string, code: string, rang?: number) => appeler<UniteTerritorialeRecue>(`/territoires/${encodeURIComponent(pays)}/unites/${encodeURIComponent(code)}${rang ? `?rang=${rang}` : ""}`),
   /** Unité retrouvée par la version de la couche d'une entité : le pays est celui de cette version, jamais le pays affiché. */
   /** Unités du pays courant contenant un point, de la plus élémentaire à la plus globale (clics sur carte vierge, D-GD-34). */
-  unitesAuPoint: (pays: string, lon: number, lat: number) => appeler<{ unites: UniteAuPoint[] }>(`/territoires/${encodeURIComponent(pays)}/point?lon=${encodeURIComponent(lon.toFixed(6))}&lat=${encodeURIComponent(lat.toFixed(6))}`),
+  unitesAuPoint: (pays: string, lon: number, lat: number, signal?: AbortSignal) => appeler<{ unites: UniteAuPoint[] }>(`/territoires/${encodeURIComponent(pays)}/point?lon=${encodeURIComponent(lon.toFixed(6))}&lat=${encodeURIComponent(lat.toFixed(6))}`, signal ? { signal } : {}),
   uniteTerritorialeDeVersion: (versionId: string, code: string, rang?: number) => appeler<UniteTerritorialeRecue>(`/territoires/version/${encodeURIComponent(versionId)}/unites/${encodeURIComponent(code)}${rang ? `?rang=${rang}` : ""}`),
   // Usage déclaré : les fonds dont l'adresse porte un jeton navigateur ne sont rendus qu'avec lui (revue de A, P1).
   espace: () => appeler<EspaceRecu>("/espace?usage=fond"),
@@ -535,15 +535,15 @@ export const api = {
   /** Codes des objets qui recoupent une zone d'étude de l'espace (D-GD-41). */
   codesZone: (id: string, zoneId: string) => appeler<{ total: number; codes: string[]; tronque: boolean }>(`/couches/${encodeURIComponent(id)}/vue?zone=${encodeURIComponent(zoneId)}`),
   /** Proximité des équipements (D-GD-49) : objets des couches demandées à moins de `rayon` m de l'objet. */
-  proximite: (coucheId: string, code: string, rayon: number, couches: readonly string[]) =>
-    appeler<{ rayon: number; couches: ProximiteCouche[] }>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}/proximite?rayon=${rayon}&couches=${couches.map(encodeURIComponent).join(",")}`),
-  fiche: (coucheId: string, code: string) => appeler<FicheRecue>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}`, { cache: "no-store" }),
+  proximite: (coucheId: string, code: string, rayon: number, couches: readonly string[], signal?: AbortSignal) =>
+    appeler<{ rayon: number; couches: ProximiteCouche[] }>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}/proximite?rayon=${rayon}&couches=${couches.map(encodeURIComponent).join(",")}`, signal ? { signal } : {}),
+  fiche: (coucheId: string, code: string, signal?: AbortSignal) => appeler<FicheRecue>(`/couches/${encodeURIComponent(coucheId)}/objets/${encodeURIComponent(code)}`, { cache: "no-store", ...(signal ? { signal } : {}) }),
   /** Proximité d'un point libre (P12, analyse de site) : la coordonnée n'est jamais journalisée par le serveur. */
-  proximitePoint: (lon: number, lat: number, rayon: number, couches: readonly string[]) =>
-    appeler<{ rayon: number; couches: ProximiteCouche[] }>(`/proximite?${new URLSearchParams({ lon: lon.toFixed(6), lat: lat.toFixed(6), rayon: String(rayon), couches: couches.join(",") })}`),
+  proximitePoint: (lon: number, lat: number, rayon: number, couches: readonly string[], signal?: AbortSignal) =>
+    appeler<{ rayon: number; couches: ProximiteCouche[] }>(`/proximite?${new URLSearchParams({ lon: lon.toFixed(6), lat: lat.toFixed(6), rayon: String(rayon), couches: couches.join(",") })}`, signal ? { signal } : {}),
   /** États de versions (P12) : publiée, retirée (motif) ou inconnue. */
   etatsVersions: (ids: readonly string[]) => appeler<{ versions: ({ id: string; etat: "publiee"; versionPlusRecente: string | null } | { id: string; etat: "retiree"; motifRetrait: string } | { id: string; etat: "inconnue" })[] }>(`/versions/etats?ids=${ids.map(encodeURIComponent).join(",")}`),
-  valeurRaster: (coucheId: string, lon: number, lat: number) => appeler<ValeurRasterRecue>(`/raster/${encodeURIComponent(coucheId)}/valeur?lon=${lon}&lat=${lat}`),
+  valeurRaster: (coucheId: string, lon: number, lat: number, signal?: AbortSignal) => appeler<ValeurRasterRecue>(`/raster/${encodeURIComponent(coucheId)}/valeur?lon=${lon}&lat=${lat}`, signal ? { signal } : {}),
   categories: (coucheId: string) => appeler<{ categories: { code: string; nom: string | null; rang: number }[] }>(`/couches/${encodeURIComponent(coucheId)}/categories`),
   // Catégories du catalogue (D-GD-14) : lecture pour tous, gestion réservée au gestionnaire de données.
   rangement: () => appeler<RangementRecu>("/categories"),
@@ -616,16 +616,16 @@ export const api = {
   // Prix immobiliers (lot P7) : registre des sources, état des deux couches, agrégats publiés, instantané, comparaison.
   prixSources: () => appeler<{ sources: SourcePrixRecue[]; dossier: string | null }>("/prix/sources"),
   prixCouches: () => appeler<{ couches: CouchePrixRecue[]; capacites: string[] }>("/prix/couches"),
-  prixAgregats: (code: string) => appeler<{ editions: EditionPrixRecue[]; lignes: LignePrixRecue[] }>(`/prix/agregats-publies?code=${encodeURIComponent(code)}`),
+  prixAgregats: (code: string, signal?: AbortSignal) => appeler<{ editions: EditionPrixRecue[]; lignes: LignePrixRecue[] }>(`/prix/agregats-publies?code=${encodeURIComponent(code)}`, signal ? { signal } : {}),
   prixCellules: () => appeler<CellulesPrixRecues>("/prix/cellules"),
-  prixComparaison: (code: string, type: string, transaction: string) =>
-    appeler<ComparaisonPrixRecue>(`/prix/comparaison?${new URLSearchParams({ code, type, transaction })}`),
+  prixComparaison: (code: string, type: string, transaction: string, signal?: AbortSignal) =>
+    appeler<ComparaisonPrixRecue>(`/prix/comparaison?${new URLSearchParams({ code, type, transaction })}`, signal ? { signal } : {}),
   // Terrain haute résolution (TER-05) : catalogue par emprise, altitude au point, profil, statistiques (portée de légende).
-  terrainJeux: (produit: ProduitTerrain, emprise: readonly [number, number, number, number] | null) =>
-    appeler<{ jeux: JeuTerrainRecu[] }>(`/terrain/jeux?${new URLSearchParams({ produit, ...(emprise ? { ouest: emprise[0].toFixed(6), sud: emprise[1].toFixed(6), est: emprise[2].toFixed(6), nord: emprise[3].toFixed(6) } : {}) })}`),
+  terrainJeux: (produit: ProduitTerrain, emprise: readonly [number, number, number, number] | null, signal?: AbortSignal) =>
+    appeler<{ jeux: JeuTerrainRecu[] }>(`/terrain/jeux?${new URLSearchParams({ produit, ...(emprise ? { ouest: emprise[0].toFixed(6), sud: emprise[1].toFixed(6), est: emprise[2].toFixed(6), nord: emprise[3].toFixed(6) } : {}) })}`, signal ? { signal } : {}),
   /** B3 : la position part dans le corps, jamais dans l'adresse (journaux d'accès). */
-  contextePoint: (lon: number, lat: number) => envoyer<ContextePoint>("/contexte-point", "POST", { lon: Number(lon.toFixed(6)), lat: Number(lat.toFixed(6)) }),
-  terrainPoint: (lon: number, lat: number, produit: ProduitTerrain) => appeler<AltitudeRecue>(`/terrain/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7), produit })}`),
+  contextePoint: (lon: number, lat: number, signal?: AbortSignal) => appeler<ContextePoint>("/contexte-point", { method: "POST", body: JSON.stringify({ lon: Number(lon.toFixed(6)), lat: Number(lat.toFixed(6)) }), ...(signal ? { signal } : {}) }),
+  terrainPoint: (lon: number, lat: number, produit: ProduitTerrain, signal?: AbortSignal) => appeler<AltitudeRecue>(`/terrain/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7), produit })}`, signal ? { signal } : {}),
   terrainVisibilite: (reference: { lon: number; lat: number; versionId: string }, signal: AbortSignal) =>
     appeler<ReponseVisibilite>("/terrain/visibilite", { method: "POST", signal, body: JSON.stringify(reference) }),
   /** Profil d'une version imposée avec son empreinte : le reçu doit les confirmer. */
@@ -650,16 +650,16 @@ export const api = {
   },
   documentK1: (parametres: unknown) => envoyer<{ contrat: unknown }>("/terrain/k1", "POST", parametres),
   /** Plage d'altitude de la vue (légende adaptée à la vue, couleur seulement, lue sur un aperçu). */
-  terrainHauteur: (mnt: string, mns: string, lon: number, lat: number) => appeler<HauteurRecue>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7) })}`),
+  terrainHauteur: (mnt: string, mns: string, lon: number, lat: number, signal?: AbortSignal) => appeler<HauteurRecue>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}/point?${new URLSearchParams({ lon: lon.toFixed(7), lat: lat.toFixed(7) })}`, signal ? { signal } : {}),
   terrainHauteurs: (mnt: string, mns: string, e: readonly [number, number, number, number], signal?: AbortSignal) =>
     appeler<BilanHauteursRecu>(`/terrain/comparaison/${encodeURIComponent(mnt)}/${encodeURIComponent(mns)}?${new URLSearchParams({ ouest: e[0].toFixed(7), sud: e[1].toFixed(7), est: e[2].toFixed(7), nord: e[3].toFixed(7) })}`, signal ? { signal } : {}),
   terrainExports: () => appeler<{ exports: ExportTerrainRecu[] }>("/terrain/exports"),
   demanderExportTerrain: (corps: { versionId: string; format: FormatExportTerrain; emprise: readonly [number, number, number, number]; equidistance?: number }) => envoyer<{ id: string }>("/terrain/exports", "POST", corps),
   terrainExportFichier: (id: string) => appelerFichier(`/terrain/exports/${encodeURIComponent(id)}/fichier`),
-  terrainPlage: (versionId: string, e: readonly [number, number, number, number]) =>
-    appeler<{ plage: [number, number] | null; portee: "vue" }>(`/terrain/plage?${new URLSearchParams({ versionId, ouest: e[0].toFixed(6), sud: e[1].toFixed(6), est: e[2].toFixed(6), nord: e[3].toFixed(6) })}`),
-  terrainStatistiques: (zone: { type: "Polygon"; coordinates: [number, number][][] }, produit: ProduitTerrain, versionId: string) =>
-    envoyer<StatistiquesTerrainRecues>("/terrain/statistiques", "POST", { zone, produit, versionId }),
+  terrainPlage: (versionId: string, e: readonly [number, number, number, number], signal?: AbortSignal) =>
+    appeler<{ plage: [number, number] | null; portee: "vue" }>(`/terrain/plage?${new URLSearchParams({ versionId, ouest: e[0].toFixed(6), sud: e[1].toFixed(6), est: e[2].toFixed(6), nord: e[3].toFixed(6) })}`, signal ? { signal } : {}),
+  terrainStatistiques: (zone: { type: "Polygon"; coordinates: [number, number][][] }, produit: ProduitTerrain, versionId: string, signal?: AbortSignal) =>
+    appeler<StatistiquesTerrainRecues>("/terrain/statistiques", { method: "POST", body: JSON.stringify({ zone, produit, versionId }), ...(signal ? { signal } : {}) }),
 };
 
 /** Adresse du téléchargement CSV d'une édition d'agrégat publié (attribution incluse par le serveur). */
