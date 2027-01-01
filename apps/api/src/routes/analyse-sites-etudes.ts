@@ -34,7 +34,7 @@ import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
 import { conserverContours } from "../lib/studio05-contours.js";
 import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-autorite-variantes.js";
 import { contexteSansOriginePrivee, motifContexteStudio05, nomsContexteStudio05, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
-import { composerLimite, decisionsLimiteEtude, fichierDuDocument, limiteDe, projetPermis05 } from "../lib/studio05-limite-emprise.js";
+import { composerLimite, decisionsLimiteEtude, fichierDuDocument, limiteDe, limiteServie, projetPermis05 } from "../lib/studio05-limite-emprise.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { scenariosEtudesStudio05 } from "./analyse-sites-scenarios.js";
@@ -446,7 +446,10 @@ async function lireEtude(
     }
     return sourceIndisponible(res, lecture.motif);
   }
-  res.json(lecture.ligne);
+  // Le nom du document de la limite suit le droit d'export du projet, relu ici.
+  const { limiteEmprise } = lecture.ligne.configuration;
+  const [e] = limiteEmprise ? await requete<{ projet_id: string | null }>("SELECT projet_id FROM studio05_etudes WHERE id = $1", [id]) : [];
+  res.json({ ...lecture.ligne, configuration: await limiteServie(lecture.ligne.configuration, e?.projet_id ?? null, utilisateur) });
 }
 
 studio05Router.get("/:id", async (req, res) => {

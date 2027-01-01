@@ -177,7 +177,7 @@ export const FORMES: Readonly<Record<string, Forme>> = {
       "GET /projects/:projectId/portfolio/versions/:numero",
       "POST /projects/:projectId/portfolio/versions",
     ],
-    champs: mots("conclusions diagrammes familles k4 k5 parent peutEnregistrer qualifiee reserve sourceIndisponible surfaceM2 tete zoneEtude zoneRevision"),
+    champs: mots("conclusions diagrammes familles k4 k5 parent peutEnregistrer qualifiee reserve sourceIndisponible surfaceM2 tete zoneEtude zoneNonMontree zoneRevision"),
   },
   "etudes-recues.ts": {
     routes: ["GET /projects/:projectId/etudes-recues/:studyId"],

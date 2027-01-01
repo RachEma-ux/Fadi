@@ -46,6 +46,8 @@ export const LIMITE_CARTES_IMPORTEES = {
 export const LIMITE_RESULTATS_SITE = {
   code: "resultats-non-cites", texte: "Résultats analytiques non cités : le récit ne cite aucun résultat de calcul enregistré",
 } as const;
+/** Posée à la lecture seulement, jamais figée : elle remplace la zone d'étude pour qui ne la voit pas dans GeoData (E66). */
+export const LIMITE_ZONE_NON_MONTREE = { code: "zone-non-montree", texte: "Zone d’étude non montrée" } as const;
 export type LimiteObligatoireSite = typeof LIMITE_RECIT_ABSENT | typeof LIMITE_CARTES_IMPORTEES | typeof LIMITE_RESULTATS_SITE;
 
 /**
@@ -476,4 +478,75 @@ export function diagrammesCitesSite(recit: readonly CarteRecit[]): DiagrammeCite
     liste.push({ id: d.id, zoneId: d.zone.id, revision: d.revision, zoneRevision: d.zone.revision });
   }
   return liste;
+}
+
+/** Périmètre d'une zone GeoData choisie : ni la parcelle, ni le contour estimé du site. */
+const deZoneGeoData = (p: ContexteSiteStudio05["perimetres"][number]) => p.role !== "parcelle-juridique" && p.estimee !== true;
+
+/** Le rapport désigne-t-il une zone GeoData, par son contexte ou par son récit ? */
+export function designeZoneGeoData(r: Pick<RapportSite, "contexteSite" | "recit">): boolean {
+  return (r.contexteSite?.perimetres.some(deZoneGeoData) ?? false) || r.recit.some((c) => c.reference.genre !== "resultat");
+}
+
+/** Référence d'une carte sans la zone GeoData qu'elle désigne ; un diagramme garde son identité et son empreinte. */
+function referenceSansZone(r: CarteRecit["reference"]) {
+  if (r.genre === "situation") return { genre: r.genre };
+  if (r.genre === "resultat") return r;
+  const { format, id, revision, empreinte } = r.diagramme;
+  return { genre: r.genre, diagramme: { format, id, revision, empreinte } };
+}
+
+/**
+ * E66 : publication lue par un autre compte que son auteur. Les zones GeoData sont dans l'espace personnel de l'auteur ;
+ * leur identifiant, leur révision et leur surface sont retirés, et une limite écrite le dit. L'empreinte reste celle de
+ * l'original, que le serveur a contrôlé avant. Une publication sans zone est rendue telle quelle.
+ */
+export function publicationSiteSansZone(p: PublicationSite) {
+  const r = p.rapport;
+  if (!designeZoneGeoData(r)) return p;
+  return {
+    ...p, zoneRetiree: true as const, empreinteControlee: true as const,
+    rapport: {
+      ...r,
+      contexteSite: r.contexteSite && { ...r.contexteSite, perimetres: r.contexteSite.perimetres.filter((x) => !deZoneGeoData(x)) },
+      recit: r.recit.map((c) => ({ ...c, reference: referenceSansZone(c.reference) })),
+      limites: { ...r.limites, obligatoires: [...r.limites.obligatoires, { ...LIMITE_ZONE_NON_MONTREE }] },
+    },
+  };
+}
+
+/** Lecteur d'une publication, tel que le serveur le relit : auteur de l'étude, et droit d'export sur le projet. */
+export interface LecteurPublicationSite { readonly auteur: boolean; readonly exporte: boolean }
+
+/**
+ * Ce qu'un lecteur lit de la zone d'étude. Le nom et la surface figés vont à qui peut exporter ; les autres membres lisent
+ * « Zone d'étude non montrée ». Une publication qui désigne une zone sans figer son nom ni sa surface (règle E66) reste
+ * non montrée pour tout autre que son auteur, quels que soient ses droits : seule une nouvelle publication les montre.
+ */
+export function lectureZoneSite(r: Pick<RapportSite, "contexteSite" | "recit" | "zoneEtude">, lecteur: LecteurPublicationSite):
+  "sans-zone" | "auteur" | "montree" | "non-montree" {
+  if (!r.zoneEtude && !designeZoneGeoData(r)) return "sans-zone";
+  if (lecteur.auteur) return "auteur";
+  return r.zoneEtude && lecteur.exporte ? "montree" : "non-montree";
+}
+
+/**
+ * Publication servie à ce lecteur : identifiants et révisions de zone pour l'auteur seul ; nom et surface selon
+ * `lectureZoneSite`. Non montrée, les surfaces des mesures sortent aussi : elles donneraient celle de la zone ; les parts en % restent.
+ */
+export function publicationSitePourLecteur(p: PublicationSite, lecteur: LecteurPublicationSite) {
+  const lecture = lectureZoneSite(p.rapport, lecteur);
+  if (lecture === "sans-zone" || lecture === "auteur") return p;
+  const { zoneEtude, resultats, ...rapport } = publicationSiteSansZone(p).rapport;
+  const { limites } = p.rapport;
+  if (lecture === "montree") {
+    return { ...p, empreinteControlee: true as const, rapport: { ...rapport, limites, zoneEtude, ...(resultats ? { resultats } : {}) } };
+  }
+  return {
+    ...p, zoneRetiree: true as const, empreinteControlee: true as const,
+    rapport: {
+      ...rapport, limites: { ...limites, obligatoires: [...limites.obligatoires, { ...LIMITE_ZONE_NON_MONTREE }] },
+      ...(resultats ? { resultats: resultats.map((x) => ({ ...x, valeurs: x.valeurs && x.valeurs.filter((v) => v.unite === "%") })) } : {}),
+    },
+  };
 }

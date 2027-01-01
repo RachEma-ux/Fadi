@@ -72,11 +72,12 @@ export const autoritePortfolioStudio05: AutoritePortfolio = {
     if (!d) return null;
     const lu = await lirePublication05(String(d.publication_id), executeurDeTransaction(tx));
     if (!lu || lu.publication.projet !== d.projet_id) return null;
-    // E90 : la forme de la zone d'étude n'est lue que pour un compte qui peut exporter ce projet.
-    const acces = lu.publication.rapport.zoneEtude ? await loadProjectAccess(d.projet_id, c.utilisateur, tx) : null;
-    const forme = acces && accessAllows(acces, "export") ? await formeMontree05(String(d.publication_id), executeurDeTransaction(tx)) : null;
+    // Nom et surface de la zone d'étude, et sa forme (E90) : lus seulement par un compte qui peut exporter ce projet.
+    const acces = await loadProjectAccess(d.projet_id, c.utilisateur, tx);
+    const exporte = acces !== null && accessAllows(acces, "export");
+    const forme = exporte && lu.publication.rapport.zoneEtude ? await formeMontree05(String(d.publication_id), executeurDeTransaction(tx)) : null;
     // Contenu tel qu'enregistré à la proposition : il est relu, jamais recomposé.
     return { famille: "k5", origine: "studio05", publicationId: String(d.publication_id), publication: lu.publication, contenu: contenuK5De(d),
-      auteur: lu.ligne.auteur_id, ...(forme ? { forme } : {}) };
+      auteur: lu.ligne.auteur_id, exporte, ...(forme ? { forme } : {}) };
   },
 };

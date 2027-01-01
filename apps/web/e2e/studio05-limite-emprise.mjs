@@ -112,12 +112,11 @@ async function jouer(langue, largeur) {
     { "X-File-Name": encodeURIComponent(DOCUMENT), "Content-Type": "application/octet-stream" });
   const { file } = await deposer(CONTENU);
   const cadre = { nom: nomEtude, territoire: "Territoire fictif", question: "Question fictive ?", scenario: "A", phase: "Opportunité" };
-  const { id } = await auteur.api("POST", "/studio05/api/studies", {
-    creationId: randomUUID(), sources: [], configuration: {
-      schema: "studio05-brouillon/1", cadre, revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
-      couleurs: { Bâti: "#c8c0b4", Végétation: "#a1b59a", Eau: "#b5d3d6", Voirie: "#e5e2db" }, recit: [],
-    },
-  }, 201);
+  const configurationEtude = {
+    schema: "studio05-brouillon/1", cadre, revision: 0, references: [], poids: [0, 0, 0, 0], contraintes: true, mode: "Environnemental", vue: "Perspective",
+    couleurs: { Bâti: "#c8c0b4", Végétation: "#a1b59a", Eau: "#b5d3d6", Voirie: "#e5e2db" }, recit: [],
+  };
+  const { id } = await auteur.api("POST", "/studio05/api/studies", { creationId: randomUUID(), sources: [], configuration: configurationEtude }, 201);
   const etude = `/studio05/api/studies/${id}`;
   await auteur.api("PUT", `${etude}/rattachement`, { projectId: projet.id });
 
@@ -235,6 +234,28 @@ async function jouer(langue, largeur) {
   await section.getByRole("button", { name: T.reprendre, exact: true }).click();
   await detail.getByText(T.reprise, { exact: true }).waitFor();
   await duProjet(T.projet(nomEtude, publication));
+
+  // --- Le nom du document suit le droit d'export du projet, relu à chaque lecture, y compris pour l'auteur d'une étude.
+  const membre = await compte("membre");
+  const { invitation } = await auteur.api("POST", `/projects/${projet.id}/members`, { email: membre.email, role: "editeur" }, 202);
+  await membre.api("POST", `/notifications/invitations/${invitation.id}/accept`, {});
+  const { id: sienne } = await membre.api("POST", "/studio05/api/studies", { creationId: randomUUID(), sources: [], configuration: configurationEtude }, 201);
+  const siennes = `/studio05/api/studies/${sienne}`;
+  await membre.api("PUT", `${siennes}/rattachement`, { projectId: projet.id });
+  const { revision: portee } = await membre.api("PUT", siennes, { requestId: randomUUID(), expectedRevision: 1, sources: [], configuration: configurationEtude,
+    limiteEmprise: { valeurM2: 450, fichier: (await auteur.api("GET", `${etude}/versions/${await revision()}/limite-emprise`)).limite.fichier, reference: "Article 7", dateDocument: null } });
+  const { id: saPublication } = await membre.api("POST", `${siennes}/publications`, { requestId: randomUUID(), revision: portee, conclusion: null, limites: [] }, 201);
+  const lectures = [`/projects/${projet.id}/limite-emprise`, siennes, `${siennes}/versions/${portee}`, `${siennes}/versions/${portee}/export`,
+    `${siennes}/publications/${saPublication}`, `${siennes}/versions/${portee}/limite-emprise`];
+  const { rows: [{ id: idMembre }] } = await sql.query("SELECT id FROM users WHERE email = $1", [membre.email]);
+  for (const canExport of [true, false, true]) {
+    await auteur.api("PATCH", `/projects/${projet.id}/members/${idMembre}`, { role: "lecteur", canExport });
+    const nommees = [];
+    for (const chemin of lectures) if (JSON.stringify(await membre.api("GET", chemin)).includes(DOCUMENT)) nommees.push(chemin);
+    assert.deepEqual(nommees, canExport ? lectures : [], "Lectures qui nomment le document");
+    const { limite: servie } = await membre.api("GET", lectures[0]);
+    assert.deepEqual([servie.valeurM2, servie.reference, servie.documentNom], [450, "Article 7", canExport ? DOCUMENT : "Nom non montré"]);
+  }
 
   // --- L'approbation est retirée : l'attestation tombe, avec sa raison.
   await admin.api("POST", `/studio05/api/decisions/${demande}`, { etat: "retiree", motif: "Motif fictif." });

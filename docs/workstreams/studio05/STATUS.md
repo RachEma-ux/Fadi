@@ -218,3 +218,12 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
 - Clavier : flèches entre le champ et les résultats, Entrée prend le premier, Échap referme.
 - Preuves : `apps/web/e2e/studio05-globe.mjs` (fonction `recherche`), `apps/api/src/routes/geodata.test.ts` (suite de base,
   en CI).
+
+### Lecture de la zone d'étude selon le lecteur (1.01.2027)
+
+- Décidé par le serveur (`lectureZoneSite`, `publicationSitePourLecteur`) pour le Portfolio et la demande d'approbation : nom et surface pour qui peut
+  exporter, forme si l'auteur la montre, identifiants et révisions de zone pour l'auteur seul ; les autres membres lisent « Zone d'étude non montrée ».
+- Une publication qui désigne une zone sans figer son nom ni sa surface reste « non montrée » pour tout autre que son auteur, même avec l'export.
+- Le nom du document d'une limite d'emprise suit le même droit dans chaque lecture (`limiteServie`).
+- Essais : `studio05-publication.test.ts`, `transmission-studio-parcours.test.ts`, suite DB-3 des publications ; recettes `parcours-portfolio`,
+  `studio05-zone-etude`, `studio05-limite-emprise`.

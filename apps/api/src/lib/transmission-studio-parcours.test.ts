@@ -261,7 +261,7 @@ describe("publication Studio 05 reçue par le Portfolio", () => {
     }, contexte, { famille: "k5", decision: "s05-7" });
     expect(element).toEqual({
       ref: { famille: "k5", decision: "s05-7", sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
-      titre: "Étude de recette", revision: "3", chemin: null, conclusions: ["Conclusion de recette."],
+      titre: "Étude de recette", revision: "3", chemin: null, conclusions: ["Conclusion de recette."], zoneNonMontree: true,
     });
   });
 });
@@ -349,8 +349,8 @@ const droits05 = {
   famille: "k5", origine: "studio05", contexte: { dossier: "A", projetStudio: "A" }, lecteur: "destinataire", droitsK5: relectures,
 } satisfies DroitsPortfolio;
 // Par défaut, le lecteur (« destinataire ») est l'auteur de la publication.
-const lire05 = (recit: unknown[], auteur = "destinataire", zoneEtude?: unknown) => qualifierElementPortfolio(tx, {
-  ...autoriteDeRecette({ famille: "k5", origine: "studio05", publicationId: "40", publication: pub05(recit, zoneEtude), contenu: contenu05, auteur },
+const lire05 = (recit: unknown[], auteur = "destinataire", zoneEtude?: unknown, exporte?: boolean) => qualifierElementPortfolio(tx, {
+  ...autoriteDeRecette({ famille: "k5", origine: "studio05", publicationId: "40", publication: pub05(recit, zoneEtude), contenu: contenu05, auteur, ...(exporte === undefined ? {} : { exporte }) },
     decision05, droits05),
   familles: ["k5"],
 }, contexte, id05);
@@ -389,14 +389,34 @@ describe("GDE-L12c : diagrammes cités par une publication Studio 05, reçus par
 
   it("dit à tout autre lecteur que l'auteur « réservé », sans identifiant ; la zone d'étude passe par nom et surface, hors empreinte", async () => {
     const recit = [carte("c-1", { genre: "diagramme", diagramme: diagramme("d-a", 3, 2) }), carte("c-2", { genre: "diagramme", diagramme: diagramme("d-b", 1, 2) })];
-    const membre = await lire05(recit, "auteur-de-l-etude", { nom: "Zone nord", surfaceM2: 1235 });
+    const membre = await lire05(recit, "auteur-de-l-etude", { nom: "Zone nord", surfaceM2: 1235 }, true);
     expect(membre?.diagrammes).toEqual([{ reserve: "auteur" }, { reserve: "auteur" }]);
     expect(JSON.stringify(membre)).not.toMatch(/d-a|d-b|z-1/);
     expect(membre?.zoneEtude).toEqual({ nom: "Zone nord", surfaceM2: 1235 });
+    expect(membre).not.toHaveProperty("zoneNonMontree");
     expect(membre?.ref.sha256).toBe((await lire05(recit))?.ref.sha256);
     // Auteur inconnu de la source : réservé aussi (jamais l'adresse par défaut).
     const sansAuteur = await qualifierElementPortfolio(tx, { ...autoriteDeRecette({ famille: "k5", origine: "studio05", publicationId: "40",
       publication: pub05(recit), contenu: contenu05 }, decision05, droits05), familles: ["k5"] }, contexte, id05);
     expect(sansAuteur?.diagrammes).toEqual([{ reserve: "auteur" }, { reserve: "auteur" }]);
+  });
+
+  const situation = [carte("c-1", { genre: "situation", zone: { id: "z-1", revision: 2 } })];
+  const figee = { nom: "Zone nord", surfaceM2: 1235 };
+  it.each([
+    ["nom et surface figés, membre qui peut exporter", figee, "autre", true, figee, undefined],
+    ["nom et surface figés, membre sans ce droit", figee, "autre", false, undefined, true],
+    ["nom et surface figés, droit non précisé", figee, "autre", undefined, undefined, true],
+    ["nom et surface figés, auteur", figee, "destinataire", false, figee, undefined],
+    ["zone désignée sans nom ni surface figés, membre qui peut exporter", undefined, "autre", true, undefined, true],
+    ["zone désignée sans nom ni surface figés, membre sans ce droit", undefined, "autre", false, undefined, true],
+    ["zone désignée sans nom ni surface figés, auteur", undefined, "destinataire", true, undefined, undefined],
+  ])("zone d'étude, %s", async (_cas, zone, auteur, exporte, lue, nonMontree) => {
+    const element = await lire05(situation, auteur, zone, exporte);
+    expect([element?.zoneEtude, element?.zoneNonMontree]).toEqual([lue, nonMontree]);
+  });
+
+  it("ne dit rien de la zone d'étude quand la publication n'en désigne aucune", async () => {
+    expect(await lire05([], "autre", undefined, false)).not.toHaveProperty("zoneNonMontree");
   });
 });

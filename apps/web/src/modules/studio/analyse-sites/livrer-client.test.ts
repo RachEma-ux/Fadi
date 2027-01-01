@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE } from "@parcours/domain-model";
+import { LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE, LIMITE_ZONE_NON_MONTREE } from "@parcours/domain-model";
 import dico from "../../../lib/i18n/en.json";
 import {
   cartesRefusees, corpsPublication, dateForme, htmlPublication, limitesDesMesures, lirePublication, lirePublications, lireRattachement, lireSuspension, lireTransmissions,
@@ -117,7 +117,11 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
     expect(html).not.toMatch(/<script|https?:\/\/|src=/);
     expect(html).toContain(MESSAGES_LIVRER.exportPasRemise);
     expect(html).toContain(LIMITE_RESULTATS_SITE.texte);
-    expect(html).not.toContain("Zone d’étude");
+    // E66 : la zone citée sans nom ni surface figés n'entre pas dans le fichier ; la limite écrite le dit, une fois.
+    expect(html.split(LIMITE_ZONE_NON_MONTREE.texte)).toHaveLength(2);
+    expect(html).not.toContain("z1");
+    const servie = lirePublication(publication({ limites: { obligatoires: [LIMITE_ZONE_NON_MONTREE], declarees: [] } }))!;
+    expect(servie.rapport.obligatoires).toEqual([LIMITE_ZONE_NON_MONTREE]);
   });
 
   it("E90 : lit l'état de la forme de chaque publication, et n'exporte le dessin que si elle est montrée", () => {
@@ -141,6 +145,7 @@ describe("ASP-L14e · client de l'onglet Livrer", () => {
   it("lit et exporte la zone d'étude d'une publication par son nom et sa surface seulement", () => {
     const lu = lirePublication(publication({ zoneEtude: { nom: "Zone <nord>", surfaceM2: 1235 } }));
     expect(lu?.rapport.zoneEtude).toEqual({ nom: "Zone <nord>", surfaceM2: 1235 });
+    expect(htmlPublication(lu!, "P.118")).not.toContain(LIMITE_ZONE_NON_MONTREE.texte);
     expect(htmlPublication(lu!, "P.118")).toContain("<p>Zone d’étude : Zone &lt;nord&gt;, 1\u202f235 m²</p>");
     expect(lirePublication(publication({ zoneEtude: { nom: "Z", surfaceM2: -1 } }))).toBeNull();
     expect(lirePublication(publication())?.rapport.zoneEtude).toBeNull();

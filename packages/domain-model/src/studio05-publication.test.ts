@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { lireContenuK5 } from "./contrat-etudes-studio-k5.js";
 import {
   canoniqueSite, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT,
-  LIMITE_RESULTATS_SITE, limitesObligatoiresSite, memePublicationSite, publierRapportSite, referenceK5PublicationSite,
+  LIMITE_RESULTATS_SITE, LIMITE_ZONE_NON_MONTREE, limitesObligatoiresSite, memePublicationSite, publicationSitePourLecteur, publicationSiteSansZone, publierRapportSite, referenceK5PublicationSite,
   type RevisionScelleeSite,
 } from "./studio05-publication.js";
 import { resultatDepuisRatio } from "./studio05-resultat.js";
@@ -267,5 +267,79 @@ describe("Studio 05 · contenu K5 d'une publication (ASP-L14c)", () => {
     expect(lireContenuK5(c.contenu, portee, { ...decision, etat: "approuvee" }, droits).ok).toBe(true);
     expect(lireContenuK5(c.contenu, portee, { ...decision, etat: "non-validee" }, droits).ok).toBe(false);
     expect(lireContenuK5(c.contenu, portee, { ...decision, etat: "retiree" }, droits).ok).toBe(false);
+  });
+});
+
+describe("E66 · zone d'étude lue par un autre compte que l'auteur", () => {
+  const repere = { type: "geographic", crs: "OGC:CRS84" } as const;
+  const perimetre = (role: "parcelle-juridique" | "zone-etude" | "contexte" | "comparaison", id: string) => ({
+    role, geometrie: { id, revision: "7" }, repere, surfaceDeclaree: null, surfaceMesuree: { m2: 1234.5, source: { id, revision: "7" } },
+  });
+  const carte = (id: string, reference: unknown) => ({ format: "studio05-recit/2", id, titre: id, legende: "", mode: "Environnemental", vue: "Plan 2D", reference });
+  const publicationDe = (perimetres: unknown[], recit: unknown[]) => ({
+    format: "studio05.publication-site/1", etude: "5", etudeRevision: 1, projet: "p", empreinte: "a".repeat(64),
+    rapport: {
+      contexteSite: perimetres.length ? { format: "fadi.site-context/1", site: { id: "site-1", revision: "1" }, perimetres, transformations: [] } : null,
+      recit, limites: { obligatoires: [LIMITE_RESULTATS_SITE], declarees: ["Limite déclarée."] },
+    },
+  }) as unknown as Parameters<typeof publicationSiteSansZone>[0];
+
+  it("retire identifiant, révision et surface des zones, garde la parcelle et le contour estimé, et l'écrit", () => {
+    const parcelle = perimetre("parcelle-juridique", "parcelle"), estime = { ...perimetre("zone-etude", "contour"), estimee: true };
+    const lue = publicationSiteSansZone(publicationDe(
+      [parcelle, estime, perimetre("zone-etude", "zone-privee"), perimetre("contexte", "zone-privee"), perimetre("comparaison", "zone-privee")],
+      [carte("plan", { genre: "diagramme", diagramme: { format: "geospatial-diagram/1", id: "d-1", revision: 3, zone: { id: "zone-privee", revision: 7 }, empreinte: "b".repeat(64) } }),
+        carte("situation", { genre: "situation", zone: { id: "zone-privee", revision: 7 } })]));
+    expect(lue).toMatchObject({ zoneRetiree: true, empreinteControlee: true, empreinte: "a".repeat(64), rapport: { contexteSite: { perimetres: [parcelle, estime] } } });
+    expect(JSON.stringify(lue)).not.toContain("zone-privee");
+    expect(lue.rapport.recit.map((c) => c.reference)).toEqual([
+      { genre: "diagramme", diagramme: { format: "geospatial-diagram/1", id: "d-1", revision: 3, empreinte: "b".repeat(64) } }, { genre: "situation" }]);
+    expect(lue.rapport.limites).toEqual({ obligatoires: [LIMITE_RESULTATS_SITE, LIMITE_ZONE_NON_MONTREE], declarees: ["Limite déclarée."] });
+  });
+
+  it("rend telle quelle une publication qui ne désigne aucune zone", () => {
+    const p = publicationDe([perimetre("parcelle-juridique", "parcelle")], [carte("r", { genre: "resultat", resultat: { id: "r", revision: "1" }, representation: { id: "x", revision: "1" } })]);
+    expect(publicationSiteSansZone(p)).toBe(p);
+  });
+
+  const diagrammeCite = carte("plan", { genre: "diagramme", diagramme: { format: "geospatial-diagram/1", id: "d-1", revision: 3, zone: { id: "zone-privee", revision: 7 }, empreinte: "b".repeat(64) } });
+  const avecZoneFigee = () => {
+    const p = publicationDe([], [diagrammeCite]);
+    const valeurs = [{ grandeur: "pourcentage", valeur: 40, unite: "%" }, { grandeur: "denominateur", valeur: 1235, unite: "m2" }];
+    return { ...p, rapport: { ...p.rapport, zoneEtude: { nom: "Zone nord", surfaceM2: 1235 }, resultats: [{ carte: "r", valeurs }, { carte: "s", valeurs: null }] } } as unknown as typeof p;
+  };
+  const LIMITES_LUES = (p: ReturnType<typeof publicationSitePourLecteur>) => p.rapport.limites.obligatoires.map((l) => l.code);
+
+  it("nom et surface figés : lus par qui peut exporter, sans identifiant de zone", () => {
+    const lue = publicationSitePourLecteur(avecZoneFigee(), { auteur: false, exporte: true });
+    expect(lue.rapport.zoneEtude).toEqual({ nom: "Zone nord", surfaceM2: 1235 });
+    expect(JSON.stringify(lue)).not.toContain("zone-privee");
+    expect(lue.rapport.resultats).toEqual(avecZoneFigee().rapport.resultats);
+    expect(LIMITES_LUES(lue)).toEqual([LIMITE_RESULTATS_SITE.code]);
+  });
+
+  it("nom et surface figés : sans droit d'export, ni nom, ni surface, pas même par une mesure", () => {
+    const lue = publicationSitePourLecteur(avecZoneFigee(), { auteur: false, exporte: false });
+    expect(lue.rapport).not.toHaveProperty("zoneEtude");
+    expect(JSON.stringify(lue)).not.toMatch(/Zone nord|1235|zone-privee/);
+    expect(lue.rapport.resultats?.map((r) => r.valeurs)).toEqual([[{ grandeur: "pourcentage", valeur: 40, unite: "%" }], null]);
+    expect(LIMITES_LUES(lue)).toEqual([LIMITE_RESULTATS_SITE.code, LIMITE_ZONE_NON_MONTREE.code]);
+  });
+
+  it.each([true, false])("zone désignée sans nom ni surface figés : non montrée à tout autre que l'auteur (export : %s)", (exporte) => {
+    const p = publicationDe([perimetre("zone-etude", "zone-privee")], [diagrammeCite]);
+    const lue = publicationSitePourLecteur(p, { auteur: false, exporte });
+    expect(lue.rapport).not.toHaveProperty("zoneEtude");
+    expect(JSON.stringify(lue)).not.toMatch(/zone-privee|1234/);
+    expect(LIMITES_LUES(lue)).toEqual([LIMITE_RESULTATS_SITE.code, LIMITE_ZONE_NON_MONTREE.code]);
+  });
+
+  it("rend l'original à l'auteur, et à tous une publication sans zone", () => {
+    const p = avecZoneFigee(), ancienne = publicationDe([perimetre("zone-etude", "zone-privee")], []), sans = publicationDe([], []);
+    for (const exporte of [true, false]) {
+      expect(publicationSitePourLecteur(p, { auteur: true, exporte })).toBe(p);
+      expect(publicationSitePourLecteur(ancienne, { auteur: true, exporte })).toBe(ancienne);
+      expect(publicationSitePourLecteur(sans, { auteur: false, exporte })).toBe(sans);
+    }
   });
 });

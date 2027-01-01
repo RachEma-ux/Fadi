@@ -62,7 +62,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
   cleReferenceRecit, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireContenuK5, PREFIXE_STUDIO05,
-  publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
+  publicationSitePourLecteur, publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
   type RevisionEtude, type SelectionContexteStudio05, lireContourForme, type ContourForme, type EtatForme,
 } from "@parcours/domain-model";
 import { texteSitue } from "@parcours/sandbox-planche-model";
@@ -74,7 +74,7 @@ import { contourZoneEtude, resoudreContexteStudio05, zoneEtudePubliee } from "..
 import {
   confirmerRecit05, diagrammesCitesLisibles, diagrammesHorsZone, relireRecit05, resultatsCites05, type CarteIndisponible,
 } from "../lib/studio05-recit-relecture.js";
-import { confirmerDocument, fichierDuDocument, limiteRetenueProjet, projetPermis05 } from "../lib/studio05-limite-emprise.js";
+import { confirmerDocument, fichierDuDocument, limiteRetenueProjet, limiteServie, projetPermis05 } from "../lib/studio05-limite-emprise.js";
 import { identiteDeProjet, identitesDeProjets, NOM_MASQUE, publicationPour, type IdentiteDeProjet } from "../lib/position-projet.js";
 import { lireDecisionTransmission } from "../lib/decision-transmission.js";
 import { sourcesNonTransmissibles } from "../lib/studio06-sources.js";
@@ -432,7 +432,8 @@ studio05PublicationsRouter.get("/:id/publications/:pid", async (req, res) => {
   if (droits) return erreur(res, 422, droits, MESSAGES_PUBLICATION[droits]);
   const forme = await projetPermis05(etude.projet, utilisateur, "export") ? await formeMontree05(pid) : null;
   res.json({
-    id: pid, publieLe: lu.ligne.publie_le, publication: lu.publication, forme,
+    id: pid, publieLe: lu.ligne.publie_le, forme,
+    publication: { ...lu.publication, rapport: await limiteServie(lu.publication.rapport, etude.projet, utilisateur) },
     situation: etude.revision === lu.publication.etudeRevision ? "a-jour" : "revision-posterieure",
   });
 });
@@ -688,7 +689,10 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   // Règle D-2 / UM-4 : le rôle plateforme seul ne donne jamais accès au contenu d'un projet. Sans accès au projet,
   // l'administrateur décide sur les références et les empreintes ; le rapport ne lui est servi que s'il lit le projet.
   const lisible = !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read")
-    ? await publicationPour(d.projet_id, req.user!.id, lu.publication, d.conclusions) : null;
+    // La zone d'étude suit le droit d'export du lecteur ; ses identifiants ne vont qu'à l'auteur.
+    ? await publicationPour(d.projet_id, req.user!.id, publicationSitePourLecteur(lu.publication, {
+      auteur: String(lu.ligne.auteur_id) === req.user!.id, exporte: await projetPermis05(d.projet_id, req.user!.id, "export"),
+    }), d.conclusions) : null;
   // Revue P1 (7920224172) : le texte des conclusions est celui du rapport de l'auteur ; sans lecture du projet,
   // l'administrateur n'en reçoit que la référence (comme Studio 06) ; l'empreinte de la publication la couvre.
   const conclusions = lisible ? lisible.conclusions : d.conclusions.map(({ id, source }) => ({ id, source }));

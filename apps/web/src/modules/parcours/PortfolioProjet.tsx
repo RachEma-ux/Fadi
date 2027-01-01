@@ -92,6 +92,7 @@ function SourcePortfolio({ element }: { element: ElementPortfolio }) {
       ) : null}
       {element.zoneEtude ? <p className="portfolio-zone-etude" data-portfolio-zone-etude><Icon name="map" />
         <span><span>{M.zoneEtudeLibelle}</span> <span translate={translateNomSaisi(element.zoneEtude.nom)}>{element.zoneEtude.nom}</span>, <span>{surfaceZoneEtude(element.zoneEtude)}</span></span></p> : null}
+      {element.zoneNonMontree ? <p className="portfolio-zone-etude" data-portfolio-zone-non-montree><Icon name="map" /><span>{M.zoneNonMontree}</span></p> : null}
       {element.zoneEtude?.contourMontre ? <FormeZoneEtude contour={element.zoneEtude.contourMontre} /> : null}
       {element.diagrammes?.length ? <DiagrammesCites diagrammes={element.diagrammes} /> : null}
       {element.chemin && (

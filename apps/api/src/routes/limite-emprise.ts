@@ -9,7 +9,7 @@
  */
 import { Router } from "express";
 import { projectOr404 } from "../lib/owned-project.js";
-import { limiteRetenueProjet } from "../lib/studio05-limite-emprise.js";
+import { limiteRetenueProjet, limiteServie } from "../lib/studio05-limite-emprise.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lirePublication05 } from "./analyse-sites-publications.js";
 
@@ -28,6 +28,7 @@ limiteEmpriseRouter.get("/", async (req, res) => {
   if (etat !== "attestee" || !retenue || !origine) {
     return res.json({ etat: etat === "attestee" ? "modifiee" : etat, limite: null, precedente: precedente && origine ? { ...origine, reprenable } : null });
   }
-  const { valeurM2, document, reference, dateDocument } = retenue.limite;
+  // Le document ne s'ouvre qu'avec le droit d'export : son nom aussi.
+  const { valeurM2, document, reference, dateDocument } = (await limiteServie({ limiteEmprise: retenue.limite }, project.id, req.user!.id)).limiteEmprise;
   res.json({ etat, limite: { valeurM2, documentNom: document.nom, reference, dateDocument, ...origine }, precedente: null });
 });

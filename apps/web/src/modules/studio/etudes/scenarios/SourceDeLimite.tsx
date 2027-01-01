@@ -1,4 +1,5 @@
 import type { LimitePrecedente, LimiteProjet, LimiteRetenue } from "./limite-projet";
+import { translateNomSaisi } from "../../../../lib/i18n/nom-saisi";
 import type { LectureProjet } from "./lectures-projet";
 import { DEUX_POINTS, MESSAGES_SCENARIOS as M } from "./messages";
 
@@ -6,7 +7,7 @@ import { DEUX_POINTS, MESSAGES_SCENARIOS as M } from "./messages";
 export function SourceDeLimite({ limite }: { limite: LimiteRetenue }) {
   return (
     <small>
-      <span>{M.source}</span>{DEUX_POINTS}<span translate="no">{limite.document}, {limite.reference}</span><br />
+      <span>{M.source}</span>{DEUX_POINTS}<span translate={translateNomSaisi(limite.document)}>{limite.document}</span><span translate="no">, {limite.reference}</span><br />
       <span>{M.etude}</span>{DEUX_POINTS}<span translate="no">{limite.etude}</span>{" / "}
       <span>{M.publication}</span>{" "}<span translate="no">{limite.publication}</span>
     </small>

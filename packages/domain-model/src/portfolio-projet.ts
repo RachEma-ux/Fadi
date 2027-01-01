@@ -32,6 +32,8 @@ export interface ElementPortfolio {
    * son contour en mètres depuis son propre centre, si l'auteur la montre et si le lecteur peut exporter.
    */
   zoneEtude?: { readonly nom: string; readonly surfaceM2: number | null; readonly contourMontre?: ContourForme };
+  /** Zone d'étude que ce lecteur ne lit pas : ni nom, ni surface, seulement « Zone d'étude non montrée ». */
+  zoneNonMontree?: true;
 }
 
 /**

@@ -101,6 +101,9 @@ describe("GDE-L12c · diagrammes GeoData cités par une publication Studio 05", 
     expect(lecture([{ ...publication, zoneEtude: { nom: "Zone nord", surfaceM2: null } }]))
       .toMatch(/<span translate="no">Zone nord<\/span>, <span>surface non évaluée<\/span>/);
     expect(lecture([publication])).not.toContain("portfolio-zone-etude");
+    const masquee = lecture([{ ...publication, zoneNonMontree: true }]);
+    expect(masquee).toMatch(/data-portfolio-zone-non-montree="true">.*<span>Zone d’étude non montrée<\/span>/);
+    expect(masquee).not.toContain("data-portfolio-zone-etude");
   });
 
   it("n'ajoute rien à une publication sans diagramme cité", () => {

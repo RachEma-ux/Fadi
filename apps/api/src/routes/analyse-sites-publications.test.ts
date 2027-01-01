@@ -1,10 +1,10 @@
 /**
  * ASP-L14 (Studio 05) : rattachement, publication figée, décision K5 et réception Portfolio (DB-3).
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ReferenceDiagrammeEtudeSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
+import { contenuCanoniqueSite, ReferenceDiagrammeEtudeSchema, type ConfigurationStudio05, type RapportSite } from "@parcours/domain-model";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { db, pool } from "../db/client.js";
@@ -679,6 +679,11 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const retenue = { etat: "attestee", limite: { valeurM2: 450, documentNom: "Règlement fictif.pdf", reference: "Article 7", etudeNom: "Étude avec limite", publication: p2.publication } };
     expect(await duProjet()).toMatchObject(retenue);
     expect(await duProjet(admin.session)).toMatchObject(retenue);
+    // Sans le droit d'export, le document n'est pas nommé ; la valeur, la page et la date restent.
+    await exportAccordeEnBase(pa, admin.id, false);
+    expect(await duProjet(admin.session)).toMatchObject({ ...retenue, limite: { ...retenue.limite, documentNom: "Nom non montré", dateDocument: "2026-03-01" } });
+    await exportAccordeEnBase(pa, admin.id, true);
+    expect(await duProjet(admin.session)).toMatchObject(retenue);
 
     // La limite change dans l'étude, puis revient.
     await enregistrer({ limiteEmprise: saisie(fichier, 500) });
@@ -780,12 +785,19 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     await partagerEnBase(pa, admin.id, "lecteur", { canExport: false });
     const recue = async () => (await recevoir(pa, admin.id))[0];
     const sansDroit = await recue();
-    expect(sansDroit?.zoneEtude?.nom).toBe("Zone à forme");
-    expect(sansDroit?.zoneEtude).not.toHaveProperty("contourMontre");
+    expect(sansDroit).not.toHaveProperty("zoneEtude");
+    expect(sansDroit?.zoneNonMontree).toBe(true);
+    const rapportLu = async () => (await admin.session.get(`/studio05/api/decisions/${t.body.id}`)).body.publicationFigee.rapport;
+    const masque = await rapportLu();
+    expect(JSON.stringify(masque)).not.toContain("Zone à forme");
+    expect(masque.limites.obligatoires).toContainEqual({ code: "zone-non-montree", texte: "Zone d’étude non montrée" });
     expect(JSON.stringify((await admin.session.get(`/projects/${pa}/portfolio/validations`)).body)).not.toContain("contourMontre");
     await exportAccordeEnBase(pa, admin.id, true);
     const avecDroit = await recue();
+    expect(avecDroit?.zoneEtude?.nom).toBe("Zone à forme");
+    expect(avecDroit).not.toHaveProperty("zoneNonMontree");
     expect(avecDroit?.zoneEtude?.contourMontre).toEqual(forme);
+    expect((await rapportLu()).zoneEtude).toEqual(lue.publication.rapport.zoneEtude);
     expect(avecDroit?.ref.sha256).toBe(sansDroit?.ref.sha256);
 
     // Le contour ne se change pas ; seul l'auteur le retire, une fois, et il disparaît de la base.
@@ -802,6 +814,27 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect(apres.forme).toBeNull();
     expect(apres.publication).toEqual(lue.publication);
     expect((await recue())?.zoneEtude).not.toHaveProperty("contourMontre");
+
+    // Publication qui désigne une zone sans figer son nom ni sa surface : non montrée, même avec le droit d'export.
+    const { zoneEtude: _figee, ...reste } = lue.publication.rapport;
+    const ancien = { ...reste, contexteSite: { format: "fadi.site-context/1", site, transformations: [], perimetres: [{ role: "zone-etude", geometrie: zone,
+      repere: { type: "geographic", crs: "OGC:CRS84" }, surfaceDeclaree: null, surfaceMesuree: { m2: 1234.5, source: zone } }] } } as unknown as RapportSite;
+    const { rows: [inseree] } = await pool.query<{ id: string }>(
+      "INSERT INTO studio05_publications (etude_id, revision, projet_id, requete_id, empreinte, rapport) VALUES ($1, 1, $2, $3, $4, $5::jsonb) RETURNING id",
+      [id, pa, randomUUID(), createHash("sha256").update(contenuCanoniqueSite(ancien)).digest("hex"), JSON.stringify(ancien)]);
+    const ta = await a.client.post(`${base}/${inseree!.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect(ta.status).toBe(201);
+    expect((await admin.session.post(`/studio05/api/decisions/${ta.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
+    for (const canExport of [true, false]) {
+      await exportAccordeEnBase(pa, admin.id, canExport);
+      const lus = [(await recevoir(pa, admin.id)).find((e) => e.ref.decision === `s05-${ta.body.id}`),
+        (await admin.session.get(`/studio05/api/decisions/${ta.body.id}`)).body.publicationFigee];
+      expect(lus[0]).toMatchObject({ zoneNonMontree: true });
+      expect(lus[1].rapport.limites.obligatoires).toContainEqual({ code: "zone-non-montree", texte: "Zone d’étude non montrée" });
+      expect(JSON.stringify(lus)).not.toMatch(/"zoneEtude"|1234|"surfaceMesuree"/);
+      expect(JSON.stringify(lus)).not.toContain(JSON.stringify(zone));
+    }
+    expect((await a.client.get(`${base}/${inseree!.id}`)).body.publication.rapport.contexteSite).toEqual(ancien.contexteSite);
     // Le journal dit le geste, jamais le contour.
     const traces = await pool.query("SELECT action, metadata FROM admin.audit_log WHERE actor_id = $1 AND action IN ('studio05.publication.created', 'studio05.publication.shape_withdrawn') ORDER BY id", [a.id]);
     expect(traces.rows).toHaveLength(3);

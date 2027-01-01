@@ -11,6 +11,7 @@ import { FORMAT_LIMITE_EMPRISE, LimiteEmpriseSchema, limiteDuProjet, memeLimiteE
 import * as schemaDb from "../db/schema.js";
 import { requete, type Executeur } from "./geodata/acces.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "./owned-project.js";
+import { NOM_MASQUE } from "./position-projet.js";
 
 /** Droit du compte sur le projet, relu dans la transaction de l'appelant quand `client` est fourni. */
 export async function projetPermis05(projet: string, utilisateur: string, besoin: ProjectNeed, client?: PoolClient): Promise<boolean> {
@@ -48,6 +49,16 @@ export async function composerLimite(ex: PoolClient, utilisateur: string, projet
     format: FORMAT_LIMITE_EMPRISE, valeurM2: s.valeurM2, document: { nom: f.nom, empreinte: f.empreinte },
     reference: s.reference, dateDocument: s.dateDocument,
   };
+}
+
+/**
+ * Contenu (configuration, rapport) tel que ce compte peut le lire : le nom du document de la limite, libre et souvent
+ * parlant, suit le droit d'export du projet, comme le document. Son empreinte, sa page et sa date restent.
+ */
+export async function limiteServie<T extends { readonly limiteEmprise?: LimiteEmprise }>(contenu: T, projet: string | null, utilisateur: string): Promise<T> {
+  const limite = contenu.limiteEmprise;
+  if (!limite || (projet !== null && await projetPermis05(projet, utilisateur, "export"))) return contenu;
+  return { ...contenu, limiteEmprise: { ...limite, document: { ...limite.document, nom: NOM_MASQUE } } };
 }
 
 /** Limite portée par un JSON enregistré (configuration ou rapport) ; illisible : absente. */

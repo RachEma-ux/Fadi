@@ -5,7 +5,7 @@
  * Rien n'est inventé : une réponse mal formée est ignorée (liste) ou refusée (`null`), jamais complétée. Le rapport
  * affiché est celui que le serveur a relu sur son empreinte ; l'écran n'en recalcule rien.
  */
-import { dessinForme, lireContourForme, longueurEchelle, type ContourForme, type EtatForme } from "@parcours/domain-model";
+import { designeZoneGeoData, dessinForme, LIMITE_ZONE_NON_MONTREE, lireContourForme, SiteContextSchema, type CarteRecit, longueurEchelle, type ContourForme, type EtatForme } from "@parcours/domain-model";
 import { FLECHE_NORD, LIBELLES_FORME } from "../../../components/FormeZoneEtude";
 import { MESSAGES_ENVOI, MESSAGES_LIVRER as M, MESSAGES_MESURES_PUBLIEES as P } from "./messages";
 import { MESSAGES_RECIT } from "./messages-recit";
@@ -195,6 +195,10 @@ export function lireRapport(p: unknown): RapportLu | null {
   if (zoneEtude === undefined) return null;
   if (sources.some((s) => s === null) || obligatoires.some((l) => l === null) || declarees.length !== r.limites.declarees.length
     || recit === null || mesures === null || !(r.conclusion === null || texte(r.conclusion))) return null;
+  // E66 : une publication qui désigne une zone sans figer son nom ni sa surface le dit, à l'écran comme dans le document.
+  const contexte = SiteContextSchema.safeParse(r.contexteSite);
+  if (!zoneEtude && !obligatoires.some((l) => l?.code === LIMITE_ZONE_NON_MONTREE.code)
+    && designeZoneGeoData({ contexteSite: contexte.success ? contexte.data : null, recit: r.recit as CarteRecit[] })) obligatoires.push({ ...LIMITE_ZONE_NON_MONTREE });
   return {
     etudeRevision: p.etudeRevision, projet: p.projet, empreinte: p.empreinte,
     cadre: { nom: c.nom as string, question: c.question as string, territoire: c.territoire as string, phase: c.phase as string, scenario: c.scenario as string },
