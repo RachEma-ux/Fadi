@@ -2,8 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RevisionEtude } from "@parcours/domain-model";
 import { apiRequest } from "../../../lib/api";
 import {
+  apresRecherche,
   couplesSite,
   declarationQualifiee,
+  filtrerRegistre,
   qualifierReference,
   retenirReference,
   retirerReference,
@@ -12,14 +14,7 @@ import {
   type ReferenceSiteEtude,
 } from "./references-etude";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
-
-interface FicheDocumentaire {
-  id: string;
-  producteur: string;
-  jeu_ou_service: string;
-  niveau_preuve: string;
-  licence_indicative: string;
-}
+import { QualificationFiche, QualificationReference, QualificationVersion, type FicheDocumentaire } from "./TableauQualification";
 
 interface PageVersions {
   couches: CoucheSource[];
@@ -80,11 +75,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
 
   const page = versions.etat === "prete" ? versions.valeur : null;
   const choix = page?.couches.find(couche => couche.id === selection);
-  const requeteDocumentaire = recherche.trim().toLocaleLowerCase();
-  const fiches = registre.etat === "prete"
-    ? registre.valeur.filter(fiche =>
-        (fiche.jeu_ou_service + " " + fiche.producteur).toLocaleLowerCase().includes(requeteDocumentaire))
-    : [];
+  const fiches = registre.etat === "prete" ? filtrerRegistre(registre.valeur, recherche) : [];
   const aQualifier = etat.references.filter(ref => !declarationQualifiee(ref, etat.sources));
 
   const pairesSite = [...new Map(couplesSite(referenceSite).map(source =>
@@ -161,9 +152,11 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
         <label>
           {M.rechercherSource}
           <input type="search" value={recherche} onChange={event => {
-            setRecherche(event.target.value);
-            setDeparts([0]);
-            setSelection("");
+            const suite = apresRecherche(event.target.value);
+            setRecherche(suite.recherche);
+            setDeparts(suite.departs);
+            setSelection(suite.selection);
+            setAncienne(suite.ancienne);
           }} />
         </label>
         <label>
@@ -172,12 +165,13 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
             <option value="">{M.choisirVersion}</option>
             {page?.couches.map(couche => (
               <option key={couche.id} value={couche.id} translate="no">
-                {couche.version.source.titre} / {couche.titre} / {couche.version.libelle} / {couche.version.id}
+                {couche.version.source.titre} / {couche.titre} / {couche.version.libelle}
               </option>
             ))}
           </select>
         </label>
         {choix?.version.qualification?.etat === "provisoire" && <p>{M.sourceProvisoire}</p>}
+        {choix && <QualificationVersion key={choix.version.id} couche={choix} />}
         {versions.etat === "chargement" && <p role="status">{M.operation}</p>}
         {versions.etat === "erreur" && (
           <button type="button" onClick={() => setRelireVersions(n => n + 1)}>{M.reessayer}</button>
@@ -236,6 +230,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
                     if (ancienne === ref.id) setAncienne("");
                     modifier(retirerReference(etat, ref));
                   }}>{M.retirer}</button>
+                  {declarationQualifiee(ref, etat.sources) && <QualificationReference source={{ id: ref.id, revision: ref.empreinte }} />}
                 </li>
               ))}
             </ul>
@@ -268,7 +263,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
               <small translate="no">{fiche.producteur}</small>
               <h3 translate="no">{fiche.jeu_ou_service}</h3>
               <p translate="no">{fiche.niveau_preuve} / {fiche.licence_indicative}</p>
-              <p>{M.aQualifier}</p>
+              <QualificationFiche fiche={fiche} />
             </article>
           ))}
         </div>

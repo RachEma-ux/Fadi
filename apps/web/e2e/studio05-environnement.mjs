@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { listeFamilles } from "./lib-sections-pliees.mjs";
 
 const OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -74,7 +75,7 @@ async function servicesDeRecette(page, appels) {
     "/geodata/api/registre-sources": { registre: null },
     "/geodata/api/catalogue": { couches: [], suivant: null },
     "/studio05/api/catalogues/actif": { catalogue: {
-      reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
+      reference: { catalogue: { id: "recette", revision: "1" }, dateInstantane: "2024-01-01", geometrieAffichage: null, attribution: "Attribution de recette" },
       pays: [{ id: "XX", nom: "Pays de recette" }],
       fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
       notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],
@@ -181,8 +182,7 @@ async function recette(navigateur, langue, viewport) {
     await page.locator(`html[lang="${langue}"]`).waitFor({ state: "attached" });
     const t = textes[langue];
     const studio = page.locator(".analyse-sites");
-    if (mobile) await studio.getByRole("button", { name: t.familles, exact: true }).click();
-    const famille = studio.locator("#as-liste-familles button").filter({ hasText: "11 · " + t.champ });
+    const famille = (await listeFamilles(studio)).locator("button").filter({ hasText: "11 · " + t.champ });
     await famille.click();
 
     const parId = (id) => studio.locator(`#${id}, [data-testid="${id}"]`);

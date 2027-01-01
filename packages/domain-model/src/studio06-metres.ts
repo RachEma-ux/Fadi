@@ -17,6 +17,7 @@
 import {
   UNITES_GRANDEUR_METRE, type GrandeurMetre, type LienMetre, type PosteEconomique, type ScenarioEconomique, type ValeurEconomique,
 } from "./studio06-etude.js";
+import { memeUnite } from "./studio06-unites.js";
 
 type ReferenceModeleMetre = LienMetre["modele"];
 
@@ -111,7 +112,7 @@ export type PropositionActualisation = {
 };
 
 const memeValeur = (a: ValeurEconomique, b: ValeurEconomique) =>
-  a.etat === b.etat && ("valeur" in a ? "valeur" in b && a.valeur === b.valeur && a.unite === b.unite : !("valeur" in b));
+  a.etat === b.etat && ("valeur" in a ? "valeur" in b && a.valeur === b.valeur && memeUnite(a.unite, b.unite) : !("valeur" in b));
 
 /**
  * Propositions d'actualisation pour un nouveau métré du même modèle (ECO-A08) : rien n'est appliqué. Seuls les
@@ -169,7 +170,7 @@ export function controlerLiensMetre(s: ScenarioEconomique): ProblemeLienMetre[] 
     if (p.valorisation.mode !== "unitaire") return [{ code: "lien-sur-forfait", poste: p.id }];
     const q = p.valorisation.quantite;
     if (q.etat === "manquante") return [];
-    const attendu = q.etat === "observee" && q.unite === UNITES_GRANDEUR_METRE[p.metre.grandeur]
+    const attendu = q.etat === "observee" && memeUnite(q.unite, UNITES_GRANDEUR_METRE[p.metre.grandeur])
       && q.source.id === cleSource(p.metre.modele) && q.source.revision === String(p.metre.modele.revision);
     return attendu ? [] : [{ code: "quantite-hors-metre", poste: p.id }];
   });

@@ -4,7 +4,7 @@
  * courriel n'a pas pu partir (D-1), lecture du jeton d'un lien reçu (fragment `#jeton=…`, jamais envoyé ailleurs qu'au
  * corps d'une requête POST).
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "../../modules/accueil/Dialog";
 import { ApiError } from "../../lib/api";
 import { LANGUE } from "../../lib/i18n";
@@ -32,20 +32,25 @@ export function PasswordField({ id, label, value, onChange, autoComplete = "new-
 /** Le dictionnaire rend « Annuler » par « Undo » (dernière action) : ici, c'est renoncer. Libellé posé hors traduction. */
 const ANNULER = { fr: "Annuler", en: "Cancel" } as const;
 
-export function ConfirmDialog({ title, children, confirmLabel, danger = false, busy = false, confirmDisabled = false, alternative, sansAnnuler = false, onConfirm, onClose }: {
+export function ConfirmDialog({ title, children, confirmLabel, danger = false, busy = false, confirmDisabled = false, alternative, sansAnnuler = false, annulerDabord = false, onConfirm, onClose }: {
   title: string; children: ReactNode; confirmLabel: string; danger?: boolean; busy?: boolean;
   /** Confirmation incomplète (ex. adresse à ressaisir) : le bouton reste inactif. */
   confirmDisabled?: boolean;
   /** Troisième choix, qui efface quelque chose (« Abandonner… »), entre « Annuler » et la confirmation. */
   alternative?: { label: string; onClick: () => void };
   /** La confirmation n'efface rien et ramène à l'écran : « Annuler » ferait double emploi (la croix et Échap restent). */
-  sansAnnuler?: boolean; onConfirm: () => void; onClose: () => void;
+  sansAnnuler?: boolean;
+  /** Geste définitif : la fenêtre s'ouvre sur « Annuler », pour qu'un appui sur Entrée ne confirme rien. */
+  annulerDabord?: boolean; onConfirm: () => void; onClose: () => void;
 }) {
+  const annuler = useRef<HTMLButtonElement>(null);
+  // Après l'ouverture de la fenêtre native, qui donne le focus à son premier bouton, la croix.
+  useEffect(() => { if (annulerDabord) annuler.current?.focus(); }, [annulerDabord]);
   return (
     <Dialog title={title} onClose={onClose} className="confirm-dialog">
       <div>{children}</div>
       <div className="h7-actions">
-        {!sansAnnuler && <button type="button" className="button-secondary" onClick={onClose} translate="no" data-annuler>{ANNULER[LANGUE]}</button>}
+        {!sansAnnuler && <button ref={annuler} type="button" className="button-secondary" onClick={onClose} translate="no" data-annuler>{ANNULER[LANGUE]}</button>}
         {alternative && <button type="button" className="danger-button" onClick={alternative.onClick} data-alternative>{alternative.label}</button>}
         <button type="button" className={danger ? "danger-button" : "button-primary"} disabled={busy || confirmDisabled} onClick={onConfirm} data-confirm>
           {busy ? "En cours…" : confirmLabel}

@@ -26,19 +26,32 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /studio/api/planches/mises-a-jour": "ne rend que les fiches des Planches du compte",
   "POST /studio/api/planches/:id/mise-a-jour/apercu": EXPORT,
   "POST /studio/api/planches/:id/mise-a-jour": EXPORT,
+  "PUT /studio05/api/studies/:id": "rend le numéro de l'étude et sa révision ; le document d'une limite n'est lu qu'avec le droit d'export",
+  "GET /studio05/api/studies/:id": "étude du compte ; le document d'une limite n'est nommé qu'avec le droit d'export",
+  "GET /studio05/api/studies/:id/versions/:revision": "étude du compte ; le document d'une limite n'est nommé qu'avec le droit d'export",
+  "GET /studio05/api/studies/:id/versions/:revision/export": "étude du compte ; le document d'une limite n'est nommé qu'avec le droit d'export",
+  "GET /studio05/api/studies/:id/versions/:revision/limite-emprise": "étude du compte ; les fichiers du projet ne sont nommés qu'avec le droit d'export",
   "GET /studio05/api/studies/:id/rattachement": controle("projetCode projetNom", "identiteDeProjet"),
   "PUT /studio05/api/studies/:id/rattachement": "rend l'identifiant reçu",
   "POST /studio05/api/studies/:id/publications": "étude du compte, composée de ses propres données GeoData",
   "GET /studio05/api/studies/:id/publications": "étude du compte",
-  "GET /studio05/api/studies/:id/publications/:pid": "étude du compte",
+  "GET /studio05/api/studies/:id/publications/:pid": "étude du compte ; le document d'une limite n'est nommé qu'avec le droit d'export",
+  "DELETE /studio05/api/studies/:id/publications/:pid/forme": "étude du compte : rend la seule date du retrait",
   "POST /studio05/api/studies/:id/publications/:pid/transmissions": "étude du compte",
   "GET /studio05/api/studies/:id/publications/:pid/transmissions": "étude du compte",
   "GET /studio05/api/studies/:id/publications/:pid/transmissions/:did/k5": "étude du compte",
+  "GET /studio05/api/studies/:id/publications/:pid/envois": "étude du compte : mesures publiées et études économiques du même compte, sans nom de projet ni position",
+  "POST /studio05/api/studies/:id/publications/:pid/envois": "rend le reçu de l'envoi : numéros, date et empreinte",
+  "GET /studio05/api/studies/:id/publications/:pid/remises": "étude du compte : ses Planches, et les noms des dessins du projet qu'il peut modifier",
+  "POST /studio05/api/studies/:id/publications/:pid/remises": "rend le reçu : numéros, dates et nom du destinataire, que ce compte peut modifier",
+  "GET /sandbox/planches/:id/etudes-recues": "étude du compte dans sa propre Planche : son nom et sa question, tant qu'il a accès au projet",
+  "POST /studio05/api/studies/:id/remises/:rid/retrait": "rend l'identifiant et la date du retrait",
   "POST /studio05/api/studies/:id/scenarios": EXPORT,
   "GET /studio05/api/studies/:id/scenarios": EXPORT,
   "GET /studio05/api/scenarios/sources/:producteur": EXPORT,
   "GET /studio05/api/scenarios/sources/:producteur/:id": EXPORT,
-  "GET /studio05/api/decisions/:did": controle("publication conclusions", "publicationPour"),
+  "GET /studio05/api/decisions": controle("projetCode projetNom", "identitesDeProjets"),
+  "GET /studio05/api/decisions/:did": controle("projetCode projetNom publication conclusions", "identiteDeProjet", "publicationPour"),
   "POST /studio05/api/decisions/:did": "rend l'état de la décision",
   "POST /sandbox/consultations": "Planche du compte ; ses projets décident seulement si sa position peut être incluse, aucun n'est nommé",
   "PUT /sandbox/planches/:id": "les projets du site ne servent qu'à la trace des Planches ; aucun n'est nommé",
@@ -46,12 +59,14 @@ const ROUTES: Readonly<Record<string, string | Controle>> = {
   "GET /consultation/api/:jeton/textures/:empreinte": "image d'une matière de la copie servie, sans son nom de fichier",
   "GET /consultation/api/:jeton/textures/:empreinte/original": "image d'une matière de la copie servie, sans ses métadonnées",
   "GET /consultation/api/:jeton/textures/:empreinte/derives/:fichier": "image d'une matière de la copie servie, sans ses métadonnées",
+  "POST /studio05/api/decisions/:did/limite": "rend l'identifiant de la décision",
   "GET /studio06/api/etudes": "études du compte, projet désigné par son identifiant",
   "POST /studio06/api/etudes": "étude du compte",
   "GET /studio06/api/etudes/:id": controle("projet", "identiteDeProjet"),
   "GET /studio06/api/etudes/:id/versions/:revision": controle("projet", "identiteDeProjet"),
   "PUT /studio06/api/etudes/:id": "étude du compte",
   "POST /studio06/api/etudes/:id/versions/:revision/repartir": "rend le numéro de l'étude et ses révisions",
+  "GET /studio06/api/etudes/:id/mesures-recues": "étude du compte : mesures publiées par ses études de site, sans nom de projet ni position",
   "POST /studio06/api/etudes/:id/archive": "étude du compte",
   "POST /studio06/api/etudes/:id/publications": "étude du compte",
   "GET /studio06/api/etudes/:id/publications": "étude du compte",
@@ -92,7 +107,7 @@ describe("routes hors d'un projet qui touchent à un projet", () => {
     expect(touchent.filter((r) => !A_SON_PROPRIETAIRE.has(r.route)).flatMap((r) => r.identitesNues.map((x) => `« ${r.route} » lit ${x} : à écrire « AS projet_code » ou « AS projet_nom », puis à servir par identiteDeProjet`))).toEqual([]);
     // Témoin : les routes qui nomment un projet sont bien relevées, chacune avec ses deux champs.
     const nomment = Object.values(ROUTES).filter((d): d is Controle => typeof d === "object" && d.par.some((f) => f.startsWith("identite")));
-    expect(nomment).toHaveLength(9);
+    expect(nomment).toHaveLength(11);
     for (const { champs } of nomment) expect(champs.includes("projet") || (champs.some((c) => /code$/i.test(c)) && champs.some((c) => /(?:nom|name)$/i.test(c)))).toBe(true);
   });
 

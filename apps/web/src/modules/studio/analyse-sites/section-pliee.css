@@ -35,18 +35,124 @@
 
 .analyse-sites .as-section-titre {
   font-weight: 600;
+  /* Icône d'une section (Projet, Destinataires, Contextes GeoData) : sur la ligne du titre, séparée d'un espace. */
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+}
+
+/* Un titre de page (h2, h3) dans un en-tête repliable garde l'aspect des autres en-têtes. */
+.analyse-sites :is(h2, h3).as-section-titre,
+.analyse-sites .as-panneau :is(h2, h3).as-section-titre {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+}
+
+.analyse-sites .as-section-titre > svg {
+  flex: none;
 }
 
 .analyse-sites .as-section-ligne {
   grid-column: 2;
   opacity: .75;
   font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Tableau de qualification d'une source : quatre rangées, libellé et valeur l'un sous l'autre à l'étroit. */
+.analyse-sites .as-qualification {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 0 1.5rem;
+  margin: 0;
+}
+
+.analyse-sites .as-qualification dt {
+  margin-top: .75rem;
+  font-weight: 600;
+}
+
+.analyse-sites .as-qualification dd {
+  margin: 0;
+}
+
+.analyse-sites .as-qualification ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analyse-sites .as-qualification :is(dd > div, li) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 .75rem;
+  padding: .3rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.analyse-sites .as-qualification :is(dd > div, li) > :first-child:not(:only-child) {
+  opacity: .75;
 }
 
 .analyse-sites .as-section-corps {
   padding: 0 .75rem .75rem;
+}
+
+/* Résumé d'état (règle du 22.12.2026) : jamais coupé, il passe à la ligne. */
+.analyse-sites .as-section-ligne-entiere {
+  white-space: normal;
+  overflow: visible;
+}
+
+/* Références techniques : identifiants et empreintes entiers, coupés n'importe où plutôt que de déborder à 390 px. */
+.analyse-sites .as-references-techniques code {
+  overflow-wrap: anywhere;
+}
+
+/* Visa du 22.12.2026 (17 h 12) : « Références techniques » prend la flèche commune des sections pliées. */
+.analyse-sites .as-references-techniques > summary {
+  display: flex;
+  /* Relecture du 22.12.2026 (P3) : cible tactile de 44 px, comme les autres sections. */
+  min-height: 44px;
+  align-items: center;
+  gap: .4rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.analyse-sites .as-references-techniques > summary::-webkit-details-marker {
+  display: none;
+}
+
+.analyse-sites .as-references-techniques > summary > svg {
+  flex: none;
+  color: var(--acc);
+}
+
+.analyse-sites .as-references-techniques[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+/* Même visa : une carte qui ne tient qu'une section pliée n'ajoute pas son propre cadre (un seul cadre). */
+.analyse-sites :is(article, aside):has(> .as-section-pliee:only-child),
+.as-presenter .as-presenter-carte:has(> .as-section-pliee:only-child) {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+/* Relecture du 22.12.2026 (P3) : la conclusion est un texte saisi, seul résumé coupé, à deux lignes au plus. */
+.analyse-sites [data-livrer-section="conclusion"] > summary > .as-section-ligne {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }

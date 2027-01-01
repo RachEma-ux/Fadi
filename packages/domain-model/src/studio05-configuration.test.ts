@@ -32,6 +32,11 @@ describe("Studio 05 · reprise de la représentation", () => {
     ("refuse la caméra invalide", camera => {
       expect(() => lireConfigurationStudio05({ ...dossier, globe:{ ...globe,camera } })).toThrow();
     });
+  it("admet un globe sans catégorie et refuse une catégorie inconnue", () => {
+    const { categorie: _, ...sansCategorie } = globe;
+    expect(lireConfigurationStudio05({ ...dossier, globe: sansCategorie }).globe).toEqual(sansCategorie);
+    expect(() => lireConfigurationStudio05({ ...dossier, globe: { ...globe, categorie: "autre" } })).toThrow("Globe invalide.");
+  });
   it("rejette le pays invalide et une référence de catalogue sans révision", () => {
     expect(() => lireConfigurationStudio05({...dossier,globe:{...globe,pays:1}})).toThrow();
     expect(() => lireConfigurationStudio05({...dossier,globe:{...globe,catalogue:{id:"catalogue",revision:""}}})).toThrow();

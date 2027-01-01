@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { lirePdf, passagesCoupes, serrer, texteSerre } from "./lib-pdf-texte.mjs";
+import { ouvrirSection } from "./lib-sections-pliees.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const SORTIE = process.env.CAPTURES;
@@ -50,8 +51,8 @@ async function services(page, journal) {
   });
 }
 
-const FR = { langue: "fr", largeur: 1280, revision: "Publication, révision 3", obligatoire: RAPPORT.limites.obligatoires[0].texte, statuts: "Non examiné · non diffusé. Seule une remise approuvée par l’administrateur de Fadi vaut validation.", exporterJson: "Exporter le brouillon JSON", etudes: "Études", choisir: "Choisir une étude", ouvrir: "Ouvrir", imprimer: "Imprimer", html: "Exporter en HTML", dehors: ["Destinataires", "Vos droits", "Publier la révision"] };
-const EN = { langue: "en", largeur: 390, revision: "Publication, revision 3", obligatoire: "Analytical results not cited: the story cites no saved calculation result", statuts: "Not reviewed · not distributed. Only a handoff approved by the Fadi administrator counts as validation.", exporterJson: "Export draft as JSON", etudes: "Studies", choisir: "Choose a study", ouvrir: "Open", imprimer: "Print", html: "Export HTML", dehors: ["Recipients", "Your rights", "Publish revision"] };
+const FR = { langue: "fr", largeur: 1280, revision: "Publication, révision 3", obligatoire: RAPPORT.limites.obligatoires[0].texte, statuts: "Non examiné · non diffusé. Seule une remise approuvée par l’administrateur de Fadi vaut validation.", exporterJson: "Exporter le brouillon JSON", choisir: "Choisir une étude", ouvrir: "Ouvrir", imprimer: "Imprimer", html: "Exporter en HTML", dehors: ["Destinataires", "Vos droits", "Publier la révision"] };
+const EN = { langue: "en", largeur: 390, revision: "Publication, revision 3", obligatoire: "Analytical results not cited: the story cites no saved calculation result", statuts: "Not reviewed · not distributed. Only a handoff approved by the Fadi administrator counts as validation.", exporterJson: "Export draft as JSON", choisir: "Choose a study", ouvrir: "Open", imprimer: "Print", html: "Export HTML", dehors: ["Recipients", "Your rights", "Publish revision"] };
 
 function controler(nom, pdf, { dehors, revision, statuts, obligatoire }) {
   const pages = lirePdf(pdf), texte = texteSerre(pages);
@@ -85,9 +86,9 @@ try {
     journal.etude = { ...ETUDE, sources: [SOURCE], configuration: { ...lu, schema: "studio05-brouillon/2", cadre: { ...lu.cadre, nom: RAPPORT.cadre.nom },
       references: [{ id: SOURCE.id, titre: "Source fictive", empreinte: SOURCE.revision }], contexteSite: { format: "fadi.site-context/1", site: { id: "s-recette", revision: "1" }, perimetres: [], transformations: [] } } };
     await module.locator('nav a[href*="onglet=cadrer"]').click();
-    const sommaire = module.locator("summary").filter({ hasText: new RegExp(`^${t.etudes}$`) });
-    await sommaire.click();
-    const panneau = sommaire.locator("xpath=.."), choix = panneau.getByLabel(t.choisir, { exact: true });
+    const panneau = module.locator("[data-etudes-section]");
+    await ouvrirSection(panneau);
+    const choix = panneau.getByLabel(t.choisir, { exact: true });
     await choix.locator(`option[value="${ETUDE.id}"]`).waitFor({ state: "attached" });
     await choix.selectOption(ETUDE.id);
     await Promise.all([
@@ -97,6 +98,7 @@ try {
     await panneau.locator("p", { hasText: RAPPORT.cadre.nom }).first().waitFor();
     await module.locator('nav a[href*="onglet=livrer"]').click();
     const publications = module.locator(".as-publications");
+    await ouvrirSection(module.locator('details[data-livrer-section="publications"]'));
     await publications.waitFor();
 
     await publications.getByRole("button", { name: t.imprimer, exact: true }).click();

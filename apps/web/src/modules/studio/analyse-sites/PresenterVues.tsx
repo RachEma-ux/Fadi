@@ -12,6 +12,7 @@ import { IconeRecit } from "./IconeRecit";
 import { MESSAGES_PRESENTER as M, MESSAGES_VUES as V, MOTIFS_VUES_PROPRES } from "./messages";
 import { MOTIFS_RECIT, remplir } from "./messages-recit";
 import { adresseAnalyse } from "./navigation";
+import { SectionPliee as SectionCarte } from "./SectionPliee";
 
 export { VUE_DIAGRAMME };
 
@@ -103,6 +104,8 @@ function Diagramme({ reference, publieLe, surEtat }: {
   </>;
 }
 
+const textePublicationsIllisibles = (n: number) => n > 1 ? remplir(V.publicationsIllisibles, n) : V.publicationIllisible;
+
 /** Statut affiché sous « Plan 2D » dans la liste des vues. */
 function statutPlan(liste: ListeDiagrammes | null, choisi: boolean, etat: EtatApercuDiagramme["etat"]): string {
   if (choisi) return etat === "indisponible" ? V.diagrammeIndisponible : V.diagrammePublie;
@@ -124,6 +127,7 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
   const publies: DiagrammePublie[] = liste?.etat === "prete" ? liste.diagrammes : [];
   const courant = choisi && publies.find(d => memeDiagramme(d.reference, choisi));
   const proposable = !!choisi || publies.length > 0;
+  const illisibles = liste?.etat === "prete" ? liste.illisibles : 0;
 
   function choisirIndice(valeur: string) {
     const lu = publies[Number(valeur)];
@@ -149,7 +153,19 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
           </li>)}
       </ul>
       <section className="as-presenter-carte" aria-label={M.representation} data-presenter-diagramme={choisi ? etatChoisi : "aucun"}>
-        <h2>{M.representation}</h2>
+        {/* Règle du 22.12.2026 : pliée par défaut ; le résumé dit le diagramme retenu ou ce qui manque ; une lecture
+            impossible l'ouvre. */}
+        <SectionCarte titre={M.representation} entier data-presenter-section="representation"
+          ouvrirSi={!!horsZone || liste?.etat === "indisponible" || illisibles > 0}
+          resume={choisi
+            ? horsZone ? V.diagrammeIndisponible
+              : courant ? <><span translate="no">{courant.nom}</span> · {remplir(V.optionRevision, courant.reference.revision)}</>
+              : remplir(V.diagrammeRetenu, choisi.revision)
+            : !zone ? V.zoneAucune
+            : liste?.etat === "lecture" ? V.lectureListe
+            : liste?.etat === "indisponible" ? V.listeIndisponible
+            : illisibles > 0 && !proposable ? illisibles > 1 ? remplir(V.resumeIllisibles, illisibles) : V.resumeIllisible
+            : liste?.etat === "prete" && !proposable ? V.aucunPublie : V.choisirDiagramme}>
         {!zone && !choisi && <div className="as-presenter-sans-resultat">
           <p>{V.zoneAucune}</p>
           <Link to={adresseAnalyse("cadrer")}>{V.allerCadrer}</Link>
@@ -158,9 +174,14 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
         {zone && liste?.etat === "indisponible" && <p className="as-presenter-avis" role="alert">
           <IconeRecit nom="alert-triangle" /> {V.listeIndisponible}
         </p>}
+        {zone && illisibles > 0 && <p className="as-presenter-avis" role="alert">
+          <IconeRecit nom="alert-triangle" /> {textePublicationsIllisibles(illisibles)}
+        </p>}
         {zone && liste?.etat === "prete" && !proposable && <div className="as-presenter-sans-resultat">
-          <p>{V.aucunPublie}</p>
-          <p>{V.creerPublier}</p>
+          {illisibles > 0 ? <p>{V.verifierGeoData}</p> : <>
+            <p>{V.aucunPublie}</p>
+            <p>{V.creerPublier}</p>
+          </>}
           <Link to="/geodata"><IconeRecit nom="external-link" /> {V.ouvrirGeoData}</Link>
         </div>}
         {liste?.etat === "prete" && liste.autresRevisions > 0 && !choisi && <p className="as-presenter-note">{V.autresRevisions}</p>}
@@ -191,6 +212,7 @@ export function VuesRepresentation({ mode, vue, diagramme }: { mode: string; vue
           </div>
         </>}
         <Preferences mode={mode} vue={vue} />
+        </SectionCarte>
       </section>
     </div>
   );

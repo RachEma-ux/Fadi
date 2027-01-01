@@ -128,6 +128,8 @@ export class SaisieGardee<T> {
   private epoque = 0;
   /** Envois confiés à une file qui survit au rechargement. */
   private readonly durables = new Set<number>();
+  /** Saisie dont l'appareil garde une copie (`saisie-sur-appareil.ts`). */
+  private copiee: { readonly saisie: T } | null = null;
   private chaine: Promise<void> = Promise.resolve();
   private readonly ecouteurs = new Set<() => void>();
 
@@ -153,8 +155,12 @@ export class SaisieGardee<T> {
   /** Recharger ou fermer la page perdrait quelque chose : texte pas encore envoyé, ou envoi que rien ne reprendrait. */
   enDanger(): boolean {
     const dernier = this.courant.envois.at(-1);
-    return !this.egal(this.courant.saisie, dernier ? dernier.saisie : this.courant.base) || this.courant.envois.some((x) => !this.durables.has(x.id));
+    const surAppareil = this.copiee !== null && this.egal(this.courant.saisie, this.copiee.saisie);
+    return (!surAppareil && !this.egal(this.courant.saisie, dernier ? dernier.saisie : this.courant.base)) || this.courant.envois.some((x) => !this.durables.has(x.id));
   }
+
+  /** L'appareil garde cette saisie : recharger la rendra. Une frappe de plus la remet en danger jusqu'à sa propre copie. */
+  noterCopie(saisie: T) { this.copiee = { saisie }; }
 
   affichee(): boolean { return this.ecouteurs.size > 0; }
   /** Repart de la valeur donnée, sans rien garder. */
@@ -239,6 +245,10 @@ export function prevenirAvantDePerdre(fenetre: Pick<Window, "addEventListener">)
     e.returnValue = "";
   });
 }
+
+/** Saisies que le serveur n'a pas encore (texte pas envoyé, ou envoi sans réponse), avec la valeur du serveur dont elles partent. */
+export const saisiesNonEnvoyees = (): { cle: string; saisie: unknown; base: unknown }[] =>
+  [...gardees].filter(([, s]) => !s.propre()).map(([cle, s]) => ({ cle, saisie: s.etat().saisie, base: s.etat().base }));
 
 /** Demande de création restée sans réponse : son contenu et sa clé. */
 export interface MemoireDemande { demande: { contenu: string; cle: string } | null }

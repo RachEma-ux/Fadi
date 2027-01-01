@@ -11,6 +11,7 @@ import type { Modele, Pictogramme as DescriptionPictogramme, QualiteAltitude } f
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { DELAI_APPUI_MS, SEUIL_MOUVEMENT_PX, bornerPosition, coteOuverture, ecrirePositionMenu, lirePositionMenu, stockageLocal, type PositionMenu } from "./deplacement-menu";
 import { InformationsPlancheVue, type InformationsPlanche } from "./informations-planche";
+import { lireEtudesRecues, type EtudeRecue } from "./planches-client";
 import { altitudeSaisie, nomValide, type InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
 import type { EtatServeur } from "./synchro-serveur";
@@ -29,9 +30,9 @@ export interface ActionsMenuPlanche {
   listerCompte(): Promise<ListePlanches>;
   /** (F19, lot 1) Ouvre une Planche du compte enregistrée depuis un autre appareil : elle est copiée dans ce navigateur. */
   ouvrirDuCompte(id: string): Promise<void>;
-  /** Cas 2, lot 4 : `modele` = Planche créée depuis un gabarit d'agence ; absent, Planche vide.
+  /** Cas 2, lot 4 : `modele` = Planche créée depuis un gabarit d'agence ; absent, Planche vide. `session` : la Planche reçoit le dessin d'une session partagée.
    * Rend l'identifiant de la Planche créée ; `null`, rien n'est créé, l'écran garde la sienne et le message dit pourquoi. */
-  creer(nom: string, altitude: number | null, modele?: Modele, qualite?: QualiteAltitude): Promise<string | null>;
+  creer(nom: string, altitude: number | null, modele?: Modele, qualite?: QualiteAltitude, session?: boolean): Promise<string | null>;
   enregistrer(): Promise<void>;
   enregistrerSous(nom: string): Promise<void>;
   /** `altitude` absente : le champ n'a pas été touché, le ±0,00 reste tel quel. */
@@ -118,6 +119,7 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
   const [unite, setUnite] = useState<UniteFichier>("m");
   const [occupe, setOccupe] = useState(false);
   const [infos, setInfos] = useState<InformationsPlanche | null>(null);
+  const [recues, setRecues] = useState<{ readonly id: string; readonly etudes: readonly EtudeRecue[] | null } | null>(null);
   const [fenetreExtensions, setFenetreExtensions] = useState(false);
   /** (F19, lot 1) Liste réunie, relue à chaque ouverture de « Ouvrir une Planche » ; `null` pendant la lecture. */
   const [listeCompte, setListeCompte] = useState<ListePlanches | null>(null);
@@ -293,10 +295,16 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
     setSection(null);
     setFenetreExtensions(true);
   };
+  const relireRecues = () => {
+    // Seule une Planche connue du serveur a pu recevoir une étude de site.
+    setRecues({ id: courante.id, etudes: [] });
+    if (serveur?.genre === "enregistre") void lireEtudesRecues(courante.id).then((etudes) => setRecues({ id: courante.id, etudes }));
+  };
   const ouvrirInformations = () => {
     setVolet(null);
     setSection(null);
     setInfos(actions.informations());
+    relireRecues();
   };
   const validerVolet = (e: React.FormEvent) => {
     e.preventDefault();
@@ -566,6 +574,8 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
           stats={infos}
           etat={etat}
           {...(serveur ? { serveur } : {})}
+          recues={recues?.id === courante.id ? recues.etudes : []}
+          onRelireRecues={relireRecues}
           nomAffiche={titre}
           onFermer={() => setInfos(null)}
           onRenommer={() => { setInfos(null); ouvrirVolet("renommer"); }}

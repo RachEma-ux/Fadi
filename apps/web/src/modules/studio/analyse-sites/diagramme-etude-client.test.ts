@@ -41,9 +41,17 @@ describe("GDE-L12b · diagrammes publiés de la zone retenue", () => {
     });
     expect(appels).toEqual(["/geodata/api/diagrammes/publies?zoneId=z-1 no-store"]);
     expect(liste).toEqual({
-      etat: "prete", suite: false, autresRevisions: 1,
+      etat: "prete", suite: false, autresRevisions: 1, illisibles: 0,
       diagrammes: [{ nom: "Superposition", publieLe: "18.12.2026", reference: ref("d-1", 3) }],
     });
+  });
+
+  it("compte les publications illisibles que le serveur annonce ; un nombre inattendu ne s'affiche pas", async () => {
+    const lues = async (indisponibles: unknown) => {
+      const liste = await lireDiagrammesPublies({ id: "z-1", revision: 2 }, undefined, async () => ({ publies: [], suite: false, indisponibles }));
+      return liste.etat === "prete" ? liste.illisibles : liste.etat;
+    };
+    expect([await lues({ nombre: 2, motif: "preuve_alteree" }), await lues(null), await lues({ nombre: -1 }), await lues({ nombre: "x" })]).toEqual([2, 0, 0, 0]);
   });
 
   it("rend « indisponible » sur une panne ou une réponse inattendue, jamais une liste vide", async () => {

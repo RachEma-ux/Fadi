@@ -27,7 +27,12 @@ export interface CoucheSource {
     libelle: string;
     etat: string;
     droits: unknown;
-    source: { titre: string };
+    /** Fiche de la version, montrée telle que GeoData la publie. */
+    periode?: string | null;
+    licence?: string | null;
+    precision?: string | null;
+    synthetique?: boolean;
+    source: { titre: string; producteur?: string | null; couverture?: string | null };
     qualification?: Qualification;
   };
 }
@@ -129,6 +134,24 @@ export function retenirReference(
     ? etat.references.flatMap(ref => ref === cible ? [declaration] : ref === ancienne ? [] : [ref])
     : [...etat.references, declaration];
   return { references, sources: dejaLiee ? etat.sources : [...etat.sources, source] };
+}
+
+/**
+ * L16-5.4 · Registre des sources : le filtre ne réduit que les fiches proposées ; les références retenues par l'étude
+ * n'y passent jamais.
+ */
+export function filtrerRegistre<T extends { jeu_ou_service: string; producteur: string }>(fiches: readonly T[], recherche: string): T[] {
+  const requete = recherche.trim().toLocaleLowerCase();
+  return fiches.filter(fiche => (fiche.jeu_ou_service + " " + fiche.producteur).toLocaleLowerCase().includes(requete));
+}
+
+/**
+ * L16-5.4 · Ce qu'une nouvelle recherche remet à zéro : la page, la version choisie et le choix « Référence à
+ * qualifier », pour que « Retenir la référence » ajoute et ne remplace jamais une source sans rapport. Les références
+ * retenues ne changent pas.
+ */
+export function apresRecherche(recherche: string): { recherche: string; departs: number[]; selection: ""; ancienne: "" } {
+  return { recherche, departs: [0], selection: "", ancienne: "" };
 }
 
 export function retirerReference(etat: ReferencesEtude, declaration: Declaration): ReferencesEtude {

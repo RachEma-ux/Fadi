@@ -3,6 +3,8 @@ export const MESSAGES_MOBILITE = {
   aucunEquipement: "Aucune couche d’équipements qualifiée, datée et non synthétique : non évalué.",
   aucunResultat: "Aucun calcul pour l’instant.",
   aucunReseau: "Aucun réseau qualifié pour cette méthode : non évalué.",
+  bornesLatitude: "Latitude entre -90 et 90.",
+  bornesLongitude: "Longitude entre -180 et 180.",
   calculer: "Calculer le trajet",
   calculEnCours: "Calcul en cours…",
   capacite: "Capacité d’accueil",
@@ -31,6 +33,7 @@ export const MESSAGES_MOBILITE = {
   modePmr: "Mobilité réduite",
   modeVelo: "Vélo",
   modeVoiture: "Voiture",
+  nombreAttendu: "Écrivez un nombre.",
   nonDocumente: "Non documenté",
   nonEvalue: "Non évalué",
   offre: "Offre de services",
@@ -65,4 +68,5 @@ export const MOTIFS_MOBILITE: Readonly<Record<string, string>> = {
   "revision-site": "Révision du site modifiée : reprenez le contexte de l’étude.",
   "position-site-non-evaluee": "Position du site non évaluée : départ sur réseau impossible.",
   indisponible: "Source ou service indisponible.",
+  "reponse-illisible": "Réponse du calcul illisible.",
 };

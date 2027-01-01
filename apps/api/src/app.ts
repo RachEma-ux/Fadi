@@ -8,6 +8,7 @@ import { EtudeOccupee, verrouOccupe } from "./lib/rendre-la-main.js";
 import { CalculTropLourd, NoyauExactIndisponible } from "./lib/noyau-exact.js";
 import { politiqueContenuStatique } from "./lib/sandbox-scripts-csp.js";
 import rateLimit from "express-rate-limit";
+import { refuserEnvoiAutreCompte } from "./middleware/compte-des-envois.js";
 import { attachUser } from "./middleware/require-auth.js";
 import { pool } from "./db/client.js";
 import { authRouter } from "./routes/auth.js";
@@ -23,10 +24,14 @@ import { sandboxPreferencesRouter } from "./routes/sandbox-preferences.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
 import { planchesStudioRouter } from "./routes/planches-studio.js";
+import { studio05CataloguesRouter } from "./routes/analyse-sites-catalogues.js";
 import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { studio05MesuresVariantesRouter, studio05MethodesComparaisonRouter } from "./routes/analyse-sites-mesures-variantes.js";
 import { studio05ResultatsRouter } from "./routes/analyse-sites-resultats.js";
 import { studio05DecisionsRouter, studio05PublicationsRouter } from "./routes/analyse-sites-publications.js";
+import { studio05EnvoisRouter } from "./routes/analyse-sites-envois.js";
+import { studio05RemisesRouter } from "./routes/analyse-sites-remises.js";
+import { etudesRecuesPlancheRouter } from "./routes/etudes-recues.js";
 import { sourcesScenariosStudio05 } from "./routes/analyse-sites-scenarios.js";
 import { studio06Router } from "./routes/analyse-economique-etudes.js";
 import { studio06PublicationsRouter } from "./routes/analyse-economique-publications.js";
@@ -107,6 +112,8 @@ export function createApp() {
   // CSRF (gestion des comptes, phase 2) : toute requête qui modifie avec un cookie doit venir de l'application.
   app.use(csrfGuard(webOrigin.split(",")));
   app.use(attachUser);
+  // Une écriture commencée sous un compte n'est jamais faite sous un autre (cookie commun aux onglets).
+  app.use(refuserEnvoiAutreCompte);
   // Hors d'un projet aussi, un compte sans droit d'export ne lit pas la position d'un terrain (nom, fichier, libellé).
   app.use(["/auth", "/admin", "/notifications", "/reviews", "/com", "/organizations", "/projects/history"], positionReserveeAilleurs);
 
@@ -155,7 +162,7 @@ export function createApp() {
   app.use("/sandbox/presentations", apiLimiter, sandboxPresentationsRouter);
   app.use("/presentation/api", apiLimiter, presentationLectureRouter);
   // Planches du Sandbox enregistrées sur le serveur (écart 7) : privées au compte, versionnées, relues avant d'écrire.
-  app.use("/sandbox/planches", apiLimiter, sandboxPlanchesRouter);
+  app.use("/sandbox/planches", apiLimiter, etudesRecuesPlancheRouter, sandboxPlanchesRouter);
   // Agents de la Planche (F23, lot 1) : jetons d'agent de la personne et journal de ce que ses agents ont lu.
   app.use("/sandbox/agents", apiLimiter, sandboxAgentsRouter);
   // Originaux des fonds calés de la Planche (cas 4, lot C4) : l'image reçue archivée telle quelle.
@@ -176,8 +183,9 @@ export function createApp() {
   app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : req.path.startsWith("/fonds-relais/") ? relaisLimiter : apiLimiter)(req, res, next), geodataRouter);
   // Sites de projet (27 novembre 2026) : base dédiée `sites_*`, servie à la Planche, à GeoData et à l'étape 01.
   app.use("/sites/api", apiLimiter, sitesRouter);
+  app.use("/studio05/api/catalogues", apiLimiter, studio05CataloguesRouter);
   app.use("/studio05/api/methodes-comparaison", apiLimiter, studio05MethodesComparaisonRouter);
-  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter);
+  app.use("/studio05/api/studies", apiLimiter, studio05Router, studio05ResultatsRouter, studio05MesuresVariantesRouter, studio05PublicationsRouter, studio05EnvoisRouter, studio05RemisesRouter);
   app.use("/studio05/api/decisions", apiLimiter, studio05DecisionsRouter);
   app.use("/studio05/api/scenarios", apiLimiter, sourcesScenariosStudio05);
   app.use("/studio06/api/etudes", apiLimiter, studio06Router);
