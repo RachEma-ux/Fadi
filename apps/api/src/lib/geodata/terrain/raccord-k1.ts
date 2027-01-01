@@ -21,6 +21,19 @@ function qualifier(s: SourceTerrain, systeme: string) {
   verifier(Number.isFinite(s.pas) && s.pas > 0);
 }
 
+/** X-015 : raison de chaque lacune. La grille entière du relevé s'étend jusqu'au point (« sans donnée ») ou non (« hors
+ * emprise ») ; null si les bornes de la grille sont inconnues. */
+export function absencesK1(bornes: SourceTerrain["bornes"] | undefined, natifs: readonly (readonly [number, number])[], valeurs: readonly unknown[]) {
+  if (!bornes || bornes.length !== 4 || !bornes.every(Number.isFinite)) return null;
+  const [ouest, sud, est, nord] = bornes;
+  let horsEmprise = 0, sansDonnee = 0;
+  natifs.forEach(([x, y], i) => {
+    if (valeurs[i] !== null) return;
+    if (x >= ouest && x <= est && y >= sud && y <= nord) sansDonnee++; else horsEmprise++;
+  });
+  return { horsEmprise, sansDonnee };
+}
+
 /** L'hôte vérifie la portée du compte. Ni les cotes, ni la grille, ni les droits du document
  * ne sont des entrées de calcul. Une seule ouverture hors cache pour tous les rangs. */
 export async function resoudreK1(ex: Executeur, stockage: StockageTerrain | null, brut: unknown,
@@ -80,6 +93,7 @@ export async function resoudreK1(ex: Executeur, stockage: StockageTerrain | null
     qualification: { ...version, empreinteSite: site.empreinte, source: finale.titre, attribution: finale.attribution,
       pasNatifMetres: finale.pas, precisionMetres: finale.precisionMesuree,
       nomsVerticaux: v.statut === "declaree" ? [v.code, v.libelle].filter((n): n is string => !!n) : [],
-      couverture: [valeurs.filter(x => x !== null).length, valeurs.length].join(" / ") },
+      couverture: [valeurs.filter(x => x !== null).length, valeurs.length].join(" / "),
+      absences: absencesK1(s.bornes, natifs, valeurs) },
   };
 }

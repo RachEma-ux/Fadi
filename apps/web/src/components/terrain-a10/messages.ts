@@ -34,6 +34,8 @@ export const MESSAGES_TERRAIN_A10 = {
   },
   verticalDifferent: "Différent de celui du dessin",
   horsCouverture: "hors couverture",
+  horsEmprise: "hors de l'emprise du relief",
+  sansDonnee: "sans donnée dans le relief",
   ouvrir: "Ouvrir un relief",
   ouvrirAide: "Ouvrir le document K1 téléchargé depuis GeoData",
   verification: "Vérification du relief en cours.",

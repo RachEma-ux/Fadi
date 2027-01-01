@@ -180,7 +180,16 @@ async function controler(page, { chemin, preuve }, nom) {
   await attendre(true);
   const affiche = page.locator('[data-terrain-a10="evalue"]');
   const couverture = affiche.locator(`[data-terrain-a10-couverture="${preuve.qualification.couverture}"]`);
-  await couverture.filter({ hasText: nom.startsWith("en") ? "outside coverage" : "hors couverture" }).waitFor();
+  // X-015 : chaque point manquant est compté avec sa raison, jamais sous un seul « hors couverture ».
+  const { horsEmprise, sansDonnee } = preuve.qualification.absences;
+  const [lus, demandes] = preuve.qualification.couverture.split(" / ").map(Number);
+  assert.equal(horsEmprise + sansDonnee, demandes - lus);
+  const raisons = nom.startsWith("en") ? { "hors-emprise": "outside the terrain extent", "sans-donnee": "without data in the terrain" }
+    : { "hors-emprise": "hors de l'emprise du relief", "sans-donnee": "sans donnée dans le relief" };
+  for (const [cle, n] of [["hors-emprise", horsEmprise], ["sans-donnee", sansDonnee]]) {
+    const raison = couverture.locator(`[data-terrain-a10-absence="${cle}"]`);
+    if (n) await raison.filter({ hasText: raisons[cle] }).waitFor(); else assert.equal(await raison.count(), 0);
+  }
   await affiche.locator('[data-terrain-a10-positionnement="non-evalue"]').waitFor();
   assert.ok(await panneau.evaluate(e => e.scrollWidth <= e.clientWidth + 1));
   await panneau.locator("button.terrain-a10-ouvrir").scrollIntoViewIfNeeded();

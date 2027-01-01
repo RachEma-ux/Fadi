@@ -23600,6 +23600,8 @@
 "Système vertical": "Vertical system",
 "Différent de celui du dessin": "Different from the drawing",
 "hors couverture": "outside coverage",
+"hors de l'emprise du relief": "outside the terrain extent",
+"sans donnée dans le relief": "without data in the terrain",
 "{0} points sur {1}": "{0} of {1} points",
 "Remplacer la référence de site ? La copie actuelle sera perdue, même si l’analyse d’origine a changé depuis.": "Replace the site reference? The current copy will be lost, even if the original analysis has changed since.",
 "Retirer le site de l’étude ? La copie actuelle sera perdue.": "Remove the study site? The current copy will be lost.",

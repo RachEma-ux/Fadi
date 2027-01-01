@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite } from "@parcours/geodata-model";
 import { ecrireFixture, ficheSynthetique } from "./fixtures-synthetiques.js";
-import { resoudreK1 } from "./raccord-k1.js";
+import { absencesK1, resoudreK1 } from "./raccord-k1.js";
 import { empreinteAltitude, type Executeur, type SourceTerrain } from "./services.js";
 import { empreinteFichier, StockageTerrain } from "./stockage.js";
 
@@ -13,6 +13,12 @@ it("ne divulgue pas une empreinte ambiguë ou distante", async () => {
   const s = { id: "version", altitude: "derive", droits: { calcul: "autorise" } } as SourceTerrain;
   expect(await empreinteAltitude(ex,s)).toBeNull();
   expect(await empreinteAltitude(ex,{...s,altitude:null})).toBeNull();
+});
+
+it("X-015 : chaque lacune dit si le relief s'arrête avant le point ou n'y porte aucune donnée", () => {
+  const points = [[0, 0], [5, 5], [10, 10], [11, 5], [5, -1]] as const;
+  expect(absencesK1([0, 0, 10, 10], points, [null, { valeur: 0 }, null, null, null])).toEqual({ horsEmprise: 2, sansDonnee: 2 });
+  expect(absencesK1(undefined, points, [null, null, null, null, null])).toBeNull();
 });
 
 it("K1 relit la grille entière et ses droits, sans altitude ni reçu dans le contrat", async () => {
@@ -37,7 +43,7 @@ it("K1 relit la grille entière et ses droits, sans altitude ni reçu dans le co
       if (!sql.includes("WHERE v.id = $1")) throw new Error("Repli de version interdit");
       const declaration = ficheSynthetique();
       return { rows: [{ id: "k1", altitude, produit: "MNT", etat_le: maintenant, srid_natif: 2056,
-        reference_verticale: declaration["referenceVerticale"], entete: { pas: [1,1] }, nodata: -9999,
+        reference_verticale: declaration["referenceVerticale"], entete: { pas: [1,1], bornes: [-8,-8,8,8] }, nodata: -9999,
         declaration: { ...declaration, droits: { ...declaration["droits"] as object, partage: droits } } }] };
     } } as unknown as Executeur;
     const lire = (brut: unknown, retrait = false) => resoudreK1(ex,stockage,brut,async () => {
@@ -67,6 +73,8 @@ it("K1 relit la grille entière et ses droits, sans altitude ni reçu dans le co
     expect(partiel.recu?.profils.slice(1).flat().some(p => p.altitude === 0)).toBe(true);
     const lus = partiel.recu!.profils.flat().filter(p => p.altitude !== null).length;
     expect(partiel.qualification?.couverture).toBe(`${lus} / 49`);
+    // Le rang hors du relief compte 7 points ; les autres lacunes sont les cellules sans donnée de la grille.
+    expect(partiel.qualification?.absences).toEqual({ horsEmprise: 7, sansDonnee: 49 - lus - 7 });
     expect(partiel.qualification?.nomsVerticaux).toContain("EPSG:5728");
     // Rien de couvert : refus.
     const ailleurs = { query: async (sql: string, args: [number[], number[]]) =>

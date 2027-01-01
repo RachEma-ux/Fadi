@@ -9,6 +9,8 @@ export interface QualificationTerrainA10 extends VersionK1 {
   readonly empreinteSite: string;
   readonly source: string | null;
   readonly couverture: string | null;
+  /** X-015 : raison des points manquants ; absent d'un serveur antérieur, null si la grille n'a pas de bornes connues. */
+  readonly absences?: { readonly horsEmprise: number; readonly sansDonnee: number } | null;
   readonly pasNatifMetres: number | null;
   readonly precisionMetres: number | null;
   readonly attribution: string | null;
