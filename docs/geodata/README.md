@@ -126,9 +126,10 @@ Occupation du sol à 10 m : la fiche « occupation du sol » du catalogue théma
 d'origine ESA WorldCover 2021 (`esa-worldcover.s3.eu-central-1.amazonaws.com`), autour de la zone seulement et jusqu'à
 4 millions de cellules (environ 17 km de côté au Maroc). L'édition publiée `esa-worldcover-mar-occupation-sol` commande :
 droits, légende, millésime ; la retirer ferme aussi cette lecture. Au-delà du plafond, sur un serveur sans
-`GEODATA_TERRAIN_DISTANT_URL` ou pour un site privé actif, la grille publiée de 1,1 km sert. Service arrêté ou source muette :
-« non évalué ». Après une mise à jour de l'application, relancer le service (`--arreter` puis `--demarrer`) : la liste
-fermée des sources est dans son image.
+`GEODATA_TERRAIN_DISTANT_URL` ou pour un site privé actif, la grille publiée de 1,1 km sert. Elle sert aussi quand le service
+est arrêté ou date d'une version qui ne connaît pas cette source ; la fiche dit alors que la lecture à 10 m est indisponible.
+Source muette : « non évalué ». La liste fermée des sources est dans l'image du service : le relancer (`--arreter` puis
+`--demarrer`) après une mise à jour de l'application ouvre la lecture à 10 m.
 
 ```sh
 sudo fadi-preprod terrain distant --demarrer | --arreter | --vider   # administrateur (conteneur fadi-preprod-terrain-distant)
