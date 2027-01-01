@@ -67,32 +67,51 @@ const declarationLocal = (studio: unknown, planche: unknown): StudioProprieteMaj
 };
 const simple = (v: unknown): string | number | boolean | null | undefined => (v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : undefined);
 
+const FAMILLES = ["architecture", "subdivisions", "solides", "exacts", "objects"] as const;
+type Famille = (typeof FAMILLES)[number];
+interface ObjetFamille { f: Famille; x: { id: string } }
+/** Un objet dont la famille n'est pas la même dans Studio et dans la Planche ; `studio` absent : supprimé dans Studio. */
+interface DesaccordFamille { id: string; conflit: string; studio: ObjetFamille | null; planche: ObjetFamille; prendre: boolean }
+
+/** Le document où chaque objet cité prend l'état donné, dans sa famille ; null : retiré. */
+function poser(doc: StudioDocument, etats: ReadonlyMap<string, ObjetFamille | null>): StudioDocument {
+  const nouveaux = FAMILLES.flatMap((f) => {
+    const avant = (doc[f] ?? []) as { id: string }[], ici = new Set<string>();
+    // Un objet qui reste dans sa famille y garde son rang.
+    const l = avant.flatMap((x) => { const e = etats.get(x.id); if (e === undefined) return [x]; if (e?.f !== f) return []; ici.add(x.id); return [e.x]; });
+    for (const e of etats.values()) if (e?.f === f && !ici.has(e.x.id)) l.push(e.x);
+    return l.length || doc[f] ? [[f, l] as const] : [];
+  });
+  return { ...doc, ...Object.fromEntries(nouveaux) } as StudioDocument;
+}
+
 /**
- * Un objet qui change de famille sous le même identifiant (un ouvrage que la Planche classe poteau) : si Studio l'a
- * modifié ou supprimé, sa version reste seule. La source reprend alors l'objet de la copie, sinon les deux familles
- * porteraient le même identifiant.
+ * Un objet qui change de famille sous le même identifiant (un ouvrage que la Planche classe poteau) ne se compare pas
+ * propriété par propriété. Changé ou supprimé dans Studio, il se tranche en entier : Studio est gardé, sauf choix
+ * explicite. Les trois documents rendus portent alors le même objet, ou aucun ; la fusion n'a plus rien à y décider.
+ * Le désaccord n'est annoncé que si la Planche a changé l'objet depuis la copie.
  */
-function garderFamilles(base: StudioDocument, source: StudioDocument, cible: StudioDocument): StudioDocument {
-  const familles = ["architecture", "subdivisions", "solides", "exacts", "objects"] as const, C = elements(cible);
-  const parId = (doc: StudioDocument) => new Map(familles.flatMap((f) => ((doc[f] ?? []) as { id: string }[]).map((x) => [x.id, { f, x }] as const)));
-  const avant = parId(base), retires = new Set<string>(), remis = new Map<string, unknown[]>();
-  for (const [id, { f }] of parId(source)) {
-    const b = avant.get(id);
-    if (!b || b.f === f || egal(C.get(`${b.f}:${id}`), b.x)) continue;
-    retires.add(id);
-    remis.set(b.f, [...(remis.get(b.f) ?? []), b.x]);
+function trancherFamilles(base: StudioDocument, source: StudioDocument, cible: StudioDocument, prendre: ReadonlySet<string>): { base: StudioDocument; source: StudioDocument; cible: StudioDocument; desaccords: DesaccordFamille[] } {
+  const parId = (doc: StudioDocument) => new Map(FAMILLES.flatMap((f) => ((doc[f] ?? []) as { id: string }[]).map((x) => [x.id, { f, x }] as const)));
+  const B = parId(base), C = parId(cible), desaccords: DesaccordFamille[] = [], etats = new Map<string, ObjetFamille | null>();
+  for (const [id, planche] of parId(source)) {
+    const b = B.get(id), studio = C.get(id) ?? null;
+    if (!b || (studio ? studio.f === planche.f : b.f === planche.f)) continue;
+    if (studio && studio.f === b.f && egal(studio.x, b.x)) continue;
+    const conflit = `famille:${id}`, pris = prendre.has(conflit);
+    if (b.f !== planche.f || !egal(b.x, planche.x)) desaccords.push({ id, conflit, studio, planche, prendre: pris });
+    etats.set(id, pris ? planche : studio);
   }
-  if (!retires.size) return source;
-  return { ...source, ...Object.fromEntries(familles.map((f) => [f, [...((source[f] ?? []) as { id: string }[]).filter((x) => !retires.has(x.id)), ...(remis.get(f) ?? [])]]).filter(([f, l]) => l!.length || source[f as (typeof familles)[number]])) } as StudioDocument;
+  return etats.size ? { base: poser(base, etats), source: poser(source, etats), cible: poser(cible, etats), desaccords } : { base, source, cible, desaccords };
 }
 
 /**
  * `noms` : noms connus des objets (identifiant Studio → nom), fournis par l'appelant ; `prendre` : conflits où la version
  * de la Planche est choisie (un identifiant inconnu est sans effet : l'empreinte du résultat fait foi).
  */
-export function studioMettreAJourDepuisPlanche(base: StudioDocument, planche: StudioDocument, cible: StudioDocument, prendre: readonly string[] = [], noms: Readonly<Record<string, string>> = {}): StudioMiseAJour {
-  const source = garderFamilles(base, planche, cible);
-  const B = elements(base), S = elements(source), C = elements(cible), voulus = new Set(prendre);
+export function studioMettreAJourDepuisPlanche(copie: StudioDocument, planche: StudioDocument, variante: StudioDocument, prendre: readonly string[] = [], noms: Readonly<Record<string, string>> = {}): StudioMiseAJour {
+  const voulus = new Set(prendre), { base, source, cible, desaccords: familles } = trancherFamilles(copie, planche, variante, voulus);
+  const B = elements(base), S = elements(source), C = elements(cible), V = elements(variante);
   const resolutions: Record<string, StudioCoteFusion> = {}, caches = new Set<string>(), pris = new Set<string>();
   let a: StudioApercuFusion = studioFusionnerVariantes(base, source, cible);
   // Chaque tour tranche les conflits apparus au précédent : Studio est gardé, sauf choix explicite, qui entraîne ses liens.
@@ -112,9 +131,9 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, planche: St
   const document = rendreLiens(a.document, S, C, B, cible), D = elements(document);
 
   const decrire = (cle: string): StudioObjetMaj => {
-    const brut = C.get(cle) ?? S.get(cle) ?? B.get(cle) ?? {}, venu = S.get(cle);
+    const brut = V.get(cle) ?? C.get(cle) ?? S.get(cle) ?? B.get(cle) ?? {}, venu = S.get(cle);
     // Contour importé avant IP-4b : il se nomme déjà comme le local qu'il devient.
-    const x = estObjet(venu?.local) && !estObjet(brut.local) ? { ...brut, local: venu.local, ...(venu.niveauId !== undefined ? { niveauId: venu.niveauId } : {}) } : brut, id = idDe(cle), tous = [C, S, B];
+    const x = estObjet(venu?.local) && !estObjet(brut.local) ? { ...brut, local: venu.local, ...(venu.niveauId !== undefined ? { niveauId: venu.niveauId } : {}) } : brut, id = idDe(cle), tous = [V, C, S, B];
     const trouver = (k: string) => tous.map((m) => m.get(k)).find((v) => v !== undefined);
     const nomDe = (i: string, o: Item | undefined): string | null => noms[i] ?? (estObjet(o?.local) ? nomLocal(o.local as unknown as StudioLocal) : estObjet(o?.ouvrage) && typeof o.ouvrage.nom === "string" ? o.ouvrage.nom : typeof o?.name === "string" ? o.name : typeof o?.nom === "string" ? o.nom : null);
     const visee = estObjet(x.target) && typeof x.target.id === "string" ? x.target.id : typeof x.cibleId === "string" ? x.cibleId : null;
@@ -123,8 +142,11 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, planche: St
     return { cle, type: typeDe(cle, x), nom: nomDe(id, x), hote: porteur ? { type: typeDe(porteur, trouver(porteur) ?? {}), nom: nomDe(idDe(porteur), trouver(porteur)) } : null, niveau: typeof niveau?.nom === "string" ? niveau.nom : null };
   };
   const visibles = a.conflits.filter((c) => !caches.has(c.id));
-  const desaccords = regrouper(visibles, B, S, C, resolutions, decrire);
-  const enCause = new Set(visibles.flatMap((c) => (c.propriete ? c.propriete.split("+").map((p) => `${c.cles[0]}/${p}`) : c.cles)));
+  const desaccords = [...familles.map((d): StudioDesaccordMaj => {
+    const vu = d.studio ?? d.planche, cle = `${vu.f}:${d.id}`, x = vu.x as unknown as Item;
+    return { ids: [d.conflit], genre: d.studio ? "objet" : "supprime-studio", objet: { ...decrire(cle), type: typeDe(cle, x) }, lies: [], propriete: null, prendre: d.prendre };
+  }), ...regrouper(visibles, B, S, C, resolutions, decrire)];
+  const enCause = new Set([...familles.flatMap((d) => FAMILLES.map((f) => `${f}:${d.id}`)), ...visibles.flatMap((c) => (c.propriete ? c.propriete.split("+").map((p) => `${c.cles[0]}/${p}`) : c.cles))]);
   const changements = (avant: Map<string, Item>, apres: Map<string, Item>, garder: (cle: string, p: string | null) => boolean): StudioChangementMaj[] => {
     const out: StudioChangementMaj[] = [];
     for (const cle of new Set([...avant.keys(), ...apres.keys()])) {
@@ -138,7 +160,7 @@ export function studioMettreAJourDepuisPlanche(base: StudioDocument, planche: St
     return out;
   };
   return {
-    document, empreinte: studioEmpreinteFusion(document), plancheChangee: a.changementsSource.length > 0,
+    document, empreinte: studioEmpreinteFusion(document), plancheChangee: a.changementsSource.length > 0 || familles.length > 0,
     suivra: changements(C, D, () => true),
     // Ce que Studio a changé depuis la copie, et que le résultat garde.
     reste: changements(B, C, (cle, p) => (p === null ? D.has(cle) === C.has(cle) : egal(D.get(cle)?.[p], C.get(cle)?.[p]) && !egal(S.get(cle)?.[p], C.get(cle)?.[p]))),

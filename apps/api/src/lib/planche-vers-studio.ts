@@ -223,13 +223,15 @@ function sectionPoteau({ sommets }: Maillage): { position: StudioPoint; rotation
 /**
  * Prisme droit de direction horizontale ou verticale `u` : contour de son bout de départ (sens trigonométrique vu du bout
  * d'arrivée, sommets alignés retirés) et cotes de ses deux bouts le long de `u` ; null si le corps est autre chose.
+ * Les sommets sont arrondis au micromètre : `ARRONDI` couvre l'écart de deux points arrondis sur un axe quelconque.
  */
+const ARRONDI = 4e-6;
 function prismeDroit({ sommets, faces }: Maillage, u: Vec3): { contour: Vec3[]; t0: number; t1: number } | null {
   const le = (p: Vec3) => p.x * u.x + p.y * u.y + p.z * u.z, ts = sommets.map(le), t0 = Math.min(...ts), t1 = Math.max(...ts), h = t1 - t0;
-  const depart = new Set(sommets.flatMap((_, i) => (ts[i]! - t0 < 1e-6 ? [i] : [])));
-  if (!(h > 1e-6) || depart.size * 2 !== sommets.length || ts.some((t) => t - t0 >= 1e-6 && t1 - t >= 1e-6)) return null;
+  const depart = new Set(sommets.flatMap((_, i) => (ts[i]! - t0 < ARRONDI ? [i] : [])));
+  if (!(h > 2 * ARRONDI) || depart.size * 2 !== sommets.length || ts.some((t) => t - t0 >= ARRONDI && t1 - t >= ARRONDI)) return null;
   const arrivee = sommets.filter((_, i) => !depart.has(i));
-  if ([...depart].some((i) => { const p = sommets[i]!; return !arrivee.some((q) => Math.hypot(q.x - p.x - u.x * h, q.y - p.y - u.y * h, q.z - p.z - u.z * h) < 2e-6); })) return null;
+  if ([...depart].some((i) => { const p = sommets[i]!; return !arrivee.some((q) => Math.hypot(q.x - p.x - u.x * h, q.y - p.y - u.y * h, q.z - p.z - u.z * h) < ARRONDI); })) return null;
   // Bord du bout de départ : un seul anneau, sans vide.
   const aretes = new Set(faces.filter((f) => f.every((i) => depart.has(i))).flatMap((f) => f.map((a, k) => `${a}>${f[(k + 1) % 3]}`)));
   const suite = new Map<number, number>();
@@ -241,7 +243,7 @@ function prismeDroit({ sommets, faces }: Maillage, u: Vec3): { contour: Vec3[]; 
   if (tour.length !== suite.size || tour.length !== depart.size) return null;
   const contour = tour.map((i) => sommets[i]!).filter((p, k, l) => {
     const a = l[(k + l.length - 1) % l.length]!, b = l[(k + 1) % l.length]!, v = [p.x - a.x, p.y - a.y, p.z - a.z] as const, w = [b.x - p.x, b.y - p.y, b.z - p.z] as const;
-    return Math.hypot(v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]) > 1e-9 * Math.hypot(...v) * Math.hypot(...w);
+    return Math.hypot(v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]) > ARRONDI * Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
   });
   return contour.length < 3 ? null : { contour, t0, t1 };
 }
@@ -251,6 +253,18 @@ function sectionContour(points: readonly StudioPoint[]) {
   const locaux = points.map((p) => plan({ x: p.x - milieu.x, y: p.y - milieu.y })), lx = locaux.map((p) => p.x), ly = locaux.map((p) => p.y);
   return { section: { type: "contour" as const, points: locaux }, largeur: Math.max(...lx) - Math.min(...lx), hauteur: Math.max(...ly) - Math.min(...ly), milieu };
 }
+/**
+ * Axe horizontal d'un corps qui a deux bouts, à partir d'une direction approchée : du milieu d'un bout au milieu de
+ * l'autre. Un petit triangle arrondi au micromètre ne donne sa direction qu'à quelques millièmes près.
+ */
+function axeHorizontal(sommets: readonly Vec3[], u: Vec3): Vec3 | null {
+  const ts = sommets.map((p) => p.x * u.x + p.y * u.y), m = (Math.min(...ts) + Math.max(...ts)) / 2, d = { x: 0, y: 0, n: 0 }, a = { x: 0, y: 0, n: 0 };
+  sommets.forEach((p, i) => { const c = ts[i]! < m ? d : a; c.x += p.x; c.y += p.y; c.n++; });
+  if (!d.n || d.n !== a.n) return null;
+  const x = a.x / a.n - d.x / d.n, y = a.y / a.n - d.y / d.n, l = Math.hypot(x, y);
+  return l ? { x: net12(x / l), y: net12(y / l), z: 0 } : null;
+}
+const net12 = (v: number): number => { const r = Math.round(v * 1e12) / 1e12; return Object.is(r, -0) ? 0 : r; };
 /**
  * Poteau ou poutre dont le corps est un prisme droit à section non rectangulaire (X-419) : la section est le contour
  * dessiné. Un rond y est un polygone ; il reste ce polygone, car rien dans le dessin ne dit que c'est un cercle.
@@ -266,9 +280,11 @@ function poutreContour(corps: Maillage) {
   for (const f of corps.faces) {
     const [a, b, c] = f.map((i) => corps.sommets[i]!) as [Vec3, Vec3, Vec3];
     const nx = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y), ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z), nz = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x), l = Math.hypot(nx, ny, nz);
-    if (!l || Math.abs(nz) > 1e-6 * l) continue;
+    if (!l || Math.abs(nz) > 1e-2 * l) continue;
+    const axe = axeHorizontal(corps.sommets, { x: nx / l, y: ny / l, z: 0 });
+    if (!axe) continue;
     // Une seule fois par direction, d'un sens constant : la même Planche rend la même poutre.
-    const s = nx > 1e-9 * l || (Math.abs(nx) <= 1e-9 * l && ny > 0) ? 1 : -1, u = { x: (s * nx) / l, y: (s * ny) / l, z: 0 }, cle = `${u.x.toFixed(6)} ${u.y.toFixed(6)}`;
+    const s = axe.x > 1e-9 || (Math.abs(axe.x) <= 1e-9 && axe.y > 0) ? 1 : -1, u = { x: s * axe.x, y: s * axe.y, z: 0 }, cle = `${u.x.toFixed(6)} ${u.y.toFixed(6)}`;
     if (vues.has(cle)) continue;
     vues.add(cle);
     const p = prismeDroit(corps, u);
@@ -281,7 +297,7 @@ function poutreContour(corps: Maillage) {
   }
   return null;
 }
-const rectangleDroit = (c: readonly Vec3[]): boolean => c.every((p, i) => { const a = c[(i + 3) % 4]!, b = c[(i + 1) % 4]!; return Math.abs((p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y) + (p.z - a.z) * (b.z - p.z)) < 1e-9; });
+const rectangleDroit = (c: readonly Vec3[]): boolean => c.every((p, i) => { const a = c[(i + 3) % 4]!, b = c[(i + 1) % 4]!; return Math.abs((p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y) + (p.z - a.z) * (b.z - p.z)) < ARRONDI * Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); });
 
 /**
  * **Liste blanche** des données attachées à un objet qui passe : les seules connues pour ne rien dire de la position.

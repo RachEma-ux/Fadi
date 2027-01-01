@@ -173,9 +173,10 @@ class Lecteur {
 /**
  * Schémas différents déclarés par l'en-tête, en capitales, dans l'ordre du fichier. Seule une vraie instruction
  * `FILE_SCHEMA` compte, jamais ce mot dans une chaîne ou un commentaire ; toutes les instructions répétées sont lues.
+ * Un commentaire jamais fermé va jusqu'à la fin : il n'est cherché qu'une fois.
  */
 export function schemasEntete(texte: string): string[] {
-  const jetons = /\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|[A-Za-z_][A-Za-z0-9_-]*|[^\s]/g, schemas = new Set<string>();
+  const jetons = /\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*'|[A-Za-z_][A-Za-z0-9_-]*|[^\s]/g, schemas = new Set<string>();
   let avant = "", lecture = false, profondeur = 0;
   for (let m = jetons.exec(texte); m; m = jetons.exec(texte)) {
     const j = m[0], mot = j.toUpperCase();
@@ -201,7 +202,7 @@ export function lireStep(texte: string): StepFichier {
   const s = texte.charCodeAt(0) === 0xfeff ? texte.slice(1) : texte;
   if (!/^\s*ISO-10303-21\s*;/.test(s)) fail("fichier STEP attendu (ISO-10303-21) : seul l’IFC en texte (STEP physique) est lu");
   const schemas = schemasEntete(s);
-  const debut = /(^|;)\s*DATA\s*;/m.exec(s);
+  const debut = /(^|;)[^\S\r\n]*DATA\s*;/m.exec(s);
   if (!debut) fail("section DATA absente");
   const lecteur = new Lecteur(s);
   lecteur.i = debut.index + debut[0].length;
