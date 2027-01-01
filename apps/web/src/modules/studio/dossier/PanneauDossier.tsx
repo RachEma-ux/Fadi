@@ -333,7 +333,7 @@ function ResumeDossier({ d }: { d: Awaited<ReturnType<typeof api.studioDossier>>
           <dd data-studio-dossier-ajustements data-studio-dossier-borne={a.metre!.borneAjustements ?? ""}>{libelleAjustements(a.metre!)}</dd>
         </dl>
       ) : <p data-studio-dossier-sans-metre>Métré non joint.</p>}
-      <p>{a.fidelite ? `Rapport de fidélité joint (${a.fidelite.length} feuille(s)).` : "Rapport de fidélité non joint."}</p>
+      <p>{!a.fidelite ? "Rapport de fidélité non joint." : a.fidelite.length === 1 ? "Rapport de fidélité joint (1 feuille)." : `Rapport de fidélité joint (${a.fidelite.length} feuilles).`}</p>
     </div>
   );
 }
