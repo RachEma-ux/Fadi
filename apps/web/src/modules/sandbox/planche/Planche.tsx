@@ -18199,22 +18199,35 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!s || s.droit !== "dessine") return;
     suiviSessionRef.current?.operer(libelle, avant, apres);
   };
-  // Annuler / Rétablir en session : ses propres opérations seulement, une fois enregistrées.
+  // Annuler / Rétablir en session : ses propres opérations seulement ; pendant un enregistrement, le geste attend son tour.
   annulerSessionRef.current = (retablir) => {
     const s = sessionUiRef.current;
     const suivi = suiviSessionRef.current;
     if (!s || !suivi) return false;
     if (lectureSession) { setMessage(s.droit !== "dessine" ? t("planche.session.lecture") : t("planche.session.hors-connexion")); return true; }
-    if (!s.moi || suivi.enAttente) { setMessage(t("planche.session.attente")); return true; }
-    const o = retablir ? operationARetablirSession(suivi.operations, s.moi) : operationAAnnulerSession(suivi.operations, s.moi);
-    if (!o) { setMessage(t(retablir ? "planche.session.retablir.rien" : "planche.session.annuler.rien")); return true; }
-    const origine = retablir ? suivi.operations.find((x) => x.seq === o.annule)?.libelle ?? o.libelle : o.libelle;
-    // Enregistré en français (journal partagé), affiché dans la langue de l'écran.
-    const cleSession = retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee";
-    const libelle = t(cleSession, { operation: origine }, "fr");
-    if (!suivi.annuler(o, libelle)) { setMessage(t("planche.session.attente")); return true; }
+    const moi = s.moi;
+    if (!moi) { setMessage(t("planche.session.attente")); return true; }
+    const geste = () => {
+      const o = retablir ? operationARetablirSession(suivi.operations, moi) : operationAAnnulerSession(suivi.operations, moi);
+      if (!o) { setMessage(t(retablir ? "planche.session.retablir.rien" : "planche.session.annuler.rien")); return null; }
+      const origine = retablir ? suivi.operations.find((x) => x.seq === o.annule)?.libelle ?? o.libelle : o.libelle;
+      // Enregistré en français (journal partagé), affiché dans la langue de l'écran.
+      const cleSession = retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee";
+      const libelle = t(cleSession, { operation: origine }, "fr");
+      setMessage(t(cleSession, { operation: afficherOperation(origine) }));
+      return { operation: o, libelle };
+    };
+    // Un enregistrement est en cours : le geste attend son tour au lieu de se perdre.
+    if (suivi.occupe) {
+      abandonnerOperation();
+      setMessage(t("planche.session.attente"));
+      suivi.differer(geste);
+      return true;
+    }
+    const g = geste();
+    if (!g) return true;
+    if (!suivi.annuler(g.operation, g.libelle)) { setMessage(t("planche.session.attente")); return true; }
     abandonnerOperation();
-    setMessage(t(cleSession, { operation: afficherOperation(origine) }));
     return true;
   };
   // Vue de l'outil : curseur, inférence visée, saisie de Mesures et tracé en cours partent par le canal.
