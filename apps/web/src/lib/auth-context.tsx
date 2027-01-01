@@ -68,8 +68,9 @@ export function forgetsSession(err: unknown): boolean {
  * `expiree` : empreinte du compte dont le serveur a dit que la session a simplement expiré. Seule exception : ce que ce
  * compte, s'il est bien celui de l'appareil, n'avait pas encore envoyé est mis de côté pour lui (`mise-de-cote.ts`) ; sans
  * elle, ou si l'appareil en connaît un autre, ce qui était de côté est effacé aussi.
+ * `encore` : relu après les lectures ; faux, l'onglet a changé de compte entre-temps et rien n'est oublié ici.
  */
-export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient>, { expiree = null, memoire = null }: { expiree?: string | null; memoire?: ContenuDeCote | null } = {}) {
+export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient>, { expiree = null, memoire = null, encore = () => true }: { expiree?: string | null; memoire?: ContenuDeCote | null; encore?: () => boolean } = {}) {
   // D-BD-12 : la quarantaine n'est vidée que si un compte était connu de l'appareil (rien à séparer sinon : premier
   // démarrage après une montée de version, sans session, l'utilisateur doit encore pouvoir la consulter et l'exporter).
   const dernierCompte = readLastUser();
@@ -78,6 +79,7 @@ export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient
   const sienne = expiree !== null && compte !== null && await empreinteCompte(compte) === expiree;
   const contenu = sienne ? memoire ?? await collecterOuRien(queryClient, compte) : null;
   const reunir = contenu ? await reunirPlanches() : null;
+  if (!encore()) return;
   retourMiseDeCote.oublier();
   queryClient.clear();
   conflictsStore.clearAll();
@@ -160,11 +162,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       purger: async (err) => {
         const compte = userRef.current?.id ?? null;
         const expiree = compteExpire(err);
+        // Un changement de compte fait dans un autre onglet pendant ces lectures a sa propre suite (`relire`), qui prime.
+        const numero = lecture.current;
+        const encore = () => numero === lecture.current;
         // L'écran tient encore la saisie : elle est lue avant qu'il se ferme.
         const memoire = expiree && compte && readLastUser()?.id === compte && await empreinteCompte(compte) === expiree ? await collecterOuRien(queryClient, compte) : null;
+        if (!encore()) return;
         userRef.current = null;
         setUser(null);
-        await forgetDevice(queryClient, memoire ? { expiree, memoire } : {});
+        await forgetDevice(queryClient, memoire ? { expiree, memoire, encore } : { encore });
       },
     });
     return ecouterSessionPerdue((err) => { void garde(err); });

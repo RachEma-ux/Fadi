@@ -775,7 +775,9 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect((await a.client.get(`${base}/${sans.body.id}`)).body.forme).toBeNull();
     const lue = (await a.client.get(`${base}/${pid}`)).body;
     expect(lue.forme).toEqual(forme);
-    expect(JSON.stringify(lue.publication)).not.toContain("forme");
+    // Le nom de la zone et celui de l'étude contiennent « forme » : ce sont les champs qui sont contrôlés, pas le mot.
+    expect(lue.publication.rapport.zoneEtude).toEqual({ nom: "Zone à forme", surfaceM2: expect.any(Number) });
+    expect(JSON.stringify(lue.publication)).not.toMatch(/"(forme|contour|contourMontre|coordinates)":/);
 
     // Portfolio du projet : la forme suit le droit d'export, relu à chaque lecture.
     const t = await a.client.post(`${base}/${pid}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
@@ -831,7 +833,7 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
         (await admin.session.get(`/studio05/api/decisions/${ta.body.id}`)).body.publicationFigee];
       expect(lus[0]).toMatchObject({ zoneNonMontree: true });
       expect(lus[1].rapport.limites.obligatoires).toContainEqual({ code: "zone-non-montree", texte: "Zone d’étude non montrée" });
-      expect(JSON.stringify(lus)).not.toMatch(/"zoneEtude"|1234|"surfaceMesuree"/);
+      expect(JSON.stringify(lus)).not.toMatch(/"zoneEtude"|\b1234\b|"surfaceMesuree"/);
       expect(JSON.stringify(lus)).not.toContain(JSON.stringify(zone));
     }
     expect((await a.client.get(`${base}/${inseree!.id}`)).body.publication.rapport.contexteSite).toEqual(ancien.contexteSite);
@@ -968,21 +970,16 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     await prix(false);
     expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
 
-    // E66 : la zone est dans l'espace personnel de l'auteur : aucun membre ne lit son identifiant ; sans droit d'export, il lit la limite.
+    // E66 : la zone est dans l'espace personnel de l'auteur : aucun membre ne lit son identifiant. L'étude n'a pas de zone
+    // d'étude, seul son diagramme en désigne une : sans nom ni surface figés, elle reste non montrée, avec ou sans export.
     for (const canExport of [false, true]) {
       if (canExport) await exportAccordeEnBase(pa, admin.id, true); else await partagerEnBase(pa, admin.id, "lecteur", { canExport });
       const lu = (await detail()).body.publicationFigee;
       expect(JSON.stringify(lu)).not.toContain(zoneId);
       expect(lu.rapport.recit[0].reference).toEqual({ genre: "diagramme", reserve: "auteur" });
       expect(JSON.stringify(lu)).not.toContain(reference.id);
-      const limite = { code: "zone-non-montree", texte: "Zone d’étude non montrée" };
-      if (canExport) {
-        expect(lu.rapport.zoneEtude).toMatchObject({ nom: expect.any(String) });
-        expect(lu.rapport.limites.obligatoires).not.toContainEqual(limite);
-      } else {
-        expect(lu.rapport).not.toHaveProperty("zoneEtude");
-        expect(lu.rapport.limites.obligatoires).toContainEqual(limite);
-      }
+      expect(lu.rapport).not.toHaveProperty("zoneEtude");
+      expect(lu.rapport.limites.obligatoires).toContainEqual({ code: "zone-non-montree", texte: "Zone d’étude non montrée" });
     }
     expect((await lirePublication()).body.publication.rapport.recit[0].reference.diagramme.zone).toEqual(reference.zone);
 
