@@ -68,8 +68,8 @@ describe("X-435 : dessin et révision du même instant", () => {
     expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
     const r1 = (await client.get(`/projects/${pid}/atelier/model`)).body.modele;
     expect((await commande(client, pid, 1, [mur("m2")])).status).toBe(200);
-    const original = versionsAtelier.journalDepuis;
-    const journal = vi.spyOn(versionsAtelier, "journalDepuis").mockImplementationOnce(async (...args) => {
+    const original = versionsAtelier.remonterJournal;
+    const journal = vi.spyOn(versionsAtelier, "remonterJournal").mockImplementationOnce(async (...args) => {
       expect((await commande(client, pid, 2, [mur("m3")])).status).toBe(200);
       return original(...args);
     });
@@ -82,6 +82,20 @@ describe("X-435 : dessin et révision du même instant", () => {
     } finally {
       journal.mockRestore();
     }
+  });
+
+  it("une entrée lourde, petite en base, est pesée à sa taille lue : refusée avant la lecture, et reconstituée si elle tient", async () => {
+    const client = await registerAndLogin("instant-poids@example.com");
+    const pid = await projetVide(client);
+    expect((await commande(client, pid, 0, [niveau, mur("m1")])).status).toBe(200);
+    expect((await commande(client, pid, 1, [mur("m2")])).status).toBe(200);
+    const poser = (mo: number) => pool.query("UPDATE atelier_commands SET inverse = jsonb_set(inverse, '{params,diff}', COALESCE(inverse #> '{params,diff}', '{}') || jsonb_build_object('mo', $2::float)) WHERE project_id = $1 AND result_revision = 2", [pid, mo]);
+    await poser(1e6);
+    const refus = await client.get(`/projects/${pid}/atelier/model?revision=1`);
+    expect(refus.status).not.toBe(200);
+    expect(JSON.stringify(refus.body)).toContain("Relire cette révision demande environ");
+    await poser(1);
+    expect((await client.get(`/projects/${pid}/atelier/model?revision=1`)).status).toBe(200);
   });
 
   it("rapporte les révisions réellement lues par les routes secondaires et refuse un essai périmé", async () => {
@@ -1444,7 +1458,8 @@ describe("LOD-5 · réouverture native BCF en DB-3", () => {
     const pid = await projetVide(auteur);
     expect((await partager(auteur, pid, "pl2038-lecteur@example.com", "lecteur")).status).toBe(201);
     const base = `/projects/${pid}/atelier`;
-    const gaine = [pt(1, 1), pt(3, 1), pt(3, 2.5), pt(1, 2.5)];
+    // La gaine touche la face du mur m1 (0,1 m de son axe) : sans contact, le noyau serait refusé.
+    const gaine = [pt(1, 0.1), pt(3, 0.1), pt(3, 2.5), pt(1, 2.5)];
     expect((await auteur.post(`${base}/commands`).send(enveloppe("pl2038-noyau", 0, [
       niveau,
       { type: "niveau.creer", params: { id: "r1", nom: "R+1", elevation: 3.2, hauteur: 3.2 } },

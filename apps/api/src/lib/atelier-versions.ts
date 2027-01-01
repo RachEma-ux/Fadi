@@ -57,8 +57,20 @@ export async function commandesLues(e: Pick<EntreeJournalComplete, "commands">):
   return lues;
 }
 
-/** Entrées relues ensemble en remontant le journal, et leur poids en base (octets) au-delà duquel le paquet part. */
-const ENTREES_PAR_LECTURE = 200, OCTETS_PAR_LECTURE = 2_000_000;
+/** Entrées relues ensemble en remontant le journal, et leur poids une fois lues (Mo) au-delà duquel le paquet part. */
+const ENTREES_PAR_LECTURE = 200, MO_PAR_LECTURE = 2;
+/**
+ * Poids d'un inverse une fois lu (Mo), jamais sa place en base : des motifs qui se répètent s'y compriment plus de cent
+ * fois. Une entrée compressée dit le sien (`emballerCommande`) ; pour une autre, la concaténation rend la valeur ouverte.
+ */
+const MO_LUS = sql<number>`COALESCE((${atelierCommands.inverse} #>> '{params,diff,mo}')::float, pg_column_size(${atelierCommands.inverse} || '{}'::jsonb) / 1e6)::float`;
+
+/** Fin du paquet qui commence à `debut` : une entrée lourde se lit seule, une fois rendu ce qui la précède. */
+export function finDuPaquet(entrees: readonly { readonly mo: number }[], debut: number): number {
+  let fin = debut + 1, mo = entrees[debut]!.mo;
+  while (fin < entrees.length && fin - debut < ENTREES_PAR_LECTURE && mo + entrees[fin]!.mo <= MO_PAR_LECTURE) mo += entrees[fin++]!.mo;
+  return fin;
+}
 
 /**
  * Modèle à une révision passée, entrée par entrée du journal, la plus récente d'abord : une grosse suppression porte
@@ -69,24 +81,17 @@ export async function remonterJournal(q: Querier, projectId: string, etat: Model
   const entrees = Number.isInteger(cible) && cible >= 0 ? await q.select({
     revision: atelierCommands.resultRevision, label: atelierCommands.label,
     types: sql<string[]>`jsonb_path_query_array(${atelierCommands.commands}, '$[*].type')`,
-    octets: sql<number>`pg_column_size(${atelierCommands.inverse})`,
-    mo: sql<number | null>`CASE WHEN pg_column_size(${atelierCommands.inverse}) > ${OCTETS_PAR_LECTURE} THEN (${atelierCommands.inverse} #>> '{params,diff,mo}')::float END`,
+    mo: MO_LUS,
   }).from(atelierCommands).where(depuis(projectId, cible, courante)).orderBy(desc(atelierCommands.resultRevision)) : [];
   // Mêmes refus que la reconstitution d'un bloc : révision hors du journal, journal incomplet, import entre les deux.
   if (entrees.length !== courante - cible) return etatARevision(etat, courante, [], cible);
   for (const e of entrees) if (estImport({ commands: e.types.map((type) => ({ type, params: {} })) })) throw new ErreurCommande("precondition", "revision", `révision ${cible} antérieure à l'import « ${e.label} » (révision ${e.revision}) : non reconstituable`);
   let lu = etat;
   for (let i = 0, fin = 0; i < entrees.length; i = fin) {
-    let octets = 0, mo = 0;
-    while (fin < entrees.length && fin - i < ENTREES_PAR_LECTURE && octets < OCTETS_PAR_LECTURE) {
-      // Une entrée lourde se lit seule, une fois rendu ce qui la précède.
-      if (fin > i && entrees[fin]!.mo !== null) break;
-      const e = entrees[fin++]!;
-      octets += e.octets;
-      mo += e.mo ?? e.octets / 1e6;
-    }
+    fin = finDuPaquet(entrees, i);
+    const mo = entrees.slice(i, fin).reduce((s, e) => s + e.mo, 0);
     // Pesé avant de lire : un serveur à court de mémoire s'arrêterait pour tout le monde.
-    const refus = octets < OCTETS_PAR_LECTURE ? null : refusLectureLourde(poidsJson(etat) + (lu === etat ? 0 : poidsJson(lu)) + mo);
+    const refus = mo <= MO_PAR_LECTURE ? null : refusLectureLourde(poidsJson(etat) + (lu === etat ? 0 : poidsJson(lu)) + mo);
     if (refus) throw new ErreurCommande("precondition", "revision", refus);
     const haut = entrees[i]!.revision, bas = entrees[fin - 1]!.revision - 1;
     const rows = await q.select({ revision: atelierCommands.resultRevision, label: atelierCommands.label, inverse: atelierCommands.inverse }).from(atelierCommands)
