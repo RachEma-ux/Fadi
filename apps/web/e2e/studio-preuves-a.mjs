@@ -18,6 +18,7 @@
  */
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 let echecs = 0;
@@ -25,7 +26,7 @@ function check(nom, ok, detail = "") {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${String(detail).slice(0, 400)}` : ""}`);
   if (!ok) echecs += 1;
 }
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 
 /** Entrée IndexedDB du brouillon hors ligne de la variante (null si absente). */
 const brouillonLocal = (page, cle) => page.evaluate((k) => new Promise((resolve, reject) => {

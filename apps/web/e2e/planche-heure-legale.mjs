@@ -15,6 +15,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-heure-legale";
@@ -28,7 +29,7 @@ const check = (nom, ok, detail = "") => {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
   if (!ok) echecs++;
 };
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const context = await browser.newContext({ viewport: { width: LARGEUR, height: TELEPHONE ? 844 : 800 }, deviceScaleFactor: 2, locale: LANGUE, timezoneId: "Asia/Tokyo", ...(TELEPHONE ? { hasTouch: true, isMobile: true } : {}) });
 if (EN) await context.addInitScript(() => localStorage.setItem("fadi.langue", "en"));
 const page = await context.newPage();
