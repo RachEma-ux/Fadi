@@ -1,6 +1,6 @@
 /**
  * Recette « Gestes pendant une ouverture » de la Planche : l'écran tient encore le dessin de la Planche quittée. Un jalon,
- * une présentation, un envoi à Blender, le choix d'un conflit et une session de dessin ne prennent pas ce dessin sous le nom
+ * une présentation, une image, un envoi à Blender, le choix d'un conflit et une session de dessin ne prennent pas ce dessin sous le nom
  * de la Planche qui s'ouvre. Une session ouverte ou rejointe pendant un changement de Planche n'écrit rien dans l'autre.
  * Aucune erreur JavaScript. Captures dans OUT.
  *
@@ -401,8 +401,8 @@ try {
   await lea.page.locator("[data-planche-session-bandeau='connecte']").waitFor();
   await lea.attendreFaces(nbSession).catch(() => undefined);
   await lea.enregistree();
-  const chezLea = await lea.planches();
-  check("rejoindre une session pendant que sa Planche s'ouvre : le dessin de Léa ne reçoit rien de la session", avantRendre === nbLea + 1 && [nbLea, avantRendre].includes(chezLea.brouillon.faces), `${nbLea} puis ${avantRendre} · ${JSON.stringify(chezLea)}`);
+  const chezLea = await jusqua(lea.planches, (l) => l.brouillon.faces === avantRendre);
+  check("rejoindre une session pendant que sa Planche s'ouvre : le dessin de Léa garde son dernier trait et ne reçoit rien de la session", avantRendre === nbLea + 1 && chezLea.brouillon.faces === avantRendre, `${nbLea} puis ${avantRendre} · ${JSON.stringify(chezLea)}`);
   check("rejoindre une session pendant que sa Planche s'ouvre : la session ne reçoit rien du dessin de Léa", (await lea.nbFaces()) === nbSession && (await hote.nbFaces()) === nbSession, `hôte ${await hote.nbFaces()}, Léa ${await lea.nbFaces()}, attendu ${nbSession}`);
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {

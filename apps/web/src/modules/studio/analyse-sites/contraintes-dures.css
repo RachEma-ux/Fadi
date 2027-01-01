@@ -5,3 +5,59 @@
   padding: 0;
   list-style: none;
 }
+
+/* Clause d'un règlement, maquette validée le 25.12.2026. */
+.analyse-sites .as-clause {
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--acc);
+}
+
+.analyse-sites .as-clause dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+}
+
+.analyse-sites .as-clause :is(dt, dd) {
+  margin: 0;
+}
+
+.analyse-sites .as-clause dt {
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.analyse-sites .as-clause-variantes {
+  padding: 0;
+  list-style: none;
+}
+
+.analyse-sites .as-clause-variantes > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--line);
+}
+
+.analyse-sites .as-clause-variantes > li > :is(p, div, button) {
+  grid-column: 1 / -1;
+}
+
+.analyse-sites .as-clause-variantes > li > button {
+  justify-self: start;
+}
+
+.analyse-sites .as-clause-a-revoir {
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--line);
+}
+
+.analyse-sites .as-clause-variantes [data-etat="satisfaite"] {
+  color: #86efac;
+}
+
+.analyse-sites .as-clause-variantes [data-etat="echouee"] {
+  color: #d77d72;
+}

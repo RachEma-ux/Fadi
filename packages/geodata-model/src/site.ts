@@ -138,16 +138,21 @@ export function assemblerLectureSite(e: {
   grilles?: Reponse<readonly ({ coucheId: string; accessible: false; titre?: string } | { coucheId: string; accessible: true; titre: string; grandeur: string; unite: string | null; valeur: number | null;
     /** Motif rendu par le serveur quand `valeur` est null ; absent : « sans-donnee » (jamais une absence de couverture affirmée). */
     motif?: MotifGrille | null; classe: string | null; version: VersionLue })[]>;
-  terrain: Reponse<{ disponible: true; altitude: number; produit: string; source: { versionId: string; titre: string; attribution: string; licence: string; date: string | null } } | { disponible: false; motif: string; absence?: AbsenceRelief }>;
+  /** Versions lues des territoires et des éditions de prix, par identifiant ; une version absente reste « droits non lus ». */
+  versions?: ReadonlyMap<string, VersionLue>;
+  terrain: Reponse<{ disponible: true; altitude: number; produit: string; source: { versionId: string; titre: string; attribution: string; licence: string; date: string | null;
+    /** Empreinte et droits de la version du relief, quand le catalogue les rend. */
+    empreinte?: string | null; droits?: DroitsVersion | null } } | { disponible: false; motif: string; absence?: AbsenceRelief }>;
 }): LectureSite {
   const lacunesDe = (cs: readonly { coucheId: string; accessible: boolean; titre?: string }[]): { lacunes?: readonly Lacune[] } => {
     const l = cs.filter((c) => !c.accessible).map((c) => ({ coucheId: c.coucheId, titre: c.titre ?? null, motif: "couche-inaccessible" as const }));
     return l.length ? { lacunes: l } : {};
   };
+  const provenancesDe = (ids: readonly string[]): Provenance[] => [...new Set(ids)].flatMap((id) => { const v = e.versions?.get(id); return v ? [provenanceDe(v)] : []; });
   const echec = <T>(r: { ok: false; erreur: string }): Rubrique<T> => nonEvaluee("lecture-impossible", r.erreur);
   const u = e.unites;
   const unites: Rubrique<readonly UniteLue[]> = !u ? nonEvaluee("aucune-unite") : !u.ok ? echec(u)
-    : u.valeur.length ? { etat: "evaluee", valeur: [...u.valeur].sort((a, b) => b.rang - a.rang), provenance: [], nature: "source" } : nonEvaluee("aucune-unite");
+    : u.valeur.length ? { etat: "evaluee", valeur: [...u.valeur].sort((a, b) => b.rang - a.rang), provenance: provenancesDe([...u.valeur].sort((a, b) => b.rang - a.rang).map((x) => x.versionId)), nature: "source" } : nonEvaluee("aucune-unite");
   const f = e.fiche;
   const indicateurs: Rubrique<readonly IndicateurLu[]> = !f ? nonEvaluee("sans-unite") : !f.ok ? echec(f)
     : f.valeur.indicateurs.length ? { etat: "evaluee", valeur: f.valeur.indicateurs, provenance: [provenanceDe(f.valeur.version)], nature: "source" } : nonEvaluee("non-publiee", null, [provenanceDe(f.valeur.version)]);
@@ -162,7 +167,7 @@ export function assemblerLectureSite(e: {
   }
   const p = e.prix;
   const prix: Rubrique<readonly EditionLue[]> = !p ? nonEvaluee("sans-unite") : !p.ok ? echec(p)
-    : p.valeur.length ? { etat: "evaluee", nature: "source", provenance: [], valeur: p.valeur.map((x) => ({ versionId: x.versionId, libelle: x.libelle, editeur: x.editeur, periode: x.periode, ...(x.perimetre ? { perimetre: x.perimetre } : {}) })) } : nonEvaluee("aucune-source-prix");
+    : p.valeur.length ? { etat: "evaluee", nature: "source", provenance: provenancesDe(p.valeur.map((x) => x.versionId)), valeur: p.valeur.map((x) => ({ versionId: x.versionId, libelle: x.libelle, editeur: x.editeur, periode: x.periode, ...(x.perimetre ? { perimetre: x.perimetre } : {}) })) } : nonEvaluee("aucune-source-prix");
   const t = e.terrain;
   let terrain: Rubrique<AltitudeLue>;
   if (!t) terrain = nonEvaluee("terrain-indisponible");
@@ -172,7 +177,7 @@ export function assemblerLectureSite(e: {
     : nonEvaluee("terrain-indisponible", t.valeur.motif);
   else {
     const src = t.valeur.source;
-    const provenance: Provenance = { versionId: src.versionId, libelle: src.titre, empreinte: null, sourceId: null, titre: src.titre, producteur: null, periode: src.date, publieeLe: null, licence: src.licence, attribution: src.attribution, urlSource: null, couvertureDeclaree: null, precisionDeclaree: null, qualification: null, droits: null, privee: false };
+    const provenance: Provenance = { versionId: src.versionId, libelle: src.titre, empreinte: src.empreinte ?? null, sourceId: null, titre: src.titre, producteur: null, periode: src.date, publieeLe: null, licence: src.licence, attribution: src.attribution, urlSource: null, couvertureDeclaree: null, precisionDeclaree: null, qualification: null, droits: src.droits ?? null, privee: false };
     terrain = { etat: "evaluee", nature: "source", provenance: [provenance], valeur: { altitude: t.valeur.altitude, produit: t.valeur.produit, titreSource: src.titre } };
   }
   const g = e.grilles ?? null;

@@ -198,6 +198,8 @@ export interface StylesRecus { miens: StyleRecu[]; partages: StyleRecu[]; limite
 export interface CollectionRecue { id: string; nom: string; description: string; etat: string; modifieLe: string; cartes: number }
 /** Collection ouverte (D-GD-36) : titre (`nom`), description et cartes référencées dans leur ordre. */
 export interface CollectionDetail { id: string; nom: string; description: string; etat: string; revision: number; creeLe: string; modifieLe: string; cartes: CarteDeCollection[] }
+/** Version vue par l'administration GeoData : son nombre de couches et l'emprise couverte déclarée, `null` si elle ne l'est pas. */
+export interface VersionAdministree extends VersionRecue { couches: number; /** Ouest, sud, est, nord de ses couches, en degrés. */ etendue: [number, number, number, number] | null; empriseCouverte: { base: string; aireM2: number; declareeLe: string } | null }
 export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; provenanceDetail?: string | null; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; /** Forme déclarée ; absente ou `null` : zone dessinée ou importée. */ forme?: FormeZone | null; aireM2: number | null; avertissement: string; creeLe: string }
 export interface AnalyseRecue {
   id: string; zoneId: string; zoneRevision: number; coucheId: string; versionId: string; methode: string; versionMethode: string; creeLe: string; aRecalculer: boolean; motifsRecalcul: string[];
@@ -590,6 +592,8 @@ export const api = {
   activerSite: (id: string) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}/activer`, "POST", {}),
   desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
   supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
+  versionsPubliees: () => appeler<{ total: number; versions: VersionAdministree[] }>("/admin/versions?etat=publiee"),
+  declarerEmprise: (versionId: string, empriseCouverte: { geometrie: unknown; base: string }) => envoyer<{ id: string }>(`/admin/versions/${encodeURIComponent(versionId)}/emprise-couverte`, "POST", { empriseCouverte }),
   verdictPublication: (id: string) => appeler<{ etat: string; blocages: { code: string; message: string }[]; etendue: import("./publication-couche-ops").Etendue | null }>(`/admin/versions/${encodeURIComponent(id)}/verdict`),
   publierVersion: (id: string, empreinte: string, motif: string, empriseCouverte: { geometrie: unknown; base: string } | null) =>
     envoyer<{ id: string; etat: string }>(`/admin/versions/${encodeURIComponent(id)}/publier`, "POST", { empreinte, motif, ...(empriseCouverte ? { empriseCouverte } : {}) }),

@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 import { uniteEnregistree } from "./studio06-unites.js";
-import { ETATS_NUMERIQUES, identifiant, texte, ValeurEconomiqueSchema, type ValeurEconomique } from "./studio06-valeur.js";
+import { dateIso, ETATS_NUMERIQUES, identifiant, texte, ValeurEconomiqueSchema, type ValeurEconomique } from "./studio06-valeur.js";
 
 /** Unité des taux d'étape de la demande potentielle : un pourcentage, rien d'autre. */
 export const UNITE_POURCENT = "%" as const;
@@ -32,6 +32,13 @@ export type Territoire = z.infer<typeof TerritoireSchema>;
 export const NATURES_INDICATEUR = ["effectif", "part", "moyenne", "taux"] as const;
 export type NatureIndicateur = (typeof NATURES_INDICATEUR)[number];
 
+/**
+ * Indicateur repris de GeoData (STU-369) : la couche, l'indicateur et l'unité lus dans la version citée par la valeur, et
+ * le jour de la lecture. Le serveur relit la valeur dans le registre à chaque enregistrement ; la nature reste déclarée.
+ */
+export const OrigineGeoDataSchema = z.strictObject({ couche: identifiant, indicateur: identifiant, code: identifiant, lu: dateIso });
+export type OrigineGeoData = z.infer<typeof OrigineGeoDataSchema>;
+
 /** Indicateur d'un territoire pour une période ; part, moyenne et taux portent leur dénominateur. */
 export const IndicateurSchema = z.strictObject({
   id: identifiant,
@@ -43,7 +50,8 @@ export const IndicateurSchema = z.strictObject({
   valeur: ValeurEconomiqueSchema,
   /** Indicateur d'effectif du même territoire qui sert de dénominateur (part, moyenne, taux). */
   denominateur: identifiant.optional(),
-});
+  geodata: OrigineGeoDataSchema.optional(),
+}).refine((i) => i.geodata === undefined || i.valeur.etat === "observee", { path: ["geodata"] });
 export type Indicateur = z.infer<typeof IndicateurSchema>;
 
 export const METHODES_AGREGATION = ["somme", "moyenne-ponderee", "moyenne-simple"] as const;

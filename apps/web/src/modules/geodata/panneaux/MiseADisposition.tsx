@@ -5,7 +5,7 @@
  * changement de bornage ou de filtre ; un compte inconnu est « Non évalué », jamais zéro. Aucune donnée ici : gabarits,
  * jeux et comptes sont lus par l'API.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   coteMaxAuCentre, coucheCandidate, coucheOsmDeId, etatCoucheJeu, gabaritsProposes, JEU_CONTEXTE_PAR_DEFAUT, LIMITES_LECTURE_EMPRISE, preremplirJeu, resumeJeu,
   validerJeu, type CentreContexte, type CompteObjets, type CoucheJeu, type EmpriseContexte, type EtatCoucheJeu, type GabaritContexte, type GesteDepassement,
@@ -127,6 +127,8 @@ export function MiseADisposition(p: {
   site: GeometrieSite | null;
   vue: { lon: number; lat: number };
   sitePriveActif: boolean;
+  /** Partage d'un jeu enregistré, fourni par l'application ; absent : rien n'est proposé. */
+  partage?: ((contenu: { readonly genre: "jeu"; readonly id: string; readonly nom: string }) => ReactNode) | undefined;
   /** Bornage tracé sur la carte (masqué à l'export) avec son habillage et sa légende ; `null` le retire. */
   /** Zones d'étude du compte (« Mes zones »), et outil Zone de la carte : le dessin libre passe par lui. */
   zones: readonly ZoneRecue[];
@@ -137,6 +139,7 @@ export function MiseADisposition(p: {
 }) {
   // Retour du dessin d'une zone : la saisie gardée est reprise telle quelle, une seule fois.
   const [repris] = useState(() => p.brouillon.current);
+  const [partageOuvert, setPartageOuvert] = useState(false);
   const [entrees, setEntrees] = useState<unknown[] | null>(null);
   const [gabarits, setGabarits] = useState<GabaritContexte[]>([]);
   const [jeux, setJeux] = useState<ResumeJeuContexteRecu[]>([]);
@@ -497,6 +500,12 @@ export function MiseADisposition(p: {
         </button>
         {ouvert && <button type="button" onClick={() => void supprimer()} data-gd-jeu-supprimer><IconeTabler nom="trash" /> Supprimer le jeu</button>}
       </div>
+      {ouvert && p.partage && (
+        <details className="gd-rubrique" open={partageOuvert} onToggle={(e) => setPartageOuvert(e.currentTarget.open)} data-gd-jeu-partager>
+          <SommairePliable icone="share" titre="Partager" resume="Le jeu enregistré, en lecture seule" />
+          {partageOuvert && p.partage({ genre: "jeu", id: ouvert.id, nom: jeux.find((j) => j.id === ouvert.id)?.nom ?? nom })}
+        </details>
+      )}
       <p className="gd-discret">{`Studio 05 importera ${pretes > 1 ? `les ${nombreFr(pretes)} couches prêtes` : pretes === 1 ? "la couche prête" : "les couches prêtes"}. Les couches en dépassement ou non évaluées restent visibles avec leur motif et ne sont pas importées.`}</p>
     </div>
   );

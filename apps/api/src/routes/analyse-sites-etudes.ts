@@ -38,6 +38,7 @@ import {
   contexteSansOriginePrivee, estimationRetiree05, estimationRevision05, motifContexteStudio05,
   nomsContexteStudio05, resoudreContexteStudio05, sansEstimation,
 } from "../lib/studio05-contexte.js";
+import { reglementsRemplaces } from "../lib/studio05-clauses.js";
 import { composerLimite, decisionsLimiteEtude, fichierDuDocument, limiteDe, limiteServie, projetPermis05 } from "../lib/studio05-limite-emprise.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -423,9 +424,12 @@ async function lireRevision(
     }
   }
   if (exportAvecZones) return { statut: 422 as const, code: "source_reference_unavailable" as const };
-  const projectionComparaison = stockee.comparaison === null
-    ? {}
-    : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes) };
+  const comparaison = stockee.comparaison && await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes);
+  // STU-297 : un classement fondé sur un règlement remplacé se consulte, marqué à revoir ; il ne s'exporte pas.
+  const remplaces = comparaison && "format" in comparaison ? await reglementsRemplaces(ex, utilisateur, comparaison.intention) : [];
+  const projectionComparaison = comparaison === null ? {}
+    : usage === "export" && remplaces.length ? { comparaison: { etat: "non_evaluee", motif: "droit_indisponible" } }
+    : { comparaison, ...(remplaces.length ? { reglementsRemplaces: remplaces } : {}) };
   // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
   // STU-671 : une révision d'avant la règle peut porter l'estimation à côté de la donnée réelle ; elle n'est plus lue.
   const contexteLu = configuration.contexteSite && sansEstimationRemplacee(configuration.contexteSite);

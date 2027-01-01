@@ -51,7 +51,8 @@ const ACCEPTE: Record<string, number> = {
   // Migration 0159 (remises pour consultation) : fragment constant `REMISES`, et conditions de lecture écrites dans le code
   // (`recues`) ; identifiants et compte en paramètres liés.
   "routes/analyse-sites-remises.ts": 3,
-  "routes/etudes-recues.ts": 2,
+  // STU-213 : même fragment `recues` pour les contours d'une remise.
+  "routes/etudes-recues.ts": 3,
   "routes/analyse-sites-resultats.ts": 4,
   "routes/geodata/admin.ts": 1,
   "routes/geodata/cartes.ts": 2,
@@ -86,6 +87,9 @@ const ACCEPTE: Record<string, number> = {
   // Zone d'étude publiée : verrou « FOR SHARE » constant, présent ou non ; compte et zone en paramètres liés.
   // Estimation retirée (STU-671) : deux conditions JSON constantes, REELLE et ESTIMEE ; étude, révision et site en paramètres liés.
   "lib/studio05-contexte.ts": 3,
+  // Contenus d'un projet partagés avec un membre (0185) : conditions constantes PRESENT_DEPUIS et ACCES_VALABLE, appelées avec des noms
+  // de colonnes écrits dans le code ; comptes, projet et contenu en paramètres liés.
+  "lib/projet-contenus/depot.ts": 3,
   "testing/guarded-test-pool.ts": 1,
 };
 

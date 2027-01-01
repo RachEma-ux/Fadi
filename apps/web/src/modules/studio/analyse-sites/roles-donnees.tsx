@@ -6,7 +6,7 @@
 import { ROLES_REFERENCE_STUDIO05, type RoleReferenceStudio05 } from "@parcours/domain-model";
 import { Fenetre } from "./Fenetre";
 import { IconeAnalyse, type NomIconeAnalyse } from "../etudes/IconeAnalyse";
-import { MESSAGES_LIVRER as L } from "./messages";
+import { MESSAGES_LIVRER as L, MESSAGES_REMISES as R } from "./messages";
 import { declarationQualifiee, type ReferencesEtude } from "./references-etude";
 
 export const ROLES: Readonly<Record<RoleReferenceStudio05, { nom: string; objet: string; icone: NomIconeAnalyse }>> = {
@@ -66,7 +66,7 @@ export function EchangesEtude({ comptes, sites, enregistree, fermer }: {
     ["Site de projet", "Le site et ses zones, choisis dans Analyser.", sites],
     ["GeoData", "Versions publiées et jeux de contexte retenus dans Données.", comptes.geodata > 0 || rolesRetenus(comptes) > 0],
   ];
-  const envoye: [string, string][] = [[L.parcours, "Une publication figée, proposée depuis Livrer."], [L.studio0001, L.studio0001Objet], [L.studio06, L.studio06Objet]];
+  const envoye: [string, string][] = [[L.parcours, "Une publication figée, proposée depuis Livrer."], [R.titre00, L.echangePublication], [R.titre01, L.echangePublication], [R.titre04, L.echangePublication], [L.echange06, L.echange06Objet]];
   return (
     <Fenetre titre="Échanges de l’étude" icone="arrows-exchange" fermer={fermer}>
       <h3>Ce que l’étude reçoit</h3>
@@ -76,7 +76,6 @@ export function EchangesEtude({ comptes, sites, enregistree, fermer }: {
       <h3>Ce que l’étude transmet</h3>
       <ul className="as-echanges">
         {envoye.map(([nom, objet]) => <li key={nom}><strong>{nom}</strong><span>{objet}</span><em data-lie={enregistree || undefined}>{enregistree ? "Étude enregistrée" : "Enregistrez d’abord l’étude"}</em></li>)}
-        <li><strong>{L.studio04}</strong><span>{L.studio04Motif}</span><em>{L.pasEncoreDisponible}</em></li>
       </ul>
       <p>Rien ne part sans un geste de votre part.</p>
     </Fenetre>

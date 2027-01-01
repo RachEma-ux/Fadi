@@ -19,6 +19,7 @@ import { NOMBRES } from "../../../lib/i18n";
 import { avisEcart, cleBrouillonGarde, cleDeDemande, demandePour, memeContenu, viderBrouillonGarde } from "../../../lib/saisie-gardee";
 import { useBrouillonGarde, useFormulaireGarde, useSaisieGardee } from "../../../lib/use-saisie-gardee";
 import { Dialogue } from "../planche2d/CatalogueOutils";
+import { EtudesRecues } from "../EtudesRecues";
 import { etatFeuille } from "../taches/etats-contenus";
 import { EtatContenu } from "../taches/EtatContenu";
 import {
@@ -294,6 +295,7 @@ function Dossiers({ projectId, studyId, variantId, revisionId, feuilles, vues, d
             <a className="studio-lien-bouton" href={actif.files.pdf} download data-studio-dossier-pdf><Icon name="studio-sheet-pdf" size={18} /> Dossier PDF</a>
             <a className="studio-lien-bouton" href={actif.files.json} download data-studio-dossier-json>Dossier JSON</a>
           </div>
+          <EtudesRecues projectId={projectId} studyId={studyId} dossier={actif.id} />
         </div>
       )}
       {dossiers.length === 0 && <p data-studio-dossiers-vide>Aucun dossier de conception dans cette étude.</p>}

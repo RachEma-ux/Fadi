@@ -19,6 +19,8 @@
  *   GET  /donnees-retenues → { donnees } : données retenues dans GeoData, avec leur référence versionnée.
  *   GET  /:id/mesures-recues → { recues } : mesures envoyées par Studio 05 (QA-29), publication et droits relus.
  *   GET  /population?q= → { jeux, unites, tronque } : population légale des unités nommées, à reprendre dans une étude (PLA-151).
+ *   GET  /indicateurs-source → { couches, unites } : couches à indicateurs d'une version, unités trouvées par nom ou code.
+ *   GET  /indicateurs-source/valeurs → { indicateurs } : valeurs d'une unité, avec leur motif quand elles manquent (STU-369).
  *
  * QA-29 : un poste peut porter la quantité d'une mesure reçue de Studio 05. À l'enregistrement, toute reprise nouvelle
  * est relue dans la publication figée : lien, valeur, unité et droits ; une valeur envoyée par le navigateur qui n'est
@@ -31,6 +33,7 @@ import { z } from "zod";
 import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique } from "@parcours/domain-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { chercherPopulation, jeuxPopulation } from "../lib/geodata/demographie-publication.js";
+import { indicateursDifferents, lireIndicateursUnite, lireUnitesSource } from "../lib/studio06-indicateurs.js";
 import { donneesRetenues, lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { MESSAGES_MESURE, mesuresRecues, refusFormeMesure, refusMesures } from "../lib/studio05-mesures-recues.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
@@ -201,6 +204,35 @@ studio06Router.get("/population", async (req, res) => {
   }, "lecture-coherente"));
 });
 
+const versionLue = { version: z.string().min(1).max(200), empreinte: z.string().min(1).max(200) };
+const lectureUnites = z.strictObject({ ...versionLue, couche: z.string().min(1).max(200).optional(), recherche: z.string().trim().max(120).default("") });
+const lectureValeurs = z.strictObject({ ...versionLue, couche: z.string().min(1).max(200), code: z.string().min(1).max(200) });
+
+/** Lit une version sous les deux droits qu'une valeur reprise demande : le calcul, puis le stockage dans l'étude. */
+async function lireSousDroits<T>(res: Response, utilisateur: string, source: { id: string; revision: string }, lire: (ex: Executeur) => Promise<T | null>): Promise<void> {
+  const r = await transaction(async (ex): Promise<Indisponibles | { lecture: T | null }> => {
+    const refus = indisponibles(await sourcesLues(ex, utilisateur, [source], [source]));
+    return refus ?? { lecture: await lire(ex) };
+  });
+  if ("sources" in r) return refuserSources(res, r);
+  if (r.lecture === null) return introuvable(res);
+  res.json(r.lecture);
+}
+
+studio06Router.get("/indicateurs-source", async (req, res) => {
+  const q = lectureUnites.safeParse(req.query);
+  if (!q.success) return erreur(res, 400, "invalid_input", "Lecture GeoData invalide.");
+  const { version, empreinte, couche, recherche } = q.data;
+  await lireSousDroits(res, req.user!.id, { id: version, revision: empreinte }, (ex) => lireUnitesSource(ex, version, couche, recherche));
+});
+
+studio06Router.get("/indicateurs-source/valeurs", async (req, res) => {
+  const q = lectureValeurs.safeParse(req.query);
+  if (!q.success) return erreur(res, 400, "invalid_input", "Lecture GeoData invalide.");
+  const { version, empreinte, couche, code } = q.data;
+  await lireSousDroits(res, req.user!.id, { id: version, revision: empreinte }, (ex) => lireIndicateursUnite(ex, version, couche, code));
+});
+
 /** Écrit les lignes de sources d'une révision, au rang du document (scellement vérifié au COMMIT). */
 async function ecrireSources(ex: Executeur, id: string, revision: number, etude: EtudeEconomique): Promise<void> {
   if (etude.sources.length === 0) return;
@@ -212,12 +244,33 @@ async function ecrireSources(ex: Executeur, id: string, revision: number, etude:
   );
 }
 
+/** Sources lues pour le stockage, puis pour le calcul quand un indicateur en est repris (STU-369). */
+async function sourcesLues(ex: Executeur, utilisateur: string, sources: EtudeEconomique["sources"], reprises: EtudeEconomique["sources"]): Promise<SourceEtudeLue[]> {
+  const stockage = await lireSourcesEtude(ex, utilisateur, sources, "stockage");
+  if (reprises.length === 0) return stockage;
+  const calcul = new Map((await lireSourcesEtude(ex, utilisateur, reprises, "calcul")).map((s) => [s.id, s]));
+  return stockage.map((s) => (s.disponible ? calcul.get(s.id) ?? s : s));
+}
+
+/** Refus d'une révision par ses sources : l'une n'est pas disponible, ou une valeur reprise de GeoData n'est pas la sienne. */
+async function refusSources(ex: Executeur, utilisateur: string, etude: EtudeEconomique): Promise<Indisponibles | Differents | null> {
+  const reprises = (etude.diagnostic?.indicateurs ?? []).flatMap((i) => (i.geodata && i.valeur.etat === "observee" ? [i.valeur.source.id] : []));
+  const refus = indisponibles(await sourcesLues(ex, utilisateur, etude.sources, etude.sources.filter((s) => reprises.includes(s.id))));
+  if (refus) return refus;
+  const indicateurs = etude.diagnostic ? await indicateursDifferents(ex, etude.diagnostic) : [];
+  return indicateurs.length ? { statut: 422, indicateurs } : null;
+}
+
+type Differents = { statut: 422; indicateurs: string[] };
 type Indisponibles = { statut: 422; sources: SourceEtudeLue[] };
 const indisponibles = (lues: SourceEtudeLue[]): Indisponibles | null => {
   const refusees = lues.filter((s) => !s.disponible);
   return refusees.length ? { statut: 422, sources: refusees } : null;
 };
-function refuserSources(res: Response, r: Indisponibles): void {
+function refuserSources(res: Response, r: Indisponibles | Differents): void {
+  if ("indicateurs" in r) {
+    return erreur(res, 422, "indicator_differs_from_source", "Un indicateur repris de GeoData ne correspond pas à sa source. Retirez-le, puis lisez-le de nouveau.", { indicateurs: r.indicateurs });
+  }
   erreur(res, 422, "source_reference_unavailable", "Une source de l’étude n’est pas disponible pour l’enregistrement.", {
     sources: r.sources.map((s) => ({ id: s.id, motif: s.motif, usage: s.usage })),
   });
@@ -236,7 +289,7 @@ studio06Router.post("/", async (req, res) => {
   const resultat = await transaction(async ex => {
     // Droit d'écriture sur le projet relu dans la transaction (ECO-L08b-4).
     if (!(await projetPermis(projet, utilisateur, "write", ex))) return { statut: "projet" as const };
-    const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
+    const refus = await refusSources(ex, utilisateur, lu.etude);
     if (refus) return refus;
     const mesure = await refusMesures(ex, utilisateur, null, lu.etude, []);
     if (mesure) return { statut: "mesure" as const, code: mesure };
@@ -362,7 +415,7 @@ studio06Router.put("/:id", async (req, res) => {
         : { statut: 409 as const, revision: tete.revision };
     }
     if (tete.revision !== expectedRevision || tete.revision === 2147483647) return { statut: 409 as const, revision: tete.revision };
-    const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
+    const refus = await refusSources(ex, utilisateur, lu.etude);
     if (refus) return refus;
     const [enregistree] = await requete<{ document: unknown }>(
       "SELECT document FROM studio06_etudes_versions WHERE etude_id = $1 AND revision = $2", [id, tete.revision], ex);
@@ -435,7 +488,7 @@ studio06Router.post("/:id/versions/:revision/repartir", async (req, res) => {
     const rattachement = tete.projet_id === null ? { type: "autonome" } : { type: "projet", projectId: tete.projet_id };
     const lu = lireDocument({ ...source.document, rattachement }, utilisateur);
     if (!lu.ok) return { statut: "refus" as const, lu };
-    const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
+    const refus = await refusSources(ex, utilisateur, lu.etude);
     if (refus) return refus;
     // Les mesures de Studio 05 citées par la révision choisie ont été vérifiées quand elle a été enregistrée.
     const revision = tete.revision + 1;

@@ -37,7 +37,7 @@ it.each([
   { cas: "dernière clé illisible", cles: [a, {}], scenarios: ["A", "B"] },
   { cas: "ordre inversé", cles: [b, a], scenarios: ["A", "B"] },
   { cas: "doublon", cles: [a, a], scenarios: ["A", "A"] },
-])("GET publications : seule la situation de la ligne illisible est inconnue ($cas)", async ({ cles, scenarios = ["A"] }) => {
+])("GET publications : seule la situation de la ligne illisible est non évaluée ($cas)", async ({ cles, scenarios = ["A"] }) => {
   const ligne = (id: string, revision: number, scenarios: string[]) => ({
     id, revision, scenarios, empreinte: id.padStart(64, "0"), publie_le: "2026-12-21T00:00:00Z",
   });
@@ -49,14 +49,16 @@ it.each([
     .mockResolvedValueOnce({ rows: [
       { ...recente, cles: [actuelle] }, { ...illisible, cles }, { ...historique, cles: [a, b] },
     ] })
-    .mockResolvedValueOnce({ rows: [{ revision: 2, document: tete }] });
+    .mockResolvedValueOnce({ rows: [{ revision: 2, document: tete }] })
+    // Seule la ligne illisible est relue, pour dire si elle s'ouvre.
+    .mockResolvedValueOnce({ rows: [] });
 
   const { body } = await request(app).get("/1/publications").expect(200);
-  const attendue = ({ publie_le, ...p }: ReturnType<typeof ligne>, situation: unknown) => ({ ...p, publieLe: publie_le, situation });
+  const attendue = ({ publie_le, ...p }: ReturnType<typeof ligne>, situation: unknown) => ({ ...p, publieLe: publie_le, situation, refus: null });
   expect(body).toEqual({ publications: [
     attendue(recente, { etat: "a-jour" }),
-    attendue(illisible, null),
+    attendue(illisible, { etat: "non-evaluee", motif: "publication-illisible" }),
     attendue(historique, { etat: "revision-posterieure", scenariosModifies: ["A"], scenariosRetires: ["B"] }),
   ] });
-  expect(query).toHaveBeenCalledTimes(3);
+  expect(query).toHaveBeenCalledTimes(4);
 });

@@ -13,7 +13,8 @@ import { Icon } from "../../components/Icon";
 import { ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
 import { detacher, GENRES, lireApercu, lireCandidats, lireContenus, montrer, rattacher, type ACorriger, type Contenu, type Genre, type GenreRattachable } from "./client";
-import { adresse, DETACHES, detail, etatDe, etendue, facesNonMontrees, ICONES, LIBELLES, OBJETS, genreDe, CORRIGER, REFUSES, resume, textePrive, VIDES } from "./textes";
+import { PartageDansProjet } from "./PartagerCarte";
+import { adresse, DETACHES, detail, etatDe, etendue, facesNonMontrees, ICONES, LIBELLES, OBJETS, genreDe, CORRIGER, REFUSES, resume, textePrive, parPartage, VIDES } from "./textes";
 import "./projet-contenus.css";
 
 const jour = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { timeZone: "Europe/Zurich", day: "numeric", month: "short", year: "numeric" }) : null);
@@ -78,7 +79,7 @@ export function ContenusDuProjet({ projectId, peutEcrire }: { projectId: string;
           <div className="pc-texte"><span className="pc-genre">{LIBELLES[g]}</span><strong>{textePrive(g, prives)}</strong><span className="pc-etat"><Icon name="lock" size={15} /><span>Non montré par son auteur : ni nom, ni contenu, ni position.</span></span></div>
         </li>,
       ] : []),
-      ...(auteur && !liste.length && !prives ? [
+      ...(auteur && !liste.length && !prives && !parPartage(g) ? [
         <li key={`vide-${g}`} className="pc-ligne pc-vide"><Icon name={ICONES[g]} size={22} /><div className="pc-texte"><span className="pc-genre">{LIBELLES[g]}</span><span>{VIDES[g]}</span></div></li>,
       ] : []),
     ];
@@ -95,7 +96,7 @@ export function ContenusDuProjet({ projectId, peutEcrire }: { projectId: string;
       {detache && (
         <div className="pc-note" role="status">
           <Icon name="detach" size={16} /><span>{detache.mien ? (detache.detacheLe ? "Retiré de la liste." : DETACHES[detache.genre]) : "Contenu détaché du projet. Il reste chez son auteur, qui en verra la date."}</span>
-          {peutEcrire && detache.present && detache.cible !== null && <button type="button" className="pc-bouton" disabled={occupe} onClick={() => void agir(() => rattacher(projectId, detache.genre, detache.cible!), () => setDetache(null))} data-contenu-rattacher-de-nouveau>Rattacher de nouveau</button>}
+          {peutEcrire && !parPartage(detache.genre) && detache.present && detache.cible !== null && <button type="button" className="pc-bouton" disabled={occupe} onClick={() => void agir(() => rattacher(projectId, detache.genre, detache.cible!), () => setDetache(null))} data-contenu-rattacher-de-nouveau>Rattacher de nouveau</button>}
         </div>
       )}
       {erreur && <p className="pc-erreur" role="alert">{erreur}</p>}
@@ -115,7 +116,9 @@ function Ligne({ projectId, contenu: x, proprietaire, peutEcrire, occupe, pannea
   projectId: string; contenu: Contenu; proprietaire: boolean; peutEcrire: boolean; occupe: boolean; panneau: boolean;
   onMontrer(): void; onAnnuler(): void; onConfirmer(): void; onCacher(): void; onDetacher(): void;
 }) {
-  const montrable = x.genre !== "site" && x.genre !== "etude";
+  const montrable = x.genre !== "site" && x.genre !== "etude" && !parPartage(x.genre);
+  const partageable = x.genre === "carte" || x.genre === "jeu" || x.genre === "collection" ? x.genre : null;
+  const [partage, setPartage] = useState(false);
   const texte = x.mien ? detail(x, jour(x.date)) : "";
   return (
     <li className="pc-ligne" data-contenu={x.genre} data-contenu-id={x.id}>
@@ -124,21 +127,23 @@ function Ligne({ projectId, contenu: x, proprietaire, peutEcrire, occupe, pannea
         <span className="pc-genre" data-contenu-genre-de>{genreDe(x)}</span>
         {x.nom && <strong translate="no">{x.nom}</strong>}
         {texte && <span className="pc-genre">{texte}</span>}
-        {(x.mien || !x.refus) && <span className={`pc-etat${x.montre ? " pc-montre" : ""}`} data-contenu-etat><Icon name={x.montre ? "members" : "lock"} size={15} /><span>{etatDe(x, jour(x.detacheLe))}</span></span>}
+        {(x.mien || !x.refus) && <span className={`pc-etat${x.montre || x.partages ? " pc-montre" : ""}`} data-contenu-etat><Icon name={x.montre || x.partages ? "members" : "lock"} size={15} /><span>{etatDe(x, jour(x.detacheLe))}</span></span>}
         {x.refus && <span className="pc-refus" role="status" data-contenu-refus><span>{x.mien ? "Les membres ne peuvent pas l’ouvrir." : REFUSES[x.genre]}</span> <span>{x.refus.message}</span><ObjetsACorriger genre={x.genre} de={x.refus} /></span>}
       </div>
       <div className="pc-actions">
         {x.present && (x.mien || !x.refus) && <Link className="pc-bouton pc-principal" to={adresse(projectId, x)} data-contenu-ouvrir>Ouvrir <Icon name="arrow-right" size={16} /></Link>}
         {x.mien && montrable && x.montre && <button type="button" className="pc-bouton" disabled={occupe} onClick={onCacher} data-contenu-cacher><Icon name="lock" size={16} />Ne plus montrer</button>}
         {x.mien && montrable && !x.detacheLe && !x.montre && x.present && peutEcrire && !panneau && <button type="button" className="pc-bouton" disabled={occupe} onClick={onMontrer} data-contenu-montrer><Icon name="members" size={16} />Montrer aux membres</button>}
+        {x.mien && partageable && x.cible !== null && !x.detacheLe && !panneau && <button type="button" className="pc-bouton" aria-expanded={partage} onClick={() => setPartage((v) => !v)} data-contenu-partager><Icon name="people" size={16} />Partager</button>}
         {(x.mien || proprietaire) && x.genre !== "etude" && <button type="button" className="pc-bouton" disabled={occupe} onClick={onDetacher} data-contenu-detacher><Icon name={x.detacheLe ? "close" : "detach"} size={16} />{x.detacheLe ? "Retirer de la liste" : "Détacher"}</button>}
       </div>
+      {partage && partageable && x.cible !== null && !panneau && <div className="pc-accord"><PartageDansProjet projet={projectId} contenu={{ genre: partageable, id: x.cible }} peutEcrire={peutEcrire} /></div>}
       {panneau && !x.montre && montrable && <Accord projectId={projectId} contenu={x} occupe={occupe} onConfirmer={onConfirmer} onAnnuler={onAnnuler} />}
     </li>
   );
 }
 
-const ACCORDS: Record<Exclude<Genre, "site" | "etude">, { titre: string; visibles: string[]; caches: string[] }> = {
+const ACCORDS: Record<Exclude<Genre, "site" | "etude" | "jeu" | "collection">, { titre: string; visibles: string[]; caches: string[] }> = {
   planche: {
     titre: "Montrer cette Planche aux membres ?",
     visibles: ["Le nom, le dessin, les cotes et les textes, en lecture seule, dans sa dernière version enregistrée."],

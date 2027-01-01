@@ -538,10 +538,6 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
             )}
           </div>
           {cible && r.projet && <RemisesConsultation etude={chemin} publication={cible} projet={r.projet} refusee={relireVue} />}
-          <div className="as-destinataire">
-            <p><strong>{M.studio04}</strong> <span className="as-badge neutre">{M.pasEncoreDisponible}</span></p>
-            <p className="as-aide">{M.studio04Motif}</p>
-          </div>
           {cible && <EnvoiStudio06 envois={envois} revision={cible.revision} enCours={attente}
             envoyer={(id) => void envoyerMesures(cible.id, id)} recharger={() => void relireEnvois(cible.id)} />}
           {retour("destinataires")}

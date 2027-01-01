@@ -54,7 +54,7 @@ const r = (commande: CommandeClavier, touche: string, libelle: string, saisie: R
 
 /** Ordre = ordre d'examen de l'ancien gestionnaire (`P:841-874`). */
 export const RACCOURCIS: readonly Raccourci[] = [
-  r("imprimer-fiche", "Alt+P", "Imprimer la fiche ouverte", "toujours"),
+  r("imprimer-fiche", "Alt+P", "Imprimer la fiche ou le dossier ouvert", "toujours"),
   r("mini-carte", "Alt+M", "Mini-carte de situation", "hors-saisie", true),
   r("imprimer", "Alt+I", "Imprimer la carte", "hors-saisie", true),
   r("recherche", "Alt+R", "Rechercher", "hors-saisie-sauf-recherche"),
@@ -102,6 +102,8 @@ export interface ContexteClavier {
   readonly carteDisponible: boolean;
   /** Une fiche est ouverte dans son volet (Alt+P). */
   readonly ficheOuverte: boolean;
+  /** Le dossier d'une collection est prêt dans son volet (Alt+P). */
+  readonly dossierPret: boolean;
   /** Un niveau est choisi dans le fil (Alt+↑). */
   readonly niveauChoisi: boolean;
   /** La fiche ouverte a un niveau inférieur (Alt+↓). */
@@ -126,7 +128,7 @@ export function commandeDeTouche(e: { altKey: boolean; key: string; code: string
   if (!k) return null;
   const x = RACCOURCIS.find((y) => y.touche === `Alt+${k}`);
   if (!x) return null;
-  if (x.commande === "imprimer-fiche") return c.ficheOuverte ? x.commande : null;
+  if (x.commande === "imprimer-fiche") return c.ficheOuverte || c.dossierPret ? x.commande : null;
   if (x.saisie === "hors-saisie" && c.saisie) return null;
   if (x.saisie === "hors-saisie-sauf-recherche" && c.saisie && !c.dansRecherche) return null;
   if (x.carte && !c.carteDisponible) return null;

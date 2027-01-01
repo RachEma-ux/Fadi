@@ -4,7 +4,7 @@ import {
   type Sensibilite,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../../lib/api";
-import { demandePour, EcartServeur, memeContenu, saisiePour } from "../../../../lib/saisie-gardee";
+import { brouillonGarde, demandePour, EcartServeur, memeContenu, saisiePour } from "../../../../lib/saisie-gardee";
 import { useSaisieGardee } from "../../../../lib/use-saisie-gardee";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
@@ -25,6 +25,7 @@ import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG
 import { lireProjet, type ProjetRattache } from "./publication";
 import type { Consultation } from "./RevisionConsultee";
 import type { EtatSaisieQuittee } from "./QuitterSaisie";
+import { etudeQuittee, formulaireCommence, noterEtudeQuittee, oublierFormulaires } from "./etude-quittee";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
 const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", () => String(valeur));
@@ -54,7 +55,8 @@ export function empreinteEditeur(saisie: SaisieCadre, sources: readonly SourceVu
 }
 
 /** Issue de « Repartir de cette révision » : créée, ou refusée avec son texte (la révision reste consultable). */
-export type IssueReprise = { ok: true } | { ok: false; texte: string };
+/** `inconnue` : le serveur n'a pas répondu ; la même demande peut se rejouer, ou les révisions se relire. */
+export type IssueReprise = { ok: true } | { ok: false; texte: string; inconnue?: true };
 
 /**
  * Texte d'un refus du serveur pour « Repartir » (aucune révision n'a été créée), ou `null` si l'issue est inconnue :
@@ -66,18 +68,21 @@ export function texteRefusReprise(e: unknown): string | null {
   if (e.status === 422) {
     if (e.code === "source_reference_unavailable") return MV.refusSource;
     if (e.code === "project_not_accessible") return MV.refusProjet;
+    // STU-369 : comme dans l'éditeur, la raison du serveur dit quel indicateur retirer.
+    if (e.code === "indicator_differs_from_source" && e.serverMessage) return e.serverMessage;
     return MV.refusRegles;
   }
   return MV.refusRegles;
 }
 
 /**
- * Issue d'une reprise sans réponse, d'après l'étude relue : tête inchangée, rien n'a été créé ; une révision de plus
+ * Issue d'une reprise sans réponse, d'après l'étude relue : tête inchangée, rien n'est visible pour l'instant (la demande
+ * peut encore aboutir) ; une révision de plus
  * qui reprend `reprise`, elle a été créée ; sinon une autre révision est arrivée entre-temps. Pur.
  */
 export function issueRelue(avant: number, reprise: number, relue: { revision: number; revisions: readonly RevisionListe[] }):
-  "non-creee" | "creee" | "autre" {
-  if (relue.revision === avant) return "non-creee";
+  "non-visible" | "creee" | "autre" {
+  if (relue.revision === avant) return "non-visible";
   const tete = relue.revisions.find((r) => r.revision === relue.revision);
   return relue.revision === avant + 1 && tete?.reprise_de === reprise ? "creee" : "autre";
 }
@@ -329,6 +334,8 @@ const oublierNonCreee = () => { demandePour(cleNonCreee).demande = null; cleNonC
 type Demande = { cle: string; id: string; creation: boolean };
 /** Création restée sans réponse avant de quitter la page : le même identifiant repart au retour (jamais une seconde étude). */
 const demandeGardee = (): Demande | null => { const d = demandePour(cleNonCreee).demande; return d && { cle: d.contenu, id: d.cle, creation: true }; };
+/** Étude déjà créée, quittée avec une saisie non enregistrée : ce qui la rouvre telle qu'elle était. `o` : révision dont la saisie part. */
+interface Quittee { cle: string; o: EtudeOuverte; projet: ProjetEnregistre; base: Editeur }
 type Maj<T> = T | ((courant: T) => T);
 /** Issue d'un envoi, lue une fois la saisie gardée à jour (l'envoi part dans sa file, après le précédent). */
 type Issue =
@@ -367,12 +374,12 @@ const partiesChangees = (lue: Editeur, tete: Editeur): PartieEditeur[] => PARTIE
  * Saisie gardée : la réponse d'un enregistrement (ou d'une reprise) ne remplace que ce qui n'a pas bougé depuis
  * l'envoi ; ce qui a été saisi pendant l'envoi reste, et l'écran dit que l'étude a des changements non enregistrés.
  * Ouvrir une étude, ou en commencer une nouvelle, repart de ce que porte le serveur.
+ * Quitter la page garde aussi la saisie d'une étude déjà créée : au retour elle est rouverte, puis relue sur le serveur.
  */
 export function useEtudeEconomique() {
-  const [relue, setRelue] = useState<{ cle: string; editeur: Editeur }>(() => ({ cle: cleNonCreee, editeur: editeurVide() }));
+  const [retour] = useState(() => etudeQuittee<Quittee>());
+  const [relue, setRelue] = useState<{ cle: string; editeur: Editeur }>(() => (retour ? { cle: retour.cle, editeur: retour.base } : { cle: cleNonCreee, editeur: editeurVide() }));
   const { etat, controle } = useSaisieGardee(relue.editeur, { cle: relue.cle, egal: memeContenu });
-  // Seule l'étude pas encore créée retrouve sa saisie au retour sur la page ; quittée, une autre ne la montrerait plus.
-  useEffect(() => () => { if (relue.cle !== cleNonCreee) controle.abandonnerTexte(); }, [controle, relue.cle]);
   const { saisie, sources, scenarios, sensibilites, diagnostic } = etat.saisie;
   /**
    * Change quand l'éditeur repart du serveur (étude ouverte, nouvelle étude) : les formulaires en cours (poste,
@@ -405,14 +412,14 @@ export function useEtudeEconomique() {
   const setScenarios = useMemo(() => changer("scenarios"), [changer]);
   const setSensibilites = useMemo(() => changer("sensibilites"), [changer]);
   const setDiagnostic = useMemo(() => changer("diagnostic"), [changer]);
-  const [ouverte, setOuverte] = useState<EtudeOuverte | null>(null);
+  const [ouverte, setOuverte] = useState<EtudeOuverte | null>(retour?.o ?? null);
   /** Révision sur laquelle le prochain envoi se fonde, lue au départ de cet envoi. */
-  const teteLue = useRef<EtudeOuverte | null>(null);
+  const teteLue = useRef<EtudeOuverte | null>(retour?.o ?? null);
   const [liste, setListe] = useState<Liste>({ etat: "chargement" });
   const [avis, setAvis] = useState<Avis>(null);
-  const [occupe, setOccupe] = useState(false);
+  const [occupe, setOccupe] = useState(retour !== null);
   const [choix, setChoix] = useState<ChoixProjets>({ etat: "ferme" });
-  const [projetEnregistre, setProjetEnregistre] = useState<ProjetEnregistre>(null);
+  const [projetEnregistre, setProjetEnregistre] = useState<ProjetEnregistre>(retour?.projet ?? null);
   const [refusProjet, setRefusProjet] = useState(false);
   const controleur = useRef<AbortController | null>(null);
   /** Conflit en attente du choix de la personne ; tête relue gardée à part, sans devenir la base de l'envoi suivant. */
@@ -448,6 +455,7 @@ export function useEtudeEconomique() {
   }, []);
   /** Repart de ce que porte le serveur, sans rien garder (ouvrir une étude). */
   const repartirDe = useCallback((cle: string, editeur: Editeur) => {
+    oublierFormulaires(cle);
     saisiePour(cle, editeur, memeContenu).reprendre(editeur);
     setRelue({ cle, editeur });
     setGeneration((g) => g + 1);
@@ -462,6 +470,20 @@ export function useEtudeEconomique() {
     }
   }, []);
   useEffect(() => { void charger(); return () => controleur.current?.abort(); }, [charger]);
+  // Page quittée : l'étude ouverte est notée tant qu'il y reste quelque chose à enregistrer, saisie ou formulaire commencé.
+  const affichee = useRef({ controle, cle: relue.cle, projet: projetEnregistre });
+  useEffect(() => { affichee.current = { controle, cle: relue.cle, projet: projetEnregistre }; });
+  useEffect(() => () => {
+    const { controle: c, cle, projet } = affichee.current;
+    const { saisie: s, base, envois } = c.etat();
+    const o = teteLue.current;
+    // Étude pas encore créée : sa clé suffit à la retrouver.
+    if (o === null && cle === cleNonCreee) return noterEtudeQuittee(null);
+    // Lu aussi dans le registre des saisies : vidé à la déconnexion, il n'y a plus rien à noter.
+    if (o !== null && ((brouillonGarde(cle) && (envois.length > 0 || empreinteDe(s) !== empreinteDe(base))) || formulaireCommence(cle))) return noterEtudeQuittee<Quittee>({ cle, o, projet, base });
+    c.abandonnerTexte();
+    noterEtudeQuittee(null);
+  }, []);
 
   /** Vrai si l'étude demandée est bien celle qui est ouverte à la fin. */
   const ouvrir = useCallback(async (id: string): Promise<boolean> => {
@@ -481,6 +503,7 @@ export function useEtudeEconomique() {
       identifier(o, projet);
       poserDemande(null);
       controle.reprendre(controle.etat().base);
+      oublierFormulaires(affichee.current.cle);
       oublierNonCreee();
       setChoix({ etat: "ferme" });
       setARelire(false);
@@ -503,6 +526,7 @@ export function useEtudeEconomique() {
     setConflit(null);
     // La saisie abandonnée n'est plus gardée.
     controle.reprendre(controle.etat().base);
+    oublierFormulaires(affichee.current.cle);
     oublierNonCreee();
     setRelue({ cle: cleNonCreee, editeur: editeurVide() });
     setGeneration((g) => g + 1);
@@ -678,6 +702,8 @@ export function useEtudeEconomique() {
       if (!tete) oublierNonCreee();
       // La révision rendue est la sienne ; seule la relecture peut manquer.
       const ecrite = typeof r.revision === "number" ? r.revision : (tete?.revision ?? 0) + 1;
+      // Page quittée pendant la relecture : au retour, cette révision est la sienne.
+      if (!signal.aborted) teteLue.current = tete ? { ...tete, revision: ecrite } : { id: r.id, revision: ecrite, revisions: [], projet: null };
       let relu: Awaited<ReturnType<typeof lireTete>>;
       try {
         relu = await lireTete(r.id, signal);
@@ -761,9 +787,10 @@ export function useEtudeEconomique() {
   /**
    * Identifiant de la demande de reprise en cours, gardé jusqu'à une réponse du serveur : un nouvel essai après une
    * réponse perdue rejoue la même demande (même réponse, aucune seconde révision) au lieu de finir en conflit.
+   * `relireSeulement` : après un résultat inconnu, relit les révisions sans rien envoyer.
    */
   const demandeReprise = useRef<{ cle: string; requestId: string } | null>(null);
-  const reprendreRevision = useCallback(async (revision: number): Promise<IssueReprise> => {
+  const reprendreRevision = useCallback(async (revision: number, relireSeulement = false): Promise<IssueReprise> => {
     if (!ouverte) return { ok: false, texte: MV.echecReprise };
     if (modifiee) return { ok: false, texte: MV.modifications };
     if (conflitEnAttente.current) return { ok: false, texte: M.conflitChoix };
@@ -772,17 +799,35 @@ export function useEtudeEconomique() {
     setOccupe(true);
     enReprise.current = true;
     setReprise(true);
-    setAvis({ ton: "info", texte: M.repriseEnCours });
+    const enCours = relireSeulement ? MV.relectureEnCours : M.repriseEnCours;
+    setAvis({ ton: "info", texte: enCours });
     const base = `${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(ouverte.id)}`;
     const cle = `${ouverte.id}:${revision}:${ouverte.revision}`;
     if (demandeReprise.current?.cle !== cle) demandeReprise.current = { cle, requestId: crypto.randomUUID() };
     const { requestId } = demandeReprise.current;
-    let resultat: IssueReprise = { ok: false, texte: MV.resultatInconnu };
+    let resultat: IssueReprise = { ok: false, texte: MV.resultatInconnu, inconnue: true };
     let creee = revision;
     const refuser = (texte: string): never => { resultat = { ok: false, texte }; throw new EnvoiRefuse(); };
+    const inconnu = (texte: string): never => { resultat = { ok: false, texte, inconnue: true }; throw new EnvoiRefuse(); };
     const issue = await envoyer({ ...controle.etat().saisie, demande: requestId }, async (tete, signal) => {
       const attendue = tete?.revision ?? ouverte.revision;
       const relire = () => lireTete(ouverte.id, signal);
+      // Ce que le serveur a fait se relit ; la demande gardée se rejoue sans rien créer deux fois.
+      const issueInconnue = async (): Promise<Issue> => {
+        let l: Awaited<ReturnType<typeof relire>>;
+        try { l = await relire(); } catch (e) {
+          if (signal.aborted) throw e;
+          return inconnu(MV.resultatInconnu);
+        }
+        const suite = issueRelue(attendue, revision, l.o);
+        if (suite === "non-visible") return inconnu(MV.nonVisible);
+        demandeReprise.current = null;
+        // Une autre révision est arrivée : relue à la demande de la personne, elle s'affiche avec le choix du conflit.
+        if (suite === "autre") { if (relireSeulement) throw new TeteDepassee(l); return refuser(M.conflit); }
+        creee = l.o.revision;
+        return { type: "enregistree", ...l };
+      };
+      if (relireSeulement) return issueInconnue();
       let r: { revision: number };
       try {
         r = await apiRequest<{ revision: number }>(`${base}/versions/${revision}/repartir`, {
@@ -793,15 +838,7 @@ export function useEtudeEconomique() {
         if (signal.aborted) throw e;
         const refus = texteRefusReprise(e);
         if (refus !== null) { demandeReprise.current = null; return refuser(refus); }
-        // Réponse perdue : ce que le serveur a fait se relit ; la demande gardée se rejoue sans rien créer deux fois.
-        let l: Awaited<ReturnType<typeof relire>>;
-        try { l = await relire(); } catch { return refuser(MV.resultatInconnu); }
-        const suite = issueRelue(attendue, revision, l.o);
-        if (suite === "non-creee") return refuser(MV.nonCreee);
-        demandeReprise.current = null;
-        if (suite === "autre") return refuser(M.conflit);
-        creee = l.o.revision;
-        return { type: "enregistree", ...l };
+        return issueInconnue();
       }
       demandeReprise.current = null;
       creee = r.revision;
@@ -822,12 +859,13 @@ export function useEtudeEconomique() {
     });
     enReprise.current = false;
     setReprise(false);
-    setAvis((av) => (av?.texte === M.repriseEnCours ? null : av));
+    setAvis((av) => (av?.texte === enCours ? null : av));
     if (issue.type === "abandon") return resultat;
     setOccupe(false);
     if (issue.type === "enregistree") {
       // Reprise créée et relue : l'éditeur porte la tête, rien ne reste à relire.
       setARelire(false);
+      oublierFormulaires(affichee.current.cle);
       // L'édition était bloquée : l'éditeur et ses formulaires (taux, poste, plage) repartent du contenu repris.
       setGeneration((g) => g + 1);
       setAvis({ ton: "info", texte: gabaritValeurs(TEXTES_REVISION_STUDIO06[LANGUE].creee, creee, revision) });
@@ -837,10 +875,10 @@ export function useEtudeEconomique() {
     }
     if (issue.type === "conflit") return { ok: false, texte: M.conflit };
     if (repriseARelire.current && !resultat.ok) setAvis({ ton: "avertissement", texte: resultat.texte, relire: true });
-    if (issue.type === "refus") return issue.erreur instanceof EnvoiRefuse ? resultat : { ok: false, texte: MV.resultatInconnu };
+    if (issue.type === "refus") return issue.erreur instanceof EnvoiRefuse ? resultat : { ok: false, texte: MV.resultatInconnu, inconnue: true };
     return resultat;
   }, [ouverte, modifiee, controle, envoyer, lireTete, fermerConsultation, charger, setARelire]);
-  const repartir = useCallback((revision: number) => suivre(reprendreRevision(revision)), [suivre, reprendreRevision]);
+  const repartir = useCallback((revision: number, relireSeulement?: boolean) => suivre(reprendreRevision(revision, relireSeulement)), [suivre, reprendreRevision]);
 
   /** Conflit : la version enregistrée entre-temps remplace la saisie, rien n'est envoyé. */
   const reprendreAutre = useCallback(() => {
@@ -902,6 +940,42 @@ export function useEtudeEconomique() {
     }
   }, [identifier, lireTete, charger, ouvrirConflit, repartirDe, setARelire]);
 
+  /**
+   * Retour sur une étude quittée avec une saisie non enregistrée : elle est relue avant tout enregistrement. Écrite ailleurs
+   * entre-temps, le conflit le montre ; jamais d'écrasement.
+   */
+  const retrouver = useCallback(async (q: Quittee) => {
+    const c = new AbortController();
+    controleur.current = c;
+    setOccupe(true);
+    try {
+      const l = await lireTete(q.o.id, c.signal);
+      if (c.signal.aborted) return;
+      const { saisie: s, base } = controle.etat();
+      const [saisi, lue, tete] = [empreinteDe(s), empreinteDe(base), empreinteDe(l.editeur)];
+      const aEnregistrer = saisi !== lue && saisi !== tete;
+      if (aEnregistrer && l.o.revision !== q.o.revision) {
+        ouvrirConflit(l);
+        setAvis({ ton: "erreur", texte: M.conflitChoix });
+        return;
+      }
+      identifier(l.o, l.projet);
+      // Rien de saisi dans l'étude elle-même, ou l'envoi coupé en quittant la page avait abouti : elle porte la tête.
+      if (aEnregistrer) controle.enregistree(base, l.editeur); else controle.reprendre(l.editeur);
+      setRelue({ cle: q.cle, editeur: l.editeur });
+      setAvis(aEnregistrer || formulaireCommence(q.cle) ? { ton: "avertissement", texte: M.saisieRetrouvee } : { ton: "info", texte: M.enregistre });
+    } catch (e) {
+      if (c.signal.aborted) return;
+      // L'étude n'est plus accessible à ce compte : sa saisie ne peut plus partir.
+      if (e instanceof ApiError && [403, 404, 410].includes(e.status)) { nouvelle(); setAvis({ ton: "erreur", texte: M.ouvertureImpossible }); }
+      else setAvis({ ton: "erreur", texte: M.relectureImpossible, relire: true });
+    } finally {
+      if (!c.signal.aborted) setOccupe(false);
+    }
+  }, [controle, identifier, lireTete, nouvelle, ouvrirConflit]);
+  // Une seule fois, à l'arrivée sur la page.
+  useEffect(() => { if (retour) void suivre(retrouver(retour)); }, []);
+
   const proposer = useCallback(async () => {
     setChoix({ etat: "chargement" });
     try {
@@ -933,7 +1007,7 @@ export function useEtudeEconomique() {
     ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer, consultation, consulter: (r: number) => void consulter(r), fermerConsultation,
     aPerdre, enregistrerDabord,
     etatSaisie: (etat.envois.length > 0 ? "envoi" : !aPerdre() ? (ouverte ? "enregistree" : "jamais-enregistree") : etat.echec ? "echec" : "non-enregistree") as EtatSaisieQuittee,
-    modifiee, repartir, relire: () => void relire(), version: `${relue.cle}#${generation}`, reprise, aRelire,
+    modifiee, repartir, relire: () => void relire(), cle: relue.cle, version: `${relue.cle}#${generation}`, reprise, aRelire,
     conflit: conflit && { revision: conflit.revision, enregistreLe: conflit.enregistreLe, parties: conflit.parties, ...(conflit.rattacheA ? { rattacheA: conflit.rattacheA } : {}) }, reprendreAutre, remplacer,
   };
 }

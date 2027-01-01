@@ -1360,6 +1360,12 @@ jobs:
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-decoupage-ecran.mjs 2>&1 | tee -a e2e.log
+
+      - name: Recette GeoData GWS-481 — dossier d'une collection, précision de position, feuille glissante, légende repliée à 390 px, base jetable (apps/web/e2e/geodata-collection-telephone.mjs)
+        if: ${{ matrix.shard == 'geodata' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-collection-telephone.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-11 — verdicts et export SVG du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde11.mjs)
         if: ${{ matrix.shard == 'geodata-b' }}
         run: |
@@ -1575,6 +1581,23 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/projet-contenus node apps/web/e2e/projet-contenus.mjs 2>&1 | tee -a e2e.log
+      # Publie des couches synthétiques, qui ne s'effacent plus : base jetable seulement, hors préproduction (E2E_HORS).
+      - name: Recette Partager une carte — membre choisi, liste des accès, retrait, FR/EN à 1 280 et 390 px (apps/web/e2e/partager-carte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/partager-carte node apps/web/e2e/partager-carte.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Partager un jeu de contexte et une collection — membre choisi, retrait, FR/EN à 1 280 et 390 px (apps/web/e2e/partager-jeu-collection.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/partager-jeu-collection node apps/web/e2e/partager-jeu-collection.mjs 2>&1 | tee -a e2e.log
+      # Publie des versions synthétiques, qui ne s'effacent plus : base jetable seulement, hors préproduction (E2E_HORS).
+      - name: Recette Emprise couverte — déclaration unique sur une version publiée, FR/EN à 1 280 et 390 px (apps/web/e2e/emprise-couverte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/emprise-couverte node apps/web/e2e/emprise-couverte.mjs 2>&1 | tee -a e2e.log
       # Réponses du serveur retenues puis rendues par la recette (aucune attente fixe) ; elle supprime ses projets, zones et collections.
       - name: Recette de la saisie gardée pendant l'enregistrement — réponse lente, échec, autre appareil, double clic, FR/EN à 1 280 et 390 px (apps/web/e2e/saisie-pendant-envoi.mjs)
         if: ${{ matrix.shard == 'complements' }}
@@ -3316,7 +3339,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-limite-emprise node apps/web/e2e/studio05-limite-emprise.mjs 2>&1 | tee -a e2e.log
-      - name: Recette Studio 05, remises pour consultation (00 et 01) — vraie API et vraie base, publication remise à une Planche et à un dessin du projet, reçu lu par l'auteur, un membre qui peut exporter et un membre qui ne le peut pas, retrait puis renvoi, révision plus récente, couches retirées, FR 1280 et EN 390 (apps/web/e2e/studio05-remises.mjs)
+      - name: Recette Studio 05, remises pour consultation (00, 01 et 04) — vraie API et vraie base, publication remise à une Planche, à un dessin et à un dossier du projet, reçu lu par l'auteur, un membre qui peut exporter et un membre qui ne le peut pas, retrait puis renvoi, révision plus récente, couches retirées, FR 1280 et EN 390 (apps/web/e2e/studio05-remises.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
@@ -3341,6 +3364,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio05-anglais node apps/web/e2e/studio05-anglais.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05, contours des variantes insérés dans une Planche (STU-213) — vraie API et vraie base, aperçu sans calage puis calé, variante sans contour, place exacte dans le dessin enregistré, annulation, seconde insertion annoncée, emplacement loin du site à confirmer, FR 390 et EN 1280 (apps/web/e2e/studio05-contours-planche.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-contours-planche node apps/web/e2e/studio05-contours-planche.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Clause d'un règlement » (STU-297) — vraie API et vraie base, règlement fictif, contact établi par Fadi, avis sans motif refusé, avis signé qui écarte la variante, avis à revoir après un changement de la variante puis du règlement, FR 1280 et EN 390 (apps/web/e2e/studio05-clauses.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-clauses node apps/web/e2e/studio05-clauses.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Mesure dans le récit » (ASP-L15d) — étude enregistrée, calcul de l'emprise, enregistrer la mesure par ses seules entrées, ajouter au récit, doublon refusé, relecture dans l'étude, lecteur sans recalcul, mesure divergente, FR 1280 et EN 390 tactile (apps/web/e2e/studio05-mesure-recit.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
@@ -3408,6 +3441,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-scenarios.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 « Variantes dessinées, révisions remesurées » — sur le vrai serveur, variante dessinée dans le repère de la zone d'étude, contour repris d'une Planche située, source sans position non évaluée, mesure à l'enregistrement, révision passée remesurée sans réécrire l'ancien résultat, FR 1280 et EN 390 (apps/web/e2e/studio05-variantes-dessinees.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio05-variantes-dessinees.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 « Analyse économique » (ECO-L01 à ECO-L07, ECO-L04c) — onglet Cadrer sans valeur par défaut, enregistrement, révision, réouverture, conflit, date au format de la langue, onglet Données (sources scellées, version retirée signalée, diagnostic territorial et agrégation refusée), demande potentielle, estimation initiale (poste manquant « Non évaluée », couverture n/m, origine du montant, total partiel, métré de la Planche refusé), onglet Comparer (écarts attribués, plage hors bornes refusée, plage aux deux bornes), flux par période et taux enregistrés, aucune requête de projet, 1 280 px et 390 px (apps/web/e2e/studio06-cadrer.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
@@ -3443,6 +3481,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-sections.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 « Lire dans GeoData » (STU-369) — rien de coché ni de qualifié d'avance, valeur absente à case inactive, nature et période manquantes pointées sans reprise, source et date de lecture affichées, référence lue dans le document enregistré, source sans droit de calcul refusée, FR et EN, 1 280 px et 390 px (apps/web/e2e/studio06-geodata.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-geodata.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 06 saisie gardée — réponse du serveur retenue pendant l'enregistrement (cadre, source retirée et poste ajouté pendant l'envoi restent à l'écran), avis des changements non enregistrés, envoi suivant complet, échec qui garde la saisie, même demande rejouée après une réponse perdue, édition bloquée pendant la reprise d'une révision puis contenu repris envoyé, deux conflits (Remplacer par la mienne, Reprendre sa version) sans écriture avant le choix, icône du bouton « Rattacher à un projet » alignée, confirmation avant « Nouvelle étude » et « Ouvrir » (enregistrer d'abord, abandonner, annuler), FR 1 280 px, FR 390 px, EN 390 px et EN 1 280 px (apps/web/e2e/studio06-saisie-gardee.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

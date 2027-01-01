@@ -925,6 +925,7 @@ import { changementEnAttente, creerSauvegardeBrouillon, etatPour, type AnnonceSa
 import { OUTILS_BOOLEENS, OUTILS_CAMERA_TEMPORAIRES, afficherRaccourci, commenceSaisie, disponibilite, estOutilCamera, estRecherche, libelleOutil, lotPrevu, nomOutil, outilDuClavier, outilsDeBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, toucheEtat, type OutilCamera } from "./outils-planche";
 import { type PlancheChargee, gardeLaVue } from "./ouverture-vue";
 import { HAUTEUR_OEIL_DEFAUT, OPTIONS_AFFICHAGE_DEFAUT, VuePlanche, type OptionsAffichage, type VueStandard } from "./vue-planche";
+import { contoursEtudePoses, poserContoursEtude, type InfoContoursEtude, type VarianteAPoser } from "@parcours/sandbox-planche-model";
 import { lireTransformationObjet, poserPositionObjet, reinitialiserTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { DEFINITIONS_IMAGES_SCENES, REGLAGES_IMAGES_SCENES, planifierImagesScenes, segmentFichier, type ReglagesImagesScenes } from "@parcours/sandbox-planche-model";
 import { ExportImagesScenes, encoderImageScene } from "./export-images-scenes";
@@ -2374,6 +2375,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [avisCopies, setAvisCopies] = useState<AvisCopies | null>(null);
   const formesSeulesRef = useRef(false);
   const envoyerRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  const cadrerOccurrencesRef = useRef<(ids: readonly string[]) => void>(() => undefined);
   const opererRef = useRef<(nom: string | NomOperation, fn: OperationObjets) => boolean>(() => false);
   const setSelection = useCallback((s0: readonly string[]) => {
     const r = mursRemplacesRef.current;
@@ -4904,7 +4906,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setRelue({ id: indexRef.current.courante, lu: false });
         apresRemplacementRef.current?.();
         apresRemplacementRef.current = null;
-        finirOuverture();
       }
     })();
     return () => {
@@ -5022,7 +5023,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // Une autre Planche a été ouverte pendant la lecture : le dessin affiché n'est plus le sien, rien n'est fait.
       if (!affichee()) return;
       if (!s) return void setConflitEchec("lecture");
-      if (indexRef.current.courante !== id || avisOuverture()) return;
       // Enregistrée encore une fois ailleurs depuis l'ouverture du dialogue : il montre la nouvelle version, on choisit de nouveau.
       if (s.version !== e.serveur.version) {
         const { modele: _modele, ...fiche } = s;
@@ -5498,6 +5498,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           pasAnnulables: histRef.current.passe.length,
           chronologie: dernieresEntrees(journalRef.current),
         };
+      },
+      // STU-213 : contours des variantes d'une étude de site reçue ; un seul pas, rien d'existant ne bouge.
+      revisionsContours: (etude: string) =>
+        readOnlyRef.current ? null : contoursEtudePoses(histRef.current.present.modele).filter((x) => x.info.etude === etude).map((x) => x.info.revision),
+      insererContours: async (variantes: readonly VarianteAPoser[], nom: string, info: InfoContoursEtude) => {
+        const pose: { occurrence?: string } = {};
+        const fait = opererRef.current(nomOperation("planche.contours.titre"), (m) => {
+          const r = poserContoursEtude(m, variantes, nom, info);
+          if (!r) return null;
+          pose.occurrence = r.occurrence;
+          const message = t(r.contours === 1 ? "planche.contours.pose.un" : "planche.contours.pose.n", { n: String(r.contours), nom });
+          setAvisEntier(message);
+          return { modele: r.modele, message };
+        });
+        if (fait && pose.occurrence) cadrerOccurrencesRef.current([pose.occurrence]);
       },
     };
   }, [poserHistorique, rafraichir, sauvegarde]);
@@ -6467,6 +6482,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     rafraichir();
   };
+  cadrerOccurrencesRef.current = cadrerOccurrences;
   const montrerEcartExigence = (i: number) => {
     const liste = verificationExigences?.ecarts ?? [];
     const e = liste[i];
@@ -15442,7 +15458,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const scenesAbordsDe = async (m: Modele, choix: ChoixAbords): Promise<ScenesAbords> => {
     const c = scenesAbordsPub;
     if (c && c.scenes && c.modele === m && c.choix.terrain === choix.terrain && c.choix.voisins === choix.voisins) return c.scenes;
-    return sceneHorsFil.abords(m, choix, nomCourant || "Planche", await imagesDeLaScene(m));
+    return sceneHorsFil.abords(m, choix, nomDuDessin() || "Planche", await imagesDeLaScene(m));
   };
   const avecAbordsPub = porteDesAbords(etatAbordsPub);
   useEffect(() => {
@@ -15455,7 +15471,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const minuterie = window.setTimeout(() => {
       void (async () => {
         try {
-          const scenes = await sceneHorsFil.abords(m, choix, nomCourant || "Planche", await imagesDeLaScene(m));
+          const scenes = await sceneHorsFil.abords(m, choix, nomDuDessin() || "Planche", await imagesDeLaScene(m));
           const avec = scenes.rapport.horsAllegee ? null : (await sceneHorsFil.compresser(scenes.avec.allegee)).byteLength;
           const sans = scenes.sans.ok ? (await sceneHorsFil.compresser(scenes.sans.scene.allegee)).byteLength : null;
           if (jeton !== jetonAbordsRef.current) return;
@@ -18111,6 +18127,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (planche !== null) await marquerSession();
     // La session écrit dans le dessin à l'écran et l'envoie : elle ne commence qu'une fois sa Planche affichée.
     await ouvertureFinie();
+    if (indexRef.current.courante === plancheDeSession) await marquerSession();
     if (indexRef.current.courante !== plancheDeSession || avisOuverture()) {
       setSesErreur(indexRef.current.courante !== plancheDeSession ? t("planche.session.planche-changee") : avisOuverture());
       return false;
@@ -18387,8 +18404,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!projet || sesOccupe) return;
     // Le ±0,00 part aux invités puis se fige : inconnu, il ne part pas comme « non déclaré ».
     if (zeroNonLuRef.current()) return setSesErreur(t("planche.zero.non-lu.aide"));
-    const attente = avisOuverture();
-    if (attente) return setSesErreur(attente);
     setSesOccupe(true);
     setSesErreur(null);
     try {

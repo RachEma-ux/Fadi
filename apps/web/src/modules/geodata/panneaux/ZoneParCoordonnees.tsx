@@ -14,6 +14,8 @@ type Forme = (typeof FORMES)[number][0];
 const BORNES = [["lonMin", "Longitude minimale"], ["latMin", "Latitude minimale"], ["lonMax", "Longitude maximale"], ["latMax", "Latitude maximale"]] as const;
 
 type Contour = Extract<ValidationFormeZone, { ok: true }>["geometrie"];
+const BORNES_VIDES = { lonMin: "", latMin: "", lonMax: "", latMax: "" };
+const CERCLE_VIDE = { lon: "", lat: "", rayon: "", ecart: "" };
 
 /** Zone d'étude saisie au clavier : rectangle par ses bornes, par son centre et ses côtés (A04), cercle ou polygone. Toute valeur vient de la personne, aucune n'est proposée. */
 export function ZoneParCoordonnees(p: {
@@ -29,8 +31,8 @@ export function ZoneParCoordonnees(p: {
   pliage: Pliage;
 }) {
   const [forme, choisir] = useState<Forme>("rectangle");
-  const [bbox, setBbox] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "bornes"), { lonMin: "", latMin: "", lonMax: "", latMax: "" });
-  const [cercle, setCercle] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "cercle"), { lon: "", lat: "", rayon: "", ecart: "" });
+  const [bbox, setBbox] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "bornes"), BORNES_VIDES);
+  const [cercle, setCercle] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "cercle"), CERCLE_VIDE);
   const [cotes, setCotes] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "cotes"), { estOuest: "", nordSud: "" });
   const [points, setPoints] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "points"), "");
   // Le contour montré est indicatif : celui d'un cercle enregistré suit l'écart déclaré, calculé par le serveur.

@@ -32,6 +32,8 @@ export interface Constat {
   fin: string | null;
   scenario: string | null;
   nonCompensable: boolean | null;
+  /** Empreinte du contenu et du tracé de la clause : un avis ne vaut que pour elle. Absente, la clause ne se choisit pas. */
+  empreinte?: string;
 }
 
 export interface LectureContraintes {
@@ -88,6 +90,7 @@ function lireConstat(v: unknown, famille: FamilleContrainte): Constat {
   return {
     code: v.code, document: v.document, repere: v.repere, constat: v.constat, juridiction: v.juridiction,
     debut: v.debut, fin: v.fin, scenario: v.scenario, nonCompensable: v.nonCompensable,
+    ...(renseigne(v.empreinte) ? { empreinte: v.empreinte } : {}),
   };
 }
 

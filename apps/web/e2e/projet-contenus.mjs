@@ -148,7 +148,7 @@ const miens = ok(await proprio.appel("GET", C), 200, "contenus").contenus;
 const id = (genre, cible) => miens.find((x) => x.genre === genre && x.cible === cible).id;
 const [iPl, iPlx, iCarte, iCarteP, iPres, iAnc] = [id("planche", PL), id("planche", PLX), id("carte", carte.id), id("carte", cartePrivee.id), id("presentation", jeton), id("presentation", jetonAncien)];
 let vu = (await lire(C)).body;
-check("membre : rien de montré, des nombres seulement", vu.contenus.length === 0 && JSON.stringify(vu.prives) === JSON.stringify({ planche: 2, carte: 2, site: 1, presentation: 2, etude: 1 }), vu);
+check("membre : rien de montré, des nombres seulement", vu.contenus.length === 0 && JSON.stringify(vu.prives) === JSON.stringify({ planche: 2, carte: 2, site: 1, presentation: 2, etude: 1, jeu: 0, collection: 0 }), vu);
 for (const [i, g] of [[iPl, "planche"], [iCarte, "carte"], [iPres, "presentation"], [iPl, "etat"], [iPl, "apercu"]]) check(`membre : ${g} non montrée, 404 (403 pour l'aperçu)`, [404, 403].includes((await lire(`${C}/${i}/${g}`)).status));
 
 // --- Droits ----------------------------------------------------------------------------------------------------------

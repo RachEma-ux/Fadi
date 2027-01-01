@@ -2,7 +2,7 @@
  * Contenu montré par un autre membre du projet : `/projets/:projectId/contenus/:contenuId/:genre`, en lecture seule. Le
  * serveur a déjà retiré la position ; la page n'a rien à cacher elle-même.
  *
- * La Planche et la présentation restent à l'écran : la page redemande régulièrement, et au retour dans l'onglet, si le
+ * La Planche, la présentation, le jeu de contexte et la collection restent à l'écran : la page redemande régulièrement, et au retour dans l'onglet, si le
  * contenu est toujours montré. « Ne plus montrer », « Détacher » ou la perte de l'accès au projet ferment ainsi un onglet
  * déjà ouvert à la lecture suivante. Serveur injoignable : on ne sait pas, l'affichage reste. Rien n'est conservé dans le
  * navigateur. Une carte s'ouvre dans GeoData, qui n'a que des couches publiques à y montrer.
@@ -16,7 +16,7 @@ import { LOCALE } from "../../lib/i18n";
 import { VueConsultation } from "../sandbox/consultation/VueConsultation";
 import { ambianceDePublication, LecteurPresentation } from "../sandbox/planche/lecteur-presentation";
 import { depuisBase64 } from "../sandbox/planche/presentations-client";
-import { lireCarteMontree, lireEtat, lirePlancheMontree, lirePresentationMontree } from "./client";
+import { lireCarteMontree, lireCollectionPartagee, lireJeuPartage, lireEtat, lirePlancheMontree, lirePresentationMontree } from "./client";
 import "../sandbox/sandbox.css";
 import "../sandbox/presentation/page-presentation.css";
 import "./projet-contenus.css";
@@ -44,13 +44,15 @@ export function PageContenu() {
   const { projectId = "", contenuId = "", genre = "" } = useParams();
   const cle = ["contenu-montre", projectId, contenuId];
   const etat = useQuery({
-    queryKey: [...cle, "etat"], queryFn: () => lireEtat(projectId, contenuId), enabled: genre === "planche" || genre === "presentation",
+    queryKey: [...cle, "etat"], queryFn: () => lireEtat(projectId, contenuId), enabled: genre !== "carte",
     gcTime: 0, staleTime: 0, refetchInterval: (q) => (refuse(q.state.error) ? false : VERIFICATION_MS), refetchOnWindowFocus: "always", retry: LECTURE.retry,
   });
   if (refuse(etat.error)) return <Message projectId={projectId} erreur={etat.error} />;
   if (genre === "planche") return <PlancheMontree projectId={projectId} contenuId={contenuId} />;
   if (genre === "carte") return <CarteMontree projectId={projectId} contenuId={contenuId} />;
   if (genre === "presentation") return <PresentationMontree projectId={projectId} contenuId={contenuId} />;
+  if (genre === "jeu") return <JeuPartage projectId={projectId} contenuId={contenuId} />;
+  if (genre === "collection") return <CollectionPartagee projectId={projectId} contenuId={contenuId} />;
   return <Navigate to={`/projets/${projectId}`} replace />;
 }
 
@@ -89,5 +91,63 @@ function PresentationMontree({ projectId, contenuId }: Ids) {
         onQuitter={() => navigate(`/projets/${projectId}`)}
       />
     </div>
+  );
+}
+
+const nombre = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
+
+function JeuPartage({ projectId, contenuId }: Ids) {
+  const q = useQuery({ queryKey: ["contenu-montre", projectId, contenuId, "jeu"], queryFn: () => lireJeuPartage(projectId, contenuId), ...LECTURE });
+  if (q.isError) return <Message projectId={projectId} erreur={q.error} />;
+  if (!q.data) return <Chargement />;
+  const { nom, coteM, couches, privees, fragment } = q.data;
+  return (
+    <main className="panel pc pc-lecture" data-contenu-page="jeu">
+      <p className="pc-genre">Jeu de contexte, lecture seule</p>
+      <h1 translate="no">{nom}</h1>
+      <p data-contenu-jeu-bornage>{coteM === null ? "Zone dessinée, non montrée." : `Carré de ${nombre(coteM)} m de côté, autour d’un lieu qui n’est pas montré.`}</p>
+      <h2>Couches</h2>
+      <ul>
+        {couches.map((c, i) => (
+          <li key={i} data-contenu-jeu-couche>
+            <strong translate="no">{c.titre}</strong>
+            <small>{`Plafond : ${nombre(c.plafond)} objets`}</small>
+            {c.filtre && <small><span>Filtre :</span> <span translate="no">{c.filtre.propriete}</span> {c.filtre.valeurs.length ? <span translate="no">{`(${c.filtre.valeurs.join(", ")})`}</span> : <span>{`(${c.filtre.nombre} valeur${c.filtre.nombre > 1 ? "s" : ""}, non montrée${c.filtre.nombre > 1 ? "s" : ""})`}</span>}</small>}
+          </li>
+        ))}
+      </ul>
+      {privees > 0 && <p className="pc-genre">{`${privees} couche${privees > 1 ? "s" : ""} non publique${privees > 1 ? "s" : ""}, non montrée${privees > 1 ? "s" : ""}`}</p>}
+      <div className="pc-actions">
+        {fragment && <Link className="pc-bouton pc-principal" to={{ pathname: "/geodata", hash: fragment }} data-contenu-jeu-geodata>Voir les couches dans GeoData</Link>}
+        <Link className="pc-bouton" to={`/projets/${projectId}`} data-contenu-retour>Retour au projet</Link>
+      </div>
+    </main>
+  );
+}
+
+function CollectionPartagee({ projectId, contenuId }: Ids) {
+  // Relue au retour dans l'onglet : une carte retirée entre-temps ne reste pas nommée.
+  const q = useQuery({ queryKey: ["contenu-montre", projectId, contenuId, "collection"], queryFn: () => lireCollectionPartagee(projectId, contenuId), ...LECTURE, staleTime: 0, refetchInterval: VERIFICATION_MS, refetchOnWindowFocus: "always" });
+  if (refuse(q.error) || (q.isError && !q.data)) return <Message projectId={projectId} erreur={q.error} />;
+  if (!q.data) return <Chargement />;
+  const { nom, cartes, autres } = q.data;
+  return (
+    <main className="panel pc pc-lecture" data-contenu-page="collection">
+      <p className="pc-genre">Collection de cartes, lecture seule</p>
+      <h1 translate="no">{nom}</h1>
+      <h2>Cartes</h2>
+      {cartes.length ? (
+        <ol>
+          {cartes.map((k) => (
+            <li key={k.id} data-contenu-collection-carte={k.id}>
+              <strong translate="no">{k.nom}</strong>
+              <Link className="pc-bouton" to={`/projets/${encodeURIComponent(projectId)}/contenus/${encodeURIComponent(k.id)}/carte`}>Ouvrir</Link>
+            </li>
+          ))}
+        </ol>
+      ) : <p role="status">Aucune carte de cette collection n’est partagée dans ce projet.</p>}
+      {autres > 0 && <p className="pc-genre" data-contenu-collection-autres>{`${autres} carte${autres > 1 ? "s" : ""} non partagée${autres > 1 ? "s" : ""} par son auteur`}</p>}
+      <div className="pc-actions"><Link className="pc-bouton" to={`/projets/${projectId}`} data-contenu-retour>Retour au projet</Link></div>
+    </main>
   );
 }

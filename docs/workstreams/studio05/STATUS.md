@@ -186,7 +186,7 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
 - Preuves : `studio05-limite-emprise.test.ts` (règles), `studio05-limite-emprise.mjs` (vrai serveur). DB-3 :
   `analyse-sites-publications.test.ts`, CI seulement.
 
-## Remises pour consultation (00 et 01, 25.12.2026)
+## Remises pour consultation (00, 01 et 04, 25.12.2026)
 
 - Depuis Livrer, l'auteur remet sa dernière publication à une de ses Planches (00) ou à un dessin du même projet qu'il peut
   modifier (01). Partent le nom, la question, la révision, la date et le lien : aucune mesure, forme ni position. Le dessin
@@ -196,7 +196,9 @@ une révision nouvelle. L'API l'importe à son démarrage ; un contenu changé s
 - Qui lit : sur la page du dessin, les membres qui peuvent exporter ; les autres lisent « Une étude de site a été reçue ». Le
   filtre est dans la requête. Dans une Planche, son propriétaire, tant qu'il a accès au projet de l'étude. Le lien ne
   s'ouvre que pour l'auteur, et se ferme si une source n'autorise plus la consultation ou l'export.
-- L'auteur peut retirer une remise vers un dessin : le reçu garde alors la révision, les dates et « Retirée par l'auteur » ;
+- Vers 04 (STU-277, migration 0180) : un dossier de conception du même projet, avec les règles du dessin. Le reçu se lit dans
+  « Feuilles et dossier » et sur la page de l'étude ; le dossier, ses feuilles, ses fichiers et son empreinte ne changent pas.
+- L'auteur peut retirer une remise vers un dessin ou un dossier : le reçu garde alors la révision, les dates et « Retirée par l'auteur » ;
   lui seul relit encore le nom et la question. Il peut la renvoyer : un second reçu s'ajoute.
 - Preuves : `remises.test.ts`, `studio05-remises.mjs` (vrai serveur). DB-3 : `analyse-sites-remises.test.ts`, CI seulement.
 
@@ -239,3 +241,24 @@ Réuni avec la tête de la PR des Diagrammes. Un diagramme cité est « réserv�
 Livrer dit qui lit quoi avant la publication. Les écritures locales des mises de côté passent par la file des écritures
 (`file-ecritures.ts`), et la reprise d'une Planche du compte s'arrête avec ce compte. Recettes `studio05-rapport-pdf` et
 `lib-gde-chaine` adaptées aux sections pliées et à la confirmation du rattachement. DB-3 : en CI seulement.
+
+## Contours des variantes insérés dans une Planche (STU-213, 25.12.2026)
+
+- Dans les informations d'une Planche qui a reçu une étude, « Insérer les contours » montre un aperçu puis, après accord, pose un
+  seul groupe verrouillé (étude, révision, date dans le nom), avec un groupe par variante : deux variantes d'une même parcelle
+  se touchent sans que leurs traits se coupent. Rien d'existant ne bouge ; une annulation le retire. Aucune migration.
+- `GET /sandbox/planches/:id/etudes-recues/:remise/contours?version=N` : pour l'auteur de l'étude, propriétaire de la Planche, lien
+  vivant. Rend des mètres du dessin, jamais une coordonnée. L'emplacement est lu dans la Planche enregistrée à cette version.
+- Placement : à sa place si la Planche a un emplacement et un nord au statut choisi ; sinon au centre de l'étude, nord en haut,
+  « sans calage ». Emplacement plus loin du centre que l'étude n'est grande : distance en mètres et confirmation.
+- Contours de la révision remise : la zone encore à cette révision, sinon la copie gardée avec la comparaison ; sinon la variante
+  est « Non évaluée », avec son motif. La zone d'étude révisée depuis : rien ne se place, comme dans l'aperçu de l'étude.
+- Une révision déjà posée est annoncée, une nouvelle insertion s'ajoute à côté. L'ancien groupe garde sa révision dans son nom.
+- Ces contours portent la marque du site (`estMarqueSite`) : ils ne partent pas avec un dessin montré sans son site.
+- Retour : la lecture d'une Planche par l'étude (`studio05-contours-scenarios.ts`, source 00) lit aussi les traits placés dans un
+  groupe, transformations comprises, sans rien déverrouiller ; chaque groupe se lit seul. Un contour inséré revient au même lieu,
+  au millimètre. Un contour masqué ou sur un calque caché n'est pas proposé et son motif est dit, ni ce que la variante active de la Planche ne montre pas. Un groupe inséré « sans calage » est refusé, même si la Planche se situe ensuite, et deux contours qui se touchent en un seul point aussi ; le terrain et le voisinage du
+  site ne se lisent pas ; au-delà de 200 000 traits, les groupes suivants sont annoncés non lus. À l'écran : la racine d'abord, puis
+  les groupes du plus grand contour au plus petit, 50 au plus. Le rattachement d'un segment (reçu) ne lit toujours que la racine.
+- Preuves : `contours-etude.test.ts`, `contours-etude-placement.test.ts`, `studio05-contours-planche.mjs` (vrai serveur). DB-3 :
+  `analyse-sites-remises.test.ts`, CI seulement.

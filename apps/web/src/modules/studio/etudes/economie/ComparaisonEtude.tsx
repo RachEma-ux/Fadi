@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBrouillon } from "./brouillons";
+import { useFormulaireEtude } from "./etude-quittee";
 import {
   CATEGORIES_POSTE, FORMAT_ETUDE_ECONOMIQUE, comparerScenarios, controlerSensibilite, evaluerSensibilite, type CategoriePoste,
   type EtudeEconomique, type LignePoste, type PosteEconomique, type ScenarioEconomique, type Sensibilite, type SourceEconomique,
@@ -47,22 +48,26 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
 }) {
   const stockee = (cle: string) => sensibilites.find((s) => cleSensibilite(s) === cle);
   const initiale = valeurs.find((v) => stockee(v.cle)) ?? valeurs[0];
-  const [cle, setCle] = useState(initiale?.cle ?? "");
-  const [saisie, setSaisie] = useState<SaisiePlage>(() => saisieDePlage(initiale && stockee(initiale.cle)));
+  // Une plage complète est dans l'étude ; incomplète, elle n'est que dans ce formulaire.
+  const formulaire = useFormulaireEtude<{ cle: string; plage: SaisiePlage }>("plage", "etude");
+  const [ouverture] = useState(() => ({ cle: initiale?.cle ?? "", plage: saisieDePlage(initiale && stockee(initiale.cle)) }));
+  const { cle, plage: saisie } = formulaire.saisie ?? ouverture;
   const cible = valeurs.find((v) => v.cle === cle) ?? valeurs[0];
   const noms = new Map(document.scenarios.map((s) => [s.id, s.nom]));
   useBrouillon(cible !== undefined && cible.cle === cle && plageDeSaisie(saisie, cible).etat === "incomplete", "comparer", "comparer-sensibilite", "[data-studio-sensibilite]");
   const section = useSection("comparer-sensibilite");
   // Plage refusée à l'enregistrement : sa valeur est affichée, même si une autre l'était, pour que le champ pointé soit le sien.
   const refusee = useChampRefuse("comparer-sensibilite");
-  const [vue, setVue] = useState<ChampErreur | null>(null);
-  if (refusee !== vue) {
-    setVue(refusee);
-    if (refusee?.valeur && refusee.valeur !== cle && valeurs.some((v) => v.cle === refusee.valeur)) {
-      setCle(refusee.valeur);
-      setSaisie(saisieDePlage(stockee(refusee.valeur)));
-    }
-  }
+  const vue = useRef<ChampErreur | null>(null);
+  useEffect(() => {
+    if (refusee === vue.current) return;
+    vue.current = refusee;
+    if (refusee?.valeur && refusee.valeur !== cle && valeurs.some((v) => v.cle === refusee.valeur)) choisir(refusee.valeur);
+  });
+  // Plage commencée sur une valeur retirée depuis : il ne reste rien à compléter.
+  const orpheline = formulaire.commence && cible?.cle !== cle;
+  useEffect(() => { if (orpheline) formulaire.fermer(); });
+  const choisir = (nouvelle: string) => formulaire.modifier({ cle: nouvelle, plage: saisieDePlage(stockee(nouvelle)) }, false);
 
   if (!cible) {
     return (
@@ -80,16 +85,11 @@ function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {
   const lecture = plageDeSaisie(courante, cible);
   const evaluation = lecture.etat === "saisie" ? evaluerSensibilite(document, lecture.plage) : null;
   const changer = (s: SaisiePlage) => {
-    setCle(cible.cle);
-    setSaisie(s);
     const l = plageDeSaisie(s, cible);
+    formulaire.modifier({ cle: cible.cle, plage: s }, l.etat === "incomplete");
     // Ce qui est montré est ce qui sera enregistré : une plage incomplète ou refusée n'est pas gardée.
     const retenue = l.etat === "saisie" && controlerSensibilite(document, l.plage) === null ? l.plage : null;
     modifier((c) => avecPlage(c, cible, retenue));
-  };
-  const choisir = (nouvelle: string) => {
-    setCle(nouvelle);
-    setSaisie(saisieDePlage(stockee(nouvelle)));
   };
   const motif = lecture.etat === "incomplete" ? { texte: lecture.motif, chiffre: false }
     : evaluation && !evaluation.ok ? motifRefus(evaluation.refus, LANGUE, format) : null;

@@ -804,7 +804,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietai
       )}
 
       <aside className="atelier-n-gauche" aria-label="Navigateur">
-        <Navigateur projectId={projectId} etat={etat} ui={ui} readOnly={readOnly} onCommandes={(c, l) => executer(c, l, false).then((issue) => issue !== "refuse")} onCentrer={centrerSur} />
+        <Navigateur projectId={projectId} etat={etat} ui={ui} readOnly={readOnly} onCommandes={async (c, l) => c.length > 0 && (await executer(c, l, false)) !== "refuse"} onCentrer={centrerSur} />
       </aside>
 
       <main className="atelier-n-travail" ref={zone}>

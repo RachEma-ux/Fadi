@@ -19,6 +19,7 @@ import { ecrireVersion } from "../lib/geodata/versions.js";
 import { chargerTerritoires } from "../lib/geodata/territoires.js";
 import { importerDecoupage } from "../lib/geodata/decoupage.js";
 import { archiverFichiers } from "../lib/geodata/archive-fichiers.js";
+import { conserverContours } from "../lib/studio05-contours.js";
 import { sqlBordVariante } from "../lib/geodata/contrainte-variante.js";
 import { calculerRatioVariante } from "./geodata/ratio-variante.js";
 import { SQL_COPIE_CARTE, SQL_CREER_COLLECTION } from "./geodata/cartes.js";
@@ -378,6 +379,39 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(await relire(autre.id)).toEqual({ etat: "non_evaluee", motif: "droit_indisponible" });
   });
 
+  it("Comparer, révision passée : mesurée sur le contour gardé avec l'étude, à côté du résultat déjà écrit", async () => {
+    const auteur = await compte("gd-conservee@example.com");
+    const perimetre = await poser(auteur.client, "Zone d'étude", "POLYGON((0 0,20 0,20 10,0 10,0 0))");
+    const ancienne = await poser(auteur.client, "Variante", "POLYGON((0 0,10 0,10 10,0 10,0 0))");
+    const v = await publierReference({ cle: "conservee", polygones: [(await projectionRatio("POLYGON((0 0,2.5 0,2.5 10,0 10,0 0))")).coordinates], publier: false });
+    await publierAvecEmprise(v.versionId, "POLYGON((-1 -1,21 -1,21 11,-1 11,-1 -1))");
+    const { body: fiche } = await auteur.client.get(API + "/couches/" + v.coucheId).expect(200);
+    const couche = { id: v.coucheId, version: v.versionId, empreinte: fiche.version.empreinte as string };
+    const id = await etudeVide(auteur.client);
+    await retenirZones(id, 2, [perimetre]);
+    const mesurer = (methode: "1" | "2") => auteur.client.post("/studio05/api/studies/" + id + "/versions/2/mesures-variantes")
+      .send({ requeteId: randomUUID(), entrees: { perimetre, variante: ancienne, couche }, methode });
+    const premiere = (await mesurer("1").expect(201)).body.resultat;
+    await transaction(ex => conserverContours(ex, auteur.id, id, [ancienne]));
+
+    // La zone double de largeur : la révision 1 ne la lit plus, la 2 retrouve la mesure du contour gardé.
+    const geometrie = await projectionRatio("POLYGON((0 0,20 0,20 10,0 10,0 0))");
+    await auteur.client.put(API + "/zones/" + ancienne.id).send({ revisionAttendue: ancienne.revision, geometrie }).expect(200);
+    expect((await mesurer("1").expect(409)).body.error).toBe("revision_conflict");
+    const seconde = (await mesurer("2").expect(201)).body.resultat;
+    expect(seconde.valeurs).toEqual(premiere.valeurs);
+    expect(seconde.limites.at(-1)).toBe(`contour de la variante : révision ${ancienne.revision}, copie gardée avec l'étude`);
+    const { rows } = await pool.query("SELECT methode, resultat FROM studio05_resultats WHERE etude_id = $1 ORDER BY methode", [id]);
+    expect(rows).toEqual([{ methode: "emprise-couche-sur-variante/1", resultat: premiere }, { methode: "emprise-couche-sur-variante/2", resultat: seconde }]);
+
+    // Une autre étude n'a pas ce contour, même au même compte.
+    const autre = await etudeVide(auteur.client);
+    await retenirZones(autre, 2, [perimetre]);
+    const refus = await auteur.client.post("/studio05/api/studies/" + autre + "/versions/2/mesures-variantes")
+      .send({ requeteId: randomUUID(), entrees: { perimetre, variante: ancienne, couche }, methode: "2" });
+    expect([refus.status, refus.body.error]).toEqual([409, "contour_non_conserve"]);
+  });
+
   it("Comparer, étape 6 : une contrainte tranche 0 % et 100 % par la distance, jamais au contact", async () => {
     const auteur = await compte("gd-contrainte@example.com");
     const perimetre = await poser(auteur.client, "Zone d'étude", "POLYGON((0 0,20 0,20 10,0 10,0 0))");
@@ -552,7 +586,7 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     expect(await lire(etude, intention([ouest, est]), tiers.id)).toEqual({ etat: "indisponible" });
     const refusee = await publierReference({ cle: "apercu-refusee", droits: { ...TOUT, consultation: "refuse" } });
     const { rows: [autre] } = await pool.query("SELECT empreinte FROM geodata_versions WHERE id = $1", [refusee.versionId]);
-    const sansDroit = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
+    const sansDroit = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", contraintes: [], criteres: [
       { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: refusee.coucheId, empreinte: autre.empreinte }) }] });
     expect(sansDroit.etat === "dessine" && [sansDroit.couches, sansDroit.couchesDisparues, sansDroit.couchesIllisibles]).toEqual([[], 0, 1]);
 
@@ -566,7 +600,7 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const espace = (await pool.query("SELECT id FROM geodata_espaces WHERE proprietaire_id = $1", [auteur.id])).rows[0].id;
     const { rows: [brute] } = await pool.query(sqlApercuCouche, [espace, etude.id, etude.revision, [ouest.id], [ouest.revision], "0", lourde.coucheId]);
     expect(brute).toEqual({ trop: true, refuses: null, traces: null, entiere: null });
-    const chargee = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", criteres: [
+    const chargee = await lire(etude, { ...intention([ouest], []), format: "studio.comparison-intent/2", contraintes: [], criteres: [
       { id: "c", intitule: "Critère", definition: definitionDeCritere({ id: lourde.coucheId, empreinte: pesee.empreinte }) },
       { id: "r", intitule: "Remplacée", definition: definitionDeCritere({ id: v.coucheId, empreinte: "0".repeat(64) }) }] });
     expect(chargee.etat === "dessine" && [chargee.couches.map(c => c.etat), chargee.couchesDisparues, chargee.couchesIllisibles]).toEqual([["trop_detaillee"], 1, 0]);
@@ -1603,6 +1637,24 @@ describe("Rôles GeoData, publication et immuabilité (INV-07, INV-08)", () => {
     expect((await publier(sans.versionId)).status).toBe(200);
     expect(await enBase(sans.versionId)).toEqual({ etat: "publiee", emprise: null, base: null });
     expect((await pub.client.get(`${API}/couches/${sans.coucheId}`)).body.version.empriseCouverte).toBeNull();
+
+    // 0186 : une version publiée sans emprise en reçoit une, une seule fois ; rien d'autre ne change avec elle.
+    // La liste des versions publiées les donne toutes, même quand plus de 200 préparations sont plus récentes.
+    await pool.query(`INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, synthetique)
+      SELECT 'prep-' || i, v.source_id, 'p' || i, encode(sha256(convert_to('prep-' || i, 'UTF8')), 'hex'), v.licence, v.attribution, v.droits, v.crs_source, true
+        FROM geodata_versions v, generate_series(1, 210) i WHERE v.id = $1`, [sans.versionId]);
+    const liste = (await pub.client.get(`${API}/admin/versions?etat=publiee`)).body as { total: number; versions: { id: string; etat: string }[] };
+    expect(liste.versions.map((v) => v.id)).toEqual(expect.arrayContaining([sans.versionId, avec.versionId]));
+    expect(liste.versions.every((v) => v.etat === "publiee")).toBe(true);
+    expect(liste.total).toBe(liste.versions.length);
+    expect((await pub.client.get(`${API}/admin/versions?etat=autre`)).status).toBe(400);
+    const declarer = (corps?: object) => pub.client.post(`${API}/admin/versions/${sans.versionId}/emprise-couverte`).send(corps);
+    expect((await declarer()).status).toBe(400);
+    await expect(pool.query("UPDATE geodata_versions SET emprise_couverte = ST_Multi(ST_MakeEnvelope(-9, 30, -8, 31, 4326)), emprise_couverte_base = 'Notice', libelle = 'autre' WHERE id = $1", [sans.versionId])).rejects.toThrow();
+    expect((await declarer({ empriseCouverte: { geometrie, base } })).status).toBe(200);
+    expect(await enBase(sans.versionId)).toEqual({ etat: "publiee", emprise: "MULTIPOLYGON(((-9 30,-8 30,-8 31,-9 31,-9 30)))", base });
+    expect((await declarer({ empriseCouverte: { geometrie, base: "Autre base" } })).body.error).toBe("emprise_deja_declaree");
+    expect((await enBase(sans.versionId)).base).toBe(base);
   });
   it("B7-1 : la liste dit combien de cartes utilisent la version, sans nom ni propriétaire ; publication et retrait journalisés avec leur motif", async () => {
     const pub = await compte("gd-b7-pub@example.com");

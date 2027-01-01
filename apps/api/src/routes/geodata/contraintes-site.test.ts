@@ -42,7 +42,7 @@ const ligneCouche = {
 const ligneLecture = {
   revision: 7, version: selection.version, source: "source-recette",
   licence: "Licence de recette", attribution: "Producteur de recette",
-  objets: [{ code: "01", p: clause }],
+  objets: [{ code: "01", p: clause, empreinte: "empreinte-de-recette" }],
 };
 let zones: unknown[];
 let couches: unknown[];
@@ -79,7 +79,7 @@ it("lit et restitue une clause tracée dans un seul instantané en lecture seule
     source: ligneLecture.source, licence: ligneLecture.licence, attribution: ligneLecture.attribution,
     date: selection.date, ecartes: 0,
     constats: [{
-      code: "01", nature: "clause", document: clause.document, repere: clause.repere_document,
+      code: "01", empreinte: "empreinte-de-recette", nature: "clause", document: clause.document, repere: clause.repere_document,
       constat: clause.constat, juridiction: clause.juridiction, debut: clause.debut_validite,
       fin: clause.fin_validite, scenario: null, nonCompensable: true,
     }],
