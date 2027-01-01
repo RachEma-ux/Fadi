@@ -68,6 +68,9 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/objets-emprise.ts": 1,
   // Condition de service d'une source de prix : fragment constant SOURCE_PRIX_SERVIE, seul l'alias de table (littéral du code) change.
   "routes/geodata/prix.ts": 8,
+  // Styles enregistrés : listes et conditions fixes du module (COLONNES, PARTAGE, LISIBLE), deux filtres et deux tris écrits
+  // dans le code, plafond constant STYLES_MAX ; compte, nom cherché et identifiant en paramètres liés.
+  "routes/geodata/styles.ts": 5,
   // Versions de synthèse : liste fixe COLONNES et taille de liste constante LISTE du module ; toutes les valeurs sont liées.
   "routes/geodata/syntheses.ts": 3,
   // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
@@ -83,6 +86,8 @@ const ACCEPTE: Record<string, number> = {
   // Migration 0183 (contour des zones) : fragment constant `contourDeRevisionSql`, alias et numéros de paramètres écrits dans le code.
   "lib/geodata/decoupage-gde.ts": 1,
   "lib/geodata/perimetre-gde.ts": 1,
+  // Découpage d'un calque : fragment constant `sqlIntersection`, alias et numéro de paramètre écrits dans le code.
+  "lib/geodata/intersection-gde.ts": 1,
   // Zone d'étude publiée : verrou « FOR SHARE » constant, présent ou non ; compte et zone en paramètres liés.
   "lib/studio05-contexte.ts": 1,
   "testing/guarded-test-pool.ts": 1,
