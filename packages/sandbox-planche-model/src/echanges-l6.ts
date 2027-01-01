@@ -14,11 +14,15 @@
  *   ignorées et comptées.
  */
 import type { Repere } from "./annotations.js";
-import { ajouterCourbeControlee, ajouterSegments, ajouterTriangles, grouper, grouperVide, modifierAnnotations, type Id, type Modele, type Occurrence, type Resultat } from "./geometrie-libre.js";
+import { poserMatieresIfc } from "./couleurs-ifc.js";
+import { ajouterCourbeControlee, ajouterSegments, construireMaillageImporte, grouper, grouperVide, modifierAnnotations, poserMaillagesImportes, type ContenuImporte, type Id, type Modele, type Occurrence, type Resultat } from "./geometrie-libre.js";
 import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, type AncreBezier, type ControleCourbe } from "./courbes-libres.js";
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
 import type { DecoupeNonFaiteIfc, MotifDecoupeIfc } from "./decoupes-ifc.js";
+import type { EtageAmbiguIfc } from "./etages-objets-ifc.js";
+import type { ObjetEcarteIfc } from "./ifc-step.js";
+import { exigerUniteIfc, type UniteNonLueIfc } from "./echanges-import.js";
 import type { LectureIfc, ObjetIfc } from "./echanges-ifc-lecture.js";
 import type { OrigineIfc } from "./origine-ifc.js";
 import { avecOrigines } from "./origine-objets.js";
@@ -56,6 +60,17 @@ export interface LigneRapport {
   readonly refuses: number | null;
 }
 
+const UNITES_NOMMEES: readonly (readonly [number, string])[] = [[1, "mètre"], [0.01, "centimètre"], [0.001, "millimètre"], [0.0254, "pouce"], [0.3048, "pied"]];
+const uniteEnToutesLettres = (metres: number): string => UNITES_NOMMEES.find(([m]) => m === metres)?.[1] ?? `${String(metres).replace(".", ",")} m`;
+
+export type PositionSiteExport = "non-saisie" | "non-ecrite" | "non-transmise";
+/** Textes du rapport ; l'écran a les siens, traduits. */
+const POSITIONS_SITE: Readonly<Record<PositionSiteExport, string>> = {
+  "non-saisie": "non saisie dans la Planche ; IfcSite n'en porte aucune",
+  "non-ecrite": "saisie dans la Planche, non écrite par cet export ; seul l'export IFC structuré, géoréférencé, l'écrit",
+  "non-transmise": "gardée par l'hôte de la session, non écrite",
+};
+
 export interface RapportEchange {
   readonly sens: "import" | "export" | "collage";
   readonly format: string;
@@ -70,9 +85,16 @@ export interface RapportEchange {
   readonly creditsNonRepris?: number;
   /** Jonctions en T comptées à l'import OBJ ou STL ; `null` : non évaluées ; absent : sans objet pour ce format. */
   readonly jonctions?: number | null;
+  /** Objets rattachés à plusieurs étages (étage non évalué) et objets écartés (import IFC) ; absents = aucun. */
+  readonly etagesAmbigus?: readonly EtageAmbiguIfc[];
+  readonly ecartes?: readonly ObjetEcarteIfc[];
   /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
+  /** Mètres par unité du fichier, choisis à l'import parce que le fichier ne les donne pas. */
+  readonly uniteChoisie?: { readonly metres: number; readonly motif: UniteNonLueIfc };
   readonly repere?: string;
+  /** Ce que l'export IFC général ne dit pas de la position du site, `IfcSite` n'en portant aucune. */
+  readonly positionSite?: PositionSiteExport;
   /** (Cas 2, lot 7, n° 109, n° 40) Fiche du projet et révision reprises dans le rapport d'export. */
   readonly projet?: readonly (readonly [string, string])[];
   readonly revision?: string;
@@ -122,7 +144,9 @@ export function texteRapport(r: RapportEchange): string {
     `Fichier : ${r.fichier}`,
     `Date : ${r.date}`,
     ...(r.unite ? [`${r.sens === "import" ? "Unité lue" : "Unité écrite"} : ${r.unite}`] : []),
+    ...(r.uniteChoisie ? [`Unité choisie : ${uniteEnToutesLettres(r.uniteChoisie.metres)}, ${{ absente: "absente du fichier", illisible: "illisible dans le fichier", contradictoire: "le fichier en déclare plusieurs, différentes" }[r.uniteChoisie.motif]}`] : []),
     ...(r.repere ? [`${r.sens === "import" ? "Repère de la référence" : "Repère écrit"} : ${r.repere}`] : []),
+    ...(r.positionSite ? [`Position du site : ${POSITIONS_SITE[r.positionSite]}`] : []),
     ...(r.revision ? [`Révision : ${r.revision}`] : []),
     ...(r.projet?.length ? ["", "Projet :", ...r.projet.map(([l, v]) => `  ${l} : ${v}`)] : []),
     "",
@@ -139,6 +163,14 @@ export function texteRapport(r: RapportEchange): string {
     for (const v of r.vides) sortie.push(`- ${v.nom} (${v.classe}) : ${v.nombre} vide(s), ${MOTIFS_DECOUPE_TEXTE[v.motif]}`);
   }
   if (r.jonctions !== undefined && r.jonctions !== 0) sortie.push("", r.jonctions === null ? "Jonctions en T : non évaluées (trop d'arêtes libres)." : `Jonctions en T dans le fichier : ${r.jonctions} (sommet posé au milieu d'une arête voisine, non corrigé).`);
+  if (r.etagesAmbigus?.length) {
+    sortie.push("", "Objets rattachés à plusieurs étages (étage non évalué) :");
+    for (const o of r.etagesAmbigus) sortie.push(`- ${o.nom} (${o.classe}) : ${o.etages.join(" ; ")}`);
+  }
+  if (r.ecartes?.length) {
+    sortie.push("", "Objets écartés, non importés :");
+    for (const o of r.ecartes) sortie.push(`- ${o.nom} (${o.classe}) : ${o.motif === "numero-repete" ? "numéro défini plusieurs fois dans le fichier" : "sans forme dans le fichier"}`);
+  }
   sortie.push("", "Aucune valeur absente n'est remplacée.");
   return `${sortie.join("\n")}\n`;
 }
@@ -205,6 +237,8 @@ export interface DonneesIfc {
   readonly types?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** (LOD-V) Vides déclarés et non percés : le volume de l'objet n'est pas évalué ; absent = aucun. */
   readonly decoupesNonFaites?: number;
+  /** Une partie de sa géométrie n'a pas été lue : le volume de l'objet n'est pas évalué ; absent = lue en entier. */
+  readonly enPartie?: true;
 }
 
 export const CLE_DONNEES_IFC = "ifc";
@@ -234,8 +268,10 @@ const aire = (t: readonly [Vec3, Vec3, Vec3]) => len(cross(sub(t[1], t[0]), sub(
 
 /** Insère les objets lus, un groupe chacun, rangés fichier → étage → classe. */
 export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: string): ResultatImportIfc {
-  let courant = m;
-  const poses: { id: Id; o: ObjetIfc }[] = [];
+  exigerUniteIfc(lu);
+  const { modele: depart, ids: matieres } = poserMatieresIfc(m, lu.objets.some((o) => o.peinture !== undefined) ? (lu.couleurs?.matieres ?? []) : []);
+  let courant = depart;
+  const aPoser: { o: ObjetIfc; contenu: ContenuImporte; donnees: DonneesIfc }[] = [];
   let exacts = 0;
   let approches = 0;
   let refuses = 0;
@@ -245,7 +281,8 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
   for (const o of lu.objets) {
     const nomObjet = o.nom ?? o.globalId ?? o.classe;
     for (const c of o.nonLues) nonLues.push({ classe: c, objet: nomObjet });
-    const tris = o.triangles.filter((t) => aire(t) > 1e-12);
+    const utiles = o.triangles.map((t, k) => ({ t, rang: typeof o.peinture === "object" ? o.peinture[k]! : -1 })).filter((x) => aire(x.t) > 1e-12);
+    const tris = utiles.map((x) => x.t);
     if (tris.length === 0 || tris.length > MAX_TRIANGLES_OBJET_IFC) {
       refuses++;
       continue;
@@ -255,14 +292,29 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
       continue;
     }
     total += tris.length;
-    const r = ajouterTriangles(courant, tris);
-    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, ...(o.predefini ? { predefini: o.predefini } : {}), etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}) };
-    const g = grouper(r.modele, r.rapport.crees, { nom: nomObjet, genre: "groupe", donnees: avecOrigines({ [CLE_DONNEES_IFC]: { ...donnees } }, "objet", o.credits ? [{ credits: o.credits }] : [])! });
-    courant = g.modele;
-    poses.push({ id: g.occurrence, o });
+    // Construit hors du modèle, comme l'import structuré : deux corps accolés gardent chacun leur face commune, et le
+    // dessin déjà présent n'est pas touché.
+    const contenu = construireMaillageImporte(nomObjet, tris, undefined, undefined, typeof o.peinture === "object" ? utiles.map((x) => matieres[x.rang] ?? null) : undefined);
+    if (Object.keys(contenu.contenu.faces).length === 0) {
+      refuses++;
+      continue;
+    }
+    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, ...(o.predefini ? { predefini: o.predefini } : {}), etage: o.etage, origine: o.origine, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}), ...(o.decoupesNonFaites ? { decoupesNonFaites: o.decoupesNonFaites } : {}), ...(o.nonLues.length ? { enPartie: true as const } : {}) };
+    aPoser.push({ o, contenu, donnees });
     if (o.approche || o.nonLues.length > 0 || o.decoupesNonFaites) approches++;
     else exacts++;
   }
+  const r = poserMaillagesImportes(courant, aPoser.map((x) => x.contenu));
+  const definitions = { ...r.modele.definitions };
+  const occurrences = { ...r.modele.racine.occurrences };
+  const poses = aPoser.map(({ o, donnees }, i) => {
+    const id = r.occurrences[i]!, occurrence = occurrences[id]!, d = definitions[occurrence.definition]!;
+    definitions[d.id] = { ...d, donnees: avecOrigines({ ...d.donnees, [CLE_DONNEES_IFC]: { ...donnees } }, "objet", o.credits ? [{ credits: o.credits }] : [])! };
+    const materiau = typeof o.peinture === "number" ? matieres[o.peinture] : undefined;
+    if (materiau) occurrences[id] = { ...occurrence, materiau };
+    return { id, o };
+  });
+  courant = { ...r.modele, definitions, racine: { ...r.modele.racine, occurrences } };
   // Rangement : étage (ordre des altitudes déclarées), puis classe (ordre alphabétique).
   const altitude = new Map(lu.etages.map((e) => [e.nom, e.altitude]));
   const parEtage = new Map<string | null, Map<string, Id[]>>();
@@ -311,16 +363,20 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     fichier,
     date,
     lignes: [
-      ligne("objets", exacts, Math.max(0, lu.ouvertures - lu.ouverturesPercees) + omisLimite, approches, refuses),
+      ligne("objets", exacts, Math.max(0, lu.ouvertures - lu.ouverturesPercees) + omisLimite + (lu.ecartes?.length ?? 0), approches, refuses),
       ligne("triangulation", lu.lues.triangulation),
       ligne("faces-polygonales", lu.lues["faces-polygonales"]),
       ligne("extrusion", lu.lues.extrusion),
       ligne("brep", lu.lues.brep),
+      ...(lu.couleurs ? [ligne("matieres", lu.couleurs.matieres.length, lu.couleurs.enTrop || null, null, lu.couleurs.perdues || null)] : []),
       ligne("non-lues", null, null, null, nonLues.length),
     ],
     nonLues,
+    ...(lu.uniteChoisie ? { uniteChoisie: { metres: lu.echelle, motif: lu.uniteChoisie } } : {}),
     ...(lu.decoupesNonFaites.length ? { vides: lu.decoupesNonFaites } : {}),
     ...(lu.creditsNonRepris ? { creditsNonRepris: lu.creditsNonRepris } : {}),
+    ...(lu.etagesAmbigus ? { etagesAmbigus: lu.etagesAmbigus } : {}),
+    ...(lu.ecartes ? { ecartes: lu.ecartes } : {}),
   };
   return { modele: courant, rapport, arbre, occurrence };
 }
@@ -380,7 +436,7 @@ export function rapportExport(
   r: Pick<ExportMaillage, "objets" | "omis" | "nonEtanches" | "nonMesurables" | "creditsHorsFichier"> & { readonly matieres?: number; readonly matieresOmises?: number; readonly composants?: number },
   omisObjets: number,
   date: string,
-  ecrit: { readonly unite: string; readonly repere: string },
+  ecrit: { readonly unite: string; readonly repere: string; readonly positionSite?: PositionSiteExport },
   piece?: { readonly projet: readonly (readonly [string, string])[]; readonly revision: string | null },
 ): RapportEchange {
   return {
@@ -391,6 +447,7 @@ export function rapportExport(
     date,
     unite: ecrit.unite,
     repere: ecrit.repere,
+    ...(ecrit.positionSite ? { positionSite: ecrit.positionSite } : {}),
     lignes: [
       ligne("objets", r.objets, omisObjets, 0, 0),
       // F15, lot 4b (glTF) : matières et composants écrits, matières des seuls versos omises.

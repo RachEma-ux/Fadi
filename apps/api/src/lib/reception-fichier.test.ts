@@ -16,7 +16,7 @@ beforeAll(async () => {
     const place = Number(req.get("X-Place") ?? Infinity);
     let pris = 0, fini = false;
     const compter = (n: number) => { if (fini) comptesApres += n; return (pris += n) <= place; };
-    const octets = await recevoirFichier(req, res, req.get("X-Avance") === undefined ? 1000 : 1_000_000, { periode: 200, compter, ...(req.get("X-Type") ? { type: ["application/octet-stream"] } : {}) }).catch((err: unknown) => {
+    const octets = await recevoirFichier(req, res, Number(req.get("X-Limite") ?? (req.get("X-Avance") === undefined ? 1000 : 1_000_000)), { periode: 200, compter, ...(req.get("X-Duree") ? { dureeMax: Number(req.get("X-Duree")) } : {}), ...(req.get("X-Type") ? { type: ["application/octet-stream"] } : {}) }).catch((err: unknown) => {
       if (!(err instanceof LecturesOccupees)) throw err;
       res.status(429).end();
       return null;
@@ -59,6 +59,18 @@ describe("réception d'un fichier", () => {
     comptesApres = 0;
     const r = await envoyer(900_000, (q) => { q.write(Buffer.alloc(100_000)); setTimeout(() => q.end(Buffer.alloc(800_000)), 30); }, { "X-Avance": "1", "X-Type": "1", "Content-Type": "text/plain" });
     expect([r.corps, comptesApres]).toEqual(['{"octets":0}', 0]);
+  });
+  it("envoi qui avance mais dépasse la durée admise : arrêté avec une phrase", async () => {
+    let goutte: NodeJS.Timeout | undefined;
+    const r = await envoyer(900_000, (q) => { goutte = setInterval(() => q.write(Buffer.alloc(5000)), 20); }, { "X-Avance": "1", "X-Duree": "500" });
+    clearInterval(goutte);
+    expect([r.statut, JSON.parse(r.corps).message]).toEqual([408, expect.stringMatching(/dépassé une heure/)]);
+  });
+  it.each<[string, number, number, Record<string, string>]>([
+    ["mémoire commune pleine", 429, 60_000_000, { "X-Limite": "64000000", "X-Place": "20000000" }],
+    ["fichier trop gros", 413, 20_000_000, {}],
+  ])("%s en plein envoi : le client lit la réponse, la connexion n'est pas coupée avant", async (_cas, statut, taille, entetes) => {
+    for (let i = 0; i < 4; i++) expect((await envoyer(taille, (q) => { q.write(Buffer.alloc(taille)); setTimeout(() => q.end(), 1); }, entetes)).statut).toBe(statut);
   });
   it("envoi qui n'avance plus : arrêté avec une phrase", async () => {
     const r = await envoyer(1000, (q) => { q.write(Buffer.alloc(10)); });

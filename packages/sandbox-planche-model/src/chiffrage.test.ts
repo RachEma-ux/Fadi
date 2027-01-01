@@ -90,3 +90,16 @@ describe("F11.6b : chiffrage exact, indépendant du modèle de prix et de la loc
     ]);
   });
 });
+
+it("chiffre un dessin de la taille d'un immeuble importé (1 420 objets), sans dépasser la garde de calcul", () => {
+  // Autant d'objets et de facettes que l'essai d'un bâtiment entier : environ 190 000 unités de parcours.
+  const r = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+  const face = Object.values(r.racine.faces)[0]!, arete = Object.values(r.racine.aretes)[0]!;
+  const contenu = { ...r.racine, occurrences: {},
+    faces: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f-${i}`, { ...face, id: `f-${i}` }])),
+    aretes: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`a-${i}`, { ...arete, id: `a-${i}` }])) };
+  const occurrences = Object.fromEntries(Array.from({ length: 1420 }, (_, i) => [`o-${i}`, { id: `o-${i}`, definition: "d-1", transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }]));
+  const m = { ...r, definitions: { "d-1": { id: "d-1", nom: "Mur", genre: "composant", contenu } }, racine: { ...modeleVide().racine, occurrences } } as unknown as typeof r;
+  expect(lignesChiffrables(m, "metres")).toHaveLength(1);
+  expect(lignesChiffrables(m, "metre-classe")).toEqual([]);
+});

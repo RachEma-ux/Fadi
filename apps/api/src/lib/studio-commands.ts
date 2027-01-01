@@ -13,6 +13,7 @@ import { loadProjectAccess, projectAccessRefusal, type AccessibleProject, type P
 import { garderCommandes } from "./position-valeurs.js";
 import type { CiblePortee } from "@parcours/domain-model";
 import { orchestrerCommandesDansTransaction, type Tx } from "./atelier-validation.js";
+import { bornerAttenteVerrou } from "./attente-verrou.js";
 import { lockProject, type Querier } from "./step-rows.js";
 import { exportStudioStep, revaliderBooleensStudio } from "./studio-exact.js";
 import { corpsRefusQuota, quotaCommandesStudio } from "./studio-quotas.js";
@@ -145,7 +146,7 @@ function assertEcriture(access: AccessibleProject, actorId: string, ecriture: St
  * Portée du verrou d'une écriture Studio (BD-4.8, décision D-BD-7 : « verrou de la variante plutôt que du projet
  * pendant une commande »).
  *
- * - `projet` (défaut) : ligne `projects` en `FOR UPDATE` (`lockProject`). Toutes les écritures du projet sont
+ * - `projet` (défaut) : ligne `projects` en `FOR NO KEY UPDATE` (`lockProject`). Toutes les écritures du projet sont
  *   sérialisées. Reste la règle pour toute écriture qui lit ou modifie un état COMMUN à plusieurs variantes : études
  *   et variantes (création, dérivation depuis la tête d'une autre variante, archivage, renommage), fusion (lit les
  *   variantes sources), bascule et chemin d'écriture (`studio_bascules`, une ligne par projet), publications,
@@ -158,7 +159,7 @@ function assertEcriture(access: AccessibleProject, actorId: string, ecriture: St
  *   variante (même base → un seul avance la tête, l'autre reçoit 409 ; même `requestId` → le second rejoue).
  *
  * Pourquoi `FOR SHARE` sur le projet et non rien : ce verrou partagé est compatible avec un autre `FOR SHARE` (lots
- * parallèles) mais incompatible avec `FOR UPDATE` (`lockProject` des écritures de portée projet ci-dessus, du
+ * parallèles) mais incompatible avec `FOR NO KEY UPDATE` (`lockProject` des écritures de portée projet ci-dessus, du
  * Parcours, du verrou d'édition, de l'Atelier) et avec `UPDATE` / `DELETE` de la ligne du projet. Tout ce que le lot
  * lit au niveau du projet reste donc stable jusqu'au commit, comme avant : archivage de l'étude ou de la variante,
  * bascule Atelier → Studio (`controlerCheminEcriture`), verrou d'édition, suppression du projet. Les participations
@@ -176,6 +177,7 @@ export function modeVerrouProjetStudio(portee: StudioPorteeVerrou): "update" | "
 /** Verrou de la ligne du projet selon la portée (voir `StudioPorteeVerrou`). */
 export async function verrouillerProjetStudio(tx: Tx, projectId: string, portee: StudioPorteeVerrou): Promise<void> {
   if (modeVerrouProjetStudio(portee) === "update") { await lockProject(tx, projectId); return; }
+  await bornerAttenteVerrou(tx);
   await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("share");
 }
 
@@ -359,6 +361,7 @@ async function replayCreation(tx: Tx, variantId: string, sources: InitialSource[
  */
 interface StudioInitialisationExemple {
   poteauxSource: NonNullable<StudioDocument["poteauxSource"]>;
+  locauxSource?: NonNullable<StudioDocument["locauxSource"]>;
 }
 
 export interface StudioCreationOptions {
@@ -373,11 +376,12 @@ export interface StudioCreationOptions {
 function documentInitialExemple(initialisation: StudioInitialisationExemple | undefined, autorisee: boolean): StudioDocument | undefined {
   if (!initialisation) return undefined;
   if (!autorisee) throw new StudioRequestError(400, { error: "invalid_input", path: "poteauxSource" });
-  return validateStudioDocument({ ...newStudioDocument(newId("studio_document")), poteauxSource: initialisation.poteauxSource });
+  return validateStudioDocument({ ...newStudioDocument(newId("studio_document")), poteauxSource: initialisation.poteauxSource, locauxSource: initialisation.locauxSource ?? [] });
 }
 
 function memeInitialisationExemple(stocke: StudioDocument, attendu: StudioDocument | undefined): boolean {
-  return isDeepStrictEqual(stocke.poteauxSource ?? [], attendu?.poteauxSource ?? []);
+  return isDeepStrictEqual(stocke.poteauxSource ?? [], attendu?.poteauxSource ?? [])
+    && isDeepStrictEqual(stocke.locauxSource ?? [], attendu?.locauxSource ?? []);
 }
 
 export async function createStudioStudy(projectId: string, actorId: string, name: string, requestId?: string, options: StudioCreationOptions = {}): Promise<StudioCreation> {
@@ -415,7 +419,7 @@ export async function createStudioStudy(projectId: string, actorId: string, name
     await tx.insert(studioRevisions).values({
       id: revisionId, variantId, parentRevisionId: null, document: response.revision.document, envelope: null,
       requestId: newId("initialization"), payloadHash: createHash("sha256").update(JSON.stringify({
-        projectId, studyId, variantId, name, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource } : {}),
+        projectId, studyId, variantId, name, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource, locauxSource: documentExemple.locauxSource } : {}),
       })).digest("hex"),
       source: "study-initialization", authorId: actorId, response,
     });
@@ -491,7 +495,7 @@ export async function createStudioVariant(projectId: string, studyId: string, ac
     await tx.insert(studioRevisions).values({
       id: revisionId, variantId, parentRevisionId: null, document, envelope: null,
       requestId: newId("initialization"), payloadHash: createHash("sha256").update(JSON.stringify({
-        projectId, studyId: study.id, variantId, name, derivedFrom, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource } : {}),
+        projectId, studyId: study.id, variantId, name, derivedFrom, ...(documentExemple ? { poteauxSource: documentExemple.poteauxSource, locauxSource: documentExemple.locauxSource } : {}),
       })).digest("hex"),
       source: derivedFrom ? "variant-derivation" : "variant-initialization", authorId: actorId, response,
     });
@@ -831,7 +835,7 @@ export async function submitStudioCommands(scope: StudioScope, actorId: string, 
     return orchestrerCommandesDansTransaction<StudioSoumission>(tx, { kind: "studio", ...scope }, {
       prepare: async (transaction) => {
         // BD-4.8 (D-BD-7) : projet en FOR SHARE, puis variante en FOR UPDATE — le lot ne touche que sa variante, deux
-        // variantes du même projet avancent en parallèle ; les écritures de portée projet (FOR UPDATE) restent exclues.
+        // variantes du même projet avancent en parallèle ; les écritures de portée projet (`lockProject`) restent exclues.
         const access = acces = await lockedAccess(transaction, scope.projectId, actorId, "variante");
         const [study] = await transaction.select({ id: studioStudies.id }).from(studioStudies)
           .where(and(eq(studioStudies.id, scope.studyId), eq(studioStudies.projectId, scope.projectId))).limit(1);

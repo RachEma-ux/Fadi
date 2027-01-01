@@ -3,6 +3,7 @@
  * `/sandbox/consultations` (liens du compte : créer, lister, révoquer) et de `/consultation/api` (lecture publique d'une
  * copie figée, sans compte). Le dessin d'origine n'est jamais modifié par un lien.
  */
+import { corpsJson } from "./corps-compresse";
 import type { FormatDerive, Modele, NiveauDerive } from "@parcours/sandbox-planche-model";
 import { relireTexture, type TextureLue } from "./textures-client";
 
@@ -68,7 +69,7 @@ export const listerLiens = async (): Promise<readonly LienConsultation[]> => (aw
 
 /** `pointsRetenus` : noms des points de visite que l'auteur montrait et que le client ne reçoit pas. */
 export const creerLien = async (d: { nom: string; modele: Modele; echeance: string | null; mesure: boolean }): Promise<{ readonly lien: LienConsultation; readonly pointsRetenus?: readonly string[] }> =>
-  appeler(ADRESSE_CONSULTATIONS, { method: "POST", body: JSON.stringify(d) });
+  appeler(ADRESSE_CONSULTATIONS, { method: "POST", ...(await corpsJson(JSON.stringify(d))) });
 
 export const revoquerLien = async (jeton: string): Promise<LienConsultation> =>
   (await appeler<{ lien: LienConsultation }>(`${ADRESSE_CONSULTATIONS}/${encodeURIComponent(jeton)}/revoquer`, { method: "POST", body: "{}" })).lien;

@@ -5,7 +5,7 @@ import { ApiError, api, type AtelierEnveloppe } from "./api";
 import { localStore, LocalPersistenceError, queuePersistenceStore, type KeyValueEntry, type LotEntry, type ModelCacheEntry } from "./local-store";
 import { persistQueryCacheValue, queryPersistenceStore } from "./query-persister";
 import { reachability } from "./reachability";
-import { AtelierClient } from "../modules/atelier/bus/atelier-client";
+import { AtelierClient, MESSAGE_ECHEC, MESSAGE_OCCUPEE } from "../modules/atelier/bus/atelier-client";
 
 const disk = vi.hoisted(() => ({ lots: new Map<string, LotEntry>(), models: new Map<string, ModelCacheEntry>(), values: new Map<string, KeyValueEntry>(), failRead: false, failPut: false, failDelete: false, failCache: false }));
 vi.mock("dexie", () => ({
@@ -49,6 +49,39 @@ beforeEach(() => {
   vi.spyOn(api, "postAtelierCommands").mockImplementation(async (_projectId: string, envelope: AtelierEnveloppe) => ({ revision: 1, journalId: "accepted", applique: [], effets: appliquerLot(modeleVide(), { ...envelope, commands }).effets, problemes: [], referencesAReparer: [] }));
 });
 afterEach(() => { for (const c of clients.splice(0)) c.arreter();onlineManager.setOnline(true);vi.restoreAllMocks();vi.unstubAllGlobals(); });
+
+describe("projet occupé par une autre écriture", () => {
+  afterEach(() => vi.useRealTimers());
+  it("garde le lot, le dit à l'écran, le renvoie d'office et n'arrête aucune écriture", async () => {
+    const id = project(), injoignable = vi.spyOn(reachability, "markUnreachable");
+    vi.useFakeTimers();
+    const c = await client(id);
+    vi.mocked(api.postAtelierCommands).mockRejectedValueOnce(new ApiError(503, "etude_occupee", "occupé"));
+    const envoi = vi.mocked(api.postAtelierCommands).mock.calls.length;
+    const { requestId } = await c.executer(commands, "Créer RDC");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(c.getSnapshot()).toMatchObject({ occupee: MESSAGE_OCCUPEE, envoiEnCours: false, lots: [{ etat: "local", enveloppe: { requestId } }] });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(vi.mocked(api.postAtelierCommands).mock.calls.slice(envoi).map(([, e]) => e.requestId)).toEqual([requestId, requestId]);
+    expect(c.getSnapshot()).toMatchObject({ occupee: null, lots: [], revisionServeur: 1 });
+    expect(injoignable).not.toHaveBeenCalled();
+  });
+  it("une panne du serveur sur un lot se dit : le lot reste, repart avec le suivant, et le message s'efface", async () => {
+    const c = await client(project());
+    vi.mocked(api.postAtelierCommands).mockRejectedValueOnce(new ApiError(500, "internal", "erreur"));
+    const { requestId } = await c.executer(commands, "Créer RDC");
+    await vi.waitFor(() => expect(c.getSnapshot()).toMatchObject({ occupee: MESSAGE_ECHEC, envoiEnCours: false, lots: [{ etat: "local", enveloppe: { requestId } }] }));
+    await c.envoyer();
+    await vi.waitFor(() => expect(c.getSnapshot()).toMatchObject({ occupee: null, lots: [] }));
+  });
+  it("une modification trop lourde pour être reçue est refusée avec son motif, sans attendre", async () => {
+    const c = await client(project());
+    vi.mocked(api.postAtelierCommands).mockRejectedValueOnce(new ApiError(413, "payload_too_large", "Trop lourd"));
+    await c.executer(commands, "Créer RDC");
+    await vi.waitFor(() => expect(c.getSnapshot().lots).toMatchObject([{ etat: "refuse", detail: expect.objectContaining({}) }]));
+    expect(c.getSnapshot().occupee).toBeNull();
+  });
+});
 
 describe("durabilité observable des lots locaux", () => {
   it("une lecture échouée est inconnue, pas une file vide", async () => {

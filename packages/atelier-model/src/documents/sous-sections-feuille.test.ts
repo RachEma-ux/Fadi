@@ -217,4 +217,5 @@ const TEMOIN_PORTES = {
   pdf: "b5a15bbb28e898627fccca50c026bb12ea4ba443c05d469458b80990ec91cc3b",
   empreinte: "3005018e91469d67",
 };
-const TEMOIN_RAPPORT = "7980e61bc8715138e22ba7f547dab13602f9cb6bf41951bbfd70660bf53480de";
+// 25.12.2026 : seules les cinq lignes de la dalle de la mezzanine changent, évaluée en lisant une seule fois son sommet répété.
+const TEMOIN_RAPPORT = "c5e4f58db2177097c50279c05fead4f5d6af76cdc91a86d06bdf922eb37f4a24";

@@ -33,10 +33,14 @@ export type BornesIfcServeur = { readonly [K in keyof typeof BORNES_IFC_SERVEUR]
 export class LectureIfcRefusee extends Error {}
 const IMBRICATION = "ses éléments sont imbriqués au-delà des bornes de lecture. Exportez-le à nouveau sans objets imbriqués.";
 
-const TRIANGLES = (max: number) => `sa géométrie dépasse ${max.toLocaleString("fr-FR").replace(/\s/g, " ")} triangles, objets répétés compris. Exportez-le en plusieurs parties, ou avec une géométrie simplifiée.`;
+const entier = (n: number) => n.toLocaleString("fr-FR").replace(/\s/g, " ");
+const SIMPLIFIER = "Exportez-le en plusieurs parties, ou avec une géométrie simplifiée.";
+/** Triangles lus et limite ; `arret` : la lecture s'est arrêtée là, le fichier peut en compter davantage. */
+export const TRIANGLES = (lus: number, max: number, arret = false) => `sa géométrie compte ${arret ? "au moins " : ""}${entier(lus)} triangles, objets répétés compris ; la limite est de ${entier(max)}. ${SIMPLIFIER}`;
+const SOMMETS = (lus: number, max: number) => `sa géométrie compte au moins ${entier(lus)} sommets ; la limite est de ${entier(max)}. ${SIMPLIFIER}`;
 const OUVERTURES = (max: number) => `un même élément porte plus de ${max} ouvertures. Exportez-le en plusieurs éléments, ou sans ces ouvertures.`;
 
-const PRODUITS = (max: number) => `il contient plus de ${max.toLocaleString("fr-FR").replace(/\s/g, " ")} objets. Exportez-le en plusieurs parties.`;
+const PRODUITS = (max: number) => `il contient plus de ${entier(max)} objets. Exportez-le en plusieurs parties.`;
 const POIDS = "ses objets, leur géométrie et leurs propriétés dépassent ce qui se pose en une fois. Exportez-le en plusieurs parties, ou avec moins de propriétés.";
 
 /** Types qui peuvent en contenir d'autres, et ceux qui y mènent. */
@@ -53,11 +57,75 @@ const TYPES = [
   WebIFC.IFCFACETEDBREP, WebIFC.IFCFACETEDBREPWITHVOIDS, WebIFC.IFCADVANCEDBREP, WebIFC.IFCADVANCEDBREPWITHVOIDS,
   WebIFC.IFCSHELLBASEDSURFACEMODEL, WebIFC.IFCFACEBASEDSURFACEMODEL,
 ];
-/** Types qui portent les faces, et la liste qui les compte : au moins un triangle par face. */
-const FACES: readonly (readonly [type: number, liste: string])[] = [
-  [WebIFC.IFCTRIANGULATEDFACESET, "CoordIndex"], [WebIFC.IFCTRIANGULATEDIRREGULARNETWORK, "CoordIndex"], [WebIFC.IFCPOLYGONALFACESET, "Faces"],
-  [WebIFC.IFCCLOSEDSHELL, "CfsFaces"], [WebIFC.IFCOPENSHELL, "CfsFaces"], [WebIFC.IFCCONNECTEDFACESET, "CfsFaces"],
-];
+/** Types qui portent les faces, et la liste qui les compte (nom, rang) : au moins un triangle par face. */
+const FACES: Readonly<Record<string, readonly [type: number, liste: string, rang: number]>> = {
+  IFCTRIANGULATEDFACESET: [WebIFC.IFCTRIANGULATEDFACESET, "CoordIndex", 3],
+  IFCTRIANGULATEDIRREGULARNETWORK: [WebIFC.IFCTRIANGULATEDIRREGULARNETWORK, "CoordIndex", 3],
+  IFCPOLYGONALFACESET: [WebIFC.IFCPOLYGONALFACESET, "Faces", 2],
+  IFCCLOSEDSHELL: [WebIFC.IFCCLOSEDSHELL, "CfsFaces", 0],
+  IFCOPENSHELL: [WebIFC.IFCOPENSHELL, "CfsFaces", 0],
+  IFCCONNECTEDFACESET: [WebIFC.IFCCONNECTEDFACESET, "CfsFaces", 0],
+};
+
+/**
+ * Faces de chaque élément qui en porte, comptées dans le texte du fichier. Les demander au moteur créerait un objet par
+ * sommet de face : un seul maillage d'un million de triangles épuisait à lui seul la mémoire du lecteur.
+ */
+export function compterFacesIfc(octets: Uint8Array): Map<number, number> {
+  const r = new Map<number, number>(), n = octets.length;
+  let i = 0;
+  /** Passe un texte entre apostrophes ou un commentaire commençant en `i`. */
+  const passer = (): boolean => {
+    const c = octets[i];
+    if (c === 39) {
+      const fin = octets.indexOf(39, i + 1);
+      i = fin < 0 ? n : fin + 1;
+      return true;
+    }
+    if (c === 47 && octets[i + 1] === 42) {
+      i += 2;
+      while (i < n && !(octets[i] === 42 && octets[i + 1] === 47)) i++;
+      i += 2;
+      return true;
+    }
+    return false;
+  };
+  const blancs = () => { while (i < n && (octets[i]! <= 32 || (octets[i] === 47 && passer()))) if (octets[i]! <= 32) i++; };
+  const finInstruction = () => { while (i < n && octets[i] !== 59) if (!passer()) i++; i++; };
+  while (i < n) {
+    blancs();
+    if (octets[i] !== 35) {
+      finInstruction();
+      continue;
+    }
+    let id = 0;
+    for (i++; octets[i]! >= 48 && octets[i]! <= 57; i++) id = id * 10 + octets[i]! - 48;
+    blancs();
+    if (octets[i] === 61) i++;
+    blancs();
+    let nom = "";
+    while (i < n && nom.length < 40 && octets[i] !== 40 && octets[i]! > 32 && octets[i] !== 47) nom += String.fromCharCode(octets[i++]!);
+    blancs();
+    const rang = Object.hasOwn(FACES, nom.toUpperCase()) ? FACES[nom.toUpperCase()]![2] : -1;
+    if (rang < 0 || octets[i] !== 40) {
+      finInstruction();
+      continue;
+    }
+    // Éléments de la liste de ce rang : ses virgules, plus un si elle n'est pas vide.
+    let profondeur = 0, argument = 0, virgules = 0, vide = true;
+    for (; i < n && octets[i] !== 59;) {
+      if (passer()) continue;
+      const c = octets[i++]!;
+      if (c === 40) profondeur++;
+      else if (c === 41) profondeur--;
+      else if (c === 44 && profondeur === 1) argument++;
+      else if (argument === rang && c > 32 && c !== 44) vide = false;
+      if (argument === rang && c === 44 && profondeur === 2) virgules++;
+    }
+    r.set(id, Math.max(r.get(id) ?? 0, vide ? 0 : virgules + 1));
+  }
+  return r;
+}
 const REFERENCE = 5;
 
 /** Références portées par une ligne, listes comprises. */
@@ -68,7 +136,7 @@ function references(x: unknown, sortie: number[]): number[] {
 }
 
 /** Refuse un fichier dont le dépliage dépasse les bornes, dont un élément se contient lui-même ou porte trop d'ouvertures. */
-export function controlerImbricationsIfc(api: WebIFC.IfcAPI, modele: number, bornes: BornesIfcServeur = BORNES_IFC_SERVEUR): void {
+export function controlerImbricationsIfc(api: WebIFC.IfcAPI, modele: number, octets: Uint8Array, bornes: BornesIfcServeur = BORNES_IFC_SERVEUR): void {
   const enfants = new Map<number, number[]>(), faces = new Map<number, number>();
   for (const type of TYPES) {
     const v = api.GetLineIDsWithType(modele, type);
@@ -77,13 +145,17 @@ export function controlerImbricationsIfc(api: WebIFC.IfcAPI, modele: number, bor
       enfants.set(id, references(Object.values(api.GetLine(modele, id) as object), []));
     }
   }
-  for (const [type, liste] of FACES) {
+  const comptees = compterFacesIfc(octets);
+  for (const [type, liste] of Object.values(FACES)) {
     const v = api.GetLineIDsWithType(modele, type);
     for (let i = 0; i < v.size(); i++) {
-      const lue = (api.GetLine(modele, v.get(i)) as Record<string, unknown>)[liste];
-      faces.set(v.get(i), Array.isArray(lue) ? lue.length : 0);
+      const id = v.get(i), n = comptees.get(id);
+      // Un élément que le moteur voit et que ce compte n'a pas vu se demande au moteur.
+      const lue = n === undefined ? (api.GetLine(modele, id) as Record<string, unknown>)[liste] : null;
+      faces.set(id, n ?? (Array.isArray(lue) ? lue.length : 0));
     }
   }
+  let forme = 0;
   const poids = new Map<number, { readonly n: number; readonly p: number; readonly t: number }>(), ouverts = new Set<number>();
   for (const racine of enfants.keys()) {
     const pile = [racine];
@@ -111,7 +183,7 @@ export function controlerImbricationsIfc(api: WebIFC.IfcAPI, modele: number, bor
         t += x?.t ?? faces.get(e) ?? 0;
       }
       if (n > bornes.elementsObjet || p + 1 > bornes.profondeur) throw new LectureIfcRefusee(IMBRICATION);
-      if (t > bornes.triangles) throw new LectureIfcRefusee(TRIANGLES(bornes.triangles));
+      forme = Math.max(forme, t);
       poids.set(id, { n, p: p + 1, t });
       ouverts.delete(id);
       pile.pop();
@@ -127,8 +199,10 @@ export function controlerImbricationsIfc(api: WebIFC.IfcAPI, modele: number, bor
     elements += x.n;
     triangles += x.t;
     if (elements > bornes.elementsFichier) throw new LectureIfcRefusee(IMBRICATION);
-    if (triangles > bornes.triangles) throw new LectureIfcRefusee(TRIANGLES(bornes.triangles));
   }
+  // Le nombre annoncé est celui de tout le fichier ; une forme que rien ne cite compte aussi.
+  triangles = Math.max(triangles, forme);
+  if (triangles > bornes.triangles) throw new LectureIfcRefusee(TRIANGLES(triangles, bornes.triangles));
   const ouvertures = new Map<number, number>(), vides = api.GetLineIDsWithType(modele, WebIFC.IFCRELVOIDSELEMENT);
   for (let i = 0; i < vides.size(); i++) {
     const hote = references([(api.GetLine(modele, vides.get(i)) as { RelatingBuildingElement?: unknown }).RelatingBuildingElement], [])[0];
@@ -146,7 +220,8 @@ export function compteurGeometrie(max: number = BORNES_IFC_SERVEUR.triangles): (
     s += sommets;
     t += triangles;
     // Des sommets sans triangle pèsent autant : trois au plus par triangle.
-    if (t > max || s > 3 * max) throw new LectureIfcRefusee(TRIANGLES(max));
+    if (t > max) throw new LectureIfcRefusee(TRIANGLES(t, max, true));
+    if (s > 3 * max) throw new LectureIfcRefusee(SOMMETS(s, 3 * max));
   };
 }
 

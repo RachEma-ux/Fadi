@@ -34,7 +34,7 @@ describe("F23.2 · quantités du modèle enregistré", () => {
     const t=grouper(modele,ids,{nom:"Panneau répété",genre:"composant"});
     const o=t.modele.racine.occurrences[t.occurrence]!;
     const trop={...t.modele,racine:{...t.modele.racine,
-      occurrences:Object.fromEntries(Array.from({length:10_000},(_,i)=>{
+      occurrences:Object.fromEntries(Array.from({length:30_000},(_,i)=>{
         const id="o-"+i; return [id,{...o,id}];
       })),
     }};

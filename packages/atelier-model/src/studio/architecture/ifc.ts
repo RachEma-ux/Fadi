@@ -2,7 +2,8 @@ import { surfaceNetteDalle } from "../noyau/vides-dalle.js";
 import { ref, refs, studioStepReal, studioStepString, type IfcConstruit, type IfcContexte } from "../exporteurs/ifc-step.js";
 import { STUDIO_DEFAULT_LAYER_ID } from "../noyau/limites.js";
 import { lateraux } from "./geometrie.js";
-import type { StudioArchitectureItem, StudioLadder, StudioStructuralElement } from "./types.js";
+import type { StudioArchitectureItem, StudioLadder, StudioSection, StudioStructuralElement } from "./types.js";
+import { contourSectionStructure } from "./section.js";
 import { axePoutre, metreStructurel } from "./structure.js";
 import { geometrieEchelle } from "./echelle.js";
 import { studioSignedArea } from "../courbes.js";
@@ -72,26 +73,55 @@ export interface IfcArchitecture {
  * - poutre : placement au début de l'axe, axe d'extrusion (z local) le long de la poutre, axe x local vertical ; profil
  *   `IfcRectangleProfileDef` hauteur × largeur (de la sous-face à la face supérieure, centré en largeur sur l'axe),
  *   extrudé sur la longueur de l'axe ;
+ * - section saisie (STW-1097) : `IfcCircleProfileDef`, `IfcIShapeProfileDef` ou `IfcArbitraryClosedProfileDef`, placé et
+ *   extrudé comme le rectangle ;
  * - dalle : `IfcArbitraryClosedProfileDef` de son contour, extrudé selon z sur son épaisseur depuis `base`.
  * Jeux de propriétés `Fadi_StudioColumn`, `Fadi_StudioBeam`, `Fadi_StudioSlab` : valeurs saisies et grandeurs dérivées
  * seulement (aucun matériau, aucune résistance, aucune vérification).
  */
+function sectionSolid(c: IfcContexte, e: { section?: StudioSection; width: number }, hauteur: number, longueur: number, poutre: boolean): number {
+  const { s } = c, section = e.section;
+  // Repère du profil d'une poutre : x vers le haut depuis la sous-face, y vers la droite.
+  if (!section) return poutre ? c.rectangleSolid(hauteur / 2, 0, hauteur, e.width, longueur) : c.rectangleSolid(0, 0, e.width, hauteur, longueur);
+  if (section.type === "contour") return c.arbitrarySolid(contourSectionStructure(section, e.width, hauteur).map((q) => (poutre ? { x: q.y + hauteur / 2, y: q.x } : q)), longueur);
+  // En I : la largeur des ailes est selon x du profil, donc tournée d'un quart de tour pour une poutre.
+  const sens = poutre && section.type === "i" ? ref(s.add("IFCDIRECTION((0.,1.))")) : "$";
+  const place = ref(s.add(`IFCAXIS2PLACEMENT2D(${ref(c.pt2(poutre ? hauteur / 2 : 0, 0))},${sens})`));
+  const profil = section.type === "round"
+    ? s.add(`IFCCIRCLEPROFILEDEF(.AREA.,$,${place},${studioStepReal(e.width / 2)})`)
+    : s.add(`IFCISHAPEPROFILEDEF(.AREA.,$,${place},${[e.width, hauteur, section.web, section.flange].map(studioStepReal).join(",")},$,$,$)`);
+  return s.add(`IFCEXTRUDEDAREASOLID(${ref(profil)},$,${ref(c.zAxis)},${studioStepReal(longueur)})`);
+}
+/** Milieu de l'encombrement d'un contour, dans le repère de sa saisie. */
+function origineContour(points: readonly StudioPoint[]): { SectionOriginX: number; SectionOriginY: number } {
+  const x = points.map((q) => q.x), y = points.map((q) => q.y);
+  return { SectionOriginX: (Math.min(...x) + Math.max(...x)) / 2, SectionOriginY: (Math.min(...y) + Math.max(...y)) / 2 };
+}
+/** Propriétés d'une section saisie ; aucune pour un rectangle. */
+const propsSection = (section: StudioSection | undefined, p: IfcOutilsProprietes): number[] => !section ? [] : [
+  p.prop("SectionType", p.label(section.type)),
+  // Le profil est écrit centré, en sens trigonométrique : de quoi retrouver les points tels qu'ils ont été saisis.
+  ...(section.type === "contour" ? [...Object.entries(origineContour(section.points)).map(([k, v]) => p.prop(k, p.length(v))), p.prop("SectionVertices", `IFCINTEGER(${section.points.length})`),
+    ...(studioSignedArea(section.points) < 0 ? [p.prop("SectionOrder", p.label("clockwise"))] : [])] : []),
+  ...(section.type === "i" ? [p.prop("WebThickness", p.length(section.web)), p.prop("FlangeThickness", p.length(section.flange))] : []),
+];
+
 function structureIfc(e: StudioStructuralElement, c: IfcContexte, p: IfcOutilsProprietes, res: IfcArchitecture): void {
   const { s } = c;
   let placement: number, item: number, entite: string, pset: string, props: number[];
   const m = metreStructurel(e);
   if (e.type === "column") {
     placement = c.placed(e.position.x, e.position.y, e.base, Math.cos(e.rotation), Math.sin(e.rotation));
-    item = c.rectangleSolid(0, 0, e.width, e.depth, e.height);
+    item = sectionSolid(c, e, e.depth, e.height, false);
     entite = "IFCCOLUMN"; pset = "Fadi_StudioColumn";
-    props = [p.prop("Width", p.length(e.width)), p.prop("Depth", p.length(e.depth)), p.prop("Height", p.length(e.height)), p.prop("Base", p.length(e.base)), p.prop("RotationZ", `IFCPLANEANGLEMEASURE(${studioStepReal(e.rotation)})`)];
+    props = [p.prop("Width", p.length(e.width)), p.prop("Depth", p.length(e.depth)), p.prop("Height", p.length(e.height)), p.prop("Base", p.length(e.base)), p.prop("RotationZ", `IFCPLANEANGLEMEASURE(${studioStepReal(e.rotation)})`), ...propsSection(e.section, p)];
     res.poteaux++;
   } else if (e.type === "beam") {
     const { u, longueur } = axePoutre(e);
     placement = c.placedAxes(e.start.x, e.start.y, e.base, { x: u.x, y: u.y, z: 0 }, { x: 0, y: 0, z: 1 });
-    item = c.rectangleSolid(e.height / 2, 0, e.height, e.width, longueur);
+    item = sectionSolid(c, e, e.height, longueur, true);
     entite = "IFCBEAM"; pset = "Fadi_StudioBeam";
-    props = [p.prop("Width", p.length(e.width)), p.prop("Height", p.length(e.height)), p.prop("Base", p.length(e.base)), p.prop("Length", p.length(longueur))];
+    props = [p.prop("Width", p.length(e.width)), p.prop("Height", p.length(e.height)), p.prop("Base", p.length(e.base)), p.prop("Length", p.length(longueur)), ...propsSection(e.section, p)];
     res.poutres++;
   } else {
     placement = c.placed(0, 0, e.base);

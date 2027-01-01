@@ -23,6 +23,7 @@ import {
   sommetsColles,
   texteRapport,
 } from "./echanges-l6.js";
+import type { PositionSiteExport } from "./echanges-l6.js";
 import { sha256Hex } from "./empreinte.js";
 import { REPERE_DU_MODELE } from "./reperes.js";
 import { v3 } from "./vecteur.js";
@@ -425,4 +426,14 @@ describe("F15.3 — unité STEP et facteur en mètres (revue Codex C)", () => {
     expect(uniteStepAvecFacteur({ libelle: "FOOT", metresParUnite: 0.3048 })).not.toBe(uniteStepAvecFacteur({ libelle: "FOOT", metresParUnite: 0.3048006096 }));
     expect(uniteStepAvecFacteur({ libelle: "INCH", metresParUnite: 25.4 * 0.001 })).toBe("INCH (1 INCH = 0.0254 m)");
   });
+});
+
+it("export IFC général : le rapport dit ce qu'il advient de la position du site, que le fichier ne porte pas", () => {
+  const e = exporterIfc(boite(), "Essai", new Date(0));
+  expect(e.contenu).toMatch(/IFCSITE\([^;]*,\.ELEMENT\.,\$,\$,\$,\$,\$\);/);
+  const texte = (positionSite?: PositionSiteExport) => texteRapport(rapportExport("ifc", "a.ifc", e, 0, "22.12.2026", { unite: "mètre", repere: "Repère de la Planche", ...(positionSite ? { positionSite } : {}) }));
+  expect(texte("non-saisie")).toContain("Position du site : non saisie dans la Planche");
+  expect(texte("non-ecrite")).toContain("Position du site : saisie dans la Planche, non écrite par cet export");
+  expect(texte("non-transmise")).toContain("Position du site : gardée par l'hôte de la session");
+  expect(texte()).not.toContain("Position du site");
 });

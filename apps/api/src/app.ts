@@ -4,7 +4,8 @@ import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { estCatalogueNonCharge } from "./lib/catalogues.js";
-import { EtudeOccupee, verrouOccupe } from "./lib/rendre-la-main.js";
+import { DessinOccupe } from "./lib/dessin-a-part.js";
+import { connexionsEpuisees, EtudeOccupee, verrouOccupe } from "./lib/rendre-la-main.js";
 import { politiqueContenuStatique } from "./lib/sandbox-scripts-csp.js";
 import rateLimit from "express-rate-limit";
 import { attachUser } from "./middleware/require-auth.js";
@@ -77,9 +78,9 @@ export function createApp() {
   // Limite générale de 256 ko ; les lots de commandes de l'Atelier (1 Mo, routes/atelier-commands.ts), les pièces
   // jointes des étapes, les exports de l'Atelier, l'import IFC, l'import d'archive et la réception d'un modèle externe Studio
   // (6 Mo, routes/studio.ts), l'import d'un paquet d'extension (1,3 Mo, routes/admin/addons.ts), l'import de la bibliothèque de matières avec ses images (56 Mo, routes/admin/bibliotheque-matieres.ts), l'archivage d'un fichier d'extension (1,2 Mo,
-  // routes/sandbox-preferences.ts) le lien de consultation de la Planche (8 Mo, routes/sandbox-consultations.ts), la présentation publiée (60 Mo, routes/sandbox-presentations.ts) et l'original d'un fond calé (25 Mo, brut,
+  // routes/sandbox-preferences.ts) le lien de consultation de la Planche (16 Mo, routes/sandbox-consultations.ts), la présentation publiée (60 Mo, routes/sandbox-presentations.ts) et l'original d'un fond calé (25 Mo, brut,
   // routes/sandbox-fonds.ts), l'archive d'une référence et la lecture STEP (60 Mo, brut, routes/sandbox-references.ts), les sessions de dessin
-  // de la Planche (8 Mo, après authentification, routes/sessions-dessin.ts) ont leur propre
+  // de la Planche (16 Mo, après authentification, routes/sessions-dessin.ts) ont leur propre
   // lecture de corps (limite dédiée).
   const jsonBody = express.json({ limit: "256kb" });
   app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/sites(?:\/[^/]+)?$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/admin\/addons\/bibliotheque-matieres$|^\/admin\/addons\/classifications$|^\/admin\/addons\/exigences$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/planches\/[^/]+\/(?:versions|jalons\/[^/]+)\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references(?:\/lire-step)?\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
@@ -224,6 +225,11 @@ export function createApp() {
       res.status(413).json({ error: "payload_too_large", message: "Le corps de la requête dépasse la taille admise." });
       return;
     }
+    // Compression non prise en charge : la demande n'a pas été lue, elle est à refaire autrement.
+    if ((err as { type?: string } | null)?.type === "encoding.unsupported") {
+      res.status(415).json({ error: "unsupported_media_type", message: "La compression de cette demande n'est pas prise en charge." });
+      return;
+    }
     // Corps JSON illisible : 400 générique. Le message natif du lecteur peut reprendre un extrait de la saisie (une clé,
     // par exemple) : ni le message, ni la pile, ni l'erreur brute ne sont journalisés ou transmis à la surveillance
     // (revue de A sur T11, P2).
@@ -237,6 +243,21 @@ export function createApp() {
     if (err instanceof EtudeOccupee || verrouOccupe(err)) {
       res.setHeader("Retry-After", "5");
       res.status(503).json({ error: "etude_occupee", erreur: "etude-occupee", message: "Une autre écriture est en cours sur ce projet. Rien n'a été enregistré : réessayez dans un instant." });
+      return;
+    }
+    // Trop de dessins lourds de Planche à la fois : attente bornée, rien n'est écrit.
+    if (err instanceof DessinOccupe) {
+      res.setHeader("Retry-After", "5");
+      res.status(503).json({ error: "serveur_occupe", message: "Le serveur est très sollicité. Réessayez dans un instant." });
+      return;
+    }
+    // Toutes les connexions à la base sont prises : serveur momentanément indisponible, pas une panne de l'application.
+    // Une demande peut avoir écrit dans une transaction antérieure : le message ne promet rien sur ce point.
+    if (connexionsEpuisees(err)) {
+      // eslint-disable-next-line no-console
+      console.error(JSON.stringify({ level: "warn", code: "connexions_epuisees" }));
+      res.setHeader("Retry-After", "5");
+      res.status(503).json({ error: "serveur_occupe", message: "Le serveur est très sollicité. Réessayez dans un instant." });
       return;
     }
     // BD-9.6 (D-GD-29) : catalogue de données absent de la base — état explicite, jamais de repli sur une copie embarquée.

@@ -11,7 +11,7 @@
  *                            du dessin réduite à ce que l'auteur a coché (`copieDeConsultation`), jeton aléatoire ;
  *                            position cochée sans droit d'export → 403 export-requis { motif } ; dessin qui dit une position que
  *                            Fadi ne sait pas retirer → 422 position { motif, objets } ;
- *                            forme fautive → 400 invalid_input (champ nommé) ; dessin de plus de 8 Mo → 413 ;
+ *                            forme fautive → 400 invalid_input (champ nommé) ; dessin de plus de 16 Mo → 413 ;
  *                            200 liens actifs déjà → 409 limite (la liste reste bornée et chaque lien actif révocable) ;
  *                            visite virtuelle cochée : échéance obligatoire, 90 jours au plus (heure suisse), sinon 400 ;
  *                            aucun local praticable → 422 visite ; bâtiment trop grand pour la page du client → 422 visite-taille ;
@@ -33,19 +33,20 @@
  */
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import express, { Router, type Response } from "express";
-import { finVisiteRecevable, lireDossierConsultation, lireModelePlanche, photoSansMetadonnees, VISITE_JOURS_MAX, webpSansMetadonnees, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
+import { Router, type Response } from "express";
+import { finVisiteRecevable, limiteDessin, lireDossierConsultation, photoSansMetadonnees, VISITE_JOURS_MAX, webpSansMetadonnees, type Modele, type ObjetSitue } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { degresDuDessin, pointsDuDessin, projetsTraces, tracerProjets } from "../lib/position-projet.js";
 import { refusDuDessin, positionAccordee, projetsParPoint, tousOuverts } from "../lib/position-accordee.js";
+import { jusquAuBout, lireDessin } from "../lib/dessin-a-part.js";
+import { envoyerAvecDessin } from "../lib/dessin-garde.js";
+import { corpsPlanche } from "../lib/corps-planche.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireIsole, type Issue } from "../lib/projet-contenus/lecture-isolee.js";
 import { contenuFichier, FichierCorrompu } from "../lib/stockage-objet/index.js";
 import { ligneDerive, ligneOriginal, lireTextureRangee, EMPREINTE_TEXTURE } from "../lib/sandbox-textures.js";
 import { DERIVE_TEXTURE } from "./sandbox-textures.js";
 
-/** Taille maximale du dessin figé (le corps JSON entier). */
-export const LIMITE_CONSULTATION = "8mb";
 const JOUR = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** Liens actifs au plus par compte ; liens inactifs listés au plus. */
 export const LIENS_ACTIFS_MAX = 200;
@@ -125,10 +126,10 @@ function positionServie(l: LigneLien): Promise<boolean> {
 
 /**
  * Copie d'un lien, composée hors du fil des requêtes. `cle` : une file par compte à la création, par lien à la lecture.
- * `situe` : le dessin qui dit le lieu, quand la copie à lire ne le dit plus.
+ * `modele` : le dessin, ou son texte JSON. `situe` : le dessin qui dit le lieu, quand `modele` est un texte ou ne le dit plus.
  */
-const composer = async (cle: string, nom: string, modele: Modele, droit: { readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[] }, situe = modele): Promise<Issue | null> =>
-  lireIsole(cle, async () => ({ genre: "consultation", nom, modele: JSON.stringify(modele), connus: droit.accordee ? [] : await degresDuDessin(situe), ...droit }), true);
+const composer = async (cle: string, nom: string, modele: Modele | string, droit: { readonly accordee: boolean; readonly depot: boolean; readonly projets?: readonly string[] }, situe = modele as Modele): Promise<Issue | null> =>
+  lireIsole(cle, async () => ({ genre: "consultation", nom, modele: typeof modele === "string" ? modele : JSON.stringify(modele), connus: droit.accordee ? [] : await degresDuDessin(situe), ...droit }), true);
 
 /**
  * Copie servie par un lien. Quand la position n'est plus accordée, c'est la seconde copie, tirée du dessin de l'auteur à la
@@ -143,7 +144,7 @@ async function composerServie(l: LigneLien, accordee: boolean): Promise<Issue | 
 export const sandboxConsultationsRouter = Router();
 sandboxConsultationsRouter.use(requireAuth);
 sandboxConsultationsRouter.use(prive);
-sandboxConsultationsRouter.use(express.json({ limit: LIMITE_CONSULTATION }));
+sandboxConsultationsRouter.use(corpsPlanche());
 
 sandboxConsultationsRouter.get("/", async (req, res) => {
   // Tous les liens actifs (bornés à LIENS_ACTIFS_MAX par la création) restent listés, donc révocables ; seuls les plus
@@ -159,26 +160,27 @@ sandboxConsultationsRouter.get("/", async (req, res) => {
   res.json({ liens: r.rows.map(lien) });
 });
 
-sandboxConsultationsRouter.post("/", async (req, res) => {
-  const b = (req.body ?? {}) as Record<string, unknown>;
+sandboxConsultationsRouter.post("/", jusquAuBout(async (req, res) => {
+  const { reste: b, dessin: recu } = await lireDessin(req, { genre: "consultation" });
   const invalide = (champ: string, message: string) => void res.status(400).json({ error: "invalid_input", message, champs: [champ] });
   const nom = typeof b["nom"] === "string" ? b["nom"].trim() : "";
   if (nom.length < 1 || nom.length > 120) return invalide("nom", "Nom : 1 à 120 caractères.");
   if (typeof b["mesure"] !== "boolean") return invalide("mesure", "Mesure : permise ou non.");
   const echeance = b["echeance"] ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !jourValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
-  const dessin = lireModelePlanche(b["modele"]);
-  if (!dessin) return invalide("modele", "Dessin illisible.");
+  if (recu && recu.octets > limiteDessin()) return void res.status(413).json({ error: "payload_too_large", message: "Ce dessin est trop lourd pour être partagé." });
+  if (!recu) return invalide("modele", "Dessin illisible.");
+  const dessin = JSON.parse(recu.texte) as Modele;
   const dossier = lireDossierConsultation(dessin), position = dossier?.position === true;
   if (dossier?.rubriques.includes("visite") && !finVisiteRecevable(echeance, jourSuisse())) return invalide("echeance", `Échéance : obligatoire avec la visite virtuelle, ${VISITE_JOURS_MAX} jours au plus.`);
   const accord = position ? await accordDePosition(req.user!.id, dossier.planche, nom, dessin) : { projets: [] };
   if ("refus" in accord) return void res.status(403).json({ error: "export-requis", motif: accord.refus, objets: accord.objets ?? [], message: REFUS_POSITION[accord.refus] });
   const actifs = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_consultations WHERE proprietaire_id = $1 AND ${ACTIF}`, [req.user!.id]);
   if ((actifs.rows[0]?.n ?? 0) >= LIENS_ACTIFS_MAX) return void res.status(409).json({ error: "limite", message: `${LIENS_ACTIFS_MAX} liens actifs au plus : révoquez-en un.` });
-  const issue = await composer(req.user!.id, nom, dessin, { accordee: position, depot: true, projets: accord.projets });
+  const issue = await composer(req.user!.id, nom, recu.texte, { accordee: position, depot: true, projets: accord.projets }, dessin);
   if (issue?.etat !== "lu") return void res.status(503).json({ error: "occupe", message: "La copie n’a pas pu être préparée. Réessayez." });
   // Position incluse : une seconde copie, sans elle, est rangée pour le jour où le droit d'export manquera.
-  const seconde = position && issue.reponse.ok ? await composer(req.user!.id, nom, dessin, { accordee: false, depot: true }) : issue;
+  const seconde = position && issue.reponse.ok ? await composer(req.user!.id, nom, recu.texte, { accordee: false, depot: true }, dessin) : issue;
   if (seconde?.etat !== "lu") return void res.status(503).json({ error: "occupe", message: "La copie n’a pas pu être préparée. Réessayez." });
   const lue = seconde.reponse.ok ? issue.reponse : seconde.reponse;
   if (!lue.ok && lue.motif === "illisible") return invalide("modele", "Dessin illisible.");
@@ -191,7 +193,7 @@ sandboxConsultationsRouter.post("/", async (req, res) => {
     [jeton, req.user!.id, nom, lue.copie, b["mesure"], echeance, position && seconde.reponse.ok ? seconde.reponse.copie : null],
   );
   res.status(201).json({ lien: lien(r.rows[0]!), pointsRetenus: lue.pointsRetenus ?? [] });
-});
+}));
 
 sandboxConsultationsRouter.post("/:jeton/revoquer", async (req, res) => {
   const r = await pool.query<LigneConsultation>(
@@ -224,10 +226,8 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   if (issue?.etat !== "lu" || !issue.reponse.ok) return indisponible();
   retenirTextures(jeton, accordee, issue.reponse.copie);
   res.setHeader("X-Robots-Tag", "noindex");
-  const corps = `${JSON.stringify({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure }).slice(0, -1)},"modele":${issue.reponse.copie}}`;
-  // Taille du texte, pour l'écran d'attente : un relais qui comprime la réponse retire `Content-Length`.
-  res.setHeader("X-Taille-Copie", String(Buffer.byteLength(corps)));
-  res.type("json").send(corps);
+  // Un relais qui comprime la réponse retire `Content-Length` : la taille est annoncée à part, pour l'écran d'attente.
+  envoyerAvecDessin(res, { nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure }, "modele", Buffer.from(issue.reponse.copie), "X-Taille-Copie");
 });
 
 /**

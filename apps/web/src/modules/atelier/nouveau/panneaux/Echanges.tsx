@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconeAtelier } from "../../icones/Icone";
 import { fermerMenus, sousMenuExclusif } from "./MenuPrincipal";
-import { commandesImportDxf, commandesProprietesCsv, modeleDepuisBibliotheque, planifierReprise, exporterIfc, ErreurCommande, type ModeleAtelier, type RapportEchange, type RapportImportDxf, type UniteDxf, accord } from "@parcours/atelier-model";
+import { commandesImportDxf, commandesProprietesCsv, modeleDepuisBibliotheque, planifierReprise, exporterIfc, ErreurCommande, type ModeleAtelier, type RapportEchange, type RapportImportDxf, type UniteDxf, type MotifUniteIfc, UNITES_IFC, accord } from "@parcours/atelier-model";
 import { api, ApiError } from "../../../../lib/api";
 import type { AtelierClient } from "../../bus/atelier-client";
 import { fichierEtModele, synchroniser } from "./export-ifc";
@@ -115,18 +115,22 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
   // Sous-menu de Fichier (D-195) : choisir une entrée referme Importer et Fichier.
   const fermerMenu = (e: React.MouseEvent) => fermerMenus(e.currentTarget);
 
-  const importerIfc = async (f: File) => {
+  const [uniteIfc, setUniteIfc] = useState<UniteIfcDemandee | null>(null);
+  const importerIfc = async (f: File, metres?: number) => {
     try {
       await synchroniser(client);
       onAide(`Lecture de ${f.name}…`);
-      const r = await api.importAtelierIfc(projectId, f, f.name);
+      const r = await api.importAtelierIfc(projectId, f, f.name, metres);
       await client.relireServeur(r.revision);
       const n = r.rapport.classes.reduce((s, l) => s + l.cible, 0);
       onAide(`${n} objet(s) importé(s) de ${r.source} en représentations (${r.lots} lot(s)).`);
       onRapport(memoriser({ titre: "Import IFC", fichier: r.source, ifc: r.rapport }));
     } catch (err) {
       onAide("");
-      onErreur(err instanceof ApiError ? `Import IFC refusé : ${err.serverMessage ?? err.code}` : err instanceof Error ? err.message : String(err));
+      const demandee = err instanceof ApiError && err.code === "unite-a-choisir" ? (err.body as { unite: Omit<UniteIfcDemandee, "fichier"> }).unite : null;
+      if (demandee) return setUniteIfc({ fichier: f, ...demandee });
+      // Le refus d'une limite se présente déjà lui-même (« Fichier IFC refusé : … »).
+      onErreur(err instanceof ApiError && err.status === 413 && err.serverMessage ? err.serverMessage : err instanceof ApiError ? `Import IFC refusé : ${err.serverMessage ?? err.code}` : err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -206,6 +210,16 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
           if (f) void importerBibliotheque(f);
         }}
       />
+      {uniteIfc && (
+        <DemandeUniteIfc
+          demande={uniteIfc}
+          onFermer={() => setUniteIfc(null)}
+          onImporter={(metres) => {
+            setUniteIfc(null);
+            void importerIfc(uniteIfc.fichier, metres);
+          }}
+        />
+      )}
       {dxfOuvert && niveauId && (
         <ImportDxf
           client={client}
@@ -223,6 +237,56 @@ export function MenuImport({ client, projectId, etat, niveauId, desactive, motif
         document.body,
       )}
     </>
+  );
+}
+
+/** Un IFC qui ne donne pas son unité de longueur ; `taille` : celle de l'ensemble, dans l'unité du fichier. */
+interface UniteIfcDemandee {
+  readonly fichier: File;
+  readonly motif: MotifUniteIfc;
+  readonly taille: readonly [number, number, number] | null;
+}
+const MOTIFS_UNITE: Record<MotifUniteIfc, string> = {
+  absente: "Ce fichier ne donne pas l’unité de ses longueurs. Choisissez-la : rien n’est importé avant.",
+  illisible: "Ce fichier donne une unité de longueur illisible. Choisissez-la : rien n’est importé avant.",
+  contradictoire: "Ce fichier ne dit pas laquelle est son unité de longueur : il en donne plusieurs, différentes. Choisissez-la : rien n’est importé avant.",
+};
+/** Dimensions en mètres ; au-dessous de 10 cm, le dixième de millimètre reste lisible. */
+const texteTaille = (taille: readonly number[], metres: number): string => {
+  const t = taille.map((v) => v * metres), decimales = Math.max(...t) < 0.1 ? 4 : 2;
+  return t.map((v) => v.toLocaleString("fr-FR", { minimumFractionDigits: decimales, maximumFractionDigits: decimales })).join(" × ");
+};
+
+/** L'unité d'un IFC se demande, aucune n'est proposée d'avance ; la taille obtenue fait voir une mauvaise unité. */
+function DemandeUniteIfc({ demande, onFermer, onImporter }: { demande: UniteIfcDemandee; onFermer: () => void; onImporter: (metres: number) => void }) {
+  const ref = useRef<HTMLDialogElement | null>(null);
+  const [metres, setMetres] = useState<number | null>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} className="atelier-dialogue echanges-unite-ifc" aria-labelledby="unite-ifc-titre" data-unite-ifc={demande.motif} onClose={onFermer}>
+      <h2 id="unite-ifc-titre">Unité du fichier IFC</h2>
+      <p className="echanges-unite-fichier" translate="no">{demande.fichier.name}</p>
+      <p>{MOTIFS_UNITE[demande.motif]}</p>
+      <label>
+        Unité du fichier
+        <select value={metres ?? ""} onChange={(e) => setMetres(Number(e.target.value))} data-unite-ifc-choix>
+          <option value="" disabled>Choisir l’unité…</option>
+          {UNITES_IFC.map((u) => <option key={u.metres} value={u.metres}>{u.nom}</option>)}
+        </select>
+      </label>
+      {metres !== null && demande.taille && <p className="echanges-unite-taille" role="status" data-unite-ifc-taille>{`Taille de l’ensemble : ${texteTaille(demande.taille, metres)} m`}</p>}
+      <div className="dialogue-actions">
+        <button type="button" onClick={() => ref.current?.close()}>
+          Annuler l’import
+        </button>
+        <button type="button" className="primaire" disabled={metres === null} onClick={() => metres !== null && onImporter(metres)} data-unite-ifc-importer>
+          Importer
+        </button>
+      </div>
+    </dialog>
   );
 }
 

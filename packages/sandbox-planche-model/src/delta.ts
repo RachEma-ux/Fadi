@@ -441,7 +441,7 @@ const estDefinition = (id: Id, d: unknown): d is Definition =>
   estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"])) && (d["classeIfc"] === undefined || estClasseIfcDefinition(d["classeIfc"])) && (d["proprietesIfc"] === undefined || estJeuxProprietesIfc(d["proprietesIfc"])) && (d["classifications"] === undefined || estClassifications(d["classifications"])) && (d["calepinage"] === undefined || estMetadonneesCalepinage(d["calepinage"])) && (d["provenanceMetre"] === undefined || d["provenanceMetre"] === "mur") && sansCleReservee(d["donnees"]);
 
 /** Modèle de la Planche lu d'une valeur quelconque (JSON reçu, brouillon), ou `null` s'il est mal formé : chaque sommet, arête, face, courbe, occurrence et définition est vérifié, ainsi que les références internes. */
-export function lireModelePlanche(brut: unknown): Modele | null {
+export function lireModelePlanche(brut: unknown, motif?: (raison: string) => void): Modele | null {
   if (!estObjet(brut) || !estContexte(brut["racine"]) || !estObjet(brut["definitions"]) || !estNombre(brut["prochainId"]) || !Number.isInteger(brut["prochainId"]) || (brut["prochainId"] as number) < 0) return null;
   const definitions = brut["definitions"];
   for (const [id, d] of Object.entries(definitions)) if (!estDefinition(id, d)) return null;
@@ -503,7 +503,26 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["zonesThermiques"] !== undefined && !estDonneesZones(an["zonesThermiques"])) return null;
     if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && sansCleReservee(an["reglages"]["donneesExtensions"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["pointsControle"] === undefined || sontPointsControle(an["reglages"]["pointsControle"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
   }
-  return brut as unknown as Modele;
+  const modele = brut as unknown as Modele;
+  const ids = new Set<string>(), supports = new Set<string>();
+  for (const local of Object.values(modele.annotations?.locaux ?? {})) {
+    if (!local.ifc) continue;
+    const { globalId, support } = local.ifc;
+    if (ids.has(globalId)) {
+      motif?.("globalid-local-ifc-duplique");
+      return null;
+    }
+    ids.add(globalId);
+    if (support) {
+      // Un sol déformé ou retiré se dit sur le local (`mesurerLocal`) : la Planche reste lisible.
+      if (supports.has(support.occurrence)) {
+        motif?.("support-local-ifc-partage");
+        return null;
+      }
+      supports.add(support.occurrence);
+    }
+  }
+  return modele;
 }
 
 /** Forme d'un delta reçu : tables d'objets ou de `null`, `prochainId` entier ; le contenu des entrées n'est pas revalidé ici. */

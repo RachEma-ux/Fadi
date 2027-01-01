@@ -86,7 +86,7 @@ export const COMMUNS = mots(`
   decision degreU degreV depth description detail details direction displayMode displayName document documentHash
   documentId documents domaine dx dy dz echeance echelle elements elevation email empreinte empreinteSha256 end
   endAngle entite epaisseur erreur error espacement etat etude exampleId expiresAt extrusion faces facteur famille
-  fieldErrors fileName files finish first formErrors format fov frame freshness gravite group headRevisionId
+  fieldErrors fileName files finish first flange formErrors format fov frame freshness gravite group headRevisionId
   height holes hostId id identifiant importeLe indices inputHash invitation invitations invitedBy issueId journal
   justification kind label layerId le libelle liens lignes link links locked mail maillage mandateId message mime
   mine mode modelRevision modele modifies moteur motif name nativeHash nature niveau niveauId niveaux nom
@@ -102,7 +102,7 @@ export const COMMUNS = mots(`
   startAngle status statut statutEpaisseur stepNumber study studyId studyName subdivision support supprimes
   surface symbole symetrie tangence target targetId texte thickness title titre toResolve total transformation
   type unit unite uniteLue uniteRetenue units updatedAt usage userId valeur value variant variantId variantName
-  variante vers version versionFormat versionMoteur versions vertex visible visibleLayers volume vue width x y you
+  variante vers version versionFormat versionMoteur versions vertex visible visibleLayers volume vue web width x y you
   z
 `);
 

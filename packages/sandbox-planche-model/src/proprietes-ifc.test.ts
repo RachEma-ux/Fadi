@@ -77,7 +77,8 @@ describe("F16 lot 2 : propriétés IFC", () => {
     x = ok(poserProprieteIfc(x, a, { jeu: "Dimensions", nom: "Hauteur", valeur: "3", genre: "longueur" })).modele;
     x = ok(poserProprieteIfc(x, a, { jeu: "Dimensions", nom: "Nombre", valeur: "2,5", genre: "nombre" })).modele;
     const e = exporterIfcStructure(x, { schema, georef: false, nom: "Poteaux", maintenant: DATE, reference: null });
-    expect(e.jeuxProprietes).toBe(2);
+    // Deux jeux de la définition, et les quantités du métré, propres à chaque poteau.
+    expect(e.jeuxProprietes).toBe(4);
     const f = lireStep(e.contenu);
     const ents = [...f.entites.values()];
     const valeur = (nom: string) => ents.find((y) => y.type === "IFCPROPERTYSINGLEVALUE" && texteDe(y.args[0]) === nom)!;
@@ -88,10 +89,10 @@ describe("F16 lot 2 : propriétés IFC", () => {
     expect(e.contenu).toMatch(/IFCPROPERTYSINGLEVALUE\('Nombre',\$,IFCREAL\(2\.5\),\$\)/);
     // Un jeu partagé par les deux occurrences.
     const rels = ents.filter((y) => y.type === "IFCRELDEFINESBYPROPERTIES");
-    expect(rels.map((r) => (r.args[4] as unknown[]).length)).toEqual([2, 2]);
+    expect(rels.map((r) => (r.args[4] as unknown[]).length)).toEqual([2, 2, 1, 1]);
     expect(relireIfcStructure(e, schema, e.contenu).ecarts).toEqual([]);
     const tronque = e.contenu.replace(/#\d+=IFCRELDEFINESBYPROPERTIES\([^;]*;\n/, "");
-    expect(relireIfcStructure(e, schema, tronque).ecarts).toContainEqual({ cle: "proprietes", attendu: "2", lu: "1" });
+    expect(relireIfcStructure(e, schema, tronque).ecarts).toContainEqual({ cle: "proprietes", attendu: "4", lu: "3" });
     expect(controlerAvantEmissionIfc(x, { schema, georef: false, reference: null }).find((c) => c.cle === "non-evaluees")).toEqual({ cle: "non-evaluees", niveau: "attention", nombre: 1, noms: "P1 : FireRating" });
     expect(classesAExporter(x).proprietes).toEqual({ jeux: 2, objets: 2, proprietes: 5, nonEvaluees: 1 });
   });

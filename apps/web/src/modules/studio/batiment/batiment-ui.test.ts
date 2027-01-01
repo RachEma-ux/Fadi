@@ -12,6 +12,7 @@ import {
   choixVueValide, commandeComposant, commandeNiveau, commandeOccurrence, commandeRendreUnique, commandeStructure, coteAbsolue, ERREUR_COMPOSANT, ERREUR_NIVEAU, ERREUR_OCCURRENCE,
   ERREUR_STRUCTURE, lireBoites, niveauxDu, SAISIE_STRUCTURE_VIDE, VUE_SANS_NIVEAU,
 } from "./batiment-ui";
+import { ERREUR_DIMENSIONS_SECTION } from "../planche2d/architecture/section-ui";
 import { PanneauBatiment } from "./PanneauBatiment";
 
 let n = 0;
@@ -59,16 +60,16 @@ describe("X.1-04 — panneau Bâtiment : commandes saisies au clavier, refus san
 
   it("élément structurel : poteau, poutre, dalle depuis la saisie ; refus sans type, sans section ou avec une géométrie incomplète ; le modèle les accepte", () => {
     const d = immeuble();
-    const poteau = ok(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "column", niveauId: "n1", geometrie: "1 1", largeur: 0.3, profondeur: 0.4, hauteur: 3, base: 0, orientation: 0 }, lireSommets));
-    const poutre = ok(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "beam", niveauId: "n1", geometrie: "0 0; 6 0", largeur: 0.2, hauteur: 0.5, base: 2.5 }, lireSommets));
+    const poteau = ok(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "column", section: "rectangle", niveauId: "n1", geometrie: "1 1", largeur: 0.3, profondeur: 0.4, hauteur: 3, base: 0, orientation: 0 }, lireSommets));
+    const poutre = ok(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "beam", section: "rectangle", niveauId: "n1", geometrie: "0 0; 6 0", largeur: 0.2, hauteur: 0.5, base: 2.5 }, lireSommets));
     const dalle = ok(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "slab", niveauId: "n1", geometrie: "0 0; 6 0; 6 5; 0 5", hauteur: 0.2, base: 3 }, lireSommets));
     expect(poteau[0]!.params).toMatchObject({ type: "column", base: 3.2, niveauId: "n1", width: 0.3, depth: 0.4 });
     expect(dalle[0]!.params).toMatchObject({ type: "slab", base: 6.2, thickness: 0.2 });
     const apres = applyStudioCommands(d, [...poteau, ...poutre, ...dalle]);
     expect(apres.architecture!.map((x) => x.type)).toEqual(["column", "beam", "slab"]);
     expect(erreur(commandeStructure(ctx, d, SAISIE_STRUCTURE_VIDE, lireSommets))).toBe(ERREUR_STRUCTURE);
-    expect(erreur(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "column", geometrie: "1 1", hauteur: 3, base: 0, orientation: 0, largeur: 0.3 }, lireSommets))).toBe(ERREUR_STRUCTURE);
-    expect(erreur(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "beam", geometrie: "0 0", largeur: 0.2, hauteur: 0.5, base: 0 }, lireSommets))).toMatch(/deux points de l’axe/);
+    expect(erreur(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "column", section: "rectangle", geometrie: "1 1", hauteur: 3, base: 0, orientation: 0, largeur: 0.3 }, lireSommets))).toBe(ERREUR_DIMENSIONS_SECTION);
+    expect(erreur(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "beam", section: "rectangle", geometrie: "0 0", largeur: 0.2, hauteur: 0.5, base: 0 }, lireSommets))).toMatch(/deux points de l’axe/);
     expect(erreur(commandeStructure(ctx, d, { ...SAISIE_STRUCTURE_VIDE, type: "slab", geometrie: "0 0; 1 1", hauteur: 0.2, base: 0 }, lireSommets))).toMatch(/trois points au moins/);
   });
 

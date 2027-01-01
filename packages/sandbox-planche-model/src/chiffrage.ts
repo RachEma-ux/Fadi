@@ -39,7 +39,7 @@ export interface EstimationChiffrage {
   readonly sousTotal: string | null; readonly total: string | null; readonly evalues: number; readonly nombre: number;
 }
 const LIMITE_CANDIDATS = 300;
-const LIMITE_LOCAUX = 100;
+const LIMITE_LOCAUX = 300;
 
 /** Encode sans calcul additionnel le nombre exact représenté par Number#toString, sans notation exponentielle. */
 export function decimalQuantite(x: number | null): string | null {

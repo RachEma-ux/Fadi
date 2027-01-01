@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands } from "../composition/commandes.js";
 import { newStudioDocument, validateStudioDocument } from "../composition/document.js";
@@ -553,5 +553,79 @@ describe("dalle Studio : son identité survit à l'aller-retour IFC (PR 902, ré
   it("dalle d'un autre logiciel : prisme libre comme avant ; percée, non native avec le nom du profil", () => {
     expect(relire(sansPreuveDalle(ifcDe(pleine), "d1")).r.rapport.entites).toMatchObject({ dalles: 0, prismes: 1 });
     expect(relire(sansPreuveDalle(ifcDe(percee), "d2")).d.nonNatifs?.map((n) => n.detail)).toEqual(["IfcArbitraryProfileDefWithVoids"]);
+  });
+});
+
+describe("poteau et poutre Studio : leur identité survit à l'aller-retour IFC (FA-099)", () => {
+  const meta = { studyName: "S", variantName: "V", timestamp: "2026-12-25T00:00:00Z" };
+  const poteau = { id: "c1", type: "column", position: { x: 2.345, y: -1.2 }, rotation: 0.7, width: 0.4, depth: 0.25, height: 2.8, base: 3.15 };
+  const poutre = { id: "b1", type: "beam", start: { x: 1.1, y: 2.2 }, end: { x: 38.437, y: 19.913 }, width: 0.3, height: 0.55, base: 5.4 };
+  const ifcDe = (...elements: object[]) => exportStudioIfc(validateStudioDocument({ ...newStudioDocument("doc-structure"), architecture: elements }), meta);
+  const relire = (ifc: string, options?: Parameters<typeof lireIfcStudio>[1]) => {
+    const r = lireIfcStudio(ifc, options);
+    let d = newStudioDocument("doc-relu");
+    for (const lot of lotsDeCommandes(r.commandes)) d = applyStudioCommands(d, lot);
+    return { r, d };
+  };
+  const nu = (x: object) => { const { layerId: _l, ...o } = x as { layerId?: string }; return o; };
+  const guids = (s: string) => [...lireStep(s).entites.values()].filter((e) => e.type === "IFCCOLUMN" || e.type === "IFCBEAM").map((e) => [e.type, e.attrs[0]]);
+
+  // La direction d'une poutre oblique est écrite au milliardième : son extrémité revient au milliardième de sa longueur près.
+  const oblique = { ...poutre, end: { x: expect.closeTo(poutre.end.x, 7), y: expect.closeTo(poutre.end.y, 7) } };
+
+  it("fichier de la recette d'interface : identique à l'export courant", () => {
+    const attendu = ifcDe(poteau, { ...poteau, id: "c2", position: { x: 6, y: -1.2 } }, { ...poutre, start: { x: 2.345, y: -1.2 }, end: { x: 6, y: -1.2 }, base: 5.95 });
+    const fichier = new URL("./fixtures/structure-studio.ifc", import.meta.url);
+    if (process.env.STUDIO_FIXTURE_ECRIRE === "1") writeFileSync(fichier, attendu);
+    expect(readFileSync(fichier, "utf8")).toBe(attendu);
+  });
+
+  it("mêmes objets aux mêmes valeurs, mêmes GlobalId au second export", () => {
+    const carre = { ...poteau, id: "c2", rotation: 0, width: 0.3, depth: 0.3, position: { x: 0, y: 0 } };
+    const inverse = { ...poutre, id: "b2", start: { x: 6, y: 0 }, end: { x: 0, y: 0 }, base: -0.6 };
+    const ifc = ifcDe(poteau, poutre, carre, inverse), { r, d } = relire(ifc);
+    expect(d.architecture?.map(nu)).toEqual([poteau, oblique, carre, inverse]);
+    expect(r.rapport.entites).toMatchObject({ poteaux: 2, poutres: 2, prismes: 0, total: 4 });
+    expect(r.rapport.nonNatifsTotal).toBe(0);
+    const second = exportStudioIfc({ ...d, id: "doc-structure" }, meta);
+    expect(guids(second)).toEqual(guids(ifc));
+    expect(relire(second).d.architecture?.map(nu)).toEqual([poteau, oblique, carre, inverse]);
+  });
+
+  it("transformation déclarée : position, orientation et cote suivent, l'identité reste", () => {
+    const { d } = relire(ifcDe({ ...poteau, position: { x: 1, y: 0 } }, { ...poutre, start: { x: 0, y: 0 }, end: { x: 5, y: 0 } }), { transformation: { dx: 10, dy: 20, dz: 1, rotation: Math.PI / 2 } });
+    expect(d.architecture?.[0]).toMatchObject({ id: "c1", position: { x: 10, y: 21 }, rotation: expect.closeTo(0.7 + Math.PI / 2, 12), base: 4.15 });
+    expect(d.architecture?.[1]).toMatchObject({ id: "b1", start: { x: 10, y: 20 }, end: { x: 10, y: 25 }, base: 6.4 });
+  });
+
+  // Altérations hors de l'appel it.each, comme pour les dalles.
+  const valeur = (nom: string, type: string, v: string) => (l: string) => l.replace(new RegExp("('" + nom + "',\\$," + type + "\\()[^)]*"), (_t, debut: string) => debut + v);
+  const discordantes = [
+    ["largeur du poteau", poteau, valeur("Width", "IFCLENGTHMEASURE", "0.41"), /section ou l’orientation/],
+    ["orientation du poteau, demi-tour", poteau, valeur("RotationZ", "IFCPLANEANGLEMEASURE", String(0.7 + Math.PI)), /section ou l’orientation/],
+    ["hauteur du poteau", poteau, valeur("Height", "IFCLENGTHMEASURE", "2.9"), /concorde pas avec le corps IFC : Height/],
+    ["volume du poteau", poteau, valeur("Volume", "IFCVOLUMEMEASURE", "0.3"), /volume Studio/],
+    ["orientation absente", poteau, (l: string) => l.replace("'RotationZ'", "'Autre'"), /Orientation du poteau/],
+    ["hauteur de la poutre", poutre, valeur("Height", "IFCLENGTHMEASURE", "0.5"), /concorde pas avec le corps IFC/],
+    ["largeur de la poutre", poutre, valeur("Width", "IFCLENGTHMEASURE", "0.31"), /section de la poutre/],
+    ["longueur de la poutre", poutre, valeur("Length", "IFCLENGTHMEASURE", "41"), /concorde pas avec le corps IFC : Length/],
+    ["volume de la poutre", poutre, valeur("Volume", "IFCVOLUMEMEASURE", "1"), /volume Studio/],
+    ["marqueur d'export perdu", poutre, (l: string) => l.replace("'Fadi_StudioExport'", "'Autre'"), /Preuve de l’export natif/],
+  ] as const;
+  it.each(discordantes)("preuve discordante (%s) : conservée non native avec son motif, jamais un prisme", (_nom, element, alterer, motif) => {
+    const ifc = ifcDe(element), altere = alterer(ifc);
+    expect(altere).not.toBe(ifc);
+    const { r, d } = relire(altere);
+    expect([d.architecture ?? [], d.solides ?? []]).toEqual([[], []]);
+    expect(d.nonNatifs).toHaveLength(1);
+    expect(r.commandes.find((c) => c.toolId === "studio.nonnatif.conserver")!.params).toMatchObject({ origine: { entite: element.type === "column" ? "IfcColumn" : "IfcBeam" }, detail: expect.stringMatching(motif) });
+  });
+
+  it("identifiant déjà pris : refusé, jamais renommé ; sans preuve Studio, non natif comme avant", () => {
+    const { r } = relire(ifcDe(poteau), { document: validateStudioDocument({ ...newStudioDocument("doc-pris"), architecture: [poteau] }) });
+    expect(r.commandes.at(-1)!.params).toMatchObject({ detail: "StudioId déjà pris dans le document." });
+    const tiers = relire(ifcDe(poteau, poutre).replace("'Fadi_StudioColumn'", "'Autre'").replace("'Fadi_StudioBeam'", "'Autre'"));
+    expect(tiers.r.rapport.entites.total).toBe(0);
+    expect(tiers.d.nonNatifs?.map((n) => [n.origine.entite, n.raison, n.empreinte?.length])).toEqual([["IfcColumn", "type-sans-equivalent", 4], ["IfcBeam", "type-sans-equivalent", undefined]]);
   });
 });

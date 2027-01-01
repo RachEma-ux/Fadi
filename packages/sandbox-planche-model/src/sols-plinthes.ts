@@ -19,8 +19,8 @@
  * main (signature) fige l'entrée : elle n'est plus suivie ni régénérée.
  */
 import type { Local } from "./annotations.js";
-import { type FacesPolygonales, type Id, type Modele, creerGroupeDepuisFaces, effacerEntites, modifierAnnotations, positionsFace, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
-import { mesurerLocal } from "./locaux.js";
+import { type FacesPolygonales, type Id, type Modele, creerGroupeDepuisFaces, effacerEntites, modifierAnnotations, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
+import { mesurerLocal, solDuLocal } from "./locaux.js";
 import { baseDesBaies, decalages, mursDuModele, reprendreAttributs, segmentDeBaie, signatureGroupe } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 
@@ -101,9 +101,8 @@ export function lireLocal(m: Modele, localId: Id): LectureLocal | null {
   const l = m.annotations?.locaux?.[localId];
   if (!l) return null;
   const mes = mesurerLocal(m, l);
-  const f = m.racine.faces[l.face];
-  if (mes.etat !== "ferme" || !f || mes.altitude === null || mes.surface === null) return null;
-  const pos = positionsFace(m.racine, f);
+  const pos = solDuLocal(m, l);
+  if (mes.etat !== "ferme" || !pos || mes.altitude === null || mes.surface === null) return null;
   const plan = (b: readonly Vec3[]): P2[] => b.map((p) => ({ x: p.x, y: p.y }));
   const ext = plan(pos.exterieur);
   const boucles = [aireSignee(ext) < 0 ? ext.reverse() : ext, ...pos.trous.map((t) => {

@@ -55,6 +55,9 @@ describe("lectures de l'Atelier à part", () => {
     const sansUnite = (await deuxCubes()).replace("GLOBAL_UNIT_ASSIGNED_CONTEXT", "GLOBAL_UNIT_RETIRE");
     expect(await lireAPart<"step">(octets(sansUnite), { genre: "step" })).toEqual({ statut: 400, message: "Fichier STEP illisible : unité de longueur du STEP absente, ambiguë ou non reconnue" });
     expect(await lireAPart<"ifc">(octets("ISO-10303-21;\nrien"), { genre: "ifc" })).toMatchObject({ statut: 400, message: expect.stringMatching(/^Fichier IFC illisible/) });
+    const n = 501, vides = Array.from({ length: n }, (_, i) => `#${100 + 2 * i}=IFCOPENINGELEMENT('0X${String(i).padStart(20, "0")}',$,'O',$,$,$,$,$,.OPENING.);\n#${101 + 2 * i}=IFCRELVOIDSELEMENT('0Y${String(i).padStart(20, "0")}',$,$,$,#30,#${100 + 2 * i});`).join("\n");
+    const borne = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n#30=IFCWALL('0V00000000000000000001',$,'Mur A',$,$,$,$,$,.NOTDEFINED.);\n${vides}\nENDSEC;\nEND-ISO-10303-21;\n`;
+    expect(await lireAPart<"ifc">(octets(borne), { genre: "ifc" })).toMatchObject({ statut: 413, message: expect.stringMatching(/^Fichier IFC refusé : un même élément porte plus de 500 ouvertures/) });
   }, 30_000);
 
   it("une lecture trop longue est arrêtée ; l'API répond pendant ce temps et la suivante aboutit", async () => {
@@ -116,6 +119,10 @@ describe("lectures de l'Atelier à part", () => {
       verifierMemoires(mo.map((x) => ({ mo: x, borneMo: 100, trop: () => arretes.push(x) })), 150);
       return arretes;
     };
+    const seuls: boolean[] = [];
+    verifierMemoires([120, 60].map((mo) => ({ mo, borneMo: 100, trop: (seul) => seuls.push(seul) })), 50);
+    // Le premier passe sa propre borne ; le second est arrêté pour faire de la place, son fichier n'y est pour rien.
+    expect(seuls).toEqual([true, false]);
     expect([juger(100, 50), juger(90, 80, 20), juger(90, 80, 75), juger(120), juger(120, 40)]).toEqual([[], [90], [90, 80], [120], [120]]);
   });
 

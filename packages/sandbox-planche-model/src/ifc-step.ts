@@ -22,6 +22,14 @@ export interface EntiteIfcStep {
   readonly args: readonly ArgStep[];
 }
 
+/** Objet du fichier qui n'arrive pas dans la Planche, et pourquoi. */
+export interface ObjetEcarteIfc {
+  readonly globalId: string;
+  readonly classe: string;
+  readonly nom: string;
+  readonly motif: "numero-repete" | "sans-forme";
+}
+
 export interface FichierStep {
   /** Schéma déclaré (« IFC2X3 », « IFC4 », « IFC4X3_ADD2 »…), en capitales ; `null` = absent. */
   readonly schema: string | null;
@@ -43,6 +51,12 @@ export interface FichierStep {
     /** Types lus pour chaque numéro exclu, sans retenir ses définitions. */
     readonly typesExclus?: ReadonlyMap<number, ReadonlySet<string>>;
     readonly contenances: ReadonlySet<number>;
+    /** Produits exclus (objets, étages, locaux) : identité seule, pour les annoncer. */
+    readonly produitsExclus?: readonly { readonly type: string; readonly globalId: string; readonly nom: string | null }[];
+    /** Enfant → jeux possibles, sans réintroduire une relation exclue dans les entités. */
+    readonly proprietes?: ReadonlyMap<number, ReadonlySet<number>>;
+    /** Candidats exclus réservés aux contrôles de conflit, jamais à la lecture d’une fiche. */
+    readonly candidatsProprietes?: ReadonlyMap<number, readonly EntiteIfcStep[]>;
   };
 }
 
@@ -176,18 +190,25 @@ function lireArguments(t: string, debut: number): { args: ArgStep[]; fin: number
   }
 }
 
-function lireSchemaStep(texte: string, debut: number): string | null {
-  if (texte[debut] !== "(") return null;
-  const liste = apresSeparateursStep(texte, debut + 1);
-  if (texte[liste] !== "(") return null;
-  const nom = apresSeparateursStep(texte, liste + 1);
-  if (texte[nom] !== "'") return null;
-  return texte.slice(nom + 1, apresLitteralStep(texte, nom) - 1).trim().toUpperCase();
+/** Noms de schéma d'une instruction FILE_SCHEMA, en capitales, dans l'ordre du fichier. */
+function lireSchemasStep(texte: string, debut: number): string[] {
+  const noms: string[] = [];
+  if (texte[debut] !== "(") return noms;
+  let i = apresSeparateursStep(texte, debut + 1);
+  if (texte[i] !== "(") return noms;
+  for (;;) {
+    i = apresSeparateursStep(texte, i + 1);
+    if (texte[i] !== "'") return noms;
+    const fin = apresLitteralStep(texte, i);
+    noms.push(texte.slice(i + 1, fin - 1).trim().toUpperCase());
+    i = apresSeparateursStep(texte, fin);
+    if (texte[i] !== ",") return noms;
+  }
 }
 
-function lireEnteteStep(texte: string): { schema: string | null; donnees: number } {
+function lireEnteteStep(texte: string): { schemas: string[]; donnees: number } {
   const mots = /[A-Za-z_][A-Za-z0-9_]*/y;
-  let schema: string | null = null;
+  const schemas = new Set<string>();
   let profondeur = 0;
   let i = 0;
   while (i < texte.length) {
@@ -209,16 +230,28 @@ function lireEnteteStep(texte: string): { schema: string | null; donnees: number
     if (profondeur !== 0) continue;
     const nom = mot[0].toUpperCase();
     const suivant = apresSeparateursStep(texte, i);
-    if (nom === "DATA" && texte[suivant] === ";") return { schema, donnees: suivant + 1 };
-    if (nom === "FILE_SCHEMA" && schema === null) schema = lireSchemaStep(texte, suivant);
+    if (nom === "DATA" && texte[suivant] === ";") return { schemas: [...schemas], donnees: suivant + 1 };
+    if (nom === "FILE_SCHEMA") for (const s of lireSchemasStep(texte, suivant)) if (s) schemas.add(s);
   }
   throw new ErreurStep("section DATA absente");
+}
+
+/** Schémas différents que l'en-tête déclare, quand il y en a plusieurs : rien ne dit lequel est le bon. */
+export function schemasAmbigusStep(texte: string): string[] | null {
+  try {
+    const { schemas } = lireEnteteStep(texte);
+    return schemas.length > 1 ? schemas : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Lecture du fichier : en-tête et entités. Les commentaires `/* … *\/` hors chaînes sont ignorés. */
 export function lireStep(texte: string): FichierStep {
   if (!/ISO-10303-21\s*;/.test(texte.slice(0, 2000))) throw new ErreurStep("ce fichier n'est pas un fichier STEP (ISO-10303-21)");
-  const { schema, donnees } = lireEnteteStep(texte);
+  const { schemas, donnees } = lireEnteteStep(texte);
+  if (schemas.length > 1) throw new ErreurStep(`en-tête ambigu, plusieurs schémas déclarés (${schemas.map((s) => s.slice(0, 64)).join(", ")}) ; aucun n'est choisi à votre place`);
+  const schema = schemas[0] ?? null;
   const entites = new Map<number, EntiteIfcStep>();
   const references = /#(\d+)/y;
   const types = /[A-Za-z0-9_]+/y;
@@ -228,15 +261,37 @@ export function lireStep(texte: string): FichierStep {
   const parentsAgregations = new Set<number>();
   const identitesVues = new Set<string>();
   const espacesExclus = new Set<string>();
+  const proprietes = new Map<number, Set<number>>();
+  const candidatsProprietes = new Map<number, EntiteIfcStep[]>();
+  const produitsVus = new Set<string>();
+  const produitsExclus: { type: string; globalId: string; nom: string | null }[] = [];
   let projetExclu = false;
   const parentsDesMembres = new Map<number, Set<number>>(), typesExclus = new Map<number, Set<string>>();
   function exclure(e: EntiteIfcStep) {
     if (e.type === "IFCPROJECT") projetExclu = true;
     typesExclus.set(e.id, (typesExclus.get(e.id) ?? new Set<string>()).add(e.type));
+    if (e.type === "IFCPROPERTYSET" || e.type === "IFCPROPERTYSINGLEVALUE") {
+      const candidats = candidatsProprietes.get(e.id) ?? [];
+      candidats.push(e);
+      candidatsProprietes.set(e.id, candidats);
+    }
+    if (e.type === "IFCRELDEFINESBYPROPERTIES") {
+      const jeu = refDe(e.args[5]);
+      for (const enfant of refsDe(e.args[4])) {
+        const jeux = proprietes.get(enfant) ?? new Set<number>();
+        if (jeu !== null) jeux.add(jeu);
+        proprietes.set(enfant, jeux);
+      }
+    }
     const guid = candidatGlobalIdStep(e);
     if (guid && /^[0-9A-Za-z_$]{22}$/.test(guid)) {
       globalIds.add(guid);
       if (e.type === "IFCSPACE") espacesExclus.add(guid);
+      // Un produit a un placement ; une ligne recopiée à l'identique n'est qu'un seul objet.
+      if (!e.type.startsWith("IFCREL") && refDe(e.args[5]) !== null && !produitsVus.has(guid)) {
+        produitsVus.add(guid);
+        produitsExclus.push({ type: e.type, globalId: guid, nom: texteDe(e.args[2]) });
+      }
     }
     if (e.type === "IFCRELAGGREGATES") {
       const parent = refDe(e.args[4]);
@@ -305,7 +360,7 @@ export function lireStep(texte: string): FichierStep {
     if (guid && globalIds.has(guid)) exclure(e);
   }
   return { schema, entites, definitionsRepetees, ambiguites: {
-    projetExclu, espacesExclus, globalIds, parentsAgregations, agregations, contenances, parentsDesMembres, typesExclus,
+    projetExclu, espacesExclus, globalIds, parentsAgregations, agregations, contenances, parentsDesMembres, typesExclus, proprietes, candidatsProprietes, produitsExclus,
   } };
 }
 

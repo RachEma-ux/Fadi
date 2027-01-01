@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { exporterIfc, guidIfc, importerModeleNatif, type JeuNatif, type Point2 } from "@parcours/atelier-model";
 import {
-  guidIfc as guidPlanche, lireStep, refDe, refsDe, texteDe, SCHEMAS_IFC, exporterIfcStructure, importerIfcStructure, lireIfcStructure, metrePourAgent, modeleVide,
+  lireStep, refDe, refsDe, texteDe, SCHEMAS_IFC, exporterIfcStructure, importerIfcStructure, lireIfcStructure, metrePourAgent, modeleVide,
 } from "@parcours/sandbox-planche-model";
 import { z } from "zod";
 
@@ -91,7 +91,7 @@ it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque sché
       expect(ligne).toMatchObject({ usage: s.usage, niveauSource: s.etage, corpsParent: null, parentRetour: s.toit, corpsRetour: null });
       expect(ligne.pans).toHaveLength(1);
       const pan = ligne.pans[0]!;
-      const niveau = guidPlanche("niveau|" + pan.niveau);
+      const niveau = s.etage; // Q15 : l'étage source garde son GlobalId au retour.
       expect(ligne.niveauRetour).toBe(niveau);
       expect(pan.etageRetour).toBe(niveau);
       expect(pan.relationRetour).toBe(pan.relationSource);
