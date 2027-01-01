@@ -1674,6 +1674,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       const fin = Date.now() + 15_000;
       for (let vue = false; ;) {
         await new Promise((suite) => setTimeout(suite, 100));
+        if (suivi.renonce()) throw new Error("Prise arrêtée.");
         const v = vuePrise.current;
         if (v.carteId === id && v.prete) return;
         if (vue && v.carteId !== id) { remplacee = true; throw new Error("Une autre carte a été ouverte."); }
@@ -1681,8 +1682,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         if (Date.now() > fin) throw new Error("Une couche de la carte n'a pas été lue à temps.");
       }
     };
+    // Même format paysage sur tous les appareils (`gd-moteur-prise`), pris en compte par le moteur avant la première carte.
+    const ajuster = async () => { await new Promise((suite) => setTimeout(suite, 60)); moteur.current?.redimensionner(); };
     setPriseImages(true);
     try {
+      await ajuster();
       for (const d of demandes) {
         if (remplacee || suivi.renonce()) break;
         try {
@@ -1701,6 +1705,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       }
     } finally {
       setPriseImages(false);
+      await ajuster();
       // La carte d'avant revient, sauf si la personne en a ouvert une autre entre-temps.
       if (!remplacee && (carteCourante.current?.id ?? null) === posee) { setFiltres(avant.filtres); montrer(avant.carte, avant.composition); }
     }
@@ -2041,7 +2046,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           </div>
         </aside>}
         <main className="gd-carte" aria-label="Carte" inert={priseImages} data-gd-zoom={zoomCarte.toFixed(2)}>
-          <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur data-gd-etat-moteur={etatMoteur.cas}
+          <div ref={conteneurCarte} className={priseImages ? "gd-moteur gd-moteur-prise" : "gd-moteur"} data-gd-moteur data-gd-etat-moteur={etatMoteur.cas}
             onPointerDown={globeSourceActif ? () => setRotationSource(false) : undefined}
             onWheel={globeSourceActif ? () => setRotationSource(false) : undefined} />
           {globeSourceActif && etatMoteur.cas === "pret" && !!contoursSource.length && <p className="gd-attribution-source" translate="no">
@@ -2156,7 +2161,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
               onEnregistrerSous={async (nom, collectionId, vue) => {
                 const c = await api.creerCarte(nom, composition, collectionId, vue ? sessionColorgram?.applied : undefined);
                 localeEnregistreeSous.current = carte ? null : c.id; setCarte(c); setComposition(c.composition); setEtatForce(null); ecrireLocal(CLE_DERNIERE_CARTE, c.id); setAnnonce(`Carte « ${c.nom} » enregistrée.`); if (collectionId) await collection.rafraichir(collectionId).catch(() => undefined); }} />}
-            {volet === "collection" && <PanneauCollection etat={collection} mode={modeCollection} onMode={setModeCollection} carte={carte} onOuvrirCarte={(id) => void ouvrirCarte(id)} images={{ motif: priseImages ? null : motifImagesImpossibles, prendre: prendreImages }} onAnnonce={setAnnonce} />}
+            {volet === "collection" && <PanneauCollection etat={collection} mode={modeCollection} onMode={setModeCollection} carte={carte} onOuvrirCarte={(id) => void ouvrirCarte(id)} images={{ enCours: priseImages, motif: priseImages ? null : motifImagesImpossibles, prendre: prendreImages }} onAnnonce={setAnnonce} />}
             {volet === "etudes" && <Etudes composition={composition} outil={outil} trace={trace} tracePret={tracePret} couchesPolygones={couchesPolygones} zones={zones} onOutil={setOutil} zoneFiltre={zoneFiltre} onFiltrerZone={filtrerZone}
               onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones} onTraceCoordonnees={tracerParCoordonnees} tampon={tampon} onTampon={setTampon}
               decoupage={{ carte, enregistree: etat.etat === "enregistree", couches: couchesConnues, demande: decoupageDemande,

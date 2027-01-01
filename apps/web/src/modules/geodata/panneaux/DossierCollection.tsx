@@ -27,6 +27,8 @@ const copieDossier = (dossier: HTMLElement) => {
 /** Image d'une carte du dossier (adresse `data:`, pour rester dans la page imprimée et le fichier), ou le motif de son absence. */
 type ImageDossier = { src: string } | { motif: string };
 export interface ImagesDossier {
+  /** Une prise finit, ou s'arrête et rend la carte d'avant : aucune autre ne commence. */
+  enCours: boolean;
   /** Raison qui empêche toute image pour l'instant. */
   motif: string | null;
   prendre(cartes: readonly { id: string; revision: number | null }[], suivi: { renonce(): boolean; image(id: string, r: { png: Blob } | { motif: string }): void }): Promise<void>;
@@ -133,7 +135,7 @@ export function DossierCollection({ collection: c, ouvert, images: prise, onAnno
             <button type="button" className="gd-dossier-bouton" title="Imprimer le dossier (Alt+P)" aria-keyshortcuts="Alt+P" onClick={() => { if (!imprimerDossier()) onAnnonce(AVIS_DOSSIER_BLOQUE); }} data-gd-dossier-imprimer><IconeTabler nom="printer" /><span>Imprimer</span></button>
             <button type="button" className="gd-dossier-bouton" onClick={() => { const e = elementDossier(); if (e) telecharger(fichierDeCopie(copieDossier(e), dossier.nom, STYLE_DOSSIER), fichierDossier(dossier)); }} data-gd-dossier-telecharger><IconeTabler nom="download" /><span>Télécharger</span></button>
             {prise && autorisees.length > 0 && (prises === null
-              ? <button type="button" className="gd-dossier-bouton" disabled={prise.motif !== null} onClick={() => void prendre()} data-gd-dossier-images><IconeTabler nom="map" /><span>{images.size ? "Reprendre l'image des cartes" : "Ajouter l'image des cartes"}</span></button>
+              ? <button type="button" className="gd-dossier-bouton" disabled={prise.enCours || prise.motif !== null} onClick={() => void prendre()} data-gd-dossier-images><IconeTabler nom="map" /><span>{images.size ? "Reprendre l'image des cartes" : "Ajouter l'image des cartes"}</span></button>
               : <button type="button" className="gd-dossier-bouton" onClick={() => { demande.current++; setPrises(null); }} data-gd-dossier-images-arreter><IconeTabler nom="x" /><span>Arrêter</span></button>)}
           </div>
           {prises !== null && <p role="status" className="gd-discret">{`Images prises : ${prises} sur ${autorisees.length}`}</p>}

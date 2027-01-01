@@ -78,5 +78,7 @@ Section pliée « Exporter ou imprimer » du panneau Collection (`panneaux/Dossi
   l'indicateur, le filtre de zone ni la sélection du moment, et son image est celle de l'export (`imageAutorisee`, même
   verdict du serveur, calques privés masqués). Une image non prise dit son motif ; sans image, le dossier le dit. La carte
   d'avant revient à la fin. Une carte modifiée et non enregistrée bloque la prise : rien n'est perdu.
+  Format unique, 1 200 × 800 px de carte, sur tous les appareils ; « Arrêter » rend la carte d'avant. Écart connu : l'heure
+  écrite dans l'image est en UTC (export existant), celle du dossier est l'heure suisse.
 - Une collection modifiée n'a plus de dossier : elle s'enregistre d'abord.
 - Recette : `apps/web/e2e/geodata-collection-telephone.mjs` (base jetable).

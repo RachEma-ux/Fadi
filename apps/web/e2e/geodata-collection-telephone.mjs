@@ -115,11 +115,22 @@ try {
     assert.ok(!/<(script|button)\b/i.test(html) && (html.match(/<details(?=[^>]*\bopen\b)/g) ?? []).length === 3);
     // Image de chaque carte autorisée (X-427) : même image que l'export, dans la page et dans le fichier ; la carte d'avant revient.
     assert.ok(!html.includes("<img"));
-    const nomOuvert = () => page.evaluate(() => localStorage.getItem("geodata.derniere-carte"));
-    const avantImages = await nomOuvert();
+    // La carte ouverte n'est pas celle dont on prend l'image : elle revient à la fin, comme après un arrêt.
+    await page.locator(`[data-gd-collection-ouvrir-carte='${bloquee.id}']`).click();
+    const ouverte = page.locator(`[data-gd-collection-ouvrir-carte='${bloquee.id}'][aria-current='true']`);
+    await ouverte.waitFor();
+    const taille = () => page.locator("[data-gd-moteur] canvas.maplibregl-canvas").evaluate((c) => [c.clientWidth, c.clientHeight]);
+    const tailleAvant = await taille();
+    const rendue = async () => { await ouverte.waitFor(); await page.locator("[data-gd-dossier-images]:not([disabled])").waitFor({ timeout: 60_000 }); assert.deepEqual(await taille(), tailleAvant); };
+    await dossier.locator("[data-gd-dossier-images]").click();
+    await page.locator(`[data-gd-collection-ouvrir-carte='${carte.id}'][aria-current='true']`).waitFor();
+    await dossier.locator("[data-gd-dossier-images-arreter]").click();
+    await rendue();
     await dossier.locator("[data-gd-dossier-images]").click();
     await page.waitForFunction(() => document.querySelector("[data-gd-dossier-image], [data-gd-dossier-image-absente]") && document.querySelector("[data-gd-dossier-images]"), null, { timeout: 60_000 });
     assert.deepEqual(await pret.locator("[data-gd-dossier-image-absente]").allInnerTexts(), []);
+    // 1 200 px de carte et 300 px de légende, au téléphone comme au bureau.
+    const ratio = await page.evaluate(() => devicePixelRatio);
     const vue = await pret.locator(`[data-gd-dossier-carte='${carte.id}'] [data-gd-dossier-image]`).evaluate((i) => {
       const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight;
       const g = c.getContext("2d"); g.drawImage(i, 0, 0);
@@ -127,13 +138,15 @@ try {
       for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - 0x2b) < 30 && Math.abs(d[k + 1] - 0x8c) < 30 && Math.abs(d[k + 2] - 0xbe) < 30) bleus++;
       return { l: c.width, h: c.height, bleus, data: i.src.startsWith("data:image/png") };
     });
-    assert.ok(vue.data && vue.l > 300 && vue.h > 100 && vue.bleus > 1000, `couche absente de l'image : ${JSON.stringify(vue)}`);
+    assert.ok(vue.data && vue.l > 1.5 * vue.h && Math.abs(vue.l / ratio - 1500) <= 2 && vue.bleus > 1000, `couche absente de l'image : ${JSON.stringify(vue)}`);
     assert.equal(await pret.locator("[data-gd-dossier-image]").count(), 1, "une carte refusée ou archivée n'a pas d'image");
-    assert.equal(await nomOuvert(), avantImages);
+    await rendue();
     await pret.locator(`[data-gd-dossier-carte='${carte.id}']`).scrollIntoViewIfNeeded();
     await photo("dossier-image");
     const [avecImages] = await Promise.all([page.waitForEvent("download"), dossier.locator("[data-gd-dossier-telecharger]").click()]);
     assert.equal(((await readFile(await avecImages.path(), "utf8")).match(/<img [^>]*src="data:image\/png/g) ?? []).length, 1);
+    await page.locator(`[data-gd-collection-ouvrir-carte='${carte.id}']`).click();
+    await page.locator(`[data-gd-collection-ouvrir-carte='${carte.id}'][aria-current='true']`).waitFor();
     const [fenetre] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Alt+p")]);
     assert.ok(fenetre);
     etape("images : une par carte autorisée, dans la page et dans le fichier, la carte d'avant revient");
@@ -157,7 +170,7 @@ try {
     };
     await chercher("Objet i1");
     const precision = page.locator("[data-gd-precision-position]");
-    await page.locator("[data-gd-fiche='i1']").waitFor().catch(() => undefined);
+    await page.locator("[data-gd-precision-position]:not([data-gd-precision-position='non-evaluee'])").waitFor();
     assert.equal(lisible(await precision.innerText()), t.exacte);
     if (telephone) {
       const feuille = page.locator("[data-gd-volet-ouvert='fiche']"), poignee = page.locator("[data-gd-poignee-feuille]");
@@ -195,7 +208,6 @@ try {
       await photo("precision-declaree");
     }
     await chercher("Objet i2");
-    await page.locator("[data-gd-fiche='i2']").waitFor().catch(() => undefined);
     await page.locator("[data-gd-precision-position='non-evaluee']").waitFor();
     assert.equal(lisible(await precision.innerText()), t.inconnue);
     await page.locator("[data-gd-rubrique='precision-position']").scrollIntoViewIfNeeded();

@@ -1032,6 +1032,9 @@
 .geodata-page .gd-dossier-source>div{display:grid;grid-template-columns:90px 1fr;gap:6px;padding:1px 0}
 .geodata-page .gd-dossier-source dt{font-weight:600}
 .geodata-page .gd-dossier-source dd{margin:0;overflow-wrap:anywhere}
+/* X-427 : image d'une carte au même format paysage sur tous les appareils ; la carte dépasse de son cadre le temps de la prise. */
+.geodata-page .gd-carte:has(> .gd-moteur-prise){overflow:hidden}
+.geodata-page .gd-moteur.gd-moteur-prise{inset:0 auto auto 0;width:1200px;height:800px}
 .geodata-page .gd-dossier-image{margin:6px 0}
 .geodata-page .gd-dossier-image img{display:block;width:100%;height:auto;border:1px solid var(--gd-ligne)}
 /* Téléphone : les commandes du globe s'arrêtent avant la mini-barre et la colonne d'outils, jamais dessous (X-223). */
