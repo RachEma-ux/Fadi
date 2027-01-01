@@ -859,7 +859,7 @@ import { albedoDepuisChamps, lireNombreChamp, texteArchivageRefuse, texteLecture
 import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, classeAnalyse, classesAnalyse, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
 import { type CalculEnsoleillement, type CalculOmbresCumulees, type CalculSerieOmbres, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, calculerSerieOmbresHorsFil, type CalculOmbreVoisins, calculerOmbreVoisinsHorsFil } from "./ensoleillement-hors-fil";
 import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieOmbres, type ResultatOmbresCumulees, type ResultatSerieOmbres, calculerOmbre, heuresSerieOmbres, maillagesOmbre, poserOmbres } from "@parcours/sandbox-planche-model";
-import { COULEUR_SANS_OMBRE, type DesignationVoisins, couleurPointVoisins, designationProjet, facesVoisinsDesignees, valeursCarteVoisins } from "./ombre-voisins-ui";
+import { COULEUR_SANS_OMBRE, type DesignationVoisins, couleurPointVoisins, designationProjet, facesVoisinsDesignees, phaseVoisins, valeursCarteVoisins } from "./ombre-voisins-ui";
 import { type ResultatOmbreVoisins, comparerSeuilVoisins } from "@parcours/sandbox-planche-model";
 import type { Rayon } from "@parcours/sandbox-planche-model";
 import { v3 } from "@parcours/sandbox-planche-model";
@@ -7396,7 +7396,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [projetVoisins, setProjetVoisins] = useState<readonly string[]>([]);
   const [datesVoisins, setDatesVoisins] = useState<readonly DateEtude[]>([{ mois: 3, jour: 20 }, { mois: 6, jour: 21 }, { mois: 12, jour: 21 }]);
   const [heuresVoisins, setHeuresVoisins] = useState({ de: 0, a: 24, pasMinutes: 10 });
-  const [avancementVoisins, setAvancementVoisins] = useState<{ faits: number; total: number } | null>(null);
+  // Dates de la demande en cours : l'avancement les nomme, même si la liste affichée change pendant le calcul.
+  const [avancementVoisins, setAvancementVoisins] = useState<{ faits: number; total: number; dates: readonly DateEtude[] } | null>(null);
   const [resultatVoisins, setResultatVoisins] = useState<{
     resultat: ResultatOmbreVoisins;
     noms: readonly string[];
@@ -7463,14 +7464,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (faces.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.voisins"));
     if (maillagesProjet.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.projet"));
     setNoteVoisins(null);
-    setAvancementVoisins({ faits: 0, total: grilleVoisins?.ok ? grilleVoisins.total * 2 * periodesVoisins.length : 0 });
-    if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
     const dates = datesVoisins;
+    setAvancementVoisins({ faits: 0, total: grilleVoisins?.ok ? grilleVoisins.total * 2 * periodesVoisins.length : 0, dates });
+    if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
     const projet = texteProjet;
     const contours = maillagesProjet.map((x) => ({ positions: x.positions, triangles: x.triangles }));
     const calcul = calculerOmbreVoisinsHorsFil(
       { voisins: faces, projet: new Set(projetVoisins), maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periodes: periodesVoisins, lieu: lieuHeures },
-      (faits, total) => setAvancementVoisins({ faits, total }),
+      (faits, total) => {
+        // Une progression reçue après l'arrêt ou le retrait de la demande ne rouvre pas l'avancement.
+        if (calculVoisinsRef.current === calcul) setAvancementVoisins({ faits, total, dates });
+      },
     );
     calculVoisinsRef.current = calcul;
     const entrees = entreesHeures;
@@ -7515,12 +7519,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteVoisins(null);
   };
   /** « 21 juin, après : 728 / 1 248 » : date et passe en cours d'après les points faits. */
-  const texteAvancementVoisins = (a: { faits: number; total: number }): string => {
-    const n = Math.max(1, datesVoisins.length);
-    const pts = a.total / (2 * n);
-    const passe = pts > 0 ? Math.min(2 * n - 1, Math.floor(Math.max(0, a.faits - 1) / pts)) : 0;
-    const d = datesVoisins[Math.floor(passe / 2)];
-    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(passe % 2 ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(NOMBRES), t: a.total.toLocaleString(NOMBRES) });
+  const texteAvancementVoisins = (a: { faits: number; total: number; dates: readonly DateEtude[] }): string => {
+    const { date: d, apres } = phaseVoisins(a);
+    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(apres ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(NOMBRES), t: a.total.toLocaleString(NOMBRES) });
   };
   const periodeVoisinsAffichee = resultatVoisins ? resultatVoisins.resultat.periodes[Math.min(ongletVoisins, resultatVoisins.resultat.periodes.length - 1)] ?? null : null;
   const carteVoisinsCalc = useMemo(() => (periodeVoisinsAffichee ? valeursCarteVoisins(periodeVoisinsAffichee, carteVoisins) : null), [periodeVoisinsAffichee, carteVoisins]);
