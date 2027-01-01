@@ -62,11 +62,12 @@ async function couche(droits: Record<string, string> = DROITS): Promise<{ id: st
   return { id: source + "-v1", revision };
 }
 
-/** Une version publiée est immuable : l'usage se retire par la fiche de prix de sa source, relue comme les droits. */
+/** Une version publiée est immuable : l'usage se retire par la fiche de prix de sa source, complète pour qu'il revienne. */
 async function suspendre(versionId: string, suspendue: boolean): Promise<void> {
   await pool.query(
-    `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata)
-     VALUES ($1, 'Essai', 'officielle', 'agregat-publie', $2, 'Essai', $1)
+    `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata, licence, empreinte_registre, revue_le, revue_avant)
+     VALUES ($1, 'Essai', 'officielle', 'agregat-publie', $2, 'Essai', $1, 'Essai', repeat('d', 64),
+       (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date - 1, (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date + 30)
      ON CONFLICT (cle) DO UPDATE SET statut = EXCLUDED.statut`, [versionId.replace(/-v1$/, ""), suspendue ? "suspendue" : "active"]);
 }
 
