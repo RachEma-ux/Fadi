@@ -1472,7 +1472,7 @@ jobs:
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
-          node apps/web/e2e/geodata-champ-hors-fil.mjs 2>&1 | tee -a e2e.log
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-champ-hors-fil.mjs 2>&1 | tee -a e2e.log
       # Compute Engine B8.2c : vues et feuilles de l'Atelier générées par le Worker des documents sur le protocole commun,
       # identiques au rendu direct ; panne dite sans repli sur le fil principal. Volet réel sur le P.118 natif du dépôt,
       # sans API ni compte. E2E_DEFAUT reprend automatiquement cet appel.

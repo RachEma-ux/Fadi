@@ -1,4 +1,4 @@
-// Depuis apps/web : CHROMIUM_PATH=/usr/bin/chromium node e2e/geodata-champ-hors-fil.mjs
+// Depuis apps/web : NODE_OPTIONS=--import=tsx CHROMIUM_PATH=/usr/bin/chromium node e2e/geodata-champ-hors-fil.mjs
 // Compute Engine, lot B8.1 (CE-08) : l'image d'un champ GeoData est coloriée par un Worker et rendue octet pour octet
 // comme l'image directe ; une demande plus récente écarte la précédente ; le même pas ne recalcule pas. Sans API ni
 // compte : le volet réel est monté par une page Vite autonome, la grille est synthétique (recette seulement).
@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { echelleCommune } from "@parcours/geodata-model";
 
 // Grille assez grande (≈ 1 million de cellules) pour que le pas 2 soit encore en calcul quand le pas 3 est demandé.
 const L = 1200, H = 900;
@@ -15,10 +16,14 @@ const valeurs = (k) => Array.from({ length: L * H }, (_, i) => {
 });
 const grille = (k) => ({ x0: -7.6, y0: 33.5, dx: 0.001, dy: 0.001, width: L, height: H, values: valeurs(k) });
 const resume = { id: "champ-recette", revision: "r1", sorte: "scalaire", unite: "K", crs: "EPSG:4326", niveau: "E3",
-  capacites: {}, instants: ["2026-06-21T10:00:00Z", "2026-06-21T11:00:00Z", "2026-06-21T12:00:00Z"], chargeLe: "2026-12-20T00:00:00Z", courante: true };
+  capacites: {}, instants: ["2026-06-21T10:00:00Z", "2026-06-21T11:00:00Z", "2026-06-21T12:00:00Z"], chargeLe: "2026-12-20T00:00:00Z", courante: true,
+  nature: "observed", grandeur: null, animation: false, origines: [] };
 const champ = { ...resume, couche: { id: resume.id, revision: "r1", sorte: "scalaire", unite: "K", repere: { crs: "EPSG:4326", axes: "lon_lat" },
   pas: resume.instants.map((instant, k) => ({ instant, grille: grille(k) })),
   resultat: { id: "R", revision: "1", unit: "K", nature: "observed", value: null, inputs: [{ datasetId: "S", versionId: "V1", artifactId: "A", rightsDecisionIds: ["D"] }], methodologyRef: null, qualityReportId: null } } };
+
+// Échelle commune à tous les pas, calculée par la fonction du modèle, comme celle que l'API sert.
+champ.legende = { unite: resume.unite, pas: champ.couche.pas.length, ...echelleCommune(champ.couche.pas.map((p) => p.grille)) };
 
 const serveur = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
   esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/geodata-champ-hors-fil-hote.tsx"] } });
@@ -48,10 +53,10 @@ try {
   await page.waitForFunction(() => window.__affichages.at(-1)?.image);
   verifier("image du pas 1 transmise à la carte", JSON.stringify(await derniere()) === JSON.stringify({ image: [2 * (L - 1), 2 * (H - 1)] }));
   verifier("calculée par le Worker du champ", workers.some((u) => u.includes("champ-image")), workers.join(" "));
-  // Égalité octet pour octet avec l'image directe du même pas (bornes de toute la couche).
+  // Égalité octet pour octet avec l'image directe du même pas (échelle de toute la couche).
   const egale = (k) => page.evaluate(({ k, champ }) => {
-    const { bornesValeurs, grilleDuPas, imageGrille } = window.__outils;
-    const directe = imageGrille(grilleDuPas(champ.couche.pas[k]), bornesValeurs(champ.couche.pas));
+    const { grilleDuPas, imageGrille, rampeSource } = window.__outils;
+    const directe = imageGrille(grilleDuPas(champ.couche.pas[k]), champ.legende, rampeSource(champ));
     const a = window.__affichages.at(-1).image;
     return a.rgba.length === directe.rgba.length && a.rgba.every((v, i) => v === directe.rgba[i]);
   }, { k, champ });
@@ -72,8 +77,8 @@ try {
   await page.waitForFunction((n) => window.__affichages.length > n, avant);
   await page.waitForTimeout(1000);
   const pas2Affiche = await page.evaluate(({ n, champ }) => {
-    const { bornesValeurs, grilleDuPas, imageGrille } = window.__outils;
-    const pas2 = imageGrille(grilleDuPas(champ.couche.pas[1]), bornesValeurs(champ.couche.pas)).rgba;
+    const { grilleDuPas, imageGrille, rampeSource } = window.__outils;
+    const pas2 = imageGrille(grilleDuPas(champ.couche.pas[1]), champ.legende, rampeSource(champ)).rgba;
     return window.__affichages.slice(n).some((a) => a?.image && a.image.rgba.length === pas2.length && a.image.rgba.every((v, i) => v === pas2[i]));
   }, { n: avant, champ });
   verifier("le pas 2, remplacé, n'apparaît jamais dans les affichages", !pas2Affiche);
