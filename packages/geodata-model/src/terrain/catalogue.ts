@@ -88,13 +88,18 @@ export interface AcquisitionDistante {
   readonly methode: "distant";
   readonly hote: string;
   readonly modele: string;
-  readonly dalles: "1deg" | null;
+  /** « 3deg » : occupation du sol seulement (`occupation-distante.ts`) ; une fiche de terrain n'admet que « 1deg » ou null. */
+  readonly dalles: "1deg" | "3deg" | null;
   /** Dalle lue à l'import pour contrôler l'en-tête (modèle à dalles seulement), p. ex. « N33W008 ». */
   readonly dalleReference: string | null;
   /** Emprise déclarée de la source (WGS 84) ; hors de cette emprise : « indisponible ». */
   readonly emprise: { readonly ouest: number; readonly sud: number; readonly est: number; readonly nord: number };
   /** Conditions d'accès lues chez le producteur (texte et source), affichées avec la fiche. */
   readonly conditions: { readonly texte: string; readonly source: string };
+  /** Statuts HTTP par lesquels l'origine dit qu'une dalle n'est pas publiée. Par défaut 404 et 403 (un dépôt qui ne liste
+   * pas ses fichiers répond 403 pour une dalle absente) ; une origine qui répond 404 pour une dalle absente déclare [404] :
+   * son 403 est alors un refus passager, jamais retenu comme absence. */
+  readonly absenceHttp?: readonly number[];
 }
 
 /** Comment l'original arrive dans le dépôt : fichier téléchargé tel quel, extrait de fenêtre d'un COG, dépôt manuel, ou source distante lue à la demande. */

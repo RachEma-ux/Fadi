@@ -4,6 +4,7 @@ import { couchesModeTableau } from "./ModeTableau";
 import type { CoucheComposee } from "@parcours/geodata-model";
 import { couchesRetenuesRenduesCarte } from "./ModeCarte";
 import { modeTroisDSource, type RelectureTroisDSource } from "./adaptateur-3d";
+import type { LiensRetenues } from "./surfaces-source";
 import { couchesRetenuesPourPresentation, type CoucheReluePourPresentation, type ReferenceCoucheRetenue } from "./presentation-retenues";
 
 type CouchePourLesModes = CoucheReluePourPresentation & Pick<CoucheRecue, "typeGeometrie">;
@@ -15,6 +16,8 @@ export function modesPresentationSource(
   /** Couches de la composition native du canevas hôte (SRC-5b) ; absentes, aucune n'est considérée. */
   natives: readonly Pick<CoucheComposee, "coucheId" | "versionId" | "visible">[] = [],
   relectureTroisD?: RelectureTroisDSource,
+  /** Liens attestés des retenues avec un relief (SRC-173) ; absents, aucun n'est supposé. */
+  liens: LiensRetenues = new Map(),
 ): Readonly<Record<ModePresentationSource, EtatModePresentationSource>> {
   let carte: EtatModePresentationSource = { disponible: false, motif: "Aucune donnée retenue ne peut être affichée sur la carte." };
   if (!carteDisponible) {
@@ -35,6 +38,6 @@ export function modesPresentationSource(
     diagramme: { disponible: false, motif: "Le panneau Source ne peut pas encore afficher de diagramme." },
     serie: { disponible: false, motif: "Le panneau Source ne peut pas encore afficher de série temporelle." },
     profil: { disponible: false, motif: "Le panneau Source ne peut pas encore afficher de profil ou de coupe." },
-    "3d": modeTroisDSource(retenues, couchesRelues, relectureTroisD),
+    "3d": modeTroisDSource(retenues, couchesRelues, relectureTroisD, liens),
   };
 }

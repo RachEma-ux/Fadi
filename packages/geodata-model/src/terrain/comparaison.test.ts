@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReferenceVerticale } from "./catalogue.js";
-import { bilanHauteurs, couleurHauteur, grilleComparaison, hauteurAuDessusDuSol, refusComparaison, zoomMinimalHauteur } from "./comparaison.js";
+import { bilanEcarts, bilanHauteurs, couleurEcart, couleurHauteur, grilleComparaison, hauteurAuDessusDuSol, refusComparaison, zoomMinimalHauteur } from "./comparaison.js";
 
 const ref = (code: string | null, libelle = "Référence d'essai"): ReferenceVerticale => ({ statut: "declaree", code, libelle, origine: "fichier", source: "essai" });
 
@@ -27,6 +27,15 @@ describe("comparaison d'un MNT et d'un MNS (GEO-245)", () => {
     expect(couleurHauteur(-0.1)).toEqual([0x2a, 0x66, 0xad, 255]);
     expect(couleurHauteur(3)).not.toEqual(couleurHauteur(2.99));
     expect(couleurHauteur(40)).toEqual(couleurHauteur(12));
+  });
+  it("écart de deux jeux du même produit : signe gardé, absent non évalué, moyenne des seules cellules comparées", () => {
+    expect(bilanEcarts([null, -2, 0, 5])).toEqual({ cellules: 4, comparees: 3, moyenne: 1, min: -2, max: 5 });
+    expect(bilanEcarts([null])).toEqual({ cellules: 1, comparees: 0, moyenne: null, min: null, max: null });
+    expect(couleurEcart(null)[3]).toBe(0);
+    expect(couleurEcart(-0.99)).toEqual(couleurEcart(0.99));
+    expect(couleurEcart(1)).toEqual(couleurEcart(4.99));
+    expect(couleurEcart(-1)).toEqual(couleurEcart(-4.99));
+    expect(new Set([-9, -2, 0, 2, 9].map((e) => couleurEcart(e).join())).size).toBe(5);
   });
   it("grille au pas le plus grossier ; zone trop grande refusée, jamais dégradée", () => {
     expect(grilleComparaison(100, 50, 1, 0.5)).toEqual({ pas: 1, colonnes: 100, lignes: 50 });

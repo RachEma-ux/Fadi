@@ -24,6 +24,61 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
   essayés sur demande (GWS-510), dans la troisième PR groupée #964. Vérifié en local : typecheck web et API à 0,
   `npm run test:scripts` vert ; `geodata-terrain-services.test.ts` et `geodata-terrain-fond-mondial.test.ts` demandent la
   base de test et ne tournent qu'en CI. CI de #964 : fait foi.
+- **Contexte du site, PLA-480 à 487, 491, 502, 506 (25 décembre 2026)** — neuf fiches du catalogue thématique : voirie,
+  hiérarchie routière et usages des bâtiments (mailles OpenStreetMap déjà lues par l'espace, sinon couche publiée qui couvre la
+  zone) ; équipements, hydrographie, activités et contraintes (sources rattachées au registre) ; isochrones et accessibilité,
+  calculées seulement à la demande sur un réseau publié, sans valeur proposée. Zéro n'est écrit que si une source déclare couvrir
+  toute la zone. Les contraintes ne sont pas réglementaires. **Vérifié localement** : recette `geodata-contexte-site`.
+  **Non fait** : lecture OpenStreetMap de l'eau et de la végétation (lot voisin).
+- **E58, registre des sources (25 décembre 2026)** : 48 références sans page de licence reprises (19 licences lues, 18 pages sans
+  condition publiée, 11 pages illisibles), millésime cité pour 35 références, « non évalué » ou « non affiché » ailleurs.
+  Aucune autorisation d'exploitation, aucun verdict V01 changé. [Détail](source-universelle/E58/QUALIFICATION.md).
+- **Soleil et irradiation du site, STU-071 et PLA-113 (25 décembre 2026)** — la fiche « ensoleillement » du catalogue
+  thématique lit l'irradiation mensuelle de NASA POWER (maille de 1°, moyenne 2001–2020, CC BY 4.0) et calcule, en un point
+  intérieur à la zone, les heures de soleil et l'irradiation directe perdue derrière le relief publié. La position du soleil est celle de
+  `core-geometry/soleil.ts`, seul calcul employé. Un relief absent, troué ou lu sur moins de 1 km donne « non évalué » ; le
+  diffus caché, les bâtiments et la végétation ne sont pas comptés, et la fiche le dit. **Vérifié localement** : recette
+  `geodata-soleil-site`. **Non joué ici** : DB-3 (CI).
+
+- **Relief relié à une donnée : 3D et Profil de Source, SRC-166, 168, 169, 173, 175, C05-222, PLA-110 (25 décembre 2026)** — le
+  responsable de publication relie une couche publiée à un relief publié, avec un motif (migration 0184) ; rien n'est déduit.
+  Le lien est réévalué à chaque lecture et se ferme seul, avec sa raison. Il ouvre la 3D et le Profil de l'onglet Source sur
+  la zone commune. `POST /terrain/surface` rend un reçu de cellules natives (40 000 points au plus, une cellule sans valeur
+  reste absente). Couleur, hauteurs, caméra et thèmes ne relisent ni ne remaillent rien (compteur). `POST /terrain/contexte`
+  relit les relevés archivés et nomme chaque objet non posé ; un volume sans cote ne s'élève pas. Sans WebGL2, un repli écrit
+  garde la description du relief. **Vérifié sur relief synthétique** : aucun témoin réel n'est admis (E3 ouvert).
+  **Non joué ici** : DB-3 (CI).
+- **Occupation du sol à 10 m autour d'une zone (25 décembre 2026)** — la fiche E17 lit les tuiles d'origine ESA WorldCover
+  2021 par fenêtre, à travers `terrain-distant` (liste fermée, budget, cache existants), avec licence, millésime, tuiles,
+  empreinte et nombre de cellules. L'édition publiée garde les droits et la légende. Source muette : « non évalué », sans
+  repli. **Vérifié localement** : vraie source et base jetable, voir HANDOFF. **Non joué ici** : DB-3 et recettes (CI).
+
+- **Droit « calcul » sur la valeur d'une grille, GWS-439 (25 décembre 2026)** — la valeur au point d'une couche raster n'est
+  lue que si les droits de sa version autorisent le calcul (option A de TER-D15). La couche reste affichée, et sa valeur est
+  « non évaluée » avec ce motif, jamais confondue avec une cellule vide. Toutes les fiches de grilles livrées déclarent ce
+  droit. La date de revue des droits des prix (X-143) était déjà contrôlée partout par `SOURCE_PRIX_SERVIE`. **Non joué
+  ici** : DB-3 (CI).
+
+- **Fond mondial : export, comparaison, courbes, lecture sans copie (GWS-448, 421, 450, 449, 517 ; 25 décembre 2026)** — une
+  zone du fond mondial s'exporte quand sa fiche le permet, avec l'attribution et la version dans le fichier. Deux jeux du
+  même produit, dont deux versions mondiales, se comparent sur une même grille. Les courbes traversent les dalles d'une seule
+  ligne, et la légende dit où elles s'interrompent. Un plan distant sans copie n'est exécuté que si le service l'applique. Le travailleur le relit à
+  chaque passage et signale une fiche qui n'est plus lue ainsi.
+  **Vérifié localement** : voir HANDOFF. **Non joué ici** : DB-3 (CI). **Reste** : en préproduction, la variable de lecture
+  sans copie attend l'installation du nouveau script `fadi-preprod`.
+
+- **Exporter ce terrain, GWS-409 (25 décembre 2026)** — le relief affiché s'exporte en GeoTIFF ou en courbes de niveau
+  (GeoJSON, DXF), sur la vue ou sur le rectangle de la zone d'étude, ramené à l'emprise du relief. Trop grande, l'emprise
+  rend le bouton inactif et le motif donne la limite de ce relief. Chacun retrouve ses exports des 48 dernières heures,
+  avec leur rectangle, leur taille et leur échéance ; un échec dit quoi changer, jamais un message technique. Les droits
+  sont relus à la demande, à la préparation et au téléchargement. Une référence verticale inconnue s'écrit « non
+  précisée ». Le fond mondial lu à la demande suit la
+  même règle depuis GWS-448. **Vérifié localement** : voir HANDOFF. **Non joué ici** :
+  DB-3 (CI).
+- **Matrice V01, vingt-cinq lignes essayées (25 décembre 2026)** — un essai par ligne sur le critère écrit. Huit lignes
+  passent « recettée », dix-sept restent partielles avec ce qui manque ([note](V01-CLOTURE.md)). **Vérifié localement** :
+  essais des modèles et de l'export 3D, recette `geodata-archimap` sur serveur et base réels. **Non joué ici** : DB-3 (CI).
+  Aucune fonction n'est ajoutée ; la parité avec ArchiMap reste non évaluée.
 
 - **Jeu de contexte borné par une zone, GEO-479 (25 décembre 2026)** — un jeu mis à disposition peut être borné par une zone
   du compte. Son rectangle est mesuré au serveur ; une zone plus grande que le gabarit est refusée avec sa mesure, jamais
@@ -768,6 +823,22 @@ Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les é
 - **SRC-6a · Vérifications documentaires locales.** Le dossier atteste huit empreintes et deux grilles livrées à 0,01°. La revue croisée relève 1 741 marqueurs HCP d'indisponibilité dans le CSV. Le mappage livré les range avec le vide sous `non-publiee`. La correction éventuelle de ce mappage relève d'un lot distinct sur décision du coordinateur. [Dossier de qualification](../../geodata/sources/references/src-6a-qualification.json) · [Revue croisée](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475695481)
 - **Porte Q · Bloqué.** La lecture des clauses GLO-90, PR-S1 et les preuves sur un banc autorisé restent attendues. Le visa M concerne la maquette de lecture. [Visa M](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474088777)
 - **SRC-6b · Cahier préparé.** Les quatre scénarios restent non joués. PR-S5, les fonctions SRC-4 requises et le banc autorisé conditionnent la reprise. P.118 réel exige l'original privé autorisé. [Cahier d'essais](source-v4/ESSAIS.md) · [Arbitrage de continuité](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475881177)
+
+## Synthèse d'une zone : critères, opportunités et demande (E21 ; PLA-504, PLA-507, PLA-508)
+
+État : **implémenté en local** ; non accepté. Trois fiches du catalogue thématique ouvrent un même écran, « Synthèse de la
+zone ». Critères, poids, bornes, seuils et hypothèses sont saisis par la personne ; Fadi n'en propose aucun.
+
+- Calcul pur : `packages/geodata-model/src/multicritere.ts`. Un critère non évalué rend le total « partiel » (points acquis,
+  part des poids évaluée, total possible) ; des poids dont la somme n'est pas 100 % ne donnent aucun total ; une contrainte non
+  respectée l'emporte ; la stabilité se calcule sur les critères évalués ; besoin et demande solvable restent séparés.
+- Versions figées et privées : migration 0182 `geodata_syntheses`, routes `GET` et `POST /syntheses`. Une valeur du catalogue
+  n'est jamais enregistrée : sa source est relue, et le critère revient « à relire » si elle change ou disparaît.
+- Fiches : `apps/api/src/lib/geodata/producteurs/synthese.ts`, toujours après les autres producteurs. Elles s'ouvrent quand la
+  table archivée des 36 familles dit ces familles raccordées.
+- Hors du lot : comparer plusieurs zones ; calendrier d'absorption ; relevé de demande observée (aucune source qualifiée).
+- Tests : `multicritere.test.ts`, `producteurs/synthese.test.ts`, suite DB-3 `routes/geodata-syntheses.test.ts` (CI), recette
+  `geodata-synthese.mjs` (hors préproduction).
 
 ## Cadrage de la Carte · F9-010 et X-263 (25 décembre 2026, Zurich)
 

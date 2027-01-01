@@ -72,7 +72,7 @@ describe("couleurs et tuiles", () => {
 });
 
 describe("exports des courbes (TER-D18)", () => {
-  const m: MetadonneesCourbes = { source: "test-plan", version: "v1", produit: "MNT", equidistance: 10, crs: "EPSG:2056", referenceVerticale: "Référence fictive de test (EPSG:5728)", licence: "Aucune (fixture)", attribution: "Fixture de test", etiquette: "Données synthétiques — test seulement", qualite: "non évaluée" };
+  const m: MetadonneesCourbes = { source: "test-plan", version: "v1", produit: "MNT", equidistance: 10, crs: "EPSG:2056", unitePlan: "metre", referenceVerticale: "Référence fictive de test (EPSG:5728)", licence: "Aucune (fixture)", attribution: "Fixture de test", etiquette: "Données synthétiques — test seulement", qualite: "non évaluée" };
   const courbes = [{ altitude: 510, maitresse: false, lignes: [[[1, 2], [3, 4]] as [number, number][]] }, { altitude: 550, maitresse: true, lignes: [[[5, 6], [7, 8], [9, 10]] as [number, number][]] }];
   it("GeoJSON : métadonnées complètes, altitude et référence par objet", () => {
     const g = JSON.parse(geojsonCourbes(courbes, m));
@@ -82,7 +82,8 @@ describe("exports des courbes (TER-D18)", () => {
   it("DXF R12 : commentaires de métadonnées, polylignes 3D à l'altitude, calques distincts", () => {
     const d = dxfCourbes(courbes, m).split("\r\n");
     const commentaires = d.filter((_, i) => d[i - 1] === "999");
-    expect(commentaires).toEqual(expect.arrayContaining(["Repere horizontal : EPSG:2056", `Reference verticale : ${m.referenceVerticale}`, "Equidistance : 10 m", "Licence : Aucune (fixture)"]));
+    expect(commentaires).toEqual(expect.arrayContaining(["Repere horizontal : EPSG:2056", "Unites : X, Y et Z en metres", `Reference verticale : ${m.referenceVerticale}`, "Equidistance : 10 m", "Licence : Aucune (fixture)"]));
+    expect(dxfCourbes(courbes, { ...m, crs: "EPSG:4326", unitePlan: "degre" })).toContain("999\r\nUnites : X (longitude) et Y (latitude) en degres decimaux, Z en metres\r\n");
     expect(d.filter((x) => x === "POLYLINE")).toHaveLength(2);
     expect(d.filter((x) => x === "VERTEX")).toHaveLength(5);
     expect(d).toContain("COURBES_MAITRESSES");

@@ -145,8 +145,25 @@ appareil Android réel.
 
 Export du fond mondial (le travailleur n'a pas de réseau) ; affichage simultané de plusieurs versions (un seul jeu affiché,
 celui du centre de la vue) ; contrôle qualité par points sur une version distante ; retrait d'une version publiée (TER-D25
-B) ; service permanent (TER-D27 B) ; courbes raccordées entre dalles GLO-30 (coupées aux limites de dalle, jamais
-raccordées sans marque).
+B) ; service permanent (TER-D27 B) ; courbes raccordées entre dalles GLO-30.
+
+**Suite du 25 décembre 2026 (GWS-448, GWS-421, GWS-450, GWS-517)** :
+
+- une zone du fond mondial s'exporte si la fiche autorise l'export et le téléchargement ; le fichier garde les cellules
+  natives, l'attribution et la version. Le travailleur lit par le service `terrain-distant`, sur le réseau interne ;
+- plusieurs versions mondiales de fiches différentes sont publiées ensemble. L'une est affichée, l'autre se choisit dans
+  « Comparer deux reliefs » : écart lu aux mêmes points d'une seule grille, au pas le plus grossier. Deux références
+  verticales différentes ou non déclarées ne donnent aucun écart ;
+- `GEODATA_TERRAIN_DISTANT_SANS_COPIE` désigne les fiches dont le service n'écrit aucun bloc. Seul l'épinglage (adresse,
+  ETag, taille) reste. Les tuiles décodées restent en mémoire vive de l'API, bornée, jamais sur un disque. Un export demandé
+  par une personne reste un fichier, réglé par ses propres droits.
+  L'API garde seulement, en mémoire, les derniers blocs d'un fichier ouvert (64 au plus par fichier), et deux lectures identiques
+  et simultanées vont chacune à l'origine, dans le budget. Le travailleur relit ce réglage à chaque passage et signale une
+  fiche dont le plan dit « aucune copie » et que le service ne lit plus ainsi.
+
+**Suite du 25 décembre 2026 (GWS-449)** : les dalles voisines de même grille sont réunies avant le calcul des courbes, sans
+rééchantillonnage ; une courbe les traverse d'une seule ligne. Elle s'interrompt toujours aux cellules sans valeur, à une
+dalle absente et là où le pas des dalles change (au-delà de 50° de latitude).
 
 ## Captures (recette `geodata-terrain.mjs`, données synthétiques « test seulement », émulation de téléphone)
 

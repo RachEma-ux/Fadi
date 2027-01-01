@@ -16,6 +16,9 @@ const PROJET = /(?<![\wÀ-ÿ])(projets?|projects?|projectIds?|project_ids?|Proje
 const noyau = [...fichiers(join(ICI, "geodata")), ...fichiers(resolve(ICI, "../lib/geodata")), ...fichiers(resolve(ICI, "../../../../packages/geodata-model/src")), resolve(ICI, "../db/geodata-reference.ts"), resolve(ICI, "../db/geodata-role.ts")]
   .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f));
 
+/** Paquets purs admis malgré leur préfixe commun : le modèle de GeoData et la géométrie, sans projet, base ni DOM. */
+const PAQUETS_PURS = new Set(["@parcours/geodata-model", "@parcours/core-geometry"]);
+
 describe("GEO 04 — GeoData ne dépend d'aucun projet", () => {
   it("le noyau existe", () => expect(noyau.length).toBeGreaterThanOrEqual(12));
   it("aucun identifiant, table, route ni contrôle de projet dans le code du noyau", () => {
@@ -24,7 +27,7 @@ describe("GEO 04 — GeoData ne dépend d'aucun projet", () => {
   it("aucun import d'un module de projet, d'organisation, de participation ou du schéma Drizzle des projets", () => {
     for (const f of noyau) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]!);
-      for (const i of imports.filter((x) => x !== "@parcours/geodata-model")) expect(i, `${f} → ${i}`).not.toMatch(/project|organi[sz]ation|participa|members|owned|db\/schema|atelier|studio|parcours/i);
+      for (const i of imports.filter((x) => !PAQUETS_PURS.has(x))) expect(i, `${f} → ${i}`).not.toMatch(/project|organi[sz]ation|participa|members|owned|db\/schema|atelier|studio|parcours/i);
     }
   });
   it("schéma SQL : les tables geodata_* ne référencent que users et d'autres tables geodata_*", () => {

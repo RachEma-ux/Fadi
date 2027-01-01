@@ -21,7 +21,14 @@ const rel = (f: string) => relative(RACINE, f).split(sep).join("/");
 const sansCommentaires = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 const PROJET = /(?<![\wÀ-ÿ])(projets?|projects?|projectIds?|project_ids?|ProjectShell|useProject\w*)(?![\wÀ-ÿ])/i;
 const HOTE_AXONOMETRIE = "panneaux/DiagrammeAxonometrie.tsx";
+const HOTE_RELIEF = "panneaux/source/VueRelief3D.tsx";
 const NOYAU_AXONOMETRIE = new Set(["contour-clair", "lecteur-scene", "lots", "picking", "ressources-gpu", "webgl2"]);
+/** Chaque hôte du moteur 3D et les seules pièces du noyau qu'il emploie ; `surface-3d` n'a ni moteur ni DOM. */
+const NOYAUX = new Map([
+  [HOTE_AXONOMETRIE, NOYAU_AXONOMETRIE],
+  [HOTE_RELIEF, new Set(["lecteur-scene", "ressources-gpu", "webgl2"])],
+  ["panneaux/source/surface-3d.ts", new Set(["terrain-multiechelle"])],
+]);
 
 describe("GeoData — module autonome (GEO 04)", () => {
   it("le module existe", () => expect(sources.length).toBeGreaterThanOrEqual(8));
@@ -33,8 +40,8 @@ describe("GeoData — module autonome (GEO 04)", () => {
       const chemin = relative(SRC, resolve(dirname(f), i)).split(sep).join("/");
       const moteur = "lib/moteur-3d/";
       if (chemin.startsWith(moteur)) {
-        expect(rel(f), `${rel(f)} → ${i}`).toBe(HOTE_AXONOMETRIE);
-        expect(NOYAU_AXONOMETRIE.has(chemin.slice(moteur.length)), i).toBe(true);
+        expect([...NOYAUX.keys()], `${rel(f)} → ${i}`).toContain(rel(f));
+        expect(NOYAUX.get(rel(f))!.has(chemin.slice(moteur.length)), i).toBe(true);
       } else {
         // Compute B8.1 (ADR-COMPUTE-01) : primitives neutres des calculs hors du fil principal, sans module ni projet.
         expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$|lib\/calcul\/(hote-worker|protocole-worker|cle-calcul)$|lib\/maptiler$|lib\/i18n$)/);
@@ -145,11 +152,12 @@ describe("GeoData — module autonome (GEO 04)", () => {
     expect(code(join(RACINE, "PageGeoData.tsx"))).toContain('import("./carte/moteur-maplibre")');
   });
 
-  it("le moteur 3D n'est importé que par l'aperçu axonométrique, chargé à la demande", () => {
+  it("le moteur 3D n'est importé que par l'aperçu axonométrique et la vue du relief de Source, chargés à la demande", () => {
     const parThree = sources.filter(f => imports(f).some(i => i === "three" || i.startsWith("three/"))).map(rel);
-    expect(parThree).toEqual([HOTE_AXONOMETRIE]);
-    const statiques = sources.filter(f => /from\s+["'][^"']*DiagrammeAxonometrie["']/.test(code(f)));
+    expect(parThree.sort()).toEqual([HOTE_AXONOMETRIE, HOTE_RELIEF]);
+    const statiques = sources.filter(f => /from\s+["'][^"']*(DiagrammeAxonometrie|VueRelief3D)["']/.test(code(f).replace(/import type [^;]+;/g, "")));
     expect(statiques).toEqual([]);
+    expect(code(join(RACINE, "panneaux/source/ModeTroisD.tsx"))).toContain('import("./VueRelief3D")');
     const apercu = code(join(RACINE, "panneaux/DiagrammeEtude.tsx"));
     expect(apercu).toContain('import("./DiagrammeAxonometrie")');
     expect(apercu).toContain('import("../etat/adaptateur-axonometrie")');

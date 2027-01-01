@@ -89,6 +89,9 @@ const etudes = async (p) => {
   await p.locator("[data-gd-menu]").click();
   await p.locator("[data-gd-volet='etudes']").click();
   await p.locator("[data-gd-volet-ouvert='etudes']").waitFor();
+  // La liste des zones est une section pliée du volet.
+  const zones = p.locator("[data-gd-section-etudes='zones']");
+  if (!(await zones.evaluate((e) => e.open))) await zones.locator("> summary").click();
 };
 const zone = (p, nom) => p.locator("[data-gd-zone]").filter({ hasText: nom });
 const centrer = (p, nom) => zone(p, nom).getByRole("button", { name: "Centrer", exact: true }).click();

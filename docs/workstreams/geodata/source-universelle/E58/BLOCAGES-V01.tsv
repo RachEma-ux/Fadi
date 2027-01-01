@@ -1,0 +1,53 @@
+identifiant	fonction	sources_du_registre	droits_lus	droit_documentaire
+A01	Recherche adresse géocodée	GL-NOM ; MA-CARTO	GL-NOM : usages requis autorisés ; MA-CARTO : inconnus	disponible
+A06	Choix et union des parcelles	MA-CAD	MA-CAD : inconnus	manquant
+A15	Registre 350+ jeux de données	registre entier	sans objet	sans objet
+A16	Couverture 195 pays	registre entier	sans objet	sans objet
+B01	Emprises de bâtiments mondiales	GL-OSM ; GL-OVERTURE	GL-OSM : usages requis autorisés ; GL-OVERTURE : usages requis autorisés	disponible
+B02	Hauteurs mesurées ou estimées	GL-OVERTURE ; GL-GHSL	GL-OVERTURE : usages requis autorisés ; GL-GHSL : usages requis autorisés	disponible
+B03	Usages des bâtiments	GL-OSM ; GL-OVERTURE	GL-OSM : usages requis autorisés ; GL-OVERTURE : usages requis autorisés	disponible
+B04	Nombre d'étages	GL-OSM ; GL-OVERTURE	GL-OSM : usages requis autorisés ; GL-OVERTURE : usages requis autorisés	disponible
+B05	Nombre de ménages par bâtiment	MA-HCP-RGPH	MA-HCP-RGPH : usages requis autorisés	disponible
+B06	Année de construction	GL-OSM ; GL-GHSL	GL-OSM : usages requis autorisés ; GL-GHSL : usages requis autorisés	disponible
+B10	Parcelles cadastrales, référence, surface, nature	MA-CAD	MA-CAD : inconnus	manquant
+B11	Valeur foncière au m² et devise	MA-DGI ; MA-IPAI ; MA-FEEN ; MA-MUB	MA-DGI : inconnus ; MA-IPAI : inconnus ; MA-FEEN : inconnus ; MA-MUB : usage refusé	manquant
+B12	Prix de vente constatés	MA-DGI ; MA-IPAI ; MA-FEEN ; MA-AVITO	MA-DGI : inconnus ; MA-IPAI : inconnus ; MA-FEEN : inconnus ; MA-AVITO : inconnus	manquant
+B13	Zonage et nom du district	MA-URBA ; MA-LAW	MA-URBA : inconnus ; MA-LAW : inconnus	manquant
+B14	CES/COS réglementaires et plans urbains	MA-URBA ; MA-LAW	MA-URBA : inconnus ; MA-LAW : inconnus	manquant
+B15	Routes à largeur réelle ou estimée	GL-OSM ; MA-ROAD	GL-OSM : usages requis autorisés ; MA-ROAD : inconnus	disponible
+B16	Rail, métro, tram, ferry, pistes cyclables	GL-OSM ; MA-RAIL ; MA-TRANSIT ; GL-MOBILITY	GL-OSM : usages requis autorisés ; MA-RAIL : inconnus ; MA-TRANSIT : inconnus ; GL-MOBILITY : inconnus	disponible
+B19	Réseaux électriques et infrastructures	GL-OSM ; MA-ONEE ; MA-ENER	GL-OSM : usages requis autorisés ; MA-ONEE : inconnus ; MA-ENER : inconnus	disponible
+B20	Inondations officielles ou JRC	GL-FLOOD	GL-FLOOD : usages requis autorisés	disponible
+B21	NDVI Sentinel-2 10 m	GL-S2	GL-S2 : usages requis autorisés	disponible
+B22	Arbres individuels, couronne et hauteur	GL-CANOPY	GL-CANOPY : usages requis autorisés	disponible
+B23	Commerces par catégories	GL-OSM ; GL-OVERTURE ; MA-OMPIC	GL-OSM : usages requis autorisés ; GL-OVERTURE : usages requis autorisés ; MA-OMPIC : usage refusé	disponible
+B25	Densité population WorldPop	GL-WPOP	GL-WPOP : usages requis autorisés	disponible
+B26	Population 1/3/5 km	GL-WPOP	GL-WPOP : usages requis autorisés	disponible
+B27	Ratios d'occupation sol / bâtiments / routes / eau / vert	GL-WC ; GL-OSM	GL-WC : usages requis autorisés ; GL-OSM : usages requis autorisés	disponible
+B28	Ratios usages, étages, équipements, transport	GL-OSM ; MA-SERVICES ; MA-HCP-CEE	GL-OSM : usages requis autorisés ; MA-SERVICES : inconnus ; MA-HCP-CEE : inconnus	disponible
+T06	Bathymétrie et contours sous-marins	GL-GEBCO	GL-GEBCO : usages requis autorisés	disponible
+S08	Irradiation mois/année sol, façades, toitures	GL-GSA ; GL-ERA5	GL-GSA : usages requis autorisés ; GL-ERA5 : usages requis autorisés	disponible
+W01	Rose des vents 16 directions/5 vitesses/calmes	GL-ERA5 ; GL-GWA ; MA-DGM	GL-ERA5 : usages requis autorisés ; GL-GWA : inconnus ; MA-DGM : inconnus	disponible
+W02	Roses annuelles et quatre saisons	GL-ERA5 ; GL-GWA ; MA-DGM	GL-ERA5 : usages requis autorisés ; GL-GWA : inconnus ; MA-DGM : inconnus	disponible
+W03	Simulation vent autour du bâti	GL-ERA5 ; GL-GWA ; MA-DGM	GL-ERA5 : usages requis autorisés ; GL-GWA : inconnus ; MA-DGM : inconnus	disponible
+W04	Gradient, lignes de courant, particules	GL-ERA5 ; GL-GWA ; MA-DGM	GL-ERA5 : usages requis autorisés ; GL-GWA : inconnus ; MA-DGM : inconnus	disponible
+W05	Plans de vent 4/20/52/100 m et 3D	GL-ERA5 ; GL-GWA ; MA-DGM	GL-ERA5 : usages requis autorisés ; GL-GWA : inconnus ; MA-DGM : inconnus	disponible
+H01	Graphiques climatiques température, pluie, neige	GL-ERA5L ; GL-CHIRPS ; MA-DGM	GL-ERA5L : usages requis autorisés ; GL-CHIRPS : inconnus ; MA-DGM : inconnus	disponible
+H02	UTCI mensuel/horaire	GL-ERA5	GL-ERA5 : usages requis autorisés	disponible
+H03	Température de surface Landsat	GL-LANDSAT	GL-LANDSAT : usages requis autorisés	disponible
+V07	Sky View Factor	aucune	sans objet	sans objet
+M01	Graphe piéton OSM	GL-OSM	GL-OSM : usages requis autorisés	disponible
+M02	Isochrones 5/10/15/20/30 min	GL-OSM	GL-OSM : usages requis autorisés	disponible
+M03	Allures 60/80/100 m/min	GL-OSM	GL-OSM : usages requis autorisés	disponible
+M04	Arrêts à 10 minutes, distance et durée	GL-OSM ; MA-TRANSIT ; GL-MOBILITY	GL-OSM : usages requis autorisés ; MA-TRANSIT : inconnus ; GL-MOBILITY : inconnus	disponible
+M05	Quartier 15 minutes, neuf familles de services	GL-OSM ; GL-OVERTURE ; MA-SERVICES	GL-OSM : usages requis autorisés ; GL-OVERTURE : usages requis autorisés ; MA-SERVICES : inconnus	disponible
+M06	Bruit routier et ferroviaire indicatif	GL-OSM ; MA-ROAD	GL-OSM : usages requis autorisés ; MA-ROAD : inconnus	disponible
+M07	Classes bruit 50–75 dB par 5 dB	GL-OSM ; MA-ROAD	GL-OSM : usages requis autorisés ; MA-ROAD : inconnus	disponible
+M08	Congestion habituelle par jour/heure	MA-ROAD	MA-ROAD : inconnus	manquant
+M09	Estimation flux véhicules entrants/sortants	MA-ROAD	MA-ROAD : inconnus	manquant
+X07	3DM Rhino et texture satellite	aucune	sans objet	sans objet
+X08	SKP SketchUp	aucune	sans objet	sans objet
+X11	Import 3DM, SKP	aucune	sans objet	sans objet
+K03	Image satellite correspondante et masque sémantique	GL-S2	GL-S2 : usages requis autorisés	disponible
+K04	Transfert vers moteur de rendu IA	aucune	sans objet	sans objet
+R06	Rapport réglementation, liens textes et limites territoriales	MA-LAW ; MA-URBA	MA-LAW : inconnus ; MA-URBA : inconnus	manquant

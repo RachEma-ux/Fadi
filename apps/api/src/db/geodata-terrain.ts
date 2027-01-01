@@ -33,6 +33,8 @@
  * `GEODATA_TERRAIN_DIR` ; quota `GEODATA_TERRAIN_QUOTA_GO` (60 par défaut ; 30 en préproduction, TER-D7 révisée). Base : `DATABASE_URL`.
  * Stockage hybride (SU-5) : `GEODATA_TERRAIN_DISTANT_TTL_S` = durée de vie d'un bloc du cache distant (secondes, 60 à
  * 30 jours) ; absente, aucune (et un plan hybride n'est pas exécuté). Même valeur pour le service et le travailleur.
+ * Lecture sans copie (GWS-517) : `GEODATA_TERRAIN_DISTANT_SANS_COPIE` = fiches distantes, séparées par des virgules, dont le
+ * service n'écrit aucun bloc. Le travailleur le demande au service (`GEODATA_TERRAIN_DISTANT_URL`) avant un plan distant.
  */
 import "dotenv/config";
 import { existsSync, readFileSync } from "node:fs";
@@ -41,11 +43,11 @@ import { Pool } from "pg";
 import { connexionPerdue, optionsPoolTravailleur, surveillerPool } from "./pool-options.js";
 import { avecConnexion, boucleTravailleur } from "../lib/boucle-travailleur.js";
 import { cheminBattement, ecrireBattement } from "../lib/battement-travailleur.js";
-import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain, accord } from "@parcours/geodata-model";
+import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, OCCUPATION_DISTANTE, type EtatTerrain, accord } from "@parcours/geodata-model";
 import { dossierFiches, fichesLivrees, lireFiche } from "../lib/geodata/terrain/fiches.js";
 import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain, importerTerrainDistant, leverQuarantaine } from "../lib/geodata/terrain/import.js";
-import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, QUOTA_CACHE_DEFAUT, ServiceDistant, sourcesDistantes } from "../lib/geodata/terrain/distant.js";
+import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, fichesSansCopieNonTenues, QUOTA_CACHE_DEFAUT, ServiceDistant, serviceLitSansCopie, sourcesDistantes } from "../lib/geodata/terrain/distant.js";
 import { rm } from "node:fs/promises";
 import { acquerir } from "../lib/geodata/terrain/acquisition.js";
 import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
@@ -113,7 +115,8 @@ async function principal(): Promise<void> {
   if (process.argv.includes("--distant-serveur")) {
     // Service terrain-distant (TER-09) : seul à sortir vers Internet, vers les seules adresses des fiches livrées ; aucune base.
     const st = stockage();
-    const sources = sourcesDistantes(fichesLivrees().map((n) => lireFiche(n, true)));
+    // L'occupation du sol à 10 m passe par le même service : même liste fermée, même budget, même cache.
+    const sources = [...sourcesDistantes(fichesLivrees().map((n) => lireFiche(n, true))), OCCUPATION_DISTANTE];
     const nombreEnv = (nom: string, defaut: number, min: number, max: number) => {
       const v = process.env[nom];
       if (v === undefined || v === "") return defaut;
@@ -133,6 +136,7 @@ async function principal(): Promise<void> {
         delaiMs: nombreEnv("GEODATA_TERRAIN_DISTANT_DELAI_MS", BUDGET_DISTANT_DEFAUT.delaiMs, 1000, 120_000),
       },
       horsCache: () => st.utilisationHorsCache(),
+      sansCopie: (process.env["GEODATA_TERRAIN_DISTANT_SANS_COPIE"] ?? "").split(",").map((c) => c.trim()).filter(Boolean),
       ttlMs: ((t) => (t === null ? null : t * 1000))(ttlCacheDistant()),
     });
     await st.preparer();
@@ -179,7 +183,7 @@ async function principal(): Promise<void> {
       const adaptateurs = [
         adaptateurFicheQualifiee({ lancer: lancerChaineImport(), service: serviceConnecteurs() }),
         ...(st ? [adaptateurTerrain({
-          stockage: st, quotaOctets: quotaOctets(), ttlServiceSecondes: ttlCacheDistant(),
+          stockage: st, quotaOctets: quotaOctets(), ttlServiceSecondes: ttlCacheDistant(), litSansCopie: (cle) => serviceLitSansCopie(cle),
           acquerir: (s, d, o) => acquerir(s, d, o),
           importer: (c, s, d, o) => importerTerrain(c, s, d, o),
           dejaImporte: (c, d) => dejaImporteDepuisFiche(c, d),
@@ -289,6 +293,7 @@ async function principal(): Promise<void> {
       const pause = Number(argument("continu") ?? 30);
       const pauseMs = Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000;
       const battement = cheminBattement();
+      let derniereAlerte = "";
       // Copie dans le stockage objet (E28) : null sans FADI_TERRAIN_DERIVES=miroir, et rien ne change.
       const copie = piloteDerives();
       let prochainePasse = 0;
@@ -309,6 +314,13 @@ async function principal(): Promise<void> {
               console.error(`Échec du traitement ${id} : ${(e as Error).message}`);
             }
           }
+          // « Aucune copie » se vérifie à chaque passage, pas seulement à l'exécution du plan. Un service muet est signalé
+          // de même, sans arrêter le tour.
+          const alerte = await fichesSansCopieNonTenues(client).then(
+            (f) => (f.length ? `Lecture sans copie non tenue par le service distant : ${f.join(", ")}. Rétablir GEODATA_TERRAIN_DISTANT_SANS_COPIE.` : ""),
+            (e: unknown) => { if (connexionPerdue(e)) throw e; return `Lecture sans copie non vérifiée : ${(e as Error).message}`; });
+          if (alerte && alerte !== derniereAlerte) console.error(alerte);
+          derniereAlerte = alerte;
           // Avant tout nouvel export : octets d'un tour interrompu relus contre l'état en base (COMMIT à l'issue inconnue).
           // Une erreur de la relecture autre qu'une perte de la base (volume, droits) est journalisée sans arrêter les
           // exports du tour (revue de Codex A sur #753).

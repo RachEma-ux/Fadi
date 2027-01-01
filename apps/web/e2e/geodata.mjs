@@ -194,7 +194,7 @@ await attendu(page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
-check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (27 lignes, Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+A « Vue 3D », Alt+N « Exporter le diagramme » compris) et les 4 touches A, L, F, R de la carte d'une couche OpenStreetMap (31 lignes), Échap la ferme", lignesAide === 31 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (28 lignes, Alt+Y « Découper la zone d’étude », Alt+B « Site de projet », Alt+W « Colorgram », Alt+A « Vue 3D », Alt+F « Champs et récits » et Alt+N « Exporter le diagramme » compris) et les 4 touches A, L, F, R de la carte d'une couche OpenStreetMap (32 lignes), Échap la ferme", lignesAide === 32 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
 // SU-6c : « Champs et récits » (Alt+F, bouton de la mini-barre) ; la base de recette ne porte aucun champ chargé : le
 // volet le dit, sans rien inventer, et la carte ne reçoit aucune couche de champ.
 await page.keyboard.press("Alt+f");
@@ -1110,6 +1110,10 @@ check("G05 · quitter le groupe restaure l'ordre exact, sans écriture", JSON.st
 
 // --- Zone par coordonnées (clavier) et analyse (GEO 10 côté interface) ---
 await volet(page, "etudes");
+const sectionsEtudes = page.locator("[data-gd-section-etudes]");
+check("Études : six sections, toutes pliées à l'ouverture, chacune avec son résumé", await sectionsEtudes.count() === 6
+  && await page.locator("[data-gd-section-etudes][open]").count() === 0
+  && (await sectionsEtudes.locator(":scope > summary .gd-discret").allTextContents()).every((t) => t.trim() !== ""));
 await page.locator("[data-gd-zone-par-coordonnees] summary").click();
 const champs = page.locator("[data-gd-zone-par-coordonnees] input");
 await champs.nth(0).fill("-9");
@@ -1117,6 +1121,10 @@ await champs.nth(1).fill("30.05");
 await champs.nth(2).fill("-8.7");
 await champs.nth(3).fill("30.15");
 await champs.nth(4).fill("Zone de recette");
+await page.locator("[data-gd-zone-par-coordonnees] summary").click();
+check("Études : pliée en cours de saisie, la section le dit", ((await page.locator("[data-gd-zone-par-coordonnees] summary").textContent()) ?? "").includes("Saisie en cours"));
+await page.locator("[data-gd-zone-par-coordonnees] summary").click();
+check("Études : la saisie est gardée au pliage", await champs.nth(0).inputValue() === "-9" && await champs.nth(4).inputValue() === "Zone de recette");
 await page.locator("[data-gd-zone-par-coordonnees]").getByRole("button", { name: "Créer la zone" }).click();
 const zone = page.locator("[data-gd-zone]").filter({ hasText: "Zone de recette" });
 await zone.waitFor();
@@ -1129,8 +1137,14 @@ check("plan de situation : le tracé correspond à la zone enregistrée et à sa
   await contourPlan.getAttribute("data-zone") === await zone.getAttribute("data-gd-zone")
   && Number(await contourPlan.getAttribute("data-revision")) > 0 && await contourPlan.locator("path").count() === 1);
 await ouvrirPlan.click();
-await page.locator("[data-gd-etudes] select").last().selectOption({ label: "Unités synthétiques (test)" });
+await page.locator('[data-gd-section-etudes="couche"] > summary').click();
+await page.locator('[data-gd-section-etudes="couche"] select').selectOption({ label: "Unités synthétiques (test)" });
 await zone.locator("[data-gd-analyser]").click();
+await zone.getByRole("button", { name: "Voir les analyses" }).click();
+check("Études : un lien vers une section l'ouvre et y mène", await page.waitForFunction(() => {
+  const section = document.activeElement?.closest("[data-gd-section-etudes]");
+  return section?.getAttribute("data-gd-section-etudes") === "analyses" && section.hasAttribute("open");
+}, undefined, { timeout: 5000 }).then(() => true, () => false));
 const analyse = page.locator("[data-gd-analyse]").first();
 await analyse.waitFor();
 check("analyse : superficie et unités intersectées, limites déclarées", /unités? intersectées?/.test((await analyse.textContent()) ?? "") && ((await analyse.textContent()) ?? "").includes("ni population"));
@@ -1480,13 +1494,13 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await recentrer.click();
     check("Source : recentrer sur le pays suspend la rotation", await rotation.textContent().then((texte) => texte.includes("Reprendre la rotation du globe")));
     const vues = panneau.locator(".gd-source-modes button");
-    check("Source : quatre vues et Données active à l’arrivée",
-      (await vues.allTextContents()).join("|") === "Données|Sources (registre)|Couches publiées|Fournisseurs"
+    check("Source : cinq vues et Données active à l’arrivée",
+      (await vues.allTextContents()).join("|") === "Données|Sources (registre)|Couches publiées|Fournisseurs|Population"
       && await vues.first().getAttribute("aria-pressed") === "true");
     const guide = panneau.getByRole("button", { name: "Guide utilisateur" });
     const navigationSource = page.locator("[data-gd-mini-navigation]");
     const filAvantGuide = await navigationSource.getAttribute("aria-expanded");
-    for (const [index, titre] of ["Données", "Sources (registre)", "Couches publiées", "Fournisseurs"].entries()) {
+    for (const [index, titre] of ["Données", "Sources (registre)", "Couches publiées", "Fournisseurs", "Population"].entries()) {
       await vues.nth(index).click();
       await guide.focus();
       await page.keyboard.press("Enter");
@@ -1509,7 +1523,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await aideOuverte.getByRole("button", { name: "Prise en main" }).click();
     check("Guide Source : le sommaire ouvre la rubrique sans changer la vue",
       await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-prise-en-main"
-      && await vues.nth(3).getAttribute("aria-pressed") === "true");
+      && await vues.nth(4).getAttribute("aria-pressed") === "true");
     await vues.nth(1).click();
     check("Guide Source : changer de vue avec le guide ouvert affiche sa rubrique",
       await aideOuverte.isVisible() && await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-registre");

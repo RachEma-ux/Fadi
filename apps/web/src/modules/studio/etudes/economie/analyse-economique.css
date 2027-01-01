@@ -291,3 +291,6 @@
 .studio-economie-conflit h2 { font-size: 1rem; margin: 0 0 6px; }
 .studio-economie-conflit p { margin: 0 0 6px; }
 .studio-economie-conflit .studio-economie-actions { margin: 10px 0 0; flex-wrap: wrap; }
+
+/* E55 : espace entre le champ de recherche de la population et « Chercher la population ». */
+.studio-population-recherche .studio-economie-champs { margin-bottom: 12px; }

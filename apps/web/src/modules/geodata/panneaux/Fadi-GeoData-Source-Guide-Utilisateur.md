@@ -38,3 +38,10 @@ Filtrez par famille et ouvrez une fiche pour examiner le producteur, la version,
 Filtrez les fournisseurs par catégorie. Si votre rôle autorise la modification, cochez un fournisseur puis sélectionnez les types souhaités. Les préférences sont enregistrées dans votre espace GeoData. Décochez le fournisseur pour le suspendre en conservant ses types. Vous pouvez laisser un fournisseur actif avec une sélection vide.
 
 Les offres documentaires affichent Inutilisable tant qu’aucun jeu qualifié ne leur est rattaché. La préférence enregistrée ne crée ni droit d’usage ni acquisition.
+
+## Population
+<a id="guide-source-population"></a>
+
+La vue Population montre les jeux du recensement, du Royaume aux communes, et les estimations par cellule. Un jeu publié porte sa source, sa licence et son attribution. Un jeu sans droit d’usage qualifié reste refusé, avec son motif.
+
+Saisissez le nom d’une unité, ou un point sous la forme « lon … lat … », puis choisissez Lire la population. Au point, l’estimation de la cellule est affichée à part. Elle ne remplace pas la population légale.

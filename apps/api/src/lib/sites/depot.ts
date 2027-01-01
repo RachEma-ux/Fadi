@@ -214,6 +214,11 @@ export async function lierSeul(proprietaire: string, id: string, l: LienSite, ex
   await lier(id, l, ex);
 }
 
+/** La cible ne suit plus aucun site de ce compte ; les sites restent dans la base. */
+export async function delier(proprietaire: string, l: LienSite, ex: Executeur): Promise<void> {
+  await ex.query(`DELETE FROM sites_liens l USING sites_projet s WHERE l.site_id = s.id AND s.proprietaire_id = $1 AND l.genre = $2 AND l.cible = $3`, [proprietaire, l.genre, l.cible]);
+}
+
 type ResultatRattachement =
   | { statut: "rattache"; site: SiteLu }
   | { statut: "revision-perimee"; revisionCourante: number; motif?: MotifUniteParcelle }

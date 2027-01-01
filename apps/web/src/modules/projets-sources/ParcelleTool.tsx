@@ -7,13 +7,15 @@
  * modification est transmise au modèle de l'Atelier avec les règles
  * `acceptParcel` du prototype (statut lié / incomplet / invalide / conflit).
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ParcelTransmission } from "../../lib/api";
 import { atelierClientExistant } from "../atelier/bus/clients-ouverts";
 import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
 import { LOCALE, NOMBRES, traduirePanneau } from "../../lib/i18n";
+import { OutilParcelleContexte, type GesteAvis, type OutilParcelle } from "./outil-parcelle-contexte";
+import { Icon } from "../../components/Icon";
 
 const SLOT_ID = "fadi-harmonie-slot";
 
@@ -114,6 +116,22 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // Fichier demandé par le panneau (« Ouvrir un site… ») : l'outil est rechargé dessus, l'avis reste au-dessus de lui.
+  const [voulu, setVoulu] = useState<{ parcelId: string | null; avis: string; geste: GesteAvis | null; tour: number } | null>(null);
+  const [fenetre, setFenetre] = useState<ReactNode>(null);
+  const outil = useMemo<OutilParcelle>(() => ({
+    enregistrerSaisie: async () => {
+      const pont = (frame.current?.contentWindow as ParcelFrameWindow | null)?.ParcoursParcel;
+      if (pont?.ready && pont.files.isDirty()) await pont.files.flush();
+    },
+    montrer: (parcelId, avis, geste) => {
+      setSlot(null);
+      setReady(false);
+      setVoulu((v) => ({ parcelId, avis, geste: geste ?? null, tour: (v?.tour ?? 0) + 1 }));
+    },
+    dire: (avis) => setVoulu((v) => ({ parcelId: v?.parcelId ?? null, avis, geste: null, tour: v?.tour ?? 0 })),
+    fenetre: setFenetre,
+  }), []);
   useEffect(() => {
     if (!ready || !harmonie) return;
     let cancelled = false;
@@ -242,6 +260,17 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
           <b>{STATUS_LABEL[transmission.status]}.</b> {transmission.reason}
         </p>
       )}
+      {voulu && (
+        <div className="h7-callout parcelle-avis" role="status" data-site-ouvert key={voulu.tour} ref={(el) => el?.scrollIntoView({ block: "nearest" })}>
+          <span>{voulu.avis}</span>
+          {voulu.geste && (
+            <button type="button" className="button-secondary" onClick={() => voulu.geste?.faire()} data-site-revenir>
+              <Icon name="studio-undo" size={18} /> <span>{voulu.geste.libelle}</span>
+            </button>
+          )}
+        </div>
+      )}
+      {fenetre}
       {frameError && (
         <p className="h7-error" role="alert">
           {frameError}
@@ -267,14 +296,17 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
           </p>
         ) : (
           <iframe
+            key={voulu?.tour ?? 0}
             ref={frame}
             title="Parcelle — Atelier satellite"
-            src={`/parcelle/index.html?project=${encodeURIComponent(projectId)}`}
+            src={`/parcelle/index.html?project=${encodeURIComponent(projectId)}${voulu?.parcelId ? `&parcelle=${encodeURIComponent(voulu.parcelId)}` : ""}`}
             sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-modals"
           />
         )}
       </div>
-      {harmonie && (slot ? createPortal(harmonie, slot) : <div className="parcelle-harmonie-fallback">{harmonie}</div>)}
+      <OutilParcelleContexte.Provider value={outil}>
+        {harmonie && (slot ? createPortal(harmonie, slot) : <div className="parcelle-harmonie-fallback">{harmonie}</div>)}
+      </OutilParcelleContexte.Provider>
     </section>
   );
 }

@@ -418,8 +418,6 @@ await page.setViewportSize({ width: 1280, height: 844 });
 await icone("ombres");
 await section.waitFor();
 await vue.focus();
-await page.keyboard.press("Control+y");
-await page.waitForTimeout(300);
 await choisir([toit, sud]);
 await lireFichier("sortie-fictif.epw", epw({ diffus: 500 }));
 const avantSortie = await compteurs();

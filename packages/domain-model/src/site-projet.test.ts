@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { contenuDepuisEtape01, contourGeoJson, emplacementDepuisSite, fichierSite, lireFichierSite, motifUniteParcelle, OBSERVATIONS_SITE_VIDES, positionSite, validerContenuSite, validerFiche, validerObservations, validerParcelle, type ContenuSite } from "./site-projet.js";
+import { contenuDepuisEtape01, etape01DepuisContenu, contourGeoJson, emplacementDepuisSite, fichierSite, lireFichierSite, motifUniteParcelle, OBSERVATIONS_SITE_VIDES, positionSite, validerContenuSite, validerFiche, validerObservations, validerParcelle, type ContenuSite } from "./site-projet.js";
 import { DEFAULT_SITE_OBSERVATIONS } from "./site.js";
 
 const parcelle = { vertices: [[0, 0], [10, 0], [10, 10], [0, 10]], crs: "EPSG:26191", units: "m", parcelNumber: "T-1", commune: "Anfa" };
@@ -138,5 +138,25 @@ describe("Site de projet — modèle pur", () => {
     expect(c.observations.priority).toBe("retreat");
     expect(c.altimetrie).toEqual(elevation);
     expect(validerContenuSite(JSON.parse(JSON.stringify(c))).ok).toBe(true);
+  });
+});
+
+describe("etape01DepuisContenu — « Ouvrir un site… » à l'étape 01", () => {
+  const parcelle = { vertices: [[0, 0], [10, 0], [10, 10]] as [number, number][], vertexIds: [], crs: "EPSG:26191", units: "m", officialArea: null, parcelNumber: "", commune: "", sourceFile: "" };
+  const sansNord = { ...DEFAULT_SITE_OBSERVATIONS, nord: null, altitudeReference: null };
+  it("rend ce que « Enregistrer comme site de projet » avait rangé", () => {
+    const o = { ...DEFAULT_SITE_OBSERVATIONS, frontageEdge: 2, approachStatus: "documented" as const, source: "Visite du site", note: "n" };
+    expect(etape01DepuisContenu(contenuDepuisEtape01("P", parcelle, o), null)).toEqual(o);
+  });
+  it("nouvelle parcelle : tout est remplacé ; même parcelle : seulement ce que le site déclare", () => {
+    const projet = { ...DEFAULT_SITE_OBSERVATIONS, note: "à garder", backContext: "built" as const };
+    const c = { parcelle, observations: { ...sansNord, frontContext: "open" as const }, altimetrie: null };
+    expect(etape01DepuisContenu(c, null)).toMatchObject({ note: "", backContext: "unknown", frontContext: "open" });
+    expect(etape01DepuisContenu(c, projet)).toMatchObject({ note: "à garder", backContext: "built", frontContext: "open" });
+  });
+  it("un côté hors du contour est écarté ; l'approche documentée redevient alors une hypothèse", () => {
+    const observations = { ...sansNord, frontageEdge: 7, approachStatus: "documented" as const, source: "Visite du site" };
+    expect(etape01DepuisContenu({ parcelle, observations, altimetrie: null }, null)).toMatchObject({ frontageEdge: null, approachStatus: "hypothesis" });
+    expect(etape01DepuisContenu({ parcelle: null, observations: { ...observations, frontageEdge: 1 }, altimetrie: null }, null)).toMatchObject({ frontageEdge: null, approachStatus: "hypothesis" });
   });
 });
