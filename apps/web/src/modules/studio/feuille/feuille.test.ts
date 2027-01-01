@@ -38,7 +38,7 @@ describe("Feuille — cartouche prérempli par les seules données réelles", ()
 
 describe("Boîte « Feuille »", () => {
   it("réglages, cartouche et aperçu de la feuille (non traduit) avec le nom de l'étude ; boutons Imprimer et Télécharger", () => {
-    const html = renderToStaticMarkup(createElement(PanneauFeuille, { doc, cartouche: cartoucheInitial({ etude: { name: "Implantation nord" } }), revisionId: "r", brouillonNonEnregistre: true, surFermer: () => {} }));
+    const html = renderToStaticMarkup(createElement(PanneauFeuille, { doc, cartouche: cartoucheInitial({ etude: { name: "Implantation nord" } }), projectId: "p", studyId: "e", revisionId: "r", brouillonNonEnregistre: true, surFermer: () => {} }));
     expect(html).toContain('role="dialog"');
     expect(html).toMatch(/<div[^>]*translate="no"[^>]*data-studio-feuille-apercu/);
     expect(html).toMatch(/<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="420mm" height="297mm"/);

@@ -125,6 +125,9 @@ parcelles déjà enregistrées avec la source \`s01\` s'ouvrent comme avant.
 
 Adaptation 8 (\`scripts/parcelle-anglais.mjs\`) : en anglais, l'affichage est traduit par la page hôte (dictionnaire
 \`src/lib/i18n/parcelle-en.json\`) ; les noms saisis ne le sont jamais ; les fichiers exportés suivent la même langue.
+Envois (X-355) : \`parcelle-bridge.js\` passe par \`parent.fadiEnvoisDuCompte\`, le \`fetch\` que la page lie au compte affiché à
+l'ouverture de l'outil (\`src/lib/envois-du-compte.ts\`). Une saisie ne part jamais sous un autre compte ; un refus s'affiche avec
+la phrase du serveur. Ouvert seul, hors d'un projet, l'outil n'enregistre rien.
 
 Contrat serveur attendu par \`project-files.js\`, servi par \`apps/api/src/routes/parcels.ts\` :
 \`GET /projects/:id/parcels\`, \`GET|PUT|DELETE /projects/:id/parcels/:parcelId\` (révision par fichier, 409 en cas d'écriture périmée).

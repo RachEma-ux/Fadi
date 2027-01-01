@@ -57,6 +57,8 @@ const Planche = lazy(() => import("./planche/Planche").then((m) => ({ default: m
 export interface PropsAtelierNouveau {
   projectId: string;
   readOnly: boolean;
+  /** Le compte est propriétaire du projet. */
+  proprietaire: boolean;
   /** Référence protégée de l'exemple : la première modification validée ouvre une copie de travail et s'y enregistre. */
   protectedReference?: boolean;
   /** Code du projet (noms des fichiers exportés). */
@@ -83,14 +85,14 @@ function champSaisie(t: EventTarget | null): boolean {
 
 const CLE_PRESSE_PAPIERS = "fadi-atelier-presse-papiers";
 
-export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedReference = false, code = "", nomProjet = "", harmonie = false }: PropsAtelierNouveau) {
+export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, proprietaire, protectedReference = false, code = "", nomProjet = "", harmonie = false }: PropsAtelierNouveau) {
   const online = useOnline();
   const reachable = useReachable();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
   const copieEnCours = useRef<Promise<void> | null>(null);
-  const client = useMemo(() => atelierClient(projectId, { readOnly: readOnlyProjet }), [projectId, readOnlyProjet]);
+  const client = useMemo(() => atelierClient(projectId, { readOnly: readOnlyProjet, proprietaire }), [projectId, readOnlyProjet, proprietaire]);
   const inst = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const ui = useEtatUi();
   // Consultation d'un état passé (révision ou version, lot 7 / compléments) : affiché en lecture seule, aucune commande.
@@ -802,7 +804,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
       )}
 
       <aside className="atelier-n-gauche" aria-label="Navigateur">
-        <Navigateur etat={etat} ui={ui} readOnly={readOnly} onCommandes={(c, l) => void executer(c, l, false)} onCentrer={centrerSur} />
+        <Navigateur projectId={projectId} etat={etat} ui={ui} readOnly={readOnly} onCommandes={(c, l) => executer(c, l, false).then((issue) => issue !== "refuse")} onCentrer={centrerSur} />
       </aside>
 
       <main className="atelier-n-travail" ref={zone}>

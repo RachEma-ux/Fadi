@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon, type IconName } from "../../components/Icon";
 import { ConflictPanel } from "../../components/ConflictPanel";
+import { accord } from "@parcours/atelier-model";
 import { NON_EVALUE } from "@parcours/domain-model";
 import { ApiError } from "../../lib/api";
 import { ouNonEvalue } from "../../lib/non-evalue";
 import { dossierReconnectHref } from "../../lib/dossier-return";
 import { reachability } from "../../lib/reachability";
 import { useProjectAccess } from "../../lib/access";
+import { useSaisiesAReprendre } from "../../lib/saisies-a-reprendre";
 import { useAuth } from "../../lib/auth-context";
 import { rememberedStep, rememberedWork, useLastDossier } from "../../lib/last-dossier";
 import { useWorkspaceNavigation } from "../../lib/workspace-navigation";
@@ -22,6 +24,7 @@ export function DossierDashboard({ projectId, applicationHome = false }: { proje
   const queries = useDossierQueries(projectId);
   const access = useProjectAccess(projectId);
   const sync = useDossierSync(projectId);
+  const aReprendre = useSaisiesAReprendre(projectId);
   const { user } = useAuth();
   const last = useLastDossier(user?.id);
   const navigate = useNavigate();
@@ -115,7 +118,7 @@ export function DossierDashboard({ projectId, applicationHome = false }: { proje
   const moduleLink = (module: string) => `/projets/${projectId}?module=${module}`;
   const reviewText = !review ? resourceLabel(queries.review, connected) : review.reviewStale ? "Revue à actualiser" : !review.reviewedAt ? "Revue non établie" : "Revue enregistrée";
   const progressText = done === null ? resourceLabel(queries.steps, connected) : `${done} / 21 étapes terminées`;
-  const syncText = sync.localSaveError ? "Sauvegarde locale non confirmée" : sync.localStatus !== "ready" || sync.pending === null ? "État local indisponible" : sync.conflicts > 0 ? `${sync.conflicts} conflit(s) à examiner` : !connected ? "Connexion à rétablir" : sync.busy ? "Synchronisation en cours" : sync.pending > 0 ? `${sync.pending} modification(s) en attente` : "Aucun envoi en attente";
+  const syncText = sync.localSaveError ? "Sauvegarde locale non confirmée" : sync.localStatus !== "ready" || sync.pending === null ? "État local indisponible" : sync.conflicts > 0 ? `${sync.conflicts} conflit(s) à examiner` : !connected ? "Connexion à rétablir" : sync.busy ? "Synchronisation en cours" : sync.pending > 0 ? `${sync.pending} modification(s) en attente` : aReprendre > 0 ? accord(aReprendre, "saisie à reprendre", "saisies à reprendre") : "Aucun envoi en attente";
   return <>
     {applicationHome && <div className="dossier-section-heading"><div><h2>Dernier dossier consulté</h2><p translate="no">{project.code} — {project.name}</p></div><Link to={`/projets/${projectId}`} className="button-secondary">Ouvrir l’accueil du projet <Icon name="arrow-right" size={16} /></Link></div>}
     <div className="dossier-status-strip" aria-label="Trois suivis distincts du dossier">

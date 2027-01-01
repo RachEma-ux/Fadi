@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { EN_TETE_COMPTE, installerEnvoisDuCompte, oublierCompteDesEnvois, poserCompteDesEnvois, signalDuCompte } from "./envois-du-compte";
+import { EN_TETE_COMPTE, envoisDuCompteAffiche, installerEnvoisDuCompte, oublierCompteDesEnvois, poserCompteDesEnvois, signalDuCompte } from "./envois-du-compte";
 import { EVENEMENT_IDENTITE_CHANGEE } from "./purge-stockage-compte";
 
 const empreinte = (id: string) => createHash("sha256").update(id).digest("hex");
@@ -40,6 +40,16 @@ describe("Un envoi commencé sous un compte ne part jamais sous un autre", () =>
     poserCompteDesEnvois(null);
     await cible.fetch("/sandbox/planches/p", { method: "PUT" });
     expect(compteDit()).toBe("aucun");
+  });
+
+  it("les réglages du compte connecté portent l'en-tête ; sa lecture n'est ni marquée ni interrompue", async () => {
+    poserCompteDesEnvois("a");
+    await cible.fetch("/auth/me", { method: "PATCH" });
+    await cible.fetch("/auth/me/sessions", { method: "DELETE" });
+    await cible.fetch("/auth/me");
+    expect(compteDit(0)).not.toBeNull();
+    expect(compteDit(1)).toBe(compteDit(0));
+    expect(compteDit(2)).toBeNull();
   });
 
   it("ni la connexion, ni une autre origine, ni une page sans compte ne reçoivent l'en-tête", async () => {
@@ -84,5 +94,15 @@ describe("Un envoi commencé sous un compte ne part jamais sous un autre", () =>
     await cible.fetch("/x", { method: "PUT" });
     await cible.fetch("/x", { method: "PUT" });
     expect(changements).toBe(1);
+  });
+
+  it("les envois donnés à un cadre restent ceux du compte affiché quand il s'est ouvert", async () => {
+    poserCompteDesEnvois("a");
+    const duCadre = envoisDuCompteAffiche(cible);
+    await duCadre("/projects/p/parcels/x", { method: "PUT", body: "{}" });
+    expect(compteDit()).toBe(empreinte("a"));
+    poserCompteDesEnvois("b");
+    await expect(duCadre("/projects/p/parcels/x", { method: "PUT", body: "{}" })).rejects.toThrow("Le compte a changé.");
+    expect(vus).toHaveLength(1);
   });
 });

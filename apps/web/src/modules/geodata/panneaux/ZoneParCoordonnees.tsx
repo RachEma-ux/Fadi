@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { aireM2, libelleSurface, pointGeographique, validerFormeZone, type FormeZone, type PointGeographique, type ValidationFormeZone } from "@parcours/geodata-model";
+import { cleReglageGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 import { traceDepuisCoordonnees } from "../etat/outils-ops";
 import { lireCercleSaisi, type FormeCercle } from "../etat/zone-cercle";
 import { MESSAGES_ZONE as M } from "../messages";
@@ -27,10 +29,10 @@ export function ZoneParCoordonnees(p: {
   pliage: Pliage;
 }) {
   const [forme, choisir] = useState<Forme>("rectangle");
-  const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
-  const [cercle, setCercle] = useState({ lon: "", lat: "", rayon: "", ecart: "" });
-  const [cotes, setCotes] = useState({ estOuest: "", nordSud: "" });
-  const [points, setPoints] = useState("");
+  const [bbox, setBbox] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "bornes"), { lonMin: "", latMin: "", lonMax: "", latMax: "" });
+  const [cercle, setCercle] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "cercle"), { lon: "", lat: "", rayon: "", ecart: "" });
+  const [cotes, setCotes] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "cotes"), { estOuest: "", nordSud: "" });
+  const [points, setPoints] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "points"), "");
   // Le contour montré est indicatif : celui d'un cercle enregistré suit l'écart déclaré, calculé par le serveur.
   const lue = useMemo(() => {
     const centre = { lon: nombreSaisi(cercle.lon), lat: nombreSaisi(cercle.lat) };

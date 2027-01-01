@@ -89,6 +89,8 @@ export interface LotEntry {
   /** Objets tels que lus avant la modification (`LotEnAttente.lus`), sérialisés ; absent pour les autres lots. */
   lus?: string;
   ordre: number;
+  /** Le compte était propriétaire du projet, selon le serveur, au moment de la commande : lu quand un autre onglet ne le sait pas. */
+  proprietaire?: boolean;
 }
 
 /** Studio : brouillon hors ligne d'une variante (JSON validé par `modules/studio/hors-ligne/persistance.ts`). */

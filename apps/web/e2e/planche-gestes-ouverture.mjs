@@ -135,6 +135,7 @@ try {
   await hote.attendreFaces(nbA);
   await hote.enregistree();
   const jalonsDe = async (id) => (await hote.appel("GET", `/sandbox/planches/${id}/versions`)).body?.registre?.jalons ?? [];
+  const emissionsDe = async (id) => (await hote.appel("GET", `/sandbox/planches/${id}/versions`)).body?.registre?.emissions ?? [];
   const jusqua = async (lire, bon) => {
     let v = await lire();
     for (const fin = Date.now() + 20000; Date.now() < fin && !bon(v); await hote.page.waitForTimeout(250)) v = await lire();
@@ -166,6 +167,24 @@ try {
   const contenu = await jusqua(async () => (await hote.appel("GET", `/sandbox/planches/${voisine}/jalons/${jalons.find((j) => j.nom === "À temps")?.id}`)).body, (c) => !!c?.contenu);
   const nbJalon = contenu?.contenu ? Object.keys((typeof contenu.contenu === "string" ? JSON.parse(contenu.contenu) : contenu.contenu).racine.faces).length : -1;
   check("jalon posé une fois la Planche ouverte : il fige le dessin de cette Planche", nbJalon === nbB && (await jalonsDe("brouillon")).length === 0, `${nbJalon} faces pour ${nbB}`);
+
+  // --- Fichier tiré de l'écran : nom et registre du dessin affiché ---------------------------------------------------------
+  await hote.retenir("sandbox-planche-brouillon");
+  await hote.ouvrirPlanche("brouillon");
+  await hote.retenue();
+  await hote.menuFerme();
+  const [fichier] = await Promise.all([hote.page.waitForEvent("download"), (async () => {
+    await hote.actionner("[data-planche-menu-ouvrir]");
+    await hote.page.locator("[data-planche-menu-item='png']").waitFor({ state: "attached" });
+    await hote.actionner("[data-planche-menu-item='png']");
+  })()]);
+  await hote.rendre();
+  await hote.attendreFaces(nbA);
+  const emises = await jusqua(() => emissionsDe(voisine), (l) => l.length > 0);
+  check("image tirée pendant une ouverture : elle porte le nom de son dessin et se note dans son registre", fichier.suggestedFilename() === "Voisine.png" && emises.some((e) => e.fichier === "Voisine.png") && (await emissionsDe("brouillon")).length === 0 && (await jalonsDe("brouillon")).length === 0, `${fichier.suggestedFilename()} · ${JSON.stringify(emises)}`);
+  await hote.menuFerme();
+  await hote.ouvrirPlanche(voisine);
+  await hote.attendreFaces(nbB);
 
   // --- Présentation publiée -----------------------------------------------------------------------------------------------
   const publiees = async () => (await hote.appel("GET", "/sandbox/presentations")).body.presentations.length;

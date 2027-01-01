@@ -49,7 +49,7 @@ export function AvisMiseDeCote() {
   const perdu = r.lignes.every((l) => r.acces[l.cle]?.etat === "refuse");
   return (
     <div className="h7-toast avis-mise-de-cote" role="status" data-mise-de-cote>
-      {perdu ? <p data-perdu>Votre session avait expiré. Vous n’avez plus accès au projet concerné : votre saisie non envoyée a été effacée de cet appareil.</p> : <>
+      {perdu ? <p data-perdu>Votre session avait expiré. Vous n’avez plus accès au projet ou à l’étude : le travail non envoyé a été effacé de cet appareil.</p> : <>
         <p>Votre session avait expiré. Retrouvé sur cet appareil, pas encore enregistré dans votre compte :</p>
         <ul>{r.lignes.map((l) => <Ligne key={l.cle} ligne={l} acces={r.acces[l.cle]} />)}</ul>
         <p data-delai>Gardé sur cet appareil jusqu’au <span translate="no" data-jusqua>{jour(r.jusqua)}</span>.</p>

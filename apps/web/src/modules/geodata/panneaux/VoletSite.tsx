@@ -16,6 +16,8 @@ import { ContextePoint, type EtatContextePoint } from "./ContextePoint";
 import { PliSite } from "./PliSite";
 import { resumeEnsemble, resumeLireLieu, resumesSite, type CleRubrique, type ResumeSite } from "./resumes-site";
 import { formatNombre, libelleAbsence, libelleNonEvalue, type LectureSite, type Provenance, type Rubrique } from "@parcours/geodata-model";
+import { cleReglageGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 
 /** Libellé d'un lieu saisi au clavier : texte de l'interface (traduit), à la différence d'un nom lu en base. */
 export const LIBELLE_COORDONNEES = "Coordonnées saisies";
@@ -65,6 +67,7 @@ function RubriqueSite<T>({ id, titre, r, resume, plis, rendu }: {
   );
 }
 
+const LIEU_VIDE = { lon: "", lat: "" };
 export function VoletSite(p: {
   capacites: readonly string[];
   site: EtatSite | null; rayonM: number;
@@ -74,8 +77,8 @@ export function VoletSite(p: {
   /** Sections ouvertes au départ ; aucune sans ce choix. */
   ouvertes?: readonly string[];
 }) {
-  const [lon, setLon] = useState("");
-  const [lat, setLat] = useState("");
+  const [{ lon, lat }, setLieu] = useBrouillonGarde(cleReglageGarde("geodata", "lieu"), LIEU_VIDE);
+  const setLon = (v: string) => setLieu((l) => ({ ...l, lon: v })), setLat = (v: string) => setLieu((l) => ({ ...l, lat: v }));
   const [erreur, setErreur] = useState<string | null>(null);
   // Champs en erreur, chacun pour lui : une latitude fausse ne marque pas la longitude.
   const [invalides, setInvalides] = useState<{ lon: boolean; lat: boolean }>({ lon: false, lat: false });

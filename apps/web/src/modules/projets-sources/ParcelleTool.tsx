@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type ParcelTransmission } from "../../lib/api";
 import { atelierClientExistant } from "../atelier/bus/clients-ouverts";
 import { POSITION_MASQUEE, useProjectAccess } from "../../lib/access";
+import { signalDuCompte } from "../../lib/envois-du-compte";
 import { LOCALE, NOMBRES, traduirePanneau, traduireParcelle } from "../../lib/i18n";
 import { OutilParcelleContexte, type GesteAvis, type OutilParcelle } from "./outil-parcelle-contexte";
 import { Icon } from "../../components/Icon";
@@ -205,13 +206,14 @@ export function ParcelleTool({ projectId, harmonie = null }: { projectId: string
     let last = captureOf()?.signature ?? null;
     let busy = false;
     let disposed = false;
+    const compte = signalDuCompte();
     const transmit = async () => {
       const captured = captureOf();
-      if (!captured || captured.signature === last || busy) return;
+      if (!captured || captured.signature === last || busy || compte.aborted) return;
       busy = true;
       try {
         const id = captured.id || (await flushedId());
-        if (id) {
+        if (id && !compte.aborted) {
           if (!disposed) setTransmitting(true);
           await api.transmitParcel(projectId, id, captured.snapshot);
           last = captured.signature;
