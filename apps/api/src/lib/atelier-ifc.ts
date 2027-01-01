@@ -165,11 +165,10 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
     controlerImbricationsIfc(api, modele, octets, bornes);
     const lue = uniteProjet(api, modele);
     const aDemander = "motif" in lue ? lue.motif : null;
-    if (aDemander) retirerUnitesLongueur(api, modele);
-    // Mètres par unité du fichier. web-ifc rend les maillages en mètres quand il connaît l'unité ; tout ce qui est lu ici
-    // directement, et les maillages d'un fichier à l'unité choisie (`echelleMaillage`), s'y ramènent.
+    retirerUnitesLongueur(api, modele);
+    // Mètres par unité du fichier : maillages, étages et mesures s'y ramènent tous ici. web-ifc ne convertit rien, car il ne
+    // comprend pas toutes les écritures (unité répétée, unité définie par une autre) et contredirait les étages.
     const unite = "metres" in lue ? lue.metres : (metresChoisis ?? 1);
-    const echelleMaillage = aDemander ? unite : 1;
     const schema = api.GetModelSchema(modele) ?? "inconnu";
     let application: string | null = null;
     try {
@@ -261,7 +260,7 @@ function lireModele(api: WebIFC.IfcAPI, octets: Uint8Array, bornes: BornesIfcSer
           const xp = t[0]! * x + t[4]! * y + t[8]! * z + t[12]!;
           const yp = t[1]! * x + t[5]! * y + t[9]! * z + t[13]!;
           const zp = t[2]! * x + t[6]! * y + t[10]! * z + t[14]!;
-          p.maillage.positions.push(xp * echelleMaillage, -zp * echelleMaillage, yp * echelleMaillage);
+          p.maillage.positions.push(xp * unite, -zp * unite, yp * unite);
         }
         for (let k = 0; k < ix.length; k++) p.maillage.indices.push(base + ix[k]!);
         geo.delete();

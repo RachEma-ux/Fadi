@@ -54,7 +54,7 @@ describe("lectures de l'Atelier à part", () => {
     expect(await lireAPart<"step">(octets("ISO-10303-21;\nrien"), { genre: "step" })).toMatchObject({ statut: 400, message: expect.stringMatching(/STEP/) });
     const sansUnite = (await deuxCubes()).replace("GLOBAL_UNIT_ASSIGNED_CONTEXT", "GLOBAL_UNIT_RETIRE");
     expect(await lireAPart<"step">(octets(sansUnite), { genre: "step" })).toEqual({ statut: 400, message: "Fichier STEP illisible : unité de longueur du STEP absente, ambiguë ou non reconnue" });
-    expect(await lireAPart<"ifc">(octets("ISO-10303-21;\nrien"), { genre: "ifc" })).toMatchObject({ statut: 400, message: expect.stringMatching(/^Fichier IFC illisible/) });
+    expect(await lireAPart<"ifc">(octets("ISO-10303-21;\nrien"), { genre: "ifc" })).toMatchObject({ statut: 400, message: "Fichier IFC illisible : sa fin manque. Exportez-le ou téléchargez-le de nouveau." });
     const n = 501, vides = Array.from({ length: n }, (_, i) => `#${100 + 2 * i}=IFCOPENINGELEMENT('0X${String(i).padStart(20, "0")}',$,'O',$,$,$,$,$,.OPENING.);\n#${101 + 2 * i}=IFCRELVOIDSELEMENT('0Y${String(i).padStart(20, "0")}',$,$,$,#30,#${100 + 2 * i});`).join("\n");
     const borne = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n#30=IFCWALL('0V00000000000000000001',$,'Mur A',$,$,$,$,$,.NOTDEFINED.);\n${vides}\nENDSEC;\nEND-ISO-10303-21;\n`;
     expect(await lireAPart<"ifc">(octets(borne), { genre: "ifc" })).toMatchObject({ statut: 413, message: expect.stringMatching(/^Fichier IFC refusé : un même élément porte plus de 500 ouvertures/) });

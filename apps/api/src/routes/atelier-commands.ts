@@ -536,7 +536,7 @@ atelierCommandsRouter.post("/import-step", importLu(LIMITE_STEP, async (req, res
     const { solides, nonReprises } = lu.lecture;
     const nombre = solides.length;
     const nom = source.replace(/\.(step|stp)$/i, "");
-    await controlerEtude(project.id, poidsLectureStep(lu.lecture, octets.length));
+    await controlerEtude(project.id, poidsLectureStep(solides, octets.length));
     const sortie = await sousVerrouProjet(project.id, "import-step", nombre, async (tx) => {
       // Les solides sont déjà calculés : la commande reprend ceux du serveur, sans relire le fichier.
       const retenu = (i: number) => { const e = { type: "import-step", step, solide: i }; retenirSolideCalcule(e, solides[i]!); return e; };

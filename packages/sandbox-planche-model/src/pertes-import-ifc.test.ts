@@ -102,6 +102,12 @@ describe("Objets IFC écartés", () => {
     const texte = fichier("#60=IFCSHAPEREPRESENTATION($,'Axis','Curve3D',(#21));", "#61=IFCPRODUCTDEFINITIONSHAPE($,$,(#60));", `#62=IFCBEAM('${guid(62)}',$,'Axe seul',$,$,#5,#61,$,$);`);
     expect(lireIfcStructure(texte).nonLus).toEqual({ IfcBeam: 1 });
   });
+  it("import structuré : une porte ou une fenêtre sans corps, même « StandardCase », est comptée à part et non perdue", () => {
+    const sans = ["IFCDOOR", "IFCDOORSTANDARDCASE", "IFCWINDOW", "IFCWINDOWSTANDARDCASE"].map((t, i) => `#${80 + i}=${t}('${guid(80 + i)}',$,'Baie',$,$,#5,$,$,$,$,$,$,$);`);
+    const l = lireIfcStructure(fichier(...sans));
+    expect(l.ecartes ?? []).toEqual([]);
+    expect(l.sansForme.map((x) => x.classe)).toEqual(["IfcDoor", "IfcDoor", "IfcWindow", "IfcWindow"]);
+  });
   it("un fichier sain n'annonce rien", () => {
     for (const l of [lireIfcStructure(fichier(contient(40, 10, 30))), lireIfcComplet(fichier(contient(40, 10, 30)))]) {
       expect(l.ecartes).toBeUndefined();

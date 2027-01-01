@@ -52,9 +52,20 @@ describe("unités de longueur d'un IFC de l'Atelier", () => {
     expect(Math.max(...l.produits[0]!.maillage.positions)).toBeCloseTo(1, 9);
     expect(l.uniteChoisie).toBeUndefined();
   });
-  it("la même unité répétée et les autres genres d'unité sont admis", async () => {
-    expect((await lireIfc(fichier("#1,#54,#55"))).produits).toHaveLength(1);
-    expect((await lireIfc(fichier("#53,#55"))).produits).toHaveLength(1);
+  it.each([
+    ["millimètre et angle", "#1,#55", 0.001, []],
+    ["millimètre dit deux fois", "#1,#54,#55", 0.001, []],
+    ["pied", "#53,#55", 0.3048, []],
+    ["verge définie en pieds", "#57,#55", 0.9144, ["#56=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(3.),#53);", "#57=IFCCONVERSIONBASEDUNIT(#51,.LENGTHUNIT.,'YARD',#56);"]],
+    ["pied avec décalage", "#57,#55", 0.3048, ["#57=IFCCONVERSIONBASEDUNITWITHOFFSET(#51,.LENGTHUNIT.,'FOOT',#52,0.);"]],
+  ] as const)("%s : le mur et l'étage ont la même échelle", async (_nom, unites, metres, autres) => {
+    const l = await lireIfc(fichier(unites, ...autres, "#60=IFCBUILDINGSTOREY('0E00000000000000000001',$,'Etage 1',$,$,#9,$,$,.ELEMENT.,3000.);"));
+    expect(Math.max(...l.produits[0]!.maillage.positions)).toBeCloseTo(1000 * metres, 6);
+    expect(l.etages[0]!.elevation).toBeCloseTo(3000 * metres, 6);
+  });
+  it("deux projets qui partagent la même unité : le mur garde sa taille", async () => {
+    const l = await lireIfc(fichier("#1", "#7=IFCPROJECT('0P000000000000000000v2',$,'Autre',$,$,$,$,(#5),#2);"));
+    expect(Math.max(...l.produits[0]!.maillage.positions)).toBeCloseTo(1, 6);
   });
 
   /** Étage à 3 m, annotation de 2 m et longueur de 0,2 m, écrits dans l'unité du fichier. */

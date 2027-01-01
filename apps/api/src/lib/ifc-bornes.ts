@@ -31,6 +31,8 @@ export type BornesIfcServeur = { readonly [K in keyof typeof BORNES_IFC_SERVEUR]
 
 /** Fichier refusé par une borne ; `message` se lit tel quel à l'écran. */
 export class LectureIfcRefusee extends Error {}
+/** Le fichier est coupé ou abîmé : il se refuse aussi, mais ce n'est pas une question de taille. */
+export class FichierIfcAbime extends LectureIfcRefusee {}
 const IMBRICATION = "ses éléments sont imbriqués au-delà des bornes de lecture. Exportez-le à nouveau sans objets imbriqués.";
 
 const entier = (n: number) => n.toLocaleString("fr-FR").replace(/\s/g, " ");
@@ -142,10 +144,10 @@ export function verifierInstructionsIfc(octets: Uint8Array): void {
       else if (c === 41 && --profondeur === 0) fermee = true;
     }
     if (i >= n && (dansDonnees || !lues)) break;
-    if ((entite && dansDonnees && !fermee) || !juste) throw new LectureIfcRefusee("une de ses lignes est abîmée. Exportez-le ou téléchargez-le de nouveau.");
+    if ((entite && dansDonnees && !fermee) || !juste) throw new FichierIfcAbime("une de ses lignes est abîmée. Exportez-le ou téléchargez-le de nouveau.");
     i++;
   }
-  if (!lues) throw new LectureIfcRefusee("sa fin manque. Exportez-le ou téléchargez-le de nouveau.");
+  if (!lues) throw new FichierIfcAbime("sa fin manque. Exportez-le ou téléchargez-le de nouveau.");
 }
 
 /**
