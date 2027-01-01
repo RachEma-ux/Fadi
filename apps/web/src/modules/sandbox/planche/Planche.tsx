@@ -855,12 +855,13 @@ import { courseSolaire, dateDuRang, lireAltitude, type QualiteAltitude, type Res
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { AvisHoraire, ChangementsHeure, type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
 import { ECART_LIEU_PROPOSE_KM, type FichierMeteo, type ModeleCiel, type PeriodeIrradiation, type ResultatIrradiation, csvIrradiation, distanceKm, lireEpw, preparerIrradiation } from "@parcours/sandbox-planche-model";
-import { type CalculIrradiation, calculerIrradiationHorsFil } from "./irradiation-hors-fil";
+import { calculerIrradiationHorsFil } from "./irradiation-hors-fil";
+import { ExecutionIrradiation, type LectureMeteo } from "./irradiation-execution";
 import { albedoDepuisChamps, lireNombreChamp, texteArchivageRefuse, texteLectureEpw, texteRefusIrradiation } from "./irradiation-ui";
 import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
 import { type CalculEnsoleillement, type CalculOmbresCumulees, type CalculSerieOmbres, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, calculerSerieOmbresHorsFil, type CalculOmbreVoisins, calculerOmbreVoisinsHorsFil } from "./ensoleillement-hors-fil";
 import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieOmbres, type ResultatOmbresCumulees, type ResultatSerieOmbres, calculerOmbre, heuresSerieOmbres, maillagesOmbre, poserOmbres } from "@parcours/sandbox-planche-model";
-import { type DesignationVoisins, designationProjet, facesVoisinsDesignees } from "./ombre-voisins-ui";
+import { type DesignationVoisins, designationProjet, facesVoisinsDesignees, phaseVoisins } from "./ombre-voisins-ui";
 import { type ResultatOmbreVoisins, comparerSeuilVoisins } from "@parcours/sandbox-planche-model";
 import type { Rayon } from "@parcours/sandbox-planche-model";
 import { v3 } from "@parcours/sandbox-planche-model";
@@ -7005,7 +7006,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       lancerVoisins();
     } else if (id === "irradiation") {
       setPanneau("ombres");
-      void lancerIrradiation();
+      lancerIrradiation();
     } else if (id === "lire-fichier-meteo") {
       setPanneau("ombres");
       entreeMeteoRef.current?.click();
@@ -7433,28 +7434,29 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (perime) setCarteRetiree({ analyse: "heures", planche: dernierResultatHeures.revision.planche });
     }
   }, [revisionHeures, dernierResultatHeures, lectureHeures, lectureHeuresAutorisee]);
+  // Ombres cumulées : mêmes entrées que les heures d'ensoleillement (période, pas de la grille et faces comprises) ; un
+  // pourcentage calculé pour une autre période ne reste jamais sous la période affichée.
   useEffect(() => {
     const cc = calculCumulRef.current;
     if (cc) {
       calculCumulRef.current = null;
       cc.annuler();
       setAvancementCumul(null);
-      setNoteCumul(t("planche.f17.heures.perime"));
     }
     if (resultatCumul) {
       setCarteRetiree({ analyse: "cumul", planche: resultatCumul.planche });
       setResultatCumul(null);
-      setNoteCumul(t("planche.f17.heures.perime"));
     }
+    if (cc || resultatCumul) setNoteCumul(t("planche.f17.heures.surcouche-retiree"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entreesHeures]);
+  }, [revisionHeures]);
   const effacerHeures = () => {
     setResultatHeures(null);
     setNoteHeures(null);
   };
   const superpositionCumul = useMemo(
-    () => composerSuperposition(resultatCumul && entreeCumul(resultatCumul.resultat, resultatCumul.faces, resultatCumul.revision), entreesHeures).valeur,
-    [resultatCumul, entreesHeures],
+    () => composerSuperposition(resultatCumul && entreeCumul(resultatCumul.resultat, resultatCumul.faces, resultatCumul.revision), revisionHeures).valeur,
+    [resultatCumul, revisionHeures],
   );
   const comparaisonHeures: { comparaison: ComparaisonSeuil | null; refus: string | null } = (() => {
     if (!resultatHeures || (!seuilHeures.seuil.trim() && !seuilHeures.source.trim())) return { comparaison: null, refus: null };
@@ -7480,7 +7482,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [projetVoisins, setProjetVoisins] = useState<readonly string[]>([]);
   const [datesVoisins, setDatesVoisins] = useState<readonly DateEtude[]>([{ mois: 3, jour: 20 }, { mois: 6, jour: 21 }, { mois: 12, jour: 21 }]);
   const [heuresVoisins, setHeuresVoisins] = useState({ de: 0, a: 24, pasMinutes: 10 });
-  const [avancementVoisins, setAvancementVoisins] = useState<{ faits: number; total: number } | null>(null);
+  // Dates de la demande en cours : l'avancement les nomme, même si la liste affichée change pendant le calcul.
+  const [avancementVoisins, setAvancementVoisins] = useState<{ faits: number; total: number; dates: readonly DateEtude[] } | null>(null);
   const [resultatVoisins, setResultatVoisins] = useState<{
     resultat: ResultatOmbreVoisins;
     noms: readonly string[];
@@ -7549,14 +7552,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (faces.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.voisins"));
     if (maillagesProjet.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.projet"));
     setNoteVoisins(null);
-    setAvancementVoisins({ faits: 0, total: grilleVoisins?.ok ? grilleVoisins.total * 2 * periodesVoisins.length : 0 });
-    if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
     const dates = datesVoisins;
+    setAvancementVoisins({ faits: 0, total: grilleVoisins?.ok ? grilleVoisins.total * 2 * periodesVoisins.length : 0, dates });
+    if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
     const projet = texteProjet;
     const contours = maillagesProjet.map((x) => ({ positions: x.positions, triangles: x.triangles }));
     const calcul = calculerOmbreVoisinsHorsFil(
       { voisins: faces, projet: new Set(projetVoisins), maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periodes: periodesVoisins, lieu: lieuHeures },
-      (faits, total) => setAvancementVoisins({ faits, total }),
+      (faits, total) => {
+        // Une progression reçue après l'arrêt ou le retrait de la demande ne rouvre pas l'avancement.
+        if (calculVoisinsRef.current === calcul) setAvancementVoisins({ faits, total, dates });
+      },
     );
     calculVoisinsRef.current = calcul;
     const entrees = entreesHeures;
@@ -7603,12 +7609,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteVoisins(null);
   };
   /** « 21 juin, après : 728 / 1 248 » : date et passe en cours d'après les points faits. */
-  const texteAvancementVoisins = (a: { faits: number; total: number }): string => {
-    const n = Math.max(1, datesVoisins.length);
-    const pts = a.total / (2 * n);
-    const passe = pts > 0 ? Math.min(2 * n - 1, Math.floor(Math.max(0, a.faits - 1) / pts)) : 0;
-    const d = datesVoisins[Math.floor(passe / 2)];
-    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(passe % 2 ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(NOMBRES), t: a.total.toLocaleString(NOMBRES) });
+  const texteAvancementVoisins = (a: { faits: number; total: number; dates: readonly DateEtude[] }): string => {
+    const { date: d, apres } = phaseVoisins(a);
+    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(apres ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(NOMBRES), t: a.total.toLocaleString(NOMBRES) });
   };
   const periodeVoisinsAffichee = resultatVoisins ? resultatVoisins.resultat.periodes[Math.min(ongletVoisins, resultatVoisins.resultat.periodes.length - 1)] ?? null : null;
   const superpositionVoisins = useMemo(
@@ -7636,7 +7639,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Le fichier est archivé tel quel en base avec sa source avant tout calcul (règle « Interface ≠ base de données ») ; un
   // archivage refusé refuse le calcul. Carte et légende en affichage seul ; le modèle n'est pas modifié.
   const entreeMeteoRef = useRef<HTMLInputElement | null>(null);
-  const [meteoIrr, setMeteoIrr] = useState<{ readonly nom: string; readonly texte: string; readonly octets: Uint8Array; readonly meteo: FichierMeteo } | null>(null);
+  type LectureEpw = LectureMeteo & { readonly meteo: FichierMeteo };
+  const [meteoIrr, setMeteoIrr] = useState<LectureEpw | null>(null);
   const [sourceIrr, setSourceIrr] = useState("");
   const [ecartIrr, setEcartIrr] = useState(String(ECART_LIEU_PROPOSE_KM));
   const [periodeIrr, setPeriodeIrr] = useState<PeriodeIrradiation>({ du: { mois: 1, jour: 1 }, au: { mois: 12, jour: 31 } });
@@ -7644,33 +7648,45 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [albedoIrr, setAlbedoIrr] = useState({ valeur: "", source: "" });
   const [avancementIrr, setAvancementIrr] = useState<{ faits: number; total: number } | null>(null);
   const [archivageIrr, setArchivageIrr] = useState(false);
-  const [resultatIrr, setResultatIrr] = useState<{ resultat: ResultatIrradiation; noms: readonly string[]; faces: readonly FaceAnalyse[]; revision: object; planche: string } | null>(null);
+  const [resultatIrr, setResultatIrr] = useState<{ resultat: ResultatIrradiation; fichier: string; noms: readonly string[]; faces: readonly FaceAnalyse[]; revision: object; planche: string } | null>(null);
   const [noteIrr, setNoteIrr] = useState<string | null>(null);
-  const [archiveIrr, setArchiveIrr] = useState<{ readonly cle: string; readonly id: string } | null>(null);
-  const calculIrrRef = useRef<CalculIrradiation | null>(null);
+  // Refus du dernier fichier choisi : distinct de l'archivage, de l'avancement et de l'issue du calcul.
+  const [avisLectureIrr, setAvisLectureIrr] = useState<string | null>(null);
+  // Fichier et distance de la demande en cours : montrés jusqu'à son issue, même si un autre fichier est lu entre-temps.
+  const [demandeIrr, setDemandeIrr] = useState<{ readonly lecture: LectureEpw; readonly distance: number | null } | null>(null);
+  const executionIrrRef = useRef<ExecutionIrradiation<LectureEpw> | null>(null);
+  executionIrrRef.current ??= new ExecutionIrradiation<LectureEpw>({
+    archiver: (f, source) => archiverFichierExtension("planche-meteo", { nom: f.nom, texte: f.texte }, f.octets, source),
+    calculer: calculerIrradiationHorsFil,
+  });
+  const lectureIrrRef = useRef(0);
   const lireFichierMeteo = (f: File) => {
+    // Seule la dernière lecture demandée compte, quel que soit l'ordre d'arrivée des octets.
+    const rang = ++lectureIrrRef.current;
     // Octets d'origine gardés pour l'archivage tel quel (BOM et octets invalides compris) ; une copie décodée sert à la lecture.
     void f.arrayBuffer().then((tampon) => {
+      if (lectureIrrRef.current !== rang) return;
       const octets = new Uint8Array(tampon);
       const texte = new TextDecoder().decode(octets);
       const lu = lireEpw(texte);
-      if (!lu.ok) {
-        setNoteIrr(texteLectureEpw(lu));
-        return;
-      }
+      if (!lu.ok) return setAvisLectureIrr(texteLectureEpw(lu));
+      setAvisLectureIrr(null);
       setMeteoIrr({ nom: f.name.split(/[\\/]/).pop()!.slice(-80), texte, octets, meteo: lu.meteo });
-      // Chaque fichier lu est archivé de nouveau, même s'il porte le même nom et la même taille que le précédent.
-      setArchiveIrr(null);
       setResultatIrr(null);
       setNoteIrr(null);
       setMessage(t("planche.f17.irradiation.lu", { nom: f.name }));
+    }, () => {
+      if (lectureIrrRef.current === rang) setAvisLectureIrr(t("planche.f17.irradiation.lecture.illisible"));
     });
   };
-  const meteoAffichee: MeteoAffichee | null = meteoIrr ? { nom: meteoIrr.nom, lieu: meteoIrr.meteo.lieu, heures: meteoIrr.meteo.heures.length } : null;
-  const distanceIrr = meteoIrr && emplacementActif ? distanceKm(emplacementActif.latitude, emplacementActif.longitude, meteoIrr.meteo.lieu.latitude, meteoIrr.meteo.lieu.longitude) : null;
+  const lectureAfficheeIrr = demandeIrr?.lecture ?? meteoIrr;
+  const meteoAffichee: MeteoAffichee | null = lectureAfficheeIrr ? { nom: lectureAfficheeIrr.nom, lieu: lectureAfficheeIrr.meteo.lieu, heures: lectureAfficheeIrr.meteo.heures.length } : null;
+  const distanceMeteoIrr = meteoIrr && emplacementActif ? distanceKm(emplacementActif.latitude, emplacementActif.longitude, meteoIrr.meteo.lieu.latitude, meteoIrr.meteo.lieu.longitude) : null;
+  const distanceIrr = demandeIrr ? demandeIrr.distance : distanceMeteoIrr;
   const ecartMaxIrr = lireNombreChamp(ecartIrr) ?? Number.NaN;
-  const lancerIrradiation = async () => {
-    if (calculIrrRef.current || archivageIrr) return;
+  const lancerIrradiation = () => {
+    const execution = executionIrrRef.current!;
+    if (execution.enCours) return;
     let faces: readonly FaceAnalyse[] = facesHeures;
     if (faces.length === 0 && designationSelection.cles.length + designationSelection.prefixes.length > 0) {
       setDesignationHeures(designationSelection);
@@ -7694,54 +7710,52 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!prep.ok) return setNoteIrr(texteRefusIrradiation(prep, ecartMaxIrr));
     setNoteIrr(null);
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
-    // Archivage du fichier tel quel, avec sa source (une seule fois par fichier et par source).
-    const cle = `${meteoIrr!.nom}\u0000${sourceIrr.trim()}\u0000${meteoIrr!.octets.length}`;
-    if (archiveIrr?.cle !== cle) {
-      setArchivageIrr(true);
-      setNoteIrr(t("planche.f17.irradiation.archivage.en-cours"));
-      const issue = await archiverFichierExtension("planche-meteo", { nom: meteoIrr!.nom, texte: meteoIrr!.texte }, meteoIrr!.octets, sourceIrr.trim());
-      setArchivageIrr(false);
-      if (!issue.ok) return setNoteIrr(texteArchivageRefuse(issue.motif));
-      setArchiveIrr({ cle, id: issue.archive.id });
-      setNoteIrr(null);
-    }
-    setResultatHeures(null);
-    setResultatCumul(null);
-    setResultatVoisins(null);
-    setAvancementIrr({ faits: 0, total: prep.total });
-    const calcul = calculerIrradiationHorsFil(demande, (faits, total) => setAvancementIrr({ faits, total }));
-    calculIrrRef.current = calcul;
+    // Archivage du fichier tel quel, avec sa source (une seule fois par lecture et par source), puis calcul hors fil.
+    const lecture = meteoIrr!;
     const entrees = entreesHeures;
     const planche = indexPlanches.courante;
-    void calcul.issue.then((issue) => {
-      if (calculIrrRef.current !== calcul) return;
-      calculIrrRef.current = null;
-      setAvancementIrr(null);
-      if (entreesHeuresRef.current !== entrees) return setNoteIrr(t("planche.f17.heures.perime"));
-      if (!issue) return setNoteIrr(t("planche.f17.heures.annule"));
-      if (issue.genre === "erreur") return setNoteIrr(t("planche.f17.heures.erreur", { m: issue.message }));
-      if (issue.genre === "refus") return setNoteIrr(texteRefusIrradiation(issue, ecartMaxIrr));
-      setResultatIrr({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces, revision: entrees, planche });
+    const modele = histRef.current.present.modele;
+    const noms = nomsFacesHeures(faces);
+    // Posée avant le lancement : une issue immédiate la retire toujours après.
+    setDemandeIrr({ lecture, distance: distanceMeteoIrr });
+    execution.lancer({
+      lecture,
+      source: sourceIrr.trim(),
+      demande,
+      total: prep.total,
+      estActuelle: () => entreesHeuresRef.current === entrees && histRef.current.present.modele === modele,
+      onArchivage: setArchivageIrr,
+      onAvancement: (faits, total) => {
+        if (faits === 0) {
+          setResultatHeures(null);
+          setResultatCumul(null);
+          setResultatVoisins(null);
+        }
+        setAvancementIrr({ faits, total });
+      },
+      onIssue: (issue) => {
+        setDemandeIrr(null);
+        setArchivageIrr(false);
+        setAvancementIrr(null);
+        if (issue.genre === "archivage") return setNoteIrr(texteArchivageRefuse(issue.motif));
+        if (issue.genre === "perime") return setNoteIrr(t("planche.f17.heures.perime"));
+        if (issue.genre === "annule") return setNoteIrr(t("planche.f17.heures.annule"));
+        if (issue.genre === "erreur") return setNoteIrr(t("planche.f17.heures.erreur", { m: issue.message }));
+        if (issue.genre === "refus") return setNoteIrr(texteRefusIrradiation(issue, ecartMaxIrr));
+        setNoteIrr(null);
+        setResultatHeures(null);
+        setResultatCumul(null);
+        setResultatVoisins(null);
+        setResultatIrr({ resultat: issue.resultat, fichier: lecture.nom, noms, faces, revision: entrees, planche });
+      },
     });
   };
-  const annulerIrradiation = () => {
-    const c = calculIrrRef.current;
-    if (!c) return;
-    calculIrrRef.current = null;
-    c.annuler();
-    setAvancementIrr(null);
-    setNoteIrr(t("planche.f17.heures.annule"));
-  };
-  useEffect(() => () => calculIrrRef.current?.annuler(), []);
-  // Entrées modifiées (modèle, Emplacement, nord, année) : calcul annulé ou résultat retiré, comme pour les heures.
+  const annulerIrradiation = () => executionIrrRef.current!.arreter("annule");
+  // Planche quittée : ni travailleur lancé par une réponse tardive, ni travailleur laissé en marche.
+  useEffect(() => () => executionIrrRef.current?.abandonner(), []);
+  // Entrées modifiées (modèle, Emplacement, nord, année) : demande arrêtée ou résultat retiré, comme pour les heures.
   useEffect(() => {
-    const c = calculIrrRef.current;
-    if (c) {
-      calculIrrRef.current = null;
-      c.annuler();
-      setAvancementIrr(null);
-      setNoteIrr(t("planche.f17.heures.perime"));
-    }
+    executionIrrRef.current!.arreter("perime");
     if (resultatIrr) {
       setCarteRetiree({ analyse: "irradiation", planche: resultatIrr.planche });
       setResultatIrr(null);
@@ -7936,20 +7950,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteCumul(null);
     setAvancementCumul({ faits: 0, total: grilleHeures?.ok ? grilleHeures.total : 0 });
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
-    const calcul = calculerOmbresCumuleesHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => setAvancementCumul({ faits, total }));
+    const calcul = calculerOmbresCumuleesHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => {
+      if (calculCumulRef.current === calcul) setAvancementCumul({ faits, total });
+    });
     calculCumulRef.current = calcul;
-    const entrees = entreesHeures;
-    const planche = indexPlanches.courante;
+    const revision = revisionHeures;
     void calcul.issue.then((issue) => {
       if (calculCumulRef.current !== calcul) return;
       calculCumulRef.current = null;
       setAvancementCumul(null);
-      if (entreesHeuresRef.current !== entrees) return setNoteCumul(t("planche.f17.heures.perime"));
+      if (revisionHeuresRef.current !== revision) return setNoteCumul(t("planche.f17.heures.surcouche-retiree"));
       if (!issue) return setNoteCumul(t("planche.f17.heures.annule"));
       if (issue.genre === "erreur") return setNoteCumul(t("planche.f17.heures.erreur", { m: issue.message }));
       if (issue.genre === "refus") return setNoteCumul(issue.refus === "nuit" ? t("planche.f17.cumul.refus.nuit") : issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
       setResultatHeures(null);
-      setResultatCumul({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces, revision: entrees, planche });
+      setResultatCumul({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces, revision, planche: revision.planche });
     });
   };
   const annulerCumul = () => {
@@ -19807,7 +19822,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         ) : carteRetiree?.planche === indexPlanches.courante && (() => {
           const { titre, avancement, note, lancer } = ({
             heures: { titre: "planche.f17.heures.section", avancement: avancementHeures, note: noteHeures, lancer: lancerHeures },
-            irradiation: { titre: "planche.f17.irradiation.section", avancement: avancementIrr, note: noteIrr, lancer: lancerIrradiation },
+            irradiation: { titre: "planche.f17.irradiation.section", avancement: avancementIrr, note: noteIrr ?? (archivageIrr ? t("planche.f17.irradiation.archivage.en-cours") : null), lancer: lancerIrradiation },
             cumul: { titre: "planche.f17.cumul.section", avancement: avancementCumul, note: noteCumul, lancer: lancerCumul },
             voisins: { titre: "planche.f17.voisins.section", avancement: avancementVoisins, note: noteVoisins, lancer: lancerVoisins },
           } as const)[carteRetiree.analyse];
@@ -21990,7 +22005,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               </>
             )}
             {panneau === "chiffrage" && (
-              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} lecture={readOnly || sessionUi !== null}
+              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} classe={(hist.present.modele.annotations?.classementMetre?.categories.length ?? 0) > 0} lecture={readOnly || sessionUi !== null}
                 source={!readOnly && sessionUi === null ? sourceChiffrageRef.current : null} />
             )}
             {panneau === "metre-classe" && (
@@ -22679,10 +22694,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                         setAlbedoIrr({ valeur, source });
                       }}
                       calculer={boutonSoleil("irradiation", false, true)}
-                      motifCalcul={noteIrr ? null : motifIrradiation}
+                      motifCalcul={noteIrr || avisLectureIrr || archivageIrr ? null : motifIrradiation}
+                      archivage={archivageIrr}
                       avancement={avancementIrr}
                       onAnnuler={annulerIrradiation}
+                      avisLecture={avisLectureIrr}
                       refus={noteIrr}
+                      fichierResultat={resultatIrr?.fichier ?? null}
                       resultat={resultatIrr?.resultat ?? null}
                       nomsResultat={resultatIrr?.noms ?? []}
                       superposition={superpositionIrr}

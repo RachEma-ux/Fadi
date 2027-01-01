@@ -3,13 +3,13 @@
  *
  * Banc B8.2a : la régénération du lot d'un jalon dépasse 1 s dès une archive de 2 Mio. Elle tournait dans la requête, sur
  * la boucle de l'API, sous les verrous du projet et du jalon. Elle tourne désormais dans un processus neuf, entre deux
- * transactions courtes de la route : aucun verrou n'est tenu pendant le calcul. Le processus, son délai, sa mémoire et la
- * file d'attente sont ceux des lectures de fichiers (`lecture-a-part.ts`) : un seul mécanisme pour tout calcul lourd de
- * l'API. La sortie est validée ; une panne ou un délai est un refus motivé, jamais un lot partiel. Contrat HTTP inchangé.
+ * transactions courtes de la route : aucun verrou n'est tenu pendant le calcul. Le processus, sa mémoire et sa place de
+ * calcul sont ceux des lectures de fichiers (`lecture-a-part.ts`). Les émissions passent une par une dans leur propre file :
+ * plus longues, elles ne retiennent pas les lectures. La sortie est validée ; une panne ou un délai est un refus motivé, jamais un lot partiel. Contrat HTTP inchangé.
  */
 import { createHash } from "node:crypto";
 import { LIMITE_ARCHIVE_C5 } from "@parcours/sandbox-planche-model";
-import { avecPlaceDeLecture, executerAPart } from "./lecture-a-part.js";
+import { avecPlaceDeLecture, executerAPart, fileEmissions } from "./lecture-a-part.js";
 
 /** Borne d'une régénération (banc B8.2a : quelques secondes à la limite de 5 Mio sur le conteneur de mesure). */
 export const DELAI_EMISSION_C5_MS = 60_000;
@@ -45,7 +45,7 @@ export const EMISSIONS_PAR_COMPTE = 4;
 const parCompte = new Map<string, Map<string, Promise<IssueEmissionC5>>>();
 
 /**
- * Régénère le lot d'un jalon à part ; ne lève jamais. Le calcul attend son tour dans la file des lectures.
+ * Régénère le lot d'un jalon à part ; ne lève jamais. Le calcul attend son tour dans la file des émissions.
  * Le même partage envoyé deux fois à la fois (double appui, envoi répété) ne se calcule qu'une fois : les deux demandes
  * reçoivent le même lot. Un autre partage du même compte passe après le précédent ; une lecture de fichier en cours de ce
  * compte ne le refuse pas. Au-delà de `EMISSIONS_PAR_COMPTE`, ou si la file est pleine, il est refusé
@@ -76,7 +76,7 @@ async function regenerer(compte: string, octets: Buffer, o: { delaiMs?: number; 
     production: o.cible ?? new URL("./planche-c5-emission.worker.js", import.meta.url),
     octets,
     delai: o.delaiMs ?? DELAI_EMISSION_C5_MS,
-  })));
+  })), fileEmissions);
   if (!issue || issue.etat === "indisponible") return indisponible;
   if (issue.etat === "interrompue") return { ok: false, motif: "emission_delai" };
   return motifSortieEmissionC5(issue.reponse) === null ? issue.reponse as SortieEmissionC5 : indisponible;

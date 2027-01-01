@@ -339,7 +339,7 @@ const AJOUTS = {
     // Références de pièces et arbre des assemblages (B12, extension additive consignée).
     "cleReference", "doublonDeReference", "libelleProvenance", "numerosAssemblages", "piecesDeReference", "referencePrise", "sousAssemblagesDe",
     // Version du calcul des documents dérivés (PLA-064, CPT-086, `documents/version-calcul.ts`) : sans effet sur le modèle.
-    "VERSION_INITIALE", "VERSION_CALCUL_DESSINS", "VERSION_CALCUL_IFC", "entreesVersionnees",
+    "VERSION_INITIALE", "VERSION_CALCUL_DESSINS", "VERSION_CALCUL_IFC", "VERSION_CALCUL_QUANTITES", "empreinteQuantites", "entreesVersionnees",
     // Accord des noms comptés dans les textes d'interface (`accord.test.ts`), sans effet sur le modèle.
     "accord",
     // Nom saisi d'un objet dans la comparaison de versions et les conflits (X-416).

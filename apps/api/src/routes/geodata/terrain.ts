@@ -8,6 +8,7 @@
  * (404). Réponses privées (`private`), jamais un cache public. `GEODATA_TERRAIN_ENABLED=false` ferme tout (404).
  * Chaque résultat numérique porte sa source : version, pas, référence verticale, état de qualité, étiquette, attribution.
  */
+import { existsSync } from "node:fs";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type EnveloppeSiteGeoData, type ProduitTerrain } from "@parcours/geodata-model";
@@ -29,6 +30,8 @@ import {
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
 import { demanderExport, equidistanceAdmise, baseCourbes, exportDuDemandeur } from "../../lib/geodata/terrain/exports.js";
+import { cleObjetTerrain, lireConfigDerives, lireEtatCopie, OUVERTURE_COPIE_MAX_MS } from "../../lib/geodata/terrain/stockage-derives.js";
+import { envoyerFichier } from "../../lib/stockage-objet/index.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 
 export const terrainRouter = Router();
@@ -339,7 +342,31 @@ terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {
   }
   await journal(req.user!.id, "terrain.export.telechargement", e.id, "succes", { versionId: e.terrain_version_id });
   res.setHeader("Cache-Control", "private, no-store");
-  res.download(stockage().chemin(e.cle_stockage), e.nom_fichier ?? "export");
+  const chemin = stockage().chemin(e.cle_stockage);
+  // Fichier perdu sur le volume et copie activée (E28) : mêmes contrôles ci-dessus, octets vérifiés contre la base.
+  if (e.empreinte && e.taille !== null && !existsSync(chemin) && lireConfigDerives()) {
+    res.attachment(e.nom_fichier ?? "export");
+    try {
+      await envoyerFichier(res, { content: null, objetCle: cleObjetTerrain(e.cle_stockage) }, { sha256: e.empreinte, taille: e.taille }, undefined, OUVERTURE_COPIE_MAX_MS);
+    } catch (e2) {
+      // La personne lit « momentanément indisponible » ; l'exploitant doit savoir quel fichier, et si la copie est altérée.
+      console.error(`Export absent du volume, copie illisible : ${e.cle_stockage} (${(e2 as Error).message}).`);
+      res.removeHeader("Content-Disposition");
+      throw new ServiceRefuse(503, "fichier_indisponible", "Le fichier de cet export est momentanément indisponible : réessayer plus tard ou le demander de nouveau.");
+    }
+    return;
+  }
+  res.download(chemin, e.nom_fichier ?? "export");
+}));
+
+/** État de la copie des dérivés (E28) : fichiers en défaut nommés, tels que le travailleur les a consignés en dernier. */
+terrainRouter.get("/terrain/administration/copie", service(async (req, res) => {
+  if (!(await capacites(req.user!.id)).has("publier-version")) {
+    await journal(req.user!.id, "admin.refuse", req.path, "refus", { capacites: ["publier-version"] });
+    throw new ServiceRefuse(403, "forbidden", "Rôle GeoData « responsable-publication » requis.");
+  }
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ active: lireConfigDerives() !== null, etat: await lireEtatCopie(pool) });
 }));
 
 /** Publication d'une version acceptée, ou retour arrière vers une version remplacée (responsable de publication). */

@@ -97,3 +97,13 @@ chaque scénario une fois.
   deux places de calcul.
 - Les lecteurs s'arrêtent d'eux-mêmes au-delà de 1 536 Mo ensemble. L'import des fiches n'entre pas dans cette surveillance.
 - Non évalué : la mémoire de l'API elle-même sous charge, un fichier à la taille limite, et le serveur de préproduction.
+
+## 7. Banc isolé : plus de secret à poser (25.12.2026)
+
+Le workflow `b0e-serveur.yml` n'utilise plus `B0E_POSTGRES_PASSWORD`. Le conteneur jetable démarre, vide et en boucle
+locale, avec un mot de passe d'amorçage déduit du numéro de passage ; avant toute migration, `b0e-serveur.mjs` le remplace
+par 32 octets tirés au sort, gardés en mémoire et transmis par l'entrée standard de `psql`. Il disparaît avec le conteneur.
+
+Joué deux fois dans le conteneur cloud (Docker, `postgis/postgis:16-3.4`, variables GitHub simulées) : E1 à E5 et reprise
+du travailleur observés, amorce refusée après le remplacement, conteneur détruit. **Le workflow lui-même n'a pas encore
+tourné** : il ne se lance que depuis `main`.

@@ -569,7 +569,7 @@ function remplacerToiture(m:Modele,t:Toiture,changement:Partial<ParametresToitur
   const remplace=modifierAnnotations(repris,a=>{
     delete a.toitures[r.id];
     a.toitures[id]={...nouvelle,id,signature,...(lucarnes?{lucarnes}:{})};
-    reporterClassementOccurrence(a, t.occurrence, nouvelle.occurrence);
+    reporterClassementOccurrence(a, m, t.occurrence, nouvelle.occurrence);
   }).modele;
   return appliquerLiaisonsMurs({ok:true,id,modele:remplace},[...new Set([...mursLiesToiture(m,id),...(changement.murs??[])])]);
 }

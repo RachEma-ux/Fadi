@@ -46,17 +46,16 @@ function configurer() {
     && envCI.RUNNER_ENVIRONMENT === "self-hosted" && process.platform === "linux", "Contexte GitHub Actions inattendu.");
   const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: tentative, B0E_POSTGRES_ID: service,
     B0E_POSTGRES_NETWORK: reseau, B0E_POSTGRES_PORT: port, GITHUB_SHA: sha,
-    RUNNER_TEMP: temporaire, GITHUB_STEP_SUMMARY: resume, B0E_POSTGRES_PASSWORD: motDePasseAdmin } = envCI;
+    RUNNER_TEMP: temporaire, GITHUB_STEP_SUMMARY: resume } = envCI;
   verifier(/^\d+$/.test(run ?? "") && /^\d+$/.test(tentative ?? "") && /^[a-f0-9]{40}$/.test(sha ?? "")
     && /^[a-f0-9]{64}$/.test(service ?? "") && /^github_network_[a-f0-9]+$/.test(reseau ?? "")
     && port === String(PORT_DB) && temporaire && resume && envCI.PATH, "Identité ou port du service non attesté.");
-  // Aucun mot de passe littéral : l'administrateur du service jetable vient du secret de CI B0E_POSTGRES_PASSWORD.
-  verifier(typeof motDePasseAdmin === "string" && motDePasseAdmin.length >= 16,
-    "Secret B0E_POSTGRES_PASSWORD absent ou trop court (16 caractères au moins).");
   verifier(!existsSync(join(RACINE, ".env")), "Configuration locale .env présente dans le checkout.");
   const base = `fadi_b0e_${run}_${tentative}`;
   verifier(base.length <= 63, "Identifiant de base trop long.");
-  return { run, tentative, service, reseau, base, sha, temporaire, resume, motDePasseAdmin };
+  // Aucun secret de dépôt : la base est jetable. Le banc tire au sort le mot de passe de son administrateur, le pose dans
+  // le conteneur attesté (voir « executer ») et ne le garde qu'en mémoire.
+  return { run, tentative, service, reseau, base, sha, temporaire, resume, motDePasseAdmin: randomBytes(32).toString("hex") };
 }
 
 function commande(fichier, args, options = {}) {
@@ -373,7 +372,6 @@ async function executer(c, dossier, enfants, rapport, etape) {
   psqlService(c, `CREATE SCHEMA b0e_identite;
     CREATE TABLE b0e_identite.service (jeton text NOT NULL);
     INSERT INTO b0e_identite.service VALUES (:'marqueur');`, ["-v", `marqueur=${marqueur}`]);
-  rapport.postgres = { imageId, ...await attesterBase(c, marqueur) };
   // Le journal du service est imprimé par le runner : une requête en erreur (ALTER ROLE … PASSWORD compris) n'y est
   // jamais recopiée. Réglage écrit dans le PGDATA jetable, donc conservé à travers la coupure E3.
   psqlService(c, "ALTER SYSTEM SET log_min_error_statement = 'panic'; SELECT pg_reload_conf();");
@@ -381,6 +379,11 @@ async function executer(c, dossier, enfants, rapport, etape) {
     "exec", c.service, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-U", UTILISATEUR_ADMIN, "-d", c.base,
     "-c", "SHOW log_min_error_statement;"], signal, "La configuration du journal PostgreSQL n’est pas observable.") === "panic",
   "Le journal du service recopierait les requêtes en erreur.", CONNEXION_MS, 200);
+  // Remplace le mot de passe d'amorçage du workflow, déductible du numéro de run. La requête passe par l'entrée standard
+  // de psql : le nouveau mot de passe n'apparaît ni dans les arguments d'un processus ni dans l'environnement.
+  psqlService(c, `ALTER ROLE ${UTILISATEUR_ADMIN} PASSWORD '${c.motDePasseAdmin}';`);
+  rapport.postgres = { imageId, ...await attesterBase(c, marqueur) };
+  rapport.postgres.motDePasseAdmin = "tiré au sort par le banc";
   rapport.postgres.requetesEnErreurJournalisees = false;
 
   etape.nom = "migrations";

@@ -107,15 +107,18 @@ export async function contenuFichier(ligne: LigneFichier, attendu: Attendu = {})
 /**
  * Envoie un fichier dans la réponse (en-têtes déjà posés par l'appelant). En base : `envoyerOctets` (comportement
  * d'origine de la route). Stockage objet : flux de l'objet, sans le garder en mémoire, vérifié en route (empreinte et
- * taille ; en cas d'écart, la réponse est interrompue avant le dernier morceau).
+ * taille ; en cas d'écart, la réponse est interrompue avant le dernier morceau). `ouvertureMaxMs` borne l'attente du
+ * premier octet, pas la durée du téléchargement.
  */
-export async function envoyerFichier(res: Response, ligne: LigneFichier, attendu: Attendu, envoyerOctets: (octets: Buffer) => void = (b) => void res.end(b)): Promise<void> {
+export async function envoyerFichier(res: Response, ligne: LigneFichier, attendu: Attendu, envoyerOctets: (octets: Buffer) => void = (b) => void res.end(b), ouvertureMaxMs?: number): Promise<void> {
   if (ligne.content) {
     envoyerOctets(controler(Buffer.from(ligne.content), attendu, "fichier en base"));
     return;
   }
   if (!ligne.objetCle) throw new FichierCorrompu("fichier sans contenu ni clé d'objet");
-  const o = await piloteObjet().ouvrir(ligne.objetCle);
+  const attente = ouvertureMaxMs === undefined ? null : new AbortController();
+  const minuterie = attente && setTimeout(() => attente.abort(new Error("ouverture trop longue")), ouvertureMaxMs);
+  const o = await (attente ? piloteObjet().sousSignal(attente.signal) : piloteObjet()).ouvrir(ligne.objetCle).finally(() => { if (minuterie) clearTimeout(minuterie); });
   const taille = attendu.taille ?? o.taille;
   const sha = attendu.sha256 ?? o.sha256;
   if (attendu.taille != null && o.taille !== null && o.taille !== attendu.taille) {
