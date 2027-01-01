@@ -72,7 +72,7 @@ import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { contourZoneEtude, estimationRevision05, resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-contexte.js";
 import {
-  confirmerRecit05, diagrammesCitesLisibles, diagrammesHorsZone, relireRecit05, resultatsCites05, type CarteIndisponible,
+  confirmerRecit05, diagrammesCitesLisibles, diagrammesHorsContour, relireRecit05, resultatsCites05, type CarteIndisponible,
 } from "../lib/studio05-recit-relecture.js";
 import { confirmerDocument, fichierDuDocument, limiteRetenueProjet, limiteServie, projetPermis05 } from "../lib/studio05-limite-emprise.js";
 import { identiteDeProjet, identitesDeProjets, NOM_MASQUE, publicationPour, type IdentiteDeProjet } from "../lib/position-projet.js";
@@ -204,8 +204,8 @@ export async function sourcesEncoreAutorisees(ex: Executeur, auteur: string, p: 
 export async function droitsCourantsPublication05(ex: Executeur, auteur: string, p: PublicationSite, geste: GestePublication):
   Promise<"source_reference_unavailable" | "recit_reference_unavailable" | null> {
   if (!await sourcesEncoreAutorisees(ex, auteur, p, geste)) return "source_reference_unavailable";
-  // G7-020 : même règle qu'au gel, sans requête.
-  if (diagrammesHorsZone(p.rapport.recit, p.rapport.contexteSite).length > 0) return "recit_reference_unavailable";
+  // G7-020 : même règle qu'au gel.
+  if ((await diagrammesHorsContour(ex, auteur, p.rapport.recit, p.rapport.contexteSite)).length > 0) return "recit_reference_unavailable";
   if (!await diagrammesCitesLisibles(ex, auteur, p.rapport.recit)) return "recit_reference_unavailable";
   return null;
 }
@@ -313,7 +313,7 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     try {
       const { configuration } = lireConfigurationStockee(pre.configuration);
       cartes = recitCitable(configuration);
-      horsZone = diagrammesHorsZone(cartes, configuration.contexteSite);
+      horsZone = await diagrammesHorsContour(undefined, utilisateur, cartes, configuration.contexteSite);
     } catch {
       // Configuration illisible : refusée dans la transaction, avec son propre code.
     }
@@ -369,7 +369,7 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     const forme = saisie.forme ? await contourZoneEtude(ex, utilisateur, selection) : null;
     if (saisie.forme && !forme) return { statut: 422 as const, code: "forme_indisponible" };
     // Récit : ce que la relecture complète a lu n'a pas changé (verrou partagé, sans calcul).
-    const horsZone = diagrammesHorsZone(cartes, configuration.contexteSite);
+    const horsZone = await diagrammesHorsContour(ex, utilisateur, cartes, configuration.contexteSite);
     const changees = horsZone.length > 0 ? horsZone : await confirmerRecit05(ex, utilisateur, id, cartes);
     if (changees.length > 0) return { statut: 422 as const, code: "recit_reference_unavailable", cartes: changees };
     const compose = composerRapportSite(

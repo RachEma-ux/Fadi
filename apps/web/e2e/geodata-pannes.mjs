@@ -213,9 +213,14 @@ try {
   check("reprise après annulation : le calcul suivant aboutit", (await analyses()) === 3);
 
   // --- 1 bis. Reprise du fournisseur, à la fin du recul ---
+  // La reprise suit le geste de la personne (`reprendre`) : sur une machine lente, les étapes 2 et 3 peuvent finir après
+  // le recul (main 480f02cb, 1.1.2027 : 91 s). Le délai permis se compte donc depuis le plus tardif des deux, fin du recul
+  // ou premier geste ; la borne basse (rien avant la fin du recul) reste comptée depuis la panne.
+  const gesteReprise = Date.now();
   const lue = await reprendre(page);
   const repriseS = (fournisseur.recues[1].t - finPanne) / 1000;
-  check("reprise du fournisseur : le bloc se lit en entier dès la fin du recul", fournisseur.recues.length === 10 && repriseS >= RECUL_S - 0.5 && repriseS < RECUL_S + 30, `${secondes(repriseS * 1000)} après la panne ; ${lue.resume}`);
+  const apresAttenteS = (fournisseur.recues[1].t - Math.max(finPanne + RECUL_S * 1000, gesteReprise)) / 1000;
+  check("reprise du fournisseur : le bloc se lit en entier dès la fin du recul", fournisseur.recues.length === 10 && repriseS >= RECUL_S - 0.5 && apresAttenteS < 30, `${secondes(repriseS * 1000)} après la panne, ${secondes(Math.max(0, gesteReprise - finPanne))} au premier geste ; ${lue.resume}`);
 
   // --- 4. Réseau coupé ---
   let demandes = 0;
@@ -273,9 +278,12 @@ try {
   check("reprise : la même analyse aboutit", (await analyses()) === 5);
 
   // --- 5 bis. Reprise du fournisseur muet ---
+  // Même règle qu'en 1 bis : le délai permis part de la fin du recul, ou du premier geste s'il vient après.
+  const gesteMuet = Date.now();
   await reprendre(page);
   const repriseMuet = (fournisseur.recues[20].t - finSilence) / 1000;
-  check("reprise du fournisseur muet : le bloc se lit dès la fin du recul", fournisseur.recues.length === REQUETES && repriseMuet >= RECUL_S - 0.5 && repriseMuet < RECUL_S + 30, `${secondes(repriseMuet * 1000)} après la fin du délai`);
+  const apresAttenteMuet = (fournisseur.recues[20].t - Math.max(finSilence + RECUL_S * 1000, gesteMuet)) / 1000;
+  check("reprise du fournisseur muet : le bloc se lit dès la fin du recul", fournisseur.recues.length === REQUETES && repriseMuet >= RECUL_S - 0.5 && apresAttenteMuet < 30, `${secondes(repriseMuet * 1000)} après la fin du délai, ${secondes(Math.max(0, gesteMuet - finSilence))} au premier geste`);
 
   // --- 7. Quota du jour ---
   await centrer(page, "Pré Ouest");

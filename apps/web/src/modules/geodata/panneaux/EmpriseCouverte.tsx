@@ -150,6 +150,7 @@ export function EmpriseCouverte({ onFermer }: { onFermer(): void }) {
           {lu.total > toutes.length && <p role="status" className="gd-alerte" data-emprise-incomplete>{`Liste incomplète : ${nombre(toutes.length)} versions publiées affichées sur ${nombre(lu.total)}. Celles sans emprise déclarée passent en premier ; la recherche ne porte que sur les versions affichées.`}</p>}
           {cherche !== "" && !vues.length && <p role="status">Aucune source ne correspond à cette recherche.</p>}
           <h3>{`À déclarer (${sans.length})`}</h3>
+          {cherche !== "" && !sans.length && <p className="gd-discret">Aucune source à déclarer.</p>}
           {!cherche && !sans.length && <p className="gd-discret">Toutes les versions publiées ont une emprise déclarée.</p>}
           <ul className="gd-liste gd-gabarits">
             {sans.map((v) => (

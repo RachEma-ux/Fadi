@@ -3335,7 +3335,6 @@
 "{0} m³ (partiel : {1} non évalués)": "{0} m³ (partial: {1} not evaluated)",
 "{0} m³": "{0} m³",
 "Métré non joint.": "Quantity take-off not attached.",
-"Rapport de fidélité joint ({0} feuille(s)).": "Fidelity report attached ({0} sheet(s)).",
 "Rapport de fidélité non joint.": "Fidelity report not attached.",
 "Modifier le dossier": "Edit the dossier",
 "Nouveau dossier": "New dossier",
@@ -27796,5 +27795,17 @@
 "Votre site privé actif n'apparaît pas dans le fichier. Le cadrage est arrondi pour ne pas indiquer sa place.": "Your active private site does not appear in the file. The framing is rounded so that it does not show where the site is.",
 "Site privé masqué : ni son contour, ni son nom, ni sa place exacte ne figurent dans le fichier.": "Private site hidden: neither its outline, its name nor its exact position is in the file.",
 "Une zone d'étude de même étendue que le site est masquée aussi.": "A study zone with the same extent as the site is hidden too.",
-"Le filtre suit une zone de même étendue que votre site privé : retirez ce filtre avant d'exporter.": "The filter follows a zone with the same extent as your private site: remove this filter before exporting."
+"Le filtre suit une zone de même étendue que votre site privé : retirez ce filtre avant d'exporter.": "The filter follows a zone with the same extent as your private site: remove this filter before exporting.",
+"Rapport de fidélité joint (1 feuille).": "Fidelity report attached (1 sheet).",
+"Rapport de fidélité joint ({0} feuilles).": "Fidelity report attached ({0} sheets).",
+"Aucune source à déclarer.": "No source to declare.",
+"studio05.catalogue-globe-export/1": "studio05.catalogue-globe-export/1",
+"Version du catalogue du globe (JSON)": "Globe catalogue version (JSON)",
+"Copie sur l’appareil d’une version gardée du catalogue du globe de Studio 05": "Copy on the device of a kept version of the Studio 05 globe catalogue",
+"Instantané daté avec sa provenance et son attribution ; Studio ne relit pas ce fichier, qui ne porte aucune donnée du projet.": "Dated snapshot with its provenance and attribution; Studio does not read this file back, and it carries no project data.",
+"Version du catalogue du globe": "Globe catalogue version",
+"Référence, date de l’instantané, attribution, empreinte de l’archive si elle est connue, pays, fournisseurs, notices et notices retirées.": "Reference, snapshot date, attribution, archive fingerprint if known, countries, providers, records and withdrawn records.",
+"Test du catalogue du globe (version entière et provenance).": "Globe catalogue test (whole version and provenance).",
+"Version du catalogue du globe (studio05.catalogue-globe-export/1)": "Globe catalogue version (studio05.catalogue-globe-export/1)",
+"Instantané daté du catalogue, avec sa provenance ; aucune donnée du projet.": "Dated snapshot of the catalogue, with its provenance; no project data."
 }

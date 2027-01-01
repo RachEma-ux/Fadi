@@ -229,7 +229,7 @@ export async function appelerProfilsImpression(
     r = await fetch(`${ADRESSE_PROFILS_IMPRESSION}${requete}`, {
       method: methode,
       credentials: "include", cache: "no-store",
-      headers: { Accept: "application/json", "X-Fadi-Compte": encodeURIComponent(compte), ...(methode === "PUT" ? { "Content-Type": "application/json" } : {}) },
+      headers: { Accept: "application/json", "X-Fadi-Compte-Affiche": encodeURIComponent(compte), ...(methode === "PUT" ? { "Content-Type": "application/json" } : {}) },
       ...(methode === "PUT" ? { body: JSON.stringify(donnees) } : {}),
       ...(signal ? { signal } : {}),
     });
