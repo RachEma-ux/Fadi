@@ -129,13 +129,6 @@ const MOTIFS_SANS_ACTIVATION = [
   "Couverture effective non vérifiée", "Qualité non évaluée",
 ];
 
-/**
- * Parcours complet d'un plan d'acquisition, sans rien simuler : refus motivé avant activation, activation, brouillon
- * admissible, autorisation, lancement, exécution par le travailleur, puis annulation d'un second plan et refus après
- * révocation. Deux comptes distincts : `preparation` (gestionnaire de données) et `autorisation` (responsable de
- * publication). `travailler` lance le travailleur d'acquisition et rend sa sortie. Les plans restés ouverts et
- * l'activation sont retirés à la fin, même après un échec : la recette se rejoue sur la même base.
- */
 /** Relevé d'une page bloquée : chaque lecture est bornée à 5 s, pour qu'une page qui ne répond plus ne bloque pas le relevé. */
 async function releverBlocage(page, sortie, nom) {
   const borne = (promesse) => Promise.race([promesse, new Promise((fin) => setTimeout(() => fin("sans réponse en 5 s"), 5000))]);
@@ -158,6 +151,13 @@ async function releverBlocage(page, sortie, nom) {
   return { contextes: contextes.length, pages, msEntreImages: images, capture };
 }
 
+/**
+ * Parcours complet d'un plan d'acquisition, sans rien simuler : refus motivé avant activation, activation, brouillon
+ * admissible, autorisation, lancement, exécution par le travailleur, puis annulation d'un second plan et refus après
+ * révocation. Deux comptes distincts : `preparation` (gestionnaire de données) et `autorisation` (responsable de
+ * publication). `travailler` lance le travailleur d'acquisition et rend sa sortie. Les plans restés ouverts et
+ * l'activation sont retirés à la fin, même après un échec : la recette se rejoue sur la même base.
+ */
 export async function verifierParcoursPlan({ preparation, autorisation, base, sortie, travailler }) {
   const { source, fiche } = PARCOURS;
   const entetes = { Origin: new URL(base).origin };
@@ -175,7 +175,7 @@ export async function verifierParcoursPlan({ preparation, autorisation, base, so
     // capture, contextes, pages et cartes ouvertes, et temps entre deux images ; l'erreur d'origine est relancée.
     const mode = (nom) => page.locator(`[data-gd-source-panel] [data-gd-source-mode=${nom}]`).click().catch(async (e) => {
       const releve = await releverBlocage(page, sortie, `source-plan-blocage-${nom}`).catch((r) => ({ releve: `impossible : ${r.message}` }));
-      throw new Error(`${e.message}\n· relevé au blocage ${JSON.stringify(releve)}`);
+      throw new Error(`${e.message}\n· relevé au blocage ${JSON.stringify(releve)}`, { cause: e });
     });
     if (new URL(page.url()).pathname === "/geodata/source") {
       await mode("fournisseurs");
