@@ -44,7 +44,7 @@ describe("GeoData — module autonome (GEO 04)", () => {
         expect(NOYAUX.get(rel(f))!.has(chemin.slice(moteur.length)), i).toBe(true);
       } else {
         // Compute B8.1 (ADR-COMPUTE-01) : primitives neutres des calculs hors du fil principal, sans module ni projet.
-        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$|lib\/calcul\/(hote-worker|protocole-worker|cle-calcul|ordonnanceur)$|lib\/maptiler$|lib\/i18n$)/);
+        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/(use-)?saisie-gardee$|lib\/calcul\/(hote-worker|protocole-worker|cle-calcul|ordonnanceur)$|lib\/au-besoin$|lib\/maptiler$|lib\/i18n$)/);
       }
     }
   });
@@ -60,6 +60,9 @@ describe("GeoData — module autonome (GEO 04)", () => {
     expect(new Set(imports(join(SRC, "lib/i18n/index.ts")))).toEqual(new Set(["./traduire", "./en.json", "./dom"]));
     for (const f of ["traduire.ts", "dom.ts"]) for (const i of imports(join(SRC, "lib/i18n", f))) expect(i, f).toMatch(/^\.\/[\w-]+$/);
   });
+  // Chargement à l'ouverture (PRJ-286) : admis parce qu'il ne connaît que React.
+  it("le chargement au besoin n'importe que React", () => expect(imports(join(SRC, "lib/au-besoin.tsx"))).toEqual(["react"]));
+
   // Ordonnanceur partagé avec Studio (GWS-299) : admis parce qu'il est pur, sans React, ni réseau, ni module.
   it("l'ordonnanceur partagé n'importe que son empreinte, et GeoData l'emploie en un seul endroit", () => {
     // `budget` : un type seul (Compute), effacé à la construction.

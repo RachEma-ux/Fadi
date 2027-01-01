@@ -92,6 +92,8 @@ import { langueNombres } from "./nombres-affiches";
 import { composerPng, ouvrirFenetreImpression, telecharger } from "./export-png";
 import { useUnSeulEnvoi } from "../../lib/use-saisie-gardee";
 import type { DiagrammeOuvert } from "./etat/diagramme-adresse";
+// Styles du diagramme lus avant ceux de la page : l'éditeur, chargé à son ouverture (PRJ-286), garde l'ordre des règles.
+import "./panneaux/diagramme-etude.css";
 import "./geodata.css";
 
 type Onglet = OngletPanneau;

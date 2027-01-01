@@ -23766,6 +23766,7 @@
 "Aucun objet dans la zone": "No feature in the area",
 "Un calque ne peut pas être découpé.": "A layer cannot be clipped.",
 "Délai de calcul dépassé.": "Calculation timed out.",
+"Cette partie n’a pas pu être chargée. Vérifiez la connexion.": "This part could not be loaded. Check the connection.",
 "La zone ou les calques sont trop détaillés pour ce calcul.": "The area or the layers are too detailed for this calculation.",
 "La zone, une source ou la carte n’est plus disponible.": "The area, a source or the map is no longer available.",
 "Le diagramme ou sa carte a été modifié ailleurs.": "The diagram or its map was changed elsewhere.",

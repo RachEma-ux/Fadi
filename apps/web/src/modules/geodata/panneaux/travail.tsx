@@ -10,7 +10,7 @@ import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHO
 import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
-import { DiagrammeEtude } from "./DiagrammeEtude";
+import { DiagrammeAuBesoin } from "./DiagrammeAuBesoin";
 import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
 import { MESSAGES_EPOQUE } from "./diagramme/messages";
 import { ExportContour } from "./ExportContour";
@@ -334,7 +334,7 @@ export function Etudes(p: {
               {z.texte && <p translate="no">{z.texte}</p>}
               {z.nature === "zone" && <>
                 <PlanZone zone={z} />
-                <DiagrammeEtude zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
+                <DiagrammeAuBesoin zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
                   revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                     ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
                   epoqueInitiale={epoque?.zoneId === z.id ? epoque.reference : undefined} surFermeture={() => voirEpoque(null)}
