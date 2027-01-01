@@ -1,0 +1,82 @@
+{
+ "corpus": "p118-exemple-complet",
+ "sha": "39c61dd75353b1b77ce59cf7ed7f3d4488c6fc6f",
+ "date": "2026-12-25T19:10:31.250Z",
+ "n": 30,
+ "fenetre": {
+  "width": 1280,
+  "height": 900
+ },
+ "machine": {
+  "processeur": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "coeurs": 4,
+  "memoireGo": 15.7,
+  "node": "v22.23.5"
+ },
+ "navigateur": "Chromium 158.0.8127.88, sans écran",
+ "parties": {
+  "image": {
+   "gestes": 30,
+   "intervalleEntreImagesMs": {
+    "n": 2536,
+    "p50": 16.7,
+    "p95": 50,
+    "max": 116.6
+   },
+   "p95ParGesteMs": {
+    "n": 30,
+    "p50": 50,
+    "p95": 50.1,
+    "max": 50.1
+   },
+   "dessinProcesseurMs": {
+    "n": 900,
+    "p50": 2.5,
+    "p95": 3.4,
+    "max": 8.5
+   },
+   "scene": {
+    "appels": 303,
+    "triangles": 67624,
+    "moteur": "webgl2"
+   },
+   "tasPlanMo": 20.9,
+   "tas3DMo": 29.5,
+   "tamponsDemandesAWebGLMo": 1.8,
+   "processusALaFin": {
+    "browser": {
+     "processus": 1,
+     "residentMo": 268.7,
+     "creteMo": 279.6
+    },
+    "renderer": {
+     "processus": 3,
+     "residentMo": 483.3,
+     "creteMo": 319.9
+    },
+    "GPU": {
+     "processus": 1,
+     "residentMo": 150.6,
+     "creteMo": 151.2
+    },
+    "network.mojom.NetworkService": {
+     "processus": 1,
+     "residentMo": 150.5,
+     "creteMo": 151
+    },
+    "storage.mojom.StorageService": {
+     "processus": 1,
+     "residentMo": 53.5,
+     "creteMo": 53.5
+    }
+   },
+   "erreursDePage": [],
+   "dureeS": 76
+  }
+ },
+ "nonEvalue": {
+  "carteGraphique": "aucune carte sur ce banc, rendu logiciel : mémoire graphique et temps d'image réels à relever sur un appareil",
+  "telephone": "aucun appareil",
+  "cacheDeCalcul": "le code ne compte ni lectures ni recalculs de ses caches de calcul (E25)"
+ }
+}

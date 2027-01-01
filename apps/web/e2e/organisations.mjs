@@ -29,6 +29,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrire } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const require = createRequire(import.meta.url);
@@ -292,7 +293,7 @@ try {
   await ui.waitForSelector("[data-organisations] h1");
   // Le titre s'affiche avant la réponse de la liste (ou depuis le cache persistant, antérieur à l'organisation créée
   // par l'API) : on attend la ligne (15 s au plus) avant de compter, au lieu de lire la page au premier rendu.
-  await ui.locator(`[data-organisation="${orgId}"]`).first().waitFor({ timeout: 15000 }).catch(() => undefined);
+  await attendu(ui.locator(`[data-organisation="${orgId}"]`).first().waitFor({ timeout: 15000 }), "page Organisations : la ligne est là");
   check("page Organisations : l'organisation est listée", (await ui.locator(`[data-organisation="${orgId}"]`).count()) === 1);
   await axe(ui, "liste des organisations (bureau)");
   await ui.fill('input[name="orgName"]', `Bureau Sud ${RUN}`);
@@ -581,7 +582,7 @@ try {
   // Interface : marques « mandat terminé », état côté projet dans l'espace d'organisation ; téléphone ; passe anglaise.
   await alice.page.goto(`${BASE}/projets/${pid}?module=collaboration`);
   // Le cache de requêtes peut montrer d'abord l'état précédent : on attend la marque de CETTE participation.
-  await alice.page.waitForSelector(`${zone} [data-mandat-termine="${fredPart?.id}"]`, { timeout: 20000 }).catch(() => null);
+  await attendu(alice.page.waitForSelector(`${zone} [data-mandat-termine="${fredPart?.id}"]`, { timeout: 20000 }), "avant « interface : la carte marque « mandat terminé » »");
   check("interface : la carte marque « mandat terminé »", (await alice.page.locator(`${zone} [data-mandat-termine="${fredPart?.id}"]`).count()) === 1);
   check("interface : l'annuaire marque la participation « mandat terminé »", (await alice.page.locator(`tr[data-participant="${fred.email}"] [data-participant-mandat-termine]`).count()) === 1);
   check("interface : état côté projet du nouveau représentant affiché", (await alice.page.locator(`${zone} [data-representant="${propBob.body.mandate.id}"] [data-etat-representant="non_invite"]`).count()) === 1);

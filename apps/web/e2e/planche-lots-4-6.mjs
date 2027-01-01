@@ -12,6 +12,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
+import { attendu as exiger } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -291,7 +292,7 @@ const capture = (nom) => page.screenshot({ path: `${OUT}/planche-${nom}.png` });
   });
   const operer = async (id, attendu, libelle, crees = attendu.length) => {
     if (!(await outil(id))) return;
-    await page.waitForFunction(() => window.fadiPlanche.booleens() === "ok", null, { timeout: 60000 }).catch(() => {});
+    await exiger(page.waitForFunction(() => window.fadiPlanche.booleens() === "ok", null, { timeout: 60000 }), "moteur booléen chargé");
     note(id, "moteur booléen manifold-3d chargé à la demande", (await etat()).booleens === "ok", (await etat()).booleens);
     await cliquer(A); note(id, "1er solide : consigne du 2e", (await page.locator("[data-planche-etat]").textContent()).includes("deuxième"), await page.locator("[data-planche-etat]").textContent());
     await cliquer(B); await page.waitForTimeout(60);

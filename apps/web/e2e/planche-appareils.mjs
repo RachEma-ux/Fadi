@@ -21,6 +21,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -128,7 +129,7 @@ try {
   const texte = async (sel) => (((await page.locator(sel).first().textContent()) ?? "").replace(/\s+/g, " ").trim());
   /** Message de la Planche qui contient `debut` (attendu jusqu'à 10 s), texte nettoyé. */
   const message = async (debut) => {
-    await page.waitForFunction((d) => [...document.querySelectorAll("[data-planche-message]")].some((e) => (e.textContent ?? "").replace(/\s+/g, " ").includes(d)), debut, { timeout: 10000 }).catch(() => undefined);
+    await attendu(page.waitForFunction((d) => [...document.querySelectorAll("[data-planche-message]")].some((e) => (e.textContent ?? "").replace(/\s+/g, " ").includes(d)), debut, { timeout: 10000 }), `message « ${debut} »`);
     const tous = (await page.locator("[data-planche-message]").allTextContents()).map((x) => x.replace(/\s+/g, " ").trim().replace(/^\| /, ""));
     return tous.find((x) => x.includes(debut)) ?? tous.join(" | ");
   };

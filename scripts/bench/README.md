@@ -86,3 +86,13 @@ Ils restent hors de `npm test` et se lancent depuis `apps/api` :
 # B8.2f (CE-08) : actualité des publications Studio, 10, 100 et 500 dossiers
 B82F_BANC=1 B82F_OBJETS=500 B82F_SORTIE=/tmp/b82f.json npx vitest run --config ../../scripts/bench/vitest-banc-api.config.mts
 ```
+
+## Compute Engine sur P.118 (CPT-057, 059, 060, 061, 063, 090)
+
+```sh
+npx tsx scripts/bench/compute-p118-calcul.mts --out <calcul.json>       # calcul seul, 15 s, ni serveur ni base
+BASE_URL=http://localhost:3001 API_LOG=<journal> CHROMIUM_PATH=<chromium> SHA=$(git rev-parse HEAD) OUT=<mesures.json> \
+  node scripts/bench/compute-p118-navigateur.mjs                        # 30 relevés par mesure, instance locale jetable
+```
+
+Résultats et limites : `docs/workstreams/moteur-3d/ce-07/MESURES-P118-E26.md`.

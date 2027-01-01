@@ -10,6 +10,7 @@ import type { Definition, ModeleAtelier } from "../modele.js";
 import { ErreurCommande, lire } from "../commandes/base.js";
 import type { Primitive, Trait } from "./dessin.js";
 import { empreinteDe } from "./empreinte.js";
+import { entreesVersionnees, VERSION_CALCUL_DESSINS } from "./version-calcul.js";
 import { empreinteVue, genererVueDefinition, paramsDeDefinition, type OptionsGeneration, type VueGeneree } from "./vues.js";
 import { genererTableau, TABLEAUX, type SectionTableau, type Tableau, type TypeTableau } from "./tableaux.js";
 import { accord } from "../accord.js";
@@ -404,14 +405,14 @@ const tronquer = (c: string, largeurMm: number) => {
   return c.length > max ? `${c.slice(0, max - 1)}…` : c;
 };
 
-/** Empreinte d'une feuille sans la composer : ses paramètres, l'empreinte de chaque vue placée, le projet. */
+/** Empreinte d'une feuille sans la composer : ses paramètres, l'empreinte de chaque vue placée, le projet, la version du calcul. */
 export function empreinteFeuille(etat: ModeleAtelier, params: ParamsFeuille, projet: Projet): string {
   const vues = params.vues.map((pl) => {
     const d = etat.definitions[pl.vueId];
     return [pl.vueId, d && d.classe === ("vue" as Definition["classe"]) ? empreinteVue(etat, paramsDeDefinition(d)) : null];
   });
   const tableaux = (params.tableaux ?? []).map((t) => [t.type, empreinteTableauPlace(etat, t, params)]);
-  return empreinteDe(tableaux.length ? { params, vues, projet, tableaux } : { params, vues, projet });
+  return empreinteDe(entreesVersionnees(tableaux.length ? { params, vues, projet, tableaux } : { params, vues, projet }, VERSION_CALCUL_DESSINS));
 }
 
 export function composerFeuilleDefinition(etat: ModeleAtelier, id: string, revision: number, projet: Projet, options: OptionsGeneration = {}): FeuilleComposee | null {

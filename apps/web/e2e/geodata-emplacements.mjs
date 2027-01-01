@@ -8,6 +8,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/geodata/captures";
@@ -69,7 +70,7 @@ await page.locator("[data-gd-emplacement-planche]").first().click();
 await page.waitForURL(/\/sandbox/);
 const panneau = page.locator("[data-planche-lieu]");
 await panneau.waitFor({ timeout: 60000 });
-await page.waitForFunction(() => document.querySelector("[data-planche-lieu]")?.getAttribute("data-planche-lieu") === "renseigne", null, { timeout: 30000 }).catch(() => undefined);
+await attendu(page.waitForFunction(() => document.querySelector("[data-planche-lieu]")?.getAttribute("data-planche-lieu") === "renseigne", null, { timeout: 30000 }), "avant « Planche : l'emplacement geoData devient l'Emplacement »");
 const valeur = async (c) => page.locator(`[data-planche-lieu-champ='${c}']`).inputValue();
 check("Planche : l'emplacement GeoData devient l'Emplacement", await panneau.getAttribute("data-planche-lieu") === "renseigne"
   && await valeur("lieu") === "Parcelle Anfa" && await valeur("latitude") === "33,5731" && await valeur("longitude") === "-7,5898" && await valeur("nord") === "12",

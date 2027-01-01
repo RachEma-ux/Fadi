@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/extensions-outil";
@@ -151,7 +152,7 @@ const cliquer = async (page, fx, fy) => {
 
   // Accrochage : le départ du second trait se pose sur l'extrémité du premier (calculé par la Planche).
   await viser(page, 0.6, 0.6);
-  await page.locator(".planche-infobulle, [data-planche-inference]").first().waitFor({ timeout: 5000 }).catch(() => {});
+  await attendu(page.locator(".planche-infobulle, [data-planche-inference]").first().waitFor({ timeout: 5000 }), "avant « longueur saisie : un trait de 3 m exactement, parti de l'extrémité du premier (accrochage … »");
   await cliquer(page, 0.6, 0.6);
   await attendreConsigne(page, "Cliquez le point d'arrivée");
   await viser(page, 0.75, 0.45);

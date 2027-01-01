@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
+import { attendu } from "./lib-attente.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -120,7 +121,7 @@ let r = await commandes("Mur et gaine traversante", [
 let col = (await api("get", `/projects/${pid}/atelier/collisions`)).body?.collisions ?? [];
 check("collision entre ontologies : la gaine (réseau) traverse le mur (bâtiment) → signalée (volume commun 0,024 m³), jamais corrigée", r.status === 200 && col.filter((c) => c.type === "ontologies" && c.objets.includes("gaine-c") && c.objets.includes("mur-c")).length === 1, JSON.stringify(col).slice(0, 300));
 await recharger();
-await page.waitForSelector('.mod-collisions [data-collision="ontologies"]', { timeout: 30000 }).catch(() => {});
+await attendu(page.waitForSelector('.mod-collisions [data-collision="ontologies"]', { timeout: 30000 }), "avant « Modifications : la collision gaine × mur est listée (« réservation ou déplacement à … »");
 check("Modifications : la collision gaine × mur est listée (« réservation ou déplacement à décider »)", (await page.locator('[data-collision="ontologies"]').count()) >= 1 && /réservation ou déplacement/.test((await page.locator('[data-collision="ontologies"]').first().textContent()) ?? ""));
 await page.screenshot({ path: `${OUT}/p2-coordination-collision.png` });
 
@@ -186,7 +187,7 @@ check("sans source, le bouton Déclarer reste inactif (aucune densité n'est con
 await page.locator("[data-piece-mv-source]").fill("fiche matière acier S235 (fournisseur, déclarée)");
 await page.locator("[data-piece-mv-appliquer]").click();
 await enregistre();
-await page.waitForFunction(() => /kg/.test(document.querySelector("[data-piece-masse]")?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction(() => /kg/.test(document.querySelector("[data-piece-masse]")?.textContent ?? ""), null, { timeout: 15000 }), "avant « masse volumique déclarée avec sa source : masse 3 140 kg (0,4 m³ × 7 850) et tenseur … »");
 const masse = (await page.locator("[data-piece-masse]").textContent()) ?? "";
 check("masse volumique déclarée avec sa source : masse 3 140 kg (0,4 m³ × 7 850) et tenseur d'inertie au centre affichés", /3\s?140/.test(masse) && /fiche matière/.test(masse) && /kg·m²/.test((await page.locator("[data-piece-inertie]").textContent()) ?? ""), masse);
 await choisirObjet("Potence", "[data-fiche-assemblage]");
@@ -209,7 +210,7 @@ await choisirObjet("Coque C (surface libre)", "[data-fiche-surface-libre]");
 const faces0 = (await page.locator("[data-surface-subdivision]").textContent()) ?? "";
 await page.locator("[data-surface-niveaux-fiche]").fill("1");
 await enregistre();
-await page.waitForFunction((avant) => (document.querySelector("[data-surface-subdivision]")?.textContent ?? "") !== avant, faces0, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction((avant) => (document.querySelector("[data-surface-subdivision]")?.textContent ?? "") !== avant, faces0, { timeout: 15000 }), "avant « fiche : subdivision 0 → 1 depuis le curseur, quatre fois plus de faces »");
 const faces1 = (await page.locator("[data-surface-subdivision]").textContent()) ?? "";
 check("fiche : subdivision 0 → 1 depuis le curseur, quatre fois plus de faces", /^0 niveau/.test(faces0.trim()) && /^1 niveau/.test(faces1.trim()) && Number((faces1.match(/→ (\d+) faces/) ?? [])[1]) === 4 * Number((faces0.match(/→ (\d+) faces/) ?? [])[1]), `${faces0} | ${faces1}`);
 await page.locator("[data-surface-indice]").fill("0");

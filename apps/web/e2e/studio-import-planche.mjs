@@ -24,6 +24,7 @@ import { chromium } from "playwright";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, ""), OUT = process.env.OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -237,7 +238,7 @@ try {
   });
   for (const width of [360, 1280]) { await page.setViewportSize({ width, height: 900 }); await page.waitForTimeout(300); }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 5000 }).catch(() => {}); // Canevas redimensionné ; sinon la mesure le dit.
+  await attendu(page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 5000 }), "avant « 7i bis. le message et l’étage du plan empilés, en entier »"); // Canevas redimensionné ; sinon la mesure le dit.
   const avis = await page.locator(".studio-canevas-avis").evaluate((z) => { z.scrollIntoView({ block: "end" }); const l = [...z.querySelectorAll(":scope > :is(.studio-info, .studio-etage-plan)")].map((x) => x.getBoundingClientRect()), r = z.getBoundingClientRect(); return { n: l.length, empiles: l.slice(1).every((x, i) => x.top >= l[i].bottom), entiers: l.every((x) => x.top >= r.top - 1 && x.bottom <= r.bottom + 1 && x.right <= r.right + 1), debord: document.documentElement.scrollWidth - innerWidth, fautifs: window.__nommerDebord() }; });
   check("7i bis. le message et l’étage du plan empilés, en entier", avis.n === 2 && avis.empiles && avis.entiers && avis.debord <= 0, JSON.stringify(avis));
   const debords = await page.evaluate(() => window.__debords);

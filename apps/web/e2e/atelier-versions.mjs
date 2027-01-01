@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireAvecContexte, inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -83,7 +84,7 @@ await ouvrir(pid);
 await page.locator("#ver-nom").fill("Esquisse");
 await page.locator('.ver-form:has(#ver-nom) button[type="submit"]').click();
 const texteVersion = await info();
-await page.waitForSelector('.ver-liste [data-version] .ver-nom:text-is("Esquisse")', { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForSelector('.ver-liste [data-version] .ver-nom:text-is("Esquisse")', { timeout: 15000 }), "avant « version nommée « Esquisse » enregistrée à la révision courante et listée »");
 check("version nommée « Esquisse » enregistrée à la révision courante et listée", /Version « Esquisse » enregistrée \(révision 1\)/.test(texteVersion) && (await page.locator('.ver-liste [data-version] .ver-nom:text-is("Esquisse")').count()) === 1, texteVersion);
 await axe("panneau des versions", ".versions");
 
@@ -221,7 +222,7 @@ const lc = await lot(pid, `collision-${Date.now()}`, revC, [
   { type: "ouverture.poser", params: { id: "e2e-f2", classe: "fenetre", murHoteId: murHote.id, position: 0.5 + 0.2 / longueur(murHote), largeur: m(0.6), hauteur: m(1), allege: m(1) } },
 ]);
 await ouvrir(pid);
-await page.waitForSelector(".mod-collisions li", { timeout: 30000 }).catch(() => {});
+await attendu(page.waitForSelector(".mod-collisions li", { timeout: 30000 }), "avant « collision signalée : ouvertures qui se chevauchent, menant à l'objet »");
 check("collision signalée : ouvertures qui se chevauchent, menant à l'objet", lc.status === 200 && (await page.locator('.mod-collisions [data-collision="ouvertures-chevauchantes"]').count()) >= 1, `${lc.status} ${JSON.stringify(lc.body).slice(0, 200)} · ${await page.locator(".mod-collisions").count()}`);
 
 // Comparaison d'une vue entre versions (mode Documents).

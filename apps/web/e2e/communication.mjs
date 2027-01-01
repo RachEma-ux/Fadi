@@ -33,6 +33,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrire } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? null;
@@ -407,7 +408,7 @@ try {
   if (OUT) { mkdirSync(OUT, { recursive: true }); await msgPin.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${OUT}/communication-projet.png`, fullPage: false }); }
   await page.goto(`${BASE}/boite`, { waitUntil: "domcontentloaded" });
   await page.locator("[data-com-boite]").waitFor({ timeout: 30_000 });
-  await page.locator('[data-com-boite-item="demande-a-repondre"]').first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await attendu(page.locator('[data-com-boite-item="demande-a-repondre"]').first().waitFor({ timeout: 15_000 }), "avant « 11. page « Ma boîte » : la demande du lecteur à répondre apparaît »");
   check("11. page « Ma boîte » : la demande du lecteur à répondre apparaît", await page.locator('[data-com-boite-item="demande-a-repondre"]').count() >= 1 && (await page.locator("[data-com-boite]").textContent())?.includes(`Demande de ${cReader.email}`));
   if (OUT) await page.screenshot({ path: `${OUT}/communication-boite.png`, fullPage: false });
 } finally {

@@ -23,6 +23,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -86,7 +87,7 @@ try {
   const fermerMenu = async () => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
-    await page.locator("[data-planche-info-enregistrement]").waitFor({ state: "detached" }).catch(() => undefined);
+    await attendu(page.locator("[data-planche-info-enregistrement]").waitFor({ state: "detached" }), "menu Informations refermé");
   };
 
   // ——— 1. Enregistré dans ce navigateur et sur le serveur.

@@ -8,6 +8,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
@@ -217,7 +218,7 @@ async function ouverture(largeur) {
   await ouvrirParLeMenu(page, idA);
   await page.waitForFunction(() => window.fadiPlanche.modele() !== window.__avant);
   // Le cadrage suit le chargement, plus ou moins vite selon la machine : il est attendu, puis jugé.
-  await page.waitForFunction(dansLaVue, null, { timeout: 10000 }).catch(() => undefined);
+  await attendu(page.waitForFunction(dansLaVue, null, { timeout: 10000 }), "Planche cadrée au retour");
   check(`${l} : retour à la première Planche, elle est cadrée`, await entier(page));
   // Immeuble sur sa parcelle : l'ouverture prend l'immeuble, « Cadrer » prend aussi la parcelle.
   await page.evaluate(() => { window.__avant = window.fadiPlanche.modele(); });

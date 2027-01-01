@@ -87,6 +87,7 @@ export * from "./archive.js";
 export * from "./echanges/plan.js";
 export * from "./documents/dessin.js";
 export * from "./documents/empreinte.js";
+export * from "./documents/version-calcul.js";
 export * from "./documents/vues.js";
 export * from "./documents/feuilles.js";
 export * from "./documents/tableaux.js";

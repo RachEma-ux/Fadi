@@ -27,6 +27,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-w3c";
@@ -114,7 +115,7 @@ try {
   const sous = centre ? await page.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName}${e.hasAttribute("data-studio-vue3d-canvas") ? "[canevas]" : ""}` : null; }, centre) : null;
   check("Modifier la surface : repère du pôle central affiché à l'écran", !!centre, `${JSON.stringify(centre)} ${sous}`);
   await page.mouse.click(centre.x, centre.y);
-  await page.waitForFunction(() => document.querySelector("[data-studio-surface-pole]")?.value === "1,1", undefined, { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => document.querySelector("[data-studio-surface-pole]")?.value === "1,1", undefined, { timeout: 10000 }), "avant « Modifier la surface : un clic sur le repère du pôle central (canevas WebGL) le choisit … »");
   const parClic = (await edition.locator("[data-studio-surface-pole]").inputValue()) === "1,1";
   check("Modifier la surface : un clic sur le repère du pôle central (canevas WebGL) le choisit dans le formulaire", parClic && sous === "CANVAS[canevas]");
   // Alternative clavier (TR-EX-036) : la même liste des pôles choisit le même pôle.
@@ -213,7 +214,7 @@ try {
   const pos = await page.evaluate((id) => globalThis.__fadiVue3d?.pole?.(id, 0) ?? null, idSub);
   const sousSub = pos ? await page.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return e?.hasAttribute("data-studio-vue3d-canvas") ? "canevas" : e?.tagName; }, pos) : null;
   await page.mouse.click(pos.x, pos.y);
-  await page.waitForFunction(() => document.querySelector("[data-studio-subdivision-sommet]")?.value === "0", undefined, { timeout: 10000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => document.querySelector("[data-studio-subdivision-sommet]")?.value === "0", undefined, { timeout: 10000 }), "avant « Modifier la surface (subdivision) : un clic sur le repère du sommet 1 le choisit, ses … »");
   check("Modifier la surface (subdivision) : un clic sur le repère du sommet 1 le choisit, ses valeurs reprises (x −9, y 1, z 2)",
     sousSub === "canevas" && (await editSub.locator("[data-studio-subdivision-sommet]").inputValue()) === "0" && (await editSub.getByLabel("x (m)", { exact: true }).inputValue()) === "-9", String(sousSub));
   // Le sommet est relevé puis remis à sa place : la surface reste le tétraèdre régulier de l’oracle.

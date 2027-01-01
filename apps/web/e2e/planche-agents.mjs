@@ -19,6 +19,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -108,7 +109,7 @@ check("jeton montré une fois (fadi_pl_…)", jeton.startsWith("fadi_pl_"), jeto
 check("avertissement : il ne peut rien écrire sans vous", (await page.locator("[data-planche-agents-cree]").innerText()).includes("Il ne peut rien écrire sans vous"));
 const lignes = page.locator("[data-planche-agents-ligne]");
 // La liste se recharge après la création : attendre la ligne (état observable) avant de la lire.
-await lignes.first().waitFor({ timeout: 5000 }).catch(() => {});
+await attendu(lignes.first().waitFor({ timeout: 5000 }), "jeton d'agent dans la liste");
 check("le jeton est dans la liste, portée « cette Planche », jamais utilisé", (await lignes.count()) === 1 && (await lignes.first().innerText()).includes("jamais"));
 check("la liste ne montre pas le jeton", !(await page.locator(".planche-agents-table").innerText()).includes(jeton));
 await page.screenshot({ path: `${OUT}/1b-jeton-cree.png` });
@@ -144,7 +145,7 @@ await bouton.click();
 await page.locator("[data-planche-agents-journal]").waitFor();
 const journal = await page.locator("[data-planche-agents-journal]").innerText();
 check("le journal montre ce que l'agent a lu", journal.includes("Claude bureau : a lu la Planche") && journal.includes("a listé vos Planches"), journal);
-await page.waitForFunction(() => document.querySelector("[data-planche-agents-ligne]")?.textContent?.includes("aujourd’hui"), null, { timeout: 5000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelector("[data-planche-agents-ligne]")?.textContent?.includes("aujourd’hui"), null, { timeout: 5000 }), "dernier usage du jeton affiché");
 check("dernier usage noté", (await lignes.first().innerText()).includes("aujourd’hui"));
 await page.screenshot({ path: `${OUT}/1a-agents.png` });
 { const petits = await tropPetits(page); check("ordinateur : boutons, champs et résumés d'au moins 44 px", petits.length === 0, petits.join(" | ")); }

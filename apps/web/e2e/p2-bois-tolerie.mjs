@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreOuvert, attendreRevisionSuivante } from "./lib-revision.mjs";
+import { attendu } from "./lib-attente.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -106,7 +107,7 @@ await enregistre();
 mod = (await modele()).modele;
 const pieces = Object.values(mod.objets).filter((o) => o.classe === "element-bois" && o.params.ossatureId === oss.id);
 check(`génération : ${pieces.length} pièces de bois créées en une révision, rattachées à l'ossature, repères de débit, rôles lisse / sablière / montant / linteau`, pieces.length === nbApercu && pieces.every((p) => p.params.repere) && ["lisse", "sabliere", "montant", "linteau"].every((r) => pieces.some((p) => p.params.role === r)), `${pieces.length} / ${nbApercu}`);
-await page.waitForFunction((k) => document.querySelectorAll(".plan2d .obj-element-bois").length >= k, pieces.length, { timeout: 15000 }).catch(() => {});
+await attendu(page.waitForFunction((k) => document.querySelectorAll(".plan2d .obj-element-bois").length >= k, pieces.length, { timeout: 15000 }), "avant « plan : les pièces se dessinent dans le même plan que le bâtiment (montants en section, … »");
 check("plan : les pièces se dessinent dans le même plan que le bâtiment (montants en section, lisses en bande)", (await page.locator(".plan2d .obj-element-bois").count()) === pieces.length, `${await page.locator(".plan2d .obj-element-bois").count()}`);
 await page.screenshot({ path: `${OUT}/p2-bois-ossature.png` });
 

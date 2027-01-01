@@ -9,6 +9,7 @@ import { writeFileSync } from "node:fs";
 import { allerEnPlan, basculerCanevas } from "./lib-barre.mjs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -131,7 +132,7 @@ const ecrans = [
 ];
 for (const [nom, url] of ecrans) {
   await page.goto(`${BASE}${url}`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await attendu(page.waitForLoadState("networkidle"), `${nom} : lectures finies avant le relevé`);
   if (nom === "atelier") await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
   await releve(nom);
   if (["accueil-projet", "accueil-reprise"].includes(nom)) {
@@ -145,7 +146,7 @@ for (const [nom, url] of ecrans) {
     ]) {
       await page.getByRole("button", { name, exact: true }).click();
       await page.getByRole("dialog").waitFor();
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await attendu(page.waitForLoadState("networkidle"), `${nom}, ${kind} : lectures finies avant le relevé`);
       await releve(`${nom}-${kind}`);
       await page.keyboard.press("Escape");
     }

@@ -30,6 +30,7 @@ import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { retirerProjetsDuPassage } from "./lib-menage.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const NIVEAUX = ["Sous-sol technique", "RDC", "Mezzanine", "R+1 · Formation", "R+2 · Bureaux", "R+3 · Direction"];
@@ -168,10 +169,10 @@ try {
   // La barre compacte range Ligne dans la rangée ou dans le menu « ▾ » de la famille Dessin, selon la place mesurée :
   // on contrôle l'état du bouton (actif ou non), pas sa visibilité, comme sur la référence protégée ci-dessus.
   await ligne(page).waitFor({ state: "attached" });
-  await page.waitForFunction(() => {
+  await attendu(page.waitForFunction(() => {
     const b = document.querySelector('[role="toolbar"][aria-label="Outils de dessin"] [data-studio-outil="studio.dessin.ligne"]');
     return b && !b.disabled && b.getAttribute("aria-disabled") !== "true";
-  }, undefined, { timeout: 30_000 }).catch(() => undefined);
+  }, undefined, { timeout: 30_000 }), "copie de travail : l'outil Ligne devient actif");
   check("copie de travail : Planche 2D, barre « Outils de dessin » visible", await page.locator('[role="toolbar"][aria-label="Outils de dessin"]').first().isVisible());
   check("copie de travail : outil Ligne actif, plus de bandeau « Exemple protégé »", await outilActif(page) && (await page.locator("[data-studio-reference-protegee]").count()) === 0);
 

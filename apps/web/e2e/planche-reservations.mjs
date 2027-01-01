@@ -13,6 +13,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu as exiger } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 
@@ -58,7 +59,7 @@ try {
     return m.definitions[m.racine.occurrences[id]?.definition]?.nom ?? null;
   };
   const message = async (q, attendu) => {
-    await q.page.waitForFunction((d) => [...document.querySelectorAll("[data-planche-message]")].some((e) => (e.textContent ?? "").includes(d)), attendu, { timeout: 15000 }).catch(() => undefined);
+    await exiger(q.page.waitForFunction((d) => [...document.querySelectorAll("[data-planche-message]")].some((e) => (e.textContent ?? "").includes(d)), attendu, { timeout: 15000 }), `message « ${attendu} »`);
     const tous = (await q.page.locator("[data-planche-message]").allTextContents()).map((x) => x.replace(/\s+/g, " ").trim().replace(/^\| /, ""));
     return tous.find((x) => x.includes(attendu)) ?? tous.join(" | ");
   };

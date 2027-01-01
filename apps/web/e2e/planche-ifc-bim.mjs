@@ -18,6 +18,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { deplierInfo } from "./lib-info-entite.mjs";
@@ -199,7 +200,7 @@ const ajouterPropriete = async (jeu, nom, valeur, genre) => {
   await page.locator("[data-planche-info-bim-ajout-valeur]").fill(valeur);
   await page.locator("[data-planche-info-bim-ajout-genre]").selectOption(genre);
   await page.locator("[data-planche-info-bim-ajouter]").click();
-  await page.waitForFunction((n) => window.fadiPlanche.pas() === n, avant + 1, { timeout: 5000 }).catch(() => {});
+  await attendu(page.waitForFunction((n) => window.fadiPlanche.pas() === n, avant + 1, { timeout: 5000 }), "ajout de la propriété enregistré dans l'historique");
   return (await pas()) === avant + 1;
 };
 const genres = await page.locator("[data-planche-info-bim-ajout-genre] option").allTextContents();

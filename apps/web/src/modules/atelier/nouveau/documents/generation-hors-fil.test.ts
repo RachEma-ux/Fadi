@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
-  appliquerLot, composerFeuille, CONTRAT_COMMANDES, empreinteFeuille, empreinteVue, genererVue, importerModeleNatif, m, objetsDeClasse, paramsDeDefinition, pt, serialisationStable,
+  appliquerLot, composerFeuille, CONTRAT_COMMANDES, empreinteFeuille, empreinteVue, genererVue, importerModeleNatif, m, objetsDeClasse, paramsDeDefinition, pt, serialisationStable, VERSION_CALCUL_DESSINS,
   type Commande, type JeuNatif, type ModeleAtelier, type ParamsFeuille,
 } from "@parcours/atelier-model";
 import { describe, expect, it, vi } from "vitest";
@@ -117,6 +117,19 @@ describe("B8.2c : génération des documents de l'Atelier hors du fil principal"
     expect(calcul.diagnostic).toEqual({ creations: 1, calculs: 3 });
     expect(crees[0]!.recues).toBe(3);
     calcul.arreter();
+  });
+
+  it("version du calcul : même version, résultat relu ; version changée, recalcul ; la version est celle de l'empreinte du modèle", async () => {
+    expect(cleVue("v-plan").versionAlgorithme).toBe(VERSION_CALCUL_DESSINS);
+    const calcul = creerCalculGeneration({ workerDisponible: () => false });
+    const demander = (versionAlgorithme: string) =>
+      calcul.vue({ ...cleVue("v-plan"), versionAlgorithme }, demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE });
+    const premiere = await demander(VERSION_CALCUL_DESSINS);
+    expect(await demander(VERSION_CALCUL_DESSINS)).toBe(premiere);
+    expect(calcul.diagnostic.calculs).toBe(1);
+    const suivante = await demander(`${VERSION_CALCUL_DESSINS}-suivante`);
+    expect(suivante).not.toBe(premiere);
+    expect(calcul.diagnostic.calculs).toBe(2);
   });
 
   it("la clé change avec les traits externes, la révision d'une feuille et le projet", () => {

@@ -10,6 +10,7 @@
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
 import { revelerPointPlanche } from "./lib-canvas-targets.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -65,7 +66,7 @@ const vider = async () => { // Annuler jusqu'au modèle vide, puis Sélection, p
 const parRecherche = async (texte, id) => {
   await page.keyboard.press("Shift+Minus");
   await page.locator("#planche-recherche-champ").fill(texte);
-  await page.waitForFunction((id) => document.querySelector("#planche-recherche-liste [role=option]")?.id === `planche-recherche-${id}`, id, { timeout: 3000 }).catch(() => {});
+  await attendu(page.waitForFunction((id) => document.querySelector("#planche-recherche-liste [role=option]")?.id === `planche-recherche-${id}`, id, { timeout: 3000 }), `« ${id} » en tête de la recherche`);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(60);
 };

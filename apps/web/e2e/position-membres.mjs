@@ -15,6 +15,7 @@ import pg from "pg";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { lecturesHorsProjet, lecturesProjet } from "./lib-lectures-projet.mjs";
 import { partagerEnBase } from "./lib-partage-sql.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "atelier-captures/position-membres";
@@ -278,7 +279,7 @@ const ouvrir = async (c, chemin, nom) => {
   page.on("pageerror", (e) => erreurs.push(e.message));
   page.on("response", (r) => { if (r.status() >= 500) erreurs.push(`${r.status()} ${r.url()}`); });
   await page.goto(`${BASE}/projets/${projet}${chemin}`);
-  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await attendu(page.waitForLoadState("networkidle"), "avant « lecteur, écran … : aucune erreur »");
   const texte = await page.locator("main").first().innerText();
   if (nom) await page.screenshot({ path: `${OUT}/${nom}.png`, fullPage: true });
   await ctx.close();

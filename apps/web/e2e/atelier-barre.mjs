@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { allerEnPlan, basculerCanevas, fermerMenus, ouvrirFichier, ouvrirReglages } from "./lib-barre.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -156,7 +157,7 @@ await page.locator(".barre-exports > summary").click();
 check("Exporter : le sous-menu s'ouvre dans Fichier avec ses formats", (await page.locator(".barre-exports[open]").count()) === 1 && (await page.locator(".barre-exports [data-export]").count()) >= 3, `${await page.locator(".barre-exports [data-export]").count()} exports`);
 await page.locator(".barre-imports > summary").click();
 // L'accordéon se referme au basculement (événement différé) : laisser Exporter se replier avant de vérifier.
-await page.waitForFunction(() => document.querySelectorAll(".barre-exports[open]").length === 0, null, { timeout: 2000 }).catch(() => {});
+await attendu(page.waitForFunction(() => document.querySelectorAll(".barre-exports[open]").length === 0, null, { timeout: 2000 }), "sous-menu Exporter replié");
 check("Importer : le sous-menu s'ouvre avec ses formats et referme Exporter (accordéon, après le clic)", (await page.locator(".barre-imports[open]").count()) === 1 && (await page.locator(".barre-imports [data-import]").count()) >= 2 && (await page.locator(".barre-exports[open]").count()) === 0, `imports ${await page.locator(".barre-imports[open]").count()} · exports ${await page.locator(".barre-exports[open]").count()}`);
 await page.mouse.click(LARGEUR / 2, HAUTEUR - 10);
 await page.waitForTimeout(150); // les sous-menus se replient au basculement (événement différé)
@@ -210,19 +211,20 @@ for (const classe of ["obj-mur", "obj-poteau", "obj-porte", "obj-dalle", "obj-so
     // Le focus est resté sur un bouton de la barre : les touches du dessin ne s'adressent pas aux boutons.
     await page.evaluate(() => document.activeElement?.blur?.());
     await page.keyboard.press("Delete");
+    // facultatif : un objet peut ne pas se laisser supprimer (couvert, protégé) : la boucle essaie le suivant, le contrôle Annuler / Rétablir exige une suppression réussie.
     await page.waitForFunction((n) => document.querySelectorAll(".plan2d .plan-objets [data-objet]").length < n, nAvant, { timeout: 3000 }).catch(() => {});
     nSupprime = await compteObjets();
   }
   if (nSupprime < nAvant) break;
 }
 await page.locator('[data-barre-actions] [data-action="annuler"]').click();
-await page.waitForFunction((n) => document.querySelectorAll(".plan2d .plan-objets [data-objet]").length === n, nAvant, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction((n) => document.querySelectorAll(".plan2d .plan-objets [data-objet]").length === n, nAvant, { timeout: 10000 }), "objet revenu après Annuler");
 const nAnnule = await compteObjets();
 await page.locator('[data-barre-actions] [data-action="retablir"]').click();
-await page.waitForFunction((n) => document.querySelectorAll(".plan2d .plan-objets [data-objet]").length === n, nSupprime, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction((n) => document.querySelectorAll(".plan2d .plan-objets [data-objet]").length === n, nSupprime, { timeout: 10000 }), "objet retiré après Rétablir");
 const nRetabli = await compteObjets();
 await page.locator('[data-barre-actions] [data-action="annuler"]').click();
-await page.waitForFunction((n) => document.querySelectorAll(".plan2d .plan-objets [data-objet]").length === n, nAvant, { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForFunction((n) => document.querySelectorAll(".plan2d .plan-objets [data-objet]").length === n, nAvant, { timeout: 10000 }), "objet revenu après le second Annuler");
 check("Annuler / Rétablir agissent sur le journal de l'Atelier (suppression annulée, rétablie, annulée)", nSupprime < nAvant && nAnnule === nAvant && nRetabli === nSupprime && (await compteObjets()) === nAvant, `${selectionne.slice(0, 40)} · ${nAvant} → ${nSupprime} → ${nAnnule} → ${nRetabli} → ${await compteObjets()}`);
 // Déplacement à la souris, mémoire, bornage.
 const b0 = await barre();
@@ -327,11 +329,11 @@ check("Planche : la barre est dans la Planche, au-dessus de son pied", dansZone(
 await page.locator("[data-barre-actions] [data-planche-detacher]").click();
 await page.waitForSelector("[data-fenetre-detachee]", { timeout: 10000 });
 const fenetre = page.frameLocator("[data-fenetre-detachee]");
-await fenetre.locator("[data-barre-actions]").waitFor({ timeout: 10000 }).catch(() => {});
+await attendu(fenetre.locator("[data-barre-actions]").waitFor({ timeout: 10000 }), "barre d'actions dans la fenêtre détachée");
 const bFenetre = await fenetre.locator("[data-barre-actions]").boundingBox();
 check("détachée : la barre d'actions suit la Planche dans la fenêtre séparée, entière dans celle-ci", (await fenetre.locator("[data-barre-actions] [data-planche-detacher]").count()) === 1 && (await page.locator("[data-barre-actions]").count()) === 0 && dansEcran(bFenetre, 1040, 700), fmt(bFenetre));
 await fenetre.locator("[data-barre-actions] [data-planche-detacher]").click();
-await page.waitForSelector("[data-planche] [data-barre-actions]", { timeout: 10000 }).catch(() => {});
+await attendu(page.waitForSelector("[data-planche] [data-barre-actions]", { timeout: 10000 }), "barre d'actions revenue dans la Planche");
 check("rattachée : la barre revient dans la page avec la Planche", (await page.locator("[data-fenetre-detachee]").count()) === 0 && (await page.locator("[data-planche] [data-barre-actions]").count()) === 1);
 await page.screenshot({ path: `${OUT}/barre-actions-planche.png` });
 await allerEnPlan(page);

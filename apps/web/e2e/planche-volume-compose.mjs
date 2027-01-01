@@ -14,6 +14,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 
@@ -129,7 +130,7 @@ const B = { x: 2.5, y: 1, z: 1.5 };
 // --- 1a : la case dans la vue ---------------------------------------------------------------------------------------------
 const option = page.locator("[data-planche-volume-option]");
 check("Soustraction choisie", await outil("soustraction"));
-await page.waitForFunction(() => window.fadiPlanche.booleens() === "ok", null, { timeout: 60000 }).catch(() => {});
+await attendu(page.waitForFunction(() => window.fadiPlanche.booleens() === "ok", null, { timeout: 60000 }), "moteur booléen chargé");
 check("case « Garder les volumes modifiables » dans la vue", (await option.count()) === 1 && (await option.innerText()).includes("Garder les volumes modifiables"), await option.innerText().catch(() => ""));
 check("décochée par défaut", !(await option.locator("input").isChecked()));
 for (const id of ["union", "intersection"]) {

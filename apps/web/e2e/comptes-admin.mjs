@@ -27,6 +27,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { CHEMIN_INSCRIPTION, inscrire, inscrireDansLaPage, lienAttendu, liensAvant } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -228,7 +229,7 @@ try {
   check("comptes de test : filtre coché par défaut, raccourci et icône annoncés", await hideTest.isChecked()
     && (await hideTest.getAttribute("aria-keyshortcuts")) === "Alt+Shift+T"
     && (await admin.locator("[data-admin-test-filter] svg[data-icone-admin=comptes-test]").count()) === 1);
-  await admin.locator("[data-admin-accounts] tbody").filter({ hasText: "Aucun compte ne correspond." }).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await attendu(admin.locator("[data-admin-accounts] tbody").filter({ hasText: "Aucun compte ne correspond." }).waitFor({ timeout: 10_000 }), "tableau des comptes vide une fois les comptes de test masqués");
   check("comptes de test masqués : le compte @example.test de la recette n’est pas listé", (await admin.locator(`[data-admin-user="${adminMail}"]`).count()) === 0);
   const usersQuery = admin.waitForRequest((r) => r.url().includes("/admin/users?") && r.url().includes("hideTest=false"));
   await admin.keyboard.press("Alt+Shift+KeyT");
@@ -239,7 +240,7 @@ try {
   await admin.fill('input[name="q"]', adminMail);
   await admin.getByRole("button", { name: "Rechercher", exact: true }).click();
   await admin.locator(`[data-admin-user="${adminMail}"]`).waitFor();
-  await admin.waitForFunction(() => document.querySelectorAll("[data-admin-user]").length === 1, null, { timeout: 10_000 }).catch(() => undefined);
+  await attendu(admin.waitForFunction(() => document.querySelectorAll("[data-admin-user]").length === 1, null, { timeout: 10_000 }), "un seul compte après la recherche");
   check("recherche par adresse", (await admin.locator("[data-admin-user]").count()) === 1);
   await admin.locator(`[data-admin-user="${adminMail}"] button`).click();
   await admin.locator(`[data-admin-detail="${adminMail}"]`).waitFor();
@@ -301,7 +302,7 @@ try {
   // ne part (limite atteinte) : « Copier le lien » sur le lien émis. Les invitations @example.test sont masquées par défaut.
   const invRow = admin.locator(`[data-invitation="${invitee}"]`);
   await admin.locator("[data-hide-test]").check();
-  await invRow.waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined);
+  await attendu(invRow.waitFor({ state: "detached", timeout: 10_000 }), "invitation de test masquée");
   check("filtre coché : invitation @example.test masquée", (await invRow.count()) === 0);
   await admin.locator("[data-hide-test]").uncheck();
   await invRow.waitFor();
@@ -321,15 +322,15 @@ try {
   await axe(admin, "administration — invitation renouvelée (bureau)");
   await resendBtn.focus();
   await admin.keyboard.press("Alt+Shift+KeyR");
-  await admin.waitForFunction((prev) => {
+  await attendu(admin.waitForFunction((prev) => {
     const el = document.querySelector("[data-invitation-link]");
     return !!el && el.textContent.trim() !== prev;
-  }, renewed, { timeout: 10_000 }).catch(() => undefined);
+  }, renewed, { timeout: 10_000 }), "nouveau lien d'invitation affiché");
   link = (await invRow.locator("[data-invitation-link]").textContent()).trim();
   check("Alt+Maj+R sur la ligne : invitation renouvelée, lien précédent invalidé", link !== renewed && (await lookup(renewed)) === 404 && (await lookup(link)) === 200);
   await adminCtx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
   await admin.keyboard.press("Alt+Shift+KeyL");
-  await invRow.getByText("Lien copié.").waitFor({ timeout: 5_000 }).catch(() => undefined);
+  await attendu(invRow.getByText("Lien copié.").waitFor({ timeout: 5_000 }), "« Lien copié. »");
   const copied = await admin.evaluate(() => navigator.clipboard.readText()).catch(() => null);
   check("Alt+Maj+L : le lien émis est copié", copied === link, String(copied));
 
@@ -455,7 +456,7 @@ try {
   await axe(owner, "projet — membres et accès support (bureau)");
   await admin.goto(`${BASE}/projets/${proj.id}?module=collaboration`);
   // L'échéance arrive avec la lecture de l'accès (GET …/support-grants) : attendre le texte complet du bandeau.
-  await admin.locator("[data-support-banner]", { hasText: "jusqu’au" }).waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await attendu(admin.locator("[data-support-banner]", { hasText: "jusqu’au" }).waitFor({ timeout: 15_000 }), "échéance de l'accès support affichée");
   check("administrateur : bandeau « Accès support jusqu'au … »", /jusqu’au/.test(await admin.locator("[data-support-banner]").textContent()));
   check("accès support : aucun formulaire de commentaire", (await admin.locator("form.comment-form").count()) === 0);
 
@@ -469,7 +470,7 @@ try {
   };
   await anglais(owner, `${BASE}/projets/${proj.id}?module=collaboration`);
   await owner.locator("[data-support-grant=active]").waitFor();
-  await owner.locator("[data-project-invitations]", { hasText: "valid until" }).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await attendu(owner.locator("[data-project-invitations]", { hasText: "valid until" }).waitFor({ timeout: 10_000 }), "invitations en attente traduites");
   const membresEn = `${await owner.locator("[data-project-invitations]").textContent()} ${await owner.locator("[data-support-panel]").textContent()}`;
   check("anglais : invitations en attente et accès support traduits", /valid until/.test(membresEn) && /A platform administrator never has access/.test(membresEn) && !RESIDUS_FR.test(membresEn), membresEn.match(RESIDUS_FR)?.[0] ?? membresEn.slice(0, 200));
   check("invitation de compte en attente pour la passe anglaise", (await apiOf(admin, "post", "/admin/users/invitations", { email: email("invite-en") })).status === 201);
@@ -478,7 +479,7 @@ try {
   await showTestAccounts(admin, adminMail);
   await admin.locator(`[data-admin-user="${adminMail}"] button`).click();
   await admin.locator(`[data-admin-detail="${adminMail}"]`).waitFor();
-  await admin.locator("[data-admin-detail]", { hasText: "Open sessions" }).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await attendu(admin.locator("[data-admin-detail]", { hasText: "Open sessions" }).waitFor({ timeout: 10_000 }), "fiche d'administration traduite");
   const ficheEn = await admin.locator("[data-admin-users]").textContent();
   const RESIDUS_UM31 = /Masquer les comptes de test|Renvoyer|recettes automatiques|propriétaire du projet/;
   check("anglais : filtre des comptes de test et « Renvoyer » traduits", /Hide test accounts/.test(ficheEn) && /Resend/.test(ficheEn) && !RESIDUS_UM31.test(ficheEn), ficheEn.match(RESIDUS_UM31)?.[0] ?? "");
@@ -487,7 +488,7 @@ try {
   await admin.reload();
   await admin.waitForFunction(() => document.documentElement.lang === "en");
   await admin.locator(`[data-trash-user="${trashEnMail}"]`).waitFor();
-  await admin.locator("[data-admin-trash]", { hasText: "the account holder" }).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await attendu(admin.locator("[data-admin-trash]", { hasText: "the account holder" }).waitFor({ timeout: 10_000 }), "corbeille traduite");
   const corbeilleEn = await admin.locator("[data-admin-trash]").textContent();
   const RESIDUS_CORBEILLE = /Corbeille|Restaurer|Anonymiser|titulaire|Statut antérieur|Anonymisation prévue|Demandeur|actif/;
   check("anglais : corbeille traduite", /Recycle bin/.test(corbeilleEn) && /Restore/.test(corbeilleEn) && /Anonymise now/.test(corbeilleEn) && /the account holder/.test(corbeilleEn) && !RESIDUS_CORBEILLE.test(corbeilleEn), corbeilleEn.match(RESIDUS_CORBEILLE)?.[0] ?? corbeilleEn.slice(0, 200));

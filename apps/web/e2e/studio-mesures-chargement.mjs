@@ -22,6 +22,7 @@ import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-mesures-chargement";
@@ -155,7 +156,7 @@ try {
   // Cache froid : contexte neuf (cookies de session seulement).
   const ctx = await browser.newContext({ viewport: VIEWPORT, storageState: { cookies: etat.cookies, origins: [] } });
   const froid = await mesurerOuverture(ctx, url, "cacheFroid");
-  await froid.page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 }).catch(() => undefined);
+  await attendu(froid.page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 }), "cache froid : le service worker est installé");
   await froid.page.close();
   // Cache chaud : même contexte (service worker installé, cache HTTP rempli).
   const chaud = await mesurerOuverture(ctx, url, "cacheChaud");

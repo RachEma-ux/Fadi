@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { aContenuSite, ajouterRectangle, creerGroupeDepuisFaces, appliquerDeltaPlanche, differencePlanche, marquerSiteImporte, modeleVide, modelePartage, modifierAnnotations, REGLAGES_DEFAUT, reporterOperation, suivreSiteImporte, v3, type DeltaPlanche, type Modele, type PositionAnnoncee } from "@parcours/sandbox-planche-model";
-import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, reprendreSessionCourante, type OperationSession } from "./session-dessin";
+import { ApiSessionsDessin, SuiviSession, couleursParticipants, estInvite, zeroAEnvoyer, operationAAnnulerSession, operationARetablirSession, reprendreSessionCourante, type Appel, type OperationSession } from "./session-dessin";
 
 const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
 const json = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -13,23 +13,28 @@ const json = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 /** Serveur simulé : opérations dans l'ordre d'arrivée, report, conflit 409. */
 function serveur(base: Modele) {
   const ops: OperationSession[] = [];
+  const requetes = new Map<string, OperationSession>();
   const modeleA = (n: number) => ops.slice(0, n).reduce((m, o) => appliquerDeltaPlanche(m, o.delta), base);
   let attente: Promise<void> | null = null;
-  const api = new ApiSessionsDessin(async (adresse, init) => {
+  const appel: Appel = async (adresse, init) => {
     if (attente) await attente;
     const reponse = (status: number, corps: unknown) => new Response(JSON.stringify(corps), { status });
     if (init?.method === "POST" && adresse.endsWith("/operations")) {
-      const c = JSON.parse(String(init.body)) as { baseSeq: number; delta: DeltaPlanche; libelle: string; annule?: number };
+      const c = JSON.parse(String(init.body)) as { baseSeq: number; delta: DeltaPlanche; libelle: string; requestId: string; annule?: number };
+      const deja = requetes.get(c.requestId);
+      if (deja) return reponse(200, { seq: deja.seq, delta: deja.delta, rejoue: true });
       const r = reporterOperation(modeleA(c.baseSeq), ops.slice(c.baseSeq).map((o) => o.delta), c.delta);
       if (!r.ok) return reponse(409, { error: "conflit", entrees: r.entrees, seq: ops.length });
       ops.push({ seq: ops.length + 1, auteurId: "moi", auteur: "Moi", libelle: c.libelle, delta: json(r.delta), annule: c.annule ?? null });
+      requetes.set(c.requestId, ops[ops.length - 1]!);
       return reponse(201, { seq: ops.length, delta: r.delta, rejoue: false });
     }
     const depuis = Number(new URL(adresse, "http://x").searchParams.get("depuis") ?? 0);
     return reponse(200, { session: {}, participants: [], droit: "dessine", operations: ops.slice(depuis) });
-  });
+  };
   return {
-    api,
+    api: new ApiSessionsDessin(appel),
+    appel,
     ops,
     /** Opération d'un autre, enregistrée directement. */
     autre: (delta: DeltaPlanche) => ops.push({ seq: ops.length + 1, auteurId: "lea", auteur: "Léa", libelle: "Rectangle", delta: json(delta), annule: null }),
@@ -209,6 +214,310 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(sv.enAttente).toBe(0);
     expect(publications).toEqual([{ modele: sv.dessin, journal: [1, 2] }]);
     expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(2);
+  });
+
+  it.each([
+    { declencheur: "annonce", pannePost: true, panneLectures: false, arret: false },
+    { declencheur: "reprise", pannePost: true, panneLectures: false, arret: false },
+    { declencheur: "annonce", pannePost: false, panneLectures: true, arret: false },
+    { declencheur: "reprise", pannePost: false, panneLectures: true, arret: false },
+    { declencheur: "annonce", pannePost: true, panneLectures: true, arret: false },
+    { declencheur: "reprise", pannePost: true, panneLectures: true, arret: false },
+    { declencheur: "annonce", pannePost: true, panneLectures: true, arret: true },
+    { declencheur: "reprise", pannePost: true, panneLectures: true, arret: true },
+  ])("livre le journal après $declencheur (panne POST $pannePost, deux GET $panneLectures, arrêt $arret)", async ({ declencheur, pannePost, panneLectures, arret }) => {
+    const base = json(modeleVide());
+    const distant = rectangle(base, 0), local = rectangle(base, 6);
+    const s = serveur(base);
+    s.autre(differencePlanche(base, distant)!);
+    let liberer!: () => void, signalerFin!: () => void;
+    const lectureInitiale = new Promise<void>(resoudre => { liberer = resoudre; });
+    const premierCycleFini = new Promise<void>(resoudre => { signalerFin = resoudre; });
+    const appels: string[] = [], ids: string[] = [], refus: string[] = [], reprises: Modele[] = [];
+    const publications: { modele: Modele; journal: number[] }[] = [];
+    const lire = s.api.lire.bind(s.api), operation = s.api.operation.bind(s.api);
+    let echecsLecture = panneLectures ? 2 : 0;
+    s.api.lire = async (...args) => {
+      appels.push(`GET ${args[2]}`);
+      if (appels.length === 1) await lectureInitiale;
+      if (s.ops.length === 2 && echecsLecture > 0) {
+        echecsLecture--;
+        return { genre: "hors-ligne" };
+      }
+      return lire(...args);
+    };
+    s.api.operation = (...args) => {
+      appels.push(`POST ${args[2].baseSeq}`);
+      ids.push(args[2].requestId);
+      if (pannePost && ids.length === 1) return Promise.resolve({ genre: "hors-ligne" });
+      return operation(...args);
+    };
+    const sv = new SuiviSession(s.api, "p1", "sd_1", base, [], {
+      dessin: (modele, nouvelles) => publications.push({ modele, journal: nouvelles.map(o => o.seq) }),
+      refus: r => refus.push(r.genre === "refus" ? r.code : r.genre),
+      etat: () => { if (ids.length) signalerFin(); },
+    }, null);
+    const reprendre = () => reprendreSessionCourante(() => sv, m => reprises.push(m));
+    const initiale = declencheur === "reprise" ? reprendre() : undefined;
+    if (declencheur === "annonce") sv.annonce(1);
+    sv.operer("Édition locale", base, local);
+    liberer();
+    await premierCycleFini;
+    await initiale;
+
+    if (pannePost) {
+      expect(appels).toEqual(["GET 0", "POST 1"]);
+      expect(s.ops).toHaveLength(1);
+      expect(sv.enAttente).toBe(1);
+      expect(sv.envoiTermine).toBe(false);
+      expect(publications).toEqual([]);
+      expect(reprises).toEqual([]);
+      await reprendre();
+      expect(ids).toEqual([ids[0], ids[0]]);
+    }
+
+    const envois = pannePost ? ["POST 1", "POST 1"] : ["POST 1"];
+    if (panneLectures) {
+      expect(appels).toEqual(["GET 0", ...envois, "GET 1", "GET 1"]);
+      expect(sv.seq).toBe(1);
+      expect(sv.envoiTermine).toBe(false);
+      expect(publications).toEqual([]);
+      expect(reprises).toEqual([]);
+      if (arret) sv.arreter();
+      await reprendre();
+      if (arret) {
+        expect(appels).toEqual(["GET 0", ...envois, "GET 1", "GET 1"]);
+        expect(sv.seq).toBe(1);
+        expect(publications).toEqual([]);
+        expect(reprises).toEqual([]);
+      } else {
+        expect(appels).toEqual(["GET 0", ...envois, "GET 1", "GET 1", "GET 1"]);
+      }
+    } else {
+      expect(appels).toEqual(["GET 0", ...envois, "GET 1"]);
+    }
+
+    expect(s.ops.map(o => [o.seq, o.libelle])).toEqual([[1, "Rectangle"], [2, "Édition locale"]]);
+    expect(refus).toEqual([]);
+    if (!arret) {
+      expect(sv.seq).toBe(2);
+      expect(sv.envoiTermine).toBe(true);
+      expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(2);
+      expect(publications).toEqual([{ modele: sv.dessin, journal: [1, 2] }]);
+      await sv.reprendre();
+      expect(appels.at(-1)).toBe("GET 2");
+      expect(publications).toHaveLength(1);
+    }
+  });
+
+  it("relit une écriture confirmée avant d'envoyer l'édition en file", async () => {
+    const base = json(modeleVide());
+    const premier = rectangle(base, 0), second = rectangle(premier, 6);
+    const s = serveur(base);
+    const lire = s.api.lire.bind(s.api), operation = s.api.operation.bind(s.api);
+    const appels: string[] = [], journal: number[][] = [];
+    let signalerFin!: () => void;
+    const premierCycleFini = new Promise<void>(resoudre => { signalerFin = resoudre; });
+    s.api.lire = (...args) => {
+      appels.push(`GET ${args[2]}`);
+      return appels.length <= 3 ? Promise.resolve({ genre: "hors-ligne" }) : lire(...args);
+    };
+    s.api.operation = (...args) => {
+      appels.push(`POST ${args[2].baseSeq}`);
+      return operation(...args);
+    };
+    const sv = new SuiviSession(s.api, "p1", "sd_1", base, [], {
+      dessin: (_, nouvelles) => journal.push(nouvelles.map(o => o.seq)),
+      refus: () => {},
+      etat: () => { if (appels.length >= 3) signalerFin(); },
+    }, null);
+    sv.operer("Première", base, premier);
+    sv.operer("Seconde", premier, second);
+    await premierCycleFini;
+
+    expect(appels).toEqual(["POST 0", "GET 0", "GET 0"]);
+    expect(sv.enAttente).toBe(1);
+    expect(journal).toEqual([]);
+    await sv.reprendre();
+
+    expect(appels).toEqual(["POST 0", "GET 0", "GET 0", "GET 0", "POST 1", "GET 1"]);
+    expect(s.ops.map(o => o.libelle)).toEqual(["Première", "Seconde"]);
+    expect(journal).toEqual([[1, 2]]);
+    expect(differencePlanche(sv.dessin, second)).toBeNull();
+  });
+
+  it("attend la relecture d'une proposition acceptée avant de rendre le suivi disponible", async () => {
+    const base = json(modeleVide()), apres = rectangle(base, 0);
+    const s = serveur(base);
+    const lire = s.api.lire.bind(s.api);
+    let lectures = 0;
+    s.api.lire = (...args) => ++lectures <= 2 ? Promise.resolve({ genre: "hors-ligne" }) : lire(...args);
+    const { sv, dessins } = suivi(base, s);
+    const proposition = { planche: "pl1", id: "p1", empreinte: "essai" };
+
+    expect(await sv.accepterProposition(proposition, base, apres, "Proposition")).toBe(true);
+    expect(lectures).toBe(2);
+    expect(sv.envoiTermine).toBe(false);
+    expect(dessins).toEqual([]);
+    await sv.reprendre();
+
+    expect(lectures).toBe(3);
+    expect(s.ops).toHaveLength(1);
+    expect(dessins).toEqual([sv.dessin]);
+    expect(sv.envoiTermine).toBe(true);
+    expect(differencePlanche(sv.dessin, apres)).toBeNull();
+  });
+
+  it.each([
+    { proposition: false, corps: "interrompu", pannes: 1, lecture: "normale" },
+    { proposition: true, corps: "interrompu", pannes: 1, lecture: "normale" },
+    { proposition: false, corps: "delta absent", pannes: 1, lecture: "normale" },
+    { proposition: false, corps: "interrompu", pannes: 2, lecture: "normale" },
+    { proposition: true, corps: "interrompu", pannes: 2, lecture: "normale" },
+    { proposition: false, corps: "interrompu", pannes: 1, lecture: "premier GET en panne" },
+    { proposition: true, corps: "interrompu", pannes: 1, lecture: "arrêt" },
+    { proposition: false, corps: "perdu avec les en-têtes", pannes: 1, lecture: "normale" },
+  ])("rapproche le POST au corps $corps (proposition $proposition, $pannes panne(s), lecture $lecture)", async ({ proposition, corps, pannes, lecture }) => {
+    const base = json(modeleVide()), apres = rectangle(base, 0);
+    const s = serveur(base);
+    const appels: string[] = [], corpsPost: string[] = [], journal: number[][] = [];
+    let premierGetApresPost = true;
+    const api = new ApiSessionsDessin(async (adresse, init) => {
+      const estPost = init?.method === "POST";
+      if (estPost) {
+        corpsPost.push(String(init.body));
+        appels.push(`POST ${JSON.parse(String(init.body)).baseSeq}`);
+      } else {
+        appels.push(`GET ${new URL(adresse, "http://x").searchParams.get("depuis")}`);
+        if (corpsPost.length && premierGetApresPost) {
+          premierGetApresPost = false;
+          if (lecture === "arrêt") sv.arreter();
+          if (lecture === "premier GET en panne") throw new TypeError("Lecture indisponible");
+        }
+      }
+      const reponse = await s.appel(adresse, init);
+      if (!estPost || corpsPost.length > pannes) return reponse;
+      if (corps === "perdu avec les en-têtes") {
+        sv.annonce(1);
+        throw new TypeError("Réponse non reçue");
+      }
+      if (corps === "delta absent") return new Response(JSON.stringify({ seq: 1, rejoue: false }), { status: reponse.status });
+      const flux = new ReadableStream<Uint8Array>({
+        start(controleur) { controleur.enqueue(new TextEncoder().encode('{"seq":')); },
+        pull(controleur) { controleur.error(new TypeError("Corps de réponse interrompu")); },
+      });
+      return new Response(flux, { status: reponse.status });
+    });
+    const sv = new SuiviSession(api, "p1", "sd_1", base, [], {
+      dessin: (_, nouvelles) => journal.push(nouvelles.map(o => o.seq)),
+      refus: () => { throw new Error("Issue inconnue annoncée comme un refus"); },
+      etat: () => {},
+    }, null);
+
+    if (proposition) {
+      const resultat = await sv.accepterProposition({ planche: "pl1", id: "p1", empreinte: "essai" }, base, apres, "Édition");
+      expect(resultat).toBe(pannes === 1 && lecture !== "arrêt");
+    } else {
+      const reprise = sv.reprendre();
+      sv.operer("Édition", base, apres);
+      await reprise;
+    }
+
+    const debut = proposition ? [] : ["GET 0"];
+    if (lecture === "arrêt") {
+      await sv.reprendre();
+      expect(appels).toEqual(["POST 0", "GET 0"]);
+      expect(s.ops).toHaveLength(1);
+      expect(sv.envoiTermine).toBe(false);
+      expect(journal).toEqual([]);
+      return;
+    }
+    if (corps === "perdu avec les en-têtes") {
+      expect(appels).toEqual([...debut, "POST 0", "GET 0"]);
+      expect(journal).toEqual([]);
+      await sv.reprendre();
+    }
+    if (pannes === 2) {
+      expect(appels).toEqual([...debut, "POST 0", "GET 0", "POST 0"]);
+      expect(sv.envoiTermine).toBe(false);
+      expect(journal).toEqual([]);
+      await sv.reprendre();
+      expect(appels).toEqual([...debut, "POST 0", "GET 0", "POST 0", "GET 1", "POST 0", "GET 1"]);
+    } else {
+      const relectures = lecture === "premier GET en panne" ? ["GET 0", "GET 0"] : ["GET 0"];
+      expect(appels).toEqual([...debut, "POST 0", ...relectures, "POST 0", "GET 1"]);
+    }
+    expect(new Set(corpsPost).size).toBe(1);
+    expect(s.ops).toHaveLength(1);
+    expect(sv.envoiTermine).toBe(true);
+    expect(journal).toEqual([[1]]);
+    expect(differencePlanche(sv.dessin, apres)).toBeNull();
+  });
+
+  it.each([
+    { seq: 0, rejoue: false }, { seq: -1, rejoue: false }, { seq: 0.5, rejoue: false },
+    { seq: Number.MAX_SAFE_INTEGER + 1, rejoue: false }, { seq: 4, rejoue: false }, { seq: 4, rejoue: true },
+  ])("écarte une séquence d’acquittement impossible : $seq (rejeu $rejoue)", async ({ seq, rejoue }) => {
+    const api = new ApiSessionsDessin(async () => new Response(JSON.stringify({ seq, delta: {}, rejoue }), { status: rejoue ? 200 : 201 }));
+    const r = await api.operation("p1", "sd_1", { baseSeq: 4, delta: {}, libelle: "Édition", requestId: "essai" });
+    expect(r.genre).toBe("incertain");
+  });
+
+  it.each([
+    { proposition: false, status: 503 }, { proposition: true, status: 503 },
+    { proposition: false, status: 500 }, { proposition: true, status: 500 },
+  ])("préserve l'envoi incertain après $status (proposition $proposition)", async ({ proposition, status }) => {
+    const base = json(modeleVide()), premier = rectangle(base, 0), second = rectangle(premier, 6);
+    const s = serveur(base);
+    const requetes: string[] = [], journal: number[][] = [], refus: string[] = [];
+    const api = new ApiSessionsDessin(async (adresse, init) => {
+      if (init?.method !== "POST") return s.appel(adresse, init);
+      requetes.push(String(init.body));
+      if (requetes.length === 2) return new Response("{}", { status });
+      const r = await s.appel(adresse, init);
+      return requetes.length === 1 ? new Response('{"seq":', { status: r.status }) : r;
+    });
+    const sv = new SuiviSession(api, "p1", "sd_1", base, [], {
+      dessin: (_, nouvelles) => journal.push(nouvelles.map(o => o.seq)),
+      refus: r => refus.push(r.genre === "refus" ? r.code : r.genre),
+      etat: () => {},
+    }, null);
+
+    const debut = proposition
+      ? sv.accepterProposition({ planche: "pl1", id: "p1", empreinte: "essai" }, base, premier, "Première")
+      : sv.reprendre();
+    if (!proposition) sv.operer("Première", base, premier);
+    sv.operer("Seconde", premier, second);
+    await debut;
+    expect(sv.seq).toBe(1);
+    expect(sv.envoiTermine).toBe(false);
+    expect(sv.enAttente).toBe(proposition ? 1 : 2);
+    expect(requetes).toEqual([requetes[0], requetes[0]]);
+    expect(journal).toEqual([]);
+    expect(refus).toEqual([]);
+
+    await sv.reprendre();
+    expect(requetes).toHaveLength(4);
+    expect(requetes[2]).toBe(requetes[0]);
+    expect(s.ops.map(o => [o.seq, o.libelle])).toEqual([[1, "Première"], [2, "Seconde"]]);
+    expect(journal).toEqual([[1, 2]]);
+    expect(refus).toEqual([]);
+    expect(sv.envoiTermine).toBe(true);
+  });
+
+  it.each([
+    { baseSeq: 4, seq: 5001, proposition: false, genre: "incertain" },
+    { baseSeq: 4, seq: 5001, proposition: true, genre: "incertain" },
+    { baseSeq: 4, seq: 6, proposition: true, genre: "incertain" },
+    { baseSeq: 4, seq: 6, proposition: false, genre: "ok" },
+    { baseSeq: 4999, seq: 5000, proposition: true, genre: "ok" },
+  ])("valide la séquence $seq après la base $baseSeq (proposition $proposition)", async ({ baseSeq, seq, proposition, genre }) => {
+    const api = new ApiSessionsDessin(async () => new Response(JSON.stringify({ seq, delta: {}, rejoue: false }), { status: 201 }));
+    const r = await api.operation("p1", "sd_1", {
+      baseSeq, delta: {}, libelle: "Édition", requestId: "essai",
+      ...(proposition ? { propositionAgent: { planche: "pl1", id: "p1", empreinte: "essai" } } : {}),
+    });
+    expect(r.genre).toBe(genre);
   });
 
   it.each(["succès", "arrêt", "panne"])("édition locale pendant le troisième GET — %s", async (cas) => {

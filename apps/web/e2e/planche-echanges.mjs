@@ -18,6 +18,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -292,7 +293,7 @@ check("tracé posé en arêtes, en mètres (4,6 m de large)", (await aretes()) -
 await page.evaluate(() => navigator.clipboard.writeText("0 ; 0\n2,5 ; 0\n2,5 ; 1"));
 await vue.focus();
 await page.keyboard.press("Control+v");
-await panneau("coller-trace").waitFor({ timeout: 5000 }).catch(() => undefined);
+await attendu(panneau("coller-trace").waitFor({ timeout: 5000 }), "panneau « Coller un tracé » ouvert");
 check("Ctrl+V d'une liste de sommets copiée : « Coller un tracé » s'ouvre", (await panneau("coller-trace").count()) === 1 && (await racine.locator("[data-planche-coller-type]").textContent()) === "Liste de sommets");
 await racine.locator("[data-planche-coller-annuler]").click();
 

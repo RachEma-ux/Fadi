@@ -59,6 +59,7 @@ try {
   const enCours = page.waitForEvent("download");
   await fiche.locator("[data-planche-fiche-pdf]").click();
   const quandMeme = page.getByRole("button", { name: "Émettre quand même" });
+  // facultatif : l'avertissement n'apparaît que si la fiche a une réserve ; le téléchargement attendu juste après fait foi.
   const special = quandMeme.waitFor({ timeout: 5000 }).then(() => quandMeme.click()).catch(() => {});
   const pdf = await enCours;
   await special;

@@ -13,7 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche, modelePartage, positionPartagee, type PositionAnnoncee, entreesTouchees, lireQualiteAltitude, MAX_OPERATIONS_SESSION_DESSIN, modifierAnnotations, operationsAnnulees, renumeroterModele, reporterOperation, suivreSiteImporte, type DeltaPlanche, type GenreReservation, type Modele, type QualiteAltitude, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -176,6 +176,11 @@ export interface ReservationVue extends ReservationSession {
 export type Refus = { readonly genre: "refus"; readonly status: number; readonly code: string; readonly message: string; readonly entrees?: readonly string[]; readonly reservation?: ReservationVue } | { readonly genre: "hors-ligne" };
 export type Issue<T> = { readonly genre: "ok"; readonly valeur: T } | Refus;
 
+type PropositionSession = { planche: string; id: string; empreinte: string; resultatScript?: string };
+type RequeteOperation = { baseSeq: number; delta: DeltaPlanche; libelle: string; requestId: string; annule?: number; propositionAgent?: PropositionSession };
+type AccuseOperation = { seq: number; delta: DeltaPlanche; rejoue: boolean };
+type IssueOperation = Issue<AccuseOperation> | { readonly genre: "incertain" };
+
 /** (F19, lot 4) Réservation lue d'une réponse ; `null` si mal formée. */
 export function lireReservation(v: unknown): ReservationVue | null {
   if (typeof v !== "object" || v === null) return null;
@@ -272,8 +277,16 @@ export class ApiSessionsDessin {
     return json<{ reservations: unknown }>(this.appel, `${adresseSession(projet, id)}/reservations/${genre}/${encodeURIComponent(cible)}`, { method: "DELETE" });
   }
 
-  operation(projet: string, id: string, o: { baseSeq: number; delta: DeltaPlanche; libelle: string; requestId: string; annule?: number; propositionAgent?:{planche:string;id:string;empreinte:string;resultatScript?:string} }) {
-    return json<{ seq: number; delta: DeltaPlanche; rejoue: boolean }>(this.appel, `${adresseSession(projet, id)}/operations`, { method: "POST", body: JSON.stringify(o) });
+  async operation(projet: string, id: string, o: RequeteOperation): Promise<IssueOperation> {
+    const r = await json<unknown>(this.appel, `${adresseSession(projet, id)}/operations`, { method: "POST", body: JSON.stringify(o) });
+    if (r.genre !== "ok") return r;
+    if (typeof r.valeur !== "object" || r.valeur === null) return { genre: "incertain" };
+    const { seq, delta, rejoue } = r.valeur as Record<string, unknown>;
+    // Le rejeu peut désigner une opération déjà relue, mais elle suit la base de la requête initiale.
+    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq <= 0 || seq <= o.baseSeq || seq > MAX_OPERATIONS_SESSION_DESSIN) return { genre: "incertain" };
+    if (o.propositionAgent && seq !== o.baseSeq + 1) return { genre: "incertain" };
+    if (typeof rejoue !== "boolean" || !estDeltaPlanche(delta)) return { genre: "incertain" };
+    return { genre: "ok", valeur: { seq, delta, rejoue } };
   }
 }
 
@@ -295,6 +308,8 @@ interface Envoi {
   readonly local?: { readonly avant: Modele; readonly apres: Modele };
   /** Annulation ou rétablissement : delta déjà calculé sur le dessin enregistré au numéro `baseSeq`. */
   readonly calcule?: { readonly baseSeq: number; readonly delta: DeltaPlanche; readonly annule: number };
+  /** Identité et corps du premier POST, identiques sur une reprise. */
+  tentative?: { readonly requete: RequeteOperation; readonly incertaine: boolean };
 }
 
 let compteurRequetes = 0;
@@ -312,6 +327,11 @@ export class SuiviSession {
   private enRoute = false;
   private relectureDemandee = false;
   private arrete = false;
+  /** Dernière écriture locale confirmée par le serveur, même si le GET a échoué. */
+  private seqConfirmee = 0;
+  /** Les opérations relues après ce numéro attendent encore leur remise au journal. */
+  private seqPubliee: number;
+  private propositionIncertaine: RequeteOperation | null = null;
 
   constructor(
     private readonly api: ApiSessionsDessin,
@@ -325,6 +345,7 @@ export class SuiviSession {
   ) {
     this.modeles = [base];
     this.ajouter(operations);
+    this.seqPubliee = this.seq;
   }
 
   get seq(): number { return this.modeles.length - 1; }
@@ -333,11 +354,12 @@ export class SuiviSession {
   get etats(): readonly Modele[] { return this.modeles; }
   get dessin(): Modele { return this.modeles[this.modeles.length - 1]!; }
   get enAttente(): number { return this.file.length; }
-  get envoiTermine(): boolean { return !this.arrete && !this.enRoute && this.file.length === 0; }
+  get envoiTermine(): boolean { return !this.arrete && !this.enRoute && this.file.length === 0 && !this.propositionIncertaine && this.seq >= this.seqConfirmee; }
 
   arreter(): void {
     this.arrete = true;
     this.file.length = 0;
+    this.propositionIncertaine = null;
   }
 
   /** Une opération faite ici (dessin avant → après) : part dès que les précédentes sont enregistrées. */
@@ -351,7 +373,7 @@ export class SuiviSession {
 
   /** Annule (ou rétablit, en annulant l'annulation) une de SES opérations enregistrées. */
   annuler(o: OperationSession, libelle: string): boolean {
-    if (this.arrete || this.file.length || this.enRoute) return false;
+    if (!this.envoiTermine) return false;
     const apres = this.modeles[o.seq];
     const avant = this.modeles[o.seq - 1];
     if (!apres || !avant) return false;
@@ -371,24 +393,48 @@ export class SuiviSession {
   }
 
   /** Même circuit F19 et aucun rebase pour une proposition examinée à un numéro précis. */
-  async accepterProposition(propositionAgent:{planche:string;id:string;empreinte:string;resultatScript?:string},avant:Modele,apres:Modele,libelle:string):Promise<boolean>{
-    if(this.arrete||this.file.length||this.enRoute||differencePlanche(this.dessin,modelePartage(avant,this.position)))return false;
-    const delta=differencePlanche(modelePartage(avant,this.position),modelePartage(apres,this.position));if(!delta)return false;
-    this.enRoute=true;
-    try{
-      const r=await this.api.operation(this.projet,this.id,{baseSeq:this.seq,delta,libelle,requestId:nouvelIdRequete("agent"),propositionAgent});
-      const nouvelles=await this.relire();
-      if(!this.arrete&&!this.file.length&&nouvelles.length)this.rappels.dessin(this.dessin,nouvelles);
-      return r.genre==="ok";
-    }finally{
-      this.enRoute=false;
-      if(this.relectureDemandee){this.relectureDemandee=false;void this.relire().then(n=>{
-        if(n.length&&!this.arrete&&!this.file.length&&!this.enRoute)this.rappels.dessin(this.dessin,n);
-      });}
-      if(this.file.length)void this.vider();
+  async accepterProposition(propositionAgent: PropositionSession, avant: Modele, apres: Modele, libelle: string): Promise<boolean> {
+    if (!this.envoiTermine) return false;
+    const depart = modelePartage(avant, this.position);
+    if (differencePlanche(this.dessin, depart)) return false;
+    const delta = differencePlanche(depart, modelePartage(apres, this.position));
+    if (!delta) return false;
+    this.enRoute = true;
+    try {
+      const acceptee = await this.traiterProposition({ baseSeq: this.seq, delta, libelle, requestId: nouvelIdRequete("agent"), propositionAgent });
+      this.publierDessin();
+      return acceptee;
+    } finally {
+      this.enRoute = false;
+      if (!this.arrete && !this.propositionIncertaine && this.seq >= this.seqConfirmee && (this.relectureDemandee || this.file.length)) void this.vider();
       this.rappels.etat();
     }
   }
+
+  private async traiterProposition(requete: RequeteOperation, reprise = false): Promise<boolean> {
+    const r = await this.envoyer(requete, reprise);
+    if (this.arrete) return r.genre === "ok";
+    this.propositionIncertaine = r.genre === "incertain" ? requete : null;
+    if (r.genre === "incertain") return false;
+    if (r.genre === "ok") this.seqConfirmee = Math.max(this.seqConfirmee, r.valeur.seq);
+    await this.relire();
+    return r.genre === "ok";
+  }
+
+  private async envoyer(requete: RequeteOperation, reprise: boolean): Promise<IssueOperation> {
+    if (reprise) await this.relire();
+    if (this.arrete) return { genre: "incertain" };
+    let r = await this.api.operation(this.projet, this.id, requete);
+    const incertain = reprise || r.genre === "incertain";
+    if (!reprise && r.genre === "incertain" && !this.arrete) {
+      // Le GET actualise le dessin. Le POST identique récupère l'acquittement associé à son identifiant.
+      await this.relire();
+      if (!this.arrete) r = await this.api.operation(this.projet, this.id, requete);
+    }
+    if (incertain && (r.genre === "hors-ligne" || (r.genre === "refus" && r.status >= 500))) return { genre: "incertain" };
+    return r;
+  }
+
   /** Le serveur annonce une opération enregistrée : relue maintenant, ou après l'envoi en cours. */
   annonce(seq: number): void {
     if (this.arrete || seq <= this.seq) return;
@@ -419,27 +465,42 @@ export class SuiviSession {
     return ajoutees;
   }
 
+  private publierDessin(editionTraitee = false): void {
+    if (this.arrete || this.file.length || this.propositionIncertaine || this.seq < this.seqConfirmee) return;
+    if (!editionTraitee && this.seq === this.seqPubliee) return;
+    const nouvelles = this.ops.slice(this.seqPubliee);
+    this.seqPubliee = this.seq;
+    this.rappels.dessin(this.dessin, nouvelles);
+  }
+
   private async vider(): Promise<void> {
-    if (this.enRoute) return;
+    if (this.arrete || this.enRoute) return;
     this.enRoute = true;
-    const nouvelles: OperationSession[] = [];
     let editionTraitee = false;
     try {
+      // Relire le POST déjà confirmé avant de reporter l'édition suivante.
+      if (this.seq < this.seqConfirmee) {
+        this.relectureDemandee = false;
+        await this.relire();
+      }
+      if (this.propositionIncertaine && this.seq >= this.seqConfirmee && !this.arrete) {
+        this.relectureDemandee = false;
+        await this.traiterProposition(this.propositionIncertaine, true);
+      }
       let horsLigne = false;
-      while (!this.arrete) {
+      while (!this.arrete && !this.propositionIncertaine && this.seq >= this.seqConfirmee) {
         // Garder le verrou pour une édition ou une annonce reçue pendant le GET de rattrapage.
         // Après une panne POST, seules les annonces sont consommées jusqu’à la reprise explicite.
         if (!this.file.length || horsLigne) {
           if (!this.relectureDemandee) break;
           this.relectureDemandee = false;
-          nouvelles.push(...(await this.relire()));
+          await this.relire();
           continue;
         }
         editionTraitee = true;
         const e = this.file[0]!;
-        let corps: { baseSeq: number; delta: DeltaPlanche; annule?: number };
-        if (e.calcule) corps = e.calcule;
-        else {
+        let corps: Pick<RequeteOperation, "baseSeq" | "delta" | "annule"> | undefined = e.tentative?.requete ?? e.calcule;
+        if (!corps) {
           const { avant, apres } = e.local!;
           const propre = differencePlanche(avant, apres);
           if (!propre) { this.file.shift(); continue; }
@@ -449,9 +510,17 @@ export class SuiviSession {
           if (!r.ok) { this.refuser({ genre: "refus", status: 409, code: r.motif, message: "", entrees: r.entrees }, e.libelle); continue; }
           corps = { baseSeq: this.seq, delta: r.delta };
         }
-        const r = await this.api.operation(this.projet, this.id, { ...corps, libelle: e.libelle, requestId: e.requestId });
-        if (r.genre === "hors-ligne") { horsLigne = true; continue; }
+        const requete = e.tentative?.requete ?? { ...corps, libelle: e.libelle, requestId: e.requestId };
+        const r = await this.envoyer(requete, e.tentative?.incertaine === true);
+        if (this.arrete) break;
+        if (r.genre === "incertain" || r.genre === "hors-ligne") {
+          e.tentative = { requete, incertaine: r.genre === "incertain" };
+          if (r.genre === "incertain") break;
+          horsLigne = true;
+          continue;
+        }
         if (r.genre === "refus") { this.refuser(r, e.libelle); continue; }
+        this.seqConfirmee = Math.max(this.seqConfirmee, r.valeur.seq);
         this.file.shift();
         // Création renumérotée (d'autres ont créé avant elle) : les opérations locales encore en file ont été faites sur
         // les anciens numéros ; elles sont renumérotées de même avant leur report (codex PR #578).
@@ -466,12 +535,12 @@ export class SuiviSession {
             }
           }
         }
-        nouvelles.push(...(await this.relire()));
+        await this.relire();
       }
     } finally {
       this.enRoute = false;
     }
-    if (!this.file.length && !this.arrete && (editionTraitee || nouvelles.length)) this.rappels.dessin(this.dessin, nouvelles);
+    this.publierDessin(editionTraitee);
     this.rappels.etat();
   }
 

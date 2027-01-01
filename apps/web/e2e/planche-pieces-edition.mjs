@@ -10,6 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { ecarterBarreActions } from "./lib-barre.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
@@ -207,7 +208,7 @@ const pieces = (page) =>
     if (await pieceChoisie()) break;
   }
   const bloc = page.locator("[data-planche-piece-edition]");
-  await bloc.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+  await attendu(bloc.waitFor({ state: "visible", timeout: 5000 }), "bloc « Édition de la pièce » visible");
   check("pièce sélectionnée : bloc « Édition de la pièce » visible", await bloc.isVisible(), JSON.stringify(await page.evaluate(() => window.fadiPlanche.selection?.() ?? null)));
   // 3. Section 200 × 100 appliquée au bouton.
   await dimensions("200", "100");

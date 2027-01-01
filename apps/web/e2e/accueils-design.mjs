@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { retirerProjetsDuPassage } from "./lib-menage.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "atelier-captures/accueils-design";
@@ -122,10 +123,10 @@ try {
   // Attendre ses trois liens natifs exacts (pas seulement le conteneur) avant
   // d'évaluer leur nombre : aucun projet n'est simulé et l'assertion reste stricte.
   const expectedProjectLinks = [a, b, c].map((project) => dossierPath(project.id));
-  await page.waitForFunction((hrefs) => {
+  await attendu(page.waitForFunction((hrefs) => {
     const items = [...document.querySelectorAll('#projects-menu a[role="menuitem"]')];
     return hrefs.every((href) => items.some((item) => item.getAttribute("href") === href));
-  }, expectedProjectLinks, { timeout: 20000 }).catch(() => undefined);
+  }, expectedProjectLinks, { timeout: 20000 }), "sous-menu Projets : les trois dossiers sont là");
   const actualProjectLinks = await menu.locator('a[role="menuitem"]').evaluateAll((items) => items.map((el) => el.getAttribute("href")));
   check("Projets : les trois dossiers sont des liens natifs dans le sous-menu",
     (await menu.getByRole("menuitem").filter({ hasText: "P.ACC." }).count()) === 3 &&
@@ -505,7 +506,7 @@ try {
   await feuille.locator('[data-fd-entree="parametres"]').click();
   await page.waitForURL(`${BASE}/parametres`);
   await feuille.waitFor({ state: "detached" });
-  await page.waitForFunction(() => document.querySelector('[data-fd-barre-bas] [data-fd-entree="plus"]')?.hasAttribute("aria-describedby"), null, { timeout: 5000 }).catch(() => {});
+  await attendu(page.waitForFunction(() => document.querySelector('[data-fd-barre-bas] [data-fd-entree="plus"]')?.hasAttribute("aria-describedby"), null, { timeout: 5000 }), "avant « feuille « Plus » : un choix ouvre la page, la feuille se ferme, « Plus » signale la page … »");
   const decrit = await plus.getAttribute("aria-describedby");
   check("feuille « Plus » : un choix ouvre la page, la feuille se ferme, « Plus » signale la page courante", decrit === "fd-plus-page" && (await page.locator("#fd-plus-page").textContent()) === "Page actuelle : Paramètres", String(decrit));
   await page.goBack();

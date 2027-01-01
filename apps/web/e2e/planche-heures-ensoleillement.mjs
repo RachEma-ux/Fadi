@@ -14,6 +14,7 @@
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 
@@ -185,7 +186,7 @@ await saisir("0,1");
 await page.keyboard.press("Escape");
 await choisir([toit, sud]);
 // État observable plutôt qu'un délai fixe : le compte des faces suit la sélection après un rendu.
-await section.locator("[data-planche-heures-faces] b").filter({ hasText: /^2 \(/ }).waitFor({ timeout: 10000 }).catch(() => {});
+await attendu(section.locator("[data-planche-heures-faces] b").filter({ hasText: /^2 \(/ }).waitFor({ timeout: 10000 }), "deux faces comptées");
 check("Socle 0 : deux faces choisies", (await section.locator("[data-planche-heures-faces] b").innerText()).startsWith("2 ("));
 check("Socle 0 : plafond dépassé, refus motivé", (await section.locator("[data-planche-heures-refus]").innerText()).includes("2400"), await section.locator("[data-planche-heures-refus]").innerText());
 await section.locator("[data-planche-heures-pas]").click();

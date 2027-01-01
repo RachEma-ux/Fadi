@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox-reperes";
@@ -182,7 +183,7 @@ try {
 
   // AX08 — rechargement : repères relus à l'identique (identifiant, base, révision).
   const avant = (await etat()).reperes;
-  await page.waitForFunction(() => /Enregistré/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => undefined);
+  await attendu(page.waitForFunction(() => /Enregistré/.test(document.body.innerText), null, { timeout: 15000 }), "avant « AX08 : après rechargement, repères enregistrés identiques (identifiant, nom, base, … »");
   await page.waitForTimeout(800);
   await page.reload();
   await ouvrir();

@@ -19,6 +19,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendu } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox-axes";
@@ -249,7 +250,7 @@ try {
   const avantRechargement = (await etat(page)).ctx.contexte;
   await page.screenshot({ path: join(OUT, "axes-ordinateur.png") });
   // Laisser l'enregistrement automatique écrire le brouillon avant de recharger.
-  await page.waitForFunction(() => /Enregistré/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => undefined);
+  await attendu(page.waitForFunction(() => /Enregistré/.test(document.body.innerText), null, { timeout: 15000 }), "avant « contexte de travail mémorisé par Planche dans ce navigateur (rechargement) »");
   await page.reload();
   await ouvrirSandbox(page);
   e = await etat(page);
