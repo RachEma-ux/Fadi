@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FORMAT_K1, lireEnveloppeSite, type EnveloppeSiteGeoData } from "@parcours/geodata-model";
-import { exigerUsage, lireProfilVerifie, projectionLocale, ServiceRefuse, transformer, verifierVersionProfil, type Executeur, type SourceTerrain } from "./services.js";
+import { empreinteAltitude, exigerUsage, lireProfilVerifie, projectionLocale, ServiceRefuse, sourcePubliee, transformer, verifierVersionProfil, type Executeur, type SourceTerrain } from "./services.js";
 import type { StockageTerrain } from "./stockage.js";
 
 const choix = z.strictObject({
@@ -32,6 +32,18 @@ export function absencesK1(bornes: SourceTerrain["bornes"] | undefined, natifs: 
     if (x >= ouest && x <= est && y >= sud && y <= nord) sansDonnee++; else horsEmprise++;
   });
   return { horsEmprise, sansDonnee };
+}
+
+/** Le relief lu au point fait partie des versions du site : il se vérifie dans le registre des reliefs, pas dans celui des couches. */
+export async function autoriserReliefsSite(ex: Executeur, sources: EnveloppeSiteGeoData["sources"]): Promise<void> {
+  for (const r of sources.filter((x) => x.rubrique === "terrain")) {
+    const s = await sourcePubliee(ex, r.versionId).catch((e: unknown) => {
+      if (e instanceof ServiceRefuse && e.statut === 404) return null;
+      throw e;
+    });
+    if (!s || await empreinteAltitude(ex, s) !== r.empreinteVersion) throw new ServiceRefuse(403, "k1_indisponible", "Une version du site n’est plus transmissible.");
+    for (const usage of ["partage", "export"] as const) exigerUsage(s, usage);
+  }
 }
 
 /** L'hôte vérifie la portée du compte. Ni les cotes, ni la grille, ni les droits du document
