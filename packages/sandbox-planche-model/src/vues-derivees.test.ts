@@ -75,6 +75,30 @@ describe("Plan d'étage (D7-F11-016)", () => {
     expect(q.traits.some((t) => Math.abs(t.a.x - 2) < 1e-6 || Math.abs(t.b.x - 2) < 1e-6)).toBe(true);
   });
 
+  it("le poché est découpé au bord de la zone, à quelques dixièmes de millimètre près comme au bord exact", () => {
+    const { m, niveau } = etage();
+    const surface = (p: ReturnType<typeof projeterPlanEtage>) =>
+      p.poches.reduce((s, po) => s + Math.abs(po.boucles.reduce((t, b) => t + b.reduce((u, q, i) => { const r = b[(i + 1) % b.length]!; return u + (q.x * r.y - r.x * q.y) / 2; }, 0), 0)), 0);
+    const entier = projeterPlanEtage(m, { niveau });
+    const pts = entier.poches[0]!.boucles[0]!;
+    const [x0, x1, y0, y1] = [Math.min(...pts.map((q) => q.x)), Math.max(...pts.map((q) => q.x)), Math.min(...pts.map((q) => q.y)), Math.max(...pts.map((q) => q.y))];
+    const milieu = (x0 + x1) / 2;
+    // Zone au-dessus de tout : rien n'y est coupé, seul le reste du mur est poché.
+    for (const e of [0, 0.00013, -0.00013]) {
+      const contour = [{ x: x0 + e, y: y0 - e }, { x: milieu + e, y: y0 - e }, { x: milieu + e, y: y1 + e }, { x: x0 + e, y: y1 + e }];
+      const p = projeterPlanEtage(m, { niveau, zones: [{ contour, hauteur: 9 }] });
+      expect(p.poches).toHaveLength(1);
+      expect(surface(p)).toBeCloseTo(surface(entier) / 2, 2);
+    }
+    // Zone entièrement dans le mur : elle y fait un trou ; à la même hauteur que le niveau, la surface ne change pas.
+    const q = (y1 - y0) / 4;
+    const dans = [{ x: milieu - q, y: y0 + q }, { x: milieu + q, y: y0 + q }, { x: milieu + q, y: y1 - q }, { x: milieu - q, y: y1 - q }];
+    const troue = projeterPlanEtage(m, { niveau, zones: [{ contour: dans, hauteur: 9 }] });
+    expect(troue.poches[0]!.boucles).toHaveLength(2);
+    const pareil = projeterPlanEtage(m, { niveau, zones: [{ contour: dans, hauteur: 1.1 }] });
+    expect(surface(pareil)).toBeCloseTo(surface(entier), 9);
+  });
+
   it("le bord d'une zone n'apparaît qu'à l'aperçu", () => {
     const { m, niveau } = etage();
     const f = creerFeuille(m, { numero: "A1", nom: "x" });
