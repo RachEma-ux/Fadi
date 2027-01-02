@@ -170,6 +170,62 @@ def ecrire(sortie, cle, titre, theme, grille, masque, meta, resultat, entier=Fal
     print(f"  {cle} : {valides} cellules, {vmin:.3g}–{vmax:.3g}, {len(octets) // 1024} Kio", file=sys.stderr)
 
 
+def chirps_mensuel(sortie, annee, resultat):
+    """
+    Douze cumuls mensuels CHIRPS v2.0 à leur maille d'origine (0,05°), sans rééchantillonnage : la grille commune en contient
+    exactement 325 × 305 mailles. Bande 1 : somme des douze mois (ce que la couche affiche) ; bandes 2 à 13 : janvier à
+    décembre. Une maille est retenue quand son centre est dans le territoire ; un mois manquant arrête tout.
+    """
+    cle = f"chirps-mar-precipitations-mensuelles-{annee}"
+    pas = 0.05
+    largeur, hauteur = round((EST - OUEST) / pas), round((NORD - SUD) / pas)
+    dans = masque_territoire()[2::5, 2::5]
+    mois, dates = [], []
+    for m in range(1, 13):
+        url = f"https://deafrica-input-datasets.s3.af-south-1.amazonaws.com/rainfall_chirps_monthly/chirps-v2.0_{annee}.{m:02d}.tif"
+        with rasterio.MemoryFile(telecharger(url)) as f, f.open() as src:
+            col, lig = round((OUEST - src.transform.c) / pas), round((src.transform.f - NORD) / pas)
+            v = src.read(1, window=((lig, lig + hauteur), (col, col + largeur))).astype("float32")
+            v[(v == src.nodata) | ~dans] = np.nan
+            mois.append(v)
+            dates.append(src.tags().get("TIFFTAG_DATETIME", "")[:10].replace(":", "-"))
+    cube = np.stack(mois)
+    valide = ~np.isnan(cube).any(axis=0)
+    cube[:, ~valide] = np.nan
+    bandes = np.concatenate([cube.sum(axis=0, keepdims=True), cube])
+    os.makedirs(os.path.join(sortie, "donnees"), exist_ok=True)
+    chemin = os.path.join(sortie, "donnees", f"{cle}.tif")
+    with rasterio.open(chemin, "w", driver="GTiff", width=largeur, height=hauteur, count=13, dtype="float32", crs="EPSG:4326",
+                       transform=from_bounds(OUEST, SUD, EST, NORD, largeur, hauteur), nodata=NODATA, compress="deflate", predictor=3, interleave="band") as d:
+        d.write(np.where(np.isnan(bandes), NODATA, bandes).astype("float32"))
+        d.set_band_description(1, f"Cumul {annee}")
+        for m in range(1, 13):
+            d.set_band_description(m + 1, f"{annee}-{m:02d}")
+    octets = open(chemin, "rb").read()
+    titre = f"Précipitations mensuelles {annee} au Maroc (CHIRPS)"
+    grandeur = f"Cumul de précipitations {annee} (somme des douze mois)"
+    fiche = {
+        "cle": cle, "titre": titre,
+        "description": f"Douze cumuls mensuels {annee} de CHIRPS v2.0 (Climate Hazards Center, UC Santa Barbara), lus dans la copie publique de Digital Earth Africa, à leur maille d'origine de 0,05°.",
+        "producteur": "Climate Hazards Center, University of California Santa Barbara (CHIRPS v2.0)", "theme": "climat",
+        "couverture": "Maroc (territoire de geoBoundaries gbOpen MAR ADM1)",
+        "version": {
+            "libelle": f"CHIRPS v2.0 africa monthly {annee} (01 à 12, dernier fichier produit le {max(dates)})", "url": None, "fichier": f"donnees/{cle}.tif", "empreinte": sha256(octets),
+            "periode": f"Année {annee}, par mois", "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+            "attribution": "CHIRPS v2.0 — Funk et al. (2015), Climate Hazards Center, UC Santa Barbara ; copie Digital Earth Africa", "droits": DROITS_OUVERTS,
+            "precision": f"Estimation satellite et stations à 0,05° (≈ 5,5 km), {largeur} × {hauteur} mailles, sans rééchantillonnage ; maille retenue quand son centre est dans le territoire geoBoundaries MAR ADM1, sinon sans donnée",
+            "synthetique": False, "conditions": "CC BY 4.0 : réutilisation libre, y compris commerciale, avec attribution de la source.",
+        },
+        "couche": {"titre": titre, "description": grandeur, "niveau": None, "champCode": "code", "champNom": None, "proprietesExposees": [], "styleDefaut": {"mode": "raster"},
+                   "raster": {"unite": "mm", "grandeur": grandeur, "palette": "precipitations"}},
+        "indicateurs": [], "superficie": False,
+    }
+    with open(os.path.join(sortie, f"{cle}.json"), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(fiche, ensure_ascii=False, indent=2) + "\n")
+    resultat.append({"cle": cle, "cellules": int(valide.sum()), "min": float(np.nanmin(cube)), "max": float(np.nanmax(cube)), "octets": len(octets)})
+    print(f"  {cle} : {int(valide.sum())} mailles × 12, {len(octets) // 1024} Kio", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sortie", default=FICHES)
@@ -241,6 +297,10 @@ def main():
             "libelle": "CHIRPS v2.0 global_annual 2024", "unite": "mm", "grandeur": "Cumul de précipitations 2024", "palette": "precipitations",
             "precision": "Estimation satellite et stations à 0,05° (≈ 5,5 km)", "methode": "bilinéaire"}, res)
         os.unlink(chemin)
+
+    if veut("chirps-mar-precipitations-mensuelles-2025"):
+        print("CHIRPS, mois par mois…", file=sys.stderr)
+        chirps_mensuel(a.sortie, 2025, res)
 
     if veut("gwa-mar-vent-100m"):
         print("Global Wind Atlas…", file=sys.stderr)

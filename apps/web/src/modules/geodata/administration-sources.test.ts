@@ -90,7 +90,7 @@ it("B7-3 · tous les textes de l'écran existent en anglais", () => {
     "Motif de l'activation :", "Motif de la coupure :", "Preuve de la couverture vérifiée", "Preuve de la qualité (facultative)", "Voir l'effet et confirmer", "Confirmer l'activation",
     "Confirmer la coupure", "Couper cette source", "Activer cette source", "Source coupée.", "Source activée.", "Quota : Non évalué. Aucun plan d'acquisition commun n'a de budget.",
     "Cette source a changé entre-temps : la liste est relue, vérifiez-la avant de recommencer.", "Source inconnue.", "Aucune activation courante pour cette source.",
-    "Source déjà activée : révoquer l'activation courante avant d'en décider une autre.", "Réservé au rôle GeoData « responsable de publication ».",
+    "Source déjà activée : révoquer l'activation courante avant d'en décider une autre.", "Réservé au rôle GeoData « Responsable de publication ».",
   ])];
   expect(traductionsIncompletes((s) => t.traduire(s), textes)).toEqual([]);
   expect(t.traduire("Budget : 10,5 Mo et 3 requêtes.")).toBe("Budget: 10.5 MB and 3 requests.");

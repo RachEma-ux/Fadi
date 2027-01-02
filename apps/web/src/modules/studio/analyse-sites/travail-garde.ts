@@ -4,7 +4,7 @@
  * si autre chose serait perdu. Tout part avec le compte.
  */
 import type {
-  ContexteGeoDataStudio05, ContexteSiteStudio05, EntreeRecit, ReferenceDiagrammeEtude, RevisionEtude, SelectionContexteStudio05,
+  ContexteGeoDataStudio05, ContexteSiteStudio05, EntreeRecit, ReferenceDiagrammeEtude, SectionDossierStudio05, RevisionEtude, SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import type { CadrageDeCote, FormulaireCadrage } from "../../../lib/cadrage-studio05";
 import { saisiePour, saisiesNonEnvoyees, type SaisieGardee } from "../../../lib/saisie-gardee";
@@ -14,6 +14,7 @@ import { couleursInitialesPresentation, type CouleursPresentation, type PaletteE
 import type { BrouillonEtude, ReferenceSiteEtude, ReferencesEtude } from "./references-etude";
 import type { SaisieCriteres } from "./saisie-criteres";
 import type { SaisieLimite } from "./limite-emprise";
+import type { SaisieOmbres } from "./ombres";
 
 export interface ContexteEtude {
   selection: SelectionContexteStudio05 | null;
@@ -23,6 +24,10 @@ export interface ContexteEtude {
   /** Noms du site et des zones lus avec l'étude (propriétaire seul), pour l'aperçu ; jamais enregistrés. */
   noms?: Readonly<Record<string, string>>;
 }
+
+/** Sélection sans la demande « Reprendre l'estimation », qui ne vaut que pour un enregistrement. */
+export const sansReprise = (selection: SelectionContexteStudio05 | null): SelectionContexteStudio05 | null =>
+  selection && { site: selection.site, zones: selection.zones };
 
 export interface TravailEtude {
   cadre: BrouillonEtude["cadre"];
@@ -41,11 +46,14 @@ export interface TravailEtude {
   contexte: ContexteEtude;
   recit: EntreeRecit[];
   diagramme: ReferenceDiagrammeEtude | undefined;
+  sectionsRetirees: SectionDossierStudio05[];
   couleurs: CouleursPresentation;
   palette: PaletteEtude;
   versionLiee: VersionLiee | null;
   saisieCriteres: SaisieCriteres | null;
   saisieLimite: SaisieLimite | null;
+  /** Récepteur et obstacles tels qu'écrits, complets ou non. */
+  saisieOmbres: SaisieOmbres;
   /** Textes repris d'un fichier : son auteur peut être un autre compte, l'appareil n'en garde pas de copie. */
   importe: boolean;
   persistance: EtatPersistance | null;

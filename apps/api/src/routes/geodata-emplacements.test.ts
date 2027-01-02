@@ -53,6 +53,8 @@ describe("GeoData — emplacements (Emplacements Projets)", () => {
     expect([un.status, deux.status].sort()).toEqual([200, 201]);
     expect(deux.body.id).toBe(un.body.id);
     expect((await envoyer(a, "demande-0002")).body.id).not.toBe(un.body.id);
+    const differente = await a.post(API).set("Idempotency-Key", "demande-0001").send({ ...corps, lieu: "Autre" });
+    expect([differente.status, differente.body.error, differente.body.id]).toEqual([409, "demande_differente", undefined]);
     // La clé d'un compte ne donne jamais accès à l'objet d'un autre.
     const autre = await envoyer(b, "demande-0001");
     expect(autre.status).toBe(201);

@@ -1,7 +1,13 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { correspondancesFeenway, lireFichierCorrespondances } from "../correspondances.js";
 import { lireCsv } from "../decoupage.js";
 import { comparerAuReferentiel } from "./comparaison.js";
 import { ENTETES_FEENWAY, lireAgregatsFeenway, valeurMarcheDepuisAgregat } from "./agregats-publies.js";
+
+// Correspondances du dépôt (fichier sourcé chargé en base en production, CPT-329) : relues telles quelles.
+const LU = lireFichierCorrespondances(readFileSync(new URL("../../../../docs/geodata/sources/correspondances/feenway-barometre-correspondances.csv", import.meta.url), "utf8"));
+const C = correspondancesFeenway(LU.ok ? LU.lignes : [])!;
 
 // Baromètre SYNTHÉTIQUE au format de l'en-tête FeenWay (aucune valeur réelle) : villes et quartiers fictifs.
 const ENTETE = ENTETES_FEENWAY.join(",");
@@ -14,7 +20,7 @@ const CSV = [
 
 describe("agrégats publiés par un tiers (format FeenWay)", () => {
   it("lecture : valeurs telles que publiées, abréviation marquée approximative, effectifs = annonces", () => {
-    const r = lireAgregatsFeenway(lireCsv(CSV), { edition: "edition-synthetique-2026-06-30" });
+    const r = lireAgregatsFeenway(lireCsv(CSV), { edition: "edition-synthetique-2026-06-30" }, C);
     expect(r.erreurs).toEqual([]);
     expect(r.agregats).toHaveLength(3);
     expect(r.agregats[0]).toMatchObject({
@@ -31,34 +37,34 @@ describe("agrégats publiés par un tiers (format FeenWay)", () => {
   it("toutes les correspondances de types FeenWay", () => {
     const types = ["APPARTEMENT", "Villas", "Locaux commerciaux", "Terrains", "Bureaux", "Maisons", "Studios", "Immeubles", "Fermes"];
     const lignes = types.map((t, i) => ({ ...lireCsv(CSV)[0]!, zone: `Z${i}`, property_type: t }));
-    expect(lireAgregatsFeenway(lignes, { edition: "e" }).agregats.map((a) => a.typeBien))
+    expect(lireAgregatsFeenway(lignes, { edition: "e" }, C).agregats.map((a) => a.typeBien))
       .toEqual(["appartement", "villa", "local-commercial", "terrain", "bureau", "maison", "studio", "immeuble", "ferme"]);
   });
 
   it("montant abrégé : le nombre publié doit tomber dans le pas de l'abréviation", () => {
     const [vente] = lireCsv(CSV) as [Record<string, string>];
     // « 1,5M » couvre 1 450 000 à 1 550 000 (pas 100 000, ± 50 000).
-    expect(lireAgregatsFeenway([{ ...vente, median_price_numeric: "1549999.0" }], { edition: "e" }).erreurs).toEqual([]);
-    expect(lireAgregatsFeenway([{ ...vente, median_price_numeric: "1560000.0" }], { edition: "e" }).erreurs.map((e) => e.code)).toEqual(["affichage-incoherent"]);
+    expect(lireAgregatsFeenway([{ ...vente, median_price_numeric: "1549999.0" }], { edition: "e" }, C).erreurs).toEqual([]);
+    expect(lireAgregatsFeenway([{ ...vente, median_price_numeric: "1560000.0" }], { edition: "e" }, C).erreurs.map((e) => e.code)).toEqual(["affichage-incoherent"]);
   });
 
   it("montant publié nul : erreur, sauf si l'éditeur affiche lui-même 0 (jamais 0 pour une valeur manquante)", () => {
     const [vente] = lireCsv(CSV) as [Record<string, string>];
-    const code = (l: Record<string, string>) => lireAgregatsFeenway([l], { edition: "e" }).erreurs.map((e) => [e.colonne, e.code]);
+    const code = (l: Record<string, string>) => lireAgregatsFeenway([l], { edition: "e" }, C).erreurs.map((e) => [e.colonne, e.code]);
     expect(code({ ...vente, median_price_numeric: "0", median_price_display: "—", median_price_is_abbreviated: "" })).toEqual([["median_price_numeric", "montant-nul"]]);
     expect(code({ ...vente, median_price_numeric: "0.0", median_price_display: "", median_price_is_abbreviated: "" })).toEqual([["median_price_numeric", "montant-nul"]]);
     expect(code({ ...vente, median_unit_price_numeric: "0", median_unit_price_display: "—" })).toEqual([["median_unit_price_numeric", "montant-nul"]]);
     // Nombre publié sans affichage correspondant : incohérent, la ligne n'est pas retenue.
     expect(code({ ...vente, median_unit_price_numeric: "12345.0", median_unit_price_display: "—" })).toEqual([["median_unit_price_numeric", "affichage-incoherent"]]);
     // L'éditeur affiche 0 : valeur publiée 0 retenue telle quelle.
-    const zero = lireAgregatsFeenway([{ ...vente, median_price_numeric: "0", median_price_display: "0 DH", median_price_is_abbreviated: "False" }], { edition: "e" });
+    const zero = lireAgregatsFeenway([{ ...vente, median_price_numeric: "0", median_price_display: "0 DH", median_price_is_abbreviated: "False" }], { edition: "e" }, C);
     expect(zero.erreurs).toEqual([]);
     expect(zero.agregats[0]!.prixMedian).toMatchObject({ valeur: 0, centimes: 0, texteOriginal: "0 DH" });
   });
 
   it("colonnes manquantes : aucune ligne retenue", () => {
     const sans = lireCsv(CSV).map(({ listing_count: _l, ...reste }) => reste);
-    const r = lireAgregatsFeenway(sans, { edition: "e" });
+    const r = lireAgregatsFeenway(sans, { edition: "e" }, C);
     expect(r.agregats).toEqual([]);
     expect(r.erreurs).toEqual([{ ligne: 0, colonne: "listing_count", code: "colonne-manquante" }]);
   });
@@ -76,7 +82,7 @@ describe("agrégats publiés par un tiers (format FeenWay)", () => {
       { ...vente, zone: "Z8", trend_90d_pct: "n/a", median_price_display: "2,5M DH", median_price_is_abbreviated: "peut-etre" },
       { ...vente, zone: "Z9", median_unit_price_display: "99 DH" },
       { ...vente, zone: "Z10" }, { ...vente, zone: "Z10" },
-    ], { edition: "e" });
+    ], { edition: "e" }, C);
     expect(r.agregats.map((a) => a.libelleGeo)).toEqual(["Z10"]);
     expect(r.erreurs.map((e) => [e.ligne, e.code])).toEqual([
       [1, "unite-incoherente"],
@@ -93,7 +99,7 @@ describe("agrégats publiés par un tiers (format FeenWay)", () => {
   });
 
   it("comparaison : un agrégat publié sans base documentée n'est jamais comparé à une référence officielle", () => {
-    const a = lireAgregatsFeenway(lireCsv(CSV), { edition: "e" }).agregats[0]!;
+    const a = lireAgregatsFeenway(lireCsv(CSV), { edition: "e" }, C).agregats[0]!;
     const m = valeurMarcheDepuisAgregat(a, { territoire: "T-COM", autorisee: true });
     expect(m).toMatchObject({ nature: "agregat-publie", mediane: 12345, unite: "MAD/m2", baseSurface: "inconnue", baseDocumentee: false, dateDonnees: "2026-06-30" });
     const ref = {

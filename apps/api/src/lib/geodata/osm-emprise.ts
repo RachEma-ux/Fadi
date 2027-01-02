@@ -20,7 +20,7 @@
  * Le stockage et le transport sont injectés (tests sans base ni réseau) ; `stockagePg` (`osm-emprise-pg.ts`) est celui de l'API.
  */
 import {
-  decisionLectureOsm, estAdresseIp, OCTETS_MAX_MAILLE_OSM, hoteAutorise, hoteNormalise, lireReponseOverpass, mailleValide, motifFicheConnecteur, MOTIFS_OSM,
+  debutJourSuisse, decisionLectureOsm, estAdresseIp, OCTETS_MAX_MAILLE_OSM, hoteAutorise, hoteNormalise, lireReponseOverpass, mailleValide, motifFicheConnecteur, MOTIFS_OSM,
   requeteOverpass, USAGES_OSM_LECTURE,
   type CoucheOsm, type LectureFicheConnecteur, type LectureMaille, type ObjetOsm,
 } from "@parcours/geodata-model";
@@ -172,8 +172,6 @@ export const semaphoreOsm = { prendre, rendre } as const;
 /** Remise à zéro de l'état du processus (tests). */
 export const reinitialiserOsm = (): void => { reculJusqua = 0; enCours = 0; reservees = 0; attente.length = 0; };
 
-const debutDuJour = (t: Date): Date => new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()));
-
 const versEtat = (m: MailleStockee, cache: boolean, perimee = false, motif: string | null = m.motif): EtatMaille => ({
   maille: m.maille, etat: m.etat, motif, cache, baseOsm: m.baseOsm, lueLe: m.lueLe, nbObjets: m.nbObjets, ecartes: m.ecartes, perimee,
 });
@@ -225,7 +223,7 @@ export async function lireMaillesOsm(couche: CoucheOsm, mailles: readonly string
         reservees++;
         const enVol = reservees;
         let faites: number;
-        try { faites = await o.stockage.requetesDepuis(debutDuJour(t)); } catch (e) { reservees--; throw e; }
+        try { faites = await o.stockage.requetesDepuis(debutJourSuisse(t)); } catch (e) { reservees--; throw e; }
         if (faites + enVol > o.fournisseur.budgetJour) {
           reservees--; motifs.set(m, MOTIFS_OSM.budget);
           // Motif gardé (aucune requête n'est partie) : la Planche, qui ne lit que le cache, le donne aussi.

@@ -172,3 +172,19 @@ it("T12-5b · revue E-27 P1 : retirer le dernier jeu GeoData retenu s'enregistre
   expect(source).not.toMatch(/\{\s*\.\.\.precedente,\s*\.\.\.configuration\s*\}/);
   expect(source).toContain("configurationAEnregistrer(precedente, configuration)");
 });
+
+it("E44 : une section remise dans le dossier et un diagramme retiré ne reviennent pas de la révision précédente", () => {
+  const base = { references: [] } as unknown as BrouillonEtude;
+  const precedente = { ...base, sectionsRetirees: ["recit"], diagramme: { id: "d-1" }, extension: "gardée" } as unknown as BrouillonEtude;
+  expect(configurationAEnregistrer(precedente, base)).toEqual({ references: [], extension: "gardée" });
+  expect(configurationAEnregistrer(precedente, { ...base, sectionsRetirees: ["sources"] } as BrouillonEtude).sectionsRetirees).toEqual(["sources"]);
+});
+
+it("retirer le diagramme, ou le récepteur et ses obstacles, s'enregistre : ils ne reviennent pas de la révision précédente", () => {
+  const base = { references: [] } as unknown as BrouillonEtude;
+  const ombres = { repereVertical: "Repère fictif", recepteur: { est: 0, nord: 0, altitude: 0 }, obstacles: [] };
+  const diagramme = { id: "diagramme-fictif" } as unknown as NonNullable<BrouillonEtude["diagramme"]>;
+  const precedente: BrouillonEtude = { ...base, ombres, diagramme };
+  expect(configurationAEnregistrer(precedente, base)).toEqual(base);
+  expect(configurationAEnregistrer(precedente, { ...base, ombres, diagramme })).toEqual(precedente);
+});

@@ -52,9 +52,9 @@ describe("Studio 05 — zone d'étude estimée tirée du contour du site", () =>
     expect(selectionDuContexteStudio05(c!)).toEqual(selection());
   });
 
-  it("la parcelle juridique reste celle du cadastre ; une zone d'étude choisie dans GeoData passe avant le contour du site", async () => {
+  it("la surface connue de la parcelle retire l'estimation (STU-671) ; une zone d'étude choisie dans GeoData passe avant le contour du site", async () => {
     const avecParcelle = await resoudreContexteStudio05(executeur({ zone: true, aire: 3712.4, parcelle: true }).ex, "u1", selection(), "consultation");
-    expect(avecParcelle?.perimetres.map((p) => [p.role, p.estimee ?? false])).toEqual([["parcelle-juridique", false], ["zone-etude", true]]);
+    expect(avecParcelle?.perimetres.map((p) => [p.role, p.estimee ?? false])).toEqual([["parcelle-juridique", false]]);
     const choisie = await resoudreContexteStudio05(executeur({ zone: true, aire: 3712.4, zonesGeoData: [{ id: "z1", revision: 2, aire_m2: 50 }] }).ex, "u1",
       selection([{ role: "zone-etude", zone: { id: "z1", revision: "2" } }]), "consultation");
     expect(choisie?.perimetres).toHaveLength(1);

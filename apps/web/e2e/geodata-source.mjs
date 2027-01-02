@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // SRC-7 : application compilée et carte natives, services et géographies de recette synthétiques.
+import { ouvrirVueSource } from "./lib-geodata-source-vues.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
@@ -302,7 +303,7 @@ async function verifierAxes({ page, panneau, langue, axes }) {
 }
 
 async function verifierQualification(page, panneau) {
-  await panneau.locator('[data-gd-source-mode="disponibilite"]').click();
+  await ouvrirVueSource(panneau, "disponibilite");
   const resultat = panneau.locator(".gd-source-resultats .gd-qualification li").filter({ hasText: "Relief de test" });
   const fiche = resultat.locator(".gd-qualification-fiches");
   await activerAuClavier(page, fiche);
@@ -857,7 +858,7 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, rapport, f
       await motifsVerifies.dispose();
     }
   };
-  const ouvrirCatalogue = () => panneau.locator('[data-gd-source-mode="publie"]').click();
+  const ouvrirCatalogue = () => ouvrirVueSource(panneau, "publie");
   const ouvrirCouche = async (edition) => {
     const cible = couche(edition);
     await cible.locator("summary").waitFor();
@@ -989,7 +990,7 @@ async function verifierRetenuesModes({ page, panneau, langue, mobile, rapport, f
     if (activerTerritoire) {
       await activerMode("serie");
       await panneau.locator('[data-gd-source-serie-version="src7-v-2024"]').waitFor();
-      await panneau.locator('[data-gd-source-serie-version="src7-v-2021"]').getByRole("cell", { name: langue === "en" ? "n/a" : "n. d.", exact: true }).waitFor();
+      await panneau.locator('[data-gd-source-serie-version="src7-v-2021"]').getByRole("cell", { name: langue === "en" ? "Not evaluated" : "Non évaluée", exact: true }).waitFor();
       const courbe = panneau.locator('[data-gd-source-serie] [data-gd-graphique="courbe"] path');
       assert.equal(await courbe.getAttribute("d"), "", "Une lacune ne joint pas les deux dates non adjacentes");
       await activerMode("diagramme");

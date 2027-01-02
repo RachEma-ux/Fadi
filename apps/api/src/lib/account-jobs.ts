@@ -25,6 +25,7 @@ import { nettoyageVolumes } from "./volumes-gc-app.js";
 import * as clientBase from "../db/client.js";
 import { configRetention, retentionActive, runRetentionTechnique } from "./retention-technique.js";
 import { purgerOsm } from "./geodata/osm-retention.js";
+import { effacerStylesDuCompte } from "./geodata/styles-compte.js";
 import { surveillanceStudio, type SurveillanceStudio } from "./studio-surveillance.js";
 import { anonymisationAt, anonymisedEmail, DELETED_LABEL, DELETION_GRACE_DAYS } from "./security/deletion.js";
 import type { Tx } from "./admin-eligibility.js";
@@ -60,6 +61,8 @@ export async function anonymiseAccountIn(tx: Tx, userId: string, by: AnonymisedB
   await effacerAuteurScenarios(tx, userId);
   // Projets et lieux des Planches du compte (migration 0145).
   await tx.execute(sql`DELETE FROM planches_projets_traces WHERE proprietaire_id = ${userId}`);
+  // Styles de carte du compte, partagés compris, et miniatures de ses vues (migration 0192).
+  await effacerStylesDuCompte(tx, userId);
   // Partages du compte retirés (participations terminées) — lot OP-PONT, `project_members` n'est plus qu'une vue.
   await revokeSharesOfUser(tx, userId);
   // Fiche de personne liée au compte (Issue #262) : fonction et coordonnées professionnelles effacées avec le compte.

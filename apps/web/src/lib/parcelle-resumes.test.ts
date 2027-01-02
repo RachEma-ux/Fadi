@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error module .mjs du script d'extraction, sans déclaration de types
-import { adapterAffichage, REMPLACEMENTS_AFFICHAGE } from "../../scripts/parcelle-affichage.mjs";
+import { adapterAffichage, REMPLACEMENTS_AFFICHAGE, VUE_OUVERTURE } from "../../scripts/parcelle-affichage.mjs";
 // @ts-expect-error module .mjs du script d'extraction, sans déclaration de types
 import { adapterDepartVide, REMPLACEMENTS_DEPART_VIDE } from "../../scripts/parcelle-depart-vide.mjs";
 // @ts-expect-error module .mjs du script d'extraction, sans déclaration de types
@@ -73,6 +73,7 @@ describe("résumés des sections de Parcelle", () => {
     expect(html).toContain('<style id="fold-summary-style">');
     expect(html.match(/const resumesParcelle=function/g)).toHaveLength(1);
     expect(() => adapterResumes("<html></html>")).toThrow(/point d'ancrage/);
+    expect(html).toContain(VUE_OUVERTURE);
     for (const [, remplacement] of REMPLACEMENTS_AFFICHAGE as [string, string][]) expect(html).toContain(remplacement);
     expect(() => adapterAffichage("<html></html>")).toThrow(/point d'ancrage/);
     for (const [, remplacement] of REMPLACEMENTS_DEPART_VIDE as [string, string][]) expect(html).toContain(remplacement);

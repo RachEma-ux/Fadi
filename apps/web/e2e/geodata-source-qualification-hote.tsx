@@ -8,6 +8,9 @@ import en from "../src/lib/i18n/en.json";
 import "../src/style.css";
 import "../src/modules/geodata/geodata.css";
 import { SourcePanel } from "../src/modules/geodata/panneaux/SourcePanel";
+import { PyramideSvg } from "../src/modules/geodata/panneaux/GraphiqueFiche";
+import { GraphiqueSource } from "../src/modules/geodata/panneaux/source/GraphiqueSource";
+import { GraphiqueSvg } from "../src/modules/geodata/panneaux/TableauDeBord";
 const source = (id, titre, territoire) => ({
     id, producteur: "Producteur témoin", jeu_ou_service: titre, territoire_declare: territoire,
     url_documentaire: id === "ref-a" ? "https://example.invalid/documentation" : "http://example.invalid/",
@@ -81,14 +84,24 @@ for (const famille of ["", "A01.01", "B01.01", "B01.02"]) {
         ...selectionnerReferencesSource(references, { familles: famille ? [famille] : [], natures: [], fournisseurs: [], territoire: null })
     };
 }
+// Graphiques du tableau de bord et de la fiche, plusieurs séries, valeurs absentes (X-193).
+const LIGNES = [{ libelle: "Zone A", valeurs: [12, null, 8] }, { libelle: "Zone B", valeurs: [null, 9, 14] }, { libelle: "Zone C", valeurs: [10, 11, null] }, { libelle: "Zone D", valeurs: [7, 13, 6] }];
+window.monterGraphiques = () => {
+    if (document.documentElement.lang === "en")
+        demarrerTraductionDom(new Traducteur(en));
+    createRoot(document.getElementById("app")).render(<main className="geodata-page" style={{ overflow: "auto" }}>
+    {["barres", "barres-horizontales", "courbe"].map((type) => <GraphiqueSource key={type}>{(largeur) => <GraphiqueSvg type={type} titre="Témoin" largeurSvg={largeur} colonnes={["Série 1", "Série 2", "Série 3"]} decimales={0} lignes={LIGNES} />}</GraphiqueSource>)}
+    <GraphiqueSource>{(largeur) => <PyramideSvg titre="Témoin" largeurSvg={largeur} max={10} tranches={[{ libelle: "0-4 ans", masculin: 10, feminin: null }, { libelle: "5-9 ans", masculin: null, feminin: 8 }]} />}</GraphiqueSource>
+   </main>);
+};
 const journal = window.journal = [];
-window.monter = () => {
+window.monter = (options = {}) => {
     if (document.documentElement.lang === "en")
         demarrerTraductionDom(new Traducteur(en));
     createRoot(document.getElementById("app")).render(<main className="geodata-page" data-gd-onglet-actif="source">
     <div className="gd-corps">
       <div className="gd-carte" aria-hidden="true"></div>
-      <SourcePanel couches={[]} erreurCatalogue={null} territoire={matrice.territoire.nom} zone={{ pays: "MA", code: null, rang: null }} onEmprises={val => journal.push(["emprises", val])} onRechargerCatalogue={() => journal.push(["catalogue"])} onCentrer={() => journal.push(["centrer"])}/>
+      <SourcePanel {...options} couches={[]} erreurCatalogue={null} territoire={matrice.territoire.nom} zone={{ pays: "MA", code: null, rang: null }} onEmprises={val => journal.push(["emprises", val])} onRechargerCatalogue={() => journal.push(["catalogue"])} onCentrer={() => journal.push(["centrer"])}/>
     </div>
    </main>);
 };

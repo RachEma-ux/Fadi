@@ -5,6 +5,7 @@ import { etatsDeVersions } from "./geodata/cartes.js";
 import assert from "node:assert/strict";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
 import { intersecter } from "../lib/geodata/intersection-gde.js";
+import { sqlIntersection } from "../lib/geodata/intersection-sql.js";
 import { projectionLocale } from "../lib/geodata/perimetre-gde.js";
 import { decouperGDE, spatialGDE, METHODE_GDE } from "../lib/geodata/decoupage-gde.js";
 
@@ -97,6 +98,24 @@ for (const surface of [true,false]) {
       }
     }
     assert.deepEqual(mesures.map(x => x.toFixed(4)),[attendu,attendu,attendu,0].map(x => x.toFixed(4)));
+  });
+}
+
+// GEOS 3.9.0 rendait vide une ligne parfaitement droite dans le périmètre (voir intersection-sql.ts). Passant par le centre du repère
+// local, une voie nord-sud (ou est-ouest symétrique) le devient. Attendu : la ligne projetée entière, sans découpe.
+for (const [sens, voie] of [
+  ["nord-sud","LINESTRING(0 44.9997,0 45.0003)"],
+  ["est-ouest","LINESTRING(-0.0003 45,0.0003 45)"],
+  ["nord-sud en deux parties","MULTILINESTRING((0 44.9997,0 44.9999),(0 45.0001,0 45.0003))"],
+] as const) {
+  temoin(`voie ${sens} dans le périmètre : longueur entière`, async (db,calcul) => {
+    const { rows: [o] } = await db.query(`SELECT ST_Length(g) AS longueur, ST_Length(${sqlIntersection("w","ST_MakeEnvelope(-1,44,1,46,4326)")}) AS degres, ST_Length(w) AS entiere
+      FROM (SELECT ST_Transform(w,$2::text) AS g, w FROM (SELECT ST_GeomFromText($1,4326) AS w) v) p`,[voie,projection]);
+    assert.ok(o.longueur > 20 && Math.abs(o.degres - o.entiere) < 1e-12);
+    await charger(db,[voie]);
+    const objets = (await calcul()).resultat.objets as { longueurM?: number }[];
+    assert.equal(objets.length,1);
+    assert.ok(Math.abs(Number(objets[0]!.longueurM) - o.longueur) < 1e-6,`${objets[0]!.longueurM} m au lieu de ${o.longueur} m`);
   });
 }
 

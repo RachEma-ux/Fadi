@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CLASSES_ECART, CLASSES_HAUTEUR, COULEUR_SOUS_LE_SOL, PALETTE_ECART, PALETTE_HAUTEUR, refusComparaison, zoomMinimalHauteur, type ProduitTerrain } from "@parcours/geodata-model";
+import { calculs, type Calcul } from "../calculs";
 import { api, ErreurGeoData, type BilanHauteursRecu, type HauteurRecue, type JeuTerrainRecu, type SourceTerrainRecue } from "../client";
 import type { AffichageTerrain } from "../carte/moteur";
 import { formaterAltitude, formaterEcart, formaterHauteur, jeuPourVue, jeuxComparables, nombreFr, partFr, partiesResumeSource, texteReference } from "../terrain-ops";
@@ -17,16 +18,19 @@ type Lecture<T> = { cle: string } & ({ etat: "chargement" } | { etat: "erreur"; 
 const message = (e: unknown) => (e instanceof ErreurGeoData || e instanceof Error ? e.message : String(e));
 
 /** Lit `lire()` quand `cle` change (null : rien) ; une lecture dépassée est arrêtée et sa réponse ignorée, dès le rendu. */
-function useLecture<T>(cle: string | null, delai: number, lire: (signal: AbortSignal) => Promise<T>): Lecture<T> | null {
+function useLecture<T>(nom: string, cle: string | null, delai: number, lire: (signal: AbortSignal) => Promise<T>): Lecture<T> | null {
   const [recue, setRecue] = useState<Lecture<T> | null>(null);
   useEffect(() => {
     if (cle === null) return;
-    let actuelle = true;
-    const arret = new AbortController();
+    let calcul: Calcul<T> | null = null;
     const minuterie = setTimeout(() => {
-      lire(arret.signal).then((recu) => { if (actuelle) setRecue({ cle, etat: "ok", recu }); }, (e: unknown) => { if (actuelle) setRecue({ cle, etat: "erreur", message: message(e) }); });
+      calcul = calculs.lancer(`terrain.comparaison.${nom}`, lire);
+      void calcul.issue.then((i) => {
+        if (i.etat === "ok") setRecue({ cle, etat: "ok", recu: i.valeur });
+        else if (i.etat === "erreur") setRecue({ cle, etat: "erreur", message: message(i.erreur) });
+      });
     }, delai);
-    return () => { actuelle = false; clearTimeout(minuterie); arret.abort(); };
+    return () => { clearTimeout(minuterie); calcul?.annuler(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle, delai]);
   if (cle === null) return null;
@@ -41,7 +45,7 @@ export function useComparaisonTerrain({ produit, jeux, jeu, vue, point }: { prod
   const [choix, choisir] = useState<string | null>(null);
   const active = ouverte || couche.visible;
   const autre: ProduitTerrain = produit === "MNT" ? "MNS" : "MNT";
-  const autres = useLecture(active ? autre : null, 0, () => api.terrainJeux(autre, null).then((r) => r.jeux));
+  const autres = useLecture("jeux", active ? autre : null, 0, (signal) => api.terrainJeux(autre, null, signal).then((r) => r.jeux));
   const comparables = useMemo(() => (autres?.etat === "ok" && jeu ? jeuxComparables([...autres.recu, ...(jeux ?? [])], vue, jeu.versionId) : []), [autres, jeux, jeu, vue]);
   const second = useMemo(() => {
     const id = comparables.some((x) => x.versionId === choix) ? choix : jeuPourVue(comparables.filter((x) => x.produit === autre), vue, null);
@@ -54,8 +58,8 @@ export function useComparaisonTerrain({ produit, jeux, jeu, vue, point }: { prod
   const refus = a && b ? refusComparaison(a.referenceVerticale, b.referenceVerticale) : null;
   const paire = active && a && b && !refus ? { a, b } : null;
   const ids = paire ? `${paire.a.versionId}/${paire.b.versionId}` : null;
-  const bilan = useLecture<BilanHauteursRecu>(ouverte && ids && vue ? `${ids}/${vue.join()}` : null, 400, (signal) => api.terrainHauteurs(paire!.a.versionId, paire!.b.versionId, vue!, signal));
-  const auPoint = useLecture<HauteurRecue>(ids && point ? `${ids}/${point.join()}` : null, 0, () => api.terrainHauteur(paire!.a.versionId, paire!.b.versionId, point![0], point![1]));
+  const bilan = useLecture<BilanHauteursRecu>("vue", ouverte && ids && vue ? `${ids}/${vue.join()}` : null, 400, (signal) => api.terrainHauteurs(paire!.a.versionId, paire!.b.versionId, vue!, signal));
+  const auPoint = useLecture<HauteurRecue>("point", ids && point ? `${ids}/${point.join()}` : null, 0, (signal) => api.terrainHauteur(paire!.a.versionId, paire!.b.versionId, point![0], point![1], signal));
   const tuiles = !!paire && [paire.a, paire.b].every((x) => x.droits.tuiles === "autorise" && x.droits.calcul === "autorise");
   const zoomMinimal = paire ? Math.max(vue ? zoomMinimalHauteur((vue[1] + vue[3]) / 2, paire.a.pas.metres, paire.b.pas.metres) : 0, paire.a.fondMondial?.zoomMinimal ?? 0, paire.b.fondMondial?.zoomMinimal ?? 0) : 0;
   const affichee = couche.visible && tuiles;

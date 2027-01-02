@@ -8,6 +8,7 @@ import {
   COUCHES_OSM_EMPRISE, MAILLES_MAX_EMPRISE_OSM, maillesDeEmprise, motifFicheConnecteur, nonEvalue, rubrique, selectionObjetsOsm,
   type EmpriseOsm, type RubriqueAnalyse, type SourceAnalyse,
 } from "@parcours/geodata-model";
+import { sqlIntersection } from "../intersection-sql.js";
 import { ficheOsm } from "../osm-emprise.js";
 import type { Executeur } from "../terrain/services.js";
 import { ferme, surLaZone, type Declaration, type Lecture, type Producteur } from "./contrat.js";
@@ -75,16 +76,13 @@ export interface MesureCategorie { readonly categorie: string; readonly nombre: 
 /**
  * Longueur (voies) ou emprise au sol (bâtiments) de la partie dans la zone, par valeur de la balise. `$4` : valeur par laquelle la
  * source dit elle-même « non renseigné » ; une balise vide la rejoint. Un contour invalide est compté à part, jamais réparé.
- * Une ligne entièrement dans la zone est gardée telle quelle : GEOS 3.9.0 (image postgis/postgis:16-3.4) rend une intersection vide
- * pour une ligne exactement nord-sud ou est-ouest à l'intérieur d'un polygone.
  */
 export async function mesurerCategories(ex: Executeur, geo: string, objets: Objets["objets"], balise: string, inconnu: string): Promise<MesureCategorie[]> {
   const { rows } = await ex.query<MesureCategorie>(`
     WITH z AS (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1), 4326) AS geom),
     o AS (SELECT x->'proprietes' AS p, ST_SetSRID(ST_GeomFromGeoJSON(x->'geometrie'), 4326) AS geom FROM jsonb_array_elements($2::jsonb) x),
     v AS (SELECT p, geom, ST_IsValid(geom) AS valide FROM o),
-    d AS (SELECT p, valide, CASE WHEN valide AND ST_Dimension(v.geom) = 1 AND ST_Covers(z.geom, v.geom) THEN ST_UnaryUnion(v.geom)
-        WHEN valide THEN ST_Intersection(v.geom, z.geom) END AS dedans
+    d AS (SELECT p, valide, CASE WHEN valide THEN ${sqlIntersection("v.geom", "z.geom")} END AS dedans
       FROM v CROSS JOIN z WHERE CASE WHEN valide THEN ST_Intersects(v.geom, z.geom) ELSE ST_Intersects(ST_Envelope(v.geom), z.geom) END),
     m AS (SELECT p, valide, CASE WHEN ST_Dimension(dedans) = 2 THEN ST_Area(dedans::geography) ELSE ST_Length(dedans::geography) END AS mesure FROM d)
     SELECT coalesce(nullif(btrim(p->>$3), ''), $4) AS categorie, count(*) FILTER (WHERE mesure > 0)::int AS nombre, coalesce(sum(mesure), 0)::float8 AS mesure,

@@ -272,11 +272,13 @@ describe("3DS", () => {
 });
 
 describe("reconnaissance, refus et outils", () => {
-  it("FBX reconnu, 3DM et USD toujours refusés", () => {
+  it("FBX reconnu, 3DM, SKP et USD toujours refusés", () => {
     expect(formatDuFichier("a.fbx", new TextEncoder().encode("Kaydara FBX Binary  \0"))).toBe("fbx");
     expect(formatDuFichier("a.bin", new TextEncoder().encode("Kaydara FBX Binary  \0"))).toBe("fbx");
     expect(formatDuFichier("piece.usdz", new Uint8Array([0x50, 0x4b, 3, 4]))).toBe("usd");
     expect(formatDuFichier("a.3dm", new Uint8Array(4))).toBe("3dm");
+    expect(formatDuFichier("a.SKP", new Uint8Array(4))).toBe("skp");
+    expect(estFormatRefuse("skp")).toBe(true);
     expect(estFormatRefuse("fbx")).toBe(false);
     expect(estFormatRefuse("glb")).toBe(false);
     expect(formatDuFichier("a.txt", new Uint8Array(4))).toBeNull();

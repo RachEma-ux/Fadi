@@ -32,6 +32,12 @@ jobs:
       # n'était joué par aucun workflow.
       - name: Gardes des scripts (npm run test:scripts)
         run: npm run test:scripts
+      # SRC-016 (SRC-0c) : le registre des sources GeoData (109 identifiants, comptes, droits par usage) et ses
+      # regroupements (sous-familles, liens métier, référentiels) n'étaient contrôlés par aucun workflow.
+      - name: Registre des sources GeoData et regroupements (SRC-016)
+        run: |
+          node scripts/geodata/verifier-registre.mjs
+          node scripts/geodata/verifier-regroupements.mjs
       - name: Frontières et cycles sur le dépôt réel
         run: node scripts/check-module-deps.mjs
       - name: Isolation nominale sur le dépôt réel

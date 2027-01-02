@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  centimesEnTexte, lireAgregatsFeenway, lireCsv, normaliserLibelleLocalite,
+  centimesEnTexte, lireAgregatsFeenway, type CorrespondancesFeenway, lireCsv, normaliserLibelleLocalite,
   type AgregatPublie, type ObjetImporte, type ResultatLectureAgregats,
 } from "@parcours/geodata-model";
 
@@ -53,8 +53,8 @@ export interface LignePrixPublie {
 }
 
 /** Lit et valide le CSV d'un baromètre (en-tête `ENTETES_FEENWAY`) ; une ligne en erreur n'est jamais retenue. */
-export function lirePrixPublies(texte: string, edition: string): ResultatLectureAgregats {
-  return lireAgregatsFeenway(lireCsv(texte), { edition });
+export function lirePrixPublies(texte: string, edition: string, correspondances: CorrespondancesFeenway): ResultatLectureAgregats {
+  return lireAgregatsFeenway(lireCsv(texte), { edition }, correspondances);
 }
 
 /** Objet de la couche candidat au rattachement : code et nom de ville de l'éditeur (propriété `ville_source`). */
@@ -111,11 +111,11 @@ export function rattacherAgregats(agregats: readonly AgregatPublie[], objets: re
  * Annexe `prixPublies` d'une fiche (chemin `donnees/<nom>.csv` relatif au dossier de la fiche, contrôlé) : empreinte
  * SHA-256 calculée et comparée à celle de la fiche, lecture et validation. Partagée par la chaîne d'import et ses tests.
  */
-export function lireAnnexePrix(annexe: { readonly fichier: string; readonly empreinte: string }, dossierFiche: string, edition: string) {
+export function lireAnnexePrix(annexe: { readonly fichier: string; readonly empreinte: string }, dossierFiche: string, edition: string, correspondances: CorrespondancesFeenway) {
   if (!/^donnees\/[a-z0-9-]+\.csv$/.test(annexe.fichier)) throw new Error(`Annexe des prix publiés refusée : ${annexe.fichier}`);
   const octets = readFileSync(join(dossierFiche, annexe.fichier));
   const empreinte = createHash("sha256").update(octets).digest("hex");
-  return { ok: empreinte === annexe.empreinte.toLowerCase(), empreinte, lecture: lirePrixPublies(octets.toString("utf8"), edition) };
+  return { ok: empreinte === annexe.empreinte.toLowerCase(), empreinte, lecture: lirePrixPublies(octets.toString("utf8"), edition, correspondances) };
 }
 
 /** Lignes à écrire pour une couche : rattachement aux objets (codes de la couche, propriété `ville_source`). */

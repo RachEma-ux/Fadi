@@ -14,7 +14,7 @@ import { Icon, type IconName } from "../../../components/Icon";
 import { ApiError, apiRequest } from "../../../lib/api";
 import {
   cartesRefusees, corpsPublication, dateForme, dateMesure, htmlPublication, limitesDesMesures, lireApercuPublication, lirePublication, lirePublications, lireRattachement, lireSuspension, lireTransmissions,
-  mesureNonEvaluee, messageRefus, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
+  mesureNonEvaluee, messageRefus, plusServie, projetAffiche, surfaceZoneEtude, projetsModifiables, remiseCourante, titreAffiche,
   type ApercuPublication, type CarteRefusee, type MesurePubliee, type ProjetModifiable, type ZoneEtudeLue, type PublicationListee, type PublicationLue, type Rattachement, type Suspension, type Transmission,
 } from "./livrer-client";
 import { translateNomSaisi } from "../../../lib/i18n/nom-saisi";
@@ -203,6 +203,26 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     else panneaux.current?.querySelector<HTMLElement>(`[data-livrer-section="${zone}"] > :is(summary, h2)`)?.focus();
   }, [attente]);
 
+  /**
+   * L'aperçu ouvert est redemandé au serveur après un refus, d'où qu'il vienne, et après chaque relecture de l'onglet : s'il
+   * n'est plus servi, il quitte l'écran. Une panne de réseau ou un serveur occupé ne retire rien.
+   */
+  const idVue = vue?.id ?? null;
+  const relireVue = useCallback(async () => {
+    if (!chemin || idVue === null) return;
+    try {
+      await apiRequest<unknown>(chemin + "/publications/" + idVue, { cache: "no-store" });
+    } catch (e) {
+      if (plusServie(e)) setVue((v) => (v?.id === idVue ? null : v));
+    }
+  }, [chemin, idVue]);
+  const generationVue = useRef(generation);
+  useEffect(() => {
+    if (generationVue.current === generation) return;
+    generationVue.current = generation;
+    void relireVue();
+  }, [generation, relireVue]);
+
   async function geste(zone: Zone, action: () => Promise<void>) {
     if (attente) return;
     depart.current = { element: document.activeElement, zone };
@@ -213,6 +233,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
     try {
       await action();
     } catch (e) {
+      if (e instanceof ApiError) await relireVue();
       const code = e instanceof ApiError ? e.code : "";
       setRefus({ zone, code, message: messageRefus(code), cartes: e instanceof ApiError ? cartesRefusees(e.body) : [] });
     } finally {
@@ -287,6 +308,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
   // Seuls les envois sont relus : la section garde son ouverture et le focus reste où il est.
   const relireEnvois = async (publication: string) => {
     const lus = await apiRequest<unknown>(chemin + "/publications/" + publication + "/envois", { cache: "no-store" }).then(lireEnvois, () => null);
+    void relireVue();
     setLecture((l) => (l.etat === "pret" && l.publications[0]?.id === publication ? { ...l, envois: lus } : l));
   };
   const envoyerMesures = (publication: string, etude06: string) => geste("destinataires", async () => {
@@ -322,7 +344,9 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
                 {r.lecture ? <strong translate="no">{projetTexte}</strong> : <span>{M.projetMasque}</span>}
               </p>
               <p className="as-aide">
-                {M.droits} : {[r.lecture && M.droitLecture, r.ecriture && M.droitEcriture, r.diffusion && M.droitDiffusion].filter(Boolean).join(", ")}
+                {/* Un texte par droit : la phrase entière n'aurait pas de traduction. */}
+                <span>{M.droits}</span> {[r.lecture && M.droitLecture, r.ecriture && M.droitEcriture, r.diffusion && M.droitDiffusion].filter(Boolean)
+                  .map((droit, i) => <Fragment key={i}>{i > 0 && ", "}<span>{droit}</span></Fragment>)}
               </p>
               <p className="as-aide">{M.rattachementFige}</p>
             </>
@@ -513,7 +537,7 @@ export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: 
               </p>
             )}
           </div>
-          {cible && r.projet && <RemisesConsultation etude={chemin} publication={cible} projet={r.projet} />}
+          {cible && r.projet && <RemisesConsultation etude={chemin} publication={cible} projet={r.projet} refusee={relireVue} />}
           {cible && <EnvoiStudio06 envois={envois} revision={cible.revision} enCours={attente}
             envoyer={(id) => void envoyerMesures(cible.id, id)} recharger={() => void relireEnvois(cible.id)} />}
           {retour("destinataires")}

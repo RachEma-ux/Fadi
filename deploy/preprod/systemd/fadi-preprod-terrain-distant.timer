@@ -1,0 +1,11 @@
+# Fadi — contrôle du service terrain-distant : 3 minutes après le démarrage, puis toutes les 15 minutes. NON INSTALLÉ.
+[Unit]
+Description=Fadi — contrôle du service terrain-distant de la préproduction
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=15min
+Unit=fadi-preprod-terrain-distant.service
+
+[Install]
+WantedBy=timers.target

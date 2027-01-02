@@ -102,6 +102,13 @@
   .geodata-page button{min-height:44px}
 }
 
+/* Tablette : au doigt, une commande de la carte fait 44 px, comme au téléphone. À la souris, rien ne change. */
+@media(min-width:761px) and (pointer:coarse){
+  .geodata-page button,.geodata-page .gd-barre-outils .gd-poignee{min-height:44px}
+  .geodata-page .gd-barre-outils .gd-poignee,.geodata-page .gd-barre-outils .gd-outil,.geodata-page .gd-barre-recherche .gd-outil{width:44px;height:44px;min-height:44px}
+  .geodata-page button,.geodata-page .gd-accueil .gd-accueil-fermer{min-width:44px}
+}
+
 /* Couches raster (D-GD-13) : dégradé de la palette et bornes. */
 .geodata-page .gd-degrade-bloc { margin: 6px 0; }
 .geodata-page .gd-degrade { height: 12px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.2); }
@@ -308,7 +315,15 @@
   .geodata-page .gd-synthese.gd-synthese-haute{bottom:134px}
 }
 /* Tableau croisé Milieu × Sexe de la fiche (D-GD-39) : tient dans la largeur, couleur = repère de catégorie seulement. */
-.geodata-page .gd-croise-bloc{overflow-x:visible}
+.geodata-page .gd-croise-bloc{container-type:inline-size;overflow-x:auto}
+/* Première colonne toujours visible si le tableau défile dans son bloc (nombres très longs, police large). */
+.geodata-page .gd-croise th:first-child{position:sticky;left:0;z-index:1;background:#fff}
+@container (max-width:420px){
+  .geodata-page .gd-croise{font-size:.8rem}
+  .geodata-page .gd-croise th,.geodata-page .gd-croise td{padding:3px 4px}
+  .geodata-page .gd-croise th[scope="row"]{padding-left:6px}
+  .geodata-page .gd-croise .gd-pastille-cat{display:block;margin:0 0 3px auto}
+}
 .geodata-page .gd-croise{table-layout:auto}
 .geodata-page .gd-croise th,.geodata-page .gd-croise td{white-space:nowrap;font-variant-numeric:tabular-nums}
 .geodata-page .gd-croise th[scope="row"]{padding-left:8px;font-weight:500}
@@ -656,7 +671,7 @@
 .geodata-page[data-gd-onglet-actif="source"] .gd-source-panel{flex:0 0 46%;min-width:0;overflow:auto;padding:14px;background:var(--surface);border-left:1px solid var(--gd-ligne);z-index:5;overflow-wrap:anywhere}
 .geodata-page .gd-source-panel h2{margin:0 0 8px}
 .geodata-page .gd-source-panel .gd-source-filtres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
-.geodata-page .gd-source-filtres label:has(input[type=search]){grid-column:1/-1}
+.geodata-page .gd-source-filtres label:has(input[type=search]),.geodata-page .gd-source-filtres label:only-of-type{grid-column:1/-1}
 .geodata-page .gd-source-panel label{display:grid;gap:3px}
 .geodata-page .gd-source-panel input,.geodata-page .gd-source-panel select{width:100%;max-width:100%}
 .geodata-page .gd-source-panel details{padding:10px 0;border-bottom:1px solid var(--gd-ligne)}
@@ -732,10 +747,37 @@
 .geodata-page .gd-champ-preuve ul{margin:0;padding-left:1rem}
 .geodata-page .gd-champ-pas,.geodata-page .gd-champ-point,.geodata-page .gd-recit-navigation{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.5rem 0}
 .geodata-page .gd-champ-point input{width:7rem}
-.geodata-page .gd-champ-rampe{display:inline-block;width:6rem;height:.6rem;vertical-align:middle;border:1px solid var(--gd-ligne)}
+/* E57 : champ posé sur la carte, sa légende et ses commandes ; sections pliées. */
+.geodata-page .gd-champs-liste button{min-height:44px}
+.geodata-page .gd-champs-liste button[aria-pressed="true"] span{color:inherit}
+.geodata-page .gd-champs-liste strong{flex:1 0 100%}
+.geodata-page .gd-champ-instant{display:block;margin:.4rem 0}
+.geodata-page .gd-champ-instant select{min-height:44px;width:100%}
+.geodata-page .gd-champ-commandes{display:flex;align-items:center;gap:.4rem;margin:.3rem 0}
+.geodata-page .gd-champ-commandes button,.geodata-page .gd-champ-carte-titre button{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;flex:none}
+.geodata-page .gd-champ-pli{border-top:1px solid var(--gd-ligne);margin-top:.4rem}
+.geodata-page .gd-champ-pli>summary{display:flex;align-items:center;gap:.35rem;min-height:44px;cursor:pointer;list-style:none}
+.geodata-page .gd-champ-pli>summary::-webkit-details-marker{display:none}
+.geodata-page .gd-champ-pli[open]>summary>svg{transform:rotate(90deg)}
+.geodata-page .gd-champ-pli .gd-champ-preuve{display:block;overflow-wrap:anywhere}
+.geodata-page .gd-champ-preuve>div{margin-bottom:.4rem}
+.geodata-page .gd-champ-preuve dt{color:var(--muted)}
+.geodata-page .gd-champ-carte{position:absolute;left:10px;bottom:34px;z-index:4;width:min(300px,calc(100% - 80px));max-height:60%;overflow:auto;background:var(--surface);border:1px solid var(--gd-ligne);border-radius:8px;padding:6px 10px;font-size:.84rem;box-shadow:0 1px 6px rgba(23,59,67,.15)}
+.geodata-page .gd-champ-carte-titre{display:flex;align-items:flex-start;gap:.4rem}
+.geodata-page .gd-champ-carte-titre h3{flex:1;margin:.3rem 0 0;font-size:.88rem}
+.geodata-page .gd-champ-ligne{display:flex;align-items:center;gap:0 .25rem;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;flex-wrap:wrap;cursor:pointer}
+.geodata-page .gd-champ-carte p{margin:.3rem 0}
+.geodata-page .gd-champ-periode strong{font-size:1.05rem}
+@media not all and (max-width:700px){.geodata-page .gd-champ-carte.gd-champ-carte-decalee{left:380px}}
+@media (max-width:700px){.geodata-page .gd-champ-carte{bottom:calc(34px + var(--gd-barre-bas));width:min(300px,calc(100% - 118px));padding:4px 6px;font-size:.8rem}.geodata-page .gd-champ-carte.gd-champ-carte-couverte{display:none}.geodata-page .gd-champ-ligne .gd-niveau-champ{padding-inline:4px}}
 .geodata-page .gd-recit{border-top:1px solid var(--gd-ligne);margin-top:.6rem;padding-top:.4rem}
 .geodata-page .gd-recit h4,.geodata-page .gd-recit h5{margin:.3rem 0}
 .geodata-page .gd-recit-motifs{color:var(--gd-alerte);font-size:.85rem}
+.geodata-page .gd-recit-formulaire fieldset{border:1px solid var(--gd-ligne);border-radius:6px;margin:.6rem 0;padding:.4rem .6rem;min-width:0}
+.geodata-page .gd-recit-formulaire textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit}
+.geodata-page .gd-recit-references{margin:.4rem 0;padding:0;list-style:none;overflow-wrap:anywhere}
+.geodata-page .gd-recit-references button{display:block;margin:.3rem 0}
+.geodata-page .gd-recit-perimee{display:block;color:var(--gd-alerte);font-size:.85rem}
 
 
 .geodata-page .gd-source-panel dl.gd-source-synthese{display:block}
@@ -849,6 +891,7 @@
 /* T12-4 · écran « Gabarits de contexte » de l'administrateur GeoData : par-dessus la carte, couleurs existantes. */
 .geodata-page .gd-ecran-gabarits{position:absolute;inset:0;z-index:12;overflow:auto;background:var(--gd-fond);padding:16px max(16px,calc((100% - 960px)/2))}
 .geodata-page .gd-gabarits-entete{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.geodata-page .gd-ecran-gabarits button>svg,.geodata-page [data-gd-osm] button>svg,.geodata-page [data-gd-osm-echec] button>svg{vertical-align:-3px}
 .geodata-page .gd-gabarits-entete h2{display:flex;align-items:center;gap:6px;margin:0;font-size:18px}
 .geodata-page .gd-gabarit-formulaire{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .geodata-page .gd-gabarit-formulaire label{display:flex;flex-direction:column;gap:2px;font-size:13px}
@@ -1001,6 +1044,25 @@
 /* E55 : l'exemple fictif reste sous le champ de la population, jamais à côté du bouton. */
 .geodata-page .gd-population-champ{display:grid;gap:4px;grid-column:1/-1;min-width:0}
 .geodata-page .gd-population-champ p{margin:0}
+/* E65 : place d'un site, icône d'information. */
+.geodata-page .gd-site-place{display:flex;align-items:flex-start;gap:6px}
+.geodata-page .gd-site-place svg{flex:none;margin-top:1px}
+
+/* Styles et vues de la carte (GEO-048, 050, 051, 055, 128). */
+.geodata-page .gd-section-style{margin:8px 0;border-top:1px solid var(--gd-ligne);padding-top:6px}
+.geodata-page .gd-ligne-style{display:flex;gap:10px;align-items:flex-start}
+.geodata-page .gd-ligne-style>div{min-width:0;flex:1;overflow-wrap:anywhere}
+.geodata-page .gd-ligne-style p{margin:2px 0}
+.geodata-page .gd-echantillon{flex:none}
+.geodata-page .gd-miniature{flex:none;width:104px;height:72px;object-fit:cover;border:1px solid var(--gd-ligne);border-radius:6px;display:grid;place-items:center;text-align:center;font-size:12px}
+.geodata-page .gd-motifs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;border:0;padding:0;margin:8px 0}
+.geodata-page .gd-motifs label{display:grid;justify-items:center;gap:4px;min-height:44px;padding:6px 2px;border:1px solid var(--gd-ligne);border-radius:6px;font-size:12px;cursor:pointer}
+.geodata-page .gd-motifs label:has(input:checked){outline:2px solid currentColor}
+.geodata-page .gd-motifs input{margin:0}
+.geodata-page .gd-bandes{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.geodata-page .gd-bandes li{display:flex;align-items:center;gap:10px;min-height:44px}
+.geodata-page .gd-bandes input[type=color]{width:44px;height:44px;padding:4px}
+.geodata-page .gd-pose{border:1px solid var(--gd-ligne);border-radius:6px;margin:8px 0;padding:8px 10px}
 
 /* Légende au téléphone : repliée, une ligne la déplie (GWS-472). Au bureau, elle reste entière. */
 .geodata-page .gd-legende-bascule,.geodata-page .gd-legende-resume{display:none}

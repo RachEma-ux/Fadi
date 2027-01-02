@@ -10,7 +10,8 @@
  * suisses de démonstration », « test seulement »…) est toujours affichée avec lui.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { COULEUR_SANS_ORIENTATION, PALETTE_ALTITUDE, PALETTE_ORIENTATION, PALETTE_PENTE, type ProduitTerrain } from "@parcours/geodata-model";
+import { COULEUR_SANS_ORIENTATION, PALETTE_ALTITUDE, PALETTE_ORIENTATION, PALETTE_PENTE, type BandesAltitude, type ProduitTerrain } from "@parcours/geodata-model";
+import { calculs } from "../calculs";
 import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type ProfilRecu, type SourceTerrainRecue } from "../client";
 import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/moteur";
 import type { TraceSaisi } from "../etat/outils-ops";
@@ -20,6 +21,7 @@ import { Visibilite } from "./Visibilite";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import { LacunesProfil, LIBELLES_ABSENCE, MotifAbsenceRelief } from "./AbsenceRelief";
 import { SommairePliable } from "./SommairePliable";
+import { ImageAltitude, RenduAltitude } from "./BandesAltitude";
 import {
   bornesAltitude,
   bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, partiesResumeSource,
@@ -70,6 +72,8 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [versionId, setVersionId] = useState<string | null>(null);
   const [altitude, setAltitude] = useState<ReglageCouche>({ visible: true, opacite: 0.75 });
+  /** Bandes choisies (GEO-055) ; null : dégradé. */
+  const [bandes, setBandes] = useState<BandesAltitude | null>(null);
   const [pente, setPente] = useState<ReglageCouche>({ visible: false, opacite: 0.7 });
   const [orientation, setOrientation] = useState<ReglageCouche>({ visible: false, opacite: 0.75 });
   /** Seuil de pente choisi pour l'orientation : aucun au départ, Fadi n'en propose pas (GEO-242). */
@@ -105,6 +109,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
 
   const invaliderPoint = useCallback(() => {
     generation.current.point += 1;
+    calculs.annuler("terrain.point");
     setPoint(null);
     setPointDemande(null);
   }, []);
@@ -159,6 +164,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
   const changerProduit = (p: ProduitTerrain) => {
     // Le MNT et le MNS ne se remplacent jamais : changer de produit efface les résultats de l'autre.
     generation.current.produit += 1;
+    for (const cle of ["terrain.point", "terrain.profil", "terrain.plage"]) calculs.annuler(cle);
     choixManuel.current = false;
     setProduit(p); setJeux(null); setVersionId(null); setPoint(null); setProfil(null); setSurvol(null); setPlageVue(null); setAdaptation(null); setModeLegende("adaptee");
     actif.current = true;
@@ -193,8 +199,10 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
       if (!zone) { setPlageVue(null); setAdaptation({ etat: "erreur", message: "La vue ne recoupe pas la couverture de ce jeu." }); return; }
       setAdaptation({ etat: "chargement" });
       try {
-        const r = await api.terrainPlage(jeu.versionId, zone);
-        if (!courant()) return;
+        const i = await calculs.lancer("terrain.plage", (signal) => api.terrainPlage(jeu.versionId, zone, signal)).issue;
+        if (i.etat === "ecartee" || !courant()) return;
+        if (i.etat === "erreur") throw i.erreur;
+        const r = i.valeur;
         if (!r.plage || !(r.plage[1] > r.plage[0])) { setPlageVue(null); setAdaptation({ etat: "erreur", message: "Altitudes non évaluées dans cette portée : légende verrouillée sur la version." }); return; }
         setPlageVue({ versionId: jeu.versionId, plage: r.plage, zone: null });
         setAdaptation(null);
@@ -203,8 +211,10 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     }
     setAdaptation({ etat: "chargement" });
     try {
-      const r = await api.terrainStatistiques(polygone!, jeu.produit, jeu.versionId);
-      if (!courant()) return;
+      const i = await calculs.lancer("terrain.plage", (signal) => api.terrainStatistiques(polygone!, jeu.produit, jeu.versionId, signal)).issue;
+      if (i.etat === "ecartee" || !courant()) return;
+      if (i.etat === "erreur") throw i.erreur;
+      const r = i.valeur;
       if ("indisponible" in r) { setAdaptation({ etat: "erreur", message: r.motif }); return; }
       const { min, max } = r.statistiques;
       if (min === null || max === null || !(max > min)) { setAdaptation({ etat: "erreur", message: "Altitudes non évaluées dans cette portée : légende verrouillée sur la version." }); return; }
@@ -226,13 +236,16 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     try {
       // Fond mondial (TER-09) : une lecture distante plus longue que le délai répond « chargement » ; le cache se remplit
       // pendant ce temps, la demande est refaite (trois fois au plus), jamais remplacée par une valeur estimée.
-      let recu = await api.terrainPoint(lon, lat, produit);
-      for (let essai = 1; !recu.disponible && recu.etat === "chargement" && essai <= 3 && courant(); essai++) {
+      const lire = () => calculs.lancer("terrain.point", (signal) => api.terrainPoint(lon, lat, produit, signal)).issue;
+      let i = await lire();
+      for (let essai = 1; i.etat === "ok" && !i.valeur.disponible && i.valeur.etat === "chargement" && essai <= 3 && courant(); essai++) {
         await new Promise((r) => setTimeout(r, 2000 * essai));
         if (!courant()) return;
-        recu = await api.terrainPoint(lon, lat, produit);
+        i = await lire();
       }
-      if (!courant()) return;
+      if (i.etat === "ecartee" || !courant()) return;
+      if (i.etat === "erreur") throw i.erreur;
+      const recu = i.valeur;
       // Demande lancée sans catalogue : comparer au fond choisi depuis, avant tout affichage ou calcul.
       const fond = fondCourant.current;
       if (jeux === null && fond !== null && recu.disponible && recu.source.versionId !== fond) {
@@ -242,25 +255,22 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
       setPoint({ etat: "ok", recu, avantCatalogue: jeux === null });
     } catch (e) { if (courant()) setPoint({ etat: "erreur", message: message(e) }); }
   };
-  const lectureProfil = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
     setProfil(null);
     setSurvol(null);
     return () => {
       generation.current.profil += 1;
-      lectureProfil.current?.abort();
+      calculs.annuler("terrain.profil");
     };
   }, [versionId, jeu?.empreinte, produit]);
   const tracerProfil = async (ligne: [number, number][]) => {
     const courant = jeton("profil");
-    lectureProfil.current?.abort();
-    const controle = new AbortController();
-    lectureProfil.current = controle;
     setProfil({ etat: "chargement", ligne });
     setSurvol(null);
     const fins = (jeux ?? []).map((j) => j.pas.metres);
     const pas = pasProfil(longueurApprochee(ligne), fins.length ? Math.min(...fins) : null);
-    try { const recu = await api.terrainProfil(ligne, pas, produit, jeu, controle.signal); if (courant()) setProfil({ etat: "ok", recu, ligne }); } catch (e) { if (courant()) setProfil({ etat: "erreur", message: message(e), ligne }); }
+    const i = await calculs.lancer("terrain.profil", (signal) => api.terrainProfil(ligne, pas, produit, jeu, signal)).issue;
+    if (i.etat !== "ecartee" && courant()) setProfil(i.etat === "ok" ? { etat: "ok", recu: i.valeur, ligne } : { etat: "erreur", message: message(i.erreur), ligne });
   };
   /** Clic ou tracé terminé avec un outil du terrain (moteur). */
   const surTrace = (o: OutilCarte, sommets: readonly [number, number][]) => {
@@ -284,13 +294,13 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     return {
       versionId: jeu && jeu.droits.tuiles === "autorise" ? jeu.versionId : null,
       // Sans plage de version (fond mondial en dalles, jamais lu en entier) : l'altitude attend une légende adaptée.
-      altitude: { ...altitude, visible: altitude.visible && (plageAlt !== null || jeu?.plageAltitude != null), plage: plageAlt },
+      altitude: { ...altitude, visible: altitude.visible && (bandes !== null || plageAlt !== null || jeu?.plageAltitude != null), plage: plageAlt, bandes },
       zoomMinimal: jeu?.fondMondial?.zoomMinimal ?? null, zoomMinimalCourbes: jeu?.fondMondial?.zoomMinimalCourbes ?? null, bulle,
       pente, orientation: { ...orientation, penteMin }, ombrage, hauteur, courbes, couvertures: couv, repere, profil: profil?.ligne ?? null,
       // L'étiquette du jeu accompagne son attribution sur la carte : une démonstration n'est jamais lue comme un site réel.
       attribution: jeu ? (jeu.etiquette ? `${jeu.attribution} — ${jeu.etiquette}` : jeu.attribution) : null,
     };
-  }, [jeux, jeu, altitude, pente, orientation, penteMin, ombrage, hauteur, bulleHauteur, courbes, couvertures, survol, point, pointDemande, profil, portee.mode, plageAdaptee]);
+  }, [jeux, jeu, altitude, bandes, pente, orientation, penteMin, ombrage, hauteur, bulleHauteur, courbes, couvertures, survol, point, pointDemande, profil, portee.mode, plageAdaptee]);
 
   // Légende adaptée à la vue : elle suit la carte (lecture après un court délai, la dernière vue l'emporte), sauf pour une
   // zone d'étude ou sous le zoom minimal du fond mondial (rien n'y est lu).
@@ -312,7 +322,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
   return {
     produit, changerProduit, jeux, erreur, jeu, versionId, ouvrir, recharger: () => void charger(produit),
     setVersionId: (v: string) => { choixManuel.current = true; setVersionId(v); }, suivreVue, tuiles, setTuiles,
-    altitude, setAltitude, pente, setPente, orientation, setOrientation, penteMin, setPenteMin, ombrage, setOmbrage, modeLegende, setModeLegende, adapter, adaptation, portee,
+    altitude, setAltitude, bandes, setBandes, pente, setPente, orientation, setOrientation, penteMin, setPenteMin, ombrage, setOmbrage, modeLegende, setModeLegende, adapter, adaptation, portee,
     courbes, setCourbes, equidistances, couvertures, setCouvertures, point, calculVisibilite, profil, survol, setSurvol, surTrace, affichage, comparaison,
     effacerResultats: () => {
       generation.current.profil += 1;
@@ -479,7 +489,9 @@ function OrientationAuPoint({ recue, seuil }: { recue: { azimut: number | null; 
   );
 }
 
-export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, zoom, onTraceCoordonnees }: {
+export function PanneauTerrain({ onImageAltitude, t, outil, onOutil, onCentrer, vue, zoneEtude, zoom, onTraceCoordonnees }: {
+  /** Image de l'altitude affichée, avec sa légende (GEO-055) ; rejette avec le motif si elle est impossible. */
+  onImageAltitude(): Promise<void>;
   t: EtatTerrain; outil: OutilCarte; onOutil(o: OutilCarte): void; onCentrer(e: Emprise): void;
   /** Altitude ou profil saisis au clavier (P7) : même chemin que le clic ou le tracé sur la carte. */
   onTraceCoordonnees?(t: TraceSaisi): void;
@@ -535,6 +547,8 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
             {couche("altitude", "Altitude", t.altitude, t.setAltitude)}
             {t.altitude.visible && (
               <div className="gd-terrain-bloc-legende">
+                <RenduAltitude bandes={t.bandes} plage={t.portee.plage} onBandes={t.setBandes} />
+                {!t.bandes && <>
                 {t.portee.plage ? <Legende min={t.portee.plage[0]} max={t.portee.plage[1]} palette={PALETTE_ALTITUDE} unite="m" libelle={t.portee.libelle} zone={t.portee.zone} /> : <p className="gd-discret">{t.portee.libelle}</p>}
                 {t.adaptation?.etat === "chargement" && <p className="gd-discret" role="status">Lecture des altitudes de la vue…</p>}
                 {t.adaptation?.etat === "erreur" && <p className="gd-alerte" role="status" data-gd-terrain-adaptation-erreur>{t.adaptation.message}</p>}
@@ -543,6 +557,8 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
                   <label className="gd-case"><input type="radio" name="gd-terrain-legende" checked={t.modeLegende === "verrouillee"} onChange={() => t.setModeLegende("verrouillee")} data-gd-terrain-mode-legende="verrouillee" />Légende verrouillée (version)</label>
                   {zoneEtude && <button type="button" onClick={() => void t.adapter(zoneEtude)} aria-pressed={t.modeLegende === "adaptee" && !!t.portee.zone} data-gd-terrain-adapter-zone>Adapter à la zone d'étude</button>}
                 </div>
+                </>}
+                <ImageAltitude autorisee={j.droits.export === "autorise"} pret={(!!t.bandes || !!t.portee.plage) && !t.tuiles.chargement} onImage={onImageAltitude} />
               </div>
             )}
             {couche("pente", "Pente du terrain", t.pente, t.setPente)}

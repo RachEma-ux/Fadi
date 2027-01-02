@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { interceptionStable } from "./lib-interception-stable.mjs";
 
-const serveur = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
+const serveur = await createServer({ appType: "custom", root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
   esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/atelier-documents-hors-fil-hote.tsx"] } });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];

@@ -64,6 +64,7 @@ import { lireArchivesDeclarees, motifArchivesPublication, verifierAncrageManifes
 import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
+import { chargerCorrespondances, ligneBilanCorrespondances, lireCorrespondancesFeenway } from "../lib/geodata/correspondances.js";
 import { chargerCatalogueColorgram, ligneBilanCatalogueColorgram } from "../lib/geodata/colorgram.js";
 import { chargerChamps, ligneBilanChamps } from "../lib/geodata/champs.js";
 import { chargerRegroupements, ligneBilanRegroupements } from "../lib/geodata/registre-regroupements.js";
@@ -318,6 +319,9 @@ async function archiver() {
   const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
   try {
     console.log(ligneBilanArchive(await archiverFichiers(pool, dossierFiches(), { provisoires: PROVISOIRES })));
+    // Tables de correspondance (CPT-328/329) : après l'archive, qui garde chaque fichier tel quel ; avant les fiches,
+    // dont les agrégats de prix publiés les lisent.
+    await tablesCorrespondances(pool);
     // Registre des sources de prix (lot P2) : chargé après l'archive, qui en garde le fichier tel quel.
     await registrePrix(pool);
     // Catalogue Colorgram (CG-C) : paramètres d'ambiance et palettes de démonstration, données en base (D-GD-29).
@@ -352,6 +356,30 @@ async function registrePrix(pool: Pool) {
     console.error(`Registre des sources de prix non chargé : ${e instanceof Error ? e.message : e}`);
   } finally {
     client.release();
+  }
+}
+
+/** Tables de correspondance chargées après l'archive ; une erreur est signalée sans arrêter la chaîne d'import des fiches. */
+async function tablesCorrespondances(pool: Pool) {
+  try {
+    console.log(ligneBilanCorrespondances(await chargerCorrespondances(pool, dossierFiches())));
+  } catch (e) {
+    console.error(`Tables de correspondance non chargées : ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/**
+ * Correspondances FeenWay lues en base (CPT-329) pour lire une annexe de prix publiés. Absentes : l'import est refusé,
+ * rien n'est deviné.
+ */
+async function correspondancesPrixEnBase() {
+  const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
+  try {
+    const c = await lireCorrespondancesFeenway(pool);
+    if (!c) throw new Error("Correspondances FeenWay absentes de la base (geodata_correspondances) : charger d'abord les tables (geodata-reference --archiver). Rien n'est importé.");
+    return c;
+  } finally {
+    await pool.end();
   }
 }
 
@@ -575,7 +603,7 @@ async function importer(chemin: string, preparateur: string | null) {
   const tableauBord = lireAnnexeJson(fiche.version.annexes?.tableau, chemin, "du tableau de bord");
   // Agrégats de prix publiés (annexe `prixPublies`) : chemin contrôlé, empreinte calculée, lecture et validation
   // (`lireAgregatsFeenway` : une ligne en erreur n'est jamais retenue, ses erreurs sont rapportées dans les contrôles).
-  const prix = fiche.version.annexes?.prixPublies ? lireAnnexePrix(fiche.version.annexes.prixPublies, dirname(chemin), fiche.version.libelle) : null;
+  const prix = fiche.version.annexes?.prixPublies ? lireAnnexePrix(fiche.version.annexes.prixPublies, dirname(chemin), fiche.version.libelle, await correspondancesPrixEnBase()) : null;
   const listeConcepts = concepts ? lireConcepts(concepts.contenu) : null;
   let definitionBord: DefinitionTableauDeBord | null = null;
   if (tableauBord) {

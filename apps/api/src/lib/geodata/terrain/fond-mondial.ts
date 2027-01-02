@@ -11,10 +11,11 @@
  */
 import { fromCustomClient, type GeoTIFF } from "geotiff";
 import {
-  couleurContinue, courbesDeNiveau, dallesEmprise, empriseDalle, EQUIDISTANCES, espacementMetrique, LIMITES_FOND_MONDIAL, latitudeMercator, memeSource, nomDalle, ombrage,
+  couleurBande, couleurContinue, type BandesAltitude, courbesDeNiveau, dallesEmprise, empriseDalle, EQUIDISTANCES, espacementMetrique, LIMITES_FOND_MONDIAL, latitudeMercator, memeSource, nomDalle, ombrage,
   couleurOrientation, orientation, PALETTE_ALTITUDE, PALETTE_PENTE, pente, sansValeur, statistiquesZone, verifierEquidistance, zoomMinimalTuiles, type AcquisitionDistante, type EpinglageDistant, type StatistiquesZone,
 } from "@parcours/geodata-model";
 import { controlerAvantLecture, sortieRefusee } from "../confidentialite.js";
+import { sqlIntersection } from "../intersection-sql.js";
 import { adresseServiceDistant, ClientServiceDistant, ErreurDistante, TAILLE_BLOC } from "./distant.js";
 import { georef, lireFenetreTuilee, ServiceRefuse, valeursDansTiff, type Executeur, type SourceTerrain } from "./services.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
@@ -246,7 +247,7 @@ async function fenetres(ex: Executeur, s: SourceTerrain, e: readonly [number, nu
  * Tuile 256 × 256 (Web Mercator) d'une version distante, en RGBA : null sous le zoom minimal (rien n'est lu). Les valeurs
  * viennent de la grille numérique (ou de ses aperçus pour l'affichage) ; pente et ombrage calculés sur la fenêtre lue.
  */
-export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "altitude" | "pente" | "orientation" | "ombrage", z: number, _x: number, y: number, lonLat: (px: number, py: number) => [number, number], plage: [number, number], penteMin: number | null = null): Promise<Uint8Array | null> {
+export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "altitude" | "pente" | "orientation" | "ombrage", z: number, _x: number, y: number, lonLat: (px: number, py: number) => [number, number], plage: [number, number], penteMin: number | null = null, bandes: BandesAltitude | null = null): Promise<Uint8Array | null> {
   if (z < zoomMinimalTuiles(acq(s))) return null;
   const [o, n] = lonLat(0, 0);
   const [e, sud] = lonLat(256, 256);
@@ -273,7 +274,7 @@ export async function tuileDistante(ex: Executeur, s: SourceTerrain, style: "alt
       const k = (py * 256 + qx) * 4;
       if (style === "ombrage") { const gris = 1 + Math.round(val * 254); rgba[k] = rgba[k + 1] = rgba[k + 2] = gris; rgba[k + 3] = 255; }
       else if (style === "orientation") rgba.set(couleurOrientation(val), k);
-      else rgba.set(couleurContinue(val, plage[0], plage[1], style === "altitude" ? PALETTE_ALTITUDE : PALETTE_PENTE), k);
+      else rgba.set(bandes ? couleurBande(val, bandes) : couleurContinue(val, plage[0], plage[1], style === "altitude" ? PALETTE_ALTITUDE : PALETTE_PENTE), k);
     }
   }
   return rgba;
@@ -404,8 +405,8 @@ export async function courbesExportDistantes(ex: Executeur, s: SourceTerrain, em
   const { rows } = await ex.query<{ altitude: number; maitresse: boolean; geom: string }>(
     `SELECT altitude, maitresse, ST_AsGeoJSON(ST_Transform(g, $6::int), 9) AS geom FROM (
        SELECT (f->>'a')::float8 AS altitude, (f->>'m')::boolean AS maitresse,
-              ST_CollectionExtract(ST_Intersection(ST_SetSRID(ST_GeomFromGeoJSON(f->>'g'), 4326), ST_MakeEnvelope($2, $3, $4, $5, 4326)), 2) AS g
-         FROM jsonb_array_elements($1::jsonb) f) x WHERE NOT ST_IsEmpty(g) ORDER BY altitude`,
+              ST_CollectionExtract(${sqlIntersection("c.geom", "ST_MakeEnvelope($2, $3, $4, $5, 4326)")}, 2) AS g
+         FROM jsonb_array_elements($1::jsonb) f CROSS JOIN LATERAL (SELECT ST_SetSRID(ST_GeomFromGeoJSON(f->>'g'), 4326) AS geom) c) x WHERE NOT ST_IsEmpty(g) ORDER BY altitude`,
     [JSON.stringify(courbes.map((k) => ({ a: k.altitude, m: k.maitresse, g: { type: "MultiLineString", coordinates: k.lignes } }))), ...emprise, srid]);
   return rows.map((l) => {
     const g = JSON.parse(l.geom) as { type: string; coordinates: unknown };

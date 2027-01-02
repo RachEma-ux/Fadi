@@ -70,7 +70,7 @@ import { pool } from "../db/client.js";
 import * as schemaDb from "../db/schema.js";
 import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
-import { contourZoneEtude, resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-contexte.js";
+import { contourZoneEtude, estimationRevision05, resoudreContexteStudio05, zoneEtudePubliee } from "../lib/studio05-contexte.js";
 import {
   confirmerRecit05, diagrammesCitesLisibles, diagrammesHorsContour, relireRecit05, resultatsCites05, type CarteIndisponible,
 } from "../lib/studio05-recit-relecture.js";
@@ -265,6 +265,34 @@ studio05PublicationsRouter.get("/:id/apercu-publication/:revision", async (req, 
   // E90 : le contour qui serait montré, pour que l'auteur le voie avant de choisir.
   const forme = zoneEtude ? await contourZoneEtude(undefined, req.user!.id, selection) : null;
   res.json(zoneEtude ? { publiable: true, zoneEtude, forme } : { publiable: true });
+});
+
+/**
+ * STU-674 : ce que le dossier imprimé dit de ses références, relues à l'instant de l'impression par la même lecture que
+ * la publication. Une carte qui ne se relit plus reste au dossier, avec son motif. Aucune écriture, aucune étude à rattacher.
+ */
+studio05PublicationsRouter.post("/:id/relecture-impression/:revision", async (req, res) => {
+  const { id } = req.params;
+  const revision = Number(req.params.revision);
+  if (!idValide(id) || !/^[1-9]\d{0,9}$/.test(req.params.revision) || revision > 2147483647) return introuvable(res);
+  const utilisateur = req.user!.id;
+  const [v] = await requete<{ configuration: unknown }>(`
+    SELECT v.configuration FROM studio05_etudes e JOIN studio05_etudes_versions v ON v.etude_id = e.id
+     WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee AND v.revision = $3`, [id, utilisateur, revision]);
+  if (!v) return introuvable(res);
+  let cartes: CarteRecit[];
+  try {
+    cartes = recitCitable(lireConfigurationStockee(v.configuration).configuration);
+  } catch {
+    return erreur(res, 422, "invalid_stored_configuration", MESSAGES_PUBLICATION.invalid_stored_configuration);
+  }
+  const perimees = await relireRecit05(utilisateur, id, cartes);
+  const estimation = await transaction((ex) => estimationRevision05(ex, utilisateur, id, revision));
+  res.json({
+    relueLe: new Date().toISOString(), cartes: cartes.length,
+    perimees: perimees.map(({ carte, genre, motif }) => ({ carte, genre, motif })),
+    ...(estimation?.etat === "retiree" ? { estimation } : {}),
+  });
 });
 
 studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
@@ -686,9 +714,13 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   const d: DecisionSansNom = ligne;
   const lu = await lirePublication05(String(d.publication_id));
   if (!lu) return erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
+  // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
+  // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
+  const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "transmettre");
   // Règle D-2 / UM-4 : le rôle plateforme seul ne donne jamais accès au contenu d'un projet. Sans accès au projet,
-  // l'administrateur décide sur les références et les empreintes ; le rapport ne lui est servi que s'il lit le projet.
-  const lisible = !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read")
+  // l'administrateur décide sur les références et les empreintes ; le rapport ne lui est servi que s'il lit le projet,
+  // et tant que ces références se relisent, comme à l'auteur.
+  const lisible = refus === null && !d.archivee && await projetPermis05(d.projet_id, req.user!.id, "read")
     // La zone d'étude suit le droit d'export du lecteur ; ses identifiants ne vont qu'à l'auteur.
     ? await publicationPour(d.projet_id, req.user!.id, publicationSitePourLecteur(lu.publication, {
       auteur: String(lu.ligne.auteur_id) === req.user!.id, exporte: await projetPermis05(d.projet_id, req.user!.id, "export"),
@@ -696,9 +728,6 @@ studio05DecisionsRouter.get("/:did", async (req, res) => {
   // Revue P1 (7920224172) : le texte des conclusions est celui du rapport de l'auteur ; sans lecture du projet,
   // l'administrateur n'en reçoit que la référence (comme Studio 06) ; l'empreinte de la publication la couvre.
   const conclusions = lisible ? lisible.conclusions : d.conclusions.map(({ id, source }) => ({ id, source }));
-  // GDE-L12c-r1 : l'administrateur voit, avant de trancher, si les références de la publication se relisent encore
-  // (sources et diagrammes cités) ; le même contrôle refuse l'approbation.
-  const refus = await droitsCourantsPublication05(pool, lu.ligne.auteur_id, lu.publication, "transmettre");
   const identite = await identiteDeProjet(req.user!.id, { id: ligne.projet_id, code: ligne.projet_code, nom: ligne.projet_nom });
   const limite = await limiteDeLaDemande(d, lu.publication, lisible !== null && await projetPermis05(d.projet_id, req.user!.id, "export"));
   res.json({ ...vueAdmin(d, req.user!.id, identite), etudes: d.etudes, conclusions, publicationFigee: lisible?.publication ?? null, limite, referencesCourantes: refus ?? "lisibles" });

@@ -49,16 +49,36 @@ export function capacitesRendu(n: NiveauScientifique): { readonly valeurs: boole
   }
 }
 
+/**
+ * Animation d'une série de pas datés. Deux règles, l'une à côté de l'autre :
+ * - SU-6 : un champ modélisé (E2) ou observé (E3) s'anime ; un schéma (E0) et un résultat dérivé (E1) ne s'animent pas ;
+ * - E57 : une ESTIMATION datée (E1, nature `estimated`) s'anime aussi, à trois conditions que l'affichage tient : chaque
+ *   image porte sa date et la mention « estimation (E1) » reste visible ; aucune image intermédiaire n'est calculée entre
+ *   deux pas ; la légende garde la même échelle pour tous les pas.
+ * Un seul pas n'a rien à animer, quel que soit son niveau.
+ */
+export function animationSerie(niveau: NiveauScientifique, nature: ResultatAnalytique["nature"], nombrePas: number): boolean {
+  return nombrePas > 1 && (capacitesRendu(niveau).animation || (niveau === "E1" && nature === "estimated"));
+}
+
 /** Repère d'une grille : toujours explicite (aucune conversion implicite WGS 84 / CRS local). */
 export interface RepereChamp { readonly crs: string; readonly axes: "x-est_y-nord" }
 
-export interface PasDeTemps { readonly instant: string; readonly grille: ChampRegulier }
+/**
+ * Jours couverts par un pas qui cumule ou moyenne une durée (AAAA-MM-JJ, bornes comprises) : un mois, une année, une
+ * climatologie. Un tel pas ne s'interpole jamais avec son voisin : il n'existe aucune valeur « entre deux mois ».
+ */
+export interface PeriodePas { readonly debut: string; readonly fin: string }
+
+export interface PasDeTemps { readonly instant: string; readonly grille: ChampRegulier; readonly periode?: PeriodePas }
 export interface PasDeTempsVectoriel { readonly instant: string; readonly u: ChampRegulier; readonly v: ChampRegulier }
 
 interface CoucheChampBase {
   readonly id: string;
   readonly revision: string;
   readonly repere: RepereChamp;
+  /** Ce que vaut un nœud d'un pas (« Cumul mensuel de précipitations »), quand la couche le dit elle-même. */
+  readonly grandeur?: string;
   /** Résultat analytique qui porte la preuve (entrées, méthode, rapport qualité, droits). */
   readonly resultat: ResultatAnalytique;
 }
@@ -78,6 +98,9 @@ export function instantChampValide(s: string): boolean {
   const decalageValide = m[8] === "Z" || (Number(m[9]) <= 23 && Number(m[10]) <= 59);
   return d.getUTCFullYear() === an && d.getUTCMonth() === mois - 1 && d.getUTCDate() === jour && h <= 23 && min <= 59 && sec <= 59 && decalageValide;
 }
+const jourValide = (j: string) => /^\d{4}-\d{2}-\d{2}$/.test(j) && instantChampValide(`${j}T00:00:00Z`);
+/** Période d'un pas : deux jours réels, dans l'ordre, et l'instant du pas est le premier. */
+const periodeValide = (instant: string, p: PeriodePas) => jourValide(p.debut) && jourValide(p.fin) && p.debut <= p.fin && Date.parse(`${p.debut}T00:00:00Z`) === Date.parse(instant);
 const grilleValide = (g: ChampRegulier) =>
   [g.x0, g.y0, g.dx, g.dy].every(Number.isFinite) && g.dx > 0 && g.dy > 0 && Number.isSafeInteger(g.width) && Number.isSafeInteger(g.height)
   && g.width >= 2 && g.height >= 2 && g.values.length === g.width * g.height && (!g.mask || g.mask.length === g.values.length)
@@ -98,6 +121,7 @@ export function validerCoucheChamp(c: CoucheChamp): MotifChamp[] {
     if (!instantChampValide(p.instant)) { motifs.add("instant"); continue; }
     const t = Date.parse(p.instant);
     if (t <= precedent) motifs.add("ordre");
+    if ("grille" in p && p.periode && !periodeValide(p.instant, p.periode)) motifs.add("instant");
     precedent = t;
     const grilles = "grille" in p ? [p.grille] : [p.u, p.v];
     for (const g of grilles) {
@@ -133,15 +157,18 @@ function recevablePourEchantillon(c: CoucheChamp): boolean {
   return true;
 }
 
-/** Encadrement d'un instant : deux pas voisins et la fraction ; `null` hors de la période (aucune extrapolation). */
-function encadrer(pas: readonly { instant: string }[], instant: string): { i: number; j: number; f: number } | null {
+/**
+ * Encadrement d'un instant : deux pas voisins et la fraction ; `null` hors de la période (aucune extrapolation), et entre
+ * deux pas quand l'un couvre une durée (un cumul mensuel ne s'interpole pas).
+ */
+function encadrer(pas: readonly { instant: string; periode?: PeriodePas }[], instant: string): { i: number; j: number; f: number } | null {
   if (!instantChampValide(instant) || !pas.length) return null;
   const t = Date.parse(instant);
   const temps = pas.map((p) => Date.parse(p.instant));
   if (t < temps[0]! || t > temps[temps.length - 1]!) return null;
   for (let k = 0; k < temps.length; k++) {
     if (temps[k] === t) return { i: k, j: k, f: 0 };
-    if (k + 1 < temps.length && temps[k]! < t && t < temps[k + 1]!) return { i: k, j: k + 1, f: (t - temps[k]!) / (temps[k + 1]! - temps[k]!) };
+    if (k + 1 < temps.length && temps[k]! < t && t < temps[k + 1]!) return pas[k]!.periode || pas[k + 1]!.periode ? null : { i: k, j: k + 1, f: (t - temps[k]!) / (temps[k + 1]! - temps[k]!) };
   }
   return null;
 }

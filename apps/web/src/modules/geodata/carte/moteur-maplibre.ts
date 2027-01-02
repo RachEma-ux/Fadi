@@ -4,14 +4,15 @@
  * couches servies par `/geodata/api/tuiles` (autorisées au serveur), fond neutre par défaut ; une valeur absente est grise
  * ET hachurée, jamais confondue avec zéro ; l'objet sélectionné a un contour épais (la couleur n'est pas le seul signe).
  */
-import { AttributionControl, Map as CarteMapLibre, Marker, Popup, ScaleControl, setWorkerUrl, type ExpressionSpecification, type FilterSpecification, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
+import { AttributionControl, Map as CarteMapLibre, Marker, Popup, ScaleControl, setWorkerUrl, type ExpressionSpecification, type FilterSpecification, type GeoJSONSource, type ImageSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection } from "geojson";
 import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, originalColorgramPalette, POLICE_ETIQUETTES, resolvePalette, zoomSurGrappe, type Composition, type SerieClics } from "@parcours/geodata-model";
+import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, originalColorgramPalette, POLICE_ETIQUETTES, resolvePalette, zoomSurGrappe, type Composition, type SerieClics, INCLINAISON_MAX } from "@parcours/geodata-model";
 import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesHauteur, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
+import { imageHachures } from "./hachures";
 import { sourceARecreer } from "./source-couche";
 import { calqueZoneColorgram, peintureZoneColorgram } from "./colorgram-peinture";
 
@@ -36,9 +37,18 @@ const CALQUE_BATI_3D = "gd-osm-bati-3d";
 const INCLINAISON_3D = 55;
 /** GEO-OSM : calques du contexte OpenStreetMap lu à l'emprise. */
 const CALQUES_OSM = ["gd-osm-mailles", "gd-osm-vegetation", "gd-osm-eau", "gd-osm-eau-cours", "gd-osm-eau-intermittente", "gd-osm-bati", "gd-osm-bati-trait", CALQUE_BATI_3D, "gd-osm-voirie-halo", "gd-osm-voirie", "gd-osm-voirie-non-evaluee", "gd-osm-blocs"] as const;
+/** Image des valeurs dessinée dans le navigateur (aucune tuile, aucun fournisseur) ; null sans contexte de dessin. */
+function imageEnPng(image: { largeur: number; hauteur: number; rgba: Uint8ClampedArray }): string | null {
+  const toile = document.createElement("canvas");
+  toile.width = image.largeur; toile.height = image.hauteur;
+  const ctx = toile.getContext("2d");
+  if (!ctx) return null;
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(image.rgba), image.largeur, image.hauteur), 0, 0);
+  return toile.toDataURL("image/png");
+}
 /** Site privé (SU-3) : surface, contour, point et périmètres ; masqués à l'export (jamais dans une image). */
 const CALQUES_CHAMP = ["gd-champ-image", "gd-champ-emprise"] as const;
-const CALQUES_SITE_PRIVE = ["gd-site-prive-surface", "gd-site-prive-contour", "gd-site-prive-point", "gd-site-prive-perimetres"] as const;
+const CALQUES_SITE_PRIVE = ["gd-site-prive-surface", "gd-site-prive-contour", "gd-site-prive-point", "gd-site-prive-perimetres", "gd-site-prive-visee"] as const;
 
 /** Cercle géodésique approché (64 sommets) d'un rayon en mètres autour d'un point WGS 84 (signe seulement, aucune mesure). */
 function cercleSite(lon: number, lat: number, rayonM: number): number[][] {
@@ -59,6 +69,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     center: [composition.camera.lon, composition.camera.lat],
     zoom: composition.camera.zoom,
     bearing: cadreFixe ? 0 : composition.camera.cap,
+    pitch: cadreFixe ? 0 : composition.camera.inclinaison ?? 0,
+    maxPitch: INCLINAISON_MAX,
     interactive: !cadreFixe,
     attributionControl: false,
     canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
@@ -87,6 +99,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   let pret = false;
   let en3D = false;
   let globeVoulu = false;
+  /** Globe choisi pour la carte (GEO-128), distinct du globe de Source qui l'emporte tant qu'il est montré. */
+  let globeCarte = !cadreFixe && composition.camera.projection === "globe";
   let tamponActif: readonly (readonly [number, number])[] | null = null;
   let bornageActif: readonly (readonly [number, number])[] | null = null;
   // Étiquette du bornage (élément de page, jamais dans l'image) et masquage d'export en cours : un calque ajouté pendant
@@ -109,8 +123,20 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (!carte.getSource(id)) carte.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     }
   };
+  const signalerPose = () => {
+    const c = carte.getCenter(), inclinaison = Number(carte.getPitch().toFixed(1));
+    return {
+      lon: Number(c.lng.toFixed(6)), lat: Number(c.lat.toFixed(6)), zoom: Number(carte.getZoom().toFixed(2)), cap: Number(carte.getBearing().toFixed(1)),
+      ...(inclinaison ? { inclinaison } : {}), ...(globeCarte ? { projection: "globe" as const } : {}),
+    };
+  };
+  const projeter = (globe: boolean) => {
+    carte.setProjection({ type: globe ? "globe" : "mercator" });
+    carte.setSky(globe ? { "sky-color": "#c6dcdf", "horizon-color": "#e8f3f3", "fog-color": "#e8f3f3", "atmosphere-blend": 0.35 } : { "atmosphere-blend": 0 });
+  };
   const reprendreRendu = () => {
     poserSourcesLocales();
+    if (globeVoulu || globeCarte) projeter(true);
     pret = true;
     enAttente?.();
     enAttente = null;
@@ -195,8 +221,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.on("movestart", () => { indisponiblesTerrain = 0; essaisTerrain.clear(); });
   carte.on("moveend", (e) => {
     if ("rotationSource" in e && e.rotationSource) return;
-    const c = carte.getCenter();
-    ev.surDeplacement({ lon: Number(c.lng.toFixed(6)), lat: Number(c.lat.toFixed(6)), zoom: Number(carte.getZoom().toFixed(2)), cap: Number(carte.getBearing().toFixed(1)) }, "originalEvent" in e && !!(e as { originalEvent?: unknown }).originalEvent);
+    ev.surDeplacement(signalerPose(), "originalEvent" in e && !!(e as { originalEvent?: unknown }).originalEvent);
   });
 
   /** Motif de hachures de la valeur absente (P10) : traits #464646 sur fond transparent, ajouté une fois au style. */
@@ -277,7 +302,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
 
   /** Rendus et sources d'une couche vectorielle retirés (la source des étiquettes est gardée : elle ne dépend pas du regroupement). */
   function retirerRendus(id: string) {
-    for (const suffixe of ["-remplissage", "-absentes", "-contour", "-selection", "-lignes", "-points", "-nombres", "-raster", "-etiquettes", "-valeurs"]) if (carte.getLayer(id + suffixe)) carte.removeLayer(id + suffixe);
+    for (const suffixe of ["-remplissage", "-hachures", "-absentes", "-contour", "-selection", "-lignes", "-points", "-nombres", "-raster", "-etiquettes", "-valeurs"]) if (carte.getLayer(id + suffixe)) carte.removeLayer(id + suffixe);
     if (carte.getSource(id)) carte.removeSource(id);
     sourcesRegroupees.delete(id);
   }
@@ -313,7 +338,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
         if (sourceARecreer(carte.getSource(id)?.type, true, sourcesRegroupees.get(id), false)) retirerRendus(id);
         if (!carte.getSource(id)) {
           carte.addSource(id, { type: "raster", tiles: [adresseRaster(k.coucheId)], tileSize: 256, minzoom: 0, maxzoom: 14 });
-          carte.addLayer({ id: `${id}-raster`, type: "raster", source: id, paint: { "raster-opacity": k.opacite, "raster-resampling": "nearest" } });
+          carte.addLayer({ id: `${id}-raster`, type: "raster", source: id, paint: { "raster-opacity": k.opacite, "raster-resampling": "nearest", "raster-fade-duration": 0 } });
         }
         carte.moveLayer(`${id}-raster`, "gd-zones-remplissage");
         carte.setLayoutProperty(`${id}-raster`, "visibility", k.visible ? "visible" : "none");
@@ -331,6 +356,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
         // Valeur absente (P10, carto C2) : hachures par-dessus le gris, jamais la couleur seule (WCAG 1.4.1), comme l'export.
         ajouterHachures();
         carte.addLayer({ id: `${id}-absentes`, type: "fill", source: id, "source-layer": "objets", filter: ["==", ["geometry-type"], "Polygon"], layout: { visibility: "none" }, paint: { "fill-pattern": IMAGE_HACHURES } });
+        carte.addLayer({ id: `${id}-hachures`, type: "fill", source: id, "source-layer": "objets", filter: ["==", ["geometry-type"], "Polygon"], layout: { visibility: "none" }, paint: { "fill-pattern": IMAGE_HACHURES } });
         carte.addLayer({ id: `${id}-contour`, type: "line", source: id, "source-layer": "objets", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": "#29434a", "line-width": 0.8 } });
         carte.addLayer({ id: `${id}-lignes`, type: "line", source: id, "source-layer": "objets", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#2b8cbe", "line-width": 2 } });
         // Rayon selon le nombre de points de la grappe (1 = point seul, propriété absente hors regroupement).
@@ -347,6 +373,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       // Ordre : la première couche est dessous ; les remplissages ici, les contours et objets linéaires ensuite, au-dessus
       // de tous les remplissages (une bordure n'est jamais masquée par le remplissage d'une autre couche).
       carte.moveLayer(`${id}-remplissage`, "gd-zones-remplissage");
+      carte.moveLayer(`${id}-hachures`, "gd-zones-remplissage");
       carte.moveLayer(`${id}-absentes`, "gd-zones-remplissage");
       const visible = k.visible ? "visible" : "none";
       for (const suffixe of ["-remplissage", "-contour", "-lignes", "-points", "-nombres", "-selection"]) carte.setLayoutProperty(id + suffixe, "visibility", visible);
@@ -378,13 +405,26 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
         carte.setFilter(`${id}-absentes`, filtreCode ? ["all", ["==", ["geometry-type"], "Polygon"], filtreCode, absente] : ["all", ["==", ["geometry-type"], "Polygon"], absente]);
         carte.setPaintProperty(`${id}-absentes`, "fill-opacity", k.opacite);
       }
+      // Hachures choisies (GEO-048) ; tant qu'un indicateur colore la couche, elles restent réservées à la valeur absente.
+      const dessin = k.dessin ?? {};
+      const motif = !parIndicateur && k.visible ? dessin.hachures : undefined;
+      carte.setLayoutProperty(`${id}-hachures`, "visibility", motif ? "visible" : "none");
+      if (motif) {
+        const { cle, image } = imageHachures(motif, dessin.trait);
+        if (!carte.hasImage(cle)) carte.addImage(cle, image(), { pixelRatio: 1 });
+        carte.setFilter(`${id}-hachures`, avec("Polygon"));
+        carte.setPaintProperty(`${id}-hachures`, "fill-pattern", cle);
+      }
       carte.setPaintProperty(`${id}-remplissage`, "fill-color", couleur);
       carte.setPaintProperty(`${id}-remplissage`, "fill-opacity", k.opacite);
       // Contour de la couleur de l'entité, opaque même à 0 % de remplissage ; épaisseur selon le rang administratif.
-      carte.setPaintProperty(`${id}-contour`, "line-color", contour);
-      carte.setPaintProperty(`${id}-contour`, "line-width", epaisseurContour(d.rangs.get(k.coucheId) ?? null));
+      carte.setPaintProperty(`${id}-contour`, "line-color", dessin.trait ?? contour);
+      carte.setPaintProperty(`${id}-contour`, "line-width", dessin.epaisseur ?? epaisseurContour(d.rangs.get(k.coucheId) ?? null));
       carte.setPaintProperty(`${id}-contour`, "line-opacity", 1);
       carte.setPaintProperty(`${id}-lignes`, "line-color", couleur);
+      carte.setPaintProperty(`${id}-lignes`, "line-width", dessin.epaisseur ?? 2);
+      carte.setPaintProperty(`${id}-points`, "circle-stroke-color", dessin.trait ?? "#ffffff");
+      carte.setPaintProperty(`${id}-points`, "circle-stroke-width", dessin.epaisseur ?? ["step", ["coalesce", ["get", "nombre"], 1], 1, 2, 2]);
       carte.setPaintProperty(`${id}-points`, "circle-color", couleur);
       carte.setPaintProperty(`${id}-lignes`, "line-opacity", k.opacite);
       carte.setPaintProperty(`${id}-points`, "circle-opacity", k.opacite);
@@ -549,9 +589,9 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       const id = `gd-terrain-${style}`;
       const reglage = t?.[style];
       const plage = style === "altitude" && t ? t.altitude.plage : null;
-      sourceTerrain(id, v && reglage?.visible ? adresseTuilesTerrain(v, style, plage, style === "orientation" && t ? t.orientation.penteMin : null) : null, (adresse) => {
+      sourceTerrain(id, v && reglage?.visible ? adresseTuilesTerrain(v, style, plage, style === "orientation" && t ? t.orientation.penteMin : null, style === "altitude" ? t?.altitude.bandes ?? null : null) : null, (adresse) => {
         carte.addSource(id, { type: "raster", tiles: [adresse], tileSize: 256, minzoom: t?.zoomMinimal ?? 0, maxzoom: 22, ...(t?.attribution ? { attribution: t.attribution } : {}) });
-        carte.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": reglage!.opacite, /* Un secteur ne se mélange pas à son voisin. */ "raster-resampling": style === "orientation" ? "nearest" : "linear" } }, sousLesCouches());
+        carte.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": reglage!.opacite, /* Un secteur ne se mélange pas à son voisin. */ "raster-resampling": style === "orientation" || (style === "altitude" && t?.altitude.bandes) ? "nearest" : "linear" } }, sousLesCouches());
       });
       if (carte.getLayer(id) && reglage) carte.setPaintProperty(id, "raster-opacity", reglage.opacite);
     }
@@ -559,7 +599,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     sourceTerrain("gd-terrain-hauteur", h ? adresseTuilesHauteur(h.mnt, h.mns) : null, (adresse) => {
       carte.addSource("gd-terrain-hauteur", { type: "raster", tiles: [adresse], tileSize: 256, minzoom: h!.zoomMinimal, maxzoom: 22, attribution: h!.attribution });
       // Une classe de hauteur ne se mélange pas à sa voisine.
-      carte.addLayer({ id: "gd-terrain-hauteur", type: "raster", source: "gd-terrain-hauteur", paint: { "raster-opacity": h!.opacite, "raster-resampling": "nearest" } }, sousLesCouches());
+      carte.addLayer({ id: "gd-terrain-hauteur", type: "raster", source: "gd-terrain-hauteur", paint: { "raster-opacity": h!.opacite, "raster-resampling": "nearest", "raster-fade-duration": 0 } }, sousLesCouches());
     });
     if (h) carte.setPaintProperty("gd-terrain-hauteur", "raster-opacity", h.opacite);
     const eq = t?.courbes.visible ? t.courbes.equidistance : null;
@@ -631,6 +671,25 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     carte.addLayer({ id: "gd-trace-points", type: "circle", source: "gd-trace", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#b0361b", "circle-radius": 4 } });
   };
 
+  /**
+   * Rend une image avec les seuls calques voulus, puis remet la carte, dans la même tâche : rien ne clignote à l'écran. Les
+   * calques voulus passent au-dessus du fond neutre, qui couvre les autres : un calque masqué, lui, ferait relire ses tuiles.
+   */
+  function rendreSeul<T>(garder: (calque: string) => boolean, prendre: (toile: HTMLCanvasElement) => T | null): T | null {
+    if (!pret) return null;
+    const ordre = carte.getStyle().layers.map((l) => l.id);
+    try {
+      for (const id of ["gd-fond-neutre", ...ordre.filter((l) => l !== "gd-fond-neutre" && garder(l))]) carte.moveLayer(id);
+      carte.redraw();
+      return prendre(carte.getCanvas());
+    } catch {
+      return null;
+    } finally {
+      for (const id of ordre) carte.moveLayer(id);
+      carte.redraw();
+    }
+  }
+
   return {
     appliquer(composition, fond, donnees) {
       const f = () => { posees(); appliquerMaintenant(composition, fond, donnees); };
@@ -638,12 +697,45 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       else enAttente = f;
     },
     allerA(cible) {
-      if ("emprise" in cible) carte.fitBounds([[cible.emprise[0], cible.emprise[1]], [cible.emprise[2], cible.emprise[3]]], { padding: 40, maxZoom: cible.zoomMax ?? 13, duration: 600 });
+      if ("emprise" in cible) carte.fitBounds([[cible.emprise[0], cible.emprise[1]], [cible.emprise[2], cible.emprise[3]]], { padding: cible.horsBarres ? { top: 60, bottom: 60, left: 40, right: Math.min(120, Math.round(carte.getContainer().clientWidth / 3)) } : { top: 40, left: 40, right: 40, bottom: 40 + (cible.masqueBas ?? 0) }, maxZoom: cible.zoomMax ?? 13, duration: 600 });
       // Carte rouverte : caméra enregistrée restituée à l'identique (orientation comprise), sans animation.
-      else if (cible.cap !== undefined) carte.jumpTo({ center: [cible.lon, cible.lat], zoom: cible.zoom ?? carte.getZoom(), bearing: cible.cap });
+      else if (cible.cap !== undefined) {
+        globeCarte = cible.projection === "globe";
+        if (pret && !globeVoulu) projeter(globeCarte);
+        carte.jumpTo({ center: [cible.lon, cible.lat], zoom: cible.zoom ?? carte.getZoom(), bearing: cible.cap, pitch: cible.inclinaison ?? 0 });
+      }
       else carte.flyTo({ center: [cible.lon, cible.lat], zoom: cible.zoom ?? Math.max(carte.getZoom(), 11), duration: 600 });
     },
     zoomer(delta) { if (delta > 0) carte.zoomIn({ duration: 250 }); else carte.zoomOut({ duration: 250 }); },
+    poser({ inclinaison, globe }) {
+      if (globe !== undefined && globe !== globeCarte) {
+        globeCarte = globe;
+        if (pret && !globeVoulu) projeter(globe);
+        ev.surDeplacement(signalerPose(), true);
+      }
+      if (inclinaison !== undefined) carte.jumpTo({ pitch: inclinaison });
+    },
+    miniature() {
+      return rendreSeul((l) => l.startsWith(PREFIXE), (source) => {
+        const c = document.createElement("canvas");
+        c.width = 208; c.height = 144;
+        const g = c.getContext("2d");
+        if (!g) return null;
+        // Centre de la vue, sans déformation.
+        const k = Math.max(c.width / source.width, c.height / source.height);
+        g.drawImage(source, (c.width - source.width * k) / 2, (c.height - source.height * k) / 2, source.width * k, source.height * k);
+        const url = c.toDataURL("image/jpeg", 0.7);
+        return url.startsWith("data:image/jpeg") ? url : null;
+      });
+    },
+    imageTerrain() {
+      return rendreSeul((l) => l === "gd-terrain-altitude", (source) => {
+        const c = document.createElement("canvas");
+        c.width = source.width; c.height = source.height;
+        c.getContext("2d")?.drawImage(source, 0, 0);
+        return c;
+      });
+    },
     orienterNord() { carte.easeTo({ bearing: 0, pitch: en3D ? INCLINAISON_3D : 0, duration: 400 }); },
     vue3D(active) {
       // Rien à changer : ne pas interrompre un cadrage en cours (le premier, sur le site actif).
@@ -815,12 +907,15 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
           carte.addLayer({ id: CALQUES_SITE_PRIVE[1], type: "line", source: "gd-site-prive", filter: poly, paint: { "line-color": "#7b3fa0", "line-width": 2.5 } });
           carte.addLayer({ id: CALQUES_SITE_PRIVE[2], type: "circle", source: "gd-site-prive", filter: ["all", ["==", ["get", "role"], "site"], ["==", ["geometry-type"], "Point"]], paint: { "circle-color": "#7b3fa0", "circle-radius": 7, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } });
           carte.addLayer({ id: CALQUES_SITE_PRIVE[3], type: "line", source: "gd-site-prive", filter: ["==", ["get", "role"], "perimetre"], paint: { "line-color": "#7b3fa0", "line-width": 1.5, "line-dasharray": [4, 3] } });
+          carte.addLayer({ id: CALQUES_SITE_PRIVE[4], type: "line", source: "gd-site-prive", filter: ["==", ["get", "role"], "visee"], paint: { "line-color": "#7b3fa0", "line-width": 6 } });
         }
         (carte.getSource("gd-site-prive") as GeoJSONSource).setData(site ? { type: "FeatureCollection", features: [
-          { type: "Feature", properties: { role: "site" }, geometry: site.contour as Feature["geometry"] },
+          ...(site.contour ? [{ type: "Feature" as const, properties: { role: "site" }, geometry: site.contour as Feature["geometry"] }] : []),
+          ...(site.visee ? [{ type: "Feature" as const, properties: { role: "visee" }, geometry: site.visee as Feature["geometry"] }] : []),
           ...site.perimetres.map((p) => ({ type: "Feature" as const, properties: { role: "perimetre", echelle: p.echelle }, geometry: { type: "LineString" as const, coordinates: p.anneau.map((q) => [q[0], q[1]]) } })),
         ] } : { type: "FeatureCollection", features: [] });
-        conteneur.setAttribute("data-gd-site-prive-carte", site ? String(1 + site.perimetres.length) : "");
+        conteneur.setAttribute("data-gd-site-prive-carte", site ? String((site.contour ? 1 : 0) + site.perimetres.length) : "");
+        conteneur.toggleAttribute("data-gd-site-prive-visee", !!site?.visee);
       };
       if (pret) f(); else carte.once("load", f);
     },
@@ -837,20 +932,25 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     },
     afficherChamp(champ) {
       const f = () => {
+        // Même champ, autre pas (animation) : l'image est remplacée sur place, l'ancienne reste jusqu'à l'arrivée de la nouvelle.
+        const source = carte.getSource("gd-champ-image") as ImageSource | undefined;
+        const cle = champ ? JSON.stringify(champ.coins) : "";
+        if (champ?.image && source && conteneur.getAttribute("data-gd-champ-coins") === cle) {
+          const url = imageEnPng(champ.image);
+          if (url) { source.updateImage({ url }); return; }
+        }
+        conteneur.setAttribute("data-gd-champ-coins", cle);
         for (const id of CALQUES_CHAMP) if (carte.getLayer(id)) carte.removeLayer(id);
         for (const id of ["gd-champ-image", "gd-champ-emprise"]) if (carte.getSource(id)) carte.removeSource(id);
         conteneur.setAttribute("data-gd-champ-carte", champ ? (champ.image ? "valeurs" : "schema") : "");
         if (!champ || champ.coins.length !== 4) return;
         const coins = champ.coins.map((c) => [c[0], c[1]] as [number, number]) as [[number, number], [number, number], [number, number], [number, number]];
         if (champ.image) {
-          // Image des valeurs dessinée dans le navigateur (aucune tuile, aucun fournisseur) ; pixels nets, sans lissage.
-          const toile = document.createElement("canvas");
-          toile.width = champ.image.largeur; toile.height = champ.image.hauteur;
-          const ctx = toile.getContext("2d");
-          if (ctx) {
-            ctx.putImageData(new ImageData(new Uint8ClampedArray(champ.image.rgba), champ.image.largeur, champ.image.hauteur), 0, 0);
-            carte.addSource("gd-champ-image", { type: "image", url: toile.toDataURL("image/png"), coordinates: coins });
-            carte.addLayer({ id: CALQUES_CHAMP[0], type: "raster", source: "gd-champ-image", paint: { "raster-opacity": 0.85, "raster-resampling": "nearest" } });
+          // Pixels nets, sans lissage ; aucun fondu : deux périodes ne se mélangent jamais à l'écran.
+          const url = imageEnPng(champ.image);
+          if (url) {
+            carte.addSource("gd-champ-image", { type: "image", url, coordinates: coins });
+            carte.addLayer({ id: CALQUES_CHAMP[0], type: "raster", source: "gd-champ-image", paint: { "raster-opacity": 0.85, "raster-resampling": "nearest", "raster-fade-duration": 0 } });
           }
         }
         carte.addSource("gd-champ-emprise", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...coins, coins[0]]] } } });
@@ -862,8 +962,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       globeVoulu = actif;
       const f = () => {
         if (actif !== globeVoulu) return;
-        carte.setProjection({ type: actif ? "globe" : "mercator" });
-        carte.setSky(actif ? { "sky-color": "#c6dcdf", "horizon-color": "#e8f3f3", "fog-color": "#e8f3f3", "atmosphere-blend": 0.35 } : { "atmosphere-blend": 0 });
+        projeter(actif || globeCarte);
         if (actif) carte.jumpTo({ zoom: Math.min(carte.getZoom(), 1.5), bearing: 0, pitch: 0 });
         else if (en3D) carte.jumpTo({ pitch: INCLINAISON_3D });
       };

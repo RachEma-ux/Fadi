@@ -73,6 +73,7 @@ describe("zone en cercle", () => {
   it("relit le cercle déclaré et le dit en mètres ; une provenance libre n'est pas un cercle", () => {
     expect(cercleDeZone(disque)).toEqual(forme);
     expect(libelleCercle(cercleDeZone(disque)!)).toBe("cercle de 250 m de rayon");
+    expect(libelleCercle({ rayonM: 250.5 }).replace(/\s/g, " ")).toMatch(/^cercle de 250,50? m de rayon$/);
     for (const provenanceDetail of [null, "cercle", "gde-cercle/1:{", 'gde-cercle/1:{"type":"Cercle","centre":[0,0],"rayonM":0,"toleranceM":1}']) expect(cercleDeZone({ provenanceDetail })).toBeNull();
   });
   it("accepte la virgule décimale et refuse ce que le serveur refuserait", () => {

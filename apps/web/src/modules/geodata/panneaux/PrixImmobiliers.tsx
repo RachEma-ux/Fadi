@@ -14,14 +14,16 @@
  */
 import { useEffect, useId, useMemo, useState } from "react";
 import { LIBELLE_ECART_REFERENCE } from "@parcours/geodata-model";
+import { calculs } from "../calculs";
 import { adresseExportPrix, api, type CellulesPrixRecues, type ComparaisonPrixRecue, type CouchePrixRecue, type CoucheRecue, type EditionPrixRecue, type FicheRecue, type LignePrixRecue, type PrixPubliesRecus, type SourcePrixRecue } from "../client";
 import {
   choixComparaison, filtrerLignesPrix, formaterDatePrix, formaterEcartPrix, formaterMontantPrix, formaterNombrePrix, formaterPeriodePrix, formaterTendancePrix, formaterUnitePrix,
   libelleCohorte, libelleDimension, libelleEtatPrix, libelleMotifComparaison, libelleMotifPrix, libelleProduitPrix, libelleStatutSource, libelleTypeBien, LIBELLES_COUCHE_PRIX,
-  LIBELLES_POSITION_FOURCHETTE, LIBELLES_TRANSACTION_PRIX, lignesVillePrix, peutExporterPrix, quartiersParTransaction, statutSourceUtilisable, symboleEtatPrix, tonEtatPrix,
+  LIBELLES_POSITION_FOURCHETTE, LIBELLES_TRANSACTION_PRIX, lignesVillePrix, peutExporterPrix, quartiersParTransaction, jourSuissePrix, rappelRevuePrix, statutSourceUtilisable, symboleEtatPrix, tonEtatPrix,
   totalExclusions, trierLignesPrix, triSuivant,
   type CleTriPrix, type OrdreTri,
 } from "./prix-ops";
+import { IconeTabler } from "./IconeTabler";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -97,10 +99,12 @@ export function PanneauPrix(p: { catalogue: readonly CoucheRecue[] }) {
 function CoucheDePrix(p: { cle: "annonces" | "officielle"; couche: CouchePrixRecue | null; sources: readonly SourcePrixRecue[]; catalogue: readonly CoucheRecue[] }) {
   const titreId = useId();
   const bloquees = p.sources.filter((s) => !statutSourceUtilisable(s.statut));
+  const rappel = rappelRevuePrix(p.sources, jourSuissePrix());
   return (
     <article className="gd-prix-couche" aria-labelledby={titreId} data-gd-prix-couche={p.cle} data-gd-prix-couche-etat={p.couche?.etat ?? "indisponible"}>
       <h5 id={titreId}>{LIBELLES_COUCHE_PRIX[p.cle]}</h5>
       <EtatPrix etat={p.couche?.etat ?? "indisponible"} />
+      {rappel && <p className="gd-alerte" data-gd-prix-rappel-revue><IconeTabler nom="alert-triangle" /> <span>{rappel}</span></p>}
       {!p.couche && <p className="gd-discret">Couche non déclarée par le serveur.</p>}
       {p.couche && p.couche.motifs.length > 0 && (
         <ul className="gd-prix-motifs" aria-label="Motifs de l'état">{p.couche.motifs.map((m, i) => <li key={i}><Motif m={m} /></li>)}</ul>
@@ -376,12 +380,10 @@ function CarteComparaison(p: { code: string; lignes: readonly LignePrixRecue[] }
   const cle = courant ? `${p.code}|${courant.type}|${courant.transaction}` : "";
   useEffect(() => {
     if (!courant) return;
-    let vivant = true;
     setEtat({ cle });
-    api.prixComparaison(p.code, courant.type, courant.transaction)
-      .then((r) => vivant && setEtat({ cle, r }))
-      .catch((e: unknown) => vivant && setEtat({ cle, erreur: message(e) }));
-    return () => { vivant = false; };
+    const calcul = calculs.lancer("prix.comparaison", (signal) => api.prixComparaison(p.code, courant.type, courant.transaction, signal));
+    void calcul.issue.then((i) => { if (i.etat !== "ecartee") setEtat(i.etat === "ok" ? { cle, r: i.valeur } : { cle, erreur: message(i.erreur) }); });
+    return calcul.annuler;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
   if (!courant) return null;

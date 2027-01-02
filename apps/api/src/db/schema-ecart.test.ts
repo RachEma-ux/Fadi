@@ -17,7 +17,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_assistant_reglages", "public.sandbox_assistant_projets", "public.sandbox_assistant_consentements",
   "public.archive_signing_keys", "public.geodata_analyses", "public.geodata_cartes", "public.geodata_categories",
   "public.geodata_categories_sources", "public.geodata_collection_cartes", "public.geodata_collections",
-  "public.geodata_concepts", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_decoupages", "public.geodata_diagrammes", "public.geodata_exports_diagramme", "public.geodata_douars",
+  "public.geodata_concepts", "public.geodata_correspondances", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_decoupages", "public.geodata_diagrammes", "public.geodata_exports_diagramme", "public.geodata_douars",
   "public.geodata_entites_administratives", "public.geodata_espaces", "public.geodata_exports", "public.geodata_fichiers",
   "public.geodata_imports", "public.geodata_indicateurs", "public.geodata_journal", "public.geodata_membres",
   "public.geodata_niveaux_administratifs", "public.geodata_objets", "public.geodata_osm_mailles", "public.geodata_osm_requetes", "public.geodata_gabarits_contexte", "public.geodata_jeux_contexte", "public.geodata_jeux_contexte_couches", "public.geodata_pays",
@@ -39,6 +39,8 @@ const TABLES_SQL_SEULEMENT = [
   // Tables SQL introduites sur main avant l’intégration des migrations versionnées.
   "admin.atelier_mesures_verrou",
   "public.geodata_emplacements",
+  // GWS-521 (migration 0181) : récits enregistrés par compte, en SQL brut comme le reste de GeoData.
+  "public.geodata_recits_compte", "public.geodata_recits_compte_revisions",
   // SU-3 (migration 0025) : sites privés de GeoData, en SQL brut comme le reste de GeoData.
   "public.geodata_sites",
   "public.geodata_terrain_courbes",
@@ -99,6 +101,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sites_observations",
   "public.sites_parcelles",
   "public.sites_projet",
+  // GeoData : styles de couche gardés par compte (migration 0192).
+  "public.geodata_styles",
   // GeoData Colorgram, CG-C (migration 0028) : brouillons, palettes privées, favoris, catalogue chargé par l'import.
   "public.geodata_colorgram_ambiances", "public.geodata_colorgram_brouillons", "public.geodata_colorgram_favoris",
   "public.geodata_colorgram_palettes", "public.geodata_colorgram_palettes_demo",
@@ -156,6 +160,7 @@ const TABLES_SQL_SEULEMENT = [
 const COLONNES_SQL_AJOUTEES: Readonly<Record<string, boolean>> = {
   "public.geodata_jeux_contexte_couches.titre_enregistre": true,
   "public.geodata_zones.revision_geometrie": true,
+  "public.geodata_zones.forme": true,
 };
 
 /** Tables de l'ancien moteur de l'Atelier, recréées un instant par le test de la bascule (atelier-commands.test.ts). */

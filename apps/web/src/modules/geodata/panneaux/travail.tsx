@@ -4,12 +4,13 @@
  * visible agit réellement sur le serveur ; une action impossible dit pourquoi (aucune réussite simulée).
  */
 import { heureSuisse } from "../contexte-osm-ops";
+import { MESSAGES_ZONE as MZ } from "../messages";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport, accord } from "@parcours/geodata-model";
+import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type FormeZone, type RapportImport, accord } from "@parcours/geodata-model";
 import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
-import { DiagrammeEtude } from "./DiagrammeEtude";
+import { DiagrammeAuBesoin } from "./DiagrammeAuBesoin";
 import { MESSAGES_DIAGRAMME_ADRESSE as MA, revenirDiagrammeAdresse, useSituationDiagrammeAdresse, type DiagrammeOuvert, type SituationDiagrammeAdresse } from "../etat/diagramme-adresse";
 import { MESSAGES_EPOQUE } from "./diagramme/messages";
 import { ExportContour } from "./ExportContour";
@@ -39,7 +40,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * renommer, dupliquer, archiver, ouvrir. Les collections qui référencent la carte sont affichées ; on les compose dans
  * le panneau Collection (D-GD-36), jamais ici.
  */
-export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; proteger: boolean; onReprendre(camera: Camera): void; enregistrerSous?: boolean; onOuvrir(id: string): void; onNouvelle(): void; onEnregistrerSous(nom: string, collectionId: string | null, vue: boolean): Promise<void>; onCarteModifiee(c: CarteRecue): void; onFinEnregistrerSous?(): void }) {
+export function MesCartes(p: { /** Pose de la carte (GEO-128). */ pose?: ReactNode; carte: CarteRecue | null; nouvelle: boolean; proteger: boolean; onReprendre(camera: Camera): void; enregistrerSous?: boolean; onOuvrir(id: string): void; onNouvelle(): void; onEnregistrerSous(nom: string, collectionId: string | null, vue: boolean): Promise<void>; onCarteModifiee(c: CarteRecue): void; onFinEnregistrerSous?(): void }) {
   const [cartes, setCartes] = useState<ResumeCarte[] | null>(null);
   const [archives, setArchives] = useState(false);
   const [collections, setCollections] = useState<CollectionRecue[]>([]);
@@ -100,6 +101,7 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
           </button>
         </div>
       )}
+      {!archives && !p.enregistrerSous && p.pose}
       {formulaire && (
         <form className="gd-formulaire" onSubmit={e => { e.preventDefault(); void soumettre(); }}
           onKeyDown={e => {
@@ -109,8 +111,9 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; prot
             }
           }} data-gd-formulaire-enregistrer={vue ? "vue" : p.carte ? "sous" : "nouvelle"}>
           <h3>{vue ? "Enregistrer une vue" : p.carte ? "Enregistrer sous" : "Enregistrer cette carte"}</h3>
-          {vue ? <p className="gd-discret">Une copie privée de la carte conservera le cadrage, le fond et les couches.</p>
+          {vue ? <p className="gd-discret">Une copie privée de la carte conservera le cadrage, l’inclinaison, le fond et les couches.</p>
             : p.carte && <p className="gd-discret">La carte affichée est enregistrée comme une nouvelle carte, sous ce nom ; l'originale ne change pas.</p>}
+          <p className="gd-discret">Une petite image des couches est gardée avec elle : elle n’est lue que par vous et ne part ni dans un partage, ni dans un lien.</p>
           <label className="gd-champ">{vue ? "Nom de la vue" : "Nom de la carte"}<input ref={champNom} value={nom} disabled={enCours} onChange={e => setNom(e.target.value)} maxLength={120} required data-gd-nom-carte /></label>
           {!vue && <label className="gd-champ">Ajouter à la collection<select value={collection} onChange={(e) => setCollection(e.target.value)}><option value="">Aucune</option>{collections.map((c) => <option key={c.id} value={c.id} translate="no">{c.nom}</option>)}</select></label>}
           <div className="gd-actions">
@@ -172,6 +175,12 @@ export function mesureDuTrace(t: TraceEnCours | null): string | null {
   return null;
 }
 
+/** Dimensions saisies, au centimètre près ; la valeur entière reste enregistrée avec la zone. */
+export function libelleForme(f: FormeZone): string {
+  const m = (x: number) => `${formatNombre(x, Number.isInteger(x) ? 0 : 2)} m`;
+  return f.type === "cercle" ? MZ.rayonLu(m(f.rayonM)) : MZ.cotesLues(m(f.estOuestM), m(f.nordSudM));
+}
+
 export function Etudes(p: {
   composition: Composition;
   outil: OutilCarte; trace: TraceEnCours | null; tracePret: TraceEnCours | null; couchesPolygones: CoucheRecue[];
@@ -183,6 +192,8 @@ export function Etudes(p: {
   centreCarte?: PointGeographique | null;
   tampon?: TamponCarte | null;
   onTampon?(tampon: TamponCarte | null): void;
+  /** A04 : contour de la zone en cours de saisie, montré sur la carte avant sa création. */
+  onApercuZone?(contour: { type: "Polygon"; coordinates: readonly (readonly (readonly [number, number])[])[] } | null): void;
   /** GDE-L12d : diagramme publié ouvert depuis son adresse directe, et zones déjà lues ou non. */
   diagrammeAdresse?: DiagrammeOuvert | null; zonesLues?: boolean; /** Liste limitée aux zones les plus récentes : leur nombre (G7-023). */ zonesLimite?: number | null;
   /** Carte de référence du découpage analytique ; absente, les zones ne se découpent pas. */
@@ -198,7 +209,7 @@ export function Etudes(p: {
   const [epoque, voirEpoque] = useState<{ zoneId: string; reference: { id: string; revision: number } } | null>(null);
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
-  // Les tracés ne sont pas gardés : le nom et le texte de la zone le sont.
+  // Les tracés ne sont pas gardés : le nom et le texte de la zone le sont, comme ses coordonnées tapées.
   const [nom, setNom] = useBrouillonGarde(cleBrouillonGarde("geodata", "zone", "nom"), "");
   const [texte, setTexte] = useBrouillonGarde(cleBrouillonGarde("geodata", "zone", "texte"), "");
   const [couche, setCouche] = useState("");
@@ -236,19 +247,24 @@ export function Etudes(p: {
   useEffect(() => { if (decoupageDemande) basculer("zones", true); }, [decoupageDemande]);
   const diagrammeAOuvrir = situation?.etat === "ouvrir";
   useEffect(() => { if (diagrammeAOuvrir) basculer("zones", true); }, [diagrammeAOuvrir]);
-  const enregistrer = async (nature: "zone" | "annotation", geometrie: unknown, provenance: "dessin" | "coordonnees") => {
+  const creer = async (corps: Parameters<typeof api.creerZone>[0]): Promise<boolean> => {
     try {
       setErreur(null);
-      const corps = { nature, nom: nom.trim() || (nature === "zone" ? "Zone d'étude" : "Annotation"), texte, geometrie, provenance };
       // Un double clic n'envoie qu'une demande ; la même demande renvoyée après un échec ne crée pas une seconde zone.
-      if (!(await creation.lancer(corps, (cle) => api.creerZone(corps, cle)))) return;
-      setNom(viderSiInchange(nom)); setTexte(viderSiInchange(texte));
+      if (!(await creation.lancer(corps, (cle) => api.creerZone(corps, cle)))) return false;
       p.onAnnulerTrace();
       p.onZonesChangees();
       basculer("zones", true);
+      return true;
     } catch (e) {
       const diag = e instanceof ErreurGeoData && Array.isArray(e.corps["diagnostics"]) ? ` ${(e.corps["diagnostics"] as { message: string }[]).map((d) => d.message).join(" ")}` : "";
       setErreur(`${message(e)}${diag}`);
+      return false;
+    }
+  };
+  const enregistrer = async (nature: "zone" | "annotation", geometrie: unknown, provenance: "dessin" | "coordonnees") => {
+    if (await creer({ nature, nom: nom.trim() || (nature === "zone" ? "Zone d'étude" : "Annotation"), texte, geometrie, provenance })) {
+      setNom(viderSiInchange(nom)); setTexte(viderSiInchange(texte));
     }
   };
   const creerCercle = async (forme: FormeCercle) => {
@@ -299,7 +315,9 @@ export function Etudes(p: {
       </SectionEtudes>
       {p.onTampon && <TamponPonctuel centreCarte={p.centreCarte} tampon={p.tampon ?? null} onTampon={p.onTampon} pliage={pliage} />}
       <ZoneParCoordonnees nom={nom} onNom={setNom} enCours={creation.enCours} centreCarte={p.centreCarte ?? null} onErreur={setErreur} pliage={pliage}
-        onPolygone={(g) => void enregistrer("zone", g, "coordonnees")} onCercle={(forme) => void creerCercle(forme)} />
+        onPolygone={(g) => void enregistrer("zone", g, "coordonnees")} onCercle={(forme) => void creerCercle(forme)}
+        onForme={async (forme) => { if (await creer({ nature: "zone", nom: nom.trim() || "Zone d'étude", forme, provenance: "coordonnees" })) { setNom(viderSiInchange(nom)); return true; } return false; }}
+        onApercu={p.onApercuZone} onCentrer={p.onCentrer} />
       <SectionEtudes cle="zones" icone="map-2" titre="Zones et annotations" pliage={pliage}
         resume={p.zones.length === 0 ? "Aucune zone ni annotation." : <>{nbZones > 0 && <span>{accord(nbZones, "zone d'étude", "zones d'étude")}</span>}{nbZones > 0 && nbZones < p.zones.length && " · "}
           {nbZones < p.zones.length && <span>{accord(p.zones.length - nbZones, "annotation", "annotations")}</span>}</>}>
@@ -309,11 +327,11 @@ export function Etudes(p: {
           {p.zones.map((z) => (
             <li key={z.id} className="gd-carte-couche" data-gd-zone={z.id}>
               <strong translate="no">{z.nom}</strong>
-              <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"}${cercleDeZone(z) ? ` · ${libelleCercle(cercleDeZone(z)!)}` : ""} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
+              <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.forme ? libelleForme(z.forme) : z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"}${cercleDeZone(z) ? ` · ${libelleCercle(cercleDeZone(z)!)}` : ""} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
               {z.texte && <p translate="no">{z.texte}</p>}
               {z.nature === "zone" && <>
                 <PlanZone zone={z} />
-                <DiagrammeEtude zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
+                <DiagrammeAuBesoin zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme}
                   revisionInitiale={p.diagrammeAdresse && situation?.etat === "ouvrir" && p.diagrammeAdresse.zoneId === z.id
                     ? { id: p.diagrammeAdresse.id, revision: p.diagrammeAdresse.revision } : undefined}
                   epoqueInitiale={epoque?.zoneId === z.id ? epoque.reference : undefined} surFermeture={() => voirEpoque(null)}

@@ -1,0 +1,16 @@
+# Fadi — fond mondial du terrain rallumé après un redémarrage ou un arrêt imprévu (GWS-442). NON INSTALLÉ : attend la
+# décision du maître d'ouvrage sur la fin de la phase d'essai. Lancé par fadi-preprod-terrain-distant.timer.
+# Pour l'arrêter vraiment : `systemctl stop fadi-preprod-terrain-distant.timer`, puis `fadi-preprod terrain distant --arreter`.
+[Unit]
+Description=Fadi — service terrain-distant de la préproduction, relancé s'il est arrêté
+After=docker.service network-online.target
+Wants=network-online.target
+ConditionPathIsDirectory=/opt/fadi-preprod
+
+[Service]
+Type=oneshot
+# Déjà en marche : rien à faire (code 1 : passage sauté, sans échec).
+ExecCondition=/bin/sh -c '! docker ps -q --filter "name=^fadi-preprod-terrain-distant$$" | grep -q .'
+ExecStart=/usr/local/sbin/fadi-preprod terrain distant --demarrer
+TimeoutStartSec=5min
+UMask=0077

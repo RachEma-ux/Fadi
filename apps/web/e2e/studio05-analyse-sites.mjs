@@ -38,6 +38,11 @@ try {
   // ASP-L11 : le panneau Études lit les reçus de scénarios de l'étude enregistrée. Aucun ici ; `studio05-scenarios.mjs` les couvre.
   const sansScenario = async (route) => {
     const requete = route.request();
+    // STU-674 : l'impression relit d'abord les références du récit ; aucune ici.
+    if (requete.method() === "POST" && /\/relecture-impression\/\d+$/.test(new URL(requete.url()).pathname)) {
+      await route.fulfill({ json: { relueLe: "2026-12-25T10:00:00.000Z", cartes: 0, perimees: [] } });
+      return true;
+    }
     if (requete.method() !== "GET" || !/^\/studio05\/api\/studies\/[^/]+\/scenarios$/.test(new URL(requete.url()).pathname)) return false;
     await route.fulfill({ json: { scenarios: [] } });
     return true;
@@ -298,8 +303,8 @@ try {
     await tabs.getByRole("link", { name: /Globe-Map/ }).click();
     const canvas = await module.locator("canvas").boundingBox();
     assert.equal(canvas.height, canvasHeight);
-    // Repères CSS de la maquette gelée (coordonnées du document), remontés de 21 px : la ligne technique du titre est retirée (ASP-L16-4).
-    const reference = { 1920: [277, 449.3, 801.5], 390: [17, 459.4, 356], 360: [17, 459.4, 326] }[width];
+    // Repères CSS de la maquette gelée (coordonnées du document), remontés de 21 px : la ligne technique du titre est retirée (ASP-L16-4), puis descendus par les outils de l'étude (E44).
+    const reference = { 1920: [277, 474.8, 801.3], 390: [17, 517.4, 356], 360: [17, 549.9, 326] }[width];
     if (reference) {
       const y = canvas.y + await page.evaluate(() => window.scrollY);
       for (const [i, value] of [canvas.x, y, canvas.width].entries()) {
@@ -331,7 +336,8 @@ try {
     if (width <= 390) {
       for (const target of [
         module.locator("h1"),
-        module.locator('.as-analysis > section > :is(article, section[aria-label="Situation"])'),
+        // E44 : la scène de la famille est son schéma ; l'analyse suit dans la page.
+        module.locator(".as-scene svg[viewBox]").first(),
       ]) {
         const box = await target.boundingBox();
         assert.ok(
@@ -2488,8 +2494,13 @@ try {
     await capacites.first().getByText("Plan 2D disponible.", { exact: true }).waitFor();
     assert.equal(await capacites.count(), 36);
 
+    // Vue de biais : le même contour, sans barre d'échelle. Une vue qui n'apporterait rien dit pourquoi.
     await vueSituation.selectOption("Axonométrie");
-    await etatSituation.filter({ hasText: /^Vue indisponible pour ce contour\.$/ }).waitFor();
+    await imageSituation.waitFor({ state: "visible" });
+    assert.deepEqual(await tracesSituation(), tracesRetenues);
+    assert.equal(await imageSituation.locator("text").count(), 0);
+    await vueSituation.selectOption("Coupe");
+    await etatSituation.filter({ hasText: /^Ce contour est plat : cette vue ne montrerait rien de plus\.$/ }).waitFor();
     assert.equal(await imageSituation.count(), 0);
     await vueSituation.selectOption("Plan 2D");
     await imageSituation.waitFor({ state: "visible" });
