@@ -1,6 +1,7 @@
 /** Calcul borné : ordre des gestes sur une connexion simulée (le verrou et le délai réels se vérifient en base). */
 import { EventEmitter } from "node:events";
 import { beforeEach, expect, it, vi } from "vitest";
+import type { ClientCalcul } from "./calcul-borne.js";
 
 const etat = vi.hoisted(() => ({ gestes: [] as string[], delais: [] as number[], libre: true, annuler: () => {} }));
 vi.mock("../../db/client.js", () => {
@@ -52,6 +53,18 @@ it("le navigateur parti : la requête est arrêtée, puis seulement la connexion
   expect(etat.gestes.filter((g) => g.startsWith("annulation"))).toEqual(["annulation 7"]);
   expect(etat.gestes.indexOf("annulation 7")).toBeLessThan(etat.gestes.indexOf("rendue"));
   expect(etat.gestes).not.toContain("COMMIT");
+});
+
+it("le navigateur part entre deux requêtes : la suivante n'est pas envoyée, même dans une partie facultative", async () => {
+  // En base, une annulation reçue par une connexion qui n'exécute rien est sans effet : elle n'arrêterait pas la requête suivante.
+  for (const suite of [(c: ClientCalcul) => c.query("SUITE du calcul"), (c: ClientCalcul) => sousDelai(c, () => c.query("SUITE du calcul"))]) {
+    etat.gestes = [];
+    const r = reponse();
+    expect(await calculBorne("compte", r, async (client) => { await client.query("DEBUT du calcul"); r.emit("close"); return suite(client); })).toEqual({ etat: "abandonne" });
+    expect(etat.gestes).toContain("DEBUT du");
+    expect(etat.gestes).not.toContain("SUITE du");
+    expect(etat.gestes).not.toContain("COMMIT");
+  }
 });
 
 it("une partie qui dépasse le délai laisse le reste du calcul s'enregistrer", async () => {
