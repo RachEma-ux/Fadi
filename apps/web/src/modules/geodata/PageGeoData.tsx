@@ -984,6 +984,8 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
   useEffect(() => { moteur.current?.afficherTerrain(affichageTerrain); }, [affichageTerrain, generation]);
 
   compositionCourante.current = composition;
+  // La page a rendu la composition demandée : elle fait foi, et un cadrage choisi ensuite n'est pas remplacé à la naissance du moteur.
+  useLayoutEffect(() => { cameraAttendue.current = null; }, [composition]);
   const carteCourante = useRef(carte);
   carteCourante.current = carte;
   const etat: EtatEnregistrement = etatForce ?? etatDepuis(composition, carte?.composition ?? null);
