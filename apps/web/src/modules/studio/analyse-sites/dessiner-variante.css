@@ -1,0 +1,80 @@
+.analyse-sites .as-dessin {
+  margin-block: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+
+.analyse-sites .as-dessin > :is(h3, p, label, fieldset, .as-critere-champs) {
+  margin-block: 0 12px;
+}
+
+.as-dessin-plan {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+}
+
+.as-dessin-plan > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.as-dessin-origine {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.as-dessin-point {
+  fill: var(--acc);
+  font-size: 14px;
+  cursor: move;
+}
+
+.as-dessin-prise {
+  fill: transparent;
+}
+
+.as-dessin-point text {
+  fill: currentColor;
+}
+
+.analyse-sites .as-dessin-points {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.as-dessin-points li {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr) minmax(0, 1fr) 44px;
+  align-items: end;
+  gap: 8px;
+}
+
+.as-dessin-points b {
+  align-self: center;
+}
+
+.as-dessin-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+
+.as-dessin-gestes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.analyse-sites .as-criteres .as-dessin-gestes .as-critere-ajout {
+  margin-block-start: 0;
+}

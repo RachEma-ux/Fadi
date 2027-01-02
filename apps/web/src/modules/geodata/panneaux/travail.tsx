@@ -30,8 +30,8 @@ import type { Camera, Composition, PointGeographique } from "@parcours/geodata-m
 import type { TamponCarte } from "../etat/selection-mesures";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import type { TraceSaisi } from "../etat/outils-ops";
-import { viderSiInchange } from "../../../lib/saisie-gardee";
-import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
+import { cleBrouillonGarde, viderSiInchange } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde, useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -46,16 +46,12 @@ export function MesCartes(p: { /** Pose de la carte (GEO-128). */ pose?: ReactNo
   const [collections, setCollections] = useState<CollectionRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const nomPropose = () => (p.carte && p.enregistrerSous ? `${p.carte.nom.slice(0, 110)} (copie)` : "");
-  const [nom, setNom] = useState(nomPropose);
-  // Posé avec le formulaire, jamais après son affichage : un nom arrivé plus tard se mêlerait à une saisie déjà commencée.
-  const [sousAvant, setSousAvant] = useState(p.enregistrerSous);
-  if (p.enregistrerSous !== sousAvant) {
-    setSousAvant(p.enregistrerSous);
-    if (p.carte && p.enregistrerSous) setNom(nomPropose());
-  }
+  const [vue, saisirVue] = useState(false);
+  // Un nom par formulaire (vue, copie de cette carte, nouvelle carte), gardé quand le panneau est fermé. Le nom proposé
+  // est là dès l'ouverture : arrivé plus tard, il se mêlerait à une saisie déjà commencée.
+  const [nom, setNom] = useBrouillonGarde(cleBrouillonGarde("geodata", "nom-carte", vue ? "vue" : p.enregistrerSous ? "copie" : "nouvelle", vue ? null : p.carte?.id ?? null), vue ? "" : nomPropose());
   const [collection, setCollection] = useState("");
   const [renommer, setRenommer] = useState<string | null>(null);
-  const [vue, saisirVue] = useState(false);
   const champNom = useRef<HTMLInputElement>(null);
   // Une lecture lente ne doit pas recadrer une autre carte ni survivre à la fermeture.
   const requeteVue = useRef(0);
@@ -75,8 +71,8 @@ export function MesCartes(p: { /** Pose de la carte (GEO-128). */ pose?: ReactNo
   const boutonVue = useRef<HTMLButtonElement>(null);
   const formulaire = vue || !p.carte || !!p.enregistrerSous;
   function fermerSaisie() {
+    setNom(vue ? "" : nomPropose());
     saisirVue(false);
-    setNom("");
     setCollection("");
     p.onFinEnregistrerSous?.();
     requestAnimationFrame(() => boutonVue.current?.focus());
@@ -157,7 +153,7 @@ export function MesCartes(p: { /** Pose de la carte (GEO-128). */ pose?: ReactNo
           </li>
         ) : (
           <VueEnregistree key={c.id + ":" + c.revision} carte={c} active={p.carte?.id === c.id}
-            requete={requeteVue} bloquee={enCours} proteger={p.proteger || !!nom.trim()} onOuvrir={ouvrir} onReprendre={p.onReprendre} />
+            requete={requeteVue} bloquee={enCours} proteger={p.proteger || (formulaire && !!nom.trim())} onOuvrir={ouvrir} onReprendre={p.onReprendre} />
         ))}
       </ul>
     </div>
@@ -213,8 +209,9 @@ export function Etudes(p: {
   const [epoque, voirEpoque] = useState<{ zoneId: string; reference: { id: string; revision: number } } | null>(null);
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [nom, setNom] = useState("");
-  const [texte, setTexte] = useState("");
+  // Les tracés ne sont pas gardés : le nom et le texte de la zone le sont.
+  const [nom, setNom] = useBrouillonGarde(cleBrouillonGarde("geodata", "zone", "nom"), "");
+  const [texte, setTexte] = useBrouillonGarde(cleBrouillonGarde("geodata", "zone", "texte"), "");
   const [couche, setCouche] = useState("");
   const [enCours, setEnCours] = useState<string | null>(null);
   /** Réponse d'un calcul, lue sous le bouton de la zone ou de l'analyse qui l'a demandé. */
@@ -300,7 +297,7 @@ export function Etudes(p: {
           <h3>{p.tracePret.outil === "zone" ? "Enregistrer la zone dessinée" : "Enregistrer l'annotation"}</h3>
           <label className="gd-champ">Nom<input value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} data-gd-nom-zone /></label>
           <label className="gd-champ">Texte<textarea value={texte} onChange={(e) => setTexte(e.target.value)} maxLength={2000} /></label>
-          <button type="submit" disabled={creation.enCours} data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={p.onAnnulerTrace}>Abandonner</button>
+          <button type="submit" disabled={creation.enCours} data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={() => { setNom(""); setTexte(""); p.onAnnulerTrace(); }}>Abandonner</button>
         </form>
       )}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
@@ -483,6 +480,7 @@ export function Import(p: { onCoucheImportee(coucheId: string): void }) {
   return (
     <div data-gd-import>
       <p>Import personnel : fichier GeoJSON en WGS 84 (longitude puis latitude), 5 Mo, 5 000 objets et 200 000 sommets au plus. Un fichier projeté ou dans un autre système est refusé, jamais converti à l'aveugle.</p>
+      <p className="gd-discret"><span>Pour dire la précision de chaque objet, donnez-lui la propriété</span>{" "}<code translate="no">precision_position</code>{" ("}<span translate="no">exacte, adresse, programme, commune</span>{")."}</p>
       <label className="gd-champ"><span className="gd-case"><IconeTabler nom="file-upload" />Fichier GeoJSON</span><input ref={fichier} type="file" accept=".geojson,.json,application/geo+json,application/json" disabled={envoi} onChange={(e) => { const f = e.target.files?.[0]; if (f) void deposer(f); e.target.value = ""; }} data-gd-fichier /></label>
       {envoi && <p role="status">{courant ? "Traitement de la demande…" : "Réception et validation du fichier…"}</p>}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}

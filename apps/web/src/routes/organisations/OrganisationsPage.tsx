@@ -4,14 +4,17 @@
  * Une adhésion, un groupe, un gabarit ou un mandat n'ouvre AUCUN projet ; l'interface le dit à chaque action concernée.
  * La protection est au serveur (404 sans adhésion, 403 avec motif) ; les actions exigent le réseau, jamais en file.
  */
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ApiError, organizationsApi, type ApplicationLine, type BusinessRole, type DepartureImpact, type DirectoryMember, type Organization, type OrganizationDetail,
   type OrganizationGroup, type OrganizationMandate, type OrganizationRole, type OrganizationStatus, type OrganizationTemplate, type TeamResponsibility, type TemplateEntry,
 } from "../../lib/api";
+import { AvisChamp } from "../../lib/avis-champ";
 import { LOCALE } from "../../lib/i18n";
+import { cleBrouillonGarde, memeContenu, oublierSaisiesDe } from "../../lib/saisie-gardee";
+import { useBrouillonGarde, useFicheGardee, useFormulaireGarde } from "../../lib/use-saisie-gardee";
 import { useOnline } from "../../components/SyncIndicator";
 import { apiMessage, ConfirmDialog, CopyLink } from "../../components/comptes/ComptesUI";
 import {
@@ -24,7 +27,7 @@ import { accord } from "@parcours/atelier-model";
 const date = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(LOCALE, { day: "2-digit", month: "short", year: "numeric" }) : "—");
 const OFFLINE = "Hors connexion : les actions de l’organisation exigent le réseau (jamais mises en attente).";
 const PROJET_MASQUE = "Projet non accessible (nom masqué)";
-const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+const FICHE_VIDE = { name: "", kind: "", details: "" };
 
 type Msg = { ok: boolean; text: string } | null;
 function Message({ msg }: { msg: Msg }) {
@@ -114,22 +117,21 @@ export function OrganisationsPage() {
 function CreateOrganisation() {
   const online = useOnline();
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState("");
-  const [details, setDetails] = useState("");
-  // Clé de création : une double soumission (réseau lent, double clic) rend la même organisation.
-  const [key, setKey] = useState(newKey);
+  const { s, champ, demande, accepte } = useFormulaireGarde(cleBrouillonGarde("organisations", "nouvelle"), FICHE_VIDE, ["name", "kind", "details"]);
+  const { name, kind, details } = s;
+  const setName = champ("name"), setKind = champ("kind"), setDetails = champ("details");
   const [created, setCreated] = useState<Organization | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const m = useMutation({
-    mutationFn: () => organizationsApi.create({ name: name.trim(), kind: kind.trim() || null, details: details.trim() || null, creationKey: key }),
-    onSuccess: (r) => { setCreated(r.organization); setMsg({ ok: true, text: "Organisation créée : vous en êtes administrateur." }); setName(""); setKind(""); setDetails(""); setKey(newKey()); void queryClient.invalidateQueries({ queryKey: ["organisations"] }); },
+    // Clé de création : la même demande renvoyée (réseau lent, double clic) rend la même organisation.
+    mutationFn: (e: typeof s) => { const corps = { name: e.name.trim(), kind: e.kind.trim() || null, details: e.details.trim() || null }; return organizationsApi.create({ ...corps, creationKey: demande(corps) }); },
+    onSuccess: (r, e) => { accepte(e); setCreated(r.organization); setMsg({ ok: true, text: "Organisation créée : vous en êtes administrateur." }); void queryClient.invalidateQueries({ queryKey: ["organisations"] }); },
     onError: (err) => setMsg({ ok: false, text: apiMessage(err, "L’organisation n’a pas pu être créée.") }),
   });
   return (
     <section className="panel" aria-labelledby="org-creer">
       <h2 id="org-creer">Créer une organisation</h2>
-      <form className="account-form" onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) m.mutate(); }}>
+      <form className="account-form" onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) m.mutate(s); }}>
         <label>Nom de l’organisation<input name="orgName" required maxLength={160} value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label>Type déclaré (saisie libre)<input name="orgKind" maxLength={120} value={kind} onChange={(e) => setKind(e.target.value)} placeholder="Agence d’architecture, bureau d’études, maître d’ouvrage…" /></label>
         <label>Coordonnées professionnelles (facultatif)<textarea name="orgDetails" maxLength={2000} rows={3} value={details} onChange={(e) => setDetails(e.target.value)} /></label>
@@ -150,13 +152,17 @@ export function OrganisationPage() {
   const { orgId = "" } = useParams();
   const q = useQuery({ queryKey: ["organisation", orgId], queryFn: () => organizationsApi.get(orgId), retry: false });
   const [onglet, setOnglet] = useState<Onglet>("fiche");
+  // Les formulaires de cette page sont ceux d'un administrateur : le rôle perdu, leurs saisies ne peuvent plus partir.
+  // Une relecture refusée garde l'ancienne réponse : l'erreur passe d'abord.
+  const introuvable = q.error instanceof ApiError && q.error.status === 404;
+  const perdu = introuvable || (!!q.data && !q.data.you.can.manage && (q.data.you.role !== "administrateur" || q.data.you.status !== "active"));
+  useEffect(() => { if (perdu) oublierSaisiesDe(orgId); }, [perdu, orgId]);
   if (q.isPending) return <main className="admin-page org-page"><p role="status">Chargement de l’organisation…</p></main>;
   if (q.isError) {
-    const notFound = q.error instanceof ApiError && q.error.status === 404;
     return (
       <main className="admin-page org-page">
         <h1>Organisation</h1>
-        <p role="alert" className="form-error">{notFound ? "Organisation introuvable, ou vous n’en êtes pas membre." : apiMessage(q.error, "Impossible de charger l’organisation.")}</p>
+        <p role="alert" className="form-error">{introuvable ? "Organisation introuvable, ou vous n’en êtes pas membre." : apiMessage(q.error, "Impossible de charger l’organisation.")}</p>
         <Link to="/organisations">Retour aux organisations</Link>
       </main>
     );
@@ -206,19 +212,20 @@ function useInvalidate(orgId: string) {
 
 // --- Fiche -----------------------------------------------------------------------------------------------------------
 
+const LIBELLES_FICHE = { name: "Nom de l’organisation", kind: "Type déclaré", details: "Coordonnées professionnelles" } as const;
 function Fiche({ d }: { d: OrganizationDetail }) {
   const online = useOnline();
   const org = d.organization;
   const refresh = useInvalidate(org.id);
-  const [name, setName] = useState(org.name);
-  const [kind, setKind] = useState(org.kind ?? "");
-  const [details, setDetails] = useState(org.details ?? "");
+  const fiche = useFicheGardee(cleBrouillonGarde(org.id, "fiche"), { name: org.name, kind: org.kind ?? "", details: org.details ?? "" }, LIBELLES_FICHE);
+  const { name, kind, details } = fiche.s;
+  const setName = fiche.champ("name"), setKind = fiche.champ("kind"), setDetails = fiche.champ("details");
   const [msg, setMsg] = useState<Msg>(null);
   const [confirm, setConfirm] = useState<OrganizationStatus | null>(null);
   const [typed, setTyped] = useState("");
   const save = useMutation({
-    mutationFn: () => organizationsApi.update(org.id, { name: name.trim(), kind: kind.trim() || null, details: details.trim() || null }),
-    onSuccess: () => { setMsg({ ok: true, text: "Fiche enregistrée." }); refresh(); },
+    mutationFn: (e: typeof fiche.s) => organizationsApi.update(org.id, { name: e.name.trim(), kind: e.kind.trim() || null, details: e.details.trim() || null }),
+    onSuccess: (_r, e) => { fiche.enregistree(e, { name: e.name.trim(), kind: e.kind.trim(), details: e.details.trim() }); setMsg({ ok: true, text: "Fiche enregistrée." }); refresh(); },
     onError: (err) => setMsg({ ok: false, text: apiMessage(err, "La fiche n’a pas pu être enregistrée.") }),
   });
   const status = useMutation({
@@ -236,11 +243,12 @@ function Fiche({ d }: { d: OrganizationDetail }) {
         <dt>Créée le</dt><dd>{date(org.createdAt)}</dd>
       </dl>
       {d.you.can.manage && (
-        <form className="account-form account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
+        <form className="account-form account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) save.mutate(fiche.s); }}>
           <h3>Modifier la fiche</h3>
           <label>Nom de l’organisation<input name="editName" required maxLength={160} value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label>Type déclaré (saisie libre)<input name="editKind" maxLength={120} value={kind} onChange={(e) => setKind(e.target.value)} /></label>
           <label>Coordonnées professionnelles<textarea name="editDetails" maxLength={2000} rows={3} value={details} onChange={(e) => setDetails(e.target.value)} /></label>
+          {fiche.ecarts.map((avis, i) => <AvisChamp key={i} id={`org-fiche-ecart-${i}`} avis={avis} />)}
           <button type="submit" className="button-primary" disabled={!online || save.isPending || !name.trim()}>Enregistrer la fiche</button>
         </form>
       )}
@@ -354,21 +362,22 @@ function DepartureConsequences({ impact }: { impact: DepartureImpact }) {
   );
 }
 
+const INVITATION_VIDE = { email: "", role: "membre", jobTitle: "" } as const;
 function Invitations({ orgId }: { orgId: string }) {
   const online = useOnline();
   const queryClient = useQueryClient();
   const q = useQuery({ queryKey: ["organisation-data", orgId, "invitations"], queryFn: () => organizationsApi.invitations(orgId) });
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<OrganizationRole>("membre");
-  const [jobTitle, setJobTitle] = useState("");
+  const { s, champ, accepte } = useFormulaireGarde<{ email: string; role: OrganizationRole; jobTitle: string }>(cleBrouillonGarde(orgId, "invitation"), INVITATION_VIDE, ["email", "jobTitle"]);
+  const { email, role, jobTitle } = s;
+  const setEmail = champ("email"), setRole = champ("role"), setJobTitle = champ("jobTitle");
   const [link, setLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const invite = useMutation({
-    mutationFn: () => organizationsApi.invite(orgId, { email: email.trim(), role, jobTitle: jobTitle.trim() || null }),
-    onSuccess: (r) => {
+    mutationFn: (e: typeof s) => organizationsApi.invite(orgId, { email: e.email.trim(), role: e.role, jobTitle: e.jobTitle.trim() || null }),
+    onSuccess: (r, e) => {
       setLink(r.mail.link ?? null);
       setMsg({ ok: true, text: r.resent ? "Invitation renouvelée : l’ancien lien ne fonctionne plus." : "Invitation créée : l’adhésion naîtra de son acceptation." });
-      setEmail(""); setJobTitle("");
+      accepte(e);
       void queryClient.invalidateQueries({ queryKey: ["organisation-data", orgId, "invitations"] });
     },
     onError: (err) => setMsg({ ok: false, text: apiMessage(err, "L’invitation n’a pas pu être créée.") }),
@@ -380,7 +389,7 @@ function Invitations({ orgId }: { orgId: string }) {
   return (
     <div className="account-subsection" aria-labelledby="org-inviter">
       <h3 id="org-inviter">Inviter un membre</h3>
-      <form className="admin-filters" onSubmit={(e: FormEvent) => { e.preventDefault(); if (email.trim()) invite.mutate(); }}>
+      <form className="admin-filters" onSubmit={(e: FormEvent) => { e.preventDefault(); if (email.trim()) invite.mutate(s); }}>
         <label>Adresse e-mail<input type="email" name="memberEmail" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>Rôle dans l’organisation<select name="memberRole" value={role} onChange={(e) => setRole(e.target.value === "administrateur" ? "administrateur" : "membre")}>
           <option value="membre">Membre</option><option value="administrateur">Administrateur</option>
@@ -407,18 +416,20 @@ function Invitations({ orgId }: { orgId: string }) {
 
 // --- Groupes -----------------------------------------------------------------------------------------------------------
 
+const GROUPE_VIDE = { name: "", description: "" };
 function Groupes({ d }: { d: OrganizationDetail }) {
   const online = useOnline();
   const orgId = d.organization.id;
   const queryClient = useQueryClient();
   const groups = useQuery({ queryKey: ["organisation-data", orgId, "groups"], queryFn: () => organizationsApi.groups(orgId) });
   const directory = useQuery({ queryKey: ["organisation-data", orgId, "directory"], queryFn: () => organizationsApi.directory(orgId) });
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
+  const { s, champ, accepte } = useFormulaireGarde(cleBrouillonGarde(orgId, "groupe"), GROUPE_VIDE, ["name", "description"]);
+  const { name, description } = s;
+  const setName = champ("name"), setDescription = champ("description");
   const [msg, setMsg] = useState<Msg>(null);
   const done = (text: string) => { setMsg({ ok: true, text }); void queryClient.invalidateQueries({ queryKey: ["organisation-data", orgId] }); };
   const fail = (fallback: string) => (err: unknown) => setMsg({ ok: false, text: apiMessage(err, fallback) });
-  const create = useMutation({ mutationFn: () => organizationsApi.createGroup(orgId, { name: name.trim(), description: description.trim() || null }), onSuccess: () => { setName(""); setDescription(""); done("Groupe créé. Un groupe n’ouvre aucun projet."); }, onError: fail("Le groupe n’a pas pu être créé.") });
+  const create = useMutation({ mutationFn: (e: typeof s) => organizationsApi.createGroup(orgId, { name: e.name.trim(), description: e.description.trim() || null }), onSuccess: (_r, e) => { accepte(e); done("Groupe créé. Un groupe n’ouvre aucun projet."); }, onError: fail("Le groupe n’a pas pu être créé.") });
   const add = useMutation({ mutationFn: ({ g, m }: { g: string; m: string }) => organizationsApi.addToGroup(orgId, g, m), onSuccess: () => done("Membre ajouté au groupe : aucun accès de projet n’est accordé."), onError: fail("Le membre n’a pas pu être ajouté.") });
   const remove = useMutation({ mutationFn: ({ g, m }: { g: string; m: string }) => organizationsApi.removeFromGroup(orgId, g, m), onSuccess: () => done("Membre retiré du groupe : aucun accès de projet n’est retiré."), onError: fail("Le membre n’a pas pu être retiré.") });
   const archive = useMutation({ mutationFn: (g: OrganizationGroup) => organizationsApi.updateGroup(orgId, g.id, { status: g.status === "active" ? "archive" : "active" }), onSuccess: () => done("Groupe mis à jour."), onError: fail("Le groupe n’a pas pu être modifié.") });
@@ -454,7 +465,7 @@ function Groupes({ d }: { d: OrganizationDetail }) {
       </ul>
       {groups.data && groups.data.groups.length === 0 && <p>Aucun groupe pour l’instant.</p>}
       {manage && (
-        <form className="account-form account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
+        <form className="account-form account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) create.mutate(s); }}>
           <h3>Créer un groupe</h3>
           <label>Nom du groupe<input name="groupName" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label>Description (facultatif)<input name="groupDescription" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
@@ -516,26 +527,30 @@ function EntriesEditor({ entries, onChange, groups }: { entries: TemplateEntry[]
   );
 }
 
+const GABARIT_VIDE: { name: string; entries: TemplateEntry[] } = { name: "", entries: [blankEntry()] };
+interface VersionEnCours { template: OrganizationTemplate; entries: TemplateEntry[] }
+const versionUtile = (v: VersionEnCours | null): boolean => v !== null && !memeContenu(v.entries, v.template.versions.at(-1)?.entries);
 function Gabarits({ d }: { d: OrganizationDetail }) {
   const online = useOnline();
   const orgId = d.organization.id;
   const queryClient = useQueryClient();
   const templates = useQuery({ queryKey: ["organisation-data", orgId, "templates"], queryFn: () => organizationsApi.templates(orgId) });
   const groups = useQuery({ queryKey: ["organisation-data", orgId, "groups"], queryFn: () => organizationsApi.groups(orgId) });
-  const [name, setName] = useState("");
-  const [entries, setEntries] = useState<TemplateEntry[]>([blankEntry()]);
-  const [editing, setEditing] = useState<{ template: OrganizationTemplate; entries: TemplateEntry[] } | null>(null);
+  const { s, champ, accepte } = useFormulaireGarde<{ name: string; entries: TemplateEntry[] }>(cleBrouillonGarde(orgId, "gabarit"), GABARIT_VIDE, ["name", "entries"]);
+  const { name, entries } = s;
+  const setName = champ("name"), setEntries = champ("entries");
+  const [editing, setEditing] = useBrouillonGarde<VersionEnCours | null>(cleBrouillonGarde(orgId, "version-gabarit"), null, versionUtile);
   const [applying, setApplying] = useState<{ template: OrganizationTemplate; version: number } | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["organisation-data", orgId, "templates"] });
   const create = useMutation({
-    mutationFn: () => organizationsApi.createTemplate(orgId, { name: name.trim(), entries }),
-    onSuccess: () => { setName(""); setEntries([blankEntry()]); setMsg({ ok: true, text: "Gabarit créé (version 1)." }); refresh(); },
+    mutationFn: (e: typeof s) => organizationsApi.createTemplate(orgId, { name: e.name.trim(), entries: e.entries }),
+    onSuccess: (_r, e) => { accepte(e); setMsg({ ok: true, text: "Gabarit créé (version 1)." }); refresh(); },
     onError: (err) => setMsg({ ok: false, text: apiMessage(err, "Le gabarit n’a pas pu être créé.") }),
   });
   const version = useMutation({
-    mutationFn: (e: { template: OrganizationTemplate; entries: TemplateEntry[] }) => organizationsApi.createVersion(orgId, e.template.id, { entries: e.entries }),
-    onSuccess: () => { setEditing(null); setMsg({ ok: true, text: "Nouvelle version enregistrée. Les projets où une version antérieure a été appliquée ne changent pas." }); refresh(); },
+    mutationFn: (e: VersionEnCours) => organizationsApi.createVersion(orgId, e.template.id, { entries: e.entries }),
+    onSuccess: (_r, e) => { setEditing((c) => (memeContenu(c, e) ? null : c)); setMsg({ ok: true, text: "Nouvelle version enregistrée. Les projets où une version antérieure a été appliquée ne changent pas." }); refresh(); },
     onError: (err) => setMsg({ ok: false, text: apiMessage(err, "La version n’a pas pu être enregistrée.") }),
   });
   const manage = d.you.can.manage;
@@ -580,7 +595,7 @@ function Gabarits({ d }: { d: OrganizationDetail }) {
       })}
       {templates.data && templates.data.templates.length === 0 && <p>Aucun gabarit pour l’instant.</p>}
       {manage && (
-        <form className="account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
+        <form className="account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (name.trim()) create.mutate(s); }}>
           <h3>Créer un gabarit</h3>
           <label className="account-form">Nom du gabarit<input name="templateName" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></label>
           <EntriesEditor entries={entries} onChange={setEntries} groups={groupList} />
@@ -714,7 +729,7 @@ function Projets({ d }: { d: OrganizationDetail }) {
               )}
               {proposing?.projectId === p.projectId && (
                 <ProposeMandate orgId={orgId} projectId={p.projectId} replaces={proposing.replaces} members={(directory.data?.members ?? []).filter((m) => m.status === "active")}
-                  onDone={(text) => { setProposing(null); if (text) done(text); }} />
+                  onDone={(text, reste) => { if (!reste) setProposing(null); if (text) done(text); }} />
               )}
             </li>
           );
@@ -745,20 +760,21 @@ function Projets({ d }: { d: OrganizationDetail }) {
   );
 }
 
-function ProposeMandate({ orgId, projectId, replaces, members, onDone }: { orgId: string; projectId: string; replaces: OrganizationMandate | null; members: DirectoryMember[]; onDone: (text: string | null) => void }) {
+function ProposeMandate({ orgId, projectId, replaces, members, onDone }: { orgId: string; projectId: string; replaces: OrganizationMandate | null; members: DirectoryMember[]; onDone: (text: string | null, reste?: boolean) => void }) {
   const online = useOnline();
-  const [membershipId, setMembershipId] = useState("");
-  const [note, setNote] = useState("");
-  const [responsibilities, setResponsibilities] = useState<TeamResponsibility[]>(replaces?.responsibilities ?? []);
+  const { s, champ, vider, accepte } = useFormulaireGarde<{ membershipId: string; note: string; responsibilities: TeamResponsibility[] }>(cleBrouillonGarde(projectId, "mandat", orgId, replaces?.id ?? null),
+    { membershipId: "", note: "", responsibilities: replaces?.responsibilities ?? [] }, ["note"]);
+  const { membershipId, note, responsibilities } = s;
+  const setMembershipId = champ("membershipId"), setNote = champ("note"), setResponsibilities = champ("responsibilities");
   const [error, setError] = useState<string | null>(null);
   const m = useMutation({
-    mutationFn: () => organizationsApi.proposeMandate(orgId, { projectId, membershipId, responsibilities, note: note.trim() || null, ...(replaces ? { replacesMandateId: replaces.id } : {}) }),
-    onSuccess: () => onDone(replaces ? "Remplacement proposé : il prendra effet quand le nouveau représentant l’acceptera ; l’actuel reste mandaté d’ici là." : "Mandat proposé : il prendra effet quand le représentant l’acceptera."),
+    mutationFn: (e: typeof s) => organizationsApi.proposeMandate(orgId, { projectId, membershipId: e.membershipId, responsibilities: e.responsibilities, note: e.note.trim() || null, ...(replaces ? { replacesMandateId: replaces.id } : {}) }),
+    onSuccess: (_r, e) => onDone(replaces ? "Remplacement proposé : il prendra effet quand le nouveau représentant l’acceptera ; l’actuel reste mandaté d’ici là." : "Mandat proposé : il prendra effet quand le représentant l’acceptera.", !accepte(e)),
     onError: (err) => setError(apiMessage(err, "Le mandat n’a pas pu être proposé.")),
   });
   const candidates = members.filter((x) => x.membershipId !== replaces?.membershipId);
   return (
-    <form className="account-form account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (membershipId) m.mutate(); }} data-mandate-form>
+    <form className="account-form account-subsection" onSubmit={(e: FormEvent) => { e.preventDefault(); if (membershipId) m.mutate(s); }} data-mandate-form>
       <h4>{replaces ? "Remplacer le représentant" : "Mandater un représentant"}</h4>
       <p className="h7-muted">Le mandat ne prend effet qu’à l’acceptation de la personne mandatée ; il ne donne aucun accès au projet. Les décisions déjà enregistrées gardent leur auteur.</p>
       <label>Représentant<select name="mandateMember" value={membershipId} onChange={(e) => setMembershipId(e.target.value)}>
@@ -772,7 +788,7 @@ function ProposeMandate({ orgId, projectId, replaces, members, onDone }: { orgId
       <label>Note au représentant (facultatif)<input name="mandateNote" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="admin-actions">
         <button type="submit" className="button-primary" disabled={!online || !membershipId || m.isPending} data-submit-mandate>Proposer le mandat</button>
-        <button type="button" className="button-secondary" onClick={() => onDone(null)}>Annuler</button>
+        <button type="button" className="button-secondary" onClick={() => { vider(); onDone(null); }}>Annuler</button>
       </div>
       {error && <p role="alert" className="form-error">{error}</p>}
     </form>

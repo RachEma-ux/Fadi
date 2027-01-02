@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { aireM2, libelleSurface, pointGeographique, validerFormeZone, type FormeZone, type PointGeographique, type ValidationFormeZone } from "@parcours/geodata-model";
+import { cleReglageGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 import { traceDepuisCoordonnees } from "../etat/outils-ops";
 import { lireCercleSaisi, type FormeCercle } from "../etat/zone-cercle";
 import { MESSAGES_ZONE as M } from "../messages";
@@ -12,6 +14,8 @@ type Forme = (typeof FORMES)[number][0];
 const BORNES = [["lonMin", "Longitude minimale"], ["latMin", "Latitude minimale"], ["lonMax", "Longitude maximale"], ["latMax", "Latitude maximale"]] as const;
 
 type Contour = Extract<ValidationFormeZone, { ok: true }>["geometrie"];
+const BORNES_VIDES = { lonMin: "", latMin: "", lonMax: "", latMax: "" };
+const CERCLE_VIDE = { lon: "", lat: "", rayon: "", ecart: "" };
 
 /** Zone d'étude saisie au clavier : rectangle par ses bornes, par son centre et ses côtés (A04), cercle ou polygone. Toute valeur vient de la personne, aucune n'est proposée. */
 export function ZoneParCoordonnees(p: {
@@ -27,10 +31,10 @@ export function ZoneParCoordonnees(p: {
   pliage: Pliage;
 }) {
   const [forme, choisir] = useState<Forme>("rectangle");
-  const [bbox, setBbox] = useState({ lonMin: "", latMin: "", lonMax: "", latMax: "" });
-  const [cercle, setCercle] = useState({ lon: "", lat: "", rayon: "", ecart: "" });
-  const [cotes, setCotes] = useState({ estOuest: "", nordSud: "" });
-  const [points, setPoints] = useState("");
+  const [bbox, setBbox] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "bornes"), BORNES_VIDES);
+  const [cercle, setCercle] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "cercle"), CERCLE_VIDE);
+  const [cotes, setCotes] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "cotes"), { estOuest: "", nordSud: "" });
+  const [points, setPoints] = useBrouillonGarde(cleReglageGarde("geodata", "zone", "points"), "");
   // Le contour montré est indicatif : celui d'un cercle enregistré suit l'écart déclaré, calculé par le serveur.
   const lue = useMemo(() => {
     const centre = { lon: nombreSaisi(cercle.lon), lat: nombreSaisi(cercle.lat) };
