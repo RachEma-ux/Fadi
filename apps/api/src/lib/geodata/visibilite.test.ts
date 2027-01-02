@@ -103,7 +103,7 @@ describe("G14 · restitution", () => {
     const { ex, ligne } = banc();
     ligne.visibilite.volumes[0]!.contour = [local(1, 1), local(2, 2), local(1, 2), local(2, 1)];
     const lecture = (await lireVisibilite(ex, null, q)).valeur!;
-    for (const r of [lecture.visee, lecture.isoviste, lecture.ciel])
+    for (const r of [lecture.visee, lecture.isoviste, lecture.ciel, lecture.horizon])
       expect(r).toMatchObject({ valeur: null, motif: expect.stringContaining("non convexe") });
   });
 });
@@ -144,11 +144,12 @@ describe("G14 · conservation des preuves jusqu’à la restitution", () => {
     expect(await lireVisibilite(ex, null, q)).toMatchObject({ valeur: null, motif: "reference" });
     expect(placer).not.toHaveBeenCalled();
   });
-  it("garde la portée du ciel et les tolérances déclarées par 1-e", async () => {
+  it("garde la portée du ciel et les tolérances déclarées", async () => {
     const { ex } = banc();
     const v = (await lireVisibilite(ex, null, q)).valeur!;
     expect(v.ciel).toMatchObject({ revision: v.revision, provenance: { epsilonM: 1e-8 } });
     expect(v.isoviste).toMatchObject({ revision: v.revision, provenance: { epsilonM: 1e-8 } });
+    expect(v.horizon).toMatchObject({ revision: v.revision, valeur: { porteeM: 10 } });
     expect(v.visee).toMatchObject({ revision: v.revision, provenance: { epsilonM: 5e-9 } });
   });
 });

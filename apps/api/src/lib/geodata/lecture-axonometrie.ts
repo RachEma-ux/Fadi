@@ -9,7 +9,7 @@ import type { Executeur } from "./acces.js";
 import type { SourceGlbDiagramme } from "./glb-diagramme.js";
 import { BUDGET_GDE } from "./intersection-gde.js";
 import { cacheTriangulations, CalculTriangulationRequis, type BesoinTriangulation, type IssueCalque } from "./triangulation-calques.js";
-import { compterSommetsWkb, SOMMETS_PAR_OBJET } from "./triangulation-wkb.js";
+import { compterSommetsWkb, lireLignesWkb, SOMMETS_PAR_OBJET } from "./triangulation-wkb.js";
 
 export interface ResultatGeometriqueRelu {
   readonly reference: ResultatAnalytiqueDiagramme;
@@ -22,7 +22,7 @@ export type VerdictGeometrie =
 
 export const MOTIFS_GEOMETRIE = {
   preuve: "La géométrie 3D qualifiée est indisponible.",
-  surface: "Ce calque ne contient pas de surfaces qualifiées pour la vue 3D.",
+  surface: "Ce calque ne contient ni surfaces ni lignes qualifiées pour la vue 3D.",
   triangulation: "Les surfaces de ce calque ne peuvent pas être triangulées dans les limites de l’aperçu.",
   // Relecture E-27 de 10983732 : le refus nomme sa vraie cause.
   decoupage: "Les surfaces de ce calque ne se découpent pas en triangles fidèles à leur contour.",
@@ -117,31 +117,39 @@ export async function lireGeometriesQualifiees(db: Executeur, definition: Defini
       continue;
     }
     const stock = parCouche.get(k.coucheId);
-    if (!stock?.length || stock.some(o => o.dimension !== 2 || o.contact) || new Set(stock.map(o => o.code)).size !== stock.length) {
+    if (!stock?.length || stock.some(o => o.dimension < 1 || o.contact) || new Set(stock.map(o => o.code)).size !== stock.length) {
       qualifier(MOTIFS_GEOMETRIE.surface);
       continue;
     }
     const couleur = await couleurs(db, k, stock.map(o => o.code));
     if (!couleur) { qualifier(MOTIFS_GEOMETRIE.surface); continue; }
-    const sommets = compterSommets(stock);
+    // Voies et cours d'eau (GEO-110) : une ligne se lit telle quelle, sans triangulation ni largeur supposée.
+    const lignes = new Map(stock.flatMap(o => o.dimension === 1 ? [[o.code, lireLignesWkb(o.wkbLocal)] as const] : []));
+    const surfaces = stock.filter(o => o.dimension === 2);
+    const sommets = [...lignes.values()].includes(null) ? null : compterSommets(surfaces);
+    for (const l of lignes.values()) if (l && sommets) {
+      sommets.total += l.positions.length / 2;
+      sommets.max = Math.max(sommets.max, l.positions.length / 2);
+    }
     if (!sommets) { qualifier(MOTIFS_GEOMETRIE.decoupage); continue; }
     if (sommets.max > SOMMETS_PAR_OBJET || sommets.total > sommetsRestants) { qualifier(MOTIFS_GEOMETRIE.sommets); continue; }
     sommetsRestants -= sommets.total;
     const cleCalque = `${canonique(resultat.reference)}|${k.coucheId}`;
-    const issue = cacheTriangulations.get(cleCalque) ?? calculs?.get(cleCalque);
+    const issue = !surfaces.length ? { surfaces: [], triangles: 0 } : cacheTriangulations.get(cleCalque) ?? calculs?.get(cleCalque);
     if (!issue) {
       if (calculs) qualifier(MOTIFS_GEOMETRIE.indisponible);
-      else besoins.push({ cle: cleCalque, wkb: stock.map(o => o.wkbLocal) });
+      else besoins.push({ cle: cleCalque, wkb: surfaces.map(o => o.wkbLocal) });
       continue;
     }
     const triangulation = typeof issue !== "string" && issue.triangles > trianglesRestants ? "sommets" : issue;
     if (typeof triangulation === "string") { qualifier(MOTIFS_GEOMETRIE[triangulation]); continue; }
     trianglesRestants -= triangulation.triangles;
+    const formes = new Map(surfaces.map((o, i) => [o.code, triangulation.surfaces[i]!]));
     const { id, version, empreinte } = resultat.reference;
     maillages.push({
       coucheId: k.coucheId, versionId: k.versionId, empreinteSource: justificatif.source.empreinte,
       repere, elevation: { mode: "planimetrique" }, resultatLocal: { id, version, empreinte },
-      objets: stock.map((o, i) => ({ id: o.code, couleur: couleur(o.code), ...triangulation.surfaces[i]! })),
+      objets: stock.map(o => ({ id: o.code, couleur: couleur(o.code), ...(lignes.get(o.code) ?? formes.get(o.code)!) })),
     });
     sources.push({ source: justificatif.source, titreCalque: metadata.titre, licence: justificatif.licence, attribution: justificatif.attribution,
       provenance: { sourceId: metadata.source_id, titre: metadata.titre_source, producteur: metadata.producteur } });

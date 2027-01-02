@@ -16,8 +16,6 @@ const PROJET = /(?<![\wÀ-ÿ])(projets?|projects?|projectIds?|project_ids?|Proje
 const noyau = [...fichiers(join(ICI, "geodata")), ...fichiers(resolve(ICI, "../lib/geodata")), ...fichiers(resolve(ICI, "../../../../packages/geodata-model/src")), resolve(ICI, "../db/geodata-reference.ts"), resolve(ICI, "../db/geodata-role.ts")]
   .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f));
 
-/** Paquets purs admis malgré leur préfixe commun : le modèle de GeoData et la géométrie, sans projet, base ni DOM. */
-const PAQUETS_PURS = new Set(["@parcours/geodata-model", "@parcours/core-geometry"]);
 
 describe("GEO 04 — GeoData ne dépend d'aucun projet", () => {
   it("le noyau existe", () => expect(noyau.length).toBeGreaterThanOrEqual(12));
@@ -25,9 +23,12 @@ describe("GEO 04 — GeoData ne dépend d'aucun projet", () => {
     for (const f of noyau) expect(sansCommentaires(readFileSync(f, "utf8")), f).not.toMatch(PROJET);
   });
   it("aucun import d'un module de projet, d'organisation, de participation ou du schéma Drizzle des projets", () => {
+    // Chemins admis, exacts : « parcours » n'y est que le nom d'espace npm du dépôt. De `core-geometry`, seules les entrées de
+    // la police incorporée aux PDF et du calcul du soleil sont admises : le reste du paquet traite de parcelles et de projets.
+    const admis = new Set(["@parcours/geodata-model", "@parcours/core-geometry/police-pdf", "@parcours/core-geometry/soleil"]);
     for (const f of noyau) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]!);
-      for (const i of imports.filter((x) => !PAQUETS_PURS.has(x))) expect(i, `${f} → ${i}`).not.toMatch(/project|organi[sz]ation|participa|members|owned|db\/schema|atelier|studio|parcours/i);
+      for (const i of imports.filter((x) => !admis.has(x))) expect(i, `${f} → ${i}`).not.toMatch(/project|organi[sz]ation|participa|members|owned|db\/schema|atelier|studio|parcours/i);
     }
   });
   it("schéma SQL : les tables geodata_* ne référencent que users et d'autres tables geodata_*", () => {

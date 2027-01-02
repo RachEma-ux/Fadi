@@ -16,7 +16,8 @@
  * les fonctions des tableaux existants : aucun nouveau calcul, aucun classement.
  */
 import type { Annotations, Local } from "./annotations.js";
-import { type Id, type Modele, copier, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations, poserCalagesFaces, positionsFace, remplacerFaces } from "./geometrie-libre.js";
+import { CLE_CONTEXTE_SITE, masquageDe } from "./contexte-site.js";
+import { type Id, type Modele, copier, definirDonneesOccurrence, ecrireRacineEtAnnotations, effacerEntites, modifierAnnotations, poserCalagesFaces, positionsFace, remplacerFaces, verrouillerOccurrences } from "./geometrie-libre.js";
 import { locauxTries, numeroSuivant, tableauLocaux } from "./locaux.js";
 import { MAX_AFFECTATIONS_METRE_CLASSE } from "./metre-classe.js";
 import { longueurAxe, mursDuModele } from "./murs.js";
@@ -50,6 +51,18 @@ export function varianteDe(m: Modele, id: Id): Variante | null {
   return variantesDuModele(m).find((v) => v.propres.includes(id)) ?? null;
 }
 
+/** Retire des entités, même verrouillées : le contexte du site l'est, et une variante le masque ou en porte une copie. */
+const retirer = (m: Modele, ids: readonly Id[]): Modele => {
+  const tenus = ids.filter((id) => m.racine.occurrences[id]?.verrouille);
+  return effacerEntites(tenus.length > 0 ? verrouillerOccurrences(m, tenus, false).modele : m, ids).modele;
+};
+
+/** Copies du contexte sans le bâti masqué (GEO-007) que porte la variante, et contextes entiers qu'elles remplacent. */
+const masquagesDe = (m: Modele, v: Variante) => {
+  const copies = v.propres.filter((id) => masquageDe(m, id));
+  return { copies, sources: copies.map((id) => masquageDe(m, id)!.source), batiments: copies.reduce((n, id) => n + masquageDe(m, id)!.codes.length, 0) };
+};
+
 const nomValide = (nom: string): boolean => nom.trim() !== "" && nom.length <= NOM_VARIANTE_MAX;
 const nomPris = (m: Modele, nom: string, sauf?: Id): boolean => variantesDuModele(m).some((v) => v.id !== sauf && v.nom.trim().toLocaleLowerCase("fr") === nom.trim().toLocaleLowerCase("fr"));
 
@@ -75,12 +88,14 @@ function copierObjets(m: Modele, occurrences: readonly Id[]): { modele: Modele; 
   // qui les apparie sans dépendre de l'ordre de la sélection.
   const num = (id: Id) => Number(id.replace(/\D/g, "")) || 0;
   const ordreOriginaux = [...occurrences].sort((a, b) => num(a) - num(b));
-  const r = copier(m, ordreOriginaux, { x: 0, y: 0, z: 0 });
+  // Un objet verrouillé se recopie aussi (le contexte du site l'est) : l'original et sa copie gardent leur verrou.
+  const tenus = ordreOriginaux.filter((o) => m.racine.occurrences[o]?.verrouille);
+  const r = copier(tenus.length > 0 ? verrouillerOccurrences(m, tenus, false).modele : m, ordreOriginaux, { x: 0, y: 0, z: 0 });
   const nouvelles = r.rapport.crees.filter((id) => r.modele.racine.occurrences[id] && !m.racine.occurrences[id]);
   if (nouvelles.length !== occurrences.length) return null;
   const triees = [...nouvelles].sort((a, b) => num(a) - num(b));
   const copieDe = new Map(ordreOriginaux.map((o, i) => [o, triees[i]!]));
-  let modele = r.modele;
+  let modele = tenus.length > 0 ? verrouillerOccurrences(r.modele, [...tenus, ...tenus.map((o) => copieDe.get(o)!)], true).modele : r.modele;
   const an = modele.annotations;
   if (an && TABLES_OBJETS.some((k) => Object.values((an[k] ?? {}) as Record<Id, { occurrence: Id }>).some((e) => copieDe.has(e.occurrence)))) {
     modele = modifierAnnotations(modele, (a, nouvelId) => {
@@ -164,11 +179,18 @@ export function creerVariante(m: Modele, nom: string): ResultatVariante {
   const o = copierObjets(m, objets);
   const c = o && copierLocaux(o.modele, source ? locauxPropres(m, source) : []);
   if (!o || !c) return refus("objet");
+  // Un contexte propre à l'active, masqué par elle : la copie du groupe entier le remplace dans la nouvelle variante.
+  const copieDe = new Map(objets.map((x, i) => [x, o.copies[i]!]));
+  let depart = c.modele;
+  for (const copie of o.copies) {
+    const masquage = masquageDe(depart, copie), source = masquage && copieDe.get(masquage.source);
+    if (source) depart = definirDonneesOccurrence(depart, copie, { [CLE_CONTEXTE_SITE]: { ...depart.racine.occurrences[copie]!.donnees![CLE_CONTEXTE_SITE] as object, masquage: { ...masquage, source } } }).modele;
+  }
   let id = "";
-  const modele = modifierAnnotations(c.modele, (a, nouvelId) => {
+  const modele = modifierAnnotations(depart, (a, nouvelId) => {
     id = nouvelId("v");
     for (const v of Object.values(a.variantes)) if (v.active) a.variantes[v.id] = { id: v.id, nom: v.nom, propres: v.propres, masques: v.masques };
-    a.variantes[id] = { id, nom: nom.trim(), propres: [...o.copies, ...c.faces], masques: source ? [...source.masques] : [], active: true };
+    a.variantes[id] = { id, nom: nom.trim(), propres: [...o.copies, ...c.faces], masques: source ? source.masques.map((x) => copieDe.get(x) ?? x) : [], active: true };
   }).modele;
   return { ok: true, modele: partagerContours(m, modele), id };
 }
@@ -203,7 +225,7 @@ function effacerAvecLocaux(m: Modele, ids: readonly Id[]): Modele {
   const parties = new Set(ids);
   const locaux = locauxTries(m).filter((l) => parties.has(l.face));
   const sans = locaux.length > 0 ? modifierAnnotations(m, (a) => { for (const l of locaux) delete a.locaux[l.id]; }).modele : m;
-  return effacerEntites(sans, ids).modele;
+  return retirer(sans, ids);
 }
 
 /** Supprime une variante et ses entités propres ; la base et les autres variantes ne changent pas. Active : la base revient. */
@@ -219,23 +241,26 @@ export function supprimerVariante(m: Modele, id: Id): ResultatVariante {
 }
 
 /** Ce que « Retenir dans la base » ferait : entités ajoutées à la base, objets de la base effacés (aperçu avant accord). */
-export function apercuRetenir(m: Modele, id: Id): { readonly ajoutees: number; readonly effaces: number } | null {
+export function apercuRetenir(m: Modele, id: Id): { readonly ajoutees: number; readonly effaces: number; /** Bâtiments masqués par la variante, qui reviennent. */ readonly batiments: number } | null {
   const v = m.annotations?.variantes?.[id];
   if (!v) return null;
+  const { copies, sources, batiments } = masquagesDe(m, v);
   const existe = (x: Id) => !!(m.racine.occurrences[x] || m.racine.faces[x] || m.racine.aretes[x]);
-  return { ajoutees: v.propres.filter(existe).length, effaces: v.masques.filter((x) => m.racine.occurrences[x] || m.racine.faces[x]).length };
+  return { ajoutees: v.propres.filter((x) => existe(x) && !copies.includes(x)).length, effaces: v.masques.filter((x) => (m.racine.occurrences[x] || m.racine.faces[x]) && !sources.includes(x)).length, batiments };
 }
 
 /**
  * Retenir dans la base (un pas, après aperçu et accord) : les entités propres de la variante deviennent communes, les
  * objets qu'elle masque sont effacés ; la variante disparaît, les autres restent (sans les objets effacés). Une autre
  * variante qui a déjà son local à la même place garde le sien : le local retenu y est masqué, jamais compté en double.
+ * Le bâti du site qu'elle masquait n'est jamais effacé : le contexte entier revient (GEO-007).
  */
 export function retenirVariante(m: Modele, id: Id): ResultatVariante {
   const v = m.annotations?.variantes?.[id];
   if (!v) return refus("absente");
-  const effaces = v.masques.filter((x) => m.racine.occurrences[x] || m.racine.faces[x]);
-  const sans = effacerAvecLocaux(m, effaces);
+  const { copies, sources } = masquagesDe(m, v);
+  const effaces = v.masques.filter((x) => (m.racine.occurrences[x] || m.racine.faces[x]) && !sources.includes(x));
+  const sans = effacerAvecLocaux(m, [...effaces, ...copies]);
   const parti = new Set(effaces);
   const retenus = locauxPropres(m, v).map((l) => l.face);
   const modele = modifierAnnotations(sans, (a) => {

@@ -1,8 +1,8 @@
 import { useId, type ReactNode } from "react";
-import { CADRE_APERCU, type ApercuVariantes, type RevisionEtude } from "@parcours/domain-model";
+import { CADRE_APERCU, type RevisionEtude } from "@parcours/domain-model";
 import { Icon } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
-import { chemin, longueurEchelle, situer, type ApercuDessine } from "./apercu-variantes";
+import { chemin, longueurEchelle, situer, type ApercuDessine, type ApercuRecu } from "./apercu-variantes";
 import { MComparaison } from "./messages";
 import "./apercu-variantes.css";
 
@@ -64,8 +64,9 @@ function Indisponible({ motif }: { motif?: string | undefined }) {
 }
 
 /** Figure d'une carte : même cadre, même échelle et même orientation pour toutes les variantes. */
-export function ApercuVariante({ apercu, scenario, nom }: { apercu: ApercuVariantes | null; scenario: RevisionEtude; nom: string }) {
+export function ApercuVariante({ apercu, scenario, nom }: { apercu: ApercuRecu; scenario: RevisionEtude; nom: string }) {
   const id = useId();
+  if (apercu === "lecture") return <div className="as-comparaison-figure" role="status"><span>{MComparaison.apercuLecture}</span></div>;
   if (!apercu) return <Indisponible />;
   if (apercu.etat === "indisponible") return <Indisponible motif={apercu.motif && M.motifs[apercu.motif]} />;
   const variante = apercu.variantes.find(v => v.scenario.id === scenario.id && v.scenario.revision === scenario.revision);

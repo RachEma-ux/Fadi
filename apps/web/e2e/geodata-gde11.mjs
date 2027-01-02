@@ -39,7 +39,7 @@ try {
     let cas = "ok", retenir, signaler, revision = zone.revision;
     const motifs = {
       retrait:"Export de composition : refusé par les conditions de la source",
-      absence:"Couche indisponible (retirée ou inaccessible) : retirez-la de la carte avant d'exporter.",
+      absence:"Couche supprimée : retirez-la de la carte avant d'exporter.",
       autre:"Le contour source ou la révision demandée ne sont plus disponibles pour cet export.",
     };
     await page.route(origine+"gde11",r=>r.fulfill({contentType:"text/html",body:
@@ -100,7 +100,7 @@ try {
       assert.equal(fichiers.length,1);
       assert(await bloc.evaluate(e=>e.scrollWidth<=e.clientWidth));
     };
-    for (const [test,en,francais] of [["retrait",/prohibited/,/refusé/],["absence",/unavailable/i,/indisponible/],
+    for (const [test,en,francais] of [["retrait",/prohibited/,/refusé/],["absence",/Layer deleted/,/Couche supprimée/],
       ["autre",/source outline/i,/contour source/],["expiration",/expired/,/expiré/],["incomplet",/incomplete/,/incomplète/]]) {
       cas=test;
       await bouton.click();

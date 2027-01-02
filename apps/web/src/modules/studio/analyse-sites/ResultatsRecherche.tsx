@@ -16,7 +16,12 @@ export function ResultatsRecherche({ texte, lu, echec, reessayer, pays, paysTrou
   marqueur: string;
   aller: (unite: UniteTrouvee | null, point?: readonly [number, number]) => void;
 }) {
-  if (echec) return <button onClick={reessayer}>Réessayer le chargement</button>;
+  if (echec) return (
+    <div role="alert" data-globe-recherche="echec">
+      <p>{M.rechercheEchouee}</p>
+      <button onClick={reessayer}>Réessayer le chargement</button>
+    </div>
+  );
   if (!lu) return <p role="status">{M.rechercheEnCours}</p>;
   const rien = !lu.unites.length && !lu.lieux.length;
   if (rien) return paysTrouve ? null : (

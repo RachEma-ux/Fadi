@@ -5,7 +5,7 @@ Copyright : Digitized data copyright (c) 2010 Google Corporation with Reserved F
 Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation.
 Licence : SIL Open Font License 1.1 (OFL.txt, ci-joint).
 Origine : paquet Debian fonts-liberation 1:2.1.5-3 (https://github.com/liberationfonts), fichiers sans modification.
-Usage : chargée par l'interface seulement à l'émission d'un PDF ; incorporée en sous-ensemble (glyphes employés).
+Usage : lue par l'interface à l'émission d'un PDF, et par le serveur pour les feuilles GeoData ; incorporée en sous-ensemble (glyphes employés).
 
 Fichiers servis sous /polices/ et leur SHA-256 :
 LiberationSans-Regular.ttf  4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144

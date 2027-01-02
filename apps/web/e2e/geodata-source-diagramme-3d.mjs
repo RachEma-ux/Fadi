@@ -135,6 +135,60 @@ try {
     }, image);
     assert.ok(teintes >= 2, "la vue 3D n'est pas une image unie");
     if (OUT) await page.screenshot({ path: join(OUT, `source-3d-${largeur}.png`) });
+    // GEO-100 : la vue à 2 points de fuite s'enregistre avec le diagramme et se rouvre à l'identique, page rechargée.
+    const scene3D = () => page.evaluate(() => window.fadiMesuresDiagramme?.rendus.length ?? 0);
+    const attendreImage = async (agir) => { const n = await scene3D(); await agir(); await page.waitForFunction((m) => window.fadiMesuresDiagramme.rendus.length > m, n); };
+    const arretee = async () => {
+      await canvas.evaluate((c) => { document.activeElement?.blur(); c.scrollIntoView({ block: "start" }); });
+      for (let avant = await canvas.screenshot(), i = 0; i < 20; i++) {
+        const vue = await canvas.screenshot();
+        if (vue.equals(avant)) return vue;
+        avant = vue;
+      }
+      assert.fail("l'image ne s'arrête pas");
+    };
+    await attendreImage(() => d.locator("[data-gd-projection=deux-points]").click());
+    await d.locator("[data-gd-hauteur-oeil]").fill("900");
+    await attendreImage(() => d.getByRole("button", { name: "Pivoter à droite", exact: true }).click());
+    await d.getByRole("button", { name: "Enregistrer cette vue", exact: true }).click();
+    const etatVue = d.locator("[data-gd-vue-etat]");
+    await etatVue.filter({ hasText: "2 points de fuite" }).waitFor();
+    await d.getByRole("button", { name: "Enregistrer le brouillon", exact: true }).click();
+    await etatVue.filter({ hasText: "Vue enregistrée" }).waitFor();
+    const enregistree = (await api("GET", `diagrammes/${revision.id}/2`)).definition.presentation.vue;
+    assert.deepEqual({ type: enregistree.type, hauteurOeilM: enregistree.hauteurOeilM }, { type: "deux-points", hauteurOeilM: 900 });
+    // Sans l'objet sélectionné, qui n'appartient pas à la vue.
+    const choisi = d.locator("[data-gd-objet-selectionne]");
+    if (await choisi.count()) await canvas[largeur < 500 ? "tap" : "click"]({ position: { x: 3, y: 3 } });
+    await choisi.waitFor({ state: "detached" });
+    const imageEnregistree = await arretee();
+    if (OUT) await d.locator("[data-gd-axonometrie]").screenshot({ path: join(OUT, `vue-enregistree-${largeur}.png`) });
+
+    await page.reload();
+    await panneau.waitFor();
+    await mode.click();
+    await entree.click();
+    await d.getByRole("button", { name: "Révisions", exact: true }).click();
+    await deplierSection(d, "revisions");
+    await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
+    await d.locator(".gd-choix-revision").filter({ hasText: NOM }).first().click();
+    await d.getByText("Révision ouverte", { exact: true }).waitFor();
+    await modes.getByRole("button", { name: "Axonométrie", exact: true }).click();
+    await canvas.waitFor();
+    await repere.waitFor();
+    assert.equal(await d.locator("[data-gd-projection=deux-points]").getAttribute("aria-pressed"), "true");
+    assert.equal(await d.locator("[data-gd-hauteur-oeil]").inputValue(), "900");
+    assert.ok((await arretee()).equals(imageEnregistree), "la vue rouverte est la vue enregistrée, au pixel près");
+
+    // Le fichier 3D porte cette caméra : même type, même hauteur, dans le repère du diagramme.
+    const remise = await api("POST", `diagrammes/${revision.id}/2/exports`, { format: "glb", espacementM: 0 });
+    assert.equal(remise.etat, "autorise", JSON.stringify(remise.refus));
+    const glb = await (await page.request.get(BASE + remise.fichier)).body();
+    const contenu = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8").trimEnd());
+    assert.equal(contenu.cameras?.length, 1);
+    assert.equal(contenu.cameras[0].type, "perspective");
+    assert.equal(contenu.nodes.filter((n) => n.camera === 0).length, 1);
+
     await modes.getByRole("button", { name: "Plan", exact: true }).click();
     await canvas.waitFor({ state: "detached" });
     await d.getByLabel("Cadre du diagramme").waitFor();

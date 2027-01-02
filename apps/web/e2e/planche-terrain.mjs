@@ -42,7 +42,7 @@ let trou = null;
 const profils = [];
 const brancherGeoData = async (page) => {
   const empreinte = "b".repeat(64);
-  await page.route("**/geodata/api/terrain/jeux?**", route => route.fulfill({ json: { jeux: [{ ...source, empreinte, versionId: "autre-version", pas: { metres: 0.5 } }, { ...source, empreinte }] } }));
+  await page.route("**/geodata/api/terrain/jeux", route => route.fulfill({ json: { jeux: [{ ...source, empreinte, versionId: "autre-version", pas: { metres: 0.5 } }, { ...source, empreinte }] } }));
   await page.route("**/geodata/api/terrain/profil", async (route) => {
     const corps = JSON.parse(route.request().postData() ?? "{}");
     assert.equal(corps.versionId,source.versionId);
@@ -68,9 +68,9 @@ const brancherGeoData = async (page) => {
       recu: { versionId: source.versionId, empreinte, droits: { consultation: "autorise", calcul: "autorise" },
         echantillons: points.filter(p => p.altitude !== null) } }) });
   });
-  await page.route("**/geodata/api/terrain/point?**", async (route) => {
-    const u = new URL(route.request().url());
-    const m = versMetres(Number(u.searchParams.get("lon")), Number(u.searchParams.get("lat")));
+  await page.route("**/geodata/api/terrain/point", async (route) => {
+    const { lon, lat } = route.request().postDataJSON();
+    const m = versMetres(lon, lat);
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ altitude: altEssai(m.x, m.y), source, motif: null }) });
   });
 };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { airePolygone, compterSommetsWkb, lirePolygonesWkb, SOMMETS_PAR_OBJET, sommetsDesPolygones, triangulerPolygone, triangulerWkb, type Polygone } from "./triangulation-wkb.js";
+import { airePolygone, compterSommetsWkb, lireLignesWkb, lirePolygonesWkb, SOMMETS_PAR_OBJET, sommetsDesPolygones, triangulerPolygone, triangulerWkb, type Polygone } from "./triangulation-wkb.js";
 import { calculerTriangulations } from "./triangulation-calques.js";
 import { DELAI_TRIANGULATION_MS, triangulerIsole } from "./triangulation-isolee.js";
 
@@ -204,4 +204,24 @@ describe("GDE-L11 · triangulation des surfaces L02 sans GEOS (règle 7)", () =>
     const calme = (await calculerTriangulations([{ cle: "etoiles|calque", wkb: sain }])).get("etoiles|calque");
     assert.ok(calme && typeof calme !== "string" && calme.triangles === 4 * (n - 2), "au calme, le calque est calculé (rien de gardé)");
   }, 60_000);
+});
+
+describe("voies et cours d'eau coupés par la zone (GEO-110)", () => {
+  // Coupes rendues par PostGIS 3.4 (ST_Intersection par une zone de 10 m) : LINESTRING(0 5,10 5), MULTILINESTRING((0 5,5 5,5 10),(8 10,8 5)), GEOMETRYCOLLECTION(LINESTRING(2 2,8 2,10 2),POINT(10 6)).
+  const tronçon = "0102000000020000000000000000000000000000000000144000000000000024400000000000001440";
+  const deux = "0105000000020000000102000000030000000000000000000000000000000000144000000000000014400000000000001440000000000000144000000000000024400102000000020000000000000000002040000000000000244000000000000020400000000000001440";
+  const touche = "010700000002000000010200000003000000000000000000004000000000000000400000000000002040000000000000004000000000000024400000000000000040010100000000000000000024400000000000001840";
+  it("relie les sommets de chaque tronçon, jamais deux tronçons entre eux, dans les deux ordres d'octets", () => {
+    assert.deepEqual(lireLignesWkb(tronçon), { positions: [0, 5, 10, 5], triangles: [], segments: [0, 1] });
+    const lu = lireLignesWkb(deux)!;
+    assert.equal(lu.segments.length / 2, lu.positions.length / 2 - 2);
+    assert.deepEqual(lireLignesWkb("0000000005000000020000000002000000030000000000000000401400000000000040140000000000004014000000000000401400000000000040240000000000000000000002000000024020000000000000402400000000000040200000000000004014000000000000"), lu);
+  });
+  it("laisse le point où la voie touche seulement le bord : il n'a aucune longueur", () => {
+    const lu = lireLignesWkb(touche)!;
+    assert.deepEqual(lu.segments.length, 2 * (lu.positions.length / 2 - 1));
+  });
+  it("refuse une surface, un WKB tronqué ou un point seul", () => {
+    for (const hex of [wkb([[ferme([[0, 0], [1, 0], [1, 1]])]]), tronçon.slice(0, -2), tronçon + "00", "0101000000" + "00".repeat(16), "zz", ""]) assert.equal(lireLignesWkb(hex), null, hex);
+  });
 });

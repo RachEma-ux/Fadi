@@ -15,11 +15,15 @@ import type {
 export async function lireGeo<T>(
   path: string,
   signal: AbortSignal,
+  position?: { lon: number; lat: number },
 ): Promise<T> {
   const response = await fetch("/geodata/api/" + path, {
     signal,
     credentials: "include",
-    headers: { Accept: "application/json" },
+    // Une position part dans le corps : dans l'adresse, elle resterait dans les journaux d'accès.
+    ...(position
+      ? { method: "POST", body: JSON.stringify(position), headers: { Accept: "application/json", "Content-Type": "application/json" } }
+      : { headers: { Accept: "application/json" } }),
   });
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
@@ -133,7 +137,7 @@ export default function Globe({ etat, modifier, territoire, reprendre }: {
       if (signal.aborted) return;
       const codes = (liste?.pays ?? []).map((p) => p.code).sort((a, b) => Number(b === code) - Number(a === code));
       for (const lu of codes) {
-        const { unites } = await lireGeo<{ unites: { code: string }[] }>(`territoires/${encodeURIComponent(lu)}/point?lon=${lon}&lat=${lat}`, signal);
+        const { unites } = await lireGeo<{ unites: { code: string }[] }>(`territoires/${encodeURIComponent(lu)}/point`, signal, { lon, lat });
         if (signal.aborted) return;
         if (!unites.length) continue;
         const montree = lu === code ? zones.data?.unites.find((z) => unites.some((u) => u.code === z.code)) : undefined;

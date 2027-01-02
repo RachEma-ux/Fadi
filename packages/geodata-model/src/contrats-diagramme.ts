@@ -1,6 +1,7 @@
 /** GDE-L01. Le document n'accorde aucun droit. Les attestations courantes
  * viennent du serveur et ne sont jamais lues dans la définition enregistrée. */
 import { schemaAnnotationPlan } from "./annotations-plan.js";
+import { schemaVueDiagramme } from "./vue-diagramme.js";
 import { z } from "zod";
 import { canonique, MAX_COUCHES, validerComposition, type Camera } from "./composition.js";
 import { CADRES_DIAGRAMME } from "./cadre-diagramme.js";
@@ -101,6 +102,8 @@ const presentation = z.strictObject({
   masque: z.enum(CADRES_DIAGRAMME).nullable(), projection: z.enum(["mercator", "orthographique", "perspective"]),
   espacementM: distance, annotations: z.array(annotation),
   timeline: z.array(etape).optional(),
+  // Point de vue 3D enregistré par l'auteur (GEO-100) ; absent, le diagramme s'ouvre en axonométrie.
+  vue: schemaVueDiagramme.optional(),
 });
 
 function uniques(elements: readonly { id: string }[]): boolean {

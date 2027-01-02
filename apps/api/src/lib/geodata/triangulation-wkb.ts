@@ -16,7 +16,8 @@ type Anneau = readonly Point[];
 export type Polygone = { readonly exterieur: Anneau; readonly trous: readonly Anneau[] };
 export type Surface = { positions: number[]; triangles: number[] };
 
-const WKB_POLYGON = 3, WKB_MULTIPOLYGON = 6, DRAPEAU_SRID = 0x20000000, DRAPEAUX_DIMENSION = 0xc0000000;
+const WKB_POINT = 1, WKB_LINESTRING = 2, WKB_POLYGON = 3, WKB_MULTIPOINT = 4, WKB_MULTILINESTRING = 5, WKB_MULTIPOLYGON = 6, WKB_COLLECTION = 7;
+const DRAPEAU_SRID = 0x20000000, DRAPEAUX_DIMENSION = 0xc0000000;
 
 /** Polygones d'un WKB 2D (Polygon ou MultiPolygon) ; `null` pour tout autre type, une 3D/M ou un WKB tronqué. */
 export function lirePolygonesWkb(hex: string): Polygone[] | null {
@@ -65,6 +66,48 @@ export function lirePolygonesWkb(hex: string): Polygone[] | null {
       }
     } else return null;
     return pos === octets.length ? resultat : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sommets et couples de sommets d'une ligne : `segments` relie deux à deux les rangs de `positions` (x, y à la suite). */
+export type Ligne = { positions: number[]; triangles: number[]; segments: number[] };
+
+/**
+ * Lignes d'un WKB 2D (LineString, MultiLineString) ou d'une collection de lignes et de points. La coupe d'une voie par la
+ * zone peut laisser, en plus de ses tronçons, un point où elle touche le bord : ce point n'a aucune longueur et ne se
+ * dessine pas. `null` pour toute surface, une 3D/M ou un WKB tronqué.
+ */
+export function lireLignesWkb(hex: string): Ligne | null {
+  if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) return null;
+  const octets = Buffer.from(hex, "hex");
+  const ligne: Ligne = { positions: [], triangles: [], segments: [] };
+  let pos = 0;
+  const u32 = (le: boolean) => { const v = le ? octets.readUInt32LE(pos) : octets.readUInt32BE(pos); pos += 4; return v; };
+  const f64 = (le: boolean) => { const v = le ? octets.readDoubleLE(pos) : octets.readDoubleBE(pos); pos += 8; return v; };
+  const geometrie = (niveau: number): void => {
+    const ordre = octets.readUInt8(pos++);
+    if (ordre > 1 || niveau > 3) throw new RangeError("WKB");
+    const le = ordre === 1;
+    let type = u32(le);
+    if (type & DRAPEAUX_DIMENSION) throw new RangeError("dimension Z/M");
+    if (type & DRAPEAU_SRID) { type &= ~DRAPEAU_SRID; u32(le); }
+    if (type === WKB_POINT) { f64(le); f64(le); return; }
+    const n = u32(le);
+    if (type === WKB_LINESTRING) {
+      const debut = ligne.positions.length / 2;
+      for (let i = 0; i < n; i++) {
+        ligne.positions.push(f64(le), f64(le));
+        if (i) ligne.segments.push(debut + i - 1, debut + i);
+      }
+    } else if (type === WKB_MULTIPOINT || type === WKB_MULTILINESTRING || type === WKB_COLLECTION) {
+      for (let i = 0; i < n; i++) geometrie(niveau + 1);
+    } else throw new RangeError("type");
+  };
+  try {
+    geometrie(0);
+    return pos === octets.length && ligne.segments.length && ligne.positions.every(Number.isFinite) ? ligne : null;
   } catch {
     return null;
   }

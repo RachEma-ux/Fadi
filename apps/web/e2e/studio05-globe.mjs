@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { parametresLus } from "./lib-lecture-position.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "";
@@ -64,16 +65,20 @@ async function ouvrir({ largeur, langue, tactile = false, sansCanvas = false, ac
   page.on("request", r => {
     if (r.resourceType() !== "fetch" && r.resourceType() !== "xhr") return;
     const chemin = new URL(r.url()).pathname;
-    (r.method() === "GET" ? lectures : ecritures).push(chemin);
+    // Une lecture à une position part en POST, pour que la position ne soit pas dans l’adresse.
+    (r.method() === "GET" || /\/territoires\/\w+\/point$/.test(chemin) ? lectures : ecritures).push(chemin);
   });
   const servir = (chemin, json, status = 200) => page.route(u => u.pathname === chemin, r => r.fulfill({ status, json }));
   await servir("/auth/me", { id: "essai-globe", email: "studio@example.invalid", displayName: "Studio", emailVerified: true });
   await servir("/notifications", { seenAt: null, items: [] });
   await servir("/geodata/api/territoires", paysEnEchec ? { error: "indisponible" } : { pays }, paysEnEchec ? 503 : 200);
-  await page.route(u => u.pathname === "/geodata/api/territoires/recherche", r => r.fulfill({ json: trouver(new URL(r.request().url()).searchParams.get("q")) }));
+  await page.route(u => u.pathname === "/geodata/api/territoires/recherche", r => {
+    const q = new URL(r.request().url()).searchParams.get("q");
+    return r.fulfill(q === "trop long" ? { status: 503, json: { error: "delai", message: "" } } : { json: trouver(q) });
   // Contours fictifs : le centre du globe est dans l'emprise d'une unité, ou nulle part.
+  });
   for (const code of ["XX", "YY"]) await page.route(u => u.pathname === `/geodata/api/territoires/${code}/point`, r => {
-    const q = new URL(r.request().url()).searchParams, lon = Number(q.get("lon")), lat = Number(q.get("lat"));
+    const q = parametresLus(r.request()), lon = Number(q.get("lon")), lat = Number(q.get("lat"));
     return r.fulfill({ json: { unites: code === "XX" ? unites.filter(({ emprise: [o, b, e, h] }) => lon >= o && lon <= e && lat >= b && lat <= h) : [] } });
   });
   await servir("/geodata/api/territoires/XX/unites", { unites });
@@ -161,6 +166,15 @@ async function recherche(langue, largeur) {
     await vide.filter({ hasText: langue === "en" ? `named “${nom}”` : `nommé «\u00a0${nom}\u00a0»` }).waitFor();
     assert.match(await vide.innerText(), /Contrée d’essai/, "les pays chargés sont nommés");
   }
+  // Une recherche qui n'aboutit pas le dit, avec quoi faire ; un nom plus précis repart.
+  await champ.fill("trop long");
+  const echec = studio.locator('[data-globe-recherche="echec"]');
+  await echec.getByText(t("La recherche n’a pas abouti. Précisez le nom ou réessayez."), { exact: true }).waitFor();
+  assert.equal(await echec.getByRole("button", { name: t("Réessayer le chargement"), exact: true }).count(), 1);
+  if (OUT) await page.screenshot({ path: `${OUT}/globe-recherche-echec-${largeur}-${langue}.png` });
+  await champ.fill("bourg");
+  await resultats.waitFor();
+  assert.equal(await echec.count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "aucun débordement");
   assert.deepEqual(s.ecritures, [], "chercher n'écrit rien");
   assert.deepEqual(s.erreurs, []);

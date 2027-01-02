@@ -4,16 +4,9 @@ import {
   type Composition, type ReglageClasses, type StyleCouche, type ValeurIndicateur,
 } from "@parcours/geodata-model";
 
-type StyleThematique = Extract<StyleCouche, { mode: "thematique" }>;
+export { decimalesSeuils } from "@parcours/geodata-model";
 
-/** Décimales des seuils : aucune à partir de 100, deux sinon, davantage si deux nombres voisins se liraient pareil. */
-export function decimalesSeuils(seuils: readonly number[], presentes: readonly number[]): number {
-  let d = seuils.every((s) => Math.abs(s) >= 100) ? 0 : 2;
-  const min = presentes.reduce((m, x) => Math.min(m, x), Infinity), max = presentes.reduce((m, x) => Math.max(m, x), -Infinity);
-  const nombres = [...new Set([...(min < max ? [min, max] : []), ...seuils])];
-  while (d < 8 && new Set(nombres.map((x) => x.toFixed(d))).size < nombres.length) d++;
-  return d;
-}
+type StyleThematique = Extract<StyleCouche, { mode: "thematique" }>;
 
 /** Décimales des bornes d'un refus : assez pour que le nombre refusé se lise bien hors des bornes écrites. */
 export function decimalesRefus([bas, haut]: readonly [number, number], valeur: number, decimales: number): number {

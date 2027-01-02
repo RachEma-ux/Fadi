@@ -38,8 +38,9 @@ describe("D03 · perspective et axonométrie", () => {
     expect(relu.map((m) => m.triangles)).toEqual(FAMILLES.map(() => [0, 1, 2]));
   });
 
-  it("manque : le fichier ne porte aucune caméra, ni en perspective ni en axonométrie", () => {
-    const json = lireConteneurGlb(exporterGlbDiagramme(scene)).json as unknown as Record<string, unknown>;
-    expect(json["cameras"]).toBeUndefined();
+  it("le fichier porte sa caméra, en axonométrie comme en perspective", () => {
+    const cameras = (vue?: SceneGlbDiagramme["vue"]) => (lireConteneurGlb(exporterGlbDiagramme({ ...scene, ...(vue ? { vue } : {}) })).json as unknown as { cameras: { type: string }[] }).cameras;
+    expect(cameras().map((c) => c.type)).toEqual(["orthographic"]);
+    expect(cameras({ type: "deux-points", azimutDeg: 235, hauteurOeilM: 25, zoom: 1, cadre: [0, 0] }).map((c) => c.type)).toEqual(["perspective"]);
   });
 });

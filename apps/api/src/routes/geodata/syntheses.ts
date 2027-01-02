@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { canonique, estFamilleSynthese, lireSynthese, valeursDuCatalogue } from "@parcours/geodata-model";
+import { canonique, estFamilleSynthese, lireSynthese, rubriquesPlusieursSources, valeursDuCatalogue } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { erreur, espacePersonnel, introuvable, requete, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { stockagePg } from "../../lib/geodata/osm-emprise-pg.js";
@@ -60,7 +60,7 @@ export function synthesesRouter() {
       PRODUCTEURS.filter((p) => !estFamilleSynthese(p.analyse))) : [];
     if (res.destroyed) return;
     res.json({ courante: courante ? rendre(courante) : null, versions: lignes.map((l) => ({ version: l.version, revisionZone: l.zone_revision, creeLe: l.cree_le })),
-      catalogue: valeursDuCatalogue(analyses, d.data.revision) });
+      catalogue: valeursDuCatalogue(analyses, d.data.revision), plusieursSources: rubriquesPlusieursSources(analyses) });
   });
 
   router.post("/syntheses", async (req, res) => {

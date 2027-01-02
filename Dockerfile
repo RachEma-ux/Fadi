@@ -4,6 +4,11 @@
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /src
+# Données lourdes de GeoData, hors du suivi Git (X-343) : téléchargées et contrôlées dans une couche à part, gardée en cache
+# tant que la liste ne change pas, même si les dépendances changent. Un déploiement courant ne télécharge donc rien.
+COPY scripts/geodata/donnees-lourdes.mjs scripts/geodata/
+COPY docs/geodata/donnees-lourdes.json docs/geodata/
+RUN node scripts/geodata/donnees-lourdes.mjs
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/

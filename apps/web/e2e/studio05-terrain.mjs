@@ -56,7 +56,7 @@ try {
   await page.route("**/geodata/api/zones", r => r.fulfill({ json: { zones: [zone] } }));
 
   const version = { versionId: "mnt-v1", empreinte: "a".repeat(64) };
-  await page.route("**/geodata/api/terrain/jeux?**", r => r.fulfill({ json: { jeux: [{ ...version, pas: { metres: 10 } }] } }));
+  await page.route("**/geodata/api/terrain/jeux", r => r.fulfill({ json: { jeux: [{ ...version, pas: { metres: 10 } }] } }));
   let refuserProfil = false;
   await page.route("**/geodata/api/terrain/profil", r => {
     assert.equal(r.request().method(), "POST");
@@ -182,7 +182,10 @@ try {
   assert.deepEqual(requetes.filter(({ chemin, methode }) =>
     /^\/(?:sites|geodata|studio05)\/api\//.test(chemin) && methode !== "GET" && methode !== "HEAD"
   ), [
+    // La zone du profil part dans le corps d'un POST, jamais dans l'adresse.
+    { chemin: "/geodata/api/terrain/jeux", methode: "POST" },
     { chemin: "/geodata/api/terrain/profil", methode: "POST" },
+    { chemin: "/geodata/api/terrain/jeux", methode: "POST" },
     { chemin: "/geodata/api/terrain/profil", methode: "POST" },
   ]);
   console.log("Studio 05 L04a : lectures Sites et Zones, surfaces, provenance et profil natif vérifiés dans Chromium.");

@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { demandeDesReliefs } from "./lib-lecture-position.mjs";
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sortie = resolve(process.env.OUT || "atelier-captures/geodata-source-modes");
@@ -187,7 +188,7 @@ try {
     await context.route("**/*", async (route) => {
       const req = route.request();
       const url = new URL(req.url());
-      if (url.origin !== base || req.method() !== "GET") {
+      if (url.origin !== base || (req.method() !== "GET" && !demandeDesReliefs(req))) {
         erreurs.push(`Requête inattendue ${req.method()} ${url.pathname}`);
         return route.abort();
       }

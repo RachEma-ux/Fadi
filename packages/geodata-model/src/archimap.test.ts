@@ -14,7 +14,8 @@ import { bandeDe, couleurBande, ecrireBandes, lireBandes } from "./terrain/bande
 import { composerPlanDiagramme, encoderExportDiagramme, type CalqueExport } from "./export-diagramme.js";
 import { distanceM } from "./mesures.js";
 import { decalagesEclates } from "./presentation-diagramme.js";
-import { ligneDeVisee, type SceneG14, type VolumeG14 } from "./visibilite.js";
+import { ligneDeVisee, ligneHorizon, type SceneG14, type VolumeG14 } from "./visibilite.js";
+import { schemaVueDiagramme } from "./vue-diagramme.js";
 
 const octetsEnTexte = (octets: Uint8Array) => Array.from(octets, (c) => String.fromCharCode(c)).join("");
 
@@ -102,13 +103,24 @@ describe("V02 · visibilité en trois dimensions", () => {
     expect(vueSur(30)).toMatchObject({ libre: true, obstacle: null });
   });
 
-  it("manque : aucune ligne d'horizon n'est rendue par le module de visibilité", async () => {
-    expect(Object.keys(await import("./visibilite.js")).sort()).toEqual(["fractionCielVisible", "isovisteHorizontale", "ligneDeVisee"]);
+  it("la ligne d'horizon suit le grand bâtiment derrière le petit, à l'angle calculé à la main", () => {
+    const horizon = ligneHorizon(scene, 200, 360, 0).valeur!;
+    const est = horizon.points.reduce((m, q) => (Math.abs(q.azimutDeg - 90) < Math.abs(m.azimutDeg - 90) ? q : m));
+    // Atan((30 − 1,6) / 60) = 25,33°, au-dessus d'atan((6 − 1,6) / 20) = 12,41°.
+    expect(est).toMatchObject({ obstacle: "haut", elevationDeg: expect.closeTo(25.33, 1) });
+    expect(ligneHorizon({ ...scene, volumes: [scene.volumes[0]!, { ...scene.volumes[1]!, haut: null }] }, 200, 360, 0)).toMatchObject({ etat: "non évalué", valeur: null });
   });
 });
 
 describe("D04 · projections à un et deux points de fuite", () => {
-  it("manque : une vue garde une inclinaison et un globe ; une projection à points de fuite est refusée", () => {
+  it("une vue à un ou deux points de fuite s'enregistre avec le diagramme et se relit à l'identique", () => {
+    for (const vue of [{ type: "un-point", azimutDeg: 270, hauteurOeilM: 1.6, zoom: 1.25, cadre: [0.1, -0.2] }, { type: "deux-points", azimutDeg: 235, hauteurOeilM: 25, zoom: 1, cadre: [0, 0] }]) {
+      expect(schemaVueDiagramme.parse(JSON.parse(JSON.stringify(vue)))).toEqual(vue);
+      expect(schemaVueDiagramme.safeParse({ ...vue, hauteurOeilM: -1 }).success).toBe(false);
+    }
+  });
+
+  it("la carte, elle, ne garde qu'un centre, un zoom et un cap ; aucune projection ne s'y sauve", () => {
     const r = validerComposition({ ...COMPOSITION_INITIALE, camera: { lon: 6.6, lat: 46.5, zoom: 15, cap: 30, projection: "deux-points", inclinaison: 45 } });
     expect(r.ok).toBe(false);
   });

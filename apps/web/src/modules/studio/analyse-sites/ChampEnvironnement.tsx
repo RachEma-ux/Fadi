@@ -258,8 +258,9 @@ function LectureChamp({ champ, invalider }: { champ: ChampLu; invalider: (motif:
     if (!demande) return;
     const controle = new AbortController();
     requete.current = controle;
-    const params = new URLSearchParams({ revision: champ.revision, x: String(demande.x), y: String(demande.y), instant: demande.instant });
-    void apiRequest<unknown>(chemin(champ) + "/echantillon?" + params, { cache: "no-store", signal: controle.signal })
+    // Lecture seule : POST pour que la position reste hors de l'adresse.
+    const corps = JSON.stringify({ revision: champ.revision, x: demande.x, y: demande.y, instant: demande.instant });
+    void apiRequest<unknown>(chemin(champ) + "/echantillon", { method: "POST", cache: "no-store", signal: controle.signal, body: corps })
       .then(v => lireEchantillon(v, champ, demande), e => ({ etat: "refus" as const, motif: erreurLecture(e, true) }))
       .then(issue => {
         if (controle.signal.aborted) return;

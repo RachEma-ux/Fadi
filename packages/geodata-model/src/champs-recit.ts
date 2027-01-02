@@ -220,6 +220,16 @@ export interface EtapeRecit {
 
 export interface RecitAnalytique { readonly id: string; readonly revision: string; readonly titre: string; readonly etapes: readonly EtapeRecit[] }
 
+/**
+ * Taille au plus d'un récit de compte (titre et étapes, JSON en UTF-8). Sous la limite générale d'un envoi (256 ko) : les
+ * bornes par étape ne s'atteignent pas toutes à la fois, la borne totale est donc dite avant l'envoi et contrôlée au serveur.
+ */
+export const RECIT_OCTETS_MAX = 200_000;
+export const octetsRecit = (r: { readonly titre: string; readonly etapes: readonly unknown[] }): number =>
+  new TextEncoder().encode(JSON.stringify({ titre: r.titre, etapes: r.etapes })).length;
+/** Révisions gardées d'un récit de compte : la première et les plus récentes. */
+export const REVISIONS_PAR_RECIT = 50;
+
 export type MotifRecit = "identite" | "etapes" | "etape" | "reference" | "reference-inconnue" | "revision-perimee" | "instant" | "vue";
 
 export interface EtapeEvaluee { readonly id: string; readonly niveau: NiveauScientifique; readonly mention: ReturnType<typeof capacitesRendu>["mention"]; readonly motifs: readonly MotifRecit[] }

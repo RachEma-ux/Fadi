@@ -19,6 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { demandeDesReliefs } from "./lib-lecture-position.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata-source-retenues";
@@ -41,7 +42,7 @@ try {
   page.on("request", (r) => {
     const url = new URL(r.url());
     if (url.origin !== new URL(BASE).origin && !/^(data|blob):/.test(r.url())) sorties.push(r.url());
-    else if (url.pathname.startsWith("/geodata/api/") && r.method() !== "GET") ecritures.push(`${r.method()} ${url.pathname}`);
+    else if (url.pathname.startsWith("/geodata/api/") && r.method() !== "GET" && !demandeDesReliefs(r)) ecritures.push(`${r.method()} ${url.pathname}`);
   });
 
   // Amorçage : un gestionnaire publie le jeu synthétique (déjà présent → même empreinte, rien n'est refait).

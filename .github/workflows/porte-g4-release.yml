@@ -19,6 +19,8 @@ permissions:
 
 jobs:
   porte:
+    # Une archive de données (`donnees-…`, X-343) n'est pas une version de l'application.
+    if: ${{ !startsWith(github.event.release.tag_name || '', 'donnees-') }}
     name: Porte G4 stricte (BLOC-01 à BLOC-07)
     runs-on: ubuntu-latest
     timeout-minutes: 5

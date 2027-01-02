@@ -901,6 +901,7 @@ import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
 import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs, relireContoursK1, relireTerrainK1 } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
+import { batiDuSite, masquageDe, masquerBatiDuSite, reafficherBatiDuSite } from "@parcours/sandbox-planche-model";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, LimiteAffectationsMetreClasse, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
 import { type EtatImport, lancerImport, lireFbxHorsFil, lireReferenceHorsFil, noterPose, preparerReferenceFabricant } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
@@ -1133,6 +1134,7 @@ import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetit
 import { SelecteurEtage } from "./selecteur-etage";
 import { BandeauEtages, EtagesNonEvalues, MenuVuesTelephone, SurcoucheEtages, type VueEclatee, annulerVueEclatee, deplacerEtage, ouvrirVueEclatee, raisonNonEvaluee, reglerVueEclatee, retablirVueEclatee } from "./etages-eclates";
 import { ComparaisonDocumentaireUi } from "./comparaison-documentaire-ui";
+import { SectionBatiDuSite } from "./bati-du-site-vue";
 import { ComparerVariantes, PanneauVariantes, SelecteurVariante, VarianteComptee, csvComparatif, type ApercuRetenir } from "./variantes-planche";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
 import { ErreurEmplacementsGeoData, lireEmplacementGeoDataParId, listerEmplacementsGeoData, PARAMETRE_EMPLACEMENT_GEODATA, type EmplacementGeoDataLu } from "./emplacements-geodata";
@@ -1420,7 +1422,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site", "reseaux-electriques", "plan-decoupe"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["navigateur", "niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site", "reseaux-electriques", "plan-decoupe"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation", "plan-decoupe": "optimiser-decoupe" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -8505,7 +8507,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [comparatifVariantes, modeleCompare, versionCompare, incarnationCompare, indexPlanches.courante, readOnly, sessionUi]);
 
-  const propresParVariante = useMemo(() => Object.fromEntries(variantes.map((v) => [v.id, v.propres.filter((id) => hist.present.modele.racine.occurrences[id]).length])), [variantes, hist.present.modele]);
+  const propresParVariante = useMemo(() => Object.fromEntries(variantes.map((v) => [v.id, v.propres.filter((id) => hist.present.modele.racine.occurrences[id] && !masquageDe(hist.present.modele, id)).length])), [variantes, hist.present.modele]);
+  const siteDuPanneau = useMemo(() => (panneau === "variantes" ? batiDuSite(hist.present.modele, varianteActive(hist.present.modele)?.id ?? null) : null), [panneau, hist.present.modele]);
   const operationVariante = (nom: string, r: { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: string }) => {
     if (!r.ok) return setErreurVariante(t(`planche.variantes.erreur.${r.erreur}` as "planche.variantes.erreur.nom"));
     setErreurVariante(null);
@@ -21517,6 +21520,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   if (apercuVariante) operationVariante(t("planche.variantes.operation.retenir"), retenirVariante(histRef.current.present.modele, apercuVariante.id));
                 }}
                 onAnnulerRetenir={() => setApercuVariante(null)}
+                batiDuSite={siteDuPanneau && (
+                  <SectionBatiDuSite
+                    bati={siteDuPanneau}
+                    variante={varianteCourante?.nom ?? null}
+                    lecture={readOnly}
+                    onMasquer={() => {
+                      if (!varianteCourante) return;
+                      const r = masquerBatiDuSite(histRef.current.present.modele, varianteCourante.id);
+                      if (!r.ok) return setErreurVariante(t(`planche.bati-site.motif.${r.erreur}`));
+                      operationVariante(t("planche.bati-site.operation.masquer"), r);
+                    }}
+                    onReafficher={() => {
+                      if (varianteCourante) operationVariante(t("planche.bati-site.operation.reafficher"), { ok: true, modele: reafficherBatiDuSite(histRef.current.present.modele, varianteCourante.id) });
+                    }}
+                  />
+                )}
               />
             )}
             {panneau === "telemetre" && <PanneauTelemetre etat={etatTelemetre} message={messageTelemetre} onEnregistrer={enregistrerTelemetre} onOublier={oublierTelemetre} onAjouterService={ajouterServiceTelemetreUi} onAnnuler={() => liaisonTelemetreRef.current?.deconnecter()} />}

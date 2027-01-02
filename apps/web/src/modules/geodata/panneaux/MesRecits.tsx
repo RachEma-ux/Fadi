@@ -4,7 +4,7 @@
  * fait ailleurs entre-temps n'est jamais écrasé. Une étape cite des couches servies, dans leur révision du moment : une
  * référence devenue périmée est gardée et signalée, jamais remplacée d'office.
  */
-import type { ReferenceRecit } from "@parcours/geodata-model";
+import { octetsRecit, RECIT_OCTETS_MAX, REVISIONS_PAR_RECIT, type ReferenceRecit } from "@parcours/geodata-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { memeContenu, reprendreSiInchange, saisiePour } from "../../../lib/saisie-gardee";
 import { useUnSeulEnvoi } from "../../../lib/use-saisie-gardee";
@@ -31,7 +31,9 @@ export function MesRecits(p: {
   onSupprime(id: string): void;
 }) {
   const [liste, setListe] = useState<ResumeMonRecitRecu[] | null>(null);
-  const [erreur, setErreur] = useState<string | null>(null);
+  /** Objet neuf à chaque refus : la même faute répétée est de nouveau amenée à la vue. */
+  const [erreur, poserErreur] = useState<{ texte: string } | null>(null);
+  const setErreur = useCallback((texte: string | null) => poserErreur(texte === null ? null : { texte }), []);
   /** Volet fermé puis rouvert : un récit commencé et non enregistré est retrouvé (jusqu'à la déconnexion). */
   const [garde] = useState(() => saisiePour<Formulaire | null>("geodata:mon-recit", null, memeContenu));
   const [ouvrage, setOuvrage] = useState<Formulaire | null>(() => garde.etat().saisie);
@@ -45,7 +47,7 @@ export function MesRecits(p: {
   const retourRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (erreur || annonce) retourRef.current?.scrollIntoView({ block: "nearest" }); }, [erreur, annonce]);
 
-  const relire = useMemo(() => derniereLecture(() => apiMesRecits.liste(), (r) => setListe(r.recits), (e) => { setErreur(message(e)); setListe((l) => l ?? []); }), []);
+  const relire = useMemo(() => derniereLecture(() => apiMesRecits.liste(), (r) => setListe(r.recits), (e) => { setErreur(message(e)); setListe((l) => l ?? []); }), [setErreur]);
   const charger = useCallback(() => relire(), [relire]);
   useEffect(() => { void charger(); }, [charger]);
 
@@ -114,14 +116,15 @@ export function MesRecits(p: {
   // À côté du bouton d'enregistrement tant qu'un récit est ouvert : un refus doit se voir là où l'on a cliqué.
   const retour = <div ref={retourRef}>
     <p className="gd-etat" role="status" data-gd-mes-recits-annonce>{annonce}</p>
-    {erreur && <p role="alert" className="gd-alerte" data-gd-mes-recits-erreur>{erreur}</p>}
+    {erreur && <p role="alert" className="gd-alerte" data-gd-mes-recits-erreur>{erreur.texte}</p>}
   </div>;
 
   const resume = saisie ? "Saisie en cours" : liste === null ? "Chargement…" : liste.length ? `Récits : ${liste.length}` : "Aucun récit enregistré.";
   return <details className="gd-section-etudes" open={deplie} onToggle={(e) => { if (e.target === e.currentTarget) setDeplie(e.currentTarget.open); }} data-gd-mes-recits>
     <SommairePliable icone="books" titre="Mes récits" resume={resume} />
     <div className="gd-section-corps">
-    <p className="gd-discret">Visibles de votre compte seul. Chaque enregistrement garde la révision précédente.</p>
+    <p className="gd-discret">Visibles de votre compte seul. Chaque enregistrement ajoute une révision.</p>
+    <p className="gd-discret" data-gd-mes-recits-revisions>{`Révisions gardées par récit : la première et les ${REVISIONS_PAR_RECIT - 1} plus récentes.`}</p>
     {liste === null && <p className="gd-etat" role="status">Chargement…</p>}
     {liste?.length === 0 && !saisie && <p className="gd-discret" data-gd-mes-recits-vide>Aucun récit enregistré.</p>}
     <ul className="gd-liste">{liste?.map((r) => <li key={r.id} className="gd-carte-couche" aria-current={p.ouvert === r.id ? "true" : undefined} data-gd-mon-recit={r.id}>
@@ -130,7 +133,7 @@ export function MesRecits(p: {
       <div className="gd-actions">
         <button type="button" disabled={enCours} onClick={() => { if (quitter()) void lire(r.id, (x) => { poser(null, null); p.onOuvrir(x); }); }} data-gd-mon-recit-lire>Lire</button>
         <button type="button" disabled={enCours} onClick={() => { if (quitter()) void lire(r.id, (x) => poser(brouillonDepuis(x.recit), { id: r.id, revision: x.revisionCourante })); }} data-gd-mon-recit-modifier>Modifier</button>
-        <button type="button" onClick={() => void supprimer(r)} data-gd-mon-recit-supprimer>Supprimer</button>
+        <button type="button" disabled={enCours} onClick={() => void supprimer(r)} data-gd-mon-recit-supprimer>Supprimer</button>
       </div>
     </li>)}</ul>
     {!saisie && <div className="gd-actions"><button type="button" onClick={() => poser(RECIT_VIDE(), null)} data-gd-mon-recit-nouveau>Nouveau récit</button></div>}
@@ -182,6 +185,7 @@ export function MesRecits(p: {
           </div>
         </fieldset>;
       })}
+      <p className="gd-discret" data-gd-mon-recit-taille>{`Taille du récit : ${Math.ceil(octetsRecit(contenuRecit(saisie)) / 1000)} ko sur ${RECIT_OCTETS_MAX / 1000} ko au plus.`}</p>
       <div className="gd-actions">
         <button type="button" disabled={saisie.etapes.length >= ETAPES_MAX} onClick={() => setSaisie((s) => ({ ...s, etapes: [...s.etapes, etapeVide()] }))} data-gd-mon-recit-ajouter-etape>Ajouter une étape</button>
         <button type="submit" disabled={enCours} data-gd-mon-recit-enregistrer>Enregistrer le récit</button>

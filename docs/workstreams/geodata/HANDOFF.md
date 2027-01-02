@@ -65,6 +65,9 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   base de CI n'a ni fiches ni découpage : terrain haute résolution et repli mondial restent à jouer sur une base peuplée. GWS-510 : `scripts/geodata/essayer-connecteur.mjs` et `essayer-registre.mjs`, mode d'emploi
   `docs/geodata/ESSAIS-CONNECTEURS.md`. Tests API à base de données en CI seulement. Prochaine action : CI verte de #964,
   fusion après #963.
+- **Vue 3D du diagramme et ligne d'horizon, GEO-082, GEO-099, GEO-100, GEO-110 (25 décembre 2026)** : la vue enregistrée vit dans
+  `presentation.vue` (facultative, `vue-diagramme.ts`), aucune migration. Elle est mise de côté avec le récit quand la preuve
+  est à refaire. Prochaine action : relecture, puis PR après la réunion GeoData.
 
 
 - **Collections, précision de position, téléphone (25 décembre 2026)** : posé sur le découpage d'une zone. Aucune migration,
@@ -583,3 +586,10 @@ et `scripts/ci/workflows-lisibles.test.mjs` (« : » non cité, ligne « Publica
 Branche `claude/project-thread-y76nij-gd-c02` sur `-gd-r1` c59570c25. Point de reprise : toute relecture de la vue passe
 par `synthese-vue-ops.ts` (clé de lecture par couche) ; ne pas réintroduire un jeton global qui ignore la réponse d'une
 lecture encore attendue.
+
+## Reprise E64 · export de carte
+
+- `taille-image.ts` cadre le PNG. `export-carte.ts` compose les feuilles et utilise la police déjà livrée par Fadi.
+  Le PDF conserve une place pour les textes dont le navigateur doit dessiner les glyphes.
+- La recette Chromium couvre la taille de la vue, les dimensions choisies, les feuilles A3 et A4, le détail au 1:100
+  et le texte arabe. La tranche `complements` l'exécute sur base jetable.

@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { cercleWgs84, COMPOSITION_INITIALE, longueurM } from "@parcours/geodata-model";
+import { cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { interceptionStable } from "./lib-interception-stable.mjs";
 
@@ -313,6 +314,19 @@ try {
     assert.equal(new Set(parCategorie).size, 3, `trois catégories distinctes : ${parCategorie}`);
     assert.ok(!parCategorie.includes(unie[0]), "aucune catégorie reconnue ne prend la couleur par défaut");
     assert.deepEqual(await couleurs(cartes.categories, null, true), parCategorie, "carte reçue avant la création du moteur : même vue, mêmes couleurs");
+    // La vue entière passe au moteur : un petit déplacement au clavier fait relire son cap et son inclinaison.
+    const inclinee = await peintre.post("cartes", { nom: "Carte inclinée", composition: composer([couche(trois)], { camera: { lon: LIEU[0], lat: LIEU[1], zoom: 16, cap: 20, inclinaison: 30 } }) });
+    const penchee = await (await browser.newContext({ storageState: await peintre.page.context().storageState(), viewport: { width: 1280, height: 900 }, serviceWorkers: "block" })).newPage();
+    await moteurAvantRendu(penchee, inclinee.id);
+    await penchee.goto(`${base}/geodata#carte=${inclinee.id}`);
+    await penchee.locator("[data-gd-etat-moteur=pret]").waitFor();
+    await penchee.verifierOrdre();
+    await penchee.locator("canvas.maplibregl-canvas").first().focus();
+    const depart = await cameraGeoData(penchee);
+    await penchee.keyboard.press("ArrowRight");
+    await penchee.waitForFunction(`${LIRE_CAMERA} !== ${JSON.stringify(depart)}`);
+    assert.match(await cameraGeoData(penchee), /,16,20,30$/, "carte inclinée reçue avant la création du moteur : zoom, cap et inclinaison gardés");
+    await penchee.context().close();
     const sansC = await couleurs(cartes.categories, "3");
     assert.deepEqual(sansC, [parCategorie[0], parCategorie[1], unie[0]], "la catégorie non reconnue prend la couleur par défaut, les autres gardent la leur");
     ligne("C01", "constat", "couleur par défaut, catégories distinctes, catégorie non reconnue à la couleur par défaut");
@@ -350,7 +364,7 @@ try {
     ligne("D01", "manque", `36 familles recensées, ${pretes.length} prête sans donnée de plus sur cette zone ; les autres disent leur motif`);
   }
 
-  // X06 : une couche de lignes ne sort pas en 3D ; le refus dit pourquoi, rien n'est perdu en silence.
+  // X06 : un fond de surfaces et une voie sortent en 3D, chacun dans son calque ; la voie reste une ligne, à sa longueur.
   {
     const voie = await importer("Voie", [objet("v", { type: "LineString", coordinates: [xy(-40, 0), xy(40, 0)] })]);
     const presentee = composer([fond, voie].map((k) => couche(k, { mode: "categories" })));
@@ -371,12 +385,18 @@ try {
       traces: ["sommets", "contour"].map((type) => ({ type, visible: true, opacite: 1 })),
       feuille: { gabarit: "superposition", version: "1", orientation: "portrait", legende: "dessous", terrain: null }, definition }, 200);
     const verdict = await c.post(`diagrammes/${d.id}/${d.revision}/exports`, { format: "glb", espacementM: 0 });
-    assert.equal(verdict.etat, "refuse", "une couche de lignes sortirait en 3D : relire X06");
-    assert.deepEqual(verdict.refus.map((x) => [x.coucheId, x.motif]), [[voie.coucheId, "Ce calque ne contient pas de surfaces qualifiées pour la vue 3D."]]);
-    ligne("X06", "manque", "l'export 3D d'un fond de surfaces et d'une voie est refusé en entier, avec le calque de la voie et son motif");
+    assert.equal(verdict.etat, "autorise", JSON.stringify(verdict.refus));
+    const glb = await (await c.page.request.get(base + verdict.fichier)).body();
+    const gltf = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8").trimEnd());
+    const traces = gltf.meshes.flatMap((m) => m.primitives).filter((p) => p.mode === 1);
+    assert.equal(traces.length, 1, "une seule ligne, celle de la voie");
+    const { min, max } = gltf.accessors[traces[0].attributes.POSITION];
+    proche(Math.hypot(...max.map((v, i) => v - min[i])), 80, 0.001, "longueur de la voie en 3D");
+    assert.deepEqual(gltf.nodes.filter((n) => n.extras?.coucheId && n.extras?.rang !== undefined).map((n) => n.extras.coucheId).sort(), [fond.coucheId, voie.coucheId].sort());
+    ligne("X06", "constat", "un fond de surfaces et une voie sortent ensemble en 3D, un calque chacun ; la voie reste une ligne de 80 m");
   }
 
-  // X01 : image de la carte téléchargée, taille liée à la fenêtre, attribution jointe, fond non exportable refusé.
+  // X01 : image de la carte téléchargée, taille de la vue ou taille choisie (E64), attribution jointe, fond non exportable refusé.
   {
     const carte = await c.post("cartes", { nom: "Export témoin", composition: surZone });
     const verdict = await c.post("exports", { carteId: carte.id, revisionAttendue: carte.revision });
@@ -395,21 +415,28 @@ try {
       await page.locator("[data-gd-menu]").click();
       if (!(await page.locator("[data-gd-volet='export']").isVisible())) await page.locator("[data-gd-menu-cartes]").click();
       await page.locator("[data-gd-volet='export']").click();
-      const attendu = page.waitForEvent("download");
-      await page.locator("[data-gd-exporter]").click();
-      const octets = readFileSync(await (await attendu).path());
-      assert.equal(octets.subarray(1, 4).toString(), "PNG");
-      const taille = [octets.readUInt32BE(16), octets.readUInt32BE(20)];
+      const image = async () => {
+        const attendu = page.waitForEvent("download");
+        await page.locator("[data-gd-exporter]").click();
+        const octets = readFileSync(await (await attendu).path());
+        assert.equal(octets.subarray(1, 4).toString(), "PNG");
+        await page.locator("[data-gd-export-ok]").waitFor();
+        return [octets.readUInt32BE(16), octets.readUInt32BE(20)];
+      };
+      const taille = await image();
+      await page.locator("[data-gd-export-taille]").selectOption("0");
+      const choisie = await image();
       const ecran = await toile.evaluate((t) => t.width);
       const lien = await page.locator("[data-gd-export-ok] a").getAttribute("href");
       const fiche = await (await page.request.get(base + lien)).text();
       assert.ok(fiche.includes("Fond du diagramme"), "la fiche nomme la source");
       await page.close();
-      return { taille, ecran };
+      return { taille, choisie, ecran };
     };
     const [grand, petit] = [await exporter(1280), await exporter(1000)];
-    assert.notEqual(grand.taille[0], petit.taille[0], "la taille serait maintenant fixée : relire X01");
-    ligne("X01", "manque", `images de ${grand.taille.join(" × ")} et ${petit.taille.join(" × ")} pixels selon la fenêtre ; attribution jointe, fond non exportable refusé`);
+    assert.notEqual(grand.taille[0], petit.taille[0], "à la taille de la vue, l'image suit la fenêtre");
+    assert.deepEqual([grand.choisie, petit.choisie], [[1920, 1080], [1920, 1080]], "une taille choisie ne dépend pas de la fenêtre");
+    ligne("X01", "constat", `1 920 × 1 080 pixels quelle que soit la fenêtre ; à la taille de la vue, images de ${grand.taille.join(" × ")} et ${petit.taille.join(" × ")} pixels ; attribution jointe, fond non exportable refusé`);
   }
 
   assert.deepEqual([...constats].sort(), ["A04", "A05", "A09", "A14", "B07", "B18", "B24", "C01", "D01", "X01", "X06"]);

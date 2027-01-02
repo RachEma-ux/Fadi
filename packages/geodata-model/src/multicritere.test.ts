@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluerSynthese, lireSynthese, MOTIFS_SYNTHESE as M, noter, syntheseVide, valeursDuCatalogue, type Critere, type Synthese, type ValeurCatalogue } from "./multicritere.js";
+import { evaluerSynthese, lireSynthese, MOTIFS_SYNTHESE as M, noter, syntheseVide, rubriquesPlusieursSources, valeursDuCatalogue, type Critere, type Synthese, type ValeurCatalogue } from "./multicritere.js";
 import { FORME_ANALYSE, rubrique, type ResultatAnalyse } from "./analyses-territoire.js";
 
 const vide = () => syntheseVide({ a: "Un", b: "Deux", c: "Trois" });
@@ -67,6 +67,13 @@ describe("valeur reprise du catalogue", () => {
       rubriques: [rubrique("pente-moyenne", 5, "°", [source], ""), rubrique("pente-maximale", null, "°", [source], "absente"), rubrique("reference", "texte", null, [source], ""), rubrique("pas", 3, "m", [], ""),
         { ...rubrique("voies-categorie", 12, "km", [source], ""), objet: "highway=primary" }] };
     expect(valeursDuCatalogue([a, { ...a, analyse: "opportunités" }], 1)).toEqual([lue]);
+  });
+  it("une rubrique tirée de plusieurs sources n'est pas proposée, et elle est nommée", () => {
+    const s = (version: string) => ({ nom: version, edition: null, publieeLe: "2026-01-01", version, empreinte: e, periode: null, licence: "libre", attribution: "essai" });
+    const a: ResultatAnalyse = { forme: FORME_ANALYSE, analyse: "population", mention: null, methode: { id: "m", version: "1" }, portee: { genre: "zone", id: "z", revision: 1 },
+      rubriques: [rubrique("population", 12, null, [s("v1"), s("v2")], ""), rubrique("densite", 3, "hab./km²", [s("v1")], ""), { ...rubrique("population", 5, null, [s("v1"), s("v2")], ""), lieu: "Commune" }] };
+    expect(valeursDuCatalogue([a], 1).map((x) => x.rubrique)).toEqual(["densite"]);
+    expect(rubriquesPlusieursSources([a, { ...a, analyse: "opportunités" }])).toEqual([{ analyse: "population", rubrique: "population" }]);
   });
 });
 

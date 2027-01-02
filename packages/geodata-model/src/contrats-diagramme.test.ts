@@ -333,6 +333,14 @@ describe("GDE-L01-R2 · D2 distingue preuve incohérente et révision périmée"
 });
 
 describe("GDE-L10 · poses narratives facultatives", () => {
+  it("garde le point de vue 3D sans modifier les entrées du calcul (GEO-100)", () => {
+    const d = exemple(), avant = entreesCanoniquesDiagramme(d);
+    const vue = { type: "un-point" as const, azimutDeg: 90, hauteurOeilM: 1.6, zoom: 1, cadre: [0, 0] as const };
+    const avecVue = { ...d, presentation: { ...d.presentation, vue } };
+    expect(lireDefinitionDiagramme(avecVue)).toEqual(avecVue);
+    expect(entreesCanoniquesDiagramme(avecVue)).toEqual(avant);
+    expect(lireDefinitionDiagramme({ ...d, presentation: { ...d.presentation, vue: { ...vue, azimutDeg: 45 } } })).toBeNull();
+  });
   it("valide les poses sans modifier les entrées du calcul", () => {
     const d = exemple();
     const avant = entreesCanoniquesDiagramme(d);

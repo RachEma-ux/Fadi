@@ -8,7 +8,7 @@ import { attribuerCategories, bornerEmprise, grilleRegroupement, lireCoordonnees
 import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
 import { pool } from "../../db/client.js";
 import { grilleLue } from "../../lib/geodata/grilles-lues.js";
-import { nombreDemande } from "../../lib/geodata/nombre-demande.js";
+import { lectureAPosition, nombreDemande, parametresLecture } from "../../lib/geodata/nombre-demande.js";
 import { motifAuPoint, pngTransparent, tuileRaster, valeurAuPoint } from "../../lib/geodata/raster.js";
 import { prixPubliesDeLObjet } from "./prix.js";
 import { correspond, etagTuile, type CleTuile } from "../../lib/geodata/cache-tuiles.js";
@@ -345,13 +345,14 @@ consultationRouter.get("/raster/:coucheId/:z/:x/:y", async (req, res) => {
  * motif (champ additif) : « hors-emprise », « sans-donnee », ou « calcul-interdit » si les droits de la version
  * n'autorisent pas le calcul (TER-D15, GWS-439) : la couche reste affichée, sa valeur n'est pas lue.
  */
-consultationRouter.get("/raster/:coucheId/valeur", async (req, res) => {
-  const lon = nombreDemande(req.query["lon"]);
-  const lat = nombreDemande(req.query["lat"]);
+lectureAPosition(consultationRouter, "/raster/:coucheId/valeur", async (req, res) => {
+  const p = parametresLecture(req), coucheId = req.params["coucheId"]!;
+  const lon = nombreDemande(p["lon"]);
+  const lat = nombreDemande(p["lat"]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) return erreur(res, 400, "invalid_input", "Point lon/lat attendu.", { champs: ["lon", "lat"] });
-  const couche = await coucheConsultable(await espaceDe(req), req.params.coucheId);
+  const couche = await coucheConsultable(await espaceDe(req as Request), coucheId);
   if (!couche) return introuvable(res);
-  const g = await grilleLue(pool, req.params.coucheId);
+  const g = await grilleLue(pool, coucheId);
   if (!g) return introuvable(res);
   const lisible = verifierUsage(lireDroits(couche["droits"]), "calcul").ok;
   const v = lisible ? valeurAuPoint(g.grille, lon, lat) : null;
@@ -459,14 +460,14 @@ export const RAYONS_PROXIMITE = { min: 50, max: 5000 } as const;
  * La coordonnée n'est jamais journalisée (aucune ligne de `geodata_journal`) ; une couche non consultable est rendue
  * `accessible: false` ; la couverture du rayon par la couche n'est jamais déduite (« non-evaluee »).
  */
-consultationRouter.get("/proximite", async (req, res) => {
-  const espaceId = await espaceDe(req);
-  const lon = nombreDemande(req.query["lon"]);
-  const lat = nombreDemande(req.query["lat"]);
+lectureAPosition(consultationRouter, "/proximite", async (req, res) => {
+  const espaceId = await espaceDe(req as Request), p = parametresLecture(req);
+  const lon = nombreDemande(p["lon"]);
+  const lat = nombreDemande(p["lat"]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) return erreur(res, 400, "invalid_input", "Point lon/lat attendu.", { champs: ["lon", "lat"] });
-  const rayon = nombreDemande(req.query["rayon"] ?? "500");
+  const rayon = nombreDemande(p["rayon"] ?? "500");
   if (!Number.isFinite(rayon) || rayon < RAYONS_PROXIMITE.min || rayon > RAYONS_PROXIMITE.max) return erreur(res, 400, "invalid_input", `Rayon attendu : ${RAYONS_PROXIMITE.min} à ${RAYONS_PROXIMITE.max} m.`, { champs: ["rayon"] });
-  const ids = [...new Set(String(req.query["couches"] ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
+  const ids = [...new Set(String(p["couches"] ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
   if (!ids.length || ids.length > 20 || !ids.every((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x))) return erreur(res, 400, "invalid_input", "Couches attendues : 1 à 20 identifiants.", { champs: ["couches"] });
   const resultats = [];
   for (const id of ids) {

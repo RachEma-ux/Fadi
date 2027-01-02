@@ -35,6 +35,22 @@
 }
 .gd-diagramme .gd-diagramme-grille>section{container:gd-apercu / inline-size}
 .gd-diagramme [data-gd-axonometrie]{display:grid;gap:14px;align-items:start}
+/* GEO-100 : projections et gestes de la vue 3D. */
+.gd-diagramme .gd-projections button[aria-pressed=true]{background:var(--gd-accent);color:var(--surface);border-color:var(--gd-accent)}
+.gd-diagramme .gd-point-de-vue{margin:10px 0 0;padding:4px 12px 10px;border:1px solid var(--gd-ligne);border-radius:8px}
+.gd-diagramme .gd-point-de-vue legend{padding:0 4px}
+.gd-diagramme .gd-point-de-vue label input{flex:0 1 110px;min-width:0;min-height:44px;box-sizing:border-box}
+.gd-diagramme .gd-point-de-vue p:empty{display:none}
+.gd-diagramme .geodata-page .gd-point-de-vue .gd-principal{background:var(--gd-accent);color:var(--surface);border-color:var(--gd-accent)}
+.gd-diagramme .geodata-page .gd-point-de-vue .gd-principal:disabled{opacity:.5}
+@container gd-apercu (max-width:480px){
+  .gd-diagramme .gd-projections,.gd-diagramme .gd-gestes-3d{flex-wrap:nowrap;gap:4px;margin:4px 0}
+  /* Le doigt posé au bord de l'image ne doit pas presser le bouton du dessus. */
+  .gd-diagramme .gd-gestes-3d{margin-bottom:12px}
+  .gd-diagramme .geodata-page .gd-projections button{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;padding:4px 2px;font-size:12px;line-height:1.2}
+  .gd-diagramme .geodata-page .gd-gestes-3d button{flex:1 1 44px;padding:0}
+  .gd-diagramme .gd-gestes-3d button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
 .gd-diagramme .gd-axonometrie-image{position:relative;overflow:hidden}
 .gd-axonometrie-reperes{position:absolute;inset:0;pointer-events:none}
 .gd-diagramme .gd-axonometrie-reperes button{position:absolute;left:0;top:0;width:44px;height:44px;min-height:0;margin:-22px 0 0 -22px;padding:0;border:0;background:none;display:grid;place-items:center;pointer-events:auto;cursor:pointer}

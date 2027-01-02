@@ -5,11 +5,16 @@ import { lireRangs } from "../../modules/sandbox/planche/terrain-geodata";
 const lignes = [[[1, 45], [2, 45]], [[1, 46], [2, 46]]] as const;
 const empreinte = "a".repeat(64);
 
+/** Zones demandées au catalogue. */
+const zones: unknown[] = [];
+
 /** Serveur simulé : catalogue donné, profil à une altitude, reçu joint seulement si une version est imposée. */
 function serveur(jeux: unknown[], recuFaux = false, latCouverte = Infinity) {
   const demandes: Record<string, unknown>[] = [];
+  zones.length = 0;
   vi.stubGlobal("fetch", vi.fn(async (adresse: string, init?: RequestInit) => {
-    if (adresse.includes("/jeux?")) return Response.json({ jeux });
+    // La zone part dans le corps, jamais dans l'adresse : elle couvre les deux rangs.
+    if (adresse.endsWith("/jeux")) { zones.push(JSON.parse(String(init?.body))); return Response.json({ jeux }); }
     const d = JSON.parse(String(init?.body)) as Record<string, unknown> & { ligne: number[][]; versionId?: string };
     demandes.push(d);
     const source = d.versionId ?? "mondial";
@@ -29,6 +34,7 @@ describe("Terrain GeoData lu par rangs", () => {
     const demandes = serveur([{ versionId: "fine", empreinte, pas: { metres: 1 } }, { versionId: "affichee", empreinte, pas: { metres: 5 } }]);
     const { rangs } = await lireRangs(controle, lignes, 10, "MNT", undefined, "affichee");
     expect(rangs).toHaveLength(2);
+    expect(zones).toEqual([{ produit: "MNT", ouest: 1, sud: 45, est: 2, nord: 46 }]);
     expect(demandes.map(d => [d["versionId"], d["empreinte"]])).toEqual([["affichee", empreinte], ["affichee", empreinte]]);
   });
 

@@ -1,0 +1,14 @@
+# Écrit par scripts/geodata/donnees-lourdes.mjs (X-343) : données lourdes, remises à ces chemins avec leur empreinte.
+/donnees/osm-mar-canaux.geojson
+/donnees/osm-mar-communes.geojson
+/donnees/osm-mar-hotels.geojson
+/donnees/soilgrids-mar-bdod.tif
+/donnees/soilgrids-mar-cec.tif
+/donnees/soilgrids-mar-cfvo.tif
+/donnees/soilgrids-mar-clay.tif
+/donnees/soilgrids-mar-nitrogen.tif
+/donnees/soilgrids-mar-ocd.tif
+/donnees/soilgrids-mar-phh2o.tif
+/donnees/soilgrids-mar-sand.tif
+/donnees/soilgrids-mar-silt.tif
+/donnees/soilgrids-mar-soc.tif

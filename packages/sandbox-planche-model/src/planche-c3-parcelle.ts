@@ -105,17 +105,22 @@ import { ajouterSegments, contexte, definirDonneesOccurrence, grouperVide, type 
 import { axesQuadrillage, estPointDeBase, type PointDeBase } from "./point-de-base.js";
 import type { PlacementReference } from "./references.js";
 
+/** Contour cadastral dans le plan local, par le seul point de base déclaré. */
+export function contourCadastralLocal(contour: readonly { readonly x: number; readonly y: number }[], base: PointDeBase) {
+  const { est, nord } = axesQuadrillage(base);
+  return contour.map(p => {
+    const e = p.x - base.e;
+    const n = p.y - base.n;
+    return { repere: "local" as const, x: e * est.x + n * nord.x, y: e * est.y + n * nord.y, z: 0 };
+  });
+}
+
 /** Le point de base est une transformation déclarée du plan projeté au dessin.
  * Le tracé 2D est posé sur le plan local XY, sans lui attribuer d'altitude. */
 export function tracerLimite(m: Modele, parcelle: ParcelleRecue, base: PointDeBase, nom: string) {
   const limite = examinerLimite(parcelle);
   if (!limite || !estPointDeBase(base) || base.systeme.trim() !== parcelle.crs.trim()) return null;
-  const { est, nord } = axesQuadrillage(base);
-  const points = limite.contour.map(p => {
-    const e = p.x - base.e;
-    const n = p.y - base.n;
-    return { repere: "local" as const, x: e * est.x + n * nord.x, y: e * est.y + n * nord.y, z: 0 };
-  });
+  const points = contourCadastralLocal(limite.contour, base);
   const groupe = grouperVide(m, { nom });
   const segments = points.map((p,i) => [p, points[(i + 1) % points.length]!] as const);
   const dessin = ajouterSegments(groupe.modele, segments, { dans: groupe.occurrence });

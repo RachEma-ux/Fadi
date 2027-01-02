@@ -39,7 +39,12 @@ export const MESSAGES_AXONOMETRIE = {
   eloigner: "Zoom arrière",
   cadrer: "Cadrer",
   selectionCentre: "Sélectionner au centre",
-  projection: "Projection orthographique",
+  projections: {
+    axonometrie: "Projection orthographique",
+    "un-point": "Vue à 1 point de fuite",
+    "deux-points": "Vue à 2 points de fuite",
+  },
+  typeProjection: "Projection de la vue 3D",
   altitude: "Altitude non évaluée pour les calques planimétriques.",
   objet: "Objet sélectionné",
   chargement: "Ouverture de la vue 3D",
@@ -120,4 +125,36 @@ export const MESSAGES_PREPARATION = {
   carteIncertaine: "Aucune réponse du serveur : cette carte a peut-être été créée, l’essai suivant la reprendra :",
   carteGardee: "Carte gardée pour l’essai suivant :",
   calques, echecs,
+} as const;
+
+/** GEO-100 : projection, hauteur d'œil et vue enregistrée. */
+export const MESSAGES_POINT_DE_VUE = {
+  titre: "Point de vue",
+  projections: { axonometrie: "Axonométrie", "un-point": "1 point de fuite", "deux-points": "2 points de fuite" },
+  axonometrie: "Vue en axonométrie",
+  hauteur: "Hauteur de l’œil (m)",
+  depuis: "Mesurée depuis le point le plus bas du diagramme. L’œil reste devant le diagramme, jamais dans un volume.",
+  pivot: {
+    "un-point": "La vue pivote d’un quart de tour : elle reste face au diagramme.",
+    "deux-points": "Les verticales restent verticales. La vue pivote par pas de 15°.",
+  },
+  refus: {
+    vide: "Aucune hauteur saisie.",
+    illisible: "Cette hauteur ne se lit pas comme un nombre.",
+    negative: "L’œil ne descend pas sous le point le plus bas du diagramme.",
+    "trop-haute": "La hauteur de l’œil est limitée à 10 000 m.",
+  },
+  gardee: "La vue garde la hauteur de",
+  plat: "Le diagramme est plat et l’œil est à son niveau : il se réduit à un trait. Saisissez une hauteur.",
+  oeil: "œil à",
+  direction: "direction",
+  enregistrer: "Enregistrer cette vue",
+  reprendre: "Reprendre la vue enregistrée",
+  aucune: "Aucune vue enregistrée : le diagramme s’ouvre en axonométrie.",
+  modifiee: "Vue modifiée, non enregistrée.",
+  figee: "Cette révision ne se modifie pas : la vue s’enregistre dans un brouillon à jour.",
+  camera: "Caméra",
+  ouverture: "Axonométrie d’ouverture",
+  gardeeAEnregistrer: "Vue gardée, à enregistrer avec le diagramme",
+  enregistree: "Vue enregistrée avec le diagramme",
 } as const;

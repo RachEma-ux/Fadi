@@ -11,7 +11,7 @@ import { libelleTypeBien } from "./prix-ops";
 import { PlanPleinVide } from "./PlanPleinVide";
 import { SommairePliable } from "./SommairePliable";
 import { Multicritere, type BrouillonSynthese } from "./diagramme/Multicritere";
-import { arrondie, decimalesPart, MARQUE_CLASSE, texteCellules, Valeur } from "./diagramme/Valeur";
+import { arrondie, decimalesPart, MARQUE_CLASSE, texteCellules, Valeur, valeurExacte } from "./diagramme/Valeur";
 import "./catalogue-thematique.css";
 
 export interface OptionsCatalogue {
@@ -37,8 +37,14 @@ function Portee({ portee: p }: { portee: NonNullable<ResultatAnalyse["portee"]> 
   }
 }
 
+/** Sous le nom de la commune, la ligne sans prix redit de quelle sorte de prix elle parle. */
+const COMMUNE_SANS_PRIX = "Aucun prix publié et autorisé pour cette commune.";
+const SANS_PRIX: Partial<Record<string, string>> = {
+  "prix-m2-vente": "Aucun prix de vente publié et autorisé pour cette commune.",
+  "prix-m2-location": "Aucun prix de location publié et autorisé pour cette commune.",
+};
 /** Une section par sorte de prix : un type par ligne, les types sans prix au m² réunis en une seule. */
-function SectionPrix({ rubriques, plusieurs, ouverte }: { rubriques: readonly RubriqueAnalyse[]; plusieurs: boolean; ouverte: boolean }) {
+export function SectionPrix({ rubriques, plusieurs, ouverte }: { rubriques: readonly RubriqueAnalyse[]; plusieurs: boolean; ouverte: boolean }) {
   const lieux = [...new Set(rubriques.map(r => r.lieu))];
   const n = new Set(rubriques.filter(r => r.etat === "évalué").map(r => r.bien)).size;
   return <details className="gd-terrain-details" data-gd-prix={rubriques[0]!.id} open={ouverte}>
@@ -49,7 +55,7 @@ function SectionPrix({ rubriques, plusieurs, ouverte }: { rubriques: readonly Ru
       const commune = siennes.find(r => !r.bien);
       return <Fragment key={lieu}>
         {plusieurs && !commune && <dt className="gd-analyse-groupe" translate="no">{lieu}</dt>}
-        {commune && <><dt translate="no">{lieu}</dt><dd>{commune.motif}</dd></>}
+        {commune && <><dt translate="no">{lieu}</dt><dd data-gd-sans-prix>{(commune.motif === COMMUNE_SANS_PRIX && SANS_PRIX[commune.id]) || commune.motif}</dd></>}
         {siennes.map(r => r.bien && r.etat === "évalué" && <Fragment key={r.bien}>
           <dt>{libelleTypeBien(r.bien)}</dt>
           <dd className="gd-analyse-valeur"><Valeur v={r.valeur} unite={r.unite}/>
@@ -137,7 +143,7 @@ function FicheAnalyse({ ligne, analyse, ouvrir }: { ligne: EntreeCatalogue; anal
     <ReferencesAnalyse analyse={analyse} sources={sources} auteur={!!ouvrir}>
       {mesures.flat().map(r => exacte(r) && <p key={r.id + r.lieu}>
         {sujet(r)}<br/>
-        <span>Valeur exacte</span> <span translate="no">{String(r.valeur)} {r.unite}</span></p>)}
+        <span>Valeur exacte</span> <span translate="no">{typeof r.valeur === "number" ? valeurExacte(r.valeur) : String(r.valeur)} {r.unite}</span></p>)}
     </ReferencesAnalyse>
   </aside>;
 }

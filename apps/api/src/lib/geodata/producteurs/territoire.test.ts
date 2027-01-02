@@ -28,6 +28,14 @@ describe("parts des classes de l'occupation du sol dans la zone (E17)", () => {
     expect(compterClasses(grille, [carre(0, 0, 4, 2)], 7)).toBeNull();
   });
 
+  it("compte un contour de 400 000 sommets comme le même contour simple", () => {
+    const cote = 100_000, dense: [number, number][] = [];
+    for (const [a, b] of [[[0, 0], [4, 0]], [[4, 0], [4, 2]], [[4, 2], [0, 2]], [[0, 2], [0, 0]]] as const)
+      for (let i = 0; i < cote; i++) dense.push([a[0] + ((b[0] - a[0]) * i) / cote, a[1] + ((b[1] - a[1]) * i) / cote]);
+    dense.push([0, 0]);
+    expect(compterClasses(grille, [dense])).toEqual(compterClasses(grille, [carre(0, 0, 4, 2)]));
+  });
+
   it("rend la part de chaque classe nommée par la légende publiée, le compte de cellules, la part couverte et le pas", async () => {
     // Grille 6 × 5 sur [0, 0, 6, 5] : 12 cellules A, 17 cellules B, une sans donnée ; 29 cellules au-dessus du seuil.
     const large = { largeur: 6, hauteur: 5, emprise: [0, 0, 6, 5] as const, nodata: -1, valeurs: Float32Array.from({ length: 30 }, (_, i) => (i < 12 ? 10 : i < 29 ? 20 : -1)) };

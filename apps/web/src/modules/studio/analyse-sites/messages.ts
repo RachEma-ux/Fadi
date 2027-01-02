@@ -822,6 +822,7 @@ export const MComparaison = {
   admissibiliteNonEvaluee: "Admissibilité : Non évaluée",
   aucuneContrainte: "Contraintes dures : aucune saisie",
   apercuIndisponible: "Aperçu géométrique indisponible.",
+  apercuLecture: "Lecture de l’aperçu géométrique…",
   apercu: {
     legende: "Légende des aperçus",
     variante: "Variante",

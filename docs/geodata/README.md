@@ -10,7 +10,7 @@ Formats remis, relus et refusés, avec leurs écarts : [allers-retours.md](aller
 | --- | --- | --- |
 | `GEODATA_ENABLED` | `false` ferme toute l'API GeoData (404) ; la page affiche alors ses états d'erreur. Désactivation fonctionnelle sans migration. | activé |
 | `GEODATA_FONDS` | Fonds raster autorisés, JSON `[{ "id": "plan-x", "libelle": "…", "tuiles": ["https://…/{z}/{x}/{y}.png"], "attribution": "…", "export": false, "zoomMax": 19 }]`. Ne déclarer qu'un fournisseur dont les conditions (usage, quotas, attribution, export) sont qualifiées. Une entrée invalide est ignorée. | fond neutre seul |
-| `GEODATA_TILE_RATE_LIMIT` | Requêtes de tuiles par minute et par adresse. | 3000 |
+| `GEODATA_TILE_RATE_LIMIT` | Requêtes de tuiles par minute et par adresse : tuiles vectorielles, étiquettes, images raster, terrain et courbes de niveau (X-257). Les autres requêtes GeoData gardent la limite de l'API (`API_RATE_LIMIT`, 300). | 3000 |
 
 Aucun géocodeur externe n'est appelé (D-GD-05) : recherche locale des unités et coordonnées « lon … lat … ».
 
@@ -188,6 +188,35 @@ recette uniquement), n'est pas embarqué dans l'image et ne doit jamais être pu
 Fiches de connecteur à la demande : `docs/geodata/sources/connecteurs/*.json` (règle du 22.12.2026, sources lues par
 zones à la demande sans version importée ; ce qu'elles qualifient et ce qu'elles ne qualifient pas :
 [CONNECTEURS-A-LA-DEMANDE.md](CONNECTEURS-A-LA-DEMANDE.md)).
+
+## Données lourdes hors du suivi Git (X-343)
+
+Les fichiers de données de 500 000 octets et plus de `sources/donnees/` ne sont plus suivis par Git, sauf ceux que la liste
+nomme dans `suivis` : ils restent des fichiers ordinaires du dépôt et n'entrent dans aucune archive. Les sources provisoires
+restent suivies : leurs droits ne sont pas établis, elles n'entrent jamais dans une archive publiée. `docs/geodata/donnees-lourdes.json` garde pour chacun son chemin, sa taille, son empreinte SHA-256 et son archive ;
+les fiches, qui portent la même empreinte, restent suivies et ne changent pas.
+
+- **Remettre les fichiers** : `npm run geodata:donnees`. La construction de l'API (donc l'image), les essais de l'API,
+  `npm run dev:api` et `npm run geodata:import-reference` le font d'eux-mêmes. Un fichier introuvable ou altéré arrête la
+  construction : une image sans lui marquerait ses données « retirées » en base.
+- **Emplacements**, dans l'ordre : `GEODATA_DONNEES_ARCHIVE` (archive ou dossier local, pour une machine sans réseau),
+  historique Git du clone, archive publiée (Release GitHub `donnees-geodata-<édition>`, en prérelease), version figée du
+  dépôt. Chaque octet est contrôlé, d'où qu'il vienne ; un fichier différent sur le disque n'est jamais écrasé. Avec plusieurs
+  archives et sans réseau, les extraire dans un même dossier et donner ce dossier.
+- **Image Docker** : elle ne voit ni l'historique Git ni `GEODATA_DONNEES_ARCHIVE` ; elle lit l'archive publiée, puis la
+  version figée. Ce téléchargement a sa propre couche, gardée en cache tant que la liste ne change pas : les déploiements
+  suivants ne téléchargent rien. Si le réseau manque alors que la couche n'est pas en cache, la construction s'arrête et la
+  version servie reste en place ; relancer suffit.
+- **Ajouter ou remplacer** un fichier lourd : le déposer à son chemin, puis
+  `npm run geodata:donnees -- --preparer donnees-geodata-<édition>`. L'archive est écrite à la racine (ignorée par Git) ; la
+  publier **avant** la PR sous l'adresse écrite dans la liste, en **prérelease** : la production ne lit que la dernière
+  Release complète. Une archive publiée n'est jamais remplacée ni supprimée. Elle porte `LICENCES.md`, tiré des
+  fiches, avec l'adresse de chaque licence ; un fichier sans fiche, dont la fiche refuse le partage ou dont la licence n'a
+  pas d'adresse connue de l'outil, est refusé.
+- **Retirer** un fichier, ou le remplacer par une édition de moins de 500 000 octets, que Git suit à nouveau :
+  `npm run geodata:donnees -- --retirer donnees/<fichier>`.
+- L'historique Git garde les anciennes copies : la copie de travail et les clones tronqués sont allégés, pas un clone
+  complet. Ne pas réécrire l'historique tant que l'archive `donnees-geodata-1` n'est pas publiée.
 
 ## Sources ouvertes livrées avec leurs données (D-GD-12)
 
@@ -484,6 +513,20 @@ territoriale, multi-indicateurs.
 Barre d'outils : « Mini-carte de situation » (Alt+M) montre l'emprise de la vue sur les limites administratives ; un clic
 y recentre la carte. « Imprimer la carte » (Alt+I) imprime une carte enregistrée, après le même contrôle des droits que
 l'export ; la mini-carte figure en encart si elle est affichée.
+
+## Export de la carte : image de taille choisie, feuille SVG ou PDF (E64, GEO-105, GEO-107, GEO-108)
+
+Volet « Exporter » d'une carte enregistrée. PNG : taille de la vue, 1 920 × 1 080, 2 560 × 1 440, 3 840 × 2 160 ou autre
+(480 à 8 000 pixels par côté) ; le fichier fait exactement cette taille, légende et attributions comprises. SVG et PDF :
+feuille A4 ou A3 en millimètres, à l'échelle, composée par le serveur (`POST /geodata/api/exports`, champ `feuille`) après
+le même contrôle des droits. Projection azimutale équidistante centrée sur la feuille ; l'écart d'échelle calculé s'affiche
+avant l'export, l'écart relu dans le fichier après. Le fond, les étiquettes, les hachures d'absence et la palette Colorgram
+n'y sont pas ; une couche matricielle est refusée par son nom. Débit : 20 feuilles par minute et par compte
+(`GEODATA_EXPORT_FEUILLE_RATE_LIMIT`). Aucun fichier n'est gardé au serveur.
+
+Textes du PDF hors de la police incorporée (arabe, tifinagh, chinois…) : le serveur les nomme dans `feuille.lignesImages` et
+leur garde une place ; le navigateur les dessine avec les polices de l'appareil (lettres liées, sens de lecture) et y met
+leur image à 1 200 points par pouce. Le texte reste copiable. Sans police pour ces lettres, l'export est refusé avec sa raison. Le SVG garde toujours le texte.
 
 ## Navigation territoriale (lot H, D-GD-28)
 

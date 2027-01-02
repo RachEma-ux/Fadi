@@ -2,14 +2,14 @@ import { libelleVersion, nomCouche, resumeSource } from "../etat/libelles-couche
 import { echecAxonometrie, type EchecAxonometrie } from "../etat/echec-axonometrie";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
+import { canonique, resoudreDessinPlan, CADRES_DIAGRAMME, lireModeCadreDiagramme, type Composition, type VueDiagramme } from "@parcours/geodata-model";
 import { calculs } from "../calculs";
 import type { LectureAxonometrieRecue, ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche, retirerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
 import { lireDiagramme, type LectureDiagramme } from "../etat/diagramme";
 import { AvisPerteRecit } from "./diagramme/AvisPerteRecit";
-import { adapterRecit, avecRecit, recitDe, type Recit } from "../etat/recit-diagramme";
+import { adapterRecit, avecRecit, avecVue, recitDe, vueDe, type Recit } from "../etat/recit-diagramme";
 import { legendesEffectives, totalEntrees } from "../etat/legende-effective";
 import { PanneauLegende, texteEntrees } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
@@ -34,6 +34,8 @@ type Reference = { id: string; revision: number };
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined;
   /** GDE-L12d : révision publiée ouverte dès le montage (adresse directe), relue avec les droits du lecteur. */
   revisionInitiale?: { id: string; revision: number } | undefined;
+  /** R1-064 : la fermeture consomme la révision de l'adresse ; la page le retient (le composant peut être démonté). */
+  onConsommer?: (() => void) | undefined;
   /** PLA-517 : révision de l'adresse refusée parce que la zone a changé, ouverte avec sa zone d'époque. */
   epoqueInitiale?: Reference | undefined; surFermeture?(): void;
   /** GDE-L12d r1 : retour à la page d'origine, sous le titre du dialogue (diagramme ouvert depuis son adresse). */
@@ -47,7 +49,7 @@ import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour, epoqueInitiale, surFermeture, ouvrirAuMontage }: Props) {
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerAxonometrie, revisionInitiale, retour, epoqueInitiale, surFermeture, ouvrirAuMontage, onConsommer }: Props) {
   const [ouvert, ouvrir] = useState(!!revisionInitiale);
   // Le bouton reçoit la main avant l'ouverture : la fermeture du dialogue la lui rendra.
   const bouton = useRef<HTMLButtonElement>(null);
@@ -56,8 +58,8 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
   useEffect(() => { if (revisionInitiale) ouvrir(true); }, [revisionInitiale?.id, revisionInitiale?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   // R1-064 : la révision de l'adresse ne s'ouvre qu'une fois ; refermé puis rouvert, le dialogue part à neuf.
   const cleInitiale = revisionInitiale ? `${revisionInitiale.id}~${revisionInitiale.revision}` : null;
-  const consommee = useRef<string | null>(null);
-  const initiale = revisionInitiale && consommee.current !== cleInitiale ? revisionInitiale : undefined;
+  const [consommeeIci, consommer] = useState<string | null>(null);
+  const initiale = revisionInitiale && consommeeIci !== cleInitiale ? revisionInitiale : undefined;
   useEffect(() => { if (epoqueInitiale) ouvrir(true); }, [epoqueInitiale]);
   const [zoneAnalytique,memoriser]=useState<string>();
   const cleZone=JSON.stringify([zone.id,zone.revision]);
@@ -72,7 +74,7 @@ export function DiagrammeEtude({ zone, composition, lectureAxonometrie, chargerA
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser} recitGarde={recitGarde} brouillonSynthese={brouillonSynthese}
       zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie} chargerAxonometrie={chargerAxonometrie} revisionInitiale={initiale ?? epoqueInitiale} epoqueInitiale={epoqueInitiale} retour={retour}
-      fermer={() => {consommee.current = cleInitiale;memoriser(undefined);recitGarde.current=undefined;brouillonSynthese.current=undefined;ouvrir(false);surFermeture?.();}} />, document.body)}
+      fermer={() => {if (initiale) { consommer(cleInitiale); onConsommer?.(); }memoriser(undefined);recitGarde.current=undefined;brouillonSynthese.current=undefined;ouvrir(false);surFermeture?.();}} />, document.body)}
   </>;
 }
 
@@ -240,6 +242,14 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
   const reperes3D = { centre: centre3D, annotations: notes.visibles, choisi: notes.note?.id, choisir: notes.choisir };
   const presentation = scene3D && (eclatement?.diagrammeId === scene3D.diagrammeId && eclatement.revision === scene3D.revision
     ? eclatement.presentation : { espacementM: scene3D.espacementM, actif: scene3D.espacementM > 0 });
+  const vueGardee = vueDe(etat), definitionCourante = etat.definition;
+  const vue3D = {
+    vue: vueGardee,
+    enregistree: !!vueGardee && !!r.lecture && canonique(vueDe(r.lecture) ?? null) === canonique(vueGardee),
+    figee: r.publie || !definitionCourante,
+    ...(definitionCourante && !r.publie && !r.occupe
+      ? { enregistrer: (v: VueDiagramme) => r.modifier({ ...etat, definition: avecVue(definitionCourante, v) }) } : {}),
+  };
   const afficher3D = demander3D && !echec3D && Vue3D && scene3D;
   const motifGlb = !r.lecture || r.modifie ? texteGlb.enregistrer : !demander3D ? texteGlb.ouvrirAxonometrie
     : !exportable(r, !!lu) || !afficher3D || !scene3D || scene3D.diagrammeId !== diagrammeId || scene3D.revision !== revision3D
@@ -381,8 +391,8 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
           utiliser={async (_, definition) => {
             if (courant.current !== etat || definition.gabarit.id !== "superposition" ||
                 definition.gabarit.version !== "1" || !plan.resoudre("superposition", false, "1").ok) return;
-            const { preuveInvalidee: _motif, recit: _deCote, ...base } = etat;
-            const suivant: Etat = { ...base, definition: avecRecit(definition, recitDe(etat), carte), feuille: { gabarit: "superposition", version: "1", terrain: null,
+            const { preuveInvalidee: _motif, recit: _deCote, vue: _vueDeCote, ...base } = etat;
+            const suivant: Etat = { ...base, definition: avecVue(avecRecit(definition, recitDe(etat), carte), vueDe(etat)), feuille: { gabarit: "superposition", version: "1", terrain: null,
               orientation: etat.feuille?.orientation ?? "paysage", legende: etat.feuille?.legende ?? "droite" } };
             r.modifier(suivant);
             relire(t => t + 1);
@@ -434,6 +444,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
               reperes={reperes3D} presentation={presentation} modifierPresentation={reglage => reglerEclatement({
                 diagrammeId: scene3D.diagrammeId, revision: scene3D.revision, presentation: reglage,
               })}
+              pointDeVue={vue3D}
               selectionner={selectionner3D} replier={motif => {
                 signalerEchec(motif);
                 choisirApercu("plan");
@@ -474,7 +485,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
             fermer={()=>afficher("calques")} actualiser={()=>afficher("revisions")}/>}
           {enExportGlb&&r.lecture&&presentation&&<ExportDiagramme key={r.lecture.id+":"+r.lecture.revision+":glb"}
             reference={{id:r.lecture.id,revision:r.lecture.revision}} calques={[]}
-            espacementGlb={presentation.actif?presentation.espacementM:0}
+            espacementGlb={presentation.actif?presentation.espacementM:0} vueGlb={vueDe(r.lecture)}
             fermer={fermerGlb} actualiser={()=>afficher("revisions")}/>}
           {vue==="annotations"&&!r.conflit&&<fieldset className="gd-edition" disabled={notes.lectureSeule||!lu}>
             <PanneauAnnotations outils={notes}/>

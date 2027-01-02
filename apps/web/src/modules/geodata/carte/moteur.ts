@@ -146,6 +146,13 @@ export interface MoteurCarte {
   retirerSommet(): number;
   /** Toutes les tuiles visibles sont-elles chargées (export sans trou) ? Attend au plus `delaiMs`. */
   attendreChargement(delaiMs: number): Promise<boolean>;
+  /** Taille de la carte à l'écran, en pixels CSS. */
+  taille(): { readonly largeur: number; readonly hauteur: number };
+  /**
+   * Redessine la carte à une autre taille et densité, au même centre et au même zoom, le temps de `f` (image de taille
+   * choisie, GEO-105) ; l'écran garde pendant ce temps l'image précédente, puis la carte reprend sa taille.
+   */
+  avecTaille<T>(taille: { readonly largeur: number; readonly hauteur: number }, densite: number, f: () => Promise<T>): Promise<T>;
   /** Image de la carte telle qu'affichée (canevas WebGL). */
   canevas(): HTMLCanvasElement;
   /** Emprise de la vue (ouest, sud, est, nord, WGS 84) pour la lecture de l'emprise (D-GD-40) ; null tant que la carte n'est pas prête. */
@@ -211,8 +218,8 @@ export interface MoteurCarte {
   afficherEntite(contour: unknown | null): void;
   /** Terrain haute résolution (TER-05) ; null : tout retiré. */
   afficherTerrain(t: AffichageTerrain | null): void;
-  /** Masque (ou rétablit) le contour territorial et le terrain (TER-05, hors carte enregistrée) le temps d'une capture ; résolu une fois la carte redessinée. */
-  masquerTerritoire(masque: boolean): Promise<void>;
+  /** Masque (ou rétablit) le contour territorial et le terrain (TER-05, hors carte enregistrée) le temps d'une capture ; `sitePrive` : site privé actif, zones de même étendue masquées et cadrage arrondi ; `altitude` : le calque d'altitude reste affiché, pour son image. Résolu une fois la carte redessinée. */
+  masquerTerritoire(masque: boolean, sitePrive?: { readonly zonesMasquees: readonly string[] } | null, altitude?: boolean): Promise<void>;
   /** Image de la mini-carte (impression), ou null si elle n'est pas affichée. */
   canevasMiniCarte(): HTMLCanvasElement | null;
   detruire(): void;

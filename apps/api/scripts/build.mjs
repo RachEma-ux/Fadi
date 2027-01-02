@@ -16,6 +16,7 @@ import { build } from "esbuild";
 import { readFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { recuperer } from "../../../scripts/geodata/donnees-lourdes.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -23,6 +24,10 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 // côté de lui dans node_modules ; intégré au bundle, il le chercherait à côté de dist/server.js.
 // earcut (GDE-L11) est intégré au bundle du serveur et de son travailleur : l'image de production n'en dépend pas.
 const external = [...Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter((name) => !name.startsWith("@parcours/") && name !== "earcut"), "occt-wasm"];
+
+// Données lourdes de GeoData, hors du suivi Git (X-343) : remises et vérifiées avant toute copie. Un fichier manquant
+// arrête la construction : une image sans lui marquerait ses données « retirées » en base.
+await recuperer();
 
 mkdirSync(join(root, "dist"), { recursive: true });
 await build({
@@ -38,7 +43,7 @@ await build({
   // résout vers leur fichier d'entrée pour qu'esbuild les compile.
   alias: {
     "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts"),
-    "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"),
+    "@parcours/core-geometry/police-pdf": join(root, "../../packages/core-geometry/src/police-pdf.ts"), "@parcours/core-geometry/soleil": join(root, "../../packages/core-geometry/src/soleil.ts"), "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"),
     "@parcours/geometry-exact": join(root, "../../packages/geometry-exact/src/index.ts"),
     "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"),
   },
@@ -61,7 +66,7 @@ await build({
   target: "node22",
   sourcemap: true,
   external,
-  alias: { "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"), "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts") },
+  alias: { "@parcours/geodata-model": join(root, "../../packages/geodata-model/src/index.ts"), "@parcours/core-geometry/police-pdf": join(root, "../../packages/core-geometry/src/police-pdf.ts"), "@parcours/core-geometry/soleil": join(root, "../../packages/core-geometry/src/soleil.ts"), "@parcours/core-geometry": join(root, "../../packages/core-geometry/src/index.ts"), "@parcours/domain-model": join(root, "../../packages/domain-model/src/index.ts") },
   logLevel: "info",
 });
 
@@ -79,6 +84,10 @@ for (const [from, to] of [
   ["../../docs/geodata/terrain", "dist/geodata-terrain"],
   // Table des familles du catalogue thématique, chargée en base par la migration (lib/geodata/catalogue-reference.ts).
   ["../../docs/workstreams/moteur-3d/GDE-L09-0-SOURCES.tsv", "dist/geodata-catalogue/GDE-L09-0-SOURCES.tsv"],
+  // Police incorporée aux PDF de GeoData (GEO-108) : la même que celle des feuilles de la Planche, licence à côté.
+  ["../web/public/polices/LiberationSans-Regular.ttf", "dist/polices/LiberationSans-Regular.ttf"],
+  ["../web/public/licences/liberation-sans/OFL.txt", "dist/polices/OFL.txt"],
+  ["../web/public/licences/liberation-sans/NOTICE.txt", "dist/polices/NOTICE.txt"],
 ]) {
   const src = join(root, from);
   if (!existsSync(src)) {

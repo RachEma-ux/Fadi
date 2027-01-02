@@ -1,4 +1,4 @@
-import type { Composition, DefinitionDiagramme } from "@parcours/geodata-model";
+import type { Composition, DefinitionDiagramme, VueDiagramme } from "@parcours/geodata-model";
 
 export type Recit = NonNullable<DefinitionDiagramme["presentation"]["timeline"]>;
 /** Chapitres touchés, nommés comme dans le lecteur : retirés, ou gardés sans l'un de leurs calques. */
@@ -26,6 +26,15 @@ export function adapterRecit(recit: Recit | undefined, carte: Composition): { re
     return couches.length ? [{ ...chapitre, couches }] : [];
   });
   return { ...(suite.length ? { recit: suite } : {}), ...(retires.length || reduits.length ? { perte: { retires, reduits } } : {}) };
+}
+
+/** Point de vue 3D du diagramme (GEO-100), gardé comme le récit quand la preuve est à refaire. */
+export const vueDe = (etat: { definition?: DefinitionDiagramme; vue?: VueDiagramme }): VueDiagramme | undefined =>
+  (etat.definition?.presentation as DefinitionDiagramme["presentation"] | undefined)?.vue ?? etat.vue;
+
+export function avecVue(definition: DefinitionDiagramme, vue: VueDiagramme | undefined): DefinitionDiagramme {
+  const { vue: _ancienne, ...presentation } = definition.presentation;
+  return { ...definition, presentation: { ...presentation, ...(vue ? { vue } : {}) } };
 }
 
 /** Preuve nouvelle posée sur un état : le récit mis de côté y retourne, il n'entre dans aucun calcul. */

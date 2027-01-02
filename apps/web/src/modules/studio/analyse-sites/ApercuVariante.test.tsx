@@ -1,9 +1,8 @@
-import type { ApercuVariantes } from "@parcours/domain-model";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { ApercuVariante, LegendeApercu } from "./ApercuVariante";
-import { chemin, longueurEchelle, situer, type ApercuDessine, type Traces } from "./apercu-variantes";
+import { chemin, longueurEchelle, situer, type ApercuDessine, type ApercuRecu, type Traces } from "./apercu-variantes";
 
 const carre = (x: number, y: number, cote: number): Traces => [[[x, y], [x + cote, y], [x + cote, y + cote], [x, y + cote], [x, y]]];
 const scenario = { id: "va", revision: "1" };
@@ -12,7 +11,7 @@ const apercu: ApercuDessine = {
   variantes: [{ scenario, etat: "dessinee", traces: carre(-140, -60, 60) }],
   couches: [{ etat: "dessinee", titre: "Couche d’exemple", libelle: "v2", emprise: "entiere", traces: carre(0, 0, 40) }],
 };
-const rendre = (recu: ApercuVariantes | null, choix = scenario) =>
+const rendre = (recu: ApercuRecu, choix = scenario) =>
   renderToStaticMarkup(<ApercuVariante apercu={recu} scenario={choix} nom="Ouest" />).replace(/\u00a0|\u202f/g, " ");
 const legende = (change: Partial<ApercuDessine>) =>
   renderToStaticMarkup(<LegendeApercu apercu={{ ...apercu, ...change }} />).replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
@@ -37,6 +36,8 @@ it("décrit la variante en texte : dimensions arrondies et place dans le cadre",
 it("garde le texte d'absence, avec un motif seulement quand il ne révèle rien", () => {
   const texte = (html: string) => html.replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
   const seul = "|Aperçu géométrique indisponible.|";
+  // Pendant la lecture, rien ne dit encore que l'aperçu manque.
+  expect(texte(rendre("lecture"))).toBe("|Lecture de l’aperçu géométrique…|");
   expect(texte(rendre(null))).toBe(seul);
   expect(texte(rendre({ etat: "indisponible" }))).toBe(seul);
   expect(texte(rendre(apercu, { id: "va", revision: "2" }))).toBe(seul);

@@ -46,7 +46,8 @@ export function parcoursNavigateur(modele: Modele, filtres: FiltresNavigateur, d
         masquee:o.masquee === true, masqueEffectif, verrouille, enfants:d ? Object.keys(d.contenu.occurrences).length : 0,
         deployee:filtre ? fils.length > 0 : ouverte, correspond, balise:o.balise, nomBalise:balise?.nom,
         couleurBalise:couleur && /^#[\da-f]{6}$/i.test(couleur) ? couleur : undefined });
-      resultat.push(...fils);
+      // Boucle plutôt que push(...fils) : un très gros contexte importé dépasserait la pile d'appels (B21).
+      for (const f of fils) resultat.push(f);
     }
     return resultat;
   };

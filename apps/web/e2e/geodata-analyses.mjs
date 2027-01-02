@@ -171,9 +171,20 @@ try {
       await p.evaluate(() => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f))));
       assert.equal(await stats.locator("[data-gd-analyse-densite]").count(), 0, "réponse tardive affichée");
       await stats.locator("[data-gd-analyse-calculer]").click();
-      await stats.locator(`[data-gd-analyse-densite='${b.v}'] [data-gd-analyse-rubrique]`).waitFor();
+      await stats.locator(`[data-gd-analyse-densite='${b.v}'] [data-gd-analyse-rubrique]`).first().waitFor();
       assert.equal(await stats.locator("[data-gd-analyse-densite-titre]").textContent(), b.t);
       assert.equal(await stats.locator("[data-gd-analyse-densite]").count(), 1);
+      // Le résultat écrit ses termes : numérateur (indicateur publié) et dénominateur (surface en km²), chacun avec sa source.
+      const densite = stats.locator(`[data-gd-analyse-densite='${b.v}']`);
+      for (const terme of ["numerateur", "denominateur"]) assert.equal(await densite.locator(`[data-gd-analyse-rubrique='${terme}']`).count(), 1, terme);
+      assert.match(await densite.locator("[data-gd-analyse-rubrique='denominateur']").innerText(), /km²/);
+      assert.match(await densite.locator("[data-gd-analyse-rubrique='denominateur']").innerText(), langue === "en" ? /Denominator/ : /Dénominateur/);
+      // Deux termes lus et pas de résultat : le motif dit la cause (période, dénominateur nul), jamais « mesure absente ».
+      const resultatDensite = await densite.locator("[data-gd-analyse-rubrique='densite-km2']").innerText();
+      console.log(`  densité ${langue} : ${resultatDensite.replace(/\s+/g, " ")}`);
+      assert.doesNotMatch(resultatDensite, /Mesure absente ou incomplète|Measure missing or incomplete/);
+      await densite.evaluate(e => e.scrollIntoView({ block: "start" }));
+      await p.screenshot({ path: join(sortie, `geodata-statistiques-${largeur}-${langue}.png`) });
       // Image de l'écran réel : section Climat en haut de la fiche, pièces manquantes ouvertes.
       await climat.evaluate(e => e.scrollIntoView({ block: "start" }));
       await p.screenshot({ path: join(sortie, `geodata-analyses-${largeur}-${langue}.png`) });

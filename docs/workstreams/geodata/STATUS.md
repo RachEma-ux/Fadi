@@ -56,6 +56,17 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
   essayés sur demande (GWS-510), dans la troisième PR groupée #964. Vérifié en local : typecheck web et API à 0,
   `npm run test:scripts` vert ; `geodata-terrain-services.test.ts` et `geodata-terrain-fond-mondial.test.ts` demandent la
   base de test et ne tournent qu'en CI. CI de #964 : fait foi.
+- **Vue 3D du diagramme : lignes, points de fuite, caméra du fichier, GEO-099, GEO-100, GEO-110 (25 décembre 2026)** — voies et
+  cours d'eau dessinés en 3D, d'une largeur constante à l'écran qui ne dit rien de leur largeur réelle ; vues à un et deux
+  points de fuite, œil toujours devant le diagramme, à une hauteur saisie et jamais proposée comme réelle ; la vue
+  s'enregistre avec le diagramme et se rouvre à l'identique ; le fichier GLB porte sa caméra. **Limite** : glTF ne décrit pas
+  un cadrage décalé, l'image du fichier est donc élargie, jamais coupée. **Vérifié localement** : modèle, serveur, écran,
+  recettes `gde-points-de-fuite`, `gde-axonometrie`, `gde-glb` et `geodata-source-diagramme-3d`. **Non joué ici** : DB-3 (CI).
+
+- **Ligne d'horizon depuis un point, GEO-082 (25 décembre 2026)** — par direction, l'obstacle qui monte le plus haut, un
+  volume haut derrière un bas compris ; export CSV avec provenance et référence verticale. Une hauteur absente rend la ligne
+  « non évaluée », à l'écran comme dans le fichier. **Vérifié localement** : cas calculé à la main, recette `geodata-terrain`.
+
 - **Contexte du site, PLA-480 à 487, 491, 502, 506 (25 décembre 2026)** — neuf fiches du catalogue thématique : voirie,
   hiérarchie routière et usages des bâtiments (mailles OpenStreetMap déjà lues par l'espace, sinon couche publiée qui couvre la
   zone) ; équipements, hydrographie, activités et contraintes (sources rattachées au registre) ; isochrones et accessibilité,
@@ -107,10 +118,10 @@ avec transport simulé passent. La recette complète avec base jetable reste à 
   précisée ». Le fond mondial lu à la demande suit la
   même règle depuis GWS-448. **Vérifié localement** : voir HANDOFF. **Non joué ici** :
   DB-3 (CI).
-- **Matrice V01, vingt-cinq lignes essayées (25 décembre 2026)** — un essai par ligne sur le critère écrit. Huit lignes
-  passent « recettée », dix-sept restent partielles avec ce qui manque ([note](V01-CLOTURE.md)). **Vérifié localement** :
+- **Matrice V01, vingt-cinq lignes essayées (25 décembre 2026)** — un essai par ligne sur le critère écrit. Douze lignes
+  passent « recettée », treize restent partielles avec ce qui manque ([note](V01-CLOTURE.md)). **Vérifié localement** :
   essais des modèles et de l'export 3D, recette `geodata-archimap` sur serveur et base réels. **Non joué ici** : DB-3 (CI).
-  Aucune fonction n'est ajoutée ; la parité avec ArchiMap reste non évaluée.
+  Quatre d'entre elles (D03, D04, V02, X06) le doivent à une fonction arrivée le même jour ; la parité avec ArchiMap reste non évaluée.
 
 - **Matrice V01, vingt-cinq lignes essayées (25 décembre 2026)** — un essai par ligne sur le critère écrit. Huit lignes
   passent « recettée », dix-sept restent partielles avec ce qui manque ([note](V01-CLOTURE.md)). **Vérifié localement** :
@@ -921,7 +932,7 @@ zone ». Critères, poids, bornes, seuils et hypothèses sont saisis par la pers
   téléchargée après contrôle du droit d'export de la version affichée.
 - Vue enregistrée : inclinaison (60 degrés au plus), globe, et miniature lue par le propriétaire seul.
 - Preuves : `packages/geodata-model/src/styles-vues.test.ts`, `archimap.test.ts` ; `apps/api/src/routes/geodata-styles.test.ts`
-  (DB-3) ; recette `apps/web/e2e/geodata-styles-vues.mjs` (deux comptes, FR 1 280 et EN 390 px), tranche `geodata`.
+  (DB-3) ; recette `apps/web/e2e/geodata-styles-vues.mjs` (deux comptes, FR 1 280 et EN 390 px), tranche `geodata-b`.
 
 ## Allers-retours par format · E71, PLA-126 (26 décembre 2026, Zurich)
 
@@ -930,3 +941,9 @@ zone ». Critères, poids, bornes, seuils et hypothèses sont saisis par la pers
 - Corrigé : les DXF du diagramme et des courbes déclarent le mètre ; un fichier SKP dit pourquoi il est refusé.
 - Preuves : `apps/api/src/routes/geodata-allers-retours.test.ts` (DB-3, GDAL) et `geodata-prix.test.ts`.
 - Reste (X02) : aucun DXF de la carte entière.
+## Export de carte · E64 (26 décembre 2026)
+
+- GEO-105 concerne l'image PNG à la taille demandée. GEO-107 et GEO-108 ajoutent les feuilles SVG et PDF à l'échelle,
+  avec les attributions et l'écart mesuré sur le fichier.
+- La recette `geodata-export-carte.mjs` contrôle les dimensions des fichiers et les distances contre PostGIS sur base
+  jetable. Le lot n'ajoute aucune migration.

@@ -1,4 +1,4 @@
-import { couleurPixel, originalColorgramPalette, PALETTES_RASTER, type PaletteV1 } from "@parcours/geodata-model";
+import { couleurPixel, octetsRecit, originalColorgramPalette, PALETTES_RASTER, RECIT_OCTETS_MAX, type PaletteV1 } from "@parcours/geodata-model";
 import { describe, expect, it } from "vitest";
 import {
   affichageChamp, bornesLegende, brouillonDepuis, coinsGrille, contenuRecit, deplacerEtape, erreurBrouillon, etapeBornee, etapeVide, fondRampe, grilleDuPas, imageGrille, indexPasPourInstant, instantsPossibles,
@@ -181,6 +181,15 @@ describe("Mes récits — brouillon (GWS-521)", () => {
     expect(erreurBrouillon(b)).toBeNull();
     expect(erreurBrouillon({ ...b, titre: " " })).toBe("Donnez un titre au récit.");
     expect(erreurBrouillon({ ...b, etapes: [...b.etapes, etapeVide("e2")] })).toBe("Donnez un titre à l'étape 2.");
+  });
+
+  it("la borne totale d'un récit est dite avant l'envoi ; juste en dessous, il part", () => {
+    const etapes = (n: number, texte: string) => Array.from({ length: n }, (_, i) => ({ ...etapeVide(`e${i}`), titre: "Titre", texte }));
+    const plein = { titre: "Récit", etapes: etapes(100, "a".repeat(1900)) };
+    expect(octetsRecit(contenuRecit(plein))).toBeLessThan(RECIT_OCTETS_MAX);
+    expect(erreurBrouillon(plein)).toBeNull();
+    // Un accent pèse deux octets : le même nombre de signes dépasse.
+    expect(erreurBrouillon({ ...plein, etapes: etapes(100, "é".repeat(1900)) })).toBe("Récit trop long : 200 ko au plus en tout. Raccourcissez des textes ou faites-en deux récits.");
   });
 
   it("ouvrir puis renvoyer un récit sans y toucher rend le même contenu, vue et instant compris", () => {

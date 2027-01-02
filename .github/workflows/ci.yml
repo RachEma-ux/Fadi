@@ -1414,7 +1414,7 @@ jobs:
       # Styles et vues : trait et hachures, galerie, partage entre deux comptes, bandes d'altitude, pose et miniature.
       # Crée des comptes : exclue de la préproduction.
       - name: Recette GeoData styles et vues — deux comptes, FR 1 280 et EN 390 px (apps/web/e2e/geodata-styles-vues.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/geodata-styles-vues node apps/web/e2e/geodata-styles-vues.mjs 2>&1 | tee -a e2e.log
@@ -1457,6 +1457,12 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
+      # GEO-100 : vues à 1 et 2 points de fuite, sélection en perspective, hauteur de l'œil refusée dite, barre d'une ligne à 390 px.
+      - name: Recette GeoData — points de fuite de la vue 3D, FR 1 280 et EN 390 px (apps/web/e2e/gde-points-de-fuite.mjs)
+        if: ${{ matrix.shard == 'geodata-b' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-points-de-fuite.mjs 2>&1 | tee -a e2e.log
       # STU-064 : repères 3D posés sur leur calque, éclaté puis rassemblé, vingt ouvertures sans objet WebGL restant.
       - name: Recette GeoData — repères dans l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-reperes-3d.mjs)
         if: ${{ matrix.shard == 'geodata-b' }}
@@ -1561,6 +1567,13 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-couverture-analyse.mjs 2>&1 | tee -a e2e.log
+      # GEO-105, GEO-107, GEO-108 : tailles des images, papier et échelle des feuilles SVG et PDF lus dans les fichiers, contre
+      # les distances de PostGIS ; données synthétiques, base jetable.
+      - name: Recette GeoData — export de la carte, image de taille choisie et feuilles à l'échelle (apps/web/e2e/geodata-export-carte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-export-carte node apps/web/e2e/geodata-export-carte.mjs 2>&1 | tee -a e2e.log
       # Zone en deux îlots avec un trou, contre PostGIS (essai T02) : données synthétiques, base jetable.
       - name: Recette Analyse d'une zone — trou et îlots contre PostGIS (apps/web/e2e/geodata-decoupage-trous-http.mjs)
         if: ${{ matrix.shard == 'complements' }}
@@ -2254,6 +2267,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-abords-presentation node apps/web/e2e/planche-abords-presentation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GEO-007 et GEO-034 — bâti du site masqué et compté dans une variante, revenu au départ, ponts à leur hauteur ou en tirets, FR 1 280 px et 390 px, EN 390 px (apps/web/e2e/planche-bati-site.mjs)
+        if: ${{ matrix.shard == 'planche-b' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-bati-site.mjs 2>&1 | tee -a e2e.log
       - name: Recette T12-6 — contexte depuis un jeu GeoData (Maj+T, Maj+W, mode Jeu de contexte), rôle déclaré ou à choisir, seules les couches prêtes lues, pose en un pas, état changé refusé, côté au format de la langue, FR 1 280 px et EN 390 px (apps/web/e2e/planche-contexte-jeu.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -3238,6 +3256,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-navigateur-f05 node apps/web/e2e/planche-navigateur-f05.mjs 2>&1 | tee -a e2e.log
+      - name: Recette B21 Navigateur sur un très gros arbre — affichage peu à peu, recherche et sélection sur tout l'arbre (apps/web/e2e/planche-navigateur-gros-arbre.mjs)
+        if: ${{ matrix.shard == 'planche-b' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-navigateur-gros-arbre node apps/web/e2e/planche-navigateur-gros-arbre.mjs 2>&1 | tee -a e2e.log
       - name: Recette F14 scènes par lots, série Dot 1-3 (apps/web/e2e/planche-f14-scenes-lots.mjs)
         if: ${{ matrix.shard == 'planche-b' }}
         run: |

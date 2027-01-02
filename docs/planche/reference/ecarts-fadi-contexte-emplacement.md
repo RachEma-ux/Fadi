@@ -82,6 +82,19 @@ Un mode n'est pas une commande : il n'a ni entrée au registre (`registre-sandbo
 - **Propriétés servies** : la route ne rend que les propriétés que la couche expose (`proprietes_exposees` de sa
   fiche), valeurs scalaires telles quelles ; rien n'est converti côté serveur.
 - **Hauteur** : les axes sont posés au sol du dessin (z = 0), sans drapage sur le terrain chargé.
+- **Ponts (GEO-034)** : une voie est un pont si elle porte la balise `bridge` (autre que `no`), ou `pont` = « oui », écrit
+  par la lecture à l'emprise pour chaque voie ; si aucune voie lue ne le dit, les ponts sont « non évalués », pas absents.
+  **Hauteur au-dessus de la voie franchie** : du seul attribut `maxheight:physical` (hauteur libre physique sous
+  l'ouvrage), en mètres, porté par la voie qui passe dessous ; le pont y est posé, un montant à chaque bout. `height`
+  désigne sur un pont la hauteur de l'ouvrage, `layer` un ordre de superposition et `maxheight` une limite de
+  circulation : aucun des trois ne donne la hauteur du pont. Voie franchie en tunnel, relevé absent, illisible, relevés
+  différents ou voie qui passe sous plusieurs ponts : hauteur « non évaluée », tracé en tirets, à plat. Les tirets sont un
+  dessin, sans mesure de l'ouvrage. Une zone lue avant cette balise reste muette sur ses ponts jusqu'à sa relecture.
+- **Bâti du site (GEO-007)** : dans une variante, le panneau « Variantes » compte et masque les bâtiments du contexte qui
+  ont une surface commune avec la limite cadastrale posée. Un contact (moins de 2 cm, l'arrondi des coordonnées lues) ne
+  compte pas. La variante masque le groupe entier du contexte et porte une copie sans ces bâtiments : le contexte de la
+  base n'est jamais modifié, « Réafficher » et la base le ramènent, « Retenir » ne l'efface pas. Un contexte rechargé
+  refait le compte des variantes qui masquaient. Un contexte posé avant ce lot est à recharger pour être compté.
 - **Bornes** : côté ≤ 1 000 m dans la Planche et emprise ≤ 0,02° (vérifiée aussi dans la Planche ; le serveur admet une
   marge d'arrondi de 1e-6°, une emprise écrite pile à 0,02° restant valide), 5 000 objets côté serveur ; tenue de la
   lecture, pas des règles métier. Solution provisoire validée pour P. 118 bis (sélection par l'utilisateur plus tard).

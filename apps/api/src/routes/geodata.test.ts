@@ -1519,6 +1519,23 @@ describe("GEO 09 — exports", () => {
     expect((await alice.client.post(`${API}/admin/versions/${libre.versionId}/retirer`).send({ motif: "Droits retirés (essai)" })).status).toBe(200);
     expect((await alice.client.get(ok.body.fiche)).status).toBe(410);
   });
+  it("couche supprimée ou fermée depuis : le refus dit laquelle des deux et son rang, ni identifiant ni titre fermé", async () => {
+    const alice = await compte("gd-absente@example.com");
+    const libre = await publierReference({ cle: "libre-absente" });
+    const fermee = await publierReference({ cle: "fermee-absente" });
+    const comp = composition(libre.coucheId, libre.versionId);
+    const c = await alice.client.post(`${API}/cartes`).send({ nom: "Carte absente", composition: { ...comp, couches: [comp.couches[0], { ...comp.couches[0], coucheId: fermee.coucheId, versionId: fermee.versionId }] } });
+    expect(c.status).toBe(201);
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Retrait (test)' WHERE id = $1", [fermee.versionId]);
+    const exporter = async () => (await alice.client.post(`${API}/exports`).send({ carteId: c.body.id, revisionAttendue: 1 })).body;
+    expect(await exporter()).toMatchObject({ etat: "refuse", refus: [{ titre: "Couche visible n° 1 en partant du haut", titreInterface: true, motif: "Couche non accessible : retirez-la de la carte avant d'exporter." }] });
+    // Une couche dont la ligne n'existe plus : seule la composition de la carte la cite encore.
+    await pool.query("UPDATE geodata_cartes SET composition = jsonb_set(composition, '{couches,0,coucheId}', '\"gdcou_absente\"') WHERE id = $1", [c.body.id]);
+    const { refus } = await exporter();
+    expect(refus.map((r: { titre: string; motif: string }) => [r.titre, r.motif])).toEqual([
+      ["Couche visible n° 2 en partant du haut", "Couche supprimée : retirez-la de la carte avant d'exporter."],
+      ["Couche visible n° 1 en partant du haut", "Couche non accessible : retirez-la de la carte avant d'exporter."]]);
+  });
   it("fond d'un fournisseur réglé dans le navigateur (D-GD-15) : carte enregistrée (identifiant seul), export refusé et motivé", async () => {
     const alice = await compte("gd-fond@example.com");
     const libre = await publierReference({ cle: "libre-fond" });
@@ -2035,6 +2052,9 @@ describe("découpage territorial en base (lot H, D-GD-28)", () => {
       ["Port de l'Essai", "rech-lieux", "rech-lieux", "Attribution rech-lieux", "1001", ["Région du Nord"]],
       ["Port de l'Essai", "rech-lieux", "rech-lieux", "Attribution rech-lieux", "2001", ["Région du Sud"]],
       ["Port du large", "rech-lieux", "rech-lieux", "Attribution rech-lieux", null, null]]);
+    // Un lieu dont le code est celui d'une unité posée ailleurs est un autre lieu ; au même endroit, c'est l'unité.
+    await publierLimites("rech-codes", [{ code: "1001", nom: "Phare lointain", x: -20, y: 20, d: 0.01 }, { code: "2001", nom: "Phare voisin", x: -7, y: 30, d: 0.01 }]);
+    expect((await chercher("phare")).lieux.map((l) => l.nom)).toEqual(["Phare lointain"]);
     // La saisie commence un mot, jamais au milieu ; ponctuation seule : rien.
     expect((await chercher("ssai")).unites).toEqual([]);
     expect(await chercher("%_'-")).toEqual({ unites: [], lieux: [], suite: false });

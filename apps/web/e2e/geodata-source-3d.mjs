@@ -103,7 +103,7 @@ try {
           }
         }
         // Mode Profil / Coupe : aucun relief publié dans cette recette.
-        if (methode === "GET" && url.pathname === `${api}terrain/jeux`) return route.fulfill({ json: { jeux: [] } });
+        if (url.pathname === `${api}terrain/jeux`) return route.fulfill({ json: { jeux: [] } });
         if (methode === "GET" && Object.hasOwn(fixtures ?? {}, cle)) {
           const json = fixtures[cle];
           if (cle === cheminCatalogue && retard) await retard.promise;

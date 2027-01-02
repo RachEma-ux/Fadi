@@ -453,7 +453,6 @@ export const MESSAGES_FLUX = {
   motifDouble: "Échéancier : une seule échéance par période.",
 } as const;
 
-/** ECO-L05 : diagnostic territorial (onglet Données) et demande potentielle (onglet Analyser). */
 /** PLA-151 : reprise d'une population légale publiée par GeoData. */
 export const MESSAGES_POPULATION = {
   titre: "Population du recensement",
@@ -473,6 +472,7 @@ export const MESSAGES_POPULATION = {
   decoupage: "{0}, {1}, code {2}",
 } as const;
 
+/** ECO-L05 : diagnostic territorial (onglet Données) et demande potentielle (onglet Analyser). */
 export const MESSAGES_DIAGNOSTIC = {
   titre: "Diagnostic territorial",
   intro: "Territoires et indicateurs déclarés pour l’étude. Une valeur sans source ni hypothèse justifiée reste non évaluée.",
