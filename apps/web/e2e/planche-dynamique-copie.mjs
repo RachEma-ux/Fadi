@@ -152,16 +152,20 @@ const cliquer = async (id) => {
   if (await outil.count()) await outil.first().click();
   else await page.keyboard.press("Control+Shift+F");
   await page.waitForFunction(() => window.fadiPlanche.outil() === "interagir");
-  const p = await page.evaluate((i) => {
+  // Au téléphone, la barre d'actions couvre le haut du dessin : la première pièce de la copie que rien ne couvre.
+  const centres = await page.evaluate((i) => {
     const m = window.fadiPlanche.modele();
     const mul = (M, q) => ({ x: M[0] * q.x + M[1] * q.y + M[2] * q.z + M[3], y: M[4] * q.x + M[5] * q.y + M[6] * q.z + M[7], z: M[8] * q.x + M[9] * q.y + M[10] * q.z + M[11] });
-    const o = m.racine.occurrences[i];
-    const t = Object.values(m.definitions[o.definition].contenu.occurrences)[2];
-    const pts = Object.values(m.definitions[t.definition].contenu.sommets).map((s) => mul(o.transformation, mul(t.transformation, s.position)));
-    const c = (k) => (Math.min(...pts.map((q) => q[k])) + Math.max(...pts.map((q) => q[k]))) / 2;
-    return window.fadiPlanche.versEcran({ x: c("x"), y: c("y"), z: c("z") });
+    const o = m.racine.occurrences[i], pieces = Object.values(m.definitions[o.definition].contenu.occurrences);
+    return [pieces[2], ...pieces.filter((_, k) => k !== 2)].map((t) => {
+      const pts = Object.values(m.definitions[t.definition].contenu.sommets).map((s) => mul(o.transformation, mul(t.transformation, s.position)));
+      const c = (k) => (Math.min(...pts.map((q) => q[k])) + Math.max(...pts.map((q) => q[k]))) / 2;
+      return window.fadiPlanche.versEcran({ x: c("x"), y: c("y"), z: c("z") });
+    });
   }, id);
   const cadre = await page.locator("[data-planche-vue] canvas").first().boundingBox();
+  const p = await page.evaluate(([l, x, y]) => l.find((p) => document.elementFromPoint(x + p.x, y + p.y)?.tagName === "CANVAS") ?? null, [centres, cadre.x, cadre.y]);
+  if (!p) throw new Error(`${id} : aucune pièce visible à toucher`);
   if (TELEPHONE) await page.touchscreen.tap(cadre.x + p.x, cadre.y + p.y);
   else await page.mouse.click(cadre.x + p.x, cadre.y + p.y);
 };
