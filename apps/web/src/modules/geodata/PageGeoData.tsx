@@ -1082,9 +1082,9 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
   }
 
   /** Le moteur se charge à part : une carte peut être reçue avant lui, sa caméra l'attend alors. */
-  function montrerCamera({ lon, lat, zoom, cap }: Camera) {
-    if (moteur.current) moteur.current.allerA({ lon, lat, zoom, cap });
-    else cameraAttendue.current = { lon, lat, zoom, cap };
+  function montrerCamera(camera: Camera) {
+    if (moteur.current) moteur.current.allerA(camera);
+    else cameraAttendue.current = camera;
   }
 
   function placerCamera(camera: Camera) {
