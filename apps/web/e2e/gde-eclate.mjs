@@ -75,6 +75,7 @@ function observerWebGL() {
 }
 
 const recette = await createServer({
+  appType: "custom",
   root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, esbuild: { jsx: "automatic" },
   server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/gde-axonometrie-hote.tsx"] },
 });

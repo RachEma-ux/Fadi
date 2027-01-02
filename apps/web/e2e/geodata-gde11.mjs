@@ -19,7 +19,7 @@ const calque = {coucheId:couche.id,versionId:couche.version.id,visible:true,filt
 const carte = {id:"temoin",nom:zone.nom,revision:2,etat:"active",composition:{fond:"neutre",couches:[calque]},
   disponibilite:{[couche.id]:{etat:"disponible"}}};
 const objet = {code:"objet-recueilli",nom:zone.nom};
-const serveur = await createServer({root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
+const serveur = await createServer({appType:"custom",root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,
   esbuild:{jsx:"automatic"},server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{force:true,entries:["e2e/geodata-gde11-hote.tsx"]}});
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
