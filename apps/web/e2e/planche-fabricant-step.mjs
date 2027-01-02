@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 import { interceptionStable } from "./lib-interception-stable.mjs";
+import { attendrePlancheAffichee } from "./lib-attente.mjs";
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const out = process.env.OUT ?? "atelier-captures/planche-fabricant-step";
@@ -82,7 +83,7 @@ async function tester(mobile) {
     await menu.click();
     await page.locator("[data-planche-menu-item='ouvrir']").click();
     await page.locator(`[data-planche-ouvrir-compte='${id}']`).or(page.locator(`[data-planche-ouvrir='${id}']`)).first().click();
-    await page.waitForFunction((nom) => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === nom, id);
+    await attendrePlancheAffichee(page, id);
     const pas = await page.evaluate(() => window.fadiPlanche.pas());
     const panneau = page.locator("[data-planche-fabricant]");
     const entree = page.locator("[data-planche-import-fabricant-entree]");

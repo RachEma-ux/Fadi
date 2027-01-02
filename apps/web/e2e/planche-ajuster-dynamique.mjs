@@ -72,7 +72,10 @@ try{
   await vue.focus();await p.keyboard.press("Control+Shift+Space");await p.keyboard.press("Shift+q");
   await p.locator("[data-planche-deux-temps-commande='ajuster-face-dynamique']").waitFor();
   await p.keyboard.press("a");
-  const d=p.locator("[data-planche-ajuster-dynamique]");await d.waitFor();await d.locator("[data-ajustement-mode]").selectOption("entre");
+  const d=p.locator("[data-planche-ajuster-dynamique]");await d.waitFor();
+  // Le panneau ouvert avec l'ajustement prend de la place : le dessin est recadré à côté de lui, faces visées à découvert.
+  await vue.focus();await p.keyboard.press("Shift+z");
+  await d.locator("[data-ajustement-mode]").selectOption("entre");
   const avant=await modele();
   const secondeAttendue=d.getByText(/Désignez la face parallèle opposée|Pick the opposite parallel face/i);
   const refus=d.locator("[data-ajustement-refus]");

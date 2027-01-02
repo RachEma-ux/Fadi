@@ -11,6 +11,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { tsImport } from "tsx/esm/api";
+import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { semer } from "./lib-etagere-dynamique.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
@@ -120,8 +121,10 @@ const vuePlanche = page.locator("[data-planche-vue] canvas").first();
 const cliquer = async (x, y) => { const c = await vuePlanche.boundingBox(); await page.mouse.click(c.x + c.width * x, c.y + c.height * y); };
 /** Clique le toit : le champ X montre alors le point désigné. */
 const pointerToit = async () => {
-  for (const [x, y] of [[0.37, 0.36], [0.42, 0.38], [0.33, 0.35], [0.45, 0.42]]) {
-    await cliquer(x, y);
+  // Points du modèle, au milieu de chaque pan : le clic suit le toit quelle que soit la perspective de la vue.
+  for (const point of [{ x: 2, y: -0.5, z: 2.8 }, { x: 2, y: 0.5, z: 2.8 }, { x: 1, y: -0.5, z: 2.8 }]) {
+    const c = await pointVisiblePlanche(page, point);
+    await page.mouse.click(c.x, c.y);
     if (await barre.locator("[data-planche-lucarne-champ='x']").getAttribute("placeholder")) return true;
   }
   return false;

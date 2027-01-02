@@ -962,6 +962,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/calcul-coupure-reseau node apps/web/e2e/calcul-coupure-reseau.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Serveur arrêté — page rechargée sans réseau, dessin intact, tracé hors ligne reçu au retour, mise à jour d'un ancien service worker, version suivante jamais masquée (apps/web/e2e/hors-ligne-serveur-arrete.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/hors-ligne-serveur-arrete node apps/web/e2e/hors-ligne-serveur-arrete.mjs 2>&1 | tee -a e2e.log
       - name: Recette du corpus S6 — étude à variantes et révisions créée par l'API, têtes, dossier et contrôles conformes à l'oracle (apps/web/e2e/studio-corpus-s6.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
