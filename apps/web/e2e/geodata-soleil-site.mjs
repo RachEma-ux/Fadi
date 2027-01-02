@@ -30,6 +30,7 @@ execFileSync("node", ["--import", "tsx", "src/db/geodata-gde-catalogue.ts"], { c
 npmApi("geodata:import-reference", "--fiche", "nasa-power-mar-irradiation", "--livraison", "--archiver");
 
 const vite = await createServer({
+  appType: "custom",
   root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, esbuild: { jsx: "automatic" },
   server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/geodata-gde-catalogue-hote.tsx"] },
 });

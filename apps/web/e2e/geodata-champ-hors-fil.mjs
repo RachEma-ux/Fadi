@@ -25,7 +25,7 @@ const champ = { ...resume, couche: { id: resume.id, revision: "r1", sorte: "scal
 // Échelle commune à tous les pas, calculée par la fonction du modèle, comme celle que l'API sert.
 champ.legende = { unite: resume.unite, pas: champ.couche.pas.length, ...echelleCommune(champ.couche.pas.map((p) => p.grille)) };
 
-const serveur = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
+const serveur = await createServer({ appType: "custom", root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
   esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/geodata-champ-hors-fil-hote.tsx"] } });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
