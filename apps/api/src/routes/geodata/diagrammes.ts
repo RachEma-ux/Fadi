@@ -6,6 +6,7 @@ import {
   schemaFeuillePlan, composerPlan, diagrammeZone, motifsPlan, type MotifGabaritPlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
   validerComposition, crsDiagramme, type Composition, type ContexteDiagramme, type LectureAxonometrieTransmise, type SourceDiagramme,
 } from "@parcours/geodata-model";
+import { declarationsOpposables } from "../../lib/geodata/pieces-reperes.js";
 import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
 import { metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
@@ -228,7 +229,7 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
 const clePreuve = z.strictObject({ coucheId:identifiant, indicateurId:identifiant, code:schemaCodeRepere });
 type ClePreuve = z.infer<typeof clePreuve>;
 const PAGE_REPERES = 100;
-async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition, demandes?:ClePreuve[], recherche?:string) {
+async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition, demandes?:ClePreuve[], recherche?:string, verrou=false) {
   const {rows:[zone]}=await db.query(`SELECT ST_X(pt) AS x,ST_Y(pt) AS y FROM
     (SELECT ST_PointOnSurface(geom) AS pt FROM geodata_zones WHERE id=$1 AND espace_id=$2
       AND NOT geometrie_reparee AND ST_YMax(geom)<85 AND ST_YMin(geom)>-85 AND ST_XMax(geom)-ST_XMin(geom)<180) z`,
@@ -237,11 +238,12 @@ async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Compos
   const options:{coucheId:string;versionId:string;preuve:PreuveRepere}[]=[];
   // Couches dont la liste est coupée : l'interface le dit et la recherche atteint la suite.
   const suite:string[]=[];
-  const {rows}=await db.query(`SELECT c.id,c.version_id,s.titre,v.qualification,
-      v.espace_id IS NULL AS commune,v.controles->'annotations' AS declarations
+  const {rows}=await db.query(`SELECT c.id,c.version_id,s.titre,v.qualification
     FROM geodata_couches c JOIN geodata_versions v ON v.id=c.version_id
     JOIN geodata_sources s ON s.id=v.source_id WHERE c.id=ANY($1::text[]) ORDER BY c.id`,
     [carte.couches.map(k=>k.coucheId)]);
+  // Une preuve dont la pièce justificative est retirée n'est ni proposée ni relue ; les autres restent.
+  const opposables=await declarationsOpposables(db,rows.map(c=>c.version_id as string),verrou);
   for (const c of rows) {
     const k=carte.couches.find(x=>x.coucheId===c.id && x.versionId===c.version_id);
     exiger(k);
@@ -251,7 +253,8 @@ async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Compos
       if(lu.success)options.push({coucheId:k.coucheId,versionId:k.versionId,preuve:lu.data});
     };
     proposer({statut:"illustratif",source:c.titre});
-    if(!c.commune||!c.declarations||k.filtre)continue;
+    const declarations=opposables.get(c.version_id);
+    if(!declarations||k.filtre)continue;
     // Pour la validation, interroger uniquement les couples demandés sur cette
     // couche. Une liste vide ne doit jamais basculer sur la première page.
     const cibles=demandes?.filter(d=>d.coucheId===k.coucheId);
@@ -266,12 +269,12 @@ async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Compos
         AND i.id=ANY($4::text[])
         AND ($5::text[] IS NULL OR (i.id,v.code) IN (SELECT * FROM unnest($5::text[],$6::text[])))
         AND ($8::text IS NULL OR strpos(lower(i.titre),lower($8::text))>0 OR strpos(lower(v.code),lower($8::text))>0)
-      ORDER BY i.id,v.code LIMIT $7`,[k.coucheId,zoneId,p.espaceId,Object.keys(c.declarations),
+      ORDER BY i.id,v.code LIMIT $7`,[k.coucheId,zoneId,p.espaceId,[...declarations.keys()],
         cibles?.map(d=>d.indicateurId)??null,cibles?.map(d=>d.code)??null,cibles ? null : PAGE_REPERES+1,recherche??null]);
     if(!cibles && candidats.rows.length>PAGE_REPERES)suite.push(k.coucheId);
     for(const r of cibles ? candidats.rows : candidats.rows.slice(0,PAGE_REPERES)){
-      const attestation=c.declarations[r.id];
-      if(!attestation || attestation.statut==="illustratif" ||
+      const attestation=declarations.get(r.id);
+      if(!attestation ||
         (r.nature==="calcule")!==(attestation.statut==="calcule"))continue;
       proposer({statut:attestation.statut,versionMethode:attestation.versionMethode,
         indicateurId:r.id,code:r.code,titre:r.titre,unite:r.unite,valeur:r.valeur,
@@ -281,11 +284,11 @@ async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Compos
   return {ancre:[zone.x,zone.y],options,suite};
 }
 
-async function verifierReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition,annotations:AnnotationPlan[]){
+async function verifierReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition,annotations:AnnotationPlan[],verrou=false){
   if(!annotations.length)return;
   const cibles=annotations.flatMap(({coucheId,repere:{preuve}})=>preuve && preuve.statut!=="illustratif"
     ? [{coucheId,indicateurId:preuve.indicateurId,code:preuve.code}] : []);
-  const {options}=await catalogueReperes(db,p,zoneId,carte,cibles);
+  const {options}=await catalogueReperes(db,p,zoneId,carte,cibles,undefined,verrou);
   const {rows:[r]}=await db.query(`SELECT bool_and(ST_Covers(z.geom,ST_SetSRID(ST_MakePoint(x,y),4326))) AS ok
     FROM geodata_zones z CROSS JOIN unnest($3::float8[],$4::float8[]) AS a(x,y)
     WHERE z.id=$1 AND z.espace_id=$2`,[zoneId,p.espaceId,annotations.map(a=>a.position[0]),annotations.map(a=>a.position[1])]);
@@ -408,7 +411,7 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false,cle?: str
   const carte = validation.composition;
   const couches = await preuves(db,p.espaceId,carte);
   await verifierFeuille(db,p,zone,carte,couches,s.feuille);
-  await verifierReperes(db,p,s.zoneId,carte,s.annotations??[]);
+  await verifierReperes(db,p,s.zoneId,carte,s.annotations??[],true);
   const id = s.precedent?.id ?? idDuDiagramme(p,cle);
   const numero = (s.precedent?.revision ?? 0) + 1;
   const appliquee=lireDefinitionDiagramme(s.definition);
