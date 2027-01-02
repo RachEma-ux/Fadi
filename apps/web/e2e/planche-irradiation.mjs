@@ -19,6 +19,7 @@ import { chromium } from "playwright";
 import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-irradiation";
@@ -48,7 +49,7 @@ function epw({ lat = 46.2, lon = 6.15, heures = 8760, manquante = false, diffus 
   return Buffer.from([...l.slice(0, 8 + heures)].join("\r\n"), "utf8");
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich", acceptDownloads: true }));
 // Travailleurs d'irradiation démarrés et arrêtés ; lecture d'un fichier retenue à la demande (lecture lente d'un vrai disque).
 await context.addInitScript(() => {

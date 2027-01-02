@@ -7,6 +7,7 @@
  */
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const PASSAGES = (process.env.PASSAGES ?? "1280-fr,1280-en").split(",");
@@ -15,7 +16,7 @@ const check = (nom, ok, detail = "") => { console.log(`${ok ? "✓" : "✗"} ${p
 const p2 = (x, y) => ({ x, y, frame: "local", unit: "m" });
 const m = (value) => ({ value, unit: "m" });
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const compte = await browser.newContext();
 const accueil = await compte.newPage();
 await inscrireDansLaPage(accueil, `tardives-${Date.now()}-${process.pid}@example.com`, "modifier-pass-123", BASE);

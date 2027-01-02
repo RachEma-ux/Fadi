@@ -9,6 +9,7 @@ import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { deplierSection } from "./lib-gde-sections.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 function triangle(cote) {
   const origine=[0,0];
@@ -37,7 +38,7 @@ const serveur = await createServer({ root:fileURLToPath(new URL("../",import.met
   esbuild:{jsx:"automatic"}, server:{host:"127.0.0.1",port:0,hmr:false}, optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]} });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
-const navigateur = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});
+const navigateur = interceptionStable(await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]}));
 try {
   for (const [lang,width,existant,analytique] of [["fr",1280,true,true],["en",390,true,true],["fr",1280,true],["en",390,true],["fr",1280],["en",390],["fr",390],["en",1280]]) {
     const page = await navigateur.newPage({viewport:{width,height:width===390 ? 664 : 900}});

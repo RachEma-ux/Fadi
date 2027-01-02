@@ -3,6 +3,7 @@ import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { deplierSection } from "./lib-gde-sections.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 // T08, valeurs et géométrie synthétiques réservées à cette recette.
 function triangle(cote){const o=[0,0];return [o,[0,cote],[cote,cote],o];}
 const zone={id:"t08",revision:1,nature:"zone",nom:"Témoin synthétique T08",geometrieReparee:false,
@@ -19,7 +20,7 @@ const serveur=await createServer({root:fileURLToPath(new URL("../",import.meta.u
   esbuild:{jsx:"automatic"},server:{host:"127.0.0.1",port:0,hmr:false},optimizeDeps:{force:true,entries:["e2e/geodata-g17-hote.tsx"]}});
 await serveur.listen();
 const origine=serveur.resolvedUrls.local[0];
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});
+const browser=interceptionStable(await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]}));
 const ecarts=[];
 try{
   for(const lang of ["fr","en"])for(const width of [1280,390]){

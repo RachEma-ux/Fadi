@@ -13,6 +13,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-references";
@@ -30,7 +31,7 @@ function obj(l, p, h) {
   return Buffer.from(`# relevé de récolement\n${v.map((x) => `v ${x.join(" ")}`).join("\n")}\n${f.map((x) => `f ${x.join(" ")}`).join("\n")}\n`);
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
 const page = await context.newPage();
 // Interception du sélecteur de fichier active dès la création de la page : sans cet écouteur, Playwright ne l'active

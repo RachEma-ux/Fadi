@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { preparerMntK1 } from "./lib-k1-mnt.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 assert.equal(process.env.FADI_RECETTE_JETABLE, "oui");
 const base = new URL(process.env.BASE_URL).origin;
@@ -135,7 +136,7 @@ async function ouvrirSection(page, nom) {
 const resume = (page, nom) => section(page, nom).locator(":scope > summary .planche-section-resume");
 const espaces = (t) => t.replace(/[\s\u202f\u00a0]+/gu, " ").trim();
 
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH }));
 try {
   for (const langue of ["fr", "en"]) for (const width of [1280, 390]) {
     const en = langue === "en";
