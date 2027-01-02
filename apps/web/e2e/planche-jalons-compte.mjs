@@ -16,7 +16,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { attendu } from "./lib-attente.mjs";
+import { attendrePlancheAffichee, attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { interceptionStable } from "./lib-interception-stable.mjs";
 
@@ -104,7 +104,7 @@ function outils(page) {
       const sel = duCompte ? `[data-planche-ouvrir-compte='${id}']` : `[data-planche-ouvrir='${id}']`;
       if ((await page.locator(sel).count()) === 0) await page.locator("[data-planche-menu-item='ouvrir']").click();
       await page.locator(sel).click();
-      await page.waitForTimeout(1200);
+      await attendrePlancheAffichee(page, id);
     },
   };
 }

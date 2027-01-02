@@ -69,11 +69,17 @@ const clavier = async () => {
 };
 
 const original = await lire([copie]), place = await ecran(milieu(original)), ouvrir = await ecran(milieu(await lire([groupe])));
-// Un point du dessin sans objet ni panneau par-dessus, cherché à chaque clic : la barre d'actions change de taille.
-const trouverVide = () => page.evaluate(({ x, y, width, height }) => {
-  for (let v = 0.05; v < 0.95; v += 0.05) for (const u of [0.5, 0.4, 0.6, 0.3]) { const p = { x: x + width * u, y: y + height * v }; if ([-20, 0, 20].every((d) => document.elementFromPoint(p.x + d, p.y + d)?.tagName === "CANVAS")) return p; }
-  return null;
-}, cadre);
+// Un point du dessin sans objet ni panneau par-dessus, cherché à chaque clic : la barre d'actions change de taille, et un
+// trait à portée du doigt (22 px) donnerait le menu de l'objet.
+const trouverVide = async () => {
+  const coins = [];
+  for (const p of [...(await lire([groupe])), ...original]) coins.push(await ecran(p));
+  const objets = { g: Math.min(...coins.map((p) => p.x)) - 30, d: Math.max(...coins.map((p) => p.x)) + 30, h: Math.min(...coins.map((p) => p.y)) - 30, b: Math.max(...coins.map((p) => p.y)) + 30 };
+  return page.evaluate(({ x, y, width, height, objets }) => {
+    for (let v = 0.05; v < 0.95; v += 0.05) for (const u of [0.5, 0.4, 0.6, 0.3]) { const p = { x: x + width * u, y: y + height * v }; if ((p.x < objets.g || p.x > objets.d || p.y < objets.h || p.y > objets.b) && [-20, 0, 20].every((d) => document.elementFromPoint(p.x + d, p.y + d)?.tagName === "CANVAS")) return p; }
+    return null;
+  }, { ...cadre, objets });
+};
 /** Clic droit à la souris, appui long au doigt. */
 const menuEn = async (p) => { await page.mouse.click(p.x, p.y, { button: "right" }); await page.getByRole("menuitem", { name: NOM, exact: true }).waitFor(); };
 

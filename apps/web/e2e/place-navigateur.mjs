@@ -108,7 +108,8 @@ try {
     const cadre = await page.locator("[data-planche-vue] canvas").boundingBox();
     await page.mouse.move(cadre.x + cadre.width * fx, cadre.y + cadre.height * fy, { steps: 4 });
     await page.mouse.down(); await page.mouse.up();
-    await page.mouse.move(cadre.x + cadre.width * fx + 60, cadre.y + cadre.height * fy + 30, { steps: 4 });
+    // Vers la droite, à l'horizontale : entre les deux axes du sol, jamais le long de l'un d'eux (rectangle plat, refusé).
+    await page.mouse.move(cadre.x + cadre.width * fx + 80, cadre.y + cadre.height * fy, { steps: 4 });
     await page.mouse.down(); await page.mouse.up();
   };
   const attendre = (valeur) => page.waitForFunction((v) => document.querySelector("[data-planche-brouillon]")?.getAttribute("data-sauvegarde") === v, valeur, { timeout: 20000 }).then(() => true, () => false);

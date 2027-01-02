@@ -21,7 +21,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
-import { attendu } from "./lib-attente.mjs";
+import { attendrePlancheAffichee, attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { interceptionStable } from "./lib-interception-stable.mjs";
 
@@ -102,7 +102,8 @@ try {
     const r = await context.request.put(`${BASE}/sandbox/planches/${id}`, { data: { nom, modele, versionBase, operations: [] } });
     return { status: r.status(), corps: await r.json() };
   };
-  const rectangle = async (fx, fy) => {
+  /** `desQuePose` : appelé aussitôt la face créée, avant toute autre touche. */
+  const rectangle = async (fx, fy, desQuePose = () => {}) => {
     const n = await faces();
     await vue.focus();
     await page.keyboard.press("r");
@@ -115,6 +116,7 @@ try {
     await page.keyboard.type("2;1");
     await page.keyboard.press("Enter");
     await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n);
+    desQuePose();
     await page.keyboard.press("Space");
     await page.keyboard.press("Escape");
   };
@@ -419,12 +421,210 @@ try {
   await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
   await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
 
+  // ——— 4 sexies. Un trait posé juste avant qu'une autre Planche s'affiche reste dans celle qu'on quitte, même si l'envoi échoue.
+  const affichee = (x) => attendrePlancheAffichee(page, x);
+  const faisDe = async (x) => Object.keys((await (await context.request.get(`${BASE}/sandbox/planches/${x}`)).json()).modele.racine.faces).length;
+  const suivante = "pautreappareil02";
+  const e8 = await ecrireAilleurs(suivante, "Relevé voisin", m1, 0);
+  check("autre appareil : « Relevé voisin » enregistrée sur le compte", e8.status === 200, JSON.stringify(e8));
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  let ouvrirVoisin;
+  const voisinRetenu = new Promise((fini) => { ouvrirVoisin = fini; });
+  let demandee;
+  const voisinDemande = new Promise((fini) => { demandee = fini; });
+  await page.route(`**/sandbox/planches/${suivante}/versions`, async (route) => { demandee(); await voisinRetenu; await route.continue(); });
+  await page.route(`**/sandbox/planches/${id}`, (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir-compte='${suivante}']`).click();
+  await voisinDemande;
+  const avantBascule = await faces();
+  await rectangle(0.3, 0.7, ouvrirVoisin);
+  await affichee(suivante);
+  check("la Planche qui s'ouvre ne reçoit pas le trait", (await faces()) === nb1 && (await faisDe(suivante)) === nb1, `${await faces()} faces`);
+  await page.reload();
+  await affichee(suivante);
+  await page.unroute(`**/sandbox/planches/${id}`);
+  await page.unroute(`**/sandbox/planches/${suivante}/versions`);
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
+  check("trait posé juste avant la bascule, envoi refusé, page rechargée : il est dans la Planche quittée", (await faces()) === avantBascule + 1, `${await faces()} faces, ${avantBascule} avant le trait`);
+  await page.locator("[data-planche-brouillon][data-serveur='enregistre']").waitFor({ state: "attached" });
+  check("le réseau revenu, le compte reçoit ce trait", (await faisDe(id)) === avantBascule + 1, `${await faisDe(id)} faces`);
+
+  // La Planche qui s'ouvre est plus récente sur le compte : l'historique de celle qu'on quitte reste le sien.
+  const garde = (cle) => page.evaluate((c) => new Promise((ok, ko) => {
+    const o = indexedDB.open("fadi-local");
+    o.onerror = () => ko(o.error);
+    o.onsuccess = () => { const q = o.result.transaction("keyValue").objectStore("keyValue").get(c); q.onerror = () => ko(q.error); q.onsuccess = () => { o.result.close(); ok(q.result?.value ?? null); }; };
+  }), cle);
+  const historiqueDe = async (x) => (Object.values(JSON.parse((await garde(`sandbox-planche-brouillon/${x}/journal`)) ?? "{}")).find(Array.isArray) ?? []).map((e) => e.description);
+  const histoire = await historiqueDe(id);
+  const e10 = await ecrireAilleurs(suivante, "Relevé voisin", m2, 1);
+  check("autre appareil : version 2 de « Relevé voisin »", e10.status === 200, JSON.stringify(e10));
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${suivante}'] [data-planche-plus-recente]`).waitFor();
+  // Son dessin n'est relu qu'une fois la bascule décidée : le trait arrive entre les deux.
+  await page.evaluate((x) => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (ligne, ...suite) {
+      if (ligne?.key === "sandbox-planches-index" && JSON.parse(ligne.value).courante === x) { IDBObjectStore.prototype.put = put; window.retenirLecture(`sandbox-planche-brouillon/${x}`); }
+      return put.call(this, ligne, ...suite);
+    };
+  }, suivante);
+  await page.locator(`[data-planche-ouvrir='${suivante}']`).click();
+  await page.waitForFunction(() => window.lecturesRetenues() > 0);
+  let dessines = 0;
+  await rectangle(0.2, 0.75, () => { dessines = page.evaluate(() => { const n = Object.keys(window.fadiPlanche.modele().racine.faces).length; window.rendreLecture(); return n; }); });
+  dessines = await dessines;
+  await affichee(suivante);
+  await page.locator(`[data-planche-brouillon][data-serveur='enregistre']`).waitFor({ state: "attached" });
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
+  const apresTrait = await historiqueDe(id);
+  check("Planche ouverte plus récente sur le compte : le trait et l'historique restent à celle qu'on quitte", (await faces()) === dessines && histoire.length > 0 && apresTrait.length <= histoire.length + 1 && histoire.every((d, i) => apresTrait[i] === d), `${await faces()} faces sur ${dessines}, historique ${histoire.length} puis ${apresTrait.length}`);
+
+  // ——— 4 septies. Page mise en arrière-plan juste après un trait, puis coupée sans avertissement : le trait est gardé. La même
+  // chose pendant qu'une autre Planche s'ouvre : il est gardé sous celle qui est à l'écran.
+  const enArrierePlan = (p) => p.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const couperApresTrait = async (fx, avant = async () => {}) => {
+    await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+    await avant();
+    let partie;
+    await rectangle(fx, 0.8, () => { partie = enArrierePlan(page); });
+    await partie;
+    const n = await faces();
+    const cle = `sandbox-planche-brouillon/${id}`;
+    for (const fin = Date.now() + 10000; Object.keys(JSON.parse(await garde(cle)).modele.racine.faces).length !== n && Date.now() < fin;) await page.waitForTimeout(50);
+    return n;
+  };
+  // Le geste part à la mise en arrière-plan, pas 300 ms plus tard : l'enregistrement ordinaire est retenu par la recette.
+  await page.addInitScript(() => {
+    const attendre = window.setTimeout.bind(window);
+    window.setTimeout = (f, ms, ...suite) => attendre(f, ms === 300 && window.sansMinuterie ? 3_600_000 : ms, ...suite);
+  });
+  const rouvrir = async (x) => {
+    await page.reload();
+    await affichee(x);
+  };
+  await rouvrir(id);
+  const sansMinuterie = () => page.evaluate(() => { window.sansMinuterie = true; });
+  page.on("dialog", (d) => void d.accept());
+  const n1 = await couperApresTrait(0.35, sansMinuterie);
+  await rouvrir(id);
+  check("page en arrière-plan juste après un trait, puis coupée : le trait est gardé", (await faces()) === n1, `${await faces()} faces, ${n1} dessinées`);
+  let jamais;
+  const muette = new Promise((fini) => { jamais = fini; });
+  const n2 = await couperApresTrait(0.5, async () => {
+    await sansMinuterie();
+    const e9 = await ecrireAilleurs("pautreappareil03", "Relevé lointain", m1, 0);
+    check("autre appareil : « Relevé lointain » enregistrée sur le compte", e9.status === 200, JSON.stringify(e9));
+    await page.route("**/sandbox/planches/pautreappareil03/versions", async (route) => { await muette; await route.abort().catch(() => undefined); });
+    const lue3 = page.waitForRequest((r) => r.url().endsWith("/pautreappareil03/versions"));
+    await ouvrirListe();
+    await page.locator("[data-planche-ouvrir-compte='pautreappareil03']").click();
+    await lue3;
+  });
+  await rouvrir(id);
+  jamais();
+  await page.unroute("**/sandbox/planches/pautreappareil03/versions");
+  check("la même chose pendant l'ouverture d'une autre : gardé sous la Planche à l'écran", (await faces()) === n2, `${await faces()} faces, ${n2} dessinées`);
+
+  // ——— 4 octies. Dessin gardé illisible à l'ouverture : un trait sur la feuille vide ne passe jamais par-dessus, ni en
+  // arrière-plan, ni par « Enregistrer », ni en ouvrant une autre Planche ; « Réessayer » rend le dessin et range le trait.
+  await page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  const cleGardee = `sandbox-planche-brouillon/${id}`;
+  const surLeCompte = async () => (await serveur()).find((p) => p.id === id)?.version;
+  const etatGarde = async () => JSON.stringify([await garde(cleGardee), await surLeCompte()]);
+  const facesGardees = await faces();
+  const intact = await etatGarde();
+  await page.addInitScript((cle) => { if (sessionStorage.getItem("lecture-refusee")) window.refuserLecture(cle, 0); }, cleGardee);
+  const ouvrirIllisible = async () => {
+    await page.evaluate(() => sessionStorage.setItem("lecture-refusee", "1"));
+    await page.reload();
+    await page.locator("[data-planche-sauvegarde-erreur]").waitFor();
+    await page.evaluate(() => { sessionStorage.removeItem("lecture-refusee"); window.sansMinuterie = false; });
+    await rectangle(0.5, 0.5);
+  };
+  // L'état gardé se lit par une base ouverte sans le refus : la recette le lève le temps de sa lecture.
+  const sansRefus = async (lire) => {
+    await page.evaluate(() => { window.refusEnCours = window.lectureEchoue; window.lectureEchoue = null; });
+    const r = await lire();
+    await page.evaluate(() => { window.lectureEchoue = window.refusEnCours; });
+    return r;
+  };
+  await ouvrirIllisible();
+  check("dessin illisible à l'ouverture : la feuille est vide, le trait s'y pose", (await faces()) === 1, `${await faces()} face`);
+  await enArrierePlan(page);
+  await page.waitForTimeout(1500);
+  check("dessin illisible, un trait, page en arrière-plan : le dessin gardé est intact ici et sur le compte", (await sansRefus(etatGarde)) === intact);
+  await page.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }));
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='enregistrer']").click();
+  await page.waitForTimeout(1000);
+  check("« Enregistrer » : intact aussi, et l'erreur reste affichée", (await sansRefus(etatGarde)) === intact && (await page.locator("[data-planche-sauvegarde-erreur]").isVisible()));
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  await page.locator("[data-planche-sauvegarde-erreur] button").click();
+  await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n, facesGardees);
+  check("« Réessayer » : le dessin gardé revient, et le trait est rangé dans « Versions et jalons »", (await page.locator("[data-sandbox-planche]").innerText()).includes("« Version de ce navigateur, mise de côté »".replaceAll("« ", "«\u00a0").replaceAll(" »", "\u00a0»")));
+  await page.waitForTimeout(1000);
+  check("après « Réessayer » : le dessin écrit est celui d'avant", Object.keys(JSON.parse(await garde(cleGardee)).modele.racine.faces).length === facesGardees);
+  await ouvrirIllisible();
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir]:not([data-planche-ouvrir='${id}'])`).first().click();
+  await page.waitForFunction((x) => document.querySelector("[data-planche-affichee]")?.getAttribute("data-planche-affichee") !== x, id);
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  check("ouvrir une autre Planche sur un dessin illisible : il reste intact", Object.keys(JSON.parse(await garde(cleGardee)).modele.racine.faces).length === facesGardees);
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await affichee(id);
+  check("rouvert ensuite, le dessin est entier", (await faces()) === facesGardees, `${await faces()} faces sur ${facesGardees}`);
+
+  // Lecture lente, sans échec : un trait posé avant la réponse ne remplace pas le dessin gardé non plus.
+  const calme = () => page.locator("[data-planche-brouillon][data-sauvegarde='enregistre'][data-serveur='enregistre']").waitFor({ state: "attached" });
+  const gardeesMaintenant = async () => Object.keys(JSON.parse(await garde(cleGardee)).modele.racine.faces).length;
+  await calme();
+  await page.addInitScript((cle) => { if (sessionStorage.getItem("lecture-lente")) window.retenirLecture(cle); }, cleGardee);
+  await page.evaluate(() => sessionStorage.setItem("lecture-lente", "1"));
+  await page.reload();
+  await page.waitForFunction(() => !!window.fadiPlanche && window.lecturesRetenues() > 0);
+  await rectangle(0.5, 0.5);
+  await page.evaluate(() => { sessionStorage.removeItem("lecture-lente"); window.rendreLecture(); });
+  await affichee(id);
+  await calme();
+  check("lecture lente, un trait avant la réponse : le dessin gardé reprend l'écran et reste écrit", (await faces()) === facesGardees && (await gardeesMaintenant()) === facesGardees, `${await faces()} faces à l'écran, ${await gardeesMaintenant()} gardées, ${facesGardees} attendues`);
+
+  // « Réessayer » pendant la consultation d'un jalon : au retour, c'est le dessin gardé qui revient, pas le trait.
+  const deuxTemps = async (touche) => {
+    await vue.focus();
+    await page.keyboard.press("Control+Shift+Space");
+    await page.locator("[data-planche-deux-temps]").waitFor();
+    await page.keyboard.press(touche);
+  };
+  const consultation = page.locator("[data-planche-consultation]");
+  await ouvrirIllisible();
+  await deuxTemps("v");
+  await page.locator("[data-planche-versions-jalon]").first().locator("button").first().click();
+  await deuxTemps("g");
+  await consultation.waitFor();
+  await page.evaluate(() => { window.lectureEchoue = null; });
+  await page.locator("[data-planche-sauvegarde-erreur] button").click();
+  await affichee(id);
+  await deuxTemps("g");
+  await consultation.waitFor({ state: "detached" });
+  await calme();
+  check("« Réessayer » pendant la consultation d'un jalon, puis retour : le dessin gardé revient et reste écrit", (await faces()) === facesGardees && (await gardeesMaintenant()) === facesGardees, `${await faces()} faces à l'écran, ${await gardeesMaintenant()} gardées, ${facesGardees} attendues`);
+
   // ——— 5. Serveur injoignable : premier groupe seul, une ligne le dit.
   await page.route("**/sandbox/planches", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
   await ouvrirListe();
   await page.locator("[data-planche-compte-injoignable]").waitFor();
   check("serveur injoignable : « Planches du compte : serveur injoignable »", (await texte("[data-planche-compte-injoignable]")) === "Planches du compte : serveur injoignable");
-  check("serveur injoignable : les Planches de ce navigateur restent", (await page.locator("[data-planche-ouvrir]").count()) === 2);
+  check("serveur injoignable : les Planches de ce navigateur restent", (await page.locator("[data-planche-ouvrir]").count()) === 3);
   await page.unroute("**/sandbox/planches");
   await fermerMenu();
 
