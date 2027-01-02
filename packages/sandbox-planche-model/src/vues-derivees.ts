@@ -124,8 +124,8 @@ const surBord = (p: P2, c: readonly P2[], eps = 1e-6): boolean =>
     return Math.hypot(p.x - (a.x + t * d.x), p.y - (a.y + t * d.y)) < eps;
   });
 
-/** Morceaux d'un segment dans (`garder` = vrai) ou hors de la réunion des contours. */
-function decouper(a: P2, b: P2, contours: readonly (readonly P2[])[], garder: (p: P2) => boolean): [P2, P2][] {
+/** Morceaux d'un segment dans (`garder` = vrai) ou hors de la réunion des contours ; `sommets` : coupé aussi aux sommets posés dessus. */
+function decouper(a: P2, b: P2, contours: readonly (readonly P2[])[], garder: (p: P2) => boolean, sommets = false): [P2, P2][] {
   const ts = [0, 1];
   const d = { x: b.x - a.x, y: b.y - a.y };
   for (const c of contours)
@@ -133,6 +133,10 @@ function decouper(a: P2, b: P2, contours: readonly (readonly P2[])[], garder: (p
       const p = c[i]!;
       const q = c[(i + 1) % c.length]!;
       const e = { x: q.x - p.x, y: q.y - p.y };
+      if (sommets) {
+        const t = ((p.x - a.x) * d.x + (p.y - a.y) * d.y) / (d.x * d.x + d.y * d.y);
+        if (t > 0 && t < 1 && Math.hypot(p.x - a.x - d.x * t, p.y - a.y - d.y * t) < 1e-9) ts.push(t);
+      }
       const den = d.x * e.y - d.y * e.x;
       if (Math.abs(den) < 1e-15) continue;
       const t = ((p.x - a.x) * e.y - (p.y - a.y) * e.x) / den;
@@ -150,6 +154,57 @@ function decouper(a: P2, b: P2, contours: readonly (readonly P2[])[], garder: (p
 }
 
 const centre = (b: readonly P2[]): P2 => ({ x: b.reduce((s, p) => s + p.x, 0) / b.length, y: b.reduce((s, p) => s + p.y, 0) / b.length });
+
+const ECART_BORD = 1e-7;
+/**
+ * Partie d'un poché (boucles en parité : trous compris) où `garder` est vrai. Ses bords et ceux des zones sont coupés aux
+ * croisements ; un morceau borde le résultat si un seul de ses deux côtés en fait partie. Deux bords confondus ne comptent
+ * qu'une fois. Une suite qui ne se referme pas laisse le poché entier : jamais un poché perdu.
+ */
+function decouperPoche(boucles: readonly (readonly P2[])[], contours: readonly (readonly P2[])[], garder: (p: P2) => boolean): readonly (readonly P2[])[] {
+  const pts = boucles.flat();
+  const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+  const proches = contours.filter((c) => c.some((p) => p.x >= x0) && c.some((p) => p.x <= x1) && c.some((p) => p.y >= y0) && c.some((p) => p.y <= y1));
+  if (!proches.length) return pts[0] && garder(pts[0]) ? boucles : [];
+  const retenu = (p: P2) => boucles.reduce((n, b) => n !== dedans(p, b), false) && garder(p);
+  const cle = (p: P2) => `${Math.round(p.x / 1e-6)};${Math.round(p.y / 1e-6)}`;
+  const bords = new Map<string, [P2, P2]>();
+  const ajouter = (source: readonly (readonly P2[])[], autres: readonly (readonly P2[])[]) => {
+    for (const c of source)
+      c.forEach((a, i) => {
+        for (const [p, q] of decouper(a, c[(i + 1) % c.length]!, autres, () => true, true)) {
+          const l = Math.hypot(q.x - p.x, q.y - p.y);
+          const [k, kq] = [cle(p), cle(q)];
+          if (k === kq) continue;
+          const mil = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+          const n = { x: (-(q.y - p.y) / l) * ECART_BORD, y: ((q.x - p.x) / l) * ECART_BORD };
+          if (retenu({ x: mil.x + n.x, y: mil.y + n.y }) !== retenu({ x: mil.x - n.x, y: mil.y - n.y })) bords.set(k < kq ? `${k}|${kq}` : `${kq}|${k}`, [p, q]);
+        }
+      });
+  };
+  ajouter(boucles, proches);
+  ajouter(proches, [...boucles, ...proches]);
+  // Les bords se suivent de point en point ; en parité, l'ordre de parcours à un croisement ne change pas la surface.
+  const suites = new Map<string, { readonly id: string; readonly vers: P2 }[]>();
+  for (const [id, [p, q]] of bords)
+    for (const [de, vers] of [[p, q], [q, p]] as const) suites.set(cle(de), [...(suites.get(cle(de)) ?? []), { id, vers }]);
+  const faits = new Set<string>();
+  const sortie: P2[][] = [];
+  for (const [id, [depart, premier]] of bords) {
+    if (faits.has(id)) continue;
+    faits.add(id);
+    const boucle = [depart];
+    for (let p = premier; cle(p) !== cle(depart);) {
+      boucle.push(p);
+      const suite = suites.get(cle(p))?.find((x) => !faits.has(x.id));
+      if (!suite) return boucles;
+      faits.add(suite.id);
+      p = suite.vers;
+    }
+    sortie.push(boucle);
+  }
+  return sortie;
+}
 
 /** Plan d'étage à une hauteur de coupe : coupe, vu jusqu'au niveau, éléments au-dessus en tirets (classe « caché »). */
 function planAHauteur(m: Modele, z0: number, h: number, dessus: number): PlanProjete {
@@ -192,9 +247,9 @@ export function projeterPlanEtage(m: Modele, e: PlanEtageVue): PlanProjete {
   const ouvertes: P2[][] = [];
   for (const { plan, garder } of morceaux) {
     for (const t of plan.traits) for (const [a, b] of zones.length ? decouper(t.a, t.b, contours, garder) : [[t.a, t.b] as [P2, P2]]) traits.push({ ...t, a, b });
-    // Le poché suit la zone de son centre (écart déclaré : pas de découpe booléenne des boucles).
+    // Le poché est découpé au bord des zones, comme les traits.
     for (const po of plan.poches) {
-      const boucles = po.boucles.filter((b) => garder(centre(b)));
+      const boucles = zones.length ? decouperPoche(po.boucles, contours, garder) : po.boucles;
       if (boucles.length) poches.push({ ...po, boucles });
     }
     for (const o of plan.ouvertes ?? []) if (o.length && garder(centre(o))) ouvertes.push([...o]);

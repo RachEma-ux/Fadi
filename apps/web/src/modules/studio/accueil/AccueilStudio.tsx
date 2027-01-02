@@ -1,6 +1,8 @@
 /**
  * Accueil de Studio (`/studio`, Plan d'implémentation §2.2, NAV-003) : un seul écran, sans redirection automatique.
  *
+ * - « Modules » en tête : les cartes de la Console (`console/cartes.ts`, même source, mêmes destinations), en lignes
+ *   compactes ; leur description reste dans la Console.
  * - « Reprendre : projet › étude › variante » : la dernière variante ouverte par ce compte sur cet appareil
  *   (`accueil/dernier-contexte.ts`), proposée seulement après relecture par le serveur (droits, étude et variante non
  *   archivées). C'est une SUGGESTION, jamais une permission ni un remplacement de l'adresse demandée : rien ne s'ouvre
@@ -22,6 +24,7 @@ import { useAuth } from "../../../lib/auth-context";
 import { LOCALE } from "../../../lib/i18n";
 import { cheminProjetStudio, cheminVarianteStudio } from "../routes-studio";
 import { type DomaineStudio } from "../domaines/definitions";
+import { CARTES_CONSOLE } from "../console/cartes";
 import { contextesDuCompte, oublierContexte, type ContexteStudio } from "./dernier-contexte";
 import { nomVariante } from "../variante/nom-variante";
 
@@ -77,6 +80,14 @@ export function StudioAccueil({ domaine }: { domaine: DomaineStudio | null }) {
   return (
     <section className="studio-lanceur" aria-labelledby="studio-lanceur-titre" data-studio-lanceur data-studio-lanceur-domaine={domaine ?? undefined}>
       <h1 id="studio-lanceur-titre" className="studio-masque">Accueil Studio</h1>
+      <section className="studio-lanceur-section" aria-labelledby="studio-modules-titre">
+        <h2 id="studio-modules-titre">Modules</h2>
+        <ul className="studio-lanceur-modules" data-studio-modules>
+          {CARTES_CONSOLE.map((c) => <li key={c.id}><Link to={c.chemin} data-studio-module={c.id}>
+            <span className="studio-lanceur-numero">{c.numero}</span><span>{c.libelleFR}</span>
+          </Link></li>)}
+        </ul>
+      </section>
       {dernier && verif.etat === "attente" && <p role="status" data-studio-reprise-attente>Vérification de la dernière variante…</p>}
       {dernier && (verif.etat === "valide" || verif.etat === "archivee" || verif.etat === "inverifiable") && <div className="studio-lanceur-reprise" data-studio-reprendre-bloc data-studio-reprise-verifiee={verif.etat === "inverifiable" ? "non" : "oui"} data-studio-reprise-archivee={verif.etat === "archivee" ? "" : undefined}>
         <Link to={adresseOuverture(dernier, domaine ?? dernier.domaine, dernier.planche)} className="studio-bouton-principal" data-studio-reprendre>
