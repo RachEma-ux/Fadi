@@ -101,6 +101,9 @@ const debords = (page) => page.evaluate(() => {
   for (const e of document.querySelectorAll(".analyse-sites *")) {
     if (!e.checkVisibility() || e.closest("svg")) continue;
     const s = getComputedStyle(e);
+    // Libellé gardé pour les lecteurs d'écran seulement : boîte d'un pixel au plus, masquée par clip-path.
+    const boite = e.getBoundingClientRect();
+    if (boite.width <= 1 && boite.height <= 1 && s.clipPath !== "none") continue;
     const texte = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (texte && /hidden|clip/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1) sortie.push(`texte coupé : ${e.tagName.toLowerCase()} « ${e.textContent.trim().slice(0, 40)} »`);
     if (texte && /hidden|clip/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) sortie.push(`texte coupé en hauteur : ${e.tagName.toLowerCase()} « ${e.textContent.trim().slice(0, 40)} »`);
