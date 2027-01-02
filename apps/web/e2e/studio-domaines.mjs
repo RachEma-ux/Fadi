@@ -27,6 +27,7 @@ import { chromium } from "playwright";
 import { randomUUID } from "node:crypto";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -43,7 +44,7 @@ const DOMAINES = [
   ["documentation", "Documentation, métrés et collaboration"],
 ];
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();

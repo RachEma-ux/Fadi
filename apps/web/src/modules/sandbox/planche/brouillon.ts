@@ -6,6 +6,7 @@
  */
 import { lireModelePlanche, type Modele } from "@parcours/sandbox-planche-model";
 import { localStore } from "../../../lib/local-store";
+import { nomCompare } from "./empreinte-dessin";
 
 export const FORMAT_BROUILLON = "sandbox-planche-brouillon/1";
 
@@ -99,7 +100,7 @@ export function dejaSurServeurSelonSuivi(
   // La liste légère du serveur (sans dessin) doit montrer la même Planche, au même nom, à la même version, date et
   // incarnation. Plus récente ailleurs, retirée, ou liste muette : `null`, l'envoi part et le serveur tranche (conflit).
   const fiche = serveur.liste?.find((p) => p.id === id);
-  if (!fiche || fiche.nom !== serveur.nom || fiche.version !== accepte.version || fiche.modifieLe !== accepte.modifieLe || (fiche.incarnation ?? null) !== (accepte.incarnation ?? null)) return null;
+  if (!fiche || nomCompare(fiche.nom) !== nomCompare(serveur.nom) || fiche.version !== accepte.version || fiche.modifieLe !== accepte.modifieLe || (fiche.incarnation ?? null) !== (accepte.incarnation ?? null)) return null;
   return accepte;
 }
 /**

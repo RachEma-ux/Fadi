@@ -20,6 +20,7 @@ import { chromium } from "playwright";
 import { attendreDansLaPage } from "./lib-attente.mjs";
 import { inscrireAvecContexte, inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/calcul-coupure-reseau";
@@ -31,7 +32,7 @@ const check = (nom, ok, detail = "") => {
   if (!ok) echecs++;
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-CH", timezoneId: "Europe/Zurich" }));
 // Workers de calcul démarrés par la page : la recette attend un vrai départ, jamais une durée.
 await context.addInitScript(() => {

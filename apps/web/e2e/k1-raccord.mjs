@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { preparerMntK1 } from "./lib-k1-mnt.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 assert.equal(process.env.FADI_RECETTE_JETABLE, "oui");
 const base = new URL(process.env.BASE_URL).origin;
@@ -227,7 +228,7 @@ async function controler(page, { chemin, preuve }, nom) {
   }
   console.log(nom, n, "indices", "couverture vérifiée, appuis non évalués, retrait vérifié");
 }
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH }));
 try {
   for (const langue of ["fr", "en"]) for (const width of [1280, 390]) {
     const page = await navigateur.newPage({ viewport: { width, height: 850 }, hasTouch: width < 500, isMobile: width < 500 });

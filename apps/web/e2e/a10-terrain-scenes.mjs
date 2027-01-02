@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const { build } = createRequire(import.meta.url)("esbuild");
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -138,7 +139,7 @@ async function verifierRetraitCalque(contexte) {
   }
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH }));
 try {
   for (const langue of ["fr", "en"]) {
     for (const largeur of [1280, 390]) {

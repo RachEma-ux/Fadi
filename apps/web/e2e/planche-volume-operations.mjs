@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import { deplierInfo } from "./lib-info-entite.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { modelesTemoins } from "./lib-volume-f04.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
 const tmp=await mkdtemp(join(tmpdir(),"fadi-volume-chromium-"));
@@ -15,7 +16,7 @@ let navigateur;
 try{
   const produire=await modelesTemoins(tmp);
   const petit=produire(0), lourd=produire(3), disjoint=produire(0,3);
-  navigateur=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined});
+  navigateur=interceptionStable(await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined}));
   const c=await navigateur.newContext({viewport:{width:1440,height:920},locale:"fr-CH"});
   const p=await c.newPage(),erreurs=[];
   p.on("pageerror",e=>erreurs.push(e.message));

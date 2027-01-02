@@ -30,6 +30,7 @@ import { adresseSansPosition, cameraGeoData, LIRE_CAMERA } from "./lib-camera-ge
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata";
@@ -507,6 +508,13 @@ const boitePanneau = await page.locator("[data-gd-panneau]").boundingBox();
 check("mini-carte : en bas de la carte, à droite du panneau ouvert (jamais dessous)", !!boiteMini && boiteMini.width >= 100 && (!boitePanneau || boiteMini.x >= boitePanneau.x + boitePanneau.width), JSON.stringify({ boiteMini, boitePanneau }));
 await page.waitForTimeout(1000);
 await page.screenshot({ path: join(OUT, "01d-mini-carte.png") });
+// La personne a déjà zoomé : la première couche ajoutée ne recadre plus la carte (F9-010, X-263). Se rapprocher comme elle le
+// ferait, pour que le recentrage et les quatre zooms arrière de la synthèse restent à l'échelle d'un pays.
+for (let i = 0; i < 5; i++) {
+  const avant = Number(await page.locator("main.gd-carte").getAttribute("data-gd-zoom"));
+  await page.locator("[data-gd-barre-outil='zoom-plus']").click();
+  await page.waitForFunction((z) => Number(document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom")) >= z + 0.9, avant, { timeout: 5_000 });
+}
 const cameraAvantMini = await cameraGeoData(page);
 await page.locator("[data-gd-mini-carte]").click({ position: { x: 20, y: 20 } });
 const recentrageMini = await page.waitForFunction(`(${LIRE_CAMERA}) && (${LIRE_CAMERA}) !== ${JSON.stringify(cameraAvantMini)}`);
@@ -2281,7 +2289,7 @@ check("GEO 08 · un tiers : carte, couche privée et fiche d'export refusées (4
 }
 
 // --- GEO 11 : sans WebGL ---
-const sansGl = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-webgl", "--disable-3d-apis"] });
+const sansGl = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-webgl", "--disable-3d-apis"] }));
 const p2 = await (await sansGl.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
 await connecter(p2, alice);
 await p2.goto(`${BASE}/geodata`);
