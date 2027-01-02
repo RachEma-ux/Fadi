@@ -91,3 +91,24 @@ describe("préférences d'outils au changement de compte", () => {
     expect(copie()).toBeNull();
   });
 });
+
+describe("lecture du compte qui revient après un changement déjà enregistré", () => {
+  const avecScript = { ...PREFERENCES_SANDBOX_DEFAUT, scripts: [{ id: "mon-essai", nom: "Mon essai", code: "" }] } as PreferencesSandbox;
+  it("script supprimé pendant deux lectures : la seconde, partie avant, ne le rend pas et le geste suivant ne le renvoie pas", async () => {
+    const rendre: (() => void)[] = [];
+    serveur.lire.mockImplementation(() => new Promise((ok) => { rendre.push(() => ok(recu("a", avecScript))); }));
+    const etat = usePreferencesSandbox();
+    for (const f of effets.splice(0)) f();
+    etat.modifier({ ...avecScript, scripts: [] });
+    await laisserFinir();
+    expect(rendre).toHaveLength(2);
+    rendre[0]!();
+    await laisserFinir();
+    expect(serveur.ecrire.mock.calls.at(-1)![0].scripts).toEqual([]);
+    rendre[1]!();
+    await laisserFinir();
+    etat.noterRecente(RECENTE);
+    await laisserFinir();
+    expect(serveur.ecrire.mock.calls.map(([p]) => p.scripts.length)).toEqual([0, 0]);
+  });
+});
