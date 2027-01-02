@@ -1,6 +1,10 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-25 (UTC).
+Mis à jour : 2027-01-02 (UTC).
+
+## Écarts entre la maquette et l'application (02.01.2027)
+
+- **Document ajouté, en PR, non fusionné** : [relevé des écarts](RECETTE/ECARTS-MAQUETTE.md) ; il constate et recommande, aucun écran n'est changé par lui.
 
 ## Reprise troisième tête 3D — 2026-12-25 (heure suisse 22:40)
 
