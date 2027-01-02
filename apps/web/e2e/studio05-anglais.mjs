@@ -63,6 +63,9 @@ async function jouer(largeur) {
       if (document.documentElement.scrollWidth > innerWidth) sortie.push(`page large de ${document.documentElement.scrollWidth} px pour ${innerWidth}`);
       for (const e of document.querySelectorAll(".analyse-sites *")) {
         if (!e.checkVisibility() || e.closest("svg") || ![...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) continue;
+        // Libellé gardé pour les lecteurs d'écran seulement : boîte d'un pixel au plus, masquée par clip-path.
+        const boite = e.getBoundingClientRect();
+        if (boite.width <= 1 && boite.height <= 1 && getComputedStyle(e).clipPath !== "none") continue;
         if (/hidden|clip/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1) sortie.push(`texte coupé : « ${e.textContent.trim().slice(0, 60)} »`);
       }
       return sortie;
