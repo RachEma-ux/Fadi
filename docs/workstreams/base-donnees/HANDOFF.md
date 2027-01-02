@@ -1,6 +1,6 @@
 # Base de données : fiabilité et performance — Reprise de session
 
-Mis à jour : 2027-01-01 (UTC).
+Mis à jour : 2027-01-02 (UTC).
 
 ## Point de reprise
 
@@ -15,9 +15,11 @@ Mis à jour : 2027-01-01 (UTC).
 
 - BD-7.4, exception après une expiration simple de la session (PR #975) : ce qui n'est pas encore envoyé attend sept jours au plus le retour du même compte (`apps/web/src/lib/mise-de-cote.ts`) ; toute autre fin de session efface tout. Une écriture reste au compte qui l'a commencée (`apps/api/src/middleware/compte-des-envois.ts`). Les six conditions sont au `PLAN.md`.
 
+- BD-7.4, suite (PR #979) : les autres saisies non envoyées (Harmonie, commentaires, demandes, invitations, messages) sont gardées d'un écran à l'autre tant que la session dure (`apps/web/src/lib/saisie-gardee.ts`). Détail au `PLAN.md`.
+
 ## Prochaine action
 
-- 2027-01-01, BD-7.4 : CI de la PR #975 (DB-3 comprises, dont `sandbox-profils-impression.test.ts`), puis fusion. Une route qui contrôle elle-même le compte affiché utilise `X-Fadi-Compte-Affiche` : `X-Fadi-Compte` est réservé à l'empreinte que la page pose sur chaque écriture.
+- 2027-01-02, BD-7.4 : PR #975 fusionnée (`cd435b951`). CI de la PR #979, DB-3 comprises, puis fusion. Ses migrations : 0179, 0180, 0185, 0186, 0190, 0196, 0200 et 0201 ; 0196 et 0200 valident les contraintes posées `NOT VALID` avant elles. Une route qui contrôle elle-même le compte affiché utilise `X-Fadi-Compte-Affiche` : `X-Fadi-Compte` est réservé à l'empreinte que la page pose sur chaque écriture.
 - 2026-12-21, BD-1.7 précisé (clé MapTiler conservée par compte dans le navigateur, branche `claude/project-thread-oqwwa8`, voir `STATUS.md`) : CI de la PR, fusion, puis constat sur le téléphone du maître d'ouvrage.
 - PR #385 : CI verte sur `d68883d` (2026-11-03). Attendre l'acceptation et la fusion par le maître d'ouvrage ; si `main` avance, refusionner et relancer la CI. Après fusion : constater en préproduction `schema_migrations` (0001–0011), `admin.schema_applications` et les catalogues ; BD-0.2 (mesures, dont doublons d'e-mail à la casse près) ; Healthchecks sur le VPS.
 

@@ -1,6 +1,6 @@
 # Studio 05 — STATUS
 
-Mis à jour : 2026-12-25 (UTC).
+Mis à jour : 2027-01-02 (UTC).
 
 ## Troisième tête « 3D Engine » · 2026-12-25 (heure suisse 22:40)
 

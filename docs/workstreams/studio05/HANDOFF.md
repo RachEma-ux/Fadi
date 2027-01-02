@@ -1,6 +1,12 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-25 (UTC).
+Mis à jour : 2027-01-02 (UTC).
+
+## Reprise du second paquet — 2027-01-02
+
+PR #979, après la fusion de #975 (`cd435b951`) : remises vers un dossier de conception (04), contours des variantes insérés
+dans une Planche, méthodes de mesure en révision 2, saisies gardées. État et preuves : [STATUS](STATUS.md),
+[ASP-L12](ASP-L12/HANDOFF.md). Prochaine action : CI entière, DB-3 comprises, puis fusion.
 
 ## Reprise troisième tête 3D — 2026-12-25 (heure suisse 22:40)
 

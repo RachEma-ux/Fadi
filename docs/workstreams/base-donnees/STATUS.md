@@ -1,6 +1,6 @@
 # Base de données : fiabilité et performance — Statut
 
-Mis à jour : 2027-01-01 (UTC).
+Mis à jour : 2027-01-02 (UTC).
 
 ## État
 
@@ -240,6 +240,12 @@ migration. Fusion de `origin/main` (`0810325`) dans la branche, un seul mécanis
   sur base, montée de version, contraintes), e2e parcours / atelier / p2 / planche / organisations / compléments, Studio V1,
   image, continuité, protocole Studio, Codex, architecture, sécurité ; trois jobs sautés par conception (corpus lourd, DB1/2,
   mission 004). Non déployé ; acceptation et fusion : maître d'ouvrage.
+
+## BD-7.4 — saisies gardées d'un écran à l'autre (PR #979, 2027-01-02)
+
+- Arbitrages Harmonie, commentaires, demandes, invitations et messages non envoyés restent disponibles tant que la session dure
+  (`apps/web/src/lib/saisie-gardee.ts`), sont comptés dans la tuile Synchronisation de l'accueil du projet, et la déconnexion
+  voulue prévient avant de les effacer. Essais purs verts en local ; suites DB-3 : en CI seulement.
 
 ## Points ouverts
 
