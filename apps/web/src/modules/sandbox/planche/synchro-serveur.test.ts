@@ -340,6 +340,53 @@ describe("Envoi dont la réponse n'a pas été lue (page rechargée, réseau cou
   }
   const passerLaMain = () => new Promise((ok) => setTimeout(ok, 0));
 
+  it("dessin accepté mais pas écrit dans le navigateur : la version rangée n'avance pas, la page suivante ne le remplace pas", async () => {
+    const w = monde();
+    const onglet = new Map<string, readonly string[]>();
+    const ici = w.page(onglet);
+    await ici.ecrire(2);
+    await ici.s.enregistre("p", "P", dessin(3), [], undefined, Promise.resolve(false));
+    // Un autre envoi range toutes les versions : celle de « p » reste celle du dessin de l'appareil.
+    await ici.s.resoudre("q", { genre: "adopter", version: 7 });
+    expect([w.serveur.version, w.connues.v, onglet.get("p")]).toEqual([2, { p: 1, q: 7 }, []]);
+    expect(await ici.s.version("p")).toBe(2);
+    // Page suivante : l'appareil n'a que le dessin 2, il ouvre le choix au lieu de remplacer le 3.
+    const apres = w.page(onglet);
+    await apres.ecrire(2);
+    expect([w.serveur.version, w.serveur.modele, apres.annonces.at(-1)?.genre]).toEqual([2, dessin(3), "conflit"]);
+    // Même page, une fois la place revenue : le dessin s'écrit, la version rangée suit.
+    await ici.ecrire(3);
+    expect([w.serveur.version, w.connues.v["p"], ici.annonces.at(-1)?.genre]).toEqual([2, 2, "enregistre"]);
+  });
+
+  it("version du compte posée mais pas écrite dans le navigateur : un autre envoi ne range pas sa version, puis elle l'est une fois écrite", async () => {
+    const w = monde();
+    const ici = w.page(new Map());
+    await ici.ecrire(2);
+    w.ecrireServeur("P", dessin(3), 1);
+    const etat: EtatServeur = { genre: "enregistre", version: 2, modifieLe: "t" };
+    await ici.s.adopterSi("p", 2, () => true, () => Promise.reject(new Error("place pleine")), { nom: "P", modele: dessin(3), etat });
+    await ici.s.resoudre("q", { genre: "adopter", version: 7 });
+    expect(w.connues.v).toEqual({ p: 1, q: 7 });
+    await ici.ecrire(3);
+    expect([w.serveur.version, w.connues.v["p"]]).toEqual([2, 2]);
+  });
+
+  it("réponse perdue d'un dessin pas écrit dans le navigateur : reconnu par cette page, jamais par la suivante", async () => {
+    for (const suivante of [false, true]) {
+      const w = monde();
+      const onglet = new Map<string, readonly string[]>();
+      await w.page(onglet).ecrire(2);
+      const ici = w.page(onglet, "coupure");
+      await ici.s.enregistre("p", "P", dessin(3), [], undefined, Promise.resolve(false));
+      expect([w.serveur.version, w.connues.v["p"], onglet.get("p")]).toEqual([2, 1, []]);
+      if (suivante) await w.page(onglet).ecrire(2);
+      else await ici.s.reprendre();
+      expect([w.serveur.version, w.serveur.modele, w.connues.v["p"]]).toEqual([2, dessin(3), 1]);
+      if (!suivante) expect(ici.annonces.at(-1)?.genre).toBe("enregistre");
+    }
+  });
+
   it("rechargée pendant l'envoi : la page reconnaît son dessin, sans dialogue ni nouvelle version", async () => {
     const w = monde();
     const onglet = new Map<string, readonly string[]>();

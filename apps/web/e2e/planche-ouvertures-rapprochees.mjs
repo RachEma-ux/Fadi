@@ -211,6 +211,47 @@ try {
   const apresCopie = await attendreChezFadi((l) => Object.values(l).some((p) => p.id === "brouillon" && p.faces === nbSuite));
   check("enregistrer sous pendant une ouverture : aucune copie du dessin d'une autre Planche, la suite va dans la Planche ouverte", !apresCopie["Copie trop tôt"] && Object.values(apresCopie).find((p) => p.id === "brouillon")?.faces === nbSuite, JSON.stringify(apresCopie));
   check("enregistrer sous pendant une ouverture : la personne est prévenue", ditCopie.includes("s'ouvre encore. Recommencez dans un instant."), ditCopie);
+  // Place du navigateur pleine au moment d'un trait fait pendant une ouverture : le compte a reçu ce trait, la copie de
+  // l'appareil est restée plus ancienne. Rouvrir la Planche, tout de suite ou à la visite suivante, rend le dessin du compte.
+  const surLeCompte = (l) => Object.values(l).find((p) => p.id === "brouillon")?.faces;
+  let attendues = nbSuite;
+  for (const suivante of [false, true]) {
+    const quand = suivante ? "à la visite suivante" : "tout de suite";
+    await menuFerme();
+    await retenirLecture(`sandbox-planche-brouillon/${voisine.id}`);
+    await ouvrirPlanche(voisine.id);
+    await page.waitForFunction(() => !!window.lectureRetenue);
+    await page.evaluate(() => {
+      const ecrire = IDBObjectStore.prototype.put;
+      window.refusees = 0;
+      IDBObjectStore.prototype.put = function (ligneEcrite, ...reste) {
+        if (ligneEcrite?.key === "sandbox-planche-brouillon" && ++window.refusees) throw new DOMException("Place pleine", "QuotaExceededError");
+        return ecrire.call(this, ligneEcrite, ...reste);
+      };
+      window.rendreLaPlace = () => { IDBObjectStore.prototype.put = ecrire; };
+    });
+    await menuFerme();
+    await poserRectangle(0.25, suivante ? 0.35 : 0.75);
+    attendues += 1;
+    await rendreLecture();
+    await attendreFaces(0);
+    const recu = surLeCompte(await attendreChezFadi((l) => surLeCompte(l) === attendues));
+    const refusees = await page.evaluate(() => window.refusees);
+    await enregistree();
+    await page.evaluate(() => window.rendreLaPlace());
+    if (suivante) {
+      await page.reload();
+      await page.waitForFunction(() => window.fadiPlanche && Object.keys(window.fadiPlanche.modele().racine.faces).length === 0);
+      await enregistree();
+    }
+    await ouvrirPlanche("brouillon");
+    await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length > 0);
+    await enregistree();
+    const aLEcran = await nbFaces();
+    const garde = surLeCompte(await chezFadi());
+    check(`place pleine pendant une ouverture, Planche rouverte ${quand} : le dernier trait est à l'écran et sur le compte`, refusees > 0 && recu === attendues && aLEcran === attendues && garde === attendues, `attendu ${attendues}, reçu ${recu}, à l'écran ${aLEcran}, sur le compte ${garde}, écritures refusées ${refusees}`);
+    attendues = aLEcran;
+  }
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {
   echecs++;
