@@ -2050,10 +2050,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     annonceSauvegardeRef.current = { etat, modele };
     setAnnonceSauvegarde(annonceSauvegardeRef.current);
   }, []);
-  const etatSauvegarde = etatPour(annonceSauvegarde, hist.present.modele, brouillonCharge && !readOnly);
   // Planches nommées de ce navigateur (menu de la Planche) : l'index dit laquelle est ouverte ; l'enregistrement
   // automatique écrit toujours dans la Planche courante et met sa date à jour.
   const [indexPlanches, setIndexPlanches] = useState<IndexPlanches>(() => indexInitial());
+  /** Le dessin de la Planche ouverte n'a pas pu être lu : l'erreur reste affichée jusqu'à une lecture réussie, quoi qu'on enregistre entre-temps. */
+  const lectureEnEchec = !brouillonCharge && relue?.lu === false && relue.id === indexPlanches.courante;
+  const etatSauvegarde = lectureEnEchec ? "erreur" : etatPour(annonceSauvegarde, hist.present.modele, brouillonCharge && !readOnly);
   useEffect(() => {
     setProfilRendu("technique");
     setProfilsOuverts(false);
@@ -2106,6 +2108,27 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   /** La même, pour écrire : rien tant qu'aucun dessin n'a été relu, sinon un trait passerait par-dessus celui qui est gardé. */
   const idAEcrire = (): string | null => (plancheChargee.current ? idAffichee() : null);
+  /** Traits d'une feuille dont le dessin n'a pas été lu, déjà rangés ; et ce qu'il faut en dire une fois l'autre Planche à l'écran. */
+  const traitsRanges = useRef<Modele | null>(null);
+  const avisTraitsRanges = useRef<string | null>(null);
+  /** Avant d'ouvrir `suivant` : les traits faits sans le dessin de la Planche courante vont dans ses « Versions et jalons ». */
+  const rangerTraitsNonLus = async (suivant: IndexPlanches) => {
+    const id = indexRef.current.courante;
+    for (;;) {
+      const courant = consultationRef.current?.retour ?? histRef.current;
+      const traits = courant.present.modele;
+      if (readOnly || plancheChargee.current || courant.passe.length === 0 || traitsRanges.current === traits || id === suivant.courante || !suivant.planches.some((p) => p.id === id)) return;
+      const nom = await rangerDeCote(id, traits, t("planche.serveur.cote.ici"));
+      traitsRanges.current = traits;
+      if (nom) avisTraitsRanges.current = t("planche.lecture.traits-ranges", { nom: nomAffiche(plancheDe(indexRef.current, id)) });
+    }
+  };
+  /** Lecture échouée : ce qui est à l'écran à la place du dessin, et où vont les traits. */
+  const avisLecture = (): string => {
+    const id = idAEcrire();
+    const suite = !plancheChargee.current ? t("planche.lecture.echec.vide") : id ? t("planche.lecture.echec.precedente", { nom: nomAffiche(plancheDe(indexRef.current, id)) }) : "";
+    return `${t("planche.lecture.echec", { nom: nomCourant })} ${suite}`.trim();
+  };
   /** Une autre Planche s'ouvre, son dessin n'est pas encore à l'écran : la phrase à montrer à qui veut copier ou publier celui-ci. */
   const avisOuverture = (): string | null =>
     idAffichee() === indexRef.current.courante ? null : t("planche.sb.en-ouverture", { nom: nomAffiche(plancheDe(indexRef.current)) });
@@ -4949,6 +4972,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const chargee: PlancheChargee = { id, brouillonDe: brouillonDe ?? null };
         vueGardee.current = gardeLaVue(plancheChargee.current, chargee, videAvant);
         plancheChargee.current = chargee;
+        if (avisTraitsRanges.current) setMessage(`${t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) })} ${avisTraitsRanges.current}`);
+        avisTraitsRanges.current = null;
         setDessinCharge((n) => n + 1);
         rafraichir();
         finirOuverture();
@@ -4956,6 +4981,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (annule) return;
         setEtatSauvegarde("erreur");
         setRelue({ id: indexRef.current.courante, lu: false });
+        setMessage(null); // « Planche … ouverte » serait faux : l'avis de lecture le remplace.
         finirOuverture();
         apresRemplacementRef.current?.();
         apresRemplacementRef.current = null;
@@ -5212,6 +5238,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     /** Ouvre la Planche `idx.courante` : l'ancienne a déjà été écrite, le dessin est relu. */
     const basculerVers = async (idx: IndexPlanches) => {
       sauvegarde.invalider();
+      await rangerTraitsNonLus(idx);
       remplacerRef.current = true;
       const bascule = ++bascules.current.demandee;
       try {
@@ -5249,6 +5276,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // ouverte (revue Codex de #630) : son dessin à l'écran est d'abord écrit, puis comparé.
           const plusRecente = listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null) ?? false;
           const dejaOuverte = id === indexRef.current.courante;
+          // Son dessin n'est pas à l'écran (lecture échouée) : la choisir de nouveau le relit.
+          if (dejaOuverte && plancheChargee.current?.id !== id) return setEssaiLecture((n) => n + 1);
           if (dejaOuverte && !plusRecente) return;
           // Déjà ouverte et plus récente là-bas : son dessin d'ici est comparé avant de partir, jamais envoyé pendant la prise.
           const comparerDAbord = dejaOuverte && plusRecente;
@@ -5395,6 +5424,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           await poserIndex(idx);
           // Lot 7 (revue Codex de #568) : la copie part aussi sur le serveur, comme une nouvelle Planche.
           envoyerServeurRef.current(idx.courante, histRef.current.present.modele);
+          // L'original n'avait pas été lu : la copie est relue, son enregistrement automatique reprend et l'erreur s'efface.
+          if (!enregistrableRef.current) setEssaiLecture((n) => n + 1);
           setMessage(t("planche.sb.copiee", { nom }));
         } catch (e) {
           if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: String(PLANCHES_MAX) }));
@@ -12185,6 +12216,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     };
     const basculerVers = async (idx: IndexPlanches) => {
       sauvegarde.invalider();
+      await rangerTraitsNonLus(idx);
       remplacerRef.current = true;
       const bascule = ++bascules.current.demandee;
       try {
@@ -20435,10 +20467,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         />
       )}
       {etatSauvegarde === "erreur" && (
-        <p className="planche-sauvegarde-erreur" role="alert" data-planche-sauvegarde-erreur>
-          <span>{t(etatServeur.genre === "refus" ? "planche.sauvegarde.erreur.refusee" : "planche.sauvegarde.erreur")}</span>
+        <p className={`planche-sauvegarde-erreur${lectureEnEchec ? " planche-lecture-echouee" : ""}`} role="alert" data-planche-sauvegarde-erreur>
+          <span>{lectureEnEchec ? avisLecture() : t(etatServeur.genre === "refus" ? "planche.sauvegarde.erreur.refusee" : "planche.sauvegarde.erreur")}</span>
           <AvisPlacePleine />
-          <button type="button" onClick={() => (brouillonCharge ? setEssaiSauvegarde((n) => n + 1) : setEssaiLecture((n) => n + 1))}>{t("planche.sauvegarde.reessayer")}</button>
+          <button type="button" onClick={() => (brouillonCharge ? setEssaiSauvegarde((n) => n + 1) : setEssaiLecture((n) => n + 1))}>{t(lectureEnEchec ? "planche.lecture.reessayer" : "planche.sauvegarde.reessayer")}</button>
         </p>
       )}
       {barresOutils}
