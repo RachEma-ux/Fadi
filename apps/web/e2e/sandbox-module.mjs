@@ -711,8 +711,13 @@ try {
       await scripts.locator("[data-planche-scripts-nom]").fill("Mon essai");
       await scripts.locator("[data-planche-scripts-enregistrer]").click();
       await scripts.locator('[data-planche-scripts-etat="compte"]').waitFor();
-      await p3.waitForTimeout(800);
-      const enregistres = (await api("get")).corps.scripts;
+      // L'écran applique un changement tout de suite, puis l'enregistre après celui qui est en route : on attend le compte.
+      const scriptsDuCompte = async (condition) => {
+        let lus = (await api("get")).corps.scripts;
+        for (const fin = Date.now() + 15_000; !condition(lus) && Date.now() < fin; lus = (await api("get")).corps.scripts) await p3.waitForTimeout(200);
+        return lus;
+      };
+      const enregistres = await scriptsDuCompte((l) => l.length === 1);
       check("scripts : le script est enregistré avec le compte", JSON.stringify(enregistres) === JSON.stringify([{ id: "mon-essai", nom: "Mon essai", code: "planche.afficher('bonjour');" }]), JSON.stringify(enregistres));
       {
         const courant = (await api("get")).corps;
@@ -728,8 +733,11 @@ try {
       await scripts.locator("[data-planche-scripts-choix]").selectOption("personnel:mon-essai");
       check("scripts : après rechargement, le script du compte se relit et s'exécute", (await editeur.inputValue()) === "planche.afficher('bonjour');" && (await lancer()) === "inchange" && (await journal()) === "bonjour");
       await scripts.locator("[data-planche-scripts-supprimer]").click();
-      await p3.waitForTimeout(1200);
-      check("scripts : supprimé, il quitte le compte", (await api("get")).corps.scripts.length === 0 && (await scripts.locator('[data-planche-scripts-choix] option[value="personnel:mon-essai"]').count()) === 0);
+      const debutSuppression = Date.now();
+      const restants = await scriptsDuCompte((l) => l.length === 0);
+      const dureeSuppression = Date.now() - debutSuppression;
+      const dansLaListe = await scripts.locator('[data-planche-scripts-choix] option[value="personnel:mon-essai"]').count();
+      check("scripts : supprimé, il quitte le compte", restants.length === 0 && dansLaListe === 0, `compte : ${restants.length} script(s) après ${dureeSuppression} ms ; liste : ${dansLaListe}`);
 
       // F20.2 : mêmes modèle, historique, panneaux et Worker que l'usage courant ; lecture seule du crochet de recette.
       const panneauF20 = async (id) => racine.locator(`[data-planche-panneau-icone="${id}"]`).click();

@@ -118,6 +118,8 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
   // Un changement fait pendant cette séance appartient au compte connecté, même avant sa réponse.
   const modifieIci = useRef(false);
   const enVol = useRef(false);
+  // Avance à chaque changement fait ici et à chaque enregistrement accepté : une lecture du compte partie avant est périmée.
+  const etape = useRef(0);
   const monte = useRef(false);
   const replie = () => setEtat(recue.current ? "copie" : "defaut");
   const copie = (p: PreferencesSandbox) => { if (!arret.aborted) ecrireCopie({ preferences: p, enAttente: enAttente.current, recue: recue.current, compte: compte.current, catalogue: catalogueRef.current }); };
@@ -135,6 +137,7 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
         const p = courante.current;
         try {
           const r = await enregistrerPreferencesServeur(p);
+          etape.current += 1;
           if (courante.current !== p) continue;
           enAttente.current = false;
           recue.current = true;
@@ -160,6 +163,7 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
 
   /** Lit le compte connecté ; envoie le changement en attente s'il est à ce compte, sinon prend la version du compte. */
   const synchroniser = useCallback(async (vivant: () => boolean) => {
+    const avant = etape.current;
     try {
       const r = await lirePreferencesServeur();
       if (!vivant() || arret.aborted) return;
@@ -170,6 +174,8 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
         compte.current = r.compte;
         return envoyer();
       }
+      // Un changement d'ici a été enregistré pendant cette lecture : elle peut être d'avant lui, elle ne le remplace pas.
+      if (etape.current !== avant) return;
       compte.current = r.compte;
       enAttente.current = false;
       recue.current = true;
@@ -205,6 +211,7 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
   }, [envoyer, synchroniser]);
 
   const modifier = useCallback((p: PreferencesSandbox) => {
+    etape.current += 1;
     courante.current = p;
     enAttente.current = true;
     modifieIci.current = true;
