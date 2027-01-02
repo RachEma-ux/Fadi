@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -159,6 +159,46 @@ test("réseau : archive publiée d'abord ; absente ou altérée, la version fig�
       });
     } finally { b.fin(); }
   }
+});
+
+test("réseau fragile : serveur occupé, puis transfert coupé, puis archive entière ; les fichiers sont remis", async () => {
+  const b = bac();
+  let passages = 0;
+  const s = createServer((_, r) => {
+    passages++;
+    if (passages === 1) { r.writeHead(503); r.end(); return; }
+    r.writeHead(200, { "content-length": b.archive.length });
+    if (passages === 2) { r.write(b.archive.subarray(0, 20)); setTimeout(() => r.destroy(), 50); return; }
+    r.end(b.archive);
+  });
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+  try {
+    const p = join(b.racine, "docs/geodata/donnees-lourdes.json"), l = JSON.parse(readFileSync(p, "utf8"));
+    l.archives[0].adresse = `http://127.0.0.1:${s.address().port}/a.tar.gz`;
+    writeFileSync(p, JSON.stringify(l));
+    await recuperer({ racine: b.racine, archive: "", journal: muet });
+    assert.ok(b.conforme());
+    assert.equal(passages, 3);
+  } finally { s.closeAllConnections(); await new Promise((ok) => s.close(ok)); b.fin(); }
+});
+
+test("panne entière : la commande s'arrête, les fichiers déjà en place ne bougent pas", async () => {
+  const b = bac(), dossier = join(b.racine, SOURCES, "donnees"), enPlace = join(dossier, "a.csv");
+  try {
+    mkdirSync(dossier, { recursive: true });
+    writeFileSync(enPlace, b.contenus["donnees/a.csv"]);
+    const avant = statSync(enPlace);
+    await servir({}, async (base) => {
+      const p = join(b.racine, "docs/geodata/donnees-lourdes.json"), l = JSON.parse(readFileSync(p, "utf8"));
+      l.archives[0].adresse = `${base}/a.tar.gz`; l.versionFigee = `${base}/figee`;
+      l.fichiers.forEach((f) => { f.commit = "c".repeat(40); });
+      writeFileSync(p, JSON.stringify(l));
+      await assert.rejects(recuperer({ racine: b.racine, archive: "", journal: muet }), /1 fichier\(s\) introuvable\(s\).*b\.geojson/);
+    });
+    assert.deepEqual(readdirSync(dossier), ["a.csv"]);
+    assert.deepEqual(readFileSync(enPlace), b.contenus["donnees/a.csv"]);
+    assert.deepEqual([statSync(enPlace).ino, statSync(enPlace).mtimeMs], [avant.ino, avant.mtimeMs]);
+  } finally { b.fin(); }
 });
 
 test("historique Git du clone : lu sans réseau", async () => {
