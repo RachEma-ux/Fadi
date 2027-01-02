@@ -1,11 +1,12 @@
 import { Fragment, useState, type ReactNode } from "react";
 import {
-  METHODE_RATIO_VARIANTE, REVISIONS_MESURE_VARIANTE, type ApercuVariantes, type ComparaisonEvaluee, type IntentionComparaison, type RevisionEtude,
+  METHODE_RATIO_VARIANTE, REVISIONS_MESURE_VARIANTE, type ComparaisonEvaluee, type IntentionComparaison, type RevisionEtude,
 } from "@parcours/domain-model";
 import { Link } from "react-router-dom";
 import { Icon } from "../../../components/Icon";
 import { LOCALE, NOMBRES } from "../../../lib/i18n";
 import { ApercuVariante, LegendeApercu } from "./ApercuVariante";
+import type { ApercuRecu } from "./apercu-variantes";
 import type { EtatLectureComparaison } from "./comparaison-client";
 import { CriteresEtPoids, pourcentage, type EnregistrementEtude, type LectureCritere } from "./CriteresEtPoids";
 import { MComparaison as M, MESSAGES_PERSISTANCE } from "./messages";
@@ -279,7 +280,7 @@ function changementDepuis(zone: RevisionEtude, zones: readonly ZoneChoisissable[
 
 function Cartes({ colonnes, profil, choisies, zones, reprise, contraintesSaisies, reglementRemplace, seuils, couches, apercu }: {
   colonnes: Colonne[];
-  apercu: ApercuVariantes | null;
+  apercu: ApercuRecu;
   /** La révision lue porte au moins une contrainte dure. */
   contraintesSaisies: boolean;
   /** Une clause de la révision lue vient d'un règlement remplacé depuis. */
@@ -300,7 +301,7 @@ function Cartes({ colonnes, profil, choisies, zones, reprise, contraintesSaisies
 
   return <>
   {enAttente && <p>{enAttente}</p>}
-  {apercu?.etat === "dessine" && apercu.variantes.some(({ etat }) => etat === "dessinee") && <LegendeApercu apercu={apercu} />}
+  {apercu && apercu !== "lecture" && apercu.etat === "dessine" && apercu.variantes.some(({ etat }) => etat === "dessinee") && <LegendeApercu apercu={apercu} />}
   <div id="scores-comparaison" tabIndex={-1} className="as-comparaison-cartes" aria-label={M.variantes} role="group" data-testid="studio05-comparer-scores">
     {colonnes.map(colonne => {
       const { analyse, emplacement, scenario } = colonne;
@@ -444,7 +445,7 @@ export function ComparerEtude({ lecture, historique = false, revisionLue, saisie
   zoneEtude, sources, relireSources, refus, mesuresManquantes, adresseCadrer, apercu }: {
   lecture: EtatLectureComparaison;
   /** Géométries de la révision lue, dans un cadre commun ; `null` si elles ne sont pas lisibles. */
-  apercu: ApercuVariantes | null;
+  apercu: ApercuRecu;
   historique?: boolean;
   /** Révision relue quand elle diffère de celle du brouillon ouvert. */
   revisionLue?: number;

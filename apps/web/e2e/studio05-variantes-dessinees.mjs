@@ -281,6 +281,8 @@ async function passage(navigateur, langue, largeur) {
   const limitesDe = (id) => secondes.find((r) => r.variante_id === id).resultat.limites.join(" | ");
   assert.match(limitesDe(dessinee.id), new RegExp(`contour de la variante : révision ${dessinee.revision}, copie gardée avec l'étude`));
   assert.match(limitesDe(reprise.id), new RegExp(`contour de la variante : révision ${reprise.revision}, celle de la zone au moment de la mesure`));
+  // L'aperçu arrive après les scores : les deux variantes sont dessinées, jamais dites indisponibles.
+  await module.locator(".as-comparaison-figure.as-apercu svg[role='img']").nth(1).waitFor();
   await photo("6-comparaison", module.getByTestId("studio05-comparer-scores"));
 
   // 5. L'ancien résultat est intact, dans l'étude comme en base.

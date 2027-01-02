@@ -20502,6 +20502,7 @@
 "Écartée par une contrainte": "Ruled out by a constraint",
 "Contraintes dures : respectées": "Hard constraints: met",
 "Aperçu géométrique indisponible.": "Geometry preview unavailable.",
+"Lecture de l’aperçu géométrique…": "Reading the geometry preview…",
 "Lecture de la comparaison en cours.": "Reading the comparison.",
 "La comparaison de cette révision n’a pas pu être lue.": "The comparison for this revision could not be read.",
 "Score : {0}": "Score: {0}",
