@@ -177,7 +177,9 @@ try {
   assert.equal(demandes, 1, "Un double clic ne publie qu'une fois");
   assert.ok((await ecran.locator(".gd-publication-avis").innerText()).startsWith(`${A.titre}, Édition d'exemple`), "Le message nomme la version publiée");
   const publiee = await etat(A);
-  assert.deepEqual([publiee.etat, publiee.empriseCouverte], ["publiee", { base: "Territoire annoncé par la fiche de la source d'exemple." }]);
+  const { aireM2, declareeLe, ...declaree } = publiee.empriseCouverte;
+  assert.deepEqual([publiee.etat, declaree], ["publiee", { base: "Territoire annoncé par la fiche de la source d'exemple." }]);
+  assert.ok(aireM2 > 0 && !Number.isNaN(Date.parse(declareeLe)), "Surface et date de la déclaration servies");
   assert.ok(!JSON.stringify(publiee).includes("30.45"), "Le contour déclaré n'est pas servi");
   // Version changée pendant la confirmation : la liste affichée porte une ancienne empreinte, le vrai serveur refuse. La
   // confirmation se ferme et les contrôles sont relus : un second clic ne publie jamais une version que personne n'a revue.
