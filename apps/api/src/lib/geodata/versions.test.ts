@@ -27,3 +27,13 @@ it("X-171 : le statut des valeurs vient de la fiche, jamais d'ailleurs", () => {
   refuser({ annotation: { statut: "illustratif", versionMethode: "v1" } });
   refuser({ annotation: { statut: "mesure", versionMethode: "avec espace" } });
 });
+
+it("L08 : la pièce justificative citée est un rôle des archives de la fiche", () => {
+  const annotation = { statut: "mesure" as const, versionMethode: "releve-1", piece: "releve" };
+  const archives = { releve: { fichier: "donnees/releve.pdf", empreinte: "a".repeat(64) } };
+  expect(declarationsDeStatut([{ titre: "Hauteur", annotation }], archives)).toEqual([annotation]);
+  for (const inventaire of [undefined, {}, { autre: archives.releve }]) {
+    expect(() => declarationsDeStatut([{ titre: "Hauteur", annotation }], inventaire)).toThrow(/pièce justificative « releve » absente/);
+  }
+  expect(() => declarationsDeStatut([{ titre: "Hauteur", annotation: { ...annotation, piece: "toString" } }], archives)).toThrow(/absente des archives/);
+});

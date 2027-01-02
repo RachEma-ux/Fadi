@@ -3881,6 +3881,11 @@
   .sandbox-planche .planche-bas[data-planche-avis] .planche-message-separateur {
     display: none;
   }
+  /* Devant un panneau resté ouvert, qui la recouvrirait. */
+  .sandbox-planche .planche-pied:not([data-clavier]):has(> .planche-bas[data-planche-avis]) {
+    position: relative;
+    z-index: 9;
+  }
 }
 @media (min-width: 761px) and (hover: none) and (pointer: coarse) {
   /* Téléphone couché : même règle qu'en dessous de 760 px, un iPhone n'agrandit pas la page à la saisie. */
