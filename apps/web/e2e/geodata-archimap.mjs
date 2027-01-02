@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { cercleWgs84, COMPOSITION_INITIALE, longueurM, originalColorgramPalette } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base), "Base jetable locale obligatoire");
@@ -33,8 +34,8 @@ const proche = (obtenu, attendu, relatif, quoi) =>
 const constats = [];
 const ligne = (id, verdict, texte) => { constats.push(id); console.log(`✓ ${id} ${verdict} : ${texte}`); };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }));
 
 /** Compte jetable et ses appels, avec la vraie session. */
 async function ouvrirCompte(prefixe) {

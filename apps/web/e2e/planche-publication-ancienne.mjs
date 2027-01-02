@@ -19,6 +19,7 @@ import { gunzipSync } from "node:zlib";
 import pg from "pg";
 import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-publication-ancienne";
@@ -39,7 +40,7 @@ const check = (nom, ok, detail = "") => {
 const [LARGEUR, HAUTEUR] = [96, 60];
 const PRET = "[data-planche-lecteur='pret'][data-planche-lecteur-camera]";
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const erreurs = [];
 const ouvrir = async (options) => {
   const contexte = await browser.newContext({ viewport: { width: 960, height: 600 }, locale: "fr-CH", reducedMotion: "reduce", ...options });

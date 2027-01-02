@@ -17,6 +17,7 @@ import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { verifierRaccordEscaliersV2 } from "./planche-escaliers-v2-raccord.mjs";
 import { deplierInfo } from "./lib-info-entite.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-escalier";
@@ -27,7 +28,7 @@ const check = (nom, ok, detail = "") => {
   if (!ok) echecs++;
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" }));
 const page = await context.newPage();
 page.setDefaultTimeout(30000);

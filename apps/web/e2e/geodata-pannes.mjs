@@ -25,6 +25,7 @@ import { chromium } from "playwright";
 import pg from "pg";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { ouvrirFournisseur } from "./lib-osm-simule.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const RACINE = fileURLToPath(new URL("../../../", import.meta.url));
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -71,7 +72,7 @@ async function arreter() {
   await fin;
 }
 
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }));
 const contexte = await navigateur.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-CH", timezoneId: "Europe/Zurich" });
 const erreurs = [];
 

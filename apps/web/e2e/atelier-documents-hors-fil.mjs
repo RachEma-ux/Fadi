@@ -8,12 +8,13 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const serveur = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
   esbuild: { jsx: "automatic" }, server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/atelier-documents-hors-fil-hote.tsx"] } });
 await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH }));
 let ok = 0;
 const verifier = (nom, cond, detail = "") => { assert.ok(cond, `${nom} ${detail}`); ok++; console.log(`ok · ${nom}${detail ? ` (${detail})` : ""}`); };
 
