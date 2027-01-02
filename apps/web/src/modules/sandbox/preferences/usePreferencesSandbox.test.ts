@@ -156,6 +156,16 @@ describe("deux onglets ouverts sur le même compte", () => {
     await laisserFinir();
     expect(compte).toEqual({ ...avecScript, favoris: ["outil:ligne"], recentes: [RECENTE] });
   });
+  it("ajout arrivé au compte mais réponse perdue, puis supprimé ici : il ne revient pas", async () => {
+    const etat = await ouvrir();
+    serveur.ecrire.mockImplementationOnce(async (p: PreferencesSandbox) => { compte = structuredClone(p); throw new Error("réponse perdue"); });
+    etat.modifier({ ...PREFERENCES_SANDBOX_DEFAUT, favoris: ["outil:ligne"] });
+    await laisserFinir();
+    expect(compte.favoris).toEqual(["outil:ligne"]);
+    etat.reinitialiser();
+    await laisserFinir();
+    expect(compte).toEqual(avecScript);
+  });
   it("changement fait hors connexion, autre choix entre-temps sur le compte : les deux restent", async () => {
     const etat = await ouvrir();
     serveur.lire.mockRejectedValueOnce(new Error("réseau"));

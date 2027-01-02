@@ -119,6 +119,8 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
   ecran.current = preferences;
   // Dernier état du compte connu ici : seul ce qui a changé depuis est envoyé, le reste vient du compte relu.
   const base = useRef(depart.current ? depart.current.base : PREFERENCES_SANDBOX_DEFAUT);
+  // Envoi parti sans réponse : s'il se retrouve tel quel sur le compte, il y était arrivé et `geste` devient l'état de départ.
+  const sansReponse = useRef<{ readonly envoye: PreferencesSandbox; readonly geste: PreferencesSandbox } | null>(null);
   const enAttente = useRef(depart.current?.enAttente ?? false);
   const recue = useRef(depart.current?.recue ?? false);
   const compte = useRef(depart.current?.compte ?? null);
@@ -161,9 +163,13 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
             if (arret.aborted || (compte.current !== null && lu.compte !== compte.current)) throw new Error("le compte a changé");
             // Illisible par cette version de la page (lecture tolérante : les défauts mêmes) : rien à réunir.
             const aReunir = base.current !== null && lu.preferences !== PREFERENCES_SANDBOX_DEFAUT;
-            return enregistrerPreferencesServeur(aReunir ? fusionPreferences(base.current!, p, lu.preferences) : p);
+            if (aReunir && sansReponse.current && JSON.stringify(lirePreferencesSandbox(sansReponse.current.envoye)) === JSON.stringify(lu.preferences)) base.current = sansReponse.current.geste;
+            const envoye = aReunir ? fusionPreferences(base.current!, p, lu.preferences) : p;
+            sansReponse.current = { envoye, geste: p };
+            return enregistrerPreferencesServeur(envoye);
           });
           etape.current += 1;
+          sansReponse.current = null;
           if (courante.current !== p) {
             base.current = p; // Le changement suivant a été fait sur `p`.
             continue;
