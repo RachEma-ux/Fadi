@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2027-01-01 (UTC).
+Mis à jour : 2027-01-02 (UTC).
 
 ## Ombres d'un lien de consultation (EXT-287) · reprise (01.01.2027)
 
