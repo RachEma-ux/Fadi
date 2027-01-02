@@ -22670,7 +22670,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 disponibilite={disponibiliteCommandeVersion}
               />
             )}
-            {panneau === "fiche-projet" && <PanneauFicheProjet fiche={ficheDe(hist.present.modele)} lecture={readOnly} onFiche={poserUneFiche} />}
+            {panneau === "fiche-projet" && <PanneauFicheProjet key={indexPlanches.courante} fiche={ficheDe(hist.present.modele)} lecture={readOnly} onFiche={poserUneFiche} />}
             {panneau === "accrochage" && <PanneauAccrochage force={forceAccrochage} presqueMm={presqueMm} onPresque={setPresqueMm} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} />}
             {panneau === "metre-mesure" && (
               <PanneauMetreMesure
