@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendrePlancheAffichee } from "./lib-attente.mjs";
 
 const base=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
 const id="recette-fabricant-fbx";
@@ -23,8 +24,8 @@ try{
   await page.waitForFunction(()=>!!window.fadiPlanche);
   await page.locator("[data-planche-menu-ouvrir]").click();await page.locator("[data-planche-menu-item='ouvrir']").click();
   await page.locator(`[data-planche-ouvrir-compte='${id}']`).or(page.locator(`[data-planche-ouvrir='${id}']`)).first().click();
-  // La Planche ouverte doit être la courante avant le choix du fichier : un changement de Planche annule la lecture.
-  await page.waitForFunction(()=>document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom")==="FBX témoin");
+  // La Planche ouverte doit être à l'écran avant le choix du fichier : un changement de Planche annule la lecture.
+  await attendrePlancheAffichee(page,id);
   assert.equal(wasm.length,0,"Aucune compilation ni requête FBX à l’ouverture");
   const entree=page.locator("[data-planche-import-fabricant-entree]");
   const panneau=page.locator("[data-planche-fabricant]");

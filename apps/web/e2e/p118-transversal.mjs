@@ -25,6 +25,7 @@ import { svgVue } from "../../../packages/atelier-model/src/documents/rendu-svg.
 import { lireStep } from "../../../packages/atelier-model/src/studio/import-ifc/step.ts";
 import { modeleVide } from "../../../packages/sandbox-planche-model/src/geometrie-libre.ts";
 import { lireIfcStructure } from "../../../packages/sandbox-planche-model/src/ifc-structure.ts";
+import { attendrePlancheAffichee } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/p118-transversal";
@@ -230,7 +231,7 @@ try {
     await page.locator(`[data-planche-ouvrir-compte='${PLANCHE}']`).or(page.locator(`[data-planche-ouvrir='${PLANCHE}']`)).first().click();
     await page.waitForSelector("[data-planche-vue] canvas");
     // La toile de la Planche quittée reste à l'écran pendant l'ouverture : le dessin demandé doit y être avant tout geste.
-    await page.locator(`[data-planche-affichee='${PLANCHE}']`).waitFor({ state: "attached", timeout: DELAI });
+    await attendrePlancheAffichee(page, PLANCHE, { timeout: DELAI });
   };
   const deuxTemps = async (touche) => {
     await page.locator("[data-planche-vue]").focus();

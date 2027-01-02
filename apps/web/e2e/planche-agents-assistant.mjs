@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendrePlancheAffichee } from "./lib-attente.mjs";
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const out = process.env.OUT ?? "atelier-captures/planche-agents-assistant";
@@ -50,8 +51,8 @@ async function verifie(lg, largeur) {
   await page.locator("[data-planche-menu-ouvrir]").click();
   await page.locator("[data-planche-menu-item='ouvrir']").click();
   await page.locator(`[data-planche-ouvrir-compte='${planche}'], [data-planche-ouvrir='${planche}']`).first().click();
-  // L'état « enregistré » du brouillon d'avant suffirait : la Planche demandée doit d'abord être celle du menu.
-  await page.waitForSelector("[data-planche-menu-ouvrir][data-planche-nom='Planche témoin']");
+  // L'état « enregistré » du brouillon d'avant suffirait : la Planche demandée doit d'abord être à l'écran.
+  await attendrePlancheAffichee(page, planche);
   await page.waitForSelector("[data-planche-brouillon][data-serveur='enregistre'][data-sauvegarde='enregistre']", { state: "attached" });
   const box = page.locator("[data-planche-agents]");
   if (largeur > 500) {

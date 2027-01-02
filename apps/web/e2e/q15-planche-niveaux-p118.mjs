@@ -19,6 +19,7 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { ligneVerdict, lireIfcStructure, temoinIfcQ15, verdictsQ15 } from "./q15-preuves-p118.mjs";
 import { modeleVide } from "../../../packages/sandbox-planche-model/src/geometrie-libre.ts";
+import { attendrePlancheAffichee } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/q15-planche-niveaux-p118";
@@ -51,6 +52,7 @@ try {
     await page.locator("[data-planche-menu-ouvrir]").click();
     await page.locator("[data-planche-menu-item='ouvrir']").click();
     await page.locator(`[data-planche-ouvrir-compte='${PLANCHE}']`).or(page.locator(`[data-planche-ouvrir='${PLANCHE}']`)).first().click();
+    await attendrePlancheAffichee(page, PLANCHE);
   };
   await page.goto(`${BASE}/sandbox`);
   await ouvrir();
