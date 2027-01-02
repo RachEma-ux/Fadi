@@ -10,6 +10,7 @@ import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { adresseSansPosition, cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
+import { demandeDesReliefs } from "./lib-lecture-position.mjs";
 
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
 const sortie = resolve(process.env.OUT || "atelier-captures/geodata-source-contexte");
@@ -55,7 +56,7 @@ async function intercepter(contexte, r, attente) {
     const url = new URL(req.url());
     if (!/^https?:$/.test(url.protocol)) return;
     if (url.origin !== base) r.externes.push({ phase: r.phase, url: req.url() });
-    if (req.method() !== "GET" || url.pathname.includes("/acquisitions")) r.erreurs.push(req.method() + " " + url.pathname);
+    if ((req.method() !== "GET" && !demandeDesReliefs(req)) || url.pathname.includes("/acquisitions")) r.erreurs.push(req.method() + " " + url.pathname);
     if (url.pathname.startsWith("/geodata/api/")) r.lectures.push(url.pathname);
   });
   await contexte.routeWebSocket("**/*", ws => {
@@ -65,7 +66,7 @@ async function intercepter(contexte, r, attente) {
   await contexte.route("**/*", async route => {
     const req = route.request();
     const { origin, pathname, search } = new URL(req.url());
-    if (req.method() === "GET") {
+    if (req.method() === "GET" || demandeDesReliefs(req)) {
       if (origin === raster && /^\/\d+\/\d+\/\d+\.png$/.test(pathname) && !search) {
         return route.fulfill({ contentType: "image/png", body: tuile, headers: { "Access-Control-Allow-Origin": base } });
       }
