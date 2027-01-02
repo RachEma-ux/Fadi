@@ -14,6 +14,7 @@ import { agrandir, etat, graine, semer } from "./lib-etagere-dynamique.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-dynamique-session";
@@ -24,7 +25,7 @@ const check = (nom, ok, detail = "") => {
   if (!ok) echecs++;
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const erreurs = [];
 const ouvrir = async (nom) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });

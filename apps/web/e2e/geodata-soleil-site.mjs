@@ -17,6 +17,7 @@ import { createServer } from "vite";
 import { COMPOSITION_INITIALE } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { preparerMntK1 } from "./lib-k1-mnt.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata-soleil-site";
@@ -33,7 +34,7 @@ const vite = await createServer({
   server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { force: true, entries: ["e2e/geodata-gde-catalogue-hote.tsx"] },
 });
 vite.httpServer.keepAliveTimeout = 0;
-const navigateur = await chromium.launch({ args: ["--enable-unsafe-swiftshader"], executablePath: process.env.CHROMIUM_PATH || undefined });
+const navigateur = interceptionStable(await chromium.launch({ args: ["--enable-unsafe-swiftshader"], executablePath: process.env.CHROMIUM_PATH || undefined }));
 try {
   const page = await navigateur.newPage({ deviceScaleFactor: 2 });
   const compte = { email: `soleil-${randomUUID()}@example.com`, password: "soleil-" + randomUUID() };

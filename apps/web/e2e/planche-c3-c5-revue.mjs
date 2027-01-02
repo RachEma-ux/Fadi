@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
@@ -82,7 +83,7 @@ const { outputFiles } = await build({
   jsx: "automatic", outfile: "recette.js", format: "esm", bundle: true, write: false,
   define: { "process.env.NODE_ENV": '"production"' },
 });
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args:["--enable-unsafe-swiftshader"] });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args:["--enable-unsafe-swiftshader"] }));
 try {
   for (const [width, langue] of [[1280,"fr"], [390,"en"]]) {
     const page = await browser.newPage({ viewport: { width, height: 844 } });

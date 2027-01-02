@@ -14,6 +14,7 @@ import { deflateSync } from "node:zlib";
 import { chromium } from "playwright";
 import { COMPOSITION_INITIALE, couleurBande, lireBandes } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base), "Base jetable locale obligatoire");
@@ -24,8 +25,8 @@ const ligne = (id, verdict, texte) => console.log(`✓ ${id} ${verdict} : ${text
 
 const LIEU = [7, 47];
 const carre = (d) => ({ type: "Polygon", coordinates: [[[7 - d, 47 - d], [7 + d, 47 - d], [7 + d, 47 + d], [7 - d, 47 + d], [7 - d, 47 - d]]] });
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }));
 const erreurs = [];
 
 async function ouvrirCompte(prefixe, viewport, langue) {
