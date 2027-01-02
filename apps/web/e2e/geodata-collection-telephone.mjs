@@ -8,6 +8,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { COMPOSITION_INITIALE } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
+import { cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
@@ -62,6 +63,11 @@ try {
   const collection = await envoyer("collections", { nom: "Atlas d’exemple", description: "Trois cartes fictives", cartes: [carte.id, bloquee.id, archivee.id] });
   await envoyer(`cartes/${archivee.id}/archiver`, {}, 200);
   await p0.evaluate((id) => localStorage.setItem("geodata.derniere-carte", id), carte.id);
+  // Même sujet à plat puis incliné, pour la prise d'images.
+  const camera = { ...composition.camera, zoom: 15 };
+  const vues = [];
+  for (const [nom, c] of [["Vue à plat", camera], ["Vue inclinée", { ...camera, inclinaison: 50 }]]) vues.push(await envoyer("cartes", { nom, composition: { ...composition, camera: c, couches: [couche(ilots)] } }));
+  const atlas = await envoyer("collections", { nom: "Atlas incliné", description: "", cartes: vues.map((v) => v.id) });
   const session = await preparation.contexte.storageState();
   await preparation.contexte.close();
 
@@ -265,4 +271,49 @@ try {
     await contexte.close();
   };
   for (const [langue, largeur] of [["fr", 390], ["en", 390], ["fr", 1280], ["en", 1280]].filter(([l, w]) => !process.env.PASSE || process.env.PASSE === `${l}-${w}`)) await parcourir(langue, largeur);
+
+  // Carte enregistrée inclinée : son image l'est aussi, et la carte ouverte retrouve sa vue entière après la prise.
+  const { contexte: c2, page: p2 } = await passe("fr", 1280, session);
+  await p2.goto(`${base}/geodata#carte=${vues[1].id}`);
+  await p2.locator("[data-gd-etat-moteur='pret']").waitFor({ timeout: 45_000 });
+  await p2.waitForFunction((id) => (document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-etats-couches") ?? "").includes(`${id}:ok`), ilots.coucheId, { timeout: 30_000 });
+  const entree = async (cle) => {
+    await p2.locator("[data-gd-menu]").click();
+    const e = p2.locator(`[data-gd-menu-entree='${cle}']`);
+    if (!(await e.isVisible())) await p2.locator("[data-gd-menu-cartes]").click();
+    await e.click();
+  };
+  await entree("collection:ouvrir");
+  await p2.locator(`[data-gd-collection-ouvrir='${atlas.id}']`).click();
+  await p2.locator("[data-gd-collection-ouverte]").waitFor();
+  await entree("collection:dossier");
+  await p2.locator("[data-gd-dossier-preparer]").click();
+  await p2.locator("[data-gd-dossier-pret]").waitFor();
+  await p2.locator("[data-gd-dossier-images]").click();
+  await p2.waitForFunction(() => document.querySelectorAll("[data-gd-dossier-image], [data-gd-dossier-image-absente]").length === 2 && !document.querySelector("[data-gd-dossier-images-arreter]"), null, { timeout: 60_000 });
+  assert.deepEqual(await p2.locator("[data-gd-dossier-image-absente]").allTextContents(), []);
+  // Hauteur des îlots dans la partie carte de l'image (1 200 px, sans la légende).
+  const hauteurs = [];
+  for (const v of vues) hauteurs.push(await p2.locator(`[data-gd-dossier-carte='${v.id}'] [data-gd-dossier-image]`).evaluate((i) => {
+    const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight;
+    const g = c.getContext("2d"); g.drawImage(i, 0, 0);
+    const l = Math.floor(1200 * devicePixelRatio), d = g.getImageData(0, 0, l, c.height).data, lignes = new Set();
+    for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - 0x2b) < 30 && Math.abs(d[k + 1] - 0x8c) < 30 && Math.abs(d[k + 2] - 0xbe) < 30) lignes.add(Math.floor(k / 4 / l));
+    return lignes.size;
+  }));
+  const toile = p2.locator("[data-gd-moteur] canvas.maplibregl-canvas");
+  await p2.locator(`[data-gd-collection-ouvrir-carte='${vues[1].id}'][aria-current='true']`).waitFor();
+  await p2.waitForTimeout(500);
+  const inchangee = await p2.locator("[data-gd-dossier-images]").isEnabled();
+  await toile.focus();
+  const depart = await cameraGeoData(p2);
+  await p2.keyboard.press("ArrowRight");
+  await p2.waitForFunction(`${LIRE_CAMERA} !== ${JSON.stringify(depart)}`);
+  const apres = await cameraGeoData(p2);
+  console.log(`hauteurs ${hauteurs}, vue ${apres}, carte inchangée ${inchangee}`);
+  assert.ok(hauteurs[0] > 100 && hauteurs[1] > 20 && hauteurs[1] < 0.85 * hauteurs[0], `image de la carte inclinée prise à plat : ${hauteurs}`);
+  assert.match(apres, /,15,0,50/, "carte ouverte remise à plat après la prise d'images");
+  assert.ok(inchangee, "carte ouverte dite modifiée après la prise d'images");
+  await c2.close();
+  console.log("OK · images : vue inclinée gardée dans l'image et dans la carte ouverte");
 } finally { await browser.close(); }

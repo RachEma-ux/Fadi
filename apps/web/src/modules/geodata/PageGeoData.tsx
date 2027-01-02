@@ -1773,7 +1773,7 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
     const montrer = (c: CarteRecue | null, k: Composition) => {
       posee = c?.id ?? null;
       setCarte(c); setComposition(k); setEtatForce(null);
-      moteur.current?.allerA({ lon: k.camera.lon, lat: k.camera.lat, zoom: k.camera.zoom, cap: k.camera.cap });
+      montrerCamera(k.camera);
     };
     const attendre = async (id: string) => {
       const fin = Date.now() + 15_000;
