@@ -6,6 +6,7 @@ import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { avecPaquetLivré } from "./planche-escaliers-v2-raccord.mjs";
 import { verifierFormesEscalierNatif } from "./planche-escaliers-f074.mjs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base=(process.env.BASE_URL??"http://127.0.0.1:3001").replace(/\/$/,"");
 assert(new Set(["localhost","127.0.0.1","[::1]"]).has(new URL(base).hostname));
@@ -17,7 +18,7 @@ const dalle=ok(poserDalle(fini,[v3(0,0,0),v3(6,0,0),v3(6,4,0),v3(0,4,0)],[],{epa
 const trace=ajouterCourbeControlee(dalle.modele,{type:"bezier",fermee:false,ancres:[{point:v3(.55,1.25,.08)},{point:v3(2.4,1.4,.08)},{point:v3(3.5,2.2,.08)}]},48);
 const courbe=Object.keys(trace.modele.racine.courbes)[0];
 assert(courbe);
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined, args:["--renderer-process-limit=1"]});
+const browser=interceptionStable(await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined, args:["--renderer-process-limit=1"]}));
 try{
   const ctx=await browser.newContext({viewport:{width:1160,height:790},locale:"fr-CH",acceptDownloads:true});
   const page=await ctx.newPage(), erreurs=[];
