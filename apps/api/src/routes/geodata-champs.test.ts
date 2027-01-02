@@ -261,7 +261,12 @@ describe("GWS-521 — récits enregistrés par compte (migration 0181)", () => {
     expect((await a.get(`${url}?revision=9`)).status).toBe(404);
     expect((await a.get(`${url}?revision=0`)).status).toBe(400);
     expect((await a.get(MES)).body.recits).toMatchObject([{ id: c.body.recit.id, revision: 2, titre: "Suite", etapes: 1, niveau: "E2" }]);
-    await expect(pool.query("UPDATE geodata_recits_compte_revisions SET recit = '{}'::jsonb WHERE recit_id = $1", [c.body.recit.id])).rejects.toMatchObject({ code: "23514" });
+    // La base d'essai masque le code des erreurs SQL : le refus (check_violation, 23514) est constaté dans la base.
+    await pool.query(`DO $$ BEGIN
+      UPDATE geodata_recits_compte_revisions SET recit = '{}'::jsonb;
+      RAISE EXCEPTION 'réécriture admise';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END $$`);
     expect((await a.delete(url)).status).toBe(204);
     expect((await a.get(url)).status).toBe(404);
     expect((await pool.query("SELECT 1 FROM geodata_recits_compte_revisions WHERE recit_id = $1", [c.body.recit.id])).rowCount).toBe(0);
