@@ -1741,7 +1741,8 @@ const a11yScreens = [
   ["harmonie", `${BASE}/harmonie`, "main"],
   ["paramètres", `${BASE}/parametres`, "main"],
   ["vue d'ensemble", `${exampleUrl}?module=parcours`, ".overview-step"],
-  ["étape 01", `${exampleUrl}?module=parcours&etape=1`, ".h7-site-hero"],
+  // Le panneau passe de la page à la colonne de l'outil Parcelle (iframe) dès qu'elle est prête : c'est là qu'il reste.
+  ["étape 01", `${exampleUrl}?module=parcours&etape=1`, "#fadi-harmonie-slot .h7-site-hero", ".parcelle-tool iframe"],
   ["étape 02", `${exampleUrl}?module=parcours&etape=2`, ".reference-answers"],
   ["étape 02 (variante, formulaire)", `${variantUrl}?module=parcours&etape=2`, "#biz-f1"],
   ["étape 06", `${exampleUrl}?module=parcours&etape=6`, ".programme-case"],
@@ -1765,9 +1766,9 @@ const viewports = [
 ];
 for (const [width, height, device] of viewports) {
   await page.setViewportSize({ width, height });
-  for (const [name, url, ready] of a11yScreens) {
+  for (const [name, url, ready, cadre] of a11yScreens) {
     await page.goto(url);
-    await page.waitForSelector(ready, { state: "attached", timeout: 30000 });
+    await (cadre ? page.frameLocator(cadre) : page).locator(ready).first().waitFor({ state: "attached", timeout: 30000 });
     await page.waitForTimeout(400);
     await axeCheck(page, `${name} (${device})`);
   }
