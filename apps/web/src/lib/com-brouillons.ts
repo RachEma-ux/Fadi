@@ -18,6 +18,14 @@ export function ecrireBrouillon(cle: string | null, texte: string): void {
   try { if (texte) localStorage.setItem(cle, texte); else localStorage.removeItem(cle); } catch { /* stockage indisponible */ }
 }
 
+/** Conversations où ce compte a un message commencé ; `projectId` : dans ce projet seulement. */
+export function brouillonsCommences(userId: string, projectId?: string): string[] {
+  const debut = projectId ? cleBrouillon(userId, projectId, "") : `${PREFIXE}${userId}.`;
+  try {
+    return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "").filter((k) => k.startsWith(debut) && (localStorage.getItem(k) ?? "").trim() !== "").map((k) => k.slice(k.lastIndexOf(".") + 1));
+  } catch { return []; }
+}
+
 /** Oublie les brouillons : tous, ou ceux d'un projet (quel que soit le compte). */
 export function oublierBrouillons(projectId?: string): void {
   try {

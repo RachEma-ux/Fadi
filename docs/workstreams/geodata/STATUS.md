@@ -1,9 +1,17 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-25 (UTC).
+Mis à jour : 2027-01-01 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #301.
 Le relevé SRC-7 complète l’état GeoData V1 après la fusion de la PR #301.
+
+## Collections, emprises et saisies gardées (1.01.2027)
+
+En PR, non fusionné. Collection : dossier avec l'image de chaque carte, précision de position, lecture au téléphone.
+Jeux et collections : partage nommé ; emprise d'une version publiée déclarée. Panneaux : la saisie se retrouve au retour.
+**Vérifié localement** : types, constructions, essais des écrans et du modèle, recettes `emprise-couverte`,
+`partager-jeu-collection`, `partager-carte`, `geodata-collection-telephone` et `saisies-gardees-ecrans`.
+**Non joué** : essais sur base attestée (DB-3), à la CI.
 
 ## Groupe 6 · Colorgram et lectures OpenStreetMap (26.12.2026)
 

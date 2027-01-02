@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { semer } from "./lib-etagere-dynamique.mjs";
+import { attendu } from "./lib-attente.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -80,7 +81,7 @@ const dimension = async (id, p, valeur) => {
   const champ = page.locator("#planche-mesures");
   await champ.fill(valeur);
   await champ.press("Enter");
-  await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, avant, { timeout: 5000 }).catch(() => {});
+  await attendu(page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, avant, { timeout: 5000 }), `mesure ${valeur} appliquée`);
 };
 
 await page.locator("[data-planche-cadrer]").first().click();

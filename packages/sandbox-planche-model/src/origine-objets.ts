@@ -13,6 +13,7 @@
 import type { Definition, DonneesExtensions, Id, Modele, Occurrence } from "./geometrie-libre.js";
 import { ANNOTATIONS_VIDES, REGLAGES_DEFAUT, type Cote } from "./annotations.js";
 import { CLE_CONTEXTE_SITE } from "./contexte-site.js";
+import { CLE_CONTOURS_ETUDE } from "./contours-etude.js";
 import { CLE_DONNEES_IFC } from "./echanges-l6.js";
 import { CLE_PROVENANCE_SOL } from "./etude-solaire.js";
 import { CLE_TERRAIN_SITE } from "./terrain-site.js";
@@ -22,6 +23,8 @@ export const CLE_ORIGINE_OBJETS = "origine-objets";
 export interface OrigineSuivie {
   /** Objet du site, du voisinage ou de la parcelle, reconnu par sa marque ou sa classe. */
   readonly site?: true;
+  /** Contours d'une étude de site insérés : posés à leur vraie place (`true`) ou sans calage (`false`) ; absent : autre origine. */
+  readonly contoursCales?: boolean;
   /** Classes IFC lues dans le fichier. */
   readonly classes?: readonly string[];
   /** Classes des contenants lues dans le fichier ; absentes : import qui ne les enregistrait pas. */
@@ -41,7 +44,7 @@ export interface OrigineSuivie {
 export const CLASSE_IFC_SITE = /^IFC(SITE|GEO|BOREHOLE|EARTHWORKS|REINFORCEDSOIL|ALIGNMENT|LINEAR|REFERENT|ROAD|RAILWAY|BRIDGE|MARINE|FACILITY|PAVEMENT|COURSE|KERB|TRACK)/i;
 /** Marques des objets qui décrivent le site, son voisinage ou la parcelle. */
 export const estMarqueSite = (cle: string): boolean =>
-  [CLE_TERRAIN_SITE, CLE_CONTEXTE_SITE, "limite-cadastrale", CLE_PROVENANCE_SOL, "site", "contexte-analyses", "gabarits-servitudes"].includes(cle);
+  [CLE_TERRAIN_SITE, CLE_CONTEXTE_SITE, CLE_CONTOURS_ETUDE, "limite-cadastrale", CLE_PROVENANCE_SOL, "site", "contexte-analyses", "gabarits-servitudes"].includes(cle);
 /** Objets du site désignés depuis les données du projet de l'extension, sans marque sur l'objet. */
 const OBJETS_DESIGNES: Readonly<Record<string, readonly string[]>> = { "contexte-analyses": ["contexte.objet"], "gabarits-servitudes": ["gabarit.objet", "servitudes.zones"] };
 
@@ -60,7 +63,7 @@ const liste = (donnees: DonneesExtensions | undefined, cle: "objet" | "libre"): 
 
 export function unirOrigines(...listes: readonly (readonly OrigineSuivie[])[]): readonly OrigineSuivie[] {
   const r = new Map<string, OrigineSuivie>();
-  for (const o of listes.flat()) r.set(JSON.stringify([o.site, o.classes, o.parents, o.batiment, o.credits, o.repereCredit]), o);
+  for (const o of listes.flat()) r.set(JSON.stringify([o.site, o.contoursCales, o.classes, o.parents, o.batiment, o.credits, o.repereCredit]), o);
   return [...r.values()];
 }
 
@@ -171,7 +174,11 @@ type Porteur = Pick<Definition, "donnees" | "classeIfc">;
 export function originesObjet(o: Occurrence, d: Porteur | undefined, designes: ReadonlySet<string>): readonly OrigineSuivie[] {
   const r: OrigineSuivie[] = [...liste(o.donnees, "objet"), ...liste(d?.donnees, "objet")];
   const choisie = objetDe(d?.classeIfc)["classe"];
-  if (designes.has(o.id) || [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})].some(estMarqueSite) || (typeof choisie === "string" && CLASSE_IFC_SITE.test(choisie))) {
+  for (const donnees of [o.donnees, d?.donnees]) {
+    const contours = donnees?.[CLE_CONTOURS_ETUDE];
+    if (contours !== undefined) r.push({ site: true, contoursCales: objetDe(contours)["placement"] === "cale" });
+  }
+  if (designes.has(o.id) || [...Object.keys(o.donnees ?? {}), ...Object.keys(d?.donnees ?? {})].some((cle) => cle !== CLE_CONTOURS_ETUDE && estMarqueSite(cle)) || (typeof choisie === "string" && CLASSE_IFC_SITE.test(choisie))) {
     const credits = creditsDuGroupe(o), repereCredit = repereDuGroupe(o);
     r.push({ site: true, ...(credits.length ? { credits, ...(repereCredit ? { repereCredit } : {}) } : {}) });
   }

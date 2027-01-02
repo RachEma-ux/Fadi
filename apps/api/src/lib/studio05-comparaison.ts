@@ -7,6 +7,7 @@ import {
   type ComparaisonEvaluee,
   type ConfigurationStudio05,
   type IntentionComparaison,
+  type PreuveContrainteComparaison,
   type PreuvesComparaison,
   type RevisionEtude,
 } from "@parcours/domain-model";
@@ -56,8 +57,15 @@ function preuvesDansIntention(intention: IntentionComparaison, preuves: PreuvesC
       preuve.criteres.every(ligne => intention.criteres.some(critere => critere.id === ligne.critereId
         && critere.definition !== undefined && memeRevision(critere.definition, ligne.definition)))
       && preuve.contraintes.every(ligne => intention.contraintes.some(contrainte =>
-        contrainte.id === ligne.contrainteId && memeRevision(contrainte.definition, ligne.definition)))
+        contrainte.id === ligne.contrainteId && memeRevision(contrainte.definition, ligne.definition) && avisDeclare(contrainte, ligne)))
     )));
+}
+
+/** Le serveur signe un avis déclaré ; il n'en ajoute et n'en change aucun. */
+function avisDeclare({ controle }: IntentionComparaison["contraintes"][number], ligne: PreuveContrainteComparaison): boolean {
+  if (!("avis" in ligne) || !ligne.avis) return true;
+  const { scenario, definition, avis, motif } = ligne.avis;
+  return controle.type === "clause" && controle.avis.some(declare => isDeepStrictEqual(declare, { scenario, definition, avis, motif }));
 }
 
 function memesEntrees<A, B>(attendues: readonly A[], recues: readonly B[], correspond: (a: A, b: B) => boolean): boolean {
@@ -106,8 +114,10 @@ function detailsIssusDesPreuves(evaluation: ComparaisonEvaluee, preuves: Preuves
           && isDeepStrictEqual(ligne.preuve, source.preuve) && isDeepStrictEqual(ligne.base, source.base);
       })
       && variante.contraintes.every(ligne => {
-        if (!("preuve" in ligne)) return true;
         const source = preuve?.contraintes.find(contrainte => contrainte.contrainteId === ligne.contrainteId);
+        const avisDe = (partie: object | undefined) => partie && "avis" in partie ? partie.avis : undefined;
+        if (avisDe(ligne) !== undefined && !isDeepStrictEqual(avisDe(ligne), avisDe(source))) return false;
+        if (!("preuve" in ligne)) return true;
         return source !== undefined && source.etat !== "non_evaluee" && isDeepStrictEqual(ligne.preuve, source.preuve)
           && isDeepStrictEqual(ligne.portee, source.portee) && (!("valeur" in ligne) || (
             source.etat === "mesuree" && ligne.valeur === source.valeur && ligne.unite === source.unite

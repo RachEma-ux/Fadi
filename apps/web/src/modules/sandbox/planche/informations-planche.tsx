@@ -108,7 +108,7 @@ function CorpsEtudeRecue({ recue: r }: { recue: EtudeRecue }) {
   );
 }
 
-export function InformationsPlancheVue({ info, total, stats, etat, serveur = { genre: "inconnu" }, recues = [], onRelireRecues, nomAffiche, onFermer, onRenommer, onInspecter, onHistorique, onEnregistrer, onPartager, onSupprimer }: {
+export function InformationsPlancheVue({ info, total, stats, etat, serveur = { genre: "inconnu" }, recues = [], onRelireRecues, onContours, nomAffiche, onFermer, onRenommer, onInspecter, onHistorique, onEnregistrer, onPartager, onSupprimer }: {
   info: InfoPlanche;
   total: number;
   stats: InformationsPlanche;
@@ -117,6 +117,8 @@ export function InformationsPlancheVue({ info, total, stats, etat, serveur = { g
   /** Études de site reçues pour consultation ; vide : aucune carte ; `null` : lecture en échec, dite par une carte. */
   recues?: readonly EtudeRecue[] | null;
   onRelireRecues?(): void;
+  /** Insérer les contours d'une étude reçue ; absente : dessin en lecture seule. */
+  onContours?: ((recue: EtudeRecue) => void) | undefined;
   nomAffiche: string;
   onFermer(): void;
   onRenommer(): void;
@@ -166,10 +168,15 @@ export function InformationsPlancheVue({ info, total, stats, etat, serveur = { g
     ...(recues === null ? [{
       cle: "etudes-illisibles", icone: "contexteRelireJeu", bouton: t("planche.sb.info.etude.relire"), titre: t("planche.sb.info.etude.illisible.titre"),
       corps: <p role="alert">{t("planche.sb.info.etude.illisible")}</p>, action: onRelireRecues,
-    } satisfies Carte] : recues).map((r): Carte => "cle" in r ? r : ({
+    } satisfies Carte] : recues).flatMap((r): Carte[] => "cle" in r ? [r] : [{
       cle: `etude-${r.id}`, icone: "menuInformations", bouton: t("planche.sb.info.etude.bouton"), titre: t("planche.sb.info.etude.titre"),
       corps: <CorpsEtudeRecue recue={r} />, action: r.etude === null ? undefined : () => window.location.assign(adresseEtude(r.etude!)),
-    })),
+    }, ...(r.etude !== null && onContours ? [{
+      cle: `contours-${r.id}`, icone: "menuContours", bouton: t("planche.contours.bouton"), titre: t("planche.contours.carte"),
+      // L'emplacement se lit dans la Planche enregistrée : tant qu'elle ne l'est pas, le geste attend.
+      corps: <p>{t(etat === "enregistre" && serveur.genre === "enregistre" ? "planche.contours.texte" : "planche.contours.attente")}</p>,
+      action: etat === "enregistre" && serveur.genre === "enregistre" ? () => onContours(r) : undefined,
+    } satisfies Carte] : [])]),
     { cle: "gerer", icone: "menuEnregistrer", bouton: t("planche.sb.info.gerer.bouton"), titre: t("planche.sb.info.gerer.titre"), corps: <p data-planche-info-enregistrement data-serveur={serveur.genre}>{texteEnregistrement(etat, serveur)}</p>, action: onEnregistrer },
     { cle: "partager", icone: "menuPartager", bouton: t("planche.sb.info.partager.bouton"), titre: t("planche.sb.info.partager.titre"), corps: <p>{t("planche.sb.info.partager.texte")}</p>, action: onPartager },
     { cle: "supprimer", icone: "menuSupprimer", bouton: t("planche.sb.info.supprimer.titre"), titre: t("planche.sb.info.supprimer.titre"), corps: <p>{t("planche.sb.info.supprimer.texte")}</p>, action: onSupprimer, danger: true },

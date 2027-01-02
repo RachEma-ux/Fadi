@@ -25,7 +25,7 @@ import { chromium } from "playwright";
 import pg from "pg";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { ouvrirFournisseur } from "./lib-osm-simule.mjs";
-import { interceptionStable } from "./lib-interception-stable.mjs";
+import { garderInterception } from "./lib-interception-stable.mjs";
 
 const RACINE = fileURLToPath(new URL("../../../", import.meta.url));
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -72,12 +72,13 @@ async function arreter() {
   await fin;
 }
 
-const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }));
+const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const contexte = await navigateur.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-CH", timezoneId: "Europe/Zurich" });
 const erreurs = [];
 
-const ouvrir = async ({ horloge = false } = {}) => {
+const ouvrir = async ({ horloge = false, interception = false } = {}) => {
   const p = await contexte.newPage();
+  if (interception) await garderInterception(p);
   if (horloge) await p.clock.install();
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(`${SITE}/geodata`);
@@ -146,7 +147,9 @@ try {
   const corpus = join(RACINE, "apps/api/test-corpus/geodata/synthetique-unites");
   cli("geodata:import-reference", "--fiche", `${corpus}.fiche.json`, "--fichier", `${corpus}.geojson`, "--preparateur", compte, "--publier-par", compte);
   await demarrer(dejaFaites + REQUETES);
-  const page = await ouvrir({ horloge: true });
+  // Seule page dont la recette intercepte des demandes (fin de recette). Les deux autres onglets restent comme chez une personne :
+  // l'interception retarderait de plusieurs secondes la coupure de la demande à leur fermeture (étape 3).
+  const page = await ouvrir({ horloge: true, interception: true });
   await etudes(page);
   const parCoordonnees = page.locator("[data-gd-zone-par-coordonnees]");
   await parCoordonnees.locator("summary").click();

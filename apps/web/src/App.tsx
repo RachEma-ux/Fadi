@@ -1,5 +1,6 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { oublierSaisiesDe } from "./lib/saisie-gardee";
 import { useAuth } from "./lib/auth-context";
 import { ScrollReset } from "./lib/scroll-reset";
 import { RequireAuth } from "./routes/RequireAuth";
@@ -22,6 +23,7 @@ const PageContenu = lazy(() => import("./modules/projet-contenus/PageContenu").t
 const PagePresentation = lazy(() => import("./modules/sandbox/presentation/PagePresentation").then((m) => ({ default: m.PagePresentation })));
 const PageEditionFeuille = lazy(() => import("./modules/sandbox/planche/page-edition-feuille").then((m) => ({ default: m.PageEditionFeuille })));
 const PageSandbox = lazy(() => import("./modules/sandbox/PageSandbox").then((m) => ({ default: m.PageSandbox })));
+const Partager = lazy(() => import("./modules/projet-contenus/PartagerCarte").then((m) => ({ default: m.Partager })));
 const PageGeoData = lazy(() => import("./modules/geodata/PageGeoData").then((m) => ({ default: m.PageGeoData })));
 const StudioShell = lazy(() => import("./modules/studio/StudioShell").then((m) => ({ default: m.StudioShell })));
 const ProjectShell = lazy(() => import("./routes/ProjectShell").then((m) => ({ default: m.ProjectShell })));
@@ -51,7 +53,11 @@ const Loading = () => (
 /** Écrans d'administration masqués tant que le serveur ne les active pas pour ce compte (la protection reste serveur). */
 function AdminRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  return user?.adminEnabled ? <>{children}</> : <Navigate to="/accueil" replace />;
+  const refuse = !user?.adminEnabled;
+  const perdu = !!user && refuse;
+  // Rôle perdu : la fiche d'un fournisseur commencée ne peut plus partir.
+  useEffect(() => { if (perdu) oublierSaisiesDe("fournisseurs-carte"); }, [perdu]);
+  return !refuse ? <>{children}</> : <Navigate to="/accueil" replace />;
 }
 
 /**
@@ -156,7 +162,7 @@ export function App() {
             path="/geodata/*"
             element={
               <Suspense fallback={<Loading />}>
-                <PageGeoData />
+                <PageGeoData partage={(c) => <Suspense fallback={<Loading />}><Partager key={c.id} {...c} /></Suspense>} />
               </Suspense>
             }
           />

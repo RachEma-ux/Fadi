@@ -33,6 +33,7 @@ import { couplesReferenceSite, verifierSources } from "../lib/studio05-reference
 import { lireApercuVariantes } from "../lib/studio05-apercu-variantes.js";
 import { conserverContours } from "../lib/studio05-contours.js";
 import { autoriteVariantesStudio05, zoneEtudeStudio05 } from "../lib/studio05-autorite-variantes.js";
+import { reglementsRemplaces } from "../lib/studio05-clauses.js";
 import { contexteSansOriginePrivee, motifContexteStudio05, nomsContexteStudio05, resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { composerLimite, decisionsLimiteEtude, fichierDuDocument, limiteDe, limiteServie, projetPermis05 } from "../lib/studio05-limite-emprise.js";
 import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
@@ -413,9 +414,12 @@ async function lireRevision(
     }
   }
   if (exportAvecZones) return { statut: 422 as const, code: "source_reference_unavailable" as const };
-  const projectionComparaison = stockee.comparaison === null
-    ? {}
-    : { comparaison: await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes) };
+  const comparaison = stockee.comparaison && await relireComparaisonStudio05(ex, utilisateur, stockee.comparaison, usage, autoriteVariantes);
+  // STU-297 : un classement fondé sur un règlement remplacé se consulte, marqué à revoir ; il ne s'exporte pas.
+  const remplaces = comparaison && "format" in comparaison ? await reglementsRemplaces(ex, utilisateur, comparaison.intention) : [];
+  const projectionComparaison = comparaison === null ? {}
+    : usage === "export" && remplaces.length ? { comparaison: { etat: "non_evaluee", motif: "droit_indisponible" } }
+    : { comparaison, ...(remplaces.length ? { reglementsRemplaces: remplaces } : {}) };
   // Revue G2 : l'export ne porte que la nature de l'origine d'un périmètre, jamais le site privé d'où il vient.
   const configurationLue = usage === "export" && configuration.contexteSite
     ? { ...configuration, contexteSite: contexteSansOriginePrivee(configuration.contexteSite) }

@@ -68,7 +68,7 @@ export const reunirPlanches = async (): Promise<CollecteurPlanches["reunir"] | n
 interface CachePersiste { clientState?: { queries?: { queryKey?: unknown[]; state?: { data?: unknown } }[]; mutations?: { mutationKey?: unknown[]; state?: { variables?: unknown } }[] } }
 
 /** Projets dont le compte est le propriétaire, d'après la dernière réponse du serveur ; tout autre rôle, ou aucun, est exclu. */
-function projetsPropres(donnees: readonly { cle: readonly unknown[]; data: unknown }[]): (projectId: string) => boolean {
+function projetsPropres(donnees: readonly { cle: readonly unknown[]; data: unknown }[]): (projectId: string, sinon?: boolean) => boolean {
   const roles = new Map<string, unknown>();
   const noter = (p: unknown) => {
     const x = p as { id?: unknown; role?: unknown } | null | undefined;
@@ -80,7 +80,8 @@ function projetsPropres(donnees: readonly { cle: readonly unknown[]; data: unkno
     if (cle[0] === "projects" && cle.length === 1 && Array.isArray(data)) data.forEach(noter);
     if (cle[0] === "project" && cle.length === 2) noter(data);
   }
-  return (id) => roles.get(id) === "proprietaire";
+  // `sinon` : pour un projet que cet onglet n'a jamais lu ; un rôle connu l'emporte toujours.
+  return (id, sinon = false) => (roles.has(id) ? roles.get(id) === "proprietaire" : sinon);
 }
 
 const texte = (v: ParcoursFieldValue | undefined): string => (v === null || v === undefined ? "" : String(v));
@@ -117,7 +118,7 @@ export async function collecter(queryClient: QueryClient, compte: string, tous =
   // Page rechargée, Studio 05 pas encore rouvert : son cadrage n'est que sur le disque. Ce que l'onglet tient est plus récent.
   const copies = (await lireCopieCadrages(compte))?.cadrages ?? [];
   const cadrages = [...cadragesEnMemoire, ...copies.filter((x) => !cadragesEnMemoire.some((c) => c.etude === x.etude))];
-  const lots = (await localStore.lotsNonEnvoyes(compte)).filter((l) => propre(l.projectId));
+  const lots = (await localStore.lotsNonEnvoyes(compte)).filter((l) => propre(l.projectId, l.proprietaire === true));
   const p = planches ? await (await planches()).collecter(tous) : { lignes: {}, dessins: 0 };
   return { planches: p.lignes, dessins: p.dessins, lots, champs: [...champs.values()], cadrages };
 }

@@ -66,8 +66,10 @@
   left: 88px;
   right: 110px;
 }
-.geodata-page[data-gd-onglet-actif="source"] .maplibregl-ctrl-attrib {
+/* La marge des barres est déjà réservée ci-dessus : une seconde marge ferait une colonne d'un mot. */
+.geodata-page[data-gd-onglet-actif="source"] .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
   max-width: 100%;
+  margin-right: 0;
   box-sizing: border-box;
   overflow-wrap: anywhere;
 }

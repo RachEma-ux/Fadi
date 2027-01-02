@@ -144,7 +144,7 @@ function Editeur({ zone, composition, lectureAxonometrie, chargerAxonometrie, re
     if (erreur) alerte.current?.focus();
   }, [erreur]);
   const lu = resultat?.plan && !erreur ? resultat : undefined;
-  const notes=useAnnotations(lu,etat,vue==="annotations",r.publie||r.occupe||r.refus,r.modifier,r.actualiserHistorique);
+  const notes=useAnnotations(lu,etat,vue==="annotations",r.publie||r.occupe||r.refus,r.modifier,r.actualiserHistorique,r.h);
   const plan = usePlan(lu,etat.feuille,vue==="feuille",carte);
   const dessin = plan.primitives
     ? resoudreDessinPlan(plan.primitives,carte.couches,traces)

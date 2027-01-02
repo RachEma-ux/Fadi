@@ -9,7 +9,8 @@
  * 2. Quand le compte de l'onglet change, tout ce qui est en vol est interrompu : une suite d'étapes (lire, puis écrire)
  *    ne continue pas pour le compte suivant. Une suite qui se relance d'elle-même s'arrête avec `signalDuCompte()`.
  *
- * `/auth/` reste dehors : se connecter, c'est justement changer de compte.
+ * `/auth/` reste dehors : se connecter, c'est justement changer de compte. Les réglages du compte connecté (`/auth/me…`)
+ * sont des écritures comme les autres ; sa lecture, elle, n'est jamais interrompue.
  */
 import { EVENEMENT_IDENTITE_CHANGEE } from "./purge-stockage-compte";
 
@@ -52,9 +53,10 @@ export function installerEnvoisDuCompte(cible: Window & typeof globalThis = wind
     const c = compte;
     const requete = typeof Request !== "undefined" && entree instanceof Request ? entree : null;
     const adresse = new URL(requete ? requete.url : String(entree), cible.location.href);
-    if (!c || adresse.origin !== cible.location.origin || adresse.pathname.startsWith("/auth/")) return natif.call(cible, entree, init);
+    const ecrit = !["GET", "HEAD"].includes((init?.method ?? requete?.method ?? "GET").toUpperCase());
+    if (!c || adresse.origin !== cible.location.origin || (adresse.pathname.startsWith("/auth/") && !(ecrit && /^\/auth\/me(\/|$)/.test(adresse.pathname)))) return natif.call(cible, entree, init);
     const signal = reunir(init?.signal ?? requete?.signal, c.fin.signal);
-    if (["GET", "HEAD"].includes((init?.method ?? requete?.method ?? "GET").toUpperCase())) return natif.call(cible, entree, { ...init, signal });
+    if (!ecrit) return natif.call(cible, entree, { ...init, signal });
     const headers = new Headers(init?.headers ?? requete?.headers);
     const e = await c.empreinte;
     if (e !== null) headers.set(EN_TETE_COMPTE, e);
