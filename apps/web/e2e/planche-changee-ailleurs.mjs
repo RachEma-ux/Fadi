@@ -11,6 +11,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-changee-ailleurs";
@@ -24,7 +25,7 @@ const PLANCHE = `${BASE}/sandbox/planches/brouillon`;
 const estLaListe = (u) => u.pathname === "/sandbox/planches";
 const estLaPlanche = (u) => u.pathname === "/sandbox/planches/brouillon";
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const erreurs = [];
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: "fr-CH" });

@@ -5,11 +5,12 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const out = process.env.OUT ?? "atelier-captures/planche-fabricant-step";
 const temoin = readFileSync(new URL("./fixtures/planche-fabricant-step.step", import.meta.url));
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const chemin = (r) => new URL(r.url()).pathname;
 const lectureStep = (r) => r.request().method() === "POST" && chemin(r) === "/sandbox/references/lire-step";
 const encadre = (recu, attendu) => {

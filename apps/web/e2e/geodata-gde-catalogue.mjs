@@ -9,6 +9,7 @@ import { chromium } from "playwright";
 import { COMPOSITION_INITIALE } from "@parcours/geodata-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { deplierSection } from "./lib-gde-sections.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
@@ -19,7 +20,7 @@ const serveur = await createServer({
 // Node ferme une connexion gardée ouverte après environ six secondes sans demande. Une lecture de module partie au même
 // instant tombait en « read ECONNRESET » (deux fois en CI) : ce serveur de recette garde ses connexions jusqu'à la fin.
 serveur.httpServer.keepAliveTimeout = 0;
-const browser = await chromium.launch({ args:["--enable-unsafe-swiftshader"],executablePath: process.env.CHROMIUM_PATH || undefined });
+const browser = interceptionStable(await chromium.launch({ args:["--enable-unsafe-swiftshader"],executablePath: process.env.CHROMIUM_PATH || undefined }));
 try {
   const page = await browser.newPage();
   const email = process.env.FADI_T07_EMAIL, password = process.env.FADI_T07_PASSWORD;
