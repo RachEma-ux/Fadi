@@ -144,7 +144,7 @@ const JEUX_LUS = new Set(["proprietes", "types"]);
  * bâtiment, et suit le dessin chez l'invité, sans quoi une copie perdrait cette mise en garde. Rien d'autre que des noms
  * de classe n'y part, et l'empreinte des faces quand elle est à jour (`empreinteAJour`).
  */
-const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "classe", "classes", "parents", "batiment", "repereCredit"]);
+const CHAMPS_ORIGINE = new Set(["objet", "libre", "site-importe", "site", "contoursCales", "classe", "classes", "parents", "batiment", "repereCredit"]);
 const estOrigine = (v: unknown, champ = "", profondeur = 0): boolean =>
   champ === "repereCredit" ? estRepereCredit(v) : v === true || v === false || (typeof v === "string" && /^(?:Ifc[A-Za-z0-9]{1,60}|IFC[A-Z0-9]{1,60})?$/.test(v))
   || (typeof v === "object" && v !== null && profondeur < 5 && (Array.isArray(v) ? v.every((x) => estOrigine(x, champ, profondeur + 1)) : Object.entries(v).every(([k, x]) => CHAMPS_ORIGINE.has(k) && estOrigine(x, k, profondeur + 1))));

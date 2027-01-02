@@ -26347,7 +26347,7 @@
 "Contours masqués dans la Planche, non proposés : {0}": "Outlines hidden in the Planche, not offered: {0}",
 "Contours sur un calque caché, non proposés : {0}": "Outlines on a hidden layer, not offered: {0}",
 "Contours qui se touchent en un seul point, non proposés : {0}": "Outlines touching at a single point, not offered: {0}",
-"Contours insérés sans calage, place inconnue, groupes non lus : {0}": "Outlines inserted without positioning, place unknown, groups not read: {0}",
+"Contours insérés sans calage, place inconnue, non lus : {0}": "Outlines inserted without positioning, place unknown, not read: {0}",
 "Groupes de terrain ou de voisinage, non lus : {0}": "Terrain or neighbourhood groups, not read: {0}",
 "Planche trop chargée, groupes non lus : {0}": "Planche too heavy, groups not read: {0}",
 "Lecture de la source en cours.": "Reading the source.",

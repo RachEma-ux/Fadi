@@ -537,7 +537,7 @@ export const MComparaison = {
       masque: "Contours masqués dans la Planche, non proposés : {0}",
       calque_cache: "Contours sur un calque caché, non proposés : {0}",
       autre_variante: "Contours d’une autre variante de la Planche, non proposés : {0}",
-      sans_calage: "Contours insérés sans calage, place inconnue, groupes non lus : {0}",
+      sans_calage: "Contours insérés sans calage, place inconnue, non lus : {0}",
       point_commun: "Contours qui se touchent en un seul point, non proposés : {0}",
       site: "Groupes de terrain ou de voisinage, non lus : {0}",
       illisible: "Groupes illisibles, non lus : {0}",
