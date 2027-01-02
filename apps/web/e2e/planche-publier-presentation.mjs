@@ -19,6 +19,7 @@ import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { libererLumiere, retenirLumiere } from "./lib-lumiere.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-publier-presentation";
@@ -29,7 +30,7 @@ const check = (nom, ok, detail = "") => {
   if (!ok) echecs++;
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const context = await sectionsOuvertes(browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true }));
 await retenirLumiere(context);
 const page = await context.newPage();

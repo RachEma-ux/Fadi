@@ -95,6 +95,7 @@ import { ouvrirVoletProjets } from "./lib-projets.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreDansLaPage, attendu } from "./lib-attente.mjs";
 import { ouvrirSectionsPliables } from "./lib-sections-pliables.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 /** En-tête de la section Harmonie (hors étape 01 et référence protégée) : titre et résumé d'une ligne. */
 const HARMONIE = '[data-section-pliable-bouton="harmonie"]';
@@ -137,7 +138,7 @@ async function axeCheck(target, label) {
   check(`accessibilité · ${label} : aucune violation critique ou sérieuse`, blocking.length === 0, violations.map(describe).join(" ; "));
 }
 
-const browser = await chromium.launch(launch);
+const browser = interceptionStable(await chromium.launch(launch));
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 await ouvrirSectionsPliables(ctx);
 const page = await ctx.newPage();
