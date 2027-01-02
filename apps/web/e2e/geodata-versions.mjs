@@ -19,6 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 if (process.env.GEODATA_AMORCAGE !== "1") {
   console.log("· Publication des versions : recette réservée à une base jetable (GEODATA_AMORCAGE=1), rien n'est joué ici.");
@@ -48,10 +49,10 @@ function preparer(cle, titre, compte, conforme) {
   assert.match(sortie, /Version préparée/, `${titre} : version préparée`);
 }
 
-const navigateur = await chromium.launch({
+const navigateur = interceptionStable(await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
-});
+}));
 try {
   const contexte = await navigateur.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 });
   const page = await contexte.newPage();

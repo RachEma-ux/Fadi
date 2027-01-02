@@ -10,6 +10,7 @@ import { ajouterNiveau, modeleVide, modifierAnnotations, modifierSolFini, poserD
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { avecPaquetLivré } from "./planche-escaliers-v2-raccord.mjs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const base = (process.env.BASE_URL ?? "http://127.0.0.1:3001").replace(/\/$/, "");
 assert(new Set(["localhost", "127.0.0.1", "[::1]"]).has(new URL(base).hostname));
@@ -46,7 +47,7 @@ const TEXTES = {
     radiale: "section of curved and helical shapes not qualified", couper: "Compute section", controler: "Check obstacle" },
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined, args: ["--renderer-process-limit=1"] });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined, args: ["--renderer-process-limit=1"] }));
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "fr-CH", deviceScaleFactor: 2 });
   const page = await ctx.newPage(), erreurs = [];
