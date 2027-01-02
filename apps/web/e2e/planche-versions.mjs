@@ -94,6 +94,17 @@ check("Ctrl+Maj+Espace : encadré des secondes touches (six commandes du lot 7)"
 await page.keyboard.press("Shift+F");
 await panneau("fiche-projet").waitFor({ timeout: 5000 });
 check("Ctrl+Maj+Espace, Maj+F : « Fiche du projet » s'ouvre", true);
+// La Planche se redessine pendant la saisie (pointeur sur la vue) : le texte tapé reste dans le champ jusqu'à Entrée.
+{
+  const projet = racine.locator("[data-planche-fiche-champ='projet']");
+  await projet.fill("Immeuble A (essai)");
+  const toile = await page.locator("[data-planche-vue] canvas").boundingBox();
+  for (let k = 0; k < 8; k++) {
+    await page.mouse.move(toile.x + toile.width * (0.3 + k * 0.04), toile.y + toile.height * (0.4 + k * 0.03), { steps: 3 });
+    await page.waitForTimeout(60);
+  }
+  check("fiche : la saisie en cours reste quand la Planche se redessine", (await projet.inputValue()) === "Immeuble A (essai)", await projet.inputValue());
+}
 await champ(racine.locator("[data-planche-fiche-champ='projet']"), "Immeuble A (essai)");
 // L'écriture dans la Planche suit la validation : on attend l'état observable, pas un délai (main 81eb38f, échec à 200 ms).
 await attendu(page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.ficheProjet?.projet === "Immeuble A (essai)", null, { timeout: 5000 }), "champ Projet écrit dans la fiche");

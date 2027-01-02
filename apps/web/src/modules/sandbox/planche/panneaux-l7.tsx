@@ -347,10 +347,13 @@ const LIBELLE_CHAMP: Readonly<Record<ChampFiche, CleMessage>> = {
 };
 
 export function PanneauFicheProjet({ fiche, lecture, onFiche }: { fiche: FicheProjet; lecture: boolean; onFiche: (f: FicheProjet) => void }) {
-  const [brouillon, setBrouillon] = useState<FicheProjet>(fiche);
-  useEffect(() => setBrouillon(fiche), [fiche]);
+  // Seuls les champs en cours de saisie sont gardés ici ; les autres suivent la Planche. Une copie de toute la fiche, reprise à
+  // chaque nouvel objet `fiche`, effaçait la saisie au moindre rendu tant que la fiche était vide.
+  const [saisie, setSaisie] = useState<FicheProjet>({});
+  const brouillon: FicheProjet = { ...fiche, ...saisie };
   const valider = () => {
     if (CHAMPS_FICHE.some((c) => (brouillon[c] ?? "").trim() !== (fiche[c] ?? ""))) onFiche(brouillon);
+    setSaisie({});
   };
   return (
     <div className="planche-accrochage planche-versions" data-planche-fiche>
@@ -363,7 +366,7 @@ export function PanneauFicheProjet({ fiche, lecture, onFiche }: { fiche: FichePr
             placeholder={t("planche.version.non-renseigne")}
             className={brouillon[c] ? undefined : "planche-fiche-vide"}
             disabled={lecture}
-            onChange={(e) => setBrouillon({ ...brouillon, [c]: e.target.value })}
+            onChange={(e) => { const valeur = e.target.value; setSaisie((s) => ({ ...s, [c]: valeur })); }}
             onBlur={valider}
             onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(); }}
             data-planche-fiche-champ={c}

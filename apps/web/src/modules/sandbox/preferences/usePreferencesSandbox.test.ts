@@ -92,23 +92,89 @@ describe("préférences d'outils au changement de compte", () => {
   });
 });
 
-describe("lecture du compte qui revient après un changement déjà enregistré", () => {
-  const avecScript = { ...PREFERENCES_SANDBOX_DEFAUT, scripts: [{ id: "mon-essai", nom: "Mon essai", code: "" }] } as PreferencesSandbox;
-  it("script supprimé pendant deux lectures : la seconde, partie avant, ne le rend pas et le geste suivant ne le renvoie pas", async () => {
+describe("deux onglets ouverts sur le même compte", () => {
+  const script = { id: "mon-essai", nom: "Mon essai", code: "" };
+  const avecScript: PreferencesSandbox = { ...PREFERENCES_SANDBOX_DEFAUT, scripts: [script] };
+  const ici = () => (JSON.parse(stock.get(CLE_PREFERENCES)!) as { preferences: PreferencesSandbox }).preferences;
+  let compte: PreferencesSandbox, canaux: { onmessage?: (e: unknown) => void }[];
+  const annonce = () => canaux.forEach((c) => c.onmessage?.({ data: { de: "autre onglet" } }));
+  beforeEach(() => {
+    compte = avecScript;
+    canaux = [];
+    vi.stubGlobal("BroadcastChannel", class { onmessage?: (e: unknown) => void; constructor() { canaux.push(this); } postMessage() {} close() {} });
+    serveur.lire.mockImplementation(async () => recu("a", structuredClone(compte)));
+    serveur.ecrire.mockImplementation(async (p: PreferencesSandbox) => recu("a", structuredClone(compte = p)));
+    let file = Promise.resolve<unknown>(undefined);
+    vi.stubGlobal("navigator", { locks: { request: (_n: string, _o: unknown, f: () => Promise<unknown>) => { const suite = file.then(f); file = suite.catch(() => undefined); return suite; } } });
+  });
+
+  it("script supprimé pendant deux lectures : la seconde, partie avant, ne le rend pas", async () => {
     const rendre: (() => void)[] = [];
-    serveur.lire.mockImplementation(() => new Promise((ok) => { rendre.push(() => ok(recu("a", avecScript))); }));
+    const retenue = () => new Promise((ok) => { rendre.push(() => ok(recu("a", avecScript))); });
+    serveur.lire.mockImplementationOnce(retenue).mockImplementationOnce(retenue);
     const etat = usePreferencesSandbox();
     for (const f of effets.splice(0)) f();
-    etat.modifier({ ...avecScript, scripts: [] });
+    etat.modifier({ ...PREFERENCES_SANDBOX_DEFAUT, recentes: [RECENTE] });
     await laisserFinir();
     expect(rendre).toHaveLength(2);
     rendre[0]!();
     await laisserFinir();
-    expect(serveur.ecrire.mock.calls.at(-1)![0].scripts).toEqual([]);
+    expect(compte).toEqual({ ...avecScript, recentes: [RECENTE] }); // Modifié avant toute réponse : le reste du compte est gardé.
     rendre[1]!();
     await laisserFinir();
+    expect(ici().recentes).toEqual([RECENTE]);
+  });
+  it("choix fait ailleurs pendant un envoi d'ici : le compte est relu une fois l'envoi accepté", async () => {
+    const etat = await ouvrir();
+    serveur.ecrire.mockImplementationOnce(async (p: PreferencesSandbox) => {
+      const reponse = recu("a", p);
+      compte = { ...p, favoris: ["outil:ligne"] };
+      annonce();
+      return reponse;
+    });
     etat.noterRecente(RECENTE);
     await laisserFinir();
-    expect(serveur.ecrire.mock.calls.map(([p]) => p.scripts.length)).toEqual([0, 0]);
+    expect(ici()).toMatchObject({ favoris: ["outil:ligne"], recentes: [RECENTE] });
+  });
+  it("deux lectures revenues dans le désordre : la dernière partie compte", async () => {
+    await ouvrir();
+    let ancienne = () => {};
+    serveur.lire.mockImplementationOnce(() => new Promise((ok) => { const r = recu("a", compte); ancienne = () => ok(r); }));
+    annonce();
+    compte = { ...compte, favoris: ["outil:ligne"] };
+    annonce();
+    await laisserFinir();
+    ancienne();
+    await laisserFinir();
+    expect(ici().favoris).toEqual(["outil:ligne"]);
+  });
+  it("deux changements en même temps : chacun reste sur le compte", async () => {
+    const [un, deux] = [await ouvrir(), await ouvrir()];
+    un.modifier({ ...PREFERENCES_SANDBOX_DEFAUT, favoris: ["outil:ligne"] });
+    deux.noterRecente(RECENTE);
+    await laisserFinir();
+    await laisserFinir();
+    expect(compte).toEqual({ ...avecScript, favoris: ["outil:ligne"], recentes: [RECENTE] });
+  });
+  it("ajout arrivé au compte mais réponse perdue, puis supprimé ici : il ne revient pas", async () => {
+    const etat = await ouvrir();
+    serveur.ecrire.mockImplementationOnce(async (p: PreferencesSandbox) => { compte = structuredClone(p); throw new Error("réponse perdue"); });
+    etat.modifier({ ...PREFERENCES_SANDBOX_DEFAUT, favoris: ["outil:ligne"] });
+    await laisserFinir();
+    expect(compte.favoris).toEqual(["outil:ligne"]);
+    etat.reinitialiser();
+    await laisserFinir();
+    expect(compte).toEqual(avecScript);
+  });
+  it("changement fait hors connexion, autre choix entre-temps sur le compte : les deux restent", async () => {
+    const etat = await ouvrir();
+    serveur.lire.mockRejectedValueOnce(new Error("réseau"));
+    etat.noterRecente(RECENTE);
+    await laisserFinir();
+    compte = { ...compte, scripts: [], favoris: ["outil:ligne"] };
+    await ouvrir(); // Page rouverte : la copie de l'appareil porte le changement et l'état d'où il part.
+    await laisserFinir();
+    expect(compte).toEqual({ ...PREFERENCES_SANDBOX_DEFAUT, favoris: ["outil:ligne"], recentes: [RECENTE] });
+    expect(copie()).toMatchObject({ enAttente: false });
   });
 });

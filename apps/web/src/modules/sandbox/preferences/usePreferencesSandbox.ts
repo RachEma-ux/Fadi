@@ -9,6 +9,7 @@ import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CATALOGUE_LIVRE, PREFERENCES_SANDBOX_DEFAUT, ajouterRecente, basculerExtension, lireCatalogue, lirePreferencesSandbox, type FicheCatalogue, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
 import { enregistrerPreferencesServeur, lirePreferencesServeur } from "./client";
+import { fusionPreferences, unOngletALaFois } from "./fusion-preferences";
 
 /** Copie locale (stockage de l'appareil) de la dernière version reçue, et d'un changement pas encore enregistré. */
 export const CLE_PREFERENCES = "fadi.sandbox.preferences";
@@ -18,6 +19,8 @@ export type EtatPreferences = "chargement" | "serveur" | "copie" | "defaut" | "e
 
 interface Copie {
   readonly preferences: PreferencesSandbox;
+  /** État du compte sur lequel `preferences` a été changé ; `null` : inconnu (copie d'avant ce champ, avec un changement en attente). */
+  readonly base: PreferencesSandbox | null;
   /** Un changement local attend d'être enregistré. */
   readonly enAttente: boolean;
   readonly recue: boolean;
@@ -34,8 +37,9 @@ function lireCopie(): Copie | null {
   try {
     const brut = window.localStorage.getItem(CLE_PREFERENCES);
     if (!brut) return null;
-    const v = JSON.parse(brut) as { preferences?: unknown; enAttente?: unknown; recue?: unknown; compte?: unknown; catalogue?: unknown };
-    return { preferences: lirePreferencesSandbox(v.preferences), enAttente: v.enAttente === true, recue: v.recue === true, compte: typeof v.compte === "string" ? v.compte : null, catalogue: lireCatalogue(v.catalogue) };
+    const v = JSON.parse(brut) as { preferences?: unknown; base?: unknown; enAttente?: unknown; recue?: unknown; compte?: unknown; catalogue?: unknown };
+    const preferences = lirePreferencesSandbox(v.preferences);
+    return { preferences, base: v.base ? lirePreferencesSandbox(v.base) : v.enAttente === true ? null : preferences, enAttente: v.enAttente === true, recue: v.recue === true, compte: typeof v.compte === "string" ? v.compte : null, catalogue: lireCatalogue(v.catalogue) };
   } catch {
     return null;
   }
@@ -59,8 +63,8 @@ export function copieAvecExtension(brut: string | null, compte: string, id: stri
   try {
     const v = JSON.parse(brut) as Record<string, unknown>;
     if (v["compte"] !== compte) return null;
-    const preferences = lirePreferencesSandbox(v["preferences"]);
-    return JSON.stringify({ ...v, preferences: { ...preferences, extensions: basculerExtension(preferences.extensions, id, installee) } });
+    const avec = (brutes: unknown) => { const p = lirePreferencesSandbox(brutes); return { ...p, extensions: basculerExtension(p.extensions, id, installee) }; };
+    return JSON.stringify({ ...v, preferences: avec(v["preferences"]), ...(v["base"] ? { base: avec(v["base"]) } : {}) });
   } catch {
     return null;
   }
@@ -110,6 +114,13 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
     setCatalogue((avant) => (JSON.stringify(avant) === JSON.stringify(c) ? avant : c));
   };
   const courante = useRef(preferences);
+  // Préférences affichées : un geste part de ce que la personne voit.
+  const ecran = useRef(preferences);
+  ecran.current = preferences;
+  // Dernier état du compte connu ici : seul ce qui a changé depuis est envoyé, le reste vient du compte relu.
+  const base = useRef(depart.current ? depart.current.base : PREFERENCES_SANDBOX_DEFAUT);
+  // Envoi parti sans réponse : s'il se retrouve tel quel sur le compte, il y était arrivé et `geste` devient l'état de départ.
+  const sansReponse = useRef<{ readonly envoye: PreferencesSandbox; readonly geste: PreferencesSandbox } | null>(null);
   const enAttente = useRef(depart.current?.enAttente ?? false);
   const recue = useRef(depart.current?.recue ?? false);
   const compte = useRef(depart.current?.compte ?? null);
@@ -120,13 +131,24 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
   const enVol = useRef(false);
   // Avance à chaque changement fait ici et à chaque enregistrement accepté : une lecture du compte partie avant est périmée.
   const etape = useRef(0);
+  // Un autre onglet a annoncé un choix pendant un envoi d'ici : le compte est relu dès que cet envoi est accepté.
+  const aRelire = useRef(false);
+  // Numéro de la dernière lecture lancée : deux lectures peuvent revenir dans le désordre, seule la dernière compte.
+  const lecture = useRef(0);
+  const relire = useRef<() => void>(() => undefined);
   const monte = useRef(false);
   const replie = () => setEtat(recue.current ? "copie" : "defaut");
-  const copie = (p: PreferencesSandbox) => { if (!arret.aborted) ecrireCopie({ preferences: p, enAttente: enAttente.current, recue: recue.current, compte: compte.current, catalogue: catalogueRef.current }); };
+  const copie = (p: PreferencesSandbox) => { if (!arret.aborted) ecrireCopie({ preferences: p, base: base.current, enAttente: enAttente.current, recue: recue.current, compte: compte.current, catalogue: catalogueRef.current }); };
+
+  const montrer = (p: PreferencesSandbox) => {
+    courante.current = p;
+    setPreferences((avant) => (JSON.stringify(avant) === JSON.stringify(p) ? avant : p));
+  };
 
   /**
    * Un seul enregistrement à la fois : quand il revient, la dernière version demandée repart si elle a changé entre-temps.
-   * Le dernier geste est donc toujours la dernière écriture sur le serveur.
+   * Le dernier geste est donc toujours la dernière écriture sur le serveur. Le compte est relu juste avant : les
+   * changements faits ici s'y ajoutent, ceux d'un autre onglet restent.
    */
   const envoyer = useCallback(async () => {
     if (enVol.current || arret.aborted) return;
@@ -136,9 +158,24 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
       while (!arret.aborted) {
         const p = courante.current;
         try {
-          const r = await enregistrerPreferencesServeur(p);
+          const r = await unOngletALaFois(async () => {
+            const lu = await lirePreferencesServeur();
+            if (arret.aborted || (compte.current !== null && lu.compte !== compte.current)) throw new Error("le compte a changé");
+            // Illisible par cette version de la page (lecture tolérante : les défauts mêmes) : rien à réunir.
+            const aReunir = base.current !== null && lu.preferences !== PREFERENCES_SANDBOX_DEFAUT;
+            if (aReunir && sansReponse.current && JSON.stringify(lirePreferencesSandbox(sansReponse.current.envoye)) === JSON.stringify(lu.preferences)) base.current = sansReponse.current.geste;
+            const envoye = aReunir ? fusionPreferences(base.current!, p, lu.preferences) : p;
+            sansReponse.current = { envoye, geste: p };
+            return enregistrerPreferencesServeur(envoye);
+          });
           etape.current += 1;
-          if (courante.current !== p) continue;
+          sansReponse.current = null;
+          if (courante.current !== p) {
+            base.current = p; // Le changement suivant a été fait sur `p`.
+            continue;
+          }
+          base.current = r.preferences;
+          montrer(r.preferences);
           enAttente.current = false;
           recue.current = true;
           compte.current = r.compte;
@@ -147,6 +184,7 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
           setEtat("serveur");
           // Les autres onglets (page Extensions, autre Planche) relisent le choix du compte (écart 4).
           annoncerChangementExtensions();
+          if (aRelire.current) relire.current();
         } catch {
           if (arret.aborted) return;
           if (courante.current !== p) continue;
@@ -164,6 +202,8 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
   /** Lit le compte connecté ; envoie le changement en attente s'il est à ce compte, sinon prend la version du compte. */
   const synchroniser = useCallback(async (vivant: () => boolean) => {
     const avant = etape.current;
+    const numero = (lecture.current += 1);
+    aRelire.current = false;
     try {
       const r = await lirePreferencesServeur();
       if (!vivant() || arret.aborted) return;
@@ -174,13 +214,14 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
         compte.current = r.compte;
         return envoyer();
       }
-      // Un changement d'ici a été enregistré pendant cette lecture : elle peut être d'avant lui, elle ne le remplace pas.
-      if (etape.current !== avant) return;
+      if (numero !== lecture.current) return;
+      // Un changement d'ici a été enregistré pendant cette lecture : elle peut être d'avant lui. Le compte est relu.
+      if (etape.current !== avant) return synchroniser(vivant);
       compte.current = r.compte;
       enAttente.current = false;
       recue.current = true;
-      courante.current = r.preferences;
-      setPreferences(r.preferences);
+      base.current = r.preferences;
+      montrer(r.preferences);
       copie(r.preferences);
       setEtat("serveur");
     } catch {
@@ -200,8 +241,10 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
     window.addEventListener("online", auRetour);
     // Choix changé dans un autre onglet : relu tout de suite, sauf si un changement fait ici attend encore le serveur.
     const arreter = ecouterChangementExtensions(() => {
-      if (!enAttente.current) void synchroniser(() => vivant);
+      if (enAttente.current) aRelire.current = true;
+      else void synchroniser(() => vivant);
     });
+    relire.current = () => void synchroniser(() => vivant);
     return () => {
       vivant = false;
       monte.current = false;
@@ -210,7 +253,8 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
     };
   }, [envoyer, synchroniser]);
 
-  const modifier = useCallback((p: PreferencesSandbox) => {
+  /** `p` est fait à partir de `courante`. */
+  const poser = useCallback((p: PreferencesSandbox) => {
     etape.current += 1;
     courante.current = p;
     enAttente.current = true;
@@ -221,11 +265,13 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
     if (compteConfirme.current) void envoyer();
     else void synchroniser(() => monte.current);
   }, [envoyer, synchroniser]);
-  const reinitialiser = useCallback(() => modifier({ ...PREFERENCES_SANDBOX_DEFAUT, scripts: courante.current.scripts, recentes: courante.current.recentes }), [modifier]);
+  // `p` est fait à partir de l'écran : ce qui vient d'arriver du compte, pas encore affiché, n'est pas pris pour supprimé.
+  const modifier = useCallback((p: PreferencesSandbox) => poser(JSON.stringify(ecran.current) === JSON.stringify(courante.current) ? p : fusionPreferences(ecran.current, p, courante.current)), [poser]);
+  const reinitialiser = useCallback(() => poser({ ...PREFERENCES_SANDBOX_DEFAUT, scripts: courante.current.scripts, recentes: courante.current.recentes }), [poser]);
   const noterRecente = useCallback((cle: string) => {
     const p = courante.current;
     const recentes = ajouterRecente(p.recentes, cle);
-    if (recentes !== p.recentes) modifier({ ...p, recentes });
-  }, [modifier]);
+    if (recentes !== p.recentes) poser({ ...p, recentes });
+  }, [poser]);
   return { preferences, compteVerifie, catalogue, etat, modifier, reinitialiser, noterRecente };
 }

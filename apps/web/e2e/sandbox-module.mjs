@@ -799,6 +799,39 @@ planche.mettreAEchelle([20,20,0], 2);`;
       check("F20.2 : un facteur invalide annule aussi peinture et balise", refusF20 === "erreur" &&
         (await scripts.locator("[data-planche-scripts-erreur]").getAttribute("data-planche-scripts-erreur")) === "echelle-script" &&
         JSON.stringify(await lireF20()) === JSON.stringify(avantF20));
+
+      // Deux onglets du même compte, chacun un choix au même moment : l'enregistrement du premier est retenu en route.
+      const p4 = await c3.newPage();
+      p4.setDefaultTimeout(30000);
+      p4.on("pageerror", (e) => erreurs.push(e.message));
+      await p4.goto(`${BASE}/sandbox`);
+      await plancheChargee(p4, "second onglet");
+      const extensionsDe = async (x) => {
+        await x.locator("[data-sandbox-planche] [data-planche-menu-ouvrir]").first().click();
+        await x.locator('[data-planche-menu-item="extensions"]').click();
+        return (id) => x.locator(`[data-planche-extensions] [data-planche-extension-interrupteur="${id}"]`);
+      };
+      const [un, deux] = [await extensionsDe(p3), await extensionsDe(p4)];
+      const actives = (x) => x.locator("[data-planche-extensions] [data-planche-extension]").evaluateAll((l) => ["volumes", "controle"].map((id) => l.find((e) => e.dataset.plancheExtension === id)?.dataset.plancheExtensionActive).join("/"));
+      const avantDeux = await actives(p3);
+      await p3.route("**/sandbox/preferences", async (r) => {
+        if (r.request().method() === "PUT") await new Promise((ok) => setTimeout(ok, 1500));
+        await r.continue();
+      });
+      const parti = p3.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/sandbox/preferences"));
+      await un("volumes").click();
+      await parti;
+      await deux("controle").click();
+      const voulu = avantDeux.split("/").map((v) => String(v !== "true")).join("/");
+      let vus = [];
+      for (const fin = Date.now() + 15_000; Date.now() < fin; await p3.waitForTimeout(250)) {
+        const { extensions } = (await api("get")).corps;
+        vus = [`${extensions.volumes ?? true}/${extensions.controle ?? false}`, await actives(p3), await actives(p4)]; // Absent du compte : le réglage d'origine.
+        if (vus.every((v) => v === voulu)) break;
+      }
+      check("deux onglets, un choix chacun au même moment : le compte et les deux écrans gardent les deux", vus.every((v) => v === voulu), `voulu ${voulu} ; compte, premier, second : ${vus.join(", ")}`);
+      await p3.unroute("**/sandbox/preferences");
+      await p4.close();
     }
     await c3.close();
   }
