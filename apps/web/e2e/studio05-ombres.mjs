@@ -99,7 +99,7 @@ async function jouer(langue, largeur) {
   const attendre = (bloc, texte) => bloc.filter({ hasText: typeof texte === "string" ? exacte(texte) : texte }).first().waitFor();
   const heure = soleil.locator(".as-soleil-curseurs input[type=range]").nth(1);
   const vue = studio.locator(".as-controls select").nth(1);
-  const scene = soleil.locator(".as-scene svg");
+  const scene = soleil.locator(".as-vue-soleil svg");
   const capture = async (nom, bloc = soleil) => {
     await page.setViewportSize({ width: largeur, height: 3400 });
     await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
@@ -208,7 +208,7 @@ async function jouer(langue, largeur) {
     await scene.waitFor();
     dessins.add(await scene.innerHTML());
     assert.equal(await resume(T.exposition).innerText(), instantCache);
-    if (process.env.ECRANS === "tout") await capture(`vue-${i + 1}`, soleil.locator(".as-scene"));
+    if (process.env.ECRANS === "tout") await capture(`vue-${i + 1}`, soleil.locator(".as-vue-soleil"));
   }
   assert.equal(dessins.size, VUES.length, "neuf dessins différents");
   const regard = soleil.locator(".as-scene-orientation input"), tourne = await scene.innerHTML();
@@ -235,7 +235,7 @@ async function jouer(langue, largeur) {
   await deplier(T.tableauAnnee);
   assert.equal(await section(T.tableauAnnee).locator("tbody tr").count(), 12);
   assert.match(await resume(T.exposition).innerText(), T.surAnnee);
-  await soleil.locator(".as-scene figcaption").getByText(T.exemple).waitFor();
+  await soleil.locator(".as-vue-soleil figcaption").getByText(T.exemple).waitFor();
   await capture("4-annee");
   await soleil.getByLabel(T.instant).check();
 
