@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -23,7 +24,7 @@ const check = (nom, ok, detail = "") => {
   if (!ok) echecs++;
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await ctx.newPage();
 // Les coordonnées projetées ne doivent jamais cliquer la barre flottante.

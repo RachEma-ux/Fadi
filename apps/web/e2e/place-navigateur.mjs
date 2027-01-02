@@ -12,6 +12,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "e2e-out/place-navigateur";
@@ -23,7 +24,7 @@ const check = (nom, ok, detail = "") => {
   if (!ok) echecs++;
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: CAPTURES ? 2 : 1, locale: "fr-CH" });
   const page = await context.newPage();
@@ -135,6 +136,14 @@ try {
   check("place juste dépassée : l'ancien modèle relisible est retiré et le dessin s'enregistre", apresRetrait && !k1.modeles.includes("ancien") && k1.modeles.includes("recent"), JSON.stringify(k1));
 
   const bandeau = page.locator("[data-planche-sauvegarde-erreur] [data-place-pleine]");
+  // Le dessin enregistré par « Réessayer » part encore vers le serveur quand la page est rechargée en anglais : sa réponse
+  // perdue, la page doit le reconnaître, sans dire que la Planche a changé ailleurs.
+  let perdus = 0;
+  const perdreLaReponse = async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    await route.fetch().then((r) => { if (r.ok()) perdus += 1; }, () => undefined);
+  };
+  const ENVOI_PLANCHE = /\/sandbox\/planches\/[^/?]+$/;
   /** Un petit dessin peut encore se loger dans les pages rendues par le précédent : on remplit et dessine jusqu'au refus. */
   const jusquAuRefus = async () => {
     for (let i = 0; i < 6; i++) {
@@ -142,7 +151,8 @@ try {
       await rectangle(0.3 + 0.07 * i, 0.35 + 0.07 * i);
       if (await bandeau.waitFor({ timeout: 2500 }).then(() => true, () => false)) return;
     }
-    throw new Error("la place n'a jamais manqué");
+    const dialogues = await page.locator("[role=dialog], [role=alertdialog]").allInnerTexts();
+    throw new Error(`la place n'a jamais manqué ; dialogues ouverts : ${JSON.stringify(dialogues)}`);
   };
   await jusquAuRefus();
   const texte = await bandeau.innerText();
@@ -162,8 +172,11 @@ try {
   await largeurs("fr");
 
   await vider();
+  await page.route(ENVOI_PLANCHE, perdreLaReponse);
   await page.locator("[data-planche-sauvegarde-erreur] button").click();
   check("place revenue : « Réessayer » enregistre et le message part", await attendre("enregistre") && await bandeau.count() === 0);
+  for (let i = 0; i < 100 && !perdus; i++) await page.waitForTimeout(100);
+  check("le serveur a reçu ce dessin, sa réponse n'est pas lue", perdus > 0, `${perdus} envoi(s)`);
 
   for (const langue of ["fr", "en"]) {
     await page.evaluate((l) => localStorage.setItem("fadi.langue", l), langue);
@@ -171,6 +184,8 @@ try {
       await page.goto(`${BASE}/sandbox`);
       await page.waitForFunction(() => !!window.fadiPlanche);
       await attendre("enregistre");
+      const serveur = await page.waitForFunction(() => ["enregistre", "conflit"].find((e) => e === document.querySelector("[data-planche-brouillon]")?.getAttribute("data-serveur")), null, { timeout: 20000 }).then((h) => h.jsonValue(), () => "sans réponse");
+      check("rouverte en anglais, la Planche reconnaît son dessin : aucun choix de version demandé", serveur === "enregistre", serveur);
       await jusquAuRefus();
       const anglais = await bandeau.innerText();
       check("message lisible en anglais, nombres compris", /MB of Planche drawings, 1\.2 MB of work not sent yet/.test(anglais), anglais);
@@ -180,6 +195,7 @@ try {
       await attendre("enregistre");
     }
     await page.goto(`${BASE}/parametres`);
+    await page.unroute(ENVOI_PLANCHE, perdreLaReponse);
     const place = page.locator("[data-place-locale]");
     await place.locator("li").first().waitFor();
     const lignes = await place.locator("li").allInnerTexts();

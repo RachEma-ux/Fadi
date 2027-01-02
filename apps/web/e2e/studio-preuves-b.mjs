@@ -24,11 +24,12 @@ import { join } from "node:path";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { deplierObjet } from "./lib-architecture.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio-preuves-b";
 mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const erreurs = [];
 let echecs = 0;
 function check(nom, ok, detail = "") {

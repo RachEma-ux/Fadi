@@ -46,6 +46,13 @@ describe("suivi du serveur à la réouverture", () => {
     expect(dejaSurServeurSelonSuivi(s, "p", E, confirme(s))).toEqual({ version: 3, modifieLe: "s3" });
   });
 
+  it("nom par défaut affiché dans l'autre langue : la même Planche, elle ne repart pas", () => {
+    const s = apresEnvoi(vide, "t1", { version: 3, modifieLe: "s3" });
+    const liste = [{ id: "p", nom: "Brouillon Sandbox", version: 3, modifieLe: "s3" }];
+    expect(dejaSurServeurSelonSuivi(s, "p", E, { nom: "Sandbox draft", liste })).toEqual({ version: 3, modifieLe: "s3" });
+    expect(dejaSurServeurSelonSuivi(s, "p", E, { nom: "Maison", liste })).toBeNull();
+  });
+
   it("une réponse illisible dans le stockage est ignorée", () => {
     const s = lireSuiviServeur(JSON.stringify({ versions: { p: 3 }, envois: {}, empreintes: { p: E }, acceptes: { p: { version: "3", modifieLe: 1 }, q: { version: 2, modifieLe: "s2", incarnation: 7 } } }));
     expect(s.acceptes).toEqual({ q: { version: 2, modifieLe: "s2" } });

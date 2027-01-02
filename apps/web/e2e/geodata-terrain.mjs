@@ -21,6 +21,7 @@ import { chromium, devices } from "playwright";
 import { cameraGeoData, LIRE_CAMERA } from "./lib-camera-geodata.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendu } from "./lib-attente.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata-terrain";
@@ -464,7 +465,7 @@ async function intercepter(ctx) {
   });
 }
 
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }));
 const ctx = await navigateur.newContext({ viewport: { width: 1440, height: 900 } });
 await intercepter(ctx);
 const page = await ctx.newPage();

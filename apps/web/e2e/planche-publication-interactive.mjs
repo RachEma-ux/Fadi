@@ -22,6 +22,7 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { sectionsOuvertes } from "./lib-sections.mjs";
 import { jetonDuCourriel } from "./lib-invitations.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-publication-interactive";
@@ -35,7 +36,7 @@ const check = (nom, ok, detail = "") => {
 const RUN = Date.now();
 const A = { email: `publication-a-${RUN}@example.com`, motDePasse: "planche-publication-a-ci-123" };
 const B = { email: `publication-b-${RUN}@example.com`, motDePasse: "planche-publication-b-ci-123" };
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined }));
 const ctxA = await sectionsOuvertes(browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1, locale: "fr-CH" }));
 const ctxB = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1, locale: "fr-CH" });
 const page = await ctxA.newPage();
