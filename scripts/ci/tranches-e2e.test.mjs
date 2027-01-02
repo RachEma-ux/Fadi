@@ -51,6 +51,6 @@ test('une recette qui retire une interception, même par un module partagé, ouv
     return /\.unroute(?:All)?\(/.test(texte) || [...texte.matchAll(/(?:from|import\()\s*["']\.\/([\w.-]+\.mjs)["']/g)].some((m) => retire(m[1], vus));
   };
   const ouvre = /(?:chromium|firefox|webkit|moteur)\.launch\(/;
-  const oublis = [...textes].filter(([f, texte]) => ouvre.test(texte) && !/interceptionStable\(/.test(texte) && retire(f)).map(([f]) => f);
+  const oublis = [...textes].filter(([f, texte]) => ouvre.test(texte) && !/(?:interceptionStable|garderInterception)\(/.test(texte) && retire(f)).map(([f]) => f);
   assert.deepEqual(oublis, []);
 });
