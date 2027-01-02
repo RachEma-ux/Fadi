@@ -932,7 +932,7 @@ zone ». Critères, poids, bornes, seuils et hypothèses sont saisis par la pers
   téléchargée après contrôle du droit d'export de la version affichée.
 - Vue enregistrée : inclinaison (60 degrés au plus), globe, et miniature lue par le propriétaire seul.
 - Preuves : `packages/geodata-model/src/styles-vues.test.ts`, `archimap.test.ts` ; `apps/api/src/routes/geodata-styles.test.ts`
-  (DB-3) ; recette `apps/web/e2e/geodata-styles-vues.mjs` (deux comptes, FR 1 280 et EN 390 px), tranche `geodata`.
+  (DB-3) ; recette `apps/web/e2e/geodata-styles-vues.mjs` (deux comptes, FR 1 280 et EN 390 px), tranche `geodata-b`.
 
 ## Allers-retours par format · E71, PLA-126 (26 décembre 2026, Zurich)
 

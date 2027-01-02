@@ -1414,7 +1414,7 @@ jobs:
       # Styles et vues : trait et hachures, galerie, partage entre deux comptes, bandes d'altitude, pose et miniature.
       # Crée des comptes : exclue de la préproduction.
       - name: Recette GeoData styles et vues — deux comptes, FR 1 280 et EN 390 px (apps/web/e2e/geodata-styles-vues.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx OUT=atelier-captures/geodata-styles-vues node apps/web/e2e/geodata-styles-vues.mjs 2>&1 | tee -a e2e.log
@@ -1459,7 +1459,7 @@ jobs:
           node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
       # GEO-100 : vues à 1 et 2 points de fuite, sélection en perspective, hauteur de l'œil refusée dite, barre d'une ligne à 390 px.
       - name: Recette GeoData — points de fuite de la vue 3D, FR 1 280 et EN 390 px (apps/web/e2e/gde-points-de-fuite.mjs)
-        if: ${{ matrix.shard == 'geodata' }}
+        if: ${{ matrix.shard == 'geodata-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/gde-points-de-fuite.mjs 2>&1 | tee -a e2e.log
@@ -2268,7 +2268,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-abords-presentation node apps/web/e2e/planche-abords-presentation.mjs 2>&1 | tee -a e2e.log
       - name: Recette GEO-007 et GEO-034 — bâti du site masqué et compté dans une variante, revenu au départ, ponts à leur hauteur ou en tirets, FR 1 280 px et 390 px, EN 390 px (apps/web/e2e/planche-bati-site.mjs)
-        if: ${{ matrix.shard == 'planche-suite' }}
+        if: ${{ matrix.shard == 'planche-b' }}
         run: |
           set -o pipefail
           node apps/web/e2e/planche-bati-site.mjs 2>&1 | tee -a e2e.log
