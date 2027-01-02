@@ -1,15 +1,18 @@
-import { CONTRAINTES_MAX } from "@parcours/domain-model";
+import { CONTRAINTES_MAX, type IntentionComparaison } from "@parcours/domain-model";
 import { useId, useState, type ReactNode } from "react";
 import { Icon } from "../../../components/Icon";
 import { NOMBRES } from "../../../lib/i18n";
+import { aujourdhui, EditeurClause, useCouchesDocumentaires, type VarianteClause } from "./ClauseReglement";
 import { ChoixCouche, phraseMaximum } from "./CriteresEtPoids";
 import { MComparaison } from "./messages";
+import { MESSAGES_CONTRAINTES } from "./messages-contraintes";
 import {
   CONTROLE_SEUIL, contrainteVide, controlerContrainte, lireNombre, METHODE_PART_COUVERTE, placeRestante, seuilExtreme,
   type LigneContrainte, type SaisieCriteres,
 } from "./saisie-criteres";
+import { avisPerime, clauseVide } from "./saisie-clause";
 import { SectionPliee } from "./SectionPliee";
-import { coucheDe, type LectureSources } from "./variantes-client";
+import { coucheDe, type LectureSources, type ZoneEtude } from "./variantes-client";
 import "./criteres-et-poids.css";
 import "./contraintes-dures.css";
 
@@ -23,6 +26,8 @@ export type EtatContrainte = "echouee" | "non_evaluee" | "satisfaite" | "sans_ob
 /** Ce que la révision lue sait d'une contrainte, pour chaque variante. */
 export interface LectureContrainte {
   etats: readonly EtatContrainte[];
+  /** Pour chaque état : la variante a été modifiée ou retirée depuis cette révision. */
+  changees: readonly boolean[];
   resultats: readonly ReactNode[];
   /** Une mesure scellée prouve que la source renseigne toute la zone d'étude. */
   couverte: boolean;
@@ -56,7 +61,9 @@ function resumeLigne(ligne: LigneContrainte, lecture: LectureContrainte | undefi
   if (ligne.retire) return MComparaison.criteres.retire;
   const erreurs = controlerContrainte(ligne);
   if (enErreur(ligne)) {
-    const champ = erreurs.couche ? MComparaison.mesure.couche : erreurs.condition ? M.condition : M.seuil;
+    const champ = ligne.clause
+      ? erreurs.couche ? MESSAGES_CONTRAINTES.couche : erreurs.date ? MESSAGES_CONTRAINTES.dateExamen : erreurs.clause ? M.clause : M.motifAvis
+      : erreurs.couche ? MComparaison.mesure.couche : erreurs.condition ? M.condition : M.seuil;
     return `${MComparaison.criteres.aCorriger} · ${champ}`;
   }
   const etat = comptes(lecture?.etats ?? [])[0] ?? M.nonEvaluee;
@@ -108,8 +115,28 @@ function EditeurContrainte({ ligne, sources, couverte, changer }: {
   </>;
 }
 
-export function ContraintesDures({ saisie, lectures, lectureSeule, sources, relire, modifier, ouverte, pied }: {
+function ChoixType({ ligne, changer }: { ligne: LigneContrainte; changer: (ligne: LigneContrainte) => void }) {
+  return <div className="as-critere-large">
+    <label>{M.type}
+      <select value={ligne.clause ? "clause" : "seuil"} onChange={e => changer({
+        ...contrainteVide(ligne.id), ...(e.target.value === "clause" ? { clause: clauseVide(aujourdhui()) } : {}),
+      })}>
+        <option value="seuil">{M.types.seuil}</option>
+        <option value="clause">{M.types.clause}</option>
+      </select>
+    </label>
+  </div>;
+}
+
+export function ContraintesDures({ saisie, lectures: scellees, lectureSeule, sources, relire, modifier, ouverte, pied, variantes, zoneEtude, enregistrees, reglementsRemplaces }: {
   saisie: SaisieCriteres;
+  /** Variantes choisies, dans l'ordre A, B, C, avec leurs contrôles dans la révision lue. */
+  variantes: readonly VarianteClause[];
+  zoneEtude: ZoneEtude | null;
+  /** Contraintes de la révision lue, avant la saisie en cours. */
+  enregistrees: IntentionComparaison["contraintes"];
+  /** Contraintes de cette révision dont le règlement a été remplacé depuis. */
+  reglementsRemplaces: readonly string[];
   lectures: ReadonlyMap<string, LectureContrainte>;
   lectureSeule: boolean;
   sources: LectureSources;
@@ -120,7 +147,17 @@ export function ContraintesDures({ saisie, lectures, lectureSeule, sources, reli
   pied: ReactNode;
 }) {
   const [nouvelle, setNouvelle] = useState<string | null>(null);
+  const [noms, setNoms] = useState<ReadonlyMap<string, string>>(new Map());
   const { contraintes } = saisie;
+  const documentaires = useCouchesDocumentaires(contraintes.some(({ clause }) => clause !== undefined));
+  // Un avis à revoir ne se compte plus comme une conclusion, même section repliée.
+  const lectures = new Map([...scellees].map(([contrainteId, lecture]) => {
+    const ligne = contraintes.find(({ id }) => id === contrainteId);
+    if (!ligne?.clause) return [contrainteId, lecture];
+    const remplacee = reglementsRemplaces.includes(contrainteId);
+    const etats = lecture.etats.map((etat, index) => avisPerime(etat, remplacee || lecture.changees[index]!) ? "non_evaluee" : etat);
+    return [contrainteId, { ...lecture, etats }];
+  }));
   const id = useId();
   const place = placeRestante(contraintes, CONTRAINTES_MAX);
   const pleine = place <= 0;
@@ -143,18 +180,28 @@ export function ContraintesDures({ saisie, lectures, lectureSeule, sources, reli
           const couche = lues && coucheDe(ligne.definition, lues.couches);
           const lecture = lectures.get(ligne.id);
           return <SectionPliee key={ligne.id} ouverte={ligne.id === nouvelle} resume={resumeLigne(ligne, lecture)}
-            titre={couche ? <span translate="no">{couche.titre} · {couche.libelle}</span>
+            titre={noms.has(ligne.id) && ligne.clause ? <span translate="no">{noms.get(ligne.id)}</span>
+              : couche ? <span translate="no">{couche.titre} · {couche.libelle}</span>
               : remplir(M.sansTitre, entier.format(index + 1))}>
             {!ligne.retire && <fieldset className="as-critere-saisie" disabled={lectureSeule}>
               <div className="as-critere-champs">
-                {ligne.autre ? <p className="as-critere-large">{M.autre}</p>
-                  : lues && <EditeurContrainte ligne={ligne} sources={lues} couverte={lecture?.couverte ?? false} changer={changer} />}
-                {lecture?.resultats.length
+                {!ligne.autre && <ChoixType ligne={ligne} changer={changer} />}
+                {ligne.clause && <EditeurClause ligne={ligne} variantes={variantes} zoneEtude={zoneEtude} couches={documentaires.lecture}
+                  relireCouches={documentaires.relire} enregistree={enregistrees.find(({ id }) => id === ligne.id)} remplacee={reglementsRemplaces.includes(ligne.id)}
+                  lectureSeule={lectureSeule} changer={changer}
+                  nommer={nom => setNoms(avant => {
+                    const apres = new Map(avant);
+                    if (nom) apres.set(ligne.id, nom); else apres.delete(ligne.id);
+                    return apres;
+                  })} />}
+                {!ligne.clause && (ligne.autre ? <p className="as-critere-large">{M.autre}</p>
+                  : lues && <EditeurContrainte ligne={ligne} sources={lues} couverte={lecture?.couverte ?? false} changer={changer} />)}
+                {!ligne.clause && (lecture?.resultats.length
                   ? <ul className="as-critere-large as-contrainte-resultats">
                     {lecture.resultats.map((resultat, i) => <li key={i}>{resultat}</li>)}
                   </ul>
                   : !ligne.autre && <p className="as-critere-large"><b>{M.nonEvaluee}</b>{" "}
-                    <span>{MComparaison.mesure.lancement}</span>{" "}<span>{MComparaison.criteres.valeurNonSaisie}</span></p>}
+                    <span>{MComparaison.mesure.lancement}</span>{" "}<span>{MComparaison.criteres.valeurNonSaisie}</span></p>)}
               </div>
             </fieldset>}
             {!lectureSeule && <button type="button" disabled={ligne.retire && pleine} onClick={() => changer({ ...ligne, retire: !ligne.retire })}>

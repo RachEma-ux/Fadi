@@ -7,7 +7,7 @@
  */
 import { signalDuCompte } from "../../../lib/envois-du-compte";
 import { corpsJson } from "./corps-compresse";
-import { limiteDessin, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, type InfosPlancheCompte, type Modele, type OperationDeclaree, type OperationRefusee, type RegistreVersions } from "@parcours/sandbox-planche-model";
+import { limiteDessin, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, type ContourDessin, type ContoursPlaces, type InfosPlancheCompte, type Modele, type OperationDeclaree, type OperationRefusee, type RegistreVersions } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_PLANCHES = "/sandbox/planches";
 
@@ -79,6 +79,34 @@ export async function lireEtudesRecues(id: string): Promise<readonly EtudeRecue[
   if (!r?.ok) return null;
   const corps: unknown = await r.json().catch(() => null);
   return estObjet(corps) && Array.isArray(corps["recues"]) ? corps["recues"].map(lireEtudeRecue).filter((x): x is EtudeRecue => x !== null) : null;
+}
+
+export type IssueContours =
+  | { readonly genre: "lue"; readonly contours: ContoursPlaces }
+  /** `version` : la Planche a changé depuis sa lecture ; `ferme` : l'étude ne s'ouvre plus ; `echec` : rien n'a été lu. */
+  | { readonly genre: "version" | "ferme" | "echec" };
+
+const estNombre = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const sontPolygones = (v: unknown): v is ContourDessin[][] => Array.isArray(v) && v.every((p) => Array.isArray(p)
+  && p.every((a) => Array.isArray(a) && a.every((s) => Array.isArray(s) && s.length === 2 && s.every(estNombre))));
+
+export function lireContoursPlaces(v: unknown): ContoursPlaces | null {
+  if (!estObjet(v)) return null;
+  if (v["etat"] === "indisponible") return ["sans_variante", "zone_etude_non_conservee", "indisponible"].includes(String(v["motif"])) ? (v as unknown as ContoursPlaces) : null;
+  const { etat, placement, nord, distanceM, loin, etude, variantes } = v;
+  return etat === "lue" && (placement === "cale" ? estNombre(distanceM) : placement === "centre") && estNombre(nord) && typeof loin === "boolean" && sontPolygones(etude) && etude.length > 0
+    && Array.isArray(variantes) && variantes.every((x) => estObjet(x) && texteOuNul(x["nom"])
+      && (x["etat"] === "lue" ? sontPolygones(x["polygones"]) && estNombre(x["aireM2"]) : ["non_conservee", "indisponible", "trop_detaillee"].includes(String(x["etat"]))))
+    ? (v as unknown as ContoursPlaces) : null;
+}
+
+/** Contours des variantes d'une étude reçue, en mètres du dessin, d'après la Planche enregistrée à `version`. */
+export async function lireContoursEtude(id: string, remise: string, version: number): Promise<IssueContours> {
+  const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/etudes-recues/${encodeURIComponent(remise)}/contours?version=${version}`, { cache: "no-store" });
+  const corps: unknown = await r?.json().catch(() => null);
+  if (r?.status === 409 && estObjet(corps)) return { genre: corps["error"] === "version" ? "version" : "ferme" };
+  const contours = r?.ok && estObjet(corps) ? lireContoursPlaces(corps["contours"]) : null;
+  return contours ? { genre: "lue", contours } : { genre: "echec" };
 }
 
 /** Dessin d'une Planche du serveur, relu comme une Planche locale ; `null` si absent ou illisible. */

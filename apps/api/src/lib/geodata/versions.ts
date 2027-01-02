@@ -43,7 +43,8 @@ export interface IndicateurDeclare {
    */
   readonly calcul?: string;
   /**
-   * Statut des valeurs (mesuré, estimé, calculé) et version de la méthode, tels que la fiche de source les déclare.
+   * Statut des valeurs (mesuré, estimé, calculé), version de la méthode et, si elle est citée, pièce justificative
+   * (rôle dans les archives de la fiche), tels que la fiche de source les déclare.
    * Absent : les valeurs n'ont pas de statut et ne sont pas proposées comme preuve d'un repère.
    */
   readonly annotation?: DeclarationStatut;
@@ -146,10 +147,15 @@ export function codesDesObjets(objets: readonly ObjetImporte[], champCode: strin
 }
 
 /** Déclarations de statut des indicateurs, dans leur ordre ; une déclaration invalide refuse la version avant toute écriture. */
-export function declarationsDeStatut(indicateurs: readonly Pick<IndicateurDeclare, "titre" | "calcul" | "annotation">[]): (DeclarationStatut | null)[] {
+export function declarationsDeStatut(indicateurs: readonly Pick<IndicateurDeclare, "titre" | "calcul" | "annotation">[], archives?: unknown): (DeclarationStatut | null)[] {
+  const pieces = archives && typeof archives === "object" ? archives : {};
   return indicateurs.map((ind) => {
     const lu = lireDeclarationStatut(ind.annotation, !!ind.calcul);
     if (!lu.ok) throw Object.assign(new Error(`Statut de l'indicateur « ${ind.titre} » refusé : ${lu.motif}.`), { code: "statut_indicateur" });
+    const piece = lu.declaration?.piece;
+    if (piece !== undefined && !Object.hasOwn(pieces, piece)) {
+      throw Object.assign(new Error(`Statut de l'indicateur « ${ind.titre} » refusé : pièce justificative « ${piece} » absente des archives de la fiche.`), { code: "statut_indicateur" });
+    }
     return lu.declaration;
   });
 }
@@ -157,7 +163,7 @@ export function declarationsDeStatut(indicateurs: readonly Pick<IndicateurDeclar
 export async function ecrireVersion(client: PoolClient, v: VersionAEcrire): Promise<VersionEcrite> {
   const { codes, doublons } = codesDesObjets(v.objets, v.couche.champCode);
   if (doublons.length) throw Object.assign(new Error("codes_en_double"), { code: "codes_en_double", doublons });
-  const statuts = declarationsDeStatut(v.indicateurs);
+  const statuts = declarationsDeStatut(v.indicateurs, v.version.controles["archives"]);
   const [src] = (await client.query<{ id: string }>(
     `INSERT INTO geodata_sources (id, cle, espace_id, titre, producteur, theme, couverture, description) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (cle) DO UPDATE SET titre = EXCLUDED.titre, producteur = EXCLUDED.producteur, theme = EXCLUDED.theme,

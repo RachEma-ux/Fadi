@@ -162,7 +162,7 @@ export function ProjectShell() {
           <>
             <StageStrip title="Atelier Architectural" stage={null} subtitle={`${project.code} — ${project.name}`} onBack={() => selectModule("parcours")} onHome={() => navigate("/projets")} />
             <Suspense fallback={<p role="status">Chargement de l’Atelier…</p>}>
-              <AtelierNouveau projectId={projectId} readOnly={!access.canWrite} protectedReference={project.exampleMode === "reference"} code={project.code} nomProjet={project.name} />
+              <AtelierNouveau projectId={projectId} readOnly={!access.canWrite} proprietaire={project.role === "proprietaire"} protectedReference={project.exampleMode === "reference"} code={project.code} nomProjet={project.name} />
             </Suspense>
           </>
         )}

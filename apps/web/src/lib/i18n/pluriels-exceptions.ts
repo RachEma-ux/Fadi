@@ -54,7 +54,7 @@ export const EXCEPTIONS_PLURIELS: Readonly<Record<string, { textes: number; moti
   "web:parcours/MapTilerCard.tsx": { textes: 1, motif: "Fichier d'un autre lot en cours (champ vide) : hors champ de cette session." },
   "web:sandbox/messages.ts": { textes: 385, motif: "Catalogue FR/EN de la Planche : étape 5, sur signal du coordinateur (huit textes venus du groupe C)." },
   "web:sandbox/planche/planche-c3-jeu.tsx": { textes: 1, motif: "Planche : étape 5 du lot, avec son catalogue, sur signal du coordinateur." },
-  "web:studio/dossier/PanneauDossier.tsx": { textes: 4, motif: "Panneau Dossier du Studio : hors champ de cette session (autre lot en cours)." },
+  "web:studio/dossier/PanneauDossier.tsx": { textes: 3, motif: "Panneau Dossier du Studio : hors champ de cette session (autre lot en cours)." },
   "web:studio/quantites/csv-quantites.ts": { textes: 5, motif: "Fichier produit (CSV des quantités) : ses textes ne changent pas." },
   "web:studio/taches/journal-correlation.ts": { textes: 1, motif: "Erreur interne du journal de corrélation, jamais affichée." },
 };

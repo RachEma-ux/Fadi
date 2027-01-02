@@ -4,10 +4,12 @@
  * échéance dépassée laisse la demande ouverte, signalée « en retard ». Règle d'or : chaque commande porte son icône,
  * son raccourci et son gestionnaire clavier.
  */
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, comApi, type CommentAudience, type Demande } from "../../../lib/api";
 import { useProjectAccess } from "../../../lib/access";
+import { brouillonGarde, cleBrouillonGarde, cleDeDemande, demandePour, viderBrouillonGarde } from "../../../lib/saisie-gardee";
+import { useBrouillonGarde } from "../../../lib/use-saisie-gardee";
 import { LOCALE } from "../../../lib/i18n";
 import { declenche } from "../commandes-collaboration";
 import { BoutonCommande, Reference } from "./CommunicationPanel";
@@ -22,7 +24,7 @@ export function DemandesPanel({ projectId }: { projectId: string }) {
   const access = useProjectAccess(projectId);
   const q = useQuery({ queryKey: ["com", projectId, "demandes"], queryFn: () => comApi.demandes(projectId) });
   const membres = useQuery({ queryKey: ["com", projectId, "conversations", "tout"], queryFn: () => comApi.conversations(projectId) });
-  const [creation, setCreation] = useState(false);
+  const [creation, setCreation] = useState(() => brouillonGarde(cleDemande(projectId)));
   const mayWrite = access.known && access.role !== "support";
   const relire = () => { void queryClient.invalidateQueries({ queryKey: ["com", projectId] }); void queryClient.invalidateQueries({ queryKey: ["com-boite"] }); };
   if (q.isLoading) return <p role="status">Lecture des demandes…</p>;
@@ -40,36 +42,43 @@ export function DemandesPanel({ projectId }: { projectId: string }) {
   );
 }
 
+interface DemandeSaisie { question: string; audience: CommentAudience; /** `null` : la première personne proposée. */ responder: string | null; echeance: string }
+const cleDemande = (projectId: string) => cleBrouillonGarde(projectId, "demande");
+type PassageDemande = "repondre" | "cloturer" | "rouvrir" | "reattribuer";
+const SANS_PASSAGE: { saisie: PassageDemande | null; texte: string; cible: string } = { saisie: null, texte: "", cible: "" };
+const clePassage = (projectId: string, demandeId: string) => cleBrouillonGarde(projectId, "demande", demandeId);
+
 function NouvelleDemande({ projectId, membres, lecteur, onFin }: { projectId: string; membres: { id: string; email: string; role: string }[]; lecteur: boolean; onFin: (ok: boolean) => void }) {
-  const [question, setQuestion] = useState("");
-  const [audience, setAudience] = useState<CommentAudience>(lecteur ? "projet" : "equipe");
+  const [{ question, audience, responder, echeance }, setSaisie] = useBrouillonGarde<DemandeSaisie>(cleDemande(projectId), { question: "", audience: lecteur ? "projet" : "equipe", responder: null, echeance: "" }, (v) => v.question.trim() !== "" || v.echeance !== "");
+  const poser = (suite: Partial<DemandeSaisie>) => setSaisie((s) => ({ ...s, ...suite }));
   const repondants = membres.filter((m) => audience === "projet" || m.role !== "lecteur");
-  const [responderId, setResponderId] = useState(repondants[0]?.id ?? "");
-  const [echeance, setEcheance] = useState("");
-  const [requestId] = useState(nouvelIdRequete);
+  const responderId = repondants.find((m) => m.id === responder)?.id ?? repondants[0]?.id ?? "";
   const [error, setError] = useState<string | null>(null);
   const creer = useMutation({
-    mutationFn: () => comApi.creerDemande(projectId, { question: question.trim(), responderId, audience, echeance: echeance || null, clientRequestId: requestId }),
-    onSuccess: () => onFin(true),
+    mutationFn: () => {
+      const input = { question: question.trim(), responderId, audience, echeance: echeance || null };
+      return comApi.creerDemande(projectId, { ...input, clientRequestId: cleDeDemande(cleDemande(projectId), input, nouvelIdRequete) });
+    },
+    onSuccess: () => { demandePour(cleDemande(projectId)).demande = null; viderBrouillonGarde(cleDemande(projectId), () => true); onFin(true); },
     onError: (err) => setError(erreur(err, "La demande n’a pas pu être créée.")),
   });
   return (
     <form className="comment-form" data-com-demande-creation onSubmit={(e: FormEvent) => { e.preventDefault(); if (question.trim() && responderId) creer.mutate(); }}>
-      <label>Question<textarea rows={3} maxLength={4000} value={question} onChange={(e) => setQuestion(e.target.value)} required /></label>
+      <label>Question<textarea rows={3} maxLength={4000} value={question} onChange={(e) => poser({ question: e.target.value })} required /></label>
       <label>Audience
-        <select value={audience} onChange={(e) => setAudience(e.target.value as CommentAudience)}>
+        <select value={audience} onChange={(e) => poser({ audience: e.target.value as CommentAudience })}>
           {!lecteur && <option value="equipe">Équipe — propriétaire et éditeurs</option>}
           <option value="projet">Tout le projet — lecteurs compris</option>
         </select>
       </label>
       <label>Répondant désigné
-        <select value={responderId} onChange={(e) => setResponderId(e.target.value)}>{repondants.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</select>
+        <select value={responderId} onChange={(e) => poser({ responder: e.target.value })}>{repondants.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</select>
       </label>
-      <label>Échéance (facultative)<input type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} /></label>
+      <label>Échéance (facultative)<input type="date" value={echeance} onChange={(e) => poser({ echeance: e.target.value })} /></label>
       <p className="h7-muted">Une échéance dépassée ne ferme jamais la demande : elle reste ouverte, signalée en retard.</p>
       <div className="h7-actions">
         <button type="submit" className="button-primary" disabled={creer.isPending || !question.trim() || !responderId}>Adresser la demande</button>
-        <button type="button" className="button-secondary" onClick={() => onFin(false)}>Annuler</button>
+        <button type="button" className="button-secondary" onClick={() => { viderBrouillonGarde(cleDemande(projectId), () => true); onFin(false); }}>Annuler</button>
       </div>
       {error && <p className="h7-error" role="alert">{error}</p>}
     </form>
@@ -77,21 +86,17 @@ function NouvelleDemande({ projectId, membres, lecteur, onFin }: { projectId: st
 }
 
 function DemandeLigne({ projectId, d, membres, onChange }: { projectId: string; d: Demande; membres: { id: string; email: string; role: string }[]; onChange: () => void }) {
-  const [saisie, setSaisie] = useState<null | "repondre" | "cloturer" | "rouvrir" | "reattribuer">(null);
-  const [texte, setTexte] = useState("");
-  const texteCourant = useRef(texte);
-  texteCourant.current = texte;
-  const [cible, setCible] = useState("");
+  const [{ saisie, texte, cible }, setPassage] = useBrouillonGarde(clePassage(projectId, d.id), SANS_PASSAGE, (v) => v.texte.trim() !== "");
   const [error, setError] = useState<string | null>(null);
   const [journal, setJournal] = useState(false);
   const detail = useQuery({ queryKey: ["com", projectId, "demande", d.id], queryFn: () => comApi.demande(projectId, d.id), enabled: journal });
   const passer = useMutation({
-    mutationFn: (texte: string) => comApi.transitionDemande(projectId, d.id, { action: saisie!, ...(texte.trim() ? { body: texte.trim() } : {}), ...(saisie === "reattribuer" ? { responderId: cible } : {}) }),
+    mutationFn: ({ saisie, texte, cible }: typeof SANS_PASSAGE) => comApi.transitionDemande(projectId, d.id, { action: saisie!, ...(texte.trim() ? { body: texte.trim() } : {}), ...(saisie === "reattribuer" ? { responderId: cible } : {}) }),
     // Le texte commencé pendant l'envoi reste à l'écran.
-    onSuccess: (_r, envoye) => { if (texteCourant.current === envoye) { setSaisie(null); setTexte(""); } setError(null); onChange(); },
+    onSuccess: (_r, envoye) => { setPassage((p) => (p.saisie === envoye.saisie && p.texte === envoye.texte ? SANS_PASSAGE : p)); setError(null); onChange(); },
     onError: (err) => setError(erreur(err, "Le passage a été refusé.")),
   });
-  const ouvrir = (a: NonNullable<typeof saisie>) => { setSaisie(a); setTexte(""); setCible(""); };
+  const ouvrir = (a: PassageDemande) => { setPassage((p) => (p.saisie === a ? p : { ...SANS_PASSAGE, saisie: a })); };
   const candidats = membres.filter((m) => m.id !== d.responder.id && (d.audience === "projet" || m.role !== "lecteur"));
   return (
     <li
@@ -123,19 +128,19 @@ function DemandeLigne({ projectId, d, membres, onChange }: { projectId: string; 
         <button type="button" className="link-button" aria-expanded={journal} onClick={() => setJournal((v) => !v)}>{journal ? "Masquer le journal" : "Voir le journal"}</button>
       </div>
       {saisie && (
-        <form className="comment-form" onSubmit={(e: FormEvent) => { e.preventDefault(); passer.mutate(texte); }}>
+        <form className="comment-form" onSubmit={(e: FormEvent) => { e.preventDefault(); passer.mutate({ saisie, texte, cible }); }}>
           {saisie === "reattribuer" && (
             <label>Nouveau répondant
-              <select value={cible} onChange={(e) => setCible(e.target.value)} required><option value="">—</option>{candidats.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</select>
+              <select value={cible} onChange={(e) => setPassage((p) => ({ ...p, cible: e.target.value }))} required><option value="">—</option>{candidats.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</select>
             </label>
           )}
           <label>{saisie === "repondre" ? "Réponse" : saisie === "cloturer" ? (d.statut === "ouverte" ? "Motif de clôture (exigé sans réponse)" : "Note de clôture (facultative)") : "Motif (facultatif)"}
-            <textarea rows={2} maxLength={4000} value={texte} onChange={(e) => setTexte(e.target.value)} required={saisie === "repondre" || (saisie === "cloturer" && d.statut === "ouverte")} />
+            <textarea rows={2} maxLength={4000} value={texte} onChange={(e) => setPassage((p) => ({ ...p, texte: e.target.value }))} required={saisie === "repondre" || (saisie === "cloturer" && d.statut === "ouverte")} />
           </label>
           <p className="h7-muted">La question et les réponses ne sont jamais réécrites : une correction passe par une réouverture et une nouvelle réponse.</p>
           <div className="h7-actions">
             <button type="submit" className="button-primary" disabled={passer.isPending}>Enregistrer</button>
-            <button type="button" className="button-secondary" onClick={() => setSaisie(null)}>Annuler</button>
+            <button type="button" className="button-secondary" onClick={() => setPassage(SANS_PASSAGE)}>Annuler</button>
           </div>
         </form>
       )}
