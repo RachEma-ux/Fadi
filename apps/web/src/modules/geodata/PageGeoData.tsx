@@ -168,6 +168,8 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
   const moteur = useRef<MoteurCarte | null>(null);
   // Composition courante lue par le moteur à sa création (chargé de façon asynchrone, après une éventuelle réouverture).
   const compositionCourante = useRef<Composition>(COMPOSITION_INITIALE);
+  /** Caméra demandée avant que le moteur existe ; il naît avec elle, même si la page n'a pas encore été rendue. */
+  const cameraAttendue = useRef<Camera | null>(null);
   const [hauteurHaut, setHauteurHaut] = useState(62);
   const [espace, setEspace] = useState<EspaceRecu | null>(null);
   // Analyse de site (P13) : dernière lecture du volet « Site ».
@@ -897,7 +899,9 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
     import("./carte/moteur-maplibre").then(({ creerMoteur }) => {
       if (detruit || !conteneurCarte.current) return;
       try {
-        moteur.current = creerMoteur(conteneurCarte.current, compositionCourante.current, {
+        const camera = cameraAttendue.current ?? compositionCourante.current.camera;
+        cameraAttendue.current = null;
+        moteur.current = creerMoteur(conteneurCarte.current, { ...compositionCourante.current, camera }, {
           surEmprise: () => setVersionEmprise((n) => n + 1),
           surEtatsCouches: (e, n) => { setEtatsCouches(new Map(e)); setNombresVus(new Map(n)); },
           // Terrain (TER-09) : tuiles en chargement ou indisponibles, dites dans le panneau Terrain.
@@ -1067,7 +1071,7 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
       const c = { ...recue, composition: sansColorationThematique(recue.composition) };
       setCarte(c); setComposition(c.composition); setEtatForce(null);
       ecrireLocal(CLE_DERNIERE_CARTE, c.id);
-      moteur.current?.allerA({ lon: c.composition.camera.lon, lat: c.composition.camera.lat, zoom: c.composition.camera.zoom, cap: c.composition.camera.cap });
+      montrerCamera(c.composition.camera);
       setAnnonce(`Carte « ${c.nom} » ouverte.`);
     } catch (e) {
       if (silencieux && e instanceof ErreurGeoData && e.statut === 404) ecrireLocal(CLE_DERNIERE_CARTE, null);
@@ -1075,9 +1079,15 @@ export function PageGeoData({ colorgram: colorgramInjecte, partage }: {
     }
   }
 
+  /** Le moteur se charge à part : une carte peut être reçue avant lui, sa caméra l'attend alors. */
+  function montrerCamera({ lon, lat, zoom, cap }: Camera) {
+    if (moteur.current) moteur.current.allerA({ lon, lat, zoom, cap });
+    else cameraAttendue.current = { lon, lat, zoom, cap };
+  }
+
   function placerCamera(camera: Camera) {
     setComposition((c) => ({ ...c, camera }));
-    moteur.current?.allerA({ lon: camera.lon, lat: camera.lat, zoom: camera.zoom, cap: camera.cap });
+    montrerCamera(camera);
   }
 
   /**
