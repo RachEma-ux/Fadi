@@ -128,7 +128,7 @@ describe("GeoData — contraintes documentaires de site (ASP-L10/J3, ASP-L10-R)"
       // L'objet historique court reste admissible. À la limite, seule la preuve de l'objet tranche.
       await client.query("UPDATE pg_temp.geodata_objets SET proprietes = jsonb_set(proprietes, '{constat}', to_jsonb($1::text)) WHERE code = $2", ["a".repeat(2000), "interieur"]);
       const historique = (await lire())?.objets;
-      assert.deepEqual(historique, [{ code: "interieur", p: null, motif: "integrite_non_prouvee" }]);
+      assert.deepEqual(historique, [{ code: "interieur", p: null, motif: "integrite_non_prouvee", empreinte: null }]);
       for (const preuve of ["champ_documentaire_perdu", "texte_documentaire_tronque", "intact"]) {
         await client.query("UPDATE pg_temp.geodata_versions SET controles = $1 WHERE id = $2", [
           { integriteDocumentaire: { interieur: preuve, eau: "intact" } }, "v1",
@@ -137,7 +137,7 @@ describe("GeoData — contraintes documentaires de site (ASP-L10/J3, ASP-L10-R)"
         if (preuve === "intact") {
           assert.equal(temoin?.p?.constat, "a".repeat(2000));
           assert.equal(temoin.motif, null);
-        } else assert.deepEqual(temoin, { code: "interieur", p: null, motif: preuve });
+        } else assert.deepEqual(temoin, { code: "interieur", p: null, motif: preuve, empreinte: null });
       }
 
       const risque = await lire({ famille: "eau-risques" });
