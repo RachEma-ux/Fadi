@@ -13,7 +13,9 @@ const surface = (x, y) => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${
 const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>
 <Placemark><name>Terrain d’essai</name><MultiGeometry>${surface(0.1, 0.1)}${surface(0.102, 0.1)}${surface(0.1, 0.102)}</MultiGeometry></Placemark></Document></kml>`;
 
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+// Rendu logiciel nommé, comme dans les autres recettes qui lisent les pixels de la carte : avec celui que le Chromium de la CI
+// (141) choisit seul, le navigateur n'affiche plus la carte au téléphone derrière le volet, alors qu'elle est bien dessinée.
+const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 try {
   for (const [largeur, hauteur, en] of [[1280, 900, false], [390, 844, true]]) {
     const contexte = await navigateur.newContext({ viewport: { width: largeur, height: hauteur }, deviceScaleFactor: 2, serviceWorkers: "block" });
