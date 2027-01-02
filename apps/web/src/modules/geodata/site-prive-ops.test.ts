@@ -87,7 +87,7 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     expect(moteur).toContain("maxZoom: cible.zoomMax ?? 13");
     const page = readFileSync(new URL("./PageGeoData.tsx", import.meta.url), "utf8");
     // Volet du site : lecture du fichier, choix des polygones, activation et ouverture passent par ce cadrage.
-    expect(page).toContain("moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE,");
+    expect(page).toContain("allerParPersonne({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE,");
   });
 
   it("au téléphone, le site se cadre au-dessus du volet qui couvre le bas de la carte", () => {
