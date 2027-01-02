@@ -340,6 +340,9 @@ await page.screenshot({ path: `${OUT}/5-draper-voirie.png` });
 await fermerAvis();
 
 // ——— Lot 3 : rogner au périmètre (contour en lignes bouclées), puis arbres du relevé DXF.
+// Le panneau couvre une partie du dessin : il se ferme pour le tracé du contour, puis se rouvre par la porte.
+await panneauSite.locator("button.canevas-fermer").click();
+await panneauSite.waitFor({ state: "detached" });
 await page.locator("[data-planche-vue]").focus();
 await page.keyboard.press("l");
 for (const q of [{ x: 8, y: 8, z: 431 }, { x: 28, y: 8, z: 431 }, { x: 28, y: 28, z: 433 }, { x: 8, y: 28, z: 431 }, { x: 8, y: 8, z: 431 }]) {
@@ -352,6 +355,9 @@ await page.keyboard.press("Escape");
 await page.keyboard.press(" ");
 const boucle = await page.evaluate((avant) => Object.keys(window.fadiPlanche.modele().racine.aretes).filter((k) => !avant.includes(k)), [...avantAxe, ...axe]);
 check("lot 3 : contour de quatre lignes en boucle", boucle.length === 4, `${boucle.length} arêtes`);
+await porte("Shift+T", "Shift+T");
+await panneauSite.waitFor();
+await page.waitForTimeout(1000);
 await onglet(f, "Périmètre et arbres");
 await page.waitForTimeout(600);
 await page.evaluate((ids) => window.fadiPlanche.choisir(ids), boucle);
