@@ -18,6 +18,7 @@ import { chromium } from "playwright";
 import { appelant, creerEconomique, documentEconomique, etudeDeSitePubliee } from "./lib-envoi-mesures.mjs";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { lirePdf, serrer, texteSerre } from "./lib-pdf-texte.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio05-droits-export";
@@ -33,7 +34,7 @@ const TEXTES = {
 
 const sql = new pg.Client({ connectionString: BASE_DE_DONNEES });
 await sql.connect();
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const navigateur = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }));
 
 /** Tout ce que le navigateur garde pour ce site : caches du service worker, stockage local et IndexedDB. */
 const copiesGardees = (page, traces) => page.evaluate(async (traces) => {

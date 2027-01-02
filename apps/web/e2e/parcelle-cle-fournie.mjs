@@ -14,6 +14,7 @@ import { chromium } from "playwright";
 import { attendreDansLaPage } from "./lib-attente.mjs";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
 import { partagerEnBase } from "./lib-partage-sql.mjs";
+import { interceptionStable } from "./lib-interception-stable.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT;
@@ -26,7 +27,7 @@ const TUILE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 
 const sql = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await sql.connect();
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const browser = interceptionStable(await chromium.launch({ executablePath: process.env.CHROMIUM_PATH }));
 const marque = Date.now();
 
 const compte = async (nom, options = {}) => {
