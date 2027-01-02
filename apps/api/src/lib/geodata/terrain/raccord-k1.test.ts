@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite } from "@parcours/geodata-model";
+import { assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, type EnveloppeSiteGeoData } from "@parcours/geodata-model";
 import { ecrireFixture, ficheSynthetique } from "./fixtures-synthetiques.js";
-import { resoudreK1 } from "./raccord-k1.js";
+import { autoriserReliefsSite, resoudreK1 } from "./raccord-k1.js";
 import { empreinteAltitude, type Executeur, type SourceTerrain } from "./services.js";
 import { empreinteFichier, StockageTerrain } from "./stockage.js";
 
@@ -13,6 +13,29 @@ it("ne divulgue pas une empreinte ambiguë ou distante", async () => {
   const s = { id: "version", altitude: "derive", droits: { calcul: "autorise" } } as SourceTerrain;
   expect(await empreinteAltitude(ex,s)).toBeNull();
   expect(await empreinteAltitude(ex,{...s,altitude:null})).toBeNull();
+});
+
+it("GWS-475 : le relief cité par le site se vérifie parmi les reliefs : publié, même empreinte, partage et export permis", async () => {
+  const empreinte = "a".repeat(64);
+  let droits = {}, publie = true;
+  const ex = { query: async (sql: string) => {
+    if (sql.includes("SELECT empreinte")) return { rows: [{ empreinte }] };
+    const declaration = ficheSynthetique();
+    return { rows: publie ? [{ id: "r1", altitude: "derives/r1.tif", produit: "MNT", etat_le: new Date(), srid_natif: 2056,
+      reference_verticale: declaration["referenceVerticale"], entete: { pas: [1, 1], bornes: [-8, -8, 8, 8] }, nodata: -9999,
+      declaration: { ...declaration, droits: { ...declaration["droits"] as object, ...droits } } }] : [] };
+  } } as unknown as Executeur;
+  const sources = (e = empreinte, rubrique = "terrain") => [{ rubrique, versionId: "r1", sourceId: null, empreinteVersion: e }] as unknown as EnveloppeSiteGeoData["sources"];
+  await expect(autoriserReliefsSite(ex, sources())).resolves.toBeUndefined();
+  await expect(autoriserReliefsSite(ex, sources("b".repeat(64)))).rejects.toMatchObject({ statut: 403, code: "k1_indisponible" });
+  for (const usage of ["partage", "export"]) {
+    droits = { [usage]: "inconnu" };
+    await expect(autoriserReliefsSite(ex, sources())).rejects.toMatchObject({ statut: 403, code: "usage_refuse" });
+  }
+  droits = {}; publie = false;
+  await expect(autoriserReliefsSite(ex, sources())).rejects.toMatchObject({ statut: 403, code: "k1_indisponible" });
+  // Une autre rubrique reste à la garde des couches : rien n'est lu ici.
+  await expect(autoriserReliefsSite(ex, sources(empreinte, "prix"))).resolves.toBeUndefined();
 });
 
 it("K1 relit la grille entière et ses droits, sans altitude ni reçu dans le contrat", async () => {
