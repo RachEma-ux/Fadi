@@ -1,9 +1,21 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-25 (UTC).
+Mis à jour : 2027-01-02 (UTC).
 Groupe C (22.12, heure suisse 20:25) : zones OpenStreetMap lues par la Planche et adresse sur la carte, sur main `d9a40c72` ; CI de la PR du groupe C seule preuve, DB-3 en CI.
 État relevé après la fusion de la PR #339.
 Le relevé SRC-7 complète l’état de reprise après la fusion de la PR #339.
+
+## Calcul abandonné : rien n'est plus envoyé après le départ (02.01.2027)
+
+- **Implémenté, non fusionné** : quand le navigateur s'en va entre deux requêtes d'un calcul borné, l'annulation en base restait sans effet et le
+  calcul continuait, au plus jusqu'à son délai de 10 s, compte occupé. La requête suivante n'est plus envoyée (`calcul-borne.ts`).
+- **Vérifié** : essai `calcul-borne` et scénario sur PostgreSQL (`geodata-producteurs-bati`), rouges avant le correctif ; le scénario est à jouer
+  sous DB-3 par la CI. Rien n'était enregistré à tort.
+
+## Collections, emprises et saisies gardées (1.01.2027)
+
+Migrations 0179, 0180, 0185 et 0186 ; 0200 valide les règles posées par 0179 et 0180, 0201 pose leurs index.
+**Prochaine action** : CI (DB-3 comprises), puis fusion. Ne pas poser 0179, 0185 et 0186 une seconde fois depuis une autre pile.
 
 ## Groupe 6 · Reprise des lectures (26.12.2026)
 
@@ -48,6 +60,16 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   base de CI n'a ni fiches ni découpage : terrain haute résolution et repli mondial restent à jouer sur une base peuplée. GWS-510 : `scripts/geodata/essayer-connecteur.mjs` et `essayer-registre.mjs`, mode d'emploi
   `docs/geodata/ESSAIS-CONNECTEURS.md`. Tests API à base de données en CI seulement. Prochaine action : CI verte de #964,
   fusion après #963.
+
+
+- **Collections, précision de position, téléphone (25 décembre 2026)** : posé sur le découpage d'une zone. Aucune migration,
+  serveur inchangé. Dossier d'une collection (GWS-481, `COLLECTIONS.md`) ; précision de position lue dans les propriétés
+  `precision_position` et `precision_position_m`, sinon « Non évaluée » (GWS-480) ; provenance complète des unités, des prix et
+  du relief dans la référence du site (GWS-475), lue par Studio 05 seule ou avec le bloc K1 (GWS-324) ; au téléphone, feuille
+  glissante de la fiche (GWS-477), légendes repliées (GWS-472) et commandes du globe à côté des barres (X-223) ; ordre au
+  clavier (GWS-474) ; essai de l'avis de version antérieure des limites (GWS-038). Recette `geodata-collection-telephone`
+  (base jetable). Reste : partage d'une collection avec un autre compte. Prochaine action : relecture.
+
 - **Découpage d'une zone depuis Études, STU-012 (25 décembre 2026)** : posé sur `-droit-calcul`. Aucune migration, serveur
   inchangé. Zone par coordonnées en rectangle, cercle ou polygone ; « Découper » (Alt+Y) appelle `POST /decoupages` et donne
   surfaces, longueurs et part couverte. La vue 3D d'une zone en cercle prend l'écart déclaré du cercle. Recette

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { actionMenuDiagramme, commandeDeTouche, MENU_DIAGRAMME, RACCOURCIS, RACCOURCIS_BARRE, RACCOURCIS_BARRE_BAS, RACCOURCIS_TERRAIN, type ContexteClavier } from "./raccourcis";
 
-const libre: ContexteClavier = { saisie: false, dansRecherche: false, carteDisponible: true, ficheOuverte: false, niveauChoisi: false, descentePossible: false, diagrammeOuvert: false };
+const libre: ContexteClavier = { saisie: false, dansRecherche: false, carteDisponible: true, ficheOuverte: false, dossierPret: false, niveauChoisi: false, descentePossible: false, diagrammeOuvert: false };
 const alt = (key: string, code = `Key${key.toUpperCase()}`) => ({ altKey: true, key, code });
 
 describe("table unique des raccourcis (P3)", () => {
@@ -33,6 +33,7 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche(alt("r"), saisie)).toBeNull();
     expect(commandeDeTouche(alt("r"), { ...saisie, dansRecherche: true })).toBe("recherche");
     expect(commandeDeTouche(alt("p"), { ...saisie, ficheOuverte: true })).toBe("imprimer-fiche");
+    expect(commandeDeTouche(alt("p"), { ...libre, dossierPret: true })).toBe("imprimer-fiche");
     expect(commandeDeTouche(alt("p"), libre)).toBeNull();
   });
 

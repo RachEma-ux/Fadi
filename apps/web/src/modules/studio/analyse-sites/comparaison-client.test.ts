@@ -80,7 +80,7 @@ it("refuse un score attaché à un scénario dont la preuve vise une autre révi
 it("relit le GET exact avec signal d’annulation et hors cache", async () => {
   const signal = new AbortController().signal;
   apiRequest.mockResolvedValue({ ...cible, comparaison: sceau });
-  await expect(lireComparaisonRevision(cible, signal)).resolves.toEqual({ etat: "scellee", sceau });
+  await expect(lireComparaisonRevision(cible, signal)).resolves.toEqual({ etat: "scellee", sceau, reglementsRemplaces: [] });
   expect(apiRequest.mock.calls).toEqual([["/studio05/api/studies/72/versions/5", { cache: "no-store", signal }]]);
 });
 
