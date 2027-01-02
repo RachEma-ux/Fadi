@@ -399,7 +399,7 @@ try {
     const parts = await fiche.locator("figure svg").evaluate(s=>["inconnu","plein"].map(p=>getComputedStyle(s.querySelector(`[data-gd-part=${p}]`)).fill));
     assert.match(parts[0],/^url/); assert.equal(parts[1],"rgb(22, 22, 22)");
     await fiche.locator("[data-gd-references-techniques] summary").click();
-    await fiche.getByText(/3600\.4\sm²/).waitFor();
+    await fiche.getByText(lang === "en" ? /3600\.4\sm²/ : /3600,4\sm²/).waitFor();
   }
   await page.unroute(base+"/geodata/api/catalogue-thematique",poserPlein);
   await monter("en");
