@@ -17,7 +17,9 @@ const ligne = (points: readonly (readonly [number, number])[], tour = 0) => poin
 const RUE = ligne([[40, -5], [40, 85]]);
 const demande = (d: Partial<DemandeMaquette>): DemandeMaquette => ({ grille: grille(), voies: [], ponts: [], site: null, reglages: { socleM: 5 }, ...d });
 const lire = (d: Partial<DemandeMaquette>) => { const r = maquetteVoies(demande(d), moteur); if (!r.ok) throw new Error(r.motif); return r; };
-const volume = (m: Maillage) => volumeDuMaillage(m);
+/** Maillage nu : `facesParTriangle` n'a pas le même type selon qui le produit. */
+const nu = ({ positions, triangles }: Pick<Maillage, "positions" | "triangles">): Maillage => ({ positions, triangles });
+const volume = (m: Pick<Maillage, "positions" | "triangles">) => volumeDuMaillage(nu(m));
 const PLEIN = 100 * 80 * (5 + 5);
 const aire = (t: TraceMaquette) => Math.abs(t.points.reduce((s, a, i) => { const b = t.points[(i + 1) % t.points.length]!; return s + a.x * b.y - b.x * a.y; }, 0) / 2);
 const cotes = (m: Maillage) => [0, 1, 2].map((a) => { const v = m.positions.filter((_, i) => i % 3 === a); return [Math.min(...v), Math.max(...v)] as const; });
@@ -133,7 +135,7 @@ describe("site et ponts (GEO-123)", () => {
 
 describe("grande pièce sur le plateau (GWS-280)", () => {
   const piece = () => { const s = solideDuRelief(grille(), 5); if (!s.ok) throw new Error(s.motif); return s.maillage; };
-  const diviser = (plateau: readonly [number, number, number], m: Maillage = piece()) => { const r = diviserSurPlateau(m, plateau, 500, moteur); if (!r.ok) throw new Error(r.motif); return r; };
+  const diviser = (plateau: readonly [number, number, number], m: Maillage = nu(piece())) => { const r = diviserSurPlateau(m, plateau, 500, moteur); if (!r.ok) throw new Error(r.motif); return r; };
   it("une pièce qui tient reste entière", () => {
     const r = diviser([200, 160, 30]);
     expect(r.parAxe).toEqual([1, 1, 1]);
@@ -160,7 +162,7 @@ describe("grande pièce sur le plateau (GWS-280)", () => {
   it("une place sans matière garde son numéro, qui manque ; plusieurs morceaux sont comptés", () => {
     const pentu = solideDuRelief(grille(0, (x) => 250 + 0.4 * x), 5);
     if (!pentu.ok) throw new Error(pentu.motif);
-    const r = diviser([100, 160, 23], pentu.maillage);
+    const r = diviser([100, 160, 23], nu(pentu.maillage));
     expect(r.parAxe).toEqual([2, 1, 4]);
     expect(r.blocs.map((b) => b.numero)).toEqual([1, 2, 3, 4, 5, 6, 8]);
     const deux = lire({ voies: [{ id: "a", axe: ligne([[20, 10], [40, 10]]), largeurM: 4, mode: "encastree" }, { id: "b", axe: ligne([[20, 50], [40, 50]]), largeurM: 4, mode: "encastree" }], reglages: { socleM: 5, encastrement: { profondeurM: 1, jeuM: 0 } } });
@@ -168,8 +170,8 @@ describe("grande pièce sur le plateau (GWS-280)", () => {
     expect(diviser([200, 200, 200], moteur.union(deux.encastrees[0]!.maillage, deux.encastrees[1]!.maillage)).blocs.map((b) => b.morceaux)).toEqual([2]);
   });
   it("saisie illisible, pièce vide ou trop de blocs : refus", () => {
-    expect(diviserSurPlateau(piece(), [0, 90, 90], 500, moteur)).toEqual({ ok: false, motif: "saisie" });
+    expect(diviserSurPlateau(nu(piece()), [0, 90, 90], 500, moteur)).toEqual({ ok: false, motif: "saisie" });
     expect(diviserSurPlateau({ positions: [], triangles: [] }, [90, 90, 90], 500, moteur)).toEqual({ ok: false, motif: "vide" });
-    expect(diviserSurPlateau(piece(), [10, 10, 10], 500, moteur)).toEqual({ ok: false, motif: "nombre", nombre: 960, max: 200 });
+    expect(diviserSurPlateau(nu(piece()), [10, 10, 10], 500, moteur)).toEqual({ ok: false, motif: "nombre", nombre: 960, max: 200 });
   });
 });
