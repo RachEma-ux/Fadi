@@ -7,6 +7,8 @@ import type { VuePlanche } from "./vue-planche";
 import "./planche-c3-site.css";
 
 const absent="Non évalué";
+/** Un écart nul ne s'écrit jamais « -0.00 ». */
+const ecartPx=(v:number)=>v.toFixed(2).replace(/^-(?=0\.00$)/,"");
 function enregistrer(nom:string,blob:Blob) {
   const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
@@ -178,7 +180,8 @@ function Insertion({vue}:Pick<Vue,"vue">) {
       const c=v.etatCamera();
       if (c.projection!=="perspective") throw Error();
       const fiche:FichePC6={format:"PC6-1",image,repere:"local",unite:"m",points:liste,
-        camera:{projection:"perspective",position:c.position,cible:c.cible,champImage:champRecadre(c.champDeVision,rapport)}};
+        camera:{projection:"perspective",position:c.position,cible:c.cible,champImage:champRecadre(c.champDeVision,rapport),
+          ...(c.verticales?{verticales:c.verticales}:{})}};
       const residus=residusPC6(fiche,cadre,p=>v.versEcran(p));
       const rendu=await v.captureDefinition(largeur,hauteur,true);
       if(toile.current!==canvas)return;
@@ -209,7 +212,7 @@ function Insertion({vue}:Pick<Vue,"vue">) {
       }}>Ajouter le point</button>
       <button type="button" disabled={!points.length} onClick={()=>void rendre(points)}>Recalculer depuis la vue</button>
       <div>Résidus par point</div>
-      <ol>{resultat?.residus.map((r,i)=><li key={i}>{r?r.distance.toFixed(2)+" px (X "+r.dx.toFixed(2)+", Y "+r.dy.toFixed(2)+")":absent}</li>)??absent}</ol>
+      <ol>{resultat?.residus.map((r,i)=><li key={i}>{r?r.distance.toFixed(2)+" px (X "+ecartPx(r.dx)+", Y "+ecartPx(r.dy)+")":absent}</li>)??absent}</ol>
       <canvas hidden={!resultat} style={{width:"100%"}} ref={toile}/>
       {erreur && <p role="alert">Capture impossible. Vérifier la perspective, le champ et la taille de l’image.</p>}
       <button type="button" disabled={!resultat} onClick={()=>toile.current?.toBlob(b=>b && enregistrer("PC6.png",b))}>Exporter l’insertion PNG</button>

@@ -78,6 +78,12 @@ await page.keyboard.press("p");
 await cliquer({ x: 2, y: 1.5, z: 0 });
 await saisir("3");
 await page.keyboard.press("Escape");
+// Le toit se voit presque par la tranche : approcher le pointeur du poteau, pour viser sa face et non une arête.
+await survoler({ x: 2, y: 1.5, z: 3 });
+for (let i = 0; i < 4; i++) {
+  await page.mouse.wheel(0, -240);
+  await page.waitForTimeout(80);
+}
 await page.keyboard.press("r");
 await cliquer({ x: 1.75, y: 1.25, z: 3 });
 await survoler({ x: 2.1, y: 1.6, z: 3 });

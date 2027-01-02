@@ -62,8 +62,13 @@ await page.evaluate((id) => window.fadiPlanche.choisir([id]), miroir);
 await page.keyboard.press("m");
 await page.waitForFunction(() => window.fadiPlanche.outil() === "deplacer");
 const c = await page.locator("[data-planche-vue] canvas").first().boundingBox();
-const base = await ecran(miroir, [2, 1.5, 2]);
-check("la seconde copie est dans la vue", base.x > c.x && base.x < c.x + c.width);
+// Au téléphone, la barre d'actions d'une sélection couvre le haut du dessin : un point de la copie que rien ne couvre.
+let base = null;
+for (const p of [[2, 1.5, 2], [2, 1.5, 1], [2, 1.5, 0], [1, 1.5, 0], [0, 0, 0], [4, 0, 0]]) {
+  const q = await ecran(miroir, p);
+  if (await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName === "CANVAS", q)) { base = q; break; }
+}
+check("la seconde copie est dans la vue", base !== null && base.x > c.x && base.x < c.x + c.width);
 await page.mouse.click(base.x, base.y);
 await page.locator("#planche-mesures").fill("<0;0;5>");
 await page.locator("#planche-mesures").press("Enter");

@@ -151,6 +151,7 @@ for (const [nom, url] of ecrans) {
       await page.keyboard.press("Escape");
     }
   }
+  if (nom === "studio") check("accueil de Studio : modules, études et variantes en anglais", (await page.locator("#studio-etudes-titre").textContent())?.startsWith("Studies and variants — ") && ((await page.locator("[data-studio-modules]").textContent()) ?? "").includes("Economic Analysis"));
   if (["accueil", "etape-03", "analyses"].includes(nom)) await page.screenshot({ path: `${OUT}/interface-anglais-${nom}.png` });
 }
 check("accueil : navigation principale en anglais", (await page.locator(".app-nav").textContent())?.includes("Projects"));
