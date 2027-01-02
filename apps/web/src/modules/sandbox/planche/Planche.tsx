@@ -1535,10 +1535,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // (« Repère précédent »), hors de l'historique de géométrie ; mémorisé par Planche dans ce navigateur.
   const histContexteRef = useRef<HistoriqueContextes>(historiqueContextes());
   const [histContexte, setHistContexte] = useState(histContexteRef.current);
-  const poserContextes = useCallback((h: HistoriqueContextes) => {
+  /** `planche` : celle dont on pose le contexte ; à l'ouverture d'une autre, `plancheChargee` désigne encore celle qu'on quitte. */
+  const poserContextes = useCallback((h: HistoriqueContextes, planche = plancheChargee.current?.id ?? indexRef.current.courante) => {
     histContexteRef.current = h;
     setHistContexte(h);
-    memoriserContexte(plancheChargee.current?.id ?? indexRef.current.courante, h.courant);
+    memoriserContexte(planche, h.courant);
   }, []);
   const changerContexte = useCallback((c: ContexteTravail) => poserContextes(pousserContexte(histContexteRef.current, c)), [poserContextes]);
   useEffect(() => vueRef.current?.poserRepereTravail(histContexte.courant.repere), [histContexte]);
@@ -4940,7 +4941,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           poserDans(undefined, undefined, { restaurer: true });
         }
         // Contexte de travail de cette Planche : celui de ce navigateur, sinon l'ancien repère du document (AX-D4).
-        poserContextes(historiqueContextes(contexteMemorise(idx.courante) ?? contexteDepuisDocument(histRef.current.present.modele.annotations?.repere)));
+        poserContextes(historiqueContextes(contexteMemorise(idx.courante) ?? contexteDepuisDocument(histRef.current.present.modele.annotations?.repere)), idx.courante);
         setBrouillonCharge(true);
         setRelue({ id: idx.courante, lu: true });
         finirOuverture();
